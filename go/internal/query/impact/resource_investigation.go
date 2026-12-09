@@ -52,7 +52,12 @@ type ResourceInvestigationRequest struct {
 // because root live-backend and backend-parity tests build it; the home stays
 // this package. See #6060.
 type ResourceInvestigationCandidate struct {
-	ID            string
+	ID string
+	// UID is the node's uid property (empty when the node carries none). It is
+	// an internal anchor key, never part of the candidate response map: a
+	// CloudResource read anchors on it through the uid unique constraint
+	// instead of the unindexed coalesce identity (#12428).
+	UID           string
 	Name          string
 	Labels        []string
 	ResourceType  string
@@ -149,7 +154,7 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 		}
 		resp := resourceInvestigationResponse(req, resolution, selected, workloads, incomingPaths, outgoingPaths, dnsTruncated)
 		attachInvestigationReverseExtras(resp, dnsMeta, dnsTargets, prov)
-		h.attachLiveKubernetes(r.Context(), resp, selected.Labels, selected.ID)
+		h.attachLiveKubernetes(r.Context(), resp, selected.Labels, querycontract.FirstNonEmptyString(selected.UID, selected.ID))
 		querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
 			h.profile(),
 			resourceInvestigationCapability,
@@ -174,7 +179,7 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 	resp := resourceInvestigationResponse(req, resolution, selected, workloads, incomingPaths, outgoingPaths, truncated)
 	prov := reverse.BuildProvenanceFromInvestigation(selected.RepoID, workloads, incomingPaths, outgoingPaths, access)
 	attachInvestigationReverseExtras(resp, nil, nil, prov)
-	h.attachLiveKubernetes(r.Context(), resp, selected.Labels, selected.ID)
+	h.attachLiveKubernetes(r.Context(), resp, selected.Labels, querycontract.FirstNonEmptyString(selected.UID, selected.ID))
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		resourceInvestigationCapability,

@@ -3,6 +3,9 @@ source_coverage:
   - file: deploy/config/service_scope.go
     calls:
       - {symbol: "(*Handler).resolveServiceRepositories", count: 1, non_hot: {class: keyed_support, source_sha256: 429a07705d94887f1bcca8b83cae94b49ee63507dbd8afa4b1973e3ff6321459, key_bound: single_key, max_results: 51}}
+  - file: impact/bounds.go
+    calls:
+      - {symbol: "(*Handler).runTraceToCodePathQuery", count: 1, non_hot: {class: keyed_support, source_sha256: 1b3ec4117b7e04c0fe0c4dcfdd4378cfc23a474eddcb41bcde350539785243e9, key_bound: single_key, max_results: 201}}
   - file: impact/resource_investigation_selector.go
     calls:
       - {symbol: "runResourceInvestigationSelectorFanout", count: 1, source_sha256: 92bc66b6d5f47253a604cb592ae4747273716c0e8272363354a7804c9f20b024, entry_ids: [QP-RESOURCE-INVESTIGATION-SELECTOR]}
@@ -11,7 +14,6 @@ source_coverage:
       - {symbol: "(*Handler).ResourceInvestigationInstanceWorkloads", count: 1, source_sha256: 58df36a7d29ee38a3c9e1d7489c48d145d5f5cfc5cf78b29cdeb868e0fe11e1f, entry_ids: [QP-RESOURCE-INVESTIGATION-INSTANCE-WORKLOADS]}
       - {symbol: "(*Handler).ResourceInvestigationRepoPaths", count: 1, source_sha256: 64187a07f37da9e4ec8bad8dd3512612e5218a42fac83f68c551c14250d8c751, entry_ids: [QP-RESOURCE-INVESTIGATION-REPO-PATHS]}
       - {symbol: "(*Handler).ResourceInvestigationWorkloads", count: 1, source_sha256: 27522789be1bfdba4c0196fcf7a22b6dde77b46cb8546af3bac59d72b1b0ba77, entry_ids: [QP-RESOURCE-INVESTIGATION-WORKLOADS]}
-      - {symbol: "(*Handler).runTraceToCodePathQuery", count: 1, non_hot: {class: keyed_support, source_sha256: b39ed2bff93bbd5122e5d24c7e05e7c279a31861c38ed62c01f89a885569f2e4, key_bound: single_key, max_results: 201}}
   - file: impact/reverse/dns.go
     calls:
       - {symbol: "LookupDNSCandidates", count: 1, non_hot: {class: keyed_support, source_sha256: b544f97b9d413c1b401ce9a515296bc2dbfd81a55562b434b108c85ca605148c, key_bound: single_key, max_results: 32}}

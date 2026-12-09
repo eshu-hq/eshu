@@ -253,6 +253,7 @@ func queryplanProfileParams() map[string]any {
 		"region":                       "proof-region",
 		"repo_id":                      "proof-repository",
 		"resource_id":                  "proof-resource",
+		"resource_uid":                 "proof-resource",
 		"resource_arn":                 "arn:proof",
 		"resource_type":                "proof-type",
 		"resource_type_query":          "proof-type",

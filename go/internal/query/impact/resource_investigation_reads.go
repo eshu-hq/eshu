@@ -6,14 +6,12 @@ package impact
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"sort"
 
 	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/reverse"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
 
 // ResourceInvestigationResourceAnchor renders the resource identity predicate
@@ -38,14 +36,47 @@ func ResourceInvestigationResourceAnchor(alias string, hasArn bool) string {
 	return pred
 }
 
+// ResourceInvestigationCandidateAnchor renders the resource identity predicate
+// for a resolved candidate. A CloudResource candidate that carries a uid
+// anchors on `uid = $resource_uid` (#12428): uid has the
+// cloud_resource_uid_unique constraint and arn has cloud_resource_arn, so
+// Neo4j plans the disjunction as a union of two index seeks and starts the
+// variable-length traversal from the resolved resource. The legacy coalesce
+// identity defeats every index; on a seeded 30k-resource graph Neo4j seeded
+// that read from the Repository label, expanded 517k paths backwards, and
+// filtered the resource last (1.7M db hits versus 607). Every CloudResource
+// writer sets id = uid and the selector's candidate id is
+// coalesce(n.id, n.uid, ...), so the uid anchor binds the same node. Other
+// labels, and a CloudResource with no uid, keep the legacy predicate.
+func ResourceInvestigationCandidateAnchor(alias string, selected *ResourceInvestigationCandidate) string {
+	if !resourceInvestigationAnchorsOnUID(selected) {
+		return ResourceInvestigationResourceAnchor(alias, selected.Arn != "")
+	}
+	pred := fmt.Sprintf("%s.uid = $resource_uid", alias)
+	if selected.Arn != "" {
+		pred += fmt.Sprintf(" OR %s.arn = $resource_arn", alias)
+	}
+	return pred
+}
+
+// resourceInvestigationAnchorsOnUID reports whether the candidate's reads
+// anchor on the CloudResource uid unique constraint.
+func resourceInvestigationAnchorsOnUID(selected *ResourceInvestigationCandidate) bool {
+	return selected.UID != "" && resourceInvestigationAnchorLabel(selected) == "CloudResource"
+}
+
 // ResourceInvestigationAnchorParams binds the anchor params, including the arn
-// param only when the resolved candidate carries one (kept in lockstep with
-// ResourceInvestigationResourceAnchor).
+// param only when the resolved candidate carries one and the uid param only
+// when the candidate anchors on uid (kept in lockstep with
+// ResourceInvestigationCandidateAnchor).
 // ResourceInvestigationAnchorParams builds the graph params for a resolved
 // candidate. Exported because root backend-parity tests pin it; the home stays
 // this package. See #6060.
 func ResourceInvestigationAnchorParams(selected *ResourceInvestigationCandidate, extra map[string]any) map[string]any {
 	params := map[string]any{"resource_id": selected.ID}
+	if resourceInvestigationAnchorsOnUID(selected) {
+		params["resource_uid"] = selected.UID
+	}
 	if selected.Arn != "" {
 		params["resource_arn"] = selected.Arn
 	}
@@ -85,7 +116,7 @@ func ResourceInvestigationResourceRef(selected *ResourceInvestigationCandidate) 
 }
 
 func ResourceInvestigationWorkloadsCypher(selected *ResourceInvestigationCandidate) string {
-	anchor := ResourceInvestigationResourceAnchor("resource", selected.Arn != "")
+	anchor := ResourceInvestigationCandidateAnchor("resource", selected)
 	return fmt.Sprintf(`MATCH (instance:WorkloadInstance)-[rel:USES]->(%s)
 WHERE (%s)
   AND ($environment = '' OR coalesce(instance.environment, resource.environment, '') = '' OR instance.environment = $environment)
@@ -125,7 +156,7 @@ func ResourceInvestigationRepoPathsCypher(
 	if direction == "incoming" {
 		pattern = fmt.Sprintf("(%s)<-[rels*1..%d]-(repo:Repository)", resourceRef, req.MaxDepth)
 	}
-	anchor := ResourceInvestigationResourceAnchor("resource", selected.Arn != "")
+	anchor := ResourceInvestigationCandidateAnchor("resource", selected)
 	return fmt.Sprintf(`MATCH path = %s
 WHERE %s
 RETURN DISTINCT repo.id AS repo_id,
@@ -436,64 +467,4 @@ func (h *Handler) loadDNSResourceInvestigation(
 		})
 	}
 	return workloads, nil, outgoingPaths, dnsMeta, dnsTargets, prov, dnsTruncated || prov.Truncated, nil
-}
-
-func (h *Handler) runTraceToCodePathQuery(
-	w http.ResponseWriter,
-	r *http.Request,
-	checker ownership.Checker,
-	access querycontract.RepositoryAccessFilter,
-	start *deployment.ResolvedImpactAnchor,
-	maxDepth int,
-	limit int,
-) ([]map[string]any, bool, bool) {
-	r, traversal := startResourceToCodeTraversal(r, start.Label, maxDepth, limit, access.Scoped())
-	defer traversal.End()
-	cypher := fmt.Sprintf(deployment.ImpactRepoPathCypher, start.Pattern("start", "start_id"), maxDepth)
-	params := map[string]any{"start_id": start.ID, "limit": limit + 1}
-	if access.Scoped() {
-		cypher = fmt.Sprintf(deployment.ImpactScopedRepoPathCypher, start.Pattern("start", "start_id"), maxDepth)
-		params["allowed_repository_ids"], params["allowed_scope_ids"] = ownership.TerminalGrantParams(access)
-	}
-	rows, rerr := h.Neo4j.Run(traversal.Context(), cypher, params)
-	if rerr != nil {
-		traversal.ObserveRun(r.Context(), h.Instruments, nil, rerr)
-		if tracing.WriteGraphReadError(w, r, rerr, "platform_impact.resource_to_code") {
-			return nil, false, true
-		}
-		tracing.WriteServerFailure(w, r, rerr, http.StatusInternalServerError, resourceToCodePathsFailedMessage)
-		return nil, false, true
-	}
-	traversal.ObserveRun(r.Context(), h.Instruments, rows, nil)
-	trimmed, truncated := trimImpactRows(rows, limit)
-	if access.Scoped() {
-		var capped bool
-		var err error
-		trimmed, capped, err = checker.FilterRows(r.Context(), access, trimmed, func(row map[string]any) []ownership.Node {
-			return ownership.FromIdentities(h.pathProbe().PathNodes(row["ns"]))
-		})
-		if err != nil {
-			if tracing.WriteGraphReadError(w, r, err, "platform_impact.resource_to_code") {
-				return nil, false, true
-			}
-			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceToCodeOwnershipFailedMessage)
-			return nil, false, true
-		}
-		truncated = truncated || capped
-	}
-	paths := make([]map[string]any, 0, len(trimmed))
-	for _, row := range trimmed {
-		repoID := querycontract.StringVal(row, "repo_id")
-		if repoID == "" {
-			continue
-		}
-		paths = append(paths, map[string]any{
-			"repo_id":   repoID,
-			"repo_name": querycontract.StringVal(row, "repo_name"),
-			"depth":     querycontract.IntVal(row, "depth"),
-			"hops":      h.pathProbe().TraceHops(row["rels"]),
-		})
-	}
-	traversal.SetReturned(len(paths))
-	return paths, truncated, false
 }

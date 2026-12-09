@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
@@ -188,5 +189,40 @@ func TestDNSLookupAndMetadataCypherSeekCanonicalUID(t *testing.T) {
 	}
 	if !strings.Contains(ResolveDNSMetadataAndTargetsCypher, "MATCH (d:DNSRecord {uid: $dns_id})") {
 		t.Errorf("ResolveDNSMetadataAndTargetsCypher missing uid seek:\n%s", ResolveDNSMetadataAndTargetsCypher)
+	}
+}
+
+func TestAttachReverseTraceProvenancePrefersCloudResourceUID(t *testing.T) {
+	t.Parallel()
+
+	var seenUIDs []string
+	g := &fakeReverseGraph{
+		runFn: func(_ context.Context, _ string, params map[string]any) ([]map[string]any, error) {
+			if raw, ok := params["cloud_uids"].([]string); ok {
+				seenUIDs = append([]string(nil), raw...)
+			}
+			return []map[string]any{
+				{"role": "provisioning", "resolution_path": "applied_as_matches_state", "repo_id": "repo-iac", "state_uid": "tsr:1"},
+			}, nil
+		},
+	}
+
+	resp := map[string]any{"paths": []map[string]any{}, "count": 0}
+	start := &deployment.ResolvedImpactAnchor{
+		ID:     "legacy-cr-id",
+		UID:    "aws:s3:us-east-1:111:bucket:orders",
+		Label:  "CloudResource",
+		Labels: []string{"CloudResource"},
+	}
+	var paths []map[string]any
+	err := AttachReverseTraceProvenance(
+		context.Background(), g, ownership.Checker{}, querycontract.RepositoryAccessFilter{AllScopes: true},
+		start, 10, resp, &paths,
+	)
+	if err != nil {
+		t.Fatalf("AttachReverseTraceProvenance() err = %v", err)
+	}
+	if len(seenUIDs) != 1 || seenUIDs[0] != start.UID {
+		t.Fatalf("cloud_uids = %v, want [%q]", seenUIDs, start.UID)
 	}
 }

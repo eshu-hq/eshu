@@ -76,6 +76,7 @@ func resourceInvestigationCandidates(rows []map[string]any) []ResourceInvestigat
 		seen[id] = struct{}{}
 		candidates = append(candidates, ResourceInvestigationCandidate{
 			ID:            id,
+			UID:           querycontract.StringVal(row, "uid"),
 			Name:          querycontract.StringVal(row, "name"),
 			Labels:        querycontract.StringSliceVal(row, "labels"),
 			ResourceType:  querycontract.StringVal(row, "resource_type"),

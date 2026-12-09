@@ -1777,7 +1777,7 @@ internal/query/impact/deployment/consumer_enrichment_sources.go:208:6: unreachab
 internal/query/impact/edge_materialization_gate.go:129:6: unreachable func: resolveImpactEdgeType
 internal/query/impact/edge_materialization_gate.go:33:6: unreachable func: ExtractRelationshipTypeTokens
 internal/query/impact/edge_materialization_gate.go:45:6: unreachable func: distinctStrings
-internal/query/impact/resource_investigation_selector.go:334:6: unreachable func: resourceInvestigationLabelPredicate
+internal/query/impact/resource_investigation_selector.go:335:6: unreachable func: resourceInvestigationLabelPredicate
 internal/query/impact/reverse/dns.go:187:6: unreachable func: ResolveTraceDNSStart
 internal/query/impact/seam.go:103:6: unreachable func: NormalizePreChangeImpactRequest
 internal/query/impact/seam.go:111:6: unreachable func: PreChangeGraphTarget

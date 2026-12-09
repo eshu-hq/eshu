@@ -30,8 +30,8 @@ func TestQueryplanBoundedAnchorOperatorPolicyIsClosed(t *testing.T) {
 		"QP-GRAPH-ENTITY-COUNT":                           {"NodeCountFromCountStore"},
 		"QP-GRAPH-ENTITY-LIST":                            {"NodeByLabelScan"},
 		"QP-RESOURCE-INVESTIGATION-SELECTOR":              {"NodeByLabelScan"},
-		"QP-RESOURCE-INVESTIGATION-WORKLOADS":             {"DirectedRelationshipTypeScan"},
-		"QP-RESOURCE-INVESTIGATION-REPO-PATHS":            {"NodeByLabelScan"},
+		"QP-RESOURCE-INVESTIGATION-WORKLOADS":             {"NodeUniqueIndexSeek"},
+		"QP-RESOURCE-INVESTIGATION-REPO-PATHS":            {"NodeUniqueIndexSeek"},
 		"QP-CODE-REL-STORY-ANCHOR-COLLISION":              {"NodeByLabelScan"},
 		"QP-RELATIONSHIPS-CATALOG-COUNT":                  {"RelationshipCountFromCountStore"},
 		"QP-REPOSITORY-DEPENDS-ON-EDGE-COUNT":             {"RelationshipCountFromCountStore"},
@@ -62,6 +62,10 @@ func TestQueryplanBoundedAnchorOperatorPolicyIsClosed(t *testing.T) {
 		"cloud-resource-list/resource-type":                                       {"NodeIndexSeek", "NodeUniqueIndexSeek"},
 		"cloud-resource-list/cursor":                                              {"NodeIndexSeek", "NodeUniqueIndexSeek"},
 		"resource-selector/all/default/any-environment/exact/label-cloudresource": {"NodeByLabelScan"},
+		"resource/CloudResource/uid/workloads":                                    {"NodeUniqueIndexSeek", "NodeIndexSeek"},
+		"resource/CloudResource/uid/paths/outgoing/depth-8":                       {"NodeUniqueIndexSeek", "NodeIndexSeek"},
+		"resource/CloudResource/uid-arn/paths/incoming/depth-1":                   {"NodeUniqueIndexSeek", "NodeIndexSeek"},
+		"resource/CloudResource/resource-id/workloads":                            {"DirectedRelationshipTypeScan"},
 	}
 	for name, want := range variantTests {
 		if got := queryplanProductionVariantAnchorOperators(name); !slices.Equal(got, want) {
@@ -271,6 +275,14 @@ func queryplanProductionVariantAnchorOperators(name string) []string {
 		!strings.Contains(name, "resource-type") &&
 		!strings.Contains(name, "cursor"):
 		return []string{"NodeByLabelScan"}
+	case strings.HasPrefix(name, "resource/CloudResource/uid") && strings.HasSuffix(name, "/workloads"):
+		// #12428: the uid-anchored workloads read seeds from the
+		// cloud_resource_uid_unique constraint (and the arn index for uid-arn).
+		return []string{"NodeUniqueIndexSeek", "NodeIndexSeek"}
+	case strings.HasPrefix(name, "resource/CloudResource/uid") && strings.Contains(name, "/paths/"):
+		// #12428: uid and uid-arn CloudResource path variants must seed from
+		// the uid unique constraint (and arn index), never a label scan.
+		return []string{"NodeUniqueIndexSeek", "NodeIndexSeek"}
 	case strings.HasPrefix(name, "resource/") && strings.HasSuffix(name, "/workloads"):
 		return []string{"DirectedRelationshipTypeScan"}
 	case strings.HasPrefix(name, "resource/") && strings.Contains(name, "/paths/"):
@@ -434,7 +446,7 @@ func assertProfileHasBoundedAnchor(t *testing.T, entry queryplan.Entry, operator
 
 func queryplanBoundedAnchorOperators(entryID string) []string {
 	switch entryID {
-	case "QP-GRAPH-ENTITY-LIST", "QP-RESOURCE-INVESTIGATION-SELECTOR", "QP-RESOURCE-INVESTIGATION-REPO-PATHS",
+	case "QP-GRAPH-ENTITY-LIST", "QP-RESOURCE-INVESTIGATION-SELECTOR",
 		"QP-CODE-REL-STORY-ANCHOR-COLLISION",
 		"QP-RELATIONSHIPS-CATALOG-SOURCE-TOOL-REPOSITORY",
 		"QP-INFRA-RESOURCE-SEARCH", "QP-INFRA-RESOURCE-AGGREGATE":
@@ -456,8 +468,12 @@ func queryplanBoundedAnchorOperators(entryID string) []string {
 		// The unscoped CALLS probe requires s.uid IS NOT NULL and orders by
 		// that indexed key, so its bounded anchor is a node index walk.
 		return []string{"NodeIndexScan", "NodeIndexSeek"}
-	case "QP-RESOURCE-INVESTIGATION-WORKLOADS",
-		"QP-RELATIONSHIPS-CATALOG-SOURCE-TOOL-INSTANCE":
+	case "QP-RESOURCE-INVESTIGATION-WORKLOADS", "QP-RESOURCE-INVESTIGATION-REPO-PATHS":
+		// #12428: the hot CloudResource candidate carries a uid, so both
+		// reads seed from the cloud_resource_uid_unique constraint before the
+		// USES expansion or the variable-length path walk.
+		return []string{"NodeUniqueIndexSeek"}
+	case "QP-RELATIONSHIPS-CATALOG-SOURCE-TOOL-INSTANCE":
 		return []string{"DirectedRelationshipTypeScan"}
 	case "QP-RELATIONSHIPS-CATALOG-COUNT", "QP-REPOSITORY-DEPENDS-ON-EDGE-COUNT":
 		return []string{"RelationshipCountFromCountStore"}

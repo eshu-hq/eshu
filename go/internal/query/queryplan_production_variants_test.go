@@ -24,7 +24,7 @@ const (
 	// additions to allInfraLabels and the resource-investigation selector
 	// labels, and the CrossplaneClaim/#5478 removal from both, once this file
 	// lands on main.
-	handlerQueryplanSafeVariantFamilySHA256       = "5d77d768ea1216c47af084a3024d3ee2f163f068b3fec1eeabd36753bffd470d"
+	handlerQueryplanSafeVariantFamilySHA256       = "d219471f1c1f4e77a3f7f9e2211057e949e8384ce6b2b56ed873e36b4512f9d1"
 	cloudResourcePageQueryplanFamilySHA256        = "b889ab41aab08cd5aea478ae22f6b5c5b558043ff8f49e98fad21c51a97c8236"
 	entityNameSearchQueryplanVariantFamilySHA256  = "4d4f47c1555b8a42caa91d20a5971902fc19b6ef65d3c77440f9be5df4333ef5"
 	entityNameSearchQueryplanBuilderSourceSHA256  = "2f4738bd6dd5067e7a97d8ac0968941c99412da5f75d4060f59ca9ca9af0fc03"
@@ -47,7 +47,9 @@ func TestHandlerQueryplanProductionVariantFamiliesStayExplicit(t *testing.T) {
 	safe := handlerQueryplanSafeCypherVariants()
 	// 17 = the 13 standalone handler variants plus the four #6541 directory
 	// language-query variants (two caller classes x filtered/unfiltered).
-	wantSafe := 17 + len(allInfraLabels)*10 + importDependencyQueryplanExpectedVariantCount + resourceSelectorQueryplanExpectedVariantCount
+	// The +10 is the #12428 CloudResource uid and uid-arn identities, each
+	// one workloads read plus four repository-path reads.
+	wantSafe := 17 + len(allInfraLabels)*10 + 10 + importDependencyQueryplanExpectedVariantCount + resourceSelectorQueryplanExpectedVariantCount
 	if got := len(safe); got != wantSafe {
 		t.Fatalf("safe production variant count = %d, want %d", got, wantSafe)
 	}
@@ -335,17 +337,43 @@ func handlerQueryplanSafeCypherVariants() map[string]string {
 		}
 	}
 	for _, label := range allInfraLabels {
-		for _, withARN := range []bool{false, true} {
-			identityName := "resource-id"
+		identities := []struct {
+			name    string
+			withUID bool
+			withARN bool
+		}{
+			{name: "resource-id"},
+			{name: "arn", withARN: true},
+		}
+		if label == "CloudResource" {
+			// #12428: a CloudResource candidate carrying a uid anchors on the
+			// cloud_resource_uid_unique constraint (plus the arn index when
+			// it has an arn) instead of the legacy coalesce identity.
+			identities = append(identities,
+				struct {
+					name    string
+					withUID bool
+					withARN bool
+				}{name: "uid", withUID: true},
+				struct {
+					name    string
+					withUID bool
+					withARN bool
+				}{name: "uid-arn", withUID: true, withARN: true},
+			)
+		}
+		for _, identity := range identities {
 			selected := &impact.ResourceInvestigationCandidate{
 				ID:     "proof-resource",
 				Labels: []string{label},
 			}
-			if withARN {
-				identityName = "arn"
+			if identity.withUID {
+				selected.UID = "proof-resource"
+			}
+			if identity.withARN {
 				selected.Arn = "arn:proof"
 			}
-			prefix := fmt.Sprintf("resource/%s/%s", label, identityName)
+			prefix := fmt.Sprintf("resource/%s/%s", label, identity.name)
 			variants[prefix+"/workloads"] = impact.ResourceInvestigationWorkloadsCypher(selected)
 			for _, depth := range []int{1, impact.ResourceInvestigationMaxDepth} {
 				for _, direction := range []string{"incoming", "outgoing"} {
