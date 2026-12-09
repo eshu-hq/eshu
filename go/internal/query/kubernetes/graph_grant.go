@@ -5,6 +5,7 @@ package kubernetes
 
 import (
 	"sort"
+	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 )
@@ -59,11 +60,12 @@ func (g ResourceGrant) allowsID(id string) bool {
 	return false
 }
 
-// cleanIDs returns the sorted, deduplicated non-empty ids, never nil.
+// cleanIDs returns the sorted, deduplicated non-empty trimmed ids, never nil.
 func cleanIDs(ids []string) []string {
 	seen := make(map[string]struct{}, len(ids))
 	out := make([]string, 0, len(ids))
 	for _, id := range ids {
+		id = strings.TrimSpace(id)
 		if _, dup := seen[id]; id == "" || dup {
 			continue
 		}
@@ -131,7 +133,7 @@ var grantPredicates = map[hopGrant]string{
 	grantRepository:  "coalesce(m.id, '') IN $grant_ids",
 	grantWorkloadInstance: "(coalesce(m.repo_id, '') IN $grant_ids OR EXISTS { MATCH (m)-[:" + string(edgetype.DeploymentSource) +
 		"]->(r:Repository) WHERE r.id IN $grant_ids })",
-	grantCloudResource: "(coalesce(m.scope_id, '') IN $allowed_scope_ids OR EXISTS { MATCH (m)<-[:" + string(edgetype.Uses) +
+	grantCloudResource: "((coalesce(m.scope_id, '') <> '' AND coalesce(m.scope_id, '') IN $allowed_scope_ids) OR EXISTS { MATCH (m)<-[:" + string(edgetype.Uses) +
 		"]-(owner:WorkloadInstance) WHERE owner.repo_id IN $grant_ids })",
 	grantDNSRecord: "(coalesce(m.scope_id, '') IN $allowed_scope_ids" +
 		" OR (coalesce(m.owning_repo_id, '') <> '' AND m.owning_repo_id IN $allowed_repository_ids)" +

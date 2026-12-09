@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"strings"
 	"time"
 
 	azurev1 "github.com/eshu-hq/eshu-sdk/factschema/azure/v1"
@@ -268,7 +269,7 @@ func azureCloudResourceNodeRow(env facts.Envelope) (row map[string]any, uid stri
 		"source_record_id":    env.SourceRef.SourceRecordID,
 		"source_confidence":   string(env.SourceConfidence),
 		"collector_kind":      env.CollectorKind,
-		"scope_id":            env.ScopeID, // source collector scope the scoped grant admits by (#12427)
+		"scope_id":            strings.TrimSpace(env.ScopeID), // source collector scope the scoped grant admits by (#12427)
 		sourceOrderKeyField:   sourceOrderKey(env),
 		// running_image_ref/running_image_digest (issue #5450): Azure
 		// resources are never a running-image source, but both keys must still

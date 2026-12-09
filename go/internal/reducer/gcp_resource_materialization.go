@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -377,7 +378,7 @@ func gcpCloudResourceNodeRow(env facts.Envelope) (map[string]any, string, bool, 
 		"source_record_id":    env.SourceRef.SourceRecordID,
 		"source_confidence":   string(env.SourceConfidence),
 		"collector_kind":      env.CollectorKind,
-		"scope_id":            env.ScopeID, // source collector scope the scoped grant admits by (#12427)
+		"scope_id":            strings.TrimSpace(env.ScopeID), // source collector scope the scoped grant admits by (#12427)
 		sourceOrderKeyField:   sourceOrderKey(env),
 		// The 7 keys below are explicit empty-value parity fields for
 		// canonicalCloudResourceUpsertCypher's unconditional SET clause

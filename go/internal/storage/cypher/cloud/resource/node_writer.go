@@ -6,6 +6,7 @@ package resource
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
@@ -142,6 +143,9 @@ func defaultFillCloudResourceRow(row map[string]any) {
 		if _, present := row[d.key]; !present {
 			row[d.key] = d.value
 		}
+	}
+	if raw, ok := row["scope_id"].(string); ok {
+		row["scope_id"] = strings.TrimSpace(raw)
 	}
 }
 

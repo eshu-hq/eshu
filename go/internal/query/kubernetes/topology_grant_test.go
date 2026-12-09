@@ -92,7 +92,7 @@ func TestTopologyGrantPredicatesFollowOwnership(t *testing.T) {
 		grantCloudResource: {
 			// #12427: the source cloud scope stamped by the canonical writers,
 			// matched like the Postgres cloud read model's fact.scope_id arm.
-			"(coalesce(m.scope_id, '') IN $allowed_scope_ids OR EXISTS {",
+			"((coalesce(m.scope_id, '') <> '' AND coalesce(m.scope_id, '') IN $allowed_scope_ids) OR EXISTS {",
 			"(m)<-[:USES]-(owner:WorkloadInstance)", "owner.repo_id IN $grant_ids",
 		},
 		grantWorkloadInstance: {"m.repo_id", "(m)-[:DEPLOYMENT_SOURCE]->(r:Repository)", "r.id IN $grant_ids"},
@@ -212,5 +212,14 @@ func TestResourcesUngrantedRepoBindingKeepsOwningRepoRows(t *testing.T) {
 	}
 	if len(graph.seen) != 0 {
 		t.Fatalf("ungranted repo ran %d graph statements", len(graph.seen))
+	}
+}
+
+func TestCleanIDsTrimsWhitespaceAndDropsBlank(t *testing.T) {
+	t.Parallel()
+	got := cleanIDs([]string{"", "   ", " aws:scope-a ", "aws:scope-a", "\taws:scope-b\n"})
+	want := []string{"aws:scope-a", "aws:scope-b"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("cleanIDs() = %v, want %v", got, want)
 	}
 }

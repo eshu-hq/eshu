@@ -6,6 +6,7 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -144,8 +145,10 @@ func (w *EC2InstanceNodeWriter) WriteEC2InstanceNodes(
 		// A row without scope_id would reach a heterogeneous UNWIND batch
 		// with the key missing; fill it with "" so the CASE in the SET keeps
 		// the node's existing scope_id (#12427, the #5714 missing-key class).
-		if _, ok := cloned["scope_id"]; !ok {
+		if raw, ok := cloned["scope_id"]; !ok {
 			cloned["scope_id"] = ""
+		} else if str, isStr := raw.(string); isStr {
+			cloned["scope_id"] = strings.TrimSpace(str)
 		}
 		annotated = append(annotated, cloned)
 	}
