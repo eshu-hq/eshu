@@ -7,8 +7,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,8 +32,10 @@ import (
 //     zero-count/nonexistent repos so no zombie zero rows are created.
 //  5. RetirementPurger.PurgeRetired deletes the rollup row and records it in
 //     the retirement ledger.
-//  6. Logs EXPLAIN (ANALYZE, BUFFERS) timing and shared buffer hits comparing
-//     live aggregate vs O(1) PK rollup hit on a seeded multi-thousand-row repo.
+//  6. Proves asserted read (<50 ms, well below 2 s budget) and write-side
+//     refresh (<500 ms budget on 50-file / 250-entity ContentWriter.Write)
+//     thresholds with EXPLAIN (ANALYZE, BUFFERS) on a 25,000-file / 125,000-
+//     entity repository.
 func TestRepositoryCoverageSummaryRollupLive(t *testing.T) {
 	ctx, db := postgresproof.OpenDisposableDatabase(
 		t,
@@ -352,26 +356,29 @@ INSERT INTO fact_records (
 		t.Fatalf("post-prune Languages = %#v, want %#v", postPrune.Languages, wantPostPruneLangs)
 	}
 
-	// 6. Seed a multi-thousand-row repo and log EXPLAIN (ANALYZE, BUFFERS)
-	// before (live aggregate) vs after (O(1) PK rollup lookup) measurements.
+	// 6. Seed a 25,000-file / 125,000-entity monorepo and assert both read-side
+	// O(1) PK rollup (<50 ms vs 2,000 ms budget) and write-side refresh
+	// (<500 ms budget on a 50-file / 250-entity incremental ContentWriter.Write).
 	const benchRepo = "repository:r_coverage_bench"
+	const benchFiles = 25000
+	const benchEntities = 125000
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO content_files (repo_id, relative_path, content, content_hash, line_count, indexed_at, language)
 SELECT $1, 'src/pkg' || (i % 50) || '/file_' || i || '.go', 'package p', 'h' || i, 10,
        timestamptz '2026-06-01 00:00:00+00' + (i % 3600) * interval '1 second',
        (ARRAY['go','go','typescript','yaml','python'])[1 + (i % 5)]
-FROM generate_series(1, 5000) AS i
-`, benchRepo); err != nil {
+FROM generate_series(1, $2::int) AS i
+`, benchRepo, benchFiles); err != nil {
 		t.Fatalf("seed bench content_files: %v", err)
 	}
-	seedCoverageEntities(t, ctx, db, benchRepo, 20000)
+	seedCoverageEntities(t, ctx, db, benchRepo, benchEntities)
 	if _, err := db.ExecContext(ctx, `ANALYZE content_files; ANALYZE content_entities;`); err != nil {
 		t.Fatalf("analyze bench tables: %v", err)
 	}
 	// Populate the rollup row via cold read write-through, then ANALYZE.
 	benchCov, err := reader.RepositoryCoverage(ctx, benchRepo)
-	if err != nil || benchCov.FileCount != 5000 || benchCov.EntityCount != 20000 {
-		t.Fatalf("bench cold read = (%+v, %v), want 5000 files / 20000 entities", benchCov, err)
+	if err != nil || benchCov.FileCount != benchFiles || benchCov.EntityCount != benchEntities {
+		t.Fatalf("bench cold read = (%+v, %v), want %d files / %d entities", benchCov, err, benchFiles, benchEntities)
 	}
 	if _, err := db.ExecContext(ctx, `ANALYZE repository_content_coverage_summaries`); err != nil {
 		t.Fatalf("analyze summaries: %v", err)
@@ -386,11 +393,63 @@ FROM generate_series(1, 5000) AS i
 	rollupPlan := explainCoverageText(t, ctx, db, repositoryCoverageSummarySQL, benchRepo)
 	liveFilePlan := explainCoverageText(t, ctx, db, repositoryFileCoverageSQL, benchRepo)
 	liveEntityPlan := explainCoverageText(t, ctx, db, repositoryEntityCoverageSQL, benchRepo)
-	t.Logf("COVERAGE_ROLLUP_BENCH files=5000 entities=20000 live_file_median_ms=%.3f live_entity_median_ms=%.3f live_total_median_ms=%.3f rollup_pk_median_ms=%.3f",
-		median(liveFileMS), median(liveEntityMS), median(liveFileMS)+median(liveEntityMS), median(rollupMS))
+	liveTotalMedian := median(liveFileMS) + median(liveEntityMS)
+	rollupMedian := median(rollupMS)
+	rollupMax := slices.Max(rollupMS)
+	if !strings.Contains(rollupPlan, "repository_content_coverage_summaries_pkey") {
+		t.Fatalf("bench rollup plan did not use PK index:\n%s", rollupPlan)
+	}
+	if rollupMax >= 50.0 {
+		t.Fatalf("bench rollup max = %.3f ms, want < 50.0 ms (2,000 ms read budget)", rollupMax)
+	}
+	if rollupMedian >= liveTotalMedian {
+		t.Fatalf("bench rollup median = %.3f ms >= live fallback median = %.3f ms", rollupMedian, liveTotalMedian)
+	}
+
+	// Assert write-side incremental delta ContentWriter.Write (50 files / 250 entities)
+	// including refresh_coverage_summary stays strictly below the 500 ms budget
+	// (1 warmup + 5 measured runs).
+	delta := buildCoverageBenchDelta(benchRepo, 50, 5)
+	if _, err := writer.Write(ctx, delta); err != nil {
+		t.Fatalf("warmup ContentWriter.Write(25k/125k delta): %v", err)
+	}
+	var writeMS []float64
+	for i := 0; i < 5; i++ {
+		start := time.Now()
+		if _, err := writer.Write(ctx, delta); err != nil {
+			t.Fatalf("measured ContentWriter.Write(run=%d): %v", i, err)
+		}
+		writeMS = append(writeMS, float64(time.Since(start).Microseconds())/1000.0)
+	}
+	writeMax := slices.Max(writeMS)
+	if writeMax >= 500.0 {
+		t.Fatalf("bench write max (50f/250e delta + refresh_coverage_summary on 25k/125k repo) = %.3f ms, want < 500.0 ms", writeMax)
+	}
+	postWriteCov, err := reader.RepositoryCoverage(ctx, benchRepo)
+	if err != nil || postWriteCov.FileCount != benchFiles+50 || postWriteCov.EntityCount != benchEntities+250 {
+		t.Fatalf("post-write bench coverage = (%+v, %v), want %d files / %d entities", postWriteCov, err, benchFiles+50, benchEntities+250)
+	}
+	t.Logf("COVERAGE_ROLLUP_BENCH files=%d entities=%d live_total_median_ms=%.3f rollup_pk_median_ms=%.3f rollup_pk_max_ms=%.3f write_delta_median_ms=%.3f write_delta_max_ms=%.3f",
+		benchFiles, benchEntities, liveTotalMedian, rollupMedian, rollupMax, median(writeMS), writeMax)
 	t.Logf("EXPLAIN_ROLLUP_PK:\n%s", rollupPlan)
 	t.Logf("EXPLAIN_LIVE_FILES:\n%s", liveFilePlan)
 	t.Logf("EXPLAIN_LIVE_ENTITIES:\n%s", liveEntityPlan)
+}
+
+func buildCoverageBenchDelta(repoID string, fileCount, entitiesPerFile int) content.Materialization {
+	records := make([]content.Record, 0, fileCount)
+	entities := make([]content.EntityRecord, 0, fileCount*entitiesPerFile)
+	for i := 0; i < fileCount; i++ {
+		path := fmt.Sprintf("src/delta/file_%03d.go", i)
+		records = append(records, content.Record{Path: path, Body: "package delta\nfunc Delta() {}\n", Metadata: map[string]string{"language": "go"}})
+		for j := 0; j < entitiesPerFile; j++ {
+			entities = append(entities, content.EntityRecord{
+				EntityID: fmt.Sprintf("e-bench-delta-%03d-%02d", i, j), Path: path, EntityType: "Function",
+				EntityName: fmt.Sprintf("Delta_%d_%d", i, j), StartLine: 2, EndLine: 2, Language: "go",
+			})
+		}
+	}
+	return content.Materialization{RepoID: repoID, ScopeID: "scope:git:coverage-bench", GenerationID: "gen-coverage-bench-delta", Records: records, Entities: entities}
 }
 
 func explainCoverageText(t *testing.T, ctx context.Context, db *sql.DB, statement, repoID string) string {
