@@ -391,6 +391,11 @@ tests:
     class: ci
     reason: deterministic seeded answer-truth proof; nornicdb-only in the live-backend CI job (hardcodes the "nornic" database)
     backends: nornicdb
+  - file: go/internal/query/security/findings_pagination_profile_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12416 deterministic scaled Neo4j PROFILE, dbHits, and <250ms latency budget proof over 5,000 :CloudSecurityFinding (+ :AFFECTS :CloudResource) and 1,000 :ToxicCombinationFinding nodes under production schema DDL: asserts NodeIndexSeek anchors (zero NodeByLabelScan/AllNodesScan), exact scoped/unscoped counts, and handler skip-count on non-truncated pages across 18 query shapes; Neo4j-only; local cold pinned ci-neo4j-community run took 9.80s (worst count max 6.42ms)"
+    backends: neo4j
   - file: go/internal/query/semanticsearch/semantic_search_index_cache_live_test.go
     tag: ~
     class: scheduled
