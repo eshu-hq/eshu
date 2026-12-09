@@ -6,6 +6,7 @@ package resource
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
@@ -18,7 +19,16 @@ const canonicalPhaseCloudResource = "cloud_resource"
 // baseCloudResourceUpsertCypher batches CloudResource node upserts. MERGE
 // is on the stable uid identity only; mutable properties are SET separately so
 // duplicate input rows and reducer retries converge on one node rather than
-// fabricating or duplicating graph state. The shape mirrors the proven
+// fabricating or duplicating graph state.
+//
+// scope_id is the source collector scope of the row's fact (#12427), which
+// the scoped topology grant admits a CloudResource by. The CASE keeps the
+// node's existing scope_id when a row carries none, so a replayed or partial
+// row never erases it; a non-empty value replaces it. Row builders stamp it
+// before the #5007 owner gate, which writes only the winning contributor's
+// own row, so the node's scope_id is the deterministic winner's scope.
+//
+// The shape mirrors the proven
 // TerraformResource canonical writer so it engages the same NornicDB
 // schema-backed uid lookup and Neo4j planner path.
 const baseCloudResourceUpsertCypher = `UNWIND $rows AS row
@@ -48,6 +58,7 @@ SET r.id = row.uid,
     r.source_record_id = row.source_record_id,
     r.source_confidence = row.source_confidence,
     r.collector_kind = row.collector_kind,
+    r.scope_id = CASE WHEN coalesce(row.scope_id, '') = '' THEN r.scope_id ELSE row.scope_id END,
     r.evidence_source = row.evidence_source`
 
 // canonicalCloudResourceUpsertCypher is the statement WriteCloudResourceNodes
@@ -120,6 +131,7 @@ var cloudResourceRowKeyDefaults = []cloudResourceRowKeyDefault{
 	{"source_record_id", ""},
 	{"source_confidence", ""},
 	{"collector_kind", ""},
+	{"scope_id", ""},
 }
 
 // defaultFillCloudResourceRow ensures every key cloudResourceRowKeyDefaults
@@ -131,6 +143,9 @@ func defaultFillCloudResourceRow(row map[string]any) {
 		if _, present := row[d.key]; !present {
 			row[d.key] = d.value
 		}
+	}
+	if raw, ok := row["scope_id"].(string); ok {
+		row["scope_id"] = strings.TrimSpace(raw)
 	}
 }
 

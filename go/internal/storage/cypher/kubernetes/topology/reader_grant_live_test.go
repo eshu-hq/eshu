@@ -20,9 +20,12 @@ import (
 )
 
 // grantSeed builds a topology with production node shapes: topology nodes
-// and every edge carry scope_id; KubernetesWorkload, KubernetesNamespace and
-// CloudResource carry none; WorkloadInstance carries repo_id; DNSRecord
-// carries scope_id and owning_repo_id; RUNS_IMAGE sets resolution_mode and
+// and every edge carry scope_id; KubernetesWorkload and KubernetesNamespace
+// carry none; a CloudResource carries the source cloud scope_id its canonical
+// writer stamps (#12427: g-cr-ebs and g-cr-ebs-foreign), or none when it was
+// written before the stamp (g-cr, the legacy shape admitted only through a
+// USES owner); WorkloadInstance carries repo_id; DNSRecord carries scope_id
+// and owning_repo_id; RUNS_IMAGE sets resolution_mode and
 // SECRETS_IAM_USES_SERVICE_ACCOUNT sets confidence.
 const grantSeed = `
 MERGE (ns:KubernetesNamespace {uid: 'g-ns'}) SET ns.cluster_id = 'g-c', ns.namespace = 'payments'
@@ -65,7 +68,15 @@ MERGE (svc)-[:EXPOSED_VIA {scope_id: 'g-scope', evidence_source: 'reducer/kubern
 MERGE (svc)-[:EXPOSED_VIA {scope_id: 'g-scope', evidence_source: 'reducer/kubernetes-topology', resolution_method: 'hostname'}]->(routed)
 MERGE (svc)-[:EXPOSED_VIA {scope_id: 'g-scope', evidence_source: 'reducer/kubernetes-topology', resolution_method: 'hostname'}]->(blocked)
 MERGE (routed)-[:ROUTES_TO]->(cr)
-MERGE (blocked)-[:ROUTES_TO]->(cr)`
+MERGE (blocked)-[:ROUTES_TO]->(cr)
+MERGE (pvc:KubernetesPVC {uid: 'g-pvc'}) SET pvc.cluster_id = 'g-c', pvc.namespace = 'payments', pvc.scope_id = 'g-scope'
+MERGE (pvc2:KubernetesPVC {uid: 'g-pvc2'}) SET pvc2.cluster_id = 'g-c', pvc2.namespace = 'payments', pvc2.scope_id = 'g-scope'
+MERGE (ebs:CloudResource {uid: 'g-cr-ebs'}) SET ebs.id = 'g-cr-ebs', ebs.name = 'vol-0g', ebs.scope_id = 'g-cloud-scope'
+MERGE (ebsf:CloudResource {uid: 'g-cr-ebs-foreign'}) SET ebsf.id = 'g-cr-ebs-foreign', ebsf.name = 'vol-0f', ebsf.scope_id = 'g-foreign-cloud'
+MERGE (w)-[:MOUNTS_PVC {scope_id: 'g-scope', evidence_source: 'reducer/kubernetes-topology', resolution_method: 'claim_name'}]->(pvc)
+MERGE (w)-[:MOUNTS_PVC {scope_id: 'g-scope', evidence_source: 'reducer/kubernetes-topology', resolution_method: 'claim_name'}]->(pvc2)
+MERGE (pvc)-[:BACKED_BY {scope_id: 'g-scope', evidence_source: 'reducer/kubernetes-topology', resolution_method: 'volume_handle'}]->(ebs)
+MERGE (pvc2)-[:BACKED_BY {scope_id: 'g-scope', evidence_source: 'reducer/kubernetes-topology', resolution_method: 'volume_handle'}]->(ebsf)`
 
 // grantCrowd adds neighbors outside every test grant that sort ahead of the
 // granted ones: 30 foreign DNS records on the Service, which outnumber the
@@ -142,8 +153,9 @@ type sectionWant struct {
 // TestKubernetesTopologyGrantLive proves on live Neo4j, with production node
 // shapes, that the topology grant admits each neighbor by its real ownership
 // contract before the per-hop LIMIT: Workload and Namespace neighbors through
-// the anchor's cluster scope, CloudResource only through a granted USES
-// owner, each DNSRecord arm, the WorkloadInstance DEPLOYMENT_SOURCE rescue,
+// the anchor's cluster scope, CloudResource through its stamped source cloud
+// scope_id (matched against the scope half of the grant only) or a granted
+// USES owner, never the Kubernetes bridge edge's scope, each DNSRecord arm, the WorkloadInstance DEPLOYMENT_SOURCE rescue,
 // and a granted neighbor never starved by ungranted ones that sort first.
 // grant_filtered counts distinct withheld neighbors: an Ingress with one
 // granted and one foreign path is shown, not counted.
@@ -161,6 +173,7 @@ func TestKubernetesTopologyGrantLive(t *testing.T) {
 				k8squery.SectionOwnership: {shown: []string{"g-ns", "g-pod"}},
 				k8squery.SectionTraffic:   {shown: []string{"g-dns-owned", "g-dns-routed", "g-ing", "g-svc", "g-svc2"}, withheld: 32},
 				k8squery.SectionCompute:   {shown: []string{"g-cr", "g-node"}},
+				k8squery.SectionStorage:   {shown: []string{"g-pvc", "g-pvc2"}, withheld: 2},
 				k8squery.SectionSecretIAM: {shown: []string{"g-sa"}},
 				k8squery.SectionGitOpsCode: {
 					shown: []string{"g-app", "g-img", "g-repo", "g-wi", "g-wi2"}, withheld: 1,
@@ -173,8 +186,28 @@ func TestKubernetesTopologyGrantLive(t *testing.T) {
 				k8squery.SectionOwnership:  {shown: []string{"g-ns", "g-pod"}},
 				k8squery.SectionTraffic:    {shown: []string{"g-ing", "g-svc", "g-svc2"}, withheld: 34},
 				k8squery.SectionCompute:    {shown: []string{"g-node"}, withheld: 1},
+				k8squery.SectionStorage:    {shown: []string{"g-pvc", "g-pvc2"}, withheld: 2},
 				k8squery.SectionSecretIAM:  {shown: []string{"g-sa"}},
 				k8squery.SectionGitOpsCode: {shown: []string{"g-app", "g-img"}, withheld: 4},
+			},
+		},
+		// #12427: the CloudResource's own source cloud scope admits it; a
+		// foreign-scope one stays withheld, and the legacy g-cr with no
+		// scope_id and no granted USES owner stays withheld.
+		"cluster and cloud scope": {
+			scopes: []string{"g-scope", "g-cloud-scope"},
+			want: map[string]sectionWant{
+				k8squery.SectionCompute: {shown: []string{"g-node"}, withheld: 1},
+				k8squery.SectionStorage: {shown: []string{"g-cr-ebs", "g-pvc", "g-pvc2"}, withheld: 1},
+			},
+		},
+		// The scope arm reads only the scope half of the grant, as the
+		// Postgres cloud read model does: a repository grant whose id equals
+		// a cloud scope id does not admit that scope's CloudResource.
+		"cloud scope id as repository grant": {
+			scopes: []string{"g-scope"}, repos: []string{"g-cloud-scope"},
+			want: map[string]sectionWant{
+				k8squery.SectionStorage: {shown: []string{"g-pvc", "g-pvc2"}, withheld: 2},
 			},
 		},
 		"cluster and DNS scope": {

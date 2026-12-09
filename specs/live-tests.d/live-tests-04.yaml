@@ -49,6 +49,11 @@ tests:
     reason: "#7533 exact nine-test NornicDB conformance enrollment on pinned v1.3.3; combined local race run at a7623da9 had package 1.342s and process 2.367s; hosted proof pending"
     runner: backend-conformance-nornicdb
     backends: nornicdb
+  - file: go/internal/storage/cypher/cloud/resource/node_writer_scope_id_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12427 seeded Neo4j proof that the canonical CloudResource writer stamps the row's source scope_id, a blank or missing scope_id replay keeps it, and a new non-empty scope replaces it (RED before the fix: scope_id read back null); Neo4j-only matching canonical graph backend support; measured 0.14s locally against pinned Neo4j 2026-community"
+    backends: neo4j
   - file: go/internal/storage/cypher/cloud/security/finding/writer_live_test.go
     tag: live_nornicdb_answer_truth
     class: ci
@@ -121,7 +126,7 @@ tests:
   - file: go/internal/storage/cypher/kubernetes/topology/reader_grant_live_test.go
     tag: live_nornicdb_answer_truth
     class: ci
-    reason: "#12232 seeded Neo4j proof that live Kubernetes topology and binding grants run in Cypher before LIMIT: scoped tokens keep granted Workload, Namespace, CloudResource (USES owner), DNSRecord (scope, owning repo, routed owner), Repository and WorkloadInstance neighbors behind 500+ foreign rows, grant_filtered equals the exact distinct withheld count, and an ungranted repo binding reads nothing (RED on the post-filter reader: shown=[], DNS starved, cloud dropped, binding evicted to 500 foreign keys); Neo4j-only matching canonical graph backend support; measured 2.73s to 9.46s locally against pinned Neo4j 2026-community"
+    reason: "#12232 seeded Neo4j proof that live Kubernetes topology and binding grants run in Cypher before LIMIT: scoped tokens keep granted Workload, Namespace, CloudResource (stamped source scope_id matched against the scope half of the grant only, #12427, or USES owner; legacy unstamped node by USES only), DNSRecord (scope, owning repo, routed owner), Repository and WorkloadInstance neighbors behind 500+ foreign rows, grant_filtered equals the exact distinct withheld count, and an ungranted repo binding reads nothing (RED on the post-filter reader: shown=[], DNS starved, cloud dropped, binding evicted to 500 foreign keys); Neo4j-only matching canonical graph backend support; measured 2.73s to 9.46s locally against pinned Neo4j 2026-community"
     backends: neo4j
   - file: go/internal/storage/cypher/kubernetes/topology/reader_profile_live_test.go
     tag: live_nornicdb_answer_truth

@@ -172,3 +172,24 @@ func TestEC2InstanceNodeWriterSatisfiesReducerInterface(t *testing.T) {
 		WriteEC2InstanceNodes(ctx context.Context, rows []map[string]any, evidenceSource string) error
 	} = NewEC2InstanceNodeWriter(&recordingExecutor{}, 0)
 }
+
+func TestEC2InstanceNodeWriterTrimsWhitespaceScopeID(t *testing.T) {
+	t.Parallel()
+
+	executor := &recordingExecutor{}
+	writer := NewEC2InstanceNodeWriter(executor, 10)
+	rows := []map[string]any{
+		{"uid": "u1", "scope_id": "   "},
+		{"uid": "u2", "scope_id": " aws:scope-ec2 "},
+	}
+	if err := writer.WriteEC2InstanceNodes(context.Background(), rows, "reducer/ec2-instances"); err != nil {
+		t.Fatalf("WriteEC2InstanceNodes returned error: %v", err)
+	}
+	batch := executor.calls[0].Parameters["rows"].([]map[string]any)
+	if got := batch[0]["scope_id"]; got != "" {
+		t.Fatalf("whitespace scope_id = %q, want empty string", got)
+	}
+	if got := batch[1]["scope_id"]; got != "aws:scope-ec2" {
+		t.Fatalf("padded scope_id = %q, want %q", got, "aws:scope-ec2")
+	}
+}

@@ -5,6 +5,7 @@ package kubernetes
 
 import (
 	"sort"
+	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 )
@@ -19,7 +20,9 @@ import (
 //     grantPredicate test a scope_id or repo_id against;
 //   - $allowed_scope_ids and $allowed_repository_ids are the two halves, for
 //     the DNSRecord arm, which splits them as the DNS read model does
-//     (storage/postgres/cloud/dns/read.go).
+//     (storage/postgres/cloud/dns/read.go), and the CloudResource scope arm,
+//     which reads the scope half as the cloud resource read model's
+//     fact.scope_id predicate does (query/cloud_resource_list_store.go).
 const (
 	paramAllScopes      = "all_scopes"
 	paramGrantIDs       = "grant_ids"
@@ -44,12 +47,13 @@ func (g ResourceGrant) allowsID(id string) bool {
 	if g.AllScopes {
 		return true
 	}
+	id = strings.TrimSpace(id)
 	if id == "" {
 		return false
 	}
 	for _, ids := range [][]string{g.AllowedRepositoryIDs, g.AllowedScopeIDs} {
 		for _, granted := range ids {
-			if granted == id {
+			if strings.TrimSpace(granted) == id {
 				return true
 			}
 		}
@@ -57,11 +61,12 @@ func (g ResourceGrant) allowsID(id string) bool {
 	return false
 }
 
-// cleanIDs returns the sorted, deduplicated non-empty ids, never nil.
+// cleanIDs returns the sorted, deduplicated non-empty trimmed ids, never nil.
 func cleanIDs(ids []string) []string {
 	seen := make(map[string]struct{}, len(ids))
 	out := make([]string, 0, len(ids))
 	for _, id := range ids {
+		id = strings.TrimSpace(id)
 		if _, dup := seen[id]; id == "" || dup {
 			continue
 		}
@@ -99,16 +104,23 @@ const (
 	// DEPLOYMENT_SOURCE edge to a granted Repository (ownership
 	// ClassWorkloadInstance). The bridge edge's scope does not admit it.
 	grantWorkloadInstance
-	// grantCloudResource admits a CloudResource only when a WorkloadInstance
-	// with a granted repo_id USES it, mirroring
-	// ownership.CloudResourceOwnerCypher. CloudResource nodes carry no scope
-	// or repository, so a caller holding only the cloud collector's scope
-	// grant does not see it here; the Kubernetes bridge edge's scope never
-	// admits it.
+	// grantCloudResource admits a CloudResource by the source cloud
+	// collector scope_id its canonical writers stamp (#12427), tested
+	// against $allowed_scope_ids only, or when a WorkloadInstance with a
+	// granted repo_id USES it, mirroring ownership.CloudResourceOwnerCypher.
+	// A node written before the stamp carries no scope_id and is admitted
+	// through the USES arm alone. The scope is the #5007 owner-ledger
+	// winner's, so a caller granted only a losing contributor's scope does
+	// not see the node by scope. No writer sets CloudResource.owning_repo_id,
+	// so the rule has no repository-property arm. The Kubernetes bridge
+	// edge's scope never admits it.
 	grantCloudResource
 	// grantDNSRecord admits a DNSRecord by its scope_id, by a granted
 	// owning_repo_id, or, only when owning_repo_id is unset, by a ROUTES_TO
-	// target CloudResource with a granted USES owner. The other
+	// target CloudResource with a granted USES owner. The owning_repo_id arm
+	// is live: the DNS reducer copies the target or zone AWS resource's
+	// eshu:repo_id tag into it (reducer/cloud/dns resolve.go, extract.go) and
+	// the DNS writer sets it (storage/cypher/cloud/dns/writer.go). The other
 	// ownership.DNSRecordOwnerCypher arms are not applied and fail closed.
 	grantDNSRecord
 )
@@ -122,7 +134,8 @@ var grantPredicates = map[hopGrant]string{
 	grantRepository:  "coalesce(m.id, '') IN $grant_ids",
 	grantWorkloadInstance: "(coalesce(m.repo_id, '') IN $grant_ids OR EXISTS { MATCH (m)-[:" + string(edgetype.DeploymentSource) +
 		"]->(r:Repository) WHERE r.id IN $grant_ids })",
-	grantCloudResource: "EXISTS { MATCH (m)<-[:" + string(edgetype.Uses) + "]-(owner:WorkloadInstance) WHERE owner.repo_id IN $grant_ids }",
+	grantCloudResource: "((coalesce(m.scope_id, '') <> '' AND coalesce(m.scope_id, '') IN $allowed_scope_ids) OR EXISTS { MATCH (m)<-[:" + string(edgetype.Uses) +
+		"]-(owner:WorkloadInstance) WHERE owner.repo_id IN $grant_ids })",
 	grantDNSRecord: "(coalesce(m.scope_id, '') IN $allowed_scope_ids" +
 		" OR (coalesce(m.owning_repo_id, '') <> '' AND m.owning_repo_id IN $allowed_repository_ids)" +
 		" OR (coalesce(m.owning_repo_id, '') = '' AND EXISTS { MATCH (m)-[:" + string(edgetype.RoutesTo) +

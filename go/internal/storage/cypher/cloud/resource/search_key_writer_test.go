@@ -142,7 +142,11 @@ func TestCanonicalWriterAppendsInfraSearchKeyOnNeo4jOnly(t *testing.T) {
 // canonical_node_cypher.go, tfstate_canonical_writer.go,
 // node_writer.go, and instance_node_writer.go, with %s
 // filled by TerraformVariable), so a NornicDB statement that drifts from main
-// fails here.
+// fails here. #12427 then added one SET line to both CloudResource upserts,
+// in every dialect: the non-clobbering r.scope_id CASE (cloudResourceScopeIDSet
+// in node_writer_scope_id_test.go). cloud_resource and ec2_instance were
+// recomputed from that text, and dropping that one line reproduces the
+// 261ca79b8 values (733703b0..., 6cf55067...) byte for byte.
 var infraSearchKeyNornicDBGoldens = map[string]string{
 	"canonical/default/TerraformVariable":        "2bdec555e4dbaefa13d56bdd61cb684fa3647034207325c9e5bb583c5ac31d1d",
 	"canonical/inline/TerraformVariable":         "2351870d9149971c85d75181e09f8143c5d58c8fa56a1cab17890f448deb6b72",
@@ -150,8 +154,8 @@ var infraSearchKeyNornicDBGoldens = map[string]string{
 	"canonical/TerraformStateResource":           "c711b09c522b7d2aa83e34aacb4606273be1ba8d5ddb58e0be28c661227a9688",
 	"canonical/TerraformModule":                  "7f5541cbe0cecdc3d9f6f692d6f5f115661e0bfdce91bbb86fee48eac46d645f",
 	"canonical/TerraformOutput":                  "07a15ad2d3d13e9d23200ff526f3d8831acf1507f68cb0127a68fca092df917f",
-	"cloud_resource":                             "733703b08b79e1e1006830393bb69912d70c635cb19ab555d06fd1603d0e6a63",
-	"ec2_instance":                               "6cf550675ec03363a2ec37fdc83c13a5d33cd6d294a0e3bd909596101ebce8c7",
+	"cloud_resource":                             "01adfb641b0d8d0286d3dedbabeeffb71cb43c575424943a3a830526360bb6e6",
+	"ec2_instance":                               "55b4b85fcda30ce8438e0e7930c44604c821519fa6011b116e747e8ac739b63b",
 }
 
 func sha256Hex(s string) string {

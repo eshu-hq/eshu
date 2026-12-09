@@ -7,6 +7,7 @@ import (
 	"context"
 	"log/slog"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -180,6 +181,7 @@ func ec2InstanceNodeRow(env facts.Envelope) (map[string]any, string, bool, error
 		"source_record_id":              env.SourceRef.SourceRecordID,
 		"source_confidence":             string(env.SourceConfidence),
 		"collector_kind":                env.CollectorKind,
+		"scope_id":                      strings.TrimSpace(env.ScopeID), // source collector scope the scoped grant admits by (#12427)
 		payloadcore.SourceOrderKeyField: payloadcore.SourceOrderKey(env),
 	}
 	return row, uid, true, nil

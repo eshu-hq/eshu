@@ -321,3 +321,24 @@ func TestCloudResourceNodeWriterSatisfiesReducerInterface(t *testing.T) {
 		WriteCloudResourceNodes(ctx context.Context, rows []map[string]any, evidenceSource string) error
 	} = NewCloudResourceNodeWriter(&recordingExecutor{}, 0)
 }
+
+func TestCloudResourceNodeWriterTrimsWhitespaceScopeID(t *testing.T) {
+	t.Parallel()
+
+	executor := &recordingExecutor{}
+	writer := NewCloudResourceNodeWriter(executor, 10)
+	rows := []map[string]any{
+		{"uid": "u1", "scope_id": "   "},
+		{"uid": "u2", "scope_id": " aws:scope-a "},
+	}
+	if err := writer.WriteCloudResourceNodes(context.Background(), rows, "reducer/aws-resources"); err != nil {
+		t.Fatalf("WriteCloudResourceNodes returned error: %v", err)
+	}
+	batch := executor.calls[0].Parameters["rows"].([]map[string]any)
+	if got := batch[0]["scope_id"]; got != "" {
+		t.Fatalf("whitespace scope_id = %q, want empty string", got)
+	}
+	if got := batch[1]["scope_id"]; got != "aws:scope-a" {
+		t.Fatalf("padded scope_id = %q, want %q", got, "aws:scope-a")
+	}
+}

@@ -14,3 +14,15 @@ also live here, because the root package cannot import this leaf.
   `resource.CloudResourceEdgeWriter` directly.
 - Provider leaves anchor their retract dispatch on the shared
   CloudResource edge contract.
+
+## Node scope
+
+`WriteCloudResourceNodes` stamps each row's `scope_id`, the source collector
+scope of the row's fact, on the node (#12427). The row builders (AWS, GCP,
+Azure, Cloudflare) set it before the #5007 owner gate, which writes only the
+winning contributor's row, so the node carries the winner's scope. A row
+with an empty or missing `scope_id` keeps the node's existing value. The
+scoped topology grant (`query/kubernetes/graph_grant.go`) admits a
+CloudResource by this property. Edge retracts still filter on the edge's own
+`scope_id`, because the node's value names only one of the scopes that
+observe it.

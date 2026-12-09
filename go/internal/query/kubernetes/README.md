@@ -136,8 +136,15 @@ Gotchas:
   one `hopGrant` rule that mirrors `query/impact/ownership`; the withheld
   subquery reuses the same predicate, so `grant_filtered` is an exact count
   of distinct withheld neighbors, and `WITH a WHERE NOT $all_scopes` stops it
-  before it expands for an unscoped caller. CloudResource nodes carry no
-  scope, so a caller holding only the cloud scope does not see them here.
+  before it expands for an unscoped caller. A CloudResource is admitted by
+  the source cloud `scope_id` its canonical writers stamp (#12427), matched
+  against the grant's scope ids only, as the Postgres cloud resource read
+  model does, or by a granted `USES` owner. A node written before the stamp
+  has no `scope_id` and needs the `USES` owner. The stamped scope is the
+  #5007 owner-ledger winner's, so a caller granted only another observing
+  scope does not see the node by scope. The DNSRecord `owning_repo_id` arm
+  is live: the DNS reducer fills it from the target or zone AWS resource's
+  `eshu:repo_id` tag.
   `reader_grant_live_test.go` and `reader_profile_live_test.go` in
   `storage/cypher/kubernetes/topology` pin both on Neo4j.
 - The repo binding runs as two statements, not a `UNION`: NornicDB drops the

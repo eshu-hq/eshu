@@ -66,9 +66,9 @@ SET rel.coverage_signal = row.coverage_signal,
 // sharing the endpoints, so the retract names exactly the types the writer can
 // emit and the registry drift guard pins the two together. The scope predicate
 // filters on the edge's own scope_id, not the endpoint node's: CloudResource
-// nodes are cross-scope canonical and carry no scope_id, so a node-scoped
-// predicate would make the retract a silent no-op that leaks stale edges
-// across generations.
+// nodes are cross-scope canonical and their scope_id is only the owner-ledger
+// winner's scope (#12427), so a node-scoped predicate would miss or
+// misattribute this writer's edges and leak stale edges across generations.
 const retractObservabilityCoverageEdgesCypher = `MATCH (obs:CloudResource)-[rel:AWS_COVERS_alarm|AWS_COVERS_composite_alarm|AWS_COVERS_dashboard|AWS_COVERS_log_group|AWS_COVERS_trace_sampling]->(:CloudResource)
 WHERE rel.scope_id IN $scope_ids
   AND rel.evidence_source = $evidence_source

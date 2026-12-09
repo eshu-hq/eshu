@@ -89,7 +89,12 @@ func TestTopologyGrantFiltersBeforeLimit(t *testing.T) {
 func TestTopologyGrantPredicatesFollowOwnership(t *testing.T) {
 	t.Parallel()
 	for rule, fragments := range map[hopGrant][]string{
-		grantCloudResource:    {"(m)<-[:USES]-(owner:WorkloadInstance)", "owner.repo_id IN $grant_ids"},
+		grantCloudResource: {
+			// #12427: the source cloud scope stamped by the canonical writers,
+			// matched like the Postgres cloud read model's fact.scope_id arm.
+			"((coalesce(m.scope_id, '') <> '' AND coalesce(m.scope_id, '') IN $allowed_scope_ids) OR EXISTS {",
+			"(m)<-[:USES]-(owner:WorkloadInstance)", "owner.repo_id IN $grant_ids",
+		},
 		grantWorkloadInstance: {"m.repo_id", "(m)-[:DEPLOYMENT_SOURCE]->(r:Repository)", "r.id IN $grant_ids"},
 		grantDNSRecord: {
 			"m.scope_id, '') IN $allowed_scope_ids",
@@ -108,6 +113,11 @@ func TestTopologyGrantPredicatesFollowOwnership(t *testing.T) {
 	}
 	if strings.Contains(grantPredicates[grantCloudResource], "rl.") {
 		t.Error("CloudResource admitted by the Kubernetes bridge edge")
+	}
+	// No writer stamps CloudResource.owning_repo_id (#12427 audit), so the
+	// CloudResource rule must not carry an arm that can never match.
+	if strings.Contains(grantPredicates[grantCloudResource], "owning_repo_id") {
+		t.Error("CloudResource rule carries an owning_repo_id arm with no canonical producer")
 	}
 }
 
@@ -140,14 +150,14 @@ func TestTopologyReadBindsTheCallerGrant(t *testing.T) {
 
 func TestGraphParamsUnionAndCleanIDs(t *testing.T) {
 	t.Parallel()
-	g := ResourceGrant{AllowedScopeIDs: []string{"s2", "", "s1", "s2"}, AllowedRepositoryIDs: []string{"r1", "s1"}}
+	g := ResourceGrant{AllowedScopeIDs: []string{" s2 ", "", "   ", "s1", "s2"}, AllowedRepositoryIDs: []string{" r1 ", "s1"}}
 	p := g.graphParams(map[string]any{})
 	if !reflect.DeepEqual(p[paramGrantIDs], []string{"r1", "s1", "s2"}) ||
 		!reflect.DeepEqual(p[paramAllowedScopes], []string{"s1", "s2"}) ||
 		!reflect.DeepEqual(p[paramAllowedRepoIDs], []string{"r1", "s1"}) || p[paramAllScopes] != false {
 		t.Fatalf("params = %v", p)
 	}
-	if g.allowsID("") || !g.allowsID("r1") || !g.allowsID("s2") || g.allowsID("r9") {
+	if g.allowsID("") || g.allowsID("   ") || !g.allowsID("r1") || !g.allowsID(" r1 ") || !g.allowsID("s2") || !g.allowsID("s2 ") || g.allowsID("r9") {
 		t.Fatal("allowsID disagrees with the grant union")
 	}
 	if !(ResourceGrant{AllScopes: true}).allowsID("anything") {
@@ -202,5 +212,14 @@ func TestResourcesUngrantedRepoBindingKeepsOwningRepoRows(t *testing.T) {
 	}
 	if len(graph.seen) != 0 {
 		t.Fatalf("ungranted repo ran %d graph statements", len(graph.seen))
+	}
+}
+
+func TestCleanIDsTrimsWhitespaceAndDropsBlank(t *testing.T) {
+	t.Parallel()
+	got := cleanIDs([]string{"", "   ", " aws:scope-a ", "aws:scope-a", "\taws:scope-b\n"})
+	want := []string{"aws:scope-a", "aws:scope-b"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("cleanIDs() = %v, want %v", got, want)
 	}
 }
