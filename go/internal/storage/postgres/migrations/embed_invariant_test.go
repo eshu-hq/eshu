@@ -551,9 +551,11 @@ import (
 // fact_records for set-based cloud resource management_origin filtering and
 // raw_identity/ARN bridging (495 = 491 + 4).
 // 471 (#12232) adds the kubernetes_live_objects_current read indexes (496 = 495 + 1).
+// 467-468 (#12420) exclude AWS Secrets Manager & KMS ARN references in
+// eshu_secret_line_findings and add repository_content_coverage_summaries (498 = 496 + 2).
 const (
-	goldenBootstrapDefinitionsDigest = "c4e93078bdaeed58f862ca563a65ee2dc6cdc8d78aa2fd9fe75ddd91e645e648"
-	goldenBootstrapDefinitionsCount  = 496
+	goldenBootstrapDefinitionsDigest = "6c8b5f094a3413e544fcaa9a943733906c57c9adbc5b4e92b60808f8ef7f0856"
+	goldenBootstrapDefinitionsCount  = 498
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

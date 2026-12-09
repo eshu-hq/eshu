@@ -114,8 +114,13 @@
 // SecurityAlertSupportsKeyMatches, is named here too:
 // internal/storage/postgres calls it to keep the support rows the downstream
 // admission predicate (securityAlertImpactMatches, via SecurityAlertIDMatches)
-// can accept, folding CVE/GHSA case the same way so a case-divergent copy
-// still reaches the decision.
+// can accept, canonicalizing package IDs via packageidentity and folding
+// combined CVE/GHSA IDs against cve_id, advisory_id, and
+// provenance.advisory_sources. Before calling loadActiveEvidence on
+// alert-triggered intents, SecurityAlertReconciliationHandler.Handle loads
+// active repository facts and expands filter.RepositoryIDs with matching
+// canonical repository IDs so the repository-arm-only supports drain reaches
+// canonical impact findings (#12420).
 //
 // Telemetry: the handler records quarantined
 // security_alert.repository_alert facts (a payload missing its required

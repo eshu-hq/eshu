@@ -409,12 +409,34 @@ func (w ContentWriter) Write(ctx context.Context, materialization content.Materi
 		return content.Result{}, err
 	}
 
+	// Refresh the per-repository coverage summary rollup whenever files or
+	// entities changed so get_repo_summary serves O(1) PK lookups without
+	// scanning content_files / content_entities on the request path (#12420).
+	if len(cloned.Records) > 0 || len(cloned.Entities) > 0 || cloned.FullSnapshot {
+		if err := w.refreshCoverageSummary(ctx, cloned, indexedAt); err != nil {
+			return content.Result{}, err
+		}
+	}
+
 	// Derive the repository's stored config-artifact rows from the committed
 	// content, last of all (#8155). The derive never fails the Write; see
 	// deriveConfigArtifacts.
 	w.deriveConfigArtifacts(ctx, cloned)
 
 	return result, nil
+}
+
+func (w ContentWriter) refreshCoverageSummary(
+	ctx context.Context,
+	materialization content.Materialization,
+	updatedAt time.Time,
+) error {
+	start := time.Now()
+	if _, err := w.database.ExecContext(ctx, upsertRepositoryContentCoverageSummaryQuery, materialization.RepoID, updatedAt); err != nil {
+		return fmt.Errorf("refresh repository content coverage summary for %q: %w", materialization.RepoID, err)
+	}
+	w.logStage(ctx, materialization, "refresh_coverage_summary", start)
+	return nil
 }
 
 func (w ContentWriter) now() time.Time {

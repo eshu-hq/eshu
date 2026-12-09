@@ -34,11 +34,22 @@ const (
 	blockOpenerPattern = `(password|passwd|pwd|api[_-]?key|apikey|token|secret|credential)s?[[:space:]]*=[[:space:]]*[{][ \t]*\r?(\n|$)`
 )
 
-// SQLPattern is the case-insensitive Postgres ARE pattern migration 235 applies
-// twice in eshu_secret_line_findings (file prefilter and line filter), each
-// time OR'd with a MarkerPrefix substring test. The query package's
+// SQLPattern is the case-insensitive Postgres ARE pattern migration 235/467 applies
+// in eshu_secret_line_findings (file prefilter, raw line prefilter, and ARN-sanitized
+// line filter), each time OR'd with a MarkerPrefix substring test. The query package's
 // hardcodedSecretSQLPattern is this constant.
 const SQLPattern = keyPrefixPattern + valuePattern + `|` + shapePattern + `|` + userinfoPattern + `|` + blockOpenerPattern
+
+// AWSARNReferencePattern is the case-insensitive Postgres ARE and Go RE2
+// pattern matching AWS Secrets Manager and KMS resource ARN references
+// (including alternate partitions such as aws-us-gov and aws-cn, IAM wildcard
+// segments, and CloudFormation/Terraform ${...} interpolation tokens). These
+// ARNs are resource identifiers rather than hardcoded credential literals;
+// neutralizing them before scanning prevents ":secret:<name>" inside the ARN
+// and assignments such as SecretArn or KmsKeySecret from producing false
+// positives while preserving any real hardcoded secret on the same line
+// (#12420, migration 467).
+const AWSARNReferencePattern = `arn:(aws(-[a-z0-9-]+)?|\$\{[A-Za-z0-9_.:-]+\}):(secretsmanager|kms):([a-z0-9*-]*|\$\{[A-Za-z0-9_.:-]+\}):([0-9*]*|\$\{[A-Za-z0-9_.:-]+\}):(secret|key|alias)[:/][A-Za-z0-9_./+=:@*-]*`
 
 // BlockOpenerPattern is the HCL block-opener part of SQLPattern. A line that
 // matches it names a secret block but carries no value; the
@@ -130,6 +141,9 @@ var (
 	// can replace the value alone; a shape, userinfo, or block-opener match has
 	// no group. A marker is not a credential and is not a span.
 	spanPattern = regexp.MustCompile(goPattern(keyPrefixPattern + "(" + valuePattern + ")|" + shapePattern + "|" + userinfoPattern + "|" + blockOpenerPattern))
+	// awsARNReferencePattern matches AWS Secrets Manager and KMS ARN references
+	// neutralized before span extraction and classification (#12420).
+	awsARNReferencePattern = regexp.MustCompile("(?i)" + AWSARNReferencePattern)
 )
 
 // ArmSources returns the derivation CASE arms in order, so a test can compare
@@ -161,11 +175,14 @@ func Finding(line string) string {
 	return Classify(line)
 }
 
-// Classify returns the finding kind migration 235 gives one line, or "" when no
-// arm matches. It is the CASE only: the line gate is Finding.
+// Classify returns the finding kind migration 467 gives one line, or "" when no
+// arm matches. It neutralizes AWS Secrets Manager and KMS ARN references before
+// running the CASE arms so ":secret:" inside an ARN cannot trigger or shadow a
+// sibling credential's kind. It is the CASE only: the line gate is Finding.
 func Classify(line string) string {
+	scanLine := maskAWSARNReferences(line)
 	for _, arm := range kindArms {
-		if arm.regex.MatchString(line) {
+		if arm.regex.MatchString(scanLine) {
 			return arm.kind
 		}
 	}
@@ -186,7 +203,9 @@ type Span struct {
 
 // Spans returns the credential spans SQLPattern matches in one line: the
 // value (with the key geometry) for a key match, the whole shape for a
-// value-shape match.
+// value-shape match. AWS Secrets Manager and KMS ARN references are masked with
+// same-length inert bytes before matching so ARNs never produce spans while
+// remaining byte offsets on the line stay exact (#12420).
 // The Go and Postgres engines differ in both directions: Go (?i) folds U+017F
 // and U+212A where Postgres in a C collation does not, and Postgres
 // [[:space:]] matches U+2003 and U+3000 where RE2's does not. SpaceClass makes
@@ -196,13 +215,14 @@ func Spans(line string) []Span {
 	if !mayMatch(line) {
 		return nil
 	}
-	matches := spanPattern.FindAllStringSubmatchIndex(line, -1)
+	scanLine := maskAWSARNReferences(line)
+	matches := spanPattern.FindAllStringSubmatchIndex(scanLine, -1)
 	spans := make([]Span, 0, len(matches))
 	for _, match := range matches {
 		// Group 1 is the key word inside keyPrefixPattern; group 2 is the value.
 		if match[4] >= 0 {
 			sepEnd := match[4]
-			if sepEnd > match[0] && (line[sepEnd-1] == '"' || line[sepEnd-1] == '\'') {
+			if sepEnd > match[0] && (scanLine[sepEnd-1] == '"' || scanLine[sepEnd-1] == '\'') {
 				sepEnd--
 			}
 			spans = append(spans, Span{
@@ -212,12 +232,12 @@ func Spans(line string) []Span {
 			continue
 		}
 		start := match[0]
-		if strings.HasPrefix(line[start:], "//") {
+		if strings.HasPrefix(scanLine[start:], "//") {
 			// A userinfo span starts at its URL scheme, so a redactor that
 			// replaces from the span start leaves no "https:" stub behind.
-			for start > 0 && line[start-1] == ':' {
+			for start > 0 && scanLine[start-1] == ':' {
 				start--
-				for start > 0 && isSchemeByte(line[start-1]) {
+				for start > 0 && isSchemeByte(scanLine[start-1]) {
 					start--
 				}
 				break
@@ -226,6 +246,43 @@ func Spans(line string) []Span {
 		spans = append(spans, Span{Start: start, End: match[1]})
 	}
 	return spans
+}
+
+// maskAWSARNReferences replaces every AWS Secrets Manager or KMS ARN reference
+// in line with same-length ';' bytes. ';' is outside valuePattern, space,
+// quotes, shapePattern, blockOpenerPattern, and MarkerPrefix, so an ARN value
+// assigned to a secret-named key stops matching immediately while every other
+// byte offset on the line remains unchanged.
+func maskAWSARNReferences(line string) string {
+	if !containsASCIIFoldARNPrefix(line) {
+		return line
+	}
+	matches := awsARNReferencePattern.FindAllStringIndex(line, -1)
+	if len(matches) == 0 {
+		return line
+	}
+	buf := []byte(line)
+	for _, m := range matches {
+		for i := m[0]; i < m[1]; i++ {
+			buf[i] = ';'
+		}
+	}
+	return string(buf)
+}
+
+func containsASCIIFoldARNPrefix(line string) bool {
+	if len(line) < 4 {
+		return false
+	}
+	for i := 0; i <= len(line)-4; i++ {
+		if (line[i] == 'a' || line[i] == 'A') &&
+			(line[i+1] == 'r' || line[i+1] == 'R') &&
+			(line[i+2] == 'n' || line[i+2] == 'N') &&
+			line[i+3] == ':' {
+			return true
+		}
+	}
+	return false
 }
 
 func isSchemeByte(b byte) bool {

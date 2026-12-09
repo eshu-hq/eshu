@@ -4,9 +4,11 @@
 package securityalert
 
 import (
+	"net/url"
 	"slices"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/packageidentity"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
@@ -65,7 +67,7 @@ func securityAlertConsumptionCandidates(
 	consumptions []SecurityAlertConsumption,
 ) (exactCandidates, staleCandidates []SecurityAlertConsumption) {
 	for _, consumption := range consumptions {
-		if !SecurityAlertRepositoryScopeMatches(alert, consumption) || consumption.PackageID != alert.PackageID {
+		if !SecurityAlertRepositoryScopeMatches(alert, consumption) || !securityAlertPackageIDsMatch(alert.PackageID, consumption.PackageID) {
 			continue
 		}
 		if alert.ManifestPath == "" || consumption.RelativePath == alert.ManifestPath {
@@ -185,39 +187,217 @@ func matchSecurityAlertImpact(
 
 // SecurityAlertSupportsKeyMatches reports whether a support payload carries
 // the reconciliation filter's keys: one of the filter's packages when the
-// filter names any, and one of its CVE or advisory identifiers. The
-// repository is not checked: the supports drain reads only the filter's
-// repositories, so the arm implies it. Every impact the downstream admission
-// predicate (securityAlertImpactMatches, via the consumption-resolved
-// repository id) can accept under the exact-id scope contract satisfies this
-// predicate; the handler drops the rest exactly. Filter-only reads: a missing
-// key drops the row, and a blank package id never equals a cleaned key.
+// filter names any (canonicalizing pkg: PURLs and canonical package URIs via
+// packageidentity), and one of its CVE or advisory identifiers (cross-checking
+// combined filter CVEIDs and GHSAIDs against cve_id, advisory_id, and
+// provenance.advisory_sources). The repository is not checked: the supports
+// drain reads only the filter's repositories, so the arm implies it. Every
+// impact the downstream admission predicate (securityAlertImpactMatches, via
+// the consumption-resolved repository id) can accept satisfies this predicate;
+// the handler drops the rest exactly. Filter-only reads: a missing key drops
+// the row, and a blank package id never equals a cleaned key.
 func SecurityAlertSupportsKeyMatches(
 	filter SecurityAlertReconciliationFactFilter,
 	payload map[string]any,
 ) bool {
-	if len(filter.PackageIDs) > 0 && !slices.Contains(filter.PackageIDs, payloadcore.PayloadStr(payload, "package_id")) {
-		return false
+	if len(filter.PackageIDs) > 0 {
+		payloadPackageID := payloadcore.PayloadStr(payload, "package_id")
+		matchedPackage := false
+		for _, candidate := range filter.PackageIDs {
+			if securityAlertPackageIDsMatch(candidate, payloadPackageID) {
+				matchedPackage = true
+				break
+			}
+		}
+		if !matchedPackage {
+			return false
+		}
 	}
-	// CVE and advisory identifiers fold case exactly like the downstream
-	// admission predicate (securityAlertImpactMatches via
-	// SecurityAlertIDMatches); an exact slices.Contains here would drop a
-	// case-divergent copy the admission would accept. Package ids stay
-	// exact in both predicates.
-	return SecurityAlertIDMatches(filter.CVEIDs, payloadcore.PayloadStr(payload, "cve_id")) ||
-		SecurityAlertIDMatches(filter.GHSAIDs, payloadcore.PayloadStr(payload, "advisory_id"))
+	return securityAlertAdvisoryIDsMatch(
+		filter.CVEIDs,
+		filter.GHSAIDs,
+		payloadcore.PayloadStr(payload, "cve_id"),
+		payloadcore.PayloadStr(payload, "advisory_id"),
+		extractSecurityAlertImpactAdvisorySources(payload),
+	)
 }
 
 // securityAlertImpactMatches is the admission predicate of
-// matchSecurityAlertImpact: the same repository and package, and a CVE or
-// GHSA id the alert names. A new identifier match belongs here, before the
-// rank, never as an early return that skips it.
+// matchSecurityAlertImpact: the same repository and package (canonicalized via
+// packageidentity with a normalized ecosystem+name fallback), and any CVE or
+// GHSA identifier the alert names matching the impact's CVEID, AdvisoryID, or
+// AdvisorySources. A new identifier match belongs here, before the rank, never
+// as an early return that skips it.
 func securityAlertImpactMatches(alert ProviderSecurityAlert, impact SecurityAlertImpact) bool {
-	if impact.RepositoryID != alert.RepositoryID || impact.PackageID != alert.PackageID {
+	if impact.RepositoryID != alert.RepositoryID {
 		return false
 	}
-	return SecurityAlertIDMatches(alert.CVEIDs, impact.CVEID) ||
-		SecurityAlertIDMatches(alert.GHSAIDs, impact.AdvisoryID)
+	if !securityAlertImpactPackageMatches(alert, impact) {
+		return false
+	}
+	return securityAlertAdvisoryIDsMatch(
+		alert.CVEIDs,
+		alert.GHSAIDs,
+		impact.CVEID,
+		impact.AdvisoryID,
+		impact.AdvisorySources,
+	)
+}
+
+func securityAlertAdvisoryIDsMatch(
+	cveIDs []string,
+	ghsaIDs []string,
+	impactCVEID string,
+	impactAdvisoryID string,
+	impactAdvisorySources []string,
+) bool {
+	if len(cveIDs) == 0 && len(ghsaIDs) == 0 {
+		return false
+	}
+	if SecurityAlertIDMatches(cveIDs, impactCVEID) ||
+		SecurityAlertIDMatches(ghsaIDs, impactCVEID) ||
+		SecurityAlertIDMatches(cveIDs, impactAdvisoryID) ||
+		SecurityAlertIDMatches(ghsaIDs, impactAdvisoryID) {
+		return true
+	}
+	for _, sourceID := range impactAdvisorySources {
+		if SecurityAlertIDMatches(cveIDs, sourceID) || SecurityAlertIDMatches(ghsaIDs, sourceID) {
+			return true
+		}
+	}
+	return false
+}
+
+func extractSecurityAlertImpactAdvisorySources(payload map[string]any) []string {
+	if len(payload) == 0 {
+		return nil
+	}
+	var ids []string
+	collectFromSlice := func(raw any) {
+		switch items := raw.(type) {
+		case []map[string]any:
+			for _, item := range items {
+				if id := payloadcore.PayloadStr(item, "advisory_id"); id != "" {
+					ids = append(ids, id)
+				}
+			}
+		case []any:
+			for _, elem := range items {
+				if item, ok := elem.(map[string]any); ok {
+					if id := payloadcore.PayloadStr(item, "advisory_id"); id != "" {
+						ids = append(ids, id)
+					}
+				}
+			}
+		}
+	}
+	collectFromSlice(payload["advisory_sources"])
+	if provenance, ok := payload["provenance"].(map[string]any); ok {
+		collectFromSlice(provenance["advisory_sources"])
+		ids = append(ids, payloadcore.PayloadStrings(provenance, "", "advisory_group_members")...)
+	}
+	return payloadcore.UniqueSortedStrings(ids)
+}
+
+func canonicalSecurityAlertPackageID(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	if strings.HasPrefix(packageidentity.LowerASCII(trimmed), "pkg:") {
+		if canonical, err := packageidentity.PackageIDFromPURL(trimmed); err == nil && canonical != "" {
+			return canonical
+		}
+	}
+	return trimmed
+}
+
+func securityAlertPackageIDsMatch(left, right string) bool {
+	left = strings.TrimSpace(left)
+	right = strings.TrimSpace(right)
+	if left == "" || right == "" {
+		return false
+	}
+	if left == right {
+		return true
+	}
+	canonLeft := canonicalSecurityAlertPackageID(left)
+	canonRight := canonicalSecurityAlertPackageID(right)
+	if canonLeft != "" && canonLeft == canonRight {
+		return true
+	}
+	return securityAlertConsumptionKeysOverlap(
+		securityAlertPackageConsumptionKeys(left),
+		securityAlertPackageConsumptionKeys(right),
+	)
+}
+
+func securityAlertImpactPackageMatches(alert ProviderSecurityAlert, impact SecurityAlertImpact) bool {
+	if securityAlertPackageIDsMatch(alert.PackageID, impact.PackageID) {
+		return true
+	}
+	if strings.TrimSpace(impact.PackageID) == "" && strings.TrimSpace(impact.PackageName) == "" {
+		return false
+	}
+	alertKeys := securityAlertPackageConsumptionKeys(alert.PackageID)
+	if len(alertKeys) == 0 && strings.TrimSpace(alert.Ecosystem) != "" {
+		alertKeys = packageidentity.ConsumptionKeys(alert.Ecosystem, SecurityAlertPackageNameCandidates(alert)...)
+	}
+	impactKeys := securityAlertPackageConsumptionKeys(impact.PackageID)
+	if len(impactKeys) == 0 && strings.TrimSpace(impact.Ecosystem) != "" && strings.TrimSpace(impact.PackageName) != "" {
+		impactKeys = packageidentity.ConsumptionKeys(impact.Ecosystem, impact.PackageName)
+	}
+	return securityAlertConsumptionKeysOverlap(alertKeys, impactKeys)
+}
+
+func securityAlertPackageConsumptionKeys(rawPackageID string) []packageidentity.ConsumptionKey {
+	trimmed := strings.TrimSpace(rawPackageID)
+	if trimmed == "" {
+		return nil
+	}
+	if strings.HasPrefix(packageidentity.LowerASCII(trimmed), "pkg:") {
+		return packageidentity.ConsumptionKeysFromPURL(trimmed)
+	}
+	candidates := []string{trimmed}
+	if unescaped, err := url.PathUnescape(trimmed); err == nil && unescaped != "" && unescaped != trimmed {
+		candidates = append(candidates, unescaped)
+	}
+	var keys []packageidentity.ConsumptionKey
+	for _, candidate := range candidates {
+		keys = append(keys, packageidentity.ConsumptionKeysFromPackageID(candidate)...)
+	}
+	if len(keys) > 0 {
+		return keys
+	}
+	// Custom-registry package URI (<ecosystem>://<registry>/<name>): fall back
+	// to normalized ecosystem + parsed package name so an alert and an impact
+	// referencing the same package under different registry hosts still match.
+	scheme, _, ok := strings.Cut(trimmed, "://")
+	if !ok {
+		return nil
+	}
+	var names []string
+	for _, candidate := range candidates {
+		if name := packageNameFromPackageID(candidate); name != "" {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	return packageidentity.ConsumptionKeys(scheme, names...)
+}
+
+func securityAlertConsumptionKeysOverlap(left, right []packageidentity.ConsumptionKey) bool {
+	if len(left) == 0 || len(right) == 0 {
+		return false
+	}
+	for _, a := range left {
+		if slices.Contains(right, a) {
+			return true
+		}
+	}
+	return false
 }
 
 // securityAlertManifestVersions returns the observed versions of the alert's

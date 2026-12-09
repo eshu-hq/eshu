@@ -49,29 +49,37 @@ func legacyHardcodedSecretInvestigationQuery(
 		    lines.line_number::int AS line_number,
 		    lines.line_text,
 		    CASE
-		      WHEN lines.line_text ~ 'REDACTED_aws_access_key' THEN 'aws_access_key'
-		      WHEN lines.line_text ~ 'REDACTED_private_key' THEN 'private_key'
-		      WHEN lines.line_text ~ 'REDACTED_slack_token' THEN 'slack_token'
-		      WHEN lines.line_text ~ 'REDACTED_api_token' THEN 'api_token'
-		      WHEN lines.line_text ~ 'REDACTED_password_literal' THEN 'password_literal'
-		      WHEN lines.line_text ~ 'REDACTED_secret_literal' THEN 'secret_literal'
-		      WHEN lines.line_text ~* 'AKIA[0-9A-Z]{16}' THEN 'aws_access_key'
-		      WHEN lines.line_text ~* '-----BEGIN [A-Z ]*PRIVATE KEY-----' THEN 'private_key'
-		      WHEN lines.line_text ~* 'xox[baprs]-[A-Za-z0-9-]{10,}' THEN 'slack_token'
-		      WHEN lines.line_text ~* '(api[_-]?key|apikey|token)[[:space:]]*[:=]' THEN 'api_token'
-		      WHEN lines.line_text ~* '(password|passwd|pwd)[[:space:]]*[:=]' THEN 'password_literal'
-		      WHEN lines.line_text ~* '(secret|client[_-]?secret|private[_-]?key|authorization)[[:space:]]*[:=]' THEN 'secret_literal'
-		      WHEN lines.line_text ~* '(api[_-]?key|apikey|token)s?[''"]?[[:space:]]*[:=]' THEN 'api_token'
-		      WHEN lines.line_text ~* '(password|passwd|pwd)s?[''"]?[[:space:]]*[:=]' THEN 'password_literal'
-		      WHEN lines.line_text ~* '(secret|client[_-]?secret|private[_-]?key|authorization|npm[_-]?auth[_-]?ident|credential)s?[''"]?[[:space:]]*[:=]' THEN 'secret_literal'
-		      WHEN lines.line_text ~* '//[^/?#@[:space:]:]+:[^/?#@[:space:]]+@' THEN 'password_literal'
+		      WHEN sanitized.scan_text ~ 'REDACTED_aws_access_key' THEN 'aws_access_key'
+		      WHEN sanitized.scan_text ~ 'REDACTED_private_key' THEN 'private_key'
+		      WHEN sanitized.scan_text ~ 'REDACTED_slack_token' THEN 'slack_token'
+		      WHEN sanitized.scan_text ~ 'REDACTED_api_token' THEN 'api_token'
+		      WHEN sanitized.scan_text ~ 'REDACTED_password_literal' THEN 'password_literal'
+		      WHEN sanitized.scan_text ~ 'REDACTED_secret_literal' THEN 'secret_literal'
+		      WHEN sanitized.scan_text ~* 'AKIA[0-9A-Z]{16}' THEN 'aws_access_key'
+		      WHEN sanitized.scan_text ~* '-----BEGIN [A-Z ]*PRIVATE KEY-----' THEN 'private_key'
+		      WHEN sanitized.scan_text ~* 'xox[baprs]-[A-Za-z0-9-]{10,}' THEN 'slack_token'
+		      WHEN sanitized.scan_text ~* '(api[_-]?key|apikey|token)[[:space:]]*[:=]' THEN 'api_token'
+		      WHEN sanitized.scan_text ~* '(password|passwd|pwd)[[:space:]]*[:=]' THEN 'password_literal'
+		      WHEN sanitized.scan_text ~* '(secret|client[_-]?secret|private[_-]?key|authorization)[[:space:]]*[:=]' THEN 'secret_literal'
+		      WHEN sanitized.scan_text ~* '(api[_-]?key|apikey|token)s?[''"]?[[:space:]]*[:=]' THEN 'api_token'
+		      WHEN sanitized.scan_text ~* '(password|passwd|pwd)s?[''"]?[[:space:]]*[:=]' THEN 'password_literal'
+		      WHEN sanitized.scan_text ~* '(secret|client[_-]?secret|private[_-]?key|authorization|npm[_-]?auth[_-]?ident|credential)s?[''"]?[[:space:]]*[:=]' THEN 'secret_literal'
+		      WHEN sanitized.scan_text ~* '//[^/?#@[:space:]:]+:[^/?#@[:space:]]+@' THEN 'password_literal'
 		      ELSE ''
 		    END AS finding_kind,
 		    (%s) AS suppressed
 		  FROM candidate_files f
 		  CROSS JOIN LATERAL regexp_split_to_table(f.content, E'\n')
 		    WITH ORDINALITY AS lines(line_text, line_number)
+		  CROSS JOIN LATERAL (
+		    SELECT CASE
+		      WHEN strpos(lower(lines.line_text), 'arn:') > 0
+		      THEN regexp_replace(lines.line_text, 'arn:(aws(-[a-z0-9-]+)?|\$\{[A-Za-z0-9_.:-]+\}):(secretsmanager|kms):([a-z0-9*-]*|\$\{[A-Za-z0-9_.:-]+\}):([0-9*]*|\$\{[A-Za-z0-9_.:-]+\}):(secret|key|alias)[:/][A-Za-z0-9_./+=:@*-]*', ';', 'gi')
+		      ELSE lines.line_text
+		    END AS scan_text
+		  ) AS sanitized
 		  WHERE (strpos(lines.line_text, 'REDACTED_') > 0 OR lines.line_text ~* $%d)
+		    AND (strpos(sanitized.scan_text, 'REDACTED_') > 0 OR sanitized.scan_text ~* $%d)
 		)
 		SELECT repo_id, relative_path, language, line_number, line_text, finding_kind
 		FROM candidate_lines
@@ -80,7 +88,7 @@ func legacyHardcodedSecretInvestigationQuery(
 		  AND ($%d OR NOT suppressed)
 		ORDER BY repo_id, relative_path, line_number, finding_kind
 		LIMIT $%d OFFSET $%d
-	`, nextArg, where, hardcodedSecretSQLSuppressionPredicate(), nextArg, kindFilterArg, kindFilterArg, includeSuppressedArg, limitArg, offsetArg)
+	`, nextArg, where, hardcodedSecretSQLSuppressionPredicate(), nextArg, nextArg, kindFilterArg, kindFilterArg, includeSuppressedArg, limitArg, offsetArg)
 	args = append(args, hardcodedSecretSQLPattern, strings.Join(req.FindingKinds, "\x1f"), req.IncludeSuppressed, req.Limit, req.Offset)
 	return query, args
 }

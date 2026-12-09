@@ -80,6 +80,7 @@ func purgeLeftoverDeletes(repoID string, scopeIDs []string) []purgeKeyedDelete {
 		{"content_entities", purgeDeleteContentEntitiesQuery, []any{repoID}},
 		{"content_file_references", purgeDeleteContentReferencesQuery, []any{repoID}},
 		{"repository_refs", purgeDeleteRepositoryRefsQuery, []any{repoID}},
+		{"repository_content_coverage_summaries", purgeDeleteRepositoryCoverageSummaryQuery, []any{repoID}},
 		{"code_function_fingerprint", purgeDeleteFingerprintsQuery, []any{repoID}},
 		{"code_fingerprint_band", purgeDeleteFingerprintBandsQuery, []any{repoID}},
 		{"content_file_ref_deltas", purgeDeleteContentRefDeltasQuery, []any{repoID}},

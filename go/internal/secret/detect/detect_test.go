@@ -195,3 +195,83 @@ func TestSpansReportKeyMatchGeometry(t *testing.T) {
 		t.Fatalf("shape span = %+v, want one non-key span", shape)
 	}
 }
+
+// TestAWSARNReferencesExcludedWhileRealSecretsRemainFlagged reproduces #12420:
+// AWS Secrets Manager and KMS ARNs are resource identifiers, not hardcoded
+// credential literals. Both bare ARN lines (containing ":secret:<name>") and
+// key-assigned ARN lines ("SecretArn", "KmsKeySecret", "secret = arn:aws:...")
+// must produce no finding and no spans, while real hardcoded secrets —
+// including those appearing on the same line as an ARN — must remain flagged.
+func TestAWSARNReferencesExcludedWhileRealSecretsRemainFlagged(t *testing.T) {
+	t.Parallel()
+
+	excluded := []string{
+		`"ParameterValue": "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf"`,
+		`ParameterValue: arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf`,
+		`"SecretArn": "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf"`,
+		`"secret": "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf"`,
+		`secret = "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf"`,
+		`secret = arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf #commentword`,
+		`"KmsKeyId": "arn:aws:kms:us-east-1:123456789012:key/12345678-1234-1234-1234-1234567890ab"`,
+		`"KmsKeySecret": "arn:aws:kms:us-east-1:123456789012:key/12345678-1234-1234-1234-1234567890ab"`,
+		`api_key = "arn:aws:kms:us-east-1:123456789012:alias/my-prod-key"`,
+		`secret_arn: arn:aws-us-gov:secretsmanager:us-gov-west-1:123456789012:secret:gov/db-AbCdEf`,
+		`private_key: "arn:aws-cn:kms:cn-north-1:123456789012:key/abcdef12-3456-7890-abcd-ef1234567890"`,
+		`"Resource": "arn:aws:secretsmanager:*:*:secret:prod/app-*"`,
+		`valueFrom: "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf:password::"`,
+		`!Sub arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:prod/db-AbCdEf`,
+	}
+	for _, line := range excluded {
+		if got := detect.Finding(line); got != "" {
+			t.Errorf("Finding(%q) = %q, want empty (ARN reference is not a hardcoded secret)", line, got)
+		}
+		if spans := detect.Spans(line); len(spans) != 0 {
+			t.Errorf("Spans(%q) = %+v, want empty", line, spans)
+		}
+	}
+
+	flagged := []struct {
+		line      string
+		wantKind  string
+		wantValue string
+	}{
+		{
+			line:      `"SecretArn": "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf", "password": "SuperSecret123!"`,
+			wantKind:  "password_literal",
+			wantValue: "SuperSecret123!",
+		},
+		{
+			line:      `secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf" # AKIAIOSFODNN7EXAMPLE`,
+			wantKind:  "aws_access_key",
+			wantValue: "AKIAIOSFODNN7EXAMPLE",
+		},
+		{
+			line:      `"ParameterValue": "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf", "token": "ghp_1234567890abcdef"`,
+			wantKind:  "api_token",
+			wantValue: "ghp_1234567890abcdef",
+		},
+		{
+			line:      `KmsKeySecret = "arn:aws:kms:us-east-1:123456789012:key/12345678-1234-1234-1234-1234567890ab" stripe = "sk_live_abcdefgh12345678"`,
+			wantKind:  "secret_literal",
+			wantValue: "sk_live_abcdefgh12345678",
+		},
+		{
+			line:      `password = "SuperSecret123!"`,
+			wantKind:  "password_literal",
+			wantValue: "SuperSecret123!",
+		},
+	}
+	for _, tc := range flagged {
+		if got := detect.Finding(tc.line); got != tc.wantKind {
+			t.Errorf("Finding(%q) = %q, want %q", tc.line, got, tc.wantKind)
+		}
+		spans := detect.Spans(tc.line)
+		if len(spans) != 1 {
+			t.Errorf("Spans(%q) = %+v, want 1 span", tc.line, spans)
+			continue
+		}
+		if got := tc.line[spans[0].Start:spans[0].End]; got != tc.wantValue {
+			t.Errorf("span value for %q = %q, want %q", tc.line, got, tc.wantValue)
+		}
+	}
+}

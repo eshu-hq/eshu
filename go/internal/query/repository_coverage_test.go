@@ -20,18 +20,14 @@ func TestQueryContentStoreCoverageIncludesCompletenessAndGapFields(t *testing.T)
 	entityIndexedAt := time.Date(2026, 4, 18, 15, 9, 5, 0, time.UTC)
 	db := openContentReaderTestDB(t, []contentReaderQueryResult{
 		{
-			columns: []string{"count"},
-			rows:    [][]driver.Value{{int64(10)}},
+			columns: []string{"file_count", "entity_count", "file_indexed_at", "entity_indexed_at", "languages", "entity_types"},
+			rows:    nil, // rollup miss falls back to collapsed live aggregates
 		},
 		{
-			columns: []string{"indexed_at"},
-			rows:    [][]driver.Value{{contentIndexedAt}},
-		},
-		{
-			columns: []string{"language", "file_count"},
+			columns: []string{"language", "file_count", "indexed_at"},
 			rows: [][]driver.Value{
-				{"go", int64(8)},
-				{"yaml", int64(2)},
+				{"go", int64(8), contentIndexedAt},
+				{"yaml", int64(2), contentIndexedAt.Add(-time.Minute)},
 			},
 		},
 		{

@@ -211,12 +211,15 @@ func extractSecurityAlertImpacts(envelopes []facts.Envelope) []SecurityAlertImpa
 			continue
 		}
 		impacts = append(impacts, SecurityAlertImpact{
-			FactID:       envelope.FactID,
-			RepositoryID: payloadcore.PayloadStr(envelope.Payload, "repository_id"),
-			PackageID:    payloadcore.PayloadStr(envelope.Payload, "package_id"),
-			CVEID:        payloadcore.PayloadStr(envelope.Payload, "cve_id"),
-			AdvisoryID:   payloadcore.PayloadStr(envelope.Payload, "advisory_id"),
-			Status:       payloadcore.PayloadStr(envelope.Payload, "impact_status"),
+			FactID:          envelope.FactID,
+			RepositoryID:    payloadcore.PayloadStr(envelope.Payload, "repository_id"),
+			PackageID:       payloadcore.PayloadStr(envelope.Payload, "package_id"),
+			Ecosystem:       payloadcore.PayloadStr(envelope.Payload, "ecosystem"),
+			PackageName:     payloadcore.PayloadStr(envelope.Payload, "package_name"),
+			CVEID:           payloadcore.PayloadStr(envelope.Payload, "cve_id"),
+			AdvisoryID:      payloadcore.PayloadStr(envelope.Payload, "advisory_id"),
+			AdvisorySources: extractSecurityAlertImpactAdvisorySources(envelope.Payload),
+			Status:          payloadcore.PayloadStr(envelope.Payload, "impact_status"),
 			// ObservedVersion tells the per-version findings of one package
 			// apart (#11113, #11121).
 			ObservedVersion: strings.TrimSpace(payloadcore.PayloadStr(envelope.Payload, "observed_version")),

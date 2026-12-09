@@ -118,6 +118,7 @@ func TestPurgeRetiredOrdersTheCensus2eStatements(t *testing.T) {
 		"DELETE FROM function_summaries",
 		"DELETE FROM function_sources",
 		"DELETE FROM function_graph_ids",
+		"DELETE FROM repository_content_coverage_summaries",
 		"DELETE FROM infra_resource_entities",
 		"DELETE FROM config_artifact_paths",
 	} {

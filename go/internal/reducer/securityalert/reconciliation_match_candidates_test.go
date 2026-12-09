@@ -143,3 +143,103 @@ func TestSecurityAlertSupportsKeyMatchesCaseFoldsIDs(t *testing.T) {
 		})
 	}
 }
+
+// TestSecurityAlertSupportsKeyMatchesCanonicalPackageAndAdvisorySources pins
+// #12420: package_id comparison canonicalizes pkg: PURLs against canonical
+// package URIs (with normalized ecosystem+name fallback), and combined alert
+// advisory IDs (CVEIDs union GHSAIDs) cross-check impact cve_id, advisory_id,
+// and provenance.advisory_sources.
+func TestSecurityAlertSupportsKeyMatchesCanonicalPackageAndAdvisorySources(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name    string
+		filter  SecurityAlertReconciliationFactFilter
+		payload map[string]any
+		want    bool
+	}{
+		{
+			name:   "purl matches canonical npm package URI",
+			filter: SecurityAlertReconciliationFactFilter{PackageIDs: []string{"pkg:npm/lodash"}, CVEIDs: []string{"CVE-2021-23337"}},
+			payload: map[string]any{
+				"package_id": "npm://registry.npmjs.org/lodash",
+				"cve_id":     "CVE-2021-23337",
+			},
+			want: true,
+		},
+		{
+			name:   "canonical npm URI matches purl",
+			filter: SecurityAlertReconciliationFactFilter{PackageIDs: []string{"npm://registry.npmjs.org/%40scope/pkg"}, GHSAIDs: []string{"GHSA-1111-2222-3333"}},
+			payload: map[string]any{
+				"package_id":  "pkg:npm/%40scope/pkg",
+				"advisory_id": "GHSA-1111-2222-3333",
+			},
+			want: true,
+		},
+		{
+			name:   "pypi normalized name matches underscore vs hyphen",
+			filter: SecurityAlertReconciliationFactFilter{PackageIDs: []string{"pkg:pypi/PyYAML"}, CVEIDs: []string{"CVE-2020-14343"}},
+			payload: map[string]any{
+				"package_id": "pypi://pypi.org/simple/pyyaml",
+				"cve_id":     "CVE-2020-14343",
+			},
+			want: true,
+		},
+		{
+			name:   "ghsa alert matches nvd consolidated impact via provenance advisory_sources",
+			filter: SecurityAlertReconciliationFactFilter{PackageIDs: []string{"pkg:npm/lodash"}, GHSAIDs: []string{"GHSA-35jh-r3h4-6jhm"}},
+			payload: map[string]any{
+				"package_id":  "npm://registry.npmjs.org/lodash",
+				"cve_id":      "CVE-2021-23337",
+				"advisory_id": "CVE-2021-23337",
+				"provenance": map[string]any{
+					"advisory_sources": []any{
+						map[string]any{"source": "nvd", "advisory_id": "CVE-2021-23337"},
+						map[string]any{"source": "ghsa", "advisory_id": "GHSA-35jh-r3h4-6jhm"},
+					},
+				},
+			},
+			want: true,
+		},
+		{
+			name:   "cve alert matches impact advisory_id when cve_id is empty",
+			filter: SecurityAlertReconciliationFactFilter{PackageIDs: []string{"npm://registry.npmjs.org/lodash"}, CVEIDs: []string{"CVE-2021-23337"}},
+			payload: map[string]any{
+				"package_id":  "npm://registry.npmjs.org/lodash",
+				"advisory_id": "CVE-2021-23337",
+			},
+			want: true,
+		},
+		{
+			name:   "cross ecosystem same package name does not match",
+			filter: SecurityAlertReconciliationFactFilter{PackageIDs: []string{"pkg:npm/requests"}, CVEIDs: []string{"CVE-2023-32681"}},
+			payload: map[string]any{
+				"package_id": "pypi://pypi.org/simple/requests",
+				"cve_id":     "CVE-2023-32681",
+			},
+			want: false,
+		},
+		{
+			name:   "non-matching advisory_sources does not match",
+			filter: SecurityAlertReconciliationFactFilter{PackageIDs: []string{"pkg:npm/lodash"}, GHSAIDs: []string{"GHSA-9999-9999-9999"}},
+			payload: map[string]any{
+				"package_id":  "npm://registry.npmjs.org/lodash",
+				"cve_id":      "CVE-2021-23337",
+				"advisory_id": "CVE-2021-23337",
+				"provenance": map[string]any{
+					"advisory_sources": []any{
+						map[string]any{"source": "ghsa", "advisory_id": "GHSA-35jh-r3h4-6jhm"},
+					},
+				},
+			},
+			want: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := SecurityAlertSupportsKeyMatches(tc.filter, tc.payload); got != tc.want {
+				t.Fatalf("SecurityAlertSupportsKeyMatches(%v) = %v, want %v", tc.payload, got, tc.want)
+			}
+		})
+	}
+}
