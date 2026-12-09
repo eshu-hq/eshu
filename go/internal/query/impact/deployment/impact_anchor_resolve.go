@@ -81,10 +81,6 @@ func (a ResolvedImpactAnchor) anchorsOnCloudResourceUID() bool {
 // matching id plus any shared label identifies it because ids are unique
 // within each anchor label. Impact's dependency-path handler uses this check
 // before shortestPath, which rejects equal endpoints on Neo4j.
-func (a ResolvedImpactAnchor) hasLabel(label string) bool {
-	return a.Label == label || slices.Contains(a.Labels, label)
-}
-
 func (a ResolvedImpactAnchor) SamePhysicalNode(other ResolvedImpactAnchor) bool {
 	if a.hasLabel("CloudResource") && other.hasLabel("CloudResource") && a.UID != "" && other.UID != "" {
 		return a.UID == other.UID
@@ -111,6 +107,10 @@ func (a ResolvedImpactAnchor) SamePhysicalNode(other ResolvedImpactAnchor) bool 
 		}
 	}
 	return false
+}
+
+func (a ResolvedImpactAnchor) hasLabel(label string) bool {
+	return a.Label == label || slices.Contains(a.Labels, label)
 }
 
 // ImpactRelProvenance is one relationship's provenance decoded from a
