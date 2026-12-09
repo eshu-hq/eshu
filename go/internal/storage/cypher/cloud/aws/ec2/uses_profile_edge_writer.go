@@ -94,8 +94,9 @@ func NewEC2UsesProfileEdgeWriter(executor sourcecypher.Executor, batchSize int) 
 // scopeID and generationID are injected onto every edge as rel.scope_id /
 // rel.generation_id. The resolution layer does not carry these reducer-scoped
 // fields, so the writer is the single place that stamps them; rel.scope_id is what
-// the prior-generation retract filters on (CloudResource nodes carry no scope_id),
-// so omitting it would make scope-scoped retract a silent no-op.
+// the prior-generation retract filters on (a CloudResource node's scope_id is only
+// its owner-ledger winner's scope, #12427, not the edge writer's), so omitting it
+// would make scope-scoped retract a silent no-op.
 func (w *EC2UsesProfileEdgeWriter) WriteEC2UsesProfileEdges(
 	ctx context.Context,
 	rows []map[string]any,

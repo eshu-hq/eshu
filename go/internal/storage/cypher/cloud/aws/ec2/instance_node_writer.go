@@ -25,6 +25,8 @@ const canonicalPhaseEC2Instance = "ec2_instance"
 // uid lookup, the same cloud_resource_uid_unique constraint, and the same Neo4j
 // planner path. The only difference from canonicalCloudResourceUpsertCypher is
 // the ten derived posture properties; they are SET, never part of the identity.
+// scope_id follows the same non-clobbering CASE as the shared writer (#12427):
+// a row with no scope_id keeps the node's existing one.
 //
 // The node carries metadata-only safe identifiers plus derived posture
 // booleans/scalars. It NEVER carries user-data content (only the user_data_present
@@ -59,6 +61,7 @@ SET r.id = row.uid,
     r.source_record_id = row.source_record_id,
     r.source_confidence = row.source_confidence,
     r.collector_kind = row.collector_kind,
+    r.scope_id = CASE WHEN coalesce(row.scope_id, '') = '' THEN r.scope_id ELSE row.scope_id END,
     r.evidence_source = row.evidence_source`
 
 // canonicalEC2InstanceRetractCypher deletes EC2 instance CloudResource nodes
@@ -138,6 +141,12 @@ func (w *EC2InstanceNodeWriter) WriteEC2InstanceNodes(
 			cloned[key] = value
 		}
 		cloned["evidence_source"] = evidenceSource
+		// A row without scope_id would reach a heterogeneous UNWIND batch
+		// with the key missing; fill it with "" so the CASE in the SET keeps
+		// the node's existing scope_id (#12427, the #5714 missing-key class).
+		if _, ok := cloned["scope_id"]; !ok {
+			cloned["scope_id"] = ""
+		}
 		annotated = append(annotated, cloned)
 	}
 

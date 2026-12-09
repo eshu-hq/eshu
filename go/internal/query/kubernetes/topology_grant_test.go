@@ -89,7 +89,12 @@ func TestTopologyGrantFiltersBeforeLimit(t *testing.T) {
 func TestTopologyGrantPredicatesFollowOwnership(t *testing.T) {
 	t.Parallel()
 	for rule, fragments := range map[hopGrant][]string{
-		grantCloudResource:    {"(m)<-[:USES]-(owner:WorkloadInstance)", "owner.repo_id IN $grant_ids"},
+		grantCloudResource: {
+			// #12427: the source cloud scope stamped by the canonical writers,
+			// matched like the Postgres cloud read model's fact.scope_id arm.
+			"(coalesce(m.scope_id, '') IN $allowed_scope_ids OR EXISTS {",
+			"(m)<-[:USES]-(owner:WorkloadInstance)", "owner.repo_id IN $grant_ids",
+		},
 		grantWorkloadInstance: {"m.repo_id", "(m)-[:DEPLOYMENT_SOURCE]->(r:Repository)", "r.id IN $grant_ids"},
 		grantDNSRecord: {
 			"m.scope_id, '') IN $allowed_scope_ids",
@@ -108,6 +113,11 @@ func TestTopologyGrantPredicatesFollowOwnership(t *testing.T) {
 	}
 	if strings.Contains(grantPredicates[grantCloudResource], "rl.") {
 		t.Error("CloudResource admitted by the Kubernetes bridge edge")
+	}
+	// No writer stamps CloudResource.owning_repo_id (#12427 audit), so the
+	// CloudResource rule must not carry an arm that can never match.
+	if strings.Contains(grantPredicates[grantCloudResource], "owning_repo_id") {
+		t.Error("CloudResource rule carries an owning_repo_id arm with no canonical producer")
 	}
 }
 

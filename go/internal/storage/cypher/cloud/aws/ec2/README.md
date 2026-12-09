@@ -12,3 +12,12 @@ because most of its cases are EC2 writers.
 - `go/cmd/reducer` constructs the EC2 writers directly.
 - The `edge/materialized` registry reads the uses-profile retract and
   identity constants directly.
+
+## Node scope
+
+`WriteEC2InstanceNodes` stamps the row's source `scope_id` on the instance
+CloudResource node with the same non-clobbering rule as the shared
+CloudResource writer (#12427): a row with an empty or missing `scope_id`
+keeps the node's existing value. The identity, internet-exposure, and KMS
+posture writers are lock-only overlays with no owner-ledger winner, so they
+write their own `*_scope_id` properties and never the node's `scope_id`.

@@ -47,6 +47,7 @@ func baseCloudflareNodeRow(
 		"source_record_id":              env.SourceRef.SourceRecordID,
 		"source_confidence":             string(env.SourceConfidence),
 		"collector_kind":                env.CollectorKind,
+		"scope_id":                      env.ScopeID, // source collector scope the scoped grant admits by (#12427)
 		payloadcore.SourceOrderKeyField: payloadcore.SourceOrderKey(env),
 	}
 }

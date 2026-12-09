@@ -390,6 +390,7 @@ func cloudResourceNodeRow(env facts.Envelope) (map[string]any, string, bool, err
 		"source_record_id":    env.SourceRef.SourceRecordID,
 		"source_confidence":   string(env.SourceConfidence),
 		"collector_kind":      env.CollectorKind,
+		"scope_id":            env.ScopeID, // source collector scope the scoped grant admits by (#12427)
 		sourceOrderKeyField:   sourceOrderKey(env),
 	}
 	if err := applyCloudResourceServiceAnchorFields(row, resource); err != nil {
