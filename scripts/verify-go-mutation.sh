@@ -276,9 +276,9 @@ done <"${tmp_root}/results.txt"
 # below, so no percentage can mask or invent a survivor.
 while IFS= read -r pkg; do
   [ -n "${pkg}" ] || continue
-  pk="$(rg -c "^KILLED ${pkg}/" "${tmp_root}/results.txt" || true)"
-  ps="$(rg -c "^SURVIVED ${pkg}/" "${tmp_root}/results.txt" || true)"
-  pi="$(rg -c "^INVALID ${pkg}/" "${tmp_root}/results.txt" || true)"
+  pk="$(rg -c "^KILLED ${pkg}/[^/]+:" "${tmp_root}/results.txt" || true)"
+  ps="$(rg -c "^SURVIVED ${pkg}/[^/]+:" "${tmp_root}/results.txt" || true)"
+  pi="$(rg -c "^INVALID ${pkg}/[^/]+:" "${tmp_root}/results.txt" || true)"
   [ -n "${pk}" ] || pk=0
   [ -n "${ps}" ] || ps=0
   [ -n "${pi}" ] || pi=0
@@ -286,7 +286,11 @@ while IFS= read -r pkg; do
   while IFS= read -r s; do
     case "${s}" in
       "${pkg}/"*)
-        rg -qxF -- "${s}" "${tmp_root}/known.txt" 2>/dev/null && pb=$((pb + 1)) || true ;;
+        rest="${s#"${pkg}"/}"
+        case "${rest}" in
+          */*) ;;
+          *) rg -qxF -- "${s}" "${tmp_root}/known.txt" 2>/dev/null && pb=$((pb + 1)) || true ;;
+        esac ;;
     esac
   done <"${tmp_root}/survivors.txt"
   denom=$((pk + ps - pb))

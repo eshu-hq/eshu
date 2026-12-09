@@ -122,6 +122,52 @@ FILES_SEED="internal/reducer/str.go" \
 FILES_SEED="internal/reducer/tagged.go" \
   run_case 1 "RED: build-tagged mutant survives (constraint preserved)" "NEW SURVIVOR: internal/reducer/tagged.go"
 
+# --- P3: nested child mutants must not leak into the parent package row -----
+mkdir -p "${scratch}/internal/reducer/nestchild"
+printf 'package reducer\n\nfunc PcountAdd(a, b int) int {\n\treturn a + b\n}\n' >"${scratch}/internal/reducer/pcount.go"
+printf 'package reducer\n\nimport "testing"\n\nfunc TestPcountAdd(t *testing.T) {\n\tif got := PcountAdd(2, 3); got != 5 {\n\t\tt.Fatalf("PcountAdd(2, 3) = %%d, want 5", got)\n\t}\n}\n' >"${scratch}/internal/reducer/pcount_test.go"
+printf 'package nestchild\n\nfunc NestAllowed(role string) bool {\n\treturn role == "admin"\n}\n' >"${scratch}/internal/reducer/nestchild/nest.go"
+printf 'package nestchild\n\nimport "testing"\n\nfunc TestNestTautology(t *testing.T) {\n\tif got := NestAllowed("admin"); got != true && got != false {\n\t\tt.Fatalf("impossible value %%v", got)\n\t}\n}\n' >"${scratch}/internal/reducer/nestchild/nest_test.go"
+: >"${scratch}/baseline.txt"
+FILES_SEED="internal/reducer/pcount.go,internal/reducer/nestchild/nest.go" \
+  run_case 1 "RED: nested child survivor reported" "NEW SURVIVOR: internal/reducer/nestchild/nest.go"
+if ! rg -qF -- "package internal/reducer: killed=1 survived=0 baselined=0 invalid=0" "${out}"; then
+  printf 'not ok - parent package row includes nested child mutants\n' >&2
+  sed 's/^/    | /' "${out}" >&2
+  fail=$((fail + 1))
+else
+  printf 'ok - parent package row excludes nested child mutants\n'
+  pass=$((pass + 1))
+fi
+if ! rg -qF -- "package internal/reducer/nestchild: killed=0 survived=1 baselined=0 invalid=0" "${out}"; then
+  printf 'not ok - nested child package row miscounted\n' >&2
+  sed 's/^/    | /' "${out}" >&2
+  fail=$((fail + 1))
+else
+  printf 'ok - nested child package row counts only its own mutants\n'
+  pass=$((pass + 1))
+fi
+rg -o -e "NEW SURVIVOR: [^ ]+" "${out}" | sed 's/^NEW SURVIVOR: //' | head -n 1 >"${scratch}/baseline.txt"
+FILES_SEED="internal/reducer/pcount.go,internal/reducer/nestchild/nest.go" \
+  run_case 0 "GREEN: baselined child survivor passes" "baselined=1"
+if ! rg -qF -- "package internal/reducer: killed=1 survived=0 baselined=0 invalid=0" "${out}"; then
+  printf 'not ok - parent baselined count includes nested child baseline\n' >&2
+  sed 's/^/    | /' "${out}" >&2
+  fail=$((fail + 1))
+else
+  printf 'ok - parent baselined count excludes nested child baseline\n'
+  pass=$((pass + 1))
+fi
+if ! rg -qF -- "package internal/reducer/nestchild: killed=0 survived=1 baselined=1 invalid=0" "${out}"; then
+  printf 'not ok - nested child baselined count wrong\n' >&2
+  sed 's/^/    | /' "${out}" >&2
+  fail=$((fail + 1))
+else
+  printf 'ok - nested child baselined count exact\n'
+  pass=$((pass + 1))
+fi
+: >"${scratch}/baseline.txt"
+
 # --- GREEN: SIGTERM mid-run leaves the tree byte-identical (overlay) ----------
 slow_src="${scratch}/internal/reducer/slowpkg/slow.go"
 before_hash="$(sha256sum "${slow_src}" | cut -d' ' -f1)"
