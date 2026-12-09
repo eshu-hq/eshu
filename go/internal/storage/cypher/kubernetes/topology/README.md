@@ -85,6 +85,15 @@ anchored reads (by `repo_id`, and by `DEPLOYMENT_SOURCE` to the Repository),
 merged and deduplicated in Go with the `repo_id` path first. It writes
 nothing.
 
+The query-side topology reader (`internal/query/kubernetes`
+`GraphTopologyReader`) reads the nodes and edges this package writes.
+`TestKubernetesTopologyReaderProfileLive` (`reader_profile_live_test.go`)
+seeds them through plain Cypher and PROFILEs every reader statement on live
+Neo4j: each must start from `NodeUniqueIndexSeek` on the `uid` constraints
+below, with no label scan. It runs `db.prepareForReplanning()` after seeding.
+A constraint created moments earlier carries zero-row statistics, and the
+planner then scans the whole `uid` index instead of seeking it.
+
 ## Indexes
 
 Each topology label has a `<label>_uid_unique` constraint and a
