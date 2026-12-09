@@ -24,7 +24,7 @@ var secretLinesFunctionPattern = regexp.MustCompile(`(?s)CREATE OR REPLACE FUNCT
 // secretLinesMigrationSQL returns the effective schema of the hardcoded-secret
 // side table: migration 138 (the table, its suppressed column, the triggers,
 // and readiness) with its eshu_secret_line_findings replaced by the latest
-// migration that redefines the function (467, #12420). Bootstrap applies every
+// migration that redefines the function (471, #12420). Bootstrap applies every
 // file in path order, so the latest definition is the one that runs.
 func secretLinesMigrationSQL(t testing.TB) string {
 	t.Helper()

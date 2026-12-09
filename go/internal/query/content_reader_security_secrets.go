@@ -246,7 +246,7 @@ func hardcodedSecretFilters(req codequery.HardcodedSecretInvestigationRequest) (
 // hardcodedSecretLegacyScanQuery builds the corpus-scan read that served the
 // investigation before migration 138 (#7125) and now serves it while
 // content_file_secret_lines is not published ready. It classifies as the side
-// table's derivation function does (migrations 235 and 467, #8833, #12420):
+// table's derivation function does (migrations 235 and 471, #8833, #12420):
 // the marker-prefix substring gate OR'd with hardcodedSecretSQLPattern,
 // AWS Secrets Manager / KMS ARN neutralization via detect.AWSARNReferencePattern,
 // and the CASE arms from go/internal/secret/detect.

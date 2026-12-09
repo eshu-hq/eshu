@@ -27,7 +27,7 @@ func TestCensusClassifiesVulnerabilityTargetRefreshProgress(t *testing.T) {
 	}
 }
 
-// TestCensusClassifiesRepositoryContentCoverageSummaries pins migration 468's
+// TestCensusClassifiesRepositoryContentCoverageSummaries pins migration 472's
 // census row (#12420): repository_content_coverage_summaries is a repo-keyed
 // leftover table deleted in retirement purge step 2e.
 func TestCensusClassifiesRepositoryContentCoverageSummaries(t *testing.T) {

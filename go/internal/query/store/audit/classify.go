@@ -73,7 +73,7 @@ var relationAliases = map[string]string{
 	"container_image_identity_current_support_facts_for": ReadTablePrefix + "container_image_identity_supports",
 
 	// Pre-computed per-repository coverage summary rollup over content_files
-	// and content_entities (migration 468, #12420).
+	// and content_entities (migration 472, #12420).
 	"repository_content_coverage_summaries": StoreContentSearch,
 }
 

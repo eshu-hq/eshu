@@ -496,9 +496,4 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// Migration 466 (#12230) adds the kubernetes_live_objects_current live
 	// Kubernetes object read model and its browse, scope, and GIN indexes.
 	"kubernetes_live_objects_current",
-	// Migrations 467-468 (#12420) exclude AWS Secrets Manager and KMS ARN
-	// references from eshu_secret_line_findings (bumping policy_version to 467)
-	// and add the repository_content_coverage_summaries per-repository rollup.
-	"content_file_secret_lines_arn_exclusion",
-	"repository_content_coverage_summaries",
 }

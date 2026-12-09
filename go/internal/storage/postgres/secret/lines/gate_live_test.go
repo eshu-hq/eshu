@@ -39,7 +39,7 @@ func TestDeferredSessionWritesDeriveNothingLive(t *testing.T) {
 
 // TestBeginDeferralTakesReadinessAndBumpsEpochLive proves the state machine
 // entry: a fresh schema is not_built at epoch 3 (138 seeds ready at 1,
-// migration 235 flips it to 2 for marker policy, and migration 467 flips it to
+// migration 235 flips it to 2 for marker policy, and migration 471 flips it to
 // 3 for AWS ARN exclusion, #12420), the reducer's Repairer publishes it,
 // BeginDeferral turns readiness off durably, and every call bumps the epoch.
 func TestBeginDeferralTakesReadinessAndBumpsEpochLive(t *testing.T) {

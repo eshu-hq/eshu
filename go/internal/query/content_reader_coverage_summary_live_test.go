@@ -19,7 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
-// TestRepositoryCoverageSummaryRollupLive proves migration 468 (#12420) end to
+// TestRepositoryCoverageSummaryRollupLive proves migration 472 (#12420) end to
 // end against real PostgreSQL:
 //  1. ContentWriter.Write populates repository_content_coverage_summaries.
 //  2. ContentReader.RepositoryCoverage serves the rollup via an O(1) Index Scan
