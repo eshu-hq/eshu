@@ -3,12 +3,9 @@
 
 package edgetype
 
-// Live Kubernetes topology and cross-domain bridge relationship types (#12231).
-// The intra-cluster types connect the live Kubernetes node labels the
-// kubernetes topology materializer writes; the bridge types connect those
-// nodes to AWS CloudResource, Repository, and WorkloadInstance nodes through
-// exact, source-native join keys only. EXPOSED_VIA and DEPLOYS_FROM are reused
-// from the existing registry with a distinct evidence_source.
+// Live Kubernetes intra-cluster topology relationship types (#12231). They
+// connect the live Kubernetes node labels the kubernetes topology materializer
+// writes. Cross-domain bridge types are registered with their writers.
 const (
 	// OwnsWorkload is the "OWNS_WORKLOAD" graph relationship type from an
 	// owning KubernetesWorkload to the workload its ownerReferences name.
@@ -34,18 +31,4 @@ const (
 	// MaterializesSecret is the "MATERIALIZES_SECRET" graph relationship type
 	// from a KubernetesExternalSecret to the KubernetesSecret it targets.
 	MaterializesSecret EdgeType = "MATERIALIZES_SECRET" // #nosec G101 -- graph edge-type/node-label constant, not a credential
-	// BackedBy is the "BACKED_BY" graph relationship type from a
-	// KubernetesNode or KubernetesPVC to the AWS CloudResource (EC2 instance,
-	// EBS volume, or EFS file system) that backs it.
-	BackedBy EdgeType = "BACKED_BY"
-	// ReadsRemoteSecret is the "READS_REMOTE_SECRET" graph relationship type
-	// from a KubernetesExternalSecret to the AWS Secrets Manager secret or SSM
-	// parameter CloudResource its remoteRef key names.
-	ReadsRemoteSecret EdgeType = "READS_REMOTE_SECRET" // #nosec G101 -- graph edge-type/node-label constant, not a credential
-	// SyncsResource is the "SYNCS_RESOURCE" graph relationship type from a
-	// KubernetesGitOpsApplication to a KubernetesWorkload it syncs.
-	SyncsResource EdgeType = "SYNCS_RESOURCE"
-	// BindsLiveWorkload is the "BINDS_LIVE_WORKLOAD" graph relationship type
-	// from a live KubernetesWorkload to the canonical WorkloadInstance it runs.
-	BindsLiveWorkload EdgeType = "BINDS_LIVE_WORKLOAD"
 )
