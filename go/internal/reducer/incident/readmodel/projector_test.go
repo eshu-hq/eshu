@@ -125,6 +125,70 @@ func TestProjectorProjectsAllPagerDutyKindsAndCorrelatesAlerts(t *testing.T) {
 	}
 }
 
+// TestProjectorAlertTombstoneRemovesAlertFromBundle proves an
+// incident.alert tombstone removes that alert from the incident's
+// triggering_alerts in the same generation, in either envelope order, so an
+// explicit delete never leaves a stale alert behind until the next
+// generation happens to overwrite the incident row.
+func TestProjectorAlertTombstoneRemovesAlertFromBundle(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	record := facts.Envelope{
+		FactID: "f-inc", FactKind: factsincident.IncidentRecordFactKind,
+		SchemaVersion: "1.0.0", FencingToken: 5, ObservedAt: now,
+		Payload: map[string]any{
+			"provider": "pagerduty", "provider_incident_id": "PINC1",
+			"title": "Checkout 5xx", "status": "triggered", "urgency": "high",
+			"service_id": "PSVC1", "service_name": "Checkout API",
+		},
+	}
+	alert := func(id, alertID string, tombstone bool) facts.Envelope {
+		return facts.Envelope{
+			FactID: id, FactKind: factsincident.IncidentAlertFactKind,
+			SchemaVersion: "1.0.0", FencingToken: 5, ObservedAt: now,
+			IsTombstone: tombstone,
+			Payload: map[string]any{
+				"provider": "pagerduty", "alert_id": alertID, "incident_id": "PINC1",
+				"status": "triggered", "severity": "critical", "summary": "5xx > 5%", "rule_name": "CheckoutHigh5xx",
+			},
+		}
+	}
+
+	cases := map[string][]facts.Envelope{
+		"tombstone after live alerts": {
+			record, alert("f-a1", "PALERT1", false), alert("f-a2", "PALERT2", false), alert("f-a1t", "PALERT1", true),
+		},
+		"tombstone before live alerts": {
+			record, alert("f-a1t", "PALERT1", true), alert("f-a1", "PALERT1", false), alert("f-a2", "PALERT2", false),
+		},
+	}
+	for name, envelopes := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			writer := &recordingWriter{}
+			projector := NewProjector(writer, nil)
+			_, err := projector.Project(context.Background(), Request{
+				ScopeID: "pagerduty:acct:prod", GenerationID: "gen-1",
+				ReconcileComplete: true, Envelopes: envelopes,
+			})
+			if err != nil {
+				t.Fatalf("Project() error = %v", err)
+			}
+			if len(writer.writes) != 1 || len(writer.writes[0].Incidents) != 1 {
+				t.Fatalf("writes = %+v, want one write with one incident", writer.writes)
+			}
+			inc := writer.writes[0].Incidents[0]
+			if len(inc.TriggeringAlerts) != 1 || inc.TriggeringAlerts[0].AlertID != "PALERT2" {
+				t.Fatalf("triggering_alerts = %+v, want only PALERT2 after PALERT1 tombstone", inc.TriggeringAlerts)
+			}
+			if inc.AlertCount != 1 {
+				t.Fatalf("alert_count = %d, want 1", inc.AlertCount)
+			}
+		})
+	}
+}
+
 // TestProjectorQuarantinesBlankIdentityFacts proves facts whose required
 // identity is present but whitespace-only are quarantined per-fact instead of
 // reaching the current-state store, which rejects a blank entity/incident key

@@ -19,10 +19,15 @@ import (
 // fact-kind handler stays a small method (funlen cap; pure code motion,
 // behavior unchanged).
 type accumulation struct {
-	entities          []pgpd.Entity
-	entityDeletions   []pgpd.EntityDeletion
-	incidentsByKey    map[incidentKey]pgpd.Incident
-	alertsByIncident  map[incidentKey]*alertBundle
+	entities         []pgpd.Entity
+	entityDeletions  []pgpd.EntityDeletion
+	incidentsByKey   map[incidentKey]pgpd.Incident
+	alertsByIncident map[incidentKey]*alertBundle
+	// tombstonedAlerts holds, per incident, the alert IDs an
+	// incident.alert tombstone deleted in this generation. Merge filters
+	// them out of the bundle in either envelope order; the store upsert
+	// then replaces the stored triggering_alerts without them.
+	tombstonedAlerts  map[incidentKey]map[string]struct{}
 	incidentDeletions []pgpd.IncidentDeletion
 	quarantined       []factdecode.QuarantinedFact
 	blocking          int
@@ -35,6 +40,7 @@ func newAccumulation() *accumulation {
 	return &accumulation{
 		incidentsByKey:   map[incidentKey]pgpd.Incident{},
 		alertsByIncident: map[incidentKey]*alertBundle{},
+		tombstonedAlerts: map[incidentKey]map[string]struct{}{},
 	}
 }
 
@@ -227,6 +233,17 @@ func (a *accumulation) addIncidentAlert(env facts.Envelope) error {
 		return a.recordQuarantine(env, err)
 	}
 	if env.IsTombstone {
+		incidentID := strings.TrimSpace(v.IncidentID)
+		alertID := strings.TrimSpace(v.AlertID)
+		if incidentID != "" && alertID != "" {
+			key := incidentKey{provider: firstNonBlank(v.Provider, "pagerduty"), incidentID: incidentID}
+			deleted := a.tombstonedAlerts[key]
+			if deleted == nil {
+				deleted = map[string]struct{}{}
+				a.tombstonedAlerts[key] = deleted
+			}
+			deleted[alertID] = struct{}{}
+		}
 		return nil
 	}
 	if blank, fatal := a.quarantineBlankID(env, v.AlertID, "alert_id"); blank {

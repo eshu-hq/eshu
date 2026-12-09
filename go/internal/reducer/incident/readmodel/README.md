@@ -52,6 +52,10 @@ Emits `eshu_dp_pagerduty_entities_rows_total{outcome}` and
 - The handler passes `ReconcileComplete=false` for git delta generations
   (`delta_generation` on the repository fact): a delta carries changed files
   only, so absence is not deletion evidence and nothing is pruned.
+- An `incident.alert` tombstone removes that alert from the incident's
+  `triggering_alerts` at merge time, in either envelope order; the store
+  upsert replaces the stored list wholesale, so a tombstoned alert never
+  lingers past the generation that deleted it.
 - Never stores `integration_key`, `routing_key`, webhook secrets, or personal
   contact methods.
 

@@ -103,7 +103,7 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 		}
 	}
 
-	incidents := mergeIncidentsAndAlerts(acc.incidentsByKey, acc.alertsByIncident)
+	incidents := mergeIncidentsAndAlerts(acc.incidentsByKey, acc.alertsByIncident, acc.tombstonedAlerts)
 	complete := req.ReconcileComplete && acc.blocking == 0 && len(acc.quarantined) == 0
 	written, err := p.Writer.ReplaceScopeGeneration(ctx, pgpd.GenerationWrite{
 		ScopeID:           req.ScopeID,
@@ -201,12 +201,27 @@ func accumulateAlert(dst map[incidentKey]*alertBundle, env facts.Envelope, v inc
 	b.alerts = append(b.alerts, buildAlertSummary(v))
 }
 
-func mergeIncidentsAndAlerts(incidents map[incidentKey]pgpd.Incident, alerts map[incidentKey]*alertBundle) []pgpd.Incident {
+func mergeIncidentsAndAlerts(incidents map[incidentKey]pgpd.Incident, alerts map[incidentKey]*alertBundle, tombstoned map[incidentKey]map[string]struct{}) []pgpd.Incident {
 	for key, bundle := range alerts {
+		if deleted := tombstoned[key]; len(deleted) > 0 {
+			live := bundle.alerts[:0]
+			for _, alert := range bundle.alerts {
+				if _, gone := deleted[alert.AlertID]; !gone {
+					live = append(live, alert)
+				}
+			}
+			bundle.alerts = live
+		}
+		inc, exists := incidents[key]
+		if len(bundle.alerts) == 0 && !exists {
+			// Every alert for this incident was tombstoned and no
+			// incident record carries it: nothing truthful remains to
+			// synthesize an incident row from.
+			continue
+		}
 		sort.Slice(bundle.alerts, func(i, j int) bool {
 			return bundle.alerts[i].AlertID < bundle.alerts[j].AlertID
 		})
-		inc, exists := incidents[key]
 		if !exists {
 			inc = pgpd.Incident{
 				Provider:        bundle.provider,
