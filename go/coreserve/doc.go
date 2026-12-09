@@ -448,18 +448,15 @@
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
-// v0.0.0-20261208233242-9759df51a618 (main commit 9759df51a618, v0.9.13),
+// v0.0.0-20261209170812-5bbb7e7a89bd (main commit 5bbb7e7a89bd, v0.9.14),
 // supplying all exported mounts, builders, readers, Ask/CLI-support/service-intel
 // seams, ScopedTokenDeps.HTTPClient (DB and HTTPClient required when
-// ESHU_AUTH_RESOURCE_URI is set; nil fails closed without http.DefaultClient),
-// nil-keyring startup (#12273), strict JSON decoding (#12278), multi-cloud DNS
-// (#12224), cloud/IaC listing (#12269), advisory detail projection (#12331),
-// 297-column probe shapes (#12261), #12313-#12315 (#12338, #12337, #12334),
-// #12363, Terraform catalog (#12225, #12342), Phase 2 exposure/IAM/tfstate/EOL
-// (#12354-#12377), deployed infra trace (#12222, #12368), Cloudflare (#12303,
-// #12372), toxic-combo/host-blast-radius (#12306, #12396), cloud security
-// findings & 7-domain host-blast-radius (#12405, #12406), and 490 migration rows
-// (0 new over v0.9.12; DBs behind 9759df51a618 probe AdminMutationSchemaIncompatible).
+// ESHU_AUTH_RESOURCE_URI is set; nil fails closed), prior v0.9.x fixes
+// (#12222-#12406), security findings/CVE/posture/remediation (#12417, #12418),
+// fleet live Kubernetes search/summary/topology & cross-domain traces
+// (#12232, #12427), indexed CloudResource impact anchors (#12428), split-horizon
+// DNS/Gateway bridges (#12429), and 498 migration rows (+8: 466-473; DBs behind
+// 5bbb7e7a89bd probe AdminMutationSchemaIncompatible).
 // No parent go/v* tag is ever cut; consumers pin go/coreserve/vX.Y.Z,
 // never a pseudo-versioned fork. Because the parent resolves go/apilib via a
 // replace dependents never see, this module requires go/apilib v0.5.0 directly

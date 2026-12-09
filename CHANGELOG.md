@@ -100,6 +100,26 @@ recent shipped work grouped by feature area.
   exact 195 exported names (zero new exported names or signature changes) and
   `go/apilib v0.5.0`, and leaves admin/reader grant manifests unchanged.
 
+### coreserve re-pin to 5bbb7e7a89bd for v0.9.14
+
+- **coreserve re-pins the parent from `9759df51a618` to `5bbb7e7a89bd` (`v0.0.0-20261209170812-5bbb7e7a89bd`) for `go/coreserve/v0.9.14`**
+  ([#12232](https://github.com/eshu-hq/eshu/issues/12232), [#12417](https://github.com/eshu-hq/eshu/issues/12417), [#12418](https://github.com/eshu-hq/eshu/issues/12418), [#12426](https://github.com/eshu-hq/eshu/issues/12426), [#12427](https://github.com/eshu-hq/eshu/issues/12427), [#12428](https://github.com/eshu-hq/eshu/issues/12428), [#12429](https://github.com/eshu-hq/eshu/issues/12429)).
+  The pin brings exact 498-migration lockstep with `main` (+8 over `v0.9.13`:
+  migrations `466`–`473`), mounts `GET /api/v0/kubernetes/resources`,
+  `GET /api/v0/kubernetes/resources/summary`,
+  `GET /api/v0/kubernetes/topology/{object_id}`,
+  `GET /api/v0/security/findings/summary`,
+  `GET /api/v0/security/cve/{cve_id}/correlation`,
+  `GET /api/v0/security/posture`, and
+  `GET /api/v0/security/remediation/top-actions` inside `NewCoreServeMux`,
+  wires `live_kubernetes` and security enrichment, indexed `CloudResource.uid`
+  impact queries, `CloudResource.scope_id` topology authorization, and
+  split-horizon DNS/Gateway bridges, and adds `SELECT`/`DELETE` on
+  `repository_content_coverage_summaries` to `repository_retirements` grants
+  (`106 -> 108` rows; #12420). It keeps the exact 195 exported names (zero new
+  exported names or signature changes), `go/apilib v0.5.0`, and 0 new
+  third-party modules.
+
 ### coreserve re-pin to 9759df51a618 for v0.9.13
 
 - **coreserve re-pins the parent from `b6c9244e4a0b` to `9759df51a618` (`v0.0.0-20261208233242-9759df51a618`) for `go/coreserve/v0.9.13`**
