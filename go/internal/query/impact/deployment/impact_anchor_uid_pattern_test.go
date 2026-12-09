@@ -80,4 +80,16 @@ func TestSamePhysicalNodeDistinguishesCloudResourceUIDs(t *testing.T) {
 	if empty.SamePhysicalNode(empty) {
 		t.Fatalf("SamePhysicalNode() = true for empty anchors, want false")
 	}
+	// Multi-label CloudResource:Workload resolved via each label with ID != UID is the same node.
+	multiAsCloud := ResolvedImpactAnchor{ID: "legacy-id", UID: "uid-1", Label: "CloudResource", Labels: []string{"CloudResource", "Workload"}}
+	multiAsWL := ResolvedImpactAnchor{ID: "legacy-id", UID: "uid-1", Label: "Workload", Labels: []string{"CloudResource", "Workload"}}
+	if !multiAsCloud.SamePhysicalNode(multiAsWL) {
+		t.Fatalf("SamePhysicalNode() = false for same multi-label node across CloudResource/Workload, want true")
+	}
+	// Distinct nodes where a multi-label CloudResource's UID happens to equal another Workload's ID must NOT collide.
+	cloudNode := ResolvedImpactAnchor{ID: "wl-a", UID: "shared-key", Label: "CloudResource", Labels: []string{"CloudResource", "Workload"}}
+	otherWL := ResolvedImpactAnchor{ID: "shared-key", Label: "Workload", Labels: []string{"Workload"}}
+	if cloudNode.SamePhysicalNode(otherWL) {
+		t.Fatalf("SamePhysicalNode() = true for distinct CloudResource(uid=shared-key) vs Workload(id=shared-key), want false")
+	}
 }
