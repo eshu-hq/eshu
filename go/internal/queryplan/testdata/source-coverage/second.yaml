@@ -431,10 +431,10 @@ source_coverage:
       - {symbol: "collectDeployedInfrastructure", count: 2, non_hot: {class: keyed_support, source_sha256: bd45eabe88ff6ce3e1c4ccadf011a4c33d99f3b70ba3443a44fb7599f71197fb, key_bound: single_key, max_results: 2001}}
   - file: security/handler.go
     calls:
-      - {symbol: "(*Handler).listToxicCombinations", count: 2, non_hot: {class: keyed_support, source_sha256: cac8fd90c0f8d5108246ef14aa6babfa22adda35d104b70d9bafee5eec455fb1, key_bound: single_key, max_results: 101}}
+      - {symbol: "(*Handler).listToxicCombinations", count: 2, non_hot: {class: keyed_support, source_sha256: e64f75c0d632bcce6e9c1b930185c6aa26c22f262afd1f71eea3092da8d8e2fb, key_bound: single_key, max_results: 101}}
   - file: security/findings.go
     calls:
-      - {symbol: "(*Handler).listCloudSecurityFindings", count: 5, non_hot: {class: keyed_support, source_sha256: 4d2bfa622e9d30327df37f06f60ca68e5eed51ab3c4550ba2f3d452007747de4, key_bound: single_key, max_results: 201}}
+      - {symbol: "(*Handler).listCloudSecurityFindings", count: 5, non_hot: {class: keyed_support, source_sha256: 68ca6bc4fcd0d1197957adf519eac58f291225d77272580d673f73c959aa3bec, key_bound: single_key, max_results: 201}}
   - file: impact/host/reads.go
     calls:
       - {symbol: "resolveHostCandidate", count: 2, non_hot: {class: keyed_support, source_sha256: f395bc0d866fadd211fd047a4cf9903737640b6d94753a58b32fd3e6dc11d133, key_bound: single_key, max_results: 250}}

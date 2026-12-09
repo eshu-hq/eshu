@@ -136,10 +136,16 @@ func (h *Handler) listCloudSecurityFindings(w http.ResponseWriter, r *http.Reque
 			countCypher, countParams := buildCloudSecurityFindingsCountQuery(access, pq)
 			countRows, err := h.Neo4j.Run(r.Context(), countCypher, countParams)
 			if err != nil {
-				handleFindingsQueryError(w, r, finishErr, err, "cloud security findings count query failed")
-				return
+				h.recordPaginationCountError(r.Context(), routeSecurityFindings, "cloud_security_findings_count", err)
+				if len(rows) > 0 {
+					minTotal = pq.Offset + len(rows)
+				}
+			} else {
+				exactTotal, hasExactTotal = extractCypherCount(countRows)
+				if !hasExactTotal && len(rows) > 0 {
+					minTotal = pq.Offset + len(rows)
+				}
 			}
-			exactTotal, hasExactTotal = extractCypherCount(countRows)
 		}
 	}
 
@@ -280,7 +286,8 @@ func fitFindingsResponseBudget(
 
 func buildCloudSecurityFindingsOmissions(resp SecurityFindingsResponse) []querycontract.TruthOmission {
 	var omissions []querycontract.TruthOmission
-	if len(resp.Findings) == 0 && !resp.Truncated && resp.Pagination.TotalCount == 0 {
+	if len(resp.Findings) == 0 && !resp.Truncated &&
+		resp.Pagination.TotalCount == 0 && resp.Pagination.TotalCountAccuracy == pagination.AccuracyExact {
 		omissions = append(omissions, querycontract.TruthOmission{
 			Section: "findings",
 			Detail:  "NOT_OBSERVED: no cloud security findings observed for query filters (collector absent or zero matching findings)",

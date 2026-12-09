@@ -4,10 +4,12 @@
 package security
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -1055,6 +1057,144 @@ func TestListCloudSecurityFindingsResourceFilterPagination(t *testing.T) {
 		if p.Returned != 0 || p.TotalCount != 3 || p.TotalCountAccuracy != pagination.AccuracyLowerBound ||
 			p.TotalPages != 2 || p.CurrentPage != 6 || !p.HasMore || len(p.NextArgs) != 0 {
 			t.Fatalf("unexpected resource hitFetchCap past-end pagination: %+v", p)
+		}
+	})
+}
+
+func TestListCloudSecurityFindingsCountQueryErrorDegradesToLowerBound(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	prev := queryHandlerTracer
+	queryHandlerTracer = tp.Tracer("security-findings-count-error-test")
+	t.Cleanup(func() {
+		queryHandlerTracer = prev
+		_ = tp.Shutdown(context.Background())
+	})
+
+	makeRow := func(uid string) map[string]any {
+		return map[string]any{
+			"uid":            uid,
+			"provider":       "aws",
+			"source_service": "guardduty",
+			"account_id":     "111122223333",
+			"region":         "us-east-1",
+			"finding_id":     uid,
+			"dedup_key":      uid,
+			"finding_type":   "Recon:EC2/Portscan",
+			"severity_label": "HIGH",
+			"severity_rank":  int64(4),
+			"record_state":   "ACTIVE",
+		}
+	}
+
+	t.Run("truncated page degrades to lower_bound with warn log and span error", func(t *testing.T) {
+		var logBuf bytes.Buffer
+		logger := slog.New(slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+		graph := &scriptedSecurityGraph{
+			run: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+				switch {
+				case strings.Contains(cypher, "UNWIND $finding_uids"):
+					return nil, nil
+				case strings.Contains(strings.ToLower(cypher), "count(f)"):
+					return nil, errors.New("neo4j count query timed out")
+				default:
+					return []map[string]any{makeRow("f1"), makeRow("f2"), makeRow("f3")}, nil
+				}
+			},
+		}
+		h := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative, Logger: logger}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings?limit=2&offset=0", nil)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+		var env struct {
+			Data  SecurityFindingsResponse     `json:"data"`
+			Truth *querycontract.TruthEnvelope `json:"truth"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		p := env.Data.Pagination
+		if p.Mode != pagination.ModeOffset || p.Returned != 2 || p.Limit != 2 ||
+			p.TotalCount != 3 || p.TotalCountAccuracy != pagination.AccuracyLowerBound ||
+			p.TotalPages != 2 || p.CurrentPage != 1 || !p.HasMore ||
+			p.SuggestedRollupTool != suggestedRollupToolSecurityFindings {
+			t.Fatalf("unexpected degraded pagination: %+v", p)
+		}
+		if gotNext, _ := p.NextArgs["offset"].(float64); int(gotNext) != 2 {
+			t.Fatalf("next_args = %#v, want offset=2", p.NextArgs)
+		}
+		if !strings.Contains(logBuf.String(), `"level":"WARN"`) || !strings.Contains(logBuf.String(), `"stage":"cloud_security_findings_count"`) {
+			t.Fatalf("expected WARN log for cloud_security_findings_count, got:\n%s", logBuf.String())
+		}
+		foundSpanErr := false
+		for _, sp := range recorder.Ended() {
+			if sp.Name() != telemetry.SpanQuerySecurityFindings {
+				continue
+			}
+			for _, ev := range sp.Events() {
+				if ev.Name == "exception" {
+					foundSpanErr = true
+				}
+			}
+		}
+		if !foundSpanErr {
+			t.Fatalf("expected span RecordError exception event on findings count failure")
+		}
+	})
+
+	t.Run("past-end offset degrades to zero lower_bound without false NOT_OBSERVED omission", func(t *testing.T) {
+		var logBuf bytes.Buffer
+		logger := slog.New(slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+		graph := &scriptedSecurityGraph{
+			run: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+				if strings.Contains(strings.ToLower(cypher), "count(f)") {
+					return nil, errors.New("neo4j count unavailable")
+				}
+				return nil, nil
+			},
+		}
+		h := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative, Logger: logger}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings?limit=2&offset=50", nil)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+		var env struct {
+			Data  SecurityFindingsResponse     `json:"data"`
+			Truth *querycontract.TruthEnvelope `json:"truth"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		p := env.Data.Pagination
+		if p.Mode != pagination.ModeOffset || p.Returned != 0 || p.Limit != 2 ||
+			p.TotalCount != 0 || p.TotalCountAccuracy != pagination.AccuracyLowerBound ||
+			p.TotalPages != 0 || p.CurrentPage != 26 || p.HasMore || len(p.NextArgs) != 0 {
+			t.Fatalf("unexpected degraded past-end pagination: %+v", p)
+		}
+		if env.Truth != nil {
+			for _, om := range env.Truth.Omissions {
+				if strings.Contains(om.Detail, "NOT_OBSERVED") {
+					t.Fatalf("unexpected false NOT_OBSERVED omission when past-end count failed: %+v", env.Truth.Omissions)
+				}
+			}
+		}
+		if !strings.Contains(logBuf.String(), `"level":"WARN"`) || !strings.Contains(logBuf.String(), `"stage":"cloud_security_findings_count"`) {
+			t.Fatalf("expected WARN log for cloud_security_findings_count, got:\n%s", logBuf.String())
 		}
 	})
 }

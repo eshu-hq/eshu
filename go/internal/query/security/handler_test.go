@@ -4,10 +4,12 @@
 package security
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -570,4 +572,128 @@ func TestFitResponseBudgetRecomputesTotalPagesOnLowerBoundTrim(t *testing.T) {
 		p.TotalPages != 2 || !p.HasMore || p.NextArgs["offset"] != trimmed.Count {
 		t.Fatalf("post-trim lower_bound pagination = %+v, want total=11 acc=lower_bound pages=2 has_more=true next_offset=%d", p, trimmed.Count)
 	}
+}
+
+func TestListToxicCombinationsCountQueryErrorDegradesToLowerBound(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	prev := queryHandlerTracer
+	queryHandlerTracer = tp.Tracer("toxic-combinations-count-error-test")
+	t.Cleanup(func() {
+		queryHandlerTracer = prev
+		_ = tp.Shutdown(context.Background())
+	})
+
+	row := func(uid string) map[string]any {
+		return map[string]any{
+			"uid":                uid,
+			"rule_id":            "rule-1",
+			"title":              "Finding " + uid,
+			"severity":           "high",
+			"risk_score":         int64(80),
+			"factor_count":       int64(2),
+			"factors_json":       `[]`,
+			"evidence_ids":       []any{"ev-1"},
+			"omitted_collectors": []any{},
+			"host_uid":           "host:" + uid,
+			"account_id":         "111122223333",
+		}
+	}
+
+	t.Run("truncated page degrades to lower_bound with warn log and span error", func(t *testing.T) {
+		var logBuf bytes.Buffer
+		logger := slog.New(slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+		graph := &scriptedSecurityGraph{
+			run: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+				if strings.Contains(strings.ToLower(cypher), "count(f)") {
+					return nil, errors.New("neo4j count query timed out")
+				}
+				return []map[string]any{row("1"), row("2"), row("3")}, nil
+			},
+		}
+		h := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative, Logger: logger}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/toxic-combinations?limit=2&offset=0", nil)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+		var env struct {
+			Data ListResponse `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		p := env.Data.Pagination
+		if p.Mode != pagination.ModeOffset || p.Returned != 2 || p.Limit != 2 ||
+			p.TotalCount != 3 || p.TotalCountAccuracy != pagination.AccuracyLowerBound ||
+			p.TotalPages != 2 || p.CurrentPage != 1 || !p.HasMore {
+			t.Fatalf("unexpected degraded pagination: %+v", p)
+		}
+		if gotNext, _ := p.NextArgs["offset"].(float64); int(gotNext) != 2 {
+			t.Fatalf("next_args = %#v, want offset=2", p.NextArgs)
+		}
+		if !strings.Contains(logBuf.String(), `"level":"WARN"`) || !strings.Contains(logBuf.String(), `"stage":"toxic_combinations_count"`) {
+			t.Fatalf("expected WARN log for toxic_combinations_count, got:\n%s", logBuf.String())
+		}
+		foundSpanErr := false
+		for _, sp := range recorder.Ended() {
+			if sp.Name() != telemetry.SpanQueryToxicCombinations {
+				continue
+			}
+			for _, ev := range sp.Events() {
+				if ev.Name == "exception" {
+					foundSpanErr = true
+				}
+			}
+		}
+		if !foundSpanErr {
+			t.Fatalf("expected span RecordError exception event on toxic combinations count failure")
+		}
+	})
+
+	t.Run("past-end offset degrades to zero lower_bound", func(t *testing.T) {
+		var logBuf bytes.Buffer
+		logger := slog.New(slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+		graph := &scriptedSecurityGraph{
+			run: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+				if strings.Contains(strings.ToLower(cypher), "count(f)") {
+					return nil, errors.New("neo4j count unavailable")
+				}
+				return nil, nil
+			},
+		}
+		h := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative, Logger: logger}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/toxic-combinations?limit=2&offset=50", nil)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+		var env struct {
+			Data ListResponse `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		p := env.Data.Pagination
+		if p.Mode != pagination.ModeOffset || p.Returned != 0 || p.Limit != 2 ||
+			p.TotalCount != 0 || p.TotalCountAccuracy != pagination.AccuracyLowerBound ||
+			p.TotalPages != 0 || p.CurrentPage != 26 || p.HasMore || len(p.NextArgs) != 0 {
+			t.Fatalf("unexpected degraded past-end pagination: %+v", p)
+		}
+		if !strings.Contains(logBuf.String(), `"level":"WARN"`) || !strings.Contains(logBuf.String(), `"stage":"toxic_combinations_count"`) {
+			t.Fatalf("expected WARN log for toxic_combinations_count, got:\n%s", logBuf.String())
+		}
+	})
 }

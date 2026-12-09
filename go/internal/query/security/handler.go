@@ -4,6 +4,7 @@
 package security
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 )
 
 var queryHandlerTracer = tracing.HandlerTracer()
@@ -128,6 +130,7 @@ func (h *Handler) listToxicCombinations(w http.ResponseWriter, r *http.Request) 
 	var (
 		exactTotal    int
 		hasExactTotal bool
+		minTotal      int
 	)
 	if !truncated && (pq.Offset == 0 || len(rows) > 0) {
 		exactTotal = pq.Offset + len(rows)
@@ -136,17 +139,31 @@ func (h *Handler) listToxicCombinations(w http.ResponseWriter, r *http.Request) 
 		countCypher, countParams := buildToxicCombinationsCountQuery(access, pq)
 		countRows, err := h.Neo4j.Run(r.Context(), countCypher, countParams)
 		if err != nil {
-			finishErr("query_error")
-			if tracing.WriteGraphReadError(w, r, err, CapabilityToxicCombinationsList) {
-				return
+			h.recordPaginationCountError(r.Context(), routeToxicCombinations, "toxic_combinations_count", err)
+			if len(rows) > 0 {
+				minTotal = pq.Offset + len(rows)
 			}
-			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, "toxic combinations count query failed")
-			return
+		} else {
+			exactTotal, hasExactTotal = extractCypherCount(countRows)
+			if !hasExactTotal && len(rows) > 0 {
+				minTotal = pq.Offset + len(rows)
+			}
 		}
-		exactTotal, hasExactTotal = extractCypherCount(countRows)
 	}
 
-	h.respondToxicCombinations(w, r, start, span, access, pq, rows, truncated, exactTotal, hasExactTotal)
+	h.respondToxicCombinations(w, r, start, span, access, pq, rows, truncated, exactTotal, hasExactTotal, minTotal)
+}
+
+func (h *Handler) recordPaginationCountError(ctx context.Context, route, stage string, err error) {
+	trace.SpanFromContext(ctx).RecordError(err)
+	if h != nil && h.Logger != nil {
+		h.Logger.WarnContext(ctx, "pagination count query failed; degrading to lower_bound",
+			"route", route,
+			"stage", stage,
+			"pagination_fallback", string(pagination.AccuracyLowerBound),
+			"error", truncateText(err.Error(), 256),
+		)
+	}
 }
 
 func (h *Handler) respondToxicCombinations(
@@ -160,6 +177,7 @@ func (h *Handler) respondToxicCombinations(
 	truncated bool,
 	exactTotal int,
 	hasExactTotal bool,
+	minTotal int,
 ) {
 	findings := make([]Finding, 0, len(rows))
 	for _, row := range rows {
@@ -170,7 +188,7 @@ func (h *Handler) respondToxicCombinations(
 	if hasExactTotal {
 		paginationMeta = pagination.OffsetExact(len(findings), pq.Limit, pq.Offset, exactTotal, truncated, "")
 	} else {
-		paginationMeta = pagination.OffsetLowerBound(len(findings), pq.Limit, pq.Offset, truncated, "")
+		paginationMeta = pagination.OffsetLowerBound(len(findings), pq.Limit, pq.Offset, truncated, "").WithMinTotalCount(minTotal)
 	}
 
 	resp := ListResponse{
