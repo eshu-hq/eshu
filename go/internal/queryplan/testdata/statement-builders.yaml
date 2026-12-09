@@ -964,7 +964,7 @@ read_exemptions:
     anchor: "]-(caller) WHERE coalesce(handler.id, handler.uid) = $handler_id"
     reason: bound handler uid content-entity:e_7d39105f8ee2 never written in B-7 captures
   - callsite: internal/query/impact/resource_investigation_reads.go:(*Handler).ResourceInvestigationRepoPaths
-    anchor: "RETURN DISTINCT repo.id AS repo_id, repo.name AS repo_name, length(path) AS depth"
+    anchor: "]->(repo:Repository) WHERE"
     reason: bound resource has no outgoing edges in B-7 captures, so no path reaches a Repository
   - callsite: internal/query/repository/context_helpers.go:queryRepoRelationshipOverviewDirection
     anchor: "MATCH (r:Repository {id: $repo_id})-[rel:CORRELATES_DEPLOYABLE_UNIT]->(target:Repository)"
