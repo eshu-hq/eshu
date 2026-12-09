@@ -128,9 +128,14 @@ func wiredSecurityHandler(store db.ReadStore, graph *audit.GraphRecorder, profil
 		Content:                  query.NewContentReaderWithReadStore(store),
 		AdvisoryEvidence:         advisory.NewPostgresEvidenceStoreWithReadModel(store, true),
 		ImpactFindings:           supplyimpact.NewPostgresFindingStoreWithReadStore(store, true),
+		ImpactAggregates:         supplyimpact.NewPostgresAggregateStoreWithReadStore(store, true),
 		SecurityAlerts:           alerts.NewPostgresStoreWithReadStore(store),
+		SecurityAlertAggregates:  alerts.NewPostgresAggregateStoreWithReadStore(store),
 		ContainerImageIdentities: query.NewPostgresContainerImageIdentityStoreWithReadStore(store),
+		ContainerImageAggregates: query.NewPostgresContainerImageIdentityAggregateStoreWithReadStore(store),
 		SBOMAttachments:          query.NewPostgresSBOMAttestationAttachmentStoreWithReadStore(store),
+		SBOMAttachmentAggregates: query.NewPostgresSBOMAttestationAttachmentAggregateStoreWithReadStore(store),
+		CollectorReadiness:       querysecurity.NewPostgresCollectorReadinessSummaryStoreWithReadStore(store),
 		Profile:                  profile,
 	}
 }

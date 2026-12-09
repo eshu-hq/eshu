@@ -41,6 +41,8 @@ func platformHandlerProbes() []handlerProbe {
 		route("security.findings.list", "list cloud security findings", "/api/v0/security/findings?limit=10", "", securityMount),
 		route("security.findings.summary", "summarize cloud security findings", "/api/v0/security/findings/summary?group_by=account_id", "", securityMount),
 		route("security.cve.correlation", "correlate CVE end-to-end", "/api/v0/security/cve/CVE-2024-3094/correlation", "", securityMount),
+		route("security.posture.summary", "composite security posture", "/api/v0/security/posture", "", securityMount),
+		route("security.remediation.top_actions", "rank top remediation actions", "/api/v0/security/remediation/top-actions?limit=10", "", securityMount),
 		route("code_to_cloud.trace_exposure_path", "by source", impactRoot+"trace-exposure-path", `{"source":"a","repo_id":"repository:r"}`, impactMount),
 		route("platform_impact.environment_compare", "two environments", "/api/v0/compare/environments", `{"workload_id":"w","left":"a","right":"b"}`, compareMount),
 		route("platform_impact.context_overview", "ecosystem overview", "/api/v0/ecosystem/overview", "", infraMount),

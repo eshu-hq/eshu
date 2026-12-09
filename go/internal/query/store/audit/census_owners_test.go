@@ -97,6 +97,11 @@ var censusOwners = map[string]struct {
 			"secrets_iam.posture_summary.read",
 		},
 	},
+	"security": {
+		capabilities: []string{
+			"security.posture.summary",
+		},
+	},
 	"package/registry": {
 		capabilities: []string{
 			"package_registry.packages.list",

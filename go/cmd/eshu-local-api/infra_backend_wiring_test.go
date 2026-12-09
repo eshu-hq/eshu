@@ -129,14 +129,17 @@ func (onlineProbeGraph) RunSingle(context.Context, string, map[string]any) (map[
 
 func TestNewSecurityHandlerWiresGraphOnly(t *testing.T) {
 	t.Parallel()
-	handler := newSecurityHandler(onlineProbeGraph{}, nil, nil, query.ProfileLocalAuthoritative, nil, nil)
+	handler := newSecurityHandler(nil, onlineProbeGraph{}, nil, nil, query.ProfileLocalAuthoritative, nil, nil)
 	if handler == nil || handler.Neo4j == nil {
 		t.Fatal("newSecurityHandler must wire a non-nil graph-only Handler")
 	}
 	if handler.Profile != query.ProfileLocalAuthoritative {
 		t.Fatalf("handler.Profile = %q, want %q", handler.Profile, query.ProfileLocalAuthoritative)
 	}
-	if handler.AdvisoryEvidence != nil || handler.ImpactFindings != nil || handler.SecurityAlerts != nil || handler.ContainerImageIdentities != nil || handler.SBOMAttachments != nil {
-		t.Fatal("nil supplyChain must leave CVE correlation stores nil")
+	if handler.AdvisoryEvidence != nil || handler.ImpactFindings != nil || handler.ImpactAggregates != nil ||
+		handler.SecurityAlerts != nil || handler.SecurityAlertAggregates != nil ||
+		handler.ContainerImageIdentities != nil || handler.ContainerImageAggregates != nil ||
+		handler.SBOMAttachments != nil || handler.SBOMAttachmentAggregates != nil || handler.CollectorReadiness != nil {
+		t.Fatal("nil reader and supplyChain must leave optional security stores nil")
 	}
 }

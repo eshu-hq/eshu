@@ -26,6 +26,10 @@ var (
 	findingsSummaryErrorsCount  metric.Int64Counter
 	cveCorrDurationHist         metric.Float64Histogram
 	cveCorrErrorsCounter        metric.Int64Counter
+	postureDurationHist         metric.Float64Histogram
+	postureErrorsCounter        metric.Int64Counter
+	remediationDurationHist     metric.Float64Histogram
+	remediationErrorsCounter    metric.Int64Counter
 )
 
 var queryDurationBuckets = []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
@@ -107,6 +111,40 @@ func ensureTelemetryInstruments() {
 	if err != nil {
 		cveCorrErrorsCounter = nil
 	}
+	postureDurationHist, err = meter.Float64Histogram(
+		"eshu_dp_query_security_posture_duration_seconds",
+		metric.WithDescription("Composite DevSecOps posture query duration by closed outcome"),
+		metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(queryDurationBuckets...),
+	)
+	if err != nil {
+		postureDurationHist = nil
+	}
+	postureErrorsCounter, err = meter.Int64Counter(
+		"eshu_dp_query_security_posture_errors_total",
+		metric.WithDescription("Composite DevSecOps posture query errors by closed reason"),
+		metric.WithUnit("{error}"),
+	)
+	if err != nil {
+		postureErrorsCounter = nil
+	}
+	remediationDurationHist, err = meter.Float64Histogram(
+		"eshu_dp_query_security_remediation_top_actions_duration_seconds",
+		metric.WithDescription("Top remediation actions ranking query duration by closed outcome"),
+		metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(queryDurationBuckets...),
+	)
+	if err != nil {
+		remediationDurationHist = nil
+	}
+	remediationErrorsCounter, err = meter.Int64Counter(
+		"eshu_dp_query_security_remediation_top_actions_errors_total",
+		metric.WithDescription("Top remediation actions ranking query errors by closed reason"),
+		metric.WithUnit("{error}"),
+	)
+	if err != nil {
+		remediationErrorsCounter = nil
+	}
 }
 
 func recordQueryDuration(ctx context.Context, start time.Time, outcome string) {
@@ -187,4 +225,44 @@ func recordCVECorrelationError(ctx context.Context, reason string) {
 		return
 	}
 	cveCorrErrorsCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", reason)))
+}
+
+func recordPostureDuration(ctx context.Context, start time.Time, outcome string) {
+	ensureTelemetryInstruments()
+	if postureDurationHist == nil {
+		return
+	}
+	postureDurationHist.Record(
+		ctx,
+		time.Since(start).Seconds(),
+		metric.WithAttributes(attribute.String("outcome", outcome)),
+	)
+}
+
+func recordPostureError(ctx context.Context, reason string) {
+	ensureTelemetryInstruments()
+	if postureErrorsCounter == nil {
+		return
+	}
+	postureErrorsCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", reason)))
+}
+
+func recordRemediationDuration(ctx context.Context, start time.Time, outcome string) {
+	ensureTelemetryInstruments()
+	if remediationDurationHist == nil {
+		return
+	}
+	remediationDurationHist.Record(
+		ctx,
+		time.Since(start).Seconds(),
+		metric.WithAttributes(attribute.String("outcome", outcome)),
+	)
+}
+
+func recordRemediationError(ctx context.Context, reason string) {
+	ensureTelemetryInstruments()
+	if remediationErrorsCounter == nil {
+		return
+	}
+	remediationErrorsCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", reason)))
 }

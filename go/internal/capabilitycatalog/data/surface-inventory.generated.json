@@ -583,6 +583,16 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/security/posture",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "GET /api/v0/security/remediation/top-actions",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/security/toxic-combinations",
       "readiness": "implemented"
     },

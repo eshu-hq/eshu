@@ -13,7 +13,11 @@ onto `APIRouter` and exposed through `coreserve.NewCoreServeMux`.
   - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
 - **End-to-End CVE Correlation**: `GET /api/v0/security/cve/{cve_id}/correlation` (`security.cve.correlation`)
   - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
-- **Backend Dependency**: Graph (`querycontract.GraphQuery`) for toxic combinations, findings, and findings summary; optional abstract read-only supply-chain and catalog ports for CVE correlation (zero raw `sql.DB` or `ReadStore` fields on `Handler`).
+- **Composite DevSecOps Posture**: `GET /api/v0/security/posture` (`security.posture.summary`)
+  - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
+- **Top Remediation Actions**: `GET /api/v0/security/remediation/top-actions` (`security.remediation.top_actions`)
+  - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
+- **Backend Dependency**: Graph (`querycontract.GraphQuery`) for toxic combinations, findings, and findings summary; optional abstract read-only supply-chain, catalog, content, and status ports for CVE correlation, composite posture, and top remediation ranking (zero raw `sql.DB` or `ReadStore` fields on `Handler`).
 
 ## Query Parameters (`GET /api/v0/security/findings` & `GET /api/v0/security/findings/summary`)
 

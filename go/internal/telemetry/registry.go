@@ -208,6 +208,8 @@ var spanNames = []string{
 	SpanQuerySecurityFindings,
 	SpanQuerySecurityFindingsSummary,
 	SpanQuerySecurityCVECorrelation,
+	SpanQuerySecurityPosture,
+	SpanQuerySecurityRemediationTopActions,
 	SpanQueryHostBlastRadius,
 	SpanTerraformStateClaimProcess,
 	SpanTerraformStateDiscoveryResolve,

@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 505,
-    "covered": 492,
+    "total": 507,
+    "covered": 494,
     "uncovered": 0,
     "unresolved": 0,
     "exempt": 13,
@@ -23,8 +23,8 @@
     },
     {
       "registry": "capability_matrix",
-      "total": 172,
-      "covered": 172,
+      "total": 174,
+      "covered": 174,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -125,8 +125,8 @@
   "scenario_type_summaries": [
     {
       "scenario_type": "baseline",
-      "total": 253,
-      "covered": 250,
+      "total": 255,
+      "covered": 252,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 3,
@@ -1814,6 +1814,26 @@
       "ref": "security.hardcoded_secrets",
       "proof_gate": "capability-inventory",
       "detail": "capability \"security.hardcoded_secrets\" matrix profile proofs present (supported=4 refusal=0)"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:security.posture.summary",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "security.posture.summary",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"security.posture.summary\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:security.remediation.top_actions",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "security.remediation.top_actions",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"security.remediation.top_actions\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",

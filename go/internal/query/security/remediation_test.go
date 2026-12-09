@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package security
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/query/auth"
+	"github.com/eshu-hq/eshu/go/internal/query/codequery"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
+)
+
+type stubRemediationImpactStore struct {
+	rows []impact.FindingRow
+	err  error
+}
+
+func (s *stubRemediationImpactStore) ListSupplyChainImpactFindings(_ context.Context, _ impact.FindingFilter) ([]impact.FindingRow, error) {
+	return s.rows, s.err
+}
+
+func TestTopRemediationActionsCrossDomainRankingAndDeterminism(t *testing.T) {
+	t.Parallel()
+	graph := &stubPostureGraph{
+		runFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+			switch {
+			case strings.Contains(cypher, "MATCH (f:CloudSecurityFinding)"):
+				return []map[string]any{
+					{
+						"uid":               "csf-1",
+						"source_service":    "inspector2",
+						"account_id":        "111122223333",
+						"finding_type":      "PACKAGE_VULNERABILITY/CVE-2026-1001",
+						"category":          "vulnerability",
+						"title":             "CVE-2026-1001 in openssl",
+						"severity_label":    "CRITICAL",
+						"severity_rank":     int64(5),
+						"cve_id":            "CVE-2026-1001",
+						"exploit_available": true,
+						"fix_available":     true,
+					},
+					{
+						"uid":            "csf-2",
+						"source_service": "securityhub",
+						"account_id":     "111122223333",
+						"finding_type":   "EC2.8",
+						"category":       "posture",
+						"title":          "EC2 instances should use IMDSv2",
+						"severity_label": "HIGH",
+						"severity_rank":  int64(4),
+					},
+					{
+						"uid":            "csf-3",
+						"source_service": "securityhub",
+						"account_id":     "111122223333",
+						"finding_type":   "EC2.8",
+						"category":       "posture",
+						"title":          "EC2 instances should use IMDSv2",
+						"severity_label": "HIGH",
+						"severity_rank":  int64(4),
+					},
+				}, nil
+			case strings.Contains(cypher, "[:AFFECTS]->(r:CloudResource)"):
+				return []map[string]any{
+					{"finding_uid": "csf-1", "uid": "host-1", "resource_type": "ec2_instance"},
+				}, nil
+			case strings.Contains(cypher, "ToxicCombinationFinding"):
+				return []map[string]any{
+					{
+						"uid":          "tox-1",
+						"rule_id":      "public_ec2_imdsv1_wildcard_iam",
+						"title":        "Public EC2 host with IMDSv1 and wildcard IAM",
+						"severity":     "critical",
+						"risk_score":   int64(90),
+						"factor_count": int64(3),
+						"host_uid":     "host-1",
+						"account_id":   "111122223333",
+						"environment":  "prod",
+					},
+				}, nil
+			}
+			return nil, nil
+		},
+	}
+
+	h := &Handler{
+		Neo4j: graph,
+		ImpactFindings: &stubRemediationImpactStore{
+			rows: []impact.FindingRow{
+				{
+					FindingID:      "if-1",
+					CVEID:          "CVE-2026-1001",
+					PackageID:      "pkg:deb/openssl",
+					PackageName:    "openssl",
+					RepositoryID:   "repo-api",
+					Status:         "affected_exact",
+					PriorityBucket: "critical",
+					CVSSScore:      9.8,
+					KnownExploited: true,
+					FixedVersion:   "3.0.14",
+				},
+				{
+					FindingID:      "if-2",
+					CVEID:          "CVE-2026-1001",
+					PackageID:      "pkg:deb/openssl",
+					PackageName:    "openssl",
+					RepositoryID:   "repo-worker",
+					Status:         "affected_exact",
+					PriorityBucket: "critical",
+					CVSSScore:      9.8,
+					KnownExploited: true,
+					FixedVersion:   "3.0.14",
+				},
+				{
+					FindingID:      "if-3",
+					CVEID:          "CVE-2026-2002",
+					PackageID:      "pkg:npm/lodash",
+					PackageName:    "lodash",
+					RepositoryID:   "repo-web",
+					Status:         "affected_exact",
+					PriorityBucket: "medium",
+					CVSSScore:      5.3,
+					FixedVersion:   "4.17.22",
+				},
+			},
+		},
+		Content: &stubSecretContentStore{
+			rows: []codequery.HardcodedSecretFindingRow{
+				{RepoID: "repo-api", RelativePath: "cfg.env", LineNumber: 4, FindingKind: "aws_access_key", Severity: "critical"},
+			},
+		},
+		Profile: querycontract.ProfileLocalAuthoritative,
+	}
+
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/security/remediation/top-actions?limit=10", nil)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var env struct {
+		Data  TopRemediationActionsResponse `json:"data"`
+		Truth *querycontract.TruthEnvelope  `json:"truth"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(env.Data.Actions) < 3 {
+		t.Fatalf("actions len = %d, want >= 3; actions=%+v", len(env.Data.Actions), env.Data.Actions)
+	}
+	top := env.Data.Actions[0]
+	if top.Rank != 1 || top.Category != "dependency_upgrade" || top.ActionID != "dep:CVE-2026-1001" {
+		t.Fatalf("rank 1 action = %+v, want dep:CVE-2026-1001", top)
+	}
+	if top.AffectedCodeRepos != 2 || top.AffectedCloudFindings != 1 || top.AffectedToxicHosts != 1 {
+		t.Fatalf("top action blast counts = repos:%d cloud:%d toxic:%d", top.AffectedCodeRepos, top.AffectedCloudFindings, top.AffectedToxicHosts)
+	}
+	if top.ScoreBreakdown.CrossDomainBonus <= 0 || top.ScoreBreakdown.ExploitBonus <= 0 || top.ScoreBreakdown.FixReadyBonus <= 0 {
+		t.Fatalf("top action breakdown missing expected bonuses: %+v", top.ScoreBreakdown)
+	}
+	if len(top.EvidenceHandles) == 0 {
+		t.Fatalf("top action missing evidence_handles")
+	}
+	for i := 1; i < len(env.Data.Actions); i++ {
+		prev, cur := env.Data.Actions[i-1], env.Data.Actions[i]
+		if cur.Rank != i+1 {
+			t.Fatalf("rank[%d] = %d, want %d", i, cur.Rank, i+1)
+		}
+		if prev.Score < cur.Score || (prev.Score == cur.Score && prev.ActionID >= cur.ActionID) {
+			t.Fatalf("non-deterministic sort order: prev=%+v cur=%+v", prev, cur)
+		}
+	}
+}
+
+func TestTopRemediationActionsEmptyGrantAndSupportsUnavailable(t *testing.T) {
+	t.Parallel()
+	graph := &stubPostureGraph{}
+	h := &Handler{
+		Neo4j: graph,
+		ImpactFindings: &stubRemediationImpactStore{
+			err: impact.ErrFindingSupportsUnavailable,
+		},
+		Profile: querycontract.ProfileLocalAuthoritative,
+	}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
+	emptyReq := httptest.NewRequest(http.MethodGet, "/api/v0/security/remediation/top-actions", nil)
+	emptyReq = emptyReq.WithContext(auth.ContextWithAuthContext(emptyReq.Context(), auth.AuthContext{Mode: auth.AuthModeScoped}))
+	emptyReq.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	emptyRec := httptest.NewRecorder()
+	mux.ServeHTTP(emptyRec, emptyReq)
+	if emptyRec.Code != http.StatusOK || graph.calls != 0 {
+		t.Fatalf("empty grant status=%d calls=%d, want 200 and 0 calls", emptyRec.Code, graph.calls)
+	}
+
+	scopedReq := httptest.NewRequest(http.MethodGet, "/api/v0/security/remediation/top-actions", nil)
+	scopedReq = scopedReq.WithContext(auth.ContextWithAuthContext(scopedReq.Context(), auth.AuthContext{Mode: auth.AuthModeScoped, AllowedRepositoryIDs: []string{"repo-1"}}))
+	scopedRec := httptest.NewRecorder()
+	mux.ServeHTTP(scopedRec, scopedReq)
+	if scopedRec.Code != http.StatusServiceUnavailable || scopedRec.Header().Get("Retry-After") != "30" {
+		t.Fatalf("supports unavailable status=%d retry=%q, want 503 + 30", scopedRec.Code, scopedRec.Header().Get("Retry-After"))
+	}
+}
+
+func TestTopRemediationActionsLimitValidationAndOmissions(t *testing.T) {
+	t.Parallel()
+	h := &Handler{
+		Neo4j:   &stubPostureGraph{},
+		Profile: querycontract.ProfileLocalAuthoritative,
+	}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
+	for _, bad := range []string{"?limit=0", "?limit=51", "?limit=abc", "?account_id="} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/security/remediation/top-actions"+bad, nil))
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("query %s status = %d, want 400", bad, rec.Code)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/security/remediation/top-actions?limit=5", nil)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	var env struct {
+		Data  TopRemediationActionsResponse `json:"data"`
+		Truth *querycontract.TruthEnvelope  `json:"truth"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if env.Truth == nil || len(env.Truth.Omissions) == 0 {
+		t.Fatalf("expected omissions when optional stores nil")
+	}
+}

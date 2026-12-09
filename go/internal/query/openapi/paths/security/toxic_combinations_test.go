@@ -43,8 +43,8 @@ func TestToxicCombinationsOpenAPIFragmentIsValidAndScoped(t *testing.T) {
 			t.Fatalf("security Routes missing %s PaginationMetadata $ref", want)
 		}
 	}
-	if !strings.Contains(Routes, "pending forward-compatible rollup hint") {
-		t.Fatal("findings OpenAPI description must mark count_security_findings as a pending rollup hint until #12417 and eshu-mcp#106 land")
+	if !strings.Contains(Routes, "GET /api/v0/security/findings/summary") {
+		t.Fatal("findings OpenAPI description must point count_security_findings rollup hint to GET /api/v0/security/findings/summary")
 	}
 
 	summaryOp, ok := parsed["/api/v0/security/findings/summary"]["get"]
@@ -67,5 +67,27 @@ func TestToxicCombinationsOpenAPIFragmentIsValidAndScoped(t *testing.T) {
 	}
 	if scoped, ok := cveOp["x-scoped-token-support"].(bool); !ok || !scoped {
 		t.Fatalf("cve correlation x-scoped-token-support = %v, want true", cveOp["x-scoped-token-support"])
+	}
+
+	postureOp, ok := parsed["/api/v0/security/posture"]["get"]
+	if !ok {
+		t.Fatal("missing GET /api/v0/security/posture operation")
+	}
+	if postureOp["operationId"] != "getSecurityPosture" {
+		t.Fatalf("operationId = %v, want getSecurityPosture", postureOp["operationId"])
+	}
+	if scoped, ok := postureOp["x-scoped-token-support"].(bool); !ok || !scoped {
+		t.Fatalf("posture x-scoped-token-support = %v, want true", postureOp["x-scoped-token-support"])
+	}
+
+	remOp, ok := parsed["/api/v0/security/remediation/top-actions"]["get"]
+	if !ok {
+		t.Fatal("missing GET /api/v0/security/remediation/top-actions operation")
+	}
+	if remOp["operationId"] != "getTopSecurityRemediationActions" {
+		t.Fatalf("operationId = %v, want getTopSecurityRemediationActions", remOp["operationId"])
+	}
+	if scoped, ok := remOp["x-scoped-token-support"].(bool); !ok || !scoped {
+		t.Fatalf("remediation x-scoped-token-support = %v, want true", remOp["x-scoped-token-support"])
 	}
 }

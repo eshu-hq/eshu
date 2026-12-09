@@ -346,6 +346,7 @@ func mountCLISupportEndpoints(apiMux *http.ServeMux) {
 // newSecurityHandler builds the security posture and CVE correlation read
 // handler over the graph query port, content store, and supply-chain stores.
 func newSecurityHandler(
+	reader db.ReadStore,
 	neo4jReader query.GraphQuery,
 	contentReader query.ContentStore,
 	supplyChain *query.SupplyChainHandler,
@@ -354,18 +355,23 @@ func newSecurityHandler(
 	logger *slog.Logger,
 ) *querysecurity.Handler {
 	h := &querysecurity.Handler{
-		Neo4j:       neo4jReader,
-		Content:     contentReader,
-		Profile:     profile,
-		Instruments: instruments,
-		Logger:      logger,
+		Neo4j:              neo4jReader,
+		Content:            contentReader,
+		CollectorReadiness: querysecurity.NewPostgresCollectorReadinessSummaryStoreWithReadStore(reader),
+		Profile:            profile,
+		Instruments:        instruments,
+		Logger:             logger,
 	}
 	if supplyChain != nil {
 		h.AdvisoryEvidence = supplyChain.AdvisoryEvidence
 		h.ImpactFindings = supplyChain.ImpactFindings
+		h.ImpactAggregates = supplyChain.ImpactAggregates
 		h.SecurityAlerts = supplyChain.SecurityAlerts
+		h.SecurityAlertAggregates = supplyChain.SecurityAlertAggregates
 		h.ContainerImageIdentities = supplyChain.ContainerImageIdentities
+		h.ContainerImageAggregates = supplyChain.ContainerImageAggregates
 		h.SBOMAttachments = supplyChain.SBOMAttachments
+		h.SBOMAttachmentAggregates = supplyChain.SBOMAttachmentAggregates
 	}
 	return h
 }

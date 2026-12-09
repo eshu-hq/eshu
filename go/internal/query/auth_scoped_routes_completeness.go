@@ -196,6 +196,8 @@ var scopedTokenAdvertisedRoutes = map[string]scopedRouteClass{
 	"GET /api/v0/security/cve/{cve_id}/correlation":                                 scopedRouteGrantBound,
 	"GET /api/v0/security/findings":                                                 scopedRouteGrantBound,
 	"GET /api/v0/security/findings/summary":                                         scopedRouteGrantBound,
+	"GET /api/v0/security/posture":                                                  scopedRouteGrantBound,
+	"GET /api/v0/security/remediation/top-actions":                                  scopedRouteGrantBound,
 	"GET /api/v0/security/toxic-combinations":                                       scopedRouteGrantBound,
 	"GET /api/v0/semantic/code-hints":                                               scopedRouteGrantBound,
 	"GET /api/v0/semantic/documentation-observations":                               scopedRouteGrantBound,

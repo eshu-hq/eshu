@@ -4,6 +4,7 @@
 package infra
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -142,38 +143,12 @@ func (h *Handler) GetRepositoryDeployedInfrastructure(w http.ResponseWriter, r *
 		return
 	}
 
-	payload := map[string]any{
-		"repository_id":   result.Repo.ID,
-		"repository_name": result.Repo.Name,
-		"items":           result.Items,
-		"summary":         result.Summary,
-		"filters": map[string]any{
-			"provider":      filter.Provider,
-			"account_id":    filter.AccountID,
-			"region":        filter.Region,
-			"resource_type": filter.ResourceType,
-			"environment":   filter.Environment,
-			"include_dns":   filter.IncludeDNS,
-		},
-		"limit":     filter.Limit,
-		"truncated": result.Truncated,
-	}
-	if result.NextCursor != "" {
-		payload["next_cursor"] = result.NextCursor
-	}
-	partialReasons := result.PartialReasons
-	live, liveReason := liveKubernetesSection(r.Context(), span, h.LiveKubernetes, result.Repo.ID, access)
-	payload["live_kubernetes"] = live.Map()
-	if liveReason != "" {
-		partialReasons = append(partialReasons, liveReason)
-	}
-	if len(partialReasons) > 0 {
-		payload["partial_reasons"] = partialReasons
-	}
+	payload, omissions := h.assembleDeployedInfraPayload(r.Context(), span, result, filter, access)
 
 	span.SetAttributes(
 		attribute.Bool("eshu.scoped", access.Scoped()),
 		attribute.Bool("eshu.include_dns", filter.IncludeDNS),
+		attribute.Bool("eshu.include_security_findings", filter.IncludeSecurityFindings),
 		attribute.Int("eshu.items_returned", len(result.Items)),
 	)
 	recordQueryDuration(r.Context(), start, "ok")
@@ -182,5 +157,56 @@ func (h *Handler) GetRepositoryDeployedInfrastructure(w http.ResponseWriter, r *
 	}
 
 	truth := querycontract.BuildTruthEnvelope(h.profile(), Capability, querycontract.TruthBasisAuthoritativeGraph, "traced repository deployed infrastructure from live graph provenance")
+	if len(omissions) > 0 {
+		truth.Omissions = omissions
+	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, payload, truth)
+}
+
+func (h *Handler) assembleDeployedInfraPayload(
+	ctx context.Context,
+	span trace.Span,
+	result TraceResult,
+	filter Filter,
+	access querycontract.RepositoryAccessFilter,
+) (map[string]any, []querycontract.TruthOmission) {
+	payload := map[string]any{
+		"repository_id":   result.Repo.ID,
+		"repository_name": result.Repo.Name,
+		"items":           result.Items,
+		"summary":         result.Summary,
+		"filters": map[string]any{
+			"provider":                  filter.Provider,
+			"account_id":                filter.AccountID,
+			"region":                    filter.Region,
+			"resource_type":             filter.ResourceType,
+			"environment":               filter.Environment,
+			"include_dns":               filter.IncludeDNS,
+			"include_security_findings": filter.IncludeSecurityFindings,
+		},
+		"limit":     filter.Limit,
+		"truncated": result.Truncated,
+	}
+	if result.NextCursor != "" {
+		payload["next_cursor"] = result.NextCursor
+	}
+	partialReasons := result.PartialReasons
+	var omissions []querycontract.TruthOmission
+	if filter.IncludeSecurityFindings {
+		if secReason, omission := enrichPageWithSecurityFindings(ctx, h.Neo4j, result.Items, access); secReason != "" {
+			partialReasons = append(partialReasons, secReason)
+			if omission != nil {
+				omissions = append(omissions, *omission)
+			}
+		}
+	}
+	live, liveReason := liveKubernetesSection(ctx, span, h.LiveKubernetes, result.Repo.ID, access)
+	payload["live_kubernetes"] = live.Map()
+	if liveReason != "" {
+		partialReasons = append(partialReasons, liveReason)
+	}
+	if len(partialReasons) > 0 {
+		payload["partial_reasons"] = partialReasons
+	}
+	return payload, omissions
 }
