@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -201,5 +202,80 @@ func TestCVECorrelationDegradesOnStatementTimeout57014(t *testing.T) {
 	}
 	if hasBridgeCode(data.MissingBridges, "store_error") {
 		t.Fatalf("missing_bridges = %+v, SQLSTATE 57014 must not label store_error", data.MissingBridges)
+	}
+}
+
+// TestCVECorrelationDegradesOnBothLegsFailing proves both store legs failing
+// still returns 200 with two explicit bridges and the remaining sections.
+func TestCVECorrelationDegradesOnBothLegsFailing(t *testing.T) {
+	t.Parallel()
+	h := &Handler{
+		Neo4j:          &fakeCVEGraph{},
+		ImpactFindings: &fakeImpactStore{rows: legDegradeImpactRows()},
+		ContainerImageIdentities: &fakeContainerStore{
+			err: errors.New("container identity store unavailable"),
+		},
+		SBOMAttachments: &fakeSBOMStore{
+			err: errors.New("sbom attachment store unavailable"),
+		},
+		Profile: querycontract.ProfileLocalAuthoritative,
+	}
+	code, data := serveLegDegradeCorrelation(t, h)
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 when both legs fail", code)
+	}
+	if len(data.CodeImpact) != 3 {
+		t.Fatalf("code_impact = %+v, want remaining sections preserved", data.CodeImpact)
+	}
+	storeErrors := 0
+	for _, b := range data.MissingBridges {
+		if b.Stage == "containers_and_sboms" && b.Code == "store_error" {
+			storeErrors++
+		}
+	}
+	if storeErrors != 2 {
+		t.Fatalf("store_error bridges = %d, want 2 (one per failed leg); all=%+v", storeErrors, data.MissingBridges)
+	}
+}
+
+// TestCVECorrelationDegradesOnNetTimeout proves a network-level timeout from
+// a store leg classifies as store_timeout, not store_error.
+func TestCVECorrelationDegradesOnNetTimeout(t *testing.T) {
+	t.Parallel()
+	h := &Handler{
+		Neo4j:                    &fakeCVEGraph{},
+		ImpactFindings:           &fakeImpactStore{rows: legDegradeImpactRows()},
+		ContainerImageIdentities: &fakeContainerStore{},
+		SBOMAttachments: &fakeSBOMStore{
+			err: fmt.Errorf("query sbom attachments: %w", &net.DNSError{IsTimeout: true, Name: "postgres"}),
+		},
+		Profile: querycontract.ProfileLocalAuthoritative,
+	}
+	code, data := serveLegDegradeCorrelation(t, h)
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 on net timeout", code)
+	}
+	if !hasBridgeCode(data.MissingBridges, "store_timeout") {
+		t.Fatalf("missing_bridges = %+v, want store_timeout for net.Error timeout", data.MissingBridges)
+	}
+	if hasBridgeCode(data.MissingBridges, "store_error") {
+		t.Fatalf("missing_bridges = %+v, net timeout must not label store_error", data.MissingBridges)
+	}
+}
+
+// TestLegFailureBridgeNilHandlerAndLogger proves bridge construction is safe
+// on a nil handler and on a handler without a logger, so degrade reporting
+// can never panic in place of the original store error.
+func TestLegFailureBridgeNilHandlerAndLogger(t *testing.T) {
+	t.Parallel()
+	var nilHandler *Handler
+	bridge := nilHandler.legFailureBridge(context.Background(), "SBOM attachment", errors.New("boom"))
+	if bridge.Stage != "containers_and_sboms" || bridge.Code != "store_error" {
+		t.Fatalf("nil-handler bridge = %+v, want containers_and_sboms/store_error", bridge)
+	}
+	noLogger := &Handler{}
+	bridge = noLogger.legFailureBridge(context.Background(), "container image identity", context.DeadlineExceeded)
+	if bridge.Code != "store_timeout" {
+		t.Fatalf("no-logger bridge = %+v, want store_timeout for deadline", bridge)
 	}
 }
