@@ -90,7 +90,10 @@ VALUES ($1, $2, 'sync', $3, $3, $3, 'active', '{}'::jsonb)`, "gen-"+scope, scope
 			t.Fatalf("seed %s: %v", cluster, err)
 		}
 	}
-	mustExecLive(ctx, t, db, `ANALYZE kubernetes_live_objects_current`)
+	// VACUUM, not just ANALYZE: bulk seeding leaves GIN fastupdate pending
+	// lists on labels/image_refs/name_trgm that can price the GIN index out
+	// of the plan before autovacuum flushes them.
+	mustExecLive(ctx, t, db, `VACUUM ANALYZE kubernetes_live_objects_current`)
 }
 
 // liveFixtureName spreads object names over many distinct trigrams, like
