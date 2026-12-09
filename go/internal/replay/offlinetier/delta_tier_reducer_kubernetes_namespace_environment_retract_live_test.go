@@ -68,7 +68,7 @@ const (
 	// test's canonical Environment node sharing the same lean container. The
 	// writer under test never validates its "environment" input against
 	// environment.IsKnownToken (that gate lives upstream in the reducer's
-	// namespaceEnvironmentFromLabels extraction, which this test bypasses by
+	// environment.FromNamespaceLabels extraction, which this test bypasses by
 	// calling WriteKubernetesNamespaceNodes directly), so any string works.
 	nsEnvRetractEnvProd  = nsEnvRetractMarker + ":prod"
 	nsEnvRetractEnvStage = nsEnvRetractMarker + ":stage"

@@ -20,6 +20,10 @@ the USES edge exact-join (documented follow-on).
 - `IsKnownToken(token string) bool` — 12-token union for artifact-path detection.
 - `EvidenceClass` — closed typed string for evidence provenance classes.
 - `State` — closed typed string for environment binding states.
+- `NamespaceLabelKeys` / `FromNamespaceLabels(labels)` — the Kubernetes
+  namespace label keys checked for an environment declaration, and the
+  decision for one label set. Shared by the namespace-environment reducer and
+  the topology `BINDS_LIVE_WORKLOAD` bridge so both read the same binding.
 
 See `doc.go` for the full godoc contract.
 

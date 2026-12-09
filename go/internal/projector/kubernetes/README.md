@@ -49,11 +49,15 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
 - The workload-node, image-edge, and topology intents must keep their shared
   acceptance key. Splitting it can leave the edge readiness gate waiting
   forever.
-- The topology intent triggers only on a pod-template fact, because without
-  workload nodes its readiness phase never publishes. A cluster generation
-  with no pod template therefore projects no topology and retracts none. The
-  topology and namespace builders share `reconcileSnapshotPayload`, so a
-  cluster-wide retract needs the same complete-snapshot rule in both.
+- The workload-node and topology intents share one trigger
+  (`buildLiveObjectReducerIntent`): a pod template, else any other
+  `kubernetes_live` object fact, else a complete cluster snapshot with no
+  object at all. The workload handler publishes its readiness phase even for
+  an empty generation, so the topology intent can always claim, and a cluster
+  that emptied still retracts its edges. `TestTopologyIntentNeverOutlivesWorkloadIntent`
+  pins the pairing. The topology and namespace builders share
+  `reconcileSnapshotPayload`, so a cluster-wide retract needs the same
+  complete-snapshot rule in both.
 - Namespace facts, or any other `kubernetes_live` object fact (#12230; not
   relationship or warning facts alone), trigger one scope-keyed intent: the
   reducer also projects every object into `kubernetes_live_objects_current`,

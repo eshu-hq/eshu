@@ -512,7 +512,7 @@ func buildReducerServiceWithLSNReader(
 		DriftHandlers:               buildReducerDriftHandlers(database, tracer, instruments, logger, getenv),
 		SearchDocumentHandlers:      buildReducerSearchDocumentHandlers(database, instruments, tracer, logger),
 		CloudInventoryHandlers:      cloudInventoryHandlers,
-		KubernetesHandlers:          buildReducerKubernetesHandlers(database, graphWriters, instruments),
+		KubernetesHandlers:          buildReducerKubernetesHandlers(database, factStore, graphWriters, graphReader, instruments),
 		CrossplaneHandlers:          buildReducerCrossplaneHandlers(database, graphWriters, graphReader),
 		SupplyChainSecurityHandlers: withSupplyChainImpactStage2BFlags(buildReducerSupplyChainSecurityHandlers(database, *factStore, secretsIAMGraphWriter, presence, instruments), getenv),
 		IncidentRoutingHandlers:     buildReducerIncidentRoutingHandlers(database, *factStore, graphWriters, instruments),

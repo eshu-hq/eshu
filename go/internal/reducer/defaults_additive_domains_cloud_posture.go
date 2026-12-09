@@ -101,11 +101,12 @@ func appendCloudPostureEdgeAdditiveDomains(definitions []DomainDefinition, handl
 	if handlers.FactLoader != nil && handlers.KubernetesTopologyWriter != nil {
 		kubernetesTopology := kubernetestopology.DomainDefinition()
 		kubernetesTopology.Handler = kubernetestopology.Handler{
-			FactLoader:      handlers.FactLoader,
-			Writer:          handlers.KubernetesTopologyWriter,
-			ReadinessLookup: handlers.ReadinessLookup,
-			Tracer:          handlers.Tracer,
-			Instruments:     handlers.Instruments,
+			FactLoader:         handlers.FactLoader,
+			Writer:             handlers.KubernetesTopologyWriter,
+			ReadinessLookup:    handlers.ReadinessLookup,
+			BridgeDependencies: handlers.KubernetesTopologyBridges,
+			Tracer:             handlers.Tracer,
+			Instruments:        handlers.Instruments,
 		}
 		definitions = append(definitions, kubernetesTopology)
 	}

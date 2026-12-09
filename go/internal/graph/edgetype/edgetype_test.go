@@ -117,12 +117,16 @@ func TestEdgeTypeStringParity(t *testing.T) {
 		UsesModule:                         "USES_MODULE",
 		UsesProfile:                        "USES_PROFILE",
 		UsesWorkflow:                       "USES_WORKFLOW",
+		BackedBy:                           "BACKED_BY",
+		BindsLiveWorkload:                  "BINDS_LIVE_WORKLOAD",
 		MaterializesSecret:                 "MATERIALIZES_SECRET",
 		MountsPVC:                          "MOUNTS_PVC",
 		OwnsWorkload:                       "OWNS_WORKLOAD",
+		ReadsRemoteSecret:                  "READS_REMOTE_SECRET",
 		RoutesToService:                    "ROUTES_TO_SERVICE",
 		ScheduledOn:                        "SCHEDULED_ON",
 		SelectsPod:                         "SELECTS_POD",
+		SyncsResource:                      "SYNCS_RESOURCE",
 		UsesSecretRef:                      "USES_SECRET_REF",
 	}
 

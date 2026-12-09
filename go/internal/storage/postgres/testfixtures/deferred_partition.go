@@ -23,6 +23,10 @@ const DeferredPartitionProofSchemaSQL = `
 CREATE TABLE ingestion_scopes (
     scope_id TEXT PRIMARY KEY,
     scope_kind TEXT NULL,
+    -- source_system and status are read by the kubernetes topology bridge
+    -- epoch (#12231), which every correlation reopen pass now probes.
+    source_system TEXT NULL,
+    status TEXT NOT NULL DEFAULT 'active',
     active_generation_id TEXT NULL
 );
 

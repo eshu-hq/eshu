@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	kubernetestopology "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/topology"
 	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -206,6 +207,21 @@ func TestDNSRecordNodesNotReadyIsToleratedPreMaintenance(t *testing.T) {
 	t.Parallel()
 
 	const class = "dns_record_nodes_not_ready"
+	if !storagepostgres.IsNonCountingReducerRetryFailureClass(class) {
+		t.Fatalf("%q must be registered as non-counting", class)
+	}
+	if _, ok := preMaintenanceToleratedFailureClasses[class]; !ok {
+		t.Fatalf("%q must be tolerated pre-maintenance", class)
+	}
+}
+
+// TestKubernetesTopologyNodesNotReadyIsToleratedPreMaintenance pins #12231:
+// a topology intent that waits on the KubernetesWorkload canonical-nodes
+// phase is readiness-deferred, not a failure, before maintenance runs.
+func TestKubernetesTopologyNodesNotReadyIsToleratedPreMaintenance(t *testing.T) {
+	t.Parallel()
+
+	class := kubernetestopology.NodesNotReadyFailureClass
 	if !storagepostgres.IsNonCountingReducerRetryFailureClass(class) {
 		t.Fatalf("%q must be registered as non-counting", class)
 	}

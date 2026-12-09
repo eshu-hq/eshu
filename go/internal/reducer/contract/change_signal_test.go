@@ -219,6 +219,9 @@ func TestComputeARNInputFingerprintPinsDigest(t *testing.T) {
 func TestKubernetesCorrelationReopenEpochContract(t *testing.T) {
 	t.Parallel()
 
+	if KubernetesTopologyMaterializationLogicVersion < 1 {
+		t.Fatalf("KubernetesTopologyMaterializationLogicVersion = %d, want >= 1", KubernetesTopologyMaterializationLogicVersion)
+	}
 	if KubernetesCorrelationMaterializationLogicVersion < 1 {
 		t.Fatalf("KubernetesCorrelationMaterializationLogicVersion = %d, want >= 1", KubernetesCorrelationMaterializationLogicVersion)
 	}

@@ -331,7 +331,11 @@ func TestNodeLabelsAreRetractableInTheRootReplayDenominator(t *testing.T) {
 	for _, relType := range sourcecypher.RetractableEdgeTypes() {
 		edges[relType] = struct{}{}
 	}
-	for relType := range RelationshipTypes() {
+	retracted := RelationshipTypes()
+	for relType := range BridgeRelationshipTypes() {
+		retracted[relType] = "bridge"
+	}
+	for relType := range retracted {
 		if _, ok := edges[relType]; !ok {
 			t.Errorf("topology edge %s is retracted but missing from cypher.RetractableEdgeTypes", relType)
 		}

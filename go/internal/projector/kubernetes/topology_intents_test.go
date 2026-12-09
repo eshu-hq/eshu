@@ -47,6 +47,14 @@ func TestTopologyMaterializationIntentContract(t *testing.T) {
 	}
 	complete := base
 	complete.Payload = map[string]any{"cluster_id": "prod-us-east-1", "reconcile_complete": true}
+	// A generation with services but no pods still projects Service and
+	// Ingress topology, and a complete empty snapshot must still reach the
+	// handler so it retracts the edges of objects that disappeared.
+	serviceOnly := complete
+	serviceOnly.Reason, serviceOnly.FactID, serviceOnly.SourceSystem = "kubernetes live object facts observed", "service-first", ""
+	emptyComplete := complete
+	emptyComplete.Reason, emptyComplete.FactID, emptyComplete.SourceSystem = "complete kubernetes live snapshot observed", "", "kubernetes_live"
+	warning := facts.Envelope{FactKind: cloud.KubernetesWarningFactKind, FactID: "warning-only"}
 
 	tests := []struct {
 		name       string
@@ -64,7 +72,10 @@ func TestTopologyMaterializationIntentContract(t *testing.T) {
 			scopeValue: scope.IngestionScope{ScopeID: scopeID, ScopeKind: scope.KindCluster, CollectorKind: scope.CollectorKubernetesLive},
 			hint:       "complete", facts: []facts.Envelope{podTemplate}, want: base, wantOK: true,
 		},
-		{name: "no pod template", scopeValue: clusterScope, hint: "complete", facts: []facts.Envelope{service}},
+		{name: "service without pod template", scopeValue: clusterScope, hint: "complete", facts: []facts.Envelope{service}, want: serviceOnly, wantOK: true},
+		{name: "empty complete snapshot", scopeValue: clusterScope, hint: "complete", want: emptyComplete, wantOK: true},
+		{name: "empty partial snapshot", scopeValue: clusterScope, hint: "partial"},
+		{name: "warning only partial snapshot", scopeValue: clusterScope, hint: "partial", facts: []facts.Envelope{warning}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -98,11 +109,51 @@ func TestTopologyIntentSharesWorkloadAcceptanceUnit(t *testing.T) {
 	if !ok {
 		t.Fatal("topology intent not built")
 	}
-	workload, ok := BuildWorkloadMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, lookup)
+	workload, ok := BuildWorkloadMaterializationReducerIntent(scopeValue, generation, lookup)
 	if !ok {
 		t.Fatal("workload intent not built")
 	}
 	if topology.EntityKey != workload.EntityKey {
 		t.Fatalf("topology entity key %q != workload entity key %q", topology.EntityKey, workload.EntityKey)
+	}
+}
+
+// TestTopologyIntentNeverOutlivesWorkloadIntent pins the claim-gate pairing:
+// the topology intent waits on the canonical-nodes phase the workload intent
+// publishes (even for an empty generation), so every generation that builds a
+// topology intent must also build the workload intent under the same key, or
+// the topology intent can never claim.
+func TestTopologyIntentNeverOutlivesWorkloadIntent(t *testing.T) {
+	t.Parallel()
+
+	clusterScope := scope.IngestionScope{
+		ScopeID: "k8s://c1", ScopeKind: scope.KindCluster, CollectorKind: scope.CollectorKubernetesLive,
+		Metadata: map[string]string{"cluster_id": "c1"},
+	}
+	inputs := []struct {
+		name  string
+		hint  string
+		facts []facts.Envelope
+	}{
+		{"pod template", "partial", []facts.Envelope{{FactKind: cloud.KubernetesPodTemplateFactKind, FactID: "p"}}},
+		{"service only", "partial", []facts.Envelope{{FactKind: cloud.KubernetesServiceFactKind, FactID: "s"}}},
+		{"empty complete", "complete", nil},
+		{"empty partial", "partial", nil},
+		{"warning only", "partial", []facts.Envelope{{FactKind: cloud.KubernetesWarningFactKind, FactID: "w"}}},
+	}
+	for _, in := range inputs {
+		t.Run(in.name, func(t *testing.T) {
+			t.Parallel()
+			generation := scope.ScopeGeneration{GenerationID: "g1", FreshnessHint: in.hint}
+			lookup := projectorintent.NewFactLookup(in.facts)
+			topology, topologyOK := BuildTopologyMaterializationReducerIntent(clusterScope, generation, lookup)
+			workload, workloadOK := BuildWorkloadMaterializationReducerIntent(clusterScope, generation, lookup)
+			if topologyOK != workloadOK {
+				t.Fatalf("topology ok = %v, workload ok = %v; the pair must agree", topologyOK, workloadOK)
+			}
+			if topologyOK && topology.EntityKey != workload.EntityKey {
+				t.Fatalf("topology key %q != workload key %q", topology.EntityKey, workload.EntityKey)
+			}
+		})
 	}
 }

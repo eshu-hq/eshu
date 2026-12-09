@@ -295,6 +295,13 @@ func (s Store) ReopenTargetedMaintenanceWorkItems(
 			} else {
 				workItemIDs, err = listSucceededReducerWorkItemIDsForDomainAndPartitions(ctx, tx, domain, affected, s.Queries.Correlation)
 			}
+		case string(reducer.DomainKubernetesTopologyMaterialization):
+			if strings.TrimSpace(s.Queries.KubernetesTopologyMaterialization) != "" {
+				workItemIDs, skippedUnchanged, err = listChangedEvidenceReopenCandidatesForPartitions(
+					ctx, tx, domain, affected, s.Queries.KubernetesTopologyMaterialization, backfill.ScanDeployableUnitReopenCandidates)
+			} else {
+				workItemIDs, err = listSucceededReducerWorkItemIDsForDomainAndPartitions(ctx, tx, domain, affected, s.Queries.Correlation)
+			}
 		default:
 			workItemIDs, err = listSucceededReducerWorkItemIDsForDomainAndPartitions(ctx, tx, domain, affected, s.Queries.Correlation)
 		}

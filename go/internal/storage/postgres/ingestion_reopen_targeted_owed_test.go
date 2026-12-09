@@ -73,7 +73,7 @@ func newTargetedTwoPassDB() *twoPassDB {
 		case query == backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery,
 			query == q.Correlation, query == q.DeployableUnit, query == q.WorkloadMaterialization,
 			query == q.ServiceCatalogCorrelation, query == q.AWSCloudRuntimeDrift, query == q.ContainerImageIdentity,
-			query == q.KubernetesCorrelationMaterialization:
+			query == q.KubernetesCorrelationMaterialization, query == q.KubernetesTopologyMaterialization:
 			return &queueFakeRows{}, true
 		case query == q.DeploymentMapping:
 			return twoPassPartitionListing("wi-dm-%02d", args), true

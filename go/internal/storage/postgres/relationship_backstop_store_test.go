@@ -155,6 +155,48 @@ func TestRelationshipBackstopStoreCorrelationReopenPreservesL1L2Ordering(t *test
 	}
 }
 
+// TestRelationshipBackstopStoreReopensOnlyChangedKubernetesTopologyItems proves
+// the backstop lists kubernetes_topology_materialization through the
+// bridge-epoch-gated partition listing (never errors as an unsupported domain)
+// and re-opens only the items whose epoch verdict is changed (#12231).
+func TestRelationshipBackstopStoreReopensOnlyChangedKubernetesTopologyItems(t *testing.T) {
+	t.Parallel()
+
+	var reopenedOrder []string
+	queries := targetedProductionQueries()
+	fakeDB := &backstopProbeDB{
+		onQuery: func(query string) db.Rows {
+			if query == queries.KubernetesTopologyMaterialization {
+				return &queueFakeRows{rows: [][]any{{"wi-topo-b", true}, {"wi-topo-quiet", false}, {"wi-topo-a", true}}}
+			}
+			return &queueFakeRows{}
+		},
+		onExec: func(query string, args []any) (sql.Result, error) {
+			if strings.Contains(query, "UPDATE fact_work_items") && len(args) > 1 {
+				reopenedOrder = append(reopenedOrder, strings.TrimSpace(toStringSliceReopenArg(args[1])))
+			}
+			return fakeResultWithRowsAffected{rowsAffected: 2}, nil
+		},
+	}
+	identityAt := time.Date(2026, time.December, 6, 12, 0, 0, 0, time.UTC)
+	store := NewRelationshipBackstopStore(fakeDB, nil, nil)
+	res, err := store.RepairPartitions(
+		context.Background(),
+		backstop.CorpusState{LatestProducerIdentityActivation: &identityAt},
+		nil,
+		[]backstop.Partition{{ScopeID: "scope-1", GenerationID: "gen-1"}},
+	)
+	if err != nil {
+		t.Fatalf("RepairPartitions() error = %v", err)
+	}
+	if want := []string{"wi-topo-a,wi-topo-b"}; !reflect.DeepEqual(reopenedOrder, want) {
+		t.Fatalf("reopen batches = %v, want %v (the quiet item stays succeeded)", reopenedOrder, want)
+	}
+	if got := res.ReopenedByDomain[string(reducer.DomainKubernetesTopologyMaterialization)]; got != 2 {
+		t.Fatalf("ReopenedByDomain = %v, want kubernetes_topology_materialization=2", res.ReopenedByDomain)
+	}
+}
+
 func toStringSliceReopenArg(v any) string {
 	switch typed := v.(type) {
 	case array.StringArray:

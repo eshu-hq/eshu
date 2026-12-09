@@ -74,8 +74,11 @@ type Handler struct {
 	// ReadinessLookup reports whether the workload canonical-nodes phase is
 	// committed. Nil keeps the gate open (test wiring only).
 	ReadinessLookup gpphase.ReadinessLookup
-	Tracer          trace.Tracer
-	Instruments     *telemetry.Instruments
+	// BridgeDependencies enables the cross-domain bridges; its zero value
+	// writes intra-cluster topology only.
+	BridgeDependencies
+	Tracer      trace.Tracer
+	Instruments *telemetry.Instruments
 }
 
 // Handle executes one live Kubernetes topology intent.
@@ -115,6 +118,12 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
+	// Bridges resolve before any write, so a failed cross-scope read leaves
+	// the graph untouched.
+	plan, err := h.planBridges(ctx, snapshot)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
 
 	nodeCount := 0
 	for _, label := range nodeLabels {
@@ -134,6 +143,9 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		}
 		h.recordEdgeWrites(ctx, snapshot.Edges)
 	}
+	if err := h.writeBridges(ctx, intent, plan); err != nil {
+		return reducercontract.Result{}, err
+	}
 
 	// Retracts run after the current generation is written, so a retract
 	// failure can leave stale state behind but never removes current truth.
@@ -151,16 +163,30 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 			return reducercontract.Result{}, fmt.Errorf("retract stale kubernetes topology edges by source: %w", err)
 		}
 	}
+	if err := h.retractBridges(ctx, intent, plan, clusterID, complete); err != nil {
+		return reducercontract.Result{}, err
+	}
+	if err := h.recordReopenEpoch(ctx, intent, plan); err != nil {
+		return reducercontract.Result{}, err
+	}
 	h.recordSkipped(ctx, snapshot.Skipped)
+	h.recordSkipped(ctx, plan.bridges.Skipped)
 
 	skipped := 0
 	for _, count := range snapshot.Skipped {
 		skipped += count
 	}
+	bridgeSkipped := 0
+	for _, count := range plan.bridges.Skipped {
+		bridgeSkipped += count
+	}
+	bridgeCount := len(plan.bridges.Rows)
 	trace.SpanFromContext(ctx).SetAttributes(
 		attribute.Int("node_count", nodeCount),
 		attribute.Int("edge_count", len(snapshot.Edges)),
 		attribute.Int("skipped_ref_count", skipped),
+		attribute.Int("bridge_count", bridgeCount),
+		attribute.Int("bridge_skipped_count", bridgeSkipped),
 	)
 	slog.InfoContext(ctx, "kubernetes topology materialization completed",
 		slog.String(telemetry.LogKeyDomain, string(domain)),
@@ -172,6 +198,9 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		slog.Int("skipped_unresolved", snapshot.Skipped[skipUnresolved]),
 		slog.Int("skipped_ambiguous", snapshot.Skipped[skipAmbiguous]),
 		slog.Int("skipped_endpoint_missing", snapshot.Skipped[skipEndpointMissing]),
+		slog.Int("bridge_count", bridgeCount),
+		slog.Int("bridge_skipped", bridgeSkipped),
+		slog.Bool("bridges_enabled", plan.enabled),
 		slog.Int("input_invalid_count", invalid),
 		slog.String("reconciliation", reconciliation),
 		slog.Float64("duration_seconds", time.Since(start).Seconds()),
@@ -181,10 +210,10 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		Domain:   domain,
 		Status:   reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: fmt.Sprintf(
-			"materialized %d topology node(s) and %d edge(s) from %d fact(s); %d reference(s) skipped; %d input_invalid fact(s) quarantined; reconciliation=%s",
-			nodeCount, len(snapshot.Edges), len(envelopes), skipped, invalid, reconciliation,
+			"materialized %d topology node(s), %d edge(s), and %d bridge(s) from %d fact(s); %d reference(s) and %d bridge(s) skipped; %d input_invalid fact(s) quarantined; reconciliation=%s",
+			nodeCount, len(snapshot.Edges), bridgeCount, len(envelopes), skipped, bridgeSkipped, invalid, reconciliation,
 		),
-		CanonicalWrites: nodeCount + len(snapshot.Edges),
+		CanonicalWrites: nodeCount + len(snapshot.Edges) + bridgeCount,
 		SubSignals:      factdecode.InputInvalidSubSignals(invalid),
 	}, nil
 }

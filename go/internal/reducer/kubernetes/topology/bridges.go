@@ -1,0 +1,244 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package topology
+
+import (
+	"context"
+	"fmt"
+	"sort"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
+	k8sstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
+)
+
+// CrossScopeLookup reads the evidence other scopes own that the cross-domain
+// bridges join against. Every method returns only active-generation truth.
+// Implementations live in storage/postgres/kubernetes (AWS resources, DNS
+// records), the reducer FactStore (repositories), and
+// storage/cypher/kubernetes/topology (WorkloadInstance).
+type CrossScopeLookup interface {
+	// LookupAWSResources returns active aws_resource facts of resourceTypes
+	// whose arn, resource_id, or correlation anchor equals one of keys.
+	LookupAWSResources(ctx context.Context, keys, resourceTypes []string) ([]facts.Envelope, error)
+	// LookupDNSRecords returns active DNS records of recordTypes whose
+	// normalized name is in names or whose normalized alias target is in
+	// aliasTargets.
+	LookupDNSRecords(ctx context.Context, names, aliasTargets, recordTypes []string) ([]k8sstore.DNSRecordCandidate, error)
+	// ListActiveRepositoryFacts returns every active repository fact.
+	ListActiveRepositoryFacts(ctx context.Context) ([]facts.Envelope, error)
+	// LookupWorkloadInstances returns the WorkloadInstances reachable from
+	// repoIDs by repo_id or DEPLOYMENT_SOURCE.
+	LookupWorkloadInstances(ctx context.Context, repoIDs []string) ([]WorkloadInstanceCandidate, error)
+}
+
+// WorkloadInstanceVia names the graph path that found a candidate.
+type WorkloadInstanceVia string
+
+const (
+	// WorkloadInstanceViaRepoID marks an instance whose repo_id is the
+	// GitOps source repository.
+	WorkloadInstanceViaRepoID WorkloadInstanceVia = "repo_id"
+	// WorkloadInstanceViaDeploymentSource marks an instance whose
+	// DEPLOYMENT_SOURCE edge points at the GitOps source repository.
+	WorkloadInstanceViaDeploymentSource WorkloadInstanceVia = "deployment_source"
+)
+
+// WorkloadInstanceCandidate is one declared WorkloadInstance reachable from a
+// GitOps source repository.
+type WorkloadInstanceCandidate struct {
+	RepoID, InstanceID, Name, Environment string
+	Via                                   WorkloadInstanceVia
+}
+
+// Bridge target labels and resolution methods.
+const (
+	cloudResourceLabel    = "CloudResource"
+	dnsRecordLabel        = "DNSRecord"
+	repositoryLabel       = "Repository"
+	workloadInstanceLabel = "WorkloadInstance"
+
+	resolutionEC2InstanceID       = "provider_id_ec2_instance_id"
+	resolutionEBSVolumeHandle     = "csi_ebs_volume_handle"
+	resolutionEFSVolumeHandle     = "csi_efs_volume_handle"
+	resolutionLoadBalancerHost    = "load_balancer_hostname"
+	resolutionDNSRecordHostname   = "dns_record_hostname"
+	resolutionDNSRecordLBTarget   = "dns_record_lb_target"
+	resolutionExternalSecretKey   = "external_secret_remote_key"
+	resolutionGitOpsRepoURL       = "gitops_repo_url"
+	resolutionRepoWorkloadName    = "gitops_repo_workload_name"
+	resolutionDeployRepoWorkload  = "gitops_deployment_repo_workload_name"
+	resolutionEnvUnboundSuffix    = "_env_unbound"
+	bridgeSkipClusterScopeUnknown = "cluster_scope_unknown"
+)
+
+var (
+	relBackedBy          = string(edgetype.BackedBy)
+	relExposedVia        = string(edgetype.ExposedVia)
+	relReadsRemoteSecret = string(edgetype.ReadsRemoteSecret)
+	relDeploysFrom       = string(edgetype.DeploysFrom)
+	relBindsLiveWorkload = string(edgetype.BindsLiveWorkload)
+)
+
+// bridgeSourceLabels are every label that sources a bridge; the desired-set
+// retract runs over each observed uid of these labels.
+var bridgeSourceLabels = []string{
+	externalSecretLabel, gatewayRouteLabel, gitOpsApplicationLabel, ingressLabel,
+	nodeLabel, pvcLabel, serviceLabel, workloadLabel,
+}
+
+// Bridges is one generation's resolved cross-domain bridges.
+type Bridges struct {
+	// Rows are the bridge rows, sorted by type, source, then target key.
+	Rows []map[string]any
+	// Sources maps each bridge source label to the uids observed this
+	// generation, for the desired-set retract.
+	Sources map[string][]string
+	// Skipped counts bridge references that produced no edge, by reason.
+	Skipped map[string]int
+}
+
+type bridgeKey struct{ relType, sourceUID, targetLabel, targetKey string }
+
+// bridgeSet accumulates bridge rows with one row per (type, source, target).
+type bridgeSet struct {
+	rows    map[bridgeKey]map[string]any
+	skipped map[string]int
+}
+
+func (s *bridgeSet) add(relType, sourceLabel, sourceUID, targetLabel, targetKey, method, matchKey string, cluster any) {
+	key := bridgeKey{relType, sourceUID, targetLabel, targetKey}
+	if prior, ok := s.rows[key]; ok {
+		// Path (a) and path (b) reaching the same DNS pair keep one edge
+		// under the stronger load balancer target method.
+		if method == resolutionDNSRecordLBTarget {
+			prior["resolution_method"] = method
+		}
+		return
+	}
+	s.rows[key] = map[string]any{
+		"relationship_type": relType,
+		"source_label":      sourceLabel,
+		"target_label":      targetLabel,
+		"source_uid":        sourceUID,
+		"target_key":        targetKey,
+		"resolution_method": method,
+		"match_key":         matchKey,
+		"cluster_id":        cluster,
+	}
+}
+
+func (s *bridgeSet) skip(reason string) { s.skipped[reason]++ }
+
+// ResolveBridges resolves every cross-domain bridge for snapshot through
+// lookup. Each bridge needs exactly one target candidate: none is
+// unresolved and several are ambiguous, so no edge is guessed. Any lookup
+// error is returned before a row is produced, so a failed read never
+// retracts a bridge.
+func ResolveBridges(ctx context.Context, lookup CrossScopeLookup, snapshot Snapshot) (Bridges, error) {
+	set := &bridgeSet{rows: map[bridgeKey]map[string]any{}, skipped: map[string]int{}}
+	if err := resolveAWSBridges(ctx, lookup, snapshot, set); err != nil {
+		return Bridges{}, err
+	}
+	if err := resolveDNSBridges(ctx, lookup, snapshot, set); err != nil {
+		return Bridges{}, err
+	}
+	if err := resolveGitOpsBridges(ctx, lookup, snapshot, set); err != nil {
+		return Bridges{}, err
+	}
+	out := Bridges{Sources: map[string][]string{}, Skipped: set.skipped}
+	keys := make([]bridgeKey, 0, len(set.rows))
+	for key := range set.rows {
+		keys = append(keys, key)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		a, b := keys[i], keys[j]
+		if a.relType != b.relType {
+			return a.relType < b.relType
+		}
+		if a.sourceUID != b.sourceUID {
+			return a.sourceUID < b.sourceUID
+		}
+		if a.targetLabel != b.targetLabel {
+			return a.targetLabel < b.targetLabel
+		}
+		return a.targetKey < b.targetKey
+	})
+	for _, key := range keys {
+		out.Rows = append(out.Rows, set.rows[key])
+	}
+	for _, label := range bridgeSourceLabels {
+		var uids []string
+		if label == workloadLabel {
+			for _, w := range snapshot.Bridge.Workloads {
+				uids = append(uids, w.UID)
+			}
+		} else {
+			for _, row := range snapshot.Nodes[label] {
+				if uid, _ := row["uid"].(string); uid != "" {
+					uids = append(uids, uid)
+				}
+			}
+		}
+		if len(uids) > 0 {
+			sort.Strings(uids)
+			out.Sources[label] = uids
+		}
+	}
+	return out, nil
+}
+
+func lookupError(what string, err error) error {
+	return fmt.Errorf("kubernetes topology bridge lookup %s: %w", what, err)
+}
+
+func rowString(row map[string]any, key string) string {
+	value, _ := row[key].(string)
+	return value
+}
+
+func rowStrings(row map[string]any, key string) []string {
+	switch values := row[key].(type) {
+	case []string:
+		return values
+	case []any:
+		out := make([]string, 0, len(values))
+		for _, value := range values {
+			if text, ok := value.(string); ok {
+				out = append(out, text)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// CloudLookup reads active AWS resources and DNS records;
+// *storage/postgres/kubernetes.CrossScopeStore implements it.
+type CloudLookup interface {
+	LookupAWSResources(ctx context.Context, keys, resourceTypes []string) ([]facts.Envelope, error)
+	LookupDNSRecords(ctx context.Context, names, aliasTargets, recordTypes []string) ([]k8sstore.DNSRecordCandidate, error)
+}
+
+// RepositoryLister lists active repository facts; the reducer Postgres
+// FactStore implements it.
+type RepositoryLister interface {
+	ListActiveRepositoryFacts(ctx context.Context) ([]facts.Envelope, error)
+}
+
+// WorkloadInstanceLookup reads WorkloadInstance candidates from the graph;
+// *storage/cypher/kubernetes/topology.WorkloadInstanceReader implements it.
+type WorkloadInstanceLookup interface {
+	LookupWorkloadInstances(ctx context.Context, repoIDs []string) ([]WorkloadInstanceCandidate, error)
+}
+
+// CrossScopeSources composes the three readers into a CrossScopeLookup. It
+// holds no logic; each embedded reader serves its own methods.
+type CrossScopeSources struct {
+	CloudLookup
+	RepositoryLister
+	WorkloadInstanceLookup
+}
+
+var _ CrossScopeLookup = CrossScopeSources{}

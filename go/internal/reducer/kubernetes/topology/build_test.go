@@ -103,8 +103,9 @@ func TestBuildResolvesEveryIntraClusterEdgeType(t *testing.T) {
 	requireEdge(t, snapshot, "USES_SECRET_REF ing->s-web", resolutionTLSSecret)
 	requireEdge(t, snapshot, "USES_SECRET_REF route->s-gw", resolutionTLSSecret)
 	requireEdge(t, snapshot, "MATERIALIZES_SECRET es->s-target", resolutionTargetSecret)
-	if len(snapshot.Edges) != 10 {
-		t.Fatalf("edge count = %d, want 10: %v", len(snapshot.Edges), edgeSet(snapshot))
+	requireEdge(t, snapshot, "SYNCS_RESOURCE app->deploy", resolutionArgoTracking)
+	if len(snapshot.Edges) != 11 {
+		t.Fatalf("edge count = %d, want 11: %v", len(snapshot.Edges), edgeSet(snapshot))
 	}
 	if got := snapshot.Edges[0]["cluster_id"]; got != "c1" {
 		t.Fatalf("edge cluster_id = %v, want c1", got)
@@ -300,7 +301,13 @@ func TestBuildKeepsLatestObservationForDuplicateUID(t *testing.T) {
 func fullFixture(t *testing.T) []facts.Envelope {
 	t.Helper()
 	return []facts.Envelope{
-		pod(t, "deploy", "api", nil),
+		pod(t, "deploy", "api", map[string]any{
+			"annotations": map[string]any{"argocd.argoproj.io/tracking-id": "payments-api:apps/Deployment:payments/api"},
+		}),
+		kindFact(t, cloud.KubernetesGitOpsApplicationFactKind, "app", "payments-api", map[string]any{
+			"group_version_resource": "argoproj.io/v1alpha1/applications", "controller_kind": "argocd",
+			"repo_url": "https://github.com/acme/payments.git",
+		}),
 		pod(t, "pod", "api-1", map[string]any{
 			"node_name": "node-a", "pvc_refs": []any{"data"}, "secret_refs": []any{"db-creds"},
 		}),

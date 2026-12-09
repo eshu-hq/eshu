@@ -78,7 +78,8 @@ const CorrelationReopenPartitionConjunct = correlationReopenPartitionConjunct
 // parent package. Targeted predicates are derived from these strings.
 // The gated listings (DeployableUnit, WorkloadMaterialization,
 // ServiceCatalogCorrelation, AWSCloudRuntimeDrift, ContainerImageIdentity,
-// KubernetesCorrelationMaterialization) carry the changed-evidence verdict;
+// KubernetesCorrelationMaterialization, KubernetesTopologyMaterialization)
+// carry the changed-evidence verdict;
 // an empty epoch-gated listing falls back to Correlation.
 type ShippedQueries struct {
 	DeploymentMapping                    string
@@ -90,6 +91,7 @@ type ShippedQueries struct {
 	AWSCloudRuntimeDrift                 string
 	ContainerImageIdentity               string
 	KubernetesCorrelationMaterialization string
+	KubernetesTopologyMaterialization    string
 }
 
 // Queries holds the narrowed reopen listings derived once during root
@@ -105,6 +107,7 @@ type Queries struct {
 	AWSCloudRuntimeDrift                 string
 	ContainerImageIdentity               string
 	KubernetesCorrelationMaterialization string
+	KubernetesTopologyMaterialization    string
 }
 
 // ProductionQueries is derived once at initialization from the shared
@@ -139,6 +142,10 @@ func DeriveQueries(shipped ShippedQueries) Queries {
 	if strings.TrimSpace(shipped.KubernetesCorrelationMaterialization) != "" {
 		queries.KubernetesCorrelationMaterialization = DeriveQueryAtMarker(
 			shipped.KubernetesCorrelationMaterialization, CorrelationReopenStageMarker, correlationReopenPartitionConjunct)
+	}
+	if strings.TrimSpace(shipped.KubernetesTopologyMaterialization) != "" {
+		queries.KubernetesTopologyMaterialization = DeriveQueryAtMarker(
+			shipped.KubernetesTopologyMaterialization, CorrelationReopenStageMarker, correlationReopenPartitionConjunct)
 	}
 	return queries
 }

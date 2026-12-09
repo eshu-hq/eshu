@@ -6,8 +6,12 @@
 // KubernetesSecret, KubernetesExternalSecret, KubernetesGatewayRoute,
 // KubernetesGitOpsApplication) and the intra-cluster edges between them and
 // KubernetesWorkload (OWNS_WORKLOAD, ROUTES_TO_SERVICE, SELECTS_POD,
-// SCHEDULED_ON, MOUNTS_PVC, USES_SECRET_REF, MATERIALIZES_SECRET) through the
-// storage/cypher Executor seam (#12231).
+// SCHEDULED_ON, MOUNTS_PVC, USES_SECRET_REF, MATERIALIZES_SECRET,
+// SYNCS_RESOURCE) through the storage/cypher Executor seam (#12231). It also
+// writes the cross-domain bridges (BACKED_BY, EXPOSED_VIA, READS_REMOTE_SECRET,
+// DEPLOYS_FROM, BINDS_LIVE_WORKLOAD) to CloudResource, DNSRecord, Repository,
+// and WorkloadInstance nodes that other domains own and this package only
+// MATCHes, and reads WorkloadInstance candidates for the bridge resolver.
 //
 // Node upserts are UNWIND $rows MERGE on uid with every declared property
 // SET on every row, so a property an object lost is cleared with SET prop =
@@ -16,6 +20,9 @@
 // closed vocabulary. Retracts run through sequential Execute, anchor on one
 // source label at a time (no label disjunction), name the whole edge
 // vocabulary as a typed [rel:A|B] alternation, and scope by scope_id,
-// evidence_source, and generation_id. Stale nodes are swept only for a
-// complete cluster snapshot.
+// evidence_source, and generation_id. Bridge retracts key on the desired
+// (type, target_key) set per observed source instead of generation_id, so a
+// same-generation reopen is correct; a complete snapshot also sweeps
+// prior-generation bridges. Stale nodes are swept only for a complete
+// cluster snapshot.
 package topology

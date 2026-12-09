@@ -9,7 +9,15 @@
 // KubernetesGitOpsApplication) and resolves the intra-cluster edges between
 // them and the existing KubernetesWorkload nodes: OWNS_WORKLOAD,
 // SELECTS_POD, ROUTES_TO_SERVICE, SCHEDULED_ON, MOUNTS_PVC, USES_SECRET_REF,
-// and MATERIALIZES_SECRET.
+// MATERIALIZES_SECRET, and SYNCS_RESOURCE (GitOpsApplication to workload).
+//
+// [ResolveBridges] adds the cross-domain bridges through [CrossScopeLookup]:
+// Node and PVC BACKED_BY an EC2, EBS, or EFS CloudResource; Ingress, Service,
+// and GatewayRoute EXPOSED_VIA a load-balancer CloudResource or DNSRecord;
+// ExternalSecret READS_REMOTE_SECRET a Secrets Manager or SSM CloudResource;
+// GitOpsApplication DEPLOYS_FROM a Repository; and KubernetesWorkload
+// BINDS_LIVE_WORKLOAD a WorkloadInstance. Each bridge fails closed: zero
+// candidates skip as unresolved and more than one as ambiguous.
 //
 // [Build] is pure. It decodes facts through the schemadecode seam, keeps the
 // latest observation per uid, and resolves edges two ways. Collector
@@ -26,12 +34,14 @@
 //
 // [Handler] waits for the canonical-nodes-committed phase of the
 // KubernetesWorkload keyspace, so edges never resolve against uncommitted
-// workload nodes. It then writes nodes, then edges, then retracts. A
+// workload nodes. It resolves the bridges before any write, then writes
+// nodes, edges, and bridges, then retracts. A
 // complete snapshot (payload reconcile_complete with cluster_id, and no
 // quarantined fact) retracts stale edges and nodes cluster-wide. Any other
 // snapshot retracts stale edges only from the sources it observed and keeps
 // every node. Retracts run after the writes, so a failure never removes
-// current truth.
+// current truth. Bridges retract by desired set per observed source, plus a
+// cluster-wide prior-generation sweep on a complete snapshot.
 //
 // The package never imports the graph backend. The [Writer] port is
 // implemented by storage/cypher/kubernetes/topology.GraphWriter, and

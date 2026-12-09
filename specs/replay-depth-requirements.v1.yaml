@@ -268,7 +268,13 @@ retractable_edge_types:
   - ROUTES_TO_SERVICE
   - SCHEDULED_ON
   - SELECTS_POD
+  - SYNCS_RESOURCE
   - USES_SECRET_REF
+  # live kubernetes topology cross-domain bridges (eshu-hq/eshu#12231);
+  # DEPLOYS_FROM and EXPOSED_VIA are listed above for their first writers
+  - BACKED_BY
+  - BINDS_LIVE_WORKLOAD
+  - READS_REMOTE_SECRET
 reducer_drain:
   surface: reducer-projection-drain
   detail: >-

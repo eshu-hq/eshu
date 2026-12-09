@@ -25,8 +25,17 @@ func TestInterpolatedLabelsAreAnchorLabels(t *testing.T) {
 			seen[shape.target] = struct{}{}
 		}
 	}
-	if len(seen) != 9 {
-		t.Fatalf("interpolated label set = %d, want the eight topology labels plus KubernetesWorkload", len(seen))
+	for _, shapes := range bridgeVocabulary {
+		for _, shape := range shapes {
+			seen[shape.source] = struct{}{}
+			seen[shape.target] = struct{}{}
+		}
+	}
+	for target := range bridgeTargetKeys {
+		seen[target] = struct{}{}
+	}
+	if len(seen) != 13 {
+		t.Fatalf("interpolated label set = %d, want eight topology labels, KubernetesWorkload, and four bridge targets", len(seen))
 	}
 	for label := range seen {
 		if !labels[label] {

@@ -206,6 +206,10 @@ type KubernetesHandlers struct {
 	// ReadinessLookup so edges never resolve against uncommitted
 	// KubernetesWorkload nodes.
 	KubernetesTopologyWriter kubernetestopology.Writer
+	// KubernetesTopologyBridges enables the cross-domain topology bridges
+	// (BACKED_BY, EXPOSED_VIA, READS_REMOTE_SECRET, DEPLOYS_FROM,
+	// BINDS_LIVE_WORKLOAD); its zero value keeps topology intra-cluster.
+	KubernetesTopologyBridges kubernetestopology.BridgeDependencies
 
 	// KubernetesCorrelationEdgeWriter projects exact live-workload correlation
 	// decisions into canonical RUNS_IMAGE edges between a KubernetesWorkload node

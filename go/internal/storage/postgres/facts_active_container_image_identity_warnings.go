@@ -210,6 +210,155 @@ func (s IngestionStore) RecordKubernetesCorrelationReopenEpoch(
 	return nil
 }
 
+// probeKubernetesTopologyReopenEpochQuery is the bridge-target epoch the
+// kubernetes_topology_materialization reopen gate compares (#12231). Its
+// tokens are the producers whose committed output the live-topology bridges
+// join against: succeeded reducer work items for the AWS resource, EC2
+// instance node, DNS record, and workload materialization domains on the
+// scope's ACTIVE generation (token domain:scope_id:generation_id), plus every
+// active git scope generation (token repository:scope_id:generation_id),
+// because the projector commits Repository nodes before that generation
+// activates. A bridge target landing or changing generation adds or swaps a
+// token; nothing else moves it.
+//
+// max_observed is a constant NULL and no token carries a timestamp. A producer
+// re-run on the same generation (for example workload_materialization replayed
+// by its own gated reopen) flips updated_at but not (domain, scope,
+// generation), so it cannot re-open topology in a loop. It returns exactly one
+// (cnt bigint, max_observed timestamptz, fingerprint text) row, the shape
+// queryEpochWithQuery and epochReopenCandidatesQuery expect.
+const probeKubernetesTopologyReopenEpochQuery = `
+SELECT
+    COUNT(*)::bigint AS cnt,
+    NULL::timestamptz AS max_observed,
+    encode(sha256(convert_to(COALESCE(string_agg(token, '|' ORDER BY token), ''), 'UTF8')), 'hex') AS fingerprint
+FROM (
+    SELECT DISTINCT w.domain || ':' || w.scope_id || ':' || w.generation_id AS token
+    FROM ingestion_scopes AS s
+    JOIN scope_generations AS g
+      ON g.scope_id = s.scope_id
+     AND g.generation_id = s.active_generation_id
+     AND g.status = 'active'
+    JOIN fact_work_items AS w
+      ON w.scope_id = s.scope_id
+     AND w.generation_id = s.active_generation_id
+    WHERE s.status = 'active'
+      AND w.stage = 'reducer'
+      AND w.status = 'succeeded'
+      AND w.domain IN ('aws_resource_materialization', 'ec2_instance_node_materialization', 'dns_record_materialization', 'workload_materialization')
+    UNION ALL
+    SELECT 'repository:' || s.scope_id || ':' || s.active_generation_id AS token
+    FROM ingestion_scopes AS s
+    JOIN scope_generations AS g
+      ON g.scope_id = s.scope_id
+     AND g.generation_id = s.active_generation_id
+     AND g.status = 'active'
+    WHERE s.source_system = 'git'
+      AND s.status = 'active'
+      AND s.active_generation_id IS NOT NULL
+) AS bridge_targets
+`
+
+// kubernetesTopologyCurrentEpochCTE recomputes the bridge-target epoch once per
+// reopen pass, positionally named like kubernetesCorrelationCurrentEpochCTE.
+var kubernetesTopologyCurrentEpochCTE = `, current_epoch(cnt, max_observed, fingerprint) AS MATERIALIZED (
+  ` + probeKubernetesTopologyReopenEpochQuery + `
+)
+`
+
+// listKubernetesTopologyReopenCandidatesQuery is the bridge-epoch-gated reopen
+// listing for kubernetes_topology_materialization (#12231).
+var listKubernetesTopologyReopenCandidatesQuery = epochReopenCandidatesQuery(
+	kubernetesTopologyCurrentEpochCTE, reducercontract.KubernetesTopologyMaterializationLogicVersion,
+)
+
+// recordKubernetesTopologyReopenEpochQuery is the claim-fenced bridge epoch
+// upsert for kubernetes_topology_materialization; same parameters as
+// recordContainerIdentityReopenEpochQuery.
+var recordKubernetesTopologyReopenEpochQuery = recordEpochReopenQuery("kubernetes_topology_materialization")
+
+// ProbeKubernetesTopologyReopenEpoch returns the bridge-target epoch the next
+// kubernetes_topology_materialization run would read (#12231). The handler
+// probes it before its cross-scope lookups and records that value, so a target
+// that lands after the probe moves the epoch past the recorded one and the
+// next deferred-maintenance pass re-opens the item. When an LSN-fenced standby
+// reader is configured the read routes through it with primary fallback, like
+// probeIdentityEpoch (#12031). EpochMaxObservedAt is always nil: the epoch
+// deliberately carries no timestamp.
+func (s *FactStore) ProbeKubernetesTopologyReopenEpoch(
+	ctx context.Context,
+) (reducercontract.KubernetesTopologyReopenEpoch, error) {
+	if s.database == nil {
+		return reducercontract.KubernetesTopologyReopenEpoch{}, fmt.Errorf("fact store database is required")
+	}
+	var probed identityEpoch
+	if s.lsnReader != nil && !s.impactStaticSnapshot {
+		minLSN, err := resolveCurrentPrimaryWALMinLSN(ctx, s.database)
+		if err != nil {
+			return reducercontract.KubernetesTopologyReopenEpoch{}, fmt.Errorf("probe kubernetes topology epoch: %w", err)
+		}
+		err = s.lsnReader.ReadAtOrAfterLSN(ctx, minLSN, func(attemptCtx context.Context, queryer db.Queryer) error {
+			attempt, probeErr := queryEpochWithQuery(attemptCtx, queryer, probeKubernetesTopologyReopenEpochQuery)
+			if probeErr != nil {
+				return probeErr
+			}
+			probed = attempt
+			return nil
+		})
+		if err != nil {
+			return reducercontract.KubernetesTopologyReopenEpoch{}, err
+		}
+	} else {
+		var err error
+		probed, err = queryEpochWithQuery(ctx, s.database, probeKubernetesTopologyReopenEpochQuery)
+		if err != nil {
+			return reducercontract.KubernetesTopologyReopenEpoch{}, err
+		}
+	}
+	epoch := reducercontract.KubernetesTopologyReopenEpoch{
+		EpochCount:       int64(probed.count),
+		EpochFingerprint: probed.activeFingerprint,
+	}
+	if !probed.maxObservedAt.IsZero() {
+		at := probed.maxObservedAt.UTC()
+		epoch.EpochMaxObservedAt = &at
+	}
+	return epoch, nil
+}
+
+// RecordKubernetesTopologyReopenEpoch stores the bridge-target epoch a
+// kubernetes_topology_materialization run read, fenced on its exact claim
+// (#12231). It returns an error wrapping
+// reducercontract.ErrExecutionClaimRejected when the claim no longer holds the
+// item or a later claim already recorded a row.
+func (s IngestionStore) RecordKubernetesTopologyReopenEpoch(
+	ctx context.Context,
+	workItemID string,
+	claimedAt time.Time,
+	epoch reducercontract.KubernetesTopologyReopenEpoch,
+) error {
+	var maxObservedAt any
+	if epoch.EpochMaxObservedAt != nil {
+		maxObservedAt = epoch.EpochMaxObservedAt.UTC()
+	}
+	result, err := s.database.ExecContext(ctx, recordKubernetesTopologyReopenEpochQuery,
+		workItemID, claimedAt.UTC(), epoch.EpochCount, maxObservedAt,
+		epoch.EpochFingerprint, reducercontract.KubernetesTopologyMaterializationLogicVersion,
+	)
+	if err != nil {
+		return fmt.Errorf("record kubernetes topology reopen epoch: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("record kubernetes topology reopen epoch: rows affected: %w", err)
+	}
+	if affected == 0 {
+		return fmt.Errorf("record kubernetes topology reopen epoch for %s: %w",
+			workItemID, reducercontract.ErrExecutionClaimRejected)
+	}
+	return nil
+}
+
 // listActiveKeysetFactPages pages a fact query whose $1/$2 bind an
 // (observed_at, fact_id) keyset cursor and $3 the page size.
 func listActiveKeysetFactPages(

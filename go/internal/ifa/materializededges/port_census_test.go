@@ -48,6 +48,10 @@ func TestPortClassificationResidueIsIntentional(t *testing.T) {
 		// Read-only: probes existing scope contributions so vanished finding feeds
 		// still undergo lifecycle retraction; writes nothing (#12405).
 		"ListScopeSourceServices",
+		// Read-only: the #12231 topology bridges read declared
+		// WorkloadInstance candidates and write nothing; the bridges are
+		// written through WriteKubernetesTopologyBridges.
+		"LookupWorkloadInstances",
 		reducer.SharedProjectionEdgeWritePort(),
 		// Read-only: the #8283 post-write probe reads CORRELATES_DEPLOYABLE_UNIT
 		// edges back and writes nothing; the family is written through the

@@ -12,24 +12,23 @@ import (
 )
 
 // BuildTopologyMaterializationReducerIntent builds one
-// kubernetes_topology_materialization intent per scope generation that observed
-// a live workload pod template. The topology edges anchor on the
-// KubernetesWorkload nodes that kubernetes_workload_materialization commits, so
-// the intent uses the same trigger fact and carries that domain's acceptance
-// unit as its entity key; the claim gate then holds it until those nodes
+// kubernetes_topology_materialization intent per scope generation that
+// observed any live Kubernetes object or is a complete cluster snapshot. The
+// topology edges anchor on the KubernetesWorkload nodes that
+// kubernetes_workload_materialization commits, so the intent uses that
+// domain's trigger and carries its acceptance unit as the entity key; the
+// claim gate then holds it until those nodes (or the empty-generation phase)
 // commit. A complete cluster snapshot adds the reconcile_complete payload the
-// handler needs before it retracts cluster-wide; any other generation retracts
-// only by observed source.
-//
-// A generation with no pod template builds no intent: without workload nodes
-// the readiness phase is never published and the intent could never claim.
+// handler needs before it retracts cluster-wide, so a cluster that emptied
+// still retracts its edges; any other generation retracts only by observed
+// source.
 func BuildTopologyMaterializationReducerIntent(
 	scopeValue scope.IngestionScope,
 	generation scope.ScopeGeneration,
 	lookup projectorintent.FactLookup,
 ) (projectorintent.ReducerIntent, bool) {
-	intent, ok := buildPodTemplateReducerIntent(
-		scopeValue.ScopeID, generation.GenerationID, lookup,
+	intent, ok := buildLiveObjectReducerIntent(
+		scopeValue, generation, lookup,
 		reducer.DomainKubernetesTopologyMaterialization,
 		workloadMaterializationAcceptanceUnit(scopeValue.ScopeID),
 	)

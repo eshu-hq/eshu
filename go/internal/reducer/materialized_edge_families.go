@@ -162,6 +162,7 @@ var directMaterializedEdgeFamilyByPort = map[string]string{
 	"WriteCloudflareEdges":            "cloudflare_origin_edges",
 	"WriteDNSRecordEdges":             "cloud_dns",
 	"WriteKubernetesTopologyEdges":    "kubernetes_topology",
+	"WriteKubernetesTopologyBridges":  "kubernetes_topology_bridges",
 	"WriteIndirectExposureEdges":      "indirect_exposure",
 	"WriteToxicCombinationFindings":   "toxic_combination_finding",
 	"WriteCloudSecurityFindings":      "cloud_security_finding",

@@ -834,6 +834,13 @@ coverage:
   - {surface: retractable_edge:MOUNTS_PVC, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go, proof_gate: live-backend-tests}
   - {surface: retractable_edge:USES_SECRET_REF, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go, proof_gate: live-backend-tests}
   - {surface: retractable_edge:MATERIALIZES_SECRET, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go, proof_gate: live-backend-tests}
+  # Cross-domain bridges (#12231): retry idempotency, no fabricated target,
+  # desired-set and cluster-sweep retraction, foreign EXPOSED_VIA/DEPLOYS_FROM
+  # survival, PROFILE index-seek anchoring.
+  - {surface: retractable_edge:SYNCS_RESOURCE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go, proof_gate: live-backend-tests}
+  - {surface: retractable_edge:BACKED_BY, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go, proof_gate: live-backend-tests}
+  - {surface: retractable_edge:BINDS_LIVE_WORKLOAD, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go, proof_gate: live-backend-tests}
+  - {surface: retractable_edge:READS_REMOTE_SECRET, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go, proof_gate: live-backend-tests}
   - {surface: reducer_drain:reducer-projection-drain, scenario: go_test, scenario_type: crash, ref: go/internal/replay/crashreplay/scenario_test.go, proof_gate: go-test-race}
   # C-14 (#4367) projection-COST pilot slice: R-16 deterministic cost-counting
   # scenarios (go/internal/replay/costcounting) for three of the C-13-derived

@@ -14,7 +14,34 @@ import (
 )
 
 // The production writer must satisfy this domain's port.
-var _ topology.Writer = (*cyphertopology.GraphWriter)(nil)
+var (
+	_ topology.Writer                 = (*cyphertopology.GraphWriter)(nil)
+	_ topology.BridgeWriter           = (*cyphertopology.GraphWriter)(nil)
+	_ topology.WorkloadInstanceLookup = (*cyphertopology.WorkloadInstanceReader)(nil)
+)
+
+func TestBridgeVocabularyMatchesWriter(t *testing.T) {
+	t.Parallel()
+	writerTypes := cyphertopology.BridgeRelationshipTypes()
+	if len(writerTypes) != len(topology.BridgeTypesForTest) {
+		t.Errorf("writer bridge vocabulary has %d types, this domain resolves %d", len(writerTypes), len(topology.BridgeTypesForTest))
+	}
+	for _, relType := range topology.BridgeTypesForTest {
+		if _, ok := writerTypes[relType]; !ok {
+			t.Errorf("bridge type %q is not in the writer bridge vocabulary", relType)
+		}
+	}
+	for got, want := range map[string]string{
+		topology.CloudResourceLabelForTest:    cyphertopology.CloudResourceLabel,
+		topology.DNSRecordLabelForTest:        cyphertopology.DNSRecordLabel,
+		topology.RepositoryLabelForTest:       cyphertopology.RepositoryLabel,
+		topology.WorkloadInstanceLabelForTest: cyphertopology.WorkloadInstanceLabel,
+	} {
+		if got != want {
+			t.Errorf("bridge target label %q, writer %q", got, want)
+		}
+	}
+}
 
 func TestEvidenceSourceMatchesWriter(t *testing.T) {
 	t.Parallel()

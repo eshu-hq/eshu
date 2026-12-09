@@ -20,6 +20,7 @@ func FactKinds() []string {
 		cloud.KubernetesGatewayRouteFactKind,
 		cloud.KubernetesGitOpsApplicationFactKind,
 		cloud.KubernetesIngressFactKind,
+		cloud.KubernetesNamespaceFactKind,
 		cloud.KubernetesNodeFactKind,
 		cloud.KubernetesPersistentVolumeClaimFactKind,
 		cloud.KubernetesPersistentVolumeFactKind,
@@ -45,12 +46,18 @@ type Snapshot struct {
 	Skipped map[string]int
 	// Quarantined lists malformed facts that projected nothing.
 	Quarantined []factdecode.QuarantinedFact
+	// Bridge carries the per-generation identity the cross-domain bridge
+	// resolver joins on beyond the node rows.
+	Bridge BridgeInputs
 }
 
 // workloadRefs are the name references a pod-template fact carries.
 type workloadRefs struct {
 	cluster, namespace, nodeName string
 	secretRefs, pvcRefs          []string
+	// name is the workload name; argo is its Argo CD application reference.
+	name string
+	argo argoAppRef
 }
 
 // routeRefs are the backend and TLS references an Ingress or route carries.
@@ -69,6 +76,8 @@ type pvInfo struct{ driver, handle string }
 type builder struct {
 	nodes         map[string]map[string]nodeRow
 	workloads     map[string]workloadRefs
+	argoApps      map[string]struct{}
+	namespaceEnvs map[nsName]string
 	ingresses     map[string]routeRefs
 	routes        map[string]routeRefs
 	targets       map[string]nsName
@@ -92,6 +101,7 @@ func Build(envelopes []facts.Envelope) (Snapshot, error) {
 	b := &builder{
 		nodes:     map[string]map[string]nodeRow{},
 		workloads: map[string]workloadRefs{},
+		argoApps:  map[string]struct{}{},
 		ingresses: map[string]routeRefs{},
 		routes:    map[string]routeRefs{},
 		targets:   map[string]nsName{},
@@ -123,6 +133,8 @@ func (b *builder) add(env facts.Envelope) error {
 		return b.addService(env)
 	case cloud.KubernetesIngressFactKind:
 		return b.addIngress(env)
+	case cloud.KubernetesNamespaceFactKind:
+		return b.addNamespace(env)
 	case cloud.KubernetesNodeFactKind:
 		return b.addNode(env)
 	case cloud.KubernetesPersistentVolumeClaimFactKind:
@@ -158,6 +170,8 @@ func (b *builder) addPodTemplate(env facts.Envelope) error {
 		nodeName:   deref(p.NodeName),
 		secretRefs: sortedUnique(p.SecretRefs),
 		pvcRefs:    sortedUnique(p.PVCRefs),
+		name:       deref(p.Name),
+		argo:       argoAppRefFrom(p.Annotations, p.Labels),
 	}
 	return nil
 }
@@ -326,7 +340,7 @@ func (b *builder) addGitOpsApplication(env facts.Envelope) error {
 	if err != nil {
 		return err
 	}
-	b.putNode(env, gitOpsApplicationLabel, common{app.ObjectID, app.ClusterID, app.Namespace, app.Name, app.UID}, map[string]any{
+	uid := b.putNode(env, gitOpsApplicationLabel, common{app.ObjectID, app.ClusterID, app.Namespace, app.Name, app.UID}, map[string]any{
 		"controller_kind": optional(app.ControllerKind),
 		// Fail closed: a URL that may still carry a credential is dropped.
 		"repo_url":              optionalString(objects.StripURLCredentials(deref(app.RepoURL))),
@@ -338,6 +352,9 @@ func (b *builder) addGitOpsApplication(env facts.Envelope) error {
 		"sync_status":           optional(app.SyncStatus),
 		"health_status":         optional(app.HealthStatus),
 	})
+	if uid != "" && isArgoApplicationGVR(deref(app.GroupVersionResource)) {
+		b.argoApps[uid] = struct{}{}
+	}
 	return nil
 }
 
@@ -424,12 +441,14 @@ func (b *builder) snapshot() Snapshot {
 	}
 	resolver := newEdgeResolver(b, out.Skipped)
 	out.Edges = resolver.resolve()
+	out.Bridge = b.bridgeInputs()
 	for label, uids := range map[string][]string{
-		workloadLabel:       sortedKeys(b.workloads),
-		serviceLabel:        sortedKeys(b.nodes[serviceLabel]),
-		ingressLabel:        sortedKeys(b.nodes[ingressLabel]),
-		gatewayRouteLabel:   sortedKeys(b.nodes[gatewayRouteLabel]),
-		externalSecretLabel: sortedKeys(b.nodes[externalSecretLabel]),
+		workloadLabel:          sortedKeys(b.workloads),
+		serviceLabel:           sortedKeys(b.nodes[serviceLabel]),
+		ingressLabel:           sortedKeys(b.nodes[ingressLabel]),
+		gatewayRouteLabel:      sortedKeys(b.nodes[gatewayRouteLabel]),
+		externalSecretLabel:    sortedKeys(b.nodes[externalSecretLabel]),
+		gitOpsApplicationLabel: sortedKeys(b.nodes[gitOpsApplicationLabel]),
 	} {
 		if len(uids) > 0 {
 			out.Sources[label] = uids

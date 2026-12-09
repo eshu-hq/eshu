@@ -3,7 +3,8 @@
 ## Purpose
 
 Cypher writer for live Kubernetes topology (#12231). `GraphWriter` MERGEs the
-eight topology node labels and the seven intra-cluster edge types that the
+eight topology node labels, the eight intra-cluster edge types, and the
+five cross-domain bridge types that the
 `kubernetes_topology_materialization` reducer domain
 (`go/internal/reducer/kubernetes/topology`) resolves, and it retracts what a
 newer generation did not refresh.
@@ -23,6 +24,19 @@ graph.
 | `MOUNTS_PVC` | `KubernetesWorkload` | `KubernetesPVC` |
 | `USES_SECRET_REF` | `KubernetesWorkload`, `KubernetesIngress`, `KubernetesGatewayRoute` | `KubernetesSecret` |
 | `MATERIALIZES_SECRET` | `KubernetesExternalSecret` | `KubernetesSecret` |
+| `SYNCS_RESOURCE` | `KubernetesGitOpsApplication` | `KubernetesWorkload` |
+
+Bridges (`bridge_edges.go`) target nodes other domains own and only MATCH
+them: `CloudResource` and `DNSRecord` by `uid`, `Repository` and
+`WorkloadInstance` by `id`.
+
+| Bridge | Source label(s) | Target label(s) |
+|---|---|---|
+| `BACKED_BY` | `KubernetesNode`, `KubernetesPVC` | `CloudResource` |
+| `EXPOSED_VIA` | `KubernetesIngress`, `KubernetesService`, `KubernetesGatewayRoute` | `CloudResource`, `DNSRecord` |
+| `READS_REMOTE_SECRET` | `KubernetesExternalSecret` | `CloudResource` |
+| `DEPLOYS_FROM` | `KubernetesGitOpsApplication` | `Repository` |
+| `BINDS_LIVE_WORKLOAD` | `KubernetesWorkload` | `WorkloadInstance` |
 
 `KubernetesWorkload` is only MATCHed. The workload materialization domain owns
 it, and this writer never MERGEs or deletes it.
@@ -53,7 +67,23 @@ and whose `generation_id` differs from the current one.
 | `RetractStaleKubernetesTopologyEdgesBySources` | partial snapshot: stale edges from the observed source uids only |
 | `RetractStaleKubernetesTopologyNodes` | complete snapshot: `DETACH DELETE` stale topology nodes |
 
+| `RetractStaleKubernetesTopologyBridges` | any snapshot: per observed source, delete bridges whose `TYPE\|target_key` is not in the keep list (generation-independent, so a same-generation reopen is correct) |
+| `RetractStaleKubernetesTopologyBridgesInCluster` | complete snapshot: prior-generation bridges cluster-wide |
+
+The bridge retracts name the whole bridge alternation and fence on `scope_id`
+and `evidence_source`, so `EXPOSED_VIA` and `DEPLOYS_FROM` edges that
+`indirect_exposure` or `repo_dependency` wrote are never touched.
+`TestKubernetesTopologyBridgesLiveDeltaTombstone` proves this on live Neo4j.
+
 The caller runs retracts after the current generation's writes.
+
+## Reads
+
+`WorkloadInstanceReader.LookupWorkloadInstances` reads WorkloadInstance
+candidates for GitOps source repositories through two `id`/`repo_id`
+anchored reads (by `repo_id`, and by `DEPLOYMENT_SOURCE` to the Repository),
+merged and deduplicated in Go with the `repo_id` path first. It writes
+nothing.
 
 ## Indexes
 

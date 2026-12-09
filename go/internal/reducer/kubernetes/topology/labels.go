@@ -44,6 +44,8 @@ const (
 	resolutionSecretRef       = "pod_secret_ref"
 	resolutionTLSSecret       = "tls_secret_name"
 	resolutionTargetSecret    = "external_secret_target"
+	resolutionArgoTracking    = "argocd_tracking_annotation"
+	resolutionArgoInstance    = "argocd_instance_label"
 )
 
 // Skip reasons recorded on eshu_dp_kubernetes_topology_refs_skipped_total.

@@ -363,6 +363,8 @@ func (s *RelationshipBackstopStore) listCorrelationDriftCandidates(
 		return queryChangedCandidatesForBackstop(ctx, queryer, queries.ContainerImageIdentity, domain, scopeIDs, generationIDs, backfill.ScanDeployableUnitReopenCandidates)
 	case string(reducer.DomainAWSCloudRuntimeDrift):
 		return queryChangedCandidatesForBackstop(ctx, queryer, queries.AWSCloudRuntimeDrift, domain, scopeIDs, generationIDs, backfill.ScanAWSDriftReopenCandidates)
+	case string(reducer.DomainKubernetesTopologyMaterialization):
+		return queryChangedCandidatesForBackstop(ctx, queryer, queries.KubernetesTopologyMaterialization, domain, scopeIDs, generationIDs, backfill.ScanDeployableUnitReopenCandidates)
 	case string(reducer.DomainKubernetesCorrelationMaterialization):
 		if latestIdentityActivation == nil {
 			return nil, nil

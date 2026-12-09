@@ -36,6 +36,7 @@ var cypherCallBoundaries = map[string]struct{}{
 	"ProvenanceCountReader.Run":                                    {},
 	"TerraformStateConfigMatchResolver.CountConfigMatchCandidates": {},
 	"TerraformStateOwnershipResolver.ResolveOwningRepoID":          {},
+	"WorkloadInstanceGraphReader.Run":                              {},
 }
 
 func parseCypherPackage(t *testing.T, cypherDir string) *cypherPackageSource {

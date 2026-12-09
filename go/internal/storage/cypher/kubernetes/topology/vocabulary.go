@@ -117,6 +117,7 @@ var edgeVocabulary = map[string][]edgeShape{
 	string(edgetype.MountsPVC):          {{WorkloadLabel, PVCLabel}},
 	string(edgetype.UsesSecretRef):      {{WorkloadLabel, SecretLabel}, {IngressLabel, SecretLabel}, {GatewayRouteLabel, SecretLabel}},
 	string(edgetype.MaterializesSecret): {{ExternalSecretLabel, SecretLabel}},
+	string(edgetype.SyncsResource):      {{GitOpsApplicationLabel, WorkloadLabel}},
 }
 
 var edgeDescriptions = map[string]string{
@@ -127,6 +128,7 @@ var edgeDescriptions = map[string]string{
 	string(edgetype.MountsPVC):          "workload persistent volume claim mount edge (GraphWriter in kubernetes/topology/writer.go)",
 	string(edgetype.UsesSecretRef):      "workload, ingress, or route secret reference edge (GraphWriter in kubernetes/topology/writer.go)",
 	string(edgetype.MaterializesSecret): "external secret target secret edge (GraphWriter in kubernetes/topology/writer.go)",
+	string(edgetype.SyncsResource):      "Argo CD application to synced live workload edge (GraphWriter in kubernetes/topology/writer.go)",
 }
 
 // RelationshipTypes returns the closed intra-cluster edge vocabulary keyed by

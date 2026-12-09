@@ -118,7 +118,7 @@ func resolveKubernetesNamespaceEnvironmentMaterializedEdges(odu ifa.Odu, expecte
 // Re-canonicalizing it here would be a false green, and this is not
 // hypothetical -- an earlier version of this function called
 // environment.Canonical on the row value, and a mutation that made
-// namespaceEnvironmentFromLabels return the raw normalized token instead of
+// environment.FromNamespaceLabels return the raw normalized token instead of
 // the canonical one (leaving "production" where the graph would carry "prod")
 // left the guard GREEN. The guard would have been repairing, inside itself,
 // the exact drift it exists to report. Whatever the extractor puts on the row

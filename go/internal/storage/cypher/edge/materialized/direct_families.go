@@ -115,6 +115,19 @@ var multiTypeDirectMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 		RetractVariants: topology.RetractEdgeVariants(),
 		IdentityCypher:  topology.CanonicalEdgeUpsertCypherFormat,
 	},
+	// kubernetes_topology_bridges is the closed-vocabulary relAlternation
+	// family for the live Kubernetes cross-domain bridges (#12231): BACKED_BY,
+	// EXPOSED_VIA, READS_REMOTE_SECRET, DEPLOYS_FROM, BINDS_LIVE_WORKLOAD.
+	// Every held retract anchors on one source label and names the whole
+	// bridge alternation with the scope_id plus evidence_source fence, so the
+	// EXPOSED_VIA and DEPLOYS_FROM edges other families write survive.
+	"kubernetes_topology_bridges": {
+		EdgeTypes:       topology.BridgeRelationshipTypes(),
+		RetractKind:     retractKindRelAlternation,
+		RetractCypher:   topology.BridgeRetractVariants()[0],
+		RetractVariants: topology.BridgeRetractVariants()[1:],
+		IdentityCypher:  topology.CanonicalBridgeUpsertCypherFormat,
+	},
 }
 
 // MultiTypeDirectMaterializedEdgeFamilyNames returns the registered multi-type

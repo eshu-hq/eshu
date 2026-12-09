@@ -11,5 +11,12 @@
       "TestKubernetesObjectsStoreLiveScopeDeleteCascades",
       "TestKubernetesObjectsStoreLiveTombstonesHonorFencing"
     ]
+  },
+  "go/internal/storage/postgres/kubernetes/cross_scope_live_test.go": {
+    "group": "kubernetes_objects",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes",
+    "tests": [
+      "TestCrossScopeStoreLiveReadsOnlyActiveGenerations"
+    ]
   }
 }

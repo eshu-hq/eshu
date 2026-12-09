@@ -46,6 +46,7 @@ func (r *edgeResolver) resolve() []map[string]any {
 	r.applyRouteRefs(ingressLabel, r.b.ingresses, resolutionIngressBackend)
 	r.applyRouteRefs(gatewayRouteLabel, r.b.routes, resolutionRouteBackendRef)
 	r.applyTargets()
+	r.applyArgoSyncs()
 
 	keys := make([]edgeKey, 0, len(r.edges))
 	for key := range r.edges {
