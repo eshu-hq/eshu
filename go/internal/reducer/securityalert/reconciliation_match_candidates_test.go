@@ -234,11 +234,183 @@ func TestSecurityAlertSupportsKeyMatchesCanonicalPackageAndAdvisorySources(t *te
 			},
 			want: false,
 		},
+		{
+			name:   "typed map slice advisory_sources matches and ignores blank advisory_id entries",
+			filter: SecurityAlertReconciliationFactFilter{PackageIDs: []string{"pkg:npm/lodash"}, GHSAIDs: []string{"GHSA-35jh-r3h4-6jhm"}},
+			payload: map[string]any{
+				"package_id":  "npm://registry.npmjs.org/lodash",
+				"cve_id":      "CVE-2021-23337",
+				"advisory_id": "CVE-2021-23337",
+				"provenance": map[string]any{
+					"advisory_sources": []map[string]any{
+						{"source": "nvd", "advisory_id": ""},
+						{"source": "ghsa", "advisory_id": "GHSA-35jh-r3h4-6jhm"},
+					},
+				},
+			},
+			want: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			if got := SecurityAlertSupportsKeyMatches(tc.filter, tc.payload); got != tc.want {
 				t.Fatalf("SecurityAlertSupportsKeyMatches(%v) = %v, want %v", tc.payload, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestCanonicalSecurityAlertPackageIDAndMatching pins package ID canonicalization
+// and package matching edge cases: blank strings, valid PURLs, malformed PURLs
+// whose PackageIDFromPURL returns ("", nil), non-PURL URIs, opaque IDs, and
+// ecosystem+name / custom-registry fallbacks.
+func TestCanonicalSecurityAlertPackageIDAndMatching(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		raw  string
+		want string
+	}{
+		{raw: "", want: ""},
+		{raw: "   ", want: ""},
+		{raw: "pkg:npm/lodash", want: "npm://registry.npmjs.org/lodash"},
+		{raw: "  pkg:npm/%40scope/pkg  ", want: "npm://registry.npmjs.org/@scope/pkg"},
+		{raw: "pkg:invalid", want: "pkg:invalid"},
+		{raw: "npm://registry.npmjs.org/lodash", want: "npm://registry.npmjs.org/lodash"},
+	} {
+		if got := canonicalSecurityAlertPackageID(tc.raw); got != tc.want {
+			t.Fatalf("canonicalSecurityAlertPackageID(%q) = %q, want %q", tc.raw, got, tc.want)
+		}
+	}
+
+	for _, tc := range []struct {
+		name  string
+		left  string
+		right string
+		want  bool
+	}{
+		{name: "left blank", left: "", right: "pkg:npm/lodash", want: false},
+		{name: "right blank", left: "pkg:npm/lodash", right: "", want: false},
+		{name: "both blank", left: " ", right: " ", want: false},
+		{name: "identical opaque id", left: "opaque-package-id", right: "opaque-package-id", want: true},
+		{name: "distinct opaque ids", left: "opaque-a", right: "opaque-b", want: false},
+		{name: "purl matches canonical URI", left: "pkg:npm/lodash", right: "npm://registry.npmjs.org/lodash", want: true},
+		{name: "custom registry same package", left: "npm://registry-a.local/lodash", right: "npm://registry-b.local/lodash", want: true},
+		{name: "different packages", left: "pkg:npm/lodash", right: "pkg:npm/semver", want: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := securityAlertPackageIDsMatch(tc.left, tc.right); got != tc.want {
+				t.Fatalf("securityAlertPackageIDsMatch(%q, %q) = %v, want %v", tc.left, tc.right, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestSecurityAlertImpactMatchesRejectsMismatchedRepositoryAndPackage pins the
+// admission predicate of matchSecurityAlertImpact: repository mismatch and
+// package mismatch must both fail closed, while ecosystem+name fallback still
+// matches when one side lacks a package_id.
+func TestSecurityAlertImpactMatchesRejectsMismatchedRepositoryAndPackage(t *testing.T) {
+	t.Parallel()
+
+	baseAlert := ProviderSecurityAlert{
+		SecurityAlertReconciliationDecision: SecurityAlertReconciliationDecision{
+			RepositoryID: "repository:r_api",
+			PackageID:    "pkg:npm/lodash",
+			Ecosystem:    "npm",
+			PackageName:  "lodash",
+			CVEIDs:       []string{"CVE-2021-23337"},
+		},
+	}
+	baseImpact := SecurityAlertImpact{
+		FactID:       "impact-1",
+		RepositoryID: "repository:r_api",
+		PackageID:    "npm://registry.npmjs.org/lodash",
+		Ecosystem:    "npm",
+		PackageName:  "lodash",
+		CVEID:        "CVE-2021-23337",
+	}
+
+	for _, tc := range []struct {
+		name   string
+		alert  ProviderSecurityAlert
+		impact SecurityAlertImpact
+		want   bool
+	}{
+		{
+			name:   "exact repo package and cve match",
+			alert:  baseAlert,
+			impact: baseImpact,
+			want:   true,
+		},
+		{
+			name:  "different repository rejected",
+			alert: baseAlert,
+			impact: func() SecurityAlertImpact {
+				imp := baseImpact
+				imp.RepositoryID = "repository:r_other"
+				return imp
+			}(),
+			want: false,
+		},
+		{
+			name:  "different package in same repository rejected",
+			alert: baseAlert,
+			impact: func() SecurityAlertImpact {
+				imp := baseImpact
+				imp.PackageID = "npm://registry.npmjs.org/semver"
+				imp.PackageName = "semver"
+				return imp
+			}(),
+			want: false,
+		},
+		{
+			name:  "impact with blank package_id and blank package_name rejected",
+			alert: baseAlert,
+			impact: func() SecurityAlertImpact {
+				imp := baseImpact
+				imp.PackageID = ""
+				imp.PackageName = ""
+				return imp
+			}(),
+			want: false,
+		},
+		{
+			name: "alert without package_id matches impact with package_id only via ecosystem and name",
+			alert: ProviderSecurityAlert{
+				SecurityAlertReconciliationDecision: SecurityAlertReconciliationDecision{
+					RepositoryID: "repository:r_api",
+					Ecosystem:    "npm",
+					PackageName:  "lodash",
+					CVEIDs:       []string{"CVE-2021-23337"},
+				},
+			},
+			impact: SecurityAlertImpact{
+				FactID:       "impact-2",
+				RepositoryID: "repository:r_api",
+				PackageID:    "npm://registry.npmjs.org/lodash",
+				CVEID:        "CVE-2021-23337",
+			},
+			want: true,
+		},
+		{
+			name:  "alert with package_id matches impact with ecosystem and name only",
+			alert: baseAlert,
+			impact: SecurityAlertImpact{
+				FactID:       "impact-3",
+				RepositoryID: "repository:r_api",
+				Ecosystem:    "npm",
+				PackageName:  "lodash",
+				CVEID:        "CVE-2021-23337",
+			},
+			want: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := securityAlertImpactMatches(tc.alert, tc.impact); got != tc.want {
+				t.Fatalf("securityAlertImpactMatches() = %v, want %v", got, tc.want)
 			}
 		})
 	}

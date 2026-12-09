@@ -314,16 +314,17 @@ func canonicalSecurityAlertPackageID(raw string) string {
 
 func securityAlertPackageIDsMatch(left, right string) bool {
 	left = strings.TrimSpace(left)
+	if left == "" {
+		return false
+	}
 	right = strings.TrimSpace(right)
-	if left == "" || right == "" {
+	if right == "" {
 		return false
 	}
 	if left == right {
 		return true
 	}
-	canonLeft := canonicalSecurityAlertPackageID(left)
-	canonRight := canonicalSecurityAlertPackageID(right)
-	if canonLeft != "" && canonLeft == canonRight {
+	if canonicalSecurityAlertPackageID(left) == canonicalSecurityAlertPackageID(right) {
 		return true
 	}
 	return securityAlertConsumptionKeysOverlap(
