@@ -790,7 +790,7 @@ var migrationShippedChecksums = map[string]string{
 	"471_kubernetes_live_objects_current_read_idx.sql": "515afd98cd41cd7a2359841abfce41146b0267fa96ed553762621dec963d7721",
 	// #12420: exclude AWS Secrets Manager & KMS ARNs from hardcoded secret findings
 	// and add per-repository content coverage summary rollup table.
-	"467_content_file_secret_lines_arn_exclusion.sql": "5826ab404940d10702d0d0852c120d132244504d848cce165baca91a8fcc9fc3",
+	"467_content_file_secret_lines_arn_exclusion.sql": "ea6625c39d7ed7a176eb563b4cd87e53dea9b1e6c44aff203f26113c025d15a0",
 	"468_repository_content_coverage_summaries.sql":   "75d79f4c3e274286c5e6abd1fece927077854e7a06170188d8777b228c1a245c",
 }
 

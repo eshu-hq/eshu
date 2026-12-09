@@ -63,7 +63,7 @@ AS $fn$
         CROSS JOIN LATERAL (
             SELECT CASE
                 WHEN strpos(lower(lines.line_text), 'arn:') > 0
-                THEN regexp_replace(lines.line_text, 'arn:(aws(-[a-z0-9-]+)?|\$\{[A-Za-z0-9_.:-]+\}):(secretsmanager|kms):([a-z0-9*-]*|\$\{[A-Za-z0-9_.:-]+\}):([0-9*]*|\$\{[A-Za-z0-9_.:-]+\}):(secret|key|alias)[:/][A-Za-z0-9_./+=:@*-]*', ';', 'gi')
+                THEN regexp_replace(lines.line_text, '((password|passwd|pwd|api[_-]?key|apikey|token|secret|client[_-]?secret|private[_-]?key|authorization|npm[_-]?auth[_-]?ident|credential)s?[''"]?[[:space:]]*[:=][[:space:]]*[''"]?)?arn:(aws(-[a-z0-9-]+)?|\$\{[A-Za-z0-9_.:-]+\}):(secretsmanager|kms):([a-z0-9*-]*|\$\{[A-Za-z0-9_.:-]+\}):([0-9*]*|\$\{[A-Za-z0-9_.:-]+\}):(secret|key|alias)[:/][A-Za-z0-9_./+=:@*-]*', ';', 'gi')
                 ELSE lines.line_text
             END AS scan_text
         ) AS sanitized

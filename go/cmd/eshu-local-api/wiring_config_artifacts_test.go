@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -349,5 +350,22 @@ func TestConfigureShadowModeCountsTheCompare(t *testing.T) {
 	}
 	if storedMissing != 1 {
 		t.Fatalf("shadow stored_missing points = %d, want 1: the empty read model compares", storedMissing)
+	}
+}
+
+// TestNewWiredContentReaderAttachesCoverageSummaryWriter pins #12420 wiring:
+// newWiredContentReader builds a non-nil ContentReader both when rawDB is
+// attached (for best-effort write-through) and when rawDB is nil (read-only).
+func TestNewWiredContentReaderAttachesCoverageSummaryWriter(t *testing.T) {
+	t.Parallel()
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	withNilDB := newWiredContentReader(nil, nil, nil, time.Second, logger)
+	if withNilDB == nil {
+		t.Fatal("newWiredContentReader(nil rawDB) = nil, want non-nil ContentReader")
+	}
+	withRawDB := newWiredContentReader(nil, &sql.DB{}, nil, time.Second, logger)
+	if withRawDB == nil {
+		t.Fatal("newWiredContentReader(non-nil rawDB) = nil, want non-nil ContentReader")
 	}
 }

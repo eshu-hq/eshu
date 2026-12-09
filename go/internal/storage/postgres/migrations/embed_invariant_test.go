@@ -554,7 +554,7 @@ import (
 // 467-468 (#12420) exclude AWS Secrets Manager & KMS ARN references in
 // eshu_secret_line_findings and add repository_content_coverage_summaries (498 = 496 + 2).
 const (
-	goldenBootstrapDefinitionsDigest = "6c8b5f094a3413e544fcaa9a943733906c57c9adbc5b4e92b60808f8ef7f0856"
+	goldenBootstrapDefinitionsDigest = "8ec936b5c513d5147303006072b5c999c644a8ca72d559e31a8dcb10cdfe5efe"
 	goldenBootstrapDefinitionsCount  = 498
 )
 

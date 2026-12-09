@@ -80,7 +80,11 @@ func TestSecretLinesPolicyMigrationFlipsReadinessOnceLive(t *testing.T) {
 		{`secret = "arn:aws-us-gov:secretsmanager:us-gov-west-1:123456789012:secret:gov/db-AbCdEf"`, ""},
 		{`"KmsKeySecret": "arn:aws:kms:us-east-1:123456789012:key/12345678-1234-1234-1234-1234567890ab"`, ""},
 		{`valueFrom: "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf:password::"`, ""},
+		{`secret = "arn:aws:secretsmanager:us-east-1:123456789012:secret:REDACTED_foo"`, ""},
+		{`secret = "arn:aws:secretsmanager:us-east-1:123456789012:secret:REDACTED_api_token"`, ""},
 		{`"SecretArn": "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf", "password": "SuperSecret123!"`, "password_literal"},
+		{`api_key = "arn:aws:kms:us-east-1:123456789012:alias/my-prod-key", password = "SuperSecret123!"`, "password_literal"},
+		{`secret = "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf", api_key = "sk_live_1234567890abcdef"`, "api_token"},
 		{`secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf" # AKIAIOSFODNN7EXAMPLE`, "aws_access_key"},
 	} {
 		var gotKind string

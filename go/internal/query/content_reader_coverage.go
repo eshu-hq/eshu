@@ -31,9 +31,12 @@ const repositoryCoverageSummarySQL = `
 		WHERE repo_id = $1
 	`
 
-// upsertRepositoryCoverageSummaryWriteThroughSQL populates a missing rollup row
-// on a cold fallback read when a primary writer is attached (#12420).
-const upsertRepositoryCoverageSummaryWriteThroughSQL = `
+// insertRepositoryCoverageSummaryWriteThroughSQL populates a missing rollup row
+// on a cold fallback read when a primary writer is attached (#12420). It uses
+// ON CONFLICT DO NOTHING so a cold miss from a lagging read replica or
+// concurrent read can never overwrite an authoritative ContentWriter.Write
+// rollup.
+const insertRepositoryCoverageSummaryWriteThroughSQL = `
 		INSERT INTO repository_content_coverage_summaries (
 			repo_id,
 			file_count,
@@ -44,14 +47,7 @@ const upsertRepositoryCoverageSummaryWriteThroughSQL = `
 			entity_types,
 			updated_at
 		) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, NOW())
-		ON CONFLICT (repo_id) DO UPDATE SET
-			file_count = EXCLUDED.file_count,
-			entity_count = EXCLUDED.entity_count,
-			file_indexed_at = EXCLUDED.file_indexed_at,
-			entity_indexed_at = EXCLUDED.entity_indexed_at,
-			languages = EXCLUDED.languages,
-			entity_types = EXCLUDED.entity_types,
-			updated_at = EXCLUDED.updated_at
+		ON CONFLICT (repo_id) DO NOTHING
 	`
 
 // repositoryFileCoverageSQL collapses the earlier three content_files passes
@@ -199,7 +195,7 @@ func (cr *ContentReader) RepositoryCoverage(ctx context.Context, repoID string) 
 		coverage.EntityIndexedAt = entityIndexedAt.UTC()
 	}
 
-	cr.writeCoverageSummaryBestEffort(ctx, repoID, coverage)
+	cr.writeCoverageSummaryBestEffort(ctx, span, repoID, coverage)
 	return coverage, nil
 }
 
@@ -276,10 +272,11 @@ func (cr *ContentReader) queryRepositoryCoverageSummary(
 
 func (cr *ContentReader) writeCoverageSummaryBestEffort(
 	ctx context.Context,
+	span trace.Span,
 	repoID string,
 	coverage RepositoryContentCoverage,
 ) {
-	if cr.coverageSummaryWriter == nil {
+	if cr.coverageSummaryWriter == nil || (coverage.FileCount == 0 && coverage.EntityCount == 0) {
 		return
 	}
 	langs := make([]repositoryCoverageLanguageJSON, 0, len(coverage.Languages))
@@ -298,10 +295,12 @@ func (cr *ContentReader) writeCoverageSummaryBestEffort(
 	}
 	langsJSON, err := json.Marshal(langs)
 	if err != nil {
+		recordCoverageWriteThroughFailure(span, "marshal_error", "")
 		return
 	}
 	entityTypesJSON, err := json.Marshal(entityTypes)
 	if err != nil {
+		recordCoverageWriteThroughFailure(span, "marshal_error", "")
 		return
 	}
 	var fileIndexedAt any
@@ -313,10 +312,11 @@ func (cr *ContentReader) writeCoverageSummaryBestEffort(
 		entityIndexedAt = coverage.EntityIndexedAt.UTC()
 	}
 	// Best-effort write-through: ignore read-only replica, lock, or migration
-	// errors so read requests never fail on cache population.
-	_, _ = cr.coverageSummaryWriter.ExecContext(
+	// errors so read requests never fail on cache population, while emitting
+	// sanitized diagnostic span attributes/events for operators.
+	if _, err := cr.coverageSummaryWriter.ExecContext(
 		ctx,
-		upsertRepositoryCoverageSummaryWriteThroughSQL,
+		insertRepositoryCoverageSummaryWriteThroughSQL,
 		repoID,
 		int64(coverage.FileCount),
 		int64(coverage.EntityCount),
@@ -324,7 +324,43 @@ func (cr *ContentReader) writeCoverageSummaryBestEffort(
 		entityIndexedAt,
 		string(langsJSON),
 		string(entityTypesJSON),
-	)
+	); err != nil {
+		errClass, sqlState := classifyCoverageWriteThroughError(err)
+		recordCoverageWriteThroughFailure(span, errClass, sqlState)
+	}
+}
+
+func classifyCoverageWriteThroughError(err error) (string, string) {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code != "" {
+		return "pg_error", pgErr.Code
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "deadline_exceeded", ""
+	}
+	if errors.Is(err, context.Canceled) {
+		return "canceled", ""
+	}
+	return "exec_error", ""
+}
+
+func recordCoverageWriteThroughFailure(span trace.Span, errClass, sqlState string) {
+	if span == nil {
+		return
+	}
+	attrs := []attribute.KeyValue{
+		attribute.Bool("eshu.repository_coverage.write_through_failed", true),
+		attribute.String("eshu.repository_coverage.write_through_error_class", errClass),
+	}
+	eventAttrs := []attribute.KeyValue{
+		attribute.String("error_class", errClass),
+	}
+	if sqlState != "" {
+		attrs = append(attrs, attribute.String("db.postgresql.sqlstate", sqlState))
+		eventAttrs = append(eventAttrs, attribute.String("db.postgresql.sqlstate", sqlState))
+	}
+	span.SetAttributes(attrs...)
+	span.AddEvent("repository_coverage_write_through_failed", trace.WithAttributes(eventAttrs...))
 }
 
 func isUndefinedTableError(err error) bool {

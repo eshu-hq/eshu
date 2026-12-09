@@ -40,16 +40,24 @@ const (
 // hardcodedSecretSQLPattern is this constant.
 const SQLPattern = keyPrefixPattern + valuePattern + `|` + shapePattern + `|` + userinfoPattern + `|` + blockOpenerPattern
 
+// arnKeyPrefixPattern matches an optional credential-named key assignment
+// immediately preceding an AWS Secrets Manager or KMS ARN reference so
+// neutralizing the ARN clears its own key (e.g. api_key = "arn:...",
+// KmsKeySecret = "arn:...") and prevents that key from shadowing the
+// finding_kind of a real secret later on the same line (#12420).
+const arnKeyPrefixPattern = `((password|passwd|pwd|api[_-]?key|apikey|token|secret|client[_-]?secret|private[_-]?key|authorization|npm[_-]?auth[_-]?ident|credential)s?['"]?[[:space:]]*[:=][[:space:]]*['"]?)?`
+
 // AWSARNReferencePattern is the case-insensitive Postgres ARE and Go RE2
 // pattern matching AWS Secrets Manager and KMS resource ARN references
-// (including alternate partitions such as aws-us-gov and aws-cn, IAM wildcard
-// segments, and CloudFormation/Terraform ${...} interpolation tokens). These
-// ARNs are resource identifiers rather than hardcoded credential literals;
-// neutralizing them before scanning prevents ":secret:<name>" inside the ARN
-// and assignments such as SecretArn or KmsKeySecret from producing false
-// positives while preserving any real hardcoded secret on the same line
-// (#12420, migration 467).
-const AWSARNReferencePattern = `arn:(aws(-[a-z0-9-]+)?|\$\{[A-Za-z0-9_.:-]+\}):(secretsmanager|kms):([a-z0-9*-]*|\$\{[A-Za-z0-9_.:-]+\}):([0-9*]*|\$\{[A-Za-z0-9_.:-]+\}):(secret|key|alias)[:/][A-Za-z0-9_./+=:@*-]*`
+// (including an optional immediately-preceding secret-named key assignment,
+// alternate partitions such as aws-us-gov and aws-cn, IAM wildcard segments,
+// and CloudFormation/Terraform ${...} interpolation tokens). These ARNs are
+// resource identifiers rather than hardcoded credential literals; neutralizing
+// them before scanning prevents ":secret:<name>" inside the ARN and
+// assignments such as SecretArn, api_key, or KmsKeySecret from producing false
+// positives or shadowing the kind of any real hardcoded secret on the same
+// line (#12420, migration 467).
+const AWSARNReferencePattern = arnKeyPrefixPattern + `arn:(aws(-[a-z0-9-]+)?|\$\{[A-Za-z0-9_.:-]+\}):(secretsmanager|kms):([a-z0-9*-]*|\$\{[A-Za-z0-9_.:-]+\}):([0-9*]*|\$\{[A-Za-z0-9_.:-]+\}):(secret|key|alias)[:/][A-Za-z0-9_./+=:@*-]*`
 
 // BlockOpenerPattern is the HCL block-opener part of SQLPattern. A line that
 // matches it names a secret block but carries no value; the
@@ -142,8 +150,9 @@ var (
 	// no group. A marker is not a credential and is not a span.
 	spanPattern = regexp.MustCompile(goPattern(keyPrefixPattern + "(" + valuePattern + ")|" + shapePattern + "|" + userinfoPattern + "|" + blockOpenerPattern))
 	// awsARNReferencePattern matches AWS Secrets Manager and KMS ARN references
+	// (plus any immediately-preceding credential-named key assignment)
 	// neutralized before span extraction and classification (#12420).
-	awsARNReferencePattern = regexp.MustCompile("(?i)" + AWSARNReferencePattern)
+	awsARNReferencePattern = regexp.MustCompile(goPattern(AWSARNReferencePattern))
 )
 
 // ArmSources returns the derivation CASE arms in order, so a test can compare
@@ -165,22 +174,29 @@ func Kinds() []string {
 	return kinds
 }
 
-// Finding returns the finding kind migration 235 stores for one line, or ""
-// when the line is no finding: the line gate (a MarkerPrefix substring or an
-// SQLPattern match) must pass and the CASE must name a kind.
+// Finding returns the finding kind migration 467 stores for one line, or ""
+// when the line is no finding: after neutralizing AWS Secrets Manager / KMS
+// ARN references, the line gate (a MarkerPrefix substring or an SQLPattern
+// match on the sanitized line) must pass and the CASE must name a kind.
 func Finding(line string) string {
-	if !strings.Contains(line, MarkerPrefix) && len(Spans(line)) == 0 {
+	scanLine := maskAWSARNReferences(line)
+	if !strings.Contains(scanLine, MarkerPrefix) && len(spansFromScanLine(line, scanLine)) == 0 {
 		return ""
 	}
-	return Classify(line)
+	return classifyScanLine(scanLine)
 }
 
 // Classify returns the finding kind migration 467 gives one line, or "" when no
-// arm matches. It neutralizes AWS Secrets Manager and KMS ARN references before
-// running the CASE arms so ":secret:" inside an ARN cannot trigger or shadow a
-// sibling credential's kind. It is the CASE only: the line gate is Finding.
+// arm matches. It neutralizes AWS Secrets Manager and KMS ARN references (and
+// any immediately-preceding credential-named key assignment) before running
+// the CASE arms so ":secret:" inside an ARN or the ARN's own key cannot
+// trigger or shadow a sibling credential's kind. It is the CASE only: the line
+// gate is Finding.
 func Classify(line string) string {
-	scanLine := maskAWSARNReferences(line)
+	return classifyScanLine(maskAWSARNReferences(line))
+}
+
+func classifyScanLine(scanLine string) string {
 	for _, arm := range kindArms {
 		if arm.regex.MatchString(scanLine) {
 			return arm.kind
@@ -215,7 +231,13 @@ func Spans(line string) []Span {
 	if !mayMatch(line) {
 		return nil
 	}
-	scanLine := maskAWSARNReferences(line)
+	return spansFromScanLine(line, maskAWSARNReferences(line))
+}
+
+func spansFromScanLine(rawLine, scanLine string) []Span {
+	if !mayMatch(rawLine) {
+		return nil
+	}
 	matches := spanPattern.FindAllStringSubmatchIndex(scanLine, -1)
 	spans := make([]Span, 0, len(matches))
 	for _, match := range matches {
@@ -249,9 +271,11 @@ func Spans(line string) []Span {
 }
 
 // maskAWSARNReferences replaces every AWS Secrets Manager or KMS ARN reference
-// in line with same-length ';' bytes. ';' is outside valuePattern, space,
-// quotes, shapePattern, blockOpenerPattern, and MarkerPrefix, so an ARN value
-// assigned to a secret-named key stops matching immediately while every other
+// (and any immediately-preceding credential-named key assignment) in line with
+// same-length ';' bytes. ';' is outside valuePattern, space, quotes,
+// shapePattern, blockOpenerPattern, and MarkerPrefix, so an ARN value (even if
+// its name contains REDACTED_ or it is assigned to a secret-named key) stops
+// matching and cannot shadow a sibling secret's finding_kind while every other
 // byte offset on the line remains unchanged.
 func maskAWSARNReferences(line string) string {
 	if !containsASCIIFoldARNPrefix(line) {

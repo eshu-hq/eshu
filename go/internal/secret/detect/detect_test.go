@@ -220,6 +220,8 @@ func TestAWSARNReferencesExcludedWhileRealSecretsRemainFlagged(t *testing.T) {
 		`"Resource": "arn:aws:secretsmanager:*:*:secret:prod/app-*"`,
 		`valueFrom: "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf:password::"`,
 		`!Sub arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:prod/db-AbCdEf`,
+		`secret = "arn:aws:secretsmanager:us-east-1:123456789012:secret:REDACTED_foo"`,
+		`secret = "arn:aws:secretsmanager:us-east-1:123456789012:secret:REDACTED_api_token"`,
 	}
 	for _, line := range excluded {
 		if got := detect.Finding(line); got != "" {
@@ -251,9 +253,19 @@ func TestAWSARNReferencesExcludedWhileRealSecretsRemainFlagged(t *testing.T) {
 			wantValue: "ghp_1234567890abcdef",
 		},
 		{
-			line:      `KmsKeySecret = "arn:aws:kms:us-east-1:123456789012:key/12345678-1234-1234-1234-1234567890ab" stripe = "sk_live_abcdefgh12345678"`,
-			wantKind:  "secret_literal",
-			wantValue: "sk_live_abcdefgh12345678",
+			line:      `api_key = "arn:aws:kms:us-east-1:123456789012:alias/my-prod-key", password = "SuperSecret123!"`,
+			wantKind:  "password_literal",
+			wantValue: "SuperSecret123!",
+		},
+		{
+			line:      `secret = "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf", api_key = "sk_live_1234567890abcdef"`,
+			wantKind:  "api_token",
+			wantValue: "sk_live_1234567890abcdef",
+		},
+		{
+			line:      `KmsKeySecret = "arn:aws:kms:us-east-1:123456789012:key/12345678-1234-1234-1234-1234567890ab", password = "SuperSecret123!"`,
+			wantKind:  "password_literal",
+			wantValue: "SuperSecret123!",
 		},
 		{
 			line:      `password = "SuperSecret123!"`,

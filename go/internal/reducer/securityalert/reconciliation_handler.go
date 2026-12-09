@@ -321,15 +321,25 @@ func extractActiveSecurityAlertRepositories(envelopes []facts.Envelope) []Securi
 		if repoID == "" {
 			continue
 		}
-		repoName := payloadcore.PayloadStr(envelope.Payload, "name")
-		repos = append(repos, SecurityAlertConsumption{
-			RepositoryID:   repoID,
-			RepositoryName: repoName,
-		})
-		if fullName := payloadcore.PayloadStr(envelope.Payload, "full_name"); fullName != "" && !strings.EqualFold(fullName, repoName) {
+		seenNames := make(map[string]struct{}, 4)
+		for _, field := range []string{"name", "repo_slug", "repo_name", "full_name"} {
+			candidate := strings.TrimSpace(payloadcore.PayloadStr(envelope.Payload, field))
+			if candidate == "" {
+				continue
+			}
+			key := strings.ToLower(candidate)
+			if _, ok := seenNames[key]; ok {
+				continue
+			}
+			seenNames[key] = struct{}{}
 			repos = append(repos, SecurityAlertConsumption{
 				RepositoryID:   repoID,
-				RepositoryName: fullName,
+				RepositoryName: candidate,
+			})
+		}
+		if len(seenNames) == 0 {
+			repos = append(repos, SecurityAlertConsumption{
+				RepositoryID: repoID,
 			})
 		}
 	}
