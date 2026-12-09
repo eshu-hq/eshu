@@ -131,8 +131,11 @@ Gotchas:
   `WITH bound AS MATERIALIZED (...)` and sort outside it. At
   `RepoBindingMaxObjects` key pairs the planner otherwise walked
   `browse_idx` in `ORDER BY` order and filtered until `LIMIT`, a cost that
-  grows with the table. With the fence, the cost grows with the repo's own
-  rows instead. `live_objects_read_plans_live_test.go` (`enrichment_keys_max`,
+  grows with the table. With the fence, an all-scopes caller's cost grows
+  with the repo's own rows and bound keys instead; a scoped caller's plan may
+  enter on the grant's `scope_idx`, bounded by that scope's rows. The
+  repo-scoped bound stays small only while nothing writes `owning_repo_id`.
+  `live_objects_read_plans_live_test.go` (`enrichment_keys_max`,
   `repo_binding_max`, `repo_binding_max_all`) and the shape tests in
   `resources_sql_test.go` pin this; do not drop the fence.
 - Kinds with no graph label (ConfigMap, HPA, NetworkPolicy, PDB, PV) return
