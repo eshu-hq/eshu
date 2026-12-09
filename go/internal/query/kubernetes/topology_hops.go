@@ -199,10 +199,17 @@ func join(parts ...[]topologyHop) []topologyHop {
 	return out
 }
 
+// edgeResolution projects the resolution each edge writer stamps: topology
+// and bridge edges set resolution_method, RUNS_IMAGE sets resolution_mode
+// (edge/writer/kubernetes_correlation.go), and SECRETS_IAM_USES_SERVICE_ACCOUNT
+// sets only confidence, which is "exact" because the secrets IAM reducer
+// projects exact chains only (cloud/aws/iam/secrets_graph_writer.go).
+const edgeResolution = "coalesce(rl.resolution_method, rl.resolution_mode, rl.confidence, '')"
+
 // hopCypher renders one hop as a bounded, uid-anchored statement. The
 // anchor label and pattern come from the closed tables above.
 func hopCypher(anchorLabel string, h topologyHop) string {
-	evidence, resolution := "rl.evidence_source", "rl.resolution_method"
+	evidence, resolution := "rl.evidence_source", edgeResolution
 	if h.resolution != "" {
 		evidence, resolution = "'graph_property_match'", "'"+h.resolution+"'"
 	}

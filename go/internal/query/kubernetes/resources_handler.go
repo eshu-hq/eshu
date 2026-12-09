@@ -104,9 +104,10 @@ func parseResourceMatch(r *http.Request) (ResourceMatch, error) {
 	return m, m.validate()
 }
 
-// bindRepo resolves the graph repo binding when repo_id is set. ok=false
+// bindRepo resolves the graph repo binding when repo_id is set; a failure
+// writes failedMessage, the calling route's own failure text. ok=false
 // means a response was written.
-func (h *Handler) bindRepo(w http.ResponseWriter, r *http.Request, m *ResourceMatch, capability string) (truncated, ok bool) {
+func (h *Handler) bindRepo(w http.ResponseWriter, r *http.Request, m *ResourceMatch, capability, failedMessage string) (truncated, ok bool) {
 	if m.RepoID == "" {
 		return false, true
 	}
@@ -120,7 +121,7 @@ func (h *Handler) bindRepo(w http.ResponseWriter, r *http.Request, m *ResourceMa
 		if querycontract.WriteGraphReadError(w, r, err, capability) {
 			return false, false
 		}
-		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, listResourcesFailedMessage)
+		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, failedMessage)
 		return false, false
 	}
 	m.RepoObjectKeys = binding.Keys
@@ -155,7 +156,7 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 		"resolved from the kubernetes_live_objects_current live object read model in browse keyset order")
 	rows := []ResourceRow{}
 	if !grant.empty() {
-		bindingTruncated, ok := h.bindRepo(w, r, &match, ResourcesCapability)
+		bindingTruncated, ok := h.bindRepo(w, r, &match, ResourcesCapability, listResourcesFailedMessage)
 		if !ok {
 			return
 		}
@@ -219,7 +220,7 @@ func (h *Handler) summarizeResources(w http.ResponseWriter, r *http.Request) {
 		envelope = querycontract.BuildTruthEnvelope(h.profile(), ResourceSummaryCapability, querycontract.TruthBasisNoBackendRead,
 			"scoped token grants authorize no scopes; kubernetes resource counts are empty")
 	} else {
-		bindingTruncated, ok := h.bindRepo(w, r, &match, ResourceSummaryCapability)
+		bindingTruncated, ok := h.bindRepo(w, r, &match, ResourceSummaryCapability, summaryResourcesFailedMessage)
 		if !ok {
 			return
 		}

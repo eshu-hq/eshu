@@ -6,6 +6,7 @@ package kubernetes
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -223,5 +224,22 @@ func TestSummarizeResourcesGroupByAllowlistAndFreshness(t *testing.T) {
 	_, body = serve(t, &Handler{LiveObjects: store}, "/api/v0/kubernetes/resources/summary?limit=5&group_by=kind", nil)
 	if state := body["truth"].(map[string]any)["freshness"].(map[string]any)["state"]; state != "unavailable" {
 		t.Fatalf("empty summary freshness = %v", state)
+	}
+}
+
+// TestRepoBindingFailureNamesTheFailingRoute pins that a repo_id binding
+// failure on the summary route reports the summary failure, not the list
+// failure, so an operator reading the 500 body knows which read failed.
+func TestRepoBindingFailureNamesTheFailingRoute(t *testing.T) {
+	t.Parallel()
+	for target, want := range map[string]string{
+		"/api/v0/kubernetes/resources?limit=5&repo_id=repo-1":                       listResourcesFailedMessage,
+		"/api/v0/kubernetes/resources/summary?limit=5&group_by=kind&repo_id=repo-1": summaryResourcesFailedMessage,
+	} {
+		h := &Handler{LiveObjects: &fakeLiveObjectStore{}, RepoBinder: errRepoBinder{err: errors.New("graph read failed")}}
+		w, _ := serve(t, h, target, nil)
+		if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), want) {
+			t.Errorf("%s: status=%d body=%s, want 500 naming %q", target, w.Code, w.Body.String(), want)
+		}
 	}
 }

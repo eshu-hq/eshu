@@ -307,7 +307,13 @@ func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := map[string]any{"start": startInfo, "paths": paths, "count": len(paths), "limit": limit, "truncated": truncated}
 	if start != nil {
-		h.attachLiveKubernetes(r.Context(), resp, append([]string{start.Label}, start.Labels...), start.ID)
+		// The bridge target bindings seek {uid: $uid}; prefer the start's uid
+		// and fall back to id, which the cloud writers set equal to uid.
+		liveUID := start.UID
+		if liveUID == "" {
+			liveUID = start.ID
+		}
+		h.attachLiveKubernetes(r.Context(), resp, append([]string{start.Label}, start.Labels...), liveUID)
 		if revErr := reverse.AttachReverseTraceProvenance(r.Context(), h.Neo4j, checker, access, start, limit, resp, &paths); revErr != nil {
 			if tracing.WriteGraphReadError(w, r, revErr, "platform_impact.resource_to_code") {
 				return

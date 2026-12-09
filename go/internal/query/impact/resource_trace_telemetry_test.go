@@ -330,3 +330,33 @@ func TestTraceResourceToCodeAttachesLiveKubernetesAndSurvivesReadFailure(t *test
 		})
 	}
 }
+
+// TestTraceResourceToCodeBindsLiveKubernetesOnStartUID pins that the live
+// binding seeks the start's uid, the key every bridge target binding
+// statement matches ({uid: $uid}); a start whose id differs from its uid
+// would otherwise bind nothing.
+func TestTraceResourceToCodeBindsLiveKubernetesOnStartUID(t *testing.T) {
+	t.Parallel()
+	var label, uid string
+	handler := &Handler{
+		Profile:        querycontract.ProfileLocalAuthoritative,
+		LiveKubernetes: impactLiveEnricher(&label, &uid, nil),
+		Neo4j: graph.FakeGraphReaderWithSingle{
+			RunSingleFn: func(context.Context, string, map[string]any) (map[string]any, error) {
+				return map[string]any{"label": "CloudResource", "id": "resource:alb", "uid": "uid-alb", "name": "alb", "labels": []any{"CloudResource"}}, nil
+			},
+			RunFn: func(context.Context, string, map[string]any) ([]map[string]any, error) { return nil, nil },
+		},
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/impact/trace-resource-to-code",
+		bytes.NewBufferString(`{"start":"resource:alb","max_depth":4,"limit":10}`))
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	handler.traceResourceToCode(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body.String())
+	}
+	if label != "CloudResource" || uid != "uid-alb" {
+		t.Fatalf("target binding (%q, %q), want the start uid uid-alb", label, uid)
+	}
+}

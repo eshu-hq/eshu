@@ -195,3 +195,26 @@ func TestNewGraphReadersNilWithoutGraph(t *testing.T) {
 		t.Fatal("readers with a graph are nil")
 	}
 }
+
+// TestTopologyEdgeHopsProjectEveryWriterResolutionProperty pins that an
+// edge hop reports the resolution its writer actually stamps: topology and
+// bridge edges set resolution_method, RUNS_IMAGE sets resolution_mode
+// (edge/writer/kubernetes_correlation.go), and
+// SECRETS_IAM_USES_SERVICE_ACCOUNT sets only confidence
+// (cloud/aws/iam/secrets_graph_writer.go). Reading resolution_method alone
+// returned null for the last two.
+func TestTopologyEdgeHopsProjectEveryWriterResolutionProperty(t *testing.T) {
+	t.Parallel()
+	const want = "coalesce(rl.resolution_method, rl.resolution_mode, rl.confidence, '') AS resolution_method"
+	for label, hops := range topologyHops {
+		for i, h := range hops {
+			stmt := TopologyCypherFor(label)[i]
+			if h.resolution != "" {
+				continue
+			}
+			if !strings.Contains(stmt, want) {
+				t.Errorf("%s %v does not project every resolution property:\n%s", label, h.path, stmt)
+			}
+		}
+	}
+}
