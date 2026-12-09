@@ -3,7 +3,7 @@
 
 // Package detect holds the hardcoded-secret detector that
 // content_file_secret_lines is derived from (the eshu_secret_line_findings
-// function of migrations 235 and 471, #8833, #12420, over the table and
+// function of migrations 235 and 472, #8833, #12420, over the table and
 // triggers of migration 138), as Go values both the query layer and the
 // content-store redactors bind to.
 //

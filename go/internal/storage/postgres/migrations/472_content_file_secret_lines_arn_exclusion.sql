@@ -7,7 +7,7 @@
 -- Replaces eshu_secret_line_findings from migration 235 (which is never edited)
 -- and moves content_file_secret_lines_state to not_built in the same
 -- transaction so the reducer's secret/lines repair rebuilds the side table
--- under policy_version 471.
+-- under policy_version 472.
 --
 -- AWS Secrets Manager and KMS ARNs (arn:aws:secretsmanager:... and
 -- arn:aws:kms:..., including alternate partitions such as aws-us-gov/aws-cn,
@@ -77,11 +77,11 @@ $fn$;
 UPDATE content_file_secret_lines_state
 SET state = 'not_built',
     epoch = epoch + 1,
-    policy_version = 471,
+    policy_version = 472,
     build_started_at = NULL,
     build_completed_at = NULL,
     failed_at = NULL,
     failure_class = '',
     updated_at = clock_timestamp()
 WHERE singleton = TRUE
-  AND policy_version < 471;
+  AND policy_version < 472;

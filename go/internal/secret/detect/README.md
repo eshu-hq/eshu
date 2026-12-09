@@ -13,7 +13,7 @@ Go source of truth for the hardcoded-secret detector behind
 ## Contract
 
 - `SQLPattern` is the case-insensitive Postgres ARE pattern of migrations 235
-  and 471 (#8833, #12420). It concatenates the key-prefix, value, shape,
+  and 472 (#8833, #12420). It concatenates the key-prefix, value, shape,
   URL-userinfo, and HCL block-opener parts, so the RE2 forms here cannot drift
   from it.
 - `AWSARNReferencePattern` is the case-insensitive Postgres ARE / Go RE2

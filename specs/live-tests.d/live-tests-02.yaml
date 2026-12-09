@@ -7,7 +7,7 @@ tests:
   - file: go/internal/query/content_reader_coverage_summary_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#12420 disposable PostgreSQL proof of migration 472 (repository_content_coverage_summaries): ContentWriter.Write population, O(1) PK Index Scan EXPLAIN (ANALYZE, BUFFERS), reindex refresh, ON CONFLICT DO NOTHING cold write-through, zero-count repo skip, and RetirementPurger.PurgeRetired cleanup; runs in postgres-scheduled disposable_query group"
+    reason: "#12420 disposable PostgreSQL proof of migration 473 (repository_content_coverage_summaries): ContentWriter.Write population, O(1) PK Index Scan EXPLAIN (ANALYZE, BUFFERS), reindex refresh, ON CONFLICT DO NOTHING cold write-through, zero-count repo skip, and RetirementPurger.PurgeRetired cleanup; runs in postgres-scheduled disposable_query group"
     runner: postgres-scheduled
   - file: go/internal/query/content_reader_entity_search_plan_live_test.go
     tag: ~

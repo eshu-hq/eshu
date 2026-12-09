@@ -52,13 +52,13 @@ func secretLinesFunctionIsCaseSensitive(t *testing.T, ctx context.Context, db *s
 func TestSecretLinesPolicyMigrationFlipsReadinessOnceLive(t *testing.T) {
 	ctx, db := openSecretLinesDatabase(t)
 	m235 := secretLinesMigrationSQLByName(t, "content_file_secret_lines_marker_policy")
-	m471 := secretLinesMigrationSQLByName(t, "content_file_secret_lines_arn_exclusion")
+	m472 := secretLinesMigrationSQLByName(t, "content_file_secret_lines_arn_exclusion")
 
 	// A fresh bootstrap: 138 seeds ready at epoch 1, 234 adds the column at
 	// 138, 235 replaces the function and flips readiness to epoch 2 / policy 235,
-	// and 471 replaces the function with ARN exclusion and flips to epoch 3 / policy 471.
-	if got := readSecretLinesPolicyState(t, ctx, db); got != (secretLinesPolicyState{"not_built", 3, 471}) {
-		t.Fatalf("after bootstrap state = %+v, want not_built epoch 3 policy_version 471", got)
+	// and 472 replaces the function with ARN exclusion and flips to epoch 3 / policy 472.
+	if got := readSecretLinesPolicyState(t, ctx, db); got != (secretLinesPolicyState{"not_built", 3, 472}) {
+		t.Fatalf("after bootstrap state = %+v, want not_built epoch 3 policy_version 472", got)
 	}
 	if !secretLinesFunctionIsCaseSensitive(t, ctx, db) {
 		t.Fatal("eshu_secret_line_findings does not match the marker arm with ~")
@@ -70,7 +70,7 @@ func TestSecretLinesPolicyMigrationFlipsReadinessOnceLive(t *testing.T) {
 	if kind != "api_token" {
 		t.Fatalf("a lower-case marker spelling classified as %q, want api_token (its key arm)", kind)
 	}
-	// Migration 471 (#12420): AWS Secrets Manager and KMS ARN references
+	// Migration 472 (#12420): AWS Secrets Manager and KMS ARN references
 	// produce no finding while a real secret on the same line stays flagged,
 	// matching Go detect.Finding for exact engine parity.
 	for _, tc := range []struct {
@@ -104,17 +104,17 @@ func TestSecretLinesPolicyMigrationFlipsReadinessOnceLive(t *testing.T) {
 		}
 	}
 
-	// The local supervisor re-applies every migration at each start: 235 and 471
-	// must change nothing on a second apply once policy_version is 471.
-	if _, err := db.ExecContext(ctx, m471); err != nil {
-		t.Fatalf("re-apply 471: %v", err)
+	// The local supervisor re-applies every migration at each start: 235 and 472
+	// must change nothing on a second apply once policy_version is 472.
+	if _, err := db.ExecContext(ctx, m472); err != nil {
+		t.Fatalf("re-apply 472: %v", err)
 	}
-	if got := readSecretLinesPolicyState(t, ctx, db); got != (secretLinesPolicyState{"not_built", 3, 471}) {
-		t.Fatalf("after re-apply 471 state = %+v, want it unchanged", got)
+	if got := readSecretLinesPolicyState(t, ctx, db); got != (secretLinesPolicyState{"not_built", 3, 472}) {
+		t.Fatalf("after re-apply 472 state = %+v, want it unchanged", got)
 	}
 
 	// An upgrade from each prior state of a 138-era database gains one epoch
-	// and lands on not_built under policy 235, then upgrades cleanly to 471.
+	// and lands on not_built under policy 235, then upgrades cleanly to 472.
 	for _, prior := range []string{"ready", "building", "failed"} {
 		if _, err := db.ExecContext(ctx, `UPDATE content_file_secret_lines_state SET state = $1, epoch = 10, policy_version = 138 WHERE singleton`, prior); err != nil {
 			t.Fatal(err)
@@ -125,11 +125,11 @@ func TestSecretLinesPolicyMigrationFlipsReadinessOnceLive(t *testing.T) {
 		if got := readSecretLinesPolicyState(t, ctx, db); got != (secretLinesPolicyState{"not_built", 11, 235}) {
 			t.Fatalf("apply 235 over %s: state = %+v, want not_built epoch 11 policy_version 235", prior, got)
 		}
-		if _, err := db.ExecContext(ctx, m471); err != nil {
-			t.Fatalf("apply 471 over %s: %v", prior, err)
+		if _, err := db.ExecContext(ctx, m472); err != nil {
+			t.Fatalf("apply 472 over %s: %v", prior, err)
 		}
-		if got := readSecretLinesPolicyState(t, ctx, db); got != (secretLinesPolicyState{"not_built", 12, 471}) {
-			t.Fatalf("apply 471 over %s: state = %+v, want not_built epoch 12 policy_version 471", prior, got)
+		if got := readSecretLinesPolicyState(t, ctx, db); got != (secretLinesPolicyState{"not_built", 12, 472}) {
+			t.Fatalf("apply 472 over %s: state = %+v, want not_built epoch 12 policy_version 472", prior, got)
 		}
 	}
 }

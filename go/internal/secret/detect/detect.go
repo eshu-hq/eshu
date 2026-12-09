@@ -34,7 +34,7 @@ const (
 	blockOpenerPattern = `(password|passwd|pwd|api[_-]?key|apikey|token|secret|credential)s?[[:space:]]*=[[:space:]]*[{][ \t]*\r?(\n|$)`
 )
 
-// SQLPattern is the case-insensitive Postgres ARE pattern migration 235/471 applies
+// SQLPattern is the case-insensitive Postgres ARE pattern migration 235/472 applies
 // in eshu_secret_line_findings (file prefilter, raw line prefilter, and ARN-sanitized
 // line filter), each time OR'd with a MarkerPrefix substring test. The query package's
 // hardcodedSecretSQLPattern is this constant.
@@ -56,7 +56,7 @@ const arnKeyPrefixPattern = `((password|passwd|pwd|api[_-]?key|apikey|token|secr
 // them before scanning prevents ":secret:<name>" inside the ARN and
 // assignments such as SecretArn, api_key, or KmsKeySecret from producing false
 // positives or shadowing the kind of any real hardcoded secret on the same
-// line (#12420, migration 471).
+// line (#12420, migration 472).
 const AWSARNReferencePattern = arnKeyPrefixPattern + `arn:(aws(-[a-z0-9-]+)?|\$\{[A-Za-z0-9_.:-]+\}):(secretsmanager|kms):([a-z0-9*-]*|\$\{[A-Za-z0-9_.:-]+\}):([0-9*]*|\$\{[A-Za-z0-9_.:-]+\}):(secret|key|alias)[:/][A-Za-z0-9_./+=:@*-]*`
 
 // BlockOpenerPattern is the HCL block-opener part of SQLPattern. A line that
@@ -174,7 +174,7 @@ func Kinds() []string {
 	return kinds
 }
 
-// Finding returns the finding kind migration 471 stores for one line, or ""
+// Finding returns the finding kind migration 472 stores for one line, or ""
 // when the line is no finding: after neutralizing AWS Secrets Manager / KMS
 // ARN references, the line gate (a MarkerPrefix substring or an SQLPattern
 // match on the sanitized line) must pass and the CASE must name a kind.
@@ -186,7 +186,7 @@ func Finding(line string) string {
 	return classifyScanLine(scanLine)
 }
 
-// Classify returns the finding kind migration 471 gives one line, or "" when no
+// Classify returns the finding kind migration 472 gives one line, or "" when no
 // arm matches. It neutralizes AWS Secrets Manager and KMS ARN references (and
 // any immediately-preceding credential-named key assignment) before running
 // the CASE arms so ":secret:" inside an ARN or the ARN's own key cannot

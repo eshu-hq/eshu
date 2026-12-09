@@ -43,7 +43,7 @@ func TestHardcodedSecretDetectPackageIsBoundToMigration(t *testing.T) {
 		detectArms(),
 	)
 	if err != nil {
-		t.Fatalf("detect package is not bound to migration 471: %v", err)
+		t.Fatalf("detect package is not bound to migration 472: %v", err)
 	}
 }
 

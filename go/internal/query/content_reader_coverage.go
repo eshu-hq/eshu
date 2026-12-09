@@ -18,7 +18,7 @@ import (
 )
 
 // repositoryCoverageSummarySQL is the O(1) primary-key lookup against the
-// pre-computed per-repository coverage rollup table (migration 472, #12420).
+// pre-computed per-repository coverage rollup table (migration 473, #12420).
 const repositoryCoverageSummarySQL = `
 		SELECT
 			file_count,
