@@ -75,14 +75,14 @@ func ResourceTools() []toolcontract.ToolDefinition {
 		},
 		{
 			Name:        "count_cloud_resources",
-			Description: "Return grouped counts of cloud provider resources via GET /api/v0/cloud/resources/summary without paging individual rows. Supports group_by in {resource_type (default), account_id, region, management_origin} and optional filters provider, resource_type, region, account_id, service_kind, state, management_origin, owning_repo_id, and q.",
+			Description: "Return grouped counts of cloud provider resources via GET /api/v0/cloud/resources/summary without paging individual rows. Supports group_by in {resource_type (default), provider, account_id, region, management_origin} and optional filters provider, resource_type, region, account_id, service_kind, state, management_origin, owning_repo_id, and q.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
 					"group_by": map[string]any{
 						"type":        "string",
-						"description": "Grouping dimension: resource_type (default), account_id, region, or management_origin.",
-						"enum":        []string{"resource_type", "account_id", "region", "management_origin"},
+						"description": "Grouping dimension: resource_type (default), provider, account_id, region, or management_origin.",
+						"enum":        []string{"resource_type", "provider", "account_id", "region", "management_origin"},
 						"default":     "resource_type",
 					},
 					"provider": map[string]any{

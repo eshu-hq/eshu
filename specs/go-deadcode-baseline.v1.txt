@@ -2794,7 +2794,7 @@ internal/storage/postgres/ingestion_advisory_authority.go:47:6: unreachable func
 internal/storage/postgres/ingestion_advisory_authority.go:63:43: unreachable func: ProtectedPublicAdvisoryAuthority.StagePublicAdvisoryGeneration
 internal/storage/postgres/ingestion_advisory_authority.go:85:43: unreachable func: ProtectedPublicAdvisoryAuthority.RecordAcceptedPublicAdvisoryFacts
 internal/storage/postgres/ingestion_backfill_seam_targeted.go:165:6: unreachable func: TargetedMaintenanceReasons
-internal/storage/postgres/ingestion_producer_activation.go:178:6: unreachable func: SettleProducerActivations
+internal/storage/postgres/ingestion_producer_activation.go:184:6: unreachable func: SettleProducerActivations
 internal/storage/postgres/ingestion_reopen_correlation.go:282:6: unreachable func: listDeployableUnitReopenCandidates
 internal/storage/postgres/ingestion_reopen_owed_sql.go:26:6: unreachable func: DeferredMaintenanceReopenOwedSchemaSQL
 internal/storage/postgres/multi_cloud_runtime_drift_findings.go:84:6: unreachable func: NewMultiCloudRuntimeDriftFindingStore

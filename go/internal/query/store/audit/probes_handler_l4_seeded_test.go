@@ -151,7 +151,7 @@ func TestCloudResourceListPinAttributesEveryKind(t *testing.T) {
 	wantSQL := []string{audit.StoreFactRecordsCollector, audit.StoreFactRecordsReducer, audit.ReadTablePrefix + "graph_node_owner"}
 	for _, r := range registeredRunsFor(t, withScopedGrants(cloudResourceListHandlerProbes())) {
 		p := r.probe
-		hasOwningRepo := strings.Contains(p.variant, "extended filters")
+		hasOwningRepo := strings.Contains(p.variant, "extended filters") || strings.Contains(p.variant, "owning_repo_id")
 		scopeIDsOnly := strings.HasSuffix(p.variant, ", scoped grant, scope ids only")
 		if hasOwningRepo && scopeIDsOnly {
 			if len(r.graphReads) != 0 || len(r.statements) != 0 {
@@ -172,8 +172,12 @@ func TestCloudResourceListPinAttributesEveryKind(t *testing.T) {
 		if len(r.statements) == 0 {
 			t.Fatalf("%s issued no read", p.variant)
 		}
+		// Origin-aware summary and origin-filtered list queries (#12419) explicitly
+		// join reducer_cloud_resource_identity and terraform_state_resource in SQL,
+		// so they resolve both fact_records tokens even without kindFreeReads pins.
+		explicitOriginKinds := strings.Contains(p.variant, "management_origin") || strings.Contains(p.variant, "extended filters")
 		unpinned := audit.ClassifyWithKindFreeReads(nil, r.statements...)
-		if !hasNoKindReason(unpinned) {
+		if !explicitOriginKinds && !hasNoKindReason(unpinned) {
 			t.Errorf("RED %s: the unpinned list read resolved: stores %v", p.variant, storeSet(unpinned))
 		}
 		used := audit.Union(classifyStatements(r.statements...), audit.ClassifyGraph(r.graphReads...))

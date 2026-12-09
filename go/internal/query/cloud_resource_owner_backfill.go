@@ -263,8 +263,8 @@ func (s *PostgresCloudResourceListStore) loadCloudResourceRepoMatches(
 
 	var optPreds []string
 	if provider != "" {
-		pArg := bind(provider)
-		optPreds = append(optPreds, "AND (NULLIF(BTRIM(fact.payload->>'provider'), '') IS NULL OR fact.payload->>'provider' = "+pArg+" OR fact.collector_kind = "+pArg+")")
+		pArg := bind(cloudResourceProviderCollectorKinds(provider))
+		optPreds = append(optPreds, "AND (NULLIF(BTRIM(fact.payload->>'provider'), '') IS NULL OR fact.payload->>'provider' = ANY("+pArg+"::text[]) OR fact.collector_kind = ANY("+pArg+"::text[]))")
 	}
 	if resourceType != "" {
 		rtArg := bind(resourceType)
@@ -276,13 +276,15 @@ func (s *PostgresCloudResourceListStore) loadCloudResourceRepoMatches(
 	}
 	optSQL := strings.Join(optPreds, " ")
 
-	q := `SELECT DISTINCT COALESCE(NULLIF(BTRIM(fact.payload->>'cloud_resource_uid'), ''), '') AS uid, ''::text AS arn
+	q := `SELECT DISTINCT COALESCE(NULLIF(BTRIM(fact.payload->>'cloud_resource_uid'), ''), '') AS uid,
+       COALESCE(` + cloudResourceIdentityRawIdentityExpr("fact.") + `, '') AS arn
 ` + cloudResourceActiveFactJoinAs("fact") + `
 WHERE fact.fact_kind = 'reducer_cloud_resource_identity'
   AND (fact.payload->>'owning_repo_id' = ` + repoArg + ` OR fact.payload->>'config_repo_id' = ` + repoArg + `)
   ` + cloudResourceActiveFactWhereAs("fact") + auth + ` ` + optSQL + `
 UNION ALL
-SELECT COALESCE(NULLIF(BTRIM(fact.payload->>'cloud_resource_uid'), ''), ''), COALESCE(NULLIF(BTRIM(fact.payload->>'arn'), ''), '')
+SELECT COALESCE(NULLIF(BTRIM(fact.payload->>'cloud_resource_uid'), ''), ''),
+       COALESCE(NULLIF(BTRIM(fact.payload->>'arn'), ''), ` + cloudResourceIdentityRawIdentityExpr("fact.") + `, '')
 FROM ingestion_scopes AS scope
 JOIN scope_generations AS generation ON generation.scope_id = scope.scope_id AND generation.generation_id = scope.active_generation_id AND generation.status = 'active'
 JOIN fact_records AS fact ON fact.scope_id = scope.scope_id AND fact.generation_id = scope.active_generation_id
@@ -297,10 +299,10 @@ WHERE fact.fact_kind IN ('reducer_aws_cloud_runtime_drift_finding', 'reducer_mul
     )
   )` + auth + `
 UNION ALL
-SELECT ''::text, COALESCE(NULLIF(BTRIM(fact.payload->'attributes'->>'arn'), ''), '')
+SELECT ''::text, COALESCE(` + cloudResourceTFStateIdentityExpr("fact") + `, '')
 ` + cloudResourceActiveFactJoinAs("fact") + `
 WHERE fact.fact_kind = 'terraform_state_resource'
-  AND COALESCE(NULLIF(BTRIM(fact.payload->'attributes'->>'arn'), ''), '') <> ''
+  AND (` + cloudResourceTFStateIdentityExpr("fact") + `) IS NOT NULL
   AND COALESCE(NULLIF(BTRIM(fact.payload->>'config_repo_id'), ''), NULLIF(BTRIM(fact.payload->>'repo_id'), ''), '') = ` + repoArg + `
   ` + cloudResourceActiveFactWhereAs("fact") + auth
 
@@ -415,14 +417,15 @@ ORDER BY fact.scope_id, fact.observed_at DESC, fact.fact_id DESC`
 		return nil, nil
 	}
 	arnRows, err := s.db.QueryContext(ctx, `
-SELECT DISTINCT BTRIM(fact.payload->'attributes'->>'arn')
+SELECT DISTINCT `+cloudResourceTFStateIdentityExpr("fact")+`
 FROM ingestion_scopes AS scope
 JOIN scope_generations AS generation ON generation.scope_id = scope.scope_id AND generation.generation_id = scope.active_generation_id AND generation.status = 'active'
 JOIN fact_records AS fact ON fact.scope_id = scope.scope_id AND fact.generation_id = scope.active_generation_id
 WHERE fact.fact_kind = 'terraform_state_resource'
   AND fact.scope_id = ANY($1::text[])
   AND fact.is_tombstone = FALSE
-  AND btrim(COALESCE(fact.payload->'attributes'->>'arn', '')) <> ''`, ownedScopes)
+  AND COALESCE(NULLIF(btrim(fact.payload->>'mode'), ''), 'managed') = 'managed'
+  AND (`+cloudResourceTFStateIdentityExpr("fact")+`) IS NOT NULL`, ownedScopes)
 	if err != nil {
 		return nil, fmt.Errorf("select owned state resource arns: %w", err)
 	}
@@ -437,4 +440,25 @@ WHERE fact.fact_kind = 'terraform_state_resource'
 		arns = append(arns, arn)
 	}
 	return arns, arnRows.Err()
+}
+
+func allowsOwningRepoID(allScopes bool, allowedRepositoryIDs []string, repoID string) bool {
+	if repoID == "" {
+		return false
+	}
+	if allScopes {
+		return true
+	}
+	return slices.Contains(allowedRepositoryIDs, repoID)
+}
+
+func canonicalRepoFromDriftScope(scopeID string) string {
+	if repoID := querycontract.CanonicalRepositoryIDForScopeID(scopeID); repoID != "" {
+		return repoID
+	}
+	trimmed := strings.TrimSpace(scopeID)
+	if strings.HasPrefix(trimmed, "repository:") {
+		return trimmed
+	}
+	return ""
 }

@@ -266,7 +266,7 @@ another page exists.
 
 `GET /api/v0/cloud/resources/summary` returns tenant-grant-enforced grouped
 counts over the same owner ledger and active facts, accepting `group_by`
-(`resource_type` default, `account_id`, `region`, or `management_origin`), the
+(`resource_type` default, `provider`, `account_id`, `region`, or `management_origin`), the
 same optional filters as `/api/v0/cloud/resources`, and `limit` (1-500, default
 100). Responses return `group_by`, `total`, `groups` (`[{key, count}]` ordered
 by count descending then key ascending), `count`, `limit`, `truncated`, and

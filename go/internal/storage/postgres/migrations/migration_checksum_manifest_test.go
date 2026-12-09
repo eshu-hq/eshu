@@ -779,6 +779,12 @@ var migrationShippedChecksums = map[string]string{
 	"465_cloudflare_cross_scope_completion_producers.sql":    "a3d40c38ee1080a23ae43c4317c118c5c9605bb718f834d65088e7c1e57dc557",
 	// #12230: kubernetes_live_objects_current live Kubernetes object read model.
 	"466_kubernetes_live_objects_current.sql": "f04cff98e7a85bbc4711fb367fcbcfa044b457b79fa24233d8b55caefeea5266",
+	// #12419: concurrent partial indexes for set-based cloud resource summary,
+	// management_origin filtering, and raw_identity/ARN keyspace bridging.
+	"467_graph_node_owner_cloud_resource_raw_identity_idx.sql":    "4469a962cbce2067973f6b4537d3dbda60851fe22a5026eef1586ef463f3a311",
+	"468_fact_records_cloud_resource_identity_origin_raw_idx.sql": "fc645ca7c2d59149b9a92badb2b6fe87ed0d6a28b1dbbdfe8d8332ab9e536e23",
+	"469_fact_records_cloud_resource_identity_raw_idx.sql":        "3e2fa60e545168143ab08002b1177e91a096714bfbe6c73d62db0725395a1c23",
+	"470_graph_node_owner_cloud_resource_managed_origin_idx.sql":  "2f4e17949bfd39190064a90b3219dde79309f3a5d2c1f3fa475cafaeb3aec17c",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

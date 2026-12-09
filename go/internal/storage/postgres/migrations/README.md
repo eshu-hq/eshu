@@ -477,6 +477,8 @@ Migration `462_dns_records_current_cloudflare_provider.sql` (#12303) widens the 
 
 Migration `466_kubernetes_live_objects_current.sql` (#12230) creates `kubernetes_live_objects_current`, the current-state read model for live Kubernetes objects keyed by `(cluster_id, object_id)` with `scope_id` referencing `ingestion_scopes ON DELETE CASCADE` (retirement census disposition phase 3). It adds B-tree browse, scope/prune, and kind/name indexes, partial indexes on `service_account`, `node_name`, `owning_repo_id`, `workload_id`, and `argocd_app`, and GIN indexes on `labels` (`jsonb_path_ops`), `image_refs`, `hostnames`, and `lb_hostnames`. No column holds Secret or ConfigMap values or annotations (`../kubernetes/README.md`).
 
+Migrations `467_graph_node_owner_cloud_resource_raw_identity_idx.sql`, `468_fact_records_cloud_resource_identity_origin_raw_idx.sql`, `469_fact_records_cloud_resource_identity_raw_idx.sql`, and `470_graph_node_owner_cloud_resource_managed_origin_idx.sql` (#12419) add four concurrent partial expression indexes supporting set-based cloud resource summary, `management_origin` filtering, `owning_repo_id` bridging, and keyspace bridging (`payloadcore.CloudResourceUID` in `graph_node_owner` vs `cloudinventory.ResolveProviderIdentity` in `reducer_cloud_resource_identity`) with Azure `/subscriptions/...` case-folding: `467` indexes normalized owner raw identity (`arn` / `resource_id`), `468` sparsely indexes `(management_origin, raw_identity)` for managed (`'applied'`, `'declared'`) identity rows only, `469` indexes normalized `raw_identity` for enrichment and observed-origin probes, and `470` sparsely indexes `(management_origin, uid)` on `graph_node_owner` for `'applied'` / `'declared'` rows.
+
 ## Verification
 
 ```bash

@@ -50,7 +50,7 @@ func TestBuildCloudResourceIdentityListQueryAppliesAuthorizationBeforeLimit(t *t
 	if authAt < 0 || outerLimitAt < 0 || authAt > outerLimitAt {
 		t.Fatalf("authorization must precede outer page bound:\n%s", query)
 	}
-	if got, want := len(args), 9; got != want {
+	if got, want := len(args), 8; got != want {
 		t.Fatalf("args len = %d, want %d: %#v", got, want, args)
 	}
 }

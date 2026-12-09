@@ -187,7 +187,8 @@ INSERT INTO fact_records (
 
 	store := NewPostgresCloudResourceListStore(db)
 
-	// 1. F3.1: ?management_origin=observed must EXCLUDE uid-live-01-ec2 (overridden to applied)
+	// 1. F3.1 + #12419: ?management_origin=observed must EXCLUDE uid-live-01-ec2 (overridden to applied)
+	// and uid-live-02-s3-owned (upgraded to applied via active terraform_state_resource ARN match).
 	observedRows, err := store.ListCloudResourceIdentities(ctx, CloudResourceListPageFilter{
 		ManagementOrigin: "observed",
 		Limit:            50,
@@ -197,15 +198,15 @@ INSERT INTO fact_records (
 		t.Fatalf("ListCloudResourceIdentities(observed): %v", err)
 	}
 	for _, r := range observedRows {
-		if r.UID == uidEC2Overridden {
-			t.Fatalf("overridden resource %q leaked into ?management_origin=observed results", uidEC2Overridden)
+		if r.UID == uidEC2Overridden || r.UID == uidS3StateOwned {
+			t.Fatalf("applied resource %q leaked into ?management_origin=observed results", r.UID)
 		}
 	}
-	if len(observedRows) != 3 {
-		t.Fatalf("observedRows = %+v, want 3 rows (s3-owned, s3-pure, lambda-short)", observedRows)
+	if len(observedRows) != 2 {
+		t.Fatalf("observedRows = %+v, want 2 rows (s3-pure, lambda-short)", observedRows)
 	}
 
-	// 2. F3.1: ?management_origin=applied must INCLUDE uid-live-01-ec2
+	// 2. F3.1 + #12419: ?management_origin=applied must INCLUDE both uid-live-01-ec2 and uid-live-02-s3-owned.
 	appliedRows, err := store.ListCloudResourceIdentities(ctx, CloudResourceListPageFilter{
 		ManagementOrigin: "applied",
 		Limit:            50,
@@ -214,11 +215,11 @@ INSERT INTO fact_records (
 	if err != nil {
 		t.Fatalf("ListCloudResourceIdentities(applied): %v", err)
 	}
-	if len(appliedRows) != 1 || appliedRows[0].UID != uidEC2Overridden {
-		t.Fatalf("appliedRows = %+v, want [%s]", appliedRows, uidEC2Overridden)
+	if len(appliedRows) != 2 || appliedRows[0].UID != uidEC2Overridden || appliedRows[1].UID != uidS3StateOwned {
+		t.Fatalf("appliedRows = %+v, want [%s, %s]", appliedRows, uidEC2Overridden, uidS3StateOwned)
 	}
 
-	// 3. F3.1 + F4.2: SummarizeCloudResources(group_by=management_origin) reflects override accurately without unnest
+	// 3. F3.1 + F4.2 + #12419: SummarizeCloudResources(group_by=management_origin) reflects identity + tfstate accurately.
 	summaryOrigin, err := store.SummarizeCloudResources(ctx, CloudResourceSummaryFilter{
 		GroupBy:   "management_origin",
 		Limit:     10,
@@ -231,8 +232,8 @@ INSERT INTO fact_records (
 	for _, g := range summaryOrigin.Groups {
 		summaryMap[g.Key] = g.Count
 	}
-	if summaryMap["applied"] != 1 || summaryMap["observed"] != 3 || summaryMap["declared"] != 1 || summaryOrigin.Total != 5 {
-		t.Fatalf("management_origin summary = %+v (total=%d), want applied=1 observed=3 declared=1 total=5", summaryMap, summaryOrigin.Total)
+	if summaryMap["applied"] != 2 || summaryMap["observed"] != 2 || summaryMap["declared"] != 1 || summaryOrigin.Total != 5 {
+		t.Fatalf("management_origin summary = %+v (total=%d), want applied=2 observed=2 declared=1 total=5", summaryMap, summaryOrigin.Total)
 	}
 
 	// 4. F3.2 + F5 + Migration 180 state ARN enrichment:
@@ -255,8 +256,8 @@ INSERT INTO fact_records (
 		t.Fatalf("user_data leaked into attributes: %+v", ec2Enrich.Attributes)
 	}
 	s3Enrich := enriched[uidS3StateOwned]
-	if s3Enrich.TerraformStateAddress != "aws_s3_bucket.assets" || s3Enrich.OwningRepoID != "repository:infra-prod" {
-		t.Fatalf("s3 enrichment = %+v, want owning_repo_id=repository:infra-prod and terraform_state_address=aws_s3_bucket.assets", s3Enrich)
+	if s3Enrich.ManagementOrigin != "applied" || s3Enrich.TerraformStateAddress != "aws_s3_bucket.assets" || s3Enrich.OwningRepoID != "repository:infra-prod" {
+		t.Fatalf("s3 enrichment = %+v, want management_origin=applied, owning_repo_id=repository:infra-prod, terraform_state_address=aws_s3_bucket.assets", s3Enrich)
 	}
 	repoFiltered, err := store.ListCloudResourceIdentities(ctx, CloudResourceListPageFilter{
 		OwningRepoID: "repository:infra-prod",
@@ -400,8 +401,11 @@ FROM generate_series(1, 2000) AS g`); err != nil {
 	insertNamedOwner("uid-live-07-escaped", `100%_lit\val`, "arn:aws:s3:::escaped-live", "src-escaped")
 	const uidARNOnly = "uid-live-08-plain"
 	insertNamedOwner(uidARNOnly, "plain-bucket", "arn:aws:s3:::bucket-arnonly98765", "src-arnonly")
-	if _, err := db.ExecContext(ctx, `ANALYZE fact_records; ANALYZE graph_node_owner;`); err != nil {
-		t.Fatalf("re-analyze live tables: %v", err)
+	if _, err := db.ExecContext(ctx, `VACUUM ANALYZE graph_node_owner`); err != nil {
+		t.Fatalf("vacuum analyze graph_node_owner: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `ANALYZE fact_records`); err != nil {
+		t.Fatalf("re-analyze fact_records: %v", err)
 	}
 
 	// ARN-only rare query must match solely via winning_row->>'arn' in both list and summary.

@@ -6,12 +6,10 @@ package query
 import (
 	"context"
 	"fmt"
-	"slices"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -236,27 +234,6 @@ type cloudResourceEnrichTarget struct {
 	OwnerStateAddress string
 }
 
-func allowsOwningRepoID(allScopes bool, allowedRepositoryIDs []string, repoID string) bool {
-	if repoID == "" {
-		return false
-	}
-	if allScopes {
-		return true
-	}
-	return slices.Contains(allowedRepositoryIDs, repoID)
-}
-
-func canonicalRepoFromDriftScope(scopeID string) string {
-	if repoID := querycontract.CanonicalRepositoryIDForScopeID(scopeID); repoID != "" {
-		return repoID
-	}
-	trimmed := strings.TrimSpace(scopeID)
-	if strings.HasPrefix(trimmed, "repository:") {
-		return trimmed
-	}
-	return ""
-}
-
 func loadCloudResourceEnrichmentTargets(
 	ctx context.Context,
 	queryer db.Queryer,
@@ -266,7 +243,7 @@ func loadCloudResourceEnrichmentTargets(
 SELECT owner.uid,
        COALESCE(owner.winning_row->>'resource_type', ''),
        COALESCE(owner.winning_row->>'source_fact_id', ''),
-       COALESCE(owner.winning_row->>'arn', ''),
+       COALESCE(`+cloudResourceOwnerRawIdentityExpr+`, ''),
        COALESCE(owner.winning_row->>'management_origin', ''),
        COALESCE(owner.winning_row->>'owning_repo_id', ''),
        COALESCE(owner.winning_row->>'terraform_state_address', '')
@@ -402,8 +379,32 @@ func buildCloudResourceEnrichmentARNCTEs(
 			" OR fact.scope_id = ANY(" + scopeArg + "::text[])" +
 			" OR COALESCE(NULLIF(BTRIM(fact.payload->>'config_repo_id'), ''), NULLIF(BTRIM(fact.payload->>'repo_id'), ''), '') = ANY(" + repoArg + "::text[]))"
 	}
+	idRawExpr := cloudResourceIdentityRawIdentityExpr("fact.")
 	ctes := []string{`target_arns AS (
-  SELECT DISTINCT arn FROM unnest(` + arnArg + `::text[]) AS t(arn) WHERE btrim(arn) <> ''
+  SELECT DISTINCT CASE
+           WHEN lower(btrim(arn)) LIKE '/subscriptions/%' THEN lower(btrim(arn))
+           ELSE btrim(arn)
+         END AS arn
+  FROM unnest(` + arnArg + `::text[]) AS t(arn)
+  WHERE btrim(arn) <> ''
+)`, `identity_raw_facts AS (
+  SELECT DISTINCT ON (` + idRawExpr + `)
+         'identity_raw'::text AS row_kind,
+         ` + idRawExpr + ` AS match_key,
+         COALESCE(NULLIF(BTRIM(fact.payload->>'management_origin'), ''), '') AS management_origin,
+         COALESCE(NULLIF(BTRIM(fact.payload->>'owning_repo_id'), ''), '') AS owning_repo_id,
+         COALESCE(NULLIF(BTRIM(fact.payload->>'terraform_state_address'), ''), '') AS terraform_state_address,
+         ''::text AS drift_config_scope_id,
+         ''::text AS state_backend_kind,
+         ''::text AS state_locator_hash,
+         COALESCE(fact.payload->'attributes', '{}'::jsonb) AS attributes
+  ` + cloudResourceActiveFactJoinAs("fact") + `
+  WHERE fact.fact_kind = 'reducer_cloud_resource_identity'
+    AND fact.is_tombstone = FALSE
+    AND btrim(COALESCE(fact.payload->>'raw_identity', '')) <> ''
+    AND ` + idRawExpr + ` = ANY(SELECT arn FROM target_arns)
+    ` + cloudResourceActiveFactWhereAs("fact") + authFor("fact") + `
+  ORDER BY ` + idRawExpr + `, fact.observed_at DESC, fact.fact_id DESC
 )`, `state_matches AS (
   SELECT DISTINCT ON (s.arn)
          'state_match'::text, s.arn, ''::text, s.config_repo_id, s.address, ''::text,
@@ -414,7 +415,10 @@ func buildCloudResourceEnrichmentARNCTEs(
     SELECT target.arn, fact.scope_id, fact.generation_id, fact.observed_at, fact.fact_id,
            COALESCE(NULLIF(BTRIM(fact.payload->>'address'), ''), '') AS address,
            COALESCE(NULLIF(BTRIM(fact.payload->>'config_repo_id'), ''), NULLIF(BTRIM(fact.payload->>'repo_id'), ''), '') AS config_repo_id
-    FROM target_arns AS target
+    FROM (
+      SELECT arn FROM target_arns
+      WHERE NOT (arn LIKE '/subscriptions/%' OR arn LIKE '//%')
+    ) AS target
     CROSS JOIN LATERAL (
       SELECT f.fact_id, f.scope_id, f.generation_id, f.observed_at, f.is_tombstone, f.payload
       FROM fact_records AS f
@@ -425,7 +429,29 @@ func buildCloudResourceEnrichmentARNCTEs(
     ) AS fact
     JOIN ingestion_scopes AS scope ON scope.scope_id = fact.scope_id AND scope.active_generation_id = fact.generation_id
     JOIN scope_generations AS generation ON generation.scope_id = scope.scope_id AND generation.generation_id = fact.generation_id AND generation.status = 'active'
-    WHERE fact.is_tombstone = FALSE` + stateAuth + `
+    WHERE fact.is_tombstone = FALSE
+      AND COALESCE(NULLIF(BTRIM(fact.payload->>'mode'), ''), 'managed') = 'managed'` + stateAuth + `
+    UNION ALL
+    SELECT target.arn, fact.scope_id, fact.generation_id, fact.observed_at, fact.fact_id,
+           COALESCE(NULLIF(BTRIM(fact.payload->>'address'), ''), '') AS address,
+           COALESCE(NULLIF(BTRIM(fact.payload->>'config_repo_id'), ''), NULLIF(BTRIM(fact.payload->>'repo_id'), ''), '') AS config_repo_id
+    FROM (
+      SELECT arn FROM target_arns
+      WHERE arn LIKE '/subscriptions/%' OR arn LIKE '//%'
+    ) AS target
+    CROSS JOIN LATERAL (
+      SELECT f.fact_id, f.scope_id, f.generation_id, f.observed_at, f.is_tombstone, f.payload
+      FROM fact_records AS f
+      WHERE f.fact_kind = 'terraform_state_resource'
+        AND f.is_tombstone = FALSE
+        AND COALESCE(NULLIF(btrim(f.payload->>'mode'), ''), 'managed') = 'managed'
+        AND ` + cloudResourceTFStateMultiCloudPredicate("f") + `
+        AND (` + cloudResourceTFStateIdentityExpr("f") + `) = target.arn
+      OFFSET 0
+    ) AS fact
+    JOIN ingestion_scopes AS scope ON scope.scope_id = fact.scope_id AND scope.active_generation_id = fact.generation_id
+    JOIN scope_generations AS generation ON generation.scope_id = scope.scope_id AND generation.generation_id = fact.generation_id AND generation.status = 'active'
+    WHERE TRUE` + stateAuth + `
   ) AS s
   LEFT JOIN LATERAL (
     SELECT COALESCE(NULLIF(BTRIM(sf.payload->>'backend_kind'), ''), '') AS backend_kind,
@@ -435,7 +461,6 @@ func buildCloudResourceEnrichmentARNCTEs(
       AND sf.fact_kind = 'terraform_state_snapshot' AND sf.is_tombstone = FALSE
     ORDER BY sf.observed_at DESC, sf.fact_id DESC LIMIT 1
   ) AS snap ON TRUE
-  WHERE s.address <> ''
   ORDER BY s.arn, s.observed_at DESC, s.fact_id DESC
 )`, `drift_aws_facts AS (
   SELECT DISTINCT ON (fact.payload->>'arn')
@@ -458,5 +483,5 @@ func buildCloudResourceEnrichmentARNCTEs(
     AND fact.payload->>'arn' = ANY(` + arnArg + `::text[])` + authFor("fact") + `
   ORDER BY fact.payload->>'arn', fact.observed_at DESC, fact.fact_id DESC
 )`}
-	return ctes, []string{"SELECT * FROM state_matches", "SELECT * FROM drift_aws_facts"}
+	return ctes, []string{"SELECT * FROM identity_raw_facts", "SELECT * FROM state_matches", "SELECT * FROM drift_aws_facts"}
 }

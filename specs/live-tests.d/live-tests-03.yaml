@@ -26,6 +26,11 @@ tests:
     class: verified_scheduled
     reason: "#12223 disposable PostgreSQL 18 proof of effective management_origin filtering across list, summary, and enrichment, owning_repo_id and terraform_state_address resolution, scoped tenant isolation, and EXPLAIN (ANALYZE, BUFFERS) index-scan/buffer/latency budgets at 2,000+ rows; runs in PR-triggered postgres-scheduled disposable_query group"
     runner: postgres-scheduled
+  - file: go/internal/query/inventory_origin_summary_12419_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12419 disposable PostgreSQL 18 proof that payloadcore.CloudResourceUID vs cloudinventory.ResolveProviderIdentity keyspace bridging and active terraform_state_resource ARN matching hydrate management_origin=applied in list, enrichment, and summary, count_cloud_resources group_by=provider normalizes aws/gcp/azure/cloudflare, and EXPLAIN (ANALYZE, BUFFERS) stays SubPlan-free and hits migrations 467-470; runs in PR-triggered postgres-scheduled disposable_query group"
+    runner: postgres-scheduled
   - file: go/internal/query/state_resource_browse_live_test.go
     tag: ~
     class: verified_scheduled

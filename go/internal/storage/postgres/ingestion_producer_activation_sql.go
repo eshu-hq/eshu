@@ -293,10 +293,10 @@ var listProducerDependentOCIItemsQuery = deriveQueryAtMarker(
 )
 
 // listProducerDependentDriftItemsQuery is the shipped correlation reopen
-// listing AND the drift linkage + staleness conjuncts. The domain parameter
-// ($1) is always aws_cloud_runtime_drift; $2 is the owed-at bound and $3
-// the owed ARNs. The derivation keeps the shipped replay floor and
-// failed-generation exclusion.
+// listing AND the AWS-ARN state linkage + staleness conjuncts. The domain
+// parameter ($1) is aws_cloud_runtime_drift or cloud_inventory_admission; $2 is
+// the owed-at bound and $3 the owed ARNs. The derivation keeps the shipped
+// replay floor and failed-generation exclusion.
 var listProducerDependentDriftItemsQuery = deriveQueryAtMarker(
 	listSucceededReducerWorkItemsByDomainQuery,
 	correlationReopenStageMarker,

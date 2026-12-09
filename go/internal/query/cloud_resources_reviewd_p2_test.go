@@ -21,34 +21,27 @@ import (
 func TestListCloudResourcesMarksTruncatedWhenOriginScanHitsBatchCap(t *testing.T) {
 	t.Parallel()
 
-	// Build a SQL responder for GET /api/v0/cloud/resources?management_origin=observed&limit=10:
-	// - Arm 2 returns an empty override batch (exhausted).
-	// - Arm 1 returns 50 full batches of 50 rows (cloudOriginMaxBatches), and for every
-	//   batch, queryEffectiveManagementOriginsForUIDs overrides every UID to "applied",
-	//   so 0 rows survive into the returned page while Arm 1 is NOT exhausted.
-	responses := make([]queuedSQLResult, 0, 1+2*cloudOriginMaxBatches)
-	responses = append(responses, queuedSQLResult{
-		cols: []string{"uid", "origin"},
-	})
-	for b := range cloudOriginMaxBatches {
-		ownerRows := make([][]driver.Value, 0, 50)
-		overrideRows := make([][]driver.Value, 0, 50)
-		for i := range 50 {
-			uid := fmt.Sprintf("uid-b%02d-r%02d", b, i)
-			ownerRows = append(ownerRows, []driver.Value{uid, "aws_ec2_instance"})
-			overrideRows = append(overrideRows, []driver.Value{uid, "applied"})
+	// Single set-based SQL query returns limit+1 rows -> handler trims to limit
+	// and reports truncated=true without any 50-batch loop.
+	pageRows := make([][]driver.Value, 0, 11)
+	graphRows := make([]map[string]any, 0, 10)
+	for i := range 11 {
+		uid := fmt.Sprintf("uid-obs-%02d", i)
+		pageRows = append(pageRows, []driver.Value{uid, "aws_ec2_instance"})
+		if i < 10 {
+			graphRows = append(graphRows, cloudRow(uid, "aws_ec2_instance", "name-"+uid))
 		}
-		responses = append(responses,
-			queuedSQLResult{cols: []string{"uid", "resource_type"}, rows: ownerRows},
-			queuedSQLResult{cols: []string{"uid", "origin"}, rows: overrideRows},
-		)
+	}
+	responses := []queuedSQLResult{
+		{cols: []string{"uid", "resource_type"}, rows: pageRows},
+		{cols: []string{"uid", "resource_type", "source_fact_id", "arn", "owner_management_origin", "owner_owning_repo_id", "owner_state_address"}},
 	}
 
 	db := sql.OpenDB(&queuedSQLConnector{responses: responses})
 	t.Cleanup(func() { _ = db.Close() })
 
 	store := NewPostgresCloudResourceListStore(db)
-	graph := &stubCloudGraphQuery{}
+	graph := &stubCloudGraphQuery{rows: graphRows}
 	mux := newPagedCloudHandler(graph, store)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/cloud/resources?management_origin=observed&limit=10", nil)
@@ -60,29 +53,20 @@ func TestListCloudResourcesMarksTruncatedWhenOriginScanHitsBatchCap(t *testing.T
 	}
 	body := decodeCloudBody(t, w)
 	if truncated, _ := body["truncated"].(bool); !truncated {
-		t.Fatalf("truncated = %v, want true when origin scan hits batch cap without exhausting arm; body = %s", body["truncated"], w.Body.String())
+		t.Fatalf("truncated = %v, want true when limit+1 rows returned; body = %s", body["truncated"], w.Body.String())
 	}
 }
 
 func TestSummarizeCloudResourcesMarksTruncatedWhenOriginOverrideScanHitsBatchCap(t *testing.T) {
 	t.Parallel()
 
-	// Base summary query returns 1 bucket; override scan returns cloudOriginMaxBatches
-	// full batches of cloudOriginOverrideBatchSize rows without exhausting overrides.
-	responses := make([]queuedSQLResult, 0, 1+2*cloudOriginMaxBatches)
-	responses = append(responses, queuedSQLResult{
-		cols: []string{"group_key", "group_count", "total_count"},
-		rows: [][]driver.Value{{"observed", int64(100), int64(100)}},
-	})
-	for b := range cloudOriginMaxBatches {
-		batchRows := make([][]driver.Value, 0, cloudOriginOverrideBatchSize)
-		for i := range cloudOriginOverrideBatchSize {
-			batchRows = append(batchRows, []driver.Value{fmt.Sprintf("uid-ov-%02d-%04d", b, i), "observed"})
-		}
-		responses = append(responses,
-			queuedSQLResult{cols: []string{"uid", "origin"}, rows: batchRows},
-			queuedSQLResult{cols: []string{"uid", "owner_origin", "group_key"}},
-		)
+	// Single set-based summary query returns fetchLimit+1 buckets -> Truncated=true.
+	groupRows := make([][]driver.Value, 0, 11)
+	for i := range 11 {
+		groupRows = append(groupRows, []driver.Value{fmt.Sprintf("group-%02d", i), int64(5), int64(55)})
+	}
+	responses := []queuedSQLResult{
+		{cols: []string{"group_key", "group_count", "total_count"}, rows: groupRows},
 	}
 
 	db := sql.OpenDB(&queuedSQLConnector{responses: responses})
@@ -97,8 +81,8 @@ func TestSummarizeCloudResourcesMarksTruncatedWhenOriginOverrideScanHitsBatchCap
 	if err != nil {
 		t.Fatalf("SummarizeCloudResources: %v", err)
 	}
-	if !summary.Truncated {
-		t.Fatalf("summary.Truncated = false, want true when origin override scan hits cloudOriginMaxBatches cap")
+	if !summary.Truncated || len(summary.Groups) != 10 || summary.Total != 55 {
+		t.Fatalf("summary = %+v, want Truncated=true len(Groups)=10 Total=55", summary)
 	}
 }
 
@@ -1057,14 +1041,19 @@ func TestCloudResourcesListSummaryOwningRepoCanonicalParity(t *testing.T) {
 			}
 			return false
 		}
+		hasEffectiveOrigin := strings.Contains(query, "id_uid.management_origin")
 		hasOriginPred := strings.Contains(query, "owner.winning_row->>'management_origin' = ")
-		isOverrideVerify := strings.Contains(query, "COALESCE(NULLIF(BTRIM(owner.winning_row->>'management_origin'), ''), '') <> ")
 		var out []simResource
 		for _, r := range resources {
-			if isOverrideVerify && (len(uidSets) == 0 || !slices.Contains(uidSets[0], r.uid)) {
-				continue
-			}
-			if hasOriginPred && originFilter != "" && r.ownerOrigin != originFilter {
+			if hasEffectiveOrigin && originFilter != "" {
+				eff := r.identityOrigin
+				if eff == "" {
+					eff = r.ownerOrigin
+				}
+				if eff != originFilter {
+					continue
+				}
+			} else if hasOriginPred && originFilter != "" && r.ownerOrigin != originFilter {
 				continue
 			}
 			if r.ownerRepo == repoID || inAnySet(r.uid) || inAnySet(r.arn) {
@@ -1161,7 +1150,7 @@ func TestCloudResourcesListSummaryOwningRepoCanonicalParity(t *testing.T) {
 					vals = append(vals, []driver.Value{r.uid, r.resourceType, r.ownerOrigin, r.resourceType})
 				}
 				return queuedSQLResult{cols: []string{"uid", "resource_type", "owner_origin", "group_key"}, rows: vals}
-			case strings.Contains(query, "FROM graph_node_owner AS owner") && strings.Contains(query, "ORDER BY owner.winning_row->>'resource_type', owner.uid"):
+			case strings.Contains(query, "graph_node_owner AS owner") && strings.Contains(query, "ORDER BY owner.winning_row->>'resource_type', owner.uid"):
 				matched := candidateRows(query, args)
 				vals := make([][]driver.Value, 0, len(matched))
 				for _, r := range matched {
@@ -1434,55 +1423,26 @@ func TestCloudResourcesRejectsShortQueryAndAllowsThreeRuneQuery(t *testing.T) {
 func TestSummarizeCloudResourcesOriginOverridesPreservesUncappedTotalOver501Groups(t *testing.T) {
 	t.Parallel()
 
-	// Simulate 600 distinct account buckets (1 resource each => SQL window total=600)
-	// where the capped base summary query returns 501 rows (501 < 600).
-	const (
-		cappedRows   = cloudResourceSummaryMaxLimit + 1
-		uncappedBase = int64(600)
-	)
-	baseRows := make([][]driver.Value, 0, cappedRows)
-	for i := 0; i < cappedRows; i++ {
-		baseRows = append(baseRows, []driver.Value{
-			fmt.Sprintf("acct-%04d", i),
-			int64(1),
-			uncappedBase,
-		})
+	// Single set-based SQL query computes effective management_origin inside the
+	// grouped CTE and returns the uncapped window SUM(group_count) OVER () total
+	// alongside the top fetchLimit+1 buckets.
+	const uncappedTotal = int64(601)
+	rows := make([][]driver.Value, 0, 11)
+	rows = append(rows, []driver.Value{"acct-0002", int64(2), uncappedTotal})
+	for i := 1; i < 11; i++ {
+		rows = append(rows, []driver.Value{fmt.Sprintf("acct-%04d", i+10), int64(1), uncappedTotal})
 	}
 
 	db := sql.OpenDB(&recordingSQLConnector{
 		calls: new([]recordedSQLCall),
 		respond: func(query string, _ []any) queuedSQLResult {
-			switch {
-			case strings.Contains(query, "WITH grouped AS"):
+			if strings.Contains(query, "grouped AS (") {
 				return queuedSQLResult{
 					cols: []string{"group_key", "group_count", "total_count"},
-					rows: baseRows,
+					rows: rows,
 				}
-			case strings.Contains(query, "WITH batch_uids AS"):
-				// 3 overrides:
-				// - uid-out-1 (acct-0001): applied -> observed (-1)
-				// - uid-in-1  (acct-0002): declared -> applied (+1)
-				// - uid-in-2  (acct-0550, outside top 501): declared -> applied (+1)
-				return queuedSQLResult{
-					cols: []string{"uid", "origin"},
-					rows: [][]driver.Value{
-						{"uid-in-1", "applied"},
-						{"uid-in-2", "applied"},
-						{"uid-out-1", "observed"},
-					},
-				}
-			case strings.Contains(query, "ANY($1::text[])"):
-				return queuedSQLResult{
-					cols: []string{"uid", "owner_origin", "group_key"},
-					rows: [][]driver.Value{
-						{"uid-out-1", "applied", "acct-0001"},
-						{"uid-in-1", "declared", "acct-0002"},
-						{"uid-in-2", "declared", "acct-0550"},
-					},
-				}
-			default:
-				return queuedSQLResult{}
 			}
+			return queuedSQLResult{}
 		},
 	})
 	t.Cleanup(func() { _ = db.Close() })
@@ -1497,12 +1457,11 @@ func TestSummarizeCloudResourcesOriginOverridesPreservesUncappedTotalOver501Grou
 	if err != nil {
 		t.Fatalf("SummarizeCloudResources() error = %v", err)
 	}
-	wantTotal := uncappedBase - 1 + 2 // 601
-	if got.Total != wantTotal {
-		t.Fatalf("Total = %d, want %d (must preserve uncapped SQL window total + override deltas across >501 groups)", got.Total, wantTotal)
+	if got.Total != uncappedTotal {
+		t.Fatalf("Total = %d, want %d (must preserve uncapped SQL window total across >501 groups)", got.Total, uncappedTotal)
 	}
 	if !got.Truncated {
-		t.Fatalf("Truncated = false, want true when >501 groups exceed fetchLimit")
+		t.Fatalf("Truncated = false, want true when >limit groups exist")
 	}
 	if len(got.Groups) != 10 {
 		t.Fatalf("len(Groups) = %d, want 10", len(got.Groups))

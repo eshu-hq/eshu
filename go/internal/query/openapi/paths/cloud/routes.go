@@ -90,12 +90,12 @@ const Routes = `
     },
     "/api/v0/cloud/resources/summary": {
       "get": {
-        "summary": "Summarize cloud provider resources grouped by resource_type, account_id, region, or management_origin",
+        "summary": "Summarize cloud provider resources grouped by resource_type, provider, account_id, region, or management_origin",
         "description": "Returns tenant-grant-enforced grouped counts of current cloud resources from the same graph owner ledger and active source facts backing GET /api/v0/cloud/resources. Scoped tokens are filtered by repository and ingestion-scope grants before grouping. A 503 with Retry-After means a transient condition that is safe to retry: the PostgreSQL reader was stale or timed out; a 503 without Retry-After means a configuration state, such as an unconfigured owner-ledger store on this API instance. No 5xx body carries backend error text. A reader verdict 503 names capability platform_impact.cloud_resource_list in its error envelope.",
         "operationId": "summarizeCloudResources",
         "x-scoped-token-support": true,
         "parameters": [
-          {"name": "group_by", "in": "query", "description": "Grouping dimension: resource_type (default), account_id, region, or management_origin.", "schema": {"type": "string", "enum": ["resource_type", "account_id", "region", "management_origin"], "default": "resource_type"}},
+          {"name": "group_by", "in": "query", "description": "Grouping dimension: resource_type (default), provider, account_id, region, or management_origin.", "schema": {"type": "string", "enum": ["resource_type", "provider", "account_id", "region", "management_origin"], "default": "resource_type"}},
           {"name": "provider", "in": "query", "description": "Filter by collector provider (for example aws).", "schema": {"type": "string"}},
           {"name": "resource_type", "in": "query", "description": "Filter by resource type.", "schema": {"type": "string"}},
           {"name": "region", "in": "query", "description": "Filter by cloud region.", "schema": {"type": "string"}},
