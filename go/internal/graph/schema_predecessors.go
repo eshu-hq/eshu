@@ -188,9 +188,9 @@ var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 	SchemaBackendNeo4j: {
 		// #12417: additive CloudSecurityFinding finding_type + cve_id indexes on
 		// top of #12231; preserves full additive chain.
-		graphSchemaNeo4jFingerprint:                                 {graphSchemaNeo4jPreCloudSecurityFindingTypeIndexFingerprint},
-		graphSchemaNeo4jPreCloudSecurityFindingTypeIndexFingerprint: {graphSchemaNeo4jPreKubernetesTopologyFingerprint},
-		graphSchemaNeo4jPreKubernetesTopologyFingerprint:            {graphSchemaNeo4jPreCloudSecurityFindingFingerprint},
+		graphSchemaNeo4jFingerprint:                                       {graphSchemaNeo4jPreCloudSecurityFindingTypeIndexFingerprint},
+		graphSchemaNeo4jPreCloudSecurityFindingTypeIndexFingerprint:       {graphSchemaNeo4jPreKubernetesTopologyFingerprint},
+		graphSchemaNeo4jPreKubernetesTopologyFingerprint:                  {graphSchemaNeo4jPreCloudSecurityFindingFingerprint},
 		graphSchemaNeo4jPreCloudSecurityFindingFingerprint:                {graphSchemaNeo4jPreToxicCombinationFingerprint},
 		graphSchemaNeo4jPreToxicCombinationFingerprint:                    {graphSchemaNeo4jPreCloudAndDNSLookupIndexesFingerprint},
 		graphSchemaNeo4jPreCloudAndDNSLookupIndexesFingerprint:            {graphSchemaNeo4jPreIAMWildcardScopeFingerprint},
@@ -230,9 +230,9 @@ var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 	SchemaBackendNornicDB: {
 		// #12417: additive CloudSecurityFinding finding_type + cve_id indexes on
 		// top of #12231; preserves full additive chain.
-		graphSchemaNornicDBFingerprint:                                 {graphSchemaNornicDBPreCloudSecurityFindingTypeIndexFingerprint},
-		graphSchemaNornicDBPreCloudSecurityFindingTypeIndexFingerprint: {graphSchemaNornicDBPreKubernetesTopologyFingerprint},
-		graphSchemaNornicDBPreKubernetesTopologyFingerprint:            {graphSchemaNornicDBPreCloudSecurityFindingFingerprint},
+		graphSchemaNornicDBFingerprint:                                       {graphSchemaNornicDBPreCloudSecurityFindingTypeIndexFingerprint},
+		graphSchemaNornicDBPreCloudSecurityFindingTypeIndexFingerprint:       {graphSchemaNornicDBPreKubernetesTopologyFingerprint},
+		graphSchemaNornicDBPreKubernetesTopologyFingerprint:                  {graphSchemaNornicDBPreCloudSecurityFindingFingerprint},
 		graphSchemaNornicDBPreCloudSecurityFindingFingerprint:                {graphSchemaNornicDBPreToxicCombinationFingerprint},
 		graphSchemaNornicDBPreToxicCombinationFingerprint:                    {graphSchemaNornicDBPreCloudAndDNSLookupIndexesFingerprint},
 		graphSchemaNornicDBPreCloudAndDNSLookupIndexesFingerprint:            {graphSchemaNornicDBPreIAMWildcardScopeFingerprint},

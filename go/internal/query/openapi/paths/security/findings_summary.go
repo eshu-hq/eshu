@@ -19,8 +19,8 @@ const securityFindingsSummaryRoutes = `
           {"name": "category", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 64}, "description": "Optional finding category filter matching f.category."},
           {"name": "severity", "in": "query", "required": false, "schema": {"type": "string", "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFORMATIONAL"]}, "description": "Optional severity label filter."},
           {"name": "status", "in": "query", "required": false, "schema": {"type": "string", "enum": ["ACTIVE", "ARCHIVED", "ALL"], "default": "ACTIVE"}, "description": "Optional lifecycle record state filter (default ACTIVE)."},
-          {"name": "exploit_available", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional filter matching coalesce(f.exploit_available, false)."},
-          {"name": "fix_available", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional filter matching coalesce(f.fix_available, false)."},
+          {"name": "exploit_available", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional filter matching explicit f.exploit_available boolean equality (unpopulated NULL nodes are excluded)."},
+          {"name": "fix_available", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional filter matching explicit f.fix_available boolean equality (unpopulated NULL nodes are excluded)."},
           {"name": "deduped_only", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional filter restricting to findings coalesced across multiple security tools (size(source_services) > 1 when true)."}
         ],
         "responses": {
