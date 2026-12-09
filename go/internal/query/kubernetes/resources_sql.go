@@ -129,8 +129,19 @@ func BuildListResourcesQuery(f ResourceFilter) (string, []any, error) {
 			args.add(f.After.ClusterID), args.add(f.After.Namespace), args.add(f.After.Kind),
 			args.add(f.After.Name), args.add(f.After.ObjectID)))
 	}
+	const order = "\nORDER BY cluster_id, namespace, kind, name, object_id\nLIMIT "
+	if f.Match.RepoID != "" {
+		// A repo filter bounds the candidates to one repo's objects plus at most
+		// RepoBindingMaxObjects bound keys. The fence makes the planner fetch
+		// those through owning_repo_idx and the key indexes and sort them,
+		// instead of walking browse_idx in ORDER BY order and filtering until
+		// LIMIT, which costs the table size when the repo's rows are sparse.
+		query := "WITH bound AS MATERIALIZED (\nSELECT " + liveObjectColumns + "\nFROM kubernetes_live_objects_current" +
+			whereClause(preds) + "\n)\nSELECT " + liveObjectColumns + "\nFROM bound" + order + args.add(f.Limit)
+		return query, args.values, nil
+	}
 	query := "SELECT " + liveObjectColumns + "\nFROM kubernetes_live_objects_current" + whereClause(preds) +
-		"\nORDER BY cluster_id, namespace, kind, name, object_id\nLIMIT " + args.add(f.Limit)
+		order + args.add(f.Limit)
 	return query, args.values, nil
 }
 
@@ -202,7 +213,16 @@ func BuildLookupLiveObjectsQuery(l LiveObjectLookup) (string, []any, error) {
 	if g := grantPredicate(l.Grant, args); g != "" {
 		preds = append(preds, g)
 	}
+	const order = "\nORDER BY cluster_id, namespace, kind, name, object_id\nLIMIT "
+	if l.ObjectID == "" {
+		// Keyed lookups read at most len(Keys) rows by primary key, then sort
+		// that set. Without the fence the planner walks the browse index in
+		// ORDER BY order and filters until LIMIT, which grows with the table.
+		query := "WITH bound AS MATERIALIZED (\nSELECT " + liveObjectColumns + "\nFROM kubernetes_live_objects_current" +
+			whereClause(preds) + "\n)\nSELECT " + liveObjectColumns + "\nFROM bound" + order + args.add(l.Limit)
+		return query, args.values, nil
+	}
 	query := "SELECT " + liveObjectColumns + "\nFROM kubernetes_live_objects_current" + whereClause(preds) +
-		"\nORDER BY cluster_id, namespace, kind, name, object_id\nLIMIT " + args.add(l.Limit)
+		order + args.add(l.Limit)
 	return query, args.values, nil
 }

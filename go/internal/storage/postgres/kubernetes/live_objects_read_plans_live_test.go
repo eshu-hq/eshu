@@ -251,6 +251,29 @@ func TestKubernetesResourcesLiveIndexPlans(t *testing.T) {
 		}, Grant: grant, Limit: k8squery.LiveEnrichmentMaxObjects + 1})
 		assertLivePlan(t, "enrichment_keys/"+mode, explainLive(ctx, t, db, mode, "enrichment_keys", query, args),
 			"kubernetes_live_objects_current_pkey", "kubernetes_live_objects_current_object_idx")
+		// A binding may carry RepoBindingMaxObjects pairs; the array form must
+		// stay on the key indexes at that bound.
+		maxKeys := make([]k8squery.ObjectKey, 0, k8squery.RepoBindingMaxObjects)
+		for i := range k8squery.RepoBindingMaxObjects {
+			maxKeys = append(maxKeys, k8squery.ObjectKey{ClusterID: fmt.Sprintf("cluster-%d", i%8), ObjectID: fmt.Sprintf("obj-%05d", i*4)})
+		}
+		query, args, _ = k8squery.BuildLookupLiveObjectsQuery(k8squery.LiveObjectLookup{Keys: maxKeys, Grant: grant, Limit: k8squery.LiveEnrichmentMaxObjects + 1})
+		assertLivePlan(t, "enrichment_keys_max/"+mode, explainLive(ctx, t, db, mode, "enrichment_keys_max", query, args),
+			"kubernetes_live_objects_current_pkey", "kubernetes_live_objects_current_object_idx")
+		// The repo-scoped list at the same bound: a scoped grant may enter on its
+		// scope (as q_scoped does); an all-scopes caller must stay on the key
+		// and owning-repo indexes, never the browse walk.
+		query, args, _ = k8squery.BuildListResourcesQuery(k8squery.ResourceFilter{
+			Match: k8squery.ResourceMatch{RepoID: "repo-1", RepoObjectKeys: maxKeys}, Grant: grant, Limit: 51,
+		})
+		assertLivePlan(t, "repo_binding_max/"+mode, explainLive(ctx, t, db, mode, "repo_binding_max", query, args),
+			"kubernetes_live_objects_current_pkey", "kubernetes_live_objects_current_object_idx",
+			"kubernetes_live_objects_current_scope_idx")
+		query, args, _ = k8squery.BuildListResourcesQuery(k8squery.ResourceFilter{
+			Match: k8squery.ResourceMatch{RepoID: "repo-1", RepoObjectKeys: maxKeys}, Grant: k8squery.ResourceGrant{AllScopes: true}, Limit: 51,
+		})
+		assertLivePlan(t, "repo_binding_max_all/"+mode, explainLive(ctx, t, db, mode, "repo_binding_max_all", query, args),
+			"kubernetes_live_objects_current_pkey", "kubernetes_live_objects_current_object_idx")
 
 		for _, g := range []struct {
 			by    k8squery.ResourceGroupBy

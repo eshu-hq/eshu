@@ -178,3 +178,50 @@ func TestPostgresLiveObjectStorePlansWithBoundValues(t *testing.T) {
 		t.Fatalf("empty grant queried: rows=%v err=%v args=%v", rows, err, q.args)
 	}
 }
+
+// TestBuildLookupLiveObjectsQueryMaterializesKeyedRows pins the keyed lookup
+// shape. Without the MATERIALIZED fence the planner walked the browse index in
+// ORDER BY order at RepoBindingMaxObjects pairs, filtering until LIMIT, a cost
+// that grows with the table instead of the key count
+// (live_objects_read_plans_live_test.go enrichment_keys_max).
+func TestBuildLookupLiveObjectsQueryMaterializesKeyedRows(t *testing.T) {
+	t.Parallel()
+	query, _, err := BuildLookupLiveObjectsQuery(LiveObjectLookup{
+		Keys: []ObjectKey{{ClusterID: "c", ObjectID: "o"}}, Grant: ResourceGrant{AllScopes: true}, Limit: 26,
+	})
+	if err != nil {
+		t.Fatalf("keyed lookup: %v", err)
+	}
+	if !strings.HasPrefix(query, "WITH bound AS MATERIALIZED (\nSELECT ") || !strings.Contains(query, "\nFROM bound\nORDER BY cluster_id, namespace, kind, name, object_id\nLIMIT $") {
+		t.Fatalf("keyed lookup is not key-first then sorted:\n%s", query)
+	}
+	anchor, _, err := BuildLookupLiveObjectsQuery(LiveObjectLookup{ObjectID: "o", Grant: ResourceGrant{AllScopes: true}, Limit: 2})
+	if err != nil || strings.Contains(anchor, "MATERIALIZED") {
+		t.Fatalf("object id lookup changed shape: %v\n%s", err, anchor)
+	}
+}
+
+// TestBuildListResourcesQueryMaterializesRepoRows pins the repo-scoped list
+// shape. A repo filter bounds the rows to one repo's objects plus at most
+// RepoBindingMaxObjects bound keys; without the fence the planner walked the
+// browse index filtering until LIMIT (live_objects_read_plans_live_test.go
+// repo_binding_max). Unscoped browse pages keep the plain ordered scan.
+func TestBuildListResourcesQueryMaterializesRepoRows(t *testing.T) {
+	t.Parallel()
+	query, _, err := BuildListResourcesQuery(ResourceFilter{
+		Match: ResourceMatch{RepoID: "r", RepoObjectKeys: []ObjectKey{{ClusterID: "c", ObjectID: "o"}}},
+		Grant: ResourceGrant{AllScopes: true}, Limit: 51,
+		After: &ResourceKeyset{ClusterID: "c", Namespace: "n", Kind: "k", Name: "a", ObjectID: "o"},
+	})
+	if err != nil {
+		t.Fatalf("repo list: %v", err)
+	}
+	if !strings.HasPrefix(query, "WITH bound AS MATERIALIZED (\nSELECT ") ||
+		!strings.Contains(query, "\nFROM bound\nORDER BY cluster_id, namespace, kind, name, object_id\nLIMIT $") {
+		t.Fatalf("repo list is not repo-rows-first then sorted:\n%s", query)
+	}
+	browse, _, err := BuildListResourcesQuery(ResourceFilter{Grant: ResourceGrant{AllScopes: true}, Limit: 51})
+	if err != nil || strings.Contains(browse, "MATERIALIZED") {
+		t.Fatalf("unscoped browse changed shape: %v\n%s", err, browse)
+	}
+}

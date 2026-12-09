@@ -126,6 +126,15 @@ Gotchas:
   binding adds a `repo_binding` omission.
 - The repo binding runs as two statements, not a `UNION`: NornicDB drops the
   second `UNION` branch.
+- Repo-scoped lists and keyed lookups (`BuildListResourcesQuery` with
+  `repo_id`, `BuildLookupLiveObjectsQuery` with `Keys`) wrap their rows in
+  `WITH bound AS MATERIALIZED (...)` and sort outside it. At
+  `RepoBindingMaxObjects` key pairs the planner otherwise walked
+  `browse_idx` in `ORDER BY` order and filtered until `LIMIT`, a cost that
+  grows with the table. With the fence, the cost grows with the repo's own
+  rows instead. `live_objects_read_plans_live_test.go` (`enrichment_keys_max`,
+  `repo_binding_max`, `repo_binding_max_all`) and the shape tests in
+  `resources_sql_test.go` pin this; do not drop the fence.
 - Kinds with no graph label (ConfigMap, HPA, NetworkPolicy, PDB, PV) return
   the anchor and a `graph` omission instead of an error.
 - An object id seen in more than one cluster without `cluster_id` answers
