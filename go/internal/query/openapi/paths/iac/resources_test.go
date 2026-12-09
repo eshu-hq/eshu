@@ -48,4 +48,7 @@ func TestIaCResourcesOpenAPIContractKindsAndModuleFields(t *testing.T) {
 			t.Errorf("IaC resource item schema missing %q", key)
 		}
 	}
+	if !strings.Contains(Routes, `"#/components/schemas/PaginationMetadata"`) {
+		t.Fatal("iac Routes fragment missing PaginationMetadata $ref")
+	}
 }
