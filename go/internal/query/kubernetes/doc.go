@@ -38,7 +38,7 @@
 // bindings bind the grant the same way, and a grant without the repository
 // runs no binding read. Live-object SQL runs
 // with pgx.QueryExecModeCacheDescribe so every execution plans with bound
-// values and can use the trigram and GIN indexes from migration 467.
+// values and can use the trigram and GIN indexes from migration 471.
 //
 // LiveEnricher.ForRepository is the cross-domain seam other answers use to
 // attach the live objects a repository deploys: one RepoLiveObjectBinder read
