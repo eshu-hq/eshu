@@ -238,7 +238,7 @@ func firstTableRow(t *testing.T, grants []coreserve.AdminMutationGrant) int {
 
 // TestAdminMutationDeleteRows pins the one table-level privilege: refinalize
 // and recover_generations each carry exactly three DELETE rows, and
-// repository-retirements carries forty-one, each a table row with no columns
+// repository-retirements carries forty-two, each a table row with no columns
 // that renders as a table GRANT, and no other operation carries one. A
 // DELETE row that names columns, or a column privilege that names none, is
 // refused before any SQL. The retirement role never erases its own
