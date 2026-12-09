@@ -13,6 +13,9 @@ import (
 	"sync"
 	"testing"
 
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
@@ -92,11 +95,25 @@ func TestDeployedInfraIncludeSecurityFindingsPostPaginationOnly(t *testing.T) {
 	graph := &securityEnrichmentGraph{
 		cloudRows: sampleDirectCloudRows(),
 		findingRows: []map[string]any{
-			{"resource_uid": "cr-1", "uid": "csf-1", "source_service": "inspector2", "severity_label": "CRITICAL", "severity_rank": int64(5), "finding_type": "PACKAGE_VULNERABILITY/CVE-2026-1001", "title": "Critical CVE", "cve_id": "CVE-2026-1001"},
-			{"resource_uid": "cr-1", "uid": "csf-2", "source_service": "guardduty", "severity_label": "HIGH", "severity_rank": int64(4), "finding_type": "Recon:EC2/PortProbe", "title": "Port probe"},
+			{
+				"resource_uid":   "cr-1",
+				"total_count":    int64(2),
+				"critical_count": int64(1),
+				"high_count":     int64(1),
+				"top_findings": []any{
+					map[string]any{"uid": "csf-1", "source_service": "inspector2", "severity_label": "CRITICAL", "finding_type": "PACKAGE_VULNERABILITY/CVE-2026-1001", "title": "Critical CVE", "cve_id": "CVE-2026-1001"},
+					map[string]any{"uid": "csf-2", "source_service": "guardduty", "severity_label": "HIGH", "finding_type": "Recon:EC2/PortProbe", "title": "Port probe"},
+				},
+			},
 		},
 		toxicRows: []map[string]any{
-			{"resource_uid": "cr-1", "uid": "tox-1", "rule_id": "public_imdsv1", "title": "Public host IMDSv1", "severity": "critical", "risk_score": int64(85), "factor_count": int64(3)},
+			{
+				"resource_uid": "cr-1",
+				"total_count":  int64(1),
+				"toxic_combinations": []any{
+					map[string]any{"uid": "tox-1", "rule_id": "public_imdsv1", "title": "Public host IMDSv1", "severity": "critical", "risk_score": int64(85), "factor_count": int64(3)},
+				},
+			},
 		},
 	}
 	h := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative}
@@ -173,5 +190,142 @@ func TestDeployedInfraIncludeSecurityFindingsInvalidAndNonFatalError(t *testing.
 	}
 	if len(env.Data.PartialReasons) == 0 || env.Truth == nil || len(env.Truth.Omissions) == 0 {
 		t.Fatalf("expected partial_reasons and truth.omissions on enrichment failure, got %+v / %+v", env.Data.PartialReasons, env.Truth)
+	}
+}
+
+func TestDeployedInfraSecurityEnrichmentPerResourceExactCountsAndNoStarvation(t *testing.T) {
+	t.Parallel()
+	if strings.Contains(RepoPageCloudSecurityFindingsCypher, "LIMIT $max_rows") {
+		t.Fatalf("F5 bug: RepoPageCloudSecurityFindingsCypher still uses global LIMIT $max_rows:\n%s", RepoPageCloudSecurityFindingsCypher)
+	}
+	if strings.Contains(RepoPageToxicCombinationsCypher, "LIMIT $max_rows") {
+		t.Fatalf("F5 bug: RepoPageToxicCombinationsCypher still uses global LIMIT $max_rows:\n%s", RepoPageToxicCombinationsCypher)
+	}
+	graph := &securityEnrichmentGraph{
+		cloudRows: sampleDirectCloudRows(),
+		findingRows: []map[string]any{
+			{
+				"resource_uid":        "cr-1",
+				"total_count":         int64(25),
+				"critical_count":      int64(10),
+				"high_count":          int64(15),
+				"medium_count":        int64(0),
+				"low_count":           int64(0),
+				"informational_count": int64(0),
+				"unknown_count":       int64(0),
+				"top_findings": []any{
+					map[string]any{"uid": "csf-01", "source_service": "inspector2", "severity_label": "CRITICAL", "finding_type": "PACKAGE_VULNERABILITY/CVE-2026-1001", "title": "Critical 1", "cve_id": "CVE-2026-1001"},
+					map[string]any{"uid": "csf-02", "source_service": "inspector2", "severity_label": "CRITICAL", "finding_type": "PACKAGE_VULNERABILITY/CVE-2026-1002", "title": "Critical 2", "cve_id": "CVE-2026-1002"},
+					map[string]any{"uid": "csf-03", "source_service": "guardduty", "severity_label": "CRITICAL", "finding_type": "Recon:EC2/1", "title": "Critical 3", "cve_id": ""},
+					map[string]any{"uid": "csf-04", "source_service": "guardduty", "severity_label": "CRITICAL", "finding_type": "Recon:EC2/2", "title": "Critical 4", "cve_id": ""},
+					map[string]any{"uid": "csf-05", "source_service": "securityhub", "severity_label": "CRITICAL", "finding_type": "EC2.8", "title": "Critical 5", "cve_id": ""},
+				},
+			},
+			{
+				"resource_uid":        "cr-2",
+				"total_count":         int64(3),
+				"critical_count":      int64(0),
+				"high_count":          int64(2),
+				"medium_count":        int64(1),
+				"low_count":           int64(0),
+				"informational_count": int64(0),
+				"unknown_count":       int64(0),
+				"top_findings": []any{
+					map[string]any{"uid": "csf-21", "source_service": "guardduty", "severity_label": "HIGH", "finding_type": "PortProbe", "title": "Port probe", "cve_id": ""},
+					map[string]any{"uid": "csf-22", "source_service": "securityhub", "severity_label": "HIGH", "finding_type": "S3.1", "title": "Public S3", "cve_id": ""},
+					map[string]any{"uid": "csf-23", "source_service": "config", "severity_label": "MEDIUM", "finding_type": "CFG.1", "title": "Config drift", "cve_id": ""},
+				},
+			},
+		},
+		toxicRows: []map[string]any{
+			{
+				"resource_uid": "cr-1",
+				"total_count":  int64(6),
+				"toxic_combinations": []any{
+					map[string]any{"uid": "tox-1", "rule_id": "r1", "title": "Toxic 1", "severity": "critical", "risk_score": int64(95), "factor_count": int64(4)},
+					map[string]any{"uid": "tox-2", "rule_id": "r2", "title": "Toxic 2", "severity": "critical", "risk_score": int64(90), "factor_count": int64(3)},
+					map[string]any{"uid": "tox-3", "rule_id": "r3", "title": "Toxic 3", "severity": "high", "risk_score": int64(85), "factor_count": int64(3)},
+					map[string]any{"uid": "tox-4", "rule_id": "r4", "title": "Toxic 4", "severity": "high", "risk_score": int64(80), "factor_count": int64(2)},
+					map[string]any{"uid": "tox-5", "rule_id": "r5", "title": "Toxic 5", "severity": "medium", "risk_score": int64(70), "factor_count": int64(2)},
+				},
+			},
+			{
+				"resource_uid": "cr-2",
+				"total_count":  int64(1),
+				"toxic_combinations": []any{
+					map[string]any{"uid": "tox-9", "rule_id": "r9", "title": "Toxic 9", "severity": "high", "risk_score": int64(82), "factor_count": int64(3)},
+				},
+			},
+		},
+	}
+
+	h := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/repositories/repo-payments/deployed-infrastructure?include_dns=false&limit=2&include_security_findings=true", nil)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var env struct {
+		Data struct {
+			Items []map[string]any `json:"items"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(env.Data.Items) != 2 {
+		t.Fatalf("items len = %d, want 2", len(env.Data.Items))
+	}
+	sf1 := env.Data.Items[0]["security_findings"].(map[string]any)
+	if sf1["total_count"] != float64(25) || sf1["toxic_combinations_count"] != float64(6) || sf1["truncated"] != true {
+		t.Fatalf("cr-1 security_findings = %+v, want total_count=25 toxic_combinations_count=6 truncated=true", sf1)
+	}
+	top1 := sf1["top_findings"].([]any)
+	if len(top1) != 5 {
+		t.Fatalf("cr-1 top_findings len = %d, want 5", len(top1))
+	}
+	sf2 := env.Data.Items[1]["security_findings"].(map[string]any)
+	if sf2["total_count"] != float64(3) || sf2["toxic_combinations_count"] != float64(1) {
+		t.Fatalf("cr-2 starved! security_findings = %+v, want total_count=3 toxic_combinations_count=1", sf2)
+	}
+	if _, hasTrunc := sf2["truncated"]; hasTrunc {
+		t.Fatalf("cr-2 should not be marked truncated: %+v", sf2)
+	}
+}
+
+func TestDeployedInfraSecurityEnrichmentRecordsSpanError(t *testing.T) {
+	t.Parallel()
+	recorder := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	defer func() { _ = tp.Shutdown(context.Background()) }()
+
+	ctx, span := tp.Tracer("test").Start(context.Background(), "enrichment-error-test")
+	graph := &securityEnrichmentGraph{
+		securityErr: errors.New("neo4j enrichment timeout"),
+	}
+	items := []map[string]any{{"kind": KindCloudResource, "uid": "cr-1"}}
+	reason, om := enrichPageWithSecurityFindings(ctx, graph, items, querycontract.RepositoryAccessFilter{AllScopes: true})
+	span.End()
+
+	if reason != securityFindingsReadFailedReason || om == nil {
+		t.Fatalf("got reason=%q om=%+v, want read_failed reason and omission", reason, om)
+	}
+	ended := recorder.Ended()
+	if len(ended) != 1 {
+		t.Fatalf("ended spans = %d, want 1", len(ended))
+	}
+	foundErrEvent := false
+	for _, ev := range ended[0].Events() {
+		if ev.Name == "exception" {
+			foundErrEvent = true
+		}
+	}
+	if !foundErrEvent {
+		t.Fatalf("F8 bug: expected span.RecordError exception event on enrichment failure, got events=%+v", ended[0].Events())
 	}
 }

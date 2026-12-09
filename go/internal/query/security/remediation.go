@@ -5,6 +5,7 @@ package security
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"sync"
 	"time"
@@ -204,6 +205,9 @@ func (h *Handler) executeTopRemediationActions(
 	pq parsedRemediationQuery,
 ) (TopRemediationActionsResponse, []querycontract.TruthOmission, error) {
 	state := &remediationFanoutState{}
+	if pq.Filters.AccountID != "" {
+		state.addOmission("account_id_scope", "account_id filters cloud_findings and toxic_hosts; repository-level supply-chain and secret candidates reflect caller repository scope")
+	}
 	var wg sync.WaitGroup
 	h.launchRemediationCodeAndSecrets(ctx, &wg, state, access, pq)
 	h.launchRemediationGraphReads(ctx, &wg, state, access, pq)
@@ -222,6 +226,7 @@ func (h *Handler) executeTopRemediationActions(
 		ranked[i].Rank = i + 1
 	}
 
+	sortTruthOmissions(state.omissions)
 	return TopRemediationActionsResponse{
 		Actions:         ranked,
 		Count:           len(ranked),
@@ -247,6 +252,7 @@ func (h *Handler) launchRemediationCodeAndSecrets(
 			f := impact.FindingFilter{
 				Environment: pq.Filters.Environment,
 				Limit:       remediationMaxCodeFindings,
+				Sort:        "priority_score_desc",
 			}
 			if access.Scoped() {
 				f.AllowedRepositoryIDs = append([]string(nil), access.AllowedRepositoryIDs...)
@@ -261,6 +267,9 @@ func (h *Handler) launchRemediationCodeAndSecrets(
 				state.addOmission("code_supply_chain", "supply-chain impact findings read failed")
 				return
 			}
+			if len(rows) == remediationMaxCodeFindings {
+				state.addOmission("code_supply_chain", fmt.Sprintf("code supply-chain candidates capped at top %d findings by priority score", remediationMaxCodeFindings))
+			}
 			state.mu.Lock()
 			state.codeRows = rows
 			state.mu.Unlock()
@@ -270,22 +279,25 @@ func (h *Handler) launchRemediationCodeAndSecrets(
 	}
 
 	if inv, ok := h.Content.(codequery.HardcodedSecretInvestigator); ok && h.Content != nil {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			req := codequery.HardcodedSecretInvestigationRequest{Limit: remediationMaxSecretSample}
-			if access.Scoped() {
-				req.AllowedRepositoryIDs = access.GrantedRepositoryIDs()
-			}
-			rows, err := inv.InvestigateHardcodedSecrets(ctx, req)
-			if err != nil {
-				state.addOmission("hardcoded_secrets", "hardcoded secret candidate read failed")
-				return
-			}
-			state.mu.Lock()
-			state.secretRows = rows
-			state.mu.Unlock()
-		}()
+		allowedRepoIDs, blocked := hardcodedSecretGrantScope(access)
+		if !blocked {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				req := codequery.HardcodedSecretInvestigationRequest{
+					Limit:                remediationMaxSecretSample,
+					AllowedRepositoryIDs: allowedRepoIDs,
+				}
+				rows, err := inv.InvestigateHardcodedSecrets(ctx, req)
+				if err != nil {
+					state.addOmission("hardcoded_secrets", "hardcoded secret candidate read failed")
+					return
+				}
+				state.mu.Lock()
+				state.secretRows = rows
+				state.mu.Unlock()
+			}()
+		}
 	} else {
 		state.addOmission("hardcoded_secrets", "hardcoded secret investigator store is not configured")
 	}

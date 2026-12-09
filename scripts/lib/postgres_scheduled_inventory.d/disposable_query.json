@@ -37,6 +37,13 @@
       "TestInvestigateCodeTopicPathFirstPostgresLive"
     ]
   },
+  "go/internal/query/collector_readiness_live_test.go": {
+    "group": "disposable_query",
+    "package": "github.com/eshu-hq/eshu/go/internal/query",
+    "tests": [
+      "TestCollectorReadinessSummaryLive"
+    ]
+  },
   "go/internal/query/content_reader_coverage_summary_live_test.go": {
     "group": "disposable_query",
     "package": "github.com/eshu-hq/eshu/go/internal/query",

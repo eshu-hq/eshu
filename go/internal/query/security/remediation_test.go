@@ -6,9 +6,11 @@ package security
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
@@ -18,11 +20,16 @@ import (
 )
 
 type stubRemediationImpactStore struct {
-	rows []impact.FindingRow
-	err  error
+	mu        sync.Mutex
+	rows      []impact.FindingRow
+	err       error
+	gotFilter impact.FindingFilter
 }
 
-func (s *stubRemediationImpactStore) ListSupplyChainImpactFindings(_ context.Context, _ impact.FindingFilter) ([]impact.FindingRow, error) {
+func (s *stubRemediationImpactStore) ListSupplyChainImpactFindings(_ context.Context, f impact.FindingFilter) ([]impact.FindingRow, error) {
+	s.mu.Lock()
+	s.gotFilter = f
+	s.mu.Unlock()
 	return s.rows, s.err
 }
 
@@ -249,4 +256,122 @@ func TestTopRemediationActionsLimitValidationAndOmissions(t *testing.T) {
 	if env.Truth == nil || len(env.Truth.Omissions) == 0 {
 		t.Fatalf("expected omissions when optional stores nil")
 	}
+}
+
+func TestTopRemediationActionsScopeOnlyTokenNoSecretLeakAndFailClosed(t *testing.T) {
+	t.Parallel()
+	secretStore := &stubSecretContentStore{
+		rows: []codequery.HardcodedSecretFindingRow{
+			{RepoID: "repo-tenant-b", RelativePath: "prod/secrets.env", LineNumber: 9, FindingKind: "aws_access_key", Severity: "critical"},
+		},
+	}
+	h := &Handler{
+		Neo4j:   &stubPostureGraph{},
+		Content: secretStore,
+		Profile: querycontract.ProfileLocalAuthoritative,
+	}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/security/remediation/top-actions?account_id=111122223333&limit=10", nil)
+	req = req.WithContext(auth.ContextWithAuthContext(req.Context(), auth.AuthContext{
+		Mode:            auth.AuthModeScoped,
+		AllowedScopeIDs: []string{"scope:aws:acct-a"},
+	}))
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	if secretStore.calls > 0 && len(secretStore.got.AllowedRepositoryIDs) == 0 {
+		t.Fatalf("F1 leak: InvestigateHardcodedSecrets called with empty AllowedRepositoryIDs for scope-only token")
+	}
+	var env struct {
+		Data  TopRemediationActionsResponse `json:"data"`
+		Truth *querycontract.TruthEnvelope  `json:"truth"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(env.Data.Actions) != 0 {
+		t.Fatalf("F1 leak: got %d actions (%+v), want 0 cross-tenant secret actions", len(env.Data.Actions), env.Data.Actions)
+	}
+	hasAccountScopeOmission := false
+	for _, om := range env.Truth.Omissions {
+		if om.Section == "account_id_scope" {
+			hasAccountScopeOmission = true
+		}
+	}
+	if !hasAccountScopeOmission {
+		t.Fatalf("F8 missing account_id_scope omission; got %+v", env.Truth.Omissions)
+	}
+	assertOmissionsSorted(t, env.Truth.Omissions)
+
+	// Fail closed when scoped filter resolves to zero repository search IDs.
+	secretStore.calls = 0
+	blankAccess := querycontract.RepositoryAccessFilter{
+		AllScopes:       false,
+		AllowedScopeIDs: []string{""},
+	}
+	respBlank, _, err := h.executeTopRemediationActions(context.Background(), blankAccess, parsedRemediationQuery{Limit: 10})
+	if err != nil {
+		t.Fatalf("executeTopRemediationActions(blank): %v", err)
+	}
+	if secretStore.calls != 0 || len(respBlank.Actions) != 0 {
+		t.Fatalf("expected zero secret store calls and zero actions on empty resolved IDs; calls=%d actions=%d", secretStore.calls, len(respBlank.Actions))
+	}
+}
+
+func TestTopRemediationActionsSortsCodeFindingsByPriorityAndEmitsCapOmission(t *testing.T) {
+	t.Parallel()
+	cappedRows := make([]impact.FindingRow, remediationMaxCodeFindings)
+	for i := range cappedRows {
+		cappedRows[i] = impact.FindingRow{
+			FindingID:      fmt.Sprintf("if-%04d", i),
+			CVEID:          fmt.Sprintf("CVE-2026-%05d", i),
+			PackageID:      fmt.Sprintf("pkg:npm/lib-%d", i),
+			PackageName:    fmt.Sprintf("lib-%d", i),
+			RepositoryID:   "repo-api",
+			Status:         "affected_exact",
+			PriorityBucket: "high",
+			CVSSScore:      7.5,
+		}
+	}
+	impactStore := &stubRemediationImpactStore{rows: cappedRows}
+	h := &Handler{
+		Neo4j:          &stubPostureGraph{},
+		ImpactFindings: impactStore,
+		Profile:        querycontract.ProfileLocalAuthoritative,
+	}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/security/remediation/top-actions?limit=5", nil)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	if impactStore.gotFilter.Sort != "priority_score_desc" {
+		t.Fatalf("F6 bug: FindingFilter.Sort = %q, want priority_score_desc", impactStore.gotFilter.Sort)
+	}
+	var env struct {
+		Data  TopRemediationActionsResponse `json:"data"`
+		Truth *querycontract.TruthEnvelope  `json:"truth"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	foundCap := false
+	for _, om := range env.Truth.Omissions {
+		if om.Section == "code_supply_chain" && strings.Contains(om.Detail, "capped") {
+			foundCap = true
+		}
+	}
+	if !foundCap {
+		t.Fatalf("F6 missing code_supply_chain cap omission when rows == %d; got %+v", remediationMaxCodeFindings, env.Truth.Omissions)
+	}
+	assertOmissionsSorted(t, env.Truth.Omissions)
 }

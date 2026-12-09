@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -106,24 +107,46 @@ func (s *stubSecurityAlertAggStore) SecurityAlertReconciliationInventory(context
 }
 
 type stubCollectorReadinessSummaryStore struct {
+	mu      sync.Mutex
 	summary PostureCollectorReadiness
 	err     error
+	calls   int
 }
 
 func (s *stubCollectorReadinessSummaryStore) SummarizeCollectorReadiness(_ context.Context) (PostureCollectorReadiness, error) {
+	s.mu.Lock()
+	s.calls++
+	s.mu.Unlock()
 	return s.summary, s.err
 }
 
 type stubSecretContentStore struct {
 	querycontract.ContentStore
-	rows []codequery.HardcodedSecretFindingRow
-	err  error
-	got  codequery.HardcodedSecretInvestigationRequest
+	mu    sync.Mutex
+	rows  []codequery.HardcodedSecretFindingRow
+	err   error
+	got   codequery.HardcodedSecretInvestigationRequest
+	calls int
 }
 
 func (s *stubSecretContentStore) InvestigateHardcodedSecrets(_ context.Context, req codequery.HardcodedSecretInvestigationRequest) ([]codequery.HardcodedSecretFindingRow, error) {
+	s.mu.Lock()
+	s.calls++
 	s.got = req
-	return s.rows, s.err
+	s.mu.Unlock()
+	if s.err != nil {
+		return nil, s.err
+	}
+	if len(req.AllowedRepositoryIDs) == 0 {
+		return s.rows, nil
+	}
+	filtered := make([]codequery.HardcodedSecretFindingRow, 0, len(s.rows))
+	for _, row := range s.rows {
+		if slices.Contains(req.AllowedRepositoryIDs, row.RepoID) {
+			filtered = append(filtered, row)
+		}
+	}
+	return filtered, nil
 }
 
 func TestSecurityPostureFullExecutiveSummary(t *testing.T) {

@@ -33,6 +33,13 @@ LEFT JOIN terminal_failed AS tf
   ON tf.collector_kind = ci.collector_kind
  AND tf.collector_instance_id = ci.instance_id`
 
+// CollectorReadinessSummarySQL returns the exact read-only SQL statement
+// executed by PostgresCollectorReadinessSummaryStore so live plan proofs
+// measure the shipped query text rather than a hand-copied twin.
+func CollectorReadinessSummarySQL() string {
+	return collectorReadinessSummarySQL
+}
+
 // PostgresCollectorReadinessSummaryStore queries aggregate collector readiness
 // counts over a read-only Postgres db.Queryer.
 type PostgresCollectorReadinessSummaryStore struct {

@@ -12,8 +12,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -57,8 +55,8 @@ func seedPostureRemediationCorpus(
 		accountAllowed: fmt.Sprintf("acct-%s-a", prefix),
 		repoID:         fmt.Sprintf("repo:%s:payments", prefix),
 		hostUIDs: []string{
-			fmt.Sprintf("cloud:%s:host-1", prefix),
-			fmt.Sprintf("cloud:%s:host-2", prefix),
+			fmt.Sprintf("%s:cloud:host-1", prefix),
+			fmt.Sprintf("%s:cloud:host-2", prefix),
 		},
 	}
 
@@ -68,13 +66,14 @@ func seedPostureRemediationCorpus(
 		for _, stmt := range []string{
 			"MATCH (f:CloudSecurityFinding) WHERE f.uid STARTS WITH $prefix DETACH DELETE f",
 			"MATCH (t:ToxicCombinationFinding) WHERE t.uid STARTS WITH $prefix DETACH DELETE t",
-			"MATCH (r:CloudResource) WHERE r.uid STARTS WITH $prefix DETACH DELETE r",
+			"MATCH (r:CloudResource) WHERE r.uid IN $host_uids OR r.uid STARTS WITH $prefix DETACH DELETE r",
 			"MATCH (w:KubernetesWorkload) WHERE w.uid STARTS WITH $prefix DETACH DELETE w",
+			"MATCH (img:OciImageManifest) WHERE img.uid STARTS WITH $prefix DETACH DELETE img",
 			"MATCH (r:Repository {id: $repo_id}) DETACH DELETE r",
 		} {
 			_ = runner.ExecuteCypher(cleanCtx, graph.CypherStatement{
 				Cypher:     stmt,
-				Parameters: map[string]any{"prefix": prefix, "repo_id": c.repoID},
+				Parameters: map[string]any{"prefix": prefix, "repo_id": c.repoID, "host_uids": c.hostUIDs},
 			})
 		}
 	})
@@ -169,20 +168,36 @@ SET f.scope_id = row.scope_id, f.scope_ids = row.scope_ids,
 		}
 	}
 
+	host0Findings := make([]string, 0, 25)
+	for i := 0; i < 25; i++ {
+		host0Findings = append(host0Findings, fmt.Sprintf("%s:csf:%05d", prefix, i*5))
+	}
+	host1Findings := []string{
+		fmt.Sprintf("%s:csf:%05d", prefix, 125),
+		fmt.Sprintf("%s:csf:%05d", prefix, 130),
+		fmt.Sprintf("%s:csf:%05d", prefix, 135),
+	}
 	if err := runner.ExecuteCypher(ctx, graph.CypherStatement{
 		Cypher: `MATCH (c:CloudResource {uid: $host0})
 MATCH (f:CloudSecurityFinding) WHERE f.uid IN $fuids
 MERGE (f)-[:AFFECTS]->(c)`,
 		Parameters: map[string]any{
 			"host0": c.hostUIDs[0],
-			"fuids": []string{
-				fmt.Sprintf("%s:csf:00000", prefix),
-				fmt.Sprintf("%s:csf:00020", prefix),
-				fmt.Sprintf("%s:csf:00040", prefix),
-			},
+			"fuids": host0Findings,
 		},
 	}); err != nil {
-		t.Fatalf("seed AFFECTS edges: %v", err)
+		t.Fatalf("seed host-1 AFFECTS edges: %v", err)
+	}
+	if err := runner.ExecuteCypher(ctx, graph.CypherStatement{
+		Cypher: `MATCH (c:CloudResource {uid: $host1})
+MATCH (f:CloudSecurityFinding) WHERE f.uid IN $fuids
+MERGE (f)-[:AFFECTS]->(c)`,
+		Parameters: map[string]any{
+			"host1": c.hostUIDs[1],
+			"fuids": host1Findings,
+		},
+	}); err != nil {
+		t.Fatalf("seed host-2 AFFECTS edges: %v", err)
 	}
 
 	toxicRows := make([]map[string]any, 0, 200)
@@ -267,7 +282,7 @@ func TestLiveNeo4jPostureAndRemediationProfile(t *testing.T) {
 		"resource_uids":     corpus.hostUIDs,
 		"scoped":            true,
 		"allowed_scope_ids": []string{corpus.scopeAllowed},
-		"max_rows":          40,
+		"top_limit":         5,
 	}
 
 	cases := []queryCase{
@@ -343,7 +358,8 @@ func verifyPostureRemediationAndEnrichmentLatency(
 	checkRoute("GET /security/remediation/top-actions", fmt.Sprintf("/api/v0/security/remediation/top-actions?account_id=%s&limit=10", corpus.accountAllowed), false)
 	checkRoute("GET /deployed-infra (include_security)", fmt.Sprintf("/api/v0/repositories/%s/deployed-infrastructure?include_dns=false&include_security_findings=true", corpus.repoID), true)
 
-	// Verify deployed-infrastructure enriched item actually attaches findings.
+	// Verify deployed-infrastructure enriched items attach exact per-resource
+	// totals without cross-resource starvation (host-1 has 25 findings, host-2 has 3).
 	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/v0/repositories/%s/deployed-infrastructure?include_dns=false&include_security_findings=true", corpus.repoID), nil).WithContext(ctx)
 	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
 	req = req.WithContext(auth.ContextWithAuthContext(req.Context(), auth.AuthContext{
@@ -353,8 +369,36 @@ func verifyPostureRemediationAndEnrichmentLatency(
 	}))
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"security_findings"`) {
-		t.Fatalf("expected security_findings attached on deployed-infrastructure response, code=%d body=%s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("deployed-infrastructure status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	_ = slices.Contains(corpus.hostUIDs, corpus.hostUIDs[0])
+	var env struct {
+		Data struct {
+			Items []map[string]any `json:"items"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("decode deployed-infrastructure response: %v", err)
+	}
+	byHost := map[string]map[string]any{}
+	for _, item := range env.Data.Items {
+		if uid, _ := item["uid"].(string); uid != "" {
+			if sf, ok := item["security_findings"].(map[string]any); ok {
+				byHost[uid] = sf
+			}
+		}
+	}
+	sf1 := byHost[corpus.hostUIDs[0]]
+	sf2 := byHost[corpus.hostUIDs[1]]
+	if sf1 == nil || sf2 == nil {
+		t.Fatalf("expected security_findings on both hosts; got %+v", byHost)
+	}
+	top1, _ := sf1["top_findings"].([]any)
+	top2, _ := sf2["top_findings"].([]any)
+	if sf1["total_count"] != float64(25) || len(top1) != 5 || sf1["truncated"] != true || sf1["toxic_combinations_count"] != float64(1) {
+		t.Fatalf("host-1 security_findings = %+v, want total_count=25 len(top_findings)=5 truncated=true toxic=1", sf1)
+	}
+	if sf2["total_count"] != float64(3) || len(top2) != 3 || sf2["toxic_combinations_count"] != float64(1) {
+		t.Fatalf("host-2 starved! security_findings = %+v, want total_count=3 len(top_findings)=3 toxic=1", sf2)
+	}
 }

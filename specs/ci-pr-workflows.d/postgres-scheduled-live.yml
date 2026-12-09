@@ -36,6 +36,7 @@ workflows:
   - go/internal/query/cloud_runtime_drift_aggregate.go
   - go/internal/query/cloud_runtime_drift_store.go
   - go/internal/query/code_topic_path_first_live_test.go
+  - go/internal/query/collector_readiness_live_test.go
   - go/internal/query/content_reader_coverage_summary_live_test.go
   - go/internal/query/content_reader_entity_search_plan_live_test.go
   - go/internal/query/content_reader_fingerprint_metadata_live_test.go
@@ -68,6 +69,7 @@ workflows:
   - go/internal/query/search/unscoped/files_fastpath.go
   - go/internal/query/search/unscoped/shape.go
   - go/internal/query/search/unscoped/walk.go
+  - go/internal/query/security/collector_readiness.go
   - go/internal/query/state_resource_browse_live_test.go
   - go/internal/query/supply/chain/impact/findings.go
   - go/internal/query/supply/chain/impact/findings_queries.go
