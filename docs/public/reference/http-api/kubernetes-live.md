@@ -43,8 +43,11 @@ The collector does not record an owning repository, so `repo_id` is a
 two-step read. The graph resolves the repository to the GitOps applications
 that deploy from it (`DEPLOYS_FROM`) and the workloads those applications
 sync (`SYNCS_RESOURCE`). That gives at most 500 exact
-`(cluster_id, object_id)` pairs, which the live read then filters. When the
-binding hits that cap, the truth envelope carries a `repo_binding` omission.
+`(cluster_id, object_id)` pairs inside the caller's grant, which the live read
+then filters. When the binding hits that cap, the truth envelope carries a
+`repo_binding` omission. A scoped token with no grant on that repository reads
+no binding: it gets only rows whose own `owning_repo_id` matches, and a
+`repo_binding.not_granted` omission.
 A server without a graph reader answers `503` for `repo_id`.
 
 ## List live resources
@@ -88,8 +91,11 @@ Each neighbor records its edge `path`, `evidence_source`, and
 `resolution_method`.
 
 The truth envelope names any section that hit the cap. It also names any
-section that dropped neighbors outside the caller's grant
-(`<section>.grant_filtered`). A kind with no graph label, such as ConfigMap,
+section that withheld neighbors outside the caller's grant
+(`<section>.grant_filtered`). The section's `grant_filtered` field is the
+exact count of distinct neighbors each hop withheld, summed over the
+section's hops. The grant applies before the
+section cap, so a withheld neighbor never takes a granted neighbor's place. A kind with no graph label, such as ConfigMap,
 returns the anchor, empty sections, and a `graph` omission.
 
 ## Live objects on other answers
@@ -111,5 +117,10 @@ A failed live read never fails the parent answer; the block reports
 A scoped token reads only rows whose ingestion scope is in its granted
 repositories or scopes. A token with no grants gets an empty result with no
 backend read. On the topology route, an anchor outside the grant answers
-`404`, and neighbors outside the grant are dropped and counted in
-`grant_filtered`.
+`404`. Neighbors follow their own ownership: Kubernetes neighbors by the
+edge or node scope, a repository by its id, a workload instance by its
+repository or deployment source, a cloud resource only through a workload
+instance in a granted repository that uses it, and a DNS record by its
+scope, owning repository, or routed cloud owner. A token holding only a
+cloud collector's scope does not see cloud resources on this route. Withheld
+neighbors are counted in `grant_filtered`.

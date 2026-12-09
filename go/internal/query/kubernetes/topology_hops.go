@@ -3,10 +3,6 @@
 
 package kubernetes
 
-import (
-	"fmt"
-)
-
 // Topology section names (#12232). Every response carries all six, empty
 // when the anchor kind has no hop in that section.
 const (
@@ -195,42 +191,6 @@ func join(parts ...[]topologyHop) []topologyHop {
 	var out []topologyHop
 	for _, p := range parts {
 		out = append(out, p...)
-	}
-	return out
-}
-
-// edgeResolution projects the resolution each edge writer stamps: topology
-// and bridge edges set resolution_method, RUNS_IMAGE sets resolution_mode
-// (edge/writer/kubernetes_correlation.go), and SECRETS_IAM_USES_SERVICE_ACCOUNT
-// sets only confidence, which is "exact" because the secrets IAM reducer
-// projects exact chains only (cloud/aws/iam/secrets_graph_writer.go).
-const edgeResolution = "coalesce(rl.resolution_method, rl.resolution_mode, rl.confidence, '')"
-
-// hopCypher renders one hop as a bounded, uid-anchored statement. The
-// anchor label and pattern come from the closed tables above.
-func hopCypher(anchorLabel string, h topologyHop) string {
-	evidence, resolution := "rl.evidence_source", edgeResolution
-	if h.resolution != "" {
-		evidence, resolution = "'graph_property_match'", "'"+h.resolution+"'"
-	}
-	return fmt.Sprintf(`MATCH (a:%s {uid: $uid})
-%s
-RETURN DISTINCT m.%s AS neighbor_id, head(labels(m)) AS neighbor_label,
-       m.name AS name, m.namespace AS namespace, m.cluster_id AS cluster_id,
-       m.resource_type AS resource_type, m.scope_id AS scope_id, m.repo_id AS repo_id,
-       %s AS evidence_source, %s AS resolution_method
-ORDER BY neighbor_id
-LIMIT $limit`, anchorLabel, h.pattern, h.idProperty, evidence, resolution)
-}
-
-// TopologyCypherFor returns every hop statement for anchorLabel in hop order.
-// GraphTopologyReader runs exactly these statements, and the Neo4j PROFILE
-// proof plans them, so the two cannot drift.
-func TopologyCypherFor(anchorLabel string) []string {
-	hops := topologyHops[anchorLabel]
-	out := make([]string, 0, len(hops))
-	for _, h := range hops {
-		out = append(out, hopCypher(anchorLabel, h))
 	}
 	return out
 }

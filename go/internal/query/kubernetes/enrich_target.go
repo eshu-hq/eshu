@@ -6,14 +6,13 @@ package kubernetes
 import (
 	"context"
 	"fmt"
-	"sort"
 )
 
 // TargetLiveObjectBinder resolves the live objects that reach one
 // cross-domain graph target (a CloudResource or DNSRecord) through the
 // #12231 bridge edges.
 type TargetLiveObjectBinder interface {
-	BindTargetLiveObjects(ctx context.Context, targetLabel, uid string, limit int) (RepoBinding, error)
+	BindTargetLiveObjects(ctx context.Context, targetLabel, uid string, grant ResourceGrant, limit int) (RepoBinding, error)
 }
 
 // targetBridge is one reverse bridge hop: live objects with sourceLabel reach
@@ -45,12 +44,15 @@ var targetBridges = map[string][]targetBridge{
 
 // TargetBindingCypherFor returns one statement per bridge of targetLabel:
 // a uid seek on the target, one typed reverse hop, and a label-restricted
-// live source. It returns nil for a label with no exact live key.
+// live source whose scope_id the grant binds before ORDER BY ... LIMIT. Every
+// bridge source label is a topology node that carries scope_id. It returns
+// nil for a label with no exact live key.
 func TargetBindingCypherFor(targetLabel string) []string {
 	bridges := targetBridges[targetLabel]
 	out := make([]string, 0, len(bridges))
 	for _, b := range bridges {
 		out = append(out, fmt.Sprintf(`MATCH (t:%s {uid: $uid})<-[:%s]-(k:%s)
+WHERE $all_scopes OR coalesce(k.scope_id, '') IN $grant_ids
 RETURN DISTINCT k.cluster_id AS cluster_id, k.uid AS uid
 ORDER BY cluster_id, uid
 LIMIT $limit`, targetLabel, b.edge, b.sourceLabel))
@@ -69,44 +71,19 @@ func keyedTargetLabel(labels []string) string {
 }
 
 // BindTargetLiveObjects resolves the live object keys that reach the
-// targetLabel {uid: uid} node through its bridges, bounded by limit.
-func (g GraphTopologyReader) BindTargetLiveObjects(ctx context.Context, targetLabel, uid string, limit int) (RepoBinding, error) {
+// targetLabel {uid: uid} node through its bridges, bounded by limit. The
+// grant applies inside each statement, so objects in clusters outside it
+// neither evict granted ones nor mark the binding truncated. An empty grant
+// reads nothing and returns NotGranted.
+func (g GraphTopologyReader) BindTargetLiveObjects(ctx context.Context, targetLabel, uid string, grant ResourceGrant, limit int) (RepoBinding, error) {
 	if g.Graph == nil {
 		return RepoBinding{}, errTopologyGraphUnconfigured
 	}
-	seen := map[ObjectKey]struct{}{}
-	var keys []ObjectKey
-	truncated := false
-	for _, stmt := range TargetBindingCypherFor(targetLabel) {
-		rows, err := g.Graph.Run(ctx, stmt, map[string]any{"uid": uid, "limit": limit + 1})
-		if err != nil {
-			return RepoBinding{}, fmt.Errorf("bind %s live kubernetes objects: %w", targetLabel, err)
-		}
-		if len(rows) > limit {
-			truncated = true
-		}
-		for _, row := range rows {
-			k := ObjectKey{ClusterID: str(row["cluster_id"]), ObjectID: str(row["uid"])}
-			if k.ClusterID == "" || k.ObjectID == "" {
-				continue
-			}
-			if _, dup := seen[k]; dup {
-				continue
-			}
-			seen[k] = struct{}{}
-			keys = append(keys, k)
-		}
+	if grant.empty() {
+		return RepoBinding{NotGranted: true}, nil
 	}
-	sort.Slice(keys, func(i, j int) bool {
-		if keys[i].ClusterID != keys[j].ClusterID {
-			return keys[i].ClusterID < keys[j].ClusterID
-		}
-		return keys[i].ObjectID < keys[j].ObjectID
-	})
-	if len(keys) > limit {
-		keys, truncated = keys[:limit], true
-	}
-	return RepoBinding{Keys: keys, Truncated: truncated}, nil
+	return g.bind(ctx, TargetBindingCypherFor(targetLabel), TopologyGrantParams(grant, map[string]any{"uid": uid}), limit,
+		"bind "+targetLabel+" live kubernetes objects")
 }
 
 // ForGraphTarget returns the live objects that reach a resolved graph node
@@ -123,7 +100,7 @@ func (e LiveEnricher) ForGraphTarget(ctx context.Context, labels []string, uid s
 	if grant.empty() {
 		return newLiveSection(LiveSectionNotGranted), nil
 	}
-	binding, err := e.TargetBinder.BindTargetLiveObjects(ctx, label, uid, RepoBindingMaxObjects)
+	binding, err := e.TargetBinder.BindTargetLiveObjects(ctx, label, uid, grant, RepoBindingMaxObjects)
 	if err != nil {
 		return newLiveSection(LiveSectionReadFailed), fmt.Errorf("bind live kubernetes objects for %s: %w", label, err)
 	}

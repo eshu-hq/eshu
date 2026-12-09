@@ -113,17 +113,33 @@ legacy SQL callers.
   reach a CloudResource or DNSRecord through the bridges. One statement per
   bridge (uid seek, one typed reverse hop, label-restricted source); the
   closed `targetBridges` table is the only place a target label gains a key.
-- `topology_hops.go`, `topology_graph.go`, `topology_handler.go` —
-  `GET /api/v0/kubernetes/topology/{object_id}`: kind-to-label mapping, the
-  per-section Cypher (`TopologyCypherFor`), `GraphTopologyReader`, and the
-  repo binding Cypher (`RepoBindingCypher`).
+- `topology_hops.go`, `topology_cypher.go`, `graph_grant.go`,
+  `topology_graph.go`, `topology_handler.go` —
+  `GET /api/v0/kubernetes/topology/{object_id}`: kind-to-label mapping and
+  hop table, the per-hop Cypher (`TopologyCypherFor`), the graph grant rules
+  and parameters, `GraphTopologyReader`, and the repo binding Cypher
+  (`RepoBindingCypher`).
 
 Gotchas:
 
 - `owning_repo_id` is never written by the collector, so `repo_id` goes
   through the graph binding (`DEPLOYS_FROM` applications and their
   `SYNCS_RESOURCE` workloads), capped at `RepoBindingMaxObjects`; a capped
-  binding adds a `repo_binding` omission.
+  binding adds a `repo_binding` omission. The grant runs inside both binding
+  statements before `LIMIT`, so ungranted clusters neither evict granted
+  objects nor mark the binding truncated. A grant without `repo_id` runs no
+  graph read (`RepoBinding.NotGranted`): the list keeps the caller's own
+  `owning_repo_id` rows and adds `repo_binding.not_granted`, and
+  `ForRepository` returns `not_granted`.
+- Topology grants run in Cypher, before each hop's `LIMIT`
+  (`graph_grant.go`, `topology_cypher.go`). Each hop admits its neighbor by
+  one `hopGrant` rule that mirrors `query/impact/ownership`; the withheld
+  subquery reuses the same predicate, so `grant_filtered` is an exact count
+  of distinct withheld neighbors, and `WITH a WHERE NOT $all_scopes` stops it
+  before it expands for an unscoped caller. CloudResource nodes carry no
+  scope, so a caller holding only the cloud scope does not see them here.
+  `reader_grant_live_test.go` and `reader_profile_live_test.go` in
+  `storage/cypher/kubernetes/topology` pin both on Neo4j.
 - The repo binding runs as two statements, not a `UNION`: NornicDB drops the
   second `UNION` branch.
 - Repo-scoped lists and keyed lookups (`BuildListResourcesQuery` with

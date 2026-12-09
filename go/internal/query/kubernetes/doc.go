@@ -31,8 +31,12 @@
 // rows grouped by an allowlisted column and reports freshness from
 // MAX(observed_at). GET /api/v0/kubernetes/topology/{object_id} anchors on the
 // graph node whose uid equals the live object_id and reads six bounded
-// neighbor sections through a TopologyReader; each section is capped,
-// grant-filtered and reports truncation as an omission. Live-object SQL runs
+// neighbor sections through a TopologyReader; each section is capped and
+// reports truncation as an omission. The grant runs inside each hop statement
+// before its LIMIT, one ownership rule per neighbor label, and grant_filtered
+// is the exact count of distinct neighbors it withheld. The repo and target
+// bindings bind the grant the same way, and a grant without the repository
+// runs no binding read. Live-object SQL runs
 // with pgx.QueryExecModeCacheDescribe so every execution plans with bound
 // values and can use the trigram and GIN indexes from migration 467.
 //

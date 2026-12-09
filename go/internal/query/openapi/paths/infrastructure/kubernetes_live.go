@@ -31,7 +31,7 @@ const KubernetesLive = `
             "name": "repo_id",
             "in": "query",
             "schema": {"type": "string"},
-            "description": "Repository whose GitOps applications deploy the objects. Resolved through the graph (DEPLOYS_FROM applications and their SYNCS_RESOURCE workloads) to at most 500 exact (cluster_id, object_id) pairs; a capped binding adds a repo_binding omission."
+            "description": "Repository whose GitOps applications deploy the objects. Resolved through the graph (DEPLOYS_FROM applications and their SYNCS_RESOURCE workloads) to at most 500 exact (cluster_id, object_id) pairs within the caller's grant; a capped binding adds a repo_binding omission. A scoped caller with no grant on repo_id reads no binding: only rows whose own owning_repo_id matches are returned, and a repo_binding.not_granted omission is added."
           },
           {"name": "cursor", "in": "query", "schema": {"type": "string"}, "description": "next_cursor from a truncated page."},
           {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200}, "description": "Page size; a value outside 1-200 is a 400, not a clamp.", "required": true}
@@ -121,7 +121,7 @@ const KubernetesLive = `
             "name": "repo_id",
             "in": "query",
             "schema": {"type": "string"},
-            "description": "Repository whose GitOps applications deploy the objects. Resolved through the graph (DEPLOYS_FROM applications and their SYNCS_RESOURCE workloads) to at most 500 exact (cluster_id, object_id) pairs; a capped binding adds a repo_binding omission."
+            "description": "Repository whose GitOps applications deploy the objects. Resolved through the graph (DEPLOYS_FROM applications and their SYNCS_RESOURCE workloads) to at most 500 exact (cluster_id, object_id) pairs within the caller's grant; a capped binding adds a repo_binding omission. A scoped caller with no grant on repo_id reads no binding: only rows whose own owning_repo_id matches are returned, and a repo_binding.not_granted omission is added."
           },
           {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200}, "description": "Page size; a value outside 1-200 is a 400, not a clamp.", "required": true}
         ],
@@ -242,7 +242,7 @@ const KubernetesLive = `
                           },
                           "count": {"type": "integer", "description": "Neighbors returned."},
                           "truncated": {"type": "boolean", "description": "True when the section hit section_limit."},
-                          "grant_filtered": {"type": "integer", "description": "Neighbors withheld because the caller holds no grant on their scope or repository."}
+                          "grant_filtered": {"type": "integer", "description": "Exact count of distinct neighbors each of the section's hops withheld under the caller's grant, summed over those hops. Kubernetes neighbors are admitted by the edge or node scope, Repository by id, WorkloadInstance by repo_id or DEPLOYMENT_SOURCE, CloudResource by a granted WorkloadInstance USES owner, and DNSRecord by scope, owning repository or routed cloud owner. The grant applies before section_limit, so withheld neighbors never take a granted neighbor's place. Always 0 for an unscoped caller."}
                         },
                         "required": ["neighbors", "count", "truncated", "grant_filtered"]
                       },

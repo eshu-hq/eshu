@@ -6,6 +6,9 @@ package kubernetes
 import (
 	"net/http"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -27,8 +30,9 @@ type TopologySection struct {
 	Neighbors []TopologyNeighbor `json:"neighbors"`
 	Count     int                `json:"count"`
 	Truncated bool               `json:"truncated"`
-	// GrantFiltered counts neighbors withheld because the caller holds no
-	// grant on their scope or repository.
+	// GrantFiltered is the exact count of distinct neighbors each hop withheld
+	// under the grant, summed over the section's hops. Within a hop, a
+	// neighbor any matched path admits is shown, not withheld.
 	GrantFiltered int `json:"grant_filtered"`
 }
 
@@ -40,9 +44,12 @@ type TopologyResult struct {
 	Limit      int                        `json:"section_limit"`
 }
 
-// BuildTopology reads and bounds the neighborhood of anchor. It returns the
-// result and the omissions to attach to the truth envelope. A kind with no
-// graph label yields empty sections and one "graph" omission.
+// BuildTopology reads and bounds the neighborhood of anchor under the
+// request's grant. It returns the result and the omissions to attach to the
+// truth envelope. A kind with no graph label yields empty sections and one
+// "graph" omission. Each hop applies the grant before its own limit, so a
+// section is truncated only by granted neighbors, and GrantFiltered comes from
+// the graph's exact withheld counts.
 func BuildTopology(r *http.Request, reader TopologyReader, anchor ResourceRow, sectionLimit int) (TopologyResult, []querycontract.TruthOmission, error) {
 	result := TopologyResult{Anchor: anchor, Sections: map[string]TopologySection{}, Limit: sectionLimit}
 	for _, s := range TopologySections {
@@ -53,19 +60,13 @@ func BuildTopology(r *http.Request, reader TopologyReader, anchor ResourceRow, s
 		return result, []querycontract.TruthOmission{{Section: "graph", Detail: "omitted", Total: 0}}, nil
 	}
 	result.GraphLabel = label
-	neighbors, err := reader.ReadTopology(r.Context(), label, anchor.ObjectID, sectionLimit+1)
+	read, err := reader.ReadTopology(r.Context(), label, anchor.ObjectID, grantFromRequest(r), sectionLimit+1)
 	if err != nil {
 		return TopologyResult{}, nil, err
 	}
-	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	held := map[string]int{}
-	for _, n := range neighbors {
+	for _, n := range read.Neighbors {
 		sec := result.Sections[n.Section]
-		if !neighborAllowed(access, n) {
-			sec.GrantFiltered++
-			result.Sections[n.Section] = sec
-			continue
-		}
 		held[n.Section]++
 		if len(sec.Neighbors) < sectionLimit {
 			sec.Neighbors = append(sec.Neighbors, n)
@@ -75,10 +76,13 @@ func BuildTopology(r *http.Request, reader TopologyReader, anchor ResourceRow, s
 		result.Sections[n.Section] = sec
 	}
 	var omissions []querycontract.TruthOmission
+	attrs := make([]attribute.KeyValue, 0, len(TopologySections))
 	for _, name := range TopologySections {
 		sec := result.Sections[name]
 		sec.Count = len(sec.Neighbors)
+		sec.GrantFiltered = read.Withheld[name]
 		result.Sections[name] = sec
+		attrs = append(attrs, attribute.Int("eshu.kubernetes_topology.grant_filtered."+name, sec.GrantFiltered))
 		if sec.Truncated {
 			omissions = append(omissions, querycontract.TruthOmission{Section: name, Detail: "omitted", Total: held[name]})
 		}
@@ -86,20 +90,8 @@ func BuildTopology(r *http.Request, reader TopologyReader, anchor ResourceRow, s
 			omissions = append(omissions, querycontract.TruthOmission{Section: name + ".grant_filtered", Detail: "omitted", Total: sec.GrantFiltered})
 		}
 	}
+	trace.SpanFromContext(r.Context()).SetAttributes(attrs...)
 	return result, omissions, nil
-}
-
-// neighborAllowed applies the caller's grant to a neighbor: an unscoped
-// caller sees every neighbor; a scoped caller sees one whose scope_id or
-// repo_id (or Repository id) is granted. A neighbor with neither fails closed.
-func neighborAllowed(access querycontract.RepositoryAccessFilter, n TopologyNeighbor) bool {
-	if !access.Scoped() {
-		return true
-	}
-	if n.Label == "Repository" && access.AllowsRepositoryID(n.ID) {
-		return true
-	}
-	return access.AllowsRepositoryID(n.ScopeID) || access.AllowsRepositoryID(n.RepoID)
 }
 
 func (h *Handler) getTopology(w http.ResponseWriter, r *http.Request) {

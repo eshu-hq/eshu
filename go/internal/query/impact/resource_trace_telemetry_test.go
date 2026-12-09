@@ -223,7 +223,7 @@ func (s impactLiveStore) LookupLiveObjects(context.Context, kubernetes.LiveObjec
 
 type impactTargetBinder struct{ label, uid *string }
 
-func (b impactTargetBinder) BindTargetLiveObjects(_ context.Context, label, uid string, _ int) (kubernetes.RepoBinding, error) {
+func (b impactTargetBinder) BindTargetLiveObjects(_ context.Context, label, uid string, _ kubernetes.ResourceGrant, _ int) (kubernetes.RepoBinding, error) {
 	*b.label, *b.uid = label, uid
 	return kubernetes.RepoBinding{Keys: []kubernetes.ObjectKey{{ClusterID: "prod", ObjectID: "uid-ingress"}}}, nil
 }

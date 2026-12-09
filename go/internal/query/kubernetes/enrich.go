@@ -29,8 +29,8 @@ const (
 	// LiveSectionNoBinding means no GitOps application deploys from the
 	// repository, so no live objects are bound to it.
 	LiveSectionNoBinding LiveSectionStatus = "no_binding"
-	// LiveSectionNotGranted means a scoped caller has no grants; nothing was
-	// read.
+	// LiveSectionNotGranted means a scoped caller has no grants, or its grant
+	// does not include the repository; nothing was read.
 	LiveSectionNotGranted LiveSectionStatus = "not_granted"
 	// LiveSectionUnavailable means the live object store or the graph binder
 	// is not wired in this runtime.
@@ -111,7 +111,7 @@ func (e LiveEnricher) ForRepository(ctx context.Context, repoID string, grant Re
 	if grant.empty() {
 		return newLiveSection(LiveSectionNotGranted), nil
 	}
-	binding, err := e.Binder.BindRepoLiveObjects(ctx, repoID, RepoBindingMaxObjects)
+	binding, err := e.Binder.BindRepoLiveObjects(ctx, repoID, grant, RepoBindingMaxObjects)
 	if err != nil {
 		return newLiveSection(LiveSectionReadFailed), fmt.Errorf("bind live kubernetes objects for repository: %w", err)
 	}
@@ -120,6 +120,9 @@ func (e LiveEnricher) ForRepository(ctx context.Context, repoID string, grant Re
 
 // lookupBound reads the granted live rows for a resolved binding.
 func (e LiveEnricher) lookupBound(ctx context.Context, binding RepoBinding, grant ResourceGrant) (LiveSection, error) {
+	if binding.NotGranted {
+		return newLiveSection(LiveSectionNotGranted), nil
+	}
 	if len(binding.Keys) == 0 {
 		return newLiveSection(LiveSectionNoBinding), nil
 	}

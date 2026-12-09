@@ -57,7 +57,7 @@ type fakeRepoBinder struct {
 	repo    string
 }
 
-func (f *fakeRepoBinder) BindRepoLiveObjects(_ context.Context, repoID string, _ int) (RepoBinding, error) {
+func (f *fakeRepoBinder) BindRepoLiveObjects(_ context.Context, repoID string, _ ResourceGrant, _ int) (RepoBinding, error) {
 	f.repo = repoID
 	return f.binding, nil
 }

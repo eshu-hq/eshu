@@ -184,7 +184,7 @@ func (s storyLiveStore) LookupLiveObjects(context.Context, kubernetes.LiveObject
 
 type storyLiveBinder struct{ repos *[]string }
 
-func (b storyLiveBinder) BindRepoLiveObjects(_ context.Context, repoID string, _ int) (kubernetes.RepoBinding, error) {
+func (b storyLiveBinder) BindRepoLiveObjects(_ context.Context, repoID string, _ kubernetes.ResourceGrant, _ int) (kubernetes.RepoBinding, error) {
 	*b.repos = append(*b.repos, repoID)
 	return kubernetes.RepoBinding{Keys: []kubernetes.ObjectKey{{ClusterID: "prod", ObjectID: "uid-deploy"}}}, nil
 }

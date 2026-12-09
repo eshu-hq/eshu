@@ -44,7 +44,7 @@ func TestGraphTargetBindingReturnsSortedDedupedKeys(t *testing.T) {
 			{"cluster_id": "c1", "uid": "node-a"}, {"cluster_id": "", "uid": "dropped"},
 		},
 	}}
-	binding, err := GraphTopologyReader{Graph: g}.BindTargetLiveObjects(context.Background(), "CloudResource", "cr-1", 10)
+	binding, err := GraphTopologyReader{Graph: g}.BindTargetLiveObjects(context.Background(), "CloudResource", "cr-1", ResourceGrant{AllScopes: true}, 10)
 	if err != nil {
 		t.Fatalf("BindTargetLiveObjects() error = %v", err)
 	}
@@ -57,7 +57,7 @@ func TestGraphTargetBindingReturnsSortedDedupedKeys(t *testing.T) {
 	}
 
 	g.seen = nil
-	if binding, err = (GraphTopologyReader{Graph: g}).BindTargetLiveObjects(context.Background(), "K8sResource", "k8s:x", 10); err != nil || len(binding.Keys) != 0 || len(g.seen) != 0 {
+	if binding, err = (GraphTopologyReader{Graph: g}).BindTargetLiveObjects(context.Background(), "K8sResource", "k8s:x", ResourceGrant{AllScopes: true}, 10); err != nil || len(binding.Keys) != 0 || len(g.seen) != 0 {
 		t.Fatalf("unkeyed label: binding=%+v err=%v statements=%d, want empty with no read", binding, err, len(g.seen))
 	}
 }
@@ -67,7 +67,7 @@ func TestGraphTargetBindingFlagsTruncation(t *testing.T) {
 	g := &fakeGraph{rowsFor: map[string][]map[string]any{
 		"EXPOSED_VIA]-(k:KubernetesIngress)": {{"cluster_id": "c1", "uid": "a"}, {"cluster_id": "c1", "uid": "b"}, {"cluster_id": "c1", "uid": "c"}},
 	}}
-	binding, err := GraphTopologyReader{Graph: g}.BindTargetLiveObjects(context.Background(), "DNSRecord", "dns-1", 2)
+	binding, err := GraphTopologyReader{Graph: g}.BindTargetLiveObjects(context.Background(), "DNSRecord", "dns-1", ResourceGrant{AllScopes: true}, 2)
 	if err != nil || len(binding.Keys) != 2 || !binding.Truncated {
 		t.Fatalf("binding=%+v err=%v, want 2 keys and truncated", binding, err)
 	}
@@ -80,7 +80,7 @@ type staticTargetBinder struct {
 	uid     string
 }
 
-func (b *staticTargetBinder) BindTargetLiveObjects(_ context.Context, label, uid string, _ int) (RepoBinding, error) {
+func (b *staticTargetBinder) BindTargetLiveObjects(_ context.Context, label, uid string, _ ResourceGrant, _ int) (RepoBinding, error) {
 	b.label, b.uid = label, uid
 	return b.binding, b.err
 }

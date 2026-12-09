@@ -48,7 +48,7 @@ func (s *keyedLiveStore) LookupLiveObjects(_ context.Context, l LiveObjectLookup
 
 type errRepoBinder struct{ err error }
 
-func (b errRepoBinder) BindRepoLiveObjects(context.Context, string, int) (RepoBinding, error) {
+func (b errRepoBinder) BindRepoLiveObjects(context.Context, string, ResourceGrant, int) (RepoBinding, error) {
 	return RepoBinding{}, b.err
 }
 

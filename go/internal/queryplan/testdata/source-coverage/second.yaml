@@ -458,8 +458,7 @@ source_coverage:
   # outside ../query discovery scope; no core callsite remains here.
   - file: kubernetes/topology_graph.go
     calls:
-      - {symbol: "(GraphTopologyReader).ReadTopology", count: 1, non_hot: {class: keyed_support, source_sha256: 8defae7c20c4b684c84a8f8551e3179b7d03c972288e242a6367af3561a252e2, key_bound: single_key, max_results: 26}}
-      - {symbol: "(GraphTopologyReader).BindRepoLiveObjects", count: 1, non_hot: {class: keyed_support, source_sha256: 19edd23a2d378368b1248fa166231a33391955ec5412fed7a739942e594afdea, key_bound: single_key, max_results: 501}}
-  - file: kubernetes/enrich_target.go
-    calls:
-      - {symbol: "(GraphTopologyReader).BindTargetLiveObjects", count: 1, non_hot: {class: keyed_support, source_sha256: 30027b6152e4d05766e35a2407a506e09a75298d3f073df839cf01739d42d1ab, key_bound: single_key, max_results: 501}}
+      - {symbol: "(GraphTopologyReader).ReadTopology", count: 1, non_hot: {class: keyed_support, source_sha256: b5b4c45985589f4231e4a99bd746af7f8f32dd6ece641ac18777c269be435c11, key_bound: single_key, max_results: 26}}
+      # bind runs the repo and target binding statements (BindRepoLiveObjects,
+      # BindTargetLiveObjects); each is uid- or id-anchored with LIMIT limit+1.
+      - {symbol: "(GraphTopologyReader).bind", count: 1, non_hot: {class: keyed_support, source_sha256: 34f38395f12a72e2d43de54be3f0ecd2b6bbb4306da470416a449f83d22426d5, key_bound: single_key, max_results: 501}}

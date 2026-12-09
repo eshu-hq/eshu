@@ -41,7 +41,7 @@ type liveBinderStub struct {
 	repo string
 }
 
-func (b *liveBinderStub) BindRepoLiveObjects(_ context.Context, repoID string, _ int) (k8squery.RepoBinding, error) {
+func (b *liveBinderStub) BindRepoLiveObjects(_ context.Context, repoID string, _ k8squery.ResourceGrant, _ int) (k8squery.RepoBinding, error) {
 	b.repo = repoID
 	return k8squery.RepoBinding{Keys: b.keys}, nil
 }

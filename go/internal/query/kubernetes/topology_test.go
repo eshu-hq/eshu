@@ -14,15 +14,17 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
 )
 
-// fakeGraph answers each hop statement from rowsFor, keyed by a substring
-// of the statement.
+// fakeGraph answers each statement from rowsFor, keyed by a substring of
+// the statement, and records every statement and its parameters.
 type fakeGraph struct {
 	rowsFor map[string][]map[string]any
 	seen    []string
+	params  []map[string]any
 }
 
 func (g *fakeGraph) Run(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
 	g.seen = append(g.seen, cypher)
+	g.params = append(g.params, params)
 	for key, rows := range g.rowsFor {
 		if strings.Contains(cypher, key) {
 			return rows, nil
@@ -44,7 +46,7 @@ func TestTopologyCypherIsUIDAnchoredAndBounded(t *testing.T) {
 			if !anchorPattern.MatchString(stmt) {
 				t.Errorf("%s hop not uid-anchored:\n%s", label, stmt)
 			}
-			if !strings.HasSuffix(stmt, "LIMIT $limit") || strings.Contains(stmt, "*") {
+			if !strings.Contains(stmt, "\n  LIMIT $limit\n  RETURN collect(") || strings.Contains(stmt, "*") {
 				t.Errorf("%s hop unbounded or variable-length:\n%s", label, stmt)
 			}
 			for _, banned := range []string{"data", "string_data", "annotations"} {
@@ -105,18 +107,17 @@ func TestGetTopologyAnchorNotFoundAndAmbiguous(t *testing.T) {
 
 func TestGetTopologySectionsCapsGrantAndProvenance(t *testing.T) {
 	t.Parallel()
-	var many []map[string]any
-	for i := 0; i <= TopologySectionLimit+1; i++ {
+	var many []any
+	for i := TopologySectionLimit; i >= 0; i-- {
 		many = append(many, map[string]any{
 			"neighbor_id": fmt.Sprintf("svc-%02d", i), "neighbor_label": "KubernetesService",
-			"scope_id": "scope-a", "evidence_source": "reducer/kubernetes-topology", "resolution_method": "selector_match",
+			"evidence_source": "reducer/kubernetes-topology", "resolution_method": "selector_match",
 		})
 	}
 	graph := &fakeGraph{rowsFor: map[string][]map[string]any{
-		"(a)<-[rl:SELECTS_POD]-(m:KubernetesService)": many,
-		"(m:CloudResource)\nRETURN": {{
-			"neighbor_id": "arn:ec2", "neighbor_label": "CloudResource", "scope_id": "aws-scope",
-			"evidence_source": "reducer/kubernetes-topology", "resolution_method": "provider_id",
+		"MATCH (a)<-[rl:SELECTS_POD]-(m:KubernetesService)\n": {{"neighbors": many, "withheld": int64(0)}},
+		"MATCH (a)-[:SCHEDULED_ON]->(:KubernetesNode)-[rl:BACKED_BY]->(m:CloudResource)\n": {{
+			"neighbors": []any{}, "withheld": int64(2),
 		}},
 	}}
 	rows := []ResourceRow{liveRow("c1", "n", "Deployment", "api", "o1")}
@@ -140,6 +141,9 @@ func TestGetTopologySectionsCapsGrantAndProvenance(t *testing.T) {
 		t.Fatalf("traffic = %v", traffic)
 	}
 	first := traffic["neighbors"].([]any)[0].(map[string]any)
+	if first["id"] != "svc-00" {
+		t.Fatalf("first neighbor = %v, want the reader to re-sort by id", first["id"])
+	}
 	if first["evidence_source"] != "reducer/kubernetes-topology" || first["resolution_method"] != "selector_match" {
 		t.Fatalf("neighbor provenance = %v", first)
 	}
@@ -147,7 +151,7 @@ func TestGetTopologySectionsCapsGrantAndProvenance(t *testing.T) {
 		t.Fatal("neighbor leaked scope_id")
 	}
 	compute := sections["compute"].(map[string]any)
-	if compute["count"].(float64) != 0 || compute["grant_filtered"].(float64) == 0 {
+	if compute["count"].(float64) != 0 || compute["grant_filtered"].(float64) != 2 {
 		t.Fatalf("ungranted cloud neighbor not filtered: %v", compute)
 	}
 	omissions := fmt.Sprint(body["truth"].(map[string]any)["omissions"])
@@ -175,7 +179,7 @@ func TestBindRepoLiveObjectsMergesBothStatements(t *testing.T) {
 		"RETURN DISTINCT app.cluster_id": {{"cluster_id": "c1", "uid": "app-1"}},
 		"RETURN DISTINCT w.cluster_id":   {{"cluster_id": "c1", "uid": "w-1"}, {"cluster_id": "c1", "uid": "app-1"}},
 	}}
-	binding, err := GraphTopologyReader{Graph: graph}.BindRepoLiveObjects(context.Background(), "repo-1", 10)
+	binding, err := GraphTopologyReader{Graph: graph}.BindRepoLiveObjects(context.Background(), "repo-1", ResourceGrant{AllScopes: true}, 10)
 	if err != nil || len(binding.Keys) != 2 || binding.Truncated {
 		t.Fatalf("binding = %+v err=%v", binding, err)
 	}

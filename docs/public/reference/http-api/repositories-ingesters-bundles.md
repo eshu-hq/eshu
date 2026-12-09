@@ -32,7 +32,8 @@ this page's title already read "Repositories".
 live Kubernetes objects the repository deploys, found through the graph GitOps
 binding (an Argo CD application that deploys from the repository, and the
 workloads it syncs) and filtered by the caller's grant. Its `status` is
-`attached`, `no_binding`, `not_granted`, `unavailable`, or `read_failed`. A
+`attached`, `no_binding`, `not_granted` (no grants, or no grant on this
+repository), `unavailable`, or `read_failed`. A
 failed live read leaves the graph trace in place and adds
 `live_kubernetes_read_failed` to `partial_reasons`. Page through the full set
 with `GET /api/v0/kubernetes/resources?repo_id=`.

@@ -124,6 +124,19 @@ func TestKubernetesTopologyReaderProfileLive(t *testing.T) {
 		params map[string]any
 	}
 	var plans []plan
+	grants := map[string]k8squery.ResourceGrant{
+		"unscoped": {AllScopes: true},
+		"scoped":   {AllowedScopeIDs: []string{"p-scope"}, AllowedRepositoryIDs: []string{"p-repo"}},
+	}
+	withGrant := func(name, cypher string, params map[string]any) {
+		for mode, grant := range grants {
+			copied := make(map[string]any, len(params))
+			for k, v := range params {
+				copied[k] = v
+			}
+			plans = append(plans, plan{name + " " + mode, cypher, k8squery.TopologyGrantParams(grant, copied)})
+		}
+	}
 	for kind, uid := range profileAnchorKinds {
 		label, ok := k8squery.GraphLabelForKind(kind)
 		if !ok {
@@ -134,16 +147,17 @@ func TestKubernetesTopologyReaderProfileLive(t *testing.T) {
 			t.Fatalf("label %s has no topology statements", label)
 		}
 		for i, stmt := range statements {
-			plans = append(plans, plan{fmt.Sprintf("%s hop %d", label, i), stmt, map[string]any{"uid": uid, "limit": 26}})
+			withGrant(fmt.Sprintf("%s hop %d", label, i), stmt, map[string]any{"uid": uid, "limit": 26})
+			requireWithheldSkippedUnscoped(t, runner, label, i, stmt, uid)
 		}
 	}
 	for i, stmt := range k8squery.RepoBindingCypher() {
-		plans = append(plans, plan{fmt.Sprintf("repo binding %d", i), stmt, map[string]any{"repo_id": "p-repo", "limit": 501}})
+		withGrant(fmt.Sprintf("repo binding %d", i), stmt, map[string]any{"repo_id": "p-repo", "limit": 501})
 	}
 	targetUIDs := map[string]string{"CloudResource": "p-cr", "DNSRecord": "p-dns"}
 	for label, uid := range targetUIDs {
 		for i, stmt := range k8squery.TargetBindingCypherFor(label) {
-			plans = append(plans, plan{fmt.Sprintf("%s target binding %d", label, i), stmt, map[string]any{"uid": uid, "limit": 501}})
+			withGrant(fmt.Sprintf("%s target binding %d", label, i), stmt, map[string]any{"uid": uid, "limit": 501})
 		}
 	}
 
@@ -161,12 +175,13 @@ func TestKubernetesTopologyReaderProfileLive(t *testing.T) {
 	}
 
 	reader := k8squery.GraphTopologyReader{Graph: liveGraphQuery{runner}}
-	neighbors, err := reader.ReadTopology(ctx, "KubernetesWorkload", "p-w", 26)
+	all := k8squery.ResourceGrant{AllScopes: true}
+	read, err := reader.ReadTopology(ctx, "KubernetesWorkload", "p-w", all, 26)
 	if err != nil {
 		t.Fatalf("ReadTopology: %v", err)
 	}
 	seen := map[string]bool{}
-	for _, n := range neighbors {
+	for _, n := range read.Neighbors {
 		seen[n.ID] = true
 	}
 	for _, want := range []string{"p-ns", "p-pod", "p-svc", "p-ing", "p-route", "p-node", "p-pvc", "p-sec", "p-es", "p-cr", "p-dns", "p-sa", "p-app", "p-repo", "p-wi", "p-img"} {
@@ -174,7 +189,7 @@ func TestKubernetesTopologyReaderProfileLive(t *testing.T) {
 			t.Errorf("ReadTopology(p-w) missing neighbor %s; got %v", want, seen)
 		}
 	}
-	binding, err := reader.BindRepoLiveObjects(ctx, "p-repo", 500)
+	binding, err := reader.BindRepoLiveObjects(ctx, "p-repo", all, 500)
 	if err != nil {
 		t.Fatalf("BindRepoLiveObjects: %v", err)
 	}
@@ -185,7 +200,7 @@ func TestKubernetesTopologyReaderProfileLive(t *testing.T) {
 		"CloudResource": {"p-node": true, "p-pvc": true, "p-svc": true, "p-es": true},
 		"DNSRecord":     {"p-svc": true, "p-ing": true},
 	} {
-		target, err := reader.BindTargetLiveObjects(ctx, label, targetUIDs[label], 500)
+		target, err := reader.BindTargetLiveObjects(ctx, label, targetUIDs[label], all, 500)
 		if err != nil {
 			t.Fatalf("BindTargetLiveObjects(%s): %v", label, err)
 		}
@@ -202,6 +217,53 @@ func TestKubernetesTopologyReaderProfileLive(t *testing.T) {
 			}
 		}
 	}
+}
+
+// requireWithheldSkippedUnscoped pins that an unscoped caller pays nothing
+// for the withheld count: the full hop statement costs the same database hits
+// as its granted branch alone, so NOT $all_scopes stops the count branch
+// before it expands.
+func requireWithheldSkippedUnscoped(t *testing.T, runner *liveRunner, label string, hop int, stmt, uid string) {
+	t.Helper()
+	if strings.HasSuffix(stmt, "RETURN neighbors, 0 AS withheld") {
+		return
+	}
+	split := strings.LastIndex(stmt, "\nCALL {")
+	if split <= strings.Index(stmt, "CALL {") {
+		t.Fatalf("%s hop %d has no withheld subquery:\n%s", label, hop, stmt)
+	}
+	params := func() map[string]any {
+		return k8squery.TopologyGrantParams(k8squery.ResourceGrant{AllScopes: true}, map[string]any{"uid": uid, "limit": 26})
+	}
+	full := runner.profileDBHits(t, stmt, params())
+	granted := runner.profileDBHits(t, stmt[:split]+"\nRETURN neighbors", params())
+	if full != granted {
+		t.Errorf("%s hop %d: unscoped withheld branch costs %d db hits (full %d, granted %d)", label, hop, full-granted, full, granted)
+	}
+}
+
+// profileDBHits returns the total database hits of PROFILE cypher.
+func (r *liveRunner) profileDBHits(t *testing.T, cypher string, params map[string]any) int64 {
+	t.Helper()
+	session := r.driver.NewSession(context.Background(), neo4jdriver.SessionConfig{AccessMode: neo4jdriver.AccessModeRead, DatabaseName: r.database})
+	defer func() { _ = session.Close(context.Background()) }()
+	res, err := session.Run(context.Background(), "PROFILE "+cypher, params)
+	if err != nil {
+		t.Fatalf("PROFILE %q: %v", cypher, err)
+	}
+	summary, err := res.Consume(context.Background())
+	if err != nil || summary.Profile() == nil {
+		t.Fatalf("PROFILE %q: summary=%v err=%v", cypher, summary, err)
+	}
+	var walk func(p neo4jdriver.ProfiledPlan) int64
+	walk = func(p neo4jdriver.ProfiledPlan) int64 {
+		hits := p.DbHits()
+		for _, child := range p.Children() {
+			hits += walk(child)
+		}
+		return hits
+	}
+	return walk(summary.Profile())
 }
 
 // liveGraphQuery adapts the live Bolt session to the read-only
