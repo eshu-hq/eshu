@@ -370,11 +370,15 @@ func securityAlertPackageConsumptionKeys(rawPackageID string) []packageidentity.
 	if len(keys) > 0 {
 		return keys
 	}
-	// Custom-registry package URI (<ecosystem>://<registry>/<name>): fall back
-	// to normalized ecosystem + parsed package name so an alert and an impact
-	// referencing the same package under different registry hosts still match.
-	scheme, _, ok := strings.Cut(trimmed, "://")
+	// Custom-registry URI (<ecosystem>://<registry>/<name>): include normalized
+	// registry host so distinct custom registries with the same name stay apart.
+	scheme, rest, ok := strings.Cut(trimmed, "://")
 	if !ok {
+		return nil
+	}
+	registry, _, hasPath := strings.Cut(rest, "/")
+	normalizedRegistry := packageidentity.LowerASCII(strings.TrimSpace(registry))
+	if !hasPath || normalizedRegistry == "" {
 		return nil
 	}
 	var names []string
@@ -386,7 +390,11 @@ func securityAlertPackageConsumptionKeys(rawPackageID string) []packageidentity.
 	if len(names) == 0 {
 		return nil
 	}
-	return packageidentity.ConsumptionKeys(scheme, names...)
+	scoped := packageidentity.ConsumptionKeys(scheme, names...)
+	for i := range scoped {
+		scoped[i].PackageName = strings.Join([]string{normalizedRegistry, scoped[i].PackageName}, "//")
+	}
+	return scoped
 }
 
 func securityAlertConsumptionKeysOverlap(left, right []packageidentity.ConsumptionKey) bool {

@@ -295,7 +295,12 @@ func TestCanonicalSecurityAlertPackageIDAndMatching(t *testing.T) {
 		{name: "identical opaque id", left: "opaque-package-id", right: "opaque-package-id", want: true},
 		{name: "distinct opaque ids", left: "opaque-a", right: "opaque-b", want: false},
 		{name: "purl matches canonical URI", left: "pkg:npm/lodash", right: "npm://registry.npmjs.org/lodash", want: true},
-		{name: "custom registry same package", left: "npm://registry-a.local/lodash", right: "npm://registry-b.local/lodash", want: true},
+		{name: "distinct custom registries with same package do not match", left: "npm://registry-a.example/foo", right: "npm://registry-b.example/foo", want: false},
+		{name: "same custom registry host case-insensitive and percent-encoded matches", left: "npm://REGISTRY-A.EXAMPLE/%40scope/foo", right: "npm://registry-a.example/@scope/foo", want: true},
+		{name: "custom registry does not match default public purl", left: "npm://registry-a.example/lodash", right: "pkg:npm/lodash", want: false},
+		{name: "custom registry URI missing path does not match", left: "npm://registry-a.example", right: "npm://registry-a.example/foo", want: false},
+		{name: "custom registry URI missing host does not match", left: "npm:///foo", right: "npm://registry-a.example/foo", want: false},
+		{name: "custom registry URI empty package name does not match", left: "npm://registry-a.example/", right: "npm://registry-a.example/foo", want: false},
 		{name: "different packages", left: "pkg:npm/lodash", right: "pkg:npm/semver", want: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -6,11 +6,13 @@ package main
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,6 +22,7 @@ import (
 	contentartifacts "github.com/eshu-hq/eshu/go/internal/content/artifacts"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	artifacts "github.com/eshu-hq/eshu/go/internal/query/repositoryartifacts"
+	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	storeartifacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/config/artifacts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -353,19 +356,129 @@ func TestConfigureShadowModeCountsTheCompare(t *testing.T) {
 	}
 }
 
-// TestNewWiredContentReaderAttachesCoverageSummaryWriter pins #12420 wiring:
-// newWiredContentReader builds a non-nil ContentReader both when rawDB is
-// attached (for best-effort write-through) and when rawDB is nil (read-only).
+type coverageWiringConnector struct {
+	mu    sync.Mutex
+	execs []string
+}
+
+func (c *coverageWiringConnector) Connect(context.Context) (driver.Conn, error) {
+	return &coverageWiringConn{connector: c}, nil
+}
+
+func (c *coverageWiringConnector) Driver() driver.Driver { return nil }
+
+func (c *coverageWiringConnector) recordExec(query string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.execs = append(c.execs, query)
+}
+
+func (c *coverageWiringConnector) recordedExecs() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]string, len(c.execs))
+	copy(out, c.execs)
+	return out
+}
+
+type coverageWiringConn struct {
+	connector *coverageWiringConnector
+}
+
+func (c *coverageWiringConn) Prepare(string) (driver.Stmt, error) {
+	return nil, errors.New("unexpected Prepare")
+}
+
+func (c *coverageWiringConn) Close() error { return nil }
+
+func (c *coverageWiringConn) Begin() (driver.Tx, error) {
+	return nil, errors.New("unexpected Begin")
+}
+
+func (c *coverageWiringConn) ExecContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Result, error) {
+	c.connector.recordExec(query)
+	return driver.RowsAffected(1), nil
+}
+
+func (c *coverageWiringConn) QueryContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	switch {
+	case strings.Contains(query, "FROM repository_content_coverage_summaries"):
+		return &coverageWiringRows{cols: []string{"file_count", "entity_count", "file_indexed_at", "entity_indexed_at", "languages", "entity_types"}}, nil
+	case strings.Contains(query, "FROM content_files"):
+		return &coverageWiringRows{
+			cols: []string{"language", "file_count", "indexed_at"},
+			rows: [][]driver.Value{{"go", int64(2), now}},
+		}, nil
+	case strings.Contains(query, "FROM content_entities"):
+		return &coverageWiringRows{
+			cols: []string{"entity_type", "entity_count", "indexed_at"},
+			rows: [][]driver.Value{{"Function", int64(3), now}},
+		}, nil
+	default:
+		return nil, errors.New("unexpected query: " + query)
+	}
+}
+
+type coverageWiringRows struct {
+	cols []string
+	rows [][]driver.Value
+	idx  int
+}
+
+func (r *coverageWiringRows) Columns() []string { return r.cols }
+func (r *coverageWiringRows) Close() error      { return nil }
+func (r *coverageWiringRows) Next(dest []driver.Value) error {
+	if r.idx >= len(r.rows) {
+		return io.EOF
+	}
+	copy(dest, r.rows[r.idx])
+	r.idx++
+	return nil
+}
+
+// TestNewWiredContentReaderAttachesCoverageSummaryWriter pins #12420 wiring
+// behaviorally: on a rollup miss, newWiredContentReader writes through to
+// repository_content_coverage_summaries when rawDB is non-nil, and performs
+// zero writes when rawDB is nil.
 func TestNewWiredContentReaderAttachesCoverageSummaryWriter(t *testing.T) {
 	t.Parallel()
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	withNilDB := newWiredContentReader(nil, nil, nil, time.Second, logger)
-	if withNilDB == nil {
-		t.Fatal("newWiredContentReader(nil rawDB) = nil, want non-nil ContentReader")
+	readConnector := &coverageWiringConnector{}
+	readDB := sql.OpenDB(readConnector)
+	t.Cleanup(func() { _ = readDB.Close() })
+	readStore := pgstatus.NewSQLReadStore(readDB)
+
+	writeConnector := &coverageWiringConnector{}
+	rawDB := sql.OpenDB(writeConnector)
+	t.Cleanup(func() { _ = rawDB.Close() })
+
+	withRawDB := newWiredContentReader(readStore, rawDB, nil, time.Second, logger)
+	cov, err := withRawDB.RepositoryCoverage(context.Background(), "repository:r_wired")
+	if err != nil {
+		t.Fatalf("withRawDB.RepositoryCoverage() error = %v", err)
 	}
-	withRawDB := newWiredContentReader(nil, &sql.DB{}, nil, time.Second, logger)
-	if withRawDB == nil {
-		t.Fatal("newWiredContentReader(non-nil rawDB) = nil, want non-nil ContentReader")
+	if !cov.Available || cov.FileCount != 2 || cov.EntityCount != 3 {
+		t.Fatalf("withRawDB coverage = %+v, want Available=true FileCount=2 EntityCount=3", cov)
+	}
+	execs := writeConnector.recordedExecs()
+	if len(execs) != 1 || !strings.Contains(execs[0], "INSERT INTO repository_content_coverage_summaries") {
+		t.Fatalf("withRawDB execs = %q, want 1 INSERT INTO repository_content_coverage_summaries write-through", execs)
+	}
+
+	withNilDB := newWiredContentReader(readStore, nil, nil, time.Second, logger)
+	covNil, err := withNilDB.RepositoryCoverage(context.Background(), "repository:r_wired")
+	if err != nil {
+		t.Fatalf("withNilDB.RepositoryCoverage() error = %v", err)
+	}
+	if !covNil.Available || covNil.FileCount != 2 || covNil.EntityCount != 3 {
+		t.Fatalf("withNilDB coverage = %+v, want Available=true FileCount=2 EntityCount=3", covNil)
+	}
+	if got := readConnector.recordedExecs(); len(got) != 0 {
+		t.Fatalf("readConnector execs = %q, want 0", got)
+	}
+	if got := writeConnector.recordedExecs(); len(got) != 1 {
+		t.Fatalf("withNilDB triggered extra writes: execs = %q, want 1 total", got)
 	}
 }

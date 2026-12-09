@@ -464,3 +464,28 @@ func TestGenerationRetentionStoreRowLimitCountsContentCleanupRows(t *testing.T) 
 		t.Fatalf("exec count = %d, want 0 for skipped content-heavy batch", len(database.execs))
 	}
 }
+
+// TestGenerationRetentionContentPruneQueriesInvalidateCoverageSummaries pins
+// #12420: both the direct retention prunes and the chunk-predrain prunes for
+// content_files and content_entities invalidate affected rows in
+// repository_content_coverage_summaries inside the same statement.
+func TestGenerationRetentionContentPruneQueriesInvalidateCoverageSummaries(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name  string
+		query string
+	}{
+		{"prune_content_entities", pruneContentEntitiesForGenerationsQuery},
+		{"prune_content_files", pruneContentFilesForGenerationsQuery},
+		{"chunk_prune_files", generationRetentionChunkPruneFilesQuery},
+		{"chunk_prune_entities", generationRetentionChunkPruneEntitiesQuery},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if !strings.Contains(tc.query, "DELETE FROM repository_content_coverage_summaries") {
+				t.Fatalf("%s missing DELETE FROM repository_content_coverage_summaries invalidation CTE", tc.name)
+			}
+		})
+	}
+}

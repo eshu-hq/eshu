@@ -238,6 +238,120 @@ INSERT INTO repository_retirements (
 		t.Fatalf("rows_deleted[repository_content_coverage_summaries] = %d, want 1 (ledger=%v)", ledger["repository_content_coverage_summaries"], ledger)
 	}
 
+	// 5b. GenerationRetentionStore.PruneSupersededGenerations invalidates
+	// repository_content_coverage_summaries whenever content_files or
+	// content_entities rows are pruned, so RepositoryCoverage returns exact
+	// post-prune counts instead of stale pre-prune rollup numbers while leaving
+	// unrelated repositories' summary rows intact (#12420).
+	const retRepoID = "repository:r_coverage_retention_live"
+	const retScopeID = "scope:git:coverage-retention-live"
+	const untouchedRepoID = "repository:r_coverage_retention_untouched"
+	oldAt := time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)
+	activeAt := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	writer.Now = func() time.Time { return activeAt }
+	if _, err := writer.Write(ctx, content.Materialization{
+		RepoID:       untouchedRepoID,
+		ScopeID:      "scope:git:coverage-retention-untouched",
+		GenerationID: "gen-untouched-1",
+		Records:      []content.Record{{Path: "stay.go", Body: "package stay\n", Metadata: map[string]string{"language": "go"}}},
+	}); err != nil {
+		t.Fatalf("seed untouched repo via ContentWriter.Write(): %v", err)
+	}
+	if _, err := writer.Write(ctx, content.Materialization{
+		RepoID:       retRepoID,
+		ScopeID:      retScopeID,
+		GenerationID: "gen-ret-old",
+		Records: []content.Record{
+			{Path: "keep.go", Body: "package p\nfunc Keep() {}\n", Metadata: map[string]string{"language": "go"}},
+			{Path: "stale.py", Body: "def stale(): pass\n", Metadata: map[string]string{"language": "python"}},
+		},
+		Entities: []content.EntityRecord{
+			{EntityID: "e-ret-keep", Path: "keep.go", EntityType: "Function", EntityName: "Keep", StartLine: 2, EndLine: 2, Language: "go"},
+			{EntityID: "e-ret-stale", Path: "stale.py", EntityType: "Function", EntityName: "stale", StartLine: 1, EndLine: 1, Language: "python"},
+		},
+	}); err != nil {
+		t.Fatalf("seed retention content via ContentWriter.Write(): %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO ingestion_scopes (
+    scope_id, scope_kind, source_system, source_key, collector_kind,
+    partition_key, observed_at, ingested_at, status, active_generation_id, payload
+) VALUES (
+    $1, 'repository', 'git', 'coverage-retention-live', 'git',
+    'coverage-retention-live', $2, $2, 'active', 'gen-ret-active', '{}'::jsonb
+)
+`, retScopeID, activeAt); err != nil {
+		t.Fatalf("seed retention scope: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO scope_generations (
+    generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, superseded_at
+) VALUES
+    ('gen-ret-old',    $1, 'snapshot', $2, $2, 'superseded', $2, $2),
+    ('gen-ret-active', $1, 'snapshot', $3, $3, 'active',     $3, NULL)
+`, retScopeID, oldAt, activeAt); err != nil {
+		t.Fatalf("seed retention generations: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_records (
+    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+) VALUES
+    ('f-old-keep',    $1, 'gen-ret-old',    'file',           'keep.go',     'git', 'keep.go',     $2, $2, FALSE, jsonb_build_object('repo_id', $4::text, 'relative_path', 'keep.go')),
+    ('f-old-stale',   $1, 'gen-ret-old',    'file',           'stale.py',    'git', 'stale.py',    $2, $2, FALSE, jsonb_build_object('repo_id', $4::text, 'relative_path', 'stale.py')),
+    ('f-act-keep',    $1, 'gen-ret-active', 'file',           'keep.go',     'git', 'keep.go',     $3, $3, FALSE, jsonb_build_object('repo_id', $4::text, 'relative_path', 'keep.go')),
+    ('e-old-keep',    $1, 'gen-ret-old',    'content_entity', 'e-ret-keep',  'git', 'e-ret-keep',  $2, $2, FALSE, jsonb_build_object('repo_id', $4::text, 'entity_id', 'e-ret-keep')),
+    ('e-old-stale',   $1, 'gen-ret-old',    'content_entity', 'e-ret-stale', 'git', 'e-ret-stale', $2, $2, FALSE, jsonb_build_object('repo_id', $4::text, 'entity_id', 'e-ret-stale')),
+    ('e-act-keep',    $1, 'gen-ret-active', 'content_entity', 'e-ret-keep',  'git', 'e-ret-keep',  $3, $3, FALSE, jsonb_build_object('repo_id', $4::text, 'entity_id', 'e-ret-keep'))
+`, retScopeID, oldAt, activeAt, retRepoID); err != nil {
+		t.Fatalf("seed retention facts: %v", err)
+	}
+	prePrune, err := reader.RepositoryCoverage(ctx, retRepoID)
+	if err != nil || prePrune.FileCount != 2 || prePrune.EntityCount != 2 {
+		t.Fatalf("pre-prune coverage = (%+v, %v), want 2 files / 2 entities", prePrune, err)
+	}
+	retStore := storagepostgres.NewGenerationRetentionStore(storagepostgres.SQLDB{DB: db})
+	retStore.Now = func() time.Time { return activeAt.Add(2 * time.Hour) }
+	retRes, err := retStore.PruneSupersededGenerations(ctx, storagepostgres.GenerationRetentionPolicy{
+		MinSupersededGenerations: 0,
+		MaxSupersededAge:         time.Hour,
+		BatchGenerationLimit:     10,
+		BatchRowLimit:            10000,
+		PolicyScope:              "global",
+		PolicyRevision:           "12420-coverage-invalidation",
+	})
+	if err != nil {
+		t.Fatalf("PruneSupersededGenerations(): %v", err)
+	}
+	if retRes.GenerationsPruned != 1 || retRes.RowsPruned["content_files"] != 1 || retRes.RowsPruned["content_entities"] != 1 {
+		t.Fatalf("PruneSupersededGenerations() = %+v, want 1 generation, 1 content_file, 1 content_entity pruned", retRes)
+	}
+	var retSummaryRows int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM repository_content_coverage_summaries WHERE repo_id = $1`, retRepoID).Scan(&retSummaryRows); err != nil {
+		t.Fatalf("count retention summary rows after prune: %v", err)
+	}
+	if retSummaryRows != 0 {
+		t.Fatalf("summary rows after generation-retention prune = %d, want 0 (invalidated)", retSummaryRows)
+	}
+	var untouchedSummaryRows int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM repository_content_coverage_summaries WHERE repo_id = $1`, untouchedRepoID).Scan(&untouchedSummaryRows); err != nil {
+		t.Fatalf("count untouched summary rows after prune: %v", err)
+	}
+	if untouchedSummaryRows != 1 {
+		t.Fatalf("untouched repo summary rows after prune = %d, want 1", untouchedSummaryRows)
+	}
+	postPrune, err := reader.RepositoryCoverage(ctx, retRepoID)
+	if err != nil {
+		t.Fatalf("RepositoryCoverage(post-prune): %v", err)
+	}
+	if !postPrune.Available || postPrune.FileCount != 1 || postPrune.EntityCount != 1 {
+		t.Fatalf("post-prune coverage = %+v, want Available=true FileCount=1 EntityCount=1", postPrune)
+	}
+	wantPostPruneLangs := []querycontract.RepositoryLanguageCount{{Language: "go", FileCount: 1}}
+	if !reflect.DeepEqual(postPrune.Languages, wantPostPruneLangs) {
+		t.Fatalf("post-prune Languages = %#v, want %#v", postPrune.Languages, wantPostPruneLangs)
+	}
+
 	// 6. Seed a multi-thousand-row repo and log EXPLAIN (ANALYZE, BUFFERS)
 	// before (live aggregate) vs after (O(1) PK rollup lookup) measurements.
 	const benchRepo = "repository:r_coverage_bench"
