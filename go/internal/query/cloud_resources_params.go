@@ -494,3 +494,7 @@ func resolveEnrichmentRows(
 	}
 	return out, nil
 }
+
+func cloudResourceSummaryGroupedCTE(groupExpr, fromClause, joins string, conditions []string) string {
+	return "grouped AS (\n  SELECT " + groupExpr + " AS group_key, COUNT(*)::bigint AS group_count\n  " + fromClause + "\n  " + joins + "\n  WHERE " + strings.Join(conditions, "\n    AND ") + "\n  GROUP BY 1\n)"
+}

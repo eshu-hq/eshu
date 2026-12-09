@@ -236,7 +236,7 @@ func buildCloudResourceSummaryQueryWithMatches(filter CloudResourceSummaryFilter
 	}
 
 	groupExpr := cloudResourceSummaryGroupExpr(filter.GroupBy, effectiveOriginExpr)
-	ctes = append(ctes, "grouped AS (\n  SELECT "+groupExpr+" AS group_key, COUNT(*)::bigint AS group_count\n  "+fromClause+"\n  "+joins+"\n  WHERE "+strings.Join(conditions, "\n    AND ")+"\n  GROUP BY 1\n)")
+	ctes = append(ctes, cloudResourceSummaryGroupedCTE(groupExpr, fromClause, joins, conditions))
 	limit := bind(filter.Limit)
 	return "WITH " + strings.Join(ctes, ",\n") + "\nSELECT group_key, group_count, SUM(group_count) OVER ()::bigint AS total_count FROM grouped ORDER BY group_count DESC, group_key ASC LIMIT " + limit, args
 }
