@@ -14,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/clock"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
@@ -77,13 +78,23 @@ type Handler struct {
 	// BridgeDependencies enables the cross-domain bridges; its zero value
 	// writes intra-cluster topology only.
 	BridgeDependencies
+	// Clock measures handler duration for structured completion logs. Nil falls
+	// back to clock.System() so replay and tests can inject a deterministic clock.
+	Clock       clock.Clock
 	Tracer      trace.Tracer
 	Instruments *telemetry.Instruments
 }
 
+func (h Handler) now() time.Time {
+	if h.Clock != nil {
+		return h.Clock.Now()
+	}
+	return clock.System().Now()
+}
+
 // Handle executes one live Kubernetes topology intent.
 func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (reducercontract.Result, error) {
-	start := time.Now()
+	start := h.now()
 	domain := reducercontract.DomainKubernetesTopologyMaterialization
 	if intent.Domain != domain {
 		return reducercontract.Result{}, fmt.Errorf("kubernetes topology handler does not accept domain %q", intent.Domain)
@@ -203,7 +214,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		slog.Bool("bridges_enabled", plan.enabled),
 		slog.Int("input_invalid_count", invalid),
 		slog.String("reconciliation", reconciliation),
-		slog.Float64("duration_seconds", time.Since(start).Seconds()),
+		slog.Float64("duration_seconds", h.now().Sub(start).Seconds()),
 	)
 	return reducercontract.Result{
 		IntentID: intent.IntentID,

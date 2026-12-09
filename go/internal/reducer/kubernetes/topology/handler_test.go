@@ -8,7 +8,9 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/clock"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -205,5 +207,22 @@ func TestHandlerRejectsForeignDomain(t *testing.T) {
 	intent.Domain = reducercontract.DomainKubernetesWorkloadMaterialization
 	if _, err := (Handler{FactLoader: fakeLoader{}, Writer: &recordingWriter{}}).Handle(t.Context(), intent); err == nil {
 		t.Fatal("Handle() error = nil, want domain rejection")
+	}
+}
+
+func TestHandlerUsesInjectedClock(t *testing.T) {
+	t.Parallel()
+	calls := 0
+	base := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	clk := clock.NowFunc(func() time.Time {
+		calls++
+		return base.Add(time.Duration(calls) * time.Second)
+	})
+	h := Handler{FactLoader: fakeLoader{clusterFacts(t)}, Writer: &recordingWriter{}, Clock: clk}
+	if _, err := h.Handle(t.Context(), topologyIntent(nil)); err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if calls != 2 {
+		t.Fatalf("injected clock calls = %d, want 2 (start and completion)", calls)
 	}
 }
