@@ -179,7 +179,7 @@ func replayBuilders(sql *audit.Recorder, graph *audit.GraphRecorder, profile que
 	return append([]mounter{
 		wiredCodeHandler(sql, graph, profile), wiredRegistryHandler(sql, graph), wiredInfraHandler(sql, graph),
 		wiredImpactHandlerProfile(sql, graph, profile), wiredCompareHandler(sql, graph), wiredRepositoryHandler(sql, graph),
-		wiredSecurityHandler(graph, profile),
+		wiredSecurityHandler(sql, graph, profile),
 		wiredImageHandler(graph), wiredDependencyHandler(graph), wiredCodeownersHandler(sql, graph),
 		wiredEvidenceHandler(sql, graph), wiredContentHandler(sql), wiredDeployConfigHandler(sql, graph), wiredLanguageHandler(sql, graph),
 		wiredIaCHandler(sql, graph), wiredServiceCatalogHandler(sql), wiredSemanticSearchHandler(sql),

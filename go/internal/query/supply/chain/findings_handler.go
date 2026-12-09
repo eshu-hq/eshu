@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
+	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/detail"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -61,6 +62,15 @@ func (h *Handler) listImpactFindings(w http.ResponseWriter, r *http.Request) {
 	}
 	profile, ok := impact.RequestedProfile(w, r)
 	if !ok {
+		return
+	}
+	detailMode, ok := detail.ParseFindingsDetail(querycontract.QueryParam(r, "detail"))
+	if !ok {
+		querycontract.WriteErrorEnvelope(w, r, http.StatusBadRequest, &querycontract.ErrorEnvelope{
+			Code:       querycontract.ErrorCodeInvalidArgument,
+			Message:    detail.InvalidMessage,
+			Capability: ImpactFindingsCapability,
+		})
 		return
 	}
 	if !impact.RejectUnsupportedVulnerabilityScannerFilters(w, r, impact.FindingsScannerFilters()) {
@@ -261,6 +271,8 @@ func (h *Handler) listImpactFindings(w http.ResponseWriter, r *http.Request) {
 	for i := range rows {
 		results = append(results, impact.BuildFindingResult(&rows[i]))
 	}
+	detail.HydrateRepositoryNames(r.Context(), h.Content, results)
+	projectedFindings, detailOmissions := detail.ProjectFindingResults(results, detailMode)
 	scope := packet.TargetScope{
 		CVEID:         filter.CVEID,
 		AdvisoryID:    filter.AdvisoryID,
@@ -293,12 +305,16 @@ func (h *Handler) listImpactFindings(w http.ResponseWriter, r *http.Request) {
 	hasCursor := filter.AfterFindingID != ""
 	var nextArgs map[string]any
 	body := map[string]any{
-		"findings":          results,
+		"findings":          projectedFindings,
 		"count":             len(results),
+		"detail":            detailMode,
 		"limit":             limit,
 		"truncated":         truncated,
 		"detection_profile": profile,
 		"readiness":         readiness,
+	}
+	if detailMode != detail.ModeFull && len(detailOmissions) > 0 {
+		body["detail_drilldown"] = detail.Drilldown()
 	}
 	if truncated && len(results) > 0 {
 		lastID := results[len(results)-1].FindingID
@@ -316,6 +332,9 @@ func (h *Handler) listImpactFindings(w http.ResponseWriter, r *http.Request) {
 		querycontract.TruthBasisSemanticFacts,
 		"resolved from reducer-owned impact facts; CVSS, EPSS, KEV, reachability, missing evidence, and readiness coverage remain separate",
 	)
+	if len(detailOmissions) > 0 {
+		truth.Omissions = detailOmissions
+	}
 	// When the list is served from the maintained winners read model (#3389
 	// Phase 2 gate), report its freshness from the maintainer watermark so a
 	// resweep cadence lag, an unpopulated table, or a probe failure is never

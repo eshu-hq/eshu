@@ -412,7 +412,28 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 		GrantPosture:                 NewGraphSecretsIAMGrantPostureStore(graphReader),
 		Profile:                      profile,
 	}
-	router.Security = &querysecurity.Handler{Neo4j: graphReader, Profile: profile, Instruments: instruments, Logger: logger}
+	router.SupplyChain = newCoreSupplyChainHandler(
+		NewPostgresVulnerabilitySuppressionMutationStore(writer),
+		reader, graphReader, contentReader, profile,
+		SupplyChainImpactWinnersReadEnabled(coreEnvOrEmpty(deps.Getenv, SupplyChainImpactWinnersReadEnv)),
+		logger, instruments,
+	)
+	if catalogStore, ok := router.SupplyChain.AdvisoryCatalog.(PostgresAdvisoryCatalogStore); ok {
+		catalogStore.ReadFromRollup = advisory.RollupReadEnabled(coreEnvOrEmpty(deps.Getenv, advisory.RollupReadEnv))
+		router.SupplyChain.AdvisoryCatalog = catalogStore
+	}
+	router.Security = &querysecurity.Handler{
+		Neo4j:                    graphReader,
+		Content:                  contentReader,
+		AdvisoryEvidence:         router.SupplyChain.AdvisoryEvidence,
+		ImpactFindings:           router.SupplyChain.ImpactFindings,
+		SecurityAlerts:           router.SupplyChain.SecurityAlerts,
+		ContainerImageIdentities: router.SupplyChain.ContainerImageIdentities,
+		SBOMAttachments:          router.SupplyChain.SBOMAttachments,
+		Profile:                  profile,
+		Instruments:              instruments,
+		Logger:                   logger,
+	}
 	router.ObservabilityCoverage = &ObservabilityCoverageHandler{
 		Content:      contentReader,
 		Correlations: coverage.NewPostgresCorrelationStoreWithReadStore(reader),
@@ -425,16 +446,6 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 	router.TagHistory = &TagHistoryHandler{
 		Neo4j:   graphReader,
 		Profile: profile,
-	}
-	router.SupplyChain = newCoreSupplyChainHandler(
-		NewPostgresVulnerabilitySuppressionMutationStore(writer),
-		reader, graphReader, contentReader, profile,
-		SupplyChainImpactWinnersReadEnabled(coreEnvOrEmpty(deps.Getenv, SupplyChainImpactWinnersReadEnv)),
-		logger, instruments,
-	)
-	if catalogStore, ok := router.SupplyChain.AdvisoryCatalog.(PostgresAdvisoryCatalogStore); ok {
-		catalogStore.ReadFromRollup = advisory.RollupReadEnabled(coreEnvOrEmpty(deps.Getenv, advisory.RollupReadEnv))
-		router.SupplyChain.AdvisoryCatalog = catalogStore
 	}
 	router.Incident = &IncidentHandler{
 		Context:    NewPostgresIncidentContextStoreWithReadStore(reader),

@@ -177,7 +177,7 @@ func (h *Handler) impactInventory(w http.ResponseWriter, r *http.Request) {
 		dimension = impact.InventoryByStatus
 	}
 	if !isSupportedSupplyChainImpactDimension(dimension) {
-		querycontract.WriteError(w, http.StatusBadRequest, "group_by must be one of impact_status, priority_bucket, severity, repository_id, ecosystem, service_id, workload_id, environment")
+		querycontract.WriteError(w, http.StatusBadRequest, "group_by must be one of impact_status, priority_bucket, severity, repository_id, ecosystem, cve_id, package_id, service_id, workload_id, environment")
 		return
 	}
 	limit, ok := parseSupplyChainImpactAggregateLimit(w, r)
@@ -406,7 +406,9 @@ func isSupportedSupplyChainImpactDimension(d impact.InventoryDimension) bool {
 		impact.InventoryByPriorityBucket,
 		impact.InventoryBySeverity,
 		impact.InventoryByRepository,
-		impact.InventoryByEcosystem:
+		impact.InventoryByEcosystem,
+		impact.InventoryByCVE,
+		impact.InventoryByPackage:
 		return true
 	default:
 		return false

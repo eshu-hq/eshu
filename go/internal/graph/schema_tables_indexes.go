@@ -225,6 +225,11 @@ var schemaPerformanceIndexes = []string{
 	"CREATE INDEX cloud_security_finding_category IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.category)",
 	"CREATE INDEX cloud_security_finding_record_state IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.record_state)",
 	"CREATE INDEX cloud_security_finding_dedup_key IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.dedup_key)",
+	// Backs GET /api/v0/security/cve/{cve_id}/correlation O(log N) seeks on
+	// AWS Inspector v2 PACKAGE_VULNERABILITY/<CVE> finding_type values and
+	// explicit cve_id properties (#12417).
+	"CREATE INDEX cloud_security_finding_finding_type IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.finding_type)",
+	"CREATE INDEX cloud_security_finding_cve_id IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.cve_id)",
 	// CidrBlock and PrefixList lookup indexes back the security-group
 	// network-reachability edge join (issue #1135 PR2b) and the internet-exposure
 	// read. The edge projection resolves a rule's CIDR/prefix endpoint to a

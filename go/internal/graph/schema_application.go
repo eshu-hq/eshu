@@ -114,15 +114,16 @@ const (
 	// iam_wildcard_scope_scope_id index), #12222 (cloud_resource_owning_repo_id
 	// plus DNSRecord lookup indexes), #12306 (ToxicCombinationFinding uid
 	// constraint + scope/account/severity/host_uid indexes + SSMHost instance_id
-	// indexes), and #12405 (CloudSecurityFinding uid constraint + lookup/retract
-	// indexes) additive schema updates on both dialects: none changes existing
+	// indexes), #12405 (CloudSecurityFinding uid constraint + lookup/retract
+	// indexes), and #12417 (CloudSecurityFinding finding_type + cve_id indexes)
+	// additive schema updates on both dialects: none changes existing
 	// MERGE/MATCH identity, so each immediate pre-bump tip remains a compatible
 	// predecessor (see schema_predecessors.go). #12231 adds the eight live
 	// Kubernetes topology uid constraints and their cluster_id indexes on top
-	// of #12405; older writers emit none of those labels, so the
-	// pre-KubernetesTopology tip is the single compatible predecessor.
-	graphSchemaNeo4jFingerprint    = "1655f8686a6021e885209f86427b01a11bb47ef0237898bd6b537337ed9b6d19"
-	graphSchemaNornicDBFingerprint = "121a8c73d9f15328d6661b24af2cbd687a8a5e996539fa27556b54c90d33f1f3"
+	// of #12405, and #12417 adds finding_type and cve_id indexes on
+	// CloudSecurityFinding on top of #12231.
+	graphSchemaNeo4jFingerprint    = "a86306fde0297badb1c77e941a31d03c995533859e936d44fade301f878481b3"
+	graphSchemaNornicDBFingerprint = "b34364d56790ee84befacd26af7a99f51cf0899d00ce5a7e6af394d0e96330fa"
 
 	// graphSchemaNeo4jPreAdvisoryGroupFingerprint and its NornicDB peer are
 	// the schema fingerprints immediately before the #10411 advisory_group_id

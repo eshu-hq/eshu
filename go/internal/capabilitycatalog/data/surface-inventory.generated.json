@@ -568,7 +568,17 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/security/cve/{cve_id}/correlation",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/security/findings",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "GET /api/v0/security/findings/summary",
       "readiness": "implemented"
     },
     {

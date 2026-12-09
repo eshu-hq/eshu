@@ -372,6 +372,12 @@ admin/reader grant manifests, and 0 new third-party modules:
   and adds the 7th `active_security_findings` section to
   `POST /api/v0/impact/host-blast-radius` (materializing `SecurityFinding`
   nodes and `AFFECTS` edges from `cloud_security_finding` facts).
+- **Security findings summary, CVE correlation, and supply-chain CVE/package aggregation (#12417):**
+  mounts `GET /api/v0/security/findings/summary` and
+  `GET /api/v0/security/cve/{cve_id}/correlation` inside `NewCoreServeMux`,
+  adds `group_by=cve_id|package_id` to `GET /api/v0/supply-chain/impact/inventory`,
+  and adds `detail=handles|summary|full` plus batched `repository_name`
+  hydration to `GET /api/v0/supply-chain/impact/findings`.
 - **Migration ledger (`490` rows, +0 over `v0.9.12`):** exact lockstep with
   `main` (`9759df51a618`); zero new migrations. A database behind `9759df51a618`
   probes `AdminMutationSchemaIncompatible`.

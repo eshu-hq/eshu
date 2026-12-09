@@ -25,15 +25,16 @@ func TestContractShapesLane2Impact(t *testing.T) {
 		schema := lane2SchemaAt(t, doc, "/api/v0/supply-chain/impact/findings", "get")
 		props := lane2PropsOf(t, schema, "findings")
 		lane2RequireExactKeys(t, props, "findings",
-			"findings", "count", "limit", "truncated", "next_cursor", "pagination",
+			"findings", "count", "detail", "detail_drilldown", "limit", "truncated", "next_cursor", "pagination",
 			"detection_profile", "readiness")
 		lane2RequireScalarTypes(t, props, "findings", map[string]string{
-			"findings": "array", "count": "integer", "limit": "integer",
+			"findings": "array", "count": "integer", "detail": "string",
+			"detail_drilldown": "object", "limit": "integer",
 			"truncated": "boolean", "next_cursor": "object",
 			"detection_profile": "string", "readiness": "object",
 		})
 		lane2RequireDescribed(t, props, "findings",
-			"findings", "count", "limit", "truncated", "next_cursor", "pagination",
+			"findings", "count", "detail", "detail_drilldown", "limit", "truncated", "next_cursor", "pagination",
 			"detection_profile", "readiness")
 
 		row := lane2ItemsOf(t, lane2Child(t, props, "findings", "findings"), "findings[]")
@@ -48,7 +49,7 @@ func TestContractShapesLane2Impact(t *testing.T) {
 			"priority_reason", "priority_score", "priority_bucket",
 			"priority_reason_codes", "priority_contributions",
 			"exploited_tier", "runtime_reachability", "reachability",
-			"repository_id", "subject_digest", "image_ref", "dependency_scope",
+			"repository_id", "repository_name", "subject_digest", "image_ref", "dependency_scope",
 			"workload_ids", "deployment_ids", "service_ids", "environments",
 			"environment_evidence", "ci_declared_artifact_digest",
 			"ci_declared_image_ref", "cloud_runtime_resource_refs",
@@ -77,7 +78,7 @@ func TestContractShapesLane2Impact(t *testing.T) {
 			"priority_reason", "priority_score", "priority_bucket",
 			"priority_reason_codes", "priority_contributions",
 			"exploited_tier", "runtime_reachability", "reachability",
-			"repository_id", "subject_digest", "image_ref", "dependency_scope",
+			"repository_id", "repository_name", "subject_digest", "image_ref", "dependency_scope",
 			"workload_ids", "deployment_ids", "service_ids", "environments",
 			"environment_evidence", "ci_declared_artifact_digest",
 			"ci_declared_image_ref", "cloud_runtime_resource_refs",

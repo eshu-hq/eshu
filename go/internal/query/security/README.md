@@ -1,7 +1,7 @@
 # Query Security Package (`go/internal/query/security`)
 
-Serves graph-only security posture HTTP handlers mounted onto `APIRouter` and
-exposed through `coreserve.NewCoreServeMux`.
+Serves security posture and cross-domain CVE correlation HTTP handlers mounted
+onto `APIRouter` and exposed through `coreserve.NewCoreServeMux`.
 
 ## Route Contracts
 
@@ -9,21 +9,29 @@ exposed through `coreserve.NewCoreServeMux`.
   - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
 - **Cloud Security Findings**: `GET /api/v0/security/findings` (`security.findings.list`)
   - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
-- **Backend Dependency**: Graph-only (`querycontract.GraphQuery`); zero `sql.DB` or Postgres dependencies.
+- **Cloud Security Findings Summary**: `GET /api/v0/security/findings/summary` (`security.findings.summary`)
+  - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
+- **End-to-End CVE Correlation**: `GET /api/v0/security/cve/{cve_id}/correlation` (`security.cve.correlation`)
+  - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
+- **Backend Dependency**: Graph (`querycontract.GraphQuery`) for toxic combinations, findings, and findings summary; optional abstract read-only supply-chain and catalog ports for CVE correlation (zero raw `sql.DB` or `ReadStore` fields on `Handler`).
 
-## Query Parameters (`GET /api/v0/security/findings`)
+## Query Parameters (`GET /api/v0/security/findings` & `GET /api/v0/security/findings/summary`)
 
 | Parameter | Type | Validation / Bounds | Default |
 |---|---|---|---|
+| `group_by` (summary only) | `string` | `account_id\|source_service\|severity\|finding_type\|resource_type\|category` | `account_id` |
 | `account_id` | `string` | Optional account filter (`<= 128` chars) | unset |
 | `region` | `string` | Optional region filter (`<= 64` chars) | unset |
 | `source_service` | `string` | Optional lowercase feed filter (`<= 64` chars) | unset |
 | `category` | `string` | Optional lowercase category filter (`<= 64` chars) | unset |
 | `severity` | `string` | Optional `CRITICAL\|HIGH\|MEDIUM\|LOW\|INFORMATIONAL` | unset |
 | `status` | `string` | Optional `ACTIVE\|ARCHIVED\|ALL` | `ACTIVE` |
-| `resource` | `string` | Optional affected resource ARN/ID/UID match (`<= 512` chars) | unset |
-| `limit` | `int` | Integer `1..200` | `50` |
-| `offset` | `int` | Integer `0..100000` | `0` |
+| `exploit_available` | `bool` | Optional `true\|false` filter on `coalesce(f.exploit_available, false)` | unset |
+| `fix_available` | `bool` | Optional `true\|false` filter on `coalesce(f.fix_available, false)` | unset |
+| `deduped_only` | `bool` | Optional `true\|false` filter on `size(coalesce(f.source_services, [])) > 1` | unset |
+| `resource` (list only) | `string` | Optional affected resource ARN/ID/UID match (`<= 512` chars) | unset |
+| `limit` (list only) | `int` | Integer `1..200` | `50` |
+| `offset` (list only) | `int` | Integer `0..100000` | `0` |
 
 ## Query Parameters (`GET /api/v0/security/toxic-combinations`)
 

@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package security
+
+import (
+	"net/http"
+	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/tracing"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+)
+
+func (h *Handler) summarizeCloudSecurityFindings(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	r, span := tracing.StartHandlerSpanWith(
+		queryHandlerTracer,
+		r,
+		telemetry.SpanQuerySecurityFindingsSummary,
+		routeSecurityFindingsSummary,
+		CapabilitySecurityFindingsSummary,
+	)
+	defer span.End()
+
+	finishErr := func(outcome string) {
+		recordFindingsSummaryDuration(r.Context(), start, outcome)
+		recordFindingsSummaryError(r.Context(), outcome)
+		span.SetAttributes(attribute.String("eshu.outcome", outcome))
+	}
+
+	if querycontract.CapabilityUnsupported(h.profile(), CapabilitySecurityFindingsSummary) {
+		finishErr("unsupported_capability")
+		querycontract.WriteContractError(
+			w,
+			r,
+			http.StatusNotImplemented,
+			"cloud security findings summary requires authoritative graph truth",
+			querycontract.ErrorCodeUnsupportedCapability,
+			CapabilitySecurityFindingsSummary,
+			h.profile(),
+			querycontract.RequiredProfile(CapabilitySecurityFindingsSummary),
+		)
+		return
+	}
+
+	pq, err := parseFindingsSummaryQueryParams(r)
+	if err != nil {
+		finishErr("invalid_request")
+		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
+	if access.Empty() {
+		recordFindingsSummaryDuration(r.Context(), start, "empty_grant")
+		span.SetAttributes(attribute.String("eshu.outcome", "empty_grant"))
+		resp := SecurityFindingsSummaryResponse{
+			GroupBy:       string(pq.GroupBy),
+			TotalFindings: 0,
+			Groups:        []SecurityFindingsSummaryGroup{},
+			Totals:        SecurityFindingsSummaryTotals{},
+			Filters:       pq.Filters,
+			Scoped:        true,
+		}
+		truth := querycontract.BuildTruthEnvelope(
+			h.profile(),
+			CapabilitySecurityFindingsSummary,
+			querycontract.TruthBasisNoBackendRead,
+			querycontract.ReasonEmptyGrantNoBackendRead,
+		)
+		querycontract.WriteSuccess(w, r, http.StatusOK, resp, truth)
+		return
+	}
+
+	if h == nil || h.Neo4j == nil {
+		finishErr("backend_unavailable")
+		querycontract.WriteError(w, http.StatusServiceUnavailable, "graph backend is unavailable")
+		return
+	}
+
+	cypher, params := buildCloudSecurityFindingsSummaryQuery(access, pq)
+	rows, err := h.Neo4j.Run(r.Context(), cypher, params)
+	if err != nil {
+		finishErr("query_error")
+		if tracing.WriteGraphReadError(w, r, err, CapabilitySecurityFindingsSummary) {
+			return
+		}
+		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, "cloud security findings summary query failed")
+		return
+	}
+
+	agg := decodeSummaryRows(rows)
+	resp := SecurityFindingsSummaryResponse{
+		GroupBy:       string(pq.GroupBy),
+		TotalFindings: agg.TotalFindings,
+		Groups:        agg.Groups,
+		Totals:        agg.Totals,
+		Truncated:     agg.Truncated,
+		Filters:       pq.Filters,
+		Scoped:        access.Scoped(),
+	}
+
+	truth := querycontract.BuildTruthEnvelope(
+		h.profile(),
+		CapabilitySecurityFindingsSummary,
+		querycontract.TruthBasisAuthoritativeGraph,
+		"aggregated in Neo4j from materialized CloudSecurityFinding nodes",
+	)
+	truth.Truncated = agg.Truncated
+	truth.Omissions = buildFindingsSummaryOmissions(agg)
+
+	recordFindingsSummaryDuration(r.Context(), start, "ok")
+	span.SetAttributes(
+		attribute.String("eshu.outcome", "ok"),
+		attribute.String("eshu.group_by", string(pq.GroupBy)),
+		attribute.Int("eshu.group_count", len(resp.Groups)),
+		attribute.Int("eshu.total_findings", resp.TotalFindings),
+	)
+	if h.Logger != nil {
+		h.Logger.DebugContext(r.Context(), "served cloud security findings summary",
+			"group_by", string(pq.GroupBy),
+			"groups", len(resp.Groups),
+			"total_findings", resp.TotalFindings,
+			"scoped", access.Scoped(),
+		)
+	}
+	querycontract.WriteSuccess(w, r, http.StatusOK, resp, truth)
+}
+
+func buildFindingsSummaryOmissions(agg decodedSummaryAggregate) []querycontract.TruthOmission {
+	var omissions []querycontract.TruthOmission
+	if agg.TotalFindings == 0 {
+		omissions = append(omissions, querycontract.TruthOmission{
+			Section: "findings",
+			Detail:  "NOT_OBSERVED: no cloud security findings observed for query filters (collector absent or zero matching findings)",
+			Total:   0,
+		})
+		return omissions
+	}
+	if missing := agg.TotalFindings - agg.ExploitPopulatedCount; missing > 0 {
+		omissions = append(omissions, querycontract.TruthOmission{
+			Section: "exploit_available",
+			Detail:  "NOT_OBSERVED: exploit_available property is not populated on stored CloudSecurityFinding nodes; counts reflect only findings carrying explicit exploit_available metadata",
+			Total:   missing,
+		})
+	}
+	if missing := agg.TotalFindings - agg.FixPopulatedCount; missing > 0 {
+		omissions = append(omissions, querycontract.TruthOmission{
+			Section: "fix_available",
+			Detail:  "NOT_OBSERVED: fix_available property is not populated on stored CloudSecurityFinding nodes; counts reflect only findings carrying explicit fix_available metadata",
+			Total:   missing,
+		})
+	}
+	if agg.Truncated {
+		omissions = append(omissions, querycontract.TruthOmission{
+			Section: "groups",
+			Detail:  "summary groups truncated to bounded group limit",
+			Total:   len(agg.Groups),
+		})
+	}
+	return omissions
+}

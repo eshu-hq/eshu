@@ -23,6 +23,8 @@ const (
 
 	routeToxicCombinations              = "/api/v0/security/toxic-combinations"
 	routeSecurityFindings               = "/api/v0/security/findings"
+	routeSecurityFindingsSummary        = "/api/v0/security/findings/summary"
+	routeSecurityCVECorrelation         = "/api/v0/security/cve/{cve_id}/correlation"
 	suggestedRollupToolSecurityFindings = "count_security_findings"
 	maxFilterValueLength                = 128
 	maxResourceFilterLength             = 512
@@ -88,15 +90,19 @@ type ListResponse struct {
 	Scoped     bool                `json:"scoped,omitempty"`
 }
 
-// SecurityFindingsFilters echoes validated query parameters for GET /api/v0/security/findings.
+// SecurityFindingsFilters echoes validated query parameters for GET /api/v0/security/findings
+// and GET /api/v0/security/findings/summary.
 type SecurityFindingsFilters struct {
-	AccountID     string `json:"account_id,omitempty"`
-	Region        string `json:"region,omitempty"`
-	SourceService string `json:"source_service,omitempty"`
-	Category      string `json:"category,omitempty"`
-	Severity      string `json:"severity,omitempty"`
-	Status        string `json:"status,omitempty"`
-	Resource      string `json:"resource,omitempty"`
+	AccountID        string `json:"account_id,omitempty"`
+	Region           string `json:"region,omitempty"`
+	SourceService    string `json:"source_service,omitempty"`
+	Category         string `json:"category,omitempty"`
+	Severity         string `json:"severity,omitempty"`
+	Status           string `json:"status,omitempty"`
+	Resource         string `json:"resource,omitempty"`
+	ExploitAvailable *bool  `json:"exploit_available,omitempty"`
+	FixAvailable     *bool  `json:"fix_available,omitempty"`
+	DedupedOnly      *bool  `json:"deduped_only,omitempty"`
 }
 
 // AffectedResourceRef describes one cloud resource linked to a :CloudSecurityFinding.
@@ -158,6 +164,9 @@ type CloudSecurityFindingItem struct {
 	ActorSummary      *ActorSummary         `json:"actor_summary,omitempty"`
 	AffectedResources []AffectedResourceRef `json:"affected_resources"`
 	ConsoleURL        string                `json:"console_url,omitempty"`
+	CVEID             string                `json:"cve_id,omitempty"`
+	ExploitAvailable  *bool                 `json:"exploit_available,omitempty"`
+	FixAvailable      *bool                 `json:"fix_available,omitempty"`
 }
 
 // SecurityFindingsResponse is the response payload returned under data for
@@ -171,4 +180,168 @@ type SecurityFindingsResponse struct {
 	Pagination pagination.Metadata        `json:"pagination"`
 	Filters    SecurityFindingsFilters    `json:"filters"`
 	Scoped     bool                       `json:"scoped,omitempty"`
+}
+
+// SecurityFindingsSummaryGroup is one grouped count row returned by
+// GET /api/v0/security/findings/summary.
+type SecurityFindingsSummaryGroup struct {
+	Key                   string         `json:"key"`
+	Count                 int            `json:"count"`
+	BySeverity            map[string]int `json:"by_severity"`
+	ExploitAvailableCount int            `json:"exploit_available_count"`
+	FixAvailableCount     int            `json:"fix_available_count"`
+	CrossToolDedupedCount int            `json:"cross_tool_deduped_count"`
+}
+
+// SecurityFindingsSummaryTotals carries top-level exploit, fix, and dedup rollups
+// for GET /api/v0/security/findings/summary.
+type SecurityFindingsSummaryTotals struct {
+	ExploitAvailable int `json:"exploit_available"`
+	FixAvailable     int `json:"fix_available"`
+	CrossToolDeduped int `json:"cross_tool_deduped"`
+}
+
+// SecurityFindingsSummaryResponse is the data payload returned by
+// GET /api/v0/security/findings/summary.
+type SecurityFindingsSummaryResponse struct {
+	GroupBy       string                         `json:"group_by"`
+	TotalFindings int                            `json:"total_findings"`
+	Groups        []SecurityFindingsSummaryGroup `json:"groups"`
+	Totals        SecurityFindingsSummaryTotals  `json:"totals"`
+	Truncated     bool                           `json:"truncated,omitempty"`
+	Filters       SecurityFindingsFilters        `json:"filters"`
+	Scoped        bool                           `json:"scoped,omitempty"`
+}
+
+// VulnerabilitySummary summarizes advisory metadata (NVD/OSV/GHSA/KEV/EPSS) for a CVE.
+type VulnerabilitySummary struct {
+	CVEID           string   `json:"cve_id"`
+	CanonicalIDs    []string `json:"canonical_ids,omitempty"`
+	GHSAIDs         []string `json:"ghsa_ids,omitempty"`
+	OSVIDs          []string `json:"osv_ids,omitempty"`
+	SeverityLabel   string   `json:"severity_label,omitempty"`
+	CVSSScore       float64  `json:"cvss_score,omitempty"`
+	CVSSVector      string   `json:"cvss_vector,omitempty"`
+	EPSSProbability string   `json:"epss_probability,omitempty"`
+	EPSSPercentile  string   `json:"epss_percentile,omitempty"`
+	KnownExploited  bool     `json:"known_exploited"`
+	KEVDateAdded    string   `json:"kev_date_added,omitempty"`
+	KEVDueDate      string   `json:"kev_due_date,omitempty"`
+	Sources         []string `json:"sources,omitempty"`
+	FixedVersions   []string `json:"fixed_versions,omitempty"`
+}
+
+// CVECodeImpactItem summarizes one affected repository/package finding for a CVE.
+type CVECodeImpactItem struct {
+	FindingID           string   `json:"finding_id"`
+	RepositoryID        string   `json:"repository_id,omitempty"`
+	RepositoryName      string   `json:"repository_name,omitempty"`
+	PackageID           string   `json:"package_id,omitempty"`
+	PackageName         string   `json:"package_name,omitempty"`
+	Ecosystem           string   `json:"ecosystem,omitempty"`
+	ObservedVersion     string   `json:"observed_version,omitempty"`
+	FixedVersion        string   `json:"fixed_version,omitempty"`
+	ImpactStatus        string   `json:"impact_status"`
+	PriorityBucket      string   `json:"priority_bucket,omitempty"`
+	PriorityScore       int      `json:"priority_score,omitempty"`
+	KnownExploited      bool     `json:"known_exploited"`
+	RuntimeReachability string   `json:"runtime_reachability,omitempty"`
+	SubjectDigest       string   `json:"subject_digest,omitempty"`
+	ImageRef            string   `json:"image_ref,omitempty"`
+	WorkloadIDs         []string `json:"workload_ids,omitempty"`
+	Environments        []string `json:"environments,omitempty"`
+}
+
+// CVESecurityAlertItem summarizes one provider alert reconciled for a CVE.
+type CVESecurityAlertItem struct {
+	ReconciliationID     string `json:"reconciliation_id"`
+	Provider             string `json:"provider,omitempty"`
+	ProviderAlertID      string `json:"provider_alert_id,omitempty"`
+	ProviderState        string `json:"provider_state,omitempty"`
+	RepositoryID         string `json:"repository_id,omitempty"`
+	RepositoryName       string `json:"repository_name,omitempty"`
+	PackageName          string `json:"package_name,omitempty"`
+	ManifestPath         string `json:"manifest_path,omitempty"`
+	Severity             string `json:"severity,omitempty"`
+	ReconciliationStatus string `json:"reconciliation_status,omitempty"`
+	SourceURL            string `json:"source_url,omitempty"`
+}
+
+// CVEContainerImageItem summarizes one container image identity linked to a CVE.
+type CVEContainerImageItem struct {
+	IdentityID               string   `json:"identity_id,omitempty"`
+	Digest                   string   `json:"digest"`
+	ImageRef                 string   `json:"image_ref,omitempty"`
+	RepositoryID             string   `json:"repository_id,omitempty"`
+	SourceRepositoryIDs      []string `json:"source_repository_ids,omitempty"`
+	SourceRevision           string   `json:"source_revision,omitempty"`
+	SourceRevisionProvenance string   `json:"source_revision_provenance,omitempty"`
+	WorkloadIDs              []string `json:"workload_ids,omitempty"`
+	Outcome                  string   `json:"outcome,omitempty"`
+}
+
+// CVESBOMAttachmentItem summarizes one SBOM or attestation attachment linked to a CVE.
+type CVESBOMAttachmentItem struct {
+	AttachmentID       string `json:"attachment_id"`
+	SubjectDigest      string `json:"subject_digest,omitempty"`
+	DocumentID         string `json:"document_id,omitempty"`
+	AttachmentStatus   string `json:"attachment_status,omitempty"`
+	VerificationStatus string `json:"verification_status,omitempty"`
+	ArtifactKind       string `json:"artifact_kind,omitempty"`
+	Format             string `json:"format,omitempty"`
+	ComponentCount     int    `json:"component_count,omitempty"`
+}
+
+// CVEContainersAndSBOMs groups OCI/ECR container images and SBOM attachments.
+type CVEContainersAndSBOMs struct {
+	ContainerImages []CVEContainerImageItem `json:"container_images"`
+	SBOMAttachments []CVESBOMAttachmentItem `json:"sbom_attachments"`
+}
+
+// CVEBlastRadiusHost summarizes an overlapping :ToxicCombinationFinding host.
+type CVEBlastRadiusHost struct {
+	FindingUID  string `json:"finding_uid"`
+	RuleID      string `json:"rule_id"`
+	Title       string `json:"title"`
+	Severity    string `json:"severity"`
+	RiskScore   int    `json:"risk_score"`
+	FactorCount int    `json:"factor_count"`
+	HostUID     string `json:"host_uid"`
+	HostARN     string `json:"host_arn,omitempty"`
+	AccountID   string `json:"account_id,omitempty"`
+	Region      string `json:"region,omitempty"`
+}
+
+// MissingBridge explicitly documents an absent correlation bridge without fabrication.
+type MissingBridge struct {
+	Stage  string `json:"stage"`
+	Code   string `json:"code"`
+	Detail string `json:"detail"`
+}
+
+// CVECorrelationSummary is the compact cross-domain rollup for a CVE.
+type CVECorrelationSummary struct {
+	CodeReposCount         int      `json:"code_repos_count"`
+	AlertsCount            int      `json:"alerts_count"`
+	ContainerImagesCount   int      `json:"container_images_count"`
+	SBOMAttachmentsCount   int      `json:"sbom_attachments_count"`
+	CloudFindingsCount     int      `json:"cloud_findings_count"`
+	CloudAccounts          []string `json:"cloud_accounts"`
+	ToxicHostsCount        int      `json:"toxic_hosts_count"`
+	CorrelatesCodeAndCloud bool     `json:"correlates_code_and_cloud"`
+}
+
+// CVECorrelationResponse is the data payload returned by
+// GET /api/v0/security/cve/{cve_id}/correlation.
+type CVECorrelationResponse struct {
+	CVEID              string                     `json:"cve_id"`
+	Vulnerability      *VulnerabilitySummary      `json:"vulnerability,omitempty"`
+	CodeImpact         []CVECodeImpactItem        `json:"code_impact"`
+	SecurityAlerts     []CVESecurityAlertItem     `json:"security_alerts"`
+	ContainersAndSBOMs CVEContainersAndSBOMs      `json:"containers_and_sboms"`
+	CloudRuntime       []CloudSecurityFindingItem `json:"cloud_runtime"`
+	BlastRadius        []CVEBlastRadiusHost       `json:"blast_radius"`
+	MissingBridges     []MissingBridge            `json:"missing_bridges"`
+	Summary            CVECorrelationSummary      `json:"summary"`
+	Scoped             bool                       `json:"scoped,omitempty"`
 }

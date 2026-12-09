@@ -3,6 +3,11 @@
 
 package impact
 
+import (
+	"fmt"
+	"strings"
+)
+
 // SQL for the reducer-owned supply-chain impact aggregate read model. The
 // shared canonical-facts CTE deduplicates impact findings by canonical key and
 // applies every scope predicate — including scoped-token repository/scope
@@ -26,6 +31,8 @@ source_candidates AS (
          ` + severityBucketFactSQL + ` AS severity_bucket,
          COALESCE(fact.payload->>'repository_id', '') AS repository_id,
          COALESCE(LOWER((fact.payload->>'ecosystem') COLLATE "C") COLLATE "default", '') AS ecosystem,
+         COALESCE(fact.payload->>'cve_id', '') AS cve_id,
+         COALESCE(fact.payload->>'package_id', '') AS package_id,
          (COALESCE(fact.payload->>'known_exploited', 'false') = 'true') AS known_exploited,
          COALESCE(fact.payload->'reachability'->>'state', '') AS reachability_state
   FROM fact_records AS fact
@@ -140,6 +147,8 @@ joined_winners AS (
          source.severity_bucket,
          source.repository_id,
          source.ecosystem,
+         source.cve_id,
+         source.package_id,
          source.known_exploited,
          source.reachability_state,
          CASE
@@ -160,6 +169,8 @@ canonical_facts AS (
          severity_bucket,
          repository_id,
          ecosystem,
+         cve_id,
+         package_id,
          known_exploited,
          reachability_state
   FROM joined_winners AS fact
@@ -252,3 +263,51 @@ GROUP BY bucket
 ORDER BY bucket_count DESC, bucket
 LIMIT $29 OFFSET $30;
 `
+
+// InventoryQuery inserts one expression selected by the
+// closed InventoryDimension enum. A sentinel replacement is
+// deliberate: fmt.Sprintf over the complete SQL would reinterpret percent
+// literals in runtime repository-scope LIKE patterns.
+func InventoryQuery(groupExpr string) string {
+	return strings.Replace(
+		InventoryQueryTemplate,
+		supplyChainImpactInventoryGroupExpressionPlaceholder,
+		groupExpr,
+		1,
+	)
+}
+
+// InventorySupportsQuery is InventoryQuery over the supports CTE, the read a
+// granted call takes (#10880 PR-B2a).
+func InventorySupportsQuery(groupExpr string) string {
+	return strings.Replace(
+		InventorySupportsQueryTemplate,
+		supplyChainImpactInventoryGroupExpressionPlaceholder,
+		groupExpr,
+		1,
+	)
+}
+
+// supplyChainImpactInventoryGroupExpression maps the dimension enum to the
+// safe SQL expression substituted into the inventory query template. Only
+// known enum values are accepted, so the substitution stays parameter-safe.
+func supplyChainImpactInventoryGroupExpression(dimension InventoryDimension) (string, error) {
+	switch dimension {
+	case InventoryByStatus:
+		return "COALESCE(NULLIF(fact.impact_status, ''), 'unknown')", nil
+	case InventoryByPriorityBucket:
+		return "COALESCE(NULLIF(fact.priority_bucket, ''), 'unknown')", nil
+	case InventoryBySeverity:
+		return "COALESCE(NULLIF(fact.severity_bucket, ''), 'none')", nil
+	case InventoryByRepository:
+		return "COALESCE(NULLIF(fact.repository_id, ''), 'unknown')", nil
+	case InventoryByEcosystem:
+		return "COALESCE(NULLIF(fact.ecosystem, ''), 'unknown')", nil
+	case InventoryByCVE:
+		return "COALESCE(NULLIF(fact.cve_id, ''), 'unknown')", nil
+	case InventoryByPackage:
+		return "COALESCE(NULLIF(fact.package_id, ''), 'unknown')", nil
+	default:
+		return "", fmt.Errorf("unsupported supply chain impact inventory dimension: %q", dimension)
+	}
+}

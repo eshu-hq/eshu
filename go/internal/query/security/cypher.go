@@ -414,3 +414,36 @@ func capStringSlice(items []string, limit int) []string {
 	}
 	return items[:limit]
 }
+
+func floatPtrValue(raw any) *float64 {
+	switch v := raw.(type) {
+	case float64:
+		return &v
+	case float32:
+		c := float64(v)
+		return &c
+	case int64:
+		c := float64(v)
+		return &c
+	case int:
+		c := float64(v)
+		return &c
+	default:
+		return nil
+	}
+}
+
+func int64PtrValue(raw any) *int64 {
+	switch v := raw.(type) {
+	case int64:
+		return &v
+	case int:
+		c := int64(v)
+		return &c
+	case float64:
+		c := int64(v)
+		return &c
+	default:
+		return nil
+	}
+}

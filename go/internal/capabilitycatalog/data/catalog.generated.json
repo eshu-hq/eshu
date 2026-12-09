@@ -598,6 +598,7 @@
           "cloud_runtime_drift.",
           "ssm_host_inventory.",
           "security.findings.",
+          "security.cve.",
           "security.toxic_combinations.",
           "replatforming.",
           "platform_impact.cloud_resource_list",
@@ -11973,6 +11974,76 @@
       }
     },
     {
+      "capability": "security.cve.correlation",
+      "answering_stores": [
+        "graph",
+        "fact_records_collector",
+        "fact_records_reducer",
+        "content_search",
+        "read_table:supply_chain_impact_finding_supports",
+        "read_table:supply_chain_impact_canonical_winners",
+        "read_table:container_image_identity_supports"
+      ],
+      "display_name": "Security Cve Correlation",
+      "maturity": "general_availability",
+      "derived_maturity": "general_availability",
+      "surfaces": [],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 500,
+          "max_scope_size": "single_cve_correlation"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 500,
+          "max_scope_size": "single_cve_correlation"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host_plus_graph",
+          "max_scope_size": "none"
+        },
+        "production": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "single_cve_correlation"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/security"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "cloud_iac",
+        "action": "cloud.iac.read",
+        "data_classes": [
+          "cloud_iac"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "security_analyst",
+          "owner"
+        ],
+        "sensitive_data": true
+      }
+    },
+    {
       "capability": "security.findings.list",
       "answering_stores": [
         "graph"
@@ -12007,6 +12078,70 @@
           "max_truth_level": "derived",
           "required_runtime": "deployed_services",
           "p95_latency_ms": 2000,
+          "max_scope_size": "multi_repo_platform"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/security"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "cloud_iac",
+        "action": "cloud.iac.read",
+        "data_classes": [
+          "cloud_iac"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "security_analyst",
+          "owner"
+        ],
+        "sensitive_data": true
+      }
+    },
+    {
+      "capability": "security.findings.summary",
+      "answering_stores": [
+        "graph"
+      ],
+      "display_name": "Security Findings Summary",
+      "maturity": "general_availability",
+      "derived_maturity": "general_availability",
+      "surfaces": [],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 250,
+          "max_scope_size": "bounded_summary_groups"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 250,
+          "max_scope_size": "indexed_workspace"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host_plus_graph",
+          "max_scope_size": "none"
+        },
+        "production": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 500,
           "max_scope_size": "multi_repo_platform"
         }
       },

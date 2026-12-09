@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package security
+
+const securityFindingsSummaryRoutes = `
+    "/api/v0/security/findings/summary": {
+      "get": {
+        "tags": ["security"],
+        "summary": "Summarize cloud security findings grouped by dimension",
+        "description": "Aggregates CloudSecurityFinding counts in Neo4j by account_id (default), source_service, severity, finding_type, resource_type, or category with full filter parity against GET /api/v0/security/findings and scoped-token tenant isolation. Emits explicit truth.omissions when exploit_available or fix_available properties are unpopulated on stored findings rather than fabricating counts.",
+        "operationId": "summarizeCloudSecurityFindings",
+        "x-scoped-token-support": true,
+        "parameters": [
+          {"name": "group_by", "in": "query", "required": false, "schema": {"type": "string", "enum": ["account_id", "source_service", "severity", "finding_type", "resource_type", "category"], "default": "account_id"}, "description": "Grouping dimension for aggregated counts."},
+          {"name": "account_id", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}, "description": "Optional cloud account ID filter matching f.account_id."},
+          {"name": "region", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 64}, "description": "Optional cloud region filter matching f.region."},
+          {"name": "source_service", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 64}, "description": "Optional security feed filter matching source_service or coalesced source_services."},
+          {"name": "category", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 64}, "description": "Optional finding category filter matching f.category."},
+          {"name": "severity", "in": "query", "required": false, "schema": {"type": "string", "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFORMATIONAL"]}, "description": "Optional severity label filter."},
+          {"name": "status", "in": "query", "required": false, "schema": {"type": "string", "enum": ["ACTIVE", "ARCHIVED", "ALL"], "default": "ACTIVE"}, "description": "Optional lifecycle record state filter (default ACTIVE)."},
+          {"name": "exploit_available", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional filter matching coalesce(f.exploit_available, false)."},
+          {"name": "fix_available", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional filter matching coalesce(f.fix_available, false)."},
+          {"name": "deduped_only", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional filter restricting to findings coalesced across multiple security tools (size(source_services) > 1 when true)."}
+        ],
+        "responses": {
+          "200": {
+            "description": "Grouped cloud security findings summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["group_by", "total_findings", "groups", "totals", "filters"],
+                  "properties": {
+                    "group_by": {"type": "string", "enum": ["account_id", "source_service", "severity", "finding_type", "resource_type", "category"], "description": "Applied grouping dimension."},
+                    "total_findings": {"type": "integer", "description": "Total findings across returned groups."},
+                    "groups": {
+                      "type": "array",
+                      "description": "Grouped count buckets ordered by count DESC, key ASC.",
+                      "items": {
+                        "type": "object",
+                        "description": "One grouped count bucket with severity breakdown and exploit/fix/dedup counts.",
+                        "required": ["key", "count", "by_severity", "exploit_available_count", "fix_available_count", "cross_tool_deduped_count"],
+                        "properties": {
+                          "key": {"type": "string", "description": "Group key value."},
+                          "count": {"type": "integer", "description": "Total findings in this group."},
+                          "by_severity": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "Finding counts by severity label."},
+                          "exploit_available_count": {"type": "integer", "description": "Findings with explicit exploit_available=true."},
+                          "fix_available_count": {"type": "integer", "description": "Findings with explicit fix_available=true."},
+                          "cross_tool_deduped_count": {"type": "integer", "description": "Findings coalesced across more than one source_service."}
+                        }
+                      }
+                    },
+                    "totals": {
+                      "type": "object",
+                      "description": "Top-level exploit, fix, and cross-tool dedup totals.",
+                      "required": ["exploit_available", "fix_available", "cross_tool_deduped"],
+                      "properties": {
+                        "exploit_available": {"type": "integer", "description": "Total findings with exploit_available=true."},
+                        "fix_available": {"type": "integer", "description": "Total findings with fix_available=true."},
+                        "cross_tool_deduped": {"type": "integer", "description": "Total findings coalesced across multiple tools."}
+                      }
+                    },
+                    "truncated": {"type": "boolean", "description": "True when distinct groups exceeded the bounded group limit."},
+                    "filters": {"type": "object", "description": "Echoed query filters applied by the handler.", "additionalProperties": true},
+                    "scoped": {"type": "boolean", "description": "True for scoped-token responses filtered by caller grants."}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "501": {"$ref": "#/components/responses/NotImplemented"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"},
+          "504": {"$ref": "#/components/responses/GatewayTimeout"}
+        }
+      }
+    },
+`
