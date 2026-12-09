@@ -71,6 +71,10 @@ var relationAliases = map[string]string{
 
 	"container_image_identity_current_supports":          ReadTablePrefix + "container_image_identity_supports",
 	"container_image_identity_current_support_facts_for": ReadTablePrefix + "container_image_identity_supports",
+
+	// Pre-computed per-repository coverage summary rollup over content_files
+	// and content_entities (migration 473, #12420).
+	"repository_content_coverage_summaries": StoreContentSearch,
 }
 
 // sqlWords are identifiers a FROM or JOIN clause can name that are not tables.

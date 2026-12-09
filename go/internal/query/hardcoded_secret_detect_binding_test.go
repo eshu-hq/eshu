@@ -38,11 +38,12 @@ func TestHardcodedSecretDetectPackageIsBoundToMigration(t *testing.T) {
 	err := verifyHardcodedSecretMigrationBinding(
 		secretLinesMigrationSQL(t),
 		detect.SQLPattern,
+		detect.AWSARNReferencePattern,
 		hardcodedSecretSQLSuppressionPredicate(),
 		detectArms(),
 	)
 	if err != nil {
-		t.Fatalf("detect package is not bound to migration 138: %v", err)
+		t.Fatalf("detect package is not bound to migration 472: %v", err)
 	}
 }
 
@@ -54,25 +55,28 @@ func TestHardcodedSecretDetectBindingFailsOnDetectOnlyEdits(t *testing.T) {
 	migrationSQL := secretLinesMigrationSQL(t)
 	predicate := hardcodedSecretSQLSuppressionPredicate()
 	arms := detectArms()
-	if err := verifyHardcodedSecretMigrationBinding(migrationSQL, detect.SQLPattern, predicate, arms); err != nil {
+	if err := verifyHardcodedSecretMigrationBinding(migrationSQL, detect.SQLPattern, detect.AWSARNReferencePattern, predicate, arms); err != nil {
 		t.Fatalf("clean inputs must pass: %v", err)
 	}
 	reordered := slices.Clone(arms)
 	reordered[0], reordered[1] = reordered[1], reordered[0]
-	if err := verifyHardcodedSecretMigrationBinding(migrationSQL, detect.SQLPattern, predicate, reordered); err == nil {
+	if err := verifyHardcodedSecretMigrationBinding(migrationSQL, detect.SQLPattern, detect.AWSARNReferencePattern, predicate, reordered); err == nil {
 		t.Fatal("binding accepted a reordered CASE arm list")
 	}
 	insensitive := slices.Clone(arms)
 	insensitive[0].op = "~*"
-	if err := verifyHardcodedSecretMigrationBinding(migrationSQL, detect.SQLPattern, predicate, insensitive); err == nil {
+	if err := verifyHardcodedSecretMigrationBinding(migrationSQL, detect.SQLPattern, detect.AWSARNReferencePattern, predicate, insensitive); err == nil {
 		t.Fatal("binding accepted a case-insensitive marker arm")
 	}
 	widened := slices.Clone(arms)
 	widened[len(widened)-1].regex += "|bearer"
-	if err := verifyHardcodedSecretMigrationBinding(migrationSQL, detect.SQLPattern, predicate, widened); err == nil {
+	if err := verifyHardcodedSecretMigrationBinding(migrationSQL, detect.SQLPattern, detect.AWSARNReferencePattern, predicate, widened); err == nil {
 		t.Fatal("binding accepted a widened CASE arm")
 	}
-	if err := verifyHardcodedSecretMigrationBinding(migrationSQL, detect.SQLPattern+"|glpat-[A-Za-z0-9]{20}", predicate, arms); err == nil {
+	if err := verifyHardcodedSecretMigrationBinding(migrationSQL, detect.SQLPattern+"|glpat-[A-Za-z0-9]{20}", detect.AWSARNReferencePattern, predicate, arms); err == nil {
 		t.Fatal("binding accepted a pattern branch that only the Go side has")
+	}
+	if err := verifyHardcodedSecretMigrationBinding(migrationSQL, detect.SQLPattern, detect.AWSARNReferencePattern+"|arn:aws:ssm:.*", predicate, arms); err == nil {
+		t.Fatal("binding accepted an ARN exclusion pattern that only the Go side has")
 	}
 }

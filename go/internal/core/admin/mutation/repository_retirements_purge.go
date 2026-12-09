@@ -53,6 +53,7 @@ var retirementPurgeGrants = slices.Concat(
 	deleteWhere("content_entities", "repo_id"),
 	deleteWhere("content_file_references", "repo_id"),
 	deleteWhere("repository_refs", "repo_id"),
+	deleteWhere("repository_content_coverage_summaries", "repo_id"),
 	deleteWhere("code_function_fingerprint", "repo_id"),
 	deleteWhere("code_fingerprint_band", "repo_id"),
 	deleteWhere("content_file_ref_deltas", "repo_id"),

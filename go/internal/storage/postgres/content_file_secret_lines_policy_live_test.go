@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/secret/detect"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
@@ -45,17 +46,19 @@ func secretLinesFunctionIsCaseSensitive(t *testing.T, ctx context.Context, db *s
 	if err := db.QueryRowContext(ctx, `SELECT pg_get_functiondef('eshu_secret_line_findings(text)'::regprocedure)`).Scan(&definition); err != nil {
 		t.Fatal(err)
 	}
-	return strings.Contains(definition, "line_text ~ 'REDACTED_aws_access_key'")
+	return strings.Contains(definition, "~ 'REDACTED_aws_access_key'")
 }
 
 func TestSecretLinesPolicyMigrationFlipsReadinessOnceLive(t *testing.T) {
 	ctx, db := openSecretLinesDatabase(t)
-	m234 := secretLinesMigrationSQLByName(t, "content_file_secret_lines_marker_policy")
+	m235 := secretLinesMigrationSQLByName(t, "content_file_secret_lines_marker_policy")
+	m472 := secretLinesMigrationSQLByName(t, "content_file_secret_lines_arn_exclusion")
 
 	// A fresh bootstrap: 138 seeds ready at epoch 1, 234 adds the column at
-	// 138, 235 replaces the function and flips readiness.
-	if got := readSecretLinesPolicyState(t, ctx, db); got != (secretLinesPolicyState{"not_built", 2, 235}) {
-		t.Fatalf("after bootstrap state = %+v, want not_built epoch 2 policy_version 235", got)
+	// 138, 235 replaces the function and flips readiness to epoch 2 / policy 235,
+	// and 472 replaces the function with ARN exclusion and flips to epoch 3 / policy 472.
+	if got := readSecretLinesPolicyState(t, ctx, db); got != (secretLinesPolicyState{"not_built", 3, 472}) {
+		t.Fatalf("after bootstrap state = %+v, want not_built epoch 3 policy_version 472", got)
 	}
 	if !secretLinesFunctionIsCaseSensitive(t, ctx, db) {
 		t.Fatal("eshu_secret_line_findings does not match the marker arm with ~")
@@ -67,27 +70,66 @@ func TestSecretLinesPolicyMigrationFlipsReadinessOnceLive(t *testing.T) {
 	if kind != "api_token" {
 		t.Fatalf("a lower-case marker spelling classified as %q, want api_token (its key arm)", kind)
 	}
-
-	// The local supervisor re-applies every migration at each start: 235 must
-	// change nothing the second time.
-	if _, err := db.ExecContext(ctx, m234); err != nil {
-		t.Fatalf("re-apply 235: %v", err)
+	// Migration 472 (#12420): AWS Secrets Manager and KMS ARN references
+	// produce no finding while a real secret on the same line stays flagged,
+	// matching Go detect.Finding for exact engine parity.
+	for _, tc := range []struct {
+		line string
+		want string
+	}{
+		{`"ParameterValue": "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf"`, ""},
+		{`"SecretArn": "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf"`, ""},
+		{`secret = "arn:aws-us-gov:secretsmanager:us-gov-west-1:123456789012:secret:gov/db-AbCdEf"`, ""},
+		{`"KmsKeySecret": "arn:aws:kms:us-east-1:123456789012:key/12345678-1234-1234-1234-1234567890ab"`, ""},
+		{`api_key = "arn:aws:kms:us-east-1:123456789012:alias/my-prod-key"`, ""},
+		{`valueFrom: "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf:password::"`, ""},
+		{`secret = "arn:aws:secretsmanager:us-east-1:123456789012:secret:REDACTED_foo"`, ""},
+		{`secret = "arn:aws:secretsmanager:us-east-1:123456789012:secret:REDACTED_api_token"`, ""},
+		{`"SecretArn": "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf", "password": "SuperSecret123!"`, "password_literal"},
+		{`api_key = "arn:aws:kms:us-east-1:123456789012:alias/my-prod-key", password = "SuperSecret123!"`, "password_literal"},
+		{`KmsKeySecret = "arn:aws:kms:us-east-1:123456789012:key/12345678-1234-1234-1234-1234567890ab", password = "SuperSecret123!"`, "password_literal"},
+		{`secret = "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf", api_key = "sk_live_1234567890abcdef"`, "api_token"},
+		{`secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf" # AKIAIOSFODNN7EXAMPLE`, "aws_access_key"},
+	} {
+		var gotKind string
+		if err := db.QueryRowContext(ctx, `SELECT coalesce((SELECT finding_kind FROM eshu_secret_line_findings($1)), '')`, tc.line).Scan(&gotKind); err != nil {
+			t.Fatalf("eshu_secret_line_findings(%q): %v", tc.line, err)
+		}
+		if gotKind != tc.want {
+			t.Fatalf("eshu_secret_line_findings(%q) = %q, want %q", tc.line, gotKind, tc.want)
+		}
+		goKind := detect.Finding(tc.line)
+		if goKind != gotKind {
+			t.Fatalf("engine parity mismatch for %q: Go detect.Finding = %q, Postgres eshu_secret_line_findings = %q", tc.line, goKind, gotKind)
+		}
 	}
-	if got := readSecretLinesPolicyState(t, ctx, db); got != (secretLinesPolicyState{"not_built", 2, 235}) {
-		t.Fatalf("after re-apply state = %+v, want it unchanged", got)
+
+	// The local supervisor re-applies every migration at each start: 235 and 472
+	// must change nothing on a second apply once policy_version is 472.
+	if _, err := db.ExecContext(ctx, m472); err != nil {
+		t.Fatalf("re-apply 472: %v", err)
+	}
+	if got := readSecretLinesPolicyState(t, ctx, db); got != (secretLinesPolicyState{"not_built", 3, 472}) {
+		t.Fatalf("after re-apply 472 state = %+v, want it unchanged", got)
 	}
 
 	// An upgrade from each prior state of a 138-era database gains one epoch
-	// and lands on not_built under policy 235.
+	// and lands on not_built under policy 235, then upgrades cleanly to 472.
 	for _, prior := range []string{"ready", "building", "failed"} {
 		if _, err := db.ExecContext(ctx, `UPDATE content_file_secret_lines_state SET state = $1, epoch = 10, policy_version = 138 WHERE singleton`, prior); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.ExecContext(ctx, m234); err != nil {
+		if _, err := db.ExecContext(ctx, m235); err != nil {
 			t.Fatalf("apply 235 over %s: %v", prior, err)
 		}
 		if got := readSecretLinesPolicyState(t, ctx, db); got != (secretLinesPolicyState{"not_built", 11, 235}) {
 			t.Fatalf("apply 235 over %s: state = %+v, want not_built epoch 11 policy_version 235", prior, got)
+		}
+		if _, err := db.ExecContext(ctx, m472); err != nil {
+			t.Fatalf("apply 472 over %s: %v", prior, err)
+		}
+		if got := readSecretLinesPolicyState(t, ctx, db); got != (secretLinesPolicyState{"not_built", 12, 472}) {
+			t.Fatalf("apply 472 over %s: state = %+v, want not_built epoch 12 policy_version 472", prior, got)
 		}
 	}
 }

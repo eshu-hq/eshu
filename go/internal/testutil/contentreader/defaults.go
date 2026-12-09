@@ -34,6 +34,17 @@ func contentReaderDefaultRows(query string, results []ReaderQueryResult) driver.
 			rows:    [][]driver.Value{{false}},
 		}
 	}
+	if strings.Contains(query, "FROM repository_content_coverage_summaries") &&
+		!contentReaderHeadHasColumns(results, []string{"file_count", "entity_count", "file_indexed_at", "entity_indexed_at", "languages", "entity_types"}) {
+		return &contentReaderRows{
+			columns: []string{"file_count", "entity_count", "file_indexed_at", "entity_indexed_at", "languages", "entity_types"},
+			rows:    nil,
+		}
+	}
+	if strings.Contains(query, "SELECT coalesce(language, 'unknown') AS language, count(*) AS file_count, max(indexed_at) AS indexed_at") &&
+		!contentReaderHeadHasColumns(results, []string{"language", "file_count", "indexed_at"}) {
+		return &contentReaderRows{columns: []string{"language", "file_count", "indexed_at"}, rows: nil}
+	}
 	if strings.Contains(query, "SELECT count(*) FROM content_files WHERE repo_id = $1") &&
 		!contentReaderHeadHasColumns(results, []string{"count"}) {
 		return &contentReaderRows{columns: []string{"count"}, rows: [][]driver.Value{{int64(0)}}}

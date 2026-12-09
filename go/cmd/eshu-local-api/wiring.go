@@ -180,9 +180,7 @@ func wireAPI(
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("configure content search budget: %w", err)
 	}
-	contentReader := query.NewContentReaderWithReadStore(readStore).
-		WithInstruments(instruments).
-		WithUnscopedSearch(contentSearchBudget, logger)
+	contentReader := newWiredContentReader(readStore, rawDB, instruments, contentSearchBudget, logger)
 	// The stored-summary reader is resolved once here: every snapshot
 	// transaction builds its own StatusStore, so a reader (or its shared live
 	// statement) owned by that store would never be shared (#7009).

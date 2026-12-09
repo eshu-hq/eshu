@@ -364,7 +364,11 @@ deleted_files AS (
     DELETE FROM content_files AS content
     USING doomed AS d
     WHERE content.repo_id = d.repo_id AND content.relative_path = d.relative_path
-    RETURNING 1
+    RETURNING content.repo_id
+),
+invalidated_coverage_summaries AS (
+    DELETE FROM repository_content_coverage_summaries AS summary
+    WHERE summary.repo_id IN (SELECT DISTINCT repo_id FROM deleted_files)
 )
 SELECT (SELECT count(*) FROM deleted_references), (SELECT count(*) FROM deleted_files), (SELECT n FROM doomed_secrets)
 `
@@ -392,7 +396,11 @@ deleted_entities AS (
     DELETE FROM content_entities AS entity
     USING doomed AS d
     WHERE entity.repo_id = d.repo_id AND entity.entity_id = d.entity_id
-    RETURNING 1
+    RETURNING entity.repo_id
+),
+invalidated_coverage_summaries AS (
+    DELETE FROM repository_content_coverage_summaries AS summary
+    WHERE summary.repo_id IN (SELECT DISTINCT repo_id FROM deleted_entities)
 )
 SELECT count(*) FROM deleted_entities
 `

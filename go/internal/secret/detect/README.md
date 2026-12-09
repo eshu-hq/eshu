@@ -12,9 +12,17 @@ Go source of truth for the hardcoded-secret detector behind
 
 ## Contract
 
-- `SQLPattern` is the case-insensitive Postgres ARE pattern of migration 235
-  (#8833). It concatenates the key-prefix, value, shape, URL-userinfo, and
-  HCL block-opener parts, so the RE2 forms here cannot drift from it.
+- `SQLPattern` is the case-insensitive Postgres ARE pattern of migrations 235
+  and 472 (#8833, #12420). It concatenates the key-prefix, value, shape,
+  URL-userinfo, and HCL block-opener parts, so the RE2 forms here cannot drift
+  from it.
+- `AWSARNReferencePattern` is the case-insensitive Postgres ARE / Go RE2
+  pattern matching AWS Secrets Manager and KMS ARN references
+  (`arn:aws...:secretsmanager:...` and `arn:aws...:kms:...`). Neutralizing
+  matched ARN references before pattern matching and classification prevents
+  resource-identifier ARNs (including `:secret:<name>` inside an ARN and
+  `SecretArn`/`KmsKeySecret` assignments) from being flagged as hardcoded
+  secret literals while preserving real secrets on the same line (#12420).
 - `MarkerPrefix` (`REDACTED_`) is the substring migration 235 OR's with
   `SQLPattern` at file and line level: the marker arm's place in the gate.
 - `ArmSources` lists the CASE arms in migration order: one marker arm per

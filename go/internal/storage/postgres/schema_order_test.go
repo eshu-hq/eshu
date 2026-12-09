@@ -277,6 +277,11 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 471 (#12232) adds the environment browse, node instance type,
 	// per-cluster freshness, and name trigram read indexes.
 	"kubernetes_live_objects_current_read_idx",
+	// Migrations 472-473 (#12420) exclude AWS Secrets Manager and KMS ARN
+	// references from eshu_secret_line_findings (bumping policy_version to 472)
+	// and add the repository_content_coverage_summaries per-repository rollup.
+	"content_file_secret_lines_arn_exclusion",
+	"repository_content_coverage_summaries",
 }
 
 var orderedBootstrapDefinitionNames = append(

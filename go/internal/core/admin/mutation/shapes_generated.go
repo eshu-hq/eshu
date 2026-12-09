@@ -222,6 +222,7 @@ var relationShapes = []columnShape{
 	{Schema: "public", Relation: "relationship_generations", Column: "status", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "relationship_reference_candidate_keys", Column: "generation_id", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "relationship_reference_candidate_keys", Column: "scope_id", Type: "pg_catalog.text"},
+	{Schema: "public", Relation: "repository_content_coverage_summaries", Column: "repo_id", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "repository_refs", Column: "repo_id", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "repository_reindex_requests", Column: "requested_at", Type: "pg_catalog.timestamptz"},
 	{Schema: "public", Relation: "repository_reindex_requests", Column: "scope_id", Type: "pg_catalog.text"},

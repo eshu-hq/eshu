@@ -24,7 +24,7 @@ var secretLinesFunctionPattern = regexp.MustCompile(`(?s)CREATE OR REPLACE FUNCT
 // secretLinesMigrationSQL returns the effective schema of the hardcoded-secret
 // side table: migration 138 (the table, its suppressed column, the triggers,
 // and readiness) with its eshu_secret_line_findings replaced by the latest
-// migration that redefines the function (235, #8833). Bootstrap applies every
+// migration that redefines the function (472, #12420). Bootstrap applies every
 // file in path order, so the latest definition is the one that runs.
 func secretLinesMigrationSQL(t testing.TB) string {
 	t.Helper()
@@ -47,7 +47,7 @@ func secretLinesMigrationSQL(t testing.TB) string {
 }
 
 var (
-	secretLinesCaseArmPattern   = regexp.MustCompile(`WHEN\s+lines\.line_text\s+(~\*?)\s+'((?:[^']|'')*)'\s+THEN\s+'([a-z_]+)'`)
+	secretLinesCaseArmPattern   = regexp.MustCompile(`WHEN\s+sanitized\.scan_text\s+(~\*?)\s+'((?:[^']|'')*)'\s+THEN\s+'([a-z_]+)'`)
 	secretLinesGeneratedPattern = regexp.MustCompile(`(?s)GENERATED\s+ALWAYS\s+AS\s*\((.*?)\)\s*STORED`)
 )
 
@@ -78,20 +78,26 @@ func collapseSQLSpace(s string) string { return strings.Join(strings.Fields(s), 
 // first divergence so a Go-only edit of policy turns the build red instead of
 // silently diverging from the stored derivation (#7125).
 func verifyHardcodedSecretMigrationBinding(
-	migrationSQL, pattern, predicate string,
+	migrationSQL, pattern, arnPattern, predicate string,
 	caseArms []secretLineCaseArm,
 ) error {
 	escaped := strings.ReplaceAll(pattern, "'", "''")
-	if got := strings.Count(migrationSQL, "~* '"+escaped+"'"); got != 2 {
-		return fmt.Errorf("migration applies the secret pattern %d times, want 2 (file prefilter and line filter)", got)
+	if got := strings.Count(migrationSQL, "~* '"+escaped+"'"); got != 3 {
+		return fmt.Errorf("migration applies the secret pattern %d times, want 3 (file prefilter, raw line prefilter, and ARN-sanitized line filter)", got)
 	}
-	// The marker arm's place in the gate (#8833): a case-sensitive substring
-	// test OR'd with the pattern, at file and line level.
-	for _, subject := range []string{"file_content", "lines.line_text"} {
+	// The marker arm's place in the gate (#8833, #12420): a case-sensitive
+	// substring test OR'd with the pattern at file, raw-line, and ARN-sanitized
+	// line level.
+	for _, subject := range []string{"file_content", "lines.line_text", "sanitized.scan_text"} {
 		gate := "(strpos(" + subject + ", '" + detect.MarkerPrefix + "') > 0 OR " + subject + " ~* '" + escaped + "')"
 		if !strings.Contains(migrationSQL, gate) {
 			return fmt.Errorf("migration does not gate %s on the marker prefix OR the pattern", subject)
 		}
+	}
+	escapedARN := strings.ReplaceAll(arnPattern, "'", "''")
+	arnReplace := "regexp_replace(lines.line_text, '" + escapedARN + "', ';', 'gi')"
+	if !strings.Contains(migrationSQL, arnReplace) {
+		return fmt.Errorf("migration does not neutralize AWS Secrets Manager/KMS ARN references with %q", arnReplace)
 	}
 	migrationArms := secretLineCaseArms(migrationSQL)
 	if !slices.Equal(migrationArms, caseArms) {
@@ -124,6 +130,7 @@ func TestHardcodedSecretMigrationIsBoundToGoSourcesOfTruth(t *testing.T) {
 	err := verifyHardcodedSecretMigrationBinding(
 		secretLinesMigrationSQL(t),
 		hardcodedSecretSQLPattern,
+		detect.AWSARNReferencePattern,
 		hardcodedSecretSQLSuppressionPredicate(),
 		legacyCaseArms(t),
 	)
@@ -141,8 +148,9 @@ func TestHardcodedSecretMigrationBindingFailsOnGoOnlyPolicyEdits(t *testing.T) {
 	migrationSQL := secretLinesMigrationSQL(t)
 	arms := legacyCaseArms(t)
 	pattern := hardcodedSecretSQLPattern
+	arnPattern := detect.AWSARNReferencePattern
 	predicate := hardcodedSecretSQLSuppressionPredicate()
-	if err := verifyHardcodedSecretMigrationBinding(migrationSQL, pattern, predicate, arms); err != nil {
+	if err := verifyHardcodedSecretMigrationBinding(migrationSQL, pattern, arnPattern, predicate, arms); err != nil {
 		t.Fatalf("clean inputs must pass: %v", err)
 	}
 
@@ -154,26 +162,29 @@ func TestHardcodedSecretMigrationBindingFailsOnGoOnlyPolicyEdits(t *testing.T) {
 	changedArms[apiKeyArm].regex = strings.Replace(changedArms[apiKeyArm].regex, "apikey", "apikey|bearer", 1)
 	for name, run := range map[string]func() error{
 		"pattern gains a branch in Go only": func() error {
-			return verifyHardcodedSecretMigrationBinding(migrationSQL, pattern+"|glpat-[A-Za-z0-9]{20}", predicate, arms)
+			return verifyHardcodedSecretMigrationBinding(migrationSQL, pattern+"|glpat-[A-Za-z0-9]{20}", arnPattern, predicate, arms)
+		},
+		"arn exclusion pattern changed in Go only": func() error {
+			return verifyHardcodedSecretMigrationBinding(migrationSQL, pattern, arnPattern+"|arn:aws:ssm:.*", predicate, arms)
 		},
 		"suppression fragment added in Go only": func() error {
-			return verifyHardcodedSecretMigrationBinding(migrationSQL, pattern,
+			return verifyHardcodedSecretMigrationBinding(migrationSQL, pattern, arnPattern,
 				predicate+" OR "+hardcodedSecretSQLContains("lines.line_text", "sample"), arms)
 		},
 		"suppression fragment removed in Go only": func() error {
-			return verifyHardcodedSecretMigrationBinding(migrationSQL, pattern,
+			return verifyHardcodedSecretMigrationBinding(migrationSQL, pattern, arnPattern,
 				strings.Replace(predicate, " OR "+hardcodedSecretSQLContains("lines.line_text", "changeme"), "", 1), arms)
 		},
 		"classification arm changed in Go only": func() error {
-			return verifyHardcodedSecretMigrationBinding(migrationSQL, pattern, predicate, changedArms)
+			return verifyHardcodedSecretMigrationBinding(migrationSQL, pattern, arnPattern, predicate, changedArms)
 		},
 		"migration drops the marker gate": func() error {
 			trimmed := strings.Replace(migrationSQL, "strpos(lines.line_text, '"+detect.MarkerPrefix+"') > 0 OR ", "", 1)
-			return verifyHardcodedSecretMigrationBinding(trimmed, pattern, predicate, arms)
+			return verifyHardcodedSecretMigrationBinding(trimmed, pattern, arnPattern, predicate, arms)
 		},
 		"migration drops the file prefilter": func() error {
 			trimmed := strings.Replace(migrationSQL, "file_content ~* '"+strings.ReplaceAll(pattern, "'", "''")+"'", "TRUE", 1)
-			return verifyHardcodedSecretMigrationBinding(trimmed, pattern, predicate, arms)
+			return verifyHardcodedSecretMigrationBinding(trimmed, pattern, arnPattern, predicate, arms)
 		},
 	} {
 		if err := run(); err == nil {

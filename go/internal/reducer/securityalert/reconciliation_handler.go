@@ -130,16 +130,34 @@ func (h SecurityAlertReconciliationHandler) Handle(ctx context.Context, intent r
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load security alert facts: %w", err)
 	}
+	// Load active repository facts BEFORE loadActiveEvidence when trigger
+	// envelopes already carry provider alerts (#12420). Provider alerts carry
+	// provider-scoped repository_ids (e.g. security-alert:github:<org>/<repo>),
+	// while supply_chain_impact_finding_supports stores canonical
+	// repository:r_<hash> ids. Resolving matching canonical repository ids into
+	// filter.RepositoryIDs preserves the #12346 repository-arm-only SQL bound
+	// while ensuring the supports drain actually sees the repo's impact rows.
+	repositoriesLoaded := false
+	if len(ExtractProviderSecurityAlerts(envelopes)) > 0 {
+		repositories, repoErr := h.loadActiveSecurityAlertRepositoryFacts(ctx, envelopes)
+		if repoErr != nil {
+			return reducercontract.Result{}, fmt.Errorf("load active security alert repository facts: %w", repoErr)
+		}
+		envelopes = append(envelopes, repositories...)
+		repositoriesLoaded = true
+	}
 	active, err := h.loadActiveEvidence(ctx, securityAlertReconciliationFilter(envelopes))
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load active security alert reconciliation evidence: %w", err)
 	}
 	envelopes = append(envelopes, active...)
-	repositories, err := h.loadActiveSecurityAlertRepositoryFacts(ctx, envelopes)
-	if err != nil {
-		return reducercontract.Result{}, fmt.Errorf("load active security alert repository facts: %w", err)
+	if !repositoriesLoaded {
+		repositories, repoErr := h.loadActiveSecurityAlertRepositoryFacts(ctx, envelopes)
+		if repoErr != nil {
+			return reducercontract.Result{}, fmt.Errorf("load active security alert repository facts: %w", repoErr)
+		}
+		envelopes = append(envelopes, repositories...)
 	}
-	envelopes = append(envelopes, repositories...)
 	manifestDependencies, err := h.loadActiveSecurityAlertManifestDependencyFacts(ctx, envelopes)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load active security alert manifest dependency facts: %w", err)
@@ -219,11 +237,12 @@ func (h SecurityAlertReconciliationHandler) loadActiveSecurityAlertRepositoryFac
 	if !ok || securityAlertHasPackageSourceRepositoryFact(envelopes) {
 		return nil, nil
 	}
-	if _, ok := h.FactLoader.(activePackageManifestDependencyFactLoader); !ok {
+	_, hasReconciliationLoader := h.FactLoader.(activeSecurityAlertReconciliationFactLoader)
+	_, hasManifestLoader := h.FactLoader.(activePackageManifestDependencyFactLoader)
+	if !hasReconciliationLoader && !hasManifestLoader {
 		return nil, nil
 	}
-	ecosystems, packageNames := securityAlertManifestDependencyFilter(envelopes)
-	if len(ecosystems) == 0 || len(packageNames) == 0 {
+	if len(ExtractProviderSecurityAlerts(envelopes)) == 0 {
 		return nil, nil
 	}
 	repositories, err := loader.ListActiveRepositoryFacts(telemetry.ContextWithRepositoryCatalogDomain(ctx, string(reducercontract.DomainSecurityAlertReconciliation)))
@@ -254,18 +273,29 @@ func (h SecurityAlertReconciliationHandler) loadActiveSecurityAlertManifestDepen
 
 func securityAlertReconciliationFilter(envelopes []facts.Envelope) SecurityAlertReconciliationFactFilter {
 	var repositoryIDs, packageIDs, cveIDs, ghsaIDs []string
+	activeRepos := extractActiveSecurityAlertRepositories(envelopes)
+	alerts := ExtractProviderSecurityAlerts(envelopes)
+	for _, alert := range alerts {
+		for _, repo := range activeRepos {
+			if SecurityAlertRepositoryScopeMatches(alert, repo) {
+				repositoryIDs = append(repositoryIDs, repo.RepositoryID)
+			}
+		}
+	}
 	for _, envelope := range envelopes {
 		switch envelope.FactKind {
 		case facts.SecurityAlertRepositoryAlertFactKind:
 			repositoryIDs = append(repositoryIDs, payloadcore.PayloadStr(envelope.Payload, "repository_id"))
-			packageIDs = append(packageIDs, payloadcore.PayloadStr(envelope.Payload, "package_id"))
+			rawPkg := payloadcore.PayloadStr(envelope.Payload, "package_id")
+			packageIDs = append(packageIDs, rawPkg, canonicalSecurityAlertPackageID(rawPkg))
 			cveIDs = append(cveIDs, payloadcore.PayloadStrings(envelope.Payload, "cve_id", "cve_ids")...)
 			ghsaIDs = append(ghsaIDs, payloadcore.PayloadStrings(envelope.Payload, "ghsa_id", "ghsa_ids")...)
 		case chain.PackageRegistryPackageFactKind:
-			packageIDs = append(packageIDs, payloadcore.FirstNonBlank(
+			rawPkg := payloadcore.FirstNonBlank(
 				payloadcore.PayloadStr(envelope.Payload, "package_id"),
 				envelope.ScopeID,
-			))
+			)
+			packageIDs = append(packageIDs, rawPkg, canonicalSecurityAlertPackageID(rawPkg))
 		}
 	}
 	return SecurityAlertReconciliationFactFilter{
@@ -274,6 +304,46 @@ func securityAlertReconciliationFilter(envelopes []facts.Envelope) SecurityAlert
 		CVEIDs:        payloadcore.UniqueSortedStrings(cveIDs),
 		GHSAIDs:       payloadcore.UniqueSortedStrings(ghsaIDs),
 	}
+}
+
+func extractActiveSecurityAlertRepositories(envelopes []facts.Envelope) []SecurityAlertConsumption {
+	var repos []SecurityAlertConsumption
+	for _, envelope := range envelopes {
+		if envelope.FactKind != factload.FactKindRepository || envelope.IsTombstone {
+			continue
+		}
+		repoID := payloadcore.FirstNonBlank(
+			payloadcore.PayloadStr(envelope.Payload, "graph_id"),
+			payloadcore.PayloadStr(envelope.Payload, "repo_id"),
+			payloadcore.PayloadStr(envelope.Payload, "repository_id"),
+			payloadcore.RepositoryIDFromReducerScope(envelope.ScopeID),
+		)
+		if repoID == "" {
+			continue
+		}
+		seenNames := make(map[string]struct{}, 4)
+		for _, field := range []string{"name", "repo_slug", "repo_name", "full_name"} {
+			candidate := strings.TrimSpace(payloadcore.PayloadStr(envelope.Payload, field))
+			if candidate == "" {
+				continue
+			}
+			key := strings.ToLower(candidate)
+			if _, ok := seenNames[key]; ok {
+				continue
+			}
+			seenNames[key] = struct{}{}
+			repos = append(repos, SecurityAlertConsumption{
+				RepositoryID:   repoID,
+				RepositoryName: candidate,
+			})
+		}
+		if len(seenNames) == 0 {
+			repos = append(repos, SecurityAlertConsumption{
+				RepositoryID: repoID,
+			})
+		}
+	}
+	return repos
 }
 
 func securityAlertManifestDependencyFilter(envelopes []facts.Envelope) ([]string, []string) {

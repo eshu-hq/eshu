@@ -118,6 +118,17 @@ func TestClassifyMapsViewsContentTablesAndFunctions(t *testing.T) {
 	}
 }
 
+func TestClassifyMapsRepositoryContentCoverageSummariesToContentSearch(t *testing.T) {
+	t.Parallel()
+
+	used := audit.Classify(audit.Statement{
+		SQL: `SELECT file_count, entity_count FROM repository_content_coverage_summaries WHERE repo_id = $1`,
+	})
+	if _, ok := used.Stores[audit.StoreContentSearch]; !ok || len(used.Stores) != 1 || len(used.Unresolved) != 0 {
+		t.Fatalf("stores = %v unresolved = %v, want only %s", used.Stores, used.Unresolved, audit.StoreContentSearch)
+	}
+}
+
 func TestRecorderCapturesStatementsAndArgumentsInOrder(t *testing.T) {
 	t.Parallel()
 	recorder := &audit.Recorder{}

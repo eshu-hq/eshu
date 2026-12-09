@@ -41,9 +41,11 @@ func assertExecCountWithFingerprintReaps(t *testing.T, fake *fakeExecQueryer, wa
 	}
 	scopedFP := 0
 	scopedBand := 0
+	coverageSummaries := 0
 	for _, exec := range fake.execs {
 		isFP := strings.Contains(exec.query, "DELETE FROM code_function_fingerprint")
 		isBand := strings.Contains(exec.query, "DELETE FROM code_fingerprint_band")
+		isCoverageSummary := strings.Contains(exec.query, "INSERT INTO repository_content_coverage_summaries")
 		scoped := strings.Contains(exec.query, "ANY(")
 		switch {
 		case (isFP || isBand) && !scoped:
@@ -57,6 +59,8 @@ func assertExecCountWithFingerprintReaps(t *testing.T, fake *fakeExecQueryer, wa
 			// a withdrawn converge; a future rewrite caller must fold its
 			// invalidation into wantScopedBand.
 			scopedBand++
+		case isCoverageSummary:
+			coverageSummaries++
 		}
 	}
 	if scopedFP != wantScopedFP {
@@ -65,8 +69,11 @@ func assertExecCountWithFingerprintReaps(t *testing.T, fake *fakeExecQueryer, wa
 	if scopedBand != wantScopedBand {
 		t.Fatalf("scoped band deletes = %d, want %d (%s)", scopedBand, wantScopedBand, what)
 	}
-	if got, want := len(fake.execs), wantBase+wantScopedFP+wantScopedBand; got != want {
-		t.Fatalf("exec count = %d, want %d (%s + %d scoped fp + %d scoped band)", got, want, what, wantScopedFP, wantScopedBand)
+	if coverageSummaries > 1 {
+		t.Fatalf("coverage summary refreshes = %d, want at most 1 (%s)", coverageSummaries, what)
+	}
+	if got, want := len(fake.execs), wantBase+wantScopedFP+wantScopedBand+coverageSummaries; got != want {
+		t.Fatalf("exec count = %d, want %d (%s + %d scoped fp + %d scoped band + %d coverage summary)", got, want, what, wantScopedFP, wantScopedBand, coverageSummaries)
 	}
 }
 
@@ -529,9 +536,11 @@ func TestContentWriterUsesCustomEntityBatchSize(t *testing.T) {
 		case strings.Contains(exec.query, "DELETE FROM content_entities") && strings.Contains(exec.query, "entity_id <> ALL"):
 			reapCount++
 		case strings.Contains(exec.query, "DELETE FROM code_function_fingerprint"),
-			strings.Contains(exec.query, "DELETE FROM code_fingerprint_band"):
-			// Unconditional fingerprint side-table reaps; counted by the
-			// helper above, not by this batch-shape switch.
+			strings.Contains(exec.query, "DELETE FROM code_fingerprint_band"),
+			strings.Contains(exec.query, "INSERT INTO repository_content_coverage_summaries"):
+			// Unconditional fingerprint side-table reaps and per-repo coverage
+			// summary refresh; counted by the helper above, not by this
+			// batch-shape switch.
 		default:
 			t.Fatalf("unexpected query: %s", exec.query)
 		}
@@ -548,5 +557,55 @@ func TestContentWriterUsesCustomEntityBatchSize(t *testing.T) {
 		if insertBatchSizes[i] != w {
 			t.Fatalf("insert batch size set = %v, want %v", insertBatchSizes, want)
 		}
+	}
+}
+
+// TestContentWriterRefreshesCoverageSummaryOnWriteAndReindex pins #12420: every
+// file/entity Write refreshes repository_content_coverage_summaries with the
+// repo_id and write timestamp so re-indexing keeps the pre-computed summary
+// fresh.
+func TestContentWriterRefreshesCoverageSummaryOnWriteAndReindex(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeExecQueryer{}
+	firstAt := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
+	secondAt := firstAt.Add(5 * time.Minute)
+	now := firstAt
+	writer := NewContentWriter(withTransactions(db))
+	writer.Now = func() time.Time { return now }
+
+	if _, err := writer.Write(context.Background(), content.Materialization{
+		RepoID:       "repository:r_large",
+		ScopeID:      "scope-large",
+		GenerationID: "gen-1",
+		Records:      []content.Record{{Path: "main.go", Body: "package main\n", Metadata: map[string]string{"language": "go"}}},
+	}); err != nil {
+		t.Fatalf("initial Write() error = %v", err)
+	}
+
+	now = secondAt
+	if _, err := writer.Write(context.Background(), content.Materialization{
+		RepoID:       "repository:r_large",
+		ScopeID:      "scope-large",
+		GenerationID: "gen-2",
+		Records:      []content.Record{{Path: "main.go", Body: "package main\nfunc main() {}\n", Metadata: map[string]string{"language": "go"}}},
+	}); err != nil {
+		t.Fatalf("reindex Write() error = %v", err)
+	}
+
+	var refreshes []fakeExecCall
+	for _, exec := range db.execs {
+		if strings.Contains(exec.query, "INSERT INTO repository_content_coverage_summaries") {
+			refreshes = append(refreshes, exec)
+		}
+	}
+	if len(refreshes) != 2 {
+		t.Fatalf("coverage summary refresh execs = %d, want 2 (initial write + reindex)", len(refreshes))
+	}
+	if got := refreshes[0].args; len(got) != 2 || got[0] != "repository:r_large" || !got[1].(time.Time).Equal(firstAt) {
+		t.Fatalf("initial refresh args = %#v, want [repository:r_large %v]", got, firstAt)
+	}
+	if got := refreshes[1].args; len(got) != 2 || got[0] != "repository:r_large" || !got[1].(time.Time).Equal(secondAt) {
+		t.Fatalf("reindex refresh args = %#v, want [repository:r_large %v]", got, secondAt)
 	}
 }

@@ -77,9 +77,16 @@ type SecurityAlertImpact struct {
 	FactID       string
 	RepositoryID string
 	PackageID    string
+	Ecosystem    string
+	PackageName  string
 	CVEID        string
 	AdvisoryID   string
-	Status       string
+	// AdvisorySources holds the distinct advisory_id values carried by the
+	// finding's provenance.advisory_sources (and advisory_group_members) so
+	// consolidated NVD/GHSA/OSV findings reconcile against alerts naming any
+	// alias in the group (#12420).
+	AdvisorySources []string
+	Status          string
 	// ObservedVersion is the finding's installed version. One package can
 	// hold one finding per installed version (#11113).
 	ObservedVersion string

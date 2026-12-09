@@ -125,6 +125,15 @@ doomed AS (
           AND retained.payload->>'entity_id' = candidate_key.entity_id
           AND retained.generation_id <> ALL($1::text[])
     )
+),
+invalidated_coverage_summaries AS (
+    DELETE FROM repository_content_coverage_summaries AS summary
+    WHERE summary.repo_id IN (
+        SELECT DISTINCT t.repo_id
+        FROM content_entities AS t
+        JOIN doomed AS d
+          ON t.repo_id = d.repo_id AND t.entity_id = d.entity_id
+    )
 )
 DELETE FROM content_entities AS t
 USING doomed AS d
@@ -160,6 +169,15 @@ doomed AS (
           AND retained.payload->>'repo_id' = candidate_key.repo_id
           AND retained.payload->>'relative_path' = candidate_key.relative_path
           AND retained.generation_id <> ALL($1::text[])
+    )
+),
+invalidated_coverage_summaries AS (
+    DELETE FROM repository_content_coverage_summaries AS summary
+    WHERE summary.repo_id IN (
+        SELECT DISTINCT t.repo_id
+        FROM content_files AS t
+        JOIN doomed AS d
+          ON t.repo_id = d.repo_id AND t.relative_path = d.relative_path
     )
 )
 DELETE FROM content_files AS t

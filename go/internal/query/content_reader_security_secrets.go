@@ -246,12 +246,14 @@ func hardcodedSecretFilters(req codequery.HardcodedSecretInvestigationRequest) (
 // hardcodedSecretLegacyScanQuery builds the corpus-scan read that served the
 // investigation before migration 138 (#7125) and now serves it while
 // content_file_secret_lines is not published ready. It classifies as the side
-// table's derivation function does (migration 235, #8833): the marker-prefix
-// substring gate OR'd with hardcodedSecretSQLPattern, and the CASE arms from
-// go/internal/secret/detect. hardcoded_secret_legacy_golden_test.go keeps a
-// frozen copy and a guard requires this query to equal it byte for byte for
-// every request shape, and the live differential requires identical rows in
-// identical order to the side-table read.
+// table's derivation function does (migrations 235 and 472, #8833, #12420):
+// the marker-prefix substring gate OR'd with hardcodedSecretSQLPattern,
+// AWS Secrets Manager / KMS ARN neutralization via detect.AWSARNReferencePattern,
+// and the CASE arms from go/internal/secret/detect.
+// hardcoded_secret_legacy_golden_test.go keeps a frozen copy and a guard
+// requires this query to equal it byte for byte for every request shape, and
+// the live differential requires identical rows in identical order to the
+// side-table read.
 func hardcodedSecretLegacyScanQuery(
 	req codequery.HardcodedSecretInvestigationRequest,
 ) (string, []any) {
@@ -264,7 +266,8 @@ func hardcodedSecretLegacyScanQuery(
 	includeSuppressedArg := nextArg + 2
 	limitArg := nextArg + 3
 	offsetArg := nextArg + 4
-	// #nosec G201 -- interpolates integer arg indices and hardcodedSecretSQLSuppressionPredicate (built from compile-time suppression rules with SQL-escaped literals); no user data concatenated into SQL
+	escapedARNPattern := strings.ReplaceAll(detect.AWSARNReferencePattern, "'", "''")
+	// #nosec G201 -- interpolates integer arg indices, compile-time detect constants, and hardcodedSecretSQLSuppressionPredicate (built from compile-time suppression rules with SQL-escaped literals); no user data concatenated into SQL
 	query := fmt.Sprintf(`
 		WITH candidate_files AS (
 		  SELECT repo_id, relative_path, coalesce(language, '') AS language, content
@@ -286,7 +289,15 @@ func hardcodedSecretLegacyScanQuery(
 		  FROM candidate_files f
 		  CROSS JOIN LATERAL regexp_split_to_table(f.content, E'\n')
 		    WITH ORDINALITY AS lines(line_text, line_number)
+		  CROSS JOIN LATERAL (
+		    SELECT CASE
+		      WHEN strpos(lower(lines.line_text), 'arn:') > 0
+		      THEN regexp_replace(lines.line_text, '%s', ';', 'gi')
+		      ELSE lines.line_text
+		    END AS scan_text
+		  ) AS sanitized
 		  WHERE (strpos(lines.line_text, '%s') > 0 OR lines.line_text ~* $%d)
+		    AND (strpos(sanitized.scan_text, '%s') > 0 OR sanitized.scan_text ~* $%d)
 		)
 		SELECT repo_id, relative_path, language, line_number, line_text, finding_kind
 		FROM candidate_lines
@@ -296,7 +307,8 @@ func hardcodedSecretLegacyScanQuery(
 		ORDER BY repo_id, relative_path, line_number, finding_kind
 		LIMIT $%d OFFSET $%d
 	`, detect.MarkerPrefix, nextArg, where, hardcodedSecretSQLCaseArms(), hardcodedSecretSQLSuppressionPredicate(),
-		detect.MarkerPrefix, nextArg, kindFilterArg, kindFilterArg, includeSuppressedArg, limitArg, offsetArg)
+		escapedARNPattern, detect.MarkerPrefix, nextArg, detect.MarkerPrefix, nextArg,
+		kindFilterArg, kindFilterArg, includeSuppressedArg, limitArg, offsetArg)
 	args = append(args, hardcodedSecretSQLPattern, strings.Join(req.FindingKinds, "\x1f"), req.IncludeSuppressed, req.Limit, req.Offset)
 	return query, args
 }
@@ -311,7 +323,7 @@ func hardcodedSecretSQLCaseArms() string {
 		if arm.CaseSensitive {
 			op = "~"
 		}
-		fmt.Fprintf(&b, "\t\t      WHEN lines.line_text %s '%s' THEN '%s'\n", op, strings.ReplaceAll(arm.Regex, "'", "''"), arm.Kind)
+		fmt.Fprintf(&b, "\t\t      WHEN sanitized.scan_text %s '%s' THEN '%s'\n", op, strings.ReplaceAll(arm.Regex, "'", "''"), arm.Kind)
 	}
 	return b.String()
 }

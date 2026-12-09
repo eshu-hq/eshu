@@ -27,6 +27,24 @@ func TestCensusClassifiesVulnerabilityTargetRefreshProgress(t *testing.T) {
 	}
 }
 
+// TestCensusClassifiesRepositoryContentCoverageSummaries pins migration 473's
+// census row (#12420): repository_content_coverage_summaries is a repo-keyed
+// leftover table deleted in retirement purge step 2e.
+func TestCensusClassifiesRepositoryContentCoverageSummaries(t *testing.T) {
+	t.Parallel()
+
+	entry, ok := RetireTableDispositionFor("repository_content_coverage_summaries")
+	if !ok {
+		t.Fatal("repository_content_coverage_summaries has no census row")
+	}
+	if entry.Disposition != "2e" || len(entry.RemoveSteps) != 1 || entry.RemoveSteps[0] != "2e" {
+		t.Fatalf("disposition = %q steps %v, want 2e/[2e]", entry.Disposition, entry.RemoveSteps)
+	}
+	if len(entry.KeyColumns) != 1 || entry.KeyColumns[0] != "repo_id" {
+		t.Fatalf("key columns = %v, want [repo_id]", entry.KeyColumns)
+	}
+}
+
 // TestCensusClassifiesNVDBaselineCheckpoints pins the #10809 checkpoint row:
 // migration 301 adds last_scope_id, which matches the live census's %scope%
 // column filter and pulls the table into the census, but it names a

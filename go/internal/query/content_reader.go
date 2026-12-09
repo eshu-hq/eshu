@@ -23,10 +23,24 @@ import (
 
 // ContentReader reads file and entity content from the Postgres content store.
 type ContentReader struct {
-	db          db.ReadStore
-	tracer      trace.Tracer
-	instruments *telemetry.Instruments
-	unscoped    unscopedSettings
+	db                    db.ReadStore
+	coverageSummaryWriter db.Executor
+	tracer                trace.Tracer
+	instruments           *telemetry.Instruments
+	unscoped              unscopedSettings
+}
+
+// WithCoverageSummaryWriter attaches an optional primary-DB executor used for
+// best-effort write-through into repository_content_coverage_summaries when
+// RepositoryCoverage falls back to live aggregates on a rollup miss (#12420).
+// Write-through errors (including read-only replicas) are ignored so reads
+// remain strictly non-blocking and read-replica safe.
+func (cr *ContentReader) WithCoverageSummaryWriter(writer db.Executor) *ContentReader {
+	if cr == nil {
+		return nil
+	}
+	cr.coverageSummaryWriter = writer
+	return cr
 }
 
 // NewContentReader constructs a Postgres-backed content store reader.

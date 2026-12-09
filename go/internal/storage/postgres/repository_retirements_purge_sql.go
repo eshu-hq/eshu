@@ -56,10 +56,11 @@ const (
 	// purgeDeleteContentQueries drop the repo-keyed content rows, which
 	// carry no generation or scope foreign key by design and survive the
 	// scope cascade otherwise.
-	purgeDeleteContentFilesQuery      = `DELETE FROM content_files WHERE repo_id = $1`
-	purgeDeleteContentEntitiesQuery   = `DELETE FROM content_entities WHERE repo_id = $1`
-	purgeDeleteContentReferencesQuery = `DELETE FROM content_file_references WHERE repo_id = $1`
-	purgeDeleteRepositoryRefsQuery    = `DELETE FROM repository_refs WHERE repo_id = $1`
+	purgeDeleteContentFilesQuery              = `DELETE FROM content_files WHERE repo_id = $1`
+	purgeDeleteContentEntitiesQuery           = `DELETE FROM content_entities WHERE repo_id = $1`
+	purgeDeleteContentReferencesQuery         = `DELETE FROM content_file_references WHERE repo_id = $1`
+	purgeDeleteRepositoryRefsQuery            = `DELETE FROM repository_refs WHERE repo_id = $1`
+	purgeDeleteRepositoryCoverageSummaryQuery = `DELETE FROM repository_content_coverage_summaries WHERE repo_id = $1`
 
 	// purgeDeleteIntentQueries drop the projection-intent rows, which
 	// carry no foreign key by design (plain TEXT keys, see migration 008

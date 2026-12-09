@@ -331,3 +331,82 @@ SET head_sha = EXCLUDED.head_sha,
     observed_at = EXCLUDED.observed_at,
     indexed_at = EXCLUDED.indexed_at
 `
+
+// upsertRepositoryContentCoverageSummaryQuery recomputes and upserts the
+// single per-repository rollup row in repository_content_coverage_summaries
+// from the committed content_files and content_entities rows (#12420).
+const upsertRepositoryContentCoverageSummaryQuery = `
+WITH file_langs AS (
+    SELECT
+        coalesce(language, 'unknown') AS language,
+        count(*)::bigint AS file_count,
+        max(indexed_at) AS max_indexed_at
+    FROM content_files
+    WHERE repo_id = $1
+    GROUP BY coalesce(language, 'unknown')
+),
+file_totals AS (
+    SELECT
+        coalesce(sum(file_count), 0)::bigint AS file_count,
+        max(max_indexed_at) AS file_indexed_at,
+        coalesce(
+            jsonb_agg(
+                jsonb_build_object('language', language, 'file_count', file_count)
+                ORDER BY file_count DESC, language ASC
+            ),
+            '[]'::jsonb
+        ) AS languages
+    FROM file_langs
+),
+entity_types AS (
+    SELECT
+        entity_type,
+        count(*)::bigint AS entity_count,
+        max(indexed_at) AS max_indexed_at
+    FROM content_entities
+    WHERE repo_id = $1
+    GROUP BY entity_type
+),
+entity_totals AS (
+    SELECT
+        coalesce(sum(entity_count), 0)::bigint AS entity_count,
+        max(max_indexed_at) AS entity_indexed_at,
+        coalesce(
+            jsonb_agg(
+                jsonb_build_object('entity_type', entity_type, 'count', entity_count)
+                ORDER BY entity_count DESC, entity_type ASC
+            ),
+            '[]'::jsonb
+        ) AS entity_types
+    FROM entity_types
+)
+INSERT INTO repository_content_coverage_summaries (
+    repo_id,
+    file_count,
+    entity_count,
+    file_indexed_at,
+    entity_indexed_at,
+    languages,
+    entity_types,
+    updated_at
+)
+SELECT
+    $1,
+    ft.file_count,
+    et.entity_count,
+    ft.file_indexed_at,
+    et.entity_indexed_at,
+    ft.languages,
+    et.entity_types,
+    $2
+FROM file_totals ft
+CROSS JOIN entity_totals et
+ON CONFLICT (repo_id) DO UPDATE SET
+    file_count = EXCLUDED.file_count,
+    entity_count = EXCLUDED.entity_count,
+    file_indexed_at = EXCLUDED.file_indexed_at,
+    entity_indexed_at = EXCLUDED.entity_indexed_at,
+    languages = EXCLUDED.languages,
+    entity_types = EXCLUDED.entity_types,
+    updated_at = EXCLUDED.updated_at
+`

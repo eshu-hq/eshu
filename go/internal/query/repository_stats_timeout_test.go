@@ -5,6 +5,7 @@ package query
 
 import (
 	"context"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"net/http"
@@ -178,6 +179,68 @@ func TestGetRepositoryStatsReturnsLargeContentCoverageInsideBoundedShape(t *test
 	}
 	if got, want := coverage["timeout"], false; got != want {
 		t.Fatalf("coverage.timeout = %#v, want %#v", got, want)
+	}
+}
+
+// TestGetRepositoryStatsServesPrecomputedRollupWithoutTimeout drives the real
+// ContentReader through GET /api/v0/repositories/repo-1/stats (get_repo_summary)
+// to prove a pre-computed repository_content_coverage_summaries row serves full
+// file/entity coverage in one O(1) lookup with zero timeout or missing evidence.
+func TestGetRepositoryStatsServesPrecomputedRollupWithoutTimeout(t *testing.T) {
+	t.Parallel()
+
+	indexedAt := time.Date(2026, 6, 6, 9, 0, 0, 0, time.UTC)
+	db := openContentReaderTestDB(t, []contentReaderQueryResult{
+		{
+			columns: []string{"file_count", "entity_count", "file_indexed_at", "entity_indexed_at", "languages", "entity_types"},
+			rows: [][]driver.Value{{
+				int64(180000),
+				int64(950000),
+				indexedAt.Add(-time.Minute),
+				indexedAt,
+				[]byte(`[{"language":"go","file_count":120000},{"language":"typescript","file_count":60000}]`),
+				[]byte(`[{"entity_type":"Function","count":800000},{"entity_type":"Type","count":150000}]`),
+			}},
+			queryContains: []string{"FROM repository_content_coverage_summaries", "WHERE repo_id = $1"},
+		},
+	})
+	handler := &RepositoryHandler{
+		Neo4j: fakeRepoGraphReader{
+			runSingleByMatch: map[string]map[string]any{
+				"MATCH (r:Repository {id: $repo_id})": testutil.RepositoryStatsGraphRow(),
+			},
+		},
+		Content: NewContentReader(db),
+	}
+
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/repositories/repo-1/stats", nil)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+
+	if got, want := w.Code, http.StatusOK; got != want {
+		t.Fatalf("status = %d, want %d; body = %s", got, want, w.Body.String())
+	}
+	resp := testutil.DecodeResponseBody(t, w)
+	if got, want := resp["file_count"], float64(180000); got != want {
+		t.Fatalf("file_count = %#v, want %#v", got, want)
+	}
+	if got, want := resp["entity_count"], float64(950000); got != want {
+		t.Fatalf("entity_count = %#v, want %#v", got, want)
+	}
+	coverage := testutil.MustMapField(t, resp, "coverage")
+	if got, want := coverage["timeout"], false; got != want {
+		t.Fatalf("coverage.timeout = %#v, want false", got)
+	}
+	if got, want := coverage["partial_results"], false; got != want {
+		t.Fatalf("coverage.partial_results = %#v, want false", got)
+	}
+	if missing, ok := coverage["missing_evidence"]; ok && missing != nil {
+		if list, _ := missing.([]any); len(list) > 0 {
+			t.Fatalf("coverage.missing_evidence = %#v, want empty", missing)
+		}
 	}
 }
 

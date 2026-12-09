@@ -55,6 +55,32 @@ func TestOpenContentReaderTestDBAnswersIncidentalReadsWithoutConsumingAQueuedRes
 	}
 }
 
+// TestOpenContentReaderTestDBAnswersRepositoryCoverageSummaryMissByDefault pins
+// #12420: an unqueued repository_content_coverage_summaries lookup returns the
+// six rollup columns with zero rows (rollup miss) without consuming queued
+// expectations.
+func TestOpenContentReaderTestDBAnswersRepositoryCoverageSummaryMissByDefault(t *testing.T) {
+	t.Parallel()
+
+	db := contentreader.OpenReaderTestDB(t, []contentreader.ReaderQueryResult{
+		{Columns: []string{"label"}, Rows: [][]driver.Value{{"queued"}}},
+	})
+
+	got := queryColumns(t, db, "SELECT file_count, entity_count FROM repository_content_coverage_summaries WHERE repo_id = $1", "repo-1")
+	want := []string{"file_count", "entity_count", "file_indexed_at", "entity_indexed_at", "languages", "entity_types"}
+	if len(got) != len(want) {
+		t.Fatalf("columns = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("columns[%d] = %q, want %q", i, got[i], want[i])
+		}
+	}
+	if label := scanSingleString(t, db, "SELECT label FROM widgets"); label != "queued" {
+		t.Fatalf("label = %q, want queued result untouched", label)
+	}
+}
+
 // TestOpenContentReaderTestDBPrefersAQueuedResultShapedLikeTheDefault covers the
 // other half of that rule. A test that genuinely asserts on one of the default
 // queries declares the default's own columns, and the queued rows must win --

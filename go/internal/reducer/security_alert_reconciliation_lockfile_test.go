@@ -376,6 +376,231 @@ func TestSecurityAlertReconciliationHandlerUsesRepositoryFactsForLockfileScope(t
 	}
 }
 
+// TestSecurityAlertReconciliationHandlerEnforcesCanonicalRepositoryFilterForSupportsJoin
+// reproduces #12420: in production, ListActiveSecurityAlertReconciliationFacts
+// scopes the supply_chain_impact_finding_supports drain strictly to
+// filter.RepositoryIDs (plus SecurityAlertSupportsKeyMatches). When a provider
+// alert names a provider repository id (security-alert:github:acme/api) while
+// impact findings are stored under canonical repository:r_api, Handle must
+// load active repository facts BEFORE loadActiveEvidence and include the
+// resolved canonical repository id in filter.RepositoryIDs.
+func TestSecurityAlertReconciliationHandlerEnforcesCanonicalRepositoryFilterForSupportsJoin(t *testing.T) {
+	t.Parallel()
+
+	providerRepoID := "security-alert:github:acme/api"
+	canonicalRepoID := "repository:r_api"
+	otherCanonicalRepoID := "repository:r_other"
+	observedAt := time.Date(2026, 5, 25, 10, 0, 0, 0, time.UTC)
+
+	alertMatched := securityAlertEnvelope("alert-canonical-matched", providerRepoID, map[string]any{
+		"provider":              "github_dependabot",
+		"provider_alert_number": int64(21),
+		"provider_state":        "open",
+		"package_id":            "pkg:npm/lodash",
+		"package_name":          "lodash",
+		"ecosystem":             "npm",
+		"manifest_path":         "package-lock.json",
+		"vulnerable_range":      "<4.17.21",
+		"patched_version":       "4.17.21",
+		"ghsa_ids":              []string{"GHSA-35jh-r3h4-6jhm"},
+	})
+	alertVersionRange := securityAlertEnvelope("alert-canonical-version-range", providerRepoID, map[string]any{
+		"provider":              "github_dependabot",
+		"provider_alert_number": int64(22),
+		"provider_state":        "open",
+		"package_id":            "npm://registry.npmjs.org/semver",
+		"package_name":          "semver",
+		"ecosystem":             "npm",
+		"manifest_path":         "package-lock.json",
+		"vulnerable_range":      "<7.5.2",
+		"patched_version":       "7.5.2",
+		"cve_ids":               []string{"CVE-2022-25883"},
+	})
+	alertNegativeWrongAdvisory := securityAlertEnvelope("alert-canonical-unmatched", providerRepoID, map[string]any{
+		"provider":              "github_dependabot",
+		"provider_alert_number": int64(23),
+		"provider_state":        "open",
+		"package_id":            "npm://registry.npmjs.org/lodash",
+		"package_name":          "lodash",
+		"ecosystem":             "npm",
+		"manifest_path":         "package-lock.json",
+		"cve_ids":               []string{"CVE-2026-99999"},
+	})
+
+	impactConsolidatedNVD := supplyChainImpactFindingEnvelope(
+		"impact-nvd-consolidated",
+		canonicalRepoID,
+		"npm://registry.npmjs.org/lodash",
+		"CVE-2021-23337",
+		"affected_exact",
+	)
+	impactConsolidatedNVD.Payload["advisory_id"] = "CVE-2021-23337"
+	impactConsolidatedNVD.Payload["observed_version"] = "4.17.20"
+	impactConsolidatedNVD.Payload["provenance"] = map[string]any{
+		"advisory_sources": []map[string]any{
+			{"source": "nvd", "advisory_id": "CVE-2021-23337"},
+			{"source": "ghsa", "advisory_id": "GHSA-35jh-r3h4-6jhm"},
+		},
+	}
+
+	impactSemverAffected := supplyChainImpactFindingEnvelope(
+		"impact-semver-affected",
+		canonicalRepoID,
+		"npm://registry.npmjs.org/semver",
+		"CVE-2022-25883",
+		"affected_exact",
+	)
+	impactSemverAffected.Payload["observed_version"] = "7.5.1"
+
+	impactSemverFixed := supplyChainImpactFindingEnvelope(
+		"impact-semver-fixed",
+		canonicalRepoID,
+		"npm://registry.npmjs.org/semver",
+		"CVE-2022-25883",
+		"not_affected_known_fixed",
+	)
+	impactSemverFixed.Payload["observed_version"] = "7.5.4"
+
+	// Negative control: an impact for the same package and advisory in a
+	// different canonical repository must never be returned or matched.
+	impactOtherRepo := supplyChainImpactFindingEnvelope(
+		"impact-other-repo",
+		otherCanonicalRepoID,
+		"npm://registry.npmjs.org/lodash",
+		"CVE-2026-99999",
+		"affected_exact",
+	)
+
+	loader := &recordingSecurityAlertReconciliationFactLoader{
+		enforceSupportsFilter: true,
+		scopeFacts: []facts.Envelope{
+			alertMatched,
+			alertVersionRange,
+			alertNegativeWrongAdvisory,
+		},
+		activeFacts: []facts.Envelope{
+			impactConsolidatedNVD,
+			impactSemverAffected,
+			impactSemverFixed,
+			impactOtherRepo,
+		},
+		repositoryFacts: []facts.Envelope{
+			packageSourceRepositoryFact(
+				canonicalRepoID,
+				"api",
+				"https://github.com/acme/api.git",
+				false,
+				observedAt.Add(-time.Hour),
+			),
+			packageSourceRepositoryFact(
+				otherCanonicalRepoID,
+				"other-service",
+				"https://github.com/acme/other-service.git",
+				false,
+				observedAt.Add(-time.Hour),
+			),
+		},
+		manifestFacts: []facts.Envelope{
+			packageManifestDependencyFactWithMetadata(
+				canonicalRepoID,
+				"",
+				"package-lock.json",
+				"lodash",
+				"npm",
+				"4.17.20",
+				observedAt,
+				map[string]any{"section": "package-lock", "lockfile": true},
+			),
+			packageManifestDependencyFactWithMetadata(
+				canonicalRepoID,
+				"",
+				"package-lock.json",
+				"semver",
+				"npm",
+				"7.5.1",
+				observedAt,
+				map[string]any{"section": "package-lock", "lockfile": true},
+			),
+			packageManifestDependencyFactWithMetadata(
+				canonicalRepoID,
+				"",
+				"package-lock.json",
+				"semver",
+				"npm",
+				"7.5.4",
+				observedAt,
+				map[string]any{"section": "package-lock", "lockfile": true},
+			),
+		},
+	}
+
+	writer := &recordingSecurityAlertReconciliationWriter{}
+	handler := securityalert.SecurityAlertReconciliationHandler{
+		FactLoader:                  loader,
+		Writer:                      writer,
+		ExtractManifestConsumptions: correlation.ExtractSecurityAlertManifestConsumptions,
+	}
+
+	result, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-canonical-supports-join",
+		ScopeID:      providerRepoID,
+		GenerationID: "security-alert-generation-1",
+		SourceSystem: "security_alert",
+		Domain:       DomainSecurityAlertReconciliation,
+		Cause:        "provider alert observed",
+		AttemptCount: 3, // at attempt cap so genuine unmatched writes instead of deferring
+	})
+	if err != nil {
+		t.Fatalf("Handle() error = %v, want nil", err)
+	}
+	if result.Status != ResultStatusSucceeded {
+		t.Fatalf("Handle() status = %q, want succeeded", result.Status)
+	}
+	if got, want := loader.repositoryCalls, 1; got != want {
+		t.Fatalf("ListActiveRepositoryFacts calls = %d, want %d", got, want)
+	}
+	if !stringSliceContains(loader.lastFilter.RepositoryIDs, canonicalRepoID) {
+		t.Fatalf("filter.RepositoryIDs = %v, want canonical repository id %q included", loader.lastFilter.RepositoryIDs, canonicalRepoID)
+	}
+	if stringSliceContains(loader.lastFilter.RepositoryIDs, otherCanonicalRepoID) {
+		t.Fatalf("filter.RepositoryIDs = %v, must not include unrelated repository id %q", loader.lastFilter.RepositoryIDs, otherCanonicalRepoID)
+	}
+
+	got := securityAlertDecisionsByFactID(writer.write.Decisions)
+	matched := got["alert-canonical-matched"]
+	if matched.Status != securityalert.SecurityAlertReconciliationMatched {
+		t.Fatalf("alert-canonical-matched status = %q, want matched; reason=%q reason_code=%q", matched.Status, matched.Reason, matched.ReasonCode)
+	}
+	if matched.EshuImpactFindingID != "impact-nvd-consolidated" {
+		t.Fatalf("alert-canonical-matched EshuImpactFindingID = %q, want impact-nvd-consolidated", matched.EshuImpactFindingID)
+	}
+	if matched.RepositoryID != canonicalRepoID {
+		t.Fatalf("alert-canonical-matched RepositoryID = %q, want %q", matched.RepositoryID, canonicalRepoID)
+	}
+
+	versionRange := got["alert-canonical-version-range"]
+	if versionRange.Status != securityalert.SecurityAlertReconciliationMatched {
+		t.Fatalf("alert-canonical-version-range status = %q, want matched; reason=%q", versionRange.Status, versionRange.Reason)
+	}
+	if versionRange.EshuImpactFindingID != "impact-semver-affected" || versionRange.ObservedVersion != "7.5.1" {
+		t.Fatalf("alert-canonical-version-range matched (%q, version=%q), want (impact-semver-affected, 7.5.1)", versionRange.EshuImpactFindingID, versionRange.ObservedVersion)
+	}
+
+	unmatched := got["alert-canonical-unmatched"]
+	if unmatched.Status != securityalert.SecurityAlertReconciliationUnmatched {
+		t.Fatalf("alert-canonical-unmatched status = %q, want unmatched (other repo's impact must not cross-match)", unmatched.Status)
+	}
+}
+
+func stringSliceContains(values []string, target string) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
+}
+
 func securityAlertDecisionsByFactID(
 	decisions []securityalert.SecurityAlertReconciliationDecision,
 ) map[string]securityalert.SecurityAlertReconciliationDecision {
@@ -387,13 +612,15 @@ func securityAlertDecisionsByFactID(
 }
 
 type recordingSecurityAlertReconciliationFactLoader struct {
-	scopeFacts           []facts.Envelope
-	activeFacts          []facts.Envelope
-	repositoryFacts      []facts.Envelope
-	manifestFacts        []facts.Envelope
-	manifestEcosystems   []string
-	manifestPackageNames []string
-	repositoryCalls      int
+	scopeFacts            []facts.Envelope
+	activeFacts           []facts.Envelope
+	repositoryFacts       []facts.Envelope
+	manifestFacts         []facts.Envelope
+	manifestEcosystems    []string
+	manifestPackageNames  []string
+	repositoryCalls       int
+	enforceSupportsFilter bool
+	lastFilter            securityalert.SecurityAlertReconciliationFactFilter
 }
 
 func (l *recordingSecurityAlertReconciliationFactLoader) ListFacts(
@@ -414,10 +641,29 @@ func (l *recordingSecurityAlertReconciliationFactLoader) ListFactsByKind(
 }
 
 func (l *recordingSecurityAlertReconciliationFactLoader) ListActiveSecurityAlertReconciliationFacts(
-	context.Context,
-	securityalert.SecurityAlertReconciliationFactFilter,
+	_ context.Context,
+	filter securityalert.SecurityAlertReconciliationFactFilter,
 ) ([]facts.Envelope, error) {
-	return append([]facts.Envelope(nil), l.activeFacts...), nil
+	l.lastFilter = filter
+	if !l.enforceSupportsFilter {
+		return append([]facts.Envelope(nil), l.activeFacts...), nil
+	}
+	var out []facts.Envelope
+	for _, env := range l.activeFacts {
+		if env.FactKind != facts.ReducerSupplyChainImpactFindingFactKind {
+			out = append(out, env)
+			continue
+		}
+		repoID, _ := env.Payload["repository_id"].(string)
+		if !stringSliceContains(filter.RepositoryIDs, repoID) {
+			continue
+		}
+		if !securityalert.SecurityAlertSupportsKeyMatches(filter, env.Payload) {
+			continue
+		}
+		out = append(out, env)
+	}
+	return out, nil
 }
 
 func (l *recordingSecurityAlertReconciliationFactLoader) ListActiveRepositoryFacts(

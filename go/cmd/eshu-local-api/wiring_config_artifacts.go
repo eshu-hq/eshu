@@ -5,13 +5,17 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
 	contentartifacts "github.com/eshu-hq/eshu/go/internal/content/artifacts"
+	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/query/repository"
 	artifacts "github.com/eshu-hq/eshu/go/internal/query/repositoryartifacts"
+	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	storeartifacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/config/artifacts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -93,4 +97,23 @@ func configureConfigArtifactReads(getenv func(string) string, reader db.Queryer,
 			slog.String("read_mode", string(cfg.Mode)))
 	}
 	return nil
+}
+
+// newWiredContentReader builds the API's ContentReader with operator
+// instruments, unscoped search budget, and best-effort primary write-through
+// for pre-computed repository coverage summaries (#12420).
+func newWiredContentReader(
+	readStore db.ReadStore,
+	rawDB *sql.DB,
+	instruments *telemetry.Instruments,
+	searchBudget time.Duration,
+	logger *slog.Logger,
+) *query.ContentReader {
+	reader := query.NewContentReaderWithReadStore(readStore).
+		WithInstruments(instruments).
+		WithUnscopedSearch(searchBudget, logger)
+	if rawDB != nil {
+		reader.WithCoverageSummaryWriter(pgstatus.SQLDB{DB: rawDB})
+	}
+	return reader
 }

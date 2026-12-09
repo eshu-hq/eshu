@@ -104,7 +104,7 @@ func TestPostgresContentWriterUpsertsFileAndEntityRowsAndDeletesTombstones(t *te
 	if got, want := len(database.txExecs), 5; got != want {
 		t.Fatalf("infra inventory derive statements = %d, want id lock+delete then path lock+delete+insert", got)
 	}
-	if got, want := len(database.execs), 10; got != want {
+	if got, want := len(database.execs), 11; got != want {
 		t.Fatalf("exec count = %d, want %d", got, want)
 	}
 	// Batched order: file deletes first, then file reference cleanup and
@@ -141,6 +141,9 @@ func TestPostgresContentWriterUpsertsFileAndEntityRowsAndDeletesTombstones(t *te
 	}
 	if !strings.Contains(database.execs[8].query, "DELETE FROM code_fingerprint_band") || !strings.Contains(database.execs[8].query, "ANY(") {
 		t.Fatalf("withdrawn band query = %q, want the scoped withdrawn DELETE", database.execs[8].query)
+	}
+	if !strings.Contains(database.execs[10].query, "INSERT INTO repository_content_coverage_summaries") {
+		t.Fatalf("coverage summary query = %q, want repository_content_coverage_summaries upsert", database.execs[10].query)
 	}
 	if got, want := len(database.queries), 2; got != want {
 		t.Fatalf("fingerprint reap reads = %d, want %d", got, want)

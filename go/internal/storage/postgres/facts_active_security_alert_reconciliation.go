@@ -222,18 +222,16 @@ func securityAlertReconciliationSupportsScoped(filter securityalert.SecurityAler
 // repository-arm bounds proof already covers.
 //
 // The scope contract is exact repository_id equality with the filter's
-// RepositoryIDs, which carry the provider alert payload's repository_id
-// (reconciliation_handler.go). The downstream admission predicate compares an
-// impact against the consumption-resolved repository id instead
-// (classifyProviderSecurityAlert overwrites the alert id with the exact
-// consumption's), and consumption matching also accepts a repository-name
-// fallback across differently spelled ids. An impact stored under such a
-// differently spelled consumption id is outside the scoped drain's reach: the
-// decision then degrades to unmatched with missing impact evidence (never to a
-// fabricated matched verdict). Widening the scope would need the resolved
-// consumption ids, which are unknowable at load time — the intent batch that
-// builds the filter carries only alert and package facts — so the exact-id
-// contract stands, pinned by the both-ids regression test below.
+// RepositoryIDs. To bridge provider repository ids (e.g.
+// security-alert:github:acme/api) to canonical repository:r_<hash> ids stored
+// on supply-chain impact findings, reconciliation_handler.go preloads active
+// repository facts before loadActiveEvidence and resolves matching canonical
+// repository ids (by name, repo_slug, repo_name, or full_name) into
+// filter.RepositoryIDs alongside the alert payload's repository_id (#12420).
+// Any impact stored under a differently spelled repository id outside
+// filter.RepositoryIDs remains outside the scoped drain's reach and fails safe
+// to unmatched with missing impact evidence (never to a fabricated matched
+// verdict), pinned by the both-ids regression test below.
 func securityAlertReconciliationSupportsDrainForFilter(
 	instruments *telemetry.Instruments,
 	reader string,
