@@ -3,6 +3,8 @@
 
 package security
 
+import "github.com/eshu-hq/eshu/go/internal/query/pagination"
+
 const (
 	// DefaultLimit is the default page size for GET /api/v0/security/toxic-combinations.
 	DefaultLimit = 25
@@ -19,14 +21,15 @@ const (
 	// MaxResponseBytes is the strict serialized envelope ceiling (256 KiB).
 	MaxResponseBytes = 256 * 1024
 
-	routeToxicCombinations  = "/api/v0/security/toxic-combinations"
-	routeSecurityFindings   = "/api/v0/security/findings"
-	maxFilterValueLength    = 128
-	maxResourceFilterLength = 512
-	maxOffset               = 100000
-	maxFactorsPerFinding    = 16
-	maxEvidenceIDsShown     = 24
-	maxSummaryBytes         = 240
+	routeToxicCombinations              = "/api/v0/security/toxic-combinations"
+	routeSecurityFindings               = "/api/v0/security/findings"
+	suggestedRollupToolSecurityFindings = "count_security_findings"
+	maxFilterValueLength                = 128
+	maxResourceFilterLength             = 512
+	maxOffset                           = 100000
+	maxFactorsPerFinding                = 16
+	maxEvidenceIDsShown                 = 24
+	maxSummaryBytes                     = 240
 )
 
 // Filters holds the validated query filters and pagination bounds.
@@ -75,13 +78,14 @@ type Finding struct {
 // ListResponse is the response payload returned under data for
 // GET /api/v0/security/toxic-combinations.
 type ListResponse struct {
-	Findings  []Finding `json:"findings"`
-	Count     int       `json:"count"`
-	Limit     int       `json:"limit"`
-	Offset    int       `json:"offset"`
-	Truncated bool      `json:"truncated"`
-	Filters   Filters   `json:"filters"`
-	Scoped    bool      `json:"scoped,omitempty"`
+	Findings   []Finding           `json:"findings"`
+	Count      int                 `json:"count"`
+	Limit      int                 `json:"limit"`
+	Offset     int                 `json:"offset"`
+	Truncated  bool                `json:"truncated"`
+	Pagination pagination.Metadata `json:"pagination"`
+	Filters    Filters             `json:"filters"`
+	Scoped     bool                `json:"scoped,omitempty"`
 }
 
 // SecurityFindingsFilters echoes validated query parameters for GET /api/v0/security/findings.
@@ -159,11 +163,12 @@ type CloudSecurityFindingItem struct {
 // SecurityFindingsResponse is the response payload returned under data for
 // GET /api/v0/security/findings.
 type SecurityFindingsResponse struct {
-	Findings  []CloudSecurityFindingItem `json:"findings"`
-	Count     int                        `json:"count"`
-	Limit     int                        `json:"limit"`
-	Offset    int                        `json:"offset"`
-	Truncated bool                       `json:"truncated"`
-	Filters   SecurityFindingsFilters    `json:"filters"`
-	Scoped    bool                       `json:"scoped,omitempty"`
+	Findings   []CloudSecurityFindingItem `json:"findings"`
+	Count      int                        `json:"count"`
+	Limit      int                        `json:"limit"`
+	Offset     int                        `json:"offset"`
+	Truncated  bool                       `json:"truncated"`
+	Pagination pagination.Metadata        `json:"pagination"`
+	Filters    SecurityFindingsFilters    `json:"filters"`
+	Scoped     bool                       `json:"scoped,omitempty"`
 }

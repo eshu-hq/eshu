@@ -293,6 +293,7 @@ const impactFindings = `
                     "next_cursor": {"type": "object", "description": "Keyset cursor emitted by listImpactFindings only when truncated carries the last finding id forward; absent otherwise.", "properties": {
                       "after_finding_id": {"type": "string", "description": "Finding id of the last row, emitted by listImpactFindings for the next page cursor."}
                     }},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by listImpactFindings via pagination.Metadata."},
                     "detection_profile": {"type": "string", "enum": ["precise", "comprehensive"], "description": "Echo of the detection profile the caller requested, emitted by listImpactFindings; precise is returned when no profile parameter was supplied."},
                     ` + supplyChainReadinessEnvelope + `
                   }

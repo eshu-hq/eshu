@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 )
@@ -49,12 +50,14 @@ func (h *Handler) writeEmptySecurityAlertReconciliationPage(
 	r *http.Request,
 	limit int,
 ) {
+	hasCursor := querycontract.QueryParam(r, "after_reconciliation_id") != ""
 	results := []SecurityAlertReconciliationResult{}
 	body := map[string]any{
 		"reconciliations": results,
 		"count":           0,
 		"limit":           limit,
 		"truncated":       false,
+		"pagination":      pagination.CursorExact(0, limit, 0, hasCursor, false, nil, "count_security_alert_reconciliations"),
 	}
 	truth := querycontract.BuildTruthEnvelope(
 		h.profile(),

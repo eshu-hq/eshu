@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -545,5 +546,228 @@ func TestListCloudSecurityFindingsCoalescedVisibilityHydrationAndBudgetMargin(t 
 	trimmed, updatedTruth := fitFindingsResponseBudget(resp, truth)
 	if !updatedTruth.Truncated || !trimmed.Truncated || len(trimmed.Findings) != 0 {
 		t.Fatalf("expected budget cap to trim item exceeding MaxResponseBytes-2048 margin; trimmed=%+v truth=%+v", trimmed, updatedTruth)
+	}
+}
+
+func TestListCloudSecurityFindingsTruthOmissionTotalReportsTrueTotal(t *testing.T) {
+	t.Parallel()
+
+	pageRows := []map[string]any{
+		{
+			"uid":            "cloud_security_finding:f1",
+			"provider":       "aws",
+			"source_service": "guardduty",
+			"account_id":     "111122223333",
+			"region":         "us-east-1",
+			"finding_id":     "gd-1",
+			"dedup_key":      "dk-1",
+			"finding_type":   "Recon:EC2/Portscan",
+			"severity_label": "CRITICAL",
+			"severity_rank":  int64(5),
+			"record_state":   "ACTIVE",
+		},
+		{
+			"uid":            "cloud_security_finding:f2",
+			"provider":       "aws",
+			"source_service": "securityhub",
+			"account_id":     "111122223333",
+			"region":         "us-east-1",
+			"finding_id":     "sh-2",
+			"dedup_key":      "dk-2",
+			"finding_type":   "Software and Configuration Checks",
+			"severity_label": "HIGH",
+			"severity_rank":  int64(4),
+			"record_state":   "ACTIVE",
+		},
+	}
+
+	graph := &scriptedSecurityGraph{
+		run: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+			switch {
+			case strings.Contains(cypher, "UNWIND $finding_uids AS target_finding_uid"):
+				return nil, nil
+			case strings.Contains(strings.ToLower(cypher), "count(f)"):
+				return []map[string]any{{"total": int64(28047)}}, nil
+			default:
+				return pageRows, nil
+			}
+		},
+	}
+
+	h := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings?limit=1&offset=0", nil)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+
+	var env struct {
+		Data  SecurityFindingsResponse     `json:"data"`
+		Truth *querycontract.TruthEnvelope `json:"truth"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if !env.Data.Truncated || env.Data.Count != 1 {
+		t.Fatalf("expected truncated page of 1 finding, got %+v", env.Data)
+	}
+	if env.Truth == nil || !env.Truth.Truncated {
+		t.Fatalf("expected truth.Truncated=true, got %+v", env.Truth)
+	}
+	var found bool
+	for _, om := range env.Truth.Omissions {
+		if om.Section == "findings" {
+			found = true
+			if om.Total != 28047 {
+				t.Fatalf("truth.omissions[findings].total = %d, want 28047 (true matching total, never page length %d)", om.Total, env.Data.Count)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("expected findings omission in truth.omissions, got %+v", env.Truth.Omissions)
+	}
+	p := env.Data.Pagination
+	if p.Mode != pagination.ModeOffset || p.Returned != 1 || p.Limit != 1 ||
+		p.TotalCount != 28047 || p.TotalCountAccuracy != pagination.AccuracyExact ||
+		p.TotalPages != 28047 || p.CurrentPage != 1 || !p.HasMore ||
+		p.SuggestedRollupTool != "count_security_findings" {
+		t.Fatalf("unexpected canonical pagination metadata: %+v", p)
+	}
+	if gotOffset, _ := p.NextArgs["offset"].(float64); gotOffset != 1 {
+		t.Fatalf("pagination.next_args.offset = %#v, want 1", p.NextArgs)
+	}
+}
+
+func TestListCloudSecurityFindingsPaginationBoundaries(t *testing.T) {
+	t.Parallel()
+
+	makeRow := func(uid string) map[string]any {
+		return map[string]any{
+			"uid":            uid,
+			"provider":       "aws",
+			"source_service": "guardduty",
+			"account_id":     "111122223333",
+			"region":         "us-east-1",
+			"finding_id":     uid,
+			"dedup_key":      uid,
+			"finding_type":   "Recon:EC2/Portscan",
+			"severity_label": "HIGH",
+			"severity_rank":  int64(4),
+			"record_state":   "ACTIVE",
+		}
+	}
+
+	cases := []struct {
+		name      string
+		query     string
+		rows      []map[string]any
+		total     int64
+		wantRet   int
+		wantTotal int
+		wantPages int
+		wantPage  int
+		wantMore  bool
+		wantNext  int
+	}{
+		{
+			name:      "empty",
+			query:     "?limit=2&offset=0",
+			rows:      nil,
+			total:     0,
+			wantRet:   0,
+			wantTotal: 0,
+			wantPages: 0,
+			wantPage:  1,
+			wantMore:  false,
+		},
+		{
+			name:      "exact multiple total == limit",
+			query:     "?limit=2&offset=0",
+			rows:      []map[string]any{makeRow("f1"), makeRow("f2")},
+			total:     2,
+			wantRet:   2,
+			wantTotal: 2,
+			wantPages: 1,
+			wantPage:  1,
+			wantMore:  false,
+		},
+		{
+			name:      "total == limit + 1 first page",
+			query:     "?limit=2&offset=0",
+			rows:      []map[string]any{makeRow("f1"), makeRow("f2"), makeRow("f3")},
+			total:     3,
+			wantRet:   2,
+			wantTotal: 3,
+			wantPages: 2,
+			wantPage:  1,
+			wantMore:  true,
+			wantNext:  2,
+		},
+		{
+			name:      "total == limit + 1 last page",
+			query:     "?limit=2&offset=2",
+			rows:      []map[string]any{makeRow("f3")},
+			total:     3,
+			wantRet:   1,
+			wantTotal: 3,
+			wantPages: 2,
+			wantPage:  2,
+			wantMore:  false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			graph := &scriptedSecurityGraph{
+				run: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+					switch {
+					case strings.Contains(cypher, "UNWIND $finding_uids"):
+						return nil, nil
+					case strings.Contains(strings.ToLower(cypher), "count(f)"):
+						return []map[string]any{{"total": tc.total}}, nil
+					default:
+						return tc.rows, nil
+					}
+				},
+			}
+			h := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative}
+			mux := http.NewServeMux()
+			h.Mount(mux)
+
+			req := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings"+tc.query, nil)
+			req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+			}
+			var env struct {
+				Data SecurityFindingsResponse `json:"data"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			p := env.Data.Pagination
+			if p.Mode != pagination.ModeOffset || p.Returned != tc.wantRet || p.TotalCount != tc.wantTotal ||
+				p.TotalCountAccuracy != pagination.AccuracyExact || p.TotalPages != tc.wantPages ||
+				p.CurrentPage != tc.wantPage || p.HasMore != tc.wantMore {
+				t.Fatalf("pagination = %+v, want ret=%d total=%d pages=%d page=%d more=%v",
+					p, tc.wantRet, tc.wantTotal, tc.wantPages, tc.wantPage, tc.wantMore)
+			}
+			if tc.wantMore {
+				if got, _ := p.NextArgs["offset"].(float64); int(got) != tc.wantNext {
+					t.Fatalf("next_args.offset = %#v, want %d", p.NextArgs, tc.wantNext)
+				}
+			} else if len(p.NextArgs) != 0 {
+				t.Fatalf("expected omitted next_args when has_more=false, got %#v", p.NextArgs)
+			}
+		})
 	}
 }

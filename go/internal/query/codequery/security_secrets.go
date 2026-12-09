@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -275,6 +276,7 @@ func hardcodedSecretResponse(req HardcodedSecretInvestigationRequest, rows []Har
 		"limit":                  req.Limit,
 		"offset":                 req.Offset,
 		"truncated":              truncated,
+		"pagination":             pagination.OffsetLowerBound(len(findings), req.Limit, req.Offset, truncated, ""),
 		"source_backend":         "postgres_content_store",
 		"coverage": map[string]any{
 			"query_shape":         "content_secret_investigation",

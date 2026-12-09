@@ -158,10 +158,10 @@ func TestContractShapesLane4Code(t *testing.T) {
 		secrets := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/code/security/secrets/investigate", "post", "200"), "secrets")
 		lane4RequireExactKeys(t, secrets, "secrets",
 			"scope", "finding_kinds", "findings", "recommended_next_calls",
-			"count", "limit", "offset", "truncated", "source_backend", "coverage")
+			"count", "limit", "offset", "truncated", "pagination", "source_backend", "coverage")
 		lane4RequireDescribed(t, secrets, "secrets",
 			"scope", "finding_kinds", "findings", "recommended_next_calls",
-			"count", "limit", "offset", "truncated", "source_backend", "coverage")
+			"count", "limit", "offset", "truncated", "pagination", "source_backend", "coverage")
 		// Owner: hardcodedSecretFinding emits rank, repo_id, relative_path,
 		// language, line_number, finding_kind, confidence, severity,
 		// redacted_excerpt, suppressed, suppression_notes, source_handle.

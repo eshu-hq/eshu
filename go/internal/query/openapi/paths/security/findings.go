@@ -29,7 +29,7 @@ const securityFindingsRoutes = `
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["findings", "count", "limit", "offset", "truncated", "filters"],
+                  "required": ["findings", "count", "limit", "offset", "truncated", "pagination", "filters"],
                   "properties": {
                     "findings": {
                       "type": "array",
@@ -86,6 +86,7 @@ const securityFindingsRoutes = `
                     "limit": {"type": "integer", "description": "Applied page size limit."},
                     "offset": {"type": "integer", "description": "Applied pagination offset."},
                     "truncated": {"type": "boolean", "description": "True when additional results exist or the 256 KiB budget trimmed trailing findings."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by pagination.Metadata."},
                     "filters": {"type": "object", "description": "Echoed query filters applied by the handler.", "additionalProperties": true},
                     "scoped": {"type": "boolean", "description": "True for scoped-token responses filtered by caller grants."}
                   }

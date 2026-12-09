@@ -16,6 +16,10 @@ Layout:
   fragment disclosing which Postgres-only reducer domains a graph-sourced
   read surface omits from its answer; consumed by the `impact`,
   `repository` and `search` leaves.
+- `pagination.go` — `PaginationMetadataComponent`, the OpenAPI
+  `components.schemas.PaginationMetadata` entry describing the canonical
+  `pagination.Metadata` block spliced into `openapi/components.go` and
+  referenced across security and inventory list route fragments.
 - `runtime_topology_limits.go` — the unexported boundedCollectionLimits (the generic
   limit / observed-count / truncation shape) and
   `ImpactRuntimeTopologyLimits`, which composes three copies of it for

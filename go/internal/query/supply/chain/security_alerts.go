@@ -4,11 +4,13 @@
 package chain
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -120,6 +122,9 @@ func (h *Handler) listSecurityAlertReconciliations(w http.ResponseWriter, r *htt
 	for _, row := range rows {
 		results = append(results, SecurityAlertReconciliationResult(row))
 	}
+	const suggestedRollupTool = "count_security_alert_reconciliations"
+	hasCursor := filter.AfterReconciliationID != ""
+	var nextArgs map[string]any
 	coverage := securityAlertCoverageForRows(results)
 	body := map[string]any{
 		"reconciliations": results,
@@ -129,10 +134,15 @@ func (h *Handler) listSecurityAlertReconciliations(w http.ResponseWriter, r *htt
 		"truncated":       truncated,
 	}
 	if truncated && len(results) > 0 {
+		lastID := results[len(results)-1].ReconciliationID
 		body["next_cursor"] = map[string]string{
-			"after_reconciliation_id": results[len(results)-1].ReconciliationID,
+			"after_reconciliation_id": lastID,
+		}
+		nextArgs = map[string]any{
+			"after_reconciliation_id": lastID,
 		}
 	}
+	body["pagination"] = h.buildSecurityAlertPagination(r.Context(), filter, len(results), limit, hasCursor, truncated, nextArgs, suggestedRollupTool)
 	truth := querycontract.BuildTruthEnvelope(
 		h.profile(),
 		SecurityAlertReconciliationsCapability,
@@ -163,4 +173,36 @@ func requiredSecurityAlertReconciliationLimit(w http.ResponseWriter, r *http.Req
 		return 0, false
 	}
 	return limit, true
+}
+
+func (h *Handler) buildSecurityAlertPagination(
+	ctx context.Context,
+	filter SecurityAlertReconciliationFilter,
+	returned int,
+	limit int,
+	hasCursor bool,
+	truncated bool,
+	nextArgs map[string]any,
+	suggestedRollupTool string,
+) pagination.Metadata {
+	if !truncated && !hasCursor {
+		return pagination.CursorExact(returned, limit, returned, false, false, nil, suggestedRollupTool)
+	}
+	if h != nil && h.SecurityAlertAggregates != nil {
+		aggFilter := SecurityAlertReconciliationAggregateFilter{
+			RepositoryID:               filter.RepositoryID,
+			RepositoryScopeIDs:         filter.RepositoryScopeIDs,
+			Provider:                   filter.Provider,
+			PackageID:                  filter.PackageID,
+			CVEID:                      filter.CVEID,
+			GHSAID:                     filter.GHSAID,
+			ProviderState:              filter.ProviderState,
+			ReconciliationStatus:       filter.ReconciliationStatus,
+			AllowedSourceRepositoryIDs: filter.AllowedSourceRepositoryIDs,
+		}
+		if count, err := h.SecurityAlertAggregates.CountSecurityAlertReconciliations(ctx, aggFilter); err == nil {
+			return pagination.CursorExact(returned, limit, count.TotalReconciliations, hasCursor, truncated, nextArgs, suggestedRollupTool)
+		}
+	}
+	return pagination.CursorLowerBound(returned, limit, hasCursor, truncated, nextArgs, suggestedRollupTool)
 }

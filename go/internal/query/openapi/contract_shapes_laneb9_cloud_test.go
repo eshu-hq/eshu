@@ -317,9 +317,9 @@ func TestContractShapesLaneB9Cloud(t *testing.T) {
 		where := "GET /api/v0/cloud/resources"
 		top := propsOf(t, schema200(t, "/api/v0/cloud/resources", "get"), where)
 		requireExactKeys(t, top, where,
-			"resources", "count", "limit", "truncated", "next_cursor", "scope")
+			"resources", "count", "limit", "truncated", "next_cursor", "pagination", "scope")
 		requireDescribed(t, top, where,
-			"resources", "count", "limit", "truncated", "next_cursor", "scope")
+			"resources", "count", "limit", "truncated", "next_cursor", "pagination", "scope")
 		items := itemsOf(t, top["resources"].(map[string]any), where+" resources")
 		rprops := propsOf(t, items, where+" resources[]")
 		// Owner: query.CloudResourceRow hydrated from the authoritative graph and enriched from active Postgres facts.

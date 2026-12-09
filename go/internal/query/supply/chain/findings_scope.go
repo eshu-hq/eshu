@@ -6,6 +6,7 @@ package chain
 import (
 	"net/http"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
@@ -41,11 +42,13 @@ func (h *Handler) writeEmptyImpactFindingsPage(
 	limit int,
 	profile string,
 ) {
+	hasCursor := querycontract.QueryParam(r, "after_finding_id") != ""
 	body := map[string]any{
 		"findings":          []packet.FindingResult{},
 		"count":             0,
 		"limit":             limit,
 		"truncated":         false,
+		"pagination":        pagination.CursorExact(0, limit, 0, hasCursor, false, nil, "count_supply_chain_impact_findings"),
 		"detection_profile": profile,
 		"readiness":         packet.BuildReadinessUnavailable(packet.TargetScope{}, nil, false),
 	}

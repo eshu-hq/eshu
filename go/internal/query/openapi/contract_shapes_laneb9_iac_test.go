@@ -212,12 +212,12 @@ func TestContractShapesLaneB9IaC(t *testing.T) {
 		requireExactKeys(t, top, where,
 			"scope_id", "account_id", "region", "arn", "story", "finding_groups",
 			"safety_summary", "finding_kinds", "findings_count", "total_findings_count",
-			"limit", "offset", "truncated", "next_offset", "truth_basis", "analysis_status",
+			"limit", "offset", "truncated", "next_offset", "pagination", "truth_basis", "analysis_status",
 			"graph_projection_note", "limitations", "findings")
 		requireDescribed(t, top, where,
 			"scope_id", "account_id", "region", "arn", "story", "finding_groups",
 			"safety_summary", "finding_kinds", "findings_count", "total_findings_count",
-			"limit", "offset", "truncated", "next_offset", "truth_basis", "analysis_status",
+			"limit", "offset", "truncated", "next_offset", "pagination", "truth_basis", "analysis_status",
 			"graph_projection_note", "limitations", "findings")
 		groups := itemsOf(t, top["finding_groups"].(map[string]any), where+" finding_groups")
 		gprops := propsOf(t, groups, where+" finding_groups[]")

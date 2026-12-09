@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -351,18 +352,14 @@ func writeCloudResourceSummaryResponse(
 }
 
 func writeCloudResourceListResponse(
-	w http.ResponseWriter,
-	r *http.Request,
-	profile QueryProfile,
-	filter cloudResourceListFilter,
-	limit int,
-	results []CloudResourceRow,
-	truncated bool,
-	lastIdentity *CloudResourceListIdentity,
+	w http.ResponseWriter, r *http.Request, profile QueryProfile, filter cloudResourceListFilter,
+	limit int, results []CloudResourceRow, truncated bool, lastIdentity *CloudResourceListIdentity,
 ) {
 	if results == nil {
 		results = []CloudResourceRow{}
 	}
+	hasCursor := querycontract.QueryParam(r, "after_resource_type") != "" || querycontract.QueryParam(r, "after_id") != ""
+	var nextArgs map[string]any
 	body := map[string]any{
 		"resources": results,
 		"count":     len(results),
@@ -371,11 +368,10 @@ func writeCloudResourceListResponse(
 		"scope":     cloudResourceListScope(filter),
 	}
 	if truncated && lastIdentity != nil {
-		body["next_cursor"] = map[string]string{
-			"after_resource_type": lastIdentity.ResourceType,
-			"after_id":            lastIdentity.UID,
-		}
+		body["next_cursor"] = map[string]string{"after_resource_type": lastIdentity.ResourceType, "after_id": lastIdentity.UID}
+		nextArgs = map[string]any{"after_resource_type": lastIdentity.ResourceType, "after_id": lastIdentity.UID}
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(results), limit, hasCursor, truncated, nextArgs, "count_cloud_resources")
 
 	WriteSuccess(w, r, http.StatusOK, body, BuildTruthEnvelope(
 		profile,
