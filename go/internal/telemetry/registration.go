@@ -95,6 +95,7 @@ var registrationSteps = []func(){
 	registerAdvisoryCatalogRollupSpans,
 	registerAdvisoryGroupWatermarkSweepHold,
 	registerRuntimeInvariant,
+	registerKubernetesLiveResources,
 }
 
 func init() {
@@ -297,5 +298,15 @@ func registerRepositoryRetirementSplit() {
 		metricDimensionKeys,
 		MetricDimensionDirection,
 		MetricDimensionEdgeClass,
+	)
+}
+
+// registerKubernetesLiveResources appends the #12232 fleet live Kubernetes
+// resource list, summary, and topology query spans.
+func registerKubernetesLiveResources() {
+	spanNames = append(spanNames,
+		contract.SpanQueryKubernetesResources,
+		contract.SpanQueryKubernetesResourceSummary,
+		contract.SpanQueryKubernetesTopology,
 	)
 }

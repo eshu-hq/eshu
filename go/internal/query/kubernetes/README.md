@@ -88,3 +88,75 @@ answers the retryable 503 with `Retry-After`), then
 The correlation and runtime-workload stores expose `WithReadStore` constructors
 that accept guarded query-only readers. The existing constructors preserve
 legacy SQL callers.
+
+## Live Kubernetes objects
+
+- `resources.go` — `LiveObjectStore`, `ResourceFilter`, `ResourceRow`,
+  summary and lookup types, filter validation.
+- `resources_sql.go` — `BuildListResourcesQuery`, `BuildResourceSummaryQuery`
+  and `BuildLookupLiveObjectsQuery`; the exact SQL the live EXPLAIN proof in
+  `internal/storage/postgres/kubernetes` checks.
+- `resources_store.go` — `PostgresLiveObjectStore`; reads use
+  `pgx.QueryExecModeCacheDescribe` so each run gets a custom plan (a generic
+  plan skips the trigram and GIN indexes).
+- `resources_cursor.go` — opaque, versioned keyset cursor tied to a digest of
+  the filter, so a cursor cannot be replayed against a different filter.
+- `resources_handler.go` — `GET /api/v0/kubernetes/resources` and
+  `/resources/summary`, `RepoLiveObjectBinder`.
+- `enrich.go` — `LiveEnricher`, `LiveSection` and `GrantFromAccess`: the
+  bounded live section other answers attach (the repository
+  deployed-infrastructure trace first). One binding read plus at most one
+  keyed lookup, `LiveEnrichmentMaxObjects` objects; errors come back with a
+  `read_failed` section so callers keep their own answer.
+- `enrich_target.go` — `LiveEnricher.ForGraphTarget`,
+  `TargetLiveObjectBinder` and `TargetBindingCypherFor`: live objects that
+  reach a CloudResource or DNSRecord through the bridges. One statement per
+  bridge (uid seek, one typed reverse hop, label-restricted source); the
+  closed `targetBridges` table is the only place a target label gains a key.
+- `topology_hops.go`, `topology_cypher.go`, `graph_grant.go`,
+  `topology_graph.go`, `topology_handler.go` —
+  `GET /api/v0/kubernetes/topology/{object_id}`: kind-to-label mapping and
+  hop table, the per-hop Cypher (`TopologyCypherFor`), the graph grant rules
+  and parameters, `GraphTopologyReader`, and the repo binding Cypher
+  (`RepoBindingCypher`).
+
+Gotchas:
+
+- `owning_repo_id` is never written by the collector, so `repo_id` goes
+  through the graph binding (`DEPLOYS_FROM` applications and their
+  `SYNCS_RESOURCE` workloads), capped at `RepoBindingMaxObjects`; a capped
+  binding adds a `repo_binding` omission. The grant runs inside both binding
+  statements before `LIMIT`, so ungranted clusters neither evict granted
+  objects nor mark the binding truncated. A grant without `repo_id` runs no
+  graph read (`RepoBinding.NotGranted`): the list keeps the caller's own
+  `owning_repo_id` rows and adds `repo_binding.not_granted`, and
+  `ForRepository` returns `not_granted`.
+- Topology grants run in Cypher, before each hop's `LIMIT`
+  (`graph_grant.go`, `topology_cypher.go`). Each hop admits its neighbor by
+  one `hopGrant` rule that mirrors `query/impact/ownership`; the withheld
+  subquery reuses the same predicate, so `grant_filtered` is an exact count
+  of distinct withheld neighbors, and `WITH a WHERE NOT $all_scopes` stops it
+  before it expands for an unscoped caller. CloudResource nodes carry no
+  scope, so a caller holding only the cloud scope does not see them here.
+  `reader_grant_live_test.go` and `reader_profile_live_test.go` in
+  `storage/cypher/kubernetes/topology` pin both on Neo4j.
+- The repo binding runs as two statements, not a `UNION`: NornicDB drops the
+  second `UNION` branch.
+- Repo-scoped lists and keyed lookups (`BuildListResourcesQuery` with
+  `repo_id`, `BuildLookupLiveObjectsQuery` with `Keys`) wrap their rows in
+  `WITH bound AS MATERIALIZED (...)` and sort outside it. At
+  `RepoBindingMaxObjects` key pairs the planner otherwise walked
+  `browse_idx` in `ORDER BY` order and filtered until `LIMIT`, a cost that
+  grows with the table. With the fence, an all-scopes caller's cost grows
+  with the repo's own rows and bound keys instead; a scoped caller's plan may
+  enter on the grant's `scope_idx`, bounded by that scope's rows. The
+  repo-scoped bound stays small only while nothing writes `owning_repo_id`.
+  `live_objects_read_plans_live_test.go` (`enrichment_keys_max`,
+  `repo_binding_max`, `repo_binding_max_all`) and the shape tests in
+  `resources_sql_test.go` pin this; do not drop the fence.
+- Kinds with no graph label (ConfigMap, HPA, NetworkPolicy, PDB, PV) return
+  the anchor and a `graph` omission instead of an error.
+- An object id seen in more than one cluster without `cluster_id` answers
+  409 `ambiguous`.
+- Telemetry: spans `query.kubernetes_resources`,
+  `query.kubernetes_resource_summary` and `query.kubernetes_topology`.

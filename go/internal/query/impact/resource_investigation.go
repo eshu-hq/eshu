@@ -11,7 +11,11 @@ import (
 	"strings"
 	"sync"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/eshu-hq/eshu/go/internal/query/impact/reverse"
+	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -145,6 +149,7 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 		}
 		resp := resourceInvestigationResponse(req, resolution, selected, workloads, incomingPaths, outgoingPaths, dnsTruncated)
 		attachInvestigationReverseExtras(resp, dnsMeta, dnsTargets, prov)
+		h.attachLiveKubernetes(r.Context(), resp, selected.Labels, selected.ID)
 		querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
 			h.profile(),
 			resourceInvestigationCapability,
@@ -169,6 +174,7 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 	resp := resourceInvestigationResponse(req, resolution, selected, workloads, incomingPaths, outgoingPaths, truncated)
 	prov := reverse.BuildProvenanceFromInvestigation(selected.RepoID, workloads, incomingPaths, outgoingPaths, access)
 	attachInvestigationReverseExtras(resp, nil, nil, prov)
+	h.attachLiveKubernetes(r.Context(), resp, selected.Labels, selected.ID)
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		resourceInvestigationCapability,
@@ -296,5 +302,33 @@ func resourceInvestigationEmptyGrantResolution(req ResourceInvestigationRequest)
 		"status":        "no_match",
 		"candidates":    []map[string]any{},
 		"truncated":     false,
+	}
+}
+
+// attachLiveKubernetes adds the live_kubernetes section for an anchor the
+// #12231 bridges key exactly (a CloudResource or DNSRecord whose id is its
+// uid). It is attached when objects are bound or the live read failed; a
+// failure is recorded on the active span, logged with failure_class
+// live_kubernetes_read_failed, and never fails the route.
+func (h *Handler) attachLiveKubernetes(ctx context.Context, resp map[string]any, labels []string, id string) {
+	grant := kubernetes.GrantFromAccess(querycontract.RepositoryAccessFilterFromContext(ctx))
+	section, err := h.LiveKubernetes.ForGraphTarget(ctx, labels, id, grant)
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(
+		attribute.String("eshu.live_kubernetes.status", string(section.Status)),
+		attribute.Int("eshu.live_kubernetes.objects", section.Count),
+	)
+	if err != nil {
+		span.RecordError(err)
+		if h.Logger != nil {
+			h.Logger.WarnContext(ctx, "live kubernetes enrichment failed",
+				telemetry.FailureClassAttr("live_kubernetes_read_failed"),
+				"anchor_id", id,
+				"error", err.Error(),
+			)
+		}
+	}
+	if section.Count > 0 || section.Status == kubernetes.LiveSectionReadFailed {
+		resp["live_kubernetes"] = section.Map()
 	}
 }

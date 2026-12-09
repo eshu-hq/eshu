@@ -409,7 +409,7 @@ func shapeBlockedCapabilities(t *testing.T, declared map[string][]string) map[st
 // handler probe, whose tool request shapes the replay does not audit. The list
 // may only shrink: a new handler probe fails the ceiling until it is lowered
 // to match. Raising the ceiling is a code edit that only review catches.
-const replayGapCeiling = 21
+const replayGapCeiling = 24
 
 // replayGapCapabilities pins the gap: the exact outOfScope keys of
 // replayedCapabilities, so a new store-probed capability without a handler
@@ -424,6 +424,7 @@ var replayGapCapabilities = []string{
 	"documentation_findings.aggregate",
 	"freshness.generation_lifecycle",
 	"kubernetes.correlations.list", "observability.coverage.correlations.list",
+	"kubernetes.resources.list", "kubernetes.resources.summary", "kubernetes.topology.get",
 	"replatforming.ownership.candidates", "replatforming.plan.readiness",
 	"replatforming.rollups.readiness", "replatforming.selector_inventory",
 	"terraform_config_state_drift.findings.list", "work_item.evidence.list",

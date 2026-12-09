@@ -1348,6 +1348,31 @@
         }
       }
     ],
+    "list_kubernetes_resources": [
+      {
+        "label": "default",
+        "arguments": {
+          "limit": 5
+        }
+      }
+    ],
+    "count_kubernetes_resources": [
+      {
+        "label": "default",
+        "arguments": {
+          "group_by": "kind",
+          "limit": 5
+        }
+      }
+    ],
+    "get_kubernetes_topology": [
+      {
+        "label": "default",
+        "arguments": {
+          "object_id": "sweep-missing-object"
+        }
+      }
+    ],
     "list_observability_coverage_correlations": [
       {
         "label": "default",

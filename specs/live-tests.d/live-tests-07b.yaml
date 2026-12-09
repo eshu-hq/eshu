@@ -205,6 +205,11 @@ tests:
     class: verified_scheduled
     reason: "#12231: postgres-scheduled kubernetes_objects group; proves the live Kubernetes topology bridge CrossScopeStore reads only active-generation, non-tombstoned aws_resource facts and dns_records_current rows of the requested types, matches load balancers by case-folded DNS name, and keeps the aws_resource target-key GIN and DNS name/alias index plans on live PostgreSQL 18"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/kubernetes/live_objects_read_plans_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12232: postgres-scheduled kubernetes_objects group; proves the shipped list, keyset page, topology anchor, and grouped summary SQL over kubernetes_live_objects_current plans on the 466/471 indexes (browse, labels and image_refs GIN, environment browse, node_name, service_account, name trigram, object_id, pkey repo binding) with no sequential scan under bound-value plans, plus grant isolation, gap-free keyset paging, the kept unbound summary bucket with MAX(observed_at), and exact repo-binding pairs on live PostgreSQL 18"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/cloudflare/store_live_test.go
     tag: ~
     class: verified_scheduled

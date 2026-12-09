@@ -6,6 +6,7 @@ package impact
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
+	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil/graph"
@@ -199,5 +201,162 @@ func assertTraversalHistogram(t *testing.T, reader *sdkmetric.ManualReader, want
 	}
 	if found != 1 {
 		t.Fatalf("histogram datapoints with labels %v = %d, want 1", wantLabels, found)
+	}
+}
+
+type impactLiveStore struct {
+	rows []kubernetes.ResourceRow
+	err  error
+}
+
+func (s impactLiveStore) ListLiveObjects(context.Context, kubernetes.ResourceFilter) ([]kubernetes.ResourceRow, error) {
+	return nil, errors.New("not used")
+}
+
+func (s impactLiveStore) SummarizeLiveObjects(context.Context, kubernetes.ResourceSummaryFilter) (kubernetes.ResourceSummary, error) {
+	return kubernetes.ResourceSummary{}, errors.New("not used")
+}
+
+func (s impactLiveStore) LookupLiveObjects(context.Context, kubernetes.LiveObjectLookup) ([]kubernetes.ResourceRow, error) {
+	return s.rows, s.err
+}
+
+type impactTargetBinder struct{ label, uid *string }
+
+func (b impactTargetBinder) BindTargetLiveObjects(_ context.Context, label, uid string, _ kubernetes.ResourceGrant, _ int) (kubernetes.RepoBinding, error) {
+	*b.label, *b.uid = label, uid
+	return kubernetes.RepoBinding{Keys: []kubernetes.ObjectKey{{ClusterID: "prod", ObjectID: "uid-ingress"}}}, nil
+}
+
+func impactLiveEnricher(label, uid *string, err error) kubernetes.LiveEnricher {
+	return kubernetes.LiveEnricher{
+		Store:        impactLiveStore{rows: []kubernetes.ResourceRow{{ObjectID: "uid-ingress", ClusterID: "prod", Kind: "Ingress", Name: "web"}}, err: err},
+		TargetBinder: impactTargetBinder{label: label, uid: uid},
+	}
+}
+
+func TestInvestigateResourceAttachesBridgedLiveKubernetesObjects(t *testing.T) {
+	t.Parallel()
+	var label, uid string
+	graph := &recordingResourceInvestigationGraph{runRows: [][]map[string]any{{
+		{"id": "cloud:alb-web", "name": "web-alb", "labels": []any{"CloudResource"}, "resource_type": "aws_lb", "provider": "aws"},
+	}}}
+	handler := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative, LiveKubernetes: impactLiveEnricher(&label, &uid, nil)}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/impact/resource-investigation",
+		bytes.NewBufferString(`{"resource_id":"cloud:alb-web","resource_type":"cloud","limit":5}`))
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
+	}
+	if label != "CloudResource" || uid != "cloud:alb-web" {
+		t.Fatalf("target binding (%q, %q), want the resolved CloudResource id", label, uid)
+	}
+	live := querycontract.MapValue(testutil.DecodeImpactEnvelopeData(t, w), "live_kubernetes")
+	if got := querycontract.StringVal(live, "status"); got != string(kubernetes.LiveSectionAttached) {
+		t.Fatalf("live_kubernetes.status = %q, want attached; live=%v", got, live)
+	}
+	if objects := querycontract.MapSliceValue(live, "objects"); len(objects) != 1 || querycontract.StringVal(objects[0], "object_id") != "uid-ingress" {
+		t.Fatalf("live_kubernetes.objects = %v, want the bridged Ingress", objects)
+	}
+}
+
+func TestInvestigateResourceOmitsLiveKubernetesForUnkeyedAnchors(t *testing.T) {
+	t.Parallel()
+	var label, uid string
+	graph := &recordingResourceInvestigationGraph{runRows: [][]map[string]any{{
+		{"id": "k8s:queue:orders", "name": "orders", "labels": []any{"K8sResource"}},
+	}}}
+	handler := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative, LiveKubernetes: impactLiveEnricher(&label, &uid, nil)}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/impact/resource-investigation",
+		bytes.NewBufferString(`{"resource_id":"k8s:queue:orders","limit":5}`))
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
+	}
+	if label != "" {
+		t.Fatalf("static K8sResource bound live objects through %q; it has no exact live key", label)
+	}
+	if _, ok := testutil.DecodeImpactEnvelopeData(t, w)["live_kubernetes"]; ok {
+		t.Fatal("live_kubernetes attached for an anchor with no exact live key")
+	}
+}
+
+func TestTraceResourceToCodeAttachesLiveKubernetesAndSurvivesReadFailure(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		err    error
+		status kubernetes.LiveSectionStatus
+	}{
+		{name: "attached", status: kubernetes.LiveSectionAttached},
+		{name: "read failed", err: errors.New("live read model down"), status: kubernetes.LiveSectionReadFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var label, uid string
+			handler := &Handler{
+				Profile:        querycontract.ProfileLocalAuthoritative,
+				LiveKubernetes: impactLiveEnricher(&label, &uid, tc.err),
+				Neo4j: graph.FakeGraphReaderWithSingle{
+					RunSingleFn: func(context.Context, string, map[string]any) (map[string]any, error) {
+						return map[string]any{"label": "CloudResource", "id": "resource:alb", "name": "alb", "labels": []any{"CloudResource"}}, nil
+					},
+					RunFn: func(context.Context, string, map[string]any) ([]map[string]any, error) { return nil, nil },
+				},
+			}
+			req := httptest.NewRequest(http.MethodPost, "/api/v0/impact/trace-resource-to-code",
+				bytes.NewBufferString(`{"start":"resource:alb","max_depth":4,"limit":10}`))
+			req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+			rec := httptest.NewRecorder()
+			handler.traceResourceToCode(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200 even when the live read fails; body = %s", rec.Code, rec.Body.String())
+			}
+			if label != "CloudResource" || uid != "resource:alb" {
+				t.Fatalf("target binding (%q, %q), want the resolved start", label, uid)
+			}
+			live := querycontract.MapValue(testutil.DecodeImpactEnvelopeData(t, rec), "live_kubernetes")
+			if got := querycontract.StringVal(live, "status"); got != string(tc.status) {
+				t.Fatalf("live_kubernetes.status = %q, want %q", got, tc.status)
+			}
+		})
+	}
+}
+
+// TestTraceResourceToCodeBindsLiveKubernetesOnStartUID pins that the live
+// binding seeks the start's uid, the key every bridge target binding
+// statement matches ({uid: $uid}); a start whose id differs from its uid
+// would otherwise bind nothing.
+func TestTraceResourceToCodeBindsLiveKubernetesOnStartUID(t *testing.T) {
+	t.Parallel()
+	var label, uid string
+	handler := &Handler{
+		Profile:        querycontract.ProfileLocalAuthoritative,
+		LiveKubernetes: impactLiveEnricher(&label, &uid, nil),
+		Neo4j: graph.FakeGraphReaderWithSingle{
+			RunSingleFn: func(context.Context, string, map[string]any) (map[string]any, error) {
+				return map[string]any{"label": "CloudResource", "id": "resource:alb", "uid": "uid-alb", "name": "alb", "labels": []any{"CloudResource"}}, nil
+			},
+			RunFn: func(context.Context, string, map[string]any) ([]map[string]any, error) { return nil, nil },
+		},
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/impact/trace-resource-to-code",
+		bytes.NewBufferString(`{"start":"resource:alb","max_depth":4,"limit":10}`))
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	handler.traceResourceToCode(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body.String())
+	}
+	if label != "CloudResource" || uid != "uid-alb" {
+		t.Fatalf("target binding (%q, %q), want the start uid uid-alb", label, uid)
 	}
 }

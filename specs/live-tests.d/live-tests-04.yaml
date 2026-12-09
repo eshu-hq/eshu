@@ -118,6 +118,16 @@ tests:
     class: ci
     reason: "#12231 seeded Neo4j proof for the live Kubernetes topology GraphWriter: retry-idempotent node and MATCH-MATCH-MERGE edge writes for all seven intra-cluster edge types, no fabricated endpoint, complete-snapshot stale node and edge retraction that spares another cluster and KubernetesWorkload nodes, by-source partial retraction, and PROFILE NodeIndexSeek anchoring; Neo4j-only matching canonical graph backend support; measured 8.26s locally against pinned Neo4j 2026-community"
     backends: neo4j
+  - file: go/internal/storage/cypher/kubernetes/topology/reader_grant_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12232 seeded Neo4j proof that live Kubernetes topology and binding grants run in Cypher before LIMIT: scoped tokens keep granted Workload, Namespace, CloudResource (USES owner), DNSRecord (scope, owning repo, routed owner), Repository and WorkloadInstance neighbors behind 500+ foreign rows, grant_filtered equals the exact distinct withheld count, and an ungranted repo binding reads nothing (RED on the post-filter reader: shown=[], DNS starved, cloud dropped, binding evicted to 500 foreign keys); Neo4j-only matching canonical graph backend support; measured 2.73s to 9.46s locally against pinned Neo4j 2026-community"
+    backends: neo4j
+  - file: go/internal/storage/cypher/kubernetes/topology/reader_profile_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12232 seeded Neo4j PROFILE proof for the live Kubernetes topology reader: every GraphTopologyReader hop statement and every repo and target binding statement, under scoped and unscoped grant parameters, anchors on an index seek with no AllNodesScan, NodeByLabelScan, or CartesianProduct, the unscoped withheld subquery costs zero db hits, and the production reader returns every seeded neighbor; Neo4j-only matching canonical graph backend support; measured 4.62s to 12.01s locally against pinned Neo4j 2026-community"
+    backends: neo4j
   - file: go/internal/storage/cypher/module_concurrency_live_test.go
     tag: live_nornicdb_answer_truth
     class: ci

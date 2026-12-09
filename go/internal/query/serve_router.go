@@ -167,6 +167,7 @@ func newCoreReadRouterBase(deps CoreServeDeps, stores *coreRouterStores) *APIRou
 			Profile:                    profile,
 			Logger:                     logger,
 			Instruments:                instruments,
+			LiveKubernetes:             kubernetes.NewLiveEnricher(reader, graphReader),
 		},
 		Entities: &EntityHandler{
 			GraphBackend:             deps.GraphBackend,
@@ -179,6 +180,7 @@ func newCoreReadRouterBase(deps CoreServeDeps, stores *coreRouterStores) *APIRou
 			Logger:                   logger,
 			Instruments:              instruments,
 			ContentRelationships:     fallback.Builder{},
+			LiveKubernetes:           kubernetes.NewLiveEnricher(reader, graphReader),
 		},
 		Code: &CodeHandler{
 			GraphBackend:         deps.GraphBackend,
@@ -242,6 +244,7 @@ func newCoreReadRouterBase(deps CoreServeDeps, stores *coreRouterStores) *APIRou
 			CodeSurface:            NewChangeSurfaceCodeBackend(),
 			TraceContext:           NewDeploymentTraceContext(),
 			PathProbe:              NewImpactPathProbeBackend(),
+			LiveKubernetes:         kubernetes.NewLiveEnricher(reader, graphReader),
 		},
 		Evidence: &EvidenceHandler{
 			Content:            contentReader,
@@ -392,8 +395,12 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 		Correlations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(reader),
 		Profile:      profile,
 	}
+	kubernetesRepoBinder, kubernetesTopology := kubernetes.NewGraphReaders(graphReader)
 	router.Kubernetes = &KubernetesHandler{
 		Correlations: kubernetes.NewPostgresCorrelationStoreWithReadStore(reader),
+		LiveObjects:  kubernetes.NewPostgresLiveObjectStoreWithReadStore(reader),
+		RepoBinder:   kubernetesRepoBinder,
+		Topology:     kubernetesTopology,
 		Profile:      profile,
 	}
 	router.SecretsIAM = &SecretsIAMHandler{

@@ -4,14 +4,14 @@
 
 Every non-exempt required surface maps to a committed scenario and the named proof gate that must pass. Exempt rows carry the audited reason that a proof class does not apply. The inventory check itself is credential-free and Docker-free; backend-required scenarios run in their named proof gates. This dashboard is generated from the C-1 coverage manifest and the source-of-truth registries (epic [#4172](https://github.com/eshu-hq/eshu/issues/4172)); it is refreshed by the replay-coverage gate so the gap is reviewable in a PR diff.
 
-**Overall: 500/500 surfaces satisfied (100.00%)** — mode: blocking.
+**Overall: 503/503 surfaces satisfied (100.00%)** — mode: blocking.
 
 ## Coverage by axis
 
 | Axis | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | authorization_catalog | 24 | 24 | 100.00% | 0 | 0 | 0 |
-| Capability claims | 167 | 167 | 100.00% | 0 | 0 | 0 |
+| Capability claims | 170 | 170 | 100.00% | 0 | 0 | 0 |
 | Read surfaces (CLI) | 7 | 7 | 100.00% | 0 | 0 | 0 |
 | Read surfaces (API/MCP) | 30 | 30 | 100.00% | 0 | 0 | 1 |
 | Parsers | 4 | 4 | 100.00% | 0 | 0 | 0 |
@@ -21,13 +21,13 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | Retractable edge types (delta) | 90 | 90 | 100.00% | 0 | 0 | 0 |
 | Retractable node types (delta) | 114 | 114 | 100.00% | 0 | 0 | 1 |
 | Collectors | 16 | 16 | 100.00% | 0 | 0 | 10 |
-| **Total** | **500** | **500** | **100.00%** | **0** | **0** | **13** |
+| **Total** | **503** | **503** | **100.00%** | **0** | **0** | **13** |
 
 ## Coverage by scenario type
 
 | Scenario type | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| baseline | 248 | 248 | 100.00% | 0 | 0 | 3 |
+| baseline | 251 | 251 | 100.00% | 0 | 0 | 3 |
 | cost | 34 | 34 | 100.00% | 0 | 0 | 1 |
 | crash | 2 | 2 | 100.00% | 0 | 0 | 0 |
 | delta_tombstone | 205 | 205 | 100.00% | 0 | 0 | 1 |
@@ -46,7 +46,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 
 None. Every non-exempt required surface has a replay scenario; exemptions carry audited reasons.
 
-## Covered surfaces (500)
+## Covered surfaces (503)
 
 | Surface | Scenario type | Scenario | Proof gate | Artifact / exemption reason |
 | --- | --- | --- | --- | --- |
@@ -140,6 +140,9 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `capability:iac_quality.dead_iac` | baseline | capability_claim | capability-inventory | `iac_quality.dead_iac` |
 | `capability:incident.context.read` | baseline | capability_claim | capability-inventory | `incident.context.read` |
 | `capability:kubernetes.correlations.list` | baseline | correlation | golden-corpus-gate-neo4j | `rc-4` |
+| `capability:kubernetes.resources.list` | baseline | go_test | go-test-race | `go/internal/query/kubernetes/resources_handler_test.go` |
+| `capability:kubernetes.resources.summary` | baseline | go_test | go-test-race | `go/internal/query/kubernetes/resources_handler_test.go` |
+| `capability:kubernetes.topology.get` | baseline | go_test | go-test-race | `go/internal/query/kubernetes/topology_test.go` |
 | `capability:manifest.dependencies.list` | baseline | go_test | go-test-race | `go/internal/query/manifest/handler_test.go` |
 | `capability:observability.coverage.correlations.list` | baseline | capability_claim | capability-inventory | `observability.coverage.correlations.list` |
 | `capability:operations.collector_readiness_status` | baseline | capability_claim | capability-inventory | `operations.collector_readiness_status` |

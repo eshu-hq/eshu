@@ -252,10 +252,16 @@ func newServiceCatalogHandler(reader db.ReadStore, contentReader query.ContentSt
 }
 
 // newKubernetesHandler builds the Kubernetes read handler over the Postgres
-// Kubernetes correlation store.
-func newKubernetesHandler(reader db.ReadStore, profile query.QueryProfile) *query.KubernetesHandler {
+// Kubernetes correlation store, the kubernetes_live_objects_current live
+// object read model, and the graph topology reader that serves the topology
+// route and the repo_id binding (#12232).
+func newKubernetesHandler(reader db.ReadStore, graph query.GraphQuery, profile query.QueryProfile) *query.KubernetesHandler {
+	repoBinder, topology := kubernetes.NewGraphReaders(graph)
 	return &query.KubernetesHandler{
 		Correlations: kubernetes.NewPostgresCorrelationStoreWithReadStore(reader),
+		LiveObjects:  kubernetes.NewPostgresLiveObjectStoreWithReadStore(reader),
+		RepoBinder:   repoBinder,
+		Topology:     topology,
 		Profile:      profile,
 	}
 }

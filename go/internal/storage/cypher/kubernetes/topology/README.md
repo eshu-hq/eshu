@@ -85,6 +85,22 @@ anchored reads (by `repo_id`, and by `DEPLOYMENT_SOURCE` to the Repository),
 merged and deduplicated in Go with the `repo_id` path first. It writes
 nothing.
 
+The query-side topology reader (`internal/query/kubernetes`
+`GraphTopologyReader`) reads the nodes and edges this package writes.
+`TestKubernetesTopologyReaderProfileLive` (`reader_profile_live_test.go`)
+seeds them through plain Cypher and PROFILEs every reader statement on live
+Neo4j: each must start from `NodeUniqueIndexSeek` on the `uid` constraints
+below, with no label scan. It runs `db.prepareForReplanning()` after seeding.
+A constraint created moments earlier carries zero-row statistics, and the
+planner then scans the whole `uid` index instead of seeking it (seen on
+Neo4j 2026-community: 415 db hits scanning against 14 seeking). A running
+graph re-samples an index once its updates pass
+`db.index_sampling.update_percentage` (default 5, with
+`db.index_sampling.background_enabled`). It replans a cached query when
+statistics diverge past `dbms.cypher.statistics_divergence_threshold`
+(default 0.75, checked every `dbms.cypher.min_replan_interval`). These are
+the pinned image's `SHOW SETTINGS` values.
+
 ## Indexes
 
 Each topology label has a `<label>_uid_unique` constraint and a

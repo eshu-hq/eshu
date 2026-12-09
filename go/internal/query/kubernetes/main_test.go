@@ -20,6 +20,9 @@ import (
 func TestMain(m *testing.M) {
 	querycontract.RegisterCapabilities(
 		querycontract.CapabilityRegistration{Capability: Capability, Support: Support()},
+		querycontract.CapabilityRegistration{Capability: ResourcesCapability, Support: Support()},
+		querycontract.CapabilityRegistration{Capability: ResourceSummaryCapability, Support: Support()},
+		querycontract.CapabilityRegistration{Capability: TopologyCapability, Support: Support()},
 	)
 	os.Exit(m.Run())
 }

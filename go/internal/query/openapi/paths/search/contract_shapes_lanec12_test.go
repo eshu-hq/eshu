@@ -202,4 +202,24 @@ func TestContractShapesLaneC12Search(t *testing.T) {
 			t.Errorf("service story deployed_infrastructure description = %q, want emitting owner BuildStorySummary", desc)
 		}
 	})
+
+	t.Run("service story live_kubernetes block", func(t *testing.T) {
+		t.Parallel()
+		doc := fragment(t, ServiceStory, "ServiceStory")
+		schema := schemaAt(t, doc, "/api/v0/services/{service_name}/story", "get")
+		props, _ := schema["properties"].(map[string]any)
+		block, ok := props["live_kubernetes"].(map[string]any)
+		if !ok {
+			t.Fatal("service story 200 response missing live_kubernetes")
+		}
+		liveProps, _ := block["properties"].(map[string]any)
+		for _, field := range []string{"status", "source", "objects", "count", "limit", "truncated", "binding_truncated"} {
+			if _, ok := liveProps[field]; !ok {
+				t.Errorf("service story live_kubernetes missing field %q", field)
+			}
+		}
+		if desc, _ := block["description"].(string); !strings.Contains(desc, "LiveEnricher") {
+			t.Errorf("service story live_kubernetes description = %q, want emitting owner LiveEnricher", desc)
+		}
+	})
 }

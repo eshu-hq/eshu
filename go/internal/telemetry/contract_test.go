@@ -363,6 +363,9 @@ func TestSpanNames(t *testing.T) {
 		"workflow.work_items.stats_analyze",
 		"collector_instance_projection.repair",
 		"reducer.advisory_catalog_rollup",
+		"query.kubernetes_resources",
+		"query.kubernetes_resource_summary",
+		"query.kubernetes_topology",
 	}
 
 	got := SpanNames()

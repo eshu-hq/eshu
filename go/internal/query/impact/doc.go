@@ -11,4 +11,9 @@
 // the error on the request span; the backend error text never reaches the
 // response body (#7674). A client cancel answers 499 and a stale PostgreSQL
 // reader answers a retryable 503.
+//
+// Handler.LiveKubernetes attaches the bounded live_kubernetes section to
+// resource investigation and trace-resource-to-code when the resolved anchor
+// is a CloudResource or DNSRecord, through kubernetes.LiveEnricher's
+// ForGraphTarget. A failed live read never fails either route.
 package impact

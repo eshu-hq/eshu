@@ -27,6 +27,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/entity/content/fallback"
 	"github.com/eshu-hq/eshu/go/internal/query/iac"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
+	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/query/semanticsearch"
@@ -157,6 +158,7 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 			Profile:                    queryProfile,
 			Logger:                     logger,
 			Instruments:                instruments,
+			LiveKubernetes:             kubernetes.NewLiveEnricher(reader, neo4jReader),
 		},
 		Entities: &query.EntityHandler{
 			GraphBackend:             graphBackend,
@@ -169,6 +171,7 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 			Logger:                   logger,
 			Instruments:              instruments,
 			ContentRelationships:     fallback.Builder{},
+			LiveKubernetes:           kubernetes.NewLiveEnricher(reader, neo4jReader),
 		},
 		Code: &query.CodeHandler{
 			GraphBackend:         graphBackend,
@@ -247,6 +250,7 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 			Instruments:            instruments,
 			KubernetesPodTemplates: deployment.NewPostgresKubernetesPodTemplateStoreWithReadStore(reader),
 			ECSTasks:               deployment.NewPostgresECSTaskStore(reader),
+			LiveKubernetes:         kubernetes.NewLiveEnricher(reader, neo4jReader),
 		},
 		Evidence: &query.EvidenceHandler{
 			Content:            contentReader,
@@ -305,7 +309,7 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 		DeployConfig:          newDeployConfigHandler(reader, neo4jReader, contentReader, queryProfile, instruments),
 		CICD:                  newCICDHandler(reader, contentReader, queryProfile),
 		ServiceCatalog:        newServiceCatalogHandler(reader, contentReader, queryProfile),
-		Kubernetes:            newKubernetesHandler(reader, queryProfile),
+		Kubernetes:            newKubernetesHandler(reader, neo4jReader, queryProfile),
 		SecretsIAM:            newSecretsIAMHandler(reader, neo4jReader, queryProfile),
 		Security:              newSecurityHandler(neo4jReader, queryProfile, instruments, logger),
 		ObservabilityCoverage: newObservabilityCoverageHandler(reader, contentReader, queryProfile),
@@ -428,6 +432,12 @@ func v1PrefixAliasMiddleware(next http.Handler) http.Handler {
 			r2 := r.Clone(r.Context())
 			u := *r.URL
 			u.Path = "/api/v0/" + r.URL.Path[len("/api/v1/"):]
+			// RawPath carries an escaped spelling (a %2F inside a live object
+			// id); left alone, EscapedPath() keeps /api/v1/ and both the
+			// scoped-route gate and the v0 pattern miss the request.
+			if strings.HasPrefix(u.RawPath, "/api/v1/") {
+				u.RawPath = "/api/v0/" + u.RawPath[len("/api/v1/"):]
+			}
 			r2.URL = &u
 			next.ServeHTTP(w, r2)
 			return

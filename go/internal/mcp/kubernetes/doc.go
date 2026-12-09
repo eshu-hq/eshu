@@ -2,11 +2,13 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package kubernetestools defines pure route selection and the tool
-// definition for the MCP Kubernetes-correlation family.
+// definitions for the MCP Kubernetes family: the correlation listing and the
+// live object tools.
 //
 // Route decides whether this package owns a tool and maps decoded arguments to
 // a dependency-neutral internal request without executing it, and Tools
-// returns the one tool definition this package owns. The parent mcp package
+// returns the four tool definitions this package owns, the correlation
+// listing first. The parent mcp package
 // owns registration order (it splices Tools into ReadOnlyTools at the
 // long-standing position via the kubernetesTools wrapper), global route
 // fanout, the private adapter, HTTP dispatch, authorization, timeouts,
@@ -31,4 +33,15 @@
 //
 // limit honours only a Go number. The string "25" falls back to 50, so a
 // client that stringifies the number gets a 50-row page rather than an error.
+//
+// The live object tools (live_tools.go, live_routes.go) map
+// list_kubernetes_resources to GET /api/v0/kubernetes/resources,
+// count_kubernetes_resources to GET /api/v0/kubernetes/resources/summary, and
+// get_kubernetes_topology to GET /api/v0/kubernetes/topology/{object_id}.
+// The list and count tools send every shared filter key (cluster_id,
+// environment, image_ref, kind, label, namespace, node_name, q, repo_id,
+// service_account, workload_id) and limit, defaulting limit to 50; the list
+// adds the opaque cursor and the count adds group_by. The topology tool
+// path-escapes object_id, because live object ids can contain '/', and
+// sends cluster_id.
 package kubernetestools

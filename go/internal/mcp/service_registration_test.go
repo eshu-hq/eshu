@@ -33,7 +33,7 @@ func TestReadOnlyToolsKeepsServiceRegistrationPositions(t *testing.T) {
 	}
 
 	tools := ReadOnlyTools()
-	if got, want := len(tools), 183; got != want {
+	if got, want := len(tools), 186; got != want {
 		t.Fatalf("ReadOnlyTools count = %d, want %d", got, want)
 	}
 	assertServiceRegistrationRange(t, tools, 78, []string{
@@ -41,7 +41,7 @@ func TestReadOnlyToolsKeepsServiceRegistrationPositions(t *testing.T) {
 		"list_service_catalog_correlations",
 		"list_codeowners_ownership",
 	})
-	assertServiceRegistrationRange(t, tools, 114, []string{
+	assertServiceRegistrationRange(t, tools, 117, []string{
 		"get_workload_story",
 		"get_service_context",
 		"get_service_story",
@@ -54,14 +54,14 @@ func TestReadOnlyToolsKeepsServiceRegistrationPositions(t *testing.T) {
 	if got := tools[79:80]; !reflect.DeepEqual(got, wantCatalog) {
 		t.Fatal("ReadOnlyTools catalog definition drifted from service.CatalogTools")
 	}
-	if got := tools[115:120]; !reflect.DeepEqual(got, wantContext) {
+	if got := tools[118:123]; !reflect.DeepEqual(got, wantContext) {
 		t.Fatal("ReadOnlyTools context definitions drifted from service.ContextTools")
 	}
-	if got := tools[120:121]; !reflect.DeepEqual(got, wantIntelligence) {
+	if got := tools[123:124]; !reflect.DeepEqual(got, wantIntelligence) {
 		t.Fatal("ReadOnlyTools intelligence definition drifted from service.IntelligenceTools")
 	}
 
-	const wantHash = "8b817e51a8cdddc02a290d11ea03f5150016032e27f16677b88f267504fc4d01"
+	const wantHash = "037b9f8f5330c35e0a1508a5d841c69591fa87d405bb83542d901f2b8254e89d"
 	hash := sha256.New()
 	for _, tool := range tools {
 		_, _ = fmt.Fprintf(hash, "%d:%s\n", len(tool.Name), tool.Name)

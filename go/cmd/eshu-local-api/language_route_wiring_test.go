@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -50,4 +51,32 @@ func TestLanguageQueryRouteMountedByAPIWiring(t *testing.T) {
 	if pattern != "POST /api/v0/code/language-query" {
 		t.Fatalf("mux pattern = %q, want POST /api/v0/code/language-query (Language entry missing from api wiring?)", pattern)
 	}
+}
+
+// TestKubernetesHandlerWiresLiveResourceReaders proves the local API builds
+// the #12232 live resource store and, with a graph, the topology and repo
+// binding readers; without a graph both stay nil so the routes answer 503.
+func TestKubernetesHandlerWiresLiveResourceReaders(t *testing.T) {
+	t.Parallel()
+	handler := newKubernetesHandler(nil, nil, query.ProfileLocalAuthoritative)
+	if handler.LiveObjects == nil || handler.Correlations == nil {
+		t.Fatalf("live object or correlation store not wired: %+v", handler)
+	}
+	if handler.Topology != nil || handler.RepoBinder != nil {
+		t.Fatalf("graph readers wired without a graph: %+v", handler)
+	}
+	handler = newKubernetesHandler(nil, stubKubernetesGraph{}, query.ProfileLocalAuthoritative)
+	if handler.Topology == nil || handler.RepoBinder == nil {
+		t.Fatalf("graph readers not wired with a graph: %+v", handler)
+	}
+}
+
+type stubKubernetesGraph struct{}
+
+func (stubKubernetesGraph) Run(context.Context, string, map[string]any) ([]map[string]any, error) {
+	return nil, nil
+}
+
+func (stubKubernetesGraph) RunSingle(context.Context, string, map[string]any) (map[string]any, error) {
+	return nil, nil
 }

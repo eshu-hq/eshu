@@ -550,9 +550,10 @@ import (
 // 467-470 (#12419) add four concurrent partial indexes on graph_node_owner and
 // fact_records for set-based cloud resource management_origin filtering and
 // raw_identity/ARN bridging (495 = 491 + 4).
+// 471 (#12232) adds the kubernetes_live_objects_current read indexes (496 = 495 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "401ce2fe92b14a8615d18bc63a63bd4dce0062c8936f067c687d3531c12b73d6"
-	goldenBootstrapDefinitionsCount  = 495
+	goldenBootstrapDefinitionsDigest = "c4e93078bdaeed58f862ca563a65ee2dc6cdc8d78aa2fd9fe75ddd91e645e648"
+	goldenBootstrapDefinitionsCount  = 496
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

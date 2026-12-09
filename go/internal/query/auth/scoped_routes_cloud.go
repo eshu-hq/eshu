@@ -33,6 +33,8 @@ func scopedCloudFamilyRoute(r *http.Request) bool {
 		scopedTerraformConfigStateDriftFindingsRoute(r),
 		scopedTerraformCatalogRoute(r),
 		scopedKubernetesCorrelationsRoute(r),
+		scopedKubernetesLiveResourcesRoute(r),
+		scopedKubernetesTopologyRoute(r),
 		scopedObservabilityCoverageCorrelationsRoute(r),
 		scopedEcosystemOverviewRoute(r),
 		scopedGraphSummaryPacketRoute(r),
@@ -138,6 +140,35 @@ func scopedTerraformCatalogRoute(r *http.Request) bool {
 // and returns an empty page without a query for an empty-grant scoped caller.
 func scopedKubernetesCorrelationsRoute(r *http.Request) bool {
 	return r.Method == http.MethodGet && r.URL.Path == "/api/v0/kubernetes/correlations"
+}
+
+// scopedKubernetesLiveResourcesRoute reports whether the request targets the
+// live Kubernetes object list or summary. listResources and
+// summarizeResources (kubernetes/resources_handler.go) bind every
+// kubernetes_live_objects_current read to scope_id in the caller's
+// AllowedRepositoryIDs/AllowedScopeIDs, and answer an empty-grant scoped
+// caller without a graph or Postgres read.
+func scopedKubernetesLiveResourcesRoute(r *http.Request) bool {
+	return r.Method == http.MethodGet &&
+		(r.URL.Path == "/api/v0/kubernetes/resources" || r.URL.Path == "/api/v0/kubernetes/resources/summary")
+}
+
+// scopedKubernetesTopologyRoute reports whether the request targets one live
+// object's graph topology. getTopology (kubernetes/topology_handler.go) finds
+// the anchor through a grant-bound live object lookup (404 when not visible),
+// and drops every neighbor whose scope or repository is outside the grant.
+// The object id is one escaped path segment.
+func scopedKubernetesTopologyRoute(r *http.Request) bool {
+	if r.Method != http.MethodGet {
+		return false
+	}
+	const prefix = "/api/v0/kubernetes/topology/"
+	path := r.URL.EscapedPath()
+	if !strings.HasPrefix(path, prefix) {
+		return false
+	}
+	objectID := strings.TrimPrefix(path, prefix)
+	return objectID != "" && !strings.Contains(objectID, "/")
 }
 
 // scopedObservabilityCoverageCorrelationsRoute reports whether the request

@@ -2962,7 +2962,7 @@ internal/storage/postgres/workflow_coordinator_state.go:173:6: unreachable func:
 internal/storage/postgres/workflow_status.go:349:6: unreachable func: ReadCoordinatorSummaryEntries
 internal/synth/gcp/asset_types.go:110:6: unreachable func: AssetTypeInventory
 internal/synth/gcp/demo_profile.go:157:6: unreachable func: WriteDemoOrgCassette
-internal/telemetry/compat_contract.go:266:6: unreachable func: VulnerabilitySuppressionMutationOutcomes
+internal/telemetry/compat_contract.go:274:6: unreachable func: VulnerabilitySuppressionMutationOutcomes
 internal/telemetry/contract/supply_chain.go:115:6: unreachable func: VulnerabilitySuppressionMutationOutcomes
 internal/telemetry/instruments.go:10180:6: unreachable func: RegisterAWSClaimConcurrencyGauge
 internal/telemetry/instruments.go:10232:6: unreachable func: AttrSourceClass

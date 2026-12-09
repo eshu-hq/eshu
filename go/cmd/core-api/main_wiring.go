@@ -189,6 +189,12 @@ func v1PrefixAliasMiddleware(next http.Handler) http.Handler {
 			r2 := r.Clone(r.Context())
 			u := *r.URL
 			u.Path = "/api/v0/" + r.URL.Path[len("/api/v1/"):]
+			// RawPath carries an escaped spelling (a %2F inside a live object
+			// id); left alone, EscapedPath() keeps /api/v1/ and both the
+			// scoped-route gate and the v0 pattern miss the request.
+			if strings.HasPrefix(u.RawPath, "/api/v1/") {
+				u.RawPath = "/api/v0/" + u.RawPath[len("/api/v1/"):]
+			}
 			r2.URL = &u
 			next.ServeHTTP(w, r2)
 			return

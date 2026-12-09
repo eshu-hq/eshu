@@ -785,6 +785,9 @@ var migrationShippedChecksums = map[string]string{
 	"468_fact_records_cloud_resource_identity_origin_raw_idx.sql": "fc645ca7c2d59149b9a92badb2b6fe87ed0d6a28b1dbbdfe8d8332ab9e536e23",
 	"469_fact_records_cloud_resource_identity_raw_idx.sql":        "3e2fa60e545168143ab08002b1177e91a096714bfbe6c73d62db0725395a1c23",
 	"470_graph_node_owner_cloud_resource_managed_origin_idx.sql":  "2f4e17949bfd39190064a90b3219dde79309f3a5d2c1f3fa475cafaeb3aec17c",
+	// #12232: kubernetes_live_objects_current read indexes (environment browse,
+	// node instance type, per-cluster freshness, name trigram).
+	"471_kubernetes_live_objects_current_read_idx.sql": "515afd98cd41cd7a2359841abfce41146b0267fa96ed553762621dec963d7721",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

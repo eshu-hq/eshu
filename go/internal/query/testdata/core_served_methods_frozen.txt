@@ -95,6 +95,9 @@ GET /api/v0/investigations/drift/packet
 GET /api/v0/investigations/services/{service_name}
 GET /api/v0/investigations/supply-chain/impact/packet
 GET /api/v0/kubernetes/correlations
+GET /api/v0/kubernetes/resources
+GET /api/v0/kubernetes/resources/summary
+GET /api/v0/kubernetes/topology/{object_id}
 GET /api/v0/metrics/timeseries
 GET /api/v0/observability/coverage/correlations
 GET /api/v0/openapi.json

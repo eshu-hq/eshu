@@ -139,6 +139,9 @@ var censusOwners = map[string]struct {
 	"kubernetes": {
 		capabilities: []string{
 			"kubernetes.correlations.list",
+			"kubernetes.resources.list",
+			"kubernetes.resources.summary",
+			"kubernetes.topology.get",
 		},
 		supporting: map[string]string{
 			// Owner-ledger liveness join in PostgresRuntimeWorkloadStore

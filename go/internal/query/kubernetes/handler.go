@@ -21,8 +21,15 @@ const (
 // #388, PR2). It is a bounded, paginated, read-only surface over the durable
 // reducer_kubernetes_correlation facts produced by PR1; it performs no graph
 // writes and adds no reducer logic.
+//
+// The #12232 live resource routes read the kubernetes_live_objects_current
+// read model through LiveObjects; RepoBinder resolves the repo_id filter and
+// Topology reads the bounded graph neighborhood.
 type Handler struct {
 	Correlations WorkloadCorrelationStore
+	LiveObjects  LiveObjectStore
+	RepoBinder   RepoLiveObjectBinder
+	Topology     TopologyReader
 	Profile      querycontract.QueryProfile
 }
 
@@ -55,6 +62,9 @@ type CorrelationResult struct {
 // Mount registers Kubernetes query routes.
 func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v0/kubernetes/correlations", h.listCorrelations)
+	mux.HandleFunc(resourcesRoute, h.listResources)
+	mux.HandleFunc(resourceSummaryRoute, h.summarizeResources)
+	mux.HandleFunc(topologyRoute, h.getTopology)
 }
 
 func (h *Handler) profile() querycontract.QueryProfile {

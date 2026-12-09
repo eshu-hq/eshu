@@ -208,6 +208,14 @@ keeps its name; this package's `RepoIDAllowed` seam still forwards to it.
   caller-owned.
 - `RepositoryAccessFilter` values must be derived from the request's
   `AuthContext`, never hand-built to widen access.
+- `Handler.LiveKubernetes` (`attachLiveKubernetes` in
+  `resource_investigation.go`) adds `live_kubernetes` to resource
+  investigation and trace-resource-to-code only for a CloudResource or
+  DNSRecord anchor, whose id is its graph uid. Other anchors have no exact live
+  key and get nothing; do not add a name or namespace match. A failed live
+  read logs `live kubernetes enrichment failed`
+  (`failure_class=live_kubernetes_read_failed`), records the error on the
+  active span, and never fails the route.
 
 ## Verification
 

@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/impact/host"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/reverse"
+	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -76,6 +77,9 @@ type Handler struct {
 	// B2-FOLLOWUP: the driver seam stays in root by rule. Wiring injects
 	// the root adapter; tests inject fakes.
 	PathProbe PathProbeBackend
+	// LiveKubernetes attaches the live objects bridged to a CloudResource or
+	// DNSRecord anchor; the zero value attaches nothing.
+	LiveKubernetes kubernetes.LiveEnricher
 }
 
 // Default backends used when a handler leaves the interface fields above
@@ -303,6 +307,13 @@ func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := map[string]any{"start": startInfo, "paths": paths, "count": len(paths), "limit": limit, "truncated": truncated}
 	if start != nil {
+		// The bridge target bindings seek {uid: $uid}; prefer the start's uid
+		// and fall back to id, which the cloud writers set equal to uid.
+		liveUID := start.UID
+		if liveUID == "" {
+			liveUID = start.ID
+		}
+		h.attachLiveKubernetes(r.Context(), resp, append([]string{start.Label}, start.Labels...), liveUID)
 		if revErr := reverse.AttachReverseTraceProvenance(r.Context(), h.Neo4j, checker, access, start, limit, resp, &paths); revErr != nil {
 			if tracing.WriteGraphReadError(w, r, revErr, "platform_impact.resource_to_code") {
 				return

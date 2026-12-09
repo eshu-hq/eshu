@@ -5922,6 +5922,233 @@
       }
     },
     {
+      "capability": "kubernetes.resources.list",
+      "answering_stores": [
+        "read_table:kubernetes_live_objects_current",
+        "graph"
+      ],
+      "display_name": "Kubernetes Resources List",
+      "maturity": "experimental",
+      "derived_maturity": "experimental",
+      "surfaces": [
+        {
+          "tool": "list_kubernetes_resources",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "grant_bound_fleet_page"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "grant_bound_fleet_page"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "active_monofolder"
+        },
+        "production": {
+          "status": "experimental",
+          "max_truth_level": "exact",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "grant_bound_fleet_page"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/kubernetes"
+        },
+        {
+          "kind": "integration_test",
+          "ref": "local-lightweight-unsupported-kubernetes-resources"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "service_runtime",
+        "action": "service.runtime.read",
+        "data_classes": [
+          "repository_metadata",
+          "service_runtime"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "developer",
+          "operator",
+          "owner"
+        ],
+        "sensitive_data": false
+      }
+    },
+    {
+      "capability": "kubernetes.resources.summary",
+      "answering_stores": [
+        "read_table:kubernetes_live_objects_current"
+      ],
+      "display_name": "Kubernetes Resources Summary",
+      "maturity": "experimental",
+      "derived_maturity": "experimental",
+      "surfaces": [
+        {
+          "tool": "count_kubernetes_resources",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "grant_bound_fleet_page"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "grant_bound_fleet_page"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "active_monofolder"
+        },
+        "production": {
+          "status": "experimental",
+          "max_truth_level": "exact",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "grant_bound_fleet_page"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/kubernetes"
+        },
+        {
+          "kind": "integration_test",
+          "ref": "local-lightweight-unsupported-kubernetes-resource-summary"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "service_runtime",
+        "action": "service.runtime.read",
+        "data_classes": [
+          "repository_metadata",
+          "service_runtime"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "developer",
+          "operator",
+          "owner"
+        ],
+        "sensitive_data": false
+      }
+    },
+    {
+      "capability": "kubernetes.topology.get",
+      "answering_stores": [
+        "read_table:kubernetes_live_objects_current",
+        "graph"
+      ],
+      "display_name": "Kubernetes Topology Get",
+      "maturity": "experimental",
+      "derived_maturity": "experimental",
+      "surfaces": [
+        {
+          "tool": "get_kubernetes_topology",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "single_live_object_neighborhood"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "single_live_object_neighborhood"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "active_monofolder"
+        },
+        "production": {
+          "status": "experimental",
+          "max_truth_level": "exact",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 2000,
+          "max_scope_size": "single_live_object_neighborhood"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/kubernetes"
+        },
+        {
+          "kind": "integration_test",
+          "ref": "local-lightweight-unsupported-kubernetes-topology"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "service_runtime",
+        "action": "service.runtime.read",
+        "data_classes": [
+          "repository_metadata",
+          "service_runtime"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "developer",
+          "operator",
+          "owner"
+        ],
+        "sensitive_data": false
+      }
+    },
+    {
       "capability": "manifest.dependencies.list",
       "answering_stores": [
         "fact_records_collector",
@@ -8609,7 +8836,8 @@
         "read_table:supply_chain_impact_finding_supports",
         "read_table:supply_chain_impact_canonical_winners",
         "read_table:generation_retention_events",
-        "read_table:workflow_work_items"
+        "read_table:workflow_work_items",
+        "read_table:kubernetes_live_objects_current"
       ],
       "display_name": "Platform Impact Context Overview",
       "maturity": "general_availability",
@@ -9740,7 +9968,8 @@
     {
       "capability": "platform_impact.resource_investigation",
       "answering_stores": [
-        "graph"
+        "graph",
+        "read_table:kubernetes_live_objects_current"
       ],
       "display_name": "Platform Impact Resource Investigation",
       "maturity": "general_availability",
@@ -9823,7 +10052,8 @@
     {
       "capability": "platform_impact.resource_to_code",
       "answering_stores": [
-        "graph"
+        "graph",
+        "read_table:kubernetes_live_objects_current"
       ],
       "display_name": "Platform Impact Resource To Code",
       "maturity": "general_availability",

@@ -12,7 +12,12 @@ import (
 )
 
 // kubernetesRouteTools lists every tool the child package owns.
-var kubernetesRouteTools = []string{"list_kubernetes_correlations"}
+var kubernetesRouteTools = []string{
+	"list_kubernetes_correlations",
+	"list_kubernetes_resources",
+	"count_kubernetes_resources",
+	"get_kubernetes_topology",
+}
 
 // kubernetesQueryKeys is the ten-key query the listing must still send
 // through dispatch.
@@ -253,5 +258,64 @@ func TestKubernetesRouteRejectsNonFamilyTools(t *testing.T) {
 		if _, handled := kubernetesCorrelationsRoute(tool, map[string]any{}); handled {
 			t.Errorf("kubernetesCorrelationsRoute(%q) handled = true, want false", tool)
 		}
+	}
+}
+
+// TestKubernetesLiveDispatchKeepsEveryQueryKey pins, independent of the child
+// selector, the paths and query keys the live object tools reach through the
+// adapter.
+func TestKubernetesLiveDispatchKeepsEveryQueryKey(t *testing.T) {
+	t.Parallel()
+
+	filters := []string{
+		"cluster_id", "environment", "image_ref", "kind", "label", "limit", "namespace",
+		"node_name", "q", "repo_id", "service_account", "workload_id",
+	}
+	cases := []struct {
+		tool  string
+		path  string
+		extra string
+	}{
+		{tool: "list_kubernetes_resources", path: "/api/v0/kubernetes/resources", extra: "cursor"},
+		{tool: "count_kubernetes_resources", path: "/api/v0/kubernetes/resources/summary", extra: "group_by"},
+	}
+	for _, tc := range cases {
+		args := map[string]any{"limit": float64(9)}
+		for _, key := range filters {
+			if key != "limit" {
+				args[key] = key + "-value"
+			}
+		}
+		args[tc.extra] = tc.extra + "-value"
+		got, err := resolveRoute(tc.tool, args)
+		if err != nil {
+			t.Fatalf("resolveRoute(%s) error = %v", tc.tool, err)
+		}
+		if got.Method != "GET" || got.Path != tc.path || got.Body != nil {
+			t.Fatalf("resolveRoute(%s) = %s %s body=%v, want GET %s", tc.tool, got.Method, got.Path, got.Body, tc.path)
+		}
+		if n := len(got.Query); n != len(filters)+1 {
+			t.Fatalf("%s query carries %d keys (%#v), want %d", tc.tool, n, got.Query, len(filters)+1)
+		}
+		for _, key := range append(filters, tc.extra) {
+			want := key + "-value"
+			if key == "limit" {
+				want = "9"
+			}
+			if got.Query[key] != want {
+				t.Errorf("%s query[%s] = %q, want %q", tc.tool, key, got.Query[key], want)
+			}
+		}
+	}
+
+	topo, err := resolveRoute("get_kubernetes_topology", map[string]any{"object_id": "a/b c", "cluster_id": "c1"})
+	if err != nil {
+		t.Fatalf("resolveRoute(get_kubernetes_topology) error = %v", err)
+	}
+	if topo.Method != "GET" || topo.Path != "/api/v0/kubernetes/topology/a%2Fb%20c" {
+		t.Fatalf("topology route = %s %s, want the escaped object path", topo.Method, topo.Path)
+	}
+	if len(topo.Query) != 1 || topo.Query["cluster_id"] != "c1" {
+		t.Fatalf("topology query = %#v, want only cluster_id", topo.Query)
 	}
 }

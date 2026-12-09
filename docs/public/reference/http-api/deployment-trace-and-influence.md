@@ -337,3 +337,24 @@ existing paths and workloads:
   `USES`, joined with `INSTANCE_OF -> Workload` and filtered strictly by the
   caller's repository grant so ungranted repositories and foreign workloads never
   leak.
+
+## Live Kubernetes objects on a resource
+
+When `investigate_resource` or `trace_resource_to_code` resolves a
+`:CloudResource` or `:DNSRecord`, the response can carry a `live_kubernetes`
+section. It lists, up to 25, the live Kubernetes objects that reach that
+resource through the live topology bridges:
+
+| Edge | From | To |
+| --- | --- | --- |
+| `BACKED_BY` | Node, PersistentVolumeClaim | `:CloudResource` (instance, volume) |
+| `EXPOSED_VIA` | Service, Ingress, gateway route | `:CloudResource` (load balancer) or `:DNSRecord` |
+| `READS_REMOTE_SECRET` | ExternalSecret | `:CloudResource` (secret store entry) |
+
+The objects come from the live object read model and are filtered by the
+caller's grant. The section appears only when objects are bound
+(`status: attached`) or the live read failed (`status: read_failed`, no
+objects); a failed live read never fails the route. Other resource kinds,
+including static `K8sResource` manifests, have no exact key to a live object
+and never carry the section. Read an object's full neighborhood with
+`GET /api/v0/kubernetes/topology/{object_id}`.

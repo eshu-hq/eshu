@@ -28,6 +28,16 @@ this page's title already read "Repositories".
 - `GET /api/v0/repositories/{repo_id}/deployed-infrastructure`
 - `GET /api/v0/repositories/{repo_id}/freshness`
 
+`deployed-infrastructure` also returns a `live_kubernetes` section: up to 25
+live Kubernetes objects the repository deploys, found through the graph GitOps
+binding (an Argo CD application that deploys from the repository, and the
+workloads it syncs) and filtered by the caller's grant. Its `status` is
+`attached`, `no_binding`, `not_granted` (no grants, or no grant on this
+repository), `unavailable`, or `read_failed`. A
+failed live read leaves the graph trace in place and adds
+`live_kubernetes_read_failed` to `partial_reasons`. Page through the full set
+with `GET /api/v0/kubernetes/resources?repo_id=`.
+
 Repository routes accept a repository selector in `{repo_id}`. The selector may
 be the canonical repository ID, repository name, repository slug, or indexed
 path. The server resolves it to the canonical repository ID before querying.

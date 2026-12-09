@@ -274,6 +274,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	"fact_records_cloud_resource_identity_origin_raw_idx",
 	"fact_records_cloud_resource_identity_raw_idx",
 	"graph_node_owner_cloud_resource_managed_origin_idx",
+	// Migration 471 (#12232) adds the environment browse, node instance type,
+	// per-cluster freshness, and name trigram read indexes.
+	"kubernetes_live_objects_current_read_idx",
 }
 
 var orderedBootstrapDefinitionNames = append(
