@@ -47,12 +47,13 @@ func (g ResourceGrant) allowsID(id string) bool {
 	if g.AllScopes {
 		return true
 	}
+	id = strings.TrimSpace(id)
 	if id == "" {
 		return false
 	}
 	for _, ids := range [][]string{g.AllowedRepositoryIDs, g.AllowedScopeIDs} {
 		for _, granted := range ids {
-			if granted == id {
+			if strings.TrimSpace(granted) == id {
 				return true
 			}
 		}

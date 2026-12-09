@@ -150,14 +150,14 @@ func TestTopologyReadBindsTheCallerGrant(t *testing.T) {
 
 func TestGraphParamsUnionAndCleanIDs(t *testing.T) {
 	t.Parallel()
-	g := ResourceGrant{AllowedScopeIDs: []string{"s2", "", "s1", "s2"}, AllowedRepositoryIDs: []string{"r1", "s1"}}
+	g := ResourceGrant{AllowedScopeIDs: []string{" s2 ", "", "   ", "s1", "s2"}, AllowedRepositoryIDs: []string{" r1 ", "s1"}}
 	p := g.graphParams(map[string]any{})
 	if !reflect.DeepEqual(p[paramGrantIDs], []string{"r1", "s1", "s2"}) ||
 		!reflect.DeepEqual(p[paramAllowedScopes], []string{"s1", "s2"}) ||
 		!reflect.DeepEqual(p[paramAllowedRepoIDs], []string{"r1", "s1"}) || p[paramAllScopes] != false {
 		t.Fatalf("params = %v", p)
 	}
-	if g.allowsID("") || !g.allowsID("r1") || !g.allowsID("s2") || g.allowsID("r9") {
+	if g.allowsID("") || g.allowsID("   ") || !g.allowsID("r1") || !g.allowsID(" r1 ") || !g.allowsID("s2") || !g.allowsID("s2 ") || g.allowsID("r9") {
 		t.Fatal("allowsID disagrees with the grant union")
 	}
 	if !(ResourceGrant{AllScopes: true}).allowsID("anything") {
