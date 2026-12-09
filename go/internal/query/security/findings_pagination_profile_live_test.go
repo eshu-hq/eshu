@@ -69,14 +69,14 @@ func openSecurityLiveClient(t *testing.T) *securityLiveClient {
 	}
 	driver, err := neo4jdriver.NewDriverWithContext(uri, authToken)
 	if err != nil {
-		t.Fatalf("open Neo4j driver %q: %v", uri, err)
+		t.Fatalf("open Neo4j driver: %v", err)
 	}
 	t.Cleanup(func() { _ = driver.Close(context.Background()) })
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	if err := driver.VerifyConnectivity(ctx); err != nil {
-		t.Fatalf("verify Neo4j connectivity %q: %v", uri, err)
+		t.Fatalf("verify Neo4j connectivity: %v", err)
 	}
 	client := &securityLiveClient{driver: driver, database: database}
 	if err := graph.EnsureSchemaWithBackendStrict(ctx, client, slog.New(slog.DiscardHandler), graph.SchemaBackendNeo4j); err != nil {
