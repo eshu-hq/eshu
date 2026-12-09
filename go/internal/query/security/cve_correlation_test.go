@@ -157,7 +157,7 @@ func TestCVECorrelationValidationAndEmptyGrant(t *testing.T) {
 	}
 }
 
-func TestCVECorrelationCodeOnlyCloudOnlyAndOverlapping(t *testing.T) {
+func TestCorrelateCVECodeOnlyCloudOnlyAndOverlapping(t *testing.T) {
 	t.Parallel()
 
 	t.Run("code_only_with_repo_hydration_and_missing_cloud_bridge", func(t *testing.T) {

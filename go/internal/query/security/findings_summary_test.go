@@ -92,7 +92,7 @@ func TestFindingsFilterParityExploitFixDeduped(t *testing.T) {
 	}
 }
 
-func TestSecurityFindingsSummaryAllGroupByDimensions(t *testing.T) {
+func TestSummarizeCloudSecurityFindingsAllGroupByDimensions(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
