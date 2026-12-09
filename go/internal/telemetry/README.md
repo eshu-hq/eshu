@@ -313,6 +313,8 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `DNSRecordMaterializationRecords` | `eshu_dp_dns_record_materialization_records_total` (labels: `provider`, `outcome` = `materialized` \| `fingerprinted` \| `skipped_invalid`; #12224) |
 | `DNSRecordMaterializationEdges` | `eshu_dp_dns_record_materialization_edges_total` (labels: `provider`, `outcome` = `in_zone` \| `routes_to` \| `zone_unresolved` \| `target_unresolved` \| `target_ambiguous`; #12224) |
 | `KubernetesLiveObjectRows` | `eshu_dp_kubernetes_live_objects_rows_total` (labels: `outcome` = `projected` \| `stale_skipped` \| `deleted` \| `pruned` \| `quarantined`; #12230) |
+| `KubernetesTopologyWrites` | `eshu_dp_kubernetes_topology_writes_total` (labels: `write_kind` = `node` \| `edge`, `graph_label`; #12231) |
+| `KubernetesTopologyRefsSkipped` | `eshu_dp_kubernetes_topology_refs_skipped_total` (labels: `skip_reason`; #12231) |
 | `CloudflareMatchedOrigins` | `eshu_dp_cloudflare_matched_origins_total` (labels: `provider`, `resolution_mode` = `hostname_exact` \| `ip_unique`; #12303) |
 | `CloudflareUnresolvedOriginTargets` | `eshu_dp_cloudflare_unresolved_origin_targets_total` (labels: `reason` = `no_matching_origin` \| `ambiguous_origin_match` \| `target_redacted` \| `origin_evidence_truncated`; #12303) |
 | `CloudflareOriginBypassFindings` | `eshu_dp_cloudflare_origin_bypass_findings_total` (labels: `outcome` = `protected` \| `bypass_risk` \| `unknown`, `reason`; #12303) |

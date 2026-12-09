@@ -81,27 +81,27 @@ VALUES ('aws-g1', 'aws:active', 'sync', $1, $1, 'superseded', '{}'::jsonb),
        ('aws-old-g2', 'aws:old', 'sync', $1, $1, 'pending', '{}'::jsonb)`, now)
 
 	seedAWSResourceFact(ctx, t, db, "f-ec2", "aws:active", "aws-g2",
-		`{"resource_type":"aws_ec2_instance","resource_id":"i-0abc","arn":"arn:aws:ec2:us-east-1:111111111111:instance/i-0abc"}`, false, now)
+		`{"account_id":"111111111111","region":"us-east-1","resource_type":"aws_ec2_instance","resource_id":"i-0abc","arn":"arn:aws:ec2:us-east-1:111111111111:instance/i-0abc"}`, false, now)
 	seedAWSResourceFact(ctx, t, db, "f-lb", "aws:active", "aws-g2",
-		`{"resource_type":"aws_elbv2_load_balancer","resource_id":"arn:lb","correlation_anchors":["arn:lb","web","web-1.elb.amazonaws.com"]}`, false, now)
+		`{"account_id":"111111111111","region":"us-east-1","resource_type":"aws_elbv2_load_balancer","resource_id":"arn:lb","correlation_anchors":["arn:lb","web","web-1.elb.amazonaws.com"]}`, false, now)
 	// The ELB scanners keep the AWS DNSName's case.
 	seedAWSResourceFact(ctx, t, db, "f-lb-mixed", "aws:active", "aws-g2",
-		`{"resource_type":"aws_elbv2_load_balancer","resource_id":"arn:alb","correlation_anchors":["arn:alb","MyApp-ALB","MyApp-ALB-12345.us-east-1.elb.amazonaws.com"]}`, false, now)
+		`{"account_id":"111111111111","region":"us-east-1","resource_type":"aws_elbv2_load_balancer","resource_id":"arn:alb","correlation_anchors":["arn:alb","MyApp-ALB","MyApp-ALB-12345.us-east-1.elb.amazonaws.com"]}`, false, now)
 	seedAWSResourceFact(ctx, t, db, "f-clb-mixed", "aws:active", "aws-g2",
-		`{"resource_type":"aws_elb_load_balancer","resource_id":"arn:clb","correlation_anchors":["arn:clb","Legacy-CLB-678.us-east-1.elb.amazonaws.com"]}`, false, now)
+		`{"account_id":"111111111111","region":"us-east-1","resource_type":"aws_elb_load_balancer","resource_id":"arn:clb","correlation_anchors":["arn:clb","Legacy-CLB-678.us-east-1.elb.amazonaws.com"]}`, false, now)
 	seedAWSResourceFact(ctx, t, db, "f-lb-stale-gen", "aws:active", "aws-g1",
-		`{"resource_type":"aws_elbv2_load_balancer","resource_id":"arn:alb","correlation_anchors":["MyApp-ALB-12345.us-east-1.elb.amazonaws.com"]}`, false, now)
+		`{"account_id":"111111111111","region":"us-east-1","resource_type":"aws_elbv2_load_balancer","resource_id":"arn:alb","correlation_anchors":["MyApp-ALB-12345.us-east-1.elb.amazonaws.com"]}`, false, now)
 	seedAWSResourceFact(ctx, t, db, "f-lb-tomb", "aws:active", "aws-g2",
-		`{"resource_type":"aws_elbv2_load_balancer","resource_id":"arn:gone","correlation_anchors":["MyApp-ALB-12345.us-east-1.elb.amazonaws.com"]}`, true, now)
+		`{"account_id":"111111111111","region":"us-east-1","resource_type":"aws_elbv2_load_balancer","resource_id":"arn:gone","correlation_anchors":["MyApp-ALB-12345.us-east-1.elb.amazonaws.com"]}`, true, now)
 	// Same DNS-shaped anchor on a non-balancer type must not match.
 	seedAWSResourceFact(ctx, t, db, "f-not-lb", "aws:active", "aws-g2",
-		`{"resource_type":"aws_ec2_instance","resource_id":"i-0lb","correlation_anchors":["MyApp-ALB-12345.us-east-1.elb.amazonaws.com"]}`, false, now)
+		`{"account_id":"111111111111","region":"us-east-1","resource_type":"aws_ec2_instance","resource_id":"i-0lb","correlation_anchors":["MyApp-ALB-12345.us-east-1.elb.amazonaws.com"]}`, false, now)
 	seedAWSResourceFact(ctx, t, db, "f-ec2-stale-gen", "aws:active", "aws-g1",
-		`{"resource_type":"aws_ec2_instance","resource_id":"i-0abc"}`, false, now)
+		`{"account_id":"111111111111","region":"us-east-1","resource_type":"aws_ec2_instance","resource_id":"i-0abc"}`, false, now)
 	seedAWSResourceFact(ctx, t, db, "f-ec2-tomb", "aws:active", "aws-g2",
-		`{"resource_type":"aws_ec2_instance","resource_id":"i-0dead"}`, true, now)
+		`{"account_id":"111111111111","region":"us-east-1","resource_type":"aws_ec2_instance","resource_id":"i-0dead"}`, true, now)
 	seedAWSResourceFact(ctx, t, db, "f-ec2-pending", "aws:old", "aws-old-g2",
-		`{"resource_type":"aws_ec2_instance","resource_id":"i-0abc"}`, false, now)
+		`{"account_id":"111111111111","region":"us-east-1","resource_type":"aws_ec2_instance","resource_id":"i-0abc"}`, false, now)
 
 	store := pgkubernetes.NewCrossScopeStore(postgres.SQLDB{DB: db})
 	got, err := store.LookupAWSResources(ctx, []string{"i-0abc", "i-0dead", "web-1.elb.amazonaws.com"}, []string{"aws_ec2_instance"})

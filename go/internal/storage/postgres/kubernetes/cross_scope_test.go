@@ -158,9 +158,9 @@ func (q *lbQueryer) QueryContext(_ context.Context, query string, args ...any) (
 func TestLookupAWSLoadBalancersFoldsCaseDualstackAndTrailingDot(t *testing.T) {
 	t.Parallel()
 	q := &lbQueryer{rows: &lbRows{payloads: []string{
-		`{"resource_type":"aws_elbv2_load_balancer","resource_id":"arn:alb","correlation_anchors":["arn:alb","MyApp-ALB","MyApp-ALB-12345.us-east-1.elb.amazonaws.com"]}`,
+		`{"account_id":"111111111111","region":"us-east-1","resource_type":"aws_elbv2_load_balancer","resource_id":"arn:alb","correlation_anchors":["arn:alb","MyApp-ALB","MyApp-ALB-12345.us-east-1.elb.amazonaws.com"]}`,
 		// A row the SQL pre-filter let through that does not match in Go.
-		`{"resource_type":"aws_elbv2_load_balancer","resource_id":"arn:other","correlation_anchors":["arn:other","Other-ALB-9.us-east-1.elb.amazonaws.com"]}`,
+		`{"account_id":"111111111111","region":"us-east-1","resource_type":"aws_elbv2_load_balancer","resource_id":"arn:other","correlation_anchors":["arn:other","Other-ALB-9.us-east-1.elb.amazonaws.com"]}`,
 	}}}
 	got, err := NewCrossScopeStore(q).LookupAWSLoadBalancers(t.Context(),
 		[]string{"dualstack.myapp-alb-12345.us-east-1.elb.amazonaws.com.", " MYAPP-ALB-12345.us-east-1.elb.amazonaws.com ", ""})

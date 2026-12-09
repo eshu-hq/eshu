@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
+	"github.com/eshu-hq/eshu/go/internal/factenvelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
@@ -258,7 +260,7 @@ func (s *CrossScopeStore) LookupAWSLoadBalancers(ctx context.Context, hosts []st
 		if scanErr != nil {
 			return nil, fmt.Errorf("scan kubernetes bridge aws load balancer: %w", scanErr)
 		}
-		if anchorsMatchHost(env.Payload, wanted) {
+		if anchorsMatchHost(env, wanted) {
 			out = append(out, env)
 		}
 	}
@@ -268,16 +270,16 @@ func (s *CrossScopeStore) LookupAWSLoadBalancers(ctx context.Context, hosts []st
 	return out, nil
 }
 
-// anchorsMatchHost reports whether any correlation anchor of payload
-// normalizes to one of wanted.
-func anchorsMatchHost(payload map[string]any, wanted map[string]struct{}) bool {
-	anchors, _ := payload["correlation_anchors"].([]any)
-	for _, anchor := range anchors {
-		text, ok := anchor.(string)
-		if !ok {
-			continue
-		}
-		if _, hit := wanted[NormalizeLoadBalancerHost(text)]; hit {
+// anchorsMatchHost reports whether any correlation anchor of an aws_resource
+// envelope normalizes to one of wanted. Decoding runs through the typed
+// factschema seam so the store never indexes raw fact payloads.
+func anchorsMatchHost(env facts.Envelope, wanted map[string]struct{}) bool {
+	resource, err := factschema.DecodeAWSResource(factenvelope.FactSchemaFromInternal(env))
+	if err != nil {
+		return false
+	}
+	for _, anchor := range resource.CorrelationAnchors {
+		if _, hit := wanted[NormalizeLoadBalancerHost(anchor)]; hit {
 			return true
 		}
 	}
