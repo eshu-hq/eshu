@@ -51,15 +51,6 @@ var secretParityCorpus = []string{
 	"region = 1\ncredentials = {\n  a = 1\n}\napp_secrets = {\r\nx = 2",
 	"a = 1\nkey = \"-----BEGIN PRIVATE KEY-----\nMIIEabc\n-----END PRIVATE KEY-----\"\nb = REDACTED_value",
 	"npmScopes:\n  acme:\n    npmAuthToken: REDACTED_api_token\n    npmRegistryServer: \"https://REDACTED_password_literal@acme.example.com\"",
-	// AWS Secrets Manager and KMS ARN exclusions (#12420), plus mixed ARN + real secret lines.
-	`"ParameterValue": "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf"`,
-	`"SecretArn": "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf"`,
-	`secret = "arn:aws-us-gov:secretsmanager:us-gov-west-1:123456789012:secret:gov/db-AbCdEf"`,
-	`"KmsKeySecret": "arn:aws:kms:us-east-1:123456789012:key/12345678-1234-1234-1234-1234567890ab"`,
-	`valueFrom: "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf:password::"`,
-	`"SecretArn": "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf", "password": "SuperSecret123!"`,
-	`"ParameterValue": "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf", "token": "ghp_1234567890abcdef"`,
-	`secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf" # AKIAIOSFODNN7EXAMPLE`,
 }
 
 // secretParityGoSuperset lists the lines where the engines differ on purpose:

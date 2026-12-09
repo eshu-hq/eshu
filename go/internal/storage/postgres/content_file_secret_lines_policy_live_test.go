@@ -69,6 +69,28 @@ func TestSecretLinesPolicyMigrationFlipsReadinessOnceLive(t *testing.T) {
 	if kind != "api_token" {
 		t.Fatalf("a lower-case marker spelling classified as %q, want api_token (its key arm)", kind)
 	}
+	// Migration 467 (#12420): AWS Secrets Manager and KMS ARN references
+	// produce no finding while a real secret on the same line stays flagged.
+	for _, tc := range []struct {
+		line string
+		want string
+	}{
+		{`"ParameterValue": "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf"`, ""},
+		{`"SecretArn": "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf"`, ""},
+		{`secret = "arn:aws-us-gov:secretsmanager:us-gov-west-1:123456789012:secret:gov/db-AbCdEf"`, ""},
+		{`"KmsKeySecret": "arn:aws:kms:us-east-1:123456789012:key/12345678-1234-1234-1234-1234567890ab"`, ""},
+		{`valueFrom: "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf:password::"`, ""},
+		{`"SecretArn": "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf", "password": "SuperSecret123!"`, "password_literal"},
+		{`secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf" # AKIAIOSFODNN7EXAMPLE`, "aws_access_key"},
+	} {
+		var gotKind string
+		if err := db.QueryRowContext(ctx, `SELECT coalesce((SELECT finding_kind FROM eshu_secret_line_findings($1)), '')`, tc.line).Scan(&gotKind); err != nil {
+			t.Fatalf("eshu_secret_line_findings(%q): %v", tc.line, err)
+		}
+		if gotKind != tc.want {
+			t.Fatalf("eshu_secret_line_findings(%q) = %q, want %q", tc.line, gotKind, tc.want)
+		}
+	}
 
 	// The local supervisor re-applies every migration at each start: 235 and 467
 	// must change nothing on a second apply once policy_version is 467.
