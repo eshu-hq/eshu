@@ -86,7 +86,7 @@ const securityFindingsRoutes = `
                     "limit": {"type": "integer", "description": "Applied page size limit."},
                     "offset": {"type": "integer", "description": "Applied pagination offset."},
                     "truncated": {"type": "boolean", "description": "True when additional results exist or the 256 KiB budget trimmed trailing findings."},
-                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by pagination.Metadata. pagination.suggested_rollup_tool (count_security_findings) is backed by the companion findings summary endpoint and MCP tool (#12417, eshu-mcp#106)."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by pagination.Metadata. pagination.suggested_rollup_tool emits count_security_findings as a pending forward-compatible rollup hint; the backing summary endpoint (#12417) and MCP tool registration (eshu-hq/eshu-mcp#106) are not yet landed at this commit."},
                     "filters": {"type": "object", "description": "Echoed query filters applied by the handler.", "additionalProperties": true},
                     "scoped": {"type": "boolean", "description": "True for scoped-token responses filtered by caller grants."}
                   }

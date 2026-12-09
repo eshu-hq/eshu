@@ -43,4 +43,7 @@ func TestToxicCombinationsOpenAPIFragmentIsValidAndScoped(t *testing.T) {
 			t.Fatalf("security Routes missing %s PaginationMetadata $ref", want)
 		}
 	}
+	if !strings.Contains(Routes, "pending forward-compatible rollup hint") {
+		t.Fatal("findings OpenAPI description must mark count_security_findings as a pending rollup hint until #12417 and eshu-mcp#106 land")
+	}
 }
