@@ -219,13 +219,22 @@ func (s IngestionStore) RecordKubernetesCorrelationReopenEpoch(
 // active git scope generation (token repository:scope_id:generation_id),
 // because the projector commits Repository nodes before that generation
 // activates. A bridge target landing or changing generation adds or swaps a
-// token; nothing else moves it.
+// token.
 //
-// max_observed is a constant NULL and no token carries a timestamp. A producer
-// re-run on the same generation (for example workload_materialization replayed
-// by its own gated reopen) flips updated_at but not (domain, scope,
-// generation), so it cannot re-open topology in a loop. It returns exactly one
-// (cnt bigint, max_observed timestamptz, fingerprint text) row, the shape
+// workload_materialization also carries its run marker: the claim stamp
+// last_attempt_at, rendered as integer microseconds since the epoch so the
+// fingerprint does not depend on the session TimeZone, and empty while the
+// item was never claimed. Its WorkloadInstance output reads resolved
+// relationships from other scopes, so a same-generation replay can change
+// what the bridges bind to. Every claim strictly advances last_attempt_at;
+// attempt_count cannot mark a run because every reopen resets it to 0 and
+// the next claim sets it back to 1. The other producers' output is a function
+// of their generation, so their same-generation replays move nothing. The
+// replay cannot loop: a topology run writes only graph edges and its own epoch
+// row, and none of that feeds the workload_materialization fingerprint.
+//
+// max_observed is a constant NULL. It returns exactly one (cnt bigint,
+// max_observed timestamptz, fingerprint text) row, the shape
 // queryEpochWithQuery and epochReopenCandidatesQuery expect.
 const probeKubernetesTopologyReopenEpochQuery = `
 SELECT
@@ -233,7 +242,12 @@ SELECT
     NULL::timestamptz AS max_observed,
     encode(sha256(convert_to(COALESCE(string_agg(token, '|' ORDER BY token), ''), 'UTF8')), 'hex') AS fingerprint
 FROM (
-    SELECT DISTINCT w.domain || ':' || w.scope_id || ':' || w.generation_id AS token
+    SELECT DISTINCT w.domain || ':' || w.scope_id || ':' || w.generation_id
+        || CASE
+               WHEN w.domain = 'workload_materialization'
+                   THEN ':' || COALESCE((extract(epoch FROM w.last_attempt_at) * 1000000)::bigint::text, '')
+               ELSE ''
+           END AS token
     FROM ingestion_scopes AS s
     JOIN scope_generations AS g
       ON g.scope_id = s.scope_id

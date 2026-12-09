@@ -22,6 +22,10 @@ type CrossScopeLookup interface {
 	// LookupAWSResources returns active aws_resource facts of resourceTypes
 	// whose arn, resource_id, or correlation anchor equals one of keys.
 	LookupAWSResources(ctx context.Context, keys, resourceTypes []string) ([]facts.Envelope, error)
+	// LookupAWSLoadBalancers returns active ELBv2 and classic ELB
+	// aws_resource facts with a correlation anchor that equals one of hosts
+	// after k8sstore.NormalizeLoadBalancerHost folds both sides.
+	LookupAWSLoadBalancers(ctx context.Context, hosts []string) ([]facts.Envelope, error)
 	// LookupDNSRecords returns active DNS records of recordTypes whose
 	// normalized name is in names or whose normalized alias target is in
 	// aliasTargets.
@@ -111,9 +115,10 @@ func (s *bridgeSet) add(relType, sourceLabel, sourceUID, targetLabel, targetKey,
 	key := bridgeKey{relType, sourceUID, targetLabel, targetKey}
 	if prior, ok := s.rows[key]; ok {
 		// Path (a) and path (b) reaching the same DNS pair keep one edge
-		// under the stronger load balancer target method.
+		// under the stronger load balancer target method, and its key.
 		if method == resolutionDNSRecordLBTarget {
 			prior["resolution_method"] = method
+			prior["match_key"] = matchKey
 		}
 		return
 	}
@@ -218,6 +223,7 @@ func rowStrings(row map[string]any, key string) []string {
 // *storage/postgres/kubernetes.CrossScopeStore implements it.
 type CloudLookup interface {
 	LookupAWSResources(ctx context.Context, keys, resourceTypes []string) ([]facts.Envelope, error)
+	LookupAWSLoadBalancers(ctx context.Context, hosts []string) ([]facts.Envelope, error)
 	LookupDNSRecords(ctx context.Context, names, aliasTargets, recordTypes []string) ([]k8sstore.DNSRecordCandidate, error)
 }
 

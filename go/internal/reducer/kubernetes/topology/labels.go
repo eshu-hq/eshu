@@ -41,7 +41,7 @@ const (
 	resolutionRouteBackendRef = "gateway_route_backend_ref"
 	resolutionNodeName        = "pod_node_name"
 	resolutionPVCRef          = "pod_pvc_ref"
-	resolutionSecretRef       = "pod_secret_ref"
+	resolutionSecretRef       = "pod_secret_ref" // #nosec G101 -- edge resolution method constant, not a credential
 	resolutionTLSSecret       = "tls_secret_name"
 	resolutionTargetSecret    = "external_secret_target"
 	resolutionArgoTracking    = "argocd_tracking_annotation"

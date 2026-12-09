@@ -413,8 +413,11 @@ func TestReopenKubernetesTopologyMaterializationIsBridgeEpochGated(t *testing.T)
 // exactly the producer domains whose output the bridges join against, read
 // from the ACTIVE generation, plus active git scopes for Repository nodes. The
 // token carries (domain, scope, generation) and never updated_at, and
-// max_observed is a constant NULL, so a producer merely re-running on the same
-// generation cannot move the epoch and reopen-storm the domain.
+// max_observed is a constant NULL, so timestamp churn cannot move the epoch.
+// Only workload_materialization adds its claim stamp, TimeZone-free, so a
+// same-generation replay re-opens topology. This is a shape guard; the
+// semantics are proven on live PostgreSQL by
+// TestKubernetesTopologyReopenEpochSemanticsAndPlanLive.
 func TestKubernetesTopologyEpochProbeQueryShape(t *testing.T) {
 	t.Parallel()
 
@@ -433,8 +436,13 @@ func TestKubernetesTopologyEpochProbeQueryShape(t *testing.T) {
 			t.Fatalf("topology epoch probe lacks %q:\n%s", want, query)
 		}
 	}
-	if strings.Contains(query, "updated_at") || strings.Contains(query, "max(") {
-		t.Fatalf("topology epoch probe reads a churning timestamp:\n%s", query)
+	if strings.Contains(query, "updated_at") || strings.Contains(query, "max(") || strings.Contains(query, "attempt_count") {
+		t.Fatalf("topology epoch probe reads a churning or reset column:\n%s", query)
+	}
+	runMarker := "WHEN w.domain = 'workload_materialization'\n" +
+		"                   THEN ':' || COALESCE((extract(epoch FROM w.last_attempt_at) * 1000000)::bigint::text, '')"
+	if !strings.Contains(query, runMarker) || strings.Count(query, "last_attempt_at") != 1 {
+		t.Fatalf("topology epoch probe must mark only workload_materialization runs by claim stamp:\n%s", query)
 	}
 	if !strings.Contains(kubernetesTopologyCurrentEpochCTE, query) ||
 		!strings.Contains(listKubernetesTopologyReopenCandidatesQuery, query) {

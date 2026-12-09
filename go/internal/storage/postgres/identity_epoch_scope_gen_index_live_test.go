@@ -15,6 +15,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -379,10 +380,12 @@ func TestKubernetesTopologyReopenEpochSemanticsAndPlanLive(t *testing.T) {
 	item("w-topology", "aws:topo-b", "topo-b-g1", "kubernetes_topology_materialization", "succeeded")
 
 	store := NewFactStore(SQLDB{DB: sqlDB})
+	// A seeded workload_materialization row never claimed has a NULL
+	// last_attempt_at, so its run marker renders empty.
 	wantTokens := []string{
 		"dns_record_materialization:aws:topo-b:topo-b-g1",
 		"repository:git:topo-a:topo-a-g1",
-		"workload_materialization:git:topo-a:topo-a-g1",
+		"workload_materialization:git:topo-a:topo-a-g1:",
 	}
 	sort.Strings(wantTokens)
 	sum := sha256.Sum256([]byte(strings.Join(wantTokens, "|")))
@@ -412,7 +415,51 @@ func TestKubernetesTopologyReopenEpochSemanticsAndPlanLive(t *testing.T) {
 	exec(`UPDATE fact_work_items SET updated_at = now() + interval '1 hour', reopened_at = now(), attempt_count = attempt_count + 1
 	    WHERE work_item_id IN ('w-wl', 'w-dns')`)
 	if changed() {
-		t.Fatal("same-generation producer re-run (timestamp churn) moved the topology epoch")
+		t.Fatal("same-generation timestamp and attempt churn without a claim moved the topology epoch")
+	}
+	// replay runs the production replay sequence on one item: the maintenance
+	// reopen set clause (attempt_count = 0), a claim that stamps
+	// last_attempt_at and sets attempt_count = 1, then the ack. attempt_count
+	// lands on the same value it started with, so only the claim stamp can
+	// tell the two runs apart.
+	replay := func(workItemID string, claimedAt time.Time) {
+		t.Helper()
+		exec(`UPDATE fact_work_items SET `+ReopenSucceededReducerSetClause(telemetry.RequeueReasonMaintenanceReopen)+`
+		    WHERE work_item_id = $2`, claimedAt.Add(-time.Minute), workItemID)
+		exec(`UPDATE fact_work_items SET status = 'running', attempt_count = attempt_count + 1, last_attempt_at = $2::timestamptz,
+		    lease_owner = 'proof', claim_until = $2::timestamptz + interval '1 minute', updated_at = $2 WHERE work_item_id = $1`,
+			workItemID, claimedAt)
+		exec(`UPDATE fact_work_items SET status = 'succeeded', lease_owner = NULL, claim_until = NULL, updated_at = $2
+		    WHERE work_item_id = $1`, workItemID, claimedAt.Add(time.Second))
+	}
+	rerecord := func() {
+		t.Helper()
+		current, err := store.ProbeKubernetesTopologyReopenEpoch(ctx)
+		if err != nil {
+			t.Fatalf("ProbeKubernetesTopologyReopenEpoch() error = %v", err)
+		}
+		exec(`UPDATE container_identity_reopen_epochs SET epoch_count = $1, epoch_fingerprint = $2 WHERE work_item_id = 'w-topology'`,
+			current.EpochCount, current.EpochFingerprint)
+		if changed() {
+			t.Fatal("re-recorded epoch reads as changed")
+		}
+	}
+	base := time.Date(2026, time.December, 8, 12, 0, 0, 0, time.UTC)
+	replay("w-wl", base)
+	if !changed() {
+		t.Fatal("a same-generation workload_materialization replay did not move the topology epoch")
+	}
+	rerecord()
+	replay("w-wl", base.Add(time.Hour))
+	if !changed() {
+		t.Fatal("a second same-generation workload_materialization replay did not move the topology epoch")
+	}
+	rerecord()
+	// The other producers' output is a function of their generation: a
+	// same-generation replay of one does not move the epoch.
+	replay("w-dns", base.Add(2*time.Hour))
+	if changed() {
+		t.Fatal("a same-generation dns_record_materialization replay moved the topology epoch")
 	}
 	item("w-ec2", "aws:topo-b", "topo-b-g1", "ec2_instance_node_materialization", "succeeded")
 	if !changed() {

@@ -183,7 +183,6 @@ func liveBackstopSeedSteadyStateCorrelations(t *testing.T, ctx context.Context, 
 
 	liveBackstopSeedSucceededWorkItem(t, ctx, database, prefix+"-dm", scopeID, genID, reducer.DomainDeploymentMapping, at)
 	liveBackstopSeedSucceededWorkItem(t, ctx, database, prefix+"-ci", scopeID, genID, reducer.DomainCodeImportRepoEdge, at)
-	liveBackstopSeedSucceededWorkItem(t, ctx, database, prefix+"-k8s", scopeID, genID, reducer.DomainKubernetesCorrelationMaterialization, at)
 
 	// Record valid corpus reopen fingerprints for DU, WL, SC.
 	fp := readFingerprintGateInput(t, ctx, database, []string{repoID})
@@ -219,6 +218,18 @@ SET status = 'succeeded', lease_owner = NULL, claim_until = NULL,
 WHERE work_item_id = $1`, ciiClaim.workItemID, at); err != nil {
 		t.Fatalf("ack container identity item %s: %v", ciiClaim.workItemID, err)
 	}
+
+	// Record the current OCI epoch for the kubernetes correlation item: the
+	// backstop lists it through the epoch gate, so a missing row re-opens.
+	_, k8sEpoch, err := (&FactStore{database: SQLDB{DB: database}}).ListActiveKubernetesCorrelationOCISourceFacts(ctx)
+	if err != nil {
+		t.Fatalf("probe kubernetes correlation epoch: %v", err)
+	}
+	k8sClaim := claimFingerprintGateItem(t, ctx, database, prefix+"-k8s", scopeID, genID, reducer.DomainKubernetesCorrelationMaterialization, at)
+	if err := ing.RecordKubernetesCorrelationReopenEpoch(ctx, k8sClaim.workItemID, k8sClaim.claimedAt, k8sEpoch); err != nil {
+		t.Fatalf("record kubernetes correlation epoch: %v", err)
+	}
+	ackFingerprintGateItem(t, ctx, database, k8sClaim.workItemID, at)
 
 	// Record valid AWS runtime drift ARN snapshot with fresh audit clock.
 	awsClaim := claimFingerprintGateItem(t, ctx, database, prefix+"-aws", scopeID, genID, reducer.DomainAWSCloudRuntimeDrift, at)

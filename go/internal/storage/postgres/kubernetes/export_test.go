@@ -11,4 +11,5 @@ const (
 
 	ActiveAWSResourcesByTargetKeySQLForTest = activeAWSResourcesByTargetKeySQL
 	ActiveDNSRecordsByNameOrAliasSQLForTest = activeDNSRecordsByNameOrAliasSQL
+	ActiveAWSLoadBalancersByHostSQLForTest  = activeAWSLoadBalancersByHostSQL
 )

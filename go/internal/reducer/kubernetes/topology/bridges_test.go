@@ -27,6 +27,7 @@ type fakeLookup struct {
 	instances []WorkloadInstanceCandidate
 	err       error
 	awsKeys   []string
+	lbHosts   []string
 	repoReads int
 }
 
@@ -44,6 +45,33 @@ func (f *fakeLookup) LookupAWSResources(_ context.Context, keys, _ []string) ([]
 	for _, env := range f.aws {
 		for _, key := range envelopeKeys(env) {
 			if _, ok := asked[key]; ok {
+				out = append(out, env)
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+// LookupAWSLoadBalancers mirrors the store: ELBv2 and classic ELB facts with
+// an anchor equal to an asked host once both sides are folded by
+// k8sstore.NormalizeLoadBalancerHost.
+func (f *fakeLookup) LookupAWSLoadBalancers(_ context.Context, hosts []string) ([]facts.Envelope, error) {
+	f.lbHosts = hosts
+	if f.err != nil {
+		return nil, f.err
+	}
+	asked := map[string]struct{}{}
+	for _, host := range hosts {
+		asked[k8sstore.NormalizeLoadBalancerHost(host)] = struct{}{}
+	}
+	var out []facts.Envelope
+	for _, env := range f.aws {
+		if kind := rowString(env.Payload, "resource_type"); kind != awsELBv2 && kind != awsELB {
+			continue
+		}
+		for _, anchor := range rowStrings(env.Payload, "correlation_anchors") {
+			if _, ok := asked[k8sstore.NormalizeLoadBalancerHost(anchor)]; ok {
 				out = append(out, env)
 				break
 			}
@@ -201,6 +229,36 @@ func TestLoadBalancerBridgeNormalizesHostnamesAndFailsClosedOnTwoBalancers(t *te
 	)
 	if got.Skipped[skipAmbiguous] != 1 {
 		t.Errorf("skipped = %v, want the two-balancer hostname ambiguous", got.Skipped)
+	}
+}
+
+// TestLoadBalancerBridgeMatchesMixedCaseAWSDNSName is the #12231 regression:
+// the ELB scanners store the case-preserving AWS DNSName as a correlation
+// anchor, while Kubernetes reports lowercase hosts, sometimes with Route 53's
+// dualstack. prefix and a trailing dot. Every form must reach the one ALB.
+func TestLoadBalancerBridgeMatchesMixedCaseAWSDNSName(t *testing.T) {
+	t.Parallel()
+	albARN := "arn:aws:elasticloadbalancing:us-east-1:111111111111:loadbalancer/app/MyApp-ALB/12345"
+	clbARN := "arn:aws:elasticloadbalancing:us-east-1:111111111111:loadbalancer/Legacy-CLB"
+	lookup := &fakeLookup{aws: []facts.Envelope{
+		awsResource(testAccount, testRegion, awsELBv2, albARN, albARN, albARN, "MyApp-ALB", "MyApp-ALB-12345.us-east-1.elb.amazonaws.com"),
+		awsResource(testAccount, testRegion, awsELB, clbARN, clbARN, clbARN, "Legacy-CLB", "Legacy-CLB-678.us-east-1.elb.amazonaws.com"),
+	}}
+	got := resolve(t, lookup, snapshotWith(map[string][]map[string]any{
+		ingressLabel: {
+			{"uid": "ing-dualstack", "cluster_id": "c1", "load_balancer_hostnames": []string{"dualstack.myapp-alb-12345.us-east-1.elb.amazonaws.com."}},
+			{"uid": "ing-lower", "cluster_id": "c1", "load_balancer_hostnames": []string{"myapp-alb-12345.us-east-1.elb.amazonaws.com"}},
+		},
+		serviceLabel: {{"uid": "svc-clb", "cluster_id": "c1", "load_balancer_hostnames": []string{"legacy-clb-678.us-east-1.elb.amazonaws.com."}}},
+	}))
+	alb, clb := uidOf(testAccount, testRegion, awsELBv2, albARN), uidOf(testAccount, testRegion, awsELB, clbARN)
+	assertBridges(t, got,
+		wantBridge{relExposedVia, "ing-dualstack", alb, resolutionLoadBalancerHost},
+		wantBridge{relExposedVia, "ing-lower", alb, resolutionLoadBalancerHost},
+		wantBridge{relExposedVia, "svc-clb", clb, resolutionLoadBalancerHost},
+	)
+	if key := rowString(got.Rows[0], "match_key"); key != "myapp-alb-12345.us-east-1.elb.amazonaws.com" {
+		t.Errorf("match_key = %q, want the normalized host", key)
 	}
 }
 

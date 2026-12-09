@@ -84,6 +84,12 @@ type builder struct {
 	relationships []relationship
 	pvByName      map[string][]pvInfo
 	quarantined   []factdecode.QuarantinedFact
+
+	// Latest-observation trackers for the facts that are not node rows;
+	// finish folds them into workloads, namespaceEnvs, and pvByName.
+	workloadSeen  map[string]keyedWorkload
+	namespaceSeen map[nsName]keyedNamespaceEnv
+	pvSeen        map[string]pvRecord
 }
 
 type nodeRow struct {
@@ -106,6 +112,10 @@ func Build(envelopes []facts.Envelope) (Snapshot, error) {
 		routes:    map[string]routeRefs{},
 		targets:   map[string]nsName{},
 		pvByName:  map[string][]pvInfo{},
+
+		workloadSeen:  map[string]keyedWorkload{},
+		namespaceSeen: map[nsName]keyedNamespaceEnv{},
+		pvSeen:        map[string]pvRecord{},
 	}
 	for _, env := range envelopes {
 		if env.IsTombstone {
@@ -121,6 +131,7 @@ func Build(envelopes []facts.Envelope) (Snapshot, error) {
 			}
 		}
 	}
+	b.finish()
 	b.fillPVCVolumes()
 	return b.snapshot(), nil
 }
@@ -164,7 +175,11 @@ func (b *builder) addPodTemplate(env facts.Envelope) error {
 	if uid == "" {
 		return nil
 	}
-	b.workloads[uid] = workloadRefs{
+	key := orderKey(env)
+	if prior, ok := b.workloadSeen[uid]; ok && prior.orderKey >= key {
+		return nil
+	}
+	b.workloadSeen[uid] = keyedWorkload{orderKey: key, refs: workloadRefs{
 		cluster:    deref(p.ClusterID),
 		namespace:  deref(p.Namespace),
 		nodeName:   deref(p.NodeName),
@@ -172,7 +187,7 @@ func (b *builder) addPodTemplate(env facts.Envelope) error {
 		pvcRefs:    sortedUnique(p.PVCRefs),
 		name:       deref(p.Name),
 		argo:       argoAppRefFrom(p.Annotations, p.Labels),
-	}
+	}}
 	return nil
 }
 
@@ -195,13 +210,13 @@ func (b *builder) addIngress(env facts.Envelope) error {
 	if err != nil {
 		return err
 	}
-	uid := b.putNode(env, ingressLabel, common{ing.ObjectID, ing.ClusterID, ing.Namespace, ing.Name, ing.UID}, map[string]any{
+	uid, kept := b.putNode(env, ingressLabel, common{ing.ObjectID, ing.ClusterID, ing.Namespace, ing.Name, ing.UID}, map[string]any{
 		"ingress_class":           optional(ing.IngressClass),
 		"hostnames":               sortedUnique(ing.Hostnames),
 		"load_balancer_hostnames": sortedUnique(ing.LoadBalancerIngresses),
 		"tls_secret_names":        sortedUnique(ing.TLSSecretNames),
 	})
-	if uid == "" {
+	if !kept {
 		return nil
 	}
 	namespace := deref(ing.Namespace)
@@ -220,14 +235,14 @@ func (b *builder) addGatewayRoute(env facts.Envelope) error {
 	if err != nil {
 		return err
 	}
-	uid := b.putNode(env, gatewayRouteLabel, common{r.ObjectID, r.ClusterID, r.Namespace, r.Name, r.UID}, map[string]any{
+	uid, kept := b.putNode(env, gatewayRouteLabel, common{r.ObjectID, r.ClusterID, r.Namespace, r.Name, r.UID}, map[string]any{
 		"route_kind":              optional(r.RouteKind),
 		"gateway_class_name":      optional(r.GatewayClassName),
 		"hostnames":               sortedUnique(r.Hostnames),
 		"load_balancer_hostnames": sortedUnique(r.LoadBalancerIngresses),
 		"tls_secret_names":        sortedUnique(r.TLSSecretNames),
 	})
-	if uid == "" {
+	if !kept {
 		return nil
 	}
 	namespace := deref(r.Namespace)
@@ -287,17 +302,6 @@ func (b *builder) addPVC(env facts.Envelope) error {
 	return nil
 }
 
-func (b *builder) addPV(env facts.Envelope) error {
-	pv, err := schemadecode.DecodeKubernetesLivePersistentVolume(env)
-	if err != nil {
-		return err
-	}
-	if name := deref(pv.Name); name != "" {
-		b.pvByName[name] = append(b.pvByName[name], pvInfo{deref(pv.CSIDriver), deref(pv.CSIVolumeHandle)})
-	}
-	return nil
-}
-
 func (b *builder) addSecret(env facts.Envelope) error {
 	sec, err := schemadecode.DecodeKubernetesLiveSecretMetadata(env)
 	if err != nil {
@@ -321,7 +325,7 @@ func (b *builder) addExternalSecret(env facts.Envelope) error {
 	for _, ref := range es.RemoteRefs {
 		remoteKeys = append(remoteKeys, deref(ref.RemoteKey))
 	}
-	uid := b.putNode(env, externalSecretLabel, common{es.ObjectID, es.ClusterID, es.Namespace, es.Name, es.UID}, map[string]any{
+	uid, kept := b.putNode(env, externalSecretLabel, common{es.ObjectID, es.ClusterID, es.Namespace, es.Name, es.UID}, map[string]any{
 		"source_kind":        optional(es.SourceKind),
 		"provider":           optional(es.Provider),
 		"store_name":         optional(es.StoreName),
@@ -329,8 +333,13 @@ func (b *builder) addExternalSecret(env facts.Envelope) error {
 		"target_secret_name": optional(es.TargetSecretName),
 		"remote_keys":        sortedUnique(remoteKeys),
 	})
-	if target := deref(es.TargetSecretName); uid != "" && target != "" {
+	if !kept {
+		return nil
+	}
+	if target := deref(es.TargetSecretName); target != "" {
 		b.targets[uid] = nsName{deref(es.Namespace), target}
+	} else {
+		delete(b.targets, uid)
 	}
 	return nil
 }
@@ -340,7 +349,7 @@ func (b *builder) addGitOpsApplication(env facts.Envelope) error {
 	if err != nil {
 		return err
 	}
-	uid := b.putNode(env, gitOpsApplicationLabel, common{app.ObjectID, app.ClusterID, app.Namespace, app.Name, app.UID}, map[string]any{
+	uid, kept := b.putNode(env, gitOpsApplicationLabel, common{app.ObjectID, app.ClusterID, app.Namespace, app.Name, app.UID}, map[string]any{
 		"controller_kind": optional(app.ControllerKind),
 		// Fail closed: a URL that may still carry a credential is dropped.
 		"repo_url":              optionalString(objects.StripURLCredentials(deref(app.RepoURL))),
@@ -352,8 +361,13 @@ func (b *builder) addGitOpsApplication(env facts.Envelope) error {
 		"sync_status":           optional(app.SyncStatus),
 		"health_status":         optional(app.HealthStatus),
 	})
-	if uid != "" && isArgoApplicationGVR(deref(app.GroupVersionResource)) {
+	if !kept {
+		return nil
+	}
+	if isArgoApplicationGVR(deref(app.GroupVersionResource)) {
 		b.argoApps[uid] = struct{}{}
+	} else {
+		delete(b.argoApps, uid)
 	}
 	return nil
 }
@@ -371,57 +385,11 @@ func (b *builder) addRelationship(env facts.Envelope) error {
 	return nil
 }
 
-// fillPVCVolumes copies the CSI driver and volume handle of the bound
-// PersistentVolume onto each claim. A PV name claimed by two facts is
-// ambiguous, so the claim keeps nil CSI fields.
-func (b *builder) fillPVCVolumes() {
-	for uid, entry := range b.nodes[pvcLabel] {
-		volume, _ := entry.row["volume_name"].(string)
-		pvs := b.pvByName[volume]
-		entry.row["csi_driver"], entry.row["csi_volume_handle"] = nil, nil
-		if len(pvs) == 1 {
-			entry.row["csi_driver"] = optionalString(pvs[0].driver)
-			entry.row["csi_volume_handle"] = optionalString(pvs[0].handle)
-		}
-		b.nodes[pvcLabel][uid] = entry
-	}
-}
-
 // common is the identity every topology node row carries.
 type common struct {
 	objectID                 string
 	cluster, namespace, name *string
 	objectUID                *string
-}
-
-// putNode records one node row and returns its uid, or "" for a blank
-// object_id. Two facts for one uid keep the latest observation, with the fact
-// id as the tie-break, so the result never depends on load order.
-func (b *builder) putNode(env facts.Envelope, label string, c common, extra map[string]any) string {
-	uid := strings.TrimSpace(c.objectID)
-	if uid == "" {
-		return ""
-	}
-	row := map[string]any{
-		"uid":            uid,
-		"cluster_id":     deref(c.cluster),
-		"namespace":      deref(c.namespace),
-		"name":           deref(c.name),
-		"object_uid":     optional(c.objectUID),
-		"source_fact_id": env.FactID,
-	}
-	for key, value := range extra {
-		row[key] = value
-	}
-	orderKey := env.ObservedAt.UTC().Format("2006-01-02T15:04:05.000000000Z") + "\x00" + env.FactID
-	if b.nodes[label] == nil {
-		b.nodes[label] = map[string]nodeRow{}
-	}
-	if prior, ok := b.nodes[label][uid]; ok && prior.orderKey >= orderKey {
-		return uid
-	}
-	b.nodes[label][uid] = nodeRow{row: row, orderKey: orderKey}
-	return uid
 }
 
 func (b *builder) snapshot() Snapshot {

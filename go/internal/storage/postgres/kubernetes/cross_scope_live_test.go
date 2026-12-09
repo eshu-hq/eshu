@@ -81,18 +81,30 @@ VALUES ('aws-g1', 'aws:active', 'sync', $1, $1, 'superseded', '{}'::jsonb),
        ('aws-old-g2', 'aws:old', 'sync', $1, $1, 'pending', '{}'::jsonb)`, now)
 
 	seedAWSResourceFact(ctx, t, db, "f-ec2", "aws:active", "aws-g2",
-		`{"resource_type":"ec2_instance","resource_id":"i-0abc","arn":"arn:aws:ec2:us-east-1:111111111111:instance/i-0abc"}`, false, now)
+		`{"resource_type":"aws_ec2_instance","resource_id":"i-0abc","arn":"arn:aws:ec2:us-east-1:111111111111:instance/i-0abc"}`, false, now)
 	seedAWSResourceFact(ctx, t, db, "f-lb", "aws:active", "aws-g2",
-		`{"resource_type":"elbv2_load_balancer","resource_id":"arn:lb","correlation_anchors":["arn:lb","web","web-1.elb.amazonaws.com"]}`, false, now)
+		`{"resource_type":"aws_elbv2_load_balancer","resource_id":"arn:lb","correlation_anchors":["arn:lb","web","web-1.elb.amazonaws.com"]}`, false, now)
+	// The ELB scanners keep the AWS DNSName's case.
+	seedAWSResourceFact(ctx, t, db, "f-lb-mixed", "aws:active", "aws-g2",
+		`{"resource_type":"aws_elbv2_load_balancer","resource_id":"arn:alb","correlation_anchors":["arn:alb","MyApp-ALB","MyApp-ALB-12345.us-east-1.elb.amazonaws.com"]}`, false, now)
+	seedAWSResourceFact(ctx, t, db, "f-clb-mixed", "aws:active", "aws-g2",
+		`{"resource_type":"aws_elb_load_balancer","resource_id":"arn:clb","correlation_anchors":["arn:clb","Legacy-CLB-678.us-east-1.elb.amazonaws.com"]}`, false, now)
+	seedAWSResourceFact(ctx, t, db, "f-lb-stale-gen", "aws:active", "aws-g1",
+		`{"resource_type":"aws_elbv2_load_balancer","resource_id":"arn:alb","correlation_anchors":["MyApp-ALB-12345.us-east-1.elb.amazonaws.com"]}`, false, now)
+	seedAWSResourceFact(ctx, t, db, "f-lb-tomb", "aws:active", "aws-g2",
+		`{"resource_type":"aws_elbv2_load_balancer","resource_id":"arn:gone","correlation_anchors":["MyApp-ALB-12345.us-east-1.elb.amazonaws.com"]}`, true, now)
+	// Same DNS-shaped anchor on a non-balancer type must not match.
+	seedAWSResourceFact(ctx, t, db, "f-not-lb", "aws:active", "aws-g2",
+		`{"resource_type":"aws_ec2_instance","resource_id":"i-0lb","correlation_anchors":["MyApp-ALB-12345.us-east-1.elb.amazonaws.com"]}`, false, now)
 	seedAWSResourceFact(ctx, t, db, "f-ec2-stale-gen", "aws:active", "aws-g1",
-		`{"resource_type":"ec2_instance","resource_id":"i-0abc"}`, false, now)
+		`{"resource_type":"aws_ec2_instance","resource_id":"i-0abc"}`, false, now)
 	seedAWSResourceFact(ctx, t, db, "f-ec2-tomb", "aws:active", "aws-g2",
-		`{"resource_type":"ec2_instance","resource_id":"i-0dead"}`, true, now)
+		`{"resource_type":"aws_ec2_instance","resource_id":"i-0dead"}`, true, now)
 	seedAWSResourceFact(ctx, t, db, "f-ec2-pending", "aws:old", "aws-old-g2",
-		`{"resource_type":"ec2_instance","resource_id":"i-0abc"}`, false, now)
+		`{"resource_type":"aws_ec2_instance","resource_id":"i-0abc"}`, false, now)
 
 	store := pgkubernetes.NewCrossScopeStore(postgres.SQLDB{DB: db})
-	got, err := store.LookupAWSResources(ctx, []string{"i-0abc", "i-0dead", "web-1.elb.amazonaws.com"}, []string{"ec2_instance"})
+	got, err := store.LookupAWSResources(ctx, []string{"i-0abc", "i-0dead", "web-1.elb.amazonaws.com"}, []string{"aws_ec2_instance"})
 	if err != nil {
 		t.Fatalf("LookupAWSResources: %v", err)
 	}
@@ -103,22 +115,74 @@ VALUES ('aws-g1', 'aws:active', 'sync', $1, $1, 'superseded', '{}'::jsonb),
 	if !slices.Equal(ids, []string{"f-ec2"}) {
 		t.Fatalf("ec2 lookup = %v, want [f-ec2]: stale, tombstoned, pending, and other-type facts must not match", ids)
 	}
-	got, err = store.LookupAWSResources(ctx, []string{"web-1.elb.amazonaws.com"}, []string{"elbv2_load_balancer"})
+	got, err = store.LookupAWSResources(ctx, []string{"web-1.elb.amazonaws.com"}, []string{"aws_elbv2_load_balancer"})
 	if err != nil || len(got) != 1 || got[0].FactID != "f-lb" {
 		t.Fatalf("lb anchor lookup = %v err=%v, want [f-lb]", got, err)
+	}
+	// #12231: the exact-key lookup is case-sensitive, so the load balancer
+	// lookup folds both sides. Lowercase, dualstack., and trailing-dot
+	// Kubernetes hosts all reach the mixed-case ALB and CLB, and only on the
+	// active generation, untombstoned, of a balancer type.
+	got, err = store.LookupAWSLoadBalancers(ctx, []string{
+		"dualstack.myapp-alb-12345.us-east-1.elb.amazonaws.com.",
+		"legacy-clb-678.us-east-1.elb.amazonaws.com",
+		"Web-1.ELB.amazonaws.com.",
+	})
+	if err != nil {
+		t.Fatalf("LookupAWSLoadBalancers: %v", err)
+	}
+	ids = ids[:0]
+	for _, env := range got {
+		ids = append(ids, env.FactID)
+	}
+	slices.Sort(ids)
+	if !slices.Equal(ids, []string{"f-clb-mixed", "f-lb", "f-lb-mixed"}) {
+		t.Fatalf("load balancer lookup = %v, want [f-clb-mixed f-lb f-lb-mixed]", ids)
+	}
+	// The SQL pre-filter must fold anchors exactly like the Go normalizer, or
+	// it could drop a balancer the Go check would keep.
+	for _, raw := range []string{
+		"MyApp-ALB-12345.us-east-1.elb.amazonaws.com", "dualstack.X.elb.amazonaws.com.", " Mixed.Example. ",
+		"\tTab.elb.amazonaws.com\n", "DUALSTACK.dualstack.y.", "a..", "",
+	} {
+		var folded string
+		if err := db.QueryRowContext(ctx, `SELECT regexp_replace(
+                regexp_replace(lower(regexp_replace($1::text, '^\s+|\s+$', '', 'g')), '\.$', ''),
+                '^dualstack\.', '')`, raw).Scan(&folded); err != nil {
+			t.Fatalf("fold %q: %v", raw, err)
+		}
+		if want := pgkubernetes.NormalizeLoadBalancerHost(raw); folded != want {
+			t.Errorf("SQL fold(%q) = %q, Go NormalizeLoadBalancerHost = %q", raw, folded, want)
+		}
+	}
+	if !strings.Contains(pgkubernetes.ActiveAWSLoadBalancersByHostSQLForTest, `regexp_replace(
+                regexp_replace(lower(regexp_replace(anchor.value, '^\s+|\s+$', '', 'g')), '\.$', ''),
+                '^dualstack\.', '')`) {
+		t.Fatal("parity check does not fold anchors the way the shipped lookup does")
 	}
 	// A realistic population: at five rows any btree on fact_kind is cheaper
 	// than the GIN probe, which says nothing about the production plan.
 	mustExecK8sSQL(ctx, t, db, "bulk aws_resource facts", `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 SELECT 'f-bulk-' || i, 'aws:active', 'aws-g2', 'aws_resource', 'bulk-' || i, 'aws', 'bulk-' || i, $1, $1,
-       jsonb_build_object('resource_type', 'ec2_instance', 'resource_id', 'i-bulk-' || i,
+       jsonb_build_object('resource_type', 'aws_ec2_instance', 'resource_id', 'i-bulk-' || i,
                           'arn', 'arn:aws:ec2:us-east-1:111111111111:instance/i-bulk-' || i)
 FROM generate_series(1, 20000) AS i`, now)
 	mustExecK8sSQL(ctx, t, db, "analyze fact_records", "ANALYZE fact_records")
 	plan := explainUses(ctx, t, db, pgkubernetes.ActiveAWSResourcesByTargetKeySQLForTest,
 		"fact_records_aws_resource_target_keys_v1_idx", "{i-0abc}", "{ec2_instance}")
 	t.Logf("aws plan:\n%s", plan)
+	plan = explainUses(ctx, t, db, pgkubernetes.ActiveAWSLoadBalancersByHostSQLForTest,
+		"fact_records_scope_generation_idx", "{myapp-alb-12345.us-east-1.elb.amazonaws.com}")
+	t.Logf("aws load balancer plan:\n%s", plan)
+	// Measured, not gated: the scope-first read walks every active
+	// aws_resource row of a scope, here the 20,000-row bulk seed.
+	started := time.Now()
+	got, err = store.LookupAWSLoadBalancers(ctx, []string{"myapp-alb-12345.us-east-1.elb.amazonaws.com"})
+	if err != nil || len(got) != 1 {
+		t.Fatalf("bulk load balancer lookup = %v err=%v, want the one ALB", got, err)
+	}
+	t.Logf("aws load balancer lookup over 20,000 active aws_resource rows: %s", time.Since(started))
 
 	seedClusterScope(ctx, t, db, "dns:active", "dns-g1", "dns-g1", now)
 	seedDNSRecord(ctx, t, db, "rec-a", "dns:active", "dns-g1", "app.example.com", "A", "", []string{"10.0.0.1"})

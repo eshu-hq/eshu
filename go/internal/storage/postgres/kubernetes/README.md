@@ -25,10 +25,17 @@ It also holds `CrossScopeStore`, the read-only cross-scope lookup the
 - `CrossScopeStore` / `NewCrossScopeStore` — read-only lookups over other
   scopes' active generations: `LookupAWSResources` (aws_resource facts by
   target key through the `eshu_aws_resource_target_keys_v1` GIN expression
-  index, filtered by resource type) and `LookupDNSRecords`
+  index, filtered by resource type), `LookupAWSLoadBalancers` (ELBv2 and
+  classic ELB facts whose correlation anchor equals a hostname once both
+  sides are folded by `NormalizeLoadBalancerHost`; the ELB scanners keep the
+  AWS DNSName's case and the GIN index is case-sensitive, so this read walks
+  active scopes' `aws_resource` rows through `fact_records_scope_generation_idx`,
+  with the Go fold as the final check), and `LookupDNSRecords`
   (`dns_records_current` by normalized name or alias target, A/AAAA/CNAME).
 - `DNSRecordCandidate` — one DNS record row; `NormalizeHostname` matches
-  `clouddns.NormalizeDNSName`.
+  `clouddns.NormalizeDNSName`; `NormalizeLoadBalancerHost` is
+  `NormalizeHostname` without the `dualstack.` prefix, and the load balancer
+  SQL folds anchors the same way (live parity check).
 
 ## Write Order
 

@@ -76,6 +76,56 @@ WHERE COALESCE(fact.payload->>'resource_type', '') = ANY($2::text[])
 ORDER BY fact.scope_id ASC, fact.observed_at ASC, fact.fact_id ASC
 `
 
+// activeAWSLoadBalancersByHostSQL loads active, non-tombstoned ELBv2 and
+// classic ELB aws_resource facts one of whose correlation anchors, folded the
+// way NormalizeLoadBalancerHost folds a hostname (trimmed, lowercased,
+// trailing dot and dualstack. prefix dropped), is in $1. The ELB scanners
+// store the case-preserving AWS DNSName as an anchor, and the target-key GIN
+// index is case-sensitive, so this read cannot use it: it walks the active
+// generations' aws_resource rows through fact_records_scope_generation_idx,
+// the same scope-first shape as the Cloudflare origin and cloud DNS account
+// loaders. The result is bounded by the matching balancers, not by the fleet.
+const activeAWSLoadBalancersByHostSQL = `
+SELECT
+    fact.fact_id,
+    fact.scope_id,
+    fact.generation_id,
+    fact.fact_kind,
+    fact.stable_fact_key,
+    fact.schema_version,
+    fact.collector_kind,
+    fact.fencing_token,
+    fact.source_confidence,
+    fact.source_system,
+    fact.source_fact_key,
+    COALESCE(fact.source_uri, '') AS source_uri,
+    COALESCE(fact.source_record_id, '') AS source_record_id,
+    fact.observed_at,
+    fact.is_tombstone,
+    fact.payload
+FROM ingestion_scopes AS s
+INNER JOIN scope_generations AS g
+    ON g.scope_id = s.scope_id
+   AND g.generation_id = s.active_generation_id
+   AND g.status = 'active'
+INNER JOIN fact_records AS fact
+    ON fact.scope_id = s.scope_id
+   AND fact.generation_id = s.active_generation_id
+   AND fact.fact_kind = 'aws_resource'
+   AND fact.is_tombstone = FALSE
+WHERE s.status = 'active'
+  AND COALESCE(fact.payload->>'resource_type', '') IN ('aws_elbv2_load_balancer', 'aws_elb_load_balancer')
+  AND jsonb_typeof(fact.payload->'correlation_anchors') = 'array'
+  AND EXISTS (
+      SELECT 1
+      FROM jsonb_array_elements_text(fact.payload->'correlation_anchors') AS anchor(value)
+      WHERE regexp_replace(
+                regexp_replace(lower(regexp_replace(anchor.value, '^\s+|\s+$', '', 'g')), '\.$', ''),
+                '^dualstack\.', '') = ANY($1::text[])
+  )
+ORDER BY fact.scope_id ASC, fact.observed_at ASC, fact.fact_id ASC
+`
+
 // activeDNSRecordsByNameOrAliasSQL loads active-generation DNS records of the
 // record types in $3 whose normalized name is in $1 (dns_records_current
 // keyset index) or whose normalized alias target is in $2 (the expression
@@ -174,6 +224,66 @@ func (s *CrossScopeStore) LookupAWSResources(ctx context.Context, keys, resource
 	return out, nil
 }
 
+// LookupAWSLoadBalancers returns every active ELBv2 or classic ELB
+// aws_resource fact one of whose correlation anchors normalizes, through
+// NormalizeLoadBalancerHost, to one of hosts. Hosts are normalized here, so a
+// mixed-case AWS DNSName matches a lowercase, dualstack., or trailing-dot
+// Kubernetes hostname. The SQL pre-filter folds the same way; the Go check
+// below is the authority for each returned row. It returns nothing without a
+// query when hosts is empty.
+func (s *CrossScopeStore) LookupAWSLoadBalancers(ctx context.Context, hosts []string) ([]facts.Envelope, error) {
+	normalized := make([]string, 0, len(hosts))
+	for _, host := range hosts {
+		normalized = append(normalized, NormalizeLoadBalancerHost(host))
+	}
+	normalized = cleanKeys(normalized)
+	if len(normalized) == 0 {
+		return nil, nil
+	}
+	if s == nil || s.DB == nil {
+		return nil, fmt.Errorf("kubernetes cross-scope store database is required")
+	}
+	rows, err := s.DB.QueryContext(ctx, activeAWSLoadBalancersByHostSQL, array.StringArray(normalized))
+	if err != nil {
+		return nil, fmt.Errorf("load kubernetes bridge aws load balancers: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	wanted := make(map[string]struct{}, len(normalized))
+	for _, host := range normalized {
+		wanted[host] = struct{}{}
+	}
+	var out []facts.Envelope
+	for rows.Next() {
+		env, scanErr := backfill.ScanFactEnvelope(rows)
+		if scanErr != nil {
+			return nil, fmt.Errorf("scan kubernetes bridge aws load balancer: %w", scanErr)
+		}
+		if anchorsMatchHost(env.Payload, wanted) {
+			out = append(out, env)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate kubernetes bridge aws load balancers: %w", err)
+	}
+	return out, nil
+}
+
+// anchorsMatchHost reports whether any correlation anchor of payload
+// normalizes to one of wanted.
+func anchorsMatchHost(payload map[string]any, wanted map[string]struct{}) bool {
+	anchors, _ := payload["correlation_anchors"].([]any)
+	for _, anchor := range anchors {
+		text, ok := anchor.(string)
+		if !ok {
+			continue
+		}
+		if _, hit := wanted[NormalizeLoadBalancerHost(text)]; hit {
+			return true
+		}
+	}
+	return false
+}
+
 // LookupDNSRecords returns every active-generation DNS record of one of
 // recordTypes whose normalized name is in names or whose normalized alias
 // target is in aliasTargets. Callers pass names already normalized.
@@ -233,4 +343,15 @@ func cleanKeys(values []string) []string {
 // It equals clouddns.NormalizeDNSName; a parity test holds them together.
 func NormalizeHostname(name string) string {
 	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(name)), ".")
+}
+
+// dualstackHostPrefix is the prefix Route 53 alias targets carry for an ELB.
+const dualstackHostPrefix = "dualstack."
+
+// NormalizeLoadBalancerHost folds a load balancer hostname to the form the
+// bridges compare: NormalizeHostname, then without the dualstack. prefix.
+// activeAWSLoadBalancersByHostSQL folds anchors the same way; a parity test
+// holds them together.
+func NormalizeLoadBalancerHost(host string) string {
+	return strings.TrimPrefix(NormalizeHostname(host), dualstackHostPrefix)
 }

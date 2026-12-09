@@ -96,7 +96,8 @@ func resolveHostnamePath(obj *exposer, host string, records []k8sstore.DNSRecord
 	}
 	byType := map[string][]k8sstore.DNSRecordCandidate{}
 	for _, record := range records {
-		byType[record.RecordType] = append(byType[record.RecordType], record)
+		recordType := strings.ToUpper(record.RecordType)
+		byType[recordType] = append(byType[recordType], record)
 	}
 	for _, recordType := range sortedKeys(byType) {
 		var kept []k8sstore.DNSRecordCandidate

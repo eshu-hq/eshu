@@ -200,6 +200,11 @@ tests:
     class: verified_scheduled
     reason: "#12230: postgres-scheduled kubernetes_objects group; proves migration 466 kubernetes_live_objects_current fencing-guarded upsert, partial-never-prunes and complete-prunes, superseded and watermark-bounded late-retry safety, tombstones, ON DELETE CASCADE, concurrent same-cluster writers under the cluster advisory lock, and indexed browse, label, image, and prune EXPLAIN (ANALYZE, BUFFERS) plans on live PostgreSQL 18"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/kubernetes/cross_scope_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12231: postgres-scheduled kubernetes_objects group; proves the live Kubernetes topology bridge CrossScopeStore reads only active-generation, non-tombstoned aws_resource facts and dns_records_current rows of the requested types, matches load balancers by case-folded DNS name, and keeps the aws_resource target-key GIN and DNS name/alias index plans on live PostgreSQL 18"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/cloudflare/store_live_test.go
     tag: ~
     class: verified_scheduled

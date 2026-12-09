@@ -20,7 +20,11 @@
 // candidates skip as unresolved and more than one as ambiguous.
 //
 // [Build] is pure. It decodes facts through the schemadecode seam, keeps the
-// latest observation per uid, and resolves edges two ways. Collector
+// latest observation per object (later observed_at, then fact id) for node
+// rows and for every per-object reference set (ingress and route backends,
+// ExternalSecret targets, Argo applications, pod templates, namespace
+// environments, PersistentVolumes), so the snapshot never depends on load
+// order, and resolves edges two ways. Collector
 // relationship facts (owner_reference, selector_match, ingress_to_service)
 // need both endpoints observed in the same generation. Name references
 // (nodeName, pvc and secret refs, ingress and route backends, TLS secret

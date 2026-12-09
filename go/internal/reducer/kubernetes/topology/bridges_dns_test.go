@@ -114,3 +114,35 @@ func TestDNSWildcardHostsAreNeverExpanded(t *testing.T) {
 	}, ingressRow("ing-1", []string{"*.example.com"}, nil))
 	assertBridges(t, got)
 }
+
+func TestDNSLBTargetUpgradeAlsoMovesTheMatchKey(t *testing.T) {
+	t.Parallel()
+	// Path (a) records the pair first under the hostname; path (b) then
+	// upgrades the method, and the provenance key must follow it.
+	got := dnsBridges(t, []k8sstore.DNSRecordCandidate{
+		dnsRecord("r-a", "api.example.com", "A", "dualstack."+lbHost+"."),
+	}, ingressRow("ing-1", []string{"api.example.com"}, []string{lbHost}))
+	assertBridges(t, got, wantBridge{relExposedVia, "ing-1", "r-a", resolutionDNSRecordLBTarget})
+	if key := rowString(got.Rows[0], "match_key"); key != lbHost {
+		t.Errorf("match_key = %q, want the load balancer target %q", key, lbHost)
+	}
+}
+
+func TestDNSRecordTypeCaseDoesNotSplitAnAmbiguousGroup(t *testing.T) {
+	t.Parallel()
+	// The allow-list admits "a" and "A" alike; grouping must too, so two
+	// address records under one name stay one ambiguous (name, type) group.
+	got := dnsBridges(t, []k8sstore.DNSRecordCandidate{
+		dnsRecord("r-lower", "app.example.com", "a", "", "203.0.113.10"),
+		dnsRecord("r-upper", "app.example.com", "A", "", "10.0.0.10"),
+	}, ingressRow("ing-1", []string{"app.example.com"}, nil))
+	assertBridges(t, got)
+	if got.Skipped[skipAmbiguous] != 1 {
+		t.Errorf("skipped = %v, want one ambiguous A group", got.Skipped)
+	}
+	// Positive control: one record, lowercase type, still binds.
+	got = dnsBridges(t, []k8sstore.DNSRecordCandidate{
+		dnsRecord("r-lower", "app.example.com", "a", "", "203.0.113.10"),
+	}, ingressRow("ing-1", []string{"app.example.com"}, nil))
+	assertBridges(t, got, wantBridge{relExposedVia, "ing-1", "r-lower", resolutionDNSRecordHostname})
+}

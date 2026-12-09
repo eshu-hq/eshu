@@ -8,8 +8,10 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	k8sstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
 )
 
 // AWS resource types the bridges target.
@@ -27,8 +29,10 @@ const (
 	dualstackHostPrefix = "dualstack."
 )
 
+// bridgeAWSResourceTypes are the types matched by exact key. Load balancers
+// are matched by normalized DNS name through LookupAWSLoadBalancers instead.
 var bridgeAWSResourceTypes = []string{
-	awsEC2Instance, awsEBSVolume, awsEFSFileSystem, awsELBv2, awsELB, awsSecretsManager, awsSSMParameter,
+	awsEC2Instance, awsEBSVolume, awsEFSFileSystem, awsSecretsManager, awsSSMParameter,
 }
 
 // awsCandidate is one active AWS resource a bridge may target.
@@ -79,49 +83,44 @@ func distinctUIDs(candidates []awsCandidate) []awsCandidate {
 	return out
 }
 
-// normalizeLBHost lowercases, trims the trailing dot, and drops the
-// dualstack. prefix Route 53 alias targets carry.
-func normalizeLBHost(host string) string {
-	host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
-	return strings.TrimPrefix(host, dualstackHostPrefix)
-}
+// normalizeLBHost is the one load balancer hostname fold the store's SQL
+// pre-filter also applies.
+var normalizeLBHost = k8sstore.NormalizeLoadBalancerHost
 
 func resolveAWSBridges(ctx context.Context, lookup CrossScopeLookup, snapshot Snapshot, set *bridgeSet) error {
-	keys := awsLookupKeys(snapshot)
-	if len(keys) == 0 {
+	keys, hosts := awsLookupKeys(snapshot), lbLookupHosts(snapshot)
+	if len(keys) == 0 && len(hosts) == 0 {
 		return nil
 	}
-	envelopes, err := lookup.LookupAWSResources(ctx, keys, bridgeAWSResourceTypes)
-	if err != nil {
-		return lookupError("aws resources", err)
-	}
 	ix := awsIndex{byKey: map[string][]awsCandidate{}, byLBHost: map[string][]awsCandidate{}}
-	for _, env := range envelopes {
-		resource, err := schemadecode.DecodeAWSResource(env)
+	if len(keys) > 0 {
+		envelopes, err := lookup.LookupAWSResources(ctx, keys, bridgeAWSResourceTypes)
 		if err != nil {
-			// A malformed target fact is owned by the AWS domain, which
-			// quarantines it; it is simply not a candidate here.
-			continue
+			return lookupError("aws resources", err)
 		}
-		arn := strings.TrimSpace(deref(resource.ARN))
-		resourceID := strings.TrimSpace(resource.ResourceID)
-		if resourceID == "" {
-			resourceID = arn
+		for _, env := range envelopes {
+			if c, resourceKeys, ok := decodeAWSCandidate(env); ok {
+				for _, key := range resourceKeys {
+					ix.byKey[key] = append(ix.byKey[key], c)
+				}
+			}
 		}
-		if resource.ResourceType == "" || resourceID == "" {
-			continue
+	}
+	if len(hosts) > 0 {
+		envelopes, err := lookup.LookupAWSLoadBalancers(ctx, hosts)
+		if err != nil {
+			return lookupError("aws load balancers", err)
 		}
-		c := awsCandidate{
-			uid:          payloadcore.CloudResourceUID(resource.AccountID, resource.Region, resource.ResourceType, resourceID),
-			resourceType: resource.ResourceType,
-			accountID:    resource.AccountID,
-			region:       resource.Region,
-		}
-		for _, key := range sortedUnique(append([]string{arn, resource.ResourceID}, resource.CorrelationAnchors...)) {
-			ix.byKey[key] = append(ix.byKey[key], c)
-			if (c.resourceType == awsELBv2 || c.resourceType == awsELB) && strings.Contains(key, ".") {
-				host := normalizeLBHost(key)
-				ix.byLBHost[host] = append(ix.byLBHost[host], c)
+		for _, env := range envelopes {
+			c, resourceKeys, ok := decodeAWSCandidate(env)
+			if !ok || (c.resourceType != awsELBv2 && c.resourceType != awsELB) {
+				continue
+			}
+			for _, key := range resourceKeys {
+				if strings.Contains(key, ".") {
+					host := normalizeLBHost(key)
+					ix.byLBHost[host] = append(ix.byLBHost[host], c)
+				}
 			}
 		}
 	}
@@ -130,6 +129,44 @@ func resolveAWSBridges(ctx context.Context, lookup CrossScopeLookup, snapshot Sn
 	resolveLoadBalancerBridges(snapshot, ix, scopes, set)
 	resolveSecretBridges(snapshot, ix, scopes, set)
 	return nil
+}
+
+// decodeAWSCandidate decodes one aws_resource fact into a bridge candidate
+// plus its exact keys (arn, resource_id, correlation anchors). A malformed
+// target fact is owned by the AWS domain, which quarantines it; it is simply
+// not a candidate here.
+func decodeAWSCandidate(env facts.Envelope) (awsCandidate, []string, bool) {
+	resource, err := schemadecode.DecodeAWSResource(env)
+	if err != nil {
+		return awsCandidate{}, nil, false
+	}
+	arn := strings.TrimSpace(deref(resource.ARN))
+	resourceID := strings.TrimSpace(resource.ResourceID)
+	if resourceID == "" {
+		resourceID = arn
+	}
+	if resource.ResourceType == "" || resourceID == "" {
+		return awsCandidate{}, nil, false
+	}
+	c := awsCandidate{
+		uid:          payloadcore.CloudResourceUID(resource.AccountID, resource.Region, resource.ResourceType, resourceID),
+		resourceType: resource.ResourceType,
+		accountID:    resource.AccountID,
+		region:       resource.Region,
+	}
+	return c, sortedUnique(append([]string{arn, resource.ResourceID}, resource.CorrelationAnchors...)), true
+}
+
+// lbLookupHosts collects the normalized load balancer hostnames of every
+// exposing object.
+func lbLookupHosts(snapshot Snapshot) []string {
+	var hosts []string
+	for _, label := range []string{serviceLabel, ingressLabel, gatewayRouteLabel} {
+		for _, row := range snapshot.Nodes[label] {
+			hosts = append(hosts, mapStrings(rowStrings(row, "load_balancer_hostnames"), normalizeLBHost)...)
+		}
+	}
+	return sortedUnique(hosts)
 }
 
 // awsLookupKeys collects every exact key the AWS bridges may match.
@@ -141,14 +178,6 @@ func awsLookupKeys(snapshot Snapshot) []string {
 	for _, row := range snapshot.Nodes[pvcLabel] {
 		if key, _ := pvcVolumeKey(row); key != "" {
 			keys = append(keys, key)
-		}
-	}
-	for _, label := range []string{serviceLabel, ingressLabel, gatewayRouteLabel} {
-		for _, row := range snapshot.Nodes[label] {
-			for _, host := range rowStrings(row, "load_balancer_hostnames") {
-				normalized := normalizeLBHost(host)
-				keys = append(keys, host, normalized, dualstackHostPrefix+normalized)
-			}
 		}
 	}
 	for _, row := range snapshot.Nodes[externalSecretLabel] {

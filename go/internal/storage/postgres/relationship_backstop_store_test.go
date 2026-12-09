@@ -15,23 +15,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/backstop"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/targeted"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
-
-func TestKubernetesCorrelationReopenAfterQueryDerivesFromShipped(t *testing.T) {
-	t.Parallel()
-
-	marker := targeted.CorrelationReopenStageMarker
-	prefix, suffix, ok := strings.Cut(backfill.ListSucceededReducerWorkItemsByDomainQuery, marker)
-	if !ok {
-		t.Fatalf("shipped ListSucceededReducerWorkItemsByDomainQuery missing marker %q", marker)
-	}
-	want := prefix + marker + targeted.CorrelationReopenPartitionConjunct + "  AND work.updated_at < $4\n" + suffix
-	if kubernetesCorrelationReopenAfterQuery != want {
-		t.Fatalf("kubernetesCorrelationReopenAfterQuery mismatch:\ngot:\n%s\nwant:\n%s", kubernetesCorrelationReopenAfterQuery, want)
-	}
-}
 
 func TestLoadBackstopShardWindowSQLDerivesFromCanonicalActiveRepositoryQuery(t *testing.T) {
 	t.Parallel()
@@ -108,8 +93,8 @@ func TestRelationshipBackstopStoreCorrelationReopenPreservesL1L2Ordering(t *test
 				return &queueFakeRows{rows: [][]any{{"wi-wm-1", true}}}
 			case queries.ServiceCatalogCorrelation:
 				return &queueFakeRows{}
-			case kubernetesCorrelationReopenAfterQuery:
-				return &queueFakeRows{rows: [][]any{{"wi-k8s-2"}, {"wi-k8s-1"}}}
+			case queries.KubernetesCorrelationMaterialization:
+				return &queueFakeRows{rows: [][]any{{"wi-k8s-2", true}, {"wi-k8s-1", true}}}
 			case queries.ContainerImageIdentity:
 				return &queueFakeRows{}
 			case queries.AWSCloudRuntimeDrift:
@@ -194,6 +179,51 @@ func TestRelationshipBackstopStoreReopensOnlyChangedKubernetesTopologyItems(t *t
 	}
 	if got := res.ReopenedByDomain[string(reducer.DomainKubernetesTopologyMaterialization)]; got != 2 {
 		t.Fatalf("ReopenedByDomain = %v, want kubernetes_topology_materialization=2", res.ReopenedByDomain)
+	}
+}
+
+// TestRelationshipBackstopStoreReopensOnlyChangedKubernetesCorrelationItems
+// proves the backstop lists kubernetes_correlation_materialization through
+// the OCI-epoch-gated partition listing, like the maintenance reopen, so an
+// unchanged item stays succeeded and only changed items re-open. The legacy
+// updated_at-before-identity-activation listing re-opened every item older
+// than the newest activation, whether or not its epoch moved (#12231).
+func TestRelationshipBackstopStoreReopensOnlyChangedKubernetesCorrelationItems(t *testing.T) {
+	t.Parallel()
+
+	var reopenedOrder []string
+	queries := targetedProductionQueries()
+	fakeDB := &backstopProbeDB{
+		onQuery: func(query string) db.Rows {
+			if query == queries.KubernetesCorrelationMaterialization {
+				return &queueFakeRows{rows: [][]any{{"wi-k8s-b", true}, {"wi-k8s-quiet", false}, {"wi-k8s-a", true}}}
+			}
+			return &queueFakeRows{}
+		},
+		onExec: func(query string, args []any) (sql.Result, error) {
+			if strings.Contains(query, "UPDATE fact_work_items") && len(args) > 1 {
+				reopenedOrder = append(reopenedOrder, strings.TrimSpace(toStringSliceReopenArg(args[1])))
+			}
+			return fakeResultWithRowsAffected{rowsAffected: 2}, nil
+		},
+	}
+	store := NewRelationshipBackstopStore(fakeDB, nil, nil)
+	// No identity activation recorded: the epoch gate, not the activation
+	// timestamp, decides whether an item re-opens.
+	res, err := store.RepairPartitions(
+		context.Background(),
+		backstop.CorpusState{},
+		nil,
+		[]backstop.Partition{{ScopeID: "scope-1", GenerationID: "gen-1"}},
+	)
+	if err != nil {
+		t.Fatalf("RepairPartitions() error = %v", err)
+	}
+	if want := []string{"wi-k8s-a,wi-k8s-b"}; !reflect.DeepEqual(reopenedOrder, want) {
+		t.Fatalf("reopen batches = %v, want %v (the quiet item stays succeeded)", reopenedOrder, want)
+	}
+	if got := res.ReopenedByDomain[string(reducer.DomainKubernetesCorrelationMaterialization)]; got != 2 {
+		t.Fatalf("ReopenedByDomain = %v, want kubernetes_correlation_materialization=2", res.ReopenedByDomain)
 	}
 }
 

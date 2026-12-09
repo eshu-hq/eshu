@@ -103,14 +103,14 @@ func (b *builder) addNamespace(env facts.Envelope) error {
 	if name == "" {
 		return nil
 	}
-	canonical, bound := environment.FromNamespaceLabels(ns.Labels)
-	if !bound {
+	// The latest observation of the namespace wins, bound or not, so a
+	// newer fact that drops the environment label unbinds it.
+	nsKey, key := nsName{deref(ns.ClusterID), name}, orderKey(env)
+	if prior, ok := b.namespaceSeen[nsKey]; ok && prior.orderKey >= key {
 		return nil
 	}
-	if b.namespaceEnvs == nil {
-		b.namespaceEnvs = map[nsName]string{}
-	}
-	b.namespaceEnvs[nsName{deref(ns.ClusterID), name}] = canonical
+	canonical, _ := environment.FromNamespaceLabels(ns.Labels)
+	b.namespaceSeen[nsKey] = keyedNamespaceEnv{env: canonical, orderKey: key}
 	return nil
 }
 
