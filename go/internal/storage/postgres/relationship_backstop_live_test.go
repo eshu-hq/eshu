@@ -287,7 +287,10 @@ INSERT INTO fact_records (
 		liveBackstopRepoSeed(t, ctx, database, "git:new-d", "gen-d-1", "repo-d", "billing-ui", newer)
 		liveBackstopSeedTerraformFact(t, ctx, database, "tf-d", "git:new-d", "gen-d-1", "payments-api", newer)
 		liveBackstopSeedSucceededWorkItem(t, ctx, database, "wi-d-dm", "git:new-d", "gen-d-1", reducer.DomainDeploymentMapping, newer)
-		// Also seed a missed OCI identity producer activation newer than a succeeded k8s item on git:svc-b.
+		// Also seed a succeeded k8s item on git:svc-b with no recorded OCI
+		// epoch row: both arms list kubernetes_correlation_materialization
+		// through the OCI-epoch gate, which re-opens a missing epoch. The
+		// empty OCI scope below moves no OCI epoch; it keeps the world shape.
 		liveBackstopSeedSucceededWorkItem(t, ctx, database, "wi-b-k8s", "git:svc-b", "gen-b-1", reducer.DomainKubernetesCorrelationMaterialization, base)
 		if _, err := database.ExecContext(ctx, `
 INSERT INTO ingestion_scopes (
