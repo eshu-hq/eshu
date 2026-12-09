@@ -392,4 +392,18 @@ func TestContractShapesAccInfra(t *testing.T) {
 		tprops := propsOf(t, items, where+" tag_history[]")
 		requireDescContains(t, tprops, "first_observed_at", "absent")
 	})
+
+	t.Run("live kubernetes routes registered in root spec", func(t *testing.T) {
+		t.Parallel()
+		for _, path := range []string{
+			"/api/v0/kubernetes/resources",
+			"/api/v0/kubernetes/resources/summary",
+			"/api/v0/kubernetes/topology/{object_id}",
+		} {
+			requireCode(t, path, "get", "200")
+			requireCode(t, path, "get", "400")
+			requireCode(t, path, "get", "501")
+			requireCode(t, path, "get", "500")
+		}
+	})
 }
