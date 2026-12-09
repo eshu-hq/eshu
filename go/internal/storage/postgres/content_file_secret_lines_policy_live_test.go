@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/secret/detect"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
@@ -70,7 +71,8 @@ func TestSecretLinesPolicyMigrationFlipsReadinessOnceLive(t *testing.T) {
 		t.Fatalf("a lower-case marker spelling classified as %q, want api_token (its key arm)", kind)
 	}
 	// Migration 467 (#12420): AWS Secrets Manager and KMS ARN references
-	// produce no finding while a real secret on the same line stays flagged.
+	// produce no finding while a real secret on the same line stays flagged,
+	// matching Go detect.Finding for exact engine parity.
 	for _, tc := range []struct {
 		line string
 		want string
@@ -79,11 +81,13 @@ func TestSecretLinesPolicyMigrationFlipsReadinessOnceLive(t *testing.T) {
 		{`"SecretArn": "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf"`, ""},
 		{`secret = "arn:aws-us-gov:secretsmanager:us-gov-west-1:123456789012:secret:gov/db-AbCdEf"`, ""},
 		{`"KmsKeySecret": "arn:aws:kms:us-east-1:123456789012:key/12345678-1234-1234-1234-1234567890ab"`, ""},
+		{`api_key = "arn:aws:kms:us-east-1:123456789012:alias/my-prod-key"`, ""},
 		{`valueFrom: "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf:password::"`, ""},
 		{`secret = "arn:aws:secretsmanager:us-east-1:123456789012:secret:REDACTED_foo"`, ""},
 		{`secret = "arn:aws:secretsmanager:us-east-1:123456789012:secret:REDACTED_api_token"`, ""},
 		{`"SecretArn": "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf", "password": "SuperSecret123!"`, "password_literal"},
 		{`api_key = "arn:aws:kms:us-east-1:123456789012:alias/my-prod-key", password = "SuperSecret123!"`, "password_literal"},
+		{`KmsKeySecret = "arn:aws:kms:us-east-1:123456789012:key/12345678-1234-1234-1234-1234567890ab", password = "SuperSecret123!"`, "password_literal"},
 		{`secret = "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf", api_key = "sk_live_1234567890abcdef"`, "api_token"},
 		{`secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCdEf" # AKIAIOSFODNN7EXAMPLE`, "aws_access_key"},
 	} {
@@ -93,6 +97,10 @@ func TestSecretLinesPolicyMigrationFlipsReadinessOnceLive(t *testing.T) {
 		}
 		if gotKind != tc.want {
 			t.Fatalf("eshu_secret_line_findings(%q) = %q, want %q", tc.line, gotKind, tc.want)
+		}
+		goKind := detect.Finding(tc.line)
+		if goKind != gotKind {
+			t.Fatalf("engine parity mismatch for %q: Go detect.Finding = %q, Postgres eshu_secret_line_findings = %q", tc.line, goKind, gotKind)
 		}
 	}
 

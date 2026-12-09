@@ -42,6 +42,7 @@ var seededTables = map[string]string{
 	"shared_projection_intents":                     "repository_id = $1",
 	"content_files":                                 "repo_id = $1",
 	"content_entities":                              "repo_id = $1",
+	"repository_content_coverage_summaries":         "repo_id = $1",
 	"infra_resource_entity_dirty_repos":             "repo_id = $1",
 }
 
@@ -98,6 +99,9 @@ VALUES ($1, 'main.tf', 'x', 'h', 1, $2)`, s.repo, now)
 	db.exec(`INSERT INTO content_entities (entity_id, repo_id, relative_path, entity_type, entity_name, start_line, end_line,
     source_cache, indexed_at)
 VALUES ($1, $2, 'main.tf', 'TerraformResource', 'r', 1, 1, '', $3)`, p+"-entity", s.repo, now)
+	db.exec(`INSERT INTO repository_content_coverage_summaries (repo_id, file_count, entity_count, file_indexed_at, entity_indexed_at,
+    languages, entity_types, updated_at)
+VALUES ($1, 1, 1, $2, $2, '[{"language":"hcl","file_count":1}]'::jsonb, '[{"entity_type":"TerraformResource","count":1}]'::jsonb, $2)`, s.repo, now)
 	db.exec(`INSERT INTO repository_reindex_requests (scope_id, requested_at) VALUES ($1, $2)`, s.scope, now)
 	db.exec(`INSERT INTO shared_projection_intents (intent_id, projection_domain, partition_key, scope_id, acceptance_unit_id,
     repository_id, source_run_id, generation_id, payload, created_at)
@@ -222,7 +226,7 @@ func requireNothingPurged(t *testing.T, db *liveDatabase, s retirementSeed, befo
 		t.Fatalf("tombstone of %s completed after a denied request", s.repo)
 	}
 	after := db.seededCounts(t, s)
-	for _, table := range []string{"ingestion_scopes", "scope_generations", "fact_records", "content_files", "content_entities"} {
+	for _, table := range []string{"ingestion_scopes", "scope_generations", "fact_records", "content_files", "content_entities", "repository_content_coverage_summaries"} {
 		if after[table] != before[table] {
 			t.Fatalf("%s rows of %s went from %d to %d after a denied request", table, s.repo, before[table], after[table])
 		}

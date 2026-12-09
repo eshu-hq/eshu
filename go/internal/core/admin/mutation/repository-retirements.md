@@ -6,7 +6,7 @@ mutation that deletes ingested data. This file holds its manifest, the
 trigger and cascade notes, the denied-stage outcomes, the concurrency
 outcomes, and the residuals the manifest carries. The package README covers
 the shared rules. Every row is in schema `public`. Every SELECT, INSERT and
-UPDATE row is column-level. All 181 units were measured necessary under
+UPDATE row is column-level. All 183 units were measured necessary under
 `force_generic_plan` through the mounted route. The whole manifest was
 measured sufficient under `force_generic_plan`, `force_custom_plan` and
 `auto`. Both measurements ran on PostgreSQL 18.7 in
@@ -75,7 +75,7 @@ Admission needs no SQL.
 
 ## Manifest
 
-106 rows. The tombstone, scope and work rows:
+108 rows. The tombstone, scope and work rows:
 
 | Object | Privilege | Columns | Needed by |
 | --- | --- | --- | --- |
@@ -98,12 +98,12 @@ The purge's cascade pre-counts read `scope_id` of `tenant_scope_grants`,
 `tenant_repository_grants`, `identity_role_scope_targets` and
 `identity_role_repository_targets`, `generation_id` of
 `service_evidence_snapshots`, and `scope_id` of `fact_records` (the derived
-scope's facts). Each of the 37 keyed deletes holds SELECT on the columns its
+scope's facts). Each of the 38 keyed deletes holds SELECT on the columns its
 WHERE clause reads and a table-level DELETE:
 
 | Predicate columns | Tables |
 | --- | --- |
-| `repo_id` | `content_files`, `content_entities`, `content_file_references`, `repository_refs`, `code_function_fingerprint`, `code_fingerprint_band`, `content_file_ref_deltas`, `content_file_ref_delta_bases`, `infra_resource_entities`, `config_artifact_paths` |
+| `repo_id` | `content_files`, `content_entities`, `content_file_references`, `repository_refs`, `repository_content_coverage_summaries`, `code_function_fingerprint`, `code_fingerprint_band`, `content_file_ref_deltas`, `content_file_ref_delta_bases`, `infra_resource_entities`, `config_artifact_paths` |
 | `repo` | `function_summaries`, `function_sources`, `function_graph_ids` |
 | `scope_id` | `repository_reindex_requests`, `repository_selection_observations`, `collector_generation_dead_letters`, `supply_chain_impact_write_admission`, `reducer_readiness_waits`, `reducer_waiting_items`, `supply_chain_impact_scope_pass_state`, `package_manifest_consumption_key_dirty_scopes` |
 | `asset_scope_id` | `supply_chain_impact_asset_dirty_triggers` |
@@ -116,8 +116,8 @@ WHERE clause reads and a table-level DELETE:
 
 `infra_resource_entity_dirty_repos` is deleted by `repo_id` too; its SELECT
 row also carries `marked_at` for the trigger below. With the scope,
-lease-mirror, fence-pending and `fact_work_items` rows, the manifest holds 41
-table-level DELETE rows. A hermetic test pins exactly those 41 tables.
+lease-mirror, fence-pending and `fact_work_items` rows, the manifest holds 42
+table-level DELETE rows. A hermetic test pins exactly those 42 tables.
 
 No ledger row: the handler holds no admin store. The tombstone is the
 idempotency record, and the body key is mandatory. No row grants DELETE on
@@ -163,7 +163,7 @@ The trigger-accounting test exempts the rest against the catalog:
 
 The `ingestion_scopes` delete cascades into 111 tables, 64 of them
 `eshu_search_index_terms` partitions. With the other DELETE rows, the closure
-reaches 113 tables of the 305 in `public`. The cascade itself needs no grant:
+reaches 123 tables of the 321 in `public`. The cascade itself needs no grant:
 PostgreSQL runs a referential action as the child table's owner. The census
 pins the user DELETE triggers on cascaded children to five:
 
@@ -241,7 +241,7 @@ audit role, followed by a correctly provisioned re-post of the same key:
 While the fence-stage tombstone is open, a different key answers 409 with
 `repository_retire_refused`. The re-post appends
 `repository_retire_accepted` and `repository_retire_completed`. Across the
-181 necessity units: 23 deny at the catalog or mark, 44 at the fence, 114 at
+183 necessity units: 23 deny at the catalog or mark, 44 at the fence, 116 at
 the purge. Since #7766 the mark needs no UPDATE and reads `idempotency_key_hash`
 and `readmitted_at` only on a resume, so UPDATE (`updated_at`) denies at the
 purge and those two SELECT units at the fence (the marker resumes the row).
@@ -283,11 +283,11 @@ Enabling this lane is the purge-authority owner decision (eshu-api
 README, Owner decisions 3). This is the strictest variant measured. A holder
 of the role can:
 
-1. Delete any row, unfiltered, of the 41 DELETE tables. The
+1. Delete any row, unfiltered, of the 42 DELETE tables. The
    `ingestion_scopes` DELETE alone cascades into 111 tables. Together the
-   DELETE rows reach 113 cascaded tables, about half the 305 in `public`:
+   DELETE rows reach 123 cascaded tables of the 321 in `public`:
    the whole ingested corpus.
-2. Take any lock mode up to ACCESS EXCLUSIVE on those 41 tables. The route
+2. Take any lock mode up to ACCESS EXCLUSIVE on those 42 tables. The route
    itself holds EXCLUSIVE on `fact_work_items` from the fence's lock to its
    commit, which stalls every writer of that table cluster-wide.
 3. Take advisory locks. PostgreSQL has no grant for them, so they cannot be
