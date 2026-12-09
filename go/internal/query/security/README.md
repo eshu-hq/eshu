@@ -26,8 +26,8 @@ onto `APIRouter` and exposed through `coreserve.NewCoreServeMux`.
 | `category` | `string` | Optional lowercase category filter (`<= 64` chars) | unset |
 | `severity` | `string` | Optional `CRITICAL\|HIGH\|MEDIUM\|LOW\|INFORMATIONAL` | unset |
 | `status` | `string` | Optional `ACTIVE\|ARCHIVED\|ALL` | `ACTIVE` |
-| `exploit_available` | `bool` | Optional `true\|false` filter on `coalesce(f.exploit_available, false)` | unset |
-| `fix_available` | `bool` | Optional `true\|false` filter on `coalesce(f.fix_available, false)` | unset |
+| `exploit_available` | `bool` | Optional `true\|false` filter on `f.exploit_available = $exploit_available` (unpopulated `NULL` nodes excluded) | unset |
+| `fix_available` | `bool` | Optional `true\|false` filter on `f.fix_available = $fix_available` (unpopulated `NULL` nodes excluded) | unset |
 | `deduped_only` | `bool` | Optional `true\|false` filter on `size(coalesce(f.source_services, [])) > 1` | unset |
 | `resource` (list only) | `string` | Optional affected resource ARN/ID/UID match (`<= 512` chars) | unset |
 | `limit` (list only) | `int` | Integer `1..200` | `50` |
@@ -92,4 +92,8 @@ When returned findings carry `omitted_collectors` (such as `ssm`, `code_or_iac`,
 or `wafv2_or_cloudflare`), `truth.omissions` includes sorted `TruthOmission`
 entries describing each missing optional signal. On `GET /api/v0/security/findings`,
 absent or truncated findings emit explicit `TruthOmission` entries under
-section `findings`. Serialized envelopes stay strictly below `256 KiB`.
+section `findings`, and serialized envelopes stay strictly below `256 KiB`.
+On `GET /api/v0/security/findings/summary`, distinct-finding totals are computed
+ungrouped before group/byte-budget truncation, and serialized envelopes are
+enforced to `<= 4 KiB` (`4096` bytes) with a `groups` omission carrying the
+true total group count when truncated.

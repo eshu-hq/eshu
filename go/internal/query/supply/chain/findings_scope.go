@@ -41,11 +41,13 @@ func (h *Handler) writeEmptyImpactFindingsPage(
 	r *http.Request,
 	limit int,
 	profile string,
+	detailMode string,
 ) {
 	hasCursor := querycontract.QueryParam(r, "after_finding_id") != ""
 	body := map[string]any{
 		"findings":          []packet.FindingResult{},
 		"count":             0,
+		"detail":            detailMode,
 		"limit":             limit,
 		"truncated":         false,
 		"pagination":        pagination.CursorExact(0, limit, 0, hasCursor, false, nil, "count_supply_chain_impact_findings"),

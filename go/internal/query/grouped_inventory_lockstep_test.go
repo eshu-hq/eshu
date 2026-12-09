@@ -13,7 +13,7 @@ import (
 )
 
 // TestOpenAPISpecSupplyChainImpactInventoryGroupedDimensions pins the #9873
-// lockstep between the handler's eight group_by values, the closed
+// lockstep between the handler's ten group_by values, the closed
 // completeness vocabulary, and the published inventory schema.
 func TestOpenAPISpecSupplyChainImpactInventoryGroupedDimensions(t *testing.T) {
 	t.Parallel()
@@ -44,11 +44,12 @@ func TestOpenAPISpecSupplyChainImpactInventoryGroupedDimensions(t *testing.T) {
 	want := []string{
 		string(impact.InventoryByStatus), string(impact.InventoryByPriorityBucket),
 		string(impact.InventoryBySeverity), string(impact.InventoryByRepository),
-		string(impact.InventoryByEcosystem), string(impact.GroupedInventoryByService),
+		string(impact.InventoryByEcosystem), string(impact.InventoryByCVE),
+		string(impact.InventoryByPackage), string(impact.GroupedInventoryByService),
 		string(impact.GroupedInventoryByWorkload), string(impact.GroupedInventoryByEnvironment),
 	}
 	if len(enum) != len(want) {
-		t.Fatalf("group_by enum = %v, want the eight dimensions %v", enum, want)
+		t.Fatalf("group_by enum = %v, want the ten dimensions %v", enum, want)
 	}
 	for _, dimension := range want {
 		if !slices.Contains(enum, dimension) {

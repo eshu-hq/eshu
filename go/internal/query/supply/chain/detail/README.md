@@ -15,6 +15,7 @@ repository-name hydration for `GET /api/v0/supply-chain/impact/findings`.
   - `summary`: keeps handle fields plus compact EPSS, workload/service/env,
     suppression, and remediation summaries while omitting bulky evidence and
     trace arrays, recording omitted sections in `truth.omissions`.
-- `HydrateRepositoryNames(ctx, content, results)`: deduplicates non-empty
+- `HydrateRepositoryNames(ctx, content, results) error`: deduplicates non-empty
   `RepositoryID` values on the returned page, issues one batched
-  `ContentStore.MatchRepositoriesByIDs` read, and populates `RepositoryName`.
+  `ContentStore.MatchRepositoriesByIDs` read, populates `RepositoryName`, and
+  returns any wrapped store error for caller observability and `truth.omissions`.

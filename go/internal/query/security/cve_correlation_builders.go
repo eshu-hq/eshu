@@ -14,7 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 )
 
-var sha256DigestPattern = regexp.MustCompile(`sha256:[0-9a-fA-F]{64}`)
+var sha256DigestPattern = regexp.MustCompile(`(?i)sha256:[0-9a-f]{64}`)
 
 func buildVulnerabilitySummary(cveID string, rows []advisory.EvidenceRow) *VulnerabilitySummary {
 	if len(rows) == 0 {
@@ -144,23 +144,52 @@ func toSBOMAttachmentItem(a supplychain.SBOMAttestationAttachmentRow) CVESBOMAtt
 	}
 }
 
+func isAffectedCodeImpact(item CVECodeImpactItem) bool {
+	status := strings.ToLower(strings.TrimSpace(item.ImpactStatus))
+	return !strings.HasPrefix(status, "not_affected")
+}
+
+func affectedCodeImpact(code []CVECodeImpactItem) []CVECodeImpactItem {
+	out := make([]CVECodeImpactItem, 0, len(code))
+	for _, c := range code {
+		if isAffectedCodeImpact(c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 func collectPhase2Anchors(
 	code []CVECodeImpactItem,
 	alerts []CVESecurityAlertItem,
 	cloud []CloudSecurityFindingItem,
-) (repoIDs, codeDigests, cloudDigests, resourceUIDs []string) {
-	repoSet, codeDigestSet, cloudDigestSet, uidSet := map[string]struct{}{}, map[string]struct{}{}, map[string]struct{}{}, map[string]struct{}{}
+) (nameRepoIDs, anchorRepoIDs, affectedCodeRepoIDs, codeDigests, cloudDigests, resourceUIDs []string) {
+	nameRepoSet := map[string]struct{}{}
+	anchorRepoSet := map[string]struct{}{}
+	affectedRepoSet := map[string]struct{}{}
+	codeDigestSet := map[string]struct{}{}
+	cloudDigestSet := map[string]struct{}{}
+	uidSet := map[string]struct{}{}
 	for _, c := range code {
-		if c.RepositoryID != "" {
-			repoSet[c.RepositoryID] = struct{}{}
+		repoID := strings.TrimSpace(c.RepositoryID)
+		if repoID != "" {
+			nameRepoSet[repoID] = struct{}{}
 		}
-		if c.SubjectDigest != "" {
-			codeDigestSet[c.SubjectDigest] = struct{}{}
+		if !isAffectedCodeImpact(c) {
+			continue
+		}
+		if repoID != "" {
+			anchorRepoSet[repoID] = struct{}{}
+			affectedRepoSet[repoID] = struct{}{}
+		}
+		if digest := strings.ToLower(strings.TrimSpace(c.SubjectDigest)); digest != "" {
+			codeDigestSet[digest] = struct{}{}
 		}
 	}
 	for _, a := range alerts {
-		if a.RepositoryID != "" {
-			repoSet[a.RepositoryID] = struct{}{}
+		if repoID := strings.TrimSpace(a.RepositoryID); repoID != "" {
+			nameRepoSet[repoID] = struct{}{}
+			anchorRepoSet[repoID] = struct{}{}
 		}
 	}
 	for _, cf := range cloud {
@@ -170,12 +199,12 @@ func collectPhase2Anchors(
 			}
 			for _, candidate := range []string{r.ResourceARN, r.ResourceID} {
 				if match := sha256DigestPattern.FindString(candidate); match != "" {
-					cloudDigestSet[strings.ToLower(match)] = struct{}{}
+					cloudDigestSet[strings.ToLower(strings.TrimSpace(match))] = struct{}{}
 				}
 			}
 		}
 	}
-	return sortedKeys(repoSet), sortedKeys(codeDigestSet), sortedKeys(cloudDigestSet), sortedKeys(uidSet)
+	return sortedKeys(nameRepoSet), sortedKeys(anchorRepoSet), sortedKeys(affectedRepoSet), sortedKeys(codeDigestSet), sortedKeys(cloudDigestSet), sortedKeys(uidSet)
 }
 
 func applyRepoNames(code []CVECodeImpactItem, alerts []CVESecurityAlertItem, names map[string]string) {
@@ -194,13 +223,14 @@ func applyRepoNames(code []CVECodeImpactItem, alerts []CVESecurityAlertItem, nam
 	}
 }
 
-func finalizeMissingBridges(resp CVECorrelationResponse, codeDigests, cloudDigests []string) []MissingBridge {
+func finalizeMissingBridges(resp CVECorrelationResponse, affectedCodeRepoIDs, codeDigests, cloudDigests []string) []MissingBridge {
 	bridges := resp.MissingBridges
-	if len(resp.CodeImpact) == 0 {
+	affected := affectedCodeImpact(resp.CodeImpact)
+	if len(affected) == 0 {
 		bridges = append(bridges, MissingBridge{
 			Stage:  "code_impact",
 			Code:   "no_code_findings",
-			Detail: "no supply-chain code impact findings matched this CVE",
+			Detail: "no affected supply-chain code impact findings matched this CVE",
 		})
 	}
 	if len(resp.CloudRuntime) == 0 {
@@ -210,14 +240,14 @@ func finalizeMissingBridges(resp CVECorrelationResponse, codeDigests, cloudDiges
 			Detail: "no active CloudSecurityFinding nodes matched this CVE in Neo4j",
 		})
 	}
-	if len(resp.CodeImpact) > 0 && len(resp.ContainersAndSBOMs.ContainerImages) == 0 {
+	if len(affected) > 0 && len(resp.ContainersAndSBOMs.ContainerImages) == 0 {
 		bridges = append(bridges, MissingBridge{
 			Stage:  "containers_and_sboms",
 			Code:   "no_oci_source_label",
 			Detail: "no verified container image identity links affected code repositories or digests to an OCI/ECR image",
 		})
 	}
-	if (len(resp.CodeImpact) > 0 || len(resp.ContainersAndSBOMs.ContainerImages) > 0) && len(resp.ContainersAndSBOMs.SBOMAttachments) == 0 {
+	if (len(affected) > 0 || len(resp.ContainersAndSBOMs.ContainerImages) > 0) && len(resp.ContainersAndSBOMs.SBOMAttachments) == 0 {
 		bridges = append(bridges, MissingBridge{
 			Stage:  "containers_and_sboms",
 			Code:   "no_sbom_attachment",
@@ -225,20 +255,20 @@ func finalizeMissingBridges(resp CVECorrelationResponse, codeDigests, cloudDiges
 		})
 	}
 	hasWorkload := false
-	for _, c := range resp.CodeImpact {
+	for _, c := range affected {
 		if len(c.WorkloadIDs) > 0 {
 			hasWorkload = true
 			break
 		}
 	}
-	if len(resp.CodeImpact) > 0 && !hasWorkload {
+	if len(affected) > 0 && !hasWorkload {
 		bridges = append(bridges, MissingBridge{
 			Stage:  "runtime_workload",
 			Code:   "no_k8s_workload_link",
 			Detail: "no verified Kubernetes or runtime workload link attached to affected code findings",
 		})
 	}
-	if len(resp.CodeImpact) > 0 && len(resp.CloudRuntime) > 0 && !hasDirectCodeCloudBridge(codeDigests, cloudDigests, resp.ContainersAndSBOMs.ContainerImages) {
+	if len(affected) > 0 && len(resp.CloudRuntime) > 0 && !hasDirectCodeCloudBridge(affectedCodeRepoIDs, codeDigests, cloudDigests, resp.ContainersAndSBOMs.ContainerImages) {
 		bridges = append(bridges, MissingBridge{
 			Stage:  "cross_domain",
 			Code:   "no_direct_code_to_cloud_artifact_bridge",
@@ -248,30 +278,50 @@ func finalizeMissingBridges(resp CVECorrelationResponse, codeDigests, cloudDiges
 	return bridges
 }
 
-func hasDirectCodeCloudBridge(codeDigests, cloudDigests []string, images []CVEContainerImageItem) bool {
-	if len(codeDigests) == 0 || len(cloudDigests) == 0 {
+func hasDirectCodeCloudBridge(affectedCodeRepoIDs, codeDigests, cloudDigests []string, images []CVEContainerImageItem) bool {
+	if len(cloudDigests) == 0 {
 		return false
 	}
 	cloudSet := make(map[string]struct{}, len(cloudDigests))
 	for _, d := range cloudDigests {
-		cloudSet[d] = struct{}{}
+		if norm := strings.ToLower(strings.TrimSpace(d)); norm != "" {
+			cloudSet[norm] = struct{}{}
+		}
+	}
+	if len(cloudSet) == 0 {
+		return false
 	}
 	for _, d := range codeDigests {
-		if _, ok := cloudSet[d]; ok {
+		if _, ok := cloudSet[strings.ToLower(strings.TrimSpace(d))]; ok {
 			return true
 		}
 	}
+	affectedRepoSet := make(map[string]struct{}, len(affectedCodeRepoIDs))
+	for _, repoID := range affectedCodeRepoIDs {
+		if trimmed := strings.TrimSpace(repoID); trimmed != "" {
+			affectedRepoSet[trimmed] = struct{}{}
+		}
+	}
+	if len(affectedRepoSet) == 0 {
+		return false
+	}
 	for _, img := range images {
-		if _, ok := cloudSet[strings.ToLower(img.Digest)]; ok && len(img.SourceRepositoryIDs) > 0 {
-			return true
+		if _, ok := cloudSet[strings.ToLower(strings.TrimSpace(img.Digest))]; !ok {
+			continue
+		}
+		for _, srcRepoID := range img.SourceRepositoryIDs {
+			if _, matched := affectedRepoSet[strings.TrimSpace(srcRepoID)]; matched {
+				return true
+			}
 		}
 	}
 	return false
 }
 
 func buildCVECorrelationSummary(resp CVECorrelationResponse) CVECorrelationSummary {
+	affected := affectedCodeImpact(resp.CodeImpact)
 	repoSet := map[string]struct{}{}
-	for _, c := range resp.CodeImpact {
+	for _, c := range affected {
 		if c.RepositoryID != "" {
 			repoSet[c.RepositoryID] = struct{}{}
 		}
@@ -296,7 +346,7 @@ func buildCVECorrelationSummary(resp CVECorrelationResponse) CVECorrelationSumma
 		CloudFindingsCount:     len(resp.CloudRuntime),
 		CloudAccounts:          sortedKeys(acctSet),
 		ToxicHostsCount:        len(hostSet),
-		CorrelatesCodeAndCloud: len(resp.CodeImpact) > 0 && len(resp.CloudRuntime) > 0,
+		CorrelatesCodeAndCloud: len(affected) > 0 && len(resp.CloudRuntime) > 0,
 	}
 }
 

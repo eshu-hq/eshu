@@ -6,6 +6,7 @@ package security
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -58,12 +59,20 @@ func TestFindingsFilterParityExploitFixDeduped(t *testing.T) {
 	}
 	cypher := fg.calls[0].cypher
 	for _, want := range []string{
-		"coalesce(f.exploit_available, false) = $exploit_available",
-		"coalesce(f.fix_available, false) = $fix_available",
+		"f.exploit_available = $exploit_available",
+		"f.fix_available = $fix_available",
 		"size(coalesce(f.source_services, [])) > 1",
 	} {
 		if !strings.Contains(cypher, want) {
 			t.Fatalf("findings cypher missing %q:\n%s", want, cypher)
+		}
+	}
+	for _, forbidden := range []string{
+		"coalesce(f.exploit_available, false)",
+		"coalesce(f.fix_available, false)",
+	} {
+		if strings.Contains(cypher, forbidden) {
+			t.Fatalf("findings cypher must not coalesce null bool filter %q:\n%s", forbidden, cypher)
 		}
 	}
 	if fg.calls[0].params["exploit_available"] != true {
@@ -114,22 +123,35 @@ func TestSummarizeCloudSecurityFindingsAllGroupByDimensions(t *testing.T) {
 		t.Run("group_by_"+tc.wantGroupBy, func(t *testing.T) {
 			t.Parallel()
 
-			fg := &fakeGraphQuery{
-				rows: []map[string]any{
-					{
-						"key":                      "group-a",
-						"count":                    int64(7),
-						"critical_count":           int64(2),
-						"high_count":               int64(5),
-						"medium_count":             int64(0),
-						"low_count":                int64(0),
-						"informational_count":      int64(0),
-						"exploit_available_count":  int64(1),
-						"fix_available_count":      int64(4),
-						"cross_tool_deduped_count": int64(2),
-						"exploit_populated_count":  int64(7),
-						"fix_populated_count":      int64(7),
-					},
+			fg := &fakeCVEGraph{
+				handler: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+					if strings.Contains(cypher, "AS total_findings") {
+						return []map[string]any{
+							{
+								"total_findings":           int64(7),
+								"exploit_available_count":  int64(1),
+								"fix_available_count":      int64(4),
+								"cross_tool_deduped_count": int64(2),
+								"exploit_populated_count":  int64(7),
+								"fix_populated_count":      int64(7),
+								"total_groups":             int64(1),
+							},
+						}, nil
+					}
+					return []map[string]any{
+						{
+							"key":                      "group-a",
+							"count":                    int64(7),
+							"critical_count":           int64(2),
+							"high_count":               int64(5),
+							"medium_count":             int64(0),
+							"low_count":                int64(0),
+							"informational_count":      int64(0),
+							"exploit_available_count":  int64(1),
+							"fix_available_count":      int64(4),
+							"cross_tool_deduped_count": int64(2),
+						},
+					}, nil
 				},
 			}
 			h := &Handler{Neo4j: fg, Profile: querycontract.ProfileLocalAuthoritative}
@@ -148,11 +170,11 @@ func TestSummarizeCloudSecurityFindingsAllGroupByDimensions(t *testing.T) {
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 			}
-			if len(fg.calls) != 1 {
-				t.Fatalf("graph calls = %d, want 1", len(fg.calls))
+			if len(fg.calls) != 2 {
+				t.Fatalf("graph calls = %d, want 2 (totals + groups)", len(fg.calls))
 			}
-			if !strings.Contains(fg.calls[0].cypher, tc.wantSnippet) {
-				t.Fatalf("cypher for %s missing %q:\n%s", tc.wantGroupBy, tc.wantSnippet, fg.calls[0].cypher)
+			if !strings.Contains(fg.calls[1].cypher, tc.wantSnippet) {
+				t.Fatalf("cypher for %s missing %q:\n%s", tc.wantGroupBy, tc.wantSnippet, fg.calls[1].cypher)
 			}
 
 			var env struct {
@@ -184,19 +206,32 @@ func TestSummarizeCloudSecurityFindingsAllGroupByDimensions(t *testing.T) {
 func TestSecurityFindingsSummaryUnpopulatedExploitFixOmissions(t *testing.T) {
 	t.Parallel()
 
-	fg := &fakeGraphQuery{
-		rows: []map[string]any{
-			{
-				"key":                      "inspector2",
-				"count":                    int64(10),
-				"critical_count":           int64(3),
-				"high_count":               int64(7),
-				"exploit_available_count":  int64(0),
-				"fix_available_count":      int64(0),
-				"cross_tool_deduped_count": int64(1),
-				"exploit_populated_count":  int64(0),
-				"fix_populated_count":      int64(2),
-			},
+	fg := &fakeCVEGraph{
+		handler: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+			if strings.Contains(cypher, "AS total_findings") {
+				return []map[string]any{
+					{
+						"total_findings":           int64(10),
+						"exploit_available_count":  int64(0),
+						"fix_available_count":      int64(0),
+						"cross_tool_deduped_count": int64(1),
+						"exploit_populated_count":  int64(0),
+						"fix_populated_count":      int64(2),
+						"total_groups":             int64(1),
+					},
+				}, nil
+			}
+			return []map[string]any{
+				{
+					"key":                      "inspector2",
+					"count":                    int64(10),
+					"critical_count":           int64(3),
+					"high_count":               int64(7),
+					"exploit_available_count":  int64(0),
+					"fix_available_count":      int64(0),
+					"cross_tool_deduped_count": int64(1),
+				},
+			}, nil
 		},
 	}
 	h := &Handler{Neo4j: fg, Profile: querycontract.ProfileLocalAuthoritative}
@@ -301,4 +336,156 @@ func TestSecurityFindingsSummaryEmitsSpan(t *testing.T) {
 	if !found {
 		t.Fatalf("expected span %q to be recorded", telemetry.SpanQuerySecurityFindingsSummary)
 	}
+}
+
+func TestSecurityFindingsSummaryMultiResourceTypeTruncationAndByteBudget(t *testing.T) {
+	t.Parallel()
+
+	t.Run("resource_type_trims_empty_strings_and_preserves_distinct_finding_totals", func(t *testing.T) {
+		t.Parallel()
+		fg := &fakeCVEGraph{
+			handler: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+				if strings.Contains(cypher, "AS total_findings") {
+					return []map[string]any{
+						{
+							"total_findings":           int64(1),
+							"exploit_available_count":  int64(1),
+							"fix_available_count":      int64(1),
+							"cross_tool_deduped_count": int64(1),
+							"exploit_populated_count":  int64(1),
+							"fix_populated_count":      int64(1),
+							"total_groups":             int64(2),
+						},
+					}, nil
+				}
+				return []map[string]any{
+					{
+						"key":                      "aws_ec2_instance",
+						"count":                    int64(1),
+						"critical_count":           int64(1),
+						"exploit_available_count":  int64(1),
+						"fix_available_count":      int64(1),
+						"cross_tool_deduped_count": int64(1),
+					},
+					{
+						"key":                      "aws_ebs_volume",
+						"count":                    int64(1),
+						"critical_count":           int64(1),
+						"exploit_available_count":  int64(1),
+						"fix_available_count":      int64(1),
+						"cross_tool_deduped_count": int64(1),
+					},
+				}, nil
+			},
+		}
+		h := &Handler{Neo4j: fg, Profile: querycontract.ProfileLocalAuthoritative}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings/summary?group_by=resource_type", nil)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+		if len(fg.calls) < 2 {
+			t.Fatalf("expected totals + grouped graph calls, got %d", len(fg.calls))
+		}
+		if !strings.Contains(fg.calls[1].cypher, "trim(coalesce(rel.resource_type, '')) <> ''") {
+			t.Fatalf("resource_type query must guard empty strings with trim(coalesce(...)):\n%s", fg.calls[1].cypher)
+		}
+		var env struct {
+			Data SecurityFindingsSummaryResponse `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		// One finding touching 2 resource types must keep total_findings == 1 (not 2!).
+		if env.Data.TotalFindings != 1 {
+			t.Fatalf("total_findings = %d, want 1 (distinct findings across resource types)", env.Data.TotalFindings)
+		}
+		if env.Data.Totals.ExploitAvailable != 1 || env.Data.Totals.FixAvailable != 1 || env.Data.Totals.CrossToolDeduped != 1 {
+			t.Fatalf("totals = %+v, want distinct totals 1/1/1", env.Data.Totals)
+		}
+		if len(env.Data.Groups) != 2 {
+			t.Fatalf("groups len = %d, want 2", len(env.Data.Groups))
+		}
+	})
+
+	t.Run("over_200_groups_preserves_exact_totals_omission_total_and_4kib_ceiling", func(t *testing.T) {
+		t.Parallel()
+		manyGroups := make([]map[string]any, 0, maxSummaryGroups+1)
+		for i := 0; i < maxSummaryGroups+1; i++ {
+			manyGroups = append(manyGroups, map[string]any{
+				"key":                      fmt.Sprintf("PACKAGE_VULNERABILITY/CVE-2026-%05d", i),
+				"count":                    int64(10),
+				"critical_count":           int64(2),
+				"high_count":               int64(8),
+				"exploit_available_count":  int64(1),
+				"fix_available_count":      int64(5),
+				"cross_tool_deduped_count": int64(1),
+			})
+		}
+		fg := &fakeCVEGraph{
+			handler: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+				if strings.Contains(cypher, "AS total_findings") {
+					return []map[string]any{
+						{
+							"total_findings":           int64(2500),
+							"exploit_available_count":  int64(250),
+							"fix_available_count":      int64(1250),
+							"cross_tool_deduped_count": int64(250),
+							"exploit_populated_count":  int64(2500),
+							"fix_populated_count":      int64(2500),
+							"total_groups":             int64(250),
+						},
+					}, nil
+				}
+				return manyGroups, nil
+			},
+		}
+		h := &Handler{Neo4j: fg, Profile: querycontract.ProfileLocalAuthoritative}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings/summary?group_by=finding_type", nil)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+		if rec.Body.Len() > 4096 {
+			t.Fatalf("serialized summary response = %d bytes, want <= 4096 bytes", rec.Body.Len())
+		}
+		var env struct {
+			Data  SecurityFindingsSummaryResponse `json:"data"`
+			Truth querycontract.TruthEnvelope     `json:"truth"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if env.Data.TotalFindings != 2500 {
+			t.Fatalf("total_findings = %d, want 2500 (must not undercount when truncated)", env.Data.TotalFindings)
+		}
+		if env.Data.Totals.ExploitAvailable != 250 || env.Data.Totals.FixAvailable != 1250 || env.Data.Totals.CrossToolDeduped != 250 {
+			t.Fatalf("totals = %+v, want 250/1250/250", env.Data.Totals)
+		}
+		if !env.Data.Truncated || !env.Truth.Truncated {
+			t.Fatalf("expected truncated=true on data and truth")
+		}
+		if len(env.Data.Groups) == 0 || len(env.Data.Groups) >= maxSummaryGroups {
+			t.Fatalf("groups len = %d, expected non-empty trimmed prefix under 4 KiB budget", len(env.Data.Groups))
+		}
+		groupOmissionTotal := -1
+		for _, om := range env.Truth.Omissions {
+			if om.Section == "groups" {
+				groupOmissionTotal = om.Total
+			}
+		}
+		if groupOmissionTotal != 250 {
+			t.Fatalf("groups omission Total = %d, want 250 (totalGroupCount); omissions=%+v", groupOmissionTotal, env.Truth.Omissions)
+		}
+	})
 }

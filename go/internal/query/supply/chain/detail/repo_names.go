@@ -5,6 +5,7 @@ package detail
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 
@@ -15,13 +16,15 @@ import (
 // HydrateRepositoryNames resolves human-readable repository names for the
 // distinct RepositoryID values present on the returned page using one batched
 // MatchRepositoriesByIDs call. Nil content stores and empty pages are no-ops.
+// Store read failures are wrapped and returned to the caller so handlers can
+// record span/log signals and disclose truth.omissions instead of swallowing them.
 func HydrateRepositoryNames(
 	ctx context.Context,
 	content querycontract.ContentStore,
 	results []packet.FindingResult,
-) {
+) error {
 	if content == nil || len(results) == 0 {
-		return
+		return nil
 	}
 	idSet := make(map[string]struct{}, len(results))
 	for _, r := range results {
@@ -31,7 +34,7 @@ func HydrateRepositoryNames(
 		}
 	}
 	if len(idSet) == 0 {
-		return
+		return nil
 	}
 	ids := make([]string, 0, len(idSet))
 	for id := range idSet {
@@ -40,8 +43,11 @@ func HydrateRepositoryNames(
 	sort.Strings(ids)
 
 	entries, err := content.MatchRepositoriesByIDs(ctx, ids)
-	if err != nil || len(entries) == 0 {
-		return
+	if err != nil {
+		return fmt.Errorf("hydrate repository names: %w", err)
+	}
+	if len(entries) == 0 {
+		return nil
 	}
 	byID := make(map[string]string, len(entries)*2)
 	for _, e := range entries {
@@ -64,4 +70,5 @@ func HydrateRepositoryNames(
 			results[i].RepositoryName = name
 		}
 	}
+	return nil
 }

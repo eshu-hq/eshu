@@ -221,11 +221,11 @@ func buildFindingPredicates(
 		params["source_service"] = pq.Filters.SourceService
 	}
 	if pq.Filters.ExploitAvailable != nil {
-		predicates = append(predicates, "coalesce(f.exploit_available, false) = $exploit_available")
+		predicates = append(predicates, "f.exploit_available = $exploit_available")
 		params["exploit_available"] = *pq.Filters.ExploitAvailable
 	}
 	if pq.Filters.FixAvailable != nil {
-		predicates = append(predicates, "coalesce(f.fix_available, false) = $fix_available")
+		predicates = append(predicates, "f.fix_available = $fix_available")
 		params["fix_available"] = *pq.Filters.FixAvailable
 	}
 	if pq.Filters.DedupedOnly != nil {

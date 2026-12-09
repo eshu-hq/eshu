@@ -6,6 +6,7 @@ package detail
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -18,11 +19,15 @@ type fakeContentCatalog struct {
 	calls   int
 	lastIDs []string
 	entries []querycontract.RepositoryCatalogEntry
+	err     error
 }
 
 func (f *fakeContentCatalog) MatchRepositoriesByIDs(_ context.Context, ids []string) ([]querycontract.RepositoryCatalogEntry, error) {
 	f.calls++
 	f.lastIDs = append([]string(nil), ids...)
+	if f.err != nil {
+		return nil, f.err
+	}
 	return f.entries, nil
 }
 
@@ -65,7 +70,9 @@ func TestHydrateRepositoryNamesBatchesUniqueIDs(t *testing.T) {
 		{FindingID: "f3", RepositoryID: "scope:repo-2"},
 		{FindingID: "f4", RepositoryID: ""},
 	}
-	HydrateRepositoryNames(context.Background(), cat, results)
+	if err := HydrateRepositoryNames(context.Background(), cat, results); err != nil {
+		t.Fatalf("HydrateRepositoryNames error = %v, want nil", err)
+	}
 
 	if cat.calls != 1 {
 		t.Fatalf("MatchRepositoriesByIDs calls = %d, want 1", cat.calls)
@@ -81,6 +88,23 @@ func TestHydrateRepositoryNamesBatchesUniqueIDs(t *testing.T) {
 	}
 	if results[3].RepositoryName != "" {
 		t.Fatalf("empty repo_id got name %q, want empty", results[3].RepositoryName)
+	}
+}
+
+func TestHydrateRepositoryNamesReturnsWrappedStoreError(t *testing.T) {
+	t.Parallel()
+
+	storeErr := errors.New("content catalog unavailable")
+	cat := &fakeContentCatalog{err: storeErr}
+	results := []packet.FindingResult{
+		{FindingID: "f1", RepositoryID: "repo-1"},
+	}
+	err := HydrateRepositoryNames(context.Background(), cat, results)
+	if !errors.Is(err, storeErr) {
+		t.Fatalf("HydrateRepositoryNames error = %v, want wrapped %v", err, storeErr)
+	}
+	if results[0].RepositoryName != "" {
+		t.Fatalf("RepositoryName = %q, want empty on store error", results[0].RepositoryName)
 	}
 }
 

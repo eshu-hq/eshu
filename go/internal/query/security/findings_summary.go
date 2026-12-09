@@ -4,6 +4,7 @@
 package security
 
 import (
+	"encoding/json"
 	"net/http"
 	"time"
 
@@ -81,8 +82,8 @@ func (h *Handler) summarizeCloudSecurityFindings(w http.ResponseWriter, r *http.
 		return
 	}
 
-	cypher, params := buildCloudSecurityFindingsSummaryQuery(access, pq)
-	rows, err := h.Neo4j.Run(r.Context(), cypher, params)
+	totalsCypher, totalsParams := buildCloudSecurityFindingsSummaryTotalsQuery(access, pq)
+	totalsRow, err := h.Neo4j.RunSingle(r.Context(), totalsCypher, totalsParams)
 	if err != nil {
 		finishErr("query_error")
 		if tracing.WriteGraphReadError(w, r, err, CapabilitySecurityFindingsSummary) {
@@ -91,8 +92,23 @@ func (h *Handler) summarizeCloudSecurityFindings(w http.ResponseWriter, r *http.
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, "cloud security findings summary query failed")
 		return
 	}
+	totals := decodeSummaryTotals(totalsRow)
 
-	agg := decodeSummaryRows(rows)
+	var groupRows []map[string]any
+	if totals.TotalFindings > 0 {
+		cypher, params := buildCloudSecurityFindingsSummaryQuery(access, pq)
+		groupRows, err = h.Neo4j.Run(r.Context(), cypher, params)
+		if err != nil {
+			finishErr("query_error")
+			if tracing.WriteGraphReadError(w, r, err, CapabilitySecurityFindingsSummary) {
+				return
+			}
+			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, "cloud security findings summary query failed")
+			return
+		}
+	}
+
+	agg := decodeSummaryRows(totals, groupRows)
 	resp := SecurityFindingsSummaryResponse{
 		GroupBy:       string(pq.GroupBy),
 		TotalFindings: agg.TotalFindings,
@@ -109,8 +125,7 @@ func (h *Handler) summarizeCloudSecurityFindings(w http.ResponseWriter, r *http.
 		querycontract.TruthBasisAuthoritativeGraph,
 		"aggregated in Neo4j from materialized CloudSecurityFinding nodes",
 	)
-	truth.Truncated = agg.Truncated
-	truth.Omissions = buildFindingsSummaryOmissions(agg)
+	enforceSummaryByteBudget(&resp, truth, &agg)
 
 	recordFindingsSummaryDuration(r.Context(), start, "ok")
 	span.SetAttributes(
@@ -128,6 +143,53 @@ func (h *Handler) summarizeCloudSecurityFindings(w http.ResponseWriter, r *http.
 		)
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, truth)
+}
+
+func enforceSummaryByteBudget(
+	resp *SecurityFindingsSummaryResponse,
+	truth *querycontract.TruthEnvelope,
+	agg *decodedSummaryAggregate,
+) {
+	truth.Truncated = agg.Truncated
+	truth.Omissions = buildFindingsSummaryOmissions(*agg)
+
+	fitsBudget := func(candidateResp SecurityFindingsSummaryResponse, candidateTruth *querycontract.TruthEnvelope) bool {
+		encoded, err := json.Marshal(querycontract.ResponseEnvelope{
+			Data:  candidateResp,
+			Truth: candidateTruth,
+		})
+		if err != nil {
+			return false
+		}
+		// Account for json.Encoder's trailing newline byte.
+		return len(encoded) < maxSummaryResponseBytes
+	}
+
+	if fitsBudget(*resp, truth) || len(agg.Groups) == 0 {
+		return
+	}
+
+	agg.Truncated = true
+	resp.Truncated = true
+	truth.Truncated = true
+	truth.Omissions = buildFindingsSummaryOmissions(*agg)
+
+	lo, hi := 0, len(agg.Groups)
+	best := 0
+	for lo <= hi {
+		mid := lo + (hi-lo)/2
+		candidate := *resp
+		candidate.Groups = agg.Groups[:mid]
+		if fitsBudget(candidate, truth) {
+			best = mid
+			lo = mid + 1
+		} else {
+			hi = mid - 1
+		}
+	}
+	agg.Groups = agg.Groups[:best]
+	resp.Groups = agg.Groups
+	truth.Omissions = buildFindingsSummaryOmissions(*agg)
 }
 
 func buildFindingsSummaryOmissions(agg decodedSummaryAggregate) []querycontract.TruthOmission {
@@ -155,10 +217,14 @@ func buildFindingsSummaryOmissions(agg decodedSummaryAggregate) []querycontract.
 		})
 	}
 	if agg.Truncated {
+		totalGroups := agg.TotalGroups
+		if totalGroups < len(agg.Groups) {
+			totalGroups = len(agg.Groups)
+		}
 		omissions = append(omissions, querycontract.TruthOmission{
 			Section: "groups",
-			Detail:  "summary groups truncated to bounded group limit",
-			Total:   len(agg.Groups),
+			Detail:  "summary groups truncated to bounded group or 4 KiB response byte budget",
+			Total:   totalGroups,
 		})
 	}
 	return omissions

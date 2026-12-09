@@ -117,7 +117,7 @@ func (h *Handler) listImpactFindings(w http.ResponseWriter, r *http.Request) {
 	// with no authorized repositories cannot probe cross-tenant evidence.
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
-		h.writeEmptyImpactFindingsPage(w, r, limit, profile)
+		h.writeEmptyImpactFindingsPage(w, r, limit, profile, detailMode)
 		return
 	}
 	repositoryID, ok := h.resolveSupplyChainImpactRepositorySelector(w, r, querycontract.QueryParam(r, "repository_id"), access, ImpactFindingsCapability)
@@ -271,7 +271,21 @@ func (h *Handler) listImpactFindings(w http.ResponseWriter, r *http.Request) {
 	for i := range rows {
 		results = append(results, impact.BuildFindingResult(&rows[i]))
 	}
-	detail.HydrateRepositoryNames(r.Context(), h.Content, results)
+	var hydrationOmissions []querycontract.TruthOmission
+	if err := detail.HydrateRepositoryNames(r.Context(), h.Content, results); err != nil {
+		span.RecordError(err)
+		if h.Logger != nil {
+			h.Logger.WarnContext(r.Context(), "supply-chain impact findings repository name hydration failed",
+				slog.String("error", err.Error()),
+				slog.Int("results_count", len(results)),
+			)
+		}
+		hydrationOmissions = append(hydrationOmissions, querycontract.TruthOmission{
+			Section: "findings.repository_name",
+			Detail:  "repository_name hydration failed; repository_id values are still present",
+			Total:   len(results),
+		})
+	}
 	projectedFindings, detailOmissions := detail.ProjectFindingResults(results, detailMode)
 	scope := packet.TargetScope{
 		CVEID:         filter.CVEID,
@@ -332,8 +346,8 @@ func (h *Handler) listImpactFindings(w http.ResponseWriter, r *http.Request) {
 		querycontract.TruthBasisSemanticFacts,
 		"resolved from reducer-owned impact facts; CVSS, EPSS, KEV, reachability, missing evidence, and readiness coverage remain separate",
 	)
-	if len(detailOmissions) > 0 {
-		truth.Omissions = detailOmissions
+	if len(detailOmissions) > 0 || len(hydrationOmissions) > 0 {
+		truth.Omissions = append(append([]querycontract.TruthOmission(nil), detailOmissions...), hydrationOmissions...)
 	}
 	// When the list is served from the maintained winners read model (#3389
 	// Phase 2 gate), report its freshness from the maintainer watermark so a

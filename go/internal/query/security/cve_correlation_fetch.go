@@ -105,24 +105,22 @@ func (h *Handler) fetchContainerImages(
 				images = append(images, toContainerImageItem(r))
 			}
 		}
-		if len(images) == 0 {
-			for _, repoID := range repoIDs {
-				rows, err := h.ContainerImageIdentities.ListContainerImageIdentities(ctx, supplychain.ContainerImageIdentityFilter{
-					SourceRepositoryID:         repoID,
-					Limit:                      5,
-					AllowedSourceRepositoryIDs: grantIDs,
-				})
-				if err != nil {
-					return nil, nil, err
+		for _, repoID := range repoIDs {
+			rows, err := h.ContainerImageIdentities.ListContainerImageIdentities(ctx, supplychain.ContainerImageIdentityFilter{
+				SourceRepositoryID:         repoID,
+				Limit:                      5,
+				AllowedSourceRepositoryIDs: grantIDs,
+			})
+			if err != nil {
+				return nil, nil, err
+			}
+			for _, r := range rows {
+				key := r.IdentityID + "|" + r.Digest
+				if _, dup := seenImg[key]; dup {
+					continue
 				}
-				for _, r := range rows {
-					key := r.IdentityID + "|" + r.Digest
-					if _, dup := seenImg[key]; dup {
-						continue
-					}
-					seenImg[key] = struct{}{}
-					images = append(images, toContainerImageItem(r))
-				}
+				seenImg[key] = struct{}{}
+				images = append(images, toContainerImageItem(r))
 			}
 		}
 	} else {
@@ -197,23 +195,21 @@ func (h *Handler) fetchSBOMAttachments(
 			sboms = append(sboms, toSBOMAttachmentItem(a))
 		}
 	}
-	if len(sboms) == 0 {
-		for _, repoID := range repoIDs {
-			page, err := h.SBOMAttachments.ListSBOMAttestationAttachments(ctx, supplychain.SBOMAttestationAttachmentFilter{
-				RepositoryID:               repoID,
-				Limit:                      5,
-				AllowedSourceRepositoryIDs: grantIDs,
-			})
-			if err != nil {
-				return nil, nil, err
+	for _, repoID := range repoIDs {
+		page, err := h.SBOMAttachments.ListSBOMAttestationAttachments(ctx, supplychain.SBOMAttestationAttachmentFilter{
+			RepositoryID:               repoID,
+			Limit:                      5,
+			AllowedSourceRepositoryIDs: grantIDs,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, a := range page.Attachments {
+			if _, dup := seenSBOM[a.AttachmentID]; dup {
+				continue
 			}
-			for _, a := range page.Attachments {
-				if _, dup := seenSBOM[a.AttachmentID]; dup {
-					continue
-				}
-				seenSBOM[a.AttachmentID] = struct{}{}
-				sboms = append(sboms, toSBOMAttachmentItem(a))
-			}
+			seenSBOM[a.AttachmentID] = struct{}{}
+			sboms = append(sboms, toSBOMAttachmentItem(a))
 		}
 	}
 	return sboms, nil, nil

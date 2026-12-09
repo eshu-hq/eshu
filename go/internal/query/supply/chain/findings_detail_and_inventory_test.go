@@ -6,10 +6,12 @@ package chain
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/query/auth"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 )
@@ -48,9 +50,13 @@ func (s *stubImpactFindingStore) ListSupplyChainImpactFindings(_ context.Context
 type stubRepoNameContentStore struct {
 	querycontract.ContentStore
 	entries []querycontract.RepositoryCatalogEntry
+	err     error
 }
 
 func (s *stubRepoNameContentStore) MatchRepositoriesByIDs(_ context.Context, _ []string) ([]querycontract.RepositoryCatalogEntry, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
 	return s.entries, nil
 }
 
@@ -174,4 +180,84 @@ func TestSupplyChainImpactFindingsDetailModesAndRepoNameHydration(t *testing.T) 
 	if len(env.Truth.Omissions) == 0 {
 		t.Fatalf("expected truth.omissions on detail=handles")
 	}
+}
+
+func TestSupplyChainImpactFindingsRepoNameHydrationErrorAndEmptyGrantDetail(t *testing.T) {
+	t.Parallel()
+
+	t.Run("content_store_error_records_repository_name_omission", func(t *testing.T) {
+		t.Parallel()
+		h := &Handler{
+			ImpactFindings: &stubImpactFindingStore{
+				rows: []impact.FindingRow{
+					{
+						FindingID:    "finding-err-1",
+						CVEID:        "CVE-2024-3094",
+						RepositoryID: "repo-1",
+						Status:       "affected_exact",
+					},
+				},
+			},
+			Content: &stubRepoNameContentStore{err: errors.New("content db timeout")},
+			Profile: querycontract.ProfileProduction,
+		}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/supply-chain/impact/findings?cve_id=CVE-2024-3094&limit=10&detail=full", nil)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+		var env struct {
+			Truth querycontract.TruthEnvelope `json:"truth"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		foundOmission := false
+		for _, om := range env.Truth.Omissions {
+			if om.Section == "findings.repository_name" {
+				foundOmission = true
+				break
+			}
+		}
+		if !foundOmission {
+			t.Fatalf("expected truth.omissions entry for findings.repository_name, got %+v", env.Truth.Omissions)
+		}
+	})
+
+	t.Run("scoped_empty_grant_includes_detail_mode", func(t *testing.T) {
+		t.Parallel()
+		h := &Handler{
+			Profile: querycontract.ProfileProduction,
+		}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		emptyCtx := auth.ContextWithAuthContext(context.Background(), auth.AuthContext{
+			Mode: auth.AuthModeScoped,
+		})
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/supply-chain/impact/findings?cve_id=CVE-2024-3094&limit=10&detail=handles", nil).WithContext(emptyCtx)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+		var env struct {
+			Data struct {
+				Detail string `json:"detail"`
+				Count  int    `json:"count"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if env.Data.Detail != "handles" || env.Data.Count != 0 {
+			t.Fatalf("empty-grant data = %+v, want detail=handles count=0", env.Data)
+		}
+	})
 }

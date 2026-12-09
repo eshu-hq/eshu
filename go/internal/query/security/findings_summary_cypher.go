@@ -11,7 +11,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
-const maxSummaryGroups = 200
+const (
+	maxSummaryGroups        = 200
+	maxSummaryResponseBytes = 4096
+)
+
+const summaryResourceTypeExpr = "CASE WHEN trim(coalesce(rel.resource_type, '')) <> '' THEN rel.resource_type WHEN trim(coalesce(r.resource_type, '')) <> '' THEN r.resource_type ELSE 'unattributed' END"
 
 type summaryGroupBy string
 
@@ -66,11 +71,58 @@ const summaryReturnAggregates = `RETURN group_key AS key,
        sum(CASE WHEN sev = 'INFORMATIONAL' THEN 1 ELSE 0 END) AS informational_count,
        sum(CASE WHEN has_exploit THEN 1 ELSE 0 END) AS exploit_available_count,
        sum(CASE WHEN has_fix THEN 1 ELSE 0 END) AS fix_available_count,
-       sum(CASE WHEN is_deduped THEN 1 ELSE 0 END) AS cross_tool_deduped_count,
-       sum(CASE WHEN exploit_populated THEN 1 ELSE 0 END) AS exploit_populated_count,
-       sum(CASE WHEN fix_populated THEN 1 ELSE 0 END) AS fix_populated_count
+       sum(CASE WHEN is_deduped THEN 1 ELSE 0 END) AS cross_tool_deduped_count
 ORDER BY count DESC, key ASC
 LIMIT $max_groups`
+
+// buildCloudSecurityFindingsSummaryTotalsQuery computes exact ungrouped
+// distinct-finding totals and total distinct group count before any
+// resource_type fan-out or group/byte-budget truncation.
+func buildCloudSecurityFindingsSummaryTotalsQuery(
+	access querycontract.RepositoryAccessFilter,
+	pq parsedFindingsSummaryQuery,
+) (string, map[string]any) {
+	predicates, params := buildFindingPredicates(access, parsedFindingsQuery{Filters: pq.Filters})
+	whereClause := strings.Join(predicates, " AND ")
+
+	if pq.GroupBy == summaryGroupByResourceType {
+		cypher := "CALL {\n" +
+			"  MATCH (f:CloudSecurityFinding)\n" +
+			"  WHERE " + whereClause + "\n" +
+			"  RETURN count(f) AS total_findings,\n" +
+			"         sum(CASE WHEN coalesce(f.exploit_available, false) THEN 1 ELSE 0 END) AS exploit_available_count,\n" +
+			"         sum(CASE WHEN coalesce(f.fix_available, false) THEN 1 ELSE 0 END) AS fix_available_count,\n" +
+			"         sum(CASE WHEN size(coalesce(f.source_services, [])) > 1 THEN 1 ELSE 0 END) AS cross_tool_deduped_count,\n" +
+			"         sum(CASE WHEN f.exploit_available IS NOT NULL THEN 1 ELSE 0 END) AS exploit_populated_count,\n" +
+			"         sum(CASE WHEN f.fix_available IS NOT NULL THEN 1 ELSE 0 END) AS fix_populated_count\n" +
+			"}\n" +
+			"CALL {\n" +
+			"  MATCH (f:CloudSecurityFinding)\n" +
+			"  WHERE " + whereClause + "\n" +
+			"  OPTIONAL MATCH (f)-[rel:AFFECTS]->(r:CloudResource)\n" +
+			"  RETURN count(DISTINCT " + summaryResourceTypeExpr + ") AS total_groups\n" +
+			"}\n" +
+			"RETURN total_findings,\n" +
+			"       exploit_available_count,\n" +
+			"       fix_available_count,\n" +
+			"       cross_tool_deduped_count,\n" +
+			"       exploit_populated_count,\n" +
+			"       fix_populated_count,\n" +
+			"       total_groups"
+		return cypher, params
+	}
+
+	groupExpr := summaryGroupKeyExpr(pq.GroupBy)
+	cypher := "MATCH (f:CloudSecurityFinding)\nWHERE " + whereClause + "\n" +
+		"RETURN count(f) AS total_findings,\n" +
+		"       sum(CASE WHEN coalesce(f.exploit_available, false) THEN 1 ELSE 0 END) AS exploit_available_count,\n" +
+		"       sum(CASE WHEN coalesce(f.fix_available, false) THEN 1 ELSE 0 END) AS fix_available_count,\n" +
+		"       sum(CASE WHEN size(coalesce(f.source_services, [])) > 1 THEN 1 ELSE 0 END) AS cross_tool_deduped_count,\n" +
+		"       sum(CASE WHEN f.exploit_available IS NOT NULL THEN 1 ELSE 0 END) AS exploit_populated_count,\n" +
+		"       sum(CASE WHEN f.fix_available IS NOT NULL THEN 1 ELSE 0 END) AS fix_populated_count,\n" +
+		"       count(DISTINCT " + groupExpr + ") AS total_groups"
+	return cypher, params
+}
 
 func buildCloudSecurityFindingsSummaryQuery(
 	access querycontract.RepositoryAccessFilter,
@@ -83,13 +135,11 @@ func buildCloudSecurityFindingsSummaryQuery(
 	if pq.GroupBy == summaryGroupByResourceType {
 		cypher := "MATCH (f:CloudSecurityFinding)\nWHERE " + whereClause + "\n" +
 			"OPTIONAL MATCH (f)-[rel:AFFECTS]->(r:CloudResource)\n" +
-			"WITH DISTINCT coalesce(rel.resource_type, r.resource_type, 'unattributed') AS group_key,\n" +
+			"WITH DISTINCT " + summaryResourceTypeExpr + " AS group_key,\n" +
 			"     f.uid AS fuid,\n" +
 			"     coalesce(f.severity_label, 'UNKNOWN') AS sev,\n" +
 			"     coalesce(f.exploit_available, false) AS has_exploit,\n" +
 			"     coalesce(f.fix_available, false) AS has_fix,\n" +
-			"     (f.exploit_available IS NOT NULL) AS exploit_populated,\n" +
-			"     (f.fix_available IS NOT NULL) AS fix_populated,\n" +
 			"     (size(coalesce(f.source_services, [])) > 1) AS is_deduped\n" +
 			summaryReturnAggregates
 		return cypher, params
@@ -101,8 +151,6 @@ func buildCloudSecurityFindingsSummaryQuery(
 		"     coalesce(f.severity_label, 'UNKNOWN') AS sev,\n" +
 		"     coalesce(f.exploit_available, false) AS has_exploit,\n" +
 		"     coalesce(f.fix_available, false) AS has_fix,\n" +
-		"     (f.exploit_available IS NOT NULL) AS exploit_populated,\n" +
-		"     (f.fix_available IS NOT NULL) AS fix_populated,\n" +
 		"     (size(coalesce(f.source_services, [])) > 1) AS is_deduped\n" +
 		summaryReturnAggregates
 	return cypher, params
@@ -127,18 +175,49 @@ func summaryGroupKeyExpr(groupBy summaryGroupBy) string {
 	}
 }
 
+type decodedSummaryTotals struct {
+	TotalFindings         int
+	Totals                SecurityFindingsSummaryTotals
+	ExploitPopulatedCount int
+	FixPopulatedCount     int
+	TotalGroups           int
+}
+
 type decodedSummaryAggregate struct {
 	Groups                []SecurityFindingsSummaryGroup
 	TotalFindings         int
 	Totals                SecurityFindingsSummaryTotals
 	ExploitPopulatedCount int
 	FixPopulatedCount     int
+	TotalGroups           int
 	Truncated             bool
 }
 
-func decodeSummaryRows(rows []map[string]any) decodedSummaryAggregate {
+func decodeSummaryTotals(row map[string]any) decodedSummaryTotals {
+	if row == nil {
+		return decodedSummaryTotals{}
+	}
+	return decodedSummaryTotals{
+		TotalFindings: intValue(row["total_findings"]),
+		Totals: SecurityFindingsSummaryTotals{
+			ExploitAvailable: intValue(row["exploit_available_count"]),
+			FixAvailable:     intValue(row["fix_available_count"]),
+			CrossToolDeduped: intValue(row["cross_tool_deduped_count"]),
+		},
+		ExploitPopulatedCount: intValue(row["exploit_populated_count"]),
+		FixPopulatedCount:     intValue(row["fix_populated_count"]),
+		TotalGroups:           intValue(row["total_groups"]),
+	}
+}
+
+func decodeSummaryRows(totals decodedSummaryTotals, rows []map[string]any) decodedSummaryAggregate {
 	out := decodedSummaryAggregate{
-		Groups: make([]SecurityFindingsSummaryGroup, 0, min(len(rows), maxSummaryGroups)),
+		Groups:                make([]SecurityFindingsSummaryGroup, 0, min(len(rows), maxSummaryGroups)),
+		TotalFindings:         totals.TotalFindings,
+		Totals:                totals.Totals,
+		ExploitPopulatedCount: totals.ExploitPopulatedCount,
+		FixPopulatedCount:     totals.FixPopulatedCount,
+		TotalGroups:           totals.TotalGroups,
 	}
 	if len(rows) > maxSummaryGroups {
 		out.Truncated = true
@@ -172,24 +251,20 @@ func decodeSummaryRows(rows []map[string]any) decodedSummaryAggregate {
 			bySev["UNKNOWN"] = cnt - knownSum
 		}
 
-		exploitCnt := intValue(row["exploit_available_count"])
-		fixCnt := intValue(row["fix_available_count"])
-		dedupCnt := intValue(row["cross_tool_deduped_count"])
-
 		out.Groups = append(out.Groups, SecurityFindingsSummaryGroup{
 			Key:                   stringValue(row["key"]),
 			Count:                 cnt,
 			BySeverity:            bySev,
-			ExploitAvailableCount: exploitCnt,
-			FixAvailableCount:     fixCnt,
-			CrossToolDedupedCount: dedupCnt,
+			ExploitAvailableCount: intValue(row["exploit_available_count"]),
+			FixAvailableCount:     intValue(row["fix_available_count"]),
+			CrossToolDedupedCount: intValue(row["cross_tool_deduped_count"]),
 		})
-		out.TotalFindings += cnt
-		out.Totals.ExploitAvailable += exploitCnt
-		out.Totals.FixAvailable += fixCnt
-		out.Totals.CrossToolDeduped += dedupCnt
-		out.ExploitPopulatedCount += intValue(row["exploit_populated_count"])
-		out.FixPopulatedCount += intValue(row["fix_populated_count"])
+	}
+	if out.TotalGroups < len(out.Groups) {
+		out.TotalGroups = len(out.Groups)
+	}
+	if out.TotalGroups > len(out.Groups) {
+		out.Truncated = true
 	}
 	return out
 }

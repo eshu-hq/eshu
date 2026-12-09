@@ -32,8 +32,10 @@ func normalizeAndValidateCVEID(raw string) (string, error) {
 
 // buildCVECorrelationCloudFindingsQuery seeks active :CloudSecurityFinding nodes
 // matching an AWS Inspector v2 PACKAGE_VULNERABILITY/<CVE> finding_type, bare
-// <CVE> finding_type, or explicit cve_id property using the indexed finding_type
-// and cve_id properties.
+// <CVE> finding_type, or explicit cve_id property using a CALL { ... UNION ... }
+// of two independent index seeks (cloud_security_finding_finding_type and
+// cloud_security_finding_cve_id) so Neo4j never falls back to a broad
+// record_state = 'ACTIVE' scan.
 func buildCVECorrelationCloudFindingsQuery(
 	access querycontract.RepositoryAccessFilter,
 	cveID string,
@@ -43,15 +45,22 @@ func buildCVECorrelationCloudFindingsQuery(
 		"finding_types": []string{"PACKAGE_VULNERABILITY/" + cveID, cveID},
 		"limit":         maxCorrelationCloudFindings,
 	}
-	predicates := []string{
-		"(f.finding_type IN $finding_types OR f.cve_id = $cve_id)",
+	outerPredicates := []string{
 		"f.record_state = 'ACTIVE'",
 	}
 	if access.Scoped() {
-		predicates = append(predicates, "(f.scope_id IN $allowed_scope_ids OR any(sid IN coalesce(f.scope_ids, []) WHERE sid IN $allowed_scope_ids))")
+		outerPredicates = append(outerPredicates, "(f.scope_id IN $allowed_scope_ids OR any(sid IN coalesce(f.scope_ids, []) WHERE sid IN $allowed_scope_ids))")
 		params["allowed_scope_ids"] = ownership.GrantIDs(access)
 	}
-	cypher := "MATCH (f:CloudSecurityFinding)\nWHERE " + strings.Join(predicates, " AND ") +
+	cypher := "CALL {\n" +
+		"  MATCH (f:CloudSecurityFinding)\n" +
+		"  WHERE f.finding_type IN $finding_types\n" +
+		"  RETURN f\n" +
+		"  UNION\n" +
+		"  MATCH (f:CloudSecurityFinding)\n" +
+		"  WHERE f.cve_id = $cve_id\n" +
+		"  RETURN f\n" +
+		"}\nWITH f\nWHERE " + strings.Join(outerPredicates, " AND ") +
 		"\nRETURN\n" + cloudSecurityFindingReturnColumns + "\n" +
 		cloudSecurityFindingOrderClause + "\nLIMIT $limit"
 	return cypher, params

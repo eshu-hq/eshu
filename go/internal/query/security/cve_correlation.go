@@ -182,12 +182,12 @@ func (h *Handler) executeCVECorrelation(
 	resp.SecurityAlerts = buildSecurityAlertItems(p1.alertRows)
 	resp.CloudRuntime = p1.cloudFindings
 
-	repoIDs, codeDigests, cloudDigests, affectedResourceUIDs := collectPhase2Anchors(resp.CodeImpact, resp.SecurityAlerts, resp.CloudRuntime)
-	if err := h.runCVECorrelationPhase2(ctx, access, &resp, repoIDs, codeDigests, cloudDigests, affectedResourceUIDs); err != nil {
+	nameRepoIDs, anchorRepoIDs, affectedCodeRepoIDs, codeDigests, cloudDigests, affectedResourceUIDs := collectPhase2Anchors(resp.CodeImpact, resp.SecurityAlerts, resp.CloudRuntime)
+	if err := h.runCVECorrelationPhase2(ctx, access, &resp, nameRepoIDs, anchorRepoIDs, codeDigests, cloudDigests, affectedResourceUIDs); err != nil {
 		return CVECorrelationResponse{}, err
 	}
 
-	resp.MissingBridges = finalizeMissingBridges(resp, codeDigests, cloudDigests)
+	resp.MissingBridges = finalizeMissingBridges(resp, affectedCodeRepoIDs, codeDigests, cloudDigests)
 	resp.Summary = buildCVECorrelationSummary(resp)
 	return resp, nil
 }
@@ -304,10 +304,10 @@ func (h *Handler) runCVECorrelationPhase2(
 	ctx context.Context,
 	access querycontract.RepositoryAccessFilter,
 	resp *CVECorrelationResponse,
-	repoIDs, codeDigests, cloudDigests, affectedResourceUIDs []string,
+	nameRepoIDs, anchorRepoIDs, codeDigests, cloudDigests, affectedResourceUIDs []string,
 ) error {
 	allDigests := mergeUniqueBounded(codeDigests, cloudDigests, maxCorrelationAnchorProbes)
-	boundedRepos := mergeUniqueBounded(repoIDs, nil, maxCorrelationAnchorProbes)
+	boundedRepos := mergeUniqueBounded(anchorRepoIDs, nil, maxCorrelationAnchorProbes)
 
 	var (
 		wg          sync.WaitGroup
@@ -330,11 +330,11 @@ func (h *Handler) runCVECorrelationPhase2(
 		mu.Unlock()
 	}
 
-	if h.Content != nil && len(repoIDs) > 0 {
+	if h.Content != nil && len(nameRepoIDs) > 0 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			entries, err := h.Content.MatchRepositoriesByIDs(ctx, repoIDs)
+			entries, err := h.Content.MatchRepositoriesByIDs(ctx, nameRepoIDs)
 			if err != nil {
 				recordErr(err)
 				return
