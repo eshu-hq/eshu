@@ -305,7 +305,7 @@ func (r *singleValRows) Next() bool {
 }
 
 func (r *singleValRows) Scan(dest ...any) error {
-	*(dest[0].(*string)) = r.val
+	*dest[0].(*string) = r.val
 	return nil
 }
 func (*singleValRows) Err() error   { return nil }
@@ -463,10 +463,10 @@ func (r *replayLoadRows) Next() bool {
 }
 
 func (r *replayLoadRows) Scan(dest ...any) error {
-	*(dest[0].(*string)) = r.fingerprint
-	*(dest[1].(*string)) = r.status
-	*(dest[2].(*int)) = r.count
-	*(dest[3].(*[]byte)) = r.idsJSON
+	*dest[0].(*string) = r.fingerprint
+	*dest[1].(*string) = r.status
+	*dest[2].(*int) = r.count
+	*dest[3].(*[]byte) = r.idsJSON
 	return nil
 }
 

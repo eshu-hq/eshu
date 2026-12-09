@@ -360,6 +360,7 @@ func TestFilterCrossModuleCallRowsDropsCrossRepositoryRowsBeforePaging(t *testin
 		t.Fatalf("filtered row leaked target_repo_id: %#v", filtered[0])
 	}
 } // importDependencyCycleProofEdge builds one cycle-proof edge row. Copy of
+
 // import_dependencies_exactness_test.go, which stays in codequery: a _test.go
 // symbol cannot be imported here.
 func importDependencyCycleProofEdge(sourceFile, sourceName, targetModule string, line int) map[string]any {

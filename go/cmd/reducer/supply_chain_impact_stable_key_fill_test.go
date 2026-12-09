@@ -281,7 +281,7 @@ func TestStableKeyFillPassMakesProgressAtTheShippedPace(t *testing.T) {
 	if steps != 3 {
 		t.Fatalf("a one-minute pass ran %d steps at 27 s a step, want 3", steps)
 	}
-	if perHour := float64(steps*500) / (virtual.Sub(time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)).Hours()); perHour < 60000 || perHour > 72000 {
+	if perHour := float64(steps*500) / virtual.Sub(time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)).Hours(); perHour < 60000 || perHour > 72000 {
 		t.Fatalf("the pass fills %.0f rows an hour, want about 66,000", perHour)
 	}
 }

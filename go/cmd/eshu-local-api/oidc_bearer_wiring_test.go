@@ -108,6 +108,7 @@ type localBearerEmptyConn struct{}
 func (localBearerEmptyConn) Prepare(string) (driver.Stmt, error) { return nil, errors.New("unused") }
 func (localBearerEmptyConn) Close() error                        { return nil }
 func (localBearerEmptyConn) Begin() (driver.Tx, error)           { return nil, errors.New("unused") }
+
 func (localBearerEmptyConn) CheckNamedValue(*driver.NamedValue) error {
 	return nil
 }

@@ -29,7 +29,7 @@ func (r *heldRows) Close() error {
 }
 
 func (r *heldRows) Scan(dest ...any) error {
-	*(dest[0].(*string)), *(dest[1].(*string)) = r.rows[r.next-1][0], r.rows[r.next-1][1]
+	*dest[0].(*string), *dest[1].(*string) = r.rows[r.next-1][0], r.rows[r.next-1][1]
 	return nil
 }
 
