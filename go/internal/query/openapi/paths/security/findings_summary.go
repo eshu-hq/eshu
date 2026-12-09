@@ -33,7 +33,7 @@ const securityFindingsSummaryRoutes = `
                   "required": ["group_by", "total_findings", "groups", "totals", "filters"],
                   "properties": {
                     "group_by": {"type": "string", "enum": ["account_id", "source_service", "severity", "finding_type", "resource_type", "category"], "description": "Applied grouping dimension."},
-                    "total_findings": {"type": "integer", "description": "Total findings across returned groups."},
+                    "total_findings": {"type": "integer", "description": "Distinct total findings matching query filters across all groups regardless of truncation."},
                     "groups": {
                       "type": "array",
                       "description": "Grouped count buckets ordered by count DESC, key ASC.",
