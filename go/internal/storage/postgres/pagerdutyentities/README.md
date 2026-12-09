@@ -46,6 +46,13 @@ record `eshu_dp_pagerduty_entities_rows_total{outcome}`,
 - Both tables reference `ingestion_scopes(scope_id) ON DELETE CASCADE`
   (retirement census phase 3).
 
+- Known limitation (#12436): pruning runs only when the domain's reducer
+  intent fires, and intents are fact-triggered. A later generation in the
+  same scope that commits with zero facts for this domain produces no
+  intent, so prior rows stay — with their original `generation_id` and
+  `observed_at` visible — until the next non-empty generation in that
+  scope prunes them. Empty generations do not prune today.
+
 ## Related docs
 
 - [Postgres migrations](../migrations/README.md)

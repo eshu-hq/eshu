@@ -75,6 +75,40 @@ func TestProjectorRedeliveryProducesIdenticalWrites(t *testing.T) {
 	}
 }
 
+// TestProjectorEmptyGenerationEmitsCompleteZeroRowWrite pins the #12436
+// boundary: IF an intent fires for an empty generation, the projector emits
+// a complete zero-row write and the store prunes prior rows. Today intents
+// are fact-triggered, so an empty generation produces no intent and prior
+// rows remain with their old generation_id until the next non-empty
+// generation — the zero-refresh follow-up (#12436) owns closing that gap,
+// and this test proves it needs fanout only, not projector/store changes.
+func TestProjectorEmptyGenerationEmitsCompleteZeroRowWrite(t *testing.T) {
+	t.Parallel()
+
+	writer := &recordingWriter{}
+	projector := NewProjector(writer, nil)
+
+	res, err := projector.Project(context.Background(), Request{
+		ScopeID:           "obs:grafana:prod",
+		GenerationID:      "gen-empty",
+		ReconcileComplete: true,
+		Envelopes:         nil,
+	})
+	if err != nil {
+		t.Fatalf("Project() error = %v", err)
+	}
+	if !res.Complete || res.Built != 0 {
+		t.Fatalf("result = %+v, want complete with 0 built", res)
+	}
+	if len(writer.writes) != 1 {
+		t.Fatalf("writes = %d, want 1", len(writer.writes))
+	}
+	write := writer.writes[0]
+	if !write.Complete || len(write.Assets) != 0 || len(write.Deletions) != 0 || write.HasFencingToken {
+		t.Fatalf("write = %+v, want complete zero-row write with no fence token", write)
+	}
+}
+
 // TestProjectorConcurrentProjectsAreRaceFree proves one shared projector can
 // serve concurrent intents (the reducer runs handlers in parallel) without
 // shared-state races; run under -race by the race gate.

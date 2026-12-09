@@ -55,6 +55,13 @@ caller recording via `factdecode.RecordQuarantinedFacts`.
 - No raw log bodies, trace spans, datasource credentials, or webhook secrets are
   projected.
 
+- Known limitation (#12436): pruning runs only when the domain's reducer
+  intent fires, and intents are fact-triggered. A later generation in the
+  same scope that commits with zero facts for this domain produces no
+  intent, so prior rows stay — with their original `generation_id` and
+  `observed_at` visible — until the next non-empty generation in that
+  scope prunes them. Empty generations do not prune today.
+
 ## Related docs
 
 - [Observability coverage reducer](../README.md)

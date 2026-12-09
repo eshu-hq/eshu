@@ -136,6 +136,20 @@ func TestBuildObservabilityCoverageCorrelationReducerIntentForAWSObservabilityFa
 // TestBuildObservabilityCoverageCorrelationReducerIntentWithoutObservabilityResource
 // proves a generation with only non-observability aws_resource facts enqueues
 // nothing.
+// TestBuildObservabilityCoverageCorrelationReducerIntentEmptyGeneration
+// pins the #12436 boundary: a generation with no facts at all enqueues no
+// correlation intent, so observability_assets_current rows from prior
+// generations stay (with their old generation_id) until the next non-empty
+// generation. The zero-refresh follow-up (#12436) changes this on purpose;
+// widening the source-instance trigger instead was ruled out in #12235.
+func TestBuildObservabilityCoverageCorrelationReducerIntentEmptyGeneration(t *testing.T) {
+	t.Parallel()
+
+	if intent, ok := buildIntent(t, nil); ok {
+		t.Fatalf("unexpected observability_coverage_correlation intent for an empty generation: %#v", intent)
+	}
+}
+
 func TestBuildObservabilityCoverageCorrelationReducerIntentWithoutObservabilityResource(t *testing.T) {
 	t.Parallel()
 
