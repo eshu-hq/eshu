@@ -126,7 +126,7 @@ func TestRetractBridgesKeepsOnlyTheCurrentTargetsOfObservedSources(t *testing.T)
 	}
 	keep := map[string][]string{}
 	for _, row := range stmt.Parameters["rows"].([]map[string]any) {
-		keep[row["source_uid"].(string)] = row["keep"].([]string)
+		keep[row["source_uid"].(string)] = row["keep_keys"].([]string)
 	}
 	if got := keep["node-1"]; len(got) != 1 || got[0] != "BACKED_BY|cr-1" {
 		t.Errorf("node-1 keep = %v, want [BACKED_BY|cr-1]", got)

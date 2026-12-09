@@ -348,7 +348,7 @@ MERGE (s)-[f2:EXPOSED_VIA]->(lb2) SET f2.evidence_source = $foreign, f2.scope_id
 	}
 
 	keepRows := map[string]any{
-		"rows":            []map[string]any{{"source_uid": "b-svc", "keep": []string{}}},
+		"rows":            []map[string]any{{"source_uid": "b-svc", "keep_keys": []string{}}},
 		"scope_id":        scope,
 		"evidence_source": EvidenceSource,
 	}

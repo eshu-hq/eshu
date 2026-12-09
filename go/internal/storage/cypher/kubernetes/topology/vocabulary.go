@@ -179,23 +179,145 @@ func edgeAlternation() string {
 	return strings.Join(types, "|")
 }
 
+// nodeUpsertCypherByLabel holds one static Cypher upsert template per topology
+// node label so every row.<key> reference is statically inspectable by the
+// write-path row-key guard (internal/goldengate/row_keys_test.go) and every
+// declared property is explicitly assigned (clearing dropped properties to null).
+var nodeUpsertCypherByLabel = map[string]string{
+	ServiceLabel: `UNWIND $rows AS row
+MERGE (n:KubernetesService {uid: row.uid})
+SET n.id = row.id,
+    n.cluster_id = row.cluster_id,
+    n.namespace = row.namespace,
+    n.name = row.name,
+    n.object_uid = row.object_uid,
+    n.source_fact_id = row.source_fact_id,
+    n.scope_id = row.scope_id,
+    n.generation_id = row.generation_id,
+    n.evidence_source = row.evidence_source,
+    n.service_type = row.service_type,
+    n.cluster_ip = row.cluster_ip,
+    n.selector = row.selector,
+    n.load_balancer_hostnames = row.load_balancer_hostnames`,
+	IngressLabel: `UNWIND $rows AS row
+MERGE (n:KubernetesIngress {uid: row.uid})
+SET n.id = row.id,
+    n.cluster_id = row.cluster_id,
+    n.namespace = row.namespace,
+    n.name = row.name,
+    n.object_uid = row.object_uid,
+    n.source_fact_id = row.source_fact_id,
+    n.scope_id = row.scope_id,
+    n.generation_id = row.generation_id,
+    n.evidence_source = row.evidence_source,
+    n.ingress_class = row.ingress_class,
+    n.hostnames = row.hostnames,
+    n.load_balancer_hostnames = row.load_balancer_hostnames,
+    n.tls_secret_names = row.tls_secret_names`,
+	NodeLabel: `UNWIND $rows AS row
+MERGE (n:KubernetesNode {uid: row.uid})
+SET n.id = row.id,
+    n.cluster_id = row.cluster_id,
+    n.namespace = row.namespace,
+    n.name = row.name,
+    n.object_uid = row.object_uid,
+    n.source_fact_id = row.source_fact_id,
+    n.scope_id = row.scope_id,
+    n.generation_id = row.generation_id,
+    n.evidence_source = row.evidence_source,
+    n.provider_id = row.provider_id,
+    n.instance_id = row.instance_id,
+    n.availability_zone = row.availability_zone,
+    n.region = row.region,
+    n.instance_type = row.instance_type,
+    n.nodegroup = row.nodegroup`,
+	PVCLabel: `UNWIND $rows AS row
+MERGE (n:KubernetesPVC {uid: row.uid})
+SET n.id = row.id,
+    n.cluster_id = row.cluster_id,
+    n.namespace = row.namespace,
+    n.name = row.name,
+    n.object_uid = row.object_uid,
+    n.source_fact_id = row.source_fact_id,
+    n.scope_id = row.scope_id,
+    n.generation_id = row.generation_id,
+    n.evidence_source = row.evidence_source,
+    n.storage_class = row.storage_class,
+    n.volume_name = row.volume_name,
+    n.phase = row.phase,
+    n.csi_driver = row.csi_driver,
+    n.csi_volume_handle = row.csi_volume_handle`,
+	SecretLabel: `UNWIND $rows AS row
+MERGE (n:KubernetesSecret {uid: row.uid})
+SET n.id = row.id,
+    n.cluster_id = row.cluster_id,
+    n.namespace = row.namespace,
+    n.name = row.name,
+    n.object_uid = row.object_uid,
+    n.source_fact_id = row.source_fact_id,
+    n.scope_id = row.scope_id,
+    n.generation_id = row.generation_id,
+    n.evidence_source = row.evidence_source,
+    n.secret_type = row.secret_type,
+    n.observation_source = row.observation_source`,
+	ExternalSecretLabel: `UNWIND $rows AS row
+MERGE (n:KubernetesExternalSecret {uid: row.uid})
+SET n.id = row.id,
+    n.cluster_id = row.cluster_id,
+    n.namespace = row.namespace,
+    n.name = row.name,
+    n.object_uid = row.object_uid,
+    n.source_fact_id = row.source_fact_id,
+    n.scope_id = row.scope_id,
+    n.generation_id = row.generation_id,
+    n.evidence_source = row.evidence_source,
+    n.source_kind = row.source_kind,
+    n.provider = row.provider,
+    n.store_name = row.store_name,
+    n.store_kind = row.store_kind,
+    n.target_secret_name = row.target_secret_name,
+    n.remote_keys = row.remote_keys`,
+	GatewayRouteLabel: `UNWIND $rows AS row
+MERGE (n:KubernetesGatewayRoute {uid: row.uid})
+SET n.id = row.id,
+    n.cluster_id = row.cluster_id,
+    n.namespace = row.namespace,
+    n.name = row.name,
+    n.object_uid = row.object_uid,
+    n.source_fact_id = row.source_fact_id,
+    n.scope_id = row.scope_id,
+    n.generation_id = row.generation_id,
+    n.evidence_source = row.evidence_source,
+    n.route_kind = row.route_kind,
+    n.gateway_class_name = row.gateway_class_name,
+    n.hostnames = row.hostnames,
+    n.load_balancer_hostnames = row.load_balancer_hostnames,
+    n.tls_secret_names = row.tls_secret_names`,
+	GitOpsApplicationLabel: `UNWIND $rows AS row
+MERGE (n:KubernetesGitOpsApplication {uid: row.uid})
+SET n.id = row.id,
+    n.cluster_id = row.cluster_id,
+    n.namespace = row.namespace,
+    n.name = row.name,
+    n.object_uid = row.object_uid,
+    n.source_fact_id = row.source_fact_id,
+    n.scope_id = row.scope_id,
+    n.generation_id = row.generation_id,
+    n.evidence_source = row.evidence_source,
+    n.controller_kind = row.controller_kind,
+    n.repo_url = row.repo_url,
+    n.path = row.path,
+    n.target_revision = row.target_revision,
+    n.destination_namespace = row.destination_namespace,
+    n.tracking_id = row.tracking_id,
+    n.project = row.project,
+    n.sync_status = row.sync_status,
+    n.health_status = row.health_status`,
+}
+
 // anchor-census: dynamic-label writer; label set bounded by TestInterpolatedLabelsAreAnchorLabels
 func nodeUpsertCypher(label string) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "UNWIND $rows AS row\nMERGE (n:%s {uid: row.uid})\nSET ", label)
-	first := true
-	declared, _ := declaredProperties(label)
-	for _, key := range declared {
-		if key == "uid" {
-			continue
-		}
-		if !first {
-			b.WriteString(",\n    ")
-		}
-		first = false
-		fmt.Fprintf(&b, "n.%s = row.%s", key, key)
-	}
-	return b.String()
+	return nodeUpsertCypherByLabel[label]
 }
 
 // edgeUpsertCypherFormat is the MATCH-MATCH-MERGE template; the verbs fill the

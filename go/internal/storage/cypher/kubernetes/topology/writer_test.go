@@ -357,10 +357,18 @@ func mustDeclared(t *testing.T, label string) []string {
 // leave cluster_id, generation_id, or evidence_source unwritten.
 func TestNodeUpsertSetsCommonAndLabelProperties(t *testing.T) {
 	t.Parallel()
-	cypher := nodeUpsertCypher(ServiceLabel)
-	for _, key := range []string{"cluster_id", "generation_id", "evidence_source", "scope_id", "service_type", "selector"} {
-		if !strings.Contains(cypher, "n."+key+" = row."+key) {
-			t.Errorf("upsert does not SET %s:\n%s", key, cypher)
+	for _, label := range NodeLabels() {
+		cypher := nodeUpsertCypher(label)
+		if !strings.Contains(cypher, "MERGE (n:"+label+" {uid: row.uid})") {
+			t.Errorf("%s upsert missing MERGE on uid:\n%s", label, cypher)
+		}
+		for _, key := range mustDeclared(t, label) {
+			if key == "uid" {
+				continue
+			}
+			if !strings.Contains(cypher, "n."+key+" = row."+key) {
+				t.Errorf("%s upsert does not SET %s:\n%s", label, key, cypher)
+			}
 		}
 	}
 }

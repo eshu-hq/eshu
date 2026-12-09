@@ -157,7 +157,7 @@ func bridgeDesiredSetRetractCypher(label string) string {
 MATCH (source:%s {uid: row.source_uid})-[rel:%s]->()
 WHERE rel.scope_id = $scope_id
   AND rel.evidence_source = $evidence_source
-  AND NOT (type(rel) + '|' + coalesce(rel.target_key, '')) IN row.keep
+  AND NOT (type(rel) + '|' + coalesce(rel.target_key, '')) IN row.keep_keys
 DELETE rel`, label, bridgeAlternation())
 }
 
@@ -315,7 +315,7 @@ func (w *GraphWriter) RetractStaleKubernetesTopologyBridges(
 			if kept == nil {
 				kept = []string{}
 			}
-			rows = append(rows, map[string]any{"source_uid": uid, "keep": kept})
+			rows = append(rows, map[string]any{"source_uid": uid, "keep_keys": kept})
 		}
 		for start := 0; start < len(rows); start += w.batchSize {
 			batch := rows[start:min(start+w.batchSize, len(rows))]
