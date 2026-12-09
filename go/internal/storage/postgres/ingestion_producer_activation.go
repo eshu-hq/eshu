@@ -333,6 +333,13 @@ func (s IngestionStore) SettleClaimedProducerActivation(ctx context.Context, wor
 				{query: listProducerDependentDriftItemsByConfigQuery, args: []any{work.CreatedAt, configKinds}},
 			},
 		},
+		{
+			domain: reducer.DomainCloudInventoryAdmission,
+			listings: []dependentListing{
+				{query: listProducerDependentDriftItemsQuery, args: []any{work.CreatedAt, driftARNs}},
+				{query: listProducerDependentDriftItemsByConfigQuery, args: []any{work.CreatedAt, configKinds}},
+			},
+		},
 	}
 	counts := make(map[string]int)
 	queue := ReducerQueue{database: settle.Tx(), Now: s.Now}

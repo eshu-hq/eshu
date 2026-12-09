@@ -266,7 +266,7 @@ func loadCloudResourceEnrichmentTargets(
 SELECT owner.uid,
        COALESCE(owner.winning_row->>'resource_type', ''),
        COALESCE(owner.winning_row->>'source_fact_id', ''),
-       COALESCE(owner.winning_row->>'arn', ''),
+       COALESCE(NULLIF(BTRIM(owner.winning_row->>'arn'), ''), NULLIF(BTRIM(owner.winning_row->>'resource_id'), ''), ''),
        COALESCE(owner.winning_row->>'management_origin', ''),
        COALESCE(owner.winning_row->>'owning_repo_id', ''),
        COALESCE(owner.winning_row->>'terraform_state_address', '')
@@ -404,6 +404,24 @@ func buildCloudResourceEnrichmentARNCTEs(
 	}
 	ctes := []string{`target_arns AS (
   SELECT DISTINCT arn FROM unnest(` + arnArg + `::text[]) AS t(arn) WHERE btrim(arn) <> ''
+)`, `identity_raw_facts AS (
+  SELECT DISTINCT ON (fact.payload->>'raw_identity')
+         'identity_raw'::text AS row_kind,
+         fact.payload->>'raw_identity' AS match_key,
+         COALESCE(NULLIF(BTRIM(fact.payload->>'management_origin'), ''), '') AS management_origin,
+         COALESCE(NULLIF(BTRIM(fact.payload->>'owning_repo_id'), ''), '') AS owning_repo_id,
+         COALESCE(NULLIF(BTRIM(fact.payload->>'terraform_state_address'), ''), '') AS terraform_state_address,
+         ''::text AS drift_config_scope_id,
+         ''::text AS state_backend_kind,
+         ''::text AS state_locator_hash,
+         COALESCE(fact.payload->'attributes', '{}'::jsonb) AS attributes
+  ` + cloudResourceActiveFactJoinAs("fact") + `
+  WHERE fact.fact_kind = 'reducer_cloud_resource_identity'
+    AND fact.is_tombstone = FALSE
+    AND btrim(COALESCE(fact.payload->>'raw_identity', '')) <> ''
+    AND fact.payload->>'raw_identity' = ANY(` + arnArg + `::text[])
+    ` + cloudResourceActiveFactWhereAs("fact") + authFor("fact") + `
+  ORDER BY fact.payload->>'raw_identity', fact.observed_at DESC, fact.fact_id DESC
 )`, `state_matches AS (
   SELECT DISTINCT ON (s.arn)
          'state_match'::text, s.arn, ''::text, s.config_repo_id, s.address, ''::text,
@@ -425,7 +443,8 @@ func buildCloudResourceEnrichmentARNCTEs(
     ) AS fact
     JOIN ingestion_scopes AS scope ON scope.scope_id = fact.scope_id AND scope.active_generation_id = fact.generation_id
     JOIN scope_generations AS generation ON generation.scope_id = scope.scope_id AND generation.generation_id = fact.generation_id AND generation.status = 'active'
-    WHERE fact.is_tombstone = FALSE` + stateAuth + `
+    WHERE fact.is_tombstone = FALSE
+      AND COALESCE(NULLIF(BTRIM(fact.payload->>'mode'), ''), 'managed') = 'managed'` + stateAuth + `
   ) AS s
   LEFT JOIN LATERAL (
     SELECT COALESCE(NULLIF(BTRIM(sf.payload->>'backend_kind'), ''), '') AS backend_kind,
@@ -458,5 +477,5 @@ func buildCloudResourceEnrichmentARNCTEs(
     AND fact.payload->>'arn' = ANY(` + arnArg + `::text[])` + authFor("fact") + `
   ORDER BY fact.payload->>'arn', fact.observed_at DESC, fact.fact_id DESC
 )`}
-	return ctes, []string{"SELECT * FROM state_matches", "SELECT * FROM drift_aws_facts"}
+	return ctes, []string{"SELECT * FROM identity_raw_facts", "SELECT * FROM state_matches", "SELECT * FROM drift_aws_facts"}
 }

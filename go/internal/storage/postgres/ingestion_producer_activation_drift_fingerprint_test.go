@@ -68,6 +68,7 @@ type producerSettleFakeTx struct {
 	obligation            activation.ProducerObligation
 	dependentsByDom       map[string][]string
 	driftConfigDependents []string
+	configDependentsByDom map[string][]string
 	reopenRows            map[string]int64
 	deleteErr             error
 
@@ -79,14 +80,18 @@ type producerSettleFakeTx struct {
 func (tx *producerSettleFakeTx) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
 	switch {
 	case strings.Contains(query, "AND work.domain = $1"):
+		domain, _ := args[0].(string)
 		if strings.Contains(query, "split_part(state_fact.scope_id") {
-			out := make([][]any, 0, len(tx.driftConfigDependents))
-			for _, id := range tx.driftConfigDependents {
+			ids := tx.configDependentsByDom[domain]
+			if len(ids) == 0 && domain == string(reducer.DomainAWSCloudRuntimeDrift) {
+				ids = tx.driftConfigDependents
+			}
+			out := make([][]any, 0, len(ids))
+			for _, id := range ids {
 				out = append(out, []any{id})
 			}
 			return &producerSettleFakeRows{rows: out}, nil
 		}
-		domain, _ := args[0].(string)
 		ids := tx.dependentsByDom[domain]
 		out := make([][]any, 0, len(ids))
 		for _, id := range ids {
@@ -320,6 +325,7 @@ func TestSettleClaimedProducerActivationLockOrderL1L2(t *testing.T) {
 		string(reducer.DomainKubernetesCorrelationMaterialization),
 		string(reducer.DomainContainerImageIdentity),
 		string(reducer.DomainAWSCloudRuntimeDrift),
+		string(reducer.DomainCloudInventoryAdmission),
 	}
 	var gotCrossScopeOrder []string
 	for _, domain := range CrossScopeCorrelationReopenDomains() {

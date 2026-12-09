@@ -33,7 +33,7 @@ func isValidCloudResourceManagementOrigin(v string) bool {
 }
 
 func isValidCloudResourceSummaryGroupBy(v string) bool {
-	return v == "resource_type" || v == "account_id" || v == "region" || v == "management_origin"
+	return v == "resource_type" || v == "provider" || v == "account_id" || v == "region" || v == "management_origin"
 }
 
 // CloudResourceEnrichment holds bounded, allowlisted Postgres-derived metadata
@@ -135,7 +135,7 @@ func parseCloudResourceSummaryGroupBy(w http.ResponseWriter, r *http.Request) (s
 		return cloudResourceSummaryDefaultGroup, true
 	}
 	if !isValidCloudResourceSummaryGroupBy(raw) {
-		WriteError(w, http.StatusBadRequest, "group_by must be one of: resource_type, account_id, region, management_origin")
+		WriteError(w, http.StatusBadRequest, "group_by must be one of: resource_type, provider, account_id, region, management_origin")
 		return "", false
 	}
 	return raw, true
@@ -239,46 +239,23 @@ func cloudResourceActiveFactAuth(allScopes bool, allowedRepositoryIDs, allowedSc
 		" OR fact.scope_id = ANY(" + scopes + "::text[]))"
 }
 
-func (s *PostgresCloudResourceListStore) queryEffectiveManagementOriginsForUIDs(
-	ctx context.Context,
-	uids []string,
-	allScopes bool,
-	allowedRepoIDs, allowedScopeIDs []string,
-) (map[string]string, error) {
-	if len(uids) == 0 {
-		return nil, nil
+func resolveEffectiveManagementOrigin(idOrigin, ownerOrigin string, hasState bool) string {
+	idOrigin = strings.TrimSpace(idOrigin)
+	ownerOrigin = strings.TrimSpace(ownerOrigin)
+	switch {
+	case idOrigin == "declared":
+		return "declared"
+	case idOrigin == "applied":
+		return "applied"
+	case idOrigin == "" && ownerOrigin == "declared":
+		return "declared"
+	case hasState:
+		return "applied"
+	case idOrigin != "":
+		return idOrigin
+	default:
+		return ownerOrigin
 	}
-	args := make([]any, 0, 3)
-	bind := func(v any) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
-	uidArg := bind(uids)
-	auth := cloudResourceActiveFactAuth(allScopes, allowedRepoIDs, allowedScopeIDs, bind)
-	q := `SELECT DISTINCT ON (fact.payload->>'cloud_resource_uid')
-       fact.payload->>'cloud_resource_uid',
-       BTRIM(fact.payload->>'management_origin')
-` + cloudResourceActiveFactJoinAs("fact") + `
-WHERE fact.fact_kind = 'reducer_cloud_resource_identity'
-  AND fact.is_tombstone = FALSE
-  AND fact.payload->>'cloud_resource_uid' = ANY(` + uidArg + `::text[])
-  AND NULLIF(BTRIM(fact.payload->>'management_origin'), '') IS NOT NULL
-  ` + cloudResourceActiveFactWhereAs("fact") + auth + `
-ORDER BY fact.payload->>'cloud_resource_uid', fact.observed_at DESC, fact.fact_id DESC`
-
-	rows, err := s.db.QueryContext(ctx, q, args...)
-	if err != nil {
-		return nil, fmt.Errorf("query effective management origins: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	out := make(map[string]string, len(uids))
-	for rows.Next() {
-		var uid, origin string
-		if err := rows.Scan(&uid, &origin); err != nil {
-			return nil, fmt.Errorf("scan effective management origin: %w", err)
-		}
-		if uid != "" && origin != "" {
-			out[uid] = origin
-		}
-	}
-	return out, rows.Err()
 }
 
 func appendExtendedCloudResourceFilterConditions(
@@ -357,52 +334,6 @@ func mergeUniqueNonEmptyStrings(a, b []string) []string {
 	return out
 }
 
-func buildCloudResourceSummaryQueryWithMatches(filter CloudResourceSummaryFilter, matches cloudResourceFactMatches) (string, []any) {
-	args := make([]any, 0, 12)
-	bind := func(value any) string { args = append(args, value); return fmt.Sprintf("$%d", len(args)) }
-	authorization := cloudResourceActiveFactAuth(filter.AllScopes, filter.AllowedRepositoryIDs, filter.AllowedScopeIDs, bind)
-	conditions := []string{
-		migrations.CloudResourceOwnerSearchPartialWhereSQL("owner."),
-		"owner.winning_row->>'resource_type' <> 'aws_appsync_api_key' AND owner.winning_row->>'data_type' IS DISTINCT FROM 'aws_appsync_api_key'",
-		"COALESCE((SELECT TRUE " + cloudResourceActiveFactJoinAs("fact") +
-			" WHERE fact.fact_id = owner.winning_row->>'source_fact_id' " + cloudResourceActiveFactWhereAs("fact") + authorization +
-			" AND fact.payload->>'resource_type' IS DISTINCT FROM 'aws_appsync_api_key' AND fact.payload->>'data_type' IS DISTINCT FROM 'aws_appsync_api_key' LIMIT 1 ), FALSE)",
-	}
-	if filter.Provider != "" {
-		conditions = append(conditions, "owner.winning_row->>'collector_kind' = "+bind(filter.Provider))
-	}
-	if filter.ResourceType != "" {
-		conditions = append(conditions, "owner.winning_row->>'resource_type' = "+bind(filter.ResourceType))
-	}
-	if filter.Region != "" {
-		conditions = append(conditions, "owner.winning_row->>'region' = "+bind(filter.Region))
-	}
-	if filter.AccountID != "" {
-		conditions = append(conditions, "owner.winning_row->>'account_id' = "+bind(filter.AccountID))
-	}
-	conditions = appendExtendedCloudResourceFilterConditions(conditions, CloudResourceListPageFilter{
-		ServiceKind: filter.ServiceKind, State: filter.State, ManagementOrigin: filter.ManagementOrigin,
-		OwningRepoID: filter.OwningRepoID, ExtraOwningRepoUIDs: filter.ExtraOwningRepoUIDs, Query: filter.Query,
-		AllScopes: filter.AllScopes, AllowedRepositoryIDs: filter.AllowedRepositoryIDs, AllowedScopeIDs: filter.AllowedScopeIDs,
-	}, matches, bind)
-
-	var groupExpr string
-	switch filter.GroupBy {
-	case "account_id":
-		groupExpr = "COALESCE(NULLIF(BTRIM(owner.winning_row->>'account_id'), ''), 'unknown')"
-	case "region":
-		groupExpr = "COALESCE(NULLIF(BTRIM(owner.winning_row->>'region'), ''), 'unknown')"
-	case "management_origin":
-		groupExpr = "COALESCE(NULLIF(BTRIM(owner.winning_row->>'management_origin'), ''), 'unknown')"
-	default:
-		groupExpr = "COALESCE(NULLIF(BTRIM(owner.winning_row->>'resource_type'), ''), 'unknown')"
-	}
-	limit := bind(filter.Limit)
-	return "WITH grouped AS (SELECT " + groupExpr + " AS group_key, COUNT(*)::bigint AS group_count FROM graph_node_owner AS owner WHERE " +
-		strings.Join(conditions, "\n  AND ") +
-		" GROUP BY 1) SELECT group_key, group_count, SUM(group_count) OVER ()::bigint AS total_count FROM grouped ORDER BY group_count DESC, group_key ASC LIMIT " + limit, args
-}
-
 func resolveEnrichmentRows(
 	ctx context.Context,
 	queryer db.Queryer,
@@ -470,14 +401,18 @@ func resolveEnrichmentRows(
 	out := make(map[string]CloudResourceEnrichment, len(targets))
 	for uid, target := range targets {
 		idRow := byKindKey["identity_fact"][uid]
+		idRaw := byKindKey["identity_raw"][target.ARN]
 		srcRow := byKindKey["source_fact"][target.SourceFactID]
-		stRow := byKindKey["state_match"][target.ARN]
+		stRow, hasState := byKindKey["state_match"][target.ARN]
+		if !hasState && strings.HasPrefix(strings.ToLower(target.ARN), "/subscriptions/") {
+			stRow, hasState = byKindKey["state_match"][strings.ToLower(target.ARN)]
+		}
 		drUID := byKindKey["drift_uid"][uid]
 		drARN := byKindKey["drift_arn"][target.ARN]
 		backendOwner := backendOwners[tfstatebackend.BackendLocatorKey{BackendKind: stRow.backendKind, LocatorHash: stRow.locatorHash}]
 
 		owningRepo := firstNonEmpty(
-			idRow.repo, stRow.repo, backendOwner,
+			idRow.repo, idRaw.repo, stRow.repo, backendOwner,
 			drUID.repo, canonicalRepoFromDriftScope(drUID.driftScope),
 			drARN.repo, canonicalRepoFromDriftScope(drARN.driftScope),
 			target.OwnerRepo,
@@ -489,10 +424,13 @@ func resolveEnrichmentRows(
 		if len(rawAttrs) == 0 {
 			rawAttrs = idRow.attrs
 		}
+		if len(rawAttrs) == 0 {
+			rawAttrs = idRaw.attrs
+		}
 		out[uid] = CloudResourceEnrichment{
-			ManagementOrigin:      firstNonEmpty(idRow.origin, target.OwnerOrigin),
+			ManagementOrigin:      resolveEffectiveManagementOrigin(firstNonEmpty(idRow.origin, idRaw.origin), target.OwnerOrigin, hasState),
 			OwningRepoID:          owningRepo,
-			TerraformStateAddress: firstNonEmpty(idRow.stateAddr, drUID.stateAddr, drARN.stateAddr, stRow.stateAddr, target.OwnerStateAddress),
+			TerraformStateAddress: firstNonEmpty(idRow.stateAddr, idRaw.stateAddr, drUID.stateAddr, drARN.stateAddr, stRow.stateAddr, target.OwnerStateAddress),
 			Attributes:            extractAllowlistedCloudResourceAttributes(target.ResourceType, rawAttrs),
 		}
 	}

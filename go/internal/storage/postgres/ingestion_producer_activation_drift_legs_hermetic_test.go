@@ -115,6 +115,8 @@ func stageDriftLegSettleTx(
 		{rows: driftLegStringRows(ociListB)},
 		{rows: driftLegStringRows(driftList)},
 		{rows: driftLegStringRows(configList)},
+		{rows: [][]any{}},
+		{rows: [][]any{}},
 		{rows: [][]any{{true}}},
 	}}
 }
@@ -371,9 +373,9 @@ func TestProducerSettleFactProbeBudgetHermetic(t *testing.T) {
 			t.Errorf("fact probe missing its scope anchor:\n%s", call.query)
 		}
 	}
-	const wantProbes = 8
+	const wantProbes = 10
 	if probes != wantProbes {
-		t.Fatalf("settle issued %d fact_records statements, want %d (4 probes + 4 listings)", probes, wantProbes)
+		t.Fatalf("settle issued %d fact_records statements, want %d (4 probes + 6 listings)", probes, wantProbes)
 	}
 }
 

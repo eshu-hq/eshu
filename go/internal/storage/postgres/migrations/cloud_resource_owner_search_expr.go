@@ -32,3 +32,11 @@ func CloudResourceOwnerSearchTextSQL(tablePrefix string) string {
 func CloudResourceOwnerSearchPartialWhereSQL(tablePrefix string) string {
 	return tablePrefix + CloudResourceOwnerSearchPartialWhere
 }
+
+// CloudResourceOwnerRawIdentitySQL returns the normalized provider raw identity
+// expression indexed by migration 467 (graph_node_owner_cloud_resource_raw_identity_idx):
+// winning_row->>'arn' for AWS, falling back to winning_row->>'resource_id' for
+// GCP and Azure resources whose arn field is empty.
+func CloudResourceOwnerRawIdentitySQL(tablePrefix string) string {
+	return "COALESCE(NULLIF(btrim(" + tablePrefix + "winning_row->>'arn'), ''), NULLIF(btrim(" + tablePrefix + "winning_row->>'resource_id'), ''))"
+}

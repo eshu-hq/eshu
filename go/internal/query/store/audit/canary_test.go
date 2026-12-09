@@ -33,6 +33,10 @@ var kindJoinBacks = []kindJoinBack{
 		"LEFT JOIN fact_records AS override ON override.fact_id = page.override_fact_id", "override",
 		"re-reads the operator override by fact_id; override_fact_id comes from operator_candidates, which filters fact_kind = $1",
 	},
+	{
+		"JOIN fact_records AS fact ON fact.fact_id = owner.winning_row->>'source_fact_id'", "fact",
+		"re-reads the graph_node_owner row's source fact by fact_id to prove active-generation liveness alongside explicit reducer_cloud_resource_identity and terraform_state_resource joins (#12419)",
+	},
 }
 
 // kindBareColumnPins is the pinned allowlist of fact_records aliases whose

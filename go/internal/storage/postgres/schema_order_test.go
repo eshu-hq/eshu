@@ -267,7 +267,19 @@ var orderedBootstrapDefinitionNamesEarly = []string{
 	"cloud_resource_retract_liveness_stats",
 }
 
+var orderedBootstrapDefinitionNamesCurrent = []string{
+	// Migrations 467-470 (#12419) add concurrent partial B-tree indexes for
+	// cloud resource management_origin listing and raw_identity/ARN bridging.
+	"graph_node_owner_cloud_resource_raw_identity_idx",
+	"fact_records_cloud_resource_identity_origin_raw_idx",
+	"fact_records_cloud_resource_identity_raw_idx",
+	"graph_node_owner_cloud_resource_managed_origin_idx",
+}
+
 var orderedBootstrapDefinitionNames = append(
-	append(orderedBootstrapDefinitionNamesEarly, orderedBootstrapDefinitionNamesLate...),
-	orderedBootstrapDefinitionNamesLatest...,
+	append(
+		append(orderedBootstrapDefinitionNamesEarly, orderedBootstrapDefinitionNamesLate...),
+		orderedBootstrapDefinitionNamesLatest...,
+	),
+	orderedBootstrapDefinitionNamesCurrent...,
 )

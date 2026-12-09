@@ -55,6 +55,19 @@ var kindFreeReads = []kindFreeRead{
 			"to prove it is live in an active generation and visible to the caller; the fact id alone " +
 			"names the row, so the read restricts no kind",
 	},
+	// platform_impact.cloud_resource_list (#12419): set-based JOIN summary read
+	// buildCloudResourceSummaryQueryWithMatches (query/cloud_runtime_drift_store.go)
+	// replaces the correlated SubPlan with an active_generations JOIN while
+	// keeping the exact source_fact_id liveness check and AppSync exclusion.
+	{
+		statement: "ON ag.scope_id = fact.scope_id AND ag.generation_id = fact.generation_id " +
+			"WHERE owner.winning_row->>'xxxxxxxxxxxxx' IS NOT NULL " +
+			"AND owner.winning_row->>'xxxxxxxxxxxxx' <> 'xxxxxxxxxxxxxxxxxxx'",
+		alias: "fact",
+		reason: "the set-based cloud resource summary joins graph_node_owner to its source fact by fact_id " +
+			"(fact.fact_id = owner.winning_row->>'source_fact_id') and active_generations to prove liveness " +
+			"and authorization without a correlated SubPlan; the fact id alone names the row, so the read restricts no kind",
+	},
 }
 
 // everyKindEvidence marks the evidence of a pinned kind-free read.

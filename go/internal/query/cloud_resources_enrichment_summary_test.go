@@ -388,7 +388,40 @@ func TestSummarizeCloudResourcesRouteAndScopedGrants(t *testing.T) {
 
 	t.Run("summary SQL enforces tenant authorization before grouping", func(t *testing.T) {
 		t.Parallel()
-		sqlText, args := buildCloudResourceSummaryQueryWithMatches(CloudResourceSummaryFilter{
+		kindFreeSQL, kindFreeArgs := buildCloudResourceSummaryQueryWithMatches(CloudResourceSummaryFilter{
+			GroupBy:              "resource_type",
+			Provider:             "aws",
+			ServiceKind:          "rds",
+			State:                "available",
+			Query:                "prod",
+			Limit:                101,
+			AllScopes:            false,
+			AllowedRepositoryIDs: []string{"repository:allowed"},
+			AllowedScopeIDs:      []string{"scope:allowed"},
+		}, cloudResourceFactMatches{})
+		for _, want := range []string{
+			"WITH active_generations AS NOT MATERIALIZED",
+			"FROM graph_node_owner AS owner",
+			"scope.source_key = ANY(",
+			"scope.scope_id = ANY(",
+			"GROUP BY",
+			"ORDER BY group_count DESC, group_key ASC",
+		} {
+			if !strings.Contains(kindFreeSQL, want) {
+				t.Errorf("kind-free summary SQL missing %q:\n%s", want, kindFreeSQL)
+			}
+		}
+		if strings.Contains(strings.ToLower(kindFreeSQL), "unnest(") {
+			t.Errorf("summary SQL must not use LEFT JOIN unnest(...):\n%s", kindFreeSQL)
+		}
+		if strings.Contains(kindFreeSQL, "fact_kind") {
+			t.Errorf("non-origin summary SQL must remain kind-free for pinnedKindFree:\n%s", kindFreeSQL)
+		}
+		if len(kindFreeArgs) < 6 {
+			t.Fatalf("args len = %d, want bound grants and filters", len(kindFreeArgs))
+		}
+
+		originSQL, originArgs := buildCloudResourceSummaryQueryWithMatches(CloudResourceSummaryFilter{
 			GroupBy:              "management_origin",
 			Provider:             "aws",
 			ServiceKind:          "rds",
@@ -400,24 +433,19 @@ func TestSummarizeCloudResourcesRouteAndScopedGrants(t *testing.T) {
 			AllowedScopeIDs:      []string{"scope:allowed"},
 		}, cloudResourceFactMatches{})
 		for _, want := range []string{
-			"FROM graph_node_owner AS owner",
+			"WITH active_generations AS NOT MATERIALIZED",
+			"reducer_cloud_resource_identity",
+			"terraform_state_resource",
 			"scope.source_key = ANY(",
-			"fact.scope_id = ANY(",
+			"scope.scope_id = ANY(",
 			"GROUP BY",
-			"ORDER BY group_count DESC, group_key ASC",
 		} {
-			if !strings.Contains(sqlText, want) {
-				t.Errorf("summary SQL missing %q:\n%s", want, sqlText)
+			if !strings.Contains(originSQL, want) {
+				t.Errorf("origin summary SQL missing %q:\n%s", want, originSQL)
 			}
 		}
-		if strings.Contains(strings.ToLower(sqlText), "unnest(") {
-			t.Errorf("summary SQL must not use LEFT JOIN unnest(...):\n%s", sqlText)
-		}
-		if strings.Contains(sqlText, "fact_kind") {
-			t.Errorf("summary SQL must remain kind-free for pinnedKindFree:\n%s", sqlText)
-		}
-		if len(args) < 6 {
-			t.Fatalf("args len = %d, want bound grants and filters", len(args))
+		if len(originArgs) < 6 {
+			t.Fatalf("originArgs len = %d, want bound grants and filters", len(originArgs))
 		}
 	})
 }

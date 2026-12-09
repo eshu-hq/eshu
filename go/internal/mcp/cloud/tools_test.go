@@ -85,7 +85,7 @@ func TestResourceToolsPreserveCloudResourceAndSummaryContract(t *testing.T) {
 		t.Fatalf("count_cloud_resources q.minLength = %v, want 3", got)
 	}
 	groupBy := summaryProps["group_by"].(map[string]any)["enum"].([]string)
-	wantGroupBy := []string{"resource_type", "account_id", "region", "management_origin"}
+	wantGroupBy := []string{"resource_type", "provider", "account_id", "region", "management_origin"}
 	if !reflect.DeepEqual(groupBy, wantGroupBy) {
 		t.Fatalf("count_cloud_resources group_by enum = %#v, want %#v", groupBy, wantGroupBy)
 	}

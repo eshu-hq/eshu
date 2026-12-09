@@ -6,10 +6,10 @@ package query
 import (
 	"context"
 	"fmt"
-	"sort"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
 // Cloud-resource evidence loaders moved to deployment for #6060 (they back
@@ -77,147 +77,11 @@ const (
 	cloudOriginMaxBatches        = 50
 )
 
-type cloudOriginBatchRow struct {
-	uid    string
-	origin string
-}
-
-func (s *PostgresCloudResourceListStore) queryLatestOriginOverrideBatch(
-	ctx context.Context,
-	afterUID, provider, resourceType, accountID string,
-	allScopes bool,
-	allowedRepoIDs, allowedScopeIDs []string,
-) ([]cloudOriginBatchRow, string, error) {
-	args := make([]any, 0, 8)
-	bind := func(v any) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
-	auth := cloudResourceActiveFactAuth(allScopes, allowedRepoIDs, allowedScopeIDs, bind)
-	var preds []string
-	if afterUID != "" {
-		preds = append(preds, "AND fact.payload->>'cloud_resource_uid' > "+bind(afterUID))
-	}
-	if provider != "" {
-		pArg := bind(provider)
-		preds = append(preds, "AND (NULLIF(BTRIM(fact.payload->>'provider'), '') IS NULL OR fact.payload->>'provider' = "+pArg+" OR fact.collector_kind = "+pArg+")")
-	}
-	if resourceType != "" {
-		rtArg := bind(resourceType)
-		preds = append(preds, "AND (NULLIF(BTRIM(fact.payload->>'resource_type'), '') IS NULL OR fact.payload->>'resource_type' = "+rtArg+")")
-	}
-	if accountID != "" {
-		acctArg := bind(accountID)
-		preds = append(preds, "AND (NULLIF(BTRIM(fact.payload->>'account_id'), '') IS NULL OR fact.payload->>'account_id' = "+acctArg+")")
-	}
-	limitArg := bind(cloudOriginOverrideBatchSize)
-
-	q := `WITH batch_uids AS (
-  SELECT DISTINCT fact.payload->>'cloud_resource_uid' AS uid
-  ` + cloudResourceActiveFactJoinAs("fact") + `
-  WHERE fact.fact_kind = 'reducer_cloud_resource_identity'
-    AND fact.is_tombstone = FALSE
-    AND NULLIF(BTRIM(fact.payload->>'cloud_resource_uid'), '') IS NOT NULL
-    AND NULLIF(BTRIM(fact.payload->>'management_origin'), '') IS NOT NULL
-    ` + cloudResourceActiveFactWhereAs("fact") + auth + ` ` + strings.Join(preds, " ") + `
-  ORDER BY fact.payload->>'cloud_resource_uid' ASC
-  LIMIT ` + limitArg + `
-)
-SELECT DISTINCT ON (fact.payload->>'cloud_resource_uid')
-       fact.payload->>'cloud_resource_uid',
-       BTRIM(fact.payload->>'management_origin')
-` + cloudResourceActiveFactJoinAs("fact") + `
-JOIN batch_uids AS b ON b.uid = fact.payload->>'cloud_resource_uid'
-WHERE fact.fact_kind = 'reducer_cloud_resource_identity'
-  AND fact.is_tombstone = FALSE
-  AND NULLIF(BTRIM(fact.payload->>'management_origin'), '') IS NOT NULL
-  ` + cloudResourceActiveFactWhereAs("fact") + auth + `
-ORDER BY fact.payload->>'cloud_resource_uid', fact.observed_at DESC, fact.fact_id DESC`
-
-	rows, err := s.db.QueryContext(ctx, q, args...)
-	if err != nil {
-		return nil, "", fmt.Errorf("query cloud origin override batch: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	var out []cloudOriginBatchRow
-	var lastUID string
-	for rows.Next() {
-		var item cloudOriginBatchRow
-		if err := rows.Scan(&item.uid, &item.origin); err != nil {
-			return nil, "", fmt.Errorf("scan cloud origin override batch: %w", err)
-		}
-		out = append(out, item)
-		lastUID = item.uid
-	}
-	return out, lastUID, rows.Err()
-}
-
-func (s *PostgresCloudResourceListStore) verifyOwnerCandidatesByBatch(
-	ctx context.Context,
-	uids []string,
-	filter CloudResourceListPageFilter,
-	matches cloudResourceFactMatches,
-	extraCondition string,
-	extraArg string,
-) ([]CloudResourceListIdentity, error) {
-	if len(uids) == 0 {
-		return nil, nil
-	}
-	args := make([]any, 0, 12)
-	bind := func(v any) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
-	auth := cloudResourceActiveFactAuth(filter.AllScopes, filter.AllowedRepositoryIDs, filter.AllowedScopeIDs, bind)
-	conditions := []string{
-		"owner.uid = ANY(" + bind(uids) + "::text[])",
-		"owner.winning_row->>'resource_type' IS NOT NULL",
-		"owner.winning_row->>'resource_type' <> 'aws_appsync_api_key' AND owner.winning_row->>'data_type' IS DISTINCT FROM 'aws_appsync_api_key'",
-		"COALESCE((SELECT TRUE " + cloudResourceActiveFactJoinAs("fact") +
-			" WHERE fact.fact_id = owner.winning_row->>'source_fact_id' " + cloudResourceActiveFactWhereAs("fact") + auth +
-			" AND fact.payload->>'resource_type' IS DISTINCT FROM 'aws_appsync_api_key' AND fact.payload->>'data_type' IS DISTINCT FROM 'aws_appsync_api_key' LIMIT 1 ), FALSE)",
-	}
-	if filter.Provider != "" {
-		conditions = append(conditions, "owner.winning_row->>'collector_kind' = "+bind(filter.Provider))
-	}
-	if filter.ResourceType != "" {
-		conditions = append(conditions, "owner.winning_row->>'resource_type' = "+bind(filter.ResourceType))
-	}
-	if filter.Region != "" {
-		conditions = append(conditions, "owner.winning_row->>'region' = "+bind(filter.Region))
-	}
-	if filter.AccountID != "" {
-		conditions = append(conditions, "owner.winning_row->>'account_id' = "+bind(filter.AccountID))
-	}
-	noOriginFilter := filter
-	noOriginFilter.ManagementOrigin = ""
-	conditions = appendExtendedCloudResourceFilterConditions(conditions, noOriginFilter, matches, bind)
-	if extraCondition != "" {
-		conditions = append(conditions, fmt.Sprintf(extraCondition, bind(extraArg)))
-	}
-	if filter.AfterID != "" {
-		conditions = append(conditions, "(owner.winning_row->>'resource_type', owner.uid) > ("+bind(filter.AfterResourceType)+", "+bind(filter.AfterID)+")")
-	}
-
-	q := `SELECT owner.uid, owner.winning_row->>'resource_type' AS resource_type
-FROM graph_node_owner AS owner
-WHERE ` + strings.Join(conditions, "\n  AND ") + `
-ORDER BY owner.winning_row->>'resource_type', owner.uid`
-
-	rows, err := s.db.QueryContext(ctx, q, args...)
-	if err != nil {
-		return nil, fmt.Errorf("verify cloud resource origin candidates: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	var out []CloudResourceListIdentity
-	for rows.Next() {
-		var id CloudResourceListIdentity
-		if err := rows.Scan(&id.UID, &id.ResourceType); err != nil {
-			return nil, fmt.Errorf("scan verified origin candidate: %w", err)
-		}
-		out = append(out, id)
-	}
-	return out, rows.Err()
-}
-
-// ListCloudResourceIdentityPage returns the bounded identity page alongside
-// whether an internal management_origin scan cap stopped before exhausting
-// eligible rows.
+// ListCloudResourceIdentityPage returns the bounded identity page. When
+// ManagementOrigin is set, it executes a single indexed set-based SQL query
+// bridging graph_node_owner to active reducer_cloud_resource_identity (via
+// cloud_resource_uid and raw_identity/arn) and active terraform_state_resource
+// facts.
 func (s *PostgresCloudResourceListStore) ListCloudResourceIdentityPage(
 	ctx context.Context,
 	filter CloudResourceListPageFilter,
@@ -264,135 +128,186 @@ func (s *PostgresCloudResourceListStore) listCloudResourceIdentitiesByOriginPage
 	filter CloudResourceListPageFilter,
 	matches cloudResourceFactMatches,
 ) ([]CloudResourceListIdentity, bool, error) {
-	// Arm 2: collect latest active reducer_cloud_resource_identity overrides matching
-	// filter.ManagementOrigin whose owner.winning_row has a different or empty origin.
-	var overrideRows []CloudResourceListIdentity
-	lastUID := ""
-	overrideExhausted := false
-	for b := 0; b < cloudOriginMaxBatches; b++ {
-		batch, nextLast, err := s.queryLatestOriginOverrideBatch(
-			ctx, lastUID, filter.Provider, filter.ResourceType, filter.AccountID,
-			filter.AllScopes, filter.AllowedRepositoryIDs, filter.AllowedScopeIDs,
-		)
-		if err != nil {
-			return nil, false, err
+	q, args := buildCloudResourceOriginListQueryWithMatches(filter, matches)
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, false, fmt.Errorf("select cloud resource identity origin page: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	identities := make([]CloudResourceListIdentity, 0, min(filter.Limit, 64))
+	for rows.Next() {
+		var id CloudResourceListIdentity
+		if err := rows.Scan(&id.UID, &id.ResourceType); err != nil {
+			return nil, false, fmt.Errorf("scan cloud resource identity origin page: %w", err)
 		}
-		if len(batch) == 0 {
-			overrideExhausted = true
-			break
-		}
-		var matching []string
-		for _, item := range batch {
-			if item.origin == filter.ManagementOrigin {
-				matching = append(matching, item.uid)
-			}
-		}
-		if len(matching) > 0 {
-			verified, err := s.verifyOwnerCandidatesByBatch(
-				ctx, matching, filter, matches,
-				"COALESCE(NULLIF(BTRIM(owner.winning_row->>'management_origin'), ''), '') <> %s",
-				filter.ManagementOrigin,
-			)
-			if err != nil {
-				return nil, false, err
-			}
-			overrideRows = append(overrideRows, verified...)
-		}
-		if len(batch) < cloudOriginOverrideBatchSize {
-			overrideExhausted = true
-			break
-		}
-		lastUID = nextLast
+		identities = append(identities, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, fmt.Errorf("iterate cloud resource identity origin page: %w", err)
+	}
+	return identities, false, nil
+}
+
+func buildCloudResourceOriginListQueryWithMatches(
+	filter CloudResourceListPageFilter,
+	matches cloudResourceFactMatches,
+) (string, []any) {
+	args := make([]any, 0, 14)
+	bind := func(v any) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
+	var repoArg, scopeArg string
+	if !filter.AllScopes {
+		repoArg = bind(filter.AllowedRepositoryIDs)
+		scopeArg = bind(filter.AllowedScopeIDs)
+	}
+	originArg := bind(filter.ManagementOrigin)
+
+	stateJoin := `JOIN active_generations AS ag_s ON ag_s.scope_id = st_f.scope_id AND ag_s.generation_id = st_f.generation_id`
+	stateAuthWhere := ""
+	if !filter.AllScopes {
+		stateJoin = `JOIN ingestion_scopes AS scope_s ON scope_s.scope_id = st_f.scope_id AND scope_s.active_generation_id = st_f.generation_id
+      JOIN scope_generations AS gen_s ON gen_s.scope_id = scope_s.scope_id AND gen_s.generation_id = st_f.generation_id AND gen_s.status = 'active'`
+		stateAuthWhere = "\n        AND ((scope_s.scope_kind = 'repository' AND scope_s.source_key = ANY(" + repoArg + "::text[]))" +
+			" OR st_f.scope_id = ANY(" + scopeArg + "::text[])" +
+			" OR COALESCE(NULLIF(BTRIM(st_f.payload->>'config_repo_id'), ''), NULLIF(BTRIM(st_f.payload->>'repo_id'), ''), '') = ANY(" + repoArg + "::text[]))"
 	}
 
-	// Arm 1: page graph_node_owner rows whose winning_row matches ManagementOrigin,
-	// excluding any row whose active reducer_cloud_resource_identity overrides it away.
-	batchLimit := filter.Limit
-	if batchLimit < 50 {
-		batchLimit = 50
-	}
-	armFilter := filter
-	armFilter.Limit = batchLimit
-	kept := make([]CloudResourceListIdentity, 0, filter.Limit)
-	armExhausted := false
-	reachedTarget := false
-
-	for b := 0; b < cloudOriginMaxBatches; b++ {
-		q, args := buildCloudResourceIdentityListQueryWithMatches(armFilter, matches)
-		rows, err := s.db.QueryContext(ctx, q, args...)
-		if err != nil {
-			return nil, false, fmt.Errorf("select cloud resource identity origin page: %w", err)
-		}
-		var raw []CloudResourceListIdentity
-		var rawUIDs []string
-		for rows.Next() {
-			var id CloudResourceListIdentity
-			if err := rows.Scan(&id.UID, &id.ResourceType); err != nil {
-				_ = rows.Close()
-				return nil, false, fmt.Errorf("scan cloud resource identity origin page: %w", err)
-			}
-			raw = append(raw, id)
-			rawUIDs = append(rawUIDs, id.UID)
-		}
-		if err := rows.Err(); err != nil {
-			_ = rows.Close()
-			return nil, false, fmt.Errorf("iterate cloud resource identity origin page: %w", err)
-		}
-		_ = rows.Close()
-
-		if len(raw) == 0 {
-			armExhausted = true
-			break
-		}
-		overrides, err := s.queryEffectiveManagementOriginsForUIDs(
-			ctx, rawUIDs, filter.AllScopes, filter.AllowedRepositoryIDs, filter.AllowedScopeIDs,
-		)
-		if err != nil {
-			return nil, false, err
-		}
-		for _, id := range raw {
-			if ov, has := overrides[id.UID]; !has || ov == filter.ManagementOrigin {
-				kept = append(kept, id)
-			}
-		}
-		last := raw[len(raw)-1]
-		if len(raw) < batchLimit {
-			armExhausted = true
-			break
-		}
-		armFilter.AfterResourceType = last.ResourceType
-		armFilter.AfterID = last.UID
-
-		finalizedCount := len(kept)
-		for _, ov := range overrideRows {
-			if ov.ResourceType < last.ResourceType || (ov.ResourceType == last.ResourceType && ov.UID <= last.UID) {
-				finalizedCount++
-			}
-		}
-		if finalizedCount >= filter.Limit {
-			reachedTarget = true
-			break
-		}
+	ctes := []string{cloudResourceActiveGenerationsCTE(filter.AllScopes, repoArg, scopeArg)}
+	fromClause := "FROM graph_node_owner AS owner"
+	if filter.ManagementOrigin == "applied" || filter.ManagementOrigin == "declared" {
+		ctes = append(ctes, buildManagedOriginCandidateCTEs(filter.ManagementOrigin, filter.AllScopes, originArg, repoArg, scopeArg)...)
+		fromClause = "FROM candidate_owners AS cand\nJOIN graph_node_owner AS owner ON owner.uid = cand.uid"
 	}
 
-	scanTruncated := !overrideExhausted || (!armExhausted && !reachedTarget)
-	seen := make(map[string]struct{}, len(kept)+len(overrideRows))
-	merged := make([]CloudResourceListIdentity, 0, len(kept)+len(overrideRows))
-	for _, id := range append(kept, overrideRows...) {
-		if _, dup := seen[id.UID]; dup {
-			continue
-		}
-		seen[id.UID] = struct{}{}
-		merged = append(merged, id)
+	effectiveOriginExpr := cloudResourceEffectiveOriginSQL("id_uid.management_origin", "id_raw.management_origin", "st_arn.matched IS NOT NULL", "''")
+	conditions := []string{
+		migrations.CloudResourceOwnerSearchPartialWhereSQL("owner."),
+		"owner.winning_row->>'resource_type' <> 'aws_appsync_api_key' AND owner.winning_row->>'data_type' IS DISTINCT FROM 'aws_appsync_api_key'",
+		"fact.is_tombstone = FALSE",
+		"fact.payload->>'resource_type' IS DISTINCT FROM 'aws_appsync_api_key' AND fact.payload->>'data_type' IS DISTINCT FROM 'aws_appsync_api_key'",
+		"(" + effectiveOriginExpr + ") = " + originArg,
 	}
-	sort.Slice(merged, func(i, j int) bool {
-		if merged[i].ResourceType != merged[j].ResourceType {
-			return merged[i].ResourceType < merged[j].ResourceType
-		}
-		return merged[i].UID < merged[j].UID
-	})
-	if len(merged) > filter.Limit {
-		merged = merged[:filter.Limit]
+	if filter.Provider != "" {
+		conditions = append(conditions, "owner.winning_row->>'collector_kind' = "+bind(filter.Provider))
 	}
-	return merged, scanTruncated, nil
+	if filter.ResourceType != "" {
+		conditions = append(conditions, "owner.winning_row->>'resource_type' = "+bind(filter.ResourceType))
+	}
+	if filter.Region != "" {
+		conditions = append(conditions, "owner.winning_row->>'region' = "+bind(filter.Region))
+	}
+	if filter.AccountID != "" {
+		conditions = append(conditions, "owner.winning_row->>'account_id' = "+bind(filter.AccountID))
+	}
+	noOriginFilter := filter
+	noOriginFilter.ManagementOrigin = ""
+	conditions = appendExtendedCloudResourceFilterConditions(conditions, noOriginFilter, matches, bind)
+	if filter.AfterID != "" {
+		conditions = append(conditions, "(owner.winning_row->>'resource_type', owner.uid) > ("+bind(filter.AfterResourceType)+", "+bind(filter.AfterID)+")")
+	}
+	limitArg := bind(filter.Limit)
+
+	q := "WITH " + strings.Join(ctes, ",\n") + `
+SELECT owner.uid, owner.winning_row->>'resource_type' AS resource_type
+` + fromClause + `
+JOIN fact_records AS fact ON fact.fact_id = owner.winning_row->>'source_fact_id'
+JOIN active_generations AS ag ON ag.scope_id = fact.scope_id AND ag.generation_id = fact.generation_id
+LEFT JOIN LATERAL (
+  SELECT NULLIF(btrim(id_u.payload->>'management_origin'), '') AS management_origin
+  FROM fact_records AS id_u
+  JOIN active_generations AS ag_u ON ag_u.scope_id = id_u.scope_id AND ag_u.generation_id = id_u.generation_id
+  WHERE id_u.fact_kind = 'reducer_cloud_resource_identity'
+    AND id_u.is_tombstone = FALSE
+    AND id_u.payload->>'cloud_resource_uid' = owner.uid
+    AND NULLIF(btrim(id_u.payload->>'management_origin'), '') IS NOT NULL
+  ORDER BY id_u.observed_at DESC, id_u.fact_id DESC
+  LIMIT 1
+) AS id_uid ON TRUE
+LEFT JOIN LATERAL (
+  SELECT NULLIF(btrim(id_r.payload->>'management_origin'), '') AS management_origin
+  FROM fact_records AS id_r
+  JOIN active_generations AS ag_r ON ag_r.scope_id = id_r.scope_id AND ag_r.generation_id = id_r.generation_id
+  WHERE id_r.fact_kind = 'reducer_cloud_resource_identity'
+    AND id_r.is_tombstone = FALSE
+    AND btrim(COALESCE(id_r.payload->>'raw_identity', '')) <> ''
+    AND id_r.payload->>'raw_identity' = ` + cloudResourceOwnerRawIdentityExpr + `
+    AND NULLIF(btrim(id_r.payload->>'management_origin'), '') IS NOT NULL
+  ORDER BY id_r.observed_at DESC, id_r.fact_id DESC
+  LIMIT 1
+) AS id_raw ON (` + cloudResourceOwnerRawIdentityExpr + ` IS NOT NULL)
+LEFT JOIN LATERAL (
+  SELECT 1 AS matched
+  FROM fact_records AS st_f
+  ` + stateJoin + `
+  WHERE st_f.fact_kind = 'terraform_state_resource'
+    AND st_f.is_tombstone = FALSE
+    AND COALESCE(NULLIF(btrim(st_f.payload->>'mode'), ''), 'managed') = 'managed'
+    AND btrim(COALESCE(st_f.payload->'attributes'->>'arn', '')) <> ''
+    AND st_f.payload->'attributes'->>'arn' = owner.winning_row->>'arn'` + stateAuthWhere + `
+  LIMIT 1
+) AS st_arn ON (btrim(COALESCE(owner.winning_row->>'arn', '')) <> '')
+WHERE ` + strings.Join(conditions, "\n  AND ") + `
+ORDER BY owner.winning_row->>'resource_type', owner.uid
+LIMIT ` + limitArg
+	return q, args
+}
+
+func buildManagedOriginCandidateCTEs(origin string, allScopes bool, originArg, repoArg, scopeArg string) []string {
+	ctes := []string{`origin_identity_matches AS MATERIALIZED (
+  SELECT NULLIF(btrim(id_fact.payload->>'cloud_resource_uid'), '') AS uid,
+         NULLIF(btrim(id_fact.payload->>'raw_identity'), '') AS raw_identity
+  FROM fact_records AS id_fact
+  JOIN active_generations AS ag
+    ON ag.scope_id = id_fact.scope_id
+   AND ag.generation_id = id_fact.generation_id
+  WHERE id_fact.fact_kind = 'reducer_cloud_resource_identity'
+    AND id_fact.is_tombstone = FALSE
+    AND id_fact.payload->>'management_origin' = ` + originArg + `
+)`}
+	candArms := []string{
+		`  SELECT owner.uid
+  FROM origin_identity_matches AS m
+  JOIN graph_node_owner AS owner ON owner.uid = m.uid
+  WHERE m.uid IS NOT NULL
+    AND ` + migrations.CloudResourceOwnerSearchPartialWhereSQL("owner."),
+		`  SELECT owner.uid
+  FROM origin_identity_matches AS m
+  JOIN graph_node_owner AS owner
+    ON ` + cloudResourceOwnerRawIdentityExpr + ` = m.raw_identity
+  WHERE m.raw_identity IS NOT NULL
+    AND ` + migrations.CloudResourceOwnerSearchPartialWhereSQL("owner.") + `
+    AND ` + cloudResourceOwnerRawIdentityExpr + ` IS NOT NULL`,
+		`  SELECT owner.uid
+  FROM graph_node_owner AS owner
+  WHERE ` + migrations.CloudResourceOwnerSearchPartialWhereSQL("owner.") + `
+    AND owner.winning_row->>'management_origin' IN ('applied', 'declared')
+    AND owner.winning_row->>'management_origin' = ` + originArg,
+	}
+	if origin == "applied" {
+		candStateFrom := `FROM active_generations AS ag_st
+  JOIN fact_records AS st_cand ON st_cand.scope_id = ag_st.scope_id AND st_cand.generation_id = ag_st.generation_id
+  WHERE st_cand.fact_kind = 'terraform_state_resource'`
+		if !allScopes {
+			candStateFrom = `FROM ingestion_scopes AS sc_st
+  JOIN scope_generations AS gen_st ON gen_st.scope_id = sc_st.scope_id AND gen_st.generation_id = sc_st.active_generation_id AND gen_st.status = 'active'
+  JOIN fact_records AS st_cand ON st_cand.scope_id = sc_st.scope_id AND st_cand.generation_id = sc_st.active_generation_id
+  WHERE st_cand.fact_kind = 'terraform_state_resource'
+    AND ((sc_st.scope_kind = 'repository' AND sc_st.source_key = ANY(` + repoArg + `::text[])) OR st_cand.scope_id = ANY(` + scopeArg + `::text[]) OR COALESCE(NULLIF(BTRIM(st_cand.payload->>'config_repo_id'), ''), NULLIF(BTRIM(st_cand.payload->>'repo_id'), ''), '') = ANY(` + repoArg + `::text[]))`
+		}
+		ctes = append(ctes, `active_state_candidates AS (
+  SELECT DISTINCT `+cloudResourceTFStateIdentityExpr("st_cand")+` AS state_key
+  `+candStateFrom+`
+    AND st_cand.is_tombstone = FALSE
+    AND COALESCE(NULLIF(btrim(st_cand.payload->>'mode'), ''), 'managed') = 'managed'
+    AND (`+cloudResourceTFStateIdentityExpr("st_cand")+`) IS NOT NULL
+)`)
+		candArms = append(candArms, `  SELECT owner.uid
+  FROM active_state_candidates AS sc
+  JOIN graph_node_owner AS owner
+    ON `+cloudResourceOwnerRawIdentityExpr+` = sc.state_key
+  WHERE `+migrations.CloudResourceOwnerSearchPartialWhereSQL("owner.")+`
+    AND `+cloudResourceOwnerRawIdentityExpr+` IS NOT NULL`)
+	}
+	ctes = append(ctes, "candidate_owners AS (\n"+strings.Join(candArms, "\n  UNION\n")+"\n)")
+	return ctes
 }

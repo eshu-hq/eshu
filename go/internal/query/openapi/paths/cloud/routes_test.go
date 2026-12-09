@@ -40,8 +40,17 @@ func TestCloudResourceAndSummaryOpenAPIContract(t *testing.T) {
 		if param["name"] == "group_by" {
 			foundGroupBy = true
 			enum := param["schema"].(map[string]any)["enum"].([]any)
-			if len(enum) != 4 {
-				t.Fatalf("group_by enum len = %d, want 4 (%v)", len(enum), enum)
+			if len(enum) != 5 {
+				t.Fatalf("group_by enum len = %d, want 5 (%v)", len(enum), enum)
+			}
+			hasProvider := false
+			for _, v := range enum {
+				if v == "provider" {
+					hasProvider = true
+				}
+			}
+			if !hasProvider {
+				t.Fatalf("group_by enum %v missing provider", enum)
 			}
 		}
 	}

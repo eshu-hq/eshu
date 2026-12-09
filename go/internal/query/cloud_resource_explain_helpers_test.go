@@ -14,16 +14,17 @@ import (
 )
 
 type explainPlanNode struct {
-	NodeType     string            `json:"Node Type"`
-	RelationName string            `json:"Relation Name"`
-	IndexName    string            `json:"Index Name"`
-	SharedHit    int64             `json:"Shared Hit Blocks"`
-	SharedRead   int64             `json:"Shared Read Blocks"`
-	LocalHit     int64             `json:"Local Hit Blocks"`
-	LocalRead    int64             `json:"Local Read Blocks"`
-	TempRead     int64             `json:"Temp Read Blocks"`
-	TempWritten  int64             `json:"Temp Written Blocks"`
-	Plans        []explainPlanNode `json:"Plans"`
+	NodeType           string            `json:"Node Type"`
+	ParentRelationship string            `json:"Parent Relationship"`
+	RelationName       string            `json:"Relation Name"`
+	IndexName          string            `json:"Index Name"`
+	SharedHit          int64             `json:"Shared Hit Blocks"`
+	SharedRead         int64             `json:"Shared Read Blocks"`
+	LocalHit           int64             `json:"Local Hit Blocks"`
+	LocalRead          int64             `json:"Local Read Blocks"`
+	TempRead           int64             `json:"Temp Read Blocks"`
+	TempWritten        int64             `json:"Temp Written Blocks"`
+	Plans              []explainPlanNode `json:"Plans"`
 }
 
 type explainBudgetSummary struct {

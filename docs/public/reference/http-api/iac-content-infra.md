@@ -618,7 +618,7 @@ projects `id`, `resource_type`, `name`, `provider`, `region`, `account_id`,
 allowlisted non-secret per-type `attributes` (omitting empty optional fields).
 
 `GET /api/v0/cloud/resources/summary` returns tenant-grant-enforced grouped
-counts (`group_by`: `resource_type` default, `account_id`, `region`, or
+counts (`group_by`: `resource_type` default, `provider`, `account_id`, `region`, or
 `management_origin`; `limit` 1-500, default 100) using the same filters and
 owner ledger, returning `group_by`, `total`, `groups`, `count`, `limit`,
 `truncated`, and `scope`. Both routes carry the authoritative-graph truth
