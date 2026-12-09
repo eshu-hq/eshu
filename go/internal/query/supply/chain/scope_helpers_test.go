@@ -35,9 +35,9 @@ func TestWriteEmptyScopePages(t *testing.T) {
 	t.Run("ImpactFindingsPage", func(t *testing.T) {
 		t.Parallel()
 		recorder := httptest.NewRecorder()
-		handler.writeEmptyImpactFindingsPage(recorder, httptest.NewRequest(http.MethodGet, "/", nil), 25, "comprehensive")
+		handler.writeEmptyImpactFindingsPage(recorder, httptest.NewRequest(http.MethodGet, "/", nil), 25, "comprehensive", "handles")
 		body := decodeDataBody(t, recorder)
-		if body["count"] != float64(0) || body["limit"] != float64(25) || body["detection_profile"] != "comprehensive" {
+		if body["count"] != float64(0) || body["limit"] != float64(25) || body["detection_profile"] != "comprehensive" || body["detail"] != "handles" {
 			t.Fatalf("body = %v, want the zero-findings page shape", body)
 		}
 	})

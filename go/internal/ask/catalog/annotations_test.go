@@ -227,7 +227,9 @@ func TestRouteAndToolAnnotationsCoverHostSecurityAndBlastRadius(t *testing.T) {
 
 	routeOverlay := askRouteAnnotations()
 	for _, route := range []string{
+		"GET /api/v0/security/cve/{cve_id}/correlation",
 		"GET /api/v0/security/findings",
+		"GET /api/v0/security/findings/summary",
 		"GET /api/v0/security/toxic-combinations",
 		"POST /api/v0/impact/host-blast-radius",
 	} {

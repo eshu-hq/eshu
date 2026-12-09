@@ -13,6 +13,14 @@ const CapabilityToxicCombinationsList = "security.toxic_combinations.list"
 // capability served by Handler.
 const CapabilitySecurityFindingsList = "security.findings.list"
 
+// CapabilitySecurityFindingsSummary identifies the grouped cloud security
+// findings summary read capability served by Handler.
+const CapabilitySecurityFindingsSummary = "security.findings.summary"
+
+// CapabilitySecurityCVECorrelation identifies the cross-domain CVE correlation
+// read capability served by Handler.
+const CapabilitySecurityCVECorrelation = "security.cve.correlation"
+
 var truthDerived = querycontract.TruthLevelDerived
 
 func init() {
@@ -29,6 +37,26 @@ func init() {
 		},
 		querycontract.CapabilityRegistration{
 			Capability: CapabilitySecurityFindingsList,
+			Support: querycontract.CapabilitySupport{
+				LocalLightweightMax:   nil,
+				LocalAuthoritativeMax: &truthDerived,
+				LocalFullStackMax:     &truthDerived,
+				ProductionMax:         &truthDerived,
+				RequiredProfile:       querycontract.ProfileLocalAuthoritative,
+			},
+		},
+		querycontract.CapabilityRegistration{
+			Capability: CapabilitySecurityFindingsSummary,
+			Support: querycontract.CapabilitySupport{
+				LocalLightweightMax:   nil,
+				LocalAuthoritativeMax: &truthDerived,
+				LocalFullStackMax:     &truthDerived,
+				ProductionMax:         &truthDerived,
+				RequiredProfile:       querycontract.ProfileLocalAuthoritative,
+			},
+		},
+		querycontract.CapabilityRegistration{
+			Capability: CapabilitySecurityCVECorrelation,
 			Support: querycontract.CapabilitySupport{
 				LocalLightweightMax:   nil,
 				LocalAuthoritativeMax: &truthDerived,

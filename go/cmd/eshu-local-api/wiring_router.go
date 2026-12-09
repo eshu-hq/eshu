@@ -139,6 +139,7 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 	// and the bounded manifest_dependencies section of the repository context
 	// response (#10660), so one store instance serves both handlers.
 	manifestDependencyStore := manifest.NewPostgresManifestDependencyStore(writer, instruments, logger)
+	supplyChain := newSupplyChainHandler(query.NewPostgresVulnerabilitySuppressionMutationStore(writer), reader, neo4jReader, contentReader, queryProfile, readImpactFromWinners, logger, instruments)
 	router := &query.APIRouter{
 		LocalIdentity:          newLocalIdentityHandler(writer, instruments, governanceAudit, cookieSecureMode),
 		BrowserSessions:        newBrowserSessionHandler(writer, instruments, cookieSecureMode),
@@ -311,7 +312,7 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 		ServiceCatalog:        newServiceCatalogHandler(reader, contentReader, queryProfile),
 		Kubernetes:            newKubernetesHandler(reader, neo4jReader, queryProfile),
 		SecretsIAM:            newSecretsIAMHandler(reader, neo4jReader, queryProfile),
-		Security:              newSecurityHandler(neo4jReader, queryProfile, instruments, logger),
+		Security:              newSecurityHandler(neo4jReader, contentReader, supplyChain, queryProfile, instruments, logger),
 		ObservabilityCoverage: newObservabilityCoverageHandler(reader, contentReader, queryProfile),
 		Images: &query.ImageHandler{
 			Neo4j:   neo4jReader,
@@ -321,7 +322,7 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 			Neo4j:   neo4jReader,
 			Profile: queryProfile,
 		},
-		SupplyChain:   newSupplyChainHandler(query.NewPostgresVulnerabilitySuppressionMutationStore(writer), reader, neo4jReader, contentReader, queryProfile, readImpactFromWinners, logger, instruments),
+		SupplyChain:   supplyChain,
 		Incident:      newIncidentHandler(reader, queryProfile),
 		WorkItems:     newWorkItemHandler(reader, queryProfile),
 		Visualization: &query.VisualizationHandler{},

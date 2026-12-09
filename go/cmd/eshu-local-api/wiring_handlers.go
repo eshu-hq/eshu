@@ -343,20 +343,31 @@ func mountCLISupportEndpoints(apiMux *http.ServeMux) {
 	(&support.Handlers{}).Mount(apiMux)
 }
 
-// newSecurityHandler builds the security posture read handler over the graph
-// query port.
+// newSecurityHandler builds the security posture and CVE correlation read
+// handler over the graph query port, content store, and supply-chain stores.
 func newSecurityHandler(
 	neo4jReader query.GraphQuery,
+	contentReader query.ContentStore,
+	supplyChain *query.SupplyChainHandler,
 	profile query.QueryProfile,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) *querysecurity.Handler {
-	return &querysecurity.Handler{
+	h := &querysecurity.Handler{
 		Neo4j:       neo4jReader,
+		Content:     contentReader,
 		Profile:     profile,
 		Instruments: instruments,
 		Logger:      logger,
 	}
+	if supplyChain != nil {
+		h.AdvisoryEvidence = supplyChain.AdvisoryEvidence
+		h.ImpactFindings = supplyChain.ImpactFindings
+		h.SecurityAlerts = supplyChain.SecurityAlerts
+		h.ContainerImageIdentities = supplyChain.ContainerImageIdentities
+		h.SBOMAttachments = supplyChain.SBOMAttachments
+	}
+	return h
 }
 
 // readSunsetDate returns the date for the Sunset response header, read from

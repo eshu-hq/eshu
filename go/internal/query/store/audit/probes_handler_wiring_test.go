@@ -33,6 +33,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/semanticsearch"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
+	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/alerts"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
 	"github.com/eshu-hq/eshu/go/internal/searchembedruntime"
 	"github.com/eshu-hq/eshu/go/internal/status"
@@ -119,8 +122,17 @@ func wiredImpactHandlerProfile(store db.ReadStore, graph *audit.GraphRecorder, p
 	}
 }
 
-func wiredSecurityHandler(graph *audit.GraphRecorder, profile querycontract.QueryProfile) *querysecurity.Handler {
-	return &querysecurity.Handler{Neo4j: graph, Profile: profile}
+func wiredSecurityHandler(store db.ReadStore, graph *audit.GraphRecorder, profile querycontract.QueryProfile) *querysecurity.Handler {
+	return &querysecurity.Handler{
+		Neo4j:                    graph,
+		Content:                  query.NewContentReaderWithReadStore(store),
+		AdvisoryEvidence:         advisory.NewPostgresEvidenceStoreWithReadModel(store, true),
+		ImpactFindings:           supplyimpact.NewPostgresFindingStoreWithReadStore(store, true),
+		SecurityAlerts:           alerts.NewPostgresStoreWithReadStore(store),
+		ContainerImageIdentities: query.NewPostgresContainerImageIdentityStoreWithReadStore(store),
+		SBOMAttachments:          query.NewPostgresSBOMAttestationAttachmentStoreWithReadStore(store),
+		Profile:                  profile,
+	}
 }
 
 func wiredCompareHandler(store db.ReadStore, graph *audit.GraphRecorder) *compare.Handler {

@@ -2,7 +2,9 @@
 
 OpenAPI 3.0 path fragments for security posture endpoints:
 
-- `toxic_combinations.go` — `Routes`: `GET /api/v0/security/toxic-combinations`.
+- `toxic_combinations.go` — `Routes`: `GET /api/v0/security/toxic-combinations` (concatenates all security fragments).
 - `findings.go` — `securityFindingsRoutes`: `GET /api/v0/security/findings`.
+- `findings_summary.go` — `securityFindingsSummaryRoutes`: `GET /api/v0/security/findings/summary`.
+- `cve_correlation.go` — `securityCVECorrelationRoutes`: `GET /api/v0/security/cve/{cve_id}/correlation`.
 
 Concatenated by `go/internal/query/openapi/spec.go`.

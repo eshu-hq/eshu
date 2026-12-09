@@ -251,6 +251,7 @@ type FindingResult struct {
 	RuntimeReachability string              `json:"runtime_reachability,omitempty"`
 	Reachability        *ReachabilityResult `json:"reachability,omitempty"`
 	RepositoryID        string              `json:"repository_id,omitempty"`
+	RepositoryName      string              `json:"repository_name,omitempty"`
 	SubjectDigest       string              `json:"subject_digest,omitempty"`
 	ImageRef            string              `json:"image_ref,omitempty"`
 	DependencyScope     string              `json:"dependency_scope,omitempty"`

@@ -35,57 +35,83 @@ var allowedFindingStatuses = map[string][]string{
 	"ALL":      {"ACTIVE", "ARCHIVED"},
 }
 
-func parseFindingsQueryParams(r *http.Request) (parsedFindingsQuery, error) {
+func parseSharedFindingFilters(r *http.Request) (SecurityFindingsFilters, error) {
 	q := r.URL.Query()
-	pq := parsedFindingsQuery{
-		Limit:  DefaultFindingsLimit,
-		Offset: 0,
-		Filters: SecurityFindingsFilters{
-			Status: "ACTIVE",
-		},
+	filters := SecurityFindingsFilters{
+		Status: "ACTIVE",
 	}
-
 	if q.Has("account_id") {
 		v := strings.TrimSpace(q.Get("account_id"))
 		if v == "" || len(v) > maxFilterValueLength {
-			return parsedFindingsQuery{}, fmt.Errorf("account_id must be 1..%d characters", maxFilterValueLength)
+			return SecurityFindingsFilters{}, fmt.Errorf("account_id must be 1..%d characters", maxFilterValueLength)
 		}
-		pq.Filters.AccountID = v
+		filters.AccountID = v
 	}
 	if q.Has("region") {
 		v := strings.TrimSpace(q.Get("region"))
 		if v == "" || len(v) > 64 {
-			return parsedFindingsQuery{}, fmt.Errorf("region must be 1..64 characters")
+			return SecurityFindingsFilters{}, fmt.Errorf("region must be 1..64 characters")
 		}
-		pq.Filters.Region = v
+		filters.Region = v
 	}
 	if q.Has("source_service") {
 		v := strings.ToLower(strings.TrimSpace(q.Get("source_service")))
 		if v == "" || len(v) > 64 {
-			return parsedFindingsQuery{}, fmt.Errorf("source_service must be 1..64 characters")
+			return SecurityFindingsFilters{}, fmt.Errorf("source_service must be 1..64 characters")
 		}
-		pq.Filters.SourceService = v
+		filters.SourceService = v
 	}
 	if q.Has("category") {
 		v := strings.ToLower(strings.TrimSpace(q.Get("category")))
 		if v == "" || len(v) > 64 {
-			return parsedFindingsQuery{}, fmt.Errorf("category must be 1..64 characters")
+			return SecurityFindingsFilters{}, fmt.Errorf("category must be 1..64 characters")
 		}
-		pq.Filters.Category = v
+		filters.Category = v
 	}
 	if q.Has("severity") {
 		v := strings.ToUpper(strings.TrimSpace(q.Get("severity")))
 		if _, ok := allowedFindingSeverities[v]; !ok {
-			return parsedFindingsQuery{}, fmt.Errorf("severity must be one of CRITICAL, HIGH, MEDIUM, LOW, INFORMATIONAL")
+			return SecurityFindingsFilters{}, fmt.Errorf("severity must be one of CRITICAL, HIGH, MEDIUM, LOW, INFORMATIONAL")
 		}
-		pq.Filters.Severity = v
+		filters.Severity = v
 	}
 	if q.Has("status") {
 		v := strings.ToUpper(strings.TrimSpace(q.Get("status")))
 		if _, ok := allowedFindingStatuses[v]; !ok {
-			return parsedFindingsQuery{}, fmt.Errorf("status must be one of ACTIVE, ARCHIVED, ALL")
+			return SecurityFindingsFilters{}, fmt.Errorf("status must be one of ACTIVE, ARCHIVED, ALL")
 		}
-		pq.Filters.Status = v
+		filters.Status = v
+	}
+	for _, bf := range []struct {
+		name string
+		dst  **bool
+	}{
+		{"exploit_available", &filters.ExploitAvailable},
+		{"fix_available", &filters.FixAvailable},
+		{"deduped_only", &filters.DedupedOnly},
+	} {
+		if q.Has(bf.name) {
+			raw := strings.ToLower(strings.TrimSpace(q.Get(bf.name)))
+			if raw != "true" && raw != "false" {
+				return SecurityFindingsFilters{}, fmt.Errorf("%s must be true or false", bf.name)
+			}
+			val := raw == "true"
+			*bf.dst = &val
+		}
+	}
+	return filters, nil
+}
+
+func parseFindingsQueryParams(r *http.Request) (parsedFindingsQuery, error) {
+	filters, err := parseSharedFindingFilters(r)
+	if err != nil {
+		return parsedFindingsQuery{}, err
+	}
+	q := r.URL.Query()
+	pq := parsedFindingsQuery{
+		Limit:   DefaultFindingsLimit,
+		Offset:  0,
+		Filters: filters,
 	}
 	if q.Has("resource") {
 		v := strings.TrimSpace(q.Get("resource"))
@@ -137,7 +163,10 @@ const cloudSecurityFindingReturnColumns = `       f.uid AS uid,
        coalesce(f.action_summary_json, '') AS action_summary_json,
        coalesce(f.actor_summary_json, '') AS actor_summary_json,
        coalesce(f.affected_resources_json, '') AS affected_resources_json,
-       coalesce(f.console_url, '') AS console_url`
+       coalesce(f.console_url, '') AS console_url,
+       coalesce(f.cve_id, '') AS cve_id,
+       f.exploit_available AS exploit_available,
+       f.fix_available AS fix_available`
 
 const cloudSecurityFindingOrderClause = "ORDER BY coalesce(f.severity_rank, 0) DESC, coalesce(f.last_seen_at, '') DESC, f.uid ASC"
 
@@ -190,6 +219,21 @@ func buildFindingPredicates(
 	if pq.Filters.SourceService != "" {
 		predicates = append(predicates, "(f.source_service = $source_service OR $source_service IN coalesce(f.source_services, []))")
 		params["source_service"] = pq.Filters.SourceService
+	}
+	if pq.Filters.ExploitAvailable != nil {
+		predicates = append(predicates, "f.exploit_available = $exploit_available")
+		params["exploit_available"] = *pq.Filters.ExploitAvailable
+	}
+	if pq.Filters.FixAvailable != nil {
+		predicates = append(predicates, "f.fix_available = $fix_available")
+		params["fix_available"] = *pq.Filters.FixAvailable
+	}
+	if pq.Filters.DedupedOnly != nil {
+		if *pq.Filters.DedupedOnly {
+			predicates = append(predicates, "size(coalesce(f.source_services, [])) > 1")
+		} else {
+			predicates = append(predicates, "size(coalesce(f.source_services, [])) <= 1")
+		}
 	}
 	return predicates, params
 }
@@ -343,6 +387,9 @@ func decodeCloudSecurityFindingRow(row map[string]any) CloudSecurityFindingItem 
 		ActorSummary:      decodeActorSummaryJSON(stringValue(row["actor_summary_json"])),
 		AffectedResources: decodeAffectedResources(row["linked_resources"], stringValue(row["affected_resources_json"])),
 		ConsoleURL:        stringValue(row["console_url"]),
+		CVEID:             stringValue(row["cve_id"]),
+		ExploitAvailable:  boolPtrValue(row["exploit_available"]),
+		FixAvailable:      boolPtrValue(row["fix_available"]),
 	}
 	if len(item.SourceServices) == 0 && item.SourceService != "" {
 		item.SourceServices = []string{item.SourceService}
@@ -426,37 +473,9 @@ func decodeAffectedResources(linkedRaw any, fallbackJSON string) []AffectedResou
 	return out
 }
 
-func floatPtrValue(raw any) *float64 {
-	switch v := raw.(type) {
-	case float64:
-		c := v
-		return &c
-	case float32:
-		c := float64(v)
-		return &c
-	case int64:
-		c := float64(v)
-		return &c
-	case int:
-		c := float64(v)
-		return &c
-	default:
-		return nil
+func boolPtrValue(raw any) *bool {
+	if v, ok := raw.(bool); ok {
+		return &v
 	}
-}
-
-func int64PtrValue(raw any) *int64 {
-	switch v := raw.(type) {
-	case int64:
-		c := v
-		return &c
-	case int:
-		c := int64(v)
-		return &c
-	case float64:
-		c := int64(v)
-		return &c
-	default:
-		return nil
-	}
+	return nil
 }

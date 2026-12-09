@@ -12,6 +12,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	supplychain "github.com/eshu-hq/eshu/go/internal/query/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/attribute"
@@ -20,18 +23,26 @@ import (
 
 var queryHandlerTracer = tracing.HandlerTracer()
 
-// Handler serves graph-only security posture HTTP endpoints.
+// Handler serves security posture and cross-domain CVE correlation HTTP endpoints.
 type Handler struct {
-	Neo4j       querycontract.GraphQuery
-	Profile     querycontract.QueryProfile
-	Instruments *telemetry.Instruments
-	Logger      *slog.Logger
+	Neo4j                    querycontract.GraphQuery
+	Content                  querycontract.ContentStore
+	AdvisoryEvidence         advisory.EvidenceStore
+	ImpactFindings           impact.FindingStore
+	SecurityAlerts           supplychain.SecurityAlertReconciliationStore
+	ContainerImageIdentities supplychain.ContainerImageIdentityStore
+	SBOMAttachments          supplychain.SBOMAttestationAttachmentStore
+	Profile                  querycontract.QueryProfile
+	Instruments              *telemetry.Instruments
+	Logger                   *slog.Logger
 }
 
 // Mount registers security posture routes on mux.
 func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v0/security/toxic-combinations", h.listToxicCombinations)
 	mux.HandleFunc("GET /api/v0/security/findings", h.listCloudSecurityFindings)
+	mux.HandleFunc("GET /api/v0/security/findings/summary", h.summarizeCloudSecurityFindings)
+	mux.HandleFunc("GET /api/v0/security/cve/{cve_id}/correlation", h.correlateCVE)
 }
 
 func (h *Handler) profile() querycontract.QueryProfile {

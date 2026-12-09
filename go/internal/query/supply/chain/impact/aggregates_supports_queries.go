@@ -17,6 +17,7 @@ var aggregateSupportsBinds = supportsSourceBinds{
 	columns: `fact.fact_id, fact.scope_id, fact.suppression_state, fact.priority_score,
          fact.has_payload_finding_id, fact.canonical_key, fact.subject_digest, fact.impact_status,
          fact.priority_bucket, fact.severity_bucket, fact.repository_id, fact.ecosystem,
+         fact.cve_id, fact.package_id,
          (COALESCE(fact.payload->>'known_exploited', 'false') = 'true') AS known_exploited,
          COALESCE(fact.payload->'reachability'->>'state', '') AS reachability_state`,
 	cve: "$1", pkg: "$2", repo: "$3", digest: "$4", status: "$5", advisory: "$6", ecosystem: "$7",

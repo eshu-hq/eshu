@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 503,
-    "covered": 490,
+    "total": 505,
+    "covered": 492,
     "uncovered": 0,
     "unresolved": 0,
     "exempt": 13,
@@ -23,8 +23,8 @@
     },
     {
       "registry": "capability_matrix",
-      "total": 170,
-      "covered": 170,
+      "total": 172,
+      "covered": 172,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -125,8 +125,8 @@
   "scenario_type_summaries": [
     {
       "scenario_type": "baseline",
-      "total": 251,
-      "covered": 248,
+      "total": 253,
+      "covered": 250,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 3,
@@ -1777,6 +1777,16 @@
     },
     {
       "registry": "capability_matrix",
+      "key": "capability:security.cve.correlation",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "security.cve.correlation",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"security.cve.correlation\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
       "key": "capability:security.findings.list",
       "scenario_type": "baseline",
       "status": "covered",
@@ -1784,6 +1794,16 @@
       "ref": "security.findings.list",
       "proof_gate": "capability-inventory",
       "detail": "capability \"security.findings.list\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:security.findings.summary",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "security.findings.summary",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"security.findings.summary\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",

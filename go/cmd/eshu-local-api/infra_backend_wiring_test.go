@@ -129,11 +129,14 @@ func (onlineProbeGraph) RunSingle(context.Context, string, map[string]any) (map[
 
 func TestNewSecurityHandlerWiresGraphOnly(t *testing.T) {
 	t.Parallel()
-	handler := newSecurityHandler(onlineProbeGraph{}, query.ProfileLocalAuthoritative, nil, nil)
+	handler := newSecurityHandler(onlineProbeGraph{}, nil, nil, query.ProfileLocalAuthoritative, nil, nil)
 	if handler == nil || handler.Neo4j == nil {
 		t.Fatal("newSecurityHandler must wire a non-nil graph-only Handler")
 	}
 	if handler.Profile != query.ProfileLocalAuthoritative {
 		t.Fatalf("handler.Profile = %q, want %q", handler.Profile, query.ProfileLocalAuthoritative)
+	}
+	if handler.AdvisoryEvidence != nil || handler.ImpactFindings != nil || handler.SecurityAlerts != nil || handler.ContainerImageIdentities != nil || handler.SBOMAttachments != nil {
+		t.Fatal("nil supplyChain must leave CVE correlation stores nil")
 	}
 }

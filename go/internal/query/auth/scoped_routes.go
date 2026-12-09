@@ -5,6 +5,7 @@ package auth
 
 import (
 	"net/http"
+	"strings"
 )
 
 func scopedHTTPRouteSupportsTenantFilter(r *http.Request) bool {
@@ -311,7 +312,7 @@ func scopedHTTPRouteSupportsTenantFilter(r *http.Request) bool {
 	if scopedCloudFamilyRoute(r) {
 		return true
 	}
-	if r.Method == http.MethodGet && (r.URL.Path == "/api/v0/security/toxic-combinations" || r.URL.Path == "/api/v0/security/findings") {
+	if scopedSecurityFamilyRoute(r) {
 		return true
 	}
 	if r.Method != http.MethodPost {
@@ -345,4 +346,21 @@ func scopedHTTPRouteSupportsTenantFilter(r *http.Request) bool {
 func scopedVisualizationDeriveRoute(r *http.Request) bool {
 	return r.Method == http.MethodPost &&
 		r.URL.Path == "/api/v0/visualizations/derive"
+}
+
+func scopedSecurityFamilyRoute(r *http.Request) bool {
+	if r.Method != http.MethodGet {
+		return false
+	}
+	switch r.URL.Path {
+	case "/api/v0/security/toxic-combinations",
+		"/api/v0/security/findings",
+		"/api/v0/security/findings/summary":
+		return true
+	}
+	if strings.HasPrefix(r.URL.Path, "/api/v0/security/cve/") && strings.HasSuffix(r.URL.Path, "/correlation") {
+		mid := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v0/security/cve/"), "/correlation")
+		return mid != "" && !strings.Contains(mid, "/")
+	}
+	return false
 }

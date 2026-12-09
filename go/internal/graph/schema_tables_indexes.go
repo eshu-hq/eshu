@@ -225,6 +225,11 @@ var schemaPerformanceIndexes = []string{
 	"CREATE INDEX cloud_security_finding_category IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.category)",
 	"CREATE INDEX cloud_security_finding_record_state IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.record_state)",
 	"CREATE INDEX cloud_security_finding_dedup_key IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.dedup_key)",
+	// Backs GET /api/v0/security/cve/{cve_id}/correlation O(log N) seeks on
+	// AWS Inspector v2 PACKAGE_VULNERABILITY/<CVE> finding_type values and
+	// explicit cve_id properties (#12417).
+	"CREATE INDEX cloud_security_finding_finding_type IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.finding_type)",
+	"CREATE INDEX cloud_security_finding_cve_id IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.cve_id)",
 	// CidrBlock and PrefixList lookup indexes back the security-group
 	// network-reachability edge join (issue #1135 PR2b) and the internet-exposure
 	// read. The edge projection resolves a rule's CIDR/prefix endpoint to a
@@ -449,52 +454,3 @@ var neo4jUIDLookupIndexes = []string{
 // schemaFulltextIndexes: NornicDB gets no form of it. It is also not folded
 // into infra_search_index, which has a different label set and no reader.
 var neo4jInfraSearchKeyIndexes = []string{neo4jInfraSearchKeyIndex()}
-
-// schemaFulltextIndexes lists full-text index creation statements in both
-// syntaxes. Each dialect executes one form (#7675): Neo4j runs the modern
-// CREATE FULLTEXT INDEX form (the procedure API was removed in Neo4j 5.0);
-// NornicDB runs the procedure form. Both forms must carry the same labels
-// and properties.
-var schemaFulltextIndexes = []fulltextIndex{
-	{
-		primary: "CALL db.index.fulltext.createNodeIndex('code_search_index', " +
-			"['Function', 'Class', 'Variable'], ['name', 'source', 'docstring'])",
-		fallback: "CREATE FULLTEXT INDEX code_search_index IF NOT EXISTS " +
-			"FOR (n:Function|Class|Variable) ON EACH [n.name, n.source, n.docstring]",
-	},
-	{
-		primary: "CALL db.index.fulltext.createNodeIndex('infra_search_index', " +
-			"['K8sResource', 'TerraformResource', 'TerraformStateResource', " +
-			"'ArgoCDApplication', " +
-			"'ArgoCDApplicationSet', 'AtlantisProject', 'AtlantisWorkflow', 'GitlabPipeline', 'GitlabJob', 'CrossplaneXRD', 'CrossplaneComposition', " +
-			"'CrossplaneClaim', 'KustomizeOverlay', 'HelmChart', 'HelmValues', " +
-			"'TerraformVariable', 'TerraformOutput', 'TerraformModule', " +
-			"'TerraformDataSource', 'TerraformProvider', 'TerraformLocal', " +
-			"'TerraformBackend', 'TerraformImport', 'TerraformMovedBlock', " +
-			"'TerraformRemovedBlock', 'TerraformCheck', 'TerraformLockProvider', " +
-			"'TerragruntConfig', 'CloudFormationResource', " +
-			"'CloudFormationParameter', 'CloudFormationOutput'], " +
-			"['name', 'kind', 'resource_type'])",
-		// TerraformStateResource joins the infra_search_index label set
-		// (#5443 P1 review finding): it is already in allInfraLabels
-		// (internal/query/infra.go) and infraCategoryLabels["terraform"], but
-		// this fulltext label set previously listed every other Terraform*
-		// label and omitted it, so a fulltext infra search silently never
-		// surfaced state-observed Terraform resources. It carries the same
-		// `name` and `resource_type` properties every other label in this
-		// index carries (canonicalTerraformStateResourceUpsertCypher,
-		// tfstate_canonical_writer.go), so no property-list change is needed.
-		fallback: "CREATE FULLTEXT INDEX infra_search_index IF NOT EXISTS " +
-			"FOR (n:K8sResource|TerraformResource|TerraformStateResource|" +
-			"ArgoCDApplication|" +
-			"ArgoCDApplicationSet|AtlantisProject|AtlantisWorkflow|GitlabPipeline|GitlabJob|CrossplaneXRD|CrossplaneComposition|" +
-			"CrossplaneClaim|KustomizeOverlay|HelmChart|HelmValues|" +
-			"TerraformVariable|TerraformOutput|TerraformModule|" +
-			"TerraformDataSource|TerraformProvider|TerraformLocal|" +
-			"TerraformBackend|TerraformImport|TerraformMovedBlock|" +
-			"TerraformRemovedBlock|TerraformCheck|TerraformLockProvider|" +
-			"TerragruntConfig|CloudFormationResource|" +
-			"CloudFormationParameter|CloudFormationOutput) " +
-			"ON EACH [n.name, n.kind, n.resource_type]",
-	},
-}

@@ -41,6 +41,10 @@ const (
 	InventoryByRepository InventoryDimension = "repository_id"
 	// InventoryByEcosystem groups by package ecosystem.
 	InventoryByEcosystem InventoryDimension = "ecosystem"
+	// InventoryByCVE groups by CVE identifier.
+	InventoryByCVE InventoryDimension = "cve_id"
+	// InventoryByPackage groups by package identifier.
+	InventoryByPackage InventoryDimension = "package_id"
 )
 
 // AggregateMaxLimit caps inventory result pages.
@@ -450,48 +454,4 @@ func (s PostgresAggregateStore) SupplyChainImpactInventory(
 		return AggregateInventoryPage{}, fmt.Errorf("iterate supply chain impact inventory rows: %w", err)
 	}
 	return page, nil
-}
-
-// InventoryQuery inserts one expression selected by the
-// closed InventoryDimension enum. A sentinel replacement is
-// deliberate: fmt.Sprintf over the complete SQL would reinterpret percent
-// literals in runtime repository-scope LIKE patterns.
-func InventoryQuery(groupExpr string) string {
-	return strings.Replace(
-		InventoryQueryTemplate,
-		supplyChainImpactInventoryGroupExpressionPlaceholder,
-		groupExpr,
-		1,
-	)
-}
-
-// InventorySupportsQuery is InventoryQuery over the supports CTE, the read a
-// granted call takes (#10880 PR-B2a).
-func InventorySupportsQuery(groupExpr string) string {
-	return strings.Replace(
-		InventorySupportsQueryTemplate,
-		supplyChainImpactInventoryGroupExpressionPlaceholder,
-		groupExpr,
-		1,
-	)
-}
-
-// supplyChainImpactInventoryGroupExpression maps the dimension enum to the
-// safe SQL expression substituted into the inventory query template. Only
-// known enum values are accepted, so the substitution stays parameter-safe.
-func supplyChainImpactInventoryGroupExpression(dimension InventoryDimension) (string, error) {
-	switch dimension {
-	case InventoryByStatus:
-		return "COALESCE(NULLIF(fact.impact_status, ''), 'unknown')", nil
-	case InventoryByPriorityBucket:
-		return "COALESCE(NULLIF(fact.priority_bucket, ''), 'unknown')", nil
-	case InventoryBySeverity:
-		return "COALESCE(NULLIF(fact.severity_bucket, ''), 'none')", nil
-	case InventoryByRepository:
-		return "COALESCE(NULLIF(fact.repository_id, ''), 'unknown')", nil
-	case InventoryByEcosystem:
-		return "COALESCE(NULLIF(fact.ecosystem, ''), 'unknown')", nil
-	default:
-		return "", fmt.Errorf("unsupported supply chain impact inventory dimension: %q", dimension)
-	}
 }

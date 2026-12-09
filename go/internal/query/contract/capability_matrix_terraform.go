@@ -38,6 +38,8 @@ var canonicalCapabilityOrder = []string{
 	"security.hardcoded_secrets",
 	"security.toxic_combinations.list",
 	"security.findings.list",
+	"security.findings.summary",
+	"security.cve.correlation",
 	"call_graph.direct_callers",
 	"call_graph.direct_callees",
 	"call_graph.relationship_story",

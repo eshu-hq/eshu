@@ -313,6 +313,8 @@ func TestSpanNames(t *testing.T) {
 		"query.repository_deployed_infrastructure",
 		"query.toxic_combinations",
 		"query.security_findings",
+		"query.security_findings_summary",
+		"query.security_cve_correlation",
 		"query.host_blast_radius",
 		"scanner_worker.claim.process",
 		"scanner_worker.analyze",

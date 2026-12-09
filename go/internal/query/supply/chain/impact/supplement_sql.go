@@ -78,7 +78,7 @@ func supportsEligibleCopySQL(alias string) string {
 // extra probe outputs change nothing there.
 var supplementProbe = `CROSS JOIN LATERAL (
     SELECT s.fact_id, s.finding_id, s.canonical_key, s.subject_digest, s.priority_score, s.impact_status,
-           s.priority_bucket, s.severity_bucket, s.repository_id, s.ecosystem, s.suppression_state,
+           s.priority_bucket, s.severity_bucket, s.repository_id, s.ecosystem, s.cve_id, s.package_id, s.suppression_state,
            (COALESCE(s.payload->>'known_exploited', 'false') = 'true') AS known_exploited,
            COALESCE(s.payload->'reachability'->>'state', '') AS reachability_state
     FROM supply_chain_impact_finding_supports AS s
@@ -117,7 +117,7 @@ b_candidates AS (
 branch_b AS (
   SELECT source.finding_id, source.canonical_key, source.subject_digest, source.fact_id, source.priority_score,
          source.impact_status, source.priority_bucket, source.severity_bucket,
-         source.repository_id, source.ecosystem,
+         source.repository_id, source.ecosystem, source.cve_id, source.package_id,
          override.fact_id AS override_fact_id, effective.state AS effective_suppression_state
   FROM b_candidates AS c
   ` + supplementProbe + `

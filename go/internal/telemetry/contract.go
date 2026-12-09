@@ -817,6 +817,8 @@ const (
 	SpanQueryRepositoryDeployedInfrastructure = "query.repository_deployed_infrastructure"
 	SpanQueryToxicCombinations                = "query.toxic_combinations"
 	SpanQuerySecurityFindings                 = "query.security_findings"
+	SpanQuerySecurityFindingsSummary          = "query.security_findings_summary"
+	SpanQuerySecurityCVECorrelation           = "query.security_cve_correlation"
 	SpanQueryHostBlastRadius                  = "query.host_blast_radius"
 	SpanTerraformStateClaimProcess            = "tfstate.collector.claim.process"
 	SpanTerraformStateDiscoveryResolve        = "tfstate.discovery.resolve"

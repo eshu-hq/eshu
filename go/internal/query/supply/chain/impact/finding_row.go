@@ -51,6 +51,7 @@ type FindingRow struct {
 	RuntimeReachability string
 	Reachability        *packet.ReachabilityResult
 	RepositoryID        string
+	RepositoryName      string
 	SubjectDigest       string
 	ImageRef            string
 	DependencyScope     string

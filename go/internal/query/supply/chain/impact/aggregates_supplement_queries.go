@@ -50,10 +50,11 @@ func deriveAggregateSupplement(winners string) (string, error) {
 	}
 	return text + `,
 aggregate_winners AS NOT MATERIALIZED (
-  SELECT impact_status, priority_bucket, severity_bucket, repository_id, ecosystem FROM winners_branch
+  SELECT impact_status, priority_bucket, severity_bucket, repository_id, ecosystem, cve_id, package_id FROM winners_branch
   UNION ALL
   SELECT impact_status, priority_bucket, severity_bucket, repository_id,
-         LOWER((ecosystem) COLLATE "C") COLLATE "default" AS ecosystem
+         LOWER((ecosystem) COLLATE "C") COLLATE "default" AS ecosystem,
+         cve_id, package_id
   FROM branch_b
 )`, nil
 }

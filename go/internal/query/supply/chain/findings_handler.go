@@ -10,9 +10,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
+	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/detail"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -63,6 +63,15 @@ func (h *Handler) listImpactFindings(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	detailMode, ok := detail.ParseFindingsDetail(querycontract.QueryParam(r, "detail"))
+	if !ok {
+		querycontract.WriteErrorEnvelope(w, r, http.StatusBadRequest, &querycontract.ErrorEnvelope{
+			Code:       querycontract.ErrorCodeInvalidArgument,
+			Message:    detail.InvalidMessage,
+			Capability: ImpactFindingsCapability,
+		})
+		return
+	}
 	if !impact.RejectUnsupportedVulnerabilityScannerFilters(w, r, impact.FindingsScannerFilters()) {
 		return
 	}
@@ -107,7 +116,7 @@ func (h *Handler) listImpactFindings(w http.ResponseWriter, r *http.Request) {
 	// with no authorized repositories cannot probe cross-tenant evidence.
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
-		h.writeEmptyImpactFindingsPage(w, r, limit, profile)
+		h.writeEmptyImpactFindingsPage(w, r, limit, profile, detailMode)
 		return
 	}
 	repositoryID, ok := h.resolveSupplyChainImpactRepositorySelector(w, r, querycontract.QueryParam(r, "repository_id"), access, ImpactFindingsCapability)
@@ -261,6 +270,22 @@ func (h *Handler) listImpactFindings(w http.ResponseWriter, r *http.Request) {
 	for i := range rows {
 		results = append(results, impact.BuildFindingResult(&rows[i]))
 	}
+	var hydrationOmissions []querycontract.TruthOmission
+	if err := detail.HydrateRepositoryNames(r.Context(), h.Content, results); err != nil {
+		span.RecordError(err)
+		if h.Logger != nil {
+			h.Logger.WarnContext(r.Context(), "supply-chain impact findings repository name hydration failed",
+				slog.String("error", err.Error()),
+				slog.Int("results_count", len(results)),
+			)
+		}
+		hydrationOmissions = append(hydrationOmissions, querycontract.TruthOmission{
+			Section: "findings.repository_name",
+			Detail:  "repository_name hydration failed; repository_id values are still present",
+			Total:   len(results),
+		})
+	}
+	projectedFindings, detailOmissions := detail.ProjectFindingResults(results, detailMode)
 	scope := packet.TargetScope{
 		CVEID:         filter.CVEID,
 		AdvisoryID:    filter.AdvisoryID,
@@ -293,12 +318,16 @@ func (h *Handler) listImpactFindings(w http.ResponseWriter, r *http.Request) {
 	hasCursor := filter.AfterFindingID != ""
 	var nextArgs map[string]any
 	body := map[string]any{
-		"findings":          results,
+		"findings":          projectedFindings,
 		"count":             len(results),
+		"detail":            detailMode,
 		"limit":             limit,
 		"truncated":         truncated,
 		"detection_profile": profile,
 		"readiness":         readiness,
+	}
+	if detailMode != detail.ModeFull && len(detailOmissions) > 0 {
+		body["detail_drilldown"] = detail.Drilldown()
 	}
 	if truncated && len(results) > 0 {
 		lastID := results[len(results)-1].FindingID
@@ -316,6 +345,9 @@ func (h *Handler) listImpactFindings(w http.ResponseWriter, r *http.Request) {
 		querycontract.TruthBasisSemanticFacts,
 		"resolved from reducer-owned impact facts; CVSS, EPSS, KEV, reachability, missing evidence, and readiness coverage remain separate",
 	)
+	if len(detailOmissions) > 0 || len(hydrationOmissions) > 0 {
+		truth.Omissions = append(append([]querycontract.TruthOmission(nil), detailOmissions...), hydrationOmissions...)
+	}
 	// When the list is served from the maintained winners read model (#3389
 	// Phase 2 gate), report its freshness from the maintainer watermark so a
 	// resweep cadence lag, an unpopulated table, or a probe failure is never
@@ -427,51 +459,4 @@ func (h *Handler) readSupplyChainImpactReadinessSnapshot(
 		return packet.ReadinessSnapshot{}, nil
 	}
 	return h.Readiness.ReadSupplyChainImpactReadiness(r.Context(), impact.ReadinessQuery(scope))
-}
-
-func (h *Handler) buildImpactFindingsPagination(
-	ctx context.Context,
-	filter impact.FindingFilter,
-	returned int,
-	limit int,
-	hasCursor bool,
-	truncated bool,
-	nextArgs map[string]any,
-	suggestedRollupTool string,
-) pagination.Metadata {
-	if !truncated && !hasCursor {
-		return pagination.CursorExact(returned, limit, returned, false, false, nil, suggestedRollupTool)
-	}
-	if h != nil && h.ImpactAggregates != nil {
-		aggFilter := impact.AggregateFilter{
-			CVEID:                filter.CVEID,
-			AdvisoryID:           filter.AdvisoryID,
-			PackageID:            filter.PackageID,
-			RepositoryID:         filter.RepositoryID,
-			SubjectDigest:        filter.SubjectDigest,
-			ImageRef:             filter.ImageRef,
-			Status:               filter.Status,
-			Ecosystem:            filter.Ecosystem,
-			WorkloadID:           filter.WorkloadID,
-			ServiceID:            filter.ServiceID,
-			Environment:          filter.Environment,
-			Severity:             filter.Severity,
-			DetectionProfile:     filter.DetectionProfile,
-			PriorityBucket:       filter.PriorityBucket,
-			MinPriorityScore:     filter.MinPriorityScore,
-			SuppressionState:     filter.SuppressionState,
-			IncludeSuppressed:    filter.IncludeSuppressed,
-			KEV:                  filter.KEV,
-			Reachability:         filter.Reachability,
-			AllowedRepositoryIDs: filter.AllowedRepositoryIDs,
-			AllowedScopeIDs:      filter.AllowedScopeIDs,
-		}
-		countTimer := startSupplyChainQueryStage(ctx, h.Logger, supplyChainImpactFindingsOperation, filter.RepositoryID, "impact_findings_count")
-		count, err := h.ImpactAggregates.CountSupplyChainImpactFindings(ctx, aggFilter)
-		donePaginationCountStage(ctx, countTimer, err, count.TotalFindings)
-		if err == nil {
-			return pagination.CursorExact(returned, limit, count.TotalFindings, hasCursor, truncated, nextArgs, suggestedRollupTool)
-		}
-	}
-	return pagination.CursorLowerBound(returned, limit, hasCursor, truncated, nextArgs, suggestedRollupTool)
 }

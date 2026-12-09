@@ -15,6 +15,7 @@ import (
 	adminstore "github.com/eshu-hq/eshu/go/internal/query/admin/store"
 	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
 	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
+	querysecurity "github.com/eshu-hq/eshu/go/internal/query/security"
 	"github.com/eshu-hq/eshu/go/internal/query/semanticsearch"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/alerts"
@@ -404,5 +405,27 @@ func NewCoreAdminTerminalFailureHandler(
 		Ledger:       NewPostgresAdminStore(db, instruments),
 		Audit:        audit,
 		Instruments:  instruments,
+	}
+}
+
+func newCoreSecurityHandler(
+	graphReader GraphQuery,
+	contentReader ContentStore,
+	supplyChain *SupplyChainHandler,
+	profile QueryProfile,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) *querysecurity.Handler {
+	return &querysecurity.Handler{
+		Neo4j:                    graphReader,
+		Content:                  contentReader,
+		AdvisoryEvidence:         supplyChain.AdvisoryEvidence,
+		ImpactFindings:           supplyChain.ImpactFindings,
+		SecurityAlerts:           supplyChain.SecurityAlerts,
+		ContainerImageIdentities: supplyChain.ContainerImageIdentities,
+		SBOMAttachments:          supplyChain.SBOMAttachments,
+		Profile:                  profile,
+		Instruments:              instruments,
+		Logger:                   logger,
 	}
 }

@@ -435,6 +435,14 @@ source_coverage:
   - file: security/findings.go
     calls:
       - {symbol: "(*Handler).listCloudSecurityFindings", count: 5, non_hot: {class: keyed_support, source_sha256: 68ca6bc4fcd0d1197957adf519eac58f291225d77272580d673f73c959aa3bec, key_bound: single_key, max_results: 201}}
+  - file: security/findings_summary.go
+    calls:
+      - {symbol: "(*Handler).summarizeCloudSecurityFindings", count: 2, non_hot: {class: keyed_support, source_sha256: f52254905fd30b31b810d1df30ad8286464fa0290b5acc6602e38bca1b8ea41f, key_bound: single_key, max_results: 201}}
+  - file: security/cve_correlation_fetch.go
+    calls:
+      - {symbol: "(*Handler).fetchCVECorrelationCloudFindings", count: 2, non_hot: {class: keyed_support, source_sha256: b6d69d09ac49e67857f3ae28ed957b0a0502ab9ac10f3795df5419936cd7f5e2, key_bound: single_key, max_results: 50}}
+      - {symbol: "(*Handler).fetchCVECorrelationToxicHosts", count: 1, non_hot: {class: keyed_support, source_sha256: 9dbe128671013daeefac4dc5db2f25ed9e0a7506fc45e8cf399c6840205c253c, key_bound: bounded_key_batch, max_keys: 50, max_results: 50}}
+      - {symbol: "(*Handler).fetchContainerImages", count: 1, non_hot: {class: keyed_support, source_sha256: c8c82f7bffaac1e8029c4910ca0fd229f7e377a9d4ed23c03ad506bb5b8e2a85, key_bound: bounded_key_batch, max_keys: 10, max_results: 20}}
   - file: impact/host/reads.go
     calls:
       - {symbol: "resolveHostCandidate", count: 2, non_hot: {class: keyed_support, source_sha256: f395bc0d866fadd211fd047a4cf9903737640b6d94753a58b32fd3e6dc11d133, key_bound: single_key, max_results: 250}}
