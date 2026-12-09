@@ -5,6 +5,7 @@ package repository
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -120,6 +121,16 @@ func TestDeployedInfrastructureAndStorySchemas(t *testing.T) {
 		if _, ok := infraProps[field]; !ok {
 			t.Errorf("%s 200 schema missing field %q", infraPath, field)
 		}
+	}
+	liveProps := child(child(infraProps, "live_kubernetes", infraPath), "properties", infraPath)
+	for _, liveField := range []string{"status", "source", "objects", "count", "limit", "truncated", "binding_truncated"} {
+		if _, ok := liveProps[liveField]; !ok {
+			t.Errorf("%s live_kubernetes schema missing field %q", infraPath, liveField)
+		}
+	}
+	liveStatus := child(liveProps, "status", infraPath)
+	if got := fmt.Sprint(liveStatus["enum"]); got != "[attached no_binding not_granted unavailable read_failed]" {
+		t.Errorf("%s live_kubernetes.status enum = %s, want the LiveSectionStatus vocabulary", infraPath, got)
 	}
 	itemProps := child(child(child(infraProps, "items", infraPath), "items", infraPath), "properties", infraPath)
 	for _, itemField := range []string{"kind", "uid", "id", "provenance_hops", "paths", "dns_records", "record_name", "normalized_record_name"} {

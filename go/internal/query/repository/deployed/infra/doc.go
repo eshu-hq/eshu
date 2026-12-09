@@ -11,4 +11,9 @@
 // deployment usage (DEFINES, INSTANCE_OF, USES), and DNS hops (ROUTES_TO,
 // IN_ZONE, DNSRecord.owning_repo_id) using indexed seeks and scoped-grant
 // filtering.
+//
+// Handler.LiveKubernetes attaches the bounded live_kubernetes section, the live
+// objects kubernetes.LiveEnricher binds to the repository. A failed live read
+// keeps the graph trace and adds the PartialReasonLiveKubernetesReadFailed
+// partial reason.
 package infra

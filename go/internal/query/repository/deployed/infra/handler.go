@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	k8squery "github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
@@ -23,6 +24,10 @@ type Handler struct {
 	Neo4j   querycontract.GraphQuery
 	Content querycontract.ContentStore
 	Profile querycontract.QueryProfile
+	// LiveKubernetes attaches the bounded live Kubernetes objects the
+	// repository deploys as the live_kubernetes section. The zero value
+	// reports status unavailable.
+	LiveKubernetes k8squery.LiveEnricher
 }
 
 // Mount registers GET /api/v0/repositories/{repo_id}/deployed-infrastructure on mux.
@@ -156,8 +161,14 @@ func (h *Handler) GetRepositoryDeployedInfrastructure(w http.ResponseWriter, r *
 	if result.NextCursor != "" {
 		payload["next_cursor"] = result.NextCursor
 	}
-	if len(result.PartialReasons) > 0 {
-		payload["partial_reasons"] = result.PartialReasons
+	partialReasons := result.PartialReasons
+	live, liveReason := liveKubernetesSection(r.Context(), span, h.LiveKubernetes, result.Repo.ID, access)
+	payload["live_kubernetes"] = live.Map()
+	if liveReason != "" {
+		partialReasons = append(partialReasons, liveReason)
+	}
+	if len(partialReasons) > 0 {
+		payload["partial_reasons"] = partialReasons
 	}
 
 	span.SetAttributes(

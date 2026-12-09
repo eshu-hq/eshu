@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/repository"
@@ -58,6 +59,10 @@ type Handler struct {
 	// Instruments records eshu_dp_config_artifact_candidates_total for the
 	// story and context deployment-artifact loads (#7951). Nil records none.
 	Instruments *telemetry.Instruments
+	// LiveKubernetes attaches the bounded live Kubernetes objects a repository
+	// deploys to the deployed-infrastructure trace. The zero value reports the
+	// section as unavailable.
+	LiveKubernetes kubernetes.LiveEnricher
 }
 
 // Mount registers all repository routes on the given mux.
@@ -74,7 +79,7 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v0/repositories/{repo_id}/content", h.getRepositoryContent)
 	mux.HandleFunc("GET /api/v0/repositories/{repo_id}/branches", h.getRepositoryBranches)
 	mux.HandleFunc("GET /api/v0/repositories/{repo_id}/freshness", h.getRepositoryFreshness)
-	(&deployedinfra.Handler{Neo4j: h.Neo4j, Content: h.Content, Profile: h.profile()}).Mount(mux)
+	(&deployedinfra.Handler{Neo4j: h.Neo4j, Content: h.Content, Profile: h.profile(), LiveKubernetes: h.LiveKubernetes}).Mount(mux)
 }
 
 func (h *Handler) profile() querycontract.QueryProfile {

@@ -103,6 +103,11 @@ legacy SQL callers.
   the filter, so a cursor cannot be replayed against a different filter.
 - `resources_handler.go` — `GET /api/v0/kubernetes/resources` and
   `/resources/summary`, `RepoLiveObjectBinder`.
+- `enrich.go` — `LiveEnricher`, `LiveSection` and `GrantFromAccess`: the
+  bounded live section other answers attach (the repository
+  deployed-infrastructure trace first). One binding read plus at most one
+  keyed lookup, `LiveEnrichmentMaxObjects` objects; errors come back with a
+  `read_failed` section so callers keep their own answer.
 - `topology_hops.go`, `topology_graph.go`, `topology_handler.go` —
   `GET /api/v0/kubernetes/topology/{object_id}`: kind-to-label mapping, the
   per-section Cypher (`TopologyCypherFor`), `GraphTopologyReader`, and the

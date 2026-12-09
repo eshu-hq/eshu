@@ -36,6 +36,13 @@
 // with pgx.QueryExecModeCacheDescribe so every execution plans with bound
 // values and can use the trigram and GIN indexes from migration 467.
 //
+// LiveEnricher.ForRepository is the cross-domain seam other answers use to
+// attach the live objects a repository deploys: one RepoLiveObjectBinder read
+// and at most one keyed LookupLiveObjects, bounded to LiveEnrichmentMaxObjects
+// and filtered by the GrantFromAccess grant. It returns a LiveSection whose
+// status explains an empty result; a read failure returns a read_failed
+// section with the wrapped cause, and callers keep serving their own answer.
+//
 // Capability and Support declare the route's capability row once:
 // internal/query/contract registers Support() for production and
 // main_test.go registers it for this package's own tests.

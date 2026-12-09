@@ -82,9 +82,23 @@ const DeployedInfrastructure = `
                     "limit": {"type": "integer", "description": "Page size applied to items."},
                     "next_cursor": {"type": "string", "description": "Opaque keyset pagination cursor when truncated due to remaining pages."},
                     "truncated": {"type": "boolean", "description": "True when additional items remain or a per-leg candidate bound fired."},
-                    "partial_reasons": {"type": "array", "description": "Reasons the result set may be incomplete.", "items": {"type": "string"}}
+                    "partial_reasons": {"type": "array", "description": "Reasons the result set may be incomplete. live_kubernetes_read_failed means only the live_kubernetes section is missing; the graph trace is whole.", "items": {"type": "string"}},
+                    "live_kubernetes": {
+                      "type": "object",
+                      "description": "Bounded live Kubernetes objects the repository deploys, served by the kubernetes_live_objects_current read model over the graph GitOps binding (KubernetesGitOpsApplication DEPLOYS_FROM this repository, plus its SYNCS_RESOURCE workloads) and filtered by the caller's scope grant. The full set is GET /api/v0/kubernetes/resources?repo_id=.",
+                      "properties": {
+                        "status": {"type": "string", "enum": ["attached", "no_binding", "not_granted", "unavailable", "read_failed"], "description": "attached: the binding resolved and the visible bound objects are listed; no_binding: no GitOps application deploys from the repository; not_granted: a scoped caller has no grants; unavailable: the live read model or graph binder is not wired; read_failed: the binding or lookup failed."},
+                        "source": {"type": "string", "description": "Read model the objects come from, kubernetes_live_objects_current."},
+                        "objects": {"type": "array", "description": "Live objects in (cluster_id, namespace, kind, name, object_id) order, at most limit.", "items": {"type": "object", "description": "One live Kubernetes object, the same shape GET /api/v0/kubernetes/resources returns.", "additionalProperties": true}},
+                        "count": {"type": "integer", "description": "Number of objects returned."},
+                        "limit": {"type": "integer", "description": "Object bound for the section."},
+                        "truncated": {"type": "boolean", "description": "True when more bound, granted live objects exist than limit."},
+                        "binding_truncated": {"type": "boolean", "description": "True when the graph binding hit its object bound, so further bound objects were never looked up."}
+                      },
+                      "required": ["status", "source", "objects", "count", "limit", "truncated", "binding_truncated"]
+                    }
                   },
-                  "required": ["repository_id", "items", "summary", "filters", "limit", "truncated"]
+                  "required": ["repository_id", "items", "summary", "filters", "limit", "truncated", "live_kubernetes"]
                 }
               }
             }

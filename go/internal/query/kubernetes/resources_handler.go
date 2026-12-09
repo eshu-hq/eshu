@@ -60,15 +60,7 @@ func (h *Handler) gateLiveObjects(w http.ResponseWriter, r *http.Request, capabi
 
 // grantFromRequest returns the caller's live object grant.
 func grantFromRequest(r *http.Request) ResourceGrant {
-	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
-	if access.Empty() {
-		return ResourceGrant{}
-	}
-	return ResourceGrant{
-		AllScopes:            !access.Scoped(),
-		AllowedRepositoryIDs: access.GrantedRepositoryIDs(),
-		AllowedScopeIDs:      access.GrantedScopeIDs(),
-	}
+	return GrantFromAccess(querycontract.RepositoryAccessFilterFromContext(r.Context()))
 }
 
 // parseResourceLimit reads the required limit and rejects out-of-range

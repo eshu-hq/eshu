@@ -23,6 +23,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/impact"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
 	"github.com/eshu-hq/eshu/go/internal/query/infra/fulltext"
+	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/language"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	packageregistry "github.com/eshu-hq/eshu/go/internal/query/package/registry"
@@ -163,6 +164,7 @@ func wiredRepositoryHandlerAnswering(store *audit.Recorder, graph *audit.GraphRe
 		Selections:                 pgstatus.NewPageSelectionStore(store),
 		Retirements:                pgstatus.NewRetirementStore(store),
 		ManifestDependencies:       manifest.NewPostgresManifestDependencyStore(recordingDBAnswering(store, answer), nil, nil),
+		LiveKubernetes:             kubernetes.NewLiveEnricher(store, graph),
 	}
 }
 

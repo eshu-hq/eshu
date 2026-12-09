@@ -27,6 +27,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/entity/content/fallback"
 	"github.com/eshu-hq/eshu/go/internal/query/iac"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
+	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/query/semanticsearch"
@@ -157,6 +158,7 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 			Profile:                    queryProfile,
 			Logger:                     logger,
 			Instruments:                instruments,
+			LiveKubernetes:             kubernetes.NewLiveEnricher(reader, neo4jReader),
 		},
 		Entities: &query.EntityHandler{
 			GraphBackend:             graphBackend,

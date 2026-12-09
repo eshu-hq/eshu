@@ -8836,7 +8836,8 @@
         "read_table:supply_chain_impact_finding_supports",
         "read_table:supply_chain_impact_canonical_winners",
         "read_table:generation_retention_events",
-        "read_table:workflow_work_items"
+        "read_table:workflow_work_items",
+        "read_table:kubernetes_live_objects_current"
       ],
       "display_name": "Platform Impact Context Overview",
       "maturity": "general_availability",
