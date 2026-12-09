@@ -92,7 +92,14 @@ seeds them through plain Cypher and PROFILEs every reader statement on live
 Neo4j: each must start from `NodeUniqueIndexSeek` on the `uid` constraints
 below, with no label scan. It runs `db.prepareForReplanning()` after seeding.
 A constraint created moments earlier carries zero-row statistics, and the
-planner then scans the whole `uid` index instead of seeking it.
+planner then scans the whole `uid` index instead of seeking it (seen on
+Neo4j 2026-community: 415 db hits scanning against 14 seeking). A running
+graph re-samples an index once its updates pass
+`db.index_sampling.update_percentage` (default 5, with
+`db.index_sampling.background_enabled`). It replans a cached query when
+statistics diverge past `dbms.cypher.statistics_divergence_threshold`
+(default 0.75, checked every `dbms.cypher.min_replan_interval`). These are
+the pinned image's `SHOW SETTINGS` values.
 
 ## Indexes
 

@@ -1,10 +1,12 @@
-# MCP Kubernetes-correlation route selection
+# MCP Kubernetes route selection
 
 ## Purpose
 
 This package owns family membership and pure internal-request selection for the
-MCP Kubernetes-correlation tool: the bounded listing of the reducer's Kubernetes
-workload ownership and drift correlations, which say whether a live workload's
+MCP Kubernetes tools. Its live object tools list, count, and read the bounded
+topology of objects from the live collector read model. Its correlation tool
+is the bounded listing of the reducer's Kubernetes workload ownership and
+drift correlations, which say whether a live workload's
 image is owned by a known deployment source, has drifted from it, or has no
 source at all.
 
@@ -25,8 +27,13 @@ paging behind `after_correlation_id`.
 
 - `Route` selects the internal request for a Kubernetes-correlation tool
   without executing it, and reports `handled=false` for every other tool.
-- `Tools` returns the one tool definition this package owns, in
-  registration order.
+- `Tools` returns the four tool definitions this package owns, in
+  registration order: `list_kubernetes_correlations`,
+  `list_kubernetes_resources`, `count_kubernetes_resources`, and
+  `get_kubernetes_topology`.
+- `live_tools.go` and `live_routes.go` hold the live object tools. Their
+  routes are `GET /api/v0/kubernetes/resources`, `/resources/summary`, and
+  `/topology/{object_id}` (with `object_id` path-escaped).
 
 See `doc.go` for the godoc contract.
 

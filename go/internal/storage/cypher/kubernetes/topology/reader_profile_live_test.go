@@ -105,9 +105,10 @@ func TestKubernetesTopologyReaderProfileLive(t *testing.T) {
 		t.Fatalf("seed noise: %v", err)
 	}
 	// A constraint created moments ago carries zero-row statistics, and the
-	// planner then scans the whole uid index instead of seeking it. A
-	// long-lived graph refreshes them on its own; resample here so the plan is
-	// the one production gets.
+	// planner then scans the whole uid index instead of seeking it. A running
+	// graph re-samples through db.index_sampling.* and replans through
+	// dbms.cypher.statistics_divergence_threshold; resample here so the plan
+	// is the one a populated graph gets.
 	if err := runner.Execute(ctx, sourcecypher.Statement{Cypher: "CALL db.prepareForReplanning()"}); err != nil {
 		t.Fatalf("refresh planner statistics: %v", err)
 	}

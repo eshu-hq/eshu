@@ -13,6 +13,9 @@ Layout:
   `GET /api/v0/infra/resources/count` and
   `GET /api/v0/infra/resources/inventory`.
 - `kubernetes.go` — `Kubernetes`: `GET /api/v0/kubernetes/correlations`.
+- `kubernetes_live.go` — `KubernetesLive`: `GET /api/v0/kubernetes/resources`,
+  `GET /api/v0/kubernetes/resources/summary`, and
+  `GET /api/v0/kubernetes/topology/{object_id}`.
 - `observability_coverage.go` — `ObservabilityCoverage`:
   `GET /api/v0/observability/coverage/correlations`.
 - `secrets_iam.go` — `SecretsIAM`: `/api/v0/secrets-iam/posture-summary`,
@@ -28,8 +31,8 @@ None of these fragments import `openapi/schema`.
 `openapi/spec.go` concatenates these constants — plus every other
 `paths/<family>` leaf and the shared `openapi/schema` and `components`
 blocks — into the single JSON document `Spec()` returns. `Routes` and
-`ResourceAggregate` are joined as one group; `Kubernetes`, `SecretsIAM`,
-and `ObservabilityCoverage` are joined together later, next to the
+`ResourceAggregate` are joined as one group; `Kubernetes`, `KubernetesLive`,
+`SecretsIAM`, and `ObservabilityCoverage` are joined together later, next to the
 `service` and `supplychain` families. A dropped or misplaced constant here
 silently changes the published wire contract at `/api/v0/openapi.json`,
 and only `scripts/verify-openapi.sh`'s route cross-reference would catch
