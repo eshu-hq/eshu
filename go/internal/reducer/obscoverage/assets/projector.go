@@ -62,11 +62,6 @@ func NewProjector(writer Writer, instruments *telemetry.Instruments) *Projector 
 	return &Projector{Writer: writer, Instruments: instruments}
 }
 
-// FactKinds returns the ordered observability fact kinds projected by this package.
-func FactKinds() []string {
-	return facts.ObservabilityFactKinds()
-}
-
 // Project decodes the generation's observability facts, quarantines malformed
 // payloads, evaluates completeness, and persists the generation transactionally.
 func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {

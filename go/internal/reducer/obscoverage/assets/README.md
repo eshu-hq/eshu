@@ -20,7 +20,6 @@ the parent `internal/reducer/obscoverage` package.
 
 - `Projector`, `NewProjector`, `Projector.Project`
 - `Writer`, `Request`, `Result`
-- `FactKinds` — ordered observability fact kinds loaded for projection
 - `ObservabilityAssetsProjectBinding` — `contract.Bind` registry binding
 
 See `doc.go` for the full contract.
