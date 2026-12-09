@@ -44,12 +44,17 @@ CloudResource identity page read by `PostgresCloudResourceListStore` in
   backfilled entry's `SourceOrderKey` must carry.
 - `CloudResourceStampBackfiller` (`Run`), `RunStampBackfillBackground`,
   `CloudResourceStampBackfillComplete`, `CloudResourceStampBackfillKey` —
-  the #12438 one-time stamp backfill: merges the winning fact's
+  the #12438 stamp backfill: merges the winning fact's
   `scope_id`/`generation_id`/`source_is_tombstone`/
   `source_payload_appsync_key` stamps into pre-#12438 `winning_row`
   documents from a `fact_records` primary-key join in uid keyset pages,
   then records the marker the summary reader gates its stamped query on.
-  Idempotent per page; rows already carrying builder stamps are skipped.
+  A marker-present `Run` still executes the pass and skips only the marker
+  insert, so post-marker unstamped rows self-heal; when it stamps rows it
+  logs `cloud_resource_owner.stamp_backfill.post_marker_repair` with
+  `rows_stamped`. Idempotent per page; rows already carrying builder
+  stamps are skipped. Cadence is boot-only (see
+  `RunStampBackfillBackground`), so repair lands on the next reducer boot.
 - `GraphNodeOwnerSchemaSQL`, `GraphNodeOwnerUpsertSuffix`,
   `GraphNodeOwnerAcquireLocksSQL`, `GraphNodeOwnerAdvisoryKey`,
   `DedupeOwnerEntries` — internal implementation exported ONLY for the root
@@ -75,10 +80,14 @@ See `doc.go` for the full godoc contract.
 
 ## Telemetry
 
-None. This package executes bounded SQL through the caller-supplied
-transaction/database handle and returns structured results
-(`contendedLost`, `owned`) for the caller to log or count; it holds no
-worker, queue, lease, or retry loop of its own.
+Structured logs from the stamp backfiller only: completion
+(`cloud_resource_owner.stamp_backfill`), post-marker repair with
+`rows_stamped` (`cloud_resource_owner.stamp_backfill.post_marker_repair`),
+and background failures (`cloud_resource_owner.stamp_backfill.failed`).
+No metrics; the runner has no counter pattern. Otherwise this package
+executes bounded SQL through the caller-supplied transaction/database
+handle and returns structured results (`contendedLost`, `owned`) for the
+caller to log or count; it holds no worker, queue, or lease of its own.
 
 ## Gotchas / invariants
 

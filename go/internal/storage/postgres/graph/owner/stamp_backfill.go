@@ -120,10 +120,15 @@ type CloudResourceStampBackfiller struct {
 }
 
 // Run stamps every unstamped CloudResource owner row in uid keyset pages and
-// records the completion marker only after a full pass. Rows written by
-// current builders already carry stamps and are skipped by the update
-// predicate, so re-running after the marker (or concurrently with live
-// reducer writes) rewrites nothing.
+// records the completion marker only after a full pass. A marker-present run
+// still executes the same bounded pass and skips only the marker insert, so
+// it self-heals winning rows written without stamps after the marker (old
+// reducer replicas during rollout, the graph seed) or behind the cursor
+// during the first pass. Rows written by current builders already carry
+// stamps and are skipped by the update predicate, so re-running after the
+// marker (or concurrently with live reducer writes) rewrites nothing else.
+// The production runner is boot-only (see RunStampBackfillBackground), so
+// post-marker repair lands on the next reducer boot, not on a timer.
 func (b CloudResourceStampBackfiller) Run(ctx context.Context) (CloudResourceStampBackfillResult, error) {
 	if b.DB == nil {
 		return CloudResourceStampBackfillResult{}, fmt.Errorf("cloud resource stamp backfill database is required")
@@ -133,14 +138,11 @@ func (b CloudResourceStampBackfiller) Run(ctx context.Context) (CloudResourceSta
 	if err != nil {
 		return CloudResourceStampBackfillResult{}, err
 	}
-	if complete {
-		return CloudResourceStampBackfillResult{AlreadyComplete: true, Duration: time.Since(started)}, nil
-	}
 	now := time.Now().UTC()
 	if b.Now != nil {
 		now = b.Now().UTC()
 	}
-	result := CloudResourceStampBackfillResult{}
+	result := CloudResourceStampBackfillResult{AlreadyComplete: complete}
 	afterUID := ""
 	for {
 		uids, err := b.pageUIDs(ctx, afterUID)
@@ -161,13 +163,26 @@ func (b CloudResourceStampBackfiller) Run(ctx context.Context) (CloudResourceSta
 			break
 		}
 	}
-	if _, err := b.DB.ExecContext(ctx, cloudResourceStampMarkSQL, CloudResourceStampBackfillKey, now); err != nil {
-		return CloudResourceStampBackfillResult{}, fmt.Errorf("mark cloud resource stamp backfill complete: %w", err)
+	if !complete {
+		if _, err := b.DB.ExecContext(ctx, cloudResourceStampMarkSQL, CloudResourceStampBackfillKey, now); err != nil {
+			return CloudResourceStampBackfillResult{}, fmt.Errorf("mark cloud resource stamp backfill complete: %w", err)
+		}
 	}
 	result.Duration = time.Since(started)
 	logger := b.Logger
 	if logger == nil {
 		logger = slog.Default()
+	}
+	if complete {
+		if result.RowsStamped > 0 {
+			logger.InfoContext(ctx, "cloud resource owner stamp backfill repaired post-marker rows",
+				"event_name", "cloud_resource_owner.stamp_backfill.post_marker_repair",
+				"pages", result.Pages,
+				"rows_stamped", result.RowsStamped,
+				"duration_seconds", result.Duration.Seconds(),
+			)
+		}
+		return result, nil
 	}
 	logger.InfoContext(ctx, "cloud resource owner stamp backfill complete",
 		"event_name", "cloud_resource_owner.stamp_backfill",

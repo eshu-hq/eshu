@@ -25,12 +25,14 @@ type StampBackfillBackgroundOptions struct {
 	MaxBackoff     time.Duration
 }
 
-// RunStampBackfillBackground runs the #12438 stamp backfill until its marker
-// is recorded or ctx ends. A failed attempt (a transient Postgres error, a
-// replica still applying migrations) is logged and retried after a doubling
-// backoff, so count_cloud_resources does not stay on the legacy fact-join
-// query until the process restarts. It returns nil once the marker exists
-// and ctx.Err() if ctx ends first.
+// RunStampBackfillBackground runs the #12438 stamp backfill until one Run
+// succeeds or ctx ends. This cadence is boot-only: it runs once per process
+// life (retrying failures), never on a timer, so a marker-present Run's
+// post-marker stamp repair lands on the next reducer boot. A failed attempt
+// (a transient Postgres error, a replica still applying migrations) is
+// logged and retried after a doubling backoff, so count_cloud_resources
+// does not stay on the legacy fact-join query until the process restarts.
+// It returns nil after a successful Run and ctx.Err() if ctx ends first.
 func RunStampBackfillBackground(ctx context.Context, database db.ExecQueryer, opts StampBackfillBackgroundOptions) error {
 	backoff := opts.InitialBackoff
 	if backoff <= 0 {

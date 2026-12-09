@@ -268,6 +268,45 @@ FROM graph_node_owner WHERE uid = 'u-unstamped'`).Scan(&genStamp, &tombStamp, &a
 		t.Fatalf("post-marker summary total = %d groups %+v, want 5 via stamped path", postMarker.Total, postMarker.Groups)
 	}
 
+	// PROBE-P3 regression: an unstamped winning row written after the marker
+	// (old replica during rollout, or the graph seed) is counted by legacy
+	// but not by stamped, then a later marker-present Run stamps it so the
+	// stamped path counts it too.
+	insertFact("f-post-marker", scopeA, "gen-a2", "aws_resource", false,
+		map[string]any{"resource_type": "aws_lambda_function", "arn": "arn:aws:s3:::u-post-marker"})
+	postMarkerRow, _ := json.Marshal(map[string]any{
+		"uid": "u-post-marker", "resource_type": "aws_lambda_function", "collector_kind": "aws",
+		"region": "us-east-1", "account_id": "111122223333",
+		"arn": "arn:aws:s3:::u-post-marker", "source_fact_id": "f-post-marker",
+		"management_origin": "observed",
+	})
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO graph_node_owner (uid, source_order_key, winning_row, updated_at)
+VALUES ('u-post-marker', 'order:u-post-marker', $1::jsonb, now())`, string(postMarkerRow)); err != nil {
+		t.Fatalf("insert post-marker owner: %v", err)
+	}
+	preRepairSQL, preRepairArgs := buildCloudResourceSummaryStampedQueryWithMatches(allScopes, cloudResourceFactMatches{})
+	if _, preRepairTotal := runSummary(preRepairSQL, preRepairArgs); preRepairTotal != 5 {
+		t.Fatalf("stamped total before post-marker repair = %d, want 5 (post-marker row still unstamped)", preRepairTotal)
+	}
+	repaired, err := backfiller.Run(ctx)
+	if err != nil {
+		t.Fatalf("post-marker stamp repair: %v", err)
+	}
+	if !repaired.AlreadyComplete || repaired.RowsStamped != 1 {
+		t.Fatalf("post-marker repair = %+v, want already-complete with 1 row stamped", repaired)
+	}
+	if groups, total := differential("all_scopes_post_marker_repair", allScopes); total != 6 || groups["aws_lambda_function"] != 2 {
+		t.Fatalf("post-marker differential = %v total %d, want lambda=2 total 6", groups, total)
+	}
+	repairedSummary, err := store.SummarizeCloudResources(ctx, allScopes)
+	if err != nil {
+		t.Fatalf("SummarizeCloudResources after post-marker repair: %v", err)
+	}
+	if repairedSummary.Total != 6 {
+		t.Fatalf("stamped summary total after post-marker repair = %d groups %+v, want 6", repairedSummary.Total, repairedSummary.Groups)
+	}
+
 	assertLosingRetryCannotMoveStamps(t, ctx, db)
 }
 

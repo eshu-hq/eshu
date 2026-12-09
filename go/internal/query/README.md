@@ -94,7 +94,10 @@ Read-model details stay package-local but out of the top-level index:
   active and in grant against `ingestion_scopes`/`scope_generations`, once
   the stamp backfill marker (`cloud_resource_owner_stamps:v1`, run by the
   reducer maintenance lane) exists; before the marker the legacy
-  owner-to-`fact_records` join serves. The list path is unchanged.
+  owner-to-`fact_records` join serves. The list path is unchanged. Known
+  limit: a stamped row whose winning fact is later deleted while its
+  generation stays active is still counted by the stamped path, whereas the
+  legacy fact join would drop it; no production deleter does this today.
 
 At the package boundary, all query routes stay anchored, bounded, and explicit
 about truth level. Graph reads go through `GraphQuery`, content reads go through

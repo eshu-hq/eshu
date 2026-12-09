@@ -14,8 +14,9 @@ import (
 )
 
 // StampBackfiller records the #12438 owner-stamp backfill marker. It blocks
-// until the marker exists, retrying failed attempts itself, and returns nil
-// once it does. It returns ctx.Err() when ctx ends first.
+// until one pass succeeds (boot-only, never periodic), retrying failed
+// attempts itself, and returns nil once it does. A marker-present pass still
+// stamps post-marker rows. It returns ctx.Err() when ctx ends first.
 type StampBackfiller interface {
 	BackfillCloudResourceStamps(ctx context.Context) error
 }

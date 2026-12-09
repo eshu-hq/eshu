@@ -34,13 +34,16 @@
 // ledger but never displace a real reducer contribution. The completion
 // marker is idempotent and is written only after every graph page commits.
 //
-// CloudResourceStampBackfiller (#12438) is the second one-time seam on the
-// same marker table: it stamps pre-#12438 winning rows with their winning
-// fact's scope, generation, and liveness verdicts so count_cloud_resources
-// can prove liveness from the ledger instead of joining fact_records. The
-// reducer's maintenance lane runs it via RunStampBackfillBackground; the
-// query package checks CloudResourceStampBackfillComplete per summary
-// request and keeps the legacy fact-join query until the marker exists.
+// CloudResourceStampBackfiller (#12438) is the second seam on the same
+// marker table: it stamps pre-#12438 winning rows with their winning fact's
+// scope, generation, and liveness verdicts so count_cloud_resources can
+// prove liveness from the ledger instead of joining fact_records, then
+// records the marker. A marker-present Run still executes the stamp pass
+// (skipping only the marker insert) so post-marker unstamped rows self-heal.
+// The reducer's maintenance lane runs it via RunStampBackfillBackground at
+// boot only, so that repair lands on the next boot. The query package
+// checks CloudResourceStampBackfillComplete per summary request and keeps
+// the legacy fact-join query until the marker exists.
 //
 // GraphNodeOwnerSchemaSQL, GraphNodeOwnerUpsertSuffix,
 // GraphNodeOwnerAcquireLocksSQL, GraphNodeOwnerAdvisoryKey, and

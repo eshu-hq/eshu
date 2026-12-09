@@ -4,7 +4,9 @@
 package ownerstore_test
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -66,13 +68,15 @@ func TestCloudResourceStampBackfillerPagesStampsAndMarks(t *testing.T) {
 }
 
 // TestCloudResourceStampBackfillerSkipsWhenMarkerExists pins the steady
-// state: once the marker is recorded, Run is a single primary-key probe and
-// writes nothing.
+// state with no post-marker unstamped rows: a marker-present Run still
+// executes the bounded stamp pass (marker probe + one empty keyset page),
+// writes nothing, and skips only the marker insert.
 func TestCloudResourceStampBackfillerSkipsWhenMarkerExists(t *testing.T) {
 	t.Parallel()
 
 	database := &fake.ExecQueryer{QueryResponses: []fake.Rows{
-		{Data: [][]any{{true}}},
+		{Data: [][]any{{true}}}, // marker probe: complete
+		{Data: [][]any{}},       // first page: no owner rows
 	}}
 	result, err := (ownerstore.CloudResourceStampBackfiller{DB: database}).Run(context.Background())
 	if err != nil {
@@ -81,7 +85,50 @@ func TestCloudResourceStampBackfillerSkipsWhenMarkerExists(t *testing.T) {
 	if !result.AlreadyComplete || result.RowsStamped != 0 || len(database.Execs) != 0 {
 		t.Fatalf("result = %+v execs = %d, want already-complete no-op", result, len(database.Execs))
 	}
+	if got, want := len(database.Queries), 2; got != want {
+		t.Fatalf("queries = %d, want %d (probe + stamp pass page)", got, want)
+	}
 	if got, want := database.Queries[0].Args[0], ownerstore.CloudResourceStampBackfillKey; got != want {
 		t.Fatalf("probe key = %v, want %q", got, want)
+	}
+}
+
+// TestCloudResourceStampBackfillerStampsPostMarkerRows is the PROBE-P3
+// regression: a winning row written without stamps after the marker (an old
+// replica during rollout, or the graph seed) must be stamp-repaired by a
+// later marker-present Run, which skips only the marker insert and logs the
+// repaired count.
+func TestCloudResourceStampBackfillerStampsPostMarkerRows(t *testing.T) {
+	t.Parallel()
+
+	database := &fake.ExecQueryer{QueryResponses: []fake.Rows{
+		{Data: [][]any{{true}}},              // marker probe: complete
+		{Data: [][]any{{"uid-post-marker"}}}, // post-marker unstamped row
+	}}
+	var logs bytes.Buffer
+	backfiller := ownerstore.CloudResourceStampBackfiller{
+		DB:     database,
+		Logger: slog.New(slog.NewJSONHandler(&logs, nil)),
+	}
+	result, err := backfiller.Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if !result.AlreadyComplete || result.Pages != 1 || result.RowsStamped != 1 {
+		t.Fatalf("result = %+v, want already-complete with 1 post-marker row stamped", result)
+	}
+	if got, want := len(database.Execs), 1; got != want {
+		t.Fatalf("exec calls = %d, want %d (stamp update only, no marker insert)", got, want)
+	}
+	if strings.Contains(database.Execs[0].Query, "graph_node_owner_backfill_state") {
+		t.Fatalf("marker-present run re-inserted the marker:\n%s", database.Execs[0].Query)
+	}
+	if !strings.Contains(database.Execs[0].Query, "owner.winning_row->>'generation_id' IS NULL") {
+		t.Fatalf("stamp update lost its idempotent predicate:\n%s", database.Execs[0].Query)
+	}
+	for _, want := range []string{"post-marker", "rows_stamped", "1"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Fatalf("post-marker repair log missing %q:\n%s", want, logs.String())
+		}
 	}
 }

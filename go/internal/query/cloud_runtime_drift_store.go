@@ -151,7 +151,10 @@ func buildCloudResourceSummaryQueryWithMatches(filter CloudResourceSummaryFilter
 // active_generations CTE enforced. The tombstone and AppSync-key payload
 // predicates read the verdicts stamped at row-build time; unstamped rows
 // match no scope/generation pair and stay uncounted. Management-origin
-// branches keep their kind-filtered identity/tfstate fact reads.
+// branches keep their kind-filtered identity/tfstate fact reads. Known
+// limit: a stamped row whose winning fact is later deleted while its
+// generation stays active stays counted here, whereas the legacy fact join
+// would drop it; no production deleter does this today.
 func buildCloudResourceSummaryStampedQueryWithMatches(filter CloudResourceSummaryFilter, matches cloudResourceFactMatches) (string, []any) {
 	return buildCloudResourceSummaryQuery(filter, matches, true)
 }
