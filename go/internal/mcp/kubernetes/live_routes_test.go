@@ -78,3 +78,23 @@ func TestRouteGetKubernetesTopologyEscapesObjectID(t *testing.T) {
 		t.Fatalf("Route() = %#v, want %#v", got, want)
 	}
 }
+
+// TestRouteLiveToolsOmitUnsetFilters pins that a filter the caller did not
+// name is absent from the query, not present as an empty value; the
+// resources handler rejects an empty label= with 400.
+func TestRouteLiveToolsOmitUnsetFilters(t *testing.T) {
+	t.Parallel()
+	for tool, want := range map[string]map[string]string{
+		"list_kubernetes_resources":  {"limit": "50"},
+		"count_kubernetes_resources": {"limit": "50"},
+		"get_kubernetes_topology":    {},
+	} {
+		got, ok := Route(tool, routecontract.Arguments{"object_id": "o1"})
+		if !ok {
+			t.Fatalf("%s not handled", tool)
+		}
+		if !reflect.DeepEqual(got.Query, want) {
+			t.Errorf("%s query = %#v, want %#v", tool, got.Query, want)
+		}
+	}
+}
