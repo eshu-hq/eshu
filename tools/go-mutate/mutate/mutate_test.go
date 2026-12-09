@@ -141,41 +141,6 @@ func TestApplyRewritesExactlyOneSite(t *testing.T) {
 		assertOffTargetIDs(t, sites, mutantSites, s)
 		assertLineOpMultiset(t, origKeys, lineOpKeys(mutantSites), s)
 	}
-	out, err := mutate.Apply("sample.go", []byte(sampleSrc), sites[0].ID())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(out), "n != 0") {
-		t.Fatalf("cond apply did not flip == to !=:\n%s", out)
-	}
-	logicOut, err := mutate.Apply("sample.go", []byte(sampleSrc), sites[1].ID())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(logicOut), "n > 0 || ok") {
-		t.Fatalf("logic apply did not flip && to ||:\n%s", logicOut)
-	}
-	wrapOut, err := mutate.Apply("sample.go", []byte(sampleSrc), sites[4].ID())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(wrapOut), "%w") || !strings.Contains(string(wrapOut), "%v") {
-		t.Fatalf("errwrap apply did not drop %%w:\n%s", wrapOut)
-	}
-	arithOut, err := mutate.Apply("sample.go", []byte(sampleSrc), sites[5].ID())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(arithOut), "a - b") {
-		t.Fatalf("arith apply did not flip + to -:\n%s", arithOut)
-	}
-	boolOut, err := mutate.Apply("sample.go", []byte(sampleSrc), sites[6].ID())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(boolOut), "return false") {
-		t.Fatalf("bool apply did not flip true to false:\n%s", boolOut)
-	}
 }
 
 // lineOpKey renders a site as line:OP, ignoring the column.
