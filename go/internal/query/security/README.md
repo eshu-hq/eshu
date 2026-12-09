@@ -30,7 +30,13 @@ because it never consumes the missing-evidence probe. If either leg fails,
 including a store timeout, the correlation still returns `200` with the
 remaining sections and a `containers_and_sboms` missing bridge
 (`store_timeout` or `store_error`); cloud-findings and toxic-host leg
-failures keep failing the request as before.
+failures keep failing the request as before. The batched `LIMIT` is one
+global page per anchor kind, so one hot anchor can fill it and per-anchor
+recall is no longer guaranteed. The missing-evidence probe now pushes the
+repository, workload, and service anchors into the attachment side too, so
+a single-anchor caller can newly see `image_to_sbom_evidence_missing` when
+attachments for its image digest lack that anchor attribution, which
+matches what its list read can see.
 
 ## Query Parameters (`GET /api/v0/security/findings` & `GET /api/v0/security/findings/summary`)
 

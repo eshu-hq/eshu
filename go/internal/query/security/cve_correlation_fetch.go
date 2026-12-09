@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	supplychain "github.com/eshu-hq/eshu/go/internal/query/supply/chain"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func (h *Handler) fetchCVECorrelationCloudFindings(
@@ -98,6 +99,13 @@ func (h *Handler) legFailureBridge(ctx context.Context, leg string, err error) M
 
 func isStoreTimeout(ctx context.Context, err error) bool {
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return true
+	}
+	// A server-side Postgres statement_timeout surfaces as SQLSTATE 57014
+	// through pgconn and wraps neither a context deadline nor a net
+	// timeout; mirror isStatementTimeout in content_reader_search_snippets.
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "57014" {
 		return true
 	}
 	var netErr net.Error

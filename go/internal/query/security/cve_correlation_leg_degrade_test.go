@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	supplychain "github.com/eshu-hq/eshu/go/internal/query/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func legDegradeImpactRows() []impact.FindingRow {
@@ -172,5 +173,33 @@ func TestCVECorrelationDegradesOnContainerLegError(t *testing.T) {
 	}
 	if len(data.ContainersAndSBOMs.SBOMAttachments) == 0 {
 		t.Fatalf("sbom attachments lost when container leg failed: %+v", data.ContainersAndSBOMs)
+	}
+}
+
+// TestCVECorrelationDegradesOnStatementTimeout57014 proves the live
+// incident shape — a server-side Postgres statement_timeout surfacing as
+// SQLSTATE 57014 through pgconn, wrapped by the store, carrying neither a
+// context deadline nor a net timeout — still maps to store_timeout.
+func TestCVECorrelationDegradesOnStatementTimeout57014(t *testing.T) {
+	t.Parallel()
+	h := &Handler{
+		Neo4j:                    &fakeCVEGraph{},
+		ImpactFindings:           &fakeImpactStore{rows: legDegradeImpactRows()},
+		ContainerImageIdentities: &fakeContainerStore{},
+		SBOMAttachments: &fakeSBOMStore{
+			err: fmt.Errorf("load sbom attestation attachment missing evidence: %w",
+				&pgconn.PgError{Severity: "ERROR", Code: "57014", Message: "canceling statement due to statement timeout"}),
+		},
+		Profile: querycontract.ProfileLocalAuthoritative,
+	}
+	code, data := serveLegDegradeCorrelation(t, h)
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 on statement timeout", code)
+	}
+	if !hasBridgeCode(data.MissingBridges, "store_timeout") {
+		t.Fatalf("missing_bridges = %+v, want store_timeout for SQLSTATE 57014", data.MissingBridges)
+	}
+	if hasBridgeCode(data.MissingBridges, "store_error") {
+		t.Fatalf("missing_bridges = %+v, SQLSTATE 57014 must not label store_error", data.MissingBridges)
 	}
 }
