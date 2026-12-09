@@ -19,3 +19,11 @@ func GoodSpaced() {}
 
 // nolint/errcheck // tracked in #12384
 func GoodSlash() {}
+
+func TrailingSpacedBad() {} // nolint:errcheck // no issue reference here // want `//nolint directive must cite an issue`
+
+func TrailingSlashBad() {} //nolint/errcheck // no issue reference here // want `//nolint directive must cite an issue`
+
+func TrailingSpacedGood() {} // nolint:errcheck // tracked in #12384
+
+func TrailingSlashGood() {} //nolint/errcheck // tracked in #12384
