@@ -95,7 +95,7 @@ WHERE set_id = decode(repeat('02', 32), 'hex')
 	if err := db.QueryRowContext(
 		ctx,
 		listContainerImageIdentitiesQuery,
-		digest, "", "", "", "", "", 10, []string{},
+		digest, "", "", "", "", "", 10, []string{}, []string{}, []string{},
 	).Scan(new(string), new(string), &payloadBytes); err != nil {
 		t.Fatalf("read canonical winner payload: %v", err)
 	}

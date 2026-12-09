@@ -365,11 +365,10 @@ func (h *Handler) runCVECorrelationPhase2(
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			imgs, atts, gaps, err := h.fetchContainersAndSBOMs(ctx, access, allDigests, boundedRepos)
-			if err != nil {
-				recordErr(err)
-				return
-			}
+			// Containers/SBOM leg failures degrade to missing bridges
+			// inside fetchContainersAndSBOMs (#12439); they must not abort
+			// the correlation the way cloud/toxic-host failures still do.
+			imgs, atts, gaps := h.fetchContainersAndSBOMs(ctx, access, allDigests, boundedRepos)
 			mu.Lock()
 			images = imgs
 			sboms = atts

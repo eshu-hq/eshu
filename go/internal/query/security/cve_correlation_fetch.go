@@ -5,6 +5,8 @@ package security
 
 import (
 	"context"
+	"errors"
+	"net"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	supplychain "github.com/eshu-hq/eshu/go/internal/query/supply/chain"
@@ -53,27 +55,66 @@ func (h *Handler) fetchCVECorrelationToxicHosts(
 	return hosts, nil
 }
 
+// fetchContainersAndSBOMs never fails the correlation: a failed container
+// or SBOM leg degrades to an explicit missing bridge and the surviving
+// leg's results are kept (#12439). Other legs keep their existing error
+// behavior in their own callers.
 func (h *Handler) fetchContainersAndSBOMs(
 	ctx context.Context,
 	access querycontract.RepositoryAccessFilter,
 	digests []string,
 	repoIDs []string,
-) ([]CVEContainerImageItem, []CVESBOMAttachmentItem, []MissingBridge, error) {
+) ([]CVEContainerImageItem, []CVESBOMAttachmentItem, []MissingBridge) {
 	var grantIDs []string
 	if access.Scoped() {
 		grantIDs = access.RepositorySearchIDs()
 	}
 
-	images, imgBridges, err := h.fetchContainerImages(ctx, access, digests, repoIDs, grantIDs)
+	images, bridges, err := h.fetchContainerImages(ctx, access, digests, repoIDs, grantIDs)
 	if err != nil {
-		return nil, nil, nil, err
+		bridges = append(bridges, h.legFailureBridge(ctx, "container image identity", err))
 	}
 	sboms, sbomBridges, err := h.fetchSBOMAttachments(ctx, digests, repoIDs, grantIDs)
+	bridges = append(bridges, sbomBridges...)
 	if err != nil {
-		return nil, nil, nil, err
+		bridges = append(bridges, h.legFailureBridge(ctx, "SBOM attachment", err))
 	}
-	bridges := append(imgBridges, sbomBridges...)
-	return images, sboms, bridges, nil
+	return images, sboms, bridges
+}
+
+func (h *Handler) legFailureBridge(ctx context.Context, leg string, err error) MissingBridge {
+	code := "store_error"
+	detail := leg + " store read failed; containers and SBOM results may be incomplete"
+	if isStoreTimeout(ctx, err) {
+		code = "store_timeout"
+		detail = leg + " store read timed out; containers and SBOM results may be incomplete"
+	}
+	if h != nil && h.Logger != nil {
+		h.Logger.WarnContext(ctx, "CVE correlation containers/SBOM leg degraded",
+			"leg", leg, "bridge_code", code, "error", err)
+	}
+	return MissingBridge{Stage: "containers_and_sboms", Code: code, Detail: detail}
+}
+
+func isStoreTimeout(ctx context.Context, err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return true
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
+}
+
+// boundedBatchLimit scales the former per-anchor limit to one batched
+// read, capped so a full anchor set stays inside store limits.
+func boundedBatchLimit(perAnchor, anchors, maxLimit int) int {
+	limit := perAnchor * anchors
+	if limit > maxLimit {
+		return maxLimit
+	}
+	if limit < 1 {
+		return 1
+	}
+	return limit
 }
 
 func (h *Handler) fetchContainerImages(
@@ -82,45 +123,44 @@ func (h *Handler) fetchContainerImages(
 	digests, repoIDs, grantIDs []string,
 ) ([]CVEContainerImageItem, []MissingBridge, error) {
 	var (
-		images  []CVEContainerImageItem
-		bridges []MissingBridge
-		seenImg = map[string]struct{}{}
+		images   []CVEContainerImageItem
+		bridges  []MissingBridge
+		seenImg  = map[string]struct{}{}
+		firstErr error
 	)
+	appendRows := func(rows []supplychain.ContainerImageIdentityRow) {
+		for _, r := range rows {
+			key := r.IdentityID + "|" + r.Digest
+			if _, dup := seenImg[key]; dup {
+				continue
+			}
+			seenImg[key] = struct{}{}
+			images = append(images, toContainerImageItem(r))
+		}
+	}
 	if h.ContainerImageIdentities != nil {
-		for _, digest := range digests {
+		if len(digests) > 0 {
 			rows, err := h.ContainerImageIdentities.ListContainerImageIdentities(ctx, supplychain.ContainerImageIdentityFilter{
-				Digest:                     digest,
-				Limit:                      10,
+				Digests:                    digests,
+				Limit:                      boundedBatchLimit(10, len(digests), 100),
 				AllowedSourceRepositoryIDs: grantIDs,
 			})
 			if err != nil {
-				return nil, nil, err
-			}
-			for _, r := range rows {
-				key := r.IdentityID + "|" + r.Digest
-				if _, dup := seenImg[key]; dup {
-					continue
-				}
-				seenImg[key] = struct{}{}
-				images = append(images, toContainerImageItem(r))
+				firstErr = err
+			} else {
+				appendRows(rows)
 			}
 		}
-		for _, repoID := range repoIDs {
+		if len(repoIDs) > 0 {
 			rows, err := h.ContainerImageIdentities.ListContainerImageIdentities(ctx, supplychain.ContainerImageIdentityFilter{
-				SourceRepositoryID:         repoID,
-				Limit:                      5,
+				SourceRepositoryIDs:        repoIDs,
+				Limit:                      boundedBatchLimit(5, len(repoIDs), 50),
 				AllowedSourceRepositoryIDs: grantIDs,
 			})
-			if err != nil {
-				return nil, nil, err
-			}
-			for _, r := range rows {
-				key := r.IdentityID + "|" + r.Digest
-				if _, dup := seenImg[key]; dup {
-					continue
-				}
-				seenImg[key] = struct{}{}
-				images = append(images, toContainerImageItem(r))
+			if err != nil && firstErr == nil {
+				firstErr = err
+			} else if err == nil {
+				appendRows(rows)
 			}
 		}
 	} else {
@@ -137,7 +177,10 @@ func (h *Handler) fetchContainerImages(
 			"limit":   20,
 		})
 		if err != nil {
-			return nil, nil, err
+			if firstErr == nil {
+				firstErr = err
+			}
+			return images, bridges, firstErr
 		}
 		for _, row := range rows {
 			d := stringValue(row["digest"])
@@ -160,7 +203,7 @@ func (h *Handler) fetchContainerImages(
 			}
 		}
 	}
-	return images, bridges, nil
+	return images, bridges, firstErr
 }
 
 func (h *Handler) fetchSBOMAttachments(
@@ -177,16 +220,9 @@ func (h *Handler) fetchSBOMAttachments(
 	var (
 		sboms    []CVESBOMAttachmentItem
 		seenSBOM = map[string]struct{}{}
+		firstErr error
 	)
-	for _, digest := range digests {
-		page, err := h.SBOMAttachments.ListSBOMAttestationAttachments(ctx, supplychain.SBOMAttestationAttachmentFilter{
-			SubjectDigest:              digest,
-			Limit:                      10,
-			AllowedSourceRepositoryIDs: grantIDs,
-		})
-		if err != nil {
-			return nil, nil, err
-		}
+	appendPage := func(page supplychain.SBOMAttestationAttachmentPage) {
 		for _, a := range page.Attachments {
 			if _, dup := seenSBOM[a.AttachmentID]; dup {
 				continue
@@ -195,22 +231,33 @@ func (h *Handler) fetchSBOMAttachments(
 			sboms = append(sboms, toSBOMAttachmentItem(a))
 		}
 	}
-	for _, repoID := range repoIDs {
+	// Correlation never reads Page.MissingEvidence, so SkipMissingEvidence
+	// keeps the missing-evidence probe off every batched read (#12439).
+	if len(digests) > 0 {
 		page, err := h.SBOMAttachments.ListSBOMAttestationAttachments(ctx, supplychain.SBOMAttestationAttachmentFilter{
-			RepositoryID:               repoID,
-			Limit:                      5,
+			SubjectDigests:             digests,
+			Limit:                      boundedBatchLimit(10, len(digests), 100),
 			AllowedSourceRepositoryIDs: grantIDs,
+			SkipMissingEvidence:        true,
 		})
 		if err != nil {
-			return nil, nil, err
-		}
-		for _, a := range page.Attachments {
-			if _, dup := seenSBOM[a.AttachmentID]; dup {
-				continue
-			}
-			seenSBOM[a.AttachmentID] = struct{}{}
-			sboms = append(sboms, toSBOMAttachmentItem(a))
+			firstErr = err
+		} else {
+			appendPage(page)
 		}
 	}
-	return sboms, nil, nil
+	if len(repoIDs) > 0 {
+		page, err := h.SBOMAttachments.ListSBOMAttestationAttachments(ctx, supplychain.SBOMAttestationAttachmentFilter{
+			RepositoryIDs:              repoIDs,
+			Limit:                      boundedBatchLimit(5, len(repoIDs), 50),
+			AllowedSourceRepositoryIDs: grantIDs,
+			SkipMissingEvidence:        true,
+		})
+		if err != nil && firstErr == nil {
+			firstErr = err
+		} else if err == nil {
+			appendPage(page)
+		}
+	}
+	return sboms, nil, firstErr
 }

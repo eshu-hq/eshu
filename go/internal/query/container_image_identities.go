@@ -67,6 +67,8 @@ func (s PostgresContainerImageIdentityStore) ListContainerImageIdentities(
 		filter.AfterIdentityID,
 		filter.Limit,
 		array.Of(filter.AllowedSourceRepositoryIDs),
+		array.Of(filter.Digests),
+		array.Of(filter.SourceRepositoryIDs),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list container image identities: %w", err)

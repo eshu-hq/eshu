@@ -447,7 +447,7 @@ source_coverage:
     calls:
       - {symbol: "(*Handler).fetchCVECorrelationCloudFindings", count: 2, non_hot: {class: keyed_support, source_sha256: b6d69d09ac49e67857f3ae28ed957b0a0502ab9ac10f3795df5419936cd7f5e2, key_bound: single_key, max_results: 50}}
       - {symbol: "(*Handler).fetchCVECorrelationToxicHosts", count: 1, non_hot: {class: keyed_support, source_sha256: 9dbe128671013daeefac4dc5db2f25ed9e0a7506fc45e8cf399c6840205c253c, key_bound: bounded_key_batch, max_keys: 50, max_results: 50}}
-      - {symbol: "(*Handler).fetchContainerImages", count: 1, non_hot: {class: keyed_support, source_sha256: c8c82f7bffaac1e8029c4910ca0fd229f7e377a9d4ed23c03ad506bb5b8e2a85, key_bound: bounded_key_batch, max_keys: 10, max_results: 20}}
+      - {symbol: "(*Handler).fetchContainerImages", count: 1, non_hot: {class: keyed_support, source_sha256: 7f973494a05ee6a2b0c2103074a84382def249822f36c8664a27b983ed889e2e, key_bound: bounded_key_batch, max_keys: 10, max_results: 20}}
   - file: security/posture_fetch.go
     calls:
       - {symbol: "(*Handler).launchPostureGraphLegs", count: 2, non_hot: {class: keyed_support, source_sha256: 2dc71d3ea3c5400848e2457140a39d676d3714069ad52d6b33e2f4fa02f615fb, key_bound: single_key, max_results: 200}}

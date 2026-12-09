@@ -29,6 +29,14 @@ WITH filtered_supports AS MATERIALIZED (
             COALESCE(cardinality($8::text[]), 0) = 0
             OR support.source_repository_ids && $8::text[]
           )
+      AND (
+            COALESCE(cardinality($9::text[]), 0) = 0
+            OR support.digest = ANY($9::text[])
+          )
+      AND (
+            COALESCE(cardinality($10::text[]), 0) = 0
+            OR support.source_repository_ids && $10::text[]
+          )
 ),
 page_digests AS MATERIALIZED (
     SELECT support.identity_id, support.digest

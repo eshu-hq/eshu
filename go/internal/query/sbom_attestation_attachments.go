@@ -96,6 +96,8 @@ func (s PostgresSBOMAttestationAttachmentStore) ListSBOMAttestationAttachments(
 		filter.AfterAttachmentID,
 		filter.Limit,
 		array.Of(filter.AllowedSourceRepositoryIDs),
+		array.Of(filter.SubjectDigests),
+		array.Of(filter.RepositoryIDs),
 	)
 	if err != nil {
 		return SBOMAttestationAttachmentPage{}, fmt.Errorf("list sbom attestation attachments: %w", err)
@@ -119,9 +121,12 @@ func (s PostgresSBOMAttestationAttachmentStore) ListSBOMAttestationAttachments(
 	if err := rows.Err(); err != nil {
 		return SBOMAttestationAttachmentPage{}, fmt.Errorf("list sbom attestation attachments: %w", err)
 	}
-	missing, err := s.sbomAttestationAttachmentMissingEvidence(ctx, filter)
-	if err != nil {
-		return SBOMAttestationAttachmentPage{}, err
+	var missing []string
+	if !filter.SkipMissingEvidence {
+		missing, err = s.sbomAttestationAttachmentMissingEvidence(ctx, filter)
+		if err != nil {
+			return SBOMAttestationAttachmentPage{}, err
+		}
 	}
 	return SBOMAttestationAttachmentPage{
 		Attachments:     out,
@@ -153,6 +158,14 @@ WHERE fact.fact_kind = $1
   AND (
         COALESCE(cardinality($12::text[]), 0) = 0
         OR fact.payload->'repository_ids' ?| $12::text[]
+      )
+  AND (
+        COALESCE(cardinality($13::text[]), 0) = 0
+        OR fact.payload->>'subject_digest' = ANY($13::text[])
+      )
+  AND (
+        COALESCE(cardinality($14::text[]), 0) = 0
+        OR fact.payload->'repository_ids' ?| $14::text[]
       )
 ORDER BY fact.fact_id ASC
 LIMIT $11
@@ -187,6 +200,9 @@ active_attachments AS (
       AND generation.status = 'active'
       AND fact.payload->>'subject_digest' <> ''
       AND ($1 = '' OR fact.payload->>'subject_digest' = $1)
+      AND ($2 = '' OR fact.payload->'repository_ids' ? $2)
+      AND ($3 = '' OR fact.payload->'workload_ids' ? $3)
+      AND ($4 = '' OR fact.payload->'service_ids' ? $4)
       AND (
             COALESCE(cardinality($5::text[]), 0) = 0
             OR fact.payload->'repository_ids' ?| $5::text[]

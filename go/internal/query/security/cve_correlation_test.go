@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -810,10 +811,10 @@ func TestCVECorrelationBridgeSemanticsAndNotAffectedExclusion(t *testing.T) {
 		t.Parallel()
 		cont := &fakeContainerStore{
 			handler: func(filter supplychain.ContainerImageIdentityFilter) ([]supplychain.ContainerImageIdentityRow, error) {
-				if filter.Digest == cloudDigest {
+				if slices.Contains(filter.Digests, cloudDigest) {
 					return []supplychain.ContainerImageIdentityRow{{IdentityID: "img-digest", Digest: cloudDigest}}, nil
 				}
-				if filter.SourceRepositoryID == "repo-only" {
+				if slices.Contains(filter.SourceRepositoryIDs, "repo-only") {
 					return []supplychain.ContainerImageIdentityRow{{IdentityID: "img-repo", Digest: "sha256:1111111111111111111111111111111111111111111111111111111111111111", SourceRepositoryIDs: []string{"repo-only"}}}, nil
 				}
 				return nil, nil
@@ -821,12 +822,12 @@ func TestCVECorrelationBridgeSemanticsAndNotAffectedExclusion(t *testing.T) {
 		}
 		sbom := &fakeSBOMStore{
 			handler: func(filter supplychain.SBOMAttestationAttachmentFilter) (supplychain.SBOMAttestationAttachmentPage, error) {
-				if filter.SubjectDigest == cloudDigest {
+				if slices.Contains(filter.SubjectDigests, cloudDigest) {
 					return supplychain.SBOMAttestationAttachmentPage{
 						Attachments: []supplychain.SBOMAttestationAttachmentRow{{AttachmentID: "att-digest", SubjectDigest: cloudDigest}},
 					}, nil
 				}
-				if filter.RepositoryID == "repo-only" {
+				if slices.Contains(filter.RepositoryIDs, "repo-only") {
 					return supplychain.SBOMAttestationAttachmentPage{
 						Attachments: []supplychain.SBOMAttestationAttachmentRow{{AttachmentID: "att-repo", SubjectDigest: "sha256:1111111111111111111111111111111111111111111111111111111111111111"}},
 					}, nil

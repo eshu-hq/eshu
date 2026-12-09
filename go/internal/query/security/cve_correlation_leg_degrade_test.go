@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package security
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	supplychain "github.com/eshu-hq/eshu/go/internal/query/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
+)
+
+func legDegradeImpactRows() []impact.FindingRow {
+	rows := make([]impact.FindingRow, 0, 3)
+	for i := 1; i <= 3; i++ {
+		digest := fmt.Sprintf("sha256:%064d", i)
+		rows = append(rows, impact.FindingRow{
+			FindingID:     fmt.Sprintf("finding-%d", i),
+			CVEID:         "CVE-2024-3094",
+			RepositoryID:  fmt.Sprintf("repo-%d", i),
+			SubjectDigest: digest,
+			PackageName:   "openssl",
+			Status:        "affected_exact",
+		})
+	}
+	return rows
+}
+
+func serveLegDegradeCorrelation(t *testing.T, h *Handler) (int, CVECorrelationResponse) {
+	t.Helper()
+	mux := http.NewServeMux()
+	h.Mount(mux)
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/security/cve/CVE-2024-3094/correlation", nil)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	var env struct {
+		Data CVECorrelationResponse `json:"data"`
+	}
+	if rec.Code == http.StatusOK {
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v; body=%s", err, rec.Body.String())
+		}
+	}
+	return rec.Code, env.Data
+}
+
+// TestCVECorrelationBatchesContainerAndSBOMStoreCalls proves the
+// containers/SBOM legs issue at most one batched call per anchor kind
+// (digests, repositories) instead of one call per digest and per repo, and
+// that correlation opts out of the per-call missing-evidence probe it never
+// reads (#12439).
+func TestCVECorrelationBatchesContainerAndSBOMStoreCalls(t *testing.T) {
+	t.Parallel()
+	containers := &fakeContainerStore{}
+	sboms := &fakeSBOMStore{}
+	h := &Handler{
+		Neo4j:                    &fakeCVEGraph{},
+		ImpactFindings:           &fakeImpactStore{rows: legDegradeImpactRows()},
+		ContainerImageIdentities: containers,
+		SBOMAttachments:          sboms,
+		Profile:                  querycontract.ProfileLocalAuthoritative,
+	}
+	code, _ := serveLegDegradeCorrelation(t, h)
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", code)
+	}
+	if len(containers.filters) > 2 {
+		t.Fatalf("container store calls = %d, want <= 2 batched calls; filters=%+v", len(containers.filters), containers.filters)
+	}
+	if len(sboms.filters) > 2 {
+		t.Fatalf("sbom store calls = %d, want <= 2 batched calls; filters=%+v", len(sboms.filters), sboms.filters)
+	}
+	sawDigestBatch, sawRepoBatch := false, false
+	for _, f := range sboms.filters {
+		if len(f.SubjectDigests) == 3 {
+			sawDigestBatch = true
+		}
+		if len(f.RepositoryIDs) == 3 {
+			sawRepoBatch = true
+		}
+		if !f.SkipMissingEvidence {
+			t.Fatalf("correlation SBOM filter must skip missing-evidence probe: %+v", f)
+		}
+		if f.SubjectDigest != "" || f.RepositoryID != "" {
+			t.Fatalf("correlation must not use single-anchor SBOM filters: %+v", f)
+		}
+	}
+	if !sawDigestBatch || !sawRepoBatch {
+		t.Fatalf("sbom filters missing batches (digest=%v repo=%v): %+v", sawDigestBatch, sawRepoBatch, sboms.filters)
+	}
+	sawDigestBatch, sawRepoBatch = false, false
+	for _, f := range containers.filters {
+		if len(f.Digests) == 3 {
+			sawDigestBatch = true
+		}
+		if len(f.SourceRepositoryIDs) == 3 {
+			sawRepoBatch = true
+		}
+		if f.Digest != "" || f.SourceRepositoryID != "" {
+			t.Fatalf("correlation must not use single-anchor container filters: %+v", f)
+		}
+	}
+	if !sawDigestBatch || !sawRepoBatch {
+		t.Fatalf("container filters missing batches (digest=%v repo=%v): %+v", sawDigestBatch, sawRepoBatch, containers.filters)
+	}
+}
+
+// TestCVECorrelationDegradesOnSBOMLegTimeout proves a failing SBOM leg
+// returns 200 with the remaining sections and an explicit missing bridge
+// instead of aborting the whole correlation with a 500 (#12439).
+func TestCVECorrelationDegradesOnSBOMLegTimeout(t *testing.T) {
+	t.Parallel()
+	h := &Handler{
+		Neo4j:                    &fakeCVEGraph{},
+		ImpactFindings:           &fakeImpactStore{rows: legDegradeImpactRows()},
+		ContainerImageIdentities: &fakeContainerStore{},
+		SBOMAttachments: &fakeSBOMStore{
+			err: fmt.Errorf("load sbom attestation attachment missing evidence: %w", context.DeadlineExceeded),
+		},
+		Profile: querycontract.ProfileLocalAuthoritative,
+	}
+	code, data := serveLegDegradeCorrelation(t, h)
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 on SBOM leg timeout", code)
+	}
+	if len(data.CodeImpact) != 3 {
+		t.Fatalf("code_impact = %+v, want remaining sections preserved", data.CodeImpact)
+	}
+	if !hasBridgeCode(data.MissingBridges, "store_timeout") {
+		t.Fatalf("missing_bridges = %+v, want store_timeout bridge", data.MissingBridges)
+	}
+	for _, b := range data.MissingBridges {
+		if b.Code == "store_timeout" && b.Stage != "containers_and_sboms" {
+			t.Fatalf("store_timeout bridge stage = %q, want containers_and_sboms", b.Stage)
+		}
+	}
+}
+
+// TestCVECorrelationDegradesOnContainerLegError proves a generic container
+// leg failure maps to a store_error bridge and still returns SBOM results.
+func TestCVECorrelationDegradesOnContainerLegError(t *testing.T) {
+	t.Parallel()
+	h := &Handler{
+		Neo4j:          &fakeCVEGraph{},
+		ImpactFindings: &fakeImpactStore{rows: legDegradeImpactRows()},
+		ContainerImageIdentities: &fakeContainerStore{
+			err: errors.New("container identity store unavailable"),
+		},
+		SBOMAttachments: &fakeSBOMStore{
+			page: supplychain.SBOMAttestationAttachmentPage{
+				Attachments: []supplychain.SBOMAttestationAttachmentRow{
+					{AttachmentID: "att-1", SubjectDigest: "sha256:abc", AttachmentStatus: "attached"},
+				},
+			},
+		},
+		Profile: querycontract.ProfileLocalAuthoritative,
+	}
+	code, data := serveLegDegradeCorrelation(t, h)
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 on container leg error", code)
+	}
+	if !hasBridgeCode(data.MissingBridges, "store_error") {
+		t.Fatalf("missing_bridges = %+v, want store_error bridge", data.MissingBridges)
+	}
+	if len(data.ContainersAndSBOMs.SBOMAttachments) == 0 {
+		t.Fatalf("sbom attachments lost when container leg failed: %+v", data.ContainersAndSBOMs)
+	}
+}
