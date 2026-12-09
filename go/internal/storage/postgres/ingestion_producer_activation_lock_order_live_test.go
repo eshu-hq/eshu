@@ -382,13 +382,15 @@ func TestSettleClaimedProducerActivationLockOrderLive(t *testing.T) {
 				`{"path":"backend.tf","parsed_file_data":{"terraform_backends":[{"backend_kind":"s3"}]}}`, at)
 		}
 
-		// Seed shared consumer partitions carrying all 3 domains.
+		// Seed shared consumer partitions carrying all 3 shared domains plus
+		// producer-only cloud_inventory_admission.
 		podPayload := fmt.Sprintf(`{"object_id":"pod-int","image_refs":["example/app@%s"],"containers":[{"name":"app","image":"example/app@%s","resolved_image_digest":"example/app@%s"}]}`,
 			digest, digest, digest)
 		domains := []string{
 			"kubernetes_correlation_materialization",
 			"container_image_identity",
 			"aws_cloud_runtime_drift",
+			"cloud_inventory_admission",
 		}
 		partitions := make([]backfill.ScopeGenerationPartition, 0, numPartitions)
 		for i := 0; i < numPartitions; i++ {
@@ -500,4 +502,132 @@ WHERE scope_id = $2`, itemUpdatedAt, p.ScopeID); err != nil {
 			}
 		}
 	})
+
+	t.Run("deterministic_l1_l2_cloud_inventory_admission_after_drift", func(t *testing.T) {
+		ctx := context.Background()
+		database, targetDSN := openReducerFairnessDBWithSchema(t, ctx, dsn)
+
+		const (
+			stateARN = "arn:aws:ec2:us-east-1:123456789012:instance/i-adm-state-leg"
+			driftA   = "gen-adm-a/aws_cloud_runtime_drift"
+			admA     = "gen-adm-a/cloud_inventory_admission"
+			admB     = "gen-adm-b/cloud_inventory_admission"
+		)
+		seedProducerLockOrderScopeAndGen(t, ctx, database, "state_snapshot:s3:prod-adm-l2", "terraform_state", "terraform", "terraform_state", "gen-prod-adm-l2", at)
+		seedProducerLockOrderFact(t, ctx, database, "prod-adm-state", "state_snapshot:s3:prod-adm-l2", "gen-prod-adm-l2", "terraform_state_resource", "terraform",
+			fmt.Sprintf(`{"attributes":{"arn":"%s"}}`, stateARN), at)
+
+		seedProducerLockOrderScopeAndGen(t, ctx, database, "aws:acct:us-east-1:adm-a", "cloud_account", "aws", "aws", "gen-adm-a", at.Add(-time.Hour))
+		seedProducerLockOrderFact(t, ctx, database, "aws-adm-a", "aws:acct:us-east-1:adm-a", "gen-adm-a", "aws_resource", "aws",
+			fmt.Sprintf(`{"arn":"%s"}`, stateARN), at.Add(-time.Hour))
+		seedProducerLockOrderWorkItem(t, ctx, database, driftA, "aws:acct:us-east-1:adm-a", "gen-adm-a", "aws_cloud_runtime_drift", at.Add(-time.Hour), at.Add(-2*time.Minute))
+		seedProducerLockOrderWorkItem(t, ctx, database, admA, "aws:acct:us-east-1:adm-a", "gen-adm-a", "cloud_inventory_admission", at.Add(-time.Hour), at.Add(-1*time.Minute))
+
+		seedProducerLockOrderScopeAndGen(t, ctx, database, "aws:acct:us-east-1:adm-b", "cloud_account", "aws", "aws", "gen-adm-b", at.Add(-time.Hour))
+		seedProducerLockOrderFact(t, ctx, database, "aws-adm-b", "aws:acct:us-east-1:adm-b", "gen-adm-b", "aws_resource", "aws",
+			fmt.Sprintf(`{"arn":"%s"}`, stateARN), at.Add(-time.Hour))
+		seedProducerLockOrderWorkItem(t, ctx, database, admB, "aws:acct:us-east-1:adm-b", "gen-adm-b", "cloud_inventory_admission", at.Add(-time.Hour), at.Add(-3*time.Minute))
+
+		work := seedAndClaimProducerObligation(t, ctx, database, "state_snapshot:s3:prod-adm-l2", "gen-prod-adm-l2", "obl-adm-l2", "owner-adm-l2", at)
+		// L2: driftA locks before admA; L1: admA locks before admB even though admB.updated_at < admA.updated_at.
+		counts := runProducerSettleBlockerLive(t, ctx, database, targetDSN, at, driftA, admA, "producer settle L2 drift before cloud_inventory_admission", work)
+		if counts["cloud_inventory_admission"] != 1 {
+			t.Fatalf("counts = %v, want cloud_inventory_admission=1 (admB only, admA reopened by blocker)", counts)
+		}
+	})
+}
+
+// TestSettleClaimedProducerActivationCloudInventoryAdmissionLive proves on live
+// PostgreSQL 18 (#12419 F4/Adv-5) that:
+//  1. Activating a terraform_state_resource generation reopens ONLY the
+//     intersecting AWS scope's succeeded cloud_inventory_admission work item
+//     (leaving disjoint AWS scopes untouched).
+//  2. Whole-corpus repo maintenance (reopenMaintenanceWorkItemsInTransaction)
+//     NEVER reopens cloud_inventory_admission items.
+//  3. Settling quiesces cleanly with zero repeated reopens once the obligation
+//     is completed.
+func TestSettleClaimedProducerActivationCloudInventoryAdmissionLive(t *testing.T) {
+	dsn := reducerDomainFairnessDSN()
+	if dsn == "" {
+		t.Skip("set ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN to run the #12419 cloud_inventory_admission producer-activation live proof")
+	}
+	ctx := context.Background()
+	database, _ := openReducerFairnessDBWithSchema(t, ctx, dsn)
+	at := time.Date(2026, time.December, 9, 12, 0, 0, 0, time.UTC)
+
+	const (
+		matchedARN  = "arn:aws:s3:::prod-managed-bucket-12419"
+		disjointARN = "arn:aws:s3:::prod-unmanaged-bucket-12419"
+		matchedItem = "gen-aws-matched/cloud_inventory_admission"
+		otherItem   = "gen-aws-other/cloud_inventory_admission"
+	)
+
+	seedProducerLockOrderScopeAndGen(t, ctx, database, "aws:cloud:123456789012:us-east-1:s3", "aws_cloud", "aws", "aws", "gen-aws-matched", at.Add(-time.Hour))
+	seedProducerLockOrderFact(t, ctx, database, "aws-matched-fact", "aws:cloud:123456789012:us-east-1:s3", "gen-aws-matched", "aws_resource", "aws",
+		fmt.Sprintf(`{"arn":"%s"}`, matchedARN), at.Add(-time.Hour))
+	seedProducerLockOrderWorkItem(t, ctx, database, matchedItem, "aws:cloud:123456789012:us-east-1:s3", "gen-aws-matched", "cloud_inventory_admission", at.Add(-time.Hour), at.Add(-5*time.Minute))
+
+	seedProducerLockOrderScopeAndGen(t, ctx, database, "aws:cloud:999999999999:us-west-2:s3", "aws_cloud", "aws", "aws", "gen-aws-other", at.Add(-time.Hour))
+	seedProducerLockOrderFact(t, ctx, database, "aws-other-fact", "aws:cloud:999999999999:us-west-2:s3", "gen-aws-other", "aws_resource", "aws",
+		fmt.Sprintf(`{"arn":"%s"}`, disjointARN), at.Add(-time.Hour))
+	seedProducerLockOrderWorkItem(t, ctx, database, otherItem, "aws:cloud:999999999999:us-west-2:s3", "gen-aws-other", "cloud_inventory_admission", at.Add(-time.Hour), at.Add(-5*time.Minute))
+
+	store := NewIngestionStore(SQLDB{DB: database})
+	store.Now = func() time.Time { return at }
+
+	// 1. Whole-corpus maintenance must NOT reopen cloud_inventory_admission.
+	if err := store.reopenMaintenanceWorkItemsInTransaction(ctx, nil, nil, map[backfill.ScopeGenerationPartition]struct{}{}); err != nil {
+		t.Fatalf("reopenMaintenanceWorkItemsInTransaction: %v", err)
+	}
+	for _, id := range []string{matchedItem, otherItem} {
+		var status string
+		if err := database.QueryRowContext(ctx, `SELECT status FROM fact_work_items WHERE work_item_id = $1`, id).Scan(&status); err != nil {
+			t.Fatalf("query status %s: %v", id, err)
+		}
+		if status != "succeeded" {
+			t.Fatalf("work item %s status after whole-corpus maintenance = %q, want succeeded", id, status)
+		}
+	}
+
+	// 2. Activate terraform_state_resource generation carrying matchedARN and settle obligation.
+	seedProducerLockOrderScopeAndGen(t, ctx, database, "state_snapshot:s3:12419-live", "state_snapshot", "terraform_state", "terraform_state", "gen-state-12419", at)
+	seedProducerLockOrderFact(t, ctx, database, "tsr-12419-matched", "state_snapshot:s3:12419-live", "gen-state-12419", "terraform_state_resource", "terraform_state",
+		fmt.Sprintf(`{"address":"aws_s3_bucket.managed","mode":"managed","attributes":{"arn":"%s"}}`, matchedARN), at)
+
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO producer_activation_obligations (scope_id, generation_id, state, work_item_id, created_at)
+VALUES ('state_snapshot:s3:12419-live', 'gen-state-12419', 'pending', 'obl-12419-adm', $1)`, at); err != nil {
+		t.Fatalf("seed producer obligation: %v", err)
+	}
+
+	counts, err := SettleProducerActivations(ctx, database)
+	if err != nil {
+		t.Fatalf("SettleProducerActivations: %v", err)
+	}
+	if counts["cloud_inventory_admission"] != 1 {
+		t.Fatalf("first settle counts = %v, want cloud_inventory_admission=1", counts)
+	}
+
+	var matchedStatus, otherStatus string
+	if err := database.QueryRowContext(ctx, `SELECT status FROM fact_work_items WHERE work_item_id = $1`, matchedItem).Scan(&matchedStatus); err != nil {
+		t.Fatalf("query matchedItem status: %v", err)
+	}
+	if err := database.QueryRowContext(ctx, `SELECT status FROM fact_work_items WHERE work_item_id = $1`, otherItem).Scan(&otherStatus); err != nil {
+		t.Fatalf("query otherItem status: %v", err)
+	}
+	if matchedStatus != "pending" || otherStatus != "succeeded" {
+		t.Fatalf("statuses after settle: matched=%q other=%q, want matched=pending other=succeeded", matchedStatus, otherStatus)
+	}
+
+	// 3. Quiescence: a second settle claims nothing and reopens zero items.
+	counts2, err := SettleProducerActivations(ctx, database)
+	if err != nil {
+		t.Fatalf("second SettleProducerActivations: %v", err)
+	}
+	if len(counts2) != 0 {
+		t.Fatalf("second settle counts = %v, want empty (quiesced)", counts2)
+	}
+	if got := f2LiveCount(t, ctx, database, `SELECT count(*) FROM producer_activation_obligations WHERE state = 'completed'`); got != 1 {
+		t.Fatalf("completed obligations = %d, want 1", got)
+	}
 }

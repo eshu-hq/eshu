@@ -68,6 +68,18 @@ var kindFreeReads = []kindFreeRead{
 			"(fact.fact_id = owner.winning_row->>'source_fact_id') and active_generations to prove liveness " +
 			"and authorization without a correlated SubPlan; the fact id alone names the row, so the read restricts no kind",
 	},
+	// platform_impact.cloud_resource_list (#12419): LATERAL source-fact liveness
+	// probe used by buildCloudResourceOwningRepoSummaryBatchQuery and
+	// buildCloudResourceOriginListQueryWithMatches (management_origin=observed)
+	// to preserve owner index order while proving active source-fact liveness.
+	{
+		statement: "AND fact.payload->>'xxxxxxxxxxxxx' IS DISTINCT FROM 'xxxxxxxxxxxxxxxxxxx' " +
+			"AND fact.payload->>'xxxxxxxxx' IS DISTINCT FROM 'xxxxxxxxxxxxxxxxxxx' LIMIT 1 ) AS src_ok ON TRUE",
+		alias: "fact",
+		reason: "the index-ordered cloud resource liveness probe re-reads the owner row's source fact by fact_id " +
+			"(fact.fact_id = owner.winning_row->>'source_fact_id') inside a LIMIT 1 LATERAL; the fact id alone " +
+			"names the row, so the read restricts no kind",
+	},
 }
 
 // everyKindEvidence marks the evidence of a pinned kind-free read.

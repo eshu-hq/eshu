@@ -36,7 +36,18 @@ func CloudResourceOwnerSearchPartialWhereSQL(tablePrefix string) string {
 // CloudResourceOwnerRawIdentitySQL returns the normalized provider raw identity
 // expression indexed by migration 467 (graph_node_owner_cloud_resource_raw_identity_idx):
 // winning_row->>'arn' for AWS, falling back to winning_row->>'resource_id' for
-// GCP and Azure resources whose arn field is empty.
+// GCP and Azure resources whose arn field is empty, with Azure /subscriptions/...
+// paths case-folded via lower().
 func CloudResourceOwnerRawIdentitySQL(tablePrefix string) string {
-	return "COALESCE(NULLIF(btrim(" + tablePrefix + "winning_row->>'arn'), ''), NULLIF(btrim(" + tablePrefix + "winning_row->>'resource_id'), ''))"
+	raw := "COALESCE(NULLIF(btrim(" + tablePrefix + "winning_row->>'arn'), ''), NULLIF(btrim(" + tablePrefix + "winning_row->>'resource_id'), ''))"
+	return "CASE WHEN lower(" + raw + ") LIKE '/subscriptions/%' THEN lower(" + raw + ") ELSE " + raw + " END"
+}
+
+// CloudResourceIdentityRawIdentitySQL returns the normalized raw_identity
+// expression indexed by migrations 468 and 469 on reducer_cloud_resource_identity
+// fact payloads, case-folding Azure /subscriptions/... paths via lower() so
+// mixed-case ARM resource IDs match lowercased graph_node_owner resource_ids.
+func CloudResourceIdentityRawIdentitySQL(tablePrefix string) string {
+	trimmed := "NULLIF(btrim(" + tablePrefix + "payload->>'raw_identity'), '')"
+	return "CASE WHEN lower(" + trimmed + ") LIKE '/subscriptions/%' THEN lower(" + trimmed + ") ELSE " + trimmed + " END"
 }

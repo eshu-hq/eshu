@@ -151,7 +151,7 @@ func TestCloudResourceListPinAttributesEveryKind(t *testing.T) {
 	wantSQL := []string{audit.StoreFactRecordsCollector, audit.StoreFactRecordsReducer, audit.ReadTablePrefix + "graph_node_owner"}
 	for _, r := range registeredRunsFor(t, withScopedGrants(cloudResourceListHandlerProbes())) {
 		p := r.probe
-		hasOwningRepo := strings.Contains(p.variant, "extended filters")
+		hasOwningRepo := strings.Contains(p.variant, "extended filters") || strings.Contains(p.variant, "owning_repo_id")
 		scopeIDsOnly := strings.HasSuffix(p.variant, ", scoped grant, scope ids only")
 		if hasOwningRepo && scopeIDsOnly {
 			if len(r.graphReads) != 0 || len(r.statements) != 0 {

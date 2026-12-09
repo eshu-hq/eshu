@@ -118,6 +118,10 @@ func multiCloudRuntimeDriftRowFromStore(
 
 var cloudResourceOwnerRawIdentityExpr = migrations.CloudResourceOwnerRawIdentitySQL("owner.")
 
+func cloudResourceIdentityRawIdentityExpr(tablePrefix string) string {
+	return migrations.CloudResourceIdentityRawIdentitySQL(tablePrefix)
+}
+
 const cloudResourceProviderGroupExpr = `CASE lower(BTRIM(COALESCE(owner.winning_row->>'collector_kind', '')))
   WHEN 'aws' THEN 'aws'
   WHEN 'aws_cloud' THEN 'aws'
@@ -128,71 +132,6 @@ const cloudResourceProviderGroupExpr = `CASE lower(BTRIM(COALESCE(owner.winning_
   WHEN 'cloudflare' THEN 'cloudflare'
   ELSE COALESCE(NULLIF(lower(BTRIM(owner.winning_row->>'collector_kind')), ''), 'unknown')
 END`
-
-const cloudResourceOwnerStateKeyExpr = `CASE
-  WHEN NULLIF(btrim(owner.winning_row->>'arn'), '') IS NOT NULL THEN btrim(owner.winning_row->>'arn')
-  WHEN lower(COALESCE(btrim(owner.winning_row->>'resource_id'), '')) LIKE '/subscriptions/%' THEN lower(btrim(owner.winning_row->>'resource_id'))
-  ELSE NULLIF(btrim(owner.winning_row->>'resource_id'), '')
-END`
-
-func cloudResourceSummaryGroupExpr(groupBy, effectiveOriginExpr string) string {
-	switch groupBy {
-	case "provider":
-		return cloudResourceProviderGroupExpr
-	case "account_id":
-		return "COALESCE(NULLIF(BTRIM(owner.winning_row->>'account_id'), ''), 'unknown')"
-	case "region":
-		return "COALESCE(NULLIF(BTRIM(owner.winning_row->>'region'), ''), 'unknown')"
-	case "management_origin":
-		if effectiveOriginExpr != "" {
-			return effectiveOriginExpr
-		}
-		return "COALESCE(NULLIF(BTRIM(owner.winning_row->>'management_origin'), ''), 'unknown')"
-	default:
-		return "COALESCE(NULLIF(BTRIM(owner.winning_row->>'resource_type'), ''), 'unknown')"
-	}
-}
-
-func cloudResourceActiveGenerationsCTE(allScopes bool, repoArg, scopeArg string) string {
-	auth := ""
-	if !allScopes {
-		auth = "\n    AND ((scope.scope_kind = 'repository' AND scope.source_key = ANY(" + repoArg + "::text[]))" +
-			" OR scope.scope_id = ANY(" + scopeArg + "::text[]))"
-	}
-	return `active_generations AS NOT MATERIALIZED (
-  SELECT scope.scope_id, scope.active_generation_id AS generation_id
-  FROM ingestion_scopes AS scope
-  JOIN scope_generations AS generation
-    ON generation.scope_id = scope.scope_id
-   AND generation.generation_id = scope.active_generation_id
-  WHERE generation.status = 'active'` + auth + `
-)`
-}
-
-func cloudResourceTFStateIdentityExpr(alias string) string {
-	attr := alias + ".payload->'attributes'"
-	raw := "COALESCE(NULLIF(btrim(" + attr + "->>'self_link'), ''), NULLIF(btrim(" + attr + "->>'id'), ''), '')"
-	return `CASE
-  WHEN btrim(COALESCE(` + attr + `->>'arn', '')) <> '' THEN btrim(` + attr + `->>'arn')
-  WHEN lower(` + raw + `) LIKE '/subscriptions/%' THEN lower(` + raw + `)
-  ELSE NULLIF(regexp_replace(
-    regexp_replace(` + raw + `, '^https://www\.googleapis\.com/([a-z0-9-]+)/(?:v[0-9a-zA-Z_-]+|alpha|beta)/(.+)$', '//\1.googleapis.com/\2'),
-    '^https://((?!www\.)[a-z0-9-]+)\.googleapis\.com/(?:v[0-9a-zA-Z_-]+|alpha|beta)/(.+)$', '//\1.googleapis.com/\2'
-  ), '')
-END`
-}
-
-func cloudResourceEffectiveOriginSQL(idUIDCol, idRawCol, stateMatchCond, emptyFallback string) string {
-	idOrigin := "COALESCE(" + idUIDCol + ", " + idRawCol + ")"
-	ownerOrigin := "NULLIF(BTRIM(owner.winning_row->>'management_origin'), '')"
-	return "CASE" +
-		" WHEN " + idOrigin + " = 'declared' THEN 'declared'" +
-		" WHEN " + idOrigin + " = 'applied' THEN 'applied'" +
-		" WHEN " + idOrigin + " IS NULL AND " + ownerOrigin + " = 'declared' THEN 'declared'" +
-		" WHEN " + stateMatchCond + " THEN 'applied'" +
-		" WHEN " + idOrigin + " IS NOT NULL THEN " + idOrigin +
-		" ELSE COALESCE(" + ownerOrigin + ", " + emptyFallback + ") END"
-}
 
 func buildCloudResourceSummaryQueryWithMatches(filter CloudResourceSummaryFilter, matches cloudResourceFactMatches) (string, []any) {
 	args := make([]any, 0, 12)
@@ -209,7 +148,7 @@ func buildCloudResourceSummaryQueryWithMatches(filter CloudResourceSummaryFilter
 		"fact.payload->>'resource_type' IS DISTINCT FROM 'aws_appsync_api_key' AND fact.payload->>'data_type' IS DISTINCT FROM 'aws_appsync_api_key'",
 	}
 	if filter.Provider != "" {
-		conditions = append(conditions, "owner.winning_row->>'collector_kind' = "+bind(filter.Provider))
+		conditions = append(conditions, cloudResourceOwnerProviderCondition(filter.Provider, bind))
 	}
 	if filter.ResourceType != "" {
 		conditions = append(conditions, "owner.winning_row->>'resource_type' = "+bind(filter.ResourceType))
@@ -228,10 +167,18 @@ func buildCloudResourceSummaryQueryWithMatches(filter CloudResourceSummaryFilter
 	}, matches, bind)
 
 	ctes := []string{cloudResourceActiveGenerationsCTE(filter.AllScopes, repoArg, scopeArg)}
+	fromClause := "FROM graph_node_owner AS owner"
 	joins := `JOIN fact_records AS fact ON fact.fact_id = owner.winning_row->>'source_fact_id'
   JOIN active_generations AS ag ON ag.scope_id = fact.scope_id AND ag.generation_id = fact.generation_id`
 	effectiveOriginExpr := ""
-	if needOrigin {
+	if needOrigin && (filter.ManagementOrigin == "applied" || filter.ManagementOrigin == "declared") {
+		originArg := bind(filter.ManagementOrigin)
+		ctes = append(ctes, buildManagedOriginCandidateCTEs(filter.ManagementOrigin, filter.AllScopes, originArg, repoArg, scopeArg)...)
+		fromClause = "FROM candidate_owners AS cand\n  JOIN graph_node_owner AS owner ON owner.uid = cand.uid"
+		joins += "\n" + buildCloudResourceOriginLateralJoins(filter.AllScopes, repoArg, scopeArg)
+		effectiveOriginExpr = cloudResourceEffectiveOriginSQL("id_uid.management_origin", "id_raw.management_origin", "(st_arn.matched IS NOT NULL OR st_mc.matched IS NOT NULL)", "'unknown'")
+		conditions = append(conditions, "("+effectiveOriginExpr+") = "+originArg)
+	} else if needOrigin {
 		stateFrom := `FROM active_generations AS ag
   JOIN fact_records AS st_fact ON st_fact.scope_id = ag.scope_id AND st_fact.generation_id = ag.generation_id
   WHERE st_fact.fact_kind = 'terraform_state_resource'`
@@ -243,42 +190,45 @@ func buildCloudResourceSummaryQueryWithMatches(filter CloudResourceSummaryFilter
     AND ((scope.scope_kind = 'repository' AND scope.source_key = ANY(` + repoArg + `::text[])) OR st_fact.scope_id = ANY(` + scopeArg + `::text[]) OR COALESCE(NULLIF(BTRIM(st_fact.payload->>'config_repo_id'), ''), NULLIF(BTRIM(st_fact.payload->>'repo_id'), ''), '') = ANY(` + repoArg + `::text[]))`
 		}
 		ctes = append(ctes,
-			`active_identity_by_uid AS (
-  SELECT DISTINCT ON (id_fact.payload->>'cloud_resource_uid')
-         id_fact.payload->>'cloud_resource_uid' AS uid,
-         NULLIF(btrim(id_fact.payload->>'management_origin'), '') AS management_origin
+			`active_identity_facts AS MATERIALIZED (
+  SELECT NULLIF(btrim(id_fact.payload->>'cloud_resource_uid'), '') AS uid,
+         `+cloudResourceIdentityRawIdentityExpr("id_fact.")+` AS raw_identity,
+         NULLIF(btrim(id_fact.payload->>'management_origin'), '') AS management_origin,
+         id_fact.observed_at,
+         id_fact.fact_id
   FROM active_generations AS ag
   JOIN fact_records AS id_fact ON id_fact.scope_id = ag.scope_id AND id_fact.generation_id = ag.generation_id
   WHERE id_fact.fact_kind = 'reducer_cloud_resource_identity'
     AND id_fact.is_tombstone = FALSE
-    AND NULLIF(btrim(id_fact.payload->>'cloud_resource_uid'), '') IS NOT NULL
     AND NULLIF(btrim(id_fact.payload->>'management_origin'), '') IS NOT NULL
-  ORDER BY id_fact.payload->>'cloud_resource_uid', id_fact.observed_at DESC, id_fact.fact_id DESC
+)`,
+			`active_identity_by_uid AS (
+  SELECT DISTINCT ON (uid) uid, management_origin
+  FROM active_identity_facts
+  WHERE uid IS NOT NULL
+  ORDER BY uid, observed_at DESC, fact_id DESC
 )`,
 			`active_identity_by_raw AS (
-  SELECT DISTINCT ON (id_fact.payload->>'raw_identity')
-         id_fact.payload->>'raw_identity' AS raw_identity,
-         NULLIF(btrim(id_fact.payload->>'management_origin'), '') AS management_origin
-  FROM active_generations AS ag
-  JOIN fact_records AS id_fact ON id_fact.scope_id = ag.scope_id AND id_fact.generation_id = ag.generation_id
-  WHERE id_fact.fact_kind = 'reducer_cloud_resource_identity'
-    AND id_fact.is_tombstone = FALSE
-    AND btrim(COALESCE(id_fact.payload->>'raw_identity', '')) <> ''
-    AND NULLIF(btrim(id_fact.payload->>'management_origin'), '') IS NOT NULL
-  ORDER BY id_fact.payload->>'raw_identity', id_fact.observed_at DESC, id_fact.fact_id DESC
+  SELECT DISTINCT ON (raw_identity) raw_identity, management_origin
+  FROM active_identity_facts
+  WHERE raw_identity IS NOT NULL
+  ORDER BY raw_identity, observed_at DESC, fact_id DESC
 )`,
 			`active_tfstate_identities AS (
-  SELECT DISTINCT `+cloudResourceTFStateIdentityExpr("st_fact")+` AS state_key
-  `+stateFrom+`
-    AND st_fact.is_tombstone = FALSE
-    AND COALESCE(NULLIF(btrim(st_fact.payload->>'mode'), ''), 'managed') = 'managed'
-    AND (`+cloudResourceTFStateIdentityExpr("st_fact")+`) IS NOT NULL
+  SELECT DISTINCT state_key
+  FROM (
+    SELECT `+cloudResourceTFStateScanKeyExpr("st_fact")+` AS state_key
+    `+stateFrom+`
+      AND st_fact.is_tombstone = FALSE
+      AND COALESCE(NULLIF(btrim(st_fact.payload->>'mode'), ''), 'managed') = 'managed'
+  ) AS tf_keys
+  WHERE state_key IS NOT NULL
 )`,
 		)
 		joins += `
   LEFT JOIN active_identity_by_uid AS id_uid ON id_uid.uid = owner.uid
   LEFT JOIN active_identity_by_raw AS id_raw ON id_raw.raw_identity = ` + cloudResourceOwnerRawIdentityExpr + `
-  LEFT JOIN active_tfstate_identities AS st ON st.state_key = ` + cloudResourceOwnerStateKeyExpr
+  LEFT JOIN active_tfstate_identities AS st ON st.state_key = ` + cloudResourceOwnerRawIdentityExpr
 		effectiveOriginExpr = cloudResourceEffectiveOriginSQL("id_uid.management_origin", "id_raw.management_origin", "st.state_key IS NOT NULL", "'unknown'")
 		if filter.ManagementOrigin != "" {
 			conditions = append(conditions, "("+effectiveOriginExpr+") = "+bind(filter.ManagementOrigin))
@@ -286,7 +236,7 @@ func buildCloudResourceSummaryQueryWithMatches(filter CloudResourceSummaryFilter
 	}
 
 	groupExpr := cloudResourceSummaryGroupExpr(filter.GroupBy, effectiveOriginExpr)
-	ctes = append(ctes, "grouped AS (\n  SELECT "+groupExpr+" AS group_key, COUNT(*)::bigint AS group_count\n  FROM graph_node_owner AS owner\n  "+joins+"\n  WHERE "+strings.Join(conditions, "\n    AND ")+"\n  GROUP BY 1\n)")
+	ctes = append(ctes, "grouped AS (\n  SELECT "+groupExpr+" AS group_key, COUNT(*)::bigint AS group_count\n  "+fromClause+"\n  "+joins+"\n  WHERE "+strings.Join(conditions, "\n    AND ")+"\n  GROUP BY 1\n)")
 	limit := bind(filter.Limit)
 	return "WITH " + strings.Join(ctes, ",\n") + "\nSELECT group_key, group_count, SUM(group_count) OVER ()::bigint AS total_count FROM grouped ORDER BY group_count DESC, group_key ASC LIMIT " + limit, args
 }
@@ -426,11 +376,9 @@ func buildCloudResourceOwningRepoSummaryBatchQuery(
 	conditions := []string{
 		migrations.CloudResourceOwnerSearchPartialWhereSQL("owner."),
 		"owner.winning_row->>'resource_type' <> 'aws_appsync_api_key' AND owner.winning_row->>'data_type' IS DISTINCT FROM 'aws_appsync_api_key'",
-		"fact.is_tombstone = FALSE",
-		"fact.payload->>'resource_type' IS DISTINCT FROM 'aws_appsync_api_key' AND fact.payload->>'data_type' IS DISTINCT FROM 'aws_appsync_api_key'",
 	}
 	if filter.Provider != "" {
-		conditions = append(conditions, "owner.winning_row->>'collector_kind' = "+bind(filter.Provider))
+		conditions = append(conditions, cloudResourceOwnerProviderCondition(filter.Provider, bind))
 	}
 	if filter.ResourceType != "" {
 		conditions = append(conditions, "owner.winning_row->>'resource_type' = "+bind(filter.ResourceType))
@@ -456,13 +404,25 @@ func buildCloudResourceOwningRepoSummaryBatchQuery(
 
 	groupExpr := cloudResourceSummaryGroupExpr(filter.GroupBy, "")
 	limitArg := bind(batchLimit)
-	q := "WITH " + cloudResourceActiveGenerationsCTE(filter.AllScopes, repoArg, scopeArg) +
-		"\nSELECT owner.uid, owner.winning_row->>'resource_type' AS resource_type," +
+	srcAuth := ""
+	if !filter.AllScopes {
+		srcAuth = "\n    AND ((scope.scope_kind = 'repository' AND scope.source_key = ANY(" + repoArg + "::text[]))" +
+			" OR fact.scope_id = ANY(" + scopeArg + "::text[]))"
+	}
+	q := "SELECT owner.uid, owner.winning_row->>'resource_type' AS resource_type," +
 		" COALESCE(NULLIF(BTRIM(owner.winning_row->>'management_origin'), ''), '') AS owner_origin," +
 		" " + groupExpr + " AS group_key" +
 		"\nFROM graph_node_owner AS owner" +
-		"\nJOIN fact_records AS fact ON fact.fact_id = owner.winning_row->>'source_fact_id'" +
-		"\nJOIN active_generations AS ag ON ag.scope_id = fact.scope_id AND ag.generation_id = fact.generation_id" +
+		"\nJOIN LATERAL (" +
+		"\n  SELECT 1 AS matched" +
+		"\n  FROM fact_records AS fact" +
+		"\n  JOIN ingestion_scopes AS scope ON scope.scope_id = fact.scope_id AND scope.active_generation_id = fact.generation_id" +
+		"\n  JOIN scope_generations AS generation ON generation.scope_id = scope.scope_id AND generation.generation_id = fact.generation_id AND generation.status = 'active'" +
+		"\n  WHERE fact.fact_id = owner.winning_row->>'source_fact_id'" +
+		"\n    AND fact.is_tombstone = FALSE" + srcAuth +
+		"\n    AND fact.payload->>'resource_type' IS DISTINCT FROM 'aws_appsync_api_key' AND fact.payload->>'data_type' IS DISTINCT FROM 'aws_appsync_api_key'" +
+		"\n  LIMIT 1" +
+		"\n) AS src_ok ON TRUE" +
 		"\nWHERE " + strings.Join(conditions, "\n  AND ") +
 		"\nORDER BY owner.winning_row->>'resource_type', owner.uid\nLIMIT " + limitArg
 	return q, args

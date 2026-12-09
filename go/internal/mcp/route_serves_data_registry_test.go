@@ -255,3 +255,23 @@ func TestConfigStateDriftSignatureMarkersPreserveStateSpecificDiscrimination(t *
 		}
 	}
 }
+
+func TestCloudResourcesRouteRegistryCoversIdentityReadFiles12419(t *testing.T) {
+	entry, ok := routeServesDataRegistry["GET /api/v0/cloud/resources"]
+	if !ok {
+		t.Fatal("missing routeServesDataRegistry entry for GET /api/v0/cloud/resources")
+	}
+	scanSet := map[string]bool{}
+	for _, f := range entry.ScanFiles {
+		scanSet[f] = true
+	}
+	for _, want := range []string{
+		"go/internal/query/cloud_inventory_appsync_attributes.go",
+		"go/internal/query/cloud_resource_forwarders.go",
+		"go/internal/query/cloud_runtime_drift_store.go",
+	} {
+		if !scanSet[want] {
+			t.Fatalf("GET /api/v0/cloud/resources ScanFiles missing %q: %v", want, entry.ScanFiles)
+		}
+	}
+}

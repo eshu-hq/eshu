@@ -82,6 +82,7 @@ func cloudResourceListHandlerProbes() []handlerProbe {
 		get("summary by resource_type", "/api/v0/cloud/resources/summary?group_by=resource_type&provider=aws"),
 		get("summary by provider", "/api/v0/cloud/resources/summary?group_by=provider"),
 		get("summary by management_origin", "/api/v0/cloud/resources/summary?group_by=management_origin&provider=aws"),
+		get("summary by owning_repo_id", "/api/v0/cloud/resources/summary?group_by=resource_type&owning_repo_id=repository:r"),
 	}
 }
 

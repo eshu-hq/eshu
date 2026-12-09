@@ -39,18 +39,24 @@ import (
 //     identity: the materializer resolves live image references through the
 //     same shared loader. Pod image_refs, container images and CRI-resolved
 //     digests are parsed with the ParseContainerImageRef mirror.
-//   - aws_cloud_runtime_drift. Producer: the activated generation carries
-//     terraform_state_resource facts with a joinable ARN (state leg) or
-//     terraform_backends parser facts (config leg, #11392: a repo snapshot
-//     moving the anchor the drift reader resolves). Linkage: the drift
-//     item's own generation holds aws_resource ARNs intersecting the owed
-//     ARNs on the state leg; on the config leg the two-hop in
-//     ingestion_producer_activation_config.go (owed backend kinds, owned
-//     state scopes, intersecting drift ARNs) with the same intersection
-//     semantics. Readiness defers drift only before success, so the
-//     post-success race still needs this reopen; the staleness conjunct
-//     keeps readiness from paying twice (an item that completed after the
-//     obligation already read the new state).
+//   - aws_cloud_runtime_drift and cloud_inventory_admission (AWS-ARN linkage).
+//     Producer: the activated generation carries terraform_state_resource facts
+//     with a joinable ARN (state leg) or terraform_backends parser facts (config
+//     leg, #11392: a repo snapshot moving the anchor the drift reader resolves).
+//     Linkage: the consumer item's own generation holds aws_resource ARNs
+//     intersecting the owed ARNs on the state leg; on the config leg the two-hop
+//     in ingestion_producer_activation_config.go (owed backend kinds, owned
+//     state scopes, intersecting AWS ARNs) with the same intersection semantics.
+//     Note: this producer-activation linkage covers AWS ARNs only; GCP and Azure
+//     management_origin convergence on query reads is also bridged directly from
+//     active terraform_state_resource rows via migration 441.
+//     cloud_inventory_admission is intentionally excluded from whole-corpus
+//     CrossScopeCorrelationReopenDomains() so repo maintenance sweeps never
+//     reopen the fleet's cloud_inventory_admission items or trip #6887 retract
+//     fences; only targeted producer activation reopens it. Readiness defers
+//     drift only before success, so the post-success race still needs this
+//     reopen; the staleness conjunct keeps readiness from paying twice (an item
+//     that completed after the obligation already read the new state).
 //   - deployable_unit_correlation. No producer obligation. DU reads active
 //     resolved relationships touching its candidate repos as source OR
 //     target, and the #7584 consumer's targeted pass already reopens those
@@ -249,17 +255,19 @@ func (s IngestionStore) SettleOneProducerActivation(ctx context.Context, owner s
 // ReopenTargetedMaintenanceWorkItems, so it follows maintenance lock-order
 // rules L1 and L2:
 //
-//   - L2 (cross-domain order): consumer domains reopen in the canonical
+//   - L2 (cross-domain order): shared consumer domains reopen in the canonical
 //     CrossScopeCorrelationReopenDomains() subsequence order
 //     (kubernetes_correlation_materialization -> container_image_identity ->
-//     aws_cloud_runtime_drift).
+//     aws_cloud_runtime_drift), followed by producer-only
+//     cloud_inventory_admission (excluded from whole/targeted maintenance).
 //   - L1 (intra-domain order): every domain merges its listings (combining the
-//     state and config legs of aws_cloud_runtime_drift), sorts candidate
-//     work_item_ids in ascending byte order (sort.Strings, matching Postgres
-//     COLLATE "C"), and deduplicates before locking via queue.ReopenSucceeded.
-//     Auxiliary deletes on aws_drift_reopen_fingerprints are hoisted strictly
-//     after all drift fact_work_items updates, in ascending work_item_id order,
-//     and only for rows that actually transitioned.
+//     state and config legs of aws_cloud_runtime_drift and
+//     cloud_inventory_admission), sorts candidate work_item_ids in ascending
+//     byte order (sort.Strings, matching Postgres COLLATE "C"), and deduplicates
+//     before locking via queue.ReopenSucceeded. Auxiliary deletes on
+//     aws_drift_reopen_fingerprints are hoisted strictly after all drift
+//     fact_work_items updates, in ascending work_item_id order, and only for
+//     aws_cloud_runtime_drift rows that actually transitioned.
 func (s IngestionStore) SettleClaimedProducerActivation(ctx context.Context, work activation.ProducerObligation) (map[string]int, activation.ProducerOutcome, error) {
 	store, err := s.producerActivationStore()
 	if err != nil {

@@ -296,7 +296,7 @@ func appendExtendedCloudResourceFilterConditions(
 			clauses = append(clauses, "owner.uid = ANY("+bind(matches.repoUIDs)+"::text[])")
 		}
 		if len(matches.repoARNs) > 0 {
-			clauses = append(clauses, "owner.winning_row->>'arn' = ANY("+bind(matches.repoARNs)+"::text[])")
+			clauses = append(clauses, cloudResourceOwnerRawIdentityExpr+" = ANY("+bind(matches.repoARNs)+"::text[])")
 		}
 		extraUIDs := mergeUniqueNonEmptyStrings(nil, filter.ExtraOwningRepoUIDs)
 		if len(extraUIDs) > 0 {
@@ -313,6 +313,64 @@ func appendExtendedCloudResourceFilterConditions(
 		conditions = append(conditions, cond)
 	}
 	return conditions
+}
+
+func cloudResourceProviderCollectorKinds(provider string) []string {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "aws", "aws_cloud":
+		return []string{"aws", "aws_cloud"}
+	case "gcp", "gcp_cloud":
+		return []string{"gcp", "gcp_cloud"}
+	case "azure", "azure_cloud":
+		return []string{"azure", "azure_cloud"}
+	default:
+		return []string{provider}
+	}
+}
+
+func cloudResourceOwnerProviderCondition(provider string, bind func(any) string) string {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "aws", "aws_cloud":
+		return "owner.winning_row->>'collector_kind' = ANY(ARRAY['aws', 'aws_cloud'])"
+	case "gcp", "gcp_cloud":
+		return "owner.winning_row->>'collector_kind' = ANY(ARRAY['gcp', 'gcp_cloud'])"
+	case "azure", "azure_cloud":
+		return "owner.winning_row->>'collector_kind' = ANY(ARRAY['azure', 'azure_cloud'])"
+	default:
+		return "owner.winning_row->>'collector_kind' = " + bind(provider)
+	}
+}
+
+func cloudResourceTFStateRawAttrExpr(alias string) string {
+	attr := alias + ".payload->'attributes'"
+	return "COALESCE(NULLIF(btrim(" + attr + "->>'arn'), ''), NULLIF(btrim(" + attr + "->>'self_link'), ''), NULLIF(btrim(" + attr + "->>'id'), ''))"
+}
+
+func cloudResourceTFStateNormalizedGCPExpr(alias string) string {
+	raw := cloudResourceTFStateRawAttrExpr(alias)
+	return `regexp_replace(
+    regexp_replace(` + raw + `, '^https://www\.googleapis\.com/([a-z0-9-]+)/(?:v[0-9a-zA-Z_-]+|alpha|beta)/(.+)$', '//\1.googleapis.com/\2'),
+    '^https://((?!www\.)[a-z0-9-]+)\.googleapis\.com/(?:v[0-9a-zA-Z_-]+|alpha|beta)/(.+)$', '//\1.googleapis.com/\2'
+  )`
+}
+
+func cloudResourceTFStateIdentityExpr(alias string) string {
+	raw := cloudResourceTFStateRawAttrExpr(alias)
+	return "CASE WHEN lower(" + raw + ") LIKE '/subscriptions/%' THEN lower(" + raw + ") ELSE " + cloudResourceTFStateNormalizedGCPExpr(alias) + " END"
+}
+
+func cloudResourceTFStateScanKeyExpr(alias string) string {
+	raw := cloudResourceTFStateRawAttrExpr(alias)
+	return `CASE WHEN ` + raw + ` IS NULL THEN NULL
+  WHEN lower(` + raw + `) LIKE '/subscriptions/%' THEN lower(` + raw + `)
+  WHEN ` + raw + ` LIKE 'https://www.googleapis.com/%' THEN regexp_replace(` + raw + `, '^https://www\.googleapis\.com/([a-z0-9-]+)/(?:v[0-9a-zA-Z_-]+|alpha|beta)/(.+)$', '//\1.googleapis.com/\2')
+  WHEN ` + raw + ` LIKE 'https://%.googleapis.com/%' THEN regexp_replace(` + raw + `, '^https://([a-z0-9-]+)\.googleapis\.com/(?:v[0-9a-zA-Z_-]+|alpha|beta)/(.+)$', '//\1.googleapis.com/\2')
+  ELSE ` + raw + ` END`
+}
+
+func cloudResourceTFStateMultiCloudPredicate(alias string) string {
+	raw := cloudResourceTFStateRawAttrExpr(alias)
+	return "(lower(" + raw + ") LIKE '/subscriptions/%' OR " + cloudResourceTFStateNormalizedGCPExpr(alias) + " LIKE '//%')"
 }
 
 func mergeUniqueNonEmptyStrings(a, b []string) []string {

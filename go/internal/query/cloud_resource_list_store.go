@@ -366,7 +366,7 @@ func buildCloudResourceIdentityListQueryWithMatches(filter CloudResourceListPage
       ), FALSE)`,
 	}
 	if filter.Provider != "" {
-		conditions = append(conditions, "owner.winning_row->>'collector_kind' = "+bind(filter.Provider))
+		conditions = append(conditions, cloudResourceOwnerProviderCondition(filter.Provider, bind))
 	}
 	if filter.ResourceType != "" {
 		conditions = append(conditions, "owner.winning_row->>'resource_type' = "+bind(filter.ResourceType))

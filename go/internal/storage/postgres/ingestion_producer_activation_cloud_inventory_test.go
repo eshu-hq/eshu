@@ -15,13 +15,13 @@ import (
 func TestProducerSettleReopensCloudInventoryAdmissionOnStateAndConfigActivation12419(t *testing.T) {
 	t.Parallel()
 
-	// L2 canonical order: CrossScopeCorrelationReopenDomains must include
-	// cloud_inventory_admission after aws_cloud_runtime_drift.
+	// cloud_inventory_admission MUST NOT be in ungated whole-corpus
+	// CrossScopeCorrelationReopenDomains() (repo maintenance passes must never
+	// reopen the fleet's cloud_inventory_admission items or trip #6887 retract
+	// fences); it reopens solely through targeted producer activation.
 	domains := CrossScopeCorrelationReopenDomains()
-	driftIdx := slices.Index(domains, string(reducer.DomainAWSCloudRuntimeDrift))
-	admissionIdx := slices.Index(domains, string(reducer.DomainCloudInventoryAdmission))
-	if driftIdx < 0 || admissionIdx < 0 || admissionIdx <= driftIdx {
-		t.Fatalf("CrossScopeCorrelationReopenDomains() = %v, want cloud_inventory_admission after aws_cloud_runtime_drift", domains)
+	if slices.Contains(domains, string(reducer.DomainCloudInventoryAdmission)) {
+		t.Fatalf("CrossScopeCorrelationReopenDomains() = %v, must exclude cloud_inventory_admission", domains)
 	}
 
 	const admissionWorkItemID = "admission-item-aws-ec2/cloud_inventory_admission"

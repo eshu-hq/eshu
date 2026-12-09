@@ -142,6 +142,7 @@
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
+      "TestSettleClaimedProducerActivationCloudInventoryAdmissionLive",
       "TestSettleClaimedProducerActivationLockOrderLive"
     ]
   },

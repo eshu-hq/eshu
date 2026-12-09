@@ -551,7 +551,7 @@ import (
 // fact_records for set-based cloud resource management_origin filtering and
 // raw_identity/ARN bridging (495 = 491 + 4).
 const (
-	goldenBootstrapDefinitionsDigest = "751553a6d0dd6ff2e032b82cb46e6c9af1bd45630453eb6f3bab35964eba37fd"
+	goldenBootstrapDefinitionsDigest = "401ce2fe92b14a8615d18bc63a63bd4dce0062c8936f067c687d3531c12b73d6"
 	goldenBootstrapDefinitionsCount  = 495
 )
 
