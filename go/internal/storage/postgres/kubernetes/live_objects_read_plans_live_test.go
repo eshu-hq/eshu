@@ -244,6 +244,14 @@ func TestKubernetesResourcesLiveIndexPlans(t *testing.T) {
 		assertLivePlan(t, "topology_anchor/"+mode, explainLive(ctx, t, db, mode, "topology_anchor", query, args),
 			"kubernetes_live_objects_current_object_idx", "kubernetes_live_objects_current_pkey")
 
+		// The cross-domain enrichments (LiveEnricher) read bound pairs with
+		// LiveEnrichmentMaxObjects+1 rows.
+		query, args, _ = k8squery.BuildLookupLiveObjectsQuery(k8squery.LiveObjectLookup{Keys: []k8squery.ObjectKey{
+			{ClusterID: "cluster-3", ObjectID: "obj-00010"}, {ClusterID: "cluster-4", ObjectID: "obj-00020"},
+		}, Grant: grant, Limit: k8squery.LiveEnrichmentMaxObjects + 1})
+		assertLivePlan(t, "enrichment_keys/"+mode, explainLive(ctx, t, db, mode, "enrichment_keys", query, args),
+			"kubernetes_live_objects_current_pkey", "kubernetes_live_objects_current_object_idx")
+
 		for _, g := range []struct {
 			by    k8squery.ResourceGroupBy
 			match k8squery.ResourceMatch
