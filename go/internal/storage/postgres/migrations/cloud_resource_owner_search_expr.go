@@ -3,6 +3,8 @@
 
 package migrations
 
+import "fmt"
+
 // CloudResourceOwnerSearchPartialWhere is the unaliased partial-index WHERE
 // predicate for migration 447 (graph_node_owner_cloud_resource_search_trgm_idx).
 // Queries must emit the matching aliased predicate so PostgreSQL can prove the
@@ -39,8 +41,12 @@ func CloudResourceOwnerSearchPartialWhereSQL(tablePrefix string) string {
 // GCP and Azure resources whose arn field is empty, with Azure /subscriptions/...
 // paths case-folded via lower().
 func CloudResourceOwnerRawIdentitySQL(tablePrefix string) string {
-	raw := "COALESCE(NULLIF(btrim(" + tablePrefix + "winning_row->>'arn'), ''), NULLIF(btrim(" + tablePrefix + "winning_row->>'resource_id'), ''))"
-	return "CASE WHEN lower(" + raw + ") LIKE '/subscriptions/%' THEN lower(" + raw + ") ELSE " + raw + " END"
+	raw := fmt.Sprintf(
+		"COALESCE(NULLIF(btrim(%swinning_row->>'arn'), ''), NULLIF(btrim(%swinning_row->>'resource_id'), ''))",
+		tablePrefix,
+		tablePrefix,
+	)
+	return fmt.Sprintf("CASE WHEN lower(%s) LIKE '/subscriptions/%%' THEN lower(%s) ELSE %s END", raw, raw, raw)
 }
 
 // CloudResourceIdentityRawIdentitySQL returns the normalized raw_identity
@@ -48,6 +54,6 @@ func CloudResourceOwnerRawIdentitySQL(tablePrefix string) string {
 // fact payloads, case-folding Azure /subscriptions/... paths via lower() so
 // mixed-case ARM resource IDs match lowercased graph_node_owner resource_ids.
 func CloudResourceIdentityRawIdentitySQL(tablePrefix string) string {
-	trimmed := "NULLIF(btrim(" + tablePrefix + "payload->>'raw_identity'), '')"
-	return "CASE WHEN lower(" + trimmed + ") LIKE '/subscriptions/%' THEN lower(" + trimmed + ") ELSE " + trimmed + " END"
+	trimmed := fmt.Sprintf("NULLIF(btrim(%spayload->>'raw_identity'), '')", tablePrefix)
+	return fmt.Sprintf("CASE WHEN lower(%s) LIKE '/subscriptions/%%' THEN lower(%s) ELSE %s END", trimmed, trimmed, trimmed)
 }
