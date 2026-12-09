@@ -9968,7 +9968,8 @@
     {
       "capability": "platform_impact.resource_investigation",
       "answering_stores": [
-        "graph"
+        "graph",
+        "read_table:kubernetes_live_objects_current"
       ],
       "display_name": "Platform Impact Resource Investigation",
       "maturity": "general_availability",
@@ -10051,7 +10052,8 @@
     {
       "capability": "platform_impact.resource_to_code",
       "answering_stores": [
-        "graph"
+        "graph",
+        "read_table:kubernetes_live_objects_current"
       ],
       "display_name": "Platform Impact Resource To Code",
       "maturity": "general_availability",

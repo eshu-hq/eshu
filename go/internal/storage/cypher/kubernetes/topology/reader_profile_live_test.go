@@ -76,12 +76,17 @@ MERGE (w:KubernetesWorkload {uid: 'p-noise-w-' + toString(i)}) SET w.cluster_id 
 MERGE (s:KubernetesService {uid: 'p-noise-s-' + toString(i)}) SET s.cluster_id = 'p-noise', s.namespace = 'ns-' + toString(i % 20)
 MERGE (a:KubernetesGitOpsApplication {uid: 'p-noise-a-' + toString(i)}) SET a.cluster_id = 'p-noise'
 MERGE (r:Repository {id: 'p-noise-r-' + toString(i)})
+MERGE (c:CloudResource {uid: 'p-noise-cr-' + toString(i)})
+MERGE (d:DNSRecord {uid: 'p-noise-dns-' + toString(i)})
 MERGE (s)-[:SELECTS_POD]->(w)
+MERGE (s)-[:EXPOSED_VIA]->(c)
+MERGE (s)-[:EXPOSED_VIA]->(d)
 MERGE (a)-[:SYNCS_RESOURCE]->(w)
 MERGE (a)-[:DEPLOYS_FROM]->(r)`
 
 // TestKubernetesTopologyReaderProfileLive plans, on live Neo4j, every
-// statement GraphTopologyReader runs and both repo binding statements, and
+// statement GraphTopologyReader runs, both repo binding statements and every
+// CloudResource and DNSRecord target binding statement, and
 // requires each to start from an index seek and never scan a whole label.
 // A positive control then reads the seeded neighborhood through the
 // production reader.
@@ -135,6 +140,12 @@ func TestKubernetesTopologyReaderProfileLive(t *testing.T) {
 	for i, stmt := range k8squery.RepoBindingCypher() {
 		plans = append(plans, plan{fmt.Sprintf("repo binding %d", i), stmt, map[string]any{"repo_id": "p-repo", "limit": 501}})
 	}
+	targetUIDs := map[string]string{"CloudResource": "p-cr", "DNSRecord": "p-dns"}
+	for label, uid := range targetUIDs {
+		for i, stmt := range k8squery.TargetBindingCypherFor(label) {
+			plans = append(plans, plan{fmt.Sprintf("%s target binding %d", label, i), stmt, map[string]any{"uid": uid, "limit": 501}})
+		}
+	}
 
 	for _, p := range plans {
 		ops := runner.profileOps(t, p.cypher, p.params)
@@ -169,6 +180,27 @@ func TestKubernetesTopologyReaderProfileLive(t *testing.T) {
 	}
 	if len(binding.Keys) != 2 || binding.Truncated {
 		t.Fatalf("BindRepoLiveObjects(p-repo) = %+v, want the application and its synced workload", binding)
+	}
+	for label, want := range map[string]map[string]bool{
+		"CloudResource": {"p-node": true, "p-pvc": true, "p-svc": true, "p-es": true},
+		"DNSRecord":     {"p-svc": true, "p-ing": true},
+	} {
+		target, err := reader.BindTargetLiveObjects(ctx, label, targetUIDs[label], 500)
+		if err != nil {
+			t.Fatalf("BindTargetLiveObjects(%s): %v", label, err)
+		}
+		got := map[string]bool{}
+		for _, k := range target.Keys {
+			got[k.ObjectID] = true
+		}
+		if len(got) != len(want) || target.Truncated {
+			t.Fatalf("BindTargetLiveObjects(%s %s) = %+v, want exactly %v", label, targetUIDs[label], target, want)
+		}
+		for id := range want {
+			if !got[id] {
+				t.Errorf("BindTargetLiveObjects(%s) missing bridged live object %s; got %v", label, id, got)
+			}
+		}
 	}
 }
 

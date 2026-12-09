@@ -108,6 +108,11 @@ legacy SQL callers.
   deployed-infrastructure trace first). One binding read plus at most one
   keyed lookup, `LiveEnrichmentMaxObjects` objects; errors come back with a
   `read_failed` section so callers keep their own answer.
+- `enrich_target.go` — `LiveEnricher.ForGraphTarget`,
+  `TargetLiveObjectBinder` and `TargetBindingCypherFor`: live objects that
+  reach a CloudResource or DNSRecord through the bridges. One statement per
+  bridge (uid seek, one typed reverse hop, label-restricted source); the
+  closed `targetBridges` table is the only place a target label gains a key.
 - `topology_hops.go`, `topology_graph.go`, `topology_handler.go` —
   `GET /api/v0/kubernetes/topology/{object_id}`: kind-to-label mapping, the
   per-section Cypher (`TopologyCypherFor`), `GraphTopologyReader`, and the

@@ -244,6 +244,7 @@ func newCoreReadRouterBase(deps CoreServeDeps, stores *coreRouterStores) *APIRou
 			CodeSurface:            NewChangeSurfaceCodeBackend(),
 			TraceContext:           NewDeploymentTraceContext(),
 			PathProbe:              NewImpactPathProbeBackend(),
+			LiveKubernetes:         kubernetes.NewLiveEnricher(reader, graphReader),
 		},
 		Evidence: &EvidenceHandler{
 			Content:            contentReader,

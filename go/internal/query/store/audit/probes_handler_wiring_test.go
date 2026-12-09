@@ -115,6 +115,7 @@ func wiredImpactHandlerProfile(store db.ReadStore, graph *audit.GraphRecorder, p
 		CodeSurface:            query.NewChangeSurfaceCodeBackend(),
 		TraceContext:           query.NewDeploymentTraceContext(),
 		PathProbe:              query.NewImpactPathProbeBackend(),
+		LiveKubernetes:         kubernetes.NewLiveEnricher(store, graph),
 	}
 }
 

@@ -460,3 +460,6 @@ source_coverage:
     calls:
       - {symbol: "(GraphTopologyReader).ReadTopology", count: 1, non_hot: {class: keyed_support, source_sha256: 8defae7c20c4b684c84a8f8551e3179b7d03c972288e242a6367af3561a252e2, key_bound: single_key, max_results: 26}}
       - {symbol: "(GraphTopologyReader).BindRepoLiveObjects", count: 1, non_hot: {class: keyed_support, source_sha256: 19edd23a2d378368b1248fa166231a33391955ec5412fed7a739942e594afdea, key_bound: single_key, max_results: 501}}
+  - file: kubernetes/enrich_target.go
+    calls:
+      - {symbol: "(GraphTopologyReader).BindTargetLiveObjects", count: 1, non_hot: {class: keyed_support, source_sha256: 30027b6152e4d05766e35a2407a506e09a75298d3f073df839cf01739d42d1ab, key_bound: single_key, max_results: 501}}

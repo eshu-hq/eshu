@@ -250,6 +250,7 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 			Instruments:            instruments,
 			KubernetesPodTemplates: deployment.NewPostgresKubernetesPodTemplateStoreWithReadStore(reader),
 			ECSTasks:               deployment.NewPostgresECSTaskStore(reader),
+			LiveKubernetes:         kubernetes.NewLiveEnricher(reader, neo4jReader),
 		},
 		Evidence: &query.EvidenceHandler{
 			Content:            contentReader,

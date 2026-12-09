@@ -81,18 +81,24 @@ func newLiveSection(status LiveSectionStatus) LiveSection {
 type LiveEnricher struct {
 	Store  LiveObjectStore
 	Binder RepoLiveObjectBinder
+	// TargetBinder serves ForGraphTarget; nil reports LiveSectionUnavailable
+	// there.
+	TargetBinder TargetLiveObjectBinder
 }
 
 // NewLiveEnricher builds the enricher over the guarded live object reader and
-// the graph GitOps binding reader. A nil graph leaves the binder nil, which
+// the graph binding readers. A nil graph leaves both binders nil, which
 // reports LiveSectionUnavailable rather than failing the parent answer.
 func NewLiveEnricher(reader db.Queryer, graph querycontract.GraphQuery) LiveEnricher {
-	binder, _ := NewGraphReaders(graph)
-	var store LiveObjectStore
+	var enricher LiveEnricher
 	if reader != nil {
-		store = NewPostgresLiveObjectStoreWithReadStore(reader)
+		enricher.Store = NewPostgresLiveObjectStoreWithReadStore(reader)
 	}
-	return LiveEnricher{Store: store, Binder: binder}
+	if graph != nil {
+		g := GraphTopologyReader{Graph: graph}
+		enricher.Binder, enricher.TargetBinder = g, g
+	}
+	return enricher
 }
 
 // ForRepository returns the live objects bound to repoID and visible under
@@ -109,6 +115,11 @@ func (e LiveEnricher) ForRepository(ctx context.Context, repoID string, grant Re
 	if err != nil {
 		return newLiveSection(LiveSectionReadFailed), fmt.Errorf("bind live kubernetes objects for repository: %w", err)
 	}
+	return e.lookupBound(ctx, binding, grant)
+}
+
+// lookupBound reads the granted live rows for a resolved binding.
+func (e LiveEnricher) lookupBound(ctx context.Context, binding RepoBinding, grant ResourceGrant) (LiveSection, error) {
 	if len(binding.Keys) == 0 {
 		return newLiveSection(LiveSectionNoBinding), nil
 	}
@@ -118,7 +129,7 @@ func (e LiveEnricher) ForRepository(ctx context.Context, repoID string, grant Re
 	if err != nil {
 		section := newLiveSection(LiveSectionReadFailed)
 		section.BindingTruncated = binding.Truncated
-		return section, fmt.Errorf("lookup live kubernetes objects for repository: %w", err)
+		return section, fmt.Errorf("lookup bound live kubernetes objects: %w", err)
 	}
 	section := newLiveSection(LiveSectionAttached)
 	section.BindingTruncated = binding.Truncated

@@ -250,7 +250,8 @@ func TestContractShapesLane1ImpactB(t *testing.T) {
 			"dns_metadata", "dns_targets", "provisioning_repo",
 			"build_repo", "consuming_workloads",
 			"recommended_next_calls", "missing_evidence", "limitations",
-			"coverage", "limit", "max_depth", "truncated", "source_backend")
+			"coverage", "limit", "max_depth", "truncated", "source_backend",
+			"live_kubernetes")
 		scopeProps := propsOf(t, child(t, props, "scope", "resource"), "resource.scope")
 		requireExactKeys(t, scopeProps, "resource.scope",
 			"query", "resource_id", "resource_type", "environment")
@@ -277,7 +278,16 @@ func TestContractShapesLane1ImpactB(t *testing.T) {
 		requireDescribed(t, props, "trace-code",
 			"start", "paths", "count", "limit", "truncated", "environment",
 			"dns_metadata", "dns_targets", "provisioning_repo",
-			"build_repo", "consuming_workloads")
+			"build_repo", "consuming_workloads", "live_kubernetes")
+		for _, route := range []string{"resource", "trace-code"} {
+			routeProps := props
+			if route == "resource" {
+				routeProps = propsOf(t, schemaAt(t, doc, "/api/v0/impact/resource-investigation", "post"), route)
+			}
+			liveProps := propsOf(t, child(t, routeProps, "live_kubernetes", route), route+".live_kubernetes")
+			requireExactKeys(t, liveProps, route+".live_kubernetes",
+				"status", "source", "objects", "count", "limit", "truncated", "binding_truncated")
+		}
 		paths := child(t, props, "paths", "trace-code")
 		pathProps := propsOf(t, itemsOf(t, paths, "trace-code paths"), "trace-code paths[]")
 		requireExactKeys(t, pathProps, "trace-code paths[]",

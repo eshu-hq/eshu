@@ -92,6 +92,20 @@ section that dropped neighbors outside the caller's grant
 (`<section>.grant_filtered`). A kind with no graph label, such as ConfigMap,
 returns the anchor, empty sections, and a `graph` omission.
 
+## Live objects on other answers
+
+Four other answers attach a bounded `live_kubernetes` block (at most 25
+objects, grant-filtered, same row shape as the list route):
+
+| Answer | Key |
+| --- | --- |
+| `trace_repo_to_infrastructure` | the repository's GitOps binding; always present, with a `status` |
+| `get_service_story` | the service's repository binding; present when objects are bound or the read failed |
+| `investigate_resource`, `trace_resource_to_code` | the `BACKED_BY`, `EXPOSED_VIA` or `READS_REMOTE_SECRET` bridge to a resolved CloudResource or DNSRecord; present when objects are bound or the read failed |
+
+A failed live read never fails the parent answer; the block reports
+`read_failed`.
+
 ## Scoped tokens
 
 A scoped token reads only rows whose ingestion scope is in its granted

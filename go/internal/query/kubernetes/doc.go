@@ -42,6 +42,10 @@
 // and filtered by the GrantFromAccess grant. It returns a LiveSection whose
 // status explains an empty result; a read failure returns a read_failed
 // section with the wrapped cause, and callers keep serving their own answer.
+// LiveEnricher.ForGraphTarget does the same for a resolved CloudResource or
+// DNSRecord through a TargetLiveObjectBinder: TargetBindingCypherFor reverses
+// the #12231 BACKED_BY, EXPOSED_VIA and READS_REMOTE_SECRET bridges, one
+// uid-anchored statement per bridge.
 //
 // Capability and Support declare the route's capability row once:
 // internal/query/contract registers Support() for production and
