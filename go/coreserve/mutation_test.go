@@ -141,7 +141,7 @@ func TestAdminMutationOperationsRegistry(t *testing.T) {
 		{coreserve.AdminMutationDeadLetter, "dead_letter", "/api/v0/admin/dead-letter", true, 6},
 		{coreserve.AdminMutationSkip, "skip", "/api/v0/admin/skip", true, 8},
 		{coreserve.AdminMutationReindex, "reindex", "/api/v0/admin/reindex", true, 11},
-		{coreserve.AdminMutationRepositoryRetirements, "repository_retirements", "/api/v0/admin/repository-retirements", true, 106},
+		{coreserve.AdminMutationRepositoryRetirements, "repository_retirements", "/api/v0/admin/repository-retirements", true, 108},
 	}
 	ops := coreserve.AdminMutationOperations()
 	if len(ops) != len(want) {
@@ -262,6 +262,7 @@ func TestAdminMutationDeleteRows(t *testing.T) {
 		"reducer_readiness_waits", "reducer_waiting_items",
 		"relationship_candidates", "relationship_evidence_facts",
 		"relationship_generations", "relationship_reference_candidate_keys",
+		"repository_content_coverage_summaries",
 		"repository_refs", "repository_reindex_requests",
 		"repository_selection_observations",
 		"security_alert_reconciliation_keys",
