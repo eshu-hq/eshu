@@ -13,10 +13,10 @@ import (
 
 	incidentv1 "github.com/eshu-hq/eshu-sdk/factschema/incident/v1"
 
+	"github.com/eshu-hq/eshu/go/internal/clock"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 	pgpd "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -51,6 +51,16 @@ type Result struct {
 type Projector struct {
 	Writer      Writer
 	Instruments *telemetry.Instruments
+	// Clock measures projection duration for telemetry. Nil falls back to
+	// clock.System() so replay and tests can inject a deterministic clock.
+	Clock clock.Clock
+}
+
+func (p *Projector) now() time.Time {
+	if p.Clock != nil {
+		return p.Clock.Now()
+	}
+	return clock.System().Now()
 }
 
 // NewProjector builds a Projector over writer.
@@ -85,271 +95,40 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 	if p == nil || p.Writer == nil {
 		return Result{}, fmt.Errorf("incident read model projector writer is required")
 	}
-	start := time.Now()
-	var (
-		entities          []pgpd.Entity
-		entityDeletions   []pgpd.EntityDeletion
-		incidentsByKey    = map[incidentKey]pgpd.Incident{}
-		alertsByIncident  = map[incidentKey]*alertBundle{}
-		incidentDeletions []pgpd.IncidentDeletion
-		quarantined       []factdecode.QuarantinedFact
-		blocking          int
-		maxToken          int64
-		hasToken          bool
-		minObserved       time.Time
-	)
-
-	recordQuarantine := func(env facts.Envelope, err error) error {
-		q, isQuarantined, fatal := factdecode.PartitionDecodeFailures(env, err)
-		if fatal != nil {
-			return fatal
-		}
-		if isQuarantined {
-			quarantined = append(quarantined, q)
-		}
-		return nil
-	}
-
-	// quarantineBlankID reports whether id is blank after trimming, and if so
-	// quarantines the fact as input_invalid naming field. Schema decode
-	// proves presence, not non-blankness: a whitespace-only identity would
-	// otherwise reach the current-state store, which rejects a blank key
-	// for the whole batch and aborts the generation for every valid fact.
-	quarantineBlankID := func(env facts.Envelope, id string, field string) (bool, error) {
-		if strings.TrimSpace(id) != "" {
-			return false, nil
-		}
-		return true, recordQuarantine(env, factdecode.BlankIdentityError(env.FactKind, field))
-	}
-
+	start := p.now()
+	acc := newAccumulation()
 	for _, env := range req.Envelopes {
-		if !isSupportedKind(env.FactKind) {
-			continue
-		}
-		if env.ObservedAt.IsZero() {
-			// The store rejects a zero observed_at for the whole batch;
-			// quarantine the one fact instead of aborting the generation.
-			if fatal := recordQuarantine(env, factdecode.BlankIdentityError(env.FactKind, "observed_at")); fatal != nil {
-				return Result{}, fatal
-			}
-			continue
-		}
-		if !hasToken || env.FencingToken > maxToken {
-			maxToken = env.FencingToken
-		}
-		hasToken = true
-		if !env.ObservedAt.IsZero() && (minObserved.IsZero() || env.ObservedAt.Before(minObserved)) {
-			minObserved = env.ObservedAt
-		}
-
-		switch env.FactKind {
-		case factsincident.IncidentRoutingCoverageWarningFactKind:
-			w, err := schemadecode.DecodeIncidentRoutingCoverageWarning(env)
-			if err != nil {
-				if fatal := recordQuarantine(env, err); fatal != nil {
-					return Result{}, fatal
-				}
-				continue
-			}
-			if strings.EqualFold(strings.TrimSpace(w.Outcome), "partial") {
-				blocking++
-			}
-		case factsincident.IncidentRoutingObservedPagerDutyServiceFactKind:
-			v, err := schemadecode.DecodeIncidentRoutingObservedPagerDutyService(env)
-			if err != nil {
-				if fatal := recordQuarantine(env, err); fatal != nil {
-					return Result{}, fatal
-				}
-				continue
-			}
-			entity, teams := buildObservedService(env, v)
-			if blank, fatal := quarantineBlankID(env, entity.EntityID, "service_id"); blank {
-				if fatal != nil {
-					return Result{}, fatal
-				}
-				continue
-			}
-			if env.IsTombstone {
-				entityDeletions = append(entityDeletions, pgpd.EntityDeletion{EntityKind: entity.EntityKind, EntityID: entity.EntityID, FencingToken: env.FencingToken, ObservedAt: env.ObservedAt})
-				continue
-			}
-			entities = append(entities, entity)
-			entities = append(entities, teams...)
-		case factsincident.IncidentRoutingObservedPagerDutyIntegrationFactKind:
-			v, err := schemadecode.DecodeIncidentRoutingObservedPagerDutyIntegration(env)
-			if err != nil {
-				if fatal := recordQuarantine(env, err); fatal != nil {
-					return Result{}, fatal
-				}
-				continue
-			}
-			entity := buildObservedIntegration(env, v)
-			if blank, fatal := quarantineBlankID(env, entity.EntityID, "integration_id"); blank {
-				if fatal != nil {
-					return Result{}, fatal
-				}
-				continue
-			}
-			if env.IsTombstone {
-				entityDeletions = append(entityDeletions, pgpd.EntityDeletion{EntityKind: entity.EntityKind, EntityID: entity.EntityID, FencingToken: env.FencingToken, ObservedAt: env.ObservedAt})
-				continue
-			}
-			entities = append(entities, entity)
-		case factsincident.IncidentRoutingObservedPagerDutyEscalationPolicyFactKind:
-			v, err := schemadecode.DecodeIncidentRoutingObservedPagerDutyEscalationPolicy(env)
-			if err != nil {
-				if fatal := recordQuarantine(env, err); fatal != nil {
-					return Result{}, fatal
-				}
-				continue
-			}
-			entity, teams := buildObservedEscalationPolicy(env, v)
-			if blank, fatal := quarantineBlankID(env, entity.EntityID, "policy_id"); blank {
-				if fatal != nil {
-					return Result{}, fatal
-				}
-				continue
-			}
-			if env.IsTombstone {
-				entityDeletions = append(entityDeletions, pgpd.EntityDeletion{EntityKind: entity.EntityKind, EntityID: entity.EntityID, FencingToken: env.FencingToken, ObservedAt: env.ObservedAt})
-				continue
-			}
-			entities = append(entities, entity)
-			entities = append(entities, teams...)
-		case factsincident.IncidentRoutingObservedPagerDutyScheduleFactKind:
-			v, err := schemadecode.DecodeIncidentRoutingObservedPagerDutySchedule(env)
-			if err != nil {
-				if fatal := recordQuarantine(env, err); fatal != nil {
-					return Result{}, fatal
-				}
-				continue
-			}
-			entity, teams := buildObservedSchedule(env, v)
-			if blank, fatal := quarantineBlankID(env, entity.EntityID, "schedule_id"); blank {
-				if fatal != nil {
-					return Result{}, fatal
-				}
-				continue
-			}
-			if env.IsTombstone {
-				entityDeletions = append(entityDeletions, pgpd.EntityDeletion{EntityKind: entity.EntityKind, EntityID: entity.EntityID, FencingToken: env.FencingToken, ObservedAt: env.ObservedAt})
-				continue
-			}
-			entities = append(entities, entity)
-			entities = append(entities, teams...)
-		case factsincident.IncidentRoutingObservedPagerDutyServiceDependencyFactKind:
-			v, err := schemadecode.DecodeIncidentRoutingObservedPagerDutyServiceDependency(env)
-			if err != nil {
-				if fatal := recordQuarantine(env, err); fatal != nil {
-					return Result{}, fatal
-				}
-				continue
-			}
-			entity := buildObservedServiceDependency(env, v)
-			if blank, fatal := quarantineBlankID(env, entity.EntityID, "dependency_id"); blank {
-				if fatal != nil {
-					return Result{}, fatal
-				}
-				continue
-			}
-			if env.IsTombstone {
-				entityDeletions = append(entityDeletions, pgpd.EntityDeletion{EntityKind: entity.EntityKind, EntityID: entity.EntityID, FencingToken: env.FencingToken, ObservedAt: env.ObservedAt})
-				continue
-			}
-			entities = append(entities, entity)
-		case factsincident.IncidentRoutingAppliedPagerDutyResourceFactKind:
-			v, err := schemadecode.DecodeIncidentRoutingAppliedPagerDutyResource(env)
-			if err != nil {
-				if fatal := recordQuarantine(env, err); fatal != nil {
-					return Result{}, fatal
-				}
-				continue
-			}
-			entity, ok := buildAppliedPagerDutyResource(env, v)
-			if !ok {
-				if fatal := recordQuarantine(env, factdecode.BlankIdentityError(env.FactKind, "provider_object_id")); fatal != nil {
-					return Result{}, fatal
-				}
-				continue
-			}
-			if env.IsTombstone {
-				entityDeletions = append(entityDeletions, pgpd.EntityDeletion{EntityKind: entity.EntityKind, EntityID: entity.EntityID, FencingToken: env.FencingToken, ObservedAt: env.ObservedAt})
-				continue
-			}
-			entities = append(entities, entity)
-		case factsincident.IncidentRecordFactKind:
-			v, err := schemadecode.DecodeIncidentRecord(env)
-			if err != nil {
-				if fatal := recordQuarantine(env, err); fatal != nil {
-					return Result{}, fatal
-				}
-				continue
-			}
-			inc := buildIncidentRecord(env, v)
-			if blank, fatal := quarantineBlankID(env, inc.IncidentID, "provider_incident_id"); blank {
-				if fatal != nil {
-					return Result{}, fatal
-				}
-				continue
-			}
-			if env.IsTombstone {
-				incidentDeletions = append(incidentDeletions, pgpd.IncidentDeletion{Provider: inc.Provider, IncidentID: inc.IncidentID, FencingToken: env.FencingToken, ObservedAt: env.ObservedAt})
-				continue
-			}
-			incidentsByKey[incidentKey{provider: inc.Provider, incidentID: inc.IncidentID}] = inc
-		case factsincident.IncidentAlertFactKind:
-			v, err := schemadecode.DecodeIncidentAlert(env)
-			if err != nil {
-				if fatal := recordQuarantine(env, err); fatal != nil {
-					return Result{}, fatal
-				}
-				continue
-			}
-			if env.IsTombstone {
-				continue
-			}
-			if blank, fatal := quarantineBlankID(env, v.AlertID, "alert_id"); blank {
-				if fatal != nil {
-					return Result{}, fatal
-				}
-				continue
-			}
-			if blank, fatal := quarantineBlankID(env, v.IncidentID, "incident_id"); blank {
-				if fatal != nil {
-					return Result{}, fatal
-				}
-				continue
-			}
-			accumulateAlert(alertsByIncident, env, v)
+		if err := acc.add(env); err != nil {
+			return Result{}, err
 		}
 	}
 
-	incidents := mergeIncidentsAndAlerts(incidentsByKey, alertsByIncident)
-	complete := req.ReconcileComplete && blocking == 0 && len(quarantined) == 0
+	incidents := mergeIncidentsAndAlerts(acc.incidentsByKey, acc.alertsByIncident)
+	complete := req.ReconcileComplete && acc.blocking == 0 && len(acc.quarantined) == 0
 	written, err := p.Writer.ReplaceScopeGeneration(ctx, pgpd.GenerationWrite{
 		ScopeID:           req.ScopeID,
 		GenerationID:      req.GenerationID,
-		Entities:          entities,
-		EntityDeletions:   entityDeletions,
+		Entities:          acc.entities,
+		EntityDeletions:   acc.entityDeletions,
 		Incidents:         incidents,
-		IncidentDeletions: incidentDeletions,
+		IncidentDeletions: acc.incidentDeletions,
 		Complete:          complete,
-		FencingToken:      maxToken,
-		HasFencingToken:   hasToken,
-		PruneWatermark:    minObserved,
+		FencingToken:      acc.maxToken,
+		HasFencingToken:   acc.hasToken,
+		PruneWatermark:    acc.minObserved,
 	})
 	if err != nil {
 		return Result{}, fmt.Errorf("write pagerduty_entities_current and incidents_current: %w", err)
 	}
 	res := Result{
 		WriteResult:      written,
-		EntitiesBuilt:    len(entities),
+		EntitiesBuilt:    len(acc.entities),
 		IncidentsBuilt:   len(incidents),
 		Complete:         complete,
-		BlockingWarnings: blocking,
-		Quarantined:      quarantined,
+		BlockingWarnings: acc.blocking,
+		Quarantined:      acc.quarantined,
 	}
-	p.record(ctx, req, res, time.Since(start))
+	p.record(ctx, req, res, p.now().Sub(start))
 	return res, nil
 }
 

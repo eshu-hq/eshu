@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/clock"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
@@ -44,6 +45,16 @@ type Result struct {
 type Projector struct {
 	Writer      Writer
 	Instruments *telemetry.Instruments
+	// Clock measures projection duration for telemetry. Nil falls back to
+	// clock.System() so replay and tests can inject a deterministic clock.
+	Clock clock.Clock
+}
+
+func (p *Projector) now() time.Time {
+	if p.Clock != nil {
+		return p.Clock.Now()
+	}
+	return clock.System().Now()
 }
 
 // NewProjector builds a Projector over writer.
@@ -62,7 +73,7 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 	if p == nil || p.Writer == nil {
 		return Result{}, fmt.Errorf("observability assets projector writer is required")
 	}
-	start := time.Now()
+	start := p.now()
 	var (
 		assets      []pgobs.Asset
 		deletions   []pgobs.Deletion
@@ -168,7 +179,7 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 		BlockingWarnings: blocking,
 		Quarantined:      quarantined,
 	}
-	p.record(ctx, req, result, time.Since(start))
+	p.record(ctx, req, result, p.now().Sub(start))
 	return result, nil
 }
 
