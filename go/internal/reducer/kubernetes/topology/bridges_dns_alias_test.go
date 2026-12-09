@@ -197,3 +197,16 @@ func TestDNSAliasBalancerBridgeIsOrderIndependent(t *testing.T) {
 		t.Errorf("reversed input changed the bridges:\nforward  %v\nbackward %v", forward, backward)
 	}
 }
+
+func TestIPLiteralBalancerAddressesDropBracketedIPv6AndTrailingDot(t *testing.T) {
+	t.Parallel()
+	row := routeRow("route-ipv6", []string{"api.example.com"}, []string{
+		"[::1]",
+		"[2600:1f18::1]",
+		"172.20.146.102.",
+		"dualstack.172.20.146.102",
+	})
+	if got := lbHostnames(row); len(got) != 0 {
+		t.Fatalf("lbHostnames() = %v, want empty for bracketed IPv6 and trailing-dot IPv4", got)
+	}
+}

@@ -173,6 +173,9 @@ func agreeOnOneTarget(records []k8sstore.DNSRecordCandidate) bool {
 			return false
 		}
 		for target := range targets {
+			if target == "" {
+				return false
+			}
 			if agreed != "" && target != agreed {
 				return false
 			}
@@ -186,8 +189,8 @@ func agreeOnOneTarget(records []k8sstore.DNSRecordCandidate) bool {
 // record points at, or nothing for an address record.
 func comparableTargets(record k8sstore.DNSRecordCandidate) map[string]struct{} {
 	out := map[string]struct{}{}
-	if record.AliasTarget != "" {
-		out[normalizeLBHost(record.AliasTarget)] = struct{}{}
+	if host := normalizeLBHost(record.AliasTarget); host != "" {
+		out[host] = struct{}{}
 	}
 	if strings.EqualFold(record.RecordType, "CNAME") {
 		for _, target := range record.Targets {

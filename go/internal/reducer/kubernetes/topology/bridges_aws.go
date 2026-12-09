@@ -194,7 +194,11 @@ func lbHostnames(row map[string]any) []string {
 		if host == "" {
 			continue
 		}
-		if _, err := netip.ParseAddr(host); err == nil {
+		candidate := host
+		if strings.HasPrefix(candidate, "[") && strings.HasSuffix(candidate, "]") {
+			candidate = candidate[1 : len(candidate)-1]
+		}
+		if _, err := netip.ParseAddr(candidate); err == nil {
 			continue
 		}
 		out = append(out, host)

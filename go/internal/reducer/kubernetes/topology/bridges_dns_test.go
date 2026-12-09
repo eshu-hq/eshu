@@ -271,3 +271,24 @@ func TestDNSOneRecordReadTwiceIsNotASecondMember(t *testing.T) {
 	}, ingressRow("ing-1", []string{"docs.example.com"}, nil))
 	assertBridges(t, got, wantBridge{relExposedVia, "ing-1", "r-1", resolutionDNSRecordHostname})
 }
+
+func TestDNSEmptyAfterNormalizationAliasFailsClosedInBothOrders(t *testing.T) {
+	t.Parallel()
+	for _, rawEmpty := range []string{"   ", ".", "dualstack."} {
+		emptyFirst := []k8sstore.DNSRecordCandidate{
+			dnsRecord("r-empty", "api.example.com", "A", rawEmpty),
+			dnsRecord("r-valid", "api.example.com", "A", lbHost),
+		}
+		validFirst := []k8sstore.DNSRecordCandidate{emptyFirst[1], emptyFirst[0]}
+		for name, recs := range map[string][]k8sstore.DNSRecordCandidate{
+			"empty_first": emptyFirst,
+			"valid_first": validFirst,
+		} {
+			got := dnsBridges(t, recs, routeRow("gw-1", []string{"api.example.com"}, []string{"172.20.146.102"}))
+			assertBridges(t, got)
+			if got.Skipped[skipAmbiguous] != 1 {
+				t.Errorf("alias=%q order=%s: skipped = %v, want 1 ambiguous", rawEmpty, name, got.Skipped)
+			}
+		}
+	}
+}
