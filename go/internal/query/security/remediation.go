@@ -285,13 +285,17 @@ func (h *Handler) launchRemediationCodeAndSecrets(
 			go func() {
 				defer wg.Done()
 				req := codequery.HardcodedSecretInvestigationRequest{
-					Limit:                remediationMaxSecretSample,
+					Limit:                remediationMaxSecretSample + 1,
 					AllowedRepositoryIDs: allowedRepoIDs,
 				}
 				rows, err := inv.InvestigateHardcodedSecrets(ctx, req)
 				if err != nil {
 					state.addOmission("hardcoded_secrets", "hardcoded secret candidate read failed")
 					return
+				}
+				if len(rows) > remediationMaxSecretSample {
+					rows = rows[:remediationMaxSecretSample]
+					state.addOmission("hardcoded_secrets", fmt.Sprintf("hardcoded secret candidates capped at top %d findings", remediationMaxSecretSample))
 				}
 				state.mu.Lock()
 				state.secretRows = rows
@@ -336,6 +340,7 @@ func (h *Handler) launchRemediationGraphReads(
 		if len(cveUIDs) > 0 {
 			if len(cveUIDs) > 100 {
 				cveUIDs = cveUIDs[:100]
+				state.addOmission("cloud_finding_resources", "CVE AFFECTS hydration capped at top 100 findings; cross-domain overlap beyond the cap was not evaluated")
 			}
 			eRows, eErr := h.Neo4j.Run(ctx, cloudSecurityFindingAffectedResourcesCypher, map[string]any{
 				"finding_uids": cveUIDs,

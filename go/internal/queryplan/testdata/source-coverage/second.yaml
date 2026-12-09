@@ -454,7 +454,7 @@ source_coverage:
       - {symbol: "(*Handler).launchPostureCoverageLegs", count: 2, non_hot: {class: keyed_support, source_sha256: 67dd457bf37d88ef54f3b626eebf7616cb3b7b263bed963743a22fc2bfa3a1e2, key_bound: single_key, max_results: 1}}
   - file: security/remediation.go
     calls:
-      - {symbol: "(*Handler).launchRemediationGraphReads", count: 3, non_hot: {class: keyed_support, source_sha256: 5888b76e9614d4b3d53054710295db30715edd6589776ae71e89798fb1d2381d, key_bound: bounded_key_batch, max_keys: 100, max_results: 250}}
+      - {symbol: "(*Handler).launchRemediationGraphReads", count: 3, non_hot: {class: keyed_support, source_sha256: 15c634bfdc506a26bab410ab0f7d025e87be2e6010dbb5a925e3c095443b5233, key_bound: bounded_key_batch, max_keys: 100, max_results: 250}}
   - file: impact/host/reads.go
     calls:
       - {symbol: "resolveHostCandidate", count: 2, non_hot: {class: keyed_support, source_sha256: f395bc0d866fadd211fd047a4cf9903737640b6d94753a58b32fd3e6dc11d133, key_bound: single_key, max_results: 250}}

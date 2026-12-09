@@ -375,3 +375,78 @@ func TestTopRemediationActionsSortsCodeFindingsByPriorityAndEmitsCapOmission(t *
 	}
 	assertOmissionsSorted(t, env.Truth.Omissions)
 }
+
+func TestTopRemediationActionsEmitsCVEHydrationAndSecretSampleCapOmissions(t *testing.T) {
+	t.Parallel()
+	cloudRows := make([]map[string]any, 105)
+	for i := range cloudRows {
+		cloudRows[i] = map[string]any{
+			"uid":            fmt.Sprintf("csf-cap-%03d", i),
+			"cve_id":         fmt.Sprintf("CVE-2026-%05d", i),
+			"finding_type":   fmt.Sprintf("PACKAGE_VULNERABILITY/CVE-2026-%05d", i),
+			"severity":       "HIGH",
+			"source_service": "inspector2",
+			"account_id":     "111122223333",
+		}
+	}
+	secretRows := make([]codequery.HardcodedSecretFindingRow, remediationMaxSecretSample+1)
+	for i := range secretRows {
+		secretRows[i] = codequery.HardcodedSecretFindingRow{
+			RepoID:       "repo-api",
+			RelativePath: fmt.Sprintf("cfg/s%03d.env", i),
+			LineNumber:   i + 1,
+			FindingKind:  "aws_access_key",
+			Severity:     "high",
+		}
+	}
+	secretStore := &stubSecretContentStore{rows: secretRows}
+	graph := &stubPostureGraph{
+		runFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+			if strings.Contains(cypher, "MATCH (f:CloudSecurityFinding)") {
+				return cloudRows, nil
+			}
+			return nil, nil
+		},
+	}
+	h := &Handler{
+		Neo4j:   graph,
+		Content: secretStore,
+		Profile: querycontract.ProfileLocalAuthoritative,
+	}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/security/remediation/top-actions?limit=5", nil)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	if secretStore.got.Limit != remediationMaxSecretSample+1 {
+		t.Fatalf("secret Limit = %d, want %d", secretStore.got.Limit, remediationMaxSecretSample+1)
+	}
+	var env struct {
+		Data  TopRemediationActionsResponse `json:"data"`
+		Truth *querycontract.TruthEnvelope  `json:"truth"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	var foundCVECap, foundSecretCap bool
+	for _, om := range env.Truth.Omissions {
+		if om.Section == "cloud_finding_resources" && strings.Contains(om.Detail, "capped at top 100") {
+			foundCVECap = true
+		}
+		if om.Section == "hardcoded_secrets" && strings.Contains(om.Detail, "capped at top") {
+			foundSecretCap = true
+		}
+	}
+	if !foundCVECap {
+		t.Fatalf("missing cloud_finding_resources 100-CVE hydration cap omission; got %+v", env.Truth.Omissions)
+	}
+	if !foundSecretCap {
+		t.Fatalf("missing hardcoded_secrets sample cap omission; got %+v", env.Truth.Omissions)
+	}
+	assertOmissionsSorted(t, env.Truth.Omissions)
+}
