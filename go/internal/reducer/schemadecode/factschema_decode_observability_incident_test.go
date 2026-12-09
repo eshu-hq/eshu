@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package schemadecode
+
+import (
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/incident"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+)
+
+type obsIncidentDecodeCase struct {
+	kind   string
+	valid  map[string]any
+	wantID string
+	decode func(facts.Envelope) (string, error)
+}
+
+func obsIncidentDecodeCases() []obsIncidentDecodeCase {
+	return []obsIncidentDecodeCase{
+		{
+			kind:   facts.ObservabilitySourceInstanceFactKind,
+			valid:  map[string]any{"source_instance_id": "graf-1"},
+			wantID: "graf-1",
+			decode: func(e facts.Envelope) (string, error) {
+				v, err := DecodeObservabilitySourceInstance(e)
+				return v.SourceInstanceID, err
+			},
+		},
+		{
+			kind:   facts.ObservabilityContactPointFactKind,
+			valid:  map[string]any{"source_instance_id": "graf-1", "contact_point_uid": "cp-1"},
+			wantID: "cp-1",
+			decode: func(e facts.Envelope) (string, error) {
+				v, err := DecodeObservabilityContactPoint(e)
+				return v.ContactPointUID, err
+			},
+		},
+		{
+			kind:   facts.ObservabilityActiveAlertFactKind,
+			valid:  map[string]any{"source_instance_id": "graf-1", "alert_uid": "al-1"},
+			wantID: "al-1",
+			decode: func(e facts.Envelope) (string, error) {
+				v, err := DecodeObservabilityActiveAlert(e)
+				return v.AlertUID, err
+			},
+		},
+		{
+			kind:   facts.ObservabilityServiceGraphEdgeFactKind,
+			valid:  map[string]any{"source_instance_id": "tempo-1", "client_service": "api", "server_service": "db"},
+			wantID: "api->db",
+			decode: func(e facts.Envelope) (string, error) {
+				v, err := DecodeObservabilityServiceGraphEdge(e)
+				return v.ClientService + "->" + v.ServerService, err
+			},
+		},
+		{
+			kind: incident.IncidentRoutingObservedPagerDutyIntegrationFactKind,
+			valid: map[string]any{
+				"provider":             "pagerduty",
+				"source_class":         "observed",
+				"source_kind":          "pagerduty_api",
+				"outcome":              "observed",
+				"resource_class":       "integration",
+				"provider_object_id":   "PINT1",
+				"scope_id":             "pd:acme",
+				"declared_match_state": "matched",
+				"redaction_state":      "none",
+				"integration_id":       "PINT1",
+			},
+			wantID: "PINT1",
+			decode: func(e facts.Envelope) (string, error) {
+				v, err := DecodeIncidentRoutingObservedPagerDutyIntegration(e)
+				return v.IntegrationID, err
+			},
+		},
+		{
+			kind:   incident.IncidentRoutingObservedPagerDutyEscalationPolicyFactKind,
+			valid:  map[string]any{"provider": "pagerduty", "policy_id": "PEP1"},
+			wantID: "PEP1",
+			decode: func(e facts.Envelope) (string, error) {
+				v, err := DecodeIncidentRoutingObservedPagerDutyEscalationPolicy(e)
+				return v.PolicyID, err
+			},
+		},
+		{
+			kind:   incident.IncidentRoutingObservedPagerDutyScheduleFactKind,
+			valid:  map[string]any{"provider": "pagerduty", "schedule_id": "PSCH1"},
+			wantID: "PSCH1",
+			decode: func(e facts.Envelope) (string, error) {
+				v, err := DecodeIncidentRoutingObservedPagerDutySchedule(e)
+				return v.ScheduleID, err
+			},
+		},
+		{
+			kind:   incident.IncidentRoutingObservedPagerDutyServiceDependencyFactKind,
+			valid:  map[string]any{"provider": "pagerduty", "dependency_id": "PDEP1", "supporting_service_id": "PSVC1", "dependent_service_id": "PBIZ1"},
+			wantID: "PDEP1",
+			decode: func(e facts.Envelope) (string, error) {
+				v, err := DecodeIncidentRoutingObservedPagerDutyServiceDependency(e)
+				return v.DependencyID, err
+			},
+		},
+		{
+			kind:   incident.IncidentAlertFactKind,
+			valid:  map[string]any{"provider": "pagerduty", "incident_id": "PINC1", "alert_id": "PAL1"},
+			wantID: "PAL1",
+			decode: func(e facts.Envelope) (string, error) {
+				v, err := DecodeIncidentAlert(e)
+				return v.AlertID, err
+			},
+		},
+	}
+}
+
+func TestDecodeObservabilityAndIncidentReadModelSeams(t *testing.T) {
+	t.Parallel()
+	cases := obsIncidentDecodeCases()
+	if got, want := len(cases), 9; got != want {
+		t.Fatalf("decoder cases = %d, want %d", got, want)
+	}
+	for _, tc := range cases {
+		t.Run(tc.kind, func(t *testing.T) {
+			t.Parallel()
+			env := facts.Envelope{
+				FactID:        "fact-" + tc.kind,
+				FactKind:      tc.kind,
+				SchemaVersion: "1.0.0",
+				Payload:       tc.valid,
+			}
+			got, err := tc.decode(env)
+			if err != nil {
+				t.Fatalf("decode valid %s: %v", tc.kind, err)
+			}
+			if got != tc.wantID {
+				t.Fatalf("decode %s id = %q, want %q", tc.kind, got, tc.wantID)
+			}
+
+			badEnv := facts.Envelope{
+				FactID:        "fact-bad-" + tc.kind,
+				FactKind:      tc.kind,
+				SchemaVersion: "1.0.0",
+				Payload:       map[string]any{},
+			}
+			_, invalidErr := tc.decode(badEnv)
+			if invalidErr == nil {
+				t.Fatalf("decode empty payload %s succeeded, want input_invalid error", tc.kind)
+			}
+			if _, quarantined, fatal := factdecode.PartitionDecodeFailures(badEnv, invalidErr); fatal != nil || !quarantined {
+				t.Fatalf("PartitionDecodeFailures(%s) = (quarantined=%v, fatal=%v), want (true, nil)", tc.kind, quarantined, fatal)
+			}
+		})
+	}
+}

@@ -1,0 +1,69 @@
+{
+  "$id": "https://eshu.dev/schemas/factschema/incident/v1/observed_pagerduty_service_dependency.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "collector_instance_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "dependency_id": {
+      "type": "string"
+    },
+    "dependency_type": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "dependent_service_id": {
+      "type": "string"
+    },
+    "dependent_service_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "dependent_service_type": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "observed_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "provider": {
+      "type": "string"
+    },
+    "supporting_service_id": {
+      "type": "string"
+    },
+    "supporting_service_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "supporting_service_type": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "provider",
+    "dependency_id",
+    "dependent_service_id",
+    "supporting_service_id"
+  ],
+  "title": "Eshu incident_routing.observed_pagerduty_service_dependency Payload (schema version 1)",
+  "type": "object"
+}

@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package observabilityassets
+
+// lockScopeSQL serializes writers for one scope_id using FIPS-safe 64-bit
+// hashtextextended (never md5).
+const lockScopeSQL = `SELECT pg_advisory_xact_lock(hashtextextended('observability_assets_current|' || $1, 0))`
+
+// activeGenerationSQL reads the scope's recorded active generation inside the
+// scope lock so a superseded generation skips cleanly.
+const activeGenerationSQL = `
+SELECT active_generation_id
+FROM ingestion_scopes
+WHERE scope_id = $1`
+
+// generationWatermarkSQL reads the generation's observed_at for empty complete
+// generations that loaded no facts.
+const generationWatermarkSQL = `
+SELECT observed_at
+FROM scope_generations
+WHERE scope_id = $1
+  AND generation_id = $2`
+
+// generationCommitFenceSQL reads the generation's highest commit fence token.
+const generationCommitFenceSQL = `
+SELECT MAX(fencing_token)
+FROM generation_commit_fences
+WHERE generation_id = $1
+  AND scope_id = $2`
+
+// upsertAssetsSQL performs one batched UNNEST upsert guarded monotonically by
+// (fencing_token, observed_at).
+const upsertAssetsSQL = `
+WITH input AS (
+    SELECT *
+    FROM UNNEST(
+        $1::text[], $2::text[], $3::text[], $4::text[], $5::text[],
+        $6::text[], $7::text[], $8::text[], $9::text[], $10::text[],
+        $11::text[], $12::text[], $13::text[], $14::text[], $15::text[],
+        $16::text[], $17::text[], $18::text[], $19::text[], $20::text[],
+        $21::text[], $22::text[], $23::text[], $24::text[], $25::text[]
+    ) AS u(
+        scope_id, asset_id, generation_id, fencing_token_raw, asset_kind,
+        provider, source_class, source_instance_id, provider_object_uid, title,
+        name, folder_title, service_name, namespace, environment,
+        cluster_name, state, severity, sanitized_url, tags_json,
+        datasource_uids_json, referenced_metrics_json, labels_json, metadata_summary_json, observed_at_raw
+    )
+)
+INSERT INTO observability_assets_current (
+    scope_id, asset_id, generation_id, fencing_token, asset_kind,
+    provider, source_class, source_instance_id, provider_object_uid, title,
+    name, folder_title, service_name, namespace, environment,
+    cluster_name, state, severity, sanitized_url, tags,
+    datasource_uids, referenced_metrics, labels, metadata_summary, observed_at, updated_at
+)
+SELECT
+    i.scope_id, i.asset_id, i.generation_id, i.fencing_token_raw::bigint, i.asset_kind,
+    i.provider, i.source_class, i.source_instance_id, i.provider_object_uid, i.title,
+    i.name, i.folder_title, i.service_name, i.namespace, i.environment,
+    i.cluster_name, i.state, i.severity, i.sanitized_url,
+    COALESCE(ARRAY(SELECT jsonb_array_elements_text(i.tags_json::jsonb)), '{}'::text[]),
+    COALESCE(ARRAY(SELECT jsonb_array_elements_text(i.datasource_uids_json::jsonb)), '{}'::text[]),
+    COALESCE(ARRAY(SELECT jsonb_array_elements_text(i.referenced_metrics_json::jsonb)), '{}'::text[]),
+    i.labels_json::jsonb, i.metadata_summary_json::jsonb, i.observed_at_raw::timestamptz, NOW()
+FROM input AS i
+ON CONFLICT (scope_id, asset_id) DO UPDATE SET
+    generation_id = EXCLUDED.generation_id,
+    fencing_token = EXCLUDED.fencing_token,
+    asset_kind = EXCLUDED.asset_kind,
+    provider = EXCLUDED.provider,
+    source_class = EXCLUDED.source_class,
+    source_instance_id = EXCLUDED.source_instance_id,
+    provider_object_uid = EXCLUDED.provider_object_uid,
+    title = EXCLUDED.title,
+    name = EXCLUDED.name,
+    folder_title = EXCLUDED.folder_title,
+    service_name = EXCLUDED.service_name,
+    namespace = EXCLUDED.namespace,
+    environment = EXCLUDED.environment,
+    cluster_name = EXCLUDED.cluster_name,
+    state = EXCLUDED.state,
+    severity = EXCLUDED.severity,
+    sanitized_url = EXCLUDED.sanitized_url,
+    tags = EXCLUDED.tags,
+    datasource_uids = EXCLUDED.datasource_uids,
+    referenced_metrics = EXCLUDED.referenced_metrics,
+    labels = EXCLUDED.labels,
+    metadata_summary = EXCLUDED.metadata_summary,
+    observed_at = EXCLUDED.observed_at,
+    updated_at = EXCLUDED.updated_at
+WHERE EXCLUDED.fencing_token > observability_assets_current.fencing_token
+   OR (EXCLUDED.fencing_token = observability_assets_current.fencing_token
+       AND EXCLUDED.observed_at >= observability_assets_current.observed_at)`
+
+// deleteTombstonesSQL removes tombstoned rows under the same monotonic fence.
+const deleteTombstonesSQL = `
+DELETE FROM observability_assets_current AS t
+USING UNNEST($2::text[], $3::text[], $4::text[]) AS d(asset_id, fencing_token_raw, observed_at_raw)
+WHERE t.scope_id = $1
+  AND t.asset_id = d.asset_id
+  AND (t.fencing_token < d.fencing_token_raw::bigint
+       OR (t.fencing_token = d.fencing_token_raw::bigint
+           AND t.observed_at <= d.observed_at_raw::timestamptz))`
+
+// pruneAbsentAssetsSQL removes rows for scope_id absent from a complete
+// generation when strictly older under (fencing_token, observed_at).
+const pruneAbsentAssetsSQL = `
+DELETE FROM observability_assets_current
+WHERE scope_id = $1
+  AND NOT (asset_id = ANY($2::text[]))
+  AND (fencing_token < $3 OR (fencing_token = $3 AND observed_at < $4))`
+
+// pruneAbsentAssetsByWatermarkSQL handles an empty complete generation without
+// any fencing token when it is the scope's recorded active generation.
+const pruneAbsentAssetsByWatermarkSQL = `
+DELETE FROM observability_assets_current
+WHERE scope_id = $1
+  AND NOT (asset_id = ANY($2::text[]))
+  AND observed_at < $3`

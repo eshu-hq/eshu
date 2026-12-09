@@ -1,0 +1,109 @@
+{
+  "$id": "https://eshu.dev/schemas/factschema/observability/v1/active_alert.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "active_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "alert_uid": {
+      "type": "string"
+    },
+    "annotations": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "fingerprint": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "group_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "labels": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "observed_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "provider": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rule_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rule_uid": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sanitized_generator_url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "severity": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source_instance_id": {
+      "type": "string"
+    },
+    "state": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "updated_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "value": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "source_instance_id",
+    "alert_uid"
+  ],
+  "title": "Eshu observability.active_alert Payload (schema version 1)",
+  "type": "object"
+}

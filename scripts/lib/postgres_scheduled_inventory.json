@@ -22,6 +22,8 @@
     "postgres_scheduled_inventory.d/infra_inventory.json",
     "postgres_scheduled_inventory.d/kubernetes_objects.json",
     "postgres_scheduled_inventory.d/liveness.json",
+    "postgres_scheduled_inventory.d/observability_assets.json",
+    "postgres_scheduled_inventory.d/pagerduty_entities.json",
     "postgres_scheduled_inventory.d/reachability.json",
     "postgres_scheduled_inventory.d/readiness.json",
     "postgres_scheduled_inventory.d/search.json",

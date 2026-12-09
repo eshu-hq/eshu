@@ -88,3 +88,46 @@ const IncidentRoutingCoverageWarningSchemaID = schemaBaseID + "incident/v1/cover
 func IncidentRoutingCoverageWarningSchema() ([]byte, error) {
 	return reflectSchema(IncidentRoutingCoverageWarningSchemaID, "Eshu incident_routing.coverage_warning Payload (schema version 1)", &incidentv1.CoverageWarning{})
 }
+
+// IncidentRoutingObservedPagerDutyEscalationPolicySchemaID is the checked-in
+// JSON Schema $id for the schema-version-1
+// "incident_routing.observed_pagerduty_escalation_policy" payload.
+const IncidentRoutingObservedPagerDutyEscalationPolicySchemaID = schemaBaseID + "incident/v1/observed_pagerduty_escalation_policy.schema.json"
+
+// IncidentRoutingObservedPagerDutyEscalationPolicySchema returns the JSON
+// Schema bytes for incidentv1.ObservedPagerDutyEscalationPolicy.
+func IncidentRoutingObservedPagerDutyEscalationPolicySchema() ([]byte, error) {
+	return reflectSchema(IncidentRoutingObservedPagerDutyEscalationPolicySchemaID, "Eshu incident_routing.observed_pagerduty_escalation_policy Payload (schema version 1)", &incidentv1.ObservedPagerDutyEscalationPolicy{})
+}
+
+// IncidentRoutingObservedPagerDutyScheduleSchemaID is the checked-in JSON
+// Schema $id for the schema-version-1
+// "incident_routing.observed_pagerduty_schedule" payload.
+const IncidentRoutingObservedPagerDutyScheduleSchemaID = schemaBaseID + "incident/v1/observed_pagerduty_schedule.schema.json"
+
+// IncidentRoutingObservedPagerDutyScheduleSchema returns the JSON Schema bytes
+// for incidentv1.ObservedPagerDutySchedule.
+func IncidentRoutingObservedPagerDutyScheduleSchema() ([]byte, error) {
+	return reflectSchema(IncidentRoutingObservedPagerDutyScheduleSchemaID, "Eshu incident_routing.observed_pagerduty_schedule Payload (schema version 1)", &incidentv1.ObservedPagerDutySchedule{})
+}
+
+// IncidentRoutingObservedPagerDutyServiceDependencySchemaID is the checked-in
+// JSON Schema $id for the schema-version-1
+// "incident_routing.observed_pagerduty_service_dependency" payload.
+const IncidentRoutingObservedPagerDutyServiceDependencySchemaID = schemaBaseID + "incident/v1/observed_pagerduty_service_dependency.schema.json"
+
+// IncidentRoutingObservedPagerDutyServiceDependencySchema returns the JSON
+// Schema bytes for incidentv1.ObservedPagerDutyServiceDependency.
+func IncidentRoutingObservedPagerDutyServiceDependencySchema() ([]byte, error) {
+	return reflectSchema(IncidentRoutingObservedPagerDutyServiceDependencySchemaID, "Eshu incident_routing.observed_pagerduty_service_dependency Payload (schema version 1)", &incidentv1.ObservedPagerDutyServiceDependency{})
+}
+
+// IncidentAlertSchemaID is the checked-in JSON Schema $id for the
+// schema-version-1 "incident.alert" payload.
+const IncidentAlertSchemaID = schemaBaseID + "incident/v1/alert.schema.json"
+
+// IncidentAlertSchema returns the JSON Schema bytes for
+// incidentv1.IncidentAlert.
+func IncidentAlertSchema() ([]byte, error) {
+	return reflectSchema(IncidentAlertSchemaID, "Eshu incident.alert Payload (schema version 1)", &incidentv1.IncidentAlert{})
+}

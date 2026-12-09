@@ -485,6 +485,8 @@ Migration `472_content_file_secret_lines_arn_exclusion.sql` (#12420) replaces `e
 
 Migration `473_repository_content_coverage_summaries.sql` (#12420) creates `repository_content_coverage_summaries`, a per-repository pre-computed content coverage rollup table keyed by `repo_id` (retirement census disposition step 2e), without a blocking backfill inside the migration transaction. `ContentWriter.Write` refreshes the row on content writes, and `ContentReader.RepositoryCoverage` reads it first in O(1) with a collapsed live-aggregate fallback.
 
+Migration `474_observability_pagerduty_read_models.sql` (#12235) adds `observability_assets_current`, `pagerduty_entities_current`, and `incidents_current` (`scope_id` FK `ON DELETE CASCADE`, retirement phase 3) with fleet search, keyset cursor, GIN, and trigram indexes (`../observabilityassets/README.md`, `../pagerdutyentities/README.md`).
+
 ## Verification
 
 ```bash

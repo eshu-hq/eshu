@@ -72,3 +72,58 @@ func DecodeIncidentRoutingCoverageWarning(env facts.Envelope) (incidentv1.Covera
 	}
 	return warning, nil
 }
+
+// DecodeIncidentRoutingObservedPagerDutyIntegration decodes one
+// incident_routing.observed_pagerduty_integration envelope into the typed
+// incidentv1.ObservedPagerDutyIntegration struct through the contracts seam.
+func DecodeIncidentRoutingObservedPagerDutyIntegration(env facts.Envelope) (incidentv1.ObservedPagerDutyIntegration, error) {
+	integration, err := factschema.DecodeIncidentRoutingObservedPagerDutyIntegration(FactschemaEnvelope(env))
+	if err != nil {
+		return incidentv1.ObservedPagerDutyIntegration{}, factdecode.NewFactDecodeError(factschema.FactKindIncidentRoutingObservedPagerDutyIntegration, err)
+	}
+	return integration, nil
+}
+
+// DecodeIncidentRoutingObservedPagerDutyEscalationPolicy decodes one
+// incident_routing.observed_pagerduty_escalation_policy envelope into the typed
+// incidentv1.ObservedPagerDutyEscalationPolicy struct through the contracts seam.
+func DecodeIncidentRoutingObservedPagerDutyEscalationPolicy(env facts.Envelope) (incidentv1.ObservedPagerDutyEscalationPolicy, error) {
+	policy, err := factschema.DecodeIncidentRoutingObservedPagerDutyEscalationPolicy(FactschemaEnvelope(env))
+	if err != nil {
+		return incidentv1.ObservedPagerDutyEscalationPolicy{}, factdecode.NewFactDecodeError(factschema.FactKindIncidentRoutingObservedPagerDutyEscalationPolicy, err)
+	}
+	return policy, nil
+}
+
+// DecodeIncidentRoutingObservedPagerDutySchedule decodes one
+// incident_routing.observed_pagerduty_schedule envelope into the typed
+// incidentv1.ObservedPagerDutySchedule struct through the contracts seam.
+func DecodeIncidentRoutingObservedPagerDutySchedule(env facts.Envelope) (incidentv1.ObservedPagerDutySchedule, error) {
+	schedule, err := factschema.DecodeIncidentRoutingObservedPagerDutySchedule(FactschemaEnvelope(env))
+	if err != nil {
+		return incidentv1.ObservedPagerDutySchedule{}, factdecode.NewFactDecodeError(factschema.FactKindIncidentRoutingObservedPagerDutySchedule, err)
+	}
+	return schedule, nil
+}
+
+// DecodeIncidentRoutingObservedPagerDutyServiceDependency decodes one
+// incident_routing.observed_pagerduty_service_dependency envelope into the
+// typed incidentv1.ObservedPagerDutyServiceDependency struct through the
+// contracts seam.
+func DecodeIncidentRoutingObservedPagerDutyServiceDependency(env facts.Envelope) (incidentv1.ObservedPagerDutyServiceDependency, error) {
+	dep, err := factschema.DecodeIncidentRoutingObservedPagerDutyServiceDependency(FactschemaEnvelope(env))
+	if err != nil {
+		return incidentv1.ObservedPagerDutyServiceDependency{}, factdecode.NewFactDecodeError(factschema.FactKindIncidentRoutingObservedPagerDutyServiceDependency, err)
+	}
+	return dep, nil
+}
+
+// DecodeIncidentAlert decodes one incident.alert envelope into the typed
+// incidentv1.IncidentAlert struct through the contracts seam.
+func DecodeIncidentAlert(env facts.Envelope) (incidentv1.IncidentAlert, error) {
+	alert, err := factschema.DecodeIncidentAlert(FactschemaEnvelope(env))
+	if err != nil {
+		return incidentv1.IncidentAlert{}, factdecode.NewFactDecodeError(factschema.FactKindIncidentAlert, err)
+	}
+	return alert, nil
+}

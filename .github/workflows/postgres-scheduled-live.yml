@@ -546,5 +546,7 @@ jobs:
             ${{ runner.temp }}/proof-bundle/deploy_config.jsonl
             ${{ runner.temp }}/proof-bundle/ssmhost.jsonl
             ${{ runner.temp }}/proof-bundle/kubernetes_objects.jsonl
+            ${{ runner.temp }}/proof-bundle/observability_assets.jsonl
+            ${{ runner.temp }}/proof-bundle/pagerduty_entities.jsonl
           if-no-files-found: error
           retention-days: 14

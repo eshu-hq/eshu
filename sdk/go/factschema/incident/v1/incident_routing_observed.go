@@ -94,6 +94,35 @@ type ObservedPagerDutyService struct {
 
 	// CollectorInstanceID is the collector boundary token. Optional.
 	CollectorInstanceID *string `json:"collector_instance_id,omitempty"`
+
+	// Name is the plaintext PagerDuty service name. Optional.
+	Name *string `json:"name,omitempty"`
+
+	// Description is the plaintext PagerDuty service description. Optional.
+	Description *string `json:"description,omitempty"`
+
+	// EscalationPolicyID is the referenced escalation policy identifier. Optional.
+	EscalationPolicyID *string `json:"escalation_policy_id,omitempty"`
+
+	// EscalationPolicyName is the plaintext referenced escalation policy name. Optional.
+	EscalationPolicyName *string `json:"escalation_policy_name,omitempty"`
+
+	// TeamIDs are the referenced PagerDuty team identifiers. Optional.
+	TeamIDs []string `json:"team_ids,omitempty"`
+
+	// TeamNames are the plaintext referenced PagerDuty team names. Optional.
+	TeamNames []string `json:"team_names,omitempty"`
+
+	// SanitizedHTMLURL is the sanitized PagerDuty web HTML URL for the service. Optional.
+	SanitizedHTMLURL *string `json:"sanitized_html_url,omitempty"`
+
+	// ServiceType distinguishes technical services ("service") from business
+	// services ("business_service", from PagerDuty /business_services). Optional.
+	ServiceType *string `json:"service_type,omitempty"`
+
+	// PointOfContact is the plaintext business-service point-of-contact display
+	// name (never phone, SMS, or private email). Optional.
+	PointOfContact *string `json:"point_of_contact,omitempty"`
 }
 
 // ObservedPagerDutyIntegration is the schema-version-1 typed payload for the
@@ -181,6 +210,22 @@ type ObservedPagerDutyIntegration struct {
 
 	// CollectorInstanceID is the collector boundary token. Optional.
 	CollectorInstanceID *string `json:"collector_instance_id,omitempty"`
+
+	// Name is the plaintext PagerDuty integration name. Optional.
+	Name *string `json:"name,omitempty"`
+
+	// VendorID is the referenced PagerDuty vendor identifier. Optional.
+	VendorID *string `json:"vendor_id,omitempty"`
+
+	// VendorName is the plaintext vendor display name (for example "Grafana", "Prometheus"). Optional.
+	VendorName *string `json:"vendor_name,omitempty"`
+
+	// ServiceName is the plaintext parent PagerDuty service name. Optional.
+	ServiceName *string `json:"service_name,omitempty"`
+
+	// SanitizedSummary is the sanitized non-secret integration summary. Never
+	// carries integration_key or routing_key values. Optional.
+	SanitizedSummary *string `json:"sanitized_summary,omitempty"`
 }
 
 // CoverageWarning is the schema-version-1 typed payload for the

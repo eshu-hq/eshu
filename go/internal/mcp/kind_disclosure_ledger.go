@@ -119,21 +119,20 @@ var grandfatheredUnconsumedKinds = map[string]string{
 
 	// #5474 signal-rebuild backfill — round-2-verified, each with its own
 	// falsifiable rg-command evidence in kindDisclosureEntries below.
-	"aws_iam_access_analyzer_finding":                 "8267f1b1f99314ef295973497d36373fad7211b1c60abb140d71801285d5adf0",
-	"aws_iam_instance_profile":                        "c8f90b94216debd210a2f1e48dbcbdb4ddef832fe2012dcf075f464db890087d",
-	"aws_tag_observation":                             "e149c53f64d163051885dde8bdfc670ef1ebe7c7b9df097ee87746a7b6973dd2",
-	"azure_collection_warning":                        "bbcc21157a215477b96e07f980c67f2379822e806a8e569a522d09ccf550144a",
-	"gcp_collection_warning":                          "6f195acc2bea8448d03257bdf3f13867ca2f21563f8121a38d718b88173a64db",
-	"gcp_iam_policy_observation":                      "f4617527dd25265d8ef3b44e466c56416b0fbdb2160551f7954103a84e6a99c5",
-	"incident_routing.applied_alert_route":            "5f5c8e11a7ac1d6b863df90bebd01e31cf8140360cefed0e4ff4078dfbed434a",
-	"incident_routing.observed_pagerduty_integration": "af8343c4bae224b45d7e72fa66d00ca5c61e9272315e84c2d33f2e166fd8dfea",
-	"k8s_rbac_binding":                                "3c21a5404a9f56d283de9c756fa29d6e956e8e56f708dfde4cc44e619c90206d",
-	"k8s_rbac_role":                                   "2573747ed14d6c4278c5f93b07a3e82ec8f73dc74784da47d012586073e29ad0",
-	"package_registry.repository_hosting":             "5d1136694b788dbcda34dd37db525cb2db1823c0f73a870ac39781b18f348bc7",
-	"vault_auth_mount":                                "fc8cb7c193a71b33969618eac04aeb256ed2ecc84514067159d9dcc6f7368e78",
-	"vault_identity_alias":                            "d4764e55b34e45dee4023385fc8609119d44e55a3bfabcab6a48ef2fe8021767",
-	"vault_identity_entity":                           "738d59bc2a82269eeba3b28ed698fcd3315addd99d72855a10c1ce3ab497a02c",
-	"vault_secret_engine_mount":                       "8f7ca30ced8d2e2d219bc06ddd46d382ee19b58212c2354861f183df2e717ce5",
+	"aws_iam_access_analyzer_finding":      "8267f1b1f99314ef295973497d36373fad7211b1c60abb140d71801285d5adf0",
+	"aws_iam_instance_profile":             "c8f90b94216debd210a2f1e48dbcbdb4ddef832fe2012dcf075f464db890087d",
+	"aws_tag_observation":                  "e149c53f64d163051885dde8bdfc670ef1ebe7c7b9df097ee87746a7b6973dd2",
+	"azure_collection_warning":             "bbcc21157a215477b96e07f980c67f2379822e806a8e569a522d09ccf550144a",
+	"gcp_collection_warning":               "6f195acc2bea8448d03257bdf3f13867ca2f21563f8121a38d718b88173a64db",
+	"gcp_iam_policy_observation":           "f4617527dd25265d8ef3b44e466c56416b0fbdb2160551f7954103a84e6a99c5",
+	"incident_routing.applied_alert_route": "5f5c8e11a7ac1d6b863df90bebd01e31cf8140360cefed0e4ff4078dfbed434a",
+	"k8s_rbac_binding":                     "3c21a5404a9f56d283de9c756fa29d6e956e8e56f708dfde4cc44e619c90206d",
+	"k8s_rbac_role":                        "2573747ed14d6c4278c5f93b07a3e82ec8f73dc74784da47d012586073e29ad0",
+	"package_registry.repository_hosting":  "5d1136694b788dbcda34dd37db525cb2db1823c0f73a870ac39781b18f348bc7",
+	"vault_auth_mount":                     "fc8cb7c193a71b33969618eac04aeb256ed2ecc84514067159d9dcc6f7368e78",
+	"vault_identity_alias":                 "d4764e55b34e45dee4023385fc8609119d44e55a3bfabcab6a48ef2fe8021767",
+	"vault_identity_entity":                "738d59bc2a82269eeba3b28ed698fcd3315addd99d72855a10c1ce3ab497a02c",
+	"vault_secret_engine_mount":            "8f7ca30ced8d2e2d219bc06ddd46d382ee19b58212c2354861f183df2e717ce5",
 
 	// eshu-hq/eshu#5393 Phase 1 contract-only kinds (ref_overlay family).
 	// The ref-extraction emitter, the config-divergence emitter, and their
@@ -261,7 +260,6 @@ var kindDisclosureEntries = []kindDisclosureEntry{
 	{Family: "gcp_resource_materialization", Kind: "gcp_collection_warning", Reason: "round-2 re-verify (2026-07-21): `rg -n \"GCPCollectionWarningFactKind\" go/internal/reducer go/internal/projector go/internal/query go/internal/storage/postgres go/internal/relationships -g '*.go'` (excluding _test.go) -> 0 matches; `rg -n \"\\\"gcp_collection_warning\\\"\"` same dirs -> 0 matches (outside registry/collector/this ledger)"},
 	{Family: "gcp_resource_materialization", Kind: "gcp_iam_policy_observation", Reason: "round-2 re-verify (2026-07-21): `rg -n \"GCPIAMPolicyObservationFactKind\" go/internal/reducer go/internal/projector go/internal/query go/internal/storage/postgres go/internal/relationships -g '*.go'` (excluding _test.go) -> 0 matches; `rg -n \"\\\"gcp_iam_policy_observation\\\"\"` same dirs -> 0 matches (outside registry/collector/this ledger)"},
 	{Family: "incident_routing_materialization", Kind: "incident_routing.applied_alert_route", Reason: "round-2 re-verify (2026-07-21): `rg -n \"IncidentRoutingAppliedAlertRouteFactKind\" go/internal/reducer go/internal/projector go/internal/query go/internal/storage/postgres go/internal/relationships -g '*.go'` (excluding _test.go) -> 0 matches; `rg -n \"\\\"incident_routing.applied_alert_route\\\"\"` same dirs -> 0 matches (outside registry/collector/this ledger)"},
-	{Family: "incident_routing_materialization", Kind: "incident_routing.observed_pagerduty_integration", Reason: "round-2 re-verify (2026-07-21): `rg -n \"IncidentRoutingObservedPagerDutyIntegrationFactKind\" go/internal/reducer go/internal/projector go/internal/query go/internal/storage/postgres go/internal/relationships -g '*.go'` (excluding _test.go) -> 0 matches; `rg -n \"\\\"incident_routing.observed_pagerduty_integration\\\"\"` same dirs -> 0 matches (outside registry/collector/this ledger)"},
 	{Family: "secrets_iam_trust_chain", Kind: "k8s_rbac_binding", Reason: "round-2 re-verify (2026-07-21): `rg -n \"KubernetesRBACBindingFactKind\" go/internal/reducer go/internal/projector go/internal/query go/internal/storage/postgres go/internal/relationships -g '*.go'` (excluding _test.go) -> 0 matches; `rg -n \"\\\"k8s_rbac_binding\\\"\"` same dirs -> 0 matches (outside registry/collector/this ledger)"},
 	{Family: "secrets_iam_trust_chain", Kind: "k8s_rbac_role", Reason: "round-2 re-verify (2026-07-21): `rg -n \"KubernetesRBACRoleFactKind\" go/internal/reducer go/internal/projector go/internal/query go/internal/storage/postgres go/internal/relationships -g '*.go'` (excluding _test.go) -> 0 matches; `rg -n \"\\\"k8s_rbac_role\\\"\"` same dirs -> 0 matches (outside registry/collector/this ledger)"},
 	{Family: "package_source_correlation", Kind: "package_registry.repository_hosting", Reason: "#5458 KEEP DISCLOSURE (deliberate): payload is Artifactory/registry feed topology (provider/registry/repository/upstream_url) describing WHERE a package is hosted, not a package-to-source-commit binding -- it does not advance the provenance backbone epic #5455 is building, and no graph consumer exists or is planned. Revisit only if a future read surface needs registry-hosting feed topology rather than package-to-source binding. (round-2 re-verify 2026-07-21 confirmed zero real-consumer signal: `rg -n \"PackageRegistryRepositoryHostingFactKind\" go/internal/reducer go/internal/projector go/internal/query go/internal/storage/postgres go/internal/relationships -g '*.go'` excluding _test.go -> 0 matches; `rg -n \"\\\"package_registry.repository_hosting\\\"\"` same dirs -> 0 matches outside registry/collector/this ledger)"},

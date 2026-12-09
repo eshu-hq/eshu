@@ -51,6 +51,12 @@
         "null"
       ]
     },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "name_fingerprint": {
       "type": [
         "string",
@@ -78,8 +84,20 @@
         "null"
       ]
     },
+    "sanitized_summary": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "scope_id": {
       "type": "string"
+    },
+    "service_name": {
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "service_reference": {
       "type": [
@@ -100,6 +118,18 @@
       ]
     },
     "updated_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "vendor_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "vendor_name": {
       "type": [
         "string",
         "null"

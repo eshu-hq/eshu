@@ -379,6 +379,11 @@ type IncidentRoutingHandlers struct {
 	// canonical IncidentRoutingEvidence graph nodes and evidence relationships.
 	IncidentRoutingEvidenceWriter incident.IncidentRoutingEvidenceWriter
 
+	// IncidentReadModelProjector projects committed PagerDuty routing and
+	// incident facts into pagerduty_entities_current and incidents_current
+	// (#12235).
+	IncidentReadModelProjector incident.IncidentReadModelProjector
+
 	// AppliedPagerDutyServiceRoutingLoader loads applied PagerDuty service
 	// routing facts (provider service id + Terraform backend locator) for the
 	// incident-repository correlation domain. It must be non-nil alongside

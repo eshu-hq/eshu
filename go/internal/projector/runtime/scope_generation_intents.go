@@ -31,6 +31,7 @@ import (
 	taint "github.com/eshu-hq/eshu/go/internal/projector/code/taint/evidence"
 	containerimageidentity "github.com/eshu-hq/eshu/go/internal/projector/container/image/identity"
 	projectorcrossplanesatisfaction "github.com/eshu-hq/eshu/go/internal/projector/crossplane/satisfaction"
+	incidentcorrelation "github.com/eshu-hq/eshu/go/internal/projector/incident/correlation"
 	"github.com/eshu-hq/eshu/go/internal/projector/incident/routing"
 	projectorkubernetes "github.com/eshu-hq/eshu/go/internal/projector/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/projector/observability/coverage"
@@ -55,7 +56,7 @@ import (
 //
 // It builds one shared reducerIntentFactIndex over inputFacts and passes it to
 // every builder below instead of the raw slice (issue #4875): inputFacts is
-// immutable once a scope generation is claimed for projection, so all 52
+// immutable once a scope generation is claimed for projection, so all 54
 // builders can safely share the same read-only lookup. intent.NewFactLookup
 // builds that lookup in two O(N) passes, first counting facts per kind and then
 // filling exact-capacity position slices. Root builds it once so each builder
@@ -97,6 +98,9 @@ func appendScopeGenerationReducerIntents(
 		intents = append(intents, intent)
 	}
 	if intent, ok := routing.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
+		intents = append(intents, intent)
+	}
+	if intent, ok := incidentcorrelation.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}
 	if intent, ok := taint.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {

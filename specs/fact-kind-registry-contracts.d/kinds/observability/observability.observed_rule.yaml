@@ -6,8 +6,10 @@ read_surface: GET /api/v0/observability/coverage/correlations
 payload_schema: sdk/go/factschema/schema/observability.observed_rule.v1.schema.json
 payload_schema_registered: true
 producers:
+    - collector-grafana
     - collector-loki
     - collector-prometheus-mimir
 reducer_bindings:
+    - assets/assets_project
     - obscoverage/obscoverage_coverage_correlation_handler
-declaration: go/internal/facts/observability.go:158
+declaration: go/internal/facts/observability.go:175

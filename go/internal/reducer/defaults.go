@@ -578,6 +578,10 @@ type DefaultHandlers struct {
 	// CloudWatch, CloudWatch Logs, and X-Ray facts.
 	ObservabilityCoverageCorrelationWriter obscoverage.ObservabilityCoverageCorrelationWriter
 
+	// ObservabilityAssetsProjector projects committed observability.* facts
+	// into the indexed Postgres observability_assets_current read model (#12235).
+	ObservabilityAssetsProjector obscoverage.ObservabilityAssetsProjector
+
 	// SecurityGroupEndpointNodeWriter materializes the CIDR and managed
 	// prefix-list source endpoints of aws_security_group_rule facts into canonical
 	// CidrBlock and PrefixList graph nodes (issue #1135 PR2a). It must be non-nil

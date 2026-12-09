@@ -13,6 +13,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	incidentreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/incident/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -41,11 +42,19 @@ type IncidentRoutingEvidenceWriter interface {
 	RetractIncidentRoutingEvidence(ctx context.Context, scopeIDs []string, generationID, evidenceSource string) error
 }
 
+// IncidentReadModelProjector projects one scope generation's PagerDuty
+// incident_routing.* and incident.* facts into pagerduty_entities_current and
+// incidents_current (#12235). *incidentreadmodel.Projector implements it.
+type IncidentReadModelProjector interface {
+	Project(ctx context.Context, req incidentreadmodel.Request) (incidentreadmodel.Result, error)
+}
+
 // IncidentRoutingMaterializationHandler reduces one PagerDuty incident-routing
 // materialization intent into exact graph evidence rows.
 type IncidentRoutingMaterializationHandler struct {
 	Loader               IncidentRoutingEvidenceLoader
 	Writer               IncidentRoutingEvidenceWriter
+	ReadModelProjector   IncidentReadModelProjector
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
 	Instruments          *telemetry.Instruments
 }
@@ -82,6 +91,18 @@ func (h IncidentRoutingMaterializationHandler) Handle(
 	inputs, quarantined, err := buildIncidentRoutingEvidenceInputs(raw)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("decode incident routing evidence: %w", err)
+	}
+	if h.ReadModelProjector != nil {
+		rmResult, err := h.ReadModelProjector.Project(ctx, incidentreadmodel.Request{
+			ScopeID:           intent.ScopeID,
+			GenerationID:      intent.GenerationID,
+			ReconcileComplete: true,
+			Envelopes:         raw.Facts,
+		})
+		if err != nil {
+			return reducercontract.Result{}, fmt.Errorf("project incident read models: %w", err)
+		}
+		quarantined = append(quarantined, rmResult.Quarantined...)
 	}
 
 	extractStart := time.Now()

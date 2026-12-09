@@ -14,6 +14,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -111,15 +112,23 @@ type ObservabilityCoverageCorrelationWriter interface {
 	WriteObservabilityCoverageCorrelations(context.Context, ObservabilityCoverageCorrelationWrite) (ObservabilityCoverageCorrelationWriteResult, error)
 }
 
+// ObservabilityAssetsProjector projects one scope generation's observability.*
+// facts into observability_assets_current (#12235). *obsassets.Projector
+// implements it.
+type ObservabilityAssetsProjector interface {
+	Project(ctx context.Context, req obsassets.Request) (obsassets.Result, error)
+}
+
 // ObservabilityCoverageCorrelationHandler correlates which monitored
 // CloudResource nodes or observability metadata sources have coverage evidence
 // versus which are uncovered, emitting durable provenance-only reducer facts. It
 // writes no graph edges; the separate materialization domain projects exact AWS
 // COVERS edges after canonical node readiness.
 type ObservabilityCoverageCorrelationHandler struct {
-	FactLoader  factload.FactLoader
-	Writer      ObservabilityCoverageCorrelationWriter
-	Instruments *telemetry.Instruments
+	FactLoader      factload.FactLoader
+	Writer          ObservabilityCoverageCorrelationWriter
+	AssetsProjector ObservabilityAssetsProjector
+	Instruments     *telemetry.Instruments
 }
 
 // Handle executes one observability coverage correlation reducer intent. It
@@ -149,6 +158,18 @@ func (h ObservabilityCoverageCorrelationHandler) Handle(ctx context.Context, int
 		// partitionDecodeFailures did NOT quarantine) fails the whole intent so
 		// the durable queue triages it correctly.
 		return reducercontract.Result{}, err
+	}
+	if h.AssetsProjector != nil {
+		assetResult, err := h.AssetsProjector.Project(ctx, obsassets.Request{
+			ScopeID:           intent.ScopeID,
+			GenerationID:      intent.GenerationID,
+			ReconcileComplete: true,
+			Envelopes:         envelopes,
+		})
+		if err != nil {
+			return reducercontract.Result{}, fmt.Errorf("project observability assets read model: %w", err)
+		}
+		quarantined = append(quarantined, assetResult.Quarantined...)
 	}
 	// Per-fact isolation: a malformed aws_resource/aws_relationship fact (a
 	// missing required identity field) is quarantined as a visible input_invalid
@@ -252,6 +273,9 @@ func observabilityCoverageCorrelationFactKinds() []string {
 		facts.ObservabilityObservedLogSignalFactKind,
 		facts.ObservabilityObservedTraceSignalFactKind,
 		facts.ObservabilityCoverageWarningFactKind,
+		facts.ObservabilityContactPointFactKind,
+		facts.ObservabilityActiveAlertFactKind,
+		facts.ObservabilityServiceGraphEdgeFactKind,
 	}
 }
 

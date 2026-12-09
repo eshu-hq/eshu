@@ -301,6 +301,42 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertIn(pattern, CONTRACT.PR_PATHS)
         self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
+    def test_observability_assets_group_and_contract_entries(self) -> None:
+        self.assertEqual(
+            CONTRACT.PACKAGES["observability_assets"],
+            "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets",
+        )
+        self.assertEqual(
+            CONTRACT.DSNS["observability_assets"],
+            "ESHU_OBSERVABILITY_ASSETS_STORE_PROOF_DSN",
+        )
+        self.assertEqual(
+            CONTRACT.DATABASES["observability_assets"],
+            "eshu_observability_assets_scheduled",
+        )
+        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["observability_assets"], (1, 3))
+        pattern = "go/internal/storage/postgres/observabilityassets/*.go"
+        self.assertIn(pattern, CONTRACT.PR_PATHS)
+        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+
+    def test_pagerduty_entities_group_and_contract_entries(self) -> None:
+        self.assertEqual(
+            CONTRACT.PACKAGES["pagerduty_entities"],
+            "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities",
+        )
+        self.assertEqual(
+            CONTRACT.DSNS["pagerduty_entities"],
+            "ESHU_PAGERDUTY_ENTITIES_STORE_PROOF_DSN",
+        )
+        self.assertEqual(
+            CONTRACT.DATABASES["pagerduty_entities"],
+            "eshu_pagerduty_entities_scheduled",
+        )
+        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["pagerduty_entities"], (1, 2))
+        pattern = "go/internal/storage/postgres/pagerdutyentities/*.go"
+        self.assertIn(pattern, CONTRACT.PR_PATHS)
+        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+
     def test_ssmhost_group_and_contract_entries(self) -> None:
         self.assertEqual(
             CONTRACT.PACKAGES["ssmhost"],

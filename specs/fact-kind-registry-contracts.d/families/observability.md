@@ -3,7 +3,7 @@
 # Fact family: observability
 
 - Canonical fact owner: `eshu-hq/eshu`
-- Fact definitions: `go/internal/facts` (declared at go/internal/facts/observability.go:131)
+- Fact definitions: `go/internal/facts` (declared at go/internal/facts/observability.go:146)
 - Reducer domain: `observability_coverage_correlation`
 - Read surface: `GET /api/v0/observability/coverage/correlations`
 
@@ -11,31 +11,34 @@
 
 | Producer | Repository | Path | Planned repository | Authority | Emitted kinds |
 | --- | --- | --- | --- | --- | --- |
-| `collector-grafana` | `eshu-hq/eshu-collector-grafana` | `.` | `` | `core_issued_grant` | `observability.observed_dashboard` |
-| `collector-loki` | `eshu-hq/eshu-collector-loki` | `.` | `` | `core_issued_grant` | `observability.coverage_warning, observability.observed_log_signal, observability.observed_rule, observability.source_instance` |
-| `collector-prometheus-mimir` | `eshu-hq/eshu-collector-prometheus-mimir` | `.` | `` | `core_issued_grant` | `observability.coverage_warning, observability.observed_rule, observability.observed_target, observability.source_instance` |
-| `collector-tempo` | `eshu-hq/eshu-collector-tempo` | `.` | `` | `core_issued_grant` | `observability.coverage_warning, observability.observed_trace_signal, observability.source_instance` |
+| `collector-grafana` | `eshu-hq/eshu-collector-grafana` | `.` | `` | `core_issued_grant` | `observability.active_alert, observability.contact_point, observability.observed_dashboard, observability.observed_rule, observability.source_instance` |
+| `collector-loki` | `eshu-hq/eshu-collector-loki` | `.` | `` | `core_issued_grant` | `observability.active_alert, observability.coverage_warning, observability.observed_log_signal, observability.observed_rule, observability.source_instance` |
+| `collector-prometheus-mimir` | `eshu-hq/eshu-collector-prometheus-mimir` | `.` | `` | `core_issued_grant` | `observability.active_alert, observability.coverage_warning, observability.observed_rule, observability.observed_target, observability.service_graph_edge, observability.source_instance` |
+| `collector-tempo` | `eshu-hq/eshu-collector-tempo` | `.` | `` | `core_issued_grant` | `observability.coverage_warning, observability.observed_trace_signal, observability.service_graph_edge, observability.source_instance` |
 | `git-core` | `eshu-hq/eshu` | `go/internal/collector/repo` | `` | `core_owned` | `observability.applied_resource, observability.applied_sync_state, observability.declared_alert_rule, observability.declared_dashboard, observability.declared_datasource, observability.declared_folder, observability.declared_log_route, observability.declared_metric_route, observability.declared_metric_rule, observability.declared_scrape_config, observability.declared_trace_route` |
 
 ## Kinds
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `observability.applied_resource` | `git-core` | `obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.applied_resource.v1.schema.json` |
-| `observability.applied_sync_state` | `git-core` | `obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.applied_sync_state.v1.schema.json` |
-| `observability.coverage_warning` | `collector-loki, collector-prometheus-mimir, collector-tempo` | `obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.coverage_warning.v1.schema.json` |
-| `observability.declared_alert_rule` | `git-core` | `obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.declared_alert_rule.v1.schema.json` |
-| `observability.declared_dashboard` | `git-core` | `obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.declared_dashboard.v1.schema.json` |
-| `observability.declared_datasource` | `git-core` | `obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.declared_datasource.v1.schema.json` |
-| `observability.declared_folder` | `git-core` | `obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.declared_folder.v1.schema.json` |
-| `observability.declared_log_route` | `git-core` | `obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.declared_log_route.v1.schema.json` |
-| `observability.declared_metric_route` | `git-core` | `obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.declared_metric_route.v1.schema.json` |
-| `observability.declared_metric_rule` | `git-core` | `obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.declared_metric_rule.v1.schema.json` |
-| `observability.declared_scrape_config` | `git-core` | `obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.declared_scrape_config.v1.schema.json` |
-| `observability.declared_trace_route` | `git-core` | `obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.declared_trace_route.v1.schema.json` |
-| `observability.observed_dashboard` | `collector-grafana` | `obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.observed_dashboard.v1.schema.json` |
-| `observability.observed_log_signal` | `collector-loki` | `obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.observed_log_signal.v1.schema.json` |
-| `observability.observed_rule` | `collector-loki, collector-prometheus-mimir` | `obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.observed_rule.v1.schema.json` |
-| `observability.observed_target` | `collector-prometheus-mimir` | `obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.observed_target.v1.schema.json` |
-| `observability.observed_trace_signal` | `collector-tempo` | `obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.observed_trace_signal.v1.schema.json` |
-| `observability.source_instance` | `collector-loki, collector-prometheus-mimir, collector-tempo` | `obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.source_instance.v1.schema.json` |
+| `observability.active_alert` | `collector-grafana, collector-loki, collector-prometheus-mimir` | `assets/assets_project` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.active_alert.v1.schema.json` |
+| `observability.applied_resource` | `git-core` | `assets/assets_project, obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.applied_resource.v1.schema.json` |
+| `observability.applied_sync_state` | `git-core` | `assets/assets_project, obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.applied_sync_state.v1.schema.json` |
+| `observability.contact_point` | `collector-grafana` | `assets/assets_project` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.contact_point.v1.schema.json` |
+| `observability.coverage_warning` | `collector-loki, collector-prometheus-mimir, collector-tempo` | `assets/assets_project, obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.coverage_warning.v1.schema.json` |
+| `observability.declared_alert_rule` | `git-core` | `assets/assets_project, obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.declared_alert_rule.v1.schema.json` |
+| `observability.declared_dashboard` | `git-core` | `assets/assets_project, obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.declared_dashboard.v1.schema.json` |
+| `observability.declared_datasource` | `git-core` | `assets/assets_project, obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.declared_datasource.v1.schema.json` |
+| `observability.declared_folder` | `git-core` | `assets/assets_project, obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.declared_folder.v1.schema.json` |
+| `observability.declared_log_route` | `git-core` | `assets/assets_project, obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.declared_log_route.v1.schema.json` |
+| `observability.declared_metric_route` | `git-core` | `assets/assets_project, obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.declared_metric_route.v1.schema.json` |
+| `observability.declared_metric_rule` | `git-core` | `assets/assets_project, obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.declared_metric_rule.v1.schema.json` |
+| `observability.declared_scrape_config` | `git-core` | `assets/assets_project, obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.declared_scrape_config.v1.schema.json` |
+| `observability.declared_trace_route` | `git-core` | `assets/assets_project, obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.declared_trace_route.v1.schema.json` |
+| `observability.observed_dashboard` | `collector-grafana` | `assets/assets_project, obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.observed_dashboard.v1.schema.json` |
+| `observability.observed_log_signal` | `collector-loki` | `assets/assets_project, obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.observed_log_signal.v1.schema.json` |
+| `observability.observed_rule` | `collector-grafana, collector-loki, collector-prometheus-mimir` | `assets/assets_project, obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.observed_rule.v1.schema.json` |
+| `observability.observed_target` | `collector-prometheus-mimir` | `assets/assets_project, obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.observed_target.v1.schema.json` |
+| `observability.observed_trace_signal` | `collector-tempo` | `assets/assets_project, obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.observed_trace_signal.v1.schema.json` |
+| `observability.service_graph_edge` | `collector-prometheus-mimir, collector-tempo` | `assets/assets_project` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.service_graph_edge.v1.schema.json` |
+| `observability.source_instance` | `collector-grafana, collector-loki, collector-prometheus-mimir, collector-tempo` | `assets/assets_project, obscoverage/obscoverage_coverage_correlation_handler` | `GET /api/v0/observability/coverage/correlations` | `sdk/go/factschema/schema/observability.source_instance.v1.schema.json` |

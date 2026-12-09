@@ -10,10 +10,12 @@ admission_hook: facts.ValidateSchemaVersion
 read_surface: GET /api/v0/observability/coverage/correlations
 truth_profile: provider_gated
 provider_key_independent: false
-declaration: go/internal/facts/observability.go:131
+declaration: go/internal/facts/observability.go:146
 kinds:
+    - observability.active_alert
     - observability.applied_resource
     - observability.applied_sync_state
+    - observability.contact_point
     - observability.coverage_warning
     - observability.declared_alert_rule
     - observability.declared_dashboard
@@ -29,6 +31,7 @@ kinds:
     - observability.observed_rule
     - observability.observed_target
     - observability.observed_trace_signal
+    - observability.service_graph_edge
     - observability.source_instance
 producers:
     - id: collector-grafana
@@ -36,12 +39,17 @@ producers:
       path: .
       authority_mode: core_issued_grant
       kinds:
+        - observability.active_alert
+        - observability.contact_point
         - observability.observed_dashboard
+        - observability.observed_rule
+        - observability.source_instance
     - id: collector-loki
       repository: eshu-hq/eshu-collector-loki
       path: .
       authority_mode: core_issued_grant
       kinds:
+        - observability.active_alert
         - observability.coverage_warning
         - observability.observed_log_signal
         - observability.observed_rule
@@ -51,9 +59,11 @@ producers:
       path: .
       authority_mode: core_issued_grant
       kinds:
+        - observability.active_alert
         - observability.coverage_warning
         - observability.observed_rule
         - observability.observed_target
+        - observability.service_graph_edge
         - observability.source_instance
     - id: collector-tempo
       repository: eshu-hq/eshu-collector-tempo
@@ -62,6 +72,7 @@ producers:
       kinds:
         - observability.coverage_warning
         - observability.observed_trace_signal
+        - observability.service_graph_edge
         - observability.source_instance
     - id: git-core
       repository: eshu-hq/eshu

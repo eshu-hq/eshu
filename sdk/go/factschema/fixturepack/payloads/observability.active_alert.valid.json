@@ -1,0 +1,24 @@
+{
+  "source_instance_id": "mimir:prod",
+  "alert_uid": "alert-fp-abc123",
+  "provider": "mimir",
+  "fingerprint": "abc123def456",
+  "rule_uid": "rule-high-error-rate",
+  "rule_name": "CheckoutHighErrorRate",
+  "group_name": "checkout-slo",
+  "state": "firing",
+  "severity": "critical",
+  "labels": {
+    "service": "checkout",
+    "severity": "critical"
+  },
+  "annotations": {
+    "summary": "Checkout 5xx rate exceeds 5%",
+    "runbook_url": "https://runbooks.internal/checkout-5xx"
+  },
+  "active_at": "2026-12-09T11:55:00Z",
+  "updated_at": "2026-12-09T12:10:00Z",
+  "sanitized_generator_url": "https://mimir.internal/graph",
+  "value": "0.082",
+  "observed_at": "2026-12-09T12:15:00Z"
+}

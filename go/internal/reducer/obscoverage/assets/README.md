@@ -1,0 +1,53 @@
+# Observability assets read-model projector
+
+## Purpose
+
+Projects committed `observability.*` fact generations into the indexed Postgres
+`observability_assets_current` table (dashboards, folders, datasources, alert
+and recording rules, contact points, active alerts, scrape targets, log streams,
+traced services, service-graph edges, and declared/applied observability
+resources) for fleet search.
+
+## Ownership boundary
+
+Owns typed decoding, per-fact `input_invalid` quarantine isolation, allowlisted
+row construction, completeness gating on coverage warnings, and projection
+telemetry. Transactional Postgres persistence belongs to
+`internal/storage/postgres/observabilityassets`; coverage correlation belongs to
+the parent `internal/reducer/obscoverage` package.
+
+## Exported surface
+
+- `Projector`, `NewProjector`, `Projector.Project`
+- `Writer`, `Request`, `Result`
+- `FactKinds` — ordered observability fact kinds loaded for projection
+- `ObservabilityAssetsProjectBinding` — `contract.Bind` registry binding
+
+See `doc.go` for the full contract.
+
+## Dependencies
+
+Depends on `internal/facts`, `internal/reducer/factdecode`,
+`internal/reducer/schemadecode`, `internal/storage/postgres/observabilityassets`,
+and `internal/telemetry`.
+
+## Telemetry
+
+Emits `eshu_dp_observability_assets_rows_total{outcome}` (`projected`,
+`stale_skipped`, `deleted`, `pruned`, `quarantined`) and structured INFO log
+`observability assets projection completed`. Quarantined facts are returned for
+caller recording via `factdecode.RecordQuarantinedFacts`.
+
+## Gotchas / invariants
+
+- Every observability fact is decoded through `schemadecode.DecodeObservability*`;
+  raw payload map lookups are forbidden.
+- A blocking coverage warning (`outcome=partial`) or any quarantined fact marks
+  the projection incomplete so prior rows are never pruned on partial input.
+- No raw log bodies, trace spans, datasource credentials, or webhook secrets are
+  projected.
+
+## Related docs
+
+- [Observability coverage reducer](../README.md)
+- [Observability assets Postgres store](../../../storage/postgres/observabilityassets/README.md)

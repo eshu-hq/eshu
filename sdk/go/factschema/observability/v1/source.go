@@ -120,6 +120,21 @@ type SourceInstance struct {
 
 	// ServiceRef is a declared service reference; second target-service-ref candidate. Optional.
 	ServiceRef *string `json:"service_ref,omitempty"`
+
+	// Name is the plaintext source instance or datasource display name. Optional.
+	Name *string `json:"name,omitempty"`
+
+	// DatasourceType is the datasource or backend plugin type (for example "prometheus", "loki", "tempo"). Optional.
+	DatasourceType *string `json:"datasource_type,omitempty"`
+
+	// SanitizedURL is the sanitized non-credential endpoint URL (never carries auth headers or credentials). Optional.
+	SanitizedURL *string `json:"sanitized_url,omitempty"`
+
+	// IsDefault reports whether this datasource/source is configured as the default. Optional.
+	IsDefault *bool `json:"is_default,omitempty"`
+
+	// Access is the datasource access mode (for example "proxy" or "direct"). Optional.
+	Access *string `json:"access,omitempty"`
 }
 
 // CoverageWarning is the schema-version-1 typed payload for the 'observability.coverage_warning' fact

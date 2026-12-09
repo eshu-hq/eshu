@@ -1,0 +1,54 @@
+# Incident and PagerDuty read-model projector
+
+## Purpose
+
+Projects committed PagerDuty `incident_routing.*` and `incident.*` generations
+into `pagerduty_entities_current` (services, business services, integrations,
+escalation policies, on-call schedules, teams, service dependencies) and
+`incidents_current` (incidents and correlated triggering alert summaries).
+
+## Ownership boundary
+
+Owns typed decoding, per-fact `input_invalid` quarantine isolation, allowlisted
+row construction, alert-to-incident correlation within a generation,
+completeness gating on coverage warnings, and projection telemetry.
+Transactional Postgres persistence belongs to
+`internal/storage/postgres/pagerdutyentities`; graph routing evidence belongs
+to `internal/reducer/incident`.
+
+## Exported surface
+
+- `Projector`, `NewProjector`, `Projector.Project`
+- `Writer`, `Request`, `Result`
+- `IncidentRoutingReadModelBinding`, `IncidentContextReadModelBinding` —
+  `contract.Bind` registry bindings
+
+See `doc.go` for the full contract.
+
+## Dependencies
+
+Depends on `internal/facts`, `internal/facts/incident`,
+`internal/reducer/factdecode`, `internal/reducer/schemadecode`,
+`internal/storage/postgres/pagerdutyentities`, and `internal/telemetry`.
+
+## Telemetry
+
+Emits `eshu_dp_pagerduty_entities_rows_total{outcome}` and
+`eshu_dp_incidents_current_rows_total{outcome}` (`projected`, `stale_skipped`,
+`deleted`, `pruned`, `quarantined`) plus structured INFO log
+`incident read model projection completed`.
+
+## Gotchas / invariants
+
+- Activates `incident_routing.observed_pagerduty_integration` and consumes all
+  four Wave 0A PagerDuty/incident kinds through `schemadecode.Decode*`.
+- A partial `incident_routing.coverage_warning` or any quarantined fact blocks
+  complete-generation pruning so existing rows are never dropped on partial
+  input.
+- Never stores `integration_key`, `routing_key`, webhook secrets, or personal
+  contact methods.
+
+## Related docs
+
+- [Incident reducer](../README.md)
+- [PagerDuty entities Postgres store](../../../storage/postgres/pagerdutyentities/README.md)

@@ -1,0 +1,30 @@
+{
+  "source_instance_id": "grafana:prod",
+  "contact_point_uid": "cp-pagerduty-payments",
+  "provider": "grafana",
+  "name": "Payments PagerDuty",
+  "integration_type": "pagerduty",
+  "target_identifier": "payments-oncall-service",
+  "route_matchers": {
+    "severity": "critical",
+    "team": "payments"
+  },
+  "routes": [
+    {
+      "matchers": [
+        "team=payments",
+        "severity=~critical|high"
+      ],
+      "group_by": [
+        "alertname",
+        "service"
+      ],
+      "continue": true,
+      "receiver": "Payments PagerDuty"
+    }
+  ],
+  "is_default": false,
+  "disable_resolve_message": false,
+  "updated_at": "2026-12-09T12:00:00Z",
+  "observed_at": "2026-12-09T12:15:00Z"
+}

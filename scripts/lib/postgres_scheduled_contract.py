@@ -31,6 +31,8 @@ PACKAGES = {
     "deploy_config": "github.com/eshu-hq/eshu/go/internal/storage/postgres/deploy/config",
     "ssmhost": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost",
     "kubernetes_objects": "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes",
+    "observability_assets": "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets",
+    "pagerduty_entities": "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities",
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
@@ -67,6 +69,8 @@ DSNS = {
     "deploy_config": "ESHU_POSTGRES_TEST_DSN",
     "ssmhost": "ESHU_SSM_HOST_STORE_PROOF_DSN",
     "kubernetes_objects": "ESHU_KUBERNETES_LIVE_OBJECTS_STORE_PROOF_DSN",
+    "observability_assets": "ESHU_OBSERVABILITY_ASSETS_STORE_PROOF_DSN",
+    "pagerduty_entities": "ESHU_PAGERDUTY_ENTITIES_STORE_PROOF_DSN",
 }
 
 DATABASES = {
@@ -96,6 +100,8 @@ DATABASES = {
     "deploy_config": "eshu_deploy_config_scheduled",
     "ssmhost": "eshu_ssmhost_scheduled",
     "kubernetes_objects": "eshu_kubernetes_objects_scheduled",
+    "observability_assets": "eshu_observability_assets_scheduled",
+    "pagerduty_entities": "eshu_pagerduty_entities_scheduled",
 }
 
 ADMIN_ENVS = {
@@ -155,6 +161,8 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "deploy_config": (1, 2),
     "ssmhost": (1, 1),
     "kubernetes_objects": (1, 7),
+    "observability_assets": (1, 3),
+    "pagerduty_entities": (1, 2),
 }
 
 EXPECTED_POSTGRES_SERVICE = [
@@ -263,6 +271,8 @@ PR_PATHS = {
     "go/internal/storage/postgres/inventory_tfstate_origins_live_helpers_test.go",
     "go/internal/storage/postgres/kubernetes/*.go",
     "go/internal/storage/postgres/multi_cloud_runtime_drift_evidence_sql.go",
+    "go/internal/storage/postgres/observabilityassets/*.go",
+    "go/internal/storage/postgres/pagerdutyentities/*.go",
     "go/internal/storage/postgres/projector_queue_supersession_live_test.go",
     "go/internal/storage/postgres/queue_observer_test.go",
     "go/internal/storage/postgres/reducer_queue_cross_scope_readiness_gate_coverage_test.go",

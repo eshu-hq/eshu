@@ -25,9 +25,10 @@ func appendSupplyChainCorrelationAdditiveDomains(definitions []DomainDefinition,
 	if handlers.FactLoader != nil && handlers.ObservabilityCoverageCorrelationWriter != nil {
 		observability := observabilityCoverageCorrelationDomainDefinition()
 		observability.Handler = obscoverage.ObservabilityCoverageCorrelationHandler{
-			FactLoader:  handlers.FactLoader,
-			Writer:      handlers.ObservabilityCoverageCorrelationWriter,
-			Instruments: handlers.Instruments,
+			FactLoader:      handlers.FactLoader,
+			Writer:          handlers.ObservabilityCoverageCorrelationWriter,
+			AssetsProjector: handlers.ObservabilityAssetsProjector,
+			Instruments:     handlers.Instruments,
 		}
 		definitions = append(definitions, observability)
 	}

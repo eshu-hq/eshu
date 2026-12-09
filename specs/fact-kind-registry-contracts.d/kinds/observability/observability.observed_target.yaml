@@ -8,5 +8,6 @@ payload_schema_registered: true
 producers:
     - collector-prometheus-mimir
 reducer_bindings:
+    - assets/assets_project
     - obscoverage/obscoverage_coverage_correlation_handler
-declaration: go/internal/facts/observability.go:159
+declaration: go/internal/facts/observability.go:176

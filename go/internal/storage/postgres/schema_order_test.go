@@ -282,6 +282,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// and add the repository_content_coverage_summaries per-repository rollup.
 	"content_file_secret_lines_arn_exclusion",
 	"repository_content_coverage_summaries",
+	// Migration 474 (#12235) adds observability_assets_current,
+	// pagerduty_entities_current, and incidents_current read models.
+	"observability_pagerduty_read_models",
 }
 
 var orderedBootstrapDefinitionNames = append(

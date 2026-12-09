@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package pagerdutyentities
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+)
+
+const upsertBatchSize = 500
+
+// ErrTransactionRequired reports a Store built over a non-transactional DB handle.
+var ErrTransactionRequired = errors.New("pagerduty entities store requires a transactional database")
+
+// Store persists PagerDuty entities and incidents into Postgres.
+type Store struct {
+	DB db.ExecQueryer
+}
+
+// NewStore builds a Store over database.
+func NewStore(database db.ExecQueryer) *Store {
+	return &Store{DB: database}
+}
+
+// ReplaceScopeGeneration applies one scope generation atomically across
+// pagerduty_entities_current and incidents_current under one per-scope lock.
+func (s *Store) ReplaceScopeGeneration(ctx context.Context, write GenerationWrite) (WriteResult, error) {
+	if s == nil || s.DB == nil {
+		return WriteResult{}, fmt.Errorf("pagerduty entities store database is required")
+	}
+	write.ScopeID = strings.TrimSpace(write.ScopeID)
+	write.GenerationID = strings.TrimSpace(write.GenerationID)
+	if write.ScopeID == "" || write.GenerationID == "" {
+		return WriteResult{}, fmt.Errorf("pagerduty entities write requires scope_id and generation_id")
+	}
+	entities, err := normalizeEntities(write.Entities)
+	if err != nil {
+		return WriteResult{}, err
+	}
+	incidents, err := normalizeIncidents(write.Incidents)
+	if err != nil {
+		return WriteResult{}, err
+	}
+	if err := validateDeletions(write.EntityDeletions, write.IncidentDeletions); err != nil {
+		return WriteResult{}, err
+	}
+	beginner, ok := s.DB.(db.Beginner)
+	if !ok {
+		return WriteResult{}, ErrTransactionRequired
+	}
+
+	txCtx := db.WithQuerySummary(ctx, "pagerduty_entities.replace_scope_generation")
+	tx, err := beginner.Begin(txCtx)
+	if err != nil {
+		return WriteResult{}, fmt.Errorf("begin pagerduty_entities_current transaction: %w", err)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+
+	if _, err := tx.ExecContext(txCtx, lockScopeSQL, write.ScopeID); err != nil {
+		return WriteResult{}, fmt.Errorf("lock pagerduty_entities_current scope: %w", err)
+	}
+	activeID, err := activeGeneration(txCtx, tx, write.ScopeID)
+	if err != nil {
+		return WriteResult{}, err
+	}
+	if activeID != "" && activeID != write.GenerationID {
+		return WriteResult{
+			Superseded:            true,
+			PruneStatus:           PruneStatusSuperseded,
+			EntitiesStaleSkipped:  int64(len(entities)),
+			IncidentsStaleSkipped: int64(len(incidents)),
+		}, nil
+	}
+
+	result := WriteResult{PruneStatus: PruneStatusNotComplete}
+	for start := 0; start < len(entities); start += upsertBatchSize {
+		end := min(start+upsertBatchSize, len(entities))
+		affected, err := execUpsertEntitiesBatch(txCtx, tx, write, entities[start:end])
+		if err != nil {
+			return WriteResult{}, err
+		}
+		result.EntitiesUpserted += affected
+	}
+	result.EntitiesStaleSkipped = int64(len(entities)) - result.EntitiesUpserted
+
+	for start := 0; start < len(incidents); start += upsertBatchSize {
+		end := min(start+upsertBatchSize, len(incidents))
+		affected, err := execUpsertIncidentsBatch(txCtx, tx, write, incidents[start:end])
+		if err != nil {
+			return WriteResult{}, err
+		}
+		result.IncidentsUpserted += affected
+	}
+	result.IncidentsStaleSkipped = int64(len(incidents)) - result.IncidentsUpserted
+
+	if len(write.EntityDeletions) > 0 {
+		deleted, err := execEntityDeletions(txCtx, tx, write.ScopeID, write.EntityDeletions)
+		if err != nil {
+			return WriteResult{}, err
+		}
+		result.EntitiesDeleted = deleted
+	}
+	if len(write.IncidentDeletions) > 0 {
+		deleted, err := execIncidentDeletions(txCtx, tx, write.ScopeID, write.IncidentDeletions)
+		if err != nil {
+			return WriteResult{}, err
+		}
+		result.IncidentsDeleted = deleted
+	}
+
+	if write.Complete {
+		ePruned, iPruned, status, source, err := execPrune(txCtx, tx, write, entities, incidents, activeID == write.GenerationID)
+		if err != nil {
+			return WriteResult{}, err
+		}
+		result.EntitiesPruned = ePruned
+		result.IncidentsPruned = iPruned
+		result.PruneStatus = status
+		result.PruneFenceSource = source
+	}
+
+	if err := tx.Commit(); err != nil {
+		return WriteResult{}, fmt.Errorf("commit pagerduty_entities_current transaction: %w", err)
+	}
+	committed = true
+	return result, nil
+}
+
+type entityKey struct {
+	kind string
+	id   string
+}
+
+type incidentKey struct {
+	provider string
+	id       string
+}
+
+func normalizeEntities(entities []Entity) ([]Entity, error) {
+	if len(entities) == 0 {
+		return nil, nil
+	}
+	byKey := make(map[entityKey]Entity, len(entities))
+	for _, e := range entities {
+		e.EntityKind = strings.TrimSpace(e.EntityKind)
+		e.EntityID = strings.TrimSpace(e.EntityID)
+		if e.EntityKind == "" || e.EntityID == "" {
+			return nil, fmt.Errorf("pagerduty entity requires entity_kind and entity_id")
+		}
+		if e.Provider == "" {
+			e.Provider = "pagerduty"
+		}
+		if e.ObservedAt.IsZero() {
+			return nil, fmt.Errorf("pagerduty entity %s/%s requires observed_at", e.EntityKind, e.EntityID)
+		}
+		k := entityKey{kind: e.EntityKind, id: e.EntityID}
+		if existing, ok := byKey[k]; ok && !newerThan(e.FencingToken, e.ObservedAt, existing.FencingToken, existing.ObservedAt) {
+			continue
+		}
+		byKey[k] = e
+	}
+	keys := make([]entityKey, 0, len(byKey))
+	for k := range byKey {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].kind != keys[j].kind {
+			return keys[i].kind < keys[j].kind
+		}
+		return keys[i].id < keys[j].id
+	})
+	ordered := make([]Entity, 0, len(keys))
+	for _, k := range keys {
+		ordered = append(ordered, byKey[k])
+	}
+	return ordered, nil
+}
+
+func normalizeIncidents(incidents []Incident) ([]Incident, error) {
+	if len(incidents) == 0 {
+		return nil, nil
+	}
+	byKey := make(map[incidentKey]Incident, len(incidents))
+	for _, inc := range incidents {
+		inc.Provider = strings.TrimSpace(inc.Provider)
+		inc.IncidentID = strings.TrimSpace(inc.IncidentID)
+		if inc.Provider == "" || inc.IncidentID == "" {
+			return nil, fmt.Errorf("incident requires provider and incident_id")
+		}
+		if inc.ObservedAt.IsZero() {
+			return nil, fmt.Errorf("incident %s/%s requires observed_at", inc.Provider, inc.IncidentID)
+		}
+		k := incidentKey{provider: inc.Provider, id: inc.IncidentID}
+		if existing, ok := byKey[k]; ok && !newerThan(inc.FencingToken, inc.ObservedAt, existing.FencingToken, existing.ObservedAt) {
+			continue
+		}
+		byKey[k] = inc
+	}
+	keys := make([]incidentKey, 0, len(byKey))
+	for k := range byKey {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].provider != keys[j].provider {
+			return keys[i].provider < keys[j].provider
+		}
+		return keys[i].id < keys[j].id
+	})
+	ordered := make([]Incident, 0, len(keys))
+	for _, k := range keys {
+		ordered = append(ordered, byKey[k])
+	}
+	return ordered, nil
+}
+
+func newerThan(token int64, observed time.Time, otherToken int64, otherObserved time.Time) bool {
+	if token != otherToken {
+		return token > otherToken
+	}
+	return !observed.Before(otherObserved)
+}
+
+func validateDeletions(entityDels []EntityDeletion, incidentDels []IncidentDeletion) error {
+	for _, d := range entityDels {
+		if strings.TrimSpace(d.EntityKind) == "" || strings.TrimSpace(d.EntityID) == "" {
+			return fmt.Errorf("pagerduty entity deletion requires entity_kind and entity_id")
+		}
+		if d.ObservedAt.IsZero() {
+			return fmt.Errorf("pagerduty entity deletion %s/%s requires observed_at", d.EntityKind, d.EntityID)
+		}
+	}
+	for _, d := range incidentDels {
+		if strings.TrimSpace(d.Provider) == "" || strings.TrimSpace(d.IncidentID) == "" {
+			return fmt.Errorf("incident deletion requires provider and incident_id")
+		}
+		if d.ObservedAt.IsZero() {
+			return fmt.Errorf("incident deletion %s/%s requires observed_at", d.Provider, d.IncidentID)
+		}
+	}
+	return nil
+}

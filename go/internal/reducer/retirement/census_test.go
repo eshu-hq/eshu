@@ -561,3 +561,27 @@ func TestCensusClassifiesKubernetesLiveObjectsCurrent(t *testing.T) {
 		t.Fatalf("reason %q does not cite migration 466", entry.Reason)
 	}
 }
+
+func TestCensusClassifiesObservabilityPagerDutyReadModels(t *testing.T) {
+	t.Parallel()
+
+	for _, table := range []string{
+		"observability_assets_current",
+		"pagerduty_entities_current",
+		"incidents_current",
+	} {
+		entry, ok := RetireTableDispositionFor(table)
+		if !ok {
+			t.Fatalf("%s missing from RetireTableDispositions", table)
+		}
+		if entry.Disposition != "3" || len(entry.RemoveSteps) != 1 || entry.RemoveSteps[0] != "3" {
+			t.Fatalf("%s disposition = %q steps = %v, want 3 / [3]", table, entry.Disposition, entry.RemoveSteps)
+		}
+		if len(entry.KeyColumns) != 1 || entry.KeyColumns[0] != "scope_id" {
+			t.Fatalf("%s key columns = %v, want [scope_id]", table, entry.KeyColumns)
+		}
+		if !strings.Contains(entry.Reason, "474_observability_pagerduty_read_models.sql") {
+			t.Fatalf("%s reason %q does not cite migration 474", table, entry.Reason)
+		}
+	}
+}

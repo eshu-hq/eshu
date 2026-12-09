@@ -3,7 +3,7 @@
 # Fact family: incident_context
 
 - Canonical fact owner: `eshu-hq/eshu`
-- Fact definitions: `go/internal/facts/incident` (declared at go/internal/facts/incident/context.go:58)
+- Fact definitions: `go/internal/facts/incident` (declared at go/internal/facts/incident/context.go:63)
 - Reducer domain: `incident_repository_correlation`
 - Read surface: `GET /api/v0/incidents/{incident_id}/context`
 
@@ -11,12 +11,13 @@
 
 | Producer | Repository | Path | Planned repository | Authority | Emitted kinds |
 | --- | --- | --- | --- | --- | --- |
-| `collector-pagerduty` | `eshu-hq/eshu-collector-pagerduty` | `.` | `` | `core_issued_grant` | `change.record, incident.lifecycle_event, incident.record` |
+| `collector-pagerduty` | `eshu-hq/eshu-collector-pagerduty` | `.` | `` | `core_issued_grant` | `change.record, incident.alert, incident.lifecycle_event, incident.record` |
 
 ## Kinds
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
 | `change.record` | `collector-pagerduty` | `none (read_only)` | `GET /api/v0/incidents/{incident_id}/context` | `sdk/go/factschema/schema/change.record.v1.schema.json` |
+| `incident.alert` | `collector-pagerduty` | `readmodel/readmodel_project_context` | `GET /api/v0/incidents/{incident_id}/context` | `sdk/go/factschema/schema/incident.alert.v1.schema.json` |
 | `incident.lifecycle_event` | `collector-pagerduty` | `none (read_only)` | `GET /api/v0/incidents/{incident_id}/context` | `sdk/go/factschema/schema/incident.lifecycle_event.v1.schema.json` |
-| `incident.record` | `collector-pagerduty` | `incident/incident_build_routing_evidence_inputs_context` | `GET /api/v0/incidents/{incident_id}/context` | `sdk/go/factschema/schema/incident.record.v1.schema.json` |
+| `incident.record` | `collector-pagerduty` | `incident/incident_build_routing_evidence_inputs_context, readmodel/readmodel_project_context` | `GET /api/v0/incidents/{incident_id}/context` | `sdk/go/factschema/schema/incident.record.v1.schema.json` |

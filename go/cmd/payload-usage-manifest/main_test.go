@@ -51,8 +51,8 @@ func TestRunGenerateAgainstRealRepoProducesNonTrivialManifest(t *testing.T) {
 	if err := json.Unmarshal(stdout.Bytes(), &manifest); err != nil {
 		t.Fatalf("generate output is not valid JSON: %v\noutput:\n%s", err, stdout.String())
 	}
-	if len(manifest.Kinds) != 160 {
-		t.Fatalf("len(Kinds) = %d, want 160 (146 prior + 1 wired cloud_security_finding kind via factschema_decode_securityfinding.go, #12405 + 13 wired kubernetes_live object kinds, #12230)", len(manifest.Kinds))
+	if len(manifest.Kinds) != 169 {
+		t.Fatalf("len(Kinds) = %d, want 169 (160 prior + 4 observability kinds + 5 incident/PagerDuty kinds, #12235)", len(manifest.Kinds))
 	}
 
 	var foundNonTrivial bool

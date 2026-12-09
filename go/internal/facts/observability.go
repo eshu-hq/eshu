@@ -64,6 +64,15 @@ const (
 	// ObservabilityCoverageWarningFactKind identifies source-local coverage,
 	// redaction, unsupported, stale, or permission-hidden warnings.
 	ObservabilityCoverageWarningFactKind = "observability.coverage_warning"
+	// ObservabilityContactPointFactKind identifies a live Grafana notification
+	// contact point and its routing policy matchers.
+	ObservabilityContactPointFactKind = "observability.contact_point"
+	// ObservabilityActiveAlertFactKind identifies a live firing, pending,
+	// alerting, or suppressed alert from Grafana, Prometheus/Mimir, or Loki.
+	ObservabilityActiveAlertFactKind = "observability.active_alert"
+	// ObservabilityServiceGraphEdgeFactKind identifies an observed runtime
+	// service-to-service call edge from Mimir or Tempo service graphs.
+	ObservabilityServiceGraphEdgeFactKind = "observability.service_graph_edge"
 
 	// ObservabilitySchemaVersionV1 is the first observability evidence schema.
 	ObservabilitySchemaVersionV1 = "1.0.0"
@@ -88,6 +97,9 @@ var observabilityFactKinds = []string{
 	ObservabilityObservedLogSignalFactKind,
 	ObservabilityObservedTraceSignalFactKind,
 	ObservabilityCoverageWarningFactKind,
+	ObservabilityContactPointFactKind,
+	ObservabilityActiveAlertFactKind,
+	ObservabilityServiceGraphEdgeFactKind,
 }
 
 var observabilitySchemaVersions = map[string]string{
@@ -109,6 +121,9 @@ var observabilitySchemaVersions = map[string]string{
 	ObservabilityObservedLogSignalFactKind:    ObservabilitySchemaVersionV1,
 	ObservabilityObservedTraceSignalFactKind:  ObservabilitySchemaVersionV1,
 	ObservabilityCoverageWarningFactKind:      ObservabilitySchemaVersionV1,
+	ObservabilityContactPointFactKind:         ObservabilitySchemaVersionV1,
+	ObservabilityActiveAlertFactKind:          ObservabilitySchemaVersionV1,
+	ObservabilityServiceGraphEdgeFactKind:     ObservabilitySchemaVersionV1,
 }
 
 // ObservabilityFactKinds returns the accepted observability source fact kinds in
@@ -141,8 +156,10 @@ var ObservabilityFamilyDeclaration = contract.Declare(contract.Family{
 	TruthProfile:           "provider_gated",
 	ProviderKeyIndependent: false,
 	Kinds: []contract.Kind{
+		{Kind: "observability.active_alert", PayloadSchema: "sdk/go/factschema/schema/observability.active_alert.v1.schema.json"},
 		{Kind: "observability.applied_resource", PayloadSchema: "sdk/go/factschema/schema/observability.applied_resource.v1.schema.json"},
 		{Kind: "observability.applied_sync_state", PayloadSchema: "sdk/go/factschema/schema/observability.applied_sync_state.v1.schema.json"},
+		{Kind: "observability.contact_point", PayloadSchema: "sdk/go/factschema/schema/observability.contact_point.v1.schema.json"},
 		{Kind: "observability.coverage_warning", PayloadSchema: "sdk/go/factschema/schema/observability.coverage_warning.v1.schema.json"},
 		{Kind: "observability.declared_alert_rule", PayloadSchema: "sdk/go/factschema/schema/observability.declared_alert_rule.v1.schema.json"},
 		{Kind: "observability.declared_dashboard", PayloadSchema: "sdk/go/factschema/schema/observability.declared_dashboard.v1.schema.json"},
@@ -158,13 +175,14 @@ var ObservabilityFamilyDeclaration = contract.Declare(contract.Family{
 		{Kind: "observability.observed_rule", PayloadSchema: "sdk/go/factschema/schema/observability.observed_rule.v1.schema.json"},
 		{Kind: "observability.observed_target", PayloadSchema: "sdk/go/factschema/schema/observability.observed_target.v1.schema.json"},
 		{Kind: "observability.observed_trace_signal", PayloadSchema: "sdk/go/factschema/schema/observability.observed_trace_signal.v1.schema.json"},
+		{Kind: "observability.service_graph_edge", PayloadSchema: "sdk/go/factschema/schema/observability.service_graph_edge.v1.schema.json"},
 		{Kind: "observability.source_instance", PayloadSchema: "sdk/go/factschema/schema/observability.source_instance.v1.schema.json"},
 	},
 	Producers: []contract.Producer{
-		{ID: "collector-grafana", Repository: "eshu-hq/eshu-collector-grafana", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"observability.observed_dashboard"}},
-		{ID: "collector-loki", Repository: "eshu-hq/eshu-collector-loki", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"observability.source_instance", "observability.observed_log_signal", "observability.observed_rule", "observability.coverage_warning"}},
-		{ID: "collector-prometheus-mimir", Repository: "eshu-hq/eshu-collector-prometheus-mimir", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"observability.coverage_warning", "observability.observed_rule", "observability.observed_target", "observability.source_instance"}},
-		{ID: "collector-tempo", Repository: "eshu-hq/eshu-collector-tempo", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"observability.coverage_warning", "observability.observed_trace_signal", "observability.source_instance"}},
+		{ID: "collector-grafana", Repository: "eshu-hq/eshu-collector-grafana", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"observability.active_alert", "observability.contact_point", "observability.observed_dashboard", "observability.observed_rule", "observability.source_instance"}},
+		{ID: "collector-loki", Repository: "eshu-hq/eshu-collector-loki", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"observability.active_alert", "observability.coverage_warning", "observability.observed_log_signal", "observability.observed_rule", "observability.source_instance"}},
+		{ID: "collector-prometheus-mimir", Repository: "eshu-hq/eshu-collector-prometheus-mimir", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"observability.active_alert", "observability.coverage_warning", "observability.observed_rule", "observability.observed_target", "observability.service_graph_edge", "observability.source_instance"}},
+		{ID: "collector-tempo", Repository: "eshu-hq/eshu-collector-tempo", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"observability.coverage_warning", "observability.observed_trace_signal", "observability.service_graph_edge", "observability.source_instance"}},
 		{ID: "git-core", Repository: "eshu-hq/eshu", Path: "go/internal/collector/repo", AuthorityMode: "core_owned", Kinds: []string{"observability.applied_resource", "observability.applied_sync_state", "observability.declared_alert_rule", "observability.declared_dashboard", "observability.declared_datasource", "observability.declared_folder", "observability.declared_log_route", "observability.declared_metric_route", "observability.declared_metric_rule", "observability.declared_scrape_config", "observability.declared_trace_route"}},
 	},
 })

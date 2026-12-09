@@ -45,6 +45,33 @@
         "null"
       ]
     },
+    "discovered_label_values": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
     "drift_candidate_reason": {
       "type": [
         "string",
@@ -63,9 +90,30 @@
         "null"
       ]
     },
+    "health": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "job": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "label_identity_fingerprint": {
       "type": [
         "string",
+        "null"
+      ]
+    },
+    "labels": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": [
+        "object",
         "null"
       ]
     },
@@ -145,6 +193,18 @@
       ]
     },
     "rule_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sanitized_scrape_url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "scrape_pool": {
       "type": [
         "string",
         "null"

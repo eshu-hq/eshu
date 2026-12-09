@@ -792,6 +792,9 @@ var migrationShippedChecksums = map[string]string{
 	// and add per-repository content coverage summary rollup table.
 	"472_content_file_secret_lines_arn_exclusion.sql": "6d542dbe729873dd759c088306724a02159b035beae1194234b291f0657da61f",
 	"473_repository_content_coverage_summaries.sql":   "75d79f4c3e274286c5e6abd1fece927077854e7a06170188d8777b228c1a245c",
+	// #12235: observability_assets_current, pagerduty_entities_current, and
+	// incidents_current read models with fleet search indexes.
+	"474_observability_pagerduty_read_models.sql": "60e735041e661579a26a5061a039753119b6b81211da281395e4fe49ffb7be87",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

@@ -6,8 +6,8 @@ for these kinds directly; it decodes through the parent `factschema` package's
 kind-keyed seam (for example `factschema.DecodeIncidentRecord`) and receives one
 of these structs, validated.
 
-- Go import path: `github.com/eshu-hq/eshu/sdk/go/factschema/incident/v1`
-- Module: `github.com/eshu-hq/eshu/sdk/go/factschema` (no `go/internal` imports)
+- Go import path: `github.com/eshu-hq/eshu-sdk/factschema/incident/v1`
+- Module: `github.com/eshu-hq/eshu-sdk/factschema` (no `go/internal` imports)
 
 ## First dotted family
 
@@ -21,17 +21,21 @@ the diff tooling parses the kind string for a separator.
 
 ## Purpose
 
-Eight incident fact kinds decode through this package:
+Twelve incident fact kinds decode through this package:
 
 | Fact kind | Struct | Decode function |
 | --- | --- | --- |
 | `incident.record` | `IncidentRecord` | `factschema.DecodeIncidentRecord` |
+| `incident.alert` | `IncidentAlert` | `factschema.DecodeIncidentAlert` |
 | `incident.lifecycle_event` | `LifecycleEvent` | `factschema.DecodeIncidentLifecycleEvent` |
 | `change.record` | `ChangeRecord` | `factschema.DecodeChangeRecord` |
 | `incident_routing.applied_pagerduty_resource` | `AppliedPagerDutyResource` | `factschema.DecodeIncidentRoutingAppliedPagerDutyResource` |
 | `incident_routing.applied_alert_route` | `AppliedAlertRoute` | `factschema.DecodeIncidentRoutingAppliedAlertRoute` |
 | `incident_routing.observed_pagerduty_service` | `ObservedPagerDutyService` | `factschema.DecodeIncidentRoutingObservedPagerDutyService` |
 | `incident_routing.observed_pagerduty_integration` | `ObservedPagerDutyIntegration` | `factschema.DecodeIncidentRoutingObservedPagerDutyIntegration` |
+| `incident_routing.observed_pagerduty_escalation_policy` | `ObservedPagerDutyEscalationPolicy` | `factschema.DecodeIncidentRoutingObservedPagerDutyEscalationPolicy` |
+| `incident_routing.observed_pagerduty_schedule` | `ObservedPagerDutySchedule` | `factschema.DecodeIncidentRoutingObservedPagerDutySchedule` |
+| `incident_routing.observed_pagerduty_service_dependency` | `ObservedPagerDutyServiceDependency` | `factschema.DecodeIncidentRoutingObservedPagerDutyServiceDependency` |
 | `incident_routing.coverage_warning` | `CoverageWarning` | `factschema.DecodeIncidentRoutingCoverageWarning` |
 
 ## Required vs optional
@@ -71,7 +75,7 @@ dropped field fails the build rather than silently breaking the SQL read.
 
 ## Ownership boundary
 
-This package owns the Go type definitions and JSON tags for these eight fact
+This package owns the Go type definitions and JSON tags for these twelve fact
 kinds' payloads. It does not own decode dispatch, schema-version routing, or
 required-field validation — that lives in the parent `factschema` package
 (`decode.go`, `decode_incident.go`). It does not own graph projection; the

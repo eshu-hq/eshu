@@ -49,7 +49,10 @@ func (s FactStore) LoadIncidentRoutingRawEvidence(
 	scopeID string,
 	generationID string,
 ) (incident.IncidentRoutingRawEvidence, error) {
-	factKinds := append([]string{factsincident.IncidentRecordFactKind}, factsincident.IncidentRoutingFactKinds()...)
+	factKinds := append(
+		[]string{factsincident.IncidentRecordFactKind, factsincident.IncidentAlertFactKind},
+		factsincident.IncidentRoutingFactKinds()...,
+	)
 	envelopes, err := s.ListFactsByKind(ctx, scopeID, generationID, factKinds)
 	if err != nil {
 		return incident.IncidentRoutingRawEvidence{}, err

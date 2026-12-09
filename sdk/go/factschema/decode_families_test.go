@@ -767,6 +767,27 @@ func decodeEnvelopeByKind(t *testing.T, env Envelope) error {
 	case FactKindObservabilitySourceInstance:
 		_, err := DecodeObservabilitySourceInstance(env)
 		return err
+	case FactKindObservabilityContactPoint:
+		_, err := DecodeObservabilityContactPoint(env)
+		return err
+	case FactKindObservabilityActiveAlert:
+		_, err := DecodeObservabilityActiveAlert(env)
+		return err
+	case FactKindObservabilityServiceGraphEdge:
+		_, err := DecodeObservabilityServiceGraphEdge(env)
+		return err
+	case FactKindIncidentRoutingObservedPagerDutyEscalationPolicy:
+		_, err := DecodeIncidentRoutingObservedPagerDutyEscalationPolicy(env)
+		return err
+	case FactKindIncidentRoutingObservedPagerDutySchedule:
+		_, err := DecodeIncidentRoutingObservedPagerDutySchedule(env)
+		return err
+	case FactKindIncidentRoutingObservedPagerDutyServiceDependency:
+		_, err := DecodeIncidentRoutingObservedPagerDutyServiceDependency(env)
+		return err
+	case FactKindIncidentAlert:
+		_, err := DecodeIncidentAlert(env)
+		return err
 	default:
 		t.Fatalf("decodeEnvelopeByKind: unhandled fact kind %q — add it to the switch", env.FactKind)
 		return nil
@@ -955,6 +976,13 @@ var allDecodedKinds = []string{
 	FactKindObservabilityObservedTraceSignal,
 	FactKindObservabilityCoverageWarning,
 	FactKindObservabilitySourceInstance,
+	FactKindObservabilityContactPoint,
+	FactKindObservabilityActiveAlert,
+	FactKindObservabilityServiceGraphEdge,
+	FactKindIncidentRoutingObservedPagerDutyEscalationPolicy,
+	FactKindIncidentRoutingObservedPagerDutySchedule,
+	FactKindIncidentRoutingObservedPagerDutyServiceDependency,
+	FactKindIncidentAlert,
 	FactKindDocumentationSource,
 	FactKindDocumentationDocument,
 	FactKindDocumentationSection,
@@ -1060,10 +1088,10 @@ func TestDecodeEachKind_PresentButEmptyRequiredFieldDecodes(t *testing.T) {
 				payload[field] = requiredFieldValue(t, typ, field, false)
 			}
 			err := decodeByKind(t, factKind, payload)
-			if factKind == FactKindCloudSecurityFinding {
-				// cloud_security_finding is a net-new strict v1 contract (no
-				// pre-typing raw-map consumers) that rejects blank required
-				// fields and invalid closed enums as input_invalid.
+			if isStrictNonEmptyRequiredKind(factKind) {
+				// Net-new strict v1 contracts (no pre-typing raw-map consumers)
+				// reject blank required fields and invalid closed enums as
+				// input_invalid.
 				var decodeErr *DecodeError
 				if !errors.As(err, &decodeErr) || decodeErr.Classification != ClassificationInputInvalid {
 					t.Fatalf("decode %s all-empty required payload: error = %v, want *DecodeError with ClassificationInputInvalid", factKind, err)
@@ -1074,6 +1102,22 @@ func TestDecodeEachKind_PresentButEmptyRequiredFieldDecodes(t *testing.T) {
 				t.Fatalf("decode %s all-empty required payload: error = %v, want nil (present-but-empty is valid)", factKind, err)
 			}
 		})
+	}
+}
+
+func isStrictNonEmptyRequiredKind(factKind string) bool {
+	switch factKind {
+	case FactKindCloudSecurityFinding,
+		FactKindObservabilityContactPoint,
+		FactKindObservabilityActiveAlert,
+		FactKindObservabilityServiceGraphEdge,
+		FactKindIncidentRoutingObservedPagerDutyEscalationPolicy,
+		FactKindIncidentRoutingObservedPagerDutySchedule,
+		FactKindIncidentRoutingObservedPagerDutyServiceDependency,
+		FactKindIncidentAlert:
+		return true
+	default:
+		return false
 	}
 }
 
@@ -1446,6 +1490,20 @@ func TestDecodeEachKind_UnsupportedMajorDeadLetters(t *testing.T) {
 				_, err = DecodeObservabilityCoverageWarning(env)
 			case FactKindObservabilitySourceInstance:
 				_, err = DecodeObservabilitySourceInstance(env)
+			case FactKindObservabilityContactPoint:
+				_, err = DecodeObservabilityContactPoint(env)
+			case FactKindObservabilityActiveAlert:
+				_, err = DecodeObservabilityActiveAlert(env)
+			case FactKindObservabilityServiceGraphEdge:
+				_, err = DecodeObservabilityServiceGraphEdge(env)
+			case FactKindIncidentRoutingObservedPagerDutyEscalationPolicy:
+				_, err = DecodeIncidentRoutingObservedPagerDutyEscalationPolicy(env)
+			case FactKindIncidentRoutingObservedPagerDutySchedule:
+				_, err = DecodeIncidentRoutingObservedPagerDutySchedule(env)
+			case FactKindIncidentRoutingObservedPagerDutyServiceDependency:
+				_, err = DecodeIncidentRoutingObservedPagerDutyServiceDependency(env)
+			case FactKindIncidentAlert:
+				_, err = DecodeIncidentAlert(env)
 			case FactKindDocumentationSource:
 				_, err = DecodeDocumentationSource(env)
 			case FactKindDocumentationDocument:

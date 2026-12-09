@@ -52,12 +52,17 @@ var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifi
 	// a schema but no decode call from either layer, so they remain
 	// intentionally absent here — mapping them would assert a gate contract
 	// for a kind no handler reads.
-	"FactKindIncidentRecord":                          "incident.record.v1.schema.json",
-	"FactKindIncidentLifecycleEvent":                  "incident.lifecycle_event.v1.schema.json",
-	"FactKindChangeRecord":                            "change.record.v1.schema.json",
-	"FactKindIncidentRoutingAppliedPagerDutyResource": "incident_routing.applied_pagerduty_resource.v1.schema.json",
-	"FactKindIncidentRoutingObservedPagerDutyService": "incident_routing.observed_pagerduty_service.v1.schema.json",
-	"FactKindIncidentRoutingCoverageWarning":          "incident_routing.coverage_warning.v1.schema.json",
+	"FactKindIncidentRecord":                                    "incident.record.v1.schema.json",
+	"FactKindIncidentAlert":                                     "incident.alert.v1.schema.json",
+	"FactKindIncidentLifecycleEvent":                            "incident.lifecycle_event.v1.schema.json",
+	"FactKindChangeRecord":                                      "change.record.v1.schema.json",
+	"FactKindIncidentRoutingAppliedPagerDutyResource":           "incident_routing.applied_pagerduty_resource.v1.schema.json",
+	"FactKindIncidentRoutingObservedPagerDutyService":           "incident_routing.observed_pagerduty_service.v1.schema.json",
+	"FactKindIncidentRoutingObservedPagerDutyIntegration":       "incident_routing.observed_pagerduty_integration.v1.schema.json",
+	"FactKindIncidentRoutingObservedPagerDutyEscalationPolicy":  "incident_routing.observed_pagerduty_escalation_policy.v1.schema.json",
+	"FactKindIncidentRoutingObservedPagerDutySchedule":          "incident_routing.observed_pagerduty_schedule.v1.schema.json",
+	"FactKindIncidentRoutingObservedPagerDutyServiceDependency": "incident_routing.observed_pagerduty_service_dependency.v1.schema.json",
+	"FactKindIncidentRoutingCoverageWarning":                    "incident_routing.coverage_warning.v1.schema.json",
 	// GCP family: the two cloud kinds the reducer decodes, plus
 	// gcp_tag_observation, whose only production payload consumer is the
 	// shared cloud-tag-evidence storage loader
@@ -316,6 +321,10 @@ var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifi
 	"FactKindObservabilityObservedLogSignal":    "observability.observed_log_signal.v1.schema.json",
 	"FactKindObservabilityObservedTraceSignal":  "observability.observed_trace_signal.v1.schema.json",
 	"FactKindObservabilityCoverageWarning":      "observability.coverage_warning.v1.schema.json",
+	"FactKindObservabilitySourceInstance":       "observability.source_instance.v1.schema.json",
+	"FactKindObservabilityContactPoint":         "observability.contact_point.v1.schema.json",
+	"FactKindObservabilityActiveAlert":          "observability.active_alert.v1.schema.json",
+	"FactKindObservabilityServiceGraphEdge":     "observability.service_graph_edge.v1.schema.json",
 	// documentation family (Wave 4e): only the two kinds a reducer decode seam
 	// wrapper actually decodes (factschema_decode_documentation.go) are mapped,
 	// so the gate covers exactly what the reducer reads through the typed

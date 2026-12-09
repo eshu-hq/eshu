@@ -3,6 +3,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": true,
   "properties": {
+    "alert_count": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "assignments": {
       "items": {
         "additionalProperties": true,
@@ -84,6 +90,18 @@
         "null"
       ]
     },
+    "escalation_policy_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "escalation_policy_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "incident_number": {
       "type": [
         "integer",
@@ -135,6 +153,12 @@
         "null"
       ]
     },
+    "sanitized_html_url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "service": {
       "additionalProperties": true,
       "properties": {
@@ -174,6 +198,12 @@
         "null"
       ]
     },
+    "service_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "source_url": {
       "type": [
         "string",
@@ -183,6 +213,24 @@
     "status": {
       "type": [
         "string",
+        "null"
+      ]
+    },
+    "team_ids": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "team_names": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
         "null"
       ]
     },
@@ -223,6 +271,12 @@
       ]
     },
     "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "triggered_by_rule": {
       "type": [
         "string",
         "null"

@@ -471,6 +471,54 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+    - name: Create fresh observability_assets database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_observability_assets_scheduled'
+    - name: Run observability_assets proofs
+      working-directory: go
+      env:
+        ESHU_OBSERVABILITY_ASSETS_STORE_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_observability_assets_scheduled?sslmode=disable
+        ESHU_OBSERVABILITY_ASSETS_STORE_PROOF_DISPOSABLE: '1'
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group observability_assets)"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres/observabilityassets -run "${selector}" | tee "${RUNNER_TEMP}/observability_assets.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/observability_assets.jsonl" --group observability_assets
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+    - name: Create fresh pagerduty_entities database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_pagerduty_entities_scheduled'
+    - name: Run pagerduty_entities proofs
+      working-directory: go
+      env:
+        ESHU_PAGERDUTY_ENTITIES_STORE_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_pagerduty_entities_scheduled?sslmode=disable
+        ESHU_PAGERDUTY_ENTITIES_STORE_PROOF_DISPOSABLE: '1'
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group pagerduty_entities)"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres/pagerdutyentities -run "${selector}" | tee "${RUNNER_TEMP}/pagerduty_entities.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/pagerduty_entities.jsonl" --group pagerduty_entities
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
     - name: Upload bulk proof streams
       if: always()
       uses: actions/upload-artifact@v4
@@ -497,5 +545,7 @@ runs:
           ${{ runner.temp }}/deploy_config.jsonl
           ${{ runner.temp }}/ssmhost.jsonl
           ${{ runner.temp }}/kubernetes_objects.jsonl
+          ${{ runner.temp }}/observability_assets.jsonl
+          ${{ runner.temp }}/pagerduty_entities.jsonl
         if-no-files-found: error
         retention-days: 14

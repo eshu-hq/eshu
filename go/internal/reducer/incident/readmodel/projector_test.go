@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package readmodel
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
+	pgpd "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities"
+)
+
+type recordingWriter struct {
+	writes []pgpd.GenerationWrite
+}
+
+func (w *recordingWriter) ReplaceScopeGeneration(_ context.Context, write pgpd.GenerationWrite) (pgpd.WriteResult, error) {
+	w.writes = append(w.writes, write)
+	return pgpd.WriteResult{
+		EntitiesUpserted:  int64(len(write.Entities)),
+		IncidentsUpserted: int64(len(write.Incidents)),
+		PruneStatus:       pgpd.PruneStatusApplied,
+	}, nil
+}
+
+func TestProjectorProjectsAllPagerDutyKindsAndCorrelatesAlerts(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	writer := &recordingWriter{}
+	projector := NewProjector(writer, nil)
+
+	res, err := projector.Project(context.Background(), Request{
+		ScopeID:           "pagerduty:acct:prod",
+		GenerationID:      "gen-1",
+		ReconcileComplete: true,
+		Envelopes: []facts.Envelope{
+			{
+				FactID: "f-svc", FactKind: factsincident.IncidentRoutingObservedPagerDutyServiceFactKind,
+				SchemaVersion: "1.0.0", FencingToken: 5, ObservedAt: now,
+				Payload: map[string]any{
+					"provider": "pagerduty", "source_class": "observed", "source_kind": "pagerduty_api",
+					"outcome": "observed", "resource_class": "service", "provider_object_id": "PSVC1",
+					"scope_id": "pagerduty:acct:prod", "declared_match_state": "matched",
+					"redaction_state": "redacted", "service_id": "PSVC1",
+					"name": "Checkout API", "escalation_policy_id": "PEP1",
+					"team_ids": []any{"PTEAM1"}, "team_names": []any{"Payments"},
+				},
+			},
+			{
+				FactID: "f-int", FactKind: factsincident.IncidentRoutingObservedPagerDutyIntegrationFactKind,
+				SchemaVersion: "1.0.0", FencingToken: 5, ObservedAt: now,
+				Payload: map[string]any{
+					"provider": "pagerduty", "source_class": "observed", "source_kind": "pagerduty_api",
+					"outcome": "observed", "resource_class": "service_integration", "provider_object_id": "PINT1",
+					"scope_id": "pagerduty:acct:prod", "declared_match_state": "matched",
+					"redaction_state": "redacted", "integration_id": "PINT1",
+					"service_reference": "PSVC1", "name": "Grafana", "vendor_name": "Grafana",
+				},
+			},
+			{
+				FactID: "f-ep", FactKind: factsincident.IncidentRoutingObservedPagerDutyEscalationPolicyFactKind,
+				SchemaVersion: "1.0.0", FencingToken: 5, ObservedAt: now,
+				Payload: map[string]any{
+					"provider": "pagerduty", "policy_id": "PEP1", "name": "Payments Primary",
+				},
+			},
+			{
+				FactID: "f-sched", FactKind: factsincident.IncidentRoutingObservedPagerDutyScheduleFactKind,
+				SchemaVersion: "1.0.0", FencingToken: 5, ObservedAt: now,
+				Payload: map[string]any{
+					"provider": "pagerduty", "schedule_id": "PSCH1", "name": "Payments On-Call", "time_zone": "UTC",
+				},
+			},
+			{
+				FactID: "f-dep", FactKind: factsincident.IncidentRoutingObservedPagerDutyServiceDependencyFactKind,
+				SchemaVersion: "1.0.0", FencingToken: 5, ObservedAt: now,
+				Payload: map[string]any{
+					"provider": "pagerduty", "dependency_id": "PDEP1",
+					"dependent_service_id": "PBIZ1", "supporting_service_id": "PSVC1",
+					"dependency_type": "business_service_dependency",
+				},
+			},
+			{
+				FactID: "f-inc", FactKind: factsincident.IncidentRecordFactKind,
+				SchemaVersion: "1.0.0", FencingToken: 5, ObservedAt: now,
+				Payload: map[string]any{
+					"provider": "pagerduty", "provider_incident_id": "PINC1",
+					"title": "Checkout 5xx", "status": "triggered", "urgency": "high",
+					"service_id": "PSVC1", "service_name": "Checkout API",
+				},
+			},
+			{
+				FactID: "f-alert", FactKind: factsincident.IncidentAlertFactKind,
+				SchemaVersion: "1.0.0", FencingToken: 5, ObservedAt: now,
+				Payload: map[string]any{
+					"provider": "pagerduty", "alert_id": "PALERT1", "incident_id": "PINC1",
+					"status": "triggered", "severity": "critical", "summary": "5xx > 5%", "rule_name": "CheckoutHigh5xx",
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Project() error = %v", err)
+	}
+	if !res.Complete || len(res.Quarantined) != 0 {
+		t.Fatalf("unexpected result: %+v", res)
+	}
+	if len(writer.writes) != 1 {
+		t.Fatalf("writes = %d, want 1", len(writer.writes))
+	}
+	// 5 entities + 1 materialized team entity = 6
+	if len(writer.writes[0].Entities) != 6 {
+		t.Fatalf("entities = %d, want 6", len(writer.writes[0].Entities))
+	}
+	if len(writer.writes[0].Incidents) != 1 {
+		t.Fatalf("incidents = %d, want 1", len(writer.writes[0].Incidents))
+	}
+	inc := writer.writes[0].Incidents[0]
+	if inc.AlertCount != 1 || len(inc.TriggeringAlerts) != 1 || inc.TriggeredByRule != "CheckoutHigh5xx" {
+		t.Fatalf("incident = %+v", inc)
+	}
+}

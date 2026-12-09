@@ -25,6 +25,7 @@ pipeline, and nothing else in the reducer depends on its internals.
 | `decodeObservabilityMetadataView` | `observability_coverage_metadata_decode.go` | the typed-contracts decode seam dispatching on fact kind (folder, dashboard, datasource, alert rule, scrape config, and 12 more) |
 | `observabilityMetadataView` | `observability_coverage_metadata_view.go` | the flat, typed read view the metadata classifier reads instead of raw payload map lookups |
 | observed-fact view accessors | `observability_coverage_metadata_view_observed.go` | the observed-layer subset of `observabilityMetadataView` (dashboard/target/rule/log/trace signal facts) |
+| `ObservabilityAssetsProjector` (`assets/` child subpackage) | `observability_coverage_correlation.go`, `assets/` | optional generation-fenced read-model projector that upserts `observability_assets_current` and prunes superseded-generation rows (#12235) |
 
 A coverage decision measures whether a CloudResource is watched, not whether
 what it is watched by is healthy: no metric value, alert state, or dashboard
@@ -87,7 +88,10 @@ read for outcome mix on the correlations counter before the edges counter,
 since most non-exact coverage is real but intentionally not a graph edge.
 
 Documents rejected for a malformed payload increment the shared
-`eshu_dp_reducer_input_invalid_facts_total` counter instead. The reducer
+`eshu_dp_reducer_input_invalid_facts_total` counter instead. When
+`AssetsProjector` is wired, `assets.Projector` emits
+`eshu_dp_observability_assets_rows_total` (labeled by `operation` = `projected`
+or `pruned`, and `asset_kind`). The reducer
 executions that run either handler remain covered by
 `eshu_dp_reducer_executions_total` and `eshu_dp_reducer_run_duration_seconds`.
 
