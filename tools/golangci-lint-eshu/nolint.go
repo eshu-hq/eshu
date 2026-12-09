@@ -27,7 +27,7 @@ var NolintAnalyzer = &analysis.Analyzer{
 }
 
 var (
-	nolintDirective = regexp.MustCompile(`^//nolint(:|[\s]|$)`)
+	nolintDirective = regexp.MustCompile(`^//\s*nolint(?:[:\s/]|$)`)
 	issueReference  = regexp.MustCompile(`#[0-9]+`)
 )
 

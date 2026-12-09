@@ -50,7 +50,7 @@ const (
 	// maxNolintDirectives is the shrink-only ratchet ceiling for real //nolint
 	// directives across go/ (excluding testdata/ and string/doc literals,
 	// #12037 AC-1). Lower this constant whenever directives are retired.
-	maxNolintDirectives = 536
+	maxNolintDirectives = 496
 
 	// maxQueryNoGraphDriverExemptFiles is the shrink-only ratchet ceiling for
 	// non-test files exempt from depguard rule query-no-graph-driver.
