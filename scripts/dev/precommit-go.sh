@@ -63,11 +63,11 @@ die() { printf 'precommit-go: %s\n' "$*" >&2; exit 1; }
 
 # go_dirs prints the unique package dirs (as ./path) for the staged Go files
 # passed as args, so package-level tools run only on what changed. go/ files
-# map to go/-relative dirs served from go/; tools/codemod files map to
-# repo-relative dirs served from that module's own root (a separate Go module
-# the parent go/ tooling cannot resolve). Other tools/ modules stay out:
-# tools/golangci-lint-filelength is covered by the go-file-cap parity test,
-# not linted.
+# map to go/-relative dirs served from go/; tools/codemod and
+# tools/go-mutate files map to repo-relative dirs served from those modules'
+# own roots (separate Go modules the parent go/ tooling cannot resolve).
+# Other tools/ modules stay out: tools/golangci-lint-filelength is covered
+# by the go-file-cap parity test, not linted.
 go_dirs() {
 	local f rel d dirs=()
 	for f in "$@"; do
@@ -83,6 +83,15 @@ go_dirs() {
 					dirs+=("./tools/codemod")
 				else
 					dirs+=("./tools/codemod/${d}")
+				fi
+				;;
+			tools/go-mutate/*.go|tools/go-mutate/**/*.go)
+				rel="${f#tools/go-mutate/}"
+				d="$(dirname "${rel}")"
+				if [[ "${d}" == "." ]]; then
+					dirs+=("./tools/go-mutate")
+				else
+					dirs+=("./tools/go-mutate/${d}")
 				fi
 				;;
 			*) continue ;;
@@ -103,10 +112,11 @@ collect_dirs() {
 
 # nested_module_roots prints the repo-relative roots of nested Go modules under
 # go/ (every directory holding a go.mod except go/ itself), plus the managed
-# out-of-go module tools/codemod. Modules at or under a testdata/ component
-# are intentionally-uncompilable fixtures and keep today's main-module
-# behavior (the parent tool cannot resolve nested packages anyway, so routing
-# fixtures into their own module would newly lint them).
+# out-of-go modules tools/codemod and tools/go-mutate. Modules at or under a
+# testdata/ component are intentionally-uncompilable fixtures and keep
+# today's main-module behavior (the parent tool cannot resolve nested
+# packages anyway, so routing fixtures into their own module would newly
+# lint them).
 # tools/golangci-lint-filelength is deliberately absent: that plugin module is
 # covered by the go-file-cap skip-parity test, not linted (established
 # pattern); routing it here would newly lint and gosec-scan it.
@@ -123,6 +133,9 @@ nested_module_roots() {
 	done < <(cd "${go_dir}" && find . -path '*/testdata/*' -prune -o -name go.mod -print | sort)
 	if [[ -f "${repo_root}/tools/codemod/go.mod" ]]; then
 		printf 'tools/codemod\n'
+	fi
+	if [[ -f "${repo_root}/tools/go-mutate/go.mod" ]]; then
+		printf 'tools/go-mutate\n'
 	fi
 }
 
