@@ -157,7 +157,7 @@ func TestToolRegistryCensusDispatchEnvelope(t *testing.T) {
 // in registration order, dumped from the live registry. The order test fails
 // on any add/remove/rename/reorder so the destination eshu-mcp plan stays in
 // lockstep with this registry.
-var censusToolNames = []string{ //nolint:gochecknoglobals // pinned extraction baseline
+var censusToolNames = []string{ //nolint:gochecknoglobals // pinned extraction baseline (#8873)
 	"find_code",
 	"find_symbol",
 	"inspect_code_inventory",

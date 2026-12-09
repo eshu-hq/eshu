@@ -135,7 +135,7 @@ func (h *Handler) bindRepo(w http.ResponseWriter, r *http.Request, m *ResourceMa
 	}
 	binding, err := h.RepoBinder.BindRepoLiveObjects(r.Context(), m.RepoID, grant, RepoBindingMaxObjects)
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, capability) {
+		if tracing.WriteGraphReadError(w, r, err, capability) {
 			return nil, false
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, failedMessage)
@@ -296,7 +296,7 @@ func writeLiveReadFailure(w http.ResponseWriter, r *http.Request, err error, cap
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if querycontract.WriteGraphReadError(w, r, err, capability) {
+	if tracing.WriteGraphReadError(w, r, err, capability) {
 		return
 	}
 	tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, message)

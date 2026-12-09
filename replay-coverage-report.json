@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 500,
-    "covered": 487,
+    "total": 503,
+    "covered": 490,
     "uncovered": 0,
     "unresolved": 0,
     "exempt": 13,
@@ -23,8 +23,8 @@
     },
     {
       "registry": "capability_matrix",
-      "total": 167,
-      "covered": 167,
+      "total": 170,
+      "covered": 170,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -125,8 +125,8 @@
   "scenario_type_summaries": [
     {
       "scenario_type": "baseline",
-      "total": 248,
-      "covered": 245,
+      "total": 251,
+      "covered": 248,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 3,
@@ -1084,6 +1084,36 @@
       "ref": "rc-4",
       "proof_gate": "golden-corpus-gate-neo4j",
       "detail": "snapshot required correlation \"rc-4\""
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:kubernetes.resources.list",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/query/kubernetes/resources_handler_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/query/kubernetes/resources_handler_test.go"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:kubernetes.resources.summary",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/query/kubernetes/resources_handler_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/query/kubernetes/resources_handler_test.go"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:kubernetes.topology.get",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/query/kubernetes/topology_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/query/kubernetes/topology_test.go"
     },
     {
       "registry": "capability_matrix",
