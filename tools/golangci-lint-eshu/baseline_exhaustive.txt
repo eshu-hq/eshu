@@ -1,0 +1,9 @@
+# Ratchet baseline for eshuexhaustive (#12384): pre-existing partial switches
+# over closed domain enums, per go/-relative file. Counts may only shrink;
+# new switches over a listed enum must case every member.
+internal/query/semanticsearch/semantic_search_hybrid.go 2
+internal/query/semanticsearch/semantic_search_telemetry.go 1
+internal/queue/models.go 1
+internal/searchbench/evidence.go 1
+internal/searchhybrid/backend.go 1
+internal/semanticqueue/lifecycle.go 3

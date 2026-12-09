@@ -60,7 +60,7 @@ func parseEnqueueAdvisoryGroupsFlags(args []string, stderr io.Writer) (enqueueAd
 	fs.StringVar(&o.sourceSystem, "source-system", "", "origin source system mirrored onto the projection intents")
 	fs.StringVar(&o.postgresDSN, "postgres-dsn", "", "Postgres DSN (default: ESHU_POSTGRES_DSN/ESHU_FACT_STORE_DSN/ESHU_CONTENT_STORE_DSN)")
 	if err := fs.Parse(args); err != nil {
-		return enqueueAdvisoryGroupsOptions{}, err //nolint:wrapcheck // flag errors are self-describing.
+		return enqueueAdvisoryGroupsOptions{}, err
 	}
 	if fs.NArg() != 0 {
 		return enqueueAdvisoryGroupsOptions{}, fmt.Errorf("ifa enqueue-advisory-groups: positional arguments are not accepted")
@@ -240,7 +240,7 @@ func rebuildWinnersOnce(ctx context.Context, store postgres.SupplyChainImpactWin
 		}
 		select {
 		case <-ctx.Done():
-			return 0, 0, 0, 0, ctx.Err() //nolint:wrapcheck // cancellation is the caller's own signal.
+			return 0, 0, 0, 0, ctx.Err()
 		case <-time.After(500 * time.Millisecond):
 		}
 	}

@@ -32,7 +32,7 @@ func parseImpactDigestFlags(args []string, stderr io.Writer) (impactDigestOption
 	fs.StringVar(&o.expect, "expect", "", "digest the run must equal; a mismatch fails")
 	fs.StringVar(&o.expectFile, "expect-file", "", "pin file whose first non-comment line is the digest the run must equal (shared with the in-process family); a file that pins nothing is not a failure here, the cell requires the pin")
 	if err := fs.Parse(args); err != nil {
-		return impactDigestOptions{}, err //nolint:wrapcheck // flag errors are self-describing.
+		return impactDigestOptions{}, err
 	}
 	if o.expect != "" && o.expectFile != "" {
 		return impactDigestOptions{}, fmt.Errorf("ifa impact-digest: -expect and -expect-file are exclusive")

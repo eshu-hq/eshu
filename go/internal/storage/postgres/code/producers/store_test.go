@@ -29,7 +29,7 @@ type fakeRows struct {
 func (f *fakeRows) Next() bool { f.next++; return f.next <= len(f.rows) }
 func (f *fakeRows) Scan(dest ...any) error {
 	row := f.rows[f.next-1]
-	*(dest[0].(*string)) = row[0].(string)
+	*dest[0].(*string) = row[0].(string)
 	switch d := dest[1].(type) {
 	case *sql.NullString:
 		if row[1] == nil {
@@ -42,7 +42,7 @@ func (f *fakeRows) Scan(dest ...any) error {
 	default:
 		return errors.New("fakeRows supports *string and *sql.NullString destinations")
 	}
-	*(dest[2].(*string)) = row[2].(string)
+	*dest[2].(*string) = row[2].(string)
 	return nil
 }
 func (f *fakeRows) Err() error   { return f.err }

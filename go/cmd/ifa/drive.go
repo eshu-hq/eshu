@@ -52,7 +52,7 @@ func parseDriveFlags(args []string, stderr io.Writer) (driveOptions, error) {
 	fs.BoolVar(&o.fromFacts, "from-facts", false, "re-drain persisted fact_records (from -facts-source-dsn) instead of a cassette (B-12 determinism composition, issue #5008)")
 	fs.StringVar(&o.factsSourceDSN, "facts-source-dsn", "", "with -from-facts: Postgres DSN to read fact_records from; MUST differ from -postgres-dsn")
 	if err := fs.Parse(args); err != nil {
-		return driveOptions{}, err //nolint:wrapcheck // flag errors are self-describing.
+		return driveOptions{}, err
 	}
 	if err := o.validate(); err != nil {
 		return driveOptions{}, err

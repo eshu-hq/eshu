@@ -29,7 +29,7 @@ func runAssertGCPProjectEdgeScopesCommand(ctx context.Context, args []string, st
 	synthProjects := flags.Int("synth-projects", 8, "project count in the Ifa multi-project GCP fixture")
 	synthResources := flags.Int("synth-resources", 64, "resources per project in the Ifa multi-project GCP fixture")
 	if err := flags.Parse(args); err != nil {
-		return err //nolint:wrapcheck // flag errors are self-describing.
+		return err
 	}
 	if flags.NArg() != 0 {
 		return fmt.Errorf("ifa assert-gcp-project-edge-scopes: unexpected argument %q", flags.Arg(0))

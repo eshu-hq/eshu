@@ -69,9 +69,9 @@ new_repo() {
 	local repo_dir="${tmp_root}/repo-${scratch_seq}"
 	mkdir -p "${repo_dir}/scripts/dev" "${repo_dir}/scripts/lib" "${repo_dir}/.github/workflows"
 	cp "${script_src}" "${repo_dir}/scripts/dev/precommit-go.sh"
-	cp "${repo_root}/scripts/lib/precommit-go-filecap.sh" "${repo_root}/scripts/lib/go-toolchain.sh" "${repo_root}/scripts/lib/cgo-cflags.sh" "${repo_dir}/scripts/lib/"
+	cp "${repo_root}/scripts/lib/precommit-go-filecap.sh" "${repo_root}/scripts/lib/go-toolchain.sh" "${repo_root}/scripts/lib/cgo-cflags.sh" "${repo_root}/scripts/lib/precommit-go-plugins.sh" "${repo_dir}/scripts/lib/"
 	chmod +x "${repo_dir}/scripts/dev/precommit-go.sh"
-	printf 'run: scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2\n' \
+	printf 'run: scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.0\n' \
 		>"${repo_dir}/.github/workflows/test.yml"
 	printf 'run: scripts/ci/go-install-retry.sh github.com/securego/gosec/v2/cmd/gosec@v2.27.1\n' \
 		>"${repo_dir}/.github/workflows/security-scan.yml"

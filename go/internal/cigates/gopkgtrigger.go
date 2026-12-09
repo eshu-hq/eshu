@@ -102,7 +102,11 @@ var goPackageSubcommands = map[string]struct{}{
 // ./internal/invariants, selected by its `go/**` trigger.
 // #12130 raised this from 30 to 31: review-attest-pre-push runs `go test` on
 // ./internal/review/attestation and ./cmd/ci-gates.
-const goPackageGateCount = 31
+// #12384 raised this from 31 to 32: go-lint's local.test_command now also runs
+// `go test -count=1 .` from tools/golangci-lint-eshu (the `.` package argument
+// resolves to the working directory), and the row carries
+// "tools/golangci-lint-eshu/**" as a trigger.
+const goPackageGateCount = 32
 
 // argTrimCutset strips shell punctuation that can adhere to a token once a
 // command is split on whitespace: quotes, and the parentheses of a subshell.

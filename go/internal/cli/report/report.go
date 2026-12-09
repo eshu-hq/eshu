@@ -321,7 +321,7 @@ func fetchEnvelope(client EnvelopeClient, method, endpoint string, params map[st
 func requestErrorWithoutURL(err error, safePath string) error {
 	var urlErr *url.Error
 	if !errors.As(err, &urlErr) {
-		return err //nolint:wrapcheck // the transport error is the answer; a prefix here would displace it
+		return err
 	}
 	if urlErr.Op == "parse" {
 		// The URL never parsed, so no request went out and there is no

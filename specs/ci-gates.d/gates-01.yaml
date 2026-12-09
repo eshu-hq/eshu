@@ -18,6 +18,7 @@ gates:
       - "scripts/lib/precommit-go-filecap.sh"
       - "scripts/lib/cgo-cflags.sh"
       - "scripts/lib/precommit-go-gosec.sh"
+      - "scripts/lib/precommit-go-plugins.sh"
     local:
       command: "bash scripts/dev/precommit-go.sh fmt-all"
       pre_push: deferred
@@ -49,13 +50,21 @@ gates:
       - "scripts/lib/precommit-go-filecap.sh"
       - "scripts/lib/cgo-cflags.sh"
       - "scripts/lib/precommit-go-gosec.sh"
+      - "scripts/lib/precommit-go-plugins.sh"
       - "scripts/test-precommit-go-cgo-cflags.sh"
       - "scripts/test-precommit-go-nested-module.sh"
       - "scripts/test-golangci-awscloud-credentials.sh"
+      - "scripts/test-golangci-eshu-analyzers.sh"
+      - "scripts/lib/gate-fix-hint.sh"
+      - "tools/golangci-lint-eshu/**"
+      - "tools/golangci-lint-filelength/**"
       - "go/.golangci.yml"
     self_test_triggers:
       - "go/.golangci.yml"
       - "scripts/test-golangci-awscloud-credentials.sh"
+      - "scripts/test-golangci-eshu-analyzers.sh"
+      - "tools/golangci-lint-eshu/**"
+      - "scripts/lib/precommit-go-plugins.sh"
       - "scripts/dev/precommit-go.sh"
       - "scripts/lib/cgo-cflags.sh"
       - "scripts/lib/go-toolchain.sh"
@@ -70,7 +79,9 @@ gates:
       # typecheck errors while go test stayed green on a warm cache.
       # #12036: seeded RED/GREEN proof for the depguard rule
       # awscloud-service-no-credentials.
-      test_command: "bash scripts/test-precommit-go-cgo-cflags.sh && bash scripts/test-precommit-go-nested-module.sh && bash scripts/test-golangci-awscloud-credentials.sh"
+      # #12384: seeded RED/GREEN proof for the eshu custom analyzers
+      # plus the plugin analysistest suites.
+      test_command: "bash scripts/test-precommit-go-cgo-cflags.sh && bash scripts/test-precommit-go-nested-module.sh && bash scripts/test-golangci-awscloud-credentials.sh && bash scripts/test-golangci-eshu-analyzers.sh --skip-tree && cd tools/golangci-lint-eshu && env -u GOROOT go test -count=1 ."
     ci:
       workflow: test.yml
       job: "go-core"
@@ -208,6 +219,7 @@ gates:
       - "scripts/lib/precommit-go-filecap.sh"
       - "scripts/lib/cgo-cflags.sh"
       - "scripts/lib/precommit-go-gosec.sh"
+      - "scripts/lib/precommit-go-plugins.sh"
       - "scripts/test-precommit-go-filecap.sh"
       - "scripts/lib/test-precommit-go-filecap-cases.sh"
       # The Go plugin is the AUTHORITY the two bash variants mirror, and

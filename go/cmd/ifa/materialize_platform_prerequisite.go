@@ -93,7 +93,7 @@ func parseMaterializePlatformPrerequisiteFlags(args []string, stderr io.Writer) 
 	fs.StringVar(&options.environment, "environment", "", "Platform environment")
 	fs.StringVar(&options.region, "region", "", "Platform region")
 	if err := fs.Parse(args); err != nil {
-		return platformPrerequisiteOptions{}, err //nolint:wrapcheck // flag errors are self-describing.
+		return platformPrerequisiteOptions{}, err
 	}
 	if fs.NArg() != 0 {
 		return platformPrerequisiteOptions{}, fmt.Errorf("ifa materialize-platform-prerequisite: positional arguments are not accepted")

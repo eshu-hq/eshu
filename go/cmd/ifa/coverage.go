@@ -41,7 +41,7 @@ func parseCoverageFlags(args []string, stderr io.Writer) (coverageOptions, error
 	fs.StringVar(&o.reportOut, "report-out", "", "path to write the JSON coverage report (empty: do not write)")
 	fs.BoolVar(&o.blocking, "blocking", false, "fail the gate on any uncovered, unresolved, or stale surface (default: local advisory report)")
 	if err := fs.Parse(args); err != nil {
-		return coverageOptions{}, err //nolint:wrapcheck // flag errors are self-describing.
+		return coverageOptions{}, err
 	}
 	if o.manifest == "" {
 		o.manifest = filepath.Join(o.specsDir, ifa.ManifestFileName)

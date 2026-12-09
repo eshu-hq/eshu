@@ -26,11 +26,11 @@ const (
 	// PartitionSizeWarnTotalBytes is the WARN absolute-size half: 4 GiB.
 	PartitionSizeWarnTotalBytes = int64(4) << 30
 	// PartitionSizeWarnBytesPerRow is the WARN ratio half: 8 KiB/row.
-	PartitionSizeWarnBytesPerRow = float64((8) << 10)
+	PartitionSizeWarnBytesPerRow = float64(8 << 10)
 	// PartitionSizePageTotalBytes is the PAGE absolute-size half: 16 GiB.
 	PartitionSizePageTotalBytes = int64(16) << 30
 	// PartitionSizePageBytesPerRow is the PAGE ratio half: 32 KiB/row.
-	PartitionSizePageBytesPerRow = float64((32) << 10)
+	PartitionSizePageBytesPerRow = float64(32 << 10)
 )
 
 // PartitionSizeVerdict is one leaf's size-vs-rowcount verdict.

@@ -262,7 +262,7 @@ def run_self_tests(root: Path) -> None:
             raise AssertionError("seeded RED 4 failed: commented CORE_CHANGED was accepted")
 
         # Seeded RED 5: cache key version drift from golangci-lint install pin must fail.
-        wf.write_text(orig_wf.replace("golangcilint-v2.12.2-", "golangcilint-v2.11.0-", 1), encoding="utf-8")
+        wf.write_text(orig_wf.replace("golangcilint-v2.13.0-", "golangcilint-v2.11.0-", 1), encoding="utf-8")
         if not check_repo(scratch):
             raise AssertionError("seeded RED 5 failed: drifted golangcilint cache key version was accepted")
         wf.write_text(orig_wf, encoding="utf-8")

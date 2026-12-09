@@ -193,7 +193,7 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	flags.StringVar(&opts.docOut, "doc-out", "", "generated Markdown output path")
 	flags.BoolVar(&opts.check, "check", false, "verify generated files without writing")
 	if err := flags.Parse(args); err != nil {
-		return options{}, err //nolint:wrapcheck // flag errors are self-describing.
+		return options{}, err
 	}
 	opts.repoRoot = strings.TrimSpace(opts.repoRoot)
 	if opts.repoRoot == "" {

@@ -109,7 +109,7 @@ func writeManifest(manifest payloadusage.Manifest, outputPath string, stdout io.
 
 	if outputPath == "" {
 		_, err := io.WriteString(stdout, encoded)
-		return err //nolint:wrapcheck // stdout write errors are self-describing.
+		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(outputPath), 0o750); err != nil {
 		return fmt.Errorf("payload-usage-manifest: create output dir for %s: %w", outputPath, err)
@@ -153,7 +153,7 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	flags.StringVar(&opts.mode, "mode", "gate", `"generate" to emit the manifest, "gate" to check it against declared schemas (default "gate")`)
 	flags.StringVar(&opts.outputPath, "out", "", "generate mode: output file path (default: stdout)")
 	if err := flags.Parse(args); err != nil {
-		return options{}, err //nolint:wrapcheck // flag errors (including flag.ErrHelp) are self-describing.
+		return options{}, err
 	}
 
 	opts.repoRoot = strings.TrimSpace(opts.repoRoot)

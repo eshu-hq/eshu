@@ -27,7 +27,7 @@ func parseGraphDumpFlags(args []string, stderr io.Writer) (graphDumpOptions, err
 	fs.StringVar(&o.out, "out", "", "path to write the canonical graph dump (default: stdout)")
 	fs.BoolVar(&o.digest, "digest", false, "print the sha256 digest of the canonical graph instead of its full canonical bytes")
 	if err := fs.Parse(args); err != nil {
-		return graphDumpOptions{}, err //nolint:wrapcheck // flag errors are self-describing.
+		return graphDumpOptions{}, err
 	}
 	return o, nil
 }

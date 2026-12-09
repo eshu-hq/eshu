@@ -800,3 +800,40 @@ type winnersReadOnlyDB struct{}
 func (winnersReadOnlyDB) QueryContext(context.Context, string, ...any) (db.Rows, error) {
 	return nil, errors.New("not reached")
 }
+
+// TestSupplyChainImpactWinnerRowExprPrefixesEveryDataColumn pins the row
+// expression the resweep comparison is built from: every data column appears
+// exactly once, qualified by the caller-supplied table prefix, so the
+// IS DISTINCT FROM comparison sees the same column set on both sides.
+func TestSupplyChainImpactWinnerRowExprPrefixesEveryDataColumn(t *testing.T) {
+	t.Parallel()
+
+	got := supplyChainImpactWinnerRowExpr("w")
+
+	if !strings.HasPrefix(got, "ROW(") || !strings.HasSuffix(got, ")") {
+		t.Fatalf("supplyChainImpactWinnerRowExpr() = %q, want a ROW(...) comparison", got)
+	}
+	for _, col := range supplyChainImpactWinnerDataColumns {
+		if strings.Count(got, "w."+col) != 1 {
+			t.Errorf("supplyChainImpactWinnerRowExpr() = %q, want exactly one w.%s", got, col)
+		}
+	}
+}
+
+// TestSupplyChainImpactWinnerConflictSetRefreshesEveryDataColumn pins the
+// upsert SET clause: every data column refreshes from EXCLUDED, and
+// materialized_at always stamps the row even though it is not a data column.
+func TestSupplyChainImpactWinnerConflictSetRefreshesEveryDataColumn(t *testing.T) {
+	t.Parallel()
+
+	got := supplyChainImpactWinnerConflictSet()
+
+	if !strings.Contains(got, "materialized_at = EXCLUDED.materialized_at") {
+		t.Errorf("supplyChainImpactWinnerConflictSet() = %q, want the materialized_at stamp", got)
+	}
+	for _, col := range supplyChainImpactWinnerDataColumns {
+		if want := col + " = EXCLUDED." + col; !strings.Contains(got, want) {
+			t.Errorf("supplyChainImpactWinnerConflictSet() = %q, want %q", got, want)
+		}
+	}
+}

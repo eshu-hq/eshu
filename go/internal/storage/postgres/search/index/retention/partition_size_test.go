@@ -156,3 +156,36 @@ func TestPartitionParitySnapshotRejectsUnexpectedLeaf(t *testing.T) {
 		}
 	}
 }
+
+// TestClassifyPartitionSizeThresholdBoundaries pins the #10874 AND
+// semantics at the exact threshold edges: a leaf trips only when
+// BOTH the absolute-size and bytes/row halves reach their marks,
+// and the boundary itself is inclusive (>=). It also pins the
+// ratio constants' calibrated values (8 KiB/row WARN, 32 KiB/row
+// PAGE) so a careless constant edit cannot drift the detector.
+func TestClassifyPartitionSizeThresholdBoundaries(t *testing.T) {
+	if PartitionSizeWarnBytesPerRow != 8<<10 || PartitionSizePageBytesPerRow != 32<<10 {
+		t.Fatalf("ratio thresholds = %v/%v, want 8192/32768",
+			PartitionSizeWarnBytesPerRow, PartitionSizePageBytesPerRow)
+	}
+	at := func(totalBytes, bytesPerRow int64) PartitionSize {
+		return PartitionSize{TotalBytes: totalBytes, EstimatedRows: totalBytes / bytesPerRow}
+	}
+	cases := []struct {
+		name string
+		leaf PartitionSize
+		want PartitionSizeVerdict
+	}{
+		{"warn edge inclusive", at(PartitionSizeWarnTotalBytes, 8<<10), PartitionSizeWarn},
+		{"warn total but dense", at(PartitionSizeWarnTotalBytes, (8<<10)-1), PartitionSizeOK},
+		{"warn ratio but small", at(PartitionSizeWarnTotalBytes/2, 8<<10), PartitionSizeOK},
+		{"page edge inclusive", at(PartitionSizePageTotalBytes, 32<<10), PartitionSizePage},
+		{"page total at warn ratio", at(PartitionSizePageTotalBytes, 8<<10), PartitionSizeWarn},
+		{"rowless stays quiet", PartitionSize{TotalBytes: PartitionSizePageTotalBytes}, PartitionSizeOK},
+	}
+	for _, tc := range cases {
+		if got := ClassifyPartitionSize(tc.leaf); got != tc.want {
+			t.Fatalf("%s: verdict = %v, want %v (leaf %+v)", tc.name, got, tc.want, tc.leaf)
+		}
+	}
+}

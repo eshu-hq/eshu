@@ -115,7 +115,7 @@ type semanticScopeReader struct {
 }
 
 func (r semanticScopeReader) StreamNodes(ctx context.Context, yield func(graphdump.Node) error) error {
-	return r.next.StreamNodes(ctx, yield) //nolint:wrapcheck // pass-through keeps the backend's error identity.
+	return r.next.StreamNodes(ctx, yield)
 }
 
 func (r semanticScopeReader) StreamEdges(ctx context.Context, yield func(graphdump.Edge) error) error {

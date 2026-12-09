@@ -34,7 +34,7 @@ func parseExpectationsFlags(args []string, stderr io.Writer) (expectationsOption
 	fs.StringVar(&o.kind, "kind", "", "print only the derived expectation for one fact kind (default: print every kind)")
 	fs.StringVar(&o.format, "format", "json", "output format (only json is supported)")
 	if err := fs.Parse(args); err != nil {
-		return expectationsOptions{}, err //nolint:wrapcheck // flag errors are self-describing.
+		return expectationsOptions{}, err
 	}
 	if o.replayManifest == "" {
 		o.replayManifest = filepath.Join(o.specsDir, replaycoverage.ManifestFileName)

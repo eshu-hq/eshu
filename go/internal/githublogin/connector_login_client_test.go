@@ -31,7 +31,7 @@ func (c *countingTransport) RoundTrip(req *http.Request) (*http.Response, error)
 	c.mu.Lock()
 	c.hits[req.URL.Path]++
 	c.mu.Unlock()
-	return c.base.RoundTrip(req) //nolint:wrapcheck // test transport forwards unchanged
+	return c.base.RoundTrip(req)
 }
 
 func (c *countingTransport) count(path string) int {

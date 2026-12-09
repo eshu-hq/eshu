@@ -106,8 +106,8 @@ git init -q "${mini_repo}"
 canonical_mini_repo="$(git -C "${mini_repo}" rev-parse --show-toplevel)"
 mkdir -p "${mini_repo}/scripts/dev" "${mini_repo}/scripts/lib" "${mini_repo}/.github/workflows"
 cp "${precommit_script}" "${mini_repo}/scripts/dev/precommit-go.sh"
-cp "${repo_root}/scripts/lib/precommit-go-filecap.sh" "${repo_root}/scripts/lib/go-toolchain.sh" "${repo_root}/scripts/lib/cgo-cflags.sh" "${mini_repo}/scripts/lib/"
-printf '%s\n' 'run: scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2' > "${mini_repo}/.github/workflows/test.yml"
+cp "${repo_root}/scripts/lib/precommit-go-filecap.sh" "${repo_root}/scripts/lib/go-toolchain.sh" "${repo_root}/scripts/lib/cgo-cflags.sh" "${repo_root}/scripts/lib/precommit-go-plugins.sh" "${mini_repo}/scripts/lib/"
+printf '%s\n' 'run: scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.0' > "${mini_repo}/.github/workflows/test.yml"
 printf '%s\n' 'run: scripts/ci/go-install-retry.sh github.com/securego/gosec/v2/cmd/gosec@v2.27.1' > "${mini_repo}/.github/workflows/security-scan.yml"
 git -C "${mini_repo}" add scripts .github
 git -C "${mini_repo}" -c user.name=cache-test -c user.email=cache-test@example.invalid commit -qm init
@@ -137,7 +137,9 @@ linked_worktree_cache="$(printf '%s\n' "${linked_paths}" | rg '^worktree_cache_d
 # shellcheck disable=SC2016 # The needles must stay literal shell source.
 require_precommit "worktree-local stripped config" 'local out="${worktree_cache_dir}/golangci-nocustom.yml"'
 # shellcheck disable=SC2016
-require_precommit "worktree-local golangci cache" 'GOLANGCI_LINT_CACHE="${golangci_cache_dir}" "$@"'
+require_precommit "worktree-local golangci cache" 'GOLANGCI_LINT_CACHE="${cache}" "$@"'
+# shellcheck disable=SC2016
+require_precommit "plugin-keyed golangci cache (#12384)" 'cache="${golangci_cache_dir}-${plugin_key}"'
 # shellcheck disable=SC2016
 reject_precommit "ambient golangci cache override" 'GOLANGCI_LINT_CACHE:-'
 # shellcheck disable=SC2016

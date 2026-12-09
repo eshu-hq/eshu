@@ -44,6 +44,7 @@ func (c *fakeScriptConn) Prepare(string) (driver.Stmt, error) {
 }
 func (c *fakeScriptConn) Close() error              { return nil }
 func (c *fakeScriptConn) Begin() (driver.Tx, error) { return nil, errors.New("Begin not implemented") }
+
 func (c *fakeScriptConn) CheckNamedValue(*driver.NamedValue) error {
 	return nil
 }

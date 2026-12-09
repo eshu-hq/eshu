@@ -116,7 +116,7 @@ type flagRows struct {
 
 func (r *flagRows) Next() bool { r.at++; return r.at <= len(r.flags) }
 func (r *flagRows) Scan(dest ...any) error {
-	*(dest[0].(*bool)) = r.flags[r.at-1]
+	*dest[0].(*bool) = r.flags[r.at-1]
 	return nil
 }
 func (*flagRows) Err() error   { return nil }

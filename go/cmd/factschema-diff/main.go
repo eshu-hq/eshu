@@ -175,7 +175,7 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	flags.StringVar(&opts.schemaDir, "schema-dir", "", "directory containing generated JSON Schemas (default: <repo-root>/sdk/go/factschema/schema)")
 	flags.StringVar(&opts.baseRef, "base-ref", "", "git ref to diff against (default: merge-base of HEAD against origin/main)")
 	if err := flags.Parse(args); err != nil {
-		return options{}, err //nolint:wrapcheck // flag errors (including flag.ErrHelp) are self-describing.
+		return options{}, err
 	}
 
 	opts.repoRoot = strings.TrimSpace(opts.repoRoot)
@@ -196,7 +196,7 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 func listSchemaFiles(dir string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // caller adds context.
+		return nil, err
 	}
 	var names []string
 	for _, e := range entries {

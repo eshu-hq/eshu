@@ -55,7 +55,7 @@ func parseSynthCassetteFlags(args []string, stderr io.Writer) (synthCassetteOpti
 	fs.BoolVar(&o.overlap, "overlap", false, "generate the #5007 contention fixture: K scopes sharing one resource-identity set (cross-scope same-uid contention) instead of disjoint scopes")
 	fs.BoolVar(&o.divergent, "divergent", false, "with -overlap, mutate each scope's observed state so the shared-uid scopes carry divergent payloads")
 	if err := fs.Parse(args); err != nil {
-		return synthCassetteOptions{}, err //nolint:wrapcheck // flag errors are self-describing.
+		return synthCassetteOptions{}, err
 	}
 	if o.out == "" {
 		return synthCassetteOptions{}, errors.New("ifa synth-cassette: -out is required")

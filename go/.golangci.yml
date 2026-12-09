@@ -1,7 +1,7 @@
 # Eshu golangci-lint configuration.
 #
-# Pinned to golangci-lint v2.12.2 (the version .github/workflows/test.yml
-# installs via `scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2`;
+# Pinned to golangci-lint v2.13.0 (the version .github/workflows/test.yml
+# installs via `scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.0`;
 # scripts/dev/precommit-go.sh derives the same version from test.yml).
 # When bumping the binary, bump the `version:` line and any version-pinned
 # plugin dependencies in lockstep.
@@ -9,7 +9,7 @@
 # Acceptance for issue eshu-hq/eshu#3761 (Epic O / O1):
 #   - Linters enabled: gofumpt, govet, staticcheck, ineffassign, unused,
 #     gosimple, gocritic, errcheck, exhaustive, wrapcheck
-#   - Pinned to v2.12.2 per test.yml
+#   - Pinned to v2.13.0 per test.yml
 #   - Custom 500-line file cap enforced via the filelength Go plugin
 #     (see ../tools/golangci-lint-filelength)
 #   - CI fails on any violation
@@ -52,6 +52,13 @@ linters:
 
     # ── the custom 500-line file cap (Go plugin, see settings.custom) ──
     - filelength
+
+    # ── Eshu project analyzers (#12384, tools/golangci-lint-eshu): ratcheted
+    #    time.Now() ban in reducer/projector, //nolint issue citations, and
+    #    strict exhaustiveness on closed domain enums. ──
+    - eshuclock
+    - eshunolint
+    - eshuexhaustive
 
     # ── funlen: function-length cap complementing the 500-line file cap.
     #    Hard-fails any function whose body exceeds 150 lines (issue #3789).
@@ -162,11 +169,13 @@ linters:
     nolintlint:
       require-specific: true
       require-explanation: true
-      # Pre-existing unused //nolint directives exist in the tree (e.g. wrapcheck
-      # in deadline/retry.go and ineffassign in snapshot_native.go) and local
-      # pre-commit runs strip the custom filelength plugin, so allow-unused stays
-      # true until a dedicated cleanup sweep retires stale directives.
-      allow-unused: true
+      # #12384 retired the stale unused directives this used to excuse and
+      # precommit-go.sh now builds+caches the custom plugins locally, so an
+      # unused //nolint is a real finding everywhere. The one exception —
+      # //nolint:filelength in _test.go files, which the bash filecap gate
+      # consumes but the Go plugin (which skips tests) never fires on — is
+      # excluded narrowly in exclusions.rules below.
+      allow-unused: false
     funlen:
       lines: 150
       statements: -1
@@ -178,6 +187,26 @@ linters:
         path: ../tools/golangci-lint-filelength/filelength.so
         description: "Eshu 500-line file cap"
         original-url: github.com/eshu-hq/eshu/tools/golangci-lint-filelength
+      # One .so, three linter labels: settings.analyzer selects the
+      # analyzer tools/golangci-lint-eshu serves per entry (#12384).
+      eshuclock:
+        type: goplugin
+        path: ../tools/golangci-lint-eshu/eshu.so
+        description: "No direct time.Now() in reducer/projector (internal/clock.Clock)"
+        original-url: github.com/eshu-hq/eshu/tools/golangci-lint-eshu
+        settings: {analyzer: eshuclock}
+      eshunolint:
+        type: goplugin
+        path: ../tools/golangci-lint-eshu/eshu.so
+        description: "//nolint directives must cite a #<issue> reference"
+        original-url: github.com/eshu-hq/eshu/tools/golangci-lint-eshu
+        settings: {analyzer: eshunolint}
+      eshuexhaustive:
+        type: goplugin
+        path: ../tools/golangci-lint-eshu/eshu.so
+        description: "Strict exhaustiveness on closed Eshu domain enums"
+        original-url: github.com/eshu-hq/eshu/tools/golangci-lint-eshu
+        settings: {analyzer: eshuexhaustive}
 
     # ── per-linter settings ──
     gocritic:
@@ -313,6 +342,10 @@ linters:
       # actually a closed enum. Package-level "ignore" lists are
       # added here when a switch over a third-party string-keyed map
       # is reviewed and confirmed not to need a default case.
+      # default: stays an escape here for open string switches; the
+      # closed domain enums (facts truth profiles, queue statuses,
+      # searchbench failure classes) get strict no-default-escape
+      # treatment from eshuexhaustive instead (#12384).
       default-signifies-exhaustive: true
 
   # ── exclusions (v2 location for exclude-rules) ──
@@ -330,6 +363,44 @@ linters:
           # tables are legitimately long; the function-length cap targets
           # production code, not test scaffolding.
           - funlen
+      # //nolint:filelength in test files is consumed by the bash filecap
+      # gate (scripts/dev/precommit-go.sh filecap checks every staged .go
+      # file) but never by the Go plugin, which skips _test.go — so
+      # nolintlint "unused" findings naming filelength in tests are the
+      # bash gate's live suppressions, not stale directives (#12384).
+      - path: _test\.go
+        text: 'is unused for linter "filelength"'
+        linters:
+          - nolintlint
+      # ── SA1019 deprecation pins (v2.13.0 staticcheck, #12410): three
+      # test fixtures intentionally construct deprecated SDK/driver
+      # shapes because the behavior under test is exactly how those
+      # shapes are handled. Each rule is triple-scoped (one file, the
+      # exact SA1019 text, staticcheck only).
+      # Differential digest tests vary Node/Relationship Id alongside
+      # ElementId to pin that backend-assigned identity never enters
+      # the digest; driver v5 still populates Id, so dropping it from
+      # the fixture would silently stop proving the Id half.
+      - path: 'internal/backendconformance/differential_normalize_test\.go'
+        text: 'SA1019: \(github\.com/neo4j/neo4j-go-driver/v5/neo4j\.(Node|Relationship)\)\.(Id|StartId|EndId) is deprecated'
+        linters:
+          - staticcheck
+      # The CodeDeploy mapping test sets the deprecated String_
+      # revision to prove its lifecycle-hook body never leaks into
+      # the scanner-owned RevisionSummary; removing it would delete
+      # the negative (no-leak) half of the proof.
+      - path: 'internal/collector/awscloud/service/codedeploy/awssdk/client_test\.go'
+        text: 'SA1019: \(github\.com/aws/aws-sdk-go-v2/service/codedeploy/types\.RevisionLocation\)\.String_ is deprecated'
+        linters:
+          - staticcheck
+      # The VerifiedPermissions mapper deliberately reads the
+      # deprecated IdentitySourceItemDetails fields as the legacy
+      # fallback (mapper.go carries the matching //nolint); the test
+      # fixture is the only coverage of that fallback mapping.
+      - path: 'internal/collector/awscloud/service/verifiedpermissions/awssdk/client_test\.go'
+        text: 'SA1019: \(github\.com/aws/aws-sdk-go-v2/service/verifiedpermissions/types\.IdentitySourceItemDetails\)\.(UserPoolArn|ClientIds) is deprecated'
+        linters:
+          - staticcheck
       # ── funlen baseline (#3789): these files contain pre-existing
       #    functions over the 150-line cap. They are grandfathered via
       #    path-level exclusion (not inline //nolint) so the guarded

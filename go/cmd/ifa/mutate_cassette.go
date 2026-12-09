@@ -39,7 +39,7 @@ func parseMutateCassetteFlags(args []string, stderr io.Writer) (mutateCassetteOp
 	fs.StringVar(&o.schemaMajor, "schema-major", "", "replacement schema_version, e.g. 99.0.0 (required for -kind=schema-major)")
 	fs.IntVar(&o.count, "count", 1, "number of facts to mutate, selected deterministically by ascending stable_fact_key")
 	if err := fs.Parse(args); err != nil {
-		return mutateCassetteOptions{}, err //nolint:wrapcheck // flag errors are self-describing.
+		return mutateCassetteOptions{}, err
 	}
 	if o.in == "" {
 		return mutateCassetteOptions{}, errors.New("ifa mutate-cassette: -cassette is required")

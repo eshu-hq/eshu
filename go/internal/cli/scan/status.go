@@ -170,7 +170,7 @@ func waitForReadiness(
 			return result, fmt.Errorf("scan readiness timed out: %s", verdict.Reason)
 		}
 		if err := rt.Wait(ctx, opts.PollInterval); err != nil {
-			return result, err //nolint:wrapcheck // Wait returns the caller's own context error
+			return result, err
 		}
 	}
 }

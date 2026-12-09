@@ -28,7 +28,7 @@ const (
 	// StatusFailed means the item is terminally failed.
 	//
 	// Deprecated: retained only so legacy rows can still be replayed.
-	StatusFailed WorkItemStatus = "failed" //nolint:gocritic // deprecatedComment: the godoc directive is the canonical marker; gocritic wants a blank-line paragraph above it.
+	StatusFailed WorkItemStatus = "failed"
 )
 
 // RetryState captures bounded retry timing for one work item.

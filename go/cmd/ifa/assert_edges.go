@@ -43,7 +43,7 @@ func parseAssertEdgesFlags(args []string, stderr io.Writer) (assertEdgesOptions,
 	fs.StringVar(&o.expected, "expected", "", "path to the hand-derived expected-edge-set JSON fixture")
 	fs.StringVar(&o.scopes, "scopes", "", "comma-separated scope_id set; a scoped assert only counts edges whose scope_id is listed (empty preserves current behavior)")
 	if err := fs.Parse(args); err != nil {
-		return assertEdgesOptions{}, err //nolint:wrapcheck // flag errors are self-describing.
+		return assertEdgesOptions{}, err
 	}
 	if strings.TrimSpace(o.domain) == "" {
 		return assertEdgesOptions{}, fmt.Errorf("ifa assert-edges: -domain is required")

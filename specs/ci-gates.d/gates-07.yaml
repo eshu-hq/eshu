@@ -189,19 +189,23 @@ gates:
       # precommit-go.sh reads the pinned gosec version from this workflow.
       - ".github/workflows/security-scan.yml"
       - "scripts/lib/precommit-go-gosec.sh"
+      - "scripts/lib/precommit-go-plugins.sh"
       - "scripts/lib/gosec-json-to-sarif.py"
       - "scripts/test-gosec-json-to-sarif.py"
       - "scripts/test-precommit-go-gosec.sh"
       - "scripts/test-precommit-go-nested-module.sh"
+      - "scripts/test-precommit-go-plugins.sh"
     self_test_triggers:
       - "scripts/dev/precommit-go.sh"
       - "scripts/lib/go-toolchain.sh"
       - "scripts/lib/precommit-go-filecap.sh"
       - "scripts/lib/precommit-go-gosec.sh"
+      - "scripts/lib/precommit-go-plugins.sh"
       - "scripts/lib/gosec-json-to-sarif.py"
       - "scripts/test-gosec-json-to-sarif.py"
       - "scripts/test-precommit-go-gosec.sh"
       - "scripts/test-precommit-go-nested-module.sh"
+      - "scripts/test-precommit-go-plugins.sh"
       - ".github/workflows/security-scan.yml"
     # The gosec-changed mode derives its own package list from the merge-base
     # diff (plus staged and unstaged work), falls back to the whole module when
@@ -215,7 +219,7 @@ gates:
     local:
       command: "bash scripts/dev/precommit-go.sh gosec-changed"
       pre_push: floor
-      test_command: "bash scripts/test-precommit-go-gosec.sh && bash scripts/test-precommit-go-nested-module.sh"
+      test_command: "bash scripts/test-precommit-go-gosec.sh && bash scripts/test-precommit-go-nested-module.sh && bash scripts/test-precommit-go-plugins.sh"
     ci:
       workflow: security-scan.yml
       job: "gosec (Go static analysis)"
@@ -241,6 +245,7 @@ gates:
       - "scripts/lib/precommit-go-filecap.sh"
       - "scripts/lib/cgo-cflags.sh"
       - "scripts/lib/precommit-go-gosec.sh"
+      - "scripts/lib/precommit-go-plugins.sh"
       - "scripts/test-precommit-go-toolchain-isolation.sh"
       - "scripts/ci/go-mod-download-retry.sh"
       - "scripts/ci/go-install-retry.sh"

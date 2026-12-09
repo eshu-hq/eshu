@@ -58,7 +58,7 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	flags.StringVar(&opts.out, "out", "", "generated Go output path")
 	flags.BoolVar(&opts.check, "check", false, "verify generated output without writing")
 	if err := flags.Parse(args); err != nil {
-		return options{}, err //nolint:wrapcheck // flag errors are self-describing.
+		return options{}, err
 	}
 	opts.repoRoot = strings.TrimSpace(opts.repoRoot)
 	if opts.repoRoot == "" {
