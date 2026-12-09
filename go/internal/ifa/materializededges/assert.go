@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloudflare"
 	materialized "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/materialized"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
 )
 
 // ExpectedEdge is the exported identity triple, plus any relationship-MERGE
@@ -319,6 +320,10 @@ func MaterializedEdgeDomainEdgeTypes(domain string) (map[string]struct{}, error)
 		return edgeTypeSet(dns.DNSRelationshipTypes()), nil
 	case "cloudflare_origin_edges":
 		return edgeTypeSet(cloudflare.CloudflareRelationshipTypes()), nil
+	case "kubernetes_topology":
+		return edgeTypeSet(topology.RelationshipTypes()), nil
+	case "kubernetes_topology_bridges":
+		return edgeTypeSet(topology.BridgeRelationshipTypes()), nil
 	default:
 		// The single-relationship-type families resolve from the shared registry
 		// table. They are looked up rather than switched on so registering one is

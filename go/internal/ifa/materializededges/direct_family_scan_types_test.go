@@ -36,6 +36,7 @@ var cypherCallBoundaries = map[string]struct{}{
 	"ProvenanceCountReader.Run":                                    {},
 	"TerraformStateConfigMatchResolver.CountConfigMatchCandidates": {},
 	"TerraformStateOwnershipResolver.ResolveOwningRepoID":          {},
+	"WorkloadInstanceGraphReader.Run":                              {},
 }
 
 func parseCypherPackage(t *testing.T, cypherDir string) *cypherPackageSource {
@@ -72,7 +73,8 @@ func parseCypherPackageWithReducerPorts(
 		// The flux/inheritance leaves hold none, and their leaf-local helpers
 		// would collide with same-named root helpers in the merged key space,
 		// so only the node, cloud, crossplane, semantic, and kubernetes
-		// leaves are scanned.
+		// leaves are scanned. The kubernetes/topology leaf (#12231) holds the
+		// live-topology node and edge writer ports.
 		patterns := []string{
 			"./internal/storage/cypher",
 			"./internal/storage/cypher/canonical/node",
@@ -81,6 +83,7 @@ func parseCypherPackageWithReducerPorts(
 			"./internal/storage/cypher/cloudflare",
 			"./internal/storage/cypher/edge/...",
 			"./internal/storage/cypher/kubernetes",
+			"./internal/storage/cypher/kubernetes/topology",
 			"./internal/storage/cypher/semantic/...",
 			"./internal/reducer/...",
 		}
@@ -107,6 +110,7 @@ func parseCypherPackageWithReducerPorts(
 				strings.HasSuffix(pkg.PkgPath, "/internal/storage/cypher/canonical/node"),
 				strings.HasSuffix(pkg.PkgPath, "/internal/storage/cypher/canonical/crossplane"),
 				strings.HasSuffix(pkg.PkgPath, "/internal/storage/cypher/kubernetes"),
+				strings.HasSuffix(pkg.PkgPath, "/internal/storage/cypher/kubernetes/topology"),
 				strings.HasSuffix(pkg.PkgPath, "/internal/storage/cypher/cloudflare"),
 				strings.Contains(pkg.PkgPath, "/internal/storage/cypher/cloud/"),
 				strings.Contains(pkg.PkgPath, "/internal/storage/cypher/edge/"),

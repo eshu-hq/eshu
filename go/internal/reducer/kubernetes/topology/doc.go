@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+// Package topology materializes the kubernetes_topology_materialization
+// reducer domain (#12231). It projects one cluster generation's live
+// Kubernetes objects into canonical graph nodes (KubernetesService,
+// KubernetesIngress, KubernetesNode, KubernetesPVC, KubernetesSecret,
+// KubernetesExternalSecret, KubernetesGatewayRoute, and
+// KubernetesGitOpsApplication) and resolves the intra-cluster edges between
+// them and the existing KubernetesWorkload nodes: OWNS_WORKLOAD,
+// SELECTS_POD, ROUTES_TO_SERVICE, SCHEDULED_ON, MOUNTS_PVC, USES_SECRET_REF,
+// MATERIALIZES_SECRET, and SYNCS_RESOURCE (GitOpsApplication to workload).
+//
+// [ResolveBridges] adds the cross-domain bridges through [CrossScopeLookup]:
+// Node and PVC BACKED_BY an EC2, EBS, or EFS CloudResource; Ingress, Service,
+// and GatewayRoute EXPOSED_VIA a load-balancer CloudResource or DNSRecord;
+// ExternalSecret READS_REMOTE_SECRET a Secrets Manager or SSM CloudResource;
+// GitOpsApplication DEPLOYS_FROM a Repository; and KubernetesWorkload
+// BINDS_LIVE_WORKLOAD a WorkloadInstance. Each bridge fails closed: zero
+// candidates skip as unresolved and more than one as ambiguous.
+//
+// [Build] is pure. It decodes facts through the schemadecode seam, keeps the
+// latest observation per object (later observed_at, then fact id) for node
+// rows and for every per-object reference set (ingress and route backends,
+// ExternalSecret targets, Argo applications, pod templates, namespace
+// environments, PersistentVolumes), so the snapshot never depends on load
+// order, and resolves edges two ways. Collector
+// relationship facts (owner_reference, selector_match, ingress_to_service)
+// need both endpoints observed in the same generation. Name references
+// (nodeName, pvc and secret refs, ingress and route backends, TLS secret
+// names, ExternalSecret targets) resolve within the object's namespace
+// through a (namespace, name) index built from the same generation: a name
+// with no match is skipped as unresolved, and a name two objects claim is
+// skipped as ambiguous. No edge is ever guessed. Secret nodes carry metadata
+// only, and GitOps repository URLs pass through
+// [objects.StripURLCredentials], which drops any URL that may still hold a
+// credential.
+//
+// [Handler] waits for the canonical-nodes-committed phase of the
+// KubernetesWorkload keyspace, so edges never resolve against uncommitted
+// workload nodes. It resolves the bridges before any write, then writes
+// nodes, edges, and bridges, then retracts. A
+// complete snapshot (payload reconcile_complete with cluster_id, and no
+// quarantined fact) retracts stale edges and nodes cluster-wide. Any other
+// snapshot retracts stale edges only from the sources it observed and keeps
+// every node. Retracts run after the writes, so a failure never removes
+// current truth. Bridges retract by desired set per observed source, plus a
+// cluster-wide prior-generation sweep on a complete snapshot.
+//
+// The package never imports the graph backend. The [Writer] port is
+// implemented by storage/cypher/kubernetes/topology.GraphWriter, and
+// TestLabelsMatchWriterVocabulary holds the label and edge vocabulary in
+// lockstep with it.
+package topology

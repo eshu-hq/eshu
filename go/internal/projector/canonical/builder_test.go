@@ -1233,12 +1233,24 @@ func TestEntityTypeLabelMapCoversAllSchemaLabels(t *testing.T) {
 	// the same dedicated-writer pattern — NOT through the generic
 	// entityTypeLabelMap/content-entity path, so they have no entity_type
 	// mapping in this source-local map either.
+	// The eight Kubernetes topology labels (KubernetesService through
+	// KubernetesGitOpsApplication) are written by the dedicated
+	// storage/cypher/kubernetes/topology GraphWriter from kubernetes_live facts
+	// (#12231), the same dedicated-writer pattern.
 	sourceLocalNonEntityLabels := map[string]struct{}{
 		"File":                           {},
 		"CloudResource":                  {},
 		"DNSRecord":                      {},
 		"KubernetesWorkload":             {},
 		"KubernetesNamespace":            {},
+		"KubernetesService":              {},
+		"KubernetesIngress":              {},
+		"KubernetesNode":                 {},
+		"KubernetesPVC":                  {},
+		"KubernetesSecret":               {},
+		"KubernetesExternalSecret":       {},
+		"KubernetesGatewayRoute":         {},
+		"KubernetesGitOpsApplication":    {},
 		"CidrBlock":                      {},
 		"PrefixList":                     {},
 		"SecurityGroupRule":              {},

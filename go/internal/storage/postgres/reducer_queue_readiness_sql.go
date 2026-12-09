@@ -24,6 +24,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/iamescalation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/iaminstprofile"
 	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
+	kubernetestopology "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/topology"
 	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/obscoverage"
 	"github.com/eshu-hq/eshu/go/internal/reducer/rdsposture"
@@ -54,6 +55,8 @@ const (
 var nonCountingReducerRetryFailureClasses = []string{
 	secretsiam.SecretsIAMEndpointNotReadyFailureClass,
 	kubernetescorrelation.KubernetesCorrelationNodesNotReadyFailureClass,
+	// #12231: topology edges wait on the same KubernetesWorkload node phase.
+	kubernetestopology.NodesNotReadyFailureClass,
 	reducer.GCPRelationshipNodesNotReadyFailureClass,
 	ec2instance.EC2InstanceIdentityNodesNotReadyFailureClass,
 	// #5717: an ec2_instance_uses_ami edge deferred until the EC2 instance node
@@ -348,6 +351,7 @@ func reducerClaimReadinessDomainsSQL() string {
         ('ec2_instance_identity_materialization', 'cloud_resource_uid', 'payload_entity_key'),
         ('s3_internet_exposure_materialization', 'cloud_resource_uid', 'payload_entity_key'),
         ('kubernetes_correlation_materialization', 'kubernetes_workload_uid', 'payload_entity_key'),
+        ('kubernetes_topology_materialization', 'kubernetes_workload_uid', 'payload_entity_key'),
         ('security_group_reachability_materialization', 'security_group_reachability', 'payload_entity_key'),
         ('ec2_uses_profile_materialization', 'ec2_scope_prefix', 'scope_prefix'),
         ('ec2_block_device_kms_posture_materialization', 'ec2_scope_prefix', 'scope_prefix')`
@@ -373,6 +377,7 @@ func reducerClaimReadinessRequirementsSQL() string {
         ('ec2_instance_identity_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('s3_internet_exposure_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('kubernetes_correlation_materialization', 'kubernetes_workload_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
+        ('kubernetes_topology_materialization', 'kubernetes_workload_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('security_group_reachability_materialization', 'security_group_rule_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('security_group_reachability_materialization', 'security_group_endpoint_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('security_group_reachability_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),

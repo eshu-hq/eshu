@@ -55,7 +55,7 @@ func TestPodTemplateIntentBuildersPreserveContract(t *testing.T) {
 		},
 		{
 			name:  "workload materialization",
-			build: BuildWorkloadMaterializationReducerIntent,
+			build: workloadIntentForScopeID,
 			want: projectorintent.ReducerIntent{
 				ScopeID: scopeID, GenerationID: generationID,
 				Domain:    reducer.DomainKubernetesWorkloadMaterialization,
@@ -102,7 +102,7 @@ func TestPodTemplateIntentBuildersRejectMissingTrigger(t *testing.T) {
 		build func(string, string, projectorintent.FactLookup) (projectorintent.ReducerIntent, bool)
 	}{
 		{"correlation", BuildCorrelationReducerIntent},
-		{"workload materialization", BuildWorkloadMaterializationReducerIntent},
+		{"workload materialization", workloadIntentForScopeID},
 		{"correlation materialization", BuildCorrelationMaterializationReducerIntent},
 	}
 	for _, builder := range builders {
@@ -434,4 +434,15 @@ func completeKubernetesScope(scopeID, clusterID string) scope.IngestionScope {
 		CollectorKind: scope.CollectorKubernetesLive,
 		Metadata:      map[string]string{"cluster_id": clusterID},
 	}
+}
+
+// workloadIntentForScopeID adapts BuildWorkloadMaterializationReducerIntent to
+// the scope-ID builder shape the shared pod-template tables use, with a
+// partial generation so only a fact can trigger it.
+func workloadIntentForScopeID(scopeID, generationID string, lookup projectorintent.FactLookup) (projectorintent.ReducerIntent, bool) {
+	return BuildWorkloadMaterializationReducerIntent(
+		scope.IngestionScope{ScopeID: scopeID},
+		scope.ScopeGeneration{GenerationID: generationID},
+		lookup,
+	)
 }

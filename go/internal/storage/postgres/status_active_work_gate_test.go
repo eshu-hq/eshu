@@ -27,18 +27,19 @@ import (
 // #9320 (the shared-projection pending age reads COALESCE(reopened_at, created_at)),
 // #11703 (activeFactWorkItemsScopeJoinWhere hides unleased reducer rows on
 // retired scopes where active_generation_id IS NULL and
-// stale_generation.status = 'superseded'), and #11903
+// stale_generation.status = 'superseded'), #11903
 // (reducerClaimReadinessRequirementsSQL enrolls aws_cloud_image_materialization),
+// and #12231 (it enrolls kubernetes_topology_materialization),
 // so these no longer match the historical shim files byte for byte; the only
 // differences are those fragments. The measured statement has no mode section;
 // activeWorkSummaryMeasuredText removes it before hashing.
 const (
-	shimA2vThresholdSHA256     = "0d84a3e14029da2b22d4b05ba63b3c97c0920ec8fdf0e108f1f1b28d65f2fd69" // s5_a2v_T.sql, T=0.4 (#12219)
-	shimA2vForcedGroupedSHA256 = "798d2b11f25933355ebe67d484699570387a1de80151c2fed3ac6c5c4194482e" // s5_a2v_g.sql (#12219)
-	shimA2vForcedDetailSHA256  = "da5a697b03abfca14e7029e7052595469ccf15d0386b36b0db74985e03b18c82" // s5_a2v_d.sql (#12219)
-	shimA2vMutDropHistorySHA   = "e0115e125af55de39899d7cc872023b7a09a7508b729664bd9b615b8ef9703f2" // s5_mut_a2v_b_drop_hist_notin.sql (#12219)
-	shimA2vMutGateNullSHA      = "b7130bc1693a738b121546cc98cf8d37d09ff8ed9cab31fc58c0111aec5caaf2" // s5_mut_a2v_c_gate_null.sql (#12219)
-	shimA2vMutGroupedNullSHA   = "3d1606a299b2b0f6119de2b80fbcc468c25e5f186f7f3b022d58ae954d7ac7b6" // s5_mut_a2v_c2_grouped_null.sql (#12219)
+	shimA2vThresholdSHA256     = "8412f0d448b4a71ecfe81fcca260d73a94f417b7326bf0e3535c221f9cfe46a7" // s5_a2v_T.sql, T=0.4 (#12231)
+	shimA2vForcedGroupedSHA256 = "07f56f7d6967de8901fffc47859cc1e601f6f38e06e20a76b679e234ccbc32d2" // s5_a2v_g.sql (#12231)
+	shimA2vForcedDetailSHA256  = "4f776a72dcc07e52964ac3dc887a751d58a18b53782c8aadcb58093bc5263b4b" // s5_a2v_d.sql (#12231)
+	shimA2vMutDropHistorySHA   = "8b95f7731744717e08e93a34ba0ffc4c8aaaeda97ad0dd836650a44b6e2cc5a2" // s5_mut_a2v_b_drop_hist_notin.sql (#12231)
+	shimA2vMutGateNullSHA      = "637f0e64d6bff293e506aea2ae8056be7a3a20c882c11aa3457108eeb61bfe60" // s5_mut_a2v_c_gate_null.sql (#12231)
+	shimA2vMutGroupedNullSHA   = "694b78b1a53d04b0f73301f6c7485e7ab73a6022d215863b472d4de5814281af" // s5_mut_a2v_c2_grouped_null.sql (#12231)
 )
 
 // Forced-branch threshold literals of the shim's _g/_d renderings: the MCV

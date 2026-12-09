@@ -9,6 +9,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/dns"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloudflare"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
 )
 
 // multiTypeDirectMaterializedEdgeFamilies indexes the direct-materialization
@@ -102,6 +103,30 @@ var multiTypeDirectMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 			cloudflare.RetractStaleCloudflareEdgesCypher,
 		},
 		IdentityCypher: cloudflare.CanonicalCloudflareEdgeUpsertCypherFormat,
+	},
+	// kubernetes_topology is the closed-vocabulary relAlternation family for
+	// the live intra-cluster Kubernetes edges (#12231). Every held retract
+	// anchors on one source label and names the whole vocabulary, so a
+	// variant per source label (stale sweep plus by-source) is held.
+	"kubernetes_topology": {
+		EdgeTypes:       topology.RelationshipTypes(),
+		RetractKind:     retractKindRelAlternation,
+		RetractCypher:   topology.RetractStaleEdgesCypher,
+		RetractVariants: topology.RetractEdgeVariants(),
+		IdentityCypher:  topology.CanonicalEdgeUpsertCypherFormat,
+	},
+	// kubernetes_topology_bridges is the closed-vocabulary relAlternation
+	// family for the live Kubernetes cross-domain bridges (#12231): BACKED_BY,
+	// EXPOSED_VIA, READS_REMOTE_SECRET, DEPLOYS_FROM, BINDS_LIVE_WORKLOAD.
+	// Every held retract anchors on one source label and names the whole
+	// bridge alternation with the scope_id plus evidence_source fence, so the
+	// EXPOSED_VIA and DEPLOYS_FROM edges other families write survive.
+	"kubernetes_topology_bridges": {
+		EdgeTypes:       topology.BridgeRelationshipTypes(),
+		RetractKind:     retractKindRelAlternation,
+		RetractCypher:   topology.BridgeRetractVariants()[0],
+		RetractVariants: topology.BridgeRetractVariants()[1:],
+		IdentityCypher:  topology.CanonicalBridgeUpsertCypherFormat,
 	},
 }
 

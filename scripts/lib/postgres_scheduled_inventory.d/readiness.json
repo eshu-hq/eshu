@@ -111,7 +111,8 @@
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
-      "TestIdentityEpochScopeGenIndexPlanAndEquivalenceLive"
+      "TestIdentityEpochScopeGenIndexPlanAndEquivalenceLive",
+      "TestKubernetesTopologyReopenEpochSemanticsAndPlanLive"
     ]
   },
   "go/internal/storage/postgres/identity_epoch_snapshot_live_test.go": {

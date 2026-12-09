@@ -151,7 +151,7 @@ func sortedStrings(values []string) []string {
 	return out
 }
 
-// stripURLCredentials removes userinfo, the query string, and the fragment
+// StripURLCredentials removes userinfo, the query string, and the fragment
 // from a repository or API server URL, so a credential embedded anywhere in a
 // GitOps source URL (user:pass@, ?token=, #secret, ;token=) is never stored.
 //
@@ -162,7 +162,7 @@ func sortedStrings(values []string) []string {
 // is dropped, because the credential could sit in a part url.Parse did not
 // recognize as userinfo (a schemeless PAT, a single-slash scheme typo, an
 // opaque URL, or a path matrix parameter).
-func stripURLCredentials(raw string) string {
+func StripURLCredentials(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return ""

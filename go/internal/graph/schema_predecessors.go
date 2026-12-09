@@ -169,13 +169,23 @@ const (
 	// older writers emit no CloudSecurityFinding nodes.
 	graphSchemaNeo4jPreCloudSecurityFindingFingerprint    = "fc2ca837eb336b5d821fd6f99f20816ad6143282faf9d3e6ac62398ed7084b65"
 	graphSchemaNornicDBPreCloudSecurityFindingFingerprint = "0fba85594e3ac468a1a92e26137471b5bc17a5d6a96fb03c9917fa6c79a4e42b"
+
+	// #12231: immediate pre-KubernetesTopology tips (the #12405 tip). Adding
+	// the eight live Kubernetes topology uid constraints and cluster_id
+	// indexes is additive: older writers emit none of those labels and no
+	// existing MERGE or MATCH identity changes.
+	graphSchemaNeo4jPreKubernetesTopologyFingerprint    = "2e10cf50ad81d966335ad6ceb5f3934059554d7a8766a6d45b32754873733d71"
+	graphSchemaNornicDBPreKubernetesTopologyFingerprint = "ae27229a2d57e1bb96738033138ee475b1df77d5b9c66f046fb7ee0bf3b199d3"
 )
 
 var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 	SchemaBackendNeo4j: {
+		// #12231: additive live Kubernetes topology labels + cluster_id indexes
+		// on top of #12405.
+		graphSchemaNeo4jFingerprint:                      {graphSchemaNeo4jPreKubernetesTopologyFingerprint},
+		graphSchemaNeo4jPreKubernetesTopologyFingerprint: {graphSchemaNeo4jPreCloudSecurityFindingFingerprint},
 		// #12405: additive CloudSecurityFinding label + indexes on top of #12306;
 		// preserves full additive chain.
-		graphSchemaNeo4jFingerprint:                                       {graphSchemaNeo4jPreCloudSecurityFindingFingerprint},
 		graphSchemaNeo4jPreCloudSecurityFindingFingerprint:                {graphSchemaNeo4jPreToxicCombinationFingerprint},
 		graphSchemaNeo4jPreToxicCombinationFingerprint:                    {graphSchemaNeo4jPreCloudAndDNSLookupIndexesFingerprint},
 		graphSchemaNeo4jPreCloudAndDNSLookupIndexesFingerprint:            {graphSchemaNeo4jPreIAMWildcardScopeFingerprint},
@@ -213,9 +223,12 @@ var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 		},
 	},
 	SchemaBackendNornicDB: {
+		// #12231: additive live Kubernetes topology labels + cluster_id indexes
+		// on top of #12405.
+		graphSchemaNornicDBFingerprint:                      {graphSchemaNornicDBPreKubernetesTopologyFingerprint},
+		graphSchemaNornicDBPreKubernetesTopologyFingerprint: {graphSchemaNornicDBPreCloudSecurityFindingFingerprint},
 		// #12405: additive CloudSecurityFinding label + indexes on top of #12306;
 		// preserves full additive chain.
-		graphSchemaNornicDBFingerprint:                                       {graphSchemaNornicDBPreCloudSecurityFindingFingerprint},
 		graphSchemaNornicDBPreCloudSecurityFindingFingerprint:                {graphSchemaNornicDBPreToxicCombinationFingerprint},
 		graphSchemaNornicDBPreToxicCombinationFingerprint:                    {graphSchemaNornicDBPreCloudAndDNSLookupIndexesFingerprint},
 		graphSchemaNornicDBPreCloudAndDNSLookupIndexesFingerprint:            {graphSchemaNornicDBPreIAMWildcardScopeFingerprint},

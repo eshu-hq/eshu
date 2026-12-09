@@ -4,36 +4,77 @@
 package kubernetes
 
 import (
+	"strings"
+
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 // BuildWorkloadMaterializationReducerIntent builds one
 // kubernetes_workload_materialization reducer intent per scope generation that
-// observed a live Kubernetes workload. The pod-template fact is the trigger: the
-// additive domain materializes those facts into canonical KubernetesWorkload
-// nodes (keyed by the collector-emitted object_id), and the live-workload image
-// edge slice (#388, kubernetes_correlation -> RUNS_IMAGE) gates on the
-// kubernetes_workload_uid canonical-nodes phase that materialization publishes.
+// observed any live Kubernetes object or is a complete cluster snapshot. The
+// additive domain materializes the pod-template facts into canonical
+// KubernetesWorkload nodes (keyed by the collector-emitted object_id) and then
+// publishes the kubernetes_workload_uid canonical-nodes phase, even for a
+// generation with no pod template. The RUNS_IMAGE edge slice (#388) and the
+// topology slice (#12231) both gate on that phase.
 //
-// Without this builder the handler is registered and wired but never receives an
-// intent, so no KubernetesWorkload node is ever committed and the RUNS_IMAGE edge
-// can never resolve. One intent per scope generation matches the per-scope
-// conflict domain (no per-workload fan-out); the handler's FactLoader reads every
-// pod-template in the generation. It mirrors BuildCorrelationReducerIntent,
-// which returns the edge-domain intent from the same trigger fact.
+// The trigger matches BuildTopologyMaterializationReducerIntent exactly: a
+// topology intent without its workload intent would wait on a phase nobody
+// publishes and never claim. One intent per scope generation matches the
+// per-scope conflict domain; the handler's FactLoader reads every pod template
+// in the generation.
 func BuildWorkloadMaterializationReducerIntent(
-	scopeID string,
-	generationID string,
+	scopeValue scope.IngestionScope,
+	generation scope.ScopeGeneration,
 	lookup projectorintent.FactLookup,
 ) (projectorintent.ReducerIntent, bool) {
-	return buildPodTemplateReducerIntent(
-		scopeID, generationID, lookup,
+	return buildLiveObjectReducerIntent(
+		scopeValue, generation, lookup,
 		reducer.DomainKubernetesWorkloadMaterialization,
-		workloadMaterializationAcceptanceUnit(scopeID),
+		workloadMaterializationAcceptanceUnit(scopeValue.ScopeID),
 	)
+}
+
+// buildLiveObjectReducerIntent builds the scope-keyed intent shared by the
+// workload-node and topology domains. A pod template is the preferred trigger
+// fact; any other live object fact triggers next; a complete cluster snapshot
+// with no object at all still triggers so the reducer can retract what
+// disappeared. A partial generation with no object builds nothing.
+func buildLiveObjectReducerIntent(
+	scopeValue scope.IngestionScope,
+	generation scope.ScopeGeneration,
+	lookup projectorintent.FactLookup,
+	domain reducercontract.Domain,
+	entityKey string,
+) (projectorintent.ReducerIntent, bool) {
+	if intent, ok := buildPodTemplateReducerIntent(scopeValue.ScopeID, generation.GenerationID, lookup, domain, entityKey); ok {
+		return intent, true
+	}
+	intent := projectorintent.ReducerIntent{
+		ScopeID:      scopeValue.ScopeID,
+		GenerationID: generation.GenerationID,
+		Domain:       domain,
+		EntityKey:    entityKey,
+	}
+	if envelope, ok := firstObjectFact(lookup); ok {
+		intent.Reason = "kubernetes live object facts observed"
+		intent.FactID = envelope.FactID
+		intent.SourceSystem = projectorintent.SourceSystem(envelope)
+		return intent, true
+	}
+	if reconcileSnapshotPayload(scopeValue, generation) == nil {
+		return projectorintent.ReducerIntent{}, false
+	}
+	intent.Reason = "complete kubernetes live snapshot observed"
+	intent.SourceSystem = strings.TrimSpace(scopeValue.SourceSystem)
+	if intent.SourceSystem == "" {
+		intent.SourceSystem = string(scopeValue.CollectorKind)
+	}
+	return intent, true
 }
 
 // workloadMaterializationAcceptanceUnit is the readiness acceptance

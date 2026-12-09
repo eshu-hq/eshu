@@ -117,6 +117,9 @@ const (
 	DomainKubernetesCorrelationMaterialization Domain = "kubernetes_correlation_materialization"
 	// DomainKubernetesNamespaceMaterialization owns Kubernetes namespace nodes.
 	DomainKubernetesNamespaceMaterialization Domain = "kubernetes_namespace_materialization"
+	// DomainKubernetesTopologyMaterialization owns live Kubernetes topology
+	// nodes and intra-cluster edges (#12231).
+	DomainKubernetesTopologyMaterialization Domain = "kubernetes_topology_materialization"
 	// DomainKubernetesWorkloadMaterialization owns Kubernetes workload nodes.
 	DomainKubernetesWorkloadMaterialization Domain = "kubernetes_workload_materialization"
 	// DomainMultiCloudRuntimeDrift owns provider-neutral runtime drift.
@@ -313,6 +316,7 @@ var knownDomains = map[Domain]struct{}{
 	DomainKubernetesWorkloadMaterialization:        {},
 	DomainKubernetesCorrelationMaterialization:     {},
 	DomainKubernetesNamespaceMaterialization:       {},
+	DomainKubernetesTopologyMaterialization:        {},
 	DomainCrossplaneSatisfiedByMaterialization:     {},
 	DomainSecurityGroupCidrMaterialization:         {},
 	DomainSecurityGroupRuleMaterialization:         {},

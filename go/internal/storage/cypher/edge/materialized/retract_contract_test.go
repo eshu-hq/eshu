@@ -17,6 +17,7 @@ import (
 	cloudsecurityfinding "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloudflare"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
 )
 
 // relTypeAlternation pulls every [rel:A|B] alternative out of a Cypher template.
@@ -378,6 +379,7 @@ func TestMultiTypeDirectTableDerivationsMatchWriterVocabularies(t *testing.T) {
 		"cloud_resource_container_image": {},
 		"cloud_dns":                      {},
 		"cloudflare_origin_edges":        {},
+		"kubernetes_topology":            {},
 	}
 	for relType := range edgewriter.ObservabilityCoverageRelationshipTypes() {
 		derived["observability_coverage"][relType] = struct{}{}
@@ -396,6 +398,9 @@ func TestMultiTypeDirectTableDerivationsMatchWriterVocabularies(t *testing.T) {
 	}
 	for relType := range cloudflare.CloudflareRelationshipTypes() {
 		derived["cloudflare_origin_edges"][relType] = struct{}{}
+	}
+	for relType := range topology.RelationshipTypes() {
+		derived["kubernetes_topology"][relType] = struct{}{}
 	}
 	for family, want := range derived {
 		t.Run(family, func(t *testing.T) {

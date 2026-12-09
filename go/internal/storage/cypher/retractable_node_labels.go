@@ -44,6 +44,15 @@ var toxicCombinationRetractLabels = []string{"ToxicCombinationFinding"}
 // to scope_id, source_service, and evidence_source via DETACH DELETE.
 var cloudSecurityFindingRetractLabels = []string{"CloudSecurityFinding"}
 
+// kubernetesTopologyRetractLabels are the live Kubernetes topology writer's
+// dedicated-statement retract labels (#12231), swept per label scoped to
+// cluster_id, evidence_source, and generation_id on a complete snapshot. The
+// kubernetes/topology leaf pins this list against its own NodeLabels.
+var kubernetesTopologyRetractLabels = []string{
+	"KubernetesExternalSecret", "KubernetesGatewayRoute", "KubernetesGitOpsApplication", "KubernetesIngress",
+	"KubernetesNode", "KubernetesPVC", "KubernetesSecret", "KubernetesService",
+}
+
 // RetractableNodeEntityLabels returns the sorted, de-duplicated set of graph node
 // labels the canonical retract phase can tombstone: the per-domain entity-label
 // sets the retract phase scans, plus the structural File and Directory labels the
@@ -63,6 +72,7 @@ func RetractableNodeEntityLabels() []string {
 	labels = append(labels, dnsRecordRetractLabels...)
 	labels = append(labels, toxicCombinationRetractLabels...)
 	labels = append(labels, cloudSecurityFindingRetractLabels...)
+	labels = append(labels, kubernetesTopologyRetractLabels...)
 	sort.Strings(labels)
 	return labels
 }

@@ -117,6 +117,34 @@ type ContainerIdentityReopenFingerprintRecorder interface {
 	) error
 }
 
+// KubernetesCorrelationMaterializationLogicVersion is the version of the
+// kubernetes_correlation_materialization handler logic a recorded OCI epoch
+// was taken under (#12231). Bump it when the RUNS_IMAGE derivation changes so
+// every recorded item re-opens once under the new logic.
+const KubernetesCorrelationMaterializationLogicVersion = 1
+
+// KubernetesCorrelationReopenEpoch is the OCI-only epoch (count, max
+// observed_at, ordered-set fingerprint of the active OCI tag, manifest, and
+// index facts) a kubernetes_correlation_materialization run read, probed in
+// the same snapshot as its source rows (#12231). It has the identity epoch's
+// shape and shares its table, keyed by work_item_id.
+type KubernetesCorrelationReopenEpoch = ContainerIdentityReopenEpoch
+
+// KubernetesCorrelationReopenEpochRecorder stores the
+// KubernetesCorrelationReopenEpoch of a kubernetes_correlation_materialization
+// run that is about to succeed, so the deferred-maintenance reopen leaves the
+// item succeeded while no OCI evidence moved (#12231). The write is fenced on
+// the exact claim and must return an error wrapping ErrExecutionClaimRejected
+// when that claim no longer holds the item.
+type KubernetesCorrelationReopenEpochRecorder interface {
+	RecordKubernetesCorrelationReopenEpoch(
+		ctx context.Context,
+		workItemID string,
+		claimedAt time.Time,
+		epoch KubernetesCorrelationReopenEpoch,
+	) error
+}
+
 // WorkloadMaterializationLogicVersion is declared in change_signal.go
 // (#10878, same value and bump contract); it is not redeclared here.
 // ServiceCatalogCorrelationLogicVersion is the version of the
@@ -149,5 +177,44 @@ type ServiceCatalogCorrelationReopenFingerprintRecorder interface {
 		workItemID string,
 		claimedAt time.Time,
 		fingerprint ResolvedReadFingerprint,
+	) error
+}
+
+// KubernetesTopologyMaterializationLogicVersion is the version of the
+// kubernetes_topology_materialization bridge logic a recorded epoch was taken
+// under (#12231). Bump it when a bridge match rule changes so every recorded
+// item re-opens once under the new logic.
+const KubernetesTopologyMaterializationLogicVersion = 1
+
+// KubernetesTopologyReopenEpoch is the bridge-target epoch a
+// kubernetes_topology_materialization run read (#12231): the count and
+// ordered-set fingerprint of the succeeded producer work items (AWS resource,
+// EC2 instance node, DNS record, and workload materialization) on active
+// generations, plus the active git scope generations that commit Repository
+// nodes. It moves when a bridge target first lands or its generation changes.
+// It has the identity epoch's shape and shares its table, keyed by
+// work_item_id.
+type KubernetesTopologyReopenEpoch = ContainerIdentityReopenEpoch
+
+// KubernetesTopologyReopenEpochProber reads the current
+// KubernetesTopologyReopenEpoch. The handler probes it before its
+// cross-scope lookups, so a target that lands after the probe moves the
+// epoch past the recorded value and re-opens the item.
+type KubernetesTopologyReopenEpochProber interface {
+	ProbeKubernetesTopologyReopenEpoch(ctx context.Context) (KubernetesTopologyReopenEpoch, error)
+}
+
+// KubernetesTopologyReopenEpochRecorder stores the
+// KubernetesTopologyReopenEpoch of a kubernetes_topology_materialization run
+// that is about to succeed, so the deferred-maintenance reopen leaves the item
+// succeeded while no bridge target moved (#12231). The write is fenced on the
+// exact claim and must return an error wrapping ErrExecutionClaimRejected
+// when that claim no longer holds the item.
+type KubernetesTopologyReopenEpochRecorder interface {
+	RecordKubernetesTopologyReopenEpoch(
+		ctx context.Context,
+		workItemID string,
+		claimedAt time.Time,
+		epoch KubernetesTopologyReopenEpoch,
 	) error
 }

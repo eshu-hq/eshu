@@ -265,6 +265,8 @@ func (d *twoPassDB) answerQuery(query string, args []any) (db.Rows, error) {
 		query == backfill.ListDeployableUnitReopenCandidatesQuery,
 		query == backfill.ListAWSDriftReopenCandidatesQuery,
 		query == listContainerIdentityReopenCandidatesQuery,
+		query == listKubernetesCorrelationReopenCandidatesQuery,
+		query == listKubernetesTopologyReopenCandidatesQuery,
 		isGatedCorpusListing(query):
 		return &queueFakeRows{}, nil
 	case strings.Contains(query, "reducer_waiting_items") && strings.Contains(query, "reopened"),

@@ -160,6 +160,15 @@ retractable_node_types:
   - ToxicCombinationFinding
   # normalized cloud security findings (eshu-hq/eshu#12405)
   - CloudSecurityFinding
+  # live kubernetes topology nodes (eshu-hq/eshu#12231)
+  - KubernetesExternalSecret
+  - KubernetesGatewayRoute
+  - KubernetesGitOpsApplication
+  - KubernetesIngress
+  - KubernetesNode
+  - KubernetesPVC
+  - KubernetesSecret
+  - KubernetesService
 
 # Retractable graph relationship types. Order is irrelevant (the lockstep test
 # compares as sets); grouping is for review only.
@@ -252,6 +261,20 @@ retractable_edge_types:
 # The single reducer projection drain path. A mid-run crash must recover
 # deterministically (R-14, deterministic replay design 11). The crash scenario is
 # the crashreplay package (go/internal/replay/crashreplay).
+  # live kubernetes topology intra-cluster edges (eshu-hq/eshu#12231)
+  - MATERIALIZES_SECRET
+  - MOUNTS_PVC
+  - OWNS_WORKLOAD
+  - ROUTES_TO_SERVICE
+  - SCHEDULED_ON
+  - SELECTS_POD
+  - SYNCS_RESOURCE
+  - USES_SECRET_REF
+  # live kubernetes topology cross-domain bridges (eshu-hq/eshu#12231);
+  # DEPLOYS_FROM and EXPOSED_VIA are listed above for their first writers
+  - BACKED_BY
+  - BINDS_LIVE_WORKLOAD
+  - READS_REMOTE_SECRET
 reducer_drain:
   surface: reducer-projection-drain
   detail: >-

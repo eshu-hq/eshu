@@ -344,3 +344,41 @@ func TestTargetedProductionQueriesDeriveContainerIdentityAtStageMarker(t *testin
 		t.Fatalf("ContainerImageIdentity derived query mismatch:\ngot:\n%s\nwant:\n%s", queries.ContainerImageIdentity, want)
 	}
 }
+
+func TestTargetedProductionQueriesDeriveKubernetesCorrelationAtStageMarker(t *testing.T) {
+	t.Parallel()
+
+	queries := targetedProductionQueries()
+	marker := targeted.CorrelationReopenStageMarker
+	prefix, suffix, ok := strings.Cut(listKubernetesCorrelationReopenCandidatesQuery, marker)
+	if !ok {
+		t.Fatalf("listKubernetesCorrelationReopenCandidatesQuery missing marker %q", marker)
+	}
+	want := prefix + marker + targeted.CorrelationReopenPartitionConjunct + suffix
+	if queries.KubernetesCorrelationMaterialization != want {
+		t.Fatalf("KubernetesCorrelationMaterialization derived query mismatch:\ngot:\n%s\nwant:\n%s",
+			queries.KubernetesCorrelationMaterialization, want)
+	}
+	if queries.Shipped.KubernetesCorrelationMaterialization != listKubernetesCorrelationReopenCandidatesQuery {
+		t.Fatal("shipped kubernetes correlation listing is not the whole-pass OCI-epoch listing")
+	}
+}
+
+func TestTargetedProductionQueriesDeriveKubernetesTopologyAtStageMarker(t *testing.T) {
+	t.Parallel()
+
+	queries := targetedProductionQueries()
+	marker := targeted.CorrelationReopenStageMarker
+	prefix, suffix, ok := strings.Cut(listKubernetesTopologyReopenCandidatesQuery, marker)
+	if !ok {
+		t.Fatalf("listKubernetesTopologyReopenCandidatesQuery missing marker %q", marker)
+	}
+	want := prefix + marker + targeted.CorrelationReopenPartitionConjunct + suffix
+	if queries.KubernetesTopologyMaterialization != want {
+		t.Fatalf("KubernetesTopologyMaterialization derived query mismatch:\ngot:\n%s\nwant:\n%s",
+			queries.KubernetesTopologyMaterialization, want)
+	}
+	if queries.Shipped.KubernetesTopologyMaterialization != listKubernetesTopologyReopenCandidatesQuery {
+		t.Fatal("shipped kubernetes topology listing is not the whole-pass bridge-epoch listing")
+	}
+}

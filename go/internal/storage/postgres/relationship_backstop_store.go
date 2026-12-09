@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel/trace"
@@ -104,12 +103,6 @@ LEFT JOIN argocd_manifest_scope_index AS idx
  AND idx.generation_id = p.generation_id
 ORDER BY p.scope_id ASC
 `
-
-var kubernetesCorrelationReopenAfterQuery = targeted.DeriveQueryAtMarker(
-	backfill.ListSucceededReducerWorkItemsByDomainQuery,
-	targeted.CorrelationReopenStageMarker,
-	targeted.CorrelationReopenPartitionConjunct+"  AND work.updated_at < $4\n",
-)
 
 // RelationshipBackstopStore implements backstop.Store over Postgres (#11942 Stage 2B).
 type RelationshipBackstopStore struct {
@@ -268,7 +261,7 @@ func (s *RelationshipBackstopStore) RepairPartitions(
 		return out, nil
 	}
 
-	reopened, err := s.reopenCorrelationDriftForPartitions(ctx, corpusState, remaining)
+	reopened, err := s.reopenCorrelationDriftForPartitions(ctx, remaining)
 	if err != nil {
 		return out, err
 	}
@@ -278,7 +271,6 @@ func (s *RelationshipBackstopStore) RepairPartitions(
 
 func (s *RelationshipBackstopStore) reopenCorrelationDriftForPartitions(
 	ctx context.Context,
-	corpusState backstop.CorpusState,
 	partitions []backfill.ScopeGenerationPartition,
 ) (map[string]int, error) {
 	queries := targetedProductionQueries()
@@ -286,7 +278,7 @@ func (s *RelationshipBackstopStore) reopenCorrelationDriftForPartitions(
 
 	hasDrift := false
 	for _, domain := range domains {
-		ids, err := s.listCorrelationDriftCandidates(ctx, s.database, queries, corpusState.LatestProducerIdentityActivation, domain, partitions)
+		ids, err := s.listCorrelationDriftCandidates(ctx, s.database, queries, domain, partitions)
 		if err != nil {
 			return nil, fmt.Errorf("probe %s correlation drift: %w", domain, err)
 		}
@@ -318,7 +310,7 @@ func (s *RelationshipBackstopStore) reopenCorrelationDriftForPartitions(
 	reopenedByDomain := make(map[string]int)
 	var totalTransitioned int64
 	for _, domain := range domains {
-		ids, err := s.listCorrelationDriftCandidates(ctx, tx, queries, corpusState.LatestProducerIdentityActivation, domain, partitions)
+		ids, err := s.listCorrelationDriftCandidates(ctx, tx, queries, domain, partitions)
 		if err != nil {
 			return nil, fmt.Errorf("list %s correlation drift in tx: %w", domain, err)
 		}
@@ -347,7 +339,6 @@ func (s *RelationshipBackstopStore) listCorrelationDriftCandidates(
 	ctx context.Context,
 	queryer db.Queryer,
 	queries targeted.Queries,
-	latestIdentityActivation *time.Time,
 	domain string,
 	partitions []backfill.ScopeGenerationPartition,
 ) ([]string, error) {
@@ -363,22 +354,10 @@ func (s *RelationshipBackstopStore) listCorrelationDriftCandidates(
 		return queryChangedCandidatesForBackstop(ctx, queryer, queries.ContainerImageIdentity, domain, scopeIDs, generationIDs, backfill.ScanDeployableUnitReopenCandidates)
 	case string(reducer.DomainAWSCloudRuntimeDrift):
 		return queryChangedCandidatesForBackstop(ctx, queryer, queries.AWSCloudRuntimeDrift, domain, scopeIDs, generationIDs, backfill.ScanAWSDriftReopenCandidates)
+	case string(reducer.DomainKubernetesTopologyMaterialization):
+		return queryChangedCandidatesForBackstop(ctx, queryer, queries.KubernetesTopologyMaterialization, domain, scopeIDs, generationIDs, backfill.ScanDeployableUnitReopenCandidates)
 	case string(reducer.DomainKubernetesCorrelationMaterialization):
-		if latestIdentityActivation == nil {
-			return nil, nil
-		}
-		rows, err := queryer.QueryContext(
-			ctx,
-			kubernetesCorrelationReopenAfterQuery,
-			domain,
-			array.StringArray(scopeIDs),
-			array.StringArray(generationIDs),
-			latestIdentityActivation.UTC(),
-		)
-		if err != nil {
-			return nil, fmt.Errorf("query %s candidates: %w", domain, err)
-		}
-		return scanWorkItemIDs(rows)
+		return queryChangedCandidatesForBackstop(ctx, queryer, queries.KubernetesCorrelationMaterialization, domain, scopeIDs, generationIDs, backfill.ScanDeployableUnitReopenCandidates)
 	default:
 		return nil, fmt.Errorf("unsupported backstop correlation domain %q", domain)
 	}
@@ -403,24 +382,6 @@ func queryChangedCandidatesForBackstop(
 	}
 	ids, _, err := scan(rows)
 	return ids, err
-}
-
-func scanWorkItemIDs(rows db.Rows) ([]string, error) {
-	defer func() { _ = rows.Close() }()
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("scan work_item_id: %w", err)
-		}
-		if strings.TrimSpace(id) != "" {
-			ids = append(ids, id)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate work_item_ids: %w", err)
-	}
-	return ids, nil
 }
 
 func queryBackstopNullTime(ctx context.Context, queryer db.Queryer, query string) (*time.Time, error) {

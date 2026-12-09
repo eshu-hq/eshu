@@ -300,3 +300,54 @@ func kubernetesWarningEnvelope(factID, scopeID, generationID string) facts.Envel
 		},
 	}
 }
+
+// TestBuildProjectionQueuesKubernetesTopologyIntentWithReconcilePayload proves
+// a complete kubernetes_live cluster snapshot enqueues one
+// kubernetes_topology_materialization intent keyed on the workload acceptance
+// unit and carrying the reconcile_complete payload the handler needs before a
+// cluster-wide retract (#12231).
+func TestBuildProjectionQueuesKubernetesTopologyIntentWithReconcilePayload(t *testing.T) {
+	t.Parallel()
+
+	scopeValue := scope.IngestionScope{
+		ScopeID:       "k8s://prod-us-east-1",
+		ScopeKind:     scope.KindCluster,
+		CollectorKind: scope.CollectorKubernetesLive,
+		SourceSystem:  "kubernetes_live",
+		Metadata:      map[string]string{"cluster_id": "prod-us-east-1"},
+	}
+	generation := scope.ScopeGeneration{
+		ScopeID:       scopeValue.ScopeID,
+		GenerationID:  "k8s-generation-1",
+		ObservedAt:    time.Date(2026, time.May, 15, 10, 0, 0, 0, time.UTC),
+		IngestedAt:    time.Date(2026, time.May, 15, 10, 0, 1, 0, time.UTC),
+		Status:        scope.GenerationStatusPending,
+		FreshnessHint: "complete",
+	}
+	envelopes := []facts.Envelope{
+		kubernetesPodTemplateEnvelope("fact-pod-1", scopeValue.ScopeID, generation.GenerationID),
+	}
+
+	projection, err := buildProjection(scopeValue, generation, envelopes)
+	if err != nil {
+		t.Fatalf("buildProjection() error = %v, want nil", err)
+	}
+	var found []ReducerIntent
+	for _, intent := range projection.reducerIntents {
+		if intent.Domain == reducer.DomainKubernetesTopologyMaterialization {
+			found = append(found, intent)
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("kubernetes_topology_materialization intents = %d, want 1; intents=%+v", len(found), projection.reducerIntents)
+	}
+	if got, want := found[0].EntityKey, "kubernetes_workload_materialization:k8s://prod-us-east-1"; got != want {
+		t.Fatalf("intent.EntityKey = %q, want %q", got, want)
+	}
+	if got := found[0].Payload["reconcile_complete"]; got != true {
+		t.Fatalf("payload reconcile_complete = %v, want true", got)
+	}
+	if got, want := found[0].Payload["cluster_id"], "prod-us-east-1"; got != want {
+		t.Fatalf("payload cluster_id = %v, want %q", got, want)
+	}
+}

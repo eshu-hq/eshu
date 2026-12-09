@@ -429,8 +429,9 @@
 // targeted maintenance from the whole pass's shipped queries under the current
 // catalog, stamping deferred_backfill_partition_memo solely for contributing
 // partitions and returning typed outcomes (published, not_active, inapplicable,
-// retry). Both aws_cloud_runtime_drift and container_image_identity reopens use
-// derived changed-evidence gates. RelationshipBackstopStore drives
+// retry). aws_cloud_runtime_drift, container_image_identity, and both
+// kubernetes correlation/topology reopens use changed-evidence gates (#12231
+// epochs). RelationshipBackstopStore drives
 // backstop.Runner, and RelationshipStore exposes
 // ListPriorActiveResolvedReposForScope so CrossRepoRelationshipHandler wakes
 // both newly resolved and retracted target repos after activation commit.

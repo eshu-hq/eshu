@@ -130,6 +130,11 @@ func TestWritePathRowKeysMatchSource(t *testing.T) {
 	if _, ok := writePathRowKeys["protocols"]; !ok {
 		t.Fatal("writePathRowKeys must include lateral reachability key \"protocols\"")
 	}
+	for _, k := range []string{"hostnames", "nodegroup", "phase", "project"} {
+		if _, ok := writePathRowKeys[k]; !ok {
+			t.Fatalf("writePathRowKeys must include kubernetes topology key %q", k)
+		}
+	}
 }
 
 // readOnlyMapBindings are the UNWIND bindings other than row whose map fields

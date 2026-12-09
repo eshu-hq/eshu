@@ -23,10 +23,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/codedivergence"
 	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
 	kubeobjects "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/objects"
+	kubernetestopology "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/topology"
 	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 	"github.com/eshu-hq/eshu/go/internal/reducer/tfconfigstate"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	cyphertopology "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	pgkubernetes "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
@@ -267,21 +269,39 @@ func terraformStateCrossStackLookupFor(
 }
 
 // buildReducerKubernetesHandlers assembles the kubernetes correlation writer,
-// the canonical workload/correlation graph writers, and the
-// kubernetes_live_objects_current projector (#12230).
+// the canonical workload/correlation/topology graph writers, the
+// kubernetes_live_objects_current projector (#12230), and the topology
+// bridge dependencies (#12231). A nil graphReader leaves the bridges off.
 func buildReducerKubernetesHandlers(
 	database db.ExecQueryer,
+	factStore *postgres.FactStore,
 	graphWriters canonicalGraphWriters,
+	graphReader cyphertopology.WorkloadInstanceGraphReader,
 	instruments *telemetry.Instruments,
 ) reducer.KubernetesHandlers {
+	bridges := kubernetestopology.BridgeDependencies{
+		ReopenEpochProber:   factStore,
+		ReopenEpochRecorder: postgres.NewIngestionStore(database),
+	}
+	if graphReader != nil && graphWriters.kubernetesTopology != nil {
+		bridges.CrossScope = kubernetestopology.CrossScopeSources{
+			CloudLookup:            pgkubernetes.NewCrossScopeStore(database),
+			RepositoryLister:       factStore,
+			WorkloadInstanceLookup: cyphertopology.NewWorkloadInstanceReader(graphReader),
+		}
+		bridges.BridgeWriter = graphWriters.kubernetesTopology
+	}
 	return reducer.KubernetesHandlers{
+		KubernetesTopologyBridges: bridges,
 		KubernetesCorrelationWriter: kubernetescorrelation.PostgresKubernetesCorrelationWriter{
 			DB: database,
 		},
-		KubernetesWorkloadNodeWriter:    graphWriters.kubernetesWorkloadNode,
-		KubernetesNamespaceNodeWriter:   graphWriters.kubernetesNamespaceNode,
-		KubernetesCorrelationEdgeWriter: graphWriters.kubernetesCorrelationEdge,
-		KubernetesLiveObjectsProjector:  kubeobjects.NewProjector(pgkubernetes.NewStore(database), instruments),
+		KubernetesWorkloadNodeWriter:        graphWriters.kubernetesWorkloadNode,
+		KubernetesNamespaceNodeWriter:       graphWriters.kubernetesNamespaceNode,
+		KubernetesCorrelationEdgeWriter:     graphWriters.kubernetesCorrelationEdge,
+		KubernetesTopologyWriter:            graphWriters.kubernetesTopology,
+		KubernetesCorrelationReopenRecorder: postgres.NewIngestionStore(database),
+		KubernetesLiveObjectsProjector:      kubeobjects.NewProjector(pgkubernetes.NewStore(database), instruments),
 	}
 }
 

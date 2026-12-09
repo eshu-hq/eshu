@@ -500,9 +500,13 @@ func (f *fakeTx) QueryContext(_ context.Context, query string, args ...any) (db.
 		// default to no candidates, like the listings above.
 		return &queueFakeRows{}, nil
 	}
-	if query == listContainerIdentityReopenCandidatesQuery {
-		// container_image_identity's changed-evidence listing (#10878):
-		// default to no candidates, like the listings above.
+	if query == listContainerIdentityReopenCandidatesQuery ||
+		query == listKubernetesCorrelationReopenCandidatesQuery ||
+		query == listKubernetesTopologyReopenCandidatesQuery {
+		// The epoch-gated listings of container_image_identity (#10878),
+		// kubernetes_correlation_materialization, and
+		// kubernetes_topology_materialization (#12231): default to no
+		// candidates, like the listings above.
 		return &queueFakeRows{}, nil
 	}
 	if query == backfill.ListCorpusReopenCandidatesQueries["workload_materialization"] ||

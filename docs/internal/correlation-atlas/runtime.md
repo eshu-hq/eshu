@@ -49,7 +49,8 @@ fingerprint covers the active resolved relationships that touch the candidate
 repositories, of any relationship type
 (`storage/postgres/backfill/reopen_fingerprint_sql.go`,
 `reducer/contract/reopen_fingerprint.go`). `kubernetes_correlation_materialization`
-is re-opened without a gate.
+is gated on the OCI-only epoch (active OCI tag, manifest, and index facts) rather
+than the 7-arm identity epoch (`#12231`).
 
 ## Correlations in this group
 
@@ -62,8 +63,9 @@ is re-opened without a gate.
 | `incident_repository_correlation` | No producer found. The handler is registered; nothing queues it | None found | `reducer/incident/repository_correlation.go` |
 | `incident_routing_materialization` | A new snapshot holding `incident.record` or any routing kind | None found | `projector/incident/routing/reducer_intent.go`<br>`facts/incident/routing.go` |
 | `kubernetes_correlation` | A new snapshot holding kubernetes_live.pod_template | None found. Same-scope class `KubernetesCorrelationNodesNotReadyFailureClass` | `projector/kubernetes/correlation_intents.go`<br>`storage/postgres/reducer_queue_readiness_sql.go` |
-| `kubernetes_correlation_materialization` | A new snapshot holding kubernetes_live.pod_template | Maintenance re-open after ingest, always. With the producer-activation consumer enabled, a new snapshot that shares image keys re-opens it (event E5) | `projector/kubernetes/workload_materialization_intents.go`<br>`storage/postgres/ingestion_reopen_correlation.go` |
+| `kubernetes_correlation_materialization` | A new snapshot holding kubernetes_live.pod_template | Maintenance re-open after ingest, gated on the OCI-only epoch (active OCI tag, manifest, and index facts), so git and cloud image-reference churn never re-opens it (#12231). With the producer-activation consumer enabled, a new snapshot that shares image keys re-opens it (event E5) | `projector/kubernetes/workload_materialization_intents.go`<br>`storage/postgres/ingestion_reopen_correlation.go` |
 | `kubernetes_namespace_materialization` | A new snapshot holding kubernetes_live.namespace or any other kubernetes_live object kind (#12230 also projects `kubernetes_live_objects_current`) | None found | `projector/kubernetes/namespace_materialization_intents.go` |
+| `kubernetes_topology_materialization` | A new snapshot holding kubernetes_live.pod_template; a complete snapshot also carries `reconcile_complete` | Maintenance re-open after ingest, gated on the bridge-target epoch (succeeded AWS resource, EC2 instance node, DNS record, and workload runs on active generations, plus active git scopes), so a quiet fleet skips it (#12231). Same-scope class `kubernetes_topology_nodes_not_ready` waits on the workload-node phase | `projector/kubernetes/topology_intents.go`<br>`storage/postgres/reducer_queue_readiness_sql.go` |
 | `kubernetes_workload_materialization` | A new snapshot holding kubernetes_live.pod_template | None found | `projector/kubernetes/workload_materialization_intents.go` |
 | `observability_coverage_correlation` | A new snapshot holding an `aws_resource` of an observability resource type, or any `observability.*` kind except `observability.source_instance` | None found | `projector/observability/coverage/correlation_intents.go` |
 | `observability_coverage_materialization` | A new snapshot holding aws_resource matching | None found | `projector/observability/coverage/materialization/materialization_intents.go` |

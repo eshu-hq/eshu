@@ -354,6 +354,9 @@ var registered = []EdgeType{
 	SecretsIamUsesVaultPolicy, TagCorrelatedWith, TaintFlowsTo, TargetsEnvironment, To, TracksState,
 	Triggers, TriggersOn, WritesTo, Uses, UsesMetaclass,
 	UsesModule, UsesProfile, UsesWorkflow,
+	// Live Kubernetes topology and bridges (#12231); see kubernetes.go.
+	BackedBy, BindsLiveWorkload, MaterializesSecret, MountsPVC, OwnsWorkload, ReadsRemoteSecret,
+	RoutesToService, ScheduledOn, SelectsPod, SyncsResource, UsesSecretRef,
 }
 
 // set indexes registered edge-type strings for O(1) membership checks.

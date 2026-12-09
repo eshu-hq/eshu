@@ -10,7 +10,9 @@ The pass derives bounded queries once from shipped whole-pass SQL in
 writes preserve the backfill batch and fan-in paths. Reopen starts one
 transaction, processes relationship and correlation domains, and commits once.
 `deployable_unit_correlation`, `workload_materialization`,
-`service_catalog_correlation`, `container_image_identity`, and
+`service_catalog_correlation`, `container_image_identity`,
+`kubernetes_correlation_materialization`, `kubernetes_topology_materialization`
+(both epoch-gated, #12231), and
 `aws_cloud_runtime_drift` reopen through derived partition-scoped changed-evidence
 listings (`DeriveQueryAtMarker`) and report `skipped_unchanged` on unchanged work;
 the pass runs under repository catalog churn without refusing and writes memos

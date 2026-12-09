@@ -100,7 +100,7 @@ type kubernetesNamespaceEnvironmentFixture struct {
 // kubernetesNamespaceEnvironmentFamilyFixtures is the hand-authored namespace
 // set this Odù carries. Two bind and two deliberately do not.
 //
-// The two unbound namespaces are the load-bearing half. namespaceEnvironmentFromLabels
+// The two unbound namespaces are the load-bearing half. environment.FromNamespaceLabels
 // gates on environment.IsKnownToken, not on "the label is present and
 // non-empty", precisely so an unrecognized team name can never become an
 // Environment node — and the writer's unbound template MERGEs no relationship
@@ -119,7 +119,7 @@ var kubernetesNamespaceEnvironmentFamilyFixtures = []kubernetesNamespaceEnvironm
 	},
 	{
 		// BOUND via the Kubernetes-recommended common label. Both keys in
-		// namespaceEnvironmentLabelKeys must be exercised or a regression that
+		// environment.NamespaceLabelKeys must be exercised or a regression that
 		// dropped the second key would leave this fixture green.
 		// "staging" -> "stage" is the second alias.
 		ObjectID:  "k8s-ns:eshu-fixture-cluster:payments-staging",

@@ -152,3 +152,55 @@ func TestKubernetesCorrelationNodesNotReadyExposesFailureClass(t *testing.T) {
 		t.Fatalf("FailureClass() = %q, want %q", got, kubernetescorrelation.KubernetesCorrelationNodesNotReadyFailureClass)
 	}
 }
+
+// stubKubernetesCorrelationReopenRecorder is a no-op OCI epoch recorder whose
+// identity the registry wiring test compares.
+type stubKubernetesCorrelationReopenRecorder struct{ id string }
+
+func (*stubKubernetesCorrelationReopenRecorder) RecordKubernetesCorrelationReopenEpoch(
+	context.Context, string, time.Time, reducercontract.KubernetesCorrelationReopenEpoch,
+) error {
+	return nil
+}
+
+// stubKubernetesCorrelationEdgeWriter is a no-op RUNS_IMAGE writer for wiring tests.
+type stubKubernetesCorrelationEdgeWriter struct{}
+
+func (stubKubernetesCorrelationEdgeWriter) WriteKubernetesCorrelationEdges(context.Context, []map[string]any, string, string, string) error {
+	return nil
+}
+
+func (stubKubernetesCorrelationEdgeWriter) RetractKubernetesCorrelationEdges(context.Context, []string, string, string) error {
+	return nil
+}
+
+// TestDefaultRegistryWiresKubernetesCorrelationReopenRecorder proves the
+// registered kubernetes_correlation_materialization handler carries the OCI
+// epoch recorder from DefaultHandlers (#12231), so the reopen gate's write side
+// is live in every runtime that builds the default registry.
+func TestDefaultRegistryWiresKubernetesCorrelationReopenRecorder(t *testing.T) {
+	t.Parallel()
+
+	recorder := &stubKubernetesCorrelationReopenRecorder{id: "r"}
+	registry, err := NewDefaultRegistry(DefaultHandlers{
+		FactLoader: &stubFactLoader{},
+		KubernetesHandlers: KubernetesHandlers{
+			KubernetesCorrelationEdgeWriter:     stubKubernetesCorrelationEdgeWriter{},
+			KubernetesCorrelationReopenRecorder: recorder,
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewDefaultRegistry() error = %v", err)
+	}
+	def, ok := registry.Definition(DomainKubernetesCorrelationMaterialization)
+	if !ok {
+		t.Fatal("kubernetes_correlation_materialization is not registered")
+	}
+	handler, ok := def.Handler.(kubernetescorrelation.KubernetesCorrelationMaterializationHandler)
+	if !ok {
+		t.Fatalf("handler = %T, want KubernetesCorrelationMaterializationHandler", def.Handler)
+	}
+	if handler.ReopenEpochRecorder != recorder {
+		t.Fatalf("ReopenEpochRecorder = %v, want the DefaultHandlers recorder", handler.ReopenEpochRecorder)
+	}
+}

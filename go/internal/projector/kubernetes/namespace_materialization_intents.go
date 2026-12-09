@@ -33,12 +33,8 @@ func BuildNamespaceMaterializationReducerIntent(
 ) (projectorintent.ReducerIntent, bool) {
 	envelope, hasNamespaceFact := lookup.FirstOfKind(cloud.KubernetesNamespaceFactKind)
 	objectEnvelope, hasObjectFact := firstObjectFact(lookup)
-	clusterID := strings.TrimSpace(scopeValue.Metadata["cluster_id"])
-	reconcileComplete := scopeValue.ScopeKind == scope.KindCluster &&
-		scopeValue.CollectorKind == scope.CollectorKubernetesLive &&
-		isCompleteFreshnessHint(generation.FreshnessHint) &&
-		clusterID != ""
-	if !hasNamespaceFact && !hasObjectFact && !reconcileComplete {
+	payload := reconcileSnapshotPayload(scopeValue, generation)
+	if !hasNamespaceFact && !hasObjectFact && payload == nil {
 		return projectorintent.ReducerIntent{}, false
 	}
 
@@ -57,13 +53,6 @@ func BuildNamespaceMaterializationReducerIntent(
 		factID = objectEnvelope.FactID
 		sourceSystem = projectorintent.SourceSystem(objectEnvelope)
 		reason = "kubernetes live object facts observed"
-	}
-	var payload map[string]any
-	if reconcileComplete {
-		payload = map[string]any{
-			"cluster_id":         clusterID,
-			"reconcile_complete": true,
-		}
 	}
 	return projectorintent.ReducerIntent{
 		ScopeID:      scopeValue.ScopeID,

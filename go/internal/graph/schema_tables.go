@@ -236,6 +236,16 @@ var uidConstraintLabels = []string{
 	// kubernetes_namespace_cluster_id / kubernetes_namespace_namespace read
 	// indexes in schema_tables_indexes.go for the sibling read-path fix.
 	"KubernetesNamespace",
+	// The #12231 live topology labels back the kubernetes/topology writer's
+	// uid MERGE and its MATCH-MATCH-MERGE edge endpoints.
+	"KubernetesExternalSecret",
+	"KubernetesGatewayRoute",
+	"KubernetesGitOpsApplication",
+	"KubernetesIngress",
+	"KubernetesNode",
+	"KubernetesPVC",
+	"KubernetesSecret",
+	"KubernetesService",
 	"KubernetesWorkload",
 	"KustomizeOverlay",
 	"Macro",

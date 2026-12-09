@@ -186,7 +186,9 @@ func isCorrelationListing(query string) bool {
 	if query == listSucceededReducerWorkItemsByDomainQuery ||
 		query == backfill.ListDeployableUnitReopenCandidatesQuery ||
 		query == backfill.ListAWSDriftReopenCandidatesQuery ||
-		query == listContainerIdentityReopenCandidatesQuery {
+		query == listContainerIdentityReopenCandidatesQuery ||
+		query == listKubernetesCorrelationReopenCandidatesQuery ||
+		query == listKubernetesTopologyReopenCandidatesQuery {
 		return true
 	}
 	for _, gated := range backfill.ListCorpusReopenCandidatesQueries {

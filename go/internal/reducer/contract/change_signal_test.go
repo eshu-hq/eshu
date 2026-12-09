@@ -211,3 +211,23 @@ func TestComputeARNInputFingerprintPinsDigest(t *testing.T) {
 		t.Fatalf("empty-map fingerprint = %q, want sentinel %q", got, EmptyARNInputFingerprint)
 	}
 }
+
+// TestKubernetesCorrelationReopenEpochContract pins the #12231 reopen-gate
+// contract: the logic version is positive (a recorded row always carries a
+// real version), and the OCI epoch shares the identity epoch's shape so both
+// gated domains can share container_identity_reopen_epochs.
+func TestKubernetesCorrelationReopenEpochContract(t *testing.T) {
+	t.Parallel()
+
+	if KubernetesTopologyMaterializationLogicVersion < 1 {
+		t.Fatalf("KubernetesTopologyMaterializationLogicVersion = %d, want >= 1", KubernetesTopologyMaterializationLogicVersion)
+	}
+	if KubernetesCorrelationMaterializationLogicVersion < 1 {
+		t.Fatalf("KubernetesCorrelationMaterializationLogicVersion = %d, want >= 1", KubernetesCorrelationMaterializationLogicVersion)
+	}
+	kubernetes := KubernetesCorrelationReopenEpoch{EpochCount: 2, EpochFingerprint: "f"}
+	identity := ContainerIdentityReopenEpoch(kubernetes)
+	if identity.EpochCount != 2 || identity.EpochFingerprint != "f" {
+		t.Fatalf("epoch round trip = %+v", identity)
+	}
+}

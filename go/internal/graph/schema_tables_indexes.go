@@ -152,6 +152,18 @@ var schemaPerformanceIndexes = []string{
 	// single-property indexes rather than one composite index.
 	"CREATE INDEX kubernetes_namespace_cluster_id IF NOT EXISTS FOR (n:KubernetesNamespace) ON (n.cluster_id)",
 	"CREATE INDEX kubernetes_namespace_namespace IF NOT EXISTS FOR (n:KubernetesNamespace) ON (n.namespace)",
+	// The #12231 live topology cluster_id indexes anchor the
+	// kubernetes/topology writer's per-label stale-node and stale-edge sweeps
+	// (MATCH (n:<Label> {cluster_id: $cluster_id})), which would otherwise
+	// scan the whole label on every cluster generation.
+	"CREATE INDEX kubernetes_service_cluster_id IF NOT EXISTS FOR (n:KubernetesService) ON (n.cluster_id)",
+	"CREATE INDEX kubernetes_ingress_cluster_id IF NOT EXISTS FOR (n:KubernetesIngress) ON (n.cluster_id)",
+	"CREATE INDEX kubernetes_node_cluster_id IF NOT EXISTS FOR (n:KubernetesNode) ON (n.cluster_id)",
+	"CREATE INDEX kubernetes_pvc_cluster_id IF NOT EXISTS FOR (n:KubernetesPVC) ON (n.cluster_id)",
+	"CREATE INDEX kubernetes_secret_cluster_id IF NOT EXISTS FOR (n:KubernetesSecret) ON (n.cluster_id)",
+	"CREATE INDEX kubernetes_external_secret_cluster_id IF NOT EXISTS FOR (n:KubernetesExternalSecret) ON (n.cluster_id)",
+	"CREATE INDEX kubernetes_gateway_route_cluster_id IF NOT EXISTS FOR (n:KubernetesGatewayRoute) ON (n.cluster_id)",
+	"CREATE INDEX kubernetes_gitops_application_cluster_id IF NOT EXISTS FOR (n:KubernetesGitOpsApplication) ON (n.cluster_id)",
 	// RuntimeDeclaration (runtime, version_major) backs the version-threshold
 	// read "runtime = $r AND version_major < $n" (#8816, read by #8817). On the
 	// pinned Neo4j a PROFILE over 10,000 declarations in 1,000 repositories

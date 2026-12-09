@@ -105,8 +105,13 @@ type KubernetesCorrelationMaterializationHandler struct {
 	// PriorGenerationCheck reports whether the scope has a generation strictly older than the given generation. Nil
 	// keeps retract behavior conservative (always retract before write).
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
-	Tracer               trace.Tracer
-	Instruments          *telemetry.Instruments
+	// ReopenEpochRecorder stores the OCI epoch a claimed run read once its
+	// edges are durable, so deferred maintenance re-opens the item only when
+	// OCI evidence moved (#12231). Nil records nothing; the next maintenance
+	// pass then re-opens the item.
+	ReopenEpochRecorder reducercontract.KubernetesCorrelationReopenEpochRecorder
+	Tracer              trace.Tracer
+	Instruments         *telemetry.Instruments
 }
 
 // Handle executes one live-workload correlation materialization intent.
@@ -152,7 +157,7 @@ func (h KubernetesCorrelationMaterializationHandler) Handle(
 	}
 
 	loadStart := time.Now()
-	envelopes, err := h.loadEdgeFacts(ctx, intent)
+	envelopes, sourceEpoch, err := h.loadEdgeFacts(ctx, intent)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
@@ -212,6 +217,10 @@ func (h KubernetesCorrelationMaterializationHandler) Handle(
 		writeDuration = time.Since(writeStart)
 	}
 
+	if err := h.recordReopenEpoch(ctx, intent, sourceEpoch); err != nil {
+		return reducercontract.Result{}, err
+	}
+
 	h.recordEdgeCounter(ctx, rows)
 	logKubernetesCorrelationMaterializationCompleted(ctx, kubernetesCorrelationMaterializationTiming{
 		intent:          intent,
@@ -250,7 +259,7 @@ func (h KubernetesCorrelationMaterializationHandler) Handle(
 func (h KubernetesCorrelationMaterializationHandler) loadEdgeFacts(
 	ctx context.Context,
 	intent reducercontract.Intent,
-) ([]facts.Envelope, error) {
+) ([]facts.Envelope, *reducercontract.KubernetesCorrelationReopenEpoch, error) {
 	envelopes, err := factload.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
@@ -259,29 +268,78 @@ func (h KubernetesCorrelationMaterializationHandler) loadEdgeFacts(
 		kubernetesCorrelationFactKinds(),
 	)
 	if err != nil {
-		return nil, fmt.Errorf("load facts for kubernetes correlation materialization: %w", err)
+		return nil, nil, fmt.Errorf("load facts for kubernetes correlation materialization: %w", err)
 	}
-	sourceFacts, err := h.loadActiveSourceFacts(ctx)
+	sourceFacts, epoch, err := h.loadActiveSourceFacts(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("load active kubernetes correlation source facts: %w", err)
+		return nil, nil, fmt.Errorf("load active kubernetes correlation source facts: %w", err)
 	}
-	return append(envelopes, sourceFacts...), nil
+	return append(envelopes, sourceFacts...), epoch, nil
 }
 
-// loadActiveSourceFacts loads the cross-scope active deployment-source image facts
-// through the optional ListActiveContainerImageIdentityFacts loader, mirroring the
-// PR1 correlation handler. A loader that does not implement the interface yields
-// no source facts (and therefore no exact digest edges), never an error.
-func (h KubernetesCorrelationMaterializationHandler) loadActiveSourceFacts(ctx context.Context) ([]facts.Envelope, error) {
+// kubernetesCorrelationOCISourceFactLoader loads only the cross-scope active
+// OCI tag, manifest, and index facts — the whole of the source substrate
+// buildKubernetesCorrelationIndex and BuildSourceImageDigestJoinIndex read —
+// plus the OCI epoch of that set, on one consistent snapshot and without the
+// shared 7-arm identity epoch cache (#12231).
+// postgres.FactStore.ListActiveKubernetesCorrelationOCISourceFacts implements
+// it.
+type kubernetesCorrelationOCISourceFactLoader interface {
+	ListActiveKubernetesCorrelationOCISourceFacts(
+		ctx context.Context,
+	) ([]facts.Envelope, reducercontract.KubernetesCorrelationReopenEpoch, error)
+}
+
+// loadActiveSourceFacts loads the cross-scope active OCI source facts. A loader
+// implementing kubernetesCorrelationOCISourceFactLoader (the production
+// FactStore) serves them from an OCI-only snapshot read, so git and cloud
+// image-reference churn, which this domain never consumes, cannot fail the
+// intent with identity_epoch_unstable (#12231); it also returns the OCI epoch
+// the read saw. Only a loader without that method (test doubles) reads the
+// full identity set through ListActiveContainerImageIdentityFacts; the
+// classifier ignores its non-OCI rows, and no epoch is returned. A loader
+// implementing neither yields no source facts (and therefore no exact digest
+// edges), never an error.
+func (h KubernetesCorrelationMaterializationHandler) loadActiveSourceFacts(
+	ctx context.Context,
+) ([]facts.Envelope, *reducercontract.KubernetesCorrelationReopenEpoch, error) {
+	if loader, ok := h.FactLoader.(kubernetesCorrelationOCISourceFactLoader); ok {
+		envelopes, epoch, err := loader.ListActiveKubernetesCorrelationOCISourceFacts(ctx)
+		if err != nil {
+			return nil, nil, factload.ClassifyFactLoadError(err)
+		}
+		return envelopes, &epoch, nil
+	}
 	loader, ok := h.FactLoader.(kubernetesCorrelationSourceFactLoader)
 	if !ok {
-		return nil, nil
+		return nil, nil, nil
 	}
 	envelopes, err := loader.ListActiveContainerImageIdentityFacts(ctx)
 	if err != nil {
-		return nil, factload.ClassifyFactLoadError(err)
+		return nil, nil, factload.ClassifyFactLoadError(err)
 	}
-	return envelopes, nil
+	return envelopes, nil, nil
+}
+
+// recordReopenEpoch stores the OCI epoch a claimed run read, fenced on its
+// exact claim, after every durable write (#12231). A crash before it leaves
+// the previous row, which no longer matches, so the item re-opens. Without a
+// recorder, a claim, or an epoch (a loader that cannot probe it) nothing is
+// recorded and the next maintenance pass re-opens the item.
+func (h KubernetesCorrelationMaterializationHandler) recordReopenEpoch(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	epoch *reducercontract.KubernetesCorrelationReopenEpoch,
+) error {
+	if h.ReopenEpochRecorder == nil || intent.ClaimedAt == nil || epoch == nil {
+		return nil
+	}
+	if err := h.ReopenEpochRecorder.RecordKubernetesCorrelationReopenEpoch(
+		ctx, intent.IntentID, intent.ClaimedAt.UTC(), *epoch,
+	); err != nil {
+		return fmt.Errorf("record kubernetes correlation reopen epoch: %w", err)
+	}
+	return nil
 }
 
 // workloadNodesReady reports whether the #388 node slice's

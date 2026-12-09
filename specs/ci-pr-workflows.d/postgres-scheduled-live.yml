@@ -233,6 +233,7 @@ workflows:
   - go/internal/storage/postgres/inventory_tfstate_origins_live_helpers_test.go
   - go/internal/storage/postgres/inventory_tfstate_origins_live_test.go
   - go/internal/storage/postgres/kubernetes/*.go
+  - go/internal/storage/postgres/kubernetes/cross_scope_live_test.go
   - go/internal/storage/postgres/kubernetes/store_live_test.go
   - go/internal/storage/postgres/migrations/**
   - go/internal/storage/postgres/migrations/001_ingestion_scopes.sql

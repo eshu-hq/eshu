@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 481,
-    "covered": 468,
+    "total": 500,
+    "covered": 487,
     "uncovered": 0,
     "unresolved": 0,
     "exempt": 13,
@@ -93,8 +93,8 @@
     },
     {
       "registry": "retractable_edge_type",
-      "total": 79,
-      "covered": 79,
+      "total": 90,
+      "covered": 90,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -103,8 +103,8 @@
     },
     {
       "registry": "retractable_type",
-      "total": 106,
-      "covered": 105,
+      "total": 114,
+      "covered": 113,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
@@ -155,8 +155,8 @@
     },
     {
       "scenario_type": "delta_tombstone",
-      "total": 186,
-      "covered": 185,
+      "total": 205,
+      "covered": 204,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
@@ -3061,6 +3061,26 @@
     },
     {
       "registry": "retractable_edge_type",
+      "key": "retractable_edge:BACKED_BY",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/kubernetes/topology/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
+      "key": "retractable_edge:BINDS_LIVE_WORKLOAD",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/kubernetes/topology/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
       "key": "retractable_edge:BUILT_FROM",
       "scenario_type": "delta_tombstone",
       "status": "covered",
@@ -3451,6 +3471,16 @@
     },
     {
       "registry": "retractable_edge_type",
+      "key": "retractable_edge:MATERIALIZES_SECRET",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/kubernetes/topology/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
       "key": "retractable_edge:MIGRATES",
       "scenario_type": "delta_tombstone",
       "status": "covered",
@@ -3458,6 +3488,16 @@
       "ref": "go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go",
       "proof_gate": "replay-tier",
       "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
+      "key": "retractable_edge:MOUNTS_PVC",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/kubernetes/topology/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3478,6 +3518,16 @@
       "ref": "go/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
       "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
+      "key": "retractable_edge:OWNS_WORKLOAD",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/kubernetes/topology/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3541,6 +3591,16 @@
     },
     {
       "registry": "retractable_edge_type",
+      "key": "retractable_edge:READS_REMOTE_SECRET",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/kubernetes/topology/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
       "key": "retractable_edge:READS_REMOTE_STATE",
       "scenario_type": "delta_tombstone",
       "status": "covered",
@@ -3601,6 +3661,16 @@
     },
     {
       "registry": "retractable_edge_type",
+      "key": "retractable_edge:ROUTES_TO_SERVICE",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/kubernetes/topology/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
       "key": "retractable_edge:RUNS_IMAGE",
       "scenario_type": "delta_tombstone",
       "status": "covered",
@@ -3641,6 +3711,16 @@
     },
     {
       "registry": "retractable_edge_type",
+      "key": "retractable_edge:SCHEDULED_ON",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/kubernetes/topology/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
       "key": "retractable_edge:SECRETS_IAM_USES_SERVICE_ACCOUNT",
       "scenario_type": "delta_tombstone",
       "status": "covered",
@@ -3648,6 +3728,26 @@
       "ref": "go/internal/replay/offlinetier/delta_tier_reducer_secrets_iam_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
       "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_secrets_iam_edge_retract_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
+      "key": "retractable_edge:SELECTS_POD",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/kubernetes/topology/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
+      "key": "retractable_edge:SYNCS_RESOURCE",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/kubernetes/topology/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3748,6 +3848,16 @@
       "ref": "go/internal/replay/offlinetier/delta_tier_reducer_workload_uses_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
       "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_workload_uses_edge_retract_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
+      "key": "retractable_edge:USES_SECRET_REF",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/kubernetes/topology/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -4258,6 +4368,86 @@
       "ref": "testdata/cassettes/replaydelta/multi-generation-tombstone.json",
       "proof_gate": "replay-tier",
       "detail": "artifact present: testdata/cassettes/replaydelta/multi-generation-tombstone.json"
+    },
+    {
+      "registry": "retractable_type",
+      "key": "retractable_node:KubernetesExternalSecret",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/kubernetes/topology/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go"
+    },
+    {
+      "registry": "retractable_type",
+      "key": "retractable_node:KubernetesGatewayRoute",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/kubernetes/topology/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go"
+    },
+    {
+      "registry": "retractable_type",
+      "key": "retractable_node:KubernetesGitOpsApplication",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/kubernetes/topology/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go"
+    },
+    {
+      "registry": "retractable_type",
+      "key": "retractable_node:KubernetesIngress",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/kubernetes/topology/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go"
+    },
+    {
+      "registry": "retractable_type",
+      "key": "retractable_node:KubernetesNode",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/kubernetes/topology/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go"
+    },
+    {
+      "registry": "retractable_type",
+      "key": "retractable_node:KubernetesPVC",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/kubernetes/topology/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go"
+    },
+    {
+      "registry": "retractable_type",
+      "key": "retractable_node:KubernetesSecret",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/kubernetes/topology/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go"
+    },
+    {
+      "registry": "retractable_type",
+      "key": "retractable_node:KubernetesService",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/kubernetes/topology/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go"
     },
     {
       "registry": "retractable_type",

@@ -60,6 +60,7 @@ var factIDProducerAllowlist = map[string]string{
 	"internal/storage/postgres/vulnerability_suppression_store.go::writeVulnerabilitySuppressionFacts":                                    "MINTS its id (vulnerabilitySuppressionFactID): single constant scope (vulnerabilitySuppressionScopeID); generation hashed. Safe only while the scope stays one constant",
 	"cmd/read-api-latency-gate/seed_winners.go::winnersFindingVersionedRows":                                                              "seed shaper: forwards the caller-supplied fixture fact id into the row id fields, mints nothing",
 	"cmd/read-api-latency-gate/seed_ssm_host_facts.go::ssmHostEnvelope":                                                                   "seed shaper: wraps the caller-supplied fixture fact id in the decoder envelope, mints nothing",
+	"internal/projector/kubernetes/workload_materialization_intents.go::buildLiveObjectReducerIntent":                                     "projector intent builder: forwards the stored triggering live object fact's own id onto a ReducerIntent, mints nothing",
 }
 
 // factIDSite is one Envelope literal that sets FactID.

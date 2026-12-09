@@ -167,6 +167,10 @@ var fanOutParityExpectations = map[reducercontract.Domain]fanOutParityExpectatio
 		factID: "k8s-namespace-1", entityKey: "kubernetes_namespace_materialization:mixed:fanout:demo",
 		reason: "kubernetes live namespace facts observed", sourceSystem: "kubernetes_live",
 	},
+	reducer.DomainKubernetesTopologyMaterialization: {
+		factID: "k8s-pod-template-1", entityKey: "kubernetes_workload_materialization:mixed:fanout:demo",
+		reason: "kubernetes live workload pod-template facts observed", sourceSystem: "kubernetes_live",
+	},
 	reducer.DomainKubernetesWorkloadMaterialization: {
 		factID: "k8s-pod-template-1", entityKey: "kubernetes_workload_materialization:mixed:fanout:demo",
 		reason: "kubernetes live workload pod-template facts observed", sourceSystem: "kubernetes_live",
@@ -328,6 +332,7 @@ var fanOutParityExpectedOrder = []reducercontract.Domain{
 	reducer.DomainKubernetesWorkloadMaterialization,
 	reducer.DomainKubernetesNamespaceMaterialization,
 	reducer.DomainKubernetesCorrelationMaterialization,
+	reducer.DomainKubernetesTopologyMaterialization,
 	reducer.DomainSecurityGroupCidrMaterialization,
 	reducer.DomainSecurityGroupRuleMaterialization,
 	reducer.DomainSecurityGroupReachabilityMaterialization,

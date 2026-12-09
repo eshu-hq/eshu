@@ -6,6 +6,8 @@ package materialized
 import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/exposure"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/semantic/entity"
 )
 
@@ -188,6 +190,47 @@ var materializedEdgeEndpointsByFamily = map[string]map[string]MaterializedEdgeEn
 			FromLabel:      "KubernetesWorkload",
 			ToLabels:       []string{"OciImageManifest", "OciImageIndex", "OciImageDescriptor"},
 			EvidenceSource: "reducer/kubernetes-correlation",
+		},
+	},
+	// EXPOSED_VIA and DEPLOYS_FROM are shared (#12231). indirect_exposure
+	// writes EXPOSED_VIA CloudResource->CloudResource and repo_dependency
+	// writes DEPLOYS_FROM Repository->Repository; the live Kubernetes bridges
+	// write both types from Kubernetes source labels. Asserting any of these
+	// families by type alone would count the others' edges as spurious
+	// extras, so each declares its endpoints plus the evidence_source its own
+	// retract scopes by.
+	"indirect_exposure": {
+		"EXPOSED_VIA": {
+			FromLabel:      "CloudResource",
+			ToLabel:        "CloudResource",
+			EvidenceSource: exposure.IndirectExposureEvidenceSource,
+		},
+	},
+	"kubernetes_topology_bridges": {
+		"BACKED_BY": {
+			FromLabels:     []string{topology.NodeLabel, topology.PVCLabel},
+			ToLabel:        topology.CloudResourceLabel,
+			EvidenceSource: topology.EvidenceSource,
+		},
+		"EXPOSED_VIA": {
+			FromLabels:     []string{topology.GatewayRouteLabel, topology.IngressLabel, topology.ServiceLabel},
+			ToLabels:       []string{topology.CloudResourceLabel, topology.DNSRecordLabel},
+			EvidenceSource: topology.EvidenceSource,
+		},
+		"READS_REMOTE_SECRET": {
+			FromLabel:      topology.ExternalSecretLabel,
+			ToLabel:        topology.CloudResourceLabel,
+			EvidenceSource: topology.EvidenceSource,
+		},
+		"DEPLOYS_FROM": {
+			FromLabel:      topology.GitOpsApplicationLabel,
+			ToLabel:        topology.RepositoryLabel,
+			EvidenceSource: topology.EvidenceSource,
+		},
+		"BINDS_LIVE_WORKLOAD": {
+			FromLabel:      topology.WorkloadLabel,
+			ToLabel:        topology.WorkloadInstanceLabel,
+			EvidenceSource: topology.EvidenceSource,
 		},
 	},
 }

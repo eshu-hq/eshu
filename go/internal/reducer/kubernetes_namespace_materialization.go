@@ -24,45 +24,6 @@ import (
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
-// namespaceEnvironmentLabelKeys is the small documented set of Kubernetes
-// namespace label keys checked, in order, for an alias-recognized
-// environment declaration (issue #5434). No file in this repo sanctions a
-// single well-known key --
-// docs/public/reference/environment-alias-contract.md lists namespace_label
-// as "Defined for #5434" with no key named -- so this domain checks a plain
-// "environment" key plus the Kubernetes-recommended
-// "app.kubernetes.io/environment" label (the "common labels" convention,
-// https://kubernetes.io/docs/concepts/overview/working-with-objects/common-labels/).
-// The first key present whose value normalizes to a KNOWN token wins,
-// exactly mirroring cross_repo_evidence_artifacts.go's isKnownEnvironmentToken
-// gate: environment.Canonical never rejects an unknown value, so the
-// no-invented-environments rule requires the IsKnownToken check before a
-// label is trusted, not merely non-empty.
-var namespaceEnvironmentLabelKeys = []string{
-	"environment",
-	"app.kubernetes.io/environment",
-}
-
-// namespaceEnvironmentFromLabels decides, for one namespace's label set,
-// whether an alias-recognized environment label is present. It returns the
-// canonical environment name and true when a recognized label is found; an
-// absent or unrecognized value at every checked key returns ("", false) --
-// StateEnvironmentUnbound, never an invented environment.
-func namespaceEnvironmentFromLabels(labels map[string]string) (canonical string, bound bool) {
-	for _, key := range namespaceEnvironmentLabelKeys {
-		raw, present := labels[key]
-		if !present {
-			continue
-		}
-		normalized := environment.Normalize(raw)
-		if !environment.IsKnownToken(normalized) {
-			continue
-		}
-		return environment.Canonical(normalized), true
-	}
-	return "", false
-}
-
 // kubernetesNamespaceMaterializationDomainDefinition returns the additive
 // definition for live KubernetesNamespace node materialization. It is
 // additive (not part of DefaultDomainDefinitions) because the handler
@@ -289,7 +250,7 @@ func (h KubernetesNamespaceMaterializationHandler) Handle(
 // quarantined as a per-fact input_invalid dead-letter (returned in the
 // []factdecode.QuarantinedFact slice) rather than fabricating a node with an
 // empty-string uid: every valid fact still projects. For each namespace,
-// namespaceEnvironmentFromLabels decides the environment binding; a row
+// environment.FromNamespaceLabels decides the environment binding; a row
 // carries a non-empty "environment" property ONLY when an alias-recognized
 // label was found, so the writer never creates an Environment node for an
 // unbound namespace. Rows are deduplicated by object_id so duplicate facts
@@ -365,7 +326,7 @@ func kubernetesNamespaceNodeRow(env facts.Envelope) (map[string]any, string, boo
 		return nil, "", false, nil
 	}
 
-	canonicalEnv, bound := namespaceEnvironmentFromLabels(namespace.Labels)
+	canonicalEnv, bound := environment.FromNamespaceLabels(namespace.Labels)
 	state := string(environment.StateEnvironmentUnbound)
 	evidenceClass := ""
 	if bound {

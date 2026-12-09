@@ -147,7 +147,7 @@ func buildGitOpsApplication(env facts.Envelope) (built, error) {
 	}
 	s := summary{}
 	s.str("controller_kind", app.ControllerKind)
-	if repo := stripURLCredentials(deref(app.RepoURL)); repo != "" {
+	if repo := StripURLCredentials(deref(app.RepoURL)); repo != "" {
 		s["repo_url"] = repo
 	}
 	s.str("path", app.Path)
@@ -156,7 +156,7 @@ func buildGitOpsApplication(env facts.Envelope) (built, error) {
 	s.str("synced_revision", app.SyncedRevision)
 	s.str("sync_status", app.SyncStatus)
 	s.str("health_status", app.HealthStatus)
-	if server := stripURLCredentials(deref(app.DestinationServer)); server != "" {
+	if server := StripURLCredentials(deref(app.DestinationServer)); server != "" {
 		s["destination_server"] = server
 	}
 	s.str("destination_namespace", app.DestinationNamespace)

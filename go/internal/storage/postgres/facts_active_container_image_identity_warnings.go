@@ -6,10 +6,13 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 const listActiveContainerImageIdentityWarningsQuery = `
@@ -59,16 +62,330 @@ func (s *FactStore) ListActiveContainerImageIdentityWarnings(
 	if s.database == nil {
 		return nil, fmt.Errorf("fact store database is required")
 	}
+	return listActiveKeysetFactPages(
+		ctx,
+		s.database,
+		listActiveContainerImageIdentityWarningsQuery,
+		"list active container image identity warnings",
+	)
+}
 
+// kubernetesCorrelationOCIFactFilterSQL is the OCI arm of identityFactFilterSQL,
+// verbatim: the whole of the identity set kubernetes_correlation_materialization
+// consumes (#12231). Because it is a disjunct of the
+// fact_records_identity_epoch_idx_v2 and _scope_gen_idx predicates, the
+// planner can prove both partial indexes apply. TestKubernetesCorrelationOCI*
+// locks that the text stays a substring of identityFactFilterSQL.
+const kubernetesCorrelationOCIFactFilterSQL = `(
+      fact.fact_kind IN ('oci_registry.image_tag_observation', 'oci_registry.image_manifest', 'oci_registry.image_index')
+      AND fact.source_system = 'oci_registry'
+    )`
+
+// listActiveKubernetesCorrelationOCISourceFactsQuery pages the active OCI
+// source rows in (observed_at, fact_id) keyset order. It is
+// listActiveContainerImageIdentityFactsQuery with the OCI arm in place of the
+// 7-arm filter, so it keeps that query's ordered idx_v2 scan and its "OR FALSE"
+// hashed-SubPlan active-generation filter.
+var listActiveKubernetesCorrelationOCISourceFactsQuery = strings.Replace(
+	listActiveContainerImageIdentityFactsQuery, identityFactFilterSQL, kubernetesCorrelationOCIFactFilterSQL, 1,
+)
+
+// probeKubernetesCorrelationOCIEpochQuery is probeIdentityEpochQuery over the
+// OCI arm only: the epoch moves when an OCI registry scope activates,
+// supersedes, or drops a generation, and never on git or cloud identity churn.
+// An OCI scope activates only after its projector Ack wrote the scope's
+// OciImageManifest and OciImageIndex nodes, so a moved epoch also covers the
+// arrival of the source nodes RUNS_IMAGE MATCHes.
+var probeKubernetesCorrelationOCIEpochQuery = strings.Replace(
+	probeIdentityEpochQuery, identityFactFilterSQL, kubernetesCorrelationOCIFactFilterSQL, 1,
+)
+
+// kubernetesCorrelationCurrentEpochCTE recomputes the OCI epoch once per reopen
+// pass, positionally named like containerIdentityCurrentEpochCTE.
+var kubernetesCorrelationCurrentEpochCTE = `, current_epoch(cnt, max_observed, fingerprint) AS MATERIALIZED (
+  ` + probeKubernetesCorrelationOCIEpochQuery + `
+)
+`
+
+// listKubernetesCorrelationReopenCandidatesQuery is the OCI-epoch-gated reopen
+// listing for kubernetes_correlation_materialization (#12231).
+var listKubernetesCorrelationReopenCandidatesQuery = epochReopenCandidatesQuery(
+	kubernetesCorrelationCurrentEpochCTE, reducercontract.KubernetesCorrelationMaterializationLogicVersion,
+)
+
+// recordKubernetesCorrelationReopenEpochQuery is the claim-fenced OCI epoch
+// upsert for kubernetes_correlation_materialization; same parameters as
+// recordContainerIdentityReopenEpochQuery.
+var recordKubernetesCorrelationReopenEpochQuery = recordEpochReopenQuery("kubernetes_correlation_materialization")
+
+// ListActiveKubernetesCorrelationOCISourceFacts loads the active OCI tag,
+// manifest, and index facts that live-workload RUNS_IMAGE decisions resolve
+// against, plus the OCI epoch of exactly that set (#12231). It deliberately
+// bypasses the 7-arm IdentityEpochCache: that cache revalidates against an
+// epoch every git, AWS, Azure, and GCP image-reference commit moves, so under
+// ingestion churn its callers fail identity_epoch_unstable although no OCI row
+// changed. Every page and the epoch probe instead run inside one read-only
+// repeatable-read snapshot (or the LSN-fenced standby reader), so concurrent
+// generation commits cannot tear the set, and the epoch the reopen gate later
+// compares is the one this read saw. A database without snapshot support
+// (unit-test doubles) reads pages and probes directly.
+func (s *FactStore) ListActiveKubernetesCorrelationOCISourceFacts(
+	ctx context.Context,
+) ([]facts.Envelope, reducercontract.KubernetesCorrelationReopenEpoch, error) {
+	if s.database == nil {
+		return nil, reducercontract.KubernetesCorrelationReopenEpoch{}, fmt.Errorf("fact store database is required")
+	}
 	var loaded []facts.Envelope
-	var cursorObservedAt *time.Time
+	var probed identityEpoch
+	load := func(attemptCtx context.Context, queryer db.Queryer) error {
+		attemptLoaded, err := listActiveKeysetFactPages(
+			attemptCtx, queryer, listActiveKubernetesCorrelationOCISourceFactsQuery,
+			"list active kubernetes correlation oci source facts",
+		)
+		if err != nil {
+			return err
+		}
+		attemptEpoch, err := queryEpochWithQuery(attemptCtx, queryer, probeKubernetesCorrelationOCIEpochQuery)
+		if err != nil {
+			return err
+		}
+		loaded, probed = attemptLoaded, attemptEpoch
+		return nil
+	}
+	var err error
+	if s.supportsIdentityReadSnapshot() {
+		err = withLSNFencedOrRepeatableRead(ctx, s.database, s.activeIdentityLSNReader(),
+			func(lsnCtx context.Context) (string, error) {
+				return resolveCurrentPrimaryWALMinLSN(lsnCtx, s.database)
+			},
+			load,
+		)
+	} else {
+		err = load(ctx, s.database)
+	}
+	if err != nil {
+		return nil, reducercontract.KubernetesCorrelationReopenEpoch{}, err
+	}
+	epoch := reducercontract.KubernetesCorrelationReopenEpoch{
+		EpochCount:       int64(probed.count),
+		EpochFingerprint: probed.activeFingerprint,
+	}
+	if !probed.maxObservedAt.IsZero() {
+		at := probed.maxObservedAt.UTC()
+		epoch.EpochMaxObservedAt = &at
+	}
+	return loaded, epoch, nil
+}
+
+// RecordKubernetesCorrelationReopenEpoch stores the OCI epoch a
+// kubernetes_correlation_materialization run read, fenced on its exact claim
+// (#12231). It returns an error wrapping
+// reducercontract.ErrExecutionClaimRejected when the claim no longer holds the
+// item or a later claim already recorded a row.
+func (s IngestionStore) RecordKubernetesCorrelationReopenEpoch(
+	ctx context.Context,
+	workItemID string,
+	claimedAt time.Time,
+	epoch reducercontract.KubernetesCorrelationReopenEpoch,
+) error {
+	var maxObservedAt any
+	if epoch.EpochMaxObservedAt != nil {
+		maxObservedAt = epoch.EpochMaxObservedAt.UTC()
+	}
+	result, err := s.database.ExecContext(ctx, recordKubernetesCorrelationReopenEpochQuery,
+		workItemID, claimedAt.UTC(), epoch.EpochCount, maxObservedAt,
+		epoch.EpochFingerprint, reducercontract.KubernetesCorrelationMaterializationLogicVersion,
+	)
+	if err != nil {
+		return fmt.Errorf("record kubernetes correlation reopen epoch: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("record kubernetes correlation reopen epoch: rows affected: %w", err)
+	}
+	if affected == 0 {
+		return fmt.Errorf("record kubernetes correlation reopen epoch for %s: %w",
+			workItemID, reducercontract.ErrExecutionClaimRejected)
+	}
+	return nil
+}
+
+// probeKubernetesTopologyReopenEpochQuery is the bridge-target epoch the
+// kubernetes_topology_materialization reopen gate compares (#12231). Its
+// tokens are the producers whose committed output the live-topology bridges
+// join against: succeeded reducer work items for the AWS resource, EC2
+// instance node, DNS record, and workload materialization domains on the
+// scope's ACTIVE generation (token domain:scope_id:generation_id), plus every
+// active git scope generation (token repository:scope_id:generation_id),
+// because the projector commits Repository nodes before that generation
+// activates. A bridge target landing or changing generation adds or swaps a
+// token.
+//
+// workload_materialization also carries its run marker: the claim stamp
+// last_attempt_at, rendered as integer microseconds since the epoch so the
+// fingerprint does not depend on the session TimeZone, and empty while the
+// item was never claimed. Its WorkloadInstance output reads resolved
+// relationships from other scopes, so a same-generation replay can change
+// what the bridges bind to. Every claim strictly advances last_attempt_at;
+// attempt_count cannot mark a run because every reopen resets it to 0 and
+// the next claim sets it back to 1. The other producers' output is a function
+// of their generation, so their same-generation replays move nothing. The
+// replay cannot loop: a topology run writes only graph edges and its own epoch
+// row, and none of that feeds the workload_materialization fingerprint.
+//
+// max_observed is a constant NULL. It returns exactly one (cnt bigint,
+// max_observed timestamptz, fingerprint text) row, the shape
+// queryEpochWithQuery and epochReopenCandidatesQuery expect.
+const probeKubernetesTopologyReopenEpochQuery = `
+SELECT
+    COUNT(*)::bigint AS cnt,
+    NULL::timestamptz AS max_observed,
+    encode(sha256(convert_to(COALESCE(string_agg(token, '|' ORDER BY token), ''), 'UTF8')), 'hex') AS fingerprint
+FROM (
+    SELECT DISTINCT w.domain || ':' || w.scope_id || ':' || w.generation_id
+        || CASE
+               WHEN w.domain = 'workload_materialization'
+                   THEN ':' || COALESCE((extract(epoch FROM w.last_attempt_at) * 1000000)::bigint::text, '')
+               ELSE ''
+           END AS token
+    FROM ingestion_scopes AS s
+    JOIN scope_generations AS g
+      ON g.scope_id = s.scope_id
+     AND g.generation_id = s.active_generation_id
+     AND g.status = 'active'
+    JOIN fact_work_items AS w
+      ON w.scope_id = s.scope_id
+     AND w.generation_id = s.active_generation_id
+    WHERE s.status = 'active'
+      AND w.stage = 'reducer'
+      AND w.status = 'succeeded'
+      AND w.domain IN ('aws_resource_materialization', 'ec2_instance_node_materialization', 'dns_record_materialization', 'workload_materialization')
+    UNION ALL
+    SELECT 'repository:' || s.scope_id || ':' || s.active_generation_id AS token
+    FROM ingestion_scopes AS s
+    JOIN scope_generations AS g
+      ON g.scope_id = s.scope_id
+     AND g.generation_id = s.active_generation_id
+     AND g.status = 'active'
+    WHERE s.source_system = 'git'
+      AND s.status = 'active'
+      AND s.active_generation_id IS NOT NULL
+) AS bridge_targets
+`
+
+// kubernetesTopologyCurrentEpochCTE recomputes the bridge-target epoch once per
+// reopen pass, positionally named like kubernetesCorrelationCurrentEpochCTE.
+var kubernetesTopologyCurrentEpochCTE = `, current_epoch(cnt, max_observed, fingerprint) AS MATERIALIZED (
+  ` + probeKubernetesTopologyReopenEpochQuery + `
+)
+`
+
+// listKubernetesTopologyReopenCandidatesQuery is the bridge-epoch-gated reopen
+// listing for kubernetes_topology_materialization (#12231).
+var listKubernetesTopologyReopenCandidatesQuery = epochReopenCandidatesQuery(
+	kubernetesTopologyCurrentEpochCTE, reducercontract.KubernetesTopologyMaterializationLogicVersion,
+)
+
+// recordKubernetesTopologyReopenEpochQuery is the claim-fenced bridge epoch
+// upsert for kubernetes_topology_materialization; same parameters as
+// recordContainerIdentityReopenEpochQuery.
+var recordKubernetesTopologyReopenEpochQuery = recordEpochReopenQuery("kubernetes_topology_materialization")
+
+// ProbeKubernetesTopologyReopenEpoch returns the bridge-target epoch the next
+// kubernetes_topology_materialization run would read (#12231). The handler
+// probes it before its cross-scope lookups and records that value, so a target
+// that lands after the probe moves the epoch past the recorded one and the
+// next deferred-maintenance pass re-opens the item. When an LSN-fenced standby
+// reader is configured the read routes through it with primary fallback, like
+// probeIdentityEpoch (#12031). EpochMaxObservedAt is always nil: the epoch
+// deliberately carries no timestamp.
+func (s *FactStore) ProbeKubernetesTopologyReopenEpoch(
+	ctx context.Context,
+) (reducercontract.KubernetesTopologyReopenEpoch, error) {
+	if s.database == nil {
+		return reducercontract.KubernetesTopologyReopenEpoch{}, fmt.Errorf("fact store database is required")
+	}
+	var probed identityEpoch
+	if s.lsnReader != nil && !s.impactStaticSnapshot {
+		minLSN, err := resolveCurrentPrimaryWALMinLSN(ctx, s.database)
+		if err != nil {
+			return reducercontract.KubernetesTopologyReopenEpoch{}, fmt.Errorf("probe kubernetes topology epoch: %w", err)
+		}
+		err = s.lsnReader.ReadAtOrAfterLSN(ctx, minLSN, func(attemptCtx context.Context, queryer db.Queryer) error {
+			attempt, probeErr := queryEpochWithQuery(attemptCtx, queryer, probeKubernetesTopologyReopenEpochQuery)
+			if probeErr != nil {
+				return probeErr
+			}
+			probed = attempt
+			return nil
+		})
+		if err != nil {
+			return reducercontract.KubernetesTopologyReopenEpoch{}, err
+		}
+	} else {
+		var err error
+		probed, err = queryEpochWithQuery(ctx, s.database, probeKubernetesTopologyReopenEpochQuery)
+		if err != nil {
+			return reducercontract.KubernetesTopologyReopenEpoch{}, err
+		}
+	}
+	epoch := reducercontract.KubernetesTopologyReopenEpoch{
+		EpochCount:       int64(probed.count),
+		EpochFingerprint: probed.activeFingerprint,
+	}
+	if !probed.maxObservedAt.IsZero() {
+		at := probed.maxObservedAt.UTC()
+		epoch.EpochMaxObservedAt = &at
+	}
+	return epoch, nil
+}
+
+// RecordKubernetesTopologyReopenEpoch stores the bridge-target epoch a
+// kubernetes_topology_materialization run read, fenced on its exact claim
+// (#12231). It returns an error wrapping
+// reducercontract.ErrExecutionClaimRejected when the claim no longer holds the
+// item or a later claim already recorded a row.
+func (s IngestionStore) RecordKubernetesTopologyReopenEpoch(
+	ctx context.Context,
+	workItemID string,
+	claimedAt time.Time,
+	epoch reducercontract.KubernetesTopologyReopenEpoch,
+) error {
+	var maxObservedAt any
+	if epoch.EpochMaxObservedAt != nil {
+		maxObservedAt = epoch.EpochMaxObservedAt.UTC()
+	}
+	result, err := s.database.ExecContext(ctx, recordKubernetesTopologyReopenEpochQuery,
+		workItemID, claimedAt.UTC(), epoch.EpochCount, maxObservedAt,
+		epoch.EpochFingerprint, reducercontract.KubernetesTopologyMaterializationLogicVersion,
+	)
+	if err != nil {
+		return fmt.Errorf("record kubernetes topology reopen epoch: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("record kubernetes topology reopen epoch: rows affected: %w", err)
+	}
+	if affected == 0 {
+		return fmt.Errorf("record kubernetes topology reopen epoch for %s: %w",
+			workItemID, reducercontract.ErrExecutionClaimRejected)
+	}
+	return nil
+}
+
+// listActiveKeysetFactPages pages a fact query whose $1/$2 bind an
+// (observed_at, fact_id) keyset cursor and $3 the page size.
+func listActiveKeysetFactPages(
+	ctx context.Context,
+	queryer db.Queryer,
+	query string,
+	label string,
+) ([]facts.Envelope, error) {
+	var loaded []facts.Envelope
+	var cursor any
 	var cursorFactID string
 	for {
-		page, err := s.listActiveContainerImageIdentityWarningsPage(
-			ctx,
-			cursorObservedAt,
-			cursorFactID,
-		)
+		page, err := listActiveKeysetFactPage(ctx, queryer, query, label, cursor, cursorFactID)
 		if err != nil {
 			return nil, err
 		}
@@ -76,33 +393,23 @@ func (s *FactStore) ListActiveContainerImageIdentityWarnings(
 		if len(page) < listFactsByKindPageSize {
 			return loaded, nil
 		}
-
 		last := page[len(page)-1]
-		observedAt := last.ObservedAt.UTC()
-		cursorObservedAt = &observedAt
+		cursor = last.ObservedAt.UTC()
 		cursorFactID = last.FactID
 	}
 }
 
-func (s *FactStore) listActiveContainerImageIdentityWarningsPage(
+func listActiveKeysetFactPage(
 	ctx context.Context,
-	cursorObservedAt *time.Time,
+	queryer db.Queryer,
+	query string,
+	label string,
+	cursor any,
 	cursorFactID string,
 ) ([]facts.Envelope, error) {
-	var cursor any
-	if cursorObservedAt != nil {
-		cursor = cursorObservedAt.UTC()
-	}
-
-	rows, err := s.database.QueryContext(
-		ctx,
-		listActiveContainerImageIdentityWarningsQuery,
-		cursor,
-		cursorFactID,
-		listFactsByKindPageSize,
-	)
+	rows, err := queryer.QueryContext(ctx, query, cursor, cursorFactID, listFactsByKindPageSize)
 	if err != nil {
-		return nil, fmt.Errorf("list active container image identity warnings: %w", err)
+		return nil, fmt.Errorf("%s: %w", label, err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -110,12 +417,12 @@ func (s *FactStore) listActiveContainerImageIdentityWarningsPage(
 	for rows.Next() {
 		envelope, scanErr := backfill.ScanFactEnvelope(rows)
 		if scanErr != nil {
-			return nil, fmt.Errorf("list active container image identity warnings: %w", scanErr)
+			return nil, fmt.Errorf("%s: %w", label, scanErr)
 		}
 		loaded = append(loaded, envelope)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list active container image identity warnings: %w", err)
+		return nil, fmt.Errorf("%s: %w", label, err)
 	}
 	return loaded, nil
 }

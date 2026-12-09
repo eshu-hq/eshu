@@ -161,6 +161,8 @@ var directMaterializedEdgeFamilyByPort = map[string]string{
 	"WriteTagCorrelatedWithEdges":     "tfstate_tag_correlation",
 	"WriteCloudflareEdges":            "cloudflare_origin_edges",
 	"WriteDNSRecordEdges":             "cloud_dns",
+	"WriteKubernetesTopologyEdges":    "kubernetes_topology",
+	"WriteKubernetesTopologyBridges":  "kubernetes_topology_bridges",
 	"WriteIndirectExposureEdges":      "indirect_exposure",
 	"WriteToxicCombinationFindings":   "toxic_combination_finding",
 	"WriteCloudSecurityFindings":      "cloud_security_finding",
@@ -245,6 +247,9 @@ var directMaterializedEdgeNodeOnlyPorts = map[string]string{
 	"WriteKubernetesWorkloadNodes":       "KubernetesWorkload",
 	"WriteCloudflareNodeProperties":      "CloudResource",
 	"WriteDNSRecordNodes":                "DNSRecord",
+	// One port, eight labels: the live topology labels in
+	// storage/cypher/kubernetes/topology.NodeLabels (#12231).
+	"WriteKubernetesTopologyNodes": "KubernetesTopology (8 labels)",
 }
 
 // sharedProjectionEdgeWritePort is the one graph-write port that belongs to

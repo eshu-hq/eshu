@@ -43,6 +43,7 @@ import (
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	k8snodewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes"
+	k8stopology "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/taint"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -72,6 +73,7 @@ type canonicalGraphWriters struct {
 	workloadCloudRelationshipEdge   *awsrelationship.WorkloadCloudRelationshipWriter
 	kubernetesWorkloadNode          *graphowner.KubernetesWorkloadGatedWriter
 	kubernetesNamespaceNode         *k8snodewriter.NamespaceNodeWriter
+	kubernetesTopology              *k8stopology.GraphWriter
 	securityGroupEndpointNode       *group.SecurityGroupEndpointNodeWriter
 	securityGroupReachability       *group.SecurityGroupReachabilityWriter
 	vpcLateralReachability          *awslateral.VPCLateralReachabilityWriter
@@ -187,6 +189,7 @@ func newCanonicalGraphWriters(exec sourcecypher.Executor, reader sourcecypher.Po
 		workloadCloudRelationshipEdge:   awsrelationship.NewWorkloadCloudRelationshipWriter(exec, batchSize),
 		kubernetesWorkloadNode:          graphowner.NewKubernetesWorkloadGatedWriter(ownerGate, rawKubernetesWorkloadNode.WriteKubernetesWorkloadNodes),
 		kubernetesNamespaceNode:         kubernetesNamespaceNode,
+		kubernetesTopology:              k8stopology.NewClusterGraphWriter(exec, batchSize),
 		securityGroupEndpointNode:       group.NewSecurityGroupEndpointNodeWriter(exec, batchSize),
 		securityGroupReachability:       group.NewSecurityGroupReachabilityWriter(exec, batchSize),
 		vpcLateralReachability:          awslateral.NewVPCLateralReachabilityWriter(exec, batchSize),

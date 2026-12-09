@@ -5,11 +5,17 @@ package postgres
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
+	"sort"
+	"strings"
 	"testing"
 	"time"
 
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -330,5 +336,184 @@ SELECT
 	}
 	if oldMinusNew != 0 || newMinusOld != 0 {
 		t.Fatalf("EXCEPT ALL mismatch: old_minus_new=%d new_minus_old=%d, want 0/0", oldMinusNew, newMinusOld)
+	}
+}
+
+// TestKubernetesTopologyReopenEpochSemanticsAndPlanLive proves the #12231
+// bridge-target epoch on live PostgreSQL against the migrated schema: which
+// rows are tokens, that a same-generation producer re-run (timestamp churn)
+// does not move the epoch while a new bridge target does, that the gated
+// listing turns exactly those two facts into input_changed false and true, and
+// the plan of the probe at fleet scale (logged, with the fact_records
+// no-scan guard).
+func TestKubernetesTopologyReopenEpochSemanticsAndPlanLive(t *testing.T) {
+	sqlDB, ctx := openIdentityEpochScopeGenProofDB(t)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := sqlDB.ExecContext(ctx, q, args...); err != nil {
+			t.Fatalf("exec %.80q: %v", q, err)
+		}
+	}
+	scope := func(id, system, active string) {
+		exec(`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key,
+		    observed_at, ingested_at, status, active_generation_id)
+		    VALUES ($1, 'repository', $2, $1, $2, 'p', now(), now(), 'active', NULLIF($3, ''))`, id, system, active)
+	}
+	generation := func(id, scopeID, status string) {
+		exec(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+		    VALUES ($1, $2, 'scheduled', now(), now(), $3)`, id, scopeID, status)
+	}
+	item := func(id, scopeID, genID, domain, status string) {
+		exec(`INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, payload, created_at, updated_at)
+		    VALUES ($1, $2, $3, 'reducer', $4, $5, '{}'::jsonb, now(), now())`, id, scopeID, genID, domain, status)
+	}
+	scope("git:topo-a", "git", "topo-a-g1")
+	generation("topo-a-g0", "git:topo-a", "superseded")
+	generation("topo-a-g1", "git:topo-a", "active")
+	scope("aws:topo-b", "aws", "topo-b-g1")
+	generation("topo-b-g1", "aws:topo-b", "active")
+	item("w-wl", "git:topo-a", "topo-a-g1", "workload_materialization", "succeeded")
+	item("w-dns", "aws:topo-b", "topo-b-g1", "dns_record_materialization", "succeeded")
+	item("w-other", "git:topo-a", "topo-a-g1", "deployable_unit_correlation", "succeeded")
+	item("w-stale-gen", "git:topo-a", "topo-a-g0", "aws_resource_materialization", "succeeded")
+	item("w-pending", "aws:topo-b", "topo-b-g1", "aws_resource_materialization", "pending")
+	item("w-topology", "aws:topo-b", "topo-b-g1", "kubernetes_topology_materialization", "succeeded")
+
+	store := NewFactStore(SQLDB{DB: sqlDB})
+	// A seeded workload_materialization row never claimed has a NULL
+	// last_attempt_at, so its run marker renders empty.
+	wantTokens := []string{
+		"dns_record_materialization:aws:topo-b:topo-b-g1",
+		"repository:git:topo-a:topo-a-g1",
+		"workload_materialization:git:topo-a:topo-a-g1:",
+	}
+	sort.Strings(wantTokens)
+	sum := sha256.Sum256([]byte(strings.Join(wantTokens, "|")))
+	epoch, err := store.ProbeKubernetesTopologyReopenEpoch(ctx)
+	if err != nil {
+		t.Fatalf("ProbeKubernetesTopologyReopenEpoch() error = %v", err)
+	}
+	if epoch.EpochCount != 3 || epoch.EpochFingerprint != hex.EncodeToString(sum[:]) || epoch.EpochMaxObservedAt != nil {
+		t.Fatalf("epoch = %+v, want count 3, fingerprint over %v, nil max", epoch, wantTokens)
+	}
+
+	exec(`INSERT INTO container_identity_reopen_epochs (work_item_id, epoch_count, epoch_max_observed_at, epoch_fingerprint,
+	    logic_version, claimed_at, recorded_at) VALUES ('w-topology', $1, NULL, $2, $3, now(), now())`,
+		epoch.EpochCount, epoch.EpochFingerprint, reducercontract.KubernetesTopologyMaterializationLogicVersion)
+	changed := func() bool {
+		t.Helper()
+		var verdict bool
+		if err := sqlDB.QueryRowContext(ctx, `SELECT input_changed FROM (`+listKubernetesTopologyReopenCandidatesQuery+`) AS l
+		    WHERE work_item_id = 'w-topology'`, "kubernetes_topology_materialization").Scan(&verdict); err != nil {
+			t.Fatalf("topology reopen listing: %v", err)
+		}
+		return verdict
+	}
+	if changed() {
+		t.Fatal("recorded epoch reads as changed on a quiet fleet")
+	}
+	exec(`UPDATE fact_work_items SET updated_at = now() + interval '1 hour', reopened_at = now(), attempt_count = attempt_count + 1
+	    WHERE work_item_id IN ('w-wl', 'w-dns')`)
+	if changed() {
+		t.Fatal("same-generation timestamp and attempt churn without a claim moved the topology epoch")
+	}
+	// replay runs the production replay sequence on one item: the maintenance
+	// reopen set clause (attempt_count = 0), a claim that stamps
+	// last_attempt_at and sets attempt_count = 1, then the ack. attempt_count
+	// lands on the same value it started with, so only the claim stamp can
+	// tell the two runs apart.
+	replay := func(workItemID string, claimedAt time.Time) {
+		t.Helper()
+		exec(`UPDATE fact_work_items SET `+ReopenSucceededReducerSetClause(telemetry.RequeueReasonMaintenanceReopen)+`
+		    WHERE work_item_id = $2`, claimedAt.Add(-time.Minute), workItemID)
+		exec(`UPDATE fact_work_items SET status = 'running', attempt_count = attempt_count + 1, last_attempt_at = $2::timestamptz,
+		    lease_owner = 'proof', claim_until = $2::timestamptz + interval '1 minute', updated_at = $2 WHERE work_item_id = $1`,
+			workItemID, claimedAt)
+		exec(`UPDATE fact_work_items SET status = 'succeeded', lease_owner = NULL, claim_until = NULL, updated_at = $2
+		    WHERE work_item_id = $1`, workItemID, claimedAt.Add(time.Second))
+	}
+	rerecord := func() {
+		t.Helper()
+		current, err := store.ProbeKubernetesTopologyReopenEpoch(ctx)
+		if err != nil {
+			t.Fatalf("ProbeKubernetesTopologyReopenEpoch() error = %v", err)
+		}
+		exec(`UPDATE container_identity_reopen_epochs SET epoch_count = $1, epoch_fingerprint = $2 WHERE work_item_id = 'w-topology'`,
+			current.EpochCount, current.EpochFingerprint)
+		if changed() {
+			t.Fatal("re-recorded epoch reads as changed")
+		}
+	}
+	base := time.Date(2026, time.December, 8, 12, 0, 0, 0, time.UTC)
+	replay("w-wl", base)
+	if !changed() {
+		t.Fatal("a same-generation workload_materialization replay did not move the topology epoch")
+	}
+	rerecord()
+	replay("w-wl", base.Add(time.Hour))
+	if !changed() {
+		t.Fatal("a second same-generation workload_materialization replay did not move the topology epoch")
+	}
+	rerecord()
+	// The other producers' output is a function of their generation: a
+	// same-generation replay of one does not move the epoch.
+	replay("w-dns", base.Add(2*time.Hour))
+	if changed() {
+		t.Fatal("a same-generation dns_record_materialization replay moved the topology epoch")
+	}
+	item("w-ec2", "aws:topo-b", "topo-b-g1", "ec2_instance_node_materialization", "succeeded")
+	if !changed() {
+		t.Fatal("a new succeeded bridge producer did not move the topology epoch")
+	}
+
+	// Fleet-scale plan: 2,000 active scopes, 12 reducer domains each.
+	exec(`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key,
+	    observed_at, ingested_at, status, active_generation_id)
+	    SELECT 'plan-' || s, 'repository', CASE WHEN s % 2 = 0 THEN 'git' ELSE 'aws' END, 'k-' || s, 'x', 'p',
+	           now(), now(), 'active', 'plan-g-' || s
+	    FROM generate_series(1, 2000) AS s`)
+	exec(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+	    SELECT 'plan-g-' || s, 'plan-' || s, 'scheduled', now(), now(), 'active' FROM generate_series(1, 2000) AS s`)
+	exec(`INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, payload, created_at, updated_at)
+	    SELECT 'plan-wi-' || s || '-' || d, 'plan-' || s, 'plan-g-' || s, 'reducer',
+	           (ARRAY['aws_resource_materialization','ec2_instance_node_materialization','dns_record_materialization',
+	                  'workload_materialization','deployable_unit_correlation','service_catalog_correlation',
+	                  'container_image_identity','code_call_materialization','semantic_entity_materialization',
+	                  'sql_relationship_materialization','inheritance_materialization','deployment_mapping'])[d],
+	           'succeeded', '{}'::jsonb, now(), now()
+	    FROM generate_series(1, 2000) AS s CROSS JOIN generate_series(1, 12) AS d`)
+	exec(`VACUUM ANALYZE ingestion_scopes, scope_generations, fact_work_items`)
+	plan := explainIdentityEpochProbePlan(ctx, t, sqlDB, probeKubernetesTopologyReopenEpochQuery)
+	var docs []struct {
+		Plan map[string]any `json:"Plan"`
+	}
+	if err := json.Unmarshal([]byte(plan.raw), &docs); err != nil || len(docs) != 1 {
+		t.Fatalf("decode topology probe plan: %v", err)
+	}
+	var workItemIndex string
+	seqScanOnWorkItems := false
+	var walk func(node map[string]any)
+	walk = func(node map[string]any) {
+		relation, _ := node["Relation Name"].(string)
+		nodeType, _ := node["Node Type"].(string)
+		if index, _ := node["Index Name"].(string); relation == "fact_work_items" && index != "" {
+			workItemIndex = index
+		}
+		if relation == "fact_work_items" && nodeType == "Seq Scan" {
+			seqScanOnWorkItems = true
+		}
+		if children, ok := node["Plans"].([]any); ok {
+			for _, child := range children {
+				if m, ok := child.(map[string]any); ok {
+					walk(m)
+				}
+			}
+		}
+	}
+	walk(docs[0].Plan)
+	t.Logf("probeKubernetesTopologyReopenEpochQuery: exec=%.3fms shared_hit=%d fact_work_items_index=%q seq_scan_fact_work_items=%t",
+		plan.executionTimeMS, plan.sharedHitBlocks, workItemIndex, seqScanOnWorkItems)
+	if plan.seqScanOnFacts || seqScanOnWorkItems || workItemIndex == "" {
+		t.Fatalf("topology probe must read fact_work_items through an index and never touch fact_records:\n%s", plan.raw)
 	}
 }

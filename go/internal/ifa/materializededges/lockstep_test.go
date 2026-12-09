@@ -353,6 +353,24 @@ func TestCloudDNSMaterializedEdgeDomainTypes(t *testing.T) {
 	}
 }
 
+func TestKubernetesTopologyMaterializedEdgeDomainTypes(t *testing.T) {
+	t.Parallel()
+
+	got, err := MaterializedEdgeDomainEdgeTypes("kubernetes_topology")
+	if err != nil {
+		t.Fatalf("MaterializedEdgeDomainEdgeTypes(kubernetes_topology) error = %v", err)
+	}
+	want := []string{"MATERIALIZES_SECRET", "MOUNTS_PVC", "OWNS_WORKLOAD", "ROUTES_TO_SERVICE", "SCHEDULED_ON", "SELECTS_POD", "SYNCS_RESOURCE", "USES_SECRET_REF"}
+	if len(got) != len(want) {
+		t.Fatalf("kubernetes_topology edge types len = %d, want %d: %v", len(got), len(want), got)
+	}
+	for _, edgeType := range want {
+		if _, ok := got[edgeType]; !ok {
+			t.Fatalf("kubernetes_topology edge types missing %q: %v", edgeType, got)
+		}
+	}
+}
+
 func TestCloudflareOriginEdgesMaterializedEdgeDomainTypes(t *testing.T) {
 	t.Parallel()
 

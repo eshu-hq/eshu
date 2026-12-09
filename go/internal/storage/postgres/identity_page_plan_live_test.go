@@ -346,3 +346,84 @@ func assertIdentityPageShape(t *testing.T, name string, wantKeyset bool, plan id
 		}
 	}
 }
+
+// TestKubernetesCorrelationOCISourceReadLive proves the #12231 OCI-only read on
+// the migrated schema: the page query keeps the identity page's healthy plan
+// (ordered idx_v2 scan, hashed SubPlan, no Sort, no Seq Scan), the loader
+// returns only active OCI rows plus the epoch of exactly those rows, the git
+// rows that move the 7-arm epoch never reach it, and the OCI-epoch reopen
+// listing executes against the live schema.
+func TestKubernetesCorrelationOCISourceReadLive(t *testing.T) {
+	db, ctx := openIdentityEpochProofSchema(t)
+	exec := func(query string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, query); err != nil {
+			t.Fatalf("exec %.80q: %v", query, err)
+		}
+	}
+	exec(`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+	      SELECT 'k8s-oci-scope-'||n, 'src', 'oci_registry', 'k8s-oci-key-'||n, 'col', 'kp'||n, now(), now(), 'active', 'k8s-oci-gen-'||n||'-a' FROM generate_series(1,150) n`)
+	exec(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+	      SELECT 'k8s-oci-gen-'||n||'-'||g, 'k8s-oci-scope-'||n, 'sched', now(), now(), CASE g WHEN 'a' THEN 'active' ELSE 'superseded' END
+	      FROM generate_series(1,150) n, (VALUES ('a'),('s')) gs(g)`)
+	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+	      SELECT 'ko-'||n||'-'||g||'-'||i, 'k8s-oci-scope-'||n, 'k8s-oci-gen-'||n||'-'||g, 'oci_registry.image_manifest',
+	             'ko'||n||'-'||g||'-'||i, 'oci_registry', 'ksk'||i, now() - (random() * interval '30 days'), now(), '{}'::jsonb
+	      FROM generate_series(1,150) n, (VALUES ('a',500),('s',400)) gs(g,cnt), LATERAL generate_series(1,gs.cnt) i`)
+	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+	      SELECT 'kg-'||n||'-'||i, 'k8s-oci-scope-'||n, 'k8s-oci-gen-'||n||'-a', 'file', 'kg'||n||'-'||i, 'git', 'kgk'||i, now(), now(),
+	             '{"parsed_file_data":{"dockerfile_stages":[]}}'::jsonb
+	      FROM generate_series(1,150) n, generate_series(1,800) i`)
+	exec(`ANALYZE fact_records`)
+
+	var raw []byte
+	if err := db.QueryRowContext(ctx, `EXPLAIN (FORMAT JSON) `+listActiveKubernetesCorrelationOCISourceFactsQuery,
+		nil, "", listFactsByKindPageSize).Scan(&raw); err != nil {
+		t.Fatalf("explain oci page query: %v", err)
+	}
+	assertIdentityPageShape(t, "kubernetes correlation oci page", false, decodeIdentityPagePlan(t, raw))
+
+	store := NewFactStore(SQLDB{DB: db})
+	loaded, epoch, err := store.ListActiveKubernetesCorrelationOCISourceFacts(ctx)
+	if err != nil {
+		t.Fatalf("ListActiveKubernetesCorrelationOCISourceFacts() error = %v", err)
+	}
+	ours := 0
+	for _, env := range loaded {
+		if !strings.HasPrefix(env.FactKind, "oci_registry.") {
+			t.Fatalf("loader returned non-OCI fact %s (%s)", env.FactID, env.FactKind)
+		}
+		if strings.HasPrefix(env.FactID, "ko-") {
+			if !strings.Contains(env.GenerationID, "-a") {
+				t.Fatalf("loader returned superseded-generation fact %s", env.FactID)
+			}
+			ours++
+		}
+	}
+	if ours != 150*500 {
+		t.Fatalf("active OCI rows loaded = %d, want %d", ours, 150*500)
+	}
+	if epoch.EpochCount != int64(len(loaded)) || epoch.EpochFingerprint == "" {
+		t.Fatalf("epoch = %+v, want count %d over the rows read", epoch, len(loaded))
+	}
+
+	// Git churn moves the 7-arm epoch but not the OCI epoch.
+	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+	      VALUES ('kg-churn', 'k8s-oci-scope-1', 'k8s-oci-gen-1-a', 'file', 'kg-churn', 'git', 'kgk-churn', now(), now(),
+	              '{"parsed_file_data":{"dockerfile_stages":[]}}'::jsonb)`)
+	_, after, err := store.ListActiveKubernetesCorrelationOCISourceFacts(ctx)
+	if err != nil {
+		t.Fatalf("second OCI read: %v", err)
+	}
+	if after.EpochCount != epoch.EpochCount || after.EpochFingerprint != epoch.EpochFingerprint ||
+		(after.EpochMaxObservedAt == nil) != (epoch.EpochMaxObservedAt == nil) ||
+		(after.EpochMaxObservedAt != nil && !after.EpochMaxObservedAt.Equal(*epoch.EpochMaxObservedAt)) {
+		t.Fatalf("OCI epoch moved on git churn: before %+v after %+v", epoch, after)
+	}
+
+	rows, err := db.QueryContext(ctx, listKubernetesCorrelationReopenCandidatesQuery, "kubernetes_correlation_materialization")
+	if err != nil {
+		t.Fatalf("kubernetes correlation reopen listing: %v", err)
+	}
+	_ = rows.Close()
+}

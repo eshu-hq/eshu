@@ -77,6 +77,12 @@ import (
 //     leaving two contradictory findings for one ARN), and #5848's readiness
 //     defer (aws_cloud_runtime_drift_readiness.go) reduces how often the race is
 //     hit at all. The writer's stable fact key makes the replay idempotent.
+//   - kubernetes_topology_materialization (#12231) writes live-topology bridge
+//     edges by joining cluster objects against other scopes' AWS, DNS, workload,
+//     and Repository nodes. A bridge target whose generation commits after the
+//     item succeeded leaves its edge unwritten, and success is never re-opened by
+//     the handler itself. It is behind a bridge-target epoch gate (see
+//     probeKubernetesTopologyReopenEpochQuery), so a quiet fleet skips the replay.
 var crossScopeCorrelationReopenDomains = []reducercontract.Domain{
 	reducer.DomainDeployableUnitCorrelation,
 	reducer.DomainWorkloadMaterialization,
@@ -84,6 +90,7 @@ var crossScopeCorrelationReopenDomains = []reducercontract.Domain{
 	reducer.DomainKubernetesCorrelationMaterialization,
 	reducer.DomainContainerImageIdentity,
 	reducer.DomainAWSCloudRuntimeDrift,
+	reducer.DomainKubernetesTopologyMaterialization,
 }
 
 // CrossScopeCorrelationReopenDomains returns the reducer domains replayed after
@@ -175,9 +182,11 @@ func (s IngestionStore) ReopenSucceededReducerWorkItems(
 // domains are not gated on the partition memo, so skipped_by_memo is always 0.
 // deployable_unit_correlation (#8283), workload_materialization and
 // service_catalog_correlation (#10877), aws_cloud_runtime_drift (#10878),
-// and container_image_identity (#10878) are behind the changed-evidence
-// gate: their listings return each candidate's input_changed verdict, and
-// the unchanged ones are counted as skipped_unchanged instead of re-opened.
+// container_image_identity (#10878), and kubernetes_correlation_materialization
+// (OCI-only epoch, #12231), and kubernetes_topology_materialization
+// (bridge-target epoch, #12231) are behind the changed-evidence gate: their
+// listings return each candidate's input_changed verdict, and the unchanged
+// ones are counted as skipped_unchanged instead of re-opened.
 //
 // Lock-order rule L1 (#11728): each domain's listed ids are sorted in canonical
 // ascending work_item_id order and reopened via ordered set-based
@@ -203,13 +212,21 @@ func (s IngestionStore) reopenCorrelationDomain(
 	gatedQuery, mapGated := backfill.ListCorpusReopenCandidatesQueries[domain]
 	gated := mapGated ||
 		domain == string(reducer.DomainAWSCloudRuntimeDrift) ||
-		domain == string(reducer.DomainContainerImageIdentity)
+		domain == string(reducer.DomainContainerImageIdentity) ||
+		domain == string(reducer.DomainKubernetesCorrelationMaterialization) ||
+		domain == string(reducer.DomainKubernetesTopologyMaterialization)
 	if gated {
 		switch domain {
 		case string(reducer.DomainAWSCloudRuntimeDrift):
 			workItemIDs, skippedUnchanged, err = listAWSDriftReopenCandidates(ctx, s.database, domain)
 		case string(reducer.DomainContainerImageIdentity):
 			workItemIDs, skippedUnchanged, err = listContainerIdentityReopenCandidates(ctx, s.database, domain)
+		case string(reducer.DomainKubernetesCorrelationMaterialization):
+			workItemIDs, skippedUnchanged, err = listEpochReopenCandidates(
+				ctx, s.database, listKubernetesCorrelationReopenCandidatesQuery, domain)
+		case string(reducer.DomainKubernetesTopologyMaterialization):
+			workItemIDs, skippedUnchanged, err = listEpochReopenCandidates(
+				ctx, s.database, listKubernetesTopologyReopenCandidatesQuery, domain)
 		default:
 			workItemIDs, skippedUnchanged, err = listCorpusReopenCandidates(ctx, s.database, gatedQuery, domain)
 		}

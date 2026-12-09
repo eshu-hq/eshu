@@ -22,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/reducer/incident"
+	kubernetestopology "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/topology"
 	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/multicloudruntimedrift"
 	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
@@ -198,6 +199,18 @@ type KubernetesHandlers struct {
 	// (#12230). Nil leaves the domain namespace-only.
 	KubernetesLiveObjectsProjector KubernetesLiveObjectsProjector
 
+	// KubernetesTopologyWriter projects live Kubernetes topology nodes and
+	// their intra-cluster edges (#12231). It must be non-nil alongside
+	// FactLoader for the registry to register
+	// DomainKubernetesTopologyMaterialization. The handler gates on
+	// ReadinessLookup so edges never resolve against uncommitted
+	// KubernetesWorkload nodes.
+	KubernetesTopologyWriter kubernetestopology.Writer
+	// KubernetesTopologyBridges enables the cross-domain topology bridges
+	// (BACKED_BY, EXPOSED_VIA, READS_REMOTE_SECRET, DEPLOYS_FROM,
+	// BINDS_LIVE_WORKLOAD); its zero value keeps topology intra-cluster.
+	KubernetesTopologyBridges kubernetestopology.BridgeDependencies
+
 	// KubernetesCorrelationEdgeWriter projects exact live-workload correlation
 	// decisions into canonical RUNS_IMAGE edges between a KubernetesWorkload node
 	// and the digest-addressed OCI source node it runs (issue #388 PR3). It must be
@@ -207,6 +220,11 @@ type KubernetesHandlers struct {
 	// handler also gates on ReadinessLookup so edges never resolve against
 	// uncommitted KubernetesWorkload nodes.
 	KubernetesCorrelationEdgeWriter kubernetescorrelation.KubernetesCorrelationEdgeWriter
+	// KubernetesCorrelationReopenRecorder stores the OCI epoch a claimed
+	// correlation materialization run read, so the deferred-maintenance
+	// reopen skips the item while no OCI evidence moved (#12231). Nil records
+	// nothing; the next maintenance pass then re-opens the item.
+	KubernetesCorrelationReopenRecorder reducercontract.KubernetesCorrelationReopenEpochRecorder
 }
 
 // CrossplaneHandlers groups the Crossplane Claim -> XRD SATISFIED_BY edge

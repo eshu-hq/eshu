@@ -8,7 +8,9 @@
 // Canonical adds alias resolution (production→prod, staging→stage,
 // development→dev), and IsKnownToken covers the 12-token union for
 // artifact-path detection. EvidenceClass and State provide closed vocabularies
-// for evidence provenance and environment binding.
+// for evidence provenance and environment binding. FromNamespaceLabels
+// decides whether a Kubernetes namespace label set declares a known
+// environment.
 //
 // Unknown values pass through normalized and are never rejected or invented.
 // This package is the single source of truth; all other packages derive

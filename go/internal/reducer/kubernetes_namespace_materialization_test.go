@@ -195,7 +195,7 @@ func TestExtractKubernetesNamespaceNodeRowsAliasedLabelBindsEnvironment(t *testi
 // NEGATIVE regression lock for issue #5434: a namespace with labels that do
 // NOT declare a recognized environment (a namespace-like string is not a
 // real environment) must classify StateEnvironmentUnbound with an empty
-// "environment" property. If namespaceEnvironmentFromLabels's IsKnownToken
+// "environment" property. If environment.FromNamespaceLabels's IsKnownToken
 // guard were removed -- for example if any non-empty label value were
 // trusted -- this test fails because row[environment] would become
 // non-empty for a value like "misc-team" that is not one of the 12 known

@@ -89,6 +89,21 @@ var retractableGraphEdgeTypes = []edgetype.EdgeType{
 	edgetype.UsesModule,
 	edgetype.UsesProfile,
 	edgetype.UsesWorkflow,
+	// Live Kubernetes topology intra-cluster edges (#12231), retracted by the
+	// kubernetes/topology writer's per-source-label alternation sweeps.
+	edgetype.MaterializesSecret,
+	edgetype.MountsPVC,
+	edgetype.OwnsWorkload,
+	edgetype.RoutesToService,
+	edgetype.ScheduledOn,
+	edgetype.SelectsPod,
+	edgetype.SyncsResource,
+	edgetype.UsesSecretRef,
+	// Live Kubernetes cross-domain bridges (#12231), retracted by the
+	// kubernetes/topology writer's per-source desired-set retract.
+	edgetype.BackedBy,
+	edgetype.BindsLiveWorkload,
+	edgetype.ReadsRemoteSecret,
 }
 
 // RetractableEdgeTypes returns the sorted, de-duplicated set of graph
