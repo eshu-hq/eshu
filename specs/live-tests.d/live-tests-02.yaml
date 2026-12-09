@@ -4,6 +4,11 @@ tests:
     class: verified_scheduled
     reason: "#11857 disposable PostgreSQL proof of RecomputeKeysQuery and ExpandNormsFromActiveFactsSQL row-for-row parity and BEFORE/AFTER EXPLAIN (ANALYZE, BUFFERS) direct index probes on un-analyzed partial expression indexes at 1,000-key and 100-norm batches under custom and generic plans; runs in postgres-scheduled disposable_query group (~4s under -race)"
     runner: postgres-scheduled
+  - file: go/internal/query/collector_readiness_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12418 disposable PostgreSQL 18.7 proof of PostgresCollectorReadinessSummaryStore (collectorReadinessSummarySQL): classifies live, zero_observations, degraded (DISTINCT across multiple failed_terminal work items), and disabled (enabled=false or deactivated_at IS NOT NULL) collector_instances rows and asserts EXPLAIN (ANALYZE, BUFFERS) uses Index Only Scan on workflow_work_items_failed_terminal_instance_updated_idx (0.041ms, 3 shared buffer hits) with zero Seq Scan on workflow_work_items and zero fact_records access; runs in postgres-scheduled disposable_query group (~4.1s under -race)"
+    runner: postgres-scheduled
   - file: go/internal/query/content_reader_coverage_summary_live_test.go
     tag: ~
     class: verified_scheduled
@@ -405,6 +410,11 @@ tests:
     tag: live_nornicdb_answer_truth
     class: ci
     reason: "#12417 scaled Neo4j PROFILE and latency/dbHits proof at 5,000 CloudSecurityFinding nodes (+ 3 CloudResource + 202 ToxicCombinationFinding) with run-unique prefix, db.resampleOutdatedIndexes(), and pass/fail cleanup: asserts NodeIndexSeek on cloud_security_finding_cve_id and cloud_security_finding_finding_type (CALL UNION deduplication) plus summary record_state/account_id/scope_id and toxic host_uid seeks with zero NodeByLabelScan/AllNodesScan, exact scoped-token isolation, <= 4096 B summary byte ceiling, and < 250 ms summary / < 500 ms CVE correlation max latency; Neo4j-only matching canonical graph backend support; measured locally at 9.66s cold / 0.85s warm test (10.42s cold / 1.51s warm package) against pinned ci-neo4j-community"
+    backends: neo4j
+  - file: go/internal/query/security/posture_remediation_profile_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12418 scaled Neo4j 2026.08.1 PROFILE and <500ms latency budget proof at 5,000 CloudSecurityFinding + 200 ToxicCombinationFinding + CloudResource + KubernetesWorkload nodes under production schema DDL: asserts NodeIndexSeek/NodeUniqueIndexSeek (zero NodeByLabelScan/AllNodesScan/NodeIndexScan) across posture, remediation/top-actions, and per-resource aggregated deployed-infrastructure(include_security_findings=true) post-pagination queries (exact total_count=25 on host-1 and non-starved total_count=3 on host-2, zero leaked nodes on cleanup) with db.awaitIndexes(300) and db.resampleOutdatedIndexes(); Neo4j-only matching canonical graph backend support; measured locally at 11.48s cold test (posture unscoped p50=15.42ms/max=24.80ms, scoped p50=8.06ms/max=17.37ms, remediation p50=20.93ms/max=25.82ms, deployed-infra include_security p50=13.28ms/max=14.03ms) against pinned ci-neo4j-community"
     backends: neo4j
   - file: go/internal/query/semanticsearch/semantic_search_index_cache_live_test.go
     tag: ~

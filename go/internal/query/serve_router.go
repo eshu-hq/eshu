@@ -421,7 +421,7 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 		catalogStore.ReadFromRollup = advisory.RollupReadEnabled(coreEnvOrEmpty(deps.Getenv, advisory.RollupReadEnv))
 		router.SupplyChain.AdvisoryCatalog = catalogStore
 	}
-	router.Security = newCoreSecurityHandler(graphReader, contentReader, router.SupplyChain, profile, instruments, logger)
+	router.Security = newCoreSecurityHandler(reader, graphReader, contentReader, router.SupplyChain, profile, instruments, logger)
 	router.ObservabilityCoverage = &ObservabilityCoverageHandler{
 		Content:      contentReader,
 		Correlations: coverage.NewPostgresCorrelationStoreWithReadStore(reader),

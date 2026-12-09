@@ -355,7 +355,9 @@ func scopedSecurityFamilyRoute(r *http.Request) bool {
 	switch r.URL.Path {
 	case "/api/v0/security/toxic-combinations",
 		"/api/v0/security/findings",
-		"/api/v0/security/findings/summary":
+		"/api/v0/security/findings/summary",
+		"/api/v0/security/posture",
+		"/api/v0/security/remediation/top-actions":
 		return true
 	}
 	if strings.HasPrefix(r.URL.Path, "/api/v0/security/cve/") && strings.HasSuffix(r.URL.Path, "/correlation") {

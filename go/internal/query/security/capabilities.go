@@ -21,6 +21,14 @@ const CapabilitySecurityFindingsSummary = "security.findings.summary"
 // read capability served by Handler.
 const CapabilitySecurityCVECorrelation = "security.cve.correlation"
 
+// CapabilitySecurityPostureSummary identifies the composite DevSecOps posture
+// summary read capability served by Handler.
+const CapabilitySecurityPostureSummary = "security.posture.summary"
+
+// CapabilitySecurityRemediationTopActions identifies the ranked top remediation
+// actions read capability served by Handler.
+const CapabilitySecurityRemediationTopActions = "security.remediation.top_actions"
+
 var truthDerived = querycontract.TruthLevelDerived
 
 func init() {
@@ -57,6 +65,26 @@ func init() {
 		},
 		querycontract.CapabilityRegistration{
 			Capability: CapabilitySecurityCVECorrelation,
+			Support: querycontract.CapabilitySupport{
+				LocalLightweightMax:   nil,
+				LocalAuthoritativeMax: &truthDerived,
+				LocalFullStackMax:     &truthDerived,
+				ProductionMax:         &truthDerived,
+				RequiredProfile:       querycontract.ProfileLocalAuthoritative,
+			},
+		},
+		querycontract.CapabilityRegistration{
+			Capability: CapabilitySecurityPostureSummary,
+			Support: querycontract.CapabilitySupport{
+				LocalLightweightMax:   nil,
+				LocalAuthoritativeMax: &truthDerived,
+				LocalFullStackMax:     &truthDerived,
+				ProductionMax:         &truthDerived,
+				RequiredProfile:       querycontract.ProfileLocalAuthoritative,
+			},
+		},
+		querycontract.CapabilityRegistration{
+			Capability: CapabilitySecurityRemediationTopActions,
 			Support: querycontract.CapabilitySupport{
 				LocalLightweightMax:   nil,
 				LocalAuthoritativeMax: &truthDerived,

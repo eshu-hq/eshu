@@ -15,5 +15,8 @@
 // Handler.LiveKubernetes attaches the bounded live_kubernetes section, the live
 // objects kubernetes.LiveEnricher binds to the repository. A failed live read
 // keeps the graph trace and adds the PartialReasonLiveKubernetesReadFailed
-// partial reason.
+// partial reason. When include_security_findings=true is requested, bounded
+// post-pagination enrichment attaches active :CloudSecurityFinding and
+// :ToxicCombinationFinding summaries to CloudResource items on the returned
+// page (zero extra queries when false/default).
 package infra

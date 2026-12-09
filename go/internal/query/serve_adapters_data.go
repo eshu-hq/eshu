@@ -409,6 +409,7 @@ func NewCoreAdminTerminalFailureHandler(
 }
 
 func newCoreSecurityHandler(
+	reader db.ReadStore,
 	graphReader GraphQuery,
 	contentReader ContentStore,
 	supplyChain *SupplyChainHandler,
@@ -421,9 +422,14 @@ func newCoreSecurityHandler(
 		Content:                  contentReader,
 		AdvisoryEvidence:         supplyChain.AdvisoryEvidence,
 		ImpactFindings:           supplyChain.ImpactFindings,
+		ImpactAggregates:         supplyChain.ImpactAggregates,
 		SecurityAlerts:           supplyChain.SecurityAlerts,
+		SecurityAlertAggregates:  supplyChain.SecurityAlertAggregates,
 		ContainerImageIdentities: supplyChain.ContainerImageIdentities,
+		ContainerImageAggregates: supplyChain.ContainerImageAggregates,
 		SBOMAttachments:          supplyChain.SBOMAttachments,
+		SBOMAttachmentAggregates: supplyChain.SBOMAttachmentAggregates,
+		CollectorReadiness:       querysecurity.NewPostgresCollectorReadinessSummaryStoreWithReadStore(reader),
 		Profile:                  profile,
 		Instruments:              instruments,
 		Logger:                   logger,

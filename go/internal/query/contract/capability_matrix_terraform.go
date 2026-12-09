@@ -40,6 +40,8 @@ var canonicalCapabilityOrder = []string{
 	"security.findings.list",
 	"security.findings.summary",
 	"security.cve.correlation",
+	"security.posture.summary",
+	"security.remediation.top_actions",
 	"call_graph.direct_callers",
 	"call_graph.direct_callees",
 	"call_graph.relationship_story",

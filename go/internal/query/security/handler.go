@@ -29,9 +29,14 @@ type Handler struct {
 	Content                  querycontract.ContentStore
 	AdvisoryEvidence         advisory.EvidenceStore
 	ImpactFindings           impact.FindingStore
+	ImpactAggregates         impact.AggregateStore
 	SecurityAlerts           supplychain.SecurityAlertReconciliationStore
+	SecurityAlertAggregates  supplychain.SecurityAlertReconciliationAggregateStore
 	ContainerImageIdentities supplychain.ContainerImageIdentityStore
+	ContainerImageAggregates supplychain.ContainerImageIdentityAggregateStore
 	SBOMAttachments          supplychain.SBOMAttestationAttachmentStore
+	SBOMAttachmentAggregates supplychain.SBOMAttestationAttachmentAggregateStore
+	CollectorReadiness       CollectorReadinessSummaryStore
 	Profile                  querycontract.QueryProfile
 	Instruments              *telemetry.Instruments
 	Logger                   *slog.Logger
@@ -43,6 +48,8 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v0/security/findings", h.listCloudSecurityFindings)
 	mux.HandleFunc("GET /api/v0/security/findings/summary", h.summarizeCloudSecurityFindings)
 	mux.HandleFunc("GET /api/v0/security/cve/{cve_id}/correlation", h.correlateCVE)
+	mux.HandleFunc("GET /api/v0/security/posture", h.getSecurityPosture)
+	mux.HandleFunc("GET /api/v0/security/remediation/top-actions", h.getTopRemediationActions)
 }
 
 func (h *Handler) profile() querycontract.QueryProfile {

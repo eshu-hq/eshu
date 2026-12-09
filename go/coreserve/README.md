@@ -378,6 +378,7 @@ admin/reader grant manifests, and 0 new third-party modules:
   adds `group_by=cve_id|package_id` to `GET /api/v0/supply-chain/impact/inventory`,
   and adds `detail=handles|summary|full` plus batched `repository_name`
   hydration to `GET /api/v0/supply-chain/impact/findings`.
+- **Composite DevSecOps posture, top remediation ranking, and deployed-infra security enrichment (#12418):** mounts `GET /api/v0/security/posture`, `GET /api/v0/security/remediation/top-actions`, and opt-in `include_security_findings=true` on `GET /api/v0/repositories/{repo_id}/deployed-infrastructure`.
 - **Migration ledger (`490` rows, +0 over `v0.9.12`):** exact lockstep with
   `main` (`9759df51a618`); zero new migrations. A database behind `9759df51a618`
   probes `AdminMutationSchemaIncompatible`.

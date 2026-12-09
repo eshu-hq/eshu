@@ -230,6 +230,8 @@ func TestRouteAndToolAnnotationsCoverHostSecurityAndBlastRadius(t *testing.T) {
 		"GET /api/v0/security/cve/{cve_id}/correlation",
 		"GET /api/v0/security/findings",
 		"GET /api/v0/security/findings/summary",
+		"GET /api/v0/security/posture",
+		"GET /api/v0/security/remediation/top-actions",
 		"GET /api/v0/security/toxic-combinations",
 		"POST /api/v0/impact/host-blast-radius",
 	} {

@@ -26,16 +26,17 @@ const (
 // Filter holds the validated filter, inclusion, and paging arguments for
 // GET /api/v0/repositories/{repo_id}/deployed-infrastructure.
 type Filter struct {
-	Provider     string
-	AccountID    string
-	Region       string
-	ResourceType string
-	Environment  string
-	IncludeDNS   bool
-	Limit        int
-	RawCursor    string
-	HasCursor    bool
-	Cursor       *CursorKey
+	Provider                string
+	AccountID               string
+	Region                  string
+	ResourceType            string
+	Environment             string
+	IncludeDNS              bool
+	IncludeSecurityFindings bool
+	Limit                   int
+	RawCursor               string
+	HasCursor               bool
+	Cursor                  *CursorKey
 }
 
 func parseFilter(w http.ResponseWriter, r *http.Request) (Filter, bool) {
@@ -72,6 +73,16 @@ func parseFilter(w http.ResponseWriter, r *http.Request) (Filter, bool) {
 			return Filter{}, false
 		}
 		filter.IncludeDNS = parsedDNS
+	}
+
+	if r.URL.Query().Has("include_security_findings") {
+		rawSec := strings.TrimSpace(querycontract.QueryParam(r, "include_security_findings"))
+		parsedSec, err := strconv.ParseBool(rawSec)
+		if err != nil {
+			querycontract.WriteError(w, http.StatusBadRequest, "include_security_findings must be true or false")
+			return Filter{}, false
+		}
+		filter.IncludeSecurityFindings = parsedSec
 	}
 
 	if r.URL.Query().Has("limit") {

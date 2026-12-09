@@ -104,4 +104,4 @@ const Routes = `
         }
       }
     },
-` + securityFindingsRoutes + securityFindingsSummaryRoutes + securityCVECorrelationRoutes
+` + securityFindingsRoutes + securityFindingsSummaryRoutes + securityCVECorrelationRoutes + securityPostureRoutes + securityRemediationRoutes

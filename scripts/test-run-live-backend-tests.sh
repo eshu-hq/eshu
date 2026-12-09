@@ -263,12 +263,14 @@ EOF
 # the live Neo4j PROFILE and latency/budget proof for findings/summary and cve correlation)
 # (#12427: +1 neo4j ledger row for storage/cypher/cloud/resource/node_writer_scope_id_live_test.go,
 # the live Neo4j CloudResource scope_id stamp and blank-replay preservation proof)
+# (#12418: +1 neo4j ledger row for internal/query/security/posture_remediation_profile_live_test.go,
+# the live Neo4j PROFILE and <500ms budget proof for posture, top remediation, and deployed-infra security enrichment)
 mapfile -t plan < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend both)
-[[ "${#plan[@]}" == "110" ]] || fail "planned runs ${#plan[@]}, want 110 (34 nornicdb + 76 neo4j)"
+[[ "${#plan[@]}" == "111" ]] || fail "planned runs ${#plan[@]}, want 111 (34 nornicdb + 77 neo4j)"
 mapfile -t plan_nornicdb < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend nornicdb)
 [[ "${#plan_nornicdb[@]}" == "34" ]] || fail "nornicdb planned runs ${#plan_nornicdb[@]}, want 34"
 mapfile -t plan_neo4j < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend neo4j)
-[[ "${#plan_neo4j[@]}" == "76" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 76"
+[[ "${#plan_neo4j[@]}" == "77" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 77"
 printf '%s\n' "${plan_neo4j[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_context_workload_count_neo4j_live_test' ||
 	fail "materialized workload-count regression missing from neo4j plan"
 assert_workload_count_neo4j_only() {

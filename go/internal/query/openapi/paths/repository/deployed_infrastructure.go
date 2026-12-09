@@ -20,6 +20,7 @@ const DeployedInfrastructure = `
           {"name": "resource_type", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}, "description": "Optional resource or DNS record type filter (for example aws_lb, A)."},
           {"name": "environment", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}, "description": "Optional deployment environment filter."},
           {"name": "include_dns", "in": "query", "required": false, "schema": {"type": "boolean", "default": true}, "description": "Whether to include linked DNSRecord nodes via ROUTES_TO, IN_ZONE, or owning_repo_id. Defaults to true."},
+          {"name": "include_security_findings", "in": "query", "required": false, "schema": {"type": "boolean", "default": false}, "description": "When true, runs post-pagination batch enrichment attaching active CloudSecurityFinding and ToxicCombinationFinding summaries to each CloudResource on the returned page. Defaults to false (zero extra queries)."},
           {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200}, "description": "Maximum number of items returned per page."},
           {"name": "cursor", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 4096}, "description": "Opaque keyset pagination cursor returned by next_cursor. Malformed, empty {}, or filter-mismatched cursors return 400."}
         ],
@@ -61,7 +62,19 @@ const DeployedInfrastructure = `
                           "hosted_zone_name": {"type": "string", "description": "DNS hosted zone name."},
                           "provenance_hops": {"type": "array", "description": "Ordered provenance edge classifications linking the repository to this resource.", "items": {"type": "string"}},
                           "paths": {"type": "array", "description": "Structured traversal paths supporting provenance_hops.", "items": {"type": "object", "description": "One provenance path hop record.", "additionalProperties": true}},
-                          "dns_records": {"type": "array", "description": "Linked DNS record handles referencing this cloud resource via ROUTES_TO or IN_ZONE.", "items": {"type": "object", "description": "One DNS record handle referencing this cloud resource.", "additionalProperties": true}}
+                          "dns_records": {"type": "array", "description": "Linked DNS record handles referencing this cloud resource via ROUTES_TO or IN_ZONE.", "items": {"type": "object", "description": "One DNS record handle referencing this cloud resource.", "additionalProperties": true}},
+                          "security_findings": {
+                            "type": "object",
+                            "description": "Bounded active CloudSecurityFinding and ToxicCombinationFinding summary attached post-pagination when include_security_findings=true.",
+                            "properties": {
+                              "total_count": {"type": "integer", "description": "Total active CloudSecurityFinding nodes affecting this cloud resource."},
+                              "by_severity": {"type": "object", "description": "Active CloudSecurityFinding counts keyed by severity label.", "additionalProperties": {"type": "integer"}},
+                              "top_findings": {"type": "array", "description": "Up to 5 highest-severity active CloudSecurityFinding handles.", "items": {"type": "object", "description": "One bounded CloudSecurityFinding handle.", "additionalProperties": true}},
+                              "toxic_combinations_count": {"type": "integer", "description": "Total active ToxicCombinationFinding nodes for this host."},
+                              "toxic_combinations": {"type": "array", "description": "Up to 5 highest-risk active ToxicCombinationFinding handles.", "items": {"type": "object", "description": "One bounded ToxicCombinationFinding handle.", "additionalProperties": true}},
+                              "truncated": {"type": "boolean", "description": "True when additional findings or toxic combinations exist beyond the per-resource display cap."}
+                            }
+                          }
                         },
                         "required": ["kind", "uid", "id", "provenance_hops"]
                       }

@@ -819,6 +819,8 @@ const (
 	SpanQuerySecurityFindings                 = "query.security_findings"
 	SpanQuerySecurityFindingsSummary          = "query.security_findings_summary"
 	SpanQuerySecurityCVECorrelation           = "query.security_cve_correlation"
+	SpanQuerySecurityPosture                  = "query.security_posture"
+	SpanQuerySecurityRemediationTopActions    = "query.security_remediation_top_actions"
 	SpanQueryHostBlastRadius                  = "query.host_blast_radius"
 	SpanTerraformStateClaimProcess            = "tfstate.collector.claim.process"
 	SpanTerraformStateDiscoveryResolve        = "tfstate.discovery.resolve"

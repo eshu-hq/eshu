@@ -312,7 +312,7 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 		ServiceCatalog:        newServiceCatalogHandler(reader, contentReader, queryProfile),
 		Kubernetes:            newKubernetesHandler(reader, neo4jReader, queryProfile),
 		SecretsIAM:            newSecretsIAMHandler(reader, neo4jReader, queryProfile),
-		Security:              newSecurityHandler(neo4jReader, contentReader, supplyChain, queryProfile, instruments, logger),
+		Security:              newSecurityHandler(reader, neo4jReader, contentReader, supplyChain, queryProfile, instruments, logger),
 		ObservabilityCoverage: newObservabilityCoverageHandler(reader, contentReader, queryProfile),
 		Images: &query.ImageHandler{
 			Neo4j:   neo4jReader,

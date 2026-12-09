@@ -131,6 +131,8 @@ GET /api/v0/secrets-iam/secret-access-paths
 GET /api/v0/security/cve/{cve_id}/correlation
 GET /api/v0/security/findings
 GET /api/v0/security/findings/summary
+GET /api/v0/security/posture
+GET /api/v0/security/remediation/top-actions
 GET /api/v0/security/toxic-combinations
 GET /api/v0/semantic/code-hints
 GET /api/v0/semantic/documentation-observations

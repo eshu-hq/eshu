@@ -200,6 +200,8 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `GET /api/v0/security/cve/{cve_id}/correlation` | Security | paths/security/cve_correlation.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/security/findings` | Security | paths/security/findings.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/security/findings/summary` | Security | paths/security/findings_summary.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/security/posture` | Security | paths/security/posture.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/security/remediation/top-actions` | Security | paths/security/remediation.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/security/toxic-combinations` | Security | paths/security/toxic_combinations.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/semantic/code-hints` | SemanticEvidence | paths/search/semantic_evidence.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/semantic/documentation-observations` | SemanticEvidence | paths/search/semantic_evidence.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |

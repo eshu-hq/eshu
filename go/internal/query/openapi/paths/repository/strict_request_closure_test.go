@@ -110,7 +110,7 @@ func TestDeployedInfrastructureAndStorySchemas(t *testing.T) {
 			}
 		}
 	}
-	for _, wantParam := range []string{"provider", "account_id", "region", "resource_type", "environment", "include_dns", "limit", "cursor"} {
+	for _, wantParam := range []string{"provider", "account_id", "region", "resource_type", "environment", "include_dns", "include_security_findings", "limit", "cursor"} {
 		if !paramNames[wantParam] {
 			t.Errorf("%s get missing parameter %q", infraPath, wantParam)
 		}
@@ -133,7 +133,7 @@ func TestDeployedInfrastructureAndStorySchemas(t *testing.T) {
 		t.Errorf("%s live_kubernetes.status enum = %s, want the LiveSectionStatus vocabulary", infraPath, got)
 	}
 	itemProps := child(child(child(infraProps, "items", infraPath), "items", infraPath), "properties", infraPath)
-	for _, itemField := range []string{"kind", "uid", "id", "provenance_hops", "paths", "dns_records", "record_name", "normalized_record_name"} {
+	for _, itemField := range []string{"kind", "uid", "id", "provenance_hops", "paths", "dns_records", "security_findings", "record_name", "normalized_record_name"} {
 		if _, ok := itemProps[itemField]; !ok {
 			t.Errorf("%s item schema missing field %q", infraPath, itemField)
 		}
