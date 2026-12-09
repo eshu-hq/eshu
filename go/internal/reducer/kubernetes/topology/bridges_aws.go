@@ -132,7 +132,12 @@ func lookupLoadBalancers(ctx context.Context, lookup CrossScopeLookup, hosts []s
 	byLBHost := map[string][]awsCandidate{}
 	for _, env := range envelopes {
 		c, resourceKeys, ok := decodeAWSCandidate(env)
-		if !ok || (c.resourceType != awsELBv2 && c.resourceType != awsELB) {
+		if !ok {
+			continue
+		}
+		switch c.resourceType {
+		case awsELBv2, awsELB:
+		default:
 			continue
 		}
 		for _, key := range resourceKeys {

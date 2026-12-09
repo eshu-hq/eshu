@@ -174,9 +174,6 @@ func agreeOnOneTarget(records []k8sstore.DNSRecordCandidate) bool {
 			return false
 		}
 		for target := range targets {
-			if target == "" {
-				return false
-			}
 			if agreed != "" && target != agreed {
 				return false
 			}

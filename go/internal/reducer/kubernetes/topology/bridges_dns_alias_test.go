@@ -211,4 +211,49 @@ func TestIPLiteralBalancerAddressesDropBracketedIPv6AndTrailingDot(t *testing.T)
 	if got := lbHostnames(row); len(got) != 0 {
 		t.Fatalf("lbHostnames() = %v, want empty for bracketed IPv6 and trailing-dot IPv4", got)
 	}
+	// A half-bracketed value is not a valid bracketed IPv6 literal and must
+	// not be stripped into a parseable IP address.
+	unmatched := routeRow("route-unmatched", []string{"api.example.com"}, []string{"[::1"})
+	if got := lbHostnames(unmatched); len(got) != 1 || got[0] != "[::1" {
+		t.Fatalf("lbHostnames(unmatched) = %v, want [[::1]", got)
+	}
+}
+
+func TestDNSAliasBalancerBridgeSkipsNonGatewayRoutesAndRoutesWithOwnLB(t *testing.T) {
+	t.Parallel()
+	classicARN := "arn:aws:elasticloadbalancing:us-east-1:111111111111:loadbalancer/classic"
+	classicELB := awsResource(testAccount, testRegion, awsELB, classicARN, classicARN, classicARN, nlbHost)
+	malformed := facts.Envelope{FactID: "bad-aws", FactKind: "aws_resource", Payload: map[string]any{"resource_type": 123}}
+	aws := []facts.Envelope{ec2Node(), classicELB, malformed}
+
+	// An Ingress without an own LB must NOT receive a dns_alias_load_balancer_hostname
+	// bridge; only IP-only GatewayRoutes qualify.
+	ingSnap := snapshotWith(map[string][]map[string]any{
+		nodeLabel:    {k8sNode("n1", "i-1", testRegion)},
+		ingressLabel: {ingressRow("ing-1", []string{"ing.example.com"}, nil)},
+	})
+	ingGot := resolve(t, &fakeLookup{aws: aws, dns: splitHorizon("ing.example.com", nlbHost)}, ingSnap)
+	if got := cloudBridges(ingGot); len(got) != 0 {
+		t.Fatalf("cloud bridges on Ingress = %v, want none (DNS alias LB bridge is GatewayRoute-only)", got)
+	}
+
+	// A GatewayRoute that already reports its own LB hostname must bridge only
+	// via load_balancer_hostname and never trigger a second DNS-alias LB bridge.
+	ownLBGot := resolve(t, &fakeLookup{aws: aws, dns: splitHorizon("gw.example.com", nlbHost)}, aliasSnapshot(
+		routeRow("gw-own", []string{"gw.example.com"}, []string{nlbHost}),
+	))
+	ownCloud := cloudBridges(ownLBGot)
+	if len(ownCloud) != 1 || ownCloud[0]["resolution_method"] != resolutionLoadBalancerHost {
+		t.Fatalf("own-LB GatewayRoute cloud bridges = %v, want single %s bridge", ownCloud, resolutionLoadBalancerHost)
+	}
+
+	// An IP-only GatewayRoute aliasing a classic ELB (with malformed & EC2 rows
+	// also returned) binds only the classic ELB.
+	classicGot := resolve(t, &fakeLookup{aws: aws, dns: splitHorizon("classic.example.com", nlbHost)}, aliasSnapshot(
+		routeRow("gw-classic", []string{"classic.example.com"}, []string{"172.20.146.102"}),
+	))
+	classicCloud := cloudBridges(classicGot)
+	if len(classicCloud) != 1 || classicCloud[0]["resolution_method"] != resolutionDNSAliasLoadBalancerHost {
+		t.Fatalf("classic ELB cloud bridges = %v, want single %s bridge", classicCloud, resolutionDNSAliasLoadBalancerHost)
+	}
 }

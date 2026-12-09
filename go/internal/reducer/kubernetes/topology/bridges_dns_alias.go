@@ -5,7 +5,6 @@ package topology
 
 import (
 	"context"
-	"sort"
 
 	k8sstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
 )
@@ -27,15 +26,10 @@ type aliasClaim struct {
 // ELB in that scope must carry the name. It runs after the DNS bridges and
 // before any write, so a failed lookup still changes nothing.
 func resolveDNSAliasBalancerBridges(ctx context.Context, lookup CrossScopeLookup, routeBound map[*exposer][]k8sstore.DNSRecordCandidate, scopes map[string]*awsScope, set *bridgeSet) error {
-	routes := make([]*exposer, 0, len(routeBound))
-	for route := range routeBound {
-		routes = append(routes, route)
-	}
-	sort.Slice(routes, func(i, j int) bool { return routes[i].uid < routes[j].uid })
 	var claims []aliasClaim
 	var hosts []string
-	for _, route := range routes {
-		host, ok := agreedAliasTarget(routeBound[route])
+	for route, records := range routeBound {
+		host, ok := agreedAliasTarget(records)
 		switch {
 		case !ok:
 			set.skip(skipAmbiguous)
