@@ -5,7 +5,6 @@ package kubernetes
 
 import (
 	"fmt"
-	"sort"
 )
 
 // Topology section names (#12232). Every response carries all six, empty
@@ -217,19 +216,9 @@ ORDER BY neighbor_id
 LIMIT $limit`, anchorLabel, h.pattern, h.idProperty, evidence, resolution)
 }
 
-// TopologyAnchorLabels returns the labels with a hop table, sorted; the
-// PROFILE proof walks every one.
-func TopologyAnchorLabels() []string {
-	out := make([]string, 0, len(topologyHops))
-	for label := range topologyHops {
-		out = append(out, label)
-	}
-	sort.Strings(out)
-	return out
-}
-
-// TopologyCypherFor returns every hop statement for anchorLabel, for the
-// PROFILE proof to plan exactly what the reader runs.
+// TopologyCypherFor returns every hop statement for anchorLabel in hop order.
+// GraphTopologyReader runs exactly these statements, and the Neo4j PROFILE
+// proof plans them, so the two cannot drift.
 func TopologyCypherFor(anchorLabel string) []string {
 	hops := topologyHops[anchorLabel]
 	out := make([]string, 0, len(hops))

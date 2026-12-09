@@ -96,7 +96,7 @@ const KubernetesLive = `
       "get": {
         "tags": ["kubernetes"],
         "summary": "Count live Kubernetes resources",
-        "description": "Counts live Kubernetes objects grouped by one allowlisted column, largest bucket first. total_buckets and total_objects cover every matched bucket, including buckets past the page. Truth freshness is the newest observed_at among the counted rows. Scoped tokens read only rows whose scope is in the caller's granted repositories/ingestion scopes; a scoped caller with no grants receives an empty result without a backend read.",
+        "description": "Counts live Kubernetes objects grouped by one allowlisted column, in bucket value order. total_buckets and total_objects cover every matched bucket, including buckets past the page. Truth freshness is the newest observed_at among the counted rows. Scoped tokens read only rows whose scope is in the caller's granted repositories/ingestion scopes; a scoped caller with no grants receives an empty result without a backend read.",
         "operationId": "countKubernetesResources",
         "x-scoped-token-support": true,
         "parameters": [

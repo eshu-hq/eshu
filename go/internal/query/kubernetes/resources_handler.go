@@ -16,10 +16,13 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-const (
-	resourcesRoute       = "GET /api/v0/kubernetes/resources"
-	resourceSummaryRoute = "GET /api/v0/kubernetes/resources/summary"
+// The route constants are standalone declarations so scripts/verify-openapi.sh
+// can resolve the HandleFunc constants.
+const resourcesRoute = "GET /api/v0/kubernetes/resources"
 
+const resourceSummaryRoute = "GET /api/v0/kubernetes/resources/summary"
+
+const (
 	liveObjectsUnavailableMessage = "kubernetes resources require the kubernetes_live_objects_current read model"
 	repoBindingUnavailableMessage = "the repo_id filter requires the graph GitOps binding reader"
 	listResourcesFailedMessage    = "list kubernetes resources failed"

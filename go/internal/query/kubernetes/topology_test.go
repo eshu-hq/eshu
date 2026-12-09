@@ -39,7 +39,7 @@ var anchorPattern = regexp.MustCompile(`^MATCH \(a:Kubernetes[A-Za-z]+ \{uid: \$
 
 func TestTopologyCypherIsUIDAnchoredAndBounded(t *testing.T) {
 	t.Parallel()
-	for _, label := range TopologyAnchorLabels() {
+	for label := range topologyHops {
 		for _, stmt := range TopologyCypherFor(label) {
 			if !anchorPattern.MatchString(stmt) {
 				t.Errorf("%s hop not uid-anchored:\n%s", label, stmt)

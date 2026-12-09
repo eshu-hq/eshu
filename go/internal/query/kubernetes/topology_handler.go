@@ -10,8 +10,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
+// topologyRoute is a standalone declaration so scripts/verify-openapi.sh can
+// resolve the HandleFunc constant.
+const topologyRoute = "GET /api/v0/kubernetes/topology/{object_id}"
+
 const (
-	topologyRoute = "GET /api/v0/kubernetes/topology/{object_id}"
 	// TopologySectionLimit caps the neighbors each section returns.
 	TopologySectionLimit = 25
 

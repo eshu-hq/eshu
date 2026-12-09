@@ -68,9 +68,10 @@ func (g GraphTopologyReader) ReadTopology(ctx context.Context, anchorLabel, uid 
 	if !ok {
 		return nil, nil
 	}
+	statements := TopologyCypherFor(anchorLabel)
 	var out []TopologyNeighbor
-	for _, h := range hops {
-		rows, err := g.Graph.Run(ctx, hopCypher(anchorLabel, h), map[string]any{"uid": uid, "limit": perHopLimit})
+	for i, h := range hops {
+		rows, err := g.Graph.Run(ctx, statements[i], map[string]any{"uid": uid, "limit": perHopLimit})
 		if err != nil {
 			return nil, fmt.Errorf("read kubernetes topology %s %s: %w", anchorLabel, strings.Join(h.path, ">"), err)
 		}
