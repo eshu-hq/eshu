@@ -308,3 +308,24 @@ func TestProjectorRuleFallbackUIDIsInjective(t *testing.T) {
 		t.Fatalf("distinct asset ids = %d (%v), want %d", len(ids), ids, len(envs))
 	}
 }
+
+// TestAssetKeyIsInjectiveAcrossInstanceAndUID proves the store row key
+// cannot collapse when the colon separator shifts between the source
+// instance and the object uid: git-declared instances are
+// "repo:relative/path", so colons inside parts are the normal case.
+func TestAssetKeyIsInjectiveAcrossInstanceAndUID(t *testing.T) {
+	t.Parallel()
+
+	pairs := [][2][3]string{
+		{{"dashboard", "a:b", "c"}, {"dashboard", "a", "b:c"}},
+		{{"dashboard", "repo-1:dash/a.json", "team:billing"}, {"dashboard", "repo-1:dash/a.json:team", "billing"}},
+		{{"dashboard", "graf-1", "a%3Ab"}, {"dashboard", "graf-1", "a:b"}},
+	}
+	for _, pair := range pairs {
+		left := assetKey(pair[0][0], pair[0][1], pair[0][2])
+		right := assetKey(pair[1][0], pair[1][1], pair[1][2])
+		if left == right {
+			t.Fatalf("assetKey collision: %v and %v both = %q", pair[0], pair[1], left)
+		}
+	}
+}

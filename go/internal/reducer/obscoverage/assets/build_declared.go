@@ -143,8 +143,19 @@ func ruleFallbackUID(parts ...string) string {
 	return strings.Join(escaped, "/")
 }
 
+// assetKey joins the asset kind, source instance, and object uid into the
+// store's per-scope row identity. Each part percent-escapes "%" and ":"
+// before the colon join so the encoding stays injective: git-declared
+// source instances are "repo:relative/path" (a colon is always present),
+// and an unescaped join would collapse (instance=a:b, uid=c) with
+// (instance=a, uid=b:c) onto one row under the store's
+// (scope_id, asset_id) conflict key.
 func assetKey(kind, sourceInstanceID, uid string) string {
-	return fmt.Sprintf("%s:%s:%s", strings.TrimSpace(kind), strings.TrimSpace(sourceInstanceID), strings.TrimSpace(uid))
+	escape := func(part string) string {
+		part = strings.ReplaceAll(strings.TrimSpace(part), "%", "%25")
+		return strings.ReplaceAll(part, ":", "%3A")
+	}
+	return fmt.Sprintf("%s:%s:%s", escape(kind), escape(sourceInstanceID), escape(uid))
 }
 
 func deref(p *string) string {
