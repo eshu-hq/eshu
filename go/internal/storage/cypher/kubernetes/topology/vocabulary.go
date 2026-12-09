@@ -316,7 +316,6 @@ SET n.id = row.id,
     n.health_status = row.health_status`,
 }
 
-// anchor-census: dynamic-label writer; label set bounded by TestInterpolatedLabelsAreAnchorLabels
 func nodeUpsertCypher(label string) string {
 	return nodeUpsertCypherByLabel[label]
 }
