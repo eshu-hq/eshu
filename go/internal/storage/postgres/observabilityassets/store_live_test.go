@@ -4,19 +4,19 @@
 package observabilityassets_test
 
 import (
-	"fmt"
-	"testing"
-	"time"
-
 	"context"
 	"database/sql"
 	"encoding/json"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets"
-	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
+	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 func TestObservabilityAssetsStoreLiveRoundTripReplayAndFencing(t *testing.T) {
