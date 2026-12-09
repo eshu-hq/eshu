@@ -444,8 +444,8 @@ func mergeIncidentsAndAlerts(incidents map[incidentKey]pgpd.Incident, alerts map
 			}
 		}
 		inc.TriggeringAlerts = bundle.alerts
-		if int32(len(bundle.alerts)) > inc.AlertCount {
-			inc.AlertCount = int32(len(bundle.alerts))
+		if n := clampInt32(int64(len(bundle.alerts))); n > inc.AlertCount {
+			inc.AlertCount = n
 		}
 		if inc.TriggeredByRule == "" && bundle.ruleName != "" {
 			inc.TriggeredByRule = bundle.ruleName

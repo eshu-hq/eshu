@@ -4,6 +4,7 @@
 package readmodel
 
 import (
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -251,7 +252,7 @@ func buildIncidentRecord(env facts.Envelope, v incidentv1.IncidentRecord) pgpd.I
 	}
 	var alertCount int32
 	if v.AlertCount != nil && *v.AlertCount > 0 {
-		alertCount = int32(*v.AlertCount)
+		alertCount = clampInt32(*v.AlertCount)
 	}
 	return pgpd.Incident{
 		Provider:             firstNonBlank(v.Provider, "pagerduty"),
@@ -340,6 +341,19 @@ func setIfNonEmpty(dst map[string]any, key, value string) {
 	if strings.TrimSpace(value) != "" {
 		dst[key] = strings.TrimSpace(value)
 	}
+}
+
+// clampInt32 bounds v to the non-negative int32 range the incidents_current
+// alert_count column carries, so an oversized provider count saturates
+// instead of wrapping negative.
+func clampInt32(v int64) int32 {
+	if v <= 0 {
+		return 0
+	}
+	if v > math.MaxInt32 {
+		return math.MaxInt32
+	}
+	return int32(v)
 }
 
 func parseRFC3339(raw string) *time.Time {
