@@ -75,7 +75,7 @@ func (s PostgresSBOMAttestationAttachmentStore) ListSBOMAttestationAttachments(
 		return SBOMAttestationAttachmentPage{}, fmt.Errorf("sbom attestation attachment database is required")
 	}
 	if !filter.HasScope() {
-		return SBOMAttestationAttachmentPage{}, fmt.Errorf("subject_digest, document_id, document_digest, repository_id, workload_id, or service_id is required")
+		return SBOMAttestationAttachmentPage{}, fmt.Errorf("subject_digest, document_id, document_digest, repository_id, workload_id, service_id, subject_digests, or repository_ids is required")
 	}
 	if filter.Limit <= 0 || filter.Limit > sbomAttestationAttachmentMaxLimit+1 {
 		return SBOMAttestationAttachmentPage{}, fmt.Errorf("limit must be between 1 and %d", sbomAttestationAttachmentMaxLimit)

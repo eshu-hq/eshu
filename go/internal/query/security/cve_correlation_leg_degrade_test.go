@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -260,6 +261,33 @@ func TestCVECorrelationDegradesOnNetTimeout(t *testing.T) {
 	}
 	if hasBridgeCode(data.MissingBridges, "store_error") {
 		t.Fatalf("missing_bridges = %+v, net timeout must not label store_error", data.MissingBridges)
+	}
+}
+
+// TestFetchContainerImagesWrapsGraphFailure proves a Neo4j failure in the
+// container leg is wrapped so the degrade log names the graph backend
+// instead of attributing the failure to the Postgres store read, while
+// timeout classification still unwraps through the wrap (#12439).
+func TestFetchContainerImagesWrapsGraphFailure(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("neo4j unavailable")
+	h := &Handler{
+		Neo4j: &fakeCVEGraph{handler: func(string, map[string]any) ([]map[string]any, error) {
+			return nil, sentinel
+		}},
+		ContainerImageIdentities: &fakeContainerStore{},
+	}
+	_, _, err := h.fetchContainerImages(
+		context.Background(),
+		querycontract.RepositoryAccessFilter{AllScopes: true},
+		[]string{"sha256:aaa"}, nil, nil,
+	)
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("err = %v, want it to wrap the graph sentinel", err)
+	}
+	if err == nil || !strings.Contains(err.Error(), "container image graph read") {
+		t.Fatalf("err = %v, want graph-read attribution", err)
 	}
 }
 

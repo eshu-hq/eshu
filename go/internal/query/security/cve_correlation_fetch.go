@@ -6,6 +6,7 @@ package security
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -186,7 +187,9 @@ func (h *Handler) fetchContainerImages(
 		})
 		if err != nil {
 			if firstErr == nil {
-				firstErr = err
+				// Wrap so the degrade log names the graph backend instead
+				// of attributing this failure to the Postgres store read.
+				firstErr = fmt.Errorf("container image graph read: %w", err)
 			}
 			return images, bridges, firstErr
 		}

@@ -171,6 +171,25 @@ func TestPostgresContainerImageIdentityStoreReportsPaginationLimit(t *testing.T)
 	}
 }
 
+// TestPostgresContainerImageIdentityStoreScopeErrorNamesBatchFields proves
+// the unscoped-read error enumerates every scope HasScope accepts, including
+// the batched digest and source-repository sets the CVE correlation legs use
+// (#12439), so a caller can tell why its read was rejected.
+func TestPostgresContainerImageIdentityStoreScopeErrorNamesBatchFields(t *testing.T) {
+	t.Parallel()
+
+	store := NewPostgresContainerImageIdentityStore(unusedSupplyChainImpactFindingQueryer{})
+	_, err := store.ListContainerImageIdentities(context.Background(), ContainerImageIdentityFilter{Limit: 1})
+	if err == nil {
+		t.Fatal("ListContainerImageIdentities() error = nil, want scope error")
+	}
+	for _, want := range []string{"digests", "source_repository_ids"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error = %q, want it to name scope %q", err.Error(), want)
+		}
+	}
+}
+
 func TestContainerImageIdentityQueryUsesActiveFactReadModel(t *testing.T) {
 	t.Parallel()
 
