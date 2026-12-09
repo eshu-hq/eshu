@@ -7,6 +7,7 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/eshu-hq/eshu/go/internal/clock"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/cloudowner"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	ownerstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/graph/owner"
@@ -26,6 +27,7 @@ func cloudResourceStampBackfillRunnerFor(
 	return &cloudowner.StampBackfillRunner{
 		Backfiller: postgresCloudResourceStampBackfiller{database: database, logger: logger},
 		Logger:     logger,
+		Clock:      clock.System(),
 	}
 }
 

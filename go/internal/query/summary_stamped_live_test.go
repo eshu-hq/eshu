@@ -242,15 +242,18 @@ FROM graph_node_owner WHERE uid = 'u-unstamped'`).Scan(&genStamp, &tombStamp, &a
 	}
 	differential("management_origin", CloudResourceSummaryFilter{GroupBy: "management_origin", Limit: 50, AllScopes: true})
 	differential("origin_applied", CloudResourceSummaryFilter{
-		GroupBy: "resource_type", ManagementOrigin: "applied", Limit: 50, AllScopes: true})
+		GroupBy: "resource_type", ManagementOrigin: "applied", Limit: 50, AllScopes: true,
+	})
 	scopedGroups, scopedTotal := differential("scoped_repo_and_scope_grant", CloudResourceSummaryFilter{
 		GroupBy: "resource_type", Limit: 50,
-		AllowedRepositoryIDs: []string{"repository:infra-12438"}, AllowedScopeIDs: []string{scopeA}})
+		AllowedRepositoryIDs: []string{"repository:infra-12438"}, AllowedScopeIDs: []string{scopeA},
+	})
 	if scopedTotal != 4 { // repo bucket + a bucket + ec2 + lambda; other excluded
 		t.Fatalf("scoped differential = %v total %d, want 4", scopedGroups, scopedTotal)
 	}
 	outGroups, outTotal := differential("scoped_other_only", CloudResourceSummaryFilter{
-		GroupBy: "resource_type", Limit: 50, AllowedScopeIDs: []string{scopeOther}})
+		GroupBy: "resource_type", Limit: 50, AllowedScopeIDs: []string{scopeOther},
+	})
 	if outTotal != 1 || outGroups["aws_s3_bucket"] != 1 {
 		t.Fatalf("out-of-grant differential = %v total %d, want only the granted other-scope bucket", outGroups, outTotal)
 	}
@@ -404,7 +407,8 @@ func batchDifferential(t *testing.T, ctx context.Context, db *sql.DB) {
 		{"batch_all_scopes", CloudResourceSummaryFilter{GroupBy: "resource_type", OwningRepoID: "repository:infra-12438", AllScopes: true}},
 		{"batch_scoped", CloudResourceSummaryFilter{
 			GroupBy: "resource_type", OwningRepoID: "repository:infra-12438",
-			AllowedRepositoryIDs: []string{"repository:infra-12438"}, AllowedScopeIDs: []string{"aws:cloud:111122223333:us-east-1:s3"}}},
+			AllowedRepositoryIDs: []string{"repository:infra-12438"}, AllowedScopeIDs: []string{"aws:cloud:111122223333:us-east-1:s3"},
+		}},
 	} {
 		legacySQL, legacyArgs := buildCloudResourceOwningRepoSummaryBatchQuery(tc.filter, cloudResourceFactMatches{}, "", "", 500)
 		if !strings.Contains(legacySQL, "fact.fact_id = owner.winning_row->>'source_fact_id'") {

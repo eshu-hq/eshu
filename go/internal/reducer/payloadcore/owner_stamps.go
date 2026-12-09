@@ -41,7 +41,7 @@ const (
 // AppSyncAPIKeyResourceType is the payload literal the cloud-resource read
 // paths exclude: per-key AppSync API key rows must never become counted
 // CloudResource identities.
-const AppSyncAPIKeyResourceType = "aws_appsync_api_key"
+const AppSyncAPIKeyResourceType = "aws_appsync_api_key" // #nosec G101 -- payload resource_type literal, not a credential
 
 // StampOwnerLiveness writes the #12438 owner liveness stamps for the winning
 // envelope into row. It overwrites any existing values for the four keys, so

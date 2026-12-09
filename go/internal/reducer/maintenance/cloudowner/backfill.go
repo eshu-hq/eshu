@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/clock"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -28,6 +29,14 @@ type StampBackfiller interface {
 type StampBackfillRunner struct {
 	Backfiller StampBackfiller
 	Logger     *slog.Logger
+	Clock      clock.Clock
+}
+
+func (r *StampBackfillRunner) now() time.Time {
+	if r.Clock != nil {
+		return r.Clock.Now()
+	}
+	return clock.System().Now()
 }
 
 // Run blocks until the backfill records its marker or ctx ends. It returns
@@ -39,7 +48,7 @@ func (r *StampBackfillRunner) Run(ctx context.Context) error {
 	if r == nil || r.Backfiller == nil {
 		return errors.New("cloud resource stamp backfill runner: backfiller is required")
 	}
-	start := time.Now()
+	start := r.now()
 	if r.Logger != nil {
 		r.Logger.InfoContext(ctx, "cloud resource stamp backfill runner started",
 			"event_name", "cloud_resource_owner.stamp_backfill.runner",
@@ -54,7 +63,7 @@ func (r *StampBackfillRunner) Run(ctx context.Context) error {
 	if r.Logger != nil {
 		r.Logger.InfoContext(ctx, "cloud resource stamp backfill runner finished",
 			"event_name", "cloud_resource_owner.stamp_backfill.runner",
-			"duration_seconds", time.Since(start).Seconds(),
+			"duration_seconds", r.now().Sub(start).Seconds(),
 			telemetry.PhaseAttr(telemetry.PhaseReduction))
 	}
 	return nil
