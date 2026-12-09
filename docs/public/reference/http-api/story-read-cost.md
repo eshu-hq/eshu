@@ -38,5 +38,11 @@ unread) and `deployment_artifacts_related_file_list_truncated_at_5000` go to
 `deployment_artifacts_anchor_file_list_truncated_at_5000`. Counts:
 [logs](../telemetry/logs.md).
 
+Live Kubernetes objects (#12232): service story adds one graph binding read
+and at most one keyed `kubernetes_live_objects_current` lookup of 26 rows (25
+plus a sentinel) per story, logged as the `live_kubernetes` service query
+stage. A scoped caller with no grants skips both reads, and a repository with
+no bound objects skips the lookup.
+
 Measurements, the migration 122 to 124 write-cost figures and proof commands:
 (#7126).

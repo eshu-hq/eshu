@@ -389,6 +389,15 @@ const ServiceStory = `
                       "recommended_next_calls": {"type": "array", "description": "Follow-up calls for the story answer, per answer.BuildAnswerMetadata.", "items": {"type": "object", "additionalProperties": true, "description": "One recommended follow-up call (tool, reason, arguments). Owner: answer.BuildAnswerMetadata."}}
                     }, "required": ["schema_version", "evidence_handles", "missing_evidence", "limitations", "truncated", "coverage", "partial_reasons", "recommended_next_calls"]},
                     "deployed_infrastructure": {"type": "object", "additionalProperties": true, "description": "Bounded live deployed-infrastructure summary handles (CloudResource, TerraformStateResource, and DNSRecord counts, up to 10 sample handles per kind, and drilldown path/tool) for the service's owning repository across IaC, image provenance, workload usage, and DNS edges; strictly scope-redacted and omitted when empty. Owner: repository/deployed/infra.BuildStorySummary."},
+                    "live_kubernetes": {"type": "object", "description": "Bounded live Kubernetes objects the service's repository deploys (kubernetes.LiveEnricher over the kubernetes_live_objects_current read model and the graph GitOps binding), filtered by the caller's grant. Present when objects are bound or the live read failed; a failed read keeps the story. Page through the full set with GET /api/v0/kubernetes/resources?repo_id=.", "properties": {
+                      "status": {"type": "string", "enum": ["attached", "read_failed"], "description": "attached: bound live objects are listed; read_failed: the binding or lookup failed and objects is empty."},
+                      "source": {"type": "string", "description": "Read model the objects come from, kubernetes_live_objects_current."},
+                      "objects": {"type": "array", "description": "Live objects in (cluster_id, namespace, kind, name, object_id) order, at most limit.", "items": {"type": "object", "description": "One live Kubernetes object, the same shape GET /api/v0/kubernetes/resources returns.", "additionalProperties": true}},
+                      "count": {"type": "integer", "description": "Number of objects returned."},
+                      "limit": {"type": "integer", "description": "Object bound for the section."},
+                      "truncated": {"type": "boolean", "description": "True when more bound, granted live objects exist than limit."},
+                      "binding_truncated": {"type": "boolean", "description": "True when the graph binding hit its object bound."}
+                    }, "required": ["status", "source", "objects", "count", "limit", "truncated", "binding_truncated"]},
                     "evidence_boundaries": ` + schema.EvidenceBoundaries + `
                   }
                 }

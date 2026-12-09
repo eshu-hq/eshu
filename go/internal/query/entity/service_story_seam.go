@@ -9,6 +9,9 @@ import (
 	"log/slog"
 	"net/http"
 
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	deployedinfra "github.com/eshu-hq/eshu/go/internal/query/repository/deployed/infra"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
@@ -131,6 +134,10 @@ func (h *Handler) BuildServiceStoryEnvelope(
 		}
 	}
 
+	if repoID := safeStr(workloadCtx, "repo_id"); repoID != "" {
+		h.attachServiceStoryLiveKubernetes(ctx, workloadCtx, operation, repoID)
+	}
+
 	data = service.BuildServiceStoryResponse(selector.ServiceName, workloadCtx)
 	truth = querycontract.BuildTruthEnvelope(
 		h.profile(),
@@ -209,5 +216,21 @@ func serviceStoryContentIndexesNotReadyError() *querycontract.ErrorEnvelope {
 		Code:       querycontract.ErrorCodeBackendUnavailable,
 		Message:    querycontract.ErrContentSubstringIndexesNotReady.Error(),
 		Capability: "platform_impact.context_overview",
+	}
+}
+
+// attachServiceStoryLiveKubernetes adds the live Kubernetes objects the
+// service's repository deploys. The section is attached when objects are bound
+// or the live read failed; a failure is logged and recorded on the request span
+// and never fails the story.
+func (h *Handler) attachServiceStoryLiveKubernetes(ctx context.Context, workloadCtx map[string]any, operation, repoID string) {
+	timer := service.StartServiceQueryStage(ctx, h.Logger, operation, safeStr(workloadCtx, "name"), repoID, "live_kubernetes")
+	section, err := h.LiveKubernetes.ForRepository(ctx, repoID, kubernetes.GrantFromAccess(querycontract.RepositoryAccessFilterFromContext(ctx)))
+	timer.Done(ctx, slog.String("live_status", string(section.Status)), slog.Int("live_objects", section.Count), slog.Bool("error", err != nil))
+	if err != nil {
+		trace.SpanFromContext(ctx).RecordError(err)
+	}
+	if section.Count > 0 || section.Status == kubernetes.LiveSectionReadFailed {
+		workloadCtx["live_kubernetes"] = section.Map()
 	}
 }

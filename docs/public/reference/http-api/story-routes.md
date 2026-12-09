@@ -64,6 +64,13 @@ handles per kind across live `CloudResource`, `TerraformStateResource`, and
 `deployed_infrastructure` handles remain preserved without firing a redundant
 truncation error.
 
+Service story also carries a `live_kubernetes` section when the service's
+repository has live Kubernetes objects bound to it: up to 25 objects found
+through the graph GitOps binding and filtered by the caller's grant, the same
+block `trace_repo_to_infrastructure` returns. The section is left out when
+nothing is bound. When the live read fails, the story still answers and the
+section reports `status: read_failed` with no objects.
+
 The dossiers keep only a 50-row `api_surface` preview; page the full ordered set through the endpoint route above (`limit` default 50 max 100, `offset` default 0, `next_offset` absent when complete) and the MCP `list_service_api_endpoints` tool. Downstream lists render to the read bound; page the keyset-ordered set past the dossier read bound through the downstream-consumers route (`limit` default 50 max 100, `after_repository`+`after_repo_id` cursor, absent `next_cursor` ends the walk; the walk itself is a bounded scan and the list reports `lower_bound` true only when a bound fired) and the MCP `list_service_downstream_consumers` tool. See [Context Evidence Budget](context-evidence-budget.md).
 
 The story's `result_limits` carries three downstream numbers and a bound flag.

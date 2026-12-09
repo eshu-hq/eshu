@@ -22,6 +22,11 @@
 // later lane's family. Thin aliases and forwarders in the root
 // entity_alias.go keep every other caller compiling unchanged.
 //
+// Handler.LiveKubernetes attaches the bounded live_kubernetes block to service
+// story through kubernetes.LiveEnricher. Unlike the other story enrichments, a
+// failed live read never fails the story: the block reports read_failed and
+// the error is recorded on the request span.
+//
 // Failure contract (#7626, #7674): every route and the BuildServiceStoryEnvelope
 // seam answer a failed read with querycontract.WriteGraphReadError's verdict
 // first (a reader fence answers 503 with Retry-After), then the route's

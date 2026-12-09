@@ -143,6 +143,7 @@ func wiredEntityHandler(store db.ReadStore, graph *audit.GraphRecorder) *query.E
 		SBOMAttachments:          query.NewPostgresSBOMAttestationAttachmentStoreWithReadStore(store),
 		ContentRelationships:     fallback.Builder{},
 		InfraSearchKey:           searchKey,
+		LiveKubernetes:           kubernetes.NewLiveEnricher(store, graph),
 	}
 }
 

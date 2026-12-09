@@ -5,11 +5,13 @@ package entity
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
+	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil/graph"
@@ -160,5 +162,120 @@ func TestBuildServiceStoryEnvelopeSurfacesDeployedInfrastructureHandlesAndRedact
 	}
 	if !foundSection {
 		t.Fatalf("story_sections missing deployed_infrastructure section: %#v", data["story_sections"])
+	}
+}
+
+type storyLiveStore struct {
+	rows []kubernetes.ResourceRow
+	err  error
+}
+
+func (s storyLiveStore) ListLiveObjects(context.Context, kubernetes.ResourceFilter) ([]kubernetes.ResourceRow, error) {
+	return nil, errors.New("not used")
+}
+
+func (s storyLiveStore) SummarizeLiveObjects(context.Context, kubernetes.ResourceSummaryFilter) (kubernetes.ResourceSummary, error) {
+	return kubernetes.ResourceSummary{}, errors.New("not used")
+}
+
+func (s storyLiveStore) LookupLiveObjects(context.Context, kubernetes.LiveObjectLookup) ([]kubernetes.ResourceRow, error) {
+	return s.rows, s.err
+}
+
+type storyLiveBinder struct{ repos *[]string }
+
+func (b storyLiveBinder) BindRepoLiveObjects(_ context.Context, repoID string, _ int) (kubernetes.RepoBinding, error) {
+	*b.repos = append(*b.repos, repoID)
+	return kubernetes.RepoBinding{Keys: []kubernetes.ObjectKey{{ClusterID: "prod", ObjectID: "uid-deploy"}}}, nil
+}
+
+func storyWorkloadReader() graph.FakeGraphReader {
+	return graph.FakeGraphReader{
+		RunSingleFn: func(_ context.Context, cypher string, _ map[string]any) (map[string]any, error) {
+			if strings.Contains(cypher, "Workload") {
+				return map[string]any{"id": "workload:payments-api", "name": "payments-api", "kind": "service", "repo_id": "repo-a", "repo_name": "repo-a"}, nil
+			}
+			if strings.Contains(cypher, "MATCH (r:Repository)") {
+				return map[string]any{"id": "repo-a", "name": "repo-a"}, nil
+			}
+			return nil, nil
+		},
+		RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+			if strings.Contains(cypher, "w.name = $service_name") {
+				return []map[string]any{{"id": "workload:payments-api", "name": "payments-api", "kind": "service", "repo_id": "repo-a"}}, nil
+			}
+			if strings.Contains(cypher, "DEFINES") {
+				return []map[string]any{{"repo_id": "repo-a"}}, nil
+			}
+			return nil, nil
+		},
+	}
+}
+
+func TestBuildServiceStoryEnvelopeAttachesLiveKubernetesObjects(t *testing.T) {
+	t.Parallel()
+	var repos []string
+	handler := &Handler{
+		Neo4j:   storyWorkloadReader(),
+		Profile: querycontract.ProfileProduction,
+		LiveKubernetes: kubernetes.LiveEnricher{
+			Store:  storyLiveStore{rows: []kubernetes.ResourceRow{{ObjectID: "uid-deploy", ClusterID: "prod", Kind: "Deployment", Name: "payments-api"}}},
+			Binder: storyLiveBinder{repos: &repos},
+		},
+	}
+	data, _, status, errEnv := handler.BuildServiceStoryEnvelope(context.Background(), service.WorkloadSelector{ServiceName: "payments-api"}, "service_story")
+	if status != http.StatusOK || errEnv != nil {
+		t.Fatalf("status=%d errEnv=%#v", status, errEnv)
+	}
+	if len(repos) != 1 || repos[0] != "repo-a" {
+		t.Fatalf("binding repos = %v, want [repo-a] (one binding read per story)", repos)
+	}
+	live, ok := data["live_kubernetes"].(map[string]any)
+	if !ok {
+		t.Fatalf("service story missing live_kubernetes: keys=%v", mapKeys(data))
+	}
+	if got := querycontract.StringVal(live, "status"); got != string(kubernetes.LiveSectionAttached) {
+		t.Fatalf("live_kubernetes.status = %q, want attached", got)
+	}
+	objects, _ := live["objects"].([]kubernetes.ResourceRow)
+	if len(objects) != 1 || objects[0].ObjectID != "uid-deploy" {
+		t.Fatalf("live_kubernetes.objects = %#v, want the bound Deployment", live["objects"])
+	}
+	querycontract.ApplyStoryEvidenceDetail(data, querycontract.ContextEvidenceDetailHandles)
+	if _, ok := data["live_kubernetes"]; !ok {
+		t.Fatal("handles view dropped live_kubernetes")
+	}
+}
+
+func TestBuildServiceStoryEnvelopeKeepsStoryWhenLiveKubernetesReadFails(t *testing.T) {
+	t.Parallel()
+	var repos []string
+	handler := &Handler{
+		Neo4j:   storyWorkloadReader(),
+		Profile: querycontract.ProfileProduction,
+		LiveKubernetes: kubernetes.LiveEnricher{
+			Store:  storyLiveStore{err: errors.New("live read model down")},
+			Binder: storyLiveBinder{repos: &repos},
+		},
+	}
+	data, _, status, errEnv := handler.BuildServiceStoryEnvelope(context.Background(), service.WorkloadSelector{ServiceName: "payments-api"}, "service_story")
+	if status != http.StatusOK || errEnv != nil {
+		t.Fatalf("status=%d errEnv=%#v, want the story served despite the live read failure", status, errEnv)
+	}
+	live, _ := data["live_kubernetes"].(map[string]any)
+	if got := querycontract.StringVal(live, "status"); got != string(kubernetes.LiveSectionReadFailed) {
+		t.Fatalf("live_kubernetes.status = %q, want read_failed", got)
+	}
+}
+
+func TestBuildServiceStoryEnvelopeOmitsLiveKubernetesWithoutBoundObjects(t *testing.T) {
+	t.Parallel()
+	handler := &Handler{Neo4j: storyWorkloadReader(), Profile: querycontract.ProfileProduction}
+	data, _, status, errEnv := handler.BuildServiceStoryEnvelope(context.Background(), service.WorkloadSelector{ServiceName: "payments-api"}, "service_story")
+	if status != http.StatusOK || errEnv != nil {
+		t.Fatalf("status=%d errEnv=%#v", status, errEnv)
+	}
+	if _, ok := data["live_kubernetes"]; ok {
+		t.Fatalf("live_kubernetes = %#v, want omitted when the enricher is not wired", data["live_kubernetes"])
 	}
 }

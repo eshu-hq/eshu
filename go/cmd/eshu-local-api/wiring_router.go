@@ -171,6 +171,7 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 			Logger:                   logger,
 			Instruments:              instruments,
 			ContentRelationships:     fallback.Builder{},
+			LiveKubernetes:           kubernetes.NewLiveEnricher(reader, neo4jReader),
 		},
 		Code: &query.CodeHandler{
 			GraphBackend:         graphBackend,

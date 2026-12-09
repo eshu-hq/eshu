@@ -180,6 +180,7 @@ func newCoreReadRouterBase(deps CoreServeDeps, stores *coreRouterStores) *APIRou
 			Logger:                   logger,
 			Instruments:              instruments,
 			ContentRelationships:     fallback.Builder{},
+			LiveKubernetes:           kubernetes.NewLiveEnricher(reader, graphReader),
 		},
 		Code: &CodeHandler{
 			GraphBackend:         deps.GraphBackend,

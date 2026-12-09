@@ -148,3 +148,20 @@ func TestBuildServiceStoryResponseHandlesSingleDeploymentLane(t *testing.T) {
 		t.Fatalf("deployment_lanes[0].lane_type = %q, want %q", got, want)
 	}
 }
+
+func TestBuildServiceStoryResponseCarriesLiveKubernetesBlock(t *testing.T) {
+	t.Parallel()
+
+	live := map[string]any{"status": "attached", "count": 1}
+	withLive := BuildServiceStoryResponse("svc", map[string]any{
+		"id": "workload:svc", "name": "svc", "kind": "service", "repo_id": "repo-a",
+		"live_kubernetes": live,
+	})
+	if got := querycontract.MapValue(withLive, "live_kubernetes"); !reflect.DeepEqual(got, live) {
+		t.Fatalf("live_kubernetes = %#v, want the workload context block %#v", got, live)
+	}
+	without := BuildServiceStoryResponse("svc", map[string]any{"id": "workload:svc", "name": "svc", "kind": "service"})
+	if _, ok := without["live_kubernetes"]; ok {
+		t.Fatalf("live_kubernetes present without a workload context block: %#v", without["live_kubernetes"])
+	}
+}

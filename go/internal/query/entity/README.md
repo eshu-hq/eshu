@@ -215,6 +215,16 @@ retryable 503 with `Retry-After`. They now run `GraphReadErrorEnvelope` first.
 A client that cancels its request mid-read now answers 499 with the span left
 Unset and an `eshu.request.client_canceled` event, not a 500.
 
+## Live Kubernetes objects on service story
+
+`Handler.LiveKubernetes` (a `kubernetes.LiveEnricher`) adds a bounded
+`live_kubernetes` block to service story: the live objects the service's
+repository deploys, under the caller's grant. `BuildServiceStoryEnvelope` runs
+it as the `live_kubernetes` service query stage after the deployed
+infrastructure summary. The block is attached only when objects are bound or
+the live read failed. A failure is recorded on the request span and the story
+still answers; the block then reports `status: read_failed`.
+
 ## Entity and workload read failures (#7674)
 
 `POST /api/v0/entities/resolve`, `GET /api/v0/entities/{entity_id}/context`,

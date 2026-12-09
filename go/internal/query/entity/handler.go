@@ -12,6 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/graph/rows"
 	"github.com/eshu-hq/eshu/go/internal/query/infra/fulltext"
+	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/entity"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/taxonomy"
@@ -56,6 +57,10 @@ type Handler struct {
 	// reader (the default when ESHU_INFRA_SEARCH_KEY_READ is unset) keeps
 	// default entity-resolution Cypher free of CALL tokens.
 	InfraSearchKey *fulltext.Reader
+	// LiveKubernetes attaches the bounded live Kubernetes objects the
+	// service's repository deploys to get_service_story as live_kubernetes.
+	// The zero value attaches nothing.
+	LiveKubernetes kubernetes.LiveEnricher
 }
 
 // errContentRelationshipBuilderNotConfigured is returned when the entity
