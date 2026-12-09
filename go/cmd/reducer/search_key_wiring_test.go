@@ -26,12 +26,14 @@ func (r *infraSearchKeyRecorder) Execute(_ context.Context, stmt sourcecypher.St
 // loadReducerGraphBackend, the helper buildReducerService calls, and that the
 // two writers
 // it builds for searched CloudResource fields key on Neo4j only, emitting
-// main's statement on NornicDB.
+// main's statement on NornicDB. The pins match infraSearchKeyNornicDBGoldens
+// in storage/cypher/cloud/resource: the 261ca79b8 statements plus the one
+// #12427 scope_id SET line.
 func TestReducerWiringResolvesInfraSearchKeyFromGraphBackend(t *testing.T) {
 	t.Parallel()
 
-	const cloudMainHash = "733703b08b79e1e1006830393bb69912d70c635cb19ab555d06fd1603d0e6a63"
-	const ec2MainHash = "6cf550675ec03363a2ec37fdc83c13a5d33cd6d294a0e3bd909596101ebce8c7"
+	const cloudMainHash = "01adfb641b0d8d0286d3dedbabeeffb71cb43c575424943a3a830526360bb6e6"
+	const ec2MainHash = "55b4b85fcda30ce8438e0e7930c44604c821519fa6011b116e747e8ac739b63b"
 	rows := []map[string]any{{"uid": "u1", "name": "n"}}
 	for _, tc := range []struct {
 		env   string
