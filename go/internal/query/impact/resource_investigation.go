@@ -154,7 +154,7 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 		}
 		resp := resourceInvestigationResponse(req, resolution, selected, workloads, incomingPaths, outgoingPaths, dnsTruncated)
 		attachInvestigationReverseExtras(resp, dnsMeta, dnsTargets, prov)
-		h.attachLiveKubernetes(r.Context(), resp, selected.Labels, selected.ID)
+		h.attachLiveKubernetes(r.Context(), resp, selected.Labels, querycontract.FirstNonEmptyString(selected.UID, selected.ID))
 		querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
 			h.profile(),
 			resourceInvestigationCapability,
@@ -179,7 +179,7 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 	resp := resourceInvestigationResponse(req, resolution, selected, workloads, incomingPaths, outgoingPaths, truncated)
 	prov := reverse.BuildProvenanceFromInvestigation(selected.RepoID, workloads, incomingPaths, outgoingPaths, access)
 	attachInvestigationReverseExtras(resp, nil, nil, prov)
-	h.attachLiveKubernetes(r.Context(), resp, selected.Labels, selected.ID)
+	h.attachLiveKubernetes(r.Context(), resp, selected.Labels, querycontract.FirstNonEmptyString(selected.UID, selected.ID))
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		resourceInvestigationCapability,

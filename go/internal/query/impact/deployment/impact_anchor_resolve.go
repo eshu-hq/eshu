@@ -82,7 +82,7 @@ func (a ResolvedImpactAnchor) anchorsOnCloudResourceUID() bool {
 // within each anchor label. Impact's dependency-path handler uses this check
 // before shortestPath, which rejects equal endpoints on Neo4j.
 func (a ResolvedImpactAnchor) SamePhysicalNode(other ResolvedImpactAnchor) bool {
-	if a.ID != other.ID {
+	if a.AnchorValue() == "" || a.AnchorValue() != other.AnchorValue() {
 		return false
 	}
 	if a.Label == other.Label {

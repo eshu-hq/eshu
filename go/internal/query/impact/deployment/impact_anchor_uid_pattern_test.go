@@ -64,3 +64,20 @@ func TestResolvedImpactAnchorCloudResourceAnchorsOnUID(t *testing.T) {
 		})
 	}
 }
+
+func TestSamePhysicalNodeDistinguishesCloudResourceUIDs(t *testing.T) {
+	t.Parallel()
+	a := ResolvedImpactAnchor{ID: "", Name: "bucket-1", Label: "CloudResource", UID: "uid-1"}
+	b := ResolvedImpactAnchor{ID: "", Name: "bucket-2", Label: "CloudResource", UID: "uid-2"}
+	if a.SamePhysicalNode(b) {
+		t.Fatalf("SamePhysicalNode() = true for distinct CloudResource UIDs (%q vs %q), want false", a.UID, b.UID)
+	}
+	same := ResolvedImpactAnchor{ID: "legacy-id", Name: "bucket-1", Label: "CloudResource", UID: "uid-1"}
+	if !a.SamePhysicalNode(same) {
+		t.Fatalf("SamePhysicalNode() = false for matching CloudResource UID %q, want true", a.UID)
+	}
+	empty := ResolvedImpactAnchor{ID: "", Label: "CloudResource"}
+	if empty.SamePhysicalNode(empty) {
+		t.Fatalf("SamePhysicalNode() = true for empty anchors, want false")
+	}
+}

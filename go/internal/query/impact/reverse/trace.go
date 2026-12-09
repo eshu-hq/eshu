@@ -114,7 +114,7 @@ func AttachReverseTraceProvenance(
 		cloudUIDs = targetUIDs
 		dnsOwnerRepo = querycontract.StringVal(meta, "owning_repo_id")
 	case "CloudResource":
-		cloudUIDs = []string{start.ID}
+		cloudUIDs = []string{querycontract.FirstNonEmptyString(start.UID, start.ID)}
 	case "TerraformStateResource":
 		stateUIDs = []string{start.ID}
 	default:

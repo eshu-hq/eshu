@@ -63,6 +63,8 @@ func TestQueryplanBoundedAnchorOperatorPolicyIsClosed(t *testing.T) {
 		"cloud-resource-list/cursor":                                              {"NodeIndexSeek", "NodeUniqueIndexSeek"},
 		"resource-selector/all/default/any-environment/exact/label-cloudresource": {"NodeByLabelScan"},
 		"resource/CloudResource/uid/workloads":                                    {"NodeUniqueIndexSeek", "NodeIndexSeek"},
+		"resource/CloudResource/uid/paths/outgoing/depth-8":                       {"NodeUniqueIndexSeek", "NodeIndexSeek"},
+		"resource/CloudResource/uid-arn/paths/incoming/depth-1":                   {"NodeUniqueIndexSeek", "NodeIndexSeek"},
 		"resource/CloudResource/resource-id/workloads":                            {"DirectedRelationshipTypeScan"},
 	}
 	for name, want := range variantTests {
@@ -276,6 +278,10 @@ func queryplanProductionVariantAnchorOperators(name string) []string {
 	case strings.HasPrefix(name, "resource/CloudResource/uid") && strings.HasSuffix(name, "/workloads"):
 		// #12428: the uid-anchored workloads read seeds from the
 		// cloud_resource_uid_unique constraint (and the arn index for uid-arn).
+		return []string{"NodeUniqueIndexSeek", "NodeIndexSeek"}
+	case strings.HasPrefix(name, "resource/CloudResource/uid") && strings.Contains(name, "/paths/"):
+		// #12428: uid and uid-arn CloudResource path variants must seed from
+		// the uid unique constraint (and arn index), never a label scan.
 		return []string{"NodeUniqueIndexSeek", "NodeIndexSeek"}
 	case strings.HasPrefix(name, "resource/") && strings.HasSuffix(name, "/workloads"):
 		return []string{"DirectedRelationshipTypeScan"}
