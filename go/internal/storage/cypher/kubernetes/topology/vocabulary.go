@@ -183,6 +183,7 @@ func edgeAlternation() string {
 // node label so every row.<key> reference is statically inspectable by the
 // write-path row-key guard (internal/goldengate/row_keys_test.go) and every
 // declared property is explicitly assigned (clearing dropped properties to null).
+// #nosec G101 -- static Cypher node-upsert templates for Kubernetes topology labels, not credentials
 var nodeUpsertCypherByLabel = map[string]string{
 	ServiceLabel: `UNWIND $rows AS row
 MERGE (n:KubernetesService {uid: row.uid})
