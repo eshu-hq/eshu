@@ -252,7 +252,7 @@ func buildIncidentRecord(env facts.Envelope, v incidentv1.IncidentRecord) pgpd.I
 	}
 	var alertCount int32
 	if v.AlertCount != nil && *v.AlertCount > 0 {
-		alertCount = clampInt32(*v.AlertCount)
+		alertCount = clampInt32(int64(*v.AlertCount))
 	}
 	return pgpd.Incident{
 		Provider:             firstNonBlank(v.Provider, "pagerduty"),
