@@ -5483,6 +5483,45 @@
           "cluster_id": "supply-chain-demo"
         }
       },
+      "list_kubernetes_resources": {
+        "description": "MCP tool coverage shape for list_kubernetes_resources backed by GET /api/v0/kubernetes/resources; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "resources",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "minimum_results": 0,
+        "results_field": "resources",
+        "arguments": {
+          "limit": 5
+        }
+      },
+      "count_kubernetes_resources": {
+        "description": "MCP tool coverage shape for count_kubernetes_resources backed by GET /api/v0/kubernetes/resources/summary; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "group_by",
+          "buckets",
+          "count",
+          "total_buckets",
+          "total_objects",
+          "limit",
+          "truncated"
+        ],
+        "minimum_results": 0,
+        "results_field": "buckets",
+        "arguments": {
+          "group_by": "kind",
+          "limit": 5
+        }
+      },
+      "get_kubernetes_topology": {
+        "description": "MCP tool coverage shape for get_kubernetes_topology backed by GET /api/v0/kubernetes/topology/{object_id}; an object id no live row carries is a deliberate not-found refusal.",
+        "expected_error_contains": "no live kubernetes object",
+        "arguments": {
+          "object_id": "golden-missing-live-object"
+        }
+      },
       "list_secrets_iam_identity_trust_chains": {
         "description": "Non-vacuous deployed MCP proof for the reducer-owned secrets/IAM identity trust-chain read model. Synthetic Kubernetes, AWS IAM, and Vault cassette facts join across active scopes into one exact chain while graph projection remains governance-gated off.",
         "required_response_fields": [

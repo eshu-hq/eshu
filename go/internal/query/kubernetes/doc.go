@@ -21,6 +21,21 @@
 // returns the exact SQL it issues, so root's live performance test can
 // EXPLAIN it.
 //
+// Live Kubernetes objects. GET /api/v0/kubernetes/resources lists
+// rows of kubernetes_live_objects_current through a LiveObjectStore
+// (PostgresLiveObjectStore in production) with a required limit of 1-200, an
+// opaque versioned cursor bound to the filter, and the listed filters.
+// repo_id is a two-phase read: RepoLiveObjectBinder resolves the repository
+// to exact (cluster_id, object_id) pairs through the graph, then the store
+// reads those pairs. GET /api/v0/kubernetes/resources/summary counts the same
+// rows grouped by an allowlisted column and reports freshness from
+// MAX(observed_at). GET /api/v0/kubernetes/topology/{object_id} anchors on the
+// graph node whose uid equals the live object_id and reads six bounded
+// neighbor sections through a TopologyReader; each section is capped,
+// grant-filtered and reports truncation as an omission. Live-object SQL runs
+// with pgx.QueryExecModeCacheDescribe so every execution plans with bound
+// values and can use the trigram and GIN indexes from migration 467.
+//
 // Capability and Support declare the route's capability row once:
 // internal/query/contract registers Support() for production and
 // main_test.go registers it for this package's own tests.

@@ -7,14 +7,22 @@ import (
 	"testing"
 )
 
-func TestToolsOwnsOneDefinitionInRegistrationOrder(t *testing.T) {
+func TestToolsOwnsDefinitionsInRegistrationOrder(t *testing.T) {
 	t.Parallel()
 
-	tools := Tools()
-	if len(tools) != 1 {
-		t.Fatalf("Tools() returned %d definitions, want 1", len(tools))
+	want := []string{
+		"list_kubernetes_correlations",
+		"list_kubernetes_resources",
+		"count_kubernetes_resources",
+		"get_kubernetes_topology",
 	}
-	if tools[0].Name != "list_kubernetes_correlations" {
-		t.Fatalf("Tools()[0].Name = %q, want %q", tools[0].Name, "list_kubernetes_correlations")
+	tools := Tools()
+	if len(tools) != len(want) {
+		t.Fatalf("Tools() returned %d definitions, want %d", len(tools), len(want))
+	}
+	for i, name := range want {
+		if tools[i].Name != name {
+			t.Fatalf("Tools()[%d].Name = %q, want %q", i, tools[i].Name, name)
+		}
 	}
 }

@@ -149,6 +149,7 @@ func Spec() string {
 			cicd.RunCorrelationAggregate+
 			service.Catalog+
 			infrastructure.Kubernetes+
+			infrastructure.KubernetesLive+
 			infrastructure.SecretsIAM+
 			infrastructure.ObservabilityCoverage+
 			chain.Images+

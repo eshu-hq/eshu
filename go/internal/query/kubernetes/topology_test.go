@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package kubernetes
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/query/auth"
+)
+
+// fakeGraph answers each hop statement from rowsFor, keyed by a substring
+// of the statement.
+type fakeGraph struct {
+	rowsFor map[string][]map[string]any
+	seen    []string
+}
+
+func (g *fakeGraph) Run(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+	g.seen = append(g.seen, cypher)
+	for key, rows := range g.rowsFor {
+		if strings.Contains(cypher, key) {
+			return rows, nil
+		}
+	}
+	return nil, nil
+}
+
+func (g *fakeGraph) RunSingle(context.Context, string, map[string]any) (map[string]any, error) {
+	return nil, nil
+}
+
+var anchorPattern = regexp.MustCompile(`^MATCH \(a:Kubernetes[A-Za-z]+ \{uid: \$uid\}\)\n`)
+
+func TestTopologyCypherIsUIDAnchoredAndBounded(t *testing.T) {
+	t.Parallel()
+	for _, label := range TopologyAnchorLabels() {
+		for _, stmt := range TopologyCypherFor(label) {
+			if !anchorPattern.MatchString(stmt) {
+				t.Errorf("%s hop not uid-anchored:\n%s", label, stmt)
+			}
+			if !strings.HasSuffix(stmt, "LIMIT $limit") || strings.Contains(stmt, "*") {
+				t.Errorf("%s hop unbounded or variable-length:\n%s", label, stmt)
+			}
+			for _, banned := range []string{"data", "string_data", "annotations"} {
+				if strings.Contains(stmt, "m."+banned) {
+					t.Errorf("%s hop reads secret payload property %q", label, banned)
+				}
+			}
+		}
+	}
+	for _, kind := range []string{
+		"Deployment", "Service", "Ingress", "Node", "PersistentVolumeClaim", "Secret",
+		"ExternalSecret", "HTTPRoute", "Application", "Namespace",
+	} {
+		label, ok := GraphLabelForKind(kind)
+		if !ok || len(topologyHops[label]) == 0 {
+			t.Errorf("kind %s has no hop table", kind)
+		}
+	}
+}
+
+func TestTopologyCoversEverySectionFromAWorkload(t *testing.T) {
+	t.Parallel()
+	covered := map[string]bool{}
+	for _, h := range topologyHops[labelWorkload] {
+		covered[h.section] = true
+	}
+	for _, s := range TopologySections {
+		if !covered[s] {
+			t.Errorf("workload hop table has no %s hop", s)
+		}
+	}
+}
+
+func topologyHandler(rows []ResourceRow, graph *fakeGraph) *Handler {
+	return &Handler{LiveObjects: &fakeLiveObjectStore{rows: rows}, Topology: GraphTopologyReader{Graph: graph}}
+}
+
+func TestGetTopologyAnchorNotFoundAndAmbiguous(t *testing.T) {
+	t.Parallel()
+	rows := []ResourceRow{liveRow("c1", "n", "Deployment", "api", "o1"), liveRow("c2", "n", "Deployment", "api", "o1")}
+	w, _ := serve(t, topologyHandler(rows, &fakeGraph{}), "/api/v0/kubernetes/topology/missing", nil)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("missing anchor status = %d", w.Code)
+	}
+	w, _ = serve(t, topologyHandler(rows, &fakeGraph{}), "/api/v0/kubernetes/topology/o1", nil)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("cross-cluster anchor status = %d, want 409", w.Code)
+	}
+	w, _ = serve(t, topologyHandler(rows, &fakeGraph{}), "/api/v0/kubernetes/topology/o1?cluster_id=c2", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("disambiguated anchor status = %d body=%s", w.Code, w.Body.String())
+	}
+	w, _ = serve(t, &Handler{LiveObjects: &fakeLiveObjectStore{rows: rows}}, "/api/v0/kubernetes/topology/o1?cluster_id=c2", nil)
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("nil topology reader status = %d", w.Code)
+	}
+}
+
+func TestGetTopologySectionsCapsGrantAndProvenance(t *testing.T) {
+	t.Parallel()
+	var many []map[string]any
+	for i := 0; i <= TopologySectionLimit+1; i++ {
+		many = append(many, map[string]any{
+			"neighbor_id": fmt.Sprintf("svc-%02d", i), "neighbor_label": "KubernetesService",
+			"scope_id": "scope-a", "evidence_source": "reducer/kubernetes-topology", "resolution_method": "selector_match",
+		})
+	}
+	graph := &fakeGraph{rowsFor: map[string][]map[string]any{
+		"(a)<-[rl:SELECTS_POD]-(m:KubernetesService)": many,
+		"(m:CloudResource)\nRETURN": {{
+			"neighbor_id": "arn:ec2", "neighbor_label": "CloudResource", "scope_id": "aws-scope",
+			"evidence_source": "reducer/kubernetes-topology", "resolution_method": "provider_id",
+		}},
+	}}
+	rows := []ResourceRow{liveRow("c1", "n", "Deployment", "api", "o1")}
+	scoped := &auth.AuthContext{Mode: auth.AuthModeScoped, TenantID: "t", AllowedScopeIDs: []string{"scope-a"}}
+	w, body := serve(t, topologyHandler(rows, graph), "/api/v0/kubernetes/topology/o1", scoped)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
+	}
+	for _, stmt := range graph.seen {
+		if !strings.HasPrefix(stmt, "MATCH (a:KubernetesWorkload {uid: $uid})") {
+			t.Fatalf("workload anchor used another label: %s", stmt)
+		}
+	}
+	data := body["data"].(map[string]any)
+	sections := data["sections"].(map[string]any)
+	if len(sections) != len(TopologySections) {
+		t.Fatalf("sections = %v", sections)
+	}
+	traffic := sections["traffic"].(map[string]any)
+	if traffic["truncated"] != true || traffic["count"].(float64) != TopologySectionLimit {
+		t.Fatalf("traffic = %v", traffic)
+	}
+	first := traffic["neighbors"].([]any)[0].(map[string]any)
+	if first["evidence_source"] != "reducer/kubernetes-topology" || first["resolution_method"] != "selector_match" {
+		t.Fatalf("neighbor provenance = %v", first)
+	}
+	if _, leaked := first["scope_id"]; leaked {
+		t.Fatal("neighbor leaked scope_id")
+	}
+	compute := sections["compute"].(map[string]any)
+	if compute["count"].(float64) != 0 || compute["grant_filtered"].(float64) == 0 {
+		t.Fatalf("ungranted cloud neighbor not filtered: %v", compute)
+	}
+	omissions := fmt.Sprint(body["truth"].(map[string]any)["omissions"])
+	if !strings.Contains(omissions, "traffic") || !strings.Contains(omissions, "compute.grant_filtered") {
+		t.Fatalf("omissions = %s", omissions)
+	}
+}
+
+func TestGetTopologyUnmappedKindReturnsAnchorWithOmission(t *testing.T) {
+	t.Parallel()
+	graph := &fakeGraph{}
+	rows := []ResourceRow{liveRow("c1", "n", "ConfigMap", "cfg", "o9")}
+	w, body := serve(t, topologyHandler(rows, graph), "/api/v0/kubernetes/topology/o9", nil)
+	if w.Code != http.StatusOK || len(graph.seen) != 0 {
+		t.Fatalf("status=%d graph calls=%d", w.Code, len(graph.seen))
+	}
+	if !strings.Contains(fmt.Sprint(body["truth"]), "graph") {
+		t.Fatalf("missing graph omission: %v", body["truth"])
+	}
+}
+
+func TestBindRepoLiveObjectsMergesBothStatements(t *testing.T) {
+	t.Parallel()
+	graph := &fakeGraph{rowsFor: map[string][]map[string]any{
+		"RETURN DISTINCT app.cluster_id": {{"cluster_id": "c1", "uid": "app-1"}},
+		"RETURN DISTINCT w.cluster_id":   {{"cluster_id": "c1", "uid": "w-1"}, {"cluster_id": "c1", "uid": "app-1"}},
+	}}
+	binding, err := GraphTopologyReader{Graph: graph}.BindRepoLiveObjects(context.Background(), "repo-1", 10)
+	if err != nil || len(binding.Keys) != 2 || binding.Truncated {
+		t.Fatalf("binding = %+v err=%v", binding, err)
+	}
+	if len(graph.seen) != 2 {
+		t.Fatalf("statements run = %d, want 2", len(graph.seen))
+	}
+}
+
+func TestNewGraphReadersNilWithoutGraph(t *testing.T) {
+	t.Parallel()
+	binder, reader := NewGraphReaders(nil)
+	if binder != nil || reader != nil {
+		t.Fatalf("readers without a graph = %v %v, want nil interfaces", binder, reader)
+	}
+	binder, reader = NewGraphReaders(&fakeGraph{})
+	if binder == nil || reader == nil {
+		t.Fatal("readers with a graph are nil")
+	}
+}

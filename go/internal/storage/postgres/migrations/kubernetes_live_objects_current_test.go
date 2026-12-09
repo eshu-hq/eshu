@@ -64,3 +64,37 @@ func TestKubernetesLiveObjectsCurrentMigrationShape(t *testing.T) {
 		}
 	}
 }
+
+// TestKubernetesLiveObjectsCurrentReadIndexMigrationShape pins migration 471
+// (#12232): the environment browse, node instance type, per-cluster freshness,
+// and name trigram indexes the fleet Kubernetes resource reads EXPLAIN against.
+func TestKubernetesLiveObjectsCurrentReadIndexMigrationShape(t *testing.T) {
+	t.Parallel()
+
+	var found *Definition
+	for _, def := range BootstrapDefinitions() {
+		if def.Name == "kubernetes_live_objects_current_read_idx" {
+			d := def
+			found = &d
+		}
+	}
+	if found == nil {
+		t.Fatal("BootstrapDefinitions() has no kubernetes_live_objects_current_read_idx migration")
+	}
+	code := strings.TrimSpace(sqlLineCommentPattern.ReplaceAllString(found.SQL, ""))
+	code = sqlWhitespacePattern.ReplaceAllString(code, " ")
+	for _, want := range []string{
+		"kubernetes_live_objects_current_environment_browse_idx ON kubernetes_live_objects_current (environment, cluster_id, namespace, kind, name, object_id) WHERE environment <> '';",
+		"kubernetes_live_objects_current_node_instance_type_idx ON kubernetes_live_objects_current (node_instance_type) WHERE node_instance_type <> '';",
+		"kubernetes_live_objects_current_cluster_observed_idx ON kubernetes_live_objects_current (cluster_id, observed_at DESC);",
+		"kubernetes_live_objects_current_object_idx ON kubernetes_live_objects_current (object_id);",
+		"kubernetes_live_objects_current_name_trgm_idx ON kubernetes_live_objects_current USING gin (name gin_trgm_ops);",
+	} {
+		if !strings.Contains(code, want) {
+			t.Errorf("migration 471 SQL missing %q", want)
+		}
+	}
+	if strings.Contains(code, "CONCURRENTLY") {
+		t.Error("migration 471 holds several statements and must not use CONCURRENTLY")
+	}
+}

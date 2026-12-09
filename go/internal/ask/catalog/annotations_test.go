@@ -246,3 +246,29 @@ func TestRouteAndToolAnnotationsCoverHostSecurityAndBlastRadius(t *testing.T) {
 		}
 	}
 }
+
+func TestKubernetesLiveAnnotationsAndIntents(t *testing.T) {
+	t.Parallel()
+
+	routes := askRouteAnnotations()
+	for route, want := range map[string]Backend{
+		"GET /api/v0/kubernetes/resources":            BackendPostgres,
+		"GET /api/v0/kubernetes/resources/summary":    BackendPostgres,
+		"GET /api/v0/kubernetes/topology/{object_id}": BackendBoth,
+	} {
+		got, ok := routes[route]
+		if !ok || got.Backend != want {
+			t.Fatalf("route annotation %s = %+v (present %v), want backend %q", route, got, ok, want)
+		}
+	}
+	all := annotations()
+	intentMap := iacDriftToolIntents()
+	for _, toolName := range []string{"list_kubernetes_resources", "count_kubernetes_resources", "get_kubernetes_topology"} {
+		if entry, ok := all[toolName]; !ok || entry.Backend == BackendUnknown || entry.Backend == "" {
+			t.Fatalf("tool annotation for %q = %+v (present %v), want a known backend", toolName, entry, ok)
+		}
+		if len(intentMap[toolName].phrases) == 0 {
+			t.Fatalf("tool %q missing router intent phrases", toolName)
+		}
+	}
+}

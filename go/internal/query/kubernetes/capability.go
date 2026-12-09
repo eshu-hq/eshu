@@ -8,6 +8,18 @@ import "github.com/eshu-hq/eshu/go/internal/query/querycontract"
 // Capability is the capability id GET /api/v0/kubernetes/correlations serves.
 const Capability = "kubernetes.correlations.list"
 
+// Live Kubernetes resource capabilities (#12232).
+const (
+	// ResourcesCapability is served by GET /api/v0/kubernetes/resources.
+	ResourcesCapability = "kubernetes.resources.list"
+	// ResourceSummaryCapability is served by GET
+	// /api/v0/kubernetes/resources/summary.
+	ResourceSummaryCapability = "kubernetes.resources.summary"
+	// TopologyCapability is served by GET
+	// /api/v0/kubernetes/topology/{object_id}.
+	TopologyCapability = "kubernetes.topology.get"
+)
+
 // Support returns this route's capability contract: no local-lightweight
 // support, and an exact truth ceiling on every profile that runs the Postgres
 // reducer read model.

@@ -164,6 +164,9 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `GET /api/v0/investigations/services/{service_name}` | Entities | paths/evidence/investigations.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/investigations/supply-chain/impact/packet` | SupplyChain | paths/evidence/investigations.go | read | writer: VulnerabilitySuppressionMutationStore (suppressions only) | newRouter |
 | `GET /api/v0/kubernetes/correlations` | Kubernetes | paths/infrastructure/kubernetes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/kubernetes/resources` | Kubernetes | paths/infrastructure/kubernetes_live.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/kubernetes/resources/summary` | Kubernetes | paths/infrastructure/kubernetes_live.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/kubernetes/topology/{object_id}` | Kubernetes | paths/infrastructure/kubernetes_live.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/metrics/timeseries` | Metrics | paths/status/metrics.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/observability/coverage/correlations` | ObservabilityCoverage | paths/infrastructure/observability_coverage.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/openapi.json` | APIRouter | paths/status/routes.go | read | n/a (mux-level) | newRouter |

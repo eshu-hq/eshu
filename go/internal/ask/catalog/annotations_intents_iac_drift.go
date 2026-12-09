@@ -40,6 +40,9 @@ func iacDriftToolIntents() map[string]toolIntent {
 		"list_codeowners_ownership":                intents("codeowners rules", "who owns this path", "effective owner of repository", "codeowners declarations"),
 		"list_runtime_version_declarations":        intents("repositories declaring a runtime version", "which repos use node below 20", "end of life runtime declarations", "declared node python go versions", "pinned runtime versions across repositories"),
 		"list_kubernetes_correlations":             intents("kubernetes workload ownership", "workloads in namespace", "which cluster runs image", "kubernetes drift correlation"),
+		"list_kubernetes_resources":                intents("list live kubernetes objects", "pods on node", "live kubernetes resources in namespace", "what is running in the cluster"),
+		"count_kubernetes_resources":               intents("count kubernetes objects by kind", "how many pods per namespace", "kubernetes inventory summary"),
+		"get_kubernetes_topology":                  intents("kubernetes object topology", "what does this pod connect to", "service ingress and secrets for a workload"),
 		"list_observability_coverage_correlations": intents("alarm and dashboard coverage", "is this service monitored", "missing observability coverage", "log and trace coverage gaps"),
 		"list_admission_decisions":                 intents("why was candidate rejected", "correlation admission decisions", "ambiguous or stale correlations", "admission state for anchor"),
 		// relationship evidence (not in a family)

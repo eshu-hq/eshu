@@ -11,7 +11,7 @@ import (
 func TestReadOnlyTools(t *testing.T) {
 	tools := ReadOnlyTools()
 
-	expectedCount := 183
+	expectedCount := 186
 	if len(tools) != expectedCount {
 		t.Errorf("Expected %d tools, got %d", expectedCount, len(tools))
 	}
@@ -79,6 +79,9 @@ func TestReadOnlyTools(t *testing.T) {
 		"list_ci_cd_run_correlations",
 		"list_service_catalog_correlations",
 		"list_kubernetes_correlations",
+		"list_kubernetes_resources",
+		"count_kubernetes_resources",
+		"get_kubernetes_topology",
 		"list_observability_coverage_correlations",
 		"list_container_image_identities",
 		"list_container_image_tag_history",
@@ -398,6 +401,8 @@ func minimalDispatchRouteArgs(toolName string) map[string]any {
 		return map[string]any{"repo_id": "sample-repo"}
 	case "get_entity_context":
 		return map[string]any{"entity_id": "sample-entity"}
+	case "get_kubernetes_topology":
+		return map[string]any{"object_id": "sample-object"}
 	case "get_workload_context", "get_workload_story":
 		return map[string]any{"workload_id": "sample-workload"}
 	case "get_incident_context":

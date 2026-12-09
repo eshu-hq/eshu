@@ -392,8 +392,12 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 		Correlations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(reader),
 		Profile:      profile,
 	}
+	kubernetesRepoBinder, kubernetesTopology := kubernetes.NewGraphReaders(graphReader)
 	router.Kubernetes = &KubernetesHandler{
 		Correlations: kubernetes.NewPostgresCorrelationStoreWithReadStore(reader),
+		LiveObjects:  kubernetes.NewPostgresLiveObjectStoreWithReadStore(reader),
+		RepoBinder:   kubernetesRepoBinder,
+		Topology:     kubernetesTopology,
 		Profile:      profile,
 	}
 	router.SecretsIAM = &SecretsIAMHandler{

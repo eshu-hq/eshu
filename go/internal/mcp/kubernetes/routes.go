@@ -16,6 +16,12 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 	switch toolName {
 	case "list_kubernetes_correlations":
 		return correlationsRequest(args), true
+	case "list_kubernetes_resources":
+		return resourcesRequest(args), true
+	case "count_kubernetes_resources":
+		return resourceSummaryRequest(args), true
+	case "get_kubernetes_topology":
+		return topologyRequest(args), true
 	default:
 		return routecontract.Request{}, false
 	}

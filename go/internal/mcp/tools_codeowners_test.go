@@ -46,7 +46,10 @@ func TestReadOnlyToolsSplicePreservesCodeownersPosition(t *testing.T) {
 		79: "list_service_catalog_correlations",
 		80: "list_codeowners_ownership",
 		81: "list_kubernetes_correlations",
-		82: "list_secrets_iam_identity_trust_chains",
+		82: "list_kubernetes_resources",
+		83: "count_kubernetes_resources",
+		84: "get_kubernetes_topology",
+		85: "list_secrets_iam_identity_trust_chains",
 	}
 	for index, name := range want {
 		if index >= len(tools) {

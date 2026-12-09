@@ -18,5 +18,13 @@
     "tests": [
       "TestCrossScopeStoreLiveReadsOnlyActiveGenerations"
     ]
+  },
+  "go/internal/storage/postgres/kubernetes/live_objects_read_plans_live_test.go": {
+    "group": "kubernetes_objects",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes",
+    "tests": [
+      "TestKubernetesResourcesLiveIndexPlans",
+      "TestKubernetesResourcesLiveReadSemantics"
+    ]
   }
 }

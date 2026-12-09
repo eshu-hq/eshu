@@ -7,13 +7,14 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/mcp/contract/tool"
 )
 
-// Tools returns the one MCP tool definition this package owns: the
-// Kubernetes workload ownership and drift correlation lister. The root
-// package splices it into ReadOnlyTools at its long-standing position via
-// the kubernetesTools wrapper, so the client-visible registration order is
-// unchanged.
+// Tools returns the MCP tool definitions this package owns: the Kubernetes
+// workload ownership and drift correlation lister first, then the live object
+// tools (list_kubernetes_resources, count_kubernetes_resources,
+// get_kubernetes_topology). The root package splices them into ReadOnlyTools
+// at the correlation lister's long-standing position via the kubernetesTools
+// wrapper.
 func Tools() []toolcontract.ToolDefinition {
-	return []toolcontract.ToolDefinition{
+	return append([]toolcontract.ToolDefinition{
 		{
 			Name:        "list_kubernetes_correlations",
 			Description: "List reducer-owned Kubernetes workload ownership and drift correlations by cluster, workload object, namespace, image reference, source digest, or scope.",
@@ -67,5 +68,5 @@ func Tools() []toolcontract.ToolDefinition {
 				},
 			},
 		},
-	}
+	}, liveTools()...)
 }

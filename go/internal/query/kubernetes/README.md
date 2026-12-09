@@ -88,3 +88,37 @@ answers the retryable 503 with `Retry-After`), then
 The correlation and runtime-workload stores expose `WithReadStore` constructors
 that accept guarded query-only readers. The existing constructors preserve
 legacy SQL callers.
+
+## Live Kubernetes objects
+
+- `resources.go` — `LiveObjectStore`, `ResourceFilter`, `ResourceRow`,
+  summary and lookup types, filter validation.
+- `resources_sql.go` — `BuildListResourcesQuery`, `BuildResourceSummaryQuery`
+  and `BuildLookupLiveObjectsQuery`; the exact SQL the live EXPLAIN proof in
+  `internal/storage/postgres/kubernetes` checks.
+- `resources_store.go` — `PostgresLiveObjectStore`; reads use
+  `pgx.QueryExecModeCacheDescribe` so each run gets a custom plan (a generic
+  plan skips the trigram and GIN indexes).
+- `resources_cursor.go` — opaque, versioned keyset cursor tied to a digest of
+  the filter, so a cursor cannot be replayed against a different filter.
+- `resources_handler.go` — `GET /api/v0/kubernetes/resources` and
+  `/resources/summary`, `RepoLiveObjectBinder`.
+- `topology_hops.go`, `topology_graph.go`, `topology_handler.go` —
+  `GET /api/v0/kubernetes/topology/{object_id}`: kind-to-label mapping, the
+  per-section Cypher (`TopologyCypherFor`), `GraphTopologyReader`, and the
+  repo binding Cypher (`RepoBindingCypher`).
+
+Gotchas:
+
+- `owning_repo_id` is never written by the collector, so `repo_id` goes
+  through the graph binding (`DEPLOYS_FROM` applications and their
+  `SYNCS_RESOURCE` workloads), capped at `RepoBindingMaxObjects`; a capped
+  binding adds a `repo_binding` omission.
+- The repo binding runs as two statements, not a `UNION`: NornicDB drops the
+  second `UNION` branch.
+- Kinds with no graph label (ConfigMap, HPA, NetworkPolicy, PDB, PV) return
+  the anchor and a `graph` omission instead of an error.
+- An object id seen in more than one cluster without `cluster_id` answers
+  409 `ambiguous`.
+- Telemetry: spans `query.kubernetes_resources`,
+  `query.kubernetes_resource_summary` and `query.kubernetes_topology`.

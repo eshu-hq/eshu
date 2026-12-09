@@ -128,6 +128,14 @@ const (
 // Kubernetes correlation query span (from contract/kubernetes.go).
 const SpanQueryKubernetesCorrelations = contract.SpanQueryKubernetesCorrelations
 
+// Fleet live Kubernetes resource, summary, and topology query spans (from
+// contract/kubernetes.go, #12232).
+const (
+	SpanQueryKubernetesResources       = contract.SpanQueryKubernetesResources
+	SpanQueryKubernetesResourceSummary = contract.SpanQueryKubernetesResourceSummary
+	SpanQueryKubernetesTopology        = contract.SpanQueryKubernetesTopology
+)
+
 // Language-query route span (from contract/language_query.go).
 const SpanQueryLanguageQuery = contract.SpanQueryLanguageQuery
 

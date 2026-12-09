@@ -403,6 +403,21 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/kubernetes/resources",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "GET /api/v0/kubernetes/resources/summary",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "GET /api/v0/kubernetes/topology/{object_id}",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/metrics/timeseries",
       "readiness": "implemented"
     },
@@ -3009,6 +3024,11 @@
     },
     {
       "category": "mcp_tool",
+      "name": "count_kubernetes_resources",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
       "name": "count_package_registry_packages",
       "readiness": "implemented"
     },
@@ -3300,6 +3320,11 @@
     {
       "category": "mcp_tool",
       "name": "get_ingester_status",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "get_kubernetes_topology",
       "readiness": "implemented"
     },
     {
@@ -3610,6 +3635,11 @@
     {
       "category": "mcp_tool",
       "name": "list_kubernetes_correlations",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "list_kubernetes_resources",
       "readiness": "implemented"
     },
     {
