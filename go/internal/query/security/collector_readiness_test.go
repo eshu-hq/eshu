@@ -70,7 +70,7 @@ func TestPostgresCollectorReadinessSummaryStoreNilAndDecoding(t *testing.T) {
 		t.Fatal("zero-value store expected error on nil reader")
 	}
 
-	sqlText := CollectorReadinessSummarySQL()
+	sqlText := CollectorReadinessSummarySQL
 	if !strings.Contains(sqlText, "collector_instances") || !strings.Contains(sqlText, "workflow_work_items") {
 		t.Fatalf("CollectorReadinessSummarySQL missing expected tables:\n%s", sqlText)
 	}
@@ -99,8 +99,8 @@ func TestPostgresCollectorReadinessSummaryStoreNilAndDecoding(t *testing.T) {
 	if !rows.closed {
 		t.Fatal("expected rows.Close() to be called")
 	}
-	if q.lastQuery != collectorReadinessSummarySQL {
-		t.Fatal("expected shipped collectorReadinessSummarySQL to be executed")
+	if q.lastQuery != CollectorReadinessSummarySQL {
+		t.Fatal("expected shipped CollectorReadinessSummarySQL to be executed")
 	}
 
 	emptyRows := &stubReadinessRows{}

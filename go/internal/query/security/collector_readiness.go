@@ -16,7 +16,10 @@ type CollectorReadinessSummaryStore interface {
 	SummarizeCollectorReadiness(context.Context) (PostureCollectorReadiness, error)
 }
 
-const collectorReadinessSummarySQL = `
+// CollectorReadinessSummarySQL is the bounded read-only SQL statement executed
+// by PostgresCollectorReadinessSummaryStore. Exported as a constant so live
+// PostgreSQL EXPLAIN proofs measure the exact shipped statement text.
+const CollectorReadinessSummarySQL = `
 WITH terminal_failed AS (
     SELECT DISTINCT collector_kind, collector_instance_id
     FROM workflow_work_items
@@ -32,13 +35,6 @@ FROM collector_instances AS ci
 LEFT JOIN terminal_failed AS tf
   ON tf.collector_kind = ci.collector_kind
  AND tf.collector_instance_id = ci.instance_id`
-
-// CollectorReadinessSummarySQL returns the exact read-only SQL statement
-// executed by PostgresCollectorReadinessSummaryStore so live plan proofs
-// measure the shipped query text rather than a hand-copied twin.
-func CollectorReadinessSummarySQL() string {
-	return collectorReadinessSummarySQL
-}
 
 // PostgresCollectorReadinessSummaryStore queries aggregate collector readiness
 // counts over a read-only Postgres db.Queryer.
@@ -63,7 +59,7 @@ func (s PostgresCollectorReadinessSummaryStore) SummarizeCollectorReadiness(
 	if s.reader == nil {
 		return PostureCollectorReadiness{}, fmt.Errorf("collector readiness summary reader is required")
 	}
-	rows, err := s.reader.QueryContext(ctx, collectorReadinessSummarySQL)
+	rows, err := s.reader.QueryContext(ctx, CollectorReadinessSummarySQL)
 	if err != nil {
 		return PostureCollectorReadiness{}, fmt.Errorf("summarize collector readiness: %w", err)
 	}

@@ -23,8 +23,8 @@ import (
 //     deduplication across multiple failed_terminal work items), and disabled
 //     (enabled=false or deactivated_at IS NOT NULL, taking precedence over
 //     failed_terminal) collector_instances rows.
-//  2. Runs EXPLAIN (ANALYZE, BUFFERS) on the exact production SQL returned by
-//     security.CollectorReadinessSummarySQL(), proving index-led execution on
+//  2. Runs EXPLAIN (ANALYZE, BUFFERS) on the exact production SQL constant
+//     security.CollectorReadinessSummarySQL, proving index-led execution on
 //     workflow_work_items_failed_terminal_instance_updated_idx with zero
 //     Seq Scan on workflow_work_items and zero access to fact_records.
 func TestCollectorReadinessSummaryLive(t *testing.T) {
@@ -165,7 +165,7 @@ INSERT INTO workflow_work_items (
 
 func explainCollectorReadinessPlan(t *testing.T, ctx context.Context, db *sql.DB) string {
 	t.Helper()
-	rows, err := db.QueryContext(ctx, fmt.Sprintf("EXPLAIN (ANALYZE, BUFFERS) %s", security.CollectorReadinessSummarySQL()))
+	rows, err := db.QueryContext(ctx, fmt.Sprintf("EXPLAIN (ANALYZE, BUFFERS) %s", security.CollectorReadinessSummarySQL))
 	if err != nil {
 		t.Fatalf("EXPLAIN collectorReadinessSummarySQL: %v", err)
 	}
