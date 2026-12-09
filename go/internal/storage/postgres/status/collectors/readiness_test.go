@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package collectors
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+)
+
+type stubReadinessQueryer struct {
+	rows      db.Rows
+	err       error
+	lastQuery string
+}
+
+func (q *stubReadinessQueryer) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+	q.lastQuery = query
+	if q.err != nil {
+		return nil, q.err
+	}
+	return q.rows, nil
+}
+
+type stubReadinessRows struct {
+	vals    []int
+	idx     int
+	scanErr error
+	rowsErr error
+	closed  bool
+}
+
+func (r *stubReadinessRows) Next() bool {
+	if len(r.vals) == 0 || r.idx > 0 {
+		return false
+	}
+	r.idx++
+	return true
+}
+
+func (r *stubReadinessRows) Scan(dest ...any) error {
+	if r.scanErr != nil {
+		return r.scanErr
+	}
+	for i := range dest {
+		if ptr, ok := dest[i].(*int); ok && i < len(r.vals) {
+			*ptr = r.vals[i]
+		}
+	}
+	return nil
+}
+
+func (r *stubReadinessRows) Err() error { return r.rowsErr }
+func (r *stubReadinessRows) Close() error {
+	r.closed = true
+	return nil
+}
+
+func TestSummaryStoreNilAndDecoding(t *testing.T) {
+	t.Parallel()
+
+	if store := NewSummaryStore(nil); store != nil {
+		t.Fatalf("NewSummaryStore(nil) = %#v, want nil", store)
+	}
+	if _, err := (*SummaryStore)(nil).SummarizeReadiness(context.Background()); err == nil {
+		t.Fatal("nil store expected error on SummarizeReadiness")
+	}
+	if _, err := (&SummaryStore{}).SummarizeReadiness(context.Background()); err == nil {
+		t.Fatal("zero-value store expected error on nil reader")
+	}
+
+	sqlText := CollectorReadinessSummarySQL
+	if !strings.Contains(sqlText, "collector_instances") || !strings.Contains(sqlText, "workflow_work_items") {
+		t.Fatalf("CollectorReadinessSummarySQL missing expected tables:\n%s", sqlText)
+	}
+	if strings.Contains(sqlText, "fact_records") {
+		t.Fatalf("CollectorReadinessSummarySQL must never reference fact_records:\n%s", sqlText)
+	}
+
+	rows := &stubReadinessRows{vals: []int{9, 2, 1, 4, 2}}
+	q := &stubReadinessQueryer{rows: rows}
+	store := NewSummaryStore(q)
+	got, err := store.SummarizeReadiness(context.Background())
+	if err != nil {
+		t.Fatalf("SummarizeReadiness: %v", err)
+	}
+	want := Summary{
+		Total:            9,
+		Disabled:         2,
+		Degraded:         1,
+		Live:             4,
+		ZeroObservations: 2,
+	}
+	if got != want {
+		t.Fatalf("got = %+v, want %+v", got, want)
+	}
+	if !rows.closed {
+		t.Fatal("expected rows.Close() to be called")
+	}
+	if q.lastQuery != CollectorReadinessSummarySQL {
+		t.Fatal("expected shipped CollectorReadinessSummarySQL to be executed")
+	}
+
+	emptyRows := &stubReadinessRows{}
+	gotEmpty, err := NewSummaryStore(&stubReadinessQueryer{rows: emptyRows}).SummarizeReadiness(context.Background())
+	if err != nil {
+		t.Fatalf("SummarizeReadiness(empty): %v", err)
+	}
+	if gotEmpty != (Summary{}) || !emptyRows.closed {
+		t.Fatalf("empty summary = %+v closed=%v, want zero counts and closed", gotEmpty, emptyRows.closed)
+	}
+}
+
+func TestSummaryStoreWrapsErrors(t *testing.T) {
+	t.Parallel()
+
+	querySentinel := errors.New("connection refused")
+	_, err := NewSummaryStore(&stubReadinessQueryer{
+		err: querySentinel,
+	}).SummarizeReadiness(context.Background())
+	if !errors.Is(err, querySentinel) {
+		t.Fatalf("query error = %v, want wrapped %v", err, querySentinel)
+	}
+
+	scanSentinel := errors.New("bad column type")
+	_, err = NewSummaryStore(&stubReadinessQueryer{
+		rows: &stubReadinessRows{vals: []int{1, 0, 0, 1, 0}, scanErr: scanSentinel},
+	}).SummarizeReadiness(context.Background())
+	if !errors.Is(err, scanSentinel) {
+		t.Fatalf("scan error = %v, want wrapped %v", err, scanSentinel)
+	}
+
+	iterSentinel := errors.New("stream reset")
+	_, err = NewSummaryStore(&stubReadinessQueryer{
+		rows: &stubReadinessRows{rowsErr: iterSentinel},
+	}).SummarizeReadiness(context.Background())
+	if !errors.Is(err, iterSentinel) {
+		t.Fatalf("rows.Err = %v, want wrapped %v", err, iterSentinel)
+	}
+}

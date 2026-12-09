@@ -6,10 +6,10 @@ package security
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgcollectors "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/collectors"
 )
 
 type stubReadinessQueryer struct {
@@ -60,7 +60,7 @@ func (r *stubReadinessRows) Close() error {
 	return nil
 }
 
-func TestPostgresCollectorReadinessSummaryStoreNilAndDecoding(t *testing.T) {
+func TestPostgresCollectorReadinessSummaryStoreNilAndDelegation(t *testing.T) {
 	t.Parallel()
 
 	if store := NewPostgresCollectorReadinessSummaryStoreWithReadStore(nil); store != nil {
@@ -68,14 +68,6 @@ func TestPostgresCollectorReadinessSummaryStoreNilAndDecoding(t *testing.T) {
 	}
 	if _, err := (PostgresCollectorReadinessSummaryStore{}).SummarizeCollectorReadiness(context.Background()); err == nil {
 		t.Fatal("zero-value store expected error on nil reader")
-	}
-
-	sqlText := CollectorReadinessSummarySQL
-	if !strings.Contains(sqlText, "collector_instances") || !strings.Contains(sqlText, "workflow_work_items") {
-		t.Fatalf("CollectorReadinessSummarySQL missing expected tables:\n%s", sqlText)
-	}
-	if strings.Contains(sqlText, "fact_records") {
-		t.Fatalf("CollectorReadinessSummarySQL must never reference fact_records:\n%s", sqlText)
 	}
 
 	rows := &stubReadinessRows{vals: []int{9, 2, 1, 4, 2}}
@@ -99,7 +91,7 @@ func TestPostgresCollectorReadinessSummaryStoreNilAndDecoding(t *testing.T) {
 	if !rows.closed {
 		t.Fatal("expected rows.Close() to be called")
 	}
-	if q.lastQuery != CollectorReadinessSummarySQL {
+	if q.lastQuery != pgcollectors.CollectorReadinessSummarySQL {
 		t.Fatal("expected shipped CollectorReadinessSummarySQL to be executed")
 	}
 

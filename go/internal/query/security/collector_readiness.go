@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgcollectors "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/collectors"
 )
 
 // CollectorReadinessSummaryStore reads aggregate collector fleet readiness
@@ -16,39 +17,20 @@ type CollectorReadinessSummaryStore interface {
 	SummarizeCollectorReadiness(context.Context) (PostureCollectorReadiness, error)
 }
 
-// CollectorReadinessSummarySQL is the bounded read-only SQL statement executed
-// by PostgresCollectorReadinessSummaryStore. Exported as a constant so live
-// PostgreSQL EXPLAIN proofs measure the exact shipped statement text.
-const CollectorReadinessSummarySQL = `
-WITH terminal_failed AS (
-    SELECT DISTINCT collector_kind, collector_instance_id
-    FROM workflow_work_items
-    WHERE status = 'failed_terminal'
-)
-SELECT
-    COUNT(*) AS total,
-    COUNT(*) FILTER (WHERE NOT ci.enabled OR ci.deactivated_at IS NOT NULL) AS disabled,
-    COUNT(*) FILTER (WHERE ci.enabled AND ci.deactivated_at IS NULL AND tf.collector_instance_id IS NOT NULL) AS degraded,
-    COUNT(*) FILTER (WHERE ci.enabled AND ci.deactivated_at IS NULL AND tf.collector_instance_id IS NULL AND ci.last_observed_at > '1970-01-01T00:00:00Z'::timestamptz) AS live,
-    COUNT(*) FILTER (WHERE ci.enabled AND ci.deactivated_at IS NULL AND tf.collector_instance_id IS NULL AND ci.last_observed_at <= '1970-01-01T00:00:00Z'::timestamptz) AS zero_observations
-FROM collector_instances AS ci
-LEFT JOIN terminal_failed AS tf
-  ON tf.collector_kind = ci.collector_kind
- AND tf.collector_instance_id = ci.instance_id`
-
-// PostgresCollectorReadinessSummaryStore queries aggregate collector readiness
-// counts over a read-only Postgres db.Queryer.
+// PostgresCollectorReadinessSummaryStore adapts storage/postgres/status/collectors
+// SummaryStore onto the query security CollectorReadinessSummaryStore port.
 type PostgresCollectorReadinessSummaryStore struct {
-	reader db.Queryer
+	store *pgcollectors.SummaryStore
 }
 
 // NewPostgresCollectorReadinessSummaryStoreWithReadStore builds a bounded
 // collector readiness summary reader over reader. Returns nil when reader is nil.
 func NewPostgresCollectorReadinessSummaryStoreWithReadStore(reader db.Queryer) CollectorReadinessSummaryStore {
-	if reader == nil {
+	store := pgcollectors.NewSummaryStore(reader)
+	if store == nil {
 		return nil
 	}
-	return PostgresCollectorReadinessSummaryStore{reader: reader}
+	return PostgresCollectorReadinessSummaryStore{store: store}
 }
 
 // SummarizeCollectorReadiness returns aggregate live, zero_observations,
@@ -56,23 +38,19 @@ func NewPostgresCollectorReadinessSummaryStoreWithReadStore(reader db.Queryer) C
 func (s PostgresCollectorReadinessSummaryStore) SummarizeCollectorReadiness(
 	ctx context.Context,
 ) (PostureCollectorReadiness, error) {
-	if s.reader == nil {
+	if s.store == nil {
 		return PostureCollectorReadiness{}, fmt.Errorf("collector readiness summary reader is required")
 	}
-	rows, err := s.reader.QueryContext(ctx, CollectorReadinessSummarySQL)
+	summary, err := s.store.SummarizeReadiness(ctx)
 	if err != nil {
 		return PostureCollectorReadiness{}, fmt.Errorf("summarize collector readiness: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-
-	out := PostureCollectorReadiness{Available: true}
-	if rows.Next() {
-		if err := rows.Scan(&out.Total, &out.Disabled, &out.Degraded, &out.Live, &out.ZeroObservations); err != nil {
-			return PostureCollectorReadiness{}, fmt.Errorf("scan collector readiness summary: %w", err)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return PostureCollectorReadiness{}, fmt.Errorf("read collector readiness summary: %w", err)
-	}
-	return out, nil
+	return PostureCollectorReadiness{
+		Total:            summary.Total,
+		Live:             summary.Live,
+		ZeroObservations: summary.ZeroObservations,
+		Degraded:         summary.Degraded,
+		Disabled:         summary.Disabled,
+		Available:        true,
+	}, nil
 }

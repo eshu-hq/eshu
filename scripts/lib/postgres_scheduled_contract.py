@@ -274,6 +274,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/repository_retirement*.go",
     "go/internal/storage/postgres/retention/statements/*.go",
     "go/internal/storage/postgres/search/index/retention/*.go",
+    "go/internal/storage/postgres/status/collectors/readiness.go",
     "go/internal/storage/postgres/status_aws_cloud.go",
     "go/internal/storage/postgres/supply/chain/index/*.go",
     "go/internal/storage/postgres/terraform/catalog/*.go",

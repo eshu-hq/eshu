@@ -331,9 +331,12 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertTrue((ROOT / "go/internal/storage/postgres/generation_warning_readback_live_test.go").is_file())
 
     def test_collector_readiness_disposable_query_paths_enrolled_in_pr_paths(self) -> None:
-        target = "go/internal/query/security/collector_readiness.go"
-        self.assertIn(target, CONTRACT.PR_PATHS)
-        self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
+        for target in (
+            "go/internal/query/security/collector_readiness.go",
+            "go/internal/storage/postgres/status/collectors/readiness.go",
+        ):
+            self.assertIn(target, CONTRACT.PR_PATHS)
+            self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
         disposable_query = json.loads(
             (ROOT / "scripts" / "lib" / "postgres_scheduled_inventory.d" / "disposable_query.json").read_text(encoding="utf-8")
         )
