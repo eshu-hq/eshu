@@ -40,9 +40,9 @@ type postgresCloudResourceStampBackfiller struct {
 	logger   *slog.Logger
 }
 
-// BackfillCloudResourceStamps runs the stamp backfill until one pass
-// succeeds or ctx ends (boot-only; a marker-present pass still stamps
-// post-marker rows, so repair lands on the next boot).
+// BackfillCloudResourceStamps runs the stamp backfill for the life of
+// ctx: the first successful pass records the marker, and marker-present
+// repair passes repeat on the background loop's repair interval.
 func (b postgresCloudResourceStampBackfiller) BackfillCloudResourceStamps(ctx context.Context) error {
 	return ownerstore.RunStampBackfillBackground(ctx, b.database, ownerstore.StampBackfillBackgroundOptions{
 		Logger: b.logger,

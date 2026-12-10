@@ -38,10 +38,11 @@
 // marker table: it stamps pre-#12438 winning rows with their winning fact's
 // scope, generation, and liveness verdicts so count_cloud_resources can
 // prove liveness from the ledger instead of joining fact_records, then
-// records the marker. A marker-present Run still executes the stamp pass
-// (skipping only the marker insert) so post-marker unstamped rows self-heal.
-// The reducer's maintenance lane runs it via RunStampBackfillBackground at
-// boot only, so that repair lands on the next boot. The query package
+// records the marker. A marker-present Run pages only rows still missing
+// stamps (skipping the marker insert) so post-marker unstamped rows
+// self-heal. The reducer's maintenance lane runs it via
+// RunStampBackfillBackground, which repeats the repair pass on its repair
+// interval for the process life. The query package
 // checks CloudResourceStampBackfillComplete per summary request and keeps
 // the legacy fact-join query until the marker exists.
 //

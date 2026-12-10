@@ -25,19 +25,68 @@ func alwaysFailStampRoute(sentinel error) fake.Route {
 	}
 }
 
-// TestRunStampBackfillBackgroundSucceedsFirstTry proves a successful Run
-// ends the background loop with a nil error instead of retrying.
-func TestRunStampBackfillBackgroundSucceedsFirstTry(t *testing.T) {
+// stampBackfillSuccessRoute answers every Run attempt successfully: the
+// marker probe reports complete and every stamp page is empty, so each
+// attempt is one probe query plus one page query and the probe count
+// counts completed passes.
+func stampBackfillSuccessRoute(query string, _ []any) (*fake.Rows, bool) {
+	switch {
+	case strings.Contains(query, "graph_node_owner_backfill_state"):
+		return &fake.Rows{Data: [][]any{{true}}}, true
+	case strings.Contains(query, "FROM graph_node_owner"):
+		return &fake.Rows{Data: [][]any{}}, true
+	}
+	return nil, false
+}
+
+func stampProbeAttempts(database *fake.ExecQueryer) int {
+	attempts := 0
+	for _, query := range database.Queries {
+		if strings.Contains(query.Query, "graph_node_owner_backfill_state") {
+			attempts++
+		}
+	}
+	return attempts
+}
+
+// TestRunStampBackfillBackgroundRepairsPeriodically proves a successful
+// Run does not end the loop: post-marker stamp repair repeats on the
+// configured repair interval until the context ends, so a row written
+// without stamps during rollout is counted again within one interval
+// instead of waiting for the next reducer boot.
+func TestRunStampBackfillBackgroundRepairsPeriodically(t *testing.T) {
 	t.Parallel()
 
-	database := &fake.ExecQueryer{QueryResponses: []fake.Rows{
-		{Data: [][]any{{true}}}, // marker probe: complete
-		{Data: [][]any{}},       // first page: no owner rows
-	}}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	database := &fake.ExecQueryer{Routes: []fake.Route{stampBackfillSuccessRoute}}
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 	defer cancel()
-	if err := ownerstore.RunStampBackfillBackground(ctx, database, ownerstore.StampBackfillBackgroundOptions{}); err != nil {
-		t.Fatalf("RunStampBackfillBackground() error = %v, want nil after first successful Run", err)
+	err := ownerstore.RunStampBackfillBackground(ctx, database, ownerstore.StampBackfillBackgroundOptions{
+		RepairInterval: time.Millisecond,
+	})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("error = %v, want context deadline from a repair wait", err)
+	}
+	if got := stampProbeAttempts(database); got < 3 {
+		t.Fatalf("completed passes = %d, want at least 3 periodic repair passes", got)
+	}
+}
+
+// TestRunStampBackfillBackgroundDefaultsRepairInterval proves zero-value
+// options wait the documented default repair interval (5 minutes) after a
+// successful pass: a 150ms window sees exactly one pass, still inside the
+// first repair wait when the context ends.
+func TestRunStampBackfillBackgroundDefaultsRepairInterval(t *testing.T) {
+	t.Parallel()
+
+	database := &fake.ExecQueryer{Routes: []fake.Route{stampBackfillSuccessRoute}}
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+	err := ownerstore.RunStampBackfillBackground(ctx, database, ownerstore.StampBackfillBackgroundOptions{})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("error = %v, want context deadline from the default repair wait", err)
+	}
+	if got := stampProbeAttempts(database); got != 1 {
+		t.Fatalf("completed passes = %d, want 1 (still inside the first default repair wait)", got)
 	}
 }
 

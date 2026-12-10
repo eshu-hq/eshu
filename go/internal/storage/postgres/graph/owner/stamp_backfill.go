@@ -41,6 +41,21 @@ WHERE uid > $1
 ORDER BY uid
 LIMIT $2`
 
+// cloudResourceStampRepairPageSQL pages only rows still missing stamps. A
+// marker-present (repair) pass uses it so the periodic repair loop joins
+// fact_records only for rows the stamp update could actually change; the
+// predicate matches the update's own skip predicate exactly. The first
+// (marker-absent) pass keeps the full CloudResource walk above, because
+// its Pages count is the coverage evidence behind recording the marker.
+const cloudResourceStampRepairPageSQL = `
+SELECT uid
+FROM graph_node_owner
+WHERE uid > $1
+  AND winning_row->>'resource_type' IS NOT NULL
+  AND winning_row->>'generation_id' IS NULL
+ORDER BY uid
+LIMIT $2`
+
 // cloudResourceStampUpdateSQL merges the four #12438 stamps into winning_row
 // from the winning fact itself (fact_records primary-key join on the row's
 // own source_fact_id, evaluated against the row version being updated, so a
@@ -121,14 +136,15 @@ type CloudResourceStampBackfiller struct {
 
 // Run stamps every unstamped CloudResource owner row in uid keyset pages and
 // records the completion marker only after a full pass. A marker-present run
-// still executes the same bounded pass and skips only the marker insert, so
-// it self-heals winning rows written without stamps after the marker (old
+// pages only rows still missing stamps and skips the marker insert, so it
+// self-heals winning rows written without stamps after the marker (old
 // reducer replicas during rollout, the graph seed) or behind the cursor
 // during the first pass. Rows written by current builders already carry
 // stamps and are skipped by the update predicate, so re-running after the
 // marker (or concurrently with live reducer writes) rewrites nothing else.
-// The production runner is boot-only (see RunStampBackfillBackground), so
-// post-marker repair lands on the next reducer boot, not on a timer.
+// The production runner repeats Run on its repair interval (see
+// RunStampBackfillBackground), so post-marker repair lands within one
+// interval, not on the next reducer boot.
 func (b CloudResourceStampBackfiller) Run(ctx context.Context) (CloudResourceStampBackfillResult, error) {
 	if b.DB == nil {
 		return CloudResourceStampBackfillResult{}, fmt.Errorf("cloud resource stamp backfill database is required")
@@ -145,7 +161,7 @@ func (b CloudResourceStampBackfiller) Run(ctx context.Context) (CloudResourceSta
 	result := CloudResourceStampBackfillResult{AlreadyComplete: complete}
 	afterUID := ""
 	for {
-		uids, err := b.pageUIDs(ctx, afterUID)
+		uids, err := b.pageUIDs(ctx, afterUID, complete)
 		if err != nil {
 			return CloudResourceStampBackfillResult{}, err
 		}
@@ -194,9 +210,14 @@ func (b CloudResourceStampBackfiller) Run(ctx context.Context) (CloudResourceSta
 }
 
 // pageUIDs reads one uid keyset page of CloudResource owner rows after
-// afterUID (empty reads the first page).
-func (b CloudResourceStampBackfiller) pageUIDs(ctx context.Context, afterUID string) ([]string, error) {
-	rows, err := b.DB.QueryContext(ctx, cloudResourceStampPageSQL, afterUID, cloudResourceStampPageSize)
+// afterUID (empty reads the first page). unstampedOnly (a marker-present
+// repair pass) pages only rows still missing a generation stamp.
+func (b CloudResourceStampBackfiller) pageUIDs(ctx context.Context, afterUID string, unstampedOnly bool) ([]string, error) {
+	pageSQL := cloudResourceStampPageSQL
+	if unstampedOnly {
+		pageSQL = cloudResourceStampRepairPageSQL
+	}
+	rows, err := b.DB.QueryContext(ctx, pageSQL, afterUID, cloudResourceStampPageSize)
 	if err != nil {
 		return nil, fmt.Errorf("page cloud resource owner uids after %q: %w", afterUID, err)
 	}

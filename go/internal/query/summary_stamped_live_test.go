@@ -100,6 +100,12 @@ INSERT INTO fact_records (
 		{uid: "u-inactive-gen", resType: "aws_s3_bucket", factID: "f-inactive", stamps: stamped(scopePend, "gen-pend", false, false)},
 		{uid: "u-shared", resType: "aws_s3_bucket", factID: "f-shared-winner", stamps: stamped(scopeA, "gen-a1", false, false)},
 		{uid: "u-unstamped", resType: "aws_lambda_function", factID: "f-unstamped", stamps: nil},
+		// Whitespace-padded AppSync payload: the legacy SQL compares
+		// payload->>'resource_type' exactly, so the padded value names no
+		// key and the row counts. The backfill stamp (same exact SQL
+		// comparison) and the Go build-time verdict must agree, so this
+		// fixture starts unstamped and lets the backfill stamp it.
+		{uid: "u-appsync-padded", resType: "aws_appsync_graphql_api", factID: "f-appsync-padded", stamps: nil},
 	}
 	factScope := map[string][2]string{
 		"f-live-a": {scopeA, "gen-a2"}, "f-live-repo": {scopeRepo, "gen-repo"},
@@ -108,10 +114,12 @@ INSERT INTO fact_records (
 		"f-appsync-d1": {scopeA, "gen-a2"}, "f-appsync-d2": {scopeA, "gen-a2"},
 		"f-deleted": {scopeGone, "gen-gone"}, "f-inactive": {scopePend, "gen-pend"},
 		"f-shared-winner": {scopeA, "gen-a1"}, "f-unstamped": {scopeA, "gen-a2"},
+		"f-appsync-padded": {scopeA, "gen-a2"},
 	}
 	payloadFor := map[string]map[string]any{
 		"f-appsync-d1": {"resource_type": "aws_appsync_graphql_api", "data_type": "aws_appsync_api_key"},
 		"f-appsync-d2": {"resource_type": "aws_s3_bucket"},
+		"f-appsync-padded": {"resource_type": " aws_appsync_api_key "},
 	}
 	for _, fx := range fixtures {
 		sg := factScope[fx.factID]
@@ -206,9 +214,10 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, fx.uid, string(rowJSON)); err !=
 	if err != nil {
 		t.Fatalf("SummarizeCloudResources before marker: %v", err)
 	}
-	// Live rows: s3 x3 (a, repo, other) + ec2 + unstamped lambda (legacy).
-	if preMarker.Total != 5 {
-		t.Fatalf("pre-marker summary total = %d groups %+v, want 5 via legacy path", preMarker.Total, preMarker.Groups)
+	// Live rows: s3 x3 (a, repo, other) + ec2 + unstamped lambda (legacy)
+	// + the padded AppSync row, whose payload names no key exactly.
+	if preMarker.Total != 6 {
+		t.Fatalf("pre-marker summary total = %d groups %+v, want 6 via legacy path", preMarker.Total, preMarker.Groups)
 	}
 
 	// Stamp backfill: stamps the unstamped row from its winning fact,
@@ -218,8 +227,19 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, fx.uid, string(rowJSON)); err !=
 	if err != nil {
 		t.Fatalf("stamp backfill: %v", err)
 	}
-	if result.RowsStamped != 1 {
-		t.Fatalf("stamp backfill stamped %d rows, want 1 (only the unstamped row)", result.RowsStamped)
+	if result.RowsStamped != 2 {
+		t.Fatalf("stamp backfill stamped %d rows, want 2 (the unstamped lambda and the padded AppSync row)", result.RowsStamped)
+	}
+	// The padded payload stamps source_payload_appsync_key=false, matching
+	// the legacy exact comparison and the Go build-time verdict.
+	var paddedAppsyncStamp string
+	if err := db.QueryRowContext(ctx, `
+SELECT winning_row->>'source_payload_appsync_key'
+FROM graph_node_owner WHERE uid = 'u-appsync-padded'`).Scan(&paddedAppsyncStamp); err != nil {
+		t.Fatalf("read padded appsync stamp: %v", err)
+	}
+	if paddedAppsyncStamp != "false" {
+		t.Fatalf("padded appsync stamp = %q, want false (exact comparison names no key)", paddedAppsyncStamp)
 	}
 	again, err := backfiller.Run(ctx)
 	if err != nil || !again.AlreadyComplete {
@@ -237,8 +257,8 @@ FROM graph_node_owner WHERE uid = 'u-unstamped'`).Scan(&genStamp, &tombStamp, &a
 
 	// Full differential after backfill, across caller shapes.
 	groups, total := differential("all_scopes", allScopes)
-	if total != 5 || groups["aws_s3_bucket"] != 3 || groups["aws_ec2_instance"] != 1 || groups["aws_lambda_function"] != 1 {
-		t.Fatalf("all_scopes differential = %v total %d, want s3=3 ec2=1 lambda=1 total 5", groups, total)
+	if total != 6 || groups["aws_s3_bucket"] != 3 || groups["aws_ec2_instance"] != 1 || groups["aws_lambda_function"] != 1 || groups["aws_appsync_graphql_api"] != 1 {
+		t.Fatalf("all_scopes differential = %v total %d, want s3=3 ec2=1 lambda=1 appsync=1 total 6", groups, total)
 	}
 	differential("management_origin", CloudResourceSummaryFilter{GroupBy: "management_origin", Limit: 50, AllScopes: true})
 	differential("origin_applied", CloudResourceSummaryFilter{
@@ -248,8 +268,8 @@ FROM graph_node_owner WHERE uid = 'u-unstamped'`).Scan(&genStamp, &tombStamp, &a
 		GroupBy: "resource_type", Limit: 50,
 		AllowedRepositoryIDs: []string{"repository:infra-12438"}, AllowedScopeIDs: []string{scopeA},
 	})
-	if scopedTotal != 4 { // repo bucket + a bucket + ec2 + lambda; other excluded
-		t.Fatalf("scoped differential = %v total %d, want 4", scopedGroups, scopedTotal)
+	if scopedTotal != 5 { // repo bucket + a bucket + ec2 + lambda + padded appsync; other excluded
+		t.Fatalf("scoped differential = %v total %d, want 5", scopedGroups, scopedTotal)
 	}
 	outGroups, outTotal := differential("scoped_other_only", CloudResourceSummaryFilter{
 		GroupBy: "resource_type", Limit: 50, AllowedScopeIDs: []string{scopeOther},
@@ -267,8 +287,8 @@ FROM graph_node_owner WHERE uid = 'u-unstamped'`).Scan(&genStamp, &tombStamp, &a
 	if err != nil {
 		t.Fatalf("SummarizeCloudResources after marker: %v", err)
 	}
-	if postMarker.Total != 5 {
-		t.Fatalf("post-marker summary total = %d groups %+v, want 5 via stamped path", postMarker.Total, postMarker.Groups)
+	if postMarker.Total != 6 {
+		t.Fatalf("post-marker summary total = %d groups %+v, want 6 via stamped path", postMarker.Total, postMarker.Groups)
 	}
 
 	// PROBE-P3 regression: an unstamped winning row written after the marker
@@ -289,8 +309,8 @@ VALUES ('u-post-marker', 'order:u-post-marker', $1::jsonb, now())`, string(postM
 		t.Fatalf("insert post-marker owner: %v", err)
 	}
 	preRepairSQL, preRepairArgs := buildCloudResourceSummaryStampedQueryWithMatches(allScopes, cloudResourceFactMatches{})
-	if _, preRepairTotal := runSummary(preRepairSQL, preRepairArgs); preRepairTotal != 5 {
-		t.Fatalf("stamped total before post-marker repair = %d, want 5 (post-marker row still unstamped)", preRepairTotal)
+	if _, preRepairTotal := runSummary(preRepairSQL, preRepairArgs); preRepairTotal != 6 {
+		t.Fatalf("stamped total before post-marker repair = %d, want 6 (post-marker row still unstamped)", preRepairTotal)
 	}
 	repaired, err := backfiller.Run(ctx)
 	if err != nil {
@@ -299,15 +319,15 @@ VALUES ('u-post-marker', 'order:u-post-marker', $1::jsonb, now())`, string(postM
 	if !repaired.AlreadyComplete || repaired.RowsStamped != 1 {
 		t.Fatalf("post-marker repair = %+v, want already-complete with 1 row stamped", repaired)
 	}
-	if groups, total := differential("all_scopes_post_marker_repair", allScopes); total != 6 || groups["aws_lambda_function"] != 2 {
-		t.Fatalf("post-marker differential = %v total %d, want lambda=2 total 6", groups, total)
+	if groups, total := differential("all_scopes_post_marker_repair", allScopes); total != 7 || groups["aws_lambda_function"] != 2 {
+		t.Fatalf("post-marker differential = %v total %d, want lambda=2 total 7", groups, total)
 	}
 	repairedSummary, err := store.SummarizeCloudResources(ctx, allScopes)
 	if err != nil {
 		t.Fatalf("SummarizeCloudResources after post-marker repair: %v", err)
 	}
-	if repairedSummary.Total != 6 {
-		t.Fatalf("stamped summary total after post-marker repair = %d groups %+v, want 6", repairedSummary.Total, repairedSummary.Groups)
+	if repairedSummary.Total != 7 {
+		t.Fatalf("stamped summary total after post-marker repair = %d groups %+v, want 7", repairedSummary.Total, repairedSummary.Groups)
 	}
 
 	assertLosingRetryCannotMoveStamps(t, ctx, db)

@@ -69,6 +69,11 @@ func TestCloudResourceStampBackfillerPagesStampsAndMarks(t *testing.T) {
 	if got, want := database.Queries[1].Args[0], ""; got != want {
 		t.Fatalf("first page after-uid = %v, want empty", got)
 	}
+	// The marker-absent first pass walks every CloudResource owner row;
+	// only marker-present repair passes narrow the page to unstamped rows.
+	if strings.Contains(database.Queries[1].Query, "winning_row->>'generation_id' IS NULL") {
+		t.Fatalf("first-pass page query narrowed to unstamped rows:\n%s", database.Queries[1].Query)
+	}
 }
 
 // TestCloudResourceStampBackfillerSkipsWhenMarkerExists pins the steady
@@ -94,6 +99,11 @@ func TestCloudResourceStampBackfillerSkipsWhenMarkerExists(t *testing.T) {
 	}
 	if got, want := database.Queries[0].Args[0], ownerstore.CloudResourceStampBackfillKey; got != want {
 		t.Fatalf("probe key = %v, want %q", got, want)
+	}
+	// A marker-present repair pass pages only rows still missing stamps,
+	// so the periodic repair loop never fact-joins stamped rows.
+	if !strings.Contains(database.Queries[1].Query, "winning_row->>'generation_id' IS NULL") {
+		t.Fatalf("repair page query does not narrow to unstamped rows:\n%s", database.Queries[1].Query)
 	}
 }
 

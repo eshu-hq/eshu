@@ -49,12 +49,13 @@ CloudResource identity page read by `PostgresCloudResourceListStore` in
   `source_payload_appsync_key` stamps into pre-#12438 `winning_row`
   documents from a `fact_records` primary-key join in uid keyset pages,
   then records the marker the summary reader gates its stamped query on.
-  A marker-present `Run` still executes the pass and skips only the marker
-  insert, so post-marker unstamped rows self-heal; when it stamps rows it
-  logs `cloud_resource_owner.stamp_backfill.post_marker_repair` with
+  A marker-present `Run` pages only rows still missing stamps and skips
+  the marker insert, so post-marker unstamped rows self-heal; when it
+  stamps rows it logs
+  `cloud_resource_owner.stamp_backfill.post_marker_repair` with
   `rows_stamped`. Idempotent per page; rows already carrying builder
-  stamps are skipped. Cadence is boot-only (see
-  `RunStampBackfillBackground`), so repair lands on the next reducer boot.
+  stamps are skipped. `RunStampBackfillBackground` repeats the repair pass
+  on its repair interval (5 minutes by default) for the process life.
 - `GraphNodeOwnerSchemaSQL`, `GraphNodeOwnerUpsertSuffix`,
   `GraphNodeOwnerAcquireLocksSQL`, `GraphNodeOwnerAdvisoryKey`,
   `DedupeOwnerEntries` — internal implementation exported ONLY for the root

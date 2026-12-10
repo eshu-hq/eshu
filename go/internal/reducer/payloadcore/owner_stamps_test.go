@@ -55,6 +55,12 @@ func TestPayloadNamesAppSyncAPIKey(t *testing.T) {
 		{name: "data_type names key", payload: map[string]any{"data_type": "aws_appsync_api_key"}, want: true},
 		{name: "graphql api is not a key", payload: map[string]any{"resource_type": "aws_appsync_graphql_api"}, want: false},
 		{name: "substring does not match", payload: map[string]any{"resource_type": "x_aws_appsync_api_key"}, want: false},
+		// The legacy summary SQL compares payload->>'resource_type' with
+		// exact equality, and the backfill stamp SQL does the same, so a
+		// whitespace-padded value names no key on any of the three sides.
+		{name: "padded resource_type does not match", payload: map[string]any{"resource_type": " aws_appsync_api_key "}, want: false},
+		{name: "padded data_type does not match", payload: map[string]any{"data_type": "\taws_appsync_api_key"}, want: false},
+		{name: "non-string value does not match", payload: map[string]any{"resource_type": 42}, want: false},
 		{name: "empty payload", payload: nil, want: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

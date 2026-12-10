@@ -60,7 +60,22 @@ func StampOwnerLiveness(row map[string]any, env facts.Envelope) {
 // PayloadNamesAppSyncAPIKey reports whether a raw fact payload names
 // aws_appsync_api_key in its resource_type or data_type field, the exact
 // payload-side predicate the pre-#12438 summary SQL applied to fact_records.
+// The comparison is byte-exact with no trimming, because the SQL side
+// compares payload->>'resource_type' with plain equality: a padded value
+// names no key on either side, and the build-time stamp, the backfill stamp,
+// and the legacy query must all agree on that input.
 func PayloadNamesAppSyncAPIKey(payload map[string]any) bool {
-	return PayloadStr(payload, "resource_type") == AppSyncAPIKeyResourceType ||
-		PayloadStr(payload, "data_type") == AppSyncAPIKeyResourceType
+	return payloadExactString(payload, "resource_type") == AppSyncAPIKeyResourceType ||
+		payloadExactString(payload, "data_type") == AppSyncAPIKeyResourceType
+}
+
+// payloadExactString returns payload[key] when it holds a string, verbatim.
+// An absent key or a non-string value returns "", mirroring
+// payload->>'key' for the string literals this package compares against.
+func payloadExactString(payload map[string]any, key string) string {
+	value, ok := payload[key].(string)
+	if !ok {
+		return ""
+	}
+	return value
 }

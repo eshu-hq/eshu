@@ -19,10 +19,10 @@ startup loop in the reducer root.
 
 ## Exported surface
 
-- `StampBackfillRunner` — runs one backfill pass at reducer boot until it
-  succeeds (boot-only, never periodic); returns nil on completion or
-  context cancel. A marker-present pass still stamps post-marker unstamped
-  rows, so that repair lands on the next boot.
+- `StampBackfillRunner` — runs the backfill until the context ends; the
+  first successful pass records the marker and later marker-present passes
+  repeat on the repair interval, stamping post-marker unstamped rows.
+  Returns nil on context cancel.
 - `StampBackfiller` — storage port (`BackfillCloudResourceStamps`); the
   implementation retries failed attempts itself with a doubling backoff
 
