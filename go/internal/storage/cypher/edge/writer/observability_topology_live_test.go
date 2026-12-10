@@ -7,6 +7,7 @@ package writer
 
 import (
 	"context"
+	"sync"
 	"testing"
 )
 
@@ -94,6 +95,34 @@ func TestLiveObservabilityTopologyAmbiguousBridgeAndSweep(t *testing.T) {
 	}
 	if got := countEdges(); got != 1 {
 		t.Fatalf("unique exact key wrote %d bridges after replay, want 1", got)
+	}
+
+	// Contention: concurrent duplicate delivery of the same generation
+	// through the one shared writer (the correlation and materialization
+	// handlers both call it) must converge to the same single bridge with
+	// no error and no duplicate node or edge.
+	const contenders = 8
+	var wg sync.WaitGroup
+	errs := make(chan error, contenders)
+	for i := 0; i < contenders; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- writer.WriteObservabilityTopology(ctx, nodes, edges, scopeID, "gen-1", evidence, false)
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent duplicate delivery: %v", err)
+		}
+	}
+	if got := countEdges(); got != 1 {
+		t.Fatalf("concurrent duplicate delivery wrote %d bridges, want 1", got)
+	}
+	if got := countRule(); got != 1 {
+		t.Fatalf("concurrent duplicate delivery wrote %d rule nodes, want 1", got)
 	}
 
 	// Delta: an empty partial generation must not sweep.
