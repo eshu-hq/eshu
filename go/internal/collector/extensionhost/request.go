@@ -27,7 +27,7 @@ func (s *Source) requestForWorkItem(ctx context.Context, item workflow.WorkItem)
 	if s.scopeQueryResolver != nil {
 		resolved, err := s.scopeQueryResolver(ctx, item)
 		if err != nil {
-			return Request{}, fmt.Errorf("resolve scope queries for claim: %w", err)
+			return Request{}, fmt.Errorf("%w: %w", ErrScopeQueryResolve, err)
 		}
 		transport = resolved
 	}
@@ -35,7 +35,7 @@ func (s *Source) requestForWorkItem(ctx context.Context, item workflow.WorkItem)
 	if s.derivedTargetResolver != nil {
 		target, err := s.derivedTargetResolver(ctx, item)
 		if err != nil {
-			return Request{}, fmt.Errorf("resolve derived target for claim: %w", err)
+			return Request{}, fmt.Errorf("%w: %w", ErrDerivedTargetResolve, err)
 		}
 		if target != nil {
 			if config == nil {

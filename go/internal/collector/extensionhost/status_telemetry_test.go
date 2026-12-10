@@ -119,7 +119,7 @@ func TestNextClaimedReportsOneResultForEveryFinalState(t *testing.T) {
 			result: func(item workflow.WorkItem) sdkcollector.Result { return completeResult(item, testSDKFact(item)) },
 			want: ResultRecord{
 				CollectorKind: "repo", Origin: ResultOriginHost, State: sdkcollector.ResultTerminal,
-				FailureClass: FailureClassInvalidClaim,
+				FailureClass: FailureClassInvalidClaim, FailureReason: HostFailureReasonInvalidClaim,
 			},
 		},
 		{
@@ -133,6 +133,7 @@ func TestNextClaimedReportsOneResultForEveryFinalState(t *testing.T) {
 			want: ResultRecord{
 				CollectorKind: unknownCollectorKind, Origin: ResultOriginHost,
 				State: sdkcollector.ResultTerminal, FailureClass: FailureClassInvalidClaim,
+				FailureReason: HostFailureReasonInvalidClaim,
 			},
 		},
 		{
@@ -141,7 +142,7 @@ func TestNextClaimedReportsOneResultForEveryFinalState(t *testing.T) {
 			result:    func(item workflow.WorkItem) sdkcollector.Result { return sdkcollector.Result{} },
 			want: ResultRecord{
 				CollectorKind: "repo", Origin: ResultOriginHost, State: sdkcollector.ResultRetryable,
-				FailureClass: FailureClassLaunchFailure,
+				FailureClass: FailureClassLaunchFailure, FailureReason: HostFailureReasonUnknown,
 			},
 		},
 		{
@@ -153,7 +154,7 @@ func TestNextClaimedReportsOneResultForEveryFinalState(t *testing.T) {
 			},
 			want: ResultRecord{
 				CollectorKind: "repo", Origin: ResultOriginHost, State: sdkcollector.ResultTerminal,
-				FailureClass: FailureClassInvalidResult,
+				FailureClass: FailureClassInvalidResult, FailureReason: HostFailureReasonInvalidResult,
 			},
 		},
 		{
@@ -165,7 +166,7 @@ func TestNextClaimedReportsOneResultForEveryFinalState(t *testing.T) {
 			},
 			want: ResultRecord{
 				CollectorKind: "repo", Origin: ResultOriginHost, State: sdkcollector.ResultTerminal,
-				FailureClass: FailureClassIdentityMismatch,
+				FailureClass: FailureClassIdentityMismatch, FailureReason: HostFailureReasonIdentityMismatch,
 			},
 		},
 		{
@@ -174,7 +175,7 @@ func TestNextClaimedReportsOneResultForEveryFinalState(t *testing.T) {
 			result:    func(item workflow.WorkItem) sdkcollector.Result { return completeResult(item, testSDKFact(item)) },
 			want: ResultRecord{
 				CollectorKind: "repo", Origin: ResultOriginHost, State: sdkcollector.ResultRetryable,
-				FailureClass: FailureClassStatusRecord,
+				FailureClass: FailureClassStatusRecord, FailureReason: HostFailureReasonStatusRecord,
 			},
 			wantRecords: 1,
 		},
@@ -186,7 +187,7 @@ func TestNextClaimedReportsOneResultForEveryFinalState(t *testing.T) {
 			result:     func(item workflow.WorkItem) sdkcollector.Result { return completeResult(item, testSDKFact(item)) },
 			want: ResultRecord{
 				CollectorKind: "repo", Origin: ResultOriginHost, State: sdkcollector.ResultRetryable,
-				FailureClass: FailureClassSourceStateRecord,
+				FailureClass: FailureClassSourceStateRecord, FailureReason: HostFailureReasonSourceStateRecord,
 			},
 			wantRecords: 1,
 		},
@@ -198,7 +199,7 @@ func TestNextClaimedReportsOneResultForEveryFinalState(t *testing.T) {
 			result: func(item workflow.WorkItem) sdkcollector.Result { return completeResult(item, testSDKFact(item)) },
 			want: ResultRecord{
 				CollectorKind: "repo", Origin: ResultOriginHost, State: sdkcollector.ResultTerminal,
-				FailureClass: "auth_denied",
+				FailureClass: "auth_denied", FailureReason: HostFailureReasonTokenMint,
 			},
 		},
 	}

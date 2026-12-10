@@ -4,12 +4,75 @@
 package extensionhost
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"io"
+	"os"
+	"os/exec"
 	"regexp"
 	"strings"
 	"time"
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
+)
+
+// Typed host-side launch failure sentinels wrapped with %w so callers and
+// telemetry can classify causes structurally via errors.Is without parsing
+// error strings.
+var (
+	// ErrDispatchLeaseExpired marks a claim refused before launch because its
+	// dispatch-granted lease was already expired.
+	ErrDispatchLeaseExpired = errors.New("claim dispatch lease already expired")
+	// ErrStdoutLimitExceeded marks a satellite result whose stdout exceeded the
+	// configured byte cap.
+	ErrStdoutLimitExceeded = errors.New("extension stdout limit exceeded")
+	// ErrScopeQueryResolve marks a failure while resolving claim scope queries.
+	ErrScopeQueryResolve = errors.New("resolve scope queries for claim")
+	// ErrDerivedTargetResolve marks a failure while resolving a derived target.
+	ErrDerivedTargetResolve = errors.New("resolve derived target for claim")
+	// ErrRunnerConfig marks an invalid host runner configuration (missing command
+	// or unpinned OCI artifact reference).
+	ErrRunnerConfig = errors.New("extension runner configuration invalid")
+	// ErrEncodeRequest marks a failure while marshaling the JSON request for stdin.
+	ErrEncodeRequest = errors.New("encode extension request")
+	// ErrDecodeResult marks a failure while decoding the satellite JSON stdout.
+	ErrDecodeResult = errors.New("decode extension result")
+	// ErrProcessLaunch marks a local process-runner execution or spawn failure.
+	ErrProcessLaunch = errors.New("extension process failed")
+	// ErrOCILaunch marks an OCI-runner execution or spawn failure.
+	ErrOCILaunch = errors.New("extension oci adapter failed")
+	// ErrCommitPolicy marks an unexpected host commit-policy failure.
+	ErrCommitPolicy = errors.New("extension commit policy failed")
+)
+
+// Bounded closed host failure reason tokens logged on "component extension result"
+// and mapped into FailureOperation tokens for launch_failure claims. Every value
+// is a short lowercase snake_case identifier carrying no scope, instance, URL,
+// or raw satellite stderr text.
+const (
+	HostFailureReasonExpiredDispatchLease = "expired_dispatch_lease"
+	HostFailureReasonContextDeadline      = "context_deadline_exceeded"
+	HostFailureReasonContextCanceled      = "context_canceled"
+	HostFailureReasonProcessExit          = "process_exit_error"
+	HostFailureReasonProcessSpawn         = "process_spawn_error"
+	HostFailureReasonOCIAdapter           = "oci_adapter_error"
+	HostFailureReasonStdoutLimitExceeded  = "stdout_limit_exceeded"
+	HostFailureReasonEmptyStdout          = "empty_stdout"
+	HostFailureReasonDecodeResult         = "decode_result_failed"
+	HostFailureReasonEncodeRequest        = "encode_request_failed"
+	HostFailureReasonRunnerConfig         = "runner_config_invalid"
+	HostFailureReasonScopeQueryResolve    = "scope_query_resolve_failed"
+	HostFailureReasonDerivedTargetResolve = "derived_target_resolve_failed"
+	// #nosec G101 -- bounded failure reason identifier, not a credential.
+	HostFailureReasonTokenMint         = "token_mint_failed"
+	HostFailureReasonCommitPolicy      = "commit_policy_failed"
+	HostFailureReasonStatusRecord      = "status_record_failed"
+	HostFailureReasonSourceStateRecord = "source_state_record_failed"
+	HostFailureReasonInvalidClaim      = "invalid_claim"
+	HostFailureReasonInvalidResult     = "invalid_result"
+	HostFailureReasonIdentityMismatch  = "identity_mismatch"
+	HostFailureReasonUnknown           = "host_error"
 )
 
 // Host failure classes. The host also writes FailureClassSourceStateRecord
@@ -41,11 +104,60 @@ var failureClassPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,95}$`)
 
 type extensionFailure struct {
 	class    string
+	reason   string
 	terminal bool
 	// retryAfter is the provider-requested delay before the next attempt,
 	// already clamped to MaxRetryAfterDelay. Zero means no request.
 	retryAfter time.Duration
 	cause      error
+}
+
+// processLaunchError wraps a ProcessRunner or OCIRunner execution error with
+// safe, bounded numeric metadata (exit code and stderr byte counts) while
+// preserving the underlying error chain for errors.Is / errors.As.
+type processLaunchError struct {
+	adapter         string
+	exitCode        int
+	stderrBytes     int
+	stderrTruncated bool
+	cause           error
+}
+
+func newProcessLaunchError(adapter string, cause error, stderrBytes int, stderrTruncated bool) *processLaunchError {
+	var exitCode int
+	var exitErr *exec.ExitError
+	if errors.As(cause, &exitErr) {
+		exitCode = exitErr.ExitCode()
+	}
+	return &processLaunchError{
+		adapter:         adapter,
+		exitCode:        exitCode,
+		stderrBytes:     stderrBytes,
+		stderrTruncated: stderrTruncated,
+		cause:           cause,
+	}
+}
+
+func (e *processLaunchError) Error() string {
+	prefix := "extension process failed"
+	if e.adapter == "oci" {
+		prefix = "extension oci adapter failed"
+	}
+	return fmt.Sprintf(
+		"%s: %v (stderr_bytes=%d stderr_truncated=%t)",
+		prefix,
+		e.cause,
+		e.stderrBytes,
+		e.stderrTruncated,
+	)
+}
+
+func (e *processLaunchError) Unwrap() []error {
+	sentinel := ErrProcessLaunch
+	if e.adapter == "oci" {
+		sentinel = ErrOCILaunch
+	}
+	return []error{sentinel, e.cause}
 }
 
 // stdoutLimitExceededFailure reports a satellite result that does not fit
@@ -57,9 +169,11 @@ type extensionFailure struct {
 func stdoutLimitExceededFailure(limit, observed int64) extensionFailure {
 	return extensionFailure{
 		class:    FailureClassLaunchFailure,
+		reason:   HostFailureReasonStdoutLimitExceeded,
 		terminal: true,
 		cause: fmt.Errorf(
-			"extension stdout limit exceeded: observed_bytes=%d limit_bytes=%d: satellite result does not fit one call; use a v1alpha3 paged satellite, raise stdout_limit_bytes under process (process runner) or oci (OCI runner), or narrow the claim scope (for example fewer allowed_services)",
+			"%w: observed_bytes=%d limit_bytes=%d: satellite result does not fit one call; use a v1alpha3 paged satellite, raise stdout_limit_bytes under process (process runner) or oci (OCI runner), or narrow the claim scope (for example fewer allowed_services)",
+			ErrStdoutLimitExceeded,
 			observed,
 			limit,
 		),
@@ -82,9 +196,95 @@ func (e extensionFailure) FailureClass() string {
 	return e.class
 }
 
+// FailureReason returns the bounded closed reason describing a host-side
+// failure cause, safe for structured logs and telemetry.
+func (e extensionFailure) FailureReason() string {
+	if e.reason != "" {
+		return e.reason
+	}
+	return classifyHostFailureReason(e.class, e.cause)
+}
+
+// FailureOperation returns an actionable bounded snake_case operation token for
+// host-side launch_failure verdicts so workflow_work_items.last_failure_operation
+// and collector status detail surface the underlying launch cause (including
+// when attempt_budget_exhausted escalates the claim to terminal) instead of the
+// generic collect_failure fallback. Non-launch failures return "" to preserve
+// existing claim-stage fallback semantics.
+func (e extensionFailure) FailureOperation() string {
+	if e.class != FailureClassLaunchFailure {
+		return ""
+	}
+	reason := e.FailureReason()
+	if reason == "" || reason == HostFailureReasonUnknown {
+		return FailureClassLaunchFailure
+	}
+	return "launch_" + reason
+}
+
 // TerminalFailure reports whether ClaimedService should stop retrying.
 func (e extensionFailure) TerminalFailure() bool {
 	return e.terminal
+}
+
+// classifyHostFailureReason maps a host verdict's class and wrapped cause chain
+// onto the closed HostFailureReason* vocabulary without inspecting raw strings.
+func classifyHostFailureReason(class string, cause error) string {
+	switch class {
+	case FailureClassInvalidClaim:
+		return HostFailureReasonInvalidClaim
+	case FailureClassInvalidResult:
+		return HostFailureReasonInvalidResult
+	case FailureClassIdentityMismatch:
+		return HostFailureReasonIdentityMismatch
+	case FailureClassStatusRecord:
+		return HostFailureReasonStatusRecord
+	case FailureClassSourceStateRecord:
+		return HostFailureReasonSourceStateRecord
+	}
+	switch {
+	case errors.Is(cause, ErrDispatchLeaseExpired):
+		return HostFailureReasonExpiredDispatchLease
+	case errors.Is(cause, ErrStdoutLimitExceeded):
+		return HostFailureReasonStdoutLimitExceeded
+	case errors.Is(cause, context.DeadlineExceeded):
+		return HostFailureReasonContextDeadline
+	case errors.Is(cause, context.Canceled):
+		return HostFailureReasonContextCanceled
+	case errors.Is(cause, ErrDerivedTargetResolve):
+		return HostFailureReasonDerivedTargetResolve
+	case errors.Is(cause, ErrScopeQueryResolve):
+		return HostFailureReasonScopeQueryResolve
+	case errors.Is(cause, ErrRunnerConfig):
+		return HostFailureReasonRunnerConfig
+	case errors.Is(cause, ErrEncodeRequest):
+		return HostFailureReasonEncodeRequest
+	case errors.Is(cause, ErrDecodeResult):
+		if errors.Is(cause, io.EOF) {
+			return HostFailureReasonEmptyStdout
+		}
+		return HostFailureReasonDecodeResult
+	case errors.Is(cause, ErrCommitPolicy):
+		return HostFailureReasonCommitPolicy
+	case errors.Is(cause, ErrOCILaunch):
+		return HostFailureReasonOCIAdapter
+	case errors.Is(cause, ErrProcessLaunch):
+		var exitErr *exec.ExitError
+		if errors.As(cause, &exitErr) {
+			return HostFailureReasonProcessExit
+		}
+		return HostFailureReasonProcessSpawn
+	}
+	var exitErr *exec.ExitError
+	if errors.As(cause, &exitErr) {
+		return HostFailureReasonProcessExit
+	}
+	var execErr *exec.Error
+	var pathErr *os.PathError
+	if errors.As(cause, &execErr) || errors.As(cause, &pathErr) {
+		return HostFailureReasonProcessSpawn
+	}
+	return HostFailureReasonUnknown
 }
 
 // RetryAfterDelay returns the provider-requested retry delay.

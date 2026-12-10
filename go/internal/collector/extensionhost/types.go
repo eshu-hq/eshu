@@ -93,9 +93,18 @@ type ResultRecord struct {
 	// ClaimedService applies (terminal or retryable).
 	State        sdkcollector.ResultState
 	FailureClass string
-	StatusCount  int
-	FactCount    int
-	WarningCount int
+	// FailureReason is the bounded closed host failure reason for ResultOriginHost
+	// verdicts (HostFailureReason*); empty for validated SDK results.
+	FailureReason string
+	// LaunchExitCode is the non-zero subprocess exit code on a host launch
+	// failure when the child exited non-zero; zero otherwise.
+	LaunchExitCode int
+	// LaunchStderrBytes is the bounded captured stderr byte count when a host
+	// subprocess or OCI adapter failed; zero otherwise.
+	LaunchStderrBytes int
+	StatusCount       int
+	FactCount         int
+	WarningCount      int
 	// SourceLatencyMS is the largest source_latency_ms across the statuses.
 	SourceLatencyMS int
 	Partial         bool

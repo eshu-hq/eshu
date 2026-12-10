@@ -198,6 +198,7 @@ func (s *Source) mintHostToken(ctx context.Context, item workflow.WorkItem) (str
 	if strings.TrimSpace(token) == "" {
 		return "", extensionFailure{
 			class:    string(sdk.FailureAuthDenied),
+			reason:   HostFailureReasonTokenMint,
 			terminal: true,
 			cause:    errors.New("github app token provider returned no token"),
 		}
@@ -213,6 +214,7 @@ func injectHostToken(config map[string]any, token, scopeID string) (map[string]a
 	if _, reserved := config[HostMintedGitHubTokenKey]; reserved {
 		return nil, extensionFailure{
 			class:    string(sdk.FailureTerminal),
+			reason:   HostFailureReasonTokenMint,
 			terminal: true,
 			cause:    errors.New("extension config must not define the host-minted token key"),
 		}
@@ -237,8 +239,9 @@ func injectHostToken(config map[string]any, token, scopeID string) (map[string]a
 func classifyTokenProviderError(err error) extensionFailure {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return extensionFailure{
-			class: string(sdk.FailureRetryable),
-			cause: err,
+			class:  string(sdk.FailureRetryable),
+			reason: HostFailureReasonTokenMint,
+			cause:  err,
 		}
 	}
 	var retryable *app.RetryableError
@@ -248,7 +251,8 @@ func classifyTokenProviderError(err error) extensionFailure {
 			class = string(sdk.FailureRetryable)
 		}
 		return extensionFailure{
-			class: class,
+			class:  class,
+			reason: HostFailureReasonTokenMint,
 			// Clamp to the documented MaxRetryAfterDelay invariant: a
 			// custom provider must not hide a work item past the cap.
 			retryAfter: min(max(retryable.RetryAfter, 0), MaxRetryAfterDelay),
@@ -259,6 +263,7 @@ func classifyTokenProviderError(err error) extensionFailure {
 	if errors.As(err, &denied) {
 		return extensionFailure{
 			class:    string(sdk.FailureAuthDenied),
+			reason:   HostFailureReasonTokenMint,
 			terminal: true,
 			cause:    err,
 		}
@@ -267,6 +272,7 @@ func classifyTokenProviderError(err error) extensionFailure {
 	if errors.As(err, &notFound) {
 		return extensionFailure{
 			class:    string(sdk.FailureAuthDenied),
+			reason:   HostFailureReasonTokenMint,
 			terminal: true,
 			cause:    err,
 		}
@@ -275,12 +281,14 @@ func classifyTokenProviderError(err error) extensionFailure {
 	if errors.As(err, &configErr) {
 		return extensionFailure{
 			class:    string(sdk.FailureAuthDenied),
+			reason:   HostFailureReasonTokenMint,
 			terminal: true,
 			cause:    err,
 		}
 	}
 	return extensionFailure{
 		class:    string(sdk.FailureAuthDenied),
+		reason:   HostFailureReasonTokenMint,
 		terminal: true,
 		cause:    errors.New("github app token mint denied"),
 	}

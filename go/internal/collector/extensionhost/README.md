@@ -150,7 +150,19 @@ host verdicts (`invalid_claim`, `launch_failure`, `invalid_result`,
 failure class and the state `ClaimedService` applies. Host verdicts carry no
 status counts because an unvalidated result's statuses are not trusted.
 `ResultRecord` holds no scope, instance, work item, generation, or URL value by
-construction.
+construction. For host verdicts (`ResultOriginHost`), `ResultRecord` carries a
+bounded closed `FailureReason` (`HostFailureReason*`) plus numeric process
+metadata (`LaunchExitCode`, `LaunchStderrBytes`) emitted on the
+`component extension result` log line as `extension_status.failure_reason`,
+`extension_status.exit_code`, and `extension_status.stderr_bytes` without ever
+logging raw stderr strings or claim identifiers. Host `launch_failure` errors
+wrap typed sentinels (`ErrDispatchLeaseExpired`, `ErrProcessLaunch`,
+`ErrOCILaunch`, `ErrDerivedTargetResolve`, `ErrScopeQueryResolve`,
+`ErrDecodeResult`, `ErrEncodeRequest`, `ErrRunnerConfig`,
+`ErrStdoutLimitExceeded`, `ErrCommitPolicy`) and expose a bounded
+`FailureOperation()` token (`launch_<reason>`, or `launch_failure`) so
+`ClaimedService` and collector status APIs preserve the underlying launch cause
+across retries and `attempt_budget_exhausted` escalations.
 
 Signals (labels `collector_kind`, `state`, `status_class`, `failure_class`
 only; see [Telemetry Metrics](../../../../docs/public/reference/telemetry/metrics.md)):

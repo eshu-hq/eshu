@@ -269,7 +269,7 @@ func (s ClaimedService) processClaimed(ctx context.Context, item workflow.WorkIt
 		// terminal outcome instead of fail_retryable.
 		if s.attemptBudgetExhausted(item) {
 			runOutcome = telemetry.CollectorRunOutcomeFailTerminal
-			return s.failTerminal(ctx, dispatchMutation, "collect_failure", FailureClassAttemptBudgetExhausted, budgetExhaustedCause{s.budgetExhaustedError(ctx, item, err)})
+			return s.failTerminalWithSpan(ctx, runSpan, dispatchMutation, item, "collect_failure", FailureClassAttemptBudgetExhausted, budgetExhaustedCause{s.budgetExhaustedError(ctx, item, err)})
 		}
 		runOutcome = telemetry.CollectorRunOutcomeFailRetryable
 		return s.failRetryable(ctx, dispatchMutation, item, "collect_failure", err)
@@ -281,11 +281,11 @@ func (s ClaimedService) processClaimed(ctx context.Context, item workflow.WorkIt
 	if err != nil {
 		if isTerminalFailure(err) {
 			runOutcome = telemetry.CollectorRunOutcomeFailTerminal
-			return s.failTerminal(ctx, mutation, "collect_failure", "collect_failure", err)
+			return s.failTerminal(ctx, mutation, item, "collect_failure", "collect_failure", err)
 		}
 		if s.attemptBudgetExhausted(item) {
 			runOutcome = telemetry.CollectorRunOutcomeFailTerminal
-			return s.failTerminal(ctx, mutation, "collect_failure", FailureClassAttemptBudgetExhausted, budgetExhaustedCause{s.budgetExhaustedError(ctx, item, err)})
+			return s.failTerminalWithSpan(ctx, runSpan, mutation, item, "collect_failure", FailureClassAttemptBudgetExhausted, budgetExhaustedCause{s.budgetExhaustedError(ctx, item, err)})
 		}
 		runOutcome = telemetry.CollectorRunOutcomeFailRetryable
 		return s.failRetryable(ctx, mutation, item, "collect_failure", err)
@@ -297,7 +297,7 @@ func (s ClaimedService) processClaimed(ctx context.Context, item workflow.WorkIt
 		// recycle to pending forever. Terminal it here instead.
 		if s.attemptBudgetExhausted(item) {
 			runOutcome = telemetry.CollectorRunOutcomeFailTerminal
-			return s.failTerminal(ctx, mutation, "collect_failure", FailureClassAttemptBudgetExhausted, budgetExhaustedCause{s.budgetExhaustedError(ctx, item, errNoCollectibleGeneration)})
+			return s.failTerminalWithSpan(ctx, runSpan, mutation, item, "collect_failure", FailureClassAttemptBudgetExhausted, budgetExhaustedCause{s.budgetExhaustedError(ctx, item, errNoCollectibleGeneration)})
 		}
 		if err := s.ControlStore.ReleaseClaim(ctx, mutation); err != nil {
 			return fmt.Errorf("release claimed %s work item: %w", s.claimedKindLabel(), err)
@@ -352,11 +352,11 @@ func (s ClaimedService) processClaimed(ctx context.Context, item workflow.WorkIt
 		// opened to break cannot resurface through the commit path.
 		if isTerminalFailure(err) {
 			runOutcome = telemetry.CollectorRunOutcomeFailTerminal
-			return s.failTerminal(ctx, mutation, "commit_failure", "commit_failure", err)
+			return s.failTerminal(ctx, mutation, item, "commit_failure", "commit_failure", err)
 		}
 		if s.attemptBudgetExhausted(item) {
 			runOutcome = telemetry.CollectorRunOutcomeFailTerminal
-			return s.failTerminal(ctx, mutation, "commit_failure", FailureClassAttemptBudgetExhausted, budgetExhaustedCause{s.budgetExhaustedError(ctx, item, err)})
+			return s.failTerminalWithSpan(ctx, runSpan, mutation, item, "commit_failure", FailureClassAttemptBudgetExhausted, budgetExhaustedCause{s.budgetExhaustedError(ctx, item, err)})
 		}
 		runOutcome = telemetry.CollectorRunOutcomeFailRetryable
 		return s.failRetryable(ctx, mutation, item, "commit_failure", err)
