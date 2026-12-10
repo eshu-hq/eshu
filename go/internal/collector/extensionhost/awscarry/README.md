@@ -34,6 +34,18 @@ hold:
 carry. They are real answers from AWS or a collector defect, and retraction
 is the correct result for them.
 
+`testdata/aws_warning_loader_failed_*.json` are byte-identical copies of the
+AWS collector's own warning goldens: a throttled loader, and a loader skipped
+because the claim budget ran out (`network_timeout`, `error_code`
+`ClaimBudgetExhausted`). Both stamp effect `loader-failed`.
+`TestDecideSlicesCarriesCollectorLoaderFailedGoldens` decodes each one through
+factschema and requires it to carry. When the collector changes what it
+emits, copy the new goldens here and rerun that test. The collector builds a
+warning's stable key from operation, resource, and effect only, so the two
+goldens share one key, and a generation never holds both for one service and
+region. Nothing here depends on stable keys being unique across error
+classes.
+
 ## Which rows carry
 
 `kinds.go` maps every kind `collector-aws-cloud` produces to the payload
