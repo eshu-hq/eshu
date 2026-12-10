@@ -7,6 +7,7 @@ import { EshuApiHttpError, type EshuApiClient } from "../../api/client";
 import { createDemoApiClient } from "../../api/demoClient";
 import { EshuEnvelopeError } from "../../api/envelope";
 import {
+  loadCveCorrelation,
   loadEolRuntimes,
   loadRemediationWorkspace,
   loadSecurityCoverage,
@@ -215,9 +216,10 @@ describe("SecurityCommandPage", () => {
     expect(await screen.findByText(/Summary by Account/i)).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
 
-    // Switch to View 4 (CVE & Dependabot) and verify 4a, 4b, and 4c with zero alert banners
+    // Switch to View 4 (CVE & Dependabot) and verify 4a (including live correlation stages), 4b, and 4c with zero alert banners
     fireEvent.click(screen.getByRole("tab", { name: /4 · CVE, Dependabot & EOL/i }));
     expect((await screen.findAllByText(/CVE-2025-55182/i)).length).toBeGreaterThan(0);
+    expect(await screen.findByText(/Inspector2 finding on checkout-edge-01/i)).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     const depTab = await screen.findByRole("tab", { name: /4b · GitHub Dependabot Alerts/i });
     fireEvent.click(depTab);
@@ -325,6 +327,18 @@ describe("SecurityCommandPage", () => {
     const beforeRetry = calls;
     await expect(loadEolRuntimes(failingClient)).rejects.toBeInstanceOf(EshuEnvelopeError);
     expect(calls).toBeGreaterThan(beforeRetry);
+
+    // loadCveCorrelation must also reject HTTP 200 Eshu error envelopes without caching.
+    const envelopeErrClient = {
+      get: async () => ({
+        data: null,
+        truth: null,
+        error: { code: "graph_unavailable", message: "correlation store down" },
+      }),
+    } as unknown as EshuApiClient;
+    await expect(loadCveCorrelation(envelopeErrClient, "CVE-2025-55182")).rejects.toBeInstanceOf(
+      EshuEnvelopeError,
+    );
   });
 
   it("resets useAsyncResource loading state when enabled flips true to false mid-flight", async () => {

@@ -494,7 +494,8 @@ export async function loadCveCorrelation(
   cveId: string,
 ): Promise<CveCorrelationDetail> {
   return cachedSecurityLoad(client, `cve-corr:${cveId}`, async () => {
-    const env = await client.get<unknown>(
+    const env = await getUnwrapped(
+      client,
       `/api/v0/security/cve/${encodeURIComponent(cveId)}/correlation`,
     );
     return normalizeCveCorrelation(env.data, cveId);

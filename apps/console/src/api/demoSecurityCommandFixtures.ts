@@ -408,12 +408,20 @@ export const demoCveCorrelation = {
   cve_id: "CVE-2025-55182",
   severity: "CRITICAL",
   kev: true,
-  stages: [
-    { stage: "Advisory", observed: true, count: 1, items: ["CVE-2025-55182"] },
-    { stage: "Repositories", observed: true, count: 1, items: ["acme/checkout-service"] },
-    { stage: "Dependabot Alerts", observed: true, count: 1, items: ["dependabot-1"] },
-    { stage: "Container Images", observed: false, count: 0, items: [] },
-    { stage: "Cloud Findings", observed: true, count: 1, items: ["Inspector2"] },
-    { stage: "Toxic Hosts", observed: true, count: 1, items: ["i-0a1b2c3d4e5f00001"] },
+  vulnerability: {
+    canonical_id: "CVE-2025-55182",
+    severity: "CRITICAL",
+    kev: true,
+    cvss_score: 9.8,
+  },
+  code_impact: [
+    { repository_id: "repository:acme-checkout", repository_name: "acme/checkout-service" },
   ],
+  security_alerts: [{ id: "dependabot-1", package_name: "react-server-dom" }],
+  containers_and_sboms: {
+    container_images: [],
+    sbom_attachments: [],
+  },
+  cloud_runtime: [{ uid: "finding:demo:cve-1", title: "Inspector2 finding on checkout-edge-01" }],
+  blast_radius: [{ host_uid: "i-demo0001", name: "checkout-edge-01" }],
 };
