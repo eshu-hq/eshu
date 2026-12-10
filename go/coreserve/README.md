@@ -355,27 +355,44 @@ stamped cloud summary owner liveness (#12438, #12443), and posture Postgres
 aggregate optimizations (#12415, #12449), with exact 195 exported names and
 `go/apilib v0.5.0`.
 
-## v0.9.18 (tag pending)
+## v0.9.18 (tagged)
 
-Parent re-pin from `f53e709c884c` to main commit `ea3186af0e61`
-(`v0.0.0-20261210190937-ea3186af0e61`), keeping the exact 195 exported names
+`go/coreserve/v0.9.18` is the annotated tag on merge commit `53b14424aa54`
+(#12473). Re-pinned `f53e709c884c -> ea3186af0e61` (`506` migration rows:
+`480`–`481`), adding Neo4j observability/PagerDuty topology materialization
+(#12236, #12452) and 7 fleet observability/PagerDuty HTTP/MCP endpoints plus
+parallel story/investigation/incident enrichers (#12237, #12466), with exact
+195 exported names and `go/apilib v0.5.0`.
+
+## v0.9.19 (tag pending)
+
+Parent re-pin from `ea3186af0e61` to main commit `ca144f438a77`
+(`v0.0.0-20261210225027-ca144f438a77`), keeping the exact 195 exported names
 (zero new exported names or signature changes), `go/apilib v0.5.0`, unchanged
-admin grant manifests (`repository_retirements` stays at 108 rows), and 0 new
-third-party modules:
+admin grant manifests (`repository_retirements` stays at 108 rows), indirect
+first-party `github.com/eshu-hq/eshu-sdk/factschema` bump (`v0.1.0-rc.21 -> v0.1.0-rc.22`),
+and 0 new third-party modules:
 
-- **Observability & PagerDuty graph topology (#12236, #12452):** Neo4j
-  materialization for observability and PagerDuty topology nodes and
-  cross-domain bridges.
-- **Fleet observability & PagerDuty HTTP/MCP APIs and enrichers (#12237, #12466):**
-  mounts 7 cursor-paged GET routes (`/api/v0/observability/{dashboards,rules,signals}`,
-  `/api/v0/incidents{,/services,/escalation-policies,/oncall}`) and wires parallel
-  observability/PagerDuty enrichers into service story, resource investigation,
-  deployed infra, and incident context.
-- **Migration ledger (`504 -> 506` rows, +2 over `v0.9.17`):** embeds
-  concurrent migrations `480`–`481` (`incidents_current` fleet browse/status
-  indexes) in exact lockstep with `main` (`ea3186af0e61`). A database behind
-  `ea3186af0e61` probes `AdminMutationSchemaIncompatible`, so core must migrate
-  before or alongside booting `v0.9.18`.
+- **Cloud vulnerability posture & Trusted Advisor read models (#12454, #12467):**
+  embeds migration `482` (`482_cloud_vulnerability_posture_read_models.sql`) for
+  cloud vulnerability posture, immutable daily snapshots, current findings,
+  Trusted Advisor checks/resources, and AWS Organizations account metadata.
+- **Longitudinal vulnerability diff & Jira remediation verification (#12457, #12480):**
+  adds scan-lapse-safe longitudinal vulnerability diff and Jira remediation
+  verification over the immutable snapshot ledger.
+- **Resource ownership resolution Epic (#12459: #12460–#12463, #12468, #12472, #12474, #12483):**
+  fixes `effective_owner` catch-all precedence, repository selector resolution,
+  and bulk CODEOWNERS reads (#12460, #12472); anchors `trace_resource_to_code`
+  lookups with fail-fast ambiguous selectors (#12461, #12468); bridges ECR
+  repositories, Lambda functions, and GitOps workloads to owning repositories
+  with derived provenance (#12462, #12474, embedding concurrent migrations
+  `483`–`484` for `fact_work_items_cross_scope_source_v5_idx` / dropping `v4`);
+  and mounts batch `POST /api/v0/ownership/resolve` plus MCP
+  `resolve_resource_owners` (#12463, #12483).
+- **Migration ledger (`506 -> 509` rows, +3 over `v0.9.18`):** embeds
+  migrations `482`–`484` in exact lockstep with `main` (`ca144f438a77`). A
+  database behind `ca144f438a77` probes `AdminMutationSchemaIncompatible`, so
+  core must migrate before or alongside booting `v0.9.19`.
 
 ## Versioning
 
@@ -389,26 +406,28 @@ applied would fail the consumer's boot probe.
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
-1. This module's parent require pins main commit `ea3186af0e61`
-   (`v0.0.0-20261210190937-ea3186af0e61`), supplying all exported mounts,
+1. This module's parent require pins main commit `ca144f438a77`
+   (`v0.0.0-20261210225027-ca144f438a77`), supplying all exported mounts,
    builders, readers, `ScopedTokenDeps.HTTPClient`, nil-keyring startup
    (#12273), strict JSON (#12278), DNS/cloud/IaC (#12224, #12269, #12331,
    #12261, #12313–#12315, #12363, #12225), Phase 2 (#12354–#12391),
    deployed-infra trace (#12222), Cloudflare (#12303), toxic-combo/blast-radius
    (#12306), security findings (#12405), live Kubernetes (#12232), DevSecOps
    (#12415–#12420, #12427–#12429, #12441–#12443, #12445, #12447, #12449),
-   observability/PagerDuty (#12235–#12237, #12440, #12452, #12466), and 506
-   migration ledger rows (+2 over `v0.9.17`: `480`–`481`), so it builds in a
-   plain checkout with no workspace file. A database behind `ea3186af0e61`
+   observability/PagerDuty (#12235–#12237, #12440, #12452, #12466), cloud
+   posture/longitudinal vuln diff (#12454, #12457, #12467, #12480), resource
+   ownership resolution (#12459–#12463, #12468, #12472, #12474, #12483), and
+   509 migration ledger rows (+3 over `v0.9.18`: `482`–`484`), so it builds in
+   a plain checkout with no workspace file. A database behind `ca144f438a77`
    probes `AdminMutationSchemaIncompatible`. Re-pins carry newly added
-   internal packages or runtime fixes (`v0.9.3` through `v0.9.18`). Because
+   internal packages or runtime fixes (`v0.9.3` through `v0.9.19`). Because
    the parent resolves `go/apilib` via a `replace` that dependents never see,
    this module requires `github.com/eshu-hq/eshu/go/apilib v0.5.0` directly.
 2. NO parent `go/v*` tag is cut: it would be irreversible and was never
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.9.18`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.9.19`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    compare the pin's migration ledger with the ledger of the database
    the consumer boots against, and diff the pin against main over the
@@ -416,7 +435,7 @@ nor the PR):
    main migration alone is no reason to re-pin. A ledger mismatch with
    the consumer's database means a re-pin PR first, because a tag never
    moves. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.9.18`. Committed
+   `require github.com/eshu-hq/eshu/go/coreserve v0.9.19`. Committed
    `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification
