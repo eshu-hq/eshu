@@ -233,23 +233,25 @@ func isWebhookSecretURL(parsed *url.URL) bool {
 		strings.Contains(lowerPath, "/hook/")
 }
 
-func sanitizeParsedHTTPURL(raw string, dropOnWebhook bool) (string, bool) {
+func sanitizeParsedHTTPURL(raw string, dropOnWebhook bool) string {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || parsed.Host == "" {
-		return "", false
+		return ""
 	}
 	scheme := strings.ToLower(parsed.Scheme)
-	if scheme != "http" && scheme != "https" {
-		return "", false
+	switch scheme {
+	case "http", "https":
+	default:
+		return ""
 	}
 	if isWebhookSecretURL(parsed) {
 		if dropOnWebhook {
-			return "", false
+			return ""
 		}
-		return (&url.URL{Scheme: scheme, Host: parsed.Host}).String(), true
+		return (&url.URL{Scheme: scheme, Host: parsed.Host}).String()
 	}
 	clean := url.URL{Scheme: scheme, Host: parsed.Host, Path: parsed.Path, RawPath: parsed.RawPath}
-	return clean.String(), true
+	return clean.String()
 }
 
 func sanitizeAnnotationURLField(raw string) string {
@@ -257,11 +259,7 @@ func sanitizeAnnotationURLField(raw string) string {
 	if trimmed == "" || strings.ContainsAny(trimmed, " \t\r\n") {
 		return ""
 	}
-	cleaned, ok := sanitizeParsedHTTPURL(trimmed, true)
-	if !ok {
-		return ""
-	}
-	return cleaned
+	return sanitizeParsedHTTPURL(trimmed, true)
 }
 
 func sanitizeAnnotationProseField(raw string) string {
@@ -270,24 +268,15 @@ func sanitizeAnnotationProseField(raw string) string {
 		return ""
 	}
 	replaced := anySchemeURLRe.ReplaceAllStringFunc(trimmed, func(match string) string {
-		suffix := ""
-		body := match
-		for len(body) > 0 {
-			last := body[len(body)-1]
-			if last == '.' || last == ',' || last == ';' || last == ':' || last == '!' {
-				suffix = string(last) + suffix
-				body = body[:len(body)-1]
-				continue
-			}
-			break
-		}
-		cleaned, ok := sanitizeParsedHTTPURL(body, false)
-		if !ok {
+		body := strings.TrimRight(match, ".,;:!")
+		suffix := match[len(body):]
+		cleaned := sanitizeParsedHTTPURL(body, false)
+		if cleaned == "" {
 			// Non-http(s) DSNs (postgres://, ftp://, redis://, etc.) and
 			// malformed URLs are stripped rather than leaked verbatim.
 			return suffix
 		}
-		return cleaned + suffix
+		return fmt.Sprintf("%s%s", cleaned, suffix)
 	})
 	replaced = schemelessAuthURLRe.ReplaceAllString(replaced, "")
 	return strings.TrimSpace(replaced)
