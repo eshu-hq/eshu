@@ -25,9 +25,11 @@ ORDER BY status
 // the deferred count in one pass over the queued rows. A queued row whose
 // not_before is still in the future was deferred on purpose (#12470): it is
 // counted as deferred and left out of the age, so the age keeps meaning "work
-// the coordinator could claim now but has not". Queued rows are bounded by
-// distinct freshness keys, and the (status, received_at, trigger_id) index
-// drives the scan.
+// the coordinator could claim now but has not". Every queued row is read to
+// count the deferred ones. Rows are one per account:region:service freshness
+// key, so the read is bounded by distinct keys: with few queued rows the
+// planner uses the (status, received_at, trigger_id) index, and with a large
+// queued share it scans the table (#12470 PR evidence).
 const awsFreshnessQueuedBacklogQuery = `
 SELECT
     COALESCE(GREATEST(EXTRACT(EPOCH FROM ($1::timestamptz - MIN(received_at) FILTER (
