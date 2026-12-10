@@ -140,7 +140,7 @@ func (h *Handler) listBulkOwnership(
 		}
 	}
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, codeownersOwnershipCapability) {
+		if tracing.WriteGraphReadError(w, r, err, codeownersOwnershipCapability) {
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, codeownersOwnershipReadFailedMessage)
@@ -149,7 +149,7 @@ func (h *Handler) listBulkOwnership(
 
 	summaries, edgeTruncated, err := h.hydrateBulkRepoSummaries(queryCtx, pageRepos)
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, codeownersOwnershipCapability) {
+		if tracing.WriteGraphReadError(w, r, err, codeownersOwnershipCapability) {
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, codeownersOwnershipReadFailedMessage)

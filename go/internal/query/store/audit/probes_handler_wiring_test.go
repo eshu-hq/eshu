@@ -204,7 +204,11 @@ func wiredDependencyHandler(graph *audit.GraphRecorder) *dependency.Handler {
 }
 
 func wiredCodeownersHandler(store db.ReadStore, graph *audit.GraphRecorder) *codeowners.Handler {
-	return &codeowners.Handler{Neo4j: graph, Correlations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(store)}
+	return &codeowners.Handler{
+		Neo4j:        graph,
+		Content:      query.NewContentReaderWithReadStore(store),
+		Correlations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(store),
+	}
 }
 
 // wiredStatusReader builds the status reader as newCoreStatusReader

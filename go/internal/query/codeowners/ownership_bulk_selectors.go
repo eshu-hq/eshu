@@ -122,7 +122,7 @@ func (h *Handler) resolveBulkRepositorySelectors(
 }
 
 func (h *Handler) writeBulkSelectorError(w http.ResponseWriter, r *http.Request, err error) {
-	if querycontract.WriteGraphReadError(w, r, err, codeownersOwnershipCapability) {
+	if tracing.WriteGraphReadError(w, r, err, codeownersOwnershipCapability) {
 		return
 	}
 	if selector.WriteLookupFailure(w, r, err) {

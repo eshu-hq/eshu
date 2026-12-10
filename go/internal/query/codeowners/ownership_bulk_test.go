@@ -15,11 +15,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-	"github.com/eshu-hq/eshu/go/internal/query/testutil/content"
 )
 
 type stubCodeownersContentStore struct {
-	content.FakePortContentStore
+	querycontract.ContentStore
 	entries []querycontract.RepositoryCatalogEntry
 }
 

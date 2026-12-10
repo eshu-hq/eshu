@@ -177,7 +177,7 @@ func (h *Handler) ListOwnership(w http.ResponseWriter, r *http.Request) {
 		limit+1,
 	)
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, codeownersOwnershipCapability) {
+		if tracing.WriteGraphReadError(w, r, err, codeownersOwnershipCapability) {
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, codeownersOwnershipReadFailedMessage)
@@ -205,7 +205,7 @@ func (h *Handler) ListOwnership(w http.ResponseWriter, r *http.Request) {
 
 	effectiveOwner, defaultOwners, err := resolveEffectiveRepositoryOwner(queryCtx, h.Neo4j, h.Correlations, repoID)
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, codeownersOwnershipCapability) {
+		if tracing.WriteGraphReadError(w, r, err, codeownersOwnershipCapability) {
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, codeownersEffectiveOwnerFailedMessage)
@@ -246,7 +246,7 @@ func (h *Handler) resolveSingleRepositorySelector(
 ) (string, bool) {
 	repoID, err := selector.ResolveExactForAccess(ctx, h.Neo4j, h.Content, rawSelector, access)
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, codeownersOwnershipCapability) {
+		if tracing.WriteGraphReadError(w, r, err, codeownersOwnershipCapability) {
 			return "", false
 		}
 		if selector.WriteLookupFailure(w, r, err) {

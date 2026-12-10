@@ -124,9 +124,13 @@ loudly.
 The route opens one span named `query.codeowners_ownership`
 (`telemetry.SpanQueryCodeownersOwnership`) carrying the `http.route` and
 `eshu.capability` attributes; each graph call retains the adapter's
-`neo4j.execute` dependency span. Span name, capability string, attribute
-keys, and the tracer seed (`tracing.HandlerTracer`) are unchanged by the
-move.
+`neo4j.execute` dependency span. When bulk edge hydration exceeds the
+10,000-edge cap and trims the response page, the active span also records a
+`codeowners.bulk_edge_cap_truncated` event with `eshu.codeowners.edge_cap`,
+`eshu.codeowners.page_repos_requested`, `eshu.codeowners.page_repos_returned`,
+and `eshu.codeowners.first_repo_overflow` attributes. Span name, capability
+string, attribute keys, and the tracer seed (`tracing.HandlerTracer`) are
+unchanged by the move.
 
 ## Move evidence (#6060 lane A L2)
 
@@ -190,7 +194,7 @@ Cypher text, and telemetry are unchanged -- only spellings moved.
 A failed graph read on `GET /api/v0/codeowners/ownership` answers a fixed
 message per step (`codeowners ownership graph read failed`, `resolve
 effective repository owner failed`), never the backend error text. Each step
-runs `querycontract.WriteGraphReadError` first (fence or graph-availability
+runs `tracing.WriteGraphReadError` first (fence or graph-availability
 verdicts answer 503/504), then `tracing.WriteServerFailure`: `500` with the
 error on the handler span, or `499` when the caller canceled the request.
 `server_failure_test.go` covers both steps.
