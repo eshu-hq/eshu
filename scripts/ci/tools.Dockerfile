@@ -13,10 +13,10 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # Direct apt dependencies carry Ubuntu 24.04 package version pins. The build
 # records all transitive versions in the image inventory emitted below.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates=20260816ubuntu0.24.04.2 \
+      ca-certificates=20261130ubuntu0.24.04.1 \
       curl=8.5.0-2ubuntu10.16 \
-      git=1:2.43.0-1ubuntu7.4 \
-      jq=1.7.1-3ubuntu0.24.04.2 \
+      git=1:2.43.0-1ubuntu7.5 \
+      jq=1.7.1-3ubuntu0.24.04.3 \
       python3=3.12.3-0ubuntu2.1 \
       build-essential=12.10ubuntu1 \
       pkg-config=1.8.1-2build1 \
@@ -122,7 +122,10 @@ RUN set -eux; \
 # security-scan.yml already runs: eshu-security-scan-gates records >= v2.27.1
 # as the Go 1.26 SSA-recovery floor, and matching the consuming lane's pin is
 # what will make the baked binary provably cover that lane once converted.
+# go.mod replaces github.com/eshu-hq/eshu/go/apilib with ./apilib, so
+# `go mod download` must see that module's go.mod too.
 COPY go.mod go.sum /tmp/modsrc/
+COPY apilib/go.mod /tmp/modsrc/apilib/go.mod
 ENV GOMODCACHE=/opt/ci-go-mod \
     GOPROXY=file:///opt/ci-go-mod/cache/download,https://proxy.golang.org,direct
 RUN set -eux; \
