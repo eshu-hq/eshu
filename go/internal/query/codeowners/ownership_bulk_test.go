@@ -149,9 +149,9 @@ func TestCodeownersOwnershipBulkFleetListingPaginatesDeterministically(t *testin
 				{"repository_id": "repository:r_beta", "repository_name": "beta", "edge_count": int64(1)},
 			},
 			{
-				{"repository_id": "repository:r_alpha", "repository_name": "alpha", "pattern": "*", "source_path": ".github/CODEOWNERS", "order_index": int64(0), "owner_ref": "@org/b"},
-				{"repository_id": "repository:r_alpha", "repository_name": "alpha", "pattern": "*", "source_path": ".github/CODEOWNERS", "order_index": int64(0), "owner_ref": "@org/a"},
-				{"repository_id": "repository:r_alpha", "repository_name": "alpha", "pattern": "/docs/", "source_path": ".github/CODEOWNERS", "order_index": int64(1), "owner_ref": "@org/docs"},
+				{"repository_id": "repository:r_alpha", "repository_name": "alpha", "pattern": "*", "source_path": ".github/CODEOWNERS", "order_index": int64(0), "owner_ref": "@acme/b"},
+				{"repository_id": "repository:r_alpha", "repository_name": "alpha", "pattern": "*", "source_path": ".github/CODEOWNERS", "order_index": int64(0), "owner_ref": "@acme/a"},
+				{"repository_id": "repository:r_alpha", "repository_name": "alpha", "pattern": "/docs/", "source_path": ".github/CODEOWNERS", "order_index": int64(1), "owner_ref": "@acme/docs"},
 			},
 		},
 	}
@@ -193,7 +193,7 @@ func TestCodeownersOwnershipBulkFleetListingPaginatesDeterministically(t *testin
 	if got.RepositoryID != "repository:r_alpha" || got.RepositoryName != "alpha" || !got.HasCodeowners {
 		t.Fatalf("repositories[0] = %+v, want alpha with HasCodeowners=true", got)
 	}
-	if want := []string{"@org/a", "@org/b"}; !reflect.DeepEqual(got.DefaultOwners, want) {
+	if want := []string{"@acme/a", "@acme/b"}; !reflect.DeepEqual(got.DefaultOwners, want) {
 		t.Fatalf("default_owners = %#v, want %#v", got.DefaultOwners, want)
 	}
 	if got, want := len(got.PathOverrideOwners), 1; got != want {
@@ -210,13 +210,13 @@ func TestCodeownersOwnershipBulkByOwnerRefAnchorsOnCodeownerTeamIndex(t *testing
 				{"repository_id": "repository:r_api", "repository_name": "api", "edge_count": int64(1)},
 			},
 			{
-				{"repository_id": "repository:r_api", "repository_name": "api", "pattern": "*", "source_path": "CODEOWNERS", "order_index": int64(0), "owner_ref": "@org/platform"},
+				{"repository_id": "repository:r_api", "repository_name": "api", "pattern": "*", "source_path": "CODEOWNERS", "order_index": int64(0), "owner_ref": "@acme/platform"},
 			},
 		},
 	}
 	mux := newCodeownersOwnershipMux(graph, &fakeCodeownersCorrelationStore{})
 
-	req := httptest.NewRequest(http.MethodGet, "/api/v0/codeowners/ownership?owner_ref=@org/platform&after_repository_id=repository:r_a&limit=10", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/codeowners/ownership?owner_ref=@acme/platform&after_repository_id=repository:r_a&limit=10", nil)
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
 
@@ -232,7 +232,7 @@ func TestCodeownersOwnershipBulkByOwnerRefAnchorsOnCodeownerTeamIndex(t *testing
 	if !strings.Contains(graph.runCyphers[0], "repo.id > $after_repository_id") {
 		t.Fatalf("first query missing keyset cursor predicate: %q", graph.runCyphers[0])
 	}
-	if got, want := graph.runParams[0]["owner_ref"], "@org/platform"; got != want {
+	if got, want := graph.runParams[0]["owner_ref"], "@acme/platform"; got != want {
 		t.Fatalf("params[owner_ref] = %#v, want %#v", got, want)
 	}
 }
@@ -308,9 +308,9 @@ func TestCodeownersOwnershipBulkByRepositoryIDsResolvesSelectorsAndBoundsCount(t
 		mux := newCodeownersOwnershipMux(&recordingCodeownersGraphReader{}, &fakeCodeownersCorrelationStore{})
 		for _, target := range []string{
 			"/api/v0/codeowners/ownership?repository_id=repo-1&repository_ids=repo-2",
-			"/api/v0/codeowners/ownership?repository_id=repo-1&owner_ref=@org/team",
+			"/api/v0/codeowners/ownership?repository_id=repo-1&owner_ref=@acme/team",
 			"/api/v0/codeowners/ownership?repository_id=repo-1&after_repository_id=repo-0",
-			"/api/v0/codeowners/ownership?after_order_index=0&after_pattern=*&after_ref=@org/team",
+			"/api/v0/codeowners/ownership?after_order_index=0&after_pattern=*&after_ref=@acme/team",
 		} {
 			req := httptest.NewRequest(http.MethodGet, target, nil)
 			w := httptest.NewRecorder()
@@ -352,7 +352,7 @@ func TestCodeownersOwnershipBulkSingleRepoOver200EdgesNotTruncated(t *testing.T)
 		"pattern":         "*",
 		"source_path":     ".github/CODEOWNERS",
 		"order_index":     int64(0),
-		"owner_ref":       "@org/default",
+		"owner_ref":       "@acme/default",
 	})
 	for i := 1; i < 250; i++ {
 		edgeRows = append(edgeRows, map[string]any{
@@ -361,7 +361,7 @@ func TestCodeownersOwnershipBulkSingleRepoOver200EdgesNotTruncated(t *testing.T)
 			"pattern":         fmt.Sprintf("/pkg/p%03d/", i),
 			"source_path":     ".github/CODEOWNERS",
 			"order_index":     int64(i),
-			"owner_ref":       fmt.Sprintf("@org/team-%03d", i),
+			"owner_ref":       fmt.Sprintf("@acme/team-%03d", i),
 		})
 	}
 
@@ -394,7 +394,7 @@ func TestCodeownersOwnershipBulkSingleRepoOver200EdgesNotTruncated(t *testing.T)
 	if len(resp.Repositories) != 1 || resp.Repositories[0].RuleCount != 250 {
 		t.Fatalf("repositories = %+v, want 1 repo with rule_count=250", resp.Repositories)
 	}
-	if want := []string{"@org/default"}; !reflect.DeepEqual(resp.Repositories[0].DefaultOwners, want) {
+	if want := []string{"@acme/default"}; !reflect.DeepEqual(resp.Repositories[0].DefaultOwners, want) {
 		t.Fatalf("default_owners = %#v, want %#v", resp.Repositories[0].DefaultOwners, want)
 	}
 }
@@ -412,7 +412,7 @@ func TestCodeownersOwnershipBulkEdgeOverflowTrimsToCompleteRepos(t *testing.T) {
 		"pattern":         "*",
 		"source_path":     ".github/CODEOWNERS",
 		"order_index":     int64(0),
-		"owner_ref":       "@org/alpha",
+		"owner_ref":       "@acme/alpha",
 	})
 	for i := 1; i < 5000; i++ {
 		edgeRows = append(edgeRows, map[string]any{
@@ -421,7 +421,7 @@ func TestCodeownersOwnershipBulkEdgeOverflowTrimsToCompleteRepos(t *testing.T) {
 			"pattern":         fmt.Sprintf("/a/%04d/", i),
 			"source_path":     ".github/CODEOWNERS",
 			"order_index":     int64(i),
-			"owner_ref":       "@org/alpha-sub",
+			"owner_ref":       "@acme/alpha-sub",
 		})
 	}
 	for i := 0; i < codeownersBulkMaxEdgeLimit+1-5000; i++ {
@@ -431,7 +431,7 @@ func TestCodeownersOwnershipBulkEdgeOverflowTrimsToCompleteRepos(t *testing.T) {
 			"pattern":         fmt.Sprintf("/b/%04d/", i),
 			"source_path":     ".github/CODEOWNERS",
 			"order_index":     int64(i),
-			"owner_ref":       "@org/beta-sub",
+			"owner_ref":       "@acme/beta-sub",
 		})
 	}
 
@@ -497,7 +497,7 @@ func TestCodeownersOwnershipBulkFirstRepoEdgeOverflowResolvesExactDefaultOwners(
 			"pattern":         fmt.Sprintf("/dir/%05d/", i),
 			"source_path":     ".github/CODEOWNERS",
 			"order_index":     int64(i),
-			"owner_ref":       "@org/path-team",
+			"owner_ref":       "@acme/path-team",
 		})
 	}
 
@@ -513,7 +513,7 @@ func TestCodeownersOwnershipBulkFirstRepoEdgeOverflowResolvesExactDefaultOwners(
 			"is_catch_all": int64(1),
 			"order_index":  int64(11999),
 			"pattern":      "*",
-			"owner_refs":   []any{"@org/catchall-b", "@org/catchall-a"},
+			"owner_refs":   []any{"@acme/catchall-b", "@acme/catchall-a"},
 		},
 	}
 	mux := newCodeownersOwnershipMux(graph, &fakeCodeownersCorrelationStore{})
@@ -546,7 +546,7 @@ func TestCodeownersOwnershipBulkFirstRepoEdgeOverflowResolvesExactDefaultOwners(
 	if got, want := resp.Repositories[0].RepositoryID, "repository:r_huge"; got != want {
 		t.Fatalf("repositories[0].repository_id = %q, want %q", got, want)
 	}
-	if want := []string{"@org/catchall-a", "@org/catchall-b"}; !reflect.DeepEqual(resp.Repositories[0].DefaultOwners, want) {
+	if want := []string{"@acme/catchall-a", "@acme/catchall-b"}; !reflect.DeepEqual(resp.Repositories[0].DefaultOwners, want) {
 		t.Fatalf("default_owners = %#v, want %#v (resolved via LastMatchOwnerCypher)", resp.Repositories[0].DefaultOwners, want)
 	}
 	if got, want := graph.lastSingleArgs["repo_id"], "repository:r_huge"; got != want {

@@ -326,12 +326,12 @@ func TestCodeownersOwnershipScopedCallerNameAndSlugSelectorsFailClosed(t *testin
 					{"repository_id": "repo-b", "repository_name": "service-b", "edge_count": int64(1)},
 				},
 				{
-					{"repository_id": "repo-a", "repository_name": "service-a", "pattern": "*", "source_path": ".github/CODEOWNERS", "order_index": int64(0), "owner_ref": "@org/team"},
+					{"repository_id": "repo-a", "repository_name": "service-a", "pattern": "*", "source_path": ".github/CODEOWNERS", "order_index": int64(0), "owner_ref": "@acme/team"},
 				},
 			},
 		}
 		mux := newHandler(graph)
-		req := httptest.NewRequest(http.MethodGet, "/api/v0/codeowners/ownership?owner_ref=@org/team&limit=10", nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/codeowners/ownership?owner_ref=@acme/team&limit=10", nil)
 		scoped := codeownersScopedTestAuthContext("tenant-a", []string{"repo-a"})
 		req = req.WithContext(auth.ContextWithAuthContext(req.Context(), scoped))
 		w := httptest.NewRecorder()
@@ -375,7 +375,7 @@ func TestCodeownersOwnershipScopedCallerNameAndSlugSelectorsFailClosed(t *testin
 					{"repository_id": "repo-b", "repository_name": "service-b", "edge_count": int64(1)},
 				},
 				{
-					{"repository_id": "repo-a", "repository_name": "service-a", "pattern": "*", "source_path": ".github/CODEOWNERS", "order_index": int64(0), "owner_ref": "@org/team"},
+					{"repository_id": "repo-a", "repository_name": "service-a", "pattern": "*", "source_path": ".github/CODEOWNERS", "order_index": int64(0), "owner_ref": "@acme/team"},
 				},
 			},
 		}

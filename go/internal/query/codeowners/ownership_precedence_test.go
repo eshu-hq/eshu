@@ -132,7 +132,7 @@ func TestResolveEffectiveRepositoryOwnerReturnsSortedCoOwnersFromCatchAll(t *tes
 			"is_catch_all": int64(1),
 			"order_index":  int64(0),
 			"pattern":      "*",
-			"owner_refs":   []any{"@org/team-z", "@org/team-a", "@org/team-z", "  @org/team-m  "},
+			"owner_refs":   []any{"@acme/team-z", "@acme/team-a", "@acme/team-z", "  @acme/team-m  "},
 		},
 	}
 
@@ -140,10 +140,10 @@ func TestResolveEffectiveRepositoryOwnerReturnsSortedCoOwnersFromCatchAll(t *tes
 	if err != nil {
 		t.Fatalf("resolveEffectiveRepositoryOwner() error = %v, want nil", err)
 	}
-	if want := (EffectiveRepositoryOwner{OwnerRef: "@org/team-a", Source: EffectiveOwnerSourceCodeowners}); got != want {
+	if want := (EffectiveRepositoryOwner{OwnerRef: "@acme/team-a", Source: EffectiveOwnerSourceCodeowners}); got != want {
 		t.Fatalf("effective_owner = %+v, want %+v", got, want)
 	}
-	if want := []string{"@org/team-a", "@org/team-m", "@org/team-z"}; !reflect.DeepEqual(defaultOwners, want) {
+	if want := []string{"@acme/team-a", "@acme/team-m", "@acme/team-z"}; !reflect.DeepEqual(defaultOwners, want) {
 		t.Fatalf("defaultOwners = %#v, want %#v", defaultOwners, want)
 	}
 }
@@ -196,25 +196,25 @@ func TestSummarizeRulesCatchAllPrecedenceAndCoOwners(t *testing.T) {
 	t.Run("star catch-all beats later path overrides", func(t *testing.T) {
 		t.Parallel()
 		summary := SummarizeRules([]OwnershipRow{
-			{Pattern: "*", SourcePath: ".github/CODEOWNERS", OrderIndex: 0, OwnerRef: "@org/default-team"},
-			{Pattern: "/docs/", SourcePath: ".github/CODEOWNERS", OrderIndex: 1, OwnerRef: "@org/docs-team"},
-			{Pattern: "/infra/terraform/", SourcePath: ".github/CODEOWNERS", OrderIndex: 2, OwnerRef: "@org/infra-team"},
+			{Pattern: "*", SourcePath: ".github/CODEOWNERS", OrderIndex: 0, OwnerRef: "@acme/default-team"},
+			{Pattern: "/docs/", SourcePath: ".github/CODEOWNERS", OrderIndex: 1, OwnerRef: "@acme/docs-team"},
+			{Pattern: "/infra/terraform/", SourcePath: ".github/CODEOWNERS", OrderIndex: 2, OwnerRef: "@acme/infra-team"},
 		})
 		if !summary.HasCodeowners {
 			t.Fatal("HasCodeowners = false, want true")
 		}
-		if want := []string{"@org/default-team"}; !reflect.DeepEqual(summary.DefaultCodeowners, want) {
+		if want := []string{"@acme/default-team"}; !reflect.DeepEqual(summary.DefaultCodeowners, want) {
 			t.Fatalf("DefaultCodeowners = %#v, want %#v", summary.DefaultCodeowners, want)
 		}
 		if len(summary.FallbackOwners) != 0 {
 			t.Fatalf("FallbackOwners = %#v, want empty when catch-all exists", summary.FallbackOwners)
 		}
-		if want := []string{"@org/default-team"}; !reflect.DeepEqual(summary.EffectiveDefaultOwners(), want) {
+		if want := []string{"@acme/default-team"}; !reflect.DeepEqual(summary.EffectiveDefaultOwners(), want) {
 			t.Fatalf("EffectiveDefaultOwners() = %#v, want %#v", summary.EffectiveDefaultOwners(), want)
 		}
 		wantOverrides := []PathOverrideRow{
-			{Pattern: "/docs/", SourcePath: ".github/CODEOWNERS", OrderIndex: 1, Owners: []string{"@org/docs-team"}},
-			{Pattern: "/infra/terraform/", SourcePath: ".github/CODEOWNERS", OrderIndex: 2, Owners: []string{"@org/infra-team"}},
+			{Pattern: "/docs/", SourcePath: ".github/CODEOWNERS", OrderIndex: 1, Owners: []string{"@acme/docs-team"}},
+			{Pattern: "/infra/terraform/", SourcePath: ".github/CODEOWNERS", OrderIndex: 2, Owners: []string{"@acme/infra-team"}},
 		}
 		if !reflect.DeepEqual(summary.PathOverrideOwners, wantOverrides) {
 			t.Fatalf("PathOverrideOwners = %#v, want %#v", summary.PathOverrideOwners, wantOverrides)
@@ -224,10 +224,10 @@ func TestSummarizeRulesCatchAllPrecedenceAndCoOwners(t *testing.T) {
 	t.Run("slash-star catch-all beats later path overrides", func(t *testing.T) {
 		t.Parallel()
 		summary := SummarizeRules([]OwnershipRow{
-			{Pattern: "/*", SourcePath: "CODEOWNERS", OrderIndex: 0, OwnerRef: "@org/root-team"},
-			{Pattern: "*.go", SourcePath: "CODEOWNERS", OrderIndex: 1, OwnerRef: "@org/go-team"},
+			{Pattern: "/*", SourcePath: "CODEOWNERS", OrderIndex: 0, OwnerRef: "@acme/root-team"},
+			{Pattern: "*.go", SourcePath: "CODEOWNERS", OrderIndex: 1, OwnerRef: "@acme/go-team"},
 		})
-		if want := []string{"@org/root-team"}; !reflect.DeepEqual(summary.DefaultCodeowners, want) {
+		if want := []string{"@acme/root-team"}; !reflect.DeepEqual(summary.DefaultCodeowners, want) {
 			t.Fatalf("DefaultCodeowners = %#v, want %#v", summary.DefaultCodeowners, want)
 		}
 		if got, want := len(summary.PathOverrideOwners), 1; got != want {
@@ -238,12 +238,12 @@ func TestSummarizeRulesCatchAllPrecedenceAndCoOwners(t *testing.T) {
 	t.Run("multiple co-owners on catch-all are sorted and deduplicated", func(t *testing.T) {
 		t.Parallel()
 		summary := SummarizeRules([]OwnershipRow{
-			{Pattern: "*", SourcePath: ".github/CODEOWNERS", OrderIndex: 0, OwnerRef: "@org/zebra"},
-			{Pattern: "*", SourcePath: ".github/CODEOWNERS", OrderIndex: 0, OwnerRef: "@org/alpha"},
-			{Pattern: "*", SourcePath: ".github/CODEOWNERS", OrderIndex: 0, OwnerRef: "@org/alpha"},
-			{Pattern: "/api/", SourcePath: ".github/CODEOWNERS", OrderIndex: 1, OwnerRef: "@org/api"},
+			{Pattern: "*", SourcePath: ".github/CODEOWNERS", OrderIndex: 0, OwnerRef: "@acme/zebra"},
+			{Pattern: "*", SourcePath: ".github/CODEOWNERS", OrderIndex: 0, OwnerRef: "@acme/alpha"},
+			{Pattern: "*", SourcePath: ".github/CODEOWNERS", OrderIndex: 0, OwnerRef: "@acme/alpha"},
+			{Pattern: "/api/", SourcePath: ".github/CODEOWNERS", OrderIndex: 1, OwnerRef: "@acme/api"},
 		})
-		if want := []string{"@org/alpha", "@org/zebra"}; !reflect.DeepEqual(summary.DefaultCodeowners, want) {
+		if want := []string{"@acme/alpha", "@acme/zebra"}; !reflect.DeepEqual(summary.DefaultCodeowners, want) {
 			t.Fatalf("DefaultCodeowners = %#v, want %#v", summary.DefaultCodeowners, want)
 		}
 	})
@@ -251,13 +251,13 @@ func TestSummarizeRulesCatchAllPrecedenceAndCoOwners(t *testing.T) {
 	t.Run("multiple catch-all lines last catch-all wins", func(t *testing.T) {
 		t.Parallel()
 		summary := SummarizeRules([]OwnershipRow{
-			{Pattern: "*", SourcePath: ".github/CODEOWNERS", OrderIndex: 0, OwnerRef: "@org/early-default"},
-			{Pattern: "/docs/", SourcePath: ".github/CODEOWNERS", OrderIndex: 1, OwnerRef: "@org/docs"},
-			{Pattern: "/*", SourcePath: ".github/CODEOWNERS", OrderIndex: 2, OwnerRef: "@org/late-b"},
-			{Pattern: "/*", SourcePath: ".github/CODEOWNERS", OrderIndex: 2, OwnerRef: "@org/late-a"},
-			{Pattern: "/scripts/", SourcePath: ".github/CODEOWNERS", OrderIndex: 3, OwnerRef: "@org/scripts"},
+			{Pattern: "*", SourcePath: ".github/CODEOWNERS", OrderIndex: 0, OwnerRef: "@acme/early-default"},
+			{Pattern: "/docs/", SourcePath: ".github/CODEOWNERS", OrderIndex: 1, OwnerRef: "@acme/docs"},
+			{Pattern: "/*", SourcePath: ".github/CODEOWNERS", OrderIndex: 2, OwnerRef: "@acme/late-b"},
+			{Pattern: "/*", SourcePath: ".github/CODEOWNERS", OrderIndex: 2, OwnerRef: "@acme/late-a"},
+			{Pattern: "/scripts/", SourcePath: ".github/CODEOWNERS", OrderIndex: 3, OwnerRef: "@acme/scripts"},
 		})
-		if want := []string{"@org/late-a", "@org/late-b"}; !reflect.DeepEqual(summary.DefaultCodeowners, want) {
+		if want := []string{"@acme/late-a", "@acme/late-b"}; !reflect.DeepEqual(summary.DefaultCodeowners, want) {
 			t.Fatalf("DefaultCodeowners = %#v, want %#v", summary.DefaultCodeowners, want)
 		}
 	})
@@ -265,9 +265,9 @@ func TestSummarizeRulesCatchAllPrecedenceAndCoOwners(t *testing.T) {
 	t.Run("only path-specific rules yields empty DefaultCodeowners and populates FallbackOwners", func(t *testing.T) {
 		t.Parallel()
 		summary := SummarizeRules([]OwnershipRow{
-			{Pattern: "*.go", SourcePath: ".github/CODEOWNERS", OrderIndex: 0, OwnerRef: "@org/go-team"},
-			{Pattern: "/docs/", SourcePath: ".github/CODEOWNERS", OrderIndex: 1, OwnerRef: "@org/docs-b"},
-			{Pattern: "/docs/", SourcePath: ".github/CODEOWNERS", OrderIndex: 1, OwnerRef: "@org/docs-a"},
+			{Pattern: "*.go", SourcePath: ".github/CODEOWNERS", OrderIndex: 0, OwnerRef: "@acme/go-team"},
+			{Pattern: "/docs/", SourcePath: ".github/CODEOWNERS", OrderIndex: 1, OwnerRef: "@acme/docs-b"},
+			{Pattern: "/docs/", SourcePath: ".github/CODEOWNERS", OrderIndex: 1, OwnerRef: "@acme/docs-a"},
 		})
 		if !summary.HasCodeowners {
 			t.Fatal("HasCodeowners = false, want true")
@@ -275,10 +275,10 @@ func TestSummarizeRulesCatchAllPrecedenceAndCoOwners(t *testing.T) {
 		if len(summary.DefaultCodeowners) != 0 {
 			t.Fatalf("DefaultCodeowners = %#v, want empty when no catch-all rule exists", summary.DefaultCodeowners)
 		}
-		if want := []string{"@org/docs-a", "@org/docs-b"}; !reflect.DeepEqual(summary.FallbackOwners, want) {
+		if want := []string{"@acme/docs-a", "@acme/docs-b"}; !reflect.DeepEqual(summary.FallbackOwners, want) {
 			t.Fatalf("FallbackOwners = %#v, want %#v", summary.FallbackOwners, want)
 		}
-		if want := []string{"@org/docs-a", "@org/docs-b"}; !reflect.DeepEqual(summary.EffectiveDefaultOwners(), want) {
+		if want := []string{"@acme/docs-a", "@acme/docs-b"}; !reflect.DeepEqual(summary.EffectiveDefaultOwners(), want) {
 			t.Fatalf("EffectiveDefaultOwners() = %#v, want %#v", summary.EffectiveDefaultOwners(), want)
 		}
 		if got, want := len(summary.PathOverrideOwners), 2; got != want {
@@ -291,11 +291,11 @@ func TestSummarizeRulesCatchAllPrecedenceAndCoOwners(t *testing.T) {
 		// ASCII '*' (0x2A) < '/*' (0x2F), matching LastMatchOwnerCypher's
 		// ORDER BY is_catch_all DESC, order_index DESC, pattern ASC LIMIT 1.
 		summary := SummarizeRules([]OwnershipRow{
-			{Pattern: "/*", SourcePath: ".github/CODEOWNERS", OrderIndex: 2, OwnerRef: "@org/slash-star"},
-			{Pattern: "*", SourcePath: "CODEOWNERS", OrderIndex: 2, OwnerRef: "@org/star-b"},
-			{Pattern: "*", SourcePath: ".github/CODEOWNERS", OrderIndex: 2, OwnerRef: "@org/star-a"},
+			{Pattern: "/*", SourcePath: ".github/CODEOWNERS", OrderIndex: 2, OwnerRef: "@acme/slash-star"},
+			{Pattern: "*", SourcePath: "CODEOWNERS", OrderIndex: 2, OwnerRef: "@acme/star-b"},
+			{Pattern: "*", SourcePath: ".github/CODEOWNERS", OrderIndex: 2, OwnerRef: "@acme/star-a"},
 		})
-		if want := []string{"@org/star-a", "@org/star-b"}; !reflect.DeepEqual(summary.DefaultCodeowners, want) {
+		if want := []string{"@acme/star-a", "@acme/star-b"}; !reflect.DeepEqual(summary.DefaultCodeowners, want) {
 			t.Fatalf("DefaultCodeowners = %#v, want %#v", summary.DefaultCodeowners, want)
 		}
 	})
@@ -303,14 +303,14 @@ func TestSummarizeRulesCatchAllPrecedenceAndCoOwners(t *testing.T) {
 	t.Run("multi-source_path fallback tie merges co-owners matching LastMatchOwnerCypher", func(t *testing.T) {
 		t.Parallel()
 		summary := SummarizeRules([]OwnershipRow{
-			{Pattern: "/api/", SourcePath: ".github/CODEOWNERS", OrderIndex: 1, OwnerRef: "@org/api-a"},
-			{Pattern: "/api/", SourcePath: "CODEOWNERS", OrderIndex: 1, OwnerRef: "@org/api-b"},
-			{Pattern: "/docs/", SourcePath: ".github/CODEOWNERS", OrderIndex: 1, OwnerRef: "@org/docs"},
+			{Pattern: "/api/", SourcePath: ".github/CODEOWNERS", OrderIndex: 1, OwnerRef: "@acme/api-a"},
+			{Pattern: "/api/", SourcePath: "CODEOWNERS", OrderIndex: 1, OwnerRef: "@acme/api-b"},
+			{Pattern: "/docs/", SourcePath: ".github/CODEOWNERS", OrderIndex: 1, OwnerRef: "@acme/docs"},
 		})
 		if len(summary.DefaultCodeowners) != 0 {
 			t.Fatalf("DefaultCodeowners = %#v, want empty", summary.DefaultCodeowners)
 		}
-		if want := []string{"@org/api-a", "@org/api-b"}; !reflect.DeepEqual(summary.FallbackOwners, want) {
+		if want := []string{"@acme/api-a", "@acme/api-b"}; !reflect.DeepEqual(summary.FallbackOwners, want) {
 			t.Fatalf("FallbackOwners = %#v, want %#v", summary.FallbackOwners, want)
 		}
 		if got, want := len(summary.PathOverrideOwners), 3; got != want {
@@ -321,10 +321,10 @@ func TestSummarizeRulesCatchAllPrecedenceAndCoOwners(t *testing.T) {
 	t.Run("empty or whitespace pattern, source_path, or owner_ref rows are ignored", func(t *testing.T) {
 		t.Parallel()
 		summary := SummarizeRules([]OwnershipRow{
-			{Pattern: "", SourcePath: ".github/CODEOWNERS", OrderIndex: 0, OwnerRef: "@org/a"},
-			{Pattern: "   ", SourcePath: ".github/CODEOWNERS", OrderIndex: 1, OwnerRef: "@org/a"},
-			{Pattern: "*", SourcePath: "", OrderIndex: 2, OwnerRef: "@org/a"},
-			{Pattern: "*", SourcePath: "  ", OrderIndex: 3, OwnerRef: "@org/a"},
+			{Pattern: "", SourcePath: ".github/CODEOWNERS", OrderIndex: 0, OwnerRef: "@acme/a"},
+			{Pattern: "   ", SourcePath: ".github/CODEOWNERS", OrderIndex: 1, OwnerRef: "@acme/a"},
+			{Pattern: "*", SourcePath: "", OrderIndex: 2, OwnerRef: "@acme/a"},
+			{Pattern: "*", SourcePath: "  ", OrderIndex: 3, OwnerRef: "@acme/a"},
 			{Pattern: "*", SourcePath: ".github/CODEOWNERS", OrderIndex: 4, OwnerRef: "   "},
 		})
 		if summary.HasCodeowners {

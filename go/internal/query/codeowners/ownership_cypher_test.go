@@ -114,7 +114,7 @@ func TestBulkOwnershipReposByOwnerCypherShapes(t *testing.T) {
 	t.Run("unscoped without optional predicates", func(t *testing.T) {
 		t.Parallel()
 		cypher, params := BulkOwnershipReposByOwnerCypher(
-			"@org/platform",
+			"@acme/platform",
 			nil,
 			"",
 			querycontract.RepositoryAccessFilter{AllScopes: true},
@@ -137,7 +137,7 @@ func TestBulkOwnershipReposByOwnerCypherShapes(t *testing.T) {
 				t.Fatalf("unscoped unfiltered cypher unexpectedly contains %q: %q", absent, cypher)
 			}
 		}
-		if got, want := params["owner_ref"], "@org/platform"; got != want {
+		if got, want := params["owner_ref"], "@acme/platform"; got != want {
 			t.Fatalf("params[owner_ref] = %#v, want %#v", got, want)
 		}
 		if got, want := params["limit"], 51; got != want {
@@ -152,7 +152,7 @@ func TestBulkOwnershipReposByOwnerCypherShapes(t *testing.T) {
 			AllowedScopeIDs:      []string{"scope-a"},
 		}
 		cypher, params := BulkOwnershipReposByOwnerCypher(
-			"@org/platform",
+			"@acme/platform",
 			[]string{"repo-a", "repo-b"},
 			"repo-0",
 			access,
