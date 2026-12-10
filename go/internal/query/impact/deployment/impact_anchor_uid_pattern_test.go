@@ -46,6 +46,36 @@ func TestResolvedImpactAnchorCloudResourceAnchorsOnUID(t *testing.T) {
 			wantValue:   "dns:a",
 		},
 		{
+			name:        "container image with uid anchors on uid",
+			anchor:      ResolvedImpactAnchor{ID: "oci:manifest:sha256:abc", UID: "oci:manifest:sha256:abc", Label: "ContainerImage"},
+			wantPattern: "(start:ContainerImage {uid: $start_id})",
+			wantValue:   "oci:manifest:sha256:abc",
+		},
+		{
+			name:        "terraform state resource with uid anchors on uid",
+			anchor:      ResolvedImpactAnchor{ID: "tsr:1", UID: "tsr:uid-1", Label: "TerraformStateResource"},
+			wantPattern: "(start:TerraformStateResource {uid: $start_id})",
+			wantValue:   "tsr:uid-1",
+		},
+		{
+			name:        "terraform resource with uid anchors on uid",
+			anchor:      ResolvedImpactAnchor{ID: "tf:1", UID: "tf:uid-1", Label: "TerraformResource"},
+			wantPattern: "(start:TerraformResource {uid: $start_id})",
+			wantValue:   "tf:uid-1",
+		},
+		{
+			name:        "kubernetes workload with uid anchors on uid",
+			anchor:      ResolvedImpactAnchor{ID: "kw:1", UID: "kw:uid-1", Label: "KubernetesWorkload"},
+			wantPattern: "(start:KubernetesWorkload {uid: $start_id})",
+			wantValue:   "kw:uid-1",
+		},
+		{
+			name:        "workload keeps the id anchor",
+			anchor:      ResolvedImpactAnchor{ID: "wl-1", UID: "wl-uid", Label: "Workload"},
+			wantPattern: "(start:Workload {id: $start_id})",
+			wantValue:   "wl-1",
+		},
+		{
 			name:        "other labels keep the id anchor even with a uid",
 			anchor:      ResolvedImpactAnchor{ID: "repo-1", UID: "repo-uid", Label: "Repository"},
 			wantPattern: "(start:Repository {id: $start_id})",

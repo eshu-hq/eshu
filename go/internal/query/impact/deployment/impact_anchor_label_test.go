@@ -38,13 +38,65 @@ func TestImpactAnchorResolveCypherIsPerLabelUnion(t *testing.T) {
 	if strings.Contains(resolve, "WHERE") && strings.Contains(resolve, ".id =") {
 		t.Errorf("resolve must anchor by inline property, not a WHERE id predicate: %s", resolve)
 	}
-	// It must anchor every label on BOTH id and name (callers pass human names).
-	for _, label := range []string{"CloudResource", "Repository", "TerraformResource", "KubernetesWorkload"} {
-		if !strings.Contains(resolve, "MATCH (n:"+label+" {id: $start_id})") {
-			t.Errorf("resolve must anchor %s by id: %s", label, resolve)
+	// Every high-cardinality label must anchor only on properties backed by a
+	// schema index or uniqueness constraint (#12461) — never unindexed {id:}
+	// scans on uid-keyed labels or unindexed {name:} scans.
+	wantMatches := []string{
+		"MATCH (n:CloudResource {uid: $start_id})",
+		"MATCH (n:CloudResource {arn: $start_id})",
+		"MATCH (n:CloudResource {resource_id: $start_id})",
+		"MATCH (n:CloudResource {name: $start_id})",
+		"MATCH (n:ContainerImage {uid: $start_id})",
+		"MATCH (n:ContainerImage {digest: $start_id})",
+		"MATCH (n:TerraformStateResource {uid: $start_id})",
+		"MATCH (n:TerraformStateResource {address: $start_id})",
+		"MATCH (n:TerraformStateResource {name: $start_id})",
+		"MATCH (n:TerraformResource {uid: $start_id})",
+		"MATCH (n:TerraformResource {name: $start_id})",
+		"MATCH (n:KubernetesWorkload {uid: $start_id})",
+		"MATCH (n:Workload {id: $start_id})",
+		"MATCH (n:Workload {name: $start_id})",
+		"MATCH (n:WorkloadInstance {id: $start_id})",
+		"MATCH (n:Repository {id: $start_id})",
+		"MATCH (n:Repository {name: $start_id})",
+		"MATCH (n:DNSRecord {uid: $start_id})",
+		"MATCH (n:DNSRecord {record_name: $start_id})",
+		"MATCH (n:DNSRecord {normalized_record_name: $start_id_normalized})",
+	}
+	for _, want := range wantMatches {
+		if !strings.Contains(resolve, want) {
+			t.Errorf("resolve missing indexed anchor %q:\n%s", want, resolve)
 		}
-		if !strings.Contains(resolve, "MATCH (n:"+label+" {name: $start_id})") {
-			t.Errorf("resolve must anchor %s by name: %s", label, resolve)
+	}
+	forbiddenUnindexed := []string{
+		"MATCH (n:CloudResource {id:",
+		"MATCH (n:ContainerImage {id:",
+		"MATCH (n:ContainerImage {name:",
+		"MATCH (n:TerraformStateResource {id:",
+		"MATCH (n:TerraformResource {id:",
+		"MATCH (n:TerraformModule {id:",
+		"MATCH (n:TerraformModule {name:",
+		"MATCH (n:TerraformOutput {id:",
+		"MATCH (n:TerraformOutput {name:",
+		"MATCH (n:KubernetesWorkload {id:",
+		"MATCH (n:KubernetesWorkload {name:",
+		"MATCH (n:WorkloadInstance {name:",
+		"MATCH (n:DataAsset {id:",
+		"MATCH (n:DataAsset {name:",
+		"MATCH (n:Endpoint {name:",
+		"MATCH (n:EvidenceArtifact {name:",
+		"MATCH (n:CloudAction {name:",
+		"MATCH (n:Platform {name:",
+	}
+	for _, forbidden := range forbiddenUnindexed {
+		if strings.Contains(resolve, forbidden) {
+			t.Errorf("resolve must not emit unindexed label scan %q:\n%s", forbidden, resolve)
+		}
+	}
+	candidates := impactAnchorCandidatesCypher("start_id")
+	for _, branch := range strings.Split(candidates, "\nUNION\n") {
+		if !strings.Contains(branch, "LIMIT $candidate_limit") {
+			t.Errorf("candidate union branch must bound per-branch fan-out with LIMIT $candidate_limit:\n%s", branch)
 		}
 	}
 

@@ -82,10 +82,10 @@ func TestTraceResourceToCodeUsesRequestedLimitAndReportsTruncation(t *testing.T)
 	handler := &Handler{
 		Profile: querycontract.ProfileLocalAuthoritative,
 		Neo4j: graph.FakeGraphReaderWithSingle{
-			RunSingleFn: func(_ context.Context, _ string, _ map[string]any) (map[string]any, error) {
-				return map[string]any{"label": "CloudResource", "id": "resource:queue", "name": "queue", "labels": []any{"CloudResource"}}, nil
-			},
 			RunFn: func(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+				if strings.Contains(cypher, "AS label,") {
+					return []map[string]any{{"label": "CloudResource", "id": "resource:queue", "name": "queue", "labels": []any{"CloudResource"}}}, nil
+				}
 				if !strings.Contains(cypher, "MATCH path =") {
 					return nil, nil
 				}

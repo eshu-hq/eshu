@@ -216,18 +216,22 @@ keeps its name; this package's `RepoIDAllowed` seam still forwards to it.
   read logs `live kubernetes enrichment failed`
   (`failure_class=live_kubernetes_read_failed`), records the error on the
   active span, and never fails the route.
-- A CloudResource anchor that carries a uid anchors on `uid` (#12428).
-  `CloudResource.uid` has the `cloud_resource_uid_unique` constraint;
-  `CloudResource.id` has no index, and the `coalesce(id, uid, resource_id,
-  name)` identity defeats every index. Either shape lets Neo4j seed a
-  variable-length walk from the Repository side and filter the resource
-  last. `ResolvedImpactAnchor.Pattern` and `AnchorValue` (trace and
-  dependency path) and `ResourceInvestigationCandidateAnchor` with
+- UID-constrained anchors (`CloudResource`, `ContainerImage`,
+  `TerraformStateResource`, `TerraformResource`, `TerraformModule`,
+  `TerraformOutput`, `KubernetesWorkload`, `DataAsset`, `DNSRecord`) anchor
+  on `uid` whenever present (#12428, #12461). `ResolvedImpactAnchor.Pattern`
+  and `AnchorValue` (trace and dependency path) and
+  `ResourceInvestigationCandidateAnchor` with
   `ResourceInvestigationAnchorParams` (investigation workloads and repository
   paths) keep the pattern property and the bound value in lockstep. A node
-  with no uid keeps the legacy anchor. The `[*1..max_depth]` walks still
-  enumerate every path under `ORDER BY depth ... LIMIT`, so fan-out at the
-  start node, not the anchor, now bounds their cost.
+  with no uid keeps the legacy anchor. `traceResourceToCode` resolves start
+  candidates via bounded, indexed label-property seeks, applies scoped grants
+  before ambiguity checks (failing fast with `409 Conflict` on multiple visible
+  matches), and records closed `eshu.query.resource_to_code.anchor_outcome`,
+  `anchor_ms`, and `anchor_candidates` span attributes (`bounds.go`). The
+  `[*1..max_depth]` walks still enumerate every path under
+  `ORDER BY depth ... LIMIT`, so fan-out at the start node, not the anchor,
+  now bounds their cost.
 
 ## Verification
 

@@ -47,15 +47,18 @@ func trimImpactRows(rows []map[string]any, limit int) ([]map[string]any, bool) {
 // timings), never ids, names, paths, or statement text, so the set stays
 // low-cardinality.
 const (
-	resourceToCodeAttrStartLabel      = "eshu.query.resource_to_code.start_label"
-	resourceToCodeAttrMaxDepth        = "eshu.query.resource_to_code.max_depth"
-	resourceToCodeAttrLimit           = "eshu.query.resource_to_code.limit"
-	resourceToCodeAttrScoped          = "eshu.query.resource_to_code.scoped"
-	resourceToCodeAttrRowsExpanded    = "eshu.query.resource_to_code.rows_expanded"
-	resourceToCodeAttrRowsReturned    = "eshu.query.resource_to_code.rows_returned"
-	resourceToCodeAttrMaxDepthReached = "eshu.query.resource_to_code.max_depth_reached"
-	resourceToCodeAttrTraversalMS     = "eshu.query.resource_to_code.traversal_ms"
-	resourceToCodeAttrOutcome         = "eshu.query.resource_to_code.outcome"
+	resourceToCodeAttrStartLabel       = "eshu.query.resource_to_code.start_label"
+	resourceToCodeAttrMaxDepth         = "eshu.query.resource_to_code.max_depth"
+	resourceToCodeAttrLimit            = "eshu.query.resource_to_code.limit"
+	resourceToCodeAttrScoped           = "eshu.query.resource_to_code.scoped"
+	resourceToCodeAttrRowsExpanded     = "eshu.query.resource_to_code.rows_expanded"
+	resourceToCodeAttrRowsReturned     = "eshu.query.resource_to_code.rows_returned"
+	resourceToCodeAttrMaxDepthReached  = "eshu.query.resource_to_code.max_depth_reached"
+	resourceToCodeAttrTraversalMS      = "eshu.query.resource_to_code.traversal_ms"
+	resourceToCodeAttrOutcome          = "eshu.query.resource_to_code.outcome"
+	resourceToCodeAttrAnchorOutcome    = "eshu.query.resource_to_code.anchor_outcome"
+	resourceToCodeAttrAnchorMS         = "eshu.query.resource_to_code.anchor_ms"
+	resourceToCodeAttrAnchorCandidates = "eshu.query.resource_to_code.anchor_candidates"
 )
 
 // Closed outcome values for the traversal graph-stage histogram, matching
@@ -64,6 +67,51 @@ const (
 	resourceToCodeOutcomeOK    = "ok"
 	resourceToCodeOutcomeError = "error"
 )
+
+// Closed outcome values for trace-resource-to-code start-anchor resolution
+// (#12461). Values are low-cardinality outcomes, never raw selectors or ids.
+const (
+	resourceToCodeAnchorOutcomeResolved  = "resolved"
+	resourceToCodeAnchorOutcomeAmbiguous = "ambiguous"
+	resourceToCodeAnchorOutcomeNotFound  = "not_found"
+	resourceToCodeAnchorOutcomeError     = "error"
+)
+
+// observeResourceToCodeAnchor records closed anchor-resolution outcome,
+// candidate count, and duration attributes onto the active request span and
+// returns elapsed milliseconds for propagation onto the traversal span when
+// traversal runs (#12461).
+func observeResourceToCodeAnchor(
+	ctx context.Context,
+	elapsed time.Duration,
+	start *deployment.ResolvedImpactAnchor,
+	ambiguous []map[string]any,
+	err error,
+) float64 {
+	outcome := resourceToCodeAnchorOutcomeNotFound
+	candidates := 0
+	switch {
+	case err != nil:
+		outcome = resourceToCodeAnchorOutcomeError
+	case len(ambiguous) > 1:
+		outcome = resourceToCodeAnchorOutcomeAmbiguous
+		candidates = len(ambiguous)
+	case start != nil:
+		outcome = resourceToCodeAnchorOutcomeResolved
+		candidates = 1
+	}
+	anchorMS := float64(elapsed.Nanoseconds()) / 1e6
+	attrs := []attribute.KeyValue{
+		attribute.String(resourceToCodeAttrAnchorOutcome, outcome),
+		attribute.Float64(resourceToCodeAttrAnchorMS, anchorMS),
+		attribute.Int(resourceToCodeAttrAnchorCandidates, candidates),
+	}
+	if start != nil && start.Label != "" {
+		attrs = append(attrs, attribute.String(resourceToCodeAttrStartLabel, start.Label))
+	}
+	trace.SpanFromContext(ctx).SetAttributes(attrs...)
+	return anchorMS
+}
 
 // resourceToCodeTraversal is the #7931 option-C stage timer for one
 // trace-resource-to-code traversal. It opens the
@@ -167,9 +215,14 @@ func (h *Handler) runTraceToCodePathQuery(
 	start *deployment.ResolvedImpactAnchor,
 	maxDepth int,
 	limit int,
+	anchorMS float64,
 ) ([]map[string]any, bool, bool) {
 	r, traversal := startResourceToCodeTraversal(r, start.Label, maxDepth, limit, access.Scoped())
 	defer traversal.End()
+	traversal.span.SetAttributes(
+		attribute.String(resourceToCodeAttrAnchorOutcome, resourceToCodeAnchorOutcomeResolved),
+		attribute.Float64(resourceToCodeAttrAnchorMS, anchorMS),
+	)
 	cypher := fmt.Sprintf(deployment.ImpactRepoPathCypher, start.Pattern("start", "start_id"), maxDepth)
 	params := map[string]any{"start_id": start.AnchorValue(), "limit": limit + 1}
 	if access.Scoped() {
@@ -191,7 +244,11 @@ func (h *Handler) runTraceToCodePathQuery(
 		var capped bool
 		var err error
 		trimmed, capped, err = checker.FilterRows(r.Context(), access, trimmed, func(row map[string]any) []ownership.Node {
-			return ownership.FromIdentities(h.pathProbe().PathNodes(row["ns"]))
+			nodes := ownership.FromIdentities(h.pathProbe().PathNodes(row["ns"]))
+			if start.Label == "ContainerImage" && len(nodes) > 0 && isAdmittedStartContainerImage(start, nodes[0]) {
+				return nodes[1:]
+			}
+			return nodes
 		})
 		if err != nil {
 			if tracing.WriteGraphReadError(w, r, err, "platform_impact.resource_to_code") {
@@ -217,4 +274,13 @@ func (h *Handler) runTraceToCodePathQuery(
 	}
 	traversal.SetReturned(len(paths))
 	return paths, truncated, false
+}
+
+func isAdmittedStartContainerImage(start *deployment.ResolvedImpactAnchor, node ownership.Node) bool {
+	if start == nil || start.Label != "ContainerImage" {
+		return false
+	}
+	startKey := querycontract.FirstNonEmptyString(start.UID, start.ID)
+	nodeKey := querycontract.FirstNonEmptyString(node.UID, node.ID)
+	return startKey != "" && startKey == nodeKey
 }

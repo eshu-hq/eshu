@@ -36,13 +36,13 @@ func TestTraceResourceToCodeAnchorsCloudResourceOnUID(t *testing.T) {
 	handler := &Handler{
 		Profile: querycontract.ProfileLocalAuthoritative,
 		Neo4j: graph.FakeGraphReaderWithSingle{
-			RunSingleFn: func(_ context.Context, _ string, _ map[string]any) (map[string]any, error) {
-				return map[string]any{
-					"label": "CloudResource", "id": uidAnchorTestUID, "uid": uidAnchorTestUID,
-					"name": "eks-node", "labels": []any{"CloudResource"},
-				}, nil
-			},
 			RunFn: func(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+				if strings.Contains(cypher, "AS label,") {
+					return []map[string]any{{
+						"label": "CloudResource", "id": uidAnchorTestUID, "uid": uidAnchorTestUID,
+						"name": "eks-node", "labels": []any{"CloudResource"},
+					}}, nil
+				}
 				if strings.HasPrefix(cypher, "MATCH path =") {
 					gotCypher, gotParams = cypher, params
 				}
@@ -255,4 +255,63 @@ func TestResourceInvestigationSelectorCarriesUID(t *testing.T) {
 	if _, exposed := candidates[0].Map()["uid"]; exposed {
 		t.Fatalf("candidate map must keep its response shape; uid is an internal anchor key: %#v", candidates[0].Map())
 	}
+}
+
+func TestTraceResourceToCodeAnchorsContainerImageOnUIDAndFiltersScopedGrants(t *testing.T) {
+	t.Parallel()
+
+	var gotCypher string
+	var gotParams map[string]any
+	handler := &Handler{
+		Profile: querycontract.ProfileLocalAuthoritative,
+		Neo4j: graph.FakeGraphReaderWithSingle{
+			RunFn: func(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+				switch {
+				case strings.Contains(cypher, "AS label,"):
+					return []map[string]any{
+						{"label": "ContainerImage", "id": "oci:manifest:sha256:foreign", "uid": "oci:manifest:sha256:foreign", "name": "sha256:shared", "labels": []any{"ContainerImage"}},
+						{"label": "ContainerImage", "id": "oci:manifest:sha256:granted", "uid": "oci:manifest:sha256:granted", "name": "sha256:shared", "labels": []any{"ContainerImage"}},
+					}, nil
+				case strings.Contains(cypher, "MATCH (img:ContainerImage {uid: u})"):
+					return []map[string]any{
+						{"uid": "oci:manifest:sha256:foreign", "repo_id": "repo-b"},
+						{"uid": "oci:manifest:sha256:granted", "repo_id": "repo-a"},
+					}, nil
+				case strings.HasPrefix(cypher, "MATCH path ="):
+					gotCypher, gotParams = cypher, params
+					return []map[string]any{{
+						"repo_id":   "repo-a",
+						"repo_name": "svc-a",
+						"depth":     int64(1),
+						"ns": []any{
+							map[string]any{"properties": map[string]any{"id": "oci:manifest:sha256:granted", "uid": "oci:manifest:sha256:granted", "name": "sha256:shared"}, "labels": []any{"ContainerImage"}},
+							map[string]any{"properties": map[string]any{"id": "repo-a", "name": "svc-a"}, "labels": []any{"Repository"}},
+						},
+						"rels": []any{
+							map[string]any{"type": "BUILT_FROM", "properties": map[string]any{"confidence": 1.0, "reason": "oci_provenance"}},
+						},
+					}}, nil
+				default:
+					return nil, nil
+				}
+			},
+		},
+	}
+
+	a := tenantAAuth()
+	rec := postImpact(t, handler, traceRoute, `{"start":"sha256:shared","max_depth":4}`, &a)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (ungranted image filtered before ambiguity); body = %s", rec.Code, rec.Body.String())
+	}
+	if !strings.HasPrefix(gotCypher, "MATCH path = (start:ContainerImage {uid: $start_id})-[*1..4]->(repo:Repository)") {
+		t.Fatalf("traversal must anchor ContainerImage on uid unique index:\n%s", gotCypher)
+	}
+	if got := gotParams["start_id"]; got != "oci:manifest:sha256:granted" {
+		t.Fatalf("params[start_id] = %#v, want oci:manifest:sha256:granted", got)
+	}
+	data := testutil.DecodeImpactEnvelopeData(t, rec)
+	if got := traceRepoIDs(t, data); !slices.Equal(got, []string{"repo-a"}) {
+		t.Fatalf("repo ids = %v, want [repo-a]", got)
+	}
+	assertNoTenantB(t, rec.Body.String())
 }

@@ -16,5 +16,9 @@
 //
 // ResolvedImpactAnchor.Pattern renders a resolved anchor's single-label
 // start pattern and AnchorValue the value callers bind to its id parameter;
-// a CloudResource with a uid anchors on the uid unique constraint (#12428).
+// labels with a uid uniqueness constraint (CloudResource, ContainerImage,
+// TerraformStateResource, TerraformResource, TerraformModule, TerraformOutput,
+// KubernetesWorkload, DataAsset, DNSRecord) anchor on uid when present
+// (#12428, #12461). Anchor lookup unions seek only schema-indexed properties
+// per label (plus Repository.name) and bound each branch before UNION merge.
 package deployment
