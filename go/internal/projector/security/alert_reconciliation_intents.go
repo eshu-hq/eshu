@@ -136,9 +136,8 @@ func BuildSecurityAlertReconciliationReducerIntents(
 		return true
 	})
 
-	if len(buckets) <= 1 ||
-		(len(buckets) <= SecurityAlertReconciliationMaxRepositoriesPerPartition &&
-			totalAlerts <= SecurityAlertReconciliationMaxAlertsPerPartition) {
+	if len(buckets) <= SecurityAlertReconciliationMaxRepositoriesPerPartition &&
+		totalAlerts <= SecurityAlertReconciliationMaxAlertsPerPartition {
 		return []projectorintent.ReducerIntent{single}
 	}
 
@@ -207,8 +206,8 @@ func securityAlertEnvelopeRepositoryID(envelope facts.Envelope) string {
 	if len(envelope.Payload) == 0 {
 		return ""
 	}
-	raw, ok := envelope.Payload["repository_id"]
-	if !ok || raw == nil {
+	raw := envelope.Payload["repository_id"]
+	if raw == nil {
 		return ""
 	}
 	value := strings.TrimSpace(fmt.Sprint(raw))

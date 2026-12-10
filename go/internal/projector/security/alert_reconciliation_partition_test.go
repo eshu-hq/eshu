@@ -206,4 +206,144 @@ func TestBuildSecurityAlertReconciliationReducerIntentsKeepsSingleIntentForSingl
 			t.Fatalf("numeric repository_id %q was dropped from partition_repository_ids across %d partitions", "12345", len(intents))
 		}
 	})
+
+	t.Run("unscoped leading alert and nil repository_id do not stop scanning or drop scoped buckets", func(t *testing.T) {
+		t.Parallel()
+		const scopeID = "security-alert:github-org:example-org"
+		envelopes := []facts.Envelope{
+			{
+				FactID:   "alert-leading-unscoped",
+				FactKind: facts.SecurityAlertRepositoryAlertFactKind,
+				Payload:  map[string]any{"provider": "github_dependabot"},
+			},
+			{
+				FactID:   "alert-nil-repo",
+				FactKind: facts.SecurityAlertRepositoryAlertFactKind,
+				Payload:  map[string]any{"repository_id": nil},
+			},
+		}
+		for i := 0; i < SecurityAlertReconciliationMaxRepositoriesPerPartition+1; i++ {
+			envelopes = append(envelopes, facts.Envelope{
+				FactID:   fmt.Sprintf("alert-r-%02d", i),
+				FactKind: facts.SecurityAlertRepositoryAlertFactKind,
+				Payload:  map[string]any{"repository_id": fmt.Sprintf("repository:r_%02d", i)},
+			})
+		}
+		intents := BuildSecurityAlertReconciliationReducerIntents(scopeID, "gen-leading-unscoped", projectorintent.NewFactLookup(envelopes))
+		if len(intents) != 2 {
+			t.Fatalf("len(intents) = %d, want 2 (10 repos + 1 repo)", len(intents))
+		}
+		p0Repos, _ := intents[0].Payload["partition_repository_ids"].([]string)
+		p1Repos, _ := intents[1].Payload["partition_repository_ids"].([]string)
+		if len(p0Repos) != SecurityAlertReconciliationMaxRepositoriesPerPartition || len(p1Repos) != 1 {
+			t.Fatalf("partition repo counts = (%d, %d), want (%d, 1)", len(p0Repos), len(p1Repos), SecurityAlertReconciliationMaxRepositoriesPerPartition)
+		}
+	})
+
+	t.Run("exact partition threshold boundaries for repo count and alert count", func(t *testing.T) {
+		t.Parallel()
+		const scopeID = "security-alert:github-org:example-org"
+
+		// Exactly MaxRepositoriesPerPartition (10) repos with 1 alert each stays unpartitioned.
+		tenRepoEnvs := make([]facts.Envelope, 0, SecurityAlertReconciliationMaxRepositoriesPerPartition)
+		for i := 0; i < SecurityAlertReconciliationMaxRepositoriesPerPartition; i++ {
+			tenRepoEnvs = append(tenRepoEnvs, facts.Envelope{
+				FactID:   fmt.Sprintf("ten-r-%02d", i),
+				FactKind: facts.SecurityAlertRepositoryAlertFactKind,
+				Payload:  map[string]any{"repository_id": fmt.Sprintf("repository:r_%02d", i)},
+			})
+		}
+		if got := BuildSecurityAlertReconciliationReducerIntents(scopeID, "gen-10-repos", projectorintent.NewFactLookup(tenRepoEnvs)); len(got) != 1 {
+			t.Fatalf("10 repos len(intents) = %d, want 1", len(got))
+		}
+
+		// Exactly MaxAlertsPerPartition (250) alerts across 2 repos stays unpartitioned.
+		exact250 := make([]facts.Envelope, 0, SecurityAlertReconciliationMaxAlertsPerPartition)
+		for i := 0; i < SecurityAlertReconciliationMaxAlertsPerPartition; i++ {
+			repo := "repository:r_a"
+			if i >= 125 {
+				repo = "repository:r_b"
+			}
+			exact250 = append(exact250, facts.Envelope{
+				FactID:   fmt.Sprintf("a250-%03d", i),
+				FactKind: facts.SecurityAlertRepositoryAlertFactKind,
+				Payload:  map[string]any{"repository_id": repo},
+			})
+		}
+		if got := BuildSecurityAlertReconciliationReducerIntents(scopeID, "gen-250-alerts", projectorintent.NewFactLookup(exact250)); len(got) != 1 {
+			t.Fatalf("250 alerts across 2 repos len(intents) = %d, want 1", len(got))
+		}
+
+		// 3 repos with 125 + 125 + 1 = 251 alerts packs r_a+r_b (250) in partition 0 and r_c (1) in partition 1.
+		split251 := append(append([]facts.Envelope(nil), exact250...), facts.Envelope{
+			FactID:   "a251-c",
+			FactKind: facts.SecurityAlertRepositoryAlertFactKind,
+			Payload:  map[string]any{"repository_id": "repository:r_c"},
+		})
+		intents := BuildSecurityAlertReconciliationReducerIntents(scopeID, "gen-251-alerts", projectorintent.NewFactLookup(split251))
+		if len(intents) != 2 {
+			t.Fatalf("251 alerts across 3 repos len(intents) = %d, want 2", len(intents))
+		}
+		p0Count, _ := intents[0].Payload["partition_alert_count"].(int)
+		p1Count, _ := intents[1].Payload["partition_alert_count"].(int)
+		if p0Count != SecurityAlertReconciliationMaxAlertsPerPartition || p1Count != 1 {
+			t.Fatalf("partition alert counts = (%d, %d), want (%d, 1)", p0Count, p1Count, SecurityAlertReconciliationMaxAlertsPerPartition)
+		}
+	})
+
+	t.Run("oversized first repo does not emit empty partition and anchor fact tracks earliest input order", func(t *testing.T) {
+		t.Parallel()
+		const scopeID = "security-alert:github-org:example-org"
+
+		// Put r_b before r_a in input order; r_a is sorted first in partition 0,
+		// so r_b's earlier anchorOrder must win anchorFact when both share partition 0.
+		envelopes := make([]facts.Envelope, 0, SecurityAlertReconciliationMaxRepositoriesPerPartition+2)
+		envelopes = append(envelopes, facts.Envelope{
+			FactID:   "anchor-earliest-rb",
+			FactKind: facts.SecurityAlertRepositoryAlertFactKind,
+			Payload:  map[string]any{"repository_id": "repository:r_02"},
+		})
+		envelopes = append(envelopes, facts.Envelope{
+			FactID:   "anchor-later-ra",
+			FactKind: facts.SecurityAlertRepositoryAlertFactKind,
+			Payload:  map[string]any{"repository_id": "repository:r_01"},
+		})
+		for i := 3; i <= SecurityAlertReconciliationMaxRepositoriesPerPartition+1; i++ {
+			envelopes = append(envelopes, facts.Envelope{
+				FactID:   fmt.Sprintf("anchor-r-%02d", i),
+				FactKind: facts.SecurityAlertRepositoryAlertFactKind,
+				Payload:  map[string]any{"repository_id": fmt.Sprintf("repository:r_%02d", i)},
+			})
+		}
+		intents := BuildSecurityAlertReconciliationReducerIntents(scopeID, "gen-anchor-order", projectorintent.NewFactLookup(envelopes))
+		if len(intents) != 2 {
+			t.Fatalf("len(intents) = %d, want 2", len(intents))
+		}
+		if intents[0].FactID != "anchor-earliest-rb" {
+			t.Fatalf("partition 0 FactID = %q, want %q (earliest input order)", intents[0].FactID, "anchor-earliest-rb")
+		}
+
+		// Oversized repo (251 alerts) sorted first + 1-alert second repo yields 2 non-empty partitions.
+		oversized := make([]facts.Envelope, 0, SecurityAlertReconciliationMaxAlertsPerPartition+2)
+		for i := 0; i < SecurityAlertReconciliationMaxAlertsPerPartition+1; i++ {
+			oversized = append(oversized, facts.Envelope{
+				FactID:   fmt.Sprintf("big-a-%03d", i),
+				FactKind: facts.SecurityAlertRepositoryAlertFactKind,
+				Payload:  map[string]any{"repository_id": "repository:r_01"},
+			})
+		}
+		oversized = append(oversized, facts.Envelope{
+			FactID:   "small-b-0",
+			FactKind: facts.SecurityAlertRepositoryAlertFactKind,
+			Payload:  map[string]any{"repository_id": "repository:r_02"},
+		})
+		overIntents := BuildSecurityAlertReconciliationReducerIntents(scopeID, "gen-oversized-first", projectorintent.NewFactLookup(oversized))
+		if len(overIntents) != 2 {
+			t.Fatalf("oversized first repo len(intents) = %d, want 2", len(overIntents))
+		}
+		p0Repos, _ := overIntents[0].Payload["partition_repository_ids"].([]string)
+		if len(p0Repos) != 1 || p0Repos[0] != "repository:r_01" {
+			t.Fatalf("oversized partition 0 repos = %v, want [repository:r_01]", p0Repos)
+		}
+	})
 }
