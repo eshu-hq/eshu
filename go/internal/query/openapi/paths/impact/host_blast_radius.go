@@ -54,7 +54,7 @@ const HostBlastRadius = `
                       "required": ["status", "authoritative", "heuristic_tag_candidates", "terraform_hcl_handles", "deployment_pipelines"],
                       "description": "Section 5: authoritative workloads/Terraform state separated from heuristic_tag_candidates, enriched with owning_repo, effective_owner, terraform_hcl_handles, and deployment_pipelines.",
                       "properties": {
-                        "status": {"type": "string", "description": "Observation status for Section 5 (OBSERVED or NOT_OBSERVED)."},
+                        "status": {"type": "string", "description": "Observation status for Section 5 (observed or NOT_OBSERVED)."},
                         "authoritative": {"type": "object", "additionalProperties": true, "description": "Authoritative workload, repository, and Terraform state ownership links."},
                         "heuristic_tag_candidates": {"type": "array", "description": "Best-effort tag-derived candidate repository matches kept separate from authoritative links.", "items": {"type": "object", "additionalProperties": true, "description": "Candidate repository matched from host tags."}},
                         "owning_repo": {"type": "object", "additionalProperties": true, "description": "Primary owning Repository identity when resolved within caller scope."},
