@@ -237,7 +237,9 @@ func TestRelationshipGraphRowCypherFromAnchorScoped(t *testing.T) {
 func TestNeo4jEntityUIDAnchorLabelsIncludesCloudSecurityFinding(t *testing.T) {
 	t.Parallel()
 
-	if !slices.Contains(neo4jEntityUIDAnchorLabels, "CloudSecurityFinding") {
-		t.Fatalf("neo4jEntityUIDAnchorLabels missing CloudSecurityFinding")
+	for _, want := range []string{"CloudSecurityFinding", "ResourceVulnerabilityPosture", "TrustedAdvisorCheck"} {
+		if !slices.Contains(neo4jEntityUIDAnchorLabels, want) {
+			t.Fatalf("neo4jEntityUIDAnchorLabels missing %s", want)
+		}
 	}
 }

@@ -308,3 +308,47 @@ func TestRDSPostureLockedWriterRetractPassesThroughUnwrapped(t *testing.T) {
 		t.Fatalf("retract forwarded (%v,%q,%q), want ([scope-1],gen-1,reducer/rds-posture)", gotScopeIDs, gotGeneration, gotEvidence)
 	}
 }
+
+func TestLockOnlyGateWriteLockedRowsAcquiresLocksBeforeWriting(t *testing.T) {
+	t.Parallel()
+
+	beginner := &fakeChunkBeginner{}
+	store := &fakeLockOnlyStore{}
+	var order []string
+	gate := &LockOnlyGate{
+		database: beginner,
+		store:    &orderRecordingLockOnlyStore{inner: store, order: &order},
+	}
+
+	var gotRows []map[string]any
+	err := gate.WriteLockedRows(context.Background(), "guardduty_detector_archived", []map[string]any{{"uid": "det-1"}, {"uid": "det-2"}}, func(_ context.Context, chunk []map[string]any) error {
+		order = append(order, "write")
+		gotRows = append(gotRows, chunk...)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("WriteLockedRows error = %v", err)
+	}
+	if !reflect.DeepEqual(order, []string{"lock", "write"}) {
+		t.Fatalf("call order = %v, want [lock write]", order)
+	}
+	if len(gotRows) != 2 || gotRows[0]["uid"] != "det-1" || gotRows[1]["uid"] != "det-2" {
+		t.Fatalf("written rows = %+v, want [det-1 det-2]", gotRows)
+	}
+	emptyCalled := false
+	if err := gate.WriteLockedRows(context.Background(), "guardduty_detector_archived", nil, func(_ context.Context, chunk []map[string]any) error {
+		emptyCalled = true
+		if len(chunk) != 0 {
+			t.Fatalf("empty pass received %d rows, want 0", len(chunk))
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("WriteLockedRows(nil) error = %v", err)
+	}
+	if !emptyCalled {
+		t.Fatal("WriteLockedRows(nil) did not forward to write callback")
+	}
+	if beginner.calls() != 1 {
+		t.Fatalf("tx count = %d, want 1 (empty rows must not open a lock transaction)", beginner.calls())
+	}
+}

@@ -60,3 +60,16 @@ func TestSecurityFindingFactKindsReturnsCopy(t *testing.T) {
 		t.Fatalf("SecurityFindingFactKinds()[0] = %q, want %q", got, SecurityFindingFactKind)
 	}
 }
+
+func TestSecurityFindingFamilyDeclarationMarksAllKindsConsumed(t *testing.T) {
+	t.Parallel()
+
+	if len(SecurityFindingFamilyDeclaration.Kinds) != 4 {
+		t.Fatalf("len(SecurityFindingFamilyDeclaration.Kinds) = %d, want 4", len(SecurityFindingFamilyDeclaration.Kinds))
+	}
+	for _, kind := range SecurityFindingFamilyDeclaration.Kinds {
+		if kind.Disposition != "" {
+			t.Fatalf("kind %q has Disposition=%q, want empty (consumed by reducer)", kind.Kind, kind.Disposition)
+		}
+	}
+}
