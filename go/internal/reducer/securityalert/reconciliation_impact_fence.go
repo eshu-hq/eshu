@@ -25,13 +25,14 @@ import (
 //
 // Both domains are enqueued from the same scope generation, and the
 // reconciliation can only match an alert once its producer has written an
-// impact finding. The two share the default (scope, scope id) conflict key, but
-// that fence only holds while the producer is claimed or running: while the
-// producer is pending or retrying (a backoff, or a non-counting readiness wait
-// of its own) the reconciliation is claimable, runs, and used to spend one of
-// its counting attempts on a wait it could not avoid. Three such attempts made
-// the handler give up and write unmatched rows although impact evidence was
-// about to exist.
+// impact finding. Unpartitioned single-repo intents share the default
+// (scope, scope id) conflict key (#8827), while partitioned org-wide :part:
+// intents isolate onto their own conflict domain (#12475). In both cases the
+// reconciliation can claim while the producer is pending or retrying (a
+// backoff, or a non-counting readiness wait of its own) and used to spend one
+// of its counting attempts on a wait it could not avoid. Three such attempts
+// made the handler give up and write unmatched rows although impact evidence
+// was about to exist.
 //
 // Registered as a non-counting reducer retry class
 // (nonCountingReducerRetryFailureClasses in
@@ -47,8 +48,9 @@ const ImpactNotReadyFailureClass = "security_alert_reconciliation_impact_not_rea
 const (
 	// ImpactWaitDeferredInFlight means the impact work item of the same scope
 	// generation was pending, retrying, claimed, or running inside the bound:
-	// the reconciliation deferred with ImpactNotReadyFailureClass and wrote
-	// nothing. No attempt was spent.
+	// the reconciliation deferred with ImpactNotReadyFailureClass (after
+	// incrementally persisting any already-final sibling decisions on the same
+	// pass without committing waiting alerts). No attempt was spent.
 	ImpactWaitDeferredInFlight = "deferred_in_flight"
 	// ImpactWaitGaveUpUnmatched means the handler reached its own attempt cap
 	// with no impact work in flight and wrote its unmatched decisions anyway.

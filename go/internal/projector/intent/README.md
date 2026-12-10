@@ -14,7 +14,9 @@ family order, projection lifecycle, writes, retries, and telemetry.
 ## Exported surface
 
 - `ReducerIntent` carries one reducer queue work item.
-- `FactLookup` is the concrete, order-preserving index family builders read.
+- `FactLookup` is the concrete, order-preserving index family builders read
+  (`FirstOfKind`, `FirstOfKindMatching`, `FirstAcrossKinds`,
+  `FirstMatchingKindPredicate`, `ForEachOfKind`).
 - `NewFactLookup` constructs that index once for an immutable fact generation.
 - `SourceSystem` applies the shared source-ref-first, collector-fallback label
   rule without requiring a family to import root projector assembly.

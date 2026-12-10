@@ -5,6 +5,7 @@ package securityalert
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -15,7 +16,6 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -114,12 +114,14 @@ func (h SecurityAlertReconciliationHandler) Handle(ctx context.Context, intent r
 		return reducercontract.Result{}, fmt.Errorf("security alert reconciliation manifest consumption extractor is required")
 	}
 
+	passStart := h.now()
 	// On the cap attempt settlement is read before any evidence loads, so a
 	// finding that commits during the load is never claimed absent (#8956).
 	earlyImpactState, err := h.probeImpactProducerBeforeLoad(ctx, intent)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
+	loadStart := h.now()
 	envelopes, err := factload.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
@@ -127,50 +129,18 @@ func (h SecurityAlertReconciliationHandler) Handle(ctx context.Context, intent r
 		intent.GenerationID,
 		securityAlertReconciliationTriggerKinds(),
 	)
+	loadDur := h.now().Sub(loadStart)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load security alert facts: %w", err)
 	}
-	// Load active repository facts BEFORE loadActiveEvidence when trigger
-	// envelopes already carry provider alerts (#12420). Provider alerts carry
-	// provider-scoped repository_ids (e.g. security-alert:github:<org>/<repo>),
-	// while supply_chain_impact_finding_supports stores canonical
-	// repository:r_<hash> ids. Resolving matching canonical repository ids into
-	// filter.RepositoryIDs preserves the #12346 repository-arm-only SQL bound
-	// while ensuring the supports drain actually sees the repo's impact rows.
-	repositoriesLoaded := false
-	if len(ExtractProviderSecurityAlerts(envelopes)) > 0 {
-		repositories, repoErr := h.loadActiveSecurityAlertRepositoryFacts(ctx, envelopes)
-		if repoErr != nil {
-			return reducercontract.Result{}, fmt.Errorf("load active security alert repository facts: %w", repoErr)
-		}
-		envelopes = append(envelopes, repositories...)
-		repositoriesLoaded = true
-	}
-	active, err := h.loadActiveEvidence(ctx, securityAlertReconciliationFilter(envelopes))
-	if err != nil {
-		return reducercontract.Result{}, fmt.Errorf("load active security alert reconciliation evidence: %w", err)
-	}
-	envelopes = append(envelopes, active...)
-	if !repositoriesLoaded {
-		repositories, repoErr := h.loadActiveSecurityAlertRepositoryFacts(ctx, envelopes)
-		if repoErr != nil {
-			return reducercontract.Result{}, fmt.Errorf("load active security alert repository facts: %w", repoErr)
-		}
-		envelopes = append(envelopes, repositories...)
-	}
-	manifestDependencies, err := h.loadActiveSecurityAlertManifestDependencyFacts(ctx, envelopes)
-	if err != nil {
-		return reducercontract.Result{}, fmt.Errorf("load active security alert manifest dependency facts: %w", err)
-	}
-	envelopes = append(envelopes, manifestDependencies...)
-	envelopes = dedupeSecurityAlertReconciliationEnvelopes(envelopes)
 
-	decisions, quarantined, err := BuildSecurityAlertReconciliationsWithQuarantine(envelopes, h.ExtractManifestConsumptions)
+	partition := parseSecurityAlertPartitionSpec(intent.Payload)
+	envelopes = filterEnvelopesForPartition(envelopes, partition)
+
+	decisions, quarantined, batchCount, alertsLoaded, extraLoadDur, matchDur, err := h.evaluateEnvelopes(ctx, envelopes, partition.active)
+	loadDur += extraLoadDur
 	if err != nil {
-		// A non-decode error (a fatal condition factdecode.PartitionDecodeFailures did NOT
-		// quarantine, such as an unsupported schema major) fails the whole intent
-		// so the durable queue triages it correctly.
-		return reducercontract.Result{}, fmt.Errorf("build security alert reconciliations: %w", err)
+		return reducercontract.Result{}, err
 	}
 	// Per-fact isolation: a malformed security_alert.repository_alert fact (one
 	// missing its required repository_id identity anchor) is quarantined as a
@@ -179,8 +149,54 @@ func (h SecurityAlertReconciliationHandler) Handle(ctx context.Context, intent r
 	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSecurityAlertReconciliation, intent.ScopeID, intent.GenerationID, quarantined)
 	impactWait, err := h.resolveImpactWait(ctx, intent, decisions, earlyImpactState)
 	if err != nil {
+		if !isSecurityAlertImpactWaitDeferral(err) {
+			return reducercontract.Result{}, err
+		}
+		// Incremental readback (#12475): when an org-wide pass carries already-final
+		// decisions (matched, dismissed, fixed, stale, provider_only, unsupported,
+		// ambiguous) alongside decisions waiting on a backlogged supply_chain_impact
+		// item, persist the ready decisions before deferring so reducer_readback
+		// flips available instead of starving at zero facts across 30-minute cycles.
+		readyDecisions, waitingCount := splitReadyDecisions(decisions)
+		var writeDur time.Duration
+		written := 0
+		outcome := "deferred"
+		if len(readyDecisions) > 0 {
+			writeStart := h.now()
+			writeResult, writeErr := h.Writer.WriteSecurityAlertReconciliations(ctx, SecurityAlertReconciliationWrite{
+				IntentID:     intent.IntentID,
+				ScopeID:      intent.ScopeID,
+				GenerationID: intent.GenerationID,
+				SourceSystem: intent.SourceSystem,
+				Cause:        intent.Cause,
+				Decisions:    readyDecisions,
+			})
+			writeDur = h.now().Sub(writeStart)
+			if writeErr != nil {
+				return reducercontract.Result{}, errors.Join(fmt.Errorf("write ready security alert reconciliations: %w", writeErr), err)
+			}
+			written = writeResult.FactsWritten
+			if written == 0 {
+				written = len(readyDecisions)
+			}
+			outcome = "partial_write_deferred"
+		}
+		h.logReconciliationProgress(ctx, intent, reconciliationPassTelemetry{
+			partition:        partition,
+			batches:          batchCount,
+			alertsLoaded:     alertsLoaded,
+			alertsAdmitted:   len(decisions),
+			decisionsWritten: written,
+			waitingImpact:    waitingCount,
+			loadDuration:     loadDur,
+			matchDuration:    matchDur,
+			writeDuration:    writeDur,
+			totalDuration:    h.now().Sub(passStart),
+			outcome:          outcome,
+		})
 		return reducercontract.Result{}, err
 	}
+	writeStart := h.now()
 	writeResult, err := h.Writer.WriteSecurityAlertReconciliations(ctx, SecurityAlertReconciliationWrite{
 		IntentID:     intent.IntentID,
 		ScopeID:      intent.ScopeID,
@@ -192,9 +208,27 @@ func (h SecurityAlertReconciliationHandler) Handle(ctx context.Context, intent r
 		// genuine no-match and its rows keep the pre-#8956 payload.
 		ImpactWaitOutcome: impactWait.giveUp,
 	})
+	writeDur := h.now().Sub(writeStart)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("write security alert reconciliations: %w", err)
 	}
+	written := writeResult.FactsWritten
+	if written == 0 {
+		written = len(decisions)
+	}
+	passStats := reconciliationPassTelemetry{
+		partition:        partition,
+		batches:          batchCount,
+		alertsLoaded:     alertsLoaded,
+		alertsAdmitted:   len(decisions),
+		decisionsWritten: written,
+		loadDuration:     loadDur,
+		matchDuration:    matchDur,
+		writeDuration:    writeDur,
+		totalDuration:    h.now().Sub(passStart),
+		outcome:          "succeeded",
+	}
+	h.logReconciliationProgress(ctx, intent, passStats)
 
 	return reducercontract.Result{
 		IntentID: intent.IntentID,
@@ -203,8 +237,103 @@ func (h SecurityAlertReconciliationHandler) Handle(ctx context.Context, intent r
 		EvidenceSummary: securityAlertReconciliationSummary(decisions, writeResult.CanonicalWrites) +
 			impactWait.summarySuffix(),
 		CanonicalWrites: writeResult.CanonicalWrites,
-		SubSignals:      impactWait.subSignals(factdecode.InputInvalidSubSignals(inputInvalidCount)),
+		SubDurations:    passStats.subDurations(),
+		SubSignals:      passStats.subSignals(impactWait.subSignals(factdecode.InputInvalidSubSignals(inputInvalidCount))),
 	}, nil
+}
+
+func (h SecurityAlertReconciliationHandler) evaluateEnvelopes(
+	ctx context.Context,
+	envelopes []facts.Envelope,
+	partitioned bool,
+) ([]SecurityAlertReconciliationDecision, []factdecode.QuarantinedFact, int, int, time.Duration, time.Duration, error) {
+	var (
+		loadDur  time.Duration
+		matchDur time.Duration
+	)
+	triggerAlerts := ExtractProviderSecurityAlerts(envelopes)
+	if len(triggerAlerts) == 0 {
+		loadStart := h.now()
+		active, err := h.loadActiveEvidence(ctx, securityAlertReconciliationFilter(envelopes))
+		if err != nil {
+			return nil, nil, 1, 0, h.now().Sub(loadStart), 0, fmt.Errorf("load active security alert reconciliation evidence: %w", err)
+		}
+		envelopes = append(envelopes, active...)
+		repositories, repoErr := h.loadActiveSecurityAlertRepositoryFacts(ctx, envelopes)
+		if repoErr != nil {
+			return nil, nil, 1, 0, h.now().Sub(loadStart), 0, fmt.Errorf("load active security alert repository facts: %w", repoErr)
+		}
+		envelopes = append(envelopes, repositories...)
+		manifestDependencies, err := h.loadActiveSecurityAlertManifestDependencyFacts(ctx, envelopes)
+		if err != nil {
+			return nil, nil, 1, 0, h.now().Sub(loadStart), 0, fmt.Errorf("load active security alert manifest dependency facts: %w", err)
+		}
+		envelopes = append(envelopes, manifestDependencies...)
+		envelopes = dedupeSecurityAlertReconciliationEnvelopes(envelopes)
+		loadDur = h.now().Sub(loadStart)
+
+		matchStart := h.now()
+		decisions, quarantined, err := BuildSecurityAlertReconciliationsWithQuarantine(envelopes, h.ExtractManifestConsumptions)
+		matchDur = h.now().Sub(matchStart)
+		if err != nil {
+			return nil, nil, 1, 0, loadDur, matchDur, fmt.Errorf("build security alert reconciliations: %w", err)
+		}
+		return decisions, quarantined, 1, len(decisions) + len(quarantined), loadDur, matchDur, nil
+	}
+
+	// Load active repository facts ONCE before per-batch active-evidence loads
+	// (#12420, #12475). Provider alerts carry provider-scoped repository_ids
+	// while supply_chain_impact_finding_supports stores canonical repository ids.
+	repoLoadStart := h.now()
+	repositories, repoErr := h.loadActiveSecurityAlertRepositoryFacts(ctx, envelopes)
+	loadDur += h.now().Sub(repoLoadStart)
+	if repoErr != nil {
+		return nil, nil, 0, len(triggerAlerts), loadDur, 0, fmt.Errorf("load active security alert repository facts: %w", repoErr)
+	}
+	repoIndex := newSecurityAlertActiveRepoIndex(repositories)
+
+	batches := splitTriggerEnvelopesIntoBatches(envelopes)
+	stripForeignAlerts := partitioned || len(batches) > 1
+	allDecisions := make([]SecurityAlertReconciliationDecision, 0, len(triggerAlerts))
+	var allQuarantined []factdecode.QuarantinedFact
+
+	for _, batchEnvelopes := range batches {
+		batchLoadStart := h.now()
+		filter := securityAlertReconciliationFilterWithRepoIndex(batchEnvelopes, repoIndex)
+		active, err := h.loadActiveEvidence(ctx, filter)
+		if err != nil {
+			return nil, nil, len(batches), len(triggerAlerts), loadDur + h.now().Sub(batchLoadStart), matchDur,
+				fmt.Errorf("load active security alert reconciliation evidence: %w", err)
+		}
+		if stripForeignAlerts {
+			active = stripActiveSecurityAlerts(active)
+		}
+		combined := make([]facts.Envelope, 0, len(batchEnvelopes)+len(active)+len(repositories))
+		combined = append(combined, batchEnvelopes...)
+		combined = append(combined, active...)
+		combined = append(combined, repositories...)
+		manifestDependencies, err := h.loadActiveSecurityAlertManifestDependencyFacts(ctx, combined)
+		if err != nil {
+			return nil, nil, len(batches), len(triggerAlerts), loadDur + h.now().Sub(batchLoadStart), matchDur,
+				fmt.Errorf("load active security alert manifest dependency facts: %w", err)
+		}
+		combined = append(combined, manifestDependencies...)
+		combined = dedupeSecurityAlertReconciliationEnvelopes(combined)
+		loadDur += h.now().Sub(batchLoadStart)
+
+		matchStart := h.now()
+		decisions, quarantined, err := BuildSecurityAlertReconciliationsWithQuarantine(combined, h.ExtractManifestConsumptions)
+		matchDur += h.now().Sub(matchStart)
+		if err != nil {
+			return nil, nil, len(batches), len(triggerAlerts), loadDur, matchDur, fmt.Errorf("build security alert reconciliations: %w", err)
+		}
+		allDecisions = append(allDecisions, decisions...)
+		allQuarantined = append(allQuarantined, quarantined...)
+	}
+	if len(batches) > 1 {
+		sortSecurityAlertReconciliationDecisions(allDecisions)
+	}
+	return allDecisions, allQuarantined, len(batches), len(triggerAlerts) + len(allQuarantined), loadDur, matchDur, nil
 }
 
 func securityAlertReconciliationTriggerKinds() []string {
@@ -271,128 +400,13 @@ func (h SecurityAlertReconciliationHandler) loadActiveSecurityAlertManifestDepen
 	return dependencies, nil
 }
 
-func securityAlertReconciliationFilter(envelopes []facts.Envelope) SecurityAlertReconciliationFactFilter {
-	var repositoryIDs, packageIDs, cveIDs, ghsaIDs []string
-	activeRepos := extractActiveSecurityAlertRepositories(envelopes)
-	alerts := ExtractProviderSecurityAlerts(envelopes)
-	for _, alert := range alerts {
-		for _, repo := range activeRepos {
-			if SecurityAlertRepositoryScopeMatches(alert, repo) {
-				repositoryIDs = append(repositoryIDs, repo.RepositoryID)
-			}
-		}
+func isSecurityAlertImpactWaitDeferral(err error) bool {
+	var inFlight impactInFlightError
+	if errors.As(err, &inFlight) {
+		return true
 	}
-	for _, envelope := range envelopes {
-		switch envelope.FactKind {
-		case facts.SecurityAlertRepositoryAlertFactKind:
-			repositoryIDs = append(repositoryIDs, payloadcore.PayloadStr(envelope.Payload, "repository_id"))
-			rawPkg := payloadcore.PayloadStr(envelope.Payload, "package_id")
-			packageIDs = append(packageIDs, rawPkg, canonicalSecurityAlertPackageID(rawPkg))
-			cveIDs = append(cveIDs, payloadcore.PayloadStrings(envelope.Payload, "cve_id", "cve_ids")...)
-			ghsaIDs = append(ghsaIDs, payloadcore.PayloadStrings(envelope.Payload, "ghsa_id", "ghsa_ids")...)
-		case chain.PackageRegistryPackageFactKind:
-			rawPkg := payloadcore.FirstNonBlank(
-				payloadcore.PayloadStr(envelope.Payload, "package_id"),
-				envelope.ScopeID,
-			)
-			packageIDs = append(packageIDs, rawPkg, canonicalSecurityAlertPackageID(rawPkg))
-		}
-	}
-	return SecurityAlertReconciliationFactFilter{
-		RepositoryIDs: payloadcore.UniqueSortedStrings(repositoryIDs),
-		PackageIDs:    payloadcore.UniqueSortedStrings(packageIDs),
-		CVEIDs:        payloadcore.UniqueSortedStrings(cveIDs),
-		GHSAIDs:       payloadcore.UniqueSortedStrings(ghsaIDs),
-	}
-}
-
-func extractActiveSecurityAlertRepositories(envelopes []facts.Envelope) []SecurityAlertConsumption {
-	var repos []SecurityAlertConsumption
-	for _, envelope := range envelopes {
-		if envelope.FactKind != factload.FactKindRepository || envelope.IsTombstone {
-			continue
-		}
-		repoID := payloadcore.FirstNonBlank(
-			payloadcore.PayloadStr(envelope.Payload, "graph_id"),
-			payloadcore.PayloadStr(envelope.Payload, "repo_id"),
-			payloadcore.PayloadStr(envelope.Payload, "repository_id"),
-			payloadcore.RepositoryIDFromReducerScope(envelope.ScopeID),
-		)
-		if repoID == "" {
-			continue
-		}
-		seenNames := make(map[string]struct{}, 4)
-		for _, field := range []string{"name", "repo_slug", "repo_name", "full_name"} {
-			candidate := strings.TrimSpace(payloadcore.PayloadStr(envelope.Payload, field))
-			if candidate == "" {
-				continue
-			}
-			key := strings.ToLower(candidate)
-			if _, ok := seenNames[key]; ok {
-				continue
-			}
-			seenNames[key] = struct{}{}
-			repos = append(repos, SecurityAlertConsumption{
-				RepositoryID:   repoID,
-				RepositoryName: candidate,
-			})
-		}
-		if len(seenNames) == 0 {
-			repos = append(repos, SecurityAlertConsumption{
-				RepositoryID: repoID,
-			})
-		}
-	}
-	return repos
-}
-
-func securityAlertManifestDependencyFilter(envelopes []facts.Envelope) ([]string, []string) {
-	alerts := ExtractProviderSecurityAlerts(envelopes)
-	if len(alerts) == 0 {
-		return nil, nil
-	}
-	var ecosystems []string
-	var packageNames []string
-	for _, alert := range alerts {
-		ecosystems = append(ecosystems, alert.Ecosystem)
-		packageNames = append(packageNames, SecurityAlertPackageNameCandidates(alert)...)
-	}
-	return payloadcore.UniqueSortedStrings(ecosystems), payloadcore.UniqueSortedStrings(packageNames)
-}
-
-func dedupeSecurityAlertReconciliationEnvelopes(envelopes []facts.Envelope) []facts.Envelope {
-	if len(envelopes) < 2 {
-		return envelopes
-	}
-	seen := make(map[string]struct{}, len(envelopes))
-	out := make([]facts.Envelope, 0, len(envelopes))
-	for _, envelope := range envelopes {
-		key := strings.TrimSpace(envelope.FactID)
-		if key == "" {
-			key = strings.Join([]string{
-				envelope.ScopeID,
-				envelope.GenerationID,
-				envelope.FactKind,
-			}, "\x00")
-		}
-		if _, ok := seen[key]; ok {
-			continue
-		}
-		seen[key] = struct{}{}
-		out = append(out, envelope)
-	}
-	return out
-}
-
-// shouldDeferSecurityAlertReconciliationForPendingImpact reports whether the
-// counting wait still applies: a decision waits on impact evidence and the
-// handler has not reached its attempt cap.
-func shouldDeferSecurityAlertReconciliationForPendingImpact(
-	intent reducercontract.Intent,
-	decisions []SecurityAlertReconciliationDecision,
-) bool {
-	return intent.AttemptCount < pendingImpactSecurityAlertReconciliationMaxAttempts &&
-		hasPendingImpactDecision(intent, decisions)
+	var retryable retryableSecurityAlertReconciliationEvidenceError
+	return errors.As(err, &retryable)
 }
 
 func impactProducingSecurityAlertReconciliation(intent reducercontract.Intent) bool {
@@ -465,18 +479,4 @@ func securityAlertReconciliationSummary(
 		counts[SecurityAlertReconciliationProviderOnly],
 		canonicalWrites,
 	)
-}
-
-// securityAlertHasPackageSourceRepositoryFact declares locally rather than
-// importing the reducer root's hasPackageSourceRepositoryFact
-// (package_source_correlation_handler.go): a short envelope-kind scan
-// shared with the package-source-correlation family, which has not moved out
-// of root yet (issue #6061).
-func securityAlertHasPackageSourceRepositoryFact(envelopes []facts.Envelope) bool {
-	for _, envelope := range envelopes {
-		if envelope.FactKind == factload.FactKindRepository {
-			return true
-		}
-	}
-	return false
 }
