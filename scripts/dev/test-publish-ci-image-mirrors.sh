@@ -122,4 +122,7 @@ before_copies="$(rg -c '^cp --no-clobber ' "${CRANE_CALLS}")"
 bash "${publisher}" verify-public > "${scratch}/out"
 [[ "$(rg -c '^cp --no-clobber ' "${CRANE_CALLS}")" == "${before_copies}" ]] || fail 'verification wrote a destination'
 
+# The stub's own contract runs here so the mirror jobs' safety step covers it.
+bash "${repo_root}/scripts/dev/test-ci-image-mirror-crane-stub.sh" || fail 'crane stub contract failed'
+
 printf 'PASS: publisher rejects unsafe contexts, validates sources and destinations, and verifies without writing\n'
