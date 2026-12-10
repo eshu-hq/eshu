@@ -72,6 +72,7 @@ workflows:
   - go/internal/query/security/collector_readiness.go
   - go/internal/query/state_resource_browse_live_test.go
   - go/internal/query/summary_owning_repo.go
+  - go/internal/query/summary_stamp_contention_live_test.go
   - go/internal/query/summary_stamped.go
   - go/internal/query/summary_stamped_live_test.go
   - go/internal/query/supply/chain/impact/findings.go

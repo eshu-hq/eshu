@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -116,6 +117,12 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, uid, string(rowJSON))
 
 	backfiller := ownerstore.CloudResourceStampBackfiller{DB: database}
 	ownerStore := ownerstore.NewGraphNodeOwnerStore()
+	// Run every lane from one start barrier, and count the winner changes
+	// that actually landed, so a pass that never interleaved a pass with a
+	// swap cannot masquerade as contention proof.
+	start := make(chan struct{})
+	var swapsOwned, swapsLost atomic.Int64
+	var passesStamped atomic.Int64
 	var writers sync.WaitGroup
 	errs := make(chan error, 8)
 	report := func(err error) {
@@ -132,11 +139,14 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, uid, string(rowJSON))
 	writers.Add(1)
 	go func() {
 		defer writers.Done()
+		<-start
 		for i := 0; i < 6; i++ {
-			if _, err := backfiller.Run(ctx); err != nil {
+			result, err := backfiller.Run(ctx)
+			if err != nil {
 				report(fmt.Errorf("backfill pass %d: %w", i, err))
 				return
 			}
+			passesStamped.Add(result.RowsStamped)
 		}
 	}()
 	// Winner swaps on one shared uid through the production order-key
@@ -146,6 +156,7 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, uid, string(rowJSON))
 	writers.Add(1)
 	go func() {
 		defer writers.Done()
+		<-start
 		for r := 1; r < swapRounds; r++ {
 			row := map[string]any{
 				"uid": "u-swap", "resource_type": "aws_s3_bucket", "collector_kind": "aws",
@@ -170,7 +181,8 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, uid, string(rowJSON))
 				report(fmt.Errorf("swap %d begin: %w", r, err))
 				return
 			}
-			if _, _, err := ownerStore.ResolveOwnedUIDs(ctx, tx, []ownerstore.GraphNodeOwnerEntry{entry}, time.Now().UTC()); err != nil {
+			owned, lost, err := ownerStore.ResolveOwnedUIDs(ctx, tx, []ownerstore.GraphNodeOwnerEntry{entry}, time.Now().UTC())
+			if err != nil {
 				_ = tx.Rollback()
 				report(fmt.Errorf("swap %d resolve: %w", r, err))
 				return
@@ -179,6 +191,8 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, uid, string(rowJSON))
 				report(fmt.Errorf("swap %d commit: %w", r, err))
 				return
 			}
+			swapsOwned.Add(int64(len(owned)))
+			swapsLost.Add(int64(lost))
 		}
 	}()
 	// Fresh unstamped inserts behind the cursor (u-behind-* sorts before
@@ -194,6 +208,7 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, uid, string(rowJSON))
 		writers.Add(1)
 		go func() {
 			defer writers.Done()
+			<-start
 			for i := 0; i < lane.count; i++ {
 				uid := fmt.Sprintf("%s-%02d", lane.prefix, i)
 				if err := insertFact(ctx, "f-"+uid, false); err != nil {
@@ -207,10 +222,24 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, uid, string(rowJSON))
 			}
 		}()
 	}
+	close(start)
 	writers.Wait()
 	close(errs)
 	for err := range errs {
 		t.Fatalf("concurrent writer: %v", err)
+	}
+	// Every swap must have really changed the winner during the barrier
+	// window, and the looping passes must have stamped rows in that same
+	// window; otherwise the lanes never contended and the assertions
+	// below would be vacuous.
+	if got := swapsOwned.Load(); got != swapRounds-1 {
+		t.Fatalf("winner swaps owned = %d lost = %d, want %d owned and 0 lost", got, swapsLost.Load(), swapRounds-1)
+	}
+	if got := swapsLost.Load(); got != 0 {
+		t.Fatalf("winner swaps lost = %d, want 0 (order keys strictly increase)", got)
+	}
+	if got := passesStamped.Load(); got == 0 {
+		t.Fatal("looping backfill passes stamped 0 rows during the contention window")
 	}
 
 	// One final repair pass, the same pass the periodic cadence runs.
@@ -226,7 +255,7 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, uid, string(rowJSON))
 	// than the one its winning_row names.
 	var incoherent, unstamped int
 	if err := db.QueryRowContext(ctx, `
-SELECT count(*) FILTER (WHERE NOT coherent), count(*) FILTER (WHERE unstamped)
+SELECT count(*) FILTER (WHERE coherent IS NOT TRUE), count(*) FILTER (WHERE unstamped)
 FROM (
   SELECT
     owner.winning_row->>'generation_id' IS NULL AS unstamped,

@@ -40,11 +40,15 @@ func (r *StampBackfillRunner) now() time.Time {
 	return clock.System().Now()
 }
 
-// Run blocks until the backfill records its marker or ctx ends. It returns
-// nil on both: the marker is recorded once per install, and a cancelled
-// context is a clean shutdown. A failure the StampBackfiller does not retry
-// itself is returned, which stops the reducer: RunBackground only returns
-// the context error.
+// Run blocks for the life of ctx: the production StampBackfiller records
+// the marker on its first successful pass and then repeats marker-present
+// repair passes on its repair interval, returning only the context error.
+// Run converts that context error to nil, because a cancelled context is a
+// clean shutdown. A failure the StampBackfiller does not retry itself is
+// returned wrapped, which stops the reducer. The finished log below fires
+// only when a StampBackfiller implementation returns nil (the production
+// one does not), so steady state is observed through the per-pass backfill
+// and post-marker repair logs, not a runner finish line.
 func (r *StampBackfillRunner) Run(ctx context.Context) error {
 	if r == nil || r.Backfiller == nil {
 		return errors.New("cloud resource stamp backfill runner: backfiller is required")

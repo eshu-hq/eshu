@@ -149,8 +149,9 @@ type Service struct {
 
 	// CloudResourceStampBackfillRunner records the #12438 owner-stamp
 	// backfill marker so count_cloud_resources can use the stamped summary
-	// query. It returns once the marker exists. Nil disables it (summary
-	// reads stay on the legacy fact-join query).
+	// query, then keeps repairing post-marker unstamped rows on its repair
+	// interval for the process life. Nil disables it (summary reads stay on
+	// the legacy fact-join query).
 	CloudResourceStampBackfillRunner *cloudowner.StampBackfillRunner
 
 	// ConfigArtifactWalkerRunner repairs and backfills the stored

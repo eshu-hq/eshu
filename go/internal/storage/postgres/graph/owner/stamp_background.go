@@ -35,8 +35,9 @@ type StampBackfillBackgroundOptions struct {
 // ctx. The first successful pass records the completion marker; after that
 // the loop repeats on the repair interval, so a winning row written without
 // stamps (an old reducer replica during rollout, the graph seed, or a row
-// inserted behind the first pass's cursor) leaves the stamped summary for
-// at most one interval instead of until the next reducer boot. A failed
+// inserted behind the first pass's cursor) leaves the stamped summary only
+// until a later repair pass reaches it (the remainder of any in-flight pass
+// plus one interval) instead of until the next reducer boot. A failed
 // attempt (a transient Postgres error, a replica still applying migrations)
 // is logged and retried after a doubling backoff, so
 // count_cloud_resources does not stay on the legacy fact-join query until
