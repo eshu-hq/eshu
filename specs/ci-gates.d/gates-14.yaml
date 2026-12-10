@@ -159,7 +159,13 @@ gates:
     triggers:
       - "docker/console/**"
       - "go/cmd/console/**"
+      - "go/internal/buildinfo/**"
+      - "go/go.mod"
+      - "go/go.sum"
       - "apps/console/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".nvmrc"
       - ".github/workflows/docker-publish.yml"
       - "scripts/ci/select-docker-publish-lanes.sh"
       - "scripts/ci/test-docker-publish-extracted-steps.sh"

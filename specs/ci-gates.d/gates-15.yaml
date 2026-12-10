@@ -182,7 +182,13 @@ gates:
     triggers:
       - "docker/console/**"
       - "go/cmd/console/**"
+      - "go/internal/buildinfo/**"
+      - "go/go.mod"
+      - "go/go.sum"
       - "apps/console/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".nvmrc"
     ci:
       workflow: docker-publish.yml
       job: "build-and-push-console-image"

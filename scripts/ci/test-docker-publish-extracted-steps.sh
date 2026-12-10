@@ -187,9 +187,10 @@ rg -q '^satellites=true$' "${scratch}/output"
 rg -q '^mocks=true$' "${scratch}/output"
 rg -q '^console=true$' "${scratch}/output"
 git -C "${repo}" update-ref refs/remotes/origin/main "$(git -C "${repo}" rev-parse HEAD)"
-# Console SPA image: changes confined to docker/console, go/cmd/console, or
-# apps/console select only the console lane — never the 45-minute root image build.
-for console_path in docker/console/Dockerfile go/cmd/console/main.go apps/console/src/App.tsx; do
+# Console SPA image: changes confined to docker/console, go/cmd/console,
+# apps/console, or the root Node lockfile/version files select only the
+# console lane — never the 45-minute root image build.
+for console_path in docker/console/Dockerfile go/cmd/console/main.go apps/console/src/App.tsx package.json package-lock.json .nvmrc; do
   console_base="$(git -C "${repo}" rev-parse HEAD)"
   mkdir -p "${repo}/$(dirname "${console_path}")"
   printf '# console\n' >> "${repo}/${console_path}"
@@ -204,6 +205,18 @@ for console_path in docker/console/Dockerfile go/cmd/console/main.go apps/consol
   rg -q '^console=true$' "${scratch}/output"
   git -C "${repo}" update-ref refs/remotes/origin/main "$(git -C "${repo}" rev-parse HEAD)"
 done
+# Shared buildinfo package imported by go/cmd/console and root binaries must
+# select both image and console lanes.
+buildinfo_base="$(git -C "${repo}" rev-parse HEAD)"
+mkdir -p "${repo}/go/internal/buildinfo"
+printf 'package buildinfo\n' > "${repo}/go/internal/buildinfo/buildinfo.go"
+git -C "${repo}" add go/internal/buildinfo/buildinfo.go
+git -C "${repo}" commit -qm buildinfo-change
+run_selection pull_request "$(git -C "${repo}" rev-parse HEAD)" "${buildinfo_base}"
+rg -q '^image=true$' "${scratch}/output"
+rg -q '^console=true$' "${scratch}/output"
+rg -q '^mocks=false$' "${scratch}/output"
+git -C "${repo}" update-ref refs/remotes/origin/main "$(git -C "${repo}" rev-parse HEAD)"
 # #11889: a change confined to one mock's own package selects only the mocks
 # lane — the mock binaries never ship in the runtime image, so the image,
 # apkfloors, scannerpins, and satellites lanes stay off.
@@ -313,6 +326,9 @@ for nongo_path in specs/ci-images.v1.json go/go.mod go/go.sum; do
   git -C "${repo}" commit -qm "${nongo_path##*/}"
   run_selection pull_request "$(git -C "${repo}" rev-parse HEAD)" "${nongo_base}"
   rg -q '^scannerpins=true$' "${scratch}/output"
+  if [[ "${nongo_path}" == go/go.* ]]; then
+    rg -q '^console=true$' "${scratch}/output"
+  fi
 done
 builder_base="$(git -C "${repo}" rev-parse HEAD)"
 printf '# builder again\n' >> "${repo}/scripts/ci/build-reproducibility-image.sh"

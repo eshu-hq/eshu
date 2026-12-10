@@ -1,15 +1,37 @@
 # Allowlist-only build context for docker/console/Dockerfile.
 # Overrides root .dockerignore so apps/console/dist (including *.html and assets)
 # is included while excluding everything unrelated to the console image.
+# Each parent directory is re-included explicitly and its siblings excluded
+# before allowlisting the required child path.
 *
+!go/
+go/*
 !go/go.mod
 !go/go.sum
+!go/apilib/
+go/apilib/*
 !go/apilib/go.mod
+!go/cmd/
+go/cmd/*
 !go/cmd/console
 !go/cmd/console/**
+!go/internal/
+go/internal/*
 !go/internal/buildinfo
 !go/internal/buildinfo/**
+!sdk/
+sdk/*
+!sdk/go/
+sdk/go/*
+!sdk/go/collector/
+sdk/go/collector/*
 !sdk/go/collector/go.mod
+!sdk/go/factschema/
+sdk/go/factschema/*
 !sdk/go/factschema/go.mod
+!apps/
+apps/*
+!apps/console/
+apps/console/*
 !apps/console/dist
 !apps/console/dist/**

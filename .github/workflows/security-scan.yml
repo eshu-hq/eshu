@@ -152,8 +152,9 @@ jobs:
         with:
           sarif_file: trivy-fs.sarif
           category: trivy-fs
-  # #10074 scope decision, extended by #12080: this job scans the root
-  # image (ghcr.io/eshu-hq/eshu) and the three mock images
+  # #10074 scope decision, extended by #12080 and #12464: this job scans the
+  # root image (ghcr.io/eshu-hq/eshu), the console SPA image
+  # (ghcr.io/eshu-hq/eshu-console), and the three mock images
   # (ghcr.io/eshu-hq/eshu-mock-*), one matrix leg each, published by
   # docker-publish.yml with per-commit tags the resolver can follow from
   # the triggering Publish Image run. It does not scan every image this

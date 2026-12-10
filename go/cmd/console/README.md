@@ -14,8 +14,8 @@ packaged as `ghcr.io/eshu-hq/eshu-console` via `docker/console/Dockerfile`.
 - **Routes:**
   - `GET`/`HEAD /healthz` and `/readyz`: `200 OK` JSON (`{"status":"ok"}`) with
     `Cache-Control: no-store`.
-  - `/api`, `/api/*`, `/eshu-api`, `/eshu-api/*`: Always `404 Not Found` with
-    `Cache-Control: no-store` so misrouted API requests never fall back to
+  - For `GET`/`HEAD`, `/api`, `/api/*`, `/eshu-api`, `/eshu-api/*`: `404 Not Found`
+    with `Cache-Control: no-store` so misrouted API requests never fall back to
     `index.html`.
   - Existing files under `-dist`: Served directly with `http.ServeContent`.
     Hashed Vite assets under `/assets/` receive

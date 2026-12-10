@@ -143,18 +143,28 @@ while IFS= read -r path; do
       ;;
     # Scanner module files: a go.mod/go.sum bump is worth a pins
     # re-verification, so it runs the scannerpins lane as well as the image
-    # lane (which go/* below would otherwise select alone).
+    # and console lanes (both Go builds read go.mod/go.sum).
     # Stays above go/*, which matches the same paths first.
     go/go.mod|go/go.sum)
       if [[ "${merge_group_lane}" == false ]]; then
         image=true
       fi
       scannerpins=true
+      console=true
       ;;
-    # Console SPA image: changes confined to docker/console, go/cmd/console, or
-    # apps/console select only the console lane. Stays above go/* so a
-    # go/cmd/console change does not trigger the 45-minute root image build.
-    docker/console/**|go/cmd/console/**|apps/console/**)
+    # Shared Go buildinfo package: imported by both the root binaries and
+    # go/cmd/console, so edits must select both image and console lanes.
+    go/internal/buildinfo/**)
+      if [[ "${merge_group_lane}" == false ]]; then
+        image=true
+      fi
+      console=true
+      ;;
+    # Console SPA image: changes confined to docker/console, go/cmd/console,
+    # apps/console, or the root Node lockfile/version files select only the
+    # console lane. Stays above go/* so a go/cmd/console change does not
+    # trigger the 45-minute root image build.
+    docker/console/**|go/cmd/console/**|apps/console/**|package.json|package-lock.json|.nvmrc)
       console=true
       ;;
     # Mock counterparty images (#11889): a change confined to a mock's own
