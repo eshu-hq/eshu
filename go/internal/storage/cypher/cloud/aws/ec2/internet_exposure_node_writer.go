@@ -77,9 +77,11 @@ SET resource.ec2_internet_exposure_state = row.state,
     resource.ec2_internet_exposure_source_fact_id = row.source_fact_id
 ` + CanonicalExposureSynthesisCypher
 
-const retractEC2InternetExposureNodesCypher = `MATCH (resource:CloudResource)
-WHERE resource.ec2_internet_exposure_scope_id IN $scope_ids
-  AND resource.ec2_internet_exposure_evidence_source = $evidence_source
+const retractEC2InternetExposureNodesCypher = `MATCH (candidate:CloudResource)
+WHERE candidate.ec2_internet_exposure_scope_id IN $scope_ids
+  AND candidate.ec2_internet_exposure_evidence_source = $evidence_source
+WITH candidate.uid AS uid
+MATCH (resource:CloudResource {uid: uid})
 REMOVE resource.ec2_internet_exposure_state,
        resource.ec2_internet_exposed,
        resource.ec2_internet_exposure_reason,

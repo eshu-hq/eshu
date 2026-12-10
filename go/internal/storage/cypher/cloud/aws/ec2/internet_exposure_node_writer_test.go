@@ -171,13 +171,13 @@ func TestEC2InternetExposureNodeWriterRetractRemovesOnlyReducerOwnedProperties(t
 		t.Fatalf("len(calls) = %d, want 1", len(executor.calls))
 	}
 	cypher := executor.calls[0].Cypher
-	if !strings.Contains(cypher, "MATCH (resource:CloudResource)") {
-		t.Fatalf("retract must match CloudResource nodes:\n%s", cypher)
+	if !strings.Contains(cypher, "MATCH (candidate:CloudResource)") || !strings.Contains(cypher, "MATCH (resource:CloudResource {uid: uid})") {
+		t.Fatalf("retract must match CloudResource candidates and bind resource by uid:\n%s", cypher)
 	}
-	if !strings.Contains(cypher, "resource.ec2_internet_exposure_scope_id IN $scope_ids") {
+	if !strings.Contains(cypher, "candidate.ec2_internet_exposure_scope_id IN $scope_ids") {
 		t.Fatalf("retract must scope by reducer-owned scope property:\n%s", cypher)
 	}
-	if !strings.Contains(cypher, "resource.ec2_internet_exposure_evidence_source = $evidence_source") {
+	if !strings.Contains(cypher, "candidate.ec2_internet_exposure_evidence_source = $evidence_source") {
 		t.Fatalf("retract must scope by evidence_source:\n%s", cypher)
 	}
 	if !strings.Contains(cypher, "REMOVE resource.ec2_internet_exposure_state") {

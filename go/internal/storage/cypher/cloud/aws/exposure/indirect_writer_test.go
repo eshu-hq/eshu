@@ -201,8 +201,8 @@ func TestWriterNodePropertiesRequireExistenceConfirmationAndRemainDisjoint(t *te
 		t.Fatalf("node retract must REMOVE indirect_exposure_* sequentially without deleting nodes:\n%v", exec.execCalls)
 	}
 	nodeRetract := exec.execCalls[0]
-	if !strings.Contains(nodeRetract.Cypher, "coalesce(resource.indirect_exposure_generation_id, '') <> $generation_id") {
-		t.Fatalf("node retract must filter prior generations via coalesce(resource.indirect_exposure_generation_id, '') <> $generation_id:\n%s", nodeRetract.Cypher)
+	if !strings.Contains(nodeRetract.Cypher, "coalesce(candidate.indirect_exposure_generation_id, '') <> $generation_id") {
+		t.Fatalf("node retract must filter prior generations via coalesce(candidate.indirect_exposure_generation_id, '') <> $generation_id:\n%s", nodeRetract.Cypher)
 	}
 	if strings.Contains(nodeRetract.Cypher, "REMOVE resource.ec2_direct_exposure_tier") || strings.Contains(nodeRetract.Cypher, "REMOVE resource.ec2_direct_open_internet_ports") {
 		t.Fatalf("indirect node retract must never remove ec2_direct_* component properties:\n%s", nodeRetract.Cypher)

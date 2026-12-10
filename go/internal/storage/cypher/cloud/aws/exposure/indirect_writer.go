@@ -111,10 +111,12 @@ SET resource.indirectly_exposed = row.indirectly_exposed,
 // RetractIndirectExposureNodesCypher removes prior-generation indirect_exposure_*
 // component properties owned by scope_ids and evidence_source and re-synthesizes
 // canonical exposure_tier / open_internet_ports so surviving ec2_direct_* state is preserved.
-const RetractIndirectExposureNodesCypher = `MATCH (resource:CloudResource)
-WHERE resource.indirect_exposure_scope_id IN $scope_ids
-  AND resource.indirect_exposure_evidence_source = $evidence_source
-  AND coalesce(resource.indirect_exposure_generation_id, '') <> $generation_id
+const RetractIndirectExposureNodesCypher = `MATCH (candidate:CloudResource)
+WHERE candidate.indirect_exposure_scope_id IN $scope_ids
+  AND candidate.indirect_exposure_evidence_source = $evidence_source
+  AND coalesce(candidate.indirect_exposure_generation_id, '') <> $generation_id
+WITH candidate.uid AS uid
+MATCH (resource:CloudResource {uid: uid})
 REMOVE resource.indirectly_exposed,
        resource.indirect_exposure_state,
        resource.indirect_exposure_reason,
@@ -134,9 +136,11 @@ REMOVE resource.indirectly_exposed,
 // RetractScopeIndirectExposureNodesCypher removes all scoped indirect_exposure_*
 // component properties regardless of generation_id before rewriting a same-generation
 // recommit or completion wake, and re-synthesizes canonical exposure_tier / open_internet_ports.
-const RetractScopeIndirectExposureNodesCypher = `MATCH (resource:CloudResource)
-WHERE resource.indirect_exposure_scope_id IN $scope_ids
-  AND resource.indirect_exposure_evidence_source = $evidence_source
+const RetractScopeIndirectExposureNodesCypher = `MATCH (candidate:CloudResource)
+WHERE candidate.indirect_exposure_scope_id IN $scope_ids
+  AND candidate.indirect_exposure_evidence_source = $evidence_source
+WITH candidate.uid AS uid
+MATCH (resource:CloudResource {uid: uid})
 REMOVE resource.indirectly_exposed,
        resource.indirect_exposure_state,
        resource.indirect_exposure_reason,
