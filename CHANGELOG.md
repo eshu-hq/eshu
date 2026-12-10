@@ -100,6 +100,29 @@ recent shipped work grouped by feature area.
   exact 195 exported names (zero new exported names or signature changes) and
   `go/apilib v0.5.0`, and leaves admin/reader grant manifests unchanged.
 
+### coreserve re-pin to a785f747707b for v0.9.15
+
+- **coreserve re-pins the parent from `5bbb7e7a89bd` to `a785f747707b` (`v0.0.0-20261210013224-a785f747707b`) for `go/coreserve/v0.9.15`**
+  ([#12235](https://github.com/eshu-hq/eshu/issues/12235), [#12415](https://github.com/eshu-hq/eshu/issues/12415), [#12439](https://github.com/eshu-hq/eshu/issues/12439), [#12440](https://github.com/eshu-hq/eshu/pull/12440), [#12441](https://github.com/eshu-hq/eshu/pull/12441), [#12442](https://github.com/eshu-hq/eshu/pull/12442)).
+  The pin brings exact 500-migration lockstep with `main` (+2 over `v0.9.14`:
+  `474_observability_pagerduty_read_models.sql` adding
+  `observability_assets_current`, `pagerduty_entities_current`, and
+  `incidents_current` with `ON DELETE CASCADE` on `ingestion_scopes(scope_id)`,
+  and `475_backfill_repository_content_coverage_summaries.sql` idempotently
+  backfilling pre-existing repository coverage rollups; a database behind
+  `a785f747707b` probes `AdminMutationSchemaIncompatible`), batches container
+  image and SBOM attestation lookup legs with per-leg degradation and Postgres
+  `57014` `store_timeout` classification on
+  `GET /api/v0/security/cve/{cve_id}/correlation`, serves unscoped
+  `GET /api/v0/cloud/resources/summary` counts directly from Neo4j
+  `:CloudResource` nodes, collapses `GET /api/v0/security/posture` distinct
+  affected repository and package counts into single-pass `GROUPING SETS` over
+  winners, updates indirect `github.com/eshu-hq/eshu-sdk/factschema` to
+  `v0.1.0-rc.21`, and keeps the exact 195 exported names (zero new exported
+  names or signature changes), `go/apilib v0.5.0`, unchanged admin
+  (`repository_retirements` stays at 108 rows) and reader grant manifests, and
+  0 new third-party modules.
+
 ### coreserve re-pin to 5bbb7e7a89bd for v0.9.14
 
 - **coreserve re-pins the parent from `9759df51a618` to `5bbb7e7a89bd` (`v0.0.0-20261209170812-5bbb7e7a89bd`) for `go/coreserve/v0.9.14`**
