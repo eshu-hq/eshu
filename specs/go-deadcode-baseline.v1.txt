@@ -741,7 +741,6 @@ internal/collector/terraformstate/warnings.go:177:6: unreachable func: composite
 internal/collector/terraformstate/warnings.go:37:23: unreachable func: stateParser.addSourceWarnings
 internal/collector/terraformstate/warnings.go:55:23: unreachable func: stateParser.recordRedaction
 internal/collector/terraformstate/warnings.go:66:23: unreachable func: stateParser.emitWarning
-internal/component/activation_host_config.go:110:6: unreachable func: LoadActivationHostClaimMetadata
 internal/content/artifacts/name_scope.go:51:6: unreachable func: EvidenceKinds
 internal/content/artifacts/prefilter/set.go:62:15: unreachable func: Set.Len
 internal/content/artifacts/prefilter/set.go:66:15: unreachable func: Set.Gated

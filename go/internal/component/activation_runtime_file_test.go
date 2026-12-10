@@ -83,9 +83,6 @@ func TestActivationRuntimeFileConfigBlockShapes(t *testing.T) {
 			if err != nil {
 				t.Fatalf("LoadActivationRuntimeFile() error = %v, want nil", err)
 			}
-			if _, _, err := LoadActivationHostClaimMetadata(path); err != nil {
-				t.Fatalf("LoadActivationHostClaimMetadata() error = %v, want nil", err)
-			}
 			block, err := file.ConfigJSON()
 			if tc.wantErr {
 				if err == nil {

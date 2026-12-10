@@ -115,18 +115,6 @@ func (f ActivationRuntimeFile) ConfigJSON() (json.RawMessage, error) {
 	return encoded, nil
 }
 
-// LoadActivationHostClaimMetadata reads the optional host claim metadata from
-// an activation config file without exposing the config path in returned
-// errors. The file may contain other adapter-specific sections; this reader
-// ignores them.
-func LoadActivationHostClaimMetadata(path string) (ActivationHostClaimMetadata, bool, error) {
-	file, err := LoadActivationRuntimeFile(path)
-	if err != nil {
-		return ActivationHostClaimMetadata{}, false, err
-	}
-	return file.Host, file.HasHost, nil
-}
-
 // Normalized returns a copy with whitespace trimmed from all string fields.
 func (m ActivationHostClaimMetadata) Normalized() ActivationHostClaimMetadata {
 	return ActivationHostClaimMetadata{
