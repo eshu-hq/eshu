@@ -15,7 +15,7 @@ const (
 	// from a service-catalog manifest declaration.
 	EffectiveOwnerSourceServiceCatalog = "service_catalog"
 	// EffectiveOwnerSourceCodeowners labels an effective owner resolved from
-	// a repository's CODEOWNERS rules (last-match-wins).
+	// a repository's CODEOWNERS rules (catch-all precedence).
 	EffectiveOwnerSourceCodeowners = "codeowners"
 )
 
