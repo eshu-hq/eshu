@@ -51,7 +51,7 @@ func TestCloudResourceProvenanceCypherIsolatesExactAndDerivedTiers(t *testing.T)
 		"UNWIND $oci_uids AS target_oci_uid",
 		"<-[:APPLIED_AS]-(:TerraformStateResource)<-[:MATCHES_STATE]-(t:TerraformResource)",
 		"<-[:APPLIED_AS]-(:TerraformStateResource)<-[:TRACKS_STATE]-(b:TerraformBackend)",
-		"c.owning_repo_id IS NOT NULL AND c.owning_repo_id <> ''",
+		"WITH c WHERE coalesce(c.owning_repo_id, '') <> ''",
 		"MATCH (c)-[:RUNS_IMAGE|AWS_lambda_function_uses_image]->(:ContainerImage)-[:BUILT_FROM]->(r:Repository)",
 		"MATCH (c)-[rel:" + string(edgetype.DerivedOwnedBy) + "]->(r:Repository)",
 		"coalesce(rel.source_confidence, 'derived') = 'derived'",

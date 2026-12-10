@@ -174,7 +174,7 @@ func (h *Handler) executeBatch(
 			entityKeySet[sel] = struct{}{}
 		}
 		for _, res := range anchoredBySel[sel] {
-			if res.meta.Name != "" && !hasExactGraphOwner {
+			if !access.Scoped() && res.meta.Name != "" && !hasExactGraphOwner {
 				entityKeySet[res.meta.Name] = struct{}{}
 			}
 			if res.owningRepoID != "" && (!access.Scoped() || access.AllowsRepositoryID(res.owningRepoID)) {

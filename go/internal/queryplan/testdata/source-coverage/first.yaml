@@ -226,7 +226,7 @@ source_coverage:
       - {symbol: "loadBulkRepositorySelectorsFromGraph", count: 1, non_hot: {class: keyed_support, source_sha256: 0d3ef145b10e4f3a9ea4b979dd46a735ff7e721675d70c941209d90ed70fcd4c, key_bound: bounded_key_batch, max_keys: 100, max_results: 1000}}
   - file: ownership/handler.go
     calls:
-      - {symbol: "(*Handler).executeBatch", count: 2, non_hot: {class: keyed_support, source_sha256: 608366852450b331992c651a5d9014db03dfa4126f8b0ddd236b22a45209ca8c, key_bound: bounded_key_batch, max_keys: 100, max_results: 5000}}
+      - {symbol: "(*Handler).executeBatch", count: 2, non_hot: {class: keyed_support, source_sha256: f21758f1a97730b836421aca0bc76d9ac7e940957d5ca4a040efe4d299c30b8f, key_bound: bounded_key_batch, max_keys: 100, max_results: 5000}}
   - file: ownership/hydrate.go
     calls:
       - {symbol: "(*Handler).hydrateCodeowners", count: 1, non_hot: {class: keyed_support, source_sha256: 310a5ad85262c004278ca5bbc320c45d65bb956845f172e5b318e3fd3c69c2ad, key_bound: bounded_key_batch, max_keys: 100, max_results: 10001}}

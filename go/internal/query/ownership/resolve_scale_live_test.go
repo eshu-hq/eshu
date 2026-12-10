@@ -181,14 +181,18 @@ func TestOwnershipResolveLiveScaleAndProfile(t *testing.T) {
 	uidPrefix := "uid:" + runPrefix + ":"
 
 	cleanup := func() {
-		g.write(t, `MATCH (n:CloudResource) WHERE n.uid STARTS WITH $p DETACH DELETE n`, map[string]any{"p": uidPrefix})
-		g.write(t, `MATCH (n:OciRegistryRepository) WHERE n.uid STARTS WITH $p DETACH DELETE n`, map[string]any{"p": "oci-registry://" + runPrefix + "."})
-		g.write(t, `MATCH (n:TerraformStateResource) WHERE n.uid STARTS WITH $p DETACH DELETE n`, map[string]any{"p": uidPrefix})
-		g.write(t, `MATCH (n:TerraformResource) WHERE n.repo_id STARTS WITH $p DETACH DELETE n`, map[string]any{"p": repoPrefix})
-		g.write(t, `MATCH (n:TerraformBackend) WHERE n.uid STARTS WITH $p DETACH DELETE n`, map[string]any{"p": uidPrefix})
-		g.write(t, `MATCH (n:ContainerImage) WHERE n.uid STARTS WITH $p DETACH DELETE n`, map[string]any{"p": uidPrefix})
-		g.write(t, `MATCH (r:Repository) WHERE r.id STARTS WITH $p DETACH DELETE r`, map[string]any{"p": repoPrefix})
-		g.write(t, `MATCH (t:CodeownerTeam) WHERE t.ref STARTS WITH $p DETACH DELETE t`, map[string]any{"p": teamPrefix})
+		for _, q := range []struct{ c, p string }{
+			{`MATCH (n:CloudResource) WHERE n.uid STARTS WITH $p DETACH DELETE n`, uidPrefix},
+			{`MATCH (n:OciRegistryRepository) WHERE n.uid STARTS WITH $p DETACH DELETE n`, "oci-registry://" + runPrefix + "."},
+			{`MATCH (n:TerraformStateResource) WHERE n.uid STARTS WITH $p DETACH DELETE n`, uidPrefix},
+			{`MATCH (n:TerraformResource) WHERE n.repo_id STARTS WITH $p DETACH DELETE n`, repoPrefix},
+			{`MATCH (n:TerraformBackend) WHERE n.uid STARTS WITH $p DETACH DELETE n`, uidPrefix},
+			{`MATCH (n:ContainerImage) WHERE n.uid STARTS WITH $p DETACH DELETE n`, uidPrefix},
+			{`MATCH (r:Repository) WHERE r.id STARTS WITH $p DETACH DELETE r`, repoPrefix},
+			{`MATCH (t:CodeownerTeam) WHERE t.ref STARTS WITH $p DETACH DELETE t`, teamPrefix},
+		} {
+			g.write(t, q.c, map[string]any{"p": q.p})
+		}
 	}
 	cleanup()
 	t.Cleanup(cleanup)
@@ -314,13 +318,7 @@ CREATE (img)-[:BUILT_FROM]->(r)`, map[string]any{"rows": t3Rows})
 	g.write(t, fmt.Sprintf(`UNWIND $rows AS row
 MATCH (r:Repository {id: row.repo_id})
 CREATE (c:CloudResource {uid: row.uid, arn: row.arn, resource_id: row.name, name: row.name, resource_type: 'aws_ecr_repository'})
-CREATE (c)-[:%s {
-  scope_id: 'aws-live',
-  evidence_source: 'reducer/cloud-resource-ownership',
-  source_confidence: 'derived',
-  match_basis: 'workflow_ecr_build_push_target',
-  evidence_kinds: ['github_actions_workflow']
-}]->(r)`, string(edgetype.DerivedOwnedBy)), map[string]any{"rows": t6Rows})
+CREATE (c)-[:%s {scope_id: 'aws-live', evidence_source: 'reducer/cloud-resource-ownership', source_confidence: 'derived', match_basis: 'workflow_ecr_build_push_target', evidence_kinds: ['github_actions_workflow']}]->(r)`, string(edgetype.DerivedOwnedBy)), map[string]any{"rows": t6Rows})
 
 	// 80..84: Tier 6 DERIVED_OWNED_BY on OciRegistryRepository.
 	ociRows := make([]map[string]any, 0, 5)
@@ -334,13 +332,7 @@ CREATE (c)-[:%s {
 	g.write(t, fmt.Sprintf(`UNWIND $rows AS row
 MATCH (r:Repository {id: row.repo_id})
 CREATE (oci:OciRegistryRepository {uid: row.uid, name: row.name, repository_name: row.name})
-CREATE (oci)-[:%s {
-  scope_id: 'aws-live',
-  evidence_source: 'reducer/cloud-resource-ownership',
-  source_confidence: 'derived',
-  match_basis: 'oci_repo_exact_built_from',
-  evidence_kinds: ['container_image_built_from']
-}]->(r)`, string(edgetype.DerivedOwnedBy)), map[string]any{"rows": ociRows})
+CREATE (oci)-[:%s {scope_id: 'aws-live', evidence_source: 'reducer/cloud-resource-ownership', source_confidence: 'derived', match_basis: 'oci_repo_exact_built_from', evidence_kinds: ['container_image_built_from']}]->(r)`, string(edgetype.DerivedOwnedBy)), map[string]any{"rows": ociRows})
 
 	// 85..89: Tier 5 direct Repository selectors.
 	for i := 85; i < 90; i++ {
@@ -380,20 +372,30 @@ CREATE (t2)-[:MATCHES_STATE]->(s)`, map[string]any{"rows": ambRows})
 	g.write(t, `UNWIND $rows AS row
 CREATE (:CloudResource {uid: row.uid, arn: row.arn, resource_id: row.name, name: row.name, resource_type: 'aws_ecr_repository', owning_repo_id: row.repo_id})`, map[string]any{"rows": secretRows})
 
-	// Verify PROFILE plans for Leg 1, Leg 2, and Leg 4 (must use index seeks, zero NodeByLabelScan on CloudResource/OciRegistryRepository).
+	assertNoScan := func(leg string, ops []string) {
+		for _, op := range ops {
+			if strings.Contains(op, "NodeIndexScan") || strings.Contains(op, "NodeByLabelScan") || strings.Contains(op, "AllNodesScan") {
+				t.Fatalf("%s planned unindexed scan operator %q (ops=%v)", leg, op, ops)
+			}
+		}
+	}
+
+	// Verify PROFILE plans for Leg 1, Leg 2, and Leg 4 (must use index seeks, zero NodeIndexScan/NodeByLabelScan/AllNodesScan).
 	lookupKeys, _ := buildAnchorLookupKeys(selectors)
 	l1Cypher, l1Params := AnchorCloudResourcesCypher(lookupKeys, anchorBranchLimit, anchorTotalLimit)
 	l1Hits, l1Ops, l1Rows := g.profile(t, l1Cypher, l1Params)
-	for _, op := range l1Ops {
-		if strings.Contains(op, "NodeByLabelScan") || strings.Contains(op, "AllNodesScan") {
-			t.Fatalf("Leg 1 planned unindexed scan operator %q (ops=%v)", op, l1Ops)
-		}
-	}
+	assertNoScan("Leg 1", l1Ops)
 	t.Logf("PROFILE leg1_anchor rows=%d db_hits=%d ops=%v", l1Rows, l1Hits, l1Ops)
 
+	// Include representative Tier 1a, Tier 2, Tier 3, AND Tier 6 (DERIVED_OWNED_BY) CloudResource UIDs in Leg 2 PROFILE.
 	cloudUIDs := make([]string, 0, 80)
-	for i := 0; i < 25; i++ {
-		cloudUIDs = append(cloudUIDs, fmt.Sprintf("%st1-%02d", uidPrefix, i))
+	for _, spec := range []struct {
+		tag string
+		n   int
+	}{{"t1", 25}, {"t2", 20}, {"t3", 15}, {"t6", 20}} {
+		for i := 0; i < spec.n; i++ {
+			cloudUIDs = append(cloudUIDs, fmt.Sprintf("%s%s-%02d", uidPrefix, spec.tag, i))
+		}
 	}
 	ociUIDs := make([]string, 0, 5)
 	for i := 0; i < 5; i++ {
@@ -401,6 +403,7 @@ CREATE (:CloudResource {uid: row.uid, arn: row.arn, resource_id: row.name, name:
 	}
 	l2Cypher, l2Params := CloudResourceProvenanceCypher(cloudUIDs, ociUIDs, provenanceRowLimit)
 	l2Hits, l2Ops, l2Rows := g.profile(t, l2Cypher, l2Params)
+	assertNoScan("Leg 2", l2Ops)
 	t.Logf("PROFILE leg2_provenance rows=%d db_hits=%d ops=%v", l2Rows, l2Hits, l2Ops)
 
 	sampleRepoIDs := make([]string, 0, 90)
@@ -409,11 +412,7 @@ CREATE (:CloudResource {uid: row.uid, arn: row.arn, resource_id: row.name, name:
 	}
 	l4Cypher, l4Params := HydrateRepositoriesCodeownersCypher(sampleRepoIDs, codeownersHydrationEdgeCap+1)
 	l4Hits, l4Ops, l4Rows := g.profile(t, l4Cypher, l4Params)
-	for _, op := range l4Ops {
-		if strings.Contains(op, "NodeIndexScan") || strings.Contains(op, "NodeByLabelScan") || strings.Contains(op, "AllNodesScan") {
-			t.Fatalf("Leg 4 planned unindexed scan operator %q (ops=%v)", op, l4Ops)
-		}
-	}
+	assertNoScan("Leg 4", l4Ops)
 	t.Logf("PROFILE leg4_codeowners rows=%d db_hits=%d ops=%v", l4Rows, l4Hits, l4Ops)
 
 	// Measure Before (100 sequential single-resource HTTP resolve calls) vs After (1 batched 100-resource call).

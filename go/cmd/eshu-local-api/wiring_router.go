@@ -121,9 +121,11 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 	auditRead := newGovernanceAuditReadStore(reader, instruments, logger)
 	var containerImageIdentities query.ContainerImageIdentityStore
 	var sbomAttachments query.SBOMAttestationAttachmentStore
+	var ownershipCorrelations query.ServiceCatalogCorrelationStore
 	if reader != nil {
 		containerImageIdentities = query.NewPostgresContainerImageIdentityStoreWithReadStore(reader)
 		sbomAttachments = query.NewPostgresSBOMAttestationAttachmentStoreWithReadStore(reader)
+		ownershipCorrelations = service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(reader)
 	}
 	// The declared manifest dependency store backs both the paged read route
 	// and the bounded manifest_dependencies section of the repository context
@@ -301,7 +303,7 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 		Ownership: &queryownership.Handler{
 			Neo4j:        neo4jReader,
 			Content:      contentReader,
-			Correlations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(reader),
+			Correlations: ownershipCorrelations,
 			Profile:      queryProfile,
 			Instruments:  instruments,
 		},

@@ -163,13 +163,13 @@ func collectSelectorClaims(
 				resource:       &metaCopy,
 			})
 		}
-		if item.meta.Name != "" {
+		if !access.Scoped() && item.meta.Name != "" {
 			claims = append(claims, catalogClaimsForKey(item.meta.Name, &metaCopy, catalogByKey, repoMetaByID, access)...)
 		}
 	}
 
 	var singleAnchored *ResourceMetadata
-	if len(anchored) == 1 {
+	if !access.Scoped() && len(anchored) == 1 {
 		copyMeta := anchored[0].meta
 		singleAnchored = &copyMeta
 	}

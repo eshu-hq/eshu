@@ -24,7 +24,6 @@ import (
 	entityresolutiontools "github.com/eshu-hq/eshu/go/internal/mcp/entity/resolution"
 	iacmanagementtools "github.com/eshu-hq/eshu/go/internal/mcp/iac/management"
 	observabilityassettools "github.com/eshu-hq/eshu/go/internal/mcp/observability/assets"
-	ownershiptools "github.com/eshu-hq/eshu/go/internal/mcp/ownership"
 	resultshape "github.com/eshu-hq/eshu/go/internal/mcp/result/shape"
 	securitytools "github.com/eshu-hq/eshu/go/internal/mcp/security"
 )
@@ -390,9 +389,6 @@ func selectRoute(toolName string, args map[string]any) (*routecontract.Request, 
 		if r, ok := observabilityAndIncidentFleetRoute(toolName, args); ok {
 			return r, nil
 		}
-		if r, ok := adaptChildRoute(ownershiptools.Route(toolName, routecontract.Arguments(args))); ok {
-			return r, nil
-		}
 		// Impact-analysis request selection lives in internal/mcp/impact and
 		// reaches dispatch through the impactRoute adapter in
 		// dispatch_impact.go, consulted here in the default case — the same
@@ -478,16 +474,8 @@ func contentRoute(toolName string, args map[string]any) (*routecontract.Request,
 	return adaptChildRoute(contenttools.Route(toolName, routecontract.Arguments(args)))
 }
 
-// iacManagementRoute adapts the child package's IaC-management request
-// selection into the root dispatcher's transport route, exactly as
-// deadCodeRoute, codeQualityRoute, entityResolutionRoute, and codeIntelRoute
-// above adapt theirs: same former-switch arms, same delegation position,
-// same dirgate reason for living in this file. compose_replatforming_plan
-// and get_replatforming_rollups moved to the sibling replatforming child,
-// reached through the replatformingRoute adapter in dispatch_iac.go.
-// list_aws_runtime_drift_findings stays in the switch below rather than
-// joining either family — it builds its body from its own root helper in
-// dispatch_iac.go that no tool in either child package shares.
+// iacManagementRoute adapts the child package's IaC-management routes into the
+// root dispatcher (sibling replatformingRoute lives in dispatch_iac.go).
 func iacManagementRoute(toolName string, args map[string]any) (*routecontract.Request, bool) {
 	return adaptChildRoute(iacmanagementtools.Route(toolName, routecontract.Arguments(args)))
 }

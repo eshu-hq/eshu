@@ -299,57 +299,36 @@ func (a *APIRouter) Mount(mux *http.ServeMux) {
 		a.SemanticEvidence.Mount(mux)
 	}
 
-	// Semantic search
 	if a.SemanticSearch != nil {
 		a.SemanticSearch.Mount(mux)
 	}
-
-	// Package registry
 	if a.PackageRegistry != nil {
 		a.PackageRegistry.Mount(mux)
 	}
-
-	// Dependency inventory
 	if a.Dependencies != nil {
 		a.Dependencies.Mount(mux)
 	}
-
-	// Repository manifest dependencies (#10660)
 	if a.ManifestDependencies != nil {
 		a.ManifestDependencies.Mount(mux)
 	}
-
-	// Codeowners ownership
 	if a.CodeownersOwnership != nil {
 		a.CodeownersOwnership.Mount(mux)
 	}
-
-	// Batch resource ownership resolution (#12463)
 	if a.Ownership != nil {
 		a.Ownership.Mount(mux)
 	}
-
-	// Declared runtime versions (#8817)
 	if a.RuntimeDeclarations != nil {
 		a.RuntimeDeclarations.Mount(mux)
 	}
-
-	// Deployment configuration structural inventory (#12308)
 	if a.DeployConfig != nil {
 		a.DeployConfig.Mount(mux)
 	}
-
-	// CI/CD
 	if a.CICD != nil {
 		a.CICD.Mount(mux)
 	}
-
-	// Service catalog
 	if a.ServiceCatalog != nil {
 		a.ServiceCatalog.Mount(mux)
 	}
-
-	// Kubernetes
 	if a.Kubernetes != nil {
 		a.Kubernetes.Mount(mux)
 	}

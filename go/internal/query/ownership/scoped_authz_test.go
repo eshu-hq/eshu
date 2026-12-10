@@ -156,3 +156,115 @@ func TestResolveScopedAuthzNoExistenceOracleAndGrantFilterBeforeAmbiguityAndHydr
 		t.Fatalf("response body leaked cross-tenant identifier: %s", rec.Body.String())
 	}
 }
+
+func TestResolveScopedAuthzNoCrossTenantServiceCatalogOrResourceOracle(t *testing.T) {
+	t.Parallel()
+
+	const (
+		tenantARepo = "repository:r_tenant_a"
+		tenantBRepo = "repository:r_tenant_b"
+		tenantBARN  = "arn:aws:ecr:us-east-1:222222222222:repository/shared-svc"
+		tenantBUID  = "aws:ecr:repository:222222222222:us-east-1:shared-svc"
+	)
+
+	g := &fakeOwnershipGraph{
+		anchorRows: []map[string]any{
+			{
+				"matched_selector": tenantBARN,
+				"node_label":       "CloudResource",
+				"uid":              tenantBUID,
+				"resource_type":    "aws_ecr_repository",
+				"name":             "shared-svc",
+				"arn":              tenantBARN,
+				"account_id":       "222222222222",
+				"region":           "us-east-1",
+				"owning_repo_id":   tenantBRepo,
+			},
+			{
+				"matched_selector": "shared-svc",
+				"node_label":       "CloudResource",
+				"uid":              tenantBUID,
+				"resource_type":    "aws_ecr_repository",
+				"name":             "shared-svc",
+				"arn":              tenantBARN,
+				"account_id":       "222222222222",
+				"region":           "us-east-1",
+				"owning_repo_id":   tenantBRepo,
+			},
+		},
+		provRows: []map[string]any{
+			{
+				"resource_uid":   tenantBUID,
+				"resource_label": "CloudResource",
+				"tier_rank":      tierOwningRepoID,
+				"match_basis":    MatchBasisOwningRepoID,
+				"confidence":     ConfidenceExact,
+				"repository_id":  tenantBRepo,
+				"repo_slug":      "tenant-b/shared-svc",
+			},
+		},
+		hydrateRows: []map[string]any{
+			{
+				"repository_id": tenantARepo,
+				"repo_slug":     "acme/shared-svc",
+				"pattern":       "*",
+				"source_path":   "CODEOWNERS",
+				"order_index":   0,
+				"owner_ref":     "@acme/tenant-a",
+			},
+		},
+	}
+	catalog := &fakeBatchCatalogStore{
+		rows: []querycontract.ServiceCatalogCorrelationRow{
+			{
+				EntityRef:    "component:default/shared-svc",
+				DisplayName:  "shared-svc",
+				RepositoryID: tenantARepo,
+				OwnerRef:     "@acme/tenant-a",
+				Outcome:      "exact",
+			},
+		},
+	}
+
+	h := &Handler{Neo4j: g, Correlations: catalog}
+	ctx := scopedAuthContext([]string{tenantARepo})
+
+	// Path 1: Tenant A probes Tenant B's ARN whose name matches Tenant A's service_catalog row.
+	// Must fail closed as unresolved/not_found with zero Tenant B metadata or repo attribution.
+	rec1 := invokeResolve(t, h, `{"resources":["`+tenantBARN+`"]}`, ctx, false)
+	if rec1.Code != http.StatusOK {
+		t.Fatalf("path 1 status = %d, want 200: %s", rec1.Code, rec1.Body.String())
+	}
+	var resp1 ResolveResponse
+	if err := json.Unmarshal(rec1.Body.Bytes(), &resp1); err != nil {
+		t.Fatalf("path 1 unmarshal: %v", err)
+	}
+	r1 := resp1.Results[0]
+	if r1.Status != StatusUnresolved || r1.Reason != ReasonNotFound || r1.Resource != nil || r1.RepositoryID != "" || r1.RepoSlug != "" {
+		t.Fatalf("path 1 leaked cross-tenant existence or attribution: %+v", r1)
+	}
+	// Note: selector echoes the caller's own input string, so check resource/UID/repo fields specifically.
+	if strings.Contains(rec1.Body.String(), tenantBUID) || strings.Contains(rec1.Body.String(), tenantBRepo) || strings.Contains(rec1.Body.String(), tenantARepo) {
+		t.Fatalf("path 1 response leaked forbidden identifiers: %s", rec1.Body.String())
+	}
+
+	// Path 2: Tenant A queries "shared-svc" (matches Tenant A service_catalog AND Tenant B CloudResource).
+	// Must resolve to Tenant A via service_catalog with resource=nil and zero Tenant B identifiers.
+	rec2 := invokeResolve(t, h, `{"resources":["shared-svc"]}`, ctx, false)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("path 2 status = %d, want 200: %s", rec2.Code, rec2.Body.String())
+	}
+	var resp2 ResolveResponse
+	if err := json.Unmarshal(rec2.Body.Bytes(), &resp2); err != nil {
+		t.Fatalf("path 2 unmarshal: %v", err)
+	}
+	r2 := resp2.Results[0]
+	if r2.Status != StatusResolved || r2.MatchBasis != MatchBasisServiceCatalog || r2.RepositoryID != tenantARepo || r2.Resource != nil {
+		t.Fatalf("path 2 = %+v, want resolved to tenantARepo via service_catalog with nil resource", r2)
+	}
+	for _, forbidden := range []string{"222222222222", tenantBUID, tenantBARN, tenantBRepo} {
+		if strings.Contains(rec2.Body.String(), forbidden) {
+			t.Fatalf("path 2 leaked cross-tenant string %q: %s", forbidden, rec2.Body.String())
+		}
+	}
+}

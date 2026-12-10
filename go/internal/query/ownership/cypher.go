@@ -147,136 +147,152 @@ func CloudResourceProvenanceCypher(
 	derivedEdge := string(edgetype.DerivedOwnedBy)
 	cypher := fmt.Sprintf(`CALL {
   UNWIND $cloud_uids AS target_cloud_uid
-  MATCH (c:CloudResource {uid: target_cloud_uid})<-[:APPLIED_AS]-(:TerraformStateResource)<-[:MATCHES_STATE]-(t:TerraformResource)
-  OPTIONAL MATCH (t)<-[:CONTAINS]-(:File)<-[:REPO_CONTAINS|CONTAINS]-(fr:Repository)
-  WITH c, coalesce(fr.id, t.repo_id, '') AS candidate_repo_id, fr
-  WHERE candidate_repo_id <> ''
-  OPTIONAL MATCH (r:Repository {id: candidate_repo_id})
-  RETURN c.uid AS resource_uid,
-         'CloudResource' AS resource_label,
-         %d AS tier_rank,
-         '%s' AS match_basis,
-         '%s' AS confidence,
-         candidate_repo_id AS repository_id,
-         coalesce(r.repo_slug, fr.repo_slug, '') AS repo_slug,
-         coalesce(r.name, fr.name, '') AS repository_name,
-         coalesce(r.remote_url, fr.remote_url, '') AS remote_url,
-         [] AS evidence_kinds
-  UNION
-  UNWIND $cloud_uids AS target_cloud_uid
-  MATCH (c:CloudResource {uid: target_cloud_uid})<-[:APPLIED_AS]-(:TerraformStateResource)<-[:TRACKS_STATE]-(b:TerraformBackend)
-  OPTIONAL MATCH (b)<-[:CONTAINS]-(:File)<-[:REPO_CONTAINS|CONTAINS]-(fr:Repository)
-  WITH c, coalesce(fr.id, b.repo_id, '') AS candidate_repo_id, fr
-  WHERE candidate_repo_id <> ''
-  OPTIONAL MATCH (r:Repository {id: candidate_repo_id})
-  RETURN c.uid AS resource_uid,
-         'CloudResource' AS resource_label,
-         %d AS tier_rank,
-         '%s' AS match_basis,
-         '%s' AS confidence,
-         candidate_repo_id AS repository_id,
-         coalesce(r.repo_slug, fr.repo_slug, '') AS repo_slug,
-         coalesce(r.name, fr.name, '') AS repository_name,
-         coalesce(r.remote_url, fr.remote_url, '') AS remote_url,
-         [] AS evidence_kinds
-  UNION
-  UNWIND $cloud_uids AS target_cloud_uid
   MATCH (c:CloudResource {uid: target_cloud_uid})
-  WITH c
-  WHERE c.owning_repo_id IS NOT NULL AND c.owning_repo_id <> ''
-  OPTIONAL MATCH (r:Repository {id: c.owning_repo_id})
-  RETURN c.uid AS resource_uid,
-         'CloudResource' AS resource_label,
-         %d AS tier_rank,
-         '%s' AS match_basis,
-         '%s' AS confidence,
-         c.owning_repo_id AS repository_id,
-         coalesce(r.repo_slug, '') AS repo_slug,
-         coalesce(r.name, '') AS repository_name,
-         coalesce(r.remote_url, '') AS remote_url,
-         [] AS evidence_kinds
-  UNION
-  UNWIND $cloud_uids AS target_cloud_uid
-  MATCH (c:CloudResource {uid: target_cloud_uid})
-  WITH c
-  MATCH (c)-[:RUNS_IMAGE|AWS_lambda_function_uses_image]->(:ContainerImage)-[:BUILT_FROM]->(r:Repository)
-  WHERE coalesce(r.id, '') <> ''
-  RETURN c.uid AS resource_uid,
-         'CloudResource' AS resource_label,
-         %d AS tier_rank,
-         '%s' AS match_basis,
-         '%s' AS confidence,
-         r.id AS repository_id,
-         coalesce(r.repo_slug, '') AS repo_slug,
-         coalesce(r.name, '') AS repository_name,
-         coalesce(r.remote_url, '') AS remote_url,
-         [] AS evidence_kinds
-  UNION
-  UNWIND $cloud_uids AS target_cloud_uid
-  MATCH (c:CloudResource {uid: target_cloud_uid})
-  WITH c
-  MATCH (c)-[:BUILT_FROM]->(r:Repository)
-  WHERE coalesce(r.id, '') <> ''
-  RETURN c.uid AS resource_uid,
-         'CloudResource' AS resource_label,
-         %d AS tier_rank,
-         '%s' AS match_basis,
-         '%s' AS confidence,
-         r.id AS repository_id,
-         coalesce(r.repo_slug, '') AS repo_slug,
-         coalesce(r.name, '') AS repository_name,
-         coalesce(r.remote_url, '') AS remote_url,
-         [] AS evidence_kinds
+  CALL {
+    WITH c
+    MATCH (c)<-[:APPLIED_AS]-(:TerraformStateResource)<-[:MATCHES_STATE]-(t:TerraformResource)
+    OPTIONAL MATCH (t)<-[:CONTAINS]-(:File)<-[:REPO_CONTAINS|CONTAINS]-(fr:Repository)
+    WITH c, coalesce(fr.id, t.repo_id, '') AS candidate_repo_id, fr
+    WHERE candidate_repo_id <> ''
+    OPTIONAL MATCH (r:Repository {id: candidate_repo_id})
+    RETURN c.uid AS resource_uid,
+           'CloudResource' AS resource_label,
+           %d AS tier_rank,
+           '%s' AS match_basis,
+           '%s' AS confidence,
+           candidate_repo_id AS repository_id,
+           coalesce(r.repo_slug, fr.repo_slug, '') AS repo_slug,
+           coalesce(r.name, fr.name, '') AS repository_name,
+           coalesce(r.remote_url, fr.remote_url, '') AS remote_url,
+           [] AS evidence_kinds
+    UNION
+    WITH c
+    MATCH (c)<-[:APPLIED_AS]-(:TerraformStateResource)<-[:TRACKS_STATE]-(b:TerraformBackend)
+    OPTIONAL MATCH (b)<-[:CONTAINS]-(:File)<-[:REPO_CONTAINS|CONTAINS]-(fr:Repository)
+    WITH c, coalesce(fr.id, b.repo_id, '') AS candidate_repo_id, fr
+    WHERE candidate_repo_id <> ''
+    OPTIONAL MATCH (r:Repository {id: candidate_repo_id})
+    RETURN c.uid AS resource_uid,
+           'CloudResource' AS resource_label,
+           %d AS tier_rank,
+           '%s' AS match_basis,
+           '%s' AS confidence,
+           candidate_repo_id AS repository_id,
+           coalesce(r.repo_slug, fr.repo_slug, '') AS repo_slug,
+           coalesce(r.name, fr.name, '') AS repository_name,
+           coalesce(r.remote_url, fr.remote_url, '') AS remote_url,
+           [] AS evidence_kinds
+    UNION
+    WITH c
+    WITH c WHERE coalesce(c.owning_repo_id, '') <> ''
+    OPTIONAL MATCH (r:Repository {id: c.owning_repo_id})
+    RETURN c.uid AS resource_uid,
+           'CloudResource' AS resource_label,
+           %d AS tier_rank,
+           '%s' AS match_basis,
+           '%s' AS confidence,
+           c.owning_repo_id AS repository_id,
+           coalesce(r.repo_slug, '') AS repo_slug,
+           coalesce(r.name, '') AS repository_name,
+           coalesce(r.remote_url, '') AS remote_url,
+           [] AS evidence_kinds
+    UNION
+    WITH c
+    MATCH (c)-[:RUNS_IMAGE|AWS_lambda_function_uses_image]->(:ContainerImage)-[:BUILT_FROM]->(r:Repository)
+    WHERE coalesce(r.id, '') <> ''
+    RETURN c.uid AS resource_uid,
+           'CloudResource' AS resource_label,
+           %d AS tier_rank,
+           '%s' AS match_basis,
+           '%s' AS confidence,
+           r.id AS repository_id,
+           coalesce(r.repo_slug, '') AS repo_slug,
+           coalesce(r.name, '') AS repository_name,
+           coalesce(r.remote_url, '') AS remote_url,
+           [] AS evidence_kinds
+    UNION
+    WITH c
+    MATCH (c)-[:BUILT_FROM]->(r:Repository)
+    WHERE coalesce(r.id, '') <> ''
+    RETURN c.uid AS resource_uid,
+           'CloudResource' AS resource_label,
+           %d AS tier_rank,
+           '%s' AS match_basis,
+           '%s' AS confidence,
+           r.id AS repository_id,
+           coalesce(r.repo_slug, '') AS repo_slug,
+           coalesce(r.name, '') AS repository_name,
+           coalesce(r.remote_url, '') AS remote_url,
+           [] AS evidence_kinds
+    UNION
+    WITH c
+    MATCH (c)-[rel:%s]->(r:Repository)
+    WHERE coalesce(r.id, '') <> ''
+      AND coalesce(rel.source_confidence, 'derived') = 'derived'
+    RETURN c.uid AS resource_uid,
+           'CloudResource' AS resource_label,
+           %d AS tier_rank,
+           coalesce(rel.match_basis, '%s') AS match_basis,
+           '%s' AS confidence,
+           r.id AS repository_id,
+           coalesce(r.repo_slug, '') AS repo_slug,
+           coalesce(r.name, '') AS repository_name,
+           coalesce(r.remote_url, '') AS remote_url,
+           coalesce(rel.evidence_kinds, []) AS evidence_kinds
+  }
+  RETURN resource_uid,
+         resource_label,
+         tier_rank,
+         match_basis,
+         confidence,
+         repository_id,
+         repo_slug,
+         repository_name,
+         remote_url,
+         evidence_kinds
   UNION
   UNWIND $oci_uids AS target_oci_uid
   MATCH (oci:OciRegistryRepository {uid: target_oci_uid})
-  WITH oci
-  MATCH (oci)-[:BUILT_FROM]->(r:Repository)
-  WHERE coalesce(r.id, '') <> ''
-  RETURN oci.uid AS resource_uid,
-         'OciRegistryRepository' AS resource_label,
-         %d AS tier_rank,
-         '%s' AS match_basis,
-         '%s' AS confidence,
-         r.id AS repository_id,
-         coalesce(r.repo_slug, '') AS repo_slug,
-         coalesce(r.name, '') AS repository_name,
-         coalesce(r.remote_url, '') AS remote_url,
-         [] AS evidence_kinds
-  UNION
-  UNWIND $cloud_uids AS target_cloud_uid
-  MATCH (c:CloudResource {uid: target_cloud_uid})
-  WITH c
-  MATCH (c)-[rel:%s]->(r:Repository)
-  WHERE coalesce(r.id, '') <> ''
-    AND coalesce(rel.source_confidence, 'derived') = 'derived'
-  RETURN c.uid AS resource_uid,
-         'CloudResource' AS resource_label,
-         %d AS tier_rank,
-         coalesce(rel.match_basis, '%s') AS match_basis,
-         '%s' AS confidence,
-         r.id AS repository_id,
-         coalesce(r.repo_slug, '') AS repo_slug,
-         coalesce(r.name, '') AS repository_name,
-         coalesce(r.remote_url, '') AS remote_url,
-         coalesce(rel.evidence_kinds, []) AS evidence_kinds
-  UNION
-  UNWIND $oci_uids AS target_oci_uid
-  MATCH (oci:OciRegistryRepository {uid: target_oci_uid})
-  WITH oci
-  MATCH (oci)-[rel:%s]->(r:Repository)
-  WHERE coalesce(r.id, '') <> ''
-    AND coalesce(rel.source_confidence, 'derived') = 'derived'
-  RETURN oci.uid AS resource_uid,
-         'OciRegistryRepository' AS resource_label,
-         %d AS tier_rank,
-         coalesce(rel.match_basis, '%s') AS match_basis,
-         '%s' AS confidence,
-         r.id AS repository_id,
-         coalesce(r.repo_slug, '') AS repo_slug,
-         coalesce(r.name, '') AS repository_name,
-         coalesce(r.remote_url, '') AS remote_url,
-         coalesce(rel.evidence_kinds, []) AS evidence_kinds
+  CALL {
+    WITH oci
+    MATCH (oci)-[:BUILT_FROM]->(r:Repository)
+    WHERE coalesce(r.id, '') <> ''
+    RETURN oci.uid AS resource_uid,
+           'OciRegistryRepository' AS resource_label,
+           %d AS tier_rank,
+           '%s' AS match_basis,
+           '%s' AS confidence,
+           r.id AS repository_id,
+           coalesce(r.repo_slug, '') AS repo_slug,
+           coalesce(r.name, '') AS repository_name,
+           coalesce(r.remote_url, '') AS remote_url,
+           [] AS evidence_kinds
+    UNION
+    WITH oci
+    MATCH (oci)-[rel:%s]->(r:Repository)
+    WHERE coalesce(r.id, '') <> ''
+      AND coalesce(rel.source_confidence, 'derived') = 'derived'
+    RETURN oci.uid AS resource_uid,
+           'OciRegistryRepository' AS resource_label,
+           %d AS tier_rank,
+           coalesce(rel.match_basis, '%s') AS match_basis,
+           '%s' AS confidence,
+           r.id AS repository_id,
+           coalesce(r.repo_slug, '') AS repo_slug,
+           coalesce(r.name, '') AS repository_name,
+           coalesce(r.remote_url, '') AS remote_url,
+           coalesce(rel.evidence_kinds, []) AS evidence_kinds
+  }
+  RETURN resource_uid,
+         resource_label,
+         tier_rank,
+         match_basis,
+         confidence,
+         repository_id,
+         repo_slug,
+         repository_name,
+         remote_url,
+         evidence_kinds
 }
 RETURN resource_uid,
        resource_label,
@@ -295,8 +311,8 @@ LIMIT $limit`,
 		tierOwningRepoID, MatchBasisOwningRepoID, ConfidenceExact,
 		tierBuiltFrom, MatchBasisBuiltFrom, ConfidenceExact,
 		tierBuiltFrom, MatchBasisBuiltFrom, ConfidenceExact,
-		tierBuiltFrom, MatchBasisBuiltFrom, ConfidenceExact,
 		derivedEdge, tierDerived, MatchBasisDerivedOwnedBy, ConfidenceDerived,
+		tierBuiltFrom, MatchBasisBuiltFrom, ConfidenceExact,
 		derivedEdge, tierDerived, MatchBasisDerivedOwnedBy, ConfidenceDerived,
 	)
 	return cypher, params
