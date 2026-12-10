@@ -271,12 +271,14 @@ EOF
 # the live Neo4j 1,000-repo/15.6k-edge scaled-perf and PROFILE proof; Neo4j-only)
 # (#12463: +1 neo4j ledger row for internal/query/ownership/resolve_scale_live_test.go,
 # the live Neo4j 520-repo / 100-item batch ownership resolution scaled-perf and PROFILE proof; Neo4j-only)
+# (#12456: +1 neo4j ledger row for internal/storage/cypher/cloud/aws/exposure/cross_writer_synthesis_live_test.go,
+# the live Neo4j EC2 direct + indirect cross-writer exposure_tier/open_internet_ports synthesis proof; Neo4j-only)
 mapfile -t plan < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend both)
-[[ "${#plan[@]}" == "114" ]] || fail "planned runs ${#plan[@]}, want 114 (34 nornicdb + 80 neo4j)"
+[[ "${#plan[@]}" == "115" ]] || fail "planned runs ${#plan[@]}, want 115 (34 nornicdb + 81 neo4j)"
 mapfile -t plan_nornicdb < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend nornicdb)
 [[ "${#plan_nornicdb[@]}" == "34" ]] || fail "nornicdb planned runs ${#plan_nornicdb[@]}, want 34"
 mapfile -t plan_neo4j < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend neo4j)
-[[ "${#plan_neo4j[@]}" == "80" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 80"
+[[ "${#plan_neo4j[@]}" == "81" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 81"
 printf '%s\n' "${plan_neo4j[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_context_workload_count_neo4j_live_test' ||
 	fail "materialized workload-count regression missing from neo4j plan"
 assert_workload_count_neo4j_only() {
