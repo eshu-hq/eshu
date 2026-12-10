@@ -10,6 +10,7 @@ import (
 	"time"
 
 	awsfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness"
+	"github.com/eshu-hq/eshu/go/internal/coordinator/planner/component/extension"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/schedule"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
@@ -260,5 +261,54 @@ func TestAWSFreshnessDeferUntilClassifiesAdmission(t *testing.T) {
 				t.Fatalf("awsFreshnessDeferUntil() = %s, %q; want %s, %q", notBefore, reason, tc.wantNotBefore, tc.wantReason)
 			}
 		})
+	}
+}
+
+// TestAWSFreshnessComponentUsesConfiguredMinInterval pins that the operator's
+// ESHU_WORKFLOW_COORDINATOR_AWS_FRESHNESS_MIN_INTERVAL, not the 1h default,
+// sets both the run's bucket plan key and the deferral's next bucket start.
+func TestAWSFreshnessComponentUsesConfiguredMinInterval(t *testing.T) {
+	t.Parallel()
+
+	const interval = 15 * time.Minute
+	now := time.Date(2026, time.December, 10, 9, 40, 0, 0, time.UTC)
+	instance := securityActivation(t, now)
+	store := &fakeRunLookupStore{fakeStore: &fakeStore{}}
+	first := &fakeAWSFreshnessTriggerStore{claimed: []awsfreshness.StoredTrigger{
+		awsComponentTrigger(t, "gd-1", "123456789012", "us-east-1", "guardduty", now),
+	}}
+	service := awsComponentFreshnessService(store, first, &recordingAWSFreshnessCounter{}, now)
+	service.Config.AWSFreshnessMinInterval = interval
+	if err := service.scheduleAWSFreshnessWork(context.Background(), now, []workflow.CollectorInstance{instance}); err != nil {
+		t.Fatalf("scheduleAWSFreshnessWork() error = %v, want nil", err)
+	}
+	if len(store.createdRuns) != 1 {
+		t.Fatalf("created runs = %d, want 1", len(store.createdRuns))
+	}
+	phase := service.instanceSchedulePhase(instance, interval)
+	planKey := schedule.DerivedTargetPlanKeyWithPhase("freshness", now, interval, phase, schedule.PlanningModeRotating)
+	expected, _, err := extension.WorkPlanner{}.PlanComponentExtensionWork(context.Background(), extension.PlanRequest{
+		Instance: instance, ObservedAt: now, PlanKey: planKey, TriggerKind: workflow.TriggerKindWebhook,
+	})
+	if err != nil || expected.RunID != store.createdRuns[0].RunID {
+		t.Fatalf("run id = %q, want %q planned under the %s bucket key %q (%v)", store.createdRuns[0].RunID, expected.RunID, interval, planKey, err)
+	}
+
+	// A second trigger in the same bucket defers to the next 15m bucket start.
+	store.enqueuedItems = nil
+	again := &fakeAWSFreshnessTriggerStore{claimed: []awsfreshness.StoredTrigger{
+		awsComponentTrigger(t, "gd-2", "123456789012", "us-east-1", "guardduty", now),
+	}}
+	laterService := awsComponentFreshnessService(store, again, &recordingAWSFreshnessCounter{}, now)
+	laterService.Config.AWSFreshnessMinInterval = interval
+	if err := laterService.scheduleAWSFreshnessWork(context.Background(), now, []workflow.CollectorInstance{instance}); err != nil {
+		t.Fatalf("second scheduleAWSFreshnessWork() error = %v, want nil", err)
+	}
+	if len(again.deferredIDs) != 1 {
+		t.Fatalf("deferred = %v, want one", again.deferredIDs)
+	}
+	windowStart := time.Unix(schedule.DerivedTargetWindowStartUnixWithPhase(now, interval, phase), 0).UTC()
+	if want := windowStart.Add(interval); !again.deferredNotBefore[0].Equal(want) {
+		t.Fatalf("not_before = %s, want next %s bucket start %s", again.deferredNotBefore[0], interval, want)
 	}
 }
