@@ -6,10 +6,14 @@ package mcp
 import (
 	codeownerstools "github.com/eshu-hq/eshu/go/internal/mcp/code/owners"
 	"github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
+	ownershiptools "github.com/eshu-hq/eshu/go/internal/mcp/ownership"
 )
 
-// codeownersRoute adapts the child package's CODEOWNERS ownership request into
-// the root dispatcher's transport route.
+// codeownersRoute adapts the CODEOWNERS and batch resource ownership child
+// packages into the root dispatcher's transport route.
 func codeownersRoute(toolName string, args map[string]any) (*routecontract.Request, bool) {
-	return adaptChildRoute(codeownerstools.Route(toolName, routecontract.Arguments(args)))
+	if req, ok := adaptChildRoute(codeownerstools.Route(toolName, routecontract.Arguments(args))); ok {
+		return req, true
+	}
+	return adaptChildRoute(ownershiptools.Route(toolName, routecontract.Arguments(args)))
 }

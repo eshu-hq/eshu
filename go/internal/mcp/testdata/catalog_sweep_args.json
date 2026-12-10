@@ -1922,6 +1922,16 @@
           "limit": 5
         }
       }
+    ],
+    "resolve_resource_owners": [
+      {
+        "label": "default",
+        "arguments": {
+          "resources": [
+            "arn:aws:ecr:us-east-1:123456789012:repository/orders-api"
+          ]
+        }
+      }
     ]
   }
 }

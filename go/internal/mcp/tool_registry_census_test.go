@@ -33,7 +33,7 @@ import (
 // censusToolCount is the number of tools ReadOnlyTools assembles. A new tool
 // registration must update this census and the #8873 destination content plan
 // in the same change.
-const censusToolCount = 193
+const censusToolCount = 194
 
 // TestToolRegistryCensusCount pins the registry size first (TDD red gate:
 // this fails while the census is being established).
@@ -351,4 +351,5 @@ var censusToolNames = []string{ //nolint:gochecknoglobals // pinned extraction b
 	"list_pagerduty_services",
 	"list_escalation_policies",
 	"get_oncall_schedule",
+	"resolve_resource_owners",
 }

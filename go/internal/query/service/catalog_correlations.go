@@ -137,6 +137,62 @@ func (s PostgresServiceCatalogCorrelationStore) ListServiceCatalogCorrelations(
 	return out, nil
 }
 
+// ListServiceCatalogCorrelationsBatch returns one bounded batch of active
+// reducer service-catalog correlation facts matching any of entityKeys
+// (entity_ref, display_name, service_id, or workload_id) or repositoryIDs,
+// fail-closed under the caller's scoped repository/scope grants.
+func (s PostgresServiceCatalogCorrelationStore) ListServiceCatalogCorrelationsBatch(
+	ctx context.Context,
+	entityKeys []string,
+	repositoryIDs []string,
+	allowedRepositoryIDs []string,
+	allowedScopeIDs []string,
+	limit int,
+) ([]CatalogCorrelationRow, error) {
+	if s.DB == nil && s.reader == nil {
+		return nil, fmt.Errorf("service catalog correlation database is required")
+	}
+	if len(entityKeys) == 0 && len(repositoryIDs) == 0 {
+		return []CatalogCorrelationRow{}, nil
+	}
+	if limit <= 0 || limit > querycontract.ServiceCatalogCorrelationMaxLimit+1 {
+		return nil, fmt.Errorf("limit must be between 1 and %d", querycontract.ServiceCatalogCorrelationMaxLimit)
+	}
+
+	rows, err := s.queryer().QueryContext(
+		ctx,
+		ListServiceCatalogCorrelationsBatchQuery,
+		serviceCatalogCorrelationFactKind,
+		array.Of(entityKeys),
+		array.Of(repositoryIDs),
+		array.Of(allowedRepositoryIDs),
+		array.Of(allowedScopeIDs),
+		limit,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list service catalog correlations batch: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := make([]CatalogCorrelationRow, 0, limit)
+	for rows.Next() {
+		var factID string
+		var payloadBytes []byte
+		if err := rows.Scan(&factID, &payloadBytes); err != nil {
+			return nil, fmt.Errorf("list service catalog correlations batch: %w", err)
+		}
+		row, err := decodeServiceCatalogCorrelationRow(factID, payloadBytes)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list service catalog correlations batch: %w", err)
+	}
+	return out, nil
+}
+
 // ListServiceCatalogLocalDescriptorEvidence returns active repo-local
 // service-catalog source facts for a canonical repository id.
 func (s PostgresServiceCatalogCorrelationStore) ListServiceCatalogLocalDescriptorEvidence(
@@ -217,6 +273,43 @@ WHERE fact.fact_kind = $1
   )
 ORDER BY fact.fact_id ASC
 LIMIT $12
+`
+
+// ListServiceCatalogCorrelationsBatchQuery reads one bounded batch of active
+// reducer service-catalog correlation facts matching any entity key or
+// repository ID under scoped grant predicates.
+const ListServiceCatalogCorrelationsBatchQuery = `
+SELECT fact.fact_id, fact.payload
+FROM fact_records AS fact
+JOIN ingestion_scopes AS scope
+  ON scope.scope_id = fact.scope_id
+ AND scope.active_generation_id = fact.generation_id
+JOIN scope_generations AS generation
+  ON generation.scope_id = fact.scope_id
+ AND generation.generation_id = fact.generation_id
+WHERE fact.fact_kind = $1
+  AND fact.is_tombstone = FALSE
+  AND generation.status = 'active'
+  AND (
+    (COALESCE(cardinality($2::text[]), 0) > 0 AND (
+      fact.payload->>'entity_ref' = ANY($2::text[])
+      OR fact.payload->>'display_name' = ANY($2::text[])
+      OR fact.payload->>'service_id' = ANY($2::text[])
+      OR fact.payload->>'workload_id' = ANY($2::text[])
+    ))
+    OR (COALESCE(cardinality($3::text[]), 0) > 0 AND (
+      fact.payload->>'repository_id' = ANY($3::text[])
+      OR fact.payload->'candidate_repository_ids' ?| $3::text[]
+    ))
+  )
+  AND (
+    (COALESCE(cardinality($4::text[]), 0) = 0 AND COALESCE(cardinality($5::text[]), 0) = 0)
+    OR fact.payload->>'repository_id' = ANY($4::text[])
+    OR fact.payload->'candidate_repository_ids' ?| $4::text[]
+    OR fact.scope_id = ANY($5::text[])
+  )
+ORDER BY fact.fact_id ASC
+LIMIT $6
 `
 
 const ListServiceCatalogLocalDescriptorEvidenceQuery = `

@@ -170,6 +170,7 @@ var defaultedTypeFields = map[string][]string{
 	"list_supply_chain_impact_findings":               {"include_suppressed", "limit", "repository_id"},
 	"report_code_divergence":                          {"include_tests", "repo_id"},
 	"resolve_entity":                                  {"limit", "query", "repo_id", "type", "types"},
+	"resolve_resource_owners":                         {"resources"},
 	"trace_deployment_chain":                          {"direct_only", "max_depth", "service_name"},
 	"trace_exposure_path":                             {"max_depth"},
 	"trace_resource_to_code":                          {"environment", "limit", "max_depth"},

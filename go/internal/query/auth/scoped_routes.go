@@ -32,6 +32,13 @@ func scopedHTTPRouteSupportsTenantFilter(r *http.Request) bool {
 	if r.Method == http.MethodGet && r.URL.Path == "/api/v0/codeowners/ownership" {
 		return true
 	}
+	// #12463: POST /api/v0/ownership/resolve short-circuits empty grants with
+	// zero backend reads, applies access.AllowsRepositoryID in Go before
+	// ambiguity detection and CODEOWNERS/service-catalog hydration, and omits
+	// resource/repository metadata for ungranted resources (no existence oracle).
+	if r.Method == http.MethodPost && r.URL.Path == "/api/v0/ownership/resolve" {
+		return true
+	}
 	// #8817: POST /api/v0/runtime-declarations/query binds the caller's
 	// repository grant into the page read and the exclusion count before the
 	// LIMIT (runtime/declaration/cypher.go baseConditions), answers a grantless

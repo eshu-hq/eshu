@@ -94,6 +94,72 @@ func TestServiceCatalogLocalDescriptorEvidenceQueryUsesActiveRepositoryScope(t *
 	}
 }
 
+func TestPostgresServiceCatalogCorrelationsBatch(t *testing.T) {
+	t.Parallel()
+
+	db, recorder := openServiceCatalogRecordingDB(t, []serviceCatalogRecordingResult{
+		{
+			columns: []string{"fact_id", "payload"},
+			rows: [][]driver.Value{
+				{
+					"catalog-corr-1",
+					[]byte(`{
+						"provider": "backstage",
+						"entity_ref": "component:default/orders-api",
+						"display_name": "orders-api",
+						"repository_id": "repository:r_orders",
+						"owner_ref": "@acme/orders",
+						"outcome": "exact"
+					}`),
+				},
+			},
+		},
+	})
+	store := NewPostgresServiceCatalogCorrelationStore(db)
+
+	emptyRows, err := store.ListServiceCatalogCorrelationsBatch(context.Background(), nil, nil, nil, nil, 10)
+	if err != nil {
+		t.Fatalf("empty batch error = %v, want nil", err)
+	}
+	if len(emptyRows) != 0 || len(recorder.queries) != 0 {
+		t.Fatalf("empty batch returned %d rows and %d queries, want 0/0", len(emptyRows), len(recorder.queries))
+	}
+
+	if _, err := store.ListServiceCatalogCorrelationsBatch(context.Background(), []string{"orders-api"}, nil, nil, nil, 0); err == nil {
+		t.Fatal("limit 0 error = nil, want error")
+	}
+
+	rows, err := store.ListServiceCatalogCorrelationsBatch(
+		context.Background(),
+		[]string{"orders-api", "component:default/orders-api"},
+		[]string{"repository:r_orders"},
+		[]string{"repository:r_orders"},
+		nil,
+		50,
+	)
+	if err != nil {
+		t.Fatalf("ListServiceCatalogCorrelationsBatch() error = %v, want nil", err)
+	}
+	if len(rows) != 1 || rows[0].RepositoryID != "repository:r_orders" || rows[0].OwnerRef != "@acme/orders" {
+		t.Fatalf("rows = %#v, want 1 row for repository:r_orders", rows)
+	}
+	if len(recorder.queries) != 1 {
+		t.Fatalf("len(queries) = %d, want 1", len(recorder.queries))
+	}
+	for _, want := range []string{
+		"fact.fact_kind = $1",
+		"fact.payload->>'entity_ref' = ANY($2::text[])",
+		"fact.payload->>'display_name' = ANY($2::text[])",
+		"fact.payload->>'repository_id' = ANY($3::text[])",
+		"fact.payload->>'repository_id' = ANY($4::text[])",
+		"LIMIT $6",
+	} {
+		if !strings.Contains(recorder.queries[0], want) {
+			t.Fatalf("batch query missing %q:\n%s", want, recorder.queries[0])
+		}
+	}
+}
+
 // serviceCatalogRecordingResult is one canned answer for
 // openServiceCatalogRecordingDB: the columns and rows the next captured query
 // receives, or err to fail it.

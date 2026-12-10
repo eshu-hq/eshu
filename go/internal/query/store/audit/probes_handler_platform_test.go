@@ -56,6 +56,7 @@ func platformHandlerProbes() []handlerProbe {
 		route("dependencies.list", "reverse by package", "/api/v0/dependencies?package=p&direction=reverse&limit=10", "", dependencyMount),
 		route("dependencies.list", "every package", "/api/v0/dependencies?limit=10", "", dependencyMount),
 		route("codeowners.ownership.list", "by repository", "/api/v0/codeowners/ownership?repository_id=repository:r&limit=10", "", codeownersMount),
+		route("ownership.resource.resolve", "batch resolve", "/api/v0/ownership/resolve", `{"resources":["arn:aws:ecr:us-east-1:123456789012:repository/orders"]}`, ownershipMount),
 		route("relationship_evidence.drilldown", "by resolved id", "/api/v0/evidence/relationships/abc", "", evidenceMount),
 		route("code_search.content_search", "file search", "/api/v0/content/files/search", `{"pattern":"needle","repo_id":"repository:r"}`, contentMount),
 		route("code_search.content_search", "dockerfile installs", "/api/v0/content/dockerfile-installs/search", `{"package":"curl","repo_id":"repository:r"}`, contentMount),
@@ -98,6 +99,10 @@ func dependencyMount(_ *audit.Recorder, graph *audit.GraphRecorder) mounter {
 
 func codeownersMount(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
 	return wiredCodeownersHandler(sql, graph)
+}
+
+func ownershipMount(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+	return wiredOwnershipHandler(sql, graph)
 }
 
 func evidenceMount(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
