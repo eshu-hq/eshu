@@ -30,6 +30,16 @@
 // self-heals once the evidence returns. ClassifyValueComparison is the single
 // authority separating "compared and agreed" from "could not compare".
 //
+// The package also evaluates Launch Template AMI patch regressions
+// ([DetectLaunchTemplateAMIRegression], [DetectLaunchTemplateAMIRegressions],
+// [ExtractLaunchTemplateAMIRegressionInputFromRow],
+// [BuildLaunchTemplateAMIRegressionCandidate],
+// [FindingKindLaunchTemplateAMIRegression], issue #12456), detecting when a
+// newer default/latest aws_ec2_launch_template / aws_launch_template version
+// references an AMI with an older creation_date or higher critical_cve_count
+// than the immediately prior version and linking verified Terraform state / Git
+// repository ownership without fabricating unverified links.
+//
 // It does not write graph truth or query any backend; reducer wiring decides
 // when to persist or publish the evaluation.
 package cloudruntime

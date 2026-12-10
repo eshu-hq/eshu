@@ -40,6 +40,7 @@ type ec2InternetExposureTally struct {
 	decisions       map[string]int
 	decisionReasons map[ec2InternetExposureDecisionKey]int
 	reasons         map[string]int
+	exposureTiers   map[string]int
 	skipped         map[string]int
 }
 
@@ -48,6 +49,7 @@ func newEC2InternetExposureTally() ec2InternetExposureTally {
 		decisions:       make(map[string]int),
 		decisionReasons: make(map[ec2InternetExposureDecisionKey]int),
 		reasons:         make(map[string]int),
+		exposureTiers:   make(map[string]int),
 		skipped:         make(map[string]int),
 	}
 }
@@ -66,9 +68,11 @@ func (t ec2InternetExposureTally) totalSkipped() int {
 }
 
 type ec2InternetExposureDecision struct {
-	state           string
-	internetExposed any
-	reason          string
+	state             string
+	internetExposed   any
+	reason            string
+	exposureTier      ExposureTier
+	openInternetPorts []int
 }
 
 // ExtractEC2InternetExposureRows derives conservative EC2 internet-exposure
@@ -119,12 +123,17 @@ func ExtractEC2InternetExposureRows(
 			reason:  decision.reason,
 		}]++
 		tally.reasons[decision.reason]++
+		if decision.exposureTier != "" {
+			tally.exposureTiers[string(decision.exposureTier)]++
+		}
 		byUID[uid] = map[string]any{
-			"uid":              uid,
-			"state":            decision.state,
-			"internet_exposed": decision.internetExposed,
-			"reason":           decision.reason,
-			"source_fact_id":   item.env.FactID,
+			"uid":                 uid,
+			"state":               decision.state,
+			"internet_exposed":    decision.internetExposed,
+			"reason":              decision.reason,
+			"exposure_tier":       string(decision.exposureTier),
+			"open_internet_ports": decision.openInternetPorts,
+			"source_fact_id":      item.env.FactID,
 		}
 	}
 	if len(byUID) == 0 {
@@ -207,29 +216,36 @@ func deriveEC2InternetExposureDecision(
 	publicIP := posture.PublicIPAssociated
 	if publicIP == nil {
 		return ec2InternetExposureDecision{
-			state:           ec2InternetExposureStateUnknown,
-			internetExposed: nil,
-			reason:          ec2InternetExposureReasonPublicIPUnknown,
+			state:             ec2InternetExposureStateUnknown,
+			internetExposed:   nil,
+			reason:            ec2InternetExposureReasonPublicIPUnknown,
+			openInternetPorts: []int{},
 		}
 	}
 	if !*publicIP {
+		assessment := DeriveEC2ExposureTier(EC2ExposureTierInput{PublicIPAssociated: publicIP})
 		return ec2InternetExposureDecision{
-			state:           ec2InternetExposureStateNotExposed,
-			internetExposed: false,
-			reason:          ec2InternetExposureReasonNoPublicIP,
+			state:             ec2InternetExposureStateNotExposed,
+			internetExposed:   false,
+			reason:            ec2InternetExposureReasonNoPublicIP,
+			exposureTier:      assessment.Tier,
+			openInternetPorts: assessment.OpenInternetPorts,
 		}
 	}
 
 	enis := relationships.enisByInstance[instanceID]
 	if len(enis) == 0 {
 		return ec2InternetExposureDecision{
-			state:           ec2InternetExposureStateUnknown,
-			internetExposed: nil,
-			reason:          ec2InternetExposureReasonENIAttachmentUnresolved,
+			state:             ec2InternetExposureStateUnknown,
+			internetExposed:   nil,
+			reason:            ec2InternetExposureReasonENIAttachmentUnresolved,
+			openInternetPorts: []int{},
 		}
 	}
 
 	observedRule := false
+	internetReachable := false
+	var openPorts []int
 	for eniID := range enis {
 		sgs := relationships.sgsByENI[eniID]
 		if len(sgs) == 0 {
@@ -237,35 +253,54 @@ func deriveEC2InternetExposureDecision(
 		}
 		for sgID := range sgs {
 			if rules.internetIngressSGs[sgID] {
-				return ec2InternetExposureDecision{
-					state:           ec2InternetExposureStateExposed,
-					internetExposed: true,
-					reason:          ec2InternetExposureReasonPublicIPReachableFromInternetSG,
-				}
+				internetReachable = true
+				openPorts = append(openPorts, rules.internetIngressPortsBySG[sgID]...)
 			}
 			if rules.observedIngressSGs[sgID] {
 				observedRule = true
 			}
 		}
 	}
+	if internetReachable {
+		assessment := DeriveEC2ExposureTier(EC2ExposureTierInput{
+			PublicIPAssociated:      publicIP,
+			DirectInternetReachable: true,
+			DirectOpenInternetPorts: openPorts,
+		})
+		return ec2InternetExposureDecision{
+			state:             ec2InternetExposureStateExposed,
+			internetExposed:   true,
+			reason:            ec2InternetExposureReasonPublicIPReachableFromInternetSG,
+			exposureTier:      assessment.Tier,
+			openInternetPorts: assessment.OpenInternetPorts,
+		}
+	}
 	if !relationships.hasAnySGForENIs(enis) {
 		return ec2InternetExposureDecision{
-			state:           ec2InternetExposureStateUnknown,
-			internetExposed: nil,
-			reason:          ec2InternetExposureReasonSecurityGroupAttachmentMissing,
+			state:             ec2InternetExposureStateUnknown,
+			internetExposed:   nil,
+			reason:            ec2InternetExposureReasonSecurityGroupAttachmentMissing,
+			openInternetPorts: []int{},
 		}
 	}
 	if !observedRule {
 		return ec2InternetExposureDecision{
-			state:           ec2InternetExposureStateUnknown,
-			internetExposed: nil,
-			reason:          ec2InternetExposureReasonReachabilityUnresolved,
+			state:             ec2InternetExposureStateUnknown,
+			internetExposed:   nil,
+			reason:            ec2InternetExposureReasonReachabilityUnresolved,
+			openInternetPorts: []int{},
 		}
 	}
+	assessment := DeriveEC2ExposureTier(EC2ExposureTierInput{
+		PublicIPAssociated:         publicIP,
+		DirectIngressRulesObserved: true,
+	})
 	return ec2InternetExposureDecision{
-		state:           ec2InternetExposureStateNotExposed,
-		internetExposed: false,
-		reason:          ec2InternetExposureReasonNoInternetReachableSG,
+		state:             ec2InternetExposureStateNotExposed,
+		internetExposed:   false,
+		reason:            ec2InternetExposureReasonNoInternetReachableSG,
+		exposureTier:      assessment.Tier,
+		openInternetPorts: assessment.OpenInternetPorts,
 	}
 }
 
@@ -327,14 +362,16 @@ func (i ec2InternetExposureRelationshipIndex) hasAnySGForENIs(enis map[string]st
 }
 
 type ec2InternetExposureRuleIndex struct {
-	internetIngressSGs map[string]bool
-	observedIngressSGs map[string]bool
+	internetIngressSGs       map[string]bool
+	internetIngressPortsBySG map[string][]int
+	observedIngressSGs       map[string]bool
 }
 
 func buildEC2InternetExposureRuleIndex(envelopes []facts.Envelope) (ec2InternetExposureRuleIndex, []factdecode.QuarantinedFact, error) {
 	index := ec2InternetExposureRuleIndex{
-		internetIngressSGs: make(map[string]bool),
-		observedIngressSGs: make(map[string]bool),
+		internetIngressSGs:       make(map[string]bool),
+		internetIngressPortsBySG: make(map[string][]int),
+		observedIngressSGs:       make(map[string]bool),
 	}
 	var quarantined []factdecode.QuarantinedFact
 	for _, env := range envelopes {
@@ -362,6 +399,9 @@ func buildEC2InternetExposureRuleIndex(envelopes []facts.Envelope) (ec2InternetE
 		isInternet := rule.IsInternet != nil && *rule.IsInternet
 		if isInternet || ec2RuleSourceIsInternet(rule) {
 			index.internetIngressSGs[rule.GroupID] = true
+			if ports := extractOpenPortsFromSGRule(rule); len(ports) > 0 {
+				index.internetIngressPortsBySG[rule.GroupID] = append(index.internetIngressPortsBySG[rule.GroupID], ports...)
+			}
 		}
 	}
 	return index, quarantined, nil

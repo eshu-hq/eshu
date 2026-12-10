@@ -175,6 +175,14 @@ func TestWriterNodePropertiesRequireExistenceConfirmationAndRemainDisjoint(t *te
 	if strings.Contains(cypher, "ec2_internet_exposure") || strings.Contains(cypher, "resource.internet_exposed") {
 		t.Fatalf("indirect exposure write must never touch ec2_internet_exposure_* properties:\n%s", cypher)
 	}
+	for _, want := range []string{
+		"resource.exposure_tier = row.exposure_tier",
+		"resource.open_internet_ports = row.open_internet_ports",
+	} {
+		if !strings.Contains(cypher, want) {
+			t.Fatalf("indirect exposure node upsert missing %q:\n%s", want, cypher)
+		}
+	}
 
 	if err := writer.RetractIndirectExposureNodes(context.Background(), []string{"scope-1"}, "gen-1", IndirectExposureEvidenceSource); err != nil {
 		t.Fatalf("RetractIndirectExposureNodes error = %v", err)
@@ -185,6 +193,11 @@ func TestWriterNodePropertiesRequireExistenceConfirmationAndRemainDisjoint(t *te
 	nodeRetract := exec.execCalls[0]
 	if !strings.Contains(nodeRetract.Cypher, "coalesce(resource.indirect_exposure_generation_id, '') <> $generation_id") {
 		t.Fatalf("node retract must filter prior generations via coalesce(resource.indirect_exposure_generation_id, '') <> $generation_id:\n%s", nodeRetract.Cypher)
+	}
+	for _, want := range []string{"resource.exposure_tier", "resource.open_internet_ports"} {
+		if !strings.Contains(nodeRetract.Cypher, want) {
+			t.Fatalf("node retract missing %q:\n%s", want, nodeRetract.Cypher)
+		}
 	}
 	if gotGen, _ := nodeRetract.Parameters["generation_id"].(string); gotGen != "gen-1" {
 		t.Fatalf("node retract generation_id param = %q, want %q", gotGen, "gen-1")
@@ -199,5 +212,10 @@ func TestWriterNodePropertiesRequireExistenceConfirmationAndRemainDisjoint(t *te
 	scopeNodeRetract := exec.execCalls[1]
 	if strings.Contains(scopeNodeRetract.Cypher, "indirect_exposure_generation_id, '') <>") || !strings.Contains(scopeNodeRetract.Cypher, "REMOVE ") {
 		t.Fatalf("scope node retract must REMOVE indirect_exposure_* properties without generation filter:\n%s", scopeNodeRetract.Cypher)
+	}
+	for _, want := range []string{"resource.exposure_tier", "resource.open_internet_ports"} {
+		if !strings.Contains(scopeNodeRetract.Cypher, want) {
+			t.Fatalf("scope node retract missing %q:\n%s", want, scopeNodeRetract.Cypher)
+		}
 	}
 }

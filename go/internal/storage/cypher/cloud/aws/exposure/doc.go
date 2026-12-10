@@ -3,8 +3,9 @@
 
 // Package exposure owns the AWS indirect public-exposure Cypher writer
 // (IndirectExposureWriter), which projects (:CloudResource)-[:EXPOSED_VIA]->(:CloudResource)
-// entry-point edges and disjoint indirect_exposure_* node properties onto
-// pre-existing CloudResource nodes.
+// entry-point edges, disjoint indirect_exposure_* node properties, and
+// standardized exposure_tier / open_internet_ports properties onto pre-existing
+// CloudResource nodes.
 //
 // Node property writes confirm CloudResource uid existence before MERGE via
 // sourcecypher.FilterRowsToExistingCloudResourceUIDs so missing nodes are never

@@ -59,6 +59,14 @@ func (t *indirectTopology) buildNodeRows(
 	for uid := range unknownBackends {
 		seenUIDs[uid] = struct{}{}
 	}
+	for uid, rec := range t.resourcesByUID {
+		if !isLambdaResource(rec) || !t.isLocalResource(uid) {
+			continue
+		}
+		if _, _, hasURL := extractLambdaFunctionURLMeta(rec); hasURL || lambdaInVPC(rec) {
+			seenUIDs[uid] = struct{}{}
+		}
+	}
 
 	uids := make([]string, 0, len(seenUIDs))
 	for uid := range seenUIDs {
@@ -67,63 +75,152 @@ func (t *indirectTopology) buildNodeRows(
 	sort.Strings(uids)
 
 	rows := make([]map[string]any, 0, len(uids))
+	workloadAssessments := make(map[string]ExposureAssessment, len(uids))
 	targetsEC2 := false
 	for _, uid := range uids {
-		if res, ok := t.resourcesByUID[uid]; ok && res.resourceType == awsv1.ResourceTypeEC2Instance {
+		res, hasRes := t.resourcesByUID[uid]
+		if hasRes && res.resourceType == awsv1.ResourceTypeEC2Instance {
 			targetsEC2 = true
 		} else if _, hasPosture := t.ec2PostureByUID[uid]; hasPosture {
 			targetsEC2 = true
 		}
 
-		if cands := exposedByBackend[uid]; len(cands) > 0 {
+		cands := exposedByBackend[uid]
+		_, isUnknown := unknownBackends[uid]
+		wafPosture, isInternal := internalBackends[uid]
+
+		var assessment ExposureAssessment
+		if hasRes && isLambdaResource(res) {
+			assessment = t.buildLambdaExposureAssessment(uid, cands, isInternal, isUnknown)
+		} else {
+			assessment = t.deriveBackendExposureAssessment(uid, cands, isInternal, isUnknown)
+		}
+		workloadAssessments[uid] = assessment
+
+		if len(cands) > 0 {
 			best := pickSummaryCandidate(cands)
 			reason := t.exposedReason(uid, best.exposureMode)
 			sourceFactID := t.nodeSourceFactID(uid, best.factIDs)
 			rows = append(rows, map[string]any{
-				"uid":                uid,
-				"indirectly_exposed": true,
-				"state":              IndirectExposureStateExposed,
-				"reason":             reason,
-				"entry_point_uid":    best.entryPointUID,
-				"hop_count":          best.hopCount,
-				"via_uids":           payloadcore.NonNilStrings(best.viaUIDs),
-				"waf_posture":        best.wafPosture,
-				"origin_bypass_risk": best.originBypassRisk,
-				"source_fact_id":     sourceFactID,
+				"uid":                 uid,
+				"indirectly_exposed":  true,
+				"state":               IndirectExposureStateExposed,
+				"reason":              reason,
+				"entry_point_uid":     best.entryPointUID,
+				"hop_count":           best.hopCount,
+				"via_uids":            payloadcore.NonNilStrings(best.viaUIDs),
+				"waf_posture":         best.wafPosture,
+				"origin_bypass_risk":  best.originBypassRisk,
+				"exposure_tier":       string(assessment.Tier),
+				"open_internet_ports": assessment.OpenInternetPorts,
+				"source_fact_id":      sourceFactID,
 			})
 			continue
 		}
-		if lbUID, isUnknown := unknownBackends[uid]; isUnknown {
+		if lbUID, ok := unknownBackends[uid]; ok {
 			rows = append(rows, map[string]any{
-				"uid":                uid,
-				"indirectly_exposed": false,
-				"state":              IndirectExposureStateUnknown,
-				"reason":             "load_balancer_scheme_unknown",
-				"entry_point_uid":    lbUID,
-				"hop_count":          0,
-				"via_uids":           []string{},
-				"waf_posture":        WAFPostureUnknown,
-				"origin_bypass_risk": false,
-				"source_fact_id":     t.nodeSourceFactID(uid, []string{t.resourcesByUID[lbUID].factID}),
+				"uid":                 uid,
+				"indirectly_exposed":  false,
+				"state":               IndirectExposureStateUnknown,
+				"reason":              "load_balancer_scheme_unknown",
+				"entry_point_uid":     lbUID,
+				"hop_count":           0,
+				"via_uids":            []string{},
+				"waf_posture":         WAFPostureUnknown,
+				"origin_bypass_risk":  false,
+				"exposure_tier":       string(assessment.Tier),
+				"open_internet_ports": assessment.OpenInternetPorts,
+				"source_fact_id":      t.nodeSourceFactID(uid, []string{t.resourcesByUID[lbUID].factID}),
 			})
 			continue
 		}
-		if wafPosture, isInternal := internalBackends[uid]; isInternal {
+		if isInternal {
 			rows = append(rows, map[string]any{
-				"uid":                uid,
-				"indirectly_exposed": false,
-				"state":              IndirectExposureStateNotExposed,
-				"reason":             "internal_load_balancer_only",
-				"entry_point_uid":    "",
-				"hop_count":          0,
-				"via_uids":           []string{},
-				"waf_posture":        wafPosture,
-				"origin_bypass_risk": false,
-				"source_fact_id":     t.nodeSourceFactID(uid, nil),
+				"uid":                 uid,
+				"indirectly_exposed":  false,
+				"state":               IndirectExposureStateNotExposed,
+				"reason":              "internal_load_balancer_only",
+				"entry_point_uid":     "",
+				"hop_count":           0,
+				"via_uids":            []string{},
+				"waf_posture":         wafPosture,
+				"origin_bypass_risk":  false,
+				"exposure_tier":       string(assessment.Tier),
+				"open_internet_ports": assessment.OpenInternetPorts,
+				"source_fact_id":      t.nodeSourceFactID(uid, nil),
+			})
+			continue
+		}
+		if hasRes && isLambdaResource(res) {
+			state := IndirectExposureStateNotExposed
+			indirectlyExposed := false
+			if isExposedTier(assessment.Tier) {
+				state = IndirectExposureStateExposed
+				indirectlyExposed = true
+			} else if assessment.Ambiguous {
+				state = IndirectExposureStateUnknown
+			}
+			rows = append(rows, map[string]any{
+				"uid":                 uid,
+				"indirectly_exposed":  indirectlyExposed,
+				"state":               state,
+				"reason":              assessment.Reason,
+				"entry_point_uid":     "",
+				"hop_count":           0,
+				"via_uids":            []string{},
+				"waf_posture":         WAFPostureNoWAF,
+				"origin_bypass_risk":  false,
+				"exposure_tier":       string(assessment.Tier),
+				"open_internet_ports": assessment.OpenInternetPorts,
+				"source_fact_id":      t.nodeSourceFactID(uid, nil),
 			})
 		}
 	}
+
+	rows = append(rows, t.buildECRImageExposureRows(workloadAssessments)...)
+	sort.Slice(rows, func(i, j int) bool {
+		ui, _ := rows[i]["uid"].(string)
+		uj, _ := rows[j]["uid"].(string)
+		return ui < uj
+	})
 	return rows, targetsEC2
+}
+
+func (t *indirectTopology) deriveBackendExposureAssessment(
+	uid string,
+	cands []indirectEdgeCandidate,
+	internalOnly bool,
+	unknownLB bool,
+) ExposureAssessment {
+	var publicIP *bool
+	if posture, ok := t.ec2PostureByUID[uid]; ok {
+		publicIP = posture.publicIP
+	}
+	if len(cands) > 0 {
+		ports := make([]int, 0, len(cands))
+		for _, cand := range cands {
+			if cand.port > 0 {
+				ports = append(ports, cand.port)
+			}
+		}
+		return DeriveEC2ExposureTier(EC2ExposureTierInput{
+			PublicIPAssociated:     publicIP,
+			IndirectExposed:        true,
+			IndirectReachablePorts: ports,
+		})
+	}
+	if unknownLB {
+		return ExposureAssessment{
+			Tier:              "",
+			OpenInternetPorts: []int{},
+			Reason:            "load_balancer_scheme_unknown",
+			Ambiguous:         true,
+		}
+	}
+	return DeriveEC2ExposureTier(EC2ExposureTierInput{
+		PublicIPAssociated: publicIP,
+		InternalOnlyLB:     internalOnly,
+	})
 }
 
 func (t *indirectTopology) exposedReason(uid, mode string) string {

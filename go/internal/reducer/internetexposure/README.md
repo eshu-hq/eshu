@@ -65,6 +65,16 @@ Cypher node writers live under `internal/storage/cypher`.
 
 ## Exported surface
 
+- `ExposureTier`, `ExposureTierRank`, `HigherExposureTier`,
+  `NormalizeOpenInternetPorts`, `ExposureAssessment`, `EC2ExposureTierInput`,
+  `DeriveEC2ExposureTier`, `LambdaTriggerKind`, `LambdaTrigger`,
+  `LambdaExposureInput`, `DeriveLambdaExposure`, `ECRRuntimeRefKind`,
+  `ECRRuntimeReference`, `ECRImageExposureInput`, `NormalizeSHA256Digest`,
+  `DeriveECRImageExposure` — standardized 6-tier `exposure_tier` and sorted
+  `open_internet_ports` derivation for EC2 instances, Lambda functions (API
+  Gateway REST/HTTP, Function URL, CloudFront, ALB), and ECR container images
+  (inheriting highest active ECS/Lambda/K8s exposure or `UNUSED_IN_RUNTIME`,
+  failing closed on empty/tag-only/inactive/retracted references; issue #12456)
 - `EC2InternetExposureMaterializationDomainDefinition`,
   `S3InternetExposureMaterializationDomainDefinition` — the root exposure
   registry (`defaults_additive_domains_cloud_posture.go`)

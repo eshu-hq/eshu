@@ -50,6 +50,13 @@ Postgres, write Cypher, publish graph phase rows, or decide deployment truth.
 - `AddressedRow`, `BuildCandidates`, and evidence constants (including
   `EvidenceTypeDeclaredValue`/`EvidenceTypeObservedValue`) in `candidate.go`.
 - `Summary` and `RecordEvaluation` in `telemetry.go`.
+- `FindingKindLaunchTemplateAMIRegression`, `LaunchTemplateVersion`,
+  `IaCOwnershipLink`, `LaunchTemplateAMIRegressionInput`,
+  `AMIRegressionFinding`, `DetectLaunchTemplateAMIRegression`,
+  `DetectLaunchTemplateAMIRegressions`,
+  `ExtractLaunchTemplateAMIRegressionInputFromRow`, and
+  `BuildLaunchTemplateAMIRegressionCandidate` in
+  `launch_template_ami_regression.go` (#12456).
 
 See `doc.go` for the godoc contract.
 

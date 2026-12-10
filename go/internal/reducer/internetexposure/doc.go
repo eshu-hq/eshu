@@ -59,6 +59,14 @@
 // idempotent across retries and reprojections.
 //
 // The exported surface includes
+// [ExposureTier] (6-tier closed enum: PUBLIC-DIRECT+REACHABLE,
+// PUBLIC-VIA-LB+REACHABLE, PUBLIC-VIA-LB, PUBLIC-IP-NOT-OPEN, PRIVATE,
+// UNUSED_IN_RUNTIME), [ExposureTierRank], [HigherExposureTier],
+// [NormalizeOpenInternetPorts], [ExposureAssessment], [EC2ExposureTierInput],
+// [DeriveEC2ExposureTier], [LambdaTriggerKind], [LambdaTrigger],
+// [LambdaExposureInput], [DeriveLambdaExposure], [ECRRuntimeRefKind],
+// [ECRRuntimeReference], [ECRImageExposureInput], [NormalizeSHA256Digest],
+// [DeriveECRImageExposure],
 // [EC2InternetExposureMaterializationDomainDefinition],
 // [S3InternetExposureMaterializationDomainDefinition],
 // [EC2InternetExposureMaterializationHandler],

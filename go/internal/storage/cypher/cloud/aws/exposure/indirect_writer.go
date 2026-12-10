@@ -52,7 +52,8 @@ WHERE rel.scope_id IN $scope_ids
   AND rel.evidence_source = $evidence_source
 DELETE rel`
 
-// IndirectExposureNodeUpsertCypher updates indirect_exposure_* properties on pre-existing CloudResource nodes.
+// IndirectExposureNodeUpsertCypher updates indirect_exposure_* and standardized
+// exposure_tier / open_internet_ports properties on pre-existing CloudResource nodes.
 const IndirectExposureNodeUpsertCypher = `UNWIND $rows AS row
 MERGE (resource:CloudResource {uid: row.uid})
 SET resource.indirectly_exposed = row.indirectly_exposed,
@@ -63,12 +64,15 @@ SET resource.indirectly_exposed = row.indirectly_exposed,
     resource.indirect_exposure_via_uids = row.via_uids,
     resource.indirect_exposure_waf_posture = row.waf_posture,
     resource.indirect_exposure_origin_bypass_risk = row.origin_bypass_risk,
+    resource.exposure_tier = row.exposure_tier,
+    resource.open_internet_ports = row.open_internet_ports,
     resource.indirect_exposure_scope_id = row.scope_id,
     resource.indirect_exposure_generation_id = row.generation_id,
     resource.indirect_exposure_evidence_source = row.evidence_source,
     resource.indirect_exposure_source_fact_id = row.source_fact_id`
 
-// RetractIndirectExposureNodesCypher removes prior-generation indirect_exposure_* properties owned by scope_ids and evidence_source.
+// RetractIndirectExposureNodesCypher removes prior-generation indirect_exposure_*
+// and exposure_tier / open_internet_ports properties owned by scope_ids and evidence_source.
 const RetractIndirectExposureNodesCypher = `MATCH (resource:CloudResource)
 WHERE resource.indirect_exposure_scope_id IN $scope_ids
   AND resource.indirect_exposure_evidence_source = $evidence_source
@@ -81,12 +85,15 @@ REMOVE resource.indirectly_exposed,
        resource.indirect_exposure_via_uids,
        resource.indirect_exposure_waf_posture,
        resource.indirect_exposure_origin_bypass_risk,
+       resource.exposure_tier,
+       resource.open_internet_ports,
        resource.indirect_exposure_scope_id,
        resource.indirect_exposure_generation_id,
        resource.indirect_exposure_evidence_source,
        resource.indirect_exposure_source_fact_id`
 
-// RetractScopeIndirectExposureNodesCypher removes all scoped indirect_exposure_* properties regardless of generation_id
+// RetractScopeIndirectExposureNodesCypher removes all scoped indirect_exposure_*
+// and exposure_tier / open_internet_ports properties regardless of generation_id
 // before rewriting a same-generation recommit or completion wake.
 const RetractScopeIndirectExposureNodesCypher = `MATCH (resource:CloudResource)
 WHERE resource.indirect_exposure_scope_id IN $scope_ids
@@ -99,6 +106,8 @@ REMOVE resource.indirectly_exposed,
        resource.indirect_exposure_via_uids,
        resource.indirect_exposure_waf_posture,
        resource.indirect_exposure_origin_bypass_risk,
+       resource.exposure_tier,
+       resource.open_internet_ports,
        resource.indirect_exposure_scope_id,
        resource.indirect_exposure_generation_id,
        resource.indirect_exposure_evidence_source,
