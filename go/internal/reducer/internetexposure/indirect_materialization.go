@@ -67,7 +67,8 @@ type IndirectExposureWriter interface {
 	RetractScopeIndirectExposureNodes(ctx context.Context, scopeIDs []string, generationID, evidenceSource string) error
 }
 
-// IndirectExposureInput supplies same-scope and sibling-scope facts for indirect exposure.
+// IndirectExposureInput supplies same-scope and sibling-scope facts needed to
+// compose indirect exposure chains.
 type IndirectExposureInput struct {
 	ScopeID                 string
 	GenerationID            string
@@ -75,7 +76,6 @@ type IndirectExposureInput struct {
 	SiblingResources        []facts.Envelope
 	RelationshipEnvelopes   []facts.Envelope
 	EC2PostureEnvelopes     []facts.Envelope
-	ImageReferenceEnvelopes []facts.Envelope
 	CloudflareEnvelopes     []facts.Envelope
 	CloudflareWAFTruncated  bool
 	GlobalExposureTruncated bool
@@ -143,14 +143,11 @@ func extractIndirectExposureFromMixedWithTruncation(
 	cloudflareWAFTruncated bool,
 ) (IndirectExposureResult, error) {
 	var postures []facts.Envelope
-	var imageRefs []facts.Envelope
 	var cloudflare []facts.Envelope
 	for _, env := range allEnvelopes {
 		switch env.FactKind {
 		case cloud.EC2InstancePostureFactKind:
 			postures = append(postures, env)
-		case cloud.AWSImageReferenceFactKind:
-			imageRefs = append(imageRefs, env)
 		case factschema.FactKindCloudflareWAFRuleset:
 			cloudflare = append(cloudflare, env)
 		}
@@ -162,7 +159,6 @@ func extractIndirectExposureFromMixedWithTruncation(
 		SiblingResources:        siblingResources,
 		RelationshipEnvelopes:   relationshipEnvelopes,
 		EC2PostureEnvelopes:     postures,
-		ImageReferenceEnvelopes: imageRefs,
 		CloudflareEnvelopes:     cloudflare,
 		CloudflareWAFTruncated:  cloudflareWAFTruncated,
 		GlobalExposureTruncated: globalExposureTruncated,

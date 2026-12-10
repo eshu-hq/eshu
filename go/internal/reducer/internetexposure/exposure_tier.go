@@ -126,7 +126,8 @@ type EC2ExposureTierInput struct {
 	IndirectExposed             bool
 	IndirectReachablePorts      []int
 	IndirectReachabilityPartial bool
-	InternalOnlyLB              bool
+	// InternalOnlyLB is retained for compatibility and never overrides public or unknown direct posture.
+	InternalOnlyLB bool
 }
 
 // DeriveEC2ExposureTier derives the standardized ExposureTier and normalized

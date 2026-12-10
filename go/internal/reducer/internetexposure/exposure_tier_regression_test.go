@@ -9,7 +9,6 @@ import (
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 )
 
@@ -97,6 +96,9 @@ func TestLambdaTriggerFailClosedAndRealCollectorShapes(t *testing.T) {
 		fnNonVPCARN := "arn:aws:lambda:us-east-1:123456789012:function:fn-non-vpc-priv"
 		fnRestDisARN := "arn:aws:lambda:us-east-1:123456789012:function:fn-rest-disabled"
 		restAPIARN := "arn:aws:apigateway:us-east-1::/restapis/api-disabled"
+		fnRestMissingARN := "arn:aws:lambda:us-east-1:123456789012:function:fn-rest-missing-ep"
+		restMissingAPIARN := "arn:aws:apigateway:us-east-1::/restapis/api-missing-ep"
+		fnIntAmbigURLARN := "arn:aws:lambda:us-east-1:123456789012:function:fn-intlb-ambig-url"
 
 		resources := []facts.Envelope{
 			indirectResourceEnvelope("f-alb", acct, region, "aws_elbv2_load_balancer", albARN, albARN, map[string]any{"scheme": "internet-facing", "type": "application"}),
@@ -119,6 +121,11 @@ func TestLambdaTriggerFailClosedAndRealCollectorShapes(t *testing.T) {
 				"disable_execute_api_endpoint": true,
 			}),
 			indirectResourceEnvelope("f-fn-rest-dis", acct, region, "aws_lambda_function", fnRestDisARN, fnRestDisARN, nil),
+			indirectResourceEnvelope("f-rest-api-missing", acct, region, "aws_apigateway_rest_api", "api-missing-ep", restMissingAPIARN, nil),
+			indirectResourceEnvelope("f-fn-rest-missing", acct, region, "aws_lambda_function", fnRestMissingARN, fnRestMissingARN, nil),
+			indirectResourceEnvelope("f-fn-int-ambig", acct, region, "aws_lambda_function", fnIntAmbigURLARN, fnIntAmbigURLARN, map[string]any{
+				"function_url": "https://ambig-int.lambda-url.us-east-1.on.aws/",
+			}),
 		}
 		for idx := range resources {
 			resources[idx].ScopeID = scope
@@ -136,6 +143,8 @@ func TestLambdaTriggerFailClosedAndRealCollectorShapes(t *testing.T) {
 			indirectRelEnvelope("r10", acct, region, "elbv2_listener_routes_to_target_group", intLisARN, intLisARN, intTGARN, intTGARN, "aws_elbv2_target_group", nil),
 			indirectRelEnvelope("r11", acct, region, "elbv2_target_group_targets_instance", intTGARN, intTGARN, fnComboARN, fnComboARN, "aws_lambda_function", nil),
 			indirectRelEnvelope("r12", acct, region, "apigateway_api_integrates_with_resource", "api-disabled", restAPIARN, fnRestDisARN, fnRestDisARN, "aws_lambda_function", nil),
+			indirectRelEnvelope("r13", acct, region, "apigateway_api_integrates_with_resource", "api-missing-ep", restMissingAPIARN, fnRestMissingARN, fnRestMissingARN, "aws_lambda_function", nil),
+			indirectRelEnvelope("r14", acct, region, "elbv2_target_group_targets_instance", intTGARN, intTGARN, fnIntAmbigURLARN, fnIntAmbigURLARN, "aws_lambda_function", nil),
 		}
 
 		got, err := ExtractIndirectExposureRows(IndirectExposureInput{
@@ -150,6 +159,10 @@ func TestLambdaTriggerFailClosedAndRealCollectorShapes(t *testing.T) {
 		byUID := make(map[string]map[string]any, len(got.NodeRows))
 		for _, row := range got.NodeRows {
 			byUID[row["uid"].(string)] = row
+		}
+		edgesByBackend := make(map[string]int)
+		for _, edge := range got.EdgeRows {
+			edgesByBackend[edge["backend_uid"].(string)]++
 		}
 
 		// Multi-listener EC2 & Lambda preserve ALL 3 listener ports [80, 443, 8443].
@@ -180,237 +193,106 @@ func TestLambdaTriggerFailClosedAndRealCollectorShapes(t *testing.T) {
 			t.Fatalf("non-VPC private Lambda row = %#v, want tier=PRIVATE waf_posture=unknown", row)
 		}
 
-		// REST API with disable_execute_api_endpoint=true yields PRIVATE tier.
+		// REST API with disable_execute_api_endpoint=true yields PRIVATE tier, not_exposed, indirectly_exposed=false, and 0 EXPOSED_VIA edges.
 		fnRestDisUID := cloudjoin.CloudResourceUID(acct, region, "aws_lambda_function", fnRestDisARN)
-		if row := byUID[fnRestDisUID]; row == nil || row["exposure_tier"] != string(ExposureTierPrivate) {
-			t.Fatalf("disabled execute_api REST Lambda row = %#v, want tier=PRIVATE", row)
+		if row := byUID[fnRestDisUID]; row == nil ||
+			row["indirectly_exposed"] != false ||
+			row["state"] != IndirectExposureStateNotExposed ||
+			row["exposure_tier"] != string(ExposureTierPrivate) ||
+			edgesByBackend[fnRestDisUID] != 0 {
+			t.Fatalf("disabled execute_api REST Lambda row = %#v edges=%d, want indirectly_exposed=false state=%s tier=PRIVATE edges=0",
+				row, edgesByBackend[fnRestDisUID], IndirectExposureStateNotExposed)
+		}
+
+		// REST API with missing endpoint_types fails closed: state=unknown, indirectly_exposed=nil, exposure_tier=nil, and 0 EXPOSED_VIA edges.
+		fnRestMissingUID := cloudjoin.CloudResourceUID(acct, region, "aws_lambda_function", fnRestMissingARN)
+		if row := byUID[fnRestMissingUID]; row == nil ||
+			row["indirectly_exposed"] != nil ||
+			row["state"] != IndirectExposureStateUnknown ||
+			row["exposure_tier"] != nil ||
+			edgesByBackend[fnRestMissingUID] != 0 {
+			t.Fatalf("missing endpoint_types REST Lambda row = %#v edges=%d, want indirectly_exposed=nil state=%s tier=nil edges=0",
+				row, edgesByBackend[fnRestMissingUID], IndirectExposureStateUnknown)
+		}
+
+		// Internal LB + ambiguous Function URL fails closed: state=unknown, indirectly_exposed=nil, exposure_tier=nil (never not_exposed).
+		fnIntAmbigUID := cloudjoin.CloudResourceUID(acct, region, "aws_lambda_function", fnIntAmbigURLARN)
+		if row := byUID[fnIntAmbigUID]; row == nil ||
+			row["indirectly_exposed"] != nil ||
+			row["state"] != IndirectExposureStateUnknown ||
+			row["exposure_tier"] != nil ||
+			edgesByBackend[fnIntAmbigUID] != 0 {
+			t.Fatalf("internal LB + ambiguous Function URL Lambda row = %#v edges=%d, want indirectly_exposed=nil state=%s tier=nil edges=0",
+				row, edgesByBackend[fnIntAmbigUID], IndirectExposureStateUnknown)
 		}
 	})
 }
 
-func TestECRImageExposureRealCollectorShapesAndUnknownFailClosed(t *testing.T) {
+func TestAPIGatewayV2DisabledAndAmbiguousSuppressEdgesAndFailClosed(t *testing.T) {
 	t.Parallel()
 
 	const (
-		acct       = "123456789012"
-		region     = "us-east-1"
-		scope      = "aws:123456789012:us-east-1:ecr"
-		digStopped = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-		digLambda  = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-		digECSImg  = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
-		digUnused  = "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+		acct   = "123456789012"
+		region = "us-east-1"
+		scope  = "aws:123456789012:us-east-1:apigatewayv2"
 	)
+	fnDisARN := "arn:aws:lambda:us-east-1:123456789012:function:fn-http-disabled"
+	fnUnkARN := "arn:aws:lambda:us-east-1:123456789012:function:fn-http-unknown-ep"
 
-	// Mixed unknown + PRIVATE fails closed, while unknown + PUBLIC-DIRECT+REACHABLE cannot be outranked.
-	mixedFailClosed := DeriveECRImageExposure(ECRImageExposureInput{
-		ImageUID:    "img-mixed",
-		ImageDigest: digECSImg,
-		References: []ECRRuntimeReference{
-			{Kind: ECRRuntimeRefLambda, WorkloadUID: "fn-1", ImageDigest: digECSImg, Active: true, ExposureTier: ExposureTierPublicViaLBReachable, OpenInternetPorts: []int{443}},
-			{Kind: ECRRuntimeRefECSTask, WorkloadUID: "task-unk", ImageDigest: digECSImg, Active: true, ExposureTier: ""},
-		},
-	})
-	if !mixedFailClosed.Ambiguous || mixedFailClosed.Tier != "" || mixedFailClosed.Reason != "runtime_reference_exposure_unknown" {
-		t.Fatalf("unknown active ref alongside PUBLIC-VIA-LB+REACHABLE = %+v, want ambiguous/runtime_reference_exposure_unknown", mixedFailClosed)
-	}
-	maxTierWins := DeriveECRImageExposure(ECRImageExposureInput{
-		ImageUID:    "img-max",
-		ImageDigest: digECSImg,
-		References: []ECRRuntimeReference{
-			{Kind: ECRRuntimeRefKubernetes, WorkloadUID: "k8s-pub", ImageDigest: digECSImg, Active: true, ExposureTier: ExposureTierPublicDirectReachable, OpenInternetPorts: []int{80}},
-			{Kind: ECRRuntimeRefECSTask, WorkloadUID: "task-unk", ImageDigest: digECSImg, Active: true, ExposureTier: ""},
-		},
-	})
-	if maxTierWins.Ambiguous || maxTierWins.Tier != ExposureTierPublicDirectReachable {
-		t.Fatalf("unknown active ref alongside max tier PUBLIC-DIRECT+REACHABLE = %+v, want PUBLIC-DIRECT+REACHABLE", maxTierWins)
-	}
-
-	// Real collector shapes:
-	// 1) ECS task with top-level State="STOPPED" (ecs/scanner.go:252) must be inactive -> UNUSED_IN_RUNTIME.
-	// 2) Lambda with resolved_image_uri (lambda/scanner.go:195) must resolve digest.
-	// 3) ECS task with containers[].image="@sha256:..." must resolve digest.
-	// 4) Real aws_image_reference facts (cloud.AWSImageReferenceFactKind) via ExtractIndirectExposureFromMixed.
 	resources := []facts.Envelope{
-		{
-			FactID:   "f-ecs-stopped-state",
-			ScopeID:  scope,
-			FactKind: cloud.AWSResourceFactKind,
-			Payload: map[string]any{
-				"account_id":    acct,
-				"region":        region,
-				"resource_type": "aws_ecs_task",
-				"resource_id":   "task-stopped-top-state",
-				"state":         "STOPPED",
-				"attributes": map[string]any{
-					"exposure_tier": string(ExposureTierPublicDirectReachable),
-					"containers": []any{
-						map[string]any{"image": "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@" + digStopped},
-					},
-				},
-			},
-		},
-		{
-			FactID:   "f-lambda-resolved-uri",
-			ScopeID:  scope,
-			FactKind: cloud.AWSResourceFactKind,
-			Payload: map[string]any{
-				"account_id":    acct,
-				"region":        region,
-				"resource_type": "aws_lambda_function",
-				"resource_id":   "arn:aws:lambda:us-east-1:123456789012:function:fn-resolved",
-				"arn":           "arn:aws:lambda:us-east-1:123456789012:function:fn-resolved",
-				"attributes": map[string]any{
-					"resolved_image_uri":     "123456789012.dkr.ecr.us-east-1.amazonaws.com/fn@" + digLambda,
-					"function_url":           "https://res.lambda-url.us-east-1.on.aws/",
-					"function_url_auth_type": "NONE",
-				},
-			},
-		},
-		{
-			FactID:   "f-ecs-containers-image",
-			ScopeID:  scope,
-			FactKind: cloud.AWSResourceFactKind,
-			Payload: map[string]any{
-				"account_id":    acct,
-				"region":        region,
-				"resource_type": "aws_ecs_task",
-				"resource_id":   "task-running-containers-image",
-				"state":         "RUNNING",
-				"attributes": map[string]any{
-					"exposure_tier":       string(ExposureTierPublicViaLBReachable),
-					"open_internet_ports": []int{8080},
-					"containers": []any{
-						map[string]any{"image": "123456789012.dkr.ecr.us-east-1.amazonaws.com/svc@" + digECSImg},
-					},
-				},
-			},
-		},
+		indirectResourceEnvelope("f-api-dis", acct, region, "aws_apigatewayv2_api", "api-v2-dis", "", map[string]any{
+			"disable_execute_api_endpoint": true,
+		}),
+		indirectResourceEnvelope("f-rt-dis", acct, region, "aws_apigatewayv2_route", "rt-dis", "", nil),
+		indirectResourceEnvelope("f-int-dis", acct, region, "aws_apigatewayv2_integration", "int-dis", "", nil),
+		indirectResourceEnvelope("f-fn-dis", acct, region, "aws_lambda_function", fnDisARN, fnDisARN, nil),
+		indirectResourceEnvelope("f-api-unk", acct, region, "aws_apigatewayv2_api", "api-v2-unk", "", map[string]any{
+			"endpoint_types": []string{"UNKNOWN"},
+		}),
+		indirectResourceEnvelope("f-rt-unk", acct, region, "aws_apigatewayv2_route", "rt-unk", "", nil),
+		indirectResourceEnvelope("f-int-unk", acct, region, "aws_apigatewayv2_integration", "int-unk", "", nil),
+		indirectResourceEnvelope("f-fn-unk", acct, region, "aws_lambda_function", fnUnkARN, fnUnkARN, nil),
+	}
+	for idx := range resources {
+		resources[idx].ScopeID = scope
+	}
+	rels := []facts.Envelope{
+		indirectRelEnvelope("r1", acct, region, "apigatewayv2_api_has_route", "api-v2-dis", "", "rt-dis", "", "aws_apigatewayv2_route", nil),
+		indirectRelEnvelope("r2", acct, region, "apigatewayv2_route_uses_integration", "rt-dis", "", "int-dis", "", "aws_apigatewayv2_integration", nil),
+		indirectRelEnvelope("r3", acct, region, "apigatewayv2_integration_targets_lambda", "int-dis", "", fnDisARN, fnDisARN, "aws_lambda_function", nil),
+		indirectRelEnvelope("r4", acct, region, "apigatewayv2_api_has_route", "api-v2-unk", "", "rt-unk", "", "aws_apigatewayv2_route", nil),
+		indirectRelEnvelope("r5", acct, region, "apigatewayv2_route_uses_integration", "rt-unk", "", "int-unk", "", "aws_apigatewayv2_integration", nil),
+		indirectRelEnvelope("r6", acct, region, "apigatewayv2_integration_targets_lambda", "int-unk", "", fnUnkARN, fnUnkARN, "aws_lambda_function", nil),
 	}
 
-	imageRefEnvs := []facts.Envelope{
-		{
-			FactID:   "f-imgref-stopped",
-			ScopeID:  scope,
-			FactKind: cloud.AWSImageReferenceFactKind,
-			Payload: map[string]any{
-				"account_id":      acct,
-				"region":          region,
-				"repository_name": "app",
-				"image_digest":    digStopped,
-				"manifest_digest": digStopped,
-			},
-		},
-		{
-			FactID:   "f-imgref-lambda",
-			ScopeID:  scope,
-			FactKind: cloud.AWSImageReferenceFactKind,
-			Payload: map[string]any{
-				"account_id":      acct,
-				"region":          region,
-				"repository_name": "fn",
-				"image_digest":    digLambda,
-				"manifest_digest": digLambda,
-			},
-		},
-		{
-			FactID:   "f-imgref-ecs",
-			ScopeID:  scope,
-			FactKind: cloud.AWSImageReferenceFactKind,
-			Payload: map[string]any{
-				"account_id":      acct,
-				"region":          region,
-				"repository_name": "svc",
-				"image_digest":    digECSImg,
-				"manifest_digest": digECSImg,
-			},
-		},
-		{
-			FactID:   "f-imgref-unused",
-			ScopeID:  scope,
-			FactKind: cloud.AWSImageReferenceFactKind,
-			Payload: map[string]any{
-				"account_id":      acct,
-				"region":          region,
-				"repository_name": "unused",
-				"image_digest":    digUnused,
-				"manifest_digest": digUnused,
-			},
-		},
-	}
-
-	got, err := ExtractIndirectExposureFromMixed(scope, "gen-1", resources, nil, nil, imageRefEnvs)
+	got, err := ExtractIndirectExposureRows(IndirectExposureInput{
+		ScopeID:               scope,
+		GenerationID:          "gen-1",
+		ResourceEnvelopes:     resources,
+		RelationshipEnvelopes: rels,
+	})
 	if err != nil {
-		t.Fatalf("ExtractIndirectExposureFromMixed() error = %v", err)
+		t.Fatalf("ExtractIndirectExposureRows() error = %v", err)
+	}
+	if len(got.EdgeRows) != 0 {
+		t.Fatalf("disabled/ambiguous API Gateway v2 must emit 0 EXPOSED_VIA edges, got %+v", got.EdgeRows)
 	}
 	byUID := make(map[string]map[string]any, len(got.NodeRows))
 	for _, row := range got.NodeRows {
 		byUID[row["uid"].(string)] = row
 	}
-
-	assertImg := func(digest string, wantTier ExposureTier, wantPorts []int) {
-		t.Helper()
-		uid := cloudjoin.CloudResourceUID(acct, region, "aws_ecr_image", digest)
-		row := byUID[uid]
-		if row == nil || row["exposure_tier"] != string(wantTier) || !reflect.DeepEqual(row["open_internet_ports"], wantPorts) {
-			t.Fatalf("aws_image_reference %s row = %#v, want tier=%s ports=%v", digest, row, wantTier, wantPorts)
-		}
+	fnDisUID := cloudjoin.CloudResourceUID(acct, region, "aws_lambda_function", fnDisARN)
+	if row := byUID[fnDisUID]; row == nil ||
+		row["indirectly_exposed"] != false ||
+		row["state"] != IndirectExposureStateNotExposed ||
+		row["exposure_tier"] != string(ExposureTierPrivate) {
+		t.Fatalf("disabled HTTP v2 Lambda row = %#v, want indirectly_exposed=false state=%s tier=PRIVATE", row, IndirectExposureStateNotExposed)
 	}
-
-	assertImg(digStopped, ExposureTierUnusedInRuntime, []int{})
-	assertImg(digLambda, ExposureTierPublicViaLBReachable, []int{443})
-	assertImg(digECSImg, ExposureTierPublicViaLBReachable, []int{8080})
-	assertImg(digUnused, ExposureTierUnusedInRuntime, []int{})
-
-	// Verify status="TERMINATED" marks workload inactive and scope filtering on aws_image_reference.
-	if isWorkloadActive(indirectResource{attrs: map[string]any{"status": "TERMINATED"}}) {
-		t.Fatal("isWorkloadActive(status=TERMINATED) = true, want false")
-	}
-	if !isWorkloadActive(indirectResource{attrs: map[string]any{"status": "ACTIVE"}}) {
-		t.Fatal("isWorkloadActive(status=ACTIVE) = false, want true")
-	}
-
-	const digForeign = "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
-	const digUnscoped = "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-	foreignAndUnscoped := []facts.Envelope{
-		{
-			FactID:   "f-imgref-foreign",
-			ScopeID:  "aws:123456789012:us-west-2:ecr",
-			FactKind: cloud.AWSImageReferenceFactKind,
-			Payload: map[string]any{
-				"account_id": acct, "region": region, "repository_name": "foreign",
-				"image_digest": digForeign, "manifest_digest": digForeign,
-			},
-		},
-		{
-			FactID:   "f-imgref-unscoped",
-			ScopeID:  "",
-			FactKind: cloud.AWSImageReferenceFactKind,
-			Payload: map[string]any{
-				"account_id": acct, "region": region, "repository_name": "unscoped",
-				"image_digest": digUnscoped, "manifest_digest": digUnscoped,
-			},
-		},
-	}
-	scopedRes, err := ExtractIndirectExposureRows(IndirectExposureInput{
-		ScopeID:                 scope,
-		GenerationID:            "gen-1",
-		ImageReferenceEnvelopes: foreignAndUnscoped,
-	})
-	if err != nil {
-		t.Fatalf("ExtractIndirectExposureRows(scoped) error = %v", err)
-	}
-	if len(scopedRes.NodeRows) != 1 || scopedRes.NodeRows[0]["uid"] != cloudjoin.CloudResourceUID(acct, region, "aws_ecr_image", digUnscoped) {
-		t.Fatalf("scoped aws_image_reference rows = %#v, want only unscoped digest (foreign excluded)", scopedRes.NodeRows)
-	}
-	unscopedRes, err := ExtractIndirectExposureRows(IndirectExposureInput{
-		ScopeID:                 "",
-		GenerationID:            "gen-1",
-		ImageReferenceEnvelopes: foreignAndUnscoped,
-	})
-	if err != nil {
-		t.Fatalf("ExtractIndirectExposureRows(unscoped) error = %v", err)
-	}
-	if len(unscopedRes.NodeRows) != 2 {
-		t.Fatalf("unscoped aws_image_reference rows = %d, want 2", len(unscopedRes.NodeRows))
+	fnUnkUID := cloudjoin.CloudResourceUID(acct, region, "aws_lambda_function", fnUnkARN)
+	if row := byUID[fnUnkUID]; row == nil ||
+		row["indirectly_exposed"] != nil ||
+		row["state"] != IndirectExposureStateUnknown ||
+		row["exposure_tier"] != nil {
+		t.Fatalf("ambiguous HTTP v2 Lambda row = %#v, want indirectly_exposed=nil state=%s tier=nil", row, IndirectExposureStateUnknown)
 	}
 }

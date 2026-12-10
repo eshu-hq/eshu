@@ -68,21 +68,20 @@ Cypher node writers live under `internal/storage/cypher`.
 - `ExposureTier`, `ExposureTierRank`, `HigherExposureTier`,
   `NormalizeOpenInternetPorts`, `ExposureAssessment`, `EC2ExposureTierInput`,
   `DeriveEC2ExposureTier`, `LambdaTriggerKind`, `LambdaTrigger`,
-  `LambdaExposureInput`, `DeriveLambdaExposure`, `ECRRuntimeRefKind`,
-  `ECRRuntimeReference`, `ECRImageExposureInput`, `NormalizeSHA256Digest`,
-  `DeriveECRImageExposure`, `DeriveECRImageExposures` — standardized 6-tier
+  `LambdaExposureInput`, `DeriveLambdaExposure` — standardized 6-tier
   `exposure_tier` and sorted `open_internet_ports` derivation for EC2
-  instances, Lambda functions (API Gateway REST/HTTP, Function URL, CloudFront,
-  ALB), and ECR container images (inheriting highest active ECS/Lambda/K8s
-  exposure from `aws_image_reference` / `aws_ecr_image` inputs or
-  `UNUSED_IN_RUNTIME`, failing closed on empty/tag-only/inactive/retracted or
-  unknown-exposure active references; issue #12456). Direct EC2 and Phase 2
-  indirect writers own strictly disjoint `ec2_direct_exposure_tier` /
+  instances and Lambda functions (API Gateway REST/HTTP, Function URL,
+  CloudFront, ALB; issue #12456). Direct EC2 and Phase 2 indirect writers own
+  strictly disjoint `ec2_direct_exposure_tier` /
   `ec2_direct_open_internet_ports` and `indirect_exposure_tier` /
   `indirect_open_internet_ports` component properties and synthesize canonical
-  `exposure_tier` (highest rank) and deduplicated sorted `open_internet_ports`
-  in Cypher on both upsert and retract (clearing both to `null` when both
-  component tiers are `null`).
+  `exposure_tier` (highest rank) and deduplicated `open_internet_ports` in
+  dialect-safe Cypher on both upsert and retract (clearing both to `null` when
+  both component tiers are `null`). Phase 2 indirect exposure projects only
+  `:CloudResource` nodes and never fabricates `aws_ecr_image` `:CloudResource`
+  rows; cross-scope ECR `:ContainerImage` (`oci-descriptor://...`) exposure
+  derivation (`DeriveECRImageExposure`, `DeriveECRImageExposures`) lives in
+  `go/internal/security/exposure` for Wave 3 (`#12458`).
 - `EC2InternetExposureMaterializationDomainDefinition`,
   `S3InternetExposureMaterializationDomainDefinition` — the root exposure
   registry (`defaults_additive_domains_cloud_posture.go`)

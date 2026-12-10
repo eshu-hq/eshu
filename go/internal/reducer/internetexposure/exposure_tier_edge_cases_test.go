@@ -102,41 +102,8 @@ func TestExtractOpenPortsFromSGRuleBoundaries(t *testing.T) {
 	}
 }
 
-func TestNormalizeSHA256DigestBoundariesAndFormatNodeRowExposureTiers(t *testing.T) {
+func TestFormatNodeRowExposureTiers(t *testing.T) {
 	t.Parallel()
-
-	const validHex64 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	valid := []struct {
-		raw  string
-		want string
-	}{
-		{"sha256:" + validHex64, "sha256:" + validHex64},
-		{"  SHA256:ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789  ", "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"},
-	}
-	for _, tc := range valid {
-		got, ok := NormalizeSHA256Digest(tc.raw)
-		if !ok || got != tc.want {
-			t.Fatalf("NormalizeSHA256Digest(%q) = (%q, %v), want (%q, true)", tc.raw, got, ok, tc.want)
-		}
-	}
-	invalid := []string{
-		"",
-		"sha256:",
-		"sha256:09af",
-		"sha256:" + validHex64[:63],
-		"sha256:" + validHex64 + "0",
-		"md5:" + validHex64,
-		"sha256:/" + validHex64[1:],
-		"sha256::" + validHex64[1:],
-		"sha256:`" + validHex64[1:],
-		"sha256:g" + validHex64[1:],
-		"repo:latest",
-	}
-	for _, raw := range invalid {
-		if got, ok := NormalizeSHA256Digest(raw); ok || got != "" {
-			t.Fatalf("NormalizeSHA256Digest(%q) = (%q, %v), want (\"\", false)", raw, got, ok)
-		}
-	}
 
 	tally := formatNodeRowExposureTiers([]map[string]any{
 		{"exposure_tier": string(ExposureTierPublicViaLBReachable)},
@@ -246,93 +213,16 @@ func TestLambdaTriggerEdgeCasesAndPartialReachability(t *testing.T) {
 	}
 }
 
-func TestExtractIndirectExposureECSTaskKubernetesLambdaAndECRIntegration(t *testing.T) {
+func TestIndirectLambdaFunctionURLConfigVPCAndAmbiguousNodeRows(t *testing.T) {
 	t.Parallel()
 
 	const (
-		account      = "123456789012"
-		region       = "us-east-1"
-		ecsDigest    = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
-		k8sDigest    = "sha256:2222222222222222222222222222222222222222222222222222222222222222"
-		stoppedDig   = "sha256:3333333333333333333333333333333333333333333333333333333333333333"
-		lambdaURIDig = "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+		account = "123456789012"
+		region  = "us-east-1"
 	)
 
 	resEnvs := []facts.Envelope{
-		// Active ECS task referencing ecsDigest via containers[].image_digest.
-		{
-			FactID:   "f-ecs-active",
-			ScopeID:  "scope-1",
-			FactKind: cloud.AWSResourceFactKind,
-			Payload: map[string]any{
-				"account_id":    account,
-				"region":        region,
-				"resource_type": "aws_ecs_task",
-				"resource_id":   "task-active",
-				"attributes": map[string]any{
-					"last_status": "RUNNING",
-					"containers": []any{
-						map[string]any{"image_digest": ecsDigest},
-					},
-				},
-			},
-		},
-		// Stopped ECS task referencing stoppedDig -> MUST NOT confer exposure.
-		{
-			FactID:   "f-ecs-stopped",
-			ScopeID:  "scope-1",
-			FactKind: cloud.AWSResourceFactKind,
-			Payload: map[string]any{
-				"account_id":    account,
-				"region":        region,
-				"resource_type": "aws_ecs_task",
-				"resource_id":   "task-stopped",
-				"attributes": map[string]any{
-					"last_status":         "STOPPED",
-					"exposure_tier":       string(ExposureTierPublicDirectReachable),
-					"open_internet_ports": []int{443},
-					"containers": []any{
-						map[string]any{"image_digest": stoppedDig},
-					},
-				},
-			},
-		},
-		// Active K8s WorkloadInstance referencing k8sDigest via image @sha256: with []any ports.
-		{
-			FactID:   "f-k8s-active",
-			ScopeID:  "scope-1",
-			FactKind: cloud.AWSResourceFactKind,
-			Payload: map[string]any{
-				"account_id":    account,
-				"region":        region,
-				"resource_type": "WorkloadInstance",
-				"resource_id":   "k8s-api",
-				"attributes": map[string]any{
-					"active":              true,
-					"image":               "123456789012.dkr.ecr.us-east-1.amazonaws.com/api@" + k8sDigest,
-					"exposure_tier":       string(ExposureTierPublicDirectReachable),
-					"open_internet_ports": []any{float64(8443), int64(80), int(443)},
-				},
-			},
-		},
-		// Inactive K8s WorkloadInstance referencing stoppedDig via active=false.
-		{
-			FactID:   "f-k8s-inactive",
-			ScopeID:  "scope-1",
-			FactKind: cloud.AWSResourceFactKind,
-			Payload: map[string]any{
-				"account_id":    account,
-				"region":        region,
-				"resource_type": "WorkloadInstance",
-				"resource_id":   "k8s-dead",
-				"attributes": map[string]any{
-					"active":        false,
-					"image_digest":  stoppedDig,
-					"exposure_tier": string(ExposureTierPublicDirectReachable),
-				},
-			},
-		},
-		// Lambda with function_url_config nested map and image_uri @sha256: digest.
+		// Lambda with function_url_config nested map -> PUBLIC-VIA-LB+REACHABLE.
 		{
 			FactID:   "f-fn-nested",
 			ScopeID:  "scope-1",
@@ -344,7 +234,6 @@ func TestExtractIndirectExposureECSTaskKubernetesLambdaAndECRIntegration(t *test
 				"resource_id":   "arn:aws:lambda:us-east-1:123456789012:function:fn-nested",
 				"arn":           "arn:aws:lambda:us-east-1:123456789012:function:fn-nested",
 				"attributes": map[string]any{
-					"image_uri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/fn@" + lambdaURIDig,
 					"function_url_config": map[string]any{
 						"function_url": "https://nested.lambda-url.us-east-1.on.aws/",
 						"auth_type":    "NONE",
@@ -367,7 +256,7 @@ func TestExtractIndirectExposureECSTaskKubernetesLambdaAndECRIntegration(t *test
 				},
 			},
 		},
-		// Lambda with Function URL missing auth_type -> unknown/ambiguous.
+		// Lambda with Function URL missing auth_type -> unknown/ambiguous with nil indirectly_exposed.
 		{
 			FactID:   "f-fn-ambig",
 			ScopeID:  "scope-1",
@@ -380,67 +269,6 @@ func TestExtractIndirectExposureECSTaskKubernetesLambdaAndECRIntegration(t *test
 				"attributes": map[string]any{
 					"function_url": "https://ambig.lambda-url.us-east-1.on.aws/",
 				},
-			},
-		},
-		// ECR images: ecsDigest (PRIVATE via ECS), k8sDigest (PUBLIC-DIRECT+REACHABLE via K8s),
-		// stoppedDig (UNUSED_IN_RUNTIME), lambdaURIDig (resource_id fallback, PUBLIC-VIA-LB+REACHABLE),
-		// and malformed digest image (unknown).
-		{
-			FactID:   "f-ecr-ecs",
-			ScopeID:  "scope-1",
-			FactKind: cloud.AWSResourceFactKind,
-			Payload: map[string]any{
-				"account_id":    account,
-				"region":        region,
-				"resource_type": "aws_ecr_image",
-				"resource_id":   ecsDigest,
-				"attributes":    map[string]any{"image_digest": ecsDigest},
-			},
-		},
-		{
-			FactID:   "f-ecr-k8s",
-			ScopeID:  "scope-1",
-			FactKind: cloud.AWSResourceFactKind,
-			Payload: map[string]any{
-				"account_id":    account,
-				"region":        region,
-				"resource_type": "aws_ecr_image",
-				"resource_id":   k8sDigest,
-				"attributes":    map[string]any{"image_digest": k8sDigest},
-			},
-		},
-		{
-			FactID:   "f-ecr-stopped",
-			ScopeID:  "scope-1",
-			FactKind: cloud.AWSResourceFactKind,
-			Payload: map[string]any{
-				"account_id":    account,
-				"region":        region,
-				"resource_type": "aws_ecr_image",
-				"resource_id":   stoppedDig,
-				"attributes":    map[string]any{"image_digest": stoppedDig},
-			},
-		},
-		{
-			FactID:   "f-ecr-lambda-fallback",
-			ScopeID:  "scope-1",
-			FactKind: cloud.AWSResourceFactKind,
-			Payload: map[string]any{
-				"account_id":    account,
-				"region":        region,
-				"resource_type": "aws_ecr_image",
-				"resource_id":   lambdaURIDig,
-			},
-		},
-		{
-			FactID:   "f-ecr-invalid",
-			ScopeID:  "scope-1",
-			FactKind: cloud.AWSResourceFactKind,
-			Payload: map[string]any{
-				"account_id":    account,
-				"region":        region,
-				"resource_type": "aws_ecr_image",
-				"resource_id":   "not-a-digest",
 			},
 		},
 	}
@@ -459,7 +287,7 @@ func TestExtractIndirectExposureECSTaskKubernetesLambdaAndECRIntegration(t *test
 		byUID[row["uid"].(string)] = row
 	}
 
-	assertRow := func(uid, wantState string, wantExposed bool, wantTier ExposureTier, wantPorts []int) {
+	assertRow := func(uid, wantState string, wantExposed any, wantTier ExposureTier, wantPorts []int) {
 		t.Helper()
 		row := byUID[uid]
 		if row == nil {
@@ -470,17 +298,13 @@ func TestExtractIndirectExposureECSTaskKubernetesLambdaAndECRIntegration(t *test
 			wantTierVal = string(wantTier)
 		}
 		if row["state"] != wantState || row["indirectly_exposed"] != wantExposed || row["origin_bypass_risk"] != false || row["exposure_tier"] != wantTierVal || !reflect.DeepEqual(row["open_internet_ports"], wantPorts) {
-			t.Fatalf("row[%s] = state=%v exposed=%v tier=%#v ports=%v, want state=%s exposed=%v tier=%#v ports=%v",
+			t.Fatalf("row[%s] = state=%v exposed=%#v tier=%#v ports=%v, want state=%s exposed=%#v tier=%#v ports=%v",
 				uid, row["state"], row["indirectly_exposed"], row["exposure_tier"], row["open_internet_ports"],
 				wantState, wantExposed, wantTierVal, wantPorts)
 		}
 	}
 
-	assertRow(cloudjoin.CloudResourceUID(account, region, "aws_ecr_image", ecsDigest), IndirectExposureStateUnknown, false, "", []int{})
-	assertRow(cloudjoin.CloudResourceUID(account, region, "aws_ecr_image", k8sDigest), IndirectExposureStateExposed, true, ExposureTierPublicDirectReachable, []int{80, 443, 8443})
-	assertRow(cloudjoin.CloudResourceUID(account, region, "aws_ecr_image", stoppedDig), IndirectExposureStateNotExposed, false, ExposureTierUnusedInRuntime, []int{})
-	assertRow(cloudjoin.CloudResourceUID(account, region, "aws_ecr_image", lambdaURIDig), IndirectExposureStateExposed, true, ExposureTierPublicViaLBReachable, []int{443})
-	assertRow(cloudjoin.CloudResourceUID(account, region, "aws_ecr_image", "not-a-digest"), IndirectExposureStateUnknown, false, "", []int{})
+	assertRow(cloudjoin.CloudResourceUID(account, region, "aws_lambda_function", "arn:aws:lambda:us-east-1:123456789012:function:fn-nested"), IndirectExposureStateExposed, true, ExposureTierPublicViaLBReachable, []int{443})
 	assertRow(cloudjoin.CloudResourceUID(account, region, "aws_lambda_function", "arn:aws:lambda:us-east-1:123456789012:function:fn-vpc"), IndirectExposureStateNotExposed, false, ExposureTierPrivate, []int{})
-	assertRow(cloudjoin.CloudResourceUID(account, region, "aws_lambda_function", "arn:aws:lambda:us-east-1:123456789012:function:fn-ambig"), IndirectExposureStateUnknown, false, "", []int{})
+	assertRow(cloudjoin.CloudResourceUID(account, region, "aws_lambda_function", "arn:aws:lambda:us-east-1:123456789012:function:fn-ambig"), IndirectExposureStateUnknown, nil, "", []int{})
 }

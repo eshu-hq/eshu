@@ -70,12 +70,15 @@ func TestEC2InternetExposureNodeWriterMergesConfirmedExistingCloudResourceAndSet
 		"resource.ec2_internet_exposure_evidence_source = row.evidence_source",
 		"resource.ec2_internet_exposure_source_fact_id = row.source_fact_id",
 		"resource.exposure_tier = canonical_tier",
-		"resource.open_internet_ports = CASE WHEN canonical_tier IS NULL THEN null ELSE sorted_ports END",
-		"ORDER BY p ASC",
+		"resource.open_internet_ports = CASE WHEN canonical_tier IS NULL THEN null ELSE merged_ports END",
+		"reduce(acc = [], p IN coalesce(resource.ec2_direct_open_internet_ports, []) + coalesce(resource.indirect_open_internet_ports, [])",
 	} {
 		if !strings.Contains(cypher, want) {
 			t.Fatalf("cypher missing %q:\n%s", want, cypher)
 		}
+	}
+	if strings.Contains(cypher, "CALL {") {
+		t.Fatalf("ec2 direct writer must not use CALL {} correlated subqueries:\n%s", cypher)
 	}
 	if strings.Contains(cypher, "SET resource.indirect_exposure_tier") || strings.Contains(cypher, "REMOVE resource.indirect_exposure_tier") {
 		t.Fatalf("ec2 direct writer must never mutate indirect_exposure_tier:\n%s", cypher)
@@ -184,12 +187,15 @@ func TestEC2InternetExposureNodeWriterRetractRemovesOnlyReducerOwnedProperties(t
 		"resource.ec2_direct_exposure_tier",
 		"resource.ec2_direct_open_internet_ports",
 		"resource.exposure_tier = canonical_tier",
-		"resource.open_internet_ports = CASE WHEN canonical_tier IS NULL THEN null ELSE sorted_ports END",
-		"ORDER BY p ASC",
+		"resource.open_internet_ports = CASE WHEN canonical_tier IS NULL THEN null ELSE merged_ports END",
+		"reduce(acc = [], p IN coalesce(resource.ec2_direct_open_internet_ports, []) + coalesce(resource.indirect_open_internet_ports, [])",
 	} {
 		if !strings.Contains(cypher, want) {
 			t.Fatalf("retract missing %q:\n%s", want, cypher)
 		}
+	}
+	if strings.Contains(cypher, "CALL {") {
+		t.Fatalf("ec2 retract must not use CALL {} correlated subqueries:\n%s", cypher)
 	}
 	if strings.Contains(cypher, "REMOVE resource.indirect_exposure_tier") || strings.Contains(cypher, "REMOVE resource.indirect_open_internet_ports") {
 		t.Fatalf("ec2 retract must never remove indirect component properties:\n%s", cypher)

@@ -185,14 +185,12 @@ func encodeLaunchTemplateVersionsAttr(attributes, nested map[string]any) (string
 	case string:
 		trimmed := strings.TrimSpace(typed)
 		return trimmed, trimmed != ""
-	case []any, []map[string]any:
+	default:
 		encoded, err := json.Marshal(typed)
 		if err != nil {
 			return "", false
 		}
 		return string(encoded), true
-	default:
-		return "", false
 	}
 }
 

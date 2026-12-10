@@ -238,3 +238,42 @@ func TestAWSCloudRuntimeDriftHandlerDoesNotLogLaunchTemplateCompletionOnWriteErr
 		t.Fatal("evaluateAWSCloudRuntimeDriftRulePack(invalid pack) error = nil, want error")
 	}
 }
+
+func TestEvaluateLaunchTemplateAMIRegressionsCountsVerifiedSeparatelyFromUnverified(t *testing.T) {
+	t.Parallel()
+
+	const versionsReg = `[{"version_number":1,"ami_id":"ami-1","ami_creation_date":"2026-03-01T00:00:00Z"},{"version_number":2,"ami_id":"ami-2","ami_creation_date":"2025-01-01T00:00:00Z"}]`
+	rows := []cloudruntime.AddressedRow{
+		{
+			ARN:          "arn:aws:ec2:us-east-1:123456789012:launch-template/lt-unverified-1",
+			ResourceType: "aws_ec2_launch_template",
+			Cloud: &cloudruntime.ResourceRow{
+				ARN:          "arn:aws:ec2:us-east-1:123456789012:launch-template/lt-unverified-1",
+				ResourceID:   "lt-unverified-1",
+				ResourceType: "aws_ec2_launch_template",
+				Attributes: map[string]string{
+					"default_version_number":   "2",
+					"launch_template_versions": versionsReg,
+				},
+			},
+		},
+		{
+			ARN:          "arn:aws:ec2:us-east-1:123456789012:launch-template/lt-unverified-2",
+			ResourceType: "aws_ec2_launch_template",
+			Cloud: &cloudruntime.ResourceRow{
+				ARN:          "arn:aws:ec2:us-east-1:123456789012:launch-template/lt-unverified-2",
+				ResourceID:   "lt-unverified-2",
+				ResourceType: "aws_ec2_launch_template",
+				Attributes: map[string]string{
+					"default_version_number":   "2",
+					"launch_template_versions": versionsReg,
+				},
+			},
+		},
+	}
+
+	cands, summary := evaluateLaunchTemplateAMIRegressions(rows, "aws:123456789012:us-east-1")
+	if len(cands) != 2 || summary.evaluated != 2 || summary.regressionsDetected != 2 || summary.verifiedIaCLinked != 0 {
+		t.Fatalf("unverified regressions: len(cands)=%d summary=%+v, want 2 regressions and 0 verifiedIaCLinked", len(cands), summary)
+	}
+}

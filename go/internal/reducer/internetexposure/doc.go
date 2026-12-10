@@ -64,9 +64,7 @@
 // UNUSED_IN_RUNTIME), [ExposureTierRank], [HigherExposureTier],
 // [NormalizeOpenInternetPorts], [ExposureAssessment], [EC2ExposureTierInput],
 // [DeriveEC2ExposureTier], [LambdaTriggerKind], [LambdaTrigger],
-// [LambdaExposureInput], [DeriveLambdaExposure], [ECRRuntimeRefKind],
-// [ECRRuntimeReference], [ECRImageExposureInput], [NormalizeSHA256Digest],
-// [DeriveECRImageExposure], [DeriveECRImageExposures],
+// [LambdaExposureInput], [DeriveLambdaExposure],
 // [EC2InternetExposureMaterializationDomainDefinition],
 // [S3InternetExposureMaterializationDomainDefinition],
 // [EC2InternetExposureMaterializationHandler],
@@ -78,6 +76,9 @@
 // [ExtractIndirectExposureWithCrossScope], [HasLiveEC2InstancePosture],
 // [CommitIndirectExposure],
 // [EC2InternetExposureNodesNotReadyFailureClass], and
-// [S3InternetExposureNodesNotReadyFailureClass]. This package never imports
+// [S3InternetExposureNodesNotReadyFailureClass]. Phase 2 indirect exposure
+// projects only :CloudResource nodes and does not fabricate aws_ecr_image
+// :CloudResource rows; cross-scope ECR :ContainerImage exposure derivation
+// lives in internal/security/exposure (#12458). This package never imports
 // internal/reducer.
 package internetexposure

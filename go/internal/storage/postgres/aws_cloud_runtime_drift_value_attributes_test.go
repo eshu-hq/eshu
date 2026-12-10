@@ -351,3 +351,53 @@ func TestAWSRuntimeLaunchTemplatePayloadDecodingAndEndToEndAMIRegression(t *test
 		t.Fatalf("end-to-end launch template finding = %+v, want verified regression with repo links", finding)
 	}
 }
+
+func TestAWSRuntimeLaunchTemplateMalformedVersionsAttrFailsClosed(t *testing.T) {
+	t.Parallel()
+
+	const ltARN = "arn:aws:ec2:us-east-1:123456789012:launch-template/lt-malformed"
+	cases := []struct {
+		name        string
+		versionsRaw string
+		wantEncoded string
+	}{
+		{name: "json object preserved", versionsRaw: `{"version_number":1}`, wantEncoded: `{"version_number":1}`},
+		{name: "json number preserved", versionsRaw: `42`, wantEncoded: `42`},
+		{name: "json bool preserved", versionsRaw: `true`, wantEncoded: `true`},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			payload := []byte(`{
+				"arn": "` + ltARN + `",
+				"resource_id": "lt-malformed",
+				"resource_type": "aws_ec2_launch_template",
+				"attributes": {
+					"default_version_number": 2,
+					"latest_version_number": 2,
+					"launch_template_versions": ` + tc.versionsRaw + `
+				}
+			}`)
+			cloudRow, ok := awsRuntimeResourceRowFromPayload("aws:123456789012:us-east-1:ec2", payload)
+			if !ok {
+				t.Fatal("awsRuntimeResourceRowFromPayload() ok = false, want true")
+			}
+			if got := cloudRow.Attributes["launch_template_versions"]; got != tc.wantEncoded {
+				t.Fatalf("launch_template_versions = %q, want %q", got, tc.wantEncoded)
+			}
+			in, matched := cloudruntime.ExtractLaunchTemplateAMIRegressionInputFromAddressedRow(cloudruntime.AddressedRow{
+				ARN:          ltARN,
+				ResourceType: "aws_ec2_launch_template",
+				Cloud:        cloudRow,
+			})
+			if !matched {
+				t.Fatal("ExtractLaunchTemplateAMIRegressionInputFromAddressedRow() matched = false, want true")
+			}
+			finding := cloudruntime.DetectLaunchTemplateAMIRegression(in)
+			if finding.Status != cloudruntime.AMIRegressionStatusAmbiguous || finding.AmbiguityReason != "invalid_versions_json" {
+				t.Fatalf("finding = %+v, want status=%s ambiguity_reason=invalid_versions_json", finding, cloudruntime.AMIRegressionStatusAmbiguous)
+			}
+		})
+	}
+}

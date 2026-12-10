@@ -63,7 +63,7 @@ func DeriveLambdaExposure(input LambdaExposureInput) ExposureAssessment {
 			sawAmbiguous = true
 			continue
 		}
-		if ExposureTierRank(assessment.Tier) > ExposureTierRank(bestTier) {
+		if HigherExposureTier(bestTier, assessment.Tier) != bestTier {
 			bestTier = assessment.Tier
 			bestReason = assessment.Reason
 		}
@@ -248,6 +248,52 @@ func (t *indirectTopology) buildLambdaExposureAssessment(
 	rec := t.resourcesByUID[uid]
 	var triggers []LambdaTrigger
 
+	seenAPIGW := make(map[string]struct{})
+	appendAPIGWTrigger := func(apiUID string, isV2 bool, port int) {
+		if _, dup := seenAPIGW[apiUID]; dup {
+			return
+		}
+		seenAPIGW[apiUID] = struct{}{}
+		entryRes := t.resourcesByUID[apiUID]
+		disabled := payloadBoolAttr(entryRes.attrs, "disable_execute_api_endpoint")
+		epTypes := extractAPIGWEndpointTypes(entryRes.attrs)
+		if isV2 || entryRes.resourceType == "aws_apigatewayv2_api" {
+			if len(epTypes) == 0 {
+				triggers = append(triggers, LambdaTrigger{
+					Kind:                      LambdaTriggerAPIGatewayHTTP,
+					DisableExecuteAPIEndpoint: disabled,
+					Port:                      port,
+				})
+				return
+			}
+			for _, epType := range epTypes {
+				triggers = append(triggers, LambdaTrigger{
+					Kind:                      LambdaTriggerAPIGatewayHTTP,
+					EndpointType:              epType,
+					DisableExecuteAPIEndpoint: disabled,
+					Port:                      port,
+				})
+			}
+			return
+		}
+		if len(epTypes) == 0 {
+			triggers = append(triggers, LambdaTrigger{
+				Kind:                      LambdaTriggerAPIGatewayREST,
+				DisableExecuteAPIEndpoint: disabled,
+				Port:                      port,
+			})
+			return
+		}
+		for _, epType := range epTypes {
+			triggers = append(triggers, LambdaTrigger{
+				Kind:                      LambdaTriggerAPIGatewayREST,
+				EndpointType:              epType,
+				DisableExecuteAPIEndpoint: disabled,
+				Port:                      port,
+			})
+		}
+	}
+
 	if fnURL, authType, hasURL := extractLambdaFunctionURLMeta(rec); hasURL {
 		triggers = append(triggers, LambdaTrigger{
 			Kind:        LambdaTriggerFunctionURL,
@@ -286,37 +332,20 @@ func (t *indirectTopology) buildLambdaExposureAssessment(
 			})
 		case ExposureModeAPIGWLambda:
 			entryRes := t.resourcesByUID[cand.entryPointUID]
-			disabled := payloadBoolAttr(entryRes.attrs, "disable_execute_api_endpoint")
-			epTypes := extractAPIGWEndpointTypes(entryRes.attrs)
-			if entryRes.resourceType == "aws_apigatewayv2_api" {
-				epType := ""
-				if len(epTypes) > 0 {
-					epType = epTypes[0]
-				}
-				triggers = append(triggers, LambdaTrigger{
-					Kind:                      LambdaTriggerAPIGatewayHTTP,
-					EndpointType:              epType,
-					DisableExecuteAPIEndpoint: disabled,
-					Port:                      cand.port,
-				})
-				continue
-			}
-			if len(epTypes) == 0 {
-				triggers = append(triggers, LambdaTrigger{
-					Kind:                      LambdaTriggerAPIGatewayREST,
-					DisableExecuteAPIEndpoint: disabled,
-					Port:                      cand.port,
-				})
-				continue
-			}
-			for _, epType := range epTypes {
-				triggers = append(triggers, LambdaTrigger{
-					Kind:                      LambdaTriggerAPIGatewayREST,
-					EndpointType:              epType,
-					DisableExecuteAPIEndpoint: disabled,
-					Port:                      cand.port,
-				})
-			}
+			appendAPIGWTrigger(cand.entryPointUID, entryRes.resourceType == "aws_apigatewayv2_api", cand.port)
+		}
+	}
+	// Evaluate all attached REST and HTTP v2 API Gateways (including PRIVATE,
+	// execute-disabled, and missing/ambiguous endpoint_types) even when
+	// composeAPIGWCandidates suppressed EXPOSED_VIA edge emission.
+	for _, link := range t.apigwRestInts {
+		if link.targetUID == uid {
+			appendAPIGWTrigger(link.apiUID, false, defaultHTTPSIngressPort)
+		}
+	}
+	for _, apiUID := range sortedStringKeys(t.apigwV2Routes) {
+		if t.apiGatewayV2TargetsBackend(apiUID, uid) {
+			appendAPIGWTrigger(apiUID, true, defaultHTTPSIngressPort)
 		}
 	}
 	if unknownLB {
@@ -330,6 +359,19 @@ func (t *indirectTopology) buildLambdaExposureAssessment(
 		InVPC:       lambdaInVPC(rec),
 		Triggers:    triggers,
 	})
+}
+
+func (t *indirectTopology) apiGatewayV2TargetsBackend(apiUID, backendUID string) bool {
+	for _, routeUID := range t.apigwV2Routes[apiUID] {
+		for _, intUID := range t.apigwV2Ints[routeUID] {
+			for _, bh := range t.apigwV2Targets[intUID] {
+				if bh.backendUID == backendUID {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func extractAPIGWEndpointTypes(attrs map[string]any) []string {

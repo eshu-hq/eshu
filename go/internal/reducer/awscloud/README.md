@@ -66,8 +66,15 @@ consumers on both sides of the boundary:
 The drift handler's admitted-candidate counts flow through
 `internal/correlation/drift/cloudruntime.RecordEvaluation` onto that package's
 own instruments; this family's `Handle` calls it but registers no instrument
-of its own for that path. A readiness defer or a superseded write classifies
-as a retryable, non-counting failure class
+of its own for that path. After a durable write, `AWSCloudRuntimeDriftHandler`
+emits the `"aws cloud runtime drift batch admitted"` INFO summary log with the
+`launch_template_ami_regression` count (also carried in
+`Result.EvidenceSummary`) alongside per-finding DEBUG lines, and when at least
+one launch template is evaluated it emits a post-write
+`"launch template ami regression evaluation completed"` INFO log line
+(`domain`, `scope_id`, `generation_id`, `evaluated`, `regressions_detected`,
+`ambiguous_count`, `verified_iac_linked_count`). A readiness defer or a
+superseded write classifies as a retryable, non-counting failure class
 (`AWSCloudRuntimeDriftStatePendingFailureClass`,
 `AWSCloudRuntimeDriftWriteSupersededFailureClass`) surfaced through the
 existing `eshu_dp_reducer_retry_surge_total{failure_class}` and a structured

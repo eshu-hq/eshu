@@ -44,7 +44,11 @@ func openExposureBoltRunner(t *testing.T) *exposureBoltRunner {
 		database = "neo4j"
 	}
 
-	driver, err := neo4jdriver.NewDriverWithContext(dsn, neo4jdriver.NoAuth())
+	authToken := neo4jdriver.NoAuth()
+	if username := strings.TrimSpace(os.Getenv("ESHU_NEO4J_USERNAME")); username != "" {
+		authToken = neo4jdriver.BasicAuth(username, os.Getenv("ESHU_NEO4J_PASSWORD"), "")
+	}
+	driver, err := neo4jdriver.NewDriverWithContext(dsn, authToken)
 	if err != nil {
 		t.Fatalf("open bolt driver %q: %v", dsn, err)
 	}

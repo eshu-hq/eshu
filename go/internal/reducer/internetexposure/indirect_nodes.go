@@ -72,7 +72,6 @@ func (t *indirectTopology) buildNodeRows(
 	sort.Strings(uids)
 
 	rows := make([]map[string]any, 0, len(uids))
-	workloadAssessments := make(map[string]ExposureAssessment, len(uids))
 	targetsEC2 := false
 	for _, uid := range uids {
 		res, hasRes := t.resourcesByUID[uid]
@@ -92,108 +91,89 @@ func (t *indirectTopology) buildNodeRows(
 		} else {
 			assessment = t.deriveBackendExposureAssessment(uid, cands, isInternal, isUnknown)
 		}
-		workloadAssessments[uid] = assessment
 
-		if len(cands) > 0 {
-			best := pickSummaryCandidate(cands)
-			reason := t.exposedReason(uid, best.exposureMode)
-			sourceFactID := t.nodeSourceFactID(uid, best.factIDs)
-			rows = append(rows, map[string]any{
-				"uid":                 uid,
-				"indirectly_exposed":  true,
-				"state":               IndirectExposureStateExposed,
-				"reason":              reason,
-				"entry_point_uid":     best.entryPointUID,
-				"hop_count":           best.hopCount,
-				"via_uids":            payloadcore.NonNilStrings(best.viaUIDs),
-				"waf_posture":         best.wafPosture,
-				"origin_bypass_risk":  best.originBypassRisk,
-				"exposure_tier":       exposureTierValue(assessment.Tier),
-				"open_internet_ports": assessment.OpenInternetPorts,
-				"source_fact_id":      sourceFactID,
-			})
-			continue
-		}
-		if hasRes && isLambdaResource(res) && isExposedTier(assessment.Tier) {
-			rows = append(rows, map[string]any{
-				"uid":                 uid,
-				"indirectly_exposed":  true,
-				"state":               IndirectExposureStateExposed,
-				"reason":              assessment.Reason,
-				"entry_point_uid":     "",
-				"hop_count":           0,
-				"via_uids":            []string{},
-				"waf_posture":         WAFPostureNoWAF,
-				"origin_bypass_risk":  false,
-				"exposure_tier":       exposureTierValue(assessment.Tier),
-				"open_internet_ports": assessment.OpenInternetPorts,
-				"source_fact_id":      t.nodeSourceFactID(uid, nil),
-			})
-			continue
-		}
-		if lbUID, ok := unknownBackends[uid]; ok {
-			rows = append(rows, map[string]any{
-				"uid":                 uid,
-				"indirectly_exposed":  false,
-				"state":               IndirectExposureStateUnknown,
-				"reason":              "load_balancer_scheme_unknown",
-				"entry_point_uid":     lbUID,
-				"hop_count":           0,
-				"via_uids":            []string{},
-				"waf_posture":         WAFPostureUnknown,
-				"origin_bypass_risk":  false,
-				"exposure_tier":       exposureTierValue(assessment.Tier),
-				"open_internet_ports": assessment.OpenInternetPorts,
-				"source_fact_id":      t.nodeSourceFactID(uid, []string{t.resourcesByUID[lbUID].factID}),
-			})
-			continue
-		}
-		if isInternal {
-			rows = append(rows, map[string]any{
-				"uid":                 uid,
-				"indirectly_exposed":  false,
-				"state":               IndirectExposureStateNotExposed,
-				"reason":              "internal_load_balancer_only",
-				"entry_point_uid":     "",
-				"hop_count":           0,
-				"via_uids":            []string{},
-				"waf_posture":         wafPosture,
-				"origin_bypass_risk":  false,
-				"exposure_tier":       exposureTierValue(assessment.Tier),
-				"open_internet_ports": assessment.OpenInternetPorts,
-				"source_fact_id":      t.nodeSourceFactID(uid, nil),
-			})
-			continue
-		}
-		if hasRes && isLambdaResource(res) {
-			state := IndirectExposureStateNotExposed
-			if assessment.Ambiguous {
-				state = IndirectExposureStateUnknown
-			}
-			rows = append(rows, map[string]any{
-				"uid":                 uid,
-				"indirectly_exposed":  false,
-				"state":               state,
-				"reason":              assessment.Reason,
-				"entry_point_uid":     "",
-				"hop_count":           0,
-				"via_uids":            []string{},
-				"waf_posture":         WAFPostureUnknown,
-				"origin_bypass_risk":  false,
-				"exposure_tier":       exposureTierValue(assessment.Tier),
-				"open_internet_ports": assessment.OpenInternetPorts,
-				"source_fact_id":      t.nodeSourceFactID(uid, nil),
-			})
+		if row, ok := t.buildNodeRow(uid, res, hasRes, cands, wafPosture, isInternal, unknownBackends, assessment); ok {
+			rows = append(rows, row)
 		}
 	}
 
-	rows = append(rows, t.buildECRImageExposureRows(workloadAssessments)...)
 	sort.Slice(rows, func(i, j int) bool {
 		ui, _ := rows[i]["uid"].(string)
 		uj, _ := rows[j]["uid"].(string)
 		return ui < uj
 	})
 	return rows, targetsEC2
+}
+
+func (t *indirectTopology) buildNodeRow(
+	uid string,
+	res indirectResource,
+	hasRes bool,
+	cands []indirectEdgeCandidate,
+	wafPosture string,
+	isInternal bool,
+	unknownBackends map[string]string,
+	assessment ExposureAssessment,
+) (map[string]any, bool) {
+	if len(cands) > 0 && isExposedTier(assessment.Tier) {
+		best := pickSummaryCandidate(cands)
+		return map[string]any{
+			"uid":                 uid,
+			"indirectly_exposed":  true,
+			"state":               IndirectExposureStateExposed,
+			"reason":              t.exposedReason(uid, best.exposureMode),
+			"entry_point_uid":     best.entryPointUID,
+			"hop_count":           best.hopCount,
+			"via_uids":            payloadcore.NonNilStrings(best.viaUIDs),
+			"waf_posture":         best.wafPosture,
+			"origin_bypass_risk":  best.originBypassRisk,
+			"exposure_tier":       exposureTierValue(assessment.Tier),
+			"open_internet_ports": assessment.OpenInternetPorts,
+			"source_fact_id":      t.nodeSourceFactID(uid, best.factIDs),
+		}, true
+	}
+	if hasRes && isLambdaResource(res) && isExposedTier(assessment.Tier) {
+		return t.buildNonEdgeNodeRow(uid, true, IndirectExposureStateExposed, assessment.Reason, "", WAFPostureNoWAF, assessment, nil), true
+	}
+	if lbUID, ok := unknownBackends[uid]; ok {
+		return t.buildNonEdgeNodeRow(uid, false, IndirectExposureStateUnknown, "load_balancer_scheme_unknown", lbUID, WAFPostureUnknown, assessment, []string{t.resourcesByUID[lbUID].factID}), true
+	}
+	if hasRes && isLambdaResource(res) && assessment.Ambiguous {
+		return t.buildNonEdgeNodeRow(uid, nil, IndirectExposureStateUnknown, assessment.Reason, "", WAFPostureUnknown, assessment, nil), true
+	}
+	if isInternal {
+		return t.buildNonEdgeNodeRow(uid, false, IndirectExposureStateNotExposed, "internal_load_balancer_only", "", wafPosture, assessment, nil), true
+	}
+	if hasRes && isLambdaResource(res) {
+		return t.buildNonEdgeNodeRow(uid, false, IndirectExposureStateNotExposed, assessment.Reason, "", WAFPostureUnknown, assessment, nil), true
+	}
+	return nil, false
+}
+
+func (t *indirectTopology) buildNonEdgeNodeRow(
+	uid string,
+	indirectlyExposed any,
+	state string,
+	reason string,
+	entryPointUID string,
+	wafPosture string,
+	assessment ExposureAssessment,
+	fallbackFactIDs []string,
+) map[string]any {
+	return map[string]any{
+		"uid":                 uid,
+		"indirectly_exposed":  indirectlyExposed,
+		"state":               state,
+		"reason":              reason,
+		"entry_point_uid":     entryPointUID,
+		"hop_count":           0,
+		"via_uids":            []string{},
+		"waf_posture":         wafPosture,
+		"origin_bypass_risk":  false,
+		"exposure_tier":       exposureTierValue(assessment.Tier),
+		"open_internet_ports": assessment.OpenInternetPorts,
+		"source_fact_id":      t.nodeSourceFactID(uid, fallbackFactIDs),
+	}
 }
 
 func (t *indirectTopology) deriveBackendExposureAssessment(

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cypherec2 "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/ec2"
 )
 
 type recordedExecutor struct {
@@ -182,12 +183,15 @@ func TestWriterNodePropertiesRequireExistenceConfirmationAndRemainDisjoint(t *te
 		"resource.indirect_exposure_tier = CASE WHEN row.exposure_tier IS NULL OR row.exposure_tier = '' THEN null ELSE row.exposure_tier END",
 		"resource.indirect_open_internet_ports = coalesce(row.open_internet_ports, [])",
 		"resource.exposure_tier = canonical_tier",
-		"resource.open_internet_ports = CASE WHEN canonical_tier IS NULL THEN null ELSE sorted_ports END",
-		"ORDER BY p ASC",
+		"resource.open_internet_ports = CASE WHEN canonical_tier IS NULL THEN null ELSE merged_ports END",
+		"reduce(acc = [], p IN coalesce(resource.ec2_direct_open_internet_ports, []) + coalesce(resource.indirect_open_internet_ports, [])",
 	} {
 		if !strings.Contains(cypher, want) {
 			t.Fatalf("indirect exposure node upsert missing %q:\n%s", want, cypher)
 		}
+	}
+	if strings.Contains(cypher, "CALL {") {
+		t.Fatalf("indirect exposure node upsert must not use CALL {} correlated subqueries:\n%s", cypher)
 	}
 
 	if err := writer.RetractIndirectExposureNodes(context.Background(), []string{"scope-1"}, "gen-1", IndirectExposureEvidenceSource); err != nil {
@@ -207,12 +211,15 @@ func TestWriterNodePropertiesRequireExistenceConfirmationAndRemainDisjoint(t *te
 		"resource.indirect_exposure_tier",
 		"resource.indirect_open_internet_ports",
 		"resource.exposure_tier = canonical_tier",
-		"resource.open_internet_ports = CASE WHEN canonical_tier IS NULL THEN null ELSE sorted_ports END",
-		"ORDER BY p ASC",
+		"resource.open_internet_ports = CASE WHEN canonical_tier IS NULL THEN null ELSE merged_ports END",
+		"reduce(acc = [], p IN coalesce(resource.ec2_direct_open_internet_ports, []) + coalesce(resource.indirect_open_internet_ports, [])",
 	} {
 		if !strings.Contains(nodeRetract.Cypher, want) {
 			t.Fatalf("node retract missing %q:\n%s", want, nodeRetract.Cypher)
 		}
+	}
+	if strings.Contains(nodeRetract.Cypher, "CALL {") {
+		t.Fatalf("indirect node retract must not use CALL {} correlated subqueries:\n%s", nodeRetract.Cypher)
 	}
 	if gotGen, _ := nodeRetract.Parameters["generation_id"].(string); gotGen != "gen-1" {
 		t.Fatalf("node retract generation_id param = %q, want %q", gotGen, "gen-1")
@@ -235,11 +242,23 @@ func TestWriterNodePropertiesRequireExistenceConfirmationAndRemainDisjoint(t *te
 		"resource.indirect_exposure_tier",
 		"resource.indirect_open_internet_ports",
 		"resource.exposure_tier = canonical_tier",
-		"resource.open_internet_ports = CASE WHEN canonical_tier IS NULL THEN null ELSE sorted_ports END",
-		"ORDER BY p ASC",
+		"resource.open_internet_ports = CASE WHEN canonical_tier IS NULL THEN null ELSE merged_ports END",
+		"reduce(acc = [], p IN coalesce(resource.ec2_direct_open_internet_ports, []) + coalesce(resource.indirect_open_internet_ports, [])",
 	} {
 		if !strings.Contains(scopeNodeRetract.Cypher, want) {
 			t.Fatalf("scope node retract missing %q:\n%s", want, scopeNodeRetract.Cypher)
 		}
+	}
+	if strings.Contains(scopeNodeRetract.Cypher, "CALL {") {
+		t.Fatalf("scope indirect node retract must not use CALL {} correlated subqueries:\n%s", scopeNodeRetract.Cypher)
+	}
+}
+
+func TestCanonicalExposureSynthesisCypherParityWithEC2DirectWriter(t *testing.T) {
+	t.Parallel()
+
+	if CanonicalExposureSynthesisCypher != cypherec2.CanonicalExposureSynthesisCypher {
+		t.Fatalf("exposure and ec2 CanonicalExposureSynthesisCypher diverged:\nexposure:\n%s\nec2:\n%s",
+			CanonicalExposureSynthesisCypher, cypherec2.CanonicalExposureSynthesisCypher)
 	}
 }
