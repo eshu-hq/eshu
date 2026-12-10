@@ -5,6 +5,7 @@ package incident
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -52,6 +53,48 @@ func TestRoutingHandlerProjectsPagerDutyTopology(t *testing.T) {
 	}
 	if got := pdFindEdges(writer.topologyEdges, "ESCALATES_VIA"); len(got) != 1 {
 		t.Fatalf("topology edges = %v", writer.topologyEdges)
+	}
+}
+
+// failingTopologyWriter fails every topology write with a sentinel error.
+type failingTopologyWriter struct{ err error }
+
+func (w failingTopologyWriter) WritePagerDutyTopology(context.Context, []map[string]any, []map[string]any, string, string, string, bool) error {
+	return w.err
+}
+
+// TestProjectPagerDutyTopologyWrapsWriterError proves a writer failure
+// keeps its cause for retry and dead-letter classification downstream.
+func TestProjectPagerDutyTopologyWrapsWriterError(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("topology writer unavailable")
+	_, err := projectPagerDutyTopology(
+		context.Background(), failingTopologyWriter{err: sentinel},
+		"scope-1", "gen-1", nil, []facts.Envelope{pdServiceEnvelope()},
+	)
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("writer error must stay wrapped, got %v", err)
+	}
+}
+
+// TestProjectPagerDutyTopologyWrapsExtractError proves a fatal decode
+// failure (unsupported schema major) keeps its cause instead of being
+// flattened to a string.
+func TestProjectPagerDutyTopologyWrapsExtractError(t *testing.T) {
+	t.Parallel()
+
+	bad := pdServiceEnvelope()
+	bad.SchemaVersion = "2.0.0"
+	_, err := projectPagerDutyTopology(
+		context.Background(), failingTopologyWriter{},
+		"scope-1", "gen-1", nil, []facts.Envelope{bad},
+	)
+	if err == nil {
+		t.Fatal("unsupported schema major must fail the projection")
+	}
+	if errors.Unwrap(err) == nil {
+		t.Fatalf("extract error must stay wrapped with a cause, got %v", err)
 	}
 }
 

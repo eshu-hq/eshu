@@ -5,8 +5,10 @@ package materialization
 
 import (
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
@@ -53,6 +55,44 @@ func TestMaterializationIntentFiresOnSourceInstanceOnly(t *testing.T) {
 	}})
 	if !ok {
 		t.Fatal("source_instance generation must trigger materialization")
+	}
+}
+
+func awsResourceEnvelope(resourceType string) facts.Envelope {
+	return facts.Envelope{
+		FactID:        "f-aws",
+		ScopeID:       "scope-1",
+		GenerationID:  "gen-1",
+		FactKind:      cloud.AWSResourceFactKind,
+		SchemaVersion: cloud.AWSResourceSchemaVersion,
+		CollectorKind: "aws_cloud",
+		ObservedAt:    time.Date(2026, 5, 14, 10, 0, 0, 0, time.UTC),
+		SourceRef:     facts.Ref{SourceSystem: "aws"},
+		Payload: map[string]any{
+			"account_id":    "123456789012",
+			"arn":           "arn:aws:cloudwatch:us-east-1:123456789012:alarm:cpu-high",
+			"region":        "us-east-1",
+			"resource_id":   "cpu-high",
+			"resource_type": resourceType,
+		},
+	}
+}
+
+// TestMaterializationIntentFiresOnAWSObservabilityResource proves the
+// aws_resource candidate branch: a closed-set observability resource type
+// triggers with the AWS reason, and any other AWS resource type does not.
+func TestMaterializationIntentFiresOnAWSObservabilityResource(t *testing.T) {
+	t.Parallel()
+
+	intent, ok := buildIntent(t, []facts.Envelope{awsResourceEnvelope("aws_cloudwatch_alarm")})
+	if !ok {
+		t.Fatal("aws_cloudwatch_alarm must trigger materialization")
+	}
+	if intent.Reason != "aws observability resource facts observed" {
+		t.Fatalf("reason = %q, want the AWS observability reason", intent.Reason)
+	}
+	if _, ok := buildIntent(t, []facts.Envelope{awsResourceEnvelope("aws_s3_bucket")}); ok {
+		t.Fatal("non-observability AWS resource must not trigger materialization")
 	}
 }
 

@@ -80,6 +80,7 @@ internal/reducer/admissiondecision/admission_decisions.go:253:12:cond
 internal/reducer/advisory/group/first_underlying_data.go:57:62:cond
 internal/reducer/advisory/group/first_underlying_data.go:59:65:cond
 internal/reducer/advisory/group/first_underlying_data.go:94:19:cond
+internal/reducer/incident/pagerduty_topology_rows.go:113:11:bool
 internal/storage/postgres/accepted_generation.go:111:26:errwrap
 internal/storage/postgres/accepted_generation.go:118:27:errwrap
 internal/storage/postgres/accepted_generation.go:123:26:errwrap
