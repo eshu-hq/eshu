@@ -739,6 +739,7 @@
           "dependencies.",
           "manifest.",
           "codeowners.",
+          "ownership.",
           "runtime_declaration.",
           "visualization."
         ],
@@ -8354,6 +8355,81 @@
           "owner"
         ],
         "sensitive_data": false
+      }
+    },
+    {
+      "capability": "ownership.resource.resolve",
+      "answering_stores": [
+        "graph",
+        "content_search",
+        "fact_records_reducer"
+      ],
+      "display_name": "Ownership Resource Resolve",
+      "maturity": "general_availability",
+      "derived_maturity": "general_availability",
+      "surfaces": [
+        {
+          "tool": "resolve_resource_owners",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "active_repo"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "active_repo"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "active_monofolder"
+        },
+        "production": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "active_repo"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/mcp/ownership"
+        },
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/ownership"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "repository_content",
+        "action": "repository.content.read",
+        "data_classes": [
+          "repository_metadata",
+          "source_content"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository"
+        ],
+        "default_roles": [
+          "developer",
+          "owner"
+        ],
+        "sensitive_data": true
       }
     },
     {

@@ -305,6 +305,7 @@ POST /api/v0/infra/relationships
 POST /api/v0/infra/resources/search
 POST /api/v0/investigation-workflows/resolve
 POST /api/v0/investigation/packet/render
+POST /api/v0/ownership/resolve
 POST /api/v0/query-playbooks/resolve
 POST /api/v0/relationships/catalog
 POST /api/v0/relationships/edges

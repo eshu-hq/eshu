@@ -120,6 +120,7 @@
     "list_cloud_runtime_drift_findings/default": "allowlisted",
     "list_changed_since_poisoned_links/default": "allowlisted",
     "list_codeowners_ownership/default": "allowlisted",
+    "resolve_resource_owners/default": "allowlisted",
     "list_runtime_version_declarations/default": "allowlisted",
     "list_terraform_modules/default": "allowlisted",
     "list_terraform_providers/default": "allowlisted",

@@ -474,16 +474,8 @@ func contentRoute(toolName string, args map[string]any) (*routecontract.Request,
 	return adaptChildRoute(contenttools.Route(toolName, routecontract.Arguments(args)))
 }
 
-// iacManagementRoute adapts the child package's IaC-management request
-// selection into the root dispatcher's transport route, exactly as
-// deadCodeRoute, codeQualityRoute, entityResolutionRoute, and codeIntelRoute
-// above adapt theirs: same former-switch arms, same delegation position,
-// same dirgate reason for living in this file. compose_replatforming_plan
-// and get_replatforming_rollups moved to the sibling replatforming child,
-// reached through the replatformingRoute adapter in dispatch_iac.go.
-// list_aws_runtime_drift_findings stays in the switch below rather than
-// joining either family — it builds its body from its own root helper in
-// dispatch_iac.go that no tool in either child package shares.
+// iacManagementRoute adapts the child package's IaC-management routes into the
+// root dispatcher (sibling replatformingRoute lives in dispatch_iac.go).
 func iacManagementRoute(toolName string, args map[string]any) (*routecontract.Request, bool) {
 	return adaptChildRoute(iacmanagementtools.Route(toolName, routecontract.Arguments(args)))
 }

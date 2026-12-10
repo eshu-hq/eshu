@@ -20,6 +20,7 @@ gates:
       - "scripts/dev/publish-ci-image-mirrors.sh"
       - "scripts/dev/test-publish-ci-image-mirrors.sh"
       - "scripts/dev/fixtures/ci-image-mirror-crane-stub.sh"
+      - "scripts/dev/test-ci-image-mirror-crane-stub.sh"
       - "scripts/ci/go-install-retry.sh"
       - "scripts/ci/install-apt-packages.sh"
     ci:
@@ -41,6 +42,7 @@ gates:
       - "scripts/dev/publish-ci-image-mirrors.sh"
       - "scripts/dev/test-publish-ci-image-mirrors.sh"
       - "scripts/dev/fixtures/ci-image-mirror-crane-stub.sh"
+      - "scripts/dev/test-ci-image-mirror-crane-stub.sh"
       - "scripts/ci/go-install-retry.sh"
       - "scripts/ci/install-apt-packages.sh"
     ci:

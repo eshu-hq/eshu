@@ -7,6 +7,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/codequery"
 	"github.com/eshu-hq/eshu/go/internal/query/incident"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
+	queryownership "github.com/eshu-hq/eshu/go/internal/query/ownership"
 )
 
 // This file holds capability support entries that no longer fit in
@@ -97,6 +98,9 @@ func init() {
 	// declaration of this capability, so the matrix cannot drift from the
 	// handler's own gate.
 	register(manifest.Capability, manifest.Support())
+	// POST /api/v0/ownership/resolve (#12463) joins cloud/OCI/repository
+	// selectors to owning Git repositories and CODEOWNERS in one bounded batch.
+	register(queryownership.Capability, queryownership.Support())
 	// Fleet incident and PagerDuty read-model endpoints (#12237).
 	register(incident.CapabilityListIncidents, incident.FleetCapabilitySupport())
 	register(incident.CapabilityListPagerDutyServices, incident.FleetCapabilitySupport())

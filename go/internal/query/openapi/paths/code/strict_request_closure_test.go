@@ -41,6 +41,7 @@ func TestStrictRequestSchemasClosed(t *testing.T) {
 		{Quality, "Quality"},
 		{Security, "Security"},
 		{RouteToCaller, "RouteToCaller"},
+		{OwnershipResolve, "OwnershipResolve"},
 	} {
 		for path, node := range fragment(t, tc.raw, tc.where) {
 			if _, dup := doc[path]; dup {
@@ -81,6 +82,7 @@ func TestStrictRequestSchemasClosed(t *testing.T) {
 		{"post", "/api/v0/code/divergence/investigate"},
 		{"post", "/api/v0/code/divergence/report"},
 		{"post", "/api/v0/code/security/secrets/investigate"},
+		{"post", "/api/v0/ownership/resolve"},
 	}
 	for _, route := range routes {
 		node, ok := doc[route.path].(map[string]any)

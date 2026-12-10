@@ -145,6 +145,7 @@ func Spec() string {
 			repository.ManifestDependencies+
 			repository.RuntimeDeclarations+
 			code.Owners+
+			code.OwnershipResolve+
 			cicd.Routes+
 			cicd.RunCorrelationAggregate+
 			service.Catalog+
