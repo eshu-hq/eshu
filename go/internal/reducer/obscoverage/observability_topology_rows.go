@@ -27,10 +27,6 @@ const (
 	topologyResolutionExactLabelSet = "exact_cluster_namespace_name"
 )
 
-// ObservabilityTopologyEvidenceSource returns the evidence-source string for
-// reducer-owned observability topology nodes and bridges.
-func ObservabilityTopologyEvidenceSource() string { return topologyEvidenceSourceObs }
-
 // observabilityTopologyTally counts extracted nodes and edges by label/type
 // plus the fail-closed outcomes, for the handler completion log.
 type observabilityTopologyTally struct {

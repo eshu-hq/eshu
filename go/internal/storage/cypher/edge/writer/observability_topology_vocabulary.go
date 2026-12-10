@@ -185,35 +185,6 @@ var topologyEdgeVocabulary = map[string][]topologyEdgeShape{
 	},
 }
 
-var topologyEdgeDescriptions = map[string]string{
-	string(edgetype.QueriesDatasource): "dashboard or alert rule to queried datasource bridge (#12236)",
-	string(edgetype.ObservesWorkload):  "dashboard to observed workload bridge (#12236)",
-	string(edgetype.ObservesNamespace): "dashboard or alert rule to observed namespace bridge (#12236)",
-	string(edgetype.MonitorsWorkload):  "alert rule to monitored workload bridge (#12236)",
-	string(edgetype.DocumentedIn):      "alert rule to runbook repository bridge (#12236)",
-	string(edgetype.LogsFor):           "Loki stream to workload bridge (#12236)",
-	string(edgetype.TracesWorkload):    "Tempo service to traced workload bridge (#12236)",
-	string(edgetype.ObservedCalls):     "runtime service-graph call edge (#12236)",
-	string(edgetype.PagesService):      "alert rule to PagerDuty service bridge (#12236)",
-	string(edgetype.EscalatesVia):      "PagerDuty service to escalation policy edge (#12236)",
-	string(edgetype.RoutesToSchedule):  "escalation policy to on-call schedule edge (#12236)",
-	string(edgetype.OwnedByRepo):       "PagerDuty service to owning repository bridge (#12236)",
-	string(edgetype.SupportsWorkload):  "PagerDuty service to supported workload bridge (#12236)",
-	string(edgetype.DependsOnService):  "PagerDuty service dependency edge (#12236)",
-	string(edgetype.AffectsService):    "incident to affected PagerDuty service edge (#12236)",
-	string(edgetype.TriggeredByRule):   "incident to triggering alert rule bridge (#12236)",
-}
-
-// ObservabilityTopologyRelationshipTypes returns the closed #12236 edge
-// vocabulary keyed by type with a short reason, for registry consumers.
-func ObservabilityTopologyRelationshipTypes() map[string]string {
-	out := make(map[string]string, len(topologyEdgeDescriptions))
-	for relType, desc := range topologyEdgeDescriptions {
-		out[relType] = desc + " (edge/writer/observability_topology_vocabulary.go)"
-	}
-	return out
-}
-
 // topologyAllowedShape resolves the unique vocabulary shape for a row's
 // (type, source label, target label, source kind) or reports none. When a
 // type allows the same label pair under two source kinds (PAGES_SERVICE),

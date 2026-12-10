@@ -279,16 +279,3 @@ WHERE n.scope_id = $scope_id
   AND coalesce(n.generation_id, '') <> $generation_id
 DETACH DELETE n`, label)
 }
-
-// ObservabilityTopologyRetractVariants returns every held topology retract
-// statement, for registry consumers in the materialized-edge contract.
-func ObservabilityTopologyRetractVariants() []string {
-	var out []string
-	for _, label := range topologySourceLabels() {
-		out = append(out, topologyDesiredSetRetractCypher(label), topologyStaleEdgeSweepCypher(label))
-	}
-	for _, label := range topologyNodeLabelsSorted() {
-		out = append(out, topologyStaleNodeSweepCypher(label))
-	}
-	return out
-}

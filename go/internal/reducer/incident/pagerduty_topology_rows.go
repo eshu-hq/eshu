@@ -27,10 +27,6 @@ const (
 	topologyEvidenceSourcePagerDty = "reducer/pagerduty-topology"
 )
 
-// PagerDutyTopologyEvidenceSource returns the evidence-source string for
-// reducer-owned PagerDuty topology nodes and bridges.
-func PagerDutyTopologyEvidenceSource() string { return topologyEvidenceSourcePagerDty }
-
 // pagerdutyTopologyTally counts extracted rows and fail-closed outcomes.
 type pagerdutyTopologyTally struct {
 	nodes     map[string]int
