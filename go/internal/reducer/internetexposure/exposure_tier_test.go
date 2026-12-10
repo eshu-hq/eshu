@@ -135,9 +135,29 @@ func TestDeriveEC2ExposureTierCoversAllStatesAndAmbiguity(t *testing.T) {
 			wantPorts: []int{},
 		},
 		{
-			name: "internal-only LB backend with unknown public IP resolves to PRIVATE",
+			name: "internal-only LB backend with unknown public IP fails closed as ambiguous",
 			input: EC2ExposureTierInput{
 				InternalOnlyLB: true,
+			},
+			wantTier:  "",
+			wantPorts: []int{},
+			wantAmbig: true,
+		},
+		{
+			name: "internal-only LB backend with public IP true and no SG rules fails closed as ambiguous",
+			input: EC2ExposureTierInput{
+				PublicIPAssociated: boolPtr(true),
+				InternalOnlyLB:     true,
+			},
+			wantTier:  "",
+			wantPorts: []int{},
+			wantAmbig: true,
+		},
+		{
+			name: "internal-only LB backend with public IP false resolves to PRIVATE",
+			input: EC2ExposureTierInput{
+				PublicIPAssociated: boolPtr(false),
+				InternalOnlyLB:     true,
 			},
 			wantTier:  ExposureTierPrivate,
 			wantPorts: []int{},
@@ -245,5 +265,9 @@ func TestExtractEC2InternetExposureRowsPopulatesExposureTierAndOpenPorts(t *test
 	privRow := requireEC2InternetExposureRow(t, rows, ec2ExposureUID("i-priv"))
 	if got := privRow["exposure_tier"]; got != string(ExposureTierPrivate) {
 		t.Fatalf("i-priv exposure_tier = %v, want %s", got, ExposureTierPrivate)
+	}
+	unkRow := requireEC2InternetExposureRow(t, rows, ec2ExposureUID("i-unk"))
+	if got := unkRow["exposure_tier"]; got != nil {
+		t.Fatalf("i-unk exposure_tier = %#v, want nil (never empty string)", got)
 	}
 }

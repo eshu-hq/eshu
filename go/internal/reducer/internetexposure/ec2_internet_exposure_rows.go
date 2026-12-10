@@ -131,7 +131,7 @@ func ExtractEC2InternetExposureRows(
 			"state":               decision.state,
 			"internet_exposed":    decision.internetExposed,
 			"reason":              decision.reason,
-			"exposure_tier":       string(decision.exposureTier),
+			"exposure_tier":       exposureTierValue(decision.exposureTier),
 			"open_internet_ports": decision.openInternetPorts,
 			"source_fact_id":      item.env.FactID,
 		}

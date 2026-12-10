@@ -92,6 +92,7 @@ type indirectEdgeCandidate struct {
 	viaUIDs          []string
 	hopCount         int
 	port             int
+	ports            []int
 	protocol         string
 	wafPosture       string
 	originBypassRisk bool
@@ -128,6 +129,7 @@ type indirectTopology struct {
 	apigwV2Targets          map[string][]indirectBackendHop
 	apigwV2VPCLinks         map[string][]indirectBackendHop
 	cloudflareWAF           map[string]string
+	ecrImageCandidates      map[string]ecrImageCandidate
 	cloudflareWAFTruncated  bool
 	globalExposureTruncated bool
 	unresolvedCount         int
@@ -251,6 +253,7 @@ func buildIndirectTopology(input IndirectExposureInput) (*indirectTopology, []fa
 		apigwV2Targets:          make(map[string][]indirectBackendHop),
 		apigwV2VPCLinks:         make(map[string][]indirectBackendHop),
 		cloudflareWAF:           make(map[string]string),
+		ecrImageCandidates:      make(map[string]ecrImageCandidate),
 		cloudflareWAFTruncated:  input.CloudflareWAFTruncated,
 		globalExposureTruncated: input.GlobalExposureTruncated,
 	}
@@ -267,7 +270,14 @@ func buildIndirectTopology(input IndirectExposureInput) (*indirectTopology, []fa
 		{input.SiblingResources, false},
 	} {
 		for _, env := range batch.envelopes {
-			if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
+			if env.IsTombstone {
+				continue
+			}
+			if env.FactKind == cloud.AWSImageReferenceFactKind && batch.local {
+				topo.addAWSImageReferenceEnvelope(env)
+				continue
+			}
+			if env.FactKind != cloud.AWSResourceFactKind {
 				continue
 			}
 			res, err := schemadecode.DecodeAWSResource(env)
@@ -276,6 +286,12 @@ func buildIndirectTopology(input IndirectExposureInput) (*indirectTopology, []fa
 			}
 			topo.addResource(env.FactID, env.ScopeID, batch.local, res)
 		}
+	}
+	for _, env := range input.ImageReferenceEnvelopes {
+		if env.FactKind != cloud.AWSImageReferenceFactKind || env.IsTombstone {
+			continue
+		}
+		topo.addAWSImageReferenceEnvelope(env)
 	}
 
 	quarantined, err := topo.indexEC2Postures(input.EC2PostureEnvelopes)

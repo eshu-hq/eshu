@@ -172,16 +172,18 @@ SET c.id = uid, c.provider = 'aws'`,
 	}
 	nodeRow := func(uid, entry, factID string) map[string]any {
 		return map[string]any{
-			"uid":                uid,
-			"indirectly_exposed": true,
-			"state":              "indirectly_exposed",
-			"reason":             "exposed_behind_alb_target",
-			"entry_point_uid":    entry,
-			"hop_count":          int64(3),
-			"via_uids":           []string{"lis-1", "tg-1"},
-			"waf_posture":        "no_waf",
-			"origin_bypass_risk": true,
-			"source_fact_id":     factID,
+			"uid":                 uid,
+			"indirectly_exposed":  true,
+			"state":               "indirectly_exposed",
+			"reason":              "exposed_behind_alb_target",
+			"entry_point_uid":     entry,
+			"hop_count":           int64(3),
+			"via_uids":            []string{"lis-1", "tg-1"},
+			"waf_posture":         "no_waf",
+			"origin_bypass_risk":  true,
+			"exposure_tier":       "PUBLIC-VIA-LB+REACHABLE",
+			"open_internet_ports": []int64{443},
+			"source_fact_id":      factID,
 		}
 	}
 
@@ -245,24 +247,26 @@ RETURN count(r) AS cnt`, map[string]any{"b": backendAStale, "e": entryA})
 	}
 	staleNodeCheck, err := runner.Run(ctx, `
 MATCH (c:CloudResource {uid: $uid})
-RETURN c.uid AS uid, c.indirectly_exposed AS exposed, c.indirect_exposure_scope_id AS scope_id, c.indirect_exposure_generation_id AS gen_id`, map[string]any{"uid": backendAStale})
+RETURN c.uid AS uid, c.indirectly_exposed AS exposed, c.indirect_exposure_scope_id AS scope_id, c.indirect_exposure_generation_id AS gen_id, c.indirect_exposure_tier AS ind_tier, c.exposure_tier AS tier, c.open_internet_ports AS ports`, map[string]any{"uid": backendAStale})
 	if err != nil {
 		t.Fatalf("query retracted backendAStale node: %v", err)
 	}
-	if len(staleNodeCheck) != 1 || staleNodeCheck[0]["exposed"] != nil || staleNodeCheck[0]["scope_id"] != nil || staleNodeCheck[0]["gen_id"] != nil {
-		t.Fatalf("expected surviving CloudResource %s with gen-1 indirect_exposure_* properties removed, got %+v", backendAStale, staleNodeCheck)
+	if len(staleNodeCheck) != 1 || staleNodeCheck[0]["exposed"] != nil || staleNodeCheck[0]["scope_id"] != nil || staleNodeCheck[0]["gen_id"] != nil || staleNodeCheck[0]["ind_tier"] != nil || staleNodeCheck[0]["tier"] != nil || staleNodeCheck[0]["ports"] != nil {
+		t.Fatalf("expected surviving CloudResource %s with gen-1 indirect_exposure_* and exposure_tier/open_internet_ports removed, got %+v", backendAStale, staleNodeCheck)
 	}
 
 	for _, uid := range []string{backendAKept, backendANew} {
 		surviving, err := runner.Run(ctx, `
 MATCH (b:CloudResource {uid: $b})-[r:EXPOSED_VIA]->(e:CloudResource {uid: $e})
-RETURN count(r) AS edges, r.generation_id AS rel_gen, b.indirectly_exposed AS exposed, b.indirect_exposure_generation_id AS node_gen`,
+RETURN count(r) AS edges, r.generation_id AS rel_gen, b.indirectly_exposed AS exposed, b.indirect_exposure_generation_id AS node_gen, b.indirect_exposure_tier AS ind_tier, b.exposure_tier AS tier, b.open_internet_ports AS ports`,
 			map[string]any{"b": uid, "e": entryA})
 		if err != nil {
 			t.Fatalf("query surviving gen-2 indirect exposure for %s: %v", uid, err)
 		}
 		if len(surviving) != 1 || surviving[0]["edges"].(int64) != 1 || surviving[0]["rel_gen"] != "gen-2" ||
-			surviving[0]["exposed"] != true || surviving[0]["node_gen"] != "gen-2" {
+			surviving[0]["exposed"] != true || surviving[0]["node_gen"] != "gen-2" ||
+			surviving[0]["ind_tier"] != "PUBLIC-VIA-LB+REACHABLE" || surviving[0]["tier"] != "PUBLIC-VIA-LB+REACHABLE" ||
+			len(surviving[0]["ports"].([]any)) != 1 || surviving[0]["ports"].([]any)[0].(int64) != 443 {
 			t.Fatalf("gen-2 indirect exposure for %s did not survive retract intact: %+v", uid, surviving)
 		}
 	}
@@ -289,12 +293,12 @@ RETURN count(r) AS cnt`, map[string]any{"scope": scopeA, "src": IndirectExposure
 	for _, uid := range []string{backendAKept, backendANew} {
 		nodeCheck, err := runner.Run(ctx, `
 MATCH (c:CloudResource {uid: $uid})
-RETURN c.uid AS uid, c.indirectly_exposed AS exposed, c.indirect_exposure_scope_id AS scope_id`, map[string]any{"uid": uid})
+RETURN c.uid AS uid, c.indirectly_exposed AS exposed, c.indirect_exposure_scope_id AS scope_id, c.indirect_exposure_tier AS ind_tier, c.exposure_tier AS tier, c.open_internet_ports AS ports`, map[string]any{"uid": uid})
 		if err != nil {
 			t.Fatalf("query retracted %s node: %v", uid, err)
 		}
-		if len(nodeCheck) != 1 || nodeCheck[0]["exposed"] != nil || nodeCheck[0]["scope_id"] != nil {
-			t.Fatalf("expected surviving CloudResource %s with indirect_exposure_* properties removed after gen-3, got %+v", uid, nodeCheck)
+		if len(nodeCheck) != 1 || nodeCheck[0]["exposed"] != nil || nodeCheck[0]["scope_id"] != nil || nodeCheck[0]["ind_tier"] != nil || nodeCheck[0]["tier"] != nil || nodeCheck[0]["ports"] != nil {
+			t.Fatalf("expected surviving CloudResource %s with indirect_exposure_* and exposure_tier/open_internet_ports removed after gen-3, got %+v", uid, nodeCheck)
 		}
 	}
 
@@ -367,16 +371,18 @@ SET c.id = uid, c.provider = 'aws'`,
 	}
 	nodeRow := func(uid, entry, factID string) map[string]any {
 		return map[string]any{
-			"uid":                uid,
-			"indirectly_exposed": true,
-			"state":              "indirectly_exposed",
-			"reason":             "exposed_behind_alb_target",
-			"entry_point_uid":    entry,
-			"hop_count":          int64(3),
-			"via_uids":           []string{"lis-1", "tg-1"},
-			"waf_posture":        "no_waf",
-			"origin_bypass_risk": true,
-			"source_fact_id":     factID,
+			"uid":                 uid,
+			"indirectly_exposed":  true,
+			"state":               "indirectly_exposed",
+			"reason":              "exposed_behind_alb_target",
+			"entry_point_uid":     entry,
+			"hop_count":           int64(3),
+			"via_uids":            []string{"lis-1", "tg-1"},
+			"waf_posture":         "no_waf",
+			"origin_bypass_risk":  true,
+			"exposure_tier":       "PUBLIC-VIA-LB+REACHABLE",
+			"open_internet_ports": []int64{443},
+			"source_fact_id":      factID,
 		}
 	}
 
@@ -430,24 +436,26 @@ RETURN count(r) AS cnt`, map[string]any{"b": backendAShrunk, "e": entryA})
 
 	shrunkNodeCheck, err := runner.Run(ctx, `
 MATCH (c:CloudResource {uid: $uid})
-RETURN c.indirectly_exposed AS exposed, c.indirect_exposure_scope_id AS scope_id, c.indirect_exposure_generation_id AS gen_id`,
+RETURN c.indirectly_exposed AS exposed, c.indirect_exposure_scope_id AS scope_id, c.indirect_exposure_generation_id AS gen_id, c.indirect_exposure_tier AS ind_tier, c.exposure_tier AS tier, c.open_internet_ports AS ports`,
 		map[string]any{"uid": backendAShrunk})
 	if err != nil {
 		t.Fatalf("query shrunk backendAShrunk node: %v", err)
 	}
-	if len(shrunkNodeCheck) != 1 || shrunkNodeCheck[0]["exposed"] != nil || shrunkNodeCheck[0]["scope_id"] != nil || shrunkNodeCheck[0]["gen_id"] != nil {
-		t.Fatalf("stale same-gen indirect_exposure_* properties survived shrink on %s: %+v", backendAShrunk, shrunkNodeCheck)
+	if len(shrunkNodeCheck) != 1 || shrunkNodeCheck[0]["exposed"] != nil || shrunkNodeCheck[0]["scope_id"] != nil || shrunkNodeCheck[0]["gen_id"] != nil || shrunkNodeCheck[0]["ind_tier"] != nil || shrunkNodeCheck[0]["tier"] != nil || shrunkNodeCheck[0]["ports"] != nil {
+		t.Fatalf("stale same-gen indirect_exposure_* / exposure_tier properties survived shrink on %s: %+v", backendAShrunk, shrunkNodeCheck)
 	}
 
 	keptCheck, err := runner.Run(ctx, `
 MATCH (b:CloudResource {uid: $b})-[r:EXPOSED_VIA]->(e:CloudResource {uid: $e})
-RETURN count(r) AS edges, r.generation_id AS rel_gen, b.indirectly_exposed AS exposed, b.indirect_exposure_generation_id AS node_gen`,
+RETURN count(r) AS edges, r.generation_id AS rel_gen, b.indirectly_exposed AS exposed, b.indirect_exposure_generation_id AS node_gen, b.indirect_exposure_tier AS ind_tier, b.exposure_tier AS tier, b.open_internet_ports AS ports`,
 		map[string]any{"b": backendAKept, "e": entryA})
 	if err != nil {
 		t.Fatalf("query retained gen-1 indirect exposure for %s: %v", backendAKept, err)
 	}
 	if len(keptCheck) != 1 || keptCheck[0]["edges"].(int64) != 1 || keptCheck[0]["rel_gen"] != "gen-1" ||
-		keptCheck[0]["exposed"] != true || keptCheck[0]["node_gen"] != "gen-1" {
+		keptCheck[0]["exposed"] != true || keptCheck[0]["node_gen"] != "gen-1" ||
+		keptCheck[0]["ind_tier"] != "PUBLIC-VIA-LB+REACHABLE" || keptCheck[0]["tier"] != "PUBLIC-VIA-LB+REACHABLE" ||
+		len(keptCheck[0]["ports"].([]any)) != 1 || keptCheck[0]["ports"].([]any)[0].(int64) != 443 {
 		t.Fatalf("retained gen-1 indirect exposure corrupted after shrink: %+v", keptCheck)
 	}
 

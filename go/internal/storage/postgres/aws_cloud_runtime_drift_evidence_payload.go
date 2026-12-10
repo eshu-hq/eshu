@@ -126,14 +126,82 @@ func awsRuntimeStateRowFromPayload(scopeID, address string, payload []byte) (row
 		return nil, false, stateResourceDecodeFailure
 	}
 	resourceType := strings.TrimSpace(decoded.Type)
+	resourceID, _ := comparableScalarAttr(decoded.Attributes, "id")
 	stateRow := &cloudruntime.ResourceRow{
 		ARN:          arn,
+		ResourceID:   resourceID,
 		Address:      address,
 		ResourceType: resourceType,
 		ScopeID:      strings.TrimSpace(scopeID),
 	}
 	stateDeclaredValueAttributes(resourceType, decoded.Attributes).applyTo(stateRow)
 	return stateRow, true, ""
+}
+
+var launchTemplateObservedScalarKeys = []string{
+	"default_version_number",
+	"latest_version_number",
+	"default_version",
+	"latest_version",
+	"ami_id",
+	"ami_creation_date",
+	"ami_critical_cve_count",
+	"git_repo_url",
+	"git_repo_id",
+}
+
+func launchTemplateObservedDecode(attributes map[string]any) valueAttributeDecode {
+	nested, _ := attributes["attributes"].(map[string]any)
+	out := make(map[string]string)
+	for _, key := range launchTemplateObservedScalarKeys {
+		if val, degraded := comparableScalarAttr(attributes, key); !degraded && val != "" {
+			out[key] = val
+			continue
+		}
+		if len(nested) > 0 {
+			if val, degraded := comparableScalarAttr(nested, key); !degraded && val != "" {
+				out[key] = val
+			}
+		}
+	}
+	if versionsJSON, ok := encodeLaunchTemplateVersionsAttr(attributes, nested); ok {
+		out["launch_template_versions"] = versionsJSON
+	}
+	if len(out) == 0 {
+		return valueAttributeDecode{}
+	}
+	return valueAttributeDecode{Attributes: out}
+}
+
+func encodeLaunchTemplateVersionsAttr(attributes, nested map[string]any) (string, bool) {
+	raw, exists := attributes["launch_template_versions"]
+	if !exists && len(nested) > 0 {
+		raw, exists = nested["launch_template_versions"]
+	}
+	if !exists || raw == nil || redactedAnywhere(raw) {
+		return "", false
+	}
+	switch typed := raw.(type) {
+	case string:
+		trimmed := strings.TrimSpace(typed)
+		return trimmed, trimmed != ""
+	case []any, []map[string]any:
+		encoded, err := json.Marshal(typed)
+		if err != nil {
+			return "", false
+		}
+		return string(encoded), true
+	default:
+		return "", false
+	}
+}
+
+func launchTemplateStateDecode(attributes map[string]any) valueAttributeDecode {
+	attrs, _ := comparableScalarAttrSet(attributes, nil, "git_repo_url", "git_repo_id")
+	if len(attrs) == 0 {
+		return valueAttributeDecode{}
+	}
+	return valueAttributeDecode{Attributes: attrs}
 }
 
 func coerceStringTags(tags map[string]any) map[string]string {

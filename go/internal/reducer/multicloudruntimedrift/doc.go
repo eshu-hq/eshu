@@ -23,10 +23,5 @@
 // factwrite.BatchInsertVersionedFacts bounded chunked bulk insert rather than
 // one ExecContext per candidate.
 //
-// [MultiCloudRuntimeDriftHandler] also evaluates Launch Template AMI patch
-// regressions via cloudruntime.DetectLaunchTemplateAMIRegressions (#12456),
-// admitting confirmed regressions with verified Terraform state / Git repo
-// ownership evidence while failing closed on ambiguous version or AMI metadata.
-//
 // This package never imports internal/reducer.
 package multicloudruntimedrift

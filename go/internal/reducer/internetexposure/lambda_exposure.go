@@ -120,24 +120,36 @@ func evaluateLambdaTrigger(trig LambdaTrigger) ExposureAssessment {
 
 func evaluateLambdaAPIGWREST(trig LambdaTrigger) ExposureAssessment {
 	epType := strings.ToUpper(strings.TrimSpace(trig.EndpointType))
-	if epType == "PRIVATE" {
+	switch epType {
+	case "PRIVATE":
 		return ExposureAssessment{Tier: ExposureTierPrivate, OpenInternetPorts: []int{}, Reason: "apigw_rest_private"}
-	}
-	if epType == "UNKNOWN" {
+	case "EDGE", "REGIONAL":
+		if trig.DisableExecuteAPIEndpoint {
+			return ExposureAssessment{Tier: ExposureTierPrivate, OpenInternetPorts: []int{}, Reason: "apigw_rest_execute_disabled"}
+		}
+		port := trig.Port
+		if port <= 0 {
+			port = defaultHTTPSIngressPort
+		}
+		if trig.ReachabilityPartial {
+			return ExposureAssessment{Tier: ExposureTierPublicViaLB, OpenInternetPorts: NormalizeOpenInternetPorts([]int{port}), Reason: "apigw_rest_partial"}
+		}
+		return ExposureAssessment{Tier: ExposureTierPublicViaLBReachable, OpenInternetPorts: NormalizeOpenInternetPorts([]int{port}), Reason: "apigw_rest_public"}
+	default:
 		return ExposureAssessment{OpenInternetPorts: []int{}, Ambiguous: true}
 	}
-	port := trig.Port
-	if port <= 0 {
-		port = defaultHTTPSIngressPort
-	}
-	if trig.ReachabilityPartial {
-		return ExposureAssessment{Tier: ExposureTierPublicViaLB, OpenInternetPorts: NormalizeOpenInternetPorts([]int{port}), Reason: "apigw_rest_partial"}
-	}
-	return ExposureAssessment{Tier: ExposureTierPublicViaLBReachable, OpenInternetPorts: NormalizeOpenInternetPorts([]int{port}), Reason: "apigw_rest_public"}
 }
 
 func evaluateLambdaAPIGWHTTP(trig LambdaTrigger) ExposureAssessment {
-	if trig.DisableExecuteAPIEndpoint || strings.EqualFold(strings.TrimSpace(trig.EndpointType), "PRIVATE") {
+	epType := strings.ToUpper(strings.TrimSpace(trig.EndpointType))
+	switch epType {
+	case "PRIVATE":
+		return ExposureAssessment{Tier: ExposureTierPrivate, OpenInternetPorts: []int{}, Reason: "apigw_http_private"}
+	case "", "REGIONAL", "EDGE":
+	default:
+		return ExposureAssessment{OpenInternetPorts: []int{}, Ambiguous: true}
+	}
+	if trig.DisableExecuteAPIEndpoint {
 		return ExposureAssessment{Tier: ExposureTierPrivate, OpenInternetPorts: []int{}, Reason: "apigw_http_private"}
 	}
 	port := trig.Port
@@ -170,7 +182,10 @@ func evaluateLambdaFunctionURL(trig LambdaTrigger) ExposureAssessment {
 }
 
 func evaluateLambdaCloudFront(trig LambdaTrigger) ExposureAssessment {
-	if trig.Enabled != nil && !*trig.Enabled {
+	if trig.Enabled == nil {
+		return ExposureAssessment{OpenInternetPorts: []int{}, Ambiguous: true}
+	}
+	if !*trig.Enabled {
 		return ExposureAssessment{Tier: ExposureTierPrivate, OpenInternetPorts: []int{}, Reason: "cloudfront_disabled"}
 	}
 	port := trig.Port
@@ -243,28 +258,65 @@ func (t *indirectTopology) buildLambdaExposureAssessment(
 	for _, cand := range cands {
 		switch cand.exposureMode {
 		case ExposureModeALBTarget, ExposureModeNLBTarget:
-			triggers = append(triggers, LambdaTrigger{
-				Kind:     LambdaTriggerALB,
-				LBScheme: "internet-facing",
-				Port:     cand.port,
-			})
+			ports := candidatePorts(cand)
+			if len(ports) == 0 {
+				triggers = append(triggers, LambdaTrigger{
+					Kind:     LambdaTriggerALB,
+					LBScheme: "internet-facing",
+				})
+				continue
+			}
+			for _, p := range ports {
+				triggers = append(triggers, LambdaTrigger{
+					Kind:     LambdaTriggerALB,
+					LBScheme: "internet-facing",
+					Port:     p,
+				})
+			}
 		case ExposureModeCloudFrontOrigin:
-			enabled := true
+			var enabledPtr *bool
+			if cf, ok := t.cfDistributions[cand.entryPointUID]; ok {
+				enabled := cf.enabled
+				enabledPtr = &enabled
+			}
 			triggers = append(triggers, LambdaTrigger{
 				Kind:    LambdaTriggerCloudFront,
-				Enabled: &enabled,
+				Enabled: enabledPtr,
 				Port:    cand.port,
 			})
 		case ExposureModeAPIGWLambda:
 			entryRes := t.resourcesByUID[cand.entryPointUID]
-			kind := LambdaTriggerAPIGatewayREST
+			disabled := payloadBoolAttr(entryRes.attrs, "disable_execute_api_endpoint")
+			epTypes := extractAPIGWEndpointTypes(entryRes.attrs)
 			if entryRes.resourceType == "aws_apigatewayv2_api" {
-				kind = LambdaTriggerAPIGatewayHTTP
+				epType := ""
+				if len(epTypes) > 0 {
+					epType = epTypes[0]
+				}
+				triggers = append(triggers, LambdaTrigger{
+					Kind:                      LambdaTriggerAPIGatewayHTTP,
+					EndpointType:              epType,
+					DisableExecuteAPIEndpoint: disabled,
+					Port:                      cand.port,
+				})
+				continue
 			}
-			triggers = append(triggers, LambdaTrigger{
-				Kind: kind,
-				Port: cand.port,
-			})
+			if len(epTypes) == 0 {
+				triggers = append(triggers, LambdaTrigger{
+					Kind:                      LambdaTriggerAPIGatewayREST,
+					DisableExecuteAPIEndpoint: disabled,
+					Port:                      cand.port,
+				})
+				continue
+			}
+			for _, epType := range epTypes {
+				triggers = append(triggers, LambdaTrigger{
+					Kind:                      LambdaTriggerAPIGatewayREST,
+					EndpointType:              epType,
+					DisableExecuteAPIEndpoint: disabled,
+					Port:                      cand.port,
+				})
+			}
 		}
 	}
 	if unknownLB {
@@ -278,6 +330,24 @@ func (t *indirectTopology) buildLambdaExposureAssessment(
 		InVPC:       lambdaInVPC(rec),
 		Triggers:    triggers,
 	})
+}
+
+func extractAPIGWEndpointTypes(attrs map[string]any) []string {
+	if types := payloadcore.ToStringSlice(attrs["endpoint_types"]); len(types) > 0 {
+		return types
+	}
+	if single := strings.TrimSpace(payloadcore.PayloadString(attrs, "endpoint_type")); single != "" {
+		return []string{single}
+	}
+	return nil
+}
+
+func payloadBoolAttr(attrs map[string]any, key string) bool {
+	if attrs == nil {
+		return false
+	}
+	b, _ := attrs[key].(bool)
+	return b
 }
 
 func isLambdaResource(res indirectResource) bool {

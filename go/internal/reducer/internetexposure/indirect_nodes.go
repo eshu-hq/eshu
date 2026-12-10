@@ -60,10 +60,7 @@ func (t *indirectTopology) buildNodeRows(
 		seenUIDs[uid] = struct{}{}
 	}
 	for uid, rec := range t.resourcesByUID {
-		if !isLambdaResource(rec) || !t.isLocalResource(uid) {
-			continue
-		}
-		if _, _, hasURL := extractLambdaFunctionURLMeta(rec); hasURL || lambdaInVPC(rec) {
+		if isLambdaResource(rec) && t.isLocalResource(uid) {
 			seenUIDs[uid] = struct{}{}
 		}
 	}
@@ -111,9 +108,26 @@ func (t *indirectTopology) buildNodeRows(
 				"via_uids":            payloadcore.NonNilStrings(best.viaUIDs),
 				"waf_posture":         best.wafPosture,
 				"origin_bypass_risk":  best.originBypassRisk,
-				"exposure_tier":       string(assessment.Tier),
+				"exposure_tier":       exposureTierValue(assessment.Tier),
 				"open_internet_ports": assessment.OpenInternetPorts,
 				"source_fact_id":      sourceFactID,
+			})
+			continue
+		}
+		if hasRes && isLambdaResource(res) && isExposedTier(assessment.Tier) {
+			rows = append(rows, map[string]any{
+				"uid":                 uid,
+				"indirectly_exposed":  true,
+				"state":               IndirectExposureStateExposed,
+				"reason":              assessment.Reason,
+				"entry_point_uid":     "",
+				"hop_count":           0,
+				"via_uids":            []string{},
+				"waf_posture":         WAFPostureNoWAF,
+				"origin_bypass_risk":  false,
+				"exposure_tier":       exposureTierValue(assessment.Tier),
+				"open_internet_ports": assessment.OpenInternetPorts,
+				"source_fact_id":      t.nodeSourceFactID(uid, nil),
 			})
 			continue
 		}
@@ -128,7 +142,7 @@ func (t *indirectTopology) buildNodeRows(
 				"via_uids":            []string{},
 				"waf_posture":         WAFPostureUnknown,
 				"origin_bypass_risk":  false,
-				"exposure_tier":       string(assessment.Tier),
+				"exposure_tier":       exposureTierValue(assessment.Tier),
 				"open_internet_ports": assessment.OpenInternetPorts,
 				"source_fact_id":      t.nodeSourceFactID(uid, []string{t.resourcesByUID[lbUID].factID}),
 			})
@@ -145,7 +159,7 @@ func (t *indirectTopology) buildNodeRows(
 				"via_uids":            []string{},
 				"waf_posture":         wafPosture,
 				"origin_bypass_risk":  false,
-				"exposure_tier":       string(assessment.Tier),
+				"exposure_tier":       exposureTierValue(assessment.Tier),
 				"open_internet_ports": assessment.OpenInternetPorts,
 				"source_fact_id":      t.nodeSourceFactID(uid, nil),
 			})
@@ -153,24 +167,20 @@ func (t *indirectTopology) buildNodeRows(
 		}
 		if hasRes && isLambdaResource(res) {
 			state := IndirectExposureStateNotExposed
-			indirectlyExposed := false
-			if isExposedTier(assessment.Tier) {
-				state = IndirectExposureStateExposed
-				indirectlyExposed = true
-			} else if assessment.Ambiguous {
+			if assessment.Ambiguous {
 				state = IndirectExposureStateUnknown
 			}
 			rows = append(rows, map[string]any{
 				"uid":                 uid,
-				"indirectly_exposed":  indirectlyExposed,
+				"indirectly_exposed":  false,
 				"state":               state,
 				"reason":              assessment.Reason,
 				"entry_point_uid":     "",
 				"hop_count":           0,
 				"via_uids":            []string{},
-				"waf_posture":         WAFPostureNoWAF,
+				"waf_posture":         WAFPostureUnknown,
 				"origin_bypass_risk":  false,
-				"exposure_tier":       string(assessment.Tier),
+				"exposure_tier":       exposureTierValue(assessment.Tier),
 				"open_internet_ports": assessment.OpenInternetPorts,
 				"source_fact_id":      t.nodeSourceFactID(uid, nil),
 			})
@@ -199,9 +209,7 @@ func (t *indirectTopology) deriveBackendExposureAssessment(
 	if len(cands) > 0 {
 		ports := make([]int, 0, len(cands))
 		for _, cand := range cands {
-			if cand.port > 0 {
-				ports = append(ports, cand.port)
-			}
+			ports = append(ports, candidatePorts(cand)...)
 		}
 		return DeriveEC2ExposureTier(EC2ExposureTierInput{
 			PublicIPAssociated:     publicIP,
@@ -248,24 +256,40 @@ func (t *indirectTopology) nodeSourceFactID(uid string, fallbackIDs []string) st
 	return ""
 }
 
+func candidatePorts(c indirectEdgeCandidate) []int {
+	if len(c.ports) > 0 {
+		return c.ports
+	}
+	if c.port > 0 {
+		return []int{c.port}
+	}
+	return nil
+}
+
 func pickBetterEdgeCandidate(a, b indirectEdgeCandidate) indirectEdgeCandidate {
+	mergedPorts := mergeOpenInternetPorts(candidatePorts(a), candidatePorts(b))
 	if a.originBypassRisk != b.originBypassRisk {
 		if b.originBypassRisk {
 			b.factIDs = mergeFacts(a.factIDs, b.factIDs)
+			b.ports = mergedPorts
 			return b
 		}
 		a.factIDs = mergeFacts(a.factIDs, b.factIDs)
+		a.ports = mergedPorts
 		return a
 	}
 	if b.hopCount != a.hopCount && b.hopCount < a.hopCount {
 		b.factIDs = mergeFacts(a.factIDs, b.factIDs)
+		b.ports = mergedPorts
 		return b
 	}
 	if b.hopCount == a.hopCount && fmt.Sprintf("%s:%d:%v", b.exposureMode, b.port, b.viaUIDs) < fmt.Sprintf("%s:%d:%v", a.exposureMode, a.port, a.viaUIDs) {
 		b.factIDs = mergeFacts(a.factIDs, b.factIDs)
+		b.ports = mergedPorts
 		return b
 	}
 	a.factIDs = mergeFacts(a.factIDs, b.factIDs)
+	a.ports = mergedPorts
 	return a
 }
 

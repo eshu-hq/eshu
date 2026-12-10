@@ -4,21 +4,19 @@
 package cloudruntime
 
 import (
-	"encoding/json"
-	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
-
-	"github.com/eshu-hq/eshu/go/internal/correlation/model"
-	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
 )
 
 const (
-	// FindingKindLaunchTemplateAMIRegression marks a Launch Template whose newer
-	// default/latest version references an AMI that regressed relative to the
-	// prior version (older AMI creation_date or higher critical_cve_count).
+	// ManagementStatusManagedByTerraform marks cloud+state+config resources
+	// with verified Terraform ownership.
+	ManagementStatusManagedByTerraform = "managed_by_terraform"
+
+	// FindingKindLaunchTemplateAMIRegression marks a Launch Template whose
+	// default/latest version references an AMI that regressed relative to a
+	// baseline version (older AMI creation_date or higher critical_cve_count).
 	FindingKindLaunchTemplateAMIRegression = "launch_template_ami_regression"
 
 	// EvidenceTypeLaunchTemplateAMIRegression marks structured evidence atoms
@@ -44,9 +42,9 @@ const (
 type AMIRegressionReason string
 
 const (
-	// AMIRegressionReasonOlderCreationDate marks a newer version pointing to an older AMI.
+	// AMIRegressionReasonOlderCreationDate marks a version pointing to an older AMI.
 	AMIRegressionReasonOlderCreationDate AMIRegressionReason = "older_ami_creation_date"
-	// AMIRegressionReasonHigherCriticalCVECount marks a newer version pointing to an AMI with more Critical CVEs.
+	// AMIRegressionReasonHigherCriticalCVECount marks a version pointing to an AMI with more Critical CVEs.
 	AMIRegressionReasonHigherCriticalCVECount AMIRegressionReason = "higher_critical_cve_count"
 	// AMIRegressionReasonOlderCreationDateAndHigherCVEs marks both regressions simultaneously.
 	AMIRegressionReasonOlderCreationDateAndHigherCVEs AMIRegressionReason = "older_ami_creation_date_and_higher_critical_cve_count"
@@ -87,18 +85,23 @@ type IaCOwnershipLink struct {
 // LaunchTemplateAMIRegressionInput supplies version history and IaC ownership
 // evidence for one aws_ec2_launch_template / aws_launch_template.
 type LaunchTemplateAMIRegressionInput struct {
-	LaunchTemplateID       string
-	LaunchTemplateARN      string
-	CloudResourceUID       string
-	AccountID              string
-	Region                 string
-	ResourceType           string
-	DefaultVersion         int64
-	LatestVersion          int64
-	RawDefaultVersion      string
-	RawLatestVersion       string
-	Versions               []LaunchTemplateVersion
-	IaCOwnershipCandidates []IaCOwnershipLink
+	LaunchTemplateID         string
+	LaunchTemplateARN        string
+	CloudResourceUID         string
+	AccountID                string
+	Region                   string
+	ResourceType             string
+	DefaultVersion           int64
+	LatestVersion            int64
+	RawDefaultVersion        string
+	RawLatestVersion         string
+	Versions                 []LaunchTemplateVersion
+	VersionsJSONInvalid      bool
+	VersionMetadataConflict  bool
+	IaCOwnershipCandidates   []IaCOwnershipLink
+	OwnershipAmbiguous       bool
+	OwnershipAmbiguityReason string
+	ManagementStatus         string
 }
 
 // AMIRegressionFinding is the deterministic evaluation result for one Launch Template.
@@ -121,6 +124,7 @@ type AMIRegressionFinding struct {
 	CurrentCriticalCVECount  *int
 	OwnershipStatus          AMIRegressionOwnershipStatus
 	OwnershipAmbiguityReason string
+	ManagementStatus         string
 	LinkedTerraformState     string
 	LinkedTerraformScopeID   string
 	LinkedGitRepo            string
@@ -157,10 +161,11 @@ func DetectLaunchTemplateAMIRegressions(inputs []LaunchTemplateAMIRegressionInpu
 	return findings
 }
 
-// DetectLaunchTemplateAMIRegression checks whether a Launch Template's newer
-// default/latest version regressed to an older AMI creation_date or a higher
-// critical_cve_count compared with the immediately prior version. Missing,
-// malformed, or conflicting evidence fails closed as AMIRegressionStatusAmbiguous.
+// DetectLaunchTemplateAMIRegression checks whether a Launch Template's default
+// or latest version regressed to an older AMI creation_date or a higher
+// critical_cve_count compared with the baseline version (including $Default
+// rollback relative to $Latest). Missing, malformed, or conflicting evidence
+// fails closed as AMIRegressionStatusAmbiguous.
 func DetectLaunchTemplateAMIRegression(input LaunchTemplateAMIRegressionInput) AMIRegressionFinding {
 	finding := AMIRegressionFinding{
 		LaunchTemplateID:  strings.TrimSpace(input.LaunchTemplateID),
@@ -168,13 +173,18 @@ func DetectLaunchTemplateAMIRegression(input LaunchTemplateAMIRegressionInput) A
 		CloudResourceUID:  strings.TrimSpace(input.CloudResourceUID),
 		AccountID:         strings.TrimSpace(input.AccountID),
 		Region:            strings.TrimSpace(input.Region),
+		ManagementStatus:  strings.TrimSpace(input.ManagementStatus),
 	}
-	applyIaCOwnership(&finding, input.IaCOwnershipCandidates)
+	applyIaCOwnership(&finding, input)
 
-	targetVer, errReason := resolveTargetVersionNumber(input)
-	if errReason != "" {
+	if input.VersionsJSONInvalid {
 		finding.Status = AMIRegressionStatusAmbiguous
-		finding.AmbiguityReason = errReason
+		finding.AmbiguityReason = "invalid_versions_json"
+		return finding
+	}
+	if input.VersionMetadataConflict {
+		finding.Status = AMIRegressionStatusAmbiguous
+		finding.AmbiguityReason = "conflicting_version_metadata"
 		return finding
 	}
 
@@ -184,35 +194,122 @@ func DetectLaunchTemplateAMIRegression(input LaunchTemplateAMIRegressionInput) A
 		finding.AmbiguityReason = verErr
 		return finding
 	}
+	orderedNums := sortedInt64Keys(versionsByNum)
+
+	defaultNum, latestNum, targetErr := resolveDefaultAndLatestVersions(input, orderedNums)
+	if targetErr != "" {
+		finding.Status = AMIRegressionStatusAmbiguous
+		finding.AmbiguityReason = targetErr
+		return finding
+	}
+	if defaultNum > 0 {
+		if _, ok := versionsByNum[defaultNum]; !ok {
+			finding.Status = AMIRegressionStatusAmbiguous
+			finding.AmbiguityReason = "target_version_not_found"
+			return finding
+		}
+	}
+	if latestNum > 0 {
+		if _, ok := versionsByNum[latestNum]; !ok {
+			finding.Status = AMIRegressionStatusAmbiguous
+			finding.AmbiguityReason = "target_version_not_found"
+			return finding
+		}
+	}
 	if len(versionsByNum) < 2 {
 		finding.Status = AMIRegressionStatusNoRegression
 		return finding
 	}
 
-	orderedNums := sortedInt64Keys(versionsByNum)
-	currentNum := targetVer
-	if currentNum == 0 {
-		currentNum = orderedNums[len(orderedNums)-1]
-	}
-	currentVer, ok := versionsByNum[currentNum]
-	if !ok {
-		finding.Status = AMIRegressionStatusAmbiguous
-		finding.AmbiguityReason = "target_version_not_found"
-		return finding
-	}
-
-	var priorNum int64
-	for _, num := range orderedNums {
-		if num < currentNum {
-			priorNum = num
-		}
-	}
-	if priorNum == 0 {
+	pairs := buildLaunchTemplateComparisonPairs(orderedNums, defaultNum, latestNum)
+	if len(pairs) == 0 {
 		finding.Status = AMIRegressionStatusNoRegression
 		return finding
 	}
-	priorVer := versionsByNum[priorNum]
 
+	var firstAmbiguous *AMIRegressionFinding
+	var firstClean *AMIRegressionFinding
+	for _, pair := range pairs {
+		res := evaluateLaunchTemplateVersionPair(finding, versionsByNum[pair.prior], versionsByNum[pair.current])
+		switch res.Status {
+		case AMIRegressionStatusRegression:
+			return res
+		case AMIRegressionStatusAmbiguous:
+			if firstAmbiguous == nil {
+				cp := res
+				firstAmbiguous = &cp
+			}
+		default:
+			if firstClean == nil {
+				cp := res
+				firstClean = &cp
+			}
+		}
+	}
+	if firstAmbiguous != nil {
+		return *firstAmbiguous
+	}
+	if firstClean != nil {
+		return *firstClean
+	}
+	finding.Status = AMIRegressionStatusNoRegression
+	return finding
+}
+
+type versionComparisonPair struct {
+	prior   int64
+	current int64
+}
+
+func buildLaunchTemplateComparisonPairs(orderedNums []int64, defaultNum, latestNum int64) []versionComparisonPair {
+	var raw []versionComparisonPair
+	if defaultNum > 0 {
+		if prev := immediatelyPriorVersion(orderedNums, defaultNum); prev > 0 {
+			raw = append(raw, versionComparisonPair{prior: prev, current: defaultNum})
+		}
+		if latestNum > defaultNum {
+			// Rollback check: $Default points behind $Latest.
+			raw = append(raw, versionComparisonPair{prior: latestNum, current: defaultNum})
+		}
+	}
+	if latestNum > 0 && latestNum != defaultNum {
+		if prev := immediatelyPriorVersion(orderedNums, latestNum); prev > 0 {
+			raw = append(raw, versionComparisonPair{prior: prev, current: latestNum})
+		}
+	}
+	if defaultNum == 0 && latestNum == 0 && len(orderedNums) >= 2 {
+		raw = append(raw, versionComparisonPair{
+			prior:   orderedNums[len(orderedNums)-2],
+			current: orderedNums[len(orderedNums)-1],
+		})
+	}
+	seen := make(map[versionComparisonPair]struct{}, len(raw))
+	out := make([]versionComparisonPair, 0, len(raw))
+	for _, p := range raw {
+		if _, dup := seen[p]; dup {
+			continue
+		}
+		seen[p] = struct{}{}
+		out = append(out, p)
+	}
+	return out
+}
+
+func immediatelyPriorVersion(orderedNums []int64, target int64) int64 {
+	var prior int64
+	for _, num := range orderedNums {
+		if num < target {
+			prior = num
+		}
+	}
+	return prior
+}
+
+func evaluateLaunchTemplateVersionPair(
+	base AMIRegressionFinding,
+	priorVer, currentVer LaunchTemplateVersion,
+) AMIRegressionFinding {
+	finding := base
 	finding.PriorVersion = priorVer.VersionNumber
 	finding.CurrentVersion = currentVer.VersionNumber
 	finding.PriorAMIID = strings.TrimSpace(priorVer.AMIID)
@@ -235,11 +332,6 @@ func DetectLaunchTemplateAMIRegression(input LaunchTemplateAMIRegressionInput) A
 	dateComparable := priorVer.AMICreationDate != nil && !priorVer.AMICreationDate.IsZero() &&
 		currentVer.AMICreationDate != nil && !currentVer.AMICreationDate.IsZero()
 	cveComparable := priorVer.AMICriticalCVECount != nil && currentVer.AMICriticalCVECount != nil
-	if cveComparable && (*priorVer.AMICriticalCVECount < 0 || *currentVer.AMICriticalCVECount < 0) {
-		finding.Status = AMIRegressionStatusAmbiguous
-		finding.AmbiguityReason = "invalid_negative_cve_count"
-		return finding
-	}
 
 	olderDate := dateComparable && currentVer.AMICreationDate.Before(*priorVer.AMICreationDate)
 	higherCVEs := cveComparable && *currentVer.AMICriticalCVECount > *priorVer.AMICriticalCVECount
@@ -263,228 +355,59 @@ func DetectLaunchTemplateAMIRegression(input LaunchTemplateAMIRegressionInput) A
 	return finding
 }
 
-func resolveTargetVersionNumber(input LaunchTemplateAMIRegressionInput) (int64, string) {
-	if raw := strings.TrimSpace(input.RawDefaultVersion); raw != "" {
-		num, ok := parsePositiveVersion(raw)
-		if !ok {
-			return 0, "malformed_version_number"
-		}
-		return num, ""
+func resolveVersionSpec(num int64, raw string) (resolved int64, alias string, errReason string) {
+	if num < 0 {
+		return 0, "", "malformed_version_number"
 	}
-	if input.DefaultVersion < 0 || input.LatestVersion < 0 {
-		return 0, "malformed_version_number"
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return num, "", ""
 	}
-	if input.DefaultVersion > 0 {
-		return input.DefaultVersion, ""
-	}
-	if raw := strings.TrimSpace(input.RawLatestVersion); raw != "" {
-		num, ok := parsePositiveVersion(raw)
-		if !ok {
-			return 0, "malformed_version_number"
-		}
-		return num, ""
-	}
-	return input.LatestVersion, ""
-}
-
-func normalizeLaunchTemplateVersions(versions []LaunchTemplateVersion) (map[int64]LaunchTemplateVersion, string) {
-	out := make(map[int64]LaunchTemplateVersion, len(versions))
-	for _, v := range versions {
-		num := v.VersionNumber
-		if raw := strings.TrimSpace(v.RawVersion); raw != "" {
-			parsed, ok := parsePositiveVersion(raw)
-			if !ok {
-				return nil, "malformed_version_number"
-			}
-			num = parsed
-		}
-		if num <= 0 {
-			return nil, "malformed_version_number"
-		}
-		v.VersionNumber = num
-		v.AMIID = strings.TrimSpace(v.AMIID)
-		if existing, exists := out[num]; exists && existing.AMIID != v.AMIID {
-			return nil, "conflicting_version_metadata"
-		}
-		out[num] = v
-	}
-	return out, ""
-}
-
-func parsePositiveVersion(raw string) (int64, bool) {
-	n, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
-	if err != nil || n <= 0 {
-		return 0, false
-	}
-	return n, true
-}
-
-func applyIaCOwnership(finding *AMIRegressionFinding, candidates []IaCOwnershipLink) {
-	if len(candidates) == 0 {
-		finding.OwnershipStatus = AMIRegressionOwnershipUnlinked
-		return
-	}
-	verified := make(map[string]IaCOwnershipLink)
-	unverifiedCount := 0
-	for _, cand := range candidates {
-		norm := IaCOwnershipLink{
-			TerraformStateAddress: strings.TrimSpace(cand.TerraformStateAddress),
-			TerraformStateScopeID: strings.TrimSpace(cand.TerraformStateScopeID),
-			GitRepoURL:            strings.TrimSpace(cand.GitRepoURL),
-			GitRepoID:             strings.TrimSpace(cand.GitRepoID),
-			Verified:              cand.Verified,
-		}
-		if norm.TerraformStateAddress == "" && norm.GitRepoURL == "" && norm.GitRepoID == "" {
-			continue
-		}
-		if !norm.Verified {
-			unverifiedCount++
-			continue
-		}
-		key := norm.TerraformStateAddress + "\x00" + norm.TerraformStateScopeID + "\x00" + norm.GitRepoURL + "\x00" + norm.GitRepoID
-		verified[key] = norm
-	}
-
 	switch {
-	case len(verified) == 1:
-		for _, link := range verified {
-			finding.OwnershipStatus = AMIRegressionOwnershipVerified
-			finding.LinkedTerraformState = link.TerraformStateAddress
-			finding.LinkedTerraformScopeID = link.TerraformStateScopeID
-			finding.LinkedGitRepo = link.GitRepoURL
-			finding.LinkedGitRepoID = link.GitRepoID
-		}
-	case len(verified) > 1:
-		finding.OwnershipStatus = AMIRegressionOwnershipAmbiguous
-		finding.OwnershipAmbiguityReason = "multiple_iac_ownership_candidates"
-	case unverifiedCount > 0:
-		finding.OwnershipStatus = AMIRegressionOwnershipAmbiguous
-		finding.OwnershipAmbiguityReason = "unverified_iac_ownership_candidates"
-	default:
-		finding.OwnershipStatus = AMIRegressionOwnershipUnlinked
+	case strings.EqualFold(trimmed, "$Default"):
+		return num, "$Default", ""
+	case strings.EqualFold(trimmed, "$Latest"):
+		return num, "$Latest", ""
 	}
+	parsed, ok := parsePositiveVersion(trimmed)
+	if !ok {
+		return 0, "", "malformed_version_number"
+	}
+	if num > 0 && num != parsed {
+		return 0, "", "conflicting_version_metadata"
+	}
+	return parsed, "", ""
 }
 
-func sortedInt64Keys[V any](m map[int64]V) []int64 {
-	keys := make([]int64, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
+func resolveDefaultAndLatestVersions(input LaunchTemplateAMIRegressionInput, orderedNums []int64) (defaultNum, latestNum int64, errReason string) {
+	defNum, defAlias, defErr := resolveVersionSpec(input.DefaultVersion, input.RawDefaultVersion)
+	if defErr != "" {
+		return 0, 0, defErr
 	}
-	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
-	return keys
-}
-
-// ExtractLaunchTemplateAMIRegressionInputFromRow extracts a Launch Template
-// AMI regression input from joined cloud/state/config ResourceRows when
-// launch_template_versions metadata is present.
-func ExtractLaunchTemplateAMIRegressionInputFromRow(
-	cloudRow, stateRow, configRow *ResourceRow,
-	cloudResourceUID string,
-) (LaunchTemplateAMIRegressionInput, bool) {
-	if cloudRow == nil || !IsLaunchTemplateResourceType(cloudRow.ResourceType) {
-		return LaunchTemplateAMIRegressionInput{}, false
-	}
-	rawVersions := strings.TrimSpace(cloudRow.Attributes["launch_template_versions"])
-	if rawVersions == "" {
-		return LaunchTemplateAMIRegressionInput{}, false
-	}
-	var versions []LaunchTemplateVersion
-	if err := json.Unmarshal([]byte(rawVersions), &versions); err != nil {
-		return LaunchTemplateAMIRegressionInput{
-			LaunchTemplateID:  cloudRow.ResourceID,
-			LaunchTemplateARN: cloudRow.ARN,
-			CloudResourceUID:  cloudResourceUID,
-			ResourceType:      cloudRow.ResourceType,
-			RawDefaultVersion: "invalid-versions-json",
-		}, true
+	latNum, latAlias, latErr := resolveVersionSpec(input.LatestVersion, input.RawLatestVersion)
+	if latErr != "" {
+		return 0, 0, latErr
 	}
 
-	var owners []IaCOwnershipLink
-	if stateRow != nil && strings.TrimSpace(stateRow.Address) != "" {
-		gitRepoURL := strings.TrimSpace(stateRow.Attributes["git_repo_url"])
-		gitRepoID := strings.TrimSpace(stateRow.Attributes["git_repo_id"])
-		if configRow != nil {
-			if gitRepoURL == "" {
-				gitRepoURL = strings.TrimSpace(configRow.Attributes["git_repo_url"])
-			}
-			if gitRepoID == "" {
-				gitRepoID = strings.TrimSpace(configRow.Attributes["git_repo_id"])
-			}
-		}
-		owners = append(owners, IaCOwnershipLink{
-			TerraformStateAddress: stateRow.Address,
-			TerraformStateScopeID: stateRow.ScopeID,
-			GitRepoURL:            gitRepoURL,
-			GitRepoID:             gitRepoID,
-			Verified:              true,
-		})
+	var maxNum int64
+	if len(orderedNums) > 0 {
+		maxNum = orderedNums[len(orderedNums)-1]
 	}
-
-	return LaunchTemplateAMIRegressionInput{
-		LaunchTemplateID:       cloudRow.ResourceID,
-		LaunchTemplateARN:      cloudRow.ARN,
-		CloudResourceUID:       cloudResourceUID,
-		ResourceType:           cloudRow.ResourceType,
-		RawDefaultVersion:      strings.TrimSpace(cloudRow.Attributes["default_version"]),
-		RawLatestVersion:       strings.TrimSpace(cloudRow.Attributes["latest_version"]),
-		Versions:               versions,
-		IaCOwnershipCandidates: owners,
-	}, true
-}
-
-// BuildLaunchTemplateAMIRegressionCandidate builds a multi-cloud drift rule
-// pack candidate for a confirmed AMIRegressionStatusRegression finding.
-func BuildLaunchTemplateAMIRegressionCandidate(finding AMIRegressionFinding, scopeID string) (model.Candidate, bool) {
-	if finding.Status != AMIRegressionStatusRegression {
-		return model.Candidate{}, false
+	if latAlias == "$Latest" && latNum == 0 {
+		latNum = maxNum
 	}
-	uid := strings.TrimSpace(finding.CloudResourceUID)
-	if uid == "" {
-		uid = strings.TrimSpace(finding.LaunchTemplateARN)
+	if latAlias == "$Default" && latNum == 0 {
+		latNum = defNum
 	}
-	if uid == "" {
-		return model.Candidate{}, false
-	}
-	candidateID := fmt.Sprintf("multi_cloud_runtime_drift:%s:%s", uid, FindingKindLaunchTemplateAMIRegression)
-	atom := func(suffix, evType, key, value string) model.EvidenceAtom {
-		return model.EvidenceAtom{
-			ID:           candidateID + suffix,
-			SourceSystem: launchTemplateSourceSystem,
-			EvidenceType: evType,
-			ScopeID:      scopeID,
-			Key:          key,
-			Value:        value,
-			Confidence:   driftConfidence,
+	if defAlias == "$Latest" && defNum == 0 {
+		if latNum > 0 {
+			defNum = latNum
+		} else {
+			defNum = maxNum
 		}
 	}
-	evidence := []model.EvidenceAtom{
-		atom("/uid", rules.MultiCloudRuntimeDriftEvidenceType, "cloud_resource_uid", uid),
-		atom("/finding_kind", "cloud_runtime_finding_kind", "finding_kind", string(FindingKindLaunchTemplateAMIRegression)),
-		atom("/provider", "cloud_provider", "provider", "aws"),
-		atom("/reason", EvidenceTypeLaunchTemplateAMIRegression, "regression_reason", string(finding.Reason)),
-		atom("/prior_version", EvidenceTypeLaunchTemplateAMIRegression, "prior_version", strconv.FormatInt(finding.PriorVersion, 10)),
-		atom("/current_version", EvidenceTypeLaunchTemplateAMIRegression, "current_version", strconv.FormatInt(finding.CurrentVersion, 10)),
-		atom("/prior_ami", EvidenceTypeLaunchTemplateAMIRegression, "prior_ami_id", finding.PriorAMIID),
-		atom("/current_ami", EvidenceTypeLaunchTemplateAMIRegression, "current_ami_id", finding.CurrentAMIID),
-		atom("/ownership_status", EvidenceTypeLaunchTemplateAMIRegression, "ownership_status", string(finding.OwnershipStatus)),
+	if defAlias == "$Default" && defNum == 0 {
+		defNum = maxNum
 	}
-	if finding.LaunchTemplateARN != "" {
-		evidence = append(evidence, atom("/raw_identity", "cloud_raw_identity", "raw_identity", finding.LaunchTemplateARN))
-	}
-	if finding.OwnershipStatus == AMIRegressionOwnershipVerified {
-		if finding.LinkedTerraformState != "" {
-			evidence = append(evidence, atom("/state", EvidenceTypeStateResource, "resource_address", finding.LinkedTerraformState))
-		}
-		if finding.LinkedGitRepo != "" {
-			evidence = append(evidence, atom("/git_repo", EvidenceTypeLaunchTemplateAMIRegression, "linked_git_repo", finding.LinkedGitRepo))
-		}
-	}
-	return model.Candidate{
-		ID:             candidateID,
-		Kind:           rules.MultiCloudRuntimeDriftPackName,
-		CorrelationKey: uid,
-		Confidence:     driftConfidence,
-		State:          model.CandidateStateProvisional,
-		Evidence:       evidence,
-	}, true
+	return defNum, latNum, ""
 }

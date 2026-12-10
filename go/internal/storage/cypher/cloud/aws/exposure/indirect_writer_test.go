@@ -175,9 +175,15 @@ func TestWriterNodePropertiesRequireExistenceConfirmationAndRemainDisjoint(t *te
 	if strings.Contains(cypher, "ec2_internet_exposure") || strings.Contains(cypher, "resource.internet_exposed") {
 		t.Fatalf("indirect exposure write must never touch ec2_internet_exposure_* properties:\n%s", cypher)
 	}
+	if strings.Contains(cypher, "SET resource.ec2_direct_exposure_tier") || strings.Contains(cypher, "SET resource.ec2_direct_open_internet_ports") {
+		t.Fatalf("indirect exposure write must never mutate ec2_direct_* component properties:\n%s", cypher)
+	}
 	for _, want := range []string{
-		"resource.exposure_tier = row.exposure_tier",
-		"resource.open_internet_ports = row.open_internet_ports",
+		"resource.indirect_exposure_tier = CASE WHEN row.exposure_tier IS NULL OR row.exposure_tier = '' THEN null ELSE row.exposure_tier END",
+		"resource.indirect_open_internet_ports = coalesce(row.open_internet_ports, [])",
+		"resource.exposure_tier = canonical_tier",
+		"resource.open_internet_ports = CASE WHEN canonical_tier IS NULL THEN null ELSE sorted_ports END",
+		"ORDER BY p ASC",
 	} {
 		if !strings.Contains(cypher, want) {
 			t.Fatalf("indirect exposure node upsert missing %q:\n%s", want, cypher)
@@ -194,7 +200,16 @@ func TestWriterNodePropertiesRequireExistenceConfirmationAndRemainDisjoint(t *te
 	if !strings.Contains(nodeRetract.Cypher, "coalesce(resource.indirect_exposure_generation_id, '') <> $generation_id") {
 		t.Fatalf("node retract must filter prior generations via coalesce(resource.indirect_exposure_generation_id, '') <> $generation_id:\n%s", nodeRetract.Cypher)
 	}
-	for _, want := range []string{"resource.exposure_tier", "resource.open_internet_ports"} {
+	if strings.Contains(nodeRetract.Cypher, "REMOVE resource.ec2_direct_exposure_tier") || strings.Contains(nodeRetract.Cypher, "REMOVE resource.ec2_direct_open_internet_ports") {
+		t.Fatalf("indirect node retract must never remove ec2_direct_* component properties:\n%s", nodeRetract.Cypher)
+	}
+	for _, want := range []string{
+		"resource.indirect_exposure_tier",
+		"resource.indirect_open_internet_ports",
+		"resource.exposure_tier = canonical_tier",
+		"resource.open_internet_ports = CASE WHEN canonical_tier IS NULL THEN null ELSE sorted_ports END",
+		"ORDER BY p ASC",
+	} {
 		if !strings.Contains(nodeRetract.Cypher, want) {
 			t.Fatalf("node retract missing %q:\n%s", want, nodeRetract.Cypher)
 		}
@@ -213,7 +228,16 @@ func TestWriterNodePropertiesRequireExistenceConfirmationAndRemainDisjoint(t *te
 	if strings.Contains(scopeNodeRetract.Cypher, "indirect_exposure_generation_id, '') <>") || !strings.Contains(scopeNodeRetract.Cypher, "REMOVE ") {
 		t.Fatalf("scope node retract must REMOVE indirect_exposure_* properties without generation filter:\n%s", scopeNodeRetract.Cypher)
 	}
-	for _, want := range []string{"resource.exposure_tier", "resource.open_internet_ports"} {
+	if strings.Contains(scopeNodeRetract.Cypher, "REMOVE resource.ec2_direct_exposure_tier") || strings.Contains(scopeNodeRetract.Cypher, "REMOVE resource.ec2_direct_open_internet_ports") {
+		t.Fatalf("scope indirect node retract must never remove ec2_direct_* component properties:\n%s", scopeNodeRetract.Cypher)
+	}
+	for _, want := range []string{
+		"resource.indirect_exposure_tier",
+		"resource.indirect_open_internet_ports",
+		"resource.exposure_tier = canonical_tier",
+		"resource.open_internet_ports = CASE WHEN canonical_tier IS NULL THEN null ELSE sorted_ports END",
+		"ORDER BY p ASC",
+	} {
 		if !strings.Contains(scopeNodeRetract.Cypher, want) {
 			t.Fatalf("scope node retract missing %q:\n%s", want, scopeNodeRetract.Cypher)
 		}

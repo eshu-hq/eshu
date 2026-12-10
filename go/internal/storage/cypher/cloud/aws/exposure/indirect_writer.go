@@ -52,8 +52,47 @@ WHERE rel.scope_id IN $scope_ids
   AND rel.evidence_source = $evidence_source
 DELETE rel`
 
-// IndirectExposureNodeUpsertCypher updates indirect_exposure_* and standardized
-// exposure_tier / open_internet_ports properties on pre-existing CloudResource nodes.
+const canonicalExposureSynthesisCypher = `WITH resource,
+     CASE resource.ec2_direct_exposure_tier
+       WHEN 'PUBLIC-DIRECT+REACHABLE' THEN 6
+       WHEN 'PUBLIC-VIA-LB+REACHABLE' THEN 5
+       WHEN 'PUBLIC-VIA-LB' THEN 4
+       WHEN 'PUBLIC-IP-NOT-OPEN' THEN 3
+       WHEN 'PRIVATE' THEN 2
+       WHEN 'UNUSED_IN_RUNTIME' THEN 1
+       ELSE 0
+     END AS direct_rank,
+     CASE resource.indirect_exposure_tier
+       WHEN 'PUBLIC-DIRECT+REACHABLE' THEN 6
+       WHEN 'PUBLIC-VIA-LB+REACHABLE' THEN 5
+       WHEN 'PUBLIC-VIA-LB' THEN 4
+       WHEN 'PUBLIC-IP-NOT-OPEN' THEN 3
+       WHEN 'PRIVATE' THEN 2
+       WHEN 'UNUSED_IN_RUNTIME' THEN 1
+       ELSE 0
+     END AS indirect_rank
+WITH resource,
+     CASE
+       WHEN direct_rank = 0 AND indirect_rank = 0 THEN null
+       WHEN direct_rank >= indirect_rank THEN resource.ec2_direct_exposure_tier
+       ELSE resource.indirect_exposure_tier
+     END AS canonical_tier,
+     coalesce(resource.ec2_direct_open_internet_ports, []) + coalesce(resource.indirect_open_internet_ports, []) AS raw_ports
+CALL {
+  WITH raw_ports
+  UNWIND raw_ports AS p
+  WITH p
+  WHERE p IS NOT NULL
+  WITH DISTINCT p
+  ORDER BY p ASC
+  RETURN collect(p) AS sorted_ports
+}
+SET resource.exposure_tier = canonical_tier,
+    resource.open_internet_ports = CASE WHEN canonical_tier IS NULL THEN null ELSE sorted_ports END`
+
+// IndirectExposureNodeUpsertCypher updates disjoint indirect_exposure_* component
+// properties and synthesizes canonical exposure_tier / open_internet_ports from
+// (ec2_direct_*, indirect_*) on pre-existing CloudResource nodes.
 const IndirectExposureNodeUpsertCypher = `UNWIND $rows AS row
 MERGE (resource:CloudResource {uid: row.uid})
 SET resource.indirectly_exposed = row.indirectly_exposed,
@@ -64,15 +103,17 @@ SET resource.indirectly_exposed = row.indirectly_exposed,
     resource.indirect_exposure_via_uids = row.via_uids,
     resource.indirect_exposure_waf_posture = row.waf_posture,
     resource.indirect_exposure_origin_bypass_risk = row.origin_bypass_risk,
-    resource.exposure_tier = row.exposure_tier,
-    resource.open_internet_ports = row.open_internet_ports,
+    resource.indirect_exposure_tier = CASE WHEN row.exposure_tier IS NULL OR row.exposure_tier = '' THEN null ELSE row.exposure_tier END,
+    resource.indirect_open_internet_ports = coalesce(row.open_internet_ports, []),
     resource.indirect_exposure_scope_id = row.scope_id,
     resource.indirect_exposure_generation_id = row.generation_id,
     resource.indirect_exposure_evidence_source = row.evidence_source,
-    resource.indirect_exposure_source_fact_id = row.source_fact_id`
+    resource.indirect_exposure_source_fact_id = row.source_fact_id
+` + canonicalExposureSynthesisCypher
 
 // RetractIndirectExposureNodesCypher removes prior-generation indirect_exposure_*
-// and exposure_tier / open_internet_ports properties owned by scope_ids and evidence_source.
+// component properties owned by scope_ids and evidence_source and re-synthesizes
+// canonical exposure_tier / open_internet_ports so surviving ec2_direct_* state is preserved.
 const RetractIndirectExposureNodesCypher = `MATCH (resource:CloudResource)
 WHERE resource.indirect_exposure_scope_id IN $scope_ids
   AND resource.indirect_exposure_evidence_source = $evidence_source
@@ -85,16 +126,17 @@ REMOVE resource.indirectly_exposed,
        resource.indirect_exposure_via_uids,
        resource.indirect_exposure_waf_posture,
        resource.indirect_exposure_origin_bypass_risk,
-       resource.exposure_tier,
-       resource.open_internet_ports,
+       resource.indirect_exposure_tier,
+       resource.indirect_open_internet_ports,
        resource.indirect_exposure_scope_id,
        resource.indirect_exposure_generation_id,
        resource.indirect_exposure_evidence_source,
-       resource.indirect_exposure_source_fact_id`
+       resource.indirect_exposure_source_fact_id
+` + canonicalExposureSynthesisCypher
 
 // RetractScopeIndirectExposureNodesCypher removes all scoped indirect_exposure_*
-// and exposure_tier / open_internet_ports properties regardless of generation_id
-// before rewriting a same-generation recommit or completion wake.
+// component properties regardless of generation_id before rewriting a same-generation
+// recommit or completion wake, and re-synthesizes canonical exposure_tier / open_internet_ports.
 const RetractScopeIndirectExposureNodesCypher = `MATCH (resource:CloudResource)
 WHERE resource.indirect_exposure_scope_id IN $scope_ids
   AND resource.indirect_exposure_evidence_source = $evidence_source
@@ -106,12 +148,13 @@ REMOVE resource.indirectly_exposed,
        resource.indirect_exposure_via_uids,
        resource.indirect_exposure_waf_posture,
        resource.indirect_exposure_origin_bypass_risk,
-       resource.exposure_tier,
-       resource.open_internet_ports,
+       resource.indirect_exposure_tier,
+       resource.indirect_open_internet_ports,
        resource.indirect_exposure_scope_id,
        resource.indirect_exposure_generation_id,
        resource.indirect_exposure_evidence_source,
-       resource.indirect_exposure_source_fact_id`
+       resource.indirect_exposure_source_fact_id
+` + canonicalExposureSynthesisCypher
 
 // IndirectExposureWriter persists and retracts indirect public exposure EXPOSED_VIA edges and CloudResource node properties.
 type IndirectExposureWriter struct {

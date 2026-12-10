@@ -162,7 +162,7 @@ func DeriveEC2ExposureTier(input EC2ExposureTierInput) ExposureAssessment {
 			Reason:            ec2InternetExposureReasonNoInternetReachableSG,
 		}
 	}
-	if (input.PublicIPAssociated != nil && !*input.PublicIPAssociated) || input.InternalOnlyLB {
+	if input.PublicIPAssociated != nil && !*input.PublicIPAssociated {
 		return ExposureAssessment{
 			Tier:              ExposureTierPrivate,
 			OpenInternetPorts: []int{},
@@ -175,6 +175,15 @@ func DeriveEC2ExposureTier(input EC2ExposureTierInput) ExposureAssessment {
 		Reason:            ec2InternetExposureReasonReachabilityUnresolved,
 		Ambiguous:         true,
 	}
+}
+
+// exposureTierValue returns nil when tier is empty so Cypher SET clears
+// exposure_tier rather than storing an out-of-enum empty string.
+func exposureTierValue(tier ExposureTier) any {
+	if tier == "" {
+		return nil
+	}
+	return string(tier)
 }
 
 func formatNodeRowExposureTiers(rows []map[string]any) string {
@@ -190,8 +199,12 @@ func formatNodeRowExposureTiers(rows []map[string]any) string {
 func extractOpenPortsFromSGRule(rule awsv1.SecurityGroupRule) []int {
 	if (rule.IsAllPorts != nil && *rule.IsAllPorts) ||
 		(rule.IsAllProtocols != nil && *rule.IsAllProtocols) ||
-		strings.TrimSpace(rule.IPProtocol) == "-1" ||
 		rule.FromPort == nil || rule.ToPort == nil {
+		return nil
+	}
+	switch strings.ToLower(strings.TrimSpace(rule.IPProtocol)) {
+	case "tcp", "udp", "6", "17":
+	default:
 		return nil
 	}
 	from := int(*rule.FromPort)

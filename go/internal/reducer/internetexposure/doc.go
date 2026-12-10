@@ -66,7 +66,7 @@
 // [DeriveEC2ExposureTier], [LambdaTriggerKind], [LambdaTrigger],
 // [LambdaExposureInput], [DeriveLambdaExposure], [ECRRuntimeRefKind],
 // [ECRRuntimeReference], [ECRImageExposureInput], [NormalizeSHA256Digest],
-// [DeriveECRImageExposure],
+// [DeriveECRImageExposure], [DeriveECRImageExposures],
 // [EC2InternetExposureMaterializationDomainDefinition],
 // [S3InternetExposureMaterializationDomainDefinition],
 // [EC2InternetExposureMaterializationHandler],

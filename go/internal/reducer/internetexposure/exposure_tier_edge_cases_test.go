@@ -105,12 +105,13 @@ func TestExtractOpenPortsFromSGRuleBoundaries(t *testing.T) {
 func TestNormalizeSHA256DigestBoundariesAndFormatNodeRowExposureTiers(t *testing.T) {
 	t.Parallel()
 
+	const validHex64 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	valid := []struct {
 		raw  string
 		want string
 	}{
-		{"sha256:09af", "sha256:09af"},
-		{"  SHA256:ABCDEF0123456789  ", "sha256:abcdef0123456789"},
+		{"sha256:" + validHex64, "sha256:" + validHex64},
+		{"  SHA256:ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789  ", "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"},
 	}
 	for _, tc := range valid {
 		got, ok := NormalizeSHA256Digest(tc.raw)
@@ -118,7 +119,19 @@ func TestNormalizeSHA256DigestBoundariesAndFormatNodeRowExposureTiers(t *testing
 			t.Fatalf("NormalizeSHA256Digest(%q) = (%q, %v), want (%q, true)", tc.raw, got, ok, tc.want)
 		}
 	}
-	invalid := []string{"", "sha256:", "md5:0123", "sha256:/0", "sha256::0", "sha256:`0", "sha256:0g", "repo:latest"}
+	invalid := []string{
+		"",
+		"sha256:",
+		"sha256:09af",
+		"sha256:" + validHex64[:63],
+		"sha256:" + validHex64 + "0",
+		"md5:" + validHex64,
+		"sha256:/" + validHex64[1:],
+		"sha256::" + validHex64[1:],
+		"sha256:`" + validHex64[1:],
+		"sha256:g" + validHex64[1:],
+		"repo:latest",
+	}
 	for _, raw := range invalid {
 		if got, ok := NormalizeSHA256Digest(raw); ok || got != "" {
 			t.Fatalf("NormalizeSHA256Digest(%q) = (%q, %v), want (\"\", false)", raw, got, ok)
@@ -452,14 +465,18 @@ func TestExtractIndirectExposureECSTaskKubernetesLambdaAndECRIntegration(t *test
 		if row == nil {
 			t.Fatalf("missing node row for %s", uid)
 		}
-		if row["state"] != wantState || row["indirectly_exposed"] != wantExposed || row["origin_bypass_risk"] != false || row["exposure_tier"] != string(wantTier) || !reflect.DeepEqual(row["open_internet_ports"], wantPorts) {
-			t.Fatalf("row[%s] = state=%v exposed=%v tier=%v ports=%v, want state=%s exposed=%v tier=%s ports=%v",
+		var wantTierVal any
+		if wantTier != "" {
+			wantTierVal = string(wantTier)
+		}
+		if row["state"] != wantState || row["indirectly_exposed"] != wantExposed || row["origin_bypass_risk"] != false || row["exposure_tier"] != wantTierVal || !reflect.DeepEqual(row["open_internet_ports"], wantPorts) {
+			t.Fatalf("row[%s] = state=%v exposed=%v tier=%#v ports=%v, want state=%s exposed=%v tier=%#v ports=%v",
 				uid, row["state"], row["indirectly_exposed"], row["exposure_tier"], row["open_internet_ports"],
-				wantState, wantExposed, wantTier, wantPorts)
+				wantState, wantExposed, wantTierVal, wantPorts)
 		}
 	}
 
-	assertRow(cloudjoin.CloudResourceUID(account, region, "aws_ecr_image", ecsDigest), IndirectExposureStateNotExposed, false, ExposureTierPrivate, []int{})
+	assertRow(cloudjoin.CloudResourceUID(account, region, "aws_ecr_image", ecsDigest), IndirectExposureStateUnknown, false, "", []int{})
 	assertRow(cloudjoin.CloudResourceUID(account, region, "aws_ecr_image", k8sDigest), IndirectExposureStateExposed, true, ExposureTierPublicDirectReachable, []int{80, 443, 8443})
 	assertRow(cloudjoin.CloudResourceUID(account, region, "aws_ecr_image", stoppedDig), IndirectExposureStateNotExposed, false, ExposureTierUnusedInRuntime, []int{})
 	assertRow(cloudjoin.CloudResourceUID(account, region, "aws_ecr_image", lambdaURIDig), IndirectExposureStateExposed, true, ExposureTierPublicViaLBReachable, []int{443})

@@ -54,9 +54,11 @@ Postgres, write Cypher, publish graph phase rows, or decide deployment truth.
   `IaCOwnershipLink`, `LaunchTemplateAMIRegressionInput`,
   `AMIRegressionFinding`, `DetectLaunchTemplateAMIRegression`,
   `DetectLaunchTemplateAMIRegressions`,
-  `ExtractLaunchTemplateAMIRegressionInputFromRow`, and
+  `ExtractLaunchTemplateAMIRegressionInputFromRow`,
+  `ExtractLaunchTemplateAMIRegressionInputFromAddressedRow`, and
   `BuildLaunchTemplateAMIRegressionCandidate` in
-  `launch_template_ami_regression.go` (#12456).
+  `launch_template_ami_regression.go` and
+  `launch_template_ami_regression_row.go` (#12456).
 
 See `doc.go` for the godoc contract.
 

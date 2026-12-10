@@ -9,6 +9,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 )
 
 // TestAWSRuntimeResourceRowFromPayloadPopulatesAMIAttribute proves the
@@ -268,4 +271,83 @@ func mustJSONString(s string) string {
 		panic(err)
 	}
 	return string(encoded)
+}
+
+func TestAWSRuntimeLaunchTemplatePayloadDecodingAndEndToEndAMIRegression(t *testing.T) {
+	t.Parallel()
+
+	const ltARN = "arn:aws:ec2:us-east-1:123456789012:launch-template/lt-0123456789abcdef0"
+	cloudPayload := []byte(`{
+		"arn": "` + ltARN + `",
+		"resource_id": "lt-0123456789abcdef0",
+		"resource_type": "aws_ec2_launch_template",
+		"attributes": {
+			"attributes": {
+				"default_version_number": 2,
+				"latest_version_number": 2,
+				"ami_id": "ami-0old",
+				"ami_creation_date": "2025-10-01T00:00:00Z",
+				"ami_critical_cve_count": 3,
+				"launch_template_versions": [
+					{"version_number": 1, "ami_id": "ami-0new", "ami_creation_date": "2026-03-01T00:00:00Z", "ami_critical_cve_count": 0},
+					{"version_number": 2, "ami_id": "ami-0old", "ami_creation_date": "2025-10-01T00:00:00Z", "ami_critical_cve_count": 3}
+				]
+			}
+		}
+	}`)
+	cloudRow, ok := awsRuntimeResourceRowFromPayload("aws:123456789012:us-east-1:ec2", cloudPayload)
+	if !ok {
+		t.Fatal("awsRuntimeResourceRowFromPayload(launch_template) ok = false, want true")
+	}
+	if cloudRow.ResourceID != "lt-0123456789abcdef0" ||
+		cloudRow.Attributes["default_version_number"] != "2" ||
+		cloudRow.Attributes["latest_version_number"] != "2" ||
+		cloudRow.Attributes["ami_id"] != "ami-0old" ||
+		cloudRow.Attributes["ami_creation_date"] != "2025-10-01T00:00:00Z" ||
+		cloudRow.Attributes["ami_critical_cve_count"] != "3" ||
+		cloudRow.Attributes["launch_template_versions"] == "" {
+		t.Fatalf("unexpected launch template cloudRow = %+v", cloudRow)
+	}
+
+	statePayload := []byte(`{
+		"address": "module.web.aws_launch_template.app",
+		"type": "aws_launch_template",
+		"attributes": {
+			"arn": "` + ltARN + `",
+			"id": "lt-0123456789abcdef0",
+			"git_repo_url": "https://github.com/example-org/infra-web"
+		}
+	}`)
+	stateRow, ok, _ := awsRuntimeStateRowFromPayload("state_snapshot:s3:hash", "module.web.aws_launch_template.app", statePayload)
+	if !ok {
+		t.Fatal("awsRuntimeStateRowFromPayload(aws_launch_template) ok = false, want true")
+	}
+	if stateRow.ResourceID != "lt-0123456789abcdef0" || stateRow.Attributes["git_repo_url"] != "https://github.com/example-org/infra-web" {
+		t.Fatalf("unexpected launch template stateRow = %+v", stateRow)
+	}
+
+	configRow := &cloudruntime.ResourceRow{
+		Address:      "module.web.aws_launch_template.app",
+		ResourceType: "aws_launch_template",
+		ScopeID:      "repo:infra-web",
+		Attributes:   configRowAttributesFromAnchor(tfstatebackend.CommitAnchor{RepoID: "repo-infra-web"}),
+	}
+	in, matched := cloudruntime.ExtractLaunchTemplateAMIRegressionInputFromAddressedRow(cloudruntime.AddressedRow{
+		ARN:          ltARN,
+		ResourceType: "aws_ec2_launch_template",
+		Cloud:        cloudRow,
+		State:        stateRow,
+		Config:       configRow,
+	})
+	if !matched {
+		t.Fatal("ExtractLaunchTemplateAMIRegressionInputFromAddressedRow() matched = false, want true")
+	}
+	finding := cloudruntime.DetectLaunchTemplateAMIRegression(in)
+	if finding.Status != cloudruntime.AMIRegressionStatusRegression ||
+		finding.Reason != cloudruntime.AMIRegressionReasonOlderCreationDateAndHigherCVEs ||
+		finding.OwnershipStatus != cloudruntime.AMIRegressionOwnershipVerified ||
+		finding.LinkedGitRepo != "https://github.com/example-org/infra-web" ||
+		finding.LinkedGitRepoID != "repo-infra-web" {
+		t.Fatalf("end-to-end launch template finding = %+v, want verified regression with repo links", finding)
+	}
 }

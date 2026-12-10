@@ -14,7 +14,8 @@ nothing else in the reducer depends on its internals.
 |---|---|---|
 | `AWSCloudImageMaterializationHandler` | `aws_cloud_image_materialization.go` | the cloud-image edge handler and its single-keyspace readiness gate |
 | cloud-image edge extraction | `aws_cloud_image_join.go` | resolves `lambda_function_uses_image` relationships and digest-resolved `aws_ecs_task` containers to `AWS_lambda_function_uses_image` / `RUNS_IMAGE` `(CloudResource, ContainerImage)` edge rows |
-| `AWSCloudRuntimeDriftHandler` | `aws_cloud_runtime_drift.go` | evaluates the drift rule pack and drives the fencing-token-ordered write |
+| `AWSCloudRuntimeDriftHandler` | `aws_cloud_runtime_drift.go` | evaluates the drift rule pack (including Launch Template AMI regressions) and drives the fencing-token-ordered write |
+| Launch Template AMI regressions | `launch_template_ami_regression.go` | evaluates `aws_ec2_launch_template` / `aws_launch_template` version history and verified IaC ownership inside `DomainAWSCloudRuntimeDrift` (#12456) |
 | drift write admission | `aws_cloud_runtime_drift_admission.go` | the begin-before-mutate admission CAS (#5848) and the fencing-token issuer contract |
 | drift readiness defer | `aws_cloud_runtime_drift_readiness.go` | the bounded state_snapshot-pending defer (#5837 root cause) |
 | `PostgresAWSCloudRuntimeDriftWriter` | `aws_cloud_runtime_drift_writer.go` | the transactional insert + generation-authoritative retire |

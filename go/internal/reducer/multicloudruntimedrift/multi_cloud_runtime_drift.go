@@ -133,16 +133,13 @@ func (h MultiCloudRuntimeDriftHandler) Handle(ctx context.Context, intent reduce
 	}
 
 	batchStart := factwrite.Now(h.Now)
-	allRows, err := h.EvidenceLoader.LoadMultiCloudRuntimeDriftEvidence(ctx, intent.ScopeID, intent.GenerationID)
+	rows, err := h.EvidenceLoader.LoadMultiCloudRuntimeDriftEvidence(ctx, intent.ScopeID, intent.GenerationID)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load multi cloud runtime drift evidence: %w", err)
 	}
-	rows := excludeAWSOwnedRows(allRows)
+	rows = excludeAWSOwnedRows(rows)
 
 	candidates := multicloud.BuildCandidates(rows, intent.ScopeID)
-	if regressionCandidates := evaluateLaunchTemplateAMIRegressions(ctx, h.Logger, intent, allRows); len(regressionCandidates) > 0 {
-		candidates = append(candidates, regressionCandidates...)
-	}
 	pack := rules.MultiCloudRuntimeDriftRulePack()
 	evaluation, err := engine.Evaluate(pack, candidates)
 	if err != nil {

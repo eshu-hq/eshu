@@ -63,14 +63,22 @@ func TestEC2InternetExposureNodeWriterMergesConfirmedExistingCloudResourceAndSet
 		"resource.ec2_internet_exposure_state = row.state",
 		"resource.ec2_internet_exposed = row.internet_exposed",
 		"resource.ec2_internet_exposure_reason = row.reason",
+		"resource.ec2_direct_exposure_tier = CASE WHEN row.exposure_tier IS NULL OR row.exposure_tier = '' THEN null ELSE row.exposure_tier END",
+		"resource.ec2_direct_open_internet_ports = coalesce(row.open_internet_ports, [])",
 		"resource.ec2_internet_exposure_scope_id = row.scope_id",
 		"resource.ec2_internet_exposure_generation_id = row.generation_id",
 		"resource.ec2_internet_exposure_evidence_source = row.evidence_source",
 		"resource.ec2_internet_exposure_source_fact_id = row.source_fact_id",
+		"resource.exposure_tier = canonical_tier",
+		"resource.open_internet_ports = CASE WHEN canonical_tier IS NULL THEN null ELSE sorted_ports END",
+		"ORDER BY p ASC",
 	} {
 		if !strings.Contains(cypher, want) {
 			t.Fatalf("cypher missing %q:\n%s", want, cypher)
 		}
+	}
+	if strings.Contains(cypher, "SET resource.indirect_exposure_tier") || strings.Contains(cypher, "REMOVE resource.indirect_exposure_tier") {
+		t.Fatalf("ec2 direct writer must never mutate indirect_exposure_tier:\n%s", cypher)
 	}
 	rows := executor.calls[0].Parameters["rows"].([]map[string]any)
 	if got := rows[0]["internet_exposed"]; got != nil {
@@ -171,6 +179,20 @@ func TestEC2InternetExposureNodeWriterRetractRemovesOnlyReducerOwnedProperties(t
 	}
 	if !strings.Contains(cypher, "REMOVE resource.ec2_internet_exposure_state") {
 		t.Fatalf("retract must remove reducer-owned properties:\n%s", cypher)
+	}
+	for _, want := range []string{
+		"resource.ec2_direct_exposure_tier",
+		"resource.ec2_direct_open_internet_ports",
+		"resource.exposure_tier = canonical_tier",
+		"resource.open_internet_ports = CASE WHEN canonical_tier IS NULL THEN null ELSE sorted_ports END",
+		"ORDER BY p ASC",
+	} {
+		if !strings.Contains(cypher, want) {
+			t.Fatalf("retract missing %q:\n%s", want, cypher)
+		}
+	}
+	if strings.Contains(cypher, "REMOVE resource.indirect_exposure_tier") || strings.Contains(cypher, "REMOVE resource.indirect_open_internet_ports") {
+		t.Fatalf("ec2 retract must never remove indirect component properties:\n%s", cypher)
 	}
 	if strings.Contains(cypher, "DELETE resource") {
 		t.Fatalf("retract must never delete CloudResource nodes:\n%s", cypher)

@@ -12,9 +12,8 @@ facts. This is issues #1997, #1998, #5759. This package moved out of the flat
 
 This package owns the multi-cloud runtime drift evaluation
 (`MultiCloudRuntimeDriftHandler.Handle`), the AWS-row exclusion filter
-(`excludeAWSOwnedRows`, #5759), Launch Template AMI patch-regression candidate
-evaluation (`evaluateLaunchTemplateAMIRegressions`, #12456), and the durable
-fact writer (`PostgresMultiCloudRuntimeDriftWriter`).
+(`excludeAWSOwnedRows`, #5759), and the durable fact writer
+(`PostgresMultiCloudRuntimeDriftWriter`).
 
 It does not own the evidence SQL join (`internal/storage/postgres`'s
 `PostgresMultiCloudRuntimeDriftEvidenceLoader`), the correlation rule pack or

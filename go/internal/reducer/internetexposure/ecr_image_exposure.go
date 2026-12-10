@@ -4,12 +4,22 @@
 package internetexposure
 
 import (
-	"sort"
 	"strings"
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 )
+
+const sha256HexLength = 64
+
+type ecrImageCandidate struct {
+	uid    string
+	digest string
+	factID string
+}
 
 // ECRRuntimeRefKind identifies a runtime workload referencing an ECR image digest.
 type ECRRuntimeRefKind string
@@ -44,15 +54,15 @@ type ECRImageExposureInput struct {
 	References  []ECRRuntimeReference
 }
 
-// NormalizeSHA256Digest validates and canonicalizes a sha256:<hex> digest.
-// Tag-only references or non-hex values return ("", false).
+// NormalizeSHA256Digest validates and canonicalizes a sha256:<64-hex> digest.
+// Tag-only references, wrong-length hex strings, or non-hex values return ("", false).
 func NormalizeSHA256Digest(raw string) (string, bool) {
 	trimmed := strings.ToLower(strings.TrimSpace(raw))
 	if !strings.HasPrefix(trimmed, "sha256:") {
 		return "", false
 	}
 	hexPart := trimmed[len("sha256:"):]
-	if len(hexPart) == 0 {
+	if len(hexPart) != sha256HexLength {
 		return "", false
 	}
 	for i := 0; i < len(hexPart); i++ {
@@ -65,13 +75,34 @@ func NormalizeSHA256Digest(raw string) (string, bool) {
 	return trimmed, true
 }
 
+// DeriveECRImageExposures derives standardized ExposureAssessments for a batch
+// of ECR/container image inputs keyed by ImageUID (or normalized ImageDigest if
+// ImageUID is blank). Safe for cross-scope callers over :ContainerImage,
+// aws_ecs_task, aws_lambda_function, and Kubernetes WorkloadInstance data.
+func DeriveECRImageExposures(inputs []ECRImageExposureInput) map[string]ExposureAssessment {
+	if len(inputs) == 0 {
+		return nil
+	}
+	out := make(map[string]ExposureAssessment, len(inputs))
+	for _, in := range inputs {
+		key := strings.TrimSpace(in.ImageUID)
+		if key == "" {
+			key = strings.TrimSpace(in.ImageDigest)
+		}
+		out[key] = DeriveECRImageExposure(in)
+	}
+	return out
+}
+
 // DeriveECRImageExposure derives an ECR image's standardized ExposureTier and
 // open internet ports from active runtime references across ECS tasks, Lambda
 // functions, and Kubernetes workloads.
 //
 // Zero matching active runtime references classify strictly as
 // UNUSED_IN_RUNTIME with empty open_internet_ports. Tag-only, empty-digest,
-// inactive, or retracted references never confer exposure.
+// inactive, or retracted references never confer exposure. Any active matching
+// reference with unknown exposure fails closed unless another active reference
+// already proves the maximum tier (PUBLIC-DIRECT+REACHABLE).
 func DeriveECRImageExposure(input ECRImageExposureInput) ExposureAssessment {
 	targetDigest, ok := NormalizeSHA256Digest(input.ImageDigest)
 	if !ok {
@@ -85,6 +116,7 @@ func DeriveECRImageExposure(input ECRImageExposureInput) ExposureAssessment {
 
 	var matchedActive int
 	var bestTier ExposureTier
+	var hasUnknownActiveRef bool
 	var ports []int
 
 	for _, ref := range input.References {
@@ -96,6 +128,10 @@ func DeriveECRImageExposure(input ECRImageExposureInput) ExposureAssessment {
 			continue
 		}
 		matchedActive++
+		if ExposureTierRank(ref.ExposureTier) == 0 {
+			hasUnknownActiveRef = true
+			continue
+		}
 		bestTier = HigherExposureTier(bestTier, ref.ExposureTier)
 		if isExposedTier(ref.ExposureTier) {
 			ports = append(ports, ref.OpenInternetPorts...)
@@ -109,7 +145,7 @@ func DeriveECRImageExposure(input ECRImageExposureInput) ExposureAssessment {
 			Reason:            "zero_active_runtime_references",
 		}
 	}
-	if bestTier == "" {
+	if bestTier == "" || (hasUnknownActiveRef && bestTier != ExposureTierPublicDirectReachable) {
 		return ExposureAssessment{
 			Tier:              "",
 			OpenInternetPorts: []int{},
@@ -143,27 +179,41 @@ func extractResourceImageDigests(rec indirectResource) []string {
 			rawDigests = append(rawDigests, d)
 		}
 	}
-	if d := extractDigestFromImageRef(payloadcore.PayloadString(rec.attrs, "image_uri")); d != "" {
-		rawDigests = append(rawDigests, d)
-	}
-	if d := extractDigestFromImageRef(payloadcore.PayloadString(rec.attrs, "image")); d != "" {
-		rawDigests = append(rawDigests, d)
+	for _, key := range []string{"resolved_image_uri", "image_uri", "image"} {
+		if d := extractDigestFromImageRef(payloadcore.PayloadString(rec.attrs, key)); d != "" {
+			rawDigests = append(rawDigests, d)
+		}
 	}
 	for _, container := range payloadcore.MapSlice(rec.attrs["containers"]) {
 		if d, ok := NormalizeSHA256Digest(payloadcore.PayloadString(container, "image_digest")); ok {
 			rawDigests = append(rawDigests, d)
 		}
+		for _, key := range []string{"image", "image_uri"} {
+			if d := extractDigestFromImageRef(payloadcore.PayloadString(container, key)); d != "" {
+				rawDigests = append(rawDigests, d)
+			}
+		}
 	}
 	return payloadcore.UniqueSortedStrings(rawDigests)
 }
 
-func isWorkloadActive(rec indirectResource) bool {
-	status := strings.ToUpper(strings.TrimSpace(payloadcore.PayloadString(rec.attrs, "last_status")))
-	if status == "" {
-		status = strings.ToUpper(strings.TrimSpace(payloadcore.PayloadString(rec.attrs, "status")))
+func isInactiveWorkloadStatus(raw string) bool {
+	switch strings.ToUpper(strings.TrimSpace(raw)) {
+	case "STOPPED", "DEACTIVATING", "DEPROVISIONING", "STOPPING", "TERMINATED", "DELETED", "INACTIVE":
+		return true
+	default:
+		return false
 	}
-	switch status {
-	case "STOPPED", "DEACTIVATING", "INACTIVE", "DELETED", "TERMINATED":
+}
+
+func isWorkloadActive(rec indirectResource) bool {
+	if isInactiveWorkloadStatus(payloadcore.DerefString(rec.raw.State)) {
+		return false
+	}
+	if isInactiveWorkloadStatus(payloadcore.PayloadString(rec.attrs, "last_status")) {
+		return false
+	}
+	if isInactiveWorkloadStatus(payloadcore.PayloadString(rec.attrs, "status")) {
 		return false
 	}
 	if activeVal, ok := rec.attrs["active"]; ok {
@@ -172,6 +222,36 @@ func isWorkloadActive(rec indirectResource) bool {
 		}
 	}
 	return true
+}
+
+func (t *indirectTopology) addAWSImageReferenceEnvelope(env facts.Envelope) {
+	ref, err := schemadecode.DecodeAWSImageReference(env)
+	if err != nil {
+		return
+	}
+	if t.scopeID != "" && env.ScopeID != "" && env.ScopeID != t.scopeID {
+		return
+	}
+	rawDigest := strings.TrimSpace(ref.ImageDigest)
+	if rawDigest == "" {
+		rawDigest = strings.TrimSpace(ref.ManifestDigest)
+	}
+	resourceID := rawDigest
+	if normalized, ok := NormalizeSHA256Digest(rawDigest); ok {
+		rawDigest = normalized
+		resourceID = normalized
+	} else if resourceID == "" {
+		resourceID = strings.TrimSpace(ref.RepositoryName)
+	}
+	if resourceID == "" {
+		return
+	}
+	uid := cloudjoin.CloudResourceUID(ref.AccountID, ref.Region, "aws_ecr_image", resourceID)
+	t.ecrImageCandidates[uid] = ecrImageCandidate{
+		uid:    uid,
+		digest: rawDigest,
+		factID: env.FactID,
+	}
 }
 
 func (t *indirectTopology) collectECRRuntimeReferences(workloadAssessments map[string]ExposureAssessment) []ECRRuntimeReference {
@@ -198,8 +278,6 @@ func (t *indirectTopology) collectECRRuntimeReferences(workloadAssessments map[s
 					Tier:              rawTier,
 					OpenInternetPorts: extractIntSliceAttr(rec.attrs, "open_internet_ports"),
 				}
-			} else if active {
-				assessment = ExposureAssessment{Tier: ExposureTierPrivate, OpenInternetPorts: []int{}}
 			}
 		}
 		for _, digest := range extractResourceImageDigests(rec) {
@@ -239,30 +317,43 @@ func extractIntSliceAttr(attrs map[string]any, key string) []int {
 }
 
 func (t *indirectTopology) buildECRImageExposureRows(workloadAssessments map[string]ExposureAssessment) []map[string]any {
-	var imageUIDs []string
+	candidates := make(map[string]ecrImageCandidate, len(t.ecrImageCandidates))
+	for uid, cand := range t.ecrImageCandidates {
+		candidates[uid] = cand
+	}
 	for uid, rec := range t.resourcesByUID {
 		if rec.resourceType == "aws_ecr_image" && t.isLocalResource(uid) {
-			imageUIDs = append(imageUIDs, uid)
+			digest := strings.TrimSpace(payloadcore.PayloadString(rec.attrs, "image_digest"))
+			if digest == "" {
+				digest = strings.TrimSpace(rec.resourceID)
+			}
+			candidates[uid] = ecrImageCandidate{
+				uid:    uid,
+				digest: digest,
+				factID: rec.factID,
+			}
 		}
 	}
-	if len(imageUIDs) == 0 {
+	if len(candidates) == 0 {
 		return nil
 	}
-	sort.Strings(imageUIDs)
+	imageUIDs := sortedStringKeys(candidates)
 	refs := t.collectECRRuntimeReferences(workloadAssessments)
+
+	inputs := make([]ECRImageExposureInput, 0, len(imageUIDs))
+	for _, uid := range imageUIDs {
+		inputs = append(inputs, ECRImageExposureInput{
+			ImageUID:    uid,
+			ImageDigest: candidates[uid].digest,
+			References:  refs,
+		})
+	}
+	assessments := DeriveECRImageExposures(inputs)
 
 	rows := make([]map[string]any, 0, len(imageUIDs))
 	for _, uid := range imageUIDs {
-		rec := t.resourcesByUID[uid]
-		digest := strings.TrimSpace(payloadcore.PayloadString(rec.attrs, "image_digest"))
-		if digest == "" {
-			digest = strings.TrimSpace(rec.resourceID)
-		}
-		assessment := DeriveECRImageExposure(ECRImageExposureInput{
-			ImageUID:    uid,
-			ImageDigest: digest,
-			References:  refs,
-		})
+		cand := candidates[uid]
+		assessment := assessments[uid]
 		state := IndirectExposureStateNotExposed
 		indirectlyExposed := false
 		if isExposedTier(assessment.Tier) {
@@ -281,9 +372,9 @@ func (t *indirectTopology) buildECRImageExposureRows(workloadAssessments map[str
 			"via_uids":            []string{},
 			"waf_posture":         WAFPostureUnknown,
 			"origin_bypass_risk":  false,
-			"exposure_tier":       string(assessment.Tier),
+			"exposure_tier":       exposureTierValue(assessment.Tier),
 			"open_internet_ports": assessment.OpenInternetPorts,
-			"source_fact_id":      rec.factID,
+			"source_fact_id":      cand.factID,
 		})
 	}
 	return rows
