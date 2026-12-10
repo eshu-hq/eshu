@@ -255,6 +255,9 @@ func validateTopologyEdgeKeys(relType string, shape topologyEdgeShape, row map[s
 		required["source_uid"] = true
 	case topologyMatchName:
 		required["source_key"] = true
+	case topologyMatchRepositoryID, topologyMatchProviderID, topologyMatchK8sWorkload,
+		topologyMatchK8sNamespace, topologyMatchWorkloadNameRepo, topologyMatchRemoteURL:
+		return fmt.Errorf("observability topology edge %s uses unsupported source match kind %q", relType, shape.sourceKind)
 	}
 	switch shape.targetKind {
 	case topologyMatchK8sWorkload:
@@ -264,6 +267,9 @@ func validateTopologyEdgeKeys(relType string, shape topologyEdgeShape, row map[s
 		required["cluster"] = true
 	case topologyMatchWorkloadNameRepo:
 		required["repo_id"] = true
+	case topologyMatchUID, topologyMatchRepositoryID, topologyMatchProviderID,
+		topologyMatchName, topologyMatchRemoteURL:
+		// target_key is already required for these kinds.
 	}
 	for key := range required {
 		value, _ := row[key].(string)

@@ -37,7 +37,6 @@ const (
 
 // Foreign labels the topology bridges MATCH but never create.
 const (
-	topologyCloudResourceLabel    = "CloudResource"
 	topologyK8sNamespaceLabel     = "KubernetesNamespace"
 	topologyK8sWorkloadLabel      = "KubernetesWorkload"
 	topologyRepositoryLabel       = "Repository"
@@ -145,9 +144,6 @@ var topologyEdgeVocabulary = map[string][]topologyEdgeShape{
 		{AlertRuleLabel, topologyK8sWorkloadLabel, topologyMatchUID, topologyMatchK8sWorkload},
 		{AlertRuleLabel, topologyWorkloadLabel, topologyMatchUID, topologyMatchName},
 	},
-	string(edgetype.MonitorsCloudResource): {
-		{AlertRuleLabel, topologyCloudResourceLabel, topologyMatchUID, topologyMatchUID},
-	},
 	string(edgetype.DocumentedIn): {
 		{AlertRuleLabel, topologyRepositoryLabel, topologyMatchUID, topologyMatchRemoteURL},
 	},
@@ -190,23 +186,22 @@ var topologyEdgeVocabulary = map[string][]topologyEdgeShape{
 }
 
 var topologyEdgeDescriptions = map[string]string{
-	string(edgetype.QueriesDatasource):     "dashboard or alert rule to queried datasource bridge (#12236)",
-	string(edgetype.ObservesWorkload):      "dashboard to observed workload bridge (#12236)",
-	string(edgetype.ObservesNamespace):     "dashboard or alert rule to observed namespace bridge (#12236)",
-	string(edgetype.MonitorsWorkload):      "alert rule to monitored workload bridge (#12236)",
-	string(edgetype.MonitorsCloudResource): "alert rule to monitored cloud resource bridge (#12236)",
-	string(edgetype.DocumentedIn):          "alert rule to runbook repository bridge (#12236)",
-	string(edgetype.LogsFor):               "Loki stream to workload bridge (#12236)",
-	string(edgetype.TracesWorkload):        "Tempo service to traced workload bridge (#12236)",
-	string(edgetype.ObservedCalls):         "runtime service-graph call edge (#12236)",
-	string(edgetype.PagesService):          "alert rule to PagerDuty service bridge (#12236)",
-	string(edgetype.EscalatesVia):          "PagerDuty service to escalation policy edge (#12236)",
-	string(edgetype.RoutesToSchedule):      "escalation policy to on-call schedule edge (#12236)",
-	string(edgetype.OwnedByRepo):           "PagerDuty service to owning repository bridge (#12236)",
-	string(edgetype.SupportsWorkload):      "PagerDuty service to supported workload bridge (#12236)",
-	string(edgetype.DependsOnService):      "PagerDuty service dependency edge (#12236)",
-	string(edgetype.AffectsService):        "incident to affected PagerDuty service edge (#12236)",
-	string(edgetype.TriggeredByRule):       "incident to triggering alert rule bridge (#12236)",
+	string(edgetype.QueriesDatasource): "dashboard or alert rule to queried datasource bridge (#12236)",
+	string(edgetype.ObservesWorkload):  "dashboard to observed workload bridge (#12236)",
+	string(edgetype.ObservesNamespace): "dashboard or alert rule to observed namespace bridge (#12236)",
+	string(edgetype.MonitorsWorkload):  "alert rule to monitored workload bridge (#12236)",
+	string(edgetype.DocumentedIn):      "alert rule to runbook repository bridge (#12236)",
+	string(edgetype.LogsFor):           "Loki stream to workload bridge (#12236)",
+	string(edgetype.TracesWorkload):    "Tempo service to traced workload bridge (#12236)",
+	string(edgetype.ObservedCalls):     "runtime service-graph call edge (#12236)",
+	string(edgetype.PagesService):      "alert rule to PagerDuty service bridge (#12236)",
+	string(edgetype.EscalatesVia):      "PagerDuty service to escalation policy edge (#12236)",
+	string(edgetype.RoutesToSchedule):  "escalation policy to on-call schedule edge (#12236)",
+	string(edgetype.OwnedByRepo):       "PagerDuty service to owning repository bridge (#12236)",
+	string(edgetype.SupportsWorkload):  "PagerDuty service to supported workload bridge (#12236)",
+	string(edgetype.DependsOnService):  "PagerDuty service dependency edge (#12236)",
+	string(edgetype.AffectsService):    "incident to affected PagerDuty service edge (#12236)",
+	string(edgetype.TriggeredByRule):   "incident to triggering alert rule bridge (#12236)",
 }
 
 // ObservabilityTopologyRelationshipTypes returns the closed #12236 edge

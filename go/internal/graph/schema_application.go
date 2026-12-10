@@ -121,18 +121,7 @@ const (
 	// predecessor (see schema_predecessors.go). #12231 adds the eight live
 	// Kubernetes topology uid constraints and their cluster_id indexes on top
 	// of #12405, and #12417 adds finding_type and cve_id indexes on
-	// CloudSecurityFinding on top of #12231. #12236 adds the nine
-	// observability/PagerDuty topology uid constraints (AlertRule,
-	// EscalationPolicy, GrafanaDashboard, Incident, LokiLogStream,
-	// ObservabilitySource, OnCallSchedule, PagerDutyService, TempoService)
-	// on top of #12417: additive in the #12231 shape, because older writers
-	// emit none of those labels and no existing MERGE or MATCH identity
-	// changes, so the pre-#12236 tip stays the single compatible
-	// predecessor (see schema_predecessors.go). On top of that rides the
-	// #12236 bridge-index bump (repository_remote_url,
-	// pagerduty_service_provider_id, alert_rule_name): additive and
-	// index-only in the #12417 shape, so the topology-constraint tip stays
-	// the single compatible predecessor.
+	// CloudSecurityFinding on top of #12231; #12236 topology constraints and bridge indexes follow (schema_predecessors.go).
 	graphSchemaNeo4jFingerprint    = "da9f8ffa73392feb38bd95448dcf4981433aa49f2c7b5eb77ca35bd153dde8ac"
 	graphSchemaNornicDBFingerprint = "4d5079d095cb804baf7d58cb85328b6171a9c1479ceedd8890d89890ac6de813"
 

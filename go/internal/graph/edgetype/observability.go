@@ -8,8 +8,8 @@ package edgetype
 // ObservabilitySource, AlertRule, LokiLogStream, TempoService) and the
 // PagerDuty node labels (PagerDutyService, EscalationPolicy, OnCallSchedule,
 // Incident) to each other and, through exact corroborated join keys only, to
-// KubernetesWorkload, KubernetesNamespace, Workload, CloudResource, and
-// Repository nodes owned by other writers.
+// KubernetesWorkload, KubernetesNamespace, Workload, and Repository nodes
+// owned by other writers.
 const (
 	// QueriesDatasource is the "QUERIES_DATASOURCE" graph relationship type
 	// from a GrafanaDashboard or AlertRule to the ObservabilitySource
@@ -27,8 +27,10 @@ const (
 	// from an AlertRule to the KubernetesWorkload or Workload it monitors.
 	MonitorsWorkload EdgeType = "MONITORS_WORKLOAD"
 	// MonitorsCloudResource is the "MONITORS_CLOUD_RESOURCE" graph
-	// relationship type from an AlertRule to the CloudResource it monitors,
-	// by exact CloudResource uid.
+	// relationship type reserved for an AlertRule to the CloudResource it
+	// monitors. No current observed-rule fact carries an exact
+	// CloudResource uid or ARN join key, so no extractor or writer emits
+	// it yet (#12236).
 	MonitorsCloudResource EdgeType = "MONITORS_CLOUD_RESOURCE"
 	// DocumentedIn is the "DOCUMENTED_IN" graph relationship type from an
 	// AlertRule to the Repository its exact runbook_url names.

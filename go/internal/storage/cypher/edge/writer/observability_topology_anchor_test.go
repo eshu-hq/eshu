@@ -26,8 +26,8 @@ func TestTopologyInterpolatedLabelsAreAnchorLabels(t *testing.T) {
 			seen[shape.target] = struct{}{}
 		}
 	}
-	if len(seen) != 14 {
-		t.Fatalf("interpolated label set = %d, want nine topology labels plus CloudResource, KubernetesNamespace, KubernetesWorkload, Repository, and Workload", len(seen))
+	if len(seen) != 13 {
+		t.Fatalf("interpolated label set = %d, want nine topology labels plus KubernetesNamespace, KubernetesWorkload, Repository, and Workload", len(seen))
 	}
 	for label := range seen {
 		if !labels[label] {

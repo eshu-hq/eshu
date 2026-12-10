@@ -203,6 +203,9 @@ func topologyEndpointSegment(variable, label string, kind topologyMatchKind, car
 		return fmt.Sprintf("MATCH (%s:%s {uid: %s})\n", variable, label, key)
 	case topologyMatchRepositoryID:
 		return fmt.Sprintf("MATCH (%s:%s {id: row.target_key})\n", variable, label)
+	case topologyMatchProviderID, topologyMatchName, topologyMatchK8sWorkload,
+		topologyMatchK8sNamespace, topologyMatchWorkloadNameRepo, topologyMatchRemoteURL:
+		// Guarded kinds continue to the predicate segment below.
 	}
 	predicates := topologyMatchPredicates(variable, kind)
 	key := "row.target_key"
