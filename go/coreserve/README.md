@@ -373,30 +373,11 @@ indirect `github.com/eshu-hq/eshu-sdk/factschema` bumped to `v0.1.0-rc.21`, and
 
 ## v0.9.16 (tag pending)
 
-Parent re-pin from `a785f747707b` to main commit `889343da8b62`
-(`v0.0.0-20261210061208-889343da8b62`), keeping the exact 195 exported names
-(zero new exported names or signature changes), `go/apilib v0.5.0`, unchanged
-admin/reader grant manifests (`repository_retirements` stays at 108 rows),
-and 0 new third-party modules:
+Parent re-pin from `a785f747707b` to main commit `889343da8b62` (`v0.0.0-20261210061208-889343da8b62`), keeping the exact 195 exported names, `go/apilib v0.5.0`, unchanged grant manifests, and 0 new third-party modules:
 
-- **Cloud summary liveness from owner stamps (#12438, #12443):**
-  `count_cloud_resources` non-origin shapes prove liveness by joining
-  CloudResource winning-row scope/generation stamps to the scope's active
-  generation instead of joining `fact_records` per row, after the reducer's
-  stamp backfill writes the completion marker (periodic 5-minute repair for
-  post-marker unstamped rows). Management-origin determination still reads
-  kind-filtered identity/tfstate facts (#12444). Accuracy is pinned by the
-  live differential and the scaled-budget guard at production owner
-  cardinality; deployed latency vs the 300 ms bar is measured post-deploy
-  in #12415 check 6 (#12448 covers a miss).
-- **Supply-chain index-anchored reads (#12445, #12447):** anchors
-  runtime_context outside-closure reads on new partial indexes (migrations
-  `476`–`477`) and removes the per-scope readiness loops.
-- **Migration ledger (`500 -> 502` rows, +2 over `v0.9.15`):** embeds
-  migrations `476`–`477` in exact lockstep with `main` (`889343da8b62`). A
-  database behind `889343da8b62` probes `AdminMutationSchemaIncompatible`, so
-  core must migrate before or alongside booting `v0.9.16`.
-- **`go/apilib` stays `v0.5.0`:** newest published tag is still `v0.5.0`.
+- **Cloud summary liveness from owner stamps (#12438, #12443):** `count_cloud_resources` non-origin shapes join CloudResource winning-row scope/generation stamps to the scope's active generation instead of joining `fact_records` per row, after the reducer's stamp backfill writes the completion marker. Origin determination still reads identity/tfstate facts (#12444); deployed latency vs the 300 ms bar is #12415 check 6 (#12448 covers a miss).
+- **Supply-chain index-anchored reads (#12445, #12447):** runtime_context outside-closure reads on new partial indexes, without per-scope readiness loops.
+- **Migration ledger (`500 -> 502` rows, +2: `476`–`477`):** a database behind `889343da8b62` probes `AdminMutationSchemaIncompatible`, so core must migrate before or alongside booting `v0.9.16`.
 
 ## Versioning
 
