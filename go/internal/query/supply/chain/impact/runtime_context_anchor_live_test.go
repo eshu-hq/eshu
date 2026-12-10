@@ -12,7 +12,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"math/rand"
 	"os"
 	"sort"
 	"strings"
@@ -90,11 +89,12 @@ func runtimeAnchorPayloads() []map[string]any {
 			out = append(out, build(map[string]int{key: index}))
 		}
 	}
-	random := rand.New(rand.NewSource(12445)) //nolint:gosec // deterministic proof corpus seed, not a security use (#12445)
+	seed := 12445
 	for i := 0; i < 60; i++ {
 		pick := map[string]int{}
 		for _, key := range keys {
-			pick[key] = random.Intn(len(runtimeAnchorFieldVariants[key]))
+			seed = (seed*1103515245 + 12345) & 0x7fffffff
+			pick[key] = seed % len(runtimeAnchorFieldVariants[key])
 		}
 		out = append(out, build(pick))
 	}
