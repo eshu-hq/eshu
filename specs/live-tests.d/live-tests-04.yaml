@@ -106,6 +106,10 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
+  - file: go/internal/storage/cypher/edge/writer/observability_topology_live_test.go
+    tag: ~
+    class: scheduled
+    reason: "untagged live proof gated by env Skip; #12236 proves the observability topology writer fails closed on an ambiguous exact (cluster, namespace, name) bridge, lands one bridge idempotently across replay, and sweeps stale topology only on a complete generation; not yet run against a live backend in this change — promote to blocking with timing evidence"
   - file: go/internal/storage/cypher/edge/writer/target_presence_live_test.go
     tag: ~
     class: scheduled
