@@ -183,7 +183,7 @@ func (c *Carrier) carry(
 	}
 	if source.GenerationID == "" {
 		for _, slice := range slices {
-			c.recordSlice(ctx, item, slice, Marker{}, OutcomeNoPredecessor, 0, 0)
+			c.recordSlice(ctx, item, slice, Marker{}, OutcomeNoPredecessor, 0, 0, false)
 		}
 		return Result{}, nil
 	}
@@ -265,14 +265,16 @@ func (c *Carrier) carry(
 		case expired[i]:
 			dropped := marker.CarriedFacts
 			marker.CarriedFacts = 0
-			c.recordSlice(ctx, item, slices[i], marker, OutcomeExpired, dropped, now.Sub(oldestBySlice[i]))
+			age, known := sliceAge(now, oldestBySlice[i])
+			c.recordSlice(ctx, item, slices[i], marker, OutcomeExpired, dropped, age, known)
 		case marker.CarriedFacts > 0:
-			c.recordSlice(ctx, item, slices[i], marker, OutcomeCarried, marker.CarriedFacts, now.Sub(oldestBySlice[i]))
+			age, known := sliceAge(now, oldestBySlice[i])
+			c.recordSlice(ctx, item, slices[i], marker, OutcomeCarried, marker.CarriedFacts, age, known)
 			kept = append(kept, marker)
 		case deniedBySlice[i] > 0:
-			c.recordSlice(ctx, item, slices[i], marker, OutcomeGrantDenied, 0, 0)
+			c.recordSlice(ctx, item, slices[i], marker, OutcomeGrantDenied, 0, 0, false)
 		default:
-			c.recordSlice(ctx, item, slices[i], marker, OutcomeNoSourceRows, 0, 0)
+			c.recordSlice(ctx, item, slices[i], marker, OutcomeNoSourceRows, 0, 0, false)
 		}
 	}
 	if len(carried) == 0 {
@@ -287,6 +289,17 @@ func (c *Carrier) carry(
 			Markers:            kept,
 		}),
 	}, nil
+}
+
+// sliceAge returns the age of a slice's oldest carryable row against the host
+// clock. A zero observed_at has no knowable age, so it reports known=false and
+// the caller records no age. A row observed after the clock (skew) is age 0,
+// never negative.
+func sliceAge(now, oldest time.Time) (age time.Duration, known bool) {
+	if oldest.IsZero() {
+		return 0, false
+	}
+	return max(now.Sub(oldest), 0), true
 }
 
 // rebind maps one stored row into the new generation through the same
