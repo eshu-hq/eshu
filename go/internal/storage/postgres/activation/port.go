@@ -21,7 +21,7 @@ type RunnerStore struct {
 
 var _ obligation.Store = RunnerStore{}
 
-// ClaimActivation leases the oldest claimable obligation.
+// ClaimActivation leases the next claimable obligation (pending ahead of expired leased retries).
 func (r RunnerStore) ClaimActivation(ctx context.Context, owner string, lease time.Duration) (*obligation.Obligation, error) {
 	work, err := r.Store.Claim(ctx, owner, lease)
 	if err != nil || work == nil {
@@ -61,7 +61,7 @@ func (r RunnerStore) RetireActivationInapplicable(ctx context.Context, work obli
 	if err != nil {
 		return obligation.FinalizeResult{}, finalizeError(err)
 	}
-	return obligation.FinalizeResult{Outcome: string(result.Outcome)}, nil
+	return obligation.FinalizeResult{Outcome: string(result.Outcome), Woken: result.Woken}, nil
 }
 
 // finalizeError maps a Finalize or RetireInapplicable error to the consumer

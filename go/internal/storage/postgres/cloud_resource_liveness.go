@@ -40,9 +40,27 @@ const cloudRetractDefaultEC2ResourceType = "aws_ec2_instance"
 // the fence, which is why the list is the superset the repo already uses.
 const cloudAdmissionNonterminalStatusList = `('pending', 'claimed', 'running', 'retrying', 'failed', 'dead_letter')`
 
+// CloudAdmissionDrainFilter scopes the #6887 cloud_inventory_admission
+// readiness fence to one cloud provider and (optionally) one canonical
+// account/project scope prefix. Empty fields disable that dimension so an
+// empty filter fails closed to the global check across all providers.
+type CloudAdmissionDrainFilter struct {
+	Provider    string
+	ScopePrefix string
+}
+
+func (f CloudAdmissionDrainFilter) normalized() CloudAdmissionDrainFilter {
+	return CloudAdmissionDrainFilter{
+		Provider:    strings.ToLower(strings.TrimSpace(f.Provider)),
+		ScopePrefix: strings.TrimSpace(f.ScopePrefix),
+	}
+}
+
 // undrainedCloudAdmissionWhere is the shared predicate: active-generation
 // cloud_inventory_admission work items that have not reached a terminal
-// status.
+// status. Callers append undrainedCloudAdmissionScopeFilter with their
+// statement's parameter positions so unrelated cloud providers or accounts do
+// not starve each other's materialization.
 const undrainedCloudAdmissionWhere = `
 FROM fact_work_items AS work
 JOIN ingestion_scopes AS scope
@@ -52,12 +70,22 @@ WHERE work.stage = 'reducer'
   AND work.domain = '` + string(reducercontract.DomainCloudInventoryAdmission) + `'
   AND work.status IN ` + cloudAdmissionNonterminalStatusList
 
+func undrainedCloudAdmissionScopeFilter(providerParam, scopePrefixParam string) string {
+	return `
+  AND (` + providerParam + `::text = '' OR scope.source_system = ` + providerParam + ` OR scope.collector_kind = ` + providerParam + `)
+  AND (` + scopePrefixParam + `::text = '' OR work.scope_id = ` + scopePrefixParam + ` OR left(work.scope_id, length(` + scopePrefixParam + `) + 1) = ` + scopePrefixParam + ` || ':')`
+}
+
 // undrainedCloudAdmissionSQL lists undrained active-generation admission
-// items for the pre-lock check (RequireCloudAdmissionDrained). LIMIT bounds
-// the error text; one row is enough to refuse.
-const undrainedCloudAdmissionSQL = `
+// items for the pre-lock check (RequireCloudAdmissionDrained /
+// RequireCloudAdmissionDrainedForScope). $1 is the optional provider token
+// (empty = all providers), $2 is the optional canonical account/project scope
+// prefix (empty = all scopes in provider). LIMIT bounds the error text; one
+// row is enough to refuse.
+var undrainedCloudAdmissionSQL = `
 SELECT work.scope_id || '/' || work.generation_id || '=' || work.status AS pending` +
-	undrainedCloudAdmissionWhere + `
+	undrainedCloudAdmissionWhere +
+	undrainedCloudAdmissionScopeFilter("$1", "$2") + `
 ORDER BY work.scope_id, work.generation_id
 LIMIT 5`
 
@@ -89,11 +117,14 @@ JOIN ingestion_scopes AS scope
 // rows and the admission rows come back from ONE statement, so under READ
 // COMMITTED both see the same snapshot and a scope's active pointer cannot
 // flip onto an undrained generation between "no admission is pending" and
-// "this uid has no admission row". Kind 'undrained' rows (at most 5) make
-// the caller refuse; kind 'alive' rows are the admitted candidate uids.
-const liveAdmissionCloudUIDsFencedSQL = `
+// "this uid has no admission row". $1 is the candidate uid array, $2 is the
+// optional provider filter, and $3 is the optional canonical account/project
+// scope prefix. Kind 'undrained' rows (at most 5) make the caller refuse; kind
+// 'alive' rows are the admitted candidate uids.
+var liveAdmissionCloudUIDsFencedSQL = `
 (SELECT 'undrained' AS kind, work.scope_id || '/' || work.generation_id || '=' || work.status AS value` +
-	undrainedCloudAdmissionWhere + `
+	undrainedCloudAdmissionWhere +
+	undrainedCloudAdmissionScopeFilter("$2", "$3") + `
  ORDER BY work.scope_id, work.generation_id
  LIMIT 5)
 UNION ALL
@@ -121,18 +152,16 @@ JOIN ingestion_scopes AS scope
 WHERE fact.fact_kind = '` + cloudRetractEC2PostureFactKind + `'
   AND fact.is_tombstone = FALSE`
 
-// LiveAdmissionCloudUIDs returns the subset of candidate uids that are still
-// admitted by a live (current-generation, non-tombstone)
-// reducer_cloud_resource_identity row in ANY scope. It refuses with
-// reducercontract.ErrCloudAdmissionUndrained while any active generation's
-// admission work item is nonterminal, because such a scope's admission rows
-// do not exist yet and its uids would otherwise read dead; the fence and the
-// admission rows are read by one statement, so they share a snapshot. The graphowner Gate calls it
-// inside the retract chunk's lock-holding transaction; an empty input
-// returns an empty set without touching the database.
-func LiveAdmissionCloudUIDs(
+// LiveAdmissionCloudUIDsForScope returns the subset of candidate uids that are
+// still admitted by a live (current-generation, non-tombstone)
+// reducer_cloud_resource_identity row in ANY scope, while scoping the
+// admission-drain fence to filter so unrelated cloud providers or accounts do
+// not block each other's retraction. The fence and the admission rows are read
+// by one statement, so they share a snapshot under READ COMMITTED.
+func LiveAdmissionCloudUIDsForScope(
 	ctx context.Context,
 	q db.ExecQueryer,
+	filter CloudAdmissionDrainFilter,
 	uids []string,
 ) (map[string]struct{}, error) {
 	if q == nil {
@@ -142,7 +171,8 @@ func LiveAdmissionCloudUIDs(
 	if len(uids) == 0 {
 		return alive, nil
 	}
-	rows, err := q.QueryContext(ctx, liveAdmissionCloudUIDsFencedSQL, uids)
+	filter = filter.normalized()
+	rows, err := q.QueryContext(ctx, liveAdmissionCloudUIDsFencedSQL, uids, filter.Provider, filter.ScopePrefix)
 	if err != nil {
 		return nil, fmt.Errorf("query live admission cloud uids: %w", err)
 	}
@@ -171,18 +201,23 @@ func LiveAdmissionCloudUIDs(
 	return alive, nil
 }
 
-// RequireCloudAdmissionDrained returns reducercontract.ErrCloudAdmissionUndrained
-// (wrapped with the first scopes it found) when any active generation's
-// cloud_inventory_admission work item is nonterminal, and nil otherwise. The
-// graphowner retracter runs it BEFORE taking any per-uid lock so a refusal
-// costs one index probe and no lock churn; the in-transaction probe
-// (LiveAdmissionCloudUIDs) repeats the same predicate in the same statement
-// as the admission rows, which is what makes the answer consistent.
-func RequireCloudAdmissionDrained(ctx context.Context, q db.ExecQueryer) error {
+// RequireCloudAdmissionDrainedForScope returns
+// reducercontract.ErrCloudAdmissionUndrained (wrapped with the first matching
+// scopes) when an active generation's cloud_inventory_admission work item
+// matching filter is nonterminal, and nil otherwise. The graphowner retracter
+// runs it BEFORE taking any per-uid lock so a refusal costs one index probe
+// and no lock churn; LiveAdmissionCloudUIDsForScope repeats the identical
+// predicate in the same statement as the admission rows.
+func RequireCloudAdmissionDrainedForScope(
+	ctx context.Context,
+	q db.ExecQueryer,
+	filter CloudAdmissionDrainFilter,
+) error {
 	if q == nil {
 		return fmt.Errorf("cloud resource liveness queryer is required")
 	}
-	rows, err := q.QueryContext(ctx, undrainedCloudAdmissionSQL)
+	filter = filter.normalized()
+	rows, err := q.QueryContext(ctx, undrainedCloudAdmissionSQL, filter.Provider, filter.ScopePrefix)
 	if err != nil {
 		return fmt.Errorf("query undrained cloud admission work: %w", err)
 	}
