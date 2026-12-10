@@ -69,26 +69,42 @@ func awsRegistryKinds(t *testing.T) []string {
 	return kinds
 }
 
-// schemaProperties returns the top-level property names of the pinned
-// factschema module's payload schema for kind, and false when the module
-// ships no schema for it.
-func schemaProperties(t *testing.T, kind string) (map[string]struct{}, bool) {
+// schemaField is how a payload schema declares one top-level property.
+type schemaField struct {
+	required bool
+	nullable bool
+}
+
+// schemaFields returns the top-level properties of the pinned factschema
+// module's payload schema for kind, and false when the module ships no
+// schema for it. A property whose type list admits null is nullable.
+func schemaFields(t *testing.T, kind string) (map[string]schemaField, bool) {
 	t.Helper()
 	raw, ok := factschema.SchemaBytes(kind)
 	if !ok {
 		return nil, false
 	}
 	var schema struct {
-		Properties map[string]json.RawMessage `json:"properties"`
+		Required   []string `json:"required"`
+		Properties map[string]struct {
+			Type json.RawMessage `json:"type"`
+		} `json:"properties"`
 	}
 	if err := json.Unmarshal(raw, &schema); err != nil {
 		t.Fatalf("decode %s schema: %v", kind, err)
 	}
-	props := make(map[string]struct{}, len(schema.Properties))
-	for name := range schema.Properties {
-		props[name] = struct{}{}
+	fields := make(map[string]schemaField, len(schema.Properties))
+	for name, property := range schema.Properties {
+		var types []string
+		if err := json.Unmarshal(property.Type, &types); err != nil {
+			types = nil
+		}
+		fields[name] = schemaField{
+			required: slices.Contains(schema.Required, name),
+			nullable: slices.Contains(types, "null"),
+		}
 	}
-	return props, true
+	return fields, true
 }
 
 // TestEveryAWSRegistryKindIsClassified pins the carry classification to the
@@ -104,35 +120,54 @@ func TestEveryAWSRegistryKindIsClassified(t *testing.T) {
 }
 
 // TestCarryableKindsDeclareServiceKeyAndRegion pins every carried kind to its
-// payload contract: the schema must declare the service key the reader filters
-// on and a region, because a kind without a region cannot be matched to the
-// failed region in a multi-region activation and must not be guessed.
+// payload contract. The schema must declare the service key the reader
+// filters on; the aws_* schemas keep it optional, and a row without it never
+// matches a slice, so it is not carried. The schema must also require a
+// non-null region: a kind whose region is missing, optional, or nullable
+// cannot be matched to the failed region in a multi-region activation, so it
+// must be excluded rather than guessed.
 func TestCarryableKindsDeclareServiceKeyAndRegion(t *testing.T) {
 	t.Parallel()
-	registry := awsRegistryKinds(t)
 	for kind, rule := range kindRules {
 		if rule.key == "" {
 			continue
 		}
-		props, ok := schemaProperties(t, kind)
+		fields, ok := schemaFields(t, kind)
 		if !ok {
-			if slices.Contains(registry, kind) {
-				t.Errorf("carryable registry kind %q has no schema in the pinned factschema module", kind)
-				continue
-			}
-			if !rule.outsideCoreRegistry {
-				t.Errorf("carryable kind %q has no pinned schema and is not marked outsideCoreRegistry", kind)
-			}
+			t.Errorf("carryable kind %q has no schema in the pinned factschema module", kind)
 			continue
 		}
-		if rule.outsideCoreRegistry {
-			t.Errorf("kind %q is marked outsideCoreRegistry but the pinned factschema now ships its schema; drop the mark so the schema pin applies", kind)
-		}
-		if _, ok := props[string(rule.key)]; !ok {
+		if _, declared := fields[string(rule.key)]; !declared {
 			t.Errorf("carryable kind %q: schema declares no %q property", kind, rule.key)
 		}
-		if _, ok := props[regionField]; !ok {
-			t.Errorf("carryable kind %q: schema declares no %q property", kind, regionField)
+		if region, declared := fields[regionField]; !declared || !region.required || region.nullable {
+			t.Errorf("carryable kind %q: schema must require a non-null %q (declared=%v required=%v nullable=%v)",
+				kind, regionField, declared, region.required, region.nullable)
+		}
+	}
+}
+
+// TestTrustedAdvisorKindsAreExcludedForTheirRegionAndServiceShape pins the
+// reason the account-global Trusted Advisor kinds are not carried: their
+// schemas declare no loader service field (aws_service names the checked
+// service) and only an optional, nullable region.
+func TestTrustedAdvisorKindsAreExcludedForTheirRegionAndServiceShape(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"cloud_trusted_advisor_check", "cloud_trusted_advisor_resource"} {
+		if rule := kindRules[kind]; rule.key != "" || rule.exclusion != exclusionGlobalOptionalRegion {
+			t.Errorf("kind %q rule = %+v, want excluded with exclusionGlobalOptionalRegion", kind, rule)
+		}
+		fields, ok := schemaFields(t, kind)
+		if !ok {
+			t.Fatalf("kind %q has no pinned schema", kind)
+		}
+		for _, key := range []ServiceKey{ServiceKeyServiceKind, ServiceKeySourceService} {
+			if _, declared := fields[string(key)]; declared {
+				t.Errorf("kind %q now declares %q; reclassify it as carried", kind, key)
+			}
+		}
+		if region := fields[regionField]; region.required && !region.nullable {
+			t.Errorf("kind %q now requires a non-null region; revisit its exclusion", kind)
 		}
 	}
 }
@@ -149,7 +184,10 @@ func TestExcludedKindsHaveReasons(t *testing.T) {
 			t.Errorf("kind %q is both carried and excluded", kind)
 		}
 	}
-	for _, kind := range []string{"aws_warning", "aws_relationship", "aws_tag_observation", "aws_ssm_host_application", "aws_ssm_host_platform"} {
+	for _, kind := range []string{
+		"aws_warning", "aws_relationship", "aws_tag_observation", "aws_ssm_host_application", "aws_ssm_host_platform",
+		"cloud_trusted_advisor_check", "cloud_trusted_advisor_resource",
+	} {
 		if rule, ok := kindRules[kind]; !ok || rule.key != "" {
 			t.Errorf("kind %q must be classified as excluded, got %+v (present=%v)", kind, rule, ok)
 		}

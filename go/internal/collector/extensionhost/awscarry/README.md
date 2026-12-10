@@ -52,6 +52,18 @@ Excluded kinds, with the reason recorded in `kinds.go`:
   pinned schema declares no service field, so a row cannot be matched to a
   service without a raw payload guess.
 - `aws_tag_observation`: no pinned schema.
+- `cloud_trusted_advisor_check`, `cloud_trusted_advisor_resource`: Trusted
+  Advisor is account-global. Its payload has no loader service field
+  (`aws_service` names the service a check is about, not the
+  `trustedadvisor` loader), and `region` is optional and nullable. A row can
+  be tied neither to the failed loader nor to the warning's region or
+  `aws-global`, so a throttled Trusted Advisor loader still retracts its rows.
+
+A carried kind's schema must declare its service field and require a non-null
+`region`. `TestCarryableKindsDeclareServiceKeyAndRegion` fails for any carried
+kind whose region is missing, optional, or nullable. The `aws_*` schemas keep
+`service_kind` optional; a row without it never matches a slice and is not
+carried.
 
 ## Identity and verification
 
@@ -88,8 +100,10 @@ because they arrive in the same stream.
 ## Known limits
 
 - The kinds without a schema-declared service field are not carried, so a
-  throttled service can still lose its `aws_relationship` and SSM host rows.
-  Carrying them needs a factschema minor bump that adds the field.
+  throttled service can still lose its `aws_relationship` and SSM host rows,
+  and a throttled Trusted Advisor loader loses its check and resource rows.
+  Carrying them needs a factschema minor bump that adds a loader service
+  field and, for Trusted Advisor, a required region.
 - Only the claimed `Source` path carries. The `CommitClaimFacts` lane accepts
   only complete results with no warnings, so it never sees a transient
   `aws_warning`.

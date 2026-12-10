@@ -36,7 +36,10 @@
 // registry. Every kind collector-aws-cloud produces is either carried, with a
 // schema-declared service key and region, or excluded with a reason.
 // aws_warning is never carried. Kinds without a schema-declared service key
-// (aws_relationship, the ssm_host kinds, aws_tag_observation) are excluded.
+// (aws_relationship, the ssm_host kinds, aws_tag_observation) are excluded,
+// and so are the account-global Trusted Advisor kinds, whose region is
+// optional and nullable. A carried kind's schema must require a non-null
+// region.
 //
 // Result.StateWriter re-verifies the source inside the commit transaction,
 // under the scope row lock. If the newest pending-or-active predecessor is no

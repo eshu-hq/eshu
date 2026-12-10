@@ -25,16 +25,17 @@ const (
 // reader matches it against the failed region and GlobalRegion.
 const regionField = "region"
 
-// cloudResourceVulnerabilityPostureKind is the satellite's inspector2
-// vulnerability-posture kind. The factschema module core pins does not ship
-// it yet, so it has no constant to reference.
-const cloudResourceVulnerabilityPostureKind = "cloud_resource_vulnerability_posture"
-
 // Exclusion reasons for kinds that are never carried.
 const (
 	exclusionWarning      = "warning facts describe the new generation's own failures and are never carried"
 	exclusionNoServiceKey = "payload schema declares no service key, so a row cannot be tied to the failed service without guessing"
 	exclusionNoSchema     = "no payload schema is registered, so no service key or region is declared"
+	// exclusionGlobalOptionalRegion covers the account-global Trusted
+	// Advisor kinds. Their payload has no loader service field (aws_service
+	// names the service a check is about, not the trustedadvisor loader) and
+	// region is optional and nullable, so a row can be tied neither to the
+	// failed loader nor to the warning's region or aws-global.
+	exclusionGlobalOptionalRegion = "account-global kind with no loader service field and an optional, nullable region, so a row cannot be tied to the failed service and region"
 )
 
 // kindRule classifies one fact kind. key is empty for an excluded kind,
@@ -42,38 +43,35 @@ const (
 type kindRule struct {
 	key       ServiceKey
 	exclusion string
-	// outsideCoreRegistry marks a carried kind that the AWS satellite emits
-	// but the core fact-kind registry and pinned factschema module do not
-	// list yet. The pin test fails once the schema ships, so the schema pin
-	// takes over.
-	outsideCoreRegistry bool
 }
 
 // kindRules is the explicit carry classification. Every kind the fact-kind
 // registry lists collector-aws-cloud as a producer of must appear here
 // (TestEveryAWSRegistryKindIsClassified), and every carried kind's schema
-// must declare its service key and region
+// must require a non-null service key and region
 // (TestCarryableKindsDeclareServiceKeyAndRegion). Kinds absent from this map
 // are never carried.
 var kindRules = map[string]kindRule{
-	cloud.AWSResourceFactKind:                 {key: ServiceKeyServiceKind},
-	cloud.AWSDNSRecordFactKind:                {key: ServiceKeyServiceKind},
-	cloud.AWSImageReferenceFactKind:           {key: ServiceKeyServiceKind},
-	cloud.AWSSecurityGroupRuleFactKind:        {key: ServiceKeyServiceKind},
-	cloud.AWSIAMPermissionFactKind:            {key: ServiceKeyServiceKind},
-	cloud.AWSResourcePolicyPermissionFactKind: {key: ServiceKeyServiceKind},
-	cloud.EC2InstancePostureFactKind:          {key: ServiceKeyServiceKind},
-	cloud.RDSInstancePostureFactKind:          {key: ServiceKeyServiceKind},
-	cloud.S3BucketPostureFactKind:             {key: ServiceKeyServiceKind},
-	cloud.S3ExternalPrincipalGrantFactKind:    {key: ServiceKeyServiceKind},
-	cloud.SecurityFindingFactKind:             {key: ServiceKeySourceService},
-	cloudResourceVulnerabilityPostureKind:     {key: ServiceKeySourceService, outsideCoreRegistry: true},
+	cloud.AWSResourceFactKind:                  {key: ServiceKeyServiceKind},
+	cloud.AWSDNSRecordFactKind:                 {key: ServiceKeyServiceKind},
+	cloud.AWSImageReferenceFactKind:            {key: ServiceKeyServiceKind},
+	cloud.AWSSecurityGroupRuleFactKind:         {key: ServiceKeyServiceKind},
+	cloud.AWSIAMPermissionFactKind:             {key: ServiceKeyServiceKind},
+	cloud.AWSResourcePolicyPermissionFactKind:  {key: ServiceKeyServiceKind},
+	cloud.EC2InstancePostureFactKind:           {key: ServiceKeyServiceKind},
+	cloud.RDSInstancePostureFactKind:           {key: ServiceKeyServiceKind},
+	cloud.S3BucketPostureFactKind:              {key: ServiceKeyServiceKind},
+	cloud.S3ExternalPrincipalGrantFactKind:     {key: ServiceKeyServiceKind},
+	cloud.SecurityFindingFactKind:              {key: ServiceKeySourceService},
+	cloud.ResourceVulnerabilityPostureFactKind: {key: ServiceKeySourceService},
 
-	cloud.AWSWarningFactKind:         {exclusion: exclusionWarning},
-	cloud.AWSRelationshipFactKind:    {exclusion: exclusionNoServiceKey},
-	cloud.SSMHostApplicationFactKind: {exclusion: exclusionNoServiceKey},
-	cloud.SSMHostPlatformFactKind:    {exclusion: exclusionNoServiceKey},
-	cloud.AWSTagObservationFactKind:  {exclusion: exclusionNoSchema},
+	cloud.AWSWarningFactKind:             {exclusion: exclusionWarning},
+	cloud.AWSRelationshipFactKind:        {exclusion: exclusionNoServiceKey},
+	cloud.SSMHostApplicationFactKind:     {exclusion: exclusionNoServiceKey},
+	cloud.SSMHostPlatformFactKind:        {exclusion: exclusionNoServiceKey},
+	cloud.AWSTagObservationFactKind:      {exclusion: exclusionNoSchema},
+	cloud.TrustedAdvisorCheckFactKind:    {exclusion: exclusionGlobalOptionalRegion},
+	cloud.TrustedAdvisorResourceFactKind: {exclusion: exclusionGlobalOptionalRegion},
 }
 
 // KindSelector names one carried fact kind and the payload field holding its
