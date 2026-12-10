@@ -6,11 +6,15 @@ package ownerstore_test
 import (
 	"bytes"
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/graph/owner"
 )
@@ -130,5 +134,211 @@ func TestCloudResourceStampBackfillerStampsPostMarkerRows(t *testing.T) {
 		if !strings.Contains(logs.String(), want) {
 			t.Fatalf("post-marker repair log missing %q:\n%s", want, logs.String())
 		}
+	}
+}
+
+// stubRows is a db.Rows with injectable Scan and iteration errors, which
+// fake.Rows cannot express (its Err is always nil and its Scan errors are
+// anonymous). It yields one single-column value per row.
+type stubRows struct {
+	values  []any
+	scanErr error
+	iterErr error
+	next    int
+}
+
+func (r *stubRows) Next() bool {
+	if r.next >= len(r.values) {
+		return false
+	}
+	r.next++
+	return true
+}
+
+func (r *stubRows) Scan(dest ...any) error {
+	if r.scanErr != nil {
+		return r.scanErr
+	}
+	if len(dest) != 1 || r.next == 0 {
+		return fmt.Errorf("stubRows: Scan with %d destinations at row %d", len(dest), r.next)
+	}
+	switch d := dest[0].(type) {
+	case *bool:
+		*d = r.values[r.next-1].(bool)
+	case *string:
+		*d = r.values[r.next-1].(string)
+	default:
+		return fmt.Errorf("stubRows: unsupported destination %T", dest[0])
+	}
+	return nil
+}
+
+func (r *stubRows) Err() error   { return r.iterErr }
+func (r *stubRows) Close() error { return nil }
+
+// stubExecQueryer answers QueryContext from a FIFO of staged rows so a test
+// can drive a full Run (probe, then page) with stubRows error injection.
+// ExecContext always reports one row affected.
+type stubExecQueryer struct {
+	responses []db.Rows
+}
+
+func (q *stubExecQueryer) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+	if len(q.responses) == 0 {
+		return nil, fmt.Errorf("stubExecQueryer: unexpected query: %s", query)
+	}
+	rows := q.responses[0]
+	q.responses = q.responses[1:]
+	return rows, nil
+}
+
+func (q *stubExecQueryer) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return fake.Result{}, nil
+}
+
+type rowsAffectedErrorResult struct{ err error }
+
+func (r rowsAffectedErrorResult) LastInsertId() (int64, error) { return 0, nil }
+func (r rowsAffectedErrorResult) RowsAffected() (int64, error) { return 0, r.err }
+
+// assertStampWrapped requires err to wrap sentinel (a %w chain, not a %v
+// rendering) and to carry the operation context substring.
+func assertStampWrapped(t *testing.T, err error, sentinel error, contextSubstring string) {
+	t.Helper()
+	if err == nil {
+		t.Fatal("error = nil, want wrapped sentinel")
+	}
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("error = %v, want it to wrap %v", err, sentinel)
+	}
+	if !strings.Contains(err.Error(), contextSubstring) {
+		t.Fatalf("error = %q, want context %q", err.Error(), contextSubstring)
+	}
+}
+
+// TestCloudResourceStampBackfillCompleteErrors pins every failure branch of
+// the marker probe: each one must report incomplete and wrap the driver
+// error with its operation context, because the summary reader fails the
+// request on a probe error instead of guessing a query path.
+func TestCloudResourceStampBackfillCompleteErrors(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("pg boom")
+
+	t.Run("nil queryer", func(t *testing.T) {
+		t.Parallel()
+		complete, err := ownerstore.CloudResourceStampBackfillComplete(context.Background(), nil)
+		if complete {
+			t.Fatal("complete = true, want false for nil queryer")
+		}
+		if err == nil || !strings.Contains(err.Error(), "queryer is required") {
+			t.Fatalf("error = %v, want queryer-required error", err)
+		}
+	})
+
+	t.Run("query error wraps", func(t *testing.T) {
+		t.Parallel()
+		database := &fake.ExecQueryer{QueryResponses: []fake.Rows{{FailWith: sentinel}}}
+		complete, err := ownerstore.CloudResourceStampBackfillComplete(context.Background(), database)
+		if complete {
+			t.Fatal("complete = true, want false on query error")
+		}
+		assertStampWrapped(t, err, sentinel, "check cloud resource stamp backfill completion")
+	})
+
+	t.Run("no rows is incomplete without error", func(t *testing.T) {
+		t.Parallel()
+		database := &fake.ExecQueryer{QueryResponses: []fake.Rows{{Data: [][]any{}}}}
+		complete, err := ownerstore.CloudResourceStampBackfillComplete(context.Background(), database)
+		if err != nil {
+			t.Fatalf("error = %v, want nil for an empty probe result", err)
+		}
+		if complete {
+			t.Fatal("complete = true, want false when the probe returns no row")
+		}
+	})
+
+	t.Run("scan error wraps", func(t *testing.T) {
+		t.Parallel()
+		database := &stubExecQueryer{responses: []db.Rows{
+			&stubRows{values: []any{true}, scanErr: sentinel},
+		}}
+		complete, err := ownerstore.CloudResourceStampBackfillComplete(context.Background(), database)
+		if complete {
+			t.Fatal("complete = true, want false on scan error")
+		}
+		assertStampWrapped(t, err, sentinel, "scan cloud resource stamp backfill completion")
+	})
+}
+
+// TestCloudResourceStampBackfillerRunErrors pins the wrapped failure of
+// every Run stage after the marker probe (page read, page scan, page
+// iteration, stamp exec, rows-affected count, marker insert): the
+// background runner logs and retries on these, so each must keep its %w
+// chain for classification and name its stage.
+func TestCloudResourceStampBackfillerRunErrors(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("pg boom")
+	probeIncomplete := fake.Rows{Data: [][]any{{false}}}
+
+	cases := map[string]struct {
+		database    *fake.ExecQueryer
+		stub        *stubExecQueryer
+		wantContext string
+	}{
+		"page query": {
+			database: &fake.ExecQueryer{QueryResponses: []fake.Rows{
+				probeIncomplete, {FailWith: sentinel},
+			}},
+			wantContext: "page cloud resource owner uids after",
+		},
+		"page scan": {
+			stub: &stubExecQueryer{responses: []db.Rows{
+				&stubRows{values: []any{false}},
+				&stubRows{values: []any{"uid-a"}, scanErr: sentinel},
+			}},
+			wantContext: "scan cloud resource owner uid",
+		},
+		"page iterate": {
+			stub: &stubExecQueryer{responses: []db.Rows{
+				&stubRows{values: []any{false}},
+				&stubRows{values: []any{"uid-a"}, iterErr: sentinel},
+			}},
+			wantContext: "iterate cloud resource owner uids",
+		},
+		"stamp exec": {
+			database: &fake.ExecQueryer{
+				QueryResponses: []fake.Rows{probeIncomplete, {Data: [][]any{{"uid-a"}}}},
+				ExecErrors:     []error{sentinel},
+			},
+			wantContext: "stamp cloud resource owner page after",
+		},
+		"rows affected": {
+			database: &fake.ExecQueryer{
+				QueryResponses: []fake.Rows{probeIncomplete, {Data: [][]any{{"uid-a"}}}},
+				ExecResults:    []sql.Result{rowsAffectedErrorResult{err: sentinel}},
+			},
+			wantContext: "count stamped cloud resource owner rows",
+		},
+		"marker insert": {
+			database: &fake.ExecQueryer{
+				QueryResponses: []fake.Rows{probeIncomplete, {Data: [][]any{}}},
+				ExecErrors:     []error{sentinel},
+			},
+			wantContext: "mark cloud resource stamp backfill complete",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var database db.ExecQueryer = tc.database
+			if tc.stub != nil {
+				database = tc.stub
+			}
+			backfiller := ownerstore.CloudResourceStampBackfiller{DB: database}
+			_, err := backfiller.Run(context.Background())
+			assertStampWrapped(t, err, sentinel, tc.wantContext)
+		})
 	}
 }
