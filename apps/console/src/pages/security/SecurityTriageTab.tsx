@@ -463,8 +463,11 @@ export function SecurityTriageTab({
                     return (
                       <tr
                         key={f.uid}
+                        tabIndex={0}
+                        aria-selected={selected?.uid === f.uid}
                         className={selected?.uid === f.uid ? "selected" : ""}
                         onClick={() => setSelectedUid(f.uid)}
+                        onKeyDown={(e) => handleRowKeyDown(e, () => setSelectedUid(f.uid))}
                       >
                         <td>
                           <span className={severityPillClass(f.severity)}>{f.severity}</span>
@@ -522,6 +525,17 @@ function extractCveId(f: SecurityFindingRow): string | null {
   if (f.cve_id) return f.cve_id;
   const match = `${f.title} ${f.finding_type}`.match(/CVE-\d{4}-\d{4,7}/i);
   return match ? match[0].toUpperCase() : null;
+}
+
+export function handleRowKeyDown(
+  event: React.KeyboardEvent<HTMLTableRowElement>,
+  onSelect: () => void,
+): void {
+  if (event.target !== event.currentTarget) return;
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    onSelect();
+  }
 }
 
 export function severityPillClass(sev: string): string {

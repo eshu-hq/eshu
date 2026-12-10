@@ -18,6 +18,7 @@ import {
   detailFromModelRow,
   loadVulnerabilityDetail,
   loadVulnerabilityImpactFindings,
+  sanitizeExternalHttpUrl,
 } from "../api/vulnerability";
 import type { VulnDetail, VulnImpactFindingRow } from "../api/vulnerability";
 import { Panel, StatTile, Badge } from "../components/atoms";
@@ -70,6 +71,8 @@ export function VulnDetailPage({
     setLoading(true);
     setDetail(null);
     setImpactFindings([]);
+    setImpactFilter("vulnerable");
+    setPkgFilter("");
     setPacket(null);
     setPacketError("");
     if (!client) {
@@ -406,19 +409,23 @@ export function VulnDetailPage({
               {effective.references.length > 0 ? (
                 <Panel title="References">
                   <ul className="plain-list">
-                    {effective.references.slice(0, 8).map((r) => (
-                      <li key={r}>
-                        <a
-                          className="link-btn mono"
-                          style={{ fontSize: ".74rem" }}
-                          href={r}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          {r}
-                        </a>
-                      </li>
-                    ))}
+                    {effective.references
+                      .map((r) => sanitizeExternalHttpUrl(r))
+                      .filter((r): r is string => r !== null)
+                      .slice(0, 8)
+                      .map((r) => (
+                        <li key={r}>
+                          <a
+                            className="link-btn mono"
+                            style={{ fontSize: ".74rem" }}
+                            href={r}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {r}
+                          </a>
+                        </li>
+                      ))}
                   </ul>
                 </Panel>
               ) : null}
@@ -472,9 +479,11 @@ export function VulnDetailPage({
                   </div>
                   {visibleImpactFindings.length === 0 ? (
                     <p className="t-mut" style={{ fontSize: ".82rem" }}>
-                      All {patchedFindings.length} scanned repository instances in this page are
-                      already on a fixed version. Switch to &ldquo;All findings&rdquo; to inspect
-                      patched repos.
+                      {pkgFilter
+                        ? `No ${impactFilter === "vulnerable" ? "vulnerable " : ""}repository instances match package "${pkgFilter}". Clear the package filter or switch to "All findings" to inspect other rows.`
+                        : impactFilter === "vulnerable" && patchedFindings.length > 0
+                          ? `All ${patchedFindings.length} scanned repository instances in this page are already on a fixed version. Switch to "All findings" to inspect patched repos.`
+                          : "No repository instances match the active filters."}
                     </p>
                   ) : (
                     <div style={{ overflowX: "auto" }}>

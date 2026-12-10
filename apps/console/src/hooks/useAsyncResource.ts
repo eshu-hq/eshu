@@ -44,7 +44,14 @@ export function useAsyncResource<T>(
   fallbackErrorRef.current = fallbackError;
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      setLoading(false);
+      setError(null);
+      if (resetDataOnReload) {
+        setData(null);
+      }
+      return;
+    }
     let active = true;
     setLoading(true);
     setError(null);

@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 
+import { handleRowKeyDown } from "./SecurityTriageTab";
 import type { EolLifecycleStatus, EolRuntimeRow } from "../../api/securityCommandTypes";
 
 export interface SecurityEolRuntimesPanelProps {
@@ -291,8 +292,13 @@ export function SecurityEolRuntimesPanel({
                 return (
                   <tr
                     key={key}
+                    tabIndex={0}
+                    aria-selected={selectedKey === key}
                     className={selectedKey === key ? "selected" : ""}
                     onClick={() => setSelectedKey((cur) => (cur === key ? "" : key))}
+                    onKeyDown={(e) =>
+                      handleRowKeyDown(e, () => setSelectedKey((cur) => (cur === key ? "" : key)))
+                    }
                   >
                     <td style={{ fontWeight: 700 }}>{item.runtime}</td>
                     <td>

@@ -5,7 +5,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
-import type { EshuApiClient } from "../api/client";
+import { EshuApiHttpError, type EshuApiClient } from "../api/client";
 import { loadRepoLanguages, loadRepositoryNameMap } from "../api/repoCatalog";
 import { decodeRepoFile, loadRepoBranches, loadRepoFile, loadRepoTree } from "../api/repoSource";
 import type { RepoBranch, RepoBranches, RepoFile, RepoTree } from "../api/repoSource";
@@ -29,6 +29,7 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
   const [path, setPath] = useState(parentPath(requestedFile));
   const [tree, setTree] = useState<RepoTree | null>(null);
   const [treeErr, setTreeErr] = useState("");
+  const [treeConflict, setTreeConflict] = useState(false);
   const [file, setFile] = useState<RepoFile | null>(null);
   const [fileBusy, setFileBusy] = useState(false);
   const [repositoryLabel, setRepositoryLabel] = useState(id);
@@ -74,16 +75,21 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
     if (!client) {
       setTree(null);
       setTreeErr("requires a live connection");
+      setTreeConflict(false);
       return;
     }
     setTree(null);
     setTreeErr("");
+    setTreeConflict(false);
     void loadRepoTree(client, id, path, selectedRef, langFilter)
       .then((t) => {
         if (!cancelled) setTree(t);
       })
-      .catch((e) => {
-        if (!cancelled) setTreeErr(e instanceof Error ? e.message : "failed");
+      .catch((e: unknown) => {
+        if (!cancelled) {
+          setTreeConflict(e instanceof EshuApiHttpError && e.status === 409);
+          setTreeErr(e instanceof Error ? e.message : "failed");
+        }
       });
     return () => {
       cancelled = true;
@@ -268,7 +274,7 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
           {treeErr ? (
             <div className="empty" style={{ padding: 20 }}>
               <p>Failed to load tree: {treeErr}</p>
-              {treeErr.includes("409") ? (
+              {treeConflict ? (
                 <div style={{ marginTop: 10 }}>
                   <p className="t-mut" style={{ fontSize: ".8rem" }}>
                     The selected branch ref is newer than the currently indexed snapshot (or is

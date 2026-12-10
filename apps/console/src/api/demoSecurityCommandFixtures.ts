@@ -342,3 +342,78 @@ export const demoRuntimeDeclarations = {
     },
   ],
 };
+
+export const demoHardcodedSecrets = {
+  findings: [
+    {
+      id: "sec-demo-1",
+      severity: "HIGH",
+      detector: "aws-access-key",
+      repository_id: "repository:acme-checkout",
+      repository_slug: "acme/checkout-service",
+      file_path: "deploy/legacy/env.example.sh",
+      line_number: 18,
+      snippet: "export AWS_SECRET_ACCESS_KEY=***REDACTED***",
+    },
+  ],
+};
+
+export const demoSupplyChainEcosystemInventory = {
+  buckets: [
+    { key: "npm", label: "npm", count: 14 },
+    { key: "go", label: "go", count: 6 },
+    { key: "pypi", label: "pypi", count: 4 },
+  ],
+};
+
+export const demoSupplyChainCveInventory = {
+  buckets: [
+    {
+      key: "CVE-2025-55182",
+      severity: "CRITICAL",
+      kev: true,
+      package_name: "react-server-dom",
+      ecosystem: "npm",
+      count: 4,
+    },
+    {
+      key: "CVE-2025-24813",
+      severity: "HIGH",
+      kev: false,
+      package_name: "tomcat-embed-core",
+      ecosystem: "maven",
+      count: 2,
+    },
+  ],
+};
+
+export const demoSupplyChainKevFindings = {
+  findings: [
+    {
+      finding_id: "imp-demo-1",
+      cve_id: "CVE-2025-55182",
+      severity: "CRITICAL",
+      package_name: "react-server-dom",
+      ecosystem: "npm",
+      repository_id: "repository:acme-checkout",
+      repository_name: "acme/checkout-service",
+      observed_version: "19.0.0",
+      impact_status: "vulnerable",
+      priority_bucket: "P0",
+    },
+  ],
+};
+
+export const demoCveCorrelation = {
+  cve_id: "CVE-2025-55182",
+  severity: "CRITICAL",
+  kev: true,
+  stages: [
+    { stage: "Advisory", observed: true, count: 1, items: ["CVE-2025-55182"] },
+    { stage: "Repositories", observed: true, count: 1, items: ["acme/checkout-service"] },
+    { stage: "Dependabot Alerts", observed: true, count: 1, items: ["dependabot-1"] },
+    { stage: "Container Images", observed: false, count: 0, items: [] },
+    { stage: "Cloud Findings", observed: true, count: 1, items: ["Inspector2"] },
+    { stage: "Toxic Hosts", observed: true, count: 1, items: ["i-0a1b2c3d4e5f00001"] },
+  ],
+};

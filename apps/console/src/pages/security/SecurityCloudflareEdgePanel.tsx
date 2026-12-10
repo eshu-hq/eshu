@@ -4,6 +4,7 @@
 
 import { useState } from "react";
 
+import { handleRowKeyDown } from "./SecurityTriageTab";
 import type { EshuApiClient } from "../../api/client";
 import {
   loadCloudflareDnsRecordDetails,
@@ -71,7 +72,11 @@ export function SecurityCloudflareEdgePanel({
   const zoneRecords = zoneRes?.records ?? [];
   const zoneTruncated = zoneRes?.truncated ?? false;
 
-  const { data: loadedRecordDetails, loading: recordLoading } = useAsyncResource(
+  const {
+    data: loadedRecordDetails,
+    loading: recordLoading,
+    error: recordError,
+  } = useAsyncResource(
     () => loadCloudflareDnsRecordDetails(client!, selectedRecord!.name),
     [client, selectedRecord],
     {
@@ -140,11 +145,11 @@ export function SecurityCloudflareEdgePanel({
       {cfFallback ? (
         <div className="sec-banner sec-banner-warn">
           <span>
-            <strong>Pre-Wave-2 inventory fallback:</strong> Exact totals come from{" "}
+            <strong>Cloud inventory fallback:</strong> Exact totals come from{" "}
             <span className="mono">/api/v0/cloud/resources/summary</span> and record details from{" "}
-            <span className="mono">/api/v0/cloud/dns-records</span>. Wave 2{" "}
+            <span className="mono">/api/v0/cloud/dns-records</span>.{" "}
             <span className="mono">GET /api/v0/security/edge/cloudflare</span> adds origin-bypass
-            scoring and downstream toxic-host links.
+            scoring and downstream toxic-host links when enabled.
           </span>
         </div>
       ) : null}
@@ -215,6 +220,10 @@ export function SecurityCloudflareEdgePanel({
                 <p className="sec-muted" role="status">
                   Loading DNS record details from /api/v0/cloud/dns-records…
                 </p>
+              ) : recordError ? (
+                <div className="sec-banner sec-banner-crit" role="alert">
+                  <span>{recordError}</span>
+                </div>
               ) : recordDetails.length === 0 ? (
                 <p className="sec-muted">
                   No matching rows returned in <span className="mono">dns_records_current</span> for{" "}
@@ -314,10 +323,20 @@ export function SecurityCloudflareEdgePanel({
                     return (
                       <tr
                         key={rec.uid}
+                        tabIndex={isDns ? 0 : undefined}
+                        aria-selected={isDns ? selectedRecord?.uid === rec.uid : undefined}
                         className={selectedRecord?.uid === rec.uid ? "selected" : ""}
                         onClick={
                           isDns
                             ? () => setSelectedRecord((cur) => (cur?.uid === rec.uid ? null : rec))
+                            : undefined
+                        }
+                        onKeyDown={
+                          isDns
+                            ? (e) =>
+                                handleRowKeyDown(e, () =>
+                                  setSelectedRecord((cur) => (cur?.uid === rec.uid ? null : rec)),
+                                )
                             : undefined
                         }
                       >
@@ -526,10 +545,20 @@ export function SecurityCloudflareEdgePanel({
                     return (
                       <tr
                         key={rec.uid}
+                        tabIndex={isZone ? 0 : undefined}
+                        aria-selected={isZone ? selectedZone === rec.name : undefined}
                         className={isZone && selectedZone === rec.name ? "selected" : ""}
                         onClick={
                           isZone
                             ? () => setSelectedZone((cur) => (cur === rec.name ? "" : rec.name))
+                            : undefined
+                        }
+                        onKeyDown={
+                          isZone
+                            ? (e) =>
+                                handleRowKeyDown(e, () =>
+                                  setSelectedZone((cur) => (cur === rec.name ? "" : rec.name)),
+                                )
                             : undefined
                         }
                       >

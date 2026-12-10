@@ -1,5 +1,5 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Link, MemoryRouter, Route, Routes } from "react-router";
 
 import { VulnDetailPage } from "./VulnDetailPage";
 import type { EshuApiClient } from "../api/client";
@@ -184,5 +184,101 @@ describe("VulnDetailPage", () => {
     expect(calls).toContain(
       "/api/v0/investigations/supply-chain/impact/packet?cve_id=CVE-2025-13465&package_id=serialize-javascript&max_source_facts=50",
     );
+  });
+
+  it("resets package filter across advisory route transitions and shows accurate filtered empty copy", async () => {
+    const client = {
+      get: async (path: string) => {
+        if (path.includes("/supply-chain/vulnerabilities/CVE-2025-1111")) {
+          return {
+            data: {
+              canonical_id: "CVE-2025-1111",
+              sources: [{ severity_label: "high", cvss_score: 7.5 }],
+              affected_packages: [
+                { package: "pkg-a", fixed_versions: ["1.0.1"] },
+                { package: "pkg-b", fixed_versions: ["2.0.1"] },
+              ],
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        if (path.includes("/supply-chain/vulnerabilities/CVE-2025-2222")) {
+          return {
+            data: {
+              canonical_id: "CVE-2025-2222",
+              sources: [{ severity_label: "high", cvss_score: 8.0 }],
+              affected_packages: [{ package: "pkg-c", fixed_versions: ["3.0.1"] }],
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        if (path.includes("cve_id=CVE-2025-1111")) {
+          return {
+            data: {
+              findings: [
+                {
+                  finding_id: "f-1",
+                  repository_id: "repo-1",
+                  repository_name: "acme/repo-one",
+                  package_name: "pkg-a",
+                  observed_version: "1.0.0",
+                  impact_status: "vulnerable",
+                },
+              ],
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        if (path.includes("cve_id=CVE-2025-2222")) {
+          return {
+            data: {
+              findings: [
+                {
+                  finding_id: "f-2",
+                  repository_id: "repo-2",
+                  repository_name: "acme/repo-two",
+                  package_name: "pkg-c",
+                  observed_version: "3.0.0",
+                  impact_status: "vulnerable",
+                },
+              ],
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        return { data: null, error: null, truth: null };
+      },
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/vulnerabilities/CVE-2025-1111"]}>
+        <Routes>
+          <Route
+            path="/vulnerabilities/:id"
+            element={
+              <>
+                <Link to="/vulnerabilities/CVE-2025-2222">Next advisory</Link>
+                <VulnDetailPage client={client} model={modelWithVulnerability()} />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText(/acme\/repo-one/i)).toBeInTheDocument();
+    // Filter to pkg-b (which has 0 findings) -> must NOT falsely claim all repos are already patched.
+    fireEvent.click(screen.getByRole("button", { name: "pkg-b" }));
+    expect(
+      await screen.findByText(/No vulnerable repository instances match package "pkg-b"/i),
+    ).toBeInTheDocument();
+
+    // Navigate to CVE-2025-2222 -> pkgFilter must reset so acme/repo-two is visible.
+    fireEvent.click(screen.getByRole("link", { name: "Next advisory" }));
+    expect(await screen.findByText(/acme\/repo-two/i)).toBeInTheDocument();
   });
 });

@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 
 import { SecurityCloudflareEdgePanel } from "./SecurityCloudflareEdgePanel";
-import { severityPillClass } from "./SecurityTriageTab";
+import { handleRowKeyDown, severityPillClass } from "./SecurityTriageTab";
 import type { EshuApiClient } from "../../api/client";
 import {
   loadCloudflareEdge,
@@ -146,10 +146,10 @@ export function SecurityEdgeSecretsTab({
             {sgFallback ? (
               <div className="sec-banner sec-banner-warn" role="status">
                 <span>
-                  <strong>Pre-Wave-2 inventory fallback:</strong> This backend does not yet serve{" "}
+                  <strong>Cloud inventory fallback:</strong> This backend does not yet serve{" "}
                   <span className="mono">GET /api/v0/security/network/security-groups</span>, so
                   rules, risk flags, ENI attachments, and rule-level risk filters will populate once
-                  Wave 2 deploys.
+                  that endpoint is enabled.
                 </span>
               </div>
             ) : null}
@@ -179,7 +179,7 @@ export function SecurityEdgeSecretsTab({
                     disabled={disabled}
                     title={
                       disabled
-                        ? "Requires Wave 2 GET /api/v0/security/network/security-groups"
+                        ? "Requires GET /api/v0/security/network/security-groups on the backend"
                         : undefined
                     }
                     className={`sec-chip ${sgRisk === val ? "active" : ""}`}
@@ -216,7 +216,7 @@ export function SecurityEdgeSecretsTab({
                     {selectedSg.rules.length === 0 ? (
                       <span className="sec-muted">
                         {sgFallback
-                          ? "Rule-level edges require Wave 2 GET /api/v0/security/network/security-groups."
+                          ? "Rule-level edges require GET /api/v0/security/network/security-groups on the backend."
                           : "No structured rules returned on this backend response."}
                       </span>
                     ) : (
@@ -238,7 +238,7 @@ export function SecurityEdgeSecretsTab({
                     {selectedSg.attached_resources.length === 0 ? (
                       <span className="sec-muted">
                         {sgFallback
-                          ? "ENI attachments require Wave 2 GET /api/v0/security/network/security-groups."
+                          ? "ENI attachments require GET /api/v0/security/network/security-groups on the backend."
                           : "No attached targets materialized."}
                       </span>
                     ) : (
@@ -280,8 +280,15 @@ export function SecurityEdgeSecretsTab({
                   {visibleGroups.slice(0, 100).map((sg) => (
                     <tr
                       key={sg.uid}
+                      tabIndex={0}
+                      aria-selected={selectedSg?.uid === sg.uid}
                       className={selectedSg?.uid === sg.uid ? "selected" : ""}
                       onClick={() => setSelectedSgId((cur) => (cur === sg.uid ? "" : sg.uid))}
+                      onKeyDown={(e) =>
+                        handleRowKeyDown(e, () =>
+                          setSelectedSgId((cur) => (cur === sg.uid ? "" : sg.uid)),
+                        )
+                      }
                     >
                       <td>
                         <div style={{ fontWeight: 700 }}>{sg.name}</div>

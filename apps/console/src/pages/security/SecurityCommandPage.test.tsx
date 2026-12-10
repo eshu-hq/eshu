@@ -5,7 +5,13 @@ import { describe, expect, it } from "vitest";
 import { SecurityCommandPage } from "./SecurityCommandPage";
 import { EshuApiHttpError, type EshuApiClient } from "../../api/client";
 import { createDemoApiClient } from "../../api/demoClient";
-import { loadRemediationWorkspace } from "../../api/securityCommand";
+import { EshuEnvelopeError } from "../../api/envelope";
+import {
+  loadEolRuntimes,
+  loadRemediationWorkspace,
+  loadSecurityCoverage,
+  loadSupplyChainWorkspace,
+} from "../../api/securityCommand";
 import { cachedSecurityLoad, clearSecurityCommandCache } from "../../api/securityCommandCache";
 import {
   collapseDelegatedAdminFindings,
@@ -13,6 +19,7 @@ import {
   normalizeAndGroupToxicHosts,
   normalizeFindingRow,
 } from "../../api/securityCommandNormalize";
+import { useAsyncResource } from "../../hooks/useAsyncResource";
 
 describe("SecurityCommandPage", () => {
   it("collapses delegated-admin duplicate findings preferring the copy with affected_resources", () => {
@@ -203,8 +210,15 @@ describe("SecurityCommandPage", () => {
     expect((await screen.findAllByText(/acme\/checkout-service/i)).length).toBeGreaterThan(0);
     expect((await screen.findAllByText(/@acme\/checkout-team/i)).length).toBeGreaterThan(0);
 
-    // Switch to View 4 (CVE & Dependabot) and verify GitHub Dependabot Alerts sub-tab
+    // Switch to View 3 (Remediation) and verify zero alert banners
+    fireEvent.click(screen.getByRole("tab", { name: /3 · Remediation/i }));
+    expect(await screen.findByText(/Summary by Account/i)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    // Switch to View 4 (CVE & Dependabot) and verify 4a, 4b, and 4c with zero alert banners
     fireEvent.click(screen.getByRole("tab", { name: /4 · CVE, Dependabot & EOL/i }));
+    expect((await screen.findAllByText(/CVE-2025-55182/i)).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("alert")).toBeNull();
     const depTab = await screen.findByRole("tab", { name: /4b · GitHub Dependabot Alerts/i });
     fireEvent.click(depTab);
     expect(await screen.findByText("undici")).toBeTruthy();
@@ -215,9 +229,131 @@ describe("SecurityCommandPage", () => {
     expect((await screen.findAllByText(/acme\/checkout-service/i)).length).toBeGreaterThan(0);
     expect(await screen.findByText(/iac\/\.terraform-version:1/i)).toBeTruthy();
 
+    // Switch to View 5 (Network, Edge & Secrets) and verify 5a, 5b, and 5c with zero alert banners
+    fireEvent.click(screen.getByRole("tab", { name: /5 · Network, Edge & Secrets/i }));
+    await waitFor(() => {
+      expect(screen.queryByText(/Loading AWS security groups/i)).toBeNull();
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: /5b · Cloudflare Edge/i }));
+    await waitFor(() => {
+      expect(screen.queryByText(/Loading Cloudflare edge/i)).toBeNull();
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: /5c · Hardcoded Secrets/i }));
+    expect(await screen.findByText(/aws-access-key/i)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+
     // Switch to View 6 (Coverage & Collectors)
     fireEvent.click(screen.getByRole("tab", { name: /6 · Coverage & Collectors/i }));
     expect(await screen.findByText(/Correlation Bridge Coverage/i)).toBeTruthy();
     expect(screen.getByText(/Reducer Domain Backlogs/i)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("supports keyboard Enter selection on master-detail table rows", async () => {
+    const client = createDemoApiClient();
+    render(
+      <MemoryRouter initialEntries={["/security"]}>
+        <SecurityCommandPage client={client} />
+      </MemoryRouter>,
+    );
+
+    await screen.findAllByText(/Unprotected port probed on checkout-edge-01/i);
+    const selectableRows = document.querySelectorAll<HTMLTableRowElement>('tr[tabindex="0"]');
+    expect(selectableRows.length).toBeGreaterThan(1);
+    fireEvent.keyDown(selectableRows[1], { key: "Enter" });
+    await waitFor(() => {
+      expect(selectableRows[1].getAttribute("aria-selected")).toBe("true");
+    });
+  });
+
+  it("prevents stale in-flight promise from overwriting fresh cache after clearSecurityCommandCache", async () => {
+    const fakeClient = {} as EshuApiClient;
+    let resolveSlow!: (v: string) => void;
+    let resolveFast!: (v: string) => void;
+    const slowPromise = new Promise<string>((r) => {
+      resolveSlow = r;
+    });
+    const fastPromise = new Promise<string>((r) => {
+      resolveFast = r;
+    });
+
+    const p1 = cachedSecurityLoad(fakeClient, "race-key", () => slowPromise);
+    clearSecurityCommandCache(fakeClient);
+    const p2 = cachedSecurityLoad(fakeClient, "race-key", () => fastPromise);
+    const p2Dedup = cachedSecurityLoad(fakeClient, "race-key", () => Promise.resolve("unexpected"));
+    expect(p2Dedup).toBe(p2);
+
+    resolveFast("fresh-value");
+    expect(await p2).toBe("fresh-value");
+
+    resolveSlow("stale-value");
+    expect(await p1).toBe("stale-value");
+
+    // Subsequent read must still see fresh-value, never stale-value.
+    const after = await cachedSecurityLoad(fakeClient, "race-key", () => Promise.resolve("miss"));
+    expect(after).toBe("fresh-value");
+  });
+
+  it("propagates 500/401/error-envelope failures without caching silent zeros", async () => {
+    let calls = 0;
+    const failingClient = {
+      get: async () => {
+        calls += 1;
+        throw new EshuApiHttpError(500, { code: "internal_error", message: "internal failure" });
+      },
+      getJson: async () => {
+        calls += 1;
+        throw new EshuApiHttpError(500, { code: "internal_error", message: "internal failure" });
+      },
+      post: async () => {
+        calls += 1;
+        return {
+          data: null,
+          truth: null,
+          error: { code: "backend_error", message: "runtime query failed" },
+        };
+      },
+    } as unknown as EshuApiClient;
+
+    await expect(loadSupplyChainWorkspace(failingClient)).rejects.toThrow(/internal failure/i);
+    await expect(loadSecurityCoverage(failingClient)).rejects.toThrow(/internal failure/i);
+    await expect(loadEolRuntimes(failingClient)).rejects.toBeInstanceOf(EshuEnvelopeError);
+
+    // Retry must hit the client again (error was NOT cached).
+    const beforeRetry = calls;
+    await expect(loadEolRuntimes(failingClient)).rejects.toBeInstanceOf(EshuEnvelopeError);
+    expect(calls).toBeGreaterThan(beforeRetry);
+  });
+
+  it("resets useAsyncResource loading state when enabled flips true to false mid-flight", async () => {
+    let resolveReq!: (v: string) => void;
+    const pending = new Promise<string>((r) => {
+      resolveReq = r;
+    });
+
+    function Probe({ enabled }: { readonly enabled: boolean }): React.JSX.Element {
+      const state = useAsyncResource(() => pending, [], {
+        enabled,
+        resetDataOnReload: true,
+        fallbackError: "err",
+      });
+      return (
+        <output data-testid="probe">{state.loading ? "loading" : (state.data ?? "idle")}</output>
+      );
+    }
+
+    const { rerender } = render(<Probe enabled={true} />);
+    expect(screen.getByTestId("probe").textContent).toBe("loading");
+
+    rerender(<Probe enabled={false} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("probe").textContent).toBe("idle");
+    });
+
+    resolveReq("late");
+    await Promise.resolve();
+    expect(screen.getByTestId("probe").textContent).toBe("idle");
   });
 });

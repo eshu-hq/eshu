@@ -56,7 +56,9 @@ export function cachedSecurityLoad<T>(
       return result;
     })
     .finally(() => {
-      state.inFlight.delete(key);
+      if (state.inFlight.get(key) === promise) {
+        state.inFlight.delete(key);
+      }
     });
   state.inFlight.set(key, promise);
   return promise;
@@ -82,9 +84,5 @@ export function markRouteUnavailable(
 
 export function clearSecurityCommandCache(client?: EshuApiClient): void {
   if (!client) return;
-  const state = clientCaches.get(client);
-  if (!state) return;
-  state.values.clear();
-  state.inFlight.clear();
-  state.unavailableRoutes.clear();
+  clientCaches.delete(client);
 }

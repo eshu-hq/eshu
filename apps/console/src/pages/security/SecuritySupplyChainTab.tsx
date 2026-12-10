@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { SecurityEolRuntimesPanel } from "./SecurityEolRuntimesPanel";
-import { severityPillClass } from "./SecurityTriageTab";
+import { handleRowKeyDown, severityPillClass } from "./SecurityTriageTab";
 import type { EshuApiClient } from "../../api/client";
 import {
   loadCveCorrelation,
@@ -90,15 +90,15 @@ export function SecuritySupplyChainTab({
     (subTab === "eol" && eolLoading);
   const error = subTab === "cve" ? cveError : subTab === "dependabot" ? depError : eolError;
 
-  const { data: correlation, loading: loadingCorr } = useAsyncResource(
-    () => loadCveCorrelation(client!, selectedCve),
-    [client, selectedCve],
-    {
-      enabled: Boolean(client && selectedCve),
-      resetDataOnReload: true,
-      fallbackError: "Failed to load CVE correlation.",
-    },
-  );
+  const {
+    data: correlation,
+    loading: loadingCorr,
+    error: corrError,
+  } = useAsyncResource(() => loadCveCorrelation(client!, selectedCve), [client, selectedCve], {
+    enabled: Boolean(client && selectedCve),
+    resetDataOnReload: true,
+    fallbackError: "Failed to load CVE correlation.",
+  });
 
   const cves = (supply?.cves ?? []).filter((c) => {
     if (!cveSearch.trim()) return true;
@@ -275,8 +275,11 @@ export function SecuritySupplyChainTab({
                   {cves.slice(0, 60).map((c) => (
                     <tr
                       key={c.cve_id}
+                      tabIndex={0}
+                      aria-selected={selectedCve === c.cve_id}
                       className={selectedCve === c.cve_id ? "selected" : ""}
                       onClick={() => setSelectedCve(c.cve_id)}
+                      onKeyDown={(e) => handleRowKeyDown(e, () => setSelectedCve(c.cve_id))}
                     >
                       <td className="mono" style={{ fontWeight: 700 }}>
                         {c.cve_id}
@@ -324,7 +327,11 @@ export function SecuritySupplyChainTab({
                     <span className="sec-muted">Tracing correlation stages…</span>
                   ) : null}
                 </div>
-                {correlation ? (
+                {corrError ? (
+                  <div className="sec-banner sec-banner-crit" role="alert">
+                    <span>{corrError}</span>
+                  </div>
+                ) : correlation ? (
                   <>
                     <div className="sec-grid-3">
                       {correlation.stages.map((st, idx) => {

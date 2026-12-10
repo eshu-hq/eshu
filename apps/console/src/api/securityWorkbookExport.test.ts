@@ -8,11 +8,32 @@ import {
 } from "./securityWorkbookExport";
 
 describe("securityWorkbookExport", () => {
-  it("neutralizes spreadsheet formula prefixes", () => {
+  it("neutralizes spreadsheet formula prefixes including leading whitespace and LF", () => {
     expect(sanitizeCellString("=SUM(A1:A2)")).toBe("'=SUM(A1:A2)");
     expect(sanitizeCellString("+cmd|' /C calc'!A0")).toBe("'+cmd|' /C calc'!A0");
     expect(sanitizeCellString("@alert")).toBe("'@alert");
+    expect(sanitizeCellString(" =CMD|' /C calc'!A0")).toBe("' =CMD|' /C calc'!A0");
+    expect(sanitizeCellString("  +1+1")).toBe("'  +1+1");
+    expect(sanitizeCellString('\n=HYPERLINK("https://evil.example")')).toBe(
+      '\'\n=HYPERLINK("https://evil.example")',
+    );
     expect(sanitizeCellString("normal text")).toBe("normal text");
+  });
+
+  it("strips XML 1.0 illegal control characters and deduplicates sheet names in .xlsx output", () => {
+    const bytes = buildXlsxBytes([
+      { name: "'Dup'", headers: ["Col"], rows: [["bad\u0000\u001btext"]] },
+      { name: "Dup", headers: ["Col"], rows: [["clean"]] },
+    ]);
+    const text = new TextDecoder().decode(bytes);
+    const wsStart = text.indexOf("<worksheet");
+    const wsEnd = text.indexOf("</worksheet>", wsStart);
+    const worksheetXml = text.slice(wsStart, wsEnd);
+    expect(worksheetXml).toContain("badtext");
+    expect(worksheetXml).not.toContain("\u0000");
+    expect(worksheetXml).not.toContain("\u001b");
+    expect(text).toContain('name="Dup"');
+    expect(text).toContain('name="Dup (2)"');
   });
 
   it("formats RFC-4180 CSV with escaped quotes and neutralized formulas", () => {

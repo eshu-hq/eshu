@@ -14,10 +14,10 @@ export interface WorkbookSheet {
   readonly rows: readonly (readonly (string | number | boolean | null | undefined)[])[];
 }
 
-// Neutralize spreadsheet formula prefixes so untrusted finding titles or repo
-// paths cannot execute formulas when opened in Excel or Google Sheets.
+// Neutralize spreadsheet formula prefixes (including leading whitespace/LF) so
+// untrusted finding titles or repo paths cannot execute formulas in Excel/Sheets.
 export function sanitizeCellString(raw: string): string {
-  if (/^[=+\-@\t\r]/.test(raw)) {
+  if (/^[\t\r\n]|^\s*[=+\-@]/.test(raw)) {
     return `'${raw}`;
   }
   return raw;
@@ -152,9 +152,10 @@ export function buildRemediationWorkbookSheets(
 // Pure-TypeScript stored-ZIP OOXML (.xlsx) writer so multi-sheet Excel workbooks
 // work without adding heavy third-party dependencies to the console bundle.
 export function buildXlsxBytes(sheets: readonly WorkbookSheet[]): Uint8Array {
+  const usedNames = new Set<string>();
   const safeSheets = sheets.map((s, idx) => ({
     ...s,
-    safeName: sanitizeSheetName(s.name, idx + 1),
+    safeName: sanitizeSheetName(s.name, idx + 1, usedNames),
   }));
 
   const entries: { readonly name: string; readonly data: Uint8Array }[] = [
@@ -192,16 +193,32 @@ export function triggerBlobDownload(
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function sanitizeSheetName(name: string, fallbackIndex: number): string {
+function sanitizeSheetName(name: string, fallbackIndex: number, usedNames: Set<string>): string {
   const cleaned = name
     .replace(/[\\/?*[\]:]/g, " ")
+    .replace(/^'+|'+$/g, "")
     .trim()
     .slice(0, 31);
-  return cleaned.length > 0 ? cleaned : `Sheet${fallbackIndex}`;
+  const base = cleaned.length > 0 ? cleaned : `Sheet${fallbackIndex}`;
+  let candidate = base;
+  let suffix = 2;
+  while (usedNames.has(candidate.toLowerCase())) {
+    const tag = ` (${suffix})`;
+    candidate = `${base.slice(0, Math.max(1, 31 - tag.length))}${tag}`;
+    suffix++;
+  }
+  usedNames.add(candidate.toLowerCase());
+  return candidate;
 }
+
+// Strip XML 1.0 illegal control characters (NUL..0x08, 0x0B, 0x0C, 0x0E..0x1F,
+// 0xFFFE, 0xFFFF) before escaping so Excel never rejects malformed worksheet XML.
+// eslint-disable-next-line no-control-regex
+const XML_ILLEGAL_CHARS = /[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g;
 
 function escapeXml(text: string): string {
   return text
+    .replace(XML_ILLEGAL_CHARS, "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")

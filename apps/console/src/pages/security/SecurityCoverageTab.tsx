@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 
+import { handleRowKeyDown } from "./SecurityTriageTab";
 import type { EshuApiClient } from "../../api/client";
 import { loadSecurityCoverage } from "../../api/securityCommand";
 import type { CollectorFleetRow } from "../../api/securityCommandTypes";
@@ -320,8 +321,11 @@ export function SecurityCoverageTab({ client }: SecurityCoverageTabProps): React
                   {filteredCollectors.slice(0, 80).map((c) => (
                     <tr
                       key={c.instance_id}
+                      tabIndex={0}
+                      aria-selected={selected?.instance_id === c.instance_id}
                       className={selected?.instance_id === c.instance_id ? "selected" : ""}
                       onClick={() => setSelectedId(c.instance_id)}
+                      onKeyDown={(e) => handleRowKeyDown(e, () => setSelectedId(c.instance_id))}
                     >
                       <td className="mono" style={{ fontWeight: 700 }}>
                         {c.instance_id}

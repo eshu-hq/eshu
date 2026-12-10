@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { severityPillClass } from "./SecurityTriageTab";
+import { handleRowKeyDown, severityPillClass } from "./SecurityTriageTab";
 import type { EshuApiClient } from "../../api/client";
 import { loadHostBlastRadius, loadToxicHosts } from "../../api/securityCommand";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
@@ -40,7 +40,11 @@ export function SecurityToxicBlastTab({
   });
   const hosts = loadedHosts ?? [];
 
-  const { data: blast, loading: loadingBlast } = useAsyncResource(
+  const {
+    data: blast,
+    loading: loadingBlast,
+    error: blastError,
+  } = useAsyncResource(
     () => loadHostBlastRadius(client!, selectedHostId),
     [client, selectedHostId],
     {
@@ -170,8 +174,11 @@ export function SecurityToxicBlastTab({
                   filtered.slice(0, 80).map((h) => (
                     <tr
                       key={h.resource_id}
+                      tabIndex={0}
+                      aria-selected={selectedHostId === h.resource_id}
                       className={selectedHostId === h.resource_id ? "selected" : ""}
                       onClick={() => setSelectedHostId(h.resource_id)}
+                      onKeyDown={(e) => handleRowKeyDown(e, () => setSelectedHostId(h.resource_id))}
                     >
                       <td>
                         <div style={{ fontWeight: 700 }}>{h.name}</div>
@@ -216,7 +223,11 @@ export function SecurityToxicBlastTab({
           ) : null}
         </div>
 
-        {!blast && !loadingBlast ? (
+        {blastError ? (
+          <div className="sec-banner sec-banner-crit" role="alert">
+            <span>{blastError}</span>
+          </div>
+        ) : !blast && !loadingBlast ? (
           <p className="sec-muted">
             Select a toxic host row above to inspect its 7-section blast radius.
           </p>

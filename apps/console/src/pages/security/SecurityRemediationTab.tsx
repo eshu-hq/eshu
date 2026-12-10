@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { severityPillClass } from "./SecurityTriageTab";
+import { handleRowKeyDown, severityPillClass } from "./SecurityTriageTab";
 import type { EshuApiClient } from "../../api/client";
 import { loadRemediationWorkspace } from "../../api/securityCommand";
 import {
@@ -185,7 +185,7 @@ export function SecurityRemediationTab({
               ) : null}
               {data?.synthesizedFallback ? (
                 <span className="sec-pill sec-pill-info">
-                  Live findings rollup (Wave 2 endpoint upgrades full IaC hydration)
+                  Live findings rollup (server-side remediation API adds full IaC hydration)
                 </span>
               ) : null}
             </div>
@@ -270,8 +270,13 @@ export function SecurityRemediationTab({
                   {resources.slice(0, 100).map((r) => (
                     <tr
                       key={r.resource_id}
+                      tabIndex={0}
+                      aria-selected={selectedResource?.resource_id === r.resource_id}
                       className={selectedResource?.resource_id === r.resource_id ? "selected" : ""}
                       onClick={() => setSelectedResourceId(r.resource_id)}
+                      onKeyDown={(e) =>
+                        handleRowKeyDown(e, () => setSelectedResourceId(r.resource_id))
+                      }
                     >
                       <td>
                         <div style={{ fontWeight: 700 }}>{r.resource_name}</div>
@@ -326,10 +331,17 @@ export function SecurityRemediationTab({
                 {accounts.map((a) => (
                   <tr
                     key={a.account_id}
+                    tabIndex={0}
                     onClick={() => {
                       setAccountFilter(a.account_id);
                       setSubTab("by-resource");
                     }}
+                    onKeyDown={(e) =>
+                      handleRowKeyDown(e, () => {
+                        setAccountFilter(a.account_id);
+                        setSubTab("by-resource");
+                      })
+                    }
                   >
                     <td className="mono">
                       {a.account_name ? `${a.account_name} (${a.account_id})` : a.account_id}

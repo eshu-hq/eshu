@@ -3,6 +3,7 @@
 // pre-Wave-2 fallback so every view works immediately against live clusters.
 
 import { EshuApiHttpError, type EshuApiClient } from "./client";
+import { EshuEnvelopeError } from "./envelope";
 import {
   cachedSecurityLoad,
   isRouteKnownUnavailable,
@@ -55,13 +56,64 @@ import type {
 function isWave2EndpointUnavailable(err: unknown): boolean {
   if (!(err instanceof EshuApiHttpError)) return false;
   if (err.status === 404 || err.status === 501) return true;
-  // Pre-Wave-2 extracted eshu-api gateways return 503 backend_unavailable
+  // Older extracted eshu-api gateways return 503 backend_unavailable
   // ("local compute lane is not configured") for unmounted routes.
   return (
     err.status === 503 &&
     err.error?.code === "backend_unavailable" &&
     err.message.toLowerCase().includes("local compute lane")
   );
+}
+
+function isAuthError(err: unknown): boolean {
+  return err instanceof EshuApiHttpError && (err.status === 401 || err.status === 403);
+}
+
+async function getUnwrapped(
+  client: EshuApiClient,
+  path: string,
+): Promise<{ readonly data: unknown }> {
+  const env = await client.get<unknown>(path);
+  if (env.error) throw new EshuEnvelopeError(env.error);
+  return { data: env.data };
+}
+
+async function postUnwrapped(
+  client: EshuApiClient,
+  path: string,
+  body: unknown,
+): Promise<{ readonly data: unknown }> {
+  const env = await client.post<unknown>(path, body);
+  if (env.error) throw new EshuEnvelopeError(env.error);
+  return { data: env.data };
+}
+
+// Runs parallel read legs so optional secondary legs can degrade when at least
+// one leg succeeds, while propagating auth errors immediately and throwing if
+// every leg fails (preventing silent zero states from being cached).
+async function settleParallelOrThrow<T>(promises: readonly Promise<T>[]): Promise<(T | null)[]> {
+  const settled = await Promise.allSettled(promises);
+  let firstError: unknown = null;
+  let fulfilledCount = 0;
+  const out: (T | null)[] = settled.map((res) => {
+    if (res.status === "fulfilled") {
+      fulfilledCount += 1;
+      return res.value;
+    }
+    if (isAuthError(res.reason)) {
+      throw res.reason;
+    }
+    if (firstError === null) {
+      firstError = res.reason;
+    }
+    return null;
+  });
+  if (fulfilledCount === 0 && firstError !== null) {
+    throw firstError instanceof Error
+      ? firstError
+      : new Error(typeof firstError === "string" ? firstError : "Security API request failed");
+  }
+  return out;
 }
 
 export interface FindingsQueryOptions {
@@ -83,13 +135,21 @@ export async function loadSecurityFindingsSummary(
   return cachedSecurityLoad(client, `findings-summary:${dedupDelegatedAdmin}`, async () => {
     const suffix = dedupDelegatedAdmin ? "&dedup_delegated_admin=true" : "";
     const [acctEnv, svcEnv, typeEnv] = await Promise.all([
-      client.get<unknown>(`/api/v0/security/findings/summary?group_by=account_id${suffix}`),
-      client
-        .get<unknown>(`/api/v0/security/findings/summary?group_by=source_service${suffix}`)
-        .catch(() => null),
-      client
-        .get<unknown>(`/api/v0/security/findings/summary?group_by=finding_type${suffix}`)
-        .catch(() => null),
+      getUnwrapped(client, `/api/v0/security/findings/summary?group_by=account_id${suffix}`),
+      getUnwrapped(
+        client,
+        `/api/v0/security/findings/summary?group_by=source_service${suffix}`,
+      ).catch((err: unknown) => {
+        if (isAuthError(err)) throw err;
+        return null;
+      }),
+      getUnwrapped(
+        client,
+        `/api/v0/security/findings/summary?group_by=finding_type${suffix}`,
+      ).catch((err: unknown) => {
+        if (isAuthError(err)) throw err;
+        return null;
+      }),
     ]);
     return normalizeFindingsSummary(acctEnv.data, svcEnv?.data, typeEnv?.data);
   });
@@ -138,7 +198,7 @@ export async function loadSecurityFindings(
     if (opts.query?.trim()) qs.set("q", opts.query.trim());
     if (opts.dedupDelegatedAdmin ?? true) qs.set("dedup_delegated_admin", "true");
 
-    const env = await client.get<unknown>(`/api/v0/security/findings?${qs.toString()}`);
+    const env = await getUnwrapped(client, `/api/v0/security/findings?${qs.toString()}`);
     const data = asRecord(env.data);
     let rows = asArray(data.findings).map(normalizeFindingRow);
 
@@ -216,7 +276,7 @@ export async function loadToxicHosts(
   return cachedSecurityLoad(client, `toxic-hosts:${accountId ?? "all"}`, async () => {
     const qs = new URLSearchParams({ limit: "100" });
     if (accountId && accountId !== "all") qs.set("account", accountId);
-    const env = await client.get<unknown>(`/api/v0/security/toxic-combinations?${qs.toString()}`);
+    const env = await getUnwrapped(client, `/api/v0/security/toxic-combinations?${qs.toString()}`);
     return normalizeAndGroupToxicHosts(env.data);
   });
 }
@@ -227,7 +287,7 @@ export async function loadHostBlastRadius(
 ): Promise<HostBlastRadiusResult> {
   return cachedSecurityLoad(client, `host-blast:${hostId}`, async () => {
     const body = hostId.includes(":") ? { uid: hostId } : { instance_id: hostId };
-    const env = await client.post<unknown>("/api/v0/impact/host-blast-radius", body);
+    const env = await postUnwrapped(client, "/api/v0/impact/host-blast-radius", body);
     const base = normalizeHostBlastRadius(env.data, hostId);
     if (base.code_and_iac.observed) {
       return base;
@@ -285,10 +345,12 @@ export async function loadRemediationWorkspace(
   return cachedSecurityLoad(client, "remediation-workspace", async () => {
     const [summary, actionsRes] = await Promise.all([
       loadSecurityFindingsSummary(client, true),
-      client
-        .get<unknown>("/api/v0/security/remediation/top-actions?limit=50")
+      getUnwrapped(client, "/api/v0/security/remediation/top-actions?limit=50")
         .then((e) => normalizeRemediationActions(e.data))
-        .catch(() => [] as readonly RemediationActionRow[]),
+        .catch((err: unknown) => {
+          if (isAuthError(err)) throw err;
+          return [] as readonly RemediationActionRow[];
+        }),
     ]);
 
     const buildFallback = async (): Promise<RemediationWorkspaceData> => {
@@ -308,7 +370,7 @@ export async function loadRemediationWorkspace(
       return buildFallback();
     }
     try {
-      const resEnv = await client.get<unknown>("/api/v0/security/remediation/resources?limit=100");
+      const resEnv = await getUnwrapped(client, "/api/v0/security/remediation/resources?limit=100");
       return {
         resources: normalizeRemediationResources(resEnv.data),
         actions: actionsRes,
@@ -339,23 +401,20 @@ export async function loadSupplyChainWorkspace(
   return cachedSecurityLoad(client, `supply-chain:${mode}:${ecosystemFilter ?? ""}`, async () => {
     const profileParam = mode === "comprehensive" ? "&detection_profile=comprehensive" : "";
     const ecoParam = ecosystemFilter ? `&ecosystem=${encodeURIComponent(ecosystemFilter)}` : "";
-    const [ecoEnv, cveEnv, kevCrit, kevHigh] = await Promise.all([
-      client
-        .get<unknown>(
-          `/api/v0/supply-chain/impact/inventory?group_by=ecosystem&limit=20${profileParam}`,
-        )
-        .catch(() => null),
-      client
-        .get<unknown>(
-          `/api/v0/supply-chain/impact/inventory?group_by=cve_id&limit=100${profileParam}${ecoParam}`,
-        )
-        .catch(() => null),
-      client
-        .get<unknown>("/api/v0/supply-chain/impact/findings?kev=true&severity=critical&limit=50")
-        .catch(() => null),
-      client
-        .get<unknown>("/api/v0/supply-chain/impact/findings?kev=true&severity=high&limit=50")
-        .catch(() => null),
+    const [ecoEnv, cveEnv, kevCrit, kevHigh] = await settleParallelOrThrow([
+      getUnwrapped(
+        client,
+        `/api/v0/supply-chain/impact/inventory?group_by=ecosystem&limit=20${profileParam}`,
+      ),
+      getUnwrapped(
+        client,
+        `/api/v0/supply-chain/impact/inventory?group_by=cve_id&limit=100${profileParam}${ecoParam}`,
+      ),
+      getUnwrapped(
+        client,
+        "/api/v0/supply-chain/impact/findings?kev=true&severity=critical&limit=50",
+      ),
+      getUnwrapped(client, "/api/v0/supply-chain/impact/findings?kev=true&severity=high&limit=50"),
     ]);
 
     const ecosystems: SecurityCountBucket[] = asArray(
@@ -446,25 +505,20 @@ export async function loadDependabotReconciliations(
   client: EshuApiClient,
 ): Promise<DependabotSummary> {
   return cachedSecurityLoad(client, "dependabot-reconciliations", async () => {
-    const [countEnv, provEnv, pkgEnv, repoEnv] = await Promise.all([
-      client
-        .get<unknown>("/api/v0/supply-chain/security-alerts/reconciliations/count")
-        .catch(() => null),
-      client
-        .get<unknown>(
-          "/api/v0/supply-chain/security-alerts/reconciliations/inventory?group_by=provider&limit=10",
-        )
-        .catch(() => null),
-      client
-        .get<unknown>(
-          "/api/v0/supply-chain/security-alerts/reconciliations/inventory?group_by=package_id&limit=25",
-        )
-        .catch(() => null),
-      client
-        .get<unknown>(
-          "/api/v0/supply-chain/security-alerts/reconciliations/inventory?group_by=repository_id&limit=25",
-        )
-        .catch(() => null),
+    const [countEnv, provEnv, pkgEnv, repoEnv] = await settleParallelOrThrow([
+      getUnwrapped(client, "/api/v0/supply-chain/security-alerts/reconciliations/count"),
+      getUnwrapped(
+        client,
+        "/api/v0/supply-chain/security-alerts/reconciliations/inventory?group_by=provider&limit=10",
+      ),
+      getUnwrapped(
+        client,
+        "/api/v0/supply-chain/security-alerts/reconciliations/inventory?group_by=package_id&limit=25",
+      ),
+      getUnwrapped(
+        client,
+        "/api/v0/supply-chain/security-alerts/reconciliations/inventory?group_by=repository_id&limit=25",
+      ),
     ]);
 
     const mapBuckets = (raw: unknown): SecurityCountBucket[] =>
@@ -488,9 +542,13 @@ export async function loadDependabotReconciliations(
         ? `repository_id=${encodeURIComponent(byRepo[0].key)}`
         : "provider=github_dependabot";
 
-    const listEnv = await client
-      .get<unknown>(`/api/v0/supply-chain/security-alerts/reconciliations?${anchorQs}&limit=150`)
-      .catch(() => null);
+    const listEnv = await getUnwrapped(
+      client,
+      `/api/v0/supply-chain/security-alerts/reconciliations?${anchorQs}&limit=150`,
+    ).catch((err: unknown) => {
+      if (isAuthError(err)) throw err;
+      return null;
+    });
 
     const rows = asArray(
       asRecord(listEnv?.data).reconciliations ?? asRecord(listEnv?.data).items,
@@ -533,7 +591,7 @@ export async function loadEolRuntimes(client: EshuApiClient): Promise<readonly E
       for (let page = 0; page < maxPages; page += 1) {
         const payload: Record<string, unknown> = { limit: 200 };
         if (cursor) payload.cursor = cursor;
-        const env = await client.post<unknown>("/api/v0/runtime-declarations/query", payload);
+        const env = await postUnwrapped(client, "/api/v0/runtime-declarations/query", payload);
         const m = asRecord(env.data);
         const items = asArray(m.declarations ?? m.results ?? m.items);
         allItems.push(...items);
@@ -542,8 +600,11 @@ export async function loadEolRuntimes(client: EshuApiClient): Promise<readonly E
         cursor = nextCursor;
       }
       return groupRuntimeDeclarations(allItems);
-    } catch {
-      return normalizeEolRuntimes([]);
+    } catch (err: unknown) {
+      if (isWave2EndpointUnavailable(err)) {
+        return normalizeEolRuntimes([]);
+      }
+      throw err;
     }
   });
 }
@@ -559,7 +620,8 @@ export async function loadSecurityGroups(
       readonly groups: readonly SecurityGroupRow[];
       readonly fallback: boolean;
     }> => {
-      const env = await client.get<unknown>(
+      const env = await getUnwrapped(
+        client,
         "/api/v0/cloud/resources?resource_type=aws_ec2_security_group&limit=100",
       );
       return { groups: normalizeSecurityGroups(env.data), fallback: true };
@@ -568,7 +630,8 @@ export async function loadSecurityGroups(
       return loadFallback();
     }
     try {
-      const env = await client.get<unknown>(
+      const env = await getUnwrapped(
+        client,
         `/api/v0/security/network/security-groups?${qs.toString()}`,
       );
       return { groups: normalizeSecurityGroups(env.data), fallback: false };
@@ -590,35 +653,28 @@ export async function loadCloudflareEdge(
       readonly summary: CloudflareEdgeSummary;
       readonly fallback: boolean;
     }> => {
-      const [countsEnv, dnsRich, dnsRes, zones, waf, access] = await Promise.all([
-        client
-          .get<unknown>(
-            "/api/v0/cloud/resources/summary?provider=cloudflare&group_by=resource_type",
-          )
-          .catch(() => null),
-        client
-          .get<unknown>("/api/v0/cloud/dns-records?provider=cloudflare&limit=100")
-          .catch(() => null),
-        client
-          .get<unknown>(
-            "/api/v0/cloud/resources?provider=cloudflare&resource_type=cloudflare_dns_record&limit=60",
-          )
-          .catch(() => null),
-        client
-          .get<unknown>(
-            "/api/v0/cloud/resources?provider=cloudflare&resource_type=cloudflare_zone&limit=50",
-          )
-          .catch(() => null),
-        client
-          .get<unknown>(
-            "/api/v0/cloud/resources?provider=cloudflare&resource_type=cloudflare_waf_ruleset&limit=50",
-          )
-          .catch(() => null),
-        client
-          .get<unknown>(
-            "/api/v0/cloud/resources?provider=cloudflare&resource_type=cloudflare_access_app&limit=50",
-          )
-          .catch(() => null),
+      const [countsEnv, dnsRich, dnsRes, zones, waf, access] = await settleParallelOrThrow([
+        getUnwrapped(
+          client,
+          "/api/v0/cloud/resources/summary?provider=cloudflare&group_by=resource_type",
+        ),
+        getUnwrapped(client, "/api/v0/cloud/dns-records?provider=cloudflare&limit=100"),
+        getUnwrapped(
+          client,
+          "/api/v0/cloud/resources?provider=cloudflare&resource_type=cloudflare_dns_record&limit=60",
+        ),
+        getUnwrapped(
+          client,
+          "/api/v0/cloud/resources?provider=cloudflare&resource_type=cloudflare_zone&limit=50",
+        ),
+        getUnwrapped(
+          client,
+          "/api/v0/cloud/resources?provider=cloudflare&resource_type=cloudflare_waf_ruleset&limit=50",
+        ),
+        getUnwrapped(
+          client,
+          "/api/v0/cloud/resources?provider=cloudflare&resource_type=cloudflare_access_app&limit=50",
+        ),
       ]);
       const countByType = new Map<string, number>();
       for (const grp of asArray(asRecord(countsEnv?.data).groups)) {
@@ -708,7 +764,7 @@ export async function loadCloudflareEdge(
       return loadFallback();
     }
     try {
-      const env = await client.get<unknown>("/api/v0/security/edge/cloudflare?limit=100");
+      const env = await getUnwrapped(client, "/api/v0/security/edge/cloudflare?limit=100");
       const m = asRecord(env.data);
       const records = [
         ...normalizeCloudflareRecords(m.dns_records),
@@ -763,7 +819,7 @@ export async function loadCloudflareZoneDnsRecords(
     hosted_zone_name: zoneName,
     limit: "100",
   });
-  const env = await client.get<unknown>(`/api/v0/cloud/dns-records?${qs.toString()}`);
+  const env = await getUnwrapped(client, `/api/v0/cloud/dns-records?${qs.toString()}`);
   const data = asRecord(env.data);
   const records: CloudflareZoneDnsRecord[] = asArray(data.records ?? data.items).map((raw, idx) => {
     const r = asRecord(raw);
@@ -792,7 +848,7 @@ export async function loadCloudflareDnsRecordDetails(
     record_name: recordName,
     limit: "25",
   });
-  const env = await client.get<unknown>(`/api/v0/cloud/dns-records?${qs.toString()}`);
+  const env = await getUnwrapped(client, `/api/v0/cloud/dns-records?${qs.toString()}`);
   const data = asRecord(env.data);
   return asArray(data.records ?? data.items).map((raw, idx) => {
     const r = asRecord(raw);
@@ -815,7 +871,7 @@ export async function loadHardcodedSecrets(
   client: EshuApiClient,
 ): Promise<readonly SecretFindingRow[]> {
   return cachedSecurityLoad(client, "hardcoded-secrets", async () => {
-    const env = await client.post<unknown>("/api/v0/code/security/secrets/investigate", {
+    const env = await postUnwrapped(client, "/api/v0/code/security/secrets/investigate", {
       limit: 200,
     });
     return normalizeSecretFindings(env.data);
@@ -824,16 +880,20 @@ export async function loadHardcodedSecrets(
 
 export async function loadSecurityCoverage(client: EshuApiClient): Promise<SecurityCoverageData> {
   return cachedSecurityLoad(client, "security-coverage", async () => {
-    const [postureEnv, collectorsRaw, readinessEnv, cpEnv] = await Promise.all([
-      client.get<unknown>("/api/v0/security/posture").catch(() => null),
-      client.getJson<unknown>("/api/v0/status/collectors").catch(() => null),
-      client.get<unknown>("/api/v0/status/collector-readiness").catch(() => null),
-      client.get<unknown>("/api/v0/status/operator-control-plane").catch(() => null),
+    const [postureEnv, collectorsRaw, readinessEnv, cpEnv] = await settleParallelOrThrow<unknown>([
+      getUnwrapped(client, "/api/v0/security/posture"),
+      client.getJson<unknown>("/api/v0/status/collectors"),
+      getUnwrapped(client, "/api/v0/status/collector-readiness"),
+      getUnwrapped(client, "/api/v0/status/operator-control-plane"),
     ]);
+
+    const postureData = asRecord(postureEnv).data;
+    const readinessData = asRecord(readinessEnv).data;
+    const cpData = asRecord(cpEnv).data;
 
     const collectors = mergeCollectorsAndReadiness(
       asRecord(collectorsRaw).data ?? collectorsRaw,
-      readinessEnv?.data,
+      readinessData,
     );
     const configured = collectors.filter((c) => c.health !== "unconfigured");
     const healthCounts = {
@@ -853,19 +913,19 @@ export async function loadSecurityCoverage(client: EshuApiClient): Promise<Secur
       total: collectors.length,
     };
 
-    const postureReady = asRecord(asRecord(postureEnv?.data).collector_readiness);
+    const postureReady = asRecord(asRecord(postureData).collector_readiness);
     const postureDegraded = asNumber(postureReady.degraded, -1);
     const mismatch =
       postureDegraded >= 0 && postureDegraded !== healthCounts.degraded
         ? `/status/collectors reports ${healthCounts.observed} observed / ${healthCounts.degraded} degraded (rolling window), while /security/posture reports ${asNumber(postureReady.live)} live / ${postureDegraded} degraded (lifetime failures).`
         : undefined;
 
-    const cp = asRecord(cpEnv?.data);
+    const cp = asRecord(cpData);
     const queue = asRecord(cp.queue);
     const latestFail = asRecord(asRecord(cp.dead_letters).latest_failure);
 
     return {
-      bridges: buildCorrelationBridges(postureEnv?.data),
+      bridges: buildCorrelationBridges(postureData),
       collectors,
       health_counts: healthCounts,
       promotion_counts: promoCounts,

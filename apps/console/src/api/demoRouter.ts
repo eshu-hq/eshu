@@ -264,6 +264,33 @@ export async function demoResponse(
     const { demoOperatorControlPlane } = await import("./demoSecurityCommandFixtures");
     return { capability: "status.operator_control_plane", data: demoOperatorControlPlane };
   }
+  if (method === "POST" && path === "/api/v0/code/security/secrets/investigate") {
+    const { demoHardcodedSecrets } = await import("./demoSecurityCommandFixtures");
+    return { capability: "code.security.secrets.investigate", data: demoHardcodedSecrets };
+  }
+  if (method === "GET" && path === "/api/v0/supply-chain/impact/inventory") {
+    const fixtures = await import("./demoSecurityCommandFixtures");
+    const groupBy = params.get("group_by");
+    return {
+      capability: "supply_chain.impact.inventory",
+      data:
+        groupBy === "ecosystem"
+          ? fixtures.demoSupplyChainEcosystemInventory
+          : fixtures.demoSupplyChainCveInventory,
+    };
+  }
+  if (method === "GET" && path === "/api/v0/supply-chain/impact/findings") {
+    const { demoSupplyChainKevFindings } = await import("./demoSecurityCommandFixtures");
+    return { capability: "supply_chain.impact.findings", data: demoSupplyChainKevFindings };
+  }
+  if (
+    method === "GET" &&
+    path.startsWith("/api/v0/security/cve/") &&
+    path.endsWith("/correlation")
+  ) {
+    const { demoCveCorrelation } = await import("./demoSecurityCommandFixtures");
+    return { capability: "security.cve.correlation", data: demoCveCorrelation };
+  }
   return null;
 }
 
