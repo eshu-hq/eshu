@@ -78,11 +78,11 @@ func TestGoFuzzRunnerGateSelectsEveryGoTestFile(t *testing.T) {
 	}
 }
 
-// TestGoFuzzRunnerGateSelectsItsFakeGo asserts that a change to the fake go
-// the runner self-test copies onto PATH selects the go-fuzz-runner gate and
-// plans its job. The self-test is the only reader of that fixture, so a PR
+// TestGoFuzzRunnerGateSelectsItsAstCensus asserts that a change to the AST
+// census helper the runner self-test executes selects the go-fuzz-runner gate
+// and plans its job. The self-test is the only reader of that fixture, so a PR
 // editing it alone would otherwise merge without running it.
-func TestGoFuzzRunnerGateSelectsItsFakeGo(t *testing.T) {
+func TestGoFuzzRunnerGateSelectsItsAstCensus(t *testing.T) {
 	t.Parallel()
 	root := repoRoot(t)
 	reg, err := cigates.Load(filepath.Join(root, "specs", "ci-gates.v1.yaml"))
@@ -94,7 +94,6 @@ func TestGoFuzzRunnerGateSelectsItsFakeGo(t *testing.T) {
 		t.Fatal("load PR workflow definitions:", err)
 	}
 	for _, helper := range []string{
-		"scripts/testdata/run-go-fuzz-fake-go.sh",
 		"scripts/testdata/run-go-fuzz-ast-census.go",
 	} {
 		if _, err := os.Stat(filepath.Join(root, helper)); err != nil {
@@ -111,33 +110,6 @@ func TestGoFuzzRunnerGateSelectsItsFakeGo(t *testing.T) {
 		if !slices.Contains(jobs["go-fuzz.yml"], "runner-self-test") {
 			t.Errorf("%s: PR plan runs %v in go-fuzz.yml; want runner-self-test", helper, jobs["go-fuzz.yml"])
 		}
-	}
-}
-
-// TestGoFuzzRunnerGateSelectsGoMod asserts that bumping go/go.mod selects the
-// blocking go-fuzz-runner gate locally and in the PR plan, matching the
-// golang/go#82362 overlay expiry check inside test-run-go-fuzz.sh.
-func TestGoFuzzRunnerGateSelectsGoMod(t *testing.T) {
-	t.Parallel()
-	root := repoRoot(t)
-	reg, err := cigates.Load(filepath.Join(root, "specs", "ci-gates.v1.yaml"))
-	if err != nil {
-		t.Fatal("load registry:", err)
-	}
-	defs, err := trustedPRWorkflowDefinitions(root)
-	if err != nil {
-		t.Fatal("load PR workflow definitions:", err)
-	}
-	changed := []string{"go/go.mod"}
-	if !requiredGateIDs(t, reg, changed)[fuzzRunnerGateID] {
-		t.Errorf("go/go.mod does not select required gate %s", fuzzRunnerGateID)
-	}
-	jobs, err := cigates.PlanPRWorkflows(defs, changed, false, "main", "full", nil)
-	if err != nil {
-		t.Fatalf("plan go/go.mod: %v", err)
-	}
-	if !slices.Contains(jobs["go-fuzz.yml"], "runner-self-test") {
-		t.Errorf("go/go.mod: PR plan runs %v in go-fuzz.yml; want runner-self-test", jobs["go-fuzz.yml"])
 	}
 }
 

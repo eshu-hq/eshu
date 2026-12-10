@@ -146,9 +146,9 @@
     {
       "id": "golang",
       "env": "ESHU_GO_IMAGE",
-      "source": "docker.io/library/golang:1.26.11-alpine",
+      "source": "docker.io/library/golang:1.26.12-alpine",
       "destination": "ghcr.io/eshu-hq/ci-mirror-golang",
-      "digest": "sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb",
+      "digest": "sha256:e48d0fb2a2d1aa6959b08cc4424ac6ec0f166af3812b6beec13b56dfc401c674",
       "runtime_sources": [],
       "platforms": [
         "linux/amd64",
@@ -160,7 +160,7 @@
         "linux/s390x"
       ],
       "source_records": [
-        "https://go.dev/dl/#go1.26.11",
+        "https://go.dev/dl/#go1.26.12",
         "https://gitlab.alpinelinux.org/alpine/aports"
       ],
       "notice_policy": "Preserve upstream layers and all included license and copyright notices.",
@@ -260,7 +260,7 @@
   "tools": {
     "destination": "ghcr.io/eshu-hq/ci-tools",
     "digest": "sha256:5bd016995aa47cb5c292b99e2354b235fc5f5883882f14fadf31535579beda50",
-    "recipe_sha256": "c7cc5af8c7a09b1d124547e383b500add2c8c42c35ebe9a8d03fc076a1d55948",
+    "recipe_sha256": "9700e39dc6027f74de8a9e76bd50930112531c3344cebdf2daf379a6589f0a0a",
     "platforms": ["linux/amd64", "linux/arm64"],
     "inventories": {
       "linux/amd64": {
