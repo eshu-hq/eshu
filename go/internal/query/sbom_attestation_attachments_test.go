@@ -306,6 +306,26 @@ func TestSupplyChainListSBOMAttestationAttachmentsBoundsWarningSummaryPreview(t 
 	}
 }
 
+// TestPostgresSBOMAttestationAttachmentStoreScopeErrorNamesBatchFields
+// proves the unscoped-read error enumerates every scope HasScope accepts,
+// including the batched subject-digest and repository sets the CVE
+// correlation legs use (#12439), so a caller can tell why its read was
+// rejected.
+func TestPostgresSBOMAttestationAttachmentStoreScopeErrorNamesBatchFields(t *testing.T) {
+	t.Parallel()
+
+	store := NewPostgresSBOMAttestationAttachmentStore(unusedSupplyChainImpactFindingQueryer{})
+	_, err := store.ListSBOMAttestationAttachments(context.Background(), SBOMAttestationAttachmentFilter{Limit: 1})
+	if err == nil {
+		t.Fatal("ListSBOMAttestationAttachments() error = nil, want scope error")
+	}
+	for _, want := range []string{"subject_digests", "repository_ids"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error = %q, want it to name scope %q", err.Error(), want)
+		}
+	}
+}
+
 func TestSBOMAttestationAttachmentQueryUsesActiveFactReadModel(t *testing.T) {
 	t.Parallel()
 

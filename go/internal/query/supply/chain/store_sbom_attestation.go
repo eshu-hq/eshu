@@ -26,6 +26,21 @@ type SBOMAttestationAttachmentFilter struct {
 	ArtifactKind      string
 	AfterAttachmentID string
 	Limit             int
+	// SubjectDigests and RepositoryIDs are batched scope anchors (#12439):
+	// when non-empty they keep attachments whose subject_digest is in the
+	// set or whose repository_ids overlap the set, respectively. They let
+	// multi-anchor callers (CVE correlation) issue one bounded read per
+	// anchor kind instead of looping the single-anchor fields. Each set is
+	// ANDed with the other populated predicates, the same as the
+	// single-value fields, so a caller sets at most one batch field per
+	// read when it wants the union across anchor kinds.
+	SubjectDigests []string
+	RepositoryIDs  []string
+	// SkipMissingEvidence skips the scope-level missing-evidence probe.
+	// Callers that never read Page.MissingEvidence (CVE correlation) set it
+	// so the probe's cost is not paid on every batched read. Default false
+	// preserves the probe for single-anchor callers.
+	SkipMissingEvidence bool
 	// AllowedSourceRepositoryIDs carries the scoped-token grant set (the union
 	// of granted repository and ingestion-scope ids). Attachment facts carry
 	// git repository_ids but key on an image subject_digest, so the durable
@@ -146,7 +161,8 @@ type SBOMAttestationAttachmentRow struct {
 
 func (f SBOMAttestationAttachmentFilter) HasScope() bool {
 	return f.SubjectDigest != "" || f.DocumentID != "" || f.DocumentDigest != "" ||
-		f.RepositoryID != "" || f.WorkloadID != "" || f.ServiceID != ""
+		f.RepositoryID != "" || f.WorkloadID != "" || f.ServiceID != "" ||
+		len(f.SubjectDigests) > 0 || len(f.RepositoryIDs) > 0
 }
 
 // SBOMAttestationAttachmentAggregateStore reads cheap-summary aggregates over

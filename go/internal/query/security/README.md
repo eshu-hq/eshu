@@ -19,6 +19,25 @@ onto `APIRouter` and exposed through `coreserve.NewCoreServeMux`.
   - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
 - **Backend Dependency**: Graph (`querycontract.GraphQuery`) for toxic combinations, findings, and findings summary; optional abstract read-only supply-chain, catalog, content, and status ports for CVE correlation, composite posture, and top remediation ranking (zero raw `sql.DB` or `ReadStore` fields on `Handler`).
 
+## CVE Correlation Container and SBOM Legs
+
+The containers-and-SBOMs legs read image identities and SBOM attachments
+with batched store filters (`Digests`/`SourceRepositoryIDs` and
+`SubjectDigests`/`RepositoryIDs` on the supply-chain filter types): at most
+one bounded read per anchor kind, never one read per digest or per
+repository. Correlation sets `SkipMissingEvidence` on its SBOM reads
+because it never consumes the missing-evidence probe. If either leg fails,
+including a store timeout, the correlation still returns `200` with the
+remaining sections and a `containers_and_sboms` missing bridge
+(`store_timeout` or `store_error`); cloud-findings and toxic-host leg
+failures keep failing the request as before. The batched `LIMIT` is one
+global page per anchor kind, so one hot anchor can fill it and per-anchor
+recall is no longer guaranteed. The missing-evidence probe now pushes the
+repository, workload, and service anchors into the attachment side too, so
+a single-anchor caller can newly see `image_to_sbom_evidence_missing` when
+attachments for its image digest lack that anchor attribution, which
+matches what its list read can see.
+
 ## Query Parameters (`GET /api/v0/security/findings` & `GET /api/v0/security/findings/summary`)
 
 | Parameter | Type | Validation / Bounds | Default |

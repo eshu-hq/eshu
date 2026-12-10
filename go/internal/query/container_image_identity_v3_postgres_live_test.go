@@ -95,7 +95,7 @@ WHERE set_id = decode(repeat('02', 32), 'hex')
 	if err := db.QueryRowContext(
 		ctx,
 		listContainerImageIdentitiesQuery,
-		digest, "", "", "", "", "", 10, []string{},
+		digest, "", "", "", "", "", 10, []string{}, []string{}, []string{},
 	).Scan(new(string), new(string), &payloadBytes); err != nil {
 		t.Fatalf("read canonical winner payload: %v", err)
 	}
@@ -185,6 +185,180 @@ FROM container_image_identity_current_facts_for(
 	if !values["registry.example.com/team/app"] || !values["registry.example.com/team/sidecar"] {
 		t.Fatalf("repository inventory values = %+v", inventory)
 	}
+}
+
+// TestContainerAndSBOMBatchPredicatesPostgresLive exercises the #12439
+// batch and missing-evidence predicates against real Postgres types and
+// operators: container digest/repo sets ($9/$10), SBOM subject-digest and
+// repository sets ($13/$14), and the active_attachments repository,
+// workload, and service pushdown ($2/$3/$4). The repository pushdown is
+// proven by attribution: the attachment fact names only example-a, so an
+// example-b read of the same image digest must report
+// image_to_sbom_evidence_missing while an example-a read must not.
+func TestContainerAndSBOMBatchPredicatesPostgresLive(t *testing.T) {
+	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_TEST_DSN to run the batch predicate proof")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open postgres: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if _, err := db.ExecContext(
+		ctx,
+		storagepostgres.MigrationSQL("container_image_identity_strength_precedence"),
+	); err != nil {
+		t.Fatalf("apply identity-strength precedence migration: %v", err)
+	}
+
+	scopes := []string{"repository:v3-query-a", "repository:v3-query-b"}
+	cleanupContainerImageIdentityV3QueryScopes(t, ctx, db, scopes)
+	t.Cleanup(func() {
+		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cleanupCancel()
+		if _, err := db.ExecContext(cleanupCtx,
+			`DELETE FROM fact_records WHERE fact_id = 'batch-att-1'`); err != nil {
+			t.Fatalf("clean batch attachment fact: %v", err)
+		}
+		cleanupContainerImageIdentityV3QueryScopes(t, cleanupCtx, db, scopes)
+	})
+
+	digest := "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+	absentDigest := "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+	seedContainerImageIdentityV3QueryScope(t, ctx, db, scopes[0], "generation:v3-query-a", "repository:example-a", digest, "11")
+	seedContainerImageIdentityV3QueryScope(t, ctx, db, scopes[1], "generation:v3-query-b", "repository:example-b", digest, "12")
+	if _, err := db.ExecContext(ctx, `
+UPDATE container_image_identity_supports
+SET workload_ids = ARRAY['workload:batch-1']::text[],
+    service_ids = ARRAY['service:batch-1']::text[]
+WHERE digest = $1
+`, digest); err != nil {
+		t.Fatalf("seed support workload/service ids: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_records (
+    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    source_system, source_fact_key, source_confidence, observed_at, ingested_at,
+    is_tombstone, payload
+) VALUES (
+    'batch-att-1', $1, 'generation:v3-query-a',
+    'reducer_sbom_attestation_attachment', 'batch-att-1', 'reducer', 'batch-att-1',
+    'inferred', clock_timestamp(), clock_timestamp(), FALSE,
+    jsonb_build_object(
+        'subject_digest', $2::text, 'document_id', 'doc-batch-1',
+        'attachment_status', 'attached_verified',
+        'repository_ids', jsonb_build_array('repository:example-a'),
+        'workload_ids', jsonb_build_array('workload:batch-1'),
+        'service_ids', jsonb_build_array('service:batch-1')
+    )
+)
+`, scopes[0], digest); err != nil {
+		t.Fatalf("seed batch attachment fact: %v", err)
+	}
+
+	containers := NewPostgresContainerImageIdentityStore(db)
+	byDigests, err := containers.ListContainerImageIdentities(ctx, ContainerImageIdentityFilter{
+		Digests: []string{digest, absentDigest},
+		Limit:   20,
+	})
+	if err != nil {
+		t.Fatalf("list by digest set ($9): %v", err)
+	}
+	if len(byDigests) != 1 || byDigests[0].Digest != digest {
+		t.Fatalf("digest-set rows = %+v, want the one seeded digest", byDigests)
+	}
+	byRepos, err := containers.ListContainerImageIdentities(ctx, ContainerImageIdentityFilter{
+		SourceRepositoryIDs: []string{"repository:example-a", "repository:absent"},
+		Limit:               20,
+	})
+	if err != nil {
+		t.Fatalf("list by source-repo set ($10): %v", err)
+	}
+	if len(byRepos) != 1 || byRepos[0].Digest != digest {
+		t.Fatalf("source-repo-set rows = %+v, want the seeded digest", byRepos)
+	}
+	noRepos, err := containers.ListContainerImageIdentities(ctx, ContainerImageIdentityFilter{
+		SourceRepositoryIDs: []string{"repository:absent"},
+		Limit:               20,
+	})
+	if err != nil {
+		t.Fatalf("list by absent source-repo set ($10): %v", err)
+	}
+	if len(noRepos) != 0 {
+		t.Fatalf("absent source-repo-set rows = %+v, want none", noRepos)
+	}
+
+	sboms := NewPostgresSBOMAttestationAttachmentStore(db)
+	bySubject, err := sboms.ListSBOMAttestationAttachments(ctx, SBOMAttestationAttachmentFilter{
+		SubjectDigests:      []string{digest, absentDigest},
+		Limit:               20,
+		SkipMissingEvidence: true,
+	})
+	if err != nil {
+		t.Fatalf("list by subject-digest set ($13): %v", err)
+	}
+	if len(bySubject.Attachments) != 1 || bySubject.Attachments[0].AttachmentID != "batch-att-1" {
+		t.Fatalf("subject-set attachments = %+v, want batch-att-1", bySubject.Attachments)
+	}
+	if len(bySubject.MissingEvidence) != 0 {
+		t.Fatalf("SkipMissingEvidence page carries probe output: %v", bySubject.MissingEvidence)
+	}
+	byRepoSet, err := sboms.ListSBOMAttestationAttachments(ctx, SBOMAttestationAttachmentFilter{
+		RepositoryIDs:       []string{"repository:example-a", "repository:absent"},
+		Limit:               20,
+		SkipMissingEvidence: true,
+	})
+	if err != nil {
+		t.Fatalf("list by repository set ($14): %v", err)
+	}
+	if len(byRepoSet.Attachments) != 1 {
+		t.Fatalf("repository-set attachments = %+v, want batch-att-1", byRepoSet.Attachments)
+	}
+	noRepoSet, err := sboms.ListSBOMAttestationAttachments(ctx, SBOMAttestationAttachmentFilter{
+		RepositoryIDs:       []string{"repository:absent"},
+		Limit:               20,
+		SkipMissingEvidence: true,
+	})
+	if err != nil {
+		t.Fatalf("list by absent repository set ($14): %v", err)
+	}
+	if len(noRepoSet.Attachments) != 0 {
+		t.Fatalf("absent repository-set attachments = %+v, want none", noRepoSet.Attachments)
+	}
+
+	missingFor := func(filter SBOMAttestationAttachmentFilter) []string {
+		t.Helper()
+		filter.Limit = 5
+		page, err := sboms.ListSBOMAttestationAttachments(ctx, filter)
+		if err != nil {
+			t.Fatalf("missing-evidence read %+v: %v", filter, err)
+		}
+		return page.MissingEvidence
+	}
+	if got := missingFor(SBOMAttestationAttachmentFilter{RepositoryID: "repository:example-a"}); slicesContains(got, "image_to_sbom_evidence_missing") {
+		t.Fatalf("example-a missing evidence = %v, want no image_to_sbom_evidence_missing", got)
+	}
+	if got := missingFor(SBOMAttestationAttachmentFilter{RepositoryID: "repository:example-b"}); !slicesContains(got, "image_to_sbom_evidence_missing") {
+		t.Fatalf("example-b missing evidence = %v, want image_to_sbom_evidence_missing from $2 pushdown", got)
+	}
+	if got := missingFor(SBOMAttestationAttachmentFilter{WorkloadID: "workload:batch-1"}); len(got) != 0 {
+		t.Fatalf("workload missing evidence = %v, want none with $3 attribution present", got)
+	}
+	if got := missingFor(SBOMAttestationAttachmentFilter{ServiceID: "service:batch-1"}); len(got) != 0 {
+		t.Fatalf("service missing evidence = %v, want none with $4 attribution present", got)
+	}
+}
+
+func slicesContains(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
 }
 
 func seedContainerImageIdentityV3QueryScope(

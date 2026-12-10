@@ -46,7 +46,7 @@ func (s PostgresContainerImageIdentityStore) ListContainerImageIdentities(
 		return nil, fmt.Errorf("container image identity database is required")
 	}
 	if !filter.HasScope() {
-		return nil, fmt.Errorf("digest, image_ref, source_repository_id, repository_id, or outcome is required")
+		return nil, fmt.Errorf("digest, image_ref, source_repository_id, repository_id, outcome, digests, or source_repository_ids is required")
 	}
 	if filter.Limit <= 0 || filter.Limit > containerImageIdentityMaxLimit+1 {
 		return nil, fmt.Errorf("limit must be between 1 and %d for internal pagination", containerImageIdentityMaxLimit+1)
@@ -67,6 +67,8 @@ func (s PostgresContainerImageIdentityStore) ListContainerImageIdentities(
 		filter.AfterIdentityID,
 		filter.Limit,
 		array.Of(filter.AllowedSourceRepositoryIDs),
+		array.Of(filter.Digests),
+		array.Of(filter.SourceRepositoryIDs),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list container image identities: %w", err)

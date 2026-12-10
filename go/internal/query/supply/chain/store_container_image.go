@@ -23,6 +23,14 @@ type ContainerImageIdentityFilter struct {
 	Outcome            string
 	AfterIdentityID    string
 	Limit              int
+	// Digests and SourceRepositoryIDs are batched scope anchors (#12439):
+	// when non-empty they keep identities whose digest is in the set or
+	// whose source_repository_ids overlap the set, respectively. Each set
+	// is ANDed with the other populated predicates, the same as the
+	// single-value fields, so a caller that wants the union across anchor
+	// kinds sets at most one batch field per read.
+	Digests             []string
+	SourceRepositoryIDs []string
 	// AllowedSourceRepositoryIDs carries the scoped-token grant set (the union
 	// of granted repository and ingestion-scope ids). When empty the read is
 	// unrestricted (shared token, all-scope admin, or local dev mode). When
@@ -66,7 +74,8 @@ type ContainerImageIdentityRow struct {
 
 func (f ContainerImageIdentityFilter) HasScope() bool {
 	return f.Digest != "" || f.ImageRef != "" || f.SourceRepositoryID != "" ||
-		f.RepositoryID != "" || f.Outcome != ""
+		f.RepositoryID != "" || f.Outcome != "" ||
+		len(f.Digests) > 0 || len(f.SourceRepositoryIDs) > 0
 }
 
 // ContainerImageIdentityAggregateStore reads cheap-summary aggregates over
