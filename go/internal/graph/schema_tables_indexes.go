@@ -287,6 +287,12 @@ var schemaPerformanceIndexes = []string{
 	// tf_resource_unique's (name, path, line_number) composite, is the
 	// intended lookup path.
 	"CREATE INDEX tf_resource_name IF NOT EXISTS FOR (r:TerraformResource) ON (r.name)",
+	// Backs DomainCloudResourceOwnershipCorrelation (#12462) CloudFormation
+	// template name lookups (`MATCH (cf:CloudFormationResource {name: requested_name})`),
+	// mirroring tf_resource_name above: cf_resource_unique is a composite
+	// (name, path, line_number) constraint that Neo4j cannot use for single-key
+	// name seeks.
+	"CREATE INDEX cf_resource_name IF NOT EXISTS FOR (r:CloudFormationResource) ON (r.name)",
 	// TerraformStateResource property indexes (#5443 P1 review finding).
 	// TerraformStateResource joined every query path TerraformResource's six
 	// property indexes above back (infra_resource_aggregates.go's per-label
@@ -347,6 +353,10 @@ var schemaPerformanceIndexes = []string{
 	// retirement.
 	"CREATE INDEX endpoint_repo_id IF NOT EXISTS FOR (e:Endpoint) ON (e.repo_id)",
 	"CREATE INDEX container_image_digest IF NOT EXISTS FOR (i:ContainerImage) ON (i.digest)",
+	// Backs DomainCloudResourceOwnershipCorrelation (#12462) OCI repository
+	// lookups (`MATCH (img:ContainerImage {repository_id: requested_oci_uid})`)
+	// so Neo4j plans NodeIndexSeek instead of a ContainerImage label scan.
+	"CREATE INDEX container_image_repository_id IF NOT EXISTS FOR (i:ContainerImage) ON (i.repository_id)",
 	"CREATE INDEX container_image_index_digest IF NOT EXISTS FOR (i:ContainerImageIndex) ON (i.digest)",
 	"CREATE INDEX container_image_descriptor_digest IF NOT EXISTS FOR (d:ContainerImageDescriptor) ON (d.digest)",
 	"CREATE INDEX container_image_tag_observation_ref IF NOT EXISTS FOR (t:ContainerImageTagObservation) ON (t.image_ref)",

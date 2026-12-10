@@ -86,6 +86,7 @@ type NegativeRejectionReason string
 const (
 	RejectionReasonThirdPartyOrCrossAccountImage NegativeRejectionReason = "third_party_or_cross_account_image"
 	RejectionReasonSharedGitOpsRepo              NegativeRejectionReason = "shared_gitops_repo"
+	RejectionReasonLookupTruncated               NegativeRejectionReason = "lookup_truncated"
 )
 
 // TargetResource is one extracted AWS ECR repository or Lambda function fact

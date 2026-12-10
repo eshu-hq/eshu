@@ -32,6 +32,9 @@ type WorkflowImageRecord struct {
 // listActiveWorkflowImageEvidenceSQL joins active Git repository scopes with
 // their active generation's non-tombstone ci.workflow_image_evidence facts
 // using ingestion_scopes_source_idx and fact_records_collector_status_active_idx.
+// When target ECR repository keys ($2) are provided, it narrows directly to
+// those canonical "<registry_host>/<repository_path>" keys so high-volume
+// accounts never trip the row cap on unrelated repositories.
 const listActiveWorkflowImageEvidenceSQL = `
 SELECT
     fact.fact_id,
@@ -48,6 +51,14 @@ JOIN fact_records AS fact
 JOIN scope_generations AS generation
   ON generation.scope_id = scope.scope_id
  AND generation.generation_id = fact.generation_id
+CROSS JOIN LATERAL (
+    SELECT REGEXP_REPLACE(
+        BTRIM(COALESCE(fact.payload->>'image_ref', '')),
+        '^(oci-registry|oci-descriptor|https?)://',
+        '',
+        'i'
+    ) AS cleaned_ref
+) AS norm
 WHERE scope.scope_kind IN ('repository', 'repository_ref')
   AND scope.source_system = 'git'
   AND scope.collector_kind = 'git'
@@ -60,14 +71,32 @@ WHERE scope.scope_kind IN ('repository', 'repository_ref')
   AND BTRIM(COALESCE(fact.payload->>'evidence_class', '')) = 'workflow_image_ref'
   AND BTRIM(COALESCE(fact.payload->>'command_kind', '')) IN ('docker_build', 'docker_buildx', 'docker_push', 'docker_tag')
   AND BTRIM(COALESCE(fact.payload->>'repository_id', '')) <> ''
-  AND BTRIM(COALESCE(fact.payload->>'image_ref', '')) <> ''
-  AND SPLIT_PART(LOWER(BTRIM(COALESCE(fact.payload->>'image_ref', ''))), '/', 1) = ANY($1::text[])
+  AND norm.cleaned_ref <> ''
+  AND LOWER(SPLIT_PART(norm.cleaned_ref, '/', 1)) = ANY($1::text[])
+  AND (
+      cardinality($2::text[]) = 0
+      OR (
+          POSITION('/' IN norm.cleaned_ref) > 0
+          AND (
+              LOWER(SPLIT_PART(norm.cleaned_ref, '/', 1))
+              || '/' ||
+              BTRIM(
+                  SPLIT_PART(
+                      SPLIT_PART(SUBSTRING(norm.cleaned_ref FROM POSITION('/' IN norm.cleaned_ref) + 1), '@', 1),
+                      ':',
+                      1
+                  ),
+                  '/'
+              )
+          ) = ANY($2::text[])
+      )
+  )
 ORDER BY fact.observed_at ASC, fact.fact_id ASC
-LIMIT $2
+LIMIT $3
 `
 
 // WorkflowImageStore reads bounded active ci.workflow_image_evidence rows from
-// PostgreSQL for private ECR registry hosts.
+// PostgreSQL for private ECR registry hosts and target ECR repository keys.
 type WorkflowImageStore struct {
 	db      db.Queryer
 	maxRows int
@@ -86,11 +115,14 @@ func NewWorkflowImageStore(queryer db.Queryer, maxRows int) *WorkflowImageStore 
 }
 
 // ListActiveWorkflowImageEvidence loads active build/push/tag workflow-image
-// evidence rows whose image registry host matches one of registryHosts. Returns
-// truncated = true when more than maxRows rows exist.
+// evidence rows whose image registry host matches one of registryHosts and,
+// when ecrRepoKeys is non-empty, whose canonical "<host>/<repository_path>"
+// matches one of ecrRepoKeys. Returns truncated = true when more than maxRows
+// rows exist.
 func (s *WorkflowImageStore) ListActiveWorkflowImageEvidence(
 	ctx context.Context,
 	registryHosts []string,
+	ecrRepoKeys []string,
 ) ([]WorkflowImageRecord, bool, error) {
 	if s == nil || s.db == nil {
 		return nil, false, fmt.Errorf("workflow image store database is required")
@@ -99,6 +131,7 @@ func (s *WorkflowImageStore) ListActiveWorkflowImageEvidence(
 	if len(normalizedHosts) == 0 {
 		return nil, false, nil
 	}
+	normalizedKeys := normalizeECRRepoKeys(ecrRepoKeys)
 	limit := s.maxRows
 	if limit <= 0 {
 		limit = DefaultMaxWorkflowImageRows
@@ -108,6 +141,7 @@ func (s *WorkflowImageStore) ListActiveWorkflowImageEvidence(
 		ctx,
 		listActiveWorkflowImageEvidenceSQL,
 		array.Of(normalizedHosts),
+		array.Of(normalizedKeys),
 		limit+1,
 	)
 	if err != nil {
@@ -153,6 +187,34 @@ func normalizeHosts(hosts []string) []string {
 		if norm == "" {
 			continue
 		}
+		if _, dup := seen[norm]; dup {
+			continue
+		}
+		seen[norm] = struct{}{}
+		out = append(out, norm)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func normalizeECRRepoKeys(keys []string) []string {
+	if len(keys) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(keys))
+	out := make([]string, 0, len(keys))
+	for _, raw := range keys {
+		trimmed := strings.TrimSpace(raw)
+		slashIdx := strings.Index(trimmed, "/")
+		if slashIdx <= 0 {
+			continue
+		}
+		host := strings.ToLower(strings.TrimSpace(trimmed[:slashIdx]))
+		repoPath := strings.Trim(strings.TrimSpace(trimmed[slashIdx+1:]), "/")
+		if host == "" || repoPath == "" {
+			continue
+		}
+		norm := host + "/" + repoPath
 		if _, dup := seen[norm]; dup {
 			continue
 		}

@@ -154,8 +154,10 @@ func TestCorrelateECRTiersAndOCIMirror(t *testing.T) {
 		ev := GraphEvidenceSnapshot{
 			OCIRepoBuiltFrom: map[string][]string{target.OCIRepoUID: {"repo:beta"}},
 			// Even with an unambiguous Tier 3 IaC declaration, must NOT fall through!
-			IaCByMatchName: map[string][]IaCDeclaration{
-				target.ARN: {{RepositoryID: "repo:alpha", MatchKey: target.ARN}},
+			IaCByMatchName: map[IaCMatchKey][]IaCDeclaration{
+				{ResourceType: ResourceTypeECRRepository, MatchName: target.ECRRepoName}: {
+					{RepositoryID: "repo:alpha", MatchKey: "aws_ecr_repository." + target.ECRRepoName},
+				},
 			},
 		}
 		d := Correlate([]TargetResource{target}, wf, ev)[0]
@@ -183,9 +185,10 @@ func TestCorrelateECRTiersAndOCIMirror(t *testing.T) {
 	t.Run("tier 3 iac_resource_declaration_exact and ambiguity fails closed", func(t *testing.T) {
 		t.Parallel()
 		target := makeECRTarget("team/iac-repo")
+		key := IaCMatchKey{ResourceType: ResourceTypeECRRepository, MatchName: target.ECRRepoName}
 		ev := GraphEvidenceSnapshot{
-			IaCByMatchName: map[string][]IaCDeclaration{
-				target.ECRRepoName: {{RepositoryID: "repo:infra-app", MatchKey: target.ECRRepoName}},
+			IaCByMatchName: map[IaCMatchKey][]IaCDeclaration{
+				key: {{RepositoryID: "repo:infra-app", MatchKey: "aws_ecr_repository." + target.ECRRepoName}},
 			},
 		}
 		d := Correlate([]TargetResource{target}, nil, ev)[0]
@@ -194,9 +197,14 @@ func TestCorrelateECRTiersAndOCIMirror(t *testing.T) {
 		}
 
 		// Two IaC repos -> ambiguous, must NOT fall through to Tier 4.
-		ev.IaCByMatchName[target.ARN] = []IaCDeclaration{{RepositoryID: "repo:other-infra", MatchKey: target.ARN}}
+		ev.IaCByResourceUID = map[string][]IaCDeclaration{
+			target.UID: {{RepositoryID: "repo:other-infra", MatchKey: target.ARN}},
+		}
 		ev.GitOpsECRBridges = map[string][]GitOpsImageBridge{
 			target.OCIRepoUID: {{OCIRepoUID: target.OCIRepoUID, AppUID: "app-1", RepositoryID: "repo:single-gitops"}},
+		}
+		ev.GitOpsRepoProfiles = map[string]GitOpsRepoProfile{
+			"repo:single-gitops": {RepositoryID: "repo:single-gitops"},
 		}
 		dAmb := Correlate([]TargetResource{target}, nil, ev)[0]
 		if dAmb.Outcome != OutcomeAmbiguous || len(dAmb.EdgeRows()) != 0 {
@@ -298,17 +306,24 @@ func TestCorrelateLambdaTiersAndGuards(t *testing.T) {
 		}
 	})
 
-	t.Run("tier 3 zip lambda resolves via IaC declaration", func(t *testing.T) {
+	t.Run("tier 3 zip lambda resolves via IaC declaration without ECR cross-contamination", func(t *testing.T) {
 		t.Parallel()
-		target := makeLambdaTarget("zip-fn", "")
+		lambdaTarget := makeLambdaTarget("orders", "")
+		ecrTarget := makeECRTarget("orders")
 		ev := GraphEvidenceSnapshot{
-			IaCByMatchName: map[string][]IaCDeclaration{
-				"zip-fn": {{RepositoryID: "repo:serverless-app", MatchKey: "zip-fn"}},
+			IaCByMatchName: map[IaCMatchKey][]IaCDeclaration{
+				{ResourceType: ResourceTypeLambdaFunction, MatchName: "orders"}: {
+					{RepositoryID: "repo:serverless-app", MatchKey: "aws_lambda_function.orders"},
+				},
 			},
 		}
-		d := Correlate([]TargetResource{target}, nil, ev)[0]
-		if d.Outcome != OutcomeAdmitted || d.MatchBasis != MatchBasisIaCResourceDeclarationExact || d.Confidence != 0.75 || d.RepositoryID != "repo:serverless-app" {
-			t.Fatalf("decision = %+v, want tier 3 iac_resource_declaration_exact", d)
+		decisions := Correlate([]TargetResource{lambdaTarget, ecrTarget}, nil, ev)
+		if decisions[0].Outcome != OutcomeAdmitted || decisions[0].MatchBasis != MatchBasisIaCResourceDeclarationExact || decisions[0].RepositoryID != "repo:serverless-app" {
+			t.Fatalf("lambda decision = %+v, want tier 3 iac_resource_declaration_exact", decisions[0])
+		}
+		// ECR target with same name "orders" must NOT match Lambda's IaC declaration.
+		if decisions[1].Outcome != OutcomeUnresolved || len(decisions[1].EdgeRows()) != 0 {
+			t.Fatalf("ecr decision = %+v, want unresolved (no cross-type IaC contamination)", decisions[1])
 		}
 	})
 
@@ -318,6 +333,9 @@ func TestCorrelateLambdaTiersAndGuards(t *testing.T) {
 		ev := GraphEvidenceSnapshot{
 			WorkloadUsesByResourceUID: map[string][]string{
 				target.UID: {"repo:worker-app"},
+			},
+			GitOpsRepoProfiles: map[string]GitOpsRepoProfile{
+				"repo:worker-app": {RepositoryID: "repo:worker-app"},
 			},
 		}
 		d := Correlate([]TargetResource{target}, nil, ev)[0]
@@ -336,6 +354,89 @@ func TestCorrelateLambdaTiersAndGuards(t *testing.T) {
 		dShared := Correlate([]TargetResource{target}, nil, ev)[0]
 		if dShared.Outcome != OutcomeRejectedNegative || dShared.Reason != string(RejectionReasonSharedGitOpsRepo) || len(dShared.EdgeRows()) != 0 {
 			t.Fatalf("shared control repo decision = %+v, want rejected_negative shared_gitops_repo", dShared)
+		}
+	})
+}
+
+func TestCorrelateFailsClosedOnTruncatedEvidenceAndMissingGitOpsProfile(t *testing.T) {
+	t.Parallel()
+
+	t.Run("truncated workflow lookup emits zero workflow-backed edges", func(t *testing.T) {
+		t.Parallel()
+		ecr := makeECRTarget("team/orders")
+		containerLambda := makeLambdaTarget("orders-fn", testECRHost+"/team/orders:v1")
+		wf := []pgownership.WorkflowImageRecord{
+			{RepositoryID: "repo:orders", ImageRef: testECRHost + "/team/orders:v1", CommandKind: "docker_push", EvidenceClass: "workflow_image_ref"},
+		}
+		ev := GraphEvidenceSnapshot{
+			Truncated: GraphEvidenceTruncation{WorkflowLookup: true},
+		}
+		decisions := Correlate([]TargetResource{ecr, containerLambda}, wf, ev)
+		for _, d := range decisions {
+			if d.Outcome != OutcomeRejectedNegative || d.Reason != string(RejectionReasonLookupTruncated) || len(d.EdgeRows()) != 0 {
+				t.Fatalf("decision = %+v, want rejected_negative lookup_truncated with 0 edges", d)
+			}
+		}
+	})
+
+	t.Run("truncated graph legs fail closed per tier", func(t *testing.T) {
+		t.Parallel()
+		ecr := makeECRTarget("team/orders")
+		dOCI := Correlate([]TargetResource{ecr}, nil, GraphEvidenceSnapshot{
+			OCIRepoBuiltFrom: map[string][]string{ecr.OCIRepoUID: {"repo:orders"}},
+			Truncated:        GraphEvidenceTruncation{OCIRepoBuiltFrom: true},
+		})[0]
+		if dOCI.Outcome != OutcomeRejectedNegative || dOCI.Reason != string(RejectionReasonLookupTruncated) {
+			t.Fatalf("truncated OCIRepoBuiltFrom = %+v, want lookup_truncated", dOCI)
+		}
+
+		dIaC := Correlate([]TargetResource{ecr}, nil, GraphEvidenceSnapshot{
+			IaCByResourceUID: map[string][]IaCDeclaration{ecr.UID: {{RepositoryID: "repo:orders"}}},
+			Truncated:        GraphEvidenceTruncation{IaCByMatchName: true},
+		})[0]
+		if dIaC.Outcome != OutcomeRejectedNegative || dIaC.Reason != string(RejectionReasonLookupTruncated) {
+			t.Fatalf("truncated IaC = %+v, want lookup_truncated", dIaC)
+		}
+
+		lambda := makeLambdaTarget("orders-fn", testECRHost+"/team/orders:v1")
+		dLambda := Correlate([]TargetResource{lambda}, nil, GraphEvidenceSnapshot{
+			LambdaBuiltFrom: map[string][]LambdaImageBuiltFrom{lambda.UID: {{LambdaUID: lambda.UID, RepositoryID: "repo:orders"}}},
+			Truncated:       GraphEvidenceTruncation{LambdaBuiltFrom: true},
+		})[0]
+		if dLambda.Outcome != OutcomeRejectedNegative || dLambda.Reason != string(RejectionReasonLookupTruncated) {
+			t.Fatalf("truncated LambdaBuiltFrom = %+v, want lookup_truncated", dLambda)
+		}
+	})
+
+	t.Run("missing or truncated GitOps repo profile fails closed", func(t *testing.T) {
+		t.Parallel()
+		target := makeECRTarget("team/gitops-app")
+		evMissing := GraphEvidenceSnapshot{
+			GitOpsECRBridges: map[string][]GitOpsImageBridge{
+				target.OCIRepoUID: {{OCIRepoUID: target.OCIRepoUID, AppUID: "app-1", RepositoryID: "repo:dedicated"}},
+			},
+			// Intentionally absent from GitOpsRepoProfiles -> must fail closed!
+		}
+		dMissing := Correlate([]TargetResource{target}, nil, evMissing)[0]
+		if dMissing.Outcome != OutcomeRejectedNegative || dMissing.Reason != string(RejectionReasonLookupTruncated) || len(dMissing.EdgeRows()) != 0 {
+			t.Fatalf("missing profile decision = %+v, want rejected_negative lookup_truncated", dMissing)
+		}
+
+		evTrunc := GraphEvidenceSnapshot{
+			GitOpsECRBridges: map[string][]GitOpsImageBridge{
+				target.OCIRepoUID: {
+					{OCIRepoUID: target.OCIRepoUID, AppUID: "app-1", RepositoryID: "repo:dedicated"},
+					{OCIRepoUID: target.OCIRepoUID, AppUID: "app-2", RepositoryID: "repo:noisy"},
+				},
+			},
+			GitOpsRepoProfiles: map[string]GitOpsRepoProfile{
+				"repo:dedicated": {RepositoryID: "repo:dedicated"},
+				"repo:noisy":     {RepositoryID: "repo:noisy", Truncated: true},
+			},
+		}
+		dTrunc := Correlate([]TargetResource{target}, nil, evTrunc)[0]
+		if dTrunc.Outcome != OutcomeRejectedNegative || dTrunc.Reason != string(RejectionReasonLookupTruncated) || len(dTrunc.EdgeRows()) != 0 {
+			t.Fatalf("truncated profile decision = %+v, want rejected_negative lookup_truncated", dTrunc)
 		}
 	})
 }

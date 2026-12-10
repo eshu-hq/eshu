@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sort"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -151,10 +152,9 @@ func (h Handler) Handle(
 	retractDuration := h.now().Sub(retractStart)
 
 	writeStart := h.now()
-	admittedEdges := 0
-	endpointMissing := 0
+	var writeResult DerivedOwnershipWriteResult
 	if len(edgeRows) > 0 {
-		admittedEdges, endpointMissing, err = h.EdgeWriter.WriteDerivedOwnershipEdges(
+		writeResult, err = h.EdgeWriter.WriteDerivedOwnershipEdges(
 			ctx, edgeRows, intent.ScopeID, intent.GenerationID, EvidenceSource,
 		)
 		if err != nil {
@@ -164,7 +164,7 @@ func (h Handler) Handle(
 	writeDuration := h.now().Sub(writeStart)
 
 	tally := tallyDecisions(decisions)
-	h.recordMetrics(ctx, decisions, admittedEdges, endpointMissing, deletedCount)
+	h.recordMetrics(ctx, decisions, writeResult, deletedCount)
 
 	slog.InfoContext(
 		ctx, "cloud resource ownership correlation completed",
@@ -173,11 +173,11 @@ func (h Handler) Handle(
 		log.Domain(string(intent.Domain)),
 		slog.Int("target_count", len(targets)),
 		slog.Int("admitted_decisions", tally.admitted),
-		slog.Int("admitted_edges", admittedEdges),
+		slog.Int("admitted_edges", writeResult.Admitted),
 		slog.Int("ambiguous_count", tally.ambiguous),
 		slog.Int("unresolved_count", tally.unresolved),
 		slog.Int("rejected_negative_count", tally.rejectedNegative),
-		slog.Int("endpoint_missing_count", endpointMissing),
+		slog.Int("endpoint_missing_count", writeResult.EndpointMissing),
 		slog.Int("retracted_edges", deletedCount),
 		slog.Bool("workflow_lookup_truncated", workflowTruncated),
 		slog.Int("input_invalid_count", inputInvalidCount),
@@ -195,15 +195,15 @@ func (h Handler) Handle(
 		EvidenceSummary: fmt.Sprintf(
 			"evaluated %d target(s): %d admitted edge(s), %d ambiguous, %d unresolved, %d rejected_negative, %d endpoint_missing, %d retracted, %d input_invalid quarantined",
 			len(targets),
-			admittedEdges,
+			writeResult.Admitted,
 			tally.ambiguous,
 			tally.unresolved,
 			tally.rejectedNegative,
-			endpointMissing,
+			writeResult.EndpointMissing,
 			deletedCount,
 			inputInvalidCount,
 		),
-		CanonicalWrites: admittedEdges,
+		CanonicalWrites: writeResult.Admitted,
 		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
@@ -216,25 +216,29 @@ func (h Handler) correlateTargets(
 	if len(targets) == 0 {
 		return nil, nil, false, nil
 	}
-	evidenceReq, registryHosts := BuildGraphEvidenceRequest(targets)
+	evidenceReq, registryHosts, ecrRepoKeys := BuildGraphEvidenceRequest(targets)
 
 	var (
 		workflowRecords   []pgownership.WorkflowImageRecord
 		workflowTruncated bool
 		err               error
 	)
-	if h.WorkflowLookup != nil && len(registryHosts) > 0 {
-		workflowRecords, workflowTruncated, err = h.WorkflowLookup.ListActiveWorkflowImageEvidence(ctx, registryHosts)
+	if h.WorkflowLookup != nil && len(registryHosts) > 0 && len(ecrRepoKeys) > 0 {
+		workflowRecords, workflowTruncated, err = h.WorkflowLookup.ListActiveWorkflowImageEvidence(
+			ctx, registryHosts, ecrRepoKeys,
+		)
 		if err != nil {
 			return nil, nil, false, fmt.Errorf("load workflow image evidence: %w", err)
 		}
 		if workflowTruncated {
 			slog.WarnContext(
-				ctx, "cloud resource ownership workflow image lookup truncated at safety cap",
+				ctx, "cloud resource ownership workflow image lookup truncated at safety cap; failing closed on workflow-backed admission",
 				log.ScopeID(intent.ScopeID),
 				log.GenerationID(intent.GenerationID),
 				slog.Int("loaded_rows", len(workflowRecords)),
 			)
+			// Fail closed: never pass a partial workflow slice into correlation.
+			workflowRecords = nil
 		}
 	}
 
@@ -244,6 +248,9 @@ func (h Handler) correlateTargets(
 		if err != nil {
 			return nil, nil, false, fmt.Errorf("load graph evidence for cloud resource ownership: %w", err)
 		}
+	}
+	if workflowTruncated {
+		evidence.Truncated.WorkflowLookup = true
 	}
 
 	decisions := Correlate(targets, workflowRecords, evidence)
@@ -295,8 +302,7 @@ func tallyDecisions(decisions []Decision) decisionTally {
 func (h Handler) recordMetrics(
 	ctx context.Context,
 	decisions []Decision,
-	admittedEdges int,
-	endpointMissing int,
+	writeResult DerivedOwnershipWriteResult,
 	deletedCount int,
 ) {
 	if h.Instruments == nil || h.Instruments.CloudResourceOwnershipLinks == nil {
@@ -314,33 +320,46 @@ func (h Handler) recordMetrics(
 		))
 	}
 
-	remainingAdmitted := admittedEdges
 	for _, d := range decisions {
 		add(d.Resource.ResourceType, OutcomeEvaluated, "none", 1)
 		switch d.Outcome {
-		case OutcomeAdmitted:
-			planned := len(d.EdgeRows())
-			written := min(planned, remainingAdmitted)
-			if written > 0 {
-				add(d.Resource.ResourceType, OutcomeAdmitted, string(d.MatchBasis), int64(written))
-				remainingAdmitted -= written
-			}
 		case OutcomeAmbiguous:
 			add(d.Resource.ResourceType, OutcomeAmbiguous, "none", 1)
 		case OutcomeUnresolved:
 			add(d.Resource.ResourceType, OutcomeUnresolved, "none", 1)
 		case OutcomeRejectedNegative:
 			add(d.Resource.ResourceType, OutcomeRejectedNegative, "none", 1)
-		case OutcomeEvaluated, OutcomeEndpointMissing, OutcomeRetracted:
-			// Pipeline-level outcomes are emitted outside the per-decision loop.
+		case OutcomeAdmitted, OutcomeEvaluated, OutcomeEndpointMissing, OutcomeRetracted:
+			// Written and endpoint_missing counts are emitted from exact
+			// EdgeWriter per-(resource_type, match_basis) results below.
 		}
 	}
-	if endpointMissing > 0 {
-		add("all", OutcomeEndpointMissing, "none", int64(endpointMissing))
+	for _, key := range sortedMetricKeys(writeResult.AdmittedByKey) {
+		add(key.ResourceType, OutcomeAdmitted, key.MatchBasis, int64(writeResult.AdmittedByKey[key]))
+	}
+	for _, key := range sortedMetricKeys(writeResult.MissingByKey) {
+		add(key.ResourceType, OutcomeEndpointMissing, key.MatchBasis, int64(writeResult.MissingByKey[key]))
 	}
 	if deletedCount > 0 {
 		add("all", OutcomeRetracted, "none", int64(deletedCount))
 	}
+}
+
+func sortedMetricKeys(m map[EdgeMetricKey]int) []EdgeMetricKey {
+	if len(m) == 0 {
+		return nil
+	}
+	keys := make([]EdgeMetricKey, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].ResourceType != keys[j].ResourceType {
+			return keys[i].ResourceType < keys[j].ResourceType
+		}
+		return keys[i].MatchBasis < keys[j].MatchBasis
+	})
+	return keys
 }
 
 type cloudResourceOwnershipNodesNotReadyError struct {

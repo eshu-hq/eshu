@@ -43,10 +43,14 @@ modified or weakened.
 4. **Shared GitOps control repo guard:** A `Repository` targeted by
    `DEPLOYS_FROM` from `>= 2` distinct `KubernetesGitOpsApplication`s deploying
    images from `>= 2` distinct private ECR repos or `>= 2` distinct
-   `BUILT_FROM` app repos (without owning a direct workflow build/push target
-   for the resource) is rejected as `rejected_negative` (`shared_gitops_repo`)
-   with zero edges.
-5. **Unconditional retract:** `Handle` retracts prior `DERIVED_OWNED_BY` edges
+   `BUILT_FROM` app repos is rejected as `rejected_negative`
+   (`shared_gitops_repo`) with zero edges. Missing or truncated per-repo
+   profiles fail closed (`lookup_truncated`) with zero edges.
+5. **Bounded lookup truncation guard:** Whenever workflow-image lookup or any
+   graph evidence leg exceeds its safety cap (`limit + 1`), correlation fails
+   closed (`rejected_negative` / `lookup_truncated`) with zero edges instead of
+   admitting partial winners.
+6. **Unconditional retract:** `Handle` retracts prior `DERIVED_OWNED_BY` edges
    for the scope unconditionally (even when zero targets remain in the new
    generation) before upserting surviving edges.
 

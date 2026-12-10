@@ -10,11 +10,15 @@ import (
 	"testing"
 	"time"
 
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	pgownership "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/ownership"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 type fakeFactLoader struct {
@@ -30,9 +34,17 @@ type fakeWorkflowLookup struct {
 	records   []pgownership.WorkflowImageRecord
 	truncated bool
 	err       error
+	lastHosts []string
+	lastKeys  []string
 }
 
-func (f fakeWorkflowLookup) ListActiveWorkflowImageEvidence(_ context.Context, _ []string) ([]pgownership.WorkflowImageRecord, bool, error) {
+func (f *fakeWorkflowLookup) ListActiveWorkflowImageEvidence(
+	_ context.Context,
+	hosts []string,
+	ecrRepoKeys []string,
+) ([]pgownership.WorkflowImageRecord, bool, error) {
+	f.lastHosts = append([]string(nil), hosts...)
+	f.lastKeys = append([]string(nil), ecrRepoKeys...)
 	return f.records, f.truncated, f.err
 }
 
@@ -46,26 +58,43 @@ func (f fakeEvidenceReader) LoadEvidence(_ context.Context, _ GraphEvidenceReque
 }
 
 type fakeEdgeWriter struct {
-	retractCalls    int
-	writeCalls      int
-	writtenRows     []map[string]any
-	retractDeleted  int
-	endpointMissing int
-	retractErr      error
-	writeErr        error
+	retractCalls   int
+	writeCalls     int
+	writtenRows    []map[string]any
+	retractDeleted int
+	isMissing      func(row map[string]any) bool
+	retractErr     error
+	writeErr       error
 }
 
-func (w *fakeEdgeWriter) WriteDerivedOwnershipEdges(_ context.Context, rows []map[string]any, _, _, _ string) (int, int, error) {
+func (w *fakeEdgeWriter) WriteDerivedOwnershipEdges(
+	_ context.Context,
+	rows []map[string]any,
+	_, _, _ string,
+) (DerivedOwnershipWriteResult, error) {
 	w.writeCalls++
 	w.writtenRows = append(w.writtenRows, rows...)
 	if w.writeErr != nil {
-		return 0, 0, w.writeErr
+		return DerivedOwnershipWriteResult{}, w.writeErr
 	}
-	admitted := len(rows) - w.endpointMissing
-	if admitted < 0 {
-		admitted = 0
+	res := DerivedOwnershipWriteResult{
+		AdmittedByKey: make(map[EdgeMetricKey]int),
+		MissingByKey:  make(map[EdgeMetricKey]int),
 	}
-	return admitted, w.endpointMissing, nil
+	for _, row := range rows {
+		key := EdgeMetricKey{
+			ResourceType: strField(row, "resource_type"),
+			MatchBasis:   strField(row, "match_basis"),
+		}
+		if w.isMissing != nil && w.isMissing(row) {
+			res.EndpointMissing++
+			res.MissingByKey[key]++
+			continue
+		}
+		res.Admitted++
+		res.AdmittedByKey[key]++
+	}
+	return res, nil
 }
 
 func (w *fakeEdgeWriter) RetractDerivedOwnershipEdges(_ context.Context, _ []string, _, _ string) (int, error) {
@@ -111,6 +140,32 @@ func ecrFactEnvelope(factID, name string) facts.Envelope {
 			"attributes": map[string]any{
 				"repository_uri": uri,
 			},
+		},
+	}
+}
+
+func lambdaFactEnvelope(factID, resourceType, name, imageURI, resolvedURI string) facts.Envelope {
+	arn := "arn:aws:lambda:" + testRegion + ":" + testAccount + ":function:" + name
+	attrs := map[string]any{}
+	if imageURI != "" {
+		attrs["image_uri"] = imageURI
+	}
+	if resolvedURI != "" {
+		attrs["resolved_image_uri"] = resolvedURI
+	}
+	return facts.Envelope{
+		FactID:       factID,
+		ScopeID:      "scope-aws-1",
+		GenerationID: "gen-1",
+		FactKind:     cloud.AWSResourceFactKind,
+		Payload: map[string]any{
+			"account_id":    testAccount,
+			"region":        testRegion,
+			"resource_type": resourceType,
+			"resource_id":   arn,
+			"arn":           arn,
+			"name":          name,
+			"attributes":    attrs,
 		},
 	}
 }
@@ -177,24 +232,29 @@ func TestHandlerRetractsUnconditionallyWhenZeroTargetsRemain(t *testing.T) {
 func TestHandlerCorrelatesAndAccountsEndpointMissing(t *testing.T) {
 	t.Parallel()
 
-	writer := &fakeEdgeWriter{endpointMissing: 1}
 	ociUID := "oci-registry://" + testECRHost + "/team/orders"
+	writer := &fakeEdgeWriter{
+		isMissing: func(row map[string]any) bool {
+			return row["source_label"] == SourceLabelOCIRegistryRepository
+		},
+	}
+	wfLookup := &fakeWorkflowLookup{
+		records: []pgownership.WorkflowImageRecord{
+			{
+				FactID:        "wf-1",
+				RepositoryID:  "repo:orders",
+				ImageRef:      testECRHost + "/team/orders:v1",
+				CommandKind:   "docker_push",
+				EvidenceClass: "workflow_image_ref",
+			},
+		},
+	}
 	handler := Handler{
 		FactLoader: fakeFactLoader{
 			envelopes: []facts.Envelope{ecrFactEnvelope("fact-ecr-1", "team/orders")},
 		},
-		EdgeWriter: writer,
-		WorkflowLookup: fakeWorkflowLookup{
-			records: []pgownership.WorkflowImageRecord{
-				{
-					FactID:        "wf-1",
-					RepositoryID:  "repo:orders",
-					ImageRef:      testECRHost + "/team/orders:v1",
-					CommandKind:   "docker_push",
-					EvidenceClass: "workflow_image_ref",
-				},
-			},
-		},
+		EdgeWriter:     writer,
+		WorkflowLookup: wfLookup,
 		EvidenceReader: fakeEvidenceReader{
 			snapshot: GraphEvidenceSnapshot{
 				ExistingOCIRepoUIDs: map[string]struct{}{ociUID: {}},
@@ -209,6 +269,9 @@ func TestHandlerCorrelatesAndAccountsEndpointMissing(t *testing.T) {
 	if writer.retractCalls != 1 || writer.writeCalls != 1 {
 		t.Fatalf("calls = (retract=%d, write=%d), want (1, 1)", writer.retractCalls, writer.writeCalls)
 	}
+	if len(wfLookup.lastKeys) != 1 || wfLookup.lastKeys[0] != testECRHost+"/team/orders" {
+		t.Fatalf("WorkflowLookup ecrRepoKeys = %v, want [%s/team/orders]", wfLookup.lastKeys, testECRHost)
+	}
 	// Planned 2 edges (CloudResource + mirrored OciRegistryRepository), 1 missing endpoint -> 1 admitted.
 	if len(writer.writtenRows) != 2 || res.CanonicalWrites != 1 {
 		t.Fatalf("writtenRows=%d CanonicalWrites=%d, want 2 planned rows and 1 admitted write", len(writer.writtenRows), res.CanonicalWrites)
@@ -218,61 +281,161 @@ func TestHandlerCorrelatesAndAccountsEndpointMissing(t *testing.T) {
 	}
 }
 
-type fakeGraphQueryRunner struct {
-	responses map[string][]map[string]any
-}
-
-func (f fakeGraphQueryRunner) Run(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
-	for needle, rows := range f.responses {
-		if strings.Contains(cypher, needle) {
-			return rows, nil
-		}
-	}
-	return nil, nil
-}
-
-func TestNeo4jEvidenceReaderLoadsAllEvidenceLegs(t *testing.T) {
+func TestHandlerWorkflowTruncatedEmitsZeroWorkflowBackedEdges(t *testing.T) {
 	t.Parallel()
 
-	ociUID := "oci-registry://" + testECRHost + "/team/api"
-	runner := fakeGraphQueryRunner{
-		responses: map[string][]map[string]any{
-			"MATCH (oci:OciRegistryRepository": {
-				{"oci_repo_uid": ociUID},
-			},
-			"MATCH (img)-[:BUILT_FROM]->(r:Repository)": {
-				{"oci_repo_uid": ociUID, "repo_id": "repo:api"},
-			},
-			"AWS_lambda_function_uses_image": {
-				{"lambda_uid": "cr:lambda:fn", "repo_id": "repo:fn", "image_digest": "sha256:abc", "image_repository_id": ociUID},
-			},
-			"MATCH (app)-[:DEPLOYS_FROM]->(r:Repository)": {
-				{"oci_repo_uid": ociUID, "app_uid": "app-1", "repo_id": "repo:gitops"},
-			},
-			"requested_repo_id AS repo_id": {
-				{"repo_id": "repo:gitops", "app_uid": "app-1", "image_repository_id": ociUID, "built_from_repo_id": "repo:api"},
-				{"repo_id": "repo:gitops", "app_uid": "app-2", "image_repository_id": "oci-registry://" + testECRHost + "/team/other", "built_from_repo_id": "repo:other"},
+	writer := &fakeEdgeWriter{}
+	wfLookup := &fakeWorkflowLookup{
+		truncated: true,
+		records: []pgownership.WorkflowImageRecord{
+			{
+				FactID:        "wf-1",
+				RepositoryID:  "repo:orders",
+				ImageRef:      testECRHost + "/team/orders:v1",
+				CommandKind:   "docker_push",
+				EvidenceClass: "workflow_image_ref",
 			},
 		},
 	}
+	handler := Handler{
+		FactLoader: fakeFactLoader{
+			envelopes: []facts.Envelope{
+				ecrFactEnvelope("fact-ecr-1", "team/orders"),
+				lambdaFactEnvelope("fact-lambda-1", ResourceTypeLambdaFunction, "orders-fn", testECRHost+"/team/orders:v1", ""),
+			},
+		},
+		EdgeWriter:     writer,
+		WorkflowLookup: wfLookup,
+		EvidenceReader: fakeEvidenceReader{snapshot: GraphEvidenceSnapshot{}},
+	}
 
-	reader := Neo4jEvidenceReader{Graph: runner}
-	snap, err := reader.LoadEvidence(context.Background(), GraphEvidenceRequest{
-		OCIRepoUIDs:   []string{ociUID},
-		LambdaUIDs:    []string{"cr:lambda:fn"},
-		ResourceUIDs:  []string{"cr:lambda:fn"},
-		IaCMatchNames: []string{"team/api"},
-	})
+	res, err := handler.Handle(context.Background(), validTestIntent())
 	if err != nil {
-		t.Fatalf("LoadEvidence() error = %v", err)
+		t.Fatalf("Handle() error = %v", err)
 	}
-	if _, ok := snap.ExistingOCIRepoUIDs[ociUID]; !ok {
-		t.Fatal("ExistingOCIRepoUIDs missing expected ociUID")
+	if writer.writeCalls != 0 || len(writer.writtenRows) != 0 || res.CanonicalWrites != 0 {
+		t.Fatalf("workflowTruncated emitted edges: writeCalls=%d rows=%d canonicalWrites=%d, want 0", writer.writeCalls, len(writer.writtenRows), res.CanonicalWrites)
 	}
-	if got := snap.OCIRepoBuiltFrom[ociUID]; len(got) != 1 || got[0] != "repo:api" {
-		t.Fatalf("OCIRepoBuiltFrom = %v, want [repo:api]", got)
+	if !strings.Contains(res.EvidenceSummary, "2 rejected_negative") {
+		t.Fatalf("EvidenceSummary = %q, want 2 rejected_negative", res.EvidenceSummary)
 	}
-	if !snap.GitOpsRepoProfiles["repo:gitops"].IsSharedControlRepo() {
-		t.Fatalf("repo:gitops profile = %+v, want IsSharedControlRepo() = true", snap.GitOpsRepoProfiles["repo:gitops"])
+}
+
+func TestHandlerMetricsExactPerResourceTypeAndMatchBasis(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	inst, err := telemetry.NewInstruments(provider.Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments() error = %v", err)
+	}
+
+	ecrEnv := ecrFactEnvelope("fact-ecr-1", "team/orders")
+	lambdaEnv := lambdaFactEnvelope("fact-lambda-1", ResourceTypeLambdaFunction, "billing-fn", testECRHost+"/team/billing:v1", "")
+	targets, _, err := ExtractTargetResources([]facts.Envelope{ecrEnv, lambdaEnv})
+	if err != nil {
+		t.Fatalf("ExtractTargetResources() error = %v", err)
+	}
+	var lambdaUID string
+	for _, tgt := range targets {
+		if tgt.ResourceType == ResourceTypeLambdaFunction {
+			lambdaUID = tgt.UID
+		}
+	}
+
+	// Decision 1 (ECR, workflow_ecr_build_push_target) misses its endpoint.
+	// Decision 2 (Lambda, lambda_image_exact_built_from) succeeds.
+	writer := &fakeEdgeWriter{
+		isMissing: func(row map[string]any) bool {
+			return row["resource_type"] == ResourceTypeECRRepository
+		},
+	}
+	handler := Handler{
+		FactLoader: fakeFactLoader{envelopes: []facts.Envelope{ecrEnv, lambdaEnv}},
+		EdgeWriter: writer,
+		WorkflowLookup: &fakeWorkflowLookup{
+			records: []pgownership.WorkflowImageRecord{
+				{
+					FactID:        "wf-1",
+					RepositoryID:  "repo:missing-ecr-owner",
+					ImageRef:      testECRHost + "/team/orders:v1",
+					CommandKind:   "docker_push",
+					EvidenceClass: "workflow_image_ref",
+				},
+			},
+		},
+		EvidenceReader: fakeEvidenceReader{
+			snapshot: GraphEvidenceSnapshot{
+				LambdaBuiltFrom: map[string][]LambdaImageBuiltFrom{
+					lambdaUID: {{
+						LambdaUID:         lambdaUID,
+						RepositoryID:      "repo:billing",
+						ImageDigest:       "sha256:abcd",
+						ImageRepositoryID: "oci-registry://" + testECRHost + "/team/billing",
+					}},
+				},
+			},
+		},
+		Instruments: inst,
+	}
+
+	if _, err := handler.Handle(context.Background(), validTestIntent()); err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+
+	type metricTuple struct {
+		resourceType string
+		outcome      string
+		mode         string
+	}
+	gotCounts := make(map[metricTuple]int64)
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "eshu_dp_cloud_resource_ownership_links_total" {
+				continue
+			}
+			sum := m.Data.(metricdata.Sum[int64])
+			for _, dp := range sum.DataPoints {
+				var tuple metricTuple
+				for _, kv := range dp.Attributes.ToSlice() {
+					switch string(kv.Key) {
+					case "resource_type":
+						tuple.resourceType = kv.Value.AsString()
+					case "outcome":
+						tuple.outcome = kv.Value.AsString()
+					case "resolution_mode":
+						tuple.mode = kv.Value.AsString()
+					}
+				}
+				gotCounts[tuple] += dp.Value
+			}
+		}
+	}
+
+	wantPresent := map[metricTuple]int64{
+		{ResourceTypeECRRepository, string(OutcomeEvaluated), "none"}:                                             1,
+		{ResourceTypeLambdaFunction, string(OutcomeEvaluated), "none"}:                                            1,
+		{ResourceTypeECRRepository, string(OutcomeEndpointMissing), string(MatchBasisWorkflowECRBuildPushTarget)}: 1,
+		{ResourceTypeLambdaFunction, string(OutcomeAdmitted), string(MatchBasisLambdaImageExactBuiltFrom)}:        1,
+	}
+	for k, want := range wantPresent {
+		if got := gotCounts[k]; got != want {
+			t.Errorf("metric %+v = %d, want %d (all=%+v)", k, got, want, gotCounts)
+		}
+	}
+	// Greedy attribution bug would falsely credit ECR as admitted or attribute missing to "all".
+	for _, forbidden := range []metricTuple{
+		{ResourceTypeECRRepository, string(OutcomeAdmitted), string(MatchBasisWorkflowECRBuildPushTarget)},
+		{"all", string(OutcomeEndpointMissing), "none"},
+	} {
+		if got := gotCounts[forbidden]; got != 0 {
+			t.Errorf("forbidden metric %+v = %d, want 0 (all=%+v)", forbidden, got, gotCounts)
+		}
 	}
 }

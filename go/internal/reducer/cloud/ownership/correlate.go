@@ -20,13 +20,16 @@ var allowedWorkflowCommandKinds = map[string]struct{}{
 // Correlate evaluates all extracted ECR and Lambda targets deterministically
 // against bounded workflow-image evidence and graph evidence, enforcing all
 // tier precedence rules, cross-tier consistency checks, ambiguity fail-closed
-// guards, and negative guards.
+// guards, truncation fail-closed guards, and negative guards.
 func Correlate(
 	targets []TargetResource,
 	workflowRecords []pgownership.WorkflowImageRecord,
 	evidence GraphEvidenceSnapshot,
 ) []Decision {
-	workflowByECRKey := indexWorkflowByPrivateECRKey(workflowRecords)
+	var workflowByECRKey map[string][]string
+	if !evidence.Truncated.WorkflowLookup {
+		workflowByECRKey = indexWorkflowByPrivateECRKey(workflowRecords)
+	}
 	decisions := make([]Decision, 0, len(targets))
 	for _, target := range targets {
 		switch target.ResourceType {
@@ -83,122 +86,49 @@ func correlateECR(
 	workflowByECRKey map[string][]string,
 	evidence GraphEvidenceSnapshot,
 ) Decision {
+	if evidence.Truncated.WorkflowLookup || evidence.Truncated.OCIRepoBuiltFrom {
+		return truncatedDecision(target)
+	}
+
 	tier1Repos := workflowByECRKey[target.ECRRepoKey]
 	tier2Repos := uniqueSortedStrings(evidence.OCIRepoBuiltFrom[target.OCIRepoUID])
-
-	// Cross-tier consistency check on Tiers 1 & 2.
-	if len(tier1Repos) > 0 && len(tier2Repos) > 0 {
-		if len(tier1Repos) > 1 || len(tier2Repos) > 1 || tier1Repos[0] != tier2Repos[0] {
-			return Decision{
-				Resource: target,
-				Outcome:  OutcomeAmbiguous,
-				Reason:   "cross_tier_conflict",
-			}
-		}
-		return finalizeECRAdmission(target, evidence, Decision{
-			Resource:     target,
-			Outcome:      OutcomeAdmitted,
-			MatchBasis:   MatchBasisWorkflowECRBuildPushTarget,
-			MatchKey:     target.ECRRepoKey,
-			Confidence:   MatchBasisWorkflowECRBuildPushTarget.Confidence(),
-			RepositoryID: tier1Repos[0],
-			EvidenceKinds: []string{
-				string(MatchBasisOCIRepoExactBuiltFrom),
-				string(MatchBasisWorkflowECRBuildPushTarget),
-			},
-		})
-	}
-
-	// Tier 1 alone: workflow_ecr_build_push_target (0.85).
-	if len(tier1Repos) > 0 {
-		if len(tier1Repos) > 1 {
-			return Decision{
-				Resource: target,
-				Outcome:  OutcomeAmbiguous,
-				Reason:   "tier1_multiple_workflow_repos",
-			}
+	if repoID, kinds, reason, conflict, resolved := resolveECRTiersOneAndTwo(tier1Repos, tier2Repos); conflict {
+		return Decision{Resource: target, Outcome: OutcomeAmbiguous, Reason: reason}
+	} else if resolved {
+		basis := MatchBasisOCIRepoExactBuiltFrom
+		matchKey := target.OCIRepoUID
+		if len(tier1Repos) > 0 {
+			basis = MatchBasisWorkflowECRBuildPushTarget
+			matchKey = target.ECRRepoKey
 		}
 		return finalizeECRAdmission(target, evidence, Decision{
 			Resource:      target,
 			Outcome:       OutcomeAdmitted,
-			MatchBasis:    MatchBasisWorkflowECRBuildPushTarget,
-			MatchKey:      target.ECRRepoKey,
-			Confidence:    MatchBasisWorkflowECRBuildPushTarget.Confidence(),
-			RepositoryID:  tier1Repos[0],
-			EvidenceKinds: []string{string(MatchBasisWorkflowECRBuildPushTarget)},
-		})
-	}
-
-	// Tier 2 alone: oci_repo_exact_built_from (0.85).
-	if len(tier2Repos) > 0 {
-		if len(tier2Repos) > 1 {
-			return Decision{
-				Resource: target,
-				Outcome:  OutcomeAmbiguous,
-				Reason:   "tier2_multiple_built_from_repos",
-			}
-		}
-		return finalizeECRAdmission(target, evidence, Decision{
-			Resource:      target,
-			Outcome:       OutcomeAdmitted,
-			MatchBasis:    MatchBasisOCIRepoExactBuiltFrom,
-			MatchKey:      target.OCIRepoUID,
-			Confidence:    MatchBasisOCIRepoExactBuiltFrom.Confidence(),
-			RepositoryID:  tier2Repos[0],
-			EvidenceKinds: []string{string(MatchBasisOCIRepoExactBuiltFrom)},
+			MatchBasis:    basis,
+			MatchKey:      matchKey,
+			Confidence:    basis.Confidence(),
+			RepositoryID:  repoID,
+			EvidenceKinds: kinds,
 		})
 	}
 
 	// Tier 3: iac_resource_declaration_exact (0.75).
-	tier3Repos, tier3MatchKey := collectIaCRepos(target, evidence)
-	if len(tier3Repos) > 0 {
-		if len(tier3Repos) > 1 {
-			return Decision{
-				Resource: target,
-				Outcome:  OutcomeAmbiguous,
-				Reason:   "tier3_multiple_iac_repos",
-			}
-		}
-		return finalizeECRAdmission(target, evidence, Decision{
-			Resource:      target,
-			Outcome:       OutcomeAdmitted,
-			MatchBasis:    MatchBasisIaCResourceDeclarationExact,
-			MatchKey:      tier3MatchKey,
-			Confidence:    MatchBasisIaCResourceDeclarationExact.Confidence(),
-			RepositoryID:  tier3Repos[0],
-			EvidenceKinds: []string{string(MatchBasisIaCResourceDeclarationExact)},
-		})
+	if d, decided := evaluateTier3IaC(target, evidence); decided {
+		return finalizeECRIfAdmitted(target, evidence, d)
 	}
 
 	// Tier 4: gitops_workload_image_bridge (0.70), fenced by shared GitOps guard.
-	tier4Candidates := collectECRGitOpsAndWorkloadRepos(target, evidence)
-	if len(tier4Candidates) > 0 {
-		nonShared, rejectedShared := filterSharedControlRepos(tier4Candidates, tier1Repos, evidence)
-		if len(nonShared) == 0 && rejectedShared > 0 {
-			return Decision{
-				Resource: target,
-				Outcome:  OutcomeRejectedNegative,
-				Reason:   string(RejectionReasonSharedGitOpsRepo),
-			}
-		}
-		if len(nonShared) > 1 {
-			return Decision{
-				Resource: target,
-				Outcome:  OutcomeAmbiguous,
-				Reason:   "tier4_multiple_gitops_repos",
-			}
-		}
-		if len(nonShared) == 1 {
-			return finalizeECRAdmission(target, evidence, Decision{
-				Resource:      target,
-				Outcome:       OutcomeAdmitted,
-				MatchBasis:    MatchBasisGitOpsWorkloadImageBridge,
-				MatchKey:      firstNonEmpty(target.ECRRepoKey, target.ARN, target.UID),
-				Confidence:    MatchBasisGitOpsWorkloadImageBridge.Confidence(),
-				RepositoryID:  nonShared[0],
-				EvidenceKinds: []string{string(MatchBasisGitOpsWorkloadImageBridge)},
-			})
-		}
+	if evidence.Truncated.GitOpsECRBridges || evidence.Truncated.WorkloadUses {
+		return truncatedDecision(target)
+	}
+	if d, decided := evaluateTier4Candidates(
+		target,
+		collectECRGitOpsAndWorkloadRepos(target, evidence),
+		evidence,
+		"tier4_multiple_gitops_repos",
+		firstNonEmpty(target.ECRRepoKey, target.ARN, target.UID),
+	); decided {
+		return finalizeECRIfAdmitted(target, evidence, d)
 	}
 
 	return Decision{
@@ -206,6 +136,13 @@ func correlateECR(
 		Outcome:  OutcomeUnresolved,
 		Reason:   "no_evidence",
 	}
+}
+
+func finalizeECRIfAdmitted(target TargetResource, evidence GraphEvidenceSnapshot, d Decision) Decision {
+	if d.Outcome == OutcomeAdmitted {
+		return finalizeECRAdmission(target, evidence, d)
+	}
+	return d
 }
 
 func finalizeECRAdmission(target TargetResource, evidence GraphEvidenceSnapshot, d Decision) Decision {
@@ -231,7 +168,10 @@ func correlateLambda(
 		}
 	}
 
-	// Check graph AWS_lambda_function_uses_image -> ContainerImage -> BUILT_FROM links.
+	// Tier 1: lambda_image_exact_built_from (0.90).
+	if evidence.Truncated.LambdaBuiltFrom {
+		return truncatedDecision(target)
+	}
 	lambdaLinks := evidence.LambdaBuiltFrom[target.UID]
 	tier1RepoSet := make(map[string]struct{}, len(lambdaLinks))
 	tier1MatchKey := ""
@@ -254,7 +194,6 @@ func correlateLambda(
 		}
 	}
 
-	// Tier 1: lambda_image_exact_built_from (0.90).
 	tier1Repos := sortedMapKeys(tier1RepoSet)
 	if len(tier1Repos) > 0 {
 		if len(tier1Repos) > 1 {
@@ -276,15 +215,16 @@ func correlateLambda(
 	}
 
 	// Tier 2: lambda_ecr_image_repo_owner (0.80) via private ECR Tiers 1-2.
-	var directWorkflowOwners []string
 	if target.ParsedLambdaECR != nil {
+		if evidence.Truncated.WorkflowLookup || evidence.Truncated.OCIRepoBuiltFrom {
+			return truncatedDecision(target)
+		}
 		ecrKey := target.ParsedLambdaECR.CanonicalRepoKey()
 		ociUID := target.ParsedLambdaECR.OCIRepoUID()
 		wfRepos := workflowByECRKey[ecrKey]
-		directWorkflowOwners = wfRepos
 		ociBuiltFrom := uniqueSortedStrings(evidence.OCIRepoBuiltFrom[ociUID])
 
-		repoID, subKinds, conflict, resolved := resolveECRTiersOneAndTwo(wfRepos, ociBuiltFrom)
+		repoID, subKinds, _, conflict, resolved := resolveECRTiersOneAndTwo(wfRepos, ociBuiltFrom)
 		if conflict {
 			return Decision{
 				Resource: target,
@@ -307,55 +247,22 @@ func correlateLambda(
 	}
 
 	// Tier 3: iac_resource_declaration_exact (0.75).
-	tier3Repos, tier3MatchKey := collectIaCRepos(target, evidence)
-	if len(tier3Repos) > 0 {
-		if len(tier3Repos) > 1 {
-			return Decision{
-				Resource: target,
-				Outcome:  OutcomeAmbiguous,
-				Reason:   "tier3_multiple_iac_repos",
-			}
-		}
-		return Decision{
-			Resource:      target,
-			Outcome:       OutcomeAdmitted,
-			MatchBasis:    MatchBasisIaCResourceDeclarationExact,
-			MatchKey:      tier3MatchKey,
-			Confidence:    MatchBasisIaCResourceDeclarationExact.Confidence(),
-			RepositoryID:  tier3Repos[0],
-			EvidenceKinds: []string{string(MatchBasisIaCResourceDeclarationExact)},
-		}
+	if d, decided := evaluateTier3IaC(target, evidence); decided {
+		return d
 	}
 
 	// Tier 4: gitops_workload_image_bridge (0.70) via WorkloadInstance-[:USES]->CloudResource.
-	tier4Candidates := uniqueSortedStrings(evidence.WorkloadUsesByResourceUID[target.UID])
-	if len(tier4Candidates) > 0 {
-		nonShared, rejectedShared := filterSharedControlRepos(tier4Candidates, directWorkflowOwners, evidence)
-		if len(nonShared) == 0 && rejectedShared > 0 {
-			return Decision{
-				Resource: target,
-				Outcome:  OutcomeRejectedNegative,
-				Reason:   string(RejectionReasonSharedGitOpsRepo),
-			}
-		}
-		if len(nonShared) > 1 {
-			return Decision{
-				Resource: target,
-				Outcome:  OutcomeAmbiguous,
-				Reason:   "tier4_multiple_workload_repos",
-			}
-		}
-		if len(nonShared) == 1 {
-			return Decision{
-				Resource:      target,
-				Outcome:       OutcomeAdmitted,
-				MatchBasis:    MatchBasisGitOpsWorkloadImageBridge,
-				MatchKey:      firstNonEmpty(target.ARN, target.Name, target.UID),
-				Confidence:    MatchBasisGitOpsWorkloadImageBridge.Confidence(),
-				RepositoryID:  nonShared[0],
-				EvidenceKinds: []string{string(MatchBasisGitOpsWorkloadImageBridge)},
-			}
-		}
+	if evidence.Truncated.WorkloadUses {
+		return truncatedDecision(target)
+	}
+	if d, decided := evaluateTier4Candidates(
+		target,
+		uniqueSortedStrings(evidence.WorkloadUsesByResourceUID[target.UID]),
+		evidence,
+		"tier4_multiple_workload_repos",
+		firstNonEmpty(target.ARN, target.Name, target.UID),
+	); decided {
+		return d
 	}
 
 	return Decision{
@@ -365,29 +272,105 @@ func correlateLambda(
 	}
 }
 
-func resolveECRTiersOneAndTwo(tier1Repos, tier2Repos []string) (repoID string, kinds []string, ambiguous bool, resolved bool) {
+func truncatedDecision(target TargetResource) Decision {
+	return Decision{
+		Resource: target,
+		Outcome:  OutcomeRejectedNegative,
+		Reason:   string(RejectionReasonLookupTruncated),
+	}
+}
+
+func evaluateTier3IaC(target TargetResource, evidence GraphEvidenceSnapshot) (Decision, bool) {
+	if evidence.Truncated.IaCStateMatched || evidence.Truncated.IaCByMatchName {
+		return truncatedDecision(target), true
+	}
+	tier3Repos, tier3MatchKey := collectIaCRepos(target, evidence)
+	if len(tier3Repos) == 0 {
+		return Decision{}, false
+	}
+	if len(tier3Repos) > 1 {
+		return Decision{
+			Resource: target,
+			Outcome:  OutcomeAmbiguous,
+			Reason:   "tier3_multiple_iac_repos",
+		}, true
+	}
+	return Decision{
+		Resource:      target,
+		Outcome:       OutcomeAdmitted,
+		MatchBasis:    MatchBasisIaCResourceDeclarationExact,
+		MatchKey:      tier3MatchKey,
+		Confidence:    MatchBasisIaCResourceDeclarationExact.Confidence(),
+		RepositoryID:  tier3Repos[0],
+		EvidenceKinds: []string{string(MatchBasisIaCResourceDeclarationExact)},
+	}, true
+}
+
+func evaluateTier4Candidates(
+	target TargetResource,
+	candidates []string,
+	evidence GraphEvidenceSnapshot,
+	ambiguousReason string,
+	matchKey string,
+) (Decision, bool) {
+	if len(candidates) == 0 {
+		return Decision{}, false
+	}
+	nonShared, rejectedShared, truncatedOrMissing := filterSharedControlRepos(candidates, evidence)
+	if truncatedOrMissing > 0 {
+		return truncatedDecision(target), true
+	}
+	if len(nonShared) == 0 && rejectedShared > 0 {
+		return Decision{
+			Resource: target,
+			Outcome:  OutcomeRejectedNegative,
+			Reason:   string(RejectionReasonSharedGitOpsRepo),
+		}, true
+	}
+	if len(nonShared) > 1 {
+		return Decision{
+			Resource: target,
+			Outcome:  OutcomeAmbiguous,
+			Reason:   ambiguousReason,
+		}, true
+	}
+	if len(nonShared) == 1 {
+		return Decision{
+			Resource:      target,
+			Outcome:       OutcomeAdmitted,
+			MatchBasis:    MatchBasisGitOpsWorkloadImageBridge,
+			MatchKey:      matchKey,
+			Confidence:    MatchBasisGitOpsWorkloadImageBridge.Confidence(),
+			RepositoryID:  nonShared[0],
+			EvidenceKinds: []string{string(MatchBasisGitOpsWorkloadImageBridge)},
+		}, true
+	}
+	return Decision{}, false
+}
+
+func resolveECRTiersOneAndTwo(tier1Repos, tier2Repos []string) (repoID string, kinds []string, conflictReason string, ambiguous bool, resolved bool) {
 	if len(tier1Repos) > 0 && len(tier2Repos) > 0 {
 		if len(tier1Repos) > 1 || len(tier2Repos) > 1 || tier1Repos[0] != tier2Repos[0] {
-			return "", nil, true, false
+			return "", nil, "cross_tier_conflict", true, false
 		}
 		return tier1Repos[0], []string{
 			string(MatchBasisOCIRepoExactBuiltFrom),
 			string(MatchBasisWorkflowECRBuildPushTarget),
-		}, false, true
+		}, "", false, true
 	}
 	if len(tier1Repos) > 0 {
 		if len(tier1Repos) > 1 {
-			return "", nil, true, false
+			return "", nil, "tier1_multiple_workflow_repos", true, false
 		}
-		return tier1Repos[0], []string{string(MatchBasisWorkflowECRBuildPushTarget)}, false, true
+		return tier1Repos[0], []string{string(MatchBasisWorkflowECRBuildPushTarget)}, "", false, true
 	}
 	if len(tier2Repos) > 0 {
 		if len(tier2Repos) > 1 {
-			return "", nil, true, false
+			return "", nil, "tier2_multiple_built_from_repos", true, false
 		}
-		return tier2Repos[0], []string{string(MatchBasisOCIRepoExactBuiltFrom)}, false, true
+		return tier2Repos[0], []string{string(MatchBasisOCIRepoExactBuiltFrom)}, "", false, true
 	}
-	return "", nil, false, false
+	return "", nil, "", false, false
 }
 
 func collectIaCRepos(target TargetResource, evidence GraphEvidenceSnapshot) ([]string, string) {
@@ -407,14 +390,17 @@ func collectIaCRepos(target TargetResource, evidence GraphEvidenceSnapshot) ([]s
 		}
 	}
 	addDecl(evidence.IaCByResourceUID[target.UID])
-	if target.ARN != "" {
-		addDecl(evidence.IaCByMatchName[target.ARN])
-	}
 	if target.Name != "" {
-		addDecl(evidence.IaCByMatchName[target.Name])
+		addDecl(evidence.IaCByMatchName[IaCMatchKey{
+			ResourceType: target.ResourceType,
+			MatchName:    target.Name,
+		}])
 	}
-	if target.ECRRepoName != "" && target.ECRRepoName != target.Name {
-		addDecl(evidence.IaCByMatchName[target.ECRRepoName])
+	if target.ResourceType == ResourceTypeECRRepository && target.ECRRepoName != "" && target.ECRRepoName != target.Name {
+		addDecl(evidence.IaCByMatchName[IaCMatchKey{
+			ResourceType: target.ResourceType,
+			MatchName:    target.ECRRepoName,
+		}])
 	}
 	return sortedMapKeys(repoSet), matchKey
 }
@@ -436,26 +422,22 @@ func collectECRGitOpsAndWorkloadRepos(target TargetResource, evidence GraphEvide
 
 func filterSharedControlRepos(
 	candidates []string,
-	directWorkflowOwners []string,
 	evidence GraphEvidenceSnapshot,
-) (nonShared []string, rejectedShared int) {
-	directSet := make(map[string]struct{}, len(directWorkflowOwners))
-	for _, r := range directWorkflowOwners {
-		directSet[r] = struct{}{}
-	}
+) (nonShared []string, rejectedShared int, truncatedOrMissing int) {
 	for _, repoID := range candidates {
-		if _, ownsDirect := directSet[repoID]; ownsDirect {
-			nonShared = append(nonShared, repoID)
+		profile, ok := evidence.GitOpsRepoProfiles[repoID]
+		if !ok || profile.Truncated {
+			truncatedOrMissing++
 			continue
 		}
-		if profile, ok := evidence.GitOpsRepoProfiles[repoID]; ok && profile.IsSharedControlRepo() {
+		if profile.IsSharedControlRepo() {
 			rejectedShared++
 			continue
 		}
 		nonShared = append(nonShared, repoID)
 	}
 	sort.Strings(nonShared)
-	return nonShared, rejectedShared
+	return nonShared, rejectedShared, truncatedOrMissing
 }
 
 func sortedMapKeys(m map[string]struct{}) []string {

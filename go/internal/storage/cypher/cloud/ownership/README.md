@@ -26,8 +26,9 @@ issue #12462).
   (`CloudResource.uid`, `OciRegistryRepository.uid`, `Repository.id`).
 - **Pre-write endpoint existence check:** When a `PostureExistenceReader` is
   wired, `WriteDerivedOwnershipEdges` runs bounded `UNWIND` probes before
-  upserting so rows targeting missing endpoints are counted in
-  `endpointMissing` instead of inflating `admitted`.
+  upserting and returns exact per-`(resource_type, match_basis)` counts in
+  `DerivedOwnershipWriteResult` (`AdmittedByKey` / `MissingByKey`) so rows
+  targeting missing endpoints never inflate `admitted`.
 - **Sequential autocommit retract:** `RetractDerivedOwnershipEdges` runs both
   `CloudResource` and `OciRegistryRepository` delete statements sequentially
   via `executor.Execute` (never `ExecuteGroup`) and reports the deleted edge

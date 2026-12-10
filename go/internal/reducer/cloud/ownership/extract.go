@@ -351,46 +351,52 @@ func populateLambdaTarget(target *TargetResource, res awsv1.Resource) error {
 }
 
 // BuildGraphEvidenceRequest builds the deduplicated, sorted bounded lookup
-// request for all extracted ECR and Lambda targets.
-func BuildGraphEvidenceRequest(targets []TargetResource) (GraphEvidenceRequest, []string) {
+// request plus private ECR registry hosts and canonical ECR repository keys
+// for all extracted ECR and Lambda targets.
+func BuildGraphEvidenceRequest(targets []TargetResource) (GraphEvidenceRequest, []string, []string) {
 	var (
-		ociUIDs      []string
-		lambdaUIDs   []string
-		resourceUIDs []string
-		iacNames     []string
-		hosts        []string
+		ociUIDs        []string
+		lambdaUIDs     []string
+		resourceUIDs   []string
+		ecrIaCNames    []string
+		lambdaIaCNames []string
+		hosts          []string
+		ecrRepoKeys    []string
 	)
 	var req GraphEvidenceRequest
 	for _, t := range targets {
 		resourceUIDs = append(resourceUIDs, t.UID)
-		if req.ExpectedAccountID == "" && t.AccountID != "" {
-			req.ExpectedAccountID = t.AccountID
-		}
-		if req.ExpectedRegion == "" && t.Region != "" {
-			req.ExpectedRegion = t.Region
-		}
-		if t.RegistryHost != "" {
-			hosts = append(hosts, t.RegistryHost)
-		}
-		if t.ARN != "" {
-			iacNames = append(iacNames, t.ARN)
-		}
-		if t.Name != "" {
-			iacNames = append(iacNames, t.Name)
-		}
 		switch t.ResourceType {
 		case ResourceTypeECRRepository:
 			if t.OCIRepoUID != "" {
 				ociUIDs = append(ociUIDs, t.OCIRepoUID)
 			}
+			if t.ECRRepoKey != "" {
+				ecrRepoKeys = append(ecrRepoKeys, t.ECRRepoKey)
+				if t.RegistryHost != "" {
+					hosts = append(hosts, t.RegistryHost)
+				}
+			}
+			if t.Name != "" {
+				ecrIaCNames = append(ecrIaCNames, t.Name)
+			}
 			if t.ECRRepoName != "" {
-				iacNames = append(iacNames, t.ECRRepoName)
+				ecrIaCNames = append(ecrIaCNames, t.ECRRepoName)
 			}
 		case ResourceTypeLambdaFunction:
 			lambdaUIDs = append(lambdaUIDs, t.UID)
+			if t.Name != "" {
+				lambdaIaCNames = append(lambdaIaCNames, t.Name)
+			}
 			if t.ParsedLambdaECR != nil && !t.ImageRejected {
 				if uid := t.ParsedLambdaECR.OCIRepoUID(); uid != "" {
 					ociUIDs = append(ociUIDs, uid)
+				}
+				if key := t.ParsedLambdaECR.CanonicalRepoKey(); key != "" {
+					ecrRepoKeys = append(ecrRepoKeys, key)
+					if t.ParsedLambdaECR.RegistryHost != "" {
+						hosts = append(hosts, t.ParsedLambdaECR.RegistryHost)
+					}
 				}
 			}
 		}
@@ -399,8 +405,9 @@ func BuildGraphEvidenceRequest(targets []TargetResource) (GraphEvidenceRequest, 
 	req.OCIRepoUIDs = uniqueSortedStrings(ociUIDs)
 	req.LambdaUIDs = uniqueSortedStrings(lambdaUIDs)
 	req.ResourceUIDs = uniqueSortedStrings(resourceUIDs)
-	req.IaCMatchNames = uniqueSortedStrings(iacNames)
-	return req, uniqueSortedStrings(hosts)
+	req.ECRIaCMatchNames = uniqueSortedStrings(ecrIaCNames)
+	req.LambdaIaCMatchNames = uniqueSortedStrings(lambdaIaCNames)
+	return req, uniqueSortedStrings(hosts), uniqueSortedStrings(ecrRepoKeys)
 }
 
 func uniqueSortedStrings(values []string) []string {

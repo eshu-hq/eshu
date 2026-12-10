@@ -14,7 +14,8 @@ facts matching private ECR registry hosts for
   `ci.workflow_image_evidence` facts, `evidence_class = 'workflow_image_ref'`,
   `command_kind IN ('docker_build', 'docker_buildx', 'docker_push', 'docker_tag')`,
   and registry host matching the requested `<account_id>.dkr.ecr.<region>.amazonaws.com`
-  hosts.
+  hosts (further narrowed to canonical `<host>/<repository_path>` ECR keys when
+  target keys are supplied).
 - Strictly bounded by `LIMIT` (`DefaultMaxWorkflowImageRows = 10_000`) fetching
   `limit + 1` rows to report `truncated = true` explicitly rather than scanning
   unboundedly.

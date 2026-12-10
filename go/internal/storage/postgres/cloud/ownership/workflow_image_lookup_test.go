@@ -71,6 +71,7 @@ func TestWorkflowImageStoreBoundedQueryAndTruncation(t *testing.T) {
 	records, truncated, err := store.ListActiveWorkflowImageEvidence(
 		context.Background(),
 		[]string{" 123456789012.DKR.ECR.US-EAST-1.AMAZONAWS.COM ", "123456789012.dkr.ecr.us-east-1.amazonaws.com"},
+		[]string{"123456789012.DKR.ECR.US-EAST-1.AMAZONAWS.COM/team/api/", "123456789012.dkr.ecr.us-east-1.amazonaws.com/team/worker"},
 	)
 	if err != nil {
 		t.Fatalf("ListActiveWorkflowImageEvidence() error = %v", err)
@@ -95,13 +96,15 @@ func TestWorkflowImageStoreBoundedQueryAndTruncation(t *testing.T) {
 		"fact.is_tombstone = FALSE",
 		"'workflow_image_ref'",
 		"'docker_build', 'docker_buildx', 'docker_push', 'docker_tag'",
-		"LIMIT $2",
+		"cardinality($2::text[]) = 0",
+		"= ANY($2::text[])",
+		"LIMIT $3",
 	} {
 		if !strings.Contains(sqlText, want) {
 			t.Fatalf("SQL missing %q:\n%s", want, sqlText)
 		}
 	}
-	if got, want := q.args[0][1], 3; got != want {
+	if got, want := q.args[0][2], 3; got != want {
 		t.Fatalf("LIMIT arg = %v, want maxRows+1 = %d", got, want)
 	}
 }
@@ -111,7 +114,7 @@ func TestWorkflowImageStoreEmptyHostsSkipsQuery(t *testing.T) {
 
 	q := &recordingQueryer{rows: &stubRows{}}
 	store := NewWorkflowImageStore(q, 10)
-	records, truncated, err := store.ListActiveWorkflowImageEvidence(context.Background(), []string{" ", ""})
+	records, truncated, err := store.ListActiveWorkflowImageEvidence(context.Background(), []string{" ", ""}, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -125,7 +128,7 @@ func TestWorkflowImageStoreWrapsQueryError(t *testing.T) {
 
 	sentinel := errors.New("db unavailable")
 	store := NewWorkflowImageStore(&recordingQueryer{err: sentinel}, 10)
-	_, _, err := store.ListActiveWorkflowImageEvidence(context.Background(), []string{"123456789012.dkr.ecr.us-east-1.amazonaws.com"})
+	_, _, err := store.ListActiveWorkflowImageEvidence(context.Background(), []string{"123456789012.dkr.ecr.us-east-1.amazonaws.com"}, nil)
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("error = %v, want wrapped %v", err, sentinel)
 	}

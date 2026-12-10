@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
+	reducerownership "github.com/eshu-hq/eshu/go/internal/reducer/cloud/ownership"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
@@ -78,20 +79,20 @@ func NewDerivedOwnershipEdgeWriter(
 
 // WriteDerivedOwnershipEdges validates, deduplicates, filters against existing
 // endpoints (when a reader is wired), and upserts DERIVED_OWNED_BY edges.
-// Missing endpoints are counted in endpointMissing and never counted as
-// admitted.
+// Missing endpoints are counted per (resource_type, match_basis) in
+// DerivedOwnershipWriteResult.MissingByKey and never counted as admitted.
 func (w *EdgeWriter) WriteDerivedOwnershipEdges(
 	ctx context.Context,
 	rows []map[string]any,
 	scopeID string,
 	generationID string,
 	evidenceSource string,
-) (int, int, error) {
+) (reducerownership.DerivedOwnershipWriteResult, error) {
 	if len(rows) == 0 {
-		return 0, 0, nil
+		return reducerownership.DerivedOwnershipWriteResult{}, nil
 	}
 	if w.executor == nil {
-		return 0, 0, fmt.Errorf("cloud resource ownership edge writer executor is required")
+		return reducerownership.DerivedOwnershipWriteResult{}, fmt.Errorf("cloud resource ownership edge writer executor is required")
 	}
 	if strings.TrimSpace(evidenceSource) == "" {
 		evidenceSource = EvidenceSource
@@ -99,7 +100,7 @@ func (w *EdgeWriter) WriteDerivedOwnershipEdges(
 
 	normalized, err := normalizeAndDedupeRows(rows, scopeID, generationID, evidenceSource)
 	if err != nil {
-		return 0, 0, err
+		return reducerownership.DerivedOwnershipWriteResult{}, err
 	}
 
 	cloudRows := make([]map[string]any, 0, len(normalized))
@@ -112,12 +113,16 @@ func (w *EdgeWriter) WriteDerivedOwnershipEdges(
 		cloudRows = append(cloudRows, row)
 	}
 
-	endpointMissing := 0
+	var missingRows []map[string]any
 	if w.reader != nil {
-		cloudRows, ociRows, endpointMissing, err = w.filterExistingEndpoints(ctx, cloudRows, ociRows)
+		cloudRows, ociRows, missingRows, err = w.filterExistingEndpoints(ctx, cloudRows, ociRows)
 		if err != nil {
-			return 0, 0, err
+			return reducerownership.DerivedOwnershipWriteResult{}, err
 		}
+	}
+	result := reducerownership.DerivedOwnershipWriteResult{
+		EndpointMissing: len(missingRows),
+		MissingByKey:    tallyRowsByMetricKey(missingRows),
 	}
 
 	var stmts []sourcecypher.Statement
@@ -135,13 +140,14 @@ func (w *EdgeWriter) WriteDerivedOwnershipEdges(
 		)...)
 	}
 	if len(stmts) == 0 {
-		return 0, endpointMissing, nil
+		return result, nil
 	}
-
 	if err := w.dispatchWrite(ctx, stmts); err != nil {
-		return 0, endpointMissing, err
+		return result, err
 	}
-	return len(cloudRows) + len(ociRows), endpointMissing, nil
+	result.Admitted = len(cloudRows) + len(ociRows)
+	result.AdmittedByKey = tallyRowsByMetricKey(append(cloudRows[:len(cloudRows):len(cloudRows)], ociRows...))
+	return result, nil
 }
 
 // RetractDerivedOwnershipEdges deletes all DERIVED_OWNED_BY edges owned by
@@ -294,7 +300,7 @@ func (w *EdgeWriter) filterExistingEndpoints(
 	ctx context.Context,
 	cloudRows []map[string]any,
 	ociRows []map[string]any,
-) ([]map[string]any, []map[string]any, int, error) {
+) ([]map[string]any, []map[string]any, []map[string]any, error) {
 	cloudUIDs := collectFieldValues(cloudRows, "source_uid")
 	ociUIDs := collectFieldValues(ociRows, "source_uid")
 	repoIDs := uniqueSortedNonEmpty(append(
@@ -304,48 +310,67 @@ func (w *EdgeWriter) filterExistingEndpoints(
 
 	existingCloud, err := w.lookupExistingIDs(ctx, checkExistingCloudResourceUIDsCypher, "uids", cloudUIDs)
 	if err != nil {
-		return nil, nil, 0, fmt.Errorf("check cloud resource endpoints: %w", err)
+		return nil, nil, nil, fmt.Errorf("check cloud resource endpoints: %w", err)
 	}
 	existingOCI, err := w.lookupExistingIDs(ctx, checkExistingOCIRepoUIDsCypher, "uids", ociUIDs)
 	if err != nil {
-		return nil, nil, 0, fmt.Errorf("check oci registry repository endpoints: %w", err)
+		return nil, nil, nil, fmt.Errorf("check oci registry repository endpoints: %w", err)
 	}
 	existingRepos, err := w.lookupExistingIDs(ctx, checkExistingRepositoryIDsCypher, "ids", repoIDs)
 	if err != nil {
-		return nil, nil, 0, fmt.Errorf("check repository endpoints: %w", err)
+		return nil, nil, nil, fmt.Errorf("check repository endpoints: %w", err)
 	}
 
-	filteredCloud := make([]map[string]any, 0, len(cloudRows))
-	filteredOCI := make([]map[string]any, 0, len(ociRows))
-	missing := 0
-
-	for _, row := range cloudRows {
-		src, _ := row["source_uid"].(string)
-		repo, _ := row["repository_id"].(string)
-		if _, srcOK := existingCloud[src]; !srcOK {
-			missing++
-			continue
-		}
-		if _, repoOK := existingRepos[repo]; !repoOK {
-			missing++
-			continue
-		}
-		filteredCloud = append(filteredCloud, row)
-	}
-	for _, row := range ociRows {
-		src, _ := row["source_uid"].(string)
-		repo, _ := row["repository_id"].(string)
-		if _, srcOK := existingOCI[src]; !srcOK {
-			missing++
-			continue
-		}
-		if _, repoOK := existingRepos[repo]; !repoOK {
-			missing++
-			continue
-		}
-		filteredOCI = append(filteredOCI, row)
-	}
+	filteredCloud, missing := splitRowsByExistingEndpoints(cloudRows, existingCloud, existingRepos, nil)
+	filteredOCI, missing := splitRowsByExistingEndpoints(ociRows, existingOCI, existingRepos, missing)
 	return filteredCloud, filteredOCI, missing, nil
+}
+
+func splitRowsByExistingEndpoints(
+	rows []map[string]any,
+	existingSources map[string]struct{},
+	existingRepos map[string]struct{},
+	missing []map[string]any,
+) ([]map[string]any, []map[string]any) {
+	kept := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
+		src, _ := row["source_uid"].(string)
+		repo, _ := row["repository_id"].(string)
+		if _, srcOK := existingSources[src]; !srcOK {
+			missing = append(missing, row)
+			continue
+		}
+		if _, repoOK := existingRepos[repo]; !repoOK {
+			missing = append(missing, row)
+			continue
+		}
+		kept = append(kept, row)
+	}
+	return kept, missing
+}
+
+func tallyRowsByMetricKey(rows []map[string]any) map[reducerownership.EdgeMetricKey]int {
+	if len(rows) == 0 {
+		return nil
+	}
+	out := make(map[reducerownership.EdgeMetricKey]int, len(rows))
+	for _, row := range rows {
+		resourceType, _ := row["resource_type"].(string)
+		resourceType = strings.TrimSpace(resourceType)
+		if resourceType == "" {
+			resourceType = "unknown"
+		}
+		matchBasis, _ := row["match_basis"].(string)
+		matchBasis = strings.TrimSpace(matchBasis)
+		if matchBasis == "" {
+			matchBasis = "none"
+		}
+		out[reducerownership.EdgeMetricKey{
+			ResourceType: resourceType,
+			MatchBasis:   matchBasis,
+		}]++
+	}
+	return out
 }
 
 func (w *EdgeWriter) lookupExistingIDs(

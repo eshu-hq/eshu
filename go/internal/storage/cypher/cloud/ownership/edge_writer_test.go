@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	reducerownership "github.com/eshu-hq/eshu/go/internal/reducer/cloud/ownership"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
@@ -124,12 +125,22 @@ func TestEdgeWriterUpsertsAndCountsEndpointMissing(t *testing.T) {
 		},
 	}
 
-	admitted, missing, err := writer.WriteDerivedOwnershipEdges(context.Background(), rows, "scope-aws-1", "gen-1", EvidenceSource)
+	res, err := writer.WriteDerivedOwnershipEdges(context.Background(), rows, "scope-aws-1", "gen-1", EvidenceSource)
 	if err != nil {
 		t.Fatalf("WriteDerivedOwnershipEdges() error = %v", err)
 	}
-	if admitted != 2 || missing != 2 {
-		t.Fatalf("WriteDerivedOwnershipEdges() = (admitted=%d, missing=%d), want (2, 2)", admitted, missing)
+	if res.Admitted != 2 || res.EndpointMissing != 2 {
+		t.Fatalf("WriteDerivedOwnershipEdges() = %+v, want Admitted=2 EndpointMissing=2", res)
+	}
+	wantKey := reducerownership.EdgeMetricKey{
+		ResourceType: "aws_ecr_repository",
+		MatchBasis:   "workflow_ecr_build_push_target",
+	}
+	if got := res.AdmittedByKey[wantKey]; got != 2 {
+		t.Fatalf("AdmittedByKey[%+v] = %d, want 2", wantKey, got)
+	}
+	if got := res.MissingByKey[wantKey]; got != 2 {
+		t.Fatalf("MissingByKey[%+v] = %d, want 2", wantKey, got)
 	}
 	if len(exec.groupCalls) != 1 || len(exec.groupCalls[0]) != 2 {
 		t.Fatalf("groupCalls = %d (stmts=%d), want 1 group with 2 statements (CloudResource + OciRegistryRepository)", len(exec.groupCalls), len(exec.groupCalls[0]))
@@ -155,7 +166,7 @@ func TestEdgeWriterRejectsUnknownMatchBasis(t *testing.T) {
 
 	exec := &recordingGroupExecutor{}
 	writer := NewDerivedOwnershipEdgeWriter(exec, nil, 10)
-	_, _, err := writer.WriteDerivedOwnershipEdges(context.Background(), []map[string]any{
+	_, err := writer.WriteDerivedOwnershipEdges(context.Background(), []map[string]any{
 		{
 			"source_uid":    "cr:ecr:1",
 			"repository_id": "repo:api",

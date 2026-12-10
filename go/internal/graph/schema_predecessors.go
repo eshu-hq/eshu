@@ -196,13 +196,20 @@ const (
 	// is additive and index-only: it changes no MERGE or MATCH identity.
 	graphSchemaNeo4jPreObservabilityBridgeIndexesFingerprint    = "24c35a9f8bb73c6820d739b71269ef79de13d4ef5f46d62da00d7989095d0bde"
 	graphSchemaNornicDBPreObservabilityBridgeIndexesFingerprint = "fcd8d52143fe223bf3a7da7ebfa5cf666b59993f93f9964e94962ff9b4850ab1"
+
+	// #12462: immediate pre-container_image_repository_id / cf_resource_name
+	// index tips (the #12236 bridge-index tip). Adding both indexes is
+	// additive and index-only: it changes no MERGE or MATCH identity.
+	graphSchemaNeo4jPreContainerImageRepositoryIDIndexFingerprint    = "da9f8ffa73392feb38bd95448dcf4981433aa49f2c7b5eb77ca35bd153dde8ac"
+	graphSchemaNornicDBPreContainerImageRepositoryIDIndexFingerprint = "4d5079d095cb804baf7d58cb85328b6171a9c1479ceedd8890d89890ac6de813"
 )
 
 var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 	SchemaBackendNeo4j: {
-		// #12236: additive bridge lookup indexes on top of the topology uid
-		// constraints; preserves full additive chain.
-		graphSchemaNeo4jFingerprint:                                       {graphSchemaNeo4jPreObservabilityBridgeIndexesFingerprint},
+		// #12462: additive container_image_repository_id index on top of #12236;
+		// preserves full additive chain.
+		graphSchemaNeo4jFingerprint:                                       {graphSchemaNeo4jPreContainerImageRepositoryIDIndexFingerprint},
+		graphSchemaNeo4jPreContainerImageRepositoryIDIndexFingerprint:     {graphSchemaNeo4jPreObservabilityBridgeIndexesFingerprint},
 		graphSchemaNeo4jPreObservabilityBridgeIndexesFingerprint:          {graphSchemaNeo4jPreObservabilityTopologyFingerprint},
 		graphSchemaNeo4jPreObservabilityTopologyFingerprint:               {graphSchemaNeo4jPreCloudSecurityFindingTypeIndexFingerprint},
 		graphSchemaNeo4jPreCloudSecurityFindingTypeIndexFingerprint:       {graphSchemaNeo4jPreKubernetesTopologyFingerprint},
@@ -244,9 +251,10 @@ var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 		},
 	},
 	SchemaBackendNornicDB: {
-		// #12236: additive observability/PagerDuty topology uid constraints on
-		// top of #12417; preserves full additive chain.
-		graphSchemaNornicDBFingerprint:                                       {graphSchemaNornicDBPreObservabilityBridgeIndexesFingerprint},
+		// #12462: additive container_image_repository_id index on top of #12236;
+		// preserves full additive chain.
+		graphSchemaNornicDBFingerprint:                                       {graphSchemaNornicDBPreContainerImageRepositoryIDIndexFingerprint},
+		graphSchemaNornicDBPreContainerImageRepositoryIDIndexFingerprint:     {graphSchemaNornicDBPreObservabilityBridgeIndexesFingerprint},
 		graphSchemaNornicDBPreObservabilityBridgeIndexesFingerprint:          {graphSchemaNornicDBPreObservabilityTopologyFingerprint},
 		graphSchemaNornicDBPreObservabilityTopologyFingerprint:               {graphSchemaNornicDBPreCloudSecurityFindingTypeIndexFingerprint},
 		graphSchemaNornicDBPreCloudSecurityFindingTypeIndexFingerprint:       {graphSchemaNornicDBPreKubernetesTopologyFingerprint},
