@@ -100,13 +100,16 @@ func sanitizedRunbookURL(raw string) string {
 // root segment fails closed: legitimate owner/repo path segments never
 // need escaping, while a decoded segment can smuggle delimiters (%2F, %3F,
 // %23) that truncation would turn into a different repository. The root is
-// proven only by a file-view marker: "/blob/", "/tree/", or "/raw/" as the
-// third segment after owner/repo, or a GitLab "/-/blob/", "/-/tree/", or
-// "/-/raw/" marker after a repository path of any group depth, or a bare
-// owner/repo path. When both proofs are present with different roots (a
-// GitLab subgroup named "tree", or a GitHub file path containing
-// "/-/blob/"), the host brand decides; an unknown host fails closed. Any
-// other deep path fails closed.
+// proven only by a strengthened file-view proof: "/blob/", "/tree/", or
+// "/raw/" as the third segment after owner/repo with at least a ref and
+// one file segment after it, or a GitLab "/-/blob/", "/-/tree/", or
+// "/-/raw/" marker after a repository path of any group depth with the
+// same ref-plus-file tail, or a bare exactly-two-segment owner/repo path.
+// Host brand comes from exact DNS labels "github" or "gitlab". A known
+// brand vetoes the other brand's proof even when it is the only proof, and
+// decides when both proofs differ; an unknown host keeps one strengthened
+// proof but fails closed when both differ. Bare multi-segment paths and
+// any other deep path fail closed.
 func runbookRepositoryURL(raw string) string {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Hostname() == "" {
@@ -116,32 +119,33 @@ func runbookRepositoryURL(raw string) string {
 	isFileMarker := func(segment string) bool {
 		return segment == "blob" || segment == "tree" || segment == "raw"
 	}
+	var hasGitHub, hasGitLab bool
+	for _, label := range strings.Split(strings.ToLower(parsed.Hostname()), ".") {
+		hasGitHub = hasGitHub || label == "github"
+		hasGitLab = hasGitLab || label == "gitlab"
+	}
 	var githubRoot, gitlabRoot []string
-	if len(segments) >= 3 && isFileMarker(segments[2]) {
+	if len(segments) >= 5 && isFileMarker(segments[2]) {
 		githubRoot = segments[:2]
 	}
 	for i := 2; i+1 < len(segments); i++ {
-		if segments[i] == "-" && isFileMarker(segments[i+1]) {
+		if segments[i] == "-" && isFileMarker(segments[i+1]) && len(segments)-(i+2) >= 2 {
 			gitlabRoot = segments[:i]
 			break
 		}
 	}
+	switch {
+	case hasGitHub && hasGitLab:
+		githubRoot, gitlabRoot = nil, nil
+	case hasGitLab:
+		githubRoot = nil
+	case hasGitHub:
+		gitlabRoot = nil
+	}
 	var root []string
 	switch {
 	case githubRoot != nil && gitlabRoot != nil && strings.Join(githubRoot, "/") != strings.Join(gitlabRoot, "/"):
-		var hasGitHub, hasGitLab bool
-		for _, label := range strings.Split(strings.ToLower(parsed.Hostname()), ".") {
-			hasGitHub = hasGitHub || label == "github"
-			hasGitLab = hasGitLab || label == "gitlab"
-		}
-		switch {
-		case hasGitLab && !hasGitHub:
-			root = gitlabRoot
-		case hasGitHub && !hasGitLab:
-			root = githubRoot
-		default:
-			return ""
-		}
+		return ""
 	case gitlabRoot != nil:
 		root = gitlabRoot
 	case githubRoot != nil:

@@ -257,6 +257,17 @@ func TestExtractTopologyRunbookEncodedDelimitersFailClosed(t *testing.T) {
 		{"repo named tree", "https://github.com/acme/tree/blob/main/x.md", "https://github.com/acme/tree"},
 		{"owner named tree", "https://github.com/tree/checkout/blob/main/x.md", "https://github.com/tree/checkout"},
 		{"self-hosted ambiguous proofs", "https://git.example.com/acme/platform/tree/checkout/-/blob/main/x.md", ""},
+		{"gitlab brand github only", "https://gitlab.com/acme/checkout/blob/main/x.md", ""},
+		{"gitlab brand marker final", "https://gitlab.com/acme/platform/tree", ""},
+		{"gitlab brand marker weak", "https://gitlab.com/acme/platform/tree/checkout", ""},
+		{"github brand gitlab only deep", "https://github.com/acme/platform/checkout/-/blob/main/x.md", ""},
+		{"github brand gitlab only", "https://github.com/acme/checkout/-/blob/main/x.md", ""},
+		{"github marker ref only", "https://github.com/acme/checkout/blob/main", ""},
+		{"gitlab marker ref only", "https://gitlab.com/acme/checkout/-/tree/main", ""},
+		{"unknown github shaped", "https://git.example.com/acme/checkout/blob/main/x.md", "https://git.example.com/acme/checkout"},
+		{"unknown gitlab shaped", "https://git.example.com/acme/platform/checkout/-/blob/main/x.md", "https://git.example.com/acme/platform/checkout"},
+		{"bare two segments", "https://git.example.com/acme/checkout", "https://git.example.com/acme/checkout"},
+		{"bare multi segment no marker", "https://gitlab.com/acme/platform/checkout", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
