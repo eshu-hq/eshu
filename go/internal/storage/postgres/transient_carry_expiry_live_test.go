@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #12471 disposable PostgreSQL proof of the AWS carry-forward age bound on the real claimed commit path with a 72h bound: chained failed claims at +30h and +60h carry the original rows, +90h expires the slice (no rows for that service, the aws_warning stays, other services unchanged, no marker), a further failed claim then reports no_source_rows and a successful read restores the rows; and an expired slice holding more than half of the prior generation's collector rows makes the #7926 successor guard refuse the successor so the prior stays active (the documented limit), while the same shape inside the bound stores
-//eshu:readiness:env ESHU_POSTGRES_DSN
-
 import (
 	"slices"
 	"testing"

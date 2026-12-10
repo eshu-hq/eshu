@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #12471 disposable PostgreSQL two-connection proof that the carry verification's FOR SHARE on the source generation row is load-bearing: a second connection holding an uncommitted status change on the source row blocks the verify statement (observed in pg_locks and pg_blocking_pids), after that commit the verify affects 0 rows and the writer returns ErrSourceChanged, and while the verify transaction is open a second connection's UPDATE of the source row fails with SQLSTATE 55P03 under lock_timeout and succeeds after the verify transaction rolls back
-//eshu:readiness:env ESHU_POSTGRES_DSN
-
 import (
 	"context"
 	"database/sql"

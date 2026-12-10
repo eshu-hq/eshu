@@ -154,26 +154,6 @@ TABLE = {
             "TestReducerLeaseTLATraceLive",
             "TestProjectorGenerationTLATraceLive",
         ),
-        "go/internal/storage/postgres/transient_carry_expiry_live_test.go": (
-            "TestAWSCarryForwardExpiresSliceAfterBoundLive",
-            "TestAWSCarryForwardExpiredSliceCanTripSuccessorGuardLive",
-        ),
-        "go/internal/storage/postgres/transient_carry_for_share_live_test.go": (
-            "TestAWSCarryForwardVerifyWaitsOnUncommittedSourceChangeLive",
-            "TestAWSCarryForwardVerifyHoldsSourceRowAgainstUpdatesLive",
-        ),
-        "go/internal/storage/postgres/transient_carry_live_test.go": (
-            "TestAWSCarryForwardPreservesThrottledServiceAcrossGenerationsLive",
-            "TestAWSCarryForwardStillRetractsWhenNotTransientLive",
-            "TestAWSCarryForwardRefusesWhenPredecessorChangesLive",
-            "TestAWSCarryForwardReaderPlanLive",
-        ),
-        "go/internal/storage/postgres/transient_carry_relationship_live_test.go": (
-            "TestAWSCarryForwardCarriesThrottledRelationshipLive",
-            "TestAWSCarryForwardRetractsRelationshipOnAccessDeniedLive",
-            "TestAWSCarryForwardReaderRegionFilterLive",
-            "TestAWSCarryForwardSourceIgnoresFailedAndSupersededLive",
-        ),
         "go/internal/storage/postgres/trigger_bootstrap_parity_live_test.go": (
             "TestWebhookTriggerStoreRunsOnBootstrapSchemaLive",
         ),
