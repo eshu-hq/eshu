@@ -229,6 +229,11 @@ jobs:
           - image: eshu-mock-saml-idp
             repository: eshu-hq/eshu-mock-saml-idp
             tag_style: sha
+          # Console SPA server image publishes only sha-<full SHA> tags
+          # (docker-publish.yml), mirroring the mock legs above.
+          - image: eshu-console
+            repository: eshu-hq/eshu-console
+            tag_style: sha
     steps:
       - name: Log in to GHCR
         uses: docker/login-action@v3

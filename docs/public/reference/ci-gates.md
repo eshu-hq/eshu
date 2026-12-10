@@ -40,7 +40,7 @@ An **Odù** is one of its scenarios: a set of recorded facts whose expected
 results are derived from the inputs rather than written by hand. See
 [the Ifá conformance platform](../concepts/ifa-conformance-platform.md).
 
-### Hygiene: Is the change well-formed? (56 gates)
+### Hygiene: Is the change well-formed? (57 gates)
 
 - `go-fmt` (blocking): Checks Go source is formatted with gofumpt so diffs stay consistent.
 - `go-lint` (blocking): Runs golangci-lint across the Go module to catch style and correctness issues.
@@ -86,6 +86,7 @@ results are derived from the inputs rather than written by hand. See
 - `trivy-image` (advisory): Scans the published GHCR container images for known vulnerabilities after publish.
 - `docker-image-build` (blocking): Smoke-tests that the Docker image still builds successfully in CI.
 - `mock-image-build` (blocking): Smoke-tests that the three E2E-only mock images (mock-oidc-idp, mock-github, mock-saml-idp) still build successfully in CI.
+- `console-image-build` (blocking): Smoke-tests that the Eshu Console static SPA image (docker/console/Dockerfile + go/cmd/console + apps/console) builds successfully in CI.
 - `docker-image-promotion` (advisory): Promotes the pushed per-commit digest to the moving main/latest tags behind an ancestry guard, after publish.
 - `cgo-cflags-guard` (blocking): Fails when a Go workflow, CGO_ENABLED=1 go script, or developer entrypoint lacks CGO_CFLAGS -std=gnu17, which keeps the perl grammar building on GCC 15 (#9066).
 - `nornicdb-ci-off` (blocking): Fails when a live CI job starts NornicDB, a disabled job has a blocking row, or an active doc names NornicDB as default backend (#7331).
@@ -187,7 +188,7 @@ results are derived from the inputs rather than written by hand. See
 - `ifa-load-saturation` (blocking): Checks the real backpressure gate holds under saturation load so overflow work waits and drains instead of dead-lettering.
 - `perf-evidence` (blocking): Requires hot-path PRs to record performance and observability markers in the GitHub PR description rather than committed Markdown files.
 
-### Secondary: What do we watch without blocking a merge? (15 gates)
+### Secondary: What do we watch without blocking a merge? (16 gates)
 
 - `docs-contradiction` (advisory): Advisory scan for self-contradicting statements across public docs, run as a burn-down baseline.
 - `release-sbom-attach` (advisory): Attaches the image SBOM to the GitHub Release after a tag publish; runs only on a tag push.
@@ -198,6 +199,7 @@ results are derived from the inputs rather than written by hand. See
 - `ocr-sandbox-proof` (advisory): Rebuilds the OCR proof image weekly and on proof-surface changes, so a superseded exact pin surfaces without a repo change.
 - `docker-publish` (advisory): Publishes the Docker image after merge; the publish steps never block a pull request. The Helm chart lane moved to eshu-hq/eshu-deploy.
 - `mock-image-publish` (advisory): Publishes the three E2E-only mock images after merge; the publish steps never block a pull request.
+- `console-image-publish` (advisory): Publishes the Eshu Console static SPA server image (ghcr.io/eshu-hq/eshu-console) on tag or dispatch; publish steps never block a pull request.
 - `macos-build` (advisory): Builds the project on macOS on a schedule as an extra-platform check with no bearing on merges.
 - `ghcr-buildcache-prune-run` (advisory): Deletes untagged eshu-buildcache versions older than 7 days, keeping the 4 newest; that GHCR package holds the docker-publish BuildKit cache (#9632).
 - `gha-codeql-cache-prune-run` (advisory): Deletes stale CodeQL overlay/trap (keep newest 4/family, >24h) and superseded Linux-X64 Go caches (keep newest 1/family, >12h) to protect the 10 GB cache store.
@@ -314,6 +316,7 @@ results are derived from the inputs rather than written by hand. See
 | `trivy-image` | Trivy image scan (GHCR) | security | ci-heavy | false | — (CI-only: requires published container image and GHCR credentials) | security-scan.yml / Trivy image scan | 2 path(s): go/**, Dockerfile |
 | `docker-image-build` | Docker image build smoke | build | ci-heavy | true | — (CI-only: requires hosted Docker Buildx; PR runs build with push disabled) | docker-publish.yml / build-and-push-image | 4 path(s): Dockerfile, .dockerignore, .github/workflows/docker-publish.yml, … |
 | `mock-image-build` | Mock image build smoke | build | ci-heavy | true | — (CI-only: requires hosted Docker Buildx; PR runs build with push disabled) | docker-publish.yml / build-and-push-mock-images | 7 path(s): Dockerfile, .github/workflows/docker-publish.yml, scripts/ci/select-docker-publish-lanes.sh, … |
+| `console-image-build` | Console image build smoke | build | ci-heavy | true | — (CI-only: requires hosted Docker Buildx; PR runs build with push disabled) | docker-publish.yml / build-and-push-console-image | 6 path(s): docker/console/**, go/cmd/console/**, apps/console/**, … |
 | `docker-image-reproducibility` | Docker image reproducibility | build | ci-heavy | true | — (CI-only: requires two clean hosted Docker Buildx builds) | docker-publish.yml / verify-reproducibility | 6 path(s): Dockerfile, .dockerignore, .github/workflows/docker-publish.yml, … |
 | `docker-image-promotion` | Moving image tag promotion | build | ci-heavy | false | — (CI-only: requires a pushed digest and GHCR write credentials; push-only job, never runs on PRs) | docker-publish.yml / promote-moving-tags | 5 path(s): Dockerfile, .dockerignore, .github/workflows/docker-publish.yml, … |
 | `release-sbom-attach` | Release SBOM attach | release | ci-heavy | false | — (CI-only: attaches a release asset with the workflow token; tag-push only, never runs on a pull_request or merge_group) | docker-publish.yml / attach-release-sbom | 3 path(s): Dockerfile, .dockerignore, .github/workflows/docker-publish.yml |
@@ -329,6 +332,7 @@ results are derived from the inputs rather than written by hand. See
 | `ocr-sandbox-proof` | OCR sandbox proof | exactness | ci-heavy | false | — (CI-only: push-triggered docker build plus weekly scheduled proof run against the live Alpine repository; the lane proves it locally before merge) | ocr-sandbox-proof.yml / OCR sandbox proof | 4 path(s): .github/workflows/ocr-sandbox-proof.yml, scripts/ocr-sandbox/Dockerfile, scripts/prove-ocr-sandbox.sh, … |
 | `docker-publish` | Docker image publication | release | manual | false | — (CI-only: post-merge publication requires registry push credentials and cannot block its own merge) | docker-publish.yml / build-and-push-image | 4 path(s): go/**, Dockerfile, docker/satellites/**, … |
 | `mock-image-publish` | Mock image publication | release | manual | false | — (CI-only: post-merge publication requires registry push credentials and cannot block its own merge) | docker-publish.yml / build-and-push-mock-images | 4 path(s): Dockerfile, go/cmd/mock-oidc-idp/**, go/cmd/mock-github/**, … |
+| `console-image-publish` | Console image publication | release | manual | false | — (CI-only: post-merge publication requires registry push credentials and cannot block its own merge) | docker-publish.yml / build-and-push-console-image | 3 path(s): docker/console/**, go/cmd/console/**, apps/console/** |
 | `satellite-gates` | Satellite digest gates hold for every satellite x arch | exactness | ci-heavy | true | — (CI-only: multi-arch image builds (including emulated whisper builds) run CI-only; the pins and floors are proven locally by the digest-gate builds and floor audits before merge) | docker-publish.yml / verify-satellite-gates | 7 path(s): docker/satellites/ocr/Dockerfile, docker/satellites/transcription/Dockerfile, docker/satellites/README.md, … |
 | `macos-build` | macOS build verification (nightly) | build | ci-heavy | false | — (CI-only: requires macOS hosted runner; nightly/dispatch only and non-blocking (0 of 29 macOS failures since 2026-09-21 were macOS-only, ~30 macOS-min/day for the single nightly run)) | macos.yml / macos | 2 path(s): go/**, scripts/ci/go-mod-download-retry.sh |
 | `no-ephemeral-docs` | Block new ephemeral docs, stray go/ proofs, and PR-log H2 dumps | exactness | pre-commit | true | `bash scripts/verify-no-ephemeral-docs.sh`<br>then self-test: `bash scripts/test-verify-no-ephemeral-docs.sh` | test.yml / docs-helm-hygiene | 5 path(s): docs/**, go/**/*.md, scripts/verify-no-ephemeral-docs.sh, … |

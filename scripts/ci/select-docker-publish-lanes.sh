@@ -2,15 +2,16 @@
 set -euo pipefail
 
 # Selects the eshu-side docker-publish lanes (image, apkfloors, scannerpins,
-# satellites, mocks) from the changed paths. The Helm chart lane moved to
+# satellites, mocks, console) from the changed paths. The Helm chart lane moved to
 # eshu-hq/eshu-deploy under #8871: eshu-deploy's chart-release.yml owns chart
 # publication, so the chart lane and its triggers (deploy/helm/*,
 # push-helm-chart.sh) no longer live here. Only image, apkfloors,
-# scannerpins, satellites, and mocks remain. The satellites lane is build-only proof
+# scannerpins, satellites, mocks, and console remain. The satellites lane is build-only proof
 # (never published from this workflow): it proves the satellite digest gates
 # hold for every satellite x arch before merge; publication stays manual
 # until the Event-B publish lane lands (#8879). The mocks lane publishes the
-# three E2E-only mock IdP/counterparty images (issue #11889).
+# three E2E-only mock IdP/counterparty images (issue #11889). The console lane
+# builds and publishes the static SPA server image (ghcr.io/eshu-hq/eshu-console).
 
 if [[ "${GITHUB_REF_TYPE}" == tag || "${GITHUB_EVENT_NAME}" == workflow_dispatch ]]; then
   {
@@ -19,6 +20,7 @@ if [[ "${GITHUB_REF_TYPE}" == tag || "${GITHUB_EVENT_NAME}" == workflow_dispatch
     echo 'scannerpins=true'
     echo 'satellites=true'
     echo 'mocks=true'
+    echo 'console=true'
   } >> "${GITHUB_OUTPUT}"
   exit 0
 fi
@@ -55,6 +57,7 @@ apkfloors=false
 scannerpins=false
 satellites=false
 mocks=false
+console=false
 while IFS= read -r path; do
   case "${path}" in
     Dockerfile)
@@ -117,6 +120,7 @@ while IFS= read -r path; do
     scripts/ci/test-docker-publish-extracted-steps.sh)
       satellites=true
       mocks=true
+      console=true
       ;;
     # Satellite gates (#8879): the per-arch engine/library/model digests feed
     # the satellite digest-gate builds (satellites lane), and the satellite
@@ -147,6 +151,12 @@ while IFS= read -r path; do
       fi
       scannerpins=true
       ;;
+    # Console SPA image: changes confined to docker/console, go/cmd/console, or
+    # apps/console select only the console lane. Stays above go/* so a
+    # go/cmd/console change does not trigger the 45-minute root image build.
+    docker/console/**|go/cmd/console/**|apps/console/**)
+      console=true
+      ;;
     # Mock counterparty images (#11889): a change confined to a mock's own
     # package selects only the mocks lane. This arm stays above go/*, which
     # matches the same paths first and would otherwise also select the image
@@ -166,6 +176,7 @@ while IFS= read -r path; do
       scannerpins=true
       satellites=true
       mocks=true
+      console=true
       ;;
   esac
 done < <(git diff --name-only "${base_sha}" "${head_sha}")
@@ -175,4 +186,5 @@ done < <(git diff --name-only "${base_sha}" "${head_sha}")
   echo "scannerpins=${scannerpins}"
   echo "satellites=${satellites}"
   echo "mocks=${mocks}"
+  echo "console=${console}"
 } >> "${GITHUB_OUTPUT}"

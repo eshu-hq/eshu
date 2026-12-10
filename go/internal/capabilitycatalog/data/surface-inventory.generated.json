@@ -2596,6 +2596,16 @@
     },
     {
       "category": "command",
+      "name": "console",
+      "readiness": "implemented",
+      "owner": "cmd/console",
+      "docs": [
+        "getting-started/console-first-five-minutes.md"
+      ],
+      "notes": "Static SPA HTTP server for the built Eshu Console bundle (apps/console/dist), packaged as ghcr.io/eshu-hq/eshu-console via docker/console/Dockerfile. Serves /healthz and /readyz probes, immutable hashed assets under /assets/, SPA fallback to index.html, and fails closed with 404 on reserved API prefixes (/api, /eshu-api)."
+    },
+    {
+      "category": "command",
       "name": "core-api",
       "readiness": "implemented"
     },

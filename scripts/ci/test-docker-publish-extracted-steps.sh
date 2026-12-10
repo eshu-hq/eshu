@@ -53,14 +53,20 @@ mock_tags="$(yq -r '.jobs."build-and-push-mock-images".steps[] | select(.name ==
 }
 mock_components="$(yq -r '.jobs."build-and-push-mock-images".strategy.matrix.include[].component' "${workflow}" | LC_ALL=C sort)"
 [[ -n "${mock_components}" ]] || { echo 'FAIL: no mock components in docker-publish.yml' >&2; exit 1; }
-expected_legs=""
+console_tags="$(yq -r '.jobs."build-and-push-console-image".steps[] | select(.name == "Build and push console image") | .with.tags' "${workflow}")"
+# shellcheck disable=SC2016
+[[ "${console_tags}" == '${{ env.REGISTRY }}/eshu-hq/eshu-console:sha-${{ github.sha }}' ]] || {
+  echo "FAIL: console publish tags are not eshu-hq/eshu-console:sha-<SHA>: ${console_tags}" >&2
+  exit 1
+}
+expected_legs="$(printf 'eshu-console\teshu-hq/eshu-console\tsha')"$'\n'
 while IFS= read -r component; do
   expected_legs+="$(printf 'eshu-%s\teshu-hq/eshu-%s\tsha' "${component}" "${component}")"$'\n'
 done <<< "${mock_components}"
-expected_legs="${expected_legs%$'\n'}"
+expected_legs="$(printf '%s' "${expected_legs%$'\n'}" | LC_ALL=C sort)"
 actual_legs="$(yq -r '.jobs."trivy-image".strategy.matrix.include[] | select(.image != "eshu") | [.image, .repository, .tag_style] | @tsv' "${security_workflow}" | LC_ALL=C sort)"
 [[ "${actual_legs}" == "${expected_legs}" ]] || {
-  echo 'FAIL: trivy-image mock legs do not match the docker-publish mock tags' >&2
+  echo 'FAIL: trivy-image non-root legs do not match the docker-publish mock + console tags' >&2
   printf 'expected:\n%s\nactual:\n%s\n' "${expected_legs}" "${actual_legs}" >&2
   exit 1
 }
@@ -128,7 +134,7 @@ for mode in tag workflow_dispatch; do
   else
     run_selection workflow_dispatch "${base}"
   fi
-  for lane in image apkfloors scannerpins satellites mocks; do
+  for lane in image apkfloors scannerpins satellites mocks console; do
     rg -q "^${lane}=true$" "${scratch}/output"
   done
 done
@@ -165,6 +171,7 @@ rg -q '^apkfloors=true$' "${scratch}/output"
 rg -q '^scannerpins=true$' "${scratch}/output"
 rg -q '^satellites=true$' "${scratch}/output"
 rg -q '^mocks=true$' "${scratch}/output"
+rg -q '^console=true$' "${scratch}/output"
 git -C "${repo}" update-ref refs/remotes/origin/main "${selector_head}"
 # #8879: a lone touch to the lane self-test selects the satellites lane
 # (whose coverage it carries) and nothing else.
@@ -178,7 +185,25 @@ rg -q '^apkfloors=false$' "${scratch}/output"
 rg -q '^scannerpins=false$' "${scratch}/output"
 rg -q '^satellites=true$' "${scratch}/output"
 rg -q '^mocks=true$' "${scratch}/output"
+rg -q '^console=true$' "${scratch}/output"
 git -C "${repo}" update-ref refs/remotes/origin/main "$(git -C "${repo}" rev-parse HEAD)"
+# Console SPA image: changes confined to docker/console, go/cmd/console, or
+# apps/console select only the console lane — never the 45-minute root image build.
+for console_path in docker/console/Dockerfile go/cmd/console/main.go apps/console/src/App.tsx; do
+  console_base="$(git -C "${repo}" rev-parse HEAD)"
+  mkdir -p "${repo}/$(dirname "${console_path}")"
+  printf '# console\n' >> "${repo}/${console_path}"
+  git -C "${repo}" add "${console_path}"
+  git -C "${repo}" commit -qm "${console_path##*/}"
+  run_selection pull_request "$(git -C "${repo}" rev-parse HEAD)" "${console_base}"
+  rg -q '^image=false$' "${scratch}/output"
+  rg -q '^apkfloors=false$' "${scratch}/output"
+  rg -q '^scannerpins=false$' "${scratch}/output"
+  rg -q '^satellites=false$' "${scratch}/output"
+  rg -q '^mocks=false$' "${scratch}/output"
+  rg -q '^console=true$' "${scratch}/output"
+  git -C "${repo}" update-ref refs/remotes/origin/main "$(git -C "${repo}" rev-parse HEAD)"
+done
 # #11889: a change confined to one mock's own package selects only the mocks
 # lane — the mock binaries never ship in the runtime image, so the image,
 # apkfloors, scannerpins, and satellites lanes stay off.
@@ -208,6 +233,7 @@ git -C "${repo}" commit -qm unrelated-mock-go
 run_selection pull_request "$(git -C "${repo}" rev-parse HEAD)" "${generic_base}"
 rg -q '^image=true$' "${scratch}/output"
 rg -q '^mocks=false$' "${scratch}/output"
+rg -q '^console=false$' "${scratch}/output"
 git -C "${repo}" update-ref refs/remotes/origin/main "$(git -C "${repo}" rev-parse HEAD)"
 
 # #7762: the runtime image tool verifier and its suite select the image lane,

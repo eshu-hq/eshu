@@ -1,0 +1,15 @@
+# Allowlist-only build context for docker/console/Dockerfile.
+# Overrides root .dockerignore so apps/console/dist (including *.html and assets)
+# is included while excluding everything unrelated to the console image.
+*
+!go/go.mod
+!go/go.sum
+!go/apilib/go.mod
+!go/cmd/console
+!go/cmd/console/**
+!go/internal/buildinfo
+!go/internal/buildinfo/**
+!sdk/go/collector/go.mod
+!sdk/go/factschema/go.mod
+!apps/console/dist
+!apps/console/dist/**
