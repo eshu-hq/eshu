@@ -59,19 +59,25 @@ func TestRoutePreservesCodeownersRequestContract(t *testing.T) {
 	t.Parallel()
 
 	args := routecontract.Arguments{
-		"after_order_index": float64(12),
-		"after_pattern":     "/services/api/",
-		"after_ref":         "@eshu-hq/platform",
-		"limit":             float64(25),
-		"repository_id":     "repo-web",
-		"unused_decoy":      "ignored",
+		"after_order_index":   float64(12),
+		"after_pattern":       "/services/api/",
+		"after_ref":           "@eshu-hq/platform",
+		"after_repository_id": "repo-prev",
+		"limit":               float64(25),
+		"owner_ref":           "@eshu-hq/platform",
+		"repository_id":       "repo-web",
+		"repository_ids":      []any{"repo-a", "org/repo-b"},
+		"unused_decoy":        "ignored",
 	}
 	want := routecontract.Request{Method: "GET", Path: "/api/v0/codeowners/ownership", Query: map[string]string{
-		"repository_id":     "repo-web",
-		"limit":             "25",
-		"after_order_index": "12",
-		"after_pattern":     "/services/api/",
-		"after_ref":         "@eshu-hq/platform",
+		"repository_id":       "repo-web",
+		"repository_ids":      "repo-a,org/repo-b",
+		"owner_ref":           "@eshu-hq/platform",
+		"limit":               "25",
+		"after_order_index":   "12",
+		"after_pattern":       "/services/api/",
+		"after_ref":           "@eshu-hq/platform",
+		"after_repository_id": "repo-prev",
 	}}
 
 	request, handled := Route("list_codeowners_ownership", args)
@@ -133,9 +139,9 @@ func TestRouteAppliesCodeownersDefaultsAndCoercions(t *testing.T) {
 		}
 	}
 
-	// The route carries exactly the five keys the handler reads, and no more.
+	// The route carries exactly the eight keys the handler reads, and no more.
 	full, _ := Route("list_codeowners_ownership", routecontract.Arguments{"offset": 5, "group_by": "owner", "scope_id": "scope-a"})
-	if got, want := len(full.Query), 5; got != want {
+	if got, want := len(full.Query), 8; got != want {
 		t.Errorf("query carries %d keys (%#v), want %d", got, full.Query, want)
 	}
 	for _, key := range []string{"offset", "group_by", "scope_id"} {
@@ -199,11 +205,14 @@ func TestRouteHandlesNilAndTypedNilCodeownersArguments(t *testing.T) {
 
 	var typedNil map[string]any
 	want := routecontract.Request{Method: "GET", Path: "/api/v0/codeowners/ownership", Query: map[string]string{
-		"repository_id":     "",
-		"limit":             "50",
-		"after_order_index": "",
-		"after_pattern":     "",
-		"after_ref":         "",
+		"repository_id":       "",
+		"repository_ids":      "",
+		"owner_ref":           "",
+		"limit":               "50",
+		"after_order_index":   "",
+		"after_pattern":       "",
+		"after_ref":           "",
+		"after_repository_id": "",
 	}}
 	for _, tt := range []struct {
 		name string

@@ -13,15 +13,23 @@ func TestCodeownersOwnershipToolIsRegistered(t *testing.T) {
 	if !ok {
 		t.Fatalf("InputSchema type = %T, want map[string]any", tool.InputSchema)
 	}
-	required, ok := schema["required"].([]string)
-	if !ok || len(required) != 1 || required[0] != "repository_id" {
-		t.Fatalf("required = %#v, want [repository_id]", schema["required"])
+	if required, exists := schema["required"]; exists {
+		t.Fatalf("required = %#v, want omitted so repository_id is optional for bulk reads", required)
 	}
 	properties, ok := schema["properties"].(map[string]any)
 	if !ok {
 		t.Fatalf("properties type = %T, want map[string]any", schema["properties"])
 	}
-	for _, field := range []string{"repository_id", "limit", "after_order_index", "after_pattern", "after_ref"} {
+	for _, field := range []string{
+		"repository_id",
+		"repository_ids",
+		"owner_ref",
+		"limit",
+		"after_order_index",
+		"after_pattern",
+		"after_ref",
+		"after_repository_id",
+	} {
 		if _, ok := properties[field]; !ok {
 			t.Fatalf("tool properties missing %q", field)
 		}
@@ -108,5 +116,34 @@ func TestResolveRouteMapsCodeownersOwnershipCursor(t *testing.T) {
 	}
 	if got, want := route.Query["after_ref"], "@org/team-a"; got != want {
 		t.Fatalf("route.Query[after_ref] = %q, want %q", got, want)
+	}
+}
+
+func TestResolveRouteMapsCodeownersOwnershipBulkFilters(t *testing.T) {
+	t.Parallel()
+
+	route, err := resolveRoute("list_codeowners_ownership", map[string]any{
+		"repository_ids":      []any{"repo-1", "acme/payments"},
+		"owner_ref":           "@org/platform",
+		"after_repository_id": "repo-0",
+		"limit":               float64(20),
+	})
+	if err != nil {
+		t.Fatalf("resolveRoute() error = %v, want nil", err)
+	}
+	if got, want := route.Query["repository_id"], ""; got != want {
+		t.Fatalf("route.Query[repository_id] = %q, want empty", got)
+	}
+	if got, want := route.Query["repository_ids"], "repo-1,acme/payments"; got != want {
+		t.Fatalf("route.Query[repository_ids] = %q, want %q", got, want)
+	}
+	if got, want := route.Query["owner_ref"], "@org/platform"; got != want {
+		t.Fatalf("route.Query[owner_ref] = %q, want %q", got, want)
+	}
+	if got, want := route.Query["after_repository_id"], "repo-0"; got != want {
+		t.Fatalf("route.Query[after_repository_id] = %q, want %q", got, want)
+	}
+	if got, want := route.Query["limit"], "20"; got != want {
+		t.Fatalf("route.Query[limit] = %q, want %q", got, want)
 	}
 }

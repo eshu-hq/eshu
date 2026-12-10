@@ -352,6 +352,7 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 	}
 	router.CodeownersOwnership = &CodeownersOwnershipHandler{
 		Neo4j:        graphReader,
+		Content:      contentReader,
 		Correlations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(reader),
 		Profile:      profile,
 		Instruments:  instruments,

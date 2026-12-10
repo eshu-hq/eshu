@@ -3,6 +3,12 @@
 
 package codeowners
 
+import (
+	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+)
+
 // codeownersOwnershipGraphQuery is one bounded graph read (Cypher plus its
 // params) behind the ownership list. The Cypher field is exported for the
 // staying queryplan production-binding test, which pins the exact emitted
@@ -119,17 +125,21 @@ func codeownersOwnershipCursorQuery(
 }
 
 // LastMatchOwnerCypher builds the single-row Cypher the precedence
-// resolver (ownership_precedence.go) uses to find a repository's
-// last-match-wins CODEOWNERS owner: CODEOWNERS resolves ownership by the LAST
-// pattern in the file that matches, so the rule with the highest order_index
-// is the repository-wide fallback candidate. This is deliberately a separate,
-// descending-order, LIMIT-1 query rather than reusing the paginated
-// ascending-order OwnershipCyphers list: the highest order_index row
-// can be arbitrarily far past the first page a caller happens to have
+// resolver (ownership_precedence.go) uses to find a repository's effective
+// CODEOWNERS default co-owners: catch-all rules ("*" or "/*") take precedence
+// over narrower path overrides regardless of rule order, with the highest
+// order_index catch-all line winning when multiple catch-all lines exist, and
+// falling back to the highest order_index non-wildcard rule only when no
+// catch-all rule exists. collect(DISTINCT team.ref) returns all co-owners
+// declared on that winning rule in one single-clause query.
+//
+// This is deliberately a separate, descending-order, LIMIT-1 query rather than
+// reusing the paginated ascending-order OwnershipCyphers list: the winning
+// rule can be arbitrarily far past the first page a caller happens to have
 // fetched, so only a dedicated DESC-ordered read finds it correctly. Same
-// anchors and non-null guards as OwnershipCyphers; team.ref ASC
-// breaks a tie between two owners declared on the same last-matching line
-// deterministically.
+// Repository.id anchor and non-null guards as OwnershipCyphers; pattern ASC
+// breaks a tie between two patterns sharing the same order_index
+// deterministically, and the caller sorts/deduplicates owner_refs in Go.
 //
 // It is exported for the staying queryplan production-binding test, which
 // pins the exact emitted Cypher; the precedence resolver calls it directly.
@@ -137,7 +147,96 @@ func LastMatchOwnerCypher(repoID string) (string, map[string]any) {
 	params := map[string]any{"repo_id": repoID}
 	return `MATCH (repo:Repository {id: $repo_id})-[rel:DECLARES_CODEOWNER]->(team:CodeownerTeam)
 WHERE team.ref IS NOT NULL AND team.ref <> ''
-RETURN team.ref AS owner_ref
-ORDER BY rel.order_index DESC, team.ref ASC
+RETURN CASE WHEN rel.pattern IN ['*', '/*'] THEN 1 ELSE 0 END AS is_catch_all,
+       rel.order_index AS order_index,
+       rel.pattern AS pattern,
+       collect(DISTINCT team.ref) AS owner_refs
+ORDER BY is_catch_all DESC, order_index DESC, pattern ASC
 LIMIT 1`, params
+}
+
+// BulkOwnershipReposByOwnerCypher builds the single-clause bounded Cypher that
+// finds repositories declaring ownerRef in CODEOWNERS. It anchors directly on
+// CodeownerTeam.ref's uniqueness constraint (codeowner_team_ref,
+// nornicdb_codeowner_team_ref_lookup), applies optional repository_ids, keyset
+// cursor, and scoped-grant predicates, and returns distinct repositories in
+// deterministic repo.id ASC order bounded by $limit.
+func BulkOwnershipReposByOwnerCypher(
+	ownerRef string,
+	repoIDs []string,
+	afterRepoID string,
+	access querycontract.RepositoryAccessFilter,
+	limit int,
+) (string, map[string]any) {
+	params := map[string]any{
+		"owner_ref": ownerRef,
+		"limit":     limit,
+	}
+	var b strings.Builder
+	b.WriteString("MATCH (team:CodeownerTeam {ref: $owner_ref})<-[rel:DECLARES_CODEOWNER]-(repo:Repository)\n")
+	b.WriteString("WHERE repo.id IS NOT NULL AND repo.id <> ''")
+	if len(repoIDs) > 0 {
+		b.WriteString("\n  AND repo.id IN $repo_ids")
+		params["repo_ids"] = repoIDs
+	}
+	if afterRepoID != "" {
+		b.WriteString("\n  AND repo.id > $after_repository_id")
+		params["after_repository_id"] = afterRepoID
+	}
+	if pred := access.GraphPredicate("repo"); pred != "" {
+		b.WriteString("\n " + pred)
+	}
+	b.WriteString("\nRETURN repo.id AS repository_id,\n       repo.name AS repository_name,\n       count(rel) AS edge_count\nORDER BY repo.id ASC\nLIMIT $limit")
+	return b.String(), access.GraphParams(params)
+}
+
+// BulkOwnershipReposCypher builds the single-clause bounded Cypher that pages
+// repositories carrying DECLARES_CODEOWNER edges in deterministic repo.id ASC
+// order, with optional keyset cursor and fail-closed scoped-grant filtering.
+func BulkOwnershipReposCypher(
+	afterRepoID string,
+	access querycontract.RepositoryAccessFilter,
+	limit int,
+) (string, map[string]any) {
+	params := map[string]any{
+		"limit": limit,
+	}
+	var b strings.Builder
+	b.WriteString("MATCH (repo:Repository)-[rel:DECLARES_CODEOWNER]->(team:CodeownerTeam)\n")
+	b.WriteString("WHERE repo.id IS NOT NULL AND repo.id <> ''\n")
+	b.WriteString("  AND team.ref IS NOT NULL AND team.ref <> ''\n")
+	b.WriteString("  AND rel.pattern IS NOT NULL AND rel.pattern <> ''\n")
+	b.WriteString("  AND rel.source_path IS NOT NULL AND rel.source_path <> ''")
+	if afterRepoID != "" {
+		b.WriteString("\n  AND repo.id > $after_repository_id")
+		params["after_repository_id"] = afterRepoID
+	}
+	if pred := access.GraphPredicate("repo"); pred != "" {
+		b.WriteString("\n " + pred)
+	}
+	b.WriteString("\nRETURN repo.id AS repository_id,\n       repo.name AS repository_name,\n       count(rel) AS edge_count\nORDER BY repo.id ASC\nLIMIT $limit")
+	return b.String(), access.GraphParams(params)
+}
+
+// BulkOwnershipEdgesForReposCypher builds the single-clause bounded Cypher
+// that hydrates DECLARES_CODEOWNER rules for one already-bounded page of
+// canonical repository IDs anchored on Repository.id (repository_id constraint).
+func BulkOwnershipEdgesForReposCypher(repoIDs []string, edgeLimit int) (string, map[string]any) {
+	params := map[string]any{
+		"repo_ids": repoIDs,
+		"limit":    edgeLimit,
+	}
+	return `MATCH (repo:Repository)-[rel:DECLARES_CODEOWNER]->(team:CodeownerTeam)
+WHERE repo.id IN $repo_ids
+  AND team.ref IS NOT NULL AND team.ref <> ''
+  AND rel.pattern IS NOT NULL AND rel.pattern <> ''
+  AND rel.source_path IS NOT NULL AND rel.source_path <> ''
+RETURN repo.id AS repository_id,
+       repo.name AS repository_name,
+       rel.pattern AS pattern,
+       rel.source_path AS source_path,
+       rel.order_index AS order_index,
+       team.ref AS owner_ref
+ORDER BY repo.id ASC, rel.order_index ASC, rel.pattern ASC, team.ref ASC
+LIMIT $limit`, params
 }

@@ -146,3 +146,169 @@ func TestCodeownersOwnershipScopedCallerCannotReadUngrantedRepository(t *testing
 		}
 	})
 }
+
+func TestCodeownersOwnershipScopedCallerNameAndSlugSelectorsFailClosed(t *testing.T) {
+	t.Parallel()
+
+	entries := []querycontract.RepositoryCatalogEntry{
+		{ID: "repo-a", Name: "service-a", RepoSlug: "acme/service-a"},
+		{ID: "repo-b", Name: "service-b", RepoSlug: "acme/service-b"},
+	}
+
+	newHandler := func(graph *recordingCodeownersGraphReader) *http.ServeMux {
+		handler := &Handler{
+			Neo4j:        graph,
+			Content:      stubCodeownersContentStore{entries: entries},
+			Correlations: codeownersCrossTenantCorrelations(),
+		}
+		mux := http.NewServeMux()
+		handler.Mount(mux)
+		return mux
+	}
+
+	t.Run("scoped caller granted repo-a gets empty page for ungranted slug and name without leaking existence", func(t *testing.T) {
+		t.Parallel()
+
+		for _, rawSel := range []string{"acme/service-b", "service-b", "acme/does-not-exist"} {
+			graph := &recordingCodeownersGraphReader{
+				// Even if graph returns rows on ownership reads, selector resolution
+				// with access filter must block before any ownership read runs.
+				runRows: []map[string]any{},
+			}
+			mux := newHandler(graph)
+			req := httptest.NewRequest(http.MethodGet, "/api/v0/codeowners/ownership?repository_id="+rawSel, nil)
+			scoped := codeownersScopedTestAuthContext("tenant-a", []string{"repo-a"})
+			req = req.WithContext(auth.ContextWithAuthContext(req.Context(), scoped))
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, req)
+
+			if got, want := w.Code, http.StatusOK; got != want {
+				t.Fatalf("selector %q: status = %d, want %d; body = %s", rawSel, got, want, w.Body.String())
+			}
+			var resp struct {
+				Ownership      []OwnershipRow           `json:"ownership"`
+				EffectiveOwner EffectiveRepositoryOwner `json:"effective_owner"`
+				DefaultOwners  []string                 `json:"default_owners"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+				t.Fatalf("json.Unmarshal: %v", err)
+			}
+			if len(resp.Ownership) != 0 || resp.EffectiveOwner != (EffectiveRepositoryOwner{}) || len(resp.DefaultOwners) != 0 {
+				t.Fatalf("selector %q leaked data: %+v", rawSel, resp)
+			}
+		}
+	})
+
+	t.Run("scoped caller granted repo-a resolves granted slug to canonical repo-a", func(t *testing.T) {
+		t.Parallel()
+
+		graph := &recordingCodeownersGraphReader{
+			runRows: []map[string]any{
+				{"pattern": "*", "source_path": ".github/CODEOWNERS", "order_index": int64(0), "owner_ref": "@acme/team-a"},
+			},
+			singleRow: map[string]any{
+				"owner_refs": []any{"@acme/team-a"},
+			},
+		}
+		handler := &Handler{
+			Neo4j:        graph,
+			Content:      stubCodeownersContentStore{entries: entries},
+			Correlations: &fakeCodeownersCorrelationStore{},
+		}
+		mux := http.NewServeMux()
+		handler.Mount(mux)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/codeowners/ownership?repository_id=acme/service-a", nil)
+		scoped := codeownersScopedTestAuthContext("tenant-a", []string{"repo-a"})
+		req = req.WithContext(auth.ContextWithAuthContext(req.Context(), scoped))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+
+		if got, want := w.Code, http.StatusOK; got != want {
+			t.Fatalf("status = %d, want %d; body = %s", got, want, w.Body.String())
+		}
+		var resp struct {
+			RepositoryID   string                   `json:"repository_id"`
+			Ownership      []OwnershipRow           `json:"ownership"`
+			EffectiveOwner EffectiveRepositoryOwner `json:"effective_owner"`
+			DefaultOwners  []string                 `json:"default_owners"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("json.Unmarshal: %v", err)
+		}
+		if got, want := resp.RepositoryID, "repo-a"; got != want {
+			t.Fatalf("repository_id = %q, want %q", got, want)
+		}
+		if len(resp.Ownership) != 1 || resp.EffectiveOwner.OwnerRef != "@acme/team-a" {
+			t.Fatalf("unexpected response: %+v", resp)
+		}
+	})
+
+	t.Run("scoped caller bulk repository_ids filters out ungranted repositories", func(t *testing.T) {
+		t.Parallel()
+
+		// Simulate a graph that obeys the selector query's scoped grant filter
+		// (returning no rows for ungranted acme/service-b) while still holding
+		// DECLARES_CODEOWNER rows for both tenants so the handler's own grant
+		// filter is also proven.
+		graph := &recordingCodeownersGraphReader{
+			runRowsByCall: [][]map[string]any{
+				// Call 1: selector fallback graph lookup for ungranted acme/service-b -> 0 rows under tenant-a grant.
+				{},
+				// Call 2: bulk edges hydration for resolved granted repo-a.
+				{
+					{"repository_id": "repo-a", "repository_name": "service-a", "pattern": "*", "source_path": ".github/CODEOWNERS", "order_index": int64(0), "owner_ref": "@acme/team-a"},
+					{"repository_id": "repo-b", "repository_name": "service-b", "pattern": "*", "source_path": ".github/CODEOWNERS", "order_index": int64(0), "owner_ref": "@acme/team-b"},
+				},
+			},
+		}
+		mux := newHandler(graph)
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/codeowners/ownership?repository_ids=acme/service-a,acme/service-b,repo-b", nil)
+		scoped := codeownersScopedTestAuthContext("tenant-a", []string{"repo-a"})
+		req = req.WithContext(auth.ContextWithAuthContext(req.Context(), scoped))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+
+		if got, want := w.Code, http.StatusOK; got != want {
+			t.Fatalf("status = %d, want %d; body = %s", got, want, w.Body.String())
+		}
+		if len(graph.runParams) < 2 {
+			t.Fatalf("expected selector + hydration graph calls, got %d", len(graph.runParams))
+		}
+		if !querycontract.GraphParamContains(graph.runParams[0], "allowed_repository_ids", "repo-a") {
+			t.Fatalf("selector graph lookup missing allowed_repository_ids grant: %#v", graph.runParams[0])
+		}
+		var resp struct {
+			Repositories []RepositoryOwnershipSummary `json:"repositories"`
+			Count        int                          `json:"count"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("json.Unmarshal: %v", err)
+		}
+		if got, want := resp.Count, 1; got != want {
+			t.Fatalf("count = %d, want %d; body = %s", got, want, w.Body.String())
+		}
+		if resp.Repositories[0].RepositoryID != "repo-a" {
+			t.Fatalf("leaked ungranted repository: %+v", resp.Repositories)
+		}
+	})
+
+	t.Run("grantless scoped caller in bulk mode returns empty without reading graph", func(t *testing.T) {
+		t.Parallel()
+
+		graph := codeownersCrossTenantGraph()
+		mux := newHandler(graph)
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/codeowners/ownership?limit=10", nil)
+		scoped := codeownersScopedTestAuthContext("tenant-empty", nil)
+		req = req.WithContext(auth.ContextWithAuthContext(req.Context(), scoped))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+
+		if got, want := w.Code, http.StatusOK; got != want {
+			t.Fatalf("status = %d, want %d; body = %s", got, want, w.Body.String())
+		}
+		if len(graph.runCyphers) != 0 {
+			t.Fatalf("grantless scoped caller touched graph: %d calls", len(graph.runCyphers))
+		}
+	})
+}

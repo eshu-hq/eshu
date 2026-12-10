@@ -129,11 +129,11 @@ func TestContractShapesLane4Code(t *testing.T) {
 		// Owner: codeowners/ownership.go emits the bounded CODEOWNERS page.
 		owners := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/codeowners/ownership", "get", "200"), "owners")
 		lane4RequireExactKeys(t, owners, "owners",
-			"ownership", "repository_id", "count", "limit", "truncated",
-			"next_cursor", "effective_owner")
+			"ownership", "repository_id", "repositories", "filters", "count", "limit", "truncated",
+			"next_cursor", "effective_owner", "default_owners")
 		lane4RequireDescribed(t, owners, "owners",
-			"ownership", "repository_id", "count", "limit", "truncated",
-			"next_cursor", "effective_owner")
+			"ownership", "repository_id", "repositories", "filters", "count", "limit", "truncated",
+			"next_cursor", "effective_owner", "default_owners")
 		rows := lane4PropsOf(t, lane4ItemsOf(t, lane4Child(t, owners, "ownership", "owners"), "ownership"), "ownership[]")
 		lane4RequireExactKeys(t, rows, "owners.ownership[]",
 			"pattern", "source_path", "order_index", "owner_ref")
@@ -143,7 +143,7 @@ func TestContractShapesLane4Code(t *testing.T) {
 		})
 		cursor := lane4PropsOf(t, lane4Child(t, owners, "next_cursor", "owners"), "next_cursor")
 		lane4RequireExactKeys(t, cursor, "owners.next_cursor",
-			"after_order_index", "after_pattern", "after_ref")
+			"after_order_index", "after_pattern", "after_ref", "after_repository_id")
 		effective := lane4PropsOf(t, lane4Child(t, owners, "effective_owner", "owners"), "effective_owner")
 		lane4RequireExactKeys(t, effective, "owners.effective_owner", "owner_ref", "source")
 		// Owner: codequery/inspection.go echoes the check selectors and the

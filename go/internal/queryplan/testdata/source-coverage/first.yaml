@@ -216,12 +216,17 @@ source_coverage:
           source_sha256: 686e4cf761bfa007c600fd3bc4006d2725ee5ce7ae9019d62804e86ed44087e0
           key_bound: single_key
           max_results: 101
+  - file: codeowners/ownership_bulk.go
+    calls:
+      - {symbol: "loadBulkCodeownersEdgesForRepos", count: 1, non_hot: {class: keyed_support, source_sha256: 7bca869b85c9ad0f4f9875c04decec48fb244b6f111f7ce3a9db51162171c31b, key_bound: bounded_key_batch, max_keys: 200, max_results: 10000}}
+      - {symbol: "loadBulkCodeownersRepos", count: 1, non_hot: {class: label_inventory, source_sha256: 0a589414f2e7cc5c5cfed2a1ea63d2dc504c9e94be21f5c68821fa426452e657, label: "Repository", max_results: 201}}
+      - {symbol: "loadBulkCodeownersReposByOwner", count: 1, non_hot: {class: keyed_support, source_sha256: b6383561f3123598dca85f7716f541945a52f39ca6d70cfe16c6c4967c0016a7, key_bound: single_key, max_results: 201}}
   - file: codeowners/ownership_rows.go
     calls:
       - {symbol: "loadCodeownersOwnershipRows", count: 1, source_sha256: 7824122719e6c884c270501670338bed3109bb97e9cb7be7c25422bc3adf086b, entry_ids: [QP-CODEOWNERS-OWNERSHIP-LIST, QP-CODEOWNERS-OWNERSHIP-CURSOR-ORDER, QP-CODEOWNERS-OWNERSHIP-CURSOR-PATTERN, QP-CODEOWNERS-OWNERSHIP-CURSOR-REF]}
   - file: codeowners/ownership_precedence.go
     calls:
-      - {symbol: "resolveEffectiveRepositoryOwner", count: 1, source_sha256: 5bc6fe8010838b8efff50d18d515b196ef2fb2f0031eed460b2fe7f5e1f459b1, entry_ids: [QP-CODEOWNERS-LAST-MATCH-OWNER]}
+      - {symbol: "resolveEffectiveRepositoryOwner", count: 1, source_sha256: 1a2c7e37e11d31cf4b3c1536ba0056b6f2839c5a6af9b051e7e74bd27be7007d, entry_ids: [QP-CODEOWNERS-LAST-MATCH-OWNER]}
   - file: compare/handler.go
     calls:
       - {symbol: "(*Handler).environmentSnapshot", count: 2, non_hot: {class: keyed_support, source_sha256: db28105b60e257aa820f3fa03d6f587ffd9c927846a56eb5cc5ba54783b0fda3, key_bound: single_key, max_results: 201}}

@@ -81,3 +81,24 @@ func TestCodeownersOwnershipCypherThreadsKeysetCursorParams(t *testing.T) {
 		t.Fatalf("query 2 after_ref = %#v, want %#v", got, want)
 	}
 }
+
+func TestLastMatchOwnerCypherPrefersCatchAllAndCollectsCoOwners(t *testing.T) {
+	t.Parallel()
+
+	cypher, params := LastMatchOwnerCypher("repo-1")
+	for _, fragment := range []string{
+		"MATCH (repo:Repository {id: $repo_id})-[rel:DECLARES_CODEOWNER]->(team:CodeownerTeam)",
+		"team.ref IS NOT NULL AND team.ref <> ''",
+		"CASE WHEN rel.pattern IN ['*', '/*'] THEN 1 ELSE 0 END AS is_catch_all",
+		"collect(DISTINCT team.ref) AS owner_refs",
+		"ORDER BY is_catch_all DESC, order_index DESC, pattern ASC",
+		"LIMIT 1",
+	} {
+		if !strings.Contains(cypher, fragment) {
+			t.Fatalf("LastMatchOwnerCypher = %q, want fragment %q", cypher, fragment)
+		}
+	}
+	if got, want := params["repo_id"], "repo-1"; got != want {
+		t.Fatalf("params[repo_id] = %#v, want %#v", got, want)
+	}
+}

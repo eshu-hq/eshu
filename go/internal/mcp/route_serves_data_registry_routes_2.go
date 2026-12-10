@@ -248,9 +248,11 @@ var routeServesDataRegistryPart2 = map[string]routeServesDataSource{
 		MethodFile:       "go/internal/query/codeowners/ownership.go",
 		ScanFiles: []string{
 			"go/internal/query/codeowners/ownership.go",
+			"go/internal/query/codeowners/ownership_bulk.go",
 			"go/internal/query/codeowners/ownership_cypher.go",
 			"go/internal/query/codeowners/ownership_rows.go",
 			"go/internal/query/codeowners/ownership_precedence.go",
+			"go/internal/query/codeowners/ownership_summary.go",
 		},
 		Served: []routeServedDomain{{
 			Domain: "codeowners_ownership",

@@ -5,7 +5,7 @@ package codeownerstools
 
 import "testing"
 
-func TestCodeownersOwnershipToolSchemaRequiresRepositoryScope(t *testing.T) {
+func TestCodeownersOwnershipToolSchemaSupportsSingleAndBulkScope(t *testing.T) {
 	t.Parallel()
 
 	tools := Tools()
@@ -20,18 +20,36 @@ func TestCodeownersOwnershipToolSchemaRequiresRepositoryScope(t *testing.T) {
 	if !ok {
 		t.Fatalf("InputSchema type = %T, want map[string]any", tool.InputSchema)
 	}
-	required, ok := schema["required"].([]string)
-	if !ok || len(required) != 1 || required[0] != "repository_id" {
-		t.Fatalf("required = %#v, want [repository_id]", schema["required"])
+	if required, exists := schema["required"]; exists {
+		t.Fatalf("required = %#v, want omitted so repository_id is optional for bulk reads", required)
 	}
 	properties, ok := schema["properties"].(map[string]any)
 	if !ok {
 		t.Fatalf("properties type = %T, want map[string]any", schema["properties"])
 	}
-	for _, field := range []string{"repository_id", "limit", "after_order_index", "after_pattern", "after_ref"} {
+	for _, field := range []string{
+		"repository_id",
+		"repository_ids",
+		"owner_ref",
+		"limit",
+		"after_order_index",
+		"after_pattern",
+		"after_ref",
+		"after_repository_id",
+	} {
 		if _, ok := properties[field]; !ok {
 			t.Fatalf("tool properties missing %q", field)
 		}
+	}
+	repoIDs, ok := properties["repository_ids"].(map[string]any)
+	if !ok {
+		t.Fatalf("repository_ids type = %T, want map[string]any", properties["repository_ids"])
+	}
+	if _, hasMinItems := repoIDs["minItems"]; hasMinItems {
+		t.Fatal("repository_ids must not set unsupported minItems keyword")
+	}
+	if got, want := repoIDs["maxItems"], 100; got != want {
+		t.Fatalf("repository_ids maxItems = %#v, want %#v", got, want)
 	}
 	limit, ok := properties["limit"].(map[string]any)
 	if !ok {
