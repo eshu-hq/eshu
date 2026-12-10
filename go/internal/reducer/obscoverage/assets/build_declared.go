@@ -5,6 +5,7 @@ package assets
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 
 	observabilityv1 "github.com/eshu-hq/eshu-sdk/factschema/observability/v1"
@@ -42,14 +43,14 @@ func buildDeclaredOrAppliedAsset(env facts.Envelope) (pgobs.Asset, bool, error) 
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
-		uid := firstNonBlank(deref(v.AlertRuleUID), deref(v.ProviderObjectUID), ruleFallbackUID("", "", deref(v.RuleGroup), deref(v.RuleName)), env.StableFactKey, env.FactID)
+		uid := firstNonBlank(deref(v.AlertRuleUID), deref(v.ProviderObjectUID), RuleFallbackUID("", "", deref(v.RuleGroup), deref(v.RuleName)), env.StableFactKey, env.FactID)
 		return simpleDeclaredAsset(env, "alert_rule", v.SourceInstanceID, uid, firstNonBlank(deref(v.Provider), "grafana"), "declared", deref(v.ServiceRef), deref(v.ServiceHints)), true, nil
 	case facts.ObservabilityDeclaredMetricRuleFactKind:
 		v, err := schemadecode.DecodeObservabilityDeclaredMetricRule(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
-		uid := firstNonBlank(deref(v.AlertRuleUID), deref(v.ProviderObjectUID), ruleFallbackUID("", "", deref(v.RuleGroup), deref(v.RuleName)), env.StableFactKey, env.FactID)
+		uid := firstNonBlank(deref(v.AlertRuleUID), deref(v.ProviderObjectUID), RuleFallbackUID("", "", deref(v.RuleGroup), deref(v.RuleName)), env.StableFactKey, env.FactID)
 		return simpleDeclaredAsset(env, "alert_rule", v.SourceInstanceID, uid, firstNonBlank(deref(v.Provider), deref(v.BackendKind), "prometheus"), "declared", deref(v.ServiceRef), deref(v.ServiceHints)), true, nil
 	case facts.ObservabilityDeclaredScrapeConfigFactKind:
 		v, err := schemadecode.DecodeObservabilityDeclaredScrapeConfig(env)
@@ -114,19 +115,17 @@ func simpleDeclaredAsset(env facts.Envelope, kind, sourceInstanceID, uid, provid
 	}
 }
 
-// ruleFallbackUID encodes the rule identity anchors (namespace, file,
+// RuleFallbackUID encodes the rule identity anchors (namespace, file,
 // group, name) into one stable uid for a rule fact that carries no
-// provider object uid. The encoding is injective: every position is kept
-// (blanks stay blank segments) and each part percent-escapes "%" and "/"
-// before the slash join, so anchors containing slashes (tenant paths,
-// rule files) or shifting across positions can never produce the same
-// uid for distinct rules. A bare rule name is not unique — Prometheus
-// and Mimir allow the same alert name in different groups, files, and
-// namespaces of one source instance — and an unescaped join would
-// collapse (ns=a/b, group=c, name=d) with (ns=a, file=b, group=c,
-// name=d). All-blank anchors return "" so callers fall through to their
-// next identity fallback.
-func ruleFallbackUID(parts ...string) string {
+// provider object uid. Shared by both the Postgres assets projector and the
+// Neo4j topology extractor so graph-bound rule lookups converge on the exact
+// same asset_id even when anchors carry "/" or "%".
+//
+// The encoding is injective: every position is kept (blanks stay blank
+// segments) and each part percent-escapes "%" and "/" before the slash join.
+// All-blank anchors return "" so callers fall through to their next identity
+// fallback.
+func RuleFallbackUID(parts ...string) string {
 	escaped := make([]string, len(parts))
 	anyNonBlank := false
 	for i, part := range parts {
@@ -141,6 +140,83 @@ func ruleFallbackUID(parts ...string) string {
 		return ""
 	}
 	return strings.Join(escaped, "/")
+}
+
+var sensitiveAnnotationSubstrings = []string{
+	"token", "secret", "password", "passwd", "credential", "authorization",
+	"api_key", "apikey", "routing_key", "integration_key", "webhook",
+	"bearer", "cookie", "private_key",
+}
+
+// SanitizeAnnotations returns a copy of raw with sensitive keys dropped and
+// URL values stripped to scheme, host, and path (dropping userinfo, query
+// strings, and fragments that routinely carry credentials or tokens).
+func SanitizeAnnotations(raw map[string]string) map[string]string {
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(raw))
+	for k, v := range raw {
+		key := strings.TrimSpace(k)
+		if key == "" || isSensitiveAnnotationKey(key) {
+			continue
+		}
+		cleaned := sanitizeAnnotationValue(key, v)
+		if cleaned != "" {
+			out[key] = cleaned
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func isSensitiveAnnotationKey(key string) bool {
+	lower := strings.ToLower(key)
+	for _, needle := range sensitiveAnnotationSubstrings {
+		if strings.Contains(lower, needle) {
+			return true
+		}
+	}
+	return false
+}
+
+func sanitizeAnnotationValue(key, raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	lowerKey := strings.ToLower(key)
+	lowerVal := strings.ToLower(trimmed)
+	isURLField := strings.HasSuffix(lowerKey, "_url") || lowerKey == "url" || strings.HasSuffix(lowerKey, "_uri") || lowerKey == "uri"
+	if isURLField || strings.HasPrefix(lowerVal, "http://") || strings.HasPrefix(lowerVal, "https://") {
+		parsed, err := url.Parse(trimmed)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+			return ""
+		}
+		clean := url.URL{Scheme: parsed.Scheme, Host: parsed.Host, Path: parsed.Path, RawPath: parsed.RawPath}
+		return clean.String()
+	}
+	// Strip inline URL credentials/queries if a prose annotation embeds a URL.
+	if strings.Contains(lowerVal, "http://") || strings.Contains(lowerVal, "https://") {
+		fields := strings.Fields(trimmed)
+		changed := false
+		for i, tok := range fields {
+			lt := strings.ToLower(tok)
+			if strings.HasPrefix(lt, "http://") || strings.HasPrefix(lt, "https://") {
+				if parsed, err := url.Parse(tok); err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != "" {
+					clean := url.URL{Scheme: parsed.Scheme, Host: parsed.Host, Path: parsed.Path, RawPath: parsed.RawPath}
+					fields[i] = clean.String()
+					changed = true
+				}
+			}
+		}
+		if changed {
+			return strings.Join(fields, " ")
+		}
+	}
+	return trimmed
 }
 
 // assetKey joins the asset kind, source instance, and object uid into the

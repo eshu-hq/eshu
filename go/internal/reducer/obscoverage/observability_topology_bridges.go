@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 )
@@ -190,9 +191,10 @@ func extractTopologyRule(env facts.Envelope, acc *topologyNodeAccumulator, edges
 	name := topologyFirstNonBlank(derefOr(v.RuleName), derefOr(v.Title))
 	if providerUID == "" {
 		// The Mimir/Prometheus ruler shape: qualify the rule name with its
-		// namespace/file/group anchors, mirroring the assets projector, so
-		// same-named rules in one instance never share one node.
-		providerUID = strings.Join([]string{derefOr(v.Namespace), derefOr(v.File), topologyFirstNonBlank(derefOr(v.GroupName), derefOr(v.RuleGroup)), name}, "/")
+		// namespace/file/group anchors through the shared injective encoder so
+		// graph provider_uid matches observability_assets_current.provider_object_uid
+		// verbatim even when anchors contain "/" or "%".
+		providerUID = obsassets.RuleFallbackUID(derefOr(v.Namespace), derefOr(v.File), topologyFirstNonBlank(derefOr(v.GroupName), derefOr(v.RuleGroup)), name)
 	}
 	if name == "" || strings.Trim(providerUID, "/") == "" {
 		tally.skipped++

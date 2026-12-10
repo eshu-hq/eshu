@@ -293,3 +293,32 @@ func TestFleetEnricherUnavailableTruncatedAndReadFailed(t *testing.T) {
 			sec.BindingTruncated, sec.Truncated, len(sec.RecentIncidents), FleetEnrichmentMaxItems)
 	}
 }
+
+func TestFleetEnricherScopedPolicyWithoutGrantedServicePreservesPolicy(t *testing.T) {
+	t.Parallel()
+
+	graph := &fakeFleetGraph{runFn: func(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+		if all, _ := params["all_scopes"].(bool); all {
+			t.Errorf("expected scoped query, got all_scopes=true")
+		}
+		if strings.Contains(cypher, "MATCH (ep:EscalationPolicy") {
+			// OPTIONAL MATCH returns policy with NULL service when no service is granted.
+			return []map[string]any{
+				{"policy_uid": "puid-1", "escalation_policy_id": "PEP1", "service_uid": nil, "service_id": nil},
+			}, nil
+		}
+		if strings.Contains(cypher, "ROUTES_TO_SCHEDULE") {
+			return []map[string]any{{"schedule_id": "PSCHED1"}}, nil
+		}
+		return nil, nil
+	}}
+	sec, err := NewFleetEnricher(sampleFleetStore(), graph).ForGraphTarget(
+		context.Background(), "EscalationPolicy", "puid-1", "", FleetGrant{AllowedScopeIDs: []string{"pd:prod"}},
+	)
+	if err != nil {
+		t.Fatalf("ForGraphTarget(EscalationPolicy): %v", err)
+	}
+	if sec.Status != FleetSectionAttached || len(sec.EscalationPolicies) != 1 || len(sec.CurrentOnCalls) != 1 || len(sec.Services) != 0 {
+		t.Fatalf("scoped policy section = %+v, want 1 policy, 1 on-call, 0 services", sec)
+	}
+}

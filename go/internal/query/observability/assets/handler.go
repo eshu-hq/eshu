@@ -299,6 +299,9 @@ func (h *Handler) listAssets(w http.ResponseWriter, r *http.Request, spec endpoi
 	if rows == nil {
 		rows = []AssetRow{}
 	}
+	for i := range rows {
+		rows[i].MetadataSummary = SanitizeMetadataSummary(rows[i].MetadataSummary)
+	}
 	body := map[string]any{
 		spec.responseKey: rows,
 		"count":          len(rows),
@@ -321,6 +324,8 @@ func writeAssetReadFailure(w http.ResponseWriter, r *http.Request, err error, ca
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	// Literal capability constants are required at each WriteGraphReadError callsite
+	// so the static capability-matrix AST audit can verify every capability name.
 	switch capability {
 	case CapabilityDashboards:
 		if tracing.WriteGraphReadError(w, r, err, CapabilityDashboards) {

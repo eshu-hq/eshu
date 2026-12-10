@@ -27,11 +27,10 @@ const (
 
 // enrichmentAssetKinds is the asset_kind set fetched when enriching a
 // repository, workload, graph target, or incident with dashboards and alert
-// rules.
+// rules (matching the #12236 topology node types that the graph binder emits).
 var enrichmentAssetKinds = []string{
 	AssetKindDashboard,
 	AssetKindAlertRule,
-	AssetKindActiveAlert,
 }
 
 // EnrichmentSectionStatus reports why an observability enrichment section
@@ -311,6 +310,7 @@ func (e ObservabilityEnricher) assemble(
 			section.Truncated = true
 		}
 		for _, r := range rows {
+			r.MetadataSummary = SanitizeMetadataSummary(r.MetadataSummary)
 			switch r.AssetKind {
 			case AssetKindDashboard:
 				section.Dashboards = append(section.Dashboards, r)

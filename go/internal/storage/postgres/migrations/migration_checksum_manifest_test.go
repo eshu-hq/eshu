@@ -805,8 +805,9 @@ var migrationShippedChecksums = map[string]string{
 	// and add covering partial index on supply_chain_impact_canonical_winners for unscoped rollups.
 	"478_container_image_identity_current_supports_legacy_materialized.sql": "d0a4bd4b0353289d5aef0b547eb7281a13aba3929b7d8c8f61b888bc6f8b8631",
 	"479_supply_chain_impact_winners_rollup_cover_idx.sql":                  "6338457eca5758d92f515d4b017c269d928412344f73a71c177005009c6ee33d",
-	// #12237: fleet browse read indexes on incidents_current for GET /api/v0/incidents.
-	"480_incidents_current_fleet_read_idx.sql": "fc4d1c37a4420e81d6693f70dede36c64772b75eb7ea940003e759cb342c7f3c",
+	// #12237: concurrent fleet browse read indexes on incidents_current for GET /api/v0/incidents.
+	"480_incidents_current_fleet_created_browse_idx.sql":    "6612f799eaabb789d70c74863617a85f2c6697bb0b3559c6b6c10691673e4f0f",
+	"481_incidents_current_provider_status_created_idx.sql": "d356aaf4700235d32f8d6bdd32be4a8ef14a7b2bc8c1bd6499df747c08431c68",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

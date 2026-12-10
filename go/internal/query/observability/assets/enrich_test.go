@@ -20,10 +20,8 @@ func TestObservabilityEnricherForWorkloadAndFiringCount(t *testing.T) {
 	ruleWithSummary.MetadataSummary = map[string]any{"active_alert_count": 3}
 	ruleQuiet := sampleRow(AssetKindAlertRule, "grafana", "g1", "Disk", "r3", "scope-1")
 	ruleQuiet.State = "inactive"
-	activeAlert := sampleRow(AssetKindActiveAlert, "grafana", "g1", "High 5xx", "a1", "scope-1")
-	activeAlert.State = "firing"
 
-	rows := []AssetRow{dash, ruleFiring, ruleWithSummary, ruleQuiet, activeAlert}
+	rows := []AssetRow{dash, ruleFiring, ruleWithSummary, ruleQuiet}
 	keys := make([]AssetKey, 0, len(rows))
 	for _, r := range rows {
 		keys = append(keys, AssetKey{ScopeID: r.ScopeID, AssetID: r.AssetID})
@@ -48,19 +46,19 @@ func TestObservabilityEnricherForWorkloadAndFiringCount(t *testing.T) {
 	if sec.Status != EnrichmentStatusAttached || sec.Source != EnrichmentSectionSource {
 		t.Fatalf("status/source = %s/%s, want attached/%s", sec.Status, sec.Source, EnrichmentSectionSource)
 	}
-	if len(sec.Dashboards) != 1 || len(sec.AlertRules) != 4 || len(sec.ObservedCalls) != 1 {
-		t.Fatalf("counts: dashboards=%d rules=%d calls=%d, want 1/4/1", len(sec.Dashboards), len(sec.AlertRules), len(sec.ObservedCalls))
+	if len(sec.Dashboards) != 1 || len(sec.AlertRules) != 3 || len(sec.ObservedCalls) != 1 {
+		t.Fatalf("counts: dashboards=%d rules=%d calls=%d, want 1/3/1", len(sec.Dashboards), len(sec.AlertRules), len(sec.ObservedCalls))
 	}
-	// 1 (ruleFiring) + 3 (ruleWithSummary) + 0 (ruleQuiet) + 1 (activeAlert) = 5.
-	if sec.FiringAlertCount != 5 {
-		t.Fatalf("FiringAlertCount = %d, want 5", sec.FiringAlertCount)
+	// 1 (ruleFiring) + 3 (ruleWithSummary) + 0 (ruleQuiet) = 4.
+	if sec.FiringAlertCount != 4 {
+		t.Fatalf("FiringAlertCount = %d, want 4", sec.FiringAlertCount)
 	}
-	if sec.Count != 6 || sec.Limit != EnrichmentMaxAssets || sec.Truncated || sec.BindingTruncated {
+	if sec.Count != 5 || sec.Limit != EnrichmentMaxAssets || sec.Truncated || sec.BindingTruncated {
 		t.Fatalf("section meta = %+v", sec)
 	}
 
 	m := sec.Map()
-	if m["status"] != "attached" || m["source"] != EnrichmentSectionSource || m["firing_alert_count"] != 5 || m["count"] != 6 {
+	if m["status"] != "attached" || m["source"] != EnrichmentSectionSource || m["firing_alert_count"] != 4 || m["count"] != 5 {
 		t.Fatalf("Map() = %#v", m)
 	}
 }

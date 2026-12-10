@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -299,10 +300,29 @@ func (h *IncidentHandler) attachIncidentContextEnrichments(
 		incidentID = strings.TrimSpace(snapshot.Query.ProviderIncidentID)
 	}
 
-	fleetSection, fleetErr := h.IncidentFleet.ForIncident(ctx, serviceID, escalationPolicyID, FleetGrantFromAccess(access))
+	var (
+		fleetSection FleetEnrichmentSection
+		fleetErr     error
+		obsSection   obsassets.EnrichmentSection
+		obsErr       error
+		wg           sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		fleetSection, fleetErr = h.IncidentFleet.ForIncident(ctx, serviceID, escalationPolicyID, FleetGrantFromAccess(access))
+	}()
+	go func() {
+		defer wg.Done()
+		obsSection, obsErr = h.Observability.ForIncident(ctx, serviceID, incidentID, obsassets.GrantFromAccess(access))
+	}()
+	wg.Wait()
+
 	span.SetAttributes(
 		attribute.String("eshu.pagerduty_context.status", string(fleetSection.Status)),
 		attribute.Int("eshu.pagerduty_context.count", fleetSection.Count),
+		attribute.String("eshu.observability.status", string(obsSection.Status)),
+		attribute.Int("eshu.observability.count", obsSection.Count),
 	)
 	if fleetErr != nil {
 		span.RecordError(fleetErr)
@@ -318,12 +338,6 @@ func (h *IncidentHandler) attachIncidentContextEnrichments(
 	if fleetSection.Count > 0 || fleetSection.Status == FleetSectionReadFailed {
 		response.PagerDutyContext = fleetSection.Map()
 	}
-
-	obsSection, obsErr := h.Observability.ForIncident(ctx, serviceID, incidentID, obsassets.GrantFromAccess(access))
-	span.SetAttributes(
-		attribute.String("eshu.observability.status", string(obsSection.Status)),
-		attribute.Int("eshu.observability.count", obsSection.Count),
-	)
 	if obsErr != nil {
 		span.RecordError(obsErr)
 		if h.Logger != nil {

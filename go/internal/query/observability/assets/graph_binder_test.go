@@ -237,13 +237,22 @@ func TestGraphAssetBinderPropagatesGraphErrorAndNilGraph(t *testing.T) {
 	}
 }
 
+func cypherTexts(stmts []bindingStmt) []string {
+	out := make([]string, 0, len(stmts))
+	for _, s := range stmts {
+		out = append(out, s.cypher)
+	}
+	return out
+}
+
 func TestExportedCypherHelpersContainGrantGuards(t *testing.T) {
 	t.Parallel()
 
 	for name, stmts := range map[string][]string{
-		"workload":  WorkloadBindingCypher(nil),
-		"repo":      RepoBindingCypher(nil),
-		"pagerduty": PagerDutyServiceBindingCypher(),
+		"workload":  cypherTexts(workloadBindingStmts),
+		"repo":      cypherTexts(repoBindingStmts),
+		"pagerduty": cypherTexts(pagerDutyServiceBindingStmts),
+		"incident":  cypherTexts(incidentTriggerRuleStmts),
 	} {
 		if len(stmts) == 0 {
 			t.Fatalf("%s returned no cypher statements", name)

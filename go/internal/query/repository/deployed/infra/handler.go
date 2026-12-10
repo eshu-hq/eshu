@@ -7,6 +7,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/incident"
@@ -211,17 +212,37 @@ func (h *Handler) assembleDeployedInfraPayload(
 			}
 		}
 	}
-	live, liveReason := liveKubernetesSection(ctx, span, h.LiveKubernetes, result.Repo.ID, access)
+	var (
+		live       k8squery.LiveSection
+		liveReason string
+		obs        obsassets.EnrichmentSection
+		obsReason  string
+		inc        incident.FleetEnrichmentSection
+		incReason  string
+		wg         sync.WaitGroup
+	)
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		live, liveReason = liveKubernetesSection(ctx, span, h.LiveKubernetes, result.Repo.ID, access)
+	}()
+	go func() {
+		defer wg.Done()
+		obs, obsReason = observabilitySection(ctx, span, h.Logger, h.Observability, result.Repo.ID, access)
+	}()
+	go func() {
+		defer wg.Done()
+		inc, incReason = incidentsSection(ctx, span, h.Logger, h.IncidentFleet, result.Repo.ID, access)
+	}()
+	wg.Wait()
 	payload["live_kubernetes"] = live.Map()
 	if liveReason != "" {
 		partialReasons = append(partialReasons, liveReason)
 	}
-	obs, obsReason := observabilitySection(ctx, span, h.Logger, h.Observability, result.Repo.ID, access)
 	payload["observability"] = obs.Map()
 	if obsReason != "" {
 		partialReasons = append(partialReasons, obsReason)
 	}
-	inc, incReason := incidentsSection(ctx, span, h.Logger, h.IncidentFleet, result.Repo.ID, access)
 	payload["incidents"] = inc.Map()
 	if incReason != "" {
 		partialReasons = append(partialReasons, incReason)

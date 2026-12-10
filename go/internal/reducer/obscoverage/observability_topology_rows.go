@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 )
 
@@ -375,12 +376,10 @@ func extractTopologyDeclared(env facts.Envelope, acc *topologyNodeAccumulator, e
 	if err != nil {
 		return err
 	}
-	// The metadata view does not carry source_instance_id; the declared
-	// lane's instance identity is the envelope's stable source anchor, read
-	// from the payload through the typed decode in the observed lane. Use
-	// the provider object identity alone under a declared-lane prefix so a
-	// declared object never collides with a live source instance's node.
-	sourceInstance := "declared:" + strings.TrimSpace(env.ScopeID)
+	// Prefer the fact's source_instance_id so declared graph nodes match
+	// observability_assets_current.source_instance_id verbatim; fall back to a
+	// scope-qualified declared-lane prefix only when source_instance_id is blank.
+	sourceInstance := topologyFirstNonBlank(strings.TrimSpace(view.sourceInstanceID), "declared:"+strings.TrimSpace(env.ScopeID))
 	switch env.FactKind {
 	case facts.ObservabilityDeclaredDashboardFactKind:
 		providerUID := topologyFirstNonBlank(view.dashboardUID, view.providerObjectUID)
@@ -412,7 +411,7 @@ func extractTopologyDeclared(env facts.Envelope, acc *topologyNodeAccumulator, e
 			tally.skipped++
 			return nil
 		}
-		identity := topologyFirstNonBlank(providerUID, name)
+		identity := topologyFirstNonBlank(providerUID, obsassets.RuleFallbackUID("", "", view.ruleGroup, name))
 		uid := observabilityNodeUID(topologyLabelAlertRule, sourceInstance, identity)
 		if acc.add(map[string]any{
 			"label": topologyLabelAlertRule, "uid": uid,

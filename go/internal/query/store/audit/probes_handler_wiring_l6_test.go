@@ -5,6 +5,7 @@ package audit_test
 
 import (
 	"log/slog"
+
 	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/query/incident"
 	"github.com/eshu-hq/eshu/go/internal/query/incident/store"

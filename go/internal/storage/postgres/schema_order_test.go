@@ -297,8 +297,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// rollup index on supply_chain_impact_canonical_winners.
 	"container_image_identity_current_supports_legacy_materialized",
 	"supply_chain_impact_winners_rollup_cover_idx",
-	// Migration 480 (#12237) adds fleet browse read indexes on incidents_current.
-	"incidents_current_fleet_read_idx",
+	// Migrations 480-481 (#12237) concurrently add fleet browse read indexes on incidents_current.
+	"incidents_current_fleet_created_browse_idx",
+	"incidents_current_provider_status_created_idx",
 }
 
 var orderedBootstrapDefinitionNames = append(

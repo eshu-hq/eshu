@@ -151,8 +151,7 @@ func TestAttachServiceStoryObservabilityAndIncidents(t *testing.T) {
 			},
 		}
 		workloadCtx := map[string]any{"name": "checkout"}
-		h.attachServiceStoryObservability(context.Background(), workloadCtx, "service_story", "workload:checkout", "repo-checkout")
-		h.attachServiceStoryIncidents(context.Background(), workloadCtx, "service_story", "workload:checkout", "repo-checkout")
+		h.attachServiceStoryObservabilityAndIncidents(context.Background(), workloadCtx, "service_story", "workload:checkout", "repo-checkout")
 
 		if binder.lastBound != "workload:workload:checkout" {
 			t.Fatalf("binder.lastBound = %q, want workload:workload:checkout", binder.lastBound)
@@ -179,7 +178,7 @@ func TestAttachServiceStoryObservabilityAndIncidents(t *testing.T) {
 			},
 		}
 		workloadCtx := map[string]any{"name": "checkout"}
-		h.attachServiceStoryObservability(context.Background(), workloadCtx, "service_story", "", "repo-checkout")
+		h.attachServiceStoryObservabilityAndIncidents(context.Background(), workloadCtx, "service_story", "", "repo-checkout")
 		if binder.lastBound != "repo:repo-checkout" {
 			t.Fatalf("binder.lastBound = %q, want repo:repo-checkout", binder.lastBound)
 		}
@@ -198,8 +197,7 @@ func TestAttachServiceStoryObservabilityAndIncidents(t *testing.T) {
 			},
 		}
 		workloadCtx := map[string]any{"name": "checkout"}
-		h.attachServiceStoryObservability(context.Background(), workloadCtx, "service_story", "workload:checkout", "repo-checkout")
-		h.attachServiceStoryIncidents(context.Background(), workloadCtx, "service_story", "workload:checkout", "repo-checkout")
+		h.attachServiceStoryObservabilityAndIncidents(context.Background(), workloadCtx, "service_story", "workload:checkout", "repo-checkout")
 		if _, ok := workloadCtx["observability"]; ok {
 			t.Fatalf("observability attached on no_binding: %#v", workloadCtx["observability"])
 		}
@@ -221,8 +219,7 @@ func TestAttachServiceStoryObservabilityAndIncidents(t *testing.T) {
 			},
 		}
 		workloadCtx := map[string]any{"name": "checkout"}
-		h.attachServiceStoryObservability(context.Background(), workloadCtx, "service_story", "workload:checkout", "repo-checkout")
-		h.attachServiceStoryIncidents(context.Background(), workloadCtx, "service_story", "workload:checkout", "repo-checkout")
+		h.attachServiceStoryObservabilityAndIncidents(context.Background(), workloadCtx, "service_story", "workload:checkout", "repo-checkout")
 		if got := querycontract.StringVal(querycontract.MapValue(workloadCtx, "observability"), "status"); got != string(obsassets.EnrichmentStatusReadFailed) {
 			t.Fatalf("observability.status = %q, want read_failed", got)
 		}
@@ -245,8 +242,7 @@ func TestAttachServiceStoryObservabilityAndIncidents(t *testing.T) {
 			},
 		}
 		workloadCtx := map[string]any{"name": "checkout"}
-		h.attachServiceStoryObservability(ctx, workloadCtx, "service_story", "workload:checkout", "repo-checkout")
-		h.attachServiceStoryIncidents(ctx, workloadCtx, "service_story", "workload:checkout", "repo-checkout")
+		h.attachServiceStoryObservabilityAndIncidents(ctx, workloadCtx, "service_story", "workload:checkout", "repo-checkout")
 		if _, ok := workloadCtx["observability"]; ok {
 			t.Fatalf("observability leaked for empty scoped grant: %#v", workloadCtx["observability"])
 		}
@@ -254,4 +250,29 @@ func TestAttachServiceStoryObservabilityAndIncidents(t *testing.T) {
 			t.Fatalf("incidents leaked for empty scoped grant: %#v", workloadCtx["incidents"])
 		}
 	})
+}
+
+func BenchmarkServiceStoryObservabilityAndIncidentsAttach(b *testing.B) {
+	h := &Handler{
+		Observability: obsassets.ObservabilityEnricher{
+			Store: &stubStoryObsStore{rows: []obsassets.AssetRow{{AssetID: "dashboard:g:d1", AssetKind: obsassets.AssetKindDashboard, Title: "Checkout Latency"}}},
+			Binder: &stubStoryObsBinder{
+				binding: obsassets.AssetBinding{Keys: []obsassets.AssetKey{{ScopeID: "scope-1", AssetID: "dashboard:g:d1"}}},
+			},
+		},
+		IncidentFleet: incident.FleetEnricher{
+			Store: &stubStoryFleetStore{
+				entities: []incident.FleetEntityRow{{ScopeID: "scope-1", EntityKind: incident.FleetEntityKindService, EntityID: "PSVC1", Name: "checkout"}},
+			},
+			Graph: &stubStoryFleetGraph{
+				rows: []map[string]any{{"service_uid": "pd:svc:PSVC1", "service_id": "PSVC1"}},
+			},
+		},
+	}
+	ctx := context.Background()
+	b.ResetTimer()
+	for range b.N {
+		workloadCtx := map[string]any{"name": "checkout"}
+		h.attachServiceStoryObservabilityAndIncidents(ctx, workloadCtx, "service_story", "workload:checkout", "repo-checkout")
+	}
 }

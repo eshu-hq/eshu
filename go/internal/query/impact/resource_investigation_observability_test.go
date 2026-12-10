@@ -133,8 +133,7 @@ func TestResourceInvestigationAttachObservabilityAndIncidents(t *testing.T) {
 			},
 		}
 		resp := map[string]any{}
-		h.attachObservability(context.Background(), resp, []string{"CloudResource"}, "cloud:uid-1", "repo-payments")
-		h.attachIncidents(context.Background(), resp, []string{"CloudResource"}, "cloud:uid-1", "repo-payments")
+		h.attachObservabilityAndIncidents(context.Background(), resp, []string{"CloudResource"}, "cloud:uid-1", "repo-payments")
 
 		obs := querycontract.MapValue(resp, "observability")
 		if got := querycontract.StringVal(obs, "status"); got != string(obsassets.EnrichmentStatusAttached) {
@@ -156,8 +155,7 @@ func TestResourceInvestigationAttachObservabilityAndIncidents(t *testing.T) {
 			IncidentFleet: incident.FleetEnricher{Store: &stubImpactFleetStore{}, Graph: &stubImpactFleetGraph{}},
 		}
 		resp := map[string]any{}
-		h.attachObservability(context.Background(), resp, []string{"DNSRecord"}, "dns:1", "repo-payments")
-		h.attachIncidents(context.Background(), resp, []string{"DNSRecord"}, "dns:1", "repo-payments")
+		h.attachObservabilityAndIncidents(context.Background(), resp, []string{"DNSRecord"}, "dns:1", "repo-payments")
 		if _, ok := resp["observability"]; ok {
 			t.Fatalf("observability attached on no_binding: %#v", resp["observability"])
 		}
@@ -173,8 +171,7 @@ func TestResourceInvestigationAttachObservabilityAndIncidents(t *testing.T) {
 			IncidentFleet: incident.FleetEnricher{Store: &stubImpactFleetStore{}, Graph: &stubImpactFleetGraph{err: errors.New("graph down")}},
 		}
 		resp := map[string]any{}
-		h.attachObservability(context.Background(), resp, []string{"CloudResource"}, "cloud:uid-1", "repo-payments")
-		h.attachIncidents(context.Background(), resp, []string{"CloudResource"}, "cloud:uid-1", "repo-payments")
+		h.attachObservabilityAndIncidents(context.Background(), resp, []string{"CloudResource"}, "cloud:uid-1", "repo-payments")
 		if got := querycontract.StringVal(querycontract.MapValue(resp, "observability"), "status"); got != string(obsassets.EnrichmentStatusReadFailed) {
 			t.Fatalf("observability.status = %q, want read_failed", got)
 		}
@@ -197,8 +194,7 @@ func TestResourceInvestigationAttachObservabilityAndIncidents(t *testing.T) {
 			},
 		}
 		resp := map[string]any{}
-		h.attachObservability(ctx, resp, []string{"CloudResource"}, "cloud:uid-1", "repo-payments")
-		h.attachIncidents(ctx, resp, []string{"CloudResource"}, "cloud:uid-1", "repo-payments")
+		h.attachObservabilityAndIncidents(ctx, resp, []string{"CloudResource"}, "cloud:uid-1", "repo-payments")
 		if _, ok := resp["observability"]; ok {
 			t.Fatalf("observability leaked for ungranted repo: %#v", resp["observability"])
 		}

@@ -158,8 +158,7 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 		attachInvestigationReverseExtras(resp, dnsMeta, dnsTargets, prov)
 		targetUID := querycontract.FirstNonEmptyString(selected.UID, selected.ID)
 		h.attachLiveKubernetes(r.Context(), resp, selected.Labels, targetUID)
-		h.attachObservability(r.Context(), resp, selected.Labels, targetUID, selected.RepoID)
-		h.attachIncidents(r.Context(), resp, selected.Labels, targetUID, selected.RepoID)
+		h.attachObservabilityAndIncidents(r.Context(), resp, selected.Labels, targetUID, selected.RepoID)
 		querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
 			h.profile(),
 			resourceInvestigationCapability,
@@ -186,8 +185,7 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 	attachInvestigationReverseExtras(resp, nil, nil, prov)
 	targetUID := querycontract.FirstNonEmptyString(selected.UID, selected.ID)
 	h.attachLiveKubernetes(r.Context(), resp, selected.Labels, targetUID)
-	h.attachObservability(r.Context(), resp, selected.Labels, targetUID, selected.RepoID)
-	h.attachIncidents(r.Context(), resp, selected.Labels, targetUID, selected.RepoID)
+	h.attachObservabilityAndIncidents(r.Context(), resp, selected.Labels, targetUID, selected.RepoID)
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		resourceInvestigationCapability,
@@ -346,59 +344,67 @@ func (h *Handler) attachLiveKubernetes(ctx context.Context, resp map[string]any,
 	}
 }
 
-// attachObservability adds bounded observability dashboards, alert rules,
-// firing counts, and OBSERVED_CALLS for the selected investigation candidate.
-// Failures are recorded on the span, logged as structured warnings, and never
-// fail the investigation response.
-func (h *Handler) attachObservability(ctx context.Context, resp map[string]any, labels []string, id, repoID string) {
-	grant := obsassets.GrantFromAccess(querycontract.RepositoryAccessFilterFromContext(ctx))
-	label := pickTargetLabel(labels, observabilityTargetLabels)
-	section, err := h.Observability.ForGraphTarget(ctx, label, id, repoID, grant)
+// attachObservabilityAndIncidents runs the independent observability and
+// PagerDuty/incident enrichers concurrently for the selected investigation
+// candidate. Failures are recorded on the span, logged as structured warnings,
+// and never fail the investigation response.
+func (h *Handler) attachObservabilityAndIncidents(ctx context.Context, resp map[string]any, labels []string, id, repoID string) {
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	obsGrant := obsassets.GrantFromAccess(access)
+	fleetGrant := incident.FleetGrantFromAccess(access)
+	obsLabel := pickTargetLabel(labels, observabilityTargetLabels)
+	incLabel := pickTargetLabel(labels, incidentTargetLabels)
+
+	var (
+		obsSection   obsassets.EnrichmentSection
+		obsErr       error
+		fleetSection incident.FleetEnrichmentSection
+		fleetErr     error
+		wg           sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		obsSection, obsErr = h.Observability.ForGraphTarget(ctx, obsLabel, id, repoID, obsGrant)
+	}()
+	go func() {
+		defer wg.Done()
+		fleetSection, fleetErr = h.IncidentFleet.ForGraphTarget(ctx, incLabel, id, repoID, fleetGrant)
+	}()
+	wg.Wait()
+
 	span := trace.SpanFromContext(ctx)
 	span.SetAttributes(
-		attribute.String("eshu.observability.status", string(section.Status)),
-		attribute.Int("eshu.observability.count", section.Count),
+		attribute.String("eshu.observability.status", string(obsSection.Status)),
+		attribute.Int("eshu.observability.count", obsSection.Count),
+		attribute.String("eshu.incidents.status", string(fleetSection.Status)),
+		attribute.Int("eshu.incidents.count", fleetSection.Count),
 	)
-	if err != nil {
-		span.RecordError(err)
+	if obsErr != nil {
+		span.RecordError(obsErr)
 		if h.Logger != nil {
 			h.Logger.WarnContext(ctx, "resource investigation observability enrichment failed",
 				telemetry.FailureClassAttr("observability_enrichment_read_failed"),
 				"anchor_id", id,
-				"error", err.Error(),
+				"error", obsErr.Error(),
 			)
 		}
 	}
-	if section.Count > 0 || section.Status == obsassets.EnrichmentStatusReadFailed {
-		resp["observability"] = section.Map()
+	if obsSection.Count > 0 || obsSection.Status == obsassets.EnrichmentStatusReadFailed {
+		resp["observability"] = obsSection.Map()
 	}
-}
-
-// attachIncidents adds bounded PagerDuty services, escalation policies,
-// redacted on-call schedules, and recent incidents for the selected
-// investigation candidate. Failures are recorded on the span, logged as
-// structured warnings, and never fail the investigation response.
-func (h *Handler) attachIncidents(ctx context.Context, resp map[string]any, labels []string, id, repoID string) {
-	grant := incident.FleetGrantFromAccess(querycontract.RepositoryAccessFilterFromContext(ctx))
-	label := pickTargetLabel(labels, incidentTargetLabels)
-	section, err := h.IncidentFleet.ForGraphTarget(ctx, label, id, repoID, grant)
-	span := trace.SpanFromContext(ctx)
-	span.SetAttributes(
-		attribute.String("eshu.incidents.status", string(section.Status)),
-		attribute.Int("eshu.incidents.count", section.Count),
-	)
-	if err != nil {
-		span.RecordError(err)
+	if fleetErr != nil {
+		span.RecordError(fleetErr)
 		if h.Logger != nil {
 			h.Logger.WarnContext(ctx, "resource investigation incidents enrichment failed",
 				telemetry.FailureClassAttr("incident_fleet_read_failed"),
 				"anchor_id", id,
-				"error", err.Error(),
+				"error", fleetErr.Error(),
 			)
 		}
 	}
-	if section.Count > 0 || section.Status == incident.FleetSectionReadFailed {
-		resp["incidents"] = section.Map()
+	if fleetSection.Count > 0 || fleetSection.Status == incident.FleetSectionReadFailed {
+		resp["incidents"] = fleetSection.Map()
 	}
 }
 

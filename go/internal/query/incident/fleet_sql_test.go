@@ -68,7 +68,10 @@ func TestFleetBuildListIncidentsQueryBindsAllFilters(t *testing.T) {
 		"created_at >= $11",
 		"created_at <= $12",
 		"(scope_id = ANY($13) OR scope_id = ANY($14))",
-		"(created_at IS NULL OR created_at < $18 OR (created_at = $18 AND (incident_id, provider, scope_id) > ($15, $16, $17)))",
+		"created_at <= $15",
+		"(created_at < $15 OR (created_at = $15 AND (incident_id, provider, scope_id) > ($16, $17, $18)))",
+		"UNION ALL",
+		"AND created_at IS NULL",
 		"ORDER BY created_at DESC NULLS LAST, incident_id ASC, provider ASC, scope_id ASC\nLIMIT $19",
 	} {
 		if !strings.Contains(query, want) {
@@ -329,7 +332,10 @@ func TestFleetPostgresStoreFailClosedAndScan(t *testing.T) {
 			"PSVC1", "checkout-api", "PEP1", "Checkout Primary",
 			"{PTEAM1}", "{Checkout}", int32(2), "HighLatency", "https://example.pagerduty.com/incidents/PINC-1",
 			`[{"alert_id":"A1","severity":"critical","rule_name":"HighLatency"}]`,
-			sql.NullTime{Valid: false}, sql.NullTime{Valid: false}, sql.NullTime{Valid: false}, obs,
+			sql.NullTime{Valid: false},
+			sql.NullTime{Valid: false},
+			sql.NullTime{Valid: false},
+			obs,
 		}},
 	}
 	gotInc, err := store.ListIncidents(context.Background(), FleetIncidentFilter{

@@ -48,6 +48,10 @@ func TestPagerDutyAndIncidentsReadQueryPlansLive(t *testing.T) {
 				ObservedAt:           now,
 			})
 			created := now.Add(-time.Duration(i) * time.Minute)
+			var createdPtr *time.Time
+			if i%40 != 39 {
+				createdPtr = &created
+			}
 			incidents = append(incidents, pgpd.Incident{
 				Provider:             "pagerduty",
 				IncidentID:           fmt.Sprintf("PINC%02d%04d", s, i),
@@ -62,8 +66,8 @@ func TestPagerDutyAndIncidentsReadQueryPlansLive(t *testing.T) {
 				EscalationPolicyID:   epID,
 				EscalationPolicyName: fmt.Sprintf("Policy %s", epID),
 				TeamIDs:              []string{fmt.Sprintf("PTEAM%02d", i%30)},
-				CreatedAt:            &created,
-				IncidentUpdatedAt:    &created,
+				CreatedAt:            createdPtr,
+				IncidentUpdatedAt:    createdPtr,
 				ObservedAt:           now,
 			})
 		}
@@ -139,10 +143,12 @@ func TestPagerDutyAndIncidentsReadQueryPlansLive(t *testing.T) {
 		assertPDNoSeqScan(t, tc.name, "pagerduty_entities_current", plan)
 	}
 
+	deepCursorTS := now.Add(-400 * time.Minute)
 	incidentCases := []struct {
-		name    string
-		filter  incident.FleetIncidentFilter
-		indexes []string
+		name     string
+		filter   incident.FleetIncidentFilter
+		indexes  []string
+		forbidOp string
 	}{
 		{
 			name: "incidents_by_provider_status",
@@ -151,7 +157,8 @@ func TestPagerDutyAndIncidentsReadQueryPlansLive(t *testing.T) {
 				Grant: allGrant,
 				Limit: 51,
 			},
-			indexes: []string{"incidents_current_provider_status_created_idx", "incidents_current_fleet_status_browse_idx"},
+			indexes:  []string{"incidents_current_provider_status_created_idx"},
+			forbidOp: "Sort",
 		},
 		{
 			name: "incidents_by_service_id",
@@ -178,7 +185,48 @@ func TestPagerDutyAndIncidentsReadQueryPlansLive(t *testing.T) {
 				Grant: allGrant,
 				Limit: 51,
 			},
-			indexes: []string{"incidents_current_fleet_status_browse_idx", "incidents_current_scope_browse_idx", "incidents_current_fleet_created_browse_idx"},
+			indexes:  []string{"incidents_current_fleet_created_browse_idx"},
+			forbidOp: "Sort",
+		},
+		{
+			name: "incidents_cursor_deep_non_null",
+			filter: incident.FleetIncidentFilter{
+				Match: incident.FleetIncidentMatch{},
+				Grant: allGrant,
+				After: &incident.FleetIncidentKeyset{
+					CreatedAt:  &deepCursorTS,
+					IncidentID: "PINC050400",
+					Provider:   "pagerduty",
+					ScopeID:    "pagerduty:plan-scope:05",
+				},
+				Limit: 51,
+			},
+			indexes: []string{"incidents_current_fleet_created_browse_idx"},
+		},
+		{
+			name: "incidents_cursor_null_tail",
+			filter: incident.FleetIncidentFilter{
+				Match: incident.FleetIncidentMatch{},
+				Grant: allGrant,
+				After: &incident.FleetIncidentKeyset{
+					IncidentID: "PINC030039",
+					Provider:   "pagerduty",
+					ScopeID:    "pagerduty:plan-scope:03",
+				},
+				Limit: 51,
+			},
+			indexes: []string{"incidents_current_fleet_created_browse_idx"},
+		},
+		{
+			name: "incidents_scoped_grant",
+			filter: incident.FleetIncidentFilter{
+				Match: incident.FleetIncidentMatch{},
+				Grant: incident.FleetGrant{
+					AllowedScopeIDs: []string{"pagerduty:plan-scope:02", "pagerduty:plan-scope:04"},
+				},
+				Limit: 51,
+			},
+			indexes: []string{"incidents_current_scope_browse_idx", "incidents_current_fleet_created_browse_idx"},
 		},
 	}
 	for _, tc := range incidentCases {
@@ -189,5 +237,25 @@ func TestPagerDutyAndIncidentsReadQueryPlansLive(t *testing.T) {
 		plan := explainPDJSON(ctx, t, db, tc.name, query, args...)
 		assertPDUsesIndex(t, tc.name, plan, tc.indexes...)
 		assertPDNoSeqScan(t, tc.name, "incidents_current", plan)
+		if tc.forbidOp != "" && planHasNodeType(plan, tc.forbidOp) {
+			t.Fatalf("%s unexpectedly planned %s node", tc.name, tc.forbidOp)
+		}
 	}
+}
+
+func planHasNodeType(node map[string]any, want string) bool {
+	if nt, _ := node["Node Type"].(string); nt == want {
+		return true
+	}
+	if sub, ok := node["Plan"].(map[string]any); ok && planHasNodeType(sub, want) {
+		return true
+	}
+	if children, ok := node["Plans"].([]any); ok {
+		for _, raw := range children {
+			if child, ok := raw.(map[string]any); ok && planHasNodeType(child, want) {
+				return true
+			}
+		}
+	}
+	return false
 }

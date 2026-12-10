@@ -104,32 +104,57 @@ func BuildListIncidentsQuery(f FleetIncidentFilter) (string, []any, error) {
 	if g := fleetGrantPredicate(f.Grant, args); g != "" {
 		preds = append(preds, g)
 	}
+	const orderClause = "ORDER BY created_at DESC NULLS LAST, incident_id ASC, provider ASC, scope_id ASC"
+	if f.After != nil && f.After.CreatedAt != nil {
+		// Split non-NULL continuation into two seekable index-ordered arms so
+		// PostgreSQL seeks directly to created_at <= $ts on
+		// incidents_current_fleet_created_browse_idx instead of scanning from
+		// the top of the index, while still preserving NULLS LAST ordering.
+		tsParam := args.add(f.After.CreatedAt.UTC())
+		idParam := args.add(f.After.IncidentID)
+		provParam := args.add(f.After.Provider)
+		scopeParam := args.add(f.After.ScopeID)
+		limParam := args.add(f.Limit)
+
+		arm1Preds := append(append([]string(nil), preds...),
+			fmt.Sprintf("created_at <= %s", tsParam),
+			fmt.Sprintf("(created_at < %s OR (created_at = %s AND (incident_id, provider, scope_id) > (%s, %s, %s)))",
+				tsParam, tsParam, idParam, provParam, scopeParam),
+		)
+		arm2Preds := append(append([]string(nil), preds...), "created_at IS NULL")
+
+		query := "(SELECT " + fleetIncidentColumns +
+			"\nFROM incidents_current" +
+			fleetWhereClause(arm1Preds) +
+			"\n" + orderClause + "\nLIMIT " + limParam + ")" +
+			"\nUNION ALL\n" +
+			"(SELECT " + fleetIncidentColumns +
+			"\nFROM incidents_current" +
+			fleetWhereClause(arm2Preds) +
+			"\n" + orderClause + "\nLIMIT " + limParam + ")" +
+			"\n" + orderClause + "\nLIMIT " + limParam
+		return query, args.values, nil
+	}
 	if f.After != nil {
-		preds = append(preds, incidentKeysetPredicate(*f.After, args))
+		preds = append(preds, incidentNullKeysetPredicate(*f.After, args))
 	}
 	query := "SELECT " + fleetIncidentColumns +
 		"\nFROM incidents_current" +
 		fleetWhereClause(preds) +
-		"\nORDER BY created_at DESC NULLS LAST, incident_id ASC, provider ASC, scope_id ASC\nLIMIT " +
+		"\n" + orderClause + "\nLIMIT " +
 		args.add(f.Limit)
 	return query, args.values, nil
 }
 
-// incidentKeysetPredicate enforces strict keyset ordering for
-// (created_at DESC NULLS LAST, incident_id ASC, provider ASC, scope_id ASC).
-// When After.CreatedAt is non-NULL, rows with NULL created_at sort after it
-// (NULLS LAST). When After.CreatedAt is NULL, only subsequent NULL rows match.
-func incidentKeysetPredicate(after FleetIncidentKeyset, args *fleetSQLArgs) string {
+// incidentNullKeysetPredicate enforces strict keyset ordering inside the
+// NULL created_at tail of (created_at DESC NULLS LAST, incident_id ASC,
+// provider ASC, scope_id ASC).
+func incidentNullKeysetPredicate(after FleetIncidentKeyset, args *fleetSQLArgs) string {
 	idParam := args.add(after.IncidentID)
 	provParam := args.add(after.Provider)
 	scopeParam := args.add(after.ScopeID)
-	if after.CreatedAt == nil {
-		return fmt.Sprintf("(created_at IS NULL AND (incident_id, provider, scope_id) > (%s, %s, %s))",
-			idParam, provParam, scopeParam)
-	}
-	tsParam := args.add(after.CreatedAt.UTC())
-	return fmt.Sprintf("(created_at IS NULL OR created_at < %s OR (created_at = %s AND (incident_id, provider, scope_id) > (%s, %s, %s)))",
-		tsParam, tsParam, idParam, provParam, scopeParam)
+	return fmt.Sprintf("(created_at IS NULL AND (incident_id, provider, scope_id) > (%s, %s, %s))",
+		idParam, provParam, scopeParam)
 }
 
 // BuildListPagerDutyEntitiesQuery returns the exact pagerduty_entities_current

@@ -562,10 +562,10 @@ import (
 // 478-479 (#12415) materialize legacy_facts inside the second arm of
 // container_image_identity_current_supports and add the covering partial
 // rollup index supply_chain_impact_winners_rollup_cover_idx (504 = 502 + 2).
-// 480 (#12237) adds fleet browse read indexes on incidents_current (505 = 504 + 1).
+// 480-481 (#12237) concurrently add fleet browse read indexes on incidents_current (506 = 504 + 2).
 const (
-	goldenBootstrapDefinitionsDigest = "16db69f453cbecf58e6b7daea5808134801e83749a845de8bd37f61ce87fa4d1"
-	goldenBootstrapDefinitionsCount  = 505
+	goldenBootstrapDefinitionsDigest = "db79f1fd2e27e7f28b650a4c4649a19e6de48c6626917981e95f86f79236e785"
+	goldenBootstrapDefinitionsCount  = 506
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

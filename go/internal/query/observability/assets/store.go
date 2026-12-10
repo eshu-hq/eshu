@@ -120,6 +120,7 @@ func scanAssetRow(rows db.Rows) (AssetRow, error) {
 		if err := json.Unmarshal([]byte(summaryJSON), &r.MetadataSummary); err != nil {
 			return AssetRow{}, fmt.Errorf("decode metadata_summary for %s/%s: %w", r.ScopeID, r.AssetID, err)
 		}
+		r.MetadataSummary = SanitizeMetadataSummary(r.MetadataSummary)
 	}
 	r.ObservedAt = r.ObservedAt.UTC()
 	return r, nil
