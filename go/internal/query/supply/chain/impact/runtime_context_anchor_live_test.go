@@ -94,7 +94,7 @@ func runtimeAnchorPayloads() []map[string]any {
 		pick := map[string]int{}
 		for _, key := range keys {
 			seed = (seed*1103515245 + 12345) & 0x7fffffff
-			pick[key] = seed % len(runtimeAnchorFieldVariants[key])
+			pick[key] = (seed >> 16) % len(runtimeAnchorFieldVariants[key])
 		}
 		out = append(out, build(pick))
 	}
