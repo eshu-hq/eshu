@@ -101,11 +101,19 @@ RETURNING
 // whose lease expired and was reaped, then re-claimed by a different owner
 // (bumping the token again), from completing a claim it no longer holds
 // (raised in PR #4682 review).
+//
+// A row deferred by MarkTriggersDeferred carries a not_before time (#12470);
+// the claim skips it until $3 (the claim time) reaches not_before, so a
+// deferred trigger waits for its admission window instead of spinning through
+// claim and deferral every handoff tick. The existing (status, received_at,
+// trigger_id) index still drives the scan; not_before is a filter on the few
+// queued rows, one per freshness key.
 const claimQueuedAWSFreshnessTriggersQuery = `
 WITH claimed AS (
     SELECT trigger_id
     FROM aws_freshness_triggers
     WHERE status = 'queued'
+      AND (not_before IS NULL OR not_before <= $3)
     ORDER BY received_at ASC, trigger_id ASC
     LIMIT $1
     FOR UPDATE SKIP LOCKED
@@ -217,6 +225,32 @@ SET status = 'failed',
     failure_class = $%d,
     failure_message = $%d,
     failed_at = $%d,
+    updated_at = $%d
+FROM (VALUES %s) AS fenced(trigger_id, fencing_token)
+WHERE trigger.trigger_id = fenced.trigger_id
+  AND trigger.claim_fencing_token = fenced.fencing_token
+  AND trigger.status = 'claimed'
+`
+
+// markAWSFreshnessTriggersDeferredQueryFormat returns claimed triggers to
+// 'queued' with a not_before time (#12470). The coordinator defers a trigger
+// when its component activation could not admit a work item this handoff
+// (the activation's target is open in another run, or this rate-limit
+// bucket's triggered run already exists), so the trigger is kept for a later
+// window rather than marked handed off. The write is fenced by
+// claim_fencing_token exactly like markAWSFreshnessTriggersHandedOffQueryFormat
+// (#4576): a stale holder whose claim was reaped and re-claimed cannot push
+// the new owner's claim back to 'queued'. claim_fencing_token is left as is,
+// so the next claim bumps it again. %s is one "($n, $n+1)" placeholder pair
+// per (trigger_id, fencing_token) row; the trailing parameters are not_before
+// and updated_at.
+const markAWSFreshnessTriggersDeferredQueryFormat = `
+UPDATE aws_freshness_triggers AS trigger
+SET status = 'queued',
+    not_before = $%d,
+    claimed_by = NULL,
+    claimed_at = NULL,
+    claim_expires_at = NULL,
     updated_at = $%d
 FROM (VALUES %s) AS fenced(trigger_id, fencing_token)
 WHERE trigger.trigger_id = fenced.trigger_id

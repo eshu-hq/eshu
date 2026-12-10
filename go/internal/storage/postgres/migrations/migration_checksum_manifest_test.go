@@ -819,6 +819,8 @@ var migrationShippedChecksums = map[string]string{
 	"485_cloud_resource_origin_inputs.sql":                   "ae2e4d6b499e3e9ddf748237d84042fa884f191195d562490e007c268bf949c1",
 	"486_cloud_resource_origin_inputs_match_idx.sql":         "e79813aa4a44e1a18144c38c18e3a87a50af9bce4bb8a197841e44279423ed15",
 	"487_cloud_resource_origin_inputs_managed_idx.sql":       "0fccc14d871ded586da9c06b45eb110a83157570ecd8415da116cbc4892422d7",
+	// #12470: not_before deferral column on aws_freshness_triggers for component-routed handoff.
+	"488_aws_freshness_triggers_not_before.sql": "6ac6d52c7f6cfd7d235f1551d23839880beb0a95401a5f4c4cf9414cd76a8c3a",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

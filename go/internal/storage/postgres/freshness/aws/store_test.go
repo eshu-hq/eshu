@@ -274,3 +274,60 @@ func awsFreshnessTriggerRowWithFencingToken(
 		fencingToken,
 	}}}
 }
+
+// TestAWSFreshnessStoreMarkTriggersDeferredFencesAndSetsNotBefore pins the
+// #12470 deferral SQL shape: fenced by claim_fencing_token, back to 'queued',
+// lease cleared, not_before set from its own parameter.
+func TestAWSFreshnessStoreMarkTriggersDeferredFencesAndSetsNotBefore(t *testing.T) {
+	t.Parallel()
+
+	db := &fake.ExecQueryer{}
+	store := NewAWSFreshnessStore(db)
+	now := time.Date(2026, time.December, 10, 12, 0, 0, 0, time.UTC)
+	notBefore := now.Add(time.Hour)
+
+	if err := store.MarkTriggersDeferred(context.Background(), []freshness.StoredTrigger{
+		{TriggerID: "trigger-1", ClaimFencingToken: 4},
+	}, now, notBefore); err != nil {
+		t.Fatalf("MarkTriggersDeferred() error = %v, want nil", err)
+	}
+	query := db.Execs[0].Query
+	for _, want := range []string{
+		"SET status = 'queued'",
+		"not_before = $3",
+		"claim_expires_at = NULL",
+		"updated_at = $4",
+		"VALUES ($1, $2::bigint)",
+		"trigger.claim_fencing_token = fenced.fencing_token",
+		"trigger.status = 'claimed'",
+	} {
+		if !strings.Contains(query, want) {
+			t.Fatalf("deferral query missing %q: %s", want, query)
+		}
+	}
+	wantArgs := []any{"trigger-1", int64(4), notBefore, now}
+	for i, want := range wantArgs {
+		if got := db.Execs[0].Args[i]; got != want {
+			t.Fatalf("args[%d] = %#v, want %#v", i, got, want)
+		}
+	}
+	if err := store.MarkTriggersDeferred(context.Background(), []freshness.StoredTrigger{{TriggerID: "trigger-1"}}, now, time.Time{}); err == nil {
+		t.Fatal("MarkTriggersDeferred() with zero not_before = nil error, want refusal")
+	}
+}
+
+// TestAWSFreshnessClaimSkipsRowsBeforeNotBefore pins the claim predicate and
+// that the upsert never writes not_before (#12470).
+func TestAWSFreshnessClaimSkipsRowsBeforeNotBefore(t *testing.T) {
+	t.Parallel()
+
+	if !strings.Contains(claimQueuedAWSFreshnessTriggersQuery, "AND (not_before IS NULL OR not_before <= $3)") {
+		t.Fatalf("claim query missing not_before predicate: %s", claimQueuedAWSFreshnessTriggersQuery)
+	}
+	if strings.Contains(storeAWSFreshnessTriggerQuery, "not_before") {
+		t.Fatalf("upsert must not touch not_before: %s", storeAWSFreshnessTriggerQuery)
+	}
+	if !strings.Contains(AWSFreshnessSchemaSQL(), "ADD COLUMN IF NOT EXISTS not_before TIMESTAMPTZ NULL") {
+		t.Fatalf("schema missing idempotent not_before column: %s", AWSFreshnessSchemaSQL())
+	}
+}

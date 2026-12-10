@@ -245,6 +245,41 @@ func (s *AWSFreshnessStore) MarkTriggersFailed(
 	return nil
 }
 
+// MarkTriggersDeferred returns claimed triggers to 'queued' with a not_before
+// time (#12470): ClaimQueuedTriggers skips them until its claim time reaches
+// notBefore. The coordinator uses it when a component activation could not
+// admit a triggered work item this handoff, so the trigger waits for a later
+// window instead of being marked handed off with no work behind it. Like
+// MarkTriggersHandedOff, each write is fenced by the trigger's
+// ClaimFencingToken, and a fenced-out row is not an error. A later
+// StoreTrigger for the same freshness key coalesces into the deferred row and
+// leaves not_before in place.
+func (s *AWSFreshnessStore) MarkTriggersDeferred(
+	ctx context.Context,
+	triggers []freshness.StoredTrigger,
+	deferredAt time.Time,
+	notBefore time.Time,
+) error {
+	if s.database == nil {
+		return errors.New("AWS freshness store database is required")
+	}
+	cleaned := cleanAWSFreshnessTriggerClaims(triggers)
+	if len(cleaned) == 0 {
+		return errors.New("AWS freshness trigger ids are required")
+	}
+	if deferredAt.IsZero() {
+		return errors.New("AWS freshness deferred_at is required")
+	}
+	if notBefore.IsZero() {
+		return errors.New("AWS freshness not_before is required")
+	}
+	args := awsFreshnessFencedTriggerArgs(cleaned, notBefore.UTC(), deferredAt.UTC())
+	if _, err := s.database.ExecContext(ctx, buildMarkAWSFreshnessTriggersDeferredQuery(len(cleaned)), args...); err != nil {
+		return fmt.Errorf("mark AWS freshness triggers deferred: %w", err)
+	}
+	return nil
+}
+
 // scanAWSFreshnessTrigger scans a row shape ending in claim_fencing_token.
 // Callers that RETURNING a row without that trailing column (none currently)
 // must not use this scanner.
@@ -279,6 +314,12 @@ func scanAWSFreshnessTrigger(rows db.Rows) (freshness.StoredTrigger, error) {
 func buildMarkAWSFreshnessTriggersHandedOffQuery(rowCount int) string {
 	timestampParam := rowCount*2 + 1
 	return fmt.Sprintf(markAWSFreshnessTriggersHandedOffQueryFormat, timestampParam, timestampParam, awsFreshnessFencedTriggerPlaceholders(rowCount))
+}
+
+func buildMarkAWSFreshnessTriggersDeferredQuery(rowCount int) string {
+	notBeforeParam := rowCount*2 + 1
+	timestampParam := rowCount*2 + 2
+	return fmt.Sprintf(markAWSFreshnessTriggersDeferredQueryFormat, notBeforeParam, timestampParam, awsFreshnessFencedTriggerPlaceholders(rowCount))
 }
 
 func buildMarkAWSFreshnessTriggersFailedQuery(rowCount int) string {
