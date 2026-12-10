@@ -152,6 +152,10 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `GET /api/v0/iac/resources` | IaC | paths/iac/resources.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/images` | Images | paths/supply/chain/images.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/images/tag-history` | TagHistory | paths/supply/chain/tag_history.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/incidents` | Incident | paths/evidence/incident_fleet.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/incidents/escalation-policies` | Incident | paths/evidence/incident_fleet.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/incidents/oncall` | Incident | paths/evidence/incident_fleet.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/incidents/services` | Incident | paths/evidence/incident_fleet.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/incidents/{incident_id}/context` | Incident | paths/evidence/incident_context.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/index-status` | Status | paths/status/routes.go | read | reader (StatusReader/ReadStore; writer handle held for governance audit reads) | newRouter |
 | `GET /api/v0/infra/resources/count` | Infra | paths/infrastructure/resource_aggregate.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
@@ -169,6 +173,9 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `GET /api/v0/kubernetes/topology/{object_id}` | Kubernetes | paths/infrastructure/kubernetes_live.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/metrics/timeseries` | Metrics | paths/status/metrics.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/observability/coverage/correlations` | ObservabilityCoverage | paths/infrastructure/observability_coverage.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/observability/dashboards` | ObservabilityAssets | paths/infrastructure/observability_assets.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/observability/rules` | ObservabilityAssets | paths/infrastructure/observability_assets.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/observability/signals` | ObservabilityAssets | paths/infrastructure/observability_assets.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/openapi.json` | APIRouter | paths/status/routes.go | read | n/a (mux-level) | newRouter |
 | `GET /api/v0/package-registry/correlations` | PackageRegistry | paths/repository/package_registry.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/package-registry/dependencies` | PackageRegistry | paths/repository/package_registry.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |

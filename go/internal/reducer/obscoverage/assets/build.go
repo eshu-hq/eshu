@@ -171,7 +171,7 @@ func buildObservedRule(env facts.Envelope, v observabilityv1.ObservedRule) pgobs
 		// only unique inside its namespace/file/group, so qualify the name
 		// with those anchors instead of keying every same-named rule in the
 		// instance onto one asset row.
-		uid = ruleFallbackUID(
+		uid = RuleFallbackUID(
 			deref(v.Namespace),
 			deref(v.File),
 			firstNonBlank(deref(v.GroupName), deref(v.RuleGroup)),
@@ -197,8 +197,8 @@ func buildObservedRule(env facts.Envelope, v observabilityv1.ObservedRule) pgobs
 	if v.ActiveAlertCount != nil {
 		summary["active_alert_count"] = *v.ActiveAlertCount
 	}
-	if len(v.Annotations) > 0 {
-		summary["annotations"] = v.Annotations
+	if sanitized := SanitizeAnnotations(v.Annotations); len(sanitized) > 0 {
+		summary["annotations"] = sanitized
 	}
 	return pgobs.Asset{
 		AssetID:           assetKey(kind, v.SourceInstanceID, uid),
@@ -361,8 +361,8 @@ func buildActiveAlert(env facts.Envelope, v observabilityv1.ActiveAlert) pgobs.A
 	setIfNonEmpty(summary, "active_at", deref(v.ActiveAt))
 	setIfNonEmpty(summary, "updated_at", deref(v.UpdatedAt))
 	setIfNonEmpty(summary, "value", deref(v.Value))
-	if len(v.Annotations) > 0 {
-		summary["annotations"] = v.Annotations
+	if sanitized := SanitizeAnnotations(v.Annotations); len(sanitized) > 0 {
+		summary["annotations"] = sanitized
 	}
 	return pgobs.Asset{
 		AssetID:           assetKey("active_alert", v.SourceInstanceID, v.AlertUID),

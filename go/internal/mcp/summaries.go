@@ -54,6 +54,20 @@ func summarizeToolText(toolName string, envelope *querycontract.ResponseEnvelope
 		body = summarizeVisualizationPacket(data)
 	case "analyze_code_relationships":
 		body = summarizeCodeRelationships(data)
+	case "list_observability_dashboards":
+		body = summarizeFleetList(data, "dashboards", "observability dashboard(s)", "title")
+	case "list_observability_rules":
+		body = summarizeFleetList(data, "rules", "observability rule(s)", "title")
+	case "list_observability_signals":
+		body = summarizeFleetList(data, "signals", "observability signal(s)", "title")
+	case "list_incidents":
+		body = summarizeFleetList(data, "incidents", "incident(s)", "title")
+	case "list_pagerduty_services":
+		body = summarizeFleetList(data, "services", "PagerDuty service(s)", "name")
+	case "list_escalation_policies":
+		body = summarizeFleetList(data, "escalation_policies", "escalation policy(s)", "name")
+	case "get_oncall_schedule":
+		body = summarizeOnCallScheduleList(data)
 	default:
 		body = ""
 	}
@@ -409,4 +423,44 @@ func mcpFirstStringInSlice(m map[string]any, sliceKey, field string) string {
 		return querycontract.StringVal(typed[0], field)
 	}
 	return ""
+}
+
+func summarizeFleetList(data map[string]any, sliceKey, noun, labelKey string) string {
+	if data == nil {
+		return ""
+	}
+	count := querycontract.IntVal(data, "count")
+	if count == 0 {
+		count = mcpSliceLen(data, sliceKey)
+	}
+	summary := fmt.Sprintf("Returned %d %s", count, noun)
+	if first := mcpFirstStringInSlice(data, sliceKey, labelKey); first != "" {
+		summary += fmt.Sprintf(" (first: %s)", clampField(first))
+	}
+	if querycontract.BoolVal(data, "truncated") {
+		summary += "; truncated"
+	}
+	return summary + "."
+}
+
+func summarizeOnCallScheduleList(data map[string]any) string {
+	if data == nil {
+		return ""
+	}
+	count := querycontract.IntVal(data, "count")
+	if count == 0 {
+		count = mcpSliceLen(data, "schedules")
+	}
+	responders := 0
+	for _, row := range mcpMetadataRows(data, "schedules") {
+		responders += mcpSliceLen(row, "current_on_calls")
+	}
+	summary := fmt.Sprintf("Returned %d on-call schedule(s), %d active responder(s)", count, responders)
+	if first := mcpFirstStringInSlice(data, "schedules", "name"); first != "" {
+		summary += fmt.Sprintf(" (first: %s)", clampField(first))
+	}
+	if querycontract.BoolVal(data, "truncated") {
+		summary += "; truncated"
+	}
+	return summary + "."
 }

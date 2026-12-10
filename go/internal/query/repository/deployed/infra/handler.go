@@ -5,10 +5,14 @@ package infra
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/incident"
 	k8squery "github.com/eshu-hq/eshu/go/internal/query/kubernetes"
+	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
@@ -25,10 +29,18 @@ type Handler struct {
 	Neo4j   querycontract.GraphQuery
 	Content querycontract.ContentStore
 	Profile querycontract.QueryProfile
+	Logger  *slog.Logger
 	// LiveKubernetes attaches the bounded live Kubernetes objects the
 	// repository deploys as the live_kubernetes section. The zero value
 	// reports status unavailable.
 	LiveKubernetes k8squery.LiveEnricher
+	// Observability attaches bounded dashboards, alert rules, firing counts,
+	// and OBSERVED_CALLS as the observability section. The zero value reports
+	// status unavailable.
+	Observability obsassets.ObservabilityEnricher
+	// IncidentFleet attaches bounded PagerDuty and incident context as the
+	// incidents section. The zero value reports status unavailable.
+	IncidentFleet incident.FleetEnricher
 }
 
 // Mount registers GET /api/v0/repositories/{repo_id}/deployed-infrastructure on mux.
@@ -200,10 +212,40 @@ func (h *Handler) assembleDeployedInfraPayload(
 			}
 		}
 	}
-	live, liveReason := liveKubernetesSection(ctx, span, h.LiveKubernetes, result.Repo.ID, access)
+	var (
+		live       k8squery.LiveSection
+		liveReason string
+		obs        obsassets.EnrichmentSection
+		obsReason  string
+		inc        incident.FleetEnrichmentSection
+		incReason  string
+		wg         sync.WaitGroup
+	)
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		live, liveReason = liveKubernetesSection(ctx, span, h.LiveKubernetes, result.Repo.ID, access)
+	}()
+	go func() {
+		defer wg.Done()
+		obs, obsReason = observabilitySection(ctx, span, h.Logger, h.Observability, result.Repo.ID, access)
+	}()
+	go func() {
+		defer wg.Done()
+		inc, incReason = incidentsSection(ctx, span, h.Logger, h.IncidentFleet, result.Repo.ID, access)
+	}()
+	wg.Wait()
 	payload["live_kubernetes"] = live.Map()
 	if liveReason != "" {
 		partialReasons = append(partialReasons, liveReason)
+	}
+	payload["observability"] = obs.Map()
+	if obsReason != "" {
+		partialReasons = append(partialReasons, obsReason)
+	}
+	payload["incidents"] = inc.Map()
+	if incReason != "" {
+		partialReasons = append(partialReasons, incReason)
 	}
 	if len(partialReasons) > 0 {
 		payload["partial_reasons"] = partialReasons

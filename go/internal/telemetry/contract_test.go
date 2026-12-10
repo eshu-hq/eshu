@@ -370,6 +370,13 @@ func TestSpanNames(t *testing.T) {
 		"query.kubernetes_resources",
 		"query.kubernetes_resource_summary",
 		"query.kubernetes_topology",
+		"query.observability.dashboards.list",
+		"query.observability.rules.list",
+		"query.observability.signals.list",
+		"query.incident_list",
+		"query.pagerduty_services",
+		"query.pagerduty_escalation_policies",
+		"query.pagerduty_oncall",
 	}
 
 	got := SpanNames()

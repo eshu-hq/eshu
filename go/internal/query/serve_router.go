@@ -18,9 +18,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/entity/content/fallback"
 	"github.com/eshu-hq/eshu/go/internal/query/iac"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
+	"github.com/eshu-hq/eshu/go/internal/query/incident"
 	"github.com/eshu-hq/eshu/go/internal/query/incident/store"
 	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
+	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
 	"github.com/eshu-hq/eshu/go/internal/query/observability/coverage"
 	"github.com/eshu-hq/eshu/go/internal/query/package/registry"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
@@ -144,15 +146,11 @@ func assembleCoreRouterStores(deps CoreServeDeps) (*coreRouterStores, error) {
 // newCoreReadRouterBase mounts the first read-family group: repositories,
 // code, content, infra, and semantic evidence.
 func newCoreReadRouterBase(deps CoreServeDeps, stores *coreRouterStores) *APIRouter {
-	profile := stores.profile
-	logger := stores.logger
-	instruments := stores.instruments
-	reader := stores.reader
-	graphReader := stores.graph
-	contentReader := stores.content
-	statusReader := stores.status
-	semanticEmbedding := stores.semantic
-	manifestDependencies := stores.manifestDependencies
+	profile, logger, instruments := stores.profile, stores.logger, stores.instruments
+	reader, graphReader, contentReader := stores.reader, stores.graph, stores.content
+	statusReader, semanticEmbedding, manifestDependencies := stores.status, stores.semantic, stores.manifestDependencies
+	obsEnricher := obsassets.NewObservabilityEnricher(reader, graphReader)
+	fleetEnricher := incident.NewFleetEnricherWithReadStore(reader, graphReader)
 	return &APIRouter{
 		Repositories: &RepositoryHandler{
 			Neo4j:                      graphReader,
@@ -167,6 +165,8 @@ func newCoreReadRouterBase(deps CoreServeDeps, stores *coreRouterStores) *APIRou
 			Logger:                     logger,
 			Instruments:                instruments,
 			LiveKubernetes:             kubernetes.NewLiveEnricher(reader, graphReader),
+			Observability:              obsEnricher,
+			IncidentFleet:              fleetEnricher,
 		},
 		Entities: &EntityHandler{
 			GraphBackend:             deps.GraphBackend,
@@ -180,6 +180,8 @@ func newCoreReadRouterBase(deps CoreServeDeps, stores *coreRouterStores) *APIRou
 			Instruments:              instruments,
 			ContentRelationships:     fallback.Builder{},
 			LiveKubernetes:           kubernetes.NewLiveEnricher(reader, graphReader),
+			Observability:            obsEnricher,
+			IncidentFleet:            fleetEnricher,
 		},
 		Code: &CodeHandler{
 			GraphBackend:         deps.GraphBackend,
@@ -244,6 +246,8 @@ func newCoreReadRouterBase(deps CoreServeDeps, stores *coreRouterStores) *APIRou
 			TraceContext:           NewDeploymentTraceContext(),
 			PathProbe:              NewImpactPathProbeBackend(),
 			LiveKubernetes:         kubernetes.NewLiveEnricher(reader, graphReader),
+			Observability:          obsEnricher,
+			IncidentFleet:          fleetEnricher,
 		},
 		Evidence: &EvidenceHandler{
 			Content:            contentReader,
@@ -314,26 +318,12 @@ func firstNonNilAuth[T any](primary, fallback *T) *T {
 // completeCoreReadRouter mounts the second read-family group: package,
 // dependency, service, supply chain, and admin read models.
 func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router *APIRouter) {
-	profile := stores.profile
-	logger := stores.logger
-	instruments := stores.instruments
-	writer := stores.writer
-	reader := stores.reader
-	graphReader := stores.graph
-	contentReader := stores.content
-	manifestDependencies := stores.manifestDependencies
-	router.GraphEntityInventory = &GraphEntityInventoryHandler{
-		Neo4j:   graphReader,
-		Profile: profile,
-	}
-	router.CloudInventory = &CloudInventoryHandler{
-		Content: contentReader,
-		Profile: profile,
-	}
-	router.CloudDNS = &queryclouddns.Handler{
-		Store:   queryclouddns.NewPostgresReader(reader),
-		Profile: profile,
-	}
+	profile, logger, instruments := stores.profile, stores.logger, stores.instruments
+	writer, reader, graphReader := stores.writer, stores.reader, stores.graph
+	contentReader, manifestDependencies := stores.content, stores.manifestDependencies
+	router.GraphEntityInventory = &GraphEntityInventoryHandler{Neo4j: graphReader, Profile: profile}
+	router.CloudInventory = &CloudInventoryHandler{Content: contentReader, Profile: profile}
+	router.CloudDNS = &queryclouddns.Handler{Store: queryclouddns.NewPostgresReader(reader), Profile: profile}
 	router.SSMHostInventory = &SSMHostInventoryHandler{
 		Content: contentReader,
 		Graph:   graphReader,
@@ -427,23 +417,29 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 		Correlations: coverage.NewPostgresCorrelationStoreWithReadStore(reader),
 		Profile:      profile,
 	}
-	router.Images = &ImageHandler{
-		Neo4j:   graphReader,
+	var obsAssetStore obsassets.ObservabilityAssetStore
+	var incidentFleetStore incident.FleetStore
+	if reader != nil {
+		obsAssetStore = obsassets.NewPostgresAssetStoreWithReadStore(reader)
+		incidentFleetStore = incident.NewPostgresFleetStoreWithReadStore(reader)
+	}
+	router.ObservabilityAssets = &obsassets.Handler{
+		Assets:  obsAssetStore,
+		Binder:  obsassets.NewGraphAssetBinder(graphReader),
 		Profile: profile,
 	}
-	router.TagHistory = &TagHistoryHandler{
-		Neo4j:   graphReader,
-		Profile: profile,
-	}
+	router.Images = &ImageHandler{Neo4j: graphReader, Profile: profile}
+	router.TagHistory = &TagHistoryHandler{Neo4j: graphReader, Profile: profile}
 	router.Incident = &IncidentHandler{
-		Context:    NewPostgresIncidentContextStoreWithReadStore(reader),
-		Authorizer: store.NewPostgresIncidentRepositoryAuthorizerWithReadStore(reader),
-		Profile:    profile,
+		Context:       NewPostgresIncidentContextStoreWithReadStore(reader),
+		Authorizer:    store.NewPostgresIncidentRepositoryAuthorizerWithReadStore(reader),
+		Fleet:         &incident.FleetHandler{Store: incidentFleetStore, Profile: profile},
+		Observability: obsassets.NewObservabilityEnricher(reader, graphReader),
+		IncidentFleet: incident.NewFleetEnricher(incidentFleetStore, graphReader),
+		Logger:        logger,
+		Profile:       profile,
 	}
-	router.WorkItems = &WorkItemHandler{
-		Evidence: workitem.NewPostgresEvidenceStoreWithReadStore(reader),
-		Profile:  profile,
-	}
+	router.WorkItems = &WorkItemHandler{Evidence: workitem.NewPostgresEvidenceStoreWithReadStore(reader), Profile: profile}
 	router.Visualization = &VisualizationHandler{}
 	router.Freshness = newCoreFreshnessHandler(reader, profile, deps.Getenv)
 }

@@ -42,6 +42,7 @@ type observabilityMetadataView struct {
 	appName                     string
 
 	// Provider/class/outcome/freshness/service reads.
+	sourceInstanceID           string
 	provider                   string
 	backendKind                string
 	sourceKind                 string

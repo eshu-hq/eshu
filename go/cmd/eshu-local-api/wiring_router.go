@@ -27,8 +27,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/entity/content/fallback"
 	"github.com/eshu-hq/eshu/go/internal/query/iac"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
+	"github.com/eshu-hq/eshu/go/internal/query/incident"
 	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
+	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/query/semanticsearch"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
@@ -73,22 +75,9 @@ func newRouter(
 		return nil, err
 	}
 	return newRouterWithSemanticEmbedding(
-		db,
-		neo4jReader,
-		contentReader,
-		statusReader,
-		metricsSource,
-		queryProfile,
-		graphBackend,
-		logger,
-		instruments,
-		semanticSearchEmbedding,
-		componentHome,
-		componentPolicy,
-		governanceStatus,
-		governanceAudit,
-		readImpactFromWinners,
-		cookieSecureMode,
+		db, neo4jReader, contentReader, statusReader, metricsSource, queryProfile,
+		graphBackend, logger, instruments, semanticSearchEmbedding, componentHome,
+		componentPolicy, governanceStatus, governanceAudit, readImpactFromWinners, cookieSecureMode,
 	)
 }
 
@@ -140,6 +129,8 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 	// response (#10660), so one store instance serves both handlers.
 	manifestDependencyStore := manifest.NewPostgresManifestDependencyStore(writer, instruments, logger)
 	supplyChain := newSupplyChainHandler(query.NewPostgresVulnerabilitySuppressionMutationStore(writer), reader, neo4jReader, contentReader, queryProfile, readImpactFromWinners, logger, instruments)
+	obsEnricher := obsassets.NewObservabilityEnricher(reader, neo4jReader)
+	fleetEnricher := incident.NewFleetEnricherWithReadStore(reader, neo4jReader)
 	router := &query.APIRouter{
 		LocalIdentity:          newLocalIdentityHandler(writer, instruments, governanceAudit, cookieSecureMode),
 		BrowserSessions:        newBrowserSessionHandler(writer, instruments, cookieSecureMode),
@@ -160,6 +151,8 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 			Logger:                     logger,
 			Instruments:                instruments,
 			LiveKubernetes:             kubernetes.NewLiveEnricher(reader, neo4jReader),
+			Observability:              obsEnricher,
+			IncidentFleet:              fleetEnricher,
 		},
 		Entities: &query.EntityHandler{
 			GraphBackend:             graphBackend,
@@ -173,6 +166,8 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 			Instruments:              instruments,
 			ContentRelationships:     fallback.Builder{},
 			LiveKubernetes:           kubernetes.NewLiveEnricher(reader, neo4jReader),
+			Observability:            obsEnricher,
+			IncidentFleet:            fleetEnricher,
 		},
 		Code: &query.CodeHandler{
 			GraphBackend:         graphBackend,
@@ -252,6 +247,8 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 			KubernetesPodTemplates: deployment.NewPostgresKubernetesPodTemplateStoreWithReadStore(reader),
 			ECSTasks:               deployment.NewPostgresECSTaskStore(reader),
 			LiveKubernetes:         kubernetes.NewLiveEnricher(reader, neo4jReader),
+			Observability:          obsEnricher,
+			IncidentFleet:          fleetEnricher,
 		},
 		Evidence: &query.EvidenceHandler{
 			Content:            contentReader,
@@ -314,19 +311,14 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 		SecretsIAM:            newSecretsIAMHandler(reader, neo4jReader, queryProfile),
 		Security:              newSecurityHandler(reader, neo4jReader, contentReader, supplyChain, queryProfile, instruments, logger),
 		ObservabilityCoverage: newObservabilityCoverageHandler(reader, contentReader, queryProfile),
-		Images: &query.ImageHandler{
-			Neo4j:   neo4jReader,
-			Profile: queryProfile,
-		},
-		TagHistory: &query.TagHistoryHandler{
-			Neo4j:   neo4jReader,
-			Profile: queryProfile,
-		},
-		SupplyChain:   supplyChain,
-		Incident:      newIncidentHandler(reader, queryProfile),
-		WorkItems:     newWorkItemHandler(reader, queryProfile),
-		Visualization: &query.VisualizationHandler{},
-		Freshness:     newFreshnessHandler(reader, queryProfile),
+		ObservabilityAssets:   newObservabilityAssetsHandler(reader, neo4jReader, queryProfile),
+		Images:                &query.ImageHandler{Neo4j: neo4jReader, Profile: queryProfile},
+		TagHistory:            &query.TagHistoryHandler{Neo4j: neo4jReader, Profile: queryProfile},
+		SupplyChain:           supplyChain,
+		Incident:              newIncidentHandlerWithGraph(reader, neo4jReader, logger, queryProfile),
+		WorkItems:             newWorkItemHandler(reader, queryProfile),
+		Visualization:         &query.VisualizationHandler{},
+		Freshness:             newFreshnessHandler(reader, queryProfile),
 		Status: &query.StatusHandler{
 			Neo4j:           neo4jReader,
 			GraphBackend:    graphBackend,

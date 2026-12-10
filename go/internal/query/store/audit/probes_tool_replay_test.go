@@ -20,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
 	"github.com/eshu-hq/eshu/go/internal/mcp"
 	"github.com/eshu-hq/eshu/go/internal/mcp/router"
+	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
 )
@@ -187,7 +188,8 @@ func replayBuilders(sql *audit.Recorder, graph *audit.GraphRecorder, profile que
 		wiredStatusHandlerState(sql, graph, profile != ""),
 		wiredTagHistoryHandler(graph), wiredRuntimeDeclarationHandler(graph), wiredSSMHostInventoryHandler(sql, graph),
 		wiredDocumentationHandler(sql), wiredSemanticEvidenceHandler(sql), wiredCloudInventoryHandler(sql), wiredCloudDNSHandler(sql), wiredTerraformCatalogHandler(sql), wiredFreshnessHandler(sql, profile != ""),
-		wiredEntityHandler(sql, graph), wiredGraphEntityInventoryHandler(graph), wiredReportHandler(sql, graph, profile != ""), wiredIncidentHandler(sql),
+		wiredEntityHandler(sql, graph), wiredGraphEntityInventoryHandler(graph), wiredReportHandler(sql, graph, profile != ""), wiredIncidentHandler(sql, graph),
+		&obsassets.Handler{Assets: obsassets.NewPostgresAssetStoreWithReadStore(sql), Binder: obsassets.NewGraphAssetBinder(graph), Profile: profile},
 		wiredAdminReindexHandler(sql, graph),
 	}, noStoreReplayBuilders(sql, graph, profile != "")...)
 }
@@ -409,7 +411,7 @@ func shapeBlockedCapabilities(t *testing.T, declared map[string][]string) map[st
 // handler probe, whose tool request shapes the replay does not audit. The list
 // may only shrink: a new handler probe fails the ceiling until it is lowered
 // to match. Raising the ceiling is a code edit that only review catches.
-const replayGapCeiling = 24
+const replayGapCeiling = 31
 
 // replayGapCapabilities pins the gap: the exact outOfScope keys of
 // replayedCapabilities, so a new store-probed capability without a handler
@@ -423,8 +425,11 @@ var replayGapCapabilities = []string{
 	"documentation_evidence_packet.freshness", "documentation_evidence_packet.read",
 	"documentation_findings.aggregate",
 	"freshness.generation_lifecycle",
+	"incident.list", "incident.pagerduty.escalation_policies.list",
+	"incident.pagerduty.oncall.read", "incident.pagerduty.services.list",
 	"kubernetes.correlations.list", "observability.coverage.correlations.list",
 	"kubernetes.resources.list", "kubernetes.resources.summary", "kubernetes.topology.get",
+	"observability.dashboards.list", "observability.rules.list", "observability.signals.list",
 	"replatforming.ownership.candidates", "replatforming.plan.readiness",
 	"replatforming.rollups.readiness", "replatforming.selector_inventory",
 	"terraform_config_state_drift.findings.list", "work_item.evidence.list",

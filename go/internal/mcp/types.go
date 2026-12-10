@@ -24,6 +24,7 @@ import (
 	infrainventorytools "github.com/eshu-hq/eshu/go/internal/mcp/infra/inventory"
 	investigationtools "github.com/eshu-hq/eshu/go/internal/mcp/investigation"
 	kubernetestools "github.com/eshu-hq/eshu/go/internal/mcp/kubernetes"
+	observabilityassettools "github.com/eshu-hq/eshu/go/internal/mcp/observability/assets"
 	observabilitycoveragetools "github.com/eshu-hq/eshu/go/internal/mcp/observability/coverage"
 	playbooktools "github.com/eshu-hq/eshu/go/internal/mcp/playbooks"
 	relationshiptools "github.com/eshu-hq/eshu/go/internal/mcp/relationships"
@@ -102,6 +103,8 @@ func ReadOnlyTools() []ToolDefinition {
 	tools = append(tools, repoDeployedInfraTools()...)
 	tools = append(tools, securitytools.Tools()...)
 	tools = append(tools, impacttools.HostTools()...)
+	tools = append(tools, observabilityassettools.Tools()...)
+	tools = append(tools, incidentFleetTools()...)
 	return tools
 }
 

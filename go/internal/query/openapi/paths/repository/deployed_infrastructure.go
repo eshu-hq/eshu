@@ -95,7 +95,7 @@ const DeployedInfrastructure = `
                     "limit": {"type": "integer", "description": "Page size applied to items."},
                     "next_cursor": {"type": "string", "description": "Opaque keyset pagination cursor when truncated due to remaining pages."},
                     "truncated": {"type": "boolean", "description": "True when additional items remain or a per-leg candidate bound fired."},
-                    "partial_reasons": {"type": "array", "description": "Reasons the result set may be incomplete. live_kubernetes_read_failed means only the live_kubernetes section is missing; the graph trace is whole.", "items": {"type": "string"}},
+                    "partial_reasons": {"type": "array", "description": "Reasons the result set may be incomplete. live_kubernetes_read_failed, observability_read_failed, or incidents_read_failed means only that enrichment section is missing; the graph trace is whole.", "items": {"type": "string"}},
                     "live_kubernetes": {
                       "type": "object",
                       "description": "Bounded live Kubernetes objects the repository deploys, served by the kubernetes_live_objects_current read model over the graph GitOps binding (KubernetesGitOpsApplication DEPLOYS_FROM this repository, plus its SYNCS_RESOURCE workloads) and filtered by the caller's scope grant. The full set is GET /api/v0/kubernetes/resources?repo_id=.",
@@ -109,6 +109,40 @@ const DeployedInfrastructure = `
                         "binding_truncated": {"type": "boolean", "description": "True when the graph binding hit its object bound, so further bound objects were never looked up."}
                       },
                       "required": ["status", "source", "objects", "count", "limit", "truncated", "binding_truncated"]
+                    },
+                    "observability": {
+                      "type": "object",
+                      "description": "Optional bounded observability context bound to the repository (assets.ObservabilityEnricher over observability_assets_current and #12236 observability topology edges), filtered by the caller's scope grant. Page through the full set with GET /api/v0/observability/{dashboards,rules,signals}?repo_id=.",
+                      "properties": {
+                        "status": {"type": "string", "enum": ["attached", "no_binding", "not_granted", "unavailable", "read_failed"], "description": "Enrichment status emitted as assets.EnrichmentSectionStatus."},
+                        "source": {"type": "string", "description": "Read model the assets come from, observability_assets_current."},
+                        "dashboards": {"type": "array", "description": "Bound dashboards, at most limit.", "items": {"type": "object", "description": "One observability dashboard row (assets.AssetRow).", "additionalProperties": true}},
+                        "alert_rules": {"type": "array", "description": "Bound alert rules and active alerts, at most limit.", "items": {"type": "object", "description": "One observability rule or active alert row (assets.AssetRow).", "additionalProperties": true}},
+                        "firing_alert_count": {"type": "integer", "description": "Count of active firing alerts across the returned rules."},
+                        "observed_calls": {"type": "array", "description": "Bounded OBSERVED_CALLS edges linked to the repository's workloads.", "items": {"type": "object", "description": "One runtime service call edge (assets.ObservedCall).", "additionalProperties": true}},
+                        "count": {"type": "integer", "description": "Total attached items."},
+                        "limit": {"type": "integer", "description": "Asset bound for the section."},
+                        "truncated": {"type": "boolean", "description": "True when more bound, granted items exist than limit."},
+                        "binding_truncated": {"type": "boolean", "description": "True when the graph binding hit its asset bound."}
+                      },
+                      "required": ["status", "source", "dashboards", "alert_rules", "firing_alert_count", "observed_calls", "count", "limit", "truncated", "binding_truncated"]
+                    },
+                    "incidents": {
+                      "type": "object",
+                      "description": "Optional bounded PagerDuty and incident context bound to the repository via PagerDutyService OWNED_BY_REPO Repository (incident.FleetEnricher over pagerduty_entities_current and incidents_current), filtered by the caller's scope grant. On-call responders expose display names and user IDs only.",
+                      "properties": {
+                        "status": {"type": "string", "enum": ["attached", "no_binding", "not_granted", "unavailable", "read_failed"], "description": "Enrichment status emitted as incident.FleetEnrichmentStatus."},
+                        "source": {"type": "string", "description": "Read models the items come from, pagerduty_entities_current,incidents_current."},
+                        "services": {"type": "array", "description": "Bound PagerDuty services.", "items": {"type": "object", "description": "One projected PagerDuty service row (incident.FleetPagerDutyServiceRow).", "additionalProperties": true}},
+                        "escalation_policies": {"type": "array", "description": "Bound PagerDuty escalation policies.", "items": {"type": "object", "description": "One projected escalation policy row (incident.FleetEscalationPolicyRow).", "additionalProperties": true}},
+                        "current_on_calls": {"type": "array", "description": "Bound sanitized on-call schedules (display names and user IDs only).", "items": {"type": "object", "description": "One sanitized on-call schedule row (incident.FleetOnCallScheduleRow).", "additionalProperties": true}},
+                        "recent_incidents": {"type": "array", "description": "Recent incidents affecting the bound services or escalation policies.", "items": {"type": "object", "description": "One current-state incident row (incident.FleetIncidentRow).", "additionalProperties": true}},
+                        "count": {"type": "integer", "description": "Total attached items."},
+                        "limit": {"type": "integer", "description": "Per-list item bound for the section."},
+                        "truncated": {"type": "boolean", "description": "True when any bound list exceeded limit."},
+                        "binding_truncated": {"type": "boolean", "description": "True when the graph binding hit its entity bound."}
+                      },
+                      "required": ["status", "source", "services", "escalation_policies", "current_on_calls", "recent_incidents", "count", "limit", "truncated", "binding_truncated"]
                     }
                   },
                   "required": ["repository_id", "items", "summary", "filters", "limit", "truncated", "live_kubernetes"]

@@ -3,7 +3,11 @@
 
 package obscoverage
 
-import observabilityv1 "github.com/eshu-hq/eshu-sdk/factschema/observability/v1"
+import (
+	"strings"
+
+	observabilityv1 "github.com/eshu-hq/eshu-sdk/factschema/observability/v1"
+)
 
 // The viewFrom<Kind> converters map one decoded typed observability struct into
 // the flat observabilityMetadataView the coverage-metadata classifier reads.
@@ -56,6 +60,7 @@ func viewFromDeclaredFolder(s observabilityv1.DeclaredFolder) observabilityMetad
 // viewFromDeclaredDashboard maps observabilityv1.DeclaredDashboard into the metadata view.
 func viewFromDeclaredDashboard(s observabilityv1.DeclaredDashboard) observabilityMetadataView {
 	return observabilityMetadataView{
+		sourceInstanceID:            strings.TrimSpace(s.SourceInstanceID),
 		providerObjectUID:           derefOr(s.ProviderObjectUID),
 		dashboardUID:                derefOr(s.DashboardUID),
 		datasourceUID:               derefOr(s.DatasourceUID),
@@ -96,6 +101,7 @@ func viewFromDeclaredDashboard(s observabilityv1.DeclaredDashboard) observabilit
 // viewFromDeclaredDatasource maps observabilityv1.DeclaredDatasource into the metadata view.
 func viewFromDeclaredDatasource(s observabilityv1.DeclaredDatasource) observabilityMetadataView {
 	return observabilityMetadataView{
+		sourceInstanceID:            strings.TrimSpace(s.SourceInstanceID),
 		providerObjectUID:           derefOr(s.ProviderObjectUID),
 		dashboardUID:                derefOr(s.DashboardUID),
 		datasourceUID:               derefOr(s.DatasourceUID),
@@ -136,6 +142,7 @@ func viewFromDeclaredDatasource(s observabilityv1.DeclaredDatasource) observabil
 // viewFromDeclaredAlertRule maps observabilityv1.DeclaredAlertRule into the metadata view.
 func viewFromDeclaredAlertRule(s observabilityv1.DeclaredAlertRule) observabilityMetadataView {
 	return observabilityMetadataView{
+		sourceInstanceID:            strings.TrimSpace(s.SourceInstanceID),
 		providerObjectUID:           derefOr(s.ProviderObjectUID),
 		dashboardUID:                derefOr(s.DashboardUID),
 		datasourceUID:               derefOr(s.DatasourceUID),

@@ -27,7 +27,7 @@ func BuildServiceStoryResponse(serviceName string, workloadContext map[string]an
 	response["story_sections"] = buildServiceStorySectionsWithContext(buildCtx)
 	response["deployment_overview"] = dropStoryOverviewEndpoints(buildServiceDeploymentOverviewWithContext(buildCtx))
 	response["code_to_runtime_trace"] = buildServiceCodeToRuntimeTrace(workloadContext)
-	for _, key := range []string{"documentation_overview", "support_overview", "deployed_infrastructure", "live_kubernetes"} {
+	for _, key := range []string{"documentation_overview", "support_overview", "deployed_infrastructure", "live_kubernetes", "observability", "incidents"} {
 		if value, ok := workloadContext[key]; ok && value != nil {
 			response[key] = value
 		}

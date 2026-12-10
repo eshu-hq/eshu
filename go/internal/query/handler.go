@@ -10,6 +10,7 @@ import (
 	queryclouddns "github.com/eshu-hq/eshu/go/internal/query/cloud/dns"
 	deployconfig "github.com/eshu-hq/eshu/go/internal/query/deploy/config"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
+	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
 	"github.com/eshu-hq/eshu/go/internal/query/openapi"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
@@ -117,6 +118,7 @@ type APIRouter struct {
 	SecretsIAM                     *SecretsIAMHandler
 	Security                       *querysecurity.Handler
 	ObservabilityCoverage          *ObservabilityCoverageHandler
+	ObservabilityAssets            *obsassets.Handler
 	Images                         *ImageHandler
 	TagHistory                     *TagHistoryHandler
 	SupplyChain                    *SupplyChainHandler
@@ -220,34 +222,24 @@ func (a *APIRouter) Mount(mux *http.ServeMux) {
 		a.AuthProviders.Mount(mux)
 	}
 
-	// Repositories
 	if a.Repositories != nil {
 		a.Repositories.Mount(mux)
 	}
-
-	// Entities
 	if a.Entities != nil {
 		a.Entities.Mount(mux)
 	}
-
-	// Code
 	if a.Code != nil {
 		a.Code.Mount(mux)
 	}
-
 	// Language-specific queries. Hoisted out of CodeHandler.Mount for #6060
 	// (lane A): CodeHandler now lives in internal/query/codequery, which
 	// cannot import package query back to build a LanguageQueryHandler.
 	if a.Language != nil {
 		a.Language.Mount(mux)
 	}
-
-	// Content
 	if a.Content != nil {
 		a.Content.Mount(mux)
 	}
-
-	// Infra
 	if a.Infra != nil {
 		a.Infra.Mount(mux)
 	}
@@ -363,9 +355,11 @@ func (a *APIRouter) Mount(mux *http.ServeMux) {
 		a.Security.Mount(mux)
 	}
 
-	// Observability coverage
 	if a.ObservabilityCoverage != nil {
 		a.ObservabilityCoverage.Mount(mux)
+	}
+	if a.ObservabilityAssets != nil {
+		a.ObservabilityAssets.Mount(mux)
 	}
 
 	// Container images (OCI)

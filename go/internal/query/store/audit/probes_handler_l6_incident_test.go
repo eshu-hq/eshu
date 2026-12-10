@@ -26,11 +26,11 @@ import (
 // reads for both digest-backed and tag-only images).
 func incidentHandlerProbes() []handlerProbe {
 	route := func(variant, target string, rows func(string) db.Rows) handlerProbe {
-		return handlerProbe{"incident.context.read", variant, func(ctx context.Context, sql *audit.Recorder, _ *audit.GraphRecorder) mounter {
+		return handlerProbe{"incident.context.read", variant, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
 			if rows != nil {
 				sql.Rows = rows
 			}
-			return serve(ctx, wiredIncidentHandler(sql), target, "")
+			return serve(ctx, wiredIncidentHandler(sql, graph), target, "")
 		}}
 	}
 	const incident = "/api/v0/incidents/inc-1/context"

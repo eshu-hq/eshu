@@ -5,6 +5,8 @@ package assets
 
 import (
 	"fmt"
+	"net/url"
+	"regexp"
 	"strings"
 
 	observabilityv1 "github.com/eshu-hq/eshu-sdk/factschema/observability/v1"
@@ -42,14 +44,14 @@ func buildDeclaredOrAppliedAsset(env facts.Envelope) (pgobs.Asset, bool, error) 
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
-		uid := firstNonBlank(deref(v.AlertRuleUID), deref(v.ProviderObjectUID), ruleFallbackUID("", "", deref(v.RuleGroup), deref(v.RuleName)), env.StableFactKey, env.FactID)
+		uid := firstNonBlank(deref(v.AlertRuleUID), deref(v.ProviderObjectUID), RuleFallbackUID("", "", deref(v.RuleGroup), firstNonBlank(deref(v.RuleName), deref(v.ResourceName))), env.StableFactKey, env.FactID)
 		return simpleDeclaredAsset(env, "alert_rule", v.SourceInstanceID, uid, firstNonBlank(deref(v.Provider), "grafana"), "declared", deref(v.ServiceRef), deref(v.ServiceHints)), true, nil
 	case facts.ObservabilityDeclaredMetricRuleFactKind:
 		v, err := schemadecode.DecodeObservabilityDeclaredMetricRule(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
-		uid := firstNonBlank(deref(v.AlertRuleUID), deref(v.ProviderObjectUID), ruleFallbackUID("", "", deref(v.RuleGroup), deref(v.RuleName)), env.StableFactKey, env.FactID)
+		uid := firstNonBlank(deref(v.AlertRuleUID), deref(v.ProviderObjectUID), RuleFallbackUID("", "", deref(v.RuleGroup), firstNonBlank(deref(v.RuleName), deref(v.ResourceName))), env.StableFactKey, env.FactID)
 		return simpleDeclaredAsset(env, "alert_rule", v.SourceInstanceID, uid, firstNonBlank(deref(v.Provider), deref(v.BackendKind), "prometheus"), "declared", deref(v.ServiceRef), deref(v.ServiceHints)), true, nil
 	case facts.ObservabilityDeclaredScrapeConfigFactKind:
 		v, err := schemadecode.DecodeObservabilityDeclaredScrapeConfig(env)
@@ -114,19 +116,17 @@ func simpleDeclaredAsset(env facts.Envelope, kind, sourceInstanceID, uid, provid
 	}
 }
 
-// ruleFallbackUID encodes the rule identity anchors (namespace, file,
+// RuleFallbackUID encodes the rule identity anchors (namespace, file,
 // group, name) into one stable uid for a rule fact that carries no
-// provider object uid. The encoding is injective: every position is kept
-// (blanks stay blank segments) and each part percent-escapes "%" and "/"
-// before the slash join, so anchors containing slashes (tenant paths,
-// rule files) or shifting across positions can never produce the same
-// uid for distinct rules. A bare rule name is not unique — Prometheus
-// and Mimir allow the same alert name in different groups, files, and
-// namespaces of one source instance — and an unescaped join would
-// collapse (ns=a/b, group=c, name=d) with (ns=a, file=b, group=c,
-// name=d). All-blank anchors return "" so callers fall through to their
-// next identity fallback.
-func ruleFallbackUID(parts ...string) string {
+// provider object uid. Shared by both the Postgres assets projector and the
+// Neo4j topology extractor so graph-bound rule lookups converge on the exact
+// same asset_id even when anchors carry "/" or "%".
+//
+// The encoding is injective: every position is kept (blanks stay blank
+// segments) and each part percent-escapes "%" and "/" before the slash join.
+// All-blank anchors return "" so callers fall through to their next identity
+// fallback.
+func RuleFallbackUID(parts ...string) string {
 	escaped := make([]string, len(parts))
 	anyNonBlank := false
 	for i, part := range parts {
@@ -141,6 +141,145 @@ func ruleFallbackUID(parts ...string) string {
 		return ""
 	}
 	return strings.Join(escaped, "/")
+}
+
+var (
+	anySchemeURLRe      = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://[^\s<>"'()\[\]{}]+`)
+	schemelessAuthURLRe = regexp.MustCompile(`//[^\s<>"'()\[\]{}@]+@[^\s<>"'()\[\]{}]+`)
+
+	// Closed allowlist of Prometheus/Mimir/Grafana alert annotation keys.
+	// Keys outside these two sets are dropped by construction so arbitrary
+	// secret/key/credential/callback annotations can never reach Postgres or APIs.
+	allowedAnnotationURLKeys = map[string]struct{}{
+		"runbook_url":       {},
+		"dashboard_url":     {},
+		"panel_url":         {},
+		"playbook_url":      {},
+		"documentation_url": {},
+	}
+	allowedAnnotationProseKeys = map[string]struct{}{
+		"summary":     {},
+		"description": {},
+		"message":     {},
+		"title":       {},
+		"impact":      {},
+		"action":      {},
+	}
+	webhookSecretHosts = map[string]struct{}{
+		"hooks.slack.com":       {},
+		"hooks.zapier.com":      {},
+		"discord.com":           {},
+		"discordapp.com":        {},
+		"outlook.office.com":    {},
+		"outlook.office365.com": {},
+		"events.pagerduty.com":  {},
+		"api.telegram.org":      {},
+		"chat.googleapis.com":   {},
+	}
+)
+
+// SanitizeAnnotations returns an allowlisted copy of raw. Only standard
+// Prometheus/Mimir/Grafana structural annotation keys are retained; all other
+// keys are dropped by construction. URL-typed keys retain only http(s)
+// scheme+host+path (dropping userinfo, query, fragment, and webhook URLs); prose
+// keys strip credentials/queries/fragments from embedded http(s) URLs and drop
+// non-http(s) DSNs, schemeless credential URLs, and webhook token paths.
+func SanitizeAnnotations(raw map[string]string) map[string]string {
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(raw))
+	for k, v := range raw {
+		key := strings.TrimSpace(k)
+		lowerKey := strings.ToLower(key)
+		var cleaned string
+		switch {
+		case isAllowedAnnotationURLKey(lowerKey):
+			cleaned = sanitizeAnnotationURLField(v)
+		case isAllowedAnnotationProseKey(lowerKey):
+			cleaned = sanitizeAnnotationProseField(v)
+		default:
+			continue
+		}
+		if cleaned != "" {
+			out[key] = cleaned
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func isAllowedAnnotationURLKey(lowerKey string) bool {
+	_, ok := allowedAnnotationURLKeys[lowerKey]
+	return ok
+}
+
+func isAllowedAnnotationProseKey(lowerKey string) bool {
+	_, ok := allowedAnnotationProseKeys[lowerKey]
+	return ok
+}
+
+func isWebhookSecretURL(parsed *url.URL) bool {
+	host := strings.ToLower(parsed.Hostname())
+	if _, ok := webhookSecretHosts[host]; ok {
+		return true
+	}
+	lowerPath := strings.ToLower(parsed.Path)
+	return strings.Contains(lowerPath, "/webhooks/") ||
+		strings.Contains(lowerPath, "/webhook/") ||
+		strings.Contains(lowerPath, "/hooks/") ||
+		strings.Contains(lowerPath, "/hook/")
+}
+
+func sanitizeParsedHTTPURL(raw string, dropOnWebhook bool) string {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || parsed.Host == "" {
+		return ""
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	switch scheme {
+	case "http", "https":
+	default:
+		return ""
+	}
+	if isWebhookSecretURL(parsed) {
+		if dropOnWebhook {
+			return ""
+		}
+		return (&url.URL{Scheme: scheme, Host: parsed.Host}).String()
+	}
+	clean := url.URL{Scheme: scheme, Host: parsed.Host, Path: parsed.Path, RawPath: parsed.RawPath}
+	return clean.String()
+}
+
+func sanitizeAnnotationURLField(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || strings.ContainsAny(trimmed, " \t\r\n") {
+		return ""
+	}
+	return sanitizeParsedHTTPURL(trimmed, true)
+}
+
+func sanitizeAnnotationProseField(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	replaced := anySchemeURLRe.ReplaceAllStringFunc(trimmed, func(match string) string {
+		body := strings.TrimRight(match, ".,;:!")
+		suffix := match[len(body):]
+		cleaned := sanitizeParsedHTTPURL(body, false)
+		if cleaned == "" {
+			// Non-http(s) DSNs (postgres://, ftp://, redis://, etc.) and
+			// malformed URLs are stripped rather than leaked verbatim.
+			return suffix
+		}
+		return fmt.Sprintf("%s%s", cleaned, suffix)
+	})
+	replaced = schemelessAuthURLRe.ReplaceAllString(replaced, "")
+	return strings.TrimSpace(replaced)
 }
 
 // assetKey joins the asset kind, source instance, and object uid into the

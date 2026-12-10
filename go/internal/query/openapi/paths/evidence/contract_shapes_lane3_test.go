@@ -305,8 +305,17 @@ func TestContractShapesLane3Evidence(t *testing.T) {
 		props := propsOf(t, schema, "incident context")
 		requireExactKeys(t, props, "incident context",
 			"query", "incident", "timeline", "related_changes", "evidence_path",
-			"missing_evidence", "ambiguous_evidence", "truncated", "answer_metadata")
+			"missing_evidence", "ambiguous_evidence", "truncated", "answer_metadata",
+			"observability", "pagerduty_context")
 		requireAllDescribed(t, props, "incident context")
+		obsProps := propsOf(t, child(t, props, "observability", "incident context"), "incident context observability")
+		requireExactKeys(t, obsProps, "incident context observability",
+			"status", "source", "dashboards", "alert_rules", "firing_alert_count",
+			"observed_calls", "count", "limit", "truncated", "binding_truncated")
+		pdProps := propsOf(t, child(t, props, "pagerduty_context", "incident context"), "incident context pagerduty_context")
+		requireExactKeys(t, pdProps, "incident context pagerduty_context",
+			"status", "source", "services", "escalation_policies", "current_on_calls",
+			"recent_incidents", "count", "limit", "truncated", "binding_truncated")
 		requireScalarTypes(t, props, "incident context", map[string]string{
 			"truncated": "boolean",
 		})

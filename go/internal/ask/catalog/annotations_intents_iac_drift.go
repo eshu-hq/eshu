@@ -44,6 +44,9 @@ func iacDriftToolIntents() map[string]toolIntent {
 		"count_kubernetes_resources":               intents("count kubernetes objects by kind", "how many pods per namespace", "kubernetes inventory summary"),
 		"get_kubernetes_topology":                  intents("kubernetes object topology", "what does this pod connect to", "service ingress and secrets for a workload"),
 		"list_observability_coverage_correlations": intents("alarm and dashboard coverage", "is this service monitored", "missing observability coverage", "log and trace coverage gaps"),
+		"list_observability_dashboards":            intents("list observability dashboards", "grafana dashboards for service", "dashboards monitoring workload or repo", "search dashboards by title"),
+		"list_observability_rules":                 intents("list observability alert rules", "firing alerts for service", "prometheus and mimir recording rules", "alert rules paging pagerduty service"),
+		"list_observability_signals":               intents("list observability log streams", "traced services and service graph edges", "prometheus scrape targets", "loki tempo telemetry signals"),
 		"list_admission_decisions":                 intents("why was candidate rejected", "correlation admission decisions", "ambiguous or stale correlations", "admission state for anchor"),
 		// relationship evidence (not in a family)
 		"get_relationship_evidence": intents("relationship evidence by resolved id", "evidence behind relationship", "confidence basis for edge", "dereference evidence pointer"),
@@ -53,7 +56,11 @@ func iacDriftToolIntents() map[string]toolIntent {
 		"build_evidence_citation_packet": intents("citation packet from handles", "hydrate file handles into citations", "cite sources for answer", "evidence citations"),
 		"derive_visualization_packet":    intents("chart service evidence visually", "derive diagram from answer", "visualization from evidence", "render answer as graph"),
 		// incident (not in a family)
-		"get_incident_context":    intents("incident context", "who is on call for service", "pagerduty routing for service", "what changed before incident", "incident evidence packet"),
-		"list_work_item_evidence": intents("jira work item evidence", "tickets for service", "work items by project", "issue evidence by key"),
+		"get_incident_context":     intents("incident context", "who is on call for service", "pagerduty routing for service", "what changed before incident", "incident evidence packet"),
+		"list_incidents":           intents("list recent incidents", "triggered and acknowledged pagerduty incidents", "incidents for service or escalation policy", "search incidents by title or status"),
+		"list_pagerduty_services":  intents("list pagerduty services", "pagerduty business and technical services", "services on escalation policy", "search pagerduty service inventory"),
+		"list_escalation_policies": intents("list pagerduty escalation policies", "escalation policy for service", "who does this service escalate to", "pagerduty escalation chains"),
+		"get_oncall_schedule":      intents("get on call schedule", "who is currently on call", "active on call responders for service", "pagerduty schedule rotation roster"),
+		"list_work_item_evidence":  intents("jira work item evidence", "tickets for service", "work items by project", "issue evidence by key"),
 	}
 }

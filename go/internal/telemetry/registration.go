@@ -96,6 +96,7 @@ var registrationSteps = []func(){
 	registerAdvisoryGroupWatermarkSweepHold,
 	registerRuntimeInvariant,
 	registerKubernetesLiveResources,
+	registerObservabilityPagerDutyFleet,
 }
 
 func init() {
@@ -308,5 +309,19 @@ func registerKubernetesLiveResources() {
 		contract.SpanQueryKubernetesResources,
 		contract.SpanQueryKubernetesResourceSummary,
 		contract.SpanQueryKubernetesTopology,
+	)
+}
+
+// registerObservabilityPagerDutyFleet appends the #12237 fleet observability
+// assets and incident/PagerDuty read-model query spans.
+func registerObservabilityPagerDutyFleet() {
+	spanNames = append(spanNames,
+		contract.SpanQueryObservabilityDashboardsList,
+		contract.SpanQueryObservabilityRulesList,
+		contract.SpanQueryObservabilitySignalsList,
+		contract.SpanQueryIncidentList,
+		contract.SpanQueryPagerDutyServicesList,
+		contract.SpanQueryPagerDutyEscalationPoliciesList,
+		contract.SpanQueryPagerDutyOnCallRead,
 	)
 }

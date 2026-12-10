@@ -482,3 +482,12 @@ source_coverage:
       # bind runs the repo and target binding statements (BindRepoLiveObjects,
       # BindTargetLiveObjects); each is uid- or id-anchored with LIMIT limit+1.
       - {symbol: "(GraphTopologyReader).bind", count: 1, non_hot: {class: keyed_support, source_sha256: 34f38395f12a72e2d43de54be3f0ecd2b6bbb4306da470416a449f83d22426d5, key_bound: single_key, max_results: 501}}
+  - file: incident/fleet_enrich_graph.go
+    calls:
+      - {symbol: "(FleetEnricher).bindServices", count: 1, non_hot: {class: keyed_support, source_sha256: c2c1128a029647c0e753386cf4e1e851967042d4aa15e03baf7924eae7ce6eaa, key_bound: single_key, max_results: 26}}
+      - {symbol: "(FleetEnricher).enrichFromPolicyOrSchedule", count: 1, non_hot: {class: keyed_support, source_sha256: 483cc22ba458fdaf761c104981a021f8529166c82127db544f00fd8bcf327682, key_bound: single_key, max_results: 26}}
+      - {symbol: "(FleetEnricher).expandRouting", count: 2, non_hot: {class: keyed_support, source_sha256: eae9be17d8ac8fd165f5925ffb2df2008d5c1c8afd82cd14f664e0fa920f12c1, key_bound: bounded_key_batch, max_keys: 25, max_results: 26}}
+  - file: observability/assets/graph_binder.go
+    calls:
+      - {symbol: "(GraphAssetBinder).bind", count: 1, non_hot: {class: keyed_support, source_sha256: f3339866053489f6ee0b68339a055a085472da648e77c934d197e013e6cbb6ab, key_bound: single_key, max_results: 501}}
+      - {symbol: "(GraphAssetBinder).queryObservedCalls", count: 1, non_hot: {class: keyed_support, source_sha256: 4bb96ee10b21d649284b49ce3715d1c3b60f45aad9404eb6e757e8f89b24b432, key_bound: single_key, max_results: 26}}

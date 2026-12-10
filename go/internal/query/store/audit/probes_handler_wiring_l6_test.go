@@ -4,8 +4,12 @@
 package audit_test
 
 import (
+	"log/slog"
+
 	"github.com/eshu-hq/eshu/go/internal/query"
+	"github.com/eshu-hq/eshu/go/internal/query/incident"
 	"github.com/eshu-hq/eshu/go/internal/query/incident/store"
+	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	"github.com/eshu-hq/eshu/go/internal/serviceintelhttp"
@@ -24,10 +28,14 @@ func wiredGraphEntityInventoryHandler(graph *audit.GraphRecorder) *query.GraphEn
 	return &query.GraphEntityInventoryHandler{Neo4j: graph}
 }
 
-func wiredIncidentHandler(reader db.ReadStore) *query.IncidentHandler {
+func wiredIncidentHandler(reader db.ReadStore, graph *audit.GraphRecorder) *query.IncidentHandler {
 	return &query.IncidentHandler{
-		Context:    query.NewPostgresIncidentContextStoreWithReadStore(reader),
-		Authorizer: store.NewPostgresIncidentRepositoryAuthorizerWithReadStore(reader),
+		Context:       query.NewPostgresIncidentContextStoreWithReadStore(reader),
+		Authorizer:    store.NewPostgresIncidentRepositoryAuthorizerWithReadStore(reader),
+		Fleet:         &incident.FleetHandler{Store: incident.NewPostgresFleetStoreWithReadStore(reader)},
+		Observability: obsassets.NewObservabilityEnricher(reader, graph),
+		IncidentFleet: incident.NewFleetEnricherWithReadStore(reader, graph),
+		Logger:        slog.Default(),
 	}
 }
 

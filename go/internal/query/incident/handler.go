@@ -4,31 +4,54 @@
 package incident
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
+	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/eshu-hq/eshu/go/internal/query/incident/model"
+	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-// IncidentHandler exposes incident-context read-model routes.
+// IncidentHandler exposes incident-context and fleet incident/PagerDuty
+// read-model routes.
 type IncidentHandler struct {
 	Context model.IncidentContextStore
 	// Authorizer resolves the durable incident→repository correlation edge that
 	// bounds scoped-token reads. It is required in production so scoped tokens
 	// fail closed; shared, admin, and local callers never consult it.
 	Authorizer model.IncidentRepositoryAuthorizer
-	Profile    querycontract.QueryProfile
+	// Fleet serves the four bounded fleet incident and PagerDuty list endpoints
+	// (#12237). Mounted when non-nil.
+	Fleet *FleetHandler
+	// Observability attaches bounded linked dashboards, triggering alert rules,
+	// firing counts, and OBSERVED_CALLS to single-incident context answers.
+	Observability obsassets.ObservabilityEnricher
+	// IncidentFleet attaches bounded PagerDuty service, escalation policy,
+	// redacted on-call responder, and recent-incident context to incident
+	// context answers.
+	IncidentFleet FleetEnricher
+	Logger        *slog.Logger
+	Profile       querycontract.QueryProfile
 }
 
-// Mount registers incident-context query routes.
+// Mount registers incident-context and optional fleet incident/PagerDuty routes.
 func (h *IncidentHandler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v0/incidents/{incident_id}/context", h.getIncidentContext)
+	if h.Fleet != nil {
+		h.Fleet.Mount(mux)
+	}
 }
 
 func (h *IncidentHandler) profile() querycontract.QueryProfile {
@@ -126,6 +149,7 @@ func (h *IncidentHandler) getIncidentContext(w http.ResponseWriter, r *http.Requ
 	snapshot = trimIncidentContextSnapshot(snapshot, limit)
 	snapshot.Query.Limit = limit
 	response := model.BuildIncidentContextResponse(snapshot)
+	h.attachIncidentContextEnrichments(r.Context(), span, snapshot, &response)
 	truth := querycontract.BuildTruthEnvelope(
 		h.profile(),
 		model.Capability,
@@ -254,4 +278,78 @@ func trimIncidentContextSnapshot(
 		snapshot.RelatedChanges = snapshot.RelatedChanges[:limit]
 	}
 	return snapshot
+}
+
+// attachIncidentContextEnrichments attaches bounded PagerDuty fleet and
+// observability context to an incident-context answer. Failures are recorded on
+// span and logged as structured warnings, never failing the incident answer.
+func (h *IncidentHandler) attachIncidentContextEnrichments(
+	ctx context.Context,
+	span trace.Span,
+	snapshot model.IncidentContextSnapshot,
+	response *model.IncidentContextResponse,
+) {
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	serviceID := strings.TrimSpace(snapshot.Incident.Service.ID)
+	if serviceID == "" {
+		serviceID = strings.TrimSpace(snapshot.Query.ServiceID)
+	}
+	escalationPolicyID := strings.TrimSpace(snapshot.Incident.EscalationPolicy.ID)
+	incidentID := strings.TrimSpace(snapshot.Incident.ProviderIncidentID)
+	if incidentID == "" {
+		incidentID = strings.TrimSpace(snapshot.Query.ProviderIncidentID)
+	}
+
+	var (
+		fleetSection FleetEnrichmentSection
+		fleetErr     error
+		obsSection   obsassets.EnrichmentSection
+		obsErr       error
+		wg           sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		fleetSection, fleetErr = h.IncidentFleet.ForIncident(ctx, serviceID, escalationPolicyID, FleetGrantFromAccess(access))
+	}()
+	go func() {
+		defer wg.Done()
+		obsSection, obsErr = h.Observability.ForIncident(ctx, serviceID, incidentID, obsassets.GrantFromAccess(access))
+	}()
+	wg.Wait()
+
+	span.SetAttributes(
+		attribute.String("eshu.pagerduty_context.status", string(fleetSection.Status)),
+		attribute.Int("eshu.pagerduty_context.count", fleetSection.Count),
+		attribute.String("eshu.observability.status", string(obsSection.Status)),
+		attribute.Int("eshu.observability.count", obsSection.Count),
+	)
+	if fleetErr != nil {
+		span.RecordError(fleetErr)
+		if h.Logger != nil {
+			h.Logger.WarnContext(ctx, "incident pagerduty enrichment failed",
+				telemetry.FailureClassAttr("incident_fleet_read_failed"),
+				"incident_id", snapshot.Incident.ProviderIncidentID,
+				"service_id", serviceID,
+				"error", fleetErr.Error(),
+			)
+		}
+	}
+	if fleetSection.Count > 0 || fleetSection.Status == FleetSectionReadFailed {
+		response.PagerDutyContext = fleetSection.Map()
+	}
+	if obsErr != nil {
+		span.RecordError(obsErr)
+		if h.Logger != nil {
+			h.Logger.WarnContext(ctx, "incident observability enrichment failed",
+				telemetry.FailureClassAttr("observability_enrichment_read_failed"),
+				"incident_id", snapshot.Incident.ProviderIncidentID,
+				"service_id", serviceID,
+				"error", obsErr.Error(),
+			)
+		}
+	}
+	if obsSection.Count > 0 || obsSection.Status == obsassets.EnrichmentStatusReadFailed {
+		response.Observability = obsSection.Map()
+	}
 }

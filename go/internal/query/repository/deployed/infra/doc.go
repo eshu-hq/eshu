@@ -13,10 +13,13 @@
 // filtering.
 //
 // Handler.LiveKubernetes attaches the bounded live_kubernetes section, the live
-// objects kubernetes.LiveEnricher binds to the repository. A failed live read
-// keeps the graph trace and adds the PartialReasonLiveKubernetesReadFailed
-// partial reason. When include_security_findings=true is requested, bounded
-// post-pagination enrichment attaches active :CloudSecurityFinding and
-// :ToxicCombinationFinding summaries to CloudResource items on the returned
-// page (zero extra queries when false/default).
+// objects kubernetes.LiveEnricher binds to the repository. Handler.Observability
+// and Handler.IncidentFleet attach the bounded observability and incidents
+// sections through obsassets.ObservabilityEnricher and incident.FleetEnricher.
+// A failed enrichment read keeps the graph trace and adds its partial reason
+// (PartialReasonLiveKubernetesReadFailed, PartialReasonObservabilityReadFailed,
+// PartialReasonIncidentsReadFailed). When include_security_findings=true is
+// requested, bounded post-pagination enrichment attaches active
+// :CloudSecurityFinding and :ToxicCombinationFinding summaries to CloudResource
+// items on the returned page (zero extra queries when false/default).
 package infra

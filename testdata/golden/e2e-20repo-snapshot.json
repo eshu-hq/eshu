@@ -8025,6 +8025,90 @@
           "source_kind": "registry",
           "limit": 10
         }
+      },
+      "get_oncall_schedule": {
+        "description": "MCP tool coverage shape for get_oncall_schedule backed by GET /api/v0/incidents/oncall; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "schedules",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
+      "list_escalation_policies": {
+        "description": "MCP tool coverage shape for list_escalation_policies backed by GET /api/v0/incidents/escalation-policies; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "escalation_policies",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
+      "list_incidents": {
+        "description": "MCP tool coverage shape for list_incidents backed by GET /api/v0/incidents; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "incidents",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
+      "list_observability_dashboards": {
+        "description": "MCP tool coverage shape for list_observability_dashboards backed by GET /api/v0/observability/dashboards; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "dashboards",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
+      "list_observability_rules": {
+        "description": "MCP tool coverage shape for list_observability_rules backed by GET /api/v0/observability/rules; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "rules",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
+      "list_observability_signals": {
+        "description": "MCP tool coverage shape for list_observability_signals backed by GET /api/v0/observability/signals; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "signals",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
+      "list_pagerduty_services": {
+        "description": "MCP tool coverage shape for list_pagerduty_services backed by GET /api/v0/incidents/services; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "services",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
       }
     },
     "cli": {

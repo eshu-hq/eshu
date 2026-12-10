@@ -11,8 +11,10 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/graph/rows"
+	"github.com/eshu-hq/eshu/go/internal/query/incident"
 	"github.com/eshu-hq/eshu/go/internal/query/infra/fulltext"
 	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
+	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/entity"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/taxonomy"
@@ -61,6 +63,14 @@ type Handler struct {
 	// service's repository deploys to get_service_story as live_kubernetes.
 	// The zero value attaches nothing.
 	LiveKubernetes kubernetes.LiveEnricher
+	// Observability attaches bounded dashboards, alert rules, firing counts,
+	// and OBSERVED_CALLS to get_service_story as observability. The zero value
+	// attaches nothing.
+	Observability obsassets.ObservabilityEnricher
+	// IncidentFleet attaches bounded PagerDuty services, escalation policies,
+	// current on-call schedules, and recent incidents to get_service_story as
+	// incidents. The zero value attaches nothing.
+	IncidentFleet incident.FleetEnricher
 }
 
 // errContentRelationshipBuilderNotConfigured is returned when the entity

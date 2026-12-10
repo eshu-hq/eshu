@@ -13,7 +13,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/impact/host"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/reverse"
+	"github.com/eshu-hq/eshu/go/internal/query/incident"
 	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
+	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -80,6 +82,12 @@ type Handler struct {
 	// LiveKubernetes attaches the live objects bridged to a CloudResource or
 	// DNSRecord anchor; the zero value attaches nothing.
 	LiveKubernetes kubernetes.LiveEnricher
+	// Observability attaches bounded dashboards, alert rules, firing counts,
+	// and OBSERVED_CALLS for resolved targets; the zero value attaches nothing.
+	Observability obsassets.ObservabilityEnricher
+	// IncidentFleet attaches bounded PagerDuty and incident context for
+	// resolved targets; the zero value attaches nothing.
+	IncidentFleet incident.FleetEnricher
 }
 
 // Default backends used when a handler leaves the interface fields above

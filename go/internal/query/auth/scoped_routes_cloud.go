@@ -36,6 +36,7 @@ func scopedCloudFamilyRoute(r *http.Request) bool {
 		scopedKubernetesLiveResourcesRoute(r),
 		scopedKubernetesTopologyRoute(r),
 		scopedObservabilityCoverageCorrelationsRoute(r),
+		scopedObservabilityAssetsRoute(r),
 		scopedEcosystemOverviewRoute(r),
 		scopedGraphSummaryPacketRoute(r),
 		scopedRelationshipEvidenceRoute(r),
@@ -179,6 +180,25 @@ func scopedKubernetesTopologyRoute(r *http.Request) bool {
 // and returns an empty page without a query for an empty-grant scoped caller.
 func scopedObservabilityCoverageCorrelationsRoute(r *http.Request) bool {
 	return r.Method == http.MethodGet && r.URL.Path == "/api/v0/observability/coverage/correlations"
+}
+
+// scopedObservabilityAssetsRoute reports whether the request targets one of the
+// three fleet observability asset list endpoints (#12237). assets.Handler
+// (observability/assets/handler.go) binds every observability_assets_current
+// read and Neo4j graph binding to AllowedRepositoryIDs/AllowedScopeIDs and
+// returns an empty page without backend reads for an empty-grant scoped caller.
+func scopedObservabilityAssetsRoute(r *http.Request) bool {
+	if r.Method != http.MethodGet {
+		return false
+	}
+	switch r.URL.Path {
+	case "/api/v0/observability/dashboards",
+		"/api/v0/observability/rules",
+		"/api/v0/observability/signals":
+		return true
+	default:
+		return false
+	}
 }
 
 // scopedEcosystemOverviewRoute reports whether the request targets the

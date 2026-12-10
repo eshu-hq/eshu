@@ -291,4 +291,11 @@ var censusToolSchemaSnapshot = []censusToolSchema{
 	{Name: "trace_repo_to_infrastructure", Properties: []string{"account_id", "cursor", "environment", "include_dns", "limit", "provider", "region", "repo_id", "resource_type"}, Required: []string{"repo_id"}},
 	{Name: "list_toxic_exposure_combinations", Properties: []string{"account", "environment", "limit", "min_factors", "offset", "severity"}, Required: []string{}},
 	{Name: "investigate_host_blast_radius", Properties: []string{"arn", "hostname", "instance_id", "limit", "uid"}, Required: []string{}},
+	{Name: "list_observability_dashboards", Properties: []string{"asset_kind", "cursor", "limit", "namespace", "pagerduty_service_id", "provider", "q", "repo_id", "scope_id", "service_name", "severity", "state", "workload_id"}, Required: []string{}},
+	{Name: "list_observability_rules", Properties: []string{"asset_kind", "cursor", "limit", "namespace", "pagerduty_service_id", "provider", "q", "repo_id", "scope_id", "service_name", "severity", "state", "workload_id"}, Required: []string{}},
+	{Name: "list_observability_signals", Properties: []string{"asset_kind", "cursor", "limit", "namespace", "pagerduty_service_id", "provider", "q", "repo_id", "scope_id", "service_name", "severity", "state", "workload_id"}, Required: []string{}},
+	{Name: "list_incidents", Properties: []string{"cursor", "escalation_policy_id", "limit", "provider", "q", "scope_id", "service_id", "service_name", "severity", "since", "status", "team_id", "until", "urgency"}, Required: []string{}},
+	{Name: "list_pagerduty_services", Properties: []string{"cursor", "escalation_policy_id", "limit", "q", "scope_id", "service_id", "service_type", "team_id"}, Required: []string{}},
+	{Name: "list_escalation_policies", Properties: []string{"cursor", "limit", "q", "scope_id", "service_id", "team_id"}, Required: []string{}},
+	{Name: "get_oncall_schedule", Properties: []string{"cursor", "escalation_policy_id", "limit", "q", "schedule_id", "scope_id", "service_id", "team_id"}, Required: []string{}},
 }

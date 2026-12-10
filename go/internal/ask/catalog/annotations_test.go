@@ -276,3 +276,42 @@ func TestKubernetesLiveAnnotationsAndIntents(t *testing.T) {
 		}
 	}
 }
+
+func TestObservabilityAssetsAndIncidentFleetAnnotationsAndIntents(t *testing.T) {
+	t.Parallel()
+
+	routes := askRouteAnnotations()
+	for route, want := range map[string]Backend{
+		"GET /api/v0/observability/dashboards":      BackendPostgres,
+		"GET /api/v0/observability/rules":           BackendPostgres,
+		"GET /api/v0/observability/signals":         BackendPostgres,
+		"GET /api/v0/incidents":                     BackendPostgres,
+		"GET /api/v0/incidents/services":            BackendPostgres,
+		"GET /api/v0/incidents/escalation-policies": BackendPostgres,
+		"GET /api/v0/incidents/oncall":              BackendPostgres,
+	} {
+		got, ok := routes[route]
+		if !ok || got.Backend != want {
+			t.Fatalf("route annotation %s = %+v (present %v), want backend %q", route, got, ok, want)
+		}
+	}
+
+	all := annotations()
+	intentMap := iacDriftToolIntents()
+	for _, toolName := range []string{
+		"list_observability_dashboards",
+		"list_observability_rules",
+		"list_observability_signals",
+		"list_incidents",
+		"list_pagerduty_services",
+		"list_escalation_policies",
+		"get_oncall_schedule",
+	} {
+		if entry, ok := all[toolName]; !ok || entry.Backend == BackendUnknown || entry.Backend == "" {
+			t.Fatalf("tool annotation for %q = %+v (present %v), want a known backend", toolName, entry, ok)
+		}
+		if len(intentMap[toolName].phrases) < 3 {
+			t.Fatalf("tool %q has %d router intent phrases, want at least 3", toolName, len(intentMap[toolName].phrases))
+		}
+	}
+}

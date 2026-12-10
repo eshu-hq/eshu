@@ -8,14 +8,19 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"sync"
 
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/query/incident"
 	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
+	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	deployedinfra "github.com/eshu-hq/eshu/go/internal/query/repository/deployed/infra"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 
 	artifacts "github.com/eshu-hq/eshu/go/internal/query/repositoryartifacts"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
@@ -134,8 +139,13 @@ func (h *Handler) BuildServiceStoryEnvelope(
 		}
 	}
 
-	if repoID := safeStr(workloadCtx, "repo_id"); repoID != "" {
+	workloadID := safeStr(workloadCtx, "id")
+	repoID := safeStr(workloadCtx, "repo_id")
+	if repoID != "" {
 		h.attachServiceStoryLiveKubernetes(ctx, workloadCtx, operation, repoID)
+	}
+	if workloadID != "" || repoID != "" {
+		h.attachServiceStoryObservabilityAndIncidents(ctx, workloadCtx, operation, workloadID, repoID)
 	}
 
 	data = service.BuildServiceStoryResponse(selector.ServiceName, workloadCtx)
@@ -232,5 +242,84 @@ func (h *Handler) attachServiceStoryLiveKubernetes(ctx context.Context, workload
 	}
 	if section.Count > 0 || section.Status == kubernetes.LiveSectionReadFailed {
 		workloadCtx["live_kubernetes"] = section.Map()
+	}
+}
+
+// attachServiceStoryObservabilityAndIncidents runs the independent
+// observability and PagerDuty/incident enrichers concurrently via WaitGroup so
+// their Neo4j/Postgres round trips overlap instead of stacking serially. Read
+// failures are recorded on the span, logged as structured warnings, and never
+// fail the story.
+func (h *Handler) attachServiceStoryObservabilityAndIncidents(ctx context.Context, workloadCtx map[string]any, operation, workloadID, repoID string) {
+	serviceName := safeStr(workloadCtx, "name")
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	obsGrant := obsassets.GrantFromAccess(access)
+	fleetGrant := incident.FleetGrantFromAccess(access)
+
+	obsTimer := service.StartServiceQueryStage(ctx, h.Logger, operation, serviceName, repoID, "observability")
+	incTimer := service.StartServiceQueryStage(ctx, h.Logger, operation, serviceName, repoID, "incidents")
+
+	var (
+		obsSection   obsassets.EnrichmentSection
+		obsErr       error
+		fleetSection incident.FleetEnrichmentSection
+		fleetErr     error
+		wg           sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		if workloadID != "" {
+			obsSection, obsErr = h.Observability.ForWorkload(ctx, workloadID, obsGrant)
+		} else {
+			obsSection, obsErr = h.Observability.ForRepository(ctx, repoID, obsGrant)
+		}
+		obsTimer.Done(ctx, slog.String("observability_status", string(obsSection.Status)), slog.Int("observability_count", obsSection.Count), slog.Bool("error", obsErr != nil))
+	}()
+	go func() {
+		defer wg.Done()
+		if workloadID != "" {
+			fleetSection, fleetErr = h.IncidentFleet.ForWorkload(ctx, workloadID, fleetGrant)
+		} else {
+			fleetSection, fleetErr = h.IncidentFleet.ForRepository(ctx, repoID, fleetGrant)
+		}
+		incTimer.Done(ctx, slog.String("incidents_status", string(fleetSection.Status)), slog.Int("incidents_count", fleetSection.Count), slog.Bool("error", fleetErr != nil))
+	}()
+	wg.Wait()
+
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(
+		attribute.String("eshu.observability.status", string(obsSection.Status)),
+		attribute.Int("eshu.observability.count", obsSection.Count),
+		attribute.String("eshu.incidents.status", string(fleetSection.Status)),
+		attribute.Int("eshu.incidents.count", fleetSection.Count),
+	)
+	if obsErr != nil {
+		span.RecordError(obsErr)
+		if h.Logger != nil {
+			h.Logger.WarnContext(ctx, "service story observability enrichment failed",
+				telemetry.FailureClassAttr("observability_enrichment_read_failed"),
+				"workload_id", workloadID,
+				"repo_id", repoID,
+				"error", obsErr.Error(),
+			)
+		}
+	}
+	if obsSection.Count > 0 || obsSection.Status == obsassets.EnrichmentStatusReadFailed {
+		workloadCtx["observability"] = obsSection.Map()
+	}
+	if fleetErr != nil {
+		span.RecordError(fleetErr)
+		if h.Logger != nil {
+			h.Logger.WarnContext(ctx, "service story incidents enrichment failed",
+				telemetry.FailureClassAttr("incident_fleet_read_failed"),
+				"workload_id", workloadID,
+				"repo_id", repoID,
+				"error", fleetErr.Error(),
+			)
+		}
+	}
+	if fleetSection.Count > 0 || fleetSection.Status == incident.FleetSectionReadFailed {
+		workloadCtx["incidents"] = fleetSection.Map()
 	}
 }

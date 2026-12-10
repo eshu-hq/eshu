@@ -63,6 +63,13 @@ var censusOwners = map[string]struct {
 			"observability.coverage.correlations.list",
 		},
 	},
+	"observability/assets": {
+		capabilities: []string{
+			"observability.dashboards.list",
+			"observability.rules.list",
+			"observability.signals.list",
+		},
+	},
 	"cloud/dns": {
 		capabilities: []string{
 			"cloud_dns.records.list",
@@ -152,6 +159,14 @@ var censusOwners = map[string]struct {
 			// recorder yields no impact candidates, so it is wired yet
 			// unexercised today; the ledger is supporting, not declared.
 			audit.ReadTablePrefix + "graph_node_owner": "supply-chain runtime admission liveness join; wired but unexercised by probes today",
+		},
+	},
+	"incident": {
+		capabilities: []string{
+			"incident.list",
+			"incident.pagerduty.services.list",
+			"incident.pagerduty.escalation_policies.list",
+			"incident.pagerduty.oncall.read",
 		},
 	},
 	"incident/store": {

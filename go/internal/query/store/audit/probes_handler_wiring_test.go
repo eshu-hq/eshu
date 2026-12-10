@@ -22,10 +22,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/iac"
 	"github.com/eshu-hq/eshu/go/internal/query/impact"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
+	"github.com/eshu-hq/eshu/go/internal/query/incident"
 	"github.com/eshu-hq/eshu/go/internal/query/infra/fulltext"
 	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/language"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
+	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
 	packageregistry "github.com/eshu-hq/eshu/go/internal/query/package/registry"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/repository"
@@ -119,6 +121,8 @@ func wiredImpactHandlerProfile(store db.ReadStore, graph *audit.GraphRecorder, p
 		TraceContext:           query.NewDeploymentTraceContext(),
 		PathProbe:              query.NewImpactPathProbeBackend(),
 		LiveKubernetes:         kubernetes.NewLiveEnricher(store, graph),
+		Observability:          obsassets.NewObservabilityEnricher(store, graph),
+		IncidentFleet:          incident.NewFleetEnricherWithReadStore(store, graph),
 	}
 }
 
@@ -162,6 +166,8 @@ func wiredEntityHandler(store db.ReadStore, graph *audit.GraphRecorder) *query.E
 		ContentRelationships:     fallback.Builder{},
 		InfraSearchKey:           searchKey,
 		LiveKubernetes:           kubernetes.NewLiveEnricher(store, graph),
+		Observability:            obsassets.NewObservabilityEnricher(store, graph),
+		IncidentFleet:            incident.NewFleetEnricherWithReadStore(store, graph),
 	}
 }
 
@@ -184,6 +190,8 @@ func wiredRepositoryHandlerAnswering(store *audit.Recorder, graph *audit.GraphRe
 		Retirements:                pgstatus.NewRetirementStore(store),
 		ManifestDependencies:       manifest.NewPostgresManifestDependencyStore(recordingDBAnswering(store, answer), nil, nil),
 		LiveKubernetes:             kubernetes.NewLiveEnricher(store, graph),
+		Observability:              obsassets.NewObservabilityEnricher(store, graph),
+		IncidentFleet:              incident.NewFleetEnricherWithReadStore(store, graph),
 	}
 }
 
