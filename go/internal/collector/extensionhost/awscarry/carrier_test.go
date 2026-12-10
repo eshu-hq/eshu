@@ -192,9 +192,9 @@ func TestCarrySkipsRowsTheAdmitterDenies(t *testing.T) {
 		},
 	}}}
 	var asked []string
-	admit := func(kind, schemaVersion string) bool {
+	admit := func(kind, schemaVersion string) (bool, error) {
 		asked = append(asked, kind+"@"+schemaVersion)
-		return kind != "cloud_security_finding"
+		return kind != "cloud_security_finding", nil
 	}
 	result, err := newTestCarrier(t, store).Carry(context.Background(), testItem(), []facts.Envelope{
 		warningFact(t, "guardduty", "us-east-1", awsv1.WarningKindLoaderFailed, awsv1.ErrorClassThrottled, "loader-failed"),

@@ -371,7 +371,10 @@ commit transaction.
   reference, `observed_at`, and tombstone flag, and gets a new fact id in the
   new generation.
 - Carried rows pass the same live producer-grant check as the claim's own
-  facts; a kind without a live grant is not carried.
+  facts; a kind without a live grant is not carried, and a slice whose every
+  row is denied counts as `grant_denied`. An unreadable grant set fails the
+  claim retryable with `aws_carry_forward_grant_read` instead of carrying
+  nothing.
 - A failed predecessor read fails the claim retryable with
   `aws_carry_forward_source_read`. A predecessor that changed between the
   read and the commit refuses the whole generation with

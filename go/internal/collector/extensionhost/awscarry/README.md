@@ -46,36 +46,72 @@ goldens share one key, and a generation never holds both for one service and
 region. Nothing here depends on stable keys being unique across error
 classes.
 
+An own `aws-global` row for the failed service blocks a regional slice too.
+That assumes a service's `aws-global` rows come from one account-wide pass,
+so an own `aws-global` row means the service answered. In
+`collector-aws-cloud` at `d391ca3` only the IAM loaders stamp `aws-global`
+literally. A future service that emitted regional and `aws-global` rows from
+per-region loaders would under-carry: one region's success would block
+another region's carry. `TestDecideSlicesOwnGlobalRowBlocksRegionalSlice`
+pins the current behavior.
+
+### Golden origins
+
+The warning files are byte-for-byte copies of the collector files. Each
+relationship file holds the collector's frozen payload string byte for byte,
+plus one trailing newline.
+
+| File | Copied from (`eshu-collector-aws-cloud`) |
+| --- | --- |
+| `aws_warning_loader_failed_throttled.json` | `testdata/aws_warning_loader_failed_throttled.json` on branch `feat/93-adaptive-retry`, commit `dec5ccd241b45563619da082d594b34d5f5a8fc0` (collector #93, not yet on `main`) |
+| `aws_warning_loader_failed_budget_exhausted.json` | `testdata/aws_warning_loader_failed_budget_exhausted.json`, same branch and commit |
+| `aws_relationship_s3_bucket_logs_to_bucket.json` | `frozenWave1S3LoggingPayload` in `s3_wave1_parity_test.go` at `main` `d391ca3ddad5c121237ad1dc47f0e93aab99274d` |
+| `aws_relationship_iam_role_trusts_principal.json` | `frozenWave1IAMTrust0Payload` in `iam_wave1_parity_test.go` at the same commit |
+
+The collector's parity tests assert that `NewRelationshipFact` produces those
+two relationship payloads, so they are what the collector emits.
+
 ## Which rows carry
 
 `kinds.go` maps every kind `collector-aws-cloud` produces to the payload
-field that names its service: `service_kind` for the `aws_*` and posture
-kinds, and `source_service` for `cloud_security_finding` and
-`cloud_resource_vulnerability_posture`. A row carries only when that field
-equals the failed service and its `region` is the warning's region or
-`aws-global`. `kinds_pin_test.go` walks the fact-kind registry, so a new AWS
-kind fails the test until someone classifies it.
+field that names its service: `service_kind` for the `aws_*` kinds,
+`aws_relationship` included, and the posture kinds, and `source_service` for
+`cloud_security_finding` and `cloud_resource_vulnerability_posture`. A row
+carries only when that field equals the failed service and its `region` is
+the warning's region or `aws-global`. `kinds_pin_test.go` walks the
+fact-kind registry, so a new AWS kind fails the test until someone classifies
+it.
+
+`aws_relationship` is the one carried kind whose schema does not declare its
+service key. `factschema.EncodeAWSRelationship` flattens
+`Relationship.Attributes` into the top level, the collector puts
+`service_kind` there, and the schema admits it through
+`additionalProperties`. The reader filters on `payload ->> 'service_kind'`
+like every other `aws_*` kind. Three tests pin the exception:
+`TestCollectorRelationshipGoldensKeepServiceKindTopLevel` decodes the
+collector goldens and round-trips them through the typed encoder,
+`TestRelationshipSchemaRequiresNonNullRegion` checks the region contract, and
+`TestAWSCarryForwardCarriesThrottledRelationshipLive` in `storage/postgres`
+carries the s3 golden through the real SQL reader. Carried relationship rows
+are copied verbatim, with no decode gate.
 
 Excluded kinds, with the reason recorded in `kinds.go`:
 
 - `aws_warning`: the warning describes the current claim, so it is never
   carried.
-- `aws_relationship`, `aws_ssm_host_application`, `aws_ssm_host_platform`: the
-  pinned schema declares no service field, so a row cannot be matched to a
-  service without a raw payload guess.
+- `aws_ssm_host_application`, `aws_ssm_host_platform`: not emitted by the
+  live claim path; they follow a per-host capture lifecycle.
 - `aws_tag_observation`: no pinned schema.
-- `cloud_trusted_advisor_check`, `cloud_trusted_advisor_resource`: Trusted
-  Advisor is account-global. Its payload has no loader service field
-  (`aws_service` names the service a check is about, not the
-  `trustedadvisor` loader), and `region` is optional and nullable. A row can
-  be tied neither to the failed loader nor to the warning's region or
-  `aws-global`, so a throttled Trusted Advisor loader still retracts its rows.
+- `cloud_trusted_advisor_check`, `cloud_trusted_advisor_resource`: the
+  payload region is the flagged resource's region or null, never the region
+  the `trustedadvisor` loader ran in, so a row cannot be matched to the
+  failed loader's slice.
 
-A carried kind's schema must declare its service field and require a non-null
-`region`. `TestCarryableKindsDeclareServiceKeyAndRegion` fails for any carried
-kind whose region is missing, optional, or nullable. The `aws_*` schemas keep
-`service_kind` optional; a row without it never matches a slice and is not
-carried.
+A carried kind's schema must require a non-null `region`, and must declare
+its service field unless it is the named `aws_relationship` exception.
+`TestCarryableKindsDeclareServiceKeyAndRegion` enforces both. The `aws_*`
+schemas keep `service_kind` optional; a row without it never matches a slice
+and is not carried.
 
 ## Identity and verification
 
@@ -84,7 +120,10 @@ A carried row keeps payload, stable key, schema version, source reference,
 `factenvelope.InternalFromSDKFact` with the new generation, the same formula
 the host uses for its own facts. A row whose `(kind, stable key)` the claim
 already emitted is skipped. The caller's `Admit` function applies the live
-producer grants, so a revoked kind is not carried.
+producer grants, so a revoked kind is not carried. When `Admit` reports that
+the grants could not be read, `Carry` returns `*GrantReadError` (failure
+class `aws_carry_forward_grant_read`, retryable) instead of carrying nothing,
+because carrying nothing would retract the failed service.
 
 The source is the scope's newest pending or active generation other than the
 claim's own. A carried row from a generation that itself carried is carried
@@ -103,19 +142,23 @@ because they arrive in the same stream.
 
 | Signal | What it shows |
 | --- | --- |
-| `eshu_dp_aws_carry_forward_slices_total{failure_class, outcome}` | One per decided slice: `carried`, `no_predecessor`, `no_source_rows`, or `source_changed`. |
-| `eshu_dp_aws_carry_forward_facts_total{failure_class, outcome}` | Rows handed to the commit for carried slices. A refused commit rolls them back. |
+| `eshu_dp_aws_carry_forward_slices_total{failure_class, outcome}` | One per decided slice: `carried`, `no_predecessor`, `no_source_rows`, `grant_denied` (every matching row lacked a live producer grant), or `source_changed`. |
+| `eshu_dp_aws_carry_forward_facts_total{failure_class, outcome}` | `carried`: rows handed to the commit for carried slices; a refused commit rolls them back. `grant_denied`: matching rows the live grants rejected. |
 | Span `collector.aws_carry_forward` | The predecessor read and rebinding for one claim. |
 | Log `aws carry-forward slice decided` | Service, region, error class, outcome, source generation, carried count, oldest carried `observed_at`. |
 | Log `aws carry-forward source changed before commit; refusing generation for retry` | Written by the storage verifier. |
 
 ## Known limits
 
-- The kinds without a schema-declared service field are not carried, so a
-  throttled service can still lose its `aws_relationship` and SSM host rows,
-  and a throttled Trusted Advisor loader loses its check and resource rows.
-  Carrying them needs a factschema minor bump that adds a loader service
-  field and, for Trusted Advisor, a required region.
+- The SSM host and Trusted Advisor kinds are not carried (#12469 ruling K2),
+  so a throttled Trusted Advisor loader still retracts its check and
+  resource rows.
+- Security Hub cross-region aggregated findings are not carried when the
+  aggregating region's read fails transiently (#12469 ruling K3). Their
+  payload `region` is the region the finding came from, not the aggregating
+  loader's region, so the region filter skips them and they retract. This
+  false negative predates carry-forward; the follow-up is a "sole-loader"
+  carry rule.
 - Only the claimed `Source` path carries. The `CommitClaimFacts` lane accepts
   only complete results with no warnings, so it never sees a transient
   `aws_warning`.

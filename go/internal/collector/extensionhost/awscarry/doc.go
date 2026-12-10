@@ -29,17 +29,22 @@
 // observed_at, and tombstone flag stay byte-identical. A row whose (kind,
 // stable key) the claim already emitted is skipped. The host passes an Admit
 // check backed by the live producer grants, so a row whose kind the
-// component may no longer emit is not carried. With no predecessor nothing
-// carries.
+// component may no longer emit is not carried; a slice whose every row is
+// denied is reported as OutcomeGrantDenied. An Admit error means the grants
+// could not be read, and Carry returns *GrantReadError (FailureClass
+// aws_carry_forward_grant_read, not terminal) rather than carrying nothing.
+// With no predecessor nothing carries.
 //
 // The kind map in kinds.go is explicit and pinned against the fact-kind
 // registry. Every kind collector-aws-cloud produces is either carried, with a
-// schema-declared service key and region, or excluded with a reason.
-// aws_warning is never carried. Kinds without a schema-declared service key
-// (aws_relationship, the ssm_host kinds, aws_tag_observation) are excluded,
-// and so are the account-global Trusted Advisor kinds, whose region is
-// optional and nullable. A carried kind's schema must require a non-null
-// region.
+// service key and a schema-required non-null region, or excluded with a
+// reason. aws_relationship is carried by its top-level service_kind, which
+// its schema leaves to additionalProperties; it is the one named exception
+// to the rule that the schema declares the service key. aws_warning is never
+// carried. aws_tag_observation has no schema, the SSM host kinds are not
+// emitted by the live claim path, and the Trusted Advisor kinds carry the
+// flagged resource's region or null rather than the loader region, so all of
+// them are excluded.
 //
 // Result.StateWriter re-verifies the source inside the commit transaction,
 // under the scope row lock. If the newest pending-or-active predecessor is no

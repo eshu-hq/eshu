@@ -237,3 +237,44 @@ func TestSourceAWSCarryForwardReadFailureIsRetryable(t *testing.T) {
 	}
 	assertFailure(t, err, awscarry.FailureClassSourceRead, false)
 }
+
+// TestSourceAWSCarryForwardGrantReadFailureIsRetryable proves an unreadable
+// live grant set during carry fails the claim retryable under the grant-read
+// class instead of committing the generation without the carried rows. The
+// emission check reads the grants first and succeeds; the carry's read fails.
+func TestSourceAWSCarryForwardGrantReadFailureIsRetryable(t *testing.T) {
+	t.Parallel()
+	var ran []string
+	manifest, grants := awsCarryManifest(awsCarryKinds...)
+	carrier, err := awscarry.NewCarrier(awscarry.CarrierConfig{
+		Store: &carryTestStore{source: guardDutySource(), ran: &ran}, ComponentID: manifest.Metadata.ID,
+	})
+	if err != nil {
+		t.Fatalf("NewCarrier() error = %v", err)
+	}
+	item := awsCarryItem()
+	reads := 0
+	source, err := NewSource(Config{
+		Manifest: manifest, CollectorInstanceID: "scorecard-instance", ScopeKind: scope.KindRepository,
+		ConfigHandle: "cfg-scorecard", Runner: &recordingRunner{result: throttledGuardDutyResult(t, item)},
+		Clock: testObservedAt, Grants: grants, AWSCarryForward: carrier,
+		LiveGrants: func() ([]component.ProducerGrant, error) {
+			reads++
+			if reads > 1 {
+				return nil, errors.New("grant store unavailable")
+			}
+			return grants, nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewSource() error = %v", err)
+	}
+	_, ok, err := source.NextClaimed(context.Background(), item)
+	if ok {
+		t.Fatal("NextClaimed() ok = true, want a failed claim")
+	}
+	if reads < 2 {
+		t.Fatalf("live grants read %d times, want the carry to read them after emission", reads)
+	}
+	assertFailure(t, err, awscarry.FailureClassGrantRead, false)
+}

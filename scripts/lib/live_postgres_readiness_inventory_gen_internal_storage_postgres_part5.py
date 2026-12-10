@@ -160,6 +160,12 @@ TABLE = {
             "TestAWSCarryForwardRefusesWhenPredecessorChangesLive",
             "TestAWSCarryForwardReaderPlanLive",
         ),
+        "go/internal/storage/postgres/transient_carry_relationship_live_test.go": (
+            "TestAWSCarryForwardCarriesThrottledRelationshipLive",
+            "TestAWSCarryForwardRetractsRelationshipOnAccessDeniedLive",
+            "TestAWSCarryForwardReaderRegionFilterLive",
+            "TestAWSCarryForwardSourceIgnoresFailedAndSupersededLive",
+        ),
         "go/internal/storage/postgres/trigger_bootstrap_parity_live_test.go": (
             "TestWebhookTriggerStoreRunsOnBootstrapSchemaLive",
         ),

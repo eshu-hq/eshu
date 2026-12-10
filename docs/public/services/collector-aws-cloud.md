@@ -85,6 +85,29 @@ Do not broaden IAM or raise concurrency first. Prove whether the blocker is
 credentials, AWS throttling, pagination, fact commit, or downstream reducer
 work.
 
+### Transient loader failures
+
+One claim commits one generation for every service it read. When a service's
+loader is `throttled` or hits a `network_timeout`, the satellite emits a
+`loader_failed` `aws_warning` and no facts for that service. The extension
+host then carries that service's rows, relationships included, from the
+previous pending or active generation into the new one, for the warning's
+region and `aws-global`, so the reducer does not retract them. The
+generation payload records each carried slice under `aws_carry_forward`, and
+`eshu_dp_aws_carry_forward_slices_total` counts the outcome.
+`access_denied`, `permission_denied`, `not_found`, and `loader_error` are
+answers, not transient failures, and still retract.
+
+Known gaps:
+
+- SSM host inventory and Trusted Advisor rows are not carried. A throttled
+  Trusted Advisor loader still retracts its check and resource rows until the
+  next successful read.
+- Security Hub findings aggregated from other regions keep the region they
+  came from. If the aggregating region's read fails transiently, those
+  findings are not carried and retract until the next successful read. This
+  gap predates carry-forward.
+
 ## Telemetry
 
 Dashboard starting points:

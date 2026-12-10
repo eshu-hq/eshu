@@ -238,9 +238,11 @@ func (s *Source) applyCommitPolicy(
 // transiently failed services (#12471) and returns the writer that
 // re-verifies their source in the commit transaction. A carried row must
 // pass the same live producer-grant check as the claim's own facts; the
-// grant set is read once, and only when a row needs it. A carry failure
-// fails the claim retryable under the carry failure class, so nothing
-// commits and the claim re-plans.
+// grant set is read once, and only when a row needs it. An unreadable grant
+// set fails the carry with awscarry.FailureClassGrantRead rather than
+// carrying nothing, because carrying nothing would retract the failed
+// service. Any carry failure fails the claim retryable under its carry
+// failure class, so nothing commits and the claim re-plans.
 func (s *Source) carryAWSForward(
 	ctx context.Context,
 	item workflow.WorkItem,
@@ -251,18 +253,20 @@ func (s *Source) carryAWSForward(
 	}
 	var (
 		grants     []component.ProducerGrant
+		grantsErr  error
 		grantsRead bool
 	)
-	admit := func(kind, schemaVersion string) bool {
+	admit := func(kind, schemaVersion string) (bool, error) {
 		if !grantsRead {
 			grantsRead = true
-			if read, err := s.liveGrants(); err == nil {
-				grants = read
-			}
+			grants, grantsErr = s.liveGrants()
+		}
+		if grantsErr != nil {
+			return false, fmt.Errorf("read live producer grants: %w", grantsErr)
 		}
 		allowed, _ := component.EvaluateEmission(grants, s.manifest.Metadata.ID, s.manifest.Metadata.Version,
 			kind, schemaVersion, s.manifest.Spec.CollectorKinds, s.clock())
-		return allowed
+		return allowed, nil
 	}
 	result, err := s.carryForward.Carry(ctx, item, envelopes, admit)
 	if err != nil {
@@ -280,8 +284,12 @@ func (s *Source) carryAWSForward(
 }
 
 // chainStateWriters runs first and then second in the same commit
-// transaction. Either may be nil. The carry verification runs first so a
-// moved source refuses the generation before any other state is written.
+// transaction. Either may be nil, and second does not run when first fails.
+// The committer calls the chained writer after it has written the generation
+// row and every fact row, so neither writer runs before them. The caller puts
+// the carry verification first, so a moved source fails before the
+// commit-policy writer runs; either error rolls back the whole transaction,
+// generation and facts included.
 func chainStateWriters(first, second collector.GenerationStateWriter) collector.GenerationStateWriter {
 	if first == nil {
 		return second

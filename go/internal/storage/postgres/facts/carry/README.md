@@ -11,17 +11,27 @@ a transiently failed service:
 
 1. `source` picks the scope's newest `pending` or `active` generation other
    than the one being committed.
-2. `selectors` pairs each carried fact kind with its payload service field.
+2. `selectors` pairs each carried fact kind with its payload service field
+   (`service_kind`, `source_service`).
 3. `slices` pairs each failed service with its region.
 4. A lateral join returns each matching `fact_records` row once, for the
    lowest slice it matches.
 
 No source returns no rows, and the caller carries nothing. A source with no
 matching rows returns one row whose columns after `generation_id` are NULL.
-The read is bounded by `scope_id`, the source `generation_id`, and the
-carried kinds through `fact_records_scope_generation_idx`. The live proof
-`TestAWSCarryForwardReaderPlanLive` in `storage/postgres` explains the shipped
-statement over seeded volume and fails on a sequential scan of either table.
+
+The read is bounded by `scope_id` and the source `generation_id` through
+`fact_records_scope_generation_idx` or
+`fact_records_scope_generation_keyset_idx`; ANALYZE statistics decide which.
+An `EXISTS` predicate over `$8` (the distinct service fields in the
+selectors) repeats the service check without the per-kind pairing, so the
+planner can drop other services' rows before the selector join. In the
+nested-loop plan shape that removes the per-selector rescan that spilled to
+disk on a relationship-heavy source; in the hash-join shape it runs last. The
+joins check the per-kind field and the region exactly in both shapes. The live proof `TestAWSCarryForwardReaderPlanLive` in
+`storage/postgres` explains the shipped statement over a relationship-heavy
+seeded source and fails on a sequential scan of either table or a plan that
+spills to disk.
 
 ## In-transaction check
 

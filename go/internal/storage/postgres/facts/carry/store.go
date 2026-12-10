@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
@@ -67,7 +68,7 @@ func (s *Store) ReadCarrySource(ctx context.Context, query awscarry.SourceQuery)
 		query.ScopeID, query.GenerationID,
 		array.StringArray(kinds), array.StringArray(keys),
 		array.StringArray(services), array.StringArray(regions),
-		query.GlobalRegion,
+		query.GlobalRegion, array.StringArray(distinctSorted(keys)),
 	)
 	if err != nil {
 		return awscarry.Source{}, fmt.Errorf("query aws carry-forward source: %w", err)
@@ -116,6 +117,14 @@ func (s *Store) ReadCarrySource(ctx context.Context, query awscarry.SourceQuery)
 		return awscarry.Source{}, fmt.Errorf("iterate aws carry-forward source: %w", err)
 	}
 	return source, nil
+}
+
+// distinctSorted returns values without duplicates, sorted, so the reader's
+// service prefilter checks each payload field once.
+func distinctSorted(values []string) []string {
+	out := slices.Clone(values)
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // decodePayload keeps numbers as json.Number so a carried payload re-encodes

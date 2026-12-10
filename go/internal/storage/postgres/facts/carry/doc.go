@@ -10,9 +10,10 @@
 // generation_id like the freshness and unchanged-skip lookups. Rows match a
 // slice when their fact_kind is a carried kind, the kind's payload service
 // field equals the slice's service, and the payload region is the slice's
-// region or the global region. Reads stay on fact_records_scope_generation_idx
-// through the (scope_id, generation_id, fact_kind) prefix. Payloads decode
-// with json.Number, so a carried payload re-encodes with its stored digits.
+// region or the global region. Reads are bounded by (scope_id, generation_id)
+// through a fact_records index, and a service predicate lets the planner
+// drop other services' rows before the per-kind selector join. Payloads decode with json.Number, so a carried
+// payload re-encodes with its stored digits.
 //
 // VerifySourceWriter returns a collector.GenerationStateWriter. The ingestion
 // committer runs it inside the commit transaction after it holds the scope row

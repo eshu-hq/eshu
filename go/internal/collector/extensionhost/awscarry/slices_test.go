@@ -106,3 +106,19 @@ func TestDecideSlicesCollapsesDuplicateWarningsDeterministically(t *testing.T) {
 		t.Fatalf("DecideSlices() = %+v, want %+v", got, want)
 	}
 }
+
+// TestDecideSlicesOwnGlobalRowBlocksRegionalSlice pins the aws-global
+// assumption in DecideSlices: an own aws-global row for the failed service
+// means the service answered, so the regional slice does not carry. Without
+// that row the same warning carries.
+func TestDecideSlicesOwnGlobalRowBlocksRegionalSlice(t *testing.T) {
+	t.Parallel()
+	warning := warningFact(t, "iam", "us-east-1", awsv1.WarningKindLoaderFailed, awsv1.ErrorClassThrottled, "loader-failed")
+	if got, _ := DecideSlices([]facts.Envelope{warning, resourceFact("iam", GlobalRegion, "role-1")}); len(got) != 0 {
+		t.Fatalf("DecideSlices(warning + own aws-global row) = %+v, want none", got)
+	}
+	want := []Slice{{ServiceKind: "iam", Region: "us-east-1", ErrorClass: awsv1.ErrorClassThrottled}}
+	if got, _ := DecideSlices([]facts.Envelope{warning, resourceFact("ec2", GlobalRegion, "other-1")}); !reflect.DeepEqual(got, want) {
+		t.Fatalf("DecideSlices(warning + another service's aws-global row) = %+v, want %+v", got, want)
+	}
+}

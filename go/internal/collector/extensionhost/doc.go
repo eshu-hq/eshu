@@ -83,9 +83,10 @@
 // to the claim's own envelopes before the generation is built, and chains the
 // carrier's source-verification writer ahead of any commit-policy writer in
 // the same commit transaction. Carried rows pass the same live producer-grant
-// check as the claim's own facts. A failed source read fails the claim
-// retryable under awscarry.FailureClassSourceRead; a source that moved before
-// commit refuses the generation with awscarry.ErrSourceChanged.
+// check as the claim's own facts; an unreadable grant set fails the claim
+// retryable under awscarry.FailureClassGrantRead. A failed source read fails
+// the claim retryable under awscarry.FailureClassSourceRead; a source that
+// moved before commit refuses the generation with awscarry.ErrSourceChanged.
 //
 // Freshness hints: both Source.collectedGeneration and CommitHandler preserve
 // empty hints and explicit source hints (ETag, cursor, or revision) trimmed

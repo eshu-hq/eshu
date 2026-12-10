@@ -80,6 +80,15 @@ func DecideSlices(envelopes []facts.Envelope) (slices []Slice, rejected int) {
 		if _, ok := owned[key]; ok {
 			continue
 		}
+		// An own aws-global row for the service also blocks a regional slice.
+		// This assumes a service's aws-global rows come from one account-wide
+		// pass, so an own aws-global row means the service answered in this
+		// generation. In collector-aws-cloud at d391ca3 only the IAM loaders
+		// stamp aws-global literally; other loaders take the claim region. A
+		// service that emitted both regional and aws-global rows from
+		// per-region loaders would under-carry: one region's success would
+		// block another region's carry and that region's rows would retract.
+		// TestDecideSlicesOwnGlobalRowBlocksRegionalSlice pins this.
 		if _, ok := owned[sliceKey{service: key.service, region: GlobalRegion}]; ok {
 			continue
 		}

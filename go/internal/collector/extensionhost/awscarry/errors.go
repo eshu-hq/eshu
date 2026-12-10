@@ -8,7 +8,7 @@ import (
 	"fmt"
 )
 
-// Failure classes the claim records when a carry fails. Both are retryable:
+// Failure classes the claim records when a carry fails. All are retryable:
 // the next attempt re-plans the carry against the current source.
 const (
 	// FailureClassSourceRead marks a failed read of the carry source.
@@ -16,6 +16,9 @@ const (
 	// FailureClassSourceChanged marks a commit that found the carry source
 	// was no longer the scope's newest pending or active generation.
 	FailureClassSourceChanged = "aws_carry_forward_source_changed"
+	// FailureClassGrantRead marks a carry that could not read the live
+	// producer grants, so it could not tell which rows may be carried.
+	FailureClassGrantRead = "aws_carry_forward_grant_read"
 )
 
 // ErrSourceChanged reports that the carry source moved between the read and
@@ -63,3 +66,24 @@ func (e *SourceReadError) FailureClass() string { return FailureClassSourceRead 
 
 // TerminalFailure is false: a store fault is transient.
 func (e *SourceReadError) TerminalFailure() bool { return false }
+
+// GrantReadError wraps a failed read of the live producer grants. Carrying
+// nothing would retract the failed service's rows as if they had vanished,
+// so the claim fails retryable instead.
+type GrantReadError struct {
+	Err error
+}
+
+// Error describes the failed grant read.
+func (e *GrantReadError) Error() string {
+	return fmt.Sprintf("read live producer grants for aws carry-forward: %v", e.Err)
+}
+
+// Unwrap returns the grant read error.
+func (e *GrantReadError) Unwrap() error { return e.Err }
+
+// FailureClass is the bounded class ClaimedService records.
+func (e *GrantReadError) FailureClass() string { return FailureClassGrantRead }
+
+// TerminalFailure is false: a grant store fault is transient.
+func (e *GrantReadError) TerminalFailure() bool { return false }

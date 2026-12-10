@@ -4046,10 +4046,12 @@ type Instruments struct {
 	// AWSCarryForwardSlices and AWSCarryForwardFacts are the #12471 AWS
 	// carry-forward family: slices of a multi-service AWS claim whose loader
 	// failed transiently (throttled, network_timeout), by failure_class and
-	// outcome (carried, no_predecessor, no_source_rows, source_changed), and
-	// the predecessor rows carried into the new generation. Registered by
+	// outcome (carried, no_predecessor, no_source_rows, grant_denied,
+	// source_changed), and the predecessor rows carried into the new
+	// generation or rejected by the live producer grants. Registered by
 	// registerComponentExtensionInstruments; record through
-	// awscarry.RecordSliceOutcome. Never a scope, account, or service label.
+	// awscarry.RecordSliceOutcome and awscarry.RecordDeniedFacts. Never a
+	// scope, account, or service label.
 	AWSCarryForwardSlices metric.Int64Counter
 	AWSCarryForwardFacts  metric.Int64Counter
 

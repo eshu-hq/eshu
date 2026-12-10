@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -220,8 +221,9 @@ func TestAWSCarryForwardRefusesWhenPredecessorChangesLive(t *testing.T) {
 }
 
 // TestAWSCarryForwardReaderPlanLive records EXPLAIN (ANALYZE, BUFFERS) for
-// the shipped carry reader over seeded volume and asserts it reaches both
-// tables through indexes rather than sequential scans.
+// the shipped carry reader over a relationship-heavy seeded volume and
+// asserts it reaches fact_records through an index bounded by scope and
+// generation, scans neither table sequentially, and does not spill to disk.
 func TestAWSCarryForwardReaderPlanLive(t *testing.T) {
 	p := openAWSCarryProof(t)
 	awsCarryBaseline(p)
@@ -230,8 +232,12 @@ func TestAWSCarryForwardReaderPlanLive(t *testing.T) {
 	}
 	plan := explainCarryReader(t, p)
 	t.Logf("carry reader plan:\n%s", plan)
-	if !strings.Contains(plan, "fact_records_scope_generation_idx") {
-		t.Fatal("carry reader plan does not reach fact_records through fact_records_scope_generation_idx")
+	// Both indexes lead with (scope_id, generation_id); ANALYZE sampling
+	// picks one or the other between runs, and either bounds the read to the
+	// source generation.
+	if !strings.Contains(plan, "fact_records_scope_generation_idx") &&
+		!strings.Contains(plan, "fact_records_scope_generation_keyset_idx") {
+		t.Fatal("carry reader plan does not reach fact_records through a (scope_id, generation_id) index")
 	}
 	// The source lookup may use either scope_generations index that bounds
 	// it (the scope-latest lookup or the pending/active partial index); it
@@ -240,6 +246,11 @@ func TestAWSCarryForwardReaderPlanLive(t *testing.T) {
 		if strings.Contains(plan, "Seq Scan on "+table) {
 			t.Fatalf("carry reader plan seq-scans %s", table)
 		}
+	}
+	// Without the service prefilter one plan shape materialized every
+	// candidate row and rescanned it per selector, spilling to disk.
+	if strings.Contains(plan, "temp read") || strings.Contains(plan, "Storage: Disk") {
+		t.Fatal("carry reader plan spills to disk")
 	}
 }
 
@@ -260,7 +271,9 @@ func (c *carryQueryCapture) QueryContext(_ context.Context, query string, args .
 
 // seedCarryPlanVolume adds 50 noise scopes with 101 superseded generations
 // each (400 fact rows in one of them), 200 superseded history generations in
-// the proof scope, and 4,000 rows of another AWS service in the proof scope's
+// the proof scope, 4,000 aws_resource rows of another AWS service, and a
+// relationship-heavy source: 8,000 ec2 aws_relationship rows plus 200
+// guardduty aws_relationship rows the slice matches, all in the proof scope's
 // gen-1, so the planner sees populated scope_generations and fact_records
 // tables instead of a handful of rows.
 func seedCarryPlanVolume(t *testing.T, p *awsCarryProof) {
@@ -296,6 +309,14 @@ func seedCarryPlanVolume(t *testing.T, p *awsCarryProof) {
 		        'payload', f.payload || jsonb_build_object('service_kind', 'ec2')))).*
 		 FROM fact_records f, generate_series(1, 4000) n
 		 WHERE f.generation_id = 'gen-1' AND f.stable_fact_key = 'bucket-1'`,
+		`INSERT INTO fact_records
+		 SELECT (jsonb_populate_record(NULL::fact_records, to_jsonb(f)
+		   || jsonb_build_object('fact_id', f.fact_id || '-rel-' || n, 'fact_kind', 'aws_relationship',
+		        'stable_fact_key', 'rel-' || n,
+		        'payload', f.payload || jsonb_build_object('service_kind', CASE WHEN n <= 200 THEN 'guardduty' ELSE 'ec2' END,
+		          'relationship_type', 'proof_edge', 'source_resource_id', 'src-' || n, 'target_resource_id', 'dst-' || n)))).*
+		 FROM fact_records f, generate_series(1, 8200) n
+		 WHERE f.generation_id = 'gen-1' AND f.stable_fact_key = 'bucket-1'`,
 		`ANALYZE ingestion_scopes`, `ANALYZE scope_generations`, `ANALYZE fact_records`,
 	}
 	for _, statement := range statements {
@@ -322,6 +343,9 @@ func explainCarryReader(t *testing.T, p *awsCarryProof) string {
 	})
 	if !errors.Is(err, errCarryQueryCaptured) {
 		t.Fatalf("ReadCarrySource(capture) error = %v, want the capture sentinel", err)
+	}
+	if !strings.Contains(fmt.Sprint(capture.args[2]), "aws_relationship") {
+		t.Fatalf("reader selector kinds %v do not include aws_relationship", capture.args[2])
 	}
 	rows, err := p.database.QueryContext(context.Background(), "EXPLAIN (ANALYZE, BUFFERS) "+capture.query, capture.args...)
 	if err != nil {

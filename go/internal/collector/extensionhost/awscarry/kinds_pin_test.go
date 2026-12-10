@@ -75,23 +75,38 @@ type schemaField struct {
 	nullable bool
 }
 
+// payloadSchema is the slice of one pinned payload schema the pins read.
+type payloadSchema struct {
+	Required             []string `json:"required"`
+	AdditionalProperties *bool    `json:"additionalProperties"`
+	Properties           map[string]struct {
+		Type json.RawMessage `json:"type"`
+	} `json:"properties"`
+}
+
+// decodeSchema returns the pinned factschema module's payload schema for
+// kind, and false when the module ships no schema for it.
+func decodeSchema(t *testing.T, kind string) (payloadSchema, bool) {
+	t.Helper()
+	raw, ok := factschema.SchemaBytes(kind)
+	if !ok {
+		return payloadSchema{}, false
+	}
+	var schema payloadSchema
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatalf("decode %s schema: %v", kind, err)
+	}
+	return schema, true
+}
+
 // schemaFields returns the top-level properties of the pinned factschema
 // module's payload schema for kind, and false when the module ships no
 // schema for it. A property whose type list admits null is nullable.
 func schemaFields(t *testing.T, kind string) (map[string]schemaField, bool) {
 	t.Helper()
-	raw, ok := factschema.SchemaBytes(kind)
+	schema, ok := decodeSchema(t, kind)
 	if !ok {
 		return nil, false
-	}
-	var schema struct {
-		Required   []string `json:"required"`
-		Properties map[string]struct {
-			Type json.RawMessage `json:"type"`
-		} `json:"properties"`
-	}
-	if err := json.Unmarshal(raw, &schema); err != nil {
-		t.Fatalf("decode %s schema: %v", kind, err)
 	}
 	fields := make(map[string]schemaField, len(schema.Properties))
 	for name, property := range schema.Properties {
@@ -119,30 +134,61 @@ func TestEveryAWSRegistryKindIsClassified(t *testing.T) {
 	}
 }
 
+// serviceKeyUndeclaredExceptions names the carried kinds whose schema does
+// not declare their service key, with the reason the key is still present.
+// aws_relationship is the only one: factschema.EncodeAWSRelationship
+// flattens Relationship.Attributes into the top level
+// (mergeUnknownPayloadKeys), the collector puts service_kind there, and the
+// schema admits it through additionalProperties. relationship_golden_test.go
+// proves the collector's own relationship payloads keep service_kind at the
+// top level, and the live carry tests read them through the SQL reader.
+var serviceKeyUndeclaredExceptions = map[string]string{
+	"aws_relationship": "service_kind is a top-level additional property stamped by the collector through EncodeAWSRelationship",
+}
+
 // TestCarryableKindsDeclareServiceKeyAndRegion pins every carried kind to its
 // payload contract. The schema must declare the service key the reader
 // filters on; the aws_* schemas keep it optional, and a row without it never
-// matches a slice, so it is not carried. The schema must also require a
+// matches a slice, so it is not carried. The one named exception is
+// aws_relationship, whose schema leaves service_kind to additionalProperties.
+// Every carried kind's schema, the exception included, must require a
 // non-null region: a kind whose region is missing, optional, or nullable
 // cannot be matched to the failed region in a multi-region activation, so it
 // must be excluded rather than guessed.
 func TestCarryableKindsDeclareServiceKeyAndRegion(t *testing.T) {
 	t.Parallel()
+	if len(serviceKeyUndeclaredExceptions) != 1 {
+		t.Fatalf("service-key exceptions = %v, want only aws_relationship", serviceKeyUndeclaredExceptions)
+	}
 	for kind, rule := range kindRules {
 		if rule.key == "" {
 			continue
 		}
-		fields, ok := schemaFields(t, kind)
+		schema, ok := decodeSchema(t, kind)
 		if !ok {
 			t.Errorf("carryable kind %q has no schema in the pinned factschema module", kind)
 			continue
 		}
-		if _, declared := fields[string(rule.key)]; !declared {
+		fields, _ := schemaFields(t, kind)
+		_, declared := fields[string(rule.key)]
+		if _, excepted := serviceKeyUndeclaredExceptions[kind]; excepted {
+			if declared {
+				t.Errorf("carryable kind %q now declares %q; drop its service-key exception", kind, rule.key)
+			}
+			if schema.AdditionalProperties == nil || !*schema.AdditionalProperties {
+				t.Errorf("carryable kind %q: schema no longer admits additional properties, so %q cannot ride at the top level", kind, rule.key)
+			}
+		} else if !declared {
 			t.Errorf("carryable kind %q: schema declares no %q property", kind, rule.key)
 		}
 		if region, declared := fields[regionField]; !declared || !region.required || region.nullable {
 			t.Errorf("carryable kind %q: schema must require a non-null %q (declared=%v required=%v nullable=%v)",
 				kind, regionField, declared, region.required, region.nullable)
+		}
+	}
+	for kind := range serviceKeyUndeclaredExceptions {
+		if rule := kindRules[kind]; rule.key == "" {
+			t.Errorf("service-key exception %q is not a carried kind", kind)
 		}
 	}
 }
@@ -154,8 +200,8 @@ func TestCarryableKindsDeclareServiceKeyAndRegion(t *testing.T) {
 func TestTrustedAdvisorKindsAreExcludedForTheirRegionAndServiceShape(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{"cloud_trusted_advisor_check", "cloud_trusted_advisor_resource"} {
-		if rule := kindRules[kind]; rule.key != "" || rule.exclusion != exclusionGlobalOptionalRegion {
-			t.Errorf("kind %q rule = %+v, want excluded with exclusionGlobalOptionalRegion", kind, rule)
+		if rule := kindRules[kind]; rule.key != "" || rule.exclusion != exclusionTrustedAdvisorRegion {
+			t.Errorf("kind %q rule = %+v, want excluded with exclusionTrustedAdvisorRegion", kind, rule)
 		}
 		fields, ok := schemaFields(t, kind)
 		if !ok {
@@ -185,15 +231,23 @@ func TestExcludedKindsHaveReasons(t *testing.T) {
 		}
 	}
 	for _, kind := range []string{
-		"aws_warning", "aws_relationship", "aws_tag_observation", "aws_ssm_host_application", "aws_ssm_host_platform",
+		"aws_warning", "aws_tag_observation", "aws_ssm_host_application", "aws_ssm_host_platform",
 		"cloud_trusted_advisor_check", "cloud_trusted_advisor_resource",
 	} {
 		if rule, ok := kindRules[kind]; !ok || rule.key != "" {
 			t.Errorf("kind %q must be classified as excluded, got %+v (present=%v)", kind, rule, ok)
 		}
 	}
+	// The SSM host kinds come from a per-host capture, not the live claim
+	// path (eshu-hq/eshu#12469 ruling K2).
+	for _, kind := range []string{"aws_ssm_host_application", "aws_ssm_host_platform"} {
+		if rule := kindRules[kind]; rule.exclusion != exclusionSSMHostLifecycle {
+			t.Errorf("kind %q exclusion = %q, want exclusionSSMHostLifecycle", kind, rule.exclusion)
+		}
+	}
 	for kind, key := range map[string]ServiceKey{
 		"aws_resource":                         ServiceKeyServiceKind,
+		"aws_relationship":                     ServiceKeyServiceKind,
 		"cloud_security_finding":               ServiceKeySourceService,
 		"cloud_resource_vulnerability_posture": ServiceKeySourceService,
 		"ec2_instance_posture":                 ServiceKeyServiceKind,

@@ -30,6 +30,9 @@ const (
 	OutcomeNoPredecessor = "no_predecessor"
 	OutcomeNoSourceRows  = "no_source_rows"
 	OutcomeSourceChanged = "source_changed"
+	// OutcomeGrantDenied marks a slice whose matching source rows the live
+	// producer grants all rejected, so nothing carried for it.
+	OutcomeGrantDenied = "grant_denied"
 )
 
 // CarrierConfig configures a Carrier.
@@ -59,8 +62,9 @@ type Carrier struct {
 // Admit reports whether a carried row of factKind at schemaVersion may still
 // be emitted by this producer. The host passes the same live producer-grant
 // check it applies to the claim's own facts, so a revoked grant stops carry
-// as well as emission. A nil Admit admits every row.
-type Admit func(factKind, schemaVersion string) bool
+// as well as emission. A non-nil error means the grants could not be read;
+// Carry then fails with *GrantReadError. A nil Admit admits every row.
+type Admit func(factKind, schemaVersion string) (bool, error)
 
 // Result is what one claim carries. Facts go into the same commit stream as
 // the claim's own facts; StateWriter, when set, must run in the commit
@@ -94,7 +98,8 @@ func NewCarrier(config CarrierConfig) (*Carrier, error) {
 // source reference, observed_at, and tombstone flag; they take a fact id from
 // the InternalFromSDKFact formula with the new generation. A row whose
 // (kind, stable key) the claim already emitted is skipped: own facts win. A
-// row admit rejects is skipped and logged.
+// row admit rejects is skipped, logged, and counted under OutcomeGrantDenied;
+// an admit error fails the carry with a retryable *GrantReadError.
 func (c *Carrier) Carry(ctx context.Context, item workflow.WorkItem, own []facts.Envelope, admit Admit) (Result, error) {
 	if c == nil || item.CollectorKind != scope.CollectorAWS {
 		return Result{}, nil
@@ -160,18 +165,26 @@ func (c *Carrier) carry(
 		}
 	}
 	carried := make([]facts.Envelope, 0, len(source.Facts))
+	deniedBySlice := make([]int, len(slices))
 	denied := 0
 	for _, stored := range source.Facts {
 		identity := stored.FactKind + "\x00" + stored.StableFactKey
 		if _, ok := ownIdentity[identity]; ok {
 			continue
 		}
-		if admit != nil && !admit(stored.FactKind, stored.SchemaVersion) {
-			denied++
-			continue
-		}
 		if stored.SliceIndex < 0 || stored.SliceIndex >= len(markers) {
 			return Result{}, &SourceReadError{Err: errors.New("source row names an unknown slice")}
+		}
+		if admit != nil {
+			allowed, err := admit(stored.FactKind, stored.SchemaVersion)
+			if err != nil {
+				return Result{}, &GrantReadError{Err: err}
+			}
+			if !allowed {
+				denied++
+				deniedBySlice[stored.SliceIndex]++
+				continue
+			}
 		}
 		ownIdentity[identity] = struct{}{}
 		carried = append(carried, c.rebind(item, stored))
@@ -190,12 +203,16 @@ func (c *Carrier) carry(
 	}
 	kept := make([]Marker, 0, len(markers))
 	for i, marker := range markers {
-		if marker.CarriedFacts == 0 {
+		RecordDeniedFacts(ctx, c.instruments, slices[i].ErrorClass, deniedBySlice[i])
+		switch {
+		case marker.CarriedFacts > 0:
+			c.recordSlice(ctx, item, slices[i], marker, OutcomeCarried)
+			kept = append(kept, marker)
+		case deniedBySlice[i] > 0:
+			c.recordSlice(ctx, item, slices[i], marker, OutcomeGrantDenied)
+		default:
 			c.recordSlice(ctx, item, slices[i], marker, OutcomeNoSourceRows)
-			continue
 		}
-		c.recordSlice(ctx, item, slices[i], marker, OutcomeCarried)
-		kept = append(kept, marker)
 	}
 	if len(carried) == 0 {
 		return Result{}, nil
@@ -274,6 +291,16 @@ func RecordSliceOutcome(ctx context.Context, instruments *telemetry.Instruments,
 	if instruments.AWSCarryForwardFacts != nil && outcome == OutcomeCarried && carriedFacts > 0 {
 		instruments.AWSCarryForwardFacts.Add(ctx, int64(carriedFacts), metricAttrs(errorClass, outcome))
 	}
+}
+
+// RecordDeniedFacts adds rows the live producer grants rejected to
+// eshu_dp_aws_carry_forward_facts_total under OutcomeGrantDenied. Nil
+// instruments or a zero count are a no-op.
+func RecordDeniedFacts(ctx context.Context, instruments *telemetry.Instruments, errorClass string, deniedFacts int) {
+	if instruments == nil || instruments.AWSCarryForwardFacts == nil || deniedFacts <= 0 {
+		return
+	}
+	instruments.AWSCarryForwardFacts.Add(ctx, int64(deniedFacts), metricAttrs(errorClass, OutcomeGrantDenied))
 }
 
 func metricAttrs(errorClass, outcome string) metric.MeasurementOption {
