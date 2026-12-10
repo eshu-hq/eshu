@@ -170,8 +170,12 @@ func TestSummarizeCloudSecurityFindingsAllGroupByDimensions(t *testing.T) {
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 			}
-			if len(fg.calls) != 2 {
-				t.Fatalf("graph calls = %d, want 2 (totals + groups)", len(fg.calls))
+			wantCalls := 2
+			if tc.wantGroupBy == "account_id" {
+				wantCalls = 3
+			}
+			if len(fg.calls) != wantCalls {
+				t.Fatalf("graph calls = %d, want %d", len(fg.calls), wantCalls)
 			}
 			if !strings.Contains(fg.calls[1].cypher, tc.wantSnippet) {
 				t.Fatalf("cypher for %s missing %q:\n%s", tc.wantGroupBy, tc.wantSnippet, fg.calls[1].cypher)

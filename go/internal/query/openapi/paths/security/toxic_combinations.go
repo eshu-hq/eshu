@@ -17,6 +17,7 @@ const Routes = `
           {"name": "environment", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}, "description": "Optional environment filter matching f.environment."},
           {"name": "min_factors", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 20}, "description": "Minimum active factor_count threshold (1-20)."},
           {"name": "severity", "in": "query", "required": false, "schema": {"type": "string", "enum": ["critical", "high", "medium", "low"]}, "description": "Optional severity filter (critical, high, medium, low)."},
+          {"name": "group_by_host", "in": "query", "required": false, "schema": {"type": "boolean", "default": false}, "description": "When true, merges duplicate toxic combination hits for the same host into one combined row with merged risk rules and weighted score."},
           {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 25, "minimum": 1, "maximum": 100}, "description": "Maximum findings returned per page (1-100, default 25)."},
           {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0}, "description": "Zero-based pagination offset."}
         ],
@@ -39,6 +40,8 @@ const Routes = `
                         "properties": {
                           "uid": {"type": "string", "description": "Canonical finding UID."},
                           "rule_id": {"type": "string", "description": "Compound rule identifier."},
+                          "rule_ids": {"type": "array", "description": "All merged rule identifiers when group_by_host=true.", "items": {"type": "string"}},
+                          "matched_rule_count": {"type": "integer", "description": "Count of distinct toxic rules merged for this host when group_by_host=true."},
                           "title": {"type": "string", "description": "Human-readable finding title."},
                           "severity": {"type": "string", "enum": ["critical", "high", "medium", "low"], "description": "Severity level."},
                           "risk_score": {"type": "integer", "description": "Summed active factor risk score."},
@@ -72,8 +75,10 @@ const Routes = `
                               "resource_id": {"type": "string", "description": "AWS instance ID."},
                               "name": {"type": "string", "description": "Host display name."},
                               "account_id": {"type": "string", "description": "AWS account ID."},
+                              "account_name": {"type": "string", "description": "Hydrated AWS Organizations account display name when observed."},
                               "region": {"type": "string", "description": "AWS region."},
-                              "environment": {"type": "string", "description": "Deployment environment."}
+                              "environment": {"type": "string", "description": "Deployment environment."},
+                              "instance_profile": {"type": "string", "description": "Hydrated IAM instance profile ARN attached to the EC2 host."}
                             }
                           }
                         }
@@ -104,4 +109,4 @@ const Routes = `
         }
       }
     },
-` + securityFindingsRoutes + securityFindingsSummaryRoutes + securityCVECorrelationRoutes + securityPostureRoutes + securityRemediationRoutes
+` + securityFindingsRoutes + securityFindingsSummaryRoutes + securityCVECorrelationRoutes + securityPostureRoutes + securityRemediationRoutes + remediationResourcesRoutes + networkGroupsRoutes + edgeCloudflareRoutes

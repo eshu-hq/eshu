@@ -17,11 +17,14 @@ const securityFindingsSummaryRoutes = `
           {"name": "region", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 64}, "description": "Optional cloud region filter matching f.region."},
           {"name": "source_service", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 64}, "description": "Optional security feed filter matching source_service or coalesced source_services."},
           {"name": "category", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 64}, "description": "Optional finding category filter matching f.category."},
+          {"name": "finding_type", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 256}, "description": "Optional exact finding_type filter matching f.finding_type."},
+          {"name": "since", "in": "query", "required": false, "schema": {"type": "string", "format": "date-time"}, "description": "Optional RFC 3339 lower bound matching findings with last_seen_at >= since."},
           {"name": "severity", "in": "query", "required": false, "schema": {"type": "string", "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFORMATIONAL"]}, "description": "Optional severity label filter."},
           {"name": "status", "in": "query", "required": false, "schema": {"type": "string", "enum": ["ACTIVE", "ARCHIVED", "ALL"], "default": "ACTIVE"}, "description": "Optional lifecycle record state filter (default ACTIVE)."},
           {"name": "exploit_available", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional filter matching explicit f.exploit_available boolean equality (unpopulated NULL nodes are excluded)."},
           {"name": "fix_available", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional filter matching explicit f.fix_available boolean equality (unpopulated NULL nodes are excluded)."},
-          {"name": "deduped_only", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional filter restricting to findings coalesced across multiple security tools (size(source_services) > 1 when true)."}
+          {"name": "deduped_only", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional filter restricting to findings coalesced across multiple security tools (size(source_services) > 1 when true)."},
+          {"name": "dedup_delegated_admin", "in": "query", "required": false, "schema": {"type": "boolean", "default": true}, "description": "Collapse duplicate delegated-admin/member-account rows sharing identical dedup_key (default true)."}
         ],
         "responses": {
           "200": {
@@ -43,6 +46,7 @@ const securityFindingsSummaryRoutes = `
                         "required": ["key", "count", "by_severity", "exploit_available_count", "fix_available_count", "cross_tool_deduped_count"],
                         "properties": {
                           "key": {"type": "string", "description": "Group key value."},
+                          "account_name": {"type": "string", "description": "Hydrated AWS Organizations account display name when group_by=account_id."},
                           "count": {"type": "integer", "description": "Total findings in this group."},
                           "by_severity": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "Finding counts by severity label."},
                           "exploit_available_count": {"type": "integer", "description": "Findings with explicit exploit_available=true."},

@@ -268,8 +268,8 @@ func TestListToxicCombinationsIndexedAnchorsAndEnvelope(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("scoped status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
-	if len(graph.calls) != 2 {
-		t.Fatalf("graph calls = %d, want 2 (page + count)", len(graph.calls))
+	if len(graph.calls) != 4 {
+		t.Fatalf("graph calls = %d, want 4 (page + count + host hydration + account_name hydration)", len(graph.calls))
 	}
 	call := graph.calls[0]
 	if !strings.Contains(call.cypher, "f.scope_id IN $allowed_scope_ids") {
@@ -347,8 +347,8 @@ func TestListToxicCombinationsIndexedAnchorsAndEnvelope(t *testing.T) {
 	if recRepoOnly.Code != http.StatusOK {
 		t.Fatalf("repo-only status = %d, want 200; body=%s", recRepoOnly.Code, recRepoOnly.Body.String())
 	}
-	if len(graph.calls) != 1 {
-		t.Fatalf("repo-only single-page graph calls = %d, want 1 (skips redundant count)", len(graph.calls))
+	if len(graph.calls) != 3 {
+		t.Fatalf("repo-only single-page graph calls = %d, want 3 (page + host hydration + account_name hydration, skips redundant count)", len(graph.calls))
 	}
 	gotScopeIDs, _ := graph.calls[0].params["allowed_scope_ids"].([]string)
 	if len(gotScopeIDs) != 1 || gotScopeIDs[0] != "repo-only-1" {
@@ -367,8 +367,8 @@ func TestListToxicCombinationsIndexedAnchorsAndEnvelope(t *testing.T) {
 	if recRepoTrunc.Code != http.StatusOK {
 		t.Fatalf("repo-only truncated status = %d, want 200; body=%s", recRepoTrunc.Code, recRepoTrunc.Body.String())
 	}
-	if len(graph.calls) != 2 {
-		t.Fatalf("repo-only truncated graph calls = %d, want 2 (page + count)", len(graph.calls))
+	if len(graph.calls) != 4 {
+		t.Fatalf("repo-only truncated graph calls = %d, want 4 (page + count + host hydration + account_name hydration)", len(graph.calls))
 	}
 	gotCountScopeIDs, _ := graph.calls[1].params["allowed_scope_ids"].([]string)
 	if len(gotCountScopeIDs) != 1 || gotCountScopeIDs[0] != "repo-only-1" {

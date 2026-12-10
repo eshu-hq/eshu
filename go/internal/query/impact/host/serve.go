@@ -212,7 +212,7 @@ func readHostDossierSections(
 	if err != nil {
 		return failRead(err, "host blast radius ingress read failed")
 	}
-	codeSec, repoIDs, tCode, err := readCodeAndIaCSection(r.Context(), deps, cand.Identity.UID, echo.Limit, access, checker, grantIDs)
+	codeSec, repoIDs, tCode, err := readCodeAndIaCSection(r.Context(), deps, cand, echo.Limit, access, checker, grantIDs)
 	if err != nil {
 		return failRead(err, "host blast radius code and iac read failed")
 	}

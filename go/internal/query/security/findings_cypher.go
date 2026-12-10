@@ -4,12 +4,12 @@
 package security
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -33,6 +33,12 @@ var allowedFindingStatuses = map[string][]string{
 	"ACTIVE":   {"ACTIVE"},
 	"ARCHIVED": {"ARCHIVED"},
 	"ALL":      {"ACTIVE", "ARCHIVED"},
+}
+
+var allowedFindingSorts = map[string]string{
+	"severity":         "ORDER BY coalesce(f.severity_rank, 0) DESC, coalesce(f.last_seen_at, '') DESC, f.uid ASC",
+	"last_seen_desc":   "ORDER BY coalesce(f.last_seen_at, '') DESC, coalesce(f.severity_rank, 0) DESC, f.uid ASC",
+	"event_count_desc": "ORDER BY coalesce(f.event_count, 0) DESC, coalesce(f.severity_rank, 0) DESC, coalesce(f.last_seen_at, '') DESC, f.uid ASC",
 }
 
 func parseSharedFindingFilters(r *http.Request) (SecurityFindingsFilters, error) {
@@ -68,6 +74,21 @@ func parseSharedFindingFilters(r *http.Request) (SecurityFindingsFilters, error)
 		}
 		filters.Category = v
 	}
+	if q.Has("finding_type") {
+		v := strings.TrimSpace(q.Get("finding_type"))
+		if v == "" || len(v) > maxFindingTypeFilterLength {
+			return SecurityFindingsFilters{}, fmt.Errorf("finding_type must be 1..%d characters", maxFindingTypeFilterLength)
+		}
+		filters.FindingType = v
+	}
+	if q.Has("since") {
+		raw := strings.TrimSpace(q.Get("since"))
+		parsed, err := time.Parse(time.RFC3339, raw)
+		if err != nil {
+			return SecurityFindingsFilters{}, fmt.Errorf("since must be a valid RFC 3339 timestamp")
+		}
+		filters.Since = parsed.UTC().Format(time.RFC3339)
+	}
 	if q.Has("severity") {
 		v := strings.ToUpper(strings.TrimSpace(q.Get("severity")))
 		if _, ok := allowedFindingSeverities[v]; !ok {
@@ -89,6 +110,7 @@ func parseSharedFindingFilters(r *http.Request) (SecurityFindingsFilters, error)
 		{"exploit_available", &filters.ExploitAvailable},
 		{"fix_available", &filters.FixAvailable},
 		{"deduped_only", &filters.DedupedOnly},
+		{"dedup_delegated_admin", &filters.DedupDelegatedAdmin},
 	} {
 		if q.Has(bf.name) {
 			raw := strings.ToLower(strings.TrimSpace(q.Get(bf.name)))
@@ -119,6 +141,20 @@ func parseFindingsQueryParams(r *http.Request) (parsedFindingsQuery, error) {
 			return parsedFindingsQuery{}, fmt.Errorf("resource must be 1..%d characters", maxResourceFilterLength)
 		}
 		pq.Filters.Resource = v
+	}
+	if q.Has("q") {
+		v := strings.TrimSpace(q.Get("q"))
+		if v == "" || len(v) > maxFilterValueLength {
+			return parsedFindingsQuery{}, fmt.Errorf("q must be 1..%d characters", maxFilterValueLength)
+		}
+		pq.Filters.Query = v
+	}
+	if q.Has("sort") {
+		v := strings.ToLower(strings.TrimSpace(q.Get("sort")))
+		if _, ok := allowedFindingSorts[v]; !ok {
+			return parsedFindingsQuery{}, fmt.Errorf("sort must be one of severity, last_seen_desc, event_count_desc")
+		}
+		pq.Filters.Sort = v
 	}
 	if q.Has("limit") {
 		v, err := strconv.Atoi(strings.TrimSpace(q.Get("limit")))
@@ -211,7 +247,19 @@ func buildFindingPredicates(
 		predicates = append(predicates, "f.category = $category")
 		params["category"] = pq.Filters.Category
 	}
+	if pq.Filters.FindingType != "" {
+		predicates = append(predicates, "f.finding_type = $finding_type")
+		params["finding_type"] = pq.Filters.FindingType
+	}
 	predicates = append(predicates, "f.record_state IN $record_states")
+	if pq.Filters.Since != "" {
+		predicates = append(predicates, "coalesce(f.last_seen_at, '') >= $since")
+		params["since"] = pq.Filters.Since
+	}
+	if pq.Filters.Query != "" {
+		predicates = append(predicates, "(toLower(coalesce(f.title, '')) CONTAINS $query_lower OR toLower(coalesce(f.finding_type, '')) CONTAINS $query_lower OR toLower(coalesce(f.cve_id, '')) CONTAINS $query_lower OR toLower(coalesce(f.finding_id, '')) CONTAINS $query_lower)")
+		params["query_lower"] = strings.ToLower(pq.Filters.Query)
+	}
 	if pq.Filters.Region != "" {
 		predicates = append(predicates, "f.region = $region")
 		params["region"] = pq.Filters.Region
@@ -238,6 +286,25 @@ func buildFindingPredicates(
 	return predicates, params
 }
 
+func findingsOrderClause(sortKey string) string {
+	if clause, ok := allowedFindingSorts[sortKey]; ok {
+		return clause
+	}
+	return cloudSecurityFindingOrderClause
+}
+
+func (f SecurityFindingsFilters) dedupDelegatedAdminEnabled() bool {
+	return f.DedupDelegatedAdmin == nil || *f.DedupDelegatedAdmin
+}
+
+const delegatedAdminDedupClause = `WITH CASE WHEN trim(coalesce(f.dedup_key, '')) <> '' THEN f.dedup_key ELSE f.uid END AS effective_dedup_key,
+     f
+ORDER BY CASE WHEN trim(coalesce(f.affected_resources_json, '')) NOT IN ['', '[]'] THEN 0 ELSE 1 END ASC,
+         coalesce(f.severity_rank, 0) DESC,
+         coalesce(f.last_seen_at, '') DESC,
+         f.uid ASC
+WITH effective_dedup_key, head(collect(f)) AS f`
+
 // buildCloudSecurityFindingsQuery selects a strictly indexed :CloudSecurityFinding
 // entry anchor in a single-clause Cypher read (zero WITH ... OPTIONAL MATCH).
 func buildCloudSecurityFindingsQuery(
@@ -251,10 +318,14 @@ func buildCloudSecurityFindingsQuery(
 	var cypher strings.Builder
 	cypher.WriteString("MATCH (f:CloudSecurityFinding)\nWHERE ")
 	cypher.WriteString(strings.Join(predicates, " AND "))
+	if pq.Filters.dedupDelegatedAdminEnabled() {
+		cypher.WriteString("\n")
+		cypher.WriteString(delegatedAdminDedupClause)
+	}
 	cypher.WriteString("\nRETURN\n")
 	cypher.WriteString(cloudSecurityFindingReturnColumns)
 	cypher.WriteString("\n")
-	cypher.WriteString(cloudSecurityFindingOrderClause)
+	cypher.WriteString(findingsOrderClause(pq.Filters.Sort))
 	cypher.WriteString("\nSKIP $offset LIMIT $limit_plus_one")
 	return cypher.String(), params
 }
@@ -267,10 +338,14 @@ func buildCloudSecurityFindingsCountQuery(
 	pq parsedFindingsQuery,
 ) (string, map[string]any) {
 	predicates, params := buildFindingPredicates(access, pq)
-	cypher := "MATCH (f:CloudSecurityFinding)\nWHERE " +
-		strings.Join(predicates, " AND ") +
-		"\nRETURN count(f) AS total"
-	return cypher, params
+	var cypher strings.Builder
+	cypher.WriteString("MATCH (f:CloudSecurityFinding)\nWHERE ")
+	cypher.WriteString(strings.Join(predicates, " AND "))
+	if pq.Filters.dedupDelegatedAdminEnabled() {
+		cypher.WriteString("\nWITH CASE WHEN trim(coalesce(f.dedup_key, '')) <> '' THEN f.dedup_key ELSE f.uid END AS effective_dedup_key, head(collect(f)) AS f")
+	}
+	cypher.WriteString("\nRETURN count(f) AS total")
+	return cypher.String(), params
 }
 
 const maxResourceFetchLimit = 4 * (MaxFindingsLimit + 1)
@@ -284,21 +359,22 @@ func buildCloudSecurityFindingsResourceQueries(
 	params["resource"] = pq.Filters.Resource
 	params["resource_fetch_limit"] = fetchLimit
 
+	orderClause := findingsOrderClause(pq.Filters.Sort)
 	baseWhere := strings.Join(predicates, " AND ")
 	jsonQuery := "MATCH (f:CloudSecurityFinding)\nWHERE " + baseWhere +
 		"\n  AND coalesce(f.affected_resources_json, '') CONTAINS $resource\nRETURN\n" +
 		cloudSecurityFindingReturnColumns + "\n" +
-		cloudSecurityFindingOrderClause + "\nLIMIT $resource_fetch_limit"
+		orderClause + "\nLIMIT $resource_fetch_limit"
 
 	edgeQuery := "MATCH (f:CloudSecurityFinding)-[:AFFECTS]->(rf:CloudResource)\nWHERE " + baseWhere +
 		"\n  AND (coalesce(rf.arn, '') CONTAINS $resource\n    OR coalesce(rf.resource_id, '') CONTAINS $resource\n    OR coalesce(rf.uid, '') = $resource)\nRETURN\n" +
 		cloudSecurityFindingReturnColumns + "\n" +
-		cloudSecurityFindingOrderClause + "\nLIMIT $resource_fetch_limit"
+		orderClause + "\nLIMIT $resource_fetch_limit"
 
 	return jsonQuery, edgeQuery, params, fetchLimit
 }
 
-func mergeAndPaginateFindingRows(rows []map[string]any, offset, limit int, hitFetchCap bool) ([]map[string]any, bool, int) {
+func mergeAndPaginateFindingRows(rows []map[string]any, offset, limit int, hitFetchCap bool, sortKey string) ([]map[string]any, bool, int) {
 	byUID := make(map[string]map[string]any, len(rows))
 	ordered := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
@@ -314,12 +390,33 @@ func mergeAndPaginateFindingRows(rows []map[string]any, offset, limit int, hitFe
 	}
 	sort.Slice(ordered, func(i, j int) bool {
 		ri, rj := intValue(ordered[i]["severity_rank"]), intValue(ordered[j]["severity_rank"])
-		if ri != rj {
-			return ri > rj
-		}
 		li, lj := stringValue(ordered[i]["last_seen_at"]), stringValue(ordered[j]["last_seen_at"])
-		if li != lj {
-			return li > lj
+		switch sortKey {
+		case "last_seen_desc":
+			if li != lj {
+				return li > lj
+			}
+			if ri != rj {
+				return ri > rj
+			}
+		case "event_count_desc":
+			ei, ej := intValue(ordered[i]["event_count"]), intValue(ordered[j]["event_count"])
+			if ei != ej {
+				return ei > ej
+			}
+			if ri != rj {
+				return ri > rj
+			}
+			if li != lj {
+				return li > lj
+			}
+		default:
+			if ri != rj {
+				return ri > rj
+			}
+			if li != lj {
+				return li > lj
+			}
 		}
 		return stringValue(ordered[i]["uid"]) < stringValue(ordered[j]["uid"])
 	})
@@ -334,148 +431,4 @@ func mergeAndPaginateFindingRows(rows []map[string]any, offset, limit int, hitFe
 		window = window[:limit]
 	}
 	return window, truncated, totalMatched
-}
-
-func attachHydratedAffectedResources(rows []map[string]any, edgeRows []map[string]any) {
-	byFindingUID := make(map[string][]map[string]any, len(rows))
-	for _, er := range edgeRows {
-		findingUID := stringValue(er["finding_uid"])
-		if findingUID == "" {
-			continue
-		}
-		byFindingUID[findingUID] = append(byFindingUID[findingUID], map[string]any{
-			"uid":           stringValue(er["uid"]),
-			"arn":           stringValue(er["arn"]),
-			"resource_id":   stringValue(er["resource_id"]),
-			"resource_type": stringValue(er["resource_type"]),
-		})
-	}
-	for _, row := range rows {
-		uid := stringValue(row["uid"])
-		if linked := byFindingUID[uid]; len(linked) > 0 {
-			row["linked_resources"] = linked
-		}
-	}
-}
-
-func decodeCloudSecurityFindingRow(row map[string]any) CloudSecurityFindingItem {
-	item := CloudSecurityFindingItem{
-		UID:               stringValue(row["uid"]),
-		Provider:          stringValue(row["provider"]),
-		SourceService:     stringValue(row["source_service"]),
-		SourceServices:    capStringSlice(stringSliceValue(row["source_services"]), 16),
-		AccountID:         stringValue(row["account_id"]),
-		Region:            stringValue(row["region"]),
-		FindingID:         stringValue(row["finding_id"]),
-		DedupKey:          stringValue(row["dedup_key"]),
-		FindingType:       stringValue(row["finding_type"]),
-		SeverityLabel:     stringValue(row["severity_label"]),
-		SeverityRank:      intValue(row["severity_rank"]),
-		RecordState:       stringValue(row["record_state"]),
-		ProductName:       stringValue(row["product_name"]),
-		FindingARN:        stringValue(row["finding_arn"]),
-		DetectorID:        stringValue(row["detector_id"]),
-		Category:          stringValue(row["category"]),
-		Title:             truncateText(stringValue(row["title"]), maxSummaryBytes),
-		SeverityScore:     floatPtrValue(row["severity_score"]),
-		WorkflowStatus:    stringValue(row["workflow_status"]),
-		FirstSeenAt:       stringValue(row["first_seen_at"]),
-		LastSeenAt:        stringValue(row["last_seen_at"]),
-		EventCount:        int64PtrValue(row["event_count"]),
-		ActionType:        stringValue(row["action_type"]),
-		ActionSummary:     decodeActionSummaryJSON(stringValue(row["action_summary_json"])),
-		ActorSummary:      decodeActorSummaryJSON(stringValue(row["actor_summary_json"])),
-		AffectedResources: decodeAffectedResources(row["linked_resources"], stringValue(row["affected_resources_json"])),
-		ConsoleURL:        stringValue(row["console_url"]),
-		CVEID:             stringValue(row["cve_id"]),
-		ExploitAvailable:  boolPtrValue(row["exploit_available"]),
-		FixAvailable:      boolPtrValue(row["fix_available"]),
-	}
-	if len(item.SourceServices) == 0 && item.SourceService != "" {
-		item.SourceServices = []string{item.SourceService}
-	}
-	return item
-}
-
-func decodeActionSummaryJSON(raw string) *ActionSummary {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return nil
-	}
-	var out ActionSummary
-	if err := json.Unmarshal([]byte(raw), &out); err != nil {
-		return nil
-	}
-	return &out
-}
-
-func decodeActorSummaryJSON(raw string) *ActorSummary {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return nil
-	}
-	var out ActorSummary
-	if err := json.Unmarshal([]byte(raw), &out); err != nil {
-		return nil
-	}
-	return &out
-}
-
-func decodeAffectedResources(linkedRaw any, fallbackJSON string) []AffectedResourceRef {
-	seen := make(map[string]struct{})
-	out := make([]AffectedResourceRef, 0, 4)
-
-	addRef := func(ref AffectedResourceRef) {
-		if ref.ResourceUID == "" && ref.ResourceARN == "" && ref.ResourceID == "" {
-			return
-		}
-		key := ref.ResourceUID + "|" + ref.ResourceARN + "|" + ref.ResourceID
-		if _, dup := seen[key]; dup {
-			return
-		}
-		seen[key] = struct{}{}
-		if len(out) < 25 {
-			out = append(out, ref)
-		}
-	}
-
-	switch typed := linkedRaw.(type) {
-	case []map[string]any:
-		for _, m := range typed {
-			addRef(AffectedResourceRef{
-				ResourceUID:  stringValue(m["uid"]),
-				ResourceType: stringValue(m["resource_type"]),
-				ResourceARN:  stringValue(m["arn"]),
-				ResourceID:   stringValue(m["resource_id"]),
-			})
-		}
-	case []any:
-		for _, rawItem := range typed {
-			if m, ok := rawItem.(map[string]any); ok {
-				addRef(AffectedResourceRef{
-					ResourceUID:  stringValue(m["uid"]),
-					ResourceType: stringValue(m["resource_type"]),
-					ResourceARN:  stringValue(m["arn"]),
-					ResourceID:   stringValue(m["resource_id"]),
-				})
-			}
-		}
-	}
-
-	if len(out) == 0 && strings.TrimSpace(fallbackJSON) != "" {
-		var parsed []AffectedResourceRef
-		if err := json.Unmarshal([]byte(fallbackJSON), &parsed); err == nil {
-			for _, ref := range parsed {
-				addRef(ref)
-			}
-		}
-	}
-	return out
-}
-
-func boolPtrValue(raw any) *bool {
-	if v, ok := raw.(bool); ok {
-		return &v
-	}
-	return nil
 }

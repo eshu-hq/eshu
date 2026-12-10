@@ -253,10 +253,40 @@ type UnrestrictedEgressRule struct {
 	CIDR     string `json:"cidr,omitempty"`
 }
 
+// OwningRepository identifies the primary owning repository for the host.
+type OwningRepository struct {
+	RepoID    string `json:"repo_id"`
+	RepoSlug  string `json:"repo_slug,omitempty"`
+	RemoteURL string `json:"remote_url,omitempty"`
+}
+
+// TerraformHCLHandle locates a Terraform HCL declaration backing the host.
+type TerraformHCLHandle struct {
+	RepoID       string `json:"repo_id,omitempty"`
+	FilePath     string `json:"file_path,omitempty"`
+	Address      string `json:"address,omitempty"`
+	ResourceType string `json:"resource_type,omitempty"`
+	LineNumber   *int   `json:"line_number,omitempty"`
+}
+
+// DeploymentPipelineRef identifies a CI/CD or GitOps pipeline linked to the
+// host's owning repository.
+type DeploymentPipelineRef struct {
+	RepoID       string `json:"repo_id,omitempty"`
+	PipelineKind string `json:"pipeline_kind"`
+	Name         string `json:"name,omitempty"`
+	Path         string `json:"path,omitempty"`
+	SourceRepo   string `json:"source_repo,omitempty"`
+}
+
 // CodeAndIaCOwnershipSection keeps authoritative ownership strictly separated
 // from low-confidence heuristic tag candidates.
 type CodeAndIaCOwnershipSection struct {
 	Status                 string                   `json:"status"`
+	OwningRepo             *OwningRepository        `json:"owning_repo,omitempty"`
+	EffectiveOwner         string                   `json:"effective_owner,omitempty"`
+	TerraformHCLHandles    []TerraformHCLHandle     `json:"terraform_hcl_handles"`
+	DeploymentPipelines    []DeploymentPipelineRef  `json:"deployment_pipelines"`
 	Authoritative          AuthoritativeOwnership   `json:"authoritative"`
 	HeuristicTagCandidates []TagCorrelatedCandidate `json:"heuristic_tag_candidates"`
 }

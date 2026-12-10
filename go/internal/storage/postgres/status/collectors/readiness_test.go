@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -16,10 +17,12 @@ type stubReadinessQueryer struct {
 	rows      db.Rows
 	err       error
 	lastQuery string
+	lastArgs  []any
 }
 
-func (q *stubReadinessQueryer) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+func (q *stubReadinessQueryer) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
 	q.lastQuery = query
+	q.lastArgs = args
 	if q.err != nil {
 		return nil, q.err
 	}
@@ -77,13 +80,18 @@ func TestSummaryStoreNilAndDecoding(t *testing.T) {
 	if !strings.Contains(sqlText, "collector_instances") || !strings.Contains(sqlText, "workflow_work_items") {
 		t.Fatalf("CollectorReadinessSummarySQL missing expected tables:\n%s", sqlText)
 	}
+	if !strings.Contains(sqlText, "t.updated_at >= $1::timestamptz") || !strings.Contains(sqlText, "s.status = 'completed'") {
+		t.Fatalf("CollectorReadinessSummarySQL missing rolling-window or recovery filter:\n%s", sqlText)
+	}
 	if strings.Contains(sqlText, "fact_records") {
 		t.Fatalf("CollectorReadinessSummarySQL must never reference fact_records:\n%s", sqlText)
 	}
 
+	fixedNow := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	rows := &stubReadinessRows{vals: []int{9, 2, 1, 4, 2}}
 	q := &stubReadinessQueryer{rows: rows}
 	store := NewSummaryStore(q)
+	store.now = func() time.Time { return fixedNow }
 	got, err := store.SummarizeReadiness(context.Background())
 	if err != nil {
 		t.Fatalf("SummarizeReadiness: %v", err)
@@ -103,6 +111,12 @@ func TestSummaryStoreNilAndDecoding(t *testing.T) {
 	}
 	if q.lastQuery != CollectorReadinessSummarySQL {
 		t.Fatal("expected shipped CollectorReadinessSummarySQL to be executed")
+	}
+	if len(q.lastArgs) != 1 {
+		t.Fatalf("bound args = %d, want 1 cutoff timestamp", len(q.lastArgs))
+	}
+	if gotCutoff, ok := q.lastArgs[0].(time.Time); !ok || !gotCutoff.Equal(fixedNow.Add(-DefaultDegradedWindow)) {
+		t.Fatalf("cutoff arg = %#v, want %v", q.lastArgs[0], fixedNow.Add(-DefaultDegradedWindow))
 	}
 
 	emptyRows := &stubReadinessRows{}

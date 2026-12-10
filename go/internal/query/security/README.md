@@ -17,6 +17,12 @@ onto `APIRouter` and exposed through `coreserve.NewCoreServeMux`.
   - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
 - **Top Remediation Actions**: `GET /api/v0/security/remediation/top-actions` (`security.remediation.top_actions`)
   - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
+- **Per-Resource Remediation Rollups**: `GET /api/v0/security/remediation/resources` (`security.remediation.resources`)
+  - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
+- **Security Groups Posture**: `GET /api/v0/security/network/security-groups` (`security.network.security_groups`)
+  - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
+- **Cloudflare Edge & Origin-Bypass Posture**: `GET /api/v0/security/edge/cloudflare` (`security.edge.cloudflare`)
+  - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
 - **Backend Dependency**: Graph (`querycontract.GraphQuery`) for toxic combinations, findings, and findings summary; optional abstract read-only supply-chain, catalog, content, and status ports for CVE correlation, composite posture, and top remediation ranking (zero raw `sql.DB` or `ReadStore` fields on `Handler`).
 
 ## CVE Correlation Container and SBOM Legs
@@ -47,11 +53,16 @@ matches what its list read can see.
 | `region` | `string` | Optional region filter (`<= 64` chars) | unset |
 | `source_service` | `string` | Optional lowercase feed filter (`<= 64` chars) | unset |
 | `category` | `string` | Optional lowercase category filter (`<= 64` chars) | unset |
+| `finding_type` | `string` | Optional exact finding_type filter (`<= 256` chars) | unset |
+| `since` | `string` | Optional RFC 3339 timestamp lower bound (`last_seen_at >= since`) | unset |
+| `q` (list only) | `string` | Optional case-insensitive substring search (`<= 128` chars) across title, finding_type, cve_id, finding_id | unset |
+| `sort` (list only) | `string` | `severity\|last_seen_desc\|event_count_desc` | `severity` |
 | `severity` | `string` | Optional `CRITICAL\|HIGH\|MEDIUM\|LOW\|INFORMATIONAL` | unset |
 | `status` | `string` | Optional `ACTIVE\|ARCHIVED\|ALL` | `ACTIVE` |
 | `exploit_available` | `bool` | Optional `true\|false` filter on `f.exploit_available = $exploit_available` (unpopulated `NULL` nodes excluded) | unset |
 | `fix_available` | `bool` | Optional `true\|false` filter on `f.fix_available = $fix_available` (unpopulated `NULL` nodes excluded) | unset |
 | `deduped_only` | `bool` | Optional `true\|false` filter on `size(coalesce(f.source_services, [])) > 1` | unset |
+| `dedup_delegated_admin` | `bool` | Collapse identical `dedup_key` rows across delegated-admin and member scopes, preferring copies with non-empty `affected_resources` | `true` |
 | `resource` (list only) | `string` | Optional affected resource ARN/ID/UID match (`<= 512` chars) | unset |
 | `limit` (list only) | `int` | Integer `1..200` | `50` |
 | `offset` (list only) | `int` | Integer `0..100000` | `0` |
@@ -64,6 +75,7 @@ matches what its list read can see.
 | `environment` | `string` | Optional environment filter (`<= 128` chars, matches `f.environment`) | unset |
 | `min_factors` | `int` | Optional integer `1..20` (`f.factor_count >= min_factors`) | unset |
 | `severity` | `string` | Optional enum `critical\|high\|medium\|low` | unset (all severities) |
+| `group_by_host` | `bool` | Merge duplicate toxic combination hits for the same host into one combined row with merged risk rules and weighted score | `false` |
 | `limit` | `int` | Integer `1..100` | `25` |
 | `offset` | `int` | Integer `>= 0` | `0` |
 

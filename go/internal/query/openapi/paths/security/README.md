@@ -8,5 +8,8 @@ OpenAPI 3.0 path fragments for security posture endpoints:
 - `cve_correlation.go` — `securityCVECorrelationRoutes`: `GET /api/v0/security/cve/{cve_id}/correlation`.
 - `posture.go` — `securityPostureRoutes`: `GET /api/v0/security/posture`.
 - `remediation.go` — `securityRemediationRoutes`: `GET /api/v0/security/remediation/top-actions`.
+- `remediation_resources.go` — `remediationResourcesRoutes`: `GET /api/v0/security/remediation/resources`.
+- `network_groups.go` — `networkGroupsRoutes`: `GET /api/v0/security/network/security-groups`.
+- `edge_cloudflare.go` — `edgeCloudflareRoutes`: `GET /api/v0/security/edge/cloudflare`.
 
 Concatenated by `go/internal/query/openapi/spec.go`.

@@ -84,11 +84,15 @@ func buildCloudSecurityFindingsSummaryTotalsQuery(
 ) (string, map[string]any) {
 	predicates, params := buildFindingPredicates(access, parsedFindingsQuery{Filters: pq.Filters})
 	whereClause := strings.Join(predicates, " AND ")
+	dedupClause := ""
+	if pq.Filters.dedupDelegatedAdminEnabled() {
+		dedupClause = "\n" + delegatedAdminDedupClause
+	}
 
 	if pq.GroupBy == summaryGroupByResourceType {
 		cypher := "CALL {\n" +
 			"  MATCH (f:CloudSecurityFinding)\n" +
-			"  WHERE " + whereClause + "\n" +
+			"  WHERE " + whereClause + dedupClause + "\n" +
 			"  RETURN count(f) AS total_findings,\n" +
 			"         sum(CASE WHEN coalesce(f.exploit_available, false) THEN 1 ELSE 0 END) AS exploit_available_count,\n" +
 			"         sum(CASE WHEN coalesce(f.fix_available, false) THEN 1 ELSE 0 END) AS fix_available_count,\n" +
@@ -98,7 +102,7 @@ func buildCloudSecurityFindingsSummaryTotalsQuery(
 			"}\n" +
 			"CALL {\n" +
 			"  MATCH (f:CloudSecurityFinding)\n" +
-			"  WHERE " + whereClause + "\n" +
+			"  WHERE " + whereClause + dedupClause + "\n" +
 			"  OPTIONAL MATCH (f)-[rel:AFFECTS]->(r:CloudResource)\n" +
 			"  RETURN count(DISTINCT " + summaryResourceTypeExpr + ") AS total_groups\n" +
 			"}\n" +
@@ -113,7 +117,7 @@ func buildCloudSecurityFindingsSummaryTotalsQuery(
 	}
 
 	groupExpr := summaryGroupKeyExpr(pq.GroupBy)
-	cypher := "MATCH (f:CloudSecurityFinding)\nWHERE " + whereClause + "\n" +
+	cypher := "MATCH (f:CloudSecurityFinding)\nWHERE " + whereClause + dedupClause + "\n" +
 		"RETURN count(f) AS total_findings,\n" +
 		"       sum(CASE WHEN coalesce(f.exploit_available, false) THEN 1 ELSE 0 END) AS exploit_available_count,\n" +
 		"       sum(CASE WHEN coalesce(f.fix_available, false) THEN 1 ELSE 0 END) AS fix_available_count,\n" +
@@ -131,9 +135,13 @@ func buildCloudSecurityFindingsSummaryQuery(
 	predicates, params := buildFindingPredicates(access, parsedFindingsQuery{Filters: pq.Filters})
 	params["max_groups"] = maxSummaryGroups + 1
 	whereClause := strings.Join(predicates, " AND ")
+	dedupClause := ""
+	if pq.Filters.dedupDelegatedAdminEnabled() {
+		dedupClause = "\n" + delegatedAdminDedupClause
+	}
 
 	if pq.GroupBy == summaryGroupByResourceType {
-		cypher := "MATCH (f:CloudSecurityFinding)\nWHERE " + whereClause + "\n" +
+		cypher := "MATCH (f:CloudSecurityFinding)\nWHERE " + whereClause + dedupClause + "\n" +
 			"OPTIONAL MATCH (f)-[rel:AFFECTS]->(r:CloudResource)\n" +
 			"WITH DISTINCT " + summaryResourceTypeExpr + " AS group_key,\n" +
 			"     f.uid AS fuid,\n" +
@@ -146,7 +154,7 @@ func buildCloudSecurityFindingsSummaryQuery(
 	}
 
 	groupExpr := summaryGroupKeyExpr(pq.GroupBy)
-	cypher := "MATCH (f:CloudSecurityFinding)\nWHERE " + whereClause + "\n" +
+	cypher := "MATCH (f:CloudSecurityFinding)\nWHERE " + whereClause + dedupClause + "\n" +
 		"WITH " + groupExpr + " AS group_key,\n" +
 		"     coalesce(f.severity_label, 'UNKNOWN') AS sev,\n" +
 		"     coalesce(f.exploit_available, false) AS has_exploit,\n" +

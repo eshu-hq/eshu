@@ -50,6 +50,9 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v0/security/cve/{cve_id}/correlation", h.correlateCVE)
 	mux.HandleFunc("GET /api/v0/security/posture", h.getSecurityPosture)
 	mux.HandleFunc("GET /api/v0/security/remediation/top-actions", h.getTopRemediationActions)
+	mux.HandleFunc("GET /api/v0/security/remediation/resources", h.listRemediationResources)
+	mux.HandleFunc("GET /api/v0/security/network/security-groups", h.listSecurityGroups)
+	mux.HandleFunc("GET /api/v0/security/edge/cloudflare", h.listCloudflareEdge)
 }
 
 func (h *Handler) profile() querycontract.QueryProfile {
@@ -128,48 +131,78 @@ func (h *Handler) listToxicCombinations(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	cypher, params := buildToxicCombinationsQuery(access, pq)
-	rows, err := h.Neo4j.Run(r.Context(), cypher, params)
-	if err != nil {
-		finishErr("query_error")
-		if tracing.WriteGraphReadError(w, r, err, CapabilityToxicCombinationsList) {
-			return
-		}
-		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, "toxic combinations query failed")
-		return
-	}
-
-	truncated := false
-	if len(rows) > pq.Limit {
-		truncated = true
-		rows = rows[:pq.Limit]
-	}
-
 	var (
+		findings      []Finding
+		truncated     bool
 		exactTotal    int
 		hasExactTotal bool
 		minTotal      int
 	)
-	if !truncated && (pq.Offset == 0 || len(rows) > 0) {
-		exactTotal = pq.Offset + len(rows)
-		hasExactTotal = true
-	} else {
-		countCypher, countParams := buildToxicCombinationsCountQuery(access, pq)
-		countRows, err := h.Neo4j.Run(r.Context(), countCypher, countParams)
+
+	if pq.Filters.GroupByHost {
+		cypher, params := buildToxicCombinationsHostGroupQuery(access, pq)
+		rows, err := h.Neo4j.Run(r.Context(), cypher, params)
 		if err != nil {
-			h.recordPaginationCountError(r.Context(), routeToxicCombinations, "toxic_combinations_count", err)
-			if len(rows) > 0 {
-				minTotal = pq.Offset + len(rows)
+			finishErr("query_error")
+			if tracing.WriteGraphReadError(w, r, err, CapabilityToxicCombinationsList) {
+				return
 			}
+			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, "toxic combinations query failed")
+			return
+		}
+		hitFetchCap := len(rows) >= maxToxicGroupFetchLimit
+		var matchedTotal int
+		findings, truncated, matchedTotal = mergeToxicFindingsByHost(rows, pq.Offset, pq.Limit, hitFetchCap)
+		if !hitFetchCap {
+			exactTotal = matchedTotal
+			hasExactTotal = true
 		} else {
-			exactTotal, hasExactTotal = extractCypherCount(countRows)
-			if !hasExactTotal && len(rows) > 0 {
-				minTotal = pq.Offset + len(rows)
+			minTotal = matchedTotal
+		}
+	} else {
+		cypher, params := buildToxicCombinationsQuery(access, pq)
+		rows, err := h.Neo4j.Run(r.Context(), cypher, params)
+		if err != nil {
+			finishErr("query_error")
+			if tracing.WriteGraphReadError(w, r, err, CapabilityToxicCombinationsList) {
+				return
 			}
+			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, "toxic combinations query failed")
+			return
+		}
+
+		if len(rows) > pq.Limit {
+			truncated = true
+			rows = rows[:pq.Limit]
+		}
+
+		if !truncated && (pq.Offset == 0 || len(rows) > 0) {
+			exactTotal = pq.Offset + len(rows)
+			hasExactTotal = true
+		} else {
+			countCypher, countParams := buildToxicCombinationsCountQuery(access, pq)
+			countRows, err := h.Neo4j.Run(r.Context(), countCypher, countParams)
+			if err != nil {
+				h.recordPaginationCountError(r.Context(), routeToxicCombinations, "toxic_combinations_count", err)
+				if len(rows) > 0 {
+					minTotal = pq.Offset + len(rows)
+				}
+			} else {
+				exactTotal, hasExactTotal = extractCypherCount(countRows)
+				if !hasExactTotal && len(rows) > 0 {
+					minTotal = pq.Offset + len(rows)
+				}
+			}
+		}
+
+		findings = make([]Finding, 0, len(rows))
+		for _, row := range rows {
+			findings = append(findings, decodeFindingRow(row))
 		}
 	}
 
-	h.respondToxicCombinations(w, r, start, span, access, pq, rows, truncated, exactTotal, hasExactTotal, minTotal)
+	h.hydrateToxicHostMetadata(r.Context(), findings)
+	h.respondToxicCombinations(w, r, start, span, access, pq, findings, truncated, exactTotal, hasExactTotal, minTotal)
 }
 
 func (h *Handler) recordPaginationCountError(ctx context.Context, route, stage string, err error) {
@@ -191,15 +224,14 @@ func (h *Handler) respondToxicCombinations(
 	span interface{ SetAttributes(...attribute.KeyValue) },
 	access querycontract.RepositoryAccessFilter,
 	pq parsedQuery,
-	rows []map[string]any,
+	findings []Finding,
 	truncated bool,
 	exactTotal int,
 	hasExactTotal bool,
 	minTotal int,
 ) {
-	findings := make([]Finding, 0, len(rows))
-	for _, row := range rows {
-		findings = append(findings, decodeFindingRow(row))
+	if findings == nil {
+		findings = []Finding{}
 	}
 
 	var paginationMeta pagination.Metadata

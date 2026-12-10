@@ -110,7 +110,7 @@ func (h *Handler) listCloudSecurityFindings(w http.ResponseWriter, r *http.Reque
 		matchedJSONRows := filterResourceJSONRows(jsonRows, pq.Filters.Resource)
 		combined := append(append(make([]map[string]any, 0, len(matchedJSONRows)+len(edgeMatchRows)), matchedJSONRows...), edgeMatchRows...)
 		var matchedTotal int
-		rows, truncated, matchedTotal = mergeAndPaginateFindingRows(combined, pq.Offset, pq.Limit, hitFetchCap)
+		rows, truncated, matchedTotal = mergeAndPaginateFindingRows(combined, pq.Offset, pq.Limit, hitFetchCap, pq.Filters.Sort)
 		if !hitFetchCap {
 			exactTotal = matchedTotal
 			hasExactTotal = true
@@ -149,6 +149,11 @@ func (h *Handler) listCloudSecurityFindings(w http.ResponseWriter, r *http.Reque
 		}
 	}
 
+	var accountNames map[string]string
+	if accountIDs := collectFindingAccountIDs(rows); len(accountIDs) > 0 {
+		accountNames = h.hydrateAccountNames(r.Context(), routeSecurityFindings, accountIDs)
+	}
+
 	if findingUIDs := collectFindingUIDs(rows); len(findingUIDs) > 0 {
 		edgeRows, err := h.Neo4j.Run(r.Context(), cloudSecurityFindingAffectedResourcesCypher, map[string]any{
 			"finding_uids": findingUIDs,
@@ -160,7 +165,7 @@ func (h *Handler) listCloudSecurityFindings(w http.ResponseWriter, r *http.Reque
 		attachHydratedAffectedResources(rows, edgeRows)
 	}
 
-	h.respondCloudSecurityFindings(w, r, start, span, access, pq, rows, truncated, exactTotal, hasExactTotal, minTotal)
+	h.respondCloudSecurityFindings(w, r, start, span, access, pq, rows, accountNames, truncated, exactTotal, hasExactTotal, minTotal)
 }
 
 func handleFindingsQueryError(
@@ -190,6 +195,19 @@ func collectFindingUIDs(rows []map[string]any) []string {
 	return uids
 }
 
+func collectFindingAccountIDs(rows []map[string]any) []string {
+	if len(rows) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(rows))
+	for _, row := range rows {
+		if acct := stringValue(row["account_id"]); acct != "" {
+			out = append(out, acct)
+		}
+	}
+	return out
+}
+
 func (h *Handler) respondCloudSecurityFindings(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -198,6 +216,7 @@ func (h *Handler) respondCloudSecurityFindings(
 	access querycontract.RepositoryAccessFilter,
 	pq parsedFindingsQuery,
 	rows []map[string]any,
+	accountNames map[string]string,
 	truncated bool,
 	exactTotal int,
 	hasExactTotal bool,
@@ -205,7 +224,18 @@ func (h *Handler) respondCloudSecurityFindings(
 ) {
 	findings := make([]CloudSecurityFindingItem, 0, len(rows))
 	for _, row := range rows {
-		findings = append(findings, decodeCloudSecurityFindingRow(row))
+		item := decodeCloudSecurityFindingRow(row)
+		if item.AccountName == "" && item.AccountID != "" {
+			item.AccountName = accountNames[item.AccountID]
+		}
+		findings = append(findings, item)
+	}
+	if pq.Filters.dedupDelegatedAdminEnabled() {
+		before := len(findings)
+		findings = collapseDelegatedAdminFindings(findings)
+		if collapsed := before - len(findings); collapsed > 0 && hasExactTotal && !truncated && pq.Offset == 0 {
+			exactTotal = len(findings)
+		}
 	}
 
 	var paginationMeta pagination.Metadata
