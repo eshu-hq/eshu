@@ -44,12 +44,11 @@ if [[ "$(yq -r '.env.CI_BUILDKIT_IMAGE // ""' .github/workflows/docker-publish.y
   echo 'FAIL: Docker publication has no canonical BuildKit mirror' >&2
   failures=$((failures + 1))
 fi
-# Four Buildx setups: the main image, tag-promotion, reproducibility, and
-# satellites-proof jobs (the scanner-images publish job was removed with
-# #9741; the port is #8878 box 10). Every one must pin the canonical mirror
-# image; the count pins against a silent fifth.
+# Six Buildx setups: main image, tag-promotion, reproducibility,
+# satellites-proof, mock images, and console image. Every one must pin the
+# canonical mirror image; the count pins against a silent extra setup.
 builders="$(yq -o=json '.jobs' .github/workflows/docker-publish.yml | jq '[.[] | .steps[]? | select(.uses == "docker/setup-buildx-action@v3")]')"
-if ! jq -e 'length == 4 and all(.[]; .with["driver-opts"] == "image=${{ env.CI_BUILDKIT_IMAGE }}")' <<< "${builders}" >/dev/null; then
+if ! jq -e 'length == 6 and all(.[]; .with["driver-opts"] == "image=${{ env.CI_BUILDKIT_IMAGE }}")' <<< "${builders}" >/dev/null; then
   echo 'FAIL: a Buildx setup still uses an implicit image' >&2
   failures=$((failures + 1))
 fi

@@ -37,9 +37,17 @@ workflows:
   - go/cmd/mock-oidc-idp/**
   - go/cmd/mock-github/**
   - go/cmd/mock-saml-idp/**
+  - docker/console/**
+  - go/cmd/console/**
+  - go/internal/buildinfo/**
+  - apps/console/**
+  - package.json
+  - package-lock.json
+  - .nvmrc
   - specs/ci-pr-workflows.d/docker-publish.yml
   jobs:
   - attach-release-sbom
+  - build-and-push-console-image
   - build-and-push-image
   - build-and-push-mock-images
   - changes

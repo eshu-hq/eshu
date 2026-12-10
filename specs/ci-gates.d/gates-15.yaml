@@ -172,6 +172,31 @@ gates:
       - release_token
     ci_only_reason: "post-merge publication requires registry push credentials and cannot block its own merge"
 
+  - id: console-image-publish
+    name: Console image publication
+    category: release
+    layer: secondary
+    purpose: "Publishes the Eshu Console static SPA server image (ghcr.io/eshu-hq/eshu-console) on tag or dispatch; publish steps never block a pull request."
+    tier: manual
+    blocking: false
+    triggers:
+      - "docker/console/**"
+      - "go/cmd/console/**"
+      - "go/internal/buildinfo/**"
+      - "go/go.mod"
+      - "go/go.sum"
+      - "apps/console/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".nvmrc"
+    ci:
+      workflow: docker-publish.yml
+      job: "build-and-push-console-image"
+    requirements:
+      - credentials
+      - release_token
+    ci_only_reason: "post-merge publication requires registry push credentials and cannot block its own merge"
+
   - id: satellite-gates
     name: Satellite digest gates hold for every satellite x arch
     category: exactness

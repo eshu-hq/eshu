@@ -66,6 +66,7 @@ jobs:
       scannerpins: ${{ steps.filter.outputs.scannerpins }}
       satellites: ${{ steps.filter.outputs.satellites }}
       mocks: ${{ steps.filter.outputs.mocks }}
+      console: ${{ steps.filter.outputs.console }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -487,6 +488,75 @@ jobs:
         uses: actions/attest-build-provenance@v1
         with:
           subject-name: ${{ env.REGISTRY }}/eshu-hq/eshu-${{ matrix.component }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+  # Console SPA image (ghcr.io/eshu-hq/eshu-console): builds apps/console/dist
+  # on the runner with Node 22 and packages it with the pure-Go static server
+  # (go/cmd/console) on FROM scratch. Tags are eshu-hq/eshu-console:sha-<SHA>
+  # so deployments pin immutable digests and trivy-image resolves tag_style=sha.
+  build-and-push-console-image:
+    needs: [changes]
+    if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'build-and-push-console-image')) && ((github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.console == 'true') }}
+    env:
+      LANE_APPLIES: ${{ needs.changes.outputs.console }}
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/checkout@v5
+      - name: Set up Node.js
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install console dependencies
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: npm ci
+      - name: Build console bundle
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: npm run console:build
+      - name: Set up Docker Buildx
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
+      - name: Log in to Container Registry
+        if: ${{ github.event_name != 'pull_request' }}
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push console image
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: build
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./docker/console/Dockerfile
+          target: console
+          push: ${{ github.event_name != 'pull_request' }}
+          build-args: |
+            ESHU_GO_IMAGE=${{ env.ESHU_GO_IMAGE }}
+            ESHU_VERSION=${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+          provenance: false
+          tags: ${{ env.REGISTRY }}/eshu-hq/eshu-console:sha-${{ github.sha }}
+          cache-from: type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:console
+          cache-to: ${{ github.event_name == 'push' && 'type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:console,mode=max' || '' }}
+          platforms: ${{ env.IMAGE_PLATFORMS }}
+      - name: Generate artifact attestation
+        if: ${{ github.event_name != 'pull_request' }}
+        uses: actions/attest-build-provenance@v1
+        with:
+          subject-name: ${{ env.REGISTRY }}/eshu-hq/eshu-console
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
   promote-moving-tags:
