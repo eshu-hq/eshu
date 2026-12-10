@@ -75,7 +75,7 @@ func newCodeownersOwnershipMux(neo4j querycontract.GraphQuery, correlations quer
 	return mux
 }
 
-func TestCodeownersOwnershipRequiresRepositoryID(t *testing.T) {
+func TestCodeownersOwnershipDefaultsToBulkWhenRepositoryIDOmitted(t *testing.T) {
 	t.Parallel()
 
 	mux := newCodeownersOwnershipMux(&recordingCodeownersGraphReader{}, &fakeCodeownersCorrelationStore{})
@@ -84,8 +84,20 @@ func TestCodeownersOwnershipRequiresRepositoryID(t *testing.T) {
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
 
-	if got, want := w.Code, http.StatusBadRequest; got != want {
+	if got, want := w.Code, http.StatusOK; got != want {
 		t.Fatalf("status = %d, want %d; body = %s", got, want, w.Body.String())
+	}
+	var resp struct {
+		Repositories []RepositoryOwnershipSummary `json:"repositories"`
+		Count        int                          `json:"count"`
+		Limit        int                          `json:"limit"`
+		Truncated    bool                         `json:"truncated"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("json.Unmarshal: %v; body = %s", err, w.Body.String())
+	}
+	if resp.Repositories == nil || resp.Count != 0 || resp.Limit != 50 || resp.Truncated {
+		t.Fatalf("unexpected bulk empty response: %+v", resp)
 	}
 }
 
@@ -166,6 +178,7 @@ func TestCodeownersOwnershipDefaultsReturnBoundedPageAndEffectiveOwner(t *testin
 		Limit          int                      `json:"limit"`
 		Truncated      bool                     `json:"truncated"`
 		EffectiveOwner EffectiveRepositoryOwner `json:"effective_owner"`
+		DefaultOwners  []string                 `json:"default_owners"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("json.Unmarshal: %v", err)
@@ -188,6 +201,9 @@ func TestCodeownersOwnershipDefaultsReturnBoundedPageAndEffectiveOwner(t *testin
 	}
 	if want := (EffectiveRepositoryOwner{OwnerRef: "@example/team-a", Source: EffectiveOwnerSourceCodeowners}); resp.EffectiveOwner != want {
 		t.Fatalf("effective_owner = %+v, want %+v", resp.EffectiveOwner, want)
+	}
+	if len(resp.DefaultOwners) != 1 || resp.DefaultOwners[0] != "@example/team-a" {
+		t.Fatalf("default_owners = %#v, want [@example/team-a]", resp.DefaultOwners)
 	}
 }
 

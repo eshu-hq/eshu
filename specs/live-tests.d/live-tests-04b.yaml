@@ -79,3 +79,8 @@ tests:
     class: scheduled
     reason: "#8817 p95 proof for the list route and the context section at 50,000 declarations across 5,000 repositories on the pinned Neo4j; slow by nature (seeds the corpus, then measures ten list scenarios plus the section at 100 iterations after warm-up; local run took 50.7 s package wall), so it runs in the scheduled live lane, not blocking"
     backends: neo4j
+  - file: go/internal/query/codeowners/ownership_scale_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12460 seeded Neo4j scaled-perf and PROFILE proof over 1,000 repositories and 15,600 DECLARES_CODEOWNER edges: before/after 200-repo bulk vs sequential reads, first-page fleet aggregation, cursor page 2, owner_ref filter, 10k-edge overflow hydration with complete-repo trimming, before/after 100 batched 6-OR selectors vs sequential lookups, and catch-all co-owner precedence (run-unique repository/team IDs, cleanup on pass and fail)"
+    backends: neo4j

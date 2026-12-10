@@ -52,8 +52,13 @@ API request duration and error metrics.
 - Numeric coercion otherwise follows `routecontract.Arguments.IntOr`: `int`,
   `int64`, and `float64` are accepted, a `float64` truncates toward zero, and
   every other type falls back to the default.
-- The query carries exactly five keys. The listing has no `offset`, no
-  `group_by`, and no aggregate sibling; paging is keyset-only.
+- The query carries exactly eight keys (`repository_id`, `repository_ids`,
+  `owner_ref`, `limit`, `after_order_index`, `after_pattern`, `after_ref`,
+  `after_repository_id`). Paging is keyset-only across both single-repository
+  and bulk modes.
+- `repository_ids` uses `maxItems: 100` only (no `minItems` keyword, which the
+  MCP router validator does not support); the HTTP handler enforces non-empty
+  selector and cross-mode bounds.
 - `Route` returns a fresh query map per call, so a caller may mutate one result
   without changing a later one or the arguments it was given.
 

@@ -40,7 +40,6 @@ var allowedQueryContractWriteGraphReadErrorCalls = map[string]int{
 	"go/internal/query/admin/retirement/handler.go":                                      1,
 	"go/internal/query/admin/server_failure.go":                                          2,
 	"go/internal/query/cicd/handler_tracing.go":                                          1,
-	"go/internal/query/codeowners/ownership.go":                                          2,
 	"go/internal/query/compare/failure.go":                                               1,
 	"go/internal/query/contentread/content_handler.go":                                   4,
 	"go/internal/query/contentread/php_config.go":                                        1,

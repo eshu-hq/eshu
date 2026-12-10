@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -46,6 +47,7 @@ const (
 // so cmd/api, cmd/mcp-server, and staying tests construct it unchanged.
 type Handler struct {
 	Neo4j        querycontract.GraphQuery
+	Content      querycontract.ContentStore
 	Correlations querycontract.ServiceCatalogCorrelationStore
 	Profile      querycontract.QueryProfile
 	Instruments  *telemetry.Instruments
@@ -101,30 +103,45 @@ func (h *Handler) ListOwnership(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	repoID := querycontract.QueryParam(r, "repository_id")
-	if repoID == "" {
-		querycontract.WriteError(w, http.StatusBadRequest, "repository_id is required")
-		return
-	}
 	limit, ok := codeownersOwnershipLimit(w, r)
 	if !ok {
 		return
 	}
+	rawRepoIDs, hasRepoIDs, ok := parseRepositoryIDsParam(w, r)
+	if !ok {
+		return
+	}
+	ownerRef := querycontract.QueryParam(r, "owner_ref")
+	afterRepoID := querycontract.QueryParam(r, "after_repository_id")
+
+	rawRepoSelector := querycontract.QueryParam(r, "repository_id")
+	if rawRepoSelector == "" {
+		h.listBulkOwnership(w, r, limit, rawRepoIDs, hasRepoIDs, ownerRef, afterRepoID)
+		return
+	}
+	if hasRepoIDs || ownerRef != "" || afterRepoID != "" {
+		querycontract.WriteError(w, http.StatusBadRequest, "repository_id cannot be combined with repository_ids, owner_ref, or after_repository_id")
+		return
+	}
+
 	afterOrderIndex, afterPattern, afterRef, ok := codeownersOwnershipCursor(w, r)
 	if !ok {
 		return
 	}
 
-	// Resolve the caller's scoped grant before touching either read path (the
-	// DECLARES_CODEOWNER graph and the service-catalog correlation store used
-	// by resolveEffectiveRepositoryOwner). A scoped caller not granted
-	// repository_id gets the bounded empty page below rather than the repo's
-	// real ownership/effective_owner -- otherwise a caller granted only repo-a
-	// could pass ?repository_id=repo-b and read repo-b's CODEOWNERS ownership
-	// and manifest owner (cross-tenant leak).
+	// Enforce scoped grants fail-closed. A grantless caller or a scoped caller
+	// requesting an ungranted canonical ID receives the bounded empty page
+	// immediately without touching the graph or correlation store. Non-canonical
+	// selectors (repository name or org/repo slug) resolve through
+	// selector.ResolveExactForAccess with the caller's access filter and are
+	// re-checked against access after canonical resolution.
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
-	if access.Scoped() && !access.AllowsRepositoryID(repoID) {
-		h.writeEmptyCodeownersOwnership(w, r, repoID, limit)
+	if access.Empty() {
+		h.writeEmptyCodeownersOwnership(w, r, rawRepoSelector, limit)
+		return
+	}
+	if selector.LooksCanonicalRepositoryID(rawRepoSelector) && access.Scoped() && !access.AllowsRepositoryID(rawRepoSelector) {
+		h.writeEmptyCodeownersOwnership(w, r, rawRepoSelector, limit)
 		return
 	}
 
@@ -145,6 +162,11 @@ func (h *Handler) ListOwnership(w http.ResponseWriter, r *http.Request) {
 	queryCtx, cancel := context.WithTimeout(r.Context(), codeownersOwnershipReadTimeout)
 	defer cancel()
 
+	repoID, ok := h.resolveSingleRepositorySelector(queryCtx, w, r, rawRepoSelector, access, limit)
+	if !ok {
+		return
+	}
+
 	rows, err := loadCodeownersOwnershipRows(
 		queryCtx,
 		h.Neo4j,
@@ -155,7 +177,7 @@ func (h *Handler) ListOwnership(w http.ResponseWriter, r *http.Request) {
 		limit+1,
 	)
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, codeownersOwnershipCapability) {
+		if tracing.WriteGraphReadError(w, r, err, codeownersOwnershipCapability) {
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, codeownersOwnershipReadFailedMessage)
@@ -181,9 +203,9 @@ func (h *Handler) ListOwnership(w http.ResponseWriter, r *http.Request) {
 		lastRef = querycontract.StringVal(row, "owner_ref")
 	}
 
-	effectiveOwner, err := resolveEffectiveRepositoryOwner(queryCtx, h.Neo4j, h.Correlations, repoID)
+	effectiveOwner, defaultOwners, err := resolveEffectiveRepositoryOwner(queryCtx, h.Neo4j, h.Correlations, repoID)
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, codeownersOwnershipCapability) {
+		if tracing.WriteGraphReadError(w, r, err, codeownersOwnershipCapability) {
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, codeownersEffectiveOwnerFailedMessage)
@@ -197,6 +219,7 @@ func (h *Handler) ListOwnership(w http.ResponseWriter, r *http.Request) {
 		"limit":           limit,
 		"truncated":       truncated,
 		"effective_owner": effectiveOwner,
+		"default_owners":  defaultOwners,
 	}
 	if truncated {
 		body["next_cursor"] = map[string]any{
@@ -211,6 +234,43 @@ func (h *Handler) ListOwnership(w http.ResponseWriter, r *http.Request) {
 		querycontract.TruthBasisAuthoritativeGraph,
 		"resolved from the Phase 3 DECLARES_CODEOWNER graph edges for the requested repository, with effective_owner resolved against the reducer's service-catalog correlation store when present",
 	))
+}
+
+func (h *Handler) resolveSingleRepositorySelector(
+	ctx context.Context,
+	w http.ResponseWriter,
+	r *http.Request,
+	rawSelector string,
+	access querycontract.RepositoryAccessFilter,
+	limit int,
+) (string, bool) {
+	repoID, err := selector.ResolveExactForAccess(ctx, h.Neo4j, h.Content, rawSelector, access)
+	if err != nil {
+		if tracing.WriteGraphReadError(w, r, err, codeownersOwnershipCapability) {
+			return "", false
+		}
+		if selector.WriteLookupFailure(w, r, err) {
+			return "", false
+		}
+		if selector.IsNotFound(err) {
+			if access.Scoped() {
+				h.writeEmptyCodeownersOwnership(w, r, rawSelector, limit)
+				return "", false
+			}
+			querycontract.WriteError(w, http.StatusNotFound, err.Error())
+			return "", false
+		}
+		if selector.WriteAmbiguousError(w, r, err, codeownersOwnershipCapability) {
+			return "", false
+		}
+		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, selector.LookupFailureMessage)
+		return "", false
+	}
+	if access.Scoped() && !access.AllowsRepositoryID(repoID) {
+		h.writeEmptyCodeownersOwnership(w, r, rawSelector, limit)
+		return "", false
+	}
+	return repoID, true
 }
 
 // codeownersOwnershipLimit resolves the bounded limit parameter, defaulting
@@ -277,6 +337,7 @@ func (h *Handler) writeEmptyCodeownersOwnership(
 		"limit":           limit,
 		"truncated":       false,
 		"effective_owner": EffectiveRepositoryOwner{},
+		"default_owners":  []string{},
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(),

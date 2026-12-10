@@ -5,6 +5,7 @@ package codeownerstools
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
 )
@@ -26,12 +27,42 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 // the effective_owner precedence resolution.
 func ownershipRequest(args routecontract.Arguments) routecontract.Request {
 	return routecontract.Request{Method: "GET", Path: "/api/v0/codeowners/ownership", Query: map[string]string{
-		"repository_id":     args.String("repository_id"),
-		"limit":             strconv.Itoa(args.IntOr("limit", 50)),
-		"after_order_index": optionalIntString(args, "after_order_index"),
-		"after_pattern":     args.String("after_pattern"),
-		"after_ref":         args.String("after_ref"),
+		"repository_id":       args.String("repository_id"),
+		"repository_ids":      joinStringSliceArg(args, "repository_ids"),
+		"owner_ref":           args.String("owner_ref"),
+		"limit":               strconv.Itoa(args.IntOr("limit", 50)),
+		"after_order_index":   optionalIntString(args, "after_order_index"),
+		"after_pattern":       args.String("after_pattern"),
+		"after_ref":           args.String("after_ref"),
+		"after_repository_id": args.String("after_repository_id"),
 	}}
+}
+
+func joinStringSliceArg(args routecontract.Arguments, key string) string {
+	raw, present := args[key]
+	if !present || raw == nil {
+		return ""
+	}
+	values := args.StringSlice(key)
+	parts := make([]string, 0, len(values))
+	for _, value := range values {
+		text, ok := value.(string)
+		if !ok {
+			continue
+		}
+		trimmed := strings.TrimSpace(text)
+		if trimmed == "" {
+			continue
+		}
+		parts = append(parts, trimmed)
+	}
+	if len(parts) == 0 {
+		// Emit a non-empty comma sentinel so GET /api/v0/codeowners/ownership
+		// rejects an explicitly empty repository_ids list with 400 Bad Request
+		// instead of falling open to a fleet-wide bulk read.
+		return ","
+	}
+	return strings.Join(parts, ",")
 }
 
 // optionalIntString formats args[key] as a decimal string when present,

@@ -59,19 +59,25 @@ func TestRoutePreservesCodeownersRequestContract(t *testing.T) {
 	t.Parallel()
 
 	args := routecontract.Arguments{
-		"after_order_index": float64(12),
-		"after_pattern":     "/services/api/",
-		"after_ref":         "@eshu-hq/platform",
-		"limit":             float64(25),
-		"repository_id":     "repo-web",
-		"unused_decoy":      "ignored",
+		"after_order_index":   float64(12),
+		"after_pattern":       "/services/api/",
+		"after_ref":           "@eshu-hq/platform",
+		"after_repository_id": "repo-prev",
+		"limit":               float64(25),
+		"owner_ref":           "@eshu-hq/platform",
+		"repository_id":       "repo-web",
+		"repository_ids":      []any{"repo-a", "org/repo-b"},
+		"unused_decoy":        "ignored",
 	}
 	want := routecontract.Request{Method: "GET", Path: "/api/v0/codeowners/ownership", Query: map[string]string{
-		"repository_id":     "repo-web",
-		"limit":             "25",
-		"after_order_index": "12",
-		"after_pattern":     "/services/api/",
-		"after_ref":         "@eshu-hq/platform",
+		"repository_id":       "repo-web",
+		"repository_ids":      "repo-a,org/repo-b",
+		"owner_ref":           "@eshu-hq/platform",
+		"limit":               "25",
+		"after_order_index":   "12",
+		"after_pattern":       "/services/api/",
+		"after_ref":           "@eshu-hq/platform",
+		"after_repository_id": "repo-prev",
 	}}
 
 	request, handled := Route("list_codeowners_ownership", args)
@@ -133,9 +139,9 @@ func TestRouteAppliesCodeownersDefaultsAndCoercions(t *testing.T) {
 		}
 	}
 
-	// The route carries exactly the five keys the handler reads, and no more.
+	// The route carries exactly the eight keys the handler reads, and no more.
 	full, _ := Route("list_codeowners_ownership", routecontract.Arguments{"offset": 5, "group_by": "owner", "scope_id": "scope-a"})
-	if got, want := len(full.Query), 5; got != want {
+	if got, want := len(full.Query), 8; got != want {
 		t.Errorf("query carries %d keys (%#v), want %d", got, full.Query, want)
 	}
 	for _, key := range []string{"offset", "group_by", "scope_id"} {
@@ -199,11 +205,14 @@ func TestRouteHandlesNilAndTypedNilCodeownersArguments(t *testing.T) {
 
 	var typedNil map[string]any
 	want := routecontract.Request{Method: "GET", Path: "/api/v0/codeowners/ownership", Query: map[string]string{
-		"repository_id":     "",
-		"limit":             "50",
-		"after_order_index": "",
-		"after_pattern":     "",
-		"after_ref":         "",
+		"repository_id":       "",
+		"repository_ids":      "",
+		"owner_ref":           "",
+		"limit":               "50",
+		"after_order_index":   "",
+		"after_pattern":       "",
+		"after_ref":           "",
+		"after_repository_id": "",
 	}}
 	for _, tt := range []struct {
 		name string
@@ -245,5 +254,31 @@ func TestRouteDoesNotAliasCallerCodeownersArguments(t *testing.T) {
 	first.Query["after_ref"] = "mutated"
 	if got := second.Query["after_ref"]; got != "" {
 		t.Fatalf("a later request shares the earlier query map: after_ref = %q", got)
+	}
+}
+
+func TestRoutePreservesExplicitlyEmptyRepositoryIDsAsFailClosedSentinel(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name string
+		args routecontract.Arguments
+		want string
+	}{
+		{name: "absent", args: routecontract.Arguments{}, want: ""},
+		{name: "explicit nil", args: routecontract.Arguments{"repository_ids": nil}, want: ""},
+		{name: "empty []any", args: routecontract.Arguments{"repository_ids": []any{}}, want: ","},
+		{name: "empty []string", args: routecontract.Arguments{"repository_ids": []string{}}, want: ","},
+		{name: "only blanks", args: routecontract.Arguments{"repository_ids": []any{"", "   "}}, want: ","},
+		{name: "empty alongside repository_id", args: routecontract.Arguments{"repository_id": "repo-1", "repository_ids": []any{}}, want: ","},
+		{name: "valid list trims blanks", args: routecontract.Arguments{"repository_ids": []any{" repo-a ", "", "org/repo-b"}}, want: "repo-a,org/repo-b"},
+	} {
+		request, handled := Route("list_codeowners_ownership", tt.args)
+		if !handled {
+			t.Fatalf("%s: Route handled = false, want true", tt.name)
+		}
+		if got := request.Query["repository_ids"]; got != tt.want {
+			t.Errorf("%s: query[repository_ids] = %q, want %q", tt.name, got, tt.want)
+		}
 	}
 }

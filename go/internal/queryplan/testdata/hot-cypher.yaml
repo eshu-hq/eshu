@@ -989,8 +989,8 @@ entries:
     source:
       file: go/internal/query/codeowners/ownership_cypher.go
       symbol: LastMatchOwnerCypher
-      source_sha256: 2e0c46459c7d671021829045deed679459ea69d8e22c4f932215dfb6f3b573a9
-      line_hint: 136
+      source_sha256: c80c9581b03b8444faf1c8c924d84857da25d3bb7b9674f2af585b9aef4d1ab7
+      line_hint: 146
     required_anchors:
       - label: Repository
         property: id
@@ -1003,7 +1003,7 @@ entries:
       - "1"
     requires_order: true
     caveats:
-      - resolveEffectiveRepositoryOwner's manifest-vs-codeowners precedence resolver (go/internal/query/codeowners/ownership_precedence.go) uses this single-row query to find a repository's last-match-wins CODEOWNERS owner (CODEOWNERS resolves ownership by the LAST pattern in the file that matches, so the highest order_index row is the repository-wide fallback candidate); it is deliberately a separate DESC-ordered, LIMIT-1 read rather than reusing the paginated ascending QP-CODEOWNERS-OWNERSHIP-LIST query, since the highest order_index row can be arbitrarily far past the first page a caller happens to have fetched.
+      - "resolveEffectiveRepositoryOwner's manifest-vs-codeowners precedence resolver (go/internal/query/codeowners/ownership_precedence.go) uses this single-row query to find a repository's effective CODEOWNERS default co-owners: catch-all rules ('*' or '/*') take precedence over narrower path overrides regardless of rule order (highest order_index catch-all wins, falling back to highest order_index non-wildcard rule only when no catch-all exists), collecting all co-owners declared on that winning rule via collect(DISTINCT team.ref). It is deliberately a separate DESC-ordered, LIMIT-1 read rather than reusing the paginated ascending QP-CODEOWNERS-OWNERSHIP-LIST query."
       - Same anchor and required_schema as QP-CODEOWNERS-OWNERSHIP-LIST -- Repository.id is the only NodeIndexSeek anchor; CodeownerTeam is reached by Expand, not an independent seek, so it is not declared as a required_anchors entry.
     plan:
       operators:
@@ -1013,7 +1013,7 @@ entries:
       forbidden_operators:
         - AllNodesScan
         - CartesianProduct
-    cypher_sha256: "b18dcd0994646aea41750cec8817cd4464e58c737300ad4435e8121373d7bffd"
+    cypher_sha256: "e2696e6dca0d0fdc695a844cbb30afa79b9d9048e598ad731e2481cf38df1aaf"
   - id: QP-REPOSITORY-DEPENDS-ON-EDGE-COUNT
     domain: repository
     backend: nornicdb

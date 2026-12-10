@@ -292,6 +292,7 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 		},
 		CodeownersOwnership: &query.CodeownersOwnershipHandler{
 			Neo4j:        neo4jReader,
+			Content:      contentReader,
 			Correlations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(reader),
 			Profile:      queryProfile,
 			Instruments:  instruments,

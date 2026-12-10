@@ -44,25 +44,39 @@ func TestOpenAPICodeownersOwnershipDescribesEffectiveOwnerSchema(t *testing.T) {
 	if !ok {
 		t.Fatal("codeowners ownership parameters missing or not an array")
 	}
+	var foundRepositoryID bool
 	var repositoryIDRequired bool
+	paramNames := map[string]bool{}
 	for _, raw := range parameters {
 		param, ok := raw.(map[string]any)
 		if !ok {
 			continue
 		}
+		if name, ok := param["name"].(string); ok {
+			paramNames[name] = true
+		}
 		if param["name"] == "repository_id" {
+			foundRepositoryID = true
 			repositoryIDRequired, _ = param["required"].(bool)
 		}
 	}
-	if !repositoryIDRequired {
-		t.Fatal("codeowners ownership repository_id parameter must be required")
+	if !foundRepositoryID {
+		t.Fatal("codeowners ownership missing repository_id parameter")
+	}
+	if repositoryIDRequired {
+		t.Fatal("codeowners ownership repository_id parameter must be optional to support bounded bulk reads")
+	}
+	for _, name := range []string{"repository_ids", "owner_ref", "after_repository_id"} {
+		if !paramNames[name] {
+			t.Fatalf("codeowners ownership missing bulk parameter %q", name)
+		}
 	}
 
 	responses := testutil.MustMapField(t, ownershipGet, "responses")
 	okResponse := testutil.MustMapField(t, responses, "200")
 	content := testutil.MustMapField(t, testutil.MustMapField(t, okResponse, "content"), "application/json")
 	schema := testutil.MustMapField(t, testutil.MustMapField(t, content, "schema"), "properties")
-	for _, field := range []string{"ownership", "repository_id", "count", "limit", "truncated", "next_cursor", "effective_owner"} {
+	for _, field := range []string{"ownership", "repository_id", "repositories", "filters", "count", "limit", "truncated", "next_cursor", "effective_owner", "default_owners"} {
 		if _, ok := schema[field]; !ok {
 			t.Fatalf("codeowners/ownership response schema missing %s", field)
 		}
