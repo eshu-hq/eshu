@@ -56,8 +56,8 @@ the container and use `actions/cache`. `GOTOOLCHAIN=local` makes a `go.mod`
 toolchain bump fail the blocking check until this image is rebuilt, published,
 and pinned to the matching Go version.
 
-Pinned upstream inputs: Go 1.26.11 Linux amd64 tar SHA-256
-`9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec`;
+Pinned upstream inputs: Go 1.26.12 Linux amd64 tar SHA-256
+`625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f`;
 ripgrep 15.2.0 musl tar SHA-256
 `33e15bcf1624b25cdd2a55813a47a2f95dbe126268203e76aa6a585d1e7b149c`;
 yq 4.54.1 Linux amd64 SHA-256
@@ -80,7 +80,7 @@ and the security-scan job does not use this image.
 
 | Download | Versioned source and license |
 | --- | --- |
-| Go | [go1.26.11 source](https://github.com/golang/go/tree/go1.26.11), [BSD-3-Clause license](https://github.com/golang/go/blob/go1.26.11/LICENSE) |
+| Go | [go1.26.12 source](https://github.com/golang/go/tree/go1.26.12), [BSD-3-Clause license](https://github.com/golang/go/blob/go1.26.12/LICENSE) |
 | ripgrep | [15.2.0 source](https://github.com/BurntSushi/ripgrep/tree/15.2.0), [MIT license](https://github.com/BurntSushi/ripgrep/blob/15.2.0/LICENSE-MIT) |
 | yq | [v4.54.1 source](https://github.com/mikefarah/yq/tree/v4.54.1), [MIT license](https://github.com/mikefarah/yq/blob/v4.54.1/LICENSE) |
 | Docker CLI | [v29.1.3 source](https://github.com/docker/cli/tree/v29.1.3), [Apache-2.0 license](https://github.com/docker/cli/blob/v29.1.3/LICENSE) |

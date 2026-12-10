@@ -30,4 +30,4 @@ Emits `eshu_dp_dns_record_materialization_records_total{provider,outcome}` (`mat
 
 ## Verification
 
-Run `GOTOOLCHAIN=go1.26.11 go -C go test -race -count=1 ./internal/reducer/cloud/dns/...`.
+Run `GOTOOLCHAIN=go1.26.12 go -C go test -race -count=1 ./internal/reducer/cloud/dns/...`.

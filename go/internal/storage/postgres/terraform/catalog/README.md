@@ -39,5 +39,5 @@ migration `452_terraform_catalog_declarations.sql`, `#12225`).
 ## Verification
 
 ```bash
-GOTOOLCHAIN=go1.26.11 go -C go test -race -count=1 ./internal/storage/postgres/terraform/catalog/...
+GOTOOLCHAIN=go1.26.12 go -C go test -race -count=1 ./internal/storage/postgres/terraform/catalog/...
 ```

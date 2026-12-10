@@ -88,7 +88,7 @@ It also holds `CrossScopeStore`, the read-only cross-scope lookup the
 ## Verification
 
 ```bash
-GOTOOLCHAIN=go1.26.11 go -C go test -race -count=1 ./internal/storage/postgres/kubernetes
+GOTOOLCHAIN=go1.26.12 go -C go test -race -count=1 ./internal/storage/postgres/kubernetes
 ```
 
 Live PostgreSQL proofs (scheduled group `kubernetes_objects`):
