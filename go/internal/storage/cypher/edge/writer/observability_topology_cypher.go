@@ -241,10 +241,10 @@ func topologyMatchPredicates(variable string, kind topologyMatchKind) string {
 }
 
 // topologyDesiredSetRetractCypher deletes this writer's edges from one named
-// source whose keep_key the current generation no longer supports. It runs
-// for sources present in the generation, on delta and complete generations
-// alike; sources absent from a delta generation are never listed, so their
-// edges survive a partial generation untouched.
+// source whose keep_key the current generation no longer supports. Like the
+// generation sweeps it runs only for a complete generation: a delta
+// generation does not enumerate a source's full fact set, so a keep_key
+// absent from the delta is not evidence the edge is gone.
 func topologyDesiredSetRetractCypher(label string) string {
 	return fmt.Sprintf(`UNWIND $rows AS row
 MATCH (source:%s {uid: row.source_uid})-[rel:%s]->()

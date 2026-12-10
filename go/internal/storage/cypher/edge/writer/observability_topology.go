@@ -71,8 +71,15 @@ func writeTopology(
 	if err := dispatchTopology(ctx, executor, nodeStmts); err != nil {
 		return err
 	}
-	if err := dispatchTopology(ctx, executor, topologyDesiredSetStatements(desired, batchSize, phase, entityLabel, scopeID, evidenceSource)); err != nil {
-		return err
+	// Every retract is complete-only: a delta generation does not
+	// enumerate a source's full fact set, so an edge absent from the delta
+	// (e.g. from a fact kind the delta does not carry) is not evidence the
+	// edge is gone. The desired-set retract therefore waits for the next
+	// complete generation alongside the generation sweeps.
+	if complete {
+		if err := dispatchTopology(ctx, executor, topologyDesiredSetStatements(desired, batchSize, phase, entityLabel, scopeID, evidenceSource)); err != nil {
+			return err
+		}
 	}
 	if err := dispatchTopology(ctx, executor, edgeStmts); err != nil {
 		return err

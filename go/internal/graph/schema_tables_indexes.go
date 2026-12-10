@@ -136,6 +136,15 @@ var schemaPerformanceIndexes = []string{
 	// per-namespace read falls back to a KubernetesWorkload label scan.
 	"CREATE INDEX kubernetes_workload_cluster_id IF NOT EXISTS FOR (w:KubernetesWorkload) ON (w.cluster_id)",
 	"CREATE INDEX kubernetes_workload_namespace IF NOT EXISTS FOR (w:KubernetesWorkload) ON (w.namespace)",
+	// The #12236 observability/PagerDuty bridge MATCHes anchor on exact
+	// foreign keys: Repository.remote_url (DOCUMENTED_IN),
+	// PagerDutyService.provider_id (PAGES_SERVICE), and AlertRule.name
+	// (TRIGGERED_BY_RULE). Without these indexes each UNWIND row of a
+	// guarded bridge falls back to a label scan; they mirror the
+	// single-property lookup pattern used for the KubernetesWorkload pair.
+	"CREATE INDEX repository_remote_url IF NOT EXISTS FOR (r:Repository) ON (r.remote_url)",
+	"CREATE INDEX pagerduty_service_provider_id IF NOT EXISTS FOR (s:PagerDutyService) ON (s.provider_id)",
+	"CREATE INDEX alert_rule_name IF NOT EXISTS FOR (a:AlertRule) ON (a.name)",
 	// KubernetesNamespace lookup indexes back the planned env-state read
 	// `MATCH (n:KubernetesNamespace {cluster_id, namespace}) RETURN
 	// n.environment_state` (issue #5651). uidConstraintLabels in

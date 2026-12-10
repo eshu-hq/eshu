@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 )
 
 // addDatasourceEdge appends one QUERIES_DATASOURCE edge keyed on the exact
@@ -76,24 +77,78 @@ func addNamespaceBridge(edges *[]map[string]any, relType, sourceLabel, sourceUID
 	})
 }
 
-// runbookRepositoryURL extracts the exact repository URL (scheme, host,
-// owner, repo) from a runbook_url annotation, or "" when the URL does not
-// parse to that shape. Only the repository root is kept; deeper path
-// segments name files inside the repository, not another repository.
-func runbookRepositoryURL(raw string) string {
+// sanitizedRunbookURL renders a runbook_url annotation safe to store as a
+// graph property: scheme, host, and path only. Userinfo, query, and
+// fragment are dropped because annotations routinely carry credentials and
+// tokens there, and the closed writer vocabulary screens property keys,
+// not values. An unparseable or non-http(s) value sanitizes to "".
+func sanitizedRunbookURL(raw string) string {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
 		return ""
 	}
+	clean := url.URL{Scheme: parsed.Scheme, Host: parsed.Host, Path: parsed.Path}
+	return clean.String()
+}
+
+// runbookRepositoryURL extracts the repository root URL from a runbook_url
+// annotation, canonicalized exactly as Repository.remote_url is stored
+// ([repositoryidentity.NormalizeRemoteURL]: lower-case https, no port, no
+// .git), or "" when the URL shape does not prove a repository root. The
+// root is proven only by a file-view marker — a GitLab "/-/" segment
+// (repository path of any group depth before it) or a "/blob/" or "/tree/"
+// segment after exactly owner/repo — or by a bare owner/repo path. Any
+// other deep path (wiki pages, nested groups without markers) fails closed
+// instead of truncating onto a different repository.
+func runbookRepositoryURL(raw string) string {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Hostname() == "" {
+		return ""
+	}
 	segments := strings.FieldsFunc(parsed.Path, func(r rune) bool { return r == '/' })
-	if len(segments) < 2 {
+	var root []string
+	switch marker := indexOfSegment(segments, "-"); {
+	case marker >= 2:
+		root = segments[:marker]
+	default:
+		if marker := firstIndexOfSegment(segments, "blob", "tree"); marker == 2 {
+			root = segments[:2]
+		} else if len(segments) == 2 {
+			root = segments
+		} else {
+			return ""
+		}
+	}
+	root[len(root)-1] = strings.TrimSuffix(root[len(root)-1], ".git")
+	if root[len(root)-1] == "" {
 		return ""
 	}
-	repo := strings.TrimSuffix(segments[1], ".git")
-	if repo == "" {
+	normalized := repositoryidentity.NormalizeRemoteURL("https://" + parsed.Hostname() + "/" + strings.Join(root, "/"))
+	if !strings.HasPrefix(normalized, "https://") {
 		return ""
 	}
-	return parsed.Scheme + "://" + parsed.Host + "/" + segments[0] + "/" + repo
+	return normalized
+}
+
+// indexOfSegment returns the index of the exact path segment, or -1.
+func indexOfSegment(segments []string, want string) int {
+	for i, segment := range segments {
+		if segment == want {
+			return i
+		}
+	}
+	return -1
+}
+
+// firstIndexOfSegment returns the earliest index of any wanted segment, or -1.
+func firstIndexOfSegment(segments []string, wants ...string) int {
+	best := -1
+	for _, want := range wants {
+		if idx := indexOfSegment(segments, want); idx >= 0 && (best < 0 || idx < best) {
+			best = idx
+		}
+	}
+	return best
 }
 
 // extractTopologyRule handles one observed_rule fact: an AlertRule node for
@@ -124,7 +179,10 @@ func extractTopologyRule(env facts.Envelope, acc *topologyNodeAccumulator, edges
 	cluster := topologyFirstNonBlank(v.Labels["cluster"], singleLabelValue(v.ReferencedLabels, "cluster"))
 	namespace := topologyFirstNonBlank(v.Labels["namespace"], singleLabelValue(v.ReferencedLabels, "namespace"))
 	service := topologyFirstNonBlank(v.Labels["service"], v.Labels["app"], derefOr(v.ServiceRef), singleLabelValue(v.ReferencedLabels, "service", "app", "service_name"))
-	runbook := v.Annotations["runbook_url"]
+	// The raw annotation never reaches the graph: only the sanitized form
+	// (scheme/host/path) is stored, so embedded credentials or query
+	// tokens cannot leak into a Neo4j property.
+	runbook := sanitizedRunbookURL(v.Annotations["runbook_url"])
 	row := map[string]any{
 		"label": topologyLabelAlertRule, "uid": uid,
 		"name": name, "title": derefOr(v.Title),

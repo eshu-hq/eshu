@@ -47,8 +47,12 @@ func newObservabilityTopologyTally() observabilityTopologyTally {
 }
 
 // topologyNodeAccumulator dedupes nodes by uid and fails closed on conflict:
-// two facts that name the same provider object with different display names
-// prove neither identity, so the node (and later its edges) is dropped.
+// two facts that name the same provider object with contradictory non-empty
+// properties (display name, or any bridge-relevant key such as service_name
+// or cluster) prove neither identity, so the node (and later its edges) is
+// dropped. An empty value never conflicts with a set one — complementary
+// fact kinds (a trace signal and a service-graph endpoint naming the same
+// TempoService with different field coverage) still converge.
 type topologyNodeAccumulator struct {
 	byUID    map[string]map[string]any
 	conflict map[string]struct{}
@@ -69,7 +73,7 @@ func (a *topologyNodeAccumulator) add(row map[string]any, tally *observabilityTo
 		return false
 	}
 	if existing, ok := a.byUID[uid]; ok {
-		if existing["name"] != row["name"] || existing["label"] != row["label"] {
+		if topologyRowsConflict(existing, row) {
 			delete(a.byUID, uid)
 			a.conflict[uid] = struct{}{}
 			tally.ambiguous++
@@ -79,6 +83,34 @@ func (a *topologyNodeAccumulator) add(row map[string]any, tally *observabilityTo
 	}
 	a.byUID[uid] = row
 	return true
+}
+
+// topologyRowsConflict reports whether two rows for one uid contradict each
+// other on any shared property. source_fact_id is per-fact provenance, not
+// identity, so it never conflicts. Empty string values are absence, not a
+// claim, and never conflict with a set value.
+func topologyRowsConflict(a, b map[string]any) bool {
+	for key, av := range a {
+		if key == "source_fact_id" {
+			continue
+		}
+		bv, present := b[key]
+		if !present {
+			continue
+		}
+		as, aok := av.(string)
+		bs, bok := bv.(string)
+		if aok && bok {
+			if as != "" && bs != "" && as != bs {
+				return true
+			}
+			continue
+		}
+		if av != bv {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *topologyNodeAccumulator) has(uid string) bool {
@@ -239,6 +271,13 @@ func extractTopologyDashboard(env facts.Envelope, acc *topologyNodeAccumulator, 
 	}
 	if resourceClass == "datasource" || derefOr(v.DatasourceType) != "" {
 		uid := topologyFirstNonBlank(v.ProviderObjectUID, derefOr(v.DatasourceUID))
+		if uid == "" {
+			// A blank datasource identity would fabricate one shared
+			// ObservabilitySource node keyed on the empty string for every
+			// distinct blank datasource in the instance.
+			tally.skipped++
+			return nil
+		}
 		acc.add(sourceNodeRow(env, v.SourceInstanceID, uid, topologyFirstNonBlank(derefOr(v.Title), uid), topologyFirstNonBlank(derefOr(v.Provider), "grafana"), derefOr(v.DatasourceType), derefOr(v.SourceKind), derefOr(v.SanitizedURL)), tally)
 		return nil
 	}
@@ -363,29 +402,34 @@ func extractTopologyDeclared(env facts.Envelope, acc *topologyNodeAccumulator, e
 }
 
 // singleLabelValue returns the one distinct value of a label across the
-// sets, or "" when the label is absent or carries more than one distinct
-// value (ambiguous — the caller must not bridge on it).
+// sets and across every alias name, or "" when the label is absent or the
+// aliases together carry more than one distinct value (ambiguous — the
+// caller must not bridge on it). Aliases are alternate spellings of one
+// key, so service=checkout with app=billing is a conflict, not a fallback.
 func singleLabelValue(sets []observabilityv1.LabelValueSet, names ...string) string {
-	for _, want := range names {
-		distinct := map[string]struct{}{}
-		for _, set := range sets {
-			if !strings.EqualFold(strings.TrimSpace(set.Name), want) {
-				continue
-			}
-			for _, value := range set.Values {
-				if trimmed := strings.TrimSpace(value); trimmed != "" {
-					distinct[trimmed] = struct{}{}
-				}
+	distinct := map[string]struct{}{}
+	for _, set := range sets {
+		matched := false
+		for _, want := range names {
+			if strings.EqualFold(strings.TrimSpace(set.Name), want) {
+				matched = true
+				break
 			}
 		}
-		if len(distinct) == 1 {
-			for value := range distinct {
-				return value
+		if !matched {
+			continue
+		}
+		for _, value := range set.Values {
+			if trimmed := strings.TrimSpace(value); trimmed != "" {
+				distinct[trimmed] = struct{}{}
 			}
 		}
-		if len(distinct) > 1 {
-			return ""
-		}
+	}
+	if len(distinct) != 1 {
+		return ""
+	}
+	for value := range distinct {
+		return value
 	}
 	return ""
 }

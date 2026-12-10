@@ -128,9 +128,13 @@ const (
 	// on top of #12417: additive in the #12231 shape, because older writers
 	// emit none of those labels and no existing MERGE or MATCH identity
 	// changes, so the pre-#12236 tip stays the single compatible
-	// predecessor (see schema_predecessors.go).
-	graphSchemaNeo4jFingerprint    = "24c35a9f8bb73c6820d739b71269ef79de13d4ef5f46d62da00d7989095d0bde"
-	graphSchemaNornicDBFingerprint = "fcd8d52143fe223bf3a7da7ebfa5cf666b59993f93f9964e94962ff9b4850ab1"
+	// predecessor (see schema_predecessors.go). On top of that rides the
+	// #12236 bridge-index bump (repository_remote_url,
+	// pagerduty_service_provider_id, alert_rule_name): additive and
+	// index-only in the #12417 shape, so the topology-constraint tip stays
+	// the single compatible predecessor.
+	graphSchemaNeo4jFingerprint    = "da9f8ffa73392feb38bd95448dcf4981433aa49f2c7b5eb77ca35bd153dde8ac"
+	graphSchemaNornicDBFingerprint = "4d5079d095cb804baf7d58cb85328b6171a9c1479ceedd8890d89890ac6de813"
 
 	// graphSchemaNeo4jPreAdvisoryGroupFingerprint and its NornicDB peer are
 	// the schema fingerprints immediately before the #10411 advisory_group_id

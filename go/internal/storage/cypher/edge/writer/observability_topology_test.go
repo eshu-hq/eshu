@@ -246,3 +246,48 @@ func TestPagerDutyTopologyWriterSharesVocabulary(t *testing.T) {
 		t.Fatal("OWNED_BY_REPO must MATCH Repository by exact id")
 	}
 }
+
+// TestObservabilityTopologyWriterDeltaNeverRetracts is the #12236 review
+// regression for the delta contract: a delta generation upserts what is
+// present and deletes nothing — neither the generation sweeps nor the
+// per-source desired-set retract (a delta containing a source through one
+// fact kind must not delete that source's edges from absent fact kinds).
+func TestObservabilityTopologyWriterDeltaNeverRetracts(t *testing.T) {
+	t.Parallel()
+
+	nodes := []map[string]any{topologyNodeRow("AlertRule", "rule-uid")}
+	edges := []map[string]any{{
+		"relationship_type": "MONITORS_WORKLOAD",
+		"source_label":      "AlertRule",
+		"target_label":      "KubernetesWorkload",
+		"source_uid":        "rule-uid",
+		"target_key":        "checkout",
+		"cluster":           "prod-1",
+		"namespace":         "payments",
+		"resolution_method": "exact_cluster_namespace_name",
+	}}
+
+	delta := &recordingExecutor{}
+	if err := NewObservabilityCoverageEdgeWriter(delta, 0).WriteObservabilityTopology(context.Background(), nodes, edges, "scope-1", "gen-2", "reducer/observability-topology", false); err != nil {
+		t.Fatalf("delta write: %v", err)
+	}
+	for _, call := range delta.calls {
+		if strings.Contains(call.Cypher, "_DELETE") || strings.Contains(call.Cypher, "DELETE ") {
+			t.Fatalf("delta generation must never retract:\n%s", call.Cypher)
+		}
+	}
+
+	complete := &recordingExecutor{}
+	if err := NewObservabilityCoverageEdgeWriter(complete, 0).WriteObservabilityTopology(context.Background(), nodes, edges, "scope-1", "gen-2", "reducer/observability-topology", true); err != nil {
+		t.Fatalf("complete write: %v", err)
+	}
+	sawDesiredRetract := false
+	for _, call := range complete.calls {
+		if strings.Contains(call.Cypher, "NOT rel.keep_key IN") {
+			sawDesiredRetract = true
+		}
+	}
+	if !sawDesiredRetract {
+		t.Fatal("complete generation must run the desired-set retract")
+	}
+}

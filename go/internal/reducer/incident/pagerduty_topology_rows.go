@@ -43,6 +43,36 @@ type pagerdutyTopologyTally struct {
 // node from its label and exact provider ID. Provider IDs are globally
 // unique inside one PagerDuty account, so the same service converges on one
 // node across scopes and generations.
+// pagerdutyRowsConflict reports whether two rows for one uid contradict
+// each other on any shared property, mirroring the obscoverage accumulator
+// rule: source_fact_id is per-fact provenance, not identity, and an empty
+// string value is absence, never a conflicting claim. Two facts naming the
+// same provider object with contradictory bridge-relevant properties prove
+// neither identity, so the node and its edges fail closed.
+func pagerdutyRowsConflict(a, b map[string]any) bool {
+	for key, av := range a {
+		if key == "source_fact_id" {
+			continue
+		}
+		bv, present := b[key]
+		if !present {
+			continue
+		}
+		as, aok := av.(string)
+		bs, bok := bv.(string)
+		if aok && bok {
+			if as != "" && bs != "" && as != bs {
+				return true
+			}
+			continue
+		}
+		if av != bv {
+			return true
+		}
+	}
+	return false
+}
+
 func pagerdutyNodeUID(label, providerID string) string {
 	sum := sha256.Sum256([]byte(label + "|pagerduty|" + strings.TrimSpace(providerID)))
 	return hex.EncodeToString(sum[:])
@@ -77,7 +107,7 @@ func ExtractPagerDutyTopologyRows(
 			return false
 		}
 		if existing, ok := byUID[uid]; ok {
-			if existing["name"] != row["name"] || existing["label"] != row["label"] {
+			if pagerdutyRowsConflict(existing, row) {
 				delete(byUID, uid)
 				conflict[uid] = struct{}{}
 				tally.ambiguous++
