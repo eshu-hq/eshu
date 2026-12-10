@@ -76,12 +76,12 @@ var RuntimeContextFactKinds = []string{
 // row of each kind (wi 7,085, pm 7,067, ci 2,520) for 7.2 s per read.
 //
 // Per-kind row counts ride the handler span (the
-// eshu.query.runtime_context_rows_* attributes). The QA-environment census
-// behind #12445 found no wi/pm row whose anchor overrides its envelope and a
-// payload repository_id on every ci row; the exception index's own
-// QA-environment row count is not yet measured. Re-proof trigger: that index growing past a few thousand
-// rows, or a new producer writing direct repository anchors that differ from
-// the envelope.
+// eshu.query.runtime_context_rows_* attributes). QA census (2026-12-09):
+// 0 of 16,824 live runtime-context rows (wi 7,095, pm 7,079, ci 2,640, svc 10)
+// match fact_records_runtime_context_exception_idx (all ci carry payload
+// repository_id; no wi/pm/svc overrides its envelope). Re-proof trigger: that
+// index growing past a few thousand rows, or a new producer writing direct
+// repository anchors that differ from the envelope.
 //
 // Bounded by len(candidates) (page-sized, at most the enforced findings page
 // limit of supplyChainImpactFindingMaxLimit = 200) and 4 kinds; this is the

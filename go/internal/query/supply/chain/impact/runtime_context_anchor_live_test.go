@@ -283,6 +283,11 @@ func TestSupplyChainImpactRuntimeContextAnchoredUnionParityLive(t *testing.T) {
 	t.Logf("exception index rows = %d of %d live runtime-context rows", exceptionRows, runtimeRows)
 
 	candidates := []string{anchorCandidate, "repository:r_12445_fill_7", "repository:r_12445_ci_9"}
+	var refRaw []byte
+	if err := database.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+reference,
+		array.Of(candidates), array.Of([]string(nil)), array.Of([]string(nil))).Scan(&refRaw); err != nil {
+		t.Fatalf("EXPLAIN reference runtime context: %v", err)
+	}
 	var raw []byte
 	if err := database.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+SelectRuntimeContextQuery,
 		array.Of(candidates), array.Of([]string(nil)), array.Of([]string(nil)),
@@ -295,16 +300,57 @@ func TestSupplyChainImpactRuntimeContextAnchoredUnionParityLive(t *testing.T) {
 			t.Errorf("runtime context plan does not use %s:\n%s", index, plan)
 		}
 	}
-	var summary []struct {
-		ExecutionTime float64 `json:"Execution Time"`
-		Plan          struct {
-			SharedHit  int64 `json:"Shared Hit Blocks"`
-			SharedRead int64 `json:"Shared Read Blocks"`
-		} `json:"Plan"`
+	refMS, refBuffers := decodeExplainPlanBuffers(t, refRaw)
+	newMS, newBuffers := decodeExplainPlanBuffers(t, raw)
+	assertNoExecutedFactRecordsSeqScan(t, "runtime context", raw)
+	t.Logf("runtime context plan: reference execution_ms=%.3f buffers=%d; new execution_ms=%.3f buffers=%d",
+		refMS, refBuffers, newMS, newBuffers)
+	if newBuffers*2 >= refBuffers {
+		t.Errorf("runtime context buffers = %d, want < half of reference buffers (%d)", newBuffers, refBuffers)
 	}
-	if err := json.Unmarshal(raw, &summary); err != nil || len(summary) != 1 {
-		t.Fatalf("decode plan: %v", err)
+}
+
+type anchorExplainPlanNode struct {
+	NodeType     string                  `json:"Node Type"`
+	RelationName string                  `json:"Relation Name"`
+	IndexName    string                  `json:"Index Name"`
+	ActualLoops  int64                   `json:"Actual Loops"`
+	SharedHit    int64                   `json:"Shared Hit Blocks"`
+	SharedRead   int64                   `json:"Shared Read Blocks"`
+	Plans        []anchorExplainPlanNode `json:"Plans"`
+}
+
+func decodeAnchorExplainPlanRoot(t *testing.T, raw []byte) (float64, anchorExplainPlanNode) {
+	t.Helper()
+	var decoded []struct {
+		ExecutionTime float64               `json:"Execution Time"`
+		Plan          anchorExplainPlanNode `json:"Plan"`
 	}
-	t.Logf("runtime context plan: execution_ms=%.3f shared_hit=%d shared_read=%d",
-		summary[0].ExecutionTime, summary[0].Plan.SharedHit, summary[0].Plan.SharedRead)
+	if err := json.Unmarshal(raw, &decoded); err != nil || len(decoded) != 1 {
+		t.Fatalf("decode explain plan: %v", err)
+	}
+	return decoded[0].ExecutionTime, decoded[0].Plan
+}
+
+func decodeExplainPlanBuffers(t *testing.T, raw []byte) (float64, int64) {
+	t.Helper()
+	ms, root := decodeAnchorExplainPlanRoot(t, raw)
+	return ms, root.SharedHit + root.SharedRead
+}
+
+func walkAnchorExplainPlan(node anchorExplainPlanNode, visit func(anchorExplainPlanNode)) {
+	visit(node)
+	for _, child := range node.Plans {
+		walkAnchorExplainPlan(child, visit)
+	}
+}
+
+func assertNoExecutedFactRecordsSeqScan(t *testing.T, label string, raw []byte) {
+	t.Helper()
+	_, root := decodeAnchorExplainPlanRoot(t, raw)
+	walkAnchorExplainPlan(root, func(n anchorExplainPlanNode) {
+		if n.ActualLoops > 0 && n.NodeType == "Seq Scan" && n.RelationName == "fact_records" {
+			t.Errorf("%s executed Seq Scan on fact_records (loops=%d)", label, n.ActualLoops)
+		}
+	})
 }
