@@ -206,12 +206,12 @@ func impactAnchorBranchSpecForLabel(label string) impactAnchorBranchSpec {
 			props:        []string{"uid", "address", "name"},
 			returnClause: "coalesce(n.id, n.uid, '') AS id, coalesce(n.name, n.address, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, '') AS repo_id",
 		}
-	case "TerraformResource", "TerraformModule", "TerraformOutput":
+	case "TerraformResource":
 		return impactAnchorBranchSpec{
 			props:        []string{"uid", "name"},
 			returnClause: "coalesce(n.id, n.uid, '') AS id, coalesce(n.name, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, '') AS repo_id",
 		}
-	case "KubernetesWorkload", "DataAsset":
+	case "TerraformModule", "TerraformOutput", "KubernetesWorkload", "DataAsset":
 		return impactAnchorBranchSpec{
 			props:        []string{"uid"},
 			returnClause: "coalesce(n.id, n.uid, '') AS id, coalesce(n.name, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, '') AS repo_id",
@@ -377,9 +377,6 @@ func ResolveImpactAnchorCandidates(ctx context.Context, reader querycontract.Gra
 	})
 	out := make([]ResolvedImpactAnchor, 0, len(candidates))
 	for _, candidate := range candidates {
-		if len(out) > 0 && candidate.ID != "" && out[len(out)-1].ID == candidate.ID {
-			continue
-		}
 		if slices.ContainsFunc(out, func(existing ResolvedImpactAnchor) bool {
 			return existing.SamePhysicalNode(candidate)
 		}) {

@@ -417,7 +417,7 @@ source_coverage:
   - file: impact/deployment/impact_anchor_resolve.go
     calls:
       - {symbol: "ResolveImpactAnchorNode", count: 1, non_hot: {class: keyed_support, source_sha256: 9161b6cfc4a23dac5fc917fd9141779fb9e8a1b7b8d985f954f2e8e4f6b01192, key_bound: single_key, max_results: 1}}
-      - {symbol: "ResolveImpactAnchorCandidates", count: 1, non_hot: {class: keyed_support, source_sha256: 3962ba2cad757f68d99d47e2e9e04b5bf0cd901ff072dde371c93f477834b6a7, key_bound: single_key, max_results: 32}}
+      - {symbol: "ResolveImpactAnchorCandidates", count: 1, non_hot: {class: keyed_support, source_sha256: 3ed1cbb8c569cf5f7802c9882569a0ee9ffe5100cdd40fede1c92896a730f71c, key_bound: single_key, max_results: 32}}
   - file: impact/blast_radius.go
     calls:
       - symbol: "(*Handler).blastRadiusAffected"
