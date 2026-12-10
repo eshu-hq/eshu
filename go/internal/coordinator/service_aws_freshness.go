@@ -56,6 +56,10 @@ type AWSFreshnessTriggerStore interface {
 	// MarkTriggersFailed is MarkTriggersHandedOff's failure-path counterpart;
 	// see that method's doc comment for the fencing rationale (#4576).
 	MarkTriggersFailed(ctx context.Context, triggers []awsfreshness.StoredTrigger, failedAt time.Time, failureClass string, failureMessage string) error
+	// MarkTriggersDeferred returns fenced claimed triggers to 'queued' with a
+	// not_before time; ClaimQueuedTriggers skips them until then (#12470).
+	// The component route uses it when its admission inserted no work item.
+	MarkTriggersDeferred(ctx context.Context, triggers []awsfreshness.StoredTrigger, deferredAt time.Time, notBefore time.Time) error
 	// ReapExpiredTriggerClaims reclaims 'claimed' rows whose claim_expires_at
 	// lease has expired back to 'queued', mirroring the workflow_claims
 	// expired-lease reclaim pattern (#4464).
@@ -110,7 +114,11 @@ func (s Service) scheduleAWSFreshnessWork(
 		if len(assignment.triggers) == 0 {
 			continue
 		}
-		if err := s.handoffAWSFreshnessAssignment(ctx, observedAt.UTC(), assignment); err != nil {
+		handoff := s.handoffAWSFreshnessAssignment
+		if assignment.component != nil {
+			handoff = s.handoffAWSFreshnessComponentAssignment
+		}
+		if err := handoff(ctx, observedAt.UTC(), assignment); err != nil {
 			if s.Logger != nil {
 				s.Logger.Warn(
 					"AWS freshness handoff failed for one assignment; continuing with remaining batch-mates",
@@ -135,9 +143,13 @@ func (s Service) awsFreshnessClaimLeaseDuration() time.Duration {
 	return defaultAWSFreshnessClaimLeaseDuration
 }
 
+// awsFreshnessAssignment groups the triggers handed to one collector
+// instance. component is nil for the in-tree route and names the activation
+// for the component route (#12470).
 type awsFreshnessAssignment struct {
-	instance workflow.CollectorInstance
-	triggers []awsfreshness.StoredTrigger
+	instance  workflow.CollectorInstance
+	triggers  []awsfreshness.StoredTrigger
+	component *awsFreshnessComponentRoute
 }
 
 func (s Service) assignAWSFreshnessTriggers(
@@ -147,14 +159,29 @@ func (s Service) assignAWSFreshnessTriggers(
 	instances []workflow.CollectorInstance,
 ) []awsFreshnessAssignment {
 	assignments := map[string]awsFreshnessAssignment{}
+	var routes []awsFreshnessComponentRoute
+	routesBuilt := false
 	for _, trigger := range triggers {
+		// The in-tree route stays first and unchanged; a component activation
+		// is considered only when no in-tree instance authorizes the target.
 		instance, ok := findAWSFreshnessInstance(trigger, instances)
+		var component *awsFreshnessComponentRoute
+		if !ok {
+			if !routesBuilt {
+				routes, routesBuilt = awsFreshnessComponentRoutes(instances), true
+			}
+			component, ok = s.selectAWSFreshnessComponentRoute(ctx, trigger, routes)
+			if ok {
+				instance = component.instance
+			}
+		}
 		if !ok {
 			s.markAWSFreshnessFailed(ctx, []awsfreshness.StoredTrigger{trigger}, observedAt, "unauthorized_target", "no AWS collector instance authorizes the freshness target")
 			continue
 		}
 		assignment := assignments[instance.InstanceID]
 		assignment.instance = instance
+		assignment.component = component
 		assignment.triggers = append(assignment.triggers, trigger)
 		assignments[instance.InstanceID] = assignment
 	}

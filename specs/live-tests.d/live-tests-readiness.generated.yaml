@@ -49,6 +49,11 @@ tests:
     class: postgres_ci
     reason: "#10055 real coordinator Service and PostgreSQL proof that a fence lock timeout leaves no run row, so the next reconcile re-reads the page and retries instead of waiting a rotation"
     runner: live-postgres-readiness
+  - file: go/internal/coordinator/service_aws_freshness_component_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12470 real coordinator Service and PostgreSQL proof that a burst of AWS freshness triggers routed to one component activation admits one work item per min-interval bucket and defers later triggers with not_before instead of losing them, and that a trigger arriving while the activation is open in another run is re-admitted after that run closes"
+    runner: live-postgres-readiness
   - file: go/internal/coordinator/service_cicd_run_burst_live_test.go
     tag: ~
     class: postgres_ci

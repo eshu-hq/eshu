@@ -222,8 +222,10 @@ projected by the protected reconcile instead (migration 368).
 - `AWSFreshnessPlanner` — the root interface implemented by
   `freshness.WorkPlanner`; each unique `(account_id, region,
   service_kind)` target from claimed freshness triggers becomes one AWS claim.
-- `AWSFreshnessTriggerStore` — claim, handed-off, and failed-state operations
-  for the coalesced `aws_freshness_triggers` handoff queue.
+- `AWSFreshnessTriggerStore` — claim, handed-off, failed, and deferred-state
+  operations for the coalesced `aws_freshness_triggers` handoff queue.
+  `MarkTriggersDeferred` (#12470) returns a fenced claim to `queued` with a
+  `not_before` time.
 - `IncidentFreshnessTriggerStore` — claim, handed-off, and failed-state
   operations for PagerDuty and Jira webhook wake-ups in
   `incident_freshness_triggers`.
@@ -398,6 +400,41 @@ are in [semantic/README.md](semantic/README.md).
 - AWS freshness handoff claims at most 100 coalesced triggers per reconcile
   tick and uses the existing workflow work-item queue; it does not bypass
   collector claim fairness or create graph writes directly.
+- AWS freshness component routing (#12470,
+  `service_aws_freshness_component.go`). The in-tree route stays first and
+  unchanged. Only when no in-tree instance authorizes a trigger does the
+  coordinator look at `collector-aws-cloud` activations: enabled,
+  claim-enabled `aws` activations whose `host.sourceSystem` is `aws`, whose
+  host scope id is `aws:<account>:<region>[:<slice>]` with the trigger's
+  account, and whose `component_config.target_scopes` has an entry with that
+  account, the trigger's service in `allowed_services`, and the trigger's region
+  in `allowed_regions` (or the trigger region is `aws-global`).
+  `freshness.ParseComponentTargetScopes` and `freshness.MatchComponentTarget`
+  own the parse and match. Unknown service names never match but are allowed. A
+  `target_scopes` block outside the strict shape makes that activation
+  unroutable (counter action `route_unroutable_activation`, WARN log). With
+  more than one candidate, the narrowest matching entry (fewest
+  `allowed_services`) wins, then the smallest instance id (action
+  `route_ambiguous`, WARN log). No candidate keeps failure class
+  `unauthorized_target`.
+- A component-routed trigger runs the whole activation: one webhook run per
+  activation per handoff batch, planned by the extension planner with
+  `TriggerKind` webhook (scope id and acceptance unit are the host scope id).
+  The plan key is `freshness-` plus the bucket of
+  `ESHU_WORKFLOW_COORDINATOR_AWS_FRESHNESS_MIN_INTERVAL` (default 1h, 1m to
+  24h, invalid fails startup) with the instance phase offset, so an activation
+  gets at most one triggered run per bucket. Admission goes through
+  `createWorkflowWork` (advisory lock and open-target guard) after the hosted
+  extension egress decision; a deny fails the triggers with class
+  `egress_denied` and writes the governance audit event, and a tenant-grant
+  denial fails them with `tenant_grant_denied`.
+- A component-routed trigger is marked handed off only when its admission
+  inserted the work item. Otherwise it is deferred (`MarkTriggersDeferred`,
+  action `handoff_deferred`, INFO log with `reason`): if the bucket's run row
+  exists (`bucket_run_exists`) it waits for the next bucket start; if not, the
+  activation is open in another run (`target_open`) and it waits 60s. A store
+  without the run lookup, or a failed lookup, takes the 60s wait. The in-tree
+  route still marks a skipped admission handed off (`handoff_skipped`).
 - `HeartbeatInterval` must be strictly less than `ClaimLeaseTTL` or
   `Validate` returns an error.
 - The reap ticker is nil in dark mode. `tickerChan(nil)` returns a nil channel

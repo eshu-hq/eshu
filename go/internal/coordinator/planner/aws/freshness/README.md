@@ -34,6 +34,19 @@ parent package.
   from an AWS collector instance configuration document.
 - `TargetAuthorized` reports whether a freshness target falls inside at least
   one normalized scope.
+- `ComponentTargetScope`, `ParseComponentTargetScopes`,
+  `MatchComponentTarget`, and `ErrInvalidComponentTargetScopes` (#12470) parse
+  and match the `target_scopes` block of a `collector-aws-cloud` component
+  activation for the root's component route (`../../../service_aws_freshness_component.go`).
+  The parse is strict on shape (a non-empty list of objects with a 12 digit
+  `account_id` string and non-empty `allowed_regions` and `allowed_services`
+  string lists, no blank or `*` entries) and lenient on names: values are
+  trimmed and lowercased like the component's own parser, and an unknown
+  service such as `trustedadvisor` is kept so it never matches but does not
+  make the activation unroutable. Other keys (`assume_role`, per-service
+  settings) are ignored. `MatchComponentTarget` accepts an `aws-global`
+  trigger region without an `allowed_regions` entry and returns the narrowest
+  matching entry's `allowed_services` count, the root's first tie-break.
 
 The last three are exported for the same reason `gcp` exports
 `EnabledScopes` and `ValidateClaimSchedulerConfiguration`: root code needs the

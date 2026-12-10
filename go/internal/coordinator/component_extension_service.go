@@ -158,8 +158,7 @@ type activationDerivedScopeCounter interface {
 // including the other scanner_worker components, so their consumers see no
 // change.
 func activationCarriesComponentConfig(kind scope.CollectorKind, componentID string) bool {
-	switch kind {
-	case scope.CollectorVulnerabilityIntelligence, scope.CollectorTerraformState, scope.CollectorAWS:
+	if kind == scope.CollectorVulnerabilityIntelligence || kind == scope.CollectorTerraformState || kind == scope.CollectorAWS {
 		return true
 	}
 	return kind == scope.CollectorScannerWorker && strings.TrimSpace(componentID) == scannercomponent.IDGoReachability

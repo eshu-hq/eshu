@@ -41,6 +41,11 @@ type fakeAWSFreshnessTriggerStore struct {
 	// complete a claim it no longer holds.
 	currentFencingToken map[string]int64
 	fencedOutIDs        []string
+
+	// deferredIDs and deferredNotBefore record MarkTriggersDeferred calls
+	// (#12470), fenced like the other completions.
+	deferredIDs       []string
+	deferredNotBefore []time.Time
 }
 
 func (f *fakeAWSFreshnessTriggerStore) ClaimQueuedTriggers(
@@ -108,6 +113,23 @@ func (f *fakeAWSFreshnessTriggerStore) MarkTriggersFailed(
 	f.failureClass = failureClass
 	f.failureReason = failureReason
 	return f.markFailedErr
+}
+
+func (f *fakeAWSFreshnessTriggerStore) MarkTriggersDeferred(
+	_ context.Context,
+	triggers []awsfreshness.StoredTrigger,
+	_ time.Time,
+	notBefore time.Time,
+) error {
+	for _, trigger := range triggers {
+		if f.currentFencingToken != nil && f.currentFencingToken[trigger.TriggerID] != trigger.ClaimFencingToken {
+			f.fencedOutIDs = append(f.fencedOutIDs, trigger.TriggerID)
+			continue
+		}
+		f.deferredIDs = append(f.deferredIDs, trigger.TriggerID)
+		f.deferredNotBefore = append(f.deferredNotBefore, notBefore)
+	}
+	return nil
 }
 
 type fakeAWSFreshnessCounter struct {

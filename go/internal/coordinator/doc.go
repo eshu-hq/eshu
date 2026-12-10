@@ -106,7 +106,13 @@
 // per unique (account_id, region, service_kind) target and exposes
 // ParseTargetScopes and TargetAuthorized so the root trigger-routing filter
 // and the scheduled AWS planner share one definition of which
-// configured targets a collector instance may collect. The root ComponentExtensionPlanner
+// configured targets a collector instance may collect. When no in-tree AWS
+// instance authorizes a trigger, the root routes it to one collector-aws-cloud
+// component activation through the child's ParseComponentTargetScopes and
+// MatchComponentTarget, plans a webhook run of that whole activation through
+// the extension planner under a min-interval bucket plan key, and defers the
+// trigger (MarkTriggersDeferred) instead of handing it off when the admission
+// inserts nothing (#12470). The root ComponentExtensionPlanner
 // interface accepts the child extension.PlanRequest; the child
 // plans source-evidence-only work for verified claim-capable component
 // activations loaded from the local component registry after hosted extension
