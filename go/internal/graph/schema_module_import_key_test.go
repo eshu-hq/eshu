@@ -59,8 +59,8 @@ func TestModuleImportKeyIsAWriteIdentityCutover(t *testing.T) {
 		postCutover string
 		compatible  []string
 	}{
-		{SchemaBackendNeo4j, graphSchemaNeo4jPreModuleImportKeyFingerprint, graphSchemaNeo4jPreSSMHostFingerprint, []string{graphSchemaNeo4jPreCloudSecurityFindingTypeIndexFingerprint}},
-		{SchemaBackendNornicDB, graphSchemaNornicDBPreModuleImportKeyFingerprint, graphSchemaNornicDBPreSSMHostFingerprint, []string{graphSchemaNornicDBPreCloudSecurityFindingTypeIndexFingerprint}},
+		{SchemaBackendNeo4j, graphSchemaNeo4jPreModuleImportKeyFingerprint, graphSchemaNeo4jPreSSMHostFingerprint, []string{graphSchemaNeo4jPreObservabilityBridgeIndexesFingerprint}},
+		{SchemaBackendNornicDB, graphSchemaNornicDBPreModuleImportKeyFingerprint, graphSchemaNornicDBPreSSMHostFingerprint, []string{graphSchemaNornicDBPreObservabilityBridgeIndexesFingerprint}},
 	} {
 		backend := tc.backend
 		app, err := SchemaApplicationForBackend(backend)

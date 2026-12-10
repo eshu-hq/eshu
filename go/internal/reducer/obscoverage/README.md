@@ -26,6 +26,7 @@ pipeline, and nothing else in the reducer depends on its internals.
 | `observabilityMetadataView` | `observability_coverage_metadata_view.go` | the flat, typed read view the metadata classifier reads instead of raw payload map lookups |
 | observed-fact view accessors | `observability_coverage_metadata_view_observed.go` | the observed-layer subset of `observabilityMetadataView` (dashboard/target/rule/log/trace signal facts) |
 | `ObservabilityAssetsProjector` (`assets/` child subpackage) | `observability_coverage_correlation.go`, `assets/` | optional generation-fenced read-model projector that upserts `observability_assets_current` and prunes superseded-generation rows (#12235) |
+| `ExtractObservabilityTopologyRows`, `ObservabilityTopologyWriter` | `observability_topology_rows.go`, `observability_topology_bridges.go`, `observability_topology_handler.go` | the #12236 Neo4j observability topology (dashboards, sources, alert rules, Loki streams, Tempo services + exact bridges); driven by the correlation handler's optional `TopologyWriter` and by the materialization handler when its edge writer implements the port |
 
 A coverage decision measures whether a CloudResource is watched, not whether
 what it is watched by is healthy: no metric value, alert state, or dashboard
@@ -102,11 +103,15 @@ executions that run either handler remain covered by
   shared-core tier (`payloadcore` for generic helpers, `contract` for
   vocabulary, `gpphase` for graph-projection-readiness identity) and leave a
   root alias, rather than reaching upward.
-- **The correlation handler never writes a graph edge, even for exact
+- **The correlation handler never writes a COVERS graph edge, even for exact
   matches.** `ObservabilityCoverageCorrelationDecision` is provenance-only
   for every outcome; only `ObservabilityCoverageMaterializationHandler` writes
   canonical COVERS edges, and only for the subset that resolved a target uid.
-  Do not read the correlation counter as if it counted graph writes.
+  Do not read the correlation counter as if it counted graph writes. The
+  #12236 topology path is the one exception to "graph-free": with
+  `TopologyWriter` wired, the correlation handler also writes topology
+  nodes/bridges (never COVERS), because its claim is not gated on the AWS
+  canonical-nodes phase that observability-only scopes never publish.
 - **Tombstoned observability objects never prove coverage.** A deleted alarm
   (or dashboard, or rule) must not be classified as covering an otherwise-live
   target — see `TestBuildObservabilityCoverageDecisionsTombstonedObjectNeverCovers`.

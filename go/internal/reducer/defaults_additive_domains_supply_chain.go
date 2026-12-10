@@ -28,7 +28,13 @@ func appendSupplyChainCorrelationAdditiveDomains(definitions []DomainDefinition,
 			FactLoader:      handlers.FactLoader,
 			Writer:          handlers.ObservabilityCoverageCorrelationWriter,
 			AssetsProjector: handlers.ObservabilityAssetsProjector,
-			Instruments:     handlers.Instruments,
+			// #12236: without the topology writer the handler stays
+			// graph-free and observability-only scopes never materialize
+			// in Neo4j (they never pass the materialization claim gate).
+			// TestImplementedDefaultDomainDefinitionsCarriesObservabilityTopologyWriter
+			// fails if this line is dropped.
+			TopologyWriter: handlers.ObservabilityTopologyWriter,
+			Instruments:    handlers.Instruments,
 		}
 		definitions = append(definitions, observability)
 	}

@@ -7,8 +7,11 @@ canonical `COVERS` graph edges.
 
 `BuildObservabilityCoverageMaterializationReducerIntent` fires when the
 generation contains an `aws_resource` fact whose decoded `resource_type` is in
-the `observabilityResourceTypes` closed set — without an observability object
-there can be no coverage edge, so there is nothing to enqueue.
+the `observabilityResourceTypes` closed set, or any `observability.*` source
+fact (#12236 topology) — without an observability object there can be no
+coverage edge or topology node, so there is nothing to enqueue. Unlike the
+sibling correlation trigger, a lone `observability.source_instance` also
+fires here, because it materializes an `ObservabilitySource` node.
 
 Export budget: one builder, no types.
 

@@ -50,6 +50,7 @@ ports this package calls through, not logic it duplicates.
 | symbol | what it is |
 |---|---|
 | `IncidentRoutingMaterializationHandler` | the reducer intent handler for `incident_routing_materialization` (also drives optional `ReadModelProjector` in `readmodel/` for `pagerduty_entities_current` and `incidents_current`, #12235) |
+| `ExtractPagerDutyTopologyRows`, `PagerDutyTopologyWriter` | the #12236 PagerDuty graph topology: PagerDutyService/EscalationPolicy/OnCallSchedule/Incident nodes and exact bridges (ESCALATES_VIA, ROUTES_TO_SCHEDULE, DEPENDS_ON_SERVICE, AFFECTS_SERVICE, TRIGGERED_BY_RULE, PAGES_SERVICE, OWNED_BY_REPO, SUPPORTS_WORKLOAD); the handler drives it when its Writer implements the port, as the production cypher writer does |
 | `IncidentRoutingEvidenceLoader` / `IncidentRoutingEvidenceWriter` | ports: raw evidence load, graph write/retract |
 | `IncidentRoutingRawEvidence` / `IncidentRoutingEvidenceInput` | the raw and decoded evidence shapes |
 | `ExtractIncidentRoutingEvidenceRows` | pure projector: decoded evidence -> graph rows |

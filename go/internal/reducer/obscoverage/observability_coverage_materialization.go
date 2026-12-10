@@ -160,12 +160,15 @@ func (h ObservabilityCoverageMaterializationHandler) Handle(
 	}
 
 	loadStart := time.Now()
+	// The repository kind rides along only so the #12236 topology path can
+	// detect a git delta generation before deciding whether stale
+	// retraction is safe; the COVERS classifier ignores it.
 	envelopes, err := factload.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
 		intent.GenerationID,
-		observabilityCoverageCorrelationFactKinds(),
+		append(observabilityCoverageCorrelationFactKinds(), factload.FactKindRepository),
 	)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load facts for observability coverage materialization: %w", err)
@@ -243,8 +246,13 @@ func (h ObservabilityCoverageMaterializationHandler) Handle(
 		writeDuration = time.Since(writeStart)
 	}
 
-	h.recordEdgeCounter(ctx, rows)
-	logObservabilityCoverageMaterializationCompleted(ctx, observabilityCoverageMaterializationTiming{
+	freshInvalid, err := h.projectTopology(ctx, intent, envelopes, quarantined)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
+	inputInvalidCount += freshInvalid
+
+	return h.completeMaterialization(ctx, intent, rows, len(envelopes), tally, inputInvalidCount, observabilityCoverageMaterializationTiming{
 		intent:          intent,
 		factCount:       len(envelopes),
 		edgeCount:       len(rows),
@@ -257,8 +265,22 @@ func (h ObservabilityCoverageMaterializationHandler) Handle(
 		retractDuration: retractDuration,
 		writeDuration:   writeDuration,
 		totalDuration:   time.Since(totalStart),
-	})
+	}), nil
+}
 
+// completeMaterialization records the edge counter, logs completion, and
+// builds the succeeded result for one materialization intent.
+func (h ObservabilityCoverageMaterializationHandler) completeMaterialization(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	rows []map[string]any,
+	factCount int,
+	tally observabilityCoverageEdgeTally,
+	inputInvalidCount int,
+	timing observabilityCoverageMaterializationTiming,
+) reducercontract.Result {
+	h.recordEdgeCounter(ctx, rows)
+	logObservabilityCoverageMaterializationCompleted(ctx, timing)
 	return reducercontract.Result{
 		IntentID: intent.IntentID,
 		Domain:   reducercontract.DomainObservabilityCoverageMaterialization,
@@ -266,13 +288,13 @@ func (h ObservabilityCoverageMaterializationHandler) Handle(
 		EvidenceSummary: fmt.Sprintf(
 			"materialized %d observability COVERS edge(s) from %d fact(s); %d derived coverage(s) had no target node; %d input_invalid fact(s) quarantined",
 			len(rows),
-			len(envelopes),
+			factCount,
 			tally.totalSkipped(),
 			inputInvalidCount,
 		),
 		CanonicalWrites: len(rows),
 		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
-	}, nil
+	}
 }
 
 // shouldSkipRetract mirrors the AWS relationship domain: skip the prior-edge

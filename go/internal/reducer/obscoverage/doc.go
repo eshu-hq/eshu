@@ -27,6 +27,18 @@
 // the observability object and its target. See
 // #391.
 //
+// Since #12236 the family also materializes the observability graph
+// topology: ExtractObservabilityTopologyRows builds GrafanaDashboard,
+// ObservabilitySource, AlertRule, LokiLogStream, and TempoService nodes
+// plus exact bridges to datasources, KubernetesWorkload,
+// KubernetesNamespace, Workload, and runbook Repositories. The correlation
+// handler drives it through its optional TopologyWriter (its intent already
+// triggers on observability.* facts and carries no canonical-nodes claim
+// gate); the materialization handler drives the identical idempotent batch
+// when its edge writer implements the same port. Correlation stays
+// exact-only: partial or ambiguous label keys emit no bridge, and a delta
+// generation never retracts stale topology.
+//
 // # Package boundary
 //
 // Imports point strictly downward: this package reaches [reducercontract],

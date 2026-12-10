@@ -24,6 +24,18 @@ func (*recordingObservabilityCoverageCorrelationWriter) WriteObservabilityCovera
 	return obscoverage.ObservabilityCoverageCorrelationWriteResult{}, nil
 }
 
+// recordingObservabilityTopologyWriter is a minimal
+// [obscoverage.ObservabilityTopologyWriter] double for wiring tests: it only
+// needs to satisfy the interface for a pointer-identity check, never called
+// here (#12236).
+type recordingObservabilityTopologyWriter struct{}
+
+func (*recordingObservabilityTopologyWriter) WriteObservabilityTopology(
+	context.Context, []map[string]any, []map[string]any, string, string, string, bool,
+) error {
+	return nil
+}
+
 func TestImplementedDefaultDomainDefinitionsOmitsObservabilityCoverageWithoutAdapters(t *testing.T) {
 	t.Parallel()
 
@@ -62,5 +74,38 @@ func TestImplementedDefaultDomainDefinitionsIncludesObservabilityCoverageWhenAda
 	}
 	if !found {
 		t.Fatal("observability_coverage_correlation not registered after wiring loader+writer")
+	}
+}
+
+// TestImplementedDefaultDomainDefinitionsCarriesObservabilityTopologyWriter
+// proves the #12236 Neo4j topology writer flows from DefaultHandlers into the
+// registered correlation handler. Without this line the handler keeps a nil
+// TopologyWriter and observability-only scopes (which never pass the
+// materialization domain's claim gate) would silently skip graph
+// materialization while every handler unit test stays green.
+func TestImplementedDefaultDomainDefinitionsCarriesObservabilityTopologyWriter(t *testing.T) {
+	t.Parallel()
+
+	topologyWriter := &recordingObservabilityTopologyWriter{}
+	definitions := implementedDefaultDomainDefinitions(DefaultHandlers{
+		FactLoader:                             &stubFactLoader{},
+		ObservabilityCoverageCorrelationWriter: &recordingObservabilityCoverageCorrelationWriter{},
+		ObservabilityTopologyWriter:            topologyWriter,
+	})
+	found := false
+	for _, def := range definitions {
+		if def.Domain == DomainObservabilityCoverageCorrelation {
+			found = true
+			handler, ok := def.Handler.(obscoverage.ObservabilityCoverageCorrelationHandler)
+			if !ok {
+				t.Fatalf("observability_coverage_correlation handler type = %T, want obscoverage.ObservabilityCoverageCorrelationHandler", def.Handler)
+			}
+			if handler.TopologyWriter != topologyWriter {
+				t.Fatal("observability_coverage_correlation handler TopologyWriter was not wired")
+			}
+		}
+	}
+	if !found {
+		t.Fatal("observability_coverage_correlation not registered after wiring loader+writer+topology writer")
 	}
 }

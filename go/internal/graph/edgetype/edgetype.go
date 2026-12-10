@@ -357,6 +357,11 @@ var registered = []EdgeType{
 	// Live Kubernetes topology and bridges (#12231); see kubernetes.go.
 	BackedBy, BindsLiveWorkload, MaterializesSecret, MountsPVC, OwnsWorkload, ReadsRemoteSecret,
 	RoutesToService, ScheduledOn, SelectsPod, SyncsResource, UsesSecretRef,
+	// Observability and PagerDuty topology (#12236); see observability.go.
+	AffectsService, CorrelatedChange, DependsOnService, DocumentedIn, EscalatesVia, LogsFor,
+	MonitorsCloudResource, MonitorsWorkload, ObservesNamespace, ObservesWorkload, ObservedCalls,
+	OwnedByRepo, PagesService, QueriesDatasource, RoutesToSchedule, SupportsWorkload,
+	TracesWorkload, TriggeredByRule,
 }
 
 // set indexes registered edge-type strings for O(1) membership checks.

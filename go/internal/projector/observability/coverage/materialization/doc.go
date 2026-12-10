@@ -3,7 +3,8 @@
 
 // Package materialization builds the reducer intent that
 // projects a scope generation's observability coverage decisions into canonical
-// COVERS graph edges (issue #391).
+// COVERS graph edges (issue #391) and, since #12236, triggers Neo4j
+// observability-topology materialization for observability.* generations.
 //
 // It is the materialization half of observability coverage; the correlation
 // half lives in the sibling internal/projector/observability/coverage. The two

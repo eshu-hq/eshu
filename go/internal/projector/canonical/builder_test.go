@@ -1237,6 +1237,10 @@ func TestEntityTypeLabelMapCoversAllSchemaLabels(t *testing.T) {
 	// KubernetesGitOpsApplication) are written by the dedicated
 	// storage/cypher/kubernetes/topology GraphWriter from kubernetes_live facts
 	// (#12231), the same dedicated-writer pattern.
+	// The nine observability and PagerDuty topology labels (GrafanaDashboard
+	// through Incident) are written by the dedicated topology writers in
+	// storage/cypher/edge/writer from observability and incident-routing
+	// facts (#12236), the same dedicated-writer pattern.
 	sourceLocalNonEntityLabels := map[string]struct{}{
 		"File":                           {},
 		"CloudResource":                  {},
@@ -1272,6 +1276,15 @@ func TestEntityTypeLabelMapCoversAllSchemaLabels(t *testing.T) {
 		"IAMWildcardScope":               {},
 		"ToxicCombinationFinding":        {},
 		"CloudSecurityFinding":           {},
+		"GrafanaDashboard":               {},
+		"ObservabilitySource":            {},
+		"AlertRule":                      {},
+		"LokiLogStream":                  {},
+		"TempoService":                   {},
+		"PagerDutyService":               {},
+		"EscalationPolicy":               {},
+		"OnCallSchedule":                 {},
+		"Incident":                       {},
 	}
 	var missing []string
 	for _, label := range schemaLabels {

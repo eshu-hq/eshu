@@ -33,7 +33,7 @@ func TestHandleRelationshipStoryReturnsClassHierarchyPacket(t *testing.T) {
 						{"direction": "outgoing", "target_id": "base", "target_name": "Base", "depth": 1},
 						{"direction": "outgoing", "target_id": "root", "target_name": "Root", "depth": 2},
 					}, nil
-				case strings.Contains(cypher, "MATCH (target:AnalyticsModel|"):
+				case strings.Contains(cypher, "MATCH (target:AlertRule|AnalyticsModel|"):
 					return []map[string]any{
 						{
 							"direction":   "incoming",
@@ -44,7 +44,7 @@ func TestHandleRelationshipStoryReturnsClassHierarchyPacket(t *testing.T) {
 							"target_name": "A",
 						},
 					}, nil
-				case strings.Contains(cypher, "MATCH (source:AnalyticsModel|"):
+				case strings.Contains(cypher, "MATCH (source:AlertRule|AnalyticsModel|"):
 					return []map[string]any{
 						{
 							"direction":   "outgoing",

@@ -165,7 +165,7 @@ func TestNeo4jEntityIDAnchorShape(t *testing.T) {
 	got := Neo4jEntityIDAnchor("e", "$entity_id")
 	for _, want := range []string{
 		"CALL () {\n",
-		"MATCH (e:AnalyticsModel|",
+		"MATCH (e:AlertRule|AnalyticsModel|",
 		"|Variable {uid: $entity_id})",
 		"MATCH (e:DocumentationSection|Rationale {uid: $entity_id})",
 		"MATCH (e:AdvisoryGroup|CloudAction|Endpoint|EvidenceArtifact|Platform|Repository|Workload|WorkloadInstance {id: $entity_id})",

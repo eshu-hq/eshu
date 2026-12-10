@@ -509,6 +509,12 @@ func buildReducerServiceWithLSNReader(
 			DB: database,
 		},
 		ObservabilityAssetsProjector: obsassets.NewProjector(pgobs.NewStore(database), instruments),
+		// #12236: the same ObservabilityCoverageEdgeWriter instance also
+		// implements WriteObservabilityTopology, so the correlation
+		// handler materializes the Neo4j observability topology for every
+		// observability.* generation (the materialization domain's claim
+		// gate never opens for observability-only scopes).
+		ObservabilityTopologyWriter: graphWriters.observabilityCoverageEdge,
 		PackageWriter: correlation.PostgresPackageWriter{
 			DB: database,
 		},

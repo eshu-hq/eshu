@@ -899,8 +899,7 @@ internal/graph/batch.go:383:6: unreachable func: sortStringSet
 internal/graph/batch.go:78:6: unreachable func: BatchMergeEntities
 internal/graph/capture/allowlist.go:441:21: unreachable func: Allowlist.Validate
 internal/graph/edgetype/edgetype.go:12:19: unreachable func: EdgeType.String
-internal/graph/edgetype/edgetype.go:372:6: unreachable func: All
-internal/graph/edgetype/edgetype.go:379:6: unreachable func: IsRegistered
+internal/graph/edgetype/edgetype.go:377:6: unreachable func: All
 internal/graph/entity.go:117:6: unreachable func: MergeEntity
 internal/graph/entity.go:135:6: unreachable func: sortedExtraKeys
 internal/graph/entity.go:41:6: unreachable func: ValidateCypherLabel
@@ -2322,11 +2321,11 @@ internal/reducer/kubernetescorrelation/kubernetes_correlation.go:246:6: unreacha
 internal/reducer/kubernetescorrelation/kubernetes_workload_source_image_join.go:113:37: unreachable func: SourceImageDigestJoinIndex.ResolveDigest
 internal/reducer/kubernetescorrelation/kubernetes_workload_source_image_join.go:131:37: unreachable func: SourceImageDigestJoinIndex.Len
 internal/reducer/maintenance/backstop/runner.go:386:18: unreachable func: Runner.CursorSnapshot
-internal/reducer/materialized_edge_families.go:267:6: unreachable func: SharedProjectionEdgeWritePort
-internal/reducer/materialized_edge_families.go:286:6: unreachable func: DirectMaterializedEdgeFamilies
-internal/reducer/materialized_edge_families.go:304:6: unreachable func: DirectMaterializedEdgeWritePorts
-internal/reducer/materialized_edge_families.go:317:6: unreachable func: DirectMaterializedEdgeNodeOnlyWritePorts
-internal/reducer/materialized_edge_families.go:332:6: unreachable func: DirectMaterializedEdgeFamilyForPort
+internal/reducer/materialized_edge_families.go:275:6: unreachable func: SharedProjectionEdgeWritePort
+internal/reducer/materialized_edge_families.go:294:6: unreachable func: DirectMaterializedEdgeFamilies
+internal/reducer/materialized_edge_families.go:312:6: unreachable func: DirectMaterializedEdgeWritePorts
+internal/reducer/materialized_edge_families.go:325:6: unreachable func: DirectMaterializedEdgeNodeOnlyWritePorts
+internal/reducer/materialized_edge_families.go:340:6: unreachable func: DirectMaterializedEdgeFamilyForPort
 internal/reducer/materialized_edge_families.go:54:6: unreachable func: MaterializedEdgeFamilies
 internal/reducer/observability.go:16:6: unreachable func: ObservabilityContract
 internal/reducer/packages/correlation/provenance_root_compat_exports.go:22:6: unreachable func: PackageOwnershipPublishesRows
