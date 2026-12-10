@@ -491,11 +491,6 @@ func waitingPhaseDeferrals() []WaitingDeferral {
 		phase(s3grant.S3ExternalPrincipalGrantNodesNotReadyFailureClass, save),
 		phase(internetexposure.S3InternetExposureNodesNotReadyFailureClass, save),
 		phase(s3logsto.S3LogsToNodesNotReadyFailureClass, save),
-		{
-			FailureClass:  reducer.DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass,
-			WaitsForKind:  WaitingKindPhaseCommitted,
-			WakeSite:      WaitingWakeSiteInTx,
-			ProvidingSave: "producer phase-commit upsert (graph_projection_phase_state)",
-		},
+		phase(reducer.DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass, save),
 	}
 }

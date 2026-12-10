@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/clock"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
@@ -54,8 +55,18 @@ type Handler struct {
 	WorkflowLookup  WorkflowImageLookup
 	EvidenceReader  GraphEvidenceReader
 	ReadinessLookup gpphase.ReadinessLookup
-	Tracer          trace.Tracer
-	Instruments     *telemetry.Instruments
+	// Clock measures stage durations for structured completion logs. Nil falls
+	// back to clock.System() so replay and tests can inject a deterministic clock.
+	Clock       clock.Clock
+	Tracer      trace.Tracer
+	Instruments *telemetry.Instruments
+}
+
+func (h Handler) now() time.Time {
+	if h.Clock != nil {
+		return h.Clock.Now()
+	}
+	return clock.System().Now()
 }
 
 // Handle correlates one AWS scope generation's ECR repositories and Lambda
@@ -66,7 +77,7 @@ func (h Handler) Handle(
 	ctx context.Context,
 	intent reducercontract.Intent,
 ) (reducercontract.Result, error) {
-	totalStart := time.Now()
+	totalStart := h.now()
 	if intent.Domain != reducercontract.DomainCloudResourceOwnershipCorrelation {
 		return reducercontract.Result{}, fmt.Errorf(
 			"cloud resource ownership handler does not accept domain %q",
@@ -99,7 +110,7 @@ func (h Handler) Handle(
 		}
 	}
 
-	loadStart := time.Now()
+	loadStart := h.now()
 	envelopes, err := factload.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
@@ -110,7 +121,7 @@ func (h Handler) Handle(
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load facts for cloud resource ownership correlation: %w", err)
 	}
-	loadDuration := time.Since(loadStart)
+	loadDuration := h.now().Sub(loadStart)
 
 	targets, quarantined, err := ExtractTargetResources(envelopes)
 	if err != nil {
@@ -121,58 +132,25 @@ func (h Handler) Handle(
 		intent.ScopeID, intent.GenerationID, quarantined,
 	)
 
-	var (
-		decisions         []Decision
-		edgeRows          []map[string]any
-		workflowTruncated bool
-	)
-	correlateStart := time.Now()
-	if len(targets) > 0 {
-		evidenceReq, registryHosts := BuildGraphEvidenceRequest(targets)
-
-		var workflowRecords []pgownership.WorkflowImageRecord
-		if h.WorkflowLookup != nil && len(registryHosts) > 0 {
-			workflowRecords, workflowTruncated, err = h.WorkflowLookup.ListActiveWorkflowImageEvidence(ctx, registryHosts)
-			if err != nil {
-				return reducercontract.Result{}, fmt.Errorf("load workflow image evidence: %w", err)
-			}
-			if workflowTruncated {
-				slog.WarnContext(
-					ctx, "cloud resource ownership workflow image lookup truncated at safety cap",
-					log.ScopeID(intent.ScopeID),
-					log.GenerationID(intent.GenerationID),
-					slog.Int("loaded_rows", len(workflowRecords)),
-				)
-			}
-		}
-
-		var evidence GraphEvidenceSnapshot
-		if h.EvidenceReader != nil {
-			evidence, err = h.EvidenceReader.LoadEvidence(ctx, evidenceReq)
-			if err != nil {
-				return reducercontract.Result{}, fmt.Errorf("load graph evidence for cloud resource ownership: %w", err)
-			}
-		}
-
-		decisions = Correlate(targets, workflowRecords, evidence)
-		for _, d := range decisions {
-			edgeRows = append(edgeRows, d.EdgeRows()...)
-		}
+	correlateStart := h.now()
+	decisions, edgeRows, workflowTruncated, err := h.correlateTargets(ctx, intent, targets)
+	if err != nil {
+		return reducercontract.Result{}, err
 	}
-	correlateDuration := time.Since(correlateStart)
+	correlateDuration := h.now().Sub(correlateStart)
 
 	// Retract runs unconditionally on every intent (even when 0 targets remain)
 	// so prior-generation DERIVED_OWNED_BY edges never survive resource removal.
-	retractStart := time.Now()
+	retractStart := h.now()
 	deletedCount, err := h.EdgeWriter.RetractDerivedOwnershipEdges(
 		ctx, []string{intent.ScopeID}, intent.GenerationID, EvidenceSource,
 	)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("retract derived ownership edges: %w", err)
 	}
-	retractDuration := time.Since(retractStart)
+	retractDuration := h.now().Sub(retractStart)
 
-	writeStart := time.Now()
+	writeStart := h.now()
 	admittedEdges := 0
 	endpointMissing := 0
 	if len(edgeRows) > 0 {
@@ -183,7 +161,7 @@ func (h Handler) Handle(
 			return reducercontract.Result{}, fmt.Errorf("write derived ownership edges: %w", err)
 		}
 	}
-	writeDuration := time.Since(writeStart)
+	writeDuration := h.now().Sub(writeStart)
 
 	tally := tallyDecisions(decisions)
 	h.recordMetrics(ctx, decisions, admittedEdges, endpointMissing, deletedCount)
@@ -207,7 +185,7 @@ func (h Handler) Handle(
 		slog.Float64("correlate_duration_seconds", correlateDuration.Seconds()),
 		slog.Float64("retract_duration_seconds", retractDuration.Seconds()),
 		slog.Float64("graph_write_duration_seconds", writeDuration.Seconds()),
-		slog.Float64("total_duration_seconds", time.Since(totalStart).Seconds()),
+		slog.Float64("total_duration_seconds", h.now().Sub(totalStart).Seconds()),
 	)
 
 	return reducercontract.Result{
@@ -228,6 +206,52 @@ func (h Handler) Handle(
 		CanonicalWrites: admittedEdges,
 		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
+}
+
+func (h Handler) correlateTargets(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	targets []TargetResource,
+) ([]Decision, []map[string]any, bool, error) {
+	if len(targets) == 0 {
+		return nil, nil, false, nil
+	}
+	evidenceReq, registryHosts := BuildGraphEvidenceRequest(targets)
+
+	var (
+		workflowRecords   []pgownership.WorkflowImageRecord
+		workflowTruncated bool
+		err               error
+	)
+	if h.WorkflowLookup != nil && len(registryHosts) > 0 {
+		workflowRecords, workflowTruncated, err = h.WorkflowLookup.ListActiveWorkflowImageEvidence(ctx, registryHosts)
+		if err != nil {
+			return nil, nil, false, fmt.Errorf("load workflow image evidence: %w", err)
+		}
+		if workflowTruncated {
+			slog.WarnContext(
+				ctx, "cloud resource ownership workflow image lookup truncated at safety cap",
+				log.ScopeID(intent.ScopeID),
+				log.GenerationID(intent.GenerationID),
+				slog.Int("loaded_rows", len(workflowRecords)),
+			)
+		}
+	}
+
+	var evidence GraphEvidenceSnapshot
+	if h.EvidenceReader != nil {
+		evidence, err = h.EvidenceReader.LoadEvidence(ctx, evidenceReq)
+		if err != nil {
+			return nil, nil, false, fmt.Errorf("load graph evidence for cloud resource ownership: %w", err)
+		}
+	}
+
+	decisions := Correlate(targets, workflowRecords, evidence)
+	var edgeRows []map[string]any
+	for _, d := range decisions {
+		edgeRows = append(edgeRows, d.EdgeRows()...)
+	}
+	return decisions, edgeRows, workflowTruncated, nil
 }
 
 func (h Handler) sourceNodesReady(intent reducercontract.Intent) bool {
@@ -261,6 +285,8 @@ func tallyDecisions(decisions []Decision) decisionTally {
 			t.unresolved++
 		case OutcomeRejectedNegative:
 			t.rejectedNegative++
+		case OutcomeEvaluated, OutcomeEndpointMissing, OutcomeRetracted:
+			// Pipeline-level outcomes are recorded directly by Handle, not per-decision.
 		}
 	}
 	return t
@@ -305,6 +331,8 @@ func (h Handler) recordMetrics(
 			add(d.Resource.ResourceType, OutcomeUnresolved, "none", 1)
 		case OutcomeRejectedNegative:
 			add(d.Resource.ResourceType, OutcomeRejectedNegative, "none", 1)
+		case OutcomeEvaluated, OutcomeEndpointMissing, OutcomeRetracted:
+			// Pipeline-level outcomes are emitted outside the per-decision loop.
 		}
 	}
 	if endpointMissing > 0 {

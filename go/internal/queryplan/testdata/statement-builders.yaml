@@ -415,6 +415,16 @@ builders:
             - template: MATCH (source:CloudResource)-[rel]->() WHERE source.uid IN $source_uids AND rel.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source DELETE rel
           source_sha256: 89718336ca9479364f701cc8f6884f28c5932e7130f18d72a51c59097de0224f
           exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); retract path is pinned by leaf unit tests, not the corpus replay
+    - file: internal/storage/cypher/cloud/ownership/edge_writer.go
+      builders:
+        - symbol: (*EdgeWriter).RetractDerivedOwnershipEdges
+          count: 2
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - template: MATCH (:CloudResource)-[rel:DERIVED_OWNED_BY]->(:Repository) WHERE rel.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source DELETE rel
+            - template: MATCH (:OciRegistryRepository)-[rel:DERIVED_OWNED_BY]->(:Repository) WHERE rel.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source DELETE rel
+          source_sha256: 6091bbdf8174626a6fbbb086346a94a89db70b6fb37c436c6c7aa611de46f754
+          exempt: B-7 differential captures predate the cloud_resource_ownership_correlation domain (#12462), so zero executions of this retract builder exist in the corpus captures; retract path is pinned by leaf unit tests in edge_writer_test.go and live Neo4j verification
     - file: internal/storage/cypher/cloud/resource/edge_writer.go
       builders:
         - symbol: (*CloudResourceEdgeWriter).RetractCloudResourceEdges

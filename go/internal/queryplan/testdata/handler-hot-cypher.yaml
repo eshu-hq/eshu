@@ -614,9 +614,9 @@ entries:
     domain: impact
     backend: nornicdb_neo4j
     query_kind: cypher
-    source: {file: go/internal/query/impact/resource_investigation_reads.go, symbol: ResourceInvestigationRepoPathsCypher, source_sha256: 4f8a763b17d0c18882f9a76decdbdf6188c49151a8f5199f5f65d2715e140cc6}
+    source: {file: go/internal/query/impact/resource_investigation_reads.go, symbol: ResourceInvestigationRepoPathsCypher, source_sha256: 7d1c99300174d5ba731e330ec2c9d360a000835700f76d8c3cd28a4b0e1649a8}
     query_fragment: 'MATCH path = %s'
-    cypher_sha256: 12d0caef0dbd9090d21f9d5134ef187cb4951f5feb0d40a4b9345962412ce6f4
+    cypher_sha256: 6f03a7ebc2970c573d3a8a662a0caa65a2509933922df58aff79e30862a64b25
     required_anchors: [{label: CloudResource, property: uid}]
     required_schema: [cloud_resource_uid_unique]
     required_limits: [$limit]
