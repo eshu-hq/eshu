@@ -223,18 +223,29 @@ func TestValidateSchemaVersion(t *testing.T) {
 func TestSchemaVersionIncludesCloudSecurityFinding(t *testing.T) {
 	t.Parallel()
 
+	wantKinds := []string{
+		cloud.SecurityFindingFactKind,
+		cloud.ResourceVulnerabilityPostureFactKind,
+		cloud.TrustedAdvisorCheckFactKind,
+		cloud.TrustedAdvisorResourceFactKind,
+	}
 	kinds := cloud.SecurityFindingFactKinds()
-	if len(kinds) != 1 || kinds[0] != cloud.SecurityFindingFactKind {
-		t.Fatalf("SecurityFindingFactKinds() = %v, want [%s]", kinds, cloud.SecurityFindingFactKind)
+	if len(kinds) != len(wantKinds) {
+		t.Fatalf("SecurityFindingFactKinds() = %v, want %v", kinds, wantKinds)
 	}
-	ver, ok := SchemaVersion(cloud.SecurityFindingFactKind)
-	if !ok || ver != "1.0.0" {
-		t.Fatalf("SchemaVersion(%q) = (%q, %v), want (\"1.0.0\", true)", cloud.SecurityFindingFactKind, ver, ok)
-	}
-	if err := ValidateSchemaVersion(cloud.SecurityFindingFactKind, "1.0.0"); err != nil {
-		t.Fatalf("ValidateSchemaVersion(cloud_security_finding, 1.0.0) error = %v", err)
-	}
-	if err := ValidateSchemaVersion(cloud.SecurityFindingFactKind, "2.0.0"); err == nil {
-		t.Fatal("ValidateSchemaVersion(cloud_security_finding, 2.0.0) error = nil, want unsupported")
+	for i, want := range wantKinds {
+		if kinds[i] != want {
+			t.Fatalf("SecurityFindingFactKinds()[%d] = %q, want %q", i, kinds[i], want)
+		}
+		ver, ok := SchemaVersion(want)
+		if !ok || ver != "1.0.0" {
+			t.Fatalf("SchemaVersion(%q) = (%q, %v), want (\"1.0.0\", true)", want, ver, ok)
+		}
+		if err := ValidateSchemaVersion(want, "1.0.0"); err != nil {
+			t.Fatalf("ValidateSchemaVersion(%s, 1.0.0) error = %v", want, err)
+		}
+		if err := ValidateSchemaVersion(want, "2.0.0"); err == nil {
+			t.Fatalf("ValidateSchemaVersion(%s, 2.0.0) error = nil, want unsupported", want)
+		}
 	}
 }

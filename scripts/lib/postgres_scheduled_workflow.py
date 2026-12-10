@@ -96,6 +96,7 @@ JOB_STEPS = {
         "Create fresh kubernetes_objects database", "Run kubernetes_objects proofs",
         "Create fresh observability_assets database", "Run observability_assets proofs",
         "Create fresh pagerduty_entities database", "Run pagerduty_entities proofs",
+        "Create fresh cloud_posture database", "Run cloud_posture proofs",
         "Upload bulk proof streams",
     ),
     "scheduled-storage": (
@@ -404,6 +405,7 @@ GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
     "kubernetes_objects": (("ESHU_KUBERNETES_LIVE_OBJECTS_STORE_PROOF_DISPOSABLE", "'1'"),),
     "observability_assets": (("ESHU_OBSERVABILITY_ASSETS_STORE_PROOF_DISPOSABLE", "'1'"),),
     "pagerduty_entities": (("ESHU_PAGERDUTY_ENTITIES_STORE_PROOF_DISPOSABLE", "'1'"),),
+    "cloud_posture": (("ESHU_CLOUD_POSTURE_STORE_PROOF_DISPOSABLE", "'1'"),),
     "crossplane": (("ESHU_CROSSPLANE_REDRIVE_PROOF_DISPOSABLE", "'1'"),),
     "claim": (
         ("ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DISPOSABLE", "'1'"),

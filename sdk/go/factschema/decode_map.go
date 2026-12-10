@@ -282,12 +282,14 @@ func assignField(field reflect.Value, raw any) error {
 			return nil
 		case reflect.Map:
 			if field.Type().Elem() == reflect.TypeOf(map[string]string{}) {
-				m, ok := anyToStringMap(raw)
-				if !ok {
-					return jsonRoundTripValue(field, raw)
+				if m, ok := anyToStringMap(raw); ok {
+					field.Set(reflect.ValueOf(&m))
+					return nil
 				}
-				field.Set(reflect.ValueOf(&m))
-				return nil
+				if err := rejectInvalidStringMap(raw); err != nil {
+					return err
+				}
+				return jsonRoundTripValue(field, raw)
 			}
 			return jsonRoundTripValue(field, raw)
 		case reflect.Struct:
@@ -376,6 +378,9 @@ func assignField(field reflect.Value, raw any) error {
 			if m, ok := anyToStringMap(raw); ok {
 				field.Set(reflect.ValueOf(m))
 				return nil
+			}
+			if err := rejectInvalidStringMap(raw); err != nil {
+				return err
 			}
 		}
 		// A map[string]int32 field (for example cloudflarev1.WAFRuleset.ActionCounts)

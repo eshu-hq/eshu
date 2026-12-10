@@ -68,10 +68,11 @@ families:
         projection_hook: cloud_security_finding_materialization
         admission_hook: facts.ValidateSchemaVersion
         read_surface: "GET /api/v0/security/findings"
+        read_surface_overrides: {cloud_resource_vulnerability_posture: "none", cloud_trusted_advisor_check: "none", cloud_trusted_advisor_resource: "none"}
         truth_profile: provider_gated
         provider_key_independent: false
-        payload_schema_overrides: {cloud_security_finding: sdk/go/factschema/schema/cloud_security_finding.v1.schema.json}
-        kinds: [cloud_security_finding]
+        payload_schema_overrides: {cloud_resource_vulnerability_posture: sdk/go/factschema/schema/cloud_resource_vulnerability_posture.v1.schema.json, cloud_security_finding: sdk/go/factschema/schema/cloud_security_finding.v1.schema.json, cloud_trusted_advisor_check: sdk/go/factschema/schema/cloud_trusted_advisor_check.v1.schema.json, cloud_trusted_advisor_resource: sdk/go/factschema/schema/cloud_trusted_advisor_resource.v1.schema.json}
+        kinds: [cloud_resource_vulnerability_posture, cloud_security_finding, cloud_trusted_advisor_check, cloud_trusted_advisor_resource]
     cloudflare:
         lifecycle_owner: go/internal/facts
         schema_version: 1.0.0

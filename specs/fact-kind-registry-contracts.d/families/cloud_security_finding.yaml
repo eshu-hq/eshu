@@ -10,13 +10,19 @@ admission_hook: facts.ValidateSchemaVersion
 read_surface: GET /api/v0/security/findings
 truth_profile: provider_gated
 provider_key_independent: false
-declaration: go/internal/facts/cloud/security_finding.go:50
+declaration: go/internal/facts/cloud/security_finding.go:77
 kinds:
+    - cloud_resource_vulnerability_posture
     - cloud_security_finding
+    - cloud_trusted_advisor_check
+    - cloud_trusted_advisor_resource
 producers:
     - id: collector-aws-cloud
       repository: eshu-hq/eshu-collector-aws-cloud
       path: .
       authority_mode: core_issued_grant
       kinds:
+        - cloud_resource_vulnerability_posture
         - cloud_security_finding
+        - cloud_trusted_advisor_check
+        - cloud_trusted_advisor_resource

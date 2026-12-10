@@ -1,0 +1,26 @@
+{
+  "provider": "aws",
+  "account_id": "123456789012",
+  "check_id": "check-s3-public-access",
+  "dedup_key": "aws:123456789012:ta_check:check-s3-public-access",
+  "name": "Amazon S3 Bucket Permissions",
+  "status": "ERROR",
+  "source": "ta_check",
+  "error_count": 2,
+  "warning_count": 1,
+  "ok_count": 14,
+  "suppressed_count": 0,
+  "collector_instance_id": "aws-cloud-prod-1",
+  "region": "us-east-1",
+  "recommendation_arn": "arn:aws:trustedadvisor::123456789012:recommendation/rec-001",
+  "aws_service": "s3",
+  "category": "security",
+  "pillars": [
+    "security",
+    "operational_excellence"
+  ],
+  "description": "Checks S3 buckets for open access permissions.",
+  "recommended_action": "Enable S3 Block Public Access on flagged buckets.",
+  "last_updated_at": "2026-12-10T10:00:00Z",
+  "console_url": "https://console.aws.amazon.com/trustedadvisor/home"
+}

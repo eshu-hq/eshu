@@ -251,6 +251,9 @@ func run() error {
 		// (Contract System v1 Wave 4e, #4566/#4582).
 		{name: "security_alert.repository_alert.v1.schema.json", generate: schemagen.SecurityAlertRepositoryAlertSchema},
 		{name: "cloud_security_finding.v1.schema.json", generate: schemagen.CloudSecurityFindingSchema},
+		{name: "cloud_resource_vulnerability_posture.v1.schema.json", generate: schemagen.CloudResourceVulnerabilityPostureSchema},
+		{name: "cloud_trusted_advisor_check.v1.schema.json", generate: schemagen.CloudTrustedAdvisorCheckSchema},
+		{name: "cloud_trusted_advisor_resource.v1.schema.json", generate: schemagen.CloudTrustedAdvisorResourceSchema},
 		// The reducer_derived family contains reducer-owned durable findings.
 		// These kinds are written by reducer domains after source evidence has
 		// been admitted, so their schemas describe read-model payloads rather

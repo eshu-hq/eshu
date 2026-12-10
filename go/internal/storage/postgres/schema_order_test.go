@@ -300,6 +300,12 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migrations 480-481 (#12237) concurrently add fleet browse read indexes on incidents_current.
 	"incidents_current_fleet_created_browse_idx",
 	"incidents_current_provider_status_created_idx",
+	// Migration 482 (#12454) adds cloud_vulnerability_posture_current,
+	// cloud_vulnerability_snapshots, cloud_vulnerability_findings,
+	// cloud_trusted_advisor_checks_current,
+	// cloud_trusted_advisor_resources_current, and
+	// cloud_account_metadata_current read models.
+	"cloud_vulnerability_posture_read_models",
 }
 
 var orderedBootstrapDefinitionNames = append(

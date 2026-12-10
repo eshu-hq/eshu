@@ -45,12 +45,23 @@ func TestLiveFamiliesIncludesCloudSecurityFinding(t *testing.T) {
 	if found == nil {
 		t.Fatal("liveFamilies() missing cloud_security_finding family")
 	}
-	kinds := found.kinds()
-	if len(kinds) != 1 || kinds[0] != "cloud_security_finding" {
-		t.Fatalf("cloud_security_finding kinds = %v, want [cloud_security_finding]", kinds)
+	want := []string{
+		"cloud_security_finding",
+		"cloud_resource_vulnerability_posture",
+		"cloud_trusted_advisor_check",
+		"cloud_trusted_advisor_resource",
 	}
-	ver, ok := found.version(kinds[0])
-	if !ok || ver != "1.0.0" {
-		t.Fatalf("schemaVersion(%q) = (%q, %v), want (\"1.0.0\", true)", kinds[0], ver, ok)
+	kinds := found.kinds()
+	if len(kinds) != len(want) {
+		t.Fatalf("cloud_security_finding kinds = %v, want %v", kinds, want)
+	}
+	for i, kind := range want {
+		if kinds[i] != kind {
+			t.Fatalf("cloud_security_finding kinds[%d] = %q, want %q (all=%v)", i, kinds[i], kind, kinds)
+		}
+		ver, ok := found.version(kind)
+		if !ok || ver != "1.0.0" {
+			t.Fatalf("schemaVersion(%q) = (%q, %v), want (\"1.0.0\", true)", kind, ver, ok)
+		}
 	}
 }

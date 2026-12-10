@@ -53,6 +53,32 @@ func anyToStringMap(raw any) (map[string]string, bool) {
 	}
 }
 
+// rejectInvalidStringMap fails closed when raw is a map[string]any carrying a
+// non-string value (including explicit JSON null), preventing callers from
+// falling back to jsonRoundTripValue and silently coercing null into "".
+func rejectInvalidStringMap(raw any) error {
+	m, ok := raw.(map[string]any)
+	if !ok {
+		return nil
+	}
+	var badKey string
+	var badVal any
+	found := false
+	for key, value := range m {
+		if _, isStr := value.(string); !isStr {
+			if !found || key < badKey {
+				badKey = key
+				badVal = value
+				found = true
+			}
+		}
+	}
+	if found {
+		return fmt.Errorf("key %q: want string, got %T", badKey, badVal)
+	}
+	return nil
+}
+
 // anyToInt32Map coerces a JSONB-native map[string]any of integral numeric
 // values (or an already-typed map[string]int32) into map[string]int32. Every
 // map[string]any value is decoded through jsonNumberToInt32 so explicit null,

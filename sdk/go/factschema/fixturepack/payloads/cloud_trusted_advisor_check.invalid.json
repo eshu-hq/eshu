@@ -1,0 +1,12 @@
+{
+  "provider": "aws",
+  "account_id": "123456789012",
+  "check_id": "check-s3-public-access",
+  "name": "Amazon S3 Bucket Permissions",
+  "status": "ERROR",
+  "source": "ta_check",
+  "error_count": 2,
+  "warning_count": 1,
+  "ok_count": 14,
+  "suppressed_count": 0
+}

@@ -82,8 +82,17 @@ func validateCloudSecurityFinding(f securityfindingv1.CloudSecurityFinding) erro
 			return invalidSecurityFindingFieldError("severity_score", fmt.Errorf("must be between 0 and 100, got %v", score))
 		}
 	}
+	if f.EPSSScore != nil {
+		score := *f.EPSSScore
+		if math.IsNaN(score) || math.IsInf(score, 0) || score < 0 || score > 1 {
+			return invalidSecurityFindingFieldError("epss_score", fmt.Errorf("must be between 0 and 1, got %v", score))
+		}
+	}
 	if f.EventCount != nil && *f.EventCount < 0 {
 		return invalidSecurityFindingFieldError("event_count", fmt.Errorf("must be non-negative, got %d", *f.EventCount))
+	}
+	if f.ArchivedCount != nil && *f.ArchivedCount < 0 {
+		return invalidSecurityFindingFieldError("archived_count", fmt.Errorf("must be non-negative, got %d", *f.ArchivedCount))
 	}
 	if err := validateOptionalRFC3339("first_seen_at", f.FirstSeenAt); err != nil {
 		return err
@@ -115,7 +124,6 @@ func invalidSecurityFindingFieldError(field string, err error) *DecodeError {
 	return &DecodeError{
 		FactKind:       FactKindCloudSecurityFinding,
 		Classification: ClassificationInputInvalid,
-		Field:          field,
 		Err:            fmt.Errorf("field %q: %w", field, err),
 	}
 }

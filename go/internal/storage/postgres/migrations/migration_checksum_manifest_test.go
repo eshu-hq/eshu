@@ -808,6 +808,10 @@ var migrationShippedChecksums = map[string]string{
 	// #12237: concurrent fleet browse read indexes on incidents_current for GET /api/v0/incidents.
 	"480_incidents_current_fleet_created_browse_idx.sql":    "6612f799eaabb789d70c74863617a85f2c6697bb0b3559c6b6c10691673e4f0f",
 	"481_incidents_current_provider_status_created_idx.sql": "d356aaf4700235d32f8d6bdd32be4a8ef14a7b2bc8c1bd6499df747c08431c68",
+	// #12454: cloud vulnerability posture, immutable daily snapshots, current
+	// vulnerability findings, Trusted Advisor checks/resources, and AWS
+	// Organizations account metadata read models.
+	"482_cloud_vulnerability_posture_read_models.sql": "674eaee928844c91201ab26b65fd42c7098979da8eaa888749fb2a467bd5a738",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

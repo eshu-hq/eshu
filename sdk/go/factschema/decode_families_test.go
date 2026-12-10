@@ -608,6 +608,15 @@ func decodeEnvelopeByKind(t *testing.T, env Envelope) error {
 	case FactKindCloudSecurityFinding:
 		_, err := DecodeCloudSecurityFinding(env)
 		return err
+	case FactKindCloudResourceVulnerabilityPosture:
+		_, err := DecodeCloudResourceVulnerabilityPosture(env)
+		return err
+	case FactKindCloudTrustedAdvisorCheck:
+		_, err := DecodeCloudTrustedAdvisorCheck(env)
+		return err
+	case FactKindCloudTrustedAdvisorResource:
+		_, err := DecodeCloudTrustedAdvisorResource(env)
+		return err
 	case FactKindReducerSupplyChainImpactFinding:
 		_, err := DecodeReducerSupplyChainImpactFinding(env)
 		return err
@@ -950,6 +959,9 @@ var allDecodedKinds = []string{
 	FactKindWorkItemMetadataWarning,
 	FactKindSecurityAlertRepositoryAlert,
 	FactKindCloudSecurityFinding,
+	FactKindCloudResourceVulnerabilityPosture,
+	FactKindCloudTrustedAdvisorCheck,
+	FactKindCloudTrustedAdvisorResource,
 	FactKindReducerSupplyChainImpactFinding,
 	FactKindReducerAWSCloudRuntimeDriftFinding,
 	FactKindReducerMultiCloudRuntimeDriftFinding,
@@ -1108,6 +1120,9 @@ func TestDecodeEachKind_PresentButEmptyRequiredFieldDecodes(t *testing.T) {
 func isStrictNonEmptyRequiredKind(factKind string) bool {
 	switch factKind {
 	case FactKindCloudSecurityFinding,
+		FactKindCloudResourceVulnerabilityPosture,
+		FactKindCloudTrustedAdvisorCheck,
+		FactKindCloudTrustedAdvisorResource,
 		FactKindObservabilityContactPoint,
 		FactKindObservabilityActiveAlert,
 		FactKindObservabilityServiceGraphEdge,
@@ -1438,6 +1453,12 @@ func TestDecodeEachKind_UnsupportedMajorDeadLetters(t *testing.T) {
 				_, err = DecodeSecurityAlertRepositoryAlert(env)
 			case FactKindCloudSecurityFinding:
 				_, err = DecodeCloudSecurityFinding(env)
+			case FactKindCloudResourceVulnerabilityPosture:
+				_, err = DecodeCloudResourceVulnerabilityPosture(env)
+			case FactKindCloudTrustedAdvisorCheck:
+				_, err = DecodeCloudTrustedAdvisorCheck(env)
+			case FactKindCloudTrustedAdvisorResource:
+				_, err = DecodeCloudTrustedAdvisorResource(env)
 			case FactKindReducerSupplyChainImpactFinding:
 				_, err = DecodeReducerSupplyChainImpactFinding(env)
 			case FactKindReducerAWSCloudRuntimeDriftFinding:
