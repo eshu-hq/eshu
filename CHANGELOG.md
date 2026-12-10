@@ -9,6 +9,16 @@ recent shipped work grouped by feature area.
 
 ## Unreleased
 
+### coreserve re-pin to 889343da8b62 for v0.9.16
+
+- **Parent re-pin to main commit `889343da8b62` with unchanged exported
+  surface** ([#12438](https://github.com/eshu-hq/eshu/issues/12438),
+  [#12445](https://github.com/eshu-hq/eshu/issues/12445)). Carries the
+  owner-stamp liveness summary (`#12438`) and the supply-chain
+  index-anchored reads with migrations 476-477 (`#12445`) into
+  `go/coreserve/v0.9.16` for eshu-api; zero new exported names, zero new
+  third-party deps, migration ledger `500 -> 502` (`476`–`477`).
+
 ### Directory gate repair for `go/cmd/reducer`
 
 - **Restore dropped `Dirgate-Growth: cmd/reducer +1 #11942` trailer from `#12252`**

@@ -371,6 +371,33 @@ indirect `github.com/eshu-hq/eshu-sdk/factschema` bumped to `v0.1.0-rc.21`, and
 - **`go/apilib` stays `v0.5.0`:** newest published tag is still `v0.5.0` (main
   carries untagged apilib changes since `v0.5.0`: #12272, #12278, #12328, #12349).
 
+## v0.9.16 (tag pending)
+
+Parent re-pin from `a785f747707b` to main commit `889343da8b62`
+(`v0.0.0-20261210061208-889343da8b62`), keeping the exact 195 exported names
+(zero new exported names or signature changes), `go/apilib v0.5.0`, unchanged
+admin/reader grant manifests (`repository_retirements` stays at 108 rows),
+and 0 new third-party modules:
+
+- **Cloud summary liveness from owner stamps (#12438, #12443):**
+  `count_cloud_resources` non-origin shapes prove liveness by joining
+  CloudResource winning-row scope/generation stamps to the scope's active
+  generation instead of joining `fact_records` per row, after the reducer's
+  stamp backfill writes the completion marker (periodic 5-minute repair for
+  post-marker unstamped rows). Management-origin determination still reads
+  kind-filtered identity/tfstate facts (#12444). Accuracy is pinned by the
+  live differential and the scaled-budget guard at production owner
+  cardinality; deployed latency vs the 300 ms bar is measured post-deploy
+  in #12415 check 6 (#12448 covers a miss).
+- **Supply-chain index-anchored reads (#12445, #12447):** anchors
+  runtime_context outside-closure reads on new partial indexes (migrations
+  `476`–`477`) and removes the per-scope readiness loops.
+- **Migration ledger (`500 -> 502` rows, +2 over `v0.9.15`):** embeds
+  migrations `476`–`477` in exact lockstep with `main` (`889343da8b62`). A
+  database behind `889343da8b62` probes `AdminMutationSchemaIncompatible`, so
+  core must migrate before or alongside booting `v0.9.16`.
+- **`go/apilib` stays `v0.5.0`:** newest published tag is still `v0.5.0`.
+
 ## Versioning
 
 The parent pin follows the migration ledger of the database the consumer
@@ -383,26 +410,26 @@ applied would fail the consumer's boot probe.
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
-1. This module's parent require pins main commit `a785f747707b`
-   (`v0.0.0-20261210013224-a785f747707b`), supplying all exported mounts,
+1. This module's parent require pins main commit `889343da8b62`
+   (`v0.0.0-20261210061208-889343da8b62`), supplying all exported mounts,
    builders, readers, `ScopedTokenDeps.HTTPClient`, nil-keyring startup
    (#12273), strict JSON (#12278), DNS/cloud/IaC (#12224, #12269, #12331,
    #12261, #12313–#12315, #12363, #12225), Phase 2 (#12354–#12391),
    deployed-infra trace (#12222), Cloudflare (#12303), toxic-combo/blast-radius
    (#12306), security findings (#12405), live Kubernetes (#12232), DevSecOps
-   (#12415–#12420, #12427–#12429, #12441, #12442), observability/PagerDuty/incident
-   read models (#12235, #12440), and 500 migration ledger rows (+2 over
-   `v0.9.14`: `474`–`475`), so it builds in a plain checkout with no workspace
-   file. A database behind `a785f747707b` probes
-   `AdminMutationSchemaIncompatible`. Re-pins carry newly added internal
-   packages or runtime fixes (`v0.9.3` through `v0.9.15`). Because the parent
+   (#12415–#12420, #12427–#12429, #12438, #12441–#12443, #12445, #12447),
+   observability/PagerDuty/incident read models (#12235, #12440), and 502
+   migration ledger rows (+2 over `v0.9.15`: `476`–`477`), so it builds in a
+   plain checkout with no workspace file. A database behind `889343da8b62`
+   probes `AdminMutationSchemaIncompatible`. Re-pins carry newly added
+   internal packages or runtime fixes (`v0.9.3` through `v0.9.16`). Because the parent
    resolves `go/apilib` via a `replace` that dependents never see, this module
    requires `github.com/eshu-hq/eshu/go/apilib v0.5.0` directly.
 2. NO parent `go/v*` tag is cut: it would be irreversible and was never
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.9.15`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.9.16`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    compare the pin's migration ledger with the ledger of the database
    the consumer boots against, and diff the pin against main over the
@@ -410,7 +437,7 @@ nor the PR):
    main migration alone is no reason to re-pin. A ledger mismatch with
    the consumer's database means a re-pin PR first, because a tag never
    moves. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.9.15`. Committed
+   `require github.com/eshu-hq/eshu/go/coreserve v0.9.16`. Committed
    `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification
