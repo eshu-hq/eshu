@@ -84,11 +84,15 @@ there is no runtime delta to measure.
 - `RepositoryAccessFilter` values must be derived from the request's
   `AuthContext`, never hand-built to widen access.
 - `ResolvedImpactAnchor.Pattern` and `AnchorValue` are one contract: bind
-  `AnchorValue()` to the id parameter `Pattern` names, never `ID`. A
-  CloudResource with a uid anchors on `{uid: ...}` and binds the uid, because
-  `CloudResource.id` has no index and `{id: ...}` let Neo4j seed a scoped
-  traversal from the granted Repository side (#12428). DNSRecord keeps its
-  uid pattern bound to `ID`; every other label keeps `{id: ...}`.
+  `AnchorValue()` to the id parameter `Pattern` names, never `ID`. Labels
+  keyed by a `uid` uniqueness constraint (`CloudResource`, `ContainerImage`,
+  `TerraformStateResource`, `TerraformResource`, `TerraformModule`,
+  `TerraformOutput`, `KubernetesWorkload`, `DataAsset`, `DNSRecord`) anchor
+  on `{uid: ...}` and bind the `uid` when present (#12428, #12461). `id`-keyed
+  labels (`Repository`, `Workload`, `WorkloadInstance`, `Platform`, `Endpoint`,
+  `CloudAction`, `EvidenceArtifact`) keep `{id: ...}`. `impactAnchorResolveUnion`
+  seeks only schema-indexed label properties (plus `Repository.name`) and bounds
+  each UNION branch before merging.
 
 ## Verification
 

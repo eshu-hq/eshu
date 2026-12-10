@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/host"
@@ -278,19 +279,18 @@ func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	checker := h.ownershipChecker(ownership.RouteTraceResourceToCode)
 
-	// Resolve the start node's label and canonical id from the caller identifier
-	// (id or name). The pinned NornicDB build matches zero rows for a
-	// `MATCH (n:A|B|C) WHERE n.id = $id` label-disjunction anchor (#5286), so the
-	// disjunction cannot seed the traversal directly.
-	// A scoped caller's anchor must be owned by its grant, or it renders
-	// exactly like an unknown anchor with no traversal (#5167); an empty grant
-	// resolves nothing and makes no graph call.
-	start, ambiguousDNS, err := reverse.ResolveTraceStartAnchor(
+	// Resolve the start node via bounded, indexed per-label candidate lookup
+	// (#12461). Scoped grants are applied before ambiguity detection; multiple
+	// visible matches fail fast with 409 Conflict without running traversal,
+	// and an unmatched or empty-grant selector returns fast empty 200 OK.
+	anchorStart := time.Now()
+	start, ambiguous, err := reverse.ResolveTraceStartAnchor(
 		r.Context(), h.Neo4j, checker, access, req.Start,
-		func() (*deployment.ResolvedImpactAnchor, error) {
-			return h.resolveAnchor(r.Context(), checker, access, "start_id", req.Start)
+		func(callCtx context.Context) ([]deployment.ResolvedImpactAnchor, error) {
+			return h.pathProbe().ResolveAnchorCandidates(callCtx, h.Neo4j, "start_id", req.Start)
 		},
 	)
+	anchorMS := observeResourceToCodeAnchor(r.Context(), time.Since(anchorStart), start, ambiguous, err)
 	if err != nil {
 		if tracing.WriteGraphReadError(w, r, err, "platform_impact.resource_to_code") {
 			return
@@ -298,8 +298,8 @@ func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceToCodeStartFailedMessage)
 		return
 	}
-	if len(ambiguousDNS) > 1 {
-		reverse.WriteTraceAmbiguousDNSError(w, r, ambiguousDNS)
+	if len(ambiguous) > 1 {
+		reverse.WriteTraceAmbiguousStartError(w, r, ambiguous)
 		return
 	}
 	startInfo := map[string]any{"id": req.Start}
@@ -308,7 +308,7 @@ func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 	if start != nil {
 		startInfo = map[string]any{"id": start.ID, "name": start.Name, "labels": start.Labels}
 		var handled bool
-		paths, truncated, handled = h.runTraceToCodePathQuery(w, r, checker, access, start, req.MaxDepth, limit)
+		paths, truncated, handled = h.runTraceToCodePathQuery(w, r, checker, access, start, req.MaxDepth, limit, anchorMS)
 		if handled {
 			return
 		}

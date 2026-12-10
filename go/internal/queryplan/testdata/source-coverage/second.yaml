@@ -5,7 +5,7 @@ source_coverage:
       - {symbol: "(*Handler).resolveServiceRepositories", count: 1, non_hot: {class: keyed_support, source_sha256: 429a07705d94887f1bcca8b83cae94b49ee63507dbd8afa4b1973e3ff6321459, key_bound: single_key, max_results: 51}}
   - file: impact/bounds.go
     calls:
-      - {symbol: "(*Handler).runTraceToCodePathQuery", count: 1, non_hot: {class: keyed_support, source_sha256: 1b3ec4117b7e04c0fe0c4dcfdd4378cfc23a474eddcb41bcde350539785243e9, key_bound: single_key, max_results: 201}}
+      - {symbol: "(*Handler).runTraceToCodePathQuery", count: 1, non_hot: {class: keyed_support, source_sha256: 6ff7a9123ffa3b25eea0694a469af4129008842242b36906cb70f84558f6c38b, key_bound: single_key, max_results: 201}}
   - file: impact/resource_investigation_selector.go
     calls:
       - {symbol: "runResourceInvestigationSelectorFanout", count: 1, source_sha256: 92bc66b6d5f47253a604cb592ae4747273716c0e8272363354a7804c9f20b024, entry_ids: [QP-RESOURCE-INVESTIGATION-SELECTOR]}
@@ -21,6 +21,9 @@ source_coverage:
   - file: impact/reverse/provenance.go
     calls:
       - {symbol: "LoadReverseProvenance", count: 2, non_hot: {class: keyed_support, source_sha256: 9856f3c86c4ddbe368a4bf74fb36ea19f162abeca1be7b6f9f6464f3866b43d3, key_bound: bounded_key_batch, max_keys: 200, max_results: 603}}
+  - file: impact/reverse/trace.go
+    calls:
+      - {symbol: "admittedContainerImageUIDs", count: 1, non_hot: {class: keyed_support, source_sha256: 51fd833548204c4ac5fb245a0876a833b4b8ec905da368748ea9930041e97040, key_bound: bounded_key_batch, max_keys: 32, max_results: 800}}
   - file: impact/trace_deployment_controllers.go
     calls:
       - symbol: "countWorkloadsDefinedByRepo"

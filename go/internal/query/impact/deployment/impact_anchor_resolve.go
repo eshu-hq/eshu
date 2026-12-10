@@ -17,10 +17,27 @@ import (
 // derived from impactAnchorLabelDisjunction. A `MATCH (n:A|B|C) WHERE n.id = $id`
 // disjunction anchor matches zero rows on the pinned NornicDB build, so callers
 // resolve a by-id node with a per-label inline-property anchor instead (#5286).
-// impactAnchorLabels appends DNSRecord for trace_resource_to_code / entity-map
-// anchor resolution while leaving ImpactAnchorLabelDisjunction unchanged so
-// NornicDB infra/relationships statements stay byte-identical (#12222).
-var impactAnchorLabels = append(strings.Split(impactAnchorLabelDisjunction, "|"), "DNSRecord")
+// impactAnchorLabels appends ContainerImage and DNSRecord for
+// trace_resource_to_code / entity-map anchor resolution while leaving
+// ImpactAnchorLabelDisjunction unchanged so NornicDB infra/relationships
+// statements stay byte-identical (#12222, #12461).
+var impactAnchorLabels = append(strings.Split(impactAnchorLabelDisjunction, "|"), "ContainerImage", "DNSRecord")
+
+// uidAnchoredImpactLabels lists anchor labels whose canonical graph identity is
+// a <label>_uid_unique constraint rather than an indexed id property. Anchoring
+// traversals on `{uid: $id}` gives Neo4j a NodeUniqueIndexSeek instead of a
+// label scan (#12428, #12461).
+var uidAnchoredImpactLabels = map[string]struct{}{
+	"CloudResource":          {},
+	"ContainerImage":         {},
+	"DataAsset":              {},
+	"DNSRecord":              {},
+	"KubernetesWorkload":     {},
+	"TerraformModule":        {},
+	"TerraformOutput":        {},
+	"TerraformResource":      {},
+	"TerraformStateResource": {},
+}
 
 // ResolvedImpactAnchor is a by-id node resolved to its canonical label.
 //
@@ -45,46 +62,48 @@ type ResolvedImpactAnchor struct {
 // single-clause traversal. Callers bind AnchorValue to idParam; the two stay
 // in lockstep so the pattern property and the bound value cannot drift.
 //
-// A CloudResource that carries a uid anchors on uid (#12428): uid has the
-// cloud_resource_uid_unique constraint while CloudResource.id has no index, so
-// `{id: $id}` is a label scan plus filter whose 5% default selectivity let
-// Neo4j seed a scoped traversal from the granted Repository side instead (93M
-// db hits versus 46k for the uid seek on a seeded 30k-resource graph). Every
-// CloudResource writer sets id = uid, and uid is unique, so the uid anchor
-// binds exactly the resolved node. A CloudResource with no uid keeps the id
-// anchor.
+// Labels backed by a uid uniqueness constraint (CloudResource, ContainerImage,
+// TerraformStateResource, TerraformResource, TerraformModule, TerraformOutput,
+// KubernetesWorkload, DataAsset, DNSRecord) anchor on uid whenever a uid is
+// present (#12428, #12461). Their id property has no Neo4j index, so `{id: $id}`
+// plans a full label scan and lets Neo4j seed a scoped traversal backwards from
+// the granted Repository side. Labels keyed by an id uniqueness constraint
+// (Repository, Workload, WorkloadInstance, Platform, Endpoint, CloudAction,
+// EvidenceArtifact) and nodes carrying no uid keep the id anchor.
 func (a ResolvedImpactAnchor) Pattern(variable, idParam string) string {
-	if a.Label == "DNSRecord" || a.anchorsOnCloudResourceUID() {
+	if a.Label == "DNSRecord" || a.anchorsOnUID() {
 		return fmt.Sprintf("(%s:%s {uid: $%s})", variable, a.Label, idParam)
 	}
 	return fmt.Sprintf("(%s:%s {id: $%s})", variable, a.Label, idParam)
 }
 
 // AnchorValue returns the value to bind to the id parameter Pattern names: the
-// uid for a uid-anchored CloudResource, otherwise the resolved id (DNSRecord
-// resolution already sets ID to the record uid).
+// uid for a uid-anchored node, otherwise the resolved id (DNSRecord resolution
+// already sets ID to the record uid).
 func (a ResolvedImpactAnchor) AnchorValue() string {
-	if a.anchorsOnCloudResourceUID() {
+	if a.anchorsOnUID() {
 		return a.UID
 	}
 	return a.ID
 }
 
-// anchorsOnCloudResourceUID reports whether Pattern anchors this node on the
-// CloudResource uid unique constraint.
-func (a ResolvedImpactAnchor) anchorsOnCloudResourceUID() bool {
-	return a.Label == "CloudResource" && a.UID != ""
+// anchorsOnUID reports whether Pattern anchors this node on a uid uniqueness
+// constraint.
+func (a ResolvedImpactAnchor) anchorsOnUID() bool {
+	if a.UID == "" {
+		return false
+	}
+	_, ok := uidAnchoredImpactLabels[a.Label]
+	return ok
 }
 
 // SamePhysicalNode reports when both resolutions can bind one graph node.
 // The per-label resolver may choose different rows for a multi-label node;
-// matching id plus any shared label identifies it because ids are unique
-// within each anchor label. Impact's dependency-path handler uses this check
-// before shortestPath, which rejects equal endpoints on Neo4j.
+// matching uid (for uid-constrained labels) or id plus any shared label
+// identifies it because canonical keys are unique within each anchor label.
+// Impact's dependency-path handler uses this check before shortestPath, which
+// rejects equal endpoints on Neo4j.
 func (a ResolvedImpactAnchor) SamePhysicalNode(other ResolvedImpactAnchor) bool {
-	if a.hasLabel("CloudResource") && other.hasLabel("CloudResource") && a.UID != "" && other.UID != "" {
-		return a.UID == other.UID
-	}
 	if a.hasLabel("DNSRecord") && other.hasLabel("DNSRecord") {
 		aKey, oKey := a.UID, other.UID
 		if aKey == "" {
@@ -94,6 +113,16 @@ func (a ResolvedImpactAnchor) SamePhysicalNode(other ResolvedImpactAnchor) bool 
 			oKey = other.ID
 		}
 		return aKey != "" && aKey == oKey
+	}
+	if a.UID != "" && other.UID != "" {
+		for label := range uidAnchoredImpactLabels {
+			if label == "DNSRecord" {
+				continue
+			}
+			if a.hasLabel(label) && other.hasLabel(label) {
+				return a.UID == other.UID
+			}
+		}
 	}
 	if a.ID == "" || a.ID != other.ID {
 		return false
@@ -145,58 +174,105 @@ type ImpactNodeIdentity struct {
 }
 
 // impactAnchorResolveCypher builds the CALL{UNION} that resolves a node to its
-// canonical label and id from a caller-supplied identifier, matching on either
-// the node `id` or the node `name` per label. The wrapping CALL{} with a plain
-// outer RETURN is the NornicDB-safe shape for a per-label union (a bare top-level
-// UNION mis-executes on the pinned build); a per-label inline-property anchor is
-// the NornicDB-safe lookup (a label disjunction matches zero rows). Matching
-// name as well as id is required because callers (and the MCP tools) pass human
-// identifiers such as a repository name, not the hashed canonical id. Only the
-// branch whose label and property the node actually carries returns a row.
+// canonical label and id from a caller-supplied identifier using only indexed
+// label-property seeks (#12461) plus Repository.name for human repository names.
+// Each branch bounds its own output with LIMIT 1 so broad selectors never
+// materialize unbounded scans before the outer LIMIT 1.
 func impactAnchorResolveCypher(idParam string) string {
-	return impactAnchorResolveUnion(idParam) + "\nRETURN label, id, name, labels, uid, repo_id\nLIMIT 1"
+	return impactAnchorResolveUnion(idParam, "1") + "\nRETURN label, id, name, labels, uid, repo_id\nLIMIT 1"
 }
 
-// impactAnchorResolveUnion is the per-label id-or-name CALL{UNION} both
-// anchor resolvers wrap.
-func impactAnchorResolveUnion(idParam string) string {
-	branches := make([]string, 0, len(impactAnchorLabels)*2+1)
+type impactAnchorBranchSpec struct {
+	props        []string
+	where        string
+	returnClause string
+}
+
+func impactAnchorBranchSpecForLabel(label string) impactAnchorBranchSpec {
+	switch label {
+	case "CloudResource":
+		return impactAnchorBranchSpec{
+			props:        []string{"uid", "arn", "resource_id", "name"},
+			where:        " WHERE coalesce(n.resource_type, '') <> 'aws_appsync_api_key' AND coalesce(n.data_type, '') <> 'aws_appsync_api_key'",
+			returnClause: "coalesce(n.id, n.uid, '') AS id, coalesce(n.name, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, n.owning_repo_id, '') AS repo_id",
+		}
+	case "ContainerImage":
+		return impactAnchorBranchSpec{
+			props:        []string{"uid", "digest"},
+			returnClause: "coalesce(n.id, n.uid, '') AS id, coalesce(n.name, n.digest, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, '') AS repo_id",
+		}
+	case "TerraformStateResource":
+		return impactAnchorBranchSpec{
+			props:        []string{"uid", "address", "name"},
+			returnClause: "coalesce(n.id, n.uid, '') AS id, coalesce(n.name, n.address, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, '') AS repo_id",
+		}
+	case "TerraformResource", "TerraformModule", "TerraformOutput":
+		return impactAnchorBranchSpec{
+			props:        []string{"uid", "name"},
+			returnClause: "coalesce(n.id, n.uid, '') AS id, coalesce(n.name, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, '') AS repo_id",
+		}
+	case "KubernetesWorkload", "DataAsset":
+		return impactAnchorBranchSpec{
+			props:        []string{"uid"},
+			returnClause: "coalesce(n.id, n.uid, '') AS id, coalesce(n.name, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, '') AS repo_id",
+		}
+	case "Repository", "Workload":
+		return impactAnchorBranchSpec{
+			props:        []string{"id", "name"},
+			returnClause: "n.id AS id, n.name AS name, labels(n) AS labels, n.uid AS uid, n.repo_id AS repo_id",
+		}
+	default:
+		return impactAnchorBranchSpec{
+			props:        []string{"id"},
+			returnClause: "n.id AS id, n.name AS name, labels(n) AS labels, n.uid AS uid, n.repo_id AS repo_id",
+		}
+	}
+}
+
+// impactAnchorResolveUnion is the per-label indexed CALL{UNION} both anchor
+// resolvers wrap. Every high-cardinality label seeks only schema-indexed
+// properties (schema_tables.go / schema_tables_indexes.go), and each branch
+// applies branchLimit so broad bare selectors stay bounded before UNION merge.
+func impactAnchorResolveUnion(idParam, branchLimit string) string {
+	limitClause := ""
+	if branchLimit != "" {
+		limitClause = " LIMIT " + branchLimit
+	}
+	branches := make([]string, 0, len(impactAnchorLabels)*2+6)
 	for _, label := range impactAnchorLabels {
 		if label == "DNSRecord" {
+			const dnsReturn = "'DNSRecord' AS label, coalesce(n.uid, n.id, '') AS id, coalesce(n.record_name, n.name, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, n.owning_repo_id, '') AS repo_id"
 			for _, prop := range []string{"uid", "record_name"} {
 				branches = append(branches, fmt.Sprintf(
-					"MATCH (n:DNSRecord {%s: $%s}) RETURN 'DNSRecord' AS label, coalesce(n.uid, n.id, '') AS id, coalesce(n.record_name, n.name, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, n.owning_repo_id, '') AS repo_id",
-					prop, idParam))
+					"MATCH (n:DNSRecord {%s: $%s}) RETURN %s%s",
+					prop, idParam, dnsReturn, limitClause))
 			}
 			branches = append(branches, fmt.Sprintf(
-				"MATCH (n:DNSRecord {normalized_record_name: $%s_normalized}) RETURN 'DNSRecord' AS label, coalesce(n.uid, n.id, '') AS id, coalesce(n.record_name, n.name, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, n.owning_repo_id, '') AS repo_id",
-				idParam))
+				"MATCH (n:DNSRecord {normalized_record_name: $%s_normalized}) RETURN %s%s",
+				idParam, dnsReturn, limitClause))
 			continue
 		}
-		for _, prop := range []string{"id", "name"} {
-			where := ""
-			if label == "CloudResource" {
-				where = " WHERE coalesce(n.resource_type, '') <> 'aws_appsync_api_key' AND coalesce(n.data_type, '') <> 'aws_appsync_api_key'"
-			}
+		spec := impactAnchorBranchSpecForLabel(label)
+		for _, prop := range spec.props {
 			branches = append(branches, fmt.Sprintf(
-				"MATCH (n:%s {%s: $%s})%s RETURN '%s' AS label, n.id AS id, n.name AS name, labels(n) AS labels, n.uid AS uid, n.repo_id AS repo_id",
-				label, prop, idParam, where, label))
+				"MATCH (n:%s {%s: $%s})%s RETURN '%s' AS label, %s%s",
+				label, prop, idParam, spec.where, label, spec.returnClause, limitClause))
 		}
 	}
 	return "CALL {\n" + strings.Join(branches, "\nUNION\n") + "\n}"
 }
 
-// ImpactAnchorCandidateLimit caps the anchor candidates a scoped caller's
-// identifier resolves to (#5167). A name several tenants share resolves to
-// every carrier, and the scoped reader keeps the first one the grant owns;
-// the cap bounds that set, and the (id, label) order keeps it deterministic.
+// ImpactAnchorCandidateLimit caps the anchor candidates a caller's identifier
+// resolves to (#5167, #12461). Scoped callers filter out ungranted candidates
+// before judging uniqueness, and trace_resource_to_code fails closed with 409
+// when more than one visible candidate matches.
 const ImpactAnchorCandidateLimit = 32
 
-// impactAnchorCandidatesCypher is the scoped-caller form of
-// impactAnchorResolveCypher: the same union, ordered by (id, label) on the
-// RETURN clause and capped at $candidate_limit instead of LIMIT 1.
+// impactAnchorCandidatesCypher is the candidate-list form of
+// impactAnchorResolveCypher: the same indexed union, bounded per branch and
+// ordered by (id, label) on the RETURN clause capped at $candidate_limit.
 func impactAnchorCandidatesCypher(idParam string) string {
-	return impactAnchorResolveUnion(idParam) +
+	return impactAnchorResolveUnion(idParam, "$candidate_limit") +
 		"\nRETURN label, id, name, labels, uid, repo_id\nORDER BY id, label\nLIMIT $candidate_limit"
 }
 
@@ -249,23 +325,24 @@ func ResolveImpactAnchorNode(ctx context.Context, reader querycontract.GraphQuer
 	if label == "" {
 		return nil, nil
 	}
+	uid := querycontract.StringVal(row, "uid")
+	resolvedID := querycontract.FirstNonEmptyString(querycontract.StringVal(row, "id"), uid)
 	return &ResolvedImpactAnchor{
-		ID:     querycontract.StringVal(row, "id"),
+		ID:     resolvedID,
 		Name:   querycontract.StringVal(row, "name"),
 		Label:  label,
 		Labels: querycontract.StringSliceVal(row, "labels"),
-		UID:    querycontract.StringVal(row, "uid"),
+		UID:    uid,
 		RepoID: querycontract.StringVal(row, "repo_id"),
 	}, nil
 }
 
-// ResolveImpactAnchorCandidates resolves an identifier (id or name) to every
-// anchor-label node carrying it, up to ImpactAnchorCandidateLimit, sorted by
-// (id, label) and deduplicated by id (a multi-label node matches one branch
-// per label; its first label in that order is kept). A scoped reader judges
-// the candidates against the caller's grant and anchors on the first one the
-// grant owns, so a name another tenant also uses cannot shadow the caller's
-// own node (#5167). It returns nil when nothing carries the identifier.
+// ResolveImpactAnchorCandidates resolves an identifier (id, uid, arn,
+// resource_id, digest, address, record_name, or name) to every anchor-label
+// node carrying it, up to ImpactAnchorCandidateLimit, sorted by (id, label)
+// and deduplicated by physical node identity (a multi-label node matches one
+// branch per label; its first label in that order is kept). It returns nil
+// when nothing carries the identifier.
 func ResolveImpactAnchorCandidates(ctx context.Context, reader querycontract.GraphQuery, idParam, id string) ([]ResolvedImpactAnchor, error) {
 	rows, err := reader.Run(ctx, impactAnchorCandidatesCypher(idParam), map[string]any{
 		idParam:                 id,
@@ -281,12 +358,14 @@ func ResolveImpactAnchorCandidates(ctx context.Context, reader querycontract.Gra
 		if label == "" {
 			continue
 		}
+		uid := querycontract.StringVal(row, "uid")
+		resolvedID := querycontract.FirstNonEmptyString(querycontract.StringVal(row, "id"), uid)
 		candidates = append(candidates, ResolvedImpactAnchor{
-			ID:     querycontract.StringVal(row, "id"),
+			ID:     resolvedID,
 			Name:   querycontract.StringVal(row, "name"),
 			Label:  label,
 			Labels: querycontract.StringSliceVal(row, "labels"),
-			UID:    querycontract.StringVal(row, "uid"),
+			UID:    uid,
 			RepoID: querycontract.StringVal(row, "repo_id"),
 		})
 	}
@@ -298,7 +377,12 @@ func ResolveImpactAnchorCandidates(ctx context.Context, reader querycontract.Gra
 	})
 	out := make([]ResolvedImpactAnchor, 0, len(candidates))
 	for _, candidate := range candidates {
-		if len(out) > 0 && out[len(out)-1].ID == candidate.ID {
+		if len(out) > 0 && candidate.ID != "" && out[len(out)-1].ID == candidate.ID {
+			continue
+		}
+		if slices.ContainsFunc(out, func(existing ResolvedImpactAnchor) bool {
+			return existing.SamePhysicalNode(candidate)
+		}) {
 			continue
 		}
 		out = append(out, candidate)

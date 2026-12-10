@@ -54,10 +54,10 @@ func TestTraceResourceToCodeTraversalSpanCarriesStageAttributes(t *testing.T) {
 		Profile:     querycontract.ProfileLocalAuthoritative,
 		Instruments: instruments,
 		Neo4j: graph.FakeGraphReaderWithSingle{
-			RunSingleFn: func(_ context.Context, _ string, _ map[string]any) (map[string]any, error) {
-				return map[string]any{"label": "CloudResource", "id": "resource:queue", "name": "queue", "labels": []any{"CloudResource"}}, nil
-			},
 			RunFn: func(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+				if strings.Contains(cypher, "AS label,") {
+					return []map[string]any{{"label": "CloudResource", "id": "resource:queue", "name": "queue", "labels": []any{"CloudResource"}}}, nil
+				}
 				if !strings.Contains(cypher, "MATCH path =") {
 					return nil, nil
 				}
@@ -111,6 +111,10 @@ func TestTraceResourceToCodeTraversalSpanCarriesStageAttributes(t *testing.T) {
 	assertSpanAttr(t, attrs, "eshu.query.resource_to_code.rows_expanded", "2")
 	assertSpanAttr(t, attrs, "eshu.query.resource_to_code.rows_returned", "2")
 	assertSpanAttr(t, attrs, "eshu.query.resource_to_code.max_depth_reached", "3")
+	assertSpanAttr(t, attrs, "eshu.query.resource_to_code.anchor_outcome", "resolved")
+	if _, ok := attrs["eshu.query.resource_to_code.anchor_ms"]; !ok {
+		t.Errorf("span has no eshu.query.resource_to_code.anchor_ms attribute: %v", attrs)
+	}
 	if _, ok := attrs["eshu.query.resource_to_code.traversal_ms"]; !ok {
 		t.Errorf("span has no eshu.query.resource_to_code.traversal_ms attribute: %v", attrs)
 	}
@@ -306,10 +310,12 @@ func TestTraceResourceToCodeAttachesLiveKubernetesAndSurvivesReadFailure(t *test
 				Profile:        querycontract.ProfileLocalAuthoritative,
 				LiveKubernetes: impactLiveEnricher(&label, &uid, tc.err),
 				Neo4j: graph.FakeGraphReaderWithSingle{
-					RunSingleFn: func(context.Context, string, map[string]any) (map[string]any, error) {
-						return map[string]any{"label": "CloudResource", "id": "resource:alb", "name": "alb", "labels": []any{"CloudResource"}}, nil
+					RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+						if strings.Contains(cypher, "AS label,") {
+							return []map[string]any{{"label": "CloudResource", "id": "resource:alb", "name": "alb", "labels": []any{"CloudResource"}}}, nil
+						}
+						return nil, nil
 					},
-					RunFn: func(context.Context, string, map[string]any) ([]map[string]any, error) { return nil, nil },
 				},
 			}
 			req := httptest.NewRequest(http.MethodPost, "/api/v0/impact/trace-resource-to-code",
@@ -342,10 +348,12 @@ func TestTraceResourceToCodeBindsLiveKubernetesOnStartUID(t *testing.T) {
 		Profile:        querycontract.ProfileLocalAuthoritative,
 		LiveKubernetes: impactLiveEnricher(&label, &uid, nil),
 		Neo4j: graph.FakeGraphReaderWithSingle{
-			RunSingleFn: func(context.Context, string, map[string]any) (map[string]any, error) {
-				return map[string]any{"label": "CloudResource", "id": "resource:alb", "uid": "uid-alb", "name": "alb", "labels": []any{"CloudResource"}}, nil
+			RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+				if strings.Contains(cypher, "AS label,") {
+					return []map[string]any{{"label": "CloudResource", "id": "resource:alb", "uid": "uid-alb", "name": "alb", "labels": []any{"CloudResource"}}}, nil
+				}
+				return nil, nil
 			},
-			RunFn: func(context.Context, string, map[string]any) ([]map[string]any, error) { return nil, nil },
 		},
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/v0/impact/trace-resource-to-code",
@@ -359,4 +367,112 @@ func TestTraceResourceToCodeBindsLiveKubernetesOnStartUID(t *testing.T) {
 	if label != "CloudResource" || uid != "uid-alb" {
 		t.Fatalf("target binding (%q, %q), want the start uid uid-alb", label, uid)
 	}
+}
+
+// TestTraceResourceToCodeAnchorOutcomesAndAmbiguityFailFast is the #12461
+// regression: bare selectors matching multiple non-DNS resources must fail fast
+// with 409 Conflict (code=ambiguous) and bounded candidates without running any
+// traversal; unmatched selectors return fast empty 200 OK without traversal;
+// and every outcome records closed anchor telemetry on the request span.
+func TestTraceResourceToCodeAnchorOutcomesAndAmbiguityFailFast(t *testing.T) {
+	t.Parallel()
+
+	runWithReqSpan := func(t *testing.T, handler *Handler, body string) (*httptest.ResponseRecorder, map[string]string) {
+		t.Helper()
+		recorder := tracetest.NewSpanRecorder()
+		tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+		t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+		ctx, reqSpan := tp.Tracer("test-request").Start(context.Background(), "http.request")
+		req := httptest.NewRequest(http.MethodPost, "/api/v0/impact/trace-resource-to-code", bytes.NewBufferString(body)).WithContext(ctx)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		handler.traceResourceToCode(rec, req)
+		reqSpan.End()
+		return rec, spanAttributes(findEndedSpan(t, recorder.Ended(), "http.request"))
+	}
+
+	t.Run("ambiguous_cloud_resource_fails_fast_409_no_traversal", func(t *testing.T) {
+		t.Parallel()
+		traversalCalls := 0
+		handler := &Handler{
+			Profile: querycontract.ProfileLocalAuthoritative,
+			Neo4j: graph.FakeGraphReaderWithSingle{
+				RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+					if strings.Contains(cypher, "MATCH path =") {
+						traversalCalls++
+						return nil, nil
+					}
+					if strings.Contains(cypher, "AS label,") {
+						return []map[string]any{
+							{"label": "CloudResource", "id": "aws:ecr:us-east-1:111:payments", "uid": "aws:ecr:us-east-1:111:payments", "name": "payments", "labels": []any{"CloudResource"}},
+							{"label": "CloudResource", "id": "aws:ecr:us-west-2:222:payments", "uid": "aws:ecr:us-west-2:222:payments", "name": "payments", "labels": []any{"CloudResource"}},
+						}, nil
+					}
+					return nil, nil
+				},
+			},
+		}
+		rec, attrs := runWithReqSpan(t, handler, `{"start":"payments"}`)
+		if rec.Code != http.StatusConflict || traversalCalls != 0 {
+			t.Fatalf("status=%d traversalCalls=%d want 409/0; body=%s", rec.Code, traversalCalls, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), `"code":"ambiguous"`) ||
+			!strings.Contains(rec.Body.String(), "aws:ecr:us-east-1:111:payments") ||
+			!strings.Contains(rec.Body.String(), "aws:ecr:us-west-2:222:payments") {
+			t.Fatalf("409 body missing ambiguous code or candidates: %s", rec.Body.String())
+		}
+		assertSpanAttr(t, attrs, "eshu.query.resource_to_code.anchor_outcome", "ambiguous")
+		assertSpanAttr(t, attrs, "eshu.query.resource_to_code.anchor_candidates", "2")
+		if _, ok := attrs["eshu.query.resource_to_code.anchor_ms"]; !ok {
+			t.Errorf("request span missing eshu.query.resource_to_code.anchor_ms: %v", attrs)
+		}
+	})
+
+	t.Run("unmatched_bare_selector_returns_fast_empty_200_and_not_found_telemetry", func(t *testing.T) {
+		t.Parallel()
+		traversalCalls := 0
+		handler := &Handler{
+			Profile: querycontract.ProfileLocalAuthoritative,
+			Neo4j: graph.FakeGraphReaderWithSingle{
+				RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+					if strings.Contains(cypher, "MATCH path =") {
+						traversalCalls++
+					}
+					return nil, nil
+				},
+			},
+		}
+		rec, attrs := runWithReqSpan(t, handler, `{"start":"no-such-container-repo"}`)
+		if rec.Code != http.StatusOK || traversalCalls != 0 {
+			t.Fatalf("status=%d traversalCalls=%d want 200/0; body=%s", rec.Code, traversalCalls, rec.Body.String())
+		}
+		if got := querycontract.IntVal(testutil.DecodeImpactEnvelopeData(t, rec), "count"); got != 0 {
+			t.Fatalf("count = %d, want 0", got)
+		}
+		assertSpanAttr(t, attrs, "eshu.query.resource_to_code.anchor_outcome", "not_found")
+		assertSpanAttr(t, attrs, "eshu.query.resource_to_code.anchor_candidates", "0")
+		if _, ok := attrs["eshu.query.resource_to_code.anchor_ms"]; !ok {
+			t.Errorf("request span missing eshu.query.resource_to_code.anchor_ms: %v", attrs)
+		}
+	})
+
+	t.Run("anchor_error_records_error_outcome_telemetry", func(t *testing.T) {
+		t.Parallel()
+		handler := &Handler{
+			Profile: querycontract.ProfileLocalAuthoritative,
+			Neo4j: graph.FakeGraphReaderWithSingle{
+				RunFn: func(context.Context, string, map[string]any) ([]map[string]any, error) {
+					return nil, errors.New("backend down")
+				},
+			},
+		}
+		rec, attrs := runWithReqSpan(t, handler, `{"start":"payments"}`)
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want 500; body = %s", rec.Code, rec.Body.String())
+		}
+		assertSpanAttr(t, attrs, "eshu.query.resource_to_code.anchor_outcome", "error")
+		if _, ok := attrs["eshu.query.resource_to_code.anchor_ms"]; !ok {
+			t.Errorf("request span missing eshu.query.resource_to_code.anchor_ms: %v", attrs)
+		}
+	})
 }
