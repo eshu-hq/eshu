@@ -496,5 +496,5 @@
 // The scoped count and inventory aggregates split the same way (#7231): on
 // Neo4j infraResourceAggregateNeo4jScopedCypher keeps the property filters in
 // each label branch, returns n, and applies the list-EXISTS predicate once
-// after the CALL; NornicDB keeps the per-branch SHAPE-A statements. The cloud resource summary (count_cloud_resources) proves owner-row liveness from winning_row scope/generation stamps re-checked against ingestion_scopes and scope_generations once the #12438 stamp backfill marker exists, and keeps the legacy source-fact join before it; the list path is unchanged.
+// after the CALL; NornicDB keeps the per-branch SHAPE-A statements. The cloud resource summary (count_cloud_resources) proves owner-row liveness from winning_row scope/generation stamps re-checked against ingestion_scopes and scope_generations once the #12438 stamp backfill marker exists, and keeps the legacy source-fact join before it. Management-origin branches and origin-filtered list reads additionally resolve origin evidence from cloud_resource_origin_inputs once the #12444 origin-inputs marker also exists (dual-marker gate, fail-closed on probe error), with query-time active-generation and grant re-checks; origin then reflects the materializer's last completed pass.
 package query

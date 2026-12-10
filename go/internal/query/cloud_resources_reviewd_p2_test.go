@@ -33,6 +33,9 @@ func TestListCloudResourcesMarksTruncatedWhenOriginScanHitsBatchCap(t *testing.T
 		}
 	}
 	responses := []queuedSQLResult{
+		// #12444: the origin list entry probes the stamp marker first;
+		// answer "no marker" so the page comes from the legacy builder.
+		stampGateQueuedResult(false),
 		{cols: []string{"uid", "resource_type"}, rows: pageRows},
 		{cols: []string{"uid", "resource_type", "source_fact_id", "arn", "owner_management_origin", "owner_owning_repo_id", "owner_state_address"}},
 	}
@@ -66,6 +69,9 @@ func TestSummarizeCloudResourcesMarksTruncatedWhenOriginOverrideScanHitsBatchCap
 		groupRows = append(groupRows, []driver.Value{fmt.Sprintf("group-%02d", i), int64(5), int64(55)})
 	}
 	responses := []queuedSQLResult{
+		// #12444: stamp probe, then the origin-inputs probe (same shape),
+		// then the grouped summary.
+		stampGateQueuedResult(true),
 		stampGateQueuedResult(true),
 		{cols: []string{"group_key", "group_count", "total_count"}, rows: groupRows},
 	}

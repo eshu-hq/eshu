@@ -816,6 +816,9 @@ var migrationShippedChecksums = map[string]string{
 	// cloud_resource_ownership_correlation and drop v4 concurrently.
 	"483_fact_work_items_cross_scope_source_v5_idx.sql":      "998e81d4624904d20312f7386daa0688f36de6bae683e233659f55b1757c8c8f",
 	"484_drop_fact_work_items_cross_scope_source_v4_idx.sql": "85eae1cb8d83c8e75ef7b0e46b2eb29cde5fd1205bea33bfd4e445938ae59fe5",
+	"485_cloud_resource_origin_inputs.sql":                   "ae2e4d6b499e3e9ddf748237d84042fa884f191195d562490e007c268bf949c1",
+	"486_cloud_resource_origin_inputs_match_idx.sql":         "28610b721efa7bbef2565aeae60e7349c459064b323111870164620aa6c1fff5",
+	"487_cloud_resource_origin_inputs_managed_idx.sql":       "0fccc14d871ded586da9c06b45eb110a83157570ecd8415da116cbc4892422d7",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

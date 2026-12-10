@@ -659,6 +659,7 @@ func buildReducerServiceWithLSNReader(
 	service.InfraInventoryReconcileRunner = infraInventoryReconcileRunnerFor(getenv, database, tracer, instruments, logger)
 	service.InfraInventoryBackfillRunner = infraInventoryBackfillRunnerFor(database, instruments, logger)
 	service.CloudResourceStampBackfillRunner = cloudResourceStampBackfillRunnerFor(database, logger)
+	service.CloudResourceOriginBackfillRunner = cloudResourceOriginBackfillRunnerFor(database, logger)
 	service.ConfigArtifactWalkerRunner = configArtifactWalker
 	service.GenerationLivenessRunner = generationLivenessRunner
 	service.PoisonLivenessRunner = poisonLivenessRunner

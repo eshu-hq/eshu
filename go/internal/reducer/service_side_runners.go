@@ -56,6 +56,9 @@ func (s Service) startSideRunners(
 	if s.CloudResourceStampBackfillRunner != nil {
 		startServiceSideRunner(ctx, wg, recordErr, s.CloudResourceStampBackfillRunner)
 	}
+	if s.CloudResourceOriginBackfillRunner != nil {
+		startServiceSideRunner(ctx, wg, recordErr, s.CloudResourceOriginBackfillRunner)
+	}
 	if s.ConfigArtifactWalkerRunner != nil {
 		startServiceSideRunner(ctx, wg, recordErr, s.ConfigArtifactWalkerRunner)
 	}

@@ -27,6 +27,22 @@ func (s *PostgresCloudResourceListStore) cloudResourceSummaryStamped(ctx context
 	return stamped, nil
 }
 
+// cloudResourceStampedPaths probes both #12438 and #12444 markers. The
+// origin-inputs path requires BOTH markers: stamped liveness without
+// materialized origin inputs (or the reverse) keeps the legacy origin
+// legs. A probe error is returned, never a silent path choice.
+func (s *PostgresCloudResourceListStore) cloudResourceStampedPaths(ctx context.Context) (stamped bool, originStamped bool, err error) {
+	stamped, err = s.cloudResourceSummaryStamped(ctx)
+	if err != nil || !stamped {
+		return stamped, false, err
+	}
+	originComplete, err := ownerstore.CloudResourceOriginInputsComplete(ctx, s.db)
+	if err != nil {
+		return false, false, fmt.Errorf("cloud resource origin inputs gate: %w", err)
+	}
+	return true, originComplete, nil
+}
+
 // buildCloudResourceSummaryForRequest picks the stamped or legacy summary
 // builder for one request by the stamp backfill marker and logs the choice
 // at debug level, so an operator can confirm which path serves
@@ -36,7 +52,7 @@ func (s *PostgresCloudResourceListStore) buildCloudResourceSummaryForRequest(
 	filter CloudResourceSummaryFilter,
 	matches cloudResourceFactMatches,
 ) (string, []any, error) {
-	stamped, err := s.cloudResourceSummaryStamped(ctx)
+	stamped, originStamped, err := s.cloudResourceStampedPaths(ctx)
 	if err != nil {
 		return "", nil, err
 	}
@@ -44,10 +60,19 @@ func (s *PostgresCloudResourceListStore) buildCloudResourceSummaryForRequest(
 	if stamped {
 		path = "stamped_owner_liveness"
 	}
+	originPath := "legacy_fact_origin"
+	if originStamped {
+		originPath = "stamped_origin_inputs"
+	}
 	slog.DebugContext(ctx, "cloud resource summary query path",
 		"event_name", "cloud_resource_summary.query_path",
 		"query_path", path,
+		"origin_path", originPath,
 	)
+	if originStamped {
+		query, args := buildCloudResourceSummaryOriginStampedQueryWithMatches(filter, matches)
+		return query, args, nil
+	}
 	if stamped {
 		query, args := buildCloudResourceSummaryStampedQueryWithMatches(filter, matches)
 		return query, args, nil

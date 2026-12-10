@@ -56,6 +56,21 @@ CloudResource identity page read by `PostgresCloudResourceListStore` in
   `rows_stamped`. Idempotent per page; rows already carrying builder
   stamps are skipped. `RunStampBackfillBackground` repeats the repair pass
   on its repair interval (5 minutes by default) for the process life.
+- `CloudResourceOriginMaterializer` (`Run`), `RunOriginBackfillBackground`,
+  `CloudResourceOriginInputsComplete`, `CloudResourceOriginInputsKey` —
+  the #12444 origin-inputs materializer: expands active-generation
+  `reducer_cloud_resource_identity` (up to 2 legs) and
+  `terraform_state_resource` (up to 3 legs) facts into
+  `cloud_resource_origin_inputs` (migrations `485`-`487`) in fact-id
+  keyset pages with `ON CONFLICT DO UPDATE ... IS DISTINCT FROM`
+  upserts, prunes rows whose generation is no longer active, and records
+  the marker only after a full pass. Origin reflects inputs as of the
+  last completed pass (repair-window freshness, 5 minutes by default);
+  query-time active-generation and grant checks mean lag can only delay
+  adoption of a new generation's inputs, never resurrect a superseded
+  generation or cross a grant. Logs `cloud_resource_origin.materialize`,
+  `cloud_resource_origin.materialize.post_marker_repair`, and
+  `cloud_resource_origin.materialize.failed`. No metrics.
 - `GraphNodeOwnerSchemaSQL`, `GraphNodeOwnerUpsertSuffix`,
   `GraphNodeOwnerAcquireLocksSQL`, `GraphNodeOwnerAdvisoryKey`,
   `DedupeOwnerEntries` — internal implementation exported ONLY for the root

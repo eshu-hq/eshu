@@ -154,6 +154,12 @@ type Service struct {
 	// the legacy fact-join query).
 	CloudResourceStampBackfillRunner *cloudowner.StampBackfillRunner
 
+	// CloudResourceOriginBackfillRunner records the #12444 origin-inputs
+	// materializer marker so count/list origin reads can leave the legacy
+	// fact path, then keeps repairing on its interval. Nil disables it
+	// (origin reads stay on the legacy fact-backed path).
+	CloudResourceOriginBackfillRunner *cloudowner.OriginBackfillRunner
+
 	// ConfigArtifactWalkerRunner repairs and backfills the stored
 	// config-artifact rows (#8155). Nil (ESHU_CONFIG_ARTIFACT_WALKER_ENABLED
 	// false; the default is true) disables it and it issues no SQL.

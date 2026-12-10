@@ -46,6 +46,19 @@
 // checks CloudResourceStampBackfillComplete per summary request and keeps
 // the legacy fact-join query until the marker exists.
 //
+// CloudResourceOriginMaterializer (#12444) is the third seam on the same
+// marker table: it expands active-generation identity and tfstate facts
+// into the five-leg cloud_resource_origin_inputs satellite (migrations
+// 485-487) in fact_id keyset pages with idempotent upserts, prunes rows
+// whose generation is no longer active, and records the marker only after
+// a full pass. RunOriginBackfillBackground repeats the repair pass on its
+// interval for the process life. Readers use the origin-inputs path only
+// when both this marker and the stamp marker exist. Origin reflects
+// inputs as of the last completed pass: active-generation and grant
+// checks stay query-time, so lag can only delay adoption of a new
+// generation's inputs (owner/unknown fallback), never resurrect a
+// superseded generation or cross a grant.
+//
 // GraphNodeOwnerSchemaSQL, GraphNodeOwnerUpsertSuffix,
 // GraphNodeOwnerAcquireLocksSQL, GraphNodeOwnerAdvisoryKey, and
 // DedupeOwnerEntries are exported even though every current caller lives in

@@ -6,6 +6,8 @@ package query
 import (
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
 // TestStampedSummaryQueryProvesLivenessFromOwnerStamps pins #12438 shape A'
@@ -109,5 +111,73 @@ func TestLegacySummaryBuildersRemainForPreMarkerFallback(t *testing.T) {
 	}, cloudResourceFactMatches{})
 	if !strings.Contains(legacy, "JOIN fact_records AS fact ON fact.fact_id = owner.winning_row->>'source_fact_id'") {
 		t.Fatalf("legacy summary builder lost its fact join (differential source drift):\n%s", legacy)
+	}
+}
+
+// TestFullyStampedSummaryReadsNoFactRecords pins #12444: with both markers
+// the summary (every group_by x management_origin combination) and the
+// origin list builders must read cloud_resource_origin_inputs instead of
+// fact_records, with the precomputed config_repo_id grant arm.
+func TestFullyStampedSummaryReadsNoFactRecords(t *testing.T) {
+	t.Parallel()
+
+	for _, groupBy := range []string{"resource_type", "provider", "account_id", "region", "management_origin"} {
+		for _, origin := range []string{"", "applied", "declared", "observed", "unknown", "arbitrary"} {
+			for _, allScopes := range []bool{true, false} {
+				filter := CloudResourceSummaryFilter{
+					GroupBy: groupBy, ManagementOrigin: origin, Limit: 10, AllScopes: allScopes,
+				}
+				if !allScopes {
+					filter.AllowedRepositoryIDs = []string{"repository:infra"}
+					filter.AllowedScopeIDs = []string{"aws:cloud:123456789012:us-east-1:s3"}
+				}
+				sql, _ := buildCloudResourceSummaryOriginStampedQueryWithMatches(filter, cloudResourceFactMatches{})
+				if strings.Contains(sql, "fact_records") {
+					t.Fatalf("fully stamped summary group_by=%s origin=%q all=%v reads fact_records:\n%s", groupBy, origin, allScopes, sql)
+				}
+				if origin != "" || groupBy == "management_origin" {
+					if !strings.Contains(sql, "cloud_resource_origin_inputs") {
+						t.Fatalf("fully stamped summary group_by=%s origin=%q missing origin inputs:\n%s", groupBy, origin, sql)
+					}
+					if !allScopes && !strings.Contains(sql, "config_repo_id = ANY(") && origin != "declared" {
+						// declared candidates carry no tfstate arm; every
+						// other scoped origin branch must keep the tfstate
+						// config-repo grant arm on the precomputed column.
+						if origin == "" || origin == "applied" || groupBy == "management_origin" {
+							t.Fatalf("scoped fully stamped summary origin=%q lost config_repo_id grant arm:\n%s", origin, sql)
+						}
+					}
+				}
+			}
+		}
+	}
+	for _, origin := range []string{"applied", "declared", "observed", "unknown"} {
+		listSQL, _ := buildCloudResourceOriginListQuery(CloudResourceListPageFilter{
+			ManagementOrigin: origin, Limit: 10,
+			AllowedRepositoryIDs: []string{"repository:infra"},
+			AllowedScopeIDs:      []string{"aws:cloud:123456789012:us-east-1:s3"},
+		}, cloudResourceFactMatches{}, true, true)
+		if strings.Contains(listSQL, "fact_records") {
+			t.Fatalf("fully stamped list origin=%s reads fact_records:\n%s", origin, listSQL)
+		}
+		if !strings.Contains(listSQL, "cloud_resource_origin_inputs") {
+			t.Fatalf("fully stamped list origin=%s missing origin inputs:\n%s", origin, listSQL)
+		}
+	}
+}
+
+// TestOriginKeySQLDelegatesToMigrations is the byte-equality drift guard:
+// the query builders and the #12444 materializer must emit identical key
+// normalization SQL from the single migrations source.
+func TestOriginKeySQLDelegatesToMigrations(t *testing.T) {
+	t.Parallel()
+
+	if cloudResourceTFStateScanKeyExpr("f") != migrations.CloudTFStateScanKeySQL("f") ||
+		cloudResourceTFStateNormalizedGCPExpr("f") != migrations.CloudTFStateNormalizedGCPSQL("f") ||
+		cloudResourceTFStateIdentityExpr("f") != migrations.CloudTFStateIdentitySQL("f") ||
+		cloudResourceTFStateMultiCloudPredicate("f") != migrations.CloudTFStateMultiCloudPredicateSQL("f") ||
+		cloudResourceTFStateRawAttrExpr("f") != migrations.CloudTFStateRawAttrSQL("f") ||
+		cloudResourceIdentityRawIdentityExpr("f.") != migrations.CloudResourceIdentityRawIdentitySQL("f.") {
+		t.Fatal("query key SQL drifted from migrations shared source")
 	}
 }

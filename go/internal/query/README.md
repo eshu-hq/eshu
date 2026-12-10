@@ -94,10 +94,24 @@ Read-model details stay package-local but out of the top-level index:
   active and in grant against `ingestion_scopes`/`scope_generations`, once
   the stamp backfill marker (`cloud_resource_owner_stamps:v1`, run by the
   reducer maintenance lane) exists; before the marker the legacy
-  owner-to-`fact_records` join serves. The list path is unchanged. Known
+  owner-to-`fact_records` join serves. Known
   limit: a stamped row whose winning fact is later deleted while its
   generation stays active is still counted by the stamped path, whereas the
   legacy fact join would drop it; no production deleter does this today.
+- #12444: management-origin summary branches and origin-filtered list
+  reads resolve identity/tfstate origin evidence from the five-leg
+  `cloud_resource_origin_inputs` satellite instead of `fact_records` once
+  BOTH the stamp marker and the origin-inputs marker
+  (`cloud_resource_origin_inputs:v1`) exist; a probe error fails closed.
+  Active-generation and caller-grant checks stay query-time (the tfstate
+  arm reads the precomputed `config_repo_id`), so the satellite is
+  grant-exact, including newest-ungranted/older-granted same-uid facts.
+  Origin reflects inputs as of the materializer's last completed pass
+  (5-minute repair cadence): lag can only delay adoption of a new
+  generation's origin, never resurrect a superseded generation or cross
+  a grant. Before both markers, the legacy fact-backed origin builders
+  serve unchanged. Enrichment (owning-repo summaries) still resolves
+  origin from facts post-Enrich.
 
 At the package boundary, all query routes stay anchored, bounded, and explicit
 about truth level. Graph reads go through `GraphQuery`, content reads go through
