@@ -70,9 +70,10 @@ results, and none holds a repository id or URL:
 - One unplannable repository skips with a reason. It never fails the page, or one
   bad row would stall that page's whole slot of the rotation.
 
-- The cadence belongs to the derive section. An activation has no top-level
-  `scan_interval`, so the instance's interval is the reconcile tick, and bucketing
-  on it would rescan repositories almost continuously.
+- The cadence belongs to the derive section. An activation's top-level
+  `scan_interval` (#12470) sizes only its host-scope bucket, which a derived-only
+  activation never plans; without the section's own interval the pages would
+  bucket on the reconcile tick and rescan repositories almost continuously.
 
 - `skipped_unsupported_remote_with_evidence` is an invariant alarm, not a lifecycle
   state. A stored remote keeps one form for a scope's life, so a non-zero value means

@@ -64,6 +64,15 @@ var collectorInstanceProjectionGolden = []collectorInstanceProjectionGoldenRow{
 	{name: "interval max hours", configuration: `{"scan_interval": "2562047h"}`, scanInterval: nullText(`"2562047h"`), wantIntervalNS: nanos(2562047 * time.Hour)},
 	{name: "interval overflow", configuration: `{"scan_interval": "2562048h"}`, scanInterval: nullText(`"2562048h"`), wantMalformed: true},
 	{name: "interval absent", configuration: `{"provider": "github"}`},
+	// #12470: a component activation's top-level scan_interval sizes the
+	// status window like any other instance's.
+	{
+		name:           "activation with scan_interval",
+		configuration:  `{"host": {"scope": {"id": "aws:123456789012:us-east-1:core", "kind": "aws"}, "source_system": "aws"}, "runtime": {"adapter": "process", "sdk_protocol": "collector-sdk/v1alpha1"}, "publisher": "eshu", "component_id": "dev.eshu.collector.aws", "config_handle": "aws-core", "scan_interval": "24h", "schema_version": "eshu.component.instance.v1", "manifest_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000", "component_version": "1.0.0"}`,
+		scanInterval:   nullText(`"24h"`),
+		wantHosted:     true,
+		wantIntervalNS: nanos(24 * time.Hour),
+	},
 }
 
 func TestCollectorInstanceProjectionGoldenCorpusVersion1(t *testing.T) {

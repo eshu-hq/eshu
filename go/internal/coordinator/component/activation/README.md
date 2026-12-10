@@ -45,10 +45,19 @@ through `ParseConfig`. None of these consumers owns the shared contract.
   consumer gets one back from `ParseConfig`.
 - `Config.ComponentConfig` is the activation's config block as one opaque
   JSON object (`component_config`). Root's readback fills it only for a
-  component whose coordinator plans host-derived scopes: every
-  `vulnerability_intelligence` activation (#9311) and the Go reachability scanner
-  (#10027). The coordinator's kind-scoped hook decodes it; every other consumer
-  ignores it.
+  component whose coordinator plans host-derived scopes or routes freshness
+  triggers: every `vulnerability_intelligence` activation (#9311), every
+  `terraform_state` activation (#12217), every `aws` activation (its
+  `target_scopes`, #12470), and the Go reachability scanner (#10027). The
+  coordinator's kind-scoped hook decodes it; every other consumer ignores it.
+- `Config.ScanInterval` is the raw JSON value under the top-level
+  `scan_interval` key (#12470). Root's readback stamps it from the activation
+  file's top-level `scan_interval`, never from inside the config block. It is
+  `json.RawMessage` so `ParseConfig` never fails on it: a wrong-typed value on
+  an in-tree document must not flip `IsConfiguration` (and the
+  `collector_instances.extension_hosted` projection derived from it).
+  `schedule.ParseScanIntervalValue` interprets it with the rules every
+  collector instance shares.
 - `RuntimeConfig` is the collector-SDK runtime binding (`sdk_protocol`,
   `adapter`) nested under `Config.Runtime`.
 - `ParseConfig` parses and validates raw configuration, reporting whether it

@@ -26,8 +26,9 @@ const DefaultScanInterval = 24 * time.Hour
 // and ecosystem are fixed by the scanner contract.
 //
 // ScanInterval is a Go duration that widens the plan bucket, blank for
-// DefaultScanInterval. It lives here because a component activation has no
-// top-level scan_interval: the instance's own interval is the global reconcile
+// DefaultScanInterval. It lives here, not in the activation's top-level
+// scan_interval (#12470), because it paces the derived repository pages, and
+// an activation that omits the top-level key runs on the global reconcile
 // interval, 30s by default, which would plan a new page every tick and rescan
 // repositories almost continuously.
 type GoModulesSection struct {

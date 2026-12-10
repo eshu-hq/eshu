@@ -149,13 +149,17 @@ type activationDerivedScopeCounter interface {
 
 // activationCarriesComponentConfig reports whether the registry readback keeps
 // an activation's config block as activation.Config.ComponentConfig. Only a
-// component whose coordinator plans host-derived scopes or forwards component
-// discovery configuration needs it: vulnerability_intelligence activations,
-// terraform_state activations (#12217), and the Go reachability scanner. Every
-// other activation's stored configuration stays exactly what it was, including
-// the other scanner_worker components, so their consumers see no change.
+// component whose coordinator plans host-derived scopes, forwards component
+// discovery configuration, or routes freshness triggers needs it:
+// vulnerability_intelligence activations, terraform_state activations
+// (#12217), aws activations (whose target_scopes the AWS freshness router
+// matches triggers against, #12470), and the Go reachability scanner. Every
+// other activation's stored configuration stays exactly what it was,
+// including the other scanner_worker components, so their consumers see no
+// change.
 func activationCarriesComponentConfig(kind scope.CollectorKind, componentID string) bool {
-	if kind == scope.CollectorVulnerabilityIntelligence || kind == scope.CollectorTerraformState {
+	switch kind {
+	case scope.CollectorVulnerabilityIntelligence, scope.CollectorTerraformState, scope.CollectorAWS:
 		return true
 	}
 	return kind == scope.CollectorScannerWorker && strings.TrimSpace(componentID) == scannercomponent.IDGoReachability

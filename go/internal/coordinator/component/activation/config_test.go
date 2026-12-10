@@ -220,6 +220,10 @@ func TestIsConfigurationMatchesParseConfigPartition(t *testing.T) {
 		{"blank", ``, false},
 		{"empty object", `{}`, false},
 		{"in-tree targets", `{"scan_interval":"15m","targets":[{"site":"example"}]}`, false},
+		// #12470: Config carries scan_interval as raw JSON, so a wrong-typed
+		// value on an in-tree document never flips the verdict.
+		{"in-tree number scan_interval", `{"scan_interval":12,"targets":[{"site":"example"}]}`, false},
+		{"in-tree object scan_interval", `{"scan_interval":{"h":1}}`, false},
 		{"incomplete activation", `{"schema_version":"eshu.component.instance.v1","component_id":"vendor.example"}`, true},
 		{"wrong schema with component id", `{"schema_version":"other","component_id":"vendor.example"}`, true},
 		{"malformed json", `{"component_id":`, true},
