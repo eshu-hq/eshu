@@ -100,6 +100,21 @@ recent shipped work grouped by feature area.
   exact 195 exported names (zero new exported names or signature changes) and
   `go/apilib v0.5.0`, and leaves admin/reader grant manifests unchanged.
 
+### coreserve re-pin to f53e709c884c for v0.9.17
+
+- **coreserve re-pins the parent from `a785f747707b` to `f53e709c884c` (`v0.0.0-20261210074907-f53e709c884c`) for `go/coreserve/v0.9.17`**
+  ([#12415](https://github.com/eshu-hq/eshu/issues/12415), [#12438](https://github.com/eshu-hq/eshu/issues/12438), [#12443](https://github.com/eshu-hq/eshu/pull/12443), [#12445](https://github.com/eshu-hq/eshu/issues/12445), [#12447](https://github.com/eshu-hq/eshu/pull/12447), [#12449](https://github.com/eshu-hq/eshu/pull/12449)).
+  The pin brings exact 504-migration lockstep with `main` (+4 over `v0.9.15`:
+  migrations `476`–`479` for runtime-context/EPSS partial indexes,
+  materialized `legacy_facts` in `container_image_identity_current_supports`,
+  and concurrent covering index `supply_chain_impact_winners_rollup_cover_idx`;
+  a database behind `f53e709c884c` probes `AdminMutationSchemaIncompatible`),
+  includes stamped cloud summary liveness (#12443) and single-pass `GROUPING SETS`
+  posture aggregate optimizations (#12449), and keeps the exact 195 exported
+  names (zero new exported names or signature changes), `go/apilib v0.5.0`,
+  unchanged admin (`repository_retirements` stays at 108 rows) and reader grant
+  manifests, and 0 new third-party modules.
+
 ### coreserve re-pin to a785f747707b for v0.9.15
 
 - **coreserve re-pins the parent from `5bbb7e7a89bd` to `a785f747707b` (`v0.0.0-20261210013224-a785f747707b`) for `go/coreserve/v0.9.15`**
