@@ -153,6 +153,11 @@ const (
 // against an extension minting a new class per result.
 const ComponentExtensionFailureClassCap = 64
 
+// MetricAWSCarryForwardAge is the #12471 histogram of how old the carried or
+// expired predecessor rows of a transiently failed AWS slice were when the
+// carry decided (failure_class, outcome of carried or expired).
+const MetricAWSCarryForwardAge = "eshu_dp_aws_carry_forward_age_seconds"
+
 // SpanAWSCarryForward wraps one AWS carry-forward decision (#12471): the
 // predecessor read for a claim whose aws_warning facts name a transiently
 // failed service/region slice, and the rebinding of matching rows into the

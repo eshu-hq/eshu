@@ -124,7 +124,7 @@ func buildClaimedService(
 		return collector.ClaimedService{}, err
 	}
 	carryForward, err := awsCarryForward(
-		config.CollectorKind, database, config.Manifest.Metadata.ID, instruments, logger, tracer,
+		config.CollectorKind, getenv, database, config.Manifest.Metadata.ID, instruments, logger, tracer,
 	)
 	if err != nil {
 		return collector.ClaimedService{}, err

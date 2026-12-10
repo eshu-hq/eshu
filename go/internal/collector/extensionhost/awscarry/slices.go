@@ -29,6 +29,10 @@ type Slice struct {
 	ServiceKind string
 	Region      string
 	ErrorClass  string
+	// ErrorCode is the provider error code the collector stamped in the
+	// warning's attributes.error_code, kept for the slice log only. It never
+	// decides carry and never labels a metric.
+	ErrorCode string
 }
 
 // transientErrorClasses are the loader error classes that get carried.
@@ -52,7 +56,7 @@ type sliceKey struct {
 // that service and a region in {warning region, GlobalRegion}. rejected
 // counts aws_warning facts that failed the typed decode; they never carry.
 func DecideSlices(envelopes []facts.Envelope) (slices []Slice, rejected int) {
-	candidates := make(map[sliceKey]string)
+	candidates := make(map[sliceKey]sliceFailure)
 	for _, envelope := range envelopes {
 		if envelope.FactKind != cloud.AWSWarningFactKind || envelope.IsTombstone {
 			continue
@@ -62,21 +66,21 @@ func DecideSlices(envelopes []facts.Envelope) (slices []Slice, rejected int) {
 			rejected++
 			continue
 		}
-		key, class, ok := transientLoaderFailure(warning)
+		key, failure, ok := transientLoaderFailure(warning)
 		if !ok {
 			continue
 		}
-		// Two warnings for one slice keep the lexically smallest class so
-		// the marker never depends on fact order.
-		if existing, seen := candidates[key]; !seen || class < existing {
-			candidates[key] = class
+		// Two warnings for one slice keep the lexically smallest class, then
+		// the smallest code, so the marker never depends on fact order.
+		if existing, seen := candidates[key]; !seen || failure.less(existing) {
+			candidates[key] = failure
 		}
 	}
 	if len(candidates) == 0 {
 		return nil, rejected
 	}
 	owned := ownedServiceRegions(envelopes)
-	for key, class := range candidates {
+	for key, failure := range candidates {
 		if _, ok := owned[key]; ok {
 			continue
 		}
@@ -92,7 +96,9 @@ func DecideSlices(envelopes []facts.Envelope) (slices []Slice, rejected int) {
 		if _, ok := owned[sliceKey{service: key.service, region: GlobalRegion}]; ok {
 			continue
 		}
-		slices = append(slices, Slice{ServiceKind: key.service, Region: key.region, ErrorClass: class})
+		slices = append(slices, Slice{
+			ServiceKind: key.service, Region: key.region, ErrorClass: failure.class, ErrorCode: failure.code,
+		})
 	}
 	sort.Slice(slices, func(i, j int) bool {
 		if slices[i].ServiceKind != slices[j].ServiceKind {
@@ -103,25 +109,41 @@ func DecideSlices(envelopes []facts.Envelope) (slices []Slice, rejected int) {
 	return slices, rejected
 }
 
-// transientLoaderFailure reports the slice and class of a decoded warning that
-// marks a transient whole-service loader failure.
-func transientLoaderFailure(warning awsv1.Warning) (sliceKey, string, bool) {
+// sliceFailure is the class and provider code of one slice's loader failure.
+type sliceFailure struct {
+	class string
+	code  string
+}
+
+func (f sliceFailure) less(other sliceFailure) bool {
+	if f.class != other.class {
+		return f.class < other.class
+	}
+	return f.code < other.code
+}
+
+// transientLoaderFailure reports the slice, class, and provider error code of
+// a decoded warning that marks a transient whole-service loader failure. The
+// code is read from attributes.error_code the same way as attributes.effect.
+func transientLoaderFailure(warning awsv1.Warning) (sliceKey, sliceFailure, bool) {
 	if warning.WarningKind != awsv1.WarningKindLoaderFailed {
-		return sliceKey{}, "", false
+		return sliceKey{}, sliceFailure{}, false
 	}
 	if effect, _ := warning.Attributes["effect"].(string); effect != loaderFailedEffect {
-		return sliceKey{}, "", false
+		return sliceKey{}, sliceFailure{}, false
 	}
 	if warning.ServiceKind == nil || *warning.ServiceKind == "" || warning.Region == "" {
-		return sliceKey{}, "", false
+		return sliceKey{}, sliceFailure{}, false
 	}
 	if warning.ErrorClass == nil {
-		return sliceKey{}, "", false
+		return sliceKey{}, sliceFailure{}, false
 	}
 	if _, ok := transientErrorClasses[*warning.ErrorClass]; !ok {
-		return sliceKey{}, "", false
+		return sliceKey{}, sliceFailure{}, false
 	}
-	return sliceKey{service: *warning.ServiceKind, region: warning.Region}, *warning.ErrorClass, true
+	code, _ := warning.Attributes["error_code"].(string)
+	return sliceKey{service: *warning.ServiceKind, region: warning.Region},
+		sliceFailure{class: *warning.ErrorClass, code: code}, true
 }
 
 // ownedServiceRegions indexes the (service, region) pairs the new generation

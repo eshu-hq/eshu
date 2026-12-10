@@ -8,11 +8,11 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"time"
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
@@ -33,6 +33,20 @@ const (
 	// OutcomeGrantDenied marks a slice whose matching source rows the live
 	// producer grants all rejected, so nothing carried for it.
 	OutcomeGrantDenied = "grant_denied"
+	// OutcomeExpired marks a slice whose carryable source rows were last
+	// observed longer ago than the carry bound, so nothing carried for it
+	// and its rows retract as they would for a service that answered with
+	// nothing.
+	OutcomeExpired = "expired"
+)
+
+// Carry bound limits. The collector-component-extension host reads the bound
+// from ESHU_AWS_CARRY_FORWARD_MAX_AGE and accepts MinMaxAge through
+// MaxMaxAge inclusive; DefaultMaxAge applies when it is unset.
+const (
+	DefaultMaxAge = 72 * time.Hour
+	MinMaxAge     = time.Hour
+	MaxMaxAge     = 720 * time.Hour
 )
 
 // CarrierConfig configures a Carrier.
@@ -48,6 +62,12 @@ type CarrierConfig struct {
 	Logger *slog.Logger
 	// Tracer, when set, wraps each carry that has a slice in a span.
 	Tracer trace.Tracer
+	// MaxAge bounds how stale carried rows may be: a slice whose oldest
+	// carryable row was observed more than MaxAge before Now does not carry.
+	// It must be positive; the host validates the operator range.
+	MaxAge time.Duration
+	// Now is the clock the bound is measured against. Nil means time.Now.
+	Now func() time.Time
 }
 
 // Carrier decides and builds the carried rows for one AWS claim.
@@ -57,7 +77,12 @@ type Carrier struct {
 	instruments *telemetry.Instruments
 	logger      *slog.Logger
 	tracer      trace.Tracer
+	maxAge      time.Duration
+	now         func() time.Time
 }
+
+// MaxAge reports the carry bound the carrier enforces.
+func (c *Carrier) MaxAge() time.Duration { return c.maxAge }
 
 // Admit reports whether a carried row of factKind at schemaVersion may still
 // be emitted by this producer. The host passes the same live producer-grant
@@ -82,12 +107,21 @@ func NewCarrier(config CarrierConfig) (*Carrier, error) {
 	if strings.TrimSpace(config.ComponentID) == "" {
 		return nil, errors.New("aws carry-forward component id is required")
 	}
+	if config.MaxAge <= 0 {
+		return nil, errors.New("aws carry-forward max age must be positive")
+	}
+	now := config.Now
+	if now == nil {
+		now = time.Now
+	}
 	return &Carrier{
 		store:       config.Store,
 		componentID: strings.TrimSpace(config.ComponentID),
 		instruments: config.Instruments,
 		logger:      config.Logger,
 		tracer:      config.Tracer,
+		maxAge:      config.MaxAge,
+		now:         now,
 	}, nil
 }
 
@@ -149,7 +183,7 @@ func (c *Carrier) carry(
 	}
 	if source.GenerationID == "" {
 		for _, slice := range slices {
-			c.recordSlice(ctx, item, slice, Marker{}, OutcomeNoPredecessor)
+			c.recordSlice(ctx, item, slice, Marker{}, OutcomeNoPredecessor, 0, 0)
 		}
 		return Result{}, nil
 	}
@@ -157,14 +191,12 @@ func (c *Carrier) carry(
 	for _, envelope := range own {
 		ownIdentity[envelope.FactKind+"\x00"+envelope.StableFactKey] = struct{}{}
 	}
-	markers := make([]Marker, len(slices))
-	for i, slice := range slices {
-		markers[i] = Marker{
-			ServiceKind: slice.ServiceKind, Region: slice.Region,
-			ErrorClass: slice.ErrorClass, SourceGenerationID: source.GenerationID,
-		}
-	}
-	carried := make([]facts.Envelope, 0, len(source.Facts))
+	// candidates are the source rows this claim could carry, in reader order:
+	// own facts win and rows without a live producer grant are out. The age
+	// bound is decided over them per slice, below.
+	candidates := make([]StoredFact, 0, len(source.Facts))
+	candidatesBySlice := make([]int, len(slices))
+	oldestBySlice := make([]time.Time, len(slices))
 	deniedBySlice := make([]int, len(slices))
 	denied := 0
 	for _, stored := range source.Facts {
@@ -172,7 +204,7 @@ func (c *Carrier) carry(
 		if _, ok := ownIdentity[identity]; ok {
 			continue
 		}
-		if stored.SliceIndex < 0 || stored.SliceIndex >= len(markers) {
+		if stored.SliceIndex < 0 || stored.SliceIndex >= len(slices) {
 			return Result{}, &SourceReadError{Err: errors.New("source row names an unknown slice")}
 		}
 		if admit != nil {
@@ -187,11 +219,12 @@ func (c *Carrier) carry(
 			}
 		}
 		ownIdentity[identity] = struct{}{}
-		carried = append(carried, c.rebind(item, stored))
-		marker := &markers[stored.SliceIndex]
-		marker.CarriedFacts++
-		if marker.OldestObservedAt.IsZero() || stored.ObservedAt.Before(marker.OldestObservedAt) {
-			marker.OldestObservedAt = stored.ObservedAt.UTC()
+		candidates = append(candidates, stored)
+		index := stored.SliceIndex
+		candidatesBySlice[index]++
+		observed := stored.ObservedAt.UTC()
+		if candidatesBySlice[index] == 1 || observed.Before(oldestBySlice[index]) {
+			oldestBySlice[index] = observed
 		}
 	}
 	if denied > 0 && c.logger != nil {
@@ -201,17 +234,45 @@ func (c *Carrier) carry(
 			slog.String("source_generation_id", source.GenerationID),
 			slog.Int("denied_fact_count", denied))
 	}
+	// A slice carries all of its candidate rows or none. Expiry is the host
+	// clock minus the slice's oldest candidate row: strictly more than the
+	// bound expires, exactly the bound carries, and a zero observed_at, whose
+	// age cannot be known, expires.
+	now := c.now()
+	markers := make([]Marker, len(slices))
+	expired := make([]bool, len(slices))
+	for i, slice := range slices {
+		markers[i] = Marker{
+			ServiceKind: slice.ServiceKind, Region: slice.Region,
+			ErrorClass: slice.ErrorClass, SourceGenerationID: source.GenerationID,
+		}
+		if candidatesBySlice[i] > 0 {
+			markers[i].OldestObservedAt = oldestBySlice[i]
+			markers[i].CarriedFacts = candidatesBySlice[i]
+			expired[i] = oldestBySlice[i].IsZero() || now.Sub(oldestBySlice[i]) > c.maxAge
+		}
+	}
+	carried := make([]facts.Envelope, 0, len(candidates))
+	for _, stored := range candidates {
+		if !expired[stored.SliceIndex] {
+			carried = append(carried, c.rebind(item, stored))
+		}
+	}
 	kept := make([]Marker, 0, len(markers))
 	for i, marker := range markers {
 		RecordDeniedFacts(ctx, c.instruments, slices[i].ErrorClass, deniedBySlice[i])
 		switch {
+		case expired[i]:
+			dropped := marker.CarriedFacts
+			marker.CarriedFacts = 0
+			c.recordSlice(ctx, item, slices[i], marker, OutcomeExpired, dropped, now.Sub(oldestBySlice[i]))
 		case marker.CarriedFacts > 0:
-			c.recordSlice(ctx, item, slices[i], marker, OutcomeCarried)
+			c.recordSlice(ctx, item, slices[i], marker, OutcomeCarried, marker.CarriedFacts, now.Sub(oldestBySlice[i]))
 			kept = append(kept, marker)
 		case deniedBySlice[i] > 0:
-			c.recordSlice(ctx, item, slices[i], marker, OutcomeGrantDenied)
+			c.recordSlice(ctx, item, slices[i], marker, OutcomeGrantDenied, 0, 0)
 		default:
-			c.recordSlice(ctx, item, slices[i], marker, OutcomeNoSourceRows)
+			c.recordSlice(ctx, item, slices[i], marker, OutcomeNoSourceRows, 0, 0)
 		}
 	}
 	if len(carried) == 0 {
@@ -253,56 +314,4 @@ func (c *Carrier) rebind(item workflow.WorkItem, stored StoredFact) facts.Envelo
 		CollectorKind: string(item.CollectorKind),
 		FencingToken:  item.CurrentFencingToken,
 	})
-}
-
-// recordSlice emits the counters and the structured log for one slice.
-func (c *Carrier) recordSlice(ctx context.Context, item workflow.WorkItem, slice Slice, marker Marker, outcome string) {
-	RecordSliceOutcome(ctx, c.instruments, slice.ErrorClass, outcome, marker.CarriedFacts)
-	if c.logger == nil {
-		return
-	}
-	attrs := []any{
-		slog.String(telemetry.LogKeyScopeID, item.ScopeID),
-		slog.String(telemetry.LogKeyGenerationID, item.GenerationID),
-		slog.String("service_kind", slice.ServiceKind),
-		slog.String("region", slice.Region),
-		slog.String("error_class", slice.ErrorClass),
-		slog.String("outcome", outcome),
-		slog.String("source_generation_id", marker.SourceGenerationID),
-		slog.Int("carried_fact_count", marker.CarriedFacts),
-	}
-	if !marker.OldestObservedAt.IsZero() {
-		attrs = append(attrs, slog.Time("oldest_carried_observed_at", marker.OldestObservedAt))
-	}
-	c.logger.InfoContext(ctx, "aws carry-forward slice decided", attrs...)
-}
-
-// RecordSliceOutcome adds one slice to eshu_dp_aws_carry_forward_slices_total
-// and its carried rows to eshu_dp_aws_carry_forward_facts_total. Nil
-// instruments are a no-op. The storage verifier calls it with
-// OutcomeSourceChanged.
-func RecordSliceOutcome(ctx context.Context, instruments *telemetry.Instruments, errorClass, outcome string, carriedFacts int) {
-	if instruments == nil {
-		return
-	}
-	if instruments.AWSCarryForwardSlices != nil {
-		instruments.AWSCarryForwardSlices.Add(ctx, 1, metricAttrs(errorClass, outcome))
-	}
-	if instruments.AWSCarryForwardFacts != nil && outcome == OutcomeCarried && carriedFacts > 0 {
-		instruments.AWSCarryForwardFacts.Add(ctx, int64(carriedFacts), metricAttrs(errorClass, outcome))
-	}
-}
-
-// RecordDeniedFacts adds rows the live producer grants rejected to
-// eshu_dp_aws_carry_forward_facts_total under OutcomeGrantDenied. Nil
-// instruments or a zero count are a no-op.
-func RecordDeniedFacts(ctx context.Context, instruments *telemetry.Instruments, errorClass string, deniedFacts int) {
-	if instruments == nil || instruments.AWSCarryForwardFacts == nil || deniedFacts <= 0 {
-		return
-	}
-	instruments.AWSCarryForwardFacts.Add(ctx, int64(deniedFacts), metricAttrs(errorClass, OutcomeGrantDenied))
-}
-
-func metricAttrs(errorClass, outcome string) metric.MeasurementOption {
-	return metric.WithAttributes(telemetry.AttrFailureClass(errorClass), telemetry.AttrOutcome(outcome))
 }

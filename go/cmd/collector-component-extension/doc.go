@@ -20,7 +20,10 @@
 // For the aws kind the worker wires AWS transient carry-forward (#12471):
 // awsCarryForward builds an awscarry.Carrier over a carry.Store on the same
 // database the ingestion committer writes to, and passes it as
-// extensionhost.Config.AWSCarryForward. Every other kind gets nil.
+// extensionhost.Config.AWSCarryForward. Every other kind gets nil. The
+// carrier's age bound is ESHU_AWS_CARRY_FORWARD_MAX_AGE (default 72h, valid
+// 1h to 720h, read for the aws kind only); an invalid value fails startup
+// naming the variable, and no value disables the bound.
 //
 // The extension-host cutover gate (eshu-hq/eshu#8877 leaf 1) is default-off:
 // without ESHU_EXTENSIONHOST_CUTOVER_ENABLED every route stays in-tree.

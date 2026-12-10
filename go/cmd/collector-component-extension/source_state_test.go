@@ -90,15 +90,15 @@ func TestAWSCarryForwardIsWiredOnlyForAWS(t *testing.T) {
 	t.Parallel()
 
 	for _, kind := range []scope.CollectorKind{scope.CollectorVulnerabilityIntelligence, scope.CollectorKind("scorecard")} {
-		if got, err := awsCarryForward(kind, &countingExecQueryer{}, "dev.eshu.collector-aws-cloud", nil, nil, nil); err != nil || got != nil {
+		if got, err := awsCarryForward(kind, noEnv, &countingExecQueryer{}, "dev.eshu.collector-aws-cloud", nil, nil, nil); err != nil || got != nil {
 			t.Fatalf("awsCarryForward(%s) = (%v, %v), want (nil, nil)", kind, got, err)
 		}
 	}
-	carrier, err := awsCarryForward(scope.CollectorAWS, &countingExecQueryer{}, "dev.eshu.collector-aws-cloud", nil, nil, nil)
+	carrier, err := awsCarryForward(scope.CollectorAWS, noEnv, &countingExecQueryer{}, "dev.eshu.collector-aws-cloud", nil, nil, nil)
 	if err != nil || carrier == nil {
 		t.Fatalf("awsCarryForward(aws) = (%v, %v), want a carrier", carrier, err)
 	}
-	if _, err := awsCarryForward(scope.CollectorAWS, &countingExecQueryer{}, " ", nil, nil, nil); err == nil {
+	if _, err := awsCarryForward(scope.CollectorAWS, noEnv, &countingExecQueryer{}, " ", nil, nil, nil); err == nil {
 		t.Fatal("awsCarryForward(aws, blank component id) error = nil, want a startup refusal")
 	}
 }

@@ -86,9 +86,12 @@ func claimCommitPolicy(
 // aws collector kind, or nil for every other kind (#12471). It reads the
 // predecessor from the same database the ingestion committer writes to, so
 // the read and the in-transaction verification see one fact store.
-// componentID seeds carried fact ids exactly as the host seeds its own.
+// componentID seeds carried fact ids exactly as the host seeds its own. The
+// carry bound comes from ESHU_AWS_CARRY_FORWARD_MAX_AGE, read for the aws
+// kind only, so a malformed value fails only the host it applies to.
 func awsCarryForward(
 	kind scope.CollectorKind,
+	getenv func(string) string,
 	database db.ExecQueryer,
 	componentID string,
 	instruments *telemetry.Instruments,
@@ -98,6 +101,10 @@ func awsCarryForward(
 	if kind != scope.CollectorAWS {
 		return nil, nil
 	}
+	maxAge, err := awsCarryMaxAge(getenv)
+	if err != nil {
+		return nil, err
+	}
 	store, err := carry.NewStore(database)
 	if err != nil {
 		return nil, err
@@ -106,5 +113,6 @@ func awsCarryForward(
 	store.Logger = logger
 	return awscarry.NewCarrier(awscarry.CarrierConfig{
 		Store: store, ComponentID: componentID, Instruments: instruments, Logger: logger, Tracer: tracer,
+		MaxAge: maxAge, Now: time.Now,
 	})
 }

@@ -138,7 +138,9 @@ func newAWSCarrySource(
 ) (*Source, *recordingRunner) {
 	t.Helper()
 	manifest, _ := awsCarryManifest()
-	carrier, err := awscarry.NewCarrier(awscarry.CarrierConfig{Store: store, ComponentID: manifest.Metadata.ID})
+	carrier, err := awscarry.NewCarrier(awscarry.CarrierConfig{
+		Store: store, ComponentID: manifest.Metadata.ID, MaxAge: awscarry.DefaultMaxAge, Now: testObservedAt,
+	})
 	if err != nil {
 		t.Fatalf("NewCarrier() error = %v", err)
 	}
@@ -248,6 +250,7 @@ func TestSourceAWSCarryForwardGrantReadFailureIsRetryable(t *testing.T) {
 	manifest, grants := awsCarryManifest(awsCarryKinds...)
 	carrier, err := awscarry.NewCarrier(awscarry.CarrierConfig{
 		Store: &carryTestStore{source: guardDutySource(), ran: &ran}, ComponentID: manifest.Metadata.ID,
+		MaxAge: awscarry.DefaultMaxAge, Now: testObservedAt,
 	})
 	if err != nil {
 		t.Fatalf("NewCarrier() error = %v", err)

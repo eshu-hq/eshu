@@ -100,7 +100,7 @@ func TestDecideSlicesCarriesCollectorLoaderFailedGoldens(t *testing.T) {
 			}
 
 			got, rejected := DecideSlices([]facts.Envelope{envelope})
-			want := []Slice{{ServiceKind: "inspector2", Region: "us-east-1", ErrorClass: tc.wantClass}}
+			want := []Slice{{ServiceKind: "inspector2", Region: "us-east-1", ErrorClass: tc.wantClass, ErrorCode: tc.wantCode}}
 			if !reflect.DeepEqual(got, want) || rejected != 0 {
 				t.Fatalf("DecideSlices(%s) = %+v rejected=%d, want %+v rejected=0", tc.file, got, rejected, want)
 			}

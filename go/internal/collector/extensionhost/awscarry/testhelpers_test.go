@@ -23,6 +23,9 @@ const (
 
 var testObservedAt = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 
+// testMaxAge is the default carry bound the tests run under.
+const testMaxAge = 72 * time.Hour
+
 // envelopeFor maps one SDK fact exactly as extensionhost.Source does.
 func envelopeFor(fact sdkcollector.Fact) facts.Envelope {
 	return factenvelope.InternalFromSDKFact(fact, factenvelope.InternalEnvelopeOptions{

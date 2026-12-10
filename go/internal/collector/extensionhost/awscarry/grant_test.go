@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -71,7 +72,10 @@ func TestCarryRecordsGrantDeniedOutcome(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewInstruments() error = %v", err)
 	}
-	carrier, err := NewCarrier(CarrierConfig{Store: guardDutyStore(), ComponentID: testComponentID, Instruments: inst})
+	carrier, err := NewCarrier(CarrierConfig{
+		Store: guardDutyStore(), ComponentID: testComponentID, Instruments: inst,
+		MaxAge: testMaxAge, Now: func() time.Time { return testObservedAt },
+	})
 	if err != nil {
 		t.Fatalf("NewCarrier() error = %v", err)
 	}

@@ -16,6 +16,7 @@
 // (service_kind, region) whose warning decodes through
 // factschema.DecodeAWSWarning, carries error_class throttled or
 // network_timeout, and has no own fact in that region or in aws-global.
+// Slice.ErrorCode keeps the warning's attributes.error_code for logs only.
 // access_denied, permission_denied, not_found, and loader_error never carry,
 // so retraction still happens for them.
 //
@@ -34,6 +35,25 @@
 // could not be read, and Carry returns *GrantReadError (FailureClass
 // aws_carry_forward_grant_read, not terminal) rather than carrying nothing.
 // With no predecessor nothing carries.
+//
+// Carry is bounded by age (CarrierConfig.MaxAge, default DefaultMaxAge 72h,
+// operator range MinMaxAge through MaxMaxAge). After reading the source the
+// Carrier takes the oldest observed_at among a slice's carryable rows, the
+// rows that survive the own-fact and Admit checks. The slice expires when the
+// host clock (CarrierConfig.Now) minus that time is strictly greater than
+// MaxAge; exactly MaxAge still carries, and a zero observed_at expires
+// because its age cannot be known. A slice carries all of its rows or none:
+// an expired slice adds no facts, builds no marker, and arms no verification
+// writer for itself, so its rows retract through the normal supersession
+// path exactly as they do for access_denied, while its aws_warning stays. The
+// bound applies to every carried class and never reads the provider error
+// code. Carried rows keep their original observed_at, so a chain of failed
+// claims is bounded by the first observation, not the latest carry. Expiry
+// never sets TrustedDeletion and never refuses a claim. If expired slices
+// hold more than half of the prior generation's collector rows, the #7926
+// successor guard refuses the successor and the prior stays active; that is a
+// known limit, pinned by a live test. NewCarrier rejects a non-positive
+// MaxAge, so the bound cannot be disabled.
 //
 // The kind map in kinds.go is explicit and pinned against the fact-kind
 // registry. Every kind collector-aws-cloud produces is either carried, with a
@@ -55,7 +75,9 @@
 // predecessor. A read failure returns *SourceReadError, also retryable.
 //
 // Operators see eshu_dp_aws_carry_forward_slices_total and
-// eshu_dp_aws_carry_forward_facts_total by failure_class and outcome, the
+// eshu_dp_aws_carry_forward_facts_total by failure_class and outcome
+// (including expired), eshu_dp_aws_carry_forward_age_seconds, the
 // collector.aws_carry_forward span, and one "aws carry-forward slice decided"
-// log record per slice that includes the oldest carried observed_at.
+// log record per slice with the outcome, error_code, carried_age_seconds, and
+// max_age_seconds.
 package awscarry

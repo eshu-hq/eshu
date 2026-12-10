@@ -44,7 +44,9 @@ func testItem() workflow.WorkItem {
 
 func newTestCarrier(t *testing.T, store Store) *Carrier {
 	t.Helper()
-	carrier, err := NewCarrier(CarrierConfig{Store: store, ComponentID: testComponentID})
+	carrier, err := NewCarrier(CarrierConfig{
+		Store: store, ComponentID: testComponentID, MaxAge: testMaxAge, Now: func() time.Time { return testObservedAt },
+	})
 	if err != nil {
 		t.Fatalf("NewCarrier() error = %v", err)
 	}
@@ -242,11 +244,16 @@ func TestCarryReadErrorIsRetryableAndTyped(t *testing.T) {
 
 func TestNewCarrierRequiresStoreAndComponent(t *testing.T) {
 	t.Parallel()
-	if _, err := NewCarrier(CarrierConfig{ComponentID: testComponentID}); err == nil {
+	if _, err := NewCarrier(CarrierConfig{ComponentID: testComponentID, MaxAge: testMaxAge}); err == nil {
 		t.Fatal("NewCarrier() without store succeeded")
 	}
-	if _, err := NewCarrier(CarrierConfig{Store: &fakeStore{}}); err == nil {
+	if _, err := NewCarrier(CarrierConfig{Store: &fakeStore{}, MaxAge: testMaxAge}); err == nil {
 		t.Fatal("NewCarrier() without component id succeeded")
+	}
+	for _, maxAge := range []time.Duration{0, -time.Hour} {
+		if _, err := NewCarrier(CarrierConfig{Store: &fakeStore{}, ComponentID: testComponentID, MaxAge: maxAge}); err == nil {
+			t.Fatalf("NewCarrier() with max age %v succeeded; the bound cannot be disabled", maxAge)
+		}
 	}
 }
 
