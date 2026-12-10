@@ -85,6 +85,14 @@ time: a future extension-reported `ObservedAt` is clamped and counted on
 `eshu_dp_vulnerability_source_state_last_success_clamped_total` (label `source`)
 (#10008). Every other kind gets no recorder.
 
+For the `aws` kind only, `awsCarryForward` wires AWS transient carry-forward
+(#12471): an `awscarry.Carrier` over `carry.NewStore(database)`, the same
+database the ingestion committer uses, with this worker's instruments, logger,
+and tracer, passed as `extensionhost.Config.AWSCarryForward`. A blank manifest
+id refuses startup. `TestAWSCarryForwardIsWiredOnlyForAWS` pins the per-kind
+wiring; the behavior is documented in
+`go/internal/collector/extensionhost/awscarry/README.md`.
+
 ## Gotchas / invariants
 
 - `ESHU_COMPONENT_HOME` is required and must point at the same registry the

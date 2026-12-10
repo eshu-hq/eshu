@@ -1,0 +1,343 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package postgres
+
+//eshu:readiness live-postgres-readiness
+//eshu:readiness:reason #12471 disposable PostgreSQL proof of AWS transient carry-forward on the real claimed commit path: a throttled or network_timeout service keeps its cloud_security_finding and aws_resource rows across two consecutive generations (chained carry, byte-identical payloads, fact ids rebound to the new generation, the generation marker recorded), the production finding reducer sees the carried finding as active, a closed finding, a clean zero-finding reconcile, and an access_denied warning still retract, a predecessor that moves between read and commit refuses the whole generation with a retryable error and commits nothing, and EXPLAIN shows the carry reader bounded by scope and generation indexes
+//eshu:readiness:env ESHU_POSTGRES_DSN
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/awscarry"
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/carry"
+)
+
+// awsCarryBaseline commits and projects generation gen-1: guardduty has one
+// active finding and one detector resource, securityhub has one active
+// finding, and s3 has one bucket.
+func awsCarryBaseline(p *awsCarryProof) time.Time {
+	p.t.Helper()
+	observed := time.Date(2026, time.November, 30, 8, 0, 0, 0, time.UTC)
+	result := p.planAndCommit("gen-1", []facts.Envelope{
+		awsCarryFinding("gen-1", "guardduty", "gd-1", "ACTIVE", observed),
+		awsCarryResource("gen-1", "guardduty", "detector-1", observed),
+		awsCarryFinding("gen-1", "securityhub", "sh-1", "ACTIVE", observed),
+		awsCarryResource("gen-1", "s3", "bucket-1", observed),
+	})
+	if len(result.Facts) != 0 || result.StateWriter != nil {
+		p.t.Fatalf("baseline carried %d rows, want none (no predecessor)", len(result.Facts))
+	}
+	return observed
+}
+
+// TestAWSCarryForwardPreservesThrottledServiceAcrossGenerationsLive is proof
+// (a): guardduty throttles in two consecutive generations, and both its
+// cloud_security_finding and aws_resource rows survive into each, with the
+// warning fact present, byte-identical payloads, observed_at kept, fact ids
+// rebound, and the finding reducer still treating the finding as active.
+func TestAWSCarryForwardPreservesThrottledServiceAcrossGenerationsLive(t *testing.T) {
+	p := openAWSCarryProof(t)
+	observed := awsCarryBaseline(p)
+	baseline := p.rows("gen-1")
+
+	for _, step := range []struct{ generation, class string }{
+		{"gen-2", "throttled"},
+		{"gen-3", "network_timeout"},
+	} {
+		now := p.clock.Add(time.Minute)
+		result := p.planAndCommit(step.generation, []facts.Envelope{
+			awsCarryWarning(t, step.generation, "guardduty", step.class, now),
+			awsCarryFinding(step.generation, "securityhub", "sh-1", "ACTIVE", now),
+			awsCarryResource(step.generation, "s3", "bucket-1", now),
+		})
+		if len(result.Facts) != 2 {
+			t.Fatalf("%s carried %d rows, want 2 (guardduty finding + detector)", step.generation, len(result.Facts))
+		}
+		got := p.rows(step.generation)
+		if _, ok := got["aws_warning/warn:guardduty:us-east-1"]; !ok {
+			t.Fatalf("%s lost its own aws_warning row", step.generation)
+		}
+		for _, key := range []string{"cloud_security_finding/guardduty:gd-1", "aws_resource/detector-1"} {
+			carried, ok := got[key]
+			if !ok {
+				t.Fatalf("%s did not preserve %s", step.generation, key)
+			}
+			original := baseline[key]
+			if carried.FactID == original.FactID {
+				t.Fatalf("%s %s kept the predecessor fact_id %s", step.generation, key, original.FactID)
+			}
+			if carried.Payload != original.Payload || carried.SchemaVersion != original.SchemaVersion ||
+				carried.SourceRecordID != original.SourceRecordID || carried.Tombstone != original.Tombstone ||
+				!carried.ObservedAt.Equal(observed) {
+				t.Fatalf("%s %s = %+v, want byte-identical to %+v", step.generation, key, carried, original)
+			}
+		}
+		var markers []map[string]any
+		if err := json.Unmarshal([]byte(p.marker(step.generation)), &markers); err != nil || len(markers) != 1 {
+			t.Fatalf("%s marker = %q (err %v), want one marker", step.generation, p.marker(step.generation), err)
+		}
+		if markers[0]["service_kind"] != "guardduty" || markers[0]["error_class"] != step.class ||
+			markers[0]["carried_facts"] != float64(2) || markers[0]["region"] != "us-east-1" {
+			t.Fatalf("%s marker = %v", step.generation, markers[0])
+		}
+		retracts := p.reduceFindings(step.generation, []string{"guardduty", "securityhub"})
+		if len(retracts["guardduty"]) != 1 || len(retracts["securityhub"]) != 1 {
+			t.Fatalf("%s retract active UIDs = %v, want guardduty and securityhub each still active", step.generation, retracts)
+		}
+	}
+	if source := p.markerSource("gen-3"); source != "gen-2" {
+		t.Fatalf("gen-3 marker source = %q, want chained carry from gen-2", source)
+	}
+}
+
+// TestAWSCarryForwardStillRetractsWhenNotTransientLive covers proofs (b),
+// (c), and (d): none of these generations carries, and the finding reducer
+// retracts exactly what it retracted before #12471.
+func TestAWSCarryForwardStillRetractsWhenNotTransientLive(t *testing.T) {
+	cases := []struct {
+		name string
+		own  func(p *awsCarryProof, generation string, now time.Time) []facts.Envelope
+		// wantGuardDuty is the number of guardduty finding UIDs still active.
+		wantGuardDuty int
+	}{
+		{
+			// (b) guardduty answered and the finding is now closed.
+			name: "closed finding", wantGuardDuty: 0,
+			own: func(_ *awsCarryProof, g string, now time.Time) []facts.Envelope {
+				return []facts.Envelope{
+					awsCarryFinding(g, "guardduty", "gd-1", "ARCHIVED", now),
+					awsCarryResource(g, "guardduty", "detector-1", now),
+					awsCarryFinding(g, "securityhub", "sh-1", "ACTIVE", now),
+					awsCarryResource(g, "s3", "bucket-1", now),
+				}
+			},
+		},
+		{
+			// (c) guardduty answered with zero findings.
+			name: "clean zero-finding reconcile", wantGuardDuty: 0,
+			own: func(_ *awsCarryProof, g string, now time.Time) []facts.Envelope {
+				return []facts.Envelope{
+					awsCarryResource(g, "guardduty", "detector-1", now),
+					awsCarryFinding(g, "securityhub", "sh-1", "ACTIVE", now),
+					awsCarryResource(g, "s3", "bucket-1", now),
+				}
+			},
+		},
+		{
+			// (d) guardduty was denied: a real answer, never carried.
+			name: "access denied", wantGuardDuty: 0,
+			own: func(p *awsCarryProof, g string, now time.Time) []facts.Envelope {
+				return []facts.Envelope{
+					awsCarryWarning(p.t, g, "guardduty", "access_denied", now),
+					awsCarryFinding(g, "securityhub", "sh-1", "ACTIVE", now),
+					awsCarryResource(g, "s3", "bucket-1", now),
+				}
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := openAWSCarryProof(t)
+			awsCarryBaseline(p)
+			result := p.planAndCommit("gen-2", tc.own(p, "gen-2", p.clock.Add(time.Minute)))
+			if len(result.Facts) != 0 || result.StateWriter != nil {
+				t.Fatalf("carried %d rows, want none", len(result.Facts))
+			}
+			if marker := p.marker("gen-2"); marker != "" {
+				t.Fatalf("marker = %s, want none", marker)
+			}
+			retracts := p.reduceFindings("gen-2", []string{"guardduty", "securityhub"})
+			guardduty, ok := retracts["guardduty"]
+			if !ok || len(guardduty) != tc.wantGuardDuty {
+				t.Fatalf("guardduty retract active UIDs = %v (called %v), want %d", guardduty, ok, tc.wantGuardDuty)
+			}
+			if len(retracts["securityhub"]) != 1 {
+				t.Fatalf("securityhub active UIDs = %v, want unchanged single finding", retracts["securityhub"])
+			}
+		})
+	}
+}
+
+// TestAWSCarryForwardRefusesWhenPredecessorChangesLive is proof (i): a newer
+// pending generation lands between the carry read and the commit. The
+// verification writer refuses inside the commit transaction with a
+// retryable ErrSourceChanged, and neither the generation row nor any of its
+// facts commit.
+func TestAWSCarryForwardRefusesWhenPredecessorChangesLive(t *testing.T) {
+	p := openAWSCarryProof(t)
+	awsCarryBaseline(p)
+	now := p.clock.Add(time.Minute)
+	own := []facts.Envelope{
+		awsCarryWarning(t, "gen-3", "guardduty", "throttled", now),
+		awsCarryResource("gen-3", "s3", "bucket-1", now),
+	}
+	result := p.plan("gen-3", own)
+	if len(result.Facts) != 2 || result.StateWriter == nil {
+		t.Fatalf("plan carried %d rows (writer %v), want 2 with a writer", len(result.Facts), result.StateWriter != nil)
+	}
+	// Another claim commits gen-2 after the read: the source is now stale.
+	if err := p.commit("gen-2", []facts.Envelope{
+		awsCarryFinding("gen-2", "guardduty", "gd-1", "ACTIVE", now),
+		awsCarryResource("gen-2", "guardduty", "detector-1", now),
+		awsCarryResource("gen-2", "s3", "bucket-1", now),
+	}, nil); err != nil {
+		t.Fatalf("commit interleaved gen-2: %v", err)
+	}
+
+	err := p.commit("gen-3", append(slices.Clone(own), result.Facts...), result.StateWriter)
+	if !errors.Is(err, awscarry.ErrSourceChanged) {
+		t.Fatalf("commit gen-3 error = %v, want ErrSourceChanged", err)
+	}
+	var terminal interface{ TerminalFailure() bool }
+	if errors.As(err, &terminal) && terminal.TerminalFailure() {
+		t.Fatalf("commit gen-3 error is terminal, want retryable: %v", err)
+	}
+	if p.generationExists("gen-3") {
+		t.Fatal("gen-3 generation row committed after the source moved")
+	}
+	if rows := p.rows("gen-3"); len(rows) != 0 {
+		t.Fatalf("gen-3 committed %d fact rows after the source moved", len(rows))
+	}
+
+	// The retry re-plans against the new predecessor and commits.
+	retry := p.plan("gen-3", own)
+	if err := p.commit("gen-3", append(slices.Clone(own), retry.Facts...), retry.StateWriter); err != nil {
+		t.Fatalf("retry gen-3: %v", err)
+	}
+	if source := p.markerSource("gen-3"); source != "gen-2" {
+		t.Fatalf("retry marker source = %q, want gen-2", source)
+	}
+}
+
+// TestAWSCarryForwardReaderPlanLive records EXPLAIN (ANALYZE, BUFFERS) for
+// the shipped carry reader over seeded volume and asserts it reaches both
+// tables through indexes rather than sequential scans.
+func TestAWSCarryForwardReaderPlanLive(t *testing.T) {
+	p := openAWSCarryProof(t)
+	awsCarryBaseline(p)
+	if _, err := p.database.ExecContext(context.Background(), `ANALYZE fact_records; ANALYZE scope_generations`); err != nil {
+		t.Fatalf("analyze: %v", err)
+	}
+	plan := explainCarryReader(t, p)
+	t.Logf("carry reader plan:\n%s", plan)
+	if !strings.Contains(plan, "fact_records_scope_generation_idx") {
+		t.Fatal("carry reader plan does not reach fact_records through fact_records_scope_generation_idx")
+	}
+	// The source lookup may use either scope_generations index that bounds
+	// it (the scope-latest lookup or the pending/active partial index); it
+	// must not scan the whole generation history.
+	for _, table := range []string{"fact_records", "scope_generations"} {
+		if strings.Contains(plan, "Seq Scan on "+table) {
+			t.Fatalf("carry reader plan seq-scans %s", table)
+		}
+	}
+}
+
+// errCarryQueryCaptured stops the carry store after it hands over its query.
+var errCarryQueryCaptured = errors.New("carry query captured")
+
+// carryQueryCapture records the exact statement and arguments the production
+// carry.Store sends, so the plan below explains the shipped query verbatim.
+type carryQueryCapture struct {
+	query string
+	args  []any
+}
+
+func (c *carryQueryCapture) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
+	c.query, c.args = query, args
+	return nil, errCarryQueryCaptured
+}
+
+// seedCarryPlanVolume adds 50 noise scopes with 101 superseded generations
+// each (400 fact rows in one of them), 200 superseded history generations in
+// the proof scope, and 4,000 rows of another AWS service in the proof scope's
+// gen-1, so the planner sees populated scope_generations and fact_records
+// tables instead of a handful of rows.
+func seedCarryPlanVolume(t *testing.T, p *awsCarryProof) {
+	t.Helper()
+	ctx := context.Background()
+	statements := []string{
+		`INSERT INTO ingestion_scopes
+		 SELECT (jsonb_populate_record(NULL::ingestion_scopes, to_jsonb(s)
+		   || jsonb_build_object('scope_id', 'noise-' || g, 'active_generation_id', NULL))).*
+		 FROM ingestion_scopes s, generate_series(1, 50) g WHERE s.scope_id = '` + awsCarryScopeID + `'`,
+		`INSERT INTO scope_generations
+		 SELECT (jsonb_populate_record(NULL::scope_generations, to_jsonb(sg)
+		   || jsonb_build_object('scope_id', 'noise-' || g, 'generation_id', 'noise-gen-' || g, 'status', 'superseded'))).*
+		 FROM scope_generations sg, generate_series(1, 50) g WHERE sg.generation_id = 'gen-1'`,
+		`INSERT INTO fact_records
+		 SELECT (jsonb_populate_record(NULL::fact_records, to_jsonb(f)
+		   || jsonb_build_object('scope_id', 'noise-' || g, 'generation_id', 'noise-gen-' || g,
+		        'fact_id', f.fact_id || '-noise-' || g || '-' || n, 'stable_fact_key', f.stable_fact_key || '-' || n))).*
+		 FROM fact_records f, generate_series(1, 50) g, generate_series(1, 100) n WHERE f.generation_id = 'gen-1'`,
+		`INSERT INTO scope_generations
+		 SELECT (jsonb_populate_record(NULL::scope_generations, to_jsonb(sg)
+		   || jsonb_build_object('scope_id', 'noise-' || g, 'generation_id', 'noise-gen-' || g || '-' || h,
+		        'status', 'superseded', 'ingested_at', sg.ingested_at - make_interval(hours => h)))).*
+		 FROM scope_generations sg, generate_series(1, 50) g, generate_series(1, 100) h WHERE sg.generation_id = 'gen-1'`,
+		`INSERT INTO scope_generations
+		 SELECT (jsonb_populate_record(NULL::scope_generations, to_jsonb(sg)
+		   || jsonb_build_object('generation_id', 'history-gen-' || h,
+		        'status', 'superseded', 'ingested_at', sg.ingested_at - make_interval(hours => h)))).*
+		 FROM scope_generations sg, generate_series(1, 200) h WHERE sg.generation_id = 'gen-1'`,
+		`INSERT INTO fact_records
+		 SELECT (jsonb_populate_record(NULL::fact_records, to_jsonb(f)
+		   || jsonb_build_object('fact_id', f.fact_id || '-ec2-' || n, 'stable_fact_key', 'ec2-' || n,
+		        'payload', f.payload || jsonb_build_object('service_kind', 'ec2')))).*
+		 FROM fact_records f, generate_series(1, 4000) n
+		 WHERE f.generation_id = 'gen-1' AND f.stable_fact_key = 'bucket-1'`,
+		`ANALYZE ingestion_scopes`, `ANALYZE scope_generations`, `ANALYZE fact_records`,
+	}
+	for _, statement := range statements {
+		if _, err := p.database.ExecContext(ctx, statement); err != nil {
+			t.Fatalf("seed plan volume: %v\n%s", err, statement)
+		}
+	}
+}
+
+// explainCarryReader captures the production reader statement for a
+// guardduty/us-east-1 throttled slice planned as gen-2, then explains it.
+func explainCarryReader(t *testing.T, p *awsCarryProof) string {
+	t.Helper()
+	seedCarryPlanVolume(t, p)
+	capture := &carryQueryCapture{}
+	reader, err := carry.NewStore(capture)
+	if err != nil {
+		t.Fatalf("carry.NewStore(capture) error = %v", err)
+	}
+	_, err = reader.ReadCarrySource(context.Background(), awscarry.SourceQuery{
+		ScopeID: awsCarryScopeID, GenerationID: "gen-2", Selectors: awscarry.Selectors(),
+		Slices:       []awscarry.Slice{{ServiceKind: "guardduty", Region: awsCarryRegion, ErrorClass: "throttled"}},
+		GlobalRegion: awscarry.GlobalRegion,
+	})
+	if !errors.Is(err, errCarryQueryCaptured) {
+		t.Fatalf("ReadCarrySource(capture) error = %v, want the capture sentinel", err)
+	}
+	rows, err := p.database.QueryContext(context.Background(), "EXPLAIN (ANALYZE, BUFFERS) "+capture.query, capture.args...)
+	if err != nil {
+		t.Fatalf("explain carry reader: %v", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var lines []string
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			t.Fatalf("scan plan: %v", err)
+		}
+		lines = append(lines, line)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate plan: %v", err)
+	}
+	return strings.Join(lines, "\n")
+}

@@ -355,6 +355,33 @@ only for the `vulnerability_intelligence` kind
   error and never changes its class or terminality; a post-commit error is
   non-fatal.
 
+## AWS transient carry-forward (#12471)
+
+`Config.AWSCarryForward` is set by `cmd/collector-component-extension` only
+for the `aws` collector kind. When an AWS claim's own facts include an
+`aws_warning` for a service whose loader was `throttled` or hit a
+`network_timeout`, and the claim has no facts of its own for that service and
+region, `resolveResult` asks `awscarry.Carrier` for the previous generation's
+rows for that service. Those rows join the claim's own envelopes before the
+generation is built, so the freshness hint and the successor guard cover
+them, and the carrier's source check runs first in the commit transaction.
+
+- A carried row keeps its payload, stable key, schema version, source
+  reference, `observed_at`, and tombstone flag, and gets a new fact id in the
+  new generation.
+- Carried rows pass the same live producer-grant check as the claim's own
+  facts; a kind without a live grant is not carried.
+- A failed predecessor read fails the claim retryable with
+  `aws_carry_forward_source_read`. A predecessor that changed between the
+  read and the commit refuses the whole generation with
+  `aws_carry_forward_source_changed`, and the retry re-plans.
+- `access_denied`, `permission_denied`, `not_found`, and `loader_error` never
+  carry, so retraction still runs for them.
+
+The decision, the kind map, and the signals are documented in
+[awscarry](awscarry/README.md); the Postgres reader and the in-transaction
+check live in `storage/postgres/facts/carry`.
+
 ## Core commit handler (#8877)
 
 `CommitHandler` serves the core side of `POST /workflow.v1/CommitClaimFacts`: admission first, then `collector.CommitClaimFacts` with a per-kind scope builder mirroring `mapping.go`; `{"ok":true}` only after COMMIT.

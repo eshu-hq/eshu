@@ -55,6 +55,18 @@ func registerComponentExtensionInstruments(meter metric.Meter, inst *Instruments
 	); err != nil {
 		return fmt.Errorf("register ComponentExtensionRetryAfter gauge: %w", err)
 	}
+	if inst.AWSCarryForwardSlices, err = meter.Int64Counter(
+		"eshu_dp_aws_carry_forward_slices_total",
+		metric.WithDescription("AWS service/region slices whose loader failed transiently in a component-extension claim, by failure_class (throttled, network_timeout) and outcome (carried, no_predecessor, no_source_rows, source_changed); a carried slice's predecessor rows commit with the new generation (#12471)"),
+	); err != nil {
+		return fmt.Errorf("register AWSCarryForwardSlices counter: %w", err)
+	}
+	if inst.AWSCarryForwardFacts, err = meter.Int64Counter(
+		"eshu_dp_aws_carry_forward_facts_total",
+		metric.WithDescription("Predecessor fact rows handed to the commit of a new AWS generation for transiently failed slices, by failure_class and outcome; a commit the source_changed verification refuses rolls them back (#12471)"),
+	); err != nil {
+		return fmt.Errorf("register AWSCarryForwardFacts counter: %w", err)
+	}
 	return nil
 }
 

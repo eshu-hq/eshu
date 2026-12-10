@@ -17,6 +17,11 @@
 // extensionhost/vulnerability that writes vulnerability_source_states from claim
 // outcomes (#9420), because the extension itself has no storage handle.
 //
+// For the aws kind the worker wires AWS transient carry-forward (#12471):
+// awsCarryForward builds an awscarry.Carrier over a carry.Store on the same
+// database the ingestion committer writes to, and passes it as
+// extensionhost.Config.AWSCarryForward. Every other kind gets nil.
+//
 // The extension-host cutover gate (eshu-hq/eshu#8877 leaf 1) is default-off:
 // without ESHU_EXTENSIONHOST_CUTOVER_ENABLED every route stays in-tree.
 // When enabled with the claim-plane URL and a producer pin matching the

@@ -82,3 +82,23 @@ func TestSourceStateRecorderIsWiredOnlyForVulnerabilityIntelligence(t *testing.T
 		}
 	}
 }
+
+// TestAWSCarryForwardIsWiredOnlyForAWS proves the #12471 wiring: the host
+// builds the carry-forward decision only for the aws collector kind, and
+// every other host keeps the exact pre-carry claim path.
+func TestAWSCarryForwardIsWiredOnlyForAWS(t *testing.T) {
+	t.Parallel()
+
+	for _, kind := range []scope.CollectorKind{scope.CollectorVulnerabilityIntelligence, scope.CollectorKind("scorecard")} {
+		if got, err := awsCarryForward(kind, &countingExecQueryer{}, "dev.eshu.collector-aws-cloud", nil, nil, nil); err != nil || got != nil {
+			t.Fatalf("awsCarryForward(%s) = (%v, %v), want (nil, nil)", kind, got, err)
+		}
+	}
+	carrier, err := awsCarryForward(scope.CollectorAWS, &countingExecQueryer{}, "dev.eshu.collector-aws-cloud", nil, nil, nil)
+	if err != nil || carrier == nil {
+		t.Fatalf("awsCarryForward(aws) = (%v, %v), want a carrier", carrier, err)
+	}
+	if _, err := awsCarryForward(scope.CollectorAWS, &countingExecQueryer{}, " ", nil, nil, nil); err == nil {
+		t.Fatal("awsCarryForward(aws, blank component id) error = nil, want a startup refusal")
+	}
+}

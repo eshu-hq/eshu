@@ -152,3 +152,10 @@ const (
 // (rate_limited, auth_failed, ...) fit well inside it; it is the backstop
 // against an extension minting a new class per result.
 const ComponentExtensionFailureClassCap = 64
+
+// SpanAWSCarryForward wraps one AWS carry-forward decision (#12471): the
+// predecessor read for a claim whose aws_warning facts name a transiently
+// failed service/region slice, and the rebinding of matching rows into the
+// new generation. Attributes carry the scope id, generation id, slice count,
+// and carried fact count.
+const SpanAWSCarryForward = "collector.aws_carry_forward"

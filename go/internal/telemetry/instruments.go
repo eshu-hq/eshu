@@ -4043,6 +4043,16 @@ type Instruments struct {
 	ComponentExtensionSourceLatency    metric.Float64Histogram
 	ComponentExtensionRetryAfter       metric.Float64Gauge
 
+	// AWSCarryForwardSlices and AWSCarryForwardFacts are the #12471 AWS
+	// carry-forward family: slices of a multi-service AWS claim whose loader
+	// failed transiently (throttled, network_timeout), by failure_class and
+	// outcome (carried, no_predecessor, no_source_rows, source_changed), and
+	// the predecessor rows carried into the new generation. Registered by
+	// registerComponentExtensionInstruments; record through
+	// awscarry.RecordSliceOutcome. Never a scope, account, or service label.
+	AWSCarryForwardSlices metric.Int64Counter
+	AWSCarryForwardFacts  metric.Int64Counter
+
 	// OCRRecognitions, OCRRecognitionDuration, OCRPeakRSS, OCRExtractions,
 	// and OCRRedactedRegions are the #9728 out-of-process OCR family the
 	// tesseract engine records. Labels are outcome (recognitions, duration)

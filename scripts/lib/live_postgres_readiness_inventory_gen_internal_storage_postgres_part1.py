@@ -99,6 +99,12 @@ TABLE = {
         "go/internal/storage/postgres/alert_shard_split_merge_live_test.go": (
             "TestShardSplitMergeLive",
         ),
+        "go/internal/storage/postgres/aws_carry_forward_live_test.go": (
+            "TestAWSCarryForwardPreservesThrottledServiceAcrossGenerationsLive",
+            "TestAWSCarryForwardStillRetractsWhenNotTransientLive",
+            "TestAWSCarryForwardRefusesWhenPredecessorChangesLive",
+            "TestAWSCarryForwardReaderPlanLive",
+        ),
         "go/internal/storage/postgres/aws_cloud_runtime_drift_state_arn_differential_live_test.go": (
             "TestAWSCloudRuntimeDriftStateARNJoinMatchesReferenceLive",
         ),

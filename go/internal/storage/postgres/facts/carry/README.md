@@ -1,0 +1,59 @@
+# storage/postgres/facts/carry
+
+Postgres reader and in-transaction check for AWS transient carry-forward
+(eshu-hq/eshu#12471). The decision itself lives in
+`collector/extensionhost/awscarry`; this package only reads and verifies.
+
+## Reader
+
+`Store.ReadCarrySource` runs `readCarrySourceQuery` once per AWS claim that has
+a transiently failed service:
+
+1. `source` picks the scope's newest `pending` or `active` generation other
+   than the one being committed.
+2. `selectors` pairs each carried fact kind with its payload service field.
+3. `slices` pairs each failed service with its region.
+4. A lateral join returns each matching `fact_records` row once, for the
+   lowest slice it matches.
+
+No source returns no rows, and the caller carries nothing. A source with no
+matching rows returns one row whose columns after `generation_id` are NULL.
+The read is bounded by `scope_id`, the source `generation_id`, and the
+carried kinds through `fact_records_scope_generation_idx`. The live proof
+`TestAWSCarryForwardReaderPlanLive` in `storage/postgres` explains the shipped
+statement over seeded volume and fails on a sequential scan of either table.
+
+## In-transaction check
+
+`Store.VerifySourceWriter` returns the writer that the ingestion committer
+runs after `upsertScopeGeneration` and the fact stream, with the scope row
+already locked:
+
+| Step | Statement | On mismatch |
+| --- | --- | --- |
+| Re-read the source with `FOR SHARE OF generation` | `verifySourceQuery` CTE | The CTE returns a different id or none |
+| Merge the markers into the new generation's `payload.aws_carry_forward` | `UPDATE scope_generations` | 0 rows affected, so the writer returns `*awscarry.SourceChangedError` |
+
+The error is retryable. The committer rolls back the generation row and all
+of its facts, and `ClaimedService` retries the claim, which re-plans against
+the new predecessor.
+
+Lock order (see the #7389 comment in `projector_queue_ack.go`): the commit
+already holds the `ingestion_scopes` row when it takes the share lock on one
+`scope_generations` row. The table lists every other path that locks
+generation rows.
+
+| Other path | Its order | Interaction with the share lock |
+| --- | --- | --- |
+| Projector Ack, projector Fail | scope row first | Blocked on the scope row before it reaches the source row. |
+| Claim sweep, heartbeat supersede, write-start marker | fence row or generation rows with `SKIP LOCKED` | Skips the source row while the commit holds it. If one of them locked it first, the commit waits for it; a status change it commits is seen by the recheck and refuses the commit. |
+| Delta-baseline refusal | work row, then generation, no scope row | Targets git delta generations only. It waits on nothing the commit holds, so no cycle forms. |
+| Generation retention | superseded and failed generations only | Never touches a pending or active source. |
+
+## Telemetry
+
+The refusal path counts `eshu_dp_aws_carry_forward_slices_total` with
+`outcome="source_changed"` for every slice in the verification and writes the
+WARN log `aws carry-forward source changed before commit; refusing generation
+for retry`. The read itself is covered by the carrier's
+`collector.aws_carry_forward` span.
