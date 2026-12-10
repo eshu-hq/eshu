@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #12471 disposable PostgreSQL proof that AWS transient carry-forward carries aws_relationship rows: a throttled lambda service keeps its execution-role edge and a throttled s3 service keeps the byte-identical collector relationship golden through the real SQL reader (gen-2 fact ids, gen-1 stable keys and payloads), the AWS relationship reducer's edge rows and per-service inputs built from gen-2 equal gen-1's, an access_denied lambda warning still retracts the edge, the reader honours the warning region plus aws-global and skips other regions, a failed or superseded newer generation is never the carry source, and EXPLAIN shows the reader bounded by scope and generation indexes with aws_relationship in the selector list
+//eshu:readiness:reason #12471 disposable PostgreSQL proof that AWS transient carry-forward carries aws_relationship rows: a throttled lambda service keeps its execution-role edge and a throttled s3 service keeps the byte-identical collector relationship golden through the real SQL reader (gen-2 fact ids, gen-1 stable keys and payloads), the AWS relationship reducer's edge rows and per-service inputs built from gen-2 equal gen-1's, an access_denied lambda warning still retracts the edge, the reader honours the warning region plus aws-global and skips other regions, and a failed or superseded newer generation is never the carry source
 //eshu:readiness:env ESHU_POSTGRES_DSN
 
 import (

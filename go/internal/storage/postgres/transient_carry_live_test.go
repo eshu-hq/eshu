@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #12471 disposable PostgreSQL proof of AWS transient carry-forward on the real claimed commit path: a throttled or network_timeout service keeps its cloud_security_finding and aws_resource rows across two consecutive generations (chained carry, byte-identical payloads, fact ids rebound to the new generation, the generation marker recorded), the production finding reducer sees the carried finding as active, a closed finding, a clean zero-finding reconcile, and an access_denied warning still retract, a predecessor that moves between read and commit refuses the whole generation with a retryable error and commits nothing, and EXPLAIN shows the carry reader bounded by scope and generation indexes
+//eshu:readiness:reason #12471 disposable PostgreSQL proof of AWS transient carry-forward on the real claimed commit path: a throttled or network_timeout service keeps its cloud_security_finding and aws_resource rows across two consecutive generations (chained carry, byte-identical payloads, fact ids rebound to the new generation, the generation marker recorded), the production finding reducer sees the carried finding as active, a closed finding, a clean zero-finding reconcile, and an access_denied warning still retract, a predecessor that moves between read and commit refuses the whole generation with a retryable error and commits nothing, and EXPLAIN over a relationship-heavy source shows the carry reader, with aws_relationship in its selector list, bounded by scope and generation indexes with no sequential scan or disk spill
 //eshu:readiness:env ESHU_POSTGRES_DSN
 
 import (
