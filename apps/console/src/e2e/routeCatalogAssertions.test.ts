@@ -340,6 +340,26 @@ describe("consoleRoutes catalog", () => {
     });
   });
 
+  it("binds Security Command (/security) to live findings summary and list responses", () => {
+    const security = consoleRoutes.find((route) => route.path === "/security");
+
+    expect(security).toMatchObject({
+      path: "/security",
+      label: "Security Command",
+      area: "security",
+      workflow: {
+        id: "security-command-live-workspace",
+        kind: "state",
+        anySelectors: [".sec-page"],
+        requiredResponses: [
+          { path: "/api/v0/security/findings/summary", method: "GET", acceptedStatuses: [200] },
+          { path: "/api/v0/security/findings", method: "GET", acceptedStatuses: [200] },
+        ],
+        forbiddenSelectors: [".sec-banner-crit"],
+      },
+    });
+  });
+
   it("discovers Replatforming selectors and proves retained pagination", () => {
     const workflow = consoleRoutes.find((route) => route.path === "/replatforming")?.workflow;
 
