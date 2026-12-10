@@ -27,7 +27,7 @@
 # Self-test: scripts/test-golangci-eshu-analyzers.sh (cache hit/miss).
 
 # plugin_gotoolchain prints the Go toolchain release that built the golangci
-# host binary ($1), e.g. go1.26.12. A Go plugin must be built with the exact
+# host binary ($1), e.g. go1.26.11. A Go plugin must be built with the exact
 # Go build of the host binary or plugin.Open refuses it, so the plugin build
 # follows the binary rather than the ambient toolchain: self-test fixtures
 # run this script against a scratch repo whose go.mod pins nothing (host
