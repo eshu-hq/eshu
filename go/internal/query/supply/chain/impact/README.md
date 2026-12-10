@@ -397,6 +397,18 @@ promissory — each names what a reader can check.
   statement regenerates it with `-update-repo-arm-golden` and carries the plan
   proof. Evidence:
   (#7088).
+- #12445: `exploitability_active` reads fact-first behind `OFFSET 0`: a
+  CVE-anchored arm on `fact_records_vulnerability_active_cve_lookup_v2_idx`,
+  and for unanchored reads a KEV arm and an EPSS arm on their kind-partial scan
+  indexes (migration 477 adds the EPSS one). `vulnerability_source_snapshot_active`
+  is `NOT MATERIALIZED`, so each keyed lateral probes only its target scope,
+  and the `vulnerability.source_snapshot` family drives from the deduplicated
+  configured, NVD-window, and GHSA-window scope set. `SelectRuntimeContextQuery`
+  is three disjoint arms: the scope closure, a `reducer_ci_cd_run_correlation`
+  seek on payload `repository_id`, and an exception arm over migration 476's
+  partial index (see `supplyChainRuntimeContextExceptionPredicate`). Proof:
+  `TestSupplyChainImpactRuntimeContextAnchoredUnionParityLive` and
+  `TestSupplyChainImpactReadinessExploitabilitySnapshotParityLive`.
 - Image-reference targets batch the current digest set and active registry identity
   lookups. SBOM component counts join each active component to its active
   document by scope, generation, and document ID; the subject digest is on the

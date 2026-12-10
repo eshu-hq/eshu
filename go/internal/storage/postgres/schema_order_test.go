@@ -288,6 +288,10 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 475 (#12415) idempotently backfills repository_content_coverage_summaries
 	// from pre-existing content_files and content_entities rows.
 	"backfill_repository_content_coverage_summaries",
+	// Migrations 476-477 (#12445) add the runtime-context exception partial
+	// index and the active EPSS scan anchor for the supply-chain impact read.
+	"fact_records_runtime_context_exception_idx",
+	"fact_records_vulnerability_epss_active_scan_idx",
 }
 
 var orderedBootstrapDefinitionNames = append(

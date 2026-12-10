@@ -227,7 +227,7 @@ func TestPostgresSupplyChainImpactReadinessQueryShape(t *testing.T) {
 		}
 	}
 	identityStart := strings.Index(listSupplyChainImpactReadinessQuery, "container_image_identity_active AS (")
-	identityEnd := strings.Index(listSupplyChainImpactReadinessQuery[identityStart:], "vulnerability_source_snapshot_active AS (")
+	identityEnd := strings.Index(listSupplyChainImpactReadinessQuery[identityStart:], "vulnerability_source_snapshot_active AS ")
 	identityBranch := listSupplyChainImpactReadinessQuery[identityStart : identityStart+identityEnd]
 	if strings.Contains(identityBranch, "FROM fact_records") {
 		t.Fatalf("container-image readiness must not read legacy fact_records:\n%s", identityBranch)
@@ -238,7 +238,7 @@ func TestListSupplyChainImpactReadinessQueryDoesNotCapMutableRefDigests(t *testi
 	t.Parallel()
 
 	identityStart := strings.Index(listSupplyChainImpactReadinessQuery, "container_image_identity_active AS (")
-	identityEnd := strings.Index(listSupplyChainImpactReadinessQuery[identityStart:], "vulnerability_source_snapshot_active AS (")
+	identityEnd := strings.Index(listSupplyChainImpactReadinessQuery[identityStart:], "vulnerability_source_snapshot_active AS ")
 	if identityStart < 0 || identityEnd < 0 {
 		t.Fatalf("container-image readiness branch missing:\n%s", listSupplyChainImpactReadinessQuery)
 	}

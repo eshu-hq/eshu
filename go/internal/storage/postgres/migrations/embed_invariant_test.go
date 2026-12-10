@@ -557,9 +557,11 @@ import (
 // and incidents_current read models with fleet search indexes (499 = 498 + 1).
 // 475 (#12415) idempotently backfills repository_content_coverage_summaries from
 // pre-existing content_files and content_entities rows (500 = 499 + 1).
+// 476-477 (#12445) add the runtime-context exception partial index and the
+// active EPSS scan anchor on fact_records (502 = 500 + 2).
 const (
-	goldenBootstrapDefinitionsDigest = "54639b532062db3543c294dd6b2b4413a724deefe6341aec42d13c7a185329b9"
-	goldenBootstrapDefinitionsCount  = 500
+	goldenBootstrapDefinitionsDigest = "ebe95bb4184c65280a09af94bb42f53fee69faf04a3cbeca0036aafe3f561cbb"
+	goldenBootstrapDefinitionsCount  = 502
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

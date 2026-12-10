@@ -489,6 +489,8 @@ Migration `474_observability_pagerduty_read_models.sql` (#12235) adds `observabi
 
 Migration `475_backfill_repository_content_coverage_summaries.sql` (#12415) idempotently backfills `repository_content_coverage_summaries` from pre-existing `content_files` and `content_entities` via `FULL OUTER JOIN` and `ON CONFLICT (repo_id) DO NOTHING`, matching the exact JSON shapes and ordering expected by `ContentReader.RepositoryCoverage` and `ContentWriter.Write`.
 
+Migrations `476_fact_records_runtime_context_exception_idx.sql` and `477_fact_records_vulnerability_epss_active_scan_idx.sql` (#12445) add two concurrent partial indexes on `fact_records` for the supply-chain impact reads. `476` holds only the runtime-context facts (`reducer_workload_identity`, `reducer_service_catalog_correlation`, `reducer_platform_materialization`, `reducer_ci_cd_run_correlation`) whose decoded repository is not pinned to their own envelope scope; its predicate is rendered by `supplyChainRuntimeContextExceptionPredicate` in `go/internal/query/supply/chain/impact`, and `TestRuntimeContextExceptionMigrationMatchesPredicate` pins these bytes to it so the planner proves the index from the query arm. `477` is the active `vulnerability.epss_score` `(scope_id, generation_id, fact_id)` scan anchor, the EPSS twin of `fact_records_vulnerability_known_exploited_active_scan_idx`, serving the readiness exploitability family's unanchored arm.
+
 ## Verification
 
 ```bash

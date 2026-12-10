@@ -72,6 +72,9 @@ TABLE = {
         "go/internal/query/supply/chain/impact/readiness_container_identity_live_test.go": (
             "TestSupplyChainImpactReadinessMutableRefIncludesEveryCurrentDigestLive",
         ),
+        "go/internal/query/supply/chain/impact/readiness_exploitability_anchor_live_test.go": (
+            "TestSupplyChainImpactReadinessExploitabilitySnapshotParityLive",
+        ),
         "go/internal/query/supply/chain/impact/readiness_fetch_recency_live_test.go": (
             "TestReadinessAdvisoryFreshAfterSkippedUnchangedFetchLive",
             "TestReadinessAdvisoryStaleWhenNeverRefetchedLive",
@@ -129,6 +132,9 @@ TABLE = {
         "go/internal/query/supply/chain/impact/route_v_plan_shape_live_test.go": (
             "TestRouteVReadsKeepTheirIndexedPlanShapeLive",
             "TestImageExplainKeepsItsIndexUnderAGenericPlanLive",
+        ),
+        "go/internal/query/supply/chain/impact/runtime_context_anchor_live_test.go": (
+            "TestSupplyChainImpactRuntimeContextAnchoredUnionParityLive",
         ),
         "go/internal/query/supply/chain/impact/runtime_environment_store_live_test.go": (
             "TestRuntimeEnvironmentEvidenceHotDigestUsesArtifactIndexLive",

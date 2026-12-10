@@ -62,25 +62,31 @@ var RuntimeContextFactKinds = []string{
 // or the fact's direct ingestion scope to be granted, matching #5747's
 // filter-membership authorization boundary.
 //
-// The query is UNION ALL of one scope-closure arm over all four kinds (the
-// C1-proven Arm1 shape: envelope scope in the closure) plus one bounded
-// outside-closure arm per kind (envelope outside the closure over that
-// kind's partial anchor). The outside arms carry the contract-carried cells
-// the closure cannot see — payload repository_id/repo_id, payload-scope
-// alias, related-only, and raw-scope rows — with no new index: C1b census
-// (2026-11-25: wi 1345, pm 1331, svc 2, ci 20 active rows) bounds each scan,
-// and per-kind row counts ride the handler span (see the
-// eshu.query.runtime_context_rows_* attributes) so census growth is visible
-// at 3 AM. Re-proof trigger: any kind growing ~10x past its C1b census, or
-// total active scopes growing ~10x past 16.7k (the outside arms loop scopes
-// through the kind anchors), re-opens the per-arm ≤5s headroom proof before
-// deploy pressure lands.
+// The query is UNION ALL of three disjoint arms (#12445): the scope-closure
+// arm over all four kinds (the C1-proven #11447 shape: envelope scope in the
+// closure); a reducer_ci_cd_run_correlation seek arm on the exact payload
+// repository_id (fact_records_ci_cd_run_correlations_lookup_idx); and one
+// exception arm over fact_records_runtime_context_exception_idx (migration
+// 476), the partial index of facts whose decoded repository is not pinned to
+// their own envelope. Both outside-closure arms read fact_records first
+// behind OFFSET 0. Every other outside-closure row decodes to a repository
+// whose closure holds its envelope, so it cannot match a candidate; see
+// supplyChainRuntimeContextExceptionPredicate for that proof. The arms used to
+// be one outside arm per kind, which in the QA environment scanned every live
+// row of each kind (wi 7,085, pm 7,067, ci 2,520) for 7.2 s per read.
+//
+// Per-kind row counts ride the handler span (the
+// eshu.query.runtime_context_rows_* attributes). QA census (2026-12-09):
+// 0 of 16,824 live runtime-context rows (wi 7,095, pm 7,079, ci 2,640, svc 10)
+// match fact_records_runtime_context_exception_idx (all ci carry payload
+// repository_id; no wi/pm/svc overrides its envelope). Re-proof trigger: that
+// index growing past a few thousand rows, or a new producer writing direct
+// repository anchors that differ from the envelope.
 //
 // Bounded by len(candidates) (page-sized, at most the enforced findings page
-// limit of supplyChainImpactFindingMaxLimit = 200) and 4 kinds — this is the
+// limit of supplyChainImpactFindingMaxLimit = 200) and 4 kinds; this is the
 // exact join shape #5747's filter rework reuses, so it MUST hold the
-// performance contract at corpus scale (proven with EXPLAIN ANALYZE per arm
-// plus the combined statement on the worst-case 200-candidate partition).
+// performance contract at corpus scale.
 var SelectRuntimeContextQuery = buildSelectSupplyChainImpactRuntimeContextQuery()
 
 // ListSupplyChainImpactRuntimeContext resolves the CURRENT runtime context
@@ -125,11 +131,9 @@ func (s PostgresFindingStore) ListSupplyChainImpactRuntimeContext(
 		return nil, fmt.Errorf("list supply chain impact runtime context: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	// Per-kind scanned-row counts feed the census-growth watchpoint (#11447
-	// Plan C re-proof trigger): C1b baselines are wi 1345, pm 1331, svc 2,
-	// ci 20 active rows on 2026-11-25, with 16.7k total active scopes. The
-	// handler span carries them so growth toward ~10x is visible at 3 AM
-	// next to the runtime_context stage duration.
+	// Per-kind returned-row counts ride the handler span so a producer that
+	// starts writing off-envelope anchors (exception-index growth) is visible
+	// at 3 AM next to the runtime_context stage duration (#12445).
 	var workloadIdentityRows, serviceCatalogRows, platformMaterializationRows, cicdRunRows int
 	for rows.Next() {
 		var kind, scopeID, repositoryID string

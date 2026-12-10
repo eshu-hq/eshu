@@ -104,6 +104,11 @@ tests:
     class: postgres_ci
     reason: "#7529 disposable PostgreSQL 18 mutable-ref proof over a 513-digest set, enrolled in the live-postgres-readiness runner; local six-proof runner passed in 28s suite time (1.84s for this proof) on postgres:18.6-alpine on 2026-10-03"
     runner: live-postgres-readiness
+  - file: go/internal/query/supply/chain/impact/readiness_exploitability_anchor_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12445 disposable PostgreSQL proof that the fact-first exploitability arms (cve lookup, KEV scan, EPSS scan) and the candidate-scope-anchored source-snapshot read return byte-identical readiness rows to the pre-#12445 statement derived from the shipped ListReadinessQuery, for CVE-anchored, repository-anchored, and advisory-gated reads, and that EXPLAIN anchors the exploitability arms on their partial indexes"
+    runner: live-postgres-readiness
   - file: go/internal/query/supply/chain/impact/readiness_fetch_recency_live_test.go
     tag: ~
     class: postgres_ci
@@ -173,6 +178,11 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#10880 PR-B2a disposable PostgreSQL 18 plan-shape guard for the two partial indexes of ruling V: the supplement probe of an unscoped precise read reaches the supports table by an Index Scan on the ordered precise partial index with canonical_key in its Index Cond, the image read fetches its candidates through the image partial index inside a MATERIALIZED CTE, neither by a sequential or bitmap scan of the probe; each guard rejects its seeded violation (the index dropped in a rolled-back transaction); reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
+  - file: go/internal/query/supply/chain/impact/runtime_context_anchor_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12445 disposable PostgreSQL proof that the index-anchored runtime-context UNION (closure arm, ci seek arm, exception arm over fact_records_runtime_context_exception_idx) returns the exact row multiset of a closure-free full scan over a cross-product corpus of payload repository_id/repo_id/scope_id/related_scope_ids shapes and envelope forms, under every grant mode, and that EXPLAIN plans the two outside-closure arms on their partial indexes"
     runner: live-postgres-readiness
   - file: go/internal/query/supply/chain/impact/runtime_environment_store_live_test.go
     tag: ~

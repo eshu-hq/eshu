@@ -73,19 +73,7 @@ scanner_worker_warning_active AS (
       AND scope.collector_kind = 'scanner_worker'
 ),
 exploitability_active AS (
-    SELECT fact.payload, fact.observed_at
-    FROM fact_records AS fact
-    JOIN ingestion_scopes AS scope
-      ON scope.scope_id = fact.scope_id
-     AND scope.active_generation_id = fact.generation_id
-    JOIN scope_generations AS generation
-      ON generation.scope_id = fact.scope_id
-     AND generation.generation_id = fact.generation_id
-    WHERE fact.fact_kind = ANY($2::text[])
-      AND fact.is_tombstone = FALSE
-      AND generation.status = 'active'
-),
-package_consumption_correlation_active AS (
+` + readinessExploitabilityActiveCTE + `package_consumption_correlation_active AS (
     SELECT fact.payload, fact.observed_at
     FROM fact_records AS fact
     JOIN ingestion_scopes AS scope
@@ -154,7 +142,7 @@ container_image_identity_active AS (
       )
     GROUP BY support.digest
 ),
-vulnerability_source_snapshot_active AS (
+vulnerability_source_snapshot_active AS NOT MATERIALIZED (
     SELECT fact.scope_id, fact.payload, fact.observed_at
     FROM fact_records AS fact
     JOIN ingestion_scopes AS scope
@@ -369,7 +357,23 @@ vulnerability_source_snapshot AS (
         )::text AS source_snapshots_json,
         NULL::text AS source_states_json,
         NULL::text AS unsupported_targets_json
-    FROM vulnerability_source_snapshot_active AS snapshot
+    FROM (
+        SELECT scope_id FROM target_vulnerability_source_scopes
+        UNION
+        SELECT scope_id FROM nvd_rolling_window_scopes
+        UNION
+        SELECT scope_id FROM ghsa_rolling_window_scopes
+    ) AS candidate
+    -- #12445: probe only the candidate scopes' snapshot facts. OFFSET 0 keeps
+    -- one keyed fact_records_scope_generation_idx probe per distinct scope
+    -- instead of a scan of every active scope; UNION dedups the scopes so a
+    -- fact is counted once, as the EXISTS semi-join below requires.
+    CROSS JOIN LATERAL (
+        SELECT snapshot.scope_id, snapshot.payload, snapshot.observed_at
+        FROM vulnerability_source_snapshot_active AS snapshot
+        WHERE snapshot.scope_id = candidate.scope_id
+        OFFSET 0
+    ) AS snapshot
     WHERE EXISTS (
         SELECT 1
         FROM target_vulnerability_source_scopes AS target
