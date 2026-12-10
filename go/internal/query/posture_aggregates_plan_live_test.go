@@ -311,6 +311,10 @@ SELECT
     jsonb_build_object('evidence', (SELECT jsonb_agg(encode(sha256(convert_to(g::text || ':' || k::text, 'UTF8')), 'hex')) FROM generate_series(1, 20) AS k), 'seq', g),
     'observed'
 FROM generate_series(1, 2000) AS g`, readAt)
+	mustExecPosture(t, ctx, db, `
+INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at)
+VALUES (1, 0, 1, $1)
+ON CONFLICT (singleton, shard_id) DO UPDATE SET shard_count = 1, materialized_at = EXCLUDED.materialized_at`, readAt)
 	mustExecPosture(t, ctx, db, `VACUUM ANALYZE supply_chain_impact_canonical_winners`)
 
 	store := impact.NewPostgresAggregateStoreWithReadModel(db, true)
@@ -319,8 +323,8 @@ FROM generate_series(1, 2000) AS g`, readAt)
 	if err != nil {
 		t.Fatalf("CountSupplyChainImpactFindings(unscoped): %v", err)
 	}
-	if got.TotalFindings == 0 || got.AffectedRepositories != 25 || got.AffectedPackages != 40 {
-		t.Fatalf("unscoped winners count = %+v, want non-zero findings across 25 repos and 40 pkgs", got)
+	if got.TotalFindings != 1950 || got.AffectedRepositories != 25 || got.AffectedPackages != 39 {
+		t.Fatalf("unscoped winners count = %+v, want 1950 non-derived findings across 25 repos and 39 pkgs", got)
 	}
 
 	beforeArgs := []any{
