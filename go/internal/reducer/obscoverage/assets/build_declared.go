@@ -144,18 +144,26 @@ func RuleFallbackUID(parts ...string) string {
 }
 
 var (
-	annotationKeySplitRe = regexp.MustCompile(`[^a-z0-9]+`)
-	embeddedURLRe        = regexp.MustCompile(`(?i)https?://[^\s<>"'()\[\]{}]+`)
+	anySchemeURLRe      = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://[^\s<>"'()\[\]{}]+`)
+	schemelessAuthURLRe = regexp.MustCompile(`//[^\s<>"'()\[\]{}@]+@[^\s<>"'()\[\]{}]+`)
 
-	sensitiveAnnotationTokens = map[string]struct{}{
-		"auth": {}, "authorization": {}, "bearer": {}, "cookie": {},
-		"cred": {}, "credential": {}, "credentials": {}, "creds": {},
-		"passwd": {}, "password": {}, "pwd": {}, "secret": {}, "secrets": {},
-		"token": {}, "tokens": {}, "webhook": {}, "webhooks": {},
+	// Closed allowlist of Prometheus/Mimir/Grafana alert annotation keys.
+	// Keys outside these two sets are dropped by construction so arbitrary
+	// secret/key/credential/callback annotations can never reach Postgres or APIs.
+	allowedAnnotationURLKeys = map[string]struct{}{
+		"runbook_url":       {},
+		"dashboard_url":     {},
+		"panel_url":         {},
+		"playbook_url":      {},
+		"documentation_url": {},
 	}
-	sensitiveAnnotationCompact = []string{
-		"apikey", "routingkey", "integrationkey", "privatekey",
-		"accesskey", "signingkey", "secretkey", "clientkey", "hmackey",
+	allowedAnnotationProseKeys = map[string]struct{}{
+		"summary":     {},
+		"description": {},
+		"message":     {},
+		"title":       {},
+		"impact":      {},
+		"action":      {},
 	}
 	webhookSecretHosts = map[string]struct{}{
 		"hooks.slack.com":       {},
@@ -170,10 +178,12 @@ var (
 	}
 )
 
-// SanitizeAnnotations returns a copy of raw with sensitive keys dropped and
-// URL values (both standalone and embedded in prose such as Markdown links,
-// parentheses, quotes, or key:url forms) stripped to scheme, host, and path
-// (dropping userinfo, query strings, fragments, and webhook path tokens).
+// SanitizeAnnotations returns an allowlisted copy of raw. Only standard
+// Prometheus/Mimir/Grafana structural annotation keys are retained; all other
+// keys are dropped by construction. URL-typed keys retain only http(s)
+// scheme+host+path (dropping userinfo, query, fragment, and webhook URLs); prose
+// keys strip credentials/queries/fragments from embedded http(s) URLs and drop
+// non-http(s) DSNs, schemeless credential URLs, and webhook token paths.
 func SanitizeAnnotations(raw map[string]string) map[string]string {
 	if len(raw) == 0 {
 		return nil
@@ -181,10 +191,16 @@ func SanitizeAnnotations(raw map[string]string) map[string]string {
 	out := make(map[string]string, len(raw))
 	for k, v := range raw {
 		key := strings.TrimSpace(k)
-		if key == "" || isSensitiveAnnotationKey(key) {
+		lowerKey := strings.ToLower(key)
+		var cleaned string
+		switch {
+		case isAllowedAnnotationURLKey(lowerKey):
+			cleaned = sanitizeAnnotationURLField(v)
+		case isAllowedAnnotationProseKey(lowerKey):
+			cleaned = sanitizeAnnotationProseField(v)
+		default:
 			continue
 		}
-		cleaned := sanitizeAnnotationValue(key, v)
 		if cleaned != "" {
 			out[key] = cleaned
 		}
@@ -195,31 +211,14 @@ func SanitizeAnnotations(raw map[string]string) map[string]string {
 	return out
 }
 
-func isSensitiveAnnotationKey(key string) bool {
-	lower := strings.ToLower(key)
-	parts := annotationKeySplitRe.Split(lower, -1)
-	var compact strings.Builder
-	for _, p := range parts {
-		if p == "" {
-			continue
-		}
-		if _, ok := sensitiveAnnotationTokens[p]; ok {
-			return true
-		}
-		compact.WriteString(p)
-	}
-	joined := compact.String()
-	for _, needle := range sensitiveAnnotationCompact {
-		if strings.Contains(joined, needle) {
-			return true
-		}
-	}
-	for tok := range sensitiveAnnotationTokens {
-		if len(tok) >= 5 && strings.Contains(joined, tok) {
-			return true
-		}
-	}
-	return false
+func isAllowedAnnotationURLKey(lowerKey string) bool {
+	_, ok := allowedAnnotationURLKeys[lowerKey]
+	return ok
+}
+
+func isAllowedAnnotationProseKey(lowerKey string) bool {
+	_, ok := allowedAnnotationProseKeys[lowerKey]
+	return ok
 }
 
 func isWebhookSecretURL(parsed *url.URL) bool {
@@ -228,10 +227,13 @@ func isWebhookSecretURL(parsed *url.URL) bool {
 		return true
 	}
 	lowerPath := strings.ToLower(parsed.Path)
-	return strings.Contains(lowerPath, "/webhooks/") || strings.Contains(lowerPath, "/webhook/") || strings.HasPrefix(lowerPath, "/services/t")
+	return strings.Contains(lowerPath, "/webhooks/") ||
+		strings.Contains(lowerPath, "/webhook/") ||
+		strings.Contains(lowerPath, "/hooks/") ||
+		strings.Contains(lowerPath, "/hook/")
 }
 
-func sanitizeParsedURL(raw string, dropOnWebhook bool) (string, bool) {
+func sanitizeParsedHTTPURL(raw string, dropOnWebhook bool) (string, bool) {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || parsed.Host == "" {
 		return "", false
@@ -250,54 +252,45 @@ func sanitizeParsedURL(raw string, dropOnWebhook bool) (string, bool) {
 	return clean.String(), true
 }
 
-func sanitizeAnnotationValue(key, raw string) string {
+func sanitizeAnnotationURLField(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || strings.ContainsAny(trimmed, " \t\r\n") {
+		return ""
+	}
+	cleaned, ok := sanitizeParsedHTTPURL(trimmed, true)
+	if !ok {
+		return ""
+	}
+	return cleaned
+}
+
+func sanitizeAnnotationProseField(raw string) string {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return ""
 	}
-	lowerKey := strings.ToLower(key)
-	lowerVal := strings.ToLower(trimmed)
-	isURLField := strings.HasSuffix(lowerKey, "_url") || lowerKey == "url" || strings.HasSuffix(lowerKey, "_uri") || lowerKey == "uri"
-	if isURLField || strings.HasPrefix(lowerVal, "http://") || strings.HasPrefix(lowerVal, "https://") {
-		if !strings.ContainsAny(trimmed, " \t\r\n") {
-			cleaned, ok := sanitizeParsedURL(trimmed, true)
-			if !ok {
-				return ""
+	replaced := anySchemeURLRe.ReplaceAllStringFunc(trimmed, func(match string) string {
+		suffix := ""
+		body := match
+		for len(body) > 0 {
+			last := body[len(body)-1]
+			if last == '.' || last == ',' || last == ';' || last == ':' || last == '!' {
+				suffix = string(last) + suffix
+				body = body[:len(body)-1]
+				continue
 			}
-			return cleaned
+			break
 		}
-	}
-	if strings.Contains(lowerVal, "http://") || strings.Contains(lowerVal, "https://") {
-		failed := false
-		replaced := embeddedURLRe.ReplaceAllStringFunc(trimmed, func(match string) string {
-			// Trim trailing sentence punctuation before parsing, then re-attach.
-			suffix := ""
-			body := match
-			for len(body) > 0 {
-				last := body[len(body)-1]
-				if last == '.' || last == ',' || last == ';' || last == ':' || last == '!' {
-					suffix = string(last) + suffix
-					body = body[:len(body)-1]
-					continue
-				}
-				break
-			}
-			cleaned, ok := sanitizeParsedURL(body, false)
-			if !ok {
-				failed = true
-				return ""
-			}
-			return cleaned + suffix
-		})
-		if failed || strings.Contains(replaced, "://") && strings.Contains(replaced, "@") {
-			return ""
+		cleaned, ok := sanitizeParsedHTTPURL(body, false)
+		if !ok {
+			// Non-http(s) DSNs (postgres://, ftp://, redis://, etc.) and
+			// malformed URLs are stripped rather than leaked verbatim.
+			return suffix
 		}
-		return strings.TrimSpace(replaced)
-	}
-	if isURLField {
-		return ""
-	}
-	return trimmed
+		return cleaned + suffix
+	})
+	replaced = schemelessAuthURLRe.ReplaceAllString(replaced, "")
+	return strings.TrimSpace(replaced)
 }
 
 // assetKey joins the asset kind, source instance, and object uid into the

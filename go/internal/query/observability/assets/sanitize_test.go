@@ -23,11 +23,16 @@ func TestSanitizeMetadataSummaryDropsSecretsAndStripsURLCredentials(t *testing.T
 		"routing_key": "rk_live_secret_123",
 		"annotations": map[string]any{
 			"summary":        "High 5xx rate — see https://alice:s3cr3t@runbooks.example.com/ops?token=inline_tok#sec",
-			"markdown_desc":  "Check [runbook](https://u:pw1@runbooks.example.com/md?access_token=md_tok#s) and (https://u:pw2@runbooks.example.com/paren?token=paren_tok)",
-			"prefixed_desc":  `runbook:https://bob:pw3@runbooks.example.com/pre?sig=pre_tok url="https://runbooks.example.com/q?key=quoted_tok"`,
+			"description":    "Check [runbook](https://u:pw1@runbooks.example.com/md?access_token=md_tok#s) and (https://u:pw2@runbooks.example.com/paren?token=paren_tok) db postgres://svc:CANARY_PG@db.example.com:5432/app ftp://u:CANARY_FTP@files.example.com/a //u:CANARY_SL@s.example.com/p",
+			"message":        `runbook:https://bob:pw3@runbooks.example.com/pre?sig=pre_tok url="https://runbooks.example.com/q?key=quoted_tok" hook https://alerts.corp.example/hook/CANARY_GENERIC slack https://hooks.slack.com/services/T1/B2/CANARY_SLACK_PROSE`,
 			"runbook_url":    "https://user:pass@runbooks.example.com/checkout/5xx?token=tok_leak_456#frag",
-			"callback_url":   "https://hooks.slack.com/services/T1/B2/CANARY_SLACK",
-			"slack_note":     "Notify https://hooks.slack.com/services/T1/B2/CANARY_SLACK_PROSE",
+			"dashboard_url":  "https://hooks.slack.com/services/T1/B2/CANARY_SLACK",
+			"panel_url":      "https://alerts.corp.example/hook/CANARY_HOOK_FIELD",
+			"callback_url":   "https://hooks.slack.com/services/T1/B2/CANARY_CALLBACK",
+			"runbook-url":    "javascript:CANARY_JS",
+			"key":            "CANARY_PLAINKEY",
+			"master_key":     "CANARY_MASTERKEY",
+			"encryption_key": "CANARY_ENCKEY",
 			"x-api-key":      "CANARY_XAPI",
 			"routing-key":    "CANARY_ROUTING",
 			"auth":           "Basic CANARY_BASIC",
@@ -57,19 +62,18 @@ func TestSanitizeMetadataSummaryDropsSecretsAndStripsURLCredentials(t *testing.T
 	if !strings.Contains(ann["summary"], "https://runbooks.example.com/ops") {
 		t.Fatalf("summary = %q, want sanitized inline URL", ann["summary"])
 	}
-	if !strings.Contains(ann["markdown_desc"], "[runbook](https://runbooks.example.com/md)") ||
-		!strings.Contains(ann["markdown_desc"], "(https://runbooks.example.com/paren)") {
-		t.Fatalf("markdown_desc = %q, want cleaned markdown & parenthesized URLs", ann["markdown_desc"])
+	if !strings.Contains(ann["description"], "[runbook](https://runbooks.example.com/md)") ||
+		!strings.Contains(ann["description"], "(https://runbooks.example.com/paren)") {
+		t.Fatalf("description = %q, want cleaned markdown & parenthesized URLs", ann["description"])
 	}
-	if !strings.Contains(ann["prefixed_desc"], "runbook:https://runbooks.example.com/pre") ||
-		!strings.Contains(ann["prefixed_desc"], `url="https://runbooks.example.com/q"`) {
-		t.Fatalf("prefixed_desc = %q, want cleaned prefixed & quoted URLs", ann["prefixed_desc"])
+	if !strings.Contains(ann["message"], "runbook:https://runbooks.example.com/pre") ||
+		!strings.Contains(ann["message"], `url="https://runbooks.example.com/q"`) {
+		t.Fatalf("message = %q, want cleaned prefixed & quoted URLs", ann["message"])
 	}
-	if _, ok := ann["callback_url"]; ok {
-		t.Fatalf("webhook callback_url should be dropped, got %q", ann["callback_url"])
-	}
-	if _, ok := ann["custom_uri"]; ok {
-		t.Fatalf("non-http custom_uri should be dropped, got %q", ann["custom_uri"])
+	for _, droppedKey := range []string{"dashboard_url", "panel_url", "callback_url", "runbook-url", "key", "master_key", "encryption_key", "x-api-key", "routing-key", "auth", "custom_uri"} {
+		if val, ok := ann[droppedKey]; ok {
+			t.Fatalf("key %q should be dropped, got %q", droppedKey, val)
+		}
 	}
 	encoded, err := json.Marshal(got)
 	if err != nil {
@@ -79,7 +83,10 @@ func TestSanitizeMetadataSummaryDropsSecretsAndStripsURLCredentials(t *testing.T
 	for _, forbidden := range []string{
 		"user:pass", "alice:s3cr3t", "u:pw1", "u:pw2", "bob:pw3",
 		"tok_leak_456", "inline_tok", "md_tok", "paren_tok", "pre_tok", "quoted_tok",
-		"CANARY_SLACK", "CANARY_SLACK_PROSE", "CANARY_XAPI", "CANARY_ROUTING", "CANARY_BASIC",
+		"CANARY_PG", "CANARY_FTP", "CANARY_SL", "CANARY_GENERIC", "CANARY_HOOK_FIELD",
+		"CANARY_SLACK", "CANARY_SLACK_PROSE", "CANARY_CALLBACK", "CANARY_JS",
+		"CANARY_PLAINKEY", "CANARY_MASTERKEY", "CANARY_ENCKEY",
+		"CANARY_XAPI", "CANARY_ROUTING", "CANARY_BASIC",
 		"whsec_leak_789", "tok_secret_000", "rk_live_secret_123", "should-never-appear", "#frag", "#sec",
 	} {
 		if strings.Contains(text, forbidden) {
