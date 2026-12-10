@@ -1955,9 +1955,9 @@ internal/query/supply/chain/advisory/evidence_store.go:58:6: unreachable func: N
 internal/query/supply/chain/advisory/evidence_store.go:64:6: unreachable func: NewPostgresEvidenceStoreWithReadStore
 internal/query/supply/chain/alerts/aggregates.go:35:6: unreachable func: NewPostgresAggregateStore
 internal/query/supply/chain/alerts/store.go:74:6: unreachable func: NewPostgresStore
-internal/query/supply/chain/impact/aggregates.go:171:6: unreachable func: NewPostgresAggregateStore
-internal/query/supply/chain/impact/aggregates.go:182:6: unreachable func: NewPostgresAggregateStoreWithReadModel
-internal/query/supply/chain/impact/aggregates.go:198:33: unreachable func: PostgresAggregateStore.readFromWinnersFor
+internal/query/supply/chain/impact/aggregates.go:173:6: unreachable func: NewPostgresAggregateStore
+internal/query/supply/chain/impact/aggregates.go:184:6: unreachable func: NewPostgresAggregateStoreWithReadModel
+internal/query/supply/chain/impact/aggregates.go:200:33: unreachable func: PostgresAggregateStore.readFromWinnersFor
 internal/query/supply/chain/impact/explain_postgres.go:250:31: unreachable func: PostgresFindingStore.loadSupplyChainImpactEvidenceFacts
 internal/query/supply/chain/impact/findings.go:139:6: unreachable func: NewPostgresFindingStore
 internal/query/supply/chain/impact/findings.go:150:6: unreachable func: NewPostgresFindingStoreWithReadModel

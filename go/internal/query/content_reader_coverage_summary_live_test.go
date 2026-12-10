@@ -356,6 +356,169 @@ INSERT INTO fact_records (
 		t.Fatalf("post-prune Languages = %#v, want %#v", postPrune.Languages, wantPostPruneLangs)
 	}
 
+	// 5c. Migration 475 (#12415) idempotent backfill against real PostgreSQL:
+	// pre-existing content_files / content_entities rows across files-only,
+	// entities-only, files+entities, and pre-existing summary repositories.
+	t.Run("migration_475_backfill_idempotent_and_preserves_existing", func(t *testing.T) {
+		const (
+			repoFilesOnly    = "repository:r_mig475_files_only"
+			repoEntitiesOnly = "repository:r_mig475_entities_only"
+			repoBoth         = "repository:r_mig475_both"
+			repoExisting     = "repository:r_mig475_existing"
+		)
+		tF1 := time.Date(2026, 6, 2, 10, 0, 0, 0, time.UTC)
+		tF2 := time.Date(2026, 6, 2, 11, 0, 0, 0, time.UTC)
+		tE1 := time.Date(2026, 6, 2, 12, 0, 0, 0, time.UTC)
+		tE2 := time.Date(2026, 6, 2, 13, 0, 0, 0, time.UTC)
+		tSentinel := time.Date(2026, 5, 15, 8, 0, 0, 0, time.UTC)
+
+		if _, err := db.ExecContext(ctx, `
+INSERT INTO content_files (repo_id, relative_path, content, content_hash, line_count, indexed_at, language)
+VALUES
+    ($1, 'a.go', 'package a', 'hf1', 1, $4, 'go'),
+    ($1, 'b.go', 'package b', 'hf2', 1, $5, 'go'),
+    ($1, 'README', 'hello', 'hf3', 1, $4, NULL),
+    ($2, 'main.py', 'print(1)', 'hb1', 1, $4, 'python'),
+    ($2, 'util.py', 'print(2)', 'hb2', 1, $5, 'python'),
+    ($2, 'cmd.go', 'package main', 'hb3', 1, $4, 'go'),
+    ($3, 'cfg.yaml', 'k: v', 'he1', 1, $4, 'yaml')
+`, repoFilesOnly, repoBoth, repoExisting, tF1, tF2); err != nil {
+			t.Fatalf("seed mig475 content_files: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, `
+INSERT INTO content_entities (entity_id, repo_id, relative_path, entity_type, entity_name, start_line, end_line, source_cache, indexed_at)
+VALUES
+    ('e474:eo:1', $1, 'x.go', 'Function', 'F1', 1, 2, 'func F1(){}', $3),
+    ('e474:eo:2', $1, 'x.go', 'Function', 'F2', 3, 4, 'func F2(){}', $4),
+    ('e474:eo:3', $1, 'x.go', 'Struct',   'S1', 5, 6, 'type S1 struct{}', $3),
+    ('e474:b:1',  $2, 'main.py', 'Class', 'C1', 1, 2, 'class C1: pass', $3),
+    ('e474:b:2',  $2, 'main.py', 'Class', 'C2', 3, 4, 'class C2: pass', $4),
+    ('e474:b:3',  $2, 'util.py', 'Class', 'C3', 1, 2, 'class C3: pass', $3),
+    ('e474:b:4',  $2, 'cmd.go', 'Function', 'main', 1, 2, 'func main(){}', $3)
+`, repoEntitiesOnly, repoBoth, tE1, tE2); err != nil {
+			t.Fatalf("seed mig475 content_entities: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, `
+INSERT INTO repository_content_coverage_summaries (
+    repo_id, file_count, entity_count, file_indexed_at, entity_indexed_at, languages, entity_types, updated_at
+) VALUES (
+    $1, 777, 888, $2, $2, '[{"language":"sentinel","file_count":777}]'::jsonb, '[{"entity_type":"Sentinel","count":888}]'::jsonb, $2
+)
+`, repoExisting, tSentinel); err != nil {
+			t.Fatalf("seed mig475 pre-existing summary: %v", err)
+		}
+
+		mig475SQL := storagepostgres.MigrationSQL("backfill_repository_content_coverage_summaries")
+		if mig475SQL == "" {
+			t.Fatal("MigrationSQL(backfill_repository_content_coverage_summaries) is empty")
+		}
+		res1, err := db.ExecContext(ctx, mig475SQL)
+		if err != nil {
+			t.Fatalf("migration 475 first run: %v", err)
+		}
+		inserted1, err := res1.RowsAffected()
+		if err != nil {
+			t.Fatalf("migration 475 first run RowsAffected: %v", err)
+		}
+		if inserted1 < 3 {
+			t.Fatalf("migration 475 first run inserted %d rows, want >= 3", inserted1)
+		}
+
+		// Read purely from the backfilled summary rows (no write-through writer).
+		readOnlyReader := NewContentReader(db)
+
+		gotFilesOnly, err := readOnlyReader.RepositoryCoverage(ctx, repoFilesOnly)
+		if err != nil {
+			t.Fatalf("RepositoryCoverage(files_only): %v", err)
+		}
+		wantFilesOnly := RepositoryContentCoverage{
+			Available:     true,
+			FileCount:     3,
+			EntityCount:   0,
+			FileIndexedAt: tF2,
+			Languages: []querycontract.RepositoryLanguageCount{
+				{Language: "go", FileCount: 2},
+				{Language: "unknown", FileCount: 1},
+			},
+			EntityTypes: []querycontract.RepositoryEntityTypeCount{},
+		}
+		if !reflect.DeepEqual(gotFilesOnly, wantFilesOnly) {
+			t.Fatalf("files_only coverage = %+v, want %+v", gotFilesOnly, wantFilesOnly)
+		}
+
+		gotEntitiesOnly, err := readOnlyReader.RepositoryCoverage(ctx, repoEntitiesOnly)
+		if err != nil {
+			t.Fatalf("RepositoryCoverage(entities_only): %v", err)
+		}
+		wantEntitiesOnly := RepositoryContentCoverage{
+			Available:       true,
+			FileCount:       0,
+			EntityCount:     3,
+			EntityIndexedAt: tE2,
+			Languages:       []querycontract.RepositoryLanguageCount{},
+			EntityTypes: []querycontract.RepositoryEntityTypeCount{
+				{EntityType: "Function", Count: 2},
+				{EntityType: "Struct", Count: 1},
+			},
+		}
+		if !reflect.DeepEqual(gotEntitiesOnly, wantEntitiesOnly) {
+			t.Fatalf("entities_only coverage = %+v, want %+v", gotEntitiesOnly, wantEntitiesOnly)
+		}
+
+		gotBoth, err := readOnlyReader.RepositoryCoverage(ctx, repoBoth)
+		if err != nil {
+			t.Fatalf("RepositoryCoverage(both): %v", err)
+		}
+		wantBoth := RepositoryContentCoverage{
+			Available:       true,
+			FileCount:       3,
+			EntityCount:     4,
+			FileIndexedAt:   tF2,
+			EntityIndexedAt: tE2,
+			Languages: []querycontract.RepositoryLanguageCount{
+				{Language: "python", FileCount: 2},
+				{Language: "go", FileCount: 1},
+			},
+			EntityTypes: []querycontract.RepositoryEntityTypeCount{
+				{EntityType: "Class", Count: 3},
+				{EntityType: "Function", Count: 1},
+			},
+		}
+		if !reflect.DeepEqual(gotBoth, wantBoth) {
+			t.Fatalf("both coverage = %+v, want %+v", gotBoth, wantBoth)
+		}
+
+		gotExisting, err := readOnlyReader.RepositoryCoverage(ctx, repoExisting)
+		if err != nil {
+			t.Fatalf("RepositoryCoverage(existing): %v", err)
+		}
+		if gotExisting.FileCount != 777 || gotExisting.EntityCount != 888 ||
+			!reflect.DeepEqual(gotExisting.Languages, []querycontract.RepositoryLanguageCount{{Language: "sentinel", FileCount: 777}}) {
+			t.Fatalf("pre-existing summary row was clobbered by migration 475: got %+v", gotExisting)
+		}
+
+		var existingUpdatedAt time.Time
+		if err := db.QueryRowContext(ctx, `SELECT updated_at FROM repository_content_coverage_summaries WHERE repo_id = $1`, repoExisting).Scan(&existingUpdatedAt); err != nil {
+			t.Fatalf("read existing updated_at: %v", err)
+		}
+		if !existingUpdatedAt.Equal(tSentinel) {
+			t.Fatalf("existing updated_at = %v, want %v (preserved by ON CONFLICT DO NOTHING)", existingUpdatedAt, tSentinel)
+		}
+
+		// Re-running migration 475 must be strictly idempotent (0 rows affected).
+		res2, err := db.ExecContext(ctx, mig475SQL)
+		if err != nil {
+			t.Fatalf("migration 475 second run: %v", err)
+		}
+		inserted2, err := res2.RowsAffected()
+		if err != nil {
+			t.Fatalf("migration 475 second run RowsAffected: %v", err)
+		}
+		if inserted2 != 0 {
+			t.Fatalf("migration 475 second run affected %d rows, want 0 (strict idempotency)", inserted2)
+		}
+	})
+
 	// 6. Seed a 25,000-file / 125,000-entity monorepo and assert both read-side
 	// O(1) PK rollup (<50 ms vs 2,000 ms budget) and write-side refresh
 	// (<500 ms budget on a 50-file / 250-entity incremental ContentWriter.Write).

@@ -65,6 +65,7 @@ var findingWriteStopCallers = map[string]string{
 	"internal/storage/postgres/supply_chain_impact_out_of_stamp_live_test.go":                          "the drift-row tombstone retires one frozen finding fact in a scoped window (the old-writer fence still marks, the backfill drains, and the probes run armed)",
 	"internal/storage/postgres/supply_chain_impact_winners_landing_multibatch_interleave_live_test.go": "the concurrent writer phase is disarmed and re-armed with a check (per-pass scoped windows would re-arm under each other: the stop is global catalog state); the capture, fence, and staging triggers still fire, and setup and drain assertions run disarmed against winners/staging state, not the finding gate",
 	"internal/storage/postgres/supply_chain_impact_supports_fence_privilege_live_test.go":              "the fence-function posture proof plants one old-writer finding fact on an armed isolated clone in a scoped window (the fence trigger under test stays enabled; the posture reads run armed)",
+	"internal/query/winners_read_default_env_live_test.go":                                             "the combined-count grouping-sets parity subtest plants frozen finding facts in a scoped SeedFindingFacts window (the winners, supports, and legacy parity reads run armed)",
 }
 
 var disarmCall = regexp.MustCompile(`\b(SeedFindingFacts|DisarmFindingWriteStopForTest|DisarmFindingWriteStop|ArmFindingWriteStop)\(`)

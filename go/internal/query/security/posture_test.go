@@ -195,16 +195,15 @@ func TestSecurityPostureFullExecutiveSummary(t *testing.T) {
 		ImpactAggregates: &stubImpactAggregateStore{
 			countFn: func(_ context.Context, _ impact.AggregateFilter) (impact.AggregateCount, error) {
 				return impact.AggregateCount{
-					TotalFindings:    40,
-					AffectedFindings: 12,
-					BySeverity:       map[string]int{"critical": 3, "high": 9},
+					TotalFindings:        40,
+					AffectedFindings:     12,
+					AffectedRepositories: 2,
+					AffectedPackages:     1,
+					BySeverity:           map[string]int{"critical": 3, "high": 9},
 				}, nil
 			},
-			inventoryFn: func(_ context.Context, _ impact.AggregateFilter, dim impact.InventoryDimension, _, _ int) (impact.AggregateInventoryPage, error) {
-				if dim == impact.InventoryByRepository {
-					return impact.AggregateInventoryPage{Rows: []impact.InventoryRow{{Value: "repo-1", Count: 7}, {Value: "repo-2", Count: 5}}}, nil
-				}
-				return impact.AggregateInventoryPage{Rows: []impact.InventoryRow{{Value: "pkg:npm/foo", Count: 12}}}, nil
+			inventoryFn: func(_ context.Context, _ impact.AggregateFilter, _ impact.InventoryDimension, _, _ int) (impact.AggregateInventoryPage, error) {
+				return impact.AggregateInventoryPage{}, errors.New("unexpected inventory call from posture code leg")
 			},
 		},
 		ContainerImageAggregates: &stubContainerImageAggStore{
@@ -409,5 +408,64 @@ func TestSecurityPostureValidationAndProfileErrors(t *testing.T) {
 	mux.ServeHTTP(recDeg, httptest.NewRequest(http.MethodGet, "/api/v0/security/posture", nil))
 	if recDeg.Code != http.StatusOK {
 		t.Fatalf("non-fatal status reader failure returned %d, want 200 with omission", recDeg.Code)
+	}
+}
+
+func TestSecurityPostureCodeLegSinglePassZeroInventoryCalls(t *testing.T) {
+	t.Parallel()
+	var (
+		mu             sync.Mutex
+		countCalls     int
+		inventoryCalls int
+	)
+	h := &Handler{
+		Neo4j: &stubPostureGraph{},
+		ImpactAggregates: &stubImpactAggregateStore{
+			countFn: func(_ context.Context, _ impact.AggregateFilter) (impact.AggregateCount, error) {
+				mu.Lock()
+				countCalls++
+				mu.Unlock()
+				return impact.AggregateCount{
+					TotalFindings:        90000,
+					AffectedFindings:     12000,
+					AffectedRepositories: 640,
+					AffectedPackages:     1250,
+					BySeverity:           map[string]int{"critical": 50},
+				}, nil
+			},
+			inventoryFn: func(_ context.Context, _ impact.AggregateFilter, _ impact.InventoryDimension, _, _ int) (impact.AggregateInventoryPage, error) {
+				mu.Lock()
+				inventoryCalls++
+				mu.Unlock()
+				return impact.AggregateInventoryPage{}, errors.New("inventory fan-out should not be called")
+			},
+		},
+		Profile: querycontract.ProfileLocalAuthoritative,
+	}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/security/posture", nil)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	if countCalls != 1 {
+		t.Fatalf("CountSupplyChainImpactFindings calls = %d, want 1", countCalls)
+	}
+	if inventoryCalls != 0 {
+		t.Fatalf("SupplyChainImpactInventory calls = %d, want 0 (single-pass count)", inventoryCalls)
+	}
+	var env struct {
+		Data SecurityPostureResponse `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if env.Data.CodeSupplyChain.AffectedRepos != 640 || env.Data.CodeSupplyChain.AffectedPackages != 1250 {
+		t.Fatalf("code_supply_chain = %+v, want affected_repos=640 affected_packages=1250", env.Data.CodeSupplyChain)
 	}
 }

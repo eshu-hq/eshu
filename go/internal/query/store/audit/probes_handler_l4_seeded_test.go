@@ -159,6 +159,27 @@ func TestCloudResourceListPinAttributesEveryKind(t *testing.T) {
 			}
 			continue
 		}
+		// Unscoped summary probes without management_origin, owning_repo_id, or q
+		// aggregate directly against Neo4j :CloudResource nodes; scoped variants
+		// stay on the fail-closed Postgres graph_node_owner store.
+		if p.variant == "summary by resource_type" || p.variant == "summary by provider" {
+			if len(r.graphReads) != 1 || len(r.statements) != 0 {
+				t.Errorf("%s: unscoped summary must execute 1 graph read and 0 SQL reads, got graph=%d sql=%d", p.variant, len(r.graphReads), len(r.statements))
+				continue
+			}
+			used := audit.ClassifyGraph(r.graphReads...)
+			if got := storeSet(used); !slices.Equal(got, []string{audit.StoreGraph}) || len(used.Unresolved) != 0 {
+				t.Errorf("GREEN %s: stores = %v unresolved = %v, want [%s]", p.variant, got, used.Unresolved, audit.StoreGraph)
+			}
+			if got := audit.UndeclaredFor(cloudResourceList, declared, used); len(got) != 0 {
+				t.Errorf("GREEN %s: reads %v beyond %v", p.variant, got, declared)
+			}
+			narrowed := slices.DeleteFunc(slices.Clone(declared), func(s string) bool { return s == audit.StoreGraph })
+			if len(audit.UndeclaredFor(cloudResourceList, narrowed, used)) == 0 {
+				t.Errorf("RED %s: a declaration without %s passed", p.variant, audit.StoreGraph)
+			}
+			continue
+		}
 		wantGraphReads := 0
 		want := wantSQL
 		if hasOwningRepo {

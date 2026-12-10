@@ -5,7 +5,6 @@ package security
 
 import (
 	"context"
-	"fmt"
 	"math"
 	"sort"
 	"sync"
@@ -132,36 +131,6 @@ func (h *Handler) launchPostureCodeLeg(
 			state.addOmission("code_supply_chain", "supply-chain impact aggregate read failed")
 			return
 		}
-		reposPage, rErr := h.ImpactAggregates.SupplyChainImpactInventory(ctx, f, impact.InventoryByRepository, postureMaxInventoryRepos+1, 0)
-		pkgsPage, pErr := h.ImpactAggregates.SupplyChainImpactInventory(ctx, f, impact.InventoryByPackage, postureMaxInventoryPackages+1, 0)
-		if isSupportsUnavailableError(rErr) {
-			state.recordFatal(rErr)
-			return
-		}
-		if isSupportsUnavailableError(pErr) {
-			state.recordFatal(pErr)
-			return
-		}
-		affectedRepos := 0
-		if rErr != nil {
-			state.addOmission("code_supply_chain.affected_repos", "supply-chain affected repository inventory read failed")
-		} else {
-			affectedRepos = len(reposPage.Rows)
-			if affectedRepos > postureMaxInventoryRepos {
-				affectedRepos = postureMaxInventoryRepos
-				state.addOmission("code_supply_chain.affected_repos", fmt.Sprintf("affected_repos count capped at %d", postureMaxInventoryRepos))
-			}
-		}
-		affectedPackages := 0
-		if pErr != nil {
-			state.addOmission("code_supply_chain.affected_packages", "supply-chain affected package inventory read failed")
-		} else {
-			affectedPackages = len(pkgsPage.Rows)
-			if affectedPackages > postureMaxInventoryPackages {
-				affectedPackages = postureMaxInventoryPackages
-				state.addOmission("code_supply_chain.affected_packages", fmt.Sprintf("affected_packages count capped at %d", postureMaxInventoryPackages))
-			}
-		}
 		bySev := cnt.BySeverity
 		if bySev == nil {
 			bySev = map[string]int{}
@@ -170,8 +139,8 @@ func (h *Handler) launchPostureCodeLeg(
 		state.resp.CodeSupplyChain = PostureCodeSupplyChain{
 			TotalFindings:    cnt.TotalFindings,
 			AffectedFindings: cnt.AffectedFindings,
-			AffectedRepos:    affectedRepos,
-			AffectedPackages: affectedPackages,
+			AffectedRepos:    cnt.AffectedRepositories,
+			AffectedPackages: cnt.AffectedPackages,
 			BySeverity:       bySev,
 			ByPriorityBucket: cnt.ByPriorityBucket,
 			Available:        true,

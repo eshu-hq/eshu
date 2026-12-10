@@ -285,6 +285,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 474 (#12235) adds observability_assets_current,
 	// pagerduty_entities_current, and incidents_current read models.
 	"observability_pagerduty_read_models",
+	// Migration 475 (#12415) idempotently backfills repository_content_coverage_summaries
+	// from pre-existing content_files and content_entities rows.
+	"backfill_repository_content_coverage_summaries",
 }
 
 var orderedBootstrapDefinitionNames = append(

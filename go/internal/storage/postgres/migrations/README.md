@@ -487,6 +487,8 @@ Migration `473_repository_content_coverage_summaries.sql` (#12420) creates `repo
 
 Migration `474_observability_pagerduty_read_models.sql` (#12235) adds `observability_assets_current`, `pagerduty_entities_current`, and `incidents_current` (`scope_id` FK `ON DELETE CASCADE`, retirement phase 3) with fleet search, keyset cursor, GIN, and trigram indexes (`../observabilityassets/README.md`, `../pagerdutyentities/README.md`).
 
+Migration `475_backfill_repository_content_coverage_summaries.sql` (#12415) idempotently backfills `repository_content_coverage_summaries` from pre-existing `content_files` and `content_entities` via `FULL OUTER JOIN` and `ON CONFLICT (repo_id) DO NOTHING`, matching the exact JSON shapes and ordering expected by `ContentReader.RepositoryCoverage` and `ContentWriter.Write`.
+
 ## Verification
 
 ```bash

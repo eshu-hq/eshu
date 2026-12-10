@@ -108,15 +108,17 @@ type AggregateFilter struct {
 // while a winners-served envelope carries the maintainer watermark the
 // handler discloses.
 type AggregateCount struct {
-	TotalFindings    int
-	AffectedFindings int
-	NotAffected      int
-	AffectedExact    int
-	AffectedDerived  int
-	PossiblyAffected int
-	ByPriorityBucket map[string]int
-	BySeverity       map[string]int
-	Freshness        AggregateFreshness
+	TotalFindings        int
+	AffectedFindings     int
+	NotAffected          int
+	AffectedExact        int
+	AffectedDerived      int
+	PossiblyAffected     int
+	AffectedRepositories int
+	AffectedPackages     int
+	ByPriorityBucket     map[string]int
+	BySeverity           map[string]int
+	Freshness            AggregateFreshness
 }
 
 // InventoryRow is one grouped bucket returned by the
@@ -302,21 +304,28 @@ func (s PostgresAggregateStore) CountSupplyChainImpactFindings(
 	defer endRead()
 	row := rowQueryer.QueryRowContext(ctx, query, args...)
 	var total, affected, affectedExact, affectedDerived, possiblyAffected, notAffected sql.NullInt64
+	var affectedRepositories, affectedPackages sql.NullInt64
 	var priorityBuckets, severityBuckets []byte
-	if err := row.Scan(&total, &affected, &affectedExact, &affectedDerived, &possiblyAffected, &notAffected, &priorityBuckets, &severityBuckets); err != nil {
+	if err := row.Scan(
+		&total, &affected, &affectedExact, &affectedDerived, &possiblyAffected, &notAffected,
+		&priorityBuckets, &severityBuckets,
+		&affectedRepositories, &affectedPackages,
+	); err != nil {
 		return AggregateCount{}, fmt.Errorf("count supply chain impact findings: %w", err)
 	}
 
 	count := AggregateCount{
-		TotalFindings:    int(total.Int64),
-		AffectedFindings: int(affected.Int64),
-		AffectedExact:    int(affectedExact.Int64),
-		AffectedDerived:  int(affectedDerived.Int64),
-		PossiblyAffected: int(possiblyAffected.Int64),
-		NotAffected:      int(notAffected.Int64),
-		ByPriorityBucket: map[string]int{},
-		BySeverity:       map[string]int{},
-		Freshness:        freshness,
+		TotalFindings:        int(total.Int64),
+		AffectedFindings:     int(affected.Int64),
+		AffectedExact:        int(affectedExact.Int64),
+		AffectedDerived:      int(affectedDerived.Int64),
+		PossiblyAffected:     int(possiblyAffected.Int64),
+		NotAffected:          int(notAffected.Int64),
+		AffectedRepositories: int(affectedRepositories.Int64),
+		AffectedPackages:     int(affectedPackages.Int64),
+		ByPriorityBucket:     map[string]int{},
+		BySeverity:           map[string]int{},
+		Freshness:            freshness,
 	}
 
 	if err := decodeAggregateBucketJSON(priorityBuckets, count.ByPriorityBucket); err != nil {

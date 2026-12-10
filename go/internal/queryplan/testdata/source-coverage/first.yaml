@@ -42,6 +42,9 @@ source_coverage:
           source_sha256: e483a2902949114bd16078e166126282614eda641cd9ec737fc0f2a270a1cc98
           key_bound: single_key
           max_results: 1001
+  - file: cloud_resources_metrics.go
+    calls:
+      - {symbol: "(*InfraHandler).summarizeCloudResourcesFromNeo4j", count: 1, non_hot: {class: label_inventory, source_sha256: 32f5cc00591dc3201440f8194e8256728f7c8cb6cd718b72d801386445b658ce, label: CloudResource, max_results: 500}}
   - file: cloud_runtime_drift_aggregate.go
     calls:
       - symbol: queryWorkloadInstanceCloudResourceRepos

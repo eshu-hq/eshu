@@ -228,70 +228,94 @@ func TestSecurityPostureSBOMErrorDoesNotFabricateZeroAndNoContradictingOmissions
 	assertOmissionsSorted(t, env.Truth.Omissions)
 }
 
-func TestSecurityPostureInventoryErrorsAndCapTruncationOmissions(t *testing.T) {
+func TestSecurityPostureSinglePassUncappedCountsAndCountFailureOmission(t *testing.T) {
 	t.Parallel()
-	var seenRepoLimit, seenPkgLimit int
-	rows501 := make([]impact.InventoryRow, postureMaxInventoryRepos+1)
-	for i := range rows501 {
-		rows501[i] = impact.InventoryRow{Value: fmt.Sprintf("repo-%d", i), Count: 1}
-	}
 
-	h := &Handler{
-		Neo4j: &stubPostureGraph{},
-		ImpactAggregates: &stubImpactAggregateStore{
-			countFn: func(context.Context, impact.AggregateFilter) (impact.AggregateCount, error) {
-				return impact.AggregateCount{TotalFindings: 600, AffectedFindings: 550}, nil
+	t.Run("exact_uncapped_repo_and_package_counts_without_inventory_fanout", func(t *testing.T) {
+		t.Parallel()
+		inventoryCalls := 0
+		h := &Handler{
+			Neo4j: &stubPostureGraph{},
+			ImpactAggregates: &stubImpactAggregateStore{
+				countFn: func(context.Context, impact.AggregateFilter) (impact.AggregateCount, error) {
+					return impact.AggregateCount{
+						TotalFindings:        600,
+						AffectedFindings:     550,
+						AffectedRepositories: 501,
+						AffectedPackages:     720,
+					}, nil
+				},
+				inventoryFn: func(context.Context, impact.AggregateFilter, impact.InventoryDimension, int, int) (impact.AggregateInventoryPage, error) {
+					inventoryCalls++
+					return impact.AggregateInventoryPage{}, errors.New("unexpected inventory call")
+				},
 			},
-			inventoryFn: func(_ context.Context, _ impact.AggregateFilter, dim impact.InventoryDimension, limit, _ int) (impact.AggregateInventoryPage, error) {
-				if dim == impact.InventoryByRepository {
-					seenRepoLimit = limit
-					return impact.AggregateInventoryPage{Rows: rows501}, nil
-				}
-				seenPkgLimit = limit
-				return impact.AggregateInventoryPage{}, errors.New("packages inventory query failed")
-			},
-		},
-		Profile: querycontract.ProfileLocalAuthoritative,
-	}
+			Profile: querycontract.ProfileLocalAuthoritative,
+		}
 
-	mux := http.NewServeMux()
-	h.Mount(mux)
-	req := httptest.NewRequest(http.MethodGet, "/api/v0/security/posture", nil)
-	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
-	}
-	if seenRepoLimit != postureMaxInventoryRepos+1 || seenPkgLimit != postureMaxInventoryPackages+1 {
-		t.Fatalf("inventory limits = (%d, %d), want (%d, %d)", seenRepoLimit, seenPkgLimit, postureMaxInventoryRepos+1, postureMaxInventoryPackages+1)
-	}
-	var env struct {
-		Data  SecurityPostureResponse      `json:"data"`
-		Truth *querycontract.TruthEnvelope `json:"truth"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if env.Data.CodeSupplyChain.AffectedRepos != postureMaxInventoryRepos {
-		t.Fatalf("affected_repos = %d, want capped %d", env.Data.CodeSupplyChain.AffectedRepos, postureMaxInventoryRepos)
-	}
-	if env.Data.CodeSupplyChain.AffectedPackages != 0 {
-		t.Fatalf("affected_packages = %d, want 0 on error", env.Data.CodeSupplyChain.AffectedPackages)
-	}
-	var gotRepoCap, gotPkgErr bool
-	for _, om := range env.Truth.Omissions {
-		if om.Section == "code_supply_chain.affected_repos" && strings.Contains(om.Detail, "capped") {
-			gotRepoCap = true
+		mux := http.NewServeMux()
+		h.Mount(mux)
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/posture", nil)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 		}
-		if om.Section == "code_supply_chain.affected_packages" && strings.Contains(om.Detail, "failed") {
-			gotPkgErr = true
+		if inventoryCalls != 0 {
+			t.Fatalf("inventoryCalls = %d, want 0", inventoryCalls)
 		}
-	}
-	if !gotRepoCap || !gotPkgErr {
-		t.Fatalf("F4 missing expected omissions (repoCap=%v pkgErr=%v); omissions=%+v", gotRepoCap, gotPkgErr, env.Truth.Omissions)
-	}
-	assertOmissionsSorted(t, env.Truth.Omissions)
+		var env struct {
+			Data  SecurityPostureResponse      `json:"data"`
+			Truth *querycontract.TruthEnvelope `json:"truth"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if env.Data.CodeSupplyChain.AffectedRepos != 501 || env.Data.CodeSupplyChain.AffectedPackages != 720 {
+			t.Fatalf("code_supply_chain = %+v, want exact affected_repos=501 affected_packages=720", env.Data.CodeSupplyChain)
+		}
+		assertOmissionsSorted(t, env.Truth.Omissions)
+	})
+
+	t.Run("non_fatal_count_failure_emits_code_supply_chain_omission", func(t *testing.T) {
+		t.Parallel()
+		h := &Handler{
+			Neo4j: &stubPostureGraph{},
+			ImpactAggregates: &stubImpactAggregateStore{
+				countFn: func(context.Context, impact.AggregateFilter) (impact.AggregateCount, error) {
+					return impact.AggregateCount{}, errors.New("aggregate query failed")
+				},
+			},
+			Profile: querycontract.ProfileLocalAuthoritative,
+		}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/posture", nil)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+		var env struct {
+			Data  SecurityPostureResponse      `json:"data"`
+			Truth *querycontract.TruthEnvelope `json:"truth"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		gotOmission := false
+		for _, om := range env.Truth.Omissions {
+			if om.Section == "code_supply_chain" && strings.Contains(om.Detail, "failed") {
+				gotOmission = true
+			}
+		}
+		if !gotOmission {
+			t.Fatalf("expected code_supply_chain failure omission; got %+v", env.Truth.Omissions)
+		}
+		assertOmissionsSorted(t, env.Truth.Omissions)
+	})
 }
 
 func assertOmissionsSorted(t *testing.T, omissions []querycontract.TruthOmission) {

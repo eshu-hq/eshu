@@ -127,6 +127,8 @@ func (s *readRouteStubStore) QueryRowContext(_ context.Context, query string, _ 
 		sql.NullInt64{Valid: true},
 		sql.NullInt64{Valid: true},
 		[]byte(`[]`), []byte(`[]`),
+		sql.NullInt64{Valid: true},
+		sql.NullInt64{Valid: true},
 	}}
 }
 

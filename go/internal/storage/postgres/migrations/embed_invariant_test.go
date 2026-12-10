@@ -555,9 +555,11 @@ import (
 // eshu_secret_line_findings and add repository_content_coverage_summaries (498 = 496 + 2).
 // 474 (#12235) adds observability_assets_current, pagerduty_entities_current,
 // and incidents_current read models with fleet search indexes (499 = 498 + 1).
+// 475 (#12415) idempotently backfills repository_content_coverage_summaries from
+// pre-existing content_files and content_entities rows (500 = 499 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "27489909ae56878b6242d16f9c2add34064f0a65542612a19cd0de0de5e80828"
-	goldenBootstrapDefinitionsCount  = 499
+	goldenBootstrapDefinitionsDigest = "54639b532062db3543c294dd6b2b4413a724deefe6341aec42d13c7a185329b9"
+	goldenBootstrapDefinitionsCount  = 500
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
