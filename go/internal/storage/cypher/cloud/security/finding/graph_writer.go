@@ -13,7 +13,8 @@ import (
 )
 
 const (
-	// EvidenceSource stamps :CloudSecurityFinding nodes and :AFFECTS edges.
+	// EvidenceSource stamps :CloudSecurityFinding, :ResourceVulnerabilityPosture,
+	// :TrustedAdvisorCheck nodes and their :AFFECTS edges.
 	EvidenceSource = "reducer/cloud-security-finding"
 
 	phaseName = "cloud_security_finding"
@@ -53,6 +54,17 @@ SET f.id = row.uid,
     f.actor_summary_json = row.actor_summary_json,
     f.affected_resources_json = row.affected_resources_json,
     f.console_url = row.console_url,
+    f.fix_available = row.fix_available,
+    f.exploit_available = row.exploit_available,
+    f.epss_score = row.epss_score,
+    f.cve_id = row.cve_id,
+    f.package_name = row.package_name,
+    f.installed_version = row.installed_version,
+    f.fixed_version = row.fixed_version,
+    f.remediation_action = row.remediation_action,
+    f.archived_count = row.archived_count,
+    f.platform = row.platform,
+    f.image_digest = row.image_digest,
     f.scope_id = row.scope_id,
     f.scope_ids = row.scope_ids,
     f.source_contributions_json = row.source_contributions_json,
@@ -68,21 +80,46 @@ MERGE (f)-[rel:AFFECTS]->(r)
 SET rel.resource_type = row.resource_type,
     rel.resource_arn = row.resource_arn,
     rel.resource_id = row.resource_id,
+    rel.platform = row.platform,
+    rel.image_digest = row.image_digest,
     rel.scope_id = row.scope_id,
     rel.source_service = row.source_service,
     rel.generation_id = row.generation_id,
     rel.evidence_source = row.evidence_source`
 
-// GraphWriter upserts and retracts :CloudSecurityFinding nodes and :AFFECTS
+// AffectsContainerImageEdgeUpsertCypher connects existing :CloudSecurityFinding
+// nodes to existing :ContainerImage nodes matched by exact uid and sha256:
+// image_digest without fabricating placeholder :ContainerImage nodes.
+const AffectsContainerImageEdgeUpsertCypher = `UNWIND $rows AS row
+MATCH (f:CloudSecurityFinding {uid: row.finding_uid})
+MATCH (img:ContainerImage {uid: row.image_uid, digest: row.image_digest})
+MERGE (f)-[rel:AFFECTS]->(img)
+SET rel.image_digest = row.image_digest,
+    rel.platform = row.platform,
+    rel.repository_name = row.repository_name,
+    rel.scope_id = row.scope_id,
+    rel.source_service = row.source_service,
+    rel.generation_id = row.generation_id,
+    rel.evidence_source = row.evidence_source`
+
+// CloudResourceRowLocker serializes :CloudResource property mutations on a
+// per-uid advisory lock (backed by graphowner.LockOnlyGate in cmd/reducer).
+type CloudResourceRowLocker interface {
+	WriteLockedRows(ctx context.Context, family string, rows []map[string]any, write func(ctx context.Context, chunk []map[string]any) error) error
+}
+
+// GraphWriter upserts and retracts :CloudSecurityFinding,
+// :ResourceVulnerabilityPosture, and :TrustedAdvisorCheck nodes and :AFFECTS
 // relationships with cross-source coalescing and per-source retraction.
 // A single non-reentrant mutex serializes read-modify-write coalescing and
 // retraction calls on one writer instance so concurrent scope generations
 // sharing a dedup_key cannot lose contributions or deadlock.
 type GraphWriter struct {
-	mu        sync.Mutex
-	executor  sourcecypher.Executor
-	reader    sourcecypher.PostureExistenceReader
-	batchSize int
+	mu                  sync.Mutex
+	executor            sourcecypher.Executor
+	reader              sourcecypher.PostureExistenceReader
+	batchSize           int
+	cloudResourceLocker CloudResourceRowLocker
 }
 
 // NewGraphWriter constructs a GraphWriter backed by executor and optional reader.
@@ -101,8 +138,19 @@ func NewGraphWriter(
 	}
 }
 
+// WithCloudResourceLocker wires a per-uid lock gate (graphowner.LockOnlyGate)
+// around :CloudResource property mutations such as GuardDuty detector archived
+// summary updates.
+func (w *GraphWriter) WithCloudResourceLocker(locker CloudResourceRowLocker) *GraphWriter {
+	if w != nil {
+		w.cloudResourceLocker = locker
+	}
+	return w
+}
+
 // WriteCloudSecurityFindings upserts :CloudSecurityFinding nodes (coalescing across sources on
-// matching UID when existing nodes are readable) and verified :AFFECTS edges.
+// matching UID when existing nodes are readable) and verified :AFFECTS edges to
+// existing :CloudResource and :ContainerImage nodes.
 func (w *GraphWriter) WriteCloudSecurityFindings(
 	ctx context.Context,
 	rows []Row,
@@ -119,30 +167,47 @@ func (w *GraphWriter) WriteCloudSecurityFindings(
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	mergedRows, staleEdgePairs, err := w.coalesceWithExisting(ctx, rows, scopeID, generationID)
+	mergedRows, staleEdgePairs, staleImagePairs, err := w.coalesceWithExisting(ctx, rows, scopeID, generationID)
 	if err != nil {
 		return err
 	}
 
-	if len(staleEdgePairs) > 0 {
-		var staleStmts []sourcecypher.Statement
-		for start := 0; start < len(staleEdgePairs); start += w.batchSize {
-			end := min(start+w.batchSize, len(staleEdgePairs))
-			batch := staleEdgePairs[start:end]
-			staleStmts = append(staleStmts, sourcecypher.Statement{
-				Operation: sourcecypher.OperationCanonicalRetract,
-				Cypher:    deleteStaleEdgePairsCypher,
-				Parameters: map[string]any{
-					"rows":                                 batch,
-					"evidence_source":                      EvidenceSource,
-					sourcecypher.StatementMetadataPhaseKey: phaseName,
-					sourcecypher.StatementMetadataEntityLabelKey: edgeLabel,
-					sourcecypher.StatementMetadataSummaryKey: fmt.Sprintf(
-						"edge=%s delete stale pairs=%d", edgeLabel, len(batch),
-					),
-				},
-			})
-		}
+	var staleStmts []sourcecypher.Statement
+	for start := 0; start < len(staleEdgePairs); start += w.batchSize {
+		end := min(start+w.batchSize, len(staleEdgePairs))
+		batch := staleEdgePairs[start:end]
+		staleStmts = append(staleStmts, sourcecypher.Statement{
+			Operation: sourcecypher.OperationCanonicalRetract,
+			Cypher:    deleteStaleEdgePairsCypher,
+			Parameters: map[string]any{
+				"rows":                                 batch,
+				"evidence_source":                      EvidenceSource,
+				sourcecypher.StatementMetadataPhaseKey: phaseName,
+				sourcecypher.StatementMetadataEntityLabelKey: edgeLabel,
+				sourcecypher.StatementMetadataSummaryKey: fmt.Sprintf(
+					"edge=%s delete stale pairs=%d", edgeLabel, len(batch),
+				),
+			},
+		})
+	}
+	for start := 0; start < len(staleImagePairs); start += w.batchSize {
+		end := min(start+w.batchSize, len(staleImagePairs))
+		batch := staleImagePairs[start:end]
+		staleStmts = append(staleStmts, sourcecypher.Statement{
+			Operation: sourcecypher.OperationCanonicalRetract,
+			Cypher:    deleteStaleImageEdgePairsCypher,
+			Parameters: map[string]any{
+				"rows":                                 batch,
+				"evidence_source":                      EvidenceSource,
+				sourcecypher.StatementMetadataPhaseKey: phaseName,
+				sourcecypher.StatementMetadataEntityLabelKey: edgeLabel,
+				sourcecypher.StatementMetadataSummaryKey: fmt.Sprintf(
+					"edge=%s delete stale image pairs=%d", edgeLabel, len(batch),
+				),
+			},
+		})
+	}
+	if len(staleStmts) > 0 {
 		if err := w.dispatchRetract(ctx, staleStmts); err != nil {
 			return err
 		}
@@ -150,6 +215,7 @@ func (w *GraphWriter) WriteCloudSecurityFindings(
 
 	nodeParams := make([]map[string]any, 0, len(mergedRows))
 	edgeParams := make([]map[string]any, 0, len(mergedRows))
+	var imageEdgeParams []map[string]any
 	for _, r := range mergedRows {
 		params, err := buildNodeRowParams(r)
 		if err != nil {
@@ -157,11 +223,15 @@ func (w *GraphWriter) WriteCloudSecurityFindings(
 		}
 		nodeParams = append(nodeParams, params)
 		edgeParams = append(edgeParams, buildEdgeRowParams(r, scopeID, generationID)...)
+		imageEdgeParams = append(imageEdgeParams, buildImageEdgeRowParams(r, scopeID, generationID)...)
 	}
 
 	stmts := buildBatchStatements(NodeUpsertCypher, nodeParams, w.batchSize, nodeLabel, "node=CloudSecurityFinding")
 	if len(edgeParams) > 0 {
 		stmts = append(stmts, buildBatchStatements(AffectsEdgeUpsertCypher, edgeParams, w.batchSize, edgeLabel, "edge=AFFECTS")...)
+	}
+	if len(imageEdgeParams) > 0 {
+		stmts = append(stmts, buildBatchStatements(AffectsContainerImageEdgeUpsertCypher, imageEdgeParams, w.batchSize, edgeLabel, "edge=AFFECTS(ContainerImage)")...)
 	}
 	return w.dispatchWrite(ctx, stmts)
 }
@@ -261,7 +331,7 @@ func (w *GraphWriter) coalesceWithExisting(
 	rows []Row,
 	scopeID string,
 	generationID string,
-) ([]Row, []map[string]any, error) {
+) ([]Row, []map[string]any, []map[string]any, error) {
 	byUID := make(map[string]map[string]Contribution, len(rows))
 	orderedUIDs := make([]string, 0, len(rows))
 	for _, r := range rows {
@@ -292,7 +362,7 @@ func (w *GraphWriter) coalesceWithExisting(
 		for _, batch := range chunkStrings(orderedUIDs, w.batchSize) {
 			found, err := w.reader.Run(ctx, lookupFindingsByUIDsCypher, map[string]any{"uids": batch})
 			if err != nil {
-				return nil, nil, sourcecypher.WrapRetryableNeo4jError(fmt.Errorf("lookup existing cloud security findings: %w", err))
+				return nil, nil, nil, sourcecypher.WrapRetryableNeo4jError(fmt.Errorf("lookup existing cloud security findings: %w", err))
 			}
 			for _, rec := range found {
 				cand := decodeCandidateRow(rec)
@@ -303,14 +373,16 @@ func (w *GraphWriter) coalesceWithExisting(
 
 	out := make([]Row, 0, len(orderedUIDs))
 	var staleEdgePairs []map[string]any
+	var staleImagePairs []map[string]any
 	for _, uid := range orderedUIDs {
 		prevContribs := existingByUID[uid]
 		merged, err := MergeContributions(uid, prevContribs, byUID[uid])
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		out = append(out, merged)
 		staleEdgePairs = append(staleEdgePairs, collectStaleWriteEdgePairs(uid, prevContribs, merged)...)
+		staleImagePairs = append(staleImagePairs, collectStaleWriteImageEdgePairs(uid, prevContribs, merged)...)
 	}
-	return out, staleEdgePairs, nil
+	return out, staleEdgePairs, staleImagePairs, nil
 }

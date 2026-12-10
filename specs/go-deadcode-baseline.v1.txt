@@ -2320,11 +2320,11 @@ internal/reducer/kubernetescorrelation/kubernetes_correlation.go:246:6: unreacha
 internal/reducer/kubernetescorrelation/kubernetes_workload_source_image_join.go:113:37: unreachable func: SourceImageDigestJoinIndex.ResolveDigest
 internal/reducer/kubernetescorrelation/kubernetes_workload_source_image_join.go:131:37: unreachable func: SourceImageDigestJoinIndex.Len
 internal/reducer/maintenance/backstop/runner.go:386:18: unreachable func: Runner.CursorSnapshot
-internal/reducer/materialized_edge_families.go:276:6: unreachable func: SharedProjectionEdgeWritePort
-internal/reducer/materialized_edge_families.go:295:6: unreachable func: DirectMaterializedEdgeFamilies
-internal/reducer/materialized_edge_families.go:313:6: unreachable func: DirectMaterializedEdgeWritePorts
-internal/reducer/materialized_edge_families.go:326:6: unreachable func: DirectMaterializedEdgeNodeOnlyWritePorts
-internal/reducer/materialized_edge_families.go:341:6: unreachable func: DirectMaterializedEdgeFamilyForPort
+internal/reducer/materialized_edge_families.go:279:6: unreachable func: SharedProjectionEdgeWritePort
+internal/reducer/materialized_edge_families.go:298:6: unreachable func: DirectMaterializedEdgeFamilies
+internal/reducer/materialized_edge_families.go:316:6: unreachable func: DirectMaterializedEdgeWritePorts
+internal/reducer/materialized_edge_families.go:329:6: unreachable func: DirectMaterializedEdgeNodeOnlyWritePorts
+internal/reducer/materialized_edge_families.go:344:6: unreachable func: DirectMaterializedEdgeFamilyForPort
 internal/reducer/materialized_edge_families.go:54:6: unreachable func: MaterializedEdgeFamilies
 internal/reducer/observability.go:16:6: unreachable func: ObservabilityContract
 internal/reducer/packages/correlation/provenance_root_compat_exports.go:22:6: unreachable func: PackageOwnershipPublishesRows

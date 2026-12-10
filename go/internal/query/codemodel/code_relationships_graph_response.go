@@ -430,7 +430,7 @@ var neo4jEntityUIDAnchorLabels = []string{
 	"PackageRegistryPackageVersion", "PackageRegistryRegistryEvent",
 	"PackageVersion", "PagerDutyDeclaration", "PagerDutyService", "PrefixList", "Property",
 	"Protocol", "ProtocolImplementation", "QueryExecution", "Record",
-	"RegistryEvent", "SSMHostApplication", "SSMHostPlatform",
+	"RegistryEvent", "ResourceVulnerabilityPosture", "SSMHostApplication", "SSMHostPlatform",
 	"SecretsIAMSecretMetadataPath",
 	"SecretsIAMServiceAccount", "SecretsIAMVaultAuthRole",
 	"SecretsIAMVaultPolicy", "SecurityGroupRule", "ShellCommand", "SqlColumn",
@@ -441,7 +441,7 @@ var neo4jEntityUIDAnchorLabels = []string{
 	"TerraformMovedBlock", "TerraformOutput", "TerraformProvider",
 	"TerraformRemovedBlock", "TerraformResource", "TerraformStateResource",
 	"TerraformVariable", "TerragruntConfig", "TerragruntDependency",
-	"TerragruntInput", "TerragruntLocal", "ToxicCombinationFinding", "Trait", "TypeAlias",
+	"TerragruntInput", "TerragruntLocal", "ToxicCombinationFinding", "Trait", "TrustedAdvisorCheck", "TypeAlias",
 	"TypeAnnotation", "Typedef", "Union", "Variable",
 }
 

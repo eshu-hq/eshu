@@ -241,7 +241,7 @@ func newCanonicalGraphWriters(exec sourcecypher.Executor, reader sourcecypher.Po
 		),
 		iamBroadGrant:          iambroad.NewWildcardScopeWriter(exec, batchSize),
 		toxicCombination:       awstoxic.NewToxicCombinationWriter(exec, reader, batchSize),
-		cloudSecurityFinding:   cypherfinding.NewGraphWriter(exec, reader, batchSize),
+		cloudSecurityFinding:   cypherfinding.NewGraphWriter(exec, reader, batchSize).WithCloudResourceLocker(lockGate),
 		cloudResourceOwnership: cloudownershipcypher.NewDerivedOwnershipEdgeWriter(exec, reader, batchSize),
 	}
 }

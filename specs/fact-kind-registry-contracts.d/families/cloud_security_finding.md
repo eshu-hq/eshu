@@ -3,7 +3,7 @@
 # Fact family: cloud_security_finding
 
 - Canonical fact owner: `eshu-hq/eshu`
-- Fact definitions: `go/internal/facts/cloud` (declared at go/internal/facts/cloud/security_finding.go:77)
+- Fact definitions: `go/internal/facts/cloud` (declared at go/internal/facts/cloud/security_finding.go:73)
 - Reducer domain: `cloud_security_finding_materialization`
 - Read surface: `GET /api/v0/security/findings`
 
@@ -17,7 +17,7 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `cloud_resource_vulnerability_posture` | `collector-aws-cloud` | `none (unconsumed)` | `none` | `sdk/go/factschema/schema/cloud_resource_vulnerability_posture.v1.schema.json` |
+| `cloud_resource_vulnerability_posture` | `collector-aws-cloud` | `finding/handle` | `none` | `sdk/go/factschema/schema/cloud_resource_vulnerability_posture.v1.schema.json` |
 | `cloud_security_finding` | `collector-aws-cloud` | `finding/handle` | `GET /api/v0/security/findings` | `sdk/go/factschema/schema/cloud_security_finding.v1.schema.json` |
-| `cloud_trusted_advisor_check` | `collector-aws-cloud` | `none (unconsumed)` | `none` | `sdk/go/factschema/schema/cloud_trusted_advisor_check.v1.schema.json` |
-| `cloud_trusted_advisor_resource` | `collector-aws-cloud` | `none (unconsumed)` | `none` | `sdk/go/factschema/schema/cloud_trusted_advisor_resource.v1.schema.json` |
+| `cloud_trusted_advisor_check` | `collector-aws-cloud` | `finding/handle` | `none` | `sdk/go/factschema/schema/cloud_trusted_advisor_check.v1.schema.json` |
+| `cloud_trusted_advisor_resource` | `collector-aws-cloud` | `finding/handle` | `none` | `sdk/go/factschema/schema/cloud_trusted_advisor_resource.v1.schema.json` |

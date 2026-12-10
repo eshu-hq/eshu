@@ -22,6 +22,25 @@ type decodedFinding struct {
 	payload securityfindingv1.CloudSecurityFinding
 }
 
+type resourceAnchorSets struct {
+	arns map[string]struct{}
+	ids  map[string]struct{}
+	uids map[string]struct{}
+}
+
+func ensureAnchorSet(byAcct map[string]*resourceAnchorSets, acct string) *resourceAnchorSets {
+	s := byAcct[acct]
+	if s == nil {
+		s = &resourceAnchorSets{
+			arns: make(map[string]struct{}),
+			ids:  make(map[string]struct{}),
+			uids: make(map[string]struct{}),
+		}
+		byAcct[acct] = s
+	}
+	return s
+}
+
 // ComputeUID derives the deterministic :CloudSecurityFinding UID partitioning
 // AWS regional/account feeds cleanly while keeping distinct tenant scopes
 // strictly isolated.
@@ -91,14 +110,13 @@ func collectSourceServices(items []decodedFinding) []string {
 	return out
 }
 
-func buildResourceQueriesByAccount(items []decodedFinding) map[string]ResourceQuery {
-	type accSets struct {
-		arns map[string]struct{}
-		ids  map[string]struct{}
-		uids map[string]struct{}
-	}
-	byAcct := make(map[string]*accSets)
-	for _, item := range items {
+func buildAllResourceQueriesByAccount(
+	findings []decodedFinding,
+	postures []decodedPosture,
+	taResources []decodedTAResource,
+) map[string]ResourceQuery {
+	byAcct := make(map[string]*resourceAnchorSets)
+	for _, item := range findings {
 		if !strings.EqualFold(item.payload.RecordState, securityfindingv1.RecordStateActive) {
 			continue
 		}
@@ -106,15 +124,7 @@ func buildResourceQueriesByAccount(items []decodedFinding) map[string]ResourceQu
 		if acct == "" {
 			continue
 		}
-		s := byAcct[acct]
-		if s == nil {
-			s = &accSets{
-				arns: make(map[string]struct{}),
-				ids:  make(map[string]struct{}),
-				uids: make(map[string]struct{}),
-			}
-			byAcct[acct] = s
-		}
+		s := ensureAnchorSet(byAcct, acct)
 		for _, res := range item.payload.AffectedResources {
 			if res.ResourceARN != nil {
 				if arn := strings.TrimSpace(*res.ResourceARN); arn != "" {
@@ -141,6 +151,8 @@ func buildResourceQueriesByAccount(items []decodedFinding) map[string]ResourceQu
 			}
 		}
 	}
+	collectPostureResourceAnchors(postures, byAcct)
+	collectTrustedAdvisorResourceAnchors(taResources, byAcct)
 
 	out := make(map[string]ResourceQuery, len(byAcct))
 	for acct, s := range byAcct {
@@ -160,142 +172,19 @@ func buildResourceQueriesByAccount(items []decodedFinding) map[string]ResourceQu
 	return out
 }
 
-type accountResourceIndex struct {
-	byARN        map[string][]ResolvedResource
-	byUID        map[string]ResolvedResource
-	byResourceID map[string][]ResolvedResource
-}
-
-func newAccountResourceIndex(resources []ResolvedResource, intentScopeID, findingAccountID string) accountResourceIndex {
-	idx := accountResourceIndex{
-		byARN:        make(map[string][]ResolvedResource),
-		byUID:        make(map[string]ResolvedResource),
-		byResourceID: make(map[string][]ResolvedResource),
-	}
-	seenUID := make(map[string]struct{})
-	for _, r := range resources {
-		if r.UID == "" || strings.TrimSpace(r.AccountID) != strings.TrimSpace(findingAccountID) {
-			continue
-		}
-		if !sharesScopePartition(r.ScopeID, intentScopeID) {
-			continue
-		}
-		if _, dup := seenUID[r.UID]; dup {
-			continue
-		}
-		seenUID[r.UID] = struct{}{}
-		idx.byUID[r.UID] = r
-		if r.ARN != "" {
-			idx.byARN[r.ARN] = append(idx.byARN[r.ARN], r)
-		}
-		if r.ResourceID != "" {
-			idx.byResourceID[r.ResourceID] = append(idx.byResourceID[r.ResourceID], r)
-		}
-	}
-	return idx
-}
-
-func sharesScopePartition(resourceScopeID, intentScopeID string) bool {
-	resScope := strings.TrimSpace(resourceScopeID)
-	intentScope := strings.TrimSpace(intentScopeID)
-	if intAcct, _, _, intAWS := cloudjoin.ParseAWSScopeID(intentScope); intAWS && intAcct != "" {
-		if resScope == "" || resScope == intentScope {
-			return true
-		}
-		if resAcct, _, _, resAWS := cloudjoin.ParseAWSScopeID(resScope); resAWS {
-			return resAcct == intAcct
-		}
-		return false
-	}
-	return intentScope != "" && resScope == intentScope
-}
-
-func resolveAffectedEdges(
-	items []securityfindingv1.AffectedResource,
-	idx accountResourceIndex,
-) ([]secfinding.ResourceEdge, int) {
-	seenUID := make(map[string]struct{})
-	var edges []secfinding.ResourceEdge
-	var unresolved int
-
+func collectFindingImageDigests(items []decodedFinding, target map[string]struct{}) {
 	for _, item := range items {
-		res, resolved := resolveSingleAffectedResource(item, idx)
-		if !resolved {
-			unresolved++
+		if !strings.EqualFold(item.payload.RecordState, securityfindingv1.RecordStateActive) {
 			continue
 		}
-		if _, dup := seenUID[res.UID]; dup {
-			continue
-		}
-		seenUID[res.UID] = struct{}{}
-		edges = append(edges, secfinding.ResourceEdge{
-			ResourceUID:  res.UID,
-			ResourceType: firstNonBlankStr(derefPtr(item.ResourceType), res.ResourceType),
-			ResourceARN:  firstNonBlankStr(derefPtr(item.ResourceARN), res.ARN),
-			ResourceID:   firstNonBlankStr(derefPtr(item.ResourceID), res.ResourceID),
-		})
-	}
-	return edges, unresolved
-}
-
-func resolveSingleAffectedResource(item securityfindingv1.AffectedResource, idx accountResourceIndex) (ResolvedResource, bool) {
-	if item.ResourceARN != nil {
-		if arn := strings.TrimSpace(*item.ResourceARN); arn != "" {
-			matches := idx.byARN[arn]
-			if len(matches) == 1 {
-				return matches[0], true
-			}
-			if len(matches) > 1 {
-				return ResolvedResource{}, false
+		for _, res := range item.payload.AffectedResources {
+			if res.ImageDigest != nil {
+				if d, ok := secfinding.NormalizeSHA256Digest(*res.ImageDigest); ok {
+					target[d] = struct{}{}
+				}
 			}
 		}
 	}
-	for _, rawAnchor := range item.CorrelationAnchors {
-		anchor := strings.TrimSpace(rawAnchor)
-		if anchor == "" {
-			continue
-		}
-		if strings.HasPrefix(anchor, "arn:") {
-			matches := idx.byARN[anchor]
-			if len(matches) == 1 {
-				return matches[0], true
-			}
-			if len(matches) > 1 {
-				return ResolvedResource{}, false
-			}
-		}
-		if res, ok := idx.byUID[anchor]; ok {
-			return res, true
-		}
-	}
-	if item.ResourceID != nil {
-		if id := strings.TrimSpace(*item.ResourceID); id != "" {
-			if res, ok := idx.byUID[id]; ok {
-				return res, true
-			}
-			matches := idx.byResourceID[id]
-			if len(matches) == 1 {
-				return matches[0], true
-			}
-			if len(matches) > 1 {
-				return ResolvedResource{}, false
-			}
-		}
-	}
-	for _, rawAnchor := range item.CorrelationAnchors {
-		anchor := strings.TrimSpace(rawAnchor)
-		if anchor == "" || strings.HasPrefix(anchor, "arn:") {
-			continue
-		}
-		matches := idx.byResourceID[anchor]
-		if len(matches) == 1 {
-			return matches[0], true
-		}
-		if len(matches) > 1 {
-			return ResolvedResource{}, false
-		}
-	}
-	return ResolvedResource{}, false
 }
 
 func materializeBatchRows(
@@ -303,6 +192,7 @@ func materializeBatchRows(
 	generationID string,
 	items []decodedFinding,
 	resolvedByAccount map[string][]ResolvedResource,
+	imgIdx containerImageIndex,
 ) ([]secfinding.Row, map[string][]string, int, int, error) {
 	byUID := make(map[string]map[string]secfinding.Contribution)
 	orderedUIDs := make([]string, 0, len(items))
@@ -317,8 +207,6 @@ func materializeBatchRows(
 			activeUIDsBySource[sourceService] = make(map[string]struct{})
 		}
 		if !strings.EqualFold(p.RecordState, securityfindingv1.RecordStateActive) {
-			// ARCHIVED findings remain accounted in collectSourceServices so their
-			// source_service retracts active nodes, while staying absent from activeUIDs.
 			continue
 		}
 
@@ -331,8 +219,8 @@ func materializeBatchRows(
 			idx = newAccountResourceIndex(resolvedByAccount[acct], scopeID, acct)
 			indexesByAccount[acct] = idx
 		}
-		edges, unres := resolveAffectedEdges(p.AffectedResources, idx)
-		matchedEdges += len(edges)
+		edges, imgEdges, unres := resolveAffectedEdges(p.AffectedResources, idx, imgIdx)
+		matchedEdges += len(edges) + len(imgEdges)
 		unresolvedAnchors += unres
 
 		var actionSummary *secfinding.ActionSummary
@@ -359,6 +247,7 @@ func materializeBatchRows(
 				UserAgent:     p.ActorSummary.UserAgent,
 			}
 		}
+		platform, imageDigest := firstAffectedPlatformAndDigest(p.AffectedResources)
 
 		contrib := secfinding.Contribution{
 			ScopeID:               scopeID,
@@ -387,7 +276,19 @@ func materializeBatchRows(
 			ActionSummary:         actionSummary,
 			ActorSummary:          actorSummary,
 			AffectedResourceEdges: edges,
+			AffectedImageEdges:    imgEdges,
 			ConsoleURL:            p.ConsoleURL,
+			FixAvailable:          p.FixAvailable,
+			ExploitAvailable:      p.ExploitAvailable,
+			EPSSScore:             p.EPSSScore,
+			CVEID:                 p.CVEID,
+			PackageName:           p.PackageName,
+			InstalledVersion:      p.InstalledVersion,
+			FixedVersion:          p.FixedVersion,
+			RemediationAction:     p.RemediationAction,
+			ArchivedCount:         p.ArchivedCount,
+			Platform:              platform,
+			ImageDigest:           imageDigest,
 		}
 
 		bucket, exists := byUID[uid]

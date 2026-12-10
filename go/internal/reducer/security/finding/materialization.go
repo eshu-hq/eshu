@@ -7,12 +7,14 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/clock"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -38,12 +40,33 @@ type ScopeSourceServiceLister interface {
 	ListScopeSourceServices(ctx context.Context, scopeIDs, accountIDs []string) ([]string, error)
 }
 
+// PostureGraphWriter is an optional GraphWriter capability that projects and
+// retracts :ResourceVulnerabilityPosture nodes and verified :AFFECTS edges.
+type PostureGraphWriter interface {
+	WriteVulnerabilityPostures(ctx context.Context, rows []secfinding.PostureRow, scopeID, generationID string) error
+	RetractVulnerabilityPostures(ctx context.Context, scopeIDs []string, generationID string, activeUIDs []string) error
+}
+
+// TrustedAdvisorGraphWriter is an optional GraphWriter capability that projects
+// and retracts :TrustedAdvisorCheck nodes and verified :AFFECTS edges.
+type TrustedAdvisorGraphWriter interface {
+	WriteTrustedAdvisorChecks(ctx context.Context, rows []secfinding.TrustedAdvisorCheckRow, scopeID, generationID string) error
+	RetractTrustedAdvisorChecks(ctx context.Context, scopeIDs []string, generationID string, activeUIDs []string) error
+}
+
+// DetectorArchivedSummaryWriter is an optional GraphWriter capability that
+// preserves GuardDuty detector-level archived finding counts on existing
+// :CloudResource nodes without losing them on zero-finding retractions.
+type DetectorArchivedSummaryWriter interface {
+	WriteGuardDutyDetectorArchivedSummaries(ctx context.Context, rows []secfinding.DetectorArchivedSummary) error
+}
+
 // MaterializationDomainDefinition returns the additive domain contract for
 // DomainCloudSecurityFindingMaterialization.
 func MaterializationDomainDefinition() reducercontract.DomainDefinition {
 	return reducercontract.DomainDefinition{
 		Domain:  reducercontract.DomainCloudSecurityFindingMaterialization,
-		Summary: "materialize normalized cloud_security_finding facts into deduplicated :CloudSecurityFinding nodes, verified :CloudResource AFFECTS edges, and per-source lifecycle retracts",
+		Summary: "materialize cloud_security_finding, cloud_resource_vulnerability_posture, cloud_trusted_advisor_check/resource, and control-plane metadata into canonical graph nodes, verified AFFECTS edges, and cloudposture Postgres read models",
 		Ownership: reducercontract.OwnershipShape{
 			CrossSource:    true,
 			CrossScope:     true,
@@ -58,14 +81,37 @@ func MaterializationDomainDefinition() reducercontract.DomainDefinition {
 	}
 }
 
-// Handler reduces DomainCloudSecurityFindingMaterialization intents into Neo4j.
+// Handler reduces DomainCloudSecurityFindingMaterialization intents into Neo4j
+// and optional cloudposture Postgres read-model stores.
 type Handler struct {
-	FactLoader           factload.FactLoader
-	ResourceLookup       ResourceLookup
-	GraphWriter          GraphWriter
-	PriorGenerationCheck reducercontract.PriorGenerationCheck
-	Tracer               trace.Tracer
-	Instruments          *telemetry.Instruments
+	FactLoader                   factload.FactLoader
+	ResourceLookup               ResourceLookup
+	GraphWriter                  GraphWriter
+	PriorGenerationCheck         reducercontract.PriorGenerationCheck
+	PostureStore                 PostureStore
+	SnapshotStore                SnapshotStore
+	FindingStore                 FindingStore
+	TrustedAdvisorChecksStore    TrustedAdvisorChecksStore
+	TrustedAdvisorResourcesStore TrustedAdvisorResourcesStore
+	AccountMetadataStore         AccountMetadataStore
+	Clock                        clock.Clock
+	Tracer                       trace.Tracer
+	Instruments                  *telemetry.Instruments
+}
+
+func (h Handler) nowTime() time.Time {
+	if h.Clock != nil {
+		return h.Clock.Now().UTC()
+	}
+	return clock.System().Now().UTC()
+}
+
+var materializationFactKinds = []string{
+	cloud.SecurityFindingFactKind,
+	cloud.ResourceVulnerabilityPostureFactKind,
+	cloud.TrustedAdvisorCheckFactKind,
+	cloud.TrustedAdvisorResourceFactKind,
+	cloud.AWSResourceFactKind,
 }
 
 // Handle processes one DomainCloudSecurityFindingMaterialization intent.
@@ -95,7 +141,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	}
 
 	envelopes, err := factload.LoadFactsForKinds(
-		ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, []string{cloud.SecurityFindingFactKind},
+		ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, materializationFactKinds,
 	)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load cloud security finding facts: %w", err)
@@ -105,52 +151,206 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
+	decodedPostures, postureQuarantined, err := decodePostureEnvelopes(intent.ScopeID, envelopes)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
+	quarantined = append(quarantined, postureQuarantined...)
+	decodedTAChecks, decodedTAResources, taQuarantined, err := decodeTrustedAdvisorEnvelopes(intent.ScopeID, envelopes)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
+	quarantined = append(quarantined, taQuarantined...)
+
 	inputInvalidCount := factdecode.RecordQuarantinedFacts(
 		ctx, h.Instruments, reducercontract.DomainCloudSecurityFindingMaterialization,
 		intent.ScopeID, intent.GenerationID, quarantined,
 	)
 
-	resolvedByAccount := make(map[string][]ResolvedResource)
-	if h.ResourceLookup != nil {
-		queries := buildResourceQueriesByAccount(decoded)
-		for acct, query := range queries {
-			found, err := h.ResourceLookup.ResolveResources(ctx, query)
-			if err != nil {
-				return reducercontract.Result{}, fmt.Errorf("resolve cloud resources for account %q: %w", acct, err)
-			}
-			resolvedByAccount[acct] = found
-		}
+	now := h.nowTime()
+	fence := computeGenerationFence(envelopes, now)
+	controlPlane := extractControlPlaneMetadata(ctx, intent.ScopeID, intent.GenerationID, envelopes, fence)
+	coverage := computeBatchServiceCoverage(intent.ScopeID, decoded, decodedPostures, decodedTAChecks, decodedTAResources, controlPlane)
+
+	resolvedByAccount, imgIdx, existingSHByAcct, err := h.resolveGraphLookups(ctx, decoded, decodedPostures, decodedTAChecks, decodedTAResources)
+	if err != nil {
+		return reducercontract.Result{}, err
 	}
 
-	rows, activeUIDsBySource, matchedEdges, unresolvedAnchors, err := materializeBatchRows(
-		intent.ScopeID, intent.GenerationID, decoded, resolvedByAccount,
+	rows, activeUIDsBySource, findingEdges, findingUnresolved, err := materializeBatchRows(
+		intent.ScopeID, intent.GenerationID, decoded, resolvedByAccount, imgIdx,
 	)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
 
+	postureRows, pgPostureRows, postureSnapshots, postureEdges, postureUnresolved := materializePostureRows(
+		intent.ScopeID, intent.GenerationID, decodedPostures, resolvedByAccount, imgIdx, fence,
+	)
+
+	shIndex := buildSecurityHubDedupIndex(rows, existingSHByAcct)
+	taCheckRows, pgTAChecks, pgTAResources, taEdges, taUnresolved := materializeTrustedAdvisorRows(
+		intent.ScopeID, intent.GenerationID, decodedTAChecks, decodedTAResources, resolvedByAccount, shIndex, fence,
+	)
+
+	pgFindingRows, findingSnapshots := buildFindingStoreRows(intent.ScopeID, intent.GenerationID, decoded, fence)
+
 	if err := h.GraphWriter.WriteCloudSecurityFindings(ctx, rows, intent.ScopeID, intent.GenerationID); err != nil {
 		return reducercontract.Result{}, fmt.Errorf("write cloud security findings: %w", err)
 	}
-
-	sameGenRefresh := intent.AttemptCount > 1 || strings.TrimSpace(intent.RequeueReason) != ""
-	skipRetract := false
-	if !sameGenRefresh && h.PriorGenerationCheck != nil {
-		hasPrior, err := h.PriorGenerationCheck(ctx, intent.ScopeID, intent.GenerationID)
-		if err != nil {
-			return reducercontract.Result{}, fmt.Errorf("check prior generation for cloud security findings: %w", err)
+	if postureWriter, ok := h.GraphWriter.(PostureGraphWriter); ok && len(postureRows) > 0 {
+		if err := postureWriter.WriteVulnerabilityPostures(ctx, postureRows, intent.ScopeID, intent.GenerationID); err != nil {
+			return reducercontract.Result{}, fmt.Errorf("write vulnerability postures: %w", err)
 		}
-		skipRetract = !hasPrior
+	}
+	if taWriter, ok := h.GraphWriter.(TrustedAdvisorGraphWriter); ok && len(taCheckRows) > 0 {
+		if err := taWriter.WriteTrustedAdvisorChecks(ctx, taCheckRows, intent.ScopeID, intent.GenerationID); err != nil {
+			return reducercontract.Result{}, fmt.Errorf("write trusted advisor checks: %w", err)
+		}
+	}
+	if detWriter, ok := h.GraphWriter.(DetectorArchivedSummaryWriter); ok && len(controlPlane.detectorArchived) > 0 {
+		if err := detWriter.WriteGuardDutyDetectorArchivedSummaries(ctx, controlPlane.detectorArchived); err != nil {
+			return reducercontract.Result{}, fmt.Errorf("write guardduty detector archived summaries: %w", err)
+		}
 	}
 
+	skipRetract, err := h.shouldSkipRetract(ctx, intent)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
+	if err := h.retractStaleGraphRecords(ctx, intent, skipRetract, coverage, activeUIDsBySource, postureRows, taCheckRows); err != nil {
+		return reducercontract.Result{}, err
+	}
+
+	allSnapshots := append(postureSnapshots, findingSnapshots...)
+	if err := h.persistPostgresStores(ctx, intent, fence, coverage, pgPostureRows, allSnapshots, pgFindingRows, pgTAChecks, pgTAResources, controlPlane); err != nil {
+		return reducercontract.Result{}, err
+	}
+
+	totalNodes := len(rows) + len(postureRows) + len(taCheckRows)
+	totalEdges := findingEdges + postureEdges + taEdges
+	totalUnresolved := findingUnresolved + postureUnresolved + taUnresolved
+
+	slog.InfoContext(
+		ctx, "cloud security finding materialization completed",
+		log.ScopeID(intent.ScopeID),
+		log.GenerationID(intent.GenerationID),
+		log.Domain(string(reducercontract.DomainCloudSecurityFindingMaterialization)),
+		slog.Int("finding_nodes", len(rows)),
+		slog.Int("posture_nodes", len(postureRows)),
+		slog.Int("trusted_advisor_nodes", len(taCheckRows)),
+		slog.Int("detector_archived_updates", len(controlPlane.detectorArchived)),
+		slog.Int("account_metadata_rows", len(controlPlane.accountMetadata)),
+		slog.Int("affects_edges", totalEdges),
+		slog.Int("unresolved_anchors", totalUnresolved),
+		slog.Int("input_invalid_count", inputInvalidCount),
+		slog.Duration("duration", time.Since(totalStart)),
+	)
+
+	return reducercontract.Result{
+		IntentID:        intent.IntentID,
+		Domain:          reducercontract.DomainCloudSecurityFindingMaterialization,
+		Status:          reducercontract.ResultStatusSucceeded,
+		CanonicalWrites: totalNodes + totalEdges + len(controlPlane.detectorArchived),
+		EvidenceSummary: fmt.Sprintf(
+			"materialized %d cloud security findings, %d posture nodes, %d trusted advisor checks, and %d AFFECTS edges (%d unresolved anchors)",
+			len(rows), len(postureRows), len(taCheckRows), totalEdges, totalUnresolved,
+		),
+		SubSignals: factdecode.InputInvalidSubSignals(inputInvalidCount),
+	}, nil
+}
+
+func (h Handler) resolveGraphLookups(
+	ctx context.Context,
+	decoded []decodedFinding,
+	decodedPostures []decodedPosture,
+	decodedTAChecks []decodedTACheck,
+	decodedTAResources []decodedTAResource,
+) (map[string][]ResolvedResource, containerImageIndex, map[string][]ResolvedSecurityHubFinding, error) {
+	resolvedByAccount := make(map[string][]ResolvedResource)
+	if h.ResourceLookup != nil {
+		queries := buildAllResourceQueriesByAccount(decoded, decodedPostures, decodedTAResources)
+		accts := make([]string, 0, len(queries))
+		for acct := range queries {
+			accts = append(accts, acct)
+		}
+		sort.Strings(accts)
+		for _, acct := range accts {
+			found, err := h.ResourceLookup.ResolveResources(ctx, queries[acct])
+			if err != nil {
+				return nil, containerImageIndex{}, nil, fmt.Errorf("resolve cloud resources for account %q: %w", acct, err)
+			}
+			resolvedByAccount[acct] = found
+		}
+	}
+
+	var imgIdx containerImageIndex
+	if imgLookup, ok := h.ResourceLookup.(ContainerImageLookup); ok {
+		digestSet := make(map[string]struct{})
+		collectFindingImageDigests(decoded, digestSet)
+		collectPostureImageDigests(decodedPostures, digestSet)
+		if len(digestSet) > 0 {
+			found, err := imgLookup.ResolveContainerImagesByDigest(ctx, sortedStringKeys(digestSet))
+			if err != nil {
+				return nil, containerImageIndex{}, nil, fmt.Errorf("resolve container images by digest: %w", err)
+			}
+			imgIdx = newContainerImageIndex(found, true)
+		} else {
+			imgIdx = newContainerImageIndex(nil, true)
+		}
+	}
+
+	existingSHByAcct := make(map[string][]ResolvedSecurityHubFinding)
+	if shLookup, ok := h.ResourceLookup.(SecurityHubFindingLookup); ok && (len(decodedTAChecks) > 0 || len(decodedTAResources) > 0) {
+		keysByAcct := collectTrustedAdvisorDedupKeysByAccount(decodedTAChecks, decodedTAResources)
+		accts := make([]string, 0, len(keysByAcct))
+		for acct := range keysByAcct {
+			accts = append(accts, acct)
+		}
+		sort.Strings(accts)
+		for _, acct := range accts {
+			found, err := shLookup.ResolveSecurityHubFindingsByDedupKeys(ctx, acct, keysByAcct[acct])
+			if err != nil {
+				return nil, containerImageIndex{}, nil, fmt.Errorf("resolve security hub findings for account %q: %w", acct, err)
+			}
+			existingSHByAcct[acct] = found
+		}
+	}
+	return resolvedByAccount, imgIdx, existingSHByAcct, nil
+}
+
+func (h Handler) shouldSkipRetract(ctx context.Context, intent reducercontract.Intent) (bool, error) {
+	sameGenRefresh := intent.AttemptCount > 1 || strings.TrimSpace(intent.RequeueReason) != ""
+	if sameGenRefresh || h.PriorGenerationCheck == nil {
+		return false, nil
+	}
+	hasPrior, err := h.PriorGenerationCheck(ctx, intent.ScopeID, intent.GenerationID)
+	if err != nil {
+		return false, fmt.Errorf("check prior generation for cloud security findings: %w", err)
+	}
+	return !hasPrior, nil
+}
+
+func (h Handler) retractStaleGraphRecords(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	skipRetract bool,
+	coverage batchServiceCoverage,
+	activeUIDsBySource map[string][]string,
+	postureRows []secfinding.PostureRow,
+	taCheckRows []secfinding.TrustedAdvisorCheckRow,
+) error {
+	if skipRetract {
+		return nil
+	}
 	var accountIDs []string
 	if acct, _, _, ok := cloudjoin.ParseAWSScopeID(intent.ScopeID); ok && acct != "" {
 		accountIDs = []string{acct}
 	}
-	if !skipRetract {
-		servicesToRetract, err := collectServicesToRetract(ctx, h.GraphWriter, intent.ScopeID, accountIDs, decoded)
+	if coverage.shouldRetractFindings() {
+		servicesToRetract, err := collectServicesToRetract(ctx, h.GraphWriter, intent.ScopeID, accountIDs, coverage)
 		if err != nil {
-			return reducercontract.Result{}, fmt.Errorf("list prior cloud security finding sources: %w", err)
+			return fmt.Errorf("list prior cloud security finding sources: %w", err)
 		}
 		for _, sourceService := range servicesToRetract {
 			if err := h.GraphWriter.RetractSourceRecords(
@@ -161,34 +361,29 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 				intent.GenerationID,
 				activeUIDsBySource[sourceService],
 			); err != nil {
-				return reducercontract.Result{}, fmt.Errorf("retract prior cloud security findings (%s): %w", sourceService, err)
+				return fmt.Errorf("retract prior cloud security findings (%s): %w", sourceService, err)
 			}
 		}
 	}
-
-	slog.InfoContext(
-		ctx, "cloud security finding materialization completed",
-		log.ScopeID(intent.ScopeID),
-		log.GenerationID(intent.GenerationID),
-		log.Domain(string(reducercontract.DomainCloudSecurityFindingMaterialization)),
-		slog.Int("finding_nodes", len(rows)),
-		slog.Int("affects_edges", matchedEdges),
-		slog.Int("unresolved_anchors", unresolvedAnchors),
-		slog.Int("input_invalid_count", inputInvalidCount),
-		slog.Duration("duration", time.Since(totalStart)),
-	)
-
-	return reducercontract.Result{
-		IntentID:        intent.IntentID,
-		Domain:          reducercontract.DomainCloudSecurityFindingMaterialization,
-		Status:          reducercontract.ResultStatusSucceeded,
-		CanonicalWrites: len(rows) + matchedEdges,
-		EvidenceSummary: fmt.Sprintf(
-			"materialized %d cloud security findings and %d AFFECTS edges (%d unresolved anchors)",
-			len(rows), matchedEdges, unresolvedAnchors,
-		),
-		SubSignals: factdecode.InputInvalidSubSignals(inputInvalidCount),
-	}, nil
+	if postureWriter, ok := h.GraphWriter.(PostureGraphWriter); ok && coverage.shouldPersistPostures() {
+		activePostureUIDs := make([]string, 0, len(postureRows))
+		for _, r := range postureRows {
+			activePostureUIDs = append(activePostureUIDs, r.UID)
+		}
+		if err := postureWriter.RetractVulnerabilityPostures(ctx, []string{intent.ScopeID}, intent.GenerationID, activePostureUIDs); err != nil {
+			return fmt.Errorf("retract prior vulnerability postures: %w", err)
+		}
+	}
+	if taWriter, ok := h.GraphWriter.(TrustedAdvisorGraphWriter); ok && coverage.shouldPersistTAChecks() {
+		activeTAUIDs := make([]string, 0, len(taCheckRows))
+		for _, r := range taCheckRows {
+			activeTAUIDs = append(activeTAUIDs, r.UID)
+		}
+		if err := taWriter.RetractTrustedAdvisorChecks(ctx, []string{intent.ScopeID}, intent.GenerationID, activeTAUIDs); err != nil {
+			return fmt.Errorf("retract prior trusted advisor checks: %w", err)
+		}
+	}
+	return nil
 }
 
 func collectServicesToRetract(
@@ -196,21 +391,42 @@ func collectServicesToRetract(
 	writer GraphWriter,
 	scopeID string,
 	accountIDs []string,
-	decoded []decodedFinding,
+	coverage batchServiceCoverage,
 ) ([]string, error) {
-	seen := make(map[string]struct{})
-	for _, svc := range collectSourceServices(decoded) {
+	seen := make(map[string]struct{}, len(coverage.observedFindingServices)+1)
+	for svc := range coverage.observedFindingServices {
 		seen[svc] = struct{}{}
 	}
-	if lister, ok := writer.(ScopeSourceServiceLister); ok {
-		existing, err := lister.ListScopeSourceServices(ctx, []string{scopeID}, accountIDs)
-		if err != nil {
-			return nil, err
+	if isFindingServiceSlice(coverage.serviceSlice) {
+		seen[coverage.serviceSlice] = struct{}{}
+		if lister, ok := writer.(ScopeSourceServiceLister); ok {
+			existing, err := lister.ListScopeSourceServices(ctx, []string{scopeID}, accountIDs)
+			if err != nil {
+				return nil, err
+			}
+			for _, svc := range existing {
+				svcNorm := strings.ToLower(strings.TrimSpace(svc))
+				if serviceMatchesSlice(svcNorm, coverage.serviceSlice) {
+					seen[svcNorm] = struct{}{}
+				}
+			}
 		}
-		for _, svc := range existing {
-			svcNorm := strings.ToLower(strings.TrimSpace(svc))
-			if svcNorm != "" {
-				seen[svcNorm] = struct{}{}
+		return sortedStringKeys(seen), nil
+	}
+	if len(seen) > 0 {
+		return sortedStringKeys(seen), nil
+	}
+	if coverage.serviceSlice == "" && coverage.emptyGeneration {
+		if lister, ok := writer.(ScopeSourceServiceLister); ok {
+			existing, err := lister.ListScopeSourceServices(ctx, []string{scopeID}, accountIDs)
+			if err != nil {
+				return nil, err
+			}
+			for _, svc := range existing {
+				svcNorm := strings.ToLower(strings.TrimSpace(svc))
+				if svcNorm != "" {
+					seen[svcNorm] = struct{}{}
+				}
 			}
 		}
 	}

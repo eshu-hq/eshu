@@ -312,10 +312,17 @@ type DefaultHandlers struct {
 	CloudflareOriginLookup cloudflarecloud.OriginCandidateLookup
 	CloudflareGraphWriter  cloudflarecloud.CloudflareGraphWriter
 
-	// CloudSecurityFindingResourceLookup and CloudSecurityFindingGraphWriter wire
-	// DomainCloudSecurityFindingMaterialization (#12405).
-	CloudSecurityFindingResourceLookup cloudsecurityfinding.ResourceLookup
-	CloudSecurityFindingGraphWriter    cloudsecurityfinding.GraphWriter
+	// CloudSecurityFindingResourceLookup, CloudSecurityFindingGraphWriter, and
+	// the optional cloudposture Postgres read-model stores wire
+	// DomainCloudSecurityFindingMaterialization (#12405, #12455).
+	CloudSecurityFindingResourceLookup       cloudsecurityfinding.ResourceLookup
+	CloudSecurityFindingGraphWriter          cloudsecurityfinding.GraphWriter
+	CloudPostureStore                        cloudsecurityfinding.PostureStore
+	CloudPostureSnapshotStore                cloudsecurityfinding.SnapshotStore
+	CloudPostureFindingStore                 cloudsecurityfinding.FindingStore
+	CloudPostureTrustedAdvisorChecksStore    cloudsecurityfinding.TrustedAdvisorChecksStore
+	CloudPostureTrustedAdvisorResourcesStore cloudsecurityfinding.TrustedAdvisorResourcesStore
+	CloudPostureAccountMetadataStore         cloudsecurityfinding.AccountMetadataStore
 
 	// RefreshAffectedGraph runs the value-flow refresh emit gate (issue #6785)
 	// over each producer's committed keys. The four producer handlers consult

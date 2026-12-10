@@ -252,12 +252,18 @@ func appendCloudSecurityFindingMaterializationDomain(definitions []DomainDefinit
 	}
 	def := cloudsecurityfinding.MaterializationDomainDefinition()
 	def.Handler = cloudsecurityfinding.Handler{
-		FactLoader:           handlers.FactLoader,
-		ResourceLookup:       handlers.CloudSecurityFindingResourceLookup,
-		GraphWriter:          handlers.CloudSecurityFindingGraphWriter,
-		PriorGenerationCheck: handlers.PriorGenerationCheck,
-		Tracer:               handlers.Tracer,
-		Instruments:          handlers.Instruments,
+		FactLoader:                   handlers.FactLoader,
+		ResourceLookup:               handlers.CloudSecurityFindingResourceLookup,
+		GraphWriter:                  handlers.CloudSecurityFindingGraphWriter,
+		PriorGenerationCheck:         handlers.PriorGenerationCheck,
+		PostureStore:                 handlers.CloudPostureStore,
+		SnapshotStore:                handlers.CloudPostureSnapshotStore,
+		FindingStore:                 handlers.CloudPostureFindingStore,
+		TrustedAdvisorChecksStore:    handlers.CloudPostureTrustedAdvisorChecksStore,
+		TrustedAdvisorResourcesStore: handlers.CloudPostureTrustedAdvisorResourcesStore,
+		AccountMetadataStore:         handlers.CloudPostureAccountMetadataStore,
+		Tracer:                       handlers.Tracer,
+		Instruments:                  handlers.Instruments,
 	}
 	return append(definitions, def)
 }

@@ -67,13 +67,9 @@ func SecurityFindingSchemaVersion(factKind string) (string, bool) {
 
 // SecurityFindingFamilyDeclaration is the typed fact-family contract
 // declaration for the cloud_security_finding family (eshu-hq/eshu#12405,
-// eshu-hq/eshu#12454). It is build-time metadata: the fact-kind-registry
-// generator discovers it statically and derives the registry, shards, and
-// catalog from it.
-//
-// The three Wave 1D kinds (cloud_resource_vulnerability_posture,
-// cloud_trusted_advisor_check, cloud_trusted_advisor_resource) carry
-// DispositionUnconsumed until Wave 2 lands their reducer bindings.
+// eshu-hq/eshu#12454, eshu-hq/eshu#12455). It is build-time metadata: the
+// fact-kind-registry generator discovers it statically and derives the
+// registry, shards, and catalog from it.
 var SecurityFindingFamilyDeclaration = contract.Declare(contract.Family{
 	ID:                     "cloud_security_finding",
 	FactDir:                "go/internal/facts/cloud",
@@ -92,28 +88,19 @@ var SecurityFindingFamilyDeclaration = contract.Declare(contract.Family{
 			PayloadSchema: "sdk/go/factschema/schema/cloud_security_finding.v1.schema.json",
 		},
 		{
-			Kind:              "cloud_resource_vulnerability_posture",
-			PayloadSchema:     "sdk/go/factschema/schema/cloud_resource_vulnerability_posture.v1.schema.json",
-			ReadSurface:       "none",
-			Disposition:       contract.DispositionUnconsumed,
-			NoReducerReason:   "Wave 1D schema registration for eshu-hq/eshu#12454 (Refs #12453): reducer materialization bindings and query surfaces land in Wave 2/3 leaves, so no reducer domain consumes this kind yet.",
-			NoReducerEvidence: "typed decode seam added in go/internal/reducer/schemadecode/factschema_decode_securityfinding.go; no reducer handler binding exists in go/internal/reducer yet",
+			Kind:          "cloud_resource_vulnerability_posture",
+			PayloadSchema: "sdk/go/factschema/schema/cloud_resource_vulnerability_posture.v1.schema.json",
+			ReadSurface:   "none",
 		},
 		{
-			Kind:              "cloud_trusted_advisor_check",
-			PayloadSchema:     "sdk/go/factschema/schema/cloud_trusted_advisor_check.v1.schema.json",
-			ReadSurface:       "none",
-			Disposition:       contract.DispositionUnconsumed,
-			NoReducerReason:   "Wave 1D schema registration for eshu-hq/eshu#12454 (Refs #12453): reducer materialization bindings and query surfaces land in Wave 2/3 leaves, so no reducer domain consumes this kind yet.",
-			NoReducerEvidence: "typed decode seam added in go/internal/reducer/schemadecode/factschema_decode_securityfinding.go; no reducer handler binding exists in go/internal/reducer yet",
+			Kind:          "cloud_trusted_advisor_check",
+			PayloadSchema: "sdk/go/factschema/schema/cloud_trusted_advisor_check.v1.schema.json",
+			ReadSurface:   "none",
 		},
 		{
-			Kind:              "cloud_trusted_advisor_resource",
-			PayloadSchema:     "sdk/go/factschema/schema/cloud_trusted_advisor_resource.v1.schema.json",
-			ReadSurface:       "none",
-			Disposition:       contract.DispositionUnconsumed,
-			NoReducerReason:   "Wave 1D schema registration for eshu-hq/eshu#12454 (Refs #12453): reducer materialization bindings and query surfaces land in Wave 2/3 leaves, so no reducer domain consumes this kind yet.",
-			NoReducerEvidence: "typed decode seam added in go/internal/reducer/schemadecode/factschema_decode_securityfinding.go; no reducer handler binding exists in go/internal/reducer yet",
+			Kind:          "cloud_trusted_advisor_resource",
+			PayloadSchema: "sdk/go/factschema/schema/cloud_trusted_advisor_resource.v1.schema.json",
+			ReadSurface:   "none",
 		},
 	},
 	Producers: []contract.Producer{

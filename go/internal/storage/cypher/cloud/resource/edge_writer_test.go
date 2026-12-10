@@ -166,6 +166,53 @@ func TestCloudResourceEdgeWriterPreservesRelationshipTypeCaseInIdentity(t *testi
 	}
 }
 
+func TestCloudResourceEdgeWriterProjectsCanonicalRunsOnForECSTaskToEC2(t *testing.T) {
+	t.Parallel()
+
+	executor := &recordingGroupExecutor{}
+	writer := NewCloudResourceEdgeWriter(executor, 500)
+	rows := []map[string]any{
+		{
+			"source_uid":        "aws:123456789012:us-east-1:aws_ecs_task:task-1",
+			"target_uid":        "aws:123456789012:us-east-1:aws_ec2_instance:i-0123456789abcdef0",
+			"relationship_type": "ecs_task_runs_on_ec2_instance",
+			"target_type":       "aws_ec2_instance",
+			"resolution_mode":   "bare_id",
+		},
+		{
+			"source_uid":        "aws:123456789012:us-east-1:aws_ecs_task:task-1",
+			"target_uid":        "aws:123456789012:us-east-1:aws_ecs_container_instance:ci-1",
+			"relationship_type": "ecs_task_runs_on_ec2_instance",
+			"target_type":       "aws_ecs_container_instance",
+			"resolution_mode":   "arn",
+		},
+		{
+			"source_uid":        "aws:123456789012:us-east-1:aws_ec2_subnet:subnet-1",
+			"target_uid":        "aws:123456789012:us-east-1:aws_vpc:vpc-1",
+			"relationship_type": "ec2_subnet_in_vpc",
+			"target_type":       "aws_vpc",
+			"resolution_mode":   "bare_id",
+		},
+	}
+
+	if err := writer.WriteCloudResourceEdges(context.Background(), rows, "aws:123456789012:us-east-1:ecs", "gen-1", "reducer/aws-relationships"); err != nil {
+		t.Fatalf("WriteCloudResourceEdges() error = %v", err)
+	}
+	if len(executor.groupCalls) != 1 || len(executor.groupCalls[0]) != 3 {
+		t.Fatalf("groupCalls = %+v, want 1 group with 3 distinct edge-type statements", executor.groupCalls)
+	}
+	allCypher := executor.groupCalls[0][0].Cypher + "\n" + executor.groupCalls[0][1].Cypher + "\n" + executor.groupCalls[0][2].Cypher
+	for _, want := range []string{
+		"MERGE (source)-[rel:RUNS_ON]->(target)",
+		"MERGE (source)-[rel:AWS_ecs_task_runs_on_ec2_instance]->(target)",
+		"MERGE (source)-[rel:AWS_ec2_subnet_in_vpc]->(target)",
+	} {
+		if !strings.Contains(allCypher, want) {
+			t.Fatalf("missing expected MERGE %q in:\n%s", want, allCypher)
+		}
+	}
+}
+
 func TestCloudResourceEdgeWriterRejectsUnsafeRelationshipType(t *testing.T) {
 	t.Parallel()
 

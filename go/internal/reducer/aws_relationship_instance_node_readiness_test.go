@@ -10,6 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/collector/awscloud/catalog"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 )
 
@@ -456,4 +458,161 @@ func TestBatchIgnoresELBv2AndASGEC2TargetsWithoutLiveInventory(t *testing.T) {
 			t.Fatalf("live local EC2 inventory with %v must still wait on ec2_instance_node_materialization", rel.Payload["relationship_type"])
 		}
 	}
+}
+
+func TestBatchNeedsEC2InstanceNodesForECSTaskRunsOnEC2(t *testing.T) {
+	t.Parallel()
+
+	ecsRunsOnEC2 := awsRelationshipEnvelope(map[string]any{
+		"account_id":         "123456789012",
+		"region":             "us-east-1",
+		"relationship_type":  "ecs_task_runs_on_ec2_instance",
+		"source_resource_id": "arn:aws:ecs:us-east-1:123456789012:task/prod/t1",
+		"source_arn":         "arn:aws:ecs:us-east-1:123456789012:task/prod/t1",
+		"target_resource_id": "i-0abc123def4567890",
+		"target_type":        "aws_ec2_instance",
+	})
+	if !batchNeedsEC2InstanceNodes(nil, []facts.Envelope{ecsRunsOnEC2}) {
+		t.Fatal("ecs_task_runs_on_ec2_instance targeting aws_ec2_instance must require EC2 instance node readiness")
+	}
+
+	ecsNonEC2 := awsRelationshipEnvelope(map[string]any{
+		"account_id":         "123456789012",
+		"region":             "us-east-1",
+		"relationship_type":  "ecs_task_runs_on_ec2_instance",
+		"source_resource_id": "arn:aws:ecs:us-east-1:123456789012:task/prod/t1",
+		"target_resource_id": "other-target",
+		"target_type":        "aws_ecs_cluster",
+	})
+	if batchNeedsEC2InstanceNodes(nil, []facts.Envelope{ecsNonEC2}) {
+		t.Fatal("ecs_task_runs_on_ec2_instance targeting non-aws_ec2_instance must not trigger EC2 readiness gate")
+	}
+
+	// Verify split-slice :ecs scope delegates EC2 readiness to sibling :ec2 scope
+	// via loadSiblingTargetResources without deadlocking on local :ecs phase.
+	const (
+		ecsScope = "aws:123456789012:us-east-1:ecs"
+		ec2Scope = "aws:123456789012:us-east-1:ec2"
+	)
+	ecsIntent := reducercontract.Intent{
+		IntentID:     "i-ecs-split",
+		Domain:       DomainAWSRelationshipMaterialization,
+		ScopeID:      ecsScope,
+		GenerationID: "gen-ecs-1",
+	}
+	stubSiblings := stubSiblingTargetLoader{
+		snapshot: cloudjoin.SiblingTargetSnapshot{
+			Scopes: []cloudjoin.SiblingTargetScope{
+				{ScopeID: ec2Scope, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: true},
+			},
+			Resources: map[string][]facts.Envelope{
+				ec2Scope: {liveEC2InstanceResourceEnvelope()},
+			},
+		},
+	}
+	uncommittedHandler := AWSRelationshipMaterializationHandler{
+		CrossScopeTargets: stubSiblings,
+		ReadinessLookup: perUnitReadyLookup(map[string]bool{
+			"aws_resource_materialization:" + ecsScope: true,
+			// ec2_instance_node_materialization:aws:123456789012:us-east-1:ec2 not ready yet!
+		}),
+	}
+	ecsTaskRes := awsResourceEnvelope(map[string]any{
+		"account_id":    "123456789012",
+		"region":        "us-east-1",
+		"resource_type": "aws_ecs_task",
+		"resource_id":   "arn:aws:ecs:us-east-1:123456789012:task/prod/t1",
+		"arn":           "arn:aws:ecs:us-east-1:123456789012:task/prod/t1",
+	})
+	ecsTaskRes.ScopeID = ecsScope
+	ecsRunsOnEC2.ScopeID = ecsScope
+	if !uncommittedHandler.ec2InstanceNodesReady(ecsIntent) {
+		t.Fatal("split-slice :ecs with CrossScopeTargets must delegate EC2 readiness to sibling loader instead of deadlocking on local :ecs")
+	}
+	// Verify every guard of ec2InstanceNodesReady fails closed when not split-slice non-EC2 with CrossScopeTargets.
+	if (&AWSRelationshipMaterializationHandler{
+		ReadinessLookup: perUnitReadyLookup(map[string]bool{
+			"ec2_instance_node_materialization:" + ecsScope: false, // found=true, ready=false!
+		}),
+	}).ec2InstanceNodesReady(ecsIntent) {
+		t.Fatal("found=true, ready=false without CrossScopeTargets must not report ready")
+	}
+	if uncommittedHandler.ec2InstanceNodesReady(reducercontract.Intent{ScopeID: "aws:123456789012:us-east-1", GenerationID: "g1"}) {
+		t.Fatal("unsliced AWS scope (slice == \"\") must still require local ec2_instance_node_materialization")
+	}
+	if uncommittedHandler.ec2InstanceNodesReady(reducercontract.Intent{ScopeID: ec2Scope, GenerationID: "g1"}) {
+		t.Fatal("ec2 slice itself must still require local ec2_instance_node_materialization")
+	}
+	if uncommittedHandler.ec2InstanceNodesReady(reducercontract.Intent{ScopeID: "non-aws-scope", GenerationID: "g1"}) {
+		t.Fatal("non-AWS scope must still require local ec2_instance_node_materialization")
+	}
+
+	// Verify siblingEC2InstanceNodesReady edge cases: nil lookup -> true; empty generation -> false.
+	if !(&AWSRelationshipMaterializationHandler{}).siblingEC2InstanceNodesReady(cloudjoin.SiblingTargetScope{ScopeID: ec2Scope, ActiveGenerationID: "gen-ec2-1"}) {
+		t.Fatal("nil ReadinessLookup must keep siblingEC2InstanceNodesReady open")
+	}
+	if uncommittedHandler.siblingEC2InstanceNodesReady(cloudjoin.SiblingTargetScope{ScopeID: ec2Scope, ActiveGenerationID: ""}) {
+		t.Fatal("empty ActiveGenerationID must fail closed in siblingEC2InstanceNodesReady")
+	}
+
+	sibRes, pending, err := uncommittedHandler.loadSiblingTargetResources(context.Background(), ecsScope, []facts.Envelope{ecsTaskRes}, []facts.Envelope{ecsRunsOnEC2})
+	if err != nil {
+		t.Fatalf("loadSiblingTargetResources() error = %v", err)
+	}
+	if len(sibRes) != 0 || len(pending) != 1 || pending[0] != ec2Scope {
+		t.Fatalf("expected sibling :ec2 to be marked pending when ec2_instance_node_materialization is uncommitted; got sibRes=%d pending=%v", len(sibRes), pending)
+	}
+
+	// Sibling :ec2 slice with empty resource list still defers if uncommitted; sibling :kms slice without EC2 is immediately ready;
+	// unsliced sibling with live EC2 resource also defers if uncommitted.
+	const (
+		kmsScope      = "aws:123456789012:us-east-1:kms"
+		unslicedScope = "aws:123456789012:us-east-1"
+	)
+	mixedHandler := AWSRelationshipMaterializationHandler{
+		CrossScopeTargets: stubSiblingTargetLoader{
+			snapshot: cloudjoin.SiblingTargetSnapshot{
+				Scopes: []cloudjoin.SiblingTargetScope{
+					{ScopeID: ec2Scope, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: true},
+					{ScopeID: kmsScope, ActiveGenerationID: "gen-kms-1", GenerationActive: true, NodesCommitted: true},
+					{ScopeID: unslicedScope, ActiveGenerationID: "gen-all-1", GenerationActive: true, NodesCommitted: true},
+				},
+				Resources: map[string][]facts.Envelope{
+					kmsScope:      {ecsTaskRes},
+					unslicedScope: {liveEC2InstanceResourceEnvelope()},
+				},
+			},
+		},
+		ReadinessLookup: perUnitReadyLookup(map[string]bool{}),
+	}
+	mixedRes, mixedPending, err := mixedHandler.loadSiblingTargetResources(context.Background(), ecsScope, []facts.Envelope{ecsTaskRes}, []facts.Envelope{ecsRunsOnEC2})
+	if err != nil {
+		t.Fatalf("loadSiblingTargetResources(mixed) error = %v", err)
+	}
+	if len(mixedRes) != 1 || len(mixedPending) != 2 || mixedPending[0] != unslicedScope || mixedPending[1] != ec2Scope {
+		t.Fatalf("mixed sibling readiness mismatch: res=%d pending=%v, want res=1 (kms) pending=[%s %s]", len(mixedRes), mixedPending, unslicedScope, ec2Scope)
+	}
+
+	committedHandler := AWSRelationshipMaterializationHandler{
+		CrossScopeTargets: stubSiblings,
+		ReadinessLookup: perUnitReadyLookup(map[string]bool{
+			"aws_resource_materialization:" + ecsScope:      true,
+			"ec2_instance_node_materialization:" + ec2Scope: true,
+		}),
+	}
+	sibResReady, pendingReady, err := committedHandler.loadSiblingTargetResources(context.Background(), ecsScope, []facts.Envelope{ecsTaskRes}, []facts.Envelope{ecsRunsOnEC2})
+	if err != nil {
+		t.Fatalf("loadSiblingTargetResources(ready) error = %v", err)
+	}
+	if len(sibResReady) != 1 || len(pendingReady) != 0 {
+		t.Fatalf("expected ready sibling :ec2 resource once ec2_instance_node_materialization commits; got sibRes=%d pending=%v", len(sibResReady), pendingReady)
+	}
+}
+
+type stubSiblingTargetLoader struct {
+	snapshot cloudjoin.SiblingTargetSnapshot
+}
+
+func (s stubSiblingTargetLoader) LoadSiblingTargets(_ context.Context, _ cloudjoin.SiblingTargetRequest) (cloudjoin.SiblingTargetSnapshot, error) {
+	return s.snapshot, nil
 }

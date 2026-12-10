@@ -14,7 +14,7 @@ import (
 
 // RetractAffectsEdgesCypher deletes prior-generation :AFFECTS edges owned by
 // one (scope_id, source_service) pair without disturbing other source services.
-const RetractAffectsEdgesCypher = `MATCH (f:CloudSecurityFinding)-[rel:AFFECTS]->(:CloudResource)
+const RetractAffectsEdgesCypher = `MATCH (f:CloudSecurityFinding)-[rel:AFFECTS]->()
 WHERE f.scope_id IN $scope_ids
   AND rel.scope_id IN $scope_ids
   AND rel.source_service = $source_service
@@ -64,7 +64,7 @@ RETURN f.uid AS uid,
        coalesce(f.source_contributions_json, '') AS source_contributions_json`
 
 const retractByUIDsEdgesCypher = `UNWIND $uids AS finding_uid
-MATCH (f:CloudSecurityFinding {uid: finding_uid})-[rel:AFFECTS]->(:CloudResource)
+MATCH (f:CloudSecurityFinding {uid: finding_uid})-[rel:AFFECTS]->()
 WHERE rel.scope_id IN $scope_ids
   AND rel.source_service = $source_service
   AND rel.evidence_source = $evidence_source
@@ -81,15 +81,20 @@ MATCH (f:CloudSecurityFinding {uid: row.finding_uid})-[rel:AFFECTS]->(r:CloudRes
 WHERE rel.evidence_source = $evidence_source
 DELETE rel`
 
-const deleteDowngradeEdgesAllCypher = `MATCH (f:CloudSecurityFinding)-[rel:AFFECTS]->(:CloudResource)
+const deleteStaleImageEdgePairsCypher = `UNWIND $rows AS row
+MATCH (f:CloudSecurityFinding {uid: row.finding_uid})-[rel:AFFECTS]->(img:ContainerImage {uid: row.image_uid, digest: row.image_digest})
+WHERE rel.evidence_source = $evidence_source
+DELETE rel`
+
+const deleteDowngradeEdgesAllCypher = `MATCH (f:CloudSecurityFinding)-[rel:AFFECTS]->()
 WHERE f.uid IN $uids
   AND rel.evidence_source = $evidence_source
 DELETE rel`
 
-const reconcileDowngradeEdgesByUIDsCypher = `MATCH (f:CloudSecurityFinding)-[rel:AFFECTS]->(r:CloudResource)
+const reconcileDowngradeEdgesByUIDsCypher = `MATCH (f:CloudSecurityFinding)-[rel:AFFECTS]->(target)
 WHERE f.uid IN $uids
   AND rel.evidence_source = $evidence_source
-  AND NOT (f.uid + '|' + r.uid) IN $keepkeys
+  AND NOT (f.uid + '|' + coalesce(target.uid, '')) IN $keepkeys
 DELETE rel`
 
 func collectStaleWriteEdgePairs(
@@ -129,6 +134,53 @@ func collectStaleWriteEdgePairs(
 		out = append(out, map[string]any{
 			"finding_uid":  uid,
 			"resource_uid": resUID,
+		})
+	}
+	return out
+}
+
+func collectStaleWriteImageEdgePairs(
+	uid string,
+	prevContribs map[string]Contribution,
+	merged Row,
+) []map[string]any {
+	if len(prevContribs) == 0 {
+		return nil
+	}
+	keepImgs := make(map[string]struct{}, len(merged.AffectedImageEdges))
+	for _, img := range merged.AffectedImageEdges {
+		key := strings.ToLower(strings.TrimSpace(img.ImageDigest)) + "|" + strings.TrimSpace(img.ImageUID)
+		if key != "|" {
+			keepImgs[key] = struct{}{}
+		}
+	}
+	seenStale := make(map[string]ImageEdge)
+	var staleKeys []string
+	for _, prev := range prevContribs {
+		for _, img := range prev.AffectedImageEdges {
+			digest := strings.ToLower(strings.TrimSpace(img.ImageDigest))
+			imgUID := strings.TrimSpace(img.ImageUID)
+			if digest == "" || imgUID == "" {
+				continue
+			}
+			key := digest + "|" + imgUID
+			if _, kept := keepImgs[key]; kept {
+				continue
+			}
+			if _, dup := seenStale[key]; !dup {
+				seenStale[key] = ImageEdge{ImageDigest: digest, ImageUID: imgUID}
+				staleKeys = append(staleKeys, key)
+			}
+		}
+	}
+	sort.Strings(staleKeys)
+	out := make([]map[string]any, 0, len(staleKeys))
+	for _, k := range staleKeys {
+		img := seenStale[k]
+		out = append(out, map[string]any{
+			"finding_uid":  uid,
+			"image_digest": img.ImageDigest,
+			"image_uid":    img.ImageUID,
 		})
 	}
 	return out
@@ -205,11 +257,17 @@ func appendDowngradeStatements(
 	keepKeysByUID := make(map[string][]string, len(downgradeRows))
 	nodeParams := make([]map[string]any, 0, len(downgradeRows))
 	edgeParams := make([]map[string]any, 0, len(downgradeRows))
+	var imageEdgeParams []map[string]any
 	for _, r := range downgradeRows {
 		downgradeUIDs = append(downgradeUIDs, r.UID)
 		for _, edge := range r.AffectedResourceEdges {
 			if resUID := strings.TrimSpace(edge.ResourceUID); resUID != "" {
 				keepKeysByUID[r.UID] = append(keepKeysByUID[r.UID], r.UID+"|"+resUID)
+			}
+		}
+		for _, img := range r.AffectedImageEdges {
+			if key := strings.TrimSpace(img.ImageUID); key != "" {
+				keepKeysByUID[r.UID] = append(keepKeysByUID[r.UID], r.UID+"|"+key)
 			}
 		}
 		params, err := buildNodeRowParams(r)
@@ -218,6 +276,7 @@ func appendDowngradeStatements(
 		}
 		nodeParams = append(nodeParams, params)
 		edgeParams = append(edgeParams, buildEdgeRowParams(r, "", generationID)...)
+		imageEdgeParams = append(imageEdgeParams, buildImageEdgeRowParams(r, "", generationID)...)
 	}
 	sort.Strings(downgradeUIDs)
 	for _, uidBatch := range chunkStrings(downgradeUIDs, batchSize) {
@@ -235,6 +294,9 @@ func appendDowngradeStatements(
 	stmts = append(stmts, buildBatchStatements(NodeUpsertCypher, nodeParams, batchSize, nodeLabel, "node=CloudSecurityFinding downgrade")...)
 	if len(edgeParams) > 0 {
 		stmts = append(stmts, buildBatchStatements(AffectsEdgeUpsertCypher, edgeParams, batchSize, edgeLabel, "edge=AFFECTS downgrade")...)
+	}
+	if len(imageEdgeParams) > 0 {
+		stmts = append(stmts, buildBatchStatements(AffectsContainerImageEdgeUpsertCypher, imageEdgeParams, batchSize, edgeLabel, "edge=AFFECTS(ContainerImage) downgrade")...)
 	}
 	return stmts, nil
 }

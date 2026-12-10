@@ -19,6 +19,12 @@ func TestCloudSecurityFindingSchemaConstraintIndexesAndEdgeType(t *testing.T) {
 	if !HasUIDUniquenessConstraint("CloudSecurityFinding") {
 		t.Fatal("HasUIDUniquenessConstraint(CloudSecurityFinding) = false, want true")
 	}
+	if !HasUIDUniquenessConstraint("ResourceVulnerabilityPosture") {
+		t.Fatal("HasUIDUniquenessConstraint(ResourceVulnerabilityPosture) = false, want true")
+	}
+	if !HasUIDUniquenessConstraint("TrustedAdvisorCheck") {
+		t.Fatal("HasUIDUniquenessConstraint(TrustedAdvisorCheck) = false, want true")
+	}
 
 	want := []string{
 		"CREATE CONSTRAINT cloud_security_finding_uid_unique IF NOT EXISTS FOR (n:CloudSecurityFinding) REQUIRE n.uid IS UNIQUE",
@@ -31,6 +37,14 @@ func TestCloudSecurityFindingSchemaConstraintIndexesAndEdgeType(t *testing.T) {
 		"CREATE INDEX cloud_security_finding_dedup_key IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.dedup_key)",
 		"CREATE INDEX cloud_security_finding_finding_type IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.finding_type)",
 		"CREATE INDEX cloud_security_finding_cve_id IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.cve_id)",
+		"CREATE CONSTRAINT resource_vulnerability_posture_uid_unique IF NOT EXISTS FOR (n:ResourceVulnerabilityPosture) REQUIRE n.uid IS UNIQUE",
+		"CREATE INDEX resource_vulnerability_posture_scope_id IF NOT EXISTS FOR (n:ResourceVulnerabilityPosture) ON (n.scope_id)",
+		"CREATE INDEX resource_vulnerability_posture_account_id IF NOT EXISTS FOR (n:ResourceVulnerabilityPosture) ON (n.account_id)",
+		"CREATE INDEX resource_vulnerability_posture_image_digest IF NOT EXISTS FOR (n:ResourceVulnerabilityPosture) ON (n.image_digest)",
+		"CREATE CONSTRAINT trusted_advisor_check_uid_unique IF NOT EXISTS FOR (n:TrustedAdvisorCheck) REQUIRE n.uid IS UNIQUE",
+		"CREATE INDEX trusted_advisor_check_scope_id IF NOT EXISTS FOR (n:TrustedAdvisorCheck) ON (n.scope_id)",
+		"CREATE INDEX trusted_advisor_check_account_id IF NOT EXISTS FOR (n:TrustedAdvisorCheck) ON (n.account_id)",
+		"CREATE INDEX trusted_advisor_check_dedup_key IF NOT EXISTS FOR (n:TrustedAdvisorCheck) ON (n.dedup_key)",
 	}
 	for _, backend := range []SchemaBackend{SchemaBackendNeo4j, SchemaBackendNornicDB} {
 		statements, err := SchemaStatementsForBackend(backend)

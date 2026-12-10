@@ -15,6 +15,7 @@ import (
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	cloudflarecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloudflare"
 	cloudsecurityfinding "github.com/eshu-hq/eshu/go/internal/reducer/security/finding"
+	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
@@ -149,6 +150,16 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 		"reducer/cloudflare-resource",
 	); err == nil || !containsAny(err.Error(), "refuse retract transaction begin", "begin lock-only transaction") {
 		t.Fatalf("WriteCloudflareNodeProperties() through LockOnlyGate error = %v, want lock-only begin failure", err)
+	}
+	if err := lockedWriters.cloudSecurityFinding.WriteGuardDutyDetectorArchivedSummaries(
+		context.Background(),
+		[]secfinding.DetectorArchivedSummary{{
+			DetectorUID:          "aws:123456789012:us-east-1:aws_guardduty_detector:det-1",
+			GenerationID:         "gen-1",
+			ArchivedFindingCount: 4,
+		}},
+	); err == nil || !containsAny(err.Error(), "refuse retract transaction begin", "begin lock-only transaction") {
+		t.Fatalf("WriteGuardDutyDetectorArchivedSummaries() through LockOnlyGate error = %v, want lock-only begin failure", err)
 	}
 }
 

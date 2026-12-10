@@ -111,6 +111,17 @@ func buildNodeRowParams(r Row) (map[string]any, error) {
 		"actor_summary_json":        actorJSON,
 		"affected_resources_json":   resourcesJSON,
 		"console_url":               optStringParam(r.ConsoleURL),
+		"fix_available":             optBoolParam(r.FixAvailable),
+		"exploit_available":         optBoolParam(r.ExploitAvailable),
+		"epss_score":                optFloat64Param(r.EPSSScore),
+		"cve_id":                    optStringParam(r.CVEID),
+		"package_name":              optStringParam(r.PackageName),
+		"installed_version":         optStringParam(r.InstalledVersion),
+		"fixed_version":             optStringParam(r.FixedVersion),
+		"remediation_action":        optStringParam(r.RemediationAction),
+		"archived_count":            optInt64Param(r.ArchivedCount),
+		"platform":                  optStringParam(r.Platform),
+		"image_digest":              optStringParam(r.ImageDigest),
 		"scope_id":                  r.ScopeID,
 		"scope_ids":                 scopeIDs,
 		"source_contributions_json": r.SourceContributionsJSON,
@@ -134,6 +145,13 @@ func optFloat64Param(p *float64) any {
 }
 
 func optInt64Param(p *int64) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+func optBoolParam(p *bool) any {
 	if p == nil {
 		return nil
 	}
@@ -176,6 +194,54 @@ func buildEdgeRowParams(r Row, fallbackScopeID, fallbackGenID string) []map[stri
 			"resource_type":   edge.ResourceType,
 			"resource_arn":    edge.ResourceARN,
 			"resource_id":     edge.ResourceID,
+			"platform":        edge.Platform,
+			"image_digest":    edge.ImageDigest,
+			"scope_id":        ownerScope,
+			"source_service":  ownerSource,
+			"generation_id":   ownerGen,
+			"evidence_source": EvidenceSource,
+		})
+	}
+	return out
+}
+
+func buildImageEdgeRowParams(r Row, fallbackScopeID, fallbackGenID string) []map[string]any {
+	if len(r.AffectedImageEdges) == 0 {
+		return nil
+	}
+	out := make([]map[string]any, 0, len(r.AffectedImageEdges))
+	for _, img := range r.AffectedImageEdges {
+		digest := strings.ToLower(strings.TrimSpace(img.ImageDigest))
+		imgUID := strings.TrimSpace(img.ImageUID)
+		if digest == "" || imgUID == "" {
+			continue
+		}
+		ownerScope := strings.TrimSpace(r.ScopeID)
+		if ownerScope == "" {
+			ownerScope = fallbackScopeID
+		}
+		ownerSource := r.SourceService
+		ownerGen := strings.TrimSpace(r.GenerationID)
+		if ownerGen == "" {
+			ownerGen = fallbackGenID
+		}
+		if owner, ok := PreferredContributorForImage(r.Contributions, digest, img.ImageUID); ok {
+			if s := strings.TrimSpace(owner.ScopeID); s != "" {
+				ownerScope = s
+			}
+			if s := strings.TrimSpace(owner.SourceService); s != "" {
+				ownerSource = s
+			}
+			if s := strings.TrimSpace(owner.GenerationID); s != "" {
+				ownerGen = s
+			}
+		}
+		out = append(out, map[string]any{
+			"finding_uid":     r.UID,
+			"image_digest":    digest,
+			"image_uid":       strings.TrimSpace(img.ImageUID),
+			"platform":        strings.TrimSpace(img.Platform),
+			"repository_name": strings.TrimSpace(img.RepositoryName),
 			"scope_id":        ownerScope,
 			"source_service":  ownerSource,
 			"generation_id":   ownerGen,
