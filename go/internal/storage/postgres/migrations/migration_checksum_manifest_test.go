@@ -797,6 +797,10 @@ var migrationShippedChecksums = map[string]string{
 	"474_observability_pagerduty_read_models.sql": "60e735041e661579a26a5061a039753119b6b81211da281395e4fe49ffb7be87",
 	// #12415: idempotent backfill for repository_content_coverage_summaries.
 	"475_backfill_repository_content_coverage_summaries.sql": "550f6f10703d09843d091765b65cf67213b8f8e5ffaf58e98a139ae928fd4406",
+	// #12445: runtime-context exception partial index and active EPSS scan
+	// anchor for the supply-chain impact findings and readiness reads.
+	"476_fact_records_runtime_context_exception_idx.sql":      "b0ddbc1d3a816dae71253ef9cc4ff50887c9d878b5260390f1ba5309931b9831",
+	"477_fact_records_vulnerability_epss_active_scan_idx.sql": "78e630662bddcef4204e4e3240b3d0eccd7525d94d2ccc910e6be5c8602b0bba",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

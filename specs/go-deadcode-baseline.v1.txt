@@ -1962,9 +1962,9 @@ internal/query/supply/chain/impact/explain_postgres.go:250:31: unreachable func:
 internal/query/supply/chain/impact/findings.go:139:6: unreachable func: NewPostgresFindingStore
 internal/query/supply/chain/impact/findings.go:150:6: unreachable func: NewPostgresFindingStoreWithReadModel
 internal/query/supply/chain/impact/readiness_postgres.go:52:6: unreachable func: NewPostgresReadinessStore
-internal/query/supply/chain/impact/runtime_context_store.go:173:6: unreachable func: AddRuntimeContextFact
-internal/query/supply/chain/impact/runtime_context_store.go:333:6: unreachable func: supplyChainRuntimeContextRepositoryID
-internal/query/supply/chain/impact/runtime_context_store.go:406:6: unreachable func: repositoryIDFromRuntimeContextScope
+internal/query/supply/chain/impact/runtime_context_store.go:177:6: unreachable func: AddRuntimeContextFact
+internal/query/supply/chain/impact/runtime_context_store.go:337:6: unreachable func: supplyChainRuntimeContextRepositoryID
+internal/query/supply/chain/impact/runtime_context_store.go:410:6: unreachable func: repositoryIDFromRuntimeContextScope
 internal/query/supply/chain/kubernetes_runtime_probe_fair.go:51:6: unreachable func: planKubernetesRuntimeProbeQueries
 internal/query/supply/chain/security_alert_collection_state.go:89:6: unreachable func: securityAlertCoverageReasons
 internal/query/terraform/drift/handler.go:109:6: unreachable func: NewPostgresFindingStore

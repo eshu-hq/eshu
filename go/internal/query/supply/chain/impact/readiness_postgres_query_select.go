@@ -3,6 +3,80 @@
 
 package impact
 
+// readinessExploitabilityActiveCTE is the exploitability_active body (#12445):
+// three disjoint fact-first arms behind OFFSET 0 fences, each gated on an
+// empty $13 because vulnerability_exploitability counts nothing when an
+// advisory_id is requested. The literal kinds are exactly vulnerabilityExploitabilityFactKinds
+// (pinned by TestReadinessExploitabilityActiveIsFactFirst); $2 stays bound.
+//   - Arm 1 ($9 cve_id set): fact_records_vulnerability_active_cve_lookup_v2_idx
+//   - Arm 2 ($9 empty, KEV): fact_records_vulnerability_known_exploited_active_scan_idx
+//   - Arm 3 ($9 empty, EPSS): fact_records_vulnerability_epss_active_scan_idx (migration 477)
+//
+// The unanchored arms scan the kind-partial index across every retained
+// generation and keep the active ones. In the QA environment the old shape
+// looped all 8,660 active scopes through fact_records_scope_generation_idx
+// (about 100k buffers) to find 3,992 active rows. Re-proof trigger: retained EPSS or KEV
+// history growing past ~10x its active rows.
+const readinessExploitabilityActiveCTE = `    SELECT fact.payload, fact.observed_at
+    FROM (
+        SELECT fact.scope_id, fact.generation_id, fact.payload, fact.observed_at
+        FROM fact_records AS fact
+        WHERE $13 = '' AND $9 <> ''
+          AND fact.fact_kind = ANY(ARRAY[
+              'vulnerability.epss_score',
+              'vulnerability.known_exploited'
+          ]::text[])
+          AND fact.fact_kind = ANY($2::text[])
+          AND fact.is_tombstone = FALSE
+          AND fact.payload->>'cve_id' = $9
+        OFFSET 0
+    ) AS fact
+    JOIN ingestion_scopes AS scope
+      ON scope.scope_id = fact.scope_id
+     AND scope.active_generation_id = fact.generation_id
+    JOIN scope_generations AS generation
+      ON generation.scope_id = fact.scope_id
+     AND generation.generation_id = fact.generation_id
+    WHERE generation.status = 'active'
+    UNION ALL
+    SELECT fact.payload, fact.observed_at
+    FROM (
+        SELECT fact.scope_id, fact.generation_id, fact.payload, fact.observed_at
+        FROM fact_records AS fact
+        WHERE $13 = '' AND $9 = ''
+          AND fact.fact_kind = 'vulnerability.known_exploited'
+          AND fact.fact_kind = ANY($2::text[])
+          AND fact.is_tombstone = FALSE
+        OFFSET 0
+    ) AS fact
+    JOIN ingestion_scopes AS scope
+      ON scope.scope_id = fact.scope_id
+     AND scope.active_generation_id = fact.generation_id
+    JOIN scope_generations AS generation
+      ON generation.scope_id = fact.scope_id
+     AND generation.generation_id = fact.generation_id
+    WHERE generation.status = 'active'
+    UNION ALL
+    SELECT fact.payload, fact.observed_at
+    FROM (
+        SELECT fact.scope_id, fact.generation_id, fact.payload, fact.observed_at
+        FROM fact_records AS fact
+        WHERE $13 = '' AND $9 = ''
+          AND fact.fact_kind = 'vulnerability.epss_score'
+          AND fact.fact_kind = ANY($2::text[])
+          AND fact.is_tombstone = FALSE
+        OFFSET 0
+    ) AS fact
+    JOIN ingestion_scopes AS scope
+      ON scope.scope_id = fact.scope_id
+     AND scope.active_generation_id = fact.generation_id
+    JOIN scope_generations AS generation
+      ON generation.scope_id = fact.scope_id
+     AND generation.generation_id = fact.generation_id
+    WHERE generation.status = 'active'
+),
+`
+
 // readinessVulnerabilityAdvisoryCTE splits advisory readiness into four
 // disjoint UNION ALL arms so anchored calls probe the partial vulnerability
 // indexes fact-first behind OFFSET 0 fences instead of scanning every active
