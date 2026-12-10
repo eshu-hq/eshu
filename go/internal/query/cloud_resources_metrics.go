@@ -151,7 +151,7 @@ func canUseNeo4jCloudResourceSummary(
 
 const (
 	cloudResourceSummaryNeo4jReason    = "grouped directly from projected CloudResource graph nodes (agrees with the owner ledger once projection converges; scoped, management_origin, owning_repo_id, and q reads stay on the Postgres owner ledger)"
-	cloudResourceSummaryPostgresReason = "authorized and grouped from the current graph owner ledger and active cloud resource facts"
+	cloudResourceSummaryPostgresReason = "authorized and grouped from the current graph owner ledger, with each winning row's stamped scope generation re-checked active and in grant at query time (the legacy active-fact join serves until the owner-stamp backfill marker is recorded)"
 )
 
 func (h *InfraHandler) summarizeCloudResourcesFromNeo4j(

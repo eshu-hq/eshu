@@ -88,6 +88,16 @@ Read-model details stay package-local but out of the top-level index:
   run the backfill before mounting routes. It keyset-pages existing
   `CloudResource.uid` values into `graph_node_owner`, then records a durable
   completion marker so later restarts skip the graph scan.
+- #12438: `count_cloud_resources` summary reads prove each owner row's
+  liveness from the scope/generation and tombstone/AppSync verdicts stamped
+  into `winning_row` at row-build time, re-checking the stamped generation
+  active and in grant against `ingestion_scopes`/`scope_generations`, once
+  the stamp backfill marker (`cloud_resource_owner_stamps:v1`, run by the
+  reducer maintenance lane) exists; before the marker the legacy
+  owner-to-`fact_records` join serves. The list path is unchanged. Known
+  limit: a stamped row whose winning fact is later deleted while its
+  generation stays active is still counted by the stamped path, whereas the
+  legacy fact join would drop it; no production deleter does this today.
 
 At the package boundary, all query routes stay anchored, bounded, and explicit
 about truth level. Graph reads go through `GraphQuery`, content reads go through

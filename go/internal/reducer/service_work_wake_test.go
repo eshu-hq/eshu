@@ -145,8 +145,20 @@ func TestServiceWorkWakeWakesIdleWorkersImmediately(t *testing.T) {
 				<-done
 			}()
 
-			<-wakeSrc.started
-			<-queue.emptySignald
+			// Bound the startup waits: if the service dies before its
+			// workers idle (for example a side runner failing at
+			// startup), an unbounded receive hangs the whole package
+			// instead of failing this test.
+			select {
+			case <-wakeSrc.started:
+			case <-time.After(5 * time.Second):
+				t.Fatal("timed out waiting for wake source to start")
+			}
+			select {
+			case <-queue.emptySignald:
+			case <-time.After(5 * time.Second):
+				t.Fatal("timed out waiting for workers to idle on the empty queue")
+			}
 
 			start := time.Now()
 			queue.push(reducercontract.Intent{
@@ -204,8 +216,20 @@ func TestServiceWorkWakeFallbackPollRecoversMissedNotification(t *testing.T) {
 		<-done
 	}()
 
-	<-wakeSrc.started
-	<-queue.emptySignald
+	// Bound the startup waits: if the service dies before its
+	// workers idle (for example a side runner failing at
+	// startup), an unbounded receive hangs the whole package
+	// instead of failing this test.
+	select {
+	case <-wakeSrc.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for wake source to start")
+	}
+	select {
+	case <-queue.emptySignald:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for workers to idle on the empty queue")
+	}
 
 	// Push work WITHOUT calling wakeSrc.Signal() to simulate a dropped NOTIFY.
 	if pushed.CompareAndSwap(false, true) {

@@ -31,6 +31,21 @@ tests:
     class: verified_scheduled
     reason: "#12419 disposable PostgreSQL 18 proof that payloadcore.CloudResourceUID vs cloudinventory.ResolveProviderIdentity keyspace bridging and active terraform_state_resource ARN matching hydrate management_origin=applied in list, enrichment, and summary, count_cloud_resources group_by=provider normalizes aws/gcp/azure/cloudflare, and EXPLAIN (ANALYZE, BUFFERS) stays SubPlan-free and hits migrations 467-470; runs in PR-triggered postgres-scheduled disposable_query group"
     runner: postgres-scheduled
+  - file: go/internal/query/summary_stamped_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12438 disposable PostgreSQL proof that the stamped count_cloud_resources summary query and the shipped legacy fact-join builder return identical groups and totals across superseded generation, tombstoned winner, AppSync payload in both directions, deleted scope, inactive generation, shared uid with a superseded winner, in-grant and out-of-grant scoped callers, management_origin branches, and owning-repo batches, plus the fail-closed unstamped row, stamp backfill idempotence and marker gating, and a losing-retry owner upsert that cannot move stamped keys; local runs took about 2.3s; runs in PR-triggered postgres-scheduled disposable_query group"
+    runner: postgres-scheduled
+  - file: go/internal/query/summary_stamp_contention_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12438 disposable PostgreSQL contention proof that the owner stamp backfill stays stamp-coherent while concurrent writers insert unstamped owners behind and ahead of its keyset cursor and swap winners on a shared uid through the production order-key upsert, that a final marker-present repair pass leaves zero eligible rows unstamped, and that the stamped summary agrees with the legacy fact-join builder on the contended state; runs in PR-triggered postgres-scheduled disposable_query group"
+    runner: postgres-scheduled
+  - file: go/internal/query/summary_stamped_scale_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12438 disposable PostgreSQL scaled-perf and accuracy guard at production owner cardinality (44,000 CloudResource owners, 33,000 live distributed across four account scopes, plus filler scopes so scope joins plan as probes) that the exact stamped and legacy summary builders return identical groups and totals after the production stamp backfill stamps every row, asserts the stamped warm median from alternating A/B repeats stays inside the 300 ms budget for the account_id, provider, and resource_type shapes, and requires the stamped EXPLAIN (ANALYZE, BUFFERS) plan to touch no fact_records and no sequential scope-table scan; absolute production latency on production hardware stays post-deploy #12415 check 6 because the disposable fact heap cannot reproduce the production fact_records size; runs in PR-triggered postgres-scheduled disposable_query group"
+    runner: postgres-scheduled
   - file: go/internal/query/state_resource_browse_live_test.go
     tag: ~
     class: verified_scheduled

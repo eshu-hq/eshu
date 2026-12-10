@@ -259,6 +259,9 @@ INSERT INTO fact_records (
 		"attributes": map[string]any{"id": azureDeclARMID},
 	})
 
+	// #12438: stamp the seeded owner rows and record the marker so every
+	// summary assertion below reads the stamped query path.
+	runCloudResourceStampBackfillForLiveTest(t, ctx, db)
 	store := NewPostgresCloudResourceListStore(db)
 
 	// 1. count_cloud_resources(group_by=provider) and filter.Provider parity across *_cloud collector_kinds.

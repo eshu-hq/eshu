@@ -20,3 +20,10 @@ func sourceOrderKey(env facts.Envelope) string {
 func preferMaxSourceOrderKey(existing, candidate map[string]any) bool {
 	return payloadcore.PreferMaxSourceOrderKey(existing, candidate)
 }
+
+// stampOwnerLiveness forwards to [payloadcore.StampOwnerLiveness] so the
+// root-package CloudResource row builders share the one #12438 stamp writer
+// the cloudflare and ec2instance packages call directly.
+func stampOwnerLiveness(row map[string]any, env facts.Envelope) {
+	payloadcore.StampOwnerLiveness(row, env)
+}

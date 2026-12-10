@@ -422,6 +422,8 @@ func gcpCloudResourceNodeRow(env facts.Envelope) (map[string]any, string, bool, 
 	// matrix's --teeth mode uses to prove a non-idempotent write is caught.
 	// See gcp_resource_materialization_teeth.go's doc for the full picture.
 	ifaTeethStampCloudResourceRow(row)
+	// #12438 shape A': stamp the winning fact's scope/generation and verdicts.
+	stampOwnerLiveness(row, env)
 	return row, uid, true, nil
 }
 

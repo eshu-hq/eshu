@@ -66,6 +66,7 @@ func TestSummarizeCloudResourcesMarksTruncatedWhenOriginOverrideScanHitsBatchCap
 		groupRows = append(groupRows, []driver.Value{fmt.Sprintf("group-%02d", i), int64(5), int64(55)})
 	}
 	responses := []queuedSQLResult{
+		stampGateQueuedResult(true),
 		{cols: []string{"group_key", "group_count", "total_count"}, rows: groupRows},
 	}
 
@@ -1311,6 +1312,8 @@ func TestSummarizeCloudResourcesOwningRepoMarksTruncatedAtBatchCap(t *testing.T)
 	responses = append(responses,
 		queuedSQLResult{cols: []string{"uid", "arn"}},
 		queuedSQLResult{cols: []string{"scope_id", "backend_kind", "locator_hash"}},
+		// The stamp-gate probe runs once, after the repo-match reads.
+		stampGateQueuedResult(true),
 	)
 	for b := range cloudOriginMaxBatches {
 		candRows := make([][]driver.Value, 0, cloudOriginOverrideBatchSize)

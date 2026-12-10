@@ -18,6 +18,22 @@ type recordedSQLCall struct {
 	args  []any
 }
 
+// stampGateQueuedResult answers the #12438 stamp-marker probe
+// (graph_node_owner_backfill_state EXISTS) that SummarizeCloudResources runs
+// once per request before choosing the stamped or legacy summary builder.
+// Queued-connector summary tests must place it in their FIFO responses at
+// the probe's position (first on the grouped path, after the repo-match
+// reads on the owning-repo path).
+func stampGateQueuedResult(complete bool) queuedSQLResult {
+	return queuedSQLResult{cols: []string{"exists"}, rows: [][]driver.Value{{complete}}}
+}
+
+// isStampGateProbe reports whether query is the stamp-marker probe, for
+// recording-connector respond funcs that route on query text.
+func isStampGateProbe(query string) bool {
+	return strings.Contains(query, "graph_node_owner_backfill_state")
+}
+
 type recordingSQLConnector struct {
 	calls   *[]recordedSQLCall
 	respond func(query string, args []any) queuedSQLResult

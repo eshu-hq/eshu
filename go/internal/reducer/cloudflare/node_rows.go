@@ -30,7 +30,7 @@ func baseCloudflareNodeRow(
 	uid, accountID, resourceType, resourceID, name, state, serviceKind string,
 	anchors []string,
 ) map[string]any {
-	return map[string]any{
+	row := map[string]any{
 		"uid":                           uid,
 		"arn":                           "",
 		"resource_id":                   strings.TrimSpace(resourceID),
@@ -50,6 +50,9 @@ func baseCloudflareNodeRow(
 		"scope_id":                      strings.TrimSpace(env.ScopeID), // source collector scope the scoped grant admits by (#12427)
 		payloadcore.SourceOrderKeyField: payloadcore.SourceOrderKey(env),
 	}
+	// #12438 shape A': stamp the winning fact's scope/generation and verdicts.
+	payloadcore.StampOwnerLiveness(row, env)
+	return row
 }
 
 func zoneNodeRow(env facts.Envelope, zone cloudflarev1.Zone) (map[string]any, string) {

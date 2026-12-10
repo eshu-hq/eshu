@@ -27,6 +27,7 @@ every family's side-runner, not just this tree's).
 | `retention/` | generation retention pruning | `Runner` |
 | `orphan/` | graph orphan sweep | `Runner` |
 | `infra/` | infra read model reconcile (#6793) | `Runner` |
+| `cloudowner/` | CloudResource owner-stamp backfill (#12438) | `StampBackfillRunner` |
 | `poison/` | poison dead-letter liveness (#4740) | `Runner` |
 | `producer/` | producer activation consumer (#7635) | `Runner` |
 | `census/` | Neo4j id-anchor census gauges (#7212) | `Runner` |
