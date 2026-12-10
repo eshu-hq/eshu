@@ -52,11 +52,15 @@
 //
 // A #12436 zero-refresh intent (reducercontract.IsZeroRefresh) reaches the
 // routing handler when a complete pagerduty or terraform_state generation
-// carried no incident or incident-routing facts. zeroRefreshGate probes
-// [IncidentReadModelProjector] ScopeHasRows before the raw evidence load:
-// with no prior read-model rows it acks a zero-write success; with prior rows
-// it runs the normal path, which prunes both read models, retracts routing
-// graph evidence, and writes the topology with complete=true. It records
-// eshu_dp_read_model_zero_refresh_total{lane="pagerduty"} and logs
-// "read model zero-refresh evaluated".
+// carried no incident, incident-context, or incident-routing facts.
+// zeroRefreshGate calls [IncidentReadModelProjector] ProbeScope before the
+// raw evidence load: a superseded generation acks superseded with no graph or
+// read-model call; no prior read-model rows acks a zero-write success; prior
+// rows retract routing graph evidence and write the topology with
+// complete=true FIRST and prune both read models SECOND, so a failure at
+// either step leaves the rows the gate keys its retry on. A fact-triggered
+// intent whose read-model write reports Superseded returns superseded before
+// any graph write. It records
+// eshu_dp_read_model_zero_refresh_total{lane="pagerduty"} (refreshed only
+// after both phases land) and logs "read model zero-refresh evaluated".
 package incident

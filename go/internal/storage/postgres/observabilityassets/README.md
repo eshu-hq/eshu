@@ -20,8 +20,9 @@ building allowlisted rows belong to `internal/reducer/obscoverage/assets`.
 - `Store`, `NewStore` — transactional store over `db.ExecQueryer`
 - `Store.ReplaceScopeGeneration` — single-transaction batched upsert, tombstone
   delete, and complete-generation stale-row prune
-- `Store.ScopeHasRows` — bounded `EXISTS` probe on the `scope_id` index prefix
-  that backs the reducer zero-refresh gate (#12436)
+- `Store.ProbeScope`, `ScopeProbe` — bounded `EXISTS` probe on the `scope_id`
+  index prefix plus the scope's active generation; backs the reducer
+  zero-refresh gate (#12436)
 - `Asset`, `Deletion`, `GenerationWrite`, `WriteResult` — write/result contracts
 - `ErrTransactionRequired` — sentinel returned when the DB handle cannot open a
   transaction
@@ -50,12 +51,18 @@ from `WriteResult`.
 - `scope_id` references `ingestion_scopes(scope_id) ON DELETE CASCADE`
   (retirement census phase 3).
 
-- `ScopeHasRows` is the #12436 zero-refresh probe:
-  `SELECT EXISTS (SELECT 1 FROM observability_assets_current WHERE scope_id = $1)`.
-  It reads outside a transaction and takes no lock; the reducer calls it
+- `ProbeScope` is the #12436 zero-refresh probe: one statement returning
+  `EXISTS (SELECT 1 FROM observability_assets_current WHERE scope_id = $1)`
+  and the scope's `ingestion_scopes.active_generation_id` (primary-key
+  lookup). `Superseded` is set when a different generation is active, the
+  same rule `ReplaceScopeGeneration` applies, so the reducer refuses a stale
+  zero-refresh intent before it touches the graph. It reads outside a transaction and takes no lock; the reducer calls it
   while it holds the scope's reducer conflict lease, the only writer of this
   table. Live `EXPLAIN (ANALYZE, BUFFERS)` over 200 scopes shows an Index Only
-  Scan on a `scope_id`-leading index (2-3 shared buffers). A scope that owns
+  Scan on a `scope_id`-leading index (2-3 shared buffers). The `ingestion_scopes` arm is a
+  primary-key equality lookup; on the 201-row plan fixture the planner may
+  choose a Seq Scan over that few-page table, so the plan test logs that node
+  rather than asserting it. A scope that owns
   most of the table may plan an early-exit sequential scan for `EXISTS`;
   that cost is bounded by the table size.
 - Empty generations prune (#12436). A complete, non-first generation of an

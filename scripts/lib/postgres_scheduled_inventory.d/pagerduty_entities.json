@@ -18,8 +18,8 @@
     "group": "pagerduty_entities",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities",
     "tests": [
-      "TestPagerDutyEntitiesScopeHasRowsEitherTable",
-      "TestPagerDutyEntitiesScopeHasRowsPlanLive",
+      "TestPagerDutyEntitiesProbeScopeEitherTable",
+      "TestPagerDutyEntitiesProbeScopePlanLive",
       "TestPagerDutyEntitiesStoreLiveZeroRefreshPrunes",
       "TestPagerDutyEntitiesStoreLiveZeroRefreshSupersededPartialConcurrent"
     ]

@@ -18,7 +18,7 @@ to `internal/reducer/incident`.
 
 ## Exported surface
 
-- `Projector`, `NewProjector`, `Projector.Project`, `Projector.ScopeHasRows`
+- `Projector`, `NewProjector`, `Projector.Project`, `Projector.ProbeScope`, `ScopeProbe`
   (zero-refresh probe passthrough, #12436)
 - `Writer`, `Request`, `Result`
 - `IncidentRoutingReadModelBinding`, `IncidentContextReadModelBinding` —
@@ -62,10 +62,11 @@ Emits `eshu_dp_pagerduty_entities_rows_total{outcome}` and
 
 - Empty generations prune (#12436). The projector emits a zero-refresh
   intent for a complete, non-first `pagerduty` or `terraform_state`
-  generation with no incident or incident-routing facts. The handler probes
-  `Projector.ScopeHasRows` first. With no prior rows it acks without calling
-  `Project`; with prior rows it calls `Project` with no envelopes and
-  `ReconcileComplete=true`, which prunes both tables.
+  generation with no incident, incident-context, or incident-routing facts. The handler probes
+  `Projector.ProbeScope` first. A superseded generation acks without any
+  write; with no prior rows it acks without calling `Project`; with prior
+  rows it retracts graph evidence and topology and then calls `Project` with
+  no envelopes and `ReconcileComplete=true`, which prunes both tables.
 
 ## Related docs
 

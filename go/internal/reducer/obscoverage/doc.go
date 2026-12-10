@@ -41,12 +41,16 @@
 //
 // A #12436 zero-refresh intent (reducercontract.IsZeroRefresh) reaches the
 // correlation handler when a complete generation carried no observability.*
-// facts. zeroRefreshGate probes ObservabilityAssetsProjector.ScopeHasRows
-// before any fact load: with no prior observability_assets_current rows it
-// acks a zero-write success; with prior rows it runs the normal path, so the
-// read model prunes and the topology writer retracts with complete=true. It
-// records eshu_dp_read_model_zero_refresh_total{lane="observability_assets"}
-// and logs "read model zero-refresh evaluated".
+// facts. zeroRefreshGate calls ObservabilityAssetsProjector.ProbeScope before
+// any fact load: a superseded generation acks superseded with no graph or
+// read-model call; no prior observability_assets_current rows acks a
+// zero-write success; prior rows run the topology retract with complete=true
+// FIRST and the read-model prune SECOND, so a failure at either step leaves
+// the rows the gate keys its retry on. A fact-triggered intent whose
+// read-model write reports Superseded returns superseded before any graph
+// write. It records
+// eshu_dp_read_model_zero_refresh_total{lane="observability_assets"} (refreshed
+// only after both writes land) and logs "read model zero-refresh evaluated".
 //
 // # Package boundary
 //

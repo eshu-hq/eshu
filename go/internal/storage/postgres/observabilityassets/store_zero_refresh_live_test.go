@@ -62,7 +62,8 @@ func seedObsGenerationOne(ctx context.Context, t *testing.T, db *sql.DB, store *
 }
 
 // TestObservabilityAssetsStoreLiveZeroRefreshPrunes covers L1 (both fence
-// sources), L3 (replay prunes nothing more), and L5 (ScopeHasRows flips)
+// sources), L3 (replay prunes nothing more), and L5 (ProbeScope flips and
+// reports the replaced generation superseded)
 // for #12436: an empty complete write on the active successor generation
 // removes every row the prior generation left.
 func TestObservabilityAssetsStoreLiveZeroRefreshPrunes(t *testing.T) {
@@ -80,8 +81,9 @@ func TestObservabilityAssetsStoreLiveZeroRefreshPrunes(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t1 := seedObsGenerationOne(ctx, t, db, store, tc.scopeID)
-		if has, err := store.ScopeHasRows(ctx, tc.scopeID); err != nil || !has {
-			t.Fatalf("%s: ScopeHasRows before prune = %v, %v; want true", tc.name, has, err)
+		gen1 := tc.scopeID + ":gen-1"
+		if probe, err := store.ProbeScope(ctx, tc.scopeID, gen1); err != nil || !probe.HasRows || probe.Superseded || probe.ActiveGenerationID != gen1 {
+			t.Fatalf("%s: ProbeScope before prune = %+v, %v; want rows, active gen-1, not superseded", tc.name, probe, err)
 		}
 		t2 := t1.Add(5 * time.Minute)
 		gen2 := tc.scopeID + ":gen-2"
@@ -101,8 +103,11 @@ VALUES ($1, 'wi-gen-2', $2, 'claim-1', 20, 'commit-1', $3)`, gen2, tc.scopeID, t
 		if got := countObsRows(ctx, t, db, tc.scopeID); got != 0 {
 			t.Fatalf("%s: rows after prune = %d, want 0", tc.name, got)
 		}
-		if has, err := store.ScopeHasRows(ctx, tc.scopeID); err != nil || has {
-			t.Fatalf("%s: ScopeHasRows after prune = %v, %v; want false", tc.name, has, err)
+		if probe, err := store.ProbeScope(ctx, tc.scopeID, gen2); err != nil || probe.HasRows || probe.Superseded {
+			t.Fatalf("%s: ProbeScope after prune = %+v, %v; want no rows, not superseded", tc.name, probe, err)
+		}
+		if probe, err := store.ProbeScope(ctx, tc.scopeID, gen1); err != nil || !probe.Superseded || probe.ActiveGenerationID != gen2 {
+			t.Fatalf("%s: ProbeScope(gen-1) after gen-2 activated = %+v, %v; want superseded by gen-2", tc.name, probe, err)
 		}
 		replay, err := store.ReplaceScopeGeneration(ctx, emptyCompleteObsWrite(tc.scopeID, gen2))
 		if err != nil || replay.Pruned != 0 || replay.PruneStatus != observabilityassets.PruneStatusApplied {
@@ -189,7 +194,7 @@ func TestObservabilityAssetsStoreLiveZeroRefreshConcurrent(t *testing.T) {
 	}
 }
 
-// TestObservabilityAssetsScopeHasRowsPlanLive is L5's plan proof over a
+// TestObservabilityAssetsProbeScopePlanLive is L5's plan proof over a
 // production-shaped table (200 scopes x 50 rows, each scope a 0.5% share):
 // the zero-refresh probe for a populated scope and for an empty scope is an
 // index-prefix probe on a scope_id-leading index (the primary key or
@@ -197,7 +202,7 @@ func TestObservabilityAssetsStoreLiveZeroRefreshConcurrent(t *testing.T) {
 // scan. A scope owning a large share of the table may legitimately plan an
 // early-exit sequential scan for EXISTS; that case is bounded by table size
 // and is not asserted here.
-func TestObservabilityAssetsScopeHasRowsPlanLive(t *testing.T) {
+func TestObservabilityAssetsProbeScopePlanLive(t *testing.T) {
 	ctx, db := openObservabilityAssetsProofDB(t)
 	store := observabilityassets.NewStore(postgres.SQLDB{DB: db})
 
@@ -215,23 +220,32 @@ func TestObservabilityAssetsScopeHasRowsPlanLive(t *testing.T) {
 	}
 	seedObservabilityScope(ctx, t, db, "obs:zero-plan:empty", "gen-zero-plan-empty", "gen-zero-plan-empty", now)
 	mustExecObsSQL(ctx, t, db, "analyze", `ANALYZE observability_assets_current`)
+	mustExecObsSQL(ctx, t, db, "analyze scopes", `ANALYZE ingestion_scopes`)
 
-	query := `SELECT EXISTS (SELECT 1 FROM observability_assets_current WHERE scope_id = $1)`
+	query := observabilityassets.ScopeProbeSQLForTest
 	for _, scopeID := range []string{"obs:zero-plan:150", "obs:zero-plan:empty"} {
-		plan := explainObsJSON(ctx, t, db, "scope_has_rows:"+scopeID, query, scopeID)
-		assertObsUsesIndex(t, "scope_has_rows:"+scopeID, plan,
+		plan := explainObsJSON(ctx, t, db, "scope_probe:"+scopeID, query, scopeID)
+		assertObsUsesIndex(t, "scope_probe:"+scopeID, plan,
 			"observability_assets_current_pkey", "observability_assets_current_scope_kind_browse_idx")
-		assertObsNoSeqScan(t, "scope_has_rows:"+scopeID, plan)
+		assertObsNoSeqScan(t, "scope_probe:"+scopeID, plan)
+		// The ingestion_scopes arm is a primary-key equality lookup. On this
+		// 201-row fixture the planner may pick a few-page Seq Scan, so its
+		// node is logged, not asserted.
+		walkObsPlan(plan, func(node map[string]any) {
+			if node["Relation Name"] == "ingestion_scopes" {
+				t.Logf("scope_probe:%s ingestion_scopes node=%v index=%v", scopeID, node["Node Type"], node["Index Name"])
+			}
+		})
 		walkObsPlan(plan, func(node map[string]any) {
 			if name, _ := node["Index Name"].(string); name != "" {
-				t.Logf("scope_has_rows:%s node=%v index=%s shared_hit_blocks=%v", scopeID, node["Node Type"], name, node["Shared Hit Blocks"])
+				t.Logf("scope_probe:%s node=%v index=%s shared_hit_blocks=%v", scopeID, node["Node Type"], name, node["Shared Hit Blocks"])
 			}
 		})
 	}
-	if has, err := store.ScopeHasRows(ctx, "obs:zero-plan:150"); err != nil || !has {
-		t.Fatalf("ScopeHasRows(populated) = %v, %v; want true", has, err)
+	if probe, err := store.ProbeScope(ctx, "obs:zero-plan:150", "gen-zero-plan-150"); err != nil || !probe.HasRows || probe.Superseded {
+		t.Fatalf("ProbeScope(populated) = %+v, %v; want rows, not superseded", probe, err)
 	}
-	if has, err := store.ScopeHasRows(ctx, "obs:zero-plan:empty"); err != nil || has {
-		t.Fatalf("ScopeHasRows(empty) = %v, %v; want false", has, err)
+	if probe, err := store.ProbeScope(ctx, "obs:zero-plan:empty", "gen-zero-plan-empty"); err != nil || probe.HasRows || probe.Superseded {
+		t.Fatalf("ProbeScope(empty) = %+v, %v; want no rows, not superseded", probe, err)
 	}
 }

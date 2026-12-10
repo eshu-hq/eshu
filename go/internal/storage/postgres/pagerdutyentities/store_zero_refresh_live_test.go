@@ -70,7 +70,8 @@ func seedPDGenerationOne(ctx context.Context, t *testing.T, db *sql.DB, store *p
 // TestPagerDutyEntitiesStoreLiveZeroRefreshPrunes is L7's L1/L3/L5: an
 // empty complete write on the active successor removes every entity and the
 // incident with its active alert, under both fence sources; a replay prunes
-// nothing more; ScopeHasRows flips from true to false.
+// nothing more; ProbeScope flips from rows to none and reports
+// the replaced generation as superseded.
 func TestPagerDutyEntitiesStoreLiveZeroRefreshPrunes(t *testing.T) {
 	ctx, db := openPagerDutyEntitiesProofDB(t)
 	store := pagerdutyentities.NewStore(postgres.SQLDB{DB: db})
@@ -84,8 +85,9 @@ func TestPagerDutyEntitiesStoreLiveZeroRefreshPrunes(t *testing.T) {
 		{scopeID: "pagerduty:zero:watermark", fence: false, wantSource: pagerdutyentities.PruneFenceSourceWatermarkOnly},
 	} {
 		t1 := seedPDGenerationOne(ctx, t, db, store, tc.scopeID)
-		if has, err := store.ScopeHasRows(ctx, tc.scopeID); err != nil || !has {
-			t.Fatalf("%s: ScopeHasRows before prune = %v, %v; want true", tc.scopeID, has, err)
+		gen1 := tc.scopeID + ":gen-1"
+		if probe, err := store.ProbeScope(ctx, tc.scopeID, gen1); err != nil || !probe.HasRows || probe.Superseded || probe.ActiveGenerationID != gen1 {
+			t.Fatalf("%s: ProbeScope before prune = %+v, %v; want rows, active gen-1, not superseded", tc.scopeID, probe, err)
 		}
 		t2 := t1.Add(5 * time.Minute)
 		gen2 := tc.scopeID + ":gen-2"
@@ -105,8 +107,11 @@ VALUES ($1, 'wi-gen-2', $2, 'claim-1', 20, 'commit-1', $3)`, gen2, tc.scopeID, t
 		if entities, incidents := countPDRows(ctx, t, db, tc.scopeID); entities != 0 || incidents != 0 {
 			t.Fatalf("%s: rows after prune = %d/%d, want 0/0", tc.scopeID, entities, incidents)
 		}
-		if has, err := store.ScopeHasRows(ctx, tc.scopeID); err != nil || has {
-			t.Fatalf("%s: ScopeHasRows after prune = %v, %v; want false", tc.scopeID, has, err)
+		if probe, err := store.ProbeScope(ctx, tc.scopeID, gen2); err != nil || probe.HasRows || probe.Superseded {
+			t.Fatalf("%s: ProbeScope after prune = %+v, %v; want no rows, not superseded", tc.scopeID, probe, err)
+		}
+		if probe, err := store.ProbeScope(ctx, tc.scopeID, gen1); err != nil || !probe.Superseded || probe.ActiveGenerationID != gen2 {
+			t.Fatalf("%s: ProbeScope(gen-1) after gen-2 activated = %+v, %v; want superseded by gen-2", tc.scopeID, probe, err)
 		}
 		replay, err := store.ReplaceScopeGeneration(ctx, emptyCompletePDWrite(tc.scopeID, gen2))
 		if err != nil || replay.EntitiesPruned != 0 || replay.IncidentsPruned != 0 {
@@ -115,16 +120,16 @@ VALUES ($1, 'wi-gen-2', $2, 'claim-1', 20, 'commit-1', $3)`, gen2, tc.scopeID, t
 	}
 }
 
-// TestPagerDutyEntitiesScopeHasRowsEitherTable proves the probe is true when
+// TestPagerDutyEntitiesProbeScopeEitherTable proves the probe is true when
 // only incidents_current holds rows for the scope.
-func TestPagerDutyEntitiesScopeHasRowsEitherTable(t *testing.T) {
+func TestPagerDutyEntitiesProbeScopeEitherTable(t *testing.T) {
 	ctx, db := openPagerDutyEntitiesProofDB(t)
 	store := pagerdutyentities.NewStore(postgres.SQLDB{DB: db})
 	scopeID := "pagerduty:zero:incidents-only"
 	seedPDGenerationOne(ctx, t, db, store, scopeID)
 	mustExecPDSQL(ctx, t, db, "drop entities", `DELETE FROM pagerduty_entities_current WHERE scope_id = $1`, scopeID)
-	if has, err := store.ScopeHasRows(ctx, scopeID); err != nil || !has {
-		t.Fatalf("ScopeHasRows(incidents only) = %v, %v; want true", has, err)
+	if probe, err := store.ProbeScope(ctx, scopeID, scopeID+":gen-1"); err != nil || !probe.HasRows {
+		t.Fatalf("ProbeScope(incidents only) = %+v, %v; want rows", probe, err)
 	}
 }
 
@@ -191,10 +196,10 @@ func TestPagerDutyEntitiesStoreLiveZeroRefreshSupersededPartialConcurrent(t *tes
 	}
 }
 
-// TestPagerDutyEntitiesScopeHasRowsPlanLive is L7's plan proof over 200
+// TestPagerDutyEntitiesProbeScopePlanLive is L7's plan proof over 200
 // scopes: both EXISTS arms probe a scope_id-leading index, never a
 // sequential scan, for a populated and an empty scope.
-func TestPagerDutyEntitiesScopeHasRowsPlanLive(t *testing.T) {
+func TestPagerDutyEntitiesProbeScopePlanLive(t *testing.T) {
 	ctx, db := openPagerDutyEntitiesProofDB(t)
 	store := pagerdutyentities.NewStore(postgres.SQLDB{DB: db})
 
@@ -216,25 +221,33 @@ func TestPagerDutyEntitiesScopeHasRowsPlanLive(t *testing.T) {
 	seedPagerDutyScope(ctx, t, db, "pagerduty:zero-plan:empty", "gen-pd-zero-plan-empty", "gen-pd-zero-plan-empty", now)
 	mustExecPDSQL(ctx, t, db, "analyze entities", `ANALYZE pagerduty_entities_current`)
 	mustExecPDSQL(ctx, t, db, "analyze incidents", `ANALYZE incidents_current`)
+	mustExecPDSQL(ctx, t, db, "analyze scopes", `ANALYZE ingestion_scopes`)
 
-	query := `SELECT EXISTS (SELECT 1 FROM pagerduty_entities_current WHERE scope_id = $1)
-    OR EXISTS (SELECT 1 FROM incidents_current WHERE scope_id = $1)`
+	query := pagerdutyentities.ScopeProbeSQLForTest
 	for _, scopeID := range []string{"pagerduty:zero-plan:150", "pagerduty:zero-plan:empty"} {
-		label := "scope_has_rows:" + scopeID
+		label := "scope_probe:" + scopeID
 		plan := explainPDJSON(ctx, t, db, label, query, scopeID)
 		assertPDUsesIndex(t, label, plan, "pagerduty_entities_current_pkey", "pagerduty_entities_current_scope_kind_browse_idx")
 		assertPDNoSeqScan(t, label, "pagerduty_entities_current", plan)
 		assertPDNoSeqScan(t, label, "incidents_current", plan)
+		// The ingestion_scopes arm is a primary-key equality lookup. On this
+		// 201-row fixture the planner may pick a few-page Seq Scan, so its
+		// node is logged, not asserted.
+		walkPDPlan(plan, func(node map[string]any) {
+			if node["Relation Name"] == "ingestion_scopes" {
+				t.Logf("%s ingestion_scopes node=%v index=%v", label, node["Node Type"], node["Index Name"])
+			}
+		})
 		walkPDPlan(plan, func(node map[string]any) {
 			if name, _ := node["Index Name"].(string); name != "" {
 				t.Logf("%s node=%v index=%s shared_hit_blocks=%v", label, node["Node Type"], name, node["Shared Hit Blocks"])
 			}
 		})
 	}
-	if has, err := store.ScopeHasRows(ctx, "pagerduty:zero-plan:150"); err != nil || !has {
-		t.Fatalf("ScopeHasRows(populated) = %v, %v; want true", has, err)
+	if probe, err := store.ProbeScope(ctx, "pagerduty:zero-plan:150", "gen-pd-zero-plan-150"); err != nil || !probe.HasRows || probe.Superseded {
+		t.Fatalf("ProbeScope(populated) = %+v, %v; want rows, not superseded", probe, err)
 	}
-	if has, err := store.ScopeHasRows(ctx, "pagerduty:zero-plan:empty"); err != nil || has {
-		t.Fatalf("ScopeHasRows(empty) = %v, %v; want false", has, err)
+	if probe, err := store.ProbeScope(ctx, "pagerduty:zero-plan:empty", "gen-pd-zero-plan-empty"); err != nil || probe.HasRows || probe.Superseded {
+		t.Fatalf("ProbeScope(empty) = %+v, %v; want no rows, not superseded", probe, err)
 	}
 }

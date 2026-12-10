@@ -184,8 +184,9 @@ func TestIncidentRoutingMaterializationHandlerPropagatesReadModelProjectorError(
 	}
 }
 
-// ScopeHasRows satisfies IncidentReadModelProjector; it reports prior rows so
-// a zero-refresh intent takes the normal path in these tests.
-func (r *recordingIncidentReadModelProjector) ScopeHasRows(context.Context, string) (bool, error) {
-	return true, nil
+// ProbeScope satisfies IncidentReadModelProjector; it reports prior rows on
+// the active generation so a zero-refresh intent takes the prune path in
+// these tests.
+func (r *recordingIncidentReadModelProjector) ProbeScope(context.Context, string, string) (incidentreadmodel.ScopeProbe, error) {
+	return incidentreadmodel.ScopeProbe{HasRows: true}, nil
 }

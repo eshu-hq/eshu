@@ -29,7 +29,8 @@ func TestReadModelZeroRefreshContract(t *testing.T) {
 		ReadModelZeroRefreshOutcomeEmitted,
 		ReadModelZeroRefreshOutcomeSkippedNoPriorRows,
 		ReadModelZeroRefreshOutcomeRefreshed,
-	}, []string{"emitted", "skipped_no_prior_rows", "refreshed"}; !slices.Equal(got, want) {
+		ReadModelZeroRefreshOutcomeSuperseded,
+	}, []string{"emitted", "skipped_no_prior_rows", "refreshed", "superseded"}; !slices.Equal(got, want) {
 		t.Fatalf("zero-refresh outcomes = %v, want %v", got, want)
 	}
 

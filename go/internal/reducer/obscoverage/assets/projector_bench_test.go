@@ -38,7 +38,7 @@ func BenchmarkProjectorProject(b *testing.B) {
 	}
 }
 
-// ScopeHasRows satisfies the Writer probe; these tests never call it.
-func (benchWriter) ScopeHasRows(context.Context, string) (bool, error) {
-	return false, nil
+// ProbeScope satisfies the Writer probe; these tests never call it.
+func (benchWriter) ProbeScope(context.Context, string, string) (ScopeProbe, error) {
+	return ScopeProbe{}, nil
 }

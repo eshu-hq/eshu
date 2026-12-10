@@ -49,6 +49,12 @@ func TestZeroRefreshEligible(t *testing.T) {
 		{name: "generation flagged delta", scope: eligibleScope, generation: scope.ScopeGeneration{GenerationID: "gen-2", ScopeID: "repo:demo", IsDelta: true}, want: false},
 		{name: "repository delta_generation fact", scope: eligibleScope, generation: full, facts: []facts.Envelope{deltaRepoFact}, want: false},
 		{name: "legacy repositoryFact delta_generation", scope: eligibleScope, generation: full, facts: []facts.Envelope{legacyDeltaRepoFact}, want: false},
+		{name: "mixed-case padded collector kind", scope: func() scope.IngestionScope { s := eligibleScope; s.CollectorKind = "  GiT "; return s }(), generation: full, want: true},
+		{name: "blank collector kind", scope: func() scope.IngestionScope { s := eligibleScope; s.CollectorKind = "  "; return s }(), generation: full, want: false},
+		{name: "union base generation set", scope: eligibleScope, generation: scope.ScopeGeneration{GenerationID: "gen-2", ScopeID: "repo:demo", DeltaUnionBaseGenerationID: " gen-1 "}, want: false},
+		{name: "union base commit set", scope: eligibleScope, generation: scope.ScopeGeneration{GenerationID: "gen-2", ScopeID: "repo:demo", DeltaUnionBaseCommitSHA: "abc123"}, want: false},
+		{name: "delta baseline commit set", scope: eligibleScope, generation: scope.ScopeGeneration{GenerationID: "gen-2", ScopeID: "repo:demo", DeltaBaselineCommitSHA: "abc123"}, want: false},
+		{name: "whitespace-only base markers", scope: eligibleScope, generation: scope.ScopeGeneration{GenerationID: "gen-2", ScopeID: "repo:demo", DeltaUnionBaseGenerationID: "  ", DeltaUnionBaseCommitSHA: " ", DeltaBaselineCommitSHA: "\t"}, want: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -58,6 +64,16 @@ func TestZeroRefreshEligible(t *testing.T) {
 				t.Fatalf("ZeroRefreshEligible() = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestZeroRefreshEligibleNormalizesAllowlist proves a mis-cased or padded
+// allowlist entry still matches the canonical scope kind.
+func TestZeroRefreshEligibleNormalizesAllowlist(t *testing.T) {
+	t.Parallel()
+	s := scope.IngestionScope{ScopeID: "s", CollectorKind: scope.CollectorGrafana, PreviousGenerationExists: true}
+	if !ZeroRefreshEligible(s, scope.ScopeGeneration{GenerationID: "g"}, NewFactLookup(nil), " Grafana ") {
+		t.Fatal("ZeroRefreshEligible() with padded mixed-case allowlist = false, want true")
 	}
 }
 

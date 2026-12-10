@@ -317,7 +317,7 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `ObservabilityAssetRows` | `eshu_dp_observability_assets_rows_total` (labels: `outcome` = `projected` \| `stale_skipped` \| `deleted` \| `pruned` \| `quarantined`; #12235) |
 | `PagerDutyEntityRows` | `eshu_dp_pagerduty_entities_rows_total` (labels: `outcome` = `projected` \| `stale_skipped` \| `deleted` \| `pruned` \| `quarantined`; #12235) |
 | `IncidentsCurrentRows` | `eshu_dp_incidents_current_rows_total` (labels: `outcome` = `projected` \| `stale_skipped` \| `deleted` \| `pruned` \| `quarantined`; #12235) |
-| `ReadModelZeroRefresh` | `eshu_dp_read_model_zero_refresh_total` (labels: `lane` = `observability_assets` \| `pagerduty`, `outcome` = `emitted` \| `skipped_no_prior_rows` \| `refreshed`; #12436); record through `RecordReadModelZeroRefresh` |
+| `ReadModelZeroRefresh` | `eshu_dp_read_model_zero_refresh_total` (labels: `lane` = `observability_assets` \| `pagerduty`, `outcome` = `emitted` \| `skipped_no_prior_rows` \| `refreshed` \| `superseded`; #12436); record through `RecordReadModelZeroRefresh` |
 | `KubernetesTopologyWrites` | `eshu_dp_kubernetes_topology_writes_total` (labels: `write_kind` = `node` \| `edge`, `graph_label`; #12231) |
 | `KubernetesTopologyRefsSkipped` | `eshu_dp_kubernetes_topology_refs_skipped_total` (labels: `skip_reason`; #12231) |
 | `CloudflareMatchedOrigins` | `eshu_dp_cloudflare_matched_origins_total` (labels: `provider`, `resolution_mode` = `hostname_exact` \| `ip_unique`; #12303) |

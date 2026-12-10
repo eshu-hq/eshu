@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -26,9 +27,9 @@ type probingAssetsProjector struct {
 	probes   []string
 }
 
-func (p *probingAssetsProjector) ScopeHasRows(_ context.Context, scopeID string) (bool, error) {
+func (p *probingAssetsProjector) ProbeScope(_ context.Context, scopeID, _ string) (obsassets.ScopeProbe, error) {
 	p.probes = append(p.probes, scopeID)
-	return p.has, p.probeErr
+	return obsassets.ScopeProbe{HasRows: p.has}, p.probeErr
 }
 
 // countingObsFactLoader counts fact loads and returns a fixed fact set.
@@ -116,9 +117,9 @@ func TestObservabilityZeroRefreshNoPriorRowsSkips(t *testing.T) {
 	}
 }
 
-// TestObservabilityZeroRefreshPriorRowsRefreshes is H2: with prior rows the
-// handler runs the normal path, so the read model gets a complete empty
-// write and the topology writer retracts with complete=true and zero rows.
+// TestObservabilityZeroRefreshPriorRowsRefreshes is H2: with prior rows on
+// the active generation the topology writer retracts with complete=true and
+// zero rows, and the read model then gets a complete empty write.
 func TestObservabilityZeroRefreshPriorRowsRefreshes(t *testing.T) {
 	t.Parallel()
 

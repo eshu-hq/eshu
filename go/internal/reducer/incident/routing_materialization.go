@@ -11,6 +11,7 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/eshu-hq/eshu/go/internal/clock"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
@@ -47,11 +48,11 @@ type IncidentRoutingEvidenceWriter interface {
 // IncidentReadModelProjector projects one scope generation's PagerDuty
 // incident_routing.* and incident.* facts into pagerduty_entities_current and
 // incidents_current (#12235) and answers the #12436 zero-refresh probe (does
-// the scope own any row in either table?). *incidentreadmodel.Projector
-// implements it.
+// the scope own any row in either table, and is the generation still
+// active?). *incidentreadmodel.Projector implements it.
 type IncidentReadModelProjector interface {
 	Project(ctx context.Context, req incidentreadmodel.Request) (incidentreadmodel.Result, error)
-	ScopeHasRows(ctx context.Context, scopeID string) (bool, error)
+	ProbeScope(ctx context.Context, scopeID, generationID string) (incidentreadmodel.ScopeProbe, error)
 }
 
 // IncidentRoutingMaterializationHandler reduces one PagerDuty incident-routing
@@ -62,6 +63,17 @@ type IncidentRoutingMaterializationHandler struct {
 	ReadModelProjector   IncidentReadModelProjector
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
 	Instruments          *telemetry.Instruments
+	// Clock times the graph phase for the completion log. Nil falls back
+	// to clock.System() so replay and tests can inject a deterministic
+	// clock.
+	Clock clock.Clock
+}
+
+func (h IncidentRoutingMaterializationHandler) now() time.Time {
+	if h.Clock != nil {
+		return h.Clock.Now()
+	}
+	return clock.System().Now()
 }
 
 // Handle executes one incident-routing materialization intent.
@@ -100,72 +112,25 @@ func (h IncidentRoutingMaterializationHandler) Handle(
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("decode incident routing evidence: %w", err)
 	}
-	if h.ReadModelProjector != nil {
-		rmResult, err := h.ReadModelProjector.Project(ctx, incidentreadmodel.Request{
-			ScopeID:      intent.ScopeID,
-			GenerationID: intent.GenerationID,
-			// A delta generation reads only changed files, so an entity
-			// missing from it is not evidence the entity is gone: upsert
-			// what is present and never prune the rest.
-			ReconcileComplete: !incidentDeltaGeneration(raw.Facts),
-			Envelopes:         raw.Facts,
-		})
-		if err != nil {
-			return reducercontract.Result{}, fmt.Errorf("project incident read models: %w", err)
-		}
-		// The projector decodes the same envelopes
-		// buildIncidentRoutingEvidenceInputs already decoded, so one
-		// malformed fact can arrive twice; count it once.
-		quarantined = factdecode.DedupeQuarantined(quarantined, rmResult.Quarantined)
-	}
-
 	extractStart := time.Now()
 	rows, tally := extractIncidentRoutingRowsForInputs(inputs)
 	extractDuration := time.Since(extractStart)
 
-	skipRetract, err := h.shouldSkipRetract(ctx, intent)
+	zeroRefresh := h.isZeroRefresh(intent)
+	graph, projectionQuarantined, superseded, err := h.projectReadModelAndGraph(ctx, intent, raw.Facts, inputs, rows, zeroRefresh)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
-	var retractDuration time.Duration
-	if !skipRetract {
-		retractStart := time.Now()
-		if err := h.Writer.RetractIncidentRoutingEvidence(
-			ctx,
-			[]string{intent.ScopeID},
-			intent.GenerationID,
-			incidentRoutingEvidenceSource,
-		); err != nil {
-			return reducercontract.Result{}, fmt.Errorf("retract incident routing graph evidence: %w", err)
+	if superseded {
+		if zeroRefresh {
+			h.recordZeroRefresh(ctx, intent, telemetry.ReadModelZeroRefreshOutcomeSuperseded, true)
 		}
-		retractDuration = time.Since(retractStart)
+		return h.supersededResult(intent, "incident routing: generation superseded before the read-model write"), nil
 	}
-
-	var writeDuration time.Duration
-	if len(rows) > 0 {
-		writeStart := time.Now()
-		if err := h.Writer.WriteIncidentRoutingEvidence(
-			ctx,
-			rows,
-			intent.ScopeID,
-			intent.GenerationID,
-			incidentRoutingEvidenceSource,
-		); err != nil {
-			return reducercontract.Result{}, fmt.Errorf("write incident routing graph evidence: %w", err)
-		}
-		writeDuration = time.Since(writeStart)
-	}
-
-	// #12236: materialize the PagerDuty topology (services, escalation
-	// policies, schedules, incidents, and their exact bridges) when the
-	// wired writer supports it. The batch is independent of the routing
-	// evidence rows above and idempotent under retry.
-	if topologyWriter, ok := h.Writer.(PagerDutyTopologyWriter); ok {
-		topologyQuarantined, err := projectPagerDutyTopology(ctx, topologyWriter, intent.ScopeID, intent.GenerationID, inputs, raw.Facts)
-		if err != nil {
-			return reducercontract.Result{}, err
-		}
-		quarantined = factdecode.DedupeQuarantined(quarantined, topologyQuarantined)
+	quarantined = factdecode.DedupeQuarantined(quarantined, projectionQuarantined)
+	if zeroRefresh {
+		// Both the graph retract and the read-model prune landed.
+		h.recordZeroRefresh(ctx, intent, telemetry.ReadModelZeroRefreshOutcomeRefreshed, true)
 	}
 
 	h.recordEvidenceCounter(ctx, rows, tally)
@@ -183,11 +148,11 @@ func (h IncidentRoutingMaterializationHandler) Handle(
 		"input_invalid_facts", inputInvalidCount,
 		"materialized", tally.materialized,
 		"skipped", tally.skipped,
-		"skip_retract", skipRetract,
+		"skip_retract", graph.skipRetract,
 		"load_duration_s", loadDuration.Seconds(),
 		"extract_duration_s", extractDuration.Seconds(),
-		"retract_duration_s", retractDuration.Seconds(),
-		"write_duration_s", writeDuration.Seconds(),
+		"retract_duration_s", graph.retractDuration.Seconds(),
+		"write_duration_s", graph.writeDuration.Seconds(),
 		"total_duration_s", time.Since(totalStart).Seconds(),
 	)
 
@@ -267,6 +232,70 @@ func (h IncidentRoutingMaterializationHandler) recordEvidenceCounter(
 			telemetry.AttrKind(key.kind),
 		))
 	}
+}
+
+// routingGraphStats reports the graph phase of one intent for the
+// completion log.
+type routingGraphStats struct {
+	skipRetract     bool
+	retractDuration time.Duration
+	writeDuration   time.Duration
+}
+
+// materializeGraph retracts the scope's routing graph evidence (unless this
+// is the scope's first generation), writes the generation's routing rows,
+// and materializes the #12236 PagerDuty topology when the wired writer
+// supports it. Every step is idempotent under retry.
+func (h IncidentRoutingMaterializationHandler) materializeGraph(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	rawFacts []facts.Envelope,
+	inputs []IncidentRoutingEvidenceInput,
+	rows []map[string]any,
+) (routingGraphStats, []factdecode.QuarantinedFact, error) {
+	var stats routingGraphStats
+	skipRetract, err := h.shouldSkipRetract(ctx, intent)
+	if err != nil {
+		return stats, nil, err
+	}
+	stats.skipRetract = skipRetract
+	if !skipRetract {
+		retractStart := h.now()
+		if err := h.Writer.RetractIncidentRoutingEvidence(
+			ctx,
+			[]string{intent.ScopeID},
+			intent.GenerationID,
+			incidentRoutingEvidenceSource,
+		); err != nil {
+			return stats, nil, fmt.Errorf("retract incident routing graph evidence: %w", err)
+		}
+		stats.retractDuration = h.now().Sub(retractStart)
+	}
+	if len(rows) > 0 {
+		writeStart := h.now()
+		if err := h.Writer.WriteIncidentRoutingEvidence(
+			ctx,
+			rows,
+			intent.ScopeID,
+			intent.GenerationID,
+			incidentRoutingEvidenceSource,
+		); err != nil {
+			return stats, nil, fmt.Errorf("write incident routing graph evidence: %w", err)
+		}
+		stats.writeDuration = h.now().Sub(writeStart)
+	}
+	// #12236: materialize the PagerDuty topology (services, escalation
+	// policies, schedules, incidents, and their exact bridges) when the
+	// wired writer supports it. The batch is independent of the routing
+	// evidence rows above and idempotent under retry.
+	if topologyWriter, ok := h.Writer.(PagerDutyTopologyWriter); ok {
+		quarantined, err := projectPagerDutyTopology(ctx, topologyWriter, intent.ScopeID, intent.GenerationID, inputs, rawFacts)
+		if err != nil {
+			return stats, nil, err
+		}
+		return stats, quarantined, nil
+	}
+	return stats, nil, nil
 }
 
 func (h IncidentRoutingMaterializationHandler) shouldSkipRetract(

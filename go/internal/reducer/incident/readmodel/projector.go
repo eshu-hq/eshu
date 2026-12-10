@@ -25,9 +25,10 @@ import (
 // incidents. *pgpd.Store implements it.
 type Writer interface {
 	ReplaceScopeGeneration(ctx context.Context, write pgpd.GenerationWrite) (pgpd.WriteResult, error)
-	// ScopeHasRows reports whether the scope owns any pagerduty_entities_current or incidents_current row; the
-	// #12436 zero-refresh gate probes it before loading facts.
-	ScopeHasRows(ctx context.Context, scopeID string) (bool, error)
+	// ProbeScope answers the #12436 zero-refresh probe for one scope
+	// generation: whether the scope owns any pagerduty_entities_current or incidents_current row, and whether a different
+	// generation is active.
+	ProbeScope(ctx context.Context, scopeID, generationID string) (pgpd.ScopeProbe, error)
 }
 
 // Request describes one scope generation to project into
@@ -91,18 +92,24 @@ type alertBundle struct {
 	alerts      []pgpd.TriggeringAlertSummary
 }
 
-// ScopeHasRows reports whether the scope owns any pagerduty_entities_current or incidents_current row. The
-// reducer's #12436 zero-refresh gate calls it under the scope's conflict
-// lease to decide between a no-op ack and a complete-generation prune.
-func (p *Projector) ScopeHasRows(ctx context.Context, scopeID string) (bool, error) {
+// ScopeProbe is the #12436 zero-refresh probe answer; see
+// [pgpd.ScopeProbe].
+type ScopeProbe = pgpd.ScopeProbe
+
+// ProbeScope answers the #12436 zero-refresh probe for one scope generation.
+// The reducer's zero-refresh path calls it under the scope's conflict lease:
+// a superseded generation is acked without touching the graph or the read
+// model, a scope with no prior rows is acked as a no-op, and only a scope
+// with prior rows on its active generation is pruned.
+func (p *Projector) ProbeScope(ctx context.Context, scopeID, generationID string) (ScopeProbe, error) {
 	if p == nil || p.Writer == nil {
-		return false, fmt.Errorf("incident read model projector writer is required")
+		return ScopeProbe{}, fmt.Errorf("incident read model projector writer is required")
 	}
-	has, err := p.Writer.ScopeHasRows(ctx, scopeID)
+	probe, err := p.Writer.ProbeScope(ctx, scopeID, generationID)
 	if err != nil {
-		return false, fmt.Errorf("probe incident read model rows: %w", err)
+		return ScopeProbe{}, fmt.Errorf("probe incident read model rows: %w", err)
 	}
-	return has, nil
+	return probe, nil
 }
 
 // Project decodes the generation's PagerDuty and incident facts, quarantines

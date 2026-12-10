@@ -85,6 +85,9 @@ func TestBuildIncidentRoutingZeroRefreshReducerIntentSuppressed(t *testing.T) {
 		{name: "incident.record present", scope: routingZeroRefreshScope(scope.CollectorPagerDuty), generation: routingZeroRefreshGeneration(), facts: []facts.Envelope{incidentEnvelope("i-1", factsincident.IncidentRecordFactKind, "pagerduty", "pagerduty")}},
 		{name: "incident.alert present", scope: routingZeroRefreshScope(scope.CollectorPagerDuty), generation: routingZeroRefreshGeneration(), facts: []facts.Envelope{incidentEnvelope("a-1", factsincident.IncidentAlertFactKind, "pagerduty", "pagerduty")}},
 		{name: "applied pagerduty resource present", scope: routingZeroRefreshScope(scope.CollectorTerraformState), generation: routingZeroRefreshGeneration(), facts: []facts.Envelope{incidentEnvelope("r-1", factsincident.IncidentRoutingAppliedPagerDutyResourceFactKind, "terraform_state", "terraform_state")}},
+		{name: "change.record only (pagerduty)", scope: routingZeroRefreshScope(scope.CollectorPagerDuty), generation: routingZeroRefreshGeneration(), facts: []facts.Envelope{incidentEnvelope("c-1", factsincident.ChangeRecordFactKind, "pagerduty", "pagerduty")}},
+		{name: "incident.lifecycle_event only (pagerduty)", scope: routingZeroRefreshScope(scope.CollectorPagerDuty), generation: routingZeroRefreshGeneration(), facts: []facts.Envelope{incidentEnvelope("l-1", factsincident.IncidentLifecycleEventFactKind, "pagerduty", "pagerduty")}},
+		{name: "change.record only (terraform_state)", scope: routingZeroRefreshScope(scope.CollectorTerraformState), generation: routingZeroRefreshGeneration(), facts: []facts.Envelope{incidentEnvelope("c-2", factsincident.ChangeRecordFactKind, "terraform_state", "terraform_state")}},
 		{name: "coverage warning present", scope: routingZeroRefreshScope(scope.CollectorPagerDuty), generation: routingZeroRefreshGeneration(), facts: []facts.Envelope{incidentEnvelope("w-1", factsincident.IncidentRoutingCoverageWarningFactKind, "pagerduty", "pagerduty")}},
 		{name: "git collector", scope: routingZeroRefreshScope(scope.CollectorGit), generation: routingZeroRefreshGeneration()},
 		{name: "aws collector", scope: routingZeroRefreshScope(scope.CollectorAWS), generation: routingZeroRefreshGeneration()},
@@ -123,6 +126,27 @@ func TestIncidentRoutingCandidateKindsCoverReadModelBindings(t *testing.T) {
 	for _, kind := range bindings {
 		if !slices.Contains(candidates, kind) {
 			t.Fatalf("read-model kind %q is not an incident-routing candidate kind", kind)
+		}
+	}
+}
+
+// TestIncidentRoutingZeroRefreshBlockersCoverPagerDutyProducer proves every
+// fact kind the PagerDuty collector produces blocks the zero-refresh intent,
+// so a partial PagerDuty generation that emitted only read-only kinds
+// (change.record, incident.lifecycle_event) never prunes the read models.
+func TestIncidentRoutingZeroRefreshBlockersCoverPagerDutyProducer(t *testing.T) {
+	t.Parallel()
+	blockers := incidentRoutingZeroRefreshBlockerKinds()
+	var producerKinds []string
+	for _, producer := range factsincident.IncidentContextFamilyDeclaration.Producers {
+		producerKinds = append(producerKinds, producer.Kinds...)
+	}
+	if len(producerKinds) == 0 {
+		t.Fatal("incident_context family declares no producer kinds")
+	}
+	for _, kind := range slices.Concat(producerKinds, factsincident.IncidentContextFactKinds(), incidentRoutingCandidateKinds()) {
+		if !slices.Contains(blockers, kind) {
+			t.Fatalf("zero-refresh blocker set misses %q", kind)
 		}
 	}
 }

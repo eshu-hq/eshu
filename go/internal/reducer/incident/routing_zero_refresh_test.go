@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	incidentreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/incident/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -27,9 +28,9 @@ type probingReadModelProjector struct {
 	probes   []string
 }
 
-func (p *probingReadModelProjector) ScopeHasRows(_ context.Context, scopeID string) (bool, error) {
+func (p *probingReadModelProjector) ProbeScope(_ context.Context, scopeID, _ string) (incidentreadmodel.ScopeProbe, error) {
 	p.probes = append(p.probes, scopeID)
-	return p.has, p.probeErr
+	return incidentreadmodel.ScopeProbe{HasRows: p.has}, p.probeErr
 }
 
 // countingRoutingLoader counts raw-evidence loads.
@@ -118,9 +119,9 @@ func TestIncidentRoutingZeroRefreshNoPriorRowsSkips(t *testing.T) {
 	}
 }
 
-// TestIncidentRoutingZeroRefreshPriorRowsRefreshes is H5 (probe true): the
-// normal path runs, so the read models get a complete empty write, routing
-// evidence is retracted, and topology is written complete with zero rows.
+// TestIncidentRoutingZeroRefreshPriorRowsRefreshes is H5 (probe true):
+// routing evidence is retracted and topology is written complete with zero
+// rows, and then the read models get a complete empty write.
 func TestIncidentRoutingZeroRefreshPriorRowsRefreshes(t *testing.T) {
 	t.Parallel()
 

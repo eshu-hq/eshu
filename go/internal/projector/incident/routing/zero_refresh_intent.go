@@ -4,9 +4,11 @@
 package routing
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -25,17 +27,33 @@ var incidentRoutingZeroRefreshCollectors = []scope.CollectorKind{
 	scope.CollectorTerraformState,
 }
 
+// incidentRoutingZeroRefreshBlockerKinds is every fact kind whose presence
+// suppresses the zero-refresh intent: the incident-routing candidate kinds
+// BuildReducerIntent triggers on plus every incident-context kind the
+// PagerDuty collector produces, including the read-only change.record and
+// incident.lifecycle_event. A generation carrying any of them is not an
+// empty observation, so a partial PagerDuty generation that emitted only
+// read-only kinds never prunes pagerduty_entities_current or
+// incidents_current. TestIncidentRoutingZeroRefreshBlockersCoverPagerDutyProducer
+// pins the coverage against the family's producer declaration.
+func incidentRoutingZeroRefreshBlockerKinds() []string {
+	kinds := slices.Concat(incidentRoutingCandidateKinds(), factsincident.IncidentContextFactKinds())
+	slices.Sort(kinds)
+	return slices.Compact(kinds)
+}
+
 // BuildIncidentRoutingZeroRefreshReducerIntent enqueues one zero-refresh
 // intent on the incident_routing_materialization lane (#12436) when a
 // complete, non-first generation of an eligible collector carries none of
-// the incident-routing candidate kinds BuildReducerIntent triggers on.
+// the zero-refresh blocker kinds: the incident-routing candidate kinds
+// BuildReducerIntent triggers on plus every PagerDuty incident-context kind.
 //
 // The intent reuses the fact-triggered intent's Domain and EntityKey with an
 // empty FactID, so both share one reducer work_item_id; the caller emits it
 // only when BuildReducerIntent returned false. The reducer handler probes
 // pagerduty_entities_current and incidents_current under the scope's
-// conflict lease and runs the normal complete-generation path, which
-// retracts the read models and graph evidence, only when prior rows exist.
+// conflict lease and, only when prior rows exist and the generation is still
+// active, retracts the graph evidence first and then prunes the read models.
 func BuildIncidentRoutingZeroRefreshReducerIntent(
 	scopeValue scope.IngestionScope,
 	generation scope.ScopeGeneration,
@@ -44,7 +62,7 @@ func BuildIncidentRoutingZeroRefreshReducerIntent(
 	if !projectorintent.ZeroRefreshEligible(scopeValue, generation, lookup, incidentRoutingZeroRefreshCollectors...) {
 		return projectorintent.ReducerIntent{}, false
 	}
-	if _, ok := lookup.FirstAcrossKinds(func(facts.Envelope) bool { return true }, incidentRoutingCandidateKinds()...); ok {
+	if _, ok := lookup.FirstAcrossKinds(func(facts.Envelope) bool { return true }, incidentRoutingZeroRefreshBlockerKinds()...); ok {
 		return projectorintent.ReducerIntent{}, false
 	}
 	sourceSystem := strings.TrimSpace(scopeValue.SourceSystem)

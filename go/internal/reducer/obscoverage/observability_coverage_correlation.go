@@ -115,11 +115,11 @@ type ObservabilityCoverageCorrelationWriter interface {
 
 // ObservabilityAssetsProjector projects one scope generation's observability.*
 // facts into observability_assets_current (#12235) and answers the #12436
-// zero-refresh probe (does the scope own any row?). *obsassets.Projector
-// implements it.
+// zero-refresh probe (does the scope own any row, and is the generation
+// still active?). *obsassets.Projector implements it.
 type ObservabilityAssetsProjector interface {
 	Project(ctx context.Context, req obsassets.Request) (obsassets.Result, error)
-	ScopeHasRows(ctx context.Context, scopeID string) (bool, error)
+	ProbeScope(ctx context.Context, scopeID, generationID string) (obsassets.ScopeProbe, error)
 }
 
 // ObservabilityCoverageCorrelationHandler correlates which monitored
@@ -178,31 +178,18 @@ func (h ObservabilityCoverageCorrelationHandler) Handle(ctx context.Context, int
 		// the durable queue triages it correctly.
 		return reducercontract.Result{}, err
 	}
-	if h.AssetsProjector != nil {
-		assetResult, err := h.AssetsProjector.Project(ctx, obsassets.Request{
-			ScopeID:      intent.ScopeID,
-			GenerationID: intent.GenerationID,
-			// A delta generation reads only changed files, so an asset
-			// missing from it is not evidence the asset is gone: upsert
-			// what is present and never prune the rest.
-			ReconcileComplete: !observabilityDeltaGeneration(envelopes),
-			Envelopes:         envelopes,
-		})
-		if err != nil {
-			return reducercontract.Result{}, fmt.Errorf("project observability assets read model: %w", err)
-		}
-		// The projector decodes the same envelopes the decision builders
-		// already decoded, so one malformed fact can arrive twice; count
-		// it once.
-		quarantined = factdecode.DedupeQuarantined(quarantined, assetResult.Quarantined)
+	zeroRefresh := h.isZeroRefresh(intent)
+	projectionQuarantined, superseded, err := h.projectReadModelAndGraph(ctx, intent, envelopes, zeroRefresh)
+	if err != nil {
+		return reducercontract.Result{}, err
 	}
-	if h.TopologyWriter != nil {
-		_, _, topologyQuarantined, err := projectObservabilityTopology(ctx, h.TopologyWriter, intent.ScopeID, intent.GenerationID, envelopes)
-		if err != nil {
-			return reducercontract.Result{}, err
+	if superseded {
+		if zeroRefresh {
+			h.recordZeroRefresh(ctx, intent, telemetry.ReadModelZeroRefreshOutcomeSuperseded, true)
 		}
-		quarantined = factdecode.DedupeQuarantined(quarantined, topologyQuarantined)
+		return h.supersededResult(intent, "observability coverage: generation superseded before the read-model write"), nil
 	}
+	quarantined = factdecode.DedupeQuarantined(quarantined, projectionQuarantined)
 	// Per-fact isolation: a malformed aws_resource/aws_relationship fact (a
 	// missing required identity field) is quarantined as a visible input_invalid
 	// dead-letter — counter + structured error log — while coverage still
@@ -221,6 +208,10 @@ func (h ObservabilityCoverageCorrelationHandler) Handle(ctx context.Context, int
 		return reducercontract.Result{}, fmt.Errorf("write observability coverage correlations: %w", err)
 	}
 	h.emitCounters(ctx, decisions)
+	if zeroRefresh {
+		// Both the graph retract and the read-model prune landed.
+		h.recordZeroRefresh(ctx, intent, telemetry.ReadModelZeroRefreshOutcomeRefreshed, true)
+	}
 
 	return reducercontract.Result{
 		IntentID:        intent.IntentID,

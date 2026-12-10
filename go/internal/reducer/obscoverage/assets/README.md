@@ -18,7 +18,7 @@ the parent `internal/reducer/obscoverage` package.
 
 ## Exported surface
 
-- `Projector`, `NewProjector`, `Projector.Project`, `Projector.ScopeHasRows`
+- `Projector`, `NewProjector`, `Projector.Project`, `Projector.ProbeScope`, `ScopeProbe`
   (zero-refresh probe passthrough, #12436)
 - `Writer`, `Request`, `Result`
 - `ObservabilityAssetsProjectBinding` — `contract.Bind` registry binding
@@ -63,9 +63,10 @@ caller recording via `factdecode.RecordQuarantinedFacts`.
 - Empty generations prune (#12436). The projector emits a zero-refresh
   intent for a complete, non-first generation of an eligible collector that
   carries zero `observability.*` facts. The handler probes
-  `Projector.ScopeHasRows` first. With no prior rows it acks without calling
-  `Project`; with prior rows it calls `Project` with no envelopes and
-  `ReconcileComplete=true`, which prunes every row. A generation holding
+  `Projector.ProbeScope` first. A superseded generation acks without any
+  write; with no prior rows it acks without calling `Project`; with prior
+  rows it retracts the graph topology and then calls `Project` with no
+  envelopes and `ReconcileComplete=true`, which prunes every row. A generation holding
   only `observability.source_instance` emits no intent (#12235 ruling).
 
 ## Related docs

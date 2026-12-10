@@ -330,7 +330,7 @@ func TestAssetKeyIsInjectiveAcrossInstanceAndUID(t *testing.T) {
 	}
 }
 
-// ScopeHasRows satisfies the Writer probe; these tests never call it.
-func (*recordingWriter) ScopeHasRows(context.Context, string) (bool, error) {
-	return false, nil
+// ProbeScope satisfies the Writer probe; these tests never call it.
+func (*recordingWriter) ProbeScope(context.Context, string, string) (ScopeProbe, error) {
+	return ScopeProbe{}, nil
 }

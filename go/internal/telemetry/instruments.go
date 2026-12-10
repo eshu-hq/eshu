@@ -2436,7 +2436,7 @@ type Instruments struct {
 	IncidentsCurrentRows metric.Int64Counter
 	// ReadModelZeroRefresh counts #12436 zero-refresh decisions for the
 	// observability_assets and pagerduty read-model lanes by bounded lane and
-	// outcome (emitted, skipped_no_prior_rows, refreshed). Prune volume stays
+	// outcome (emitted, skipped_no_prior_rows, refreshed, superseded). Prune volume stays
 	// on the lanes' *_rows_total{outcome="pruned"} counters.
 	ReadModelZeroRefresh metric.Int64Counter
 	// DNSRecordMaterializationRecords counts multi-cloud DNS record materialization
@@ -7015,7 +7015,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.ReadModelZeroRefresh, err = meter.Int64Counter(
 		"eshu_dp_read_model_zero_refresh_total",
-		metric.WithDescription("Total read-model zero-refresh decisions by lane (observability_assets, pagerduty) and outcome (emitted, skipped_no_prior_rows, refreshed)"),
+		metric.WithDescription("Total read-model zero-refresh decisions by lane (observability_assets, pagerduty) and outcome (emitted, skipped_no_prior_rows, refreshed, superseded)"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register ReadModelZeroRefresh counter: %w", err)
@@ -11458,9 +11458,12 @@ const (
 	// found no prior read-model rows, so the intent acked as a no-op.
 	ReadModelZeroRefreshOutcomeSkippedNoPriorRows = "skipped_no_prior_rows"
 	// ReadModelZeroRefreshOutcomeRefreshed means the reducer probe found prior
-	// rows and ran the complete-generation path, pruning read models and graph
-	// topology.
+	// rows and both the graph retract and the read-model prune succeeded. It
+	// is recorded only after both writes land, never on error.
 	ReadModelZeroRefreshOutcomeRefreshed = "refreshed"
+	// ReadModelZeroRefreshOutcomeSuperseded means a newer generation was
+	// active, so the intent acked superseded without a read-model prune.
+	ReadModelZeroRefreshOutcomeSuperseded = "superseded"
 )
 
 // RecordReadModelZeroRefresh adds one to ReadModelZeroRefresh for a bounded

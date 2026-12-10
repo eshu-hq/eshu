@@ -10,6 +10,7 @@
 // dropping valid assets, extracts allowlisted structural metadata (never raw
 // log bodies, trace spans, credentials, or webhook secrets), and delegates
 // transactional batched upsert, tombstone delete, and complete-generation
-// stale-row pruning to [observabilityassets.Store]. [Projector.ScopeHasRows]
-// passes the #12436 zero-refresh probe through to the store.
+// stale-row pruning to [observabilityassets.Store]. [Projector.ProbeScope]
+// passes the #12436 zero-refresh probe (prior rows and superseded
+// generation) through to the store.
 package assets

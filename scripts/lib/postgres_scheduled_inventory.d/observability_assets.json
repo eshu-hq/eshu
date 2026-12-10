@@ -19,7 +19,7 @@
     "group": "observability_assets",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets",
     "tests": [
-      "TestObservabilityAssetsScopeHasRowsPlanLive",
+      "TestObservabilityAssetsProbeScopePlanLive",
       "TestObservabilityAssetsStoreLiveZeroRefreshConcurrent",
       "TestObservabilityAssetsStoreLiveZeroRefreshPrunes",
       "TestObservabilityAssetsStoreLiveZeroRefreshSupersededAndPartial"
