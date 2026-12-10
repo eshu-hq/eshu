@@ -268,6 +268,9 @@ func TestExtractTopologyRunbookEncodedDelimitersFailClosed(t *testing.T) {
 		{"unknown gitlab shaped", "https://git.example.com/acme/platform/checkout/-/blob/main/x.md", "https://git.example.com/acme/platform/checkout"},
 		{"bare two segments", "https://git.example.com/acme/checkout", "https://git.example.com/acme/checkout"},
 		{"bare multi segment no marker", "https://gitlab.com/acme/platform/checkout", ""},
+		{"both labels github shaped", "https://github.gitlab.example.com/acme/checkout/blob/main/x.md", ""},
+		{"both labels gitlab shaped", "https://github.gitlab.example.com/acme/platform/checkout/-/blob/main/x.md", ""},
+		{"both labels bare two", "https://github.gitlab.example.com/acme/checkout", "https://github.gitlab.example.com/acme/checkout"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
