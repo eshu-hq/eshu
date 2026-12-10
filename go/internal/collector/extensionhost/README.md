@@ -381,6 +381,13 @@ commit transaction.
   `aws_carry_forward_source_changed`, and the retry re-plans.
 - `access_denied`, `permission_denied`, `not_found`, and `loader_error` never
   carry, so retraction still runs for them.
+- Carry is bounded by age (`ESHU_AWS_CARRY_FORWARD_MAX_AGE`, default 72 hours).
+  A slice whose oldest carryable row is older than the bound is not carried:
+  `resolveResult` sees no carried envelopes and no carry writer for it, the
+  claim's own envelopes stay as they are, and the claim commits, so the rows
+  retract through normal supersession. Only a slice whose rows are all within
+  the bound arms the carry verification writer.
+  `TestSourceAWSCarryForwardLeavesExpiredSliceUncarried` pins this.
 
 The decision, the kind map, and the signals are documented in
 [awscarry](awscarry/README.md); the Postgres reader and the in-transaction

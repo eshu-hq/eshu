@@ -31,7 +31,13 @@ disk on a relationship-heavy source; in the hash-join shape it runs last. The
 joins check the per-kind field and the region exactly in both shapes. The live proof `TestAWSCarryForwardReaderPlanLive` in
 `storage/postgres` explains the shipped statement over a relationship-heavy
 seeded source and fails on a sequential scan of either table or a plan that
-spills to disk.
+spills to disk. It runs the statement twice, once as the planner chooses and
+once with `SET LOCAL enable_hashjoin = off`, so the nested-loop shape that used
+to spill is tested on every run.
+
+The reader does not apply the carry age bound. It returns every matching row,
+and `awscarry.Carrier` decides expiry after the read, so a slice whose rows
+are gone is reported as `no_source_rows` and an expired one as `expired`.
 
 ## In-transaction check
 
@@ -43,6 +49,14 @@ already locked:
 | --- | --- | --- |
 | Re-read the source with `FOR SHARE OF generation` | `verifySourceQuery` CTE | The CTE returns a different id or none |
 | Merge the markers into the new generation's `payload.aws_carry_forward` | `UPDATE scope_generations` | 0 rows affected, so the writer returns `*awscarry.SourceChangedError` |
+
+`TestAWSCarryForwardVerifyWaitsOnUncommittedSourceChangeLive` and
+`TestAWSCarryForwardVerifyHoldsSourceRowAgainstUpdatesLive` prove the
+`FOR SHARE` with two connections, polling `pg_locks`: an uncommitted status
+change on the source row blocks the verify and, once committed, leaves it
+affecting 0 rows; and an open verify makes a second connection's `UPDATE` of
+the source row fail with SQLSTATE `55P03` under `lock_timeout`. Removing
+`FOR SHARE` fails both.
 
 The error is retryable. The committer rolls back the generation row and all
 of its facts, and `ClaimedService` retries the claim, which re-plans against

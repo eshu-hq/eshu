@@ -89,7 +89,13 @@ For the `aws` kind only, `awsCarryForward` wires AWS transient carry-forward
 (#12471): an `awscarry.Carrier` over `carry.NewStore(database)`, the same
 database the ingestion committer uses, with this worker's instruments, logger,
 and tracer, passed as `extensionhost.Config.AWSCarryForward`. A blank manifest
-id refuses startup. `TestAWSCarryForwardIsWiredOnlyForAWS` pins the per-kind
+id refuses startup. The carrier's age bound comes from
+`ESHU_AWS_CARRY_FORWARD_MAX_AGE`, a Go duration from `1h` to `720h` inclusive,
+default `72h`. The worker reads it for the `aws` kind only, so an invalid
+value is ignored by every other kind. A value outside the range, zero, a
+negative value, or one that does not parse fails startup with an error naming
+the variable: no value disables the bound. `awsCarryMaxAge` in
+`aws_carry_config.go` holds the parse, and `aws_carry_config_test.go` pins it. `TestAWSCarryForwardIsWiredOnlyForAWS` pins the per-kind
 wiring; the behavior is documented in
 `go/internal/collector/extensionhost/awscarry/README.md`.
 

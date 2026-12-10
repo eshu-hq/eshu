@@ -98,6 +98,43 @@ generation payload records each carried slice under `aws_carry_forward`, and
 `access_denied`, `permission_denied`, `not_found`, and `loader_error` are
 answers, not transient failures, and still retract.
 
+Budget exhaustion is carried too. A service the claim budget skipped is a
+`network_timeout` with `error_code` `ClaimBudgetExhausted`, and it carries
+like a throttled one; the carry never looks at the error code.
+
+Carry is bounded by age. A slice expires when the host clock minus the oldest
+`observed_at` among its carryable rows is more than
+`ESHU_AWS_CARRY_FORWARD_MAX_AGE`; exactly the bound still carries. The
+default is `72h`, the valid range is `1h` to `720h`, and a value outside it
+fails startup of the AWS component-extension worker with an error naming the
+variable. There is no value that turns the bound off. Carried rows keep their
+original `observed_at`, so a service that stays down is bounded by its last
+successful read, not by its latest claim.
+
+An expired slice carries nothing. Its rows retract through the normal
+supersession path, the same as `access_denied`; its `aws_warning` stays, the
+claim commits, and no marker is written for it. The next failed claim finds
+no rows for the service and reports `no_source_rows`. A later successful read
+restores the service.
+
+Alert on:
+
+- any increase of `eshu_dp_aws_carry_forward_slices_total{outcome="expired"}`:
+  a service lost its facts because it kept failing past the bound. The
+  `aws carry-forward slice decided` log line names the service, region,
+  `error_class`, `error_code`, `carried_age_seconds`, and `max_age_seconds`.
+- `eshu_dp_aws_carry_forward_age_seconds{outcome="carried"}` observations
+  above two of your scan intervals: the service has failed more than one scan
+  in a row and is on its way to expiry.
+
+Known limit: expiry retracts rows through supersession, and the successor
+guard refuses a generation that holds less than half of the previous
+generation's collector rows. If expired slices held more than half of the
+previous generation's rows, the guard refuses the new generation, the previous
+one stays active, and nothing newer lands until the service answers or you
+raise `ESHU_AWS_CARRY_FORWARD_MAX_AGE`. The refusal shows up as a refused
+commit with `destructive_successor_refused`.
+
 Known gaps:
 
 - SSM host inventory and Trusted Advisor rows are not carried. A throttled

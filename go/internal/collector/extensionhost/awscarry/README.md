@@ -127,12 +127,53 @@ because carrying nothing would retract the failed service.
 
 The source is the scope's newest pending or active generation other than the
 claim's own. A carried row from a generation that itself carried is carried
-again, so a service that stays throttled keeps its facts across several
-generations, and `observed_at` shows how old they are. The verification
+again, so a service that stays throttled keeps its facts until the age bound
+below expires it, and `observed_at` shows how old they are. The verification
 writer re-checks the source inside the commit transaction, under the scope
 row lock. If the source moved, it returns `*SourceChangedError`, which is
 retryable, and the whole generation rolls back. It also records one marker
 per slice under `aws_carry_forward` in the new generation's payload.
+
+## Age bound
+
+Carry is bounded by age, not by generation count. `CarrierConfig.MaxAge` is
+72 hours by default (`DefaultMaxAge`) and the host accepts 1 hour through 720
+hours (`MinMaxAge`, `MaxMaxAge`); `NewCarrier` rejects a non-positive value,
+so the bound cannot be switched off. The check runs in `Carrier.carry` after
+the reader returns, per slice:
+
+- The age is `Now()` minus the oldest `observed_at` among the slice's
+  carryable rows: rows that are not already an own fact and that `Admit`
+  allowed.
+- Strictly more than `MaxAge` expires the slice. Exactly `MaxAge` carries. A
+  zero `observed_at` expires, because its age is unknowable.
+- A slice carries all of its rows or none. One stale row expires its fresh
+  siblings.
+- Carried rows keep their original `observed_at`, so a chain of failed claims
+  ages from the first observation and cannot extend itself.
+- Every carried class is bounded, `throttled` and `network_timeout` alike.
+  The provider error code (`ThrottlingException`, `ClaimBudgetExhausted`) is
+  logged and never decides anything.
+- An expired slice adds no facts and no marker, and arms no verification
+  writer. Its rows retract through the normal supersession path, exactly as
+  an `access_denied` slice does. Its `aws_warning` stays, the claim commits,
+  and `TrustedDeletion` is never set.
+- The reader SQL is unchanged. It still returns the rows, so the next failed
+  claim after an expiry sees a generation with no rows for the slice and
+  reports `no_source_rows`, not `expired`.
+
+`expiry_test.go` pins the boundary, the zero time, the mixed-slice case,
+both collector goldens, and the telemetry.
+`TestAWSCarryForwardExpiresSliceAfterBoundLive` chains real commits and
+expires at +90 hours.
+
+Known limit: expiry retracts the slice's rows through supersession, and the
+#7926 successor guard counts the successor's rows against the prior
+generation's collector rows. If expired slices held more than half of the
+prior generation's collector rows, the successor holds fewer than half and
+the guard refuses it: the prior stays active, the claim reports a refused
+commit, and nothing newer lands until the service answers or the bound is
+raised. `TestAWSCarryForwardExpiredSliceCanTripSuccessorGuardLive` pins this.
 
 Carry never sets `TrustedDeletion`, and it does not change supersession or
 the reducer. The successor guard counts own and carried rows together,
@@ -142,10 +183,11 @@ because they arrive in the same stream.
 
 | Signal | What it shows |
 | --- | --- |
-| `eshu_dp_aws_carry_forward_slices_total{failure_class, outcome}` | One per decided slice: `carried`, `no_predecessor`, `no_source_rows`, `grant_denied` (every matching row lacked a live producer grant), or `source_changed`. |
-| `eshu_dp_aws_carry_forward_facts_total{failure_class, outcome}` | `carried`: rows handed to the commit for carried slices; a refused commit rolls them back. `grant_denied`: matching rows the live grants rejected. |
+| `eshu_dp_aws_carry_forward_slices_total{failure_class, outcome}` | One per decided slice: `carried`, `expired` (the slice outlived the age bound), `no_predecessor`, `no_source_rows`, `grant_denied` (every matching row lacked a live producer grant), or `source_changed`. |
+| `eshu_dp_aws_carry_forward_facts_total{failure_class, outcome}` | `carried`: rows handed to the new generation's commit; a `source_changed` on the same slice means they did not commit. `expired`: rows dropped because their slice outlived the bound. `grant_denied`: matching rows the live grants rejected. |
+| `eshu_dp_aws_carry_forward_age_seconds{failure_class, outcome}` | Histogram of the oldest carryable row's age, one observation per slice that had source rows, `outcome` `carried` or `expired`. Buckets 1h, 3h, 6h, 12h, 24h, 48h, 72h, 7d, 14d, 30d. |
 | Span `collector.aws_carry_forward` | The predecessor read and rebinding for one claim. |
-| Log `aws carry-forward slice decided` | Service, region, error class, outcome, source generation, carried count, oldest carried `observed_at`. |
+| Log `aws carry-forward slice decided` | Service, region, error class, `error_code`, outcome, source generation, carried count, oldest carried `observed_at`, and for carried and expired slices `carried_age_seconds` and `max_age_seconds`. |
 | Log `aws carry-forward source changed before commit; refusing generation for retry` | Written by the storage verifier. |
 
 ## Known limits
