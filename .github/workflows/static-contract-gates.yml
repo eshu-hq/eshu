@@ -59,7 +59,7 @@ jobs:
     timeout-minutes: 25
     runs-on: ubuntu-24.04
     defaults: {run: {shell: bash}}
-    container: ghcr.io/eshu-hq/ci-tools@sha256:5bd016995aa47cb5c292b99e2354b235fc5f5883882f14fadf31535579beda50
+    container: ghcr.io/eshu-hq/ci-tools@sha256:b5772d11246a4ac413d69d1ab0adc6b356bbc976c932fe39cf5c89a51f9bad1f
     env:
       GOTOOLCHAIN: local
       GOCACHE: /tmp/eshu-ci/go-build

@@ -16,10 +16,11 @@ package versions disappear; this is preferable to silently switching tools.
 The image records transitive package versions through `dpkg-query` at proof or
 publication time, because Ubuntu security repository dependencies can advance.
 
-The build stages `go/go.mod` and `go/go.sum` into the context so the image can
-warm its module seed (`/opt/ci-go-mod`) with `go mod download` plus install
-pinned `govulncheck` (v1.9.0) and `gosec` (v2.27.1) binaries from source. Only
-those two manifests enter the context; the provenance copies stay at
+The build stages `go/go.mod`, `go/go.sum`, and `go/apilib/go.mod` (required by
+the local `./apilib` replace directive) into the context so the image can warm
+its module seed (`/opt/ci-go-mod`) with `go mod download` plus install pinned
+`govulncheck` (v1.9.0) and `gosec` (v2.27.1) binaries from source. Only those
+three manifests enter the context; the provenance copies stay at
 `/usr/local/share/ci-tools/seed-go.{mod,sum}`. There is no `sdk/go.mod` (the
 SDK modules are `sdk/go/collector`, `sdk/go/apicontract`, and
 `sdk/go/factschema`, each with its own graph), so the seed covers the `go/`
@@ -32,6 +33,8 @@ until this image is rebuilt and repinned.
 ```bash
 stage="$(mktemp -d)"
 cp go/go.mod go/go.sum "${stage}/"
+mkdir -p "${stage}/apilib"
+cp go/apilib/go.mod "${stage}/apilib/"
 docker buildx build --platform linux/amd64 \
   --build-arg BASE_IMAGE='ghcr.io/eshu-hq/ci-mirror-ubuntu@sha256:534baea6a22c03a63003dbc8dbe78fe34bc0d7e595d9a9dc9834884ff530eb55' \
   -f scripts/ci/tools.Dockerfile -t eshu-ci-tools:candidate --load "${stage}"
