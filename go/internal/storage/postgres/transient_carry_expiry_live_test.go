@@ -124,7 +124,9 @@ func TestAWSCarryForwardExpiresSliceAfterBoundLive(t *testing.T) {
 // 2 own rows (the warning and the s3 bucket); under half the prior's rows,
 // the #7926 successor guard refuses it and gen-1 stays active. The same claim
 // inside the bound carries the 7 rows and stores. Raising
-// ESHU_AWS_CARRY_FORWARD_MAX_AGE is the supported way past the limit.
+// ESHU_AWS_CARRY_FORWARD_MAX_AGE gets past the limit only while the oldest
+// carried row is at most 720h old (the variable's ceiling); beyond that the
+// scope stays wedged until the failed service answers.
 func TestAWSCarryForwardExpiredSliceCanTripSuccessorGuardLive(t *testing.T) {
 	t.Run("expired slice over half the prior is refused", func(t *testing.T) {
 		p := openAWSCarryProof(t)

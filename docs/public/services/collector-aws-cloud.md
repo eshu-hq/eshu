@@ -132,8 +132,12 @@ guard refuses a generation that holds less than half of the previous
 generation's collector rows. If expired slices held more than half of the
 previous generation's rows, the guard refuses the new generation, the previous
 one stays active, and nothing newer lands until the service answers or you
-raise `ESHU_AWS_CARRY_FORWARD_MAX_AGE`. The refusal shows up as a refused
-commit with `destructive_successor_refused`.
+raise `ESHU_AWS_CARRY_FORWARD_MAX_AGE`. Raising the bound only helps while the
+oldest carried row is at most 720h old, the largest value the variable
+accepts. Past that, the AWS scope stays wedged until the failed service
+answers: the extension-host path has no operator setting that attests the
+deletion and bypasses the guard. The refusal shows up as a refused commit with
+`destructive_successor_refused`.
 
 Known gaps:
 

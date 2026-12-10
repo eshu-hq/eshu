@@ -173,7 +173,11 @@ generation's collector rows. If expired slices held more than half of the
 prior generation's collector rows, the successor holds fewer than half and
 the guard refuses it: the prior stays active, the claim reports a refused
 commit, and nothing newer lands until the service answers or the bound is
-raised. `TestAWSCarryForwardExpiredSliceCanTripSuccessorGuardLive` pins this.
+raised. Raising the bound only helps while the oldest carried row is at most
+`MaxMaxAge` (720h) old. Past that the scope stays wedged until the failed
+service answers: the host forwards `TrustedDeletion` only when the component
+sets it on its result, and no operator setting on the extension-host path
+does. `TestAWSCarryForwardExpiredSliceCanTripSuccessorGuardLive` pins this.
 
 Carry never sets `TrustedDeletion`, and it does not change supersession or
 the reducer. The successor guard counts own and carried rows together,
