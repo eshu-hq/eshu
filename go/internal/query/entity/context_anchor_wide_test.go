@@ -26,7 +26,7 @@ import (
 // refreshed for schema-driven label growth (#9303, #9558, #10411, #12224,
 // #12305, #12306, #12405, #12231, #12236) and #12315 anchor-rank promotion of
 // CloudResource: the plan shape is one NodeUniqueIndexSeek per label.
-const neo4jEntityContextStatementSHA256 = "4e648e6fc0a973283a8ae404e7c49907496e30b6fd257ca083bd69126ff16851"
+const neo4jEntityContextStatementSHA256 = "95ceebd7c254e517cffa6fd81910b966099df0c80b16203e0819ceaaa88367ff"
 
 var (
 	wideUIDBranch  = regexp.MustCompile(`MATCH \(e:([\w|]+) \{uid: \$entity_id\}\) WHERE e\.id = \$entity_id`)
