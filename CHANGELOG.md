@@ -100,6 +100,20 @@ recent shipped work grouped by feature area.
   exact 195 exported names (zero new exported names or signature changes) and
   `go/apilib v0.5.0`, and leaves admin/reader grant manifests unchanged.
 
+### coreserve re-pin to ea3186af0e61 for v0.9.18
+
+- **coreserve re-pins the parent from `f53e709c884c` to `ea3186af0e61` (`v0.0.0-20261210190937-ea3186af0e61`) for `go/coreserve/v0.9.18`**
+  ([#12236](https://github.com/eshu-hq/eshu/issues/12236), [#12237](https://github.com/eshu-hq/eshu/issues/12237), [#12452](https://github.com/eshu-hq/eshu/pull/12452), [#12466](https://github.com/eshu-hq/eshu/pull/12466)).
+  The pin brings exact 506-migration lockstep with `main` (+2 over `v0.9.17`:
+  concurrent migrations `480`–`481` for `incidents_current` fleet browse and
+  provider/status read indexes; a database behind `ea3186af0e61` probes
+  `AdminMutationSchemaIncompatible`), includes Neo4j observability/PagerDuty
+  topology materialization (#12236), 7 fleet observability/PagerDuty HTTP/MCP
+  endpoints, and parallel story/investigation/incident enrichers (#12237), and
+  keeps the exact 195 exported names (zero new exported names or signature
+  changes), `go/apilib v0.5.0`, unchanged admin grant manifests
+  (`repository_retirements` stays at 108 rows), and 0 new third-party modules.
+
 ### coreserve re-pin to f53e709c884c for v0.9.17
 
 - **coreserve re-pins the parent from `a785f747707b` to `f53e709c884c` (`v0.0.0-20261210074907-f53e709c884c`) for `go/coreserve/v0.9.17`**

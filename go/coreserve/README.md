@@ -346,31 +346,36 @@ correlation batching/degradation (#12439, #12442), Neo4j unscoped cloud summary,
 single-pass winners `GROUPING SETS`, and coverage backfill (#12415, #12441),
 with exact 195 exported names and `go/apilib v0.5.0`.
 
-## v0.9.17 (tag pending)
+## v0.9.17 (tagged)
 
-Parent re-pin from `a785f747707b` to main commit `f53e709c884c`
-(`v0.0.0-20261210074907-f53e709c884c`), keeping the exact 195 exported names
+`go/coreserve/v0.9.17` is the annotated tag on merge commit `0a95f1f9b700`
+(#12451). Re-pinned `a785f747707b -> f53e709c884c` (`504` migration rows:
+`476`–`479`), adding runtime-context/EPSS partial indexes (#12445, #12447),
+stamped cloud summary owner liveness (#12438, #12443), and posture Postgres
+aggregate optimizations (#12415, #12449), with exact 195 exported names and
+`go/apilib v0.5.0`.
+
+## v0.9.18 (tag pending)
+
+Parent re-pin from `f53e709c884c` to main commit `ea3186af0e61`
+(`v0.0.0-20261210190937-ea3186af0e61`), keeping the exact 195 exported names
 (zero new exported names or signature changes), `go/apilib v0.5.0`, unchanged
-admin/reader grant manifests (`repository_retirements` stays at 108 rows), and
-0 new third-party modules:
+admin grant manifests (`repository_retirements` stays at 108 rows), and 0 new
+third-party modules:
 
-- **Runtime-context & EPSS partial indexes (#12445, #12447):** embeds
-  migrations `476` (`476_fact_records_runtime_context_exception_idx.sql`) and
-  `477` (`477_fact_records_vulnerability_epss_active_scan_idx.sql`).
-- **Stamped cloud summary owner liveness (#12438, #12443):** proves cloud
-  resource summary liveness from owner stamps with periodic stamp repair.
-- **Posture Postgres aggregate optimizations (#12415, #12449):** materializes
-  `candidate_facts` and collapses `CountSecurityAlertReconciliations` into
-  single-pass `GROUPING SETS`; embeds migration `478`
-  (`478_container_image_identity_current_supports_legacy_materialized.sql`) +
-  single-pass `first_value`/`GROUPING SETS` in `CountContainerImageIdentities`;
-  and embeds concurrent covering index migration `479`
-  (`479_supply_chain_impact_winners_rollup_cover_idx.sql`) +
-  `AggregateWinnersUnscopedCombinedCountQuery` (`Index Only Scan`, `Heap Fetches: 0`).
-- **Migration ledger (`500 -> 504` rows, +4 over `v0.9.15`):** embeds
-  migrations `476`–`479` in exact lockstep with `main` (`f53e709c884c`). A
-  database behind `f53e709c884c` probes `AdminMutationSchemaIncompatible`, so
-  core must migrate before or alongside booting `v0.9.17`.
+- **Observability & PagerDuty graph topology (#12236, #12452):** Neo4j
+  materialization for observability and PagerDuty topology nodes and
+  cross-domain bridges.
+- **Fleet observability & PagerDuty HTTP/MCP APIs and enrichers (#12237, #12466):**
+  mounts 7 cursor-paged GET routes (`/api/v0/observability/{dashboards,rules,signals}`,
+  `/api/v0/incidents{,/services,/escalation-policies,/oncall}`) and wires parallel
+  observability/PagerDuty enrichers into service story, resource investigation,
+  deployed infra, and incident context.
+- **Migration ledger (`504 -> 506` rows, +2 over `v0.9.17`):** embeds
+  concurrent migrations `480`–`481` (`incidents_current` fleet browse/status
+  indexes) in exact lockstep with `main` (`ea3186af0e61`). A database behind
+  `ea3186af0e61` probes `AdminMutationSchemaIncompatible`, so core must migrate
+  before or alongside booting `v0.9.18`.
 
 ## Versioning
 
@@ -384,26 +389,26 @@ applied would fail the consumer's boot probe.
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
-1. This module's parent require pins main commit `f53e709c884c`
-   (`v0.0.0-20261210074907-f53e709c884c`), supplying all exported mounts,
+1. This module's parent require pins main commit `ea3186af0e61`
+   (`v0.0.0-20261210190937-ea3186af0e61`), supplying all exported mounts,
    builders, readers, `ScopedTokenDeps.HTTPClient`, nil-keyring startup
    (#12273), strict JSON (#12278), DNS/cloud/IaC (#12224, #12269, #12331,
    #12261, #12313–#12315, #12363, #12225), Phase 2 (#12354–#12391),
    deployed-infra trace (#12222), Cloudflare (#12303), toxic-combo/blast-radius
    (#12306), security findings (#12405), live Kubernetes (#12232), DevSecOps
    (#12415–#12420, #12427–#12429, #12441–#12443, #12445, #12447, #12449),
-   observability/PagerDuty/incident read models (#12235, #12440), and 504
-   migration ledger rows (+4 over `v0.9.15`: `476`–`479`), so it builds in a
-   plain checkout with no workspace file. A database behind `f53e709c884c`
+   observability/PagerDuty (#12235–#12237, #12440, #12452, #12466), and 506
+   migration ledger rows (+2 over `v0.9.17`: `480`–`481`), so it builds in a
+   plain checkout with no workspace file. A database behind `ea3186af0e61`
    probes `AdminMutationSchemaIncompatible`. Re-pins carry newly added
-   internal packages or runtime fixes (`v0.9.3` through `v0.9.17`). Because
+   internal packages or runtime fixes (`v0.9.3` through `v0.9.18`). Because
    the parent resolves `go/apilib` via a `replace` that dependents never see,
    this module requires `github.com/eshu-hq/eshu/go/apilib v0.5.0` directly.
 2. NO parent `go/v*` tag is cut: it would be irreversible and was never
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.9.17`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.9.18`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    compare the pin's migration ledger with the ledger of the database
    the consumer boots against, and diff the pin against main over the
@@ -411,7 +416,7 @@ nor the PR):
    main migration alone is no reason to re-pin. A ledger mismatch with
    the consumer's database means a re-pin PR first, because a tag never
    moves. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.9.17`. Committed
+   `require github.com/eshu-hq/eshu/go/coreserve v0.9.18`. Committed
    `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification
