@@ -122,30 +122,7 @@ ORDER BY matched_selector ASC, node_label ASC, uid ASC
 LIMIT $limit`, params
 }
 
-// CloudResourceProvenanceCypher builds the Leg 2 batched provenance read for
-// matched CloudResource and OciRegistryRepository UIDs. Exact ownership legs
-// (Tier 1a terraform_state_match, Tier 1b terraform_state_backend, Tier 2
-// owning_repo_id, Tier 3 built_from) stay strictly tagged separately from
-// Tier 6 DERIVED_OWNED_BY edges (edgetype.DerivedOwnedBy) so exact ownership
-// always beats derived ownership in Go.
-func CloudResourceProvenanceCypher(
-	cloudUIDs []string,
-	ociUIDs []string,
-	rowLimit int,
-) (string, map[string]any) {
-	if cloudUIDs == nil {
-		cloudUIDs = []string{}
-	}
-	if ociUIDs == nil {
-		ociUIDs = []string{}
-	}
-	params := map[string]any{
-		"cloud_uids": cloudUIDs,
-		"oci_uids":   ociUIDs,
-		"limit":      rowLimit,
-	}
-	derivedEdge := string(edgetype.DerivedOwnedBy)
-	cypher := fmt.Sprintf(`CALL {
+const cloudResourceProvenanceCypherTemplate = `CALL {
   UNWIND $cloud_uids AS target_cloud_uid
   MATCH (c:CloudResource {uid: target_cloud_uid})
   CALL {
@@ -305,7 +282,32 @@ RETURN resource_uid,
        remote_url,
        evidence_kinds
 ORDER BY resource_uid ASC, tier_rank ASC, repository_id ASC, match_basis ASC
-LIMIT $limit`,
+LIMIT $limit`
+
+// CloudResourceProvenanceCypher builds the Leg 2 batched provenance read for
+// matched CloudResource and OciRegistryRepository UIDs. Exact ownership legs
+// (Tier 1a terraform_state_match, Tier 1b terraform_state_backend, Tier 2
+// owning_repo_id, Tier 3 built_from) stay strictly tagged separately from
+// Tier 6 DERIVED_OWNED_BY edges (edgetype.DerivedOwnedBy) so exact ownership
+// always beats derived ownership in Go.
+func CloudResourceProvenanceCypher(
+	cloudUIDs []string,
+	ociUIDs []string,
+	rowLimit int,
+) (string, map[string]any) {
+	if cloudUIDs == nil {
+		cloudUIDs = []string{}
+	}
+	if ociUIDs == nil {
+		ociUIDs = []string{}
+	}
+	params := map[string]any{
+		"cloud_uids": cloudUIDs,
+		"oci_uids":   ociUIDs,
+		"limit":      rowLimit,
+	}
+	derivedEdge := string(edgetype.DerivedOwnedBy)
+	cypher := fmt.Sprintf(cloudResourceProvenanceCypherTemplate,
 		tierTerraformStateMatch, MatchBasisTerraformStateMatch, ConfidenceExact,
 		tierTerraformStateBackend, MatchBasisTerraformStateBackend, ConfidenceExact,
 		tierOwningRepoID, MatchBasisOwningRepoID, ConfidenceExact,
