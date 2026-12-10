@@ -440,3 +440,136 @@ func TestCorrelateFailsClosedOnTruncatedEvidenceAndMissingGitOpsProfile(t *testi
 		}
 	})
 }
+
+func TestCorrelateEdgeBranchesAndDeterminism(t *testing.T) {
+	t.Parallel()
+
+	t.Run("ECR tier4 fails closed when either GitOpsECRBridges or WorkloadUses alone is truncated", func(t *testing.T) {
+		t.Parallel()
+		target := makeECRTarget("team/orders")
+		evGitOpsOnly := GraphEvidenceSnapshot{
+			Truncated: GraphEvidenceTruncation{GitOpsECRBridges: true},
+		}
+		dGitOps := Correlate([]TargetResource{target}, nil, evGitOpsOnly)[0]
+		if dGitOps.Outcome != OutcomeRejectedNegative || dGitOps.Reason != string(RejectionReasonLookupTruncated) {
+			t.Fatalf("GitOpsECRBridges-only truncated = %+v, want lookup_truncated", dGitOps)
+		}
+
+		evWorkloadOnly := GraphEvidenceSnapshot{
+			Truncated: GraphEvidenceTruncation{WorkloadUses: true},
+		}
+		dWorkload := Correlate([]TargetResource{target}, nil, evWorkloadOnly)[0]
+		if dWorkload.Outcome != OutcomeRejectedNegative || dWorkload.Reason != string(RejectionReasonLookupTruncated) {
+			t.Fatalf("WorkloadUses-only truncated = %+v, want lookup_truncated", dWorkload)
+		}
+	})
+
+	t.Run("non-admitted ECR tier3 decision does not set MirrorOCIUID", func(t *testing.T) {
+		t.Parallel()
+		target := makeECRTarget("team/ambig-iac")
+		ev := GraphEvidenceSnapshot{
+			ExistingOCIRepoUIDs: map[string]struct{}{target.OCIRepoUID: {}},
+			IaCByResourceUID: map[string][]IaCDeclaration{
+				target.UID: {
+					{RepositoryID: "repo:a", MatchKey: target.ARN},
+					{RepositoryID: "repo:b", MatchKey: target.ARN},
+				},
+			},
+		}
+		d := Correlate([]TargetResource{target}, nil, ev)[0]
+		if d.Outcome != OutcomeAmbiguous || d.MirrorOCIUID != "" {
+			t.Fatalf("ambiguous tier3 decision = %+v, want OutcomeAmbiguous with empty MirrorOCIUID", d)
+		}
+	})
+
+	t.Run("lambda tier1 admits link with empty ImageRepositoryID and picks deterministic smallest match key", func(t *testing.T) {
+		t.Parallel()
+		target := makeLambdaTarget("orders-fn", testECRHost+"/team/orders:v1")
+		evDesc := GraphEvidenceSnapshot{
+			LambdaBuiltFrom: map[string][]LambdaImageBuiltFrom{
+				target.UID: {
+					{LambdaUID: target.UID, ImageDigest: "sha256:zzz", ImageRepositoryID: "", RepositoryID: "repo:orders"},
+					{LambdaUID: target.UID, ImageDigest: "sha256:aaa", ImageRepositoryID: "", RepositoryID: "repo:orders"},
+				},
+			},
+		}
+		dDesc := Correlate([]TargetResource{target}, nil, evDesc)[0]
+		if dDesc.Outcome != OutcomeAdmitted || dDesc.RepositoryID != "repo:orders" || dDesc.MatchKey != "sha256:aaa" {
+			t.Fatalf("descending links decision = %+v, want admitted repo:orders MatchKey=sha256:aaa", dDesc)
+		}
+
+		evAsc := GraphEvidenceSnapshot{
+			LambdaBuiltFrom: map[string][]LambdaImageBuiltFrom{
+				target.UID: {
+					{LambdaUID: target.UID, ImageDigest: "sha256:aaa", ImageRepositoryID: "", RepositoryID: "repo:orders"},
+					{LambdaUID: target.UID, ImageDigest: "sha256:zzz", ImageRepositoryID: "", RepositoryID: "repo:orders"},
+				},
+			},
+		}
+		dAsc := Correlate([]TargetResource{target}, nil, evAsc)[0]
+		if dAsc.Outcome != OutcomeAdmitted || dAsc.RepositoryID != "repo:orders" || dAsc.MatchKey != "sha256:aaa" {
+			t.Fatalf("ascending links decision = %+v, want admitted repo:orders MatchKey=sha256:aaa", dAsc)
+		}
+	})
+
+	t.Run("tier4 admits dedicated repo alongside shared GitOps repo, marks 2 dedicated repos ambiguous, and ignores blank candidates", func(t *testing.T) {
+		t.Parallel()
+		target := makeECRTarget("team/gitops-mix")
+		evMixed := GraphEvidenceSnapshot{
+			GitOpsECRBridges: map[string][]GitOpsImageBridge{
+				target.OCIRepoUID: {
+					{OCIRepoUID: target.OCIRepoUID, AppUID: "app-shared", RepositoryID: "repo:shared-gitops"},
+					{OCIRepoUID: target.OCIRepoUID, AppUID: "app-dedicated", RepositoryID: "repo:dedicated-app"},
+				},
+			},
+			GitOpsRepoProfiles: map[string]GitOpsRepoProfile{
+				"repo:shared-gitops": {
+					RepositoryID:   "repo:shared-gitops",
+					AppUIDs:        map[string]struct{}{"a1": {}, "a2": {}},
+					PrivateECRKeys: map[string]struct{}{"123456789012.dkr.ecr.us-east-1.amazonaws.com/a": {}, "123456789012.dkr.ecr.us-east-1.amazonaws.com/b": {}},
+				},
+				"repo:dedicated-app": {
+					RepositoryID: "repo:dedicated-app",
+					AppUIDs:      map[string]struct{}{"app-dedicated": {}},
+				},
+			},
+		}
+		dMixed := Correlate([]TargetResource{target}, nil, evMixed)[0]
+		if dMixed.Outcome != OutcomeAdmitted || dMixed.RepositoryID != "repo:dedicated-app" || dMixed.MatchBasis != MatchBasisGitOpsWorkloadImageBridge {
+			t.Fatalf("mixed shared+dedicated tier4 = %+v, want admitted repo:dedicated-app", dMixed)
+		}
+
+		evAmbig := GraphEvidenceSnapshot{
+			GitOpsECRBridges: map[string][]GitOpsImageBridge{
+				target.OCIRepoUID: {
+					{OCIRepoUID: target.OCIRepoUID, AppUID: "app-1", RepositoryID: "repo:dedicated-a"},
+					{OCIRepoUID: target.OCIRepoUID, AppUID: "app-2", RepositoryID: "repo:dedicated-b"},
+				},
+			},
+			GitOpsRepoProfiles: map[string]GitOpsRepoProfile{
+				"repo:dedicated-a": {RepositoryID: "repo:dedicated-a", AppUIDs: map[string]struct{}{"app-1": {}}},
+				"repo:dedicated-b": {RepositoryID: "repo:dedicated-b", AppUIDs: map[string]struct{}{"app-2": {}}},
+			},
+		}
+		dAmbig := Correlate([]TargetResource{target}, nil, evAmbig)[0]
+		if dAmbig.Outcome != OutcomeAmbiguous || dAmbig.Reason != "tier4_multiple_gitops_repos" {
+			t.Fatalf("multi-dedicated tier4 = %+v, want OutcomeAmbiguous tier4_multiple_gitops_repos", dAmbig)
+		}
+	})
+
+	t.Run("ECR tier1 multi-repo with matching tier2 single-repo is cross_tier_conflict", func(t *testing.T) {
+		t.Parallel()
+		target := makeECRTarget("team/multi-wf")
+		wf := []pgownership.WorkflowImageRecord{
+			{RepositoryID: "repo:a", ImageRef: testECRHost + "/team/multi-wf:v1", CommandKind: "docker_push", EvidenceClass: "workflow_image_ref"},
+			{RepositoryID: "repo:b", ImageRef: testECRHost + "/team/multi-wf:v2", CommandKind: "docker_push", EvidenceClass: "workflow_image_ref"},
+		}
+		ev := GraphEvidenceSnapshot{
+			OCIRepoBuiltFrom: map[string][]string{target.OCIRepoUID: {"repo:a"}},
+		}
+		d := Correlate([]TargetResource{target}, wf, ev)[0]
+		if d.Outcome != OutcomeAmbiguous || d.Reason != "cross_tier_conflict" {
+			t.Fatalf("multi-tier1 + matching single-tier2 = %+v, want OutcomeAmbiguous cross_tier_conflict", d)
+		}
+	})
+}

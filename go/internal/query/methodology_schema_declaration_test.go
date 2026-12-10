@@ -33,12 +33,11 @@ import (
 // the declaration goes inert, and the pin behaves as before. Any other PR
 // leaves the zero value alone.
 var methodologyCommittedSchemaDeclaration = methodologyRewriteDeclaration{
-	Issue:  12236,
-	Reason: "Adds the additive observability and PagerDuty topology schema (#12236): nine uid-constraint labels, three bridge lookup indexes, and the compatible predecessor chain; the base tree cannot apply those constraints or indexes, so the paired Base/Candidate sides in this run both measure candidate schema.",
+	Issue:  12462,
+	Reason: "Adds additive derived cloud-resource ownership lookup indexes (#12462): container_image_repository_id and cf_resource_name indexes plus the compatible predecessor chain; the base tree cannot apply those indexes, so the paired Base/Candidate sides in this run both measure candidate schema.",
 	Paths: []string{
 		"go/internal/graph/schema_application.go",
 		"go/internal/graph/schema_predecessors.go",
-		"go/internal/graph/schema_tables.go",
 		"go/internal/graph/schema_tables_indexes.go",
 	},
 }

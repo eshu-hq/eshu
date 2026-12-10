@@ -62,7 +62,10 @@ func indexWorkflowByPrivateECRKey(records []pgownership.WorkflowImageRecord) map
 			continue
 		}
 		parsed := ParseImageRef(rec.ImageRef)
-		if parsed.IsBareLibrary || !parsed.IsPrivateECR || IsThirdPartyHost(parsed.RegistryHost) {
+		// ParseImageRef sets IsPrivateECR only for validated private AWS ECR hosts
+		// (<12-digit-account>.dkr.ecr.<region>.amazonaws.com), which strictly excludes
+		// bare library refs and third-party registries.
+		if !parsed.IsPrivateECR {
 			continue
 		}
 		key := parsed.CanonicalRepoKey()
@@ -92,9 +95,9 @@ func correlateECR(
 
 	tier1Repos := workflowByECRKey[target.ECRRepoKey]
 	tier2Repos := uniqueSortedStrings(evidence.OCIRepoBuiltFrom[target.OCIRepoUID])
-	if repoID, kinds, reason, conflict, resolved := resolveECRTiersOneAndTwo(tier1Repos, tier2Repos); conflict {
+	if repoID, kinds, reason, outcome := resolveECRTiersOneAndTwo(tier1Repos, tier2Repos); outcome == OutcomeAmbiguous {
 		return Decision{Resource: target, Outcome: OutcomeAmbiguous, Reason: reason}
-	} else if resolved {
+	} else if outcome == OutcomeAdmitted {
 		basis := MatchBasisOCIRepoExactBuiltFrom
 		matchKey := target.OCIRepoUID
 		if len(tier1Repos) > 0 {
@@ -224,15 +227,15 @@ func correlateLambda(
 		wfRepos := workflowByECRKey[ecrKey]
 		ociBuiltFrom := uniqueSortedStrings(evidence.OCIRepoBuiltFrom[ociUID])
 
-		repoID, subKinds, _, conflict, resolved := resolveECRTiersOneAndTwo(wfRepos, ociBuiltFrom)
-		if conflict {
+		repoID, subKinds, _, outcome := resolveECRTiersOneAndTwo(wfRepos, ociBuiltFrom)
+		if outcome == OutcomeAmbiguous {
 			return Decision{
 				Resource: target,
 				Outcome:  OutcomeAmbiguous,
 				Reason:   "tier2_lambda_ecr_owner_ambiguous",
 			}
 		}
-		if resolved {
+		if outcome == OutcomeAdmitted {
 			kinds := uniqueSortedStrings(append([]string{string(MatchBasisLambdaECRImageRepoOwner)}, subKinds...))
 			return Decision{
 				Resource:      target,
@@ -334,43 +337,40 @@ func evaluateTier4Candidates(
 			Reason:   ambiguousReason,
 		}, true
 	}
-	if len(nonShared) == 1 {
-		return Decision{
-			Resource:      target,
-			Outcome:       OutcomeAdmitted,
-			MatchBasis:    MatchBasisGitOpsWorkloadImageBridge,
-			MatchKey:      matchKey,
-			Confidence:    MatchBasisGitOpsWorkloadImageBridge.Confidence(),
-			RepositoryID:  nonShared[0],
-			EvidenceKinds: []string{string(MatchBasisGitOpsWorkloadImageBridge)},
-		}, true
-	}
-	return Decision{}, false
+	return Decision{
+		Resource:      target,
+		Outcome:       OutcomeAdmitted,
+		MatchBasis:    MatchBasisGitOpsWorkloadImageBridge,
+		MatchKey:      matchKey,
+		Confidence:    MatchBasisGitOpsWorkloadImageBridge.Confidence(),
+		RepositoryID:  nonShared[0],
+		EvidenceKinds: []string{string(MatchBasisGitOpsWorkloadImageBridge)},
+	}, true
 }
 
-func resolveECRTiersOneAndTwo(tier1Repos, tier2Repos []string) (repoID string, kinds []string, conflictReason string, ambiguous bool, resolved bool) {
+func resolveECRTiersOneAndTwo(tier1Repos, tier2Repos []string) (repoID string, kinds []string, conflictReason string, outcome OwnershipOutcome) {
 	if len(tier1Repos) > 0 && len(tier2Repos) > 0 {
 		if len(tier1Repos) > 1 || len(tier2Repos) > 1 || tier1Repos[0] != tier2Repos[0] {
-			return "", nil, "cross_tier_conflict", true, false
+			return "", nil, "cross_tier_conflict", OutcomeAmbiguous
 		}
 		return tier1Repos[0], []string{
 			string(MatchBasisOCIRepoExactBuiltFrom),
 			string(MatchBasisWorkflowECRBuildPushTarget),
-		}, "", false, true
+		}, "", OutcomeAdmitted
 	}
 	if len(tier1Repos) > 0 {
 		if len(tier1Repos) > 1 {
-			return "", nil, "tier1_multiple_workflow_repos", true, false
+			return "", nil, "tier1_multiple_workflow_repos", OutcomeAmbiguous
 		}
-		return tier1Repos[0], []string{string(MatchBasisWorkflowECRBuildPushTarget)}, "", false, true
+		return tier1Repos[0], []string{string(MatchBasisWorkflowECRBuildPushTarget)}, "", OutcomeAdmitted
 	}
 	if len(tier2Repos) > 0 {
 		if len(tier2Repos) > 1 {
-			return "", nil, "tier2_multiple_built_from_repos", true, false
+			return "", nil, "tier2_multiple_built_from_repos", OutcomeAmbiguous
 		}
-		return tier2Repos[0], []string{string(MatchBasisOCIRepoExactBuiltFrom)}, "", false, true
+		return tier2Repos[0], []string{string(MatchBasisOCIRepoExactBuiltFrom)}, "", OutcomeAdmitted
 	}
-	return "", nil, "", false, false
+	return "", nil, "", OutcomeUnresolved
 }
 
 func collectIaCRepos(target TargetResource, evidence GraphEvidenceSnapshot) ([]string, string) {

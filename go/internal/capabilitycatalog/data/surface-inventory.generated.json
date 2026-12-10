@@ -4045,6 +4045,11 @@
     },
     {
       "category": "reducer_domain",
+      "name": "cloud_resource_ownership_correlation",
+      "readiness": "implemented"
+    },
+    {
+      "category": "reducer_domain",
       "name": "cloud_security_finding_materialization",
       "readiness": "implemented"
     },
