@@ -795,6 +795,8 @@ var migrationShippedChecksums = map[string]string{
 	// #12235: observability_assets_current, pagerduty_entities_current, and
 	// incidents_current read models with fleet search indexes.
 	"474_observability_pagerduty_read_models.sql": "60e735041e661579a26a5061a039753119b6b81211da281395e4fe49ffb7be87",
+	// #12415: idempotent backfill for repository_content_coverage_summaries.
+	"475_backfill_repository_content_coverage_summaries.sql": "550f6f10703d09843d091765b65cf67213b8f8e5ffaf58e98a139ae928fd4406",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

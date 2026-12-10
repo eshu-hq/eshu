@@ -34,7 +34,9 @@ func TestCloudResourceSummaryGroupByProvider12419(t *testing.T) {
 			},
 		},
 	}
-	mux := newPagedCloudHandler(&stubCloudGraphQuery{}, store)
+	// Exercise the Postgres owner-ledger fallback for group_by=provider
+	// (unscoped requests with Neo4j wired aggregate directly over :CloudResource).
+	mux := newPagedCloudHandler(nil, store)
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/cloud/resources/summary?group_by=provider&limit=10", nil)
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, req)

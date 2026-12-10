@@ -4,9 +4,14 @@
 package query
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
@@ -542,5 +547,121 @@ FROM generate_series(1, 2000) AS g`); err != nil {
 		if err != nil {
 			t.Fatalf("EXPLAIN budget %s: %v\nplan=%s", tc.name, err, raw)
 		}
+	}
+
+	t.Run("neo4j_shared_corpus_postgres_parity", func(t *testing.T) {
+		pgDB, pgCtx := openCloudResourceDisposableQueryLiveDB(t)
+		prefix := "eshu-summary-parity-pg"
+		corpus := buildCloudSummaryParityCorpus(prefix)
+		seedCloudSummaryParityPostgres(t, pgCtx, pgDB, prefix, corpus)
+		pgStore := NewPostgresCloudResourceListStore(pgDB)
+
+		medianDuration := func(durs []time.Duration) time.Duration {
+			slices.Sort(durs)
+			return durs[len(durs)/2]
+		}
+		for _, tc := range cloudSummaryParityCases() {
+			t.Run(tc.name, func(t *testing.T) {
+				want := expectedCloudSummaryFromCorpus(corpus, tc.filter)
+				const iters = 5
+				durs := make([]time.Duration, 0, iters)
+				var got CloudResourceSummary
+				for range iters {
+					start := time.Now()
+					summary, err := pgStore.SummarizeCloudResources(pgCtx, tc.filter)
+					durs = append(durs, time.Since(start))
+					if err != nil {
+						t.Fatalf("Postgres SummarizeCloudResources(%s): %v", tc.name, err)
+					}
+					got = summary
+				}
+				gotJSON, _ := json.Marshal(got)
+				wantJSON, _ := json.Marshal(want)
+				if string(gotJSON) != string(wantJSON) {
+					t.Fatalf("Postgres shared-corpus summary mismatch (%s):\ngot:  %s\nwant: %s", tc.name, gotJSON, wantJSON)
+				}
+				med := medianDuration(durs)
+				t.Logf("CLOUD_SUMMARY_POSTGRES_PARITY_BENCH case=%s total=%d groups=%d truncated=%v postgres_median=%s",
+					tc.name, got.Total, len(got.Groups), got.Truncated, med)
+				if med > 250*time.Millisecond {
+					t.Fatalf("Postgres shared-corpus summary median %s exceeded 250ms budget for %s", med, tc.name)
+				}
+			})
+		}
+	})
+}
+
+func seedCloudSummaryParityPostgres(t *testing.T, ctx context.Context, db *sql.DB, prefix string, rows []cloudSummaryParityRow) {
+	t.Helper()
+	scopeID := "scope:" + prefix
+	genID := "gen:" + prefix
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+VALUES ($1, 'aws_cloud', 'aws', $1, 'aws', $1, now(), now(), 'active', NULL)`, scopeID); err != nil {
+		t.Fatalf("insert parity scope: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO scope_generations (generation_id, scope_id, status, observed_at, ingested_at, trigger_kind)
+VALUES ($1, $2, 'active', now(), now(), 'snapshot')`, genID, scopeID); err != nil {
+		t.Fatalf("insert parity generation: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE ingestion_scopes SET active_generation_id = $1 WHERE scope_id = $2`, genID, scopeID); err != nil {
+		t.Fatalf("activate parity scope: %v", err)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin parity seed tx: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	factStmt, err := tx.PrepareContext(ctx, `
+INSERT INTO fact_records (
+  fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+  collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
+  observed_at, ingested_at, is_tombstone, payload
+) VALUES ($1, $2, $3, 'aws_resource', $1, '1.0.0', $4, 1, 'observed', $4, $1, now(), now(), false, $5::jsonb)`)
+	if err != nil {
+		t.Fatalf("prepare fact insert: %v", err)
+	}
+	defer func() { _ = factStmt.Close() }()
+	ownerStmt, err := tx.PrepareContext(ctx, `
+INSERT INTO graph_node_owner (uid, source_order_key, winning_row, updated_at)
+VALUES ($1, 'order:' || $1, $2::jsonb, now())`)
+	if err != nil {
+		t.Fatalf("prepare owner insert: %v", err)
+	}
+	defer func() { _ = ownerStmt.Close() }()
+	for i, r := range rows {
+		factID := fmt.Sprintf("fact:%s:%04d", prefix, i)
+		payload := map[string]any{"resource_type": r.ResourceType}
+		if r.DataType != "" {
+			payload["data_type"] = r.DataType
+		}
+		pb, _ := json.Marshal(payload)
+		if _, err := factStmt.ExecContext(ctx, factID, scopeID, genID, r.CollectorKind, string(pb)); err != nil {
+			t.Fatalf("insert parity fact %s: %v", factID, err)
+		}
+		row := map[string]any{
+			"uid":            r.UID,
+			"resource_type":  r.ResourceType,
+			"collector_kind": r.CollectorKind,
+			"region":         r.Region,
+			"account_id":     r.AccountID,
+			"service_kind":   r.ServiceKind,
+			"state":          r.State,
+			"source_fact_id": factID,
+		}
+		if r.DataType != "" {
+			row["data_type"] = r.DataType
+		}
+		rb, _ := json.Marshal(row)
+		if _, err := ownerStmt.ExecContext(ctx, r.UID, string(rb)); err != nil {
+			t.Fatalf("insert parity owner %s: %v", r.UID, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit parity seed tx: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `ANALYZE fact_records; ANALYZE graph_node_owner; ANALYZE ingestion_scopes; ANALYZE scope_generations;`); err != nil {
+		t.Fatalf("analyze parity tables: %v", err)
 	}
 }

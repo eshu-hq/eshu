@@ -15,8 +15,6 @@ const (
 	routeSecurityPosture            = "/api/v0/security/posture"
 	postureMaxCloudGroups           = 200
 	postureMaxHardcodedSecretSample = 200
-	postureMaxInventoryRepos        = 500
-	postureMaxInventoryPackages     = 500
 )
 
 type parsedPostureQuery struct {

@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -154,6 +155,266 @@ func TestSupplyChainImpactWinnersDefaultEnvLive(t *testing.T) {
 	legacyGrouped := impact.NewPostgresGroupedInventoryStoreWithReadStore(readStore, legacyGate, nil)
 	if _, err := legacyGrouped.SupplyChainImpactGroupedInventory(ctx, impact.AggregateFilter{Status: "affected_exact"}, impact.GroupedInventoryByService, 10, 0); !errors.Is(err, impact.ErrGroupedInventoryReadModelUnavailable) {
 		t.Fatalf("legacy-env grouped inventory err = %v, want ErrGroupedInventoryReadModelUnavailable", err)
+	}
+
+	// #12415: live PostgreSQL proof for GROUPING SETS combined aggregate count parity.
+	t.Run("combined_count_grouping_sets_parity_live", func(t *testing.T) {
+		runCombinedCountGroupingSetsParityLiveProof(t, ctx, db, fixedNow)
+	})
+}
+
+func runCombinedCountGroupingSetsParityLiveProof(t *testing.T, ctx context.Context, db *sql.DB, now time.Time) {
+	t.Helper()
+
+	const (
+		gsScope  = "scope:12415:grouping_sets"
+		gsGen    = "gen:12415:grouping_sets"
+		gsCVE    = "CVE-2026-12415"
+		blankCVE = "CVE-2026-12416"
+		emptyCVE = "CVE-2026-12499"
+	)
+	seedWinnersDefaultActiveScope(t, ctx, db, gsScope, "vulnerability_intelligence", gsGen, now)
+
+	findings := []supplychaincore.SupplyChainImpactFinding{
+		{
+			CVEID: gsCVE, AdvisoryID: "GHSA-12415-1", PackageID: "pkg:npm/alpha@1.0.0",
+			Ecosystem: "npm", ObservedVersion: "1.0.0", MatchReason: "npm_semver_affected_range",
+			Status: supplychaincore.SupplyChainImpactAffectedExact, CVSSScore: 9.8, PriorityScore: 98, PriorityBucket: "critical",
+			RepositoryID: "repository:gs_r1",
+		},
+		{
+			CVEID: gsCVE, AdvisoryID: "GHSA-12415-2", PackageID: "pkg:npm/beta@1.0.0",
+			Ecosystem: "npm", ObservedVersion: "1.0.0", MatchReason: "npm_semver_affected_range",
+			Status: supplychaincore.SupplyChainImpactAffectedDerived, CVSSScore: 7.5, PriorityScore: 75, PriorityBucket: "high",
+			RepositoryID: "repository:gs_r1",
+		},
+		{
+			CVEID: gsCVE, AdvisoryID: "GHSA-12415-3", PackageID: "pkg:npm/alpha@1.0.0",
+			Ecosystem: "npm", ObservedVersion: "1.0.0", MatchReason: "npm_semver_affected_range",
+			Status: supplychaincore.SupplyChainImpactPossiblyAffected, CVSSScore: 0, PriorityScore: 10, PriorityBucket: "",
+			RepositoryID: "repository:gs_r2",
+		},
+		{
+			CVEID: gsCVE, AdvisoryID: "GHSA-12415-4", PackageID: "pkg:npm/gamma@1.0.0",
+			Ecosystem: "npm", ObservedVersion: "1.0.0", MatchReason: "npm_semver_affected_range",
+			Status: supplychaincore.SupplyChainImpactAffectedExact, CVSSScore: 5.0, PriorityScore: 50, PriorityBucket: "medium",
+			RepositoryID: "",
+		},
+		{
+			CVEID: gsCVE, AdvisoryID: "GHSA-12415-5", PackageID: "",
+			Ecosystem: "npm", ObservedVersion: "1.0.0", MatchReason: "npm_semver_known_fixed",
+			Status: supplychaincore.SupplyChainImpactNotAffectedKnownFixed, CVSSScore: 3.1, PriorityScore: 31, PriorityBucket: "low",
+			RepositoryID: "repository:gs_r3",
+		},
+		{
+			CVEID: blankCVE, AdvisoryID: "GHSA-12416-1", PackageID: "",
+			Ecosystem: "npm", ObservedVersion: "1.0.0", MatchReason: "npm_semver_affected_range",
+			Status: supplychaincore.SupplyChainImpactAffectedExact, CVSSScore: 8.0, PriorityScore: 80, PriorityBucket: "high",
+			RepositoryID: "",
+		},
+	}
+
+	// Seed into fact_records inside SeedFindingFacts, then run the production
+	// supports backfill + RebuildAllWinners so fact_records, supports, and
+	// canonical winners all hold the exact same corpus and supports readiness
+	// stays clean for scoped AggregateSupportsCombinedCountQuery parity.
+	postgresproof.SeedFindingFacts(t, db, func() {
+		for i, f := range findings {
+			seedWinnersDefaultFact(t, ctx, db, "fact:12415:gs:"+string(rune('a'+i)), gsScope, gsGen, "reducer_supply_chain_impact_finding", now, map[string]any{
+				"finding_id":        "finding:12415:gs:" + string(rune('a'+i)),
+				"cve_id":            f.CVEID,
+				"advisory_id":       f.AdvisoryID,
+				"package_id":        f.PackageID,
+				"ecosystem":         f.Ecosystem,
+				"observed_version":  f.ObservedVersion,
+				"match_reason":      f.MatchReason,
+				"impact_status":     string(f.Status),
+				"cvss_score":        f.CVSSScore,
+				"priority_score":    f.PriorityScore,
+				"priority_bucket":   f.PriorityBucket,
+				"repository_id":     f.RepositoryID,
+				"suppression_state": "active",
+			})
+		}
+	})
+	backfill := storagepostgres.SupplyChainImpactSupportsBackfill{
+		DB:        storagepostgres.SQLDB{DB: db},
+		ChunkSize: 100,
+	}
+	completed := false
+	for step := 0; step < 20; step++ {
+		report, err := backfill.RunStep(ctx)
+		if err != nil {
+			t.Fatalf("supports backfill (grouping_sets) step %d: %v", step, err)
+		}
+		if report.Complete {
+			completed = true
+			break
+		}
+	}
+	if !completed {
+		t.Fatal("supports backfill (grouping_sets) did not reach completion")
+	}
+	if err := storagepostgres.NewSupplyChainImpactWinnersStore(storagepostgres.SQLDB{DB: db}).RebuildAllWinners(ctx); err != nil {
+		t.Fatalf("RebuildAllWinners(grouping_sets): %v", err)
+	}
+
+	winnersAgg := impact.NewPostgresAggregateStoreWithReadModel(db, true)
+	winnersAgg.Now = func() time.Time { return now }
+	legacyAgg := impact.NewPostgresAggregateStoreWithReadModel(db, false)
+	legacyAgg.Now = func() time.Time { return now }
+
+	cases := []struct {
+		name      string
+		filter    impact.AggregateFilter
+		wantTotal int
+		wantRepos int
+		wantPkgs  int
+	}{
+		{
+			name:      "zero_rows",
+			filter:    impact.AggregateFilter{CVEID: emptyCVE},
+			wantTotal: 0,
+			wantRepos: 0,
+			wantPkgs:  0,
+		},
+		{
+			name:      "blank_repo_and_pkg_excluded_from_distinct_counts",
+			filter:    impact.AggregateFilter{CVEID: blankCVE},
+			wantTotal: 1,
+			wantRepos: 0,
+			wantPkgs:  0,
+		},
+		{
+			name:      "populated_mixed_blank_and_duplicate_repos_and_pkgs",
+			filter:    impact.AggregateFilter{CVEID: gsCVE},
+			wantTotal: 5,
+			wantRepos: 3, // gs_r1, gs_r2, gs_r3 (blank excluded)
+			wantPkgs:  3, // alpha, beta, gamma (blank excluded)
+		},
+		{
+			name:      "scoped_supports_route_parity",
+			filter:    impact.AggregateFilter{CVEID: gsCVE, AllowedRepositoryIDs: []string{"repository:gs_r1", "repository:gs_r2"}},
+			wantTotal: 3,
+			wantRepos: 2, // gs_r1, gs_r2
+			wantPkgs:  2, // alpha, beta
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gotWinners, err := winnersAgg.CountSupplyChainImpactFindings(ctx, tc.filter)
+			if err != nil {
+				t.Fatalf("winners CountSupplyChainImpactFindings(%s): %v", tc.name, err)
+			}
+			// Execute impact.AggregateCombinedCountQuery directly against raw
+			// fact_records so scoped cases compare AggregateSupportsCombinedCountQuery
+			// against a genuinely different SQL implementation rather than running
+			// the supports route on both sides.
+			gotRawFacts := runRawFactRecordsCombinedCount(t, ctx, db, tc.filter, now)
+
+			if gotWinners.TotalFindings != tc.wantTotal ||
+				gotWinners.AffectedRepositories != tc.wantRepos ||
+				gotWinners.AffectedPackages != tc.wantPkgs {
+				t.Fatalf("winners(%s) = (total=%d repos=%d pkgs=%d), want (%d, %d, %d)",
+					tc.name, gotWinners.TotalFindings, gotWinners.AffectedRepositories, gotWinners.AffectedPackages,
+					tc.wantTotal, tc.wantRepos, tc.wantPkgs)
+			}
+			// Strip Freshness (which legitimately differs between winners watermark and raw fact_records).
+			gotWinners.Freshness = impact.AggregateFreshness{}
+			wJSON, _ := json.Marshal(gotWinners)
+			rJSON, _ := json.Marshal(gotRawFacts)
+			if string(wJSON) != string(rJSON) {
+				t.Fatalf("winners/supports vs raw fact_records AggregateCombinedCountQuery mismatch (%s):\nwinners:   %s\nraw_facts: %s", tc.name, wJSON, rJSON)
+			}
+			if len(tc.filter.AllowedRepositoryIDs) == 0 {
+				gotLegacy, err := legacyAgg.CountSupplyChainImpactFindings(ctx, tc.filter)
+				if err != nil {
+					t.Fatalf("legacy CountSupplyChainImpactFindings(%s): %v", tc.name, err)
+				}
+				gotLegacy.Freshness = impact.AggregateFreshness{}
+				lJSON, _ := json.Marshal(gotLegacy)
+				if string(wJSON) != string(lJSON) {
+					t.Fatalf("winners vs legacy combined count mismatch (%s):\nwinners: %s\nlegacy:  %s", tc.name, wJSON, lJSON)
+				}
+			}
+		})
+	}
+}
+
+func runRawFactRecordsCombinedCount(
+	t *testing.T,
+	ctx context.Context,
+	db *sql.DB,
+	filter impact.AggregateFilter,
+	readAt time.Time,
+) impact.AggregateCount {
+	t.Helper()
+	args := []any{
+		filter.CVEID,
+		filter.PackageID,
+		filter.RepositoryID,
+		filter.SubjectDigest,
+		filter.Status,
+		filter.AdvisoryID,
+		filter.Ecosystem,
+		filter.ServiceID,
+		filter.WorkloadID,
+		filter.Environment,
+		filter.Severity,
+		filter.DetectionProfile,
+		filter.PriorityBucket,
+		filter.MinPriorityScore,
+		filter.SuppressionState,
+		filter.IncludeSuppressed,
+		filter.ImageRef,
+		array.Of(filter.AllowedRepositoryIDs),
+		array.Of(filter.AllowedScopeIDs),
+		readAt,
+		// Shared (unscoped) caller-authorization binds ($21..$26); repository
+		// scoping is supplied through filter.AllowedRepositoryIDs ($18).
+		false, "", "", "", "", array.Of([]string{}),
+		filter.KEV,
+		filter.Reachability,
+	}
+	var total, affected, affectedExact, affectedDerived, possiblyAffected, notAffected sql.NullInt64
+	var affectedRepositories, affectedPackages sql.NullInt64
+	var priorityBuckets, severityBuckets []byte
+	if err := db.QueryRowContext(ctx, impact.AggregateCombinedCountQuery, args...).Scan(
+		&total, &affected, &affectedExact, &affectedDerived, &possiblyAffected, &notAffected,
+		&priorityBuckets, &severityBuckets,
+		&affectedRepositories, &affectedPackages,
+	); err != nil {
+		t.Fatalf("direct impact.AggregateCombinedCountQuery: %v", err)
+	}
+	decodeBuckets := func(raw []byte) map[string]int {
+		out := map[string]int{}
+		if len(raw) == 0 || string(raw) == "null" {
+			return out
+		}
+		var rows []struct {
+			Bucket string `json:"bucket"`
+			Count  int    `json:"bucket_count"`
+		}
+		if err := json.Unmarshal(raw, &rows); err != nil {
+			t.Fatalf("decode raw combined count buckets %q: %v", string(raw), err)
+		}
+		for _, r := range rows {
+			out[r.Bucket] = r.Count
+		}
+		return out
+	}
+	return impact.AggregateCount{
+		TotalFindings:        int(total.Int64),
+		AffectedFindings:     int(affected.Int64),
+		AffectedExact:        int(affectedExact.Int64),
+		AffectedDerived:      int(affectedDerived.Int64),
+		PossiblyAffected:     int(possiblyAffected.Int64),
+		NotAffected:          int(notAffected.Int64),
+		AffectedRepositories: int(affectedRepositories.Int64),
+		AffectedPackages:     int(affectedPackages.Int64),
+		ByPriorityBucket:     decodeBuckets(priorityBuckets),
+		BySeverity:           decodeBuckets(severityBuckets),
 	}
 }
 

@@ -51,3 +51,35 @@ func TestAggregateCountSingleStatement10970(t *testing.T) {
 		t.Fatalf("combined count query highest placeholder = $%d, want $28 (26-arg contract plus KEV $27 and reachability $28)", highest)
 	}
 }
+
+func TestAggregateCombinedCountQueriesIncludeDistinctReposAndPackages(t *testing.T) {
+	t.Parallel()
+
+	queries := map[string]string{
+		"legacy":     AggregateCombinedCountQuery,
+		"supports":   AggregateSupportsCombinedCountQuery,
+		"image":      AggregateSupportsImageCombinedCountQuery,
+		"winners":    AggregateWinnersCombinedCountQuery,
+		"supplement": AggregateSupplementCombinedCountQuery,
+	}
+	for name, q := range queries {
+		for _, want := range []string{"affected_repositories", "affected_packages"} {
+			if !strings.Contains(q, want) {
+				t.Errorf("%s combined count query missing %q:\n%s", name, want, q)
+			}
+		}
+		highest := 0
+		for _, m := range placeholderPattern.FindAllStringSubmatch(q, -1) {
+			n, err := strconv.Atoi(m[1])
+			if err != nil {
+				t.Fatalf("%s placeholder $%s is not numeric: %v", name, m[1], err)
+			}
+			if n > highest {
+				highest = n
+			}
+		}
+		if highest != 28 {
+			t.Errorf("%s combined count query highest placeholder = $%d, want $28", name, highest)
+		}
+	}
+}

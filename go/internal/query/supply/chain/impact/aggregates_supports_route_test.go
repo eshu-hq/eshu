@@ -22,6 +22,7 @@ func aggregateSupportsCountRow() db.Row {
 		cov7NullInt(3), cov7NullInt(2), cov7NullInt(1),
 		cov7NullInt(1), cov7NullInt(0), cov7NullInt(1),
 		[]byte(`[{"bucket":"p1","bucket_count":2}]`), []byte(`[{"bucket":"critical","bucket_count":3}]`),
+		cov7NullInt(2), cov7NullInt(3),
 	}}
 }
 

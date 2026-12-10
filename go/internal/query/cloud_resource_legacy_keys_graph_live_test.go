@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -250,4 +251,123 @@ func cloudResourceFacetCount(t *testing.T, raw any) int {
 	}
 	t.Fatal("cloud_resources facet missing")
 	return 0
+}
+
+func TestCloudResourceSummaryNeo4jParityAndTimingLive(t *testing.T) {
+	if backend := strings.TrimSpace(os.Getenv("ESHU_LIVE_GRAPH_BACKEND")); backend != "neo4j" {
+		t.Fatalf("ESHU_LIVE_GRAPH_BACKEND = %q, want neo4j from the isolated live-backend runner", backend)
+	}
+	uri := strings.TrimSpace(os.Getenv("ESHU_NEO4J_URI"))
+	if uri == "" {
+		t.Fatal("ESHU_NEO4J_URI is required from the live-backend runner")
+	}
+	database := strings.TrimSpace(os.Getenv("ESHU_NEO4J_DATABASE"))
+	if database == "" {
+		database = "neo4j"
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	driver, err := neo4jdriver.NewDriverWithContext(uri, neo4jdriver.NoAuth())
+	if err != nil {
+		t.Fatalf("open isolated Neo4j: %v", err)
+	}
+	if err := driver.VerifyConnectivity(ctx); err != nil {
+		_ = driver.Close(context.Background())
+		t.Fatalf("verify isolated Neo4j: %v", err)
+	}
+	t.Cleanup(func() { _ = driver.Close(context.Background()) })
+
+	prefix := fmt.Sprintf("eshu-summary-parity-%d", time.Now().UnixNano())
+	corpus := buildCloudSummaryParityCorpus(prefix)
+
+	session := driver.NewSession(ctx, neo4jdriver.SessionConfig{AccessMode: neo4jdriver.AccessModeWrite, DatabaseName: database})
+	t.Cleanup(func() { _ = session.Close(context.Background()) })
+	neoRows := make([]map[string]any, 0, len(corpus))
+	for _, r := range corpus {
+		m := map[string]any{
+			"id":             r.UID,
+			"uid":            r.UID,
+			"collector_kind": r.CollectorKind,
+			"provider":       r.Provider,
+			"account_id":     r.AccountID,
+			"region":         r.Region,
+			"resource_type":  r.ResourceType,
+			"service_kind":   r.ServiceKind,
+			"state":          r.State,
+		}
+		if r.DataType != "" {
+			m["data_type"] = r.DataType
+		}
+		neoRows = append(neoRows, m)
+	}
+	res, err := session.Run(ctx, `UNWIND $rows AS row CREATE (n:CloudResource) SET n = row`, map[string]any{"rows": neoRows})
+	if err != nil {
+		t.Fatalf("seed Neo4j cloud summary corpus: %v", err)
+	}
+	if _, err := res.Consume(ctx); err != nil {
+		t.Fatalf("commit Neo4j cloud summary corpus: %v", err)
+	}
+	t.Cleanup(func() {
+		cleanup, err := session.Run(context.Background(), `MATCH (n:CloudResource) WHERE n.uid STARTS WITH $prefix DETACH DELETE n`, map[string]any{"prefix": prefix})
+		if err == nil {
+			_, _ = cleanup.Consume(context.Background())
+		}
+	})
+
+	reader := NewNeo4jReader(driver, database)
+	mux := http.NewServeMux()
+	(&InfraHandler{Neo4j: reader, Profile: querycontract.ProfileProduction}).Mount(mux)
+
+	cases := cloudSummaryParityCases()
+
+	medianDuration := func(durs []time.Duration) time.Duration {
+		slices.Sort(durs)
+		return durs[len(durs)/2]
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			want := expectedCloudSummaryFromCorpus(corpus, tc.filter)
+			const iters = 5
+			neoDurs := make([]time.Duration, 0, iters)
+			var gotNeo CloudResourceSummary
+			for range iters {
+				start := time.Now()
+				req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+				req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+				rec := httptest.NewRecorder()
+				mux.ServeHTTP(rec, req)
+				neoDurs = append(neoDurs, time.Since(start))
+				if rec.Code != http.StatusOK {
+					t.Fatalf("Neo4j summary status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+				}
+				var env struct {
+					Data struct {
+						Total     int64                       `json:"total"`
+						Groups    []CloudResourceSummaryGroup `json:"groups"`
+						Truncated bool                        `json:"truncated"`
+					} `json:"data"`
+					Truth querycontract.TruthEnvelope `json:"truth"`
+				}
+				if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+					t.Fatalf("unmarshal Neo4j summary: %v", err)
+				}
+				if env.Truth.Reason != cloudResourceSummaryNeo4jReason {
+					t.Fatalf("truth.reason = %q, want %q", env.Truth.Reason, cloudResourceSummaryNeo4jReason)
+				}
+				gotNeo = CloudResourceSummary{Total: env.Data.Total, Groups: env.Data.Groups, Truncated: env.Data.Truncated}
+			}
+			neoJSON, _ := json.Marshal(gotNeo)
+			wantJSON, _ := json.Marshal(want)
+			if string(neoJSON) != string(wantJSON) {
+				t.Fatalf("Neo4j summary mismatch (%s):\ngot:  %s\nwant: %s", tc.name, neoJSON, wantJSON)
+			}
+			med := medianDuration(neoDurs)
+			t.Logf("CLOUD_SUMMARY_NEO4J_LIVE_BENCH case=%s total=%d groups=%d truncated=%v neo4j_median=%s",
+				tc.name, gotNeo.Total, len(gotNeo.Groups), gotNeo.Truncated, med)
+			if med > 250*time.Millisecond {
+				t.Fatalf("Neo4j cloud resource summary median %s exceeded 250ms budget for %s", med, tc.name)
+			}
+		})
+	}
 }

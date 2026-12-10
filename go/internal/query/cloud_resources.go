@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+
 	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
@@ -238,8 +240,11 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 	writeCloudResourceListResponse(w, r, h.profile(), filter, limit, results, truncated, observedMore, &identities[len(identities)-1])
 }
 
-// summarizeCloudResources serves grouped cloud resource counts from the same
-// tenant-grant-enforced Postgres owner ledger backing GET /api/v0/cloud/resources.
+// summarizeCloudResources serves grouped cloud resource counts. Unscoped
+// requests that do not require IaC management_origin, owning_repo_id, or free-
+// text query predicates aggregate directly against Neo4j :CloudResource nodes;
+// scoped callers and Postgres-only predicates stay on the fail-closed
+// graph_node_owner store.
 func (h *InfraHandler) summarizeCloudResources(w http.ResponseWriter, r *http.Request) {
 	r, span := startQueryHandlerSpan(
 		r,
@@ -254,16 +259,6 @@ func (h *InfraHandler) summarizeCloudResources(w http.ResponseWriter, r *http.Re
 			w, r, http.StatusNotImplemented,
 			"cloud resource summary requires the authoritative graph",
 			ErrorCodeUnsupportedCapability, cloudResourceListCapability,
-			h.profile(), querycontract.RequiredProfile(cloudResourceListCapability),
-		)
-		return
-	}
-	summaryStore, ok := h.CloudResources.(CloudResourceSummaryStore)
-	if !ok || h.CloudResources == nil {
-		WriteContractError(
-			w, r, http.StatusServiceUnavailable,
-			"cloud resource summary requires the cloud resource owner-ledger store",
-			ErrorCodeBackendUnavailable, cloudResourceListCapability,
 			h.profile(), querycontract.RequiredProfile(cloudResourceListCapability),
 		)
 		return
@@ -284,9 +279,27 @@ func (h *InfraHandler) summarizeCloudResources(w http.ResponseWriter, r *http.Re
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() || (filter.OwningRepoID != "" && access.Scoped() && !access.AllowsRepositoryID(filter.OwningRepoID)) {
 		recordCloudResourceList(r.Context(), start, 0, 0, false, "ok")
-		writeCloudResourceSummaryResponse(w, r, h.profile(), groupBy, filter, limit, CloudResourceSummary{})
+		writeCloudResourceSummaryResponse(w, r, h.profile(), groupBy, filter, limit, CloudResourceSummary{}, cloudResourceSummaryPostgresReason)
 		return
 	}
+
+	if canUseNeo4jCloudResourceSummary(h.Neo4j, access, groupBy, filter) {
+		span.SetAttributes(attribute.String("eshu.cloud_resource_summary.source", "neo4j"))
+		h.summarizeCloudResourcesFromNeo4j(w, r, start, groupBy, filter, limit)
+		return
+	}
+
+	summaryStore, ok := h.CloudResources.(CloudResourceSummaryStore)
+	if !ok || h.CloudResources == nil {
+		WriteContractError(
+			w, r, http.StatusServiceUnavailable,
+			"cloud resource summary requires the cloud resource owner-ledger store",
+			ErrorCodeBackendUnavailable, cloudResourceListCapability,
+			h.profile(), querycontract.RequiredProfile(cloudResourceListCapability),
+		)
+		return
+	}
+	span.SetAttributes(attribute.String("eshu.cloud_resource_summary.source", "postgres"))
 
 	extraOwningRepoUIDs, graphTruncated, ok := h.resolveOwningRepoGraphUIDs(w, r, start, filter.OwningRepoID, access)
 	if !ok {
@@ -319,37 +332,7 @@ func (h *InfraHandler) summarizeCloudResources(w http.ResponseWriter, r *http.Re
 		summary.Truncated = true
 	}
 	recordCloudResourceList(r.Context(), start, len(summary.Groups), len(summary.Groups), summary.Truncated, "ok")
-	writeCloudResourceSummaryResponse(w, r, h.profile(), groupBy, filter, limit, summary)
-}
-
-func writeCloudResourceSummaryResponse(
-	w http.ResponseWriter,
-	r *http.Request,
-	profile QueryProfile,
-	groupBy string,
-	filter cloudResourceListFilter,
-	limit int,
-	summary CloudResourceSummary,
-) {
-	groups := summary.Groups
-	if groups == nil {
-		groups = []CloudResourceSummaryGroup{}
-	}
-	body := map[string]any{
-		"group_by":  groupBy,
-		"total":     summary.Total,
-		"groups":    groups,
-		"count":     len(groups),
-		"limit":     limit,
-		"truncated": summary.Truncated,
-		"scope":     cloudResourceListScope(filter),
-	}
-	WriteSuccess(w, r, http.StatusOK, body, BuildTruthEnvelope(
-		profile,
-		cloudResourceListCapability,
-		TruthBasisAuthoritativeGraph,
-		"authorized and grouped from the current graph owner ledger and active cloud resource facts",
-	))
+	writeCloudResourceSummaryResponse(w, r, h.profile(), groupBy, filter, limit, summary, cloudResourceSummaryPostgresReason)
 }
 
 func writeCloudResourceListResponse(

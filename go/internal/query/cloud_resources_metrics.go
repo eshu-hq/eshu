@@ -5,12 +5,17 @@ package query
 
 import (
 	"context"
+	"net/http"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
+
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
 // cloudResourceListMeterName scopes the lazily registered cloud-resource list
@@ -121,4 +126,175 @@ func recordCloudResourceList(
 			attribute.String("reason", outcome),
 		))
 	}
+}
+
+// canUseNeo4jCloudResourceSummary reports whether GET /api/v0/cloud/resources/summary
+// can aggregate directly from projected :CloudResource nodes in Neo4j instead of
+// scanning the Postgres graph_node_owner ledger. Unscoped non-origin summaries
+// read directly from projected :CloudResource nodes — agreeing with the Postgres
+// owner ledger once projection converges — while scoped callers and requests
+// filtering or grouping by management_origin, owning_repo_id, or free-text q
+// stay on the Postgres owner ledger.
+func canUseNeo4jCloudResourceSummary(
+	graph GraphQuery,
+	access querycontract.RepositoryAccessFilter,
+	groupBy string,
+	filter cloudResourceListFilter,
+) bool {
+	return graph != nil &&
+		!access.Scoped() &&
+		filter.OwningRepoID == "" &&
+		filter.Query == "" &&
+		filter.ManagementOrigin == "" &&
+		groupBy != "management_origin"
+}
+
+const (
+	cloudResourceSummaryNeo4jReason    = "grouped directly from projected CloudResource graph nodes (agrees with the owner ledger once projection converges; scoped, management_origin, owning_repo_id, and q reads stay on the Postgres owner ledger)"
+	cloudResourceSummaryPostgresReason = "authorized and grouped from the current graph owner ledger and active cloud resource facts"
+)
+
+func (h *InfraHandler) summarizeCloudResourcesFromNeo4j(
+	w http.ResponseWriter,
+	r *http.Request,
+	start time.Time,
+	groupBy string,
+	filter cloudResourceListFilter,
+	limit int,
+) {
+	cypher, params := buildCloudResourceNeo4jSummaryQuery(groupBy, filter)
+	rows, err := h.Neo4j.Run(r.Context(), cypher, params)
+	if err != nil {
+		recordCloudResourceList(r.Context(), start, 0, 0, false, "graph_error")
+		writeReadFailure(w, r, err, cloudResourceListCapability, cloudResourceSummaryFailedMessage)
+		return
+	}
+	summary := decodeCloudResourceNeo4jSummary(rows, limit)
+	recordCloudResourceList(r.Context(), start, len(rows), len(summary.Groups), summary.Truncated, "ok")
+	writeCloudResourceSummaryResponse(w, r, h.profile(), groupBy, filter, limit, summary, cloudResourceSummaryNeo4jReason)
+}
+
+func buildCloudResourceNeo4jSummaryQuery(groupBy string, filter cloudResourceListFilter) (string, map[string]any) {
+	predicates := []string{
+		"coalesce(n.resource_type, '') <> 'aws_appsync_api_key' AND coalesce(n.data_type, '') <> 'aws_appsync_api_key'",
+	}
+	params := map[string]any{}
+	if filter.Provider != "" {
+		predicates = append(predicates, "n.collector_kind IN $provider_collector_kinds")
+		params["provider_collector_kinds"] = cloudResourceProviderCollectorKinds(filter.Provider)
+	}
+	if filter.ResourceType != "" {
+		predicates = append(predicates, "n.resource_type = $resource_type")
+		params["resource_type"] = filter.ResourceType
+	}
+	if filter.Region != "" {
+		predicates = append(predicates, "n.region = $region")
+		params["region"] = filter.Region
+	}
+	if filter.AccountID != "" {
+		predicates = append(predicates, "n.account_id = $account_id")
+		params["account_id"] = filter.AccountID
+	}
+	if filter.ServiceKind != "" {
+		predicates = append(predicates, "n.service_kind = $service_kind")
+		params["service_kind"] = filter.ServiceKind
+	}
+	if filter.State != "" {
+		predicates = append(predicates, "n.state = $state")
+		params["state"] = filter.State
+	}
+
+	groupExpr := cloudResourceNeo4jSummaryGroupExpr(groupBy)
+	cypher := "MATCH (n:CloudResource)\n" +
+		"WHERE " + strings.Join(predicates, "\n  AND ") + "\n" +
+		"WITH " + groupExpr + " AS key, count(n) AS count\n" +
+		"RETURN key, count\n" +
+		"ORDER BY count DESC, key ASC"
+	return cypher, params
+}
+
+func cloudResourceNeo4jSummaryGroupExpr(groupBy string) string {
+	switch groupBy {
+	case "provider":
+		return "CASE " +
+			"WHEN n.collector_kind IS NULL OR trim(n.collector_kind) = '' THEN 'unknown' " +
+			"WHEN toLower(trim(n.collector_kind)) IN ['aws', 'aws_cloud'] THEN 'aws' " +
+			"WHEN toLower(trim(n.collector_kind)) IN ['gcp', 'gcp_cloud'] THEN 'gcp' " +
+			"WHEN toLower(trim(n.collector_kind)) IN ['azure', 'azure_cloud'] THEN 'azure' " +
+			"ELSE toLower(trim(n.collector_kind)) END"
+	case "account_id":
+		return "CASE WHEN n.account_id IS NOT NULL AND trim(n.account_id) <> '' THEN trim(n.account_id) ELSE 'unknown' END"
+	case "region":
+		return "CASE WHEN n.region IS NOT NULL AND trim(n.region) <> '' THEN trim(n.region) ELSE 'unknown' END"
+	default:
+		return "CASE WHEN n.resource_type IS NOT NULL AND trim(n.resource_type) <> '' THEN trim(n.resource_type) ELSE 'unknown' END"
+	}
+}
+
+func decodeCloudResourceNeo4jSummary(rows []map[string]any, limit int) CloudResourceSummary {
+	countsByKey := make(map[string]int64, len(rows))
+	var total int64
+	for _, row := range rows {
+		c := int64(IntVal(row, "count"))
+		if c < 0 {
+			continue
+		}
+		key := strings.TrimSpace(StringVal(row, "key"))
+		if key == "" {
+			key = "unknown"
+		}
+		countsByKey[key] += c
+		total += c
+	}
+	allGroups := make([]CloudResourceSummaryGroup, 0, len(countsByKey))
+	for key, count := range countsByKey {
+		allGroups = append(allGroups, CloudResourceSummaryGroup{Key: key, Count: count})
+	}
+	sort.Slice(allGroups, func(i, j int) bool {
+		if allGroups[i].Count != allGroups[j].Count {
+			return allGroups[i].Count > allGroups[j].Count
+		}
+		return allGroups[i].Key < allGroups[j].Key
+	})
+	truncated := limit > 0 && len(allGroups) > limit
+	groups := allGroups
+	if truncated {
+		groups = allGroups[:limit]
+	}
+	return CloudResourceSummary{
+		Total:     total,
+		Groups:    groups,
+		Truncated: truncated,
+	}
+}
+
+func writeCloudResourceSummaryResponse(
+	w http.ResponseWriter,
+	r *http.Request,
+	profile QueryProfile,
+	groupBy string,
+	filter cloudResourceListFilter,
+	limit int,
+	summary CloudResourceSummary,
+	reason string,
+) {
+	groups := summary.Groups
+	if groups == nil {
+		groups = []CloudResourceSummaryGroup{}
+	}
+	body := map[string]any{
+		"group_by":  groupBy,
+		"total":     summary.Total,
+		"groups":    groups,
+		"count":     len(groups),
+		"limit":     limit,
+		"truncated": summary.Truncated,
+		"scope":     cloudResourceListScope(filter),
+	}
+	WriteSuccess(w, r, http.StatusOK, body, BuildTruthEnvelope(
+		profile,
+		cloudResourceListCapability,
+		TruthBasisAuthoritativeGraph,
+		reason,
+	))
 }

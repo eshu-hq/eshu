@@ -154,14 +154,15 @@ func multiSupportWinnersCount(
 	ctx context.Context, database *sql.DB, f AggregateFilter, at time.Time,
 ) (AggregateCount, error) {
 	row := database.QueryRowContext(ctx, AggregateWinnersCombinedCountQuery, multiSupportAggregateArgs(ctx, f, at)...)
-	var total, affected, exact, derived, possibly, notAffected sql.NullInt64
+	var total, affected, exact, derived, possibly, notAffected, affectedRepos, affectedPkgs sql.NullInt64
 	var priority, severity []byte
-	if err := row.Scan(&total, &affected, &exact, &derived, &possibly, &notAffected, &priority, &severity); err != nil {
+	if err := row.Scan(&total, &affected, &exact, &derived, &possibly, &notAffected, &priority, &severity, &affectedRepos, &affectedPkgs); err != nil {
 		return AggregateCount{}, err
 	}
 	count := AggregateCount{
 		TotalFindings: int(total.Int64), AffectedFindings: int(affected.Int64), AffectedExact: int(exact.Int64),
 		AffectedDerived: int(derived.Int64), PossiblyAffected: int(possibly.Int64), NotAffected: int(notAffected.Int64),
+		AffectedRepositories: int(affectedRepos.Int64), AffectedPackages: int(affectedPkgs.Int64),
 		ByPriorityBucket: map[string]int{}, BySeverity: map[string]int{},
 	}
 	if err := decodeAggregateBucketJSON(priority, count.ByPriorityBucket); err != nil {

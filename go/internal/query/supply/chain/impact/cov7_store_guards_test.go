@@ -173,6 +173,7 @@ func TestCov7AggregateCountReadsBuckets(t *testing.T) {
 			return &cov7StoreRow{values: []any{
 				cov7NullInt(3), cov7NullInt(2), cov7NullInt(1), cov7NullInt(1), cov7NullInt(0), cov7NullInt(1),
 				[]byte(`[{"bucket":"p1","bucket_count":2}]`), []byte(`{oops`),
+				cov7NullInt(2), cov7NullInt(3),
 			}}
 		},
 		onRows: func(string) (db.Rows, error) { return nil, errors.New("count must not fan out to bucket queries") },
@@ -185,6 +186,7 @@ func TestCov7AggregateCountReadsBuckets(t *testing.T) {
 			return &cov7StoreRow{values: []any{
 				cov7NullInt(3), cov7NullInt(2), cov7NullInt(1), cov7NullInt(1), cov7NullInt(0), cov7NullInt(1),
 				[]byte(`[{"bucket":"p1","bucket_count":2},{"bucket":"p2","bucket_count":1}]`), []byte(`[{"bucket":"critical","bucket_count":3}]`),
+				cov7NullInt(2), cov7NullInt(3),
 			}}
 		},
 		onRows: func(string) (db.Rows, error) { return nil, errors.New("count must be one statement") },
@@ -197,7 +199,8 @@ func TestCov7AggregateCountReadsBuckets(t *testing.T) {
 		t.Fatalf("count issued %d statements, want exactly one (#10970)", len(happy.queries))
 	}
 	if count.TotalFindings != 3 || count.AffectedFindings != 2 || count.AffectedExact != 1 ||
-		count.AffectedDerived != 1 || count.PossiblyAffected != 0 || count.NotAffected != 1 {
+		count.AffectedDerived != 1 || count.PossiblyAffected != 0 || count.NotAffected != 1 ||
+		count.AffectedRepositories != 2 || count.AffectedPackages != 3 {
 		t.Fatalf("count = %#v, want scanned totals", count)
 	}
 	if count.ByPriorityBucket["p1"] != 2 || count.ByPriorityBucket["p2"] != 1 || count.BySeverity["critical"] != 3 {

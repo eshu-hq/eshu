@@ -248,7 +248,9 @@ SELECT
 	       FROM canonical_facts AS fact GROUP BY bucket) AS priority_buckets) AS priority_buckets,
 	(SELECT COALESCE(jsonb_agg(jsonb_build_object('bucket', bucket, 'bucket_count', bucket_count)), '[]'::jsonb)
 	 FROM (SELECT COALESCE(NULLIF(fact.severity_bucket, ''), 'none') AS bucket, COUNT(*) AS bucket_count
-	       FROM canonical_facts AS fact GROUP BY bucket) AS severity_buckets) AS severity_buckets;
+	       FROM canonical_facts AS fact GROUP BY bucket) AS severity_buckets) AS severity_buckets,
+	(SELECT COUNT(DISTINCT NULLIF(repository_id, '')) FROM canonical_facts) AS affected_repositories,
+	(SELECT COUNT(DISTINCT NULLIF(package_id, '')) FROM canonical_facts) AS affected_packages;
 `
 
 const supplyChainImpactInventoryGroupExpressionPlaceholder = "__SUPPLY_CHAIN_IMPACT_GROUP_EXPRESSION__"
