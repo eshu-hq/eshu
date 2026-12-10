@@ -117,8 +117,8 @@ INSERT INTO fact_records (
 		"f-appsync-padded": {scopeA, "gen-a2"},
 	}
 	payloadFor := map[string]map[string]any{
-		"f-appsync-d1": {"resource_type": "aws_appsync_graphql_api", "data_type": "aws_appsync_api_key"},
-		"f-appsync-d2": {"resource_type": "aws_s3_bucket"},
+		"f-appsync-d1":     {"resource_type": "aws_appsync_graphql_api", "data_type": "aws_appsync_api_key"},
+		"f-appsync-d2":     {"resource_type": "aws_s3_bucket"},
 		"f-appsync-padded": {"resource_type": " aws_appsync_api_key "},
 	}
 	for _, fx := range fixtures {
