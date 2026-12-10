@@ -18,9 +18,17 @@
 // locators, generation ids, payload excerpts, and failure messages so the
 // operator surface stays credential-safe.
 //
-// FactEvidence summarizes persisted source or reducer fact evidence for one
-// collector runtime (observation count, last-observed/updated timestamps,
-// bounded source-system names) without exposing source payload identifiers.
+// FactEvidence summarizes persisted source, reducer, or clean-scan fact
+// evidence for one collector runtime (observation count, last-observed/updated
+// timestamps, bounded source-system names) without exposing source payload
+// identifiers. Zero-fact FactEvidence rows with EvidenceSourceCleanScan and
+// non-zero timestamps represent active, non-stream-dropped zero-fact
+// generations (such as empty OCI registries or repositories with zero open
+// security alerts), transitioning runtime health from registered to observed
+// and reporting a distinct readiness blocker ("clean scan completed with zero
+// facts") rather than "no fact evidence observed yet" (#12477). Unattributable
+// zero-count rows never synthesize a phantom unregistered runtime row when
+// registered instances exist for that family.
 //
 // GenerationDeadLetterSnapshot captures collector generation commit failures
 // quarantined before normal projector/reducer work items existed.

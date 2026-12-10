@@ -161,7 +161,7 @@ func TestRebuildCollectorEvidenceSQLMaintainsCollectorInstance(t *testing.T) {
 		"AND NULLIF(BTRIM(workflow_item.collector_instance_id), '') IS NOT NULL",
 		"ORDER BY workflow_item.updated_at DESC, workflow_item.work_item_id ASC",
 		"LIMIT 1",
-		"COALESCE(NULLIF(BTRIM(instance.collector_instance_id), ''), '') AS collector_instance_id",
+		"COALESCE(NULLIF(BTRIM(instance.collector_instance_id), ''), NULLIF(scope.scope_instance_id, ''), '') AS collector_instance_id",
 		"collector_instance_id",
 		"ON CONFLICT (scope_id, generation_id, evidence_source, source_system) DO UPDATE SET",
 		"collector_instance_id = EXCLUDED.collector_instance_id",
@@ -169,5 +169,61 @@ func TestRebuildCollectorEvidenceSQLMaintainsCollectorInstance(t *testing.T) {
 		if !strings.Contains(query, want) {
 			t.Fatalf("resweep SQL missing collector-instance marker %q:\n%s", want, query)
 		}
+	}
+}
+
+func TestActiveCollectorScopesCTEIncludesExtensionAndCloudFamilies(t *testing.T) {
+	t.Parallel()
+
+	for _, kind := range []string{
+		"'cloudflare'",
+		"'kubernetes_live'",
+		"'oci_registry'",
+		"'security_alert'",
+	} {
+		if !strings.Contains(activeCollectorScopesCTE, kind) {
+			t.Fatalf("activeCollectorScopesCTE missing collector kind %s:\n%s", kind, activeCollectorScopesCTE)
+		}
+	}
+	for _, col := range []string{
+		"scope.source_system",
+		"scope.payload ->> 'instance_id'",
+		"generation.observed_at",
+		"generation.ingested_at",
+		"generation.payload ->> 'stream_dropped'",
+	} {
+		if !strings.Contains(activeCollectorScopesCTE, col) {
+			t.Fatalf("activeCollectorScopesCTE missing clean-scan metadata column %q:\n%s", col, activeCollectorScopesCTE)
+		}
+	}
+}
+
+func TestRebuildCollectorEvidenceSQLIncludesCleanScanFallbackWithoutExtraFactScan(t *testing.T) {
+	t.Parallel()
+
+	query := rebuildCollectorEvidenceSummarySQL
+	for _, want := range []string{
+		"scoped_instances AS (",
+		"fact_computed AS (",
+		"UNION ALL",
+		"'clean_scan' AS evidence_source",
+		"COALESCE(NULLIF(BTRIM(scope.source_system), ''), '') AS source_system",
+		"0::bigint AS observation_count",
+		"scope.observed_at AS last_observed_at",
+		"scope.ingested_at AS last_ingested_at",
+		"WHERE NOT scope.stream_dropped",
+		"SELECT 1 FROM fact_computed AS fc",
+		"WHERE fc.scope_id = scope.scope_id",
+		"AND fc.generation_id = scope.generation_id",
+	} {
+		if !strings.Contains(query, want) {
+			t.Fatalf("resweep SQL missing clean-scan fallback marker %q:\n%s", want, query)
+		}
+	}
+	if got := strings.Count(query, "FROM fact_records"); got != 1 {
+		t.Fatalf("resweep SQL scans fact_records %d times, want exactly 1:\n%s", got, query)
+	}
+	if got := strings.Count(query, "FROM workflow_work_items AS workflow_item"); got != 1 {
+		t.Fatalf("resweep SQL probes workflow_work_items %d times, want exactly 1 (deduplicated in scoped_instances):\n%s", got, query)
 	}
 }

@@ -134,11 +134,12 @@ See `doc.go` for the godoc contract. Key types and functions:
 - `collector.RuntimeStatus` — derived coordinator/direct collector runtime
   classification for `coordinator_managed`, `direct_mode`, `disabled`,
   `unregistered`, and explicit `profile_gated` status rows; persisted
-  source/reducer fact evidence is reflected as bounded source names and counts
-  without payload identifiers
-- `collector.FactEvidence` — aggregate active fact metadata by collector kind,
-  optional coordinator instance, evidence source (`source_facts` or
-  `reducer_facts`), bounded source systems, count, and timestamps; it never
+  source/reducer fact evidence and clean zero-fact scan (`clean_scan`) evidence
+  are reflected as bounded source names and counts without payload identifiers
+- `collector.FactEvidence` — aggregate active fact or clean-scan metadata by
+  collector kind, optional coordinator instance, evidence source (`source_facts`,
+  `reducer_facts`, or `clean_scan`), bounded source systems, count, and
+  timestamps; it never
   carries raw payload, source URI, source record ID, repository name, package
   name, or resource ID
 - `RegistryCollectorSnapshot` — bounded OCI and package-registry runtime status

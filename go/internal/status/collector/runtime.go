@@ -214,60 +214,6 @@ func (b *runtimeStatusBuilder) addAWSScans(rows []cloud.AWSScanStatus) {
 	}
 }
 
-func (b *runtimeStatusBuilder) addFactEvidence(rows []FactEvidence) {
-	for _, row := range rows {
-		instanceID := strings.TrimSpace(row.InstanceID)
-		collectorKind := strings.TrimSpace(row.CollectorKind)
-		if instanceID == "" {
-			instanceID = b.instanceIDForCollectorKind(collectorKind)
-		}
-		b.add(directEvidenceRuntimeStatus(
-			instanceID,
-			collectorKind,
-			row.EvidenceSource,
-			row.SourceSystems,
-			row.ObservationCount,
-			"observed",
-			row.LastObservedAt,
-			row.UpdatedAt,
-		))
-	}
-}
-
-func (b runtimeStatusBuilder) instanceIDForCollectorKind(collectorKind string) string {
-	if collectorKind == "" {
-		return ""
-	}
-	activeCoordinatorMatches := []string{}
-	coordinatorMatches := []string{}
-	for _, status := range b.statuses {
-		if status.CollectorKind != collectorKind || !status.CoordinatorRegistered {
-			continue
-		}
-		coordinatorMatches = append(coordinatorMatches, status.InstanceID)
-		if !isDisabledRuntime(status) {
-			activeCoordinatorMatches = append(activeCoordinatorMatches, status.InstanceID)
-		}
-	}
-	if len(activeCoordinatorMatches) == 1 {
-		return activeCoordinatorMatches[0]
-	}
-	if len(coordinatorMatches) == 1 {
-		return coordinatorMatches[0]
-	}
-	matches := []string{}
-	for _, status := range b.statuses {
-		if status.CollectorKind != collectorKind {
-			continue
-		}
-		matches = append(matches, status.InstanceID)
-	}
-	if len(matches) == 1 {
-		return matches[0]
-	}
-	return collectorKind + "-persisted-facts"
-}
-
 func (b runtimeStatusBuilder) rows() []RuntimeStatus {
 	statuses := slices.Clone(b.statuses)
 	sort.Slice(statuses, func(i, j int) bool {
