@@ -317,6 +317,7 @@ var scopedTokenAdvertisedRoutes = map[string]scopedRouteClass{
 	"POST /api/v0/infra/relationships":                                              scopedRouteGrantBound,
 	"POST /api/v0/infra/resources/search":                                           scopedRouteGrantBound,
 	"POST /api/v0/investigation-workflows/resolve":                                  scopedRouteTenantDataFree,
+	"POST /api/v0/ownership/resolve":                                                scopedRouteGrantBound,
 	"POST /api/v0/query-playbooks/resolve":                                          scopedRouteTenantDataFree,
 	"POST /api/v0/relationships/edges":                                              scopedRouteGrantBound,
 	"POST /api/v0/replatforming/ownership-packets":                                  scopedRouteGrantBound,

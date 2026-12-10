@@ -18,6 +18,7 @@ import (
 	queryclouddns "github.com/eshu-hq/eshu/go/internal/query/cloud/dns"
 	querydeployconfig "github.com/eshu-hq/eshu/go/internal/query/deploy/config"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
+	queryownership "github.com/eshu-hq/eshu/go/internal/query/ownership"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
 	querysecurity "github.com/eshu-hq/eshu/go/internal/query/security"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
@@ -84,6 +85,9 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 		"Profile": profileNotAStore, "Instruments": instrumentsNotAStore,
 	}},
 	reflect.TypeFor[query.CodeownersOwnershipHandler](): {literal: "CodeownersOwnershipHandler", omitted: map[string]string{
+		"Profile": profileNotAStore, "Instruments": instrumentsNotAStore,
+	}},
+	reflect.TypeFor[queryownership.Handler](): {literal: "queryownership.Handler", omitted: map[string]string{
 		"Profile": profileNotAStore, "Instruments": instrumentsNotAStore,
 	}},
 	reflect.TypeFor[query.EvidenceHandler](): {literal: "EvidenceHandler", omitted: map[string]string{
