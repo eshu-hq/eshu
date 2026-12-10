@@ -241,26 +241,122 @@ ON CONFLICT (canonical_key) DO NOTHING;
 		}
 		assertAggregateCountParity(t, fmt.Sprintf("unscoped_include_suppressed_%v", includeSuppressed), want, got)
 
-		rows, err := database.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+AggregateWinnersUnscopedCombinedCountQuery, includeSuppressed, readAt)
-		if err != nil {
-			t.Fatalf("EXPLAIN unscoped winners rollup: %v", err)
+		beforeArgs := []any{
+			"", "", "", "", "", "", "", "", "", "", "", "", "", 0, "", includeSuppressed, "",
+			[]string{},
+			[]string{},
+			readAt,
 		}
-		var planLines []string
-		for rows.Next() {
-			var line string
-			if err := rows.Scan(&line); err != nil {
-				_ = rows.Close()
-				t.Fatalf("scan explain line: %v", err)
-			}
-			planLines = append(planLines, line)
+		beforeArgs = append(beforeArgs, supplyChainImpactCallerAuthorizationArgs(ctx)...)
+		beforeArgs = append(beforeArgs, "", "")
+		beforePlan := explainWinnersFullHeapBaseline(t, ctx, database, AggregateWinnersCombinedCountQuery, beforeArgs...)
+		afterPlan := explainWinnersPlanLines(t, ctx, database, AggregateWinnersUnscopedCombinedCountQuery, includeSuppressed, readAt)
+
+		beforeMs, beforeBufs := parseWinnersExplainMetrics(t, beforePlan)
+		afterMs, afterBufs := parseWinnersExplainMetrics(t, afterPlan)
+		t.Logf(
+			"unscoped winners A/B (includeSuppressed=%v): before(full-heap)=%.3fms/%d bufs, after(covering-index)=%.3fms/%d bufs\n%s",
+			includeSuppressed, beforeMs, beforeBufs, afterMs, afterBufs, afterPlan,
+		)
+		if !strings.Contains(afterPlan, "Index Only Scan") || !strings.Contains(afterPlan, "supply_chain_impact_winners_rollup_cover_idx") {
+			t.Fatalf("expected Index Only Scan on supply_chain_impact_winners_rollup_cover_idx, got:\n%s", afterPlan)
 		}
-		_ = rows.Close()
-		plan := strings.Join(planLines, "\n")
-		t.Logf("EXPLAIN (includeSuppressed=%v):\n%s", includeSuppressed, plan)
-		if !strings.Contains(plan, "Index Only Scan") || !strings.Contains(plan, "supply_chain_impact_winners_rollup_cover_idx") {
-			t.Fatalf("expected Index Only Scan on supply_chain_impact_winners_rollup_cover_idx, got:\n%s", plan)
+		if !strings.Contains(afterPlan, "Heap Fetches: 0") {
+			t.Fatalf("expected Heap Fetches: 0 on covering Index Only Scan, got:\n%s", afterPlan)
+		}
+		if afterMs > 250.0 {
+			t.Fatalf("unscoped winners covering-index execution %.3fms exceeded 250ms budget", afterMs)
+		}
+		if afterBufs >= 250 || afterBufs*2 >= beforeBufs {
+			t.Fatalf("unscoped winners covering-index buffers=%d (before=%d) failed <250 and >2x reduction budget", afterBufs, beforeBufs)
 		}
 	}
+}
+
+func explainWinnersFullHeapBaseline(t *testing.T, ctx context.Context, database *sql.DB, query string, args ...any) string {
+	t.Helper()
+	tx, err := database.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatalf("begin read-only tx for full-heap baseline: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, stmt := range []string{
+		"SET LOCAL enable_indexonlyscan = off",
+		"SET LOCAL enable_indexscan = off",
+		"SET LOCAL enable_bitmapscan = off",
+	} {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	rows, err := tx.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+query, args...)
+	if err != nil {
+		t.Fatalf("EXPLAIN full-heap baseline: %v", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var lines []string
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			t.Fatalf("scan explain line: %v", err)
+		}
+		lines = append(lines, line)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate explain lines: %v", err)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func explainWinnersPlanLines(t *testing.T, ctx context.Context, database *sql.DB, query string, args ...any) string {
+	t.Helper()
+	rows, err := database.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+query, args...)
+	if err != nil {
+		t.Fatalf("EXPLAIN winners rollup: %v", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var lines []string
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			t.Fatalf("scan explain line: %v", err)
+		}
+		lines = append(lines, line)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate explain lines: %v", err)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func parseWinnersExplainMetrics(t *testing.T, plan string) (execMs float64, totalBufs int) {
+	t.Helper()
+	var foundExec, foundBuf bool
+	for _, line := range strings.Split(plan, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "Execution Time:") {
+			if _, err := fmt.Sscanf(trimmed, "Execution Time: %f ms", &execMs); err == nil {
+				foundExec = true
+			}
+		}
+		if !foundBuf && strings.HasPrefix(trimmed, "Buffers: shared") {
+			for _, field := range strings.Fields(trimmed) {
+				var v int
+				if _, err := fmt.Sscanf(field, "hit=%d", &v); err == nil {
+					totalBufs += v
+					foundBuf = true
+				}
+				if _, err := fmt.Sscanf(field, "read=%d", &v); err == nil {
+					totalBufs += v
+					foundBuf = true
+				}
+			}
+		}
+	}
+	if !foundExec || !foundBuf {
+		t.Fatalf("could not parse Execution Time / root Buffers from plan:\n%s", plan)
+	}
+	return execMs, totalBufs
 }
 
 // assertAggregateCountParity pins the byte-identical totals contract minus

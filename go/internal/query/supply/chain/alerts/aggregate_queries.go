@@ -130,6 +130,11 @@ GROUP BY GROUPING SETS (
 );
 `
 
+// AggregateRollupSQL is the single-pass GROUPING SETS statement executed by
+// CountSecurityAlertReconciliations. Exported as a constant so live PostgreSQL
+// EXPLAIN proofs measure the exact shipped statement text.
+const AggregateRollupSQL = aggregateRollupQuery
+
 // inventoryQueryTemplate is the paginated grouped-bucket inventory query
 // template; %s is substituted with a group-by expression from
 // inventoryGroupExpression.

@@ -34,7 +34,7 @@ tests:
   - file: go/internal/query/posture_aggregates_plan_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#12415 disposable PostgreSQL 18 scaled A/B before/after proof at 2,500-scope cardinality with explicit 250 ms execution-time and buffer-reduction budgets covering migration 478 materialized legacy_facts inside Arm 2 of container_image_identity_current_supports, single-pass GROUPING SETS + first_value strength folding in CountContainerImageIdentities, and candidate_facts + GROUPING SETS parity in CountSecurityAlertReconciliations; runs in PR-triggered postgres-scheduled disposable_query group"
+    reason: "#12415 disposable PostgreSQL 18 scaled A/B before/after proof at 2,500-scope and 2,000-winner cardinality with explicit 250 ms execution-time and buffer-reduction budgets covering migration 478 materialized legacy_facts + single-pass GROUPING SETS + first_value in CountContainerImageIdentities, candidate_facts + GROUPING SETS in CountSecurityAlertReconciliations, and migration 479 covering Index Only Scan (Heap Fetches: 0, >2x buffer reduction) in AggregateWinnersUnscopedCombinedCountQuery; runs in PR-triggered postgres-scheduled disposable_query group"
     runner: postgres-scheduled
   - file: go/internal/query/summary_stamped_live_test.go
     tag: ~

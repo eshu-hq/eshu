@@ -134,6 +134,7 @@
     "package": "github.com/eshu-hq/eshu/go/internal/query",
     "tests": [
       "TestPostureContainerImageIdentityRollupPlanAndParityLive",
+      "TestPostureImpactWinnersUnscopedCoveringIndexPlanAndBudgetLive",
       "TestPostureSecurityAlertReconciliationRollupPlanAndParityLive"
     ]
   },
