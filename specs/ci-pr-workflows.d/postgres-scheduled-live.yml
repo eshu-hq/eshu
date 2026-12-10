@@ -75,6 +75,7 @@ workflows:
   - go/internal/query/summary_stamp_contention_live_test.go
   - go/internal/query/summary_stamped.go
   - go/internal/query/summary_stamped_live_test.go
+  - go/internal/query/summary_stamped_scale_live_test.go
   - go/internal/query/supply/chain/impact/findings.go
   - go/internal/query/supply/chain/impact/findings_queries.go
   - go/internal/query/supply/chain/impact/findings_supplement_queries.go
