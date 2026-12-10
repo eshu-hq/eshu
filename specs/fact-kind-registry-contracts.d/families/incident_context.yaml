@@ -10,9 +10,10 @@ admission_hook: facts.ValidateSchemaVersion
 read_surface: GET /api/v0/incidents/{incident_id}/context
 truth_profile: provider_gated
 provider_key_independent: false
-declaration: go/internal/facts/incident/context.go:58
+declaration: go/internal/facts/incident/context.go:63
 kinds:
     - change.record
+    - incident.alert
     - incident.lifecycle_event
     - incident.record
 producers:
@@ -22,5 +23,6 @@ producers:
       authority_mode: core_issued_grant
       kinds:
         - change.record
+        - incident.alert
         - incident.lifecycle_event
         - incident.record

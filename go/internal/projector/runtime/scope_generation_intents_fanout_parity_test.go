@@ -149,6 +149,10 @@ var fanOutParityExpectations = map[reducercontract.Domain]fanOutParityExpectatio
 		factID: "aws-resource-iam-profile-1", entityKey: "aws_resource_materialization:mixed:fanout:demo",
 		reason: "iam instance profiles observed", sourceSystem: "aws",
 	},
+	reducer.DomainIncidentRepositoryCorrelation: {
+		factID: "incident-routing-observed-1", entityKey: "incident_repository_correlation:mixed:fanout:demo",
+		reason: "terraform state or pagerduty routing evidence observed", sourceSystem: "pagerduty",
+	},
 	reducer.DomainIncidentRoutingMaterialization: {
 		// Earliest across {incident.record} + IncidentRoutingFactKinds() is
 		// the observed-PagerDuty-service fact, ahead of incident.record.
@@ -307,6 +311,7 @@ var fanOutParityExpectedOrder = []reducercontract.Domain{
 	reducer.DomainObservabilityCoverageMaterialization,
 	reducer.DomainObservabilityCoverageCorrelation,
 	reducer.DomainIncidentRoutingMaterialization,
+	reducer.DomainIncidentRepositoryCorrelation,
 	reducer.DomainCodeTaintEvidence,
 	reducer.DomainCodeInterprocEvidence,
 	reducer.DomainCodeFunctionSummary,

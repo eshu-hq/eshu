@@ -123,6 +123,29 @@ type ObservedLogSignal struct {
 
 	// ServiceRef is a declared service reference; second target-service-ref candidate. Optional.
 	ServiceRef *string `json:"service_ref,omitempty"`
+
+	// StreamLabels holds allowlisted low-cardinality structural stream labels
+	// (cluster, namespace, app, service, service_name, container, job).
+	// Never carries log line bodies. Optional.
+	StreamLabels map[string]string `json:"stream_labels,omitempty"`
+
+	// DiscoveredLabelValues lists allowlisted Loki discovered label names paired with their observed values. Optional.
+	DiscoveredLabelValues []LabelValueSet `json:"discovered_label_values,omitempty"`
+
+	// VolumeBytes is the optional /loki/api/v1/index/volume total bytes summary. Optional.
+	VolumeBytes *int64 `json:"volume_bytes,omitempty"`
+
+	// VolumeStreams is the optional /loki/api/v1/index/volume stream count summary. Optional.
+	VolumeStreams *int64 `json:"volume_streams,omitempty"`
+
+	// VolumeEntries is the optional /loki/api/v1/index/volume log entry count summary. Optional.
+	VolumeEntries *int64 `json:"volume_entries,omitempty"`
+
+	// LastSeenAt is the most recent observation timestamp (RFC 3339). Optional.
+	LastSeenAt *string `json:"last_seen_at,omitempty"`
+
+	// LastEvaluationAt is the most recent evaluation timestamp (RFC 3339). Optional.
+	LastEvaluationAt *string `json:"last_evaluation_at,omitempty"`
 }
 
 // ObservedTraceSignal is the schema-version-1 typed payload for the 'observability.observed_trace_signal' fact
@@ -245,4 +268,31 @@ type ObservedTraceSignal struct {
 
 	// ServiceRef is a declared service reference; second target-service-ref candidate. Optional.
 	ServiceRef *string `json:"service_ref,omitempty"`
+
+	// ServiceName is the allowlisted OpenTelemetry service.name resource tag. Optional.
+	ServiceName *string `json:"service_name,omitempty"`
+
+	// ServiceNamespace is the allowlisted OpenTelemetry service.namespace resource tag. Optional.
+	ServiceNamespace *string `json:"service_namespace,omitempty"`
+
+	// DeploymentEnvironment is the allowlisted OpenTelemetry deployment.environment resource tag. Optional.
+	DeploymentEnvironment *string `json:"deployment_environment,omitempty"`
+
+	// K8sNamespaceName is the allowlisted OpenTelemetry k8s.namespace.name resource tag. Optional.
+	K8sNamespaceName *string `json:"k8s_namespace_name,omitempty"`
+
+	// K8sDeploymentName is the allowlisted OpenTelemetry k8s.deployment.name resource tag. Optional.
+	K8sDeploymentName *string `json:"k8s_deployment_name,omitempty"`
+
+	// K8sClusterName is the allowlisted OpenTelemetry k8s.cluster.name resource tag. Optional.
+	K8sClusterName *string `json:"k8s_cluster_name,omitempty"`
+
+	// TagScope preserves the Tempo scopes[].name scope classification (for example "resource", "span", "intrinsic"). Optional.
+	TagScope *string `json:"tag_scope,omitempty"`
+
+	// ResourceTags holds strictly allowlisted low-cardinality OpenTelemetry resource tags. Never carries raw trace spans or arbitrary attributes. Optional.
+	ResourceTags map[string]string `json:"resource_tags,omitempty"`
+
+	// DiscoveredTagValues lists allowlisted Tempo tag names paired with their discovered values. Optional.
+	DiscoveredTagValues []LabelValueSet `json:"discovered_tag_values,omitempty"`
 }

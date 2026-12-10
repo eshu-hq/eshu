@@ -3,6 +3,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": true,
   "properties": {
+    "access": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "alert_rule_name_fingerprint": {
       "type": [
         "string",
@@ -28,6 +34,12 @@
       ]
     },
     "dashboard_uid": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "datasource_type": {
       "type": [
         "string",
         "null"
@@ -63,7 +75,19 @@
         "null"
       ]
     },
+    "is_default": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
     "label_identity_fingerprint": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "name": {
       "type": [
         "string",
         "null"
@@ -148,6 +172,12 @@
       ]
     },
     "rule_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sanitized_url": {
       "type": [
         "string",
         "null"

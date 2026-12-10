@@ -11,6 +11,7 @@ func TestIncidentContextFactKinds(t *testing.T) {
 	got := IncidentContextFactKinds()
 	want := []string{
 		IncidentRecordFactKind,
+		IncidentAlertFactKind,
 		IncidentLifecycleEventFactKind,
 		ChangeRecordFactKind,
 	}

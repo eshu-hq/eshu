@@ -1,0 +1,5 @@
+{
+  "source_instance_id": "mimir:prod",
+  "provider": "mimir",
+  "state": "firing"
+}

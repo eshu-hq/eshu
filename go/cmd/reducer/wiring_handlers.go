@@ -22,6 +22,7 @@ import (
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/codedivergence"
 	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
+	incidentreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/incident/readmodel"
 	kubeobjects "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/objects"
 	kubernetestopology "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/topology"
 	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
@@ -31,6 +32,7 @@ import (
 	cyphertopology "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	pgkubernetes "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
+	pgpd "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities"
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
@@ -410,6 +412,7 @@ func buildReducerIncidentRoutingHandlers(
 	return reducer.IncidentRoutingHandlers{
 		IncidentRoutingEvidenceLoader:        factStore,
 		IncidentRoutingEvidenceWriter:        graphWriters.incidentRoutingEvidence,
+		IncidentReadModelProjector:           incidentreadmodel.NewProjector(pgpd.NewStore(database), instruments),
 		AppliedPagerDutyServiceRoutingLoader: incidentRepoCorrelationLoader,
 		BackendRepositoryResolver:            incidentRepoCorrelationResolver,
 		IncidentRepositoryCorrelationWriter:  incidentRepoCorrelationWriter,

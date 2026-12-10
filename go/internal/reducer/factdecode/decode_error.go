@@ -208,6 +208,58 @@ func AttributeShapeAsFactDecodeError(factKind string, err error) error {
 	}
 }
 
+// ErrBlankIdentity marks a fact whose required identity field decoded as
+// present but blank or whitespace-only. Typed-schema presence validation
+// accepts such a value (the key exists and is not null), but the trimmed
+// identity is empty, so the fact can never produce a stable row key:
+// downstream current-state stores reject a blank key for the WHOLE batch,
+// which would abort the intent for every valid fact in the generation.
+// Projectors detect the blank identity after building a row and route it
+// through BlankIdentityError so PartitionDecodeFailures quarantines only
+// that one fact as input_invalid.
+var ErrBlankIdentity = errors.New("blank required identity field")
+
+// BlankIdentityError builds the self-classifying terminal decode failure
+// for a fact of factKind whose required identity payload field is blank or
+// whitespace-only. The result satisfies PartitionDecodeFailures (it
+// classifies input_invalid and names field), and errors.Is reaches
+// ErrBlankIdentity through the wrapped cause.
+func BlankIdentityError(factKind string, field string) error {
+	return &FactDecodeError{
+		factKind: factKind,
+		err: &factschema.DecodeError{
+			FactKind:       factKind,
+			Classification: factschema.ClassificationInputInvalid,
+			Field:          field,
+			Err:            fmt.Errorf("%w: %s", ErrBlankIdentity, field),
+		},
+	}
+}
+
+// DedupeQuarantined merges quarantined-fact lists from extractors that
+// decoded the same generation more than once (for example a correlation
+// handler plus a read-model projector over the same envelopes), keeping
+// the first entry per non-blank fact id so RecordQuarantinedFacts counts
+// and logs each malformed fact exactly once. Entries with a blank fact id
+// cannot be proven duplicates of each other, so they are always kept.
+// It returns nil when every input list is empty.
+func DedupeQuarantined(lists ...[]QuarantinedFact) []QuarantinedFact {
+	var out []QuarantinedFact
+	seen := map[string]struct{}{}
+	for _, list := range lists {
+		for _, q := range list {
+			if q.FactID != "" {
+				if _, dup := seen[q.FactID]; dup {
+					continue
+				}
+				seen[q.FactID] = struct{}{}
+			}
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
 // InputInvalidSubSignals returns the Result.SubSignals map carrying the count of
 // facts quarantined as input_invalid during this intent, or nil when none were.
 // Returning nil for the zero case keeps the service log line from emitting a

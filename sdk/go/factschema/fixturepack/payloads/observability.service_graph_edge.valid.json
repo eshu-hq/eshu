@@ -1,0 +1,16 @@
+{
+  "source_instance_id": "tempo:prod",
+  "client_service": "api-gateway",
+  "server_service": "checkout-api",
+  "provider": "tempo",
+  "client_namespace": "prod-edge",
+  "server_namespace": "prod-payments",
+  "connection_type": "http",
+  "request_rate": 125.5,
+  "error_rate": 0.002,
+  "request_count": 7530,
+  "error_count": 15,
+  "p95_latency_ms": 42.8,
+  "window_seconds": 60,
+  "observed_at": "2026-12-09T12:15:00Z"
+}

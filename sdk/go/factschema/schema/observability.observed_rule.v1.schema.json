@@ -3,6 +3,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": true,
   "properties": {
+    "active_alert_count": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "alert_rule_name_fingerprint": {
       "type": [
         "string",
@@ -15,6 +21,15 @@
         "null"
       ]
     },
+    "annotations": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
     "app_name": {
       "type": [
         "string",
@@ -22,6 +37,12 @@
       ]
     },
     "backend_kind": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "condition": {
       "type": [
         "string",
         "null"
@@ -39,6 +60,15 @@
         "null"
       ]
     },
+    "datasource_uids": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
     "declared_match_state": {
       "type": [
         "string",
@@ -51,7 +81,37 @@
         "null"
       ]
     },
+    "exec_err_state": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "expression": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "file": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "folder_title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "folder_uid": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "for": {
       "type": [
         "string",
         "null"
@@ -63,7 +123,40 @@
         "null"
       ]
     },
+    "group_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "label_identity_fingerprint": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "labels": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "last_evaluation_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "namespace": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "no_data_state": {
       "type": [
         "string",
         "null"
@@ -102,6 +195,42 @@
     "record_rule_name_fingerprint": {
       "type": [
         "string",
+        "null"
+      ]
+    },
+    "referenced_labels": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "referenced_metrics": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
         "null"
       ]
     },
@@ -153,6 +282,18 @@
         "null"
       ]
     },
+    "rule_type": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sanitized_url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "selector_identity_fingerprint": {
       "type": [
         "string",
@@ -192,13 +333,31 @@
         "null"
       ]
     },
+    "state": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "tag_name": {
       "type": [
         "string",
         "null"
       ]
     },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "trace_tag_identity_fingerprint": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "updated_at": {
       "type": [
         "string",
         "null"

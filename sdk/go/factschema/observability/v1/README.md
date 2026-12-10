@@ -7,18 +7,19 @@ parent `factschema` package's kind-keyed seam (for example
 `factschema.DecodeObservabilityObservedTarget`) and receives one of these
 structs, validated.
 
-- Go import path: `github.com/eshu-hq/eshu/sdk/go/factschema/observability/v1`
-- Module: `github.com/eshu-hq/eshu/sdk/go/factschema` (no `go/internal` imports)
+- Go import path: `github.com/eshu-hq/eshu-sdk/factschema/observability/v1`
+- Module: `github.com/eshu-hq/eshu-sdk/factschema` (no `go/internal` imports)
 
 ## Purpose
 
-Eighteen fact kinds decode through this package, spanning two collection lanes
-that share one reducer domain (`observability_coverage_correlation`). Seventeen
-of them are consumed by the reducer's coverage-metadata classifier;
-`observability.source_instance` is typed here for a uniform family surface but
-is intentionally not consumed by the reducer — it carries no coverage object, so
-the classifier skips it and it has no reducer decode wrapper (see the boundary
-note under [Required-field rationale](#required-field-rationale) and `doc.go`).
+Twenty-one fact kinds decode through this package, spanning two collection lanes
+that share the observability family: seventeen coverage-metadata kinds consumed
+by the reducer's coverage-metadata classifier, `observability.source_instance`,
+and three live runtime kinds (`observability.contact_point`,
+`observability.active_alert`, `observability.service_graph_edge`). Observed
+kinds also carry additive-optional plaintext structural fields alongside legacy
+fingerprint fields while excluding raw log lines, raw trace spans, credentials,
+and PII by schema construction.
 
 | Fact kind | Struct | Decode function | Required fields |
 | --- | --- | --- | --- |
@@ -40,13 +41,16 @@ note under [Required-field rationale](#required-field-rationale) and `doc.go`).
 | `observability.observed_trace_signal` | `ObservedTraceSignal` | `DecodeObservabilityObservedTraceSignal` | `source_instance_id`, `provider_object_uid` |
 | `observability.coverage_warning` | `CoverageWarning` | `DecodeObservabilityCoverageWarning` | `source_instance_id` |
 | `observability.source_instance` | `SourceInstance` | `DecodeObservabilitySourceInstance` | `source_instance_id` |
+| `observability.contact_point` | `ContactPoint` | `DecodeObservabilityContactPoint` | `source_instance_id`, `contact_point_uid` |
+| `observability.active_alert` | `ActiveAlert` | `DecodeObservabilityActiveAlert` | `source_instance_id`, `alert_uid` |
+| `observability.service_graph_edge` | `ServiceGraphEdge` | `DecodeObservabilityServiceGraphEdge` | `source_instance_id`, `client_service`, `server_service` |
 
 ## Required-field rationale
 
 `source_instance_id` is the one identity field EVERY observability collector
 injects on EVERY kind in BOTH lanes (the git passthrough's
 `observabilityBasePayload` and every live-collector `basePayload`), so it is
-required on all eighteen. A fact missing it is a malformed emission that
+required on all twenty-one. A fact missing it is a malformed emission that
 dead-letters `input_invalid` rather than yielding a coverage decision with no
 source anchor.
 
@@ -63,21 +67,23 @@ generic passthrough that copies whatever keys the source manifest declared, so
 requiring, for example, `dashboard_uid` on `DeclaredDashboard` would
 dead-letter a valid declared fact whose manifest lacks that exact key.
 
-## Why every struct carries the full candidate-key union
+## Why coverage-metadata structs carry the full candidate-key union
 
 The family's single reducer payload consumer
 (`go/internal/reducer/obscoverage/observability_coverage_metadata.go`) reads a bounded union
 of named keys — a 20-entry object-ref fallback chain plus the
 provider/class/outcome/freshness/service reads — via `firstNonBlank` and
-`switch`, the SAME union regardless of fact kind. Each struct models that full
-union so the reducer reads every candidate from the typed struct. Because the
-parent module's marshal-free decoder ignores unknown top-level keys, a closed
-struct exposing exactly those keys is byte-identical to the raw `payloadString`
-map access it replaces.
+`switch`, the SAME union regardless of fact kind. Each of the eighteen
+coverage-metadata/source structs models that full union so the reducer reads
+every candidate from the typed struct, while the three runtime kinds
+(`ContactPoint`, `ActiveAlert`, `ServiceGraphEdge`) declare only their own
+runtime fields. Because the parent module's marshal-free decoder ignores
+unknown top-level keys, a closed struct exposing exactly those keys is
+byte-identical to the raw `payloadString` map access it replaces.
 
 ## Ownership boundary
 
-This package owns the Go type definitions and JSON codec for these eighteen fact
+This package owns the Go type definitions and JSON codec for these twenty-one fact
 kinds' payloads. It does not own decode dispatch, schema-version routing, or
 required-field validation — that lives in the parent `factschema` package
 (`decode.go`, `decode_observability.go`). It does not own graph projection;
@@ -88,7 +94,7 @@ domains) consume the decoded structs but live outside this module.
 ## Regeneration
 
 After changing any payload struct's fields, run `go generate ./...` from the
-module root (`sdk/go/factschema`) and commit the regenerated schema under
+module root (`factschema`) and commit the regenerated schema under
 `../../schema/`, refresh the embedded fixture-pack copy under
 `../../fixturepack/schema/`, and update the fixture-pack payload examples under
 `../../fixturepack/payloads/`. `schema_gen_test.go`, the fixture-pack drift

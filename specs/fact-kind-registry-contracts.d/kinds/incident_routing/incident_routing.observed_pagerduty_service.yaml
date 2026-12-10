@@ -9,4 +9,5 @@ producers:
     - collector-pagerduty
 reducer_bindings:
     - incident/incident_build_routing_evidence_inputs_routing
-declaration: go/internal/facts/incident/routing.go:84
+    - readmodel/readmodel_project_routing
+declaration: go/internal/facts/incident/routing.go:101

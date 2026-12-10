@@ -92,6 +92,30 @@ type IncidentRecord struct {
 	// every payload. Optional: boundary metadata, not graph identity, carried
 	// for parity with the emitted payload.
 	CollectorInstanceID *string `json:"collector_instance_id,omitempty"`
+
+	// ServiceName is the plaintext affected service name. Optional.
+	ServiceName *string `json:"service_name,omitempty"`
+
+	// EscalationPolicyID is the escalation policy identifier associated with the incident. Optional.
+	EscalationPolicyID *string `json:"escalation_policy_id,omitempty"`
+
+	// EscalationPolicyName is the plaintext escalation policy name associated with the incident. Optional.
+	EscalationPolicyName *string `json:"escalation_policy_name,omitempty"`
+
+	// TeamIDs are the responder team identifiers associated with the incident. Optional.
+	TeamIDs []string `json:"team_ids,omitempty"`
+
+	// TeamNames are the plaintext responder team names associated with the incident. Optional.
+	TeamNames []string `json:"team_names,omitempty"`
+
+	// AlertCount is the count of alerts grouped under this incident. Optional.
+	AlertCount *int `json:"alert_count,omitempty"`
+
+	// TriggeredByRule is the plaintext alerting rule name that triggered this incident, when extractable. Optional.
+	TriggeredByRule *string `json:"triggered_by_rule,omitempty"`
+
+	// SanitizedHTMLURL is the sanitized PagerDuty web HTML URL for the incident. Optional.
+	SanitizedHTMLURL *string `json:"sanitized_html_url,omitempty"`
 }
 
 // ServiceReference is one provider entity reference (a service, priority,

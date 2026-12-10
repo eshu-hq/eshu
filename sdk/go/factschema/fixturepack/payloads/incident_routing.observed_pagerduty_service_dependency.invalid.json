@@ -1,0 +1,5 @@
+{
+  "provider": "pagerduty",
+  "dependency_id": "PDEP1",
+  "dependent_service_id": "PBIZ1"
+}

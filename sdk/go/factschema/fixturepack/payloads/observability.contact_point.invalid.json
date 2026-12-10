@@ -1,0 +1,5 @@
+{
+  "source_instance_id": "grafana:prod",
+  "provider": "grafana",
+  "name": "Missing UID Contact Point"
+}

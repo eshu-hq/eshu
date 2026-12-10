@@ -99,6 +99,13 @@ func Sites(filename string, src []byte, changed map[int]bool) ([]Site, error) {
 			} else if _, ok := arithFlip[n.Op]; ok {
 				op = OpArith
 			}
+			if op == OpArith && n.Op == token.ADD && (isStringish(n.X) || isStringish(n.Y)) {
+				// + is the only arithmetic operator valid on strings, and
+				// its SUB flip never type-checks there, so the mutant
+				// cannot build and would only report INVALID. Skip the
+				// site instead of emitting an unkillable mutant.
+				return true
+			}
 			if op == "" {
 				return true
 			}
@@ -154,6 +161,24 @@ func Sites(filename string, src []byte, changed map[int]bool) ([]Site, error) {
 		return true
 	})
 	return sites, nil
+}
+
+// isStringish reports whether expr is syntactically a string expression:
+// a string literal, a parenthesized stringish expression, or a +
+// concatenation tree containing one. It is deliberately conservative —
+// identifiers and calls are not assumed strings — so numeric additions
+// still mutate; only literal-anchored concatenations skip.
+func isStringish(expr ast.Expr) bool {
+	switch e := expr.(type) {
+	case *ast.BasicLit:
+		return e.Kind == token.STRING
+	case *ast.ParenExpr:
+		return isStringish(e.X)
+	case *ast.BinaryExpr:
+		return e.Op == token.ADD && (isStringish(e.X) || isStringish(e.Y))
+	default:
+		return false
+	}
 }
 
 // flipName names the operator a site rewrites to, for human-readable Desc.

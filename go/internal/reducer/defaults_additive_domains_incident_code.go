@@ -25,6 +25,7 @@ func appendIncidentAndCodeEvidenceAdditiveDomains(definitions []DomainDefinition
 		incidentRouting.Handler = incident.IncidentRoutingMaterializationHandler{
 			Loader:               handlers.IncidentRoutingEvidenceLoader,
 			Writer:               handlers.IncidentRoutingEvidenceWriter,
+			ReadModelProjector:   handlers.IncidentReadModelProjector,
 			PriorGenerationCheck: handlers.PriorGenerationCheck,
 			Instruments:          handlers.Instruments,
 		}

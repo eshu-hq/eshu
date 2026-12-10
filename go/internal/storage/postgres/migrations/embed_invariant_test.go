@@ -553,9 +553,11 @@ import (
 // 471 (#12232) adds the kubernetes_live_objects_current read indexes (496 = 495 + 1).
 // 472-473 (#12420) exclude AWS Secrets Manager & KMS ARN references in
 // eshu_secret_line_findings and add repository_content_coverage_summaries (498 = 496 + 2).
+// 474 (#12235) adds observability_assets_current, pagerduty_entities_current,
+// and incidents_current read models with fleet search indexes (499 = 498 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "e685047d2678a6f3bd13065e766eb978e063a1e23e6dc111578cb235e862d920"
-	goldenBootstrapDefinitionsCount  = 498
+	goldenBootstrapDefinitionsDigest = "27489909ae56878b6242d16f9c2add34064f0a65542612a19cd0de0de5e80828"
+	goldenBootstrapDefinitionsCount  = 499
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

@@ -1,0 +1,12 @@
+{
+  "provider": "pagerduty",
+  "dependency_id": "PDEP1",
+  "dependency_type": "technical_service_dependency",
+  "dependent_service_id": "PBIZ1",
+  "dependent_service_type": "business_service",
+  "dependent_service_name": "Checkout Experience",
+  "supporting_service_id": "PSERVICE1",
+  "supporting_service_type": "service",
+  "supporting_service_name": "Checkout API",
+  "observed_at": "2026-12-09T12:15:00Z"
+}

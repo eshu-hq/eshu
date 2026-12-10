@@ -143,6 +143,43 @@ func TestApplyRewritesExactlyOneSite(t *testing.T) {
 	}
 }
 
+// TestSitesSkipsStringConcatenation proves ADD sites anchored on a string
+// literal are not reported: + is the only arithmetic operator valid on
+// strings and its SUB flip never builds, so such a mutant could only ever
+// report INVALID. Numeric addition without a literal still mutates.
+func TestSitesSkipsStringConcatenation(t *testing.T) {
+	src := `package fixture
+
+func label(prefix, name string, n int) string {
+	return prefix + ": " + name
+}
+
+func add(a, b int) int {
+	return a + b
+}
+
+func join(parts ...string) string {
+	return ("x" + parts[0]) + "y"
+}
+`
+	sites, err := mutate.Sites("sample.go", []byte(src), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var arith []string
+	for _, s := range sites {
+		if s.Op == "arith" {
+			arith = append(arith, s.ID())
+		}
+	}
+	if len(arith) != 1 {
+		t.Fatalf("arith sites = %v, want only the numeric a + b site (line 8)", arith)
+	}
+	if !strings.HasPrefix(arith[0], "8:") {
+		t.Fatalf("arith site = %q, want line 8 numeric addition", arith[0])
+	}
+}
+
 // lineOpKey renders a site as line:OP, ignoring the column.
 func lineOpKey(s mutate.Site) string {
 	return strconv.Itoa(s.Line) + ":" + s.Op

@@ -29,8 +29,10 @@ import (
 // contract boundary and stays decoded by the storage layer.
 type IncidentRoutingRawEvidence struct {
 	// Facts are the incident.record and incident_routing.* fact envelopes for the
-	// scope generation, in the storage layer's stable order. The reducer decodes
-	// each through the typed seam.
+	// scope generation, in the storage layer's stable order, plus any
+	// repository envelope (carried only so the handler can detect a git delta
+	// generation and skip read-model pruning; the builders ignore it). The
+	// reducer decodes each incident fact through the typed seam.
 	Facts []facts.Envelope
 	// Declared is the Terraform-source declared PagerDuty routing evidence, keyed
 	// off the incident service-name allowlist the storage layer derived. It reads

@@ -114,6 +114,17 @@ func TestBuildReducerIntent(t *testing.T) {
 		}
 	})
 
+	// Empty generation: no intent fires, so PagerDuty read-model rows from
+	// prior generations stay (with their old generation_id) until the next
+	// non-empty generation. Pins the #12436 zero-refresh boundary.
+	t.Run("does not queue for an empty generation", func(t *testing.T) {
+		t.Parallel()
+		got, ok := BuildReducerIntent(testScopeID, testGenerationID, projectorintent.NewFactLookup(nil))
+		if ok || !reflect.DeepEqual(got, projectorintent.ReducerIntent{}) {
+			t.Fatalf("returned (%#v, %t), want zero intent and false", got, ok)
+		}
+	})
+
 	t.Run("does not queue without incident-routing facts", func(t *testing.T) {
 		t.Parallel()
 		lookup := projectorintent.NewFactLookup([]facts.Envelope{

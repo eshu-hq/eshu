@@ -168,3 +168,30 @@ const ObservabilitySourceInstanceSchemaID = schemaBaseID + "observability/v1/sou
 func ObservabilitySourceInstanceSchema() ([]byte, error) {
 	return reflectSchema(ObservabilitySourceInstanceSchemaID, "Eshu observability.source_instance Payload (schema version 1)", &observabilityv1.SourceInstance{})
 }
+
+// ObservabilityContactPointSchemaID is the checked-in JSON Schema $id for the
+// schema-version-1 'observability.contact_point' payload.
+const ObservabilityContactPointSchemaID = schemaBaseID + "observability/v1/contact_point.schema.json"
+
+// ObservabilityContactPointSchema returns the JSON Schema bytes for observabilityv1.ContactPoint.
+func ObservabilityContactPointSchema() ([]byte, error) {
+	return reflectSchema(ObservabilityContactPointSchemaID, "Eshu observability.contact_point Payload (schema version 1)", &observabilityv1.ContactPoint{})
+}
+
+// ObservabilityActiveAlertSchemaID is the checked-in JSON Schema $id for the
+// schema-version-1 'observability.active_alert' payload.
+const ObservabilityActiveAlertSchemaID = schemaBaseID + "observability/v1/active_alert.schema.json"
+
+// ObservabilityActiveAlertSchema returns the JSON Schema bytes for observabilityv1.ActiveAlert.
+func ObservabilityActiveAlertSchema() ([]byte, error) {
+	return reflectSchema(ObservabilityActiveAlertSchemaID, "Eshu observability.active_alert Payload (schema version 1)", &observabilityv1.ActiveAlert{})
+}
+
+// ObservabilityServiceGraphEdgeSchemaID is the checked-in JSON Schema $id for the
+// schema-version-1 'observability.service_graph_edge' payload.
+const ObservabilityServiceGraphEdgeSchemaID = schemaBaseID + "observability/v1/service_graph_edge.schema.json"
+
+// ObservabilityServiceGraphEdgeSchema returns the JSON Schema bytes for observabilityv1.ServiceGraphEdge.
+func ObservabilityServiceGraphEdgeSchema() ([]byte, error) {
+	return reflectSchema(ObservabilityServiceGraphEdgeSchemaID, "Eshu observability.service_graph_edge Payload (schema version 1)", &observabilityv1.ServiceGraphEdge{})
+}

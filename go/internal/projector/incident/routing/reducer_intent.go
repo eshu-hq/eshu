@@ -22,7 +22,10 @@ func BuildReducerIntent(
 	generationID string,
 	lookup projectorintent.FactLookup,
 ) (projectorintent.ReducerIntent, bool) {
-	candidateKinds := append([]string{factsincident.IncidentRecordFactKind}, factsincident.IncidentRoutingFactKinds()...)
+	candidateKinds := append(
+		[]string{factsincident.IncidentRecordFactKind, factsincident.IncidentAlertFactKind},
+		factsincident.IncidentRoutingFactKinds()...,
+	)
 	envelope, ok := lookup.FirstAcrossKinds(func(facts.Envelope) bool { return true }, candidateKinds...)
 	if !ok {
 		return projectorintent.ReducerIntent{}, false

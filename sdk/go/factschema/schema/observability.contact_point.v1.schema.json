@@ -1,0 +1,118 @@
+{
+  "$id": "https://eshu.dev/schemas/factschema/observability/v1/contact_point.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "contact_point_uid": {
+      "type": "string"
+    },
+    "disable_resolve_message": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "integration_type": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "is_default": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "observed_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "provider": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "route_matchers": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "routes": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "continue": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "group_by": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "matchers": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "receiver": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "source_instance_id": {
+      "type": "string"
+    },
+    "target_identifier": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "updated_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "source_instance_id",
+    "contact_point_uid"
+  ],
+  "title": "Eshu observability.contact_point Payload (schema version 1)",
+  "type": "object"
+}

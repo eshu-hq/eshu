@@ -1,0 +1,28 @@
+{
+  "provider": "pagerduty",
+  "schedule_id": "PSCHED1",
+  "name": "Payments Primary Schedule",
+  "description": "24x7 weekly rotation",
+  "time_zone": "America/New_York",
+  "team_ids": [
+    "PTEAM1"
+  ],
+  "team_names": [
+    "Payments"
+  ],
+  "escalation_policy_ids": [
+    "PESCPOL1"
+  ],
+  "current_on_calls": [
+    {
+      "user_id": "PUSER1",
+      "display_name": "Ada Lovelace",
+      "escalation_level": 1,
+      "escalation_policy_id": "PESCPOL1",
+      "start": "2026-12-09T00:00:00Z",
+      "end": "2026-12-16T00:00:00Z"
+    }
+  ],
+  "sanitized_html_url": "https://acme.pagerduty.com/schedules#PSCHED1",
+  "observed_at": "2026-12-09T12:15:00Z"
+}

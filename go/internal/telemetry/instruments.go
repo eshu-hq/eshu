@@ -2418,6 +2418,18 @@ type Instruments struct {
 	// outcomes (#12230) per cluster generation projection by bounded outcome
 	// (projected, stale_skipped, deleted, pruned, quarantined).
 	KubernetesLiveObjectRows metric.Int64Counter
+	// ObservabilityAssetRows counts observability_assets_current row outcomes
+	// (#12235) per scope generation projection by bounded outcome
+	// (projected, stale_skipped, deleted, pruned, quarantined).
+	ObservabilityAssetRows metric.Int64Counter
+	// PagerDutyEntityRows counts pagerduty_entities_current row outcomes
+	// (#12235) per scope generation projection by bounded outcome
+	// (projected, stale_skipped, deleted, pruned, quarantined).
+	PagerDutyEntityRows metric.Int64Counter
+	// IncidentsCurrentRows counts incidents_current row outcomes (#12235) per
+	// scope generation projection by bounded outcome
+	// (projected, stale_skipped, deleted, pruned, quarantined).
+	IncidentsCurrentRows metric.Int64Counter
 	// DNSRecordMaterializationRecords counts multi-cloud DNS record materialization
 	// record outcomes (#12224) by bounded provider (aws, gcp, azure) and outcome
 	// (materialized, fingerprinted, skipped_invalid).
@@ -6960,6 +6972,30 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, fmt.Errorf("register KubernetesLiveObjectRows counter: %w", err)
 	}
 
+	inst.ObservabilityAssetRows, err = meter.Int64Counter(
+		"eshu_dp_observability_assets_rows_total",
+		metric.WithDescription("Total observability_assets_current row outcomes by outcome (projected, stale_skipped, deleted, pruned, quarantined)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register ObservabilityAssetRows counter: %w", err)
+	}
+
+	inst.PagerDutyEntityRows, err = meter.Int64Counter(
+		"eshu_dp_pagerduty_entities_rows_total",
+		metric.WithDescription("Total pagerduty_entities_current row outcomes by outcome (projected, stale_skipped, deleted, pruned, quarantined)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register PagerDutyEntityRows counter: %w", err)
+	}
+
+	inst.IncidentsCurrentRows, err = meter.Int64Counter(
+		"eshu_dp_incidents_current_rows_total",
+		metric.WithDescription("Total incidents_current row outcomes by outcome (projected, stale_skipped, deleted, pruned, quarantined)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register IncidentsCurrentRows counter: %w", err)
+	}
+
 	inst.DNSRecordMaterializationRecords, err = meter.Int64Counter(
 		"eshu_dp_dns_record_materialization_records_total",
 		metric.WithDescription("Total multi-cloud DNS record materialization record outcomes by provider (aws, gcp, azure, cloudflare) and outcome (materialized, fingerprinted, skipped_invalid)"),
@@ -11361,6 +11397,33 @@ func (i *Instruments) RecordKubernetesLiveObjectRows(ctx context.Context, outcom
 		return
 	}
 	i.KubernetesLiveObjectRows.Add(ctx, count, metric.WithAttributes(AttrOutcome(outcome)))
+}
+
+// RecordObservabilityAssetRows adds count to ObservabilityAssetRows for a
+// bounded outcome (projected, stale_skipped, deleted, pruned, quarantined).
+func (i *Instruments) RecordObservabilityAssetRows(ctx context.Context, outcome string, count int64) {
+	if i == nil || i.ObservabilityAssetRows == nil || count <= 0 {
+		return
+	}
+	i.ObservabilityAssetRows.Add(ctx, count, metric.WithAttributes(AttrOutcome(outcome)))
+}
+
+// RecordPagerDutyEntityRows adds count to PagerDutyEntityRows for a bounded
+// outcome (projected, stale_skipped, deleted, pruned, quarantined).
+func (i *Instruments) RecordPagerDutyEntityRows(ctx context.Context, outcome string, count int64) {
+	if i == nil || i.PagerDutyEntityRows == nil || count <= 0 {
+		return
+	}
+	i.PagerDutyEntityRows.Add(ctx, count, metric.WithAttributes(AttrOutcome(outcome)))
+}
+
+// RecordIncidentsCurrentRows adds count to IncidentsCurrentRows for a bounded
+// outcome (projected, stale_skipped, deleted, pruned, quarantined).
+func (i *Instruments) RecordIncidentsCurrentRows(ctx context.Context, outcome string, count int64) {
+	if i == nil || i.IncidentsCurrentRows == nil || count <= 0 {
+		return
+	}
+	i.IncidentsCurrentRows.Add(ctx, count, metric.WithAttributes(AttrOutcome(outcome)))
 }
 
 // RecordDNSRecordMaterializationRecordOutcome adds count to DNSRecordMaterializationRecords

@@ -8,5 +8,6 @@ payload_schema_registered: true
 producers:
     - collector-tempo
 reducer_bindings:
+    - assets/assets_project
     - obscoverage/obscoverage_coverage_correlation_handler
-declaration: go/internal/facts/observability.go:160
+declaration: go/internal/facts/observability.go:177

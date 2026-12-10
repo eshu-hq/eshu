@@ -11,8 +11,11 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	incidentreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/incident/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -41,11 +44,19 @@ type IncidentRoutingEvidenceWriter interface {
 	RetractIncidentRoutingEvidence(ctx context.Context, scopeIDs []string, generationID, evidenceSource string) error
 }
 
+// IncidentReadModelProjector projects one scope generation's PagerDuty
+// incident_routing.* and incident.* facts into pagerduty_entities_current and
+// incidents_current (#12235). *incidentreadmodel.Projector implements it.
+type IncidentReadModelProjector interface {
+	Project(ctx context.Context, req incidentreadmodel.Request) (incidentreadmodel.Result, error)
+}
+
 // IncidentRoutingMaterializationHandler reduces one PagerDuty incident-routing
 // materialization intent into exact graph evidence rows.
 type IncidentRoutingMaterializationHandler struct {
 	Loader               IncidentRoutingEvidenceLoader
 	Writer               IncidentRoutingEvidenceWriter
+	ReadModelProjector   IncidentReadModelProjector
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
 	Instruments          *telemetry.Instruments
 }
@@ -82,6 +93,24 @@ func (h IncidentRoutingMaterializationHandler) Handle(
 	inputs, quarantined, err := buildIncidentRoutingEvidenceInputs(raw)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("decode incident routing evidence: %w", err)
+	}
+	if h.ReadModelProjector != nil {
+		rmResult, err := h.ReadModelProjector.Project(ctx, incidentreadmodel.Request{
+			ScopeID:      intent.ScopeID,
+			GenerationID: intent.GenerationID,
+			// A delta generation reads only changed files, so an entity
+			// missing from it is not evidence the entity is gone: upsert
+			// what is present and never prune the rest.
+			ReconcileComplete: !incidentDeltaGeneration(raw.Facts),
+			Envelopes:         raw.Facts,
+		})
+		if err != nil {
+			return reducercontract.Result{}, fmt.Errorf("project incident read models: %w", err)
+		}
+		// The projector decodes the same envelopes
+		// buildIncidentRoutingEvidenceInputs already decoded, so one
+		// malformed fact can arrive twice; count it once.
+		quarantined = factdecode.DedupeQuarantined(quarantined, rmResult.Quarantined)
 	}
 
 	extractStart := time.Now()
@@ -152,6 +181,19 @@ func (h IncidentRoutingMaterializationHandler) Handle(
 		CanonicalWrites: len(rows),
 		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
+}
+
+// incidentDeltaGeneration reports whether any repository fact in the
+// generation is flagged delta_generation by the git collector. PagerDuty
+// collector scopes carry no repository fact and are always complete;
+// git-declared scopes are complete only on a full snapshot.
+func incidentDeltaGeneration(envelopes []facts.Envelope) bool {
+	for _, env := range envelopes {
+		if env.FactKind == factload.FactKindRepository && payloadcore.DeltaPayloadBool(env.Payload, "delta_generation") {
+			return true
+		}
+	}
+	return false
 }
 
 func extractIncidentRoutingRowsForInputs(

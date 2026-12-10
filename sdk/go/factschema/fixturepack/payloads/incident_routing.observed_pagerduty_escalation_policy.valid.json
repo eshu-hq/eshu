@@ -1,0 +1,34 @@
+{
+  "provider": "pagerduty",
+  "policy_id": "PESCPOL1",
+  "name": "Payments Primary",
+  "description": "Primary on-call escalation for payments",
+  "num_loops": 2,
+  "team_ids": [
+    "PTEAM1"
+  ],
+  "team_names": [
+    "Payments"
+  ],
+  "service_ids": [
+    "PSERVICE1"
+  ],
+  "service_names": [
+    "Checkout API"
+  ],
+  "rules": [
+    {
+      "rule_id": "PRULE1",
+      "escalation_delay_in_minutes": 15,
+      "targets": [
+        {
+          "target_id": "PSCHED1",
+          "target_type": "schedule_reference",
+          "target_name": "Payments Primary Schedule"
+        }
+      ]
+    }
+  ],
+  "sanitized_html_url": "https://acme.pagerduty.com/escalation_policies#PESCPOL1",
+  "observed_at": "2026-12-09T12:15:00Z"
+}

@@ -15,7 +15,14 @@ import (
 // payload missing the required provider or provider_incident_id key dead-letters
 // as input_invalid rather than producing an empty-string incident identity.
 func DecodeIncidentRecord(env Envelope) (incidentv1.IncidentRecord, error) {
-	return decodeLatestMajor[incidentv1.IncidentRecord](FactKindIncidentRecord, env)
+	decoded, err := decodeLatestMajor[incidentv1.IncidentRecord](FactKindIncidentRecord, env)
+	if err != nil {
+		return incidentv1.IncidentRecord{}, err
+	}
+	if err := validateIncidentRecord(decoded); err != nil {
+		return incidentv1.IncidentRecord{}, err
+	}
+	return decoded, nil
 }
 
 // EncodeIncidentRecord marshals an incidentv1.IncidentRecord into the
@@ -134,4 +141,90 @@ func DecodeIncidentRoutingCoverageWarning(env Envelope) (incidentv1.CoverageWarn
 // of DecodeIncidentRoutingCoverageWarning for schema-version-1 payloads.
 func EncodeIncidentRoutingCoverageWarning(warning incidentv1.CoverageWarning) (map[string]any, error) {
 	return encodeDirectPayload(warning)
+}
+
+// DecodeIncidentRoutingObservedPagerDutyEscalationPolicy decodes env.Payload
+// into the latest incidentv1.ObservedPagerDutyEscalationPolicy struct for the
+// "incident_routing.observed_pagerduty_escalation_policy" fact kind. See
+// DecodeIncidentRecord for the dispatch and error contract.
+func DecodeIncidentRoutingObservedPagerDutyEscalationPolicy(env Envelope) (incidentv1.ObservedPagerDutyEscalationPolicy, error) {
+	decoded, err := decodeLatestMajor[incidentv1.ObservedPagerDutyEscalationPolicy](FactKindIncidentRoutingObservedPagerDutyEscalationPolicy, env)
+	if err != nil {
+		return incidentv1.ObservedPagerDutyEscalationPolicy{}, err
+	}
+	if err := validateIncidentRoutingObservedPagerDutyEscalationPolicy(decoded); err != nil {
+		return incidentv1.ObservedPagerDutyEscalationPolicy{}, err
+	}
+	return decoded, nil
+}
+
+// EncodeIncidentRoutingObservedPagerDutyEscalationPolicy marshals an
+// incidentv1.ObservedPagerDutyEscalationPolicy into the map[string]any payload
+// shape an Envelope carries.
+func EncodeIncidentRoutingObservedPagerDutyEscalationPolicy(policy incidentv1.ObservedPagerDutyEscalationPolicy) (map[string]any, error) {
+	return encodeDirectPayload(policy)
+}
+
+// DecodeIncidentRoutingObservedPagerDutySchedule decodes env.Payload into the
+// latest incidentv1.ObservedPagerDutySchedule struct for the
+// "incident_routing.observed_pagerduty_schedule" fact kind. See
+// DecodeIncidentRecord for the dispatch and error contract.
+func DecodeIncidentRoutingObservedPagerDutySchedule(env Envelope) (incidentv1.ObservedPagerDutySchedule, error) {
+	decoded, err := decodeLatestMajor[incidentv1.ObservedPagerDutySchedule](FactKindIncidentRoutingObservedPagerDutySchedule, env)
+	if err != nil {
+		return incidentv1.ObservedPagerDutySchedule{}, err
+	}
+	if err := validateIncidentRoutingObservedPagerDutySchedule(decoded); err != nil {
+		return incidentv1.ObservedPagerDutySchedule{}, err
+	}
+	return decoded, nil
+}
+
+// EncodeIncidentRoutingObservedPagerDutySchedule marshals an
+// incidentv1.ObservedPagerDutySchedule into the map[string]any payload shape an
+// Envelope carries.
+func EncodeIncidentRoutingObservedPagerDutySchedule(schedule incidentv1.ObservedPagerDutySchedule) (map[string]any, error) {
+	return encodeDirectPayload(schedule)
+}
+
+// DecodeIncidentRoutingObservedPagerDutyServiceDependency decodes env.Payload
+// into the latest incidentv1.ObservedPagerDutyServiceDependency struct for the
+// "incident_routing.observed_pagerduty_service_dependency" fact kind. See
+// DecodeIncidentRecord for the dispatch and error contract.
+func DecodeIncidentRoutingObservedPagerDutyServiceDependency(env Envelope) (incidentv1.ObservedPagerDutyServiceDependency, error) {
+	decoded, err := decodeLatestMajor[incidentv1.ObservedPagerDutyServiceDependency](FactKindIncidentRoutingObservedPagerDutyServiceDependency, env)
+	if err != nil {
+		return incidentv1.ObservedPagerDutyServiceDependency{}, err
+	}
+	if err := validateIncidentRoutingObservedPagerDutyServiceDependency(decoded); err != nil {
+		return incidentv1.ObservedPagerDutyServiceDependency{}, err
+	}
+	return decoded, nil
+}
+
+// EncodeIncidentRoutingObservedPagerDutyServiceDependency marshals an
+// incidentv1.ObservedPagerDutyServiceDependency into the map[string]any payload
+// shape an Envelope carries.
+func EncodeIncidentRoutingObservedPagerDutyServiceDependency(dependency incidentv1.ObservedPagerDutyServiceDependency) (map[string]any, error) {
+	return encodeDirectPayload(dependency)
+}
+
+// DecodeIncidentAlert decodes env.Payload into the latest
+// incidentv1.IncidentAlert struct for the "incident.alert" fact kind. See
+// DecodeIncidentRecord for the dispatch and error contract.
+func DecodeIncidentAlert(env Envelope) (incidentv1.IncidentAlert, error) {
+	decoded, err := decodeLatestMajor[incidentv1.IncidentAlert](FactKindIncidentAlert, env)
+	if err != nil {
+		return incidentv1.IncidentAlert{}, err
+	}
+	if err := validateIncidentAlert(decoded); err != nil {
+		return incidentv1.IncidentAlert{}, err
+	}
+	return decoded, nil
+}
+
+// EncodeIncidentAlert marshals an incidentv1.IncidentAlert into the
+// map[string]any payload shape an Envelope carries.
+func EncodeIncidentAlert(alert incidentv1.IncidentAlert) (map[string]any, error) {
+	return encodeDirectPayload(alert)
 }

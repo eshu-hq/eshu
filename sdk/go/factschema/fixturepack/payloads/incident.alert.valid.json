@@ -1,0 +1,17 @@
+{
+  "provider": "pagerduty",
+  "alert_id": "PALERT1",
+  "incident_id": "PINC123",
+  "service_id": "PSERVICE1",
+  "service_name": "Checkout API",
+  "status": "triggered",
+  "severity": "critical",
+  "summary": "CheckoutHighErrorRate firing on prod-payments",
+  "alert_key": "alert-key-sanitized-01",
+  "source": "grafana",
+  "integration_name": "Grafana Alerting",
+  "rule_name": "CheckoutHighErrorRate",
+  "sanitized_source_url": "https://grafana.internal/alerting/grafana/rule-high-error-rate/view",
+  "created_at": "2026-12-09T11:58:00Z",
+  "observed_at": "2026-12-09T12:15:00Z"
+}

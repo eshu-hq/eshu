@@ -200,7 +200,14 @@ func EncodeObservabilityAppliedSyncState(value observabilityv1.AppliedSyncState)
 // source_instance_id and provider_object_uid fields yields a classified *DecodeError; callers
 // (reducer handlers) must never substitute a zero-value struct on error.
 func DecodeObservabilityObservedDashboard(env Envelope) (observabilityv1.ObservedDashboard, error) {
-	return decodeLatestMajor[observabilityv1.ObservedDashboard](FactKindObservabilityObservedDashboard, env)
+	decoded, err := decodeLatestMajor[observabilityv1.ObservedDashboard](FactKindObservabilityObservedDashboard, env)
+	if err != nil {
+		return observabilityv1.ObservedDashboard{}, err
+	}
+	if err := validateObservabilityObservedDashboard(decoded); err != nil {
+		return observabilityv1.ObservedDashboard{}, err
+	}
+	return decoded, nil
 }
 
 // EncodeObservabilityObservedDashboard marshals an observabilityv1.ObservedDashboard into the
@@ -217,7 +224,14 @@ func EncodeObservabilityObservedDashboard(value observabilityv1.ObservedDashboar
 // source_instance_id and provider_object_uid fields yields a classified *DecodeError; callers
 // (reducer handlers) must never substitute a zero-value struct on error.
 func DecodeObservabilityObservedTarget(env Envelope) (observabilityv1.ObservedTarget, error) {
-	return decodeLatestMajor[observabilityv1.ObservedTarget](FactKindObservabilityObservedTarget, env)
+	decoded, err := decodeLatestMajor[observabilityv1.ObservedTarget](FactKindObservabilityObservedTarget, env)
+	if err != nil {
+		return observabilityv1.ObservedTarget{}, err
+	}
+	if err := validateObservabilityObservedTarget(decoded); err != nil {
+		return observabilityv1.ObservedTarget{}, err
+	}
+	return decoded, nil
 }
 
 // EncodeObservabilityObservedTarget marshals an observabilityv1.ObservedTarget into the
@@ -234,7 +248,14 @@ func EncodeObservabilityObservedTarget(value observabilityv1.ObservedTarget) (ma
 // required source_instance_id field yields a classified *DecodeError; callers
 // (reducer handlers) must never substitute a zero-value struct on error.
 func DecodeObservabilityObservedRule(env Envelope) (observabilityv1.ObservedRule, error) {
-	return decodeLatestMajor[observabilityv1.ObservedRule](FactKindObservabilityObservedRule, env)
+	decoded, err := decodeLatestMajor[observabilityv1.ObservedRule](FactKindObservabilityObservedRule, env)
+	if err != nil {
+		return observabilityv1.ObservedRule{}, err
+	}
+	if err := validateObservabilityObservedRule(decoded); err != nil {
+		return observabilityv1.ObservedRule{}, err
+	}
+	return decoded, nil
 }
 
 // EncodeObservabilityObservedRule marshals an observabilityv1.ObservedRule into the
@@ -251,7 +272,14 @@ func EncodeObservabilityObservedRule(value observabilityv1.ObservedRule) (map[st
 // source_instance_id and provider_object_uid fields yields a classified *DecodeError; callers
 // (reducer handlers) must never substitute a zero-value struct on error.
 func DecodeObservabilityObservedLogSignal(env Envelope) (observabilityv1.ObservedLogSignal, error) {
-	return decodeLatestMajor[observabilityv1.ObservedLogSignal](FactKindObservabilityObservedLogSignal, env)
+	decoded, err := decodeLatestMajor[observabilityv1.ObservedLogSignal](FactKindObservabilityObservedLogSignal, env)
+	if err != nil {
+		return observabilityv1.ObservedLogSignal{}, err
+	}
+	if err := validateObservabilityObservedLogSignal(decoded); err != nil {
+		return observabilityv1.ObservedLogSignal{}, err
+	}
+	return decoded, nil
 }
 
 // EncodeObservabilityObservedLogSignal marshals an observabilityv1.ObservedLogSignal into the
@@ -268,7 +296,14 @@ func EncodeObservabilityObservedLogSignal(value observabilityv1.ObservedLogSigna
 // source_instance_id and provider_object_uid fields yields a classified *DecodeError; callers
 // (reducer handlers) must never substitute a zero-value struct on error.
 func DecodeObservabilityObservedTraceSignal(env Envelope) (observabilityv1.ObservedTraceSignal, error) {
-	return decodeLatestMajor[observabilityv1.ObservedTraceSignal](FactKindObservabilityObservedTraceSignal, env)
+	decoded, err := decodeLatestMajor[observabilityv1.ObservedTraceSignal](FactKindObservabilityObservedTraceSignal, env)
+	if err != nil {
+		return observabilityv1.ObservedTraceSignal{}, err
+	}
+	if err := validateObservabilityObservedTraceSignal(decoded); err != nil {
+		return observabilityv1.ObservedTraceSignal{}, err
+	}
+	return decoded, nil
 }
 
 // EncodeObservabilityObservedTraceSignal marshals an observabilityv1.ObservedTraceSignal into the
@@ -310,5 +345,73 @@ func DecodeObservabilitySourceInstance(env Envelope) (observabilityv1.SourceInst
 // DecodeObservabilitySourceInstance for schema-version-1 payloads, used by this
 // module's round-trip tests.
 func EncodeObservabilitySourceInstance(value observabilityv1.SourceInstance) (map[string]any, error) {
+	return encodeDirectPayload(value)
+}
+
+// DecodeObservabilityContactPoint decodes env.Payload into the latest
+// observabilityv1.ContactPoint struct for the 'observability.contact_point'
+// fact kind, dispatching on env.SchemaVersion major per Contract System v1 §3.2.
+// A payload missing source_instance_id or contact_point_uid yields a classified
+// *DecodeError.
+func DecodeObservabilityContactPoint(env Envelope) (observabilityv1.ContactPoint, error) {
+	decoded, err := decodeLatestMajor[observabilityv1.ContactPoint](FactKindObservabilityContactPoint, env)
+	if err != nil {
+		return observabilityv1.ContactPoint{}, err
+	}
+	if err := validateObservabilityContactPoint(decoded); err != nil {
+		return observabilityv1.ContactPoint{}, err
+	}
+	return decoded, nil
+}
+
+// EncodeObservabilityContactPoint marshals an observabilityv1.ContactPoint into
+// the map[string]any payload shape an Envelope carries.
+func EncodeObservabilityContactPoint(value observabilityv1.ContactPoint) (map[string]any, error) {
+	return encodeDirectPayload(value)
+}
+
+// DecodeObservabilityActiveAlert decodes env.Payload into the latest
+// observabilityv1.ActiveAlert struct for the 'observability.active_alert' fact
+// kind, dispatching on env.SchemaVersion major per Contract System v1 §3.2. A
+// payload missing source_instance_id or alert_uid yields a classified
+// *DecodeError.
+func DecodeObservabilityActiveAlert(env Envelope) (observabilityv1.ActiveAlert, error) {
+	decoded, err := decodeLatestMajor[observabilityv1.ActiveAlert](FactKindObservabilityActiveAlert, env)
+	if err != nil {
+		return observabilityv1.ActiveAlert{}, err
+	}
+	if err := validateObservabilityActiveAlert(decoded); err != nil {
+		return observabilityv1.ActiveAlert{}, err
+	}
+	return decoded, nil
+}
+
+// EncodeObservabilityActiveAlert marshals an observabilityv1.ActiveAlert into
+// the map[string]any payload shape an Envelope carries.
+func EncodeObservabilityActiveAlert(value observabilityv1.ActiveAlert) (map[string]any, error) {
+	return encodeDirectPayload(value)
+}
+
+// DecodeObservabilityServiceGraphEdge decodes env.Payload into the latest
+// observabilityv1.ServiceGraphEdge struct for the
+// 'observability.service_graph_edge' fact kind, dispatching on
+// env.SchemaVersion major per Contract System v1 §3.2. A payload missing
+// source_instance_id, client_service, or server_service yields a classified
+// *DecodeError.
+func DecodeObservabilityServiceGraphEdge(env Envelope) (observabilityv1.ServiceGraphEdge, error) {
+	decoded, err := decodeLatestMajor[observabilityv1.ServiceGraphEdge](FactKindObservabilityServiceGraphEdge, env)
+	if err != nil {
+		return observabilityv1.ServiceGraphEdge{}, err
+	}
+	if err := validateObservabilityServiceGraphEdge(decoded); err != nil {
+		return observabilityv1.ServiceGraphEdge{}, err
+	}
+	return decoded, nil
+}
+
+// EncodeObservabilityServiceGraphEdge marshals an
+// observabilityv1.ServiceGraphEdge into the map[string]any payload shape an
+// Envelope carries.
+func EncodeObservabilityServiceGraphEdge(value observabilityv1.ServiceGraphEdge) (map[string]any, error) {
 	return encodeDirectPayload(value)
 }

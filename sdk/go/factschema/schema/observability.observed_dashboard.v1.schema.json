@@ -3,6 +3,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": true,
   "properties": {
+    "access": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "alert_rule_name_fingerprint": {
       "type": [
         "string",
@@ -33,9 +39,42 @@
         "null"
       ]
     },
+    "datasource_names": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "datasource_type": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "datasource_types": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
     "datasource_uid": {
       "type": [
         "string",
+        "null"
+      ]
+    },
+    "datasource_uids": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
         "null"
       ]
     },
@@ -51,6 +90,12 @@
         "null"
       ]
     },
+    "folder_title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "folder_uid": {
       "type": [
         "string",
@@ -60,6 +105,12 @@
     "freshness_state": {
       "type": [
         "string",
+        "null"
+      ]
+    },
+    "is_default": {
+      "type": [
+        "boolean",
         "null"
       ]
     },
@@ -81,6 +132,12 @@
         "null"
       ]
     },
+    "panel_count": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "pipeline_name": {
       "type": [
         "string",
@@ -99,6 +156,51 @@
     "record_rule_name_fingerprint": {
       "type": [
         "string",
+        "null"
+      ]
+    },
+    "referenced_labels": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "referenced_metrics": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "referenced_queries": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
         "null"
       ]
     },
@@ -150,6 +252,12 @@
         "null"
       ]
     },
+    "sanitized_url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "selector_identity_fingerprint": {
       "type": [
         "string",
@@ -195,7 +303,28 @@
         "null"
       ]
     },
+    "tags": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "trace_tag_identity_fingerprint": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "updated_at": {
       "type": [
         "string",
         "null"

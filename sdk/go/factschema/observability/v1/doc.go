@@ -6,8 +6,8 @@
 // docs/internal/design/contract-system-v1.md), decoded through the parent
 // factschema package's kind-keyed seam (decode.go, decode_observability.go).
 //
-// Eighteen fact kinds live here, spanning two collection lanes that share one
-// reducer domain (observability_coverage_correlation):
+// Twenty-one fact kinds live here, spanning two collection lanes that share
+// the observability family:
 //
 //   - DECLARED lane (git collector, generic passthrough): DeclaredFolder,
 //     DeclaredDashboard, DeclaredDatasource, DeclaredAlertRule,
@@ -16,10 +16,23 @@
 //   - OBSERVED/APPLIED lane (live grafana/loki/tempo/prometheusmimir plus the
 //     git applied passthrough): AppliedResource, AppliedSyncState,
 //     ObservedDashboard, ObservedTarget, ObservedRule, ObservedLogSignal,
-//     ObservedTraceSignal.
+//     ObservedTraceSignal, ContactPoint, ActiveAlert, ServiceGraphEdge.
 //   - SourceInstance and CoverageWarning span both lanes.
 //
-// # Why every struct carries the full candidate-key union
+// # Plaintext structural fields and redaction by schema construction
+//
+// The observed structs (ObservedDashboard, ObservedRule, ObservedTarget,
+// ObservedLogSignal, ObservedTraceSignal, SourceInstance) and the runtime
+// kinds (ContactPoint, ActiveAlert, ServiceGraphEdge) carry additive-optional
+// plaintext structural fields (names, titles, sanitized URLs, allowlisted
+// low-cardinality labels/annotations, referenced metrics/queries, volume
+// stats, and service-graph latency/rate aggregates) alongside the legacy
+// fingerprint fields so pre-#109 collectors remain backward-compatible.
+// By construction, no struct in this package declares fields for raw log
+// bodies, raw trace spans, datasource credentials/auth headers, webhook
+// secrets, tokens, or PII.
+//
+// # Why coverage-metadata structs carry the full candidate-key union
 //
 // The family's single reducer payload consumer is the coverage-metadata
 // classifier (go/internal/reducer/obscoverage/observability_coverage_metadata.go,
@@ -28,12 +41,14 @@
 // provider/backend_kind/source_kind/source_class/resource_class/outcome/
 // freshness_state/warning_kind/drift_candidate_reason/declared_match_state/
 // service_hints/service_ref reads — via firstNonBlank and switch, the SAME
-// union regardless of fact kind. Each struct therefore models that full union so
-// the reducer reads every candidate from the typed struct. Because the parent
-// module's marshal-free decoder (decode_map.go) ignores unknown top-level keys,
-// a closed struct exposing exactly those keys is byte-identical to the raw
-// payloadString map access it replaces: a key the emitter never sets simply
-// decodes to nil, exactly as payloadString returned "" for an absent key.
+// union regardless of fact kind. Each of the eighteen coverage-metadata/source
+// structs therefore models that full union so the reducer reads every candidate
+// from the typed struct, while the three runtime kinds (ContactPoint,
+// ActiveAlert, ServiceGraphEdge) declare only their own runtime fields. Because
+// the parent module's marshal-free decoder (decode_map.go) ignores unknown
+// top-level keys, a closed struct exposing exactly those keys is byte-identical
+// to the raw payloadString map access it replaces: a key the emitter never sets
+// simply decodes to nil, exactly as payloadString returned "" for an absent key.
 //
 // # Required fields
 //
@@ -51,7 +66,9 @@
 // ObservedLogSignal (loki), ObservedTraceSignal (tempo). It stays OPTIONAL on
 // ObservedRule, because the Grafana observed_rule emitter identifies the rule by
 // alert_rule_uid instead — requiring provider_object_uid there would dead-letter
-// every Grafana observed rule.
+// every Grafana observed rule. ContactPoint additionally requires
+// contact_point_uid, ActiveAlert additionally requires alert_uid, and
+// ServiceGraphEdge additionally requires client_service and server_service.
 //
 // No per-kind UID or name field is required on the DECLARED lane. That lane is a
 // generic passthrough that copies whatever keys the source manifest declared, so

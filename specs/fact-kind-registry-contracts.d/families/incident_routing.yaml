@@ -10,13 +10,16 @@ admission_hook: facts.ValidateSchemaVersion
 read_surface: GET /api/v0/incidents/{incident_id}/context
 truth_profile: provider_gated
 provider_key_independent: false
-declaration: go/internal/facts/incident/routing.go:67
+declaration: go/internal/facts/incident/routing.go:82
 kinds:
     - incident_routing.applied_alert_route
     - incident_routing.applied_pagerduty_resource
     - incident_routing.coverage_warning
+    - incident_routing.observed_pagerduty_escalation_policy
     - incident_routing.observed_pagerduty_integration
+    - incident_routing.observed_pagerduty_schedule
     - incident_routing.observed_pagerduty_service
+    - incident_routing.observed_pagerduty_service_dependency
 producers:
     - id: collector-pagerduty
       repository: eshu-hq/eshu-collector-pagerduty
@@ -24,8 +27,11 @@ producers:
       authority_mode: core_issued_grant
       kinds:
         - incident_routing.coverage_warning
+        - incident_routing.observed_pagerduty_escalation_policy
         - incident_routing.observed_pagerduty_integration
+        - incident_routing.observed_pagerduty_schedule
         - incident_routing.observed_pagerduty_service
+        - incident_routing.observed_pagerduty_service_dependency
     - id: collector-terraform-state
       repository: eshu-hq/eshu-collector-terraform-state
       path: .

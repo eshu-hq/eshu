@@ -1,0 +1,89 @@
+{
+  "$id": "https://eshu.dev/schemas/factschema/observability/v1/service_graph_edge.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "client_namespace": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "client_service": {
+      "type": "string"
+    },
+    "connection_type": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "error_count": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "error_rate": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "observed_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "p95_latency_ms": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "provider": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "request_count": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "request_rate": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "server_namespace": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "server_service": {
+      "type": "string"
+    },
+    "source_instance_id": {
+      "type": "string"
+    },
+    "window_seconds": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "source_instance_id",
+    "client_service",
+    "server_service"
+  ],
+  "title": "Eshu observability.service_graph_edge Payload (schema version 1)",
+  "type": "object"
+}

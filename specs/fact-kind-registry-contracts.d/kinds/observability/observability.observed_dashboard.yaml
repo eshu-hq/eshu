@@ -8,5 +8,6 @@ payload_schema_registered: true
 producers:
     - collector-grafana
 reducer_bindings:
+    - assets/assets_project
     - obscoverage/obscoverage_coverage_correlation_handler
-declaration: go/internal/facts/observability.go:156
+declaration: go/internal/facts/observability.go:173

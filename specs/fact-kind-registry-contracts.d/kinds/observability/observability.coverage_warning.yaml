@@ -10,5 +10,6 @@ producers:
     - collector-prometheus-mimir
     - collector-tempo
 reducer_bindings:
+    - assets/assets_project
     - obscoverage/obscoverage_coverage_correlation_handler
-declaration: go/internal/facts/observability.go:146
+declaration: go/internal/facts/observability.go:163

@@ -14,6 +14,8 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets"
+	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -111,15 +113,23 @@ type ObservabilityCoverageCorrelationWriter interface {
 	WriteObservabilityCoverageCorrelations(context.Context, ObservabilityCoverageCorrelationWrite) (ObservabilityCoverageCorrelationWriteResult, error)
 }
 
+// ObservabilityAssetsProjector projects one scope generation's observability.*
+// facts into observability_assets_current (#12235). *obsassets.Projector
+// implements it.
+type ObservabilityAssetsProjector interface {
+	Project(ctx context.Context, req obsassets.Request) (obsassets.Result, error)
+}
+
 // ObservabilityCoverageCorrelationHandler correlates which monitored
 // CloudResource nodes or observability metadata sources have coverage evidence
 // versus which are uncovered, emitting durable provenance-only reducer facts. It
 // writes no graph edges; the separate materialization domain projects exact AWS
 // COVERS edges after canonical node readiness.
 type ObservabilityCoverageCorrelationHandler struct {
-	FactLoader  factload.FactLoader
-	Writer      ObservabilityCoverageCorrelationWriter
-	Instruments *telemetry.Instruments
+	FactLoader      factload.FactLoader
+	Writer          ObservabilityCoverageCorrelationWriter
+	AssetsProjector ObservabilityAssetsProjector
+	Instruments     *telemetry.Instruments
 }
 
 // Handle executes one observability coverage correlation reducer intent. It
@@ -138,7 +148,11 @@ func (h ObservabilityCoverageCorrelationHandler) Handle(ctx context.Context, int
 		return reducercontract.Result{}, fmt.Errorf("observability coverage correlation writer is required")
 	}
 
-	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, observabilityCoverageCorrelationFactKinds())
+	// The repository kind rides along only so a git delta generation (which
+	// carries declared observability facts for changed files only) is
+	// detectable below; the coverage builders ignore it.
+	loadKinds := append(observabilityCoverageCorrelationFactKinds(), factload.FactKindRepository)
+	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, loadKinds)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load observability coverage correlation facts: %w", err)
 	}
@@ -149,6 +163,24 @@ func (h ObservabilityCoverageCorrelationHandler) Handle(ctx context.Context, int
 		// partitionDecodeFailures did NOT quarantine) fails the whole intent so
 		// the durable queue triages it correctly.
 		return reducercontract.Result{}, err
+	}
+	if h.AssetsProjector != nil {
+		assetResult, err := h.AssetsProjector.Project(ctx, obsassets.Request{
+			ScopeID:      intent.ScopeID,
+			GenerationID: intent.GenerationID,
+			// A delta generation reads only changed files, so an asset
+			// missing from it is not evidence the asset is gone: upsert
+			// what is present and never prune the rest.
+			ReconcileComplete: !observabilityDeltaGeneration(envelopes),
+			Envelopes:         envelopes,
+		})
+		if err != nil {
+			return reducercontract.Result{}, fmt.Errorf("project observability assets read model: %w", err)
+		}
+		// The projector decodes the same envelopes the decision builders
+		// already decoded, so one malformed fact can arrive twice; count
+		// it once.
+		quarantined = factdecode.DedupeQuarantined(quarantined, assetResult.Quarantined)
 	}
 	// Per-fact isolation: a malformed aws_resource/aws_relationship fact (a
 	// missing required identity field) is quarantined as a visible input_invalid
@@ -230,6 +262,20 @@ func BuildObservabilityCoverageDecisions(envelopes []facts.Envelope) ([]Observab
 	return decisions, quarantined, nil
 }
 
+// observabilityDeltaGeneration reports whether any repository fact in the
+// generation is flagged delta_generation by the git collector. Collector
+// scopes (Grafana/Mimir/Loki/Tempo API snapshots) carry no repository fact
+// and are always complete; git-declared scopes are complete only on a full
+// snapshot.
+func observabilityDeltaGeneration(envelopes []facts.Envelope) bool {
+	for _, env := range envelopes {
+		if env.FactKind == factload.FactKindRepository && payloadcore.DeltaPayloadBool(env.Payload, "delta_generation") {
+			return true
+		}
+	}
+	return false
+}
+
 func observabilityCoverageCorrelationFactKinds() []string {
 	return []string{
 		cloud.AWSResourceFactKind,
@@ -252,6 +298,9 @@ func observabilityCoverageCorrelationFactKinds() []string {
 		facts.ObservabilityObservedLogSignalFactKind,
 		facts.ObservabilityObservedTraceSignalFactKind,
 		facts.ObservabilityCoverageWarningFactKind,
+		facts.ObservabilityContactPointFactKind,
+		facts.ObservabilityActiveAlertFactKind,
+		facts.ObservabilityServiceGraphEdgeFactKind,
 	}
 }
 

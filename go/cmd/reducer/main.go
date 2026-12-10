@@ -35,6 +35,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/evidence"
 	"github.com/eshu-hq/eshu/go/internal/reducer/obscoverage"
+	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
@@ -42,6 +43,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
 	pgcloudflare "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudflare"
+	pgobs "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets"
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
 	postgreswake "github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -506,6 +508,7 @@ func buildReducerServiceWithLSNReader(
 		ObservabilityCoverageCorrelationWriter: obscoverage.PostgresObservabilityCoverageCorrelationWriter{
 			DB: database,
 		},
+		ObservabilityAssetsProjector: obsassets.NewProjector(pgobs.NewStore(database), instruments),
 		PackageWriter: correlation.PostgresPackageWriter{
 			DB: database,
 		},

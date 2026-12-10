@@ -14,6 +14,9 @@ const (
 	// incident. It is source evidence only; reducers own incident context
 	// graph and read-model truth.
 	IncidentRecordFactKind = "incident.record"
+	// IncidentAlertFactKind identifies one credential-redacted summary of an
+	// alert grouped under an operational incident.
+	IncidentAlertFactKind = "incident.alert"
 	// IncidentLifecycleEventFactKind identifies one provider-reported incident
 	// timeline or log event.
 	IncidentLifecycleEventFactKind = "incident.lifecycle_event"
@@ -28,12 +31,14 @@ const (
 
 var incidentContextFactKinds = []string{
 	IncidentRecordFactKind,
+	IncidentAlertFactKind,
 	IncidentLifecycleEventFactKind,
 	ChangeRecordFactKind,
 }
 
 var incidentContextSchemaVersions = map[string]string{
 	IncidentRecordFactKind:         IncidentContextSchemaVersionV1,
+	IncidentAlertFactKind:          IncidentContextSchemaVersionV1,
 	IncidentLifecycleEventFactKind: IncidentContextSchemaVersionV1,
 	ChangeRecordFactKind:           IncidentContextSchemaVersionV1,
 }
@@ -69,10 +74,11 @@ var IncidentContextFamilyDeclaration = contract.Declare(contract.Family{
 	ProviderKeyIndependent: false,
 	Kinds: []contract.Kind{
 		{Kind: "change.record", PayloadSchema: "sdk/go/factschema/schema/change.record.v1.schema.json", Disposition: "read_only", NoReducerReason: "Consumed by read surfaces only; no reducer domain decodes it.", NoReducerEvidence: "read consumption in go/internal/query/incident/store"},
+		{Kind: "incident.alert", PayloadSchema: "sdk/go/factschema/schema/incident.alert.v1.schema.json"},
 		{Kind: "incident.lifecycle_event", PayloadSchema: "sdk/go/factschema/schema/incident.lifecycle_event.v1.schema.json", Disposition: "read_only", NoReducerReason: "Consumed by read surfaces only; no reducer domain decodes it.", NoReducerEvidence: "read consumption in go/internal/query/incident/store"},
 		{Kind: "incident.record", PayloadSchema: "sdk/go/factschema/schema/incident.record.v1.schema.json"},
 	},
 	Producers: []contract.Producer{
-		{ID: "collector-pagerduty", Repository: "eshu-hq/eshu-collector-pagerduty", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"change.record", "incident.lifecycle_event", "incident.record"}},
+		{ID: "collector-pagerduty", Repository: "eshu-hq/eshu-collector-pagerduty", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"change.record", "incident.alert", "incident.lifecycle_event", "incident.record"}},
 	},
 })

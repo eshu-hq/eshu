@@ -246,6 +246,10 @@ workflows:
   - go/internal/storage/postgres/migrations/003_fact_records.sql
   - go/internal/storage/postgres/migrations/136_changed_since_link_ledger.sql
   - go/internal/storage/postgres/multi_cloud_runtime_drift_evidence_sql.go
+  - go/internal/storage/postgres/observabilityassets/*.go
+  - go/internal/storage/postgres/observabilityassets/store_live_test.go
+  - go/internal/storage/postgres/pagerdutyentities/*.go
+  - go/internal/storage/postgres/pagerdutyentities/store_live_test.go
   - go/internal/storage/postgres/projector_queue*.go
   - go/internal/storage/postgres/projector_queue_ack_journal_contention_live_test.go
   - go/internal/storage/postgres/projector_queue_ack_journal_cost_live_test.go

@@ -224,11 +224,51 @@ func DecodeObservabilityCoverageWarning(env facts.Envelope) (observabilityv1.Cov
 	return value, nil
 }
 
-// observability.source_instance intentionally has NO reducer decode wrapper: the
-// coverage-metadata classifier skips that kind (it carries no coverage object),
-// so no reducer read path decodes it. Its typed struct, schema, and contracts
-// Decode function still exist for a uniform family surface and round-trip tests,
-// mirroring how the sbom family leaves its unconsumed kinds typed-but-unwired on
-// the reducer side. Because no reducer decode seam reads it,
-// FactKindObservabilitySourceInstance is also intentionally absent from the
-// payload-usage manifest's factKindSchemaFile map.
+// DecodeObservabilitySourceInstance decodes one observability.source_instance
+// envelope into the typed observabilityv1.SourceInstance struct through the
+// contracts seam, returning a self-classifying *factDecodeError when the
+// payload is missing its required source_instance_id field or is malformed.
+func DecodeObservabilitySourceInstance(env facts.Envelope) (observabilityv1.SourceInstance, error) {
+	value, err := factschema.DecodeObservabilitySourceInstance(FactschemaEnvelope(env))
+	if err != nil {
+		return observabilityv1.SourceInstance{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilitySourceInstance, err)
+	}
+	return value, nil
+}
+
+// DecodeObservabilityContactPoint decodes one observability.contact_point
+// envelope into the typed observabilityv1.ContactPoint struct through the
+// contracts seam, returning a self-classifying *factDecodeError when required
+// fields (source_instance_id, contact_point_uid) are missing or malformed.
+func DecodeObservabilityContactPoint(env facts.Envelope) (observabilityv1.ContactPoint, error) {
+	value, err := factschema.DecodeObservabilityContactPoint(FactschemaEnvelope(env))
+	if err != nil {
+		return observabilityv1.ContactPoint{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityContactPoint, err)
+	}
+	return value, nil
+}
+
+// DecodeObservabilityActiveAlert decodes one observability.active_alert
+// envelope into the typed observabilityv1.ActiveAlert struct through the
+// contracts seam, returning a self-classifying *factDecodeError when required
+// fields (source_instance_id, alert_uid) are missing or malformed.
+func DecodeObservabilityActiveAlert(env facts.Envelope) (observabilityv1.ActiveAlert, error) {
+	value, err := factschema.DecodeObservabilityActiveAlert(FactschemaEnvelope(env))
+	if err != nil {
+		return observabilityv1.ActiveAlert{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityActiveAlert, err)
+	}
+	return value, nil
+}
+
+// DecodeObservabilityServiceGraphEdge decodes one
+// observability.service_graph_edge envelope into the typed
+// observabilityv1.ServiceGraphEdge struct through the contracts seam, returning
+// a self-classifying *factDecodeError when required fields (source_instance_id,
+// client_service, server_service) are missing or malformed.
+func DecodeObservabilityServiceGraphEdge(env facts.Envelope) (observabilityv1.ServiceGraphEdge, error) {
+	value, err := factschema.DecodeObservabilityServiceGraphEdge(FactschemaEnvelope(env))
+	if err != nil {
+		return observabilityv1.ServiceGraphEdge{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityServiceGraphEdge, err)
+	}
+	return value, nil
+}

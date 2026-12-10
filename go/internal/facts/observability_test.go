@@ -25,6 +25,9 @@ func TestObservabilityFactKindsAndSchemaVersions(t *testing.T) {
 		ObservabilityObservedLogSignalFactKind,
 		ObservabilityObservedTraceSignalFactKind,
 		ObservabilityCoverageWarningFactKind,
+		ObservabilityContactPointFactKind,
+		ObservabilityActiveAlertFactKind,
+		ObservabilityServiceGraphEdgeFactKind,
 	}
 
 	got := ObservabilityFactKinds()
