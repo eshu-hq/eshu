@@ -136,20 +136,7 @@ func aggregateWinnersFromClause() string {
 	)
 }
 
-// AggregateWinnersCombinedCountQuery returns the full count envelope (status
-// totals, priority and severity buckets, plus distinct affected repository and
-// package counts) over the winners-sourced canonical set in one Postgres
-// statement, the winners-side twin of AggregateCombinedCountQuery (#10970).
-// The filtered set is read exactly once: winner_groups collapses it via three
-// GROUPING SETS — (impact_status, priority_bucket, severity_bucket),
-// (NULLIF(repository_id, ”)), and (NULLIF(package_id, ”)) — and every output
-// column is derived from that single MATERIALIZED group. Reading
-// aggregate_winners once per output column (eight scans of the filtered set)
-// measured 2.3-3x slower than this shape on a 300k-row winners table; see
-// docs/internal/design/10880-first-result-family-move.md (slice 2b record).
-// Buckets keep the same unknown/none defaults as the legacy facet queries, and
-// the column order matches the legacy combined query so one scan serves both.
-var AggregateWinnersCombinedCountQuery = aggregateWinnersFromClause() + `,
+const aggregateWinnersCombinedCountTail = `,
 winner_groups AS MATERIALIZED (
   SELECT GROUPING(impact_status) AS g_status,
          GROUPING(NULLIF(repository_id, '')) AS g_repo,
@@ -184,6 +171,54 @@ SELECT
 	COUNT(*) FILTER (WHERE g_pkg = 0 AND package_id IS NOT NULL)::bigint AS affected_packages
 FROM winner_groups;
 `
+
+// AggregateWinnersCombinedCountQuery returns the full count envelope (status
+// totals, priority and severity buckets, plus distinct affected repository and
+// package counts) over the winners-sourced canonical set in one Postgres
+// statement, the winners-side twin of AggregateCombinedCountQuery (#10970).
+// The filtered set is read exactly once: winner_groups collapses it via three
+// GROUPING SETS — (impact_status, priority_bucket, severity_bucket),
+// (NULLIF(repository_id, ”)), and (NULLIF(package_id, ”)) — and every output
+// column is derived from that single MATERIALIZED group. Reading
+// aggregate_winners once per output column (eight scans of the filtered set)
+// measured 2.3-3x slower than this shape on a 300k-row winners table; see
+// docs/internal/design/10880-first-result-family-move.md (slice 2b record).
+// Buckets keep the same unknown/none defaults as the legacy facet queries, and
+// the column order matches the legacy combined query so one scan serves both.
+var AggregateWinnersCombinedCountQuery = aggregateWinnersFromClause() + aggregateWinnersCombinedCountTail
+
+// aggregateWinnersUnscopedEffectiveStateSQL is the read-time effective
+// suppression state of one winner for AggregateWinnersUnscopedCombinedCountQuery,
+// bound to $2::timestamptz (readAt).
+var aggregateWinnersUnscopedEffectiveStateSQL = supplyChainImpactEffectiveDecisionStateSQL(
+	"w.suppression_state",
+	"COALESCE(w.suppression_expires_at::text, '')",
+	"$2::timestamptz",
+)
+
+// AggregateWinnersUnscopedCombinedCountQuery is the covering-index fast path
+// for unscoped posture rollups (#12415): used ONLY when RouteWinners is active
+// and AggregateFilter has no optional filters or grants set (only
+// IncludeSuppressed ($1) and readAt ($2)). It reads exclusively the eight
+// columns covered by migration 479's supply_chain_impact_winners_rollup_cover_idx
+// partial index (WHERE winner_scope_id NOT LIKE 'image://derived/%') so
+// Postgres answers via Index Only Scan without touching inline JSONB payload
+// heap pages, while keeping the exact static-winner predicate, effective
+// suppression logic, and GROUPING SETS output shape of
+// AggregateWinnersCombinedCountQuery.
+var AggregateWinnersUnscopedCombinedCountQuery = supplyChainImpactReadModeSQL(`WITH aggregate_winners AS NOT MATERIALIZED (
+  SELECT w.impact_status,
+         w.priority_bucket,
+         w.severity_bucket,
+         w.repository_id,
+         w.package_id
+  FROM supply_chain_impact_canonical_winners AS w
+  WHERE TRUE`+supplyChainImpactStaticWinnerPredicateSQL+`
+    AND (
+          $1::boolean
+          OR `+aggregateWinnersUnscopedEffectiveStateSQL+` NOT IN (`+supplyChainImpactHiddenSuppressionStatesSQL+`)
+        )
+)`+aggregateWinnersCombinedCountTail, false)
 
 // AggregateWinnersInventoryQueryTemplate groups the winners-sourced
 // canonical set by a caller-selected dimension. The group-expression

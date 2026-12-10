@@ -15,7 +15,6 @@ import (
 
 type cov7AlertsQueryer struct {
 	queries []string
-	onRow   func(query string) db.Row
 	onRows  func(query string) (db.Rows, error)
 }
 
@@ -26,38 +25,25 @@ func (q *cov7AlertsQueryer) QueryContext(_ context.Context, query string, _ ...a
 
 func (q *cov7AlertsQueryer) QueryRowContext(_ context.Context, query string, _ ...any) db.Row {
 	q.queries = append(q.queries, query)
-	return q.onRow(query)
+	return nil
 }
 
 func (*cov7AlertsQueryer) BeginReadOnlySnapshot(context.Context) (db.ReadTransaction, error) {
 	return nil, errors.New("snapshot unused on the aggregate path")
 }
 
-type cov7AlertsRow struct {
-	values  []any
-	scanErr error
-}
-
-func (r *cov7AlertsRow) Scan(dest ...any) error {
-	if r.scanErr != nil {
-		return r.scanErr
-	}
-	for i, value := range r.values {
-		if err := cov7AlertsAssign(dest[i], value); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func cov7AlertsAssign(target, value any) error {
 	switch typed := target.(type) {
 	case *string:
 		*typed = value.(string)
+	case *int:
+		*typed = value.(int)
 	case *int64:
 		*typed = value.(int64)
 	case *sql.NullInt64:
 		*typed = value.(sql.NullInt64)
+	case *sql.NullString:
+		*typed = value.(sql.NullString)
 	case *[]byte:
 		*typed = value.([]byte)
 	default:
@@ -237,70 +223,65 @@ func TestCov7ProviderRepositoryScopes(t *testing.T) {
 }
 
 // TestCov7CountReconciliationsReadsBuckets proves the aggregate count
-// envelope across the total row and all four bucket dimensions.
+// envelope across the single-pass GROUPING SETS rollup (total plus all four
+// bucket dimensions, including zero-row empty rollups).
 func TestCov7CountReconciliationsReadsBuckets(t *testing.T) {
 	t.Parallel()
 
 	if _, err := (PostgresAggregateStore{}).CountSecurityAlertReconciliations(t.Context(), supplychain.SecurityAlertReconciliationAggregateFilter{}); err == nil {
 		t.Fatalf("nil database count = nil error, want database required")
 	}
-	scanFail := &cov7AlertsQueryer{
-		onRow:  func(string) db.Row { return &cov7AlertsRow{scanErr: errors.New("scan boom")} },
-		onRows: func(string) (db.Rows, error) { return &cov7AlertsRows{}, nil },
+	queryFail := cov7AlertListQueryer(nil, errors.New("rollup down"))
+	if _, err := NewPostgresAggregateStoreWithReadStore(queryFail).CountSecurityAlertReconciliations(t.Context(), supplychain.SecurityAlertReconciliationAggregateFilter{}); err == nil {
+		t.Fatalf("rollup query failure = nil error, want failure")
 	}
+	nullStr := func(v string) sql.NullString { return sql.NullString{String: v, Valid: true} }
+	noStr := sql.NullString{}
+	scanFail := cov7AlertListQueryer(&cov7AlertsRows{
+		rows:    [][]any{{1, 1, 1, 1, noStr, noStr, noStr, noStr, int64(2)}},
+		scanErr: errors.New("scan boom"),
+	}, nil)
 	if _, err := NewPostgresAggregateStoreWithReadStore(scanFail).CountSecurityAlertReconciliations(t.Context(), supplychain.SecurityAlertReconciliationAggregateFilter{}); err == nil {
-		t.Fatalf("total scan failure = nil error, want failure")
+		t.Fatalf("rollup scan failure = nil error, want failure")
 	}
-	bucketFail := &cov7AlertsQueryer{
-		onRow:  func(string) db.Row { return &cov7AlertsRow{values: []any{sql.NullInt64{Int64: 2, Valid: true}}} },
-		onRows: func(string) (db.Rows, error) { return nil, errors.New("bucket down") },
+	iterFail := cov7AlertListQueryer(&cov7AlertsRows{
+		rows:    [][]any{{1, 1, 1, 1, noStr, noStr, noStr, noStr, int64(2)}},
+		iterErr: errors.New("iter boom"),
+	}, nil)
+	if _, err := NewPostgresAggregateStoreWithReadStore(iterFail).CountSecurityAlertReconciliations(t.Context(), supplychain.SecurityAlertReconciliationAggregateFilter{}); err == nil {
+		t.Fatalf("rollup iteration failure = nil error, want failure")
 	}
-	if _, err := NewPostgresAggregateStoreWithReadStore(bucketFail).CountSecurityAlertReconciliations(t.Context(), supplychain.SecurityAlertReconciliationAggregateFilter{}); err == nil {
-		t.Fatalf("bucket query failure = nil error, want failure")
-	}
-	bucketScanFail := &cov7AlertsQueryer{
-		onRow: func(string) db.Row { return &cov7AlertsRow{values: []any{sql.NullInt64{Int64: 2, Valid: true}}} },
-		onRows: func(string) (db.Rows, error) {
-			return &cov7AlertsRows{rows: [][]any{{"a", int64(1)}}, scanErr: errors.New("scan boom")}, nil
+	happy := cov7AlertListQueryer(&cov7AlertsRows{
+		rows: [][]any{
+			{1, 1, 1, 1, noStr, noStr, noStr, noStr, int64(2)},
+			{0, 1, 1, 1, nullStr("matched"), noStr, noStr, noStr, int64(2)},
+			{1, 0, 1, 1, noStr, nullStr("github"), noStr, noStr, int64(2)},
+			{1, 1, 0, 1, noStr, noStr, nullStr("open"), noStr, int64(1)},
+			{1, 1, 0, 1, noStr, noStr, nullStr("fixed"), noStr, int64(1)},
+			{1, 1, 1, 0, noStr, noStr, noStr, nullStr("active"), int64(2)},
 		},
-	}
-	if _, err := NewPostgresAggregateStoreWithReadStore(bucketScanFail).CountSecurityAlertReconciliations(t.Context(), supplychain.SecurityAlertReconciliationAggregateFilter{}); err == nil {
-		t.Fatalf("bucket scan failure = nil error, want failure")
-	}
-	bucketIterFail := &cov7AlertsQueryer{
-		onRow: func(string) db.Row { return &cov7AlertsRow{values: []any{sql.NullInt64{Int64: 2, Valid: true}}} },
-		onRows: func(string) (db.Rows, error) {
-			return &cov7AlertsRows{rows: [][]any{{"a", int64(1)}}, iterErr: errors.New("iter boom")}, nil
-		},
-	}
-	if _, err := NewPostgresAggregateStoreWithReadStore(bucketIterFail).CountSecurityAlertReconciliations(t.Context(), supplychain.SecurityAlertReconciliationAggregateFilter{}); err == nil {
-		t.Fatalf("bucket iteration failure = nil error, want failure")
-	}
-	bucketFills := [][][]any{
-		{{"matched", int64(2)}},
-		{{"github", int64(2)}},
-		{{"open", int64(1)}, {"fixed", int64(1)}},
-		{{"active", int64(2)}},
-	}
-	calls := 0
-	happy := &cov7AlertsQueryer{
-		onRow: func(string) db.Row { return &cov7AlertsRow{values: []any{sql.NullInt64{Int64: 2, Valid: true}}} },
-		onRows: func(string) (db.Rows, error) {
-			rows := bucketFills[calls%len(bucketFills)]
-			calls++
-			return &cov7AlertsRows{rows: rows}, nil
-		},
-	}
+	}, nil)
 	count, err := NewPostgresAggregateStoreWithReadStore(happy).CountSecurityAlertReconciliations(t.Context(), supplychain.SecurityAlertReconciliationAggregateFilter{})
 	if err != nil {
 		t.Fatalf("count = %v, want envelope", err)
 	}
-	if count.TotalReconciliations != 2 || calls != 4 {
-		t.Fatalf("count = (%#v, fills %d), want total 2 with 4 bucket fills", count, calls)
+	if count.TotalReconciliations != 2 || len(happy.queries) != 1 {
+		t.Fatalf("count = (%#v, queries %d), want total 2 in 1 query", count, len(happy.queries))
 	}
 	if count.ByReconciliationStatus["matched"] != 2 || count.ByProvider["github"] != 2 ||
-		count.ByProviderState["open"] != 1 || count.BySourceFreshness["active"] != 2 {
+		count.ByProviderState["open"] != 1 || count.ByProviderState["fixed"] != 1 || count.BySourceFreshness["active"] != 2 {
 		t.Fatalf("buckets = %#v, want filled maps", count)
+	}
+	empty := cov7AlertListQueryer(&cov7AlertsRows{
+		rows: [][]any{{1, 1, 1, 1, noStr, noStr, noStr, noStr, int64(0)}},
+	}, nil)
+	zeroCount, err := NewPostgresAggregateStoreWithReadStore(empty).CountSecurityAlertReconciliations(t.Context(), supplychain.SecurityAlertReconciliationAggregateFilter{})
+	if err != nil {
+		t.Fatalf("empty count = %v, want zero envelope", err)
+	}
+	if zeroCount.TotalReconciliations != 0 || len(zeroCount.ByReconciliationStatus) != 0 ||
+		len(zeroCount.ByProvider) != 0 || len(zeroCount.ByProviderState) != 0 || len(zeroCount.BySourceFreshness) != 0 {
+		t.Fatalf("empty count = %#v, want zero total and empty maps", zeroCount)
 	}
 	if store := NewPostgresAggregateStore(nil); store.DB != nil {
 		t.Fatalf("aggregate constructor did not keep database")

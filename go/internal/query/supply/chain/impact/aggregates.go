@@ -235,6 +235,32 @@ func (s PostgresAggregateStore) queryer() aggregateReadQueryer {
 	return legacyAggregateQueryer{database: s.DB}
 }
 
+// isUnscopedRollup reports whether the filter carries no optional narrowing
+// predicates or grants (only IncludeSuppressed may vary), making it eligible
+// for AggregateWinnersUnscopedCombinedCountQuery's covering Index Only Scan.
+func (f AggregateFilter) isUnscopedRollup() bool {
+	return f.CVEID == "" &&
+		f.AdvisoryID == "" &&
+		f.PackageID == "" &&
+		f.RepositoryID == "" &&
+		f.SubjectDigest == "" &&
+		f.ImageRef == "" &&
+		f.Status == "" &&
+		f.Ecosystem == "" &&
+		f.WorkloadID == "" &&
+		f.ServiceID == "" &&
+		f.Environment == "" &&
+		f.Severity == "" &&
+		f.DetectionProfile == "" &&
+		f.PriorityBucket == "" &&
+		f.MinPriorityScore == 0 &&
+		f.SuppressionState == "" &&
+		f.KEV == "" &&
+		f.Reachability == "" &&
+		len(f.AllowedRepositoryIDs) == 0 &&
+		len(f.AllowedScopeIDs) == 0
+}
+
 // CountSupplyChainImpactFindings returns the cheap-summary totals envelope
 // for the scoped supply-chain impact slice in one Postgres statement
 // (AggregateCombinedCountQuery, #10970): totals plus priority and severity
@@ -295,7 +321,12 @@ func (s PostgresAggregateStore) CountSupplyChainImpactFindings(
 	case RouteWinnersSupplement:
 		query = AggregateSupplementCombinedCountQuery
 	case RouteWinners:
-		query = AggregateWinnersCombinedCountQuery
+		if filter.isUnscopedRollup() {
+			query = AggregateWinnersUnscopedCombinedCountQuery
+			args = []any{filter.IncludeSuppressed, readAt}
+		} else {
+			query = AggregateWinnersCombinedCountQuery
+		}
 	}
 	_, rowQueryer, endRead, err := s.readScope(ctx, route)
 	if err != nil {

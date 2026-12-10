@@ -5,7 +5,6 @@ package audit_test
 
 import (
 	"context"
-	"database/sql"
 
 	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/query/admin"
@@ -53,8 +52,6 @@ func readTableProbes() []probe {
 	}
 	imageAggregate := func(filter supplychain.ContainerImageIdentityAggregateFilter) func(context.Context, *audit.Recorder) {
 		return func(ctx context.Context, recorder *audit.Recorder) {
-			// The total answers a non-zero count so the bucket statements behind it run.
-			recorder.Rows = canned(cannedRead{"SELECT COUNT(DISTINCT digest) AS total\nFROM filtered_supports", row(sql.NullInt64{Int64: 1, Valid: true})})
 			store := query.NewPostgresContainerImageIdentityAggregateStoreWithReadStore(recorder)
 			_, _ = store.CountContainerImageIdentities(ctx, filter)
 			for _, dimension := range []supplychain.ContainerImageIdentityInventoryDimension{

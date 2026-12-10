@@ -27,10 +27,11 @@ the `reducer_security_alert_reconciliation` fact
 - `aggregates.go` -- `PostgresAggregateStore`, `AggregateQueryer` (its
   constructor parameter port), the count and inventory reads, and
   `inventoryGroupExpression`, the dimension-to-SQL-expression switch.
-- `aggregate_queries.go` -- the aggregate SQL text (`aggregateTotalQuery`,
-  `aggregateGroupQueryTemplate`, `inventoryQueryTemplate`,
+- `aggregate_queries.go` -- the aggregate SQL text (`aggregateRollupQuery`
+  using single-pass `GROUPING SETS`, `inventoryQueryTemplate`,
   `sourceFreshnessGroupExpr`) built on the shared unexported
-  `aggregateRankingCTE`.
+  `aggregateRankingCTE` (which materializes `candidate_facts` from
+  `fact_records` before joining `ingestion_scopes` and `scope_generations`).
 - `grant_scope.go` -- `shardGrantMatch8` and `shardGrantMatch11`, the grant
   disjuncts that let a scoped token granted an org target's base scope id read
   its shard scopes' rows (#9019): a row whose `scope_id` carries

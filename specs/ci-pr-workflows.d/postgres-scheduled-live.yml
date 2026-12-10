@@ -62,6 +62,7 @@ workflows:
   - go/internal/query/iac/resources_scope.go
   - go/internal/query/iac/search_admission.go
   - go/internal/query/inventory_origin_summary_12419_live_test.go
+  - go/internal/query/posture_aggregates_plan_live_test.go
   - go/internal/query/querycontract/paged_content_searcher.go
   - go/internal/query/readiness_subject_digest_shape_a_live_test.go
   - go/internal/query/search/unscoped/extension.go

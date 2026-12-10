@@ -145,8 +145,17 @@ func containerImageIdentityJSONTextArrayUnion(expression string) string {
 }
 
 const containerImageIdentityAggregateFilteredSupportsCTE = `
-WITH filtered_supports AS MATERIALIZED (
-    SELECT support.*
+WITH filtered_supports AS (
+    SELECT
+        support.digest,
+        support.outcome,
+        support.identity_strength,
+        support.source_repository_ids,
+        support.build_provenance_repository_ids,
+        support.repository_id,
+        support.image_ref,
+        support.scope_id,
+        support.support_id
     FROM container_image_identity_current_supports AS support
     WHERE ($1 = '' OR support.digest = $1)
       AND ($2 = '' OR support.image_ref = $2)
@@ -160,59 +169,66 @@ WITH filtered_supports AS MATERIALIZED (
 )
 `
 
+// containerImageIdentityCanonicalSupportsCTE folds authorized supports into one
+// canonical row per digest in a single window stage: row_number picks the
+// deterministic metadata winner (support_rank = 1) while first_value computes
+// the independent canonical_identity_strength fold without an O(N^2) self-join
+// between ranked_supports and identity_strengths (#12415).
 const containerImageIdentityCanonicalSupportsCTE = `,
-ranked_supports AS MATERIALIZED (
+ranked_supports AS (
     SELECT
-        support.*,
+        support.digest,
+        support.outcome,
         row_number() OVER (
-            PARTITION BY digest
+            PARTITION BY support.digest
             ORDER BY
                 CASE
-                    WHEN cardinality(source_repository_ids) = 1 THEN 0
-                    WHEN cardinality(build_provenance_repository_ids) = 1 THEN 1
+                    WHEN cardinality(support.source_repository_ids) = 1 THEN 0
+                    WHEN cardinality(support.build_provenance_repository_ids) = 1 THEN 1
                     ELSE 2
                 END,
-                CASE outcome WHEN 'exact_digest' THEN 0 ELSE 1 END,
+                CASE support.outcome WHEN 'exact_digest' THEN 0 ELSE 1 END,
                 repository_id,
                 image_ref,
                 scope_id,
                 support_id
-        ) AS support_rank
+        ) AS support_rank,
+        first_value(support.identity_strength) OVER (
+            PARTITION BY support.digest
+            ORDER BY ` + containerImageIdentityStrengthOrderSQL + `
+        ) AS canonical_identity_strength
     FROM filtered_supports AS support
 ),
-identity_strengths AS MATERIALIZED (
-    SELECT support.digest, support.identity_strength AS value
-    FROM (
-        SELECT
-            support.digest,
-            support.identity_strength,
-            support.support_id,
-            row_number() OVER (
-                PARTITION BY support.digest
-                ORDER BY ` + containerImageIdentityStrengthOrderSQL + `
-            ) AS strength_rank
-        FROM filtered_supports AS support
-    ) AS support
-    WHERE support.strength_rank = 1
-),
-canonical_supports AS MATERIALIZED (
-    SELECT support.*, strength.value AS canonical_identity_strength
+canonical_supports AS (
+    SELECT
+        support.digest,
+        support.outcome,
+        support.canonical_identity_strength
     FROM ranked_supports AS support
-    JOIN identity_strengths AS strength USING (digest)
     WHERE support.support_rank = 1
 )
 `
 
-var containerImageIdentityAggregateTotalQuery = containerImageIdentityAggregateFilteredSupportsCTE + `
-SELECT COUNT(DISTINCT digest) AS total
-FROM filtered_supports;
-`
-
-var containerImageIdentityAggregateGroupQueryTemplate = containerImageIdentityAggregateFilteredSupportsCTE +
+// containerImageIdentityAggregateRollupQuery computes the count handler's
+// distinct-digest total, per-outcome buckets, and per-identity-strength buckets
+// in one pass via GROUP BY GROUPING SETS (#12415). Because digest is NOT NULL
+// and non-empty in container_image_identity_current_supports, canonical_supports
+// contains exactly one row per distinct digest in filtered_supports, so
+// COUNT(*) over canonical_supports equals COUNT(DISTINCT digest).
+var containerImageIdentityAggregateRollupQuery = containerImageIdentityAggregateFilteredSupportsCTE +
 	containerImageIdentityCanonicalSupportsCTE + `
-SELECT %s AS bucket, COUNT(*) AS bucket_count
+SELECT
+    GROUPING(COALESCE(NULLIF(canonical.outcome, ''), 'unknown')) AS grouping_outcome,
+    GROUPING(COALESCE(NULLIF(canonical.canonical_identity_strength, ''), 'unknown')) AS grouping_identity_strength,
+    COALESCE(NULLIF(canonical.outcome, ''), 'unknown') AS outcome,
+    COALESCE(NULLIF(canonical.canonical_identity_strength, ''), 'unknown') AS canonical_identity_strength,
+    COUNT(*) AS bucket_count
 FROM canonical_supports AS canonical
-GROUP BY bucket;
+GROUP BY GROUPING SETS (
+    (),
+    (COALESCE(NULLIF(canonical.outcome, ''), 'unknown')),
+    (COALESCE(NULLIF(canonical.canonical_identity_strength, ''), 'unknown'))
+);
 `
 
 var containerImageIdentityCanonicalInventoryQueryTemplate = containerImageIdentityAggregateFilteredSupportsCTE +

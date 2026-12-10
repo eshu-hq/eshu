@@ -57,6 +57,9 @@ func TestAggregatesWinnersReadGate(t *testing.T) {
 		if len(queries) != 2 || queries[0] != SelectWinnersWatermarkQuery {
 			t.Fatalf("gated count issued %d queries, want watermark probe plus one winners statement", len(queries))
 		}
+		if queries[1] != AggregateWinnersCombinedCountQuery {
+			t.Fatalf("filtered winners count did not use AggregateWinnersCombinedCountQuery:\n%s", queries[1])
+		}
 		for _, query := range queries[1:] {
 			if !strings.Contains(query, "aggregate_winners AS") ||
 				!strings.Contains(query, "supply_chain_impact_canonical_winners AS w") {
@@ -64,6 +67,23 @@ func TestAggregatesWinnersReadGate(t *testing.T) {
 			}
 			if strings.Contains(query, "canonical_facts") {
 				t.Fatalf("gated count query still reads the legacy CTE:\n%s", query)
+			}
+		}
+	})
+
+	t.Run("gated unscoped uses covering rollup query", func(t *testing.T) {
+		t.Parallel()
+		store := NewPostgresAggregateStoreWithReadModel(nil, true)
+		for _, filter := range []AggregateFilter{
+			{},
+			{IncludeSuppressed: true},
+		} {
+			queries := routed(store, filter)
+			if len(queries) != 2 || queries[0] != SelectWinnersWatermarkQuery {
+				t.Fatalf("unscoped count issued %d queries, want watermark probe plus one winners statement", len(queries))
+			}
+			if queries[1] != AggregateWinnersUnscopedCombinedCountQuery {
+				t.Fatalf("unscoped count (%+v) did not route to AggregateWinnersUnscopedCombinedCountQuery:\n%s", filter, queries[1])
 			}
 		}
 	})

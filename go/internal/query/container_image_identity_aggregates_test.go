@@ -5,6 +5,7 @@ package query
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -453,8 +454,8 @@ func TestContainerImageIdentityAggregateQueriesUseSourceRepositoryAnchor(t *test
 	t.Parallel()
 
 	for _, query := range []string{
-		containerImageIdentityAggregateTotalQuery,
-		containerImageIdentityAggregateGroupQueryTemplate,
+		containerImageIdentityAggregateRollupQuery,
+		containerImageIdentityCanonicalInventoryQueryTemplate,
 		containerImageIdentityInventoryQueryTemplate,
 	} {
 		if !strings.Contains(query, "$3 = ANY(support.source_repository_ids)") {
@@ -463,5 +464,36 @@ func TestContainerImageIdentityAggregateQueriesUseSourceRepositoryAnchor(t *test
 		if !strings.Contains(query, "support.repository_id = $4") {
 			t.Fatalf("aggregate query must keep repository_id as OCI predicate:\n%s", query)
 		}
+	}
+}
+
+func TestBuildContainerImageIdentityAggregateCountFromRollup(t *testing.T) {
+	t.Parallel()
+
+	nullStr := func(v string) sql.NullString { return sql.NullString{String: v, Valid: true} }
+	noStr := sql.NullString{}
+
+	got := buildContainerImageIdentityAggregateCount([]containerImageIdentityRollupRow{
+		{groupingOutcome: 1, groupingIdentityStrength: 1, outcome: noStr, identityStrength: noStr, count: 5},
+		{groupingOutcome: 0, groupingIdentityStrength: 1, outcome: nullStr("exact_digest"), identityStrength: noStr, count: 3},
+		{groupingOutcome: 0, groupingIdentityStrength: 1, outcome: nullStr("tag_resolved"), identityStrength: noStr, count: 2},
+		{groupingOutcome: 1, groupingIdentityStrength: 0, outcome: noStr, identityStrength: nullStr("explicit_digest"), count: 4},
+		{groupingOutcome: 1, groupingIdentityStrength: 0, outcome: noStr, identityStrength: nullStr("unknown"), count: 1},
+	})
+	if got.TotalIdentities != 5 {
+		t.Fatalf("TotalIdentities = %d, want 5", got.TotalIdentities)
+	}
+	if got.ByOutcome["exact_digest"] != 3 || got.ByOutcome["tag_resolved"] != 2 || len(got.ByOutcome) != 2 {
+		t.Fatalf("ByOutcome = %#v, want exact_digest=3, tag_resolved=2", got.ByOutcome)
+	}
+	if got.ByIdentityStrength["explicit_digest"] != 4 || got.ByIdentityStrength["unknown"] != 1 || len(got.ByIdentityStrength) != 2 {
+		t.Fatalf("ByIdentityStrength = %#v, want explicit_digest=4, unknown=1", got.ByIdentityStrength)
+	}
+
+	empty := buildContainerImageIdentityAggregateCount([]containerImageIdentityRollupRow{
+		{groupingOutcome: 1, groupingIdentityStrength: 1, outcome: noStr, identityStrength: noStr, count: 0},
+	})
+	if empty.TotalIdentities != 0 || len(empty.ByOutcome) != 0 || len(empty.ByIdentityStrength) != 0 {
+		t.Fatalf("empty rollup = %#v, want zero total and empty maps", empty)
 	}
 }
