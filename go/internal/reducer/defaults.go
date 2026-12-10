@@ -582,6 +582,15 @@ type DefaultHandlers struct {
 	// into the indexed Postgres observability_assets_current read model (#12235).
 	ObservabilityAssetsProjector obscoverage.ObservabilityAssetsProjector
 
+	// ObservabilityTopologyWriter materializes the #12236 Neo4j
+	// observability topology (dashboards, rules, streams, traced services,
+	// and exact cross-domain bridges) from the observability coverage
+	// correlation handler. It is the primary topology path:
+	// observability-only scopes never pass the materialization domain's
+	// claim gate, so without this writer their facts would never reach the
+	// graph. Nil keeps the correlation handler graph-free.
+	ObservabilityTopologyWriter obscoverage.ObservabilityTopologyWriter
+
 	// SecurityGroupEndpointNodeWriter materializes the CIDR and managed
 	// prefix-list source endpoints of aws_security_group_rule facts into canonical
 	// CidrBlock and PrefixList graph nodes (issue #1135 PR2a). It must be non-nil
