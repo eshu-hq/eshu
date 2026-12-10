@@ -1495,7 +1495,7 @@ internal/parser/summary/store.go:43:17: unreachable func: Store.Summary
 internal/parser/yaml/ansible/extract.go:119:6: unreachable func: decodeYAMLNodesPreservingJinja
 internal/parser/yaml/ansible/extract.go:27:6: unreachable func: Extract
 internal/payloadusage/decodeseam.go:107:6: unreachable func: ParseDecodeSeamsGlob
-internal/payloadusage/schema.go:423:6: unreachable func: MergeRegistryPayloadSchemaFields
+internal/payloadusage/schema.go:426:6: unreachable func: MergeRegistryPayloadSchemaFields
 internal/payloadusage/structshape.go:48:22: unreachable func: StructShape.FieldByGoName
 internal/perfcontract/claim_latency.go:24:6: unreachable func: ReducerClaimLatency
 internal/perfcontract/claim_latency.go:38:31: unreachable func: ClaimLatencyContract.WithinBudget
@@ -2342,7 +2342,7 @@ internal/reducer/rationale_delta_scope.go:146:6: unreachable func: buildRational
 internal/reducer/rationale_delta_scope.go:161:6: unreachable func: buildRationaleDeltaRetractRows
 internal/reducer/repo_dependency_projection_acceptance_cycle.go:20:42: unreachable func: RepoDependencyProjectionRunner.processAcceptanceUnit
 internal/reducer/repo_dependency_projection_quarantine.go:233:42: unreachable func: RepoDependencyProjectionRunner.selectAcceptanceUnitWork
-internal/reducer/retirement/census.go:269:6: unreachable func: RetireTableDispositionFor
+internal/reducer/retirement/census.go:275:6: unreachable func: RetireTableDispositionFor
 internal/reducer/retirement/plan.go:160:6: unreachable func: RetirementDomainPlanFor
 internal/reducer/retirement/plan.go:216:6: unreachable func: RetirementLeaseDomainFor
 internal/reducer/retirement/plan.go:228:6: unreachable func: RetirementSharedWorkerLeaseDomains
@@ -2357,6 +2357,9 @@ internal/reducer/schemadecode/factschema_decode_secretsiam.go:198:6: unreachable
 internal/reducer/schemadecode/factschema_decode_secretsiam.go:212:6: unreachable func: DecodeGCPIAMTrustPolicy
 internal/reducer/schemadecode/factschema_decode_secretsiam.go:226:6: unreachable func: DecodeGCPIAMPermissionPolicy
 internal/reducer/schemadecode/factschema_decode_secretsiam.go:241:6: unreachable func: DecodeKubernetesServiceAccountTokenPosture
+internal/reducer/schemadecode/factschema_decode_securityfinding.go:31:6: unreachable func: DecodeCloudResourceVulnerabilityPosture
+internal/reducer/schemadecode/factschema_decode_securityfinding.go:44:6: unreachable func: DecodeCloudTrustedAdvisorCheck
+internal/reducer/schemadecode/factschema_decode_securityfinding.go:57:6: unreachable func: DecodeCloudTrustedAdvisorResource
 internal/reducer/secgroup/lateral_reachability.go:29:6: unreachable func: VPCLateralReachabilityEvidenceSource
 internal/reducer/secgroup/security_group_reachability.go:367:6: unreachable func: securityGroupRuleUID
 internal/reducer/secretsiam/secrets_iam_chain_projection.go:26:6: unreachable func: ProjectSecretsIAMGraphRows

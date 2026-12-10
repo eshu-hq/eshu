@@ -11,6 +11,9 @@ func TestSecurityFindingFactKindsAndSchemaVersions(t *testing.T) {
 	kinds := SecurityFindingFactKinds()
 	wantKinds := []string{
 		SecurityFindingFactKind,
+		ResourceVulnerabilityPostureFactKind,
+		TrustedAdvisorCheckFactKind,
+		TrustedAdvisorResourceFactKind,
 	}
 	if len(kinds) != len(wantKinds) {
 		t.Fatalf("len(SecurityFindingFactKinds()) = %d, want %d", len(kinds), len(wantKinds))
@@ -35,6 +38,15 @@ func TestSecurityFindingFactKindName(t *testing.T) {
 
 	if SecurityFindingFactKind != "cloud_security_finding" {
 		t.Fatalf("SecurityFindingFactKind = %q, want %q", SecurityFindingFactKind, "cloud_security_finding")
+	}
+	if ResourceVulnerabilityPostureFactKind != "cloud_resource_vulnerability_posture" {
+		t.Fatalf("ResourceVulnerabilityPostureFactKind = %q, want %q", ResourceVulnerabilityPostureFactKind, "cloud_resource_vulnerability_posture")
+	}
+	if TrustedAdvisorCheckFactKind != "cloud_trusted_advisor_check" {
+		t.Fatalf("TrustedAdvisorCheckFactKind = %q, want %q", TrustedAdvisorCheckFactKind, "cloud_trusted_advisor_check")
+	}
+	if TrustedAdvisorResourceFactKind != "cloud_trusted_advisor_resource" {
+		t.Fatalf("TrustedAdvisorResourceFactKind = %q, want %q", TrustedAdvisorResourceFactKind, "cloud_trusted_advisor_resource")
 	}
 }
 

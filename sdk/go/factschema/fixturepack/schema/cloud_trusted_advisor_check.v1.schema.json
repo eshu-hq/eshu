@@ -1,0 +1,133 @@
+{
+  "$id": "https://eshu.dev/schemas/factschema/securityfinding/v1/cloud_trusted_advisor_check.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "account_id": {
+      "type": "string"
+    },
+    "aws_service": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "category": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "check_id": {
+      "type": "string"
+    },
+    "collector_instance_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "console_url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "dedup_key": {
+      "type": "string"
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "error_count": {
+      "type": "integer"
+    },
+    "last_updated_at": {
+      "format": "date-time",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "ok_count": {
+      "type": "integer"
+    },
+    "pillars": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "provider": {
+      "type": "string"
+    },
+    "recommendation_arn": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "recommended_action": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "region": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source": {
+      "enum": [
+        "ta_check",
+        "security_hub",
+        "rds",
+        "well_architected",
+        "compute_optimizer",
+        "cost_optimization_hub",
+        "other"
+      ],
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "ERROR",
+        "WARNING",
+        "OK"
+      ],
+      "type": "string"
+    },
+    "suppressed_count": {
+      "type": "integer"
+    },
+    "warning_count": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "provider",
+    "account_id",
+    "check_id",
+    "dedup_key",
+    "name",
+    "status",
+    "source",
+    "error_count",
+    "warning_count",
+    "ok_count",
+    "suppressed_count"
+  ],
+  "title": "Eshu cloud_trusted_advisor_check Payload (schema version 1)",
+  "type": "object"
+}

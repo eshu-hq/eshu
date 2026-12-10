@@ -1,0 +1,135 @@
+{
+  "$id": "https://eshu.dev/schemas/factschema/securityfinding/v1/cloud_trusted_advisor_resource.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "account_id": {
+      "type": "string"
+    },
+    "aws_service": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "check_id": {
+      "type": "string"
+    },
+    "collector_instance_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "correlation_anchors": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "dedup_key": {
+      "type": "string"
+    },
+    "exclusion_status": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "is_excluded": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "last_updated_at": {
+      "format": "date-time",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "metadata": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "provider": {
+      "type": "string"
+    },
+    "recommendation_arn": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "region": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "resource_arn": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "resource_id": {
+      "type": "string"
+    },
+    "resource_type": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source": {
+      "enum": [
+        "ta_check",
+        "security_hub",
+        "rds",
+        "well_architected",
+        "compute_optimizer",
+        "cost_optimization_hub",
+        "other",
+        null
+      ],
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "enum": [
+        "ERROR",
+        "WARNING",
+        "OK"
+      ],
+      "type": "string"
+    },
+    "target_resource_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "provider",
+    "account_id",
+    "check_id",
+    "resource_id",
+    "dedup_key",
+    "status"
+  ],
+  "title": "Eshu cloud_trusted_advisor_resource Payload (schema version 1)",
+  "type": "object"
+}

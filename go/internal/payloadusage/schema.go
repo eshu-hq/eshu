@@ -358,8 +358,11 @@ var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifi
 	"FactKindCloudflareAccessApp":         "cloudflare_access_app.v1.schema.json",
 	"FactKindCloudflareLogpushJob":        "cloudflare_logpush_job.v1.schema.json",
 	"FactKindCloudflareCollectionWarning": "cloudflare_collection_warning.v1.schema.json",
-	// cloud_security_finding family (eshu-hq/eshu#12405).
-	"FactKindCloudSecurityFinding": "cloud_security_finding.v1.schema.json",
+	// cloud_security_finding family (eshu-hq/eshu#12405, eshu-hq/eshu#12454).
+	"FactKindCloudSecurityFinding":              "cloud_security_finding.v1.schema.json",
+	"FactKindCloudResourceVulnerabilityPosture": "cloud_resource_vulnerability_posture.v1.schema.json",
+	"FactKindCloudTrustedAdvisorCheck":          "cloud_trusted_advisor_check.v1.schema.json",
+	"FactKindCloudTrustedAdvisorResource":       "cloud_trusted_advisor_resource.v1.schema.json",
 }
 
 // jsonSchemaDocument is the subset of a checked-in factschema JSON Schema

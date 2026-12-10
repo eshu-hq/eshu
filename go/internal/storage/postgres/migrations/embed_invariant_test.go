@@ -563,9 +563,13 @@ import (
 // container_image_identity_current_supports and add the covering partial
 // rollup index supply_chain_impact_winners_rollup_cover_idx (504 = 502 + 2).
 // 480-481 (#12237) concurrently add fleet browse read indexes on incidents_current (506 = 504 + 2).
+// 482 (#12454) adds cloud_vulnerability_posture_current,
+// cloud_vulnerability_snapshots, cloud_vulnerability_findings,
+// cloud_trusted_advisor_checks_current, cloud_trusted_advisor_resources_current,
+// and cloud_account_metadata_current read models (507 = 506 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "db79f1fd2e27e7f28b650a4c4649a19e6de48c6626917981e95f86f79236e785"
-	goldenBootstrapDefinitionsCount  = 506
+	goldenBootstrapDefinitionsDigest = "16af0f9008326b0e21387519d02f65f950eda8dcda82ecdac0bbbf1c74cddefe"
+	goldenBootstrapDefinitionsCount  = 507
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

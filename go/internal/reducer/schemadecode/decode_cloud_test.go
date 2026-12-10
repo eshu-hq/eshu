@@ -146,6 +146,24 @@ func cloudDecodeCases() []decodeCase {
 			requiredField: "finding_id",
 			spotFields:    map[string]any{"provider": "aws", "source_service": "guardduty", "account_id": "123456789012", "region": "us-east-1", "finding_id": "f-1", "dedup_key": "gd:f-1", "finding_type": "UnauthorizedAccess:EC2/SSHBruteForce", "severity_label": "HIGH", "record_state": "ACTIVE"},
 		},
+		{
+			name: "CloudResourceVulnerabilityPosture", kind: "cloud_resource_vulnerability_posture", target: &securityfindingv1.CloudResourceVulnerabilityPosture{},
+			decode:        func(env facts.Envelope) (any, error) { return DecodeCloudResourceVulnerabilityPosture(env) },
+			requiredField: "resource_id",
+			spotFields:    map[string]any{"provider": "aws", "source_service": "inspector2", "account_id": "123456789012", "region": "us-east-1", "resource_type": "aws_ec2_instance", "resource_id": "i-0123456789abcdef0", "scan_status": "ACTIVE"},
+		},
+		{
+			name: "CloudTrustedAdvisorCheck", kind: "cloud_trusted_advisor_check", target: &securityfindingv1.CloudTrustedAdvisorCheck{},
+			decode:        func(env facts.Envelope) (any, error) { return DecodeCloudTrustedAdvisorCheck(env) },
+			requiredField: "check_id",
+			spotFields:    map[string]any{"provider": "aws", "account_id": "123456789012", "check_id": "chk-1", "dedup_key": "ta:123456789012:chk-1", "name": "S3 Public Access", "status": "WARNING", "source": "ta_check"},
+		},
+		{
+			name: "CloudTrustedAdvisorResource", kind: "cloud_trusted_advisor_resource", target: &securityfindingv1.CloudTrustedAdvisorResource{},
+			decode:        func(env facts.Envelope) (any, error) { return DecodeCloudTrustedAdvisorResource(env) },
+			requiredField: "resource_id",
+			spotFields:    map[string]any{"provider": "aws", "account_id": "123456789012", "check_id": "chk-1", "resource_id": "res-1", "dedup_key": "ta-res:123456789012:chk-1:res-1", "status": "ERROR"},
+		},
 	}
 }
 

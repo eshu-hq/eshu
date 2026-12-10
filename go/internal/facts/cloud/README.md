@@ -46,8 +46,10 @@ the kind and schema-version constants declared here.
   `aws_ssm_host_platform`, issues #9302 and #9556); contract-only until the
   satellite emitter and reducer/read surfaces land in sibling #9295 leaves
 - `SecurityFindingFactKinds`/`SecurityFindingSchemaVersion` — the
-  provider-neutral `cloud_security_finding` contract for normalized GuardDuty,
-  Security Hub, Inspector, Config, and Health findings (`#12404`, `#12405`)
+  provider-neutral `cloud_security_finding`, `cloud_resource_vulnerability_posture`,
+  `cloud_trusted_advisor_check`, and `cloud_trusted_advisor_resource` contracts
+  for normalized GuardDuty, Security Hub, Inspector, Config, Health, and Trusted
+  Advisor observations (`#12404`, `#12405`, `#12454`)
 
 See `doc.go` for the full godoc contract and each file's fact-kind
 constants.

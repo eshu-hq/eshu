@@ -139,6 +139,42 @@ type CloudSecurityFinding struct {
 	// ConsoleURL is the deep link to the finding in the cloud console, when
 	// available. Optional.
 	ConsoleURL *string `json:"console_url,omitempty"`
+
+	// FixAvailable reports whether a remediation fix is available for the
+	// underlying vulnerability or finding when known. Optional.
+	FixAvailable *bool `json:"fix_available,omitempty"`
+
+	// ExploitAvailable reports whether a known exploit is available for the
+	// underlying vulnerability when known. Optional.
+	ExploitAvailable *bool `json:"exploit_available,omitempty"`
+
+	// EPSSScore is the Exploit Prediction Scoring System probability in [0, 1]
+	// when present. Optional.
+	EPSSScore *float64 `json:"epss_score,omitempty"`
+
+	// CVEID is the associated CVE identifier (for example "CVE-2026-12345")
+	// when the finding tracks a vulnerability. Optional.
+	CVEID *string `json:"cve_id,omitempty"`
+
+	// PackageName is the affected software package name when the finding tracks
+	// a package vulnerability. Optional.
+	PackageName *string `json:"package_name,omitempty"`
+
+	// InstalledVersion is the observed vulnerable package version when known.
+	// Optional.
+	InstalledVersion *string `json:"installed_version,omitempty"`
+
+	// FixedVersion is the version that remediates the vulnerability when known.
+	// Optional.
+	FixedVersion *string `json:"fixed_version,omitempty"`
+
+	// RemediationAction is the concise recommended remediation step when
+	// supplied by the source service. Optional.
+	RemediationAction *string `json:"remediation_action,omitempty"`
+
+	// ArchivedCount is the observed non-negative archived occurrence count when
+	// present (for example GuardDuty archived counts). Optional.
+	ArchivedCount *int64 `json:"archived_count,omitempty"`
 }
 
 // ActionSummary carries sanitized action metadata associated with a cloud
@@ -197,4 +233,16 @@ type AffectedResource struct {
 	// CorrelationAnchors lists durable non-empty identity anchors for graph
 	// correlation.
 	CorrelationAnchors []string `json:"correlation_anchors,omitempty"`
+	// Platform identifies the runtime OS or architecture platform when known
+	// (for example "LINUX_AMD64"). Optional.
+	Platform *string `json:"platform,omitempty"`
+	// ImageDigest is the OCI container image digest (for example "sha256:...")
+	// when the affected resource is a container image. Optional.
+	ImageDigest *string `json:"image_digest,omitempty"`
+	// ImageTags lists container image tags associated with the resource when
+	// known. Optional.
+	ImageTags []string `json:"image_tags,omitempty"`
+	// RepositoryName is the container or package repository name when the
+	// affected resource belongs to one. Optional.
+	RepositoryName *string `json:"repository_name,omitempty"`
 }

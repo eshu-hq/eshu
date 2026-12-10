@@ -1,0 +1,27 @@
+{
+  "provider": "aws",
+  "account_id": "123456789012",
+  "check_id": "check-s3-public-access",
+  "resource_id": "ta-res-001",
+  "dedup_key": "aws:123456789012:check-s3-public-access:ta-res-001",
+  "status": "WARNING",
+  "collector_instance_id": "aws-cloud-prod-1",
+  "region": "us-east-1",
+  "recommendation_arn": "arn:aws:trustedadvisor::123456789012:recommendation/rec-001",
+  "source": "ta_check",
+  "aws_service": "s3",
+  "resource_type": "aws_s3_bucket",
+  "resource_arn": "arn:aws:s3:::example-public-bucket",
+  "target_resource_id": "example-public-bucket",
+  "exclusion_status": "INCLUDED",
+  "is_excluded": false,
+  "correlation_anchors": [
+    "arn:aws:s3:::example-public-bucket",
+    "example-public-bucket"
+  ],
+  "metadata": {
+    "bucket_name": "example-public-bucket",
+    "acl_grant": "AllUsers"
+  },
+  "last_updated_at": "2026-12-10T10:05:00Z"
+}

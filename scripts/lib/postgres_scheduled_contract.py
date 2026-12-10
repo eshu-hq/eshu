@@ -33,6 +33,7 @@ PACKAGES = {
     "kubernetes_objects": "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes",
     "observability_assets": "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets",
     "pagerduty_entities": "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities",
+    "cloud_posture": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture",
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
@@ -71,6 +72,7 @@ DSNS = {
     "kubernetes_objects": "ESHU_KUBERNETES_LIVE_OBJECTS_STORE_PROOF_DSN",
     "observability_assets": "ESHU_OBSERVABILITY_ASSETS_STORE_PROOF_DSN",
     "pagerduty_entities": "ESHU_PAGERDUTY_ENTITIES_STORE_PROOF_DSN",
+    "cloud_posture": "ESHU_CLOUD_POSTURE_STORE_PROOF_DSN",
 }
 
 DATABASES = {
@@ -102,6 +104,7 @@ DATABASES = {
     "kubernetes_objects": "eshu_kubernetes_objects_scheduled",
     "observability_assets": "eshu_observability_assets_scheduled",
     "pagerduty_entities": "eshu_pagerduty_entities_scheduled",
+    "cloud_posture": "eshu_cloud_posture_scheduled",
 }
 
 ADMIN_ENVS = {
@@ -163,6 +166,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "kubernetes_objects": (1, 7),
     "observability_assets": (1, 3),
     "pagerduty_entities": (1, 2),
+    "cloud_posture": (1, 2),
 }
 
 EXPECTED_POSTGRES_SERVICE = [
@@ -263,6 +267,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/cloud_inventory_evidence_sql.go",
     "go/internal/storage/postgres/cloud_inventory_identity_decode.go",
     "go/internal/storage/postgres/cloud/dns/*.go",
+    "go/internal/storage/postgres/cloudposture/*.go",
     "go/internal/storage/postgres/cloudflare/*.go",
     "go/internal/storage/postgres/crossplane/testdata/**",
     "go/internal/storage/postgres/deploy/config/*.go",

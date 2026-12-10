@@ -1,0 +1,7 @@
+{
+  "provider": "aws",
+  "account_id": "123456789012",
+  "check_id": "check-s3-public-access",
+  "resource_id": "ta-res-001",
+  "status": "WARNING"
+}

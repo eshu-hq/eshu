@@ -127,6 +127,33 @@
               "null"
             ]
           },
+          "image_digest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "image_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "platform": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repository_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "resource_arn": {
             "type": [
               "string",
@@ -150,6 +177,12 @@
       },
       "type": [
         "array",
+        "null"
+      ]
+    },
+    "archived_count": {
+      "type": [
+        "integer",
         "null"
       ]
     },
@@ -178,6 +211,12 @@
         "null"
       ]
     },
+    "cve_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "dedup_key": {
       "type": "string"
     },
@@ -187,9 +226,21 @@
         "null"
       ]
     },
+    "epss_score": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
     "event_count": {
       "type": [
         "integer",
+        "null"
+      ]
+    },
+    "exploit_available": {
+      "type": [
+        "boolean",
         "null"
       ]
     },
@@ -212,8 +263,32 @@
         "null"
       ]
     },
+    "fix_available": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "fixed_version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "installed_version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "last_seen_at": {
       "format": "date-time",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "package_name": {
       "type": [
         "string",
         "null"
@@ -237,6 +312,12 @@
     },
     "region": {
       "type": "string"
+    },
+    "remediation_action": {
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "severity_label": {
       "enum": [

@@ -1,0 +1,10 @@
+{
+  "go/internal/storage/postgres/cloudposture/store_live_test.go": {
+    "group": "cloud_posture",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture",
+    "tests": [
+      "TestCloudPostureStoresLiveIndexPlans",
+      "TestCloudPostureStoresLiveRoundTripReplayAndFencing"
+    ]
+  }
+}
