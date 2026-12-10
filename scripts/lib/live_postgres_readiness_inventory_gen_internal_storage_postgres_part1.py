@@ -298,6 +298,9 @@ TABLE = {
         "go/internal/storage/postgres/deferred_partition_load_cost_live_test.go": (
             "TestDeferredPartitionLoadCostLive",
         ),
+        "go/internal/storage/postgres/deferred_trigger_backlog_live_test.go": (
+            "TestReadAWSFreshnessSnapshotExcludesDeferredTriggersLive",
+        ),
         "go/internal/storage/postgres/delta_union_base_live_test.go": (
             "TestResolveDeltaBasesMatchesPerScopeRuleLive",
         ),

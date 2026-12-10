@@ -33,7 +33,7 @@ type awsComponentFreshnessProof struct {
 }
 
 // openAWSComponentFreshnessProof bootstraps a disposable database (which
-// applies migration 482), registers one collector-aws-cloud activation, and
+// applies migration 485), registers one collector-aws-cloud activation, and
 // wires the real WorkflowControlStore and AWSFreshnessStore into a Service.
 func openAWSComponentFreshnessProof(t *testing.T) awsComponentFreshnessProof {
 	t.Helper()
@@ -140,6 +140,40 @@ func (p awsComponentFreshnessProof) assertQueuedNotBefore(t *testing.T, want tim
 	}
 }
 
+// queuedClaimState is the claim bookkeeping of one queued trigger. A claim
+// bumps claim_fencing_token and a deferral rewrites updated_at, so an
+// unchanged state proves no handoff touched the row.
+type queuedClaimState struct {
+	fencingToken int64
+	claimedAt    sql.NullTime
+	updatedAt    time.Time
+}
+
+func (p awsComponentFreshnessProof) queuedClaimStates(t *testing.T) map[string]queuedClaimState {
+	t.Helper()
+	rows, err := p.db.QueryContext(t.Context(), `
+SELECT trigger_id, claim_fencing_token, claimed_at, updated_at
+FROM aws_freshness_triggers
+WHERE status = 'queued'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	states := map[string]queuedClaimState{}
+	for rows.Next() {
+		var id string
+		var state queuedClaimState
+		if err := rows.Scan(&id, &state.fencingToken, &state.claimedAt, &state.updatedAt); err != nil {
+			t.Fatal(err)
+		}
+		states[id] = state
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return states
+}
+
 func (p awsComponentFreshnessProof) closeRuns(t *testing.T) {
 	t.Helper()
 	// The collector's completion path is out of scope here; closing the run
@@ -182,10 +216,22 @@ func TestAWSFreshnessComponentBurstDefersToNextBucketLive(t *testing.T) {
 	nextBucket := time.Unix(schedule.DerivedTargetWindowStartUnixWithPhase(*proof.now, time.Hour, phase), 0).UTC().Add(time.Hour)
 	proof.assertQueuedNotBefore(t, nextBucket)
 
-	// Inside the bucket the deferred rows are not claimed again.
+	// Inside the bucket the deferred rows are not claimed again: counts alone
+	// cannot show that, because a re-claimed row is re-deferred to the same
+	// bucket. An untouched fencing token, claimed_at, and updated_at can.
+	deferred := proof.queuedClaimStates(t)
+	if len(deferred) != 2 {
+		t.Fatalf("deferred rows = %d, want 2", len(deferred))
+	}
 	*proof.now = nextBucket.Add(-time.Minute)
 	proof.handoff(t)
 	proof.assertCounts(t, 1, 4, 2)
+	for id, before := range deferred {
+		after, ok := proof.queuedClaimStates(t)[id]
+		if !ok || after.fencingToken != before.fencingToken || after.claimedAt != before.claimedAt || !after.updatedAt.Equal(before.updatedAt) {
+			t.Fatalf("deferred trigger %s claim state %+v -> %+v (present=%t); want untouched before not_before", id, before, after, ok)
+		}
+	}
 
 	// The first run finishes; at the next bucket start both deferred triggers
 	// share one new work item.

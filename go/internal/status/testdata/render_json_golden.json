@@ -726,7 +726,8 @@
       }
     ],
     "oldest_queued_age": "6m0s",
-    "oldest_queued_age_seconds": 360
+    "oldest_queued_age_seconds": 360,
+    "deferred_count": 2
   },
   "infra_inventory": {
     "state": "fenced",

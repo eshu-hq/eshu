@@ -105,10 +105,11 @@ func (s Service) scheduleAWSFreshnessWork(
 	// Continue on error rather than returning on the first assignment's
 	// failure: a bad plan request or transient per-trigger error must not
 	// abandon every remaining claimed batch-mate (#4576). Each failing
-	// assignment already durably marks its own triggers failed inside
-	// handoffAWSFreshnessAssignment before returning its error, so the
-	// triggers are not left stuck at 'claimed' by this path; errors are
-	// aggregated and returned once every assignment has been attempted.
+	// assignment already durably marks its own triggers failed (in-tree
+	// route) or deferred (component route, #12470) before returning its
+	// error, so the triggers are not left stuck at 'claimed' by this path;
+	// errors are aggregated and returned once every assignment has been
+	// attempted.
 	var errs []error
 	for _, assignment := range assignments {
 		if len(assignment.triggers) == 0 {

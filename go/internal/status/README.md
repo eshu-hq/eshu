@@ -154,7 +154,8 @@ See `doc.go` for the godoc contract. Key types and functions:
   service_kind)` scanner status, commit status, API call count, throttle count,
   warning count, and budget/credential flags
 - `cloud.AWSFreshnessSnapshot` — aggregate AWS Config/EventBridge freshness trigger
-  status counts and oldest queued age; does not expose resource identifiers
+  status counts, oldest claimable queued age, and the count of queued triggers
+  deferred to a future `not_before`; does not expose resource identifiers
 - `collector.VulnerabilitySourceState` — per vulnerability source target checkpoint,
   freshness, retry, result count, warning count, and terminal state; does not
   expose raw advisory payloads, source URLs, package names, or API keys
@@ -412,7 +413,10 @@ stay out of metric labels.
   degraded rows must expose the AWS scan-status evidence source and bounded
   failure reason in `collector.RuntimeStatus.Detail`.
 - **AWS freshness status is aggregate only.** `cloud.AWSFreshnessSnapshot` shows
-  queued, claimed, handed-off, and failed trigger counts plus oldest queued age.
+  queued, claimed, handed-off, and failed trigger counts, the oldest queued age,
+  and the deferred count. Queued triggers with a future `not_before` (#12470)
+  stay in the queued count, are reported as deferred, and are left out of the
+  oldest queued age.
   Resource IDs, ARNs, event IDs, and raw payloads stay out of the status
   contract.
 - **Package-registry metadata status is aggregate only.** `metadata_targets`

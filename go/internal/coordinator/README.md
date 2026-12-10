@@ -433,8 +433,12 @@ are in [semantic/README.md](semantic/README.md).
   action `handoff_deferred`, INFO log with `reason`): if the bucket's run row
   exists (`bucket_run_exists`) it waits for the next bucket start; if not, the
   activation is open in another run (`target_open`) and it waits 60s. A store
-  without the run lookup, or a failed lookup, takes the 60s wait. The in-tree
-  route still marks a skipped admission handed off (`handoff_skipped`).
+  without the run lookup, or a failed lookup, takes the 60s wait. A failed
+  admission write (`createWorkflowWork` error) also defers for 60s with reason
+  `handoff_error` (WARN log, action `handoff_deferred`) and returns the error
+  to the reconcile loop; the trigger is not failed. The in-tree route still
+  marks a skipped admission handed off (`handoff_skipped`) and fails its
+  triggers on an admission error (`workflow_handoff_failed`).
 - `HeartbeatInterval` must be strictly less than `ClaimLeaseTTL` or
   `Validate` returns an error.
 - The reap ticker is nil in dark mode. `tickerChan(nil)` returns a nil channel

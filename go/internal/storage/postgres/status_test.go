@@ -383,8 +383,8 @@ func (q *fakeQueryer) QueryContext(_ context.Context, query string, args ...any)
 		if query == awsFreshnessStatusCountsQuery {
 			return &fakeRows{}, nil
 		}
-		if query == awsFreshnessOldestQueuedAgeQuery {
-			return &fakeRows{rows: [][]any{{float64(0)}}}, nil
+		if query == awsFreshnessQueuedBacklogQuery {
+			return &fakeRows{rows: [][]any{{float64(0), int64(0)}}}, nil
 		}
 		if isInfraInventoryStatusQuery(query) {
 			return &fakeRows{rows: [][]any{{false, int64(0), float64(0)}}}, nil

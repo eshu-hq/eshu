@@ -61,3 +61,26 @@ func TestLoadConfigRefusesAWSFreshnessMinIntervalOutsideRange(t *testing.T) {
 		}
 	}
 }
+
+// TestConfigValidateRefusesAWSFreshnessMinIntervalOutsideRange proves the
+// range check also guards a Config built in code, not only the env loader:
+// Validate refuses a bound outside 1m..24h. Zero is not in the set: it means
+// unset and withDefaults fills the 1h default.
+func TestConfigValidateRefusesAWSFreshnessMinIntervalOutsideRange(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := loadConfigWithAWSFreshnessMinInterval("")
+	if err != nil {
+		t.Fatalf("LoadConfig() error = %v, want nil", err)
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("Validate() with the default bound error = %v, want nil", err)
+	}
+	for _, interval := range []time.Duration{-time.Minute, 59 * time.Second, 24*time.Hour + time.Second} {
+		invalid := cfg
+		invalid.AWSFreshnessMinInterval = interval
+		if err := invalid.Validate(); err == nil || !strings.Contains(err.Error(), awsFreshnessMinIntervalEnv) {
+			t.Fatalf("Validate(%s) error = %v, want a refusal naming %s", interval, err, awsFreshnessMinIntervalEnv)
+		}
+	}
+}

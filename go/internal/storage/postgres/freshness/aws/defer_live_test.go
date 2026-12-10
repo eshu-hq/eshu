@@ -3,6 +3,10 @@
 
 package awsfreshnessstore_test
 
+//eshu:readiness live-postgres-readiness
+//eshu:readiness:reason #12470 disposable PostgreSQL proof that a deferred AWS freshness trigger returns to queued with not_before, is skipped by the claim query until not_before, keeps not_before when a later event for the same freshness key coalesces into it, is reclaimed with a higher fencing token afterwards, and that a stale holder whose claim was reaped cannot defer the new owner's claim; disposable bootstrapped database per test
+//eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
+
 import (
 	"context"
 	"database/sql"
@@ -13,25 +17,30 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/aws"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
-// TestAWSFreshnessStoreDeferredTriggerWaitsForNotBeforeIntegration is the
+// openAWSFreshnessDeferProof bootstraps a disposable database through the
+// production schema bootstrap (which applies migration 485, the not_before
+// column) and returns the real store over it. An unset ESHU_POSTGRES_DSN
+// skips.
+func openAWSFreshnessDeferProof(t *testing.T) (*sql.DB, *awsfreshnessstore.AWSFreshnessStore) {
+	t.Helper()
+	_, db := postgresproof.OpenDisposableBootstrapDatabase(t, os.Getenv("ESHU_POSTGRES_DSN"), os.Getenv("ESHU_POSTGRES_DISPOSABLE"), 5*time.Minute, func(ctx context.Context, db *sql.DB) error {
+		return postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: db})
+	})
+	return db, awsfreshnessstore.NewAWSFreshnessStore(postgres.SQLDB{DB: db})
+}
+
+// TestAWSFreshnessStoreDeferredTriggerWaitsForNotBeforeLive is the
 // #12470 burst-bound RED against real Postgres: a deferred trigger returns to
 // 'queued' with a not_before time, the claim query skips it until then, a new
 // event for the same freshness key coalesces into it without clearing
 // not_before, and once not_before passes it is claimable again with a fresh
 // fencing token. Nothing is lost along the way.
-func TestAWSFreshnessStoreDeferredTriggerWaitsForNotBeforeIntegration(t *testing.T) {
-	dsn := os.Getenv(freshnessClaimLeaseProofDSNEnv)
-	if dsn == "" {
-		t.Skip("set ESHU_FRESHNESS_CLAIM_LEASE_PROOF_DSN to run the AWS freshness deferral integration proof")
-	}
-	db := freshnessLeaseProofDB(t, dsn)
-	store := awsfreshnessstore.NewAWSFreshnessStore(postgres.SQLDB{DB: db})
+func TestAWSFreshnessStoreDeferredTriggerWaitsForNotBeforeLive(t *testing.T) {
+	db, store := openAWSFreshnessDeferProof(t)
 	ctx := context.Background()
-	if err := store.EnsureSchema(ctx); err != nil {
-		t.Fatalf("EnsureSchema() error = %v", err)
-	}
 
 	now := time.Date(2026, time.December, 10, 12, 0, 0, 0, time.UTC)
 	trigger := freshness.Trigger{
@@ -80,21 +89,13 @@ func TestAWSFreshnessStoreDeferredTriggerWaitsForNotBeforeIntegration(t *testing
 	assertAWSFreshnessTriggerStatus(t, db, reclaimed[0].TriggerID, string(freshness.TriggerStatusHandedOff))
 }
 
-// TestAWSFreshnessStoreStaleHolderCannotDeferReapedClaimIntegration proves the
+// TestAWSFreshnessStoreStaleHolderCannotDeferReapedClaimLive proves the
 // deferral write is fenced like handoff and failure: a holder whose lease was
 // reaped and re-claimed by another owner cannot push the new claim back to
 // 'queued'.
-func TestAWSFreshnessStoreStaleHolderCannotDeferReapedClaimIntegration(t *testing.T) {
-	dsn := os.Getenv(freshnessClaimLeaseProofDSNEnv)
-	if dsn == "" {
-		t.Skip("set ESHU_FRESHNESS_CLAIM_LEASE_PROOF_DSN to run the AWS freshness deferral integration proof")
-	}
-	db := freshnessLeaseProofDB(t, dsn)
-	store := awsfreshnessstore.NewAWSFreshnessStore(postgres.SQLDB{DB: db})
+func TestAWSFreshnessStoreStaleHolderCannotDeferReapedClaimLive(t *testing.T) {
+	db, store := openAWSFreshnessDeferProof(t)
 	ctx := context.Background()
-	if err := store.EnsureSchema(ctx); err != nil {
-		t.Fatalf("EnsureSchema() error = %v", err)
-	}
 	now := time.Date(2026, time.December, 10, 12, 0, 0, 0, time.UTC)
 	if _, err := store.StoreTrigger(ctx, freshness.Trigger{
 		EventID: "sh-evt-1", Kind: freshness.EventKindConfigChange,

@@ -109,6 +109,11 @@ tests:
     class: postgres_ci
     reason: "#10971 disposable PostgreSQL 18 cost measurement for the deferred partition load: legacy-only vs shipped (legacy plus keyed arms) per-partition latency and buffers plus the fallback probe COUNT on a migrated schema with a 2000-fact seed at production bind widths, with a legacy-subset-shipped set assertion; reads ESHU_POSTGRES_TEST_DSN with its disposable opt-in"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/deferred_trigger_backlog_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12470 disposable PostgreSQL proof that the AWS freshness status read leaves queued triggers deferred to a future not_before out of the oldest queued age and reports them as deferred_count, counts a queued row whose not_before has passed as claimable, ignores non-queued rows, and reports zero age with every queued row deferred; isolated bootstrapped schema per test"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/delta_union_base_live_test.go
     tag: ~
     class: postgres_ci
@@ -193,6 +198,11 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#9975 disposable PostgreSQL proof that migration 279 sets both fact_records autovacuum scale factors in pg_class.reloptions as a catalog-only change (same relation file, no rewrite), and that a ledger-less replay of the statement is a no-op"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/freshness/aws/defer_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12470 disposable PostgreSQL proof that a deferred AWS freshness trigger returns to queued with not_before, is skipped by the claim query until not_before, keeps not_before when a later event for the same freshness key coalesces into it, is reclaimed with a higher fencing token afterwards, and that a stale holder whose claim was reaped cannot defer the new owner's claim; disposable bootstrapped database per test"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/gap_admitted_anchor_index_live_test.go
     tag: ~

@@ -5,6 +5,7 @@ package coordinator
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -204,5 +205,60 @@ func TestAWSFreshnessComponentTenantGrantDenialFails(t *testing.T) {
 	}
 	if len(triggers.deferredIDs) != 0 || len(triggers.failedIDs) != 1 || triggers.failureClass != awsFreshnessFailureTenantGrantDenied {
 		t.Fatalf("deferred = %v failed = %v class %q, want one %s failure", triggers.deferredIDs, triggers.failedIDs, triggers.failureClass, awsFreshnessFailureTenantGrantDenied)
+	}
+}
+
+// failingRunLookupStore answers every run lookup with a store error.
+type failingRunLookupStore struct {
+	*fakeStore
+}
+
+func (failingRunLookupStore) GetRunRequestedScopeSet(context.Context, string) (string, error) {
+	return "", errors.New("connection reset")
+}
+
+// TestAWSFreshnessDeferUntilClassifiesAdmission pins the not_before time and
+// the operator-facing reason for each way a suppressed admission is read: the
+// bucket's run exists, no run row (the target is open in another run), the
+// lookup failed, and a store that cannot look runs up.
+func TestAWSFreshnessDeferUntilClassifiesAdmission(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.December, 10, 9, 40, 0, 0, time.UTC)
+	interval, phase := time.Hour, 7*time.Minute
+	runID := "aws:aws-security:freshness:bucket"
+	nextBucket := time.Unix(schedule.DerivedTargetWindowStartUnixWithPhase(now, interval, phase), 0).UTC().Add(interval)
+	short := now.Add(awsFreshnessOpenTargetRetryDelay)
+	cases := map[string]struct {
+		store         Store
+		wantNotBefore time.Time
+		wantReason    string
+	}{
+		"bucket run exists": {
+			store:         fakeRunLookupStore{fakeStore: &fakeStore{createdRuns: []workflow.Run{{RunID: runID}}}},
+			wantNotBefore: nextBucket, wantReason: "bucket_run_exists",
+		},
+		"run not found": {
+			store:         fakeRunLookupStore{fakeStore: &fakeStore{}},
+			wantNotBefore: short, wantReason: "target_open",
+		},
+		"lookup failed": {
+			store:         failingRunLookupStore{fakeStore: &fakeStore{}},
+			wantNotBefore: short, wantReason: "run_lookup_failed",
+		},
+		"lookup unavailable": {
+			store:         &fakeStore{},
+			wantNotBefore: short, wantReason: "run_lookup_unavailable",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			service := Service{Store: tc.store}
+			notBefore, reason := service.awsFreshnessDeferUntil(context.Background(), now, runID, interval, phase)
+			if !notBefore.Equal(tc.wantNotBefore) || reason != tc.wantReason {
+				t.Fatalf("awsFreshnessDeferUntil() = %s, %q; want %s, %q", notBefore, reason, tc.wantNotBefore, tc.wantReason)
+			}
+		})
 	}
 }

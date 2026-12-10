@@ -211,6 +211,7 @@ func maxRawSnapshot() RawSnapshot {
 				{Name: "claimed", Count: 3},
 			},
 			OldestQueuedAge: fixtureDuration(360),
+			DeferredCount:   2,
 		},
 		InfraInventory: InfraInventorySnapshot{
 			Reported:       true,
