@@ -304,4 +304,29 @@ func TestLaunchTemplateAMIRegressionEdgeCasesAndRowExtraction(t *testing.T) {
 	if _, emitted := BuildLaunchTemplateAMIRegressionCandidate(badFinding, "scope-1"); emitted {
 		t.Fatal("ambiguous finding must NOT emit a regression candidate")
 	}
+
+	// Single-sided missing evidence: when one axis is comparable and clean while
+	// the other axis is absent (e.g., unscanned AMI with newer creation_date, or
+	// lower CVE count without creation_date), the comparable axis decides
+	// NoRegression rather than false Ambiguous.
+	dateOnlyClean := DetectLaunchTemplateAMIRegression(LaunchTemplateAMIRegressionInput{
+		LaunchTemplateID: "lt-06-date-only",
+		Versions: []LaunchTemplateVersion{
+			{VersionNumber: 1, AMIID: "ami-01111111111111111", AMICreationDate: timePtr("2026-01-01T00:00:00Z")},
+			{VersionNumber: 2, AMIID: "ami-02222222222222222", AMICreationDate: timePtr("2026-03-01T00:00:00Z")},
+		},
+	})
+	if dateOnlyClean.Status != AMIRegressionStatusNoRegression {
+		t.Fatalf("dateOnlyClean Status = %q, want no_regression", dateOnlyClean.Status)
+	}
+	cveOnlyClean := DetectLaunchTemplateAMIRegression(LaunchTemplateAMIRegressionInput{
+		LaunchTemplateID: "lt-07-cve-only",
+		Versions: []LaunchTemplateVersion{
+			{VersionNumber: 1, AMIID: "ami-01111111111111111", AMICriticalCVECount: intPtr(4)},
+			{VersionNumber: 2, AMIID: "ami-02222222222222222", AMICriticalCVECount: intPtr(1)},
+		},
+	})
+	if cveOnlyClean.Status != AMIRegressionStatusNoRegression {
+		t.Fatalf("cveOnlyClean Status = %q, want no_regression", cveOnlyClean.Status)
+	}
 }

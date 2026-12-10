@@ -164,8 +164,11 @@ func DetectLaunchTemplateAMIRegressions(inputs []LaunchTemplateAMIRegressionInpu
 // DetectLaunchTemplateAMIRegression checks whether a Launch Template's default
 // or latest version regressed to an older AMI creation_date or a higher
 // critical_cve_count compared with the baseline version (including $Default
-// rollback relative to $Latest). Missing, malformed, or conflicting evidence
-// fails closed as AMIRegressionStatusAmbiguous.
+// rollback relative to $Latest). Missing AMI IDs, malformed or conflicting
+// version metadata, or absence of both comparison axes (creation_date and
+// critical_cve_count) fail closed as AMIRegressionStatusAmbiguous; when one
+// comparison axis is present and shows no regression while the other axis is
+// absent, the comparable axis decides (AMIRegressionStatusNoRegression).
 func DetectLaunchTemplateAMIRegression(input LaunchTemplateAMIRegressionInput) AMIRegressionFinding {
 	finding := AMIRegressionFinding{
 		LaunchTemplateID:  strings.TrimSpace(input.LaunchTemplateID),
