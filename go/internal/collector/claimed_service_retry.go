@@ -21,15 +21,6 @@ type retryAfterFailure interface {
 // (visibility can only move earlier, never later).
 const maxClaimRetryDelay = time.Hour
 
-// ClaimRetryDelay is the first-attempt delay ClaimedService applies before a
-// retryable claim is visible again: the larger of its poll interval and the
-// provider's requested delay (zero when none was requested), capped at
-// maxClaimRetryDelay (which binds above one hour even when the poll interval is
-// larger).
-func ClaimRetryDelay(pollInterval, requested time.Duration) time.Duration {
-	return ClaimRetryDelayForAttempt(pollInterval, requested, 1)
-}
-
 // ClaimRetryDelayForAttempt computes the retry visibility delay for one
 // retryable claim attempt. On attempt 1 (or non-positive attempt) the floor is
 // pollInterval; on subsequent attempts the floor doubles per prior attempt

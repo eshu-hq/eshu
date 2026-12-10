@@ -246,8 +246,8 @@ evidence (No-Regression and No-Observability-Change) for this section lives in
   committed and is then only refused (#10084). A hook error adds a
   `claimed_generation_refusal_observer_failed` span event and counts on
   `eshu_dp_workflow_claim_commit_observer_failures_total`.
-- `ClaimRetryDelay`, `ClaimRetryDelayForAttempt`, and
-  `ClaimAttemptBudgetExhausted` — the retry delay, per-attempt exponential
+- `ClaimRetryDelayForAttempt` and
+  `ClaimAttemptBudgetExhausted` — the per-attempt exponential
   backoff (`pollInterval * 2^(attempt-1)`, saturating at 1h and yielding to a
   larger provider `Retry-After` up to 1h), and attempt-budget rules
   `ClaimedService` applies, exported so components that report retry state (the
