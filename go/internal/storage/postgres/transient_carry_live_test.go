@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #12471 disposable PostgreSQL proof of AWS transient carry-forward on the real claimed commit path: a throttled or network_timeout service keeps its cloud_security_finding and aws_resource rows across two consecutive generations (chained carry, byte-identical payloads, fact ids rebound to the new generation, the generation marker recorded), the production finding reducer sees the carried finding as active, a closed finding, a clean zero-finding reconcile, and an access_denied warning still retract, a predecessor that moves between read and commit refuses the whole generation with a retryable error and commits nothing, and EXPLAIN over a relationship-heavy source shows the carry reader, with aws_relationship in its selector list, bounded by scope and generation indexes with no sequential scan or disk spill
+//eshu:readiness:reason #12471 disposable PostgreSQL proof of AWS transient carry-forward on the real claimed commit path: a throttled or network_timeout service keeps its cloud_security_finding and aws_resource rows across two consecutive generations (chained carry, byte-identical payloads, fact ids rebound to the new generation, the generation marker recorded), the production finding reducer sees the carried finding as active, a closed finding, a clean zero-finding reconcile, and an access_denied warning still retract, a predecessor that moves between read and commit refuses the whole generation with a retryable error and commits nothing, and EXPLAIN over a relationship-heavy source shows the carry reader, with aws_relationship in its selector list, bounded by scope and generation indexes with no sequential scan or disk spill both as the planner chooses and with enable_hashjoin off so the nested-loop shape is always tested
 //eshu:readiness:env ESHU_POSTGRES_DSN
 
 import (
@@ -224,33 +224,50 @@ func TestAWSCarryForwardRefusesWhenPredecessorChangesLive(t *testing.T) {
 // the shipped carry reader over a relationship-heavy seeded volume and
 // asserts it reaches fact_records through an index bounded by scope and
 // generation, scans neither table sequentially, and does not spill to disk.
+// It runs the statement twice: once as the planner chooses, and once with
+// enable_hashjoin off inside the transaction, which forces the nested-loop
+// shape that materialized every candidate row and spilled before the service
+// prefilter, so that shape is exercised on every run and not only when
+// ANALYZE sampling happens to pick it.
 func TestAWSCarryForwardReaderPlanLive(t *testing.T) {
 	p := openAWSCarryProof(t)
 	awsCarryBaseline(p)
-	if _, err := p.database.ExecContext(context.Background(), `ANALYZE fact_records; ANALYZE scope_generations`); err != nil {
-		t.Fatalf("analyze: %v", err)
-	}
-	plan := explainCarryReader(t, p)
-	t.Logf("carry reader plan:\n%s", plan)
-	// Both indexes lead with (scope_id, generation_id); ANALYZE sampling
-	// picks one or the other between runs, and either bounds the read to the
-	// source generation.
-	if !strings.Contains(plan, "fact_records_scope_generation_idx") &&
-		!strings.Contains(plan, "fact_records_scope_generation_keyset_idx") {
-		t.Fatal("carry reader plan does not reach fact_records through a (scope_id, generation_id) index")
-	}
-	// The source lookup may use either scope_generations index that bounds
-	// it (the scope-latest lookup or the pending/active partial index); it
-	// must not scan the whole generation history.
-	for _, table := range []string{"fact_records", "scope_generations"} {
-		if strings.Contains(plan, "Seq Scan on "+table) {
-			t.Fatalf("carry reader plan seq-scans %s", table)
-		}
-	}
-	// Without the service prefilter one plan shape materialized every
-	// candidate row and rescanned it per selector, spilling to disk.
-	if strings.Contains(plan, "temp read") || strings.Contains(plan, "Storage: Disk") {
-		t.Fatal("carry reader plan spills to disk")
+	seedCarryPlanVolume(t, p)
+	for _, mode := range []struct {
+		name         string
+		disableHash  bool
+		wantNestLoop bool
+	}{
+		{name: "planner choice"},
+		{name: "hash join disabled", disableHash: true, wantNestLoop: true},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			plan := explainCarryReader(t, p, mode.disableHash)
+			t.Logf("carry reader plan:\n%s", plan)
+			if mode.wantNestLoop && strings.Contains(plan, "Hash Join") {
+				t.Fatal("hash join disabled but the plan still has a Hash Join")
+			}
+			// Both indexes lead with (scope_id, generation_id); ANALYZE sampling
+			// picks one or the other between runs, and either bounds the read to
+			// the source generation.
+			if !strings.Contains(plan, "fact_records_scope_generation_idx") &&
+				!strings.Contains(plan, "fact_records_scope_generation_keyset_idx") {
+				t.Fatal("carry reader plan does not reach fact_records through a (scope_id, generation_id) index")
+			}
+			// The source lookup may use either scope_generations index that bounds
+			// it (the scope-latest lookup or the pending/active partial index); it
+			// must not scan the whole generation history.
+			for _, table := range []string{"fact_records", "scope_generations"} {
+				if strings.Contains(plan, "Seq Scan on "+table) {
+					t.Fatalf("carry reader plan seq-scans %s", table)
+				}
+			}
+			// Without the service prefilter the nested-loop shape materialized
+			// every candidate row and rescanned it per selector, spilling to disk.
+			if strings.Contains(plan, "temp read") || strings.Contains(plan, "Storage: Disk") {
+				t.Fatal("carry reader plan spills to disk")
+			}
+		})
 	}
 }
 
@@ -327,10 +344,11 @@ func seedCarryPlanVolume(t *testing.T, p *awsCarryProof) {
 }
 
 // explainCarryReader captures the production reader statement for a
-// guardduty/us-east-1 throttled slice planned as gen-2, then explains it.
-func explainCarryReader(t *testing.T, p *awsCarryProof) string {
+// guardduty/us-east-1 throttled slice planned as gen-2, then explains it
+// inside a transaction. With disableHashJoin the transaction runs SET LOCAL
+// enable_hashjoin = off first, so the planner must pick a nested loop.
+func explainCarryReader(t *testing.T, p *awsCarryProof, disableHashJoin bool) string {
 	t.Helper()
-	seedCarryPlanVolume(t, p)
 	capture := &carryQueryCapture{}
 	reader, err := carry.NewStore(capture)
 	if err != nil {
@@ -347,7 +365,17 @@ func explainCarryReader(t *testing.T, p *awsCarryProof) string {
 	if !strings.Contains(fmt.Sprint(capture.args[2]), "aws_relationship") {
 		t.Fatalf("reader selector kinds %v do not include aws_relationship", capture.args[2])
 	}
-	rows, err := p.database.QueryContext(context.Background(), "EXPLAIN (ANALYZE, BUFFERS) "+capture.query, capture.args...)
+	tx, err := p.database.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("begin explain transaction: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if disableHashJoin {
+		if _, err := tx.ExecContext(context.Background(), `SET LOCAL enable_hashjoin = off`); err != nil {
+			t.Fatalf("disable hash join: %v", err)
+		}
+	}
+	rows, err := tx.QueryContext(context.Background(), "EXPLAIN (ANALYZE, BUFFERS) "+capture.query, capture.args...)
 	if err != nil {
 		t.Fatalf("explain carry reader: %v", err)
 	}

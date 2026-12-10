@@ -44,15 +44,24 @@ const (
 type awsCarryProof struct {
 	t        *testing.T
 	database *sql.DB
-	store    IngestionStore
-	carrier  *awscarry.Carrier
-	reader   *sdkmetric.ManualReader
-	clock    time.Time
+	// dsn and schema let a proof open a second, independent connection onto
+	// the same throwaway schema.
+	dsn     string
+	schema  string
+	store   IngestionStore
+	carrier *awscarry.Carrier
+	reader  *sdkmetric.ManualReader
+	clock   time.Time
+	// now is the host clock the carrier measures the age bound against.
+	// Tests move it with setNow; it is independent of clock, which only
+	// orders the generations' ingested_at.
+	now time.Time
 }
 
 func openAWSCarryProof(t *testing.T) *awsCarryProof {
 	t.Helper()
-	database, _ := openIngestionTxLockSplitProofSchema(t, ingestionTxLockSplitProofDSN(t))
+	dsn := ingestionTxLockSplitProofDSN(t)
+	database, schema := openIngestionTxLockSplitProofSchema(t, dsn)
 	reader := sdkmetric.NewManualReader()
 	inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("aws-carry-forward-proof"))
 	if err != nil {
@@ -73,14 +82,22 @@ func openAWSCarryProof(t *testing.T) *awsCarryProof {
 		t.Fatalf("carry.NewStore() error = %v", err)
 	}
 	carryStore.Instruments = inst
+	proof := &awsCarryProof{
+		t: t, database: database, dsn: dsn, schema: schema, store: store, reader: reader, clock: clock, now: clock,
+	}
 	carrier, err := awscarry.NewCarrier(awscarry.CarrierConfig{
 		Store: carryStore, ComponentID: awsCarryComponentID, Instruments: inst,
+		MaxAge: awscarry.DefaultMaxAge, Now: func() time.Time { return proof.now },
 	})
 	if err != nil {
 		t.Fatalf("NewCarrier() error = %v", err)
 	}
-	return &awsCarryProof{t: t, database: database, store: store, carrier: carrier, reader: reader, clock: clock}
+	proof.carrier = carrier
+	return proof
 }
+
+// setNow moves the host clock the carry bound is measured against.
+func (p *awsCarryProof) setNow(now time.Time) { p.now = now }
 
 func (p *awsCarryProof) item(generationID string) workflow.WorkItem {
 	return workflow.WorkItem{
