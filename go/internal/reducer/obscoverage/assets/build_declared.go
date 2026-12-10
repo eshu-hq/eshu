@@ -6,6 +6,7 @@ package assets
 import (
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 
 	observabilityv1 "github.com/eshu-hq/eshu-sdk/factschema/observability/v1"
@@ -43,14 +44,14 @@ func buildDeclaredOrAppliedAsset(env facts.Envelope) (pgobs.Asset, bool, error) 
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
-		uid := firstNonBlank(deref(v.AlertRuleUID), deref(v.ProviderObjectUID), RuleFallbackUID("", "", deref(v.RuleGroup), deref(v.RuleName)), env.StableFactKey, env.FactID)
+		uid := firstNonBlank(deref(v.AlertRuleUID), deref(v.ProviderObjectUID), RuleFallbackUID("", "", deref(v.RuleGroup), firstNonBlank(deref(v.RuleName), deref(v.ResourceName))), env.StableFactKey, env.FactID)
 		return simpleDeclaredAsset(env, "alert_rule", v.SourceInstanceID, uid, firstNonBlank(deref(v.Provider), "grafana"), "declared", deref(v.ServiceRef), deref(v.ServiceHints)), true, nil
 	case facts.ObservabilityDeclaredMetricRuleFactKind:
 		v, err := schemadecode.DecodeObservabilityDeclaredMetricRule(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
-		uid := firstNonBlank(deref(v.AlertRuleUID), deref(v.ProviderObjectUID), RuleFallbackUID("", "", deref(v.RuleGroup), deref(v.RuleName)), env.StableFactKey, env.FactID)
+		uid := firstNonBlank(deref(v.AlertRuleUID), deref(v.ProviderObjectUID), RuleFallbackUID("", "", deref(v.RuleGroup), firstNonBlank(deref(v.RuleName), deref(v.ResourceName))), env.StableFactKey, env.FactID)
 		return simpleDeclaredAsset(env, "alert_rule", v.SourceInstanceID, uid, firstNonBlank(deref(v.Provider), deref(v.BackendKind), "prometheus"), "declared", deref(v.ServiceRef), deref(v.ServiceHints)), true, nil
 	case facts.ObservabilityDeclaredScrapeConfigFactKind:
 		v, err := schemadecode.DecodeObservabilityDeclaredScrapeConfig(env)
@@ -142,15 +143,37 @@ func RuleFallbackUID(parts ...string) string {
 	return strings.Join(escaped, "/")
 }
 
-var sensitiveAnnotationSubstrings = []string{
-	"token", "secret", "password", "passwd", "credential", "authorization",
-	"api_key", "apikey", "routing_key", "integration_key", "webhook",
-	"bearer", "cookie", "private_key",
-}
+var (
+	annotationKeySplitRe = regexp.MustCompile(`[^a-z0-9]+`)
+	embeddedURLRe        = regexp.MustCompile(`(?i)https?://[^\s<>"'()\[\]{}]+`)
+
+	sensitiveAnnotationTokens = map[string]struct{}{
+		"auth": {}, "authorization": {}, "bearer": {}, "cookie": {},
+		"cred": {}, "credential": {}, "credentials": {}, "creds": {},
+		"passwd": {}, "password": {}, "pwd": {}, "secret": {}, "secrets": {},
+		"token": {}, "tokens": {}, "webhook": {}, "webhooks": {},
+	}
+	sensitiveAnnotationCompact = []string{
+		"apikey", "routingkey", "integrationkey", "privatekey",
+		"accesskey", "signingkey", "secretkey", "clientkey", "hmackey",
+	}
+	webhookSecretHosts = map[string]struct{}{
+		"hooks.slack.com":       {},
+		"hooks.zapier.com":      {},
+		"discord.com":           {},
+		"discordapp.com":        {},
+		"outlook.office.com":    {},
+		"outlook.office365.com": {},
+		"events.pagerduty.com":  {},
+		"api.telegram.org":      {},
+		"chat.googleapis.com":   {},
+	}
+)
 
 // SanitizeAnnotations returns a copy of raw with sensitive keys dropped and
-// URL values stripped to scheme, host, and path (dropping userinfo, query
-// strings, and fragments that routinely carry credentials or tokens).
+// URL values (both standalone and embedded in prose such as Markdown links,
+// parentheses, quotes, or key:url forms) stripped to scheme, host, and path
+// (dropping userinfo, query strings, fragments, and webhook path tokens).
 func SanitizeAnnotations(raw map[string]string) map[string]string {
 	if len(raw) == 0 {
 		return nil
@@ -174,12 +197,57 @@ func SanitizeAnnotations(raw map[string]string) map[string]string {
 
 func isSensitiveAnnotationKey(key string) bool {
 	lower := strings.ToLower(key)
-	for _, needle := range sensitiveAnnotationSubstrings {
-		if strings.Contains(lower, needle) {
+	parts := annotationKeySplitRe.Split(lower, -1)
+	var compact strings.Builder
+	for _, p := range parts {
+		if p == "" {
+			continue
+		}
+		if _, ok := sensitiveAnnotationTokens[p]; ok {
+			return true
+		}
+		compact.WriteString(p)
+	}
+	joined := compact.String()
+	for _, needle := range sensitiveAnnotationCompact {
+		if strings.Contains(joined, needle) {
+			return true
+		}
+	}
+	for tok := range sensitiveAnnotationTokens {
+		if len(tok) >= 5 && strings.Contains(joined, tok) {
 			return true
 		}
 	}
 	return false
+}
+
+func isWebhookSecretURL(parsed *url.URL) bool {
+	host := strings.ToLower(parsed.Hostname())
+	if _, ok := webhookSecretHosts[host]; ok {
+		return true
+	}
+	lowerPath := strings.ToLower(parsed.Path)
+	return strings.Contains(lowerPath, "/webhooks/") || strings.Contains(lowerPath, "/webhook/") || strings.HasPrefix(lowerPath, "/services/t")
+}
+
+func sanitizeParsedURL(raw string, dropOnWebhook bool) (string, bool) {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || parsed.Host == "" {
+		return "", false
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return "", false
+	}
+	if isWebhookSecretURL(parsed) {
+		if dropOnWebhook {
+			return "", false
+		}
+		return (&url.URL{Scheme: scheme, Host: parsed.Host}).String(), true
+	}
+	clean := url.URL{Scheme: scheme, Host: parsed.Host, Path: parsed.Path, RawPath: parsed.RawPath}
+	return clean.String(), true
 }
 
 func sanitizeAnnotationValue(key, raw string) string {
@@ -191,30 +259,43 @@ func sanitizeAnnotationValue(key, raw string) string {
 	lowerVal := strings.ToLower(trimmed)
 	isURLField := strings.HasSuffix(lowerKey, "_url") || lowerKey == "url" || strings.HasSuffix(lowerKey, "_uri") || lowerKey == "uri"
 	if isURLField || strings.HasPrefix(lowerVal, "http://") || strings.HasPrefix(lowerVal, "https://") {
-		parsed, err := url.Parse(trimmed)
-		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		if !strings.ContainsAny(trimmed, " \t\r\n") {
+			cleaned, ok := sanitizeParsedURL(trimmed, true)
+			if !ok {
+				return ""
+			}
+			return cleaned
+		}
+	}
+	if strings.Contains(lowerVal, "http://") || strings.Contains(lowerVal, "https://") {
+		failed := false
+		replaced := embeddedURLRe.ReplaceAllStringFunc(trimmed, func(match string) string {
+			// Trim trailing sentence punctuation before parsing, then re-attach.
+			suffix := ""
+			body := match
+			for len(body) > 0 {
+				last := body[len(body)-1]
+				if last == '.' || last == ',' || last == ';' || last == ':' || last == '!' {
+					suffix = string(last) + suffix
+					body = body[:len(body)-1]
+					continue
+				}
+				break
+			}
+			cleaned, ok := sanitizeParsedURL(body, false)
+			if !ok {
+				failed = true
+				return ""
+			}
+			return cleaned + suffix
+		})
+		if failed || strings.Contains(replaced, "://") && strings.Contains(replaced, "@") {
 			return ""
 		}
-		clean := url.URL{Scheme: parsed.Scheme, Host: parsed.Host, Path: parsed.Path, RawPath: parsed.RawPath}
-		return clean.String()
+		return strings.TrimSpace(replaced)
 	}
-	// Strip inline URL credentials/queries if a prose annotation embeds a URL.
-	if strings.Contains(lowerVal, "http://") || strings.Contains(lowerVal, "https://") {
-		fields := strings.Fields(trimmed)
-		changed := false
-		for i, tok := range fields {
-			lt := strings.ToLower(tok)
-			if strings.HasPrefix(lt, "http://") || strings.HasPrefix(lt, "https://") {
-				if parsed, err := url.Parse(tok); err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != "" {
-					clean := url.URL{Scheme: parsed.Scheme, Host: parsed.Host, Path: parsed.Path, RawPath: parsed.RawPath}
-					fields[i] = clean.String()
-					changed = true
-				}
-			}
-		}
-		if changed {
-			return strings.Join(fields, " ")
-		}
+	if isURLField {
+		return ""
 	}
 	return trimmed
 }

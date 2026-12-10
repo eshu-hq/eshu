@@ -23,7 +23,14 @@ func TestSanitizeMetadataSummaryDropsSecretsAndStripsURLCredentials(t *testing.T
 		"routing_key": "rk_live_secret_123",
 		"annotations": map[string]any{
 			"summary":        "High 5xx rate — see https://alice:s3cr3t@runbooks.example.com/ops?token=inline_tok#sec",
+			"markdown_desc":  "Check [runbook](https://u:pw1@runbooks.example.com/md?access_token=md_tok#s) and (https://u:pw2@runbooks.example.com/paren?token=paren_tok)",
+			"prefixed_desc":  `runbook:https://bob:pw3@runbooks.example.com/pre?sig=pre_tok url="https://runbooks.example.com/q?key=quoted_tok"`,
 			"runbook_url":    "https://user:pass@runbooks.example.com/checkout/5xx?token=tok_leak_456#frag",
+			"callback_url":   "https://hooks.slack.com/services/T1/B2/CANARY_SLACK",
+			"slack_note":     "Notify https://hooks.slack.com/services/T1/B2/CANARY_SLACK_PROSE",
+			"x-api-key":      "CANARY_XAPI",
+			"routing-key":    "CANARY_ROUTING",
+			"auth":           "Basic CANARY_BASIC",
 			"webhook_secret": "whsec_leak_789",
 			"api_token":      "tok_secret_000",
 			"custom_uri":     "javascript:alert(1)",
@@ -50,6 +57,17 @@ func TestSanitizeMetadataSummaryDropsSecretsAndStripsURLCredentials(t *testing.T
 	if !strings.Contains(ann["summary"], "https://runbooks.example.com/ops") {
 		t.Fatalf("summary = %q, want sanitized inline URL", ann["summary"])
 	}
+	if !strings.Contains(ann["markdown_desc"], "[runbook](https://runbooks.example.com/md)") ||
+		!strings.Contains(ann["markdown_desc"], "(https://runbooks.example.com/paren)") {
+		t.Fatalf("markdown_desc = %q, want cleaned markdown & parenthesized URLs", ann["markdown_desc"])
+	}
+	if !strings.Contains(ann["prefixed_desc"], "runbook:https://runbooks.example.com/pre") ||
+		!strings.Contains(ann["prefixed_desc"], `url="https://runbooks.example.com/q"`) {
+		t.Fatalf("prefixed_desc = %q, want cleaned prefixed & quoted URLs", ann["prefixed_desc"])
+	}
+	if _, ok := ann["callback_url"]; ok {
+		t.Fatalf("webhook callback_url should be dropped, got %q", ann["callback_url"])
+	}
 	if _, ok := ann["custom_uri"]; ok {
 		t.Fatalf("non-http custom_uri should be dropped, got %q", ann["custom_uri"])
 	}
@@ -58,7 +76,12 @@ func TestSanitizeMetadataSummaryDropsSecretsAndStripsURLCredentials(t *testing.T
 		t.Fatalf("marshal sanitized: %v", err)
 	}
 	text := string(encoded)
-	for _, forbidden := range []string{"user:pass", "alice:s3cr3t", "tok_leak_456", "inline_tok", "whsec_leak_789", "tok_secret_000", "rk_live_secret_123", "should-never-appear", "#frag", "#sec"} {
+	for _, forbidden := range []string{
+		"user:pass", "alice:s3cr3t", "u:pw1", "u:pw2", "bob:pw3",
+		"tok_leak_456", "inline_tok", "md_tok", "paren_tok", "pre_tok", "quoted_tok",
+		"CANARY_SLACK", "CANARY_SLACK_PROSE", "CANARY_XAPI", "CANARY_ROUTING", "CANARY_BASIC",
+		"whsec_leak_789", "tok_secret_000", "rk_live_secret_123", "should-never-appear", "#frag", "#sec",
+	} {
 		if strings.Contains(text, forbidden) {
 			t.Fatalf("forbidden canary %q leaked in %s", forbidden, text)
 		}

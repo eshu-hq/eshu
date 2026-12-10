@@ -89,6 +89,36 @@ func TestTopologyAndAssetProjectorIdentityParity(t *testing.T) {
 				"resource_name":      "Checkout Overview",
 			},
 		},
+		{
+			FactID:        "fact-decl-rule-resname",
+			ScopeID:       "git:repo-checkout",
+			GenerationID:  "gen-1",
+			FactKind:      facts.ObservabilityDeclaredAlertRuleFactKind,
+			SchemaVersion: "1.0.0",
+			ObservedAt:    now,
+			Payload: map[string]any{
+				"source_instance_id": "repo-checkout:alerts/resname.yaml",
+				"provider":           "prometheus",
+				"rule_group":         "checkout",
+				"resource_name":      "CheckoutResNameOnly",
+			},
+		},
+		{
+			FactID:        "fact-tempo-service",
+			ScopeID:       "tempo:qa",
+			GenerationID:  "gen-1",
+			FactKind:      facts.ObservabilityObservedTraceSignalFactKind,
+			SchemaVersion: "1.0.0",
+			ObservedAt:    now,
+			Payload: map[string]any{
+				"source_instance_id":  "tempo-1",
+				"provider":            "tempo",
+				"provider_object_uid": "tag:service.name",
+				"service_name":        "checkout",
+				"k8s_namespace_name":  "payments",
+				"tag_name":            "service.name",
+			},
+		},
 	}
 
 	nodes, _, _, quarantined, err := obscoverage.ExtractObservabilityTopologyRows(envelopes)
@@ -139,6 +169,8 @@ func TestTopologyAndAssetProjectorIdentityParity(t *testing.T) {
 			kind = queryobs.AssetKindAlertRule
 		case "GrafanaDashboard":
 			kind = queryobs.AssetKindDashboard
+		case "TempoService":
+			kind = queryobs.AssetKindTracedService
 		default:
 			continue
 		}
@@ -152,7 +184,7 @@ func TestTopologyAndAssetProjectorIdentityParity(t *testing.T) {
 		}
 		matched++
 	}
-	if matched != 3 {
-		t.Fatalf("matched %d topology nodes against Postgres assets, want 3", matched)
+	if matched != 5 {
+		t.Fatalf("matched %d topology nodes against Postgres assets, want 5", matched)
 	}
 }

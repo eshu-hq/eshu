@@ -189,6 +189,8 @@ func TestPagerDutyAndIncidentsReadQueryPlansLive(t *testing.T) {
 			forbidOp: "Sort",
 		},
 		{
+			// Outer UNION ALL merge sort is bounded to <= 2*LIMIT rows because
+			// each arm stops at LIMIT on incidents_current_fleet_created_browse_idx.
 			name: "incidents_cursor_deep_non_null",
 			filter: incident.FleetIncidentFilter{
 				Match: incident.FleetIncidentMatch{},

@@ -279,15 +279,18 @@ func tempoServiceIdentity(namespace, service string) string {
 	return strings.TrimSpace(namespace) + "/" + strings.TrimSpace(service)
 }
 
-// tempoServiceNodeRow builds one TempoService node row.
-func tempoServiceNodeRow(env facts.Envelope, sourceInstanceID, namespace, service, cluster, environment string) (string, map[string]any) {
+// tempoServiceNodeRow builds one TempoService node row. providerUID carries the
+// observed_trace_signal provider_object_uid when known (matching
+// observability_assets_current.provider_object_uid); service_graph_edge calls
+// pass "" so acc.add merges both facts on the shared uid without conflict.
+func tempoServiceNodeRow(env facts.Envelope, sourceInstanceID, namespace, service, cluster, environment, providerUID string) (string, map[string]any) {
 	identity := tempoServiceIdentity(namespace, service)
 	uid := observabilityNodeUID(topologyLabelTempoService, sourceInstanceID, identity)
 	return uid, map[string]any{
 		"label": topologyLabelTempoService, "uid": uid,
 		"name": strings.TrimSpace(service), "service_name": strings.TrimSpace(service),
 		"provider":           "tempo",
-		"source_instance_id": strings.TrimSpace(sourceInstanceID), "provider_uid": identity,
+		"source_instance_id": strings.TrimSpace(sourceInstanceID), "provider_uid": strings.TrimSpace(providerUID),
 		"cluster": cluster, "namespace": strings.TrimSpace(namespace), "environment": environment,
 		"source_fact_id": env.FactID,
 	}
@@ -308,7 +311,8 @@ func extractTopologyTraceSignal(env facts.Envelope, acc *topologyNodeAccumulator
 	}
 	namespace := topologyLabelValueAliased(v.ResourceTags, []string{derefOr(v.K8sNamespaceName), derefOr(v.ServiceNamespace)}, v.DiscoveredTagValues, "k8s.namespace.name", "service.namespace")
 	cluster := topologyLabelValueAliased(v.ResourceTags, []string{derefOr(v.K8sClusterName)}, v.DiscoveredTagValues, "k8s.cluster.name")
-	uid, row := tempoServiceNodeRow(env, v.SourceInstanceID, namespace, service, cluster, derefOr(v.DeploymentEnvironment))
+	providerUID := topologyFirstNonBlank(strings.TrimSpace(v.ProviderObjectUID), tempoServiceIdentity(namespace, service))
+	uid, row := tempoServiceNodeRow(env, v.SourceInstanceID, namespace, service, cluster, derefOr(v.DeploymentEnvironment), providerUID)
 	if !acc.add(row, tally) {
 		return nil
 	}
@@ -336,8 +340,8 @@ func extractTopologyServiceGraph(env facts.Envelope, acc *topologyNodeAccumulato
 		tally.skipped++
 		return nil
 	}
-	clientUID, clientRow := tempoServiceNodeRow(env, v.SourceInstanceID, derefOr(v.ClientNamespace), client, "", "")
-	serverUID, serverRow := tempoServiceNodeRow(env, v.SourceInstanceID, derefOr(v.ServerNamespace), server, "", "")
+	clientUID, clientRow := tempoServiceNodeRow(env, v.SourceInstanceID, derefOr(v.ClientNamespace), client, "", "", "")
+	serverUID, serverRow := tempoServiceNodeRow(env, v.SourceInstanceID, derefOr(v.ServerNamespace), server, "", "", "")
 	clientOK := acc.add(clientRow, tally)
 	serverOK := acc.add(serverRow, tally)
 	if !clientOK || !serverOK {
