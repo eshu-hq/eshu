@@ -158,7 +158,8 @@ func ResourceInvestigationRepoPathsCypher(
 	}
 	anchor := ResourceInvestigationCandidateAnchor("resource", selected)
 	return fmt.Sprintf(`MATCH path = %s
-WHERE %s
+WHERE (%s)
+  AND NONE(r IN rels WHERE type(r) = 'DERIVED_OWNED_BY' OR coalesce(r.source_confidence, '') = 'derived')
 RETURN DISTINCT repo.id AS repo_id,
        repo.name AS repo_name,
        length(path) AS depth,

@@ -307,6 +307,7 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `CorrelationUnmanagedDetected` | `eshu_dp_correlation_unmanaged_detected_total` |
 | `AWSRelationshipEdges` | `eshu_dp_aws_relationship_edges_total` |
 | `AWSCloudImageEdges` | `eshu_dp_aws_cloud_image_edges_total` (labels: `resolution_mode`; counts AWS `CloudResource`->`ContainerImage` edges materialized per generation, issue #5450) |
+| `CloudResourceOwnershipLinks` | `eshu_dp_cloud_resource_ownership_links_total` (labels: `resource_type`, `outcome`, `resolution_mode`; counts derived `DERIVED_OWNED_BY` ownership outcomes per generation, issue #12462) |
 | `TerraformStateCloudEdges` | `eshu_dp_tfstate_cloud_edges_total` (labels: `outcome` = `materialized` \| `unmanaged` \| `ambiguous` \| `skipped`; counts Terraform state to CloudResource `APPLIED_AS` edge outcomes per generation, #12219) |
 | `TerraformStateCrossStackEdges` | `eshu_dp_tfstate_cross_stack_edges_total` (labels: `edge_type`, `outcome` = `materialized` \| `ambiguous` \| `unresolved` \| `skipped`; counts Phase 2 cross-stack edges per generation, #12307) |
 | `TerraformStateTagCorrelations` | `eshu_dp_tfstate_tag_correlations_total` (labels: `outcome` = `matched_unambiguous` \| `ambiguous_refused` \| `skipped` \| `truncated`; counts Phase 2 per-cloud-intent-scope 1:1 normalized tag-join decisions and `CrossStackStore` candidate/observation `MaxRows` truncations, #12307) |

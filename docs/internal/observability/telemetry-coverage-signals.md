@@ -30,6 +30,7 @@ the right name when adding a new stage.
 | reducer.multi_cloud_runtime_drift_evidence_load | go/internal/telemetry/contract.go | `eshu_dp_postgres_query_duration_seconds` | span reducer |
 | reducer.aws_relationship_materialization | go/internal/telemetry/contract.go | `eshu_dp_aws_relationship_edges_total` | span reducer |
 | reducer.aws_cloud_image_materialization | go/internal/telemetry/contract.go | `eshu_dp_aws_cloud_image_edges_total` | span reducer |
+| reducer.cloud_resource_ownership_correlation | go/internal/telemetry/contract.go | `eshu_dp_cloud_resource_ownership_links_total` | span reducer |
 | reducer.terraform_state_cloud_materialization | go/internal/telemetry/contract.go | `eshu_dp_tfstate_cloud_edges_total` | span reducer |
 | reducer.dns_record_materialization | go/internal/telemetry/contract.go | `eshu_dp_dns_record_materialization_records_total`, `eshu_dp_dns_record_materialization_edges_total` | span reducer |
 | reducer.cloudflare_resource_materialization | go/internal/telemetry/contract.go | `eshu_dp_cloudflare_matched_origins_total`, `eshu_dp_cloudflare_unresolved_origin_targets_total`, `eshu_dp_cloudflare_origin_bypass_findings_total` | span reducer |

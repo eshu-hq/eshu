@@ -306,6 +306,11 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// cloud_trusted_advisor_resources_current, and
 	// cloud_account_metadata_current read models.
 	"cloud_vulnerability_posture_read_models",
+	// Migrations 483-484 (#12462) widen the cross-scope completion consumer
+	// lookup index to include cloud_resource_ownership_correlation and drop v4
+	// concurrently.
+	"fact_work_items_cross_scope_source_v5_idx",
+	"drop_fact_work_items_cross_scope_source_v4_idx",
 }
 
 var orderedBootstrapDefinitionNames = append(

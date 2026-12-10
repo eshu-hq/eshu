@@ -179,6 +179,7 @@ func TestSpanNames(t *testing.T) {
 		"reducer.multi_cloud_runtime_drift_evidence_load",
 		"reducer.aws_relationship_materialization",
 		"reducer.aws_cloud_image_materialization",
+		"reducer.cloud_resource_ownership_correlation",
 		"reducer.terraform_state_cloud_materialization",
 		"reducer.dns_record_materialization",
 		"reducer.cloudflare_resource_materialization",

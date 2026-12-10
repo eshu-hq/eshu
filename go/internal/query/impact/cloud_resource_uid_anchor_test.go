@@ -315,3 +315,26 @@ func TestTraceResourceToCodeAnchorsContainerImageOnUIDAndFiltersScopedGrants(t *
 	}
 	assertNoTenantB(t, rec.Body.String())
 }
+
+func TestResourceInvestigationRepoPathsFencesDerivedOwnedBy(t *testing.T) {
+	t.Parallel()
+
+	req := ResourceInvestigationRequest{MaxDepth: 4, Limit: 25}
+	selected := &ResourceInvestigationCandidate{
+		ID:     uidAnchorTestUID,
+		UID:    uidAnchorTestUID,
+		Arn:    "arn:aws:ecr:us-east-1:123456789012:repository/team/api",
+		Labels: []string{"CloudResource"},
+	}
+
+	for _, direction := range []string{"outgoing", "incoming"} {
+		cypher := ResourceInvestigationRepoPathsCypher(req, selected, direction)
+		wantFence := "AND NONE(r IN rels WHERE type(r) = 'DERIVED_OWNED_BY' OR coalesce(r.source_confidence, '') = 'derived')"
+		if !strings.Contains(cypher, wantFence) {
+			t.Fatalf("direction=%s: ResourceInvestigationRepoPathsCypher missing derived fence %q:\n%s", direction, wantFence, cypher)
+		}
+		if !strings.Contains(cypher, "WHERE (resource.uid = $resource_uid OR resource.arn = $resource_arn)") {
+			t.Fatalf("direction=%s: anchor disjunction must be parenthesized before AND NONE fence:\n%s", direction, cypher)
+		}
+	}
+}

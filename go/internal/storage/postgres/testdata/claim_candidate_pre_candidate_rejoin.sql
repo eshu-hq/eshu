@@ -42,6 +42,7 @@ WITH reducer_claim_readiness_requirements(domain, keyspace, phase, acceptance_un
     VALUES
         ('aws_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('aws_cloud_image_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
+        ('cloud_resource_ownership_correlation', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('terraform_state_cloud_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('azure_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('gcp_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
@@ -71,6 +72,7 @@ reducer_claim_readiness_domains(domain, gate_class, acceptance_unit_source) AS (
     VALUES
         ('aws_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
         ('aws_cloud_image_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('cloud_resource_ownership_correlation', 'cloud_resource_uid', 'payload_entity_key'),
         ('terraform_state_cloud_materialization', 'cloud_resource_uid', 'payload_entity_key'),
         ('azure_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
         ('gcp_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),

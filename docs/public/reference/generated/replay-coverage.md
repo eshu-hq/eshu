@@ -4,7 +4,7 @@
 
 Every non-exempt required surface maps to a committed scenario and the named proof gate that must pass. Exempt rows carry the audited reason that a proof class does not apply. The inventory check itself is credential-free and Docker-free; backend-required scenarios run in their named proof gates. This dashboard is generated from the C-1 coverage manifest and the source-of-truth registries (epic [#4172](https://github.com/eshu-hq/eshu/issues/4172)); it is refreshed by the replay-coverage gate so the gap is reviewable in a PR diff.
 
-**Overall: 514/514 surfaces satisfied (100.00%)** — mode: blocking.
+**Overall: 514/515 surfaces satisfied (99.81%)** — mode: blocking.
 
 ## Coverage by axis
 
@@ -18,10 +18,10 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | Product claims | 12 | 12 | 100.00% | 0 | 0 | 0 |
 | Projections (cost/ordering) | 35 | 35 | 100.00% | 0 | 0 | 1 |
 | Reducer drain (crash) | 1 | 1 | 100.00% | 0 | 0 | 0 |
-| Retractable edge types (delta) | 90 | 90 | 100.00% | 0 | 0 | 0 |
+| Retractable edge types (delta) | 90 | 91 | 98.90% | 1 | 0 | 0 |
 | Retractable node types (delta) | 114 | 114 | 100.00% | 0 | 0 | 1 |
 | Collectors | 16 | 16 | 100.00% | 0 | 0 | 10 |
-| **Total** | **514** | **514** | **100.00%** | **0** | **0** | **13** |
+| **Total** | **514** | **515** | **99.81%** | **1** | **0** | **13** |
 
 ## Coverage by scenario type
 
@@ -30,7 +30,7 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | baseline | 262 | 262 | 100.00% | 0 | 0 | 3 |
 | cost | 34 | 34 | 100.00% | 0 | 0 | 1 |
 | crash | 2 | 2 | 100.00% | 0 | 0 | 0 |
-| delta_tombstone | 205 | 205 | 100.00% | 0 | 0 | 1 |
+| delta_tombstone | 205 | 206 | 99.51% | 1 | 0 | 1 |
 | fault | 8 | 8 | 100.00% | 0 | 0 | 8 |
 | ordering | 3 | 3 | 100.00% | 0 | 0 | 0 |
 
@@ -44,7 +44,11 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 
 ## Gaps — surfaces still needing a replay scenario
 
-None. Every non-exempt required surface has a replay scenario; exemptions carry audited reasons.
+1 surface(s) uncovered or unresolved:
+
+### Retractable edge types (delta) (1)
+
+- `retractable_edge:DERIVED_OWNED_BY` (delta_tombstone)
 
 ## Covered surfaces (514)
 

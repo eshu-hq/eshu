@@ -35,6 +35,10 @@ const (
 	DomainCloudAssetResolution Domain = "cloud_asset_resolution"
 	// DomainCloudInventoryAdmission owns cloud inventory admission.
 	DomainCloudInventoryAdmission Domain = "cloud_inventory_admission"
+	// DomainCloudResourceOwnershipCorrelation correlates ECR repositories and
+	// Lambda functions to owning repositories with derived DERIVED_OWNED_BY
+	// provenance edges (#12462).
+	DomainCloudResourceOwnershipCorrelation Domain = "cloud_resource_ownership_correlation"
 	// DomainCloudSecurityFindingMaterialization owns normalized cloud security
 	// finding node materialization, cross-source deduplication, resource AFFECTS
 	// correlation, and per-source-service lifecycle retraction (#12405).
@@ -336,6 +340,7 @@ var knownDomains = map[Domain]struct{}{
 	DomainIncidentRepositoryCorrelation:            {},
 	DomainSecretsIAMGraphProjection:                {},
 	DomainCloudInventoryAdmission:                  {},
+	DomainCloudResourceOwnershipCorrelation:        {},
 	DomainCloudSecurityFindingMaterialization:      {},
 	DomainCloudflareResourceMaterialization:        {},
 	DomainEshuSearchDocument:                       {},

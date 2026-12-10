@@ -104,6 +104,7 @@ var preMaintenanceToleratedFailureClasses = map[string]string{
 	"secrets_iam_endpoint_not_ready":           toleratedCloudFamilyGate,
 	"kubernetes_correlation_nodes_not_ready":   toleratedCloudFamilyGate,
 	"kubernetes_topology_nodes_not_ready":      toleratedCloudFamilyGate,
+	"cloud_resource_ownership_nodes_not_ready": toleratedCloudFamilyGate,
 	"gcp_relationship_nodes_not_ready":         toleratedCloudFamilyGate,
 	"ec2_instance_identity_nodes_not_ready":    toleratedCloudFamilyGate,
 	"cross_scope_producer_not_ready":           toleratedCrossScopeFloor,

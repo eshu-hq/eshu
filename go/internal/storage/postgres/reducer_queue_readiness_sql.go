@@ -13,6 +13,7 @@ import (
 	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
 	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
+	cloudownership "github.com/eshu-hq/eshu/go/internal/reducer/cloud/ownership"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
@@ -161,6 +162,7 @@ var nonCountingReducerRetryFailureClasses = []string{
 	// the seventeen on its first run, after a hand sweep had already missed
 	// them.
 	awscloud.AWSCloudImageNodesNotReadyFailureClass,
+	cloudownership.CloudResourceOwnershipNodesNotReadyFailureClass,
 	dnscloud.DNSRecordNodesNotReadyFailureClass,
 	tfstatecloud.TerraformStateCloudNodesNotReadyFailureClass,
 	reducer.AWSRelationshipNodesNotReadyFailureClass,
@@ -335,6 +337,7 @@ func reducerClaimReadinessDomainsSQL() string {
 	return `    VALUES
         ('aws_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
         ('aws_cloud_image_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('cloud_resource_ownership_correlation', 'cloud_resource_uid', 'payload_entity_key'),
         ('terraform_state_cloud_materialization', 'cloud_resource_uid', 'payload_entity_key'),
         ('azure_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
         ('gcp_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
@@ -361,6 +364,7 @@ func reducerClaimReadinessRequirementsSQL() string {
 	return `    VALUES
         ('aws_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('aws_cloud_image_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
+        ('cloud_resource_ownership_correlation', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('terraform_state_cloud_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('azure_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('gcp_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),

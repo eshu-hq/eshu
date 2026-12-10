@@ -495,6 +495,11 @@ const (
 	// unresolved digest, or an unscanned source degraded gracefully without
 	// fabricating an edge.
 	SpanReducerAWSCloudImageMaterialization = "reducer.aws_cloud_image_materialization"
+	// SpanReducerCloudResourceOwnershipCorrelation wraps derived cloud resource
+	// ownership correlation (#12462): fact load, bounded workflow-image and
+	// graph evidence reads, deterministic tiered ECR/Lambda correlation,
+	// unconditional retract, and DERIVED_OWNED_BY edge projection.
+	SpanReducerCloudResourceOwnershipCorrelation = "reducer.cloud_resource_ownership_correlation"
 	// SpanReducerTerraformStateCloudMaterialization wraps the Terraform state
 	// to CloudResource APPLIED_AS edge projection (#12219): fact load,
 	// active-state migration-180 ARN lookup, exact-only arbitration, retract,

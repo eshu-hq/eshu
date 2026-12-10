@@ -303,8 +303,13 @@ func TestResourceInvestigationExecutesBuilderBytes(t *testing.T) {
 		// investigate_resource surfaces build_repo cleanly; this baseline is
 		// the post-change production digest.
 		"a9fc243681fa94ab35722fb301d3613418001d839a496e42e02aef3e89ce98be",
-		"4868f98cf10731ff8781ed9ba394da16d97c623c5cdd7d74217257bb5b641565",
-		"ecabb2254490134516441574ffd8a3e8edac0bcf227a37d5ec25495be610c4fc",
+		// #12462: impact.ResourceInvestigationRepoPathsCypher added the
+		// exact-only provenance fence (`NONE(r IN rels WHERE type(r) =
+		// 'DERIVED_OWNED_BY' OR coalesce(r.source_confidence, '') = 'derived')`)
+		// so DERIVED_OWNED_BY edges never appear as exact repository paths;
+		// these baselines are the post-change outgoing and incoming digests.
+		"6e0f858d9c2c5815a3d14c9b5391f4289bd7b600dc0ab00770a6a95165711883",
+		"ed546f5de105ef69d187cfe3a6c89cb3a05833283d80d2661d95f1c27d837432",
 	} {
 		assertQueryplanBaselineSHA256(t, captured[index].cypher, wantSHA256)
 	}

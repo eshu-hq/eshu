@@ -39,6 +39,7 @@ func TestEdgeTypeStringParity(t *testing.T) {
 		DeploymentSource:                   "DEPLOYMENT_SOURCE",
 		DeploysFrom:                        "DEPLOYS_FROM",
 		DerivedFrom:                        "DERIVED_FROM",
+		DerivedOwnedBy:                     "DERIVED_OWNED_BY",
 		DiscoversConfigIn:                  "DISCOVERS_CONFIG_IN",
 		Documents:                          "DOCUMENTS",
 		EvidencesRepositoryRelationship:    "EVIDENCES_REPOSITORY_RELATIONSHIP",

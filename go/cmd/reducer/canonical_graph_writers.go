@@ -36,6 +36,7 @@ import (
 	azurerelationship "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/azure/relationship"
 	dnscypher "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/dns"
 	gcprelationship "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/gcp/relationship"
+	cloudownershipcypher "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/ownership"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/resource"
 	cypherfinding "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/security/finding"
 	tfstatecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/tfstate"
@@ -133,6 +134,9 @@ type canonicalGraphWriters struct {
 	// cloudSecurityFinding upserts and retracts normalized :CloudSecurityFinding
 	// nodes and verified :CloudResource :AFFECTS edges (#12405).
 	cloudSecurityFinding *cypherfinding.GraphWriter
+	// cloudResourceOwnership upserts and retracts derived DERIVED_OWNED_BY
+	// edges for ECR repositories and Lambda functions (#12462).
+	cloudResourceOwnership *cloudownershipcypher.EdgeWriter
 }
 
 // newGraphOwnerGates builds the two Postgres-backed gates the canonical node
@@ -235,9 +239,10 @@ func newCanonicalGraphWriters(exec sourcecypher.Executor, reader sourcecypher.Po
 			rawIndirectExposure.RetractIndirectExposureNodes,
 			rawIndirectExposure.RetractScopeIndirectExposureNodes,
 		),
-		iamBroadGrant:        iambroad.NewWildcardScopeWriter(exec, batchSize),
-		toxicCombination:     awstoxic.NewToxicCombinationWriter(exec, reader, batchSize),
-		cloudSecurityFinding: cypherfinding.NewGraphWriter(exec, reader, batchSize),
+		iamBroadGrant:          iambroad.NewWildcardScopeWriter(exec, batchSize),
+		toxicCombination:       awstoxic.NewToxicCombinationWriter(exec, reader, batchSize),
+		cloudSecurityFinding:   cypherfinding.NewGraphWriter(exec, reader, batchSize),
+		cloudResourceOwnership: cloudownershipcypher.NewDerivedOwnershipEdgeWriter(exec, reader, batchSize),
 	}
 }
 

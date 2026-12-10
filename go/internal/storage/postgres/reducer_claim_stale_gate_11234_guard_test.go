@@ -74,11 +74,16 @@ import (
 // kubernetes_topology_nodes_not_ready in nonCountingReducerRetryFailureClasses
 // and the kubernetes_topology_materialization readiness rows adds their text to
 // both claim statements; the funnel moves for the readiness rows only.
+// All three digests move again for #12462: enrolling
+// cloud_resource_ownership_nodes_not_ready in
+// nonCountingReducerRetryFailureClasses and the
+// cloud_resource_ownership_correlation readiness rows adds their text to both
+// claim statements; the funnel moves for the readiness rows only.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "92595efa80ae033455abdc6061cce91d1c6f14c028e8a07118f66b973b26d14d"
-	staleGate11234BaseSingleSHA = "8c0801a57d16af716b43e4f50e4641e93dbe8b2e4bab7c6649cd651438511d1a"
-	staleGate11234BaseFunnelSHA = "e7574703890c9410d7cefd0389f018194c4b303eb8a816230f823e78e4ae18e2"
+	staleGate11234BaseBatchSHA  = "b00c9fee68e8cbe2787d1da48bb02d3ef61a976941f7dcc2074d19b17f8858e8"
+	staleGate11234BaseSingleSHA = "5697c2fb64b85d7e23a613e728e83621d8cd8e9722179c8d434aaaf89b723dee"
+	staleGate11234BaseFunnelSHA = "202861a6fddd05848b52904e2ca5ef73f8c6600b4311abcd3704a4dfc04de23a"
 )
 
 func staleGate11234Digest(s string) string {
@@ -148,6 +153,9 @@ func TestStaleGate11234LeavesEveryOtherByteUnchanged(t *testing.T) {
 	// aws_relationship_target_not_ready, and #11943 Stage 2B-1 + #12219 moved
 	// them solely for their enrolled failure classes and readiness CTE rows.
 	const (
+		ownershipClassTerm   = "work.failure_class = 'cloud_resource_ownership_nodes_not_ready' OR "
+		ownershipReqRow      = ",\n        ('cloud_resource_ownership_correlation', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', '')"
+		ownershipDomainRow   = ",\n        ('cloud_resource_ownership_correlation', 'cloud_resource_uid', 'payload_entity_key')"
 		k8sTopologyClassTerm = "work.failure_class = 'kubernetes_topology_nodes_not_ready' OR "
 		k8sTopologyReqRow    = ",\n        ('kubernetes_topology_materialization', 'kubernetes_workload_uid', 'canonical_nodes_committed', 'payload_entity_key', '')"
 		k8sTopologyDomainRow = ",\n        ('kubernetes_topology_materialization', 'kubernetes_workload_uid', 'payload_entity_key')"
@@ -158,9 +166,10 @@ func TestStaleGate11234LeavesEveryOtherByteUnchanged(t *testing.T) {
 		tfstateReqRow        = ",\n        ('terraform_state_cloud_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', '')"
 		tfstateDomainRow     = ",\n        ('terraform_state_cloud_materialization', 'cloud_resource_uid', 'payload_entity_key')"
 	)
-	for name, c := range map[string]struct{ query, pre12231Want, pre12224Want, pre12221Want, pre11943Want string }{
+	for name, c := range map[string]struct{ query, pre12462Want, pre12231Want, pre12224Want, pre12221Want, pre11943Want string }{
 		"batch": {
 			claimReducerWorkBatchQuery,
+			"92595efa80ae033455abdc6061cce91d1c6f14c028e8a07118f66b973b26d14d",
 			"fcbd85960a549a667be052cb03c9b6480a5018e2bd636cf99b58a43d8d22ff78",
 			"b69693b97479662362529b0480333b0714c7ac45d54fb2e60377d1fe9bbb39c5",
 			"a6ceb7a8fd03b2038f33aa0fb777530267303303cba2731e558f912d7ab2ac49",
@@ -168,13 +177,20 @@ func TestStaleGate11234LeavesEveryOtherByteUnchanged(t *testing.T) {
 		},
 		"single": {
 			claimReducerWorkQuery,
+			"8c0801a57d16af716b43e4f50e4641e93dbe8b2e4bab7c6649cd651438511d1a",
 			"e9b8e908d2fcf8bbbd72ea5b043bcc7b19ed1fdecb5ccf6c0b6c25f7f418e775",
 			"6eff4faa47e0e4035e356b252a739064f7ce0dcad9f65d81969190031e4d3801",
 			"a65ff85ecc024e5ec1191d8d69e52bf0dc09273a5ce6ebd629568edf95f54493",
 			"749e5709653537c11378318a304f3c629c522ab40ed65438a1e5474251fff522",
 		},
 	} {
-		stripped12231 := strings.Replace(c.query, k8sTopologyClassTerm, "", 1)
+		stripped12462 := strings.Replace(c.query, ownershipClassTerm, "", 1)
+		stripped12462 = strings.Replace(stripped12462, ownershipReqRow, "", 1)
+		stripped12462 = strings.Replace(stripped12462, ownershipDomainRow, "", 1)
+		if got := staleGate11234OutsideGateDigest(t, stripped12462, pre); got != c.pre12462Want {
+			t.Fatalf("%s without #12462 class and rows = %s, want pre-#12462 %s", name, got, c.pre12462Want)
+		}
+		stripped12231 := strings.Replace(stripped12462, k8sTopologyClassTerm, "", 1)
 		stripped12231 = strings.Replace(stripped12231, k8sTopologyReqRow, "", 1)
 		stripped12231 = strings.Replace(stripped12231, k8sTopologyDomainRow, "", 1)
 		if got := staleGate11234OutsideGateDigest(t, stripped12231, pre); got != c.pre12231Want {
@@ -196,7 +212,12 @@ func TestStaleGate11234LeavesEveryOtherByteUnchanged(t *testing.T) {
 			t.Fatalf("%s without #12224/#12221/#11943/#12219 rows = %s, want pre-#11943 %s", name, got, c.pre11943Want)
 		}
 	}
-	funnel12231 := strings.Replace(reducerClaimBatchFunnelQuery, k8sTopologyReqRow, "", 1)
+	funnel12462 := strings.Replace(reducerClaimBatchFunnelQuery, ownershipReqRow, "", 1)
+	funnel12462 = strings.Replace(funnel12462, ownershipDomainRow, "", 1)
+	if got, want := staleGate11234OutsideGateDigest(t, funnel12462, pre), "e7574703890c9410d7cefd0389f018194c4b303eb8a816230f823e78e4ae18e2"; got != want {
+		t.Fatalf("funnel without #12462 rows = %s, want pre-#12462 %s", got, want)
+	}
+	funnel12231 := strings.Replace(funnel12462, k8sTopologyReqRow, "", 1)
 	funnel12231 = strings.Replace(funnel12231, k8sTopologyDomainRow, "", 1)
 	if got, want := staleGate11234OutsideGateDigest(t, funnel12231, pre), "2721005ca426fc313eb3e9f1312873b2f0cea528cafbe4dab607a33ca434b78f"; got != want {
 		t.Fatalf("funnel without #12231 rows = %s, want pre-#12231 %s", got, want)

@@ -2402,6 +2402,10 @@ type Instruments struct {
 	// LambdaFunctionUsesImage edges landing, and did a generation produce
 	// zero?" at 3 AM.
 	AWSCloudImageEdges metric.Int64Counter
+	// CloudResourceOwnershipLinks counts derived CloudResource and
+	// OciRegistryRepository ownership correlation outcomes (#12462) by closed
+	// resource_type, outcome, and resolution_mode (MatchBasis or "none").
+	CloudResourceOwnershipLinks metric.Int64Counter
 	// TerraformStateCloudEdges counts Terraform-state-to-cloud APPLIED_AS edge
 	// outcomes (#12219) by closed outcome (materialized, unmanaged, ambiguous,
 	// skipped).
@@ -6938,6 +6942,14 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register AWSCloudImageEdges counter: %w", err)
+	}
+
+	inst.CloudResourceOwnershipLinks, err = meter.Int64Counter(
+		"eshu_dp_cloud_resource_ownership_links_total",
+		metric.WithDescription("Total derived cloud resource ownership (DERIVED_OWNED_BY) outcomes by resource_type, outcome, and resolution_mode"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register CloudResourceOwnershipLinks counter: %w", err)
 	}
 
 	inst.TerraformStateCloudEdges, err = meter.Int64Counter(

@@ -84,9 +84,7 @@ the #7389 write-start marker a HOT update. Migration 237 sets `content_files`
 the #8950 metadata-only rewrite (lineage columns only) stays HOT on the new
 pages. Existing pages turn over as generations rewrite them, so the heap grows
 toward about 2x heap-alone while TOAST and the indexes stay flat. Keep each of
-these a single statement; see
-(#7389) and
-(#8950). Migration 245 (#9320) adds
+these a single statement; see (#7389) and (#8950). Migration 245 (#9320) adds
 the nullable `shared_projection_intents.reopened_at` column the same way: no
 default, backfill, CHECK, or index, one statement.
 Migration 279 (#9975) sets `fact_records` `autovacuum_vacuum_scale_factor = 0.02`
@@ -102,9 +100,8 @@ vacuum that is still running. Before a roll, check `pg_locks` for a granted
 `pg_read_all_stats` that row shows a NULL `backend_type`, and
 `pg_stat_progress_vacuum` filtered by the table returns nothing, so treat the
 NULL-typed row as a running vacuum.
-See (#9975) for
-the measured first-vacuum cost, the read-replica `503` risk, and the stop
-procedure.
+See (#9975) for the measured first-vacuum cost, the read-replica `503` risk,
+and the stop procedure.
 
 ## Keep table-locking DDL and bulk DML in separate files (#7961)
 
@@ -422,9 +419,8 @@ CONCURRENTLY`) is safe: it is not a constraint, so the reads return the same
 rows, only slower. Its recorded migration must then be removed before the
 tracked migrator rebuilds it. Numbered 280: 279 went to main's #9975
 autovacuum file on rebase, so this lane takes the next free slot;
-re-derive the digest, the count, and the manifest row if
-the number moves again. Evidence:
-(#10005).
+re-derive the digest, the count, and the manifest row if the number moves
+again. Evidence: (#10005).
 
 ## Migration 283: vulnerability CVE key expression statistics (#10050)
 
@@ -450,8 +446,7 @@ it. `TestCVEIDExpressionStatisticsMigrationExists` pins the file's shape;
 `TestSupplyChainImpactCVEStatsHoldProbePastTheWalkLive` pins the plans
 with a DROP-object control, and
 `TestSupplyChainImpactSecurityAlertCVEProbeBeforeAfterStatsLive` pins the
-sibling probe. Evidence:
-(#10050).
+sibling probe. Evidence: (#10050).
 
 ## Migrations 367 and 368: collector_instances projection
 
@@ -490,6 +485,8 @@ Migration `474_observability_pagerduty_read_models.sql` (#12235) adds `observabi
 Migration `475_backfill_repository_content_coverage_summaries.sql` (#12415) idempotently backfills `repository_content_coverage_summaries` from pre-existing `content_files` and `content_entities` via `FULL OUTER JOIN` and `ON CONFLICT (repo_id) DO NOTHING`, matching the exact JSON shapes and ordering expected by `ContentReader.RepositoryCoverage` and `ContentWriter.Write`.
 
 Migrations `476_fact_records_runtime_context_exception_idx.sql` and `477_fact_records_vulnerability_epss_active_scan_idx.sql` (#12445) add two concurrent partial indexes on `fact_records` for the supply-chain impact reads. `476` holds only the runtime-context facts (`reducer_workload_identity`, `reducer_service_catalog_correlation`, `reducer_platform_materialization`, `reducer_ci_cd_run_correlation`) whose decoded repository is not pinned to their own envelope scope; its predicate is rendered by `supplyChainRuntimeContextExceptionPredicate` in `go/internal/query/supply/chain/impact`, and `TestRuntimeContextExceptionMigrationMatchesPredicate` pins these bytes to it so the planner proves the index from the query arm. `477` is the active `vulnerability.epss_score` `(scope_id, generation_id, fact_id)` scan anchor, the EPSS twin of `fact_records_vulnerability_known_exploited_active_scan_idx`, serving the readiness exploitability family's unanchored arm. Migrations `478_container_image_identity_current_supports_legacy_materialized.sql` and `479_supply_chain_impact_winners_rollup_cover_idx.sql` (#12415) optimize posture aggregate reads: `478` replaces `container_image_identity_current_supports` (`WITH (security_invoker = true)`) identically to `092a` while materializing `legacy_facts` inside the second `UNION ALL` arm so PostgreSQL drives from `fact_records` partial indexes without breaking outer predicate pushdown into arm 1, and `479` adds the concurrent covering partial index `supply_chain_impact_winners_rollup_cover_idx` on `supply_chain_impact_canonical_winners (impact_status, severity_bucket, priority_bucket) INCLUDE (repository_id, package_id, suppression_state, suppression_expires_at, winner_fact_id) WHERE winner_scope_id NOT LIKE 'image://derived/%'` for `AggregateWinnersUnscopedCombinedCountQuery`. Migration `482_cloud_vulnerability_posture_read_models.sql` (#12454) adds `cloud_vulnerability_posture_current`, `cloud_vulnerability_snapshots`, `cloud_vulnerability_findings`, `cloud_trusted_advisor_checks_current`, `cloud_trusted_advisor_resources_current`, and `cloud_account_metadata_current` (`scope_id` FK `ON DELETE CASCADE`, retirement phase 3; `../cloudposture/README.md`).
+
+Migrations `483_fact_work_items_cross_scope_source_v5_idx.sql` and `484_drop_fact_work_items_cross_scope_source_v4_idx.sql` (#12462) widen the cross-scope completion consumer lookup index to include `cloud_resource_ownership_correlation` and drop `v4` concurrently.
 
 ## Verification
 

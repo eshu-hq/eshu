@@ -70,6 +70,13 @@ var fanOutParityExpectations = map[reducercontract.Domain]fanOutParityExpectatio
 		factID: "gcp-resource-1", entityKey: "cloud_inventory_admission:mixed:fanout:demo",
 		reason: "provider cloud-inventory source facts observed", sourceSystem: "gcp",
 	},
+	reducer.DomainCloudResourceOwnershipCorrelation: {
+		// Trigger is persistent aws_resource fact presence (#12462), mirroring
+		// #5450 retraction safety so re-ingestion of a scope with zero ECR/Lambda
+		// resources still runs retract-first.
+		factID: "aws-resource-generic-1", entityKey: "aws_resource_materialization:mixed:fanout:demo",
+		reason: "aws cloud resource facts observed for derived ownership correlation", sourceSystem: "aws",
+	},
 	reducer.DomainCodeFunctionSummary: {
 		// A code_function_summary finding is preferred over the
 		// code_dataflow_scanned marker when both are present.
@@ -305,6 +312,7 @@ var fanOutParityExpectedOrder = []reducercontract.Domain{
 	reducer.DomainEC2InstanceNodeMaterialization,
 	reducer.DomainAWSRelationshipMaterialization,
 	reducer.DomainAWSCloudImageMaterialization,
+	reducer.DomainCloudResourceOwnershipCorrelation,
 	reducer.DomainTerraformStateCloudMaterialization,
 	reducer.DomainDNSRecordMaterialization,
 	reducer.DomainCloudflareResourceMaterialization,

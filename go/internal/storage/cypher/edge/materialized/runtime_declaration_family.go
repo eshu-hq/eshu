@@ -7,6 +7,7 @@ import (
 	awslogs "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/logs"
 	awslateral "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/lateral"
 	awstoxic "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/toxic"
+	cloudownership "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/ownership"
 	cloudsecurityfinding "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/security/finding"
 	tfstateedge "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/tfstate"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
@@ -142,5 +143,17 @@ func init() {
 			cloudsecurityfinding.RetractScopeFindingsCypher,
 		},
 		IdentityCypher: cloudsecurityfinding.NodeUpsertCypher,
+	}
+
+	singleTypeMaterializedEdgeFamilies["cloud_resource_derived_ownership"] = materializedEdgeFamily{
+		EdgeTypes: map[string]string{
+			"DERIVED_OWNED_BY": "Derived CloudResource and mirrored OciRegistryRepository to owning Repository edge (EdgeWriter in storage/cypher/cloud/ownership)",
+		},
+		RetractCypher: cloudownership.RetractDerivedOwnedByCloudResourceCypher,
+		RetractVariants: []string{
+			cloudownership.RetractDerivedOwnedByOCIRepositoryCypher,
+		},
+		IdentityCypher:     cloudownership.UpsertDerivedOwnedByCloudResourceCypher,
+		IdentityProperties: []string{"evidence_source", "scope_id"},
 	}
 }

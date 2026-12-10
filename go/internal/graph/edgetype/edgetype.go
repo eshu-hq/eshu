@@ -116,6 +116,15 @@ const (
 	// is projected only when the child and the base each resolve to an exact
 	// digest, per docs/internal/design/5472-graph-projection-policy.md.
 	DerivedFrom EdgeType = "DERIVED_FROM"
+	// DerivedOwnedBy is the "DERIVED_OWNED_BY" graph relationship type (issue
+	// #12462): a CloudResource or OciRegistryRepository node to the owning
+	// Repository inferred through deterministic derived provenance tiers
+	// (workflow ECR build/push target, exact OCI BUILT_FROM, Lambda image
+	// provenance, IaC declaration, or non-shared GitOps workload bridge).
+	// Canonical identity includes scope_id and evidence_source, and every edge
+	// stamps source_confidence = 'derived' and provenance_tier =
+	// 'derived_ownership' so exact-only readers can fence it cleanly.
+	DerivedOwnedBy EdgeType = "DERIVED_OWNED_BY"
 	// DiscoversConfigIn is the "DISCOVERS_CONFIG_IN" graph relationship type.
 	DiscoversConfigIn EdgeType = "DISCOVERS_CONFIG_IN"
 	// Documents is the "DOCUMENTS" graph relationship type.
@@ -338,7 +347,7 @@ var registered = []EdgeType{
 	Aliases, AllowsEgress, AllowsIngress, AppliedAs, AppliedFromModule, AtlantisDependsOn, BuiltFrom, Calls,
 	CanAssume, CanEscalateTo, CanPerform, CanPerformBroad, CanReachLaterally, Contains,
 	CorrelatesDeployableUnit, DeclaresCodeowner, DeclaresDependency, DeclaresRuntime, Defines, DefinesJob, DependsOn,
-	DependsOnPackage, DeploymentSource, DeploysFrom, DerivedFrom, DiscoversConfigIn,
+	DependsOnPackage, DeploymentSource, DeploysFrom, DerivedFrom, DerivedOwnedBy, DiscoversConfigIn,
 	Documents, EvidencesRepositoryRelationship, Executes, ExecutesShell,
 	Explains, ExposedVia, ExposesEndpoint, ExtendsBase, FrontedBy, GrantsAccessTo, HandlesRoute,
 	HasAppliedRouting, HasArtifact, HasColumn, HasDeploymentEvidence, HasIntendedRouting,

@@ -80,6 +80,19 @@ func dependencyCatalog() map[reducercontract.Domain]reducercontract.CrossScopeDe
 				reducercontract.DomainGCPResourceMaterialization,
 			},
 		},
+		// DomainCloudResourceOwnershipCorrelation bridges ECR repositories and
+		// Lambda functions to owning repositories from committed CloudResource,
+		// container-image BUILT_FROM, CI/CD workflow/run, and workload/USES
+		// evidence (#12462).
+		reducercontract.DomainCloudResourceOwnershipCorrelation: {
+			ProducerDomains: []reducercontract.Domain{
+				reducercontract.DomainAWSResourceMaterialization,
+				reducercontract.DomainContainerImageIdentity,
+				reducercontract.DomainCICDRunCorrelation,
+				reducercontract.DomainWorkloadMaterialization,
+				reducercontract.DomainWorkloadCloudRelationshipMaterialization,
+			},
+		},
 	}
 }
 

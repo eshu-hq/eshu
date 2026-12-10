@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/admissiondecision"
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
 	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
+	cloudownership "github.com/eshu-hq/eshu/go/internal/reducer/cloud/ownership"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudasset"
 	cloudflarecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloudflare"
@@ -280,6 +281,13 @@ type DefaultHandlers struct {
 	// DomainAWSCloudImageMaterialization; the handler gates on ReadinessLookup
 	// so edges never resolve against an uncommitted source.
 	CloudResourceContainerImageEdgeWriter awscloud.CloudResourceContainerImageEdgeWriter
+
+	// CloudResourceOwnershipEdgeWriter, CloudResourceOwnershipWorkflowLookup,
+	// and CloudResourceOwnershipEvidenceReader wire
+	// DomainCloudResourceOwnershipCorrelation (#12462).
+	CloudResourceOwnershipEdgeWriter     cloudownership.EdgeWriter
+	CloudResourceOwnershipWorkflowLookup cloudownership.WorkflowImageLookup
+	CloudResourceOwnershipEvidenceReader cloudownership.GraphEvidenceReader
 
 	// AppliedAsEdgeWriter, TerraformStateCloudARNLookup, and
 	// TerraformStateNodeExistence wire DomainTerraformStateCloudMaterialization

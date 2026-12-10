@@ -106,6 +106,7 @@ var replayRebuiltIndexNames = []string{
 	"fact_records_work_item_external_link_url_idx",
 	"fact_work_items_cross_scope_source_v2_idx",
 	"fact_work_items_cross_scope_source_v3_idx",
+	"fact_work_items_cross_scope_source_v4_idx",
 	"supply_chain_impact_finding_supports_keyed_triple_guard_idx",
 }
 

@@ -134,6 +134,7 @@ var directMaterializedEdgeFamilyByPort = map[string]string{
 	// AWS resource / relationship materialization.
 	"WriteCloudResourceEdges":               "cloud_resource",
 	"WriteCloudResourceContainerImageEdges": "cloud_resource_container_image",
+	"WriteDerivedOwnershipEdges":            "cloud_resource_derived_ownership",
 	"WriteEC2UsesProfileEdges":              "ec2_uses_profile",
 	"WriteS3LogsToEdges":                    "s3_logs_to",
 	"WriteUnifiedLogsToEdges":               "unified_logs_to",
