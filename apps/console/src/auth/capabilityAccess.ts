@@ -61,6 +61,7 @@ const NAV_ROUTE_TO_FAMILY: ReadonlyMap<string, string> = new Map([
   // secrets_iam: secrets and IAM surface
   ["/secrets-iam", "secrets_iam"],
   // supply_chain: SBOM, vulnerabilities, images, dependencies, CI/CD
+  ["/security", "supply_chain"],
   ["/sbom", "supply_chain"],
   ["/vulnerabilities", "supply_chain"],
   ["/images", "supply_chain"],

@@ -258,6 +258,13 @@
         {"action": "click", "target": "role=button[name=\"Apply\"]", "purpose": "Apply the filter"}],
       "invariants": {"visible": [".page-shell >> role=heading[name=\"Dead code\"]", "input[aria-label=\"Repository selector\"]"], "requests": ["POST /api/v0/code/dead-code"]},
       "capture": {"target": ".page", "artifact": "dead-code"} },
+    { "id": "security", "name": "Security Command",
+      "route": "/security", "entry": "/security", "catalog_workflow": "security-command-live-workspace",
+      "interactions": [
+        {"action": "click", "target": "role=tab[name=\"2 · Toxic & Blast Radius\"]", "purpose": "Switch to toxic hosts and 7-section blast radius"},
+        {"action": "click", "target": "role=tab[name=\"3 · Remediation Workbook\"]", "purpose": "Open remediation workbook tracker"}],
+      "invariants": {"visible": [".sec-page", "role=heading[name=\"Security Command\"]"], "requests": ["GET /api/v0/security/findings/summary", "GET /api/v0/security/findings"]},
+      "capture": {"target": ".sec-page", "artifact": "security"} },
     { "id": "vulnerabilities", "name": "Vulnerabilities",
       "route": "/vulnerabilities", "entry": "/vulnerabilities", "catalog_workflow": "vulnerabilities-live-tabs",
       "interactions": [

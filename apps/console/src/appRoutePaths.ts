@@ -35,6 +35,7 @@ export const APP_ROUTE_PATHS = Object.freeze({
   surfaceInventory: "/surface-inventory",
   iac: "/iac",
   replatforming: "/replatforming",
+  security: "/security",
   findings: "/findings",
   deadCode: "/dead-code",
   vulnerabilities: "/vulnerabilities",

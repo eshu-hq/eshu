@@ -175,77 +175,154 @@ export function RepositoryFreshnessSection({
     <Panel
       className="mt"
       title="Freshness"
-      sub="GET /api/v0/repositories/{id}/freshness"
+      sub={freshness.copy.detail || "Repository indexing pipeline status"}
       action={<FreshnessChip freshness={freshness} />}
     >
-      <form
-        onSubmit={submitExpectedCommit}
-        style={{ display: "flex", alignItems: "center", gap: 8 }}
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+          paddingBottom: 12,
+          borderBottom: "1px solid var(--line)",
+        }}
       >
-        <label style={{ display: "flex", alignItems: "center", gap: 6, flex: 1 }}>
-          <span className="t-mut">Expected commit</span>
-          <input
-            className="popover-input mono"
-            onChange={(event) => setExpectedCommitInput(event.target.value)}
-            placeholder="full or short SHA"
-            value={expectedCommitInput}
-          />
-        </label>
-        <button className="btn-ghost" disabled={checking} type="submit">
-          Check
-        </button>
-        {appliedExpectedCommit !== "" ? (
-          <button className="btn-ghost" onClick={clearExpectedCommit} type="button">
-            Clear
-          </button>
-        ) : null}
-        {checking ? (
-          <span className="t-mut" style={{ fontSize: "0.76rem" }}>
-            Checking…
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <span className="section-label" style={{ margin: 0 }}>
+            Stages
           </span>
-        ) : null}
-      </form>
-      <p className="t-mut" style={{ marginTop: 12 }}>
-        {freshness.copy.detail}
-      </p>
-      <div className="section-label" style={{ marginTop: 12 }}>
-        Stages
-      </div>
-      <ul className="plain-list">
-        {STAGE_ROWS.map(({ key, label }) => (
-          <li key={key}>
-            <Badge tone={freshness.stages[key] ? "teal" : "neutral"} dot>
-              {freshness.stages[key] ? "done" : "pending"}
-            </Badge>{" "}
-            {label}
-          </li>
-        ))}
-      </ul>
-      {freshness.outstandingByStage.length > 0 ? (
-        <>
-          <div className="section-label" style={{ marginTop: 12 }}>
-            Outstanding work
-          </div>
-          <ul className="plain-list">
-            {freshness.outstandingByStage.map((row) => (
-              <li key={`${row.stage}:${row.status}`} className="mono">
-                {row.stage} · {row.status}: {row.count}
+          <ul
+            className="plain-list"
+            style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: 0, padding: 0 }}
+          >
+            {STAGE_ROWS.map(({ key, label }) => (
+              <li
+                key={key}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  padding: "4px 10px",
+                  borderRadius: 999,
+                  border: "1px solid var(--line)",
+                  background: "var(--bg-raised)",
+                  fontSize: "0.78rem",
+                }}
+              >
+                <Badge tone={freshness.stages[key] ? "teal" : "neutral"} dot>
+                  {freshness.stages[key] ? "done" : "pending"}
+                </Badge>
+                <span>{label}</span>
               </li>
             ))}
           </ul>
-        </>
-      ) : null}
-      {freshness.sharedEnrichment.pending ? (
-        <p className="t-mut" style={{ marginTop: 12 }}>
-          Cross-repo enrichment still running
-          {freshness.sharedEnrichment.pendingDomains.length > 0
-            ? `: ${freshness.sharedEnrichment.pendingDomains
-                .map((domain) => `${domain.domain} (${domain.count})`)
-                .join(", ")}`
-            : ""}
-        </p>
-      ) : null}
-      <SelectionEvidence selection={freshness.selection} />
+        </div>
+
+        <form
+          onSubmit={submitExpectedCommit}
+          style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}
+        >
+          <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span className="t-mut" style={{ fontSize: "0.78rem", whiteSpace: "nowrap" }}>
+              Expected commit
+            </span>
+            <input
+              className="popover-input mono"
+              style={{ width: 200 }}
+              onChange={(event) => setExpectedCommitInput(event.target.value)}
+              placeholder="full or short SHA"
+              value={expectedCommitInput}
+            />
+          </label>
+          <button className="btn-ghost" disabled={checking} type="submit">
+            Check
+          </button>
+          {appliedExpectedCommit !== "" ? (
+            <button className="btn-ghost" onClick={clearExpectedCommit} type="button">
+              Clear
+            </button>
+          ) : null}
+          {checking ? (
+            <span className="t-mut" style={{ fontSize: "0.76rem" }}>
+              Checking…
+            </span>
+          ) : null}
+        </form>
+      </div>
+
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+          gap: 12,
+          marginTop: 12,
+        }}
+      >
+        <div
+          style={{
+            padding: "10px 12px",
+            borderRadius: 8,
+            border: "1px solid var(--line)",
+            background: "var(--bg-raised)",
+          }}
+        >
+          <SelectionEvidence selection={freshness.selection} />
+        </div>
+
+        {freshness.outstandingByStage.length > 0 ? (
+          <div
+            style={{
+              padding: "10px 12px",
+              borderRadius: 8,
+              border: "1px solid var(--line)",
+              background: "var(--bg-raised)",
+            }}
+          >
+            <div className="section-label" style={{ marginTop: 0, marginBottom: 6 }}>
+              Outstanding work
+            </div>
+            <ul
+              className="plain-list"
+              style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: 0, padding: 0 }}
+            >
+              {freshness.outstandingByStage.map((row) => (
+                <li
+                  key={`${row.stage}:${row.status}`}
+                  className="mono"
+                  style={{ fontSize: "0.78rem" }}
+                >
+                  {row.stage} · {row.status}: {row.count}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {freshness.sharedEnrichment.pending ? (
+          <div
+            style={{
+              padding: "10px 12px",
+              borderRadius: 8,
+              border: "1px solid var(--line)",
+              background: "var(--bg-raised)",
+            }}
+          >
+            <div className="section-label" style={{ marginTop: 0, marginBottom: 6 }}>
+              Cross-repo enrichment
+            </div>
+            <p className="t-mut" style={{ margin: 0, fontSize: "0.8rem" }}>
+              Cross-repo enrichment still running
+              {freshness.sharedEnrichment.pendingDomains.length > 0
+                ? `: ${freshness.sharedEnrichment.pendingDomains
+                    .map((domain) => `${domain.domain} (${domain.count})`)
+                    .join(", ")}`
+                : ""}
+            </p>
+          </div>
+        ) : null}
+      </div>
     </Panel>
   );
 }
@@ -268,14 +345,23 @@ function SelectionEvidence({
   ].filter((fact) => fact !== "");
   return (
     <>
-      <div className="section-label" style={{ marginTop: 12 }}>
+      <div className="section-label" style={{ marginTop: 0, marginBottom: 6 }}>
         Collector selection
       </div>
-      <p>
+      <p
+        style={{
+          margin: 0,
+          fontSize: "0.82rem",
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          flexWrap: "wrap",
+        }}
+      >
         <Badge tone={tone} dot>
           {label}
         </Badge>
-        {facts.length > 0 ? <span className="t-mut"> {facts.join(" · ")}</span> : null}
+        {facts.length > 0 ? <span className="t-mut">{facts.join(" · ")}</span> : null}
       </p>
     </>
   );

@@ -1,0 +1,528 @@
+/* pages/security/securityCommand.css
+   Token-driven styling for the unified /security Command Console across both
+   graphite (dark) and daylight (light) themes with 4.5:1 contrast parity. */
+
+.sec-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap, 16px);
+}
+
+.sec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sec-head p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.sec-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  padding-bottom: 1px;
+}
+
+.sec-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 13px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color 0.12s, border-color 0.12s;
+}
+
+.sec-tab:hover {
+  color: var(--bone);
+}
+
+.sec-tab.active {
+  color: var(--teal-bright);
+  border-bottom-color: var(--teal);
+}
+
+:root[data-theme="light"] .sec-tab.active {
+  color: var(--deep-teal);
+  border-bottom-color: var(--deep-teal);
+}
+
+.sec-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sec-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--bg-panel);
+  color: var(--bone-dim);
+  font-size: 0.78rem;
+  font-weight: 600;
+  transition: border-color 0.12s, background 0.12s, color 0.12s;
+}
+
+.sec-chip:hover {
+  border-color: var(--edge);
+  color: var(--bone);
+}
+
+.sec-chip.active {
+  background: var(--deep-teal);
+  border-color: var(--deep-teal);
+  color: #ffffff;
+}
+
+.sec-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sec-kpis-5 {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 960px) {
+  .sec-kpis,
+  .sec-kpis-5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.sec-kpi {
+  padding: 13px 15px;
+  border-radius: var(--radius-sm, 9px);
+  border: 1px solid var(--line);
+  background: var(--bg-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+}
+
+.sec-kpi-btn {
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.sec-kpi-btn:hover {
+  border-color: var(--teal);
+}
+
+.sec-kpi-btn.active {
+  border-color: var(--deep-teal);
+  box-shadow: inset 0 0 0 1px var(--deep-teal);
+  background: color-mix(in oklab, var(--teal) 10%, var(--bg-panel));
+}
+
+:root[data-theme="light"] .sec-kpi-btn.active {
+  background: color-mix(in oklab, var(--teal) 8%, #ffffff);
+}
+
+.sec-kpi-gap {
+  border-style: dashed;
+  border-color: color-mix(in oklab, var(--high) 65%, var(--line));
+}
+
+.sec-kpi-lbl {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.sec-kpi-val {
+  font-size: 1.45rem;
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.sec-kpi-sub {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.sec-panel {
+  padding: 16px;
+  border-radius: var(--radius, 13px);
+  border: 1px solid var(--line);
+  background: var(--bg-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sec-panel-hd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sec-panel-hd h3 {
+  font-size: 0.96rem;
+  font-weight: 700;
+}
+
+.sec-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sec-input,
+.sec-select {
+  padding: 6px 10px;
+  border-radius: var(--radius-sm, 9px);
+  border: 1px solid var(--line-2);
+  background: var(--bg-field);
+  color: var(--bone);
+  font-size: 0.82rem;
+}
+
+.sec-input {
+  min-width: 210px;
+}
+
+.sec-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm, 9px);
+  border: 1px solid var(--line-2);
+  background: var(--bg-raised);
+  color: var(--bone);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.sec-btn:hover {
+  border-color: var(--edge);
+}
+
+.sec-btn-primary {
+  background: var(--deep-teal);
+  border-color: var(--deep-teal);
+  color: #ffffff;
+}
+
+.sec-btn-primary:hover {
+  opacity: 0.92;
+}
+
+.sec-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sec-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sec-grid-2 > *,
+.sec-grid-3 > * {
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .sec-grid-2,
+  .sec-grid-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sec-tbl-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm, 9px);
+}
+
+.sec-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.sec-tbl th {
+  text-align: left;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-2);
+  white-space: nowrap;
+}
+
+.sec-tbl td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.sec-tbl tbody tr {
+  cursor: pointer;
+  transition: background 0.1s;
+}
+
+.sec-tbl tbody tr:hover {
+  background: color-mix(in oklab, var(--bg-raised) 85%, transparent);
+}
+
+.sec-tbl tbody tr.selected {
+  background: var(--accent-soft);
+}
+
+.sec-tbl tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.sec-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sec-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  border: 1px solid var(--line-2);
+  background: var(--bg-raised);
+  color: var(--bone-dim);
+  white-space: nowrap;
+}
+
+.sec-pill-crit {
+  border-color: color-mix(in oklab, var(--crit) 55%, var(--line));
+  color: var(--crit);
+  background: color-mix(in oklab, var(--crit) 12%, transparent);
+}
+
+.sec-pill-high {
+  border-color: color-mix(in oklab, var(--high) 55%, var(--line));
+  color: var(--high);
+  background: color-mix(in oklab, var(--high) 12%, transparent);
+}
+
+.sec-pill-med {
+  border-color: color-mix(in oklab, var(--med) 55%, var(--line));
+  color: var(--med);
+  background: color-mix(in oklab, var(--med) 12%, transparent);
+}
+
+.sec-pill-ok {
+  border-color: color-mix(in oklab, var(--low) 55%, var(--line));
+  color: var(--low);
+  background: color-mix(in oklab, var(--low) 12%, transparent);
+}
+
+.sec-pill-info {
+  border-color: color-mix(in oklab, var(--blue) 55%, var(--line));
+  color: var(--blue);
+  background: color-mix(in oklab, var(--blue) 12%, transparent);
+}
+
+.sec-banner {
+  padding: 10px 13px;
+  border-radius: var(--radius-sm, 9px);
+  border: 1px solid var(--line-2);
+  background: var(--bg-raised);
+  font-size: 0.82rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sec-banner-warn {
+  border-style: dashed;
+  border-color: color-mix(in oklab, var(--high) 65%, var(--line));
+  background: color-mix(in oklab, var(--high) 8%, var(--bg-panel));
+}
+
+.sec-banner-crit {
+  border-color: color-mix(in oklab, var(--crit) 65%, var(--line));
+  background: color-mix(in oklab, var(--crit) 9%, var(--bg-panel));
+}
+
+.sec-drawer {
+  padding: 14px 16px;
+  border-radius: var(--radius-sm, 9px);
+  border: 1px solid color-mix(in oklab, var(--teal) 50%, var(--line));
+  background: var(--bg-raised);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sec-box {
+  padding: 11px 13px;
+  border-radius: var(--radius-sm, 9px);
+  border: 1px solid var(--line);
+  background: var(--bg-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.sec-box-btn {
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.sec-box-btn:hover {
+  border-color: var(--deep-teal);
+  background: color-mix(in oklab, var(--teal) 6%, var(--bg-panel));
+}
+
+.sec-box-not-observed {
+  border-style: dashed;
+  border-color: var(--line-2);
+  color: var(--muted);
+}
+
+.sec-box h4 {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+}
+
+.sec-bar-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.4fr) minmax(90px, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  text-align: left;
+  width: 100%;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: background 0.12s, box-shadow 0.12s;
+}
+
+.sec-bar-row:hover {
+  background: color-mix(in oklab, var(--teal) 8%, var(--bg-panel));
+}
+
+.sec-bar-row.active {
+  background: color-mix(in oklab, var(--teal) 12%, var(--bg-panel));
+  box-shadow: inset 0 0 0 1px var(--deep-teal);
+}
+
+.sec-bar-track {
+  display: block;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(243, 235, 221, 0.14);
+  overflow: hidden;
+}
+
+:root[data-theme="light"] .sec-bar-track {
+  background: rgba(23, 32, 43, 0.11);
+}
+
+.sec-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--teal);
+  min-width: 4px;
+}
+
+:root[data-theme="light"] .sec-bar-fill {
+  background: var(--deep-teal);
+}
+
+.sec-chain {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 960px) {
+  .sec-chain {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sec-hop {
+  padding: 9px 10px;
+  border-radius: var(--radius-sm, 9px);
+  border: 1px solid var(--line);
+  background: var(--bg-panel);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.sec-hop-missing {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.sec-code {
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--bg-2);
+  word-break: break-all;
+}
+
+.sec-link {
+  color: var(--teal-bright);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+:root[data-theme="light"] .sec-link {
+  color: var(--deep-teal);
+}
+
+.sec-muted {
+  color: var(--muted);
+  font-size: 0.8rem;
+}

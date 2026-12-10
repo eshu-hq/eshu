@@ -27,6 +27,7 @@ export const defaultMessages = {
   "app.nav.item.repositories": "Repositories",
   "app.nav.item.catalog": "Catalog",
   "app.nav.item.findings": "Findings",
+  "app.nav.item.securityCommand": "Security Command",
   "app.nav.item.images": "Images",
   "app.nav.item.iac": "IaC",
   "app.nav.item.replatforming": "Replatforming",

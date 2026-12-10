@@ -236,10 +236,6 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
         </div>
       </div>
 
-      <Suspense fallback={null}>
-        <RepositoryFreshnessSection client={client} repoId={id} />
-      </Suspense>
-
       <div className="explorer-filters" style={{ gap: 4 }}>
         <button className="link-btn" onClick={() => setPath("")}>
           root
@@ -264,13 +260,33 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
           sub={
             tree
               ? `${tree.entries.length} entries${tree.truncated ? " (truncated)" : ""}`
-              : "loading…"
+              : treeErr
+                ? "unavailable"
+                : "loading…"
           }
         >
           {treeErr ? (
-            <p className="empty" style={{ padding: 20 }}>
-              Failed to load tree: {treeErr}
-            </p>
+            <div className="empty" style={{ padding: 20 }}>
+              <p>Failed to load tree: {treeErr}</p>
+              {treeErr.includes("409") ? (
+                <div style={{ marginTop: 10 }}>
+                  <p className="t-mut" style={{ fontSize: ".8rem" }}>
+                    The selected branch ref is newer than the currently indexed snapshot (or is
+                    still being indexed).
+                  </p>
+                  {selectedRef ? (
+                    <button
+                      type="button"
+                      className="link-btn"
+                      style={{ marginTop: 6 }}
+                      onClick={() => selectRef("")}
+                    >
+                      Load currently indexed snapshot →
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           ) : !tree ? (
             <div className="conn-state" style={{ padding: 32 }}>
               <div className="conn-spinner" aria-hidden />
@@ -375,6 +391,12 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
             )
           )}
         </Panel>
+      </div>
+
+      <div className="mt">
+        <Suspense fallback={null}>
+          <RepositoryFreshnessSection client={client} repoId={id} />
+        </Suspense>
       </div>
     </div>
   );
