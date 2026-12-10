@@ -14,8 +14,7 @@ func TestSecurityAlertReconciliationAggregateQueriesUseCurrentProviderAlertRows(
 	t.Parallel()
 
 	for name, query := range map[string]string{
-		"total":     aggregateTotalQuery,
-		"group":     aggregateGroupQueryTemplate,
+		"rollup":    aggregateRollupQuery,
 		"inventory": inventoryQueryTemplate,
 	} {
 		query := query
@@ -23,6 +22,7 @@ func TestSecurityAlertReconciliationAggregateQueriesUseCurrentProviderAlertRows(
 			t.Parallel()
 
 			for _, want := range []string{
+				"candidate_facts AS MATERIALIZED (",
 				"ROW_NUMBER() OVER (",
 				"PARTITION BY",
 				"security_alert_current_rank",
@@ -40,6 +40,14 @@ func TestSecurityAlertReconciliationAggregateQueriesUseCurrentProviderAlertRows(
 					t.Fatalf("%s aggregate query missing %q:\n%s", name, want, query)
 				}
 			}
+			// candidate_facts must materialize the fact_records filter BEFORE
+			// joining ingestion_scopes and scope_generations so Postgres drives
+			// from the partial alert index rather than looping active scopes.
+			candIdx := strings.Index(query, "candidate_facts AS MATERIALIZED")
+			scopeJoinIdx := strings.Index(query, "JOIN ingestion_scopes")
+			if candIdx < 0 || scopeJoinIdx < 0 || candIdx > scopeJoinIdx {
+				t.Fatalf("%s aggregate query must materialize candidate_facts before joining ingestion_scopes:\n%s", name, query)
+			}
 			currentRank := strings.Index(query, "security_alert_current_rank = 1")
 			if currentRank < 0 {
 				t.Fatalf("%s aggregate query missing current-rank filter:\n%s", name, query)
@@ -54,6 +62,9 @@ func TestSecurityAlertReconciliationAggregateQueriesUseCurrentProviderAlertRows(
 				}
 			}
 		})
+	}
+	if !strings.Contains(aggregateRollupQuery, "GROUP BY GROUPING SETS") {
+		t.Fatalf("rollup aggregate query must compute total and buckets in one GROUPING SETS pass:\n%s", aggregateRollupQuery)
 	}
 }
 

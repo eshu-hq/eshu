@@ -11,7 +11,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -53,13 +55,15 @@ func TestAggregatesWinnersParityLive(t *testing.T) {
 	winners.Now = func() time.Time { return fixedNow }
 
 	filters := map[string]AggregateFilter{
-		"unfiltered":          {Status: "affected_exact"},
-		"precise":             {Status: "affected_exact", DetectionProfile: ProfilePrecise},
-		"include_suppressed":  {Status: "affected_exact", IncludeSuppressed: true},
-		"suppression_state":   {Status: "affected_exact", SuppressionState: "expired", IncludeSuppressed: true},
-		"min_priority":        {MinPriorityScore: 60},
-		"scoped_repositories": {Status: "affected_exact", AllowedRepositoryIDs: []string{"repository:r1", "repository:r5"}},
-		"scoped_scopes":       {Status: "affected_exact", AllowedScopeIDs: []string{"git-repository-scope:repository:r2"}},
+		"unscoped_default":            {},
+		"unscoped_include_suppressed": {IncludeSuppressed: true},
+		"unfiltered":                  {Status: "affected_exact"},
+		"precise":                     {Status: "affected_exact", DetectionProfile: ProfilePrecise},
+		"include_suppressed":          {Status: "affected_exact", IncludeSuppressed: true},
+		"suppression_state":           {Status: "affected_exact", SuppressionState: "expired", IncludeSuppressed: true},
+		"min_priority":                {MinPriorityScore: 60},
+		"scoped_repositories":         {Status: "affected_exact", AllowedRepositoryIDs: []string{"repository:r1", "repository:r5"}},
+		"scoped_scopes":               {Status: "affected_exact", AllowedScopeIDs: []string{"git-repository-scope:repository:r2"}},
 	}
 	dimensions := []InventoryDimension{
 		InventoryByStatus,
@@ -98,6 +102,163 @@ func TestAggregatesWinnersParityLive(t *testing.T) {
 				}
 				assertAggregateFreshnessParity(t, name, winners.readFromWinnersFor(filter), want.Freshness, got.Freshness)
 			})
+		}
+	}
+
+	t.Run("unscoped_covering_index_plan_and_parity", func(t *testing.T) {
+		verifyUnscopedWinnersCoveringIndexLive(t, ctx, database, fixedNow)
+	})
+}
+
+// verifyUnscopedWinnersCoveringIndexLive proves #12415 on live Postgres 18:
+// with a realistic multi-page heap (inline ~1.5 KB JSONB payload per winner row),
+// derived-scope rows, and active/expired suppressions,
+// AggregateWinnersUnscopedCombinedCountQuery uses an Index Only Scan on
+// supply_chain_impact_winners_rollup_cover_idx and returns bit-for-bit
+// identical counts and buckets to AggregateWinnersCombinedCountQuery.
+func verifyUnscopedWinnersCoveringIndexLive(t *testing.T, ctx context.Context, database *sql.DB, readAt time.Time) {
+	t.Helper()
+
+	// Seed 2,000 winner rows with inline JSONB payloads (plus derived-scope,
+	// active-suppressed, and expired-suppressed rows) so the heap spans many
+	// pages while the covering index stays compact.
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO supply_chain_impact_canonical_winners (
+    canonical_key, winner_fact_id, winner_scope_id, finding_id,
+    priority_score, source_count, impact_status, ecosystem, severity_bucket,
+    repository_id, cve_id, advisory_id, package_id, subject_digest, image_ref,
+    priority_bucket, detection_profile, observed_version, match_reason,
+    suppression_state, suppression_expires_at, materialized_at,
+    payload, source_confidence
+)
+SELECT
+    'cover-key:' || g,
+    'cover-fact:' || g,
+    CASE WHEN g % 50 = 0 THEN 'image://derived/cover:' || g ELSE 'git-repository-scope:repository:cover-' || (g % 20) END,
+    'cover-finding:' || g,
+    50 + (g % 50),
+    1,
+    CASE g % 4
+        WHEN 0 THEN 'affected_exact'
+        WHEN 1 THEN 'affected_derived'
+        WHEN 2 THEN 'possibly_affected'
+        ELSE 'not_affected_known_fixed'
+    END,
+    'npm',
+    CASE g % 5
+        WHEN 0 THEN 'critical'
+        WHEN 1 THEN 'high'
+        WHEN 2 THEN 'medium'
+        WHEN 3 THEN 'low'
+        ELSE 'none'
+    END,
+    'repository:cover-' || (g % 20),
+    'CVE-2026-' || lpad(g::text, 5, '0'),
+    'GHSA-cover-' || g,
+    'pkg:npm/cover-' || (g % 40) || '@1.0.0',
+    '',
+    '',
+    CASE g % 4
+        WHEN 0 THEN 'p0'
+        WHEN 1 THEN 'p1'
+        WHEN 2 THEN 'p2'
+        ELSE 'p3'
+    END,
+    'precise',
+    '1.0.0',
+    'npm_semver_affected_range',
+    CASE
+        WHEN g % 37 = 0 THEN 'accepted_risk'
+        WHEN g % 41 = 0 THEN 'ignored'
+        ELSE 'active'
+    END,
+    CASE
+        WHEN g % 37 = 0 THEN $1::timestamptz + interval '1 day'
+        WHEN g % 41 = 0 THEN $1::timestamptz - interval '1 day'
+        ELSE NULL
+    END,
+    $1::timestamptz,
+    jsonb_build_object(
+        'evidence', (SELECT jsonb_agg(md5(g::text || ':' || k::text)) FROM generate_series(1, 40) AS k),
+        'seq', g
+    ),
+    'observed'
+FROM generate_series(1, 2000) AS g
+ON CONFLICT (canonical_key) DO NOTHING;
+`, readAt); err != nil {
+		t.Fatalf("seed covering-index winners corpus: %v", err)
+	}
+	if _, err := database.ExecContext(ctx, `VACUUM ANALYZE supply_chain_impact_canonical_winners`); err != nil {
+		t.Fatalf("vacuum analyze winners: %v", err)
+	}
+
+	runCombined := func(includeSuppressed bool) AggregateCount {
+		t.Helper()
+		args := []any{
+			"", "", "", "", "", "", "", "", "", "", "", "", "", 0, "", includeSuppressed, "",
+			[]string{},
+			[]string{},
+			readAt,
+		}
+		args = append(args, supplyChainImpactCallerAuthorizationArgs(ctx)...)
+		args = append(args, "", "")
+		var total, affected, exact, derived, possible, notAff, repos, pkgs sql.NullInt64
+		var prio, sev []byte
+		if err := database.QueryRowContext(ctx, AggregateWinnersCombinedCountQuery, args...).Scan(
+			&total, &affected, &exact, &derived, &possible, &notAff,
+			&prio, &sev, &repos, &pkgs,
+		); err != nil {
+			t.Fatalf("AggregateWinnersCombinedCountQuery(includeSuppressed=%v): %v", includeSuppressed, err)
+		}
+		out := AggregateCount{
+			TotalFindings:        int(total.Int64),
+			AffectedFindings:     int(affected.Int64),
+			AffectedExact:        int(exact.Int64),
+			AffectedDerived:      int(derived.Int64),
+			PossiblyAffected:     int(possible.Int64),
+			NotAffected:          int(notAff.Int64),
+			AffectedRepositories: int(repos.Int64),
+			AffectedPackages:     int(pkgs.Int64),
+			ByPriorityBucket:     map[string]int{},
+			BySeverity:           map[string]int{},
+		}
+		if err := decodeAggregateBucketJSON(prio, out.ByPriorityBucket); err != nil {
+			t.Fatalf("decode priority: %v", err)
+		}
+		if err := decodeAggregateBucketJSON(sev, out.BySeverity); err != nil {
+			t.Fatalf("decode severity: %v", err)
+		}
+		return out
+	}
+
+	store := NewPostgresAggregateStoreWithReadModel(database, true)
+	store.Now = func() time.Time { return readAt }
+	for _, includeSuppressed := range []bool{false, true} {
+		want := runCombined(includeSuppressed)
+		got, err := store.CountSupplyChainImpactFindings(ctx, AggregateFilter{IncludeSuppressed: includeSuppressed})
+		if err != nil {
+			t.Fatalf("CountSupplyChainImpactFindings(includeSuppressed=%v): %v", includeSuppressed, err)
+		}
+		assertAggregateCountParity(t, fmt.Sprintf("unscoped_include_suppressed_%v", includeSuppressed), want, got)
+
+		rows, err := database.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+AggregateWinnersUnscopedCombinedCountQuery, includeSuppressed, readAt)
+		if err != nil {
+			t.Fatalf("EXPLAIN unscoped winners rollup: %v", err)
+		}
+		var planLines []string
+		for rows.Next() {
+			var line string
+			if err := rows.Scan(&line); err != nil {
+				_ = rows.Close()
+				t.Fatalf("scan explain line: %v", err)
+			}
+			planLines = append(planLines, line)
+		}
+		_ = rows.Close()
+		plan := strings.Join(planLines, "\n")
+		t.Logf("EXPLAIN (includeSuppressed=%v):\n%s", includeSuppressed, plan)
+		if !strings.Contains(plan, "Index Only Scan") || !strings.Contains(plan, "supply_chain_impact_winners_rollup_cover_idx") {
+			t.Fatalf("expected Index Only Scan on supply_chain_impact_winners_rollup_cover_idx, got:\n%s", plan)
 		}
 	}
 }

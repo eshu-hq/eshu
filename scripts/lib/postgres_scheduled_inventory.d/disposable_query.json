@@ -129,6 +129,14 @@
       "TestCloudResource12419KeyspaceBridgeProviderSummaryAndEXPLAINLive"
     ]
   },
+  "go/internal/query/posture_aggregates_plan_live_test.go": {
+    "group": "disposable_query",
+    "package": "github.com/eshu-hq/eshu/go/internal/query",
+    "tests": [
+      "TestPostureContainerImageIdentityRollupPlanAndParityLive",
+      "TestPostureSecurityAlertReconciliationRollupPlanAndParityLive"
+    ]
+  },
   "go/internal/query/readiness_subject_digest_shape_a_live_test.go": {
     "group": "disposable_query",
     "package": "github.com/eshu-hq/eshu/go/internal/query",

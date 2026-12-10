@@ -107,55 +107,77 @@ func (s PostgresAggregateStore) CountSecurityAlertReconciliations(
 		array.Of(filter.AllowedSourceRepositoryIDs),
 	}
 
-	row := s.queryer().QueryRowContext(ctx, aggregateTotalQuery, args...)
-	var total sql.NullInt64
-	if err := row.Scan(&total); err != nil {
+	rows, err := s.queryer().QueryContext(ctx, aggregateRollupQuery, args...)
+	if err != nil {
 		return supplychain.SecurityAlertReconciliationAggregateCount{}, fmt.Errorf("count security alert reconciliations: %w", err)
 	}
+	defer func() { _ = rows.Close() }()
 
+	rollup := make([]securityAlertReconciliationRollupRow, 0, 16)
+	for rows.Next() {
+		var r securityAlertReconciliationRollupRow
+		if err := rows.Scan(
+			&r.groupingStatus,
+			&r.groupingProvider,
+			&r.groupingProviderState,
+			&r.groupingSourceFreshness,
+			&r.reconciliationStatus,
+			&r.provider,
+			&r.providerState,
+			&r.sourceFreshness,
+			&r.count,
+		); err != nil {
+			return supplychain.SecurityAlertReconciliationAggregateCount{}, fmt.Errorf("scan security alert reconciliation rollup: %w", err)
+		}
+		rollup = append(rollup, r)
+	}
+	if err := rows.Err(); err != nil {
+		return supplychain.SecurityAlertReconciliationAggregateCount{}, fmt.Errorf("count security alert reconciliations: %w", err)
+	}
+	return buildSecurityAlertReconciliationAggregateCount(rollup), nil
+}
+
+// securityAlertReconciliationRollupRow is one GROUPING SETS row from
+// aggregateRollupQuery. The grouping* flags are Postgres GROUPING() results:
+// 0 means the column is part of this row's grouping set, 1 means it is rolled
+// up (NULL) for this set. Bucket values use sql.NullString so rolled-up NULLs
+// scan cleanly.
+type securityAlertReconciliationRollupRow struct {
+	groupingStatus          int
+	groupingProvider        int
+	groupingProviderState   int
+	groupingSourceFreshness int
+	reconciliationStatus    sql.NullString
+	provider                sql.NullString
+	providerState           sql.NullString
+	sourceFreshness         sql.NullString
+	count                   int64
+}
+
+func buildSecurityAlertReconciliationAggregateCount(
+	rows []securityAlertReconciliationRollupRow,
+) supplychain.SecurityAlertReconciliationAggregateCount {
 	out := supplychain.SecurityAlertReconciliationAggregateCount{
-		TotalReconciliations:   int(total.Int64),
 		ByReconciliationStatus: map[string]int{},
 		ByProvider:             map[string]int{},
 		ByProviderState:        map[string]int{},
 		BySourceFreshness:      map[string]int{},
 	}
-	if err := s.fillBuckets(ctx, args, "COALESCE(NULLIF(current_fact.payload->>'reconciliation_status', ''), 'unknown')", out.ByReconciliationStatus); err != nil {
-		return supplychain.SecurityAlertReconciliationAggregateCount{}, err
-	}
-	if err := s.fillBuckets(ctx, args, "COALESCE(NULLIF(current_fact.payload->>'provider', ''), 'unknown')", out.ByProvider); err != nil {
-		return supplychain.SecurityAlertReconciliationAggregateCount{}, err
-	}
-	if err := s.fillBuckets(ctx, args, "COALESCE(NULLIF(current_fact.payload->>'provider_state', ''), 'unknown')", out.ByProviderState); err != nil {
-		return supplychain.SecurityAlertReconciliationAggregateCount{}, err
-	}
-	if err := s.fillBuckets(ctx, args, sourceFreshnessGroupExpr, out.BySourceFreshness); err != nil {
-		return supplychain.SecurityAlertReconciliationAggregateCount{}, err
-	}
-	return out, nil
-}
-
-func (s PostgresAggregateStore) fillBuckets(
-	ctx context.Context,
-	args []any,
-	groupExpr string,
-	dst map[string]int,
-) error {
-	q := fmt.Sprintf(aggregateGroupQueryTemplate, groupExpr)
-	rows, err := s.queryer().QueryContext(ctx, q, args...)
-	if err != nil {
-		return fmt.Errorf("group security alert reconciliations: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var bucket string
-		var bucketCount int64
-		if err := rows.Scan(&bucket, &bucketCount); err != nil {
-			return fmt.Errorf("scan security alert reconciliation bucket: %w", err)
+	for _, r := range rows {
+		switch {
+		case r.groupingStatus == 1 && r.groupingProvider == 1 && r.groupingProviderState == 1 && r.groupingSourceFreshness == 1:
+			out.TotalReconciliations = int(r.count)
+		case r.groupingStatus == 0:
+			out.ByReconciliationStatus[r.reconciliationStatus.String] = int(r.count)
+		case r.groupingProvider == 0:
+			out.ByProvider[r.provider.String] = int(r.count)
+		case r.groupingProviderState == 0:
+			out.ByProviderState[r.providerState.String] = int(r.count)
+		case r.groupingSourceFreshness == 0:
+			out.BySourceFreshness[r.sourceFreshness.String] = int(r.count)
 		}
-		dst[bucket] = int(bucketCount)
 	}
-	return rows.Err()
+	return out
 }
 
 // SecurityAlertReconciliationInventory returns a paginated grouped count along

@@ -292,6 +292,11 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// index and the active EPSS scan anchor for the supply-chain impact read.
 	"fact_records_runtime_context_exception_idx",
 	"fact_records_vulnerability_epss_active_scan_idx",
+	// Migrations 478-479 (#12415) materialize the legacy fact_records arm of
+	// container_image_identity_current_supports and add the covering partial
+	// rollup index on supply_chain_impact_canonical_winners.
+	"container_image_identity_current_supports_legacy_materialized",
+	"supply_chain_impact_winners_rollup_cover_idx",
 }
 
 var orderedBootstrapDefinitionNames = append(

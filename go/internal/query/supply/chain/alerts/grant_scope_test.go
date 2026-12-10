@@ -22,8 +22,7 @@ func TestSecurityAlertReconciliationSQLLetsABaseGrantCoverItsShards(t *testing.T
 		name, query, fragment, before string
 	}{
 		{"list", listQuery, shardGrantMatch11, "LIMIT $10"},
-		{"total", aggregateTotalQuery, shardGrantMatch8, "SELECT COUNT(*)"},
-		{"group", fmt.Sprintf(aggregateGroupQueryTemplate, "current_fact.payload->>'provider'"), shardGrantMatch8, "GROUP BY"},
+		{"rollup", aggregateRollupQuery, shardGrantMatch8, "GROUP BY GROUPING SETS"},
 		{"inventory", fmt.Sprintf(inventoryQueryTemplate, "current_fact.payload->>'provider'"), shardGrantMatch8, "GROUP BY"},
 	} {
 		if !strings.Contains(tc.query, tc.fragment) {

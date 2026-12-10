@@ -801,6 +801,10 @@ var migrationShippedChecksums = map[string]string{
 	// anchor for the supply-chain impact findings and readiness reads.
 	"476_fact_records_runtime_context_exception_idx.sql":      "b0ddbc1d3a816dae71253ef9cc4ff50887c9d878b5260390f1ba5309931b9831",
 	"477_fact_records_vulnerability_epss_active_scan_idx.sql": "78e630662bddcef4204e4e3240b3d0eccd7525d94d2ccc910e6be5c8602b0bba",
+	// #12415: materialize legacy fact_records scan in container_image_identity_current_supports
+	// and add covering partial index on supply_chain_impact_canonical_winners for unscoped rollups.
+	"478_container_image_identity_current_supports_legacy_materialized.sql": "d0a4bd4b0353289d5aef0b547eb7281a13aba3929b7d8c8f61b888bc6f8b8631",
+	"479_supply_chain_impact_winners_rollup_cover_idx.sql":                  "6338457eca5758d92f515d4b017c269d928412344f73a71c177005009c6ee33d",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

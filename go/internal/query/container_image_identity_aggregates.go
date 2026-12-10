@@ -82,47 +82,63 @@ func (s PostgresContainerImageIdentityAggregateStore) CountContainerImageIdentit
 		array.Of(filter.AllowedSourceRepositoryIDs),
 	}
 
-	row := s.queryer().QueryRowContext(ctx, containerImageIdentityAggregateTotalQuery, args...)
-	var total sql.NullInt64
-	if err := row.Scan(&total); err != nil {
+	rows, err := s.queryer().QueryContext(ctx, containerImageIdentityAggregateRollupQuery, args...)
+	if err != nil {
 		return ContainerImageIdentityAggregateCount{}, fmt.Errorf("count container image identities: %w", err)
 	}
+	defer func() { _ = rows.Close() }()
 
+	rollup := make([]containerImageIdentityRollupRow, 0, 16)
+	for rows.Next() {
+		var r containerImageIdentityRollupRow
+		if err := rows.Scan(
+			&r.groupingOutcome,
+			&r.groupingIdentityStrength,
+			&r.outcome,
+			&r.identityStrength,
+			&r.count,
+		); err != nil {
+			return ContainerImageIdentityAggregateCount{}, fmt.Errorf("scan container image identity rollup: %w", err)
+		}
+		rollup = append(rollup, r)
+	}
+	if err := rows.Err(); err != nil {
+		return ContainerImageIdentityAggregateCount{}, fmt.Errorf("count container image identities: %w", err)
+	}
+	return buildContainerImageIdentityAggregateCount(rollup), nil
+}
+
+// containerImageIdentityRollupRow is one GROUPING SETS row from
+// containerImageIdentityAggregateRollupQuery. groupingOutcome and
+// groupingIdentityStrength are Postgres GROUPING() flags (0 = grouped column,
+// 1 = rolled up / NULL). Bucket strings use sql.NullString so rolled-up NULLs
+// scan cleanly.
+type containerImageIdentityRollupRow struct {
+	groupingOutcome          int
+	groupingIdentityStrength int
+	outcome                  sql.NullString
+	identityStrength         sql.NullString
+	count                    int64
+}
+
+func buildContainerImageIdentityAggregateCount(
+	rows []containerImageIdentityRollupRow,
+) ContainerImageIdentityAggregateCount {
 	out := ContainerImageIdentityAggregateCount{
-		TotalIdentities:    int(total.Int64),
 		ByOutcome:          map[string]int{},
 		ByIdentityStrength: map[string]int{},
 	}
-	if err := s.fillBuckets(ctx, args, "COALESCE(NULLIF(canonical.outcome, ''), 'unknown')", out.ByOutcome); err != nil {
-		return ContainerImageIdentityAggregateCount{}, err
-	}
-	if err := s.fillBuckets(ctx, args, "COALESCE(NULLIF(canonical.canonical_identity_strength, ''), 'unknown')", out.ByIdentityStrength); err != nil {
-		return ContainerImageIdentityAggregateCount{}, err
-	}
-	return out, nil
-}
-
-func (s PostgresContainerImageIdentityAggregateStore) fillBuckets(
-	ctx context.Context,
-	args []any,
-	groupExpr string,
-	dst map[string]int,
-) error {
-	q := fmt.Sprintf(containerImageIdentityAggregateGroupQueryTemplate, groupExpr)
-	rows, err := s.queryer().QueryContext(ctx, q, args...)
-	if err != nil {
-		return fmt.Errorf("group container image identities: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var bucket string
-		var bucketCount int64
-		if err := rows.Scan(&bucket, &bucketCount); err != nil {
-			return fmt.Errorf("scan container image identity bucket: %w", err)
+	for _, r := range rows {
+		switch {
+		case r.groupingOutcome == 1 && r.groupingIdentityStrength == 1:
+			out.TotalIdentities = int(r.count)
+		case r.groupingOutcome == 0:
+			out.ByOutcome[r.outcome.String] = int(r.count)
+		case r.groupingIdentityStrength == 0:
+			out.ByIdentityStrength[r.identityStrength.String] = int(r.count)
 		}
-		dst[bucket] = int(bucketCount)
 	}
-	return rows.Err()
+	return out
 }
 
 // ContainerImageIdentityInventory returns a paginated grouped count along the

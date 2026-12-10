@@ -559,9 +559,12 @@ import (
 // pre-existing content_files and content_entities rows (500 = 499 + 1).
 // 476-477 (#12445) add the runtime-context exception partial index and the
 // active EPSS scan anchor on fact_records (502 = 500 + 2).
+// 478-479 (#12415) materialize legacy_facts inside the second arm of
+// container_image_identity_current_supports and add the covering partial
+// rollup index supply_chain_impact_winners_rollup_cover_idx (504 = 502 + 2).
 const (
-	goldenBootstrapDefinitionsDigest = "ebe95bb4184c65280a09af94bb42f53fee69faf04a3cbeca0036aafe3f561cbb"
-	goldenBootstrapDefinitionsCount  = 502
+	goldenBootstrapDefinitionsDigest = "a6b373d005436cdaa100cb5dd6b34347f95c0e1ca958b7d3ddfe38125e3fb667"
+	goldenBootstrapDefinitionsCount  = 504
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

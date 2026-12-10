@@ -27,15 +27,9 @@ func TestSecurityAlertReconciliationSQLAppliesScopedGrant(t *testing.T) {
 			predicate:  "COALESCE(cardinality($11::text[]), 0) = 0",
 		},
 		{
-			name:       "total",
-			query:      aggregateTotalQuery,
-			beforeText: ";",
-			predicate:  "COALESCE(cardinality($8::text[]), 0) = 0",
-		},
-		{
-			name:       "group",
-			query:      aggregateGroupQueryTemplate,
-			beforeText: "GROUP BY",
+			name:       "rollup",
+			query:      aggregateRollupQuery,
+			beforeText: "GROUP BY GROUPING SETS",
 			predicate:  "COALESCE(cardinality($8::text[]), 0) = 0",
 		},
 		{
