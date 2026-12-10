@@ -26,13 +26,14 @@ func TestLiveObservabilityTopologyAmbiguousBridgeAndSweep(t *testing.T) {
 		scopeID  = "scope-12236-live"
 		evidence = "reducer/observability-topology"
 		ruleUID  = "12236-live-rule"
+		coldUID  = "12236-live-rule-cold"
 		w1       = "12236-live-workload-1"
 		w2       = "12236-live-workload-2"
 	)
 	cleanup := func() {
 		_ = boltWriteStatement(context.Background(), runner,
-			`MATCH (n) WHERE n.uid IN [$a, $b, $c] DETACH DELETE n`,
-			map[string]any{"a": ruleUID, "b": w1, "c": w2})
+			`MATCH (n) WHERE n.uid IN [$a, $b, $c, $d] DETACH DELETE n`,
+			map[string]any{"a": ruleUID, "b": w1, "c": w2, "d": coldUID})
 	}
 	cleanup()
 	t.Cleanup(cleanup)
@@ -56,24 +57,26 @@ func TestLiveObservabilityTopologyAmbiguousBridgeAndSweep(t *testing.T) {
 		"target_key": "checkout", "cluster": "prod-1", "namespace": "payments",
 		"resolution_method": "exact_cluster_namespace_name",
 	}}
-	countEdges := func() int64 {
+	countEdgesFor := func(uid string) int64 {
 		n, err := boltCount(ctx, runner,
 			`MATCH (:AlertRule {uid: $uid})-[r:MONITORS_WORKLOAD]->() RETURN count(r) AS count`,
-			map[string]any{"uid": ruleUID})
+			map[string]any{"uid": uid})
 		if err != nil {
 			t.Fatalf("count bridges: %v", err)
 		}
 		return n
 	}
-	countRule := func() int64 {
+	countRuleFor := func(uid string) int64 {
 		n, err := boltCount(ctx, runner,
 			`MATCH (n:AlertRule {uid: $uid}) RETURN count(n) AS count`,
-			map[string]any{"uid": ruleUID})
+			map[string]any{"uid": uid})
 		if err != nil {
 			t.Fatalf("count rule nodes: %v", err)
 		}
 		return n
 	}
+	countEdges := func() int64 { return countEdgesFor(ruleUID) }
+	countRule := func() int64 { return countRuleFor(ruleUID) }
 
 	// Ambiguous: two exact matches must write no bridge.
 	if err := writer.WriteObservabilityTopology(ctx, nodes, edges, scopeID, "gen-1", evidence, false); err != nil {
@@ -97,10 +100,21 @@ func TestLiveObservabilityTopologyAmbiguousBridgeAndSweep(t *testing.T) {
 		t.Fatalf("unique exact key wrote %d bridges after replay, want 1", got)
 	}
 
-	// Contention: concurrent duplicate delivery of the same generation
-	// through the one shared writer (the correlation and materialization
-	// handlers both call it) must converge to the same single bridge with
-	// no error and no duplicate node or edge.
+	// Contention: concurrent first delivery of a fresh rule through the
+	// one shared writer (the correlation and materialization handlers
+	// both call it) must converge to one node and one bridge with no
+	// error. The cold rule is never written serially first, so contenders
+	// race same-uid MERGE creation, not just warm re-MERGE.
+	coldNodes := []map[string]any{{
+		"label": "AlertRule", "uid": coldUID, "name": "CheckoutCold5xx",
+		"provider": "grafana", "source_instance_id": "graf-live", "provider_uid": "rule-cold",
+	}}
+	coldEdges := []map[string]any{{
+		"relationship_type": "MONITORS_WORKLOAD", "source_label": "AlertRule",
+		"target_label": "KubernetesWorkload", "source_uid": coldUID,
+		"target_key": "checkout", "cluster": "prod-1", "namespace": "payments",
+		"resolution_method": "exact_cluster_namespace_name",
+	}}
 	const contenders = 8
 	var wg sync.WaitGroup
 	errs := make(chan error, contenders)
@@ -108,21 +122,24 @@ func TestLiveObservabilityTopologyAmbiguousBridgeAndSweep(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			errs <- writer.WriteObservabilityTopology(ctx, nodes, edges, scopeID, "gen-1", evidence, false)
+			errs <- writer.WriteObservabilityTopology(ctx, coldNodes, coldEdges, scopeID, "gen-1", evidence, false)
 		}()
 	}
 	wg.Wait()
 	close(errs)
 	for err := range errs {
 		if err != nil {
-			t.Fatalf("concurrent duplicate delivery: %v", err)
+			t.Fatalf("concurrent first delivery: %v", err)
 		}
 	}
-	if got := countEdges(); got != 1 {
-		t.Fatalf("concurrent duplicate delivery wrote %d bridges, want 1", got)
+	if got := countEdgesFor(coldUID); got != 1 {
+		t.Fatalf("concurrent first delivery wrote %d bridges, want 1", got)
 	}
-	if got := countRule(); got != 1 {
-		t.Fatalf("concurrent duplicate delivery wrote %d rule nodes, want 1", got)
+	if got := countRuleFor(coldUID); got != 1 {
+		t.Fatalf("concurrent first delivery wrote %d rule nodes, want 1", got)
+	}
+	if got := countEdges(); got != 1 {
+		t.Fatalf("concurrent first delivery disturbed the warm bridge (count=%d)", got)
 	}
 
 	// Delta: an empty partial generation must not sweep.
@@ -139,5 +156,8 @@ func TestLiveObservabilityTopologyAmbiguousBridgeAndSweep(t *testing.T) {
 	}
 	if got := countRule(); got != 0 {
 		t.Fatalf("complete generation left a stale rule node (count=%d)", got)
+	}
+	if got := countRuleFor(coldUID); got != 0 {
+		t.Fatalf("complete generation left a stale cold rule node (count=%d)", got)
 	}
 }
