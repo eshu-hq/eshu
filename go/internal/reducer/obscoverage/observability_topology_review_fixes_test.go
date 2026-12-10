@@ -253,6 +253,10 @@ func TestExtractTopologyRunbookEncodedDelimitersFailClosed(t *testing.T) {
 		{"encoded slash owner", "https://github.com/acme%2Fevil/blob/main/x.md", ""},
 		{"dash file after blob", "https://github.com/acme/checkout/blob/main/-/runbook.md", "https://github.com/acme/checkout"},
 		{"gitlab subgroup blob", "https://gitlab.com/acme/platform/checkout/-/blob/main/x.md", "https://gitlab.com/acme/platform/checkout"},
+		{"gitlab subgroup named tree", "https://gitlab.com/acme/platform/tree/checkout/-/blob/main/x.md", "https://gitlab.com/acme/platform/tree/checkout"},
+		{"repo named tree", "https://github.com/acme/tree/blob/main/x.md", "https://github.com/acme/tree"},
+		{"owner named tree", "https://github.com/tree/checkout/blob/main/x.md", "https://github.com/tree/checkout"},
+		{"self-hosted ambiguous proofs", "https://git.example.com/acme/platform/tree/checkout/-/blob/main/x.md", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -275,5 +279,122 @@ func TestExtractTopologyRunbookEncodedDelimitersFailClosed(t *testing.T) {
 				t.Fatalf("runbook %q: DOCUMENTED_IN = %v, want %q", tc.runbook, doc, tc.wantTarget)
 			}
 		})
+	}
+}
+
+// TestExtractTopologyExactFieldsIgnoreMultiValuedDiscovery covers the
+// round-3 adversarial P2: discovered label/tag sets enumerate values seen
+// in a backend, so a multi-valued discovery set must not veto an exact
+// typed field on the same fact.
+func TestExtractTopologyExactFieldsIgnoreMultiValuedDiscovery(t *testing.T) {
+	t.Parallel()
+
+	trace := topologyEnvelope("f-trace-discovery", facts.ObservabilityObservedTraceSignalFactKind, map[string]any{
+		"source_instance_id":  "tempo-1",
+		"provider_object_uid": "svc-checkout",
+		"provider":            "tempo",
+		"service_name":        "checkout",
+		"k8s_namespace_name":  "payments",
+		"k8s_cluster_name":    "prod-1",
+		"k8s_deployment_name": "checkout",
+		"discovered_tag_values": []any{
+			map[string]any{"name": "service.name", "values": []any{"checkout", "billing"}},
+			map[string]any{"name": "k8s.namespace.name", "values": []any{"payments", "other"}},
+			map[string]any{"name": "k8s.cluster.name", "values": []any{"prod-1", "prod-2"}},
+		},
+	})
+	nodes, edges, _, _, err := ExtractObservabilityTopologyRows([]facts.Envelope{trace})
+	if err != nil {
+		t.Fatalf("ExtractObservabilityTopologyRows: %v", err)
+	}
+	if got := findNodes(nodes, "TempoService"); len(got) != 1 {
+		t.Fatalf("exact trace fields must keep the TempoService node, got %v", got)
+	}
+	if got := findEdges(edges, "TRACES_WORKLOAD"); len(got) == 0 {
+		t.Fatalf("exact trace fields must keep TRACES_WORKLOAD bridges, got %v", edges)
+	}
+
+	logSignal := topologyEnvelope("f-log-discovery", facts.ObservabilityObservedLogSignalFactKind, map[string]any{
+		"source_instance_id":  "loki-1",
+		"provider_object_uid": "stream-checkout",
+		"provider":            "loki",
+		"stream_labels":       map[string]any{"cluster": "prod-1", "namespace": "payments", "app": "checkout"},
+		"discovered_label_values": []any{
+			map[string]any{"name": "service", "values": []any{"checkout", "billing"}},
+			map[string]any{"name": "namespace", "values": []any{"payments", "other"}},
+			map[string]any{"name": "cluster", "values": []any{"prod-1", "prod-2"}},
+		},
+	})
+	_, edges, _, _, err = ExtractObservabilityTopologyRows([]facts.Envelope{logSignal})
+	if err != nil {
+		t.Fatalf("ExtractObservabilityTopologyRows: %v", err)
+	}
+	if got := findEdges(edges, "LOGS_FOR"); len(got) == 0 {
+		t.Fatalf("exact stream labels must keep LOGS_FOR bridges, got %v", edges)
+	}
+}
+
+// TestExtractTopologyTraceDeploymentConflictFailsClosed covers the round-3
+// P2: the typed deployment name and the k8s.deployment.name resource tag
+// are exact claims about one bridge key, so disagreement must not silently
+// choose either one.
+func TestExtractTopologyTraceDeploymentConflictFailsClosed(t *testing.T) {
+	t.Parallel()
+
+	trace := topologyEnvelope("f-trace-deploy-conflict", facts.ObservabilityObservedTraceSignalFactKind, map[string]any{
+		"source_instance_id":  "tempo-1",
+		"provider_object_uid": "svc-checkout",
+		"provider":            "tempo",
+		"service_name":        "checkout",
+		"k8s_namespace_name":  "payments",
+		"k8s_cluster_name":    "prod-1",
+		"k8s_deployment_name": "checkout-v2",
+		"resource_tags":       map[string]any{"k8s.deployment.name": "billing"},
+	})
+	nodes, edges, _, _, err := ExtractObservabilityTopologyRows([]facts.Envelope{trace})
+	if err != nil {
+		t.Fatalf("ExtractObservabilityTopologyRows: %v", err)
+	}
+	if got := findNodes(nodes, "TempoService"); len(got) != 1 {
+		t.Fatalf("deployment conflict must keep the service node, got %v", got)
+	}
+	if got := findEdges(edges, "TRACES_WORKLOAD"); len(got) != 0 {
+		t.Fatalf("conflicting deployment claims must emit no bridge, got %v", got)
+	}
+}
+
+// TestExtractTopologyTwoClusterRuleKeepsNamespaceBridges covers the round-3
+// P2 split treatment: a rule observed for one service in two clusters
+// keeps both exact namespace bridges, and its node claims no single
+// cluster.
+func TestExtractTopologyTwoClusterRuleKeepsNamespaceBridges(t *testing.T) {
+	t.Parallel()
+
+	first := ruleEnvelopeWithLabels("f-rule-c1",
+		map[string]any{"service": "checkout", "namespace": "payments", "cluster": "prod-1"}, nil)
+	second := ruleEnvelopeWithLabels("f-rule-c2",
+		map[string]any{"service": "checkout", "namespace": "payments", "cluster": "prod-2"}, nil)
+	nodes, edges, _, _, err := ExtractObservabilityTopologyRows([]facts.Envelope{first, second})
+	if err != nil {
+		t.Fatalf("ExtractObservabilityTopologyRows: %v", err)
+	}
+	rules := findNodes(nodes, "AlertRule")
+	if len(rules) != 1 {
+		t.Fatalf("two-cluster rule must converge on one node, got %v", rules)
+	}
+	if got := rules[0]["cluster"]; got != "" {
+		t.Fatalf("two-cluster rule must claim no single cluster, got %v", got)
+	}
+	if got := findEdges(edges, "OBSERVES_NAMESPACE"); len(got) != 2 {
+		t.Fatalf("two-cluster rule must keep both namespace bridges, got %v", got)
+	}
+	kubernetesBridges := 0
+	for _, edge := range findEdges(edges, "MONITORS_WORKLOAD") {
+		if edge["target_label"] == "KubernetesWorkload" {
+			kubernetesBridges++
+		}
+	}
+	if kubernetesBridges != 2 {
+		t.Fatalf("two-cluster rule must keep both workload bridges, got %v", edges)
 	}
 }

@@ -9,8 +9,6 @@ import (
 	"sort"
 	"strings"
 
-	observabilityv1 "github.com/eshu-hq/eshu-sdk/factschema/observability/v1"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
@@ -73,10 +71,18 @@ var topologyConflictExemptKeys = map[string]struct{}{
 type topologyNodeAccumulator struct {
 	byUID    map[string]map[string]any
 	conflict map[string]struct{}
+	// multi records exempt keys that carried more than one distinct value
+	// for one uid (for example a service seen in two clusters). The stored
+	// node claims no single value for such a key.
+	multi map[string]map[string]struct{}
 }
 
 func newTopologyNodeAccumulator() *topologyNodeAccumulator {
-	return &topologyNodeAccumulator{byUID: map[string]map[string]any{}, conflict: map[string]struct{}{}}
+	return &topologyNodeAccumulator{
+		byUID:    map[string]map[string]any{},
+		conflict: map[string]struct{}{},
+		multi:    map[string]map[string]struct{}{},
+	}
 }
 
 // add records one node row. It returns false when the uid is conflicted.
@@ -98,8 +104,26 @@ func (a *topologyNodeAccumulator) add(row map[string]any, tally *observabilityTo
 		}
 		// Merge: fill empty stored values from the duplicate so later
 		// rows compare against the union of claims, and so the stored
-		// node's properties never contradict its own bridges.
+		// node's properties never contradict its own bridges. An exempt
+		// key with two distinct values is multi-valued for this node, so
+		// the stored row claims no single value for it.
+		if a.multi[uid] == nil {
+			a.multi[uid] = map[string]struct{}{}
+		}
 		for key, value := range row {
+			if _, isMulti := a.multi[uid][key]; isMulti {
+				existing[key] = ""
+				continue
+			}
+			if _, exempt := topologyConflictExemptKeys[key]; exempt && key != "source_fact_id" {
+				current, _ := existing[key].(string)
+				next, _ := value.(string)
+				if current != "" && next != "" && current != next {
+					a.multi[uid][key] = struct{}{}
+					existing[key] = ""
+					continue
+				}
+			}
 			if current, present := existing[key]; !present || current == "" {
 				existing[key] = value
 			}
@@ -262,106 +286,6 @@ func ExtractObservabilityTopologyRows(
 	return nodes, edges, tally, quarantined, nil
 }
 
-// singleValuedObservabilityEdges are the observability bridge types whose
-// target is functionally single-valued per source: a dashboard or rule
-// labels name one service, in one namespace, documented in one repository.
-// Two distinct targets under one source prove neither. QUERIES_DATASOURCE
-// (many panels), LOGS_FOR and TRACES_WORKLOAD (one service legitimately
-// spans clusters), and OBSERVED_CALLS (a call graph) stay multi-valued.
-var singleValuedObservabilityEdges = map[string]struct{}{
-	"OBSERVES_WORKLOAD":  {},
-	"MONITORS_WORKLOAD":  {},
-	"OBSERVES_NAMESPACE": {},
-	"DOCUMENTED_IN":      {},
-}
-
-// dropAmbiguousSingleValuedEdges removes every edge of a single-valued type
-// whose source carries more than one distinct target identity, counting one
-// ambiguous outcome per dropped group. Node-level conflict handling cannot
-// see these keys when they live only on edges or arrive through different
-// facts of one generation.
-func dropAmbiguousSingleValuedEdges(edges []map[string]any, singleValued map[string]struct{}, tally *observabilityTopologyTally) []map[string]any {
-	targets := map[string]map[string]struct{}{}
-	for _, edge := range edges {
-		rel, _ := edge["relationship_type"].(string)
-		if _, single := singleValued[rel]; !single {
-			continue
-		}
-		group := edgeGroupKey(edge)
-		if targets[group] == nil {
-			targets[group] = map[string]struct{}{}
-		}
-		targets[group][edgeTargetKey(edge)] = struct{}{}
-	}
-	ambiguous := map[string]struct{}{}
-	for group, distinct := range targets {
-		if len(distinct) > 1 {
-			ambiguous[group] = struct{}{}
-			tally.ambiguous++
-		}
-	}
-	if len(ambiguous) == 0 {
-		return edges
-	}
-	out := edges[:0]
-	for _, edge := range edges {
-		rel, _ := edge["relationship_type"].(string)
-		if _, single := singleValued[rel]; single {
-			if _, bad := ambiguous[edgeGroupKey(edge)]; bad {
-				continue
-			}
-		}
-		out = append(out, edge)
-	}
-	return out
-}
-
-// edgeGroupKey groups one source's edges of one relationship type.
-func edgeGroupKey(edge map[string]any) string {
-	sourceUID, _ := edge["source_uid"].(string)
-	rel, _ := edge["relationship_type"].(string)
-	return sourceUID + "|" + rel
-}
-
-// edgeTargetKey renders the logical target identity used for ambiguity.
-// A workload bridge has two graph representations of the same service
-// (KubernetesWorkload and Workload), so representation and scope fields do
-// not make the targets distinct. Namespace bridges are distinct by the
-// exact cluster and namespace pair.
-func edgeTargetKey(edge map[string]any) string {
-	target, _ := edge["target_key"].(string)
-	if edge["relationship_type"] == "OBSERVES_NAMESPACE" {
-		cluster, _ := edge["cluster"].(string)
-		return cluster + "|" + target
-	}
-	if repoID, _ := edge["repo_id"].(string); repoID != "" {
-		return target + "|" + repoID
-	}
-	return target
-}
-
-// topologyOwnedTarget reports whether a target label is one this extractor
-// materializes, so a uid-keyed edge to it can be checked locally.
-func topologyOwnedTarget(label any) bool {
-	switch label {
-	case topologyLabelObservabilitySrc, topologyLabelTempoService:
-		return true
-	default:
-		return false
-	}
-}
-
-// edgeDedupeKey renders one edge row's full identity for dedupe and sorting.
-func edgeDedupeKey(edge map[string]any) string {
-	parts := []string{"relationship_type", "source_label", "target_label", "source_uid", "source_key", "target_key", "cluster", "namespace", "repo_id"}
-	out := make([]string, 0, len(parts))
-	for _, key := range parts {
-		value, _ := edge[key].(string)
-		out = append(out, value)
-	}
-	return strings.Join(out, "|")
-}
-
 // extractTopologyDashboard handles one observed_dashboard fact: a dashboard
 // node (or a datasource node for the datasource variant), its datasource
 // edges, and its exact-label workload/namespace bridges.
@@ -505,80 +429,4 @@ func extractTopologyDeclared(env facts.Envelope, acc *topologyNodeAccumulator, e
 		}
 	}
 	return nil
-}
-
-// topologyLabelValueAliased pools every claim of one logical label key —
-// direct label-map entries under any alias name, declared extra fields
-// (service_ref, app name), and referenced/discovered label sets under any
-// alias name — and returns the value only when the whole pool agrees on
-// exactly one distinct value. A direct label and a referenced label that
-// disagree are a conflict, not a precedence order.
-func topologyLabelValueAliased(direct map[string]string, extras []string, sets []observabilityv1.LabelValueSet, names ...string) string {
-	distinct := map[string]struct{}{}
-	claim := func(value string) {
-		if trimmed := strings.TrimSpace(value); trimmed != "" {
-			distinct[trimmed] = struct{}{}
-		}
-	}
-	for _, name := range names {
-		claim(direct[name])
-	}
-	for _, extra := range extras {
-		claim(extra)
-	}
-	for _, set := range sets {
-		matched := false
-		for _, want := range names {
-			if strings.EqualFold(strings.TrimSpace(set.Name), want) {
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			continue
-		}
-		for _, value := range set.Values {
-			claim(value)
-		}
-	}
-	if len(distinct) != 1 {
-		return ""
-	}
-	for value := range distinct {
-		return value
-	}
-	return ""
-}
-
-// singleLabelValue returns the one distinct value of a label across the
-// sets and across every alias name, or "" when the label is absent or the
-// aliases together carry more than one distinct value (ambiguous — the
-// caller must not bridge on it). Aliases are alternate spellings of one
-// key, so service=checkout with app=billing is a conflict, not a fallback.
-func singleLabelValue(sets []observabilityv1.LabelValueSet, names ...string) string {
-	distinct := map[string]struct{}{}
-	for _, set := range sets {
-		matched := false
-		for _, want := range names {
-			if strings.EqualFold(strings.TrimSpace(set.Name), want) {
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			continue
-		}
-		for _, value := range set.Values {
-			if trimmed := strings.TrimSpace(value); trimmed != "" {
-				distinct[trimmed] = struct{}{}
-			}
-		}
-	}
-	if len(distinct) != 1 {
-		return ""
-	}
-	for value := range distinct {
-		return value
-	}
-	return ""
 }

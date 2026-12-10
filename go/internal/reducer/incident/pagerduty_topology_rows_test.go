@@ -307,6 +307,114 @@ func TestExtractPagerDutyTopologyRowsCleanIncidentSupportsPagesService(t *testin
 	}
 }
 
+// TestExtractPagerDutyTopologyRowsDroppedIncidentEmitsNoPagesService is
+// the round-3 P1 regression: when an incident node drops for an identity
+// conflict, its derived PAGES_SERVICE edge must drop with it, including in
+// blank-first fact order.
+func TestExtractPagerDutyTopologyRowsDroppedIncidentEmitsNoPagesService(t *testing.T) {
+	t.Parallel()
+
+	withService := func(id, serviceID string) facts.Envelope {
+		env := pdIncidentEnvelope()
+		env.FactID = id
+		env.Payload = clonePayload(env.Payload)
+		env.Payload["service_id"] = serviceID
+		return env
+	}
+	for _, tc := range []struct {
+		name  string
+		facts []facts.Envelope
+	}{
+		{"service conflict", []facts.Envelope{pdServiceEnvelope(), withService("f-inc-a", "P123"), withService("f-inc-b", "P999")}},
+		{"blank first", []facts.Envelope{pdServiceEnvelope(), withService("f-inc-blank", ""), withService("f-inc-a", "P123"), withService("f-inc-b", "P999")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			nodes, edges, _, _, err := ExtractPagerDutyTopologyRows(nil, tc.facts)
+			if err != nil {
+				t.Fatalf("ExtractPagerDutyTopologyRows: %v", err)
+			}
+			if got := pdFindNodes(nodes, "Incident"); len(got) != 0 {
+				t.Fatalf("conflicting incident facts must drop the node, got %v", got)
+			}
+			if got := pdFindEdges(edges, "PAGES_SERVICE"); len(got) != 0 {
+				t.Fatalf("dropped incident must emit no PAGES_SERVICE, got %v", got)
+			}
+			if got := pdFindEdges(edges, "TRIGGERED_BY_RULE"); len(got) != 0 {
+				t.Fatalf("dropped incident must emit no TRIGGERED_BY_RULE, got %v", got)
+			}
+			if got := pdFindEdges(edges, "AFFECTS_SERVICE"); len(got) != 0 {
+				t.Fatalf("dropped incident must emit no AFFECTS_SERVICE, got %v", got)
+			}
+		})
+	}
+}
+
+// TestExtractPagerDutyTopologyRowsUrgencyOnlyDifferenceConverges covers
+// the round-3 P2: urgency is volatile state beside severity/status, so two
+// facts for one incident that differ only in urgency keep the node.
+func TestExtractPagerDutyTopologyRowsUrgencyOnlyDifferenceConverges(t *testing.T) {
+	t.Parallel()
+
+	high := pdIncidentEnvelope()
+	high.Payload = clonePayload(high.Payload)
+	high.Payload["urgency"] = "high"
+	low := pdIncidentEnvelope()
+	low.FactID = "f-inc-low"
+	low.Payload = clonePayload(low.Payload)
+	low.Payload["urgency"] = "low"
+	nodes, edges, _, _, err := ExtractPagerDutyTopologyRows(nil, []facts.Envelope{pdServiceEnvelope(), high, low})
+	if err != nil {
+		t.Fatalf("ExtractPagerDutyTopologyRows: %v", err)
+	}
+	if got := pdFindNodes(nodes, "Incident"); len(got) != 1 {
+		t.Fatalf("urgency-only difference must keep one Incident node, got %v", got)
+	}
+	if got := pdFindEdges(edges, "PAGES_SERVICE"); len(got) != 1 {
+		t.Fatalf("urgency-only difference must keep one PAGES_SERVICE, got %v", got)
+	}
+}
+
+// TestExtractPagerDutyTopologyRowsAmbiguousOwnerSuppressesSupports covers
+// the paired repo-scoped bridge: when one service has two converged owning
+// repositories, neither OWNED_BY_REPO nor its repo-scoped
+// SUPPORTS_WORKLOAD edges may ship.
+func TestExtractPagerDutyTopologyRowsAmbiguousOwnerSuppressesSupports(t *testing.T) {
+	t.Parallel()
+
+	input := func(repoID, entityID string) IncidentRoutingEvidenceInput {
+		return IncidentRoutingEvidenceInput{
+			Incident: IncidentRoutingIncident{
+				Provider: "pagerduty", ProviderIncidentID: "INC1",
+				ServiceID: "P123", ServiceName: "Checkout API", EvidenceFactID: "f-inc",
+			},
+			Declared: []IncidentRoutingDeclaredEvidence{{
+				EntityID: entityID, RepoID: repoID, ServiceName: "Checkout API",
+				ServiceNameResolution: "literal", Outcome: "exact",
+			}},
+			Applied: []IncidentRoutingAppliedEvidence{{
+				FactID: "f-applied-" + entityID, ProviderObjectID: "P123", Outcome: "exact",
+			}},
+			Observed: []IncidentRoutingObservedEvidence{{
+				FactID: "f-obs-" + entityID, ServiceID: "P123", ProviderObjectID: "P123", Outcome: "exact",
+			}},
+		}
+	}
+	_, edges, _, _, err := ExtractPagerDutyTopologyRows(
+		[]IncidentRoutingEvidenceInput{input("repo-checkout", "decl-1"), input("repo-billing", "decl-2")},
+		[]facts.Envelope{pdServiceEnvelope()},
+	)
+	if err != nil {
+		t.Fatalf("ExtractPagerDutyTopologyRows: %v", err)
+	}
+	if got := pdFindEdges(edges, "OWNED_BY_REPO"); len(got) != 0 {
+		t.Fatalf("ambiguous owner must emit no OWNED_BY_REPO, got %v", got)
+	}
+	if got := pdFindEdges(edges, "SUPPORTS_WORKLOAD"); len(got) != 0 {
+		t.Fatalf("ambiguous owner must emit no SUPPORTS_WORKLOAD, got %v", got)
+	}
+}
+
 func clonePayload(in map[string]any) map[string]any {
 	out := make(map[string]any, len(in))
 	for k, v := range in {

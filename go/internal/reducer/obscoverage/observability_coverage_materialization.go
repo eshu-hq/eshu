@@ -246,35 +246,13 @@ func (h ObservabilityCoverageMaterializationHandler) Handle(
 		writeDuration = time.Since(writeStart)
 	}
 
-	// #12236: when the wired edge writer also implements the topology
-	// writer (the production ObservabilityCoverageEdgeWriter does), project
-	// the same generation's observability topology here too. The batch is
-	// idempotent and identical to the correlation handler's, so the two
-	// paths converge; scopes whose claim gate never opens this domain are
-	// covered by the correlation path alone.
-	if topologyWriter, ok := h.EdgeWriter.(ObservabilityTopologyWriter); ok {
-		_, _, topologyQuarantined, err := projectObservabilityTopology(ctx, topologyWriter, intent.ScopeID, intent.GenerationID, envelopes)
-		if err != nil {
-			return reducercontract.Result{}, err
-		}
-		// The COVERS extractor already recorded its quarantines above;
-		// record only the topology-only ones so one malformed fact counts
-		// once.
-		recorded := make(map[string]struct{}, len(quarantined))
-		for _, q := range quarantined {
-			recorded[q.FactID] = struct{}{}
-		}
-		var fresh []factdecode.QuarantinedFact
-		for _, q := range topologyQuarantined {
-			if _, seen := recorded[q.FactID]; !seen {
-				fresh = append(fresh, q)
-			}
-		}
-		inputInvalidCount += factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainObservabilityCoverageMaterialization, intent.ScopeID, intent.GenerationID, fresh)
+	freshInvalid, err := h.projectTopology(ctx, intent, envelopes, quarantined)
+	if err != nil {
+		return reducercontract.Result{}, err
 	}
+	inputInvalidCount += freshInvalid
 
-	h.recordEdgeCounter(ctx, rows)
-	logObservabilityCoverageMaterializationCompleted(ctx, observabilityCoverageMaterializationTiming{
+	return h.completeMaterialization(ctx, intent, rows, len(envelopes), tally, inputInvalidCount, observabilityCoverageMaterializationTiming{
 		intent:          intent,
 		factCount:       len(envelopes),
 		edgeCount:       len(rows),
@@ -287,8 +265,22 @@ func (h ObservabilityCoverageMaterializationHandler) Handle(
 		retractDuration: retractDuration,
 		writeDuration:   writeDuration,
 		totalDuration:   time.Since(totalStart),
-	})
+	}), nil
+}
 
+// completeMaterialization records the edge counter, logs completion, and
+// builds the succeeded result for one materialization intent.
+func (h ObservabilityCoverageMaterializationHandler) completeMaterialization(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	rows []map[string]any,
+	factCount int,
+	tally observabilityCoverageEdgeTally,
+	inputInvalidCount int,
+	timing observabilityCoverageMaterializationTiming,
+) reducercontract.Result {
+	h.recordEdgeCounter(ctx, rows)
+	logObservabilityCoverageMaterializationCompleted(ctx, timing)
 	return reducercontract.Result{
 		IntentID: intent.IntentID,
 		Domain:   reducercontract.DomainObservabilityCoverageMaterialization,
@@ -296,13 +288,13 @@ func (h ObservabilityCoverageMaterializationHandler) Handle(
 		EvidenceSummary: fmt.Sprintf(
 			"materialized %d observability COVERS edge(s) from %d fact(s); %d derived coverage(s) had no target node; %d input_invalid fact(s) quarantined",
 			len(rows),
-			len(envelopes),
+			factCount,
 			tally.totalSkipped(),
 			inputInvalidCount,
 		),
 		CanonicalWrites: len(rows),
 		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
-	}, nil
+	}
 }
 
 // shouldSkipRetract mirrors the AWS relationship domain: skip the prior-edge

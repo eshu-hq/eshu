@@ -9,6 +9,7 @@ import (
 	"log/slog"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -57,4 +58,39 @@ func projectObservabilityTopology(
 		slog.Bool("complete_generation", complete),
 	)
 	return len(nodes), len(edges), quarantined, nil
+}
+
+// projectTopology projects the #12236 topology batch from the
+// materialization handler when its wired edge writer also implements the
+// topology writer (the production ObservabilityCoverageEdgeWriter does).
+// The batch is idempotent and identical to the correlation handler's, so
+// the two paths converge; scopes whose claim gate never opens this domain
+// are covered by the correlation path alone. It returns the count of
+// topology-only quarantined facts it recorded, so one malformed fact is
+// never counted twice across the two extractors.
+func (h ObservabilityCoverageMaterializationHandler) projectTopology(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	envelopes []facts.Envelope,
+	quarantined []factdecode.QuarantinedFact,
+) (int, error) {
+	topologyWriter, ok := h.EdgeWriter.(ObservabilityTopologyWriter)
+	if !ok {
+		return 0, nil
+	}
+	_, _, topologyQuarantined, err := projectObservabilityTopology(ctx, topologyWriter, intent.ScopeID, intent.GenerationID, envelopes)
+	if err != nil {
+		return 0, err
+	}
+	recorded := make(map[string]struct{}, len(quarantined))
+	for _, q := range quarantined {
+		recorded[q.FactID] = struct{}{}
+	}
+	var fresh []factdecode.QuarantinedFact
+	for _, q := range topologyQuarantined {
+		if _, seen := recorded[q.FactID]; !seen {
+			fresh = append(fresh, q)
+		}
+	}
+	return factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainObservabilityCoverageMaterialization, intent.ScopeID, intent.GenerationID, fresh), nil
 }

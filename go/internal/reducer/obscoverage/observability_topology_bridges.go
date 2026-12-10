@@ -100,30 +100,56 @@ func sanitizedRunbookURL(raw string) string {
 // root segment fails closed: legitimate owner/repo path segments never
 // need escaping, while a decoded segment can smuggle delimiters (%2F, %3F,
 // %23) that truncation would turn into a different repository. The root is
-// proven only by a file-view marker: "/blob/", "/tree/", or "/raw/" after
-// exactly owner/repo, or a GitLab "/-/blob/", "/-/tree/", or "/-/raw/"
-// marker after a repository path of any group depth, or a bare owner/repo
-// path. The blob/tree-at-two proof wins over a later "-" segment (a file
-// literally named "-" inside a tree). Any other deep path fails closed.
+// proven only by a file-view marker: "/blob/", "/tree/", or "/raw/" as the
+// third segment after owner/repo, or a GitLab "/-/blob/", "/-/tree/", or
+// "/-/raw/" marker after a repository path of any group depth, or a bare
+// owner/repo path. When both proofs are present with different roots (a
+// GitLab subgroup named "tree", or a GitHub file path containing
+// "/-/blob/"), the host brand decides; an unknown host fails closed. Any
+// other deep path fails closed.
 func runbookRepositoryURL(raw string) string {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Hostname() == "" {
 		return ""
 	}
 	segments := strings.FieldsFunc(parsed.EscapedPath(), func(r rune) bool { return r == '/' })
+	isFileMarker := func(segment string) bool {
+		return segment == "blob" || segment == "tree" || segment == "raw"
+	}
+	var githubRoot, gitlabRoot []string
+	if len(segments) >= 3 && isFileMarker(segments[2]) {
+		githubRoot = segments[:2]
+	}
+	for i := 2; i+1 < len(segments); i++ {
+		if segments[i] == "-" && isFileMarker(segments[i+1]) {
+			gitlabRoot = segments[:i]
+			break
+		}
+	}
 	var root []string
 	switch {
-	case firstIndexOfSegment(segments, "blob", "tree", "raw") == 2:
-		root = segments[:2]
-	default:
-		if marker := indexOfSegment(segments, "-"); marker >= 2 && marker+1 < len(segments) &&
-			(segments[marker+1] == "blob" || segments[marker+1] == "tree" || segments[marker+1] == "raw") {
-			root = segments[:marker]
-		} else if len(segments) == 2 {
-			root = segments
-		} else {
+	case githubRoot != nil && gitlabRoot != nil && strings.Join(githubRoot, "/") != strings.Join(gitlabRoot, "/"):
+		var hasGitHub, hasGitLab bool
+		for _, label := range strings.Split(strings.ToLower(parsed.Hostname()), ".") {
+			hasGitHub = hasGitHub || label == "github"
+			hasGitLab = hasGitLab || label == "gitlab"
+		}
+		switch {
+		case hasGitLab && !hasGitHub:
+			root = gitlabRoot
+		case hasGitHub && !hasGitLab:
+			root = githubRoot
+		default:
 			return ""
 		}
+	case gitlabRoot != nil:
+		root = gitlabRoot
+	case githubRoot != nil:
+		root = githubRoot
+	case len(segments) == 2:
+		root = segments
+	default:
+		return ""
 	}
 	for _, segment := range root {
 		if strings.Contains(segment, "%") {
@@ -142,27 +168,6 @@ func runbookRepositoryURL(raw string) string {
 		return ""
 	}
 	return normalized
-}
-
-// indexOfSegment returns the index of the exact path segment, or -1.
-func indexOfSegment(segments []string, want string) int {
-	for i, segment := range segments {
-		if segment == want {
-			return i
-		}
-	}
-	return -1
-}
-
-// firstIndexOfSegment returns the earliest index of any wanted segment, or -1.
-func firstIndexOfSegment(segments []string, wants ...string) int {
-	best := -1
-	for _, want := range wants {
-		if idx := indexOfSegment(segments, want); idx >= 0 && (best < 0 || idx < best) {
-			best = idx
-		}
-	}
-	return best
 }
 
 // extractTopologyRule handles one observed_rule fact: an AlertRule node for
@@ -301,7 +306,11 @@ func extractTopologyTraceSignal(env facts.Envelope, acc *topologyNodeAccumulator
 	if !acc.add(row, tally) {
 		return nil
 	}
-	workloadName := topologyFirstNonBlank(derefOr(v.K8sDeploymentName), v.ResourceTags["k8s.deployment.name"], service)
+	deploymentName := topologyLabelValueAliased(v.ResourceTags, []string{derefOr(v.K8sDeploymentName)}, v.DiscoveredTagValues, "k8s.deployment.name")
+	workloadName := deploymentName
+	if workloadName == "" && strings.TrimSpace(derefOr(v.K8sDeploymentName)) == "" && strings.TrimSpace(v.ResourceTags["k8s.deployment.name"]) == "" {
+		workloadName = service
+	}
 	addWorkloadBridges(edges, "TRACES_WORKLOAD", topologyLabelTempoService, uid, cluster, namespace, workloadName)
 	return nil
 }
