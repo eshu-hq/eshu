@@ -445,7 +445,7 @@ func verifyHandlerEndToEndPagination(ctx context.Context, t *testing.T, client *
 		if err := json.Unmarshal(rec.Body.Bytes(), dst); err != nil {
 			t.Fatalf("unmarshal %s: %v", rawURL, err)
 		}
-		return slices.ContainsFunc(client.queries, func(q string) bool { return strings.Contains(q, "RETURN count(f) AS total") })
+		return slices.ContainsFunc(client.queries, func(q string) bool { return strings.Contains(q, " AS total") })
 	}
 	assertPage := func(name string, gotCount int, gotTrunc bool, gotMeta pagination.Metadata, gotRanCount bool, wantCount int, wantTrunc bool, wantTotal int, wantRanCount bool) {
 		t.Helper()

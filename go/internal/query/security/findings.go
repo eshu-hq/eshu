@@ -110,7 +110,7 @@ func (h *Handler) listCloudSecurityFindings(w http.ResponseWriter, r *http.Reque
 		matchedJSONRows := filterResourceJSONRows(jsonRows, pq.Filters.Resource)
 		combined := append(append(make([]map[string]any, 0, len(matchedJSONRows)+len(edgeMatchRows)), matchedJSONRows...), edgeMatchRows...)
 		var matchedTotal int
-		rows, truncated, matchedTotal = mergeAndPaginateFindingRows(combined, pq.Offset, pq.Limit, hitFetchCap, pq.Filters.Sort)
+		rows, truncated, matchedTotal = mergeAndPaginateFindingRows(combined, pq.Offset, pq.Limit, hitFetchCap, pq.Filters.Sort, pq.Filters.dedupDelegatedAdminEnabled())
 		if !hitFetchCap {
 			exactTotal = matchedTotal
 			hasExactTotal = true
@@ -151,7 +151,7 @@ func (h *Handler) listCloudSecurityFindings(w http.ResponseWriter, r *http.Reque
 
 	var accountNames map[string]string
 	if accountIDs := collectFindingAccountIDs(rows); len(accountIDs) > 0 {
-		accountNames = h.hydrateAccountNames(r.Context(), routeSecurityFindings, accountIDs)
+		accountNames = h.hydrateAccountNames(r.Context(), access, routeSecurityFindings, accountIDs)
 	}
 
 	if findingUIDs := collectFindingUIDs(rows); len(findingUIDs) > 0 {

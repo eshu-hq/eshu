@@ -114,7 +114,7 @@ func (h *Handler) summarizeCloudSecurityFindings(w http.ResponseWriter, r *http.
 		for _, g := range agg.Groups {
 			acctIDs = append(acctIDs, g.Key)
 		}
-		if names := h.hydrateAccountNames(r.Context(), routeSecurityFindingsSummary, acctIDs); len(names) > 0 {
+		if names := h.hydrateAccountNames(r.Context(), access, routeSecurityFindingsSummary, acctIDs); len(names) > 0 {
 			for i := range agg.Groups {
 				if name := names[agg.Groups[i].Key]; name != "" {
 					agg.Groups[i].AccountName = name

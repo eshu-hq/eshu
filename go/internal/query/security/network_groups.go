@@ -5,6 +5,7 @@ package security
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
 	"sort"
@@ -109,7 +110,8 @@ func (h *Handler) listSecurityGroups(w http.ResponseWriter, r *http.Request) {
 		attachRows []map[string]any
 	)
 	if len(sgUIDs) > 0 {
-		ruleRows, err = h.Neo4j.Run(r.Context(), securityGroupRulesCypher, map[string]any{"sg_uids": sgUIDs})
+		rulesCypher, rulesParams := buildSecurityGroupRulesQuery(access, sgUIDs)
+		ruleRows, err = h.Neo4j.Run(r.Context(), rulesCypher, rulesParams)
 		if err != nil {
 			finishErr("query_error")
 			if tracing.WriteGraphReadError(w, r, err, CapabilitySecurityGroups) {
@@ -118,7 +120,8 @@ func (h *Handler) listSecurityGroups(w http.ResponseWriter, r *http.Request) {
 			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, "security group rules hydration failed")
 			return
 		}
-		eniRows, err = h.Neo4j.Run(r.Context(), securityGroupENIsCypher, map[string]any{"sg_uids": sgUIDs})
+		enisCypher, enisParams := buildSecurityGroupENIsQuery(access, sgUIDs)
+		eniRows, err = h.Neo4j.Run(r.Context(), enisCypher, enisParams)
 		if err != nil {
 			finishErr("query_error")
 			if tracing.WriteGraphReadError(w, r, err, CapabilitySecurityGroups) {
@@ -134,7 +137,11 @@ func (h *Handler) listSecurityGroups(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if uniqueENIs := dedupSortedNonEmpty(eniUIDs); len(uniqueENIs) > 0 {
-			attachRows, err = h.Neo4j.Run(r.Context(), securityGroupENIAttachmentsCypher, map[string]any{"eni_uids": uniqueENIs})
+			if len(uniqueENIs) > maxSecurityGroupsFetchLimit {
+				uniqueENIs = uniqueENIs[:maxSecurityGroupsFetchLimit]
+			}
+			attachCypher, attachParams := buildSecurityGroupENIAttachmentsQuery(access, uniqueENIs)
+			attachRows, err = h.Neo4j.Run(r.Context(), attachCypher, attachParams)
 			if err != nil {
 				finishErr("query_error")
 				if tracing.WriteGraphReadError(w, r, err, CapabilitySecurityGroups) {
@@ -148,8 +155,8 @@ func (h *Handler) listSecurityGroups(w http.ResponseWriter, r *http.Request) {
 
 	allItems := assembleSecurityGroups(sgRows, ruleRows, eniRows, attachRows, pq.Filters.includeRulesEnabled())
 	page, totalMatched, truncated := filterSortAndPaginateSecurityGroups(allItems, pq, hitFetchCap)
-	h.hydrateSecurityGroupAccountNames(r.Context(), page)
-	h.respondSecurityGroups(w, r, start, span, access, pq, page, totalMatched, truncated)
+	h.hydrateSecurityGroupAccountNames(r.Context(), access, page)
+	h.respondSecurityGroups(w, r, start, span, access, pq, page, totalMatched, truncated, hitFetchCap)
 }
 
 func (h *Handler) respondSecurityGroups(
@@ -162,6 +169,7 @@ func (h *Handler) respondSecurityGroups(
 	page []SecurityGroupItem,
 	totalMatched int,
 	truncated bool,
+	hitFetchCap bool,
 ) {
 	resp := SecurityGroupsResponse{
 		SecurityGroups: page,
@@ -180,13 +188,22 @@ func (h *Handler) respondSecurityGroups(
 		"evaluated from materialized aws_ec2_security_group CloudResource, SecurityGroupRule, CidrBlock/PrefixList, and ENI attachment graphs in Neo4j",
 	)
 	truth.Truncated = truncated
+	var omissions []querycontract.TruthOmission
 	if len(page) == 0 && !truncated {
-		truth.Omissions = []querycontract.TruthOmission{{
+		omissions = append(omissions, querycontract.TruthOmission{
 			Section: "security_groups",
 			Detail:  "NOT_OBSERVED: no AWS EC2 security groups matched query filters",
 			Total:   0,
-		}}
+		})
 	}
+	if hitFetchCap {
+		omissions = append(omissions, querycontract.TruthOmission{
+			Section: "security_groups_fetch_cap",
+			Detail:  fmt.Sprintf("security group risk evaluation and ranking was bounded to the first %d groups ordered by (account_id, region, uid); narrow account_id, region, or q filters for complete coverage", maxSecurityGroupsFetchLimit),
+			Total:   maxSecurityGroupsFetchLimit,
+		})
+	}
+	truth.Omissions = omissions
 	recordSecurityGroupsDuration(r.Context(), start, "ok")
 	span.SetAttributes(
 		attribute.String("eshu.outcome", "ok"),
@@ -233,14 +250,14 @@ func filterSortAndPaginateSecurityGroups(
 	return window, totalMatched, truncated
 }
 
-func (h *Handler) hydrateSecurityGroupAccountNames(ctx context.Context, page []SecurityGroupItem) {
+func (h *Handler) hydrateSecurityGroupAccountNames(ctx context.Context, access querycontract.RepositoryAccessFilter, page []SecurityGroupItem) {
 	accountIDs := make([]string, 0, len(page))
 	for _, it := range page {
 		if it.AccountID != "" {
 			accountIDs = append(accountIDs, it.AccountID)
 		}
 	}
-	if names := h.hydrateAccountNames(ctx, routeSecurityGroups, accountIDs); len(names) > 0 {
+	if names := h.hydrateAccountNames(ctx, access, routeSecurityGroups, accountIDs); len(names) > 0 {
 		for i := range page {
 			if page[i].AccountName == "" && page[i].AccountID != "" {
 				page[i].AccountName = names[page[i].AccountID]

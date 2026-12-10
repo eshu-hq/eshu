@@ -21,9 +21,10 @@ const (
 	// GET /api/v0/security/network/security-groups.
 	MaxSecurityGroupsLimit = 100
 
-	maxSecurityGroupsFetchLimit = 1000
-	maxRulesPerGroup            = 100
-	maxAttachmentsPerGroup      = 50
+	maxSecurityGroupsFetchLimit         = 1000
+	maxSecurityGroupSecondaryFetchLimit = 10000
+	maxRulesPerGroup                    = 100
+	maxAttachmentsPerGroup              = 50
 )
 
 var allowedSecurityGroupRisks = map[string]struct{}{
@@ -212,53 +213,117 @@ func buildSecurityGroupsListQuery(
 	return cypher, params
 }
 
-// securityGroupRulesCypher hydrates ingress/egress :SecurityGroupRule nodes and
-// their :CidrBlock / :PrefixList / :CloudResource targets via CloudResource(uid).
-const securityGroupRulesCypher = `UNWIND $sg_uids AS target_sg_uid
-MATCH (sg:CloudResource {uid: target_sg_uid})-[allow:ALLOWS_INGRESS|ALLOWS_EGRESS]->(rule:SecurityGroupRule)-[:TO]->(ep)
-WHERE ep:CidrBlock OR ep:PrefixList OR ep:CloudResource
-RETURN target_sg_uid AS sg_uid,
-       type(allow) AS rel_type,
-       rule.uid AS rule_uid,
-       coalesce(rule.direction, '') AS direction,
-       coalesce(rule.ip_protocol, '') AS ip_protocol,
-       rule.from_port AS from_port,
-       rule.to_port AS to_port,
-       coalesce(rule.source_kind, '') AS source_kind,
-       coalesce(rule.is_internet, false) AS rule_is_internet,
-       labels(ep) AS endpoint_labels,
-       coalesce(ep.cidr, '') AS cidr,
-       coalesce(ep.is_internet, false) AS cidr_is_internet,
-       coalesce(ep.prefix_list_id, '') AS prefix_list_id,
-       coalesce(ep.uid, '') AS endpoint_uid,
-       coalesce(ep.resource_id, '') AS endpoint_resource_id,
-       coalesce(ep.name, '') AS endpoint_name
-ORDER BY target_sg_uid ASC, rel_type ASC, rule_uid ASC`
+// buildSecurityGroupRulesQuery hydrates ingress/egress :SecurityGroupRule nodes
+// and their :CidrBlock / :PrefixList / :CloudResource targets via
+// CloudResource(uid), enforcing scope isolation on peer :CloudResource nodes
+// when access is scoped and bounding result cardinality.
+func buildSecurityGroupRulesQuery(
+	access querycontract.RepositoryAccessFilter,
+	sgUIDs []string,
+) (string, map[string]any) {
+	params := map[string]any{
+		"sg_uids":   sgUIDs,
+		"row_limit": maxSecurityGroupSecondaryFetchLimit,
+	}
+	epScope := ""
+	if access.Scoped() {
+		params["allowed_scope_ids"] = ownership.GrantIDs(access)
+		epScope = "\n  AND (NOT ep:CloudResource OR ep.scope_id IN $allowed_scope_ids)"
+	}
+	cypher := "UNWIND $sg_uids AS target_sg_uid\n" +
+		"MATCH (sg:CloudResource {uid: target_sg_uid})-[allow:ALLOWS_INGRESS|ALLOWS_EGRESS]->(rule:SecurityGroupRule)-[:TO]->(ep)\n" +
+		"WHERE (ep:CidrBlock OR ep:PrefixList OR ep:CloudResource)" + epScope + "\n" +
+		"RETURN target_sg_uid AS sg_uid,\n" +
+		"       type(allow) AS rel_type,\n" +
+		"       rule.uid AS rule_uid,\n" +
+		"       coalesce(rule.direction, '') AS direction,\n" +
+		"       coalesce(rule.ip_protocol, '') AS ip_protocol,\n" +
+		"       rule.from_port AS from_port,\n" +
+		"       rule.to_port AS to_port,\n" +
+		"       coalesce(rule.source_kind, '') AS source_kind,\n" +
+		"       coalesce(rule.is_internet, false) AS rule_is_internet,\n" +
+		"       labels(ep) AS endpoint_labels,\n" +
+		"       coalesce(ep.cidr, '') AS cidr,\n" +
+		"       coalesce(ep.is_internet, false) AS cidr_is_internet,\n" +
+		"       coalesce(ep.prefix_list_id, '') AS prefix_list_id,\n" +
+		"       coalesce(ep.uid, '') AS endpoint_uid,\n" +
+		"       coalesce(ep.resource_id, '') AS endpoint_resource_id,\n" +
+		"       coalesce(ep.name, '') AS endpoint_name\n" +
+		"ORDER BY target_sg_uid ASC, rel_type ASC, rule_uid ASC\n" +
+		"LIMIT $row_limit"
+	return cypher, params
+}
 
-// securityGroupENIsCypher resolves ENIs referencing each security group via
-// AWS_ec2_network_interface_uses_security_group.
-const securityGroupENIsCypher = `UNWIND $sg_uids AS target_sg_uid
-MATCH (eni:CloudResource)-[:AWS_ec2_network_interface_uses_security_group]->(sg:CloudResource {uid: target_sg_uid})
-RETURN target_sg_uid AS sg_uid,
-       eni.uid AS eni_uid,
-       coalesce(eni.resource_id, '') AS eni_id
-ORDER BY target_sg_uid ASC, eni_uid ASC`
+// buildSecurityGroupENIsQuery resolves ENIs referencing each security group via
+// AWS_ec2_network_interface_uses_security_group, enforcing scope isolation and
+// bounded cardinality.
+func buildSecurityGroupENIsQuery(
+	access querycontract.RepositoryAccessFilter,
+	sgUIDs []string,
+) (string, map[string]any) {
+	params := map[string]any{
+		"sg_uids":   sgUIDs,
+		"row_limit": maxSecurityGroupSecondaryFetchLimit,
+	}
+	scopeClause := ""
+	if access.Scoped() {
+		params["allowed_scope_ids"] = ownership.GrantIDs(access)
+		scopeClause = "\nWHERE eni.scope_id IN $allowed_scope_ids"
+	}
+	cypher := "UNWIND $sg_uids AS target_sg_uid\n" +
+		"MATCH (eni:CloudResource)-[:AWS_ec2_network_interface_uses_security_group]->(sg:CloudResource {uid: target_sg_uid})" + scopeClause + "\n" +
+		"RETURN target_sg_uid AS sg_uid,\n" +
+		"       eni.uid AS eni_uid,\n" +
+		"       coalesce(eni.resource_id, '') AS eni_id\n" +
+		"ORDER BY target_sg_uid ASC, eni_uid ASC\n" +
+		"LIMIT $row_limit"
+	return cypher, params
+}
 
-// securityGroupENIAttachmentsCypher resolves compute/network resources attached
-// to each ENI via AWS_ec2_network_interface_attached_to_resource.
-const securityGroupENIAttachmentsCypher = `UNWIND $eni_uids AS target_eni_uid
-MATCH (eni:CloudResource {uid: target_eni_uid})-[:AWS_ec2_network_interface_attached_to_resource]->(res:CloudResource)
-RETURN target_eni_uid AS eni_uid,
-       res.uid AS resource_uid,
-       coalesce(res.resource_id, '') AS resource_id,
-       coalesce(res.resource_type, '') AS resource_type,
-       coalesce(res.name, '') AS resource_name
-ORDER BY target_eni_uid ASC, resource_uid ASC`
+// buildSecurityGroupENIAttachmentsQuery resolves compute/network resources
+// attached to each ENI via AWS_ec2_network_interface_attached_to_resource,
+// enforcing scope isolation and bounded cardinality.
+func buildSecurityGroupENIAttachmentsQuery(
+	access querycontract.RepositoryAccessFilter,
+	eniUIDs []string,
+) (string, map[string]any) {
+	params := map[string]any{
+		"eni_uids":  eniUIDs,
+		"row_limit": maxSecurityGroupSecondaryFetchLimit,
+	}
+	scopeClause := ""
+	if access.Scoped() {
+		params["allowed_scope_ids"] = ownership.GrantIDs(access)
+		scopeClause = "\nWHERE res.scope_id IN $allowed_scope_ids"
+	}
+	cypher := "UNWIND $eni_uids AS target_eni_uid\n" +
+		"MATCH (eni:CloudResource {uid: target_eni_uid})-[:AWS_ec2_network_interface_attached_to_resource]->(res:CloudResource)" + scopeClause + "\n" +
+		"RETURN target_eni_uid AS eni_uid,\n" +
+		"       res.uid AS resource_uid,\n" +
+		"       coalesce(res.resource_id, '') AS resource_id,\n" +
+		"       coalesce(res.resource_type, '') AS resource_type,\n" +
+		"       coalesce(res.name, '') AS resource_name\n" +
+		"ORDER BY target_eni_uid ASC, resource_uid ASC\n" +
+		"LIMIT $row_limit"
+	return cypher, params
+}
+
+func isPortBearingProtocol(raw string) bool {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "tcp", "udp", "6", "17":
+		return true
+	default:
+		return false
+	}
+}
 
 func isAllTrafficRule(r SecurityGroupRuleSummary) bool {
 	proto := strings.ToLower(strings.TrimSpace(r.IPProtocol))
 	if proto == "-1" || proto == "all" || proto == "" {
 		return true
+	}
+	if !isPortBearingProtocol(proto) {
+		return false
 	}
 	return r.FromPort != nil && r.ToPort != nil && *r.FromPort <= 0 && *r.ToPort >= 65535
 }
@@ -266,6 +331,9 @@ func isAllTrafficRule(r SecurityGroupRuleSummary) bool {
 func ruleCoversPort(r SecurityGroupRuleSummary, port int) bool {
 	if isAllTrafficRule(r) {
 		return true
+	}
+	if !isPortBearingProtocol(r.IPProtocol) {
+		return false
 	}
 	if r.FromPort == nil || r.ToPort == nil {
 		return false

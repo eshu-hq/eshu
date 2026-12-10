@@ -48,7 +48,21 @@ const HostBlastRadius = `
                     "host_posture_and_cves": {"type": "object", "additionalProperties": true, "required": ["status", "applications", "eol_findings", "advisories", "toxic_combinations"], "description": "Section 2: IMDS config, SSM platform/packages, EOL evaluations, advisories, and linked toxic findings."},
                     "iam_blast_radius": {"type": "object", "additionalProperties": true, "required": ["status", "roles", "assumable_roles", "escalation_targets", "broad_wildcard_grants", "effective_permissions"], "description": "Section 3: instance profile, roles, assumptions, escalation targets, wildcard grants, and CAN_PERFORM edges."},
                     "vpc_lateral_reachability": {"type": "object", "additionalProperties": true, "required": ["status", "lateral_peers", "unrestricted_egress_rules"], "description": "Section 4: CAN_REACH_LATERALLY peers and internet egress security group rules."},
-                    "code_and_iac_ownership": {"type": "object", "additionalProperties": true, "required": ["status", "authoritative", "heuristic_tag_candidates"], "description": "Section 5: authoritative workloads/Terraform state separated from heuristic_tag_candidates."},
+                    "code_and_iac_ownership": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "required": ["status", "authoritative", "heuristic_tag_candidates", "terraform_hcl_handles", "deployment_pipelines"],
+                      "description": "Section 5: authoritative workloads/Terraform state separated from heuristic_tag_candidates, enriched with owning_repo, effective_owner, terraform_hcl_handles, and deployment_pipelines.",
+                      "properties": {
+                        "status": {"type": "string", "description": "Observation status for Section 5 (OBSERVED or NOT_OBSERVED)."},
+                        "authoritative": {"type": "object", "additionalProperties": true, "description": "Authoritative workload, repository, and Terraform state ownership links."},
+                        "heuristic_tag_candidates": {"type": "array", "description": "Best-effort tag-derived candidate repository matches kept separate from authoritative links.", "items": {"type": "object", "additionalProperties": true, "description": "Candidate repository matched from host tags."}},
+                        "owning_repo": {"type": "object", "additionalProperties": true, "description": "Primary owning Repository identity when resolved within caller scope."},
+                        "effective_owner": {"type": "string", "description": "Last-match-wins CODEOWNERS team reference for owning_repo."},
+                        "terraform_hcl_handles": {"type": "array", "description": "Bounded Terraform HCL file:line handles declaring this host.", "items": {"type": "object", "additionalProperties": true, "description": "Terraform HCL declaration handle with repository, file path, and line numbers."}},
+                        "deployment_pipelines": {"type": "array", "description": "Bounded CI/CD deployment pipelines linked to owning_repo.", "items": {"type": "object", "additionalProperties": true, "description": "CI/CD deployment pipeline summary linked to the owning repository."}}
+                      }
+                    },
                     "forensic_log_locations": {"type": "object", "additionalProperties": true, "required": ["status", "sinks"], "description": "Section 6: resolved LOGS_TO forensic sinks for host, ENI/SG/VPC, and entry points."},
                     "active_security_findings": {"type": "object", "additionalProperties": true, "required": ["status", "findings"], "description": "Section 7: active CloudSecurityFinding nodes linked via AFFECTS to the host or its attached IAM roles/instance profile."}
                   }

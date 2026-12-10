@@ -110,8 +110,7 @@ func (h *Handler) listCloudflareEdge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	invCypher, invParams := buildCloudflareEdgeInventoryQuery(access, pq.Filters.AccountID)
-	invRows, err := h.Neo4j.Run(r.Context(), invCypher, invParams)
+	zones, wafRulesets, accessApps, invOmissions, invTrunc, err := h.fetchCloudflareInventory(r.Context(), access, pq.Filters.AccountID)
 	if err != nil {
 		finishErr("query_error")
 		if tracing.WriteGraphReadError(w, r, err, CapabilitySecurityEdgeCloudflare) {
@@ -120,14 +119,55 @@ func (h *Handler) listCloudflareEdge(w http.ResponseWriter, r *http.Request) {
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, "Cloudflare edge inventory query failed")
 		return
 	}
+	if invTrunc {
+		truncated = true
+	}
 
 	records, originUIDs := decodeCloudflareDNSRows(dnsRows)
 	totalDownstreamToxicHosts := 0
 	if uniqueOrigins := dedupSortedNonEmpty(originUIDs); len(uniqueOrigins) > 0 {
 		totalDownstreamToxicHosts = h.hydrateCloudflareDownstreamToxicHosts(r.Context(), access, records, uniqueOrigins)
 	}
-	zones, wafRulesets, accessApps := partitionCloudflareInventory(invRows)
-	h.respondCloudflareEdge(w, r, start, span, access, pq, records, zones, wafRulesets, accessApps, sumRow, totalDownstreamToxicHosts, truncated)
+	h.respondCloudflareEdge(w, r, start, span, access, pq, records, zones, wafRulesets, accessApps, sumRow, totalDownstreamToxicHosts, truncated, invOmissions)
+}
+
+func (h *Handler) fetchCloudflareInventory(
+	ctx context.Context,
+	access querycontract.RepositoryAccessFilter,
+	accountID string,
+) (zones, wafRulesets, accessApps []CloudflareResourceRef, omissions []querycontract.TruthOmission, truncated bool, err error) {
+	var zonesTrunc, wafTrunc, appsTrunc bool
+	zones, zonesTrunc, err = h.fetchCloudflareInventoryBucket(ctx, access, accountID, "cloudflare_zone")
+	if err != nil {
+		return nil, nil, nil, nil, false, err
+	}
+	wafRulesets, wafTrunc, err = h.fetchCloudflareInventoryBucket(ctx, access, accountID, "cloudflare_waf_ruleset")
+	if err != nil {
+		return nil, nil, nil, nil, false, err
+	}
+	accessApps, appsTrunc, err = h.fetchCloudflareInventoryBucket(ctx, access, accountID, "cloudflare_access_app")
+	if err != nil {
+		return nil, nil, nil, nil, false, err
+	}
+	for _, bucket := range []struct {
+		trunc   bool
+		section string
+		label   string
+	}{
+		{zonesTrunc, "cloudflare_zones", "Cloudflare zones"},
+		{wafTrunc, "cloudflare_waf_rulesets", "Cloudflare WAF rulesets"},
+		{appsTrunc, "cloudflare_access_apps", "Cloudflare Access apps"},
+	} {
+		if bucket.trunc {
+			truncated = true
+			omissions = append(omissions, querycontract.TruthOmission{
+				Section: bucket.section,
+				Detail:  bucket.label + " list was capped at 100 items; narrow account_id filter for complete coverage",
+				Total:   maxCloudflareInventoryItems,
+			})
+		}
+	}
+	return zones, wafRulesets, accessApps, omissions, truncated, nil
 }
 
 func (h *Handler) respondCloudflareEdge(
@@ -142,6 +182,7 @@ func (h *Handler) respondCloudflareEdge(
 	sumRow map[string]any,
 	totalDownstreamToxicHosts int,
 	truncated bool,
+	invOmissions []querycontract.TruthOmission,
 ) {
 	resp := CloudflareEdgeResponse{
 		DNSRecords:  records,
@@ -172,13 +213,16 @@ func (h *Handler) respondCloudflareEdge(
 		"evaluated from materialized Cloudflare DNS, Zone, WAF Ruleset, and Access App CloudResource nodes plus EXPOSED_VIA and ToxicCombinationFinding graphs in Neo4j",
 	)
 	truth.Truncated = truncated
+	var omissions []querycontract.TruthOmission
 	if len(records) == 0 && len(zones) == 0 && len(wafRulesets) == 0 && len(accessApps) == 0 {
-		truth.Omissions = []querycontract.TruthOmission{{
+		omissions = append(omissions, querycontract.TruthOmission{
 			Section: "cloudflare_edge",
 			Detail:  "NOT_OBSERVED: no Cloudflare edge resources observed for query filters (collector absent or zero matching resources)",
 			Total:   0,
-		}}
+		})
 	}
+	omissions = append(omissions, invOmissions...)
+	truth.Omissions = omissions
 	recordCloudflareEdgeDuration(r.Context(), start, "ok")
 	span.SetAttributes(
 		attribute.String("eshu.outcome", "ok"),
@@ -212,35 +256,33 @@ func decodeCloudflareDNSRows(dnsRows []map[string]any) ([]CloudflareDNSRecordPos
 	return records, originUIDs
 }
 
-func partitionCloudflareInventory(invRows []map[string]any) (zones, wafRulesets, accessApps []CloudflareResourceRef) {
-	zones = []CloudflareResourceRef{}
-	wafRulesets = []CloudflareResourceRef{}
-	accessApps = []CloudflareResourceRef{}
-	for _, row := range invRows {
-		ref := CloudflareResourceRef{
+func (h *Handler) fetchCloudflareInventoryBucket(
+	ctx context.Context,
+	access querycontract.RepositoryAccessFilter,
+	accountID string,
+	resourceType string,
+) ([]CloudflareResourceRef, bool, error) {
+	cypher, params := buildCloudflareEdgeInventoryTypeQuery(access, accountID, resourceType)
+	rows, err := h.Neo4j.Run(ctx, cypher, params)
+	if err != nil {
+		return nil, false, err
+	}
+	truncated := len(rows) > maxCloudflareInventoryItems
+	if truncated {
+		rows = rows[:maxCloudflareInventoryItems]
+	}
+	out := make([]CloudflareResourceRef, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, CloudflareResourceRef{
 			UID:          stringValue(row["uid"]),
 			ResourceID:   stringValue(row["resource_id"]),
 			ResourceType: stringValue(row["resource_type"]),
 			Name:         stringValue(row["name"]),
 			AccountID:    stringValue(row["account_id"]),
 			State:        stringValue(row["state"]),
-		}
-		switch ref.ResourceType {
-		case "cloudflare_zone":
-			if len(zones) < maxCloudflareInventoryItems {
-				zones = append(zones, ref)
-			}
-		case "cloudflare_waf_ruleset":
-			if len(wafRulesets) < maxCloudflareInventoryItems {
-				wafRulesets = append(wafRulesets, ref)
-			}
-		case "cloudflare_access_app":
-			if len(accessApps) < maxCloudflareInventoryItems {
-				accessApps = append(accessApps, ref)
-			}
-		}
+		})
 	}
-	return zones, wafRulesets, accessApps
+	return out, truncated, nil
 }
 
 func (h *Handler) hydrateCloudflareDownstreamToxicHosts(

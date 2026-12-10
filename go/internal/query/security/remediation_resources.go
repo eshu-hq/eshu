@@ -110,10 +110,11 @@ func (h *Handler) listRemediationResources(w http.ResponseWriter, r *http.Reques
 	}
 	cappedAccountSet, cappedAccounts := decodeCappedAccountFeeds(capRows, &accountIDs)
 
+	var enrichOmissions []querycontract.TruthOmission
 	if len(resourceUIDs) > 0 {
-		h.enrichRemediationResources(r.Context(), access, items, resourceUIDs)
+		enrichOmissions = h.enrichRemediationResources(r.Context(), access, items, resourceUIDs)
 	}
-	h.applyRemediationAccountMetadata(r.Context(), items, cappedAccounts, cappedAccountSet, accountIDs)
+	h.applyRemediationAccountMetadata(r.Context(), access, items, cappedAccounts, cappedAccountSet, accountIDs)
 
 	anyCapReached := len(cappedAccounts) > 0
 	resp := RemediationResourcesResponse{
@@ -127,7 +128,7 @@ func (h *Handler) listRemediationResources(w http.ResponseWriter, r *http.Reques
 		Filters:             pq.Filters,
 		Scoped:              access.Scoped(),
 	}
-	truth := buildRemediationResourcesTruth(h.profile(), resp, capErr)
+	truth := buildRemediationResourcesTruth(h.profile(), resp, capErr, enrichOmissions)
 
 	recordRemResourcesDuration(r.Context(), start, "ok")
 	span.SetAttributes(
@@ -184,12 +185,13 @@ func decodeCappedAccountFeeds(
 
 func (h *Handler) applyRemediationAccountMetadata(
 	ctx context.Context,
+	access querycontract.RepositoryAccessFilter,
 	items []RemediationResourceItem,
 	cappedAccounts []CappedAccountFeed,
 	cappedAccountSet map[string]struct{},
 	accountIDs []string,
 ) {
-	accountNames := h.hydrateAccountNames(ctx, routeSecurityRemediationResources, accountIDs)
+	accountNames := h.hydrateAccountNames(ctx, access, routeSecurityRemediationResources, accountIDs)
 	for i := range items {
 		if items[i].AccountName == "" && items[i].AccountID != "" {
 			items[i].AccountName = accountNames[items[i].AccountID]
@@ -209,6 +211,7 @@ func buildRemediationResourcesTruth(
 	profile querycontract.QueryProfile,
 	resp RemediationResourcesResponse,
 	capErr error,
+	enrichOmissions []querycontract.TruthOmission,
 ) *querycontract.TruthEnvelope {
 	truth := querycontract.BuildTruthEnvelope(
 		profile,
@@ -238,6 +241,7 @@ func buildRemediationResourcesTruth(
 			Detail:  "collector cap probe query failed; collector_cap_reached could not be verified",
 		})
 	}
+	omissions = append(omissions, enrichOmissions...)
 	truth.Omissions = omissions
 	return truth
 }
@@ -297,10 +301,20 @@ func (h *Handler) enrichRemediationResources(
 	access querycontract.RepositoryAccessFilter,
 	items []RemediationResourceItem,
 	resourceUIDs []string,
-) {
+) []querycontract.TruthOmission {
+	var omissions []querycontract.TruthOmission
+	recordOmission := func(stage string, err error) {
+		h.warnEnrichmentErr(ctx, routeSecurityRemediationResources, stage, err)
+		omissions = append(omissions, querycontract.TruthOmission{
+			Section: stage,
+			Detail:  fmt.Sprintf("%s enrichment query failed; affected resource fields may be incomplete", stage),
+		})
+	}
+
 	// 1. Terraform state address hydration.
-	if tfRows, err := h.Neo4j.Run(ctx, remediationResourceTFStateCypher, map[string]any{"resource_uids": resourceUIDs}); err != nil {
-		h.warnEnrichmentErr(ctx, routeSecurityRemediationResources, "terraform_state", err)
+	tfCypher, tfParams := buildRemediationResourceTFStateQuery(access, resourceUIDs)
+	if tfRows, err := h.Neo4j.Run(ctx, tfCypher, tfParams); err != nil {
+		recordOmission("terraform_state", err)
 	} else {
 		tfByUID := make(map[string]string, len(tfRows))
 		for _, row := range tfRows {
@@ -328,7 +342,7 @@ func (h *Handler) enrichRemediationResources(
 	}
 	if len(missingRepoUIDs) > 0 {
 		if tfRepoRows, err := h.Neo4j.Run(ctx, remediationResourceTFRepoCypher, map[string]any{"resource_uids": missingRepoUIDs}); err != nil {
-			h.warnEnrichmentErr(ctx, routeSecurityRemediationResources, "terraform_repo", err)
+			recordOmission("terraform_repo", err)
 		} else {
 			repoByUID := make(map[string]string, len(tfRepoRows))
 			for _, row := range tfRepoRows {
@@ -367,7 +381,7 @@ func (h *Handler) enrichRemediationResources(
 		sort.Strings(repoIDs)
 
 		if repoRows, err := h.Neo4j.Run(ctx, remediationResourceReposCypher, map[string]any{"repo_ids": repoIDs}); err != nil {
-			h.warnEnrichmentErr(ctx, routeSecurityRemediationResources, "repository_slug", err)
+			recordOmission("repository_slug", err)
 		} else {
 			slugByRepo := make(map[string]string, len(repoRows))
 			for _, row := range repoRows {
@@ -388,7 +402,7 @@ func (h *Handler) enrichRemediationResources(
 		}
 
 		if ownerRows, err := h.Neo4j.Run(ctx, remediationResourceCodeownersCypher, map[string]any{"repo_ids": repoIDs}); err != nil {
-			h.warnEnrichmentErr(ctx, routeSecurityRemediationResources, "effective_owner", err)
+			recordOmission("effective_owner", err)
 		} else {
 			ownerByRepo := make(map[string]string, len(ownerRows))
 			for _, row := range ownerRows {
@@ -411,7 +425,7 @@ func (h *Handler) enrichRemediationResources(
 	// 4. Toxic combination peak risk score hydration.
 	toxicCypher, toxicParams := buildRemediationResourceToxicScoreQuery(access, resourceUIDs)
 	if toxicRows, err := h.Neo4j.Run(ctx, toxicCypher, toxicParams); err != nil {
-		h.warnEnrichmentErr(ctx, routeSecurityRemediationResources, "toxic_risk_score", err)
+		recordOmission("toxic_risk_score", err)
 	} else {
 		scoreByUID := make(map[string]int, len(toxicRows))
 		for _, row := range toxicRows {
@@ -426,6 +440,7 @@ func (h *Handler) enrichRemediationResources(
 			}
 		}
 	}
+	return omissions
 }
 
 func (h *Handler) warnEnrichmentErr(ctx context.Context, route, stage string, err error) {

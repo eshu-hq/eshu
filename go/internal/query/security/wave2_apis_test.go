@@ -157,7 +157,7 @@ func TestToxicCombinationsGroupByHostAndHydration(t *testing.T) {
 	t.Parallel()
 
 	fg := &fakeCVEGraph{
-		handler: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+		handler: func(cypher string, params map[string]any) ([]map[string]any, error) {
 			switch {
 			case strings.Contains(cypher, "aws_organizations_account"):
 				return []map[string]any{
@@ -256,7 +256,7 @@ func TestRemediationResourcesRollupAndCollectorCap(t *testing.T) {
 	t.Parallel()
 
 	fg := &fakeCVEGraph{
-		handler: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+		handler: func(cypher string, params map[string]any) ([]map[string]any, error) {
 			switch {
 			case strings.Contains(cypher, "AS inspector2_count"):
 				return []map[string]any{
@@ -359,7 +359,7 @@ func TestSecurityGroupsPostureFiltersAndAttachments(t *testing.T) {
 	t.Parallel()
 
 	fg := &fakeCVEGraph{
-		handler: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+		handler: func(cypher string, params map[string]any) ([]map[string]any, error) {
 			switch {
 			case strings.Contains(cypher, "MATCH (sg:CloudResource {resource_type: 'aws_ec2_security_group'})"):
 				return []map[string]any{
@@ -462,7 +462,7 @@ func TestCloudflareEdgePostureAndDownstreamToxicHosts(t *testing.T) {
 	t.Parallel()
 
 	fg := &fakeCVEGraph{
-		handler: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+		handler: func(cypher string, params map[string]any) ([]map[string]any, error) {
 			switch {
 			case strings.Contains(cypher, "AS total_dns_records"):
 				return []map[string]any{
@@ -488,12 +488,22 @@ func TestCloudflareEdgePostureAndDownstreamToxicHosts(t *testing.T) {
 						"matched_origin_uid":   "aws:111111111111:us-east-1:aws_alb:alb-1",
 					},
 				}, nil
-			case strings.Contains(cypher, "r.resource_type IN $resource_types"):
-				return []map[string]any{
-					{"uid": "cf:zone:1", "resource_id": "z-1", "resource_type": "cloudflare_zone", "name": "example.com", "account_id": "cf-acct-1", "state": "active"},
-					{"uid": "cf:waf:1", "resource_id": "waf-1", "resource_type": "cloudflare_waf_ruleset", "name": "managed-waf", "account_id": "cf-acct-1", "state": "active"},
-					{"uid": "cf:app:1", "resource_id": "app-1", "resource_type": "cloudflare_access_app", "name": "admin-portal", "account_id": "cf-acct-1", "state": "active"},
-				}, nil
+			case strings.Contains(cypher, "r.resource_type = $resource_type"):
+				switch params["resource_type"] {
+				case "cloudflare_zone":
+					return []map[string]any{
+						{"uid": "cf:zone:1", "resource_id": "z-1", "resource_type": "cloudflare_zone", "name": "example.com", "account_id": "cf-acct-1", "state": "active"},
+					}, nil
+				case "cloudflare_waf_ruleset":
+					return []map[string]any{
+						{"uid": "cf:waf:1", "resource_id": "waf-1", "resource_type": "cloudflare_waf_ruleset", "name": "managed-waf", "account_id": "cf-acct-1", "state": "active"},
+					}, nil
+				case "cloudflare_access_app":
+					return []map[string]any{
+						{"uid": "cf:app:1", "resource_id": "app-1", "resource_type": "cloudflare_access_app", "name": "admin-portal", "account_id": "cf-acct-1", "state": "active"},
+					}, nil
+				}
+				return nil, nil
 			case strings.Contains(cypher, "EXPOSED_VIA"):
 				return []map[string]any{
 					{"origin_uid": "aws:111111111111:us-east-1:aws_alb:alb-1", "host_uid": "host:toxic-1"},

@@ -201,7 +201,7 @@ func (h *Handler) listToxicCombinations(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
-	h.hydrateToxicHostMetadata(r.Context(), findings)
+	h.hydrateToxicHostMetadata(r.Context(), access, findings)
 	h.respondToxicCombinations(w, r, start, span, access, pq, findings, truncated, exactTotal, hasExactTotal, minTotal)
 }
 

@@ -256,7 +256,7 @@ func mergeHostSummaryMissing(dst *HostSummary, src HostSummary) {
 	}
 }
 
-func (h *Handler) hydrateToxicHostMetadata(ctx context.Context, findings []Finding) {
+func (h *Handler) hydrateToxicHostMetadata(ctx context.Context, access querycontract.RepositoryAccessFilter, findings []Finding) {
 	if h == nil || h.Neo4j == nil || len(findings) == 0 {
 		return
 	}
@@ -315,7 +315,7 @@ func (h *Handler) hydrateToxicHostMetadata(ctx context.Context, findings []Findi
 		}
 	}
 
-	if accountNames := h.hydrateAccountNames(ctx, routeToxicCombinations, accountIDs); len(accountNames) > 0 {
+	if accountNames := h.hydrateAccountNames(ctx, access, routeToxicCombinations, accountIDs); len(accountNames) > 0 {
 		for i := range findings {
 			if findings[i].Host.AccountName == "" && findings[i].Host.AccountID != "" {
 				findings[i].Host.AccountName = accountNames[findings[i].Host.AccountID]

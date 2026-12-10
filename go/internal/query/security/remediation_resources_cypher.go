@@ -165,13 +165,14 @@ func buildRemediationResourcesRollupQuery(
 		delegatedAdminDedupClause + "\n" +
 		"MATCH (f)-[:AFFECTS]->(r:CloudResource)\n" +
 		"WHERE r.uid IS NOT NULL" + resourceWhere + "\n" +
+		"WITH DISTINCT r, f\n" +
 		"RETURN r.uid AS resource_uid,\n" +
 		"       coalesce(r.arn, '') AS resource_arn,\n" +
 		"       coalesce(r.resource_id, '') AS resource_id,\n" +
 		"       coalesce(r.resource_type, '') AS resource_type,\n" +
 		"       coalesce(r.name, '') AS resource_name,\n" +
-		"       coalesce(r.account_id, f.account_id, '') AS account_id,\n" +
-		"       coalesce(r.region, f.region, '') AS region,\n" +
+		"       coalesce(min(r.account_id), min(f.account_id), '') AS account_id,\n" +
+		"       coalesce(min(r.region), min(f.region), '') AS region,\n" +
 		"       coalesce(r.owning_repo_id, '') AS owning_repo_id,\n" +
 		"       count(DISTINCT f.uid) AS total_findings,\n" +
 		"       sum(CASE WHEN toLower(coalesce(f.source_service, '')) = 'inspector2' OR 'inspector2' IN coalesce(f.source_services, []) THEN 1 ELSE 0 END) AS inspector2_count,\n" +
@@ -213,13 +214,28 @@ func buildCollectorCapProbeQuery(
 	return cypher, params
 }
 
-// remediationResourceTFStateCypher hydrates Terraform state addresses for a
-// page of resources via CloudResource(uid) unique index seeks.
-const remediationResourceTFStateCypher = `UNWIND $resource_uids AS target_uid
-MATCH (tsr:TerraformStateResource)-[:APPLIED_AS]->(r:CloudResource {uid: target_uid})
-RETURN target_uid AS resource_uid,
-       coalesce(tsr.address, tsr.name, '') AS terraform_state_address
-ORDER BY target_uid ASC, terraform_state_address ASC`
+// buildRemediationResourceTFStateQuery hydrates Terraform state addresses for a
+// page of resources via CloudResource(uid) unique index seeks, enforcing
+// allowed_scope_ids when the caller is scoped.
+func buildRemediationResourceTFStateQuery(
+	access querycontract.RepositoryAccessFilter,
+	resourceUIDs []string,
+) (string, map[string]any) {
+	params := map[string]any{
+		"resource_uids": resourceUIDs,
+	}
+	scopeFilter := ""
+	if access.Scoped() {
+		params["allowed_scope_ids"] = ownership.GrantIDs(access)
+		scopeFilter = "\nWHERE tsr.scope_id IN $allowed_scope_ids"
+	}
+	cypher := "UNWIND $resource_uids AS target_uid\n" +
+		"MATCH (tsr:TerraformStateResource)-[:APPLIED_AS]->(r:CloudResource {uid: target_uid})" + scopeFilter + "\n" +
+		"RETURN target_uid AS resource_uid,\n" +
+		"       coalesce(tsr.address, tsr.name, '') AS terraform_state_address\n" +
+		"ORDER BY target_uid ASC, terraform_state_address ASC"
+	return cypher, params
+}
 
 // remediationResourceTFRepoCypher resolves owning repository IDs from matched
 // Terraform HCL declarations for resources lacking r.owning_repo_id.

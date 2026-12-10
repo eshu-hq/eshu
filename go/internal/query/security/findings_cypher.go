@@ -299,7 +299,7 @@ func (f SecurityFindingsFilters) dedupDelegatedAdminEnabled() bool {
 
 const delegatedAdminDedupClause = `WITH CASE WHEN trim(coalesce(f.dedup_key, '')) <> '' THEN f.dedup_key ELSE f.uid END AS effective_dedup_key,
      f
-ORDER BY CASE WHEN trim(coalesce(f.affected_resources_json, '')) NOT IN ['', '[]'] THEN 0 ELSE 1 END ASC,
+ORDER BY CASE WHEN trim(coalesce(f.affected_resources_json, '')) IN ['', '[]'] THEN 1 ELSE 0 END ASC,
          coalesce(f.severity_rank, 0) DESC,
          coalesce(f.last_seen_at, '') DESC,
          f.uid ASC
@@ -342,9 +342,10 @@ func buildCloudSecurityFindingsCountQuery(
 	cypher.WriteString("MATCH (f:CloudSecurityFinding)\nWHERE ")
 	cypher.WriteString(strings.Join(predicates, " AND "))
 	if pq.Filters.dedupDelegatedAdminEnabled() {
-		cypher.WriteString("\nWITH CASE WHEN trim(coalesce(f.dedup_key, '')) <> '' THEN f.dedup_key ELSE f.uid END AS effective_dedup_key, head(collect(f)) AS f")
+		cypher.WriteString("\nRETURN count(DISTINCT CASE WHEN trim(coalesce(f.dedup_key, '')) <> '' THEN f.dedup_key ELSE f.uid END) AS total")
+	} else {
+		cypher.WriteString("\nRETURN count(f) AS total")
 	}
-	cypher.WriteString("\nRETURN count(f) AS total")
 	return cypher.String(), params
 }
 
@@ -374,7 +375,13 @@ func buildCloudSecurityFindingsResourceQueries(
 	return jsonQuery, edgeQuery, params, fetchLimit
 }
 
-func mergeAndPaginateFindingRows(rows []map[string]any, offset, limit int, hitFetchCap bool, sortKey string) ([]map[string]any, bool, int) {
+func mergeAndPaginateFindingRows(
+	rows []map[string]any,
+	offset, limit int,
+	hitFetchCap bool,
+	sortKey string,
+	dedupDelegatedAdmin bool,
+) ([]map[string]any, bool, int) {
 	byUID := make(map[string]map[string]any, len(rows))
 	ordered := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
@@ -387,6 +394,9 @@ func mergeAndPaginateFindingRows(rows []map[string]any, offset, limit int, hitFe
 		}
 		byUID[uid] = row
 		ordered = append(ordered, row)
+	}
+	if dedupDelegatedAdmin {
+		ordered = dedupFindingRowsByDedupKey(ordered)
 	}
 	sort.Slice(ordered, func(i, j int) bool {
 		ri, rj := intValue(ordered[i]["severity_rank"]), intValue(ordered[j]["severity_rank"])
@@ -431,4 +441,53 @@ func mergeAndPaginateFindingRows(rows []map[string]any, offset, limit int, hitFe
 		window = window[:limit]
 	}
 	return window, truncated, totalMatched
+}
+
+func findingRowHasAffectedResources(row map[string]any) bool {
+	raw := strings.TrimSpace(stringValue(row["affected_resources_json"]))
+	return raw != "" && raw != "[]"
+}
+
+func findingRowBeatsDedupWinner(candidate, winner map[string]any) bool {
+	ch, wh := findingRowHasAffectedResources(candidate), findingRowHasAffectedResources(winner)
+	if ch != wh {
+		return ch
+	}
+	cr, wr := intValue(candidate["severity_rank"]), intValue(winner["severity_rank"])
+	if cr != wr {
+		return cr > wr
+	}
+	cl, wl := stringValue(candidate["last_seen_at"]), stringValue(winner["last_seen_at"])
+	if cl != wl {
+		return cl > wl
+	}
+	return stringValue(candidate["uid"]) < stringValue(winner["uid"])
+}
+
+func dedupFindingRowsByDedupKey(rows []map[string]any) []map[string]any {
+	if len(rows) <= 1 {
+		return rows
+	}
+	winners := make(map[string]map[string]any, len(rows))
+	order := make([]string, 0, len(rows))
+	for _, row := range rows {
+		key := strings.TrimSpace(stringValue(row["dedup_key"]))
+		if key == "" {
+			key = stringValue(row["uid"])
+		}
+		existing, exists := winners[key]
+		if !exists {
+			winners[key] = row
+			order = append(order, key)
+			continue
+		}
+		if findingRowBeatsDedupWinner(row, existing) {
+			winners[key] = row
+		}
+	}
+	out := make([]map[string]any, 0, len(order))
+	for _, key := range order {
+		out = append(out, winners[key])
+	}
+	return out
 }

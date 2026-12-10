@@ -233,15 +233,19 @@ func buildCloudflareDNSSummaryQuery(
 	return cypher, params
 }
 
-func buildCloudflareEdgeInventoryQuery(
+// buildCloudflareEdgeInventoryTypeQuery fetches one Cloudflare inventory
+// resource type with an independent per-type LIMIT+1 bound so high cardinality
+// in one type (e.g., cloudflare_access_app) never starves zones or WAF rulesets.
+func buildCloudflareEdgeInventoryTypeQuery(
 	access querycontract.RepositoryAccessFilter,
 	accountID string,
+	resourceType string,
 ) (string, map[string]any) {
 	params := map[string]any{
-		"resource_types": []string{"cloudflare_zone", "cloudflare_waf_ruleset", "cloudflare_access_app"},
-		"inv_limit":      maxCloudflareInventoryItems * 3,
+		"resource_type": resourceType,
+		"inv_limit":     maxCloudflareInventoryItems + 1,
 	}
-	predicates := []string{"r.resource_type IN $resource_types"}
+	predicates := []string{"r.resource_type = $resource_type"}
 	if access.Scoped() {
 		params["allowed_scope_ids"] = ownership.GrantIDs(access)
 		predicates = append(predicates, "r.scope_id IN $allowed_scope_ids")
@@ -250,14 +254,14 @@ func buildCloudflareEdgeInventoryQuery(
 		params["account_id"] = accountID
 		predicates = append(predicates, "r.account_id = $account_id")
 	}
-	cypher := "MATCH (r:CloudResource)\nWHERE " + strings.Join(predicates, " AND ") + "\n" +
+	cypher := "MATCH (r:CloudResource {resource_type: $resource_type})\nWHERE " + strings.Join(predicates, " AND ") + "\n" +
 		"RETURN r.uid AS uid,\n" +
 		"       coalesce(r.resource_id, '') AS resource_id,\n" +
 		"       coalesce(r.resource_type, '') AS resource_type,\n" +
 		"       coalesce(r.name, '') AS name,\n" +
 		"       coalesce(r.account_id, '') AS account_id,\n" +
 		"       coalesce(r.state, '') AS state\n" +
-		"ORDER BY r.resource_type ASC, r.name ASC, r.uid ASC\n" +
+		"ORDER BY r.name ASC, r.uid ASC\n" +
 		"LIMIT $inv_limit"
 	return cypher, params
 }
