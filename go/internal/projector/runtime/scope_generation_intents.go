@@ -13,6 +13,7 @@ import (
 	iamperform "github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/iam/perform"
 	iamtrust "github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/iam/trust"
 	awsimage "github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/image"
+	awsownership "github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/ownership"
 	"github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/rds"
 	"github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/relationship"
 	"github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/resource"
@@ -56,7 +57,7 @@ import (
 //
 // It builds one shared reducerIntentFactIndex over inputFacts and passes it to
 // every builder below instead of the raw slice (issue #4875): inputFacts is
-// immutable once a scope generation is claimed for projection, so all 54
+// immutable once a scope generation is claimed for projection, so all 55
 // builders can safely share the same read-only lookup. intent.NewFactLookup
 // builds that lookup in two O(N) passes, first counting facts per kind and then
 // filling exact-capacity position slices. Root builds it once so each builder
@@ -87,6 +88,7 @@ func appendScopeGenerationReducerIntents(
 	add(ec2.BuildInstanceNodeMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(relationship.BuildMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(awsimage.BuildMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
+	add(awsownership.BuildOwnershipCorrelationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(projectortfstate.BuildTerraformStateCloudMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(projectordns.BuildDNSRecordMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(projectortfcatalog.BuildTerraformCatalogProjectionReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))

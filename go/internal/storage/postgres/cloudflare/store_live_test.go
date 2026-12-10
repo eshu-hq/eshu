@@ -132,17 +132,17 @@ WHERE conrelid = 'dns_records_current'::regclass
 		t.Fatal("migration 462 constraint admitting cloudflare provider missing on dns_records_current")
 	}
 
-	var v4IdxExists, v3IdxExists int
+	var v5IdxExists, v3IdxExists int
 	if err := db.QueryRowContext(ctx, `
-SELECT count(*) FROM pg_indexes WHERE tablename = 'fact_work_items' AND indexname = 'fact_work_items_cross_scope_source_v4_idx'`).Scan(&v4IdxExists); err != nil {
-		t.Fatalf("check migration 463 index: %v", err)
+SELECT count(*) FROM pg_indexes WHERE tablename = 'fact_work_items' AND indexname = 'fact_work_items_cross_scope_source_v5_idx'`).Scan(&v5IdxExists); err != nil {
+		t.Fatalf("check cross_scope_source v5 index: %v", err)
 	}
 	if err := db.QueryRowContext(ctx, `
 SELECT count(*) FROM pg_indexes WHERE tablename = 'fact_work_items' AND indexname = 'fact_work_items_cross_scope_source_v3_idx'`).Scan(&v3IdxExists); err != nil {
 		t.Fatalf("check migration 464 dropped index: %v", err)
 	}
-	if v4IdxExists != 1 || v3IdxExists != 0 {
-		t.Fatalf("cross_scope_source index state v4=%d v3=%d, want 1/0", v4IdxExists, v3IdxExists)
+	if v5IdxExists != 1 || v3IdxExists != 0 {
+		t.Fatalf("cross_scope_source index state v5=%d v3=%d, want 1/0", v5IdxExists, v3IdxExists)
 	}
 
 	var cfProducerConstraintCount int

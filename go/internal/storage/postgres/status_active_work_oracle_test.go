@@ -175,6 +175,7 @@ reducer_claim_readiness_requirements(domain, keyspace, phase, acceptance_unit_so
     VALUES
         ('aws_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('aws_cloud_image_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
+        ('cloud_resource_ownership_correlation', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('terraform_state_cloud_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('azure_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('gcp_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
@@ -441,6 +442,7 @@ ORDER BY section, ordinal
 // activeWorkSummaryPreHistoryGroupsOracleSHA256 pins the oracle text
 // (re-derived for #11703's NULL-active superseded generation arm in
 // activeFactWorkItemsScopeJoinWhere and #11903's aws_cloud_image_materialization
-// row in reducerClaimReadinessRequirementsSQL, and #12231's
-// kubernetes_topology_materialization row there).
-const activeWorkSummaryPreHistoryGroupsOracleSHA256 = "facd9045322d643821ba8b8fe8933f91bbf3176cbb771088c202bdebbd5577ae"
+// row in reducerClaimReadinessRequirementsSQL, #12231's
+// kubernetes_topology_materialization row, and #12462's
+// cloud_resource_ownership_correlation row there).
+const activeWorkSummaryPreHistoryGroupsOracleSHA256 = "4dcaa9bd92fea4d0e6663f47e1af714b5414f55b052698bc55bfcc51fa82b405"

@@ -29,6 +29,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/clock"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	cloudownership "github.com/eshu-hq/eshu/go/internal/reducer/cloud/ownership"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudasset"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/projection"
@@ -42,6 +43,7 @@ import (
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
+	pgcloudownership "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/ownership"
 	pgcloudflare "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudflare"
 	pgobs "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets"
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
@@ -414,6 +416,9 @@ func buildReducerServiceWithLSNReader(
 		EC2InstanceNodeRetracter:                           graphWriters.ec2InstanceRetracter,
 		CloudResourceEdgeWriter:                            graphWriters.cloudResourceEdge,
 		CloudResourceContainerImageEdgeWriter:              graphWriters.cloudResourceContainerImageEdge,
+		CloudResourceOwnershipEdgeWriter:                   graphWriters.cloudResourceOwnership,
+		CloudResourceOwnershipWorkflowLookup:               pgcloudownership.NewWorkflowImageStore(database, 0),
+		CloudResourceOwnershipEvidenceReader:               cloudownership.Neo4jEvidenceReader{Graph: graphReader},
 		AppliedAsEdgeWriter:                                graphWriters.appliedAsEdge,
 		TerraformStateCloudARNLookup:                       tfstateCloudARNLookup,
 		TerraformStateNodeExistence:                        tfstatecloud.GraphStateNodeExistenceLookup{Graph: graphReader},

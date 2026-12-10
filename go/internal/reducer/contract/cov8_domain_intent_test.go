@@ -390,3 +390,21 @@ func TestCov8CloudflareResourceMaterializationIsKnownDomain(t *testing.T) {
 		t.Fatalf("KnownDomains() missing %q", DomainCloudflareResourceMaterialization)
 	}
 }
+
+func TestCov8CloudResourceOwnershipCorrelationIsKnownDomain(t *testing.T) {
+	t.Parallel()
+
+	if DomainCloudResourceOwnershipCorrelation != "cloud_resource_ownership_correlation" {
+		t.Fatalf("DomainCloudResourceOwnershipCorrelation = %q, want cloud_resource_ownership_correlation", DomainCloudResourceOwnershipCorrelation)
+	}
+	if err := DomainCloudResourceOwnershipCorrelation.Validate(); err != nil {
+		t.Fatalf("DomainCloudResourceOwnershipCorrelation.Validate() = %v, want nil", err)
+	}
+	parsed, err := ParseDomain("cloud_resource_ownership_correlation")
+	if err != nil || parsed != DomainCloudResourceOwnershipCorrelation {
+		t.Fatalf("ParseDomain(cloud_resource_ownership_correlation) = (%q, %v)", parsed, err)
+	}
+	if !slices.Contains(KnownDomains(), DomainCloudResourceOwnershipCorrelation) {
+		t.Fatalf("KnownDomains() missing %q", DomainCloudResourceOwnershipCorrelation)
+	}
+}

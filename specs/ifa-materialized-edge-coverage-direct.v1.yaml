@@ -896,3 +896,19 @@ waivers:
     issue: "#6228"
     waived: "2026-12-10"
     reason: "No live fault-injection matrix cell drives the pagerduty_topology family yet; tracked under #6228 alongside determinism."
+  # cloud_resource_derived_ownership (#12462): registered with honest waivers
+  # until live Odù and determinism/fault-injection shard wiring lands under
+  # #6228. Unit proofs cover deterministic ECR and Lambda correlation tiers,
+  # cross-tier conflict fail-closed, third-party/cross-account and shared
+  # GitOps control repo negative guards, pre-write endpoint checks, and
+  # unconditional sequential autocommit retraction.
+  - surface: "materialized_edges:cloud_resource_derived_ownership"
+    proof_gate: ifa-determinism
+    issue: "#6228"
+    waived: "2026-12-10"
+    reason: "No cataloged Odù, vacuity guard, or determinism matrix wiring yet for the cloud_resource_derived_ownership DERIVED_OWNED_BY family; tracked under #6228."
+  - surface: "materialized_edges:cloud_resource_derived_ownership"
+    proof_gate: ifa-fault-injection
+    issue: "#6228"
+    waived: "2026-12-10"
+    reason: "No live fault-injection matrix cell drives the cloud_resource_derived_ownership DERIVED_OWNED_BY family yet; tracked under #6228 alongside determinism."

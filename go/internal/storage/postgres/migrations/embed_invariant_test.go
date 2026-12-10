@@ -567,9 +567,11 @@ import (
 // cloud_vulnerability_snapshots, cloud_vulnerability_findings,
 // cloud_trusted_advisor_checks_current, cloud_trusted_advisor_resources_current,
 // and cloud_account_metadata_current read models (507 = 506 + 1).
+// 483-484 (#12462) widen fact_work_items_cross_scope_source_v5_idx to include
+// cloud_resource_ownership_correlation and drop v4 concurrently (509 = 507 + 2).
 const (
-	goldenBootstrapDefinitionsDigest = "16af0f9008326b0e21387519d02f65f950eda8dcda82ecdac0bbbf1c74cddefe"
-	goldenBootstrapDefinitionsCount  = 507
+	goldenBootstrapDefinitionsDigest = "2eaf8d4f2db9cab01caf9bd9ea220fbfe79d695cc67ed4c9875c890fd9e538bd"
+	goldenBootstrapDefinitionsCount  = 509
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

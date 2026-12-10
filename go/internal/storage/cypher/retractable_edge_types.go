@@ -31,6 +31,7 @@ var retractableGraphEdgeTypes = []edgetype.EdgeType{
 	edgetype.DependsOn,
 	edgetype.DeploysFrom,
 	edgetype.DerivedFrom,
+	edgetype.DerivedOwnedBy,
 	edgetype.DiscoversConfigIn,
 	edgetype.Documents,
 	edgetype.EvidencesRepositoryRelationship,

@@ -1,0 +1,34 @@
+# Cloud Resource Ownership Cypher Writer
+
+## Purpose
+
+`storage/cypher/cloud/ownership` persists and retracts derived
+`:DERIVED_OWNED_BY` edges produced by
+`DomainCloudResourceOwnershipCorrelation` (`go/internal/reducer/cloud/ownership`,
+issue #12462).
+
+## Graph Contract
+
+- **Edge type:** `DERIVED_OWNED_BY` (`edgetype.DerivedOwnedBy`)
+- **Endpoints:**
+  - `(:CloudResource {uid})-[:DERIVED_OWNED_BY {scope_id, evidence_source}]->(:Repository {id})`
+  - `(:OciRegistryRepository {uid})-[:DERIVED_OWNED_BY {scope_id, evidence_source}]->(:Repository {id})`
+- **Identity properties:** `{scope_id, evidence_source}` with default
+  `EvidenceSource = "reducer/cloud-resource-ownership"`.
+- **Stamped properties:** `source_confidence = "derived"`,
+  `provenance_tier = "derived_ownership"`, `match_basis`, `match_key`,
+  `confidence`, `evidence_kinds`, `resource_type`, `scope_id`, `generation_id`,
+  `evidence_source`.
+
+## Write & Retract Guarantees
+
+- **No node fabrication:** Both endpoints are `MATCH`ed on unique indexed keys
+  (`CloudResource.uid`, `OciRegistryRepository.uid`, `Repository.id`).
+- **Pre-write endpoint existence check:** When a `PostureExistenceReader` is
+  wired, `WriteDerivedOwnershipEdges` runs bounded `UNWIND` probes before
+  upserting so rows targeting missing endpoints are counted in
+  `endpointMissing` instead of inflating `admitted`.
+- **Sequential autocommit retract:** `RetractDerivedOwnershipEdges` runs both
+  `CloudResource` and `OciRegistryRepository` delete statements sequentially
+  via `executor.Execute` (never `ExecuteGroup`) and reports the deleted edge
+  count.

@@ -124,6 +124,7 @@ var spanNames = []string{
 	SpanReducerMultiCloudRuntimeDriftEvidenceLoad,
 	SpanReducerAWSRelationshipMaterialization,
 	SpanReducerAWSCloudImageMaterialization,
+	SpanReducerCloudResourceOwnershipCorrelation,
 	SpanReducerTerraformStateCloudMaterialization,
 	SpanReducerDNSRecordMaterialization,
 	SpanReducerCloudflareResourceMaterialization,

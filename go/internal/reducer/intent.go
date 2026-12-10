@@ -250,6 +250,10 @@ const (
 	// keeps it Postgres-only. See
 	// docs/internal/design/5472-graph-projection-policy.md.
 	DomainAWSCloudImageMaterialization = reducercontract.DomainAWSCloudImageMaterialization
+	// DomainCloudResourceOwnershipCorrelation correlates AWS ECR repositories
+	// and Lambda functions to owning repositories via derived DERIVED_OWNED_BY
+	// provenance edges (#12462).
+	DomainCloudResourceOwnershipCorrelation = reducercontract.DomainCloudResourceOwnershipCorrelation
 	// DomainObservabilityCoverageCorrelation correlates which monitored
 	// CloudResource nodes have observability coverage (CloudWatch alarms,
 	// dashboards, log groups, X-Ray) versus which are uncovered, emitting durable

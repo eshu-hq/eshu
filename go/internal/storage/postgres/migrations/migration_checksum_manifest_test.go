@@ -812,6 +812,10 @@ var migrationShippedChecksums = map[string]string{
 	// vulnerability findings, Trusted Advisor checks/resources, and AWS
 	// Organizations account metadata read models.
 	"482_cloud_vulnerability_posture_read_models.sql": "674eaee928844c91201ab26b65fd42c7098979da8eaa888749fb2a467bd5a738",
+	// #12462: widen cross-scope completion consumer lookup index to include
+	// cloud_resource_ownership_correlation and drop v4 concurrently.
+	"483_fact_work_items_cross_scope_source_v5_idx.sql":      "998e81d4624904d20312f7386daa0688f36de6bae683e233659f55b1757c8c8f",
+	"484_drop_fact_work_items_cross_scope_source_v4_idx.sql": "85eae1cb8d83c8e75ef7b0e46b2eb29cde5fd1205bea33bfd4e445938ae59fe5",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

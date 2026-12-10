@@ -1,0 +1,335 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package ownership
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	pgownership "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/ownership"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/truth"
+	log "github.com/eshu-hq/eshu/go/pkg/log"
+)
+
+// DomainDefinition returns the additive reducer domain definition for
+// DomainCloudResourceOwnershipCorrelation (#12462).
+func DomainDefinition() reducercontract.DomainDefinition {
+	return reducercontract.DomainDefinition{
+		Domain:  reducercontract.DomainCloudResourceOwnershipCorrelation,
+		Summary: "correlate AWS ECR repositories and Lambda functions to owning repositories with derived DERIVED_OWNED_BY provenance edges",
+		Ownership: reducercontract.OwnershipShape{
+			CrossSource:    true,
+			CrossScope:     true,
+			CanonicalWrite: true,
+		},
+		TruthContract: truth.Contract{
+			CanonicalKind: "cloud_resource_ownership_correlation",
+			SourceLayers: []truth.Layer{
+				truth.LayerObservedResource,
+				truth.LayerSourceDeclaration,
+			},
+		},
+		CrossScopeDependencies: crossscope.DependenciesForRegistration(reducercontract.DomainCloudResourceOwnershipCorrelation),
+	}
+}
+
+// Handler executes DomainCloudResourceOwnershipCorrelation intents.
+type Handler struct {
+	FactLoader      factload.FactLoader
+	EdgeWriter      EdgeWriter
+	WorkflowLookup  WorkflowImageLookup
+	EvidenceReader  GraphEvidenceReader
+	ReadinessLookup gpphase.ReadinessLookup
+	Tracer          trace.Tracer
+	Instruments     *telemetry.Instruments
+}
+
+// Handle correlates one AWS scope generation's ECR repositories and Lambda
+// functions to owning Repository nodes and projects DERIVED_OWNED_BY edges.
+// Retract executes unconditionally on every intent so vanished resources never
+// leave stale DERIVED_OWNED_BY edges behind.
+func (h Handler) Handle(
+	ctx context.Context,
+	intent reducercontract.Intent,
+) (reducercontract.Result, error) {
+	totalStart := time.Now()
+	if intent.Domain != reducercontract.DomainCloudResourceOwnershipCorrelation {
+		return reducercontract.Result{}, fmt.Errorf(
+			"cloud resource ownership handler does not accept domain %q",
+			intent.Domain,
+		)
+	}
+	if h.FactLoader == nil {
+		return reducercontract.Result{}, fmt.Errorf("cloud resource ownership fact loader is required")
+	}
+	if h.EdgeWriter == nil {
+		return reducercontract.Result{}, fmt.Errorf("cloud resource ownership edge writer is required")
+	}
+
+	if h.Tracer != nil {
+		var span trace.Span
+		ctx, span = h.Tracer.Start(
+			ctx, telemetry.SpanReducerCloudResourceOwnershipCorrelation,
+			trace.WithAttributes(
+				attribute.String(telemetry.LogKeyScopeID, intent.ScopeID),
+				attribute.String(telemetry.LogKeyGenerationID, intent.GenerationID),
+			),
+		)
+		defer span.End()
+	}
+
+	if !h.sourceNodesReady(intent) {
+		return reducercontract.Result{}, cloudResourceOwnershipNodesNotReadyError{
+			scopeID:      intent.ScopeID,
+			generationID: intent.GenerationID,
+		}
+	}
+
+	loadStart := time.Now()
+	envelopes, err := factload.LoadFactsForKinds(
+		ctx,
+		h.FactLoader,
+		intent.ScopeID,
+		intent.GenerationID,
+		[]string{cloud.AWSResourceFactKind},
+	)
+	if err != nil {
+		return reducercontract.Result{}, fmt.Errorf("load facts for cloud resource ownership correlation: %w", err)
+	}
+	loadDuration := time.Since(loadStart)
+
+	targets, quarantined, err := ExtractTargetResources(envelopes)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
+	inputInvalidCount := factdecode.RecordQuarantinedFacts(
+		ctx, h.Instruments, reducercontract.DomainCloudResourceOwnershipCorrelation,
+		intent.ScopeID, intent.GenerationID, quarantined,
+	)
+
+	var (
+		decisions         []Decision
+		edgeRows          []map[string]any
+		workflowTruncated bool
+	)
+	correlateStart := time.Now()
+	if len(targets) > 0 {
+		evidenceReq, registryHosts := BuildGraphEvidenceRequest(targets)
+
+		var workflowRecords []pgownership.WorkflowImageRecord
+		if h.WorkflowLookup != nil && len(registryHosts) > 0 {
+			workflowRecords, workflowTruncated, err = h.WorkflowLookup.ListActiveWorkflowImageEvidence(ctx, registryHosts)
+			if err != nil {
+				return reducercontract.Result{}, fmt.Errorf("load workflow image evidence: %w", err)
+			}
+			if workflowTruncated {
+				slog.WarnContext(
+					ctx, "cloud resource ownership workflow image lookup truncated at safety cap",
+					log.ScopeID(intent.ScopeID),
+					log.GenerationID(intent.GenerationID),
+					slog.Int("loaded_rows", len(workflowRecords)),
+				)
+			}
+		}
+
+		var evidence GraphEvidenceSnapshot
+		if h.EvidenceReader != nil {
+			evidence, err = h.EvidenceReader.LoadEvidence(ctx, evidenceReq)
+			if err != nil {
+				return reducercontract.Result{}, fmt.Errorf("load graph evidence for cloud resource ownership: %w", err)
+			}
+		}
+
+		decisions = Correlate(targets, workflowRecords, evidence)
+		for _, d := range decisions {
+			edgeRows = append(edgeRows, d.EdgeRows()...)
+		}
+	}
+	correlateDuration := time.Since(correlateStart)
+
+	// Retract runs unconditionally on every intent (even when 0 targets remain)
+	// so prior-generation DERIVED_OWNED_BY edges never survive resource removal.
+	retractStart := time.Now()
+	deletedCount, err := h.EdgeWriter.RetractDerivedOwnershipEdges(
+		ctx, []string{intent.ScopeID}, intent.GenerationID, EvidenceSource,
+	)
+	if err != nil {
+		return reducercontract.Result{}, fmt.Errorf("retract derived ownership edges: %w", err)
+	}
+	retractDuration := time.Since(retractStart)
+
+	writeStart := time.Now()
+	admittedEdges := 0
+	endpointMissing := 0
+	if len(edgeRows) > 0 {
+		admittedEdges, endpointMissing, err = h.EdgeWriter.WriteDerivedOwnershipEdges(
+			ctx, edgeRows, intent.ScopeID, intent.GenerationID, EvidenceSource,
+		)
+		if err != nil {
+			return reducercontract.Result{}, fmt.Errorf("write derived ownership edges: %w", err)
+		}
+	}
+	writeDuration := time.Since(writeStart)
+
+	tally := tallyDecisions(decisions)
+	h.recordMetrics(ctx, decisions, admittedEdges, endpointMissing, deletedCount)
+
+	slog.InfoContext(
+		ctx, "cloud resource ownership correlation completed",
+		log.ScopeID(intent.ScopeID),
+		log.GenerationID(intent.GenerationID),
+		log.Domain(string(intent.Domain)),
+		slog.Int("target_count", len(targets)),
+		slog.Int("admitted_decisions", tally.admitted),
+		slog.Int("admitted_edges", admittedEdges),
+		slog.Int("ambiguous_count", tally.ambiguous),
+		slog.Int("unresolved_count", tally.unresolved),
+		slog.Int("rejected_negative_count", tally.rejectedNegative),
+		slog.Int("endpoint_missing_count", endpointMissing),
+		slog.Int("retracted_edges", deletedCount),
+		slog.Bool("workflow_lookup_truncated", workflowTruncated),
+		slog.Int("input_invalid_count", inputInvalidCount),
+		slog.Float64("load_facts_duration_seconds", loadDuration.Seconds()),
+		slog.Float64("correlate_duration_seconds", correlateDuration.Seconds()),
+		slog.Float64("retract_duration_seconds", retractDuration.Seconds()),
+		slog.Float64("graph_write_duration_seconds", writeDuration.Seconds()),
+		slog.Float64("total_duration_seconds", time.Since(totalStart).Seconds()),
+	)
+
+	return reducercontract.Result{
+		IntentID: intent.IntentID,
+		Domain:   reducercontract.DomainCloudResourceOwnershipCorrelation,
+		Status:   reducercontract.ResultStatusSucceeded,
+		EvidenceSummary: fmt.Sprintf(
+			"evaluated %d target(s): %d admitted edge(s), %d ambiguous, %d unresolved, %d rejected_negative, %d endpoint_missing, %d retracted, %d input_invalid quarantined",
+			len(targets),
+			admittedEdges,
+			tally.ambiguous,
+			tally.unresolved,
+			tally.rejectedNegative,
+			endpointMissing,
+			deletedCount,
+			inputInvalidCount,
+		),
+		CanonicalWrites: admittedEdges,
+		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+	}, nil
+}
+
+func (h Handler) sourceNodesReady(intent reducercontract.Intent) bool {
+	if h.ReadinessLookup == nil {
+		return true
+	}
+	key, ok := gpphase.KeyFromScope(intent.ScopeID, intent.GenerationID, intent.EntityKeys, gpphase.KeyspaceCloudResourceUID)
+	if !ok {
+		return false
+	}
+	ready, found := h.ReadinessLookup(key, gpphase.PhaseCanonicalNodesCommitted)
+	return found && ready
+}
+
+type decisionTally struct {
+	admitted         int
+	ambiguous        int
+	unresolved       int
+	rejectedNegative int
+}
+
+func tallyDecisions(decisions []Decision) decisionTally {
+	var t decisionTally
+	for _, d := range decisions {
+		switch d.Outcome {
+		case OutcomeAdmitted:
+			t.admitted++
+		case OutcomeAmbiguous:
+			t.ambiguous++
+		case OutcomeUnresolved:
+			t.unresolved++
+		case OutcomeRejectedNegative:
+			t.rejectedNegative++
+		}
+	}
+	return t
+}
+
+func (h Handler) recordMetrics(
+	ctx context.Context,
+	decisions []Decision,
+	admittedEdges int,
+	endpointMissing int,
+	deletedCount int,
+) {
+	if h.Instruments == nil || h.Instruments.CloudResourceOwnershipLinks == nil {
+		return
+	}
+	counter := h.Instruments.CloudResourceOwnershipLinks
+	add := func(resourceType string, outcome OwnershipOutcome, mode string, n int64) {
+		if n <= 0 {
+			return
+		}
+		counter.Add(ctx, n, metric.WithAttributes(
+			telemetry.AttrResourceType(resourceType),
+			telemetry.AttrOutcome(string(outcome)),
+			telemetry.AttrResolutionMode(mode),
+		))
+	}
+
+	remainingAdmitted := admittedEdges
+	for _, d := range decisions {
+		add(d.Resource.ResourceType, OutcomeEvaluated, "none", 1)
+		switch d.Outcome {
+		case OutcomeAdmitted:
+			planned := len(d.EdgeRows())
+			written := min(planned, remainingAdmitted)
+			if written > 0 {
+				add(d.Resource.ResourceType, OutcomeAdmitted, string(d.MatchBasis), int64(written))
+				remainingAdmitted -= written
+			}
+		case OutcomeAmbiguous:
+			add(d.Resource.ResourceType, OutcomeAmbiguous, "none", 1)
+		case OutcomeUnresolved:
+			add(d.Resource.ResourceType, OutcomeUnresolved, "none", 1)
+		case OutcomeRejectedNegative:
+			add(d.Resource.ResourceType, OutcomeRejectedNegative, "none", 1)
+		}
+	}
+	if endpointMissing > 0 {
+		add("all", OutcomeEndpointMissing, "none", int64(endpointMissing))
+	}
+	if deletedCount > 0 {
+		add("all", OutcomeRetracted, "none", int64(deletedCount))
+	}
+}
+
+type cloudResourceOwnershipNodesNotReadyError struct {
+	scopeID      string
+	generationID string
+}
+
+func (e cloudResourceOwnershipNodesNotReadyError) Error() string {
+	return fmt.Sprintf(
+		"canonical cloud resource nodes not committed for cloud resource ownership scope %s generation %s",
+		e.scopeID,
+		e.generationID,
+	)
+}
+
+func (cloudResourceOwnershipNodesNotReadyError) Retryable() bool { return true }
+
+func (cloudResourceOwnershipNodesNotReadyError) FailureClass() string {
+	return CloudResourceOwnershipNodesNotReadyFailureClass
+}

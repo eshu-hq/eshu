@@ -8,6 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
 	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
+	cloudownership "github.com/eshu-hq/eshu/go/internal/reducer/cloud/ownership"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	cloudflarecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloudflare"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
@@ -52,6 +53,7 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 	definitions = appendCloudDNSMaterializationDomain(definitions, handlers)
 	definitions = appendCloudflareResourceMaterializationDomain(definitions, handlers)
 	definitions = appendCloudSecurityFindingMaterializationDomain(definitions, handlers)
+	definitions = appendCloudResourceOwnershipCorrelationDomain(definitions, handlers)
 	if handlers.FactLoader != nil && handlers.WorkloadCloudRelationshipEdgeWriter != nil {
 		workloadCloud := workloadCloudRelationshipMaterializationDomainDefinition()
 		workloadCloud.Handler = WorkloadCloudRelationshipMaterializationHandler{
@@ -256,6 +258,23 @@ func appendCloudSecurityFindingMaterializationDomain(definitions []DomainDefinit
 		PriorGenerationCheck: handlers.PriorGenerationCheck,
 		Tracer:               handlers.Tracer,
 		Instruments:          handlers.Instruments,
+	}
+	return append(definitions, def)
+}
+
+func appendCloudResourceOwnershipCorrelationDomain(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
+	if handlers.FactLoader == nil || handlers.CloudResourceOwnershipEdgeWriter == nil {
+		return definitions
+	}
+	def := cloudownership.DomainDefinition()
+	def.Handler = cloudownership.Handler{
+		FactLoader:      handlers.FactLoader,
+		EdgeWriter:      handlers.CloudResourceOwnershipEdgeWriter,
+		WorkflowLookup:  handlers.CloudResourceOwnershipWorkflowLookup,
+		EvidenceReader:  handlers.CloudResourceOwnershipEvidenceReader,
+		ReadinessLookup: handlers.ReadinessLookup,
+		Tracer:          handlers.Tracer,
+		Instruments:     handlers.Instruments,
 	}
 	return append(definitions, def)
 }
