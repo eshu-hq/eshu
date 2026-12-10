@@ -1,35 +1,33 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package awsfreshnessstore_test
-
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #12470 disposable PostgreSQL proof that a deferred AWS freshness trigger returns to queued with not_before, is skipped by the claim query until not_before, keeps not_before when a later event for the same freshness key coalesces into it, is reclaimed with a higher fencing token afterwards, and that a stale holder whose claim was reaped cannot defer the new owner's claim; disposable bootstrapped database per test
-//eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
+package postgres
 
 import (
 	"context"
 	"database/sql"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/aws"
-	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
+	awsfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/aws"
 )
 
 // openAWSFreshnessDeferProof bootstraps a disposable database through the
 // production schema bootstrap (which applies migration 485, the not_before
-// column) and returns the real store over it. An unset ESHU_POSTGRES_DSN
-// skips.
+// column) and returns the real store over it. The DSN and the explicit
+// disposable opt-in come from the reducer-fairness family variables the
+// scheduled readiness leg exports (reducerDomainFairnessDSN and
+// reducerFairnessProofOptIn), so this proof runs in the PR-triggered
+// postgres-scheduled readiness group. An unset DSN skips.
 func openAWSFreshnessDeferProof(t *testing.T) (*sql.DB, *awsfreshnessstore.AWSFreshnessStore) {
 	t.Helper()
-	_, db := postgresproof.OpenDisposableBootstrapDatabase(t, os.Getenv("ESHU_POSTGRES_DSN"), os.Getenv("ESHU_POSTGRES_DISPOSABLE"), 5*time.Minute, func(ctx context.Context, db *sql.DB) error {
-		return postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: db})
-	})
-	return db, awsfreshnessstore.NewAWSFreshnessStore(postgres.SQLDB{DB: db})
+	dsn := reducerDomainFairnessDSN()
+	if dsn == "" {
+		t.Skip("set ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN to run the #12470 AWS freshness deferral live proof")
+	}
+	db := openIsolatedBootstrapSchema(t, disposableAdminDSN(t, dsn), reducerFairnessProofOptIn(t, dsn), "aws_freshness_defer")
+	return db, awsfreshnessstore.NewAWSFreshnessStore(SQLDB{DB: db})
 }
 
 // TestAWSFreshnessStoreDeferredTriggerWaitsForNotBeforeLive is the
@@ -137,5 +135,16 @@ func assertAWSFreshnessNotBefore(t *testing.T, db *sql.DB, triggerID string, wan
 	}
 	if !got.Valid || !got.Time.Equal(want) {
 		t.Fatalf("not_before = %v, want %s", got, want)
+	}
+}
+
+func assertAWSFreshnessTriggerStatus(t *testing.T, db *sql.DB, triggerID string, want string) {
+	t.Helper()
+	var got string
+	if err := db.QueryRowContext(context.Background(), "SELECT status FROM aws_freshness_triggers WHERE trigger_id = $1", triggerID).Scan(&got); err != nil {
+		t.Fatalf("read trigger status: %v", err)
+	}
+	if got != want {
+		t.Fatalf("trigger %q status = %q, want %q", triggerID, got, want)
 	}
 }

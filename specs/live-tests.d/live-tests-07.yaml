@@ -1150,3 +1150,13 @@ tests:
     class: dedicated_ci
     reason: "#11937: reducer-contention enrolled TestGenerationRetentionRowCountCacheVolatileMutatorsParityLive and TestGenerationRetentionRowCountCachePruneAndTriggerContentionLive in .github/workflows/reducer-contention-gate.yml; live PG18 -race contention and mutator parity proofs for volatile table mutations and out-of-band cache fill with concurrent predrain/search-index Invalidate and reverse-ordered scope_generations DELETE (zero 55P03/40P01)"
     runner: reducer-contention
+  - file: go/internal/storage/postgres/aws_freshness_defer_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12470 disposable PostgreSQL proof that a deferred AWS freshness trigger returns to queued with not_before, is skipped by the claim query until not_before, keeps not_before when a later event for the same freshness key coalesces into it, is reclaimed with a higher fencing token afterwards, and that a stale holder whose claim was reaped cannot defer the new owner's claim; runs in PR-triggered postgres-scheduled readiness group on a disposable bootstrapped database per test"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/deferred_trigger_backlog_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12470 disposable PostgreSQL proof that the AWS freshness status read leaves queued triggers deferred to a future not_before out of the oldest queued age and reports them as deferred_count, counts a queued row whose not_before has passed as claimable, ignores non-queued rows, and reports zero age with every queued row deferred; runs in PR-triggered postgres-scheduled readiness group on a disposable bootstrapped database per test"
+    runner: postgres-scheduled

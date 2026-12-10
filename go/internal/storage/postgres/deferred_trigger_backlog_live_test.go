@@ -3,11 +3,8 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #12470 disposable PostgreSQL proof that the AWS freshness status read leaves queued triggers deferred to a future not_before out of the oldest queued age and reports them as deferred_count, counts a queued row whose not_before has passed as claimable, ignores non-queued rows, and reports zero age with every queued row deferred; isolated bootstrapped schema per test
-//eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
-
 import (
+	"context"
 	"database/sql"
 	"testing"
 	"time"
@@ -17,7 +14,13 @@ import (
 // queued trigger as deferred, so an age that counted it would be visibly
 // wrong, then defers every queued trigger.
 func TestReadAWSFreshnessSnapshotExcludesDeferredTriggersLive(t *testing.T) {
-	database, ctx := openIsolatedLiveDB(t, "aws_freshness_status", "set ESHU_POSTGRES_DSN to run the #12470 AWS freshness status live proof")
+	dsn := reducerDomainFairnessDSN()
+	if dsn == "" {
+		t.Skip("set ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN to run the #12470 AWS freshness status live proof")
+	}
+	database := openIsolatedBootstrapSchema(t, disposableAdminDSN(t, dsn), reducerFairnessProofOptIn(t, dsn), "aws_freshness_status")
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	t.Cleanup(cancel)
 	asOf := time.Date(2026, time.December, 10, 12, 0, 0, 0, time.UTC)
 	insert := func(id, status string, receivedAgo time.Duration, notBefore sql.NullTime) {
 		t.Helper()

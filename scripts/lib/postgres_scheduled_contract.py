@@ -203,6 +203,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/migrations/136_changed_since_link_ledger.sql",
     # #11185: the projector queue, Ack journal, and activation code, their harnesses and tests.
     "go/internal/storage/postgres/activation/*.go",
+    "go/internal/storage/postgres/freshness/aws/*.go",
     "go/internal/storage/postgres/freshness/links/*.go",
     "go/internal/storage/postgres/generation_lifecycle.go",
     "go/internal/storage/postgres/generation_lifecycle_sql.go",
@@ -294,6 +295,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/search/index/retention/*.go",
     "go/internal/storage/postgres/status/collectors/readiness.go",
     "go/internal/storage/postgres/status_aws_cloud.go",
+    "go/internal/storage/postgres/status_aws_freshness.go",
     "go/internal/storage/postgres/supply/chain/index/*.go",
     "go/internal/storage/postgres/terraform/catalog/*.go",
     "go/internal/storage/postgres/testdata/**",

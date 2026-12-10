@@ -364,5 +364,20 @@
       "TestAWSCarryForwardVerifyHoldsSourceRowAgainstUpdatesLive",
       "TestAWSCarryForwardVerifyWaitsOnUncommittedSourceChangeLive"
     ]
+  },
+  "go/internal/storage/postgres/aws_freshness_defer_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestAWSFreshnessStoreDeferredTriggerWaitsForNotBeforeLive",
+      "TestAWSFreshnessStoreStaleHolderCannotDeferReapedClaimLive"
+    ]
+  },
+  "go/internal/storage/postgres/deferred_trigger_backlog_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestReadAWSFreshnessSnapshotExcludesDeferredTriggersLive"
+    ]
   }
 }
