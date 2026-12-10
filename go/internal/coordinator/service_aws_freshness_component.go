@@ -33,7 +33,13 @@ const (
 	// claimed again soon after that run closes.
 	awsFreshnessOpenTargetRetryDelay = 60 * time.Second
 
-	awsFreshnessActionDeferred        = "handoff_deferred"
+	// awsFreshnessActionDeferred counts a trigger returned to queued because
+	// admission inserted no work item (bucket exhausted or target open).
+	awsFreshnessActionDeferred = "handoff_deferred"
+	// awsFreshnessActionErrorDeferred counts a trigger returned to queued
+	// because the admission write failed, so dashboards can tell a failing
+	// write apart from normal rate-limit and open-target deferral.
+	awsFreshnessActionErrorDeferred   = "handoff_error_deferred"
 	awsFreshnessActionRouteAmbiguous  = "route_ambiguous"
 	awsFreshnessActionRouteUnroutable = "route_unroutable_activation"
 
@@ -171,7 +177,8 @@ func (s Service) selectAWSFreshnessComponentRoute(
 // item; otherwise they return to queued with a not_before time
 // (MarkTriggersDeferred), so a burst inside one min-interval bucket costs one
 // run and no trigger is lost. A failed admission write defers them for the
-// short delay too (reason handoff_error) and returns the error.
+// short delay too (reason handoff_error, action handoff_error_deferred) and
+// returns the error.
 func (s Service) handoffAWSFreshnessComponentAssignment(
 	ctx context.Context,
 	observedAt time.Time,
@@ -219,19 +226,21 @@ func (s Service) handoffAWSFreshnessComponentAssignment(
 	admitted, err := s.createWorkflowWork(ctx, instance, run, items, nil)
 	if err != nil {
 		// A failed admission write is treated as transient: the triggers go
-		// back to queued for the short delay instead of failing terminally,
-		// and the error still reaches the reconcile loop.
+		// back to queued for the short delay instead of failing terminally.
+		// The error is still returned; runActiveMaintenance passes it up and
+		// Run exits, so the process restarts and the next claim retries.
 		admissionErr := fmt.Errorf("create AWS freshness component run for %q: %w", instance.InstanceID, err)
 		if s.Logger != nil {
 			s.Logger.Warn("AWS freshness component admission failed; deferring triggers",
 				"instance_id", instance.InstanceID,
 				"run_id", run.RunID,
 				"reason", awsFreshnessDeferReasonHandoffError,
+				"action", awsFreshnessActionErrorDeferred,
 				"not_before", observedAt.Add(awsFreshnessOpenTargetRetryDelay),
 				"trigger_count", len(assignment.triggers),
 				"error", err)
 		}
-		if deferErr := s.deferAWSFreshnessComponentTriggers(ctx, assignment.triggers, observedAt, observedAt.Add(awsFreshnessOpenTargetRetryDelay)); deferErr != nil {
+		if deferErr := s.deferAWSFreshnessComponentTriggers(ctx, assignment.triggers, observedAt, observedAt.Add(awsFreshnessOpenTargetRetryDelay), awsFreshnessActionErrorDeferred); deferErr != nil {
 			return errors.Join(admissionErr, deferErr)
 		}
 		return admissionErr
@@ -251,7 +260,7 @@ func (s Service) handoffAWSFreshnessComponentAssignment(
 		return nil
 	}
 	notBefore, reason := s.awsFreshnessDeferUntil(ctx, observedAt, run.RunID, interval, phase)
-	if err := s.deferAWSFreshnessComponentTriggers(ctx, assignment.triggers, observedAt, notBefore); err != nil {
+	if err := s.deferAWSFreshnessComponentTriggers(ctx, assignment.triggers, observedAt, notBefore, awsFreshnessActionDeferred); err != nil {
 		return err
 	}
 	if s.Logger != nil {
@@ -259,6 +268,7 @@ func (s Service) handoffAWSFreshnessComponentAssignment(
 			"instance_id", instance.InstanceID,
 			"run_id", run.RunID,
 			"reason", reason,
+			"action", awsFreshnessActionDeferred,
 			"not_before", notBefore,
 			"trigger_count", len(assignment.triggers))
 	}
@@ -267,18 +277,19 @@ func (s Service) handoffAWSFreshnessComponentAssignment(
 
 // deferAWSFreshnessComponentTriggers returns claimed triggers to queued with
 // notBefore through the fenced MarkTriggersDeferred write and counts each one
-// as handoff_deferred.
+// under action (handoff_deferred or handoff_error_deferred).
 func (s Service) deferAWSFreshnessComponentTriggers(
 	ctx context.Context,
 	triggers []awsfreshness.StoredTrigger,
 	observedAt time.Time,
 	notBefore time.Time,
+	action string,
 ) error {
 	if err := s.AWSFreshnessTriggers.MarkTriggersDeferred(ctx, triggers, observedAt, notBefore); err != nil {
 		return fmt.Errorf("mark AWS freshness triggers deferred: %w", err)
 	}
 	for _, trigger := range triggers {
-		s.recordAWSFreshnessEvent(ctx, trigger.Kind, awsFreshnessActionDeferred)
+		s.recordAWSFreshnessEvent(ctx, trigger.Kind, action)
 	}
 	return nil
 }

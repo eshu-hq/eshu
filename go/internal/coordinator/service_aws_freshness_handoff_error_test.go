@@ -20,8 +20,8 @@ import (
 // TestAWSFreshnessComponentHandoffErrorDefersShortly proves a failed
 // admission write on the component route keeps the triggers: they return to
 // queued with the short not_before delay (reason handoff_error), are counted
-// as handoff_deferred, are logged at WARN, and are never marked failed. The
-// admission error still reaches the caller.
+// as handoff_error_deferred (not handoff_deferred), are logged at WARN, and are
+// never marked failed. The admission error still reaches the caller.
 func TestAWSFreshnessComponentHandoffErrorDefersShortly(t *testing.T) {
 	t.Parallel()
 
@@ -53,11 +53,17 @@ func TestAWSFreshnessComponentHandoffErrorDefersShortly(t *testing.T) {
 			t.Fatalf("not_before = %s, want %s", notBefore, want)
 		}
 	}
-	if counter.count(awsFreshnessActionDeferred) != 2 || counter.count(awsFreshnessActionFailed) != 0 {
-		t.Fatalf("actions = %v, want two %s and no %s", counter.actions, awsFreshnessActionDeferred, awsFreshnessActionFailed)
+	// The error deferral carries its own action value so dashboards can tell
+	// a failing admission write apart from a normal rate-limit or open-target
+	// deferral. The literal pins the exported label value.
+	if counter.count("handoff_error_deferred") != 2 {
+		t.Fatalf("actions = %v, want two handoff_error_deferred", counter.actions)
 	}
-	if !hasWarnRecord(t, logs.String(), "handoff_error") {
-		t.Fatalf("logs = %s, want a WARN record with reason handoff_error", logs.String())
+	if counter.count(awsFreshnessActionDeferred) != 0 || counter.count(awsFreshnessActionFailed) != 0 {
+		t.Fatalf("actions = %v, want no %s and no %s", counter.actions, awsFreshnessActionDeferred, awsFreshnessActionFailed)
+	}
+	if !hasWarnRecord(t, logs.String(), "handoff_error", "handoff_error_deferred") {
+		t.Fatalf("logs = %s, want a WARN record with reason handoff_error and action handoff_error_deferred", logs.String())
 	}
 }
 
@@ -85,8 +91,8 @@ func TestAWSFreshnessInTreeHandoffErrorStillFails(t *testing.T) {
 }
 
 // hasWarnRecord reports whether a JSON slog stream holds a WARN record whose
-// reason attribute is reason.
-func hasWarnRecord(t *testing.T, stream, reason string) bool {
+// reason and action attributes are reason and action.
+func hasWarnRecord(t *testing.T, stream, reason, action string) bool {
 	t.Helper()
 	for _, line := range strings.Split(strings.TrimSpace(stream), "\n") {
 		if line == "" {
@@ -96,7 +102,7 @@ func hasWarnRecord(t *testing.T, stream, reason string) bool {
 		if err := json.Unmarshal([]byte(line), &record); err != nil {
 			t.Fatalf("decode log line %q: %v", line, err)
 		}
-		if record["level"] == "WARN" && record["reason"] == reason {
+		if record["level"] == "WARN" && record["reason"] == reason && record["action"] == action {
 			return true
 		}
 	}

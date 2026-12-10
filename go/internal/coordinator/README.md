@@ -435,8 +435,11 @@ are in [semantic/README.md](semantic/README.md).
   activation is open in another run (`target_open`) and it waits 60s. A store
   without the run lookup, or a failed lookup, takes the 60s wait. A failed
   admission write (`createWorkflowWork` error) also defers for 60s with reason
-  `handoff_error` (WARN log, action `handoff_deferred`) and returns the error
-  to the reconcile loop; the trigger is not failed. The in-tree route still
+  `handoff_error` (WARN log, action `handoff_error_deferred`, a separate
+  action so dashboards can tell a failing write from a normal deferral) and
+  returns the error; the trigger is not failed. The error leaves `Run` through
+  `runActiveMaintenance`, so the coordinator process exits and restarts, and
+  the deferred trigger is claimed again after its `not_before` time. The in-tree route still
   marks a skipped admission handed off (`handoff_skipped`) and fails its
   triggers on an admission error (`workflow_handoff_failed`).
 - `HeartbeatInterval` must be strictly less than `ClaimLeaseTTL` or
