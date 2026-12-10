@@ -871,3 +871,28 @@ waivers:
     issue: "#6228"
     waived: "2026-12-08"
     reason: "No live fault-injection matrix cell drives the cloud_security_finding AFFECTS family yet; tracked under #6228 alongside determinism."
+  # observability_topology and pagerduty_topology (#12236): registered with
+  # honest waivers until live Odù and determinism/fault-injection shard
+  # wiring lands under #6228. Unit proofs cover exact, partial-key,
+  # ambiguous, and conflicting-identity extraction, writer Cypher shape,
+  # desired-set retraction, and delta-generation no-sweep behavior.
+  - surface: "materialized_edges:observability_topology"
+    proof_gate: ifa-determinism
+    issue: "#6228"
+    waived: "2026-12-10"
+    reason: "No cataloged Odù, vacuity guard, or determinism matrix wiring yet for the observability_topology family; tracked under #6228."
+  - surface: "materialized_edges:observability_topology"
+    proof_gate: ifa-fault-injection
+    issue: "#6228"
+    waived: "2026-12-10"
+    reason: "No live fault-injection matrix cell drives the observability_topology family yet; tracked under #6228 alongside determinism."
+  - surface: "materialized_edges:pagerduty_topology"
+    proof_gate: ifa-determinism
+    issue: "#6228"
+    waived: "2026-12-10"
+    reason: "No cataloged Odù, vacuity guard, or determinism matrix wiring yet for the pagerduty_topology family; tracked under #6228."
+  - surface: "materialized_edges:pagerduty_topology"
+    proof_gate: ifa-fault-injection
+    issue: "#6228"
+    waived: "2026-12-10"
+    reason: "No live fault-injection matrix cell drives the pagerduty_topology family yet; tracked under #6228 alongside determinism."

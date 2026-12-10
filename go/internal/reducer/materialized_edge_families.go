@@ -171,6 +171,14 @@ var directMaterializedEdgeFamilyByPort = map[string]string{
 	// Observability coverage.
 	"WriteObservabilityCoverageEdges": "observability_coverage",
 
+	// Observability and PagerDuty topology (#12236): the closed-vocabulary
+	// topology writer in edge/writer MERGEs the topology nodes' bridges
+	// (QUERIES_DATASOURCE through TRIGGERED_BY_RULE). The two ports share
+	// one writer core but are distinct families because each reducer domain
+	// owns its evidence source and retract scope.
+	"WriteObservabilityTopology": "observability_topology",
+	"WritePagerDutyTopology":     "pagerduty_topology",
+
 	// Runtime declarations (#8816): Repository-[:DECLARES_RUNTIME]->
 	// RuntimeDeclaration, reaped by DETACH DELETE of the owned nodes.
 	"WriteRuntimeDeclarations": "runtime_declaration",

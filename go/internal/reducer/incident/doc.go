@@ -38,4 +38,15 @@
 // scoped predicate fails closed. [PostgresIncidentRepositoryCorrelationWriter]
 // persists every outcome — never only the edge-bearing ones — through the
 // shared batched fact-insert path.
+//
+// Since #12236 the routing handler also materializes the PagerDuty graph
+// topology when its writer implements [PagerDutyTopologyWriter]:
+// [ExtractPagerDutyTopologyRows] builds PagerDutyService, EscalationPolicy,
+// OnCallSchedule, and Incident nodes plus exact-ID edges (ESCALATES_VIA,
+// ROUTES_TO_SCHEDULE, DEPENDS_ON_SERVICE, AFFECTS_SERVICE) and the
+// incident-corroborated TRIGGERED_BY_RULE and PAGES_SERVICE bridges.
+// Repository and Workload bridges (OWNED_BY_REPO, SUPPORTS_WORKLOAD) come
+// only from the same exact declared/applied/observed convergence the
+// routing evidence writer requires. Node rows carry sanitized structural
+// identifiers only — never on-call contact details or routing keys.
 package incident

@@ -182,13 +182,21 @@ const (
 	// additive and index-only: it changes no MERGE or MATCH identity.
 	graphSchemaNeo4jPreCloudSecurityFindingTypeIndexFingerprint    = "1655f8686a6021e885209f86427b01a11bb47ef0237898bd6b537337ed9b6d19"
 	graphSchemaNornicDBPreCloudSecurityFindingTypeIndexFingerprint = "121a8c73d9f15328d6661b24af2cbd687a8a5e996539fa27556b54c90d33f1f3"
+
+	// #12236: immediate pre-observability/PagerDuty topology tips (#12417
+	// tip). Adding the nine topology uid constraints is additive: older
+	// writers emit none of those labels and no existing MERGE or MATCH
+	// identity changes.
+	graphSchemaNeo4jPreObservabilityTopologyFingerprint    = "a86306fde0297badb1c77e941a31d03c995533859e936d44fade301f878481b3"
+	graphSchemaNornicDBPreObservabilityTopologyFingerprint = "b34364d56790ee84befacd26af7a99f51cf0899d00ce5a7e6af394d0e96330fa"
 )
 
 var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 	SchemaBackendNeo4j: {
-		// #12417: additive CloudSecurityFinding finding_type + cve_id indexes on
-		// top of #12231; preserves full additive chain.
-		graphSchemaNeo4jFingerprint:                                       {graphSchemaNeo4jPreCloudSecurityFindingTypeIndexFingerprint},
+		// #12236: additive observability/PagerDuty topology uid constraints on
+		// top of #12417; preserves full additive chain.
+		graphSchemaNeo4jFingerprint:                                       {graphSchemaNeo4jPreObservabilityTopologyFingerprint},
+		graphSchemaNeo4jPreObservabilityTopologyFingerprint:               {graphSchemaNeo4jPreCloudSecurityFindingTypeIndexFingerprint},
 		graphSchemaNeo4jPreCloudSecurityFindingTypeIndexFingerprint:       {graphSchemaNeo4jPreKubernetesTopologyFingerprint},
 		graphSchemaNeo4jPreKubernetesTopologyFingerprint:                  {graphSchemaNeo4jPreCloudSecurityFindingFingerprint},
 		graphSchemaNeo4jPreCloudSecurityFindingFingerprint:                {graphSchemaNeo4jPreToxicCombinationFingerprint},
@@ -228,9 +236,10 @@ var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 		},
 	},
 	SchemaBackendNornicDB: {
-		// #12417: additive CloudSecurityFinding finding_type + cve_id indexes on
-		// top of #12231; preserves full additive chain.
-		graphSchemaNornicDBFingerprint:                                       {graphSchemaNornicDBPreCloudSecurityFindingTypeIndexFingerprint},
+		// #12236: additive observability/PagerDuty topology uid constraints on
+		// top of #12417; preserves full additive chain.
+		graphSchemaNornicDBFingerprint:                                       {graphSchemaNornicDBPreObservabilityTopologyFingerprint},
+		graphSchemaNornicDBPreObservabilityTopologyFingerprint:               {graphSchemaNornicDBPreCloudSecurityFindingTypeIndexFingerprint},
 		graphSchemaNornicDBPreCloudSecurityFindingTypeIndexFingerprint:       {graphSchemaNornicDBPreKubernetesTopologyFingerprint},
 		graphSchemaNornicDBPreKubernetesTopologyFingerprint:                  {graphSchemaNornicDBPreCloudSecurityFindingFingerprint},
 		graphSchemaNornicDBPreCloudSecurityFindingFingerprint:                {graphSchemaNornicDBPreToxicCombinationFingerprint},

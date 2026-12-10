@@ -150,6 +150,18 @@ func (h IncidentRoutingMaterializationHandler) Handle(
 		writeDuration = time.Since(writeStart)
 	}
 
+	// #12236: materialize the PagerDuty topology (services, escalation
+	// policies, schedules, incidents, and their exact bridges) when the
+	// wired writer supports it. The batch is independent of the routing
+	// evidence rows above and idempotent under retry.
+	if topologyWriter, ok := h.Writer.(PagerDutyTopologyWriter); ok {
+		topologyQuarantined, err := projectPagerDutyTopology(ctx, topologyWriter, intent.ScopeID, intent.GenerationID, inputs, raw.Facts)
+		if err != nil {
+			return reducercontract.Result{}, err
+		}
+		quarantined = factdecode.DedupeQuarantined(quarantined, topologyQuarantined)
+	}
+
 	h.recordEvidenceCounter(ctx, rows, tally)
 	// Emit the visible per-fact dead-letter for every quarantined malformed fact
 	// (metric + structured log), and surface the count on the per-intent signal.

@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package obscoverage
+
+import (
+	"net/url"
+	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+)
+
+// addDatasourceEdge appends one QUERIES_DATASOURCE edge keyed on the exact
+// datasource UID inside the same source instance.
+func addDatasourceEdge(edges *[]map[string]any, sourceLabel, sourceUID, sourceInstanceID, datasourceUID string) {
+	datasourceUID = strings.TrimSpace(datasourceUID)
+	if datasourceUID == "" {
+		return
+	}
+	*edges = append(*edges, map[string]any{
+		"relationship_type": "QUERIES_DATASOURCE",
+		"source_label":      sourceLabel,
+		"target_label":      topologyLabelObservabilitySrc,
+		"source_uid":        sourceUID,
+		"target_key":        observabilityNodeUID(topologyLabelObservabilitySrc, sourceInstanceID, datasourceUID),
+		"resolution_method": "exact_datasource_uid",
+	})
+}
+
+// addWorkloadBridges appends the exact workload bridges for one source: the
+// KubernetesWorkload bridge only on the full (cluster, namespace, name) key,
+// and the canonical Workload bridge on the exact service name (the writer's
+// uniqueness guard fails closed when the name is not unique in the graph).
+func addWorkloadBridges(edges *[]map[string]any, relType, sourceLabel, sourceUID, cluster, namespace, service string) {
+	if service == "" {
+		return
+	}
+	if cluster != "" && namespace != "" {
+		*edges = append(*edges, map[string]any{
+			"relationship_type": relType,
+			"source_label":      sourceLabel,
+			"target_label":      "KubernetesWorkload",
+			"source_uid":        sourceUID,
+			"target_key":        service,
+			"cluster":           cluster,
+			"namespace":         namespace,
+			"resolution_method": topologyResolutionExactLabelSet,
+		})
+	}
+	*edges = append(*edges, map[string]any{
+		"relationship_type": relType,
+		"source_label":      sourceLabel,
+		"target_label":      "Workload",
+		"source_uid":        sourceUID,
+		"target_key":        service,
+		"resolution_method": "exact_workload_name_unique",
+	})
+}
+
+// addNamespaceBridge appends one namespace bridge on the full
+// (cluster, namespace) key only.
+func addNamespaceBridge(edges *[]map[string]any, relType, sourceLabel, sourceUID, cluster, namespace string) {
+	if cluster == "" || namespace == "" {
+		return
+	}
+	*edges = append(*edges, map[string]any{
+		"relationship_type": relType,
+		"source_label":      sourceLabel,
+		"target_label":      "KubernetesNamespace",
+		"source_uid":        sourceUID,
+		"target_key":        namespace,
+		"cluster":           cluster,
+		"namespace":         namespace,
+		"resolution_method": "exact_cluster_namespace",
+	})
+}
+
+// runbookRepositoryURL extracts the exact repository URL (scheme, host,
+// owner, repo) from a runbook_url annotation, or "" when the URL does not
+// parse to that shape. Only the repository root is kept; deeper path
+// segments name files inside the repository, not another repository.
+func runbookRepositoryURL(raw string) string {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
+		return ""
+	}
+	segments := strings.FieldsFunc(parsed.Path, func(r rune) bool { return r == '/' })
+	if len(segments) < 2 {
+		return ""
+	}
+	repo := strings.TrimSuffix(segments[1], ".git")
+	if repo == "" {
+		return ""
+	}
+	return parsed.Scheme + "://" + parsed.Host + "/" + segments[0] + "/" + repo
+}
+
+// extractTopologyRule handles one observed_rule fact: an AlertRule node for
+// alerting rules (recording rules are not alert rules), its datasource,
+// workload, namespace, and runbook-repository bridges.
+func extractTopologyRule(env facts.Envelope, acc *topologyNodeAccumulator, edges *[]map[string]any, tally *observabilityTopologyTally) error {
+	v, err := schemadecode.DecodeObservabilityObservedRule(env)
+	if err != nil {
+		return err
+	}
+	if strings.EqualFold(derefOr(v.RuleType), "recording") {
+		tally.skipped++
+		return nil
+	}
+	providerUID := topologyFirstNonBlank(derefOr(v.ProviderObjectUID), derefOr(v.AlertRuleUID))
+	name := topologyFirstNonBlank(derefOr(v.RuleName), derefOr(v.Title))
+	if providerUID == "" {
+		// The Mimir/Prometheus ruler shape: qualify the rule name with its
+		// namespace/file/group anchors, mirroring the assets projector, so
+		// same-named rules in one instance never share one node.
+		providerUID = strings.Join([]string{derefOr(v.Namespace), derefOr(v.File), topologyFirstNonBlank(derefOr(v.GroupName), derefOr(v.RuleGroup)), name}, "/")
+	}
+	if name == "" || strings.Trim(providerUID, "/") == "" {
+		tally.skipped++
+		return nil
+	}
+	uid := observabilityNodeUID(topologyLabelAlertRule, v.SourceInstanceID, providerUID)
+	cluster := topologyFirstNonBlank(v.Labels["cluster"], singleLabelValue(v.ReferencedLabels, "cluster"))
+	namespace := topologyFirstNonBlank(v.Labels["namespace"], singleLabelValue(v.ReferencedLabels, "namespace"))
+	service := topologyFirstNonBlank(v.Labels["service"], v.Labels["app"], derefOr(v.ServiceRef), singleLabelValue(v.ReferencedLabels, "service", "app", "service_name"))
+	runbook := v.Annotations["runbook_url"]
+	row := map[string]any{
+		"label": topologyLabelAlertRule, "uid": uid,
+		"name": name, "title": derefOr(v.Title),
+		"rule_group": topologyFirstNonBlank(derefOr(v.GroupName), derefOr(v.RuleGroup)),
+		"severity":   v.Labels["severity"], "state": derefOr(v.State),
+		"provider":           topologyFirstNonBlank(derefOr(v.Provider), derefOr(v.BackendKind), "grafana"),
+		"source_instance_id": strings.TrimSpace(v.SourceInstanceID), "provider_uid": providerUID,
+		"sanitized_url": derefOr(v.SanitizedURL), "runbook_url": runbook,
+		"cluster": cluster, "namespace": namespace, "service_name": service,
+		"source_fact_id": env.FactID,
+	}
+	if !acc.add(row, tally) {
+		return nil
+	}
+	for _, datasourceUID := range v.DatasourceUIDs {
+		addDatasourceEdge(edges, topologyLabelAlertRule, uid, v.SourceInstanceID, datasourceUID)
+	}
+	addWorkloadBridges(edges, "MONITORS_WORKLOAD", topologyLabelAlertRule, uid, cluster, namespace, service)
+	addNamespaceBridge(edges, "OBSERVES_NAMESPACE", topologyLabelAlertRule, uid, cluster, namespace)
+	if repoURL := runbookRepositoryURL(runbook); repoURL != "" {
+		*edges = append(*edges, map[string]any{
+			"relationship_type": "DOCUMENTED_IN",
+			"source_label":      topologyLabelAlertRule,
+			"target_label":      "Repository",
+			"source_uid":        uid,
+			"target_key":        repoURL,
+			"resolution_method": "exact_runbook_repository_url",
+		})
+	}
+	return nil
+}
+
+// extractTopologyLogSignal handles one observed_log_signal fact: a
+// LokiLogStream node plus LOGS_FOR bridges from its allowlisted stream
+// labels. Stream label values are structural identifiers only; no log body
+// exists on this fact kind.
+func extractTopologyLogSignal(env facts.Envelope, acc *topologyNodeAccumulator, edges *[]map[string]any, tally *observabilityTopologyTally) error {
+	v, err := schemadecode.DecodeObservabilityObservedLogSignal(env)
+	if err != nil {
+		return err
+	}
+	providerUID := strings.TrimSpace(v.ProviderObjectUID)
+	if providerUID == "" {
+		tally.skipped++
+		return nil
+	}
+	cluster := topologyFirstNonBlank(v.StreamLabels["cluster"], singleLabelValue(v.DiscoveredLabelValues, "cluster"))
+	namespace := topologyFirstNonBlank(v.StreamLabels["namespace"], singleLabelValue(v.DiscoveredLabelValues, "namespace"))
+	service := topologyFirstNonBlank(v.StreamLabels["service"], v.StreamLabels["service_name"], v.StreamLabels["app"], derefOr(v.AppName), singleLabelValue(v.DiscoveredLabelValues, "service", "app", "service_name"))
+	uid := observabilityNodeUID(topologyLabelLokiLogStream, v.SourceInstanceID, providerUID)
+	if !acc.add(map[string]any{
+		"label": topologyLabelLokiLogStream, "uid": uid,
+		"name":               topologyFirstNonBlank(service, providerUID),
+		"provider":           topologyFirstNonBlank(derefOr(v.Provider), "loki"),
+		"source_instance_id": strings.TrimSpace(v.SourceInstanceID), "provider_uid": providerUID,
+		"cluster": cluster, "namespace": namespace, "service_name": service, "app": v.StreamLabels["app"],
+		"source_fact_id": env.FactID,
+	}, tally) {
+		return nil
+	}
+	addWorkloadBridges(edges, "LOGS_FOR", topologyLabelLokiLogStream, uid, cluster, namespace, service)
+	return nil
+}
+
+// tempoServiceIdentity is the TempoService provider identity segment:
+// namespace-qualified service name inside one source instance. Cluster is a
+// property, not identity, because service-graph facts carry no cluster.
+func tempoServiceIdentity(namespace, service string) string {
+	return strings.TrimSpace(namespace) + "/" + strings.TrimSpace(service)
+}
+
+// tempoServiceNodeRow builds one TempoService node row.
+func tempoServiceNodeRow(env facts.Envelope, sourceInstanceID, namespace, service, cluster, environment string) (string, map[string]any) {
+	identity := tempoServiceIdentity(namespace, service)
+	uid := observabilityNodeUID(topologyLabelTempoService, sourceInstanceID, identity)
+	return uid, map[string]any{
+		"label": topologyLabelTempoService, "uid": uid,
+		"name": strings.TrimSpace(service), "service_name": strings.TrimSpace(service),
+		"provider":           "tempo",
+		"source_instance_id": strings.TrimSpace(sourceInstanceID), "provider_uid": identity,
+		"cluster": cluster, "namespace": strings.TrimSpace(namespace), "environment": environment,
+		"source_fact_id": env.FactID,
+	}
+}
+
+// extractTopologyTraceSignal handles one observed_trace_signal fact: a
+// TempoService node for the exact OTEL service.name, plus TRACES_WORKLOAD
+// bridges keyed on the k8s deployment/namespace/cluster resource tags.
+func extractTopologyTraceSignal(env facts.Envelope, acc *topologyNodeAccumulator, edges *[]map[string]any, tally *observabilityTopologyTally) error {
+	v, err := schemadecode.DecodeObservabilityObservedTraceSignal(env)
+	if err != nil {
+		return err
+	}
+	service := topologyFirstNonBlank(derefOr(v.ServiceName), v.ResourceTags["service.name"], singleLabelValue(v.DiscoveredTagValues, "service.name"))
+	if service == "" {
+		tally.skipped++
+		return nil
+	}
+	namespace := topologyFirstNonBlank(derefOr(v.K8sNamespaceName), derefOr(v.ServiceNamespace), v.ResourceTags["k8s.namespace.name"])
+	cluster := topologyFirstNonBlank(derefOr(v.K8sClusterName), v.ResourceTags["k8s.cluster.name"])
+	uid, row := tempoServiceNodeRow(env, v.SourceInstanceID, namespace, service, cluster, derefOr(v.DeploymentEnvironment))
+	if !acc.add(row, tally) {
+		return nil
+	}
+	workloadName := topologyFirstNonBlank(derefOr(v.K8sDeploymentName), v.ResourceTags["k8s.deployment.name"], service)
+	addWorkloadBridges(edges, "TRACES_WORKLOAD", topologyLabelTempoService, uid, cluster, namespace, workloadName)
+	return nil
+}
+
+// extractTopologyServiceGraph handles one service_graph_edge fact: both
+// endpoint TempoService nodes plus the OBSERVED_CALLS edge between them.
+// The fact is itself runtime evidence that both services were observed, so
+// endpoint nodes from it are observed truth, not fabrication.
+func extractTopologyServiceGraph(env facts.Envelope, acc *topologyNodeAccumulator, edges *[]map[string]any, tally *observabilityTopologyTally) error {
+	v, err := schemadecode.DecodeObservabilityServiceGraphEdge(env)
+	if err != nil {
+		return err
+	}
+	client := strings.TrimSpace(v.ClientService)
+	server := strings.TrimSpace(v.ServerService)
+	if client == "" || server == "" {
+		tally.skipped++
+		return nil
+	}
+	clientUID, clientRow := tempoServiceNodeRow(env, v.SourceInstanceID, derefOr(v.ClientNamespace), client, "", "")
+	serverUID, serverRow := tempoServiceNodeRow(env, v.SourceInstanceID, derefOr(v.ServerNamespace), server, "", "")
+	clientOK := acc.add(clientRow, tally)
+	serverOK := acc.add(serverRow, tally)
+	if !clientOK || !serverOK {
+		return nil
+	}
+	*edges = append(*edges, map[string]any{
+		"relationship_type": "OBSERVED_CALLS",
+		"source_label":      topologyLabelTempoService,
+		"target_label":      topologyLabelTempoService,
+		"source_uid":        clientUID,
+		"target_key":        serverUID,
+		"resolution_method": "exact_service_graph_endpoints",
+	})
+	return nil
+}

@@ -160,12 +160,15 @@ func (h ObservabilityCoverageMaterializationHandler) Handle(
 	}
 
 	loadStart := time.Now()
+	// The repository kind rides along only so the #12236 topology path can
+	// detect a git delta generation before deciding whether stale
+	// retraction is safe; the COVERS classifier ignores it.
 	envelopes, err := factload.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
 		intent.GenerationID,
-		observabilityCoverageCorrelationFactKinds(),
+		append(observabilityCoverageCorrelationFactKinds(), factload.FactKindRepository),
 	)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load facts for observability coverage materialization: %w", err)
@@ -241,6 +244,33 @@ func (h ObservabilityCoverageMaterializationHandler) Handle(
 			return reducercontract.Result{}, fmt.Errorf("write canonical observability coverage edges: %w", err)
 		}
 		writeDuration = time.Since(writeStart)
+	}
+
+	// #12236: when the wired edge writer also implements the topology
+	// writer (the production ObservabilityCoverageEdgeWriter does), project
+	// the same generation's observability topology here too. The batch is
+	// idempotent and identical to the correlation handler's, so the two
+	// paths converge; scopes whose claim gate never opens this domain are
+	// covered by the correlation path alone.
+	if topologyWriter, ok := h.EdgeWriter.(ObservabilityTopologyWriter); ok {
+		_, _, topologyQuarantined, err := projectObservabilityTopology(ctx, topologyWriter, intent.ScopeID, intent.GenerationID, envelopes)
+		if err != nil {
+			return reducercontract.Result{}, err
+		}
+		// The COVERS extractor already recorded its quarantines above;
+		// record only the topology-only ones so one malformed fact counts
+		// once.
+		recorded := make(map[string]struct{}, len(quarantined))
+		for _, q := range quarantined {
+			recorded[q.FactID] = struct{}{}
+		}
+		var fresh []factdecode.QuarantinedFact
+		for _, q := range topologyQuarantined {
+			if _, seen := recorded[q.FactID]; !seen {
+				fresh = append(fresh, q)
+			}
+		}
+		inputInvalidCount += factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainObservabilityCoverageMaterialization, intent.ScopeID, intent.GenerationID, fresh)
 	}
 
 	h.recordEdgeCounter(ctx, rows)

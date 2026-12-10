@@ -166,6 +166,8 @@ var schemaConstraints = []string{
 // uidConstraintLabels lists entity labels that receive a uid uniqueness
 // constraint. The set is maintained here as part of the Go-owned graph schema.
 var uidConstraintLabels = []string{
+	// AlertRule backs the uid MERGE for Grafana/Mimir alert rules (#12236).
+	"AlertRule",
 	"AnalyticsModel",
 	"Annotation",
 	"ArgoCDApplication",
@@ -207,6 +209,9 @@ var uidConstraintLabels = []string{
 	"DataOwner",
 	"DataQualityCheck",
 	"Enum",
+	// EscalationPolicy backs the uid MERGE for live PagerDuty escalation
+	// policies (#12236 observability/PagerDuty topology).
+	"EscalationPolicy",
 	"ExternalPrincipal",
 	"File",
 	"FluxBucket",
@@ -218,6 +223,8 @@ var uidConstraintLabels = []string{
 	"Function",
 	"GitlabJob",
 	"GitlabPipeline",
+	// GrafanaDashboard backs the uid MERGE for live Grafana dashboards (#12236).
+	"GrafanaDashboard",
 	"HelmChart",
 	"HelmValues",
 	"HelmValueDefinition",
@@ -226,6 +233,8 @@ var uidConstraintLabels = []string{
 	// permission scope nodes (#12305).
 	"IAMWildcardScope",
 	"ImplBlock",
+	// Incident backs the uid MERGE for provider incident records (#12236).
+	"Incident",
 	"IncidentRoutingEvidence",
 	"Interface",
 	"K8sResource",
@@ -248,9 +257,18 @@ var uidConstraintLabels = []string{
 	"KubernetesService",
 	"KubernetesWorkload",
 	"KustomizeOverlay",
+	// LokiLogStream backs the uid MERGE for live Loki log streams (#12236).
+	"LokiLogStream",
 	"Macro",
 	"Module",
+	// ObservabilitySource backs the uid MERGE for Grafana datasources and
+	// other observability source instances (#12236).
+	"ObservabilitySource",
+	// OnCallSchedule backs the uid MERGE for PagerDuty schedules (#12236).
+	"OnCallSchedule",
 	"PagerDutyDeclaration",
+	// PagerDutyService backs the uid MERGE for live PagerDuty services (#12236).
+	"PagerDutyService",
 	"Package",
 	"PackageArtifact",
 	"PackageDependency",
@@ -314,6 +332,8 @@ var uidConstraintLabels = []string{
 	// line_number of 1, so uid — already a collision-resistant sha256 over
 	// kind/scope/lineage/address — is state resources' only meaningful
 	// identity key).
+	// TempoService backs the uid MERGE for traced runtime services (#12236).
+	"TempoService",
 	"TerraformBlock",
 	"TerraformStateResource",
 	"TerraformVariable",

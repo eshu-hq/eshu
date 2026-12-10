@@ -123,13 +123,22 @@ type ObservabilityAssetsProjector interface {
 // ObservabilityCoverageCorrelationHandler correlates which monitored
 // CloudResource nodes or observability metadata sources have coverage evidence
 // versus which are uncovered, emitting durable provenance-only reducer facts. It
-// writes no graph edges; the separate materialization domain projects exact AWS
-// COVERS edges after canonical node readiness.
+// writes no COVERS graph edges; the separate materialization domain projects
+// exact AWS COVERS edges after canonical node readiness. When TopologyWriter
+// is wired it additionally materializes the #12236 observability topology
+// (GrafanaDashboard, AlertRule, LokiLogStream, TempoService, and
+// ObservabilitySource nodes plus their exact cross-domain bridges), which
+// rides this handler because its intent triggers on observability.* facts
+// and is not gated on the AWS canonical-nodes phase.
 type ObservabilityCoverageCorrelationHandler struct {
 	FactLoader      factload.FactLoader
 	Writer          ObservabilityCoverageCorrelationWriter
 	AssetsProjector ObservabilityAssetsProjector
-	Instruments     *telemetry.Instruments
+	// TopologyWriter, when non-nil, materializes the #12236 Neo4j
+	// observability topology for the generation. Nil keeps the handler
+	// graph-free, matching pre-#12236 wiring.
+	TopologyWriter ObservabilityTopologyWriter
+	Instruments    *telemetry.Instruments
 }
 
 // Handle executes one observability coverage correlation reducer intent. It
@@ -181,6 +190,13 @@ func (h ObservabilityCoverageCorrelationHandler) Handle(ctx context.Context, int
 		// already decoded, so one malformed fact can arrive twice; count
 		// it once.
 		quarantined = factdecode.DedupeQuarantined(quarantined, assetResult.Quarantined)
+	}
+	if h.TopologyWriter != nil {
+		_, _, topologyQuarantined, err := projectObservabilityTopology(ctx, h.TopologyWriter, intent.ScopeID, intent.GenerationID, envelopes)
+		if err != nil {
+			return reducercontract.Result{}, err
+		}
+		quarantined = factdecode.DedupeQuarantined(quarantined, topologyQuarantined)
 	}
 	// Per-fact isolation: a malformed aws_resource/aws_relationship fact (a
 	// missing required identity field) is quarantined as a visible input_invalid
