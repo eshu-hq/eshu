@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
 	"github.com/eshu-hq/eshu/go/internal/query/openapi"
+	queryownership "github.com/eshu-hq/eshu/go/internal/query/ownership"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
 	querysecurity "github.com/eshu-hq/eshu/go/internal/query/security"
@@ -110,6 +111,7 @@ type APIRouter struct {
 	Dependencies                   *DependenciesHandler
 	ManifestDependencies           *manifest.Handler
 	CodeownersOwnership            *CodeownersOwnershipHandler
+	Ownership                      *queryownership.Handler
 	RuntimeDeclarations            *runtimedeclaration.Handler
 	DeployConfig                   *deployconfig.Handler
 	CICD                           *CICDHandler
@@ -320,6 +322,11 @@ func (a *APIRouter) Mount(mux *http.ServeMux) {
 	// Codeowners ownership
 	if a.CodeownersOwnership != nil {
 		a.CodeownersOwnership.Mount(mux)
+	}
+
+	// Batch resource ownership resolution (#12463)
+	if a.Ownership != nil {
+		a.Ownership.Mount(mux)
 	}
 
 	// Declared runtime versions (#8817)

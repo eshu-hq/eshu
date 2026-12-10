@@ -24,6 +24,7 @@ import (
 	entityresolutiontools "github.com/eshu-hq/eshu/go/internal/mcp/entity/resolution"
 	iacmanagementtools "github.com/eshu-hq/eshu/go/internal/mcp/iac/management"
 	observabilityassettools "github.com/eshu-hq/eshu/go/internal/mcp/observability/assets"
+	ownershiptools "github.com/eshu-hq/eshu/go/internal/mcp/ownership"
 	resultshape "github.com/eshu-hq/eshu/go/internal/mcp/result/shape"
 	securitytools "github.com/eshu-hq/eshu/go/internal/mcp/security"
 )
@@ -387,6 +388,9 @@ func selectRoute(toolName string, args map[string]any) (*routecontract.Request, 
 			return r, nil
 		}
 		if r, ok := observabilityAndIncidentFleetRoute(toolName, args); ok {
+			return r, nil
+		}
+		if r, ok := adaptChildRoute(ownershiptools.Route(toolName, routecontract.Arguments(args))); ok {
 			return r, nil
 		}
 		// Impact-analysis request selection lives in internal/mcp/impact and

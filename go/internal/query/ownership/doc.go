@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+// Package ownership serves POST /api/v0/ownership/resolve, the bounded batch
+// resource-to-repository-and-CODEOWNERS resolution endpoint (issue #12463).
+//
+// Callers submit 1..100 resource selectors (ARNs, CloudResource or
+// OciRegistryRepository UIDs, resource IDs, names, or repository selectors)
+// and receive deterministic per-item results in input order. Exact ownership
+// provenance (Terraform state match, Terraform state backend, owning_repo_id,
+// BUILT_FROM, exact service-catalog correlation, direct repository selector)
+// strictly outranks derived ownership (DERIVED_OWNED_BY and derived
+// service-catalog correlation). Ties at the winning tier fail closed as
+// ambiguous with sorted, bounded candidates (at most 10) and never fall
+// through to lower tiers.
+//
+// Scoped personal-token grants are enforced fail-closed before ambiguity
+// detection and before CODEOWNERS or service-catalog hydration. Empty grants
+// return immediately with zero backend reads (TruthBasisNoBackendRead), and
+// resources that only link to ungranted repositories omit resource and
+// repository metadata to prevent cross-tenant existence oracles.
+package ownership

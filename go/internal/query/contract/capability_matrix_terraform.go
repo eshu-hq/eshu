@@ -153,6 +153,7 @@ var canonicalCapabilityOrder = []string{
 	"cloud_inventory.readback.list",
 	"cloud_runtime_drift.readback.list",
 	"codeowners.ownership.list",
+	"ownership.resource.resolve",
 	"collector_extraction_readiness.list",
 	"collector_extraction_readiness.family",
 	"component_extensions.inventory",

@@ -24,6 +24,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
 	"github.com/eshu-hq/eshu/go/internal/query/observability/coverage"
+	queryownership "github.com/eshu-hq/eshu/go/internal/query/ownership"
 	"github.com/eshu-hq/eshu/go/internal/query/package/registry"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/query/search/unscoped"
@@ -351,6 +352,13 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 		Instruments: instruments,
 	}
 	router.CodeownersOwnership = &CodeownersOwnershipHandler{
+		Neo4j:        graphReader,
+		Content:      contentReader,
+		Correlations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(reader),
+		Profile:      profile,
+		Instruments:  instruments,
+	}
+	router.Ownership = &queryownership.Handler{
 		Neo4j:        graphReader,
 		Content:      contentReader,
 		Correlations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(reader),

@@ -224,6 +224,7 @@ coverage:
   # DECLARES_CODEOWNER correlation the read_surface row above proves, mirroring
   # the dependencies.list -> rc-9 precedent immediately below.
   - {surface: "capability:codeowners.ownership.list", scenario: correlation, scenario_type: baseline, ref: "rc-157", proof_gate: golden-corpus-gate-neo4j}
+  - {surface: "capability:ownership.resource.resolve", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/ownership/resolve_test.go", proof_gate: go-test-race}
   - {surface: "capability:runtime_declaration.version.list", scenario: api_mcp_golden, scenario_type: baseline, ref: "POST /api/v0/runtime-declarations/query", proof_gate: golden-corpus-gate-neo4j}
   - {surface: "capability:dependencies.list", scenario: correlation, scenario_type: baseline, ref: "rc-9", proof_gate: golden-corpus-gate-neo4j}
   - {surface: "capability:manifest.dependencies.list", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/manifest/handler_test.go", proof_gate: go-test-race}

@@ -1377,8 +1377,8 @@ internal/mcp/server.go:401:6: unreachable func: WithToolSurface
 internal/mcp/server.go:442:18: unreachable func: Server.ToolSurfaceSummary
 internal/mcp/transport_auth.go:29:6: unreachable func: WithTransportAuth
 internal/mcp/transport_auth.go:45:6: unreachable func: WithRouterRanker
-internal/mcp/types.go:345:6: unreachable func: codeRelationshipStoryTool
-internal/mcp/types.go:351:6: unreachable func: analyzeCodeRelationshipsSchema
+internal/mcp/types.go:353:6: unreachable func: codeRelationshipStoryTool
+internal/mcp/types.go:359:6: unreachable func: analyzeCodeRelationshipsSchema
 internal/oci/registry/ghcr.go:32:6: unreachable func: GHCRRepositoryIdentity
 internal/oidcbearer/types.go:65:29: unreachable func: ProviderSourceFunc.ActiveBearerProviders
 internal/oidclogin/refresher.go:131:6: unreachable func: WithRefreshNow
@@ -1739,7 +1739,7 @@ internal/query/freshness_alias.go:111:6: unreachable func: ValidFreshnessCause
 internal/query/freshness_alias.go:119:6: unreachable func: FreshnessCauseNextCheck
 internal/query/g2_wave1_terminate.go:38:6: unreachable func: g2Wave1MethodAllowed
 internal/query/governance_audit_admission.go:66:42: unreachable func: ObservedGovernanceAuditAppender.Append
-internal/query/handler.go:477:6: unreachable func: OpenAPISpec
+internal/query/handler.go:484:6: unreachable func: OpenAPISpec
 internal/query/iac/capabilities.go:102:6: unreachable func: ManagementExplainSupport
 internal/query/iac/capabilities.go:108:6: unreachable func: TerraformImportSupport
 internal/query/iac/capabilities.go:114:6: unreachable func: AWSRuntimeDriftFindingsSupport

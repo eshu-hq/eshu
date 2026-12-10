@@ -31,6 +31,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
+	queryownership "github.com/eshu-hq/eshu/go/internal/query/ownership"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/query/semanticsearch"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
@@ -291,6 +292,13 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 			Instruments: instruments,
 		},
 		CodeownersOwnership: &query.CodeownersOwnershipHandler{
+			Neo4j:        neo4jReader,
+			Content:      contentReader,
+			Correlations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(reader),
+			Profile:      queryProfile,
+			Instruments:  instruments,
+		},
+		Ownership: &queryownership.Handler{
 			Neo4j:        neo4jReader,
 			Content:      contentReader,
 			Correlations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(reader),

@@ -101,6 +101,7 @@ reorders; the drift test pins only coverage, not the mapping.
 | OIDCLogin | 2 | mutation | Never satellite | Login-state/session stores; via OIDCLoginAdmission |
 | ObservabilityAssets | 3 | read | Native anytime | Reader ports only (`observability_assets_current` + optional graph binder) |
 | ObservabilityCoverage | 1 | read | Native anytime | Reader ports only |
+| Ownership | 1 | read | Native anytime | Reader ports only |
 | PackageRegistry | 7 | read | Native next in order | Count/inventory parity follows base list route |
 | Playbooks | 2 | read | Native anytime | Reader ports only |
 | Profile | 1 | read | Native anytime | Reader ports only |

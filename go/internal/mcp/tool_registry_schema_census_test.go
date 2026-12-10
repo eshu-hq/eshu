@@ -298,4 +298,5 @@ var censusToolSchemaSnapshot = []censusToolSchema{
 	{Name: "list_pagerduty_services", Properties: []string{"cursor", "escalation_policy_id", "limit", "q", "scope_id", "service_id", "service_type", "team_id"}, Required: []string{}},
 	{Name: "list_escalation_policies", Properties: []string{"cursor", "limit", "q", "scope_id", "service_id", "team_id"}, Required: []string{}},
 	{Name: "get_oncall_schedule", Properties: []string{"cursor", "escalation_policy_id", "limit", "q", "schedule_id", "scope_id", "service_id", "team_id"}, Required: []string{}},
+	{Name: "resolve_resource_owners", Properties: []string{"resources"}, Required: []string{"resources"}},
 }

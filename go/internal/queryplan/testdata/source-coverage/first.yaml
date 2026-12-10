@@ -224,6 +224,13 @@ source_coverage:
   - file: codeowners/ownership_bulk_selectors.go
     calls:
       - {symbol: "loadBulkRepositorySelectorsFromGraph", count: 1, non_hot: {class: keyed_support, source_sha256: 0d3ef145b10e4f3a9ea4b979dd46a735ff7e721675d70c941209d90ed70fcd4c, key_bound: bounded_key_batch, max_keys: 100, max_results: 1000}}
+  - file: ownership/handler.go
+    calls:
+      - {symbol: "(*Handler).executeBatch", count: 2, non_hot: {class: keyed_support, source_sha256: 608366852450b331992c651a5d9014db03dfa4126f8b0ddd236b22a45209ca8c, key_bound: bounded_key_batch, max_keys: 100, max_results: 5000}}
+  - file: ownership/hydrate.go
+    calls:
+      - {symbol: "(*Handler).hydrateCodeowners", count: 1, non_hot: {class: keyed_support, source_sha256: 310a5ad85262c004278ca5bbc320c45d65bb956845f172e5b318e3fd3c69c2ad, key_bound: bounded_key_batch, max_keys: 100, max_results: 10001}}
+      - {symbol: "(*Handler).loadRepositorySelectors", count: 1, non_hot: {class: keyed_support, source_sha256: 69241e1fe7ca389fc7c11fc002c33e2a749f04d3a6cb22969c542f1ed1e26a6d, key_bound: bounded_key_batch, max_keys: 100, max_results: 1000}}
   - file: codeowners/ownership_rows.go
     calls:
       - {symbol: "loadCodeownersOwnershipRows", count: 1, source_sha256: 7824122719e6c884c270501670338bed3109bb97e9cb7be7c25422bc3adf086b, entry_ids: [QP-CODEOWNERS-OWNERSHIP-LIST, QP-CODEOWNERS-OWNERSHIP-CURSOR-ORDER, QP-CODEOWNERS-OWNERSHIP-CURSOR-PATTERN, QP-CODEOWNERS-OWNERSHIP-CURSOR-REF]}
