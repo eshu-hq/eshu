@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 516,
-    "covered": 502,
+    "total": 519,
+    "covered": 505,
     "uncovered": 1,
     "unresolved": 0,
     "exempt": 13,
@@ -23,8 +23,8 @@
     },
     {
       "registry": "capability_matrix",
-      "total": 182,
-      "covered": 182,
+      "total": 185,
+      "covered": 185,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -125,8 +125,8 @@
   "scenario_type_summaries": [
     {
       "scenario_type": "baseline",
-      "total": 263,
-      "covered": 260,
+      "total": 266,
+      "covered": 263,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 3,
@@ -1867,6 +1867,16 @@
     },
     {
       "registry": "capability_matrix",
+      "key": "capability:security.edge.cloudflare",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "security.edge.cloudflare",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"security.edge.cloudflare\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
       "key": "capability:security.findings.list",
       "scenario_type": "baseline",
       "status": "covered",
@@ -1897,6 +1907,16 @@
     },
     {
       "registry": "capability_matrix",
+      "key": "capability:security.network.security_groups",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "security.network.security_groups",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"security.network.security_groups\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
       "key": "capability:security.posture.summary",
       "scenario_type": "baseline",
       "status": "covered",
@@ -1904,6 +1924,16 @@
       "ref": "security.posture.summary",
       "proof_gate": "capability-inventory",
       "detail": "capability \"security.posture.summary\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:security.remediation.resources",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "security.remediation.resources",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"security.remediation.resources\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",
