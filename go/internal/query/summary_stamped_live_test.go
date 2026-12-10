@@ -331,6 +331,45 @@ VALUES ('u-post-marker', 'order:u-post-marker', $1::jsonb, now())`, string(postM
 	}
 
 	assertLosingRetryCannotMoveStamps(t, ctx, db)
+
+	// Producer parity on awkward input: the Go stamp writer trims the
+	// scope and generation keys (strings.TrimSpace, matching the #12427
+	// scope stamp), so the backfill SQL must write the same trimmed
+	// stamps for the same winning fact. Seed a scope and generation
+	// whose stored ids are whitespace-padded (the foreign keys still
+	// resolve), let the backfill stamp the row, and require the stamps
+	// to come back trimmed, exactly as StampOwnerLiveness writes them.
+	const paddedScope, paddedGen = " aws:cloud:padded-scope ", "\tgen-padded "
+	seedScope(paddedScope, "aws_cloud", "aws:padded", paddedGen, map[string]string{paddedGen: "active"})
+	insertFact("f-padded-scope", paddedScope, paddedGen, "aws_resource", false,
+		map[string]any{"resource_type": "aws_lambda_function", "arn": "arn:aws:s3:::u-padded-scope"})
+	paddedRow, _ := json.Marshal(map[string]any{
+		"uid": "u-padded-scope", "resource_type": "aws_lambda_function", "collector_kind": "aws",
+		"region": "us-east-1", "account_id": "111122223333",
+		"arn": "arn:aws:s3:::u-padded-scope", "source_fact_id": "f-padded-scope",
+		"management_origin": "observed",
+	})
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO graph_node_owner (uid, source_order_key, winning_row, updated_at)
+VALUES ('u-padded-scope', 'order:u-padded-scope', $1::jsonb, now())`, string(paddedRow)); err != nil {
+		t.Fatalf("insert padded-scope owner: %v", err)
+	}
+	paddedRepair, err := backfiller.Run(ctx)
+	if err != nil {
+		t.Fatalf("padded-scope stamp repair: %v", err)
+	}
+	if paddedRepair.RowsStamped != 1 {
+		t.Fatalf("padded-scope repair stamped %d rows, want 1", paddedRepair.RowsStamped)
+	}
+	var paddedScopeStamp, paddedGenStamp string
+	if err := db.QueryRowContext(ctx, `
+SELECT winning_row->>'scope_id', winning_row->>'generation_id'
+FROM graph_node_owner WHERE uid = 'u-padded-scope'`).Scan(&paddedScopeStamp, &paddedGenStamp); err != nil {
+		t.Fatalf("read padded-scope stamps: %v", err)
+	}
+	if paddedScopeStamp != "aws:cloud:padded-scope" || paddedGenStamp != "gen-padded" {
+		t.Fatalf("padded-scope stamps = %q/%q, want trimmed aws:cloud:padded-scope/gen-padded to match the Go stamp writer", paddedScopeStamp, paddedGenStamp)
+	}
 }
 
 // assertLosingRetryCannotMoveStamps proves the stamps persist atomically

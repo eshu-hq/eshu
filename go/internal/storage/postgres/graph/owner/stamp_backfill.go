@@ -60,15 +60,19 @@ LIMIT $2`
 // from the winning fact itself (fact_records primary-key join on the row's
 // own source_fact_id, evaluated against the row version being updated, so a
 // concurrent reducer upsert can never leave stamps describing a different
-// contributor). Rows already carrying a generation stamp (written by a
-// current row builder) are skipped, which makes every page idempotent. A row
-// whose winning fact no longer exists keeps no stamps and stays uncounted by
-// the stamped summary join, matching the pre-#12438 fact join.
+// contributor). The scope and generation values are trimmed with the same
+// ASCII whitespace set the Go stamp writer trims (strings.TrimSpace in
+// payloadcore.StampOwnerLiveness, matching the #12427 scope stamp), so both
+// stamp producers write identical stamps for the same winning fact. Rows
+// already carrying a generation stamp (written by a current row builder)
+// are skipped, which makes every page idempotent. A row whose winning fact
+// no longer exists keeps no stamps and stays uncounted by the stamped
+// summary join, matching the pre-#12438 fact join.
 const cloudResourceStampUpdateSQL = `
 UPDATE graph_node_owner AS owner
 SET winning_row = owner.winning_row || jsonb_build_object(
-        'scope_id', fact.scope_id,
-        'generation_id', fact.generation_id,
+        'scope_id', btrim(fact.scope_id, E' \t\n\v\f\r'),
+        'generation_id', btrim(fact.generation_id, E' \t\n\v\f\r'),
         'source_is_tombstone', fact.is_tombstone,
         'source_payload_appsync_key',
             COALESCE(fact.payload->>'resource_type' = 'aws_appsync_api_key'

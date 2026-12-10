@@ -16,27 +16,31 @@ import (
 	ownerstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/graph/owner"
 )
 
-// TestCloudResourceSummaryStampedScaleLive is the #12438 accuracy and
-// plan guard at production owner cardinality: on a disposable Postgres
-// seeded with 44,000 CloudResource owner rows across four account scopes
-// (33,000 live in the active generation and 11,000 in a superseded one,
-// distributed across every scope, matching the live fleet's 43,936 owner
-// rows and 33,908 live rows) plus filler scopes and generations so the
-// scope-side joins plan as probes instead of per-row sequential scans,
-// the exact stamped summary builder SQL and the exact legacy fact-join
-// builder SQL run the same non-origin shapes (account_id, provider,
-// resource_type) after the production stamp backfill stamps every row.
-// The test requires identical groups and totals, records warm medians
-// from alternating A/B repeats as a same-machine before/after, and
-// requires the stamped plan to touch no fact_records heap and no
-// sequential scan of the scope tables. It is NOT scaled-perf proof
-// against the 300 ms production bar: the disposable fact heap holds only
-// the 44,000 winning facts, while the production legacy cost is per-row
+// TestCloudResourceSummaryStampedScaleLive is the #12438 scaled-perf
+// and accuracy guard at production owner cardinality: on a disposable
+// Postgres seeded with 44,000 CloudResource owner rows across four
+// account scopes (33,000 live in the active generation and 11,000 in a
+// superseded one, distributed across every scope, matching the live
+// fleet's 43,936 owner rows and 33,908 live rows) plus filler scopes
+// and generations so the scope-side joins plan as probes instead of
+// per-row sequential scans, the exact stamped summary builder SQL and
+// the exact legacy fact-join builder SQL run the same non-origin
+// shapes (account_id, provider, resource_type) after the production
+// stamp backfill stamps every row. The test requires identical groups
+// and totals, requires the stamped plan to touch no fact_records heap
+// and no sequential scan of the scope tables, and asserts the stamped
+// warm median stays inside the 300 ms budget the summary must meet:
+// because the stamped path never reads fact_records, its cost scales
+// with owner rows only, so the budget is meaningful at this
+// cardinality. The same-machine legacy medians are recorded for
+// context but not asserted: the disposable fact heap holds only the
+// 44,000 winning facts, while the production legacy cost is per-row
 // heap probes into a fact_records relation roughly 940x the owner
-// table's size, so the local before/after ordering inverts production.
-// Absolute production latency is measured post-deploy in the #12415
-// validation (check 6); this test pins accuracy, query shape, and the
-// owner-side plan at production owner cardinality.
+// table's size, so the local before/after ordering inverts
+// production. Absolute production latency on production hardware,
+// cache, and load is still measured post-deploy in the #12415
+// validation (check 6); this test pins accuracy, query shape, plan,
+// and the 300 ms owner-side budget at production owner cardinality.
 func TestCloudResourceSummaryStampedScaleLive(t *testing.T) {
 	db, ctx := openCloudResourceDisposableQueryLiveDB(t)
 
@@ -229,12 +233,14 @@ WHERE f.generation_id = sc.active_generation_id`).Scan(&wantLive); err != nil {
 		legacyMedian, stampedMedian := median(legacySamples), median(stampedSamples)
 		t.Logf("scale group_by=%s owners=%d live=%d legacy_median_ms=%d stamped_median_ms=%d",
 			groupBy, ownerRows, wantLive, legacyMedian.Milliseconds(), stampedMedian.Milliseconds())
-		// Pathological-plan guard only: the stamped summary must stay
-		// inside a generous same-machine budget at production
-		// cardinality. The 300 ms production bar is measured post-deploy
-		// in the #12415 validation on production hardware.
-		if stampedMedian > 5*time.Second {
-			t.Fatalf("%s: stamped median %s exceeds the 5s pathological-plan guard at %d owners", groupBy, stampedMedian, ownerRows)
+		// Scaled budget assertion: the stamped warm median must stay
+		// inside the 300 ms budget at production owner cardinality.
+		// The stamped path reads only the owner table and the scope
+		// probes, so this budget scales with owner rows; absolute
+		// production latency is still re-measured post-deploy in the
+		// #12415 validation (check 6) on production hardware.
+		if stampedMedian > 300*time.Millisecond {
+			t.Fatalf("%s: stamped median %s exceeds the 300 ms budget at %d owners (legacy median %s on the disposable fact heap)", groupBy, stampedMedian, ownerRows, legacyMedian)
 		}
 	}
 }

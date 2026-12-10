@@ -49,6 +49,12 @@ func TestCloudResourceStampBackfillerPagesStampsAndMarks(t *testing.T) {
 	for _, want := range []string{
 		"fact.fact_id = owner.winning_row->>'source_fact_id'",
 		"owner.winning_row->>'generation_id' IS NULL",
+		// The Go stamp writer (payloadcore.StampOwnerLiveness) trims the
+		// scope and generation keys, so the backfill SQL must trim the
+		// same way or the two producers write different stamps for the
+		// same winning fact.
+		"btrim(fact.scope_id",
+		"btrim(fact.generation_id",
 		"'source_is_tombstone', fact.is_tombstone",
 		"'source_payload_appsync_key'",
 	} {
