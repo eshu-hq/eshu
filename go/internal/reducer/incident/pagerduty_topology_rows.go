@@ -39,19 +39,26 @@ type pagerdutyTopologyTally struct {
 	skipped   int
 }
 
-// pagerdutyNodeUID derives the stable graph uid for one PagerDuty topology
-// node from its label and exact provider ID. Provider IDs are globally
-// unique inside one PagerDuty account, so the same service converges on one
-// node across scopes and generations.
+// pagerdutyConflictExemptKeys mirrors the obscoverage exemptions:
+// per-fact provenance and volatile state never make two rows for one uid
+// conflict. Bridge ambiguity on edge-only keys is decided per-edge at
+// finalize, not by dropping the node.
+var pagerdutyConflictExemptKeys = map[string]struct{}{
+	"source_fact_id": {},
+	"status":         {},
+	"severity":       {},
+	"state":          {},
+}
+
 // pagerdutyRowsConflict reports whether two rows for one uid contradict
-// each other on any shared property, mirroring the obscoverage accumulator
-// rule: source_fact_id is per-fact provenance, not identity, and an empty
-// string value is absence, never a conflicting claim. Two facts naming the
-// same provider object with contradictory bridge-relevant properties prove
-// neither identity, so the node and its edges fail closed.
+// each other on any shared identity property, mirroring the obscoverage
+// accumulator rule (see pagerdutyConflictExemptKeys). An empty string
+// value is absence, never a conflicting claim. Two facts naming the same
+// provider object with contradictory identity properties prove neither
+// identity, so the node and its edges fail closed.
 func pagerdutyRowsConflict(a, b map[string]any) bool {
 	for key, av := range a {
-		if key == "source_fact_id" {
+		if _, exempt := pagerdutyConflictExemptKeys[key]; exempt {
 			continue
 		}
 		bv, present := b[key]
@@ -73,6 +80,10 @@ func pagerdutyRowsConflict(a, b map[string]any) bool {
 	return false
 }
 
+// pagerdutyNodeUID derives the stable graph uid for one PagerDuty topology
+// node from its label and exact provider ID. Provider IDs are globally
+// unique inside one PagerDuty account, so the same service converges on one
+// node across scopes and generations.
 func pagerdutyNodeUID(label, providerID string) string {
 	sum := sha256.Sum256([]byte(label + "|pagerduty|" + strings.TrimSpace(providerID)))
 	return hex.EncodeToString(sum[:])
@@ -112,6 +123,13 @@ func ExtractPagerDutyTopologyRows(
 				conflict[uid] = struct{}{}
 				tally.ambiguous++
 				return false
+			}
+			// Merge: fill empty stored values from the duplicate so
+			// later rows compare against the union of claims.
+			for key, value := range row {
+				if current, present := existing[key]; !present || current == "" {
+					existing[key] = value
+				}
 			}
 			return true
 		}
@@ -164,12 +182,22 @@ func ExtractPagerDutyTopologyRows(
 	}
 	sort.Slice(nodes, func(i, j int) bool { return nodes[i]["uid"].(string) < nodes[j]["uid"].(string) })
 
+	ambiguous := ambiguousPagerDutyEdgeGroups(candidateEdges, byUID, &tally)
+	ambiguousPages := ambiguousPagerDutyDerivedPages(candidateEdges, byUID)
 	edges := make([]map[string]any, 0, len(candidateEdges))
 	seen := map[string]struct{}{}
 	for _, edge := range candidateEdges {
 		if sourceUID, _ := edge["source_uid"].(string); sourceUID != "" {
 			if _, ok := byUID[sourceUID]; !ok {
 				tally.skipped++
+				continue
+			}
+		}
+		if _, bad := ambiguous[pagerdutyEdgeGroupKey(edge)]; bad {
+			continue
+		}
+		if edge["relationship_type"] == "PAGES_SERVICE" {
+			if _, bad := ambiguousPages[pagerdutyPageKey(edge)]; bad {
 				continue
 			}
 		}
@@ -191,10 +219,145 @@ func ExtractPagerDutyTopologyRows(
 		}
 		seen[key] = struct{}{}
 		edges = append(edges, edge)
+	}
+	for _, edge := range edges {
 		tally.edges[edge["relationship_type"].(string)]++
 	}
 	sort.Slice(edges, func(i, j int) bool { return pagerdutyEdgeKey(edges[i]) < pagerdutyEdgeKey(edges[j]) })
 	return nodes, edges, tally, quarantined, nil
+}
+
+// singleValuedPagerDutyEdges are the PagerDuty bridge types whose target is
+// functionally single-valued per source: a service escalates via one
+// policy, an incident is triggered by one rule, affects one service, and
+// is owned by one repository. PAGES_SERVICE is handled separately below
+// because one rule can page a service across many incidents; only a pair
+// whose sole support is an incident with conflicting triggered rules is
+// ambiguous. ROUTES_TO_SCHEDULE (a
+// policy has many rules/targets), DEPENDS_ON_SERVICE (a dependency graph),
+// and SUPPORTS_WORKLOAD stay multi-valued.
+var singleValuedPagerDutyEdges = map[string]struct{}{
+	"ESCALATES_VIA":     {},
+	"TRIGGERED_BY_RULE": {},
+	"AFFECTS_SERVICE":   {},
+	"OWNED_BY_REPO":     {},
+}
+
+// ambiguousPagerDutyEdgeGroups returns the source and relationship groups
+// whose candidate edges carry more than one distinct target identity. The
+// scan uses every candidate from a materialized source, before target
+// existence filtering, because one absent target does not make the other
+// conflicting claim true. These keys (escalation_policy_id and
+// triggered_by_rule) live only on edges, never on node rows, so node-level
+// conflict handling cannot see them.
+func ambiguousPagerDutyEdgeGroups(edges []map[string]any, byUID map[string]map[string]any, tally *pagerdutyTopologyTally) map[string]struct{} {
+	targets := map[string]map[string]struct{}{}
+	for _, edge := range edges {
+		rel, _ := edge["relationship_type"].(string)
+		if _, single := singleValuedPagerDutyEdges[rel]; !single {
+			continue
+		}
+		if sourceUID, _ := edge["source_uid"].(string); sourceUID != "" {
+			if _, ok := byUID[sourceUID]; !ok {
+				continue
+			}
+		}
+		group := pagerdutyEdgeGroupKey(edge)
+		if targets[group] == nil {
+			targets[group] = map[string]struct{}{}
+		}
+		targets[group][pagerdutyEdgeTargetKey(edge)] = struct{}{}
+	}
+	ambiguous := map[string]struct{}{}
+	for group, distinct := range targets {
+		if len(distinct) > 1 {
+			ambiguous[group] = struct{}{}
+			tally.ambiguous++
+		}
+	}
+	return ambiguous
+}
+
+// ambiguousPagerDutyDerivedPages returns PAGES_SERVICE rule and service
+// pairs whose only incident support has conflicting triggered rules. A
+// clean incident with the same exact rule and service pair keeps the pair
+// admissible, even when another incident is ambiguous.
+func ambiguousPagerDutyDerivedPages(edges []map[string]any, byUID map[string]map[string]any) map[string]struct{} {
+	rulesByIncident := map[string]map[string]struct{}{}
+	servicesByIncident := map[string]map[string]struct{}{}
+	add := func(values map[string]map[string]struct{}, key, value string) {
+		if key == "" || value == "" {
+			return
+		}
+		if values[key] == nil {
+			values[key] = map[string]struct{}{}
+		}
+		values[key][value] = struct{}{}
+	}
+	for _, edge := range edges {
+		incidentUID := payloadcore.AnyToString(edge["source_uid"])
+		if incidentUID == "" {
+			continue
+		}
+		if _, ok := byUID[incidentUID]; !ok {
+			continue
+		}
+		switch edge["relationship_type"] {
+		case "TRIGGERED_BY_RULE":
+			add(rulesByIncident, incidentUID, payloadcore.AnyToString(edge["target_key"]))
+		case "AFFECTS_SERVICE":
+			serviceID := ""
+			if node, ok := byUID[payloadcore.AnyToString(edge["target_key"])]; ok {
+				serviceID = payloadcore.AnyToString(node["provider_id"])
+			}
+			if serviceID == "" {
+				if node, ok := byUID[incidentUID]; ok {
+					serviceID = payloadcore.AnyToString(node["service_id"])
+				}
+			}
+			add(servicesByIncident, incidentUID, serviceID)
+		}
+	}
+	bad := map[string]struct{}{}
+	clean := map[string]struct{}{}
+	for incidentUID, rules := range rulesByIncident {
+		services := servicesByIncident[incidentUID]
+		for rule := range rules {
+			for serviceID := range services {
+				key := rule + "|" + serviceID
+				if len(rules) > 1 {
+					bad[key] = struct{}{}
+				} else {
+					clean[key] = struct{}{}
+				}
+			}
+		}
+	}
+	for key := range clean {
+		delete(bad, key)
+	}
+	return bad
+}
+
+// pagerdutyPageKey renders the exact rule and service pair of a
+// PAGES_SERVICE edge.
+func pagerdutyPageKey(edge map[string]any) string {
+	return payloadcore.AnyToString(edge["source_key"]) + "|" + payloadcore.AnyToString(edge["target_key"])
+}
+
+// pagerdutyEdgeGroupKey groups one source's edges of one relationship type.
+func pagerdutyEdgeGroupKey(edge map[string]any) string {
+	return payloadcore.AnyToString(edge["source_uid"]) + "|" + payloadcore.AnyToString(edge["relationship_type"])
+}
+
+// pagerdutyEdgeTargetKey renders an edge's full target identity.
+func pagerdutyEdgeTargetKey(edge map[string]any) string {
+	parts := []string{"target_label", "target_key", "repo_id", "cluster", "namespace"}
+	out := make([]string, 0, len(parts))
+	for _, key := range parts {
+		out = append(out, payloadcore.AnyToString(edge[key]))
+	}
+	return strings.Join(out, "|")
 }
 
 // pagerdutyEdgeKey renders one edge row's identity for dedupe and sorting.

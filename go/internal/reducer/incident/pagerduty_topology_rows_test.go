@@ -236,3 +236,81 @@ func TestExtractPagerDutyTopologyRowsNoConvergenceNoRepoBridge(t *testing.T) {
 		t.Fatalf("declared-only evidence must not bridge to a repository: %v", got)
 	}
 }
+
+// TestExtractPagerDutyTopologyRowsConflictingBridgeKeysFailClosed is the
+// re-review P1 regression: single-valued bridge keys that live only on
+// edges (escalation_policy_id, triggered_by_rule) must fail closed when two
+// facts for one service/incident disagree, not bridge to both targets.
+func TestExtractPagerDutyTopologyRowsConflictingBridgeKeysFailClosed(t *testing.T) {
+	t.Parallel()
+
+	other := pdServiceEnvelope()
+	other.FactID = "f-svc-2"
+	other.Payload = clonePayload(other.Payload)
+	other.Payload["escalation_policy_id"] = "EP-OTHER"
+	_, edges, tally, _, err := ExtractPagerDutyTopologyRows(nil, []facts.Envelope{pdServiceEnvelope(), other, pdPolicyEnvelope()})
+	if err != nil {
+		t.Fatalf("ExtractPagerDutyTopologyRows: %v", err)
+	}
+	if got := pdFindEdges(edges, "ESCALATES_VIA"); len(got) != 0 {
+		t.Fatalf("conflicting escalation_policy_id must emit no ESCALATES_VIA, got %v", got)
+	}
+	if tally.ambiguous == 0 {
+		t.Fatal("conflicting bridge keys must be counted ambiguous")
+	}
+
+	incidentA := pdIncidentEnvelope()
+	incidentB := pdIncidentEnvelope()
+	incidentB.FactID = "f-inc-2"
+	incidentB.Payload = clonePayload(incidentB.Payload)
+	incidentB.Payload["triggered_by_rule"] = "BillingHighLatency"
+	_, edges, tally, _, err = ExtractPagerDutyTopologyRows(nil, []facts.Envelope{incidentA, incidentB})
+	if err != nil {
+		t.Fatalf("ExtractPagerDutyTopologyRows: %v", err)
+	}
+	if got := pdFindEdges(edges, "TRIGGERED_BY_RULE"); len(got) != 0 {
+		t.Fatalf("conflicting triggered_by_rule must emit no TRIGGERED_BY_RULE, got %v", got)
+	}
+	if got := pdFindEdges(edges, "PAGES_SERVICE"); len(got) != 0 {
+		t.Fatalf("conflicting triggered_by_rule must emit no PAGES_SERVICE, got %v", got)
+	}
+	if tally.ambiguous == 0 {
+		t.Fatal("conflicting incident bridge keys must be counted ambiguous")
+	}
+}
+
+// TestExtractPagerDutyTopologyRowsCleanIncidentSupportsPagesService proves
+// an ambiguous incident does not erase a PAGES_SERVICE pair that another
+// clean incident supports with the same exact rule and service.
+func TestExtractPagerDutyTopologyRowsCleanIncidentSupportsPagesService(t *testing.T) {
+	t.Parallel()
+
+	ambiguousB := pdIncidentEnvelope()
+	ambiguousB.FactID = "f-inc-ambiguous-b"
+	ambiguousB.Payload = clonePayload(ambiguousB.Payload)
+	ambiguousB.Payload["triggered_by_rule"] = "BillingHighLatency"
+
+	clean := pdIncidentEnvelope()
+	clean.FactID = "f-inc-clean"
+	clean.Payload = clonePayload(clean.Payload)
+	clean.Payload["provider_incident_id"] = "INC2"
+
+	_, edges, _, _, err := ExtractPagerDutyTopologyRows(nil, []facts.Envelope{
+		pdServiceEnvelope(), pdIncidentEnvelope(), ambiguousB, clean,
+	})
+	if err != nil {
+		t.Fatalf("ExtractPagerDutyTopologyRows: %v", err)
+	}
+	got := pdFindEdges(edges, "PAGES_SERVICE")
+	if len(got) != 1 || got[0]["source_key"] != "CheckoutHigh5xx" || got[0]["target_key"] != "P123" {
+		t.Fatalf("clean incident must preserve its PAGES_SERVICE pair, got %v", got)
+	}
+}
+
+func clonePayload(in map[string]any) map[string]any {
+	out := make(map[string]any, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
+}

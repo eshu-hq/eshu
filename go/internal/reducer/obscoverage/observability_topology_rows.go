@@ -46,13 +46,30 @@ func newObservabilityTopologyTally() observabilityTopologyTally {
 	return observabilityTopologyTally{nodes: map[string]int{}, edges: map[string]int{}}
 }
 
+// topologyConflictExemptKeys are row properties that never make two rows
+// for one uid conflict: per-fact provenance, scope dimensions a service
+// can legitimately span (cluster, environment — TempoService identity
+// deliberately excludes them), and volatile state (a rule observed firing
+// by one fact and pending by another is the same rule). Bridge ambiguity
+// on scope keys is decided per-edge at finalize, not by dropping the node.
+var topologyConflictExemptKeys = map[string]struct{}{
+	"source_fact_id": {},
+	"cluster":        {},
+	"environment":    {},
+	"state":          {},
+	"status":         {},
+	"severity":       {},
+}
+
 // topologyNodeAccumulator dedupes nodes by uid and fails closed on conflict:
 // two facts that name the same provider object with contradictory non-empty
-// properties (display name, or any bridge-relevant key such as service_name
-// or cluster) prove neither identity, so the node (and later its edges) is
-// dropped. An empty value never conflicts with a set one — complementary
-// fact kinds (a trace signal and a service-graph endpoint naming the same
-// TempoService with different field coverage) still converge.
+// identity properties (display name, service_name, namespace, provider)
+// prove neither identity, so the node (and later its edges) is dropped. An
+// empty value never conflicts with a set one, and non-conflicting
+// duplicates merge — empty stored values fill from later rows — so a
+// blank-key fact first cannot mask a later pair of conflicting claims.
+// Complementary fact kinds (a trace signal and a service-graph endpoint
+// naming the same TempoService with different field coverage) converge.
 type topologyNodeAccumulator struct {
 	byUID    map[string]map[string]any
 	conflict map[string]struct{}
@@ -79,6 +96,14 @@ func (a *topologyNodeAccumulator) add(row map[string]any, tally *observabilityTo
 			tally.ambiguous++
 			return false
 		}
+		// Merge: fill empty stored values from the duplicate so later
+		// rows compare against the union of claims, and so the stored
+		// node's properties never contradict its own bridges.
+		for key, value := range row {
+			if current, present := existing[key]; !present || current == "" {
+				existing[key] = value
+			}
+		}
 		return true
 	}
 	a.byUID[uid] = row
@@ -86,12 +111,12 @@ func (a *topologyNodeAccumulator) add(row map[string]any, tally *observabilityTo
 }
 
 // topologyRowsConflict reports whether two rows for one uid contradict each
-// other on any shared property. source_fact_id is per-fact provenance, not
-// identity, so it never conflicts. Empty string values are absence, not a
-// claim, and never conflict with a set value.
+// other on any shared identity property (see topologyConflictExemptKeys for
+// the exemptions). Empty string values are absence, not a claim, and never
+// conflict with a set value.
 func topologyRowsConflict(a, b map[string]any) bool {
 	for key, av := range a {
-		if key == "source_fact_id" {
+		if _, exempt := topologyConflictExemptKeys[key]; exempt {
 			continue
 		}
 		bv, present := b[key]
@@ -209,7 +234,7 @@ func ExtractObservabilityTopologyRows(
 	// An edge whose topology-owned endpoint lost the identity conflict (or
 	// was never materialized) fails closed here; foreign endpoints are
 	// MATCHed by the writer and need no extraction-side check.
-	edges := make([]map[string]any, 0, len(candidateEdges))
+	kept := make([]map[string]any, 0, len(candidateEdges))
 	seen := map[string]struct{}{}
 	for _, edge := range candidateEdges {
 		if sourceUID, ok := edge["source_uid"].(string); ok && sourceUID != "" && !acc.has(sourceUID) {
@@ -227,11 +252,92 @@ func ExtractObservabilityTopologyRows(
 			continue
 		}
 		seen[dedupe] = struct{}{}
-		edges = append(edges, edge)
+		kept = append(kept, edge)
+	}
+	edges := dropAmbiguousSingleValuedEdges(kept, singleValuedObservabilityEdges, &tally)
+	for _, edge := range edges {
 		tally.edges[edge["relationship_type"].(string)]++
 	}
 	sort.Slice(edges, func(i, j int) bool { return edgeDedupeKey(edges[i]) < edgeDedupeKey(edges[j]) })
 	return nodes, edges, tally, quarantined, nil
+}
+
+// singleValuedObservabilityEdges are the observability bridge types whose
+// target is functionally single-valued per source: a dashboard or rule
+// labels name one service, in one namespace, documented in one repository.
+// Two distinct targets under one source prove neither. QUERIES_DATASOURCE
+// (many panels), LOGS_FOR and TRACES_WORKLOAD (one service legitimately
+// spans clusters), and OBSERVED_CALLS (a call graph) stay multi-valued.
+var singleValuedObservabilityEdges = map[string]struct{}{
+	"OBSERVES_WORKLOAD":  {},
+	"MONITORS_WORKLOAD":  {},
+	"OBSERVES_NAMESPACE": {},
+	"DOCUMENTED_IN":      {},
+}
+
+// dropAmbiguousSingleValuedEdges removes every edge of a single-valued type
+// whose source carries more than one distinct target identity, counting one
+// ambiguous outcome per dropped group. Node-level conflict handling cannot
+// see these keys when they live only on edges or arrive through different
+// facts of one generation.
+func dropAmbiguousSingleValuedEdges(edges []map[string]any, singleValued map[string]struct{}, tally *observabilityTopologyTally) []map[string]any {
+	targets := map[string]map[string]struct{}{}
+	for _, edge := range edges {
+		rel, _ := edge["relationship_type"].(string)
+		if _, single := singleValued[rel]; !single {
+			continue
+		}
+		group := edgeGroupKey(edge)
+		if targets[group] == nil {
+			targets[group] = map[string]struct{}{}
+		}
+		targets[group][edgeTargetKey(edge)] = struct{}{}
+	}
+	ambiguous := map[string]struct{}{}
+	for group, distinct := range targets {
+		if len(distinct) > 1 {
+			ambiguous[group] = struct{}{}
+			tally.ambiguous++
+		}
+	}
+	if len(ambiguous) == 0 {
+		return edges
+	}
+	out := edges[:0]
+	for _, edge := range edges {
+		rel, _ := edge["relationship_type"].(string)
+		if _, single := singleValued[rel]; single {
+			if _, bad := ambiguous[edgeGroupKey(edge)]; bad {
+				continue
+			}
+		}
+		out = append(out, edge)
+	}
+	return out
+}
+
+// edgeGroupKey groups one source's edges of one relationship type.
+func edgeGroupKey(edge map[string]any) string {
+	sourceUID, _ := edge["source_uid"].(string)
+	rel, _ := edge["relationship_type"].(string)
+	return sourceUID + "|" + rel
+}
+
+// edgeTargetKey renders the logical target identity used for ambiguity.
+// A workload bridge has two graph representations of the same service
+// (KubernetesWorkload and Workload), so representation and scope fields do
+// not make the targets distinct. Namespace bridges are distinct by the
+// exact cluster and namespace pair.
+func edgeTargetKey(edge map[string]any) string {
+	target, _ := edge["target_key"].(string)
+	if edge["relationship_type"] == "OBSERVES_NAMESPACE" {
+		cluster, _ := edge["cluster"].(string)
+		return cluster + "|" + target
+	}
+	if repoID, _ := edge["repo_id"].(string); repoID != "" {
+		return target + "|" + repoID
+	}
+	return target
 }
 
 // topologyOwnedTarget reports whether a target label is one this extractor
@@ -287,9 +393,9 @@ func extractTopologyDashboard(env facts.Envelope, acc *topologyNodeAccumulator, 
 		return nil
 	}
 	uid := observabilityNodeUID(topologyLabelGrafanaDashboard, v.SourceInstanceID, providerUID)
-	cluster := singleLabelValue(v.ReferencedLabels, "cluster")
-	namespace := singleLabelValue(v.ReferencedLabels, "namespace")
-	service := topologyFirstNonBlank(derefOr(v.ServiceRef), singleLabelValue(v.ReferencedLabels, "service", "app", "service_name"))
+	cluster := topologyLabelValueAliased(nil, nil, v.ReferencedLabels, "cluster")
+	namespace := topologyLabelValueAliased(nil, nil, v.ReferencedLabels, "namespace")
+	service := topologyLabelValueAliased(nil, []string{derefOr(v.ServiceRef)}, v.ReferencedLabels, "service", "app", "service_name")
 	row := map[string]any{
 		"label": topologyLabelGrafanaDashboard, "uid": uid,
 		"name": topologyFirstNonBlank(derefOr(v.Title), providerUID), "title": derefOr(v.Title),
@@ -399,6 +505,49 @@ func extractTopologyDeclared(env facts.Envelope, acc *topologyNodeAccumulator, e
 		}
 	}
 	return nil
+}
+
+// topologyLabelValueAliased pools every claim of one logical label key —
+// direct label-map entries under any alias name, declared extra fields
+// (service_ref, app name), and referenced/discovered label sets under any
+// alias name — and returns the value only when the whole pool agrees on
+// exactly one distinct value. A direct label and a referenced label that
+// disagree are a conflict, not a precedence order.
+func topologyLabelValueAliased(direct map[string]string, extras []string, sets []observabilityv1.LabelValueSet, names ...string) string {
+	distinct := map[string]struct{}{}
+	claim := func(value string) {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			distinct[trimmed] = struct{}{}
+		}
+	}
+	for _, name := range names {
+		claim(direct[name])
+	}
+	for _, extra := range extras {
+		claim(extra)
+	}
+	for _, set := range sets {
+		matched := false
+		for _, want := range names {
+			if strings.EqualFold(strings.TrimSpace(set.Name), want) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			continue
+		}
+		for _, value := range set.Values {
+			claim(value)
+		}
+	}
+	if len(distinct) != 1 {
+		return ""
+	}
+	for value := range distinct {
+		return value
+	}
+	return ""
 }
 
 // singleLabelValue returns the one distinct value of a label across the

@@ -87,35 +87,49 @@ func sanitizedRunbookURL(raw string) string {
 	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
 		return ""
 	}
-	clean := url.URL{Scheme: parsed.Scheme, Host: parsed.Host, Path: parsed.Path}
+	clean := url.URL{Scheme: parsed.Scheme, Host: parsed.Host, Path: parsed.Path, RawPath: parsed.RawPath}
 	return clean.String()
 }
 
 // runbookRepositoryURL extracts the repository root URL from a runbook_url
 // annotation, canonicalized exactly as Repository.remote_url is stored
 // ([repositoryidentity.NormalizeRemoteURL]: lower-case https, no port, no
-// .git), or "" when the URL shape does not prove a repository root. The
-// root is proven only by a file-view marker — a GitLab "/-/" segment
-// (repository path of any group depth before it) or a "/blob/" or "/tree/"
-// segment after exactly owner/repo — or by a bare owner/repo path. Any
-// other deep path (wiki pages, nested groups without markers) fails closed
-// instead of truncating onto a different repository.
+// .git), or "" when the URL shape does not prove a repository root.
+//
+// Segmentation runs on the ESCAPED path, and any percent-escape inside a
+// root segment fails closed: legitimate owner/repo path segments never
+// need escaping, while a decoded segment can smuggle delimiters (%2F, %3F,
+// %23) that truncation would turn into a different repository. The root is
+// proven only by a file-view marker: "/blob/", "/tree/", or "/raw/" after
+// exactly owner/repo, or a GitLab "/-/blob/", "/-/tree/", or "/-/raw/"
+// marker after a repository path of any group depth, or a bare owner/repo
+// path. The blob/tree-at-two proof wins over a later "-" segment (a file
+// literally named "-" inside a tree). Any other deep path fails closed.
 func runbookRepositoryURL(raw string) string {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Hostname() == "" {
 		return ""
 	}
-	segments := strings.FieldsFunc(parsed.Path, func(r rune) bool { return r == '/' })
+	segments := strings.FieldsFunc(parsed.EscapedPath(), func(r rune) bool { return r == '/' })
 	var root []string
-	switch marker := indexOfSegment(segments, "-"); {
-	case marker >= 2:
-		root = segments[:marker]
+	switch {
+	case firstIndexOfSegment(segments, "blob", "tree", "raw") == 2:
+		root = segments[:2]
 	default:
-		if marker := firstIndexOfSegment(segments, "blob", "tree"); marker == 2 {
-			root = segments[:2]
+		if marker := indexOfSegment(segments, "-"); marker >= 2 && marker+1 < len(segments) &&
+			(segments[marker+1] == "blob" || segments[marker+1] == "tree" || segments[marker+1] == "raw") {
+			root = segments[:marker]
 		} else if len(segments) == 2 {
 			root = segments
 		} else {
+			return ""
+		}
+	}
+	for _, segment := range root {
+		if strings.Contains(segment, "%") {
+			return ""
+		}
+		if unescaped, uerr := url.PathUnescape(segment); uerr != nil || strings.ContainsAny(unescaped, "/?#") {
 			return ""
 		}
 	}
@@ -176,9 +190,9 @@ func extractTopologyRule(env facts.Envelope, acc *topologyNodeAccumulator, edges
 		return nil
 	}
 	uid := observabilityNodeUID(topologyLabelAlertRule, v.SourceInstanceID, providerUID)
-	cluster := topologyFirstNonBlank(v.Labels["cluster"], singleLabelValue(v.ReferencedLabels, "cluster"))
-	namespace := topologyFirstNonBlank(v.Labels["namespace"], singleLabelValue(v.ReferencedLabels, "namespace"))
-	service := topologyFirstNonBlank(v.Labels["service"], v.Labels["app"], derefOr(v.ServiceRef), singleLabelValue(v.ReferencedLabels, "service", "app", "service_name"))
+	cluster := topologyLabelValueAliased(v.Labels, nil, v.ReferencedLabels, "cluster")
+	namespace := topologyLabelValueAliased(v.Labels, nil, v.ReferencedLabels, "namespace")
+	service := topologyLabelValueAliased(v.Labels, []string{derefOr(v.ServiceRef)}, v.ReferencedLabels, "service", "app", "service_name")
 	// The raw annotation never reaches the graph: only the sanitized form
 	// (scheme/host/path) is stored, so embedded credentials or query
 	// tokens cannot leak into a Neo4j property.
@@ -202,7 +216,7 @@ func extractTopologyRule(env facts.Envelope, acc *topologyNodeAccumulator, edges
 	}
 	addWorkloadBridges(edges, "MONITORS_WORKLOAD", topologyLabelAlertRule, uid, cluster, namespace, service)
 	addNamespaceBridge(edges, "OBSERVES_NAMESPACE", topologyLabelAlertRule, uid, cluster, namespace)
-	if repoURL := runbookRepositoryURL(runbook); repoURL != "" {
+	if repoURL := runbookRepositoryURL(v.Annotations["runbook_url"]); repoURL != "" {
 		*edges = append(*edges, map[string]any{
 			"relationship_type": "DOCUMENTED_IN",
 			"source_label":      topologyLabelAlertRule,
@@ -229,9 +243,9 @@ func extractTopologyLogSignal(env facts.Envelope, acc *topologyNodeAccumulator, 
 		tally.skipped++
 		return nil
 	}
-	cluster := topologyFirstNonBlank(v.StreamLabels["cluster"], singleLabelValue(v.DiscoveredLabelValues, "cluster"))
-	namespace := topologyFirstNonBlank(v.StreamLabels["namespace"], singleLabelValue(v.DiscoveredLabelValues, "namespace"))
-	service := topologyFirstNonBlank(v.StreamLabels["service"], v.StreamLabels["service_name"], v.StreamLabels["app"], derefOr(v.AppName), singleLabelValue(v.DiscoveredLabelValues, "service", "app", "service_name"))
+	cluster := topologyLabelValueAliased(v.StreamLabels, nil, v.DiscoveredLabelValues, "cluster")
+	namespace := topologyLabelValueAliased(v.StreamLabels, nil, v.DiscoveredLabelValues, "namespace")
+	service := topologyLabelValueAliased(v.StreamLabels, []string{derefOr(v.AppName)}, v.DiscoveredLabelValues, "service", "app", "service_name")
 	uid := observabilityNodeUID(topologyLabelLokiLogStream, v.SourceInstanceID, providerUID)
 	if !acc.add(map[string]any{
 		"label": topologyLabelLokiLogStream, "uid": uid,
@@ -276,13 +290,13 @@ func extractTopologyTraceSignal(env facts.Envelope, acc *topologyNodeAccumulator
 	if err != nil {
 		return err
 	}
-	service := topologyFirstNonBlank(derefOr(v.ServiceName), v.ResourceTags["service.name"], singleLabelValue(v.DiscoveredTagValues, "service.name"))
+	service := topologyLabelValueAliased(v.ResourceTags, []string{derefOr(v.ServiceName)}, v.DiscoveredTagValues, "service.name")
 	if service == "" {
 		tally.skipped++
 		return nil
 	}
-	namespace := topologyFirstNonBlank(derefOr(v.K8sNamespaceName), derefOr(v.ServiceNamespace), v.ResourceTags["k8s.namespace.name"])
-	cluster := topologyFirstNonBlank(derefOr(v.K8sClusterName), v.ResourceTags["k8s.cluster.name"])
+	namespace := topologyLabelValueAliased(v.ResourceTags, []string{derefOr(v.K8sNamespaceName), derefOr(v.ServiceNamespace)}, v.DiscoveredTagValues, "k8s.namespace.name", "service.namespace")
+	cluster := topologyLabelValueAliased(v.ResourceTags, []string{derefOr(v.K8sClusterName)}, v.DiscoveredTagValues, "k8s.cluster.name")
 	uid, row := tempoServiceNodeRow(env, v.SourceInstanceID, namespace, service, cluster, derefOr(v.DeploymentEnvironment))
 	if !acc.add(row, tally) {
 		return nil

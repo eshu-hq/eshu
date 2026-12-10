@@ -46,11 +46,12 @@ func (w *IncidentRoutingEvidenceWriter) WritePagerDutyTopology(
 	return writeTopology(ctx, w.executor, w.batchSize, canonicalPhasePagerDutyTopo, pagerDutyTopologyEdgeName, nodes, edges, scopeID, generationID, evidenceSource, complete)
 }
 
-// writeTopology runs one topology batch in a fixed order: node upserts, then
-// the per-source desired-set edge retract, then edge upserts, then — only
-// for a complete generation — the stale edge and node sweeps. A retry of
-// the same batch converges on the same graph: every write is a MERGE on a
-// stable identity and every retract is scoped to this evidence_source.
+// writeTopology runs one topology batch in a fixed order: node upserts,
+// then — only for a complete generation — the per-source desired-set edge
+// retract, then edge upserts, then — also complete-only — the stale edge
+// and node sweeps. A delta generation deletes nothing. A retry of the same
+// batch converges on the same graph: every write is a MERGE on a stable
+// identity and every retract is scoped to this evidence_source.
 func writeTopology(
 	ctx context.Context,
 	executor sourcecypher.Executor,
