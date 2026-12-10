@@ -39,10 +39,11 @@ func ownershipRequest(args routecontract.Arguments) routecontract.Request {
 }
 
 func joinStringSliceArg(args routecontract.Arguments, key string) string {
-	values := args.StringSlice(key)
-	if len(values) == 0 {
+	raw, present := args[key]
+	if !present || raw == nil {
 		return ""
 	}
+	values := args.StringSlice(key)
 	parts := make([]string, 0, len(values))
 	for _, value := range values {
 		text, ok := value.(string)
@@ -54,6 +55,12 @@ func joinStringSliceArg(args routecontract.Arguments, key string) string {
 			continue
 		}
 		parts = append(parts, trimmed)
+	}
+	if len(parts) == 0 {
+		// Emit a non-empty comma sentinel so GET /api/v0/codeowners/ownership
+		// rejects an explicitly empty repository_ids list with 400 Bad Request
+		// instead of falling open to a fleet-wide bulk read.
+		return ","
 	}
 	return strings.Join(parts, ",")
 }

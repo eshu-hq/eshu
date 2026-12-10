@@ -147,6 +147,8 @@ func LastMatchOwnerCypher(repoID string) (string, map[string]any) {
 	params := map[string]any{"repo_id": repoID}
 	return `MATCH (repo:Repository {id: $repo_id})-[rel:DECLARES_CODEOWNER]->(team:CodeownerTeam)
 WHERE team.ref IS NOT NULL AND team.ref <> ''
+  AND rel.pattern IS NOT NULL AND rel.pattern <> ''
+  AND rel.source_path IS NOT NULL AND rel.source_path <> ''
 RETURN CASE WHEN rel.pattern IN ['*', '/*'] THEN 1 ELSE 0 END AS is_catch_all,
        rel.order_index AS order_index,
        rel.pattern AS pattern,
@@ -174,7 +176,9 @@ func BulkOwnershipReposByOwnerCypher(
 	}
 	var b strings.Builder
 	b.WriteString("MATCH (team:CodeownerTeam {ref: $owner_ref})<-[rel:DECLARES_CODEOWNER]-(repo:Repository)\n")
-	b.WriteString("WHERE repo.id IS NOT NULL AND repo.id <> ''")
+	b.WriteString("WHERE repo.id IS NOT NULL AND repo.id <> ''\n")
+	b.WriteString("  AND rel.pattern IS NOT NULL AND rel.pattern <> ''\n")
+	b.WriteString("  AND rel.source_path IS NOT NULL AND rel.source_path <> ''")
 	if len(repoIDs) > 0 {
 		b.WriteString("\n  AND repo.id IN $repo_ids")
 		params["repo_ids"] = repoIDs
@@ -239,4 +243,34 @@ RETURN repo.id AS repository_id,
        team.ref AS owner_ref
 ORDER BY repo.id ASC, rel.order_index ASC, rel.pattern ASC, team.ref ASC
 LIMIT $limit`, params
+}
+
+// bulkRepositorySelectorsCypher builds the single batched graph read that
+// resolves non-canonical repository selectors (names, org/repo slugs, paths,
+// remote URLs) for a bulk repository_ids request under the caller's scoped
+// repository access filter.
+func bulkRepositorySelectorsCypher(
+	selectors []string,
+	access querycontract.RepositoryAccessFilter,
+	limit int,
+) (string, map[string]any) {
+	params := map[string]any{
+		"selectors": selectors,
+		"limit":     limit,
+	}
+	var b strings.Builder
+	b.WriteString("MATCH (r:Repository)\n")
+	b.WriteString("WHERE (\n")
+	b.WriteString("  r.id IN $selectors\n")
+	b.WriteString("  OR r.name IN $selectors\n")
+	b.WriteString("  OR r.path IN $selectors\n")
+	b.WriteString("  OR r.local_path IN $selectors\n")
+	b.WriteString("  OR r.remote_url IN $selectors\n")
+	b.WriteString("  OR r.repo_slug IN $selectors\n")
+	b.WriteString(")")
+	if pred := access.GraphPredicate("r"); pred != "" {
+		b.WriteString("\n " + pred)
+	}
+	b.WriteString("\nRETURN r.id AS id,\n       r.name AS name,\n       r.path AS path,\n       r.local_path AS local_path,\n       r.remote_url AS remote_url,\n       r.repo_slug AS repo_slug\nORDER BY r.id ASC\nLIMIT $limit")
+	return b.String(), access.GraphParams(params)
 }

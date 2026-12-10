@@ -256,3 +256,29 @@ func TestRouteDoesNotAliasCallerCodeownersArguments(t *testing.T) {
 		t.Fatalf("a later request shares the earlier query map: after_ref = %q", got)
 	}
 }
+
+func TestRoutePreservesExplicitlyEmptyRepositoryIDsAsFailClosedSentinel(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name string
+		args routecontract.Arguments
+		want string
+	}{
+		{name: "absent", args: routecontract.Arguments{}, want: ""},
+		{name: "explicit nil", args: routecontract.Arguments{"repository_ids": nil}, want: ""},
+		{name: "empty []any", args: routecontract.Arguments{"repository_ids": []any{}}, want: ","},
+		{name: "empty []string", args: routecontract.Arguments{"repository_ids": []string{}}, want: ","},
+		{name: "only blanks", args: routecontract.Arguments{"repository_ids": []any{"", "   "}}, want: ","},
+		{name: "empty alongside repository_id", args: routecontract.Arguments{"repository_id": "repo-1", "repository_ids": []any{}}, want: ","},
+		{name: "valid list trims blanks", args: routecontract.Arguments{"repository_ids": []any{" repo-a ", "", "org/repo-b"}}, want: "repo-a,org/repo-b"},
+	} {
+		request, handled := Route("list_codeowners_ownership", tt.args)
+		if !handled {
+			t.Fatalf("%s: Route handled = false, want true", tt.name)
+		}
+		if got := request.Query["repository_ids"]; got != tt.want {
+			t.Errorf("%s: query[repository_ids] = %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}

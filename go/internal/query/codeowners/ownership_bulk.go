@@ -7,11 +7,12 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
 
@@ -19,8 +20,12 @@ const (
 	// codeownersBulkMaxRepositories caps the explicit repository_ids selector
 	// filter on bulk CODEOWNERS reads.
 	codeownersBulkMaxRepositories = 100
+	// codeownersBulkMaxSelectorRows bounds the batched graph selector lookup
+	// for non-canonical repository_ids selectors (10x max selectors to observe
+	// ambiguity collisions while staying strictly bounded).
+	codeownersBulkMaxSelectorRows = 1000
 	// codeownersBulkMaxEdgeLimit bounds the single-query DECLARES_CODEOWNER
-	// edge hydration for one page of repositories.
+	// edge hydration for one page of repositories (probed with +1 for overflow).
 	codeownersBulkMaxEdgeLimit = 10000
 )
 
@@ -142,7 +147,7 @@ func (h *Handler) listBulkOwnership(
 		return
 	}
 
-	summaries, err := h.hydrateBulkRepoSummaries(queryCtx, pageRepos)
+	summaries, edgeTruncated, err := h.hydrateBulkRepoSummaries(queryCtx, pageRepos)
 	if err != nil {
 		if querycontract.WriteGraphReadError(w, r, err, codeownersOwnershipCapability) {
 			return
@@ -150,6 +155,7 @@ func (h *Handler) listBulkOwnership(
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, codeownersOwnershipReadFailedMessage)
 		return
 	}
+	truncated = truncated || edgeTruncated
 
 	body := map[string]any{
 		"repositories": summaries,
@@ -171,57 +177,12 @@ func (h *Handler) listBulkOwnership(
 	))
 }
 
-func (h *Handler) resolveBulkRepositorySelectors(
-	ctx context.Context,
-	w http.ResponseWriter,
-	r *http.Request,
-	rawSelectors []string,
-	access querycontract.RepositoryAccessFilter,
-) ([]string, bool) {
-	seen := make(map[string]struct{}, len(rawSelectors))
-	resolved := make([]string, 0, len(rawSelectors))
-	for _, rawSel := range rawSelectors {
-		repoID, err := selector.ResolveExactForAccess(ctx, h.Neo4j, h.Content, rawSel, access)
-		if err != nil {
-			if querycontract.WriteGraphReadError(w, r, err, codeownersOwnershipCapability) {
-				return nil, false
-			}
-			if selector.WriteLookupFailure(w, r, err) {
-				return nil, false
-			}
-			if selector.IsNotFound(err) {
-				// Fail closed without leaking whether an ungranted or unknown
-				// repository exists in bulk mode.
-				continue
-			}
-			if selector.WriteAmbiguousError(w, r, err, codeownersOwnershipCapability) {
-				return nil, false
-			}
-			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, selector.LookupFailureMessage)
-			return nil, false
-		}
-		if repoID == "" {
-			continue
-		}
-		if access.Scoped() && !access.AllowsRepositoryID(repoID) {
-			continue
-		}
-		if _, dup := seen[repoID]; dup {
-			continue
-		}
-		seen[repoID] = struct{}{}
-		resolved = append(resolved, repoID)
-	}
-	slices.Sort(resolved)
-	return resolved, true
-}
-
 func (h *Handler) hydrateBulkRepoSummaries(
 	ctx context.Context,
 	pageRepos []bulkRepoEntry,
-) ([]RepositoryOwnershipSummary, error) {
+) ([]RepositoryOwnershipSummary, bool, error) {
 	if len(pageRepos) == 0 {
-		return []RepositoryOwnershipSummary{}, nil
+		return []RepositoryOwnershipSummary{}, false, nil
 	}
 	repoIDs := make([]string, 0, len(pageRepos))
 	nameByID := make(map[string]string, len(pageRepos))
@@ -232,20 +193,51 @@ func (h *Handler) hydrateBulkRepoSummaries(
 		}
 	}
 
-	edgeLimit := len(repoIDs) * codeownersOwnershipMaxLimit
-	if edgeLimit < codeownersOwnershipMaxLimit {
-		edgeLimit = codeownersOwnershipMaxLimit
-	}
-	if edgeLimit > codeownersBulkMaxEdgeLimit {
-		edgeLimit = codeownersBulkMaxEdgeLimit
-	}
-
-	edgeRows, err := loadBulkCodeownersEdgesForRepos(ctx, h.Neo4j, repoIDs, edgeLimit)
+	edgeRows, err := loadBulkCodeownersEdgesForRepos(ctx, h.Neo4j, repoIDs, codeownersBulkMaxEdgeLimit+1)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
-	rowsByRepo := make(map[string][]OwnershipRow, len(pageRepos))
+	effectiveRepos := pageRepos
+	edgeTruncated := false
+	firstRepoOverflow := false
+	if len(edgeRows) > codeownersBulkMaxEdgeLimit {
+		edgeTruncated = true
+		cutRepoID := querycontract.StringVal(edgeRows[codeownersBulkMaxEdgeLimit], "repository_id")
+		if cutRepoID == "" {
+			for i := len(edgeRows) - 1; i >= 0; i-- {
+				if id := querycontract.StringVal(edgeRows[i], "repository_id"); id != "" {
+					cutRepoID = id
+					break
+				}
+			}
+		}
+		if cutRepoID == "" {
+			cutRepoID = pageRepos[0].id
+		}
+		edgeRows = edgeRows[:codeownersBulkMaxEdgeLimit]
+
+		completeRepos := make([]bulkRepoEntry, 0, len(pageRepos))
+		for _, entry := range pageRepos {
+			if entry.id < cutRepoID {
+				completeRepos = append(completeRepos, entry)
+			}
+		}
+		if len(completeRepos) > 0 {
+			effectiveRepos = completeRepos
+		} else {
+			effectiveRepos = pageRepos[:1]
+			firstRepoOverflow = true
+		}
+		trace.SpanFromContext(ctx).AddEvent("codeowners.bulk_edge_cap_truncated", trace.WithAttributes(
+			attribute.Int("eshu.codeowners.edge_cap", codeownersBulkMaxEdgeLimit),
+			attribute.Int("eshu.codeowners.page_repos_requested", len(pageRepos)),
+			attribute.Int("eshu.codeowners.page_repos_returned", len(effectiveRepos)),
+			attribute.Bool("eshu.codeowners.first_repo_overflow", firstRepoOverflow),
+		))
+	}
+
+	rowsByRepo := make(map[string][]OwnershipRow, len(effectiveRepos))
 	for _, row := range edgeRows {
 		repoID := querycontract.StringVal(row, "repository_id")
 		if repoID == "" {
@@ -262,20 +254,30 @@ func (h *Handler) hydrateBulkRepoSummaries(
 		})
 	}
 
-	summaries := make([]RepositoryOwnershipSummary, 0, len(pageRepos))
-	for _, entry := range pageRepos {
+	summaries := make([]RepositoryOwnershipSummary, 0, len(effectiveRepos))
+	for i, entry := range effectiveRepos {
 		repoRows := rowsByRepo[entry.id]
 		summary := SummarizeRules(repoRows)
+		defaultOwners := summary.EffectiveDefaultOwners()
+		if firstRepoOverflow && i == 0 {
+			_, exactDefaults, resolveErr := resolveEffectiveRepositoryOwner(ctx, h.Neo4j, nil, entry.id)
+			if resolveErr != nil {
+				return nil, false, resolveErr
+			}
+			if len(exactDefaults) > 0 {
+				defaultOwners = exactDefaults
+			}
+		}
 		summaries = append(summaries, RepositoryOwnershipSummary{
 			RepositoryID:       entry.id,
 			RepositoryName:     nameByID[entry.id],
-			DefaultOwners:      summary.EffectiveDefaultOwners(),
+			DefaultOwners:      defaultOwners,
 			PathOverrideOwners: summary.PathOverrideOwners,
 			HasCodeowners:      summary.HasCodeowners,
 			RuleCount:          len(repoRows),
 		})
 	}
-	return summaries, nil
+	return summaries, edgeTruncated, nil
 }
 
 func loadBulkCodeownersReposByOwner(
@@ -389,52 +391,4 @@ func (h *Handler) writeEmptyBulkCodeownersOwnership(
 		querycontract.TruthBasisAuthoritativeGraph,
 		"no granted repositories matched the requested bulk CODEOWNERS filters",
 	))
-}
-
-// parseRepositoryIDsParam parses comma-separated and/or repeated
-// repository_ids query parameters, bounding the selector count at
-// codeownersBulkMaxRepositories (100). An absent or empty-string parameter is
-// treated as omitted so MCP callers forwarding an empty query value stay valid.
-func parseRepositoryIDsParam(w http.ResponseWriter, r *http.Request) (selectors []string, present bool, ok bool) {
-	rawValues := r.URL.Query()["repository_ids"]
-	if len(rawValues) == 0 {
-		return nil, false, true
-	}
-	anyNonEmptyRaw := false
-	for _, raw := range rawValues {
-		if strings.TrimSpace(raw) != "" {
-			anyNonEmptyRaw = true
-			break
-		}
-	}
-	if !anyNonEmptyRaw {
-		return nil, false, true
-	}
-
-	seen := make(map[string]struct{})
-	out := make([]string, 0, len(rawValues))
-	rawCount := 0
-	for _, raw := range rawValues {
-		for _, part := range strings.Split(raw, ",") {
-			token := strings.TrimSpace(part)
-			if token == "" {
-				continue
-			}
-			rawCount++
-			if rawCount > codeownersBulkMaxRepositories {
-				querycontract.WriteError(w, http.StatusBadRequest, fmt.Sprintf("repository_ids must contain at most %d repositories", codeownersBulkMaxRepositories))
-				return nil, true, false
-			}
-			if _, dup := seen[token]; dup {
-				continue
-			}
-			seen[token] = struct{}{}
-			out = append(out, token)
-		}
-	}
-	if len(out) == 0 {
-		querycontract.WriteError(w, http.StatusBadRequest, "repository_ids must contain at least one repository selector")
-		return nil, true, false
-	}
-	return out, true, true
 }

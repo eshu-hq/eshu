@@ -65,15 +65,18 @@ func isCatchAllPattern(pattern string) bool {
 // SummarizeRules reduces raw CODEOWNERS OwnershipRow slices into a
 // deterministic RuleSummary.
 //
-// Precedence:
+// Precedence (matching LastMatchOwnerCypher identically):
+//   - Rows with empty/whitespace pattern, source_path, or owner_ref are ignored.
 //   - Catch-all rules ("*" or "/*") take precedence over narrower path
 //     overrides regardless of whether path overrides appear later in the file.
 //   - When multiple catch-all lines exist, the catch-all rule with the highest
-//     order_index wins (last matching catch-all wins), returning all sorted,
-//     deduplicated co-owners declared on that line in DefaultCodeowners.
+//     order_index (tie-breaking on pattern ASC, so "*" precedes "/*") wins,
+//     returning all sorted, deduplicated co-owners declared on that
+//     (order_index, pattern) in DefaultCodeowners.
 //   - When no catch-all rule exists, DefaultCodeowners is empty and
 //     FallbackOwners holds the sorted, deduplicated co-owners of the
-//     highest-order_index non-catch-all rule (tie-breaking on pattern ASC).
+//     highest-order_index non-catch-all rule (tie-breaking on pattern ASC,
+//     merging co-owners across source_paths sharing that (order_index, pattern)).
 func SummarizeRules(rows []OwnershipRow) RuleSummary {
 	summary := RuleSummary{
 		DefaultCodeowners:  []string{},
@@ -91,24 +94,29 @@ func SummarizeRules(rows []OwnershipRow) RuleSummary {
 
 	hasCatchAll := false
 	maxCatchAllOrder := 0
+	bestCatchAllPattern := ""
 	catchAllOwners := make([]string, 0)
 
 	overrideGroups := make(map[overrideKey][]string)
 
 	for _, row := range rows {
 		pattern := strings.TrimSpace(row.Pattern)
+		sourcePath := strings.TrimSpace(row.SourcePath)
 		ownerRef := strings.TrimSpace(row.OwnerRef)
-		if pattern == "" || ownerRef == "" {
+		if pattern == "" || sourcePath == "" || ownerRef == "" {
 			continue
 		}
 		summary.HasCodeowners = true
 		if isCatchAllPattern(pattern) {
-			if !hasCatchAll || row.OrderIndex > maxCatchAllOrder {
+			if !hasCatchAll ||
+				row.OrderIndex > maxCatchAllOrder ||
+				(row.OrderIndex == maxCatchAllOrder && pattern < bestCatchAllPattern) {
 				hasCatchAll = true
 				maxCatchAllOrder = row.OrderIndex
+				bestCatchAllPattern = pattern
 				catchAllOwners = catchAllOwners[:0]
 			}
-			if row.OrderIndex == maxCatchAllOrder {
+			if row.OrderIndex == maxCatchAllOrder && pattern == bestCatchAllPattern {
 				catchAllOwners = append(catchAllOwners, ownerRef)
 			}
 			continue
@@ -116,7 +124,7 @@ func SummarizeRules(rows []OwnershipRow) RuleSummary {
 		key := overrideKey{
 			orderIndex: row.OrderIndex,
 			pattern:    pattern,
-			sourcePath: strings.TrimSpace(row.SourcePath),
+			sourcePath: sourcePath,
 		}
 		overrideGroups[key] = append(overrideGroups[key], ownerRef)
 	}
@@ -150,16 +158,25 @@ func SummarizeRules(rows []OwnershipRow) RuleSummary {
 		}
 
 		if !hasCatchAll {
-			// Match LastMatchOwnerCypher's fallback tie-breaker: highest
-			// order_index, then lexicographically smallest pattern.
-			best := summary.PathOverrideOwners[0]
+			// Match LastMatchOwnerCypher's fallback tie-breaker identically:
+			// highest order_index, then lexicographically smallest pattern,
+			// merging co-owners across source_paths sharing (order_index, pattern).
+			bestOrder := summary.PathOverrideOwners[0].OrderIndex
+			bestPattern := summary.PathOverrideOwners[0].Pattern
 			for _, candidate := range summary.PathOverrideOwners[1:] {
-				if candidate.OrderIndex > best.OrderIndex ||
-					(candidate.OrderIndex == best.OrderIndex && candidate.Pattern < best.Pattern) {
-					best = candidate
+				if candidate.OrderIndex > bestOrder ||
+					(candidate.OrderIndex == bestOrder && candidate.Pattern < bestPattern) {
+					bestOrder = candidate.OrderIndex
+					bestPattern = candidate.Pattern
 				}
 			}
-			summary.FallbackOwners = append([]string(nil), best.Owners...)
+			fallbackOwners := make([]string, 0)
+			for _, candidate := range summary.PathOverrideOwners {
+				if candidate.OrderIndex == bestOrder && candidate.Pattern == bestPattern {
+					fallbackOwners = append(fallbackOwners, candidate.Owners...)
+				}
+			}
+			summary.FallbackOwners = normalizeOwnerRefs(fallbackOwners)
 		}
 	}
 

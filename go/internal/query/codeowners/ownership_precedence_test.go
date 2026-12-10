@@ -286,6 +286,55 @@ func TestSummarizeRulesCatchAllPrecedenceAndCoOwners(t *testing.T) {
 		}
 	})
 
+	t.Run("catch-all tie between star and slash-star at same order_index picks pattern ASC", func(t *testing.T) {
+		t.Parallel()
+		// ASCII '*' (0x2A) < '/*' (0x2F), matching LastMatchOwnerCypher's
+		// ORDER BY is_catch_all DESC, order_index DESC, pattern ASC LIMIT 1.
+		summary := SummarizeRules([]OwnershipRow{
+			{Pattern: "/*", SourcePath: ".github/CODEOWNERS", OrderIndex: 2, OwnerRef: "@org/slash-star"},
+			{Pattern: "*", SourcePath: "CODEOWNERS", OrderIndex: 2, OwnerRef: "@org/star-b"},
+			{Pattern: "*", SourcePath: ".github/CODEOWNERS", OrderIndex: 2, OwnerRef: "@org/star-a"},
+		})
+		if want := []string{"@org/star-a", "@org/star-b"}; !reflect.DeepEqual(summary.DefaultCodeowners, want) {
+			t.Fatalf("DefaultCodeowners = %#v, want %#v", summary.DefaultCodeowners, want)
+		}
+	})
+
+	t.Run("multi-source_path fallback tie merges co-owners matching LastMatchOwnerCypher", func(t *testing.T) {
+		t.Parallel()
+		summary := SummarizeRules([]OwnershipRow{
+			{Pattern: "/api/", SourcePath: ".github/CODEOWNERS", OrderIndex: 1, OwnerRef: "@org/api-a"},
+			{Pattern: "/api/", SourcePath: "CODEOWNERS", OrderIndex: 1, OwnerRef: "@org/api-b"},
+			{Pattern: "/docs/", SourcePath: ".github/CODEOWNERS", OrderIndex: 1, OwnerRef: "@org/docs"},
+		})
+		if len(summary.DefaultCodeowners) != 0 {
+			t.Fatalf("DefaultCodeowners = %#v, want empty", summary.DefaultCodeowners)
+		}
+		if want := []string{"@org/api-a", "@org/api-b"}; !reflect.DeepEqual(summary.FallbackOwners, want) {
+			t.Fatalf("FallbackOwners = %#v, want %#v", summary.FallbackOwners, want)
+		}
+		if got, want := len(summary.PathOverrideOwners), 3; got != want {
+			t.Fatalf("len(PathOverrideOwners) = %d, want %d", got, want)
+		}
+	})
+
+	t.Run("empty or whitespace pattern, source_path, or owner_ref rows are ignored", func(t *testing.T) {
+		t.Parallel()
+		summary := SummarizeRules([]OwnershipRow{
+			{Pattern: "", SourcePath: ".github/CODEOWNERS", OrderIndex: 0, OwnerRef: "@org/a"},
+			{Pattern: "   ", SourcePath: ".github/CODEOWNERS", OrderIndex: 1, OwnerRef: "@org/a"},
+			{Pattern: "*", SourcePath: "", OrderIndex: 2, OwnerRef: "@org/a"},
+			{Pattern: "*", SourcePath: "  ", OrderIndex: 3, OwnerRef: "@org/a"},
+			{Pattern: "*", SourcePath: ".github/CODEOWNERS", OrderIndex: 4, OwnerRef: "   "},
+		})
+		if summary.HasCodeowners {
+			t.Fatal("HasCodeowners = true, want false when all rows have empty pattern/source_path/owner_ref")
+		}
+		if len(summary.DefaultCodeowners) != 0 || len(summary.FallbackOwners) != 0 || len(summary.PathOverrideOwners) != 0 {
+			t.Fatalf("unexpected non-empty summary for invalid rows: %+v", summary)
+		}
+	})
+
 	t.Run("empty input yields zero non-nil summary", func(t *testing.T) {
 		t.Parallel()
 		summary := SummarizeRules(nil)

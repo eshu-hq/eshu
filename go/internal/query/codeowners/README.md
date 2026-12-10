@@ -75,14 +75,16 @@ so a partially wired caller still gets whichever branch it can serve.
 ## Tenant isolation
 
 Both single-repository and bulk read paths enforce fail-closed scoped grants:
-canonical IDs are checked before touching any store, non-canonical name/slug
-selectors resolve through `selector.ResolveExactForAccess` with the caller's
-`RepositoryAccessFilter` and are re-checked after resolution, and ungranted
-repositories receive the bounded empty page (empty `ownership`, empty
-`default_owners`, no `next_cursor`, zero `effective_owner`) without leaking
-existence. In bulk mode, grantless callers return an empty page without
-touching Neo4j, `repository_ids` omits ungranted selectors, and graph queries
-bind `access.GraphPredicate("repo")`.
+canonical IDs are checked before touching any store, single-repository
+non-canonical name/slug selectors resolve through
+`selector.ResolveExactForAccess` with the caller's `RepositoryAccessFilter`,
+bulk `repository_ids` selectors short-circuit canonical IDs in memory and batch
+non-canonical selectors into at most one catalog lookup plus one bounded graph
+lookup under `access.GraphPredicate("r")`, and ungranted repositories receive
+the bounded empty page (empty `ownership`, empty `default_owners`, no
+`next_cursor`, zero `effective_owner`) without leaking existence. In bulk mode,
+grantless callers return an empty page without touching Neo4j, `repository_ids`
+omits ungranted selectors, and graph queries bind `access.GraphPredicate("repo")`.
 
 ## Exported surface
 
@@ -164,9 +166,15 @@ Cypher text, and telemetry are unchanged -- only spellings moved.
   (`contract_capability_matrix_ext.go`), not here -- root owns the router
   and always links into production. This package only declares the
   support constructor the TestMain registers.
-- Every read stays bounded (limit clamp + limit+1 probe, 10s budget,
-  manifest lookup cap); the handler rejects anchorless reads before any
-  store runs.
+- Every read stays bounded across both modes: single-repository reads enforce
+  the `limit` clamp (default 50, max 200) plus the `limit+1` truncation probe,
+  the 10s graph read budget, and the manifest lookup cap; bulk reads enforce
+  the same `limit <= 200` and 10s read budget, cap `repository_ids <= 100`
+  (batched selector resolution with a 1,000-row graph cap), probe bulk edge
+  hydration with `10,000 + 1` edges and trim overflowing multi-repo pages to
+  complete repositories (`truncated: true` + `next_cursor`, or exact
+  `LastMatchOwnerCypher` resolution when the first repository alone exceeds
+  10,000 edges), and enforce fail-closed scoped grants on every path.
 - The empty page for out-of-grant callers must not read either store:
   probing the stores would let a scoped caller distinguish "out of grant"
   from "granted but empty" and use either path to probe ungranted

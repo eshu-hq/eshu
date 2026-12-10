@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
@@ -309,6 +310,107 @@ func TestCodeownersOwnershipScopedCallerNameAndSlugSelectorsFailClosed(t *testin
 		}
 		if len(graph.runCyphers) != 0 {
 			t.Fatalf("grantless scoped caller touched graph: %d calls", len(graph.runCyphers))
+		}
+	})
+
+	t.Run("scoped caller bulk owner_ref mode binds grant predicate and strips cross-tenant rows", func(t *testing.T) {
+		t.Parallel()
+
+		graph := &recordingCodeownersGraphReader{
+			runRowsByCall: [][]map[string]any{
+				// Even if a misbehaving graph double returns both repo-a and repo-b,
+				// Cypher must bind allowed_repository_ids AND decodeBulkRepoPage must
+				// strip repo-b before edge hydration.
+				{
+					{"repository_id": "repo-a", "repository_name": "service-a", "edge_count": int64(1)},
+					{"repository_id": "repo-b", "repository_name": "service-b", "edge_count": int64(1)},
+				},
+				{
+					{"repository_id": "repo-a", "repository_name": "service-a", "pattern": "*", "source_path": ".github/CODEOWNERS", "order_index": int64(0), "owner_ref": "@org/team"},
+				},
+			},
+		}
+		mux := newHandler(graph)
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/codeowners/ownership?owner_ref=@org/team&limit=10", nil)
+		scoped := codeownersScopedTestAuthContext("tenant-a", []string{"repo-a"})
+		req = req.WithContext(auth.ContextWithAuthContext(req.Context(), scoped))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+
+		if got, want := w.Code, http.StatusOK; got != want {
+			t.Fatalf("status = %d, want %d; body = %s", got, want, w.Body.String())
+		}
+		if len(graph.runCyphers) != 2 {
+			t.Fatalf("graph Run calls = %d, want 2", len(graph.runCyphers))
+		}
+		if !strings.Contains(graph.runCyphers[0], "repo.id IN $allowed_repository_ids") {
+			t.Fatalf("owner_ref query missing scoped grant predicate: %q", graph.runCyphers[0])
+		}
+		if !querycontract.GraphParamContains(graph.runParams[0], "allowed_repository_ids", "repo-a") {
+			t.Fatalf("owner_ref query missing allowed_repository_ids: %#v", graph.runParams[0])
+		}
+		if !querycontract.GraphParamContains(graph.runParams[1], "repo_ids", "repo-a") ||
+			querycontract.GraphParamContains(graph.runParams[1], "repo_ids", "repo-b") {
+			t.Fatalf("edge hydration leaked ungranted repo_ids: %#v", graph.runParams[1])
+		}
+		var resp struct {
+			Repositories []RepositoryOwnershipSummary `json:"repositories"`
+			Count        int                          `json:"count"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("json.Unmarshal: %v", err)
+		}
+		if got, want := resp.Count, 1; got != want || resp.Repositories[0].RepositoryID != "repo-a" {
+			t.Fatalf("owner_ref response leaked cross-tenant data: %+v", resp)
+		}
+	})
+
+	t.Run("scoped caller unfiltered bulk mode binds grant predicate and strips cross-tenant rows", func(t *testing.T) {
+		t.Parallel()
+
+		graph := &recordingCodeownersGraphReader{
+			runRowsByCall: [][]map[string]any{
+				{
+					{"repository_id": "repo-a", "repository_name": "service-a", "edge_count": int64(1)},
+					{"repository_id": "repo-b", "repository_name": "service-b", "edge_count": int64(1)},
+				},
+				{
+					{"repository_id": "repo-a", "repository_name": "service-a", "pattern": "*", "source_path": ".github/CODEOWNERS", "order_index": int64(0), "owner_ref": "@org/team"},
+				},
+			},
+		}
+		mux := newHandler(graph)
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/codeowners/ownership?limit=10", nil)
+		scoped := codeownersScopedTestAuthContext("tenant-a", []string{"repo-a"})
+		req = req.WithContext(auth.ContextWithAuthContext(req.Context(), scoped))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+
+		if got, want := w.Code, http.StatusOK; got != want {
+			t.Fatalf("status = %d, want %d; body = %s", got, want, w.Body.String())
+		}
+		if len(graph.runCyphers) != 2 {
+			t.Fatalf("graph Run calls = %d, want 2", len(graph.runCyphers))
+		}
+		if !strings.Contains(graph.runCyphers[0], "repo.id IN $allowed_repository_ids") {
+			t.Fatalf("unfiltered bulk query missing scoped grant predicate: %q", graph.runCyphers[0])
+		}
+		if !querycontract.GraphParamContains(graph.runParams[0], "allowed_repository_ids", "repo-a") {
+			t.Fatalf("unfiltered bulk query missing allowed_repository_ids: %#v", graph.runParams[0])
+		}
+		if !querycontract.GraphParamContains(graph.runParams[1], "repo_ids", "repo-a") ||
+			querycontract.GraphParamContains(graph.runParams[1], "repo_ids", "repo-b") {
+			t.Fatalf("edge hydration leaked ungranted repo_ids: %#v", graph.runParams[1])
+		}
+		var resp struct {
+			Repositories []RepositoryOwnershipSummary `json:"repositories"`
+			Count        int                          `json:"count"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("json.Unmarshal: %v", err)
+		}
+		if got, want := resp.Count, 1; got != want || resp.Repositories[0].RepositoryID != "repo-a" {
+			t.Fatalf("unfiltered bulk response leaked cross-tenant data: %+v", resp)
 		}
 	})
 }

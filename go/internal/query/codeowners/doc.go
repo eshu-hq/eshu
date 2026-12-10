@@ -40,13 +40,17 @@
 //
 // Three contracts callers must hold. Every read is bounded: the limit clamp
 // (default 50, max 200) plus the limit+1 truncation probe, the 100-repo cap
-// on repository_ids, the 10s graph read budget, and the manifest lookup cap
-// (querycontract.ServiceCatalogCorrelationMaxLimit). Scoped-grant checks
-// fail closed across both canonical IDs and resolved name/slug selectors:
-// an ungranted repository in single-repository mode gets the bounded empty
-// page without leaking existence, and bulk mode filters out ungranted
-// repositories before and after graph reads. Capability registration stays
-// in root package query (contract_capability_matrix_ext.go).
+// on repository_ids (with batched selector resolution capped at 1,000 graph
+// rows), the 10,000+1 bulk edge hydration cap (trimming overflowing pages to
+// complete repositories with truncated=true and next_cursor, or resolving
+// exact default_owners via LastMatchOwnerCypher when the first repository
+// alone exceeds 10,000 edges), the 10s graph read budget, and the manifest
+// lookup cap (querycontract.ServiceCatalogCorrelationMaxLimit). Scoped-grant
+// checks fail closed across both canonical IDs and resolved name/slug
+// selectors: an ungranted repository in single-repository mode gets the
+// bounded empty page without leaking existence, and bulk mode filters out
+// ungranted repositories before and after graph reads. Capability registration
+// stays in root package query (contract_capability_matrix_ext.go).
 //
 // See README.md for the full boundary and the file list.
 //

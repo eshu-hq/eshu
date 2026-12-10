@@ -989,7 +989,7 @@ entries:
     source:
       file: go/internal/query/codeowners/ownership_cypher.go
       symbol: LastMatchOwnerCypher
-      source_sha256: e394c07770fdbc53d6a07e1c60838959003ffa77e4cedec8206cd42aad72fe37
+      source_sha256: c80c9581b03b8444faf1c8c924d84857da25d3bb7b9674f2af585b9aef4d1ab7
       line_hint: 146
     required_anchors:
       - label: Repository
@@ -1013,7 +1013,7 @@ entries:
       forbidden_operators:
         - AllNodesScan
         - CartesianProduct
-    cypher_sha256: "fa97737cf8e78835bef3f663cc0fa6b12f635ce4ad5f80d73d2c532929d81b57"
+    cypher_sha256: "e2696e6dca0d0fdc695a844cbb30afa79b9d9048e598ad731e2481cf38df1aaf"
   - id: QP-REPOSITORY-DEPENDS-ON-EDGE-COUNT
     domain: repository
     backend: nornicdb
