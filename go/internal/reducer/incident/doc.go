@@ -49,4 +49,14 @@
 // only from the same exact declared/applied/observed convergence the
 // routing evidence writer requires. Node rows carry sanitized structural
 // identifiers only — never on-call contact details or routing keys.
+//
+// A #12436 zero-refresh intent (reducercontract.IsZeroRefresh) reaches the
+// routing handler when a complete pagerduty or terraform_state generation
+// carried no incident or incident-routing facts. zeroRefreshGate probes
+// [IncidentReadModelProjector] ScopeHasRows before the raw evidence load:
+// with no prior read-model rows it acks a zero-write success; with prior rows
+// it runs the normal path, which prunes both read models, retracts routing
+// graph evidence, and writes the topology with complete=true. It records
+// eshu_dp_read_model_zero_refresh_total{lane="pagerduty"} and logs
+// "read model zero-refresh evaluated".
 package incident

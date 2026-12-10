@@ -18,6 +18,8 @@ monotonic fencing, tombstones, and complete-generation pruning for both
 - `Store`, `NewStore` — transactional store over `db.ExecQueryer`
 - `Store.ReplaceScopeGeneration` — single-transaction batched upsert, tombstone
   delete, and complete-generation stale-row prune across both tables
+- `Store.ScopeHasRows` — bounded `EXISTS` probe over both tables on their
+  `scope_id` index prefix; backs the reducer zero-refresh gate (#12436)
 - `Entity`, `EntityDeletion`, `Incident`, `IncidentDeletion`,
   `TriggeringAlertSummary`, `GenerationWrite`, `WriteResult`
 - `ErrTransactionRequired`, `PruneStatus*`, `PruneFenceSource*`
@@ -46,12 +48,20 @@ record `eshu_dp_pagerduty_entities_rows_total{outcome}`,
 - Both tables reference `ingestion_scopes(scope_id) ON DELETE CASCADE`
   (retirement census phase 3).
 
-- Known limitation (#12436): pruning runs only when the domain's reducer
-  intent fires, and intents are fact-triggered. A later generation in the
-  same scope that commits with zero facts for this domain produces no
-  intent, so prior rows stay — with their original `generation_id` and
-  `observed_at` visible — until the next non-empty generation in that
-  scope prunes them. Empty generations do not prune today.
+- `ScopeHasRows` is the #12436 zero-refresh probe:
+  `EXISTS` on `pagerduty_entities_current` OR `EXISTS` on `incidents_current`
+  for the scope. It reads outside a transaction and takes no lock; the
+  reducer calls it while it holds the scope's reducer conflict lease, the
+  only writer of these tables. Live `EXPLAIN (ANALYZE, BUFFERS)` over 200
+  scopes shows Index Only Scans on the `scope_id`-leading browse indexes of
+  both tables (2-3 shared buffers each).
+- Empty generations prune (#12436). A complete, non-first `pagerduty` or
+  `terraform_state` generation with no incident or incident-routing facts
+  enqueues a zero-refresh intent. When either table holds rows for the
+  scope, the reducer writes an empty complete generation and both tables
+  prune. Rows stay when the generation is a delta, or when the ingestion
+  successor guard refused a fully empty snapshot that had no
+  `allow_empty_successor` attestation.
 
 ## Related docs
 

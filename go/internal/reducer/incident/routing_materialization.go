@@ -46,9 +46,12 @@ type IncidentRoutingEvidenceWriter interface {
 
 // IncidentReadModelProjector projects one scope generation's PagerDuty
 // incident_routing.* and incident.* facts into pagerduty_entities_current and
-// incidents_current (#12235). *incidentreadmodel.Projector implements it.
+// incidents_current (#12235) and answers the #12436 zero-refresh probe (does
+// the scope own any row in either table?). *incidentreadmodel.Projector
+// implements it.
 type IncidentReadModelProjector interface {
 	Project(ctx context.Context, req incidentreadmodel.Request) (incidentreadmodel.Result, error)
+	ScopeHasRows(ctx context.Context, scopeID string) (bool, error)
 }
 
 // IncidentRoutingMaterializationHandler reduces one PagerDuty incident-routing
@@ -77,6 +80,9 @@ func (h IncidentRoutingMaterializationHandler) Handle(
 	}
 	if h.Writer == nil {
 		return reducercontract.Result{}, fmt.Errorf("incident routing materialization writer is required")
+	}
+	if result, done, err := h.zeroRefreshGate(ctx, intent); err != nil || done {
+		return result, err
 	}
 
 	loadStart := time.Now()

@@ -25,7 +25,8 @@ pipeline, and nothing else in the reducer depends on its internals.
 | `decodeObservabilityMetadataView` | `observability_coverage_metadata_decode.go` | the typed-contracts decode seam dispatching on fact kind (folder, dashboard, datasource, alert rule, scrape config, and 12 more) |
 | `observabilityMetadataView` | `observability_coverage_metadata_view.go` | the flat, typed read view the metadata classifier reads instead of raw payload map lookups |
 | observed-fact view accessors | `observability_coverage_metadata_view_observed.go` | the observed-layer subset of `observabilityMetadataView` (dashboard/target/rule/log/trace signal facts) |
-| `ObservabilityAssetsProjector` (`assets/` child subpackage) | `observability_coverage_correlation.go`, `assets/` | optional generation-fenced read-model projector that upserts `observability_assets_current` and prunes superseded-generation rows (#12235) |
+| `zeroRefreshGate` | `observability_coverage_zero_refresh.go` | #12436 gate for projector zero-refresh intents (`zero_refresh: true` payload): probes `observability_assets_current` for the scope; no prior rows acks with zero canonical writes and no fact load, prior rows run the normal path so the empty generation prunes them |
+| `ObservabilityAssetsProjector` (`assets/` child subpackage) | `observability_coverage_correlation.go`, `assets/` | optional generation-fenced read-model projector that upserts `observability_assets_current` and prunes superseded-generation rows (#12235); its `ScopeHasRows` probe backs the zero-refresh gate |
 | `ExtractObservabilityTopologyRows`, `ObservabilityTopologyWriter` | `observability_topology_rows.go`, `observability_topology_bridges.go`, `observability_topology_handler.go` | the #12236 Neo4j observability topology (dashboards, sources, alert rules, Loki streams, Tempo services + exact bridges); driven by the correlation handler's optional `TopologyWriter` and by the materialization handler when its edge writer implements the port |
 
 A coverage decision measures whether a CloudResource is watched, not whether
@@ -92,7 +93,10 @@ Documents rejected for a malformed payload increment the shared
 `eshu_dp_reducer_input_invalid_facts_total` counter instead. When
 `AssetsProjector` is wired, `assets.Projector` emits
 `eshu_dp_observability_assets_rows_total` (labeled by `operation` = `projected`
-or `pruned`, and `asset_kind`). The reducer
+or `pruned`, and `asset_kind`). Zero-refresh intents record
+`eshu_dp_read_model_zero_refresh_total{lane="observability_assets",outcome}`
+(`skipped_no_prior_rows` or `refreshed`) and log
+`read model zero-refresh evaluated`. The reducer
 executions that run either handler remain covered by
 `eshu_dp_reducer_executions_total` and `eshu_dp_reducer_run_duration_seconds`.
 

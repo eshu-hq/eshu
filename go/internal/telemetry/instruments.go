@@ -2434,6 +2434,11 @@ type Instruments struct {
 	// scope generation projection by bounded outcome
 	// (projected, stale_skipped, deleted, pruned, quarantined).
 	IncidentsCurrentRows metric.Int64Counter
+	// ReadModelZeroRefresh counts #12436 zero-refresh decisions for the
+	// observability_assets and pagerduty read-model lanes by bounded lane and
+	// outcome (emitted, skipped_no_prior_rows, refreshed). Prune volume stays
+	// on the lanes' *_rows_total{outcome="pruned"} counters.
+	ReadModelZeroRefresh metric.Int64Counter
 	// DNSRecordMaterializationRecords counts multi-cloud DNS record materialization
 	// record outcomes (#12224) by bounded provider (aws, gcp, azure) and outcome
 	// (materialized, fingerprinted, skipped_invalid).
@@ -7008,6 +7013,14 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, fmt.Errorf("register IncidentsCurrentRows counter: %w", err)
 	}
 
+	inst.ReadModelZeroRefresh, err = meter.Int64Counter(
+		"eshu_dp_read_model_zero_refresh_total",
+		metric.WithDescription("Total read-model zero-refresh decisions by lane (observability_assets, pagerduty) and outcome (emitted, skipped_no_prior_rows, refreshed)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register ReadModelZeroRefresh counter: %w", err)
+	}
+
 	inst.DNSRecordMaterializationRecords, err = meter.Int64Counter(
 		"eshu_dp_dns_record_materialization_records_total",
 		metric.WithDescription("Total multi-cloud DNS record materialization record outcomes by provider (aws, gcp, azure, cloudflare) and outcome (materialized, fingerprinted, skipped_invalid)"),
@@ -11427,6 +11440,39 @@ func (i *Instruments) RecordPagerDutyEntityRows(ctx context.Context, outcome str
 		return
 	}
 	i.PagerDutyEntityRows.Add(ctx, count, metric.WithAttributes(AttrOutcome(outcome)))
+}
+
+// Read-model zero-refresh lanes and outcomes (#12436). Both value sets are
+// closed.
+const (
+	// ReadModelZeroRefreshLaneObservabilityAssets is the
+	// observability_assets_current lane (observability_coverage_correlation).
+	ReadModelZeroRefreshLaneObservabilityAssets = "observability_assets"
+	// ReadModelZeroRefreshLanePagerDuty is the pagerduty_entities_current and
+	// incidents_current lane (incident_routing_materialization).
+	ReadModelZeroRefreshLanePagerDuty = "pagerduty"
+	// ReadModelZeroRefreshOutcomeEmitted means the projector enqueued a
+	// zero-refresh intent for a complete generation with zero lane facts.
+	ReadModelZeroRefreshOutcomeEmitted = "emitted"
+	// ReadModelZeroRefreshOutcomeSkippedNoPriorRows means the reducer probe
+	// found no prior read-model rows, so the intent acked as a no-op.
+	ReadModelZeroRefreshOutcomeSkippedNoPriorRows = "skipped_no_prior_rows"
+	// ReadModelZeroRefreshOutcomeRefreshed means the reducer probe found prior
+	// rows and ran the complete-generation path, pruning read models and graph
+	// topology.
+	ReadModelZeroRefreshOutcomeRefreshed = "refreshed"
+)
+
+// RecordReadModelZeroRefresh adds one to ReadModelZeroRefresh for a bounded
+// lane and outcome. A nil receiver or unregistered counter is a no-op.
+func (i *Instruments) RecordReadModelZeroRefresh(ctx context.Context, lane, outcome string) {
+	if i == nil || i.ReadModelZeroRefresh == nil {
+		return
+	}
+	i.ReadModelZeroRefresh.Add(ctx, 1, metric.WithAttributes(
+		attribute.String("lane", lane),
+		AttrOutcome(outcome),
+	))
 }
 
 // RecordIncidentsCurrentRows adds count to IncidentsCurrentRows for a bounded

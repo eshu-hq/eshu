@@ -50,6 +50,7 @@ ports this package calls through, not logic it duplicates.
 | symbol | what it is |
 |---|---|
 | `IncidentRoutingMaterializationHandler` | the reducer intent handler for `incident_routing_materialization` (also drives optional `ReadModelProjector` in `readmodel/` for `pagerduty_entities_current` and `incidents_current`, #12235) |
+| zero-refresh gate | `routing_zero_refresh.go`: #12436 gate for projector zero-refresh intents (`zero_refresh: true` payload); probes `pagerduty_entities_current` and `incidents_current` for the scope before any fact load; no prior rows acks with zero canonical writes, prior rows run the normal path so the empty generation prunes them |
 | `ExtractPagerDutyTopologyRows`, `PagerDutyTopologyWriter` | the #12236 PagerDuty graph topology: PagerDutyService/EscalationPolicy/OnCallSchedule/Incident nodes and exact bridges (ESCALATES_VIA, ROUTES_TO_SCHEDULE, DEPENDS_ON_SERVICE, AFFECTS_SERVICE, TRIGGERED_BY_RULE, PAGES_SERVICE, OWNED_BY_REPO, SUPPORTS_WORKLOAD); the handler drives it when its Writer implements the port, as the production cypher writer does |
 | `IncidentRoutingEvidenceLoader` / `IncidentRoutingEvidenceWriter` | ports: raw evidence load, graph write/retract |
 | `IncidentRoutingRawEvidence` / `IncidentRoutingEvidenceInput` | the raw and decoded evidence shapes |
@@ -90,7 +91,10 @@ decisions), both `metric.Int64Counter` fields on `telemetry.Instruments`
 (`internal/telemetry/instruments.go`). When `ReadModelProjector` is wired,
 `readmodel.Projector` emits `eshu_dp_pagerduty_entities_rows_total` and
 `eshu_dp_incidents_current_rows_total` (both labeled by `outcome` only:
-`projected`, `stale_skipped`, `deleted`, `pruned`, `quarantined`). Writer execution is covered by the
+`projected`, `stale_skipped`, `deleted`, `pruned`, `quarantined`). Zero-refresh
+intents record `eshu_dp_read_model_zero_refresh_total{lane="pagerduty",outcome}`
+(`skipped_no_prior_rows` or `refreshed`) and log
+`read model zero-refresh evaluated`. Writer execution is covered by the
 reducer's standard `eshu_dp_reducer_executions_total` /
 `eshu_dp_reducer_run_duration_seconds`. Quarantined per-fact dead-letters
 route through `factdecode.RecordQuarantinedFacts`

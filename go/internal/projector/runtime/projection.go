@@ -24,6 +24,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	projectorentity "github.com/eshu-hq/eshu/go/internal/projector/semantic/entity"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -184,6 +185,7 @@ func (r Runtime) Project(ctx context.Context, scopeValue scope.IngestionScope, g
 		"content_entity_count", len(projection.contentMaterialization.Entities),
 		"content_repository_ref_count", len(projection.contentMaterialization.RepositoryRefs),
 		"reducer_intent_count", len(projection.reducerIntents),
+		"zero_refresh_intent_count", countZeroRefreshIntents(projection.reducerIntents),
 	)
 
 	result := Result{
@@ -243,6 +245,7 @@ func (r Runtime) Project(ctx context.Context, scopeValue scope.IngestionScope, g
 			r.Instruments.ReducerIntentsEnqueued.Add(ctx, int64(len(projection.reducerIntents)), metric.WithAttributes(
 				telemetry.AttrScopeKind(string(scopeValue.ScopeKind)),
 			))
+			recordZeroRefreshEmitted(ctx, r.Instruments, projection.reducerIntents)
 		}
 		r.logRuntimeStage(
 			ctx, scopeValue, generation.GenerationID, "intent_enqueue", enqueueStart,
@@ -377,4 +380,35 @@ func scopeRepoID(scopeValue scope.IngestionScope) string {
 	}
 
 	return strings.TrimSpace(scopeValue.Metadata["repo_id"])
+}
+
+// countZeroRefreshIntents counts the #12436 zero-refresh intents in intents.
+func countZeroRefreshIntents(intents []ReducerIntent) int {
+	count := 0
+	for _, intent := range intents {
+		if reducercontract.IsZeroRefresh(intent.Payload) {
+			count++
+		}
+	}
+	return count
+}
+
+// recordZeroRefreshEmitted counts each enqueued #12436 zero-refresh intent on
+// eshu_dp_read_model_zero_refresh_total{outcome="emitted"} under its lane.
+func recordZeroRefreshEmitted(ctx context.Context, instruments *telemetry.Instruments, intents []ReducerIntent) {
+	for _, intent := range intents {
+		if !reducercontract.IsZeroRefresh(intent.Payload) {
+			continue
+		}
+		lane := ""
+		switch intent.Domain {
+		case reducercontract.DomainObservabilityCoverageCorrelation:
+			lane = telemetry.ReadModelZeroRefreshLaneObservabilityAssets
+		case reducercontract.DomainIncidentRoutingMaterialization:
+			lane = telemetry.ReadModelZeroRefreshLanePagerDuty
+		default:
+			continue
+		}
+		instruments.RecordReadModelZeroRefresh(ctx, lane, telemetry.ReadModelZeroRefreshOutcomeEmitted)
+	}
 }

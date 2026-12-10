@@ -25,6 +25,9 @@ import (
 // incidents. *pgpd.Store implements it.
 type Writer interface {
 	ReplaceScopeGeneration(ctx context.Context, write pgpd.GenerationWrite) (pgpd.WriteResult, error)
+	// ScopeHasRows reports whether the scope owns any pagerduty_entities_current or incidents_current row; the
+	// #12436 zero-refresh gate probes it before loading facts.
+	ScopeHasRows(ctx context.Context, scopeID string) (bool, error)
 }
 
 // Request describes one scope generation to project into
@@ -86,6 +89,20 @@ type alertBundle struct {
 	token       int64
 	observedAt  time.Time
 	alerts      []pgpd.TriggeringAlertSummary
+}
+
+// ScopeHasRows reports whether the scope owns any pagerduty_entities_current or incidents_current row. The
+// reducer's #12436 zero-refresh gate calls it under the scope's conflict
+// lease to decide between a no-op ack and a complete-generation prune.
+func (p *Projector) ScopeHasRows(ctx context.Context, scopeID string) (bool, error) {
+	if p == nil || p.Writer == nil {
+		return false, fmt.Errorf("incident read model projector writer is required")
+	}
+	has, err := p.Writer.ScopeHasRows(ctx, scopeID)
+	if err != nil {
+		return false, fmt.Errorf("probe incident read model rows: %w", err)
+	}
+	return has, nil
 }
 
 // Project decodes the generation's PagerDuty and incident facts, quarantines

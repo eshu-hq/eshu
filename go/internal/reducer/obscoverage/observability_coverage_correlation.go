@@ -114,10 +114,12 @@ type ObservabilityCoverageCorrelationWriter interface {
 }
 
 // ObservabilityAssetsProjector projects one scope generation's observability.*
-// facts into observability_assets_current (#12235). *obsassets.Projector
+// facts into observability_assets_current (#12235) and answers the #12436
+// zero-refresh probe (does the scope own any row?). *obsassets.Projector
 // implements it.
 type ObservabilityAssetsProjector interface {
 	Project(ctx context.Context, req obsassets.Request) (obsassets.Result, error)
+	ScopeHasRows(ctx context.Context, scopeID string) (bool, error)
 }
 
 // ObservabilityCoverageCorrelationHandler correlates which monitored
@@ -155,6 +157,9 @@ func (h ObservabilityCoverageCorrelationHandler) Handle(ctx context.Context, int
 	}
 	if h.Writer == nil {
 		return reducercontract.Result{}, fmt.Errorf("observability coverage correlation writer is required")
+	}
+	if result, done, err := h.zeroRefreshGate(ctx, intent); err != nil || done {
+		return result, err
 	}
 
 	// The repository kind rides along only so a git delta generation (which

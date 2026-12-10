@@ -18,7 +18,8 @@ to `internal/reducer/incident`.
 
 ## Exported surface
 
-- `Projector`, `NewProjector`, `Projector.Project`
+- `Projector`, `NewProjector`, `Projector.Project`, `Projector.ScopeHasRows`
+  (zero-refresh probe passthrough, #12436)
 - `Writer`, `Request`, `Result`
 - `IncidentRoutingReadModelBinding`, `IncidentContextReadModelBinding` —
   `contract.Bind` registry bindings
@@ -59,12 +60,12 @@ Emits `eshu_dp_pagerduty_entities_rows_total{outcome}` and
 - Never stores `integration_key`, `routing_key`, webhook secrets, or personal
   contact methods.
 
-- Known limitation (#12436): pruning runs only when the domain's reducer
-  intent fires, and intents are fact-triggered. A later generation in the
-  same scope that commits with zero facts for this domain produces no
-  intent, so prior rows stay — with their original `generation_id` and
-  `observed_at` visible — until the next non-empty generation in that
-  scope prunes them. Empty generations do not prune today.
+- Empty generations prune (#12436). The projector emits a zero-refresh
+  intent for a complete, non-first `pagerduty` or `terraform_state`
+  generation with no incident or incident-routing facts. The handler probes
+  `Projector.ScopeHasRows` first. With no prior rows it acks without calling
+  `Project`; with prior rows it calls `Project` with no envelopes and
+  `ReconcileComplete=true`, which prunes both tables.
 
 ## Related docs
 

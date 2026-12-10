@@ -254,3 +254,8 @@ func TestProjectorQuarantinesBlankIdentityFacts(t *testing.T) {
 		t.Fatal("Complete = true, want false when facts were quarantined")
 	}
 }
+
+// ScopeHasRows satisfies the Writer probe; these tests never call it.
+func (*recordingWriter) ScopeHasRows(context.Context, string) (bool, error) {
+	return false, nil
+}

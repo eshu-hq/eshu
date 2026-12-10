@@ -183,3 +183,9 @@ func TestIncidentRoutingMaterializationHandlerPropagatesReadModelProjectorError(
 		t.Fatalf("Handle() error = %v, want wrapped %v", err, wantErr)
 	}
 }
+
+// ScopeHasRows satisfies IncidentReadModelProjector; it reports prior rows so
+// a zero-refresh intent takes the normal path in these tests.
+func (r *recordingIncidentReadModelProjector) ScopeHasRows(context.Context, string) (bool, error) {
+	return true, nil
+}

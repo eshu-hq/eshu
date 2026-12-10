@@ -11,7 +11,8 @@
 // rows, joins incident.alert summaries onto their parent incident rows,
 // materializes referenced teams, and delegates transactional batched upsert,
 // tombstone delete, and complete-generation stale-row pruning to
-// [pagerdutyentities.Store].
+// [pagerdutyentities.Store]. [Projector.ScopeHasRows] passes the #12436
+// zero-refresh probe through to the store.
 //
 // Security invariant: no row carries integration_key, routing_key, webhook
 // secrets, or responder phone/SMS/private email addresses.

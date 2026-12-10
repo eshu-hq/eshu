@@ -14,5 +14,15 @@
       "TestObservabilityAssetsStoreLivePartialNeverPrunesAndCascadeDeletes",
       "TestObservabilityAssetsStoreLiveRoundTripReplayAndFencing"
     ]
+  },
+  "go/internal/storage/postgres/observabilityassets/store_zero_refresh_live_test.go": {
+    "group": "observability_assets",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets",
+    "tests": [
+      "TestObservabilityAssetsScopeHasRowsPlanLive",
+      "TestObservabilityAssetsStoreLiveZeroRefreshConcurrent",
+      "TestObservabilityAssetsStoreLiveZeroRefreshPrunes",
+      "TestObservabilityAssetsStoreLiveZeroRefreshSupersededAndPartial"
+    ]
   }
 }

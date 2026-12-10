@@ -22,11 +22,7 @@ func BuildReducerIntent(
 	generationID string,
 	lookup projectorintent.FactLookup,
 ) (projectorintent.ReducerIntent, bool) {
-	candidateKinds := append(
-		[]string{factsincident.IncidentRecordFactKind, factsincident.IncidentAlertFactKind},
-		factsincident.IncidentRoutingFactKinds()...,
-	)
-	envelope, ok := lookup.FirstAcrossKinds(func(facts.Envelope) bool { return true }, candidateKinds...)
+	envelope, ok := lookup.FirstAcrossKinds(func(facts.Envelope) bool { return true }, incidentRoutingCandidateKinds()...)
 	if !ok {
 		return projectorintent.ReducerIntent{}, false
 	}
@@ -39,4 +35,14 @@ func BuildReducerIntent(
 		FactID:       envelope.FactID,
 		SourceSystem: projectorintent.SourceSystem(envelope),
 	}, true
+}
+
+// incidentRoutingCandidateKinds is the trigger set shared by BuildReducerIntent
+// and the zero-refresh builder: incident.record, incident.alert, and every
+// registered incident-routing source fact kind.
+func incidentRoutingCandidateKinds() []string {
+	return append(
+		[]string{factsincident.IncidentRecordFactKind, factsincident.IncidentAlertFactKind},
+		factsincident.IncidentRoutingFactKinds()...,
+	)
 }

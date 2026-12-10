@@ -230,6 +230,21 @@ tests:
     class: verified_scheduled
     reason: "#12237: postgres-scheduled pagerduty_entities group; proves the shipped BuildListPagerDutyEntitiesQuery and BuildListIncidentsQuery SQL over pagerduty_entities_current and incidents_current plans on the migration 474/480 browse, team GIN, service, scope, and provider/status indexes with zero sequential scans on live PostgreSQL 18"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/observabilityassets/store_zero_refresh_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12436: postgres-scheduled observability_assets group; proves an empty complete successor generation prunes every prior observability_assets_current row under commit_fence and watermark_only fences, a superseded or partial empty write never prunes, concurrent replays converge, and the ScopeHasRows EXISTS probe plans as an index-only scan on a scope_id-leading index on live PostgreSQL 18"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/pagerdutyentities/store_zero_refresh_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12436: postgres-scheduled pagerduty_entities group; proves an empty complete successor generation prunes prior pagerduty_entities_current and incidents_current rows, superseded or partial empty writes and concurrent replays never over-prune, ScopeHasRows sees rows in either table, and both EXISTS legs plan as index-only scans on live PostgreSQL 18"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/reducer_queue_zero_refresh_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12436: postgres-scheduled readiness group; proves the zero-refresh reducer intent (empty FactID) enqueues once and dedupes on retry, claims with its entity key and zero_refresh marker before activation, and the generation freshness check defers it as not-yet-active until the generation activates on live PostgreSQL 18"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/cloudposture/store_live_test.go
     tag: ~
     class: verified_scheduled

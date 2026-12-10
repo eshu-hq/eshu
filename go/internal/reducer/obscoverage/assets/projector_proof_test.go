@@ -146,3 +146,8 @@ func TestProjectorConcurrentProjectsAreRaceFree(t *testing.T) {
 		t.Fatalf("writes = %d, want %d", len(writer.writes), workers)
 	}
 }
+
+// ScopeHasRows satisfies the Writer probe; these tests never call it.
+func (*lockedRecordingWriter) ScopeHasRows(context.Context, string) (bool, error) {
+	return false, nil
+}

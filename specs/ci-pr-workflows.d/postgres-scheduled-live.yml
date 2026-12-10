@@ -257,9 +257,11 @@ workflows:
   - go/internal/storage/postgres/observabilityassets/*.go
   - go/internal/storage/postgres/observabilityassets/read_plans_live_test.go
   - go/internal/storage/postgres/observabilityassets/store_live_test.go
+  - go/internal/storage/postgres/observabilityassets/store_zero_refresh_live_test.go
   - go/internal/storage/postgres/pagerdutyentities/*.go
   - go/internal/storage/postgres/pagerdutyentities/read_plans_live_test.go
   - go/internal/storage/postgres/pagerdutyentities/store_live_test.go
+  - go/internal/storage/postgres/pagerdutyentities/store_zero_refresh_live_test.go
   - go/internal/storage/postgres/projector_queue*.go
   - go/internal/storage/postgres/projector_queue_ack_journal_contention_live_test.go
   - go/internal/storage/postgres/projector_queue_ack_journal_cost_live_test.go
@@ -307,6 +309,7 @@ workflows:
   - go/internal/storage/postgres/reducer_queue_pre_activation_live_test.go
   - go/internal/storage/postgres/reducer_queue_shared_edge_target_readiness_live_test.go
   - go/internal/storage/postgres/reducer_queue_supersede_readiness_test.go
+  - go/internal/storage/postgres/reducer_queue_zero_refresh_live_test.go
   - go/internal/storage/postgres/relationship_backstop_live_test.go
   - go/internal/storage/postgres/relationship_backstop_store.go
   - go/internal/storage/postgres/relationship_reference_keys_cutover_live_test.go

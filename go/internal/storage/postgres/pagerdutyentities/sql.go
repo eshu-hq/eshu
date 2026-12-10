@@ -8,6 +8,13 @@ package pagerdutyentities
 // hashtextextended (never md5).
 const lockScopeSQL = `SELECT pg_advisory_xact_lock(hashtextextended('pagerduty_entities_current|' || $1, 0))`
 
+// scopeHasRowsSQL is the #12436 zero-refresh probe: does the scope own any
+// pagerduty_entities_current or incidents_current row? Both primary keys
+// lead with scope_id, so each arm is one bounded index-prefix probe that
+// stops at the first row.
+const scopeHasRowsSQL = `SELECT EXISTS (SELECT 1 FROM pagerduty_entities_current WHERE scope_id = $1)
+    OR EXISTS (SELECT 1 FROM incidents_current WHERE scope_id = $1)`
+
 const activeGenerationSQL = `
 SELECT active_generation_id
 FROM ingestion_scopes

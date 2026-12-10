@@ -32,6 +32,13 @@ six-outcome correlation, the canonical coverage write, and the counters.
 - `BuildObservabilityCoverageCorrelationReducerIntent` builds the
   `observability_coverage_correlation` intent, anchored to the earliest
   trigger fact observed in the generation.
+- `BuildObservabilityAssetsZeroRefreshReducerIntent` builds the sibling
+  zero-refresh intent (#12436) for a complete, non-delta generation of a
+  git/grafana/prometheus_mimir/tempo/loki scope that carries no observability
+  fact (no `source_instance` either) but has a prior generation. The intent
+  has an empty `FactID` and a `zero_refresh: true` payload, so the reducer
+  probes `observability_assets_current` and prunes stale rows. The two
+  builders are mutually exclusive for a generation.
 
 See `doc.go` for the full godoc contract.
 

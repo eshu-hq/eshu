@@ -34,6 +34,41 @@ func NewStore(database db.ExecQueryer) *Store {
 	return &Store{DB: database}
 }
 
+// ScopeHasRows reports whether scopeID owns any observability_assets_current row. The
+// reducer calls it for a #12436 zero-refresh intent while it holds the
+// scope's conflict lease: only that lease writes these rows, so no row can
+// appear before the handler finishes (a scope-retirement cascade can only
+// remove rows, which leaves nothing to prune). It reads outside a
+// transaction and takes no lock.
+func (s *Store) ScopeHasRows(ctx context.Context, scopeID string) (bool, error) {
+	if s == nil || s.DB == nil {
+		return false, fmt.Errorf("observability assets store database is required")
+	}
+	scopeID = strings.TrimSpace(scopeID)
+	if scopeID == "" {
+		return false, fmt.Errorf("observability assets scope probe requires scope_id")
+	}
+	rows, err := s.DB.QueryContext(db.WithQuerySummary(ctx, "observability_assets.scope_has_rows"), scopeHasRowsSQL, scopeID)
+	if err != nil {
+		return false, fmt.Errorf("probe observability assets rows for scope %s: %w", scopeID, err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return false, fmt.Errorf("iterate observability assets scope probe: %w", err)
+		}
+		return false, fmt.Errorf("observability assets scope probe returned no row")
+	}
+	var exists bool
+	if err := rows.Scan(&exists); err != nil {
+		return false, fmt.Errorf("scan observability assets scope probe: %w", err)
+	}
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("iterate observability assets scope probe: %w", err)
+	}
+	return exists, nil
+}
+
 // ReplaceScopeGeneration applies one scope generation atomically inside a
 // single transaction guarded by the per-scope advisory lock.
 func (s *Store) ReplaceScopeGeneration(ctx context.Context, write GenerationWrite) (WriteResult, error) {

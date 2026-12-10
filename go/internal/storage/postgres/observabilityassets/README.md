@@ -20,6 +20,8 @@ building allowlisted rows belong to `internal/reducer/obscoverage/assets`.
 - `Store`, `NewStore` — transactional store over `db.ExecQueryer`
 - `Store.ReplaceScopeGeneration` — single-transaction batched upsert, tombstone
   delete, and complete-generation stale-row prune
+- `Store.ScopeHasRows` — bounded `EXISTS` probe on the `scope_id` index prefix
+  that backs the reducer zero-refresh gate (#12436)
 - `Asset`, `Deletion`, `GenerationWrite`, `WriteResult` — write/result contracts
 - `ErrTransactionRequired` — sentinel returned when the DB handle cannot open a
   transaction
@@ -48,12 +50,23 @@ from `WriteResult`.
 - `scope_id` references `ingestion_scopes(scope_id) ON DELETE CASCADE`
   (retirement census phase 3).
 
-- Known limitation (#12436): pruning runs only when the domain's reducer
-  intent fires, and intents are fact-triggered. A later generation in the
-  same scope that commits with zero facts for this domain produces no
-  intent, so prior rows stay — with their original `generation_id` and
-  `observed_at` visible — until the next non-empty generation in that
-  scope prunes them. Empty generations do not prune today.
+- `ScopeHasRows` is the #12436 zero-refresh probe:
+  `SELECT EXISTS (SELECT 1 FROM observability_assets_current WHERE scope_id = $1)`.
+  It reads outside a transaction and takes no lock; the reducer calls it
+  while it holds the scope's reducer conflict lease, the only writer of this
+  table. Live `EXPLAIN (ANALYZE, BUFFERS)` over 200 scopes shows an Index Only
+  Scan on a `scope_id`-leading index (2-3 shared buffers). A scope that owns
+  most of the table may plan an early-exit sequential scan for `EXISTS`;
+  that cost is bounded by the table size.
+- Empty generations prune (#12436). A complete, non-first generation of an
+  eligible collector (`git`, `grafana`, `prometheus_mimir`, `tempo`, `loki`)
+  with zero `observability.*` facts enqueues a zero-refresh intent. When this
+  table holds rows for the scope, the reducer writes an empty complete
+  generation and `execPrune` removes them under the commit fence, or by
+  watermark when no fence exists. Rows stay in three cases: the generation
+  carries only `observability.source_instance` (the #12235 ruling), the
+  generation is a delta, or the ingestion successor guard refused a fully
+  empty snapshot that had no trusted-deletion attestation.
 
 ## Related docs
 

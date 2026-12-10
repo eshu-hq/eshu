@@ -39,6 +39,15 @@
 // exact-only: partial or ambiguous label keys emit no bridge, and a delta
 // generation never retracts stale topology.
 //
+// A #12436 zero-refresh intent (reducercontract.IsZeroRefresh) reaches the
+// correlation handler when a complete generation carried no observability.*
+// facts. zeroRefreshGate probes ObservabilityAssetsProjector.ScopeHasRows
+// before any fact load: with no prior observability_assets_current rows it
+// acks a zero-write success; with prior rows it runs the normal path, so the
+// read model prunes and the topology writer retracts with complete=true. It
+// records eshu_dp_read_model_zero_refresh_total{lane="observability_assets"}
+// and logs "read model zero-refresh evaluated".
+//
 // # Package boundary
 //
 // Imports point strictly downward: this package reaches [reducercontract],

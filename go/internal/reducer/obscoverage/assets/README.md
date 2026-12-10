@@ -18,7 +18,8 @@ the parent `internal/reducer/obscoverage` package.
 
 ## Exported surface
 
-- `Projector`, `NewProjector`, `Projector.Project`
+- `Projector`, `NewProjector`, `Projector.Project`, `Projector.ScopeHasRows`
+  (zero-refresh probe passthrough, #12436)
 - `Writer`, `Request`, `Result`
 - `ObservabilityAssetsProjectBinding` — `contract.Bind` registry binding
 
@@ -59,12 +60,13 @@ caller recording via `factdecode.RecordQuarantinedFacts`.
 - No raw log bodies, trace spans, datasource credentials, or webhook secrets are
   projected.
 
-- Known limitation (#12436): pruning runs only when the domain's reducer
-  intent fires, and intents are fact-triggered. A later generation in the
-  same scope that commits with zero facts for this domain produces no
-  intent, so prior rows stay — with their original `generation_id` and
-  `observed_at` visible — until the next non-empty generation in that
-  scope prunes them. Empty generations do not prune today.
+- Empty generations prune (#12436). The projector emits a zero-refresh
+  intent for a complete, non-first generation of an eligible collector that
+  carries zero `observability.*` facts. The handler probes
+  `Projector.ScopeHasRows` first. With no prior rows it acks without calling
+  `Project`; with prior rows it calls `Project` with no envelopes and
+  `ReconcileComplete=true`, which prunes every row. A generation holding
+  only `observability.source_instance` emits no intent (#12235 ruling).
 
 ## Related docs
 

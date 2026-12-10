@@ -25,6 +25,12 @@ publication.
   `incident_routing_materialization` intent, anchored to the earliest
   candidate fact in original input order across `incident.record` and every
   kind `factsincident.IncidentRoutingFactKinds()` returns.
+- `BuildIncidentRoutingZeroRefreshReducerIntent` builds the sibling
+  zero-refresh intent (#12436) for a complete, non-delta pagerduty or
+  terraform_state generation that carries no candidate fact but has a prior
+  generation. The intent has an empty `FactID` and a `zero_refresh: true`
+  payload, so the reducer probes the PagerDuty read models and prunes stale
+  rows. The two builders are mutually exclusive for a generation.
 
 See `doc.go` for the full godoc contract.
 
