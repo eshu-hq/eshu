@@ -154,6 +154,12 @@ TABLE = {
             "TestReducerLeaseTLATraceLive",
             "TestProjectorGenerationTLATraceLive",
         ),
+        "go/internal/storage/postgres/transient_carry_live_test.go": (
+            "TestAWSCarryForwardPreservesThrottledServiceAcrossGenerationsLive",
+            "TestAWSCarryForwardStillRetractsWhenNotTransientLive",
+            "TestAWSCarryForwardRefusesWhenPredecessorChangesLive",
+            "TestAWSCarryForwardReaderPlanLive",
+        ),
         "go/internal/storage/postgres/trigger_bootstrap_parity_live_test.go": (
             "TestWebhookTriggerStoreRunsOnBootstrapSchemaLive",
         ),

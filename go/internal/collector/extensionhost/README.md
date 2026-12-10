@@ -355,16 +355,17 @@ only for the `vulnerability_intelligence` kind
   error and never changes its class or terminality; a post-commit error is
   non-fatal.
 
-## AWS transient carry-forward (#12471)
+## AWS transient carry-forward
 
-`Config.AWSCarryForward` is set by `cmd/collector-component-extension` only
-for the `aws` collector kind. When an AWS claim's own facts include an
-`aws_warning` for a service whose loader was `throttled` or hit a
-`network_timeout`, and the claim has no facts of its own for that service and
-region, `resolveResult` asks `awscarry.Carrier` for the previous generation's
-rows for that service. Those rows join the claim's own envelopes before the
-generation is built, so the freshness hint and the successor guard cover
-them, and the carrier's source check runs first in the commit transaction.
+`Config.AWSCarryForward` (eshu-hq/eshu#12471) is set by
+`cmd/collector-component-extension` only for the `aws` collector kind. When
+an AWS claim's own facts include an `aws_warning` for a service whose loader
+was `throttled` or hit a `network_timeout`, and the claim has no facts of its
+own for that service and region, `resolveResult` asks `awscarry.Carrier` for
+the previous generation's rows for that service. Those rows join the claim's
+own envelopes before the generation is built, so the freshness hint and the
+successor guard cover them, and the carrier's source check runs first in the
+commit transaction.
 
 - A carried row keeps its payload, stable key, schema version, source
   reference, `observed_at`, and tombstone flag, and gets a new fact id in the

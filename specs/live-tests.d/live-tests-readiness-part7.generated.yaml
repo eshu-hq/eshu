@@ -194,6 +194,11 @@ tests:
     class: postgres_ci
     reason: "#12387 disposable PostgreSQL proof that the reducer and projector queues emit canonical TLA+ trace records for the transitions the two tests actually drive (reducer: claim, heartbeat, expire, takeover claim, stale-heartbeat refusal, ack, reopen, reclaim, ack, a second-row claim, and a non-retryable fail to dead_letter; projector: claim, heartbeat, ingest, heartbeat supersede of the older generation, claim, and ack) whose observed post-states match the TraceReducerLease and TraceProjectorGeneration models; isolated disposable databases; both tests passed in about 5 s locally; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/transient_carry_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12471 disposable PostgreSQL proof of AWS transient carry-forward on the real claimed commit path: a throttled or network_timeout service keeps its cloud_security_finding and aws_resource rows across two consecutive generations (chained carry, byte-identical payloads, fact ids rebound to the new generation, the generation marker recorded), the production finding reducer sees the carried finding as active, a closed finding, a clean zero-finding reconcile, and an access_denied warning still retract, a predecessor that moves between read and commit refuses the whole generation with a retryable error and commits nothing, and EXPLAIN shows the carry reader bounded by scope and generation indexes"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/trigger_bootstrap_parity_live_test.go
     tag: ~
     class: postgres_ci
