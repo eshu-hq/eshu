@@ -52,7 +52,7 @@ func stampProbeAttempts(database *fake.ExecQueryer) int {
 // TestRunStampBackfillBackgroundRepairsPeriodically proves a successful
 // Run does not end the loop: post-marker stamp repair repeats on the
 // configured repair interval until the context ends, so a row written
-// without stamps during rollout is counted again within one interval
+// without stamps during rollout is counted again at a later repair pass
 // instead of waiting for the next reducer boot.
 func TestRunStampBackfillBackgroundRepairsPeriodically(t *testing.T) {
 	t.Parallel()

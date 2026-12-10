@@ -143,8 +143,8 @@ type CloudResourceStampBackfiller struct {
 // stamps and are skipped by the update predicate, so re-running after the
 // marker (or concurrently with live reducer writes) rewrites nothing else.
 // The production runner repeats Run on its repair interval (see
-// RunStampBackfillBackground), so post-marker repair lands within one
-// interval, not on the next reducer boot.
+// RunStampBackfillBackground), so post-marker repair lands at a later
+// repair pass, not on the next reducer boot.
 func (b CloudResourceStampBackfiller) Run(ctx context.Context) (CloudResourceStampBackfillResult, error) {
 	if b.DB == nil {
 		return CloudResourceStampBackfillResult{}, fmt.Errorf("cloud resource stamp backfill database is required")
