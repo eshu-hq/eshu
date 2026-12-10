@@ -37,6 +37,7 @@ const CloudResourceOwnershipNodesNotReadyFailureClass = "cloud_resource_ownershi
 // proved a DERIVED_OWNED_BY relationship.
 type MatchBasis string
 
+// Supported MatchBasis values naming each deterministic correlation tier.
 const (
 	MatchBasisWorkflowECRBuildPushTarget  MatchBasis = "workflow_ecr_build_push_target"
 	MatchBasisOCIRepoExactBuiltFrom       MatchBasis = "oci_repo_exact_built_from"
@@ -70,6 +71,7 @@ func (b MatchBasis) Confidence() float64 {
 // write outcomes for telemetry and structured diagnostics.
 type OwnershipOutcome string
 
+// Supported OwnershipOutcome values recorded per evaluated resource.
 const (
 	OutcomeEvaluated        OwnershipOutcome = "evaluated"
 	OutcomeAdmitted         OwnershipOutcome = "admitted"
@@ -83,6 +85,7 @@ const (
 // NegativeRejectionReason names why a negative guard rejected a resource.
 type NegativeRejectionReason string
 
+// Supported NegativeRejectionReason values identifying which negative guard rejected a resource.
 const (
 	RejectionReasonThirdPartyOrCrossAccountImage NegativeRejectionReason = "third_party_or_cross_account_image"
 	RejectionReasonSharedGitOpsRepo              NegativeRejectionReason = "shared_gitops_repo"
@@ -122,8 +125,8 @@ type Decision struct {
 	MirrorOCIUID  string // non-empty when an admitted ECR decision also mirrors to OciRegistryRepository
 }
 
-// EdgeRow renders one Decision (for either CloudResource or mirrored
-// OciRegistryRepository) into the map shape expected by EdgeWriter.
+// EdgeRows renders one Decision (for CloudResource and, when set, mirrored
+// OciRegistryRepository) into the map rows expected by EdgeWriter.
 func (d Decision) EdgeRows() []map[string]any {
 	if d.Outcome != OutcomeAdmitted || d.RepositoryID == "" || !d.MatchBasis.Valid() {
 		return nil

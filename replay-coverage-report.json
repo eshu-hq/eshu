@@ -2,13 +2,13 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 514,
+    "total": 515,
     "covered": 501,
-    "uncovered": 0,
+    "uncovered": 1,
     "unresolved": 0,
     "exempt": 13,
     "proof_off": 0,
-    "percent_satisfied": 100
+    "percent_satisfied": 99.81
   },
   "registry_summaries": [
     {
@@ -93,13 +93,13 @@
     },
     {
       "registry": "retractable_edge_type",
-      "total": 90,
+      "total": 91,
       "covered": 90,
-      "uncovered": 0,
+      "uncovered": 1,
       "unresolved": 0,
       "exempt": 0,
       "proof_off": 0,
-      "percent_satisfied": 100
+      "percent_satisfied": 98.9
     },
     {
       "registry": "retractable_type",
@@ -155,13 +155,13 @@
     },
     {
       "scenario_type": "delta_tombstone",
-      "total": 205,
+      "total": 206,
       "covered": 204,
-      "uncovered": 0,
+      "uncovered": 1,
       "unresolved": 0,
       "exempt": 1,
       "proof_off": 0,
-      "percent_satisfied": 100
+      "percent_satisfied": 99.51
     },
     {
       "scenario_type": "fault",
@@ -3351,6 +3351,13 @@
     },
     {
       "registry": "retractable_edge_type",
+      "key": "retractable_edge:DERIVED_OWNED_BY",
+      "scenario_type": "delta_tombstone",
+      "status": "uncovered",
+      "detail": "no replay scenario mapped for required scenario_type delta_tombstone"
+    },
+    {
+      "registry": "retractable_edge_type",
       "key": "retractable_edge:DISCOVERS_CONFIG_IN",
       "scenario_type": "delta_tombstone",
       "status": "covered",
@@ -5287,7 +5294,9 @@
       "detail": "Satellite-owned collection boundary: collection runs from eshu-hq/eshu-collector-vulnerability-intelligence while the coordinator still plans vulnerability-intelligence claims and the reducer/query surfaces still serve the fact kinds. No in-tree vulnerability-intelligence client remains to drive an injected-timeout fault against, so the fault axis has nothing in-tree to bound."
     }
   ],
-  "gaps": null,
+  "gaps": [
+    "retractable_edge:DERIVED_OWNED_BY|delta_tombstone"
+  ],
   "proof_off_surfaces": null,
   "stale_manifest_surfaces": null,
   "language_scoreboard": {

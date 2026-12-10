@@ -210,7 +210,7 @@ RETURN DISTINCT tr.name AS match_address,
 LIMIT $limit`
 
 // lookupCloudFormationResourceByNameCypher matches CloudFormationResource nodes
-// by template resource name (prefix-indexed by cf_resource_unique) and strictly
+// by template resource name (indexed by cf_resource_name) and strictly
 // filters cf.resource_type against the target AWS/SAM resource type allowlist.
 const lookupCloudFormationResourceByNameCypher = `UNWIND $match_names AS requested_name
 MATCH (cf:CloudFormationResource {name: requested_name})

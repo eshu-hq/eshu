@@ -84,9 +84,7 @@ the #7389 write-start marker a HOT update. Migration 237 sets `content_files`
 the #8950 metadata-only rewrite (lineage columns only) stays HOT on the new
 pages. Existing pages turn over as generations rewrite them, so the heap grows
 toward about 2x heap-alone while TOAST and the indexes stay flat. Keep each of
-these a single statement; see
-(#7389) and
-(#8950). Migration 245 (#9320) adds
+these a single statement; see (#7389) and (#8950). Migration 245 (#9320) adds
 the nullable `shared_projection_intents.reopened_at` column the same way: no
 default, backfill, CHECK, or index, one statement.
 Migration 279 (#9975) sets `fact_records` `autovacuum_vacuum_scale_factor = 0.02`
@@ -102,9 +100,8 @@ vacuum that is still running. Before a roll, check `pg_locks` for a granted
 `pg_read_all_stats` that row shows a NULL `backend_type`, and
 `pg_stat_progress_vacuum` filtered by the table returns nothing, so treat the
 NULL-typed row as a running vacuum.
-See (#9975) for
-the measured first-vacuum cost, the read-replica `503` risk, and the stop
-procedure.
+See (#9975) for the measured first-vacuum cost, the read-replica `503` risk,
+and the stop procedure.
 
 ## Keep table-locking DDL and bulk DML in separate files (#7961)
 
@@ -422,9 +419,8 @@ CONCURRENTLY`) is safe: it is not a constraint, so the reads return the same
 rows, only slower. Its recorded migration must then be removed before the
 tracked migrator rebuilds it. Numbered 280: 279 went to main's #9975
 autovacuum file on rebase, so this lane takes the next free slot;
-re-derive the digest, the count, and the manifest row if
-the number moves again. Evidence:
-(#10005).
+re-derive the digest, the count, and the manifest row if the number moves
+again. Evidence: (#10005).
 
 ## Migration 283: vulnerability CVE key expression statistics (#10050)
 
@@ -450,8 +446,7 @@ it. `TestCVEIDExpressionStatisticsMigrationExists` pins the file's shape;
 `TestSupplyChainImpactCVEStatsHoldProbePastTheWalkLive` pins the plans
 with a DROP-object control, and
 `TestSupplyChainImpactSecurityAlertCVEProbeBeforeAfterStatsLive` pins the
-sibling probe. Evidence:
-(#10050).
+sibling probe. Evidence: (#10050).
 
 ## Migrations 367 and 368: collector_instances projection
 
