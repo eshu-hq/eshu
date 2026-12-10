@@ -398,6 +398,159 @@ func TestResolveTraceStartAnchorScopedFilteringBeforeAmbiguity(t *testing.T) {
 			t.Fatalf("got (%+v, %#v, %v), want (nil, nil, nil)", start, ambiguous, err)
 		}
 	})
+
+	t.Run("container_image_candidates_with_repo_id", func(t *testing.T) {
+		t.Parallel()
+
+		t.Run("granted_repo_id_admitted_without_graph_owner_query", func(t *testing.T) {
+			t.Parallel()
+			ownerQueries := 0
+			noOwnerGraph := &fakeReverseGraph{
+				runFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+					if strings.Contains(cypher, "MATCH (img:ContainerImage {uid: u})") {
+						ownerQueries++
+					}
+					return nil, nil
+				},
+			}
+			localChecker := ownership.Checker{Graph: noOwnerGraph, Route: ownership.RouteTraceResourceToCode}
+			start, ambiguous, err := ResolveTraceStartAnchor(
+				context.Background(), noOwnerGraph, localChecker, accessA, "sha256:repo-owned",
+				func(context.Context) ([]deployment.ResolvedImpactAnchor, error) {
+					return []deployment.ResolvedImpactAnchor{
+						{ID: "img:repo-a", UID: "img:repo-a", Name: "sha256:repo-owned", Label: "ContainerImage", Labels: []string{"ContainerImage"}, RepoID: "repo-a"},
+					}, nil
+				},
+			)
+			if err != nil || len(ambiguous) != 0 {
+				t.Fatalf("got start=%+v ambiguous=%#v err=%v; want single granted img:repo-a", start, ambiguous, err)
+			}
+			if start == nil || start.UID != "img:repo-a" {
+				t.Fatalf("start = %+v, want img:repo-a", start)
+			}
+			if ownerQueries != 0 {
+				t.Fatalf("ContainerImageOwnerCypher queries = %d, want 0 when candidate carries RepoID", ownerQueries)
+			}
+		})
+
+		t.Run("ungranted_repo_id_denied_without_ambiguity_or_leak", func(t *testing.T) {
+			t.Parallel()
+			ownerQueries := 0
+			noOwnerGraph := &fakeReverseGraph{
+				runFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+					if strings.Contains(cypher, "MATCH (img:ContainerImage {uid: u})") {
+						ownerQueries++
+					}
+					return []map[string]any{
+						{"uid": "img:repo-foreign", "repo_id": "repo-a"},
+					}, nil
+				},
+			}
+			localChecker := ownership.Checker{Graph: noOwnerGraph, Route: ownership.RouteTraceResourceToCode}
+
+			start, ambiguous, err := ResolveTraceStartAnchor(
+				context.Background(), noOwnerGraph, localChecker, accessA, "sha256:foreign-only",
+				func(context.Context) ([]deployment.ResolvedImpactAnchor, error) {
+					return []deployment.ResolvedImpactAnchor{
+						{ID: "img:repo-foreign", UID: "img:repo-foreign", Name: "sha256:foreign-only", Label: "ContainerImage", Labels: []string{"ContainerImage"}, RepoID: "repo-b"},
+					}, nil
+				},
+			)
+			if err != nil || start != nil || len(ambiguous) != 0 {
+				t.Fatalf("alone ungranted got (%+v, %#v, %v), want (nil, nil, nil)", start, ambiguous, err)
+			}
+
+			start, ambiguous, err = ResolveTraceStartAnchor(
+				context.Background(), noOwnerGraph, localChecker, accessA, "sha256:dup-repo-id",
+				func(context.Context) ([]deployment.ResolvedImpactAnchor, error) {
+					return []deployment.ResolvedImpactAnchor{
+						{ID: "img:repo-foreign", UID: "img:repo-foreign", Name: "sha256:dup-repo-id", Label: "ContainerImage", Labels: []string{"ContainerImage"}, RepoID: "repo-b"},
+						{ID: "img:repo-a", UID: "img:repo-a", Name: "sha256:dup-repo-id", Label: "ContainerImage", Labels: []string{"ContainerImage"}, RepoID: "repo-a"},
+					}, nil
+				},
+			)
+			if err != nil || len(ambiguous) != 0 || start == nil || start.UID != "img:repo-a" {
+				t.Fatalf("paired got start=%+v ambiguous=%#v err=%v; want single granted img:repo-a", start, ambiguous, err)
+			}
+			if ownerQueries != 0 {
+				t.Fatalf("ContainerImageOwnerCypher queries = %d, want 0 when all ContainerImage candidates carry RepoID", ownerQueries)
+			}
+		})
+
+		t.Run("mixed_repo_id_and_graph_owner_candidates_match_admit_deny_outcomes", func(t *testing.T) {
+			t.Parallel()
+			var queriedUIDs []string
+			mixedGraph := &fakeReverseGraph{
+				runFn: func(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+					if strings.Contains(cypher, "MATCH (img:ContainerImage {uid: u})") {
+						if uids, ok := params["uids"].([]string); ok {
+							queriedUIDs = append(queriedUIDs, uids...)
+						}
+						return []map[string]any{
+							{"uid": "img:graph-a", "repo_id": "repo-a"},
+							{"uid": "img:graph-foreign", "repo_id": "repo-b"},
+						}, nil
+					}
+					return nil, nil
+				},
+			}
+			localChecker := ownership.Checker{Graph: mixedGraph, Route: ownership.RouteTraceResourceToCode}
+
+			start, ambiguous, err := ResolveTraceStartAnchor(
+				context.Background(), mixedGraph, localChecker, accessA, "sha256:mixed",
+				func(context.Context) ([]deployment.ResolvedImpactAnchor, error) {
+					return []deployment.ResolvedImpactAnchor{
+						{ID: "img:repo-foreign", UID: "img:repo-foreign", Name: "sha256:mixed", Label: "ContainerImage", Labels: []string{"ContainerImage"}, RepoID: "repo-b"},
+						{ID: "img:repo-a", UID: "img:repo-a", Name: "sha256:mixed", Label: "ContainerImage", Labels: []string{"ContainerImage"}, RepoID: "repo-a"},
+						{ID: "img:graph-foreign", UID: "img:graph-foreign", Name: "sha256:mixed", Label: "ContainerImage", Labels: []string{"ContainerImage"}},
+						{ID: "img:graph-a", UID: "img:graph-a", Name: "sha256:mixed", Label: "ContainerImage", Labels: []string{"ContainerImage"}},
+					}, nil
+				},
+			)
+			if err != nil || start != nil {
+				t.Fatalf("mixed ambiguous got start=%+v err=%v, want nil start on 2 granted images", start, err)
+			}
+			if len(ambiguous) != 2 {
+				t.Fatalf("len(ambiguous) = %d, want 2 granted images only: %#v", len(ambiguous), ambiguous)
+			}
+			gotUIDs := map[string]bool{}
+			for _, cand := range ambiguous {
+				gotUIDs[querycontract.StringVal(cand, "uid")] = true
+			}
+			if !gotUIDs["img:repo-a"] || !gotUIDs["img:graph-a"] || gotUIDs["img:repo-foreign"] || gotUIDs["img:graph-foreign"] {
+				t.Fatalf("ambiguous UIDs = %v, want only img:repo-a and img:graph-a", gotUIDs)
+			}
+			if len(queriedUIDs) != 2 || queriedUIDs[0] != "img:graph-foreign" || queriedUIDs[1] != "img:graph-a" {
+				t.Fatalf("ContainerImageOwnerCypher queried uids = %v, want only RepoID-less [img:graph-foreign img:graph-a]", queriedUIDs)
+			}
+
+			start, ambiguous, err = ResolveTraceStartAnchor(
+				context.Background(), mixedGraph, localChecker, accessA, "sha256:mixed-single-repo",
+				func(context.Context) ([]deployment.ResolvedImpactAnchor, error) {
+					return []deployment.ResolvedImpactAnchor{
+						{ID: "img:repo-a", UID: "img:repo-a", Name: "sha256:mixed-single-repo", Label: "ContainerImage", Labels: []string{"ContainerImage"}, RepoID: "repo-a"},
+						{ID: "img:graph-foreign", UID: "img:graph-foreign", Name: "sha256:mixed-single-repo", Label: "ContainerImage", Labels: []string{"ContainerImage"}},
+					}, nil
+				},
+			)
+			if err != nil || len(ambiguous) != 0 || start == nil || start.UID != "img:repo-a" {
+				t.Fatalf("mixed single repo-id got start=%+v ambiguous=%#v err=%v, want img:repo-a", start, ambiguous, err)
+			}
+
+			start, ambiguous, err = ResolveTraceStartAnchor(
+				context.Background(), mixedGraph, localChecker, accessA, "sha256:mixed-single-graph",
+				func(context.Context) ([]deployment.ResolvedImpactAnchor, error) {
+					return []deployment.ResolvedImpactAnchor{
+						{ID: "img:repo-foreign", UID: "img:repo-foreign", Name: "sha256:mixed-single-graph", Label: "ContainerImage", Labels: []string{"ContainerImage"}, RepoID: "repo-b"},
+						{ID: "img:graph-a", UID: "img:graph-a", Name: "sha256:mixed-single-graph", Label: "ContainerImage", Labels: []string{"ContainerImage"}},
+					}, nil
+				},
+			)
+			if err != nil || len(ambiguous) != 0 || start == nil || start.UID != "img:graph-a" {
+				t.Fatalf("mixed single graph got start=%+v ambiguous=%#v err=%v, want img:graph-a", start, ambiguous, err)
+			}
+		})
+	})
 }
 
 func TestResolveTraceStartAnchorCapsCandidatesAndWrapsTimeout(t *testing.T) {

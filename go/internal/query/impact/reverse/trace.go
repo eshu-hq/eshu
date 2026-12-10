@@ -304,11 +304,6 @@ func WriteTraceAmbiguousStartError(w http.ResponseWriter, r *http.Request, cands
 	})
 }
 
-// WriteTraceAmbiguousDNSError writes the fail-closed 409 Conflict ambiguous-DNS error envelope.
-func WriteTraceAmbiguousDNSError(w http.ResponseWriter, r *http.Request, cands []map[string]any) {
-	WriteTraceAmbiguousStartError(w, r, cands)
-}
-
 // AttachReverseTraceProvenance loads DNS metadata/targets and structured reverse
 // provenance (provisioning_repo, build_repo, consuming_workloads) onto trace_resource_to_code
 // responses and merges newly discovered repository paths into paths.
