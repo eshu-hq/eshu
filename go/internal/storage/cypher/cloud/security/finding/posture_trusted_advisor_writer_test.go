@@ -311,52 +311,25 @@ func TestWriteGuardDutyDetectorArchivedSummaries(t *testing.T) {
 	}
 }
 
-type stubCloudResourceLocker struct {
-	families []string
-	uids     []string
-}
-
-func (l *stubCloudResourceLocker) WriteLockedRows(
-	ctx context.Context,
-	family string,
-	rows []map[string]any,
-	write func(ctx context.Context, chunk []map[string]any) error,
-) error {
-	l.families = append(l.families, family)
-	for _, r := range rows {
-		if uid, ok := r["uid"].(string); ok {
-			l.uids = append(l.uids, uid)
-		}
-	}
-	return write(ctx, rows)
-}
-
-func TestWriteGuardDutyDetectorArchivedSummariesUsesCloudResourceLocker(t *testing.T) {
+func TestWriteGuardDutyDetectorArchivedSummariesDispatchesBatchedWrite(t *testing.T) {
 	t.Parallel()
 
 	exec := &recordingExecutor{}
-	locker := &stubCloudResourceLocker{}
-	writer := NewGraphWriter(exec, nil, 10).WithCloudResourceLocker(locker)
+	writer := NewGraphWriter(exec, nil, 10)
 
-	detUID := "aws:123456789012:us-east-1:aws_guardduty_detector:det-locked"
+	detUID := "aws:123456789012:us-east-1:aws_guardduty_detector:det-direct"
 	err := writer.WriteGuardDutyDetectorArchivedSummaries(context.Background(), []DetectorArchivedSummary{
 		{
 			DetectorUID:          detUID,
-			GenerationID:         "gen-locked",
+			GenerationID:         "gen-direct",
 			ArchivedFindingCount: 3,
 		},
 	})
 	if err != nil {
 		t.Fatalf("WriteGuardDutyDetectorArchivedSummaries() error = %v", err)
 	}
-	if len(locker.families) != 1 || locker.families[0] != detectorArchivedPhaseName {
-		t.Fatalf("locker families = %v, want [%s]", locker.families, detectorArchivedPhaseName)
-	}
-	if len(locker.uids) != 1 || locker.uids[0] != detUID {
-		t.Fatalf("locker uids = %v, want [%s]", locker.uids, detUID)
-	}
 	if len(exec.groupCalls) != 1 {
-		t.Fatalf("expected 1 group write inside locker, got %d", len(exec.groupCalls))
+		t.Fatalf("expected 1 group write, got %d", len(exec.groupCalls))
 	}
 }
 

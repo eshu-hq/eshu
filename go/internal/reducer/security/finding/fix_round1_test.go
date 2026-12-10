@@ -5,6 +5,7 @@ package finding
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
+	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func TestTrustedAdvisorCollector89SecurityHubDedupRegionAndCrossScopeIsolation(t *testing.T) {
@@ -182,9 +184,7 @@ func (s *resultReturningFindingStore) ReplaceScopeGeneration(_ context.Context, 
 
 func TestPostgresFencingTokenEnvelopeObservedAtZeroPruneWatermarkAndWriteResultLogging(t *testing.T) {
 	capHandler := &captureLogHandler{}
-	prev := slog.Default()
-	slog.SetDefault(slog.New(capHandler))
-	t.Cleanup(func() { slog.SetDefault(prev) })
+	_ = testlogging.CaptureSlogDefault(t, func(_ io.Writer) slog.Handler { return capHandler })
 
 	const scopeID = "aws:123456789012:us-east-1:inspector2"
 	envObsGen2 := time.Date(2026, 12, 10, 15, 0, 0, 0, time.UTC)

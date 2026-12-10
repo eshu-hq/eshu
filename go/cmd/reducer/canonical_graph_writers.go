@@ -132,8 +132,9 @@ type canonicalGraphWriters struct {
 	// :ToxicCombinationFinding nodes and :INVOLVES_RESOURCE edges (#12306).
 	toxicCombination *awstoxic.ToxicCombinationWriter
 	// cloudSecurityFinding upserts and retracts normalized :CloudSecurityFinding
-	// nodes and verified :CloudResource :AFFECTS edges (#12405).
-	cloudSecurityFinding *cypherfinding.GraphWriter
+	// nodes and verified :CloudResource :AFFECTS edges (#12405), while wrapping
+	// GuardDuty detector :CloudResource mutations in LockOnlyGate (#12455).
+	cloudSecurityFinding *graphowner.CloudSecurityFindingLockedWriter
 	// cloudResourceOwnership upserts and retracts derived DERIVED_OWNED_BY
 	// edges for ECR repositories and Lambda functions (#12462).
 	cloudResourceOwnership *cloudownershipcypher.EdgeWriter
@@ -241,7 +242,7 @@ func newCanonicalGraphWriters(exec sourcecypher.Executor, reader sourcecypher.Po
 		),
 		iamBroadGrant:          iambroad.NewWildcardScopeWriter(exec, batchSize),
 		toxicCombination:       awstoxic.NewToxicCombinationWriter(exec, reader, batchSize),
-		cloudSecurityFinding:   cypherfinding.NewGraphWriter(exec, reader, batchSize).WithCloudResourceLocker(lockGate),
+		cloudSecurityFinding:   graphowner.NewCloudSecurityFindingLockedWriter(lockGate, cypherfinding.NewGraphWriter(exec, reader, batchSize)),
 		cloudResourceOwnership: cloudownershipcypher.NewDerivedOwnershipEdgeWriter(exec, reader, batchSize),
 	}
 }

@@ -26,8 +26,9 @@ SET r.archived_finding_count = row.archived_finding_count,
 
 // WriteGuardDutyDetectorArchivedSummaries persists detector-level
 // archived_finding_count and sorted archived_counts_by_type JSON onto existing
-// aws_guardduty_detector :CloudResource nodes, serialized through
-// cloudResourceLocker (graphowner.LockOnlyGate) when wired.
+// aws_guardduty_detector :CloudResource nodes. Production wiring wraps this
+// writer in graphowner.CloudSecurityFindingLockedWriter to serialize
+// :CloudResource property mutations under LockOnlyGate.
 func (w *GraphWriter) WriteGuardDutyDetectorArchivedSummaries(
 	ctx context.Context,
 	rows []DetectorArchivedSummary,
@@ -35,7 +36,7 @@ func (w *GraphWriter) WriteGuardDutyDetectorArchivedSummaries(
 	if len(rows) == 0 {
 		return nil
 	}
-	if w.executor == nil && w.cloudResourceLocker == nil {
+	if w.executor == nil {
 		return fmt.Errorf("cloud security finding writer executor is required")
 	}
 
@@ -73,22 +74,16 @@ func (w *GraphWriter) WriteGuardDutyDetectorArchivedSummaries(
 	if len(params) == 0 {
 		return nil
 	}
-	writeChunk := func(ctx context.Context, chunk []map[string]any) error {
-		if w.executor == nil {
-			return fmt.Errorf("cloud security finding writer executor is required")
-		}
-		stmts := buildPhaseBatchStatements(
-			DetectorArchivedSummaryUpsertCypher,
-			chunk,
-			w.batchSize,
-			detectorArchivedPhaseName,
-			"CloudResource",
-			"node=CloudResource(guardduty_detector_archived)",
-		)
-		return w.dispatchWrite(ctx, stmts)
+	if w.executor == nil {
+		return fmt.Errorf("cloud security finding writer executor is required")
 	}
-	if w.cloudResourceLocker != nil {
-		return w.cloudResourceLocker.WriteLockedRows(ctx, detectorArchivedPhaseName, params, writeChunk)
-	}
-	return writeChunk(ctx, params)
+	stmts := buildPhaseBatchStatements(
+		DetectorArchivedSummaryUpsertCypher,
+		params,
+		w.batchSize,
+		detectorArchivedPhaseName,
+		"CloudResource",
+		"node=CloudResource(guardduty_detector_archived)",
+	)
+	return w.dispatchWrite(ctx, stmts)
 }

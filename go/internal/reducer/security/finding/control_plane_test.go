@@ -5,6 +5,7 @@ package finding
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	securityfindingv1 "github.com/eshu-hq/eshu-sdk/factschema/securityfinding/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func mustEncodeAWSResourceEnvelope(
@@ -342,9 +344,7 @@ func (h *captureLogHandler) WithGroup(_ string) slog.Handler      { return h }
 
 func TestExtractControlPlaneMetadataLogsDecodeFailureWarning(t *testing.T) {
 	capHandler := &captureLogHandler{}
-	prev := slog.Default()
-	slog.SetDefault(slog.New(capHandler))
-	t.Cleanup(func() { slog.SetDefault(prev) })
+	_ = testlogging.CaptureSlogDefault(t, func(_ io.Writer) slog.Handler { return capHandler })
 
 	badAWS := facts.Envelope{
 		FactID:        "f-bad-aws",

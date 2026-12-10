@@ -102,12 +102,6 @@ SET rel.image_digest = row.image_digest,
     rel.generation_id = row.generation_id,
     rel.evidence_source = row.evidence_source`
 
-// CloudResourceRowLocker serializes :CloudResource property mutations on a
-// per-uid advisory lock (backed by graphowner.LockOnlyGate in cmd/reducer).
-type CloudResourceRowLocker interface {
-	WriteLockedRows(ctx context.Context, family string, rows []map[string]any, write func(ctx context.Context, chunk []map[string]any) error) error
-}
-
 // GraphWriter upserts and retracts :CloudSecurityFinding,
 // :ResourceVulnerabilityPosture, and :TrustedAdvisorCheck nodes and :AFFECTS
 // relationships with cross-source coalescing and per-source retraction.
@@ -115,11 +109,10 @@ type CloudResourceRowLocker interface {
 // retraction calls on one writer instance so concurrent scope generations
 // sharing a dedup_key cannot lose contributions or deadlock.
 type GraphWriter struct {
-	mu                  sync.Mutex
-	executor            sourcecypher.Executor
-	reader              sourcecypher.PostureExistenceReader
-	batchSize           int
-	cloudResourceLocker CloudResourceRowLocker
+	mu        sync.Mutex
+	executor  sourcecypher.Executor
+	reader    sourcecypher.PostureExistenceReader
+	batchSize int
 }
 
 // NewGraphWriter constructs a GraphWriter backed by executor and optional reader.
@@ -136,16 +129,6 @@ func NewGraphWriter(
 		reader:    reader,
 		batchSize: batchSize,
 	}
-}
-
-// WithCloudResourceLocker wires a per-uid lock gate (graphowner.LockOnlyGate)
-// around :CloudResource property mutations such as GuardDuty detector archived
-// summary updates.
-func (w *GraphWriter) WithCloudResourceLocker(locker CloudResourceRowLocker) *GraphWriter {
-	if w != nil {
-		w.cloudResourceLocker = locker
-	}
-	return w
 }
 
 // WriteCloudSecurityFindings upserts :CloudSecurityFinding nodes (coalescing across sources on

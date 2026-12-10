@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package graphowner
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
+)
+
+const familyGuardDutyDetectorArchived = "guardduty_detector_archived"
+
+type cloudSecurityFindingTarget interface {
+	WriteCloudSecurityFindings(ctx context.Context, rows []secfinding.Row, scopeID, generationID string) error
+	RetractSourceRecords(ctx context.Context, scopeIDs, accountIDs []string, sourceService, generationID string, activeUIDs []string) error
+	ListScopeSourceServices(ctx context.Context, scopeIDs, accountIDs []string) ([]string, error)
+	WriteVulnerabilityPostures(ctx context.Context, rows []secfinding.PostureRow, scopeID, generationID string) error
+	RetractVulnerabilityPostures(ctx context.Context, scopeIDs []string, generationID string, activeUIDs []string) error
+	WriteTrustedAdvisorChecks(ctx context.Context, rows []secfinding.TrustedAdvisorCheckRow, scopeID, generationID string) error
+	RetractTrustedAdvisorChecks(ctx context.Context, scopeIDs []string, generationID string, activeUIDs []string) error
+	WriteGuardDutyDetectorArchivedSummaries(ctx context.Context, rows []secfinding.DetectorArchivedSummary) error
+}
+
+// CloudSecurityFindingLockedWriter wraps cypherfinding.GraphWriter so
+// WriteGuardDutyDetectorArchivedSummaries serializes :CloudResource property
+// mutations under LockOnlyGate's per-uid advisory locks while forwarding all
+// other finding, posture, and Trusted Advisor graph operations unchanged.
+type CloudSecurityFindingLockedWriter struct {
+	gate   *LockOnlyGate
+	target cloudSecurityFindingTarget
+}
+
+// NewCloudSecurityFindingLockedWriter returns a locked wrapper around target.
+func NewCloudSecurityFindingLockedWriter(gate *LockOnlyGate, target cloudSecurityFindingTarget) *CloudSecurityFindingLockedWriter {
+	return &CloudSecurityFindingLockedWriter{gate: gate, target: target}
+}
+
+// WriteCloudSecurityFindings forwards finding writes unchanged.
+func (w *CloudSecurityFindingLockedWriter) WriteCloudSecurityFindings(ctx context.Context, rows []secfinding.Row, scopeID, generationID string) error {
+	if err := w.target.WriteCloudSecurityFindings(ctx, rows, scopeID, generationID); err != nil {
+		return fmt.Errorf("graphowner: write cloud security findings: %w", err)
+	}
+	return nil
+}
+
+// RetractSourceRecords forwards finding retractions unchanged.
+func (w *CloudSecurityFindingLockedWriter) RetractSourceRecords(ctx context.Context, scopeIDs, accountIDs []string, sourceService, generationID string, activeUIDs []string) error {
+	if err := w.target.RetractSourceRecords(ctx, scopeIDs, accountIDs, sourceService, generationID, activeUIDs); err != nil {
+		return fmt.Errorf("graphowner: retract cloud security findings: %w", err)
+	}
+	return nil
+}
+
+// ListScopeSourceServices forwards scope source discovery unchanged.
+func (w *CloudSecurityFindingLockedWriter) ListScopeSourceServices(ctx context.Context, scopeIDs, accountIDs []string) ([]string, error) {
+	services, err := w.target.ListScopeSourceServices(ctx, scopeIDs, accountIDs)
+	if err != nil {
+		return nil, fmt.Errorf("graphowner: list scope source services: %w", err)
+	}
+	return services, nil
+}
+
+// WriteVulnerabilityPostures forwards vulnerability posture writes unchanged.
+func (w *CloudSecurityFindingLockedWriter) WriteVulnerabilityPostures(ctx context.Context, rows []secfinding.PostureRow, scopeID, generationID string) error {
+	if err := w.target.WriteVulnerabilityPostures(ctx, rows, scopeID, generationID); err != nil {
+		return fmt.Errorf("graphowner: write vulnerability postures: %w", err)
+	}
+	return nil
+}
+
+// RetractVulnerabilityPostures forwards vulnerability posture retractions unchanged.
+func (w *CloudSecurityFindingLockedWriter) RetractVulnerabilityPostures(ctx context.Context, scopeIDs []string, generationID string, activeUIDs []string) error {
+	if err := w.target.RetractVulnerabilityPostures(ctx, scopeIDs, generationID, activeUIDs); err != nil {
+		return fmt.Errorf("graphowner: retract vulnerability postures: %w", err)
+	}
+	return nil
+}
+
+// WriteTrustedAdvisorChecks forwards Trusted Advisor check writes unchanged.
+func (w *CloudSecurityFindingLockedWriter) WriteTrustedAdvisorChecks(ctx context.Context, rows []secfinding.TrustedAdvisorCheckRow, scopeID, generationID string) error {
+	if err := w.target.WriteTrustedAdvisorChecks(ctx, rows, scopeID, generationID); err != nil {
+		return fmt.Errorf("graphowner: write trusted advisor checks: %w", err)
+	}
+	return nil
+}
+
+// RetractTrustedAdvisorChecks forwards Trusted Advisor check retractions unchanged.
+func (w *CloudSecurityFindingLockedWriter) RetractTrustedAdvisorChecks(ctx context.Context, scopeIDs []string, generationID string, activeUIDs []string) error {
+	if err := w.target.RetractTrustedAdvisorChecks(ctx, scopeIDs, generationID, activeUIDs); err != nil {
+		return fmt.Errorf("graphowner: retract trusted advisor checks: %w", err)
+	}
+	return nil
+}
+
+// WriteGuardDutyDetectorArchivedSummaries serializes detector :CloudResource
+// archived-count mutations under LockOnlyGate's per-uid advisory locks.
+func (w *CloudSecurityFindingLockedWriter) WriteGuardDutyDetectorArchivedSummaries(ctx context.Context, rows []secfinding.DetectorArchivedSummary) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	lockRows := make([]map[string]any, 0, len(rows))
+	byUID := make(map[string][]secfinding.DetectorArchivedSummary, len(rows))
+	for _, row := range rows {
+		uid := strings.TrimSpace(row.DetectorUID)
+		if uid == "" {
+			continue
+		}
+		if _, seen := byUID[uid]; !seen {
+			lockRows = append(lockRows, map[string]any{"uid": uid})
+		}
+		byUID[uid] = append(byUID[uid], row)
+	}
+	if len(lockRows) == 0 {
+		return nil
+	}
+	return w.gate.WriteLockedRows(ctx, familyGuardDutyDetectorArchived, lockRows, func(ctx context.Context, chunk []map[string]any) error {
+		chunkSummaries := make([]secfinding.DetectorArchivedSummary, 0, len(chunk))
+		for _, item := range chunk {
+			uid, _ := item["uid"].(string)
+			chunkSummaries = append(chunkSummaries, byUID[uid]...)
+		}
+		return w.target.WriteGuardDutyDetectorArchivedSummaries(ctx, chunkSummaries)
+	})
+}
