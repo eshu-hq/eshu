@@ -338,38 +338,39 @@ Kubernetes reads (#12232), and cloud-count/coverage/reconciler updates (#12419,
 exported names, `go/apilib v0.5.0`, unchanged reader grants, and 0 new
 third-party modules.
 
-## v0.9.15 (tag pending)
+## v0.9.15
 
-Parent re-pin from `5bbb7e7a89bd` to main commit `a785f747707b`
-(`v0.0.0-20261210013224-a785f747707b`), keeping the exact 195 exported names
+Re-pinned `5bbb7e7a89bd -> a785f747707b` (`500` migration rows: `474`–`475`),
+adding observability/PagerDuty/incident read models (#12235, #12440), CVE
+correlation batching/degradation (#12439, #12442), Neo4j unscoped cloud summary,
+single-pass winners `GROUPING SETS`, and coverage backfill (#12415, #12441),
+with exact 195 exported names and `go/apilib v0.5.0`.
+
+## v0.9.17 (tag pending)
+
+Parent re-pin from `a785f747707b` to main commit `f53e709c884c`
+(`v0.0.0-20261210074907-f53e709c884c`), keeping the exact 195 exported names
 (zero new exported names or signature changes), `go/apilib v0.5.0`, unchanged
-admin/reader grant manifests (`repository_retirements` stays at 108 rows),
-indirect `github.com/eshu-hq/eshu-sdk/factschema` bumped to `v0.1.0-rc.21`, and
+admin/reader grant manifests (`repository_retirements` stays at 108 rows), and
 0 new third-party modules:
 
-- **Observability, PagerDuty, and incident read models (#12235, #12440):**
-  embeds migration `474` (`474_observability_pagerduty_read_models.sql`) adding
-  `observability_assets_current`, `pagerduty_entities_current`, and
-  `incidents_current` (`ON DELETE CASCADE` on `ingestion_scopes(scope_id)`),
-  backed by `factschema v0.1.0-rc.21`.
-- **CVE correlation batching & leg degradation (#12439, #12442):** batches
-  container-image and SBOM-attestation lookup legs on
-  `GET /api/v0/security/cve/{cve_id}/correlation`, classifies Postgres
-  statement timeout `57014` as `store_timeout`, and degrades per leg instead of
-  failing the whole response.
-- **Cloud resource summary, posture counts, and coverage backfill (#12415, #12441):**
-  serves unscoped `GET /api/v0/cloud/resources/summary` counts directly from
-  Neo4j `:CloudResource` nodes (keeping scoped and Postgres-only predicates on
-  `graph_node_owner`), collapses `GET /api/v0/security/posture` distinct
-  affected repository and package counts into single-pass `GROUPING SETS` over
-  winners, and embeds idempotent backfill migration `475`
-  (`475_backfill_repository_content_coverage_summaries.sql`).
-- **Migration ledger (`498 -> 500` rows, +2 over `v0.9.14`):** embeds
-  migrations `474`–`475` in exact lockstep with `main` (`a785f747707b`). A
-  database behind `a785f747707b` probes `AdminMutationSchemaIncompatible`, so
-  core must migrate before or alongside booting `v0.9.15`.
-- **`go/apilib` stays `v0.5.0`:** newest published tag is still `v0.5.0` (main
-  carries untagged apilib changes since `v0.5.0`: #12272, #12278, #12328, #12349).
+- **Runtime-context & EPSS partial indexes (#12445, #12447):** embeds
+  migrations `476` (`476_fact_records_runtime_context_exception_idx.sql`) and
+  `477` (`477_fact_records_vulnerability_epss_active_scan_idx.sql`).
+- **Stamped cloud summary owner liveness (#12438, #12443):** proves cloud
+  resource summary liveness from owner stamps with periodic stamp repair.
+- **Posture Postgres aggregate optimizations (#12415, #12449):** materializes
+  `candidate_facts` and collapses `CountSecurityAlertReconciliations` into
+  single-pass `GROUPING SETS`; embeds migration `478`
+  (`478_container_image_identity_current_supports_legacy_materialized.sql`) +
+  single-pass `first_value`/`GROUPING SETS` in `CountContainerImageIdentities`;
+  and embeds concurrent covering index migration `479`
+  (`479_supply_chain_impact_winners_rollup_cover_idx.sql`) +
+  `AggregateWinnersUnscopedCombinedCountQuery` (`Index Only Scan`, `Heap Fetches: 0`).
+- **Migration ledger (`500 -> 504` rows, +4 over `v0.9.15`):** embeds
+  migrations `476`–`479` in exact lockstep with `main` (`f53e709c884c`). A
+  database behind `f53e709c884c` probes `AdminMutationSchemaIncompatible`, so
+  core must migrate before or alongside booting `v0.9.17`.
 
 ## Versioning
 
@@ -383,26 +384,26 @@ applied would fail the consumer's boot probe.
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
-1. This module's parent require pins main commit `a785f747707b`
-   (`v0.0.0-20261210013224-a785f747707b`), supplying all exported mounts,
+1. This module's parent require pins main commit `f53e709c884c`
+   (`v0.0.0-20261210074907-f53e709c884c`), supplying all exported mounts,
    builders, readers, `ScopedTokenDeps.HTTPClient`, nil-keyring startup
    (#12273), strict JSON (#12278), DNS/cloud/IaC (#12224, #12269, #12331,
    #12261, #12313–#12315, #12363, #12225), Phase 2 (#12354–#12391),
    deployed-infra trace (#12222), Cloudflare (#12303), toxic-combo/blast-radius
    (#12306), security findings (#12405), live Kubernetes (#12232), DevSecOps
-   (#12415–#12420, #12427–#12429, #12441, #12442), observability/PagerDuty/incident
-   read models (#12235, #12440), and 500 migration ledger rows (+2 over
-   `v0.9.14`: `474`–`475`), so it builds in a plain checkout with no workspace
-   file. A database behind `a785f747707b` probes
-   `AdminMutationSchemaIncompatible`. Re-pins carry newly added internal
-   packages or runtime fixes (`v0.9.3` through `v0.9.15`). Because the parent
-   resolves `go/apilib` via a `replace` that dependents never see, this module
-   requires `github.com/eshu-hq/eshu/go/apilib v0.5.0` directly.
+   (#12415–#12420, #12427–#12429, #12441–#12443, #12445, #12447, #12449),
+   observability/PagerDuty/incident read models (#12235, #12440), and 504
+   migration ledger rows (+4 over `v0.9.15`: `476`–`479`), so it builds in a
+   plain checkout with no workspace file. A database behind `f53e709c884c`
+   probes `AdminMutationSchemaIncompatible`. Re-pins carry newly added
+   internal packages or runtime fixes (`v0.9.3` through `v0.9.17`). Because
+   the parent resolves `go/apilib` via a `replace` that dependents never see,
+   this module requires `github.com/eshu-hq/eshu/go/apilib v0.5.0` directly.
 2. NO parent `go/v*` tag is cut: it would be irreversible and was never
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.9.15`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.9.17`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    compare the pin's migration ledger with the ledger of the database
    the consumer boots against, and diff the pin against main over the
@@ -410,7 +411,7 @@ nor the PR):
    main migration alone is no reason to re-pin. A ledger mismatch with
    the consumer's database means a re-pin PR first, because a tag never
    moves. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.9.15`. Committed
+   `require github.com/eshu-hq/eshu/go/coreserve v0.9.17`. Committed
    `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification
