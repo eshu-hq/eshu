@@ -2,10 +2,11 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package infrastructure holds the OpenAPI 3.0 path fragments for the
-// infra-resource, Kubernetes, observability-coverage, and secrets/IAM
+// infra-resource, Kubernetes, observability, and secrets/IAM
 // routes (Issue #6060, lane C): Routes, ResourceAggregate, Kubernetes,
-// KubernetesLive, ObservabilityCoverage, and SecretsIAM — each an exported JSON string
-// constant that openapi.Spec concatenates into the published document.
+// KubernetesLive, ObservabilityCoverage, ObservabilityAssets, and SecretsIAM —
+// each an exported JSON string constant that openapi.Spec concatenates into
+// the published document.
 //
 // None of these fragments import openapi/schema; each is self-contained.
 //

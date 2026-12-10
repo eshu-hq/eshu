@@ -152,6 +152,7 @@ func Spec() string {
 			infrastructure.KubernetesLive+
 			infrastructure.SecretsIAM+
 			infrastructure.ObservabilityCoverage+
+			infrastructure.ObservabilityAssets+
 			chain.Images+
 			chain.TagHistory+
 			chain.VulnerabilityScannerContract+
@@ -166,6 +167,7 @@ func Spec() string {
 			chain.SBOMAttestations+
 			chain.SBOMAttestationAttachmentAggregate+
 			evidence.IncidentContext+
+			evidence.IncidentFleet+
 			evidence.WorkItem+
 			evidence.VisualizationPackets+
 			freshness.Generations+

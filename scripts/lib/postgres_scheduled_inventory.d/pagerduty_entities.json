@@ -1,4 +1,11 @@
 {
+  "go/internal/storage/postgres/pagerdutyentities/read_plans_live_test.go": {
+    "group": "pagerduty_entities",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities",
+    "tests": [
+      "TestPagerDutyAndIncidentsReadQueryPlansLive"
+    ]
+  },
   "go/internal/storage/postgres/pagerdutyentities/store_live_test.go": {
     "group": "pagerduty_entities",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities",

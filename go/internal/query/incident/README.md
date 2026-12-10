@@ -1,14 +1,23 @@
 # Incident HTTP Surface
 
-The HTTP read for bounded PagerDuty incident context: the handler behind
-`GET /api/v0/incidents/{incident_id}/context`, its scoped-token
-authorization boundary, and its answer-packet companion.
+The HTTP read for bounded PagerDuty incident context and fleet incident /
+PagerDuty read-model queries (`#12237`): `IncidentHandler` behind
+`GET /api/v0/incidents/{incident_id}/context` (with optional bounded
+`observability` and `pagerduty_context` enrichments), `FleetHandler` behind
+`GET /api/v0/incidents`, `GET /api/v0/incidents/services`,
+`GET /api/v0/incidents/escalation-policies`, and `GET /api/v0/incidents/oncall`,
+the shared `FleetEnricher`, the scoped-token authorization boundary, and the
+answer-packet companion.
 
 Layout:
 
-- `handler.go` — `IncidentHandler`: route registration, capability and
-  profile gating, filter normalization, store dispatch, and the response
-  envelope.
+- `handler.go` — `IncidentHandler`: route registration (including optional
+  `Fleet` mount), capability and profile gating, filter normalization, store
+  dispatch, non-fatal `observability` and `pagerduty_context` enrichment, and
+  the response envelope.
+- `fleet_*.go` — `FleetHandler`, `PostgresFleetStore`, `FleetEnricher`,
+  keyset cursors, SQL builders, and redacted projections over
+  `incidents_current` and `pagerduty_entities_current`.
 - `scope.go` — the scoped-token boundary over the durable
   incident→repository edge (fail-closed not-found on every denial, so a
   scoped caller can never distinguish out-of-grant from nonexistent).

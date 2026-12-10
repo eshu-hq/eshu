@@ -215,10 +215,20 @@ tests:
     class: verified_scheduled
     reason: "#12235: postgres-scheduled observability_assets group; proves migration 474 observability_assets_current fencing-guarded upsert, replay idempotency, complete-generation stale-row pruning, partial-never-prunes, ON DELETE CASCADE, and indexed EXPLAIN (ANALYZE, BUFFERS) plans on live PostgreSQL 18"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/observabilityassets/read_plans_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12237: postgres-scheduled observability_assets group; proves the shipped BuildListAssetsQuery and BuildLookupAssetsQuery SQL over observability_assets_current plans on the migration 474 browse, state/severity, service_name, namespace, trigram, and primary-key indexes with zero sequential scans on live PostgreSQL 18"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/pagerdutyentities/store_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#12235: postgres-scheduled pagerduty_entities group; proves migration 474 pagerduty_entities_current and incidents_current fencing-guarded upsert, replay idempotency, complete-generation stale-row pruning, ON DELETE CASCADE, and indexed EXPLAIN (ANALYZE, BUFFERS) plans on live PostgreSQL 18"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/pagerdutyentities/read_plans_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12237: postgres-scheduled pagerduty_entities group; proves the shipped BuildListPagerDutyEntitiesQuery and BuildListIncidentsQuery SQL over pagerduty_entities_current and incidents_current plans on the migration 474/480 browse, team GIN, service, scope, and provider/status indexes with zero sequential scans on live PostgreSQL 18"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/cloudflare/store_live_test.go
     tag: ~

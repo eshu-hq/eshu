@@ -233,6 +233,13 @@ coverage:
   - {surface: "capability:kubernetes.resources.list", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/kubernetes/resources_handler_test.go", proof_gate: go-test-race}
   - {surface: "capability:kubernetes.resources.summary", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/kubernetes/resources_handler_test.go", proof_gate: go-test-race}
   - {surface: "capability:kubernetes.topology.get", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/kubernetes/topology_test.go", proof_gate: go-test-race}
+  - {surface: "capability:observability.dashboards.list", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/observability/assets/handler_test.go", proof_gate: go-test-race}
+  - {surface: "capability:observability.rules.list", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/observability/assets/handler_test.go", proof_gate: go-test-race}
+  - {surface: "capability:observability.signals.list", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/observability/assets/handler_test.go", proof_gate: go-test-race}
+  - {surface: "capability:incident.list", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/incident/fleet_handler_test.go", proof_gate: go-test-race}
+  - {surface: "capability:incident.pagerduty.services.list", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/incident/fleet_handler_test.go", proof_gate: go-test-race}
+  - {surface: "capability:incident.pagerduty.escalation_policies.list", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/incident/fleet_handler_test.go", proof_gate: go-test-race}
+  - {surface: "capability:incident.pagerduty.oncall.read", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/incident/fleet_handler_test.go", proof_gate: go-test-race}
   - {surface: "capability:package_registry.correlations.list", scenario: correlation, scenario_type: baseline, ref: "rc-9", proof_gate: golden-corpus-gate-neo4j}
   - {surface: "capability:package_registry.dependencies.list", scenario: correlation, scenario_type: baseline, ref: "rc-25", proof_gate: golden-corpus-gate-neo4j}
   - {surface: "capability:package_registry.dependency_chains.list", scenario: correlation, scenario_type: baseline, ref: "rc-9", proof_gate: golden-corpus-gate-neo4j}

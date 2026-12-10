@@ -48,6 +48,23 @@ func scopedIncidentContextRoute(path string) bool {
 	return incidentID != "" && !strings.Contains(incidentID, "/")
 }
 
+// scopedIncidentFleetRoute reports whether the request targets one of the four
+// fleet incident and PagerDuty read-model endpoints (#12237). FleetHandler
+// (incident/fleet_handler.go) binds every incidents_current and
+// pagerduty_entities_current read to AllowedRepositoryIDs/AllowedScopeIDs and
+// returns an empty page without querying Postgres for an empty-grant caller.
+func scopedIncidentFleetRoute(path string) bool {
+	switch path {
+	case "/api/v0/incidents",
+		"/api/v0/incidents/services",
+		"/api/v0/incidents/escalation-policies",
+		"/api/v0/incidents/oncall":
+		return true
+	default:
+		return false
+	}
+}
+
 func scopedWorkloadContextRoute(path string) bool {
 	return scopedContextRoute(path, "/api/v0/workloads/")
 }

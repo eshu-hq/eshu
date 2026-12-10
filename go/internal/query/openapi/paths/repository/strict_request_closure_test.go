@@ -132,6 +132,18 @@ func TestDeployedInfrastructureAndStorySchemas(t *testing.T) {
 	if got := fmt.Sprint(liveStatus["enum"]); got != "[attached no_binding not_granted unavailable read_failed]" {
 		t.Errorf("%s live_kubernetes.status enum = %s, want the LiveSectionStatus vocabulary", infraPath, got)
 	}
+	obsProps := child(child(infraProps, "observability", infraPath), "properties", infraPath)
+	for _, obsField := range []string{"status", "source", "dashboards", "alert_rules", "firing_alert_count", "observed_calls", "count", "limit", "truncated", "binding_truncated"} {
+		if _, ok := obsProps[obsField]; !ok {
+			t.Errorf("%s observability schema missing field %q", infraPath, obsField)
+		}
+	}
+	incProps := child(child(infraProps, "incidents", infraPath), "properties", infraPath)
+	for _, incField := range []string{"status", "source", "services", "escalation_policies", "current_on_calls", "recent_incidents", "count", "limit", "truncated", "binding_truncated"} {
+		if _, ok := incProps[incField]; !ok {
+			t.Errorf("%s incidents schema missing field %q", infraPath, incField)
+		}
+	}
 	itemProps := child(child(child(infraProps, "items", infraPath), "items", infraPath), "properties", infraPath)
 	for _, itemField := range []string{"kind", "uid", "id", "provenance_hops", "paths", "dns_records", "security_findings", "record_name", "normalized_record_name"} {
 		if _, ok := itemProps[itemField]; !ok {

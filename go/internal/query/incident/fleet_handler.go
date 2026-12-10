@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // Standalone route constants so scripts/verify-openapi.sh can resolve the
@@ -24,13 +25,6 @@ const fleetPagerDutyServicesRoute = "GET /api/v0/incidents/services"
 const fleetEscalationPoliciesRoute = "GET /api/v0/incidents/escalation-policies"
 
 const fleetOnCallScheduleRoute = "GET /api/v0/incidents/oncall"
-
-const (
-	spanQueryIncidentList                = "query.incident_list"
-	spanQueryPagerDutyServices           = "query.pagerduty_services"
-	spanQueryPagerDutyEscalationPolicies = "query.pagerduty_escalation_policies"
-	spanQueryPagerDutyOnCall             = "query.pagerduty_oncall"
-)
 
 const (
 	fleetIncidentsUnavailableMessage = "fleet incident listing requires the incidents_current read model"
@@ -86,7 +80,7 @@ func (h *FleetHandler) gateFleet(w http.ResponseWriter, r *http.Request, capabil
 
 func (h *FleetHandler) listIncidents(w http.ResponseWriter, r *http.Request) {
 	r, span := tracing.StartHandlerSpanWith(
-		incidentHandlerTracer, r, spanQueryIncidentList, fleetIncidentsRoute, CapabilityListIncidents,
+		incidentHandlerTracer, r, telemetry.SpanQueryIncidentList, fleetIncidentsRoute, CapabilityListIncidents,
 	)
 	defer span.End()
 
@@ -161,7 +155,7 @@ func (h *FleetHandler) listIncidents(w http.ResponseWriter, r *http.Request) {
 
 func (h *FleetHandler) listPagerDutyServices(w http.ResponseWriter, r *http.Request) {
 	r, span := tracing.StartHandlerSpanWith(
-		incidentHandlerTracer, r, spanQueryPagerDutyServices, fleetPagerDutyServicesRoute, CapabilityListPagerDutyServices,
+		incidentHandlerTracer, r, telemetry.SpanQueryPagerDutyServicesList, fleetPagerDutyServicesRoute, CapabilityListPagerDutyServices,
 	)
 	defer span.End()
 
@@ -200,7 +194,7 @@ func (h *FleetHandler) listPagerDutyServices(w http.ResponseWriter, r *http.Requ
 
 func (h *FleetHandler) listEscalationPolicies(w http.ResponseWriter, r *http.Request) {
 	r, span := tracing.StartHandlerSpanWith(
-		incidentHandlerTracer, r, spanQueryPagerDutyEscalationPolicies, fleetEscalationPoliciesRoute, CapabilityListEscalationPolicies,
+		incidentHandlerTracer, r, telemetry.SpanQueryPagerDutyEscalationPoliciesList, fleetEscalationPoliciesRoute, CapabilityListEscalationPolicies,
 	)
 	defer span.End()
 
@@ -237,7 +231,7 @@ func (h *FleetHandler) listEscalationPolicies(w http.ResponseWriter, r *http.Req
 
 func (h *FleetHandler) getOnCallSchedule(w http.ResponseWriter, r *http.Request) {
 	r, span := tracing.StartHandlerSpanWith(
-		incidentHandlerTracer, r, spanQueryPagerDutyOnCall, fleetOnCallScheduleRoute, CapabilityGetOnCallSchedule,
+		incidentHandlerTracer, r, telemetry.SpanQueryPagerDutyOnCallRead, fleetOnCallScheduleRoute, CapabilityGetOnCallSchedule,
 	)
 	defer span.End()
 

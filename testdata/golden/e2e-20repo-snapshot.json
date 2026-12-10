@@ -2025,7 +2025,9 @@
           "event_type"
         ],
         "allowed_node_property_values": {
-          "event_type": ["yank"]
+          "event_type": [
+            "yank"
+          ]
         }
       },
       {
@@ -2037,7 +2039,9 @@
           "provider"
         ],
         "allowed_node_property_values": {
-          "provider": ["aws"]
+          "provider": [
+            "aws"
+          ]
         }
       },
       {
@@ -2062,10 +2066,18 @@
           "relative_path"
         ],
         "allowed_node_property_values": {
-          "name": ["curl"],
-          "manager": ["apt-get"],
-          "stage": ["builder"],
-          "relative_path": ["Dockerfile"]
+          "name": [
+            "curl"
+          ],
+          "manager": [
+            "apt-get"
+          ],
+          "stage": [
+            "builder"
+          ],
+          "relative_path": [
+            "Dockerfile"
+          ]
         }
       },
       {
@@ -2073,12 +2085,25 @@
         "description": "#9303: one builder-stage curl declaration carries the explicit apt version pin to the graph.",
         "label": "DockerfileInstall",
         "minimum_count": 1,
-        "required_node_properties": ["name", "version", "manager", "stage"],
+        "required_node_properties": [
+          "name",
+          "version",
+          "manager",
+          "stage"
+        ],
         "allowed_node_property_values": {
-          "name": ["curl"],
-          "version": ["8.2"],
-          "manager": ["apt-get"],
-          "stage": ["builder"]
+          "name": [
+            "curl"
+          ],
+          "version": [
+            "8.2"
+          ],
+          "manager": [
+            "apt-get"
+          ],
+          "stage": [
+            "builder"
+          ]
         }
       },
       {
@@ -2199,34 +2224,66 @@
         "description": "At least one RuntimeDeclaration node declares PHP. The lib-common composer.json require.php at line 6 supplies the range >=8.1; the paired HTTP and MCP query shapes assert its complete source tuple.",
         "label": "RuntimeDeclaration",
         "minimum_count": 1,
-        "required_node_properties": ["runtime"],
-        "allowed_node_property_values": {"runtime": ["php"]}
+        "required_node_properties": [
+          "runtime"
+        ],
+        "allowed_node_property_values": {
+          "runtime": [
+            "php"
+          ]
+        }
       },
       {
         "id": "rn-python-runtime-txt",
         "description": "The synthetic python_comprehensive/runtime_sources/runtime.txt declares python-3.11.2. Require Python runtime and runtime_txt source properties on RuntimeDeclaration nodes; the HTTP/MCP row matches below bind both to one declaration.",
         "label": "RuntimeDeclaration",
         "minimum_count": 1,
-        "required_node_properties": ["runtime", "source_kind"],
-        "allowed_node_property_values": {"runtime": ["python"], "source_kind": ["runtime_txt"]}
+        "required_node_properties": [
+          "runtime",
+          "source_kind"
+        ],
+        "allowed_node_property_values": {
+          "runtime": [
+            "python"
+          ],
+          "source_kind": [
+            "runtime_txt"
+          ]
+        }
       },
       {
         "id": "rn-jvm-runtime-declarations",
         "description": "The lib-common runtime_jvm fixtures declare Java, Scala, and sbt runtimes through Maven, Gradle, and sbt. HTTP and MCP shapes bind all five complete source tuples.",
         "label": "RuntimeDeclaration",
         "minimum_count": 5,
-        "required_node_properties": ["runtime"],
-        "allowed_node_property_values": {"runtime": ["java", "scala", "sbt"]}
+        "required_node_properties": [
+          "runtime"
+        ],
+        "allowed_node_property_values": {
+          "runtime": [
+            "java",
+            "scala",
+            "sbt"
+          ]
+        }
       },
       {
         "id": "rn-dotnet-runtime-declaration",
         "description": "Synthetic go_comprehensive/runtime-declarations/dotnet SDK and target frameworks require .NET RuntimeDeclaration nodes and exact HTTP/MCP tuples.",
         "label": "RuntimeDeclaration",
         "minimum_count": 3,
-        "required_node_properties": ["runtime", "source_kind"],
+        "required_node_properties": [
+          "runtime",
+          "source_kind"
+        ],
         "allowed_node_property_values": {
-          "runtime": ["dotnet"],
-          "source_kind": ["dotnet_global_json_sdk", "dotnet_csproj_target_frameworks"]
+          "runtime": [
+            "dotnet"
+          ],
+          "source_kind": [
+            "dotnet_global_json_sdk",
+            "dotnet_csproj_target_frameworks"
+          ]
         }
       },
       {
@@ -2234,24 +2291,60 @@
         "description": "The synthetic lib-common Cargo package declares its Rust toolchain requirement. HTTP and MCP shapes bind the complete source tuple.",
         "label": "RuntimeDeclaration",
         "minimum_count": 1,
-        "required_node_properties": ["runtime", "source_kind"],
-        "allowed_node_property_values": {"runtime": ["rust"], "source_kind": ["cargo_package_rust_version"]}
+        "required_node_properties": [
+          "runtime",
+          "source_kind"
+        ],
+        "allowed_node_property_values": {
+          "runtime": [
+            "rust"
+          ],
+          "source_kind": [
+            "cargo_package_rust_version"
+          ]
+        }
       },
       {
         "id": "rn-node-package-manager-declarations",
         "description": "Synthetic Bun and Deno packageManager declarations from lib-common/runtime_node. HTTP and MCP shapes bind both complete source tuples.",
         "label": "RuntimeDeclaration",
         "minimum_count": 2,
-        "required_node_properties": ["runtime", "source_kind"],
-        "allowed_node_property_values": {"runtime": ["bun", "deno"], "source_kind": ["package_json_package_manager"]}
+        "required_node_properties": [
+          "runtime",
+          "source_kind"
+        ],
+        "allowed_node_property_values": {
+          "runtime": [
+            "bun",
+            "deno"
+          ],
+          "source_kind": [
+            "package_json_package_manager"
+          ]
+        }
       },
       {
         "id": "rn-iac-runtime-declarations",
         "description": "The synthetic lib-common runtime_iac fixtures declare Terraform, Terragrunt, and Kubernetes runtime requirements. HTTP and MCP shapes bind the four complete source tuples.",
         "label": "RuntimeDeclaration",
         "minimum_count": 4,
-        "required_node_properties": ["runtime", "source_kind"],
-        "allowed_node_property_values": {"runtime": ["terraform", "terragrunt", "kubernetes"], "source_kind": ["terraform_required_version", "terragrunt_version_constraint", "terragrunt_version", "helm_chart_kube_version"]}
+        "required_node_properties": [
+          "runtime",
+          "source_kind"
+        ],
+        "allowed_node_property_values": {
+          "runtime": [
+            "terraform",
+            "terragrunt",
+            "kubernetes"
+          ],
+          "source_kind": [
+            "terraform_required_version",
+            "terragrunt_version_constraint",
+            "terragrunt_version",
+            "helm_chart_kube_version"
+          ]
+        }
       },
       {
         "id": "rn-ruby-runtime-declaration",
@@ -2277,64 +2370,144 @@
         "description": "The lib-common runtime_elixir mix.exs declares Elixir ~> 1.17 (range) at line 8. HTTP and MCP shapes bind the complete source tuple.",
         "label": "RuntimeDeclaration",
         "minimum_count": 1,
-        "required_node_properties": ["runtime", "source_kind"],
-        "allowed_node_property_values": {"runtime": ["elixir"], "source_kind": ["mix_exs_elixir"]}
+        "required_node_properties": [
+          "runtime",
+          "source_kind"
+        ],
+        "allowed_node_property_values": {
+          "runtime": [
+            "elixir"
+          ],
+          "source_kind": [
+            "mix_exs_elixir"
+          ]
+        }
       },
       {
         "id": "rn-swift-tools-version-declaration",
         "description": "The lib-common runtime_swift Package.swift tools-version marker declares Swift 5.9 (partial) at line 1. HTTP and MCP shapes bind the complete source tuple.",
         "label": "RuntimeDeclaration",
         "minimum_count": 1,
-        "required_node_properties": ["runtime", "source_kind"],
-        "allowed_node_property_values": {"runtime": ["swift"], "source_kind": ["swift_tools_version"]}
+        "required_node_properties": [
+          "runtime",
+          "source_kind"
+        ],
+        "allowed_node_property_values": {
+          "runtime": [
+            "swift"
+          ],
+          "source_kind": [
+            "swift_tools_version"
+          ]
+        }
       },
       {
         "id": "rn-dart-pubspec-declaration",
         "description": "The lib-common runtime_dart pubspec.yaml declares the Dart SDK >=3.0.0 <4.0.0 (range) at line 3. HTTP and MCP shapes bind the complete source tuple.",
         "label": "RuntimeDeclaration",
         "minimum_count": 1,
-        "required_node_properties": ["runtime", "source_kind"],
-        "allowed_node_property_values": {"runtime": ["dart"], "source_kind": ["dart_pubspec_environment_sdk"]}
+        "required_node_properties": [
+          "runtime",
+          "source_kind"
+        ],
+        "allowed_node_property_values": {
+          "runtime": [
+            "dart"
+          ],
+          "source_kind": [
+            "dart_pubspec_environment_sdk"
+          ]
+        }
       },
       {
         "id": "rn-dart-fvmrc-declaration",
         "description": "The lib-common runtime_dart .fvmrc pins Flutter 3.22.0 (exact) at line 1. HTTP and MCP shapes bind the complete source tuple.",
         "label": "RuntimeDeclaration",
         "minimum_count": 1,
-        "required_node_properties": ["runtime", "source_kind"],
-        "allowed_node_property_values": {"runtime": ["dart"], "source_kind": ["dart_fvmrc_flutter"]}
+        "required_node_properties": [
+          "runtime",
+          "source_kind"
+        ],
+        "allowed_node_property_values": {
+          "runtime": [
+            "dart"
+          ],
+          "source_kind": [
+            "dart_fvmrc_flutter"
+          ]
+        }
       },
       {
         "id": "rn-perl-cpanfile-declaration",
         "description": "The lib-common runtime_perl cpanfile requires Perl 5.38.0 (exact) at line 1. HTTP and MCP shapes bind the complete source tuple.",
         "label": "RuntimeDeclaration",
         "minimum_count": 1,
-        "required_node_properties": ["runtime", "source_kind"],
-        "allowed_node_property_values": {"runtime": ["perl"], "source_kind": ["cpanfile_perl"]}
+        "required_node_properties": [
+          "runtime",
+          "source_kind"
+        ],
+        "allowed_node_property_values": {
+          "runtime": [
+            "perl"
+          ],
+          "source_kind": [
+            "cpanfile_perl"
+          ]
+        }
       },
       {
         "id": "rn-perl-version-declaration",
         "description": "The lib-common runtime_perl .perl-version pins Perl 5.38.2 (exact) at line 1. HTTP and MCP shapes bind the complete source tuple.",
         "label": "RuntimeDeclaration",
         "minimum_count": 1,
-        "required_node_properties": ["runtime", "source_kind"],
-        "allowed_node_property_values": {"runtime": ["perl"], "source_kind": ["perl_version"]}
+        "required_node_properties": [
+          "runtime",
+          "source_kind"
+        ],
+        "allowed_node_property_values": {
+          "runtime": [
+            "perl"
+          ],
+          "source_kind": [
+            "perl_version"
+          ]
+        }
       },
       {
         "id": "rn-haskell-stack-declaration",
         "description": "The lib-common runtime_haskell_stack stack.yaml resolver names lts-22.43 (alias) at line 3. HTTP and MCP shapes bind the complete source tuple.",
         "label": "RuntimeDeclaration",
         "minimum_count": 1,
-        "required_node_properties": ["runtime", "source_kind"],
-        "allowed_node_property_values": {"runtime": ["haskell"], "source_kind": ["stack_yaml_resolver"]}
+        "required_node_properties": [
+          "runtime",
+          "source_kind"
+        ],
+        "allowed_node_property_values": {
+          "runtime": [
+            "haskell"
+          ],
+          "source_kind": [
+            "stack_yaml_resolver"
+          ]
+        }
       },
       {
         "id": "rn-haskell-cabal-declaration",
         "description": "The lib-common runtime_haskell_cabal demo.cabal tested-with names GHC==9.4.8 (alias) at line 1. HTTP and MCP shapes bind the complete source tuple.",
         "label": "RuntimeDeclaration",
         "minimum_count": 1,
-        "required_node_properties": ["runtime", "source_kind"],
-        "allowed_node_property_values": {"runtime": ["haskell"], "source_kind": ["cabal_tested_with"]}
+        "required_node_properties": [
+          "runtime",
+          "source_kind"
+        ],
+        "allowed_node_property_values": {
+          "runtime": [
+            "haskell"
+          ],
+          "source_kind": [
+            "cabal_tested_with"
+          ]
+        }
       },
       {
         "id": "rn-cloud-resource-running-image",
@@ -2375,7 +2548,9 @@
           "ami_id"
         ],
         "allowed_node_property_values": {
-          "ami_id": ["ami-000000000000000a"]
+          "ami_id": [
+            "ami-000000000000000a"
+          ]
         }
       },
       {
@@ -2383,12 +2558,26 @@
         "description": "#9298 synthetic EKS aws_resource fact should project a CloudResource node. The gate independently pins exactly one allowed uid, resource_type and scanner-shaped ARN resource_id value across CloudResource nodes; it does not assert those three properties on the same node. The uid is the graph StableID of account, region, type and resource_id. HTTP/MCP inventory attribute checks are separate.",
         "label": "CloudResource",
         "minimum_count": 1,
-        "required_node_properties": ["uid", "resource_type", "resource_id"],
-        "maximum_node_property_count": {"uid": 1, "resource_type": 1, "resource_id": 1},
+        "required_node_properties": [
+          "uid",
+          "resource_type",
+          "resource_id"
+        ],
+        "maximum_node_property_count": {
+          "uid": 1,
+          "resource_type": 1,
+          "resource_id": 1
+        },
         "allowed_node_property_values": {
-          "uid": ["ebb466e52cc949aa5efc8ce1cfa38014a98f9bb6b6f1be61a7e3e972f3b26d67"],
-          "resource_type": ["aws_eks_cluster"],
-          "resource_id": ["arn:aws:eks:us-east-1:123456789012:cluster/demo-cluster"]
+          "uid": [
+            "ebb466e52cc949aa5efc8ce1cfa38014a98f9bb6b6f1be61a7e3e972f3b26d67"
+          ],
+          "resource_type": [
+            "aws_eks_cluster"
+          ],
+          "resource_id": [
+            "arn:aws:eks:us-east-1:123456789012:cluster/demo-cluster"
+          ]
         }
       },
       {
@@ -2396,12 +2585,26 @@
         "description": "#9298 synthetic EKS aws_resource fact should project a CloudResource node. The gate independently pins exactly one allowed uid, resource_type and scanner-shaped ARN resource_id value across CloudResource nodes; it does not assert those three properties on the same node. The uid is the graph StableID of account, region, type and resource_id. HTTP/MCP inventory attribute checks are separate.",
         "label": "CloudResource",
         "minimum_count": 1,
-        "required_node_properties": ["uid", "resource_type", "resource_id"],
-        "maximum_node_property_count": {"uid": 1, "resource_type": 1, "resource_id": 1},
+        "required_node_properties": [
+          "uid",
+          "resource_type",
+          "resource_id"
+        ],
+        "maximum_node_property_count": {
+          "uid": 1,
+          "resource_type": 1,
+          "resource_id": 1
+        },
         "allowed_node_property_values": {
-          "uid": ["f21d65a5c93f368bb92a20b32ba2fd51c9c2210a00e51dac5ce9e77462b13727"],
-          "resource_type": ["aws_eks_nodegroup"],
-          "resource_id": ["arn:aws:eks:us-east-1:123456789012:nodegroup/demo-cluster/demo-nodes/0000000000000000000000000000000a"]
+          "uid": [
+            "f21d65a5c93f368bb92a20b32ba2fd51c9c2210a00e51dac5ce9e77462b13727"
+          ],
+          "resource_type": [
+            "aws_eks_nodegroup"
+          ],
+          "resource_id": [
+            "arn:aws:eks:us-east-1:123456789012:nodegroup/demo-cluster/demo-nodes/0000000000000000000000000000000a"
+          ]
         }
       },
       {
@@ -2409,12 +2612,26 @@
         "description": "#9298 synthetic EKS aws_resource fact should project a CloudResource node. The gate independently pins exactly one allowed uid, resource_type and scanner-shaped ARN resource_id value across CloudResource nodes; it does not assert those three properties on the same node. The uid is the graph StableID of account, region, type and resource_id. HTTP/MCP inventory attribute checks are separate.",
         "label": "CloudResource",
         "minimum_count": 1,
-        "required_node_properties": ["uid", "resource_type", "resource_id"],
-        "maximum_node_property_count": {"uid": 1, "resource_type": 1, "resource_id": 1},
+        "required_node_properties": [
+          "uid",
+          "resource_type",
+          "resource_id"
+        ],
+        "maximum_node_property_count": {
+          "uid": 1,
+          "resource_type": 1,
+          "resource_id": 1
+        },
         "allowed_node_property_values": {
-          "uid": ["1c239aaba3f3c257b7cc8fa06530cf38bf04b810a3b1f546bb4a2efbbb2e2cc5"],
-          "resource_type": ["aws_eks_addon"],
-          "resource_id": ["arn:aws:eks:us-east-1:123456789012:addon/demo-cluster/vpc-cni/0000000000000000000000000000000b"]
+          "uid": [
+            "1c239aaba3f3c257b7cc8fa06530cf38bf04b810a3b1f546bb4a2efbbb2e2cc5"
+          ],
+          "resource_type": [
+            "aws_eks_addon"
+          ],
+          "resource_id": [
+            "arn:aws:eks:us-east-1:123456789012:addon/demo-cluster/vpc-cni/0000000000000000000000000000000b"
+          ]
         }
       },
       {
@@ -2423,16 +2640,20 @@
         "label": "CloudResource",
         "minimum_count": 1,
         "maximum_count": 1,
-        "required_node_properties": ["resource_type"],
+        "required_node_properties": [
+          "resource_type"
+        ],
         "allowed_node_property_values": {
-          "resource_type": ["aws_appsync_graphql_api"]
+          "resource_type": [
+            "aws_appsync_graphql_api"
+          ]
         }
       }
     ],
     "required_self_loops": [
       {
         "id": "sl-dart-calls-recursion",
-        "description": "Exactly 2 Function{language=dart} CALLS self-loop edges (caller==callee): recursionFib (arrow-form) and recursionFact (block-form) in tests/fixtures/ecosystems/dart_comprehensive/calls.dart. Dart's call extractor (go/internal/parser/dart/calls.go) was a raw byte-scanner that could not distinguish a declaration header from a call site, recording every function/method/constructor declaration in the corpus as a spurious self-loop CALLS edge (issue #5332). Dart was not staged in the golden corpus, so that corruption class shipped with no durable end-to-end gate (issue #5349). The bound is closed on BOTH sides, not a floor: below 2 means genuine recursion was dropped; above 2 means the #5332 declaration-vs-call-site bug regressed (every one of the fixture's other declarations — DeclarationOnlyWidget's 2 constructors + getter + setter + method, GeoPoint's named constructor, mutualPing/mutualPong, identityFn, LineBuffer.append — would each contribute a spurious self-loop). Mutual recursion (mutualPing<->mutualPong) and the named-constructor/generic-args/cascade call shapes in the same fixture are NOT self-loops (caller != callee) and so do not move this count; they instead flow through the existing generic rc-11 Function-CALLS-Function floor.",
+        "description": "Exactly 2 Function{language=dart} CALLS self-loop edges (caller==callee): recursionFib (arrow-form) and recursionFact (block-form) in tests/fixtures/ecosystems/dart_comprehensive/calls.dart. Dart's call extractor (go/internal/parser/dart/calls.go) was a raw byte-scanner that could not distinguish a declaration header from a call site, recording every function/method/constructor declaration in the corpus as a spurious self-loop CALLS edge (issue #5332). Dart was not staged in the golden corpus, so that corruption class shipped with no durable end-to-end gate (issue #5349). The bound is closed on BOTH sides, not a floor: below 2 means genuine recursion was dropped; above 2 means the #5332 declaration-vs-call-site bug regressed (every one of the fixture's other declarations \u2014 DeclarationOnlyWidget's 2 constructors + getter + setter + method, GeoPoint's named constructor, mutualPing/mutualPong, identityFn, LineBuffer.append \u2014 would each contribute a spurious self-loop). Mutual recursion (mutualPing<->mutualPong) and the named-constructor/generic-args/cascade call shapes in the same fixture are NOT self-loops (caller != callee) and so do not move this count; they instead flow through the existing generic rc-11 Function-CALLS-Function floor.",
         "label": "Function",
         "relationship": "CALLS",
         "node_property": "language",
@@ -2859,14 +3080,20 @@
         "results_field": "evidence_groups",
         "required_json_values": {
           "topic": "lib-common",
-          "searched_terms": ["common", "lib"]
+          "searched_terms": [
+            "common",
+            "lib"
+          ]
         },
         "required_json_object_matches": {
           "evidence_groups[]": [
             {
               "repo_id": "repository:r_ea78e8bb",
               "relative_path": "main.go",
-              "matched_terms": ["common", "lib"]
+              "matched_terms": [
+                "common",
+                "lib"
+              ]
             }
           ]
         },
@@ -2895,7 +3122,9 @@
         "results_field": "findings",
         "arguments": {
           "repo_id": "repository:r_217415d9",
-          "finding_kinds": ["password_literal"],
+          "finding_kinds": [
+            "password_literal"
+          ],
           "include_suppressed": false,
           "limit": 10,
           "offset": 0
@@ -3083,7 +3312,9 @@
         },
         "arguments": {
           "scope_id": "aws:123456789012:us-east-1:ec2",
-          "finding_kinds": ["image_version_drift"],
+          "finding_kinds": [
+            "image_version_drift"
+          ],
           "limit": 10
         }
       },
@@ -3113,7 +3344,9 @@
         "arguments": {
           "scope_id": "aws:123456789012:us-east-1:ec2",
           "resource_id": "arn:aws:ec2:us-east-1:123456789012:instance/i-000000000000000a",
-          "finding_kinds": ["image_version_drift"]
+          "finding_kinds": [
+            "image_version_drift"
+          ]
         }
       },
       "explain_iac_management_status": {
@@ -3143,7 +3376,9 @@
         "arguments": {
           "scope_id": "aws:123456789012:us-east-1:ec2",
           "resource_id": "arn:aws:ec2:us-east-1:123456789012:instance/i-000000000000000a",
-          "finding_kinds": ["image_version_drift"]
+          "finding_kinds": [
+            "image_version_drift"
+          ]
         }
       },
       "propose_terraform_import_plan": {
@@ -3180,7 +3415,9 @@
         "arguments": {
           "scope_id": "aws:123456789012:us-east-1:ec2",
           "resource_id": "arn:aws:ec2:us-east-1:123456789012:instance/i-000000000000000a",
-          "finding_kinds": ["image_version_drift"],
+          "finding_kinds": [
+            "image_version_drift"
+          ],
           "limit": 10
         }
       },
@@ -3224,7 +3461,9 @@
           "scope_kind": "resource",
           "scope_id": "aws:123456789012:us-east-1:ec2",
           "arn": "arn:aws:ec2:us-east-1:123456789012:instance/i-000000000000000a",
-          "finding_kinds": ["image_version_drift"],
+          "finding_kinds": [
+            "image_version_drift"
+          ],
           "limit": 10
         }
       },
@@ -3355,7 +3594,9 @@
         },
         "arguments": {
           "scope_id": "aws:123456789012:us-east-1:ec2",
-          "finding_kinds": ["image_version_drift"],
+          "finding_kinds": [
+            "image_version_drift"
+          ],
           "limit": 10
         }
       },
@@ -3392,7 +3633,9 @@
         },
         "arguments": {
           "scope_id": "aws:123456789012:us-east-1:ec2",
-          "finding_kinds": ["image_version_drift"],
+          "finding_kinds": [
+            "image_version_drift"
+          ],
           "limit": 10
         }
       },
@@ -3811,14 +4054,29 @@
         },
         "required_json_object_matches": {
           "functions[].cfg.blocks[]": [
-            {"id": 0},
-            {"id": 1},
-            {"id": 2}
+            {
+              "id": 0
+            },
+            {
+              "id": 1
+            },
+            {
+              "id": 2
+            }
           ],
           "functions[].cfg.edges[]": [
-            {"from": 0, "to": 1},
-            {"from": 0, "to": 2},
-            {"from": 2, "to": 1}
+            {
+              "from": 0,
+              "to": 1
+            },
+            {
+              "from": 0,
+              "to": 2
+            },
+            {
+              "from": 2,
+              "to": 1
+            }
           ]
         }
       },
@@ -4033,7 +4291,7 @@
         }
       },
       "trace_deployment_chain": {
-        "description": "MCP tool coverage shape for trace_deployment_chain; asserted live through the MCP tool layer. Stays on the rich api-svc fixture for field coverage and pins the negative tier path: api-svc has no deployment evidence, so no deployment_truth_tier is emitted and overall_confidence_reason is no_deployment_evidence — the tier can never be bluffed absent evidence. The HTTP deployable-config shape is the non-vacuous runtime_confirmed proof (#5471). The MCP default is evidence_detail handles (#7174): primary families ship as identity handle rows and the derived families (delivery_paths, deployment_facts, controller_driven_paths, k8s_relationships, topology_edges, artifact_lineage, network_paths, entrypoints) are omitted and reported in section_detail and truth.omissions, so those keys are not required here; the HTTP entries keep the full shape.",
+        "description": "MCP tool coverage shape for trace_deployment_chain; asserted live through the MCP tool layer. Stays on the rich api-svc fixture for field coverage and pins the negative tier path: api-svc has no deployment evidence, so no deployment_truth_tier is emitted and overall_confidence_reason is no_deployment_evidence \u2014 the tier can never be bluffed absent evidence. The HTTP deployable-config shape is the non-vacuous runtime_confirmed proof (#5471). The MCP default is evidence_detail handles (#7174): primary families ship as identity handle rows and the derived families (delivery_paths, deployment_facts, controller_driven_paths, k8s_relationships, topology_edges, artifact_lineage, network_paths, entrypoints) are omitted and reported in section_detail and truth.omissions, so those keys are not required here; the HTTP entries keep the full shape.",
         "required_response_fields": [
           "api_surface",
           "cloud_resources",
@@ -4251,7 +4509,9 @@
           "recommended_next_calls[]": [
             {
               "tool": "trace_resource_to_code",
-              "arguments": {"start": "content-entity:e_1130fc33095d"}
+              "arguments": {
+                "start": "content-entity:e_1130fc33095d"
+              }
             }
           ]
         }
@@ -4924,7 +5184,9 @@
         ],
         "minimum_results": 1,
         "results_field": "resources",
-        "arguments": {"provider": "aws"},
+        "arguments": {
+          "provider": "aws"
+        },
         "required_json_values": {
           "resources[].attributes.platform_version": "eks.30",
           "resources[].attributes.release_version": "1.30.1-20260625",
@@ -5275,77 +5537,276 @@
       },
       "list_runtime_version_declarations?assert=php_composer_require": {
         "description": "PHP Composer require.php from the lib-common fixture, asserted through the deployed MCP tool. The required object match binds source, path, spec, and source line to one returned declaration.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 1,
         "results_field": "declarations",
         "required_json_object_matches": {
-          "declarations[]": [{"runtime": "php", "source_kind": "composer_json_require_php", "relative_path": "composer.json", "raw_spec": ">=8.1", "spec_kind": "range", "line_number": 6, "order_index": 0}]
+          "declarations[]": [
+            {
+              "runtime": "php",
+              "source_kind": "composer_json_require_php",
+              "relative_path": "composer.json",
+              "raw_spec": ">=8.1",
+              "spec_kind": "range",
+              "line_number": 6,
+              "order_index": 0
+            }
+          ]
         },
-        "arguments": {"runtime": "php", "source_kind": "composer_json_require_php", "limit": 10}
+        "arguments": {
+          "runtime": "php",
+          "source_kind": "composer_json_require_php",
+          "limit": 10
+        }
       },
       "list_runtime_version_declarations?assert=jvm_sources": {
         "description": "All five lib-common JVM runtime sources, each pinned as one complete row through the deployed MCP surface.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 5,
         "results_field": "declarations",
         "required_json_object_matches": {
           "declarations[]": [
-            {"runtime": "java", "source_kind": "pom_maven_compiler_release", "relative_path": "runtime_jvm/pom.xml", "raw_spec": "21", "spec_kind": "partial", "line_number": 4, "order_index": 0},
-            {"runtime": "java", "source_kind": "gradle_java_toolchain", "relative_path": "runtime_jvm/build.gradle", "raw_spec": "21", "spec_kind": "partial", "line_number": 1, "order_index": 0},
-            {"runtime": "java", "source_kind": "gradle_kotlin_jvm_toolchain", "relative_path": "runtime_jvm/build.gradle.kts", "raw_spec": "21", "spec_kind": "partial", "line_number": 1, "order_index": 0},
-            {"runtime": "scala", "source_kind": "sbt_scala_version", "relative_path": "runtime_jvm/build.sbt", "raw_spec": "3.3.1", "spec_kind": "exact", "line_number": 1, "order_index": 0},
-            {"runtime": "sbt", "source_kind": "sbt_build_properties_version", "relative_path": "runtime_jvm/project/build.properties", "raw_spec": "1.9.9", "spec_kind": "exact", "line_number": 1, "order_index": 0}
+            {
+              "runtime": "java",
+              "source_kind": "pom_maven_compiler_release",
+              "relative_path": "runtime_jvm/pom.xml",
+              "raw_spec": "21",
+              "spec_kind": "partial",
+              "line_number": 4,
+              "order_index": 0
+            },
+            {
+              "runtime": "java",
+              "source_kind": "gradle_java_toolchain",
+              "relative_path": "runtime_jvm/build.gradle",
+              "raw_spec": "21",
+              "spec_kind": "partial",
+              "line_number": 1,
+              "order_index": 0
+            },
+            {
+              "runtime": "java",
+              "source_kind": "gradle_kotlin_jvm_toolchain",
+              "relative_path": "runtime_jvm/build.gradle.kts",
+              "raw_spec": "21",
+              "spec_kind": "partial",
+              "line_number": 1,
+              "order_index": 0
+            },
+            {
+              "runtime": "scala",
+              "source_kind": "sbt_scala_version",
+              "relative_path": "runtime_jvm/build.sbt",
+              "raw_spec": "3.3.1",
+              "spec_kind": "exact",
+              "line_number": 1,
+              "order_index": 0
+            },
+            {
+              "runtime": "sbt",
+              "source_kind": "sbt_build_properties_version",
+              "relative_path": "runtime_jvm/project/build.properties",
+              "raw_spec": "1.9.9",
+              "spec_kind": "exact",
+              "line_number": 1,
+              "order_index": 0
+            }
           ]
         },
-        "arguments": {"limit": 100}
+        "arguments": {
+          "limit": 100
+        }
       },
       "list_runtime_version_declarations?assert=dotnet_sources": {
         "description": "Synthetic .NET SDK and target-framework declarations from go_comprehensive/runtime-declarations/dotnet.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 3,
         "results_field": "declarations",
         "required_json_object_matches": {
           "declarations[]": [
-            {"runtime": "dotnet", "source_kind": "dotnet_global_json_sdk", "relative_path": "runtime-declarations/dotnet/global.json", "raw_spec": "8.0.300", "spec_kind": "exact", "line_number": 3, "order_index": 0},
-            {"runtime": "dotnet", "source_kind": "dotnet_csproj_target_frameworks", "relative_path": "runtime-declarations/dotnet/App.csproj", "raw_spec": "net8.0", "spec_kind": "alias", "line_number": 3, "order_index": 0},
-            {"runtime": "dotnet", "source_kind": "dotnet_csproj_target_frameworks", "relative_path": "runtime-declarations/dotnet/App.csproj", "raw_spec": "net9.0", "spec_kind": "alias", "line_number": 3, "order_index": 1}
+            {
+              "runtime": "dotnet",
+              "source_kind": "dotnet_global_json_sdk",
+              "relative_path": "runtime-declarations/dotnet/global.json",
+              "raw_spec": "8.0.300",
+              "spec_kind": "exact",
+              "line_number": 3,
+              "order_index": 0
+            },
+            {
+              "runtime": "dotnet",
+              "source_kind": "dotnet_csproj_target_frameworks",
+              "relative_path": "runtime-declarations/dotnet/App.csproj",
+              "raw_spec": "net8.0",
+              "spec_kind": "alias",
+              "line_number": 3,
+              "order_index": 0
+            },
+            {
+              "runtime": "dotnet",
+              "source_kind": "dotnet_csproj_target_frameworks",
+              "relative_path": "runtime-declarations/dotnet/App.csproj",
+              "raw_spec": "net9.0",
+              "spec_kind": "alias",
+              "line_number": 3,
+              "order_index": 1
+            }
           ]
         },
-        "arguments": {"runtime": "dotnet", "limit": 50}
+        "arguments": {
+          "runtime": "dotnet",
+          "limit": 50
+        }
       },
       "list_runtime_version_declarations?assert=rust_source": {
         "description": "Synthetic Cargo package rust-version declaration from lib-common/runtime_rust, bound as one complete source tuple.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 1,
         "results_field": "declarations",
-        "required_json_object_matches": {"declarations[]": [{"runtime": "rust", "source_kind": "cargo_package_rust_version", "relative_path": "runtime_rust/Cargo.toml", "raw_spec": "1.78.0", "spec_kind": "exact", "line_number": 4, "order_index": 0}]},
-        "arguments": {"limit": 100}
+        "required_json_object_matches": {
+          "declarations[]": [
+            {
+              "runtime": "rust",
+              "source_kind": "cargo_package_rust_version",
+              "relative_path": "runtime_rust/Cargo.toml",
+              "raw_spec": "1.78.0",
+              "spec_kind": "exact",
+              "line_number": 4,
+              "order_index": 0
+            }
+          ]
+        },
+        "arguments": {
+          "limit": 100
+        }
       },
       "list_runtime_version_declarations?assert=node_package_managers": {
         "description": "Synthetic Bun and Deno packageManager declarations from lib-common/runtime_node, each bound as one complete source tuple through the deployed MCP tool.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 2,
         "results_field": "declarations",
-        "required_json_object_matches": {"declarations[]": [
-          {"runtime": "bun", "source_kind": "package_json_package_manager", "relative_path": "runtime_node/bun/package.json", "raw_spec": "1.1.0", "spec_kind": "exact", "line_number": 1, "order_index": 0},
-          {"runtime": "deno", "source_kind": "package_json_package_manager", "relative_path": "runtime_node/deno/package.json", "raw_spec": "2.0.0", "spec_kind": "exact", "line_number": 1, "order_index": 0}
-        ]},
-        "arguments": {"limit": 100}
+        "required_json_object_matches": {
+          "declarations[]": [
+            {
+              "runtime": "bun",
+              "source_kind": "package_json_package_manager",
+              "relative_path": "runtime_node/bun/package.json",
+              "raw_spec": "1.1.0",
+              "spec_kind": "exact",
+              "line_number": 1,
+              "order_index": 0
+            },
+            {
+              "runtime": "deno",
+              "source_kind": "package_json_package_manager",
+              "relative_path": "runtime_node/deno/package.json",
+              "raw_spec": "2.0.0",
+              "spec_kind": "exact",
+              "line_number": 1,
+              "order_index": 0
+            }
+          ]
+        },
+        "arguments": {
+          "limit": 100
+        }
       },
       "list_runtime_version_declarations?assert=iac_sources": {
         "description": "Four synthetic Terraform, Terragrunt, and Helm source declarations from lib-common/runtime_iac, each bound as one complete source tuple through the deployed MCP surface.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 4,
         "results_field": "declarations",
         "required_json_object_matches": {
           "declarations[]": [
-            {"runtime": "terraform", "source_kind": "terraform_required_version", "relative_path": "runtime_iac/main.tf", "raw_spec": ">= 1.6.0", "spec_kind": "range", "line_number": 2, "order_index": 0},
-            {"runtime": "terraform", "source_kind": "terragrunt_version_constraint", "relative_path": "runtime_iac/terragrunt.hcl", "raw_spec": "~> 1.6", "spec_kind": "range", "line_number": 1, "order_index": 0},
-            {"runtime": "terragrunt", "source_kind": "terragrunt_version", "relative_path": "runtime_iac/.terragrunt-version", "raw_spec": "0.58.0", "spec_kind": "exact", "line_number": 1, "order_index": 0},
-            {"runtime": "kubernetes", "source_kind": "helm_chart_kube_version", "relative_path": "runtime_iac/charts/app/Chart.yaml", "raw_spec": ">= 1.27.0", "spec_kind": "range", "line_number": 4, "order_index": 0}
+            {
+              "runtime": "terraform",
+              "source_kind": "terraform_required_version",
+              "relative_path": "runtime_iac/main.tf",
+              "raw_spec": ">= 1.6.0",
+              "spec_kind": "range",
+              "line_number": 2,
+              "order_index": 0
+            },
+            {
+              "runtime": "terraform",
+              "source_kind": "terragrunt_version_constraint",
+              "relative_path": "runtime_iac/terragrunt.hcl",
+              "raw_spec": "~> 1.6",
+              "spec_kind": "range",
+              "line_number": 1,
+              "order_index": 0
+            },
+            {
+              "runtime": "terragrunt",
+              "source_kind": "terragrunt_version",
+              "relative_path": "runtime_iac/.terragrunt-version",
+              "raw_spec": "0.58.0",
+              "spec_kind": "exact",
+              "line_number": 1,
+              "order_index": 0
+            },
+            {
+              "runtime": "kubernetes",
+              "source_kind": "helm_chart_kube_version",
+              "relative_path": "runtime_iac/charts/app/Chart.yaml",
+              "raw_spec": ">= 1.27.0",
+              "spec_kind": "range",
+              "line_number": 4,
+              "order_index": 0
+            }
           ]
         },
-        "arguments": {"limit": 100}
+        "arguments": {
+          "limit": 100
+        }
       },
       "list_runtime_version_declarations?assert=ruby_sources": {
         "description": "Both synthetic Ruby runtime source declarations from ruby_rails_app/runtime-declarations, each bound as one exact source tuple through the deployed MCP tool.",
@@ -5389,85 +5850,336 @@
       },
       "list_runtime_version_declarations?assert=python_sources": {
         "description": "All seven Python runtime source kinds from python_comprehensive/runtime_sources, each pinned as one complete row through the deployed MCP tool.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 7,
         "results_field": "declarations",
         "required_json_object_matches": {
           "declarations[]": [
-            {"runtime": "python", "source_kind": "pyproject_requires_python", "relative_path": "runtime_sources/pyproject.toml", "raw_spec": ">=3.10", "spec_kind": "range", "line_number": 2, "order_index": 0},
-            {"runtime": "python", "source_kind": "poetry_python", "relative_path": "runtime_sources/pyproject.toml", "raw_spec": "^3.11", "spec_kind": "range", "line_number": 5, "order_index": 0},
-            {"runtime": "python", "source_kind": "pipfile_python_version", "relative_path": "runtime_sources/Pipfile", "raw_spec": "3.12", "spec_kind": "partial", "line_number": 2, "order_index": 0},
-            {"runtime": "python", "source_kind": "pipfile_python_full_version", "relative_path": "runtime_sources/Pipfile", "raw_spec": "3.12.1", "spec_kind": "exact", "line_number": 3, "order_index": 0},
-            {"runtime": "python", "source_kind": "setup_cfg_python_requires", "relative_path": "runtime_sources/setup.cfg", "raw_spec": ">=3.9", "spec_kind": "range", "line_number": 2, "order_index": 0},
-            {"runtime": "python", "source_kind": "setup_py_python_requires", "relative_path": "runtime_sources/setup.py", "raw_spec": ">=3.8", "spec_kind": "range", "line_number": 2, "order_index": 0},
-            {"runtime": "python", "source_kind": "runtime_txt", "relative_path": "runtime_sources/runtime.txt", "raw_spec": "python-3.11.2", "spec_kind": "exact", "line_number": 1, "order_index": 0}
+            {
+              "runtime": "python",
+              "source_kind": "pyproject_requires_python",
+              "relative_path": "runtime_sources/pyproject.toml",
+              "raw_spec": ">=3.10",
+              "spec_kind": "range",
+              "line_number": 2,
+              "order_index": 0
+            },
+            {
+              "runtime": "python",
+              "source_kind": "poetry_python",
+              "relative_path": "runtime_sources/pyproject.toml",
+              "raw_spec": "^3.11",
+              "spec_kind": "range",
+              "line_number": 5,
+              "order_index": 0
+            },
+            {
+              "runtime": "python",
+              "source_kind": "pipfile_python_version",
+              "relative_path": "runtime_sources/Pipfile",
+              "raw_spec": "3.12",
+              "spec_kind": "partial",
+              "line_number": 2,
+              "order_index": 0
+            },
+            {
+              "runtime": "python",
+              "source_kind": "pipfile_python_full_version",
+              "relative_path": "runtime_sources/Pipfile",
+              "raw_spec": "3.12.1",
+              "spec_kind": "exact",
+              "line_number": 3,
+              "order_index": 0
+            },
+            {
+              "runtime": "python",
+              "source_kind": "setup_cfg_python_requires",
+              "relative_path": "runtime_sources/setup.cfg",
+              "raw_spec": ">=3.9",
+              "spec_kind": "range",
+              "line_number": 2,
+              "order_index": 0
+            },
+            {
+              "runtime": "python",
+              "source_kind": "setup_py_python_requires",
+              "relative_path": "runtime_sources/setup.py",
+              "raw_spec": ">=3.8",
+              "spec_kind": "range",
+              "line_number": 2,
+              "order_index": 0
+            },
+            {
+              "runtime": "python",
+              "source_kind": "runtime_txt",
+              "relative_path": "runtime_sources/runtime.txt",
+              "raw_spec": "python-3.11.2",
+              "spec_kind": "exact",
+              "line_number": 1,
+              "order_index": 0
+            }
           ]
         },
-        "arguments": {"runtime": "python", "limit": 50}
+        "arguments": {
+          "runtime": "python",
+          "limit": 50
+        }
       },
       "list_runtime_version_declarations?assert=elixir_mix": {
         "description": "Synthetic Elixir version declaration from lib-common/runtime_elixir/mix.exs, bound as one complete source tuple through the deployed MCP tool.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 1,
         "results_field": "declarations",
-        "required_json_object_matches": {"declarations[]": [{"runtime": "elixir", "source_kind": "mix_exs_elixir", "relative_path": "runtime_elixir/mix.exs", "raw_spec": "~> 1.17", "spec_kind": "range", "line_number": 8, "order_index": 0}]},
-        "arguments": {"runtime": "elixir", "limit": 50}
+        "required_json_object_matches": {
+          "declarations[]": [
+            {
+              "runtime": "elixir",
+              "source_kind": "mix_exs_elixir",
+              "relative_path": "runtime_elixir/mix.exs",
+              "raw_spec": "~> 1.17",
+              "spec_kind": "range",
+              "line_number": 8,
+              "order_index": 0
+            }
+          ]
+        },
+        "arguments": {
+          "runtime": "elixir",
+          "limit": 50
+        }
       },
       "list_runtime_version_declarations?assert=swift_tools_version": {
         "description": "Synthetic Swift tools-version declaration from lib-common/runtime_swift/Package.swift, bound as one complete source tuple through the deployed MCP tool.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 1,
         "results_field": "declarations",
-        "required_json_object_matches": {"declarations[]": [{"runtime": "swift", "source_kind": "swift_tools_version", "relative_path": "runtime_swift/Package.swift", "raw_spec": "5.9", "spec_kind": "partial", "line_number": 1, "order_index": 0}]},
-        "arguments": {"runtime": "swift", "limit": 50}
+        "required_json_object_matches": {
+          "declarations[]": [
+            {
+              "runtime": "swift",
+              "source_kind": "swift_tools_version",
+              "relative_path": "runtime_swift/Package.swift",
+              "raw_spec": "5.9",
+              "spec_kind": "partial",
+              "line_number": 1,
+              "order_index": 0
+            }
+          ]
+        },
+        "arguments": {
+          "runtime": "swift",
+          "limit": 50
+        }
       },
       "list_runtime_version_declarations?assert=dart_pubspec": {
         "description": "Synthetic Dart SDK declaration from lib-common/runtime_dart/pubspec.yaml, bound as one complete source tuple through the deployed MCP tool.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 1,
         "results_field": "declarations",
-        "required_json_object_matches": {"declarations[]": [{"runtime": "dart", "source_kind": "dart_pubspec_environment_sdk", "relative_path": "runtime_dart/pubspec.yaml", "raw_spec": ">=3.0.0 <4.0.0", "spec_kind": "range", "line_number": 3, "order_index": 0}]},
-        "arguments": {"runtime": "dart", "limit": 50}
+        "required_json_object_matches": {
+          "declarations[]": [
+            {
+              "runtime": "dart",
+              "source_kind": "dart_pubspec_environment_sdk",
+              "relative_path": "runtime_dart/pubspec.yaml",
+              "raw_spec": ">=3.0.0 <4.0.0",
+              "spec_kind": "range",
+              "line_number": 3,
+              "order_index": 0
+            }
+          ]
+        },
+        "arguments": {
+          "runtime": "dart",
+          "limit": 50
+        }
       },
       "list_runtime_version_declarations?assert=dart_fvmrc": {
         "description": "Synthetic Flutter version declaration from lib-common/runtime_dart/.fvmrc, bound as one complete source tuple through the deployed MCP tool.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 1,
         "results_field": "declarations",
-        "required_json_object_matches": {"declarations[]": [{"runtime": "dart", "source_kind": "dart_fvmrc_flutter", "relative_path": "runtime_dart/.fvmrc", "raw_spec": "3.22.0", "spec_kind": "exact", "line_number": 1, "order_index": 0}]},
-        "arguments": {"runtime": "dart", "limit": 50}
+        "required_json_object_matches": {
+          "declarations[]": [
+            {
+              "runtime": "dart",
+              "source_kind": "dart_fvmrc_flutter",
+              "relative_path": "runtime_dart/.fvmrc",
+              "raw_spec": "3.22.0",
+              "spec_kind": "exact",
+              "line_number": 1,
+              "order_index": 0
+            }
+          ]
+        },
+        "arguments": {
+          "runtime": "dart",
+          "limit": 50
+        }
       },
       "list_runtime_version_declarations?assert=perl_cpanfile": {
         "description": "Synthetic Perl requirement from lib-common/runtime_perl/cpanfile, bound as one complete source tuple through the deployed MCP tool.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 1,
         "results_field": "declarations",
-        "required_json_object_matches": {"declarations[]": [{"runtime": "perl", "source_kind": "cpanfile_perl", "relative_path": "runtime_perl/cpanfile", "raw_spec": "5.38.0", "spec_kind": "exact", "line_number": 1, "order_index": 0}]},
-        "arguments": {"runtime": "perl", "limit": 50}
+        "required_json_object_matches": {
+          "declarations[]": [
+            {
+              "runtime": "perl",
+              "source_kind": "cpanfile_perl",
+              "relative_path": "runtime_perl/cpanfile",
+              "raw_spec": "5.38.0",
+              "spec_kind": "exact",
+              "line_number": 1,
+              "order_index": 0
+            }
+          ]
+        },
+        "arguments": {
+          "runtime": "perl",
+          "limit": 50
+        }
       },
       "list_runtime_version_declarations?assert=perl_version_pin": {
         "description": "Synthetic Perl version pin from lib-common/runtime_perl/.perl-version, bound as one complete source tuple through the deployed MCP tool.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 1,
         "results_field": "declarations",
-        "required_json_object_matches": {"declarations[]": [{"runtime": "perl", "source_kind": "perl_version", "relative_path": "runtime_perl/.perl-version", "raw_spec": "5.38.2", "spec_kind": "exact", "line_number": 1, "order_index": 0}]},
-        "arguments": {"runtime": "perl", "limit": 50}
+        "required_json_object_matches": {
+          "declarations[]": [
+            {
+              "runtime": "perl",
+              "source_kind": "perl_version",
+              "relative_path": "runtime_perl/.perl-version",
+              "raw_spec": "5.38.2",
+              "spec_kind": "exact",
+              "line_number": 1,
+              "order_index": 0
+            }
+          ]
+        },
+        "arguments": {
+          "runtime": "perl",
+          "limit": 50
+        }
       },
       "list_runtime_version_declarations?assert=haskell_stack": {
         "description": "Synthetic Haskell resolver declaration from lib-common/runtime_haskell_stack/stack.yaml, bound as one complete source tuple through the deployed MCP tool.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 1,
         "results_field": "declarations",
-        "required_json_object_matches": {"declarations[]": [{"runtime": "haskell", "source_kind": "stack_yaml_resolver", "relative_path": "runtime_haskell_stack/stack.yaml", "raw_spec": "lts-22.43", "spec_kind": "alias", "line_number": 3, "order_index": 0}]},
-        "arguments": {"runtime": "haskell", "limit": 50}
+        "required_json_object_matches": {
+          "declarations[]": [
+            {
+              "runtime": "haskell",
+              "source_kind": "stack_yaml_resolver",
+              "relative_path": "runtime_haskell_stack/stack.yaml",
+              "raw_spec": "lts-22.43",
+              "spec_kind": "alias",
+              "line_number": 3,
+              "order_index": 0
+            }
+          ]
+        },
+        "arguments": {
+          "runtime": "haskell",
+          "limit": 50
+        }
       },
       "list_runtime_version_declarations?assert=haskell_cabal": {
         "description": "Synthetic Haskell tested-with declaration from lib-common/runtime_haskell_cabal/demo.cabal, bound as one complete source tuple through the deployed MCP tool.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 1,
         "results_field": "declarations",
-        "required_json_object_matches": {"declarations[]": [{"runtime": "haskell", "source_kind": "cabal_tested_with", "relative_path": "runtime_haskell_cabal/demo.cabal", "raw_spec": "GHC==9.4.8", "spec_kind": "alias", "line_number": 1, "order_index": 0}]},
-        "arguments": {"runtime": "haskell", "limit": 50}
+        "required_json_object_matches": {
+          "declarations[]": [
+            {
+              "runtime": "haskell",
+              "source_kind": "cabal_tested_with",
+              "relative_path": "runtime_haskell_cabal/demo.cabal",
+              "raw_spec": "GHC==9.4.8",
+              "spec_kind": "alias",
+              "line_number": 1,
+              "order_index": 0
+            }
+          ]
+        },
+        "arguments": {
+          "runtime": "haskell",
+          "limit": 50
+        }
       },
       "list_kubernetes_correlations": {
         "description": "Returns k8s workload correlations for a cluster; confirms the WorkloadInstance correlation ran. Needs a cluster selector. Also isolates the #5437 selector_match verb (cold-review finding 1): minimum_results:1 alone was already satisfied by the pre-existing owner_reference correlation, so a broken selector_match pass would pass this shape undetected without the required_json_values pin.",
@@ -5802,7 +6514,7 @@
         }
       },
       "list_advisory_evidence": {
-        "description": "MCP tool coverage shape for list_advisory_evidence; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools(). Order-0 backfill (#5462) queries CVE-2026-00010 — the NEW Debian OS-package advisory chain this PR adds to the vulnerability_intelligence cassette's debian-image scope. The tool filters by the cve_id argument, so minimum_results:1 proves that specific advisory reached the query surface: if the debian-image scope is dropped, rejected, or becomes inert, the filtered result falls to 0 and this gate goes red (codex #5697 P1), tying the cassette fixture, reducer projection, and query surface together. #5463 flips the list_supply_chain_impact_findings floor for this same CVE to minimum_results:1 with a pinned subject_digest, proving the scan-tier finding is now queryable via its digest anchor; repository binding of that finding is #5464.",
+        "description": "MCP tool coverage shape for list_advisory_evidence; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools(). Order-0 backfill (#5462) queries CVE-2026-00010 \u2014 the NEW Debian OS-package advisory chain this PR adds to the vulnerability_intelligence cassette's debian-image scope. The tool filters by the cve_id argument, so minimum_results:1 proves that specific advisory reached the query surface: if the debian-image scope is dropped, rejected, or becomes inert, the filtered result falls to 0 and this gate goes red (codex #5697 P1), tying the cassette fixture, reducer projection, and query surface together. #5463 flips the list_supply_chain_impact_findings floor for this same CVE to minimum_results:1 with a pinned subject_digest, proving the scan-tier finding is now queryable via its digest anchor; repository binding of that finding is #5464.",
         "required_response_fields": [
           "advisories",
           "count",
@@ -6351,7 +7063,11 @@
           "data.categories": {
             "minimum_results": 7,
             "maximum_results": 7,
-            "result_item_required_fields": ["category", "counts", "unavailable"]
+            "result_item_required_fields": [
+              "category",
+              "counts",
+              "unavailable"
+            ]
           }
         },
         "required_json_paths": [
@@ -6416,10 +7132,18 @@
               },
               "unavailable": false
             },
-            {"category": "dependencies"},
-            {"category": "docs"},
-            {"category": "incidents"},
-            {"category": "vulnerabilities"}
+            {
+              "category": "dependencies"
+            },
+            {
+              "category": "docs"
+            },
+            {
+              "category": "incidents"
+            },
+            {
+              "category": "vulnerabilities"
+            }
           ]
         },
         "arguments": {
@@ -6884,13 +7608,31 @@
       },
       "search_php_configuration": {
         "description": "Positive guarded PHP directive evidence from php_comprehensive/php.ini. The MCP and HTTP shapes pin the same source line and value while the raw body stays withheld.",
-        "required_response_fields": ["count", "limit", "results", "truncated"],
+        "required_response_fields": [
+          "count",
+          "limit",
+          "results",
+          "truncated"
+        ],
         "results_field": "results",
         "minimum_results": 1,
         "maximum_results": 1,
-        "arguments": {"directive": "memory_limit", "limit": 5},
-        "required_json_values": {"results[].metadata.value": "256M"},
-        "required_json_object_matches": {"results[]": [{"relative_path": "php.ini", "start_line": 2, "entity_name": "php_directive:memory_limit"}]}
+        "arguments": {
+          "directive": "memory_limit",
+          "limit": 5
+        },
+        "required_json_values": {
+          "results[].metadata.value": "256M"
+        },
+        "required_json_object_matches": {
+          "results[]": [
+            {
+              "relative_path": "php.ini",
+              "start_line": 2,
+              "entity_name": "php_directive:memory_limit"
+            }
+          ]
+        }
       },
       "list_deployment_config_inventory": {
         "description": "MCP tool coverage shape for list_deployment_config_inventory backed by POST /api/v0/deployment-config/query; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools(). Zero floor asserts route resolution and bounded envelope fields.",
@@ -7836,7 +8578,7 @@
         }
       },
       "list_relationship_edges": {
-        "description": "MCP tool coverage shape for list_relationship_edges; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools(). 0 for verb=DEPENDS_ON is correct, not a gap: the relationships/edges catalog's DEPENDS_ON entry (query/relationships_catalog_cypher.go) is scoped to sourceLabel Workload (a runtime Workload-to-Workload dependency), while the corpus's 5 DEPENDS_ON edges (edge_counts.DEPENDS_ON) are Repository→Repository cross-repo dependency edges from code-import and package-consumption domains -- a different source label the catalog's DEPENDS_ON verb entry does not match. The POST /api/v0/relationships/edges endpoint itself is proven non-vacuous by the sibling assert=deploys-from shape (minimum_results 1); this shape's own DEPENDS_ON filter is genuinely empty for this corpus's Workload graph (observed 0 across 3 independent B-7 runs, #6785).",
+        "description": "MCP tool coverage shape for list_relationship_edges; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools(). 0 for verb=DEPENDS_ON is correct, not a gap: the relationships/edges catalog's DEPENDS_ON entry (query/relationships_catalog_cypher.go) is scoped to sourceLabel Workload (a runtime Workload-to-Workload dependency), while the corpus's 5 DEPENDS_ON edges (edge_counts.DEPENDS_ON) are Repository\u2192Repository cross-repo dependency edges from code-import and package-consumption domains -- a different source label the catalog's DEPENDS_ON verb entry does not match. The POST /api/v0/relationships/edges endpoint itself is proven non-vacuous by the sibling assert=deploys-from shape (minimum_results 1); this shape's own DEPENDS_ON filter is genuinely empty for this corpus's Workload graph (observed 0 across 3 independent B-7 runs, #6785).",
         "required_response_fields": [
           "detail",
           "edges",
@@ -8025,6 +8767,90 @@
           "source_kind": "registry",
           "limit": 10
         }
+      },
+      "list_observability_dashboards": {
+        "description": "MCP tool coverage shape for list_observability_dashboards backed by GET /api/v0/observability/dashboards; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "dashboards",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
+      "list_observability_rules": {
+        "description": "MCP tool coverage shape for list_observability_rules backed by GET /api/v0/observability/rules; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "rules",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
+      "list_observability_signals": {
+        "description": "MCP tool coverage shape for list_observability_signals backed by GET /api/v0/observability/signals; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "signals",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
+      "list_incidents": {
+        "description": "MCP tool coverage shape for list_incidents backed by GET /api/v0/incidents; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "incidents",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
+      "list_pagerduty_services": {
+        "description": "MCP tool coverage shape for list_pagerduty_services backed by GET /api/v0/incidents/services; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "services",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
+      "list_escalation_policies": {
+        "description": "MCP tool coverage shape for list_escalation_policies backed by GET /api/v0/incidents/escalation-policies; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "escalation_policies",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
+      "get_oncall_schedule": {
+        "description": "MCP tool coverage shape for get_oncall_schedule backed by GET /api/v0/incidents/oncall; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "schedules",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
       }
     },
     "cli": {
@@ -8154,13 +8980,31 @@
     "http": {
       "POST /api/v0/content/php-config/search": {
         "description": "HTTP parity for the guarded PHP directive declaration in php_comprehensive/php.ini.",
-        "request_body": {"directive": "memory_limit", "limit": 5},
-        "required_response_fields": ["count", "limit", "results", "truncated"],
+        "request_body": {
+          "directive": "memory_limit",
+          "limit": 5
+        },
+        "required_response_fields": [
+          "count",
+          "limit",
+          "results",
+          "truncated"
+        ],
         "results_field": "results",
         "minimum_results": 1,
         "maximum_results": 1,
-        "required_json_values": {"results[].metadata.value": "256M"},
-        "required_json_object_matches": {"results[]": [{"relative_path": "php.ini", "start_line": 2, "entity_name": "php_directive:memory_limit"}]}
+        "required_json_values": {
+          "results[].metadata.value": "256M"
+        },
+        "required_json_object_matches": {
+          "results[]": [
+            {
+              "relative_path": "php.ini",
+              "start_line": 2,
+              "entity_name": "php_directive:memory_limit"
+            }
+          ]
+        }
       },
       "POST /api/v0/runtime-declarations/query": {
         "description": "Declared runtime versions through the deployed HTTP query surface (issue #8817). Non-vacuous since #9131: the go_comprehensive fixture's .tool-versions pins nodejs 20.11.1 18.19.0 lts/iron, so 18.19.0 is the decided below-20 row (minimum_results 1) and the lts/iron alias is the undecided row counted in excluded_from_comparison; the echo fields, the comparison exclusion report and partial_reasons carry the assertion that the route is mounted and read the RuntimeDeclaration graph.",
@@ -8183,77 +9027,276 @@
       },
       "POST /api/v0/runtime-declarations/query?assert=php_composer_require": {
         "description": "PHP Composer require.php from the lib-common fixture, asserted through the deployed HTTP route. The required object match binds source, path, spec, and source line to one returned declaration.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 1,
         "results_field": "declarations",
         "required_json_object_matches": {
-          "declarations[]": [{"runtime": "php", "source_kind": "composer_json_require_php", "relative_path": "composer.json", "raw_spec": ">=8.1", "spec_kind": "range", "line_number": 6, "order_index": 0}]
+          "declarations[]": [
+            {
+              "runtime": "php",
+              "source_kind": "composer_json_require_php",
+              "relative_path": "composer.json",
+              "raw_spec": ">=8.1",
+              "spec_kind": "range",
+              "line_number": 6,
+              "order_index": 0
+            }
+          ]
         },
-        "request_body": {"runtime": "php", "source_kind": "composer_json_require_php", "limit": 10}
+        "request_body": {
+          "runtime": "php",
+          "source_kind": "composer_json_require_php",
+          "limit": 10
+        }
       },
       "POST /api/v0/runtime-declarations/query?assert=jvm_sources": {
         "description": "All five lib-common JVM runtime sources, each pinned as one complete row through the deployed HTTP surface.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 5,
         "results_field": "declarations",
         "required_json_object_matches": {
           "declarations[]": [
-            {"runtime": "java", "source_kind": "pom_maven_compiler_release", "relative_path": "runtime_jvm/pom.xml", "raw_spec": "21", "spec_kind": "partial", "line_number": 4, "order_index": 0},
-            {"runtime": "java", "source_kind": "gradle_java_toolchain", "relative_path": "runtime_jvm/build.gradle", "raw_spec": "21", "spec_kind": "partial", "line_number": 1, "order_index": 0},
-            {"runtime": "java", "source_kind": "gradle_kotlin_jvm_toolchain", "relative_path": "runtime_jvm/build.gradle.kts", "raw_spec": "21", "spec_kind": "partial", "line_number": 1, "order_index": 0},
-            {"runtime": "scala", "source_kind": "sbt_scala_version", "relative_path": "runtime_jvm/build.sbt", "raw_spec": "3.3.1", "spec_kind": "exact", "line_number": 1, "order_index": 0},
-            {"runtime": "sbt", "source_kind": "sbt_build_properties_version", "relative_path": "runtime_jvm/project/build.properties", "raw_spec": "1.9.9", "spec_kind": "exact", "line_number": 1, "order_index": 0}
+            {
+              "runtime": "java",
+              "source_kind": "pom_maven_compiler_release",
+              "relative_path": "runtime_jvm/pom.xml",
+              "raw_spec": "21",
+              "spec_kind": "partial",
+              "line_number": 4,
+              "order_index": 0
+            },
+            {
+              "runtime": "java",
+              "source_kind": "gradle_java_toolchain",
+              "relative_path": "runtime_jvm/build.gradle",
+              "raw_spec": "21",
+              "spec_kind": "partial",
+              "line_number": 1,
+              "order_index": 0
+            },
+            {
+              "runtime": "java",
+              "source_kind": "gradle_kotlin_jvm_toolchain",
+              "relative_path": "runtime_jvm/build.gradle.kts",
+              "raw_spec": "21",
+              "spec_kind": "partial",
+              "line_number": 1,
+              "order_index": 0
+            },
+            {
+              "runtime": "scala",
+              "source_kind": "sbt_scala_version",
+              "relative_path": "runtime_jvm/build.sbt",
+              "raw_spec": "3.3.1",
+              "spec_kind": "exact",
+              "line_number": 1,
+              "order_index": 0
+            },
+            {
+              "runtime": "sbt",
+              "source_kind": "sbt_build_properties_version",
+              "relative_path": "runtime_jvm/project/build.properties",
+              "raw_spec": "1.9.9",
+              "spec_kind": "exact",
+              "line_number": 1,
+              "order_index": 0
+            }
           ]
         },
-        "request_body": {"limit": 100}
+        "request_body": {
+          "limit": 100
+        }
       },
       "POST /api/v0/runtime-declarations/query?assert=dotnet_sources": {
         "description": "Synthetic .NET SDK and target-framework declarations from go_comprehensive/runtime-declarations/dotnet.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 3,
         "results_field": "declarations",
         "required_json_object_matches": {
           "declarations[]": [
-            {"runtime": "dotnet", "source_kind": "dotnet_global_json_sdk", "relative_path": "runtime-declarations/dotnet/global.json", "raw_spec": "8.0.300", "spec_kind": "exact", "line_number": 3, "order_index": 0},
-            {"runtime": "dotnet", "source_kind": "dotnet_csproj_target_frameworks", "relative_path": "runtime-declarations/dotnet/App.csproj", "raw_spec": "net8.0", "spec_kind": "alias", "line_number": 3, "order_index": 0},
-            {"runtime": "dotnet", "source_kind": "dotnet_csproj_target_frameworks", "relative_path": "runtime-declarations/dotnet/App.csproj", "raw_spec": "net9.0", "spec_kind": "alias", "line_number": 3, "order_index": 1}
+            {
+              "runtime": "dotnet",
+              "source_kind": "dotnet_global_json_sdk",
+              "relative_path": "runtime-declarations/dotnet/global.json",
+              "raw_spec": "8.0.300",
+              "spec_kind": "exact",
+              "line_number": 3,
+              "order_index": 0
+            },
+            {
+              "runtime": "dotnet",
+              "source_kind": "dotnet_csproj_target_frameworks",
+              "relative_path": "runtime-declarations/dotnet/App.csproj",
+              "raw_spec": "net8.0",
+              "spec_kind": "alias",
+              "line_number": 3,
+              "order_index": 0
+            },
+            {
+              "runtime": "dotnet",
+              "source_kind": "dotnet_csproj_target_frameworks",
+              "relative_path": "runtime-declarations/dotnet/App.csproj",
+              "raw_spec": "net9.0",
+              "spec_kind": "alias",
+              "line_number": 3,
+              "order_index": 1
+            }
           ]
         },
-        "request_body": {"runtime": "dotnet", "limit": 50}
+        "request_body": {
+          "runtime": "dotnet",
+          "limit": 50
+        }
       },
       "POST /api/v0/runtime-declarations/query?assert=rust_source": {
         "description": "Synthetic Cargo package rust-version declaration from lib-common/runtime_rust, bound as one complete source tuple.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 1,
         "results_field": "declarations",
-        "required_json_object_matches": {"declarations[]": [{"runtime": "rust", "source_kind": "cargo_package_rust_version", "relative_path": "runtime_rust/Cargo.toml", "raw_spec": "1.78.0", "spec_kind": "exact", "line_number": 4, "order_index": 0}]},
-        "request_body": {"limit": 100}
+        "required_json_object_matches": {
+          "declarations[]": [
+            {
+              "runtime": "rust",
+              "source_kind": "cargo_package_rust_version",
+              "relative_path": "runtime_rust/Cargo.toml",
+              "raw_spec": "1.78.0",
+              "spec_kind": "exact",
+              "line_number": 4,
+              "order_index": 0
+            }
+          ]
+        },
+        "request_body": {
+          "limit": 100
+        }
       },
       "POST /api/v0/runtime-declarations/query?assert=node_package_managers": {
         "description": "Synthetic Bun and Deno packageManager declarations from lib-common/runtime_node, each bound as one complete source tuple through the deployed HTTP route.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 2,
         "results_field": "declarations",
-        "required_json_object_matches": {"declarations[]": [
-          {"runtime": "bun", "source_kind": "package_json_package_manager", "relative_path": "runtime_node/bun/package.json", "raw_spec": "1.1.0", "spec_kind": "exact", "line_number": 1, "order_index": 0},
-          {"runtime": "deno", "source_kind": "package_json_package_manager", "relative_path": "runtime_node/deno/package.json", "raw_spec": "2.0.0", "spec_kind": "exact", "line_number": 1, "order_index": 0}
-        ]},
-        "request_body": {"limit": 100}
+        "required_json_object_matches": {
+          "declarations[]": [
+            {
+              "runtime": "bun",
+              "source_kind": "package_json_package_manager",
+              "relative_path": "runtime_node/bun/package.json",
+              "raw_spec": "1.1.0",
+              "spec_kind": "exact",
+              "line_number": 1,
+              "order_index": 0
+            },
+            {
+              "runtime": "deno",
+              "source_kind": "package_json_package_manager",
+              "relative_path": "runtime_node/deno/package.json",
+              "raw_spec": "2.0.0",
+              "spec_kind": "exact",
+              "line_number": 1,
+              "order_index": 0
+            }
+          ]
+        },
+        "request_body": {
+          "limit": 100
+        }
       },
       "POST /api/v0/runtime-declarations/query?assert=iac_sources": {
         "description": "Four synthetic Terraform, Terragrunt, and Helm source declarations from lib-common/runtime_iac, each bound as one complete source tuple through the deployed HTTP surface.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 4,
         "results_field": "declarations",
         "required_json_object_matches": {
           "declarations[]": [
-            {"runtime": "terraform", "source_kind": "terraform_required_version", "relative_path": "runtime_iac/main.tf", "raw_spec": ">= 1.6.0", "spec_kind": "range", "line_number": 2, "order_index": 0},
-            {"runtime": "terraform", "source_kind": "terragrunt_version_constraint", "relative_path": "runtime_iac/terragrunt.hcl", "raw_spec": "~> 1.6", "spec_kind": "range", "line_number": 1, "order_index": 0},
-            {"runtime": "terragrunt", "source_kind": "terragrunt_version", "relative_path": "runtime_iac/.terragrunt-version", "raw_spec": "0.58.0", "spec_kind": "exact", "line_number": 1, "order_index": 0},
-            {"runtime": "kubernetes", "source_kind": "helm_chart_kube_version", "relative_path": "runtime_iac/charts/app/Chart.yaml", "raw_spec": ">= 1.27.0", "spec_kind": "range", "line_number": 4, "order_index": 0}
+            {
+              "runtime": "terraform",
+              "source_kind": "terraform_required_version",
+              "relative_path": "runtime_iac/main.tf",
+              "raw_spec": ">= 1.6.0",
+              "spec_kind": "range",
+              "line_number": 2,
+              "order_index": 0
+            },
+            {
+              "runtime": "terraform",
+              "source_kind": "terragrunt_version_constraint",
+              "relative_path": "runtime_iac/terragrunt.hcl",
+              "raw_spec": "~> 1.6",
+              "spec_kind": "range",
+              "line_number": 1,
+              "order_index": 0
+            },
+            {
+              "runtime": "terragrunt",
+              "source_kind": "terragrunt_version",
+              "relative_path": "runtime_iac/.terragrunt-version",
+              "raw_spec": "0.58.0",
+              "spec_kind": "exact",
+              "line_number": 1,
+              "order_index": 0
+            },
+            {
+              "runtime": "kubernetes",
+              "source_kind": "helm_chart_kube_version",
+              "relative_path": "runtime_iac/charts/app/Chart.yaml",
+              "raw_spec": ">= 1.27.0",
+              "spec_kind": "range",
+              "line_number": 4,
+              "order_index": 0
+            }
           ]
         },
-        "request_body": {"limit": 100}
+        "request_body": {
+          "limit": 100
+        }
       },
       "POST /api/v0/runtime-declarations/query?assert=ruby_sources": {
         "description": "Both synthetic Ruby runtime source declarations from ruby_rails_app/runtime-declarations, each bound as one exact source tuple through the deployed HTTP route.",
@@ -8297,85 +9340,336 @@
       },
       "POST /api/v0/runtime-declarations/query?assert=python_sources": {
         "description": "All seven Python runtime source kinds from python_comprehensive/runtime_sources, each pinned as one complete row through the deployed HTTP route.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 7,
         "results_field": "declarations",
         "required_json_object_matches": {
           "declarations[]": [
-            {"runtime": "python", "source_kind": "pyproject_requires_python", "relative_path": "runtime_sources/pyproject.toml", "raw_spec": ">=3.10", "spec_kind": "range", "line_number": 2, "order_index": 0},
-            {"runtime": "python", "source_kind": "poetry_python", "relative_path": "runtime_sources/pyproject.toml", "raw_spec": "^3.11", "spec_kind": "range", "line_number": 5, "order_index": 0},
-            {"runtime": "python", "source_kind": "pipfile_python_version", "relative_path": "runtime_sources/Pipfile", "raw_spec": "3.12", "spec_kind": "partial", "line_number": 2, "order_index": 0},
-            {"runtime": "python", "source_kind": "pipfile_python_full_version", "relative_path": "runtime_sources/Pipfile", "raw_spec": "3.12.1", "spec_kind": "exact", "line_number": 3, "order_index": 0},
-            {"runtime": "python", "source_kind": "setup_cfg_python_requires", "relative_path": "runtime_sources/setup.cfg", "raw_spec": ">=3.9", "spec_kind": "range", "line_number": 2, "order_index": 0},
-            {"runtime": "python", "source_kind": "setup_py_python_requires", "relative_path": "runtime_sources/setup.py", "raw_spec": ">=3.8", "spec_kind": "range", "line_number": 2, "order_index": 0},
-            {"runtime": "python", "source_kind": "runtime_txt", "relative_path": "runtime_sources/runtime.txt", "raw_spec": "python-3.11.2", "spec_kind": "exact", "line_number": 1, "order_index": 0}
+            {
+              "runtime": "python",
+              "source_kind": "pyproject_requires_python",
+              "relative_path": "runtime_sources/pyproject.toml",
+              "raw_spec": ">=3.10",
+              "spec_kind": "range",
+              "line_number": 2,
+              "order_index": 0
+            },
+            {
+              "runtime": "python",
+              "source_kind": "poetry_python",
+              "relative_path": "runtime_sources/pyproject.toml",
+              "raw_spec": "^3.11",
+              "spec_kind": "range",
+              "line_number": 5,
+              "order_index": 0
+            },
+            {
+              "runtime": "python",
+              "source_kind": "pipfile_python_version",
+              "relative_path": "runtime_sources/Pipfile",
+              "raw_spec": "3.12",
+              "spec_kind": "partial",
+              "line_number": 2,
+              "order_index": 0
+            },
+            {
+              "runtime": "python",
+              "source_kind": "pipfile_python_full_version",
+              "relative_path": "runtime_sources/Pipfile",
+              "raw_spec": "3.12.1",
+              "spec_kind": "exact",
+              "line_number": 3,
+              "order_index": 0
+            },
+            {
+              "runtime": "python",
+              "source_kind": "setup_cfg_python_requires",
+              "relative_path": "runtime_sources/setup.cfg",
+              "raw_spec": ">=3.9",
+              "spec_kind": "range",
+              "line_number": 2,
+              "order_index": 0
+            },
+            {
+              "runtime": "python",
+              "source_kind": "setup_py_python_requires",
+              "relative_path": "runtime_sources/setup.py",
+              "raw_spec": ">=3.8",
+              "spec_kind": "range",
+              "line_number": 2,
+              "order_index": 0
+            },
+            {
+              "runtime": "python",
+              "source_kind": "runtime_txt",
+              "relative_path": "runtime_sources/runtime.txt",
+              "raw_spec": "python-3.11.2",
+              "spec_kind": "exact",
+              "line_number": 1,
+              "order_index": 0
+            }
           ]
         },
-        "request_body": {"runtime": "python", "limit": 50}
+        "request_body": {
+          "runtime": "python",
+          "limit": 50
+        }
       },
       "POST /api/v0/runtime-declarations/query?assert=elixir_mix": {
         "description": "Synthetic Elixir version declaration from lib-common/runtime_elixir/mix.exs, bound as one complete source tuple through the deployed HTTP route.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 1,
         "results_field": "declarations",
-        "required_json_object_matches": {"declarations[]": [{"runtime": "elixir", "source_kind": "mix_exs_elixir", "relative_path": "runtime_elixir/mix.exs", "raw_spec": "~> 1.17", "spec_kind": "range", "line_number": 8, "order_index": 0}]},
-        "request_body": {"runtime": "elixir", "limit": 50}
+        "required_json_object_matches": {
+          "declarations[]": [
+            {
+              "runtime": "elixir",
+              "source_kind": "mix_exs_elixir",
+              "relative_path": "runtime_elixir/mix.exs",
+              "raw_spec": "~> 1.17",
+              "spec_kind": "range",
+              "line_number": 8,
+              "order_index": 0
+            }
+          ]
+        },
+        "request_body": {
+          "runtime": "elixir",
+          "limit": 50
+        }
       },
       "POST /api/v0/runtime-declarations/query?assert=swift_tools_version": {
         "description": "Synthetic Swift tools-version declaration from lib-common/runtime_swift/Package.swift, bound as one complete source tuple through the deployed HTTP route.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 1,
         "results_field": "declarations",
-        "required_json_object_matches": {"declarations[]": [{"runtime": "swift", "source_kind": "swift_tools_version", "relative_path": "runtime_swift/Package.swift", "raw_spec": "5.9", "spec_kind": "partial", "line_number": 1, "order_index": 0}]},
-        "request_body": {"runtime": "swift", "limit": 50}
+        "required_json_object_matches": {
+          "declarations[]": [
+            {
+              "runtime": "swift",
+              "source_kind": "swift_tools_version",
+              "relative_path": "runtime_swift/Package.swift",
+              "raw_spec": "5.9",
+              "spec_kind": "partial",
+              "line_number": 1,
+              "order_index": 0
+            }
+          ]
+        },
+        "request_body": {
+          "runtime": "swift",
+          "limit": 50
+        }
       },
       "POST /api/v0/runtime-declarations/query?assert=dart_pubspec": {
         "description": "Synthetic Dart SDK declaration from lib-common/runtime_dart/pubspec.yaml, bound as one complete source tuple through the deployed HTTP route.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 1,
         "results_field": "declarations",
-        "required_json_object_matches": {"declarations[]": [{"runtime": "dart", "source_kind": "dart_pubspec_environment_sdk", "relative_path": "runtime_dart/pubspec.yaml", "raw_spec": ">=3.0.0 <4.0.0", "spec_kind": "range", "line_number": 3, "order_index": 0}]},
-        "request_body": {"runtime": "dart", "limit": 50}
+        "required_json_object_matches": {
+          "declarations[]": [
+            {
+              "runtime": "dart",
+              "source_kind": "dart_pubspec_environment_sdk",
+              "relative_path": "runtime_dart/pubspec.yaml",
+              "raw_spec": ">=3.0.0 <4.0.0",
+              "spec_kind": "range",
+              "line_number": 3,
+              "order_index": 0
+            }
+          ]
+        },
+        "request_body": {
+          "runtime": "dart",
+          "limit": 50
+        }
       },
       "POST /api/v0/runtime-declarations/query?assert=dart_fvmrc": {
         "description": "Synthetic Flutter version declaration from lib-common/runtime_dart/.fvmrc, bound as one complete source tuple through the deployed HTTP route.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 1,
         "results_field": "declarations",
-        "required_json_object_matches": {"declarations[]": [{"runtime": "dart", "source_kind": "dart_fvmrc_flutter", "relative_path": "runtime_dart/.fvmrc", "raw_spec": "3.22.0", "spec_kind": "exact", "line_number": 1, "order_index": 0}]},
-        "request_body": {"runtime": "dart", "limit": 50}
+        "required_json_object_matches": {
+          "declarations[]": [
+            {
+              "runtime": "dart",
+              "source_kind": "dart_fvmrc_flutter",
+              "relative_path": "runtime_dart/.fvmrc",
+              "raw_spec": "3.22.0",
+              "spec_kind": "exact",
+              "line_number": 1,
+              "order_index": 0
+            }
+          ]
+        },
+        "request_body": {
+          "runtime": "dart",
+          "limit": 50
+        }
       },
       "POST /api/v0/runtime-declarations/query?assert=perl_cpanfile": {
         "description": "Synthetic Perl requirement from lib-common/runtime_perl/cpanfile, bound as one complete source tuple through the deployed HTTP route.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 1,
         "results_field": "declarations",
-        "required_json_object_matches": {"declarations[]": [{"runtime": "perl", "source_kind": "cpanfile_perl", "relative_path": "runtime_perl/cpanfile", "raw_spec": "5.38.0", "spec_kind": "exact", "line_number": 1, "order_index": 0}]},
-        "request_body": {"runtime": "perl", "limit": 50}
+        "required_json_object_matches": {
+          "declarations[]": [
+            {
+              "runtime": "perl",
+              "source_kind": "cpanfile_perl",
+              "relative_path": "runtime_perl/cpanfile",
+              "raw_spec": "5.38.0",
+              "spec_kind": "exact",
+              "line_number": 1,
+              "order_index": 0
+            }
+          ]
+        },
+        "request_body": {
+          "runtime": "perl",
+          "limit": 50
+        }
       },
       "POST /api/v0/runtime-declarations/query?assert=perl_version_pin": {
         "description": "Synthetic Perl version pin from lib-common/runtime_perl/.perl-version, bound as one complete source tuple through the deployed HTTP route.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 1,
         "results_field": "declarations",
-        "required_json_object_matches": {"declarations[]": [{"runtime": "perl", "source_kind": "perl_version", "relative_path": "runtime_perl/.perl-version", "raw_spec": "5.38.2", "spec_kind": "exact", "line_number": 1, "order_index": 0}]},
-        "request_body": {"runtime": "perl", "limit": 50}
+        "required_json_object_matches": {
+          "declarations[]": [
+            {
+              "runtime": "perl",
+              "source_kind": "perl_version",
+              "relative_path": "runtime_perl/.perl-version",
+              "raw_spec": "5.38.2",
+              "spec_kind": "exact",
+              "line_number": 1,
+              "order_index": 0
+            }
+          ]
+        },
+        "request_body": {
+          "runtime": "perl",
+          "limit": 50
+        }
       },
       "POST /api/v0/runtime-declarations/query?assert=haskell_stack": {
         "description": "Synthetic Haskell resolver declaration from lib-common/runtime_haskell_stack/stack.yaml, bound as one complete source tuple through the deployed HTTP route.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 1,
         "results_field": "declarations",
-        "required_json_object_matches": {"declarations[]": [{"runtime": "haskell", "source_kind": "stack_yaml_resolver", "relative_path": "runtime_haskell_stack/stack.yaml", "raw_spec": "lts-22.43", "spec_kind": "alias", "line_number": 3, "order_index": 0}]},
-        "request_body": {"runtime": "haskell", "limit": 50}
+        "required_json_object_matches": {
+          "declarations[]": [
+            {
+              "runtime": "haskell",
+              "source_kind": "stack_yaml_resolver",
+              "relative_path": "runtime_haskell_stack/stack.yaml",
+              "raw_spec": "lts-22.43",
+              "spec_kind": "alias",
+              "line_number": 3,
+              "order_index": 0
+            }
+          ]
+        },
+        "request_body": {
+          "runtime": "haskell",
+          "limit": 50
+        }
       },
       "POST /api/v0/runtime-declarations/query?assert=haskell_cabal": {
         "description": "Synthetic Haskell tested-with declaration from lib-common/runtime_haskell_cabal/demo.cabal, bound as one complete source tuple through the deployed HTTP route.",
-        "required_response_fields": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"],
+        "required_response_fields": [
+          "declarations",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
         "minimum_results": 1,
         "results_field": "declarations",
-        "required_json_object_matches": {"declarations[]": [{"runtime": "haskell", "source_kind": "cabal_tested_with", "relative_path": "runtime_haskell_cabal/demo.cabal", "raw_spec": "GHC==9.4.8", "spec_kind": "alias", "line_number": 1, "order_index": 0}]},
-        "request_body": {"runtime": "haskell", "limit": 50}
+        "required_json_object_matches": {
+          "declarations[]": [
+            {
+              "runtime": "haskell",
+              "source_kind": "cabal_tested_with",
+              "relative_path": "runtime_haskell_cabal/demo.cabal",
+              "raw_spec": "GHC==9.4.8",
+              "spec_kind": "alias",
+              "line_number": 1,
+              "order_index": 0
+            }
+          ]
+        },
+        "request_body": {
+          "runtime": "haskell",
+          "limit": 50
+        }
       },
       "POST /api/v0/impact/entity-map": {
         "description": "Positive repository-to-workload entity map for the deployable-config fixture through the deployed HTTP query surface. Zero floor: object-shaped response with no results_field; the required JSON values and paths carry the assertion, not a result count.",
@@ -9316,8 +10610,17 @@
       "GET /api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2026-91913&profile=comprehensive": {
         "description": "#9232 synthetic SBOM package has installed 1.2.2 below the advisory range 1.2.3 to 1.3.0. Three observed OCI digests carry SBOM documents with verification_status unset; the unfiltered query pins all three independent subject/version decisions: outside range, affected, and fixed.",
         "truth_class": "deterministic",
-        "required_response_fields": ["findings", "count"],
-        "result_item_required_fields": ["cve_id", "impact_status", "match_reason", "observed_version", "subject_digest"],
+        "required_response_fields": [
+          "findings",
+          "count"
+        ],
+        "result_item_required_fields": [
+          "cve_id",
+          "impact_status",
+          "match_reason",
+          "observed_version",
+          "subject_digest"
+        ],
         "required_json_values": {
           "findings[].cve_id": "CVE-2026-91913",
           "findings[].impact_status": "possibly_affected",
@@ -9327,9 +10630,24 @@
         },
         "required_json_object_matches": {
           "findings[]": [
-            {"subject_digest": "sha256:c41d0000000000000000000000000000000000000000000000000000000000cd", "observed_version": "1.2.2", "impact_status": "possibly_affected", "match_reason": "version_not_in_advisory_range"},
-            {"subject_digest": "sha256:c10000000000000000000000000000000000000000000000000000000010ba5e", "observed_version": "1.2.4", "impact_status": "affected_exact", "match_reason": "npm_semver_affected_range"},
-            {"subject_digest": "sha256:c10000000000000000000000000000000000000000000000000000000010c1c1", "observed_version": "1.3.0", "impact_status": "not_affected_known_fixed", "match_reason": "npm_semver_known_fixed"}
+            {
+              "subject_digest": "sha256:c41d0000000000000000000000000000000000000000000000000000000000cd",
+              "observed_version": "1.2.2",
+              "impact_status": "possibly_affected",
+              "match_reason": "version_not_in_advisory_range"
+            },
+            {
+              "subject_digest": "sha256:c10000000000000000000000000000000000000000000000000000000010ba5e",
+              "observed_version": "1.2.4",
+              "impact_status": "affected_exact",
+              "match_reason": "npm_semver_affected_range"
+            },
+            {
+              "subject_digest": "sha256:c10000000000000000000000000000000000000000000000000000000010c1c1",
+              "observed_version": "1.3.0",
+              "impact_status": "not_affected_known_fixed",
+              "match_reason": "npm_semver_known_fixed"
+            }
           ]
         },
         "minimum_results": 3,
@@ -9339,8 +10657,17 @@
       "GET /api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2026-91913&profile=comprehensive&subject_digest=sha256:c41d0000000000000000000000000000000000000000000000000000000000cd": {
         "description": "#9232 exact outside-range image row in the three-subject SBOM fixture; its verified attachment preserves the subject digest without promoting impact.",
         "truth_class": "deterministic",
-        "required_response_fields": ["findings", "count"],
-        "result_item_required_fields": ["cve_id", "impact_status", "match_reason", "observed_version", "subject_digest"],
+        "required_response_fields": [
+          "findings",
+          "count"
+        ],
+        "result_item_required_fields": [
+          "cve_id",
+          "impact_status",
+          "match_reason",
+          "observed_version",
+          "subject_digest"
+        ],
         "required_json_values": {
           "findings[].cve_id": "CVE-2026-91913",
           "findings[].impact_status": "possibly_affected",
@@ -9355,8 +10682,17 @@
       "GET /api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2026-91913&profile=comprehensive&subject_digest=sha256:c10000000000000000000000000000000000000000000000000000000010ba5e": {
         "description": "#9232 exact affected image row in the three-subject SBOM fixture; independent version classification retains the verified subject digest.",
         "truth_class": "deterministic",
-        "required_response_fields": ["findings", "count"],
-        "result_item_required_fields": ["cve_id", "impact_status", "match_reason", "observed_version", "subject_digest"],
+        "required_response_fields": [
+          "findings",
+          "count"
+        ],
+        "result_item_required_fields": [
+          "cve_id",
+          "impact_status",
+          "match_reason",
+          "observed_version",
+          "subject_digest"
+        ],
         "required_json_values": {
           "findings[].cve_id": "CVE-2026-91913",
           "findings[].impact_status": "affected_exact",
@@ -9371,8 +10707,17 @@
       "GET /api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2026-91913&profile=comprehensive&subject_digest=sha256:c10000000000000000000000000000000000000000000000000000000010c1c1": {
         "description": "#9232 exact fixed image row in the three-subject SBOM fixture; independent version classification retains the verified subject digest.",
         "truth_class": "deterministic",
-        "required_response_fields": ["findings", "count"],
-        "result_item_required_fields": ["cve_id", "impact_status", "match_reason", "observed_version", "subject_digest"],
+        "required_response_fields": [
+          "findings",
+          "count"
+        ],
+        "result_item_required_fields": [
+          "cve_id",
+          "impact_status",
+          "match_reason",
+          "observed_version",
+          "subject_digest"
+        ],
         "required_json_values": {
           "findings[].cve_id": "CVE-2026-91913",
           "findings[].impact_status": "not_affected_known_fixed",
@@ -9387,8 +10732,21 @@
       "GET /api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2026-9229&profile=comprehensive": {
         "description": "#9229 distinct GO-2026-9229 and CVE-2026-9229 IDs: the orders-api go.mod pins lib-common v1.0.0 inside the affected range, while the cassette carries a GO-keyed call path. The persisted finding and HTTP read must join by the CVE alias without borrowing another advisory's proof. #9692 also pins the OSV-derived severity: the cassette carries a CVSS v3.1 vector and a high label, so the finding must expose the derived 7.5 score, its provenance, and the cvss_v3_high reason code.",
         "truth_class": "deterministic",
-        "required_response_fields": ["findings", "count"],
-        "result_item_required_fields": ["cve_id", "advisory_id", "package_id", "repository_id", "observed_version", "runtime_reachability", "evidence_path", "cvss_score", "provenance"],
+        "required_response_fields": [
+          "findings",
+          "count"
+        ],
+        "result_item_required_fields": [
+          "cve_id",
+          "advisory_id",
+          "package_id",
+          "repository_id",
+          "observed_version",
+          "runtime_reachability",
+          "evidence_path",
+          "cvss_score",
+          "provenance"
+        ],
         "required_json_values": {
           "findings[].cve_id": "CVE-2026-9229",
           "findings[].advisory_id": "GO-2026-9229",
@@ -9412,8 +10770,21 @@
       "GET /api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2026-9301&profile=comprehensive": {
         "description": "#10030 recorded scanner proof: the orders-api go.mod pins lib-common v1.0.0 inside the affected range of GO-2026-9301, whose vulnerable symbol Uncalled nothing calls. The real govulncheck symbol-level scan folds to not_called, so the persisted finding must surface runtime_reachability=not_called with minimum_results:1, maximum_results:1. The CVE-2026-9229 sibling shape on the same module pins symbol_reachable; together they prove one scan's answers do not collapse across advisories.",
         "truth_class": "deterministic",
-        "required_response_fields": ["findings", "count"],
-        "result_item_required_fields": ["cve_id", "advisory_id", "package_id", "repository_id", "observed_version", "runtime_reachability", "evidence_path", "cvss_score", "provenance"],
+        "required_response_fields": [
+          "findings",
+          "count"
+        ],
+        "result_item_required_fields": [
+          "cve_id",
+          "advisory_id",
+          "package_id",
+          "repository_id",
+          "observed_version",
+          "runtime_reachability",
+          "evidence_path",
+          "cvss_score",
+          "provenance"
+        ],
         "required_json_values": {
           "findings[].cve_id": "CVE-2026-9301",
           "findings[].advisory_id": "GO-2026-9301",
@@ -9430,8 +10801,22 @@
       "GET /api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2026-9401&profile=comprehensive": {
         "description": "#10030 recorded scanner proof: the orders-legacy legacy/go.mod pins legacy-lib v0.1.0 inside the affected range of GO-2026-9401, but the govulncheck scan never finished for that scope (toolchain_unsupported: the legacy root requires go 1.99, above the pinned toolchain). The joined warning rewrites the untrustworthy module_only verdict to analysis_failed (#10043), so the persisted finding must surface runtime_reachability=analysis_failed with reachability.state=missing_evidence and the scoped toolchain warning in reachability.missing_evidence, minimum_results:1, maximum_results:1. The CVE-2026-9229/9301 sibling shapes pin the finished-scan verdicts; together the three prove a failed scan reads as missing evidence, never as a clean verdict.",
         "truth_class": "deterministic",
-        "required_response_fields": ["findings", "count"],
-        "result_item_required_fields": ["cve_id", "advisory_id", "package_id", "repository_id", "observed_version", "runtime_reachability", "reachability", "evidence_path", "cvss_score", "provenance"],
+        "required_response_fields": [
+          "findings",
+          "count"
+        ],
+        "result_item_required_fields": [
+          "cve_id",
+          "advisory_id",
+          "package_id",
+          "repository_id",
+          "observed_version",
+          "runtime_reachability",
+          "reachability",
+          "evidence_path",
+          "cvss_score",
+          "provenance"
+        ],
         "required_json_values": {
           "findings[].cve_id": "CVE-2026-9401",
           "findings[].advisory_id": "GO-2026-9401",
@@ -9469,7 +10854,7 @@
         "results_field": "findings"
       },
       "GET /api/v0/supply-chain/impact/findings?limit=50&cve_id=CVE-2026-00000&profile=comprehensive&assert=readiness-ready": {
-        "description": "#9323 readiness-ready floor: the same CVE-2026-00000 comprehensive query as the #5469 config_only shape, extended with the readiness envelope pin. The gate fixture registers the collector-vulnintel-scd instance with an NVD target selecting this CVE, so the answer is produced with vulnerability-intelligence targets configured — and the findings page still classifies ready_with_findings. If the readiness envelope drops from the findings response or the state misclassifies, the readiness_state pin fails this assertion.",
+        "description": "#9323 readiness-ready floor: the same CVE-2026-00000 comprehensive query as the #5469 config_only shape, extended with the readiness envelope pin. The gate fixture registers the collector-vulnintel-scd instance with an NVD target selecting this CVE, so the answer is produced with vulnerability-intelligence targets configured \u2014 and the findings page still classifies ready_with_findings. If the readiness envelope drops from the findings response or the state misclassifies, the readiness_state pin fails this assertion.",
         "truth_class": "deterministic",
         "required_response_fields": [
           "findings",
@@ -9485,7 +10870,7 @@
         }
       },
       "GET /api/v0/supply-chain/impact/findings?limit=50&cve_id=CVE-2026-09227&assert=readiness-zero-findings": {
-        "description": "#9323 readiness zero-finding floor: CVE-2026-09227 is the cassette's NVD zero-result scope (#9227) — no advisory fact names an owned package, so the findings page is empty — and the gate fixture registers the collector-vulnintel-nvd-zero instance with a fresh, succeeded zero-result source state plus the committed zero-result snapshot. That combination certifies absence (sourceStatesHaveCoveredSuccess), so the answer classifies ready_zero_findings rather than not_configured. A missing instance row, a missing state row, or a descriptor mismatch each flip the state to target_incomplete and fail this assertion.",
+        "description": "#9323 readiness zero-finding floor: CVE-2026-09227 is the cassette's NVD zero-result scope (#9227) \u2014 no advisory fact names an owned package, so the findings page is empty \u2014 and the gate fixture registers the collector-vulnintel-nvd-zero instance with a fresh, succeeded zero-result source state plus the committed zero-result snapshot. That combination certifies absence (sourceStatesHaveCoveredSuccess), so the answer classifies ready_zero_findings rather than not_configured. A missing instance row, a missing state row, or a descriptor mismatch each flip the state to target_incomplete and fail this assertion.",
         "truth_class": "deterministic",
         "required_response_fields": [
           "findings",
@@ -9919,11 +11304,37 @@
       },
       "GET /api/v0/ci-cd/run-correlations?environment=prod&limit=10&outcome=exact&provider=github_actions&repository_id=repository:r_69256c06&run_id=5150": {
         "description": "Exact build-artifact and deploy-time environment truth for GitHub Actions run 5150 in the supply-chain-demo corpus (#5425, #5822, #5770). The cassette now places two ci.run facts plus run 5150's deployment events in generation 1 and only run 5150's ci.artifact in generation 2. The later artifact digest equals the OCI manifest digest, so this minimum_results:1 object match fails if the artifact-only intent, retained run/deployment lookup, source-snapshot rebuild, or active-generation publication regresses. The separate run-5151 assertion proves the same rebuild keeps the unaffected sibling visible even when generation 1 correlation work was superseded before publication. The cassette's independent same-generation GitLab container_image_identity row carries repository:r_69256c06 in build_provenance_repository_ids, so cicdImageMatchesForRepository narrows the shared digest set to one build-owned identity and classifyCICDRunEvidence must publish outcome=exact with canonical_writes=1. This was not deterministic under #5822's original unordered replay: the CI/CD consumer could finish derived before the cross-scope identity row became active. The durable producer-completion chain now commits an identity completion event atomically with its reducer ACK, reopens or dirties the current CI/CD consumer, and drains every completion event before query truth, so this exact row is the regression floor for that ordering contract. Provider and run filters isolate the authored run, and required_json_object_matches binds every expected value to that same returned object; independent path checks could otherwise pass from different rows while run 5150 remained derived. The row also carries two ci.deployment_event status transitions whose sha equals the run commit, resolving environment=prod with environment_evidence=deploy_event after the history read reloads them by commit. The cassette uses the provider token production and the reducer canonicalizes it to prod; pinning the canonical value prevents a raw-provider regression. Container_image_identity remains the digest-backed identity writer, while #5830 adds a distinct workflow-image-owned BUILT_FROM assertion under evidence_source=reducer/ci-cd-run-correlation/workflow-image; this assertion proves the Postgres CI/CD outcome contract directly.",
-        "required_response_fields": ["correlations", "count", "limit", "truncated"],
+        "required_response_fields": [
+          "correlations",
+          "count",
+          "limit",
+          "truncated"
+        ],
         "minimum_results": 1,
         "results_field": "correlations",
-        "result_item_required_fields": ["artifact_digest", "canonical_writes", "environment", "environment_evidence", "outcome", "provider", "repository_id"],
-        "required_json_object_matches": {"correlations[]": [{"artifact_digest": "sha256:abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890", "canonical_writes": 1, "environment": "prod", "environment_evidence": "deploy_event", "outcome": "exact", "provider": "github_actions", "repository_id": "repository:r_69256c06", "run_id": "5150"}]},
+        "result_item_required_fields": [
+          "artifact_digest",
+          "canonical_writes",
+          "environment",
+          "environment_evidence",
+          "outcome",
+          "provider",
+          "repository_id"
+        ],
+        "required_json_object_matches": {
+          "correlations[]": [
+            {
+              "artifact_digest": "sha256:abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890",
+              "canonical_writes": 1,
+              "environment": "prod",
+              "environment_evidence": "deploy_event",
+              "outcome": "exact",
+              "provider": "github_actions",
+              "repository_id": "repository:r_69256c06",
+              "run_id": "5150"
+            }
+          ]
+        },
         "required_absent_when_present": [
           {
             "description": "A bounded repository file page cannot prove absent CI/CD workflows (#7250)",
@@ -9941,12 +11352,35 @@
       },
       "GET /api/v0/ci-cd/run-correlations?limit=10&outcome=derived&provider=github_actions&repository_id=repository:r_69256c06&run_id=5151": {
         "description": "Unchanged GitHub Actions run 5151 remains visible in the active generation after generation 2 patches only sibling run 5150 (#5770). Generation 1 intentionally contains both runs, while generation 2 contains no 5151 fact and the replay queue may supersede generation 1 correlation work before it publishes a derived snapshot. This exact object match therefore fails if the artifact-only handler copies an absent predecessor result or rebuilds only the patched run. The run has no artifact or deployment evidence, so derived with zero canonical writes is the truthful expected outcome.",
-        "required_response_fields": ["correlations", "count", "limit", "truncated"],
+        "required_response_fields": [
+          "correlations",
+          "count",
+          "limit",
+          "truncated"
+        ],
         "minimum_results": 1,
         "maximum_results": 1,
         "results_field": "correlations",
-        "result_item_required_fields": ["canonical_writes", "commit_sha", "outcome", "provider", "repository_id", "run_id"],
-        "required_json_object_matches": {"correlations[]": [{"canonical_writes": 0, "commit_sha": "1a2b3c4d5e6f7081928374655647382910abcdef", "outcome": "derived", "provider": "github_actions", "repository_id": "repository:r_69256c06", "run_id": "5151"}]},
+        "result_item_required_fields": [
+          "canonical_writes",
+          "commit_sha",
+          "outcome",
+          "provider",
+          "repository_id",
+          "run_id"
+        ],
+        "required_json_object_matches": {
+          "correlations[]": [
+            {
+              "canonical_writes": 0,
+              "commit_sha": "1a2b3c4d5e6f7081928374655647382910abcdef",
+              "outcome": "derived",
+              "provider": "github_actions",
+              "repository_id": "repository:r_69256c06",
+              "run_id": "5151"
+            }
+          ]
+        },
         "required_absent_when_present": [
           {
             "description": "A bounded repository file page cannot prove absent CI/CD workflows (#7250)",
@@ -9964,12 +11398,39 @@
       },
       "GET /api/v0/ci-cd/run-correlations?image_ref=ghcr.io/acme/container-ci-lineage:1.0.0&limit=10&outcome=exact&provider=github_actions&repository_id=repository:r_19519f37&run_id=9100": {
         "description": "Commit-scoped cross-scope workflow-image proof for #5703 and #5830. The Git collector reads tests/fixtures/ecosystems/container-ci-lineage/.github/workflows/build-image.yml and emits ci.workflow_image_evidence for ghcr.io/acme/container-ci-lineage:1.0.0 in the repository scope. The gate stages that fixture as a deterministic Git checkout whose HEAD equals GitHub Actions run 9100's commit_sha; the run lives in a separate ci_cd_run cassette scope, while the OCI registry cassette maps the tag to the run's artifact digest. The object match pins correlation_kind=workflow_image, outcome=exact, canonical_writes=1, the tag-form image_ref, and the resolved artifact digest on the same run 9100 row. Removing the workflow file, its Git revision, the matching identity, or the cross-scope load leaves this bounded query empty. Reverting to the repository-wide fallback changes the outcome to derived and also empties it. The exact one-row bound catches duplicate current correlations.",
-        "required_response_fields": ["correlations", "count", "limit", "truncated"],
+        "required_response_fields": [
+          "correlations",
+          "count",
+          "limit",
+          "truncated"
+        ],
         "minimum_results": 1,
         "maximum_results": 1,
         "results_field": "correlations",
-        "result_item_required_fields": ["artifact_digest", "canonical_writes", "correlation_kind", "image_ref", "outcome", "provider", "repository_id", "run_id"],
-        "required_json_object_matches": {"correlations[]": [{"artifact_digest": "sha256:c10000000000000000000000000000000000000000000000000000000010c1c1", "canonical_writes": 1, "correlation_kind": "workflow_image", "image_ref": "ghcr.io/acme/container-ci-lineage:1.0.0", "outcome": "exact", "provider": "github_actions", "repository_id": "repository:r_19519f37", "run_id": "9100"}]},
+        "result_item_required_fields": [
+          "artifact_digest",
+          "canonical_writes",
+          "correlation_kind",
+          "image_ref",
+          "outcome",
+          "provider",
+          "repository_id",
+          "run_id"
+        ],
+        "required_json_object_matches": {
+          "correlations[]": [
+            {
+              "artifact_digest": "sha256:c10000000000000000000000000000000000000000000000000000000010c1c1",
+              "canonical_writes": 1,
+              "correlation_kind": "workflow_image",
+              "image_ref": "ghcr.io/acme/container-ci-lineage:1.0.0",
+              "outcome": "exact",
+              "provider": "github_actions",
+              "repository_id": "repository:r_19519f37",
+              "run_id": "9100"
+            }
+          ]
+        },
         "required_absent_when_present": [
           {
             "description": "A bounded repository file page cannot prove absent CI/CD workflows (#7250)",
@@ -9987,12 +11448,41 @@
       },
       "GET /api/v0/ci-cd/run-correlations?image_ref=ghcr.io/acme/container-ci-lineage:1.0.0&limit=10&outcome=derived&provider=github_actions&repository_id=repository:r_f252e384&run_id=9200": {
         "description": "Input-only workflow-image proof for #5830. The github_actions_workflows fixture passes ghcr.io/acme/container-ci-lineage:1.0.0 through jobs.scan.with.image to a reusable workflow. The gate stages this fixture at the same deterministic commit as GitHub Actions run 9200, and the existing OCI observation resolves the tag to exactly one container image identity. The correlation must remain derived because the calling workflow consumes the image rather than producing it. Pinning the input-only reason distinguishes this classifier branch from the repository-wide fallback, which is also derived but not commit-scoped. The one-row bound and same-object match fail if the fixture fact disappears, the commit join fails, the identity no longer resolves, or the reducer promotes consumed evidence to exact.",
-        "required_response_fields": ["correlations", "count", "limit", "truncated"],
+        "required_response_fields": [
+          "correlations",
+          "count",
+          "limit",
+          "truncated"
+        ],
         "minimum_results": 1,
         "maximum_results": 1,
         "results_field": "correlations",
-        "result_item_required_fields": ["artifact_digest", "canonical_writes", "correlation_kind", "image_ref", "outcome", "provider", "reason", "repository_id", "run_id"],
-        "required_json_object_matches": {"correlations[]": [{"artifact_digest": "sha256:c10000000000000000000000000000000000000000000000000000000010c1c1", "canonical_writes": 1, "correlation_kind": "workflow_image", "image_ref": "ghcr.io/acme/container-ci-lineage:1.0.0", "outcome": "derived", "provider": "github_actions", "reason": "workflow image ref is a reusable-workflow input (consumed by, not produced by, this workflow); one container image identity row matched", "repository_id": "repository:r_f252e384", "run_id": "9200"}]},
+        "result_item_required_fields": [
+          "artifact_digest",
+          "canonical_writes",
+          "correlation_kind",
+          "image_ref",
+          "outcome",
+          "provider",
+          "reason",
+          "repository_id",
+          "run_id"
+        ],
+        "required_json_object_matches": {
+          "correlations[]": [
+            {
+              "artifact_digest": "sha256:c10000000000000000000000000000000000000000000000000000000010c1c1",
+              "canonical_writes": 1,
+              "correlation_kind": "workflow_image",
+              "image_ref": "ghcr.io/acme/container-ci-lineage:1.0.0",
+              "outcome": "derived",
+              "provider": "github_actions",
+              "reason": "workflow image ref is a reusable-workflow input (consumed by, not produced by, this workflow); one container image identity row matched",
+              "repository_id": "repository:r_f252e384",
+              "run_id": "9200"
+            }
+          ]
+        },
         "required_absent_when_present": [
           {
             "description": "A bounded repository file page cannot prove absent CI/CD workflows (#7250)",
@@ -10010,20 +11500,42 @@
       },
       "GET /api/v0/supply-chain/container-images/identities?digest=sha256:00000000000000000000000000000000000000000000000000000000000000ff&limit=10": {
         "description": "#5704 end-to-end evidence merge proof. The ECS task emits an aws_image_reference for digest sha256:...00aa, the ECR cassette supplies its OCI manifest, and GitHub Actions run 9101 independently publishes a ci.artifact for the same digest from repository:r_19519f37. Digest-v3 must retain both supports but return exactly one canonical identity. The object match binds the explicit runtime-observed strength, CI revision, source repository, and the exact sorted union of AWS, OCI, CI-run, and CI-artifact fact IDs to that same identity. Dropping either support, selecting strength by incidental row order, or returning duplicate logical identities fails this shape.",
-        "required_response_fields": ["collector_readiness", "count", "identities", "limit", "truncated"],
+        "required_response_fields": [
+          "collector_readiness",
+          "count",
+          "identities",
+          "limit",
+          "truncated"
+        ],
         "minimum_results": 1,
         "maximum_results": 1,
         "results_field": "identities",
-        "result_item_required_fields": ["digest", "evidence_fact_ids", "identity_strength", "source_repository_ids", "source_revision", "source_revision_provenance"],
+        "result_item_required_fields": [
+          "digest",
+          "evidence_fact_ids",
+          "identity_strength",
+          "source_repository_ids",
+          "source_revision",
+          "source_revision_provenance"
+        ],
         "required_json_object_matches": {
-          "identities[]": [{
-            "digest": "sha256:00000000000000000000000000000000000000000000000000000000000000ff",
-            "evidence_fact_ids": ["2b207a0d89b9f25f5a3cc056092b5b54b898446d84f8eab395a0ba31d7034e4b", "91516d563e2dd52dbcf527740c02b2130e61a6b4b77ad4be218417ac0057b51f", "b0803c884786f7b08f472376bb5a6139bfdb5770e398823ca47bb3e615cfc01b", "d086f4dbe49ed067afe50377a6377043a0b6d4a3806d81f64d193855dd50503f"],
-            "identity_strength": "explicit_digest",
-            "source_repository_ids": ["repository:r_19519f37"],
-            "source_revision": "3b4c5d6e7f80912a3b4c5d6e7f80912a3b4c5d6e",
-            "source_revision_provenance": "ci_run_commit"
-          }]
+          "identities[]": [
+            {
+              "digest": "sha256:00000000000000000000000000000000000000000000000000000000000000ff",
+              "evidence_fact_ids": [
+                "2b207a0d89b9f25f5a3cc056092b5b54b898446d84f8eab395a0ba31d7034e4b",
+                "91516d563e2dd52dbcf527740c02b2130e61a6b4b77ad4be218417ac0057b51f",
+                "b0803c884786f7b08f472376bb5a6139bfdb5770e398823ca47bb3e615cfc01b",
+                "d086f4dbe49ed067afe50377a6377043a0b6d4a3806d81f64d193855dd50503f"
+              ],
+              "identity_strength": "explicit_digest",
+              "source_repository_ids": [
+                "repository:r_19519f37"
+              ],
+              "source_revision": "3b4c5d6e7f80912a3b4c5d6e7f80912a3b4c5d6e",
+              "source_revision_provenance": "ci_run_commit"
+            }
+          ]
         }
       },
       "GET /api/v0/semantic/code-hints?provider_profile_id=semantic-code-default&limit=25": {
@@ -10086,8 +11598,15 @@
       "GET /api/v0/metrics/timeseries?metric=queue_depth&window=1h&step=5m": {
         "description": "Credential-free Prometheus-compatible range-source proof with a bounded queue-depth series. Zero floor: object-shaped response with no results_field; the required JSON values and paths carry the assertion, not a result count.",
         "envelope": true,
-        "required_response_fields": ["data", "truth", "error"],
-        "required_json_paths": ["data.points[].t", "data.points[].v"],
+        "required_response_fields": [
+          "data",
+          "truth",
+          "error"
+        ],
+        "required_json_paths": [
+          "data.points[].t",
+          "data.points[].v"
+        ],
         "required_json_values": {
           "data.metric": "queue_depth",
           "data.unit": "items",
@@ -10099,7 +11618,14 @@
           "truth.freshness.state": "fresh"
         },
         "required_json_object_matches": {
-          "data.points[]": [{"v": 2}, {"v": 0}]
+          "data.points[]": [
+            {
+              "v": 2
+            },
+            {
+              "v": 0
+            }
+          ]
         }
       },
       "POST /api/v0/code/dead-code": {
@@ -10381,7 +11907,7 @@
         }
       },
       "POST /api/v0/code/divergence/findings": {
-        "description": "Drifted-family divergence findings read proof (#6837): kind=drifted against orders-api exercises the reducer-derived drifted read surface (active-generation reducer_code_drifted_finding facts through the typed decode seam) through the same mounted route the equality families serve. Zero floor: object-shaped response with no results_field; the required JSON values carry the assertion, not a result count — the corpus is not required to contain an admitted drifted pair.",
+        "description": "Drifted-family divergence findings read proof (#6837): kind=drifted against orders-api exercises the reducer-derived drifted read surface (active-generation reducer_code_drifted_finding facts through the typed decode seam) through the same mounted route the equality families serve. Zero floor: object-shaped response with no results_field; the required JSON values carry the assertion, not a result count \u2014 the corpus is not required to contain an admitted drifted pair.",
         "envelope": true,
         "request_body": {
           "repo_id": "orders-api",

@@ -23,6 +23,7 @@ import (
 	routecontract "github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
 	entityresolutiontools "github.com/eshu-hq/eshu/go/internal/mcp/entity/resolution"
 	iacmanagementtools "github.com/eshu-hq/eshu/go/internal/mcp/iac/management"
+	observabilityassettools "github.com/eshu-hq/eshu/go/internal/mcp/observability/assets"
 	resultshape "github.com/eshu-hq/eshu/go/internal/mcp/result/shape"
 	securitytools "github.com/eshu-hq/eshu/go/internal/mcp/security"
 )
@@ -385,6 +386,9 @@ func selectRoute(toolName string, args map[string]any) (*routecontract.Request, 
 		if r, ok := adaptChildRoute(securitytools.Route(toolName, routecontract.Arguments(args))); ok {
 			return r, nil
 		}
+		if r, ok := observabilityAndIncidentFleetRoute(toolName, args); ok {
+			return r, nil
+		}
 		// Impact-analysis request selection lives in internal/mcp/impact and
 		// reaches dispatch through the impactRoute adapter in
 		// dispatch_impact.go, consulted here in the default case — the same
@@ -396,14 +400,16 @@ func selectRoute(toolName string, args map[string]any) (*routecontract.Request, 
 	}
 }
 
-// deadCodeRoute adapts the child package's dead-code request selection into
-// the root dispatcher's transport route. The family's three arms lived in
-// this file's own switch before the extraction; the delegation now sits with
-// the other route delegations ahead of the switch, which changes nothing a
-// caller can observe because every arm in the chain claims tool names
-// exactly and no other arm claims these three. The adapter lives here rather
-// than in a new dispatch_dead_code.go so the root non-test file set stays at
-// its dirgate pin.
+// observabilityAndIncidentFleetRoute delegates fleet observability asset tools
+// and fleet incident/PagerDuty tools (#12237) without adding another root file.
+func observabilityAndIncidentFleetRoute(toolName string, args map[string]any) (*routecontract.Request, bool) {
+	if r, ok := adaptChildRoute(observabilityassettools.Route(toolName, routecontract.Arguments(args))); ok {
+		return r, true
+	}
+	return incidentFleetRoute(toolName, args)
+}
+
+// deadCodeRoute adapts internal/mcp/code/dead into the root dispatcher.
 func deadCodeRoute(toolName string, args map[string]any) (*routecontract.Request, bool) {
 	return adaptChildRoute(deadcodetools.Route(toolName, routecontract.Arguments(args)))
 }

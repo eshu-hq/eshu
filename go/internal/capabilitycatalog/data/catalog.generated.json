@@ -5771,8 +5771,11 @@
         "fact_records_collector",
         "fact_records_reducer",
         "content_search",
+        "graph",
         "read_table:webhook_refresh_triggers",
-        "read_table:container_image_identity_supports"
+        "read_table:container_image_identity_supports",
+        "read_table:incidents_current",
+        "read_table:pagerduty_entities_current"
       ],
       "display_name": "Incident Context Read",
       "maturity": "general_availability",
@@ -5821,6 +5824,306 @@
         {
           "kind": "remote_validation",
           "ref": "prod-incident-context"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "service_runtime",
+        "action": "service.runtime.read",
+        "data_classes": [
+          "repository_metadata",
+          "service_runtime"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "developer",
+          "operator",
+          "owner"
+        ],
+        "sensitive_data": false
+      }
+    },
+    {
+      "capability": "incident.list",
+      "answering_stores": [
+        "read_table:incidents_current"
+      ],
+      "display_name": "Incident List",
+      "maturity": "experimental",
+      "derived_maturity": "experimental",
+      "surfaces": [
+        {
+          "tool": "list_incidents",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "grant_bound_fleet_page"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "grant_bound_fleet_page"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "active_monofolder"
+        },
+        "production": {
+          "status": "experimental",
+          "max_truth_level": "exact",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "grant_bound_fleet_page"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/incident"
+        },
+        {
+          "kind": "integration_test",
+          "ref": "local-lightweight-unsupported-incident-list"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "service_runtime",
+        "action": "service.runtime.read",
+        "data_classes": [
+          "repository_metadata",
+          "service_runtime"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "developer",
+          "operator",
+          "owner"
+        ],
+        "sensitive_data": false
+      }
+    },
+    {
+      "capability": "incident.pagerduty.escalation_policies.list",
+      "answering_stores": [
+        "read_table:pagerduty_entities_current"
+      ],
+      "display_name": "Incident Pagerduty Escalation Policies List",
+      "maturity": "experimental",
+      "derived_maturity": "experimental",
+      "surfaces": [
+        {
+          "tool": "list_escalation_policies",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "grant_bound_fleet_page"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "grant_bound_fleet_page"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "active_monofolder"
+        },
+        "production": {
+          "status": "experimental",
+          "max_truth_level": "exact",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "grant_bound_fleet_page"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/incident"
+        },
+        {
+          "kind": "integration_test",
+          "ref": "local-lightweight-unsupported-escalation-policies"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "service_runtime",
+        "action": "service.runtime.read",
+        "data_classes": [
+          "repository_metadata",
+          "service_runtime"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "developer",
+          "operator",
+          "owner"
+        ],
+        "sensitive_data": false
+      }
+    },
+    {
+      "capability": "incident.pagerduty.oncall.read",
+      "answering_stores": [
+        "read_table:pagerduty_entities_current"
+      ],
+      "display_name": "Incident Pagerduty Oncall Read",
+      "maturity": "experimental",
+      "derived_maturity": "experimental",
+      "surfaces": [
+        {
+          "tool": "get_oncall_schedule",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "grant_bound_fleet_page"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "grant_bound_fleet_page"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "active_monofolder"
+        },
+        "production": {
+          "status": "experimental",
+          "max_truth_level": "exact",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "grant_bound_fleet_page"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/incident"
+        },
+        {
+          "kind": "integration_test",
+          "ref": "local-lightweight-unsupported-oncall-schedule"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "service_runtime",
+        "action": "service.runtime.read",
+        "data_classes": [
+          "repository_metadata",
+          "service_runtime"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "developer",
+          "operator",
+          "owner"
+        ],
+        "sensitive_data": false
+      }
+    },
+    {
+      "capability": "incident.pagerduty.services.list",
+      "answering_stores": [
+        "read_table:pagerduty_entities_current"
+      ],
+      "display_name": "Incident Pagerduty Services List",
+      "maturity": "experimental",
+      "derived_maturity": "experimental",
+      "surfaces": [
+        {
+          "tool": "list_pagerduty_services",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "grant_bound_fleet_page"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "grant_bound_fleet_page"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "active_monofolder"
+        },
+        "production": {
+          "status": "experimental",
+          "max_truth_level": "exact",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "grant_bound_fleet_page"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/incident"
+        },
+        {
+          "kind": "integration_test",
+          "ref": "local-lightweight-unsupported-pagerduty-services"
         }
       ],
       "console": false,
@@ -6279,6 +6582,234 @@
         {
           "kind": "remote_validation",
           "ref": "prod-observability-coverage-correlations"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "service_runtime",
+        "action": "service.runtime.read",
+        "data_classes": [
+          "repository_metadata",
+          "service_runtime"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "developer",
+          "operator",
+          "owner"
+        ],
+        "sensitive_data": false
+      }
+    },
+    {
+      "capability": "observability.dashboards.list",
+      "answering_stores": [
+        "read_table:observability_assets_current",
+        "graph"
+      ],
+      "display_name": "Observability Dashboards List",
+      "maturity": "experimental",
+      "derived_maturity": "experimental",
+      "surfaces": [
+        {
+          "tool": "list_observability_dashboards",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "grant_bound_fleet_page"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "grant_bound_fleet_page"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "active_monofolder"
+        },
+        "production": {
+          "status": "experimental",
+          "max_truth_level": "exact",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "grant_bound_fleet_page"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/observability/assets"
+        },
+        {
+          "kind": "integration_test",
+          "ref": "local-lightweight-unsupported-observability-dashboards"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "service_runtime",
+        "action": "service.runtime.read",
+        "data_classes": [
+          "repository_metadata",
+          "service_runtime"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "developer",
+          "operator",
+          "owner"
+        ],
+        "sensitive_data": false
+      }
+    },
+    {
+      "capability": "observability.rules.list",
+      "answering_stores": [
+        "read_table:observability_assets_current",
+        "graph"
+      ],
+      "display_name": "Observability Rules List",
+      "maturity": "experimental",
+      "derived_maturity": "experimental",
+      "surfaces": [
+        {
+          "tool": "list_observability_rules",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "grant_bound_fleet_page"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "grant_bound_fleet_page"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "active_monofolder"
+        },
+        "production": {
+          "status": "experimental",
+          "max_truth_level": "exact",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "grant_bound_fleet_page"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/observability/assets"
+        },
+        {
+          "kind": "integration_test",
+          "ref": "local-lightweight-unsupported-observability-rules"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "service_runtime",
+        "action": "service.runtime.read",
+        "data_classes": [
+          "repository_metadata",
+          "service_runtime"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "developer",
+          "operator",
+          "owner"
+        ],
+        "sensitive_data": false
+      }
+    },
+    {
+      "capability": "observability.signals.list",
+      "answering_stores": [
+        "read_table:observability_assets_current",
+        "graph"
+      ],
+      "display_name": "Observability Signals List",
+      "maturity": "experimental",
+      "derived_maturity": "experimental",
+      "surfaces": [
+        {
+          "tool": "list_observability_signals",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "grant_bound_fleet_page"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "grant_bound_fleet_page"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "active_monofolder"
+        },
+        "production": {
+          "status": "experimental",
+          "max_truth_level": "exact",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "grant_bound_fleet_page"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/observability/assets"
+        },
+        {
+          "kind": "integration_test",
+          "ref": "local-lightweight-unsupported-observability-signals"
         }
       ],
       "console": false,

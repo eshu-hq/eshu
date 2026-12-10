@@ -5,6 +5,7 @@ package contract
 
 import (
 	"github.com/eshu-hq/eshu/go/internal/query/codequery"
+	"github.com/eshu-hq/eshu/go/internal/query/incident"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 )
 
@@ -96,4 +97,9 @@ func init() {
 	// declaration of this capability, so the matrix cannot drift from the
 	// handler's own gate.
 	register(manifest.Capability, manifest.Support())
+	// Fleet incident and PagerDuty read-model endpoints (#12237).
+	register(incident.CapabilityListIncidents, incident.FleetCapabilitySupport())
+	register(incident.CapabilityListPagerDutyServices, incident.FleetCapabilitySupport())
+	register(incident.CapabilityListEscalationPolicies, incident.FleetCapabilitySupport())
+	register(incident.CapabilityGetOnCallSchedule, incident.FleetCapabilitySupport())
 }

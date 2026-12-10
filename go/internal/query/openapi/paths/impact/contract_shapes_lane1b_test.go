@@ -251,7 +251,7 @@ func TestContractShapesLane1ImpactB(t *testing.T) {
 			"build_repo", "consuming_workloads",
 			"recommended_next_calls", "missing_evidence", "limitations",
 			"coverage", "limit", "max_depth", "truncated", "source_backend",
-			"live_kubernetes")
+			"live_kubernetes", "observability", "incidents")
 		scopeProps := propsOf(t, child(t, props, "scope", "resource"), "resource.scope")
 		requireExactKeys(t, scopeProps, "resource.scope",
 			"query", "resource_id", "resource_type", "environment")
@@ -278,7 +278,7 @@ func TestContractShapesLane1ImpactB(t *testing.T) {
 		requireDescribed(t, props, "trace-code",
 			"start", "paths", "count", "limit", "truncated", "environment",
 			"dns_metadata", "dns_targets", "provisioning_repo",
-			"build_repo", "consuming_workloads", "live_kubernetes")
+			"build_repo", "consuming_workloads", "live_kubernetes", "observability", "incidents")
 		for _, route := range []string{"resource", "trace-code"} {
 			routeProps := props
 			if route == "resource" {
@@ -287,6 +287,14 @@ func TestContractShapesLane1ImpactB(t *testing.T) {
 			liveProps := propsOf(t, child(t, routeProps, "live_kubernetes", route), route+".live_kubernetes")
 			requireExactKeys(t, liveProps, route+".live_kubernetes",
 				"status", "source", "objects", "count", "limit", "truncated", "binding_truncated")
+			obsProps := propsOf(t, child(t, routeProps, "observability", route), route+".observability")
+			requireExactKeys(t, obsProps, route+".observability",
+				"status", "source", "dashboards", "alert_rules", "firing_alert_count",
+				"observed_calls", "count", "limit", "truncated", "binding_truncated")
+			incProps := propsOf(t, child(t, routeProps, "incidents", route), route+".incidents")
+			requireExactKeys(t, incProps, route+".incidents",
+				"status", "source", "services", "escalation_policies", "current_on_calls",
+				"recent_incidents", "count", "limit", "truncated", "binding_truncated")
 		}
 		paths := child(t, props, "paths", "trace-code")
 		pathProps := propsOf(t, itemsOf(t, paths, "trace-code paths"), "trace-code paths[]")

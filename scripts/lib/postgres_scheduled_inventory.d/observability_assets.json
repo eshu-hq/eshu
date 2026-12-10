@@ -1,4 +1,11 @@
 {
+  "go/internal/storage/postgres/observabilityassets/read_plans_live_test.go": {
+    "group": "observability_assets",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets",
+    "tests": [
+      "TestObservabilityAssetsReadQueryPlansLive"
+    ]
+  },
   "go/internal/storage/postgres/observabilityassets/store_live_test.go": {
     "group": "observability_assets",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets",

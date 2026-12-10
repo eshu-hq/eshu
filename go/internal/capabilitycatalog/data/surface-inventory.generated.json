@@ -343,6 +343,26 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/incidents",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "GET /api/v0/incidents/escalation-policies",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "GET /api/v0/incidents/oncall",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "GET /api/v0/incidents/services",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/incidents/{incident_id}/context",
       "readiness": "implemented"
     },
@@ -424,6 +444,21 @@
     {
       "category": "api_route",
       "name": "GET /api/v0/observability/coverage/correlations",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "GET /api/v0/observability/dashboards",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "GET /api/v0/observability/rules",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "GET /api/v0/observability/signals",
       "readiness": "implemented"
     },
     {
@@ -3365,6 +3400,11 @@
     },
     {
       "category": "mcp_tool",
+      "name": "get_oncall_schedule",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
       "name": "get_operator_control_plane",
       "readiness": "implemented"
     },
@@ -3645,12 +3685,22 @@
     },
     {
       "category": "mcp_tool",
+      "name": "list_escalation_policies",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
       "name": "list_fact_schema_versions",
       "readiness": "implemented"
     },
     {
       "category": "mcp_tool",
       "name": "list_iac_resources",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "list_incidents",
       "readiness": "implemented"
     },
     {
@@ -3685,6 +3735,21 @@
     },
     {
       "category": "mcp_tool",
+      "name": "list_observability_dashboards",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "list_observability_rules",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "list_observability_signals",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
       "name": "list_package_registry_correlations",
       "readiness": "implemented"
     },
@@ -3701,6 +3766,11 @@
     {
       "category": "mcp_tool",
       "name": "list_package_registry_versions",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "list_pagerduty_services",
       "readiness": "implemented"
     },
     {

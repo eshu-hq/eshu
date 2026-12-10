@@ -253,6 +253,40 @@ const IncidentContext = `
                         "partial_reasons": {"type": "array", "items": {"type": "string"}, "description": "Partial-answer reasons, empty when the packet is complete. Owner: query/querycontract/answer BuildAnswerMetadata."},
                         "recommended_next_calls": {"type": "array", "items": {"type": "object", "additionalProperties": true, "description": "Open next-call attribute map (rows carry tool, route, and reason; see answerMetadataNextCalls). Owner: query/querycontract/answer BuildAnswerMetadata over []map[string]any."}, "description": "Recommended follow-up calls, empty on this route. Owner: query/querycontract/answer BuildAnswerMetadata."}
                       }
+                    },
+                    "observability": {
+                      "type": "object",
+                      "description": "Optional bounded observability context bound to the incident's PagerDuty service or triggering rule (assets.ObservabilityEnricher over observability_assets_current and #12236 topology edges), filtered by the caller's grant. Present when bound or the read failed; a failed read keeps the packet.",
+                      "properties": {
+                        "status": {"type": "string", "enum": ["attached", "no_binding", "not_granted", "unavailable", "read_failed"], "description": "Enrichment status emitted as assets.EnrichmentSectionStatus."},
+                        "source": {"type": "string", "description": "Read model the assets come from, observability_assets_current."},
+                        "dashboards": {"type": "array", "description": "Bound dashboards, at most limit.", "items": {"type": "object", "description": "One observability dashboard row (assets.AssetRow).", "additionalProperties": true}},
+                        "alert_rules": {"type": "array", "description": "Bound alert rules and active alerts, at most limit.", "items": {"type": "object", "description": "One observability rule or active alert row (assets.AssetRow).", "additionalProperties": true}},
+                        "firing_alert_count": {"type": "integer", "description": "Count of active firing alerts across the returned rules."},
+                        "observed_calls": {"type": "array", "description": "Bounded OBSERVED_CALLS edges linked to the incident's PagerDuty service.", "items": {"type": "object", "description": "One runtime service call edge (assets.ObservedCall).", "additionalProperties": true}},
+                        "count": {"type": "integer", "description": "Total attached items."},
+                        "limit": {"type": "integer", "description": "Asset bound for the section."},
+                        "truncated": {"type": "boolean", "description": "True when more bound, granted items exist than limit."},
+                        "binding_truncated": {"type": "boolean", "description": "True when the graph binding hit its asset bound."}
+                      },
+                      "required": ["status", "source", "dashboards", "alert_rules", "firing_alert_count", "observed_calls", "count", "limit", "truncated", "binding_truncated"]
+                    },
+                    "pagerduty_context": {
+                      "type": "object",
+                      "description": "Optional bounded PagerDuty service, escalation policy, sanitized on-call schedule, and recent incident context bound to the incident's service_id or escalation_policy_id (incident.FleetEnricher over pagerduty_entities_current and incidents_current), filtered by the caller's grant. On-call responders expose display names and user IDs only.",
+                      "properties": {
+                        "status": {"type": "string", "enum": ["attached", "no_binding", "not_granted", "unavailable", "read_failed"], "description": "Enrichment status emitted as incident.FleetEnrichmentStatus."},
+                        "source": {"type": "string", "description": "Read models the items come from, pagerduty_entities_current,incidents_current."},
+                        "services": {"type": "array", "description": "Bound PagerDuty services.", "items": {"type": "object", "description": "One projected PagerDuty service row (incident.FleetPagerDutyServiceRow).", "additionalProperties": true}},
+                        "escalation_policies": {"type": "array", "description": "Bound PagerDuty escalation policies.", "items": {"type": "object", "description": "One projected escalation policy row (incident.FleetEscalationPolicyRow).", "additionalProperties": true}},
+                        "current_on_calls": {"type": "array", "description": "Bound sanitized on-call schedules (display names and user IDs only).", "items": {"type": "object", "description": "One sanitized on-call schedule row (incident.FleetOnCallScheduleRow).", "additionalProperties": true}},
+                        "recent_incidents": {"type": "array", "description": "Recent incidents affecting the bound services or escalation policies.", "items": {"type": "object", "description": "One current-state incident row (incident.FleetIncidentRow).", "additionalProperties": true}},
+                        "count": {"type": "integer", "description": "Total attached items."},
+                        "limit": {"type": "integer", "description": "Per-list item bound for the section."},
+                        "truncated": {"type": "boolean", "description": "True when any bound list exceeded limit."},
+                        "binding_truncated": {"type": "boolean", "description": "True when the graph binding hit its entity bound."}
+                      },
+                      "required": ["status", "source", "services", "escalation_policies", "current_on_calls", "recent_incidents", "count", "limit", "truncated", "binding_truncated"]
                     }
                   },
                   "required": ["query", "incident", "timeline", "related_changes", "evidence_path", "missing_evidence", "ambiguous_evidence", "truncated", "answer_metadata"]

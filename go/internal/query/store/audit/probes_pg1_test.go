@@ -14,6 +14,7 @@ func pgProbes1() []probe {
 	out = append(out, iacProbes()...)
 	out = append(out, kubernetesObservabilityProbes()...)
 	out = append(out, kubernetesLiveProbes()...)
+	out = append(out, observabilityAssetsAndIncidentFleetProbes()...)
 	out = append(out, secretsProbes()...)
 	out = append(out, sbomProbes()...)
 	out = append(out, reachabilityProbes()...)

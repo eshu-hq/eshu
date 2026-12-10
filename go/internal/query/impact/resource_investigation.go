@@ -15,7 +15,9 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/query/impact/reverse"
+	"github.com/eshu-hq/eshu/go/internal/query/incident"
 	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
+	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -154,7 +156,10 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 		}
 		resp := resourceInvestigationResponse(req, resolution, selected, workloads, incomingPaths, outgoingPaths, dnsTruncated)
 		attachInvestigationReverseExtras(resp, dnsMeta, dnsTargets, prov)
-		h.attachLiveKubernetes(r.Context(), resp, selected.Labels, querycontract.FirstNonEmptyString(selected.UID, selected.ID))
+		targetUID := querycontract.FirstNonEmptyString(selected.UID, selected.ID)
+		h.attachLiveKubernetes(r.Context(), resp, selected.Labels, targetUID)
+		h.attachObservability(r.Context(), resp, selected.Labels, targetUID, selected.RepoID)
+		h.attachIncidents(r.Context(), resp, selected.Labels, targetUID, selected.RepoID)
 		querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
 			h.profile(),
 			resourceInvestigationCapability,
@@ -179,7 +184,10 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 	resp := resourceInvestigationResponse(req, resolution, selected, workloads, incomingPaths, outgoingPaths, truncated)
 	prov := reverse.BuildProvenanceFromInvestigation(selected.RepoID, workloads, incomingPaths, outgoingPaths, access)
 	attachInvestigationReverseExtras(resp, nil, nil, prov)
-	h.attachLiveKubernetes(r.Context(), resp, selected.Labels, querycontract.FirstNonEmptyString(selected.UID, selected.ID))
+	targetUID := querycontract.FirstNonEmptyString(selected.UID, selected.ID)
+	h.attachLiveKubernetes(r.Context(), resp, selected.Labels, targetUID)
+	h.attachObservability(r.Context(), resp, selected.Labels, targetUID, selected.RepoID)
+	h.attachIncidents(r.Context(), resp, selected.Labels, targetUID, selected.RepoID)
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		resourceInvestigationCapability,
@@ -336,4 +344,98 @@ func (h *Handler) attachLiveKubernetes(ctx context.Context, resp map[string]any,
 	if section.Count > 0 || section.Status == kubernetes.LiveSectionReadFailed {
 		resp["live_kubernetes"] = section.Map()
 	}
+}
+
+// attachObservability adds bounded observability dashboards, alert rules,
+// firing counts, and OBSERVED_CALLS for the selected investigation candidate.
+// Failures are recorded on the span, logged as structured warnings, and never
+// fail the investigation response.
+func (h *Handler) attachObservability(ctx context.Context, resp map[string]any, labels []string, id, repoID string) {
+	grant := obsassets.GrantFromAccess(querycontract.RepositoryAccessFilterFromContext(ctx))
+	label := pickTargetLabel(labels, observabilityTargetLabels)
+	section, err := h.Observability.ForGraphTarget(ctx, label, id, repoID, grant)
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(
+		attribute.String("eshu.observability.status", string(section.Status)),
+		attribute.Int("eshu.observability.count", section.Count),
+	)
+	if err != nil {
+		span.RecordError(err)
+		if h.Logger != nil {
+			h.Logger.WarnContext(ctx, "resource investigation observability enrichment failed",
+				telemetry.FailureClassAttr("observability_enrichment_read_failed"),
+				"anchor_id", id,
+				"error", err.Error(),
+			)
+		}
+	}
+	if section.Count > 0 || section.Status == obsassets.EnrichmentStatusReadFailed {
+		resp["observability"] = section.Map()
+	}
+}
+
+// attachIncidents adds bounded PagerDuty services, escalation policies,
+// redacted on-call schedules, and recent incidents for the selected
+// investigation candidate. Failures are recorded on the span, logged as
+// structured warnings, and never fail the investigation response.
+func (h *Handler) attachIncidents(ctx context.Context, resp map[string]any, labels []string, id, repoID string) {
+	grant := incident.FleetGrantFromAccess(querycontract.RepositoryAccessFilterFromContext(ctx))
+	label := pickTargetLabel(labels, incidentTargetLabels)
+	section, err := h.IncidentFleet.ForGraphTarget(ctx, label, id, repoID, grant)
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(
+		attribute.String("eshu.incidents.status", string(section.Status)),
+		attribute.Int("eshu.incidents.count", section.Count),
+	)
+	if err != nil {
+		span.RecordError(err)
+		if h.Logger != nil {
+			h.Logger.WarnContext(ctx, "resource investigation incidents enrichment failed",
+				telemetry.FailureClassAttr("incident_fleet_read_failed"),
+				"anchor_id", id,
+				"error", err.Error(),
+			)
+		}
+	}
+	if section.Count > 0 || section.Status == incident.FleetSectionReadFailed {
+		resp["incidents"] = section.Map()
+	}
+}
+
+var (
+	observabilityTargetLabels = map[string]struct{}{
+		"Workload":            {},
+		"KubernetesWorkload":  {},
+		"Repository":          {},
+		"KubernetesNamespace": {},
+		"PagerDutyService":    {},
+		"Incident":            {},
+		"TempoService":        {},
+	}
+	incidentTargetLabels = map[string]struct{}{
+		"Workload":         {},
+		"Repository":       {},
+		"PagerDutyService": {},
+		"Incident":         {},
+		"AlertRule":        {},
+		"EscalationPolicy": {},
+		"OnCallSchedule":   {},
+	}
+)
+
+func pickTargetLabel(labels []string, preferred map[string]struct{}) string {
+	first := ""
+	for _, raw := range labels {
+		label := strings.TrimSpace(raw)
+		if label == "" {
+			continue
+		}
+		if first == "" {
+			first = label
+		}
+		if _, ok := preferred[label]; ok {
+			return label
+		}
+	}
+	return first
 }

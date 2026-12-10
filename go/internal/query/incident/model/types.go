@@ -136,6 +136,8 @@ type IncidentContextResponse struct {
 	AmbiguousEvidence []IncidentContextEvidenceEdge    `json:"ambiguous_evidence"`
 	Truncated         bool                             `json:"truncated"`
 	AnswerMetadata    answer.AnswerMetadata            `json:"answer_metadata"`
+	Observability     map[string]any                   `json:"observability,omitempty"`
+	PagerDutyContext  map[string]any                   `json:"pagerduty_context,omitempty"`
 }
 
 // IncidentContextIncident is the provider-reported incident anchor.

@@ -82,6 +82,31 @@ func incidentOneLinkSteps(tagOnly bool) []incidentReadStep {
 		incidentExactSQLStep("ListKubernetesCorrelationsByImageQuery", incidentsql.ListKubernetesCorrelationsByImageQuery),
 		incidentExactSQLStep("ListPullRequestsByCommitQuery", incidentsql.ListPullRequestsByCommitQuery),
 		incidentExactSQLStep("ListWorkItemRecordsByKeyQuery", incidentsql.ListWorkItemRecordsByKeyQuery),
+		incidentReadStep{
+			name:  "pagerduty_entities_current enrichment lookup",
+			match: func(s audit.Statement) bool { return strings.Contains(s.SQL, "FROM pagerduty_entities_current") },
+		},
+		incidentReadStep{
+			name:  "incidents_current enrichment lookup",
+			match: func(s audit.Statement) bool { return strings.Contains(s.SQL, "FROM incidents_current") },
+		},
+	)
+}
+
+func incidentFoundSteps() []incidentReadStep {
+	steps := make([]incidentReadStep, 0, len(incidentFoundPathReads)+2)
+	for _, q := range incidentFoundPathReads {
+		steps = append(steps, incidentExactSQLStep("incidentFoundPathRead", q))
+	}
+	return append(steps,
+		incidentReadStep{
+			name:  "pagerduty_entities_current enrichment lookup",
+			match: func(s audit.Statement) bool { return strings.Contains(s.SQL, "FROM pagerduty_entities_current") },
+		},
+		incidentReadStep{
+			name:  "incidents_current enrichment lookup",
+			match: func(s audit.Statement) bool { return strings.Contains(s.SQL, "FROM incidents_current") },
+		},
 	)
 }
 
@@ -98,10 +123,11 @@ func TestIncidentProbeReachesEveryRead(t *testing.T) {
 		case "one catalog link, tag-only image, incident found":
 			assertIncidentReadSequence(t, r.probe.variant, r.statements, incidentOneLinkSteps(true))
 		default:
-			want := incidentFoundPathReads[:1]
 			if strings.HasSuffix(r.probe.variant, "incident found") {
-				want = incidentFoundPathReads
+				assertIncidentReadSequence(t, r.probe.variant, r.statements, incidentFoundSteps())
+				continue
 			}
+			want := incidentFoundPathReads[:1]
 			var sent []string
 			for _, statement := range r.statements {
 				sent = append(sent, statement.SQL)

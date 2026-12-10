@@ -242,20 +242,20 @@ func (e ObservabilityEnricher) ForGraphTarget(ctx context.Context, targetLabel, 
 
 // ForIncident returns the bounded observability context for an incident anchored
 // by pagerdutyServiceID (PAGES_SERVICE and supported-workload dashboards/rules)
-// and/or ruleName (TRIGGERED_BY_RULE).
-func (e ObservabilityEnricher) ForIncident(ctx context.Context, pagerdutyServiceID, ruleName string, grant AssetGrant) (EnrichmentSection, error) {
+// and/or incidentID (Incident.uid -> TRIGGERED_BY_RULE).
+func (e ObservabilityEnricher) ForIncident(ctx context.Context, pagerdutyServiceID, incidentID string, grant AssetGrant) (EnrichmentSection, error) {
 	if e.Store == nil || e.Binder == nil {
 		return newEnrichmentSection(EnrichmentStatusUnavailable), nil
 	}
 	pagerdutyServiceID = strings.TrimSpace(pagerdutyServiceID)
-	ruleName = strings.TrimSpace(ruleName)
-	if pagerdutyServiceID == "" && ruleName == "" {
+	incidentID = strings.TrimSpace(incidentID)
+	if pagerdutyServiceID == "" && incidentID == "" {
 		return newEnrichmentSection(EnrichmentStatusNoBinding), nil
 	}
 	if grant.Empty() {
 		return newEnrichmentSection(EnrichmentStatusNotGranted), nil
 	}
-	binding, err := e.Binder.BindIncidentAssets(ctx, pagerdutyServiceID, ruleName, grant, GraphBindingMaxAssets)
+	binding, err := e.Binder.BindIncidentAssets(ctx, pagerdutyServiceID, incidentID, grant, GraphBindingMaxAssets)
 	if err != nil {
 		return newEnrichmentSection(EnrichmentStatusReadFailed), fmt.Errorf("bind observability assets for incident: %w", err)
 	}

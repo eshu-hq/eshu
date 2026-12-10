@@ -11,7 +11,7 @@ import (
 func TestReadOnlyTools(t *testing.T) {
 	tools := ReadOnlyTools()
 
-	expectedCount := 186
+	expectedCount := 193
 	if len(tools) != expectedCount {
 		t.Errorf("Expected %d tools, got %d", expectedCount, len(tools))
 	}
@@ -83,6 +83,13 @@ func TestReadOnlyTools(t *testing.T) {
 		"count_kubernetes_resources",
 		"get_kubernetes_topology",
 		"list_observability_coverage_correlations",
+		"list_observability_dashboards",
+		"list_observability_rules",
+		"list_observability_signals",
+		"list_incidents",
+		"list_pagerduty_services",
+		"list_escalation_policies",
+		"get_oncall_schedule",
 		"list_container_image_identities",
 		"list_container_image_tag_history",
 		"list_advisory_evidence",

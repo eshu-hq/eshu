@@ -99,6 +99,7 @@ reorders; the drift test pins only coverage, not the mapping.
 | ManifestDependencies | 1 | read | Native anytime | FactStore read-only repeatable-read snapshot over the writer handle; the snapshot queryer refuses Exec, so the read issues no durable writes |
 | Metrics | 1 | read | Native anytime | Reader ports only |
 | OIDCLogin | 2 | mutation | Never satellite | Login-state/session stores; via OIDCLoginAdmission |
+| ObservabilityAssets | 3 | read | Native anytime | Reader ports only (`observability_assets_current` + optional graph binder) |
 | ObservabilityCoverage | 1 | read | Native anytime | Reader ports only |
 | PackageRegistry | 7 | read | Native next in order | Count/inventory parity follows base list route |
 | Playbooks | 2 | read | Native anytime | Reader ports only |

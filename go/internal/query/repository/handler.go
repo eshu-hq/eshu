@@ -8,8 +8,10 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/eshu-hq/eshu/go/internal/query/incident"
 	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
+	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/repository"
 	deployedinfra "github.com/eshu-hq/eshu/go/internal/query/repository/deployed/infra"
@@ -63,6 +65,13 @@ type Handler struct {
 	// deploys to the deployed-infrastructure trace. The zero value reports the
 	// section as unavailable.
 	LiveKubernetes kubernetes.LiveEnricher
+	// Observability attaches bounded dashboards, alert rules, firing counts,
+	// and OBSERVED_CALLS to the deployed-infrastructure trace. The zero value
+	// reports status unavailable.
+	Observability obsassets.ObservabilityEnricher
+	// IncidentFleet attaches bounded PagerDuty and incident context to the
+	// deployed-infrastructure trace. The zero value reports status unavailable.
+	IncidentFleet incident.FleetEnricher
 }
 
 // Mount registers all repository routes on the given mux.
@@ -79,7 +88,15 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v0/repositories/{repo_id}/content", h.getRepositoryContent)
 	mux.HandleFunc("GET /api/v0/repositories/{repo_id}/branches", h.getRepositoryBranches)
 	mux.HandleFunc("GET /api/v0/repositories/{repo_id}/freshness", h.getRepositoryFreshness)
-	(&deployedinfra.Handler{Neo4j: h.Neo4j, Content: h.Content, Profile: h.profile(), LiveKubernetes: h.LiveKubernetes}).Mount(mux)
+	(&deployedinfra.Handler{
+		Neo4j:          h.Neo4j,
+		Content:        h.Content,
+		Profile:        h.profile(),
+		Logger:         h.Logger,
+		LiveKubernetes: h.LiveKubernetes,
+		Observability:  h.Observability,
+		IncidentFleet:  h.IncidentFleet,
+	}).Mount(mux)
 }
 
 func (h *Handler) profile() querycontract.QueryProfile {

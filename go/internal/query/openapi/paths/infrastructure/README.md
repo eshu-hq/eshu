@@ -18,6 +18,9 @@ Layout:
   `GET /api/v0/kubernetes/topology/{object_id}`.
 - `observability_coverage.go` — `ObservabilityCoverage`:
   `GET /api/v0/observability/coverage/correlations`.
+- `observability_assets.go` — `ObservabilityAssets`:
+  `GET /api/v0/observability/dashboards`, `GET /api/v0/observability/rules`,
+  and `GET /api/v0/observability/signals`.
 - `secrets_iam.go` — `SecretsIAM`: `/api/v0/secrets-iam/posture-summary`,
   `/api/v0/secrets-iam/identity-trust-chains`,
   `/api/v0/secrets-iam/privilege-posture-observations`,
@@ -32,7 +35,7 @@ None of these fragments import `openapi/schema`.
 `paths/<family>` leaf and the shared `openapi/schema` and `components`
 blocks — into the single JSON document `Spec()` returns. `Routes` and
 `ResourceAggregate` are joined as one group; `Kubernetes`, `KubernetesLive`,
-`SecretsIAM`, and `ObservabilityCoverage` are joined together later, next to the
+`SecretsIAM`, `ObservabilityCoverage`, and `ObservabilityAssets` are joined together later, next to the
 `service` and `supplychain` families. A dropped or misplaced constant here
 silently changes the published wire contract at `/api/v0/openapi.json`,
 and only `scripts/verify-openapi.sh`'s route cross-reference would catch

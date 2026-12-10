@@ -4,14 +4,14 @@
 
 Every non-exempt required surface maps to a committed scenario and the named proof gate that must pass. Exempt rows carry the audited reason that a proof class does not apply. The inventory check itself is credential-free and Docker-free; backend-required scenarios run in their named proof gates. This dashboard is generated from the C-1 coverage manifest and the source-of-truth registries (epic [#4172](https://github.com/eshu-hq/eshu/issues/4172)); it is refreshed by the replay-coverage gate so the gap is reviewable in a PR diff.
 
-**Overall: 507/507 surfaces satisfied (100.00%)** — mode: blocking.
+**Overall: 514/514 surfaces satisfied (100.00%)** — mode: blocking.
 
 ## Coverage by axis
 
 | Axis | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | authorization_catalog | 24 | 24 | 100.00% | 0 | 0 | 0 |
-| Capability claims | 174 | 174 | 100.00% | 0 | 0 | 0 |
+| Capability claims | 181 | 181 | 100.00% | 0 | 0 | 0 |
 | Read surfaces (CLI) | 7 | 7 | 100.00% | 0 | 0 | 0 |
 | Read surfaces (API/MCP) | 30 | 30 | 100.00% | 0 | 0 | 1 |
 | Parsers | 4 | 4 | 100.00% | 0 | 0 | 0 |
@@ -21,13 +21,13 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | Retractable edge types (delta) | 90 | 90 | 100.00% | 0 | 0 | 0 |
 | Retractable node types (delta) | 114 | 114 | 100.00% | 0 | 0 | 1 |
 | Collectors | 16 | 16 | 100.00% | 0 | 0 | 10 |
-| **Total** | **507** | **507** | **100.00%** | **0** | **0** | **13** |
+| **Total** | **514** | **514** | **100.00%** | **0** | **0** | **13** |
 
 ## Coverage by scenario type
 
 | Scenario type | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| baseline | 255 | 255 | 100.00% | 0 | 0 | 3 |
+| baseline | 262 | 262 | 100.00% | 0 | 0 | 3 |
 | cost | 34 | 34 | 100.00% | 0 | 0 | 1 |
 | crash | 2 | 2 | 100.00% | 0 | 0 | 0 |
 | delta_tombstone | 205 | 205 | 100.00% | 0 | 0 | 1 |
@@ -46,7 +46,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 
 None. Every non-exempt required surface has a replay scenario; exemptions carry audited reasons.
 
-## Covered surfaces (507)
+## Covered surfaces (514)
 
 | Surface | Scenario type | Scenario | Proof gate | Artifact / exemption reason |
 | --- | --- | --- | --- | --- |
@@ -139,12 +139,19 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `capability:iac_management.propose_terraform_import_plan` | baseline | capability_claim | capability-inventory | `iac_management.propose_terraform_import_plan` |
 | `capability:iac_quality.dead_iac` | baseline | capability_claim | capability-inventory | `iac_quality.dead_iac` |
 | `capability:incident.context.read` | baseline | capability_claim | capability-inventory | `incident.context.read` |
+| `capability:incident.list` | baseline | go_test | go-test-race | `go/internal/query/incident/fleet_handler_test.go` |
+| `capability:incident.pagerduty.escalation_policies.list` | baseline | go_test | go-test-race | `go/internal/query/incident/fleet_handler_test.go` |
+| `capability:incident.pagerduty.oncall.read` | baseline | go_test | go-test-race | `go/internal/query/incident/fleet_handler_test.go` |
+| `capability:incident.pagerduty.services.list` | baseline | go_test | go-test-race | `go/internal/query/incident/fleet_handler_test.go` |
 | `capability:kubernetes.correlations.list` | baseline | correlation | golden-corpus-gate-neo4j | `rc-4` |
 | `capability:kubernetes.resources.list` | baseline | go_test | go-test-race | `go/internal/query/kubernetes/resources_handler_test.go` |
 | `capability:kubernetes.resources.summary` | baseline | go_test | go-test-race | `go/internal/query/kubernetes/resources_handler_test.go` |
 | `capability:kubernetes.topology.get` | baseline | go_test | go-test-race | `go/internal/query/kubernetes/topology_test.go` |
 | `capability:manifest.dependencies.list` | baseline | go_test | go-test-race | `go/internal/query/manifest/handler_test.go` |
 | `capability:observability.coverage.correlations.list` | baseline | capability_claim | capability-inventory | `observability.coverage.correlations.list` |
+| `capability:observability.dashboards.list` | baseline | go_test | go-test-race | `go/internal/query/observability/assets/handler_test.go` |
+| `capability:observability.rules.list` | baseline | go_test | go-test-race | `go/internal/query/observability/assets/handler_test.go` |
+| `capability:observability.signals.list` | baseline | go_test | go-test-race | `go/internal/query/observability/assets/handler_test.go` |
 | `capability:operations.collector_readiness_status` | baseline | capability_claim | capability-inventory | `operations.collector_readiness_status` |
 | `capability:operations.collector_status` | baseline | capability_claim | capability-inventory | `operations.collector_status` |
 | `capability:operations.evidence_bundle_live` | baseline | capability_claim | capability-inventory | `operations.evidence_bundle_live` |

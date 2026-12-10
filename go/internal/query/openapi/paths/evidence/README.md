@@ -21,6 +21,10 @@ Layout:
 - `incident_context.go` — `IncidentContext`: the doc for
   `GET /api/v0/incidents/{incident_id}/context` (the handler lives in
   `query/incident`).
+- `incident_fleet.go` — `IncidentFleet`: `GET /api/v0/incidents`,
+  `GET /api/v0/incidents/services`,
+  `GET /api/v0/incidents/escalation-policies`, and
+  `GET /api/v0/incidents/oncall` (handled by `query/incident.FleetHandler`).
 - `investigation_workflows.go` — `InvestigationWorkflows`:
   `GET /api/v0/investigation-workflows` and
   `POST /api/v0/investigation-workflows/resolve`.

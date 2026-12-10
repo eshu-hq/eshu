@@ -83,6 +83,10 @@ GET /api/v0/graph/entities
 GET /api/v0/iac/resources
 GET /api/v0/images
 GET /api/v0/images/tag-history
+GET /api/v0/incidents
+GET /api/v0/incidents/escalation-policies
+GET /api/v0/incidents/oncall
+GET /api/v0/incidents/services
 GET /api/v0/incidents/{incident_id}/context
 GET /api/v0/index-status
 GET /api/v0/infra/resources/count
@@ -100,6 +104,9 @@ GET /api/v0/kubernetes/resources/summary
 GET /api/v0/kubernetes/topology/{object_id}
 GET /api/v0/metrics/timeseries
 GET /api/v0/observability/coverage/correlations
+GET /api/v0/observability/dashboards
+GET /api/v0/observability/rules
+GET /api/v0/observability/signals
 GET /api/v0/openapi.json
 GET /api/v0/package-registry/correlations
 GET /api/v0/package-registry/dependencies

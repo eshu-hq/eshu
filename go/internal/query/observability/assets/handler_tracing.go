@@ -9,13 +9,14 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // Span names for the three fleet observability asset list endpoints (#12237).
 const (
-	SpanQueryObservabilityDashboardsList = "query.observability.dashboards.list"
-	SpanQueryObservabilityRulesList      = "query.observability.rules.list"
-	SpanQueryObservabilitySignalsList    = "query.observability.signals.list"
+	SpanQueryObservabilityDashboardsList = telemetry.SpanQueryObservabilityDashboardsList
+	SpanQueryObservabilityRulesList      = telemetry.SpanQueryObservabilityRulesList
+	SpanQueryObservabilitySignalsList    = telemetry.SpanQueryObservabilitySignalsList
 )
 
 // assetsHandlerTracer is this package's tracer and the seam its span tests

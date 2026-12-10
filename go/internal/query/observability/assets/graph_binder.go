@@ -51,7 +51,7 @@ type AssetBinder interface {
 	BindRepoAssets(ctx context.Context, repoID string, grant AssetGrant, kinds []string, limit int) (AssetBinding, error)
 	BindPagerDutyServiceAssets(ctx context.Context, pagerdutyServiceID string, grant AssetGrant, kinds []string, limit int) (AssetBinding, error)
 	BindNamespaceAssets(ctx context.Context, namespaceUID string, grant AssetGrant, kinds []string, limit int) (AssetBinding, error)
-	BindIncidentAssets(ctx context.Context, pagerdutyServiceID, ruleName string, grant AssetGrant, limit int) (AssetBinding, error)
+	BindIncidentAssets(ctx context.Context, pagerdutyServiceID, incidentID string, grant AssetGrant, limit int) (AssetBinding, error)
 	BindIncidentUIDAssets(ctx context.Context, incidentUID string, grant AssetGrant, limit int) (AssetBinding, error)
 	ListWorkloadObservedCalls(ctx context.Context, workloadID string, grant AssetGrant, limit int) (ObservedCallResult, error)
 	ListRepoObservedCalls(ctx context.Context, repoID string, grant AssetGrant, limit int) (ObservedCallResult, error)
@@ -284,11 +284,11 @@ LIMIT $limit`,
 	},
 }
 
-var incidentRuleNameStmts = []bindingStmt{
+var incidentTriggerRuleStmts = []bindingStmt{
 	{
 		assetKind: AssetKindAlertRule,
 		cypher: `MATCH (inc:Incident)-[:TRIGGERED_BY_RULE]->(n:AlertRule)
-WHERE n.name = $rule_name
+WHERE inc.uid IN $incident_uids
   AND ($all_scopes OR coalesce(inc.scope_id, '') IN $grant_ids)
   AND ($all_scopes OR coalesce(n.scope_id, '') IN $grant_ids)
 RETURN DISTINCT n.scope_id AS scope_id, n.source_instance_id AS source_instance_id, n.provider_uid AS provider_uid
@@ -550,6 +550,19 @@ func pagerdutyServiceUIDs(serviceID string) []string {
 	return cleanIDs([]string{pagerdutyServiceNodeUID(serviceID), serviceID})
 }
 
+func pagerdutyIncidentNodeUID(incidentID string) string {
+	sum := sha256.Sum256([]byte("Incident|pagerduty|" + strings.TrimSpace(incidentID)))
+	return hex.EncodeToString(sum[:])
+}
+
+func pagerdutyIncidentUIDs(incidentID string) []string {
+	incidentID = strings.TrimSpace(incidentID)
+	if incidentID == "" {
+		return []string{}
+	}
+	return cleanIDs([]string{pagerdutyIncidentNodeUID(incidentID), incidentID})
+}
+
 // BindWorkloadAssets resolves bounded (scope_id, asset_id) keys attached to
 // workloadID through OBSERVES_WORKLOAD, MONITORS_WORKLOAD, LOGS_FOR, and
 // TRACES_WORKLOAD edges.
@@ -618,8 +631,9 @@ func (g GraphAssetBinder) BindNamespaceAssets(ctx context.Context, namespaceUID 
 
 // BindIncidentAssets resolves bounded (scope_id, asset_id) keys for an
 // incident's PagerDuty service (PAGES_SERVICE and SUPPORTS_WORKLOAD
-// dashboards/rules) and triggering rule name (TRIGGERED_BY_RULE).
-func (g GraphAssetBinder) BindIncidentAssets(ctx context.Context, pagerdutyServiceID, ruleName string, grant AssetGrant, limit int) (AssetBinding, error) {
+// dashboards/rules) and incident node (TRIGGERED_BY_RULE anchored on
+// Incident.uid).
+func (g GraphAssetBinder) BindIncidentAssets(ctx context.Context, pagerdutyServiceID, incidentID string, grant AssetGrant, limit int) (AssetBinding, error) {
 	if g.Graph == nil {
 		return AssetBinding{}, errGraphBinderUnconfigured
 	}
@@ -633,9 +647,9 @@ func (g GraphAssetBinder) BindIncidentAssets(ctx context.Context, pagerdutyServi
 		stmts = append(stmts, pagerDutyServiceBindingStmts...)
 		stmts = append(stmts, pagerDutyIncidentWorkloadStmts...)
 	}
-	if strings.TrimSpace(ruleName) != "" {
-		params["rule_name"] = strings.TrimSpace(ruleName)
-		stmts = append(stmts, incidentRuleNameStmts...)
+	if strings.TrimSpace(incidentID) != "" {
+		params["incident_uids"] = pagerdutyIncidentUIDs(incidentID)
+		stmts = append(stmts, incidentTriggerRuleStmts...)
 	}
 	if len(stmts) == 0 {
 		return AssetBinding{Keys: []AssetKey{}}, nil

@@ -5,8 +5,9 @@
 // evidence-surface reads: the evidence bundle, citation, and
 // admission-decision docs plus the documentation facts/findings docs in
 // routes.go, the documentation findings count/inventory doc
-// (documentation_finding_aggregate.go), the incident-context path doc
-// (incident_context.go), the investigation-workflow and investigation-packet
+// (documentation_finding_aggregate.go), the incident-context and fleet
+// incident/PagerDuty path docs (incident_context.go and incident_fleet.go),
+// the investigation-workflow and investigation-packet
 // docs (investigation_workflows.go and investigations.go), the
 // visualization-packet doc (visualization_packets.go), and the evidence
 // work-item count doc (work_item.go).

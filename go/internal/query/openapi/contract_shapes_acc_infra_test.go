@@ -406,4 +406,24 @@ func TestContractShapesAccInfra(t *testing.T) {
 			requireCode(t, path, "get", "500")
 		}
 	})
+
+	t.Run("observability assets and incident fleet routes registered in root spec", func(t *testing.T) {
+		t.Parallel()
+		for _, path := range []string{
+			"/api/v0/observability/dashboards",
+			"/api/v0/observability/rules",
+			"/api/v0/observability/signals",
+			"/api/v0/incidents",
+			"/api/v0/incidents/services",
+			"/api/v0/incidents/escalation-policies",
+			"/api/v0/incidents/oncall",
+		} {
+			requireCode(t, path, "get", "200")
+			requireCode(t, path, "get", "400")
+			requireCode(t, path, "get", "403")
+			requireCode(t, path, "get", "500")
+			requireCode(t, path, "get", "501")
+			requireCode(t, path, "get", "503")
+		}
+	})
 }

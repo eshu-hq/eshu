@@ -103,15 +103,15 @@ var (
 )
 
 func (h *Handler) listDashboards(w http.ResponseWriter, r *http.Request) {
-	h.listAssets(w, r, dashboardsEndpoint)
+	h.listAssets(w, r, dashboardsEndpoint, CapabilityDashboards)
 }
 
 func (h *Handler) listRules(w http.ResponseWriter, r *http.Request) {
-	h.listAssets(w, r, rulesEndpoint)
+	h.listAssets(w, r, rulesEndpoint, CapabilityRules)
 }
 
 func (h *Handler) listSignals(w http.ResponseWriter, r *http.Request) {
-	h.listAssets(w, r, signalsEndpoint)
+	h.listAssets(w, r, signalsEndpoint, CapabilitySignals)
 }
 
 func (h *Handler) gateAssets(w http.ResponseWriter, r *http.Request, capability string) bool {
@@ -166,13 +166,14 @@ func (h *Handler) resolveGraphBindings(
 	m *AssetMatch,
 	grant AssetGrant,
 	spec endpointSpec,
+	capability string,
 ) ([]querycontract.TruthOmission, bool) {
 	if !m.hasGraphFilter() {
 		return nil, true
 	}
 	if h.Binder == nil {
 		querycontract.WriteContractError(w, r, http.StatusServiceUnavailable, graphBinderUnavailableMessage,
-			querycontract.ErrorCodeBackendUnavailable, spec.capability, h.profile(), querycontract.RequiredProfile(spec.capability))
+			querycontract.ErrorCodeBackendUnavailable, capability, h.profile(), querycontract.RequiredProfile(capability))
 		return nil, false
 	}
 
@@ -207,7 +208,7 @@ func (h *Handler) resolveGraphBindings(
 	if m.WorkloadID != "" {
 		binding, err := h.Binder.BindWorkloadAssets(r.Context(), m.WorkloadID, grant, m.AssetKinds, GraphBindingMaxAssets)
 		if err != nil {
-			writeAssetReadFailure(w, r, err, spec.capability, spec.failedMessage)
+			writeAssetReadFailure(w, r, err, capability, spec.failedMessage)
 			return nil, false
 		}
 		applyBinding("workload", omissionWorkloadBinding, omissionWorkloadBindingNotGranted, binding)
@@ -215,7 +216,7 @@ func (h *Handler) resolveGraphBindings(
 	if m.RepoID != "" {
 		binding, err := h.Binder.BindRepoAssets(r.Context(), m.RepoID, grant, m.AssetKinds, GraphBindingMaxAssets)
 		if err != nil {
-			writeAssetReadFailure(w, r, err, spec.capability, spec.failedMessage)
+			writeAssetReadFailure(w, r, err, capability, spec.failedMessage)
 			return nil, false
 		}
 		applyBinding("repo", omissionRepoBinding, omissionRepoBindingNotGranted, binding)
@@ -223,7 +224,7 @@ func (h *Handler) resolveGraphBindings(
 	if m.PagerDutyServiceID != "" {
 		binding, err := h.Binder.BindPagerDutyServiceAssets(r.Context(), m.PagerDutyServiceID, grant, m.AssetKinds, GraphBindingMaxAssets)
 		if err != nil {
-			writeAssetReadFailure(w, r, err, spec.capability, spec.failedMessage)
+			writeAssetReadFailure(w, r, err, capability, spec.failedMessage)
 			return nil, false
 		}
 		applyBinding("pagerduty_service", omissionPagerDutyBinding, omissionPagerDutyBindingNotGranted, binding)
@@ -237,11 +238,11 @@ func (h *Handler) resolveGraphBindings(
 	return omissions, true
 }
 
-func (h *Handler) listAssets(w http.ResponseWriter, r *http.Request, spec endpointSpec) {
-	r, span := startQueryHandlerSpan(r, spec.spanName, spec.route, spec.capability)
+func (h *Handler) listAssets(w http.ResponseWriter, r *http.Request, spec endpointSpec, capability string) {
+	r, span := startQueryHandlerSpan(r, spec.spanName, spec.route, capability)
 	defer span.End()
 
-	if !h.gateAssets(w, r, spec.capability) {
+	if !h.gateAssets(w, r, capability) {
 		return
 	}
 	limit, err := parseLimit(r)
@@ -263,16 +264,16 @@ func (h *Handler) listAssets(w http.ResponseWriter, r *http.Request, spec endpoi
 	}
 
 	grant := GrantFromAccess(querycontract.RepositoryAccessFilterFromContext(r.Context()))
-	envelope := querycontract.BuildTruthEnvelope(h.profile(), spec.capability, querycontract.TruthBasisRuntimeState,
+	envelope := querycontract.BuildTruthEnvelope(h.profile(), capability, querycontract.TruthBasisRuntimeState,
 		"resolved from the observability_assets_current read model in fleet browse keyset order")
 	rows := []AssetRow{}
 
 	switch {
 	case grant.Empty():
-		envelope = querycontract.BuildTruthEnvelope(h.profile(), spec.capability, querycontract.TruthBasisNoBackendRead,
+		envelope = querycontract.BuildTruthEnvelope(h.profile(), capability, querycontract.TruthBasisNoBackendRead,
 			"scoped token grants authorize no scopes; observability assets are empty")
 	default:
-		omissions, ok := h.resolveGraphBindings(w, r, &match, grant, spec)
+		omissions, ok := h.resolveGraphBindings(w, r, &match, grant, spec, capability)
 		if !ok {
 			return
 		}
@@ -285,7 +286,7 @@ func (h *Handler) listAssets(w http.ResponseWriter, r *http.Request, spec endpoi
 				Limit: limit + 1,
 			})
 			if err != nil {
-				writeAssetReadFailure(w, r, err, spec.capability, spec.failedMessage)
+				writeAssetReadFailure(w, r, err, capability, spec.failedMessage)
 				return
 			}
 		}
@@ -320,8 +321,19 @@ func writeAssetReadFailure(w http.ResponseWriter, r *http.Request, err error, ca
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if tracing.WriteGraphReadError(w, r, err, capability) {
-		return
+	switch capability {
+	case CapabilityDashboards:
+		if tracing.WriteGraphReadError(w, r, err, CapabilityDashboards) {
+			return
+		}
+	case CapabilityRules:
+		if tracing.WriteGraphReadError(w, r, err, CapabilityRules) {
+			return
+		}
+	case CapabilitySignals:
+		if tracing.WriteGraphReadError(w, r, err, CapabilitySignals) {
+			return
+		}
 	}
 	tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, message)
 }

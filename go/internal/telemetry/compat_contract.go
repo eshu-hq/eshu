@@ -287,12 +287,24 @@ const (
 	MetricDimensionTransport             = contract.MetricDimensionTransport
 )
 
-// Incident-context query span (from contract/z_incident_context.go).
-const SpanQueryIncidentContext = contract.SpanQueryIncidentContext
+// Incident-context and fleet PagerDuty/incident query spans (from
+// contract/z_incident_context.go).
+const (
+	SpanQueryIncidentContext                 = contract.SpanQueryIncidentContext
+	SpanQueryIncidentList                    = contract.SpanQueryIncidentList
+	SpanQueryPagerDutyServicesList           = contract.SpanQueryPagerDutyServicesList
+	SpanQueryPagerDutyEscalationPoliciesList = contract.SpanQueryPagerDutyEscalationPoliciesList
+	SpanQueryPagerDutyOnCallRead             = contract.SpanQueryPagerDutyOnCallRead
+)
 
-// Observability-coverage correlation query span (from
+// Observability-coverage and fleet observability asset query spans (from
 // contract/z_observability_coverage.go).
-const SpanQueryObservabilityCoverageCorrelations = contract.SpanQueryObservabilityCoverageCorrelations
+const (
+	SpanQueryObservabilityCoverageCorrelations = contract.SpanQueryObservabilityCoverageCorrelations
+	SpanQueryObservabilityDashboardsList       = contract.SpanQueryObservabilityDashboardsList
+	SpanQueryObservabilityRulesList            = contract.SpanQueryObservabilityRulesList
+	SpanQueryObservabilitySignalsList          = contract.SpanQueryObservabilitySignalsList
+)
 
 // Secrets/IAM query spans (from contract/z_secrets_iam.go).
 const (

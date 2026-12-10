@@ -9,13 +9,17 @@ import (
 	"log/slog"
 	"net/http"
 
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/query/incident"
 	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
+	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	deployedinfra "github.com/eshu-hq/eshu/go/internal/query/repository/deployed/infra"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 
 	artifacts "github.com/eshu-hq/eshu/go/internal/query/repositoryartifacts"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
@@ -134,8 +138,14 @@ func (h *Handler) BuildServiceStoryEnvelope(
 		}
 	}
 
-	if repoID := safeStr(workloadCtx, "repo_id"); repoID != "" {
+	workloadID := safeStr(workloadCtx, "id")
+	repoID := safeStr(workloadCtx, "repo_id")
+	if repoID != "" {
 		h.attachServiceStoryLiveKubernetes(ctx, workloadCtx, operation, repoID)
+	}
+	if workloadID != "" || repoID != "" {
+		h.attachServiceStoryObservability(ctx, workloadCtx, operation, workloadID, repoID)
+		h.attachServiceStoryIncidents(ctx, workloadCtx, operation, workloadID, repoID)
 	}
 
 	data = service.BuildServiceStoryResponse(selector.ServiceName, workloadCtx)
@@ -232,5 +242,82 @@ func (h *Handler) attachServiceStoryLiveKubernetes(ctx context.Context, workload
 	}
 	if section.Count > 0 || section.Status == kubernetes.LiveSectionReadFailed {
 		workloadCtx["live_kubernetes"] = section.Map()
+	}
+}
+
+// attachServiceStoryObservability adds bounded dashboards, alert rules, firing
+// alert counts, and OBSERVED_CALLS for the service's workload (or repository
+// fallback when no workload ID is present). A failure is recorded on the span,
+// logged as a structured warning, and never fails the story.
+func (h *Handler) attachServiceStoryObservability(ctx context.Context, workloadCtx map[string]any, operation, workloadID, repoID string) {
+	timer := service.StartServiceQueryStage(ctx, h.Logger, operation, safeStr(workloadCtx, "name"), repoID, "observability")
+	grant := obsassets.GrantFromAccess(querycontract.RepositoryAccessFilterFromContext(ctx))
+	var (
+		section obsassets.EnrichmentSection
+		err     error
+	)
+	if workloadID != "" {
+		section, err = h.Observability.ForWorkload(ctx, workloadID, grant)
+	} else {
+		section, err = h.Observability.ForRepository(ctx, repoID, grant)
+	}
+	timer.Done(ctx, slog.String("observability_status", string(section.Status)), slog.Int("observability_count", section.Count), slog.Bool("error", err != nil))
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(
+		attribute.String("eshu.observability.status", string(section.Status)),
+		attribute.Int("eshu.observability.count", section.Count),
+	)
+	if err != nil {
+		span.RecordError(err)
+		if h.Logger != nil {
+			h.Logger.WarnContext(ctx, "service story observability enrichment failed",
+				telemetry.FailureClassAttr("observability_enrichment_read_failed"),
+				"workload_id", workloadID,
+				"repo_id", repoID,
+				"error", err.Error(),
+			)
+		}
+	}
+	if section.Count > 0 || section.Status == obsassets.EnrichmentStatusReadFailed {
+		workloadCtx["observability"] = section.Map()
+	}
+}
+
+// attachServiceStoryIncidents adds bounded PagerDuty services, escalation
+// policies, redacted on-call schedules, and recent incidents for the service's
+// workload (or repository fallback when no workload ID is present). A failure
+// is recorded on the span, logged as a structured warning, and never fails the
+// story.
+func (h *Handler) attachServiceStoryIncidents(ctx context.Context, workloadCtx map[string]any, operation, workloadID, repoID string) {
+	timer := service.StartServiceQueryStage(ctx, h.Logger, operation, safeStr(workloadCtx, "name"), repoID, "incidents")
+	grant := incident.FleetGrantFromAccess(querycontract.RepositoryAccessFilterFromContext(ctx))
+	var (
+		section incident.FleetEnrichmentSection
+		err     error
+	)
+	if workloadID != "" {
+		section, err = h.IncidentFleet.ForWorkload(ctx, workloadID, grant)
+	} else {
+		section, err = h.IncidentFleet.ForRepository(ctx, repoID, grant)
+	}
+	timer.Done(ctx, slog.String("incidents_status", string(section.Status)), slog.Int("incidents_count", section.Count), slog.Bool("error", err != nil))
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(
+		attribute.String("eshu.incidents.status", string(section.Status)),
+		attribute.Int("eshu.incidents.count", section.Count),
+	)
+	if err != nil {
+		span.RecordError(err)
+		if h.Logger != nil {
+			h.Logger.WarnContext(ctx, "service story incidents enrichment failed",
+				telemetry.FailureClassAttr("incident_fleet_read_failed"),
+				"workload_id", workloadID,
+				"repo_id", repoID,
+				"error", err.Error(),
+			)
+		}
+	}
+	if section.Count > 0 || section.Status == incident.FleetSectionReadFailed {
+		workloadCtx["incidents"] = section.Map()
 	}
 }

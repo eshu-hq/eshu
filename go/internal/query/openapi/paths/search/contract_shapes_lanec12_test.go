@@ -222,4 +222,39 @@ func TestContractShapesLaneC12Search(t *testing.T) {
 			t.Errorf("service story live_kubernetes description = %q, want emitting owner LiveEnricher", desc)
 		}
 	})
+
+	t.Run("service story observability and incidents blocks", func(t *testing.T) {
+		t.Parallel()
+		doc := fragment(t, ServiceStory, "ServiceStory")
+		schema := schemaAt(t, doc, "/api/v0/services/{service_name}/story", "get")
+		props, _ := schema["properties"].(map[string]any)
+
+		obsBlock, ok := props["observability"].(map[string]any)
+		if !ok {
+			t.Fatal("service story 200 response missing observability")
+		}
+		obsProps, _ := obsBlock["properties"].(map[string]any)
+		for _, field := range []string{"status", "source", "dashboards", "alert_rules", "firing_alert_count", "observed_calls", "count", "limit", "truncated", "binding_truncated"} {
+			if _, ok := obsProps[field]; !ok {
+				t.Errorf("service story observability missing field %q", field)
+			}
+		}
+		if desc, _ := obsBlock["description"].(string); !strings.Contains(desc, "ObservabilityEnricher") {
+			t.Errorf("service story observability description = %q, want emitting owner ObservabilityEnricher", desc)
+		}
+
+		incBlock, ok := props["incidents"].(map[string]any)
+		if !ok {
+			t.Fatal("service story 200 response missing incidents")
+		}
+		incProps, _ := incBlock["properties"].(map[string]any)
+		for _, field := range []string{"status", "source", "services", "escalation_policies", "current_on_calls", "recent_incidents", "count", "limit", "truncated", "binding_truncated"} {
+			if _, ok := incProps[field]; !ok {
+				t.Errorf("service story incidents missing field %q", field)
+			}
+		}
+		if desc, _ := incBlock["description"].(string); !strings.Contains(desc, "FleetEnricher") {
+			t.Errorf("service story incidents description = %q, want emitting owner FleetEnricher", desc)
+		}
+	})
 }

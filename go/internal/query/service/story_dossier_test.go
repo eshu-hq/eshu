@@ -165,3 +165,28 @@ func TestBuildServiceStoryResponseCarriesLiveKubernetesBlock(t *testing.T) {
 		t.Fatalf("live_kubernetes present without a workload context block: %#v", without["live_kubernetes"])
 	}
 }
+
+func TestBuildServiceStoryResponseCarriesObservabilityAndIncidentsBlocks(t *testing.T) {
+	t.Parallel()
+
+	obs := map[string]any{"status": "attached", "count": 2, "firing_alert_count": 1}
+	inc := map[string]any{"status": "attached", "count": 1}
+	withBlocks := BuildServiceStoryResponse("svc", map[string]any{
+		"id": "workload:svc", "name": "svc", "kind": "service", "repo_id": "repo-a",
+		"observability": obs,
+		"incidents":     inc,
+	})
+	if got := querycontract.MapValue(withBlocks, "observability"); !reflect.DeepEqual(got, obs) {
+		t.Fatalf("observability = %#v, want %#v", got, obs)
+	}
+	if got := querycontract.MapValue(withBlocks, "incidents"); !reflect.DeepEqual(got, inc) {
+		t.Fatalf("incidents = %#v, want %#v", got, inc)
+	}
+	without := BuildServiceStoryResponse("svc", map[string]any{"id": "workload:svc", "name": "svc", "kind": "service"})
+	if _, ok := without["observability"]; ok {
+		t.Fatalf("observability present without workload context block: %#v", without["observability"])
+	}
+	if _, ok := without["incidents"]; ok {
+		t.Fatalf("incidents present without workload context block: %#v", without["incidents"])
+	}
+}

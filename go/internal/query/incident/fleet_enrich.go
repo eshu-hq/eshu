@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // FleetEnrichmentStatus reports why a FleetEnrichmentSection holds its items.
@@ -82,6 +83,18 @@ type FleetEnricher struct {
 // NewFleetEnricher builds a FleetEnricher over the Postgres fleet read store
 // and the canonical Neo4j graph reader.
 func NewFleetEnricher(store FleetStore, graph querycontract.GraphQuery) FleetEnricher {
+	return FleetEnricher{Store: store, Graph: graph}
+}
+
+// NewFleetEnricherWithReadStore builds a FleetEnricher over a guarded
+// query-only Postgres reader and the canonical Neo4j graph reader. A nil
+// reader leaves Store nil so callers receive FleetSectionUnavailable instead
+// of read_failed.
+func NewFleetEnricherWithReadStore(reader db.Queryer, graph querycontract.GraphQuery) FleetEnricher {
+	var store FleetStore
+	if reader != nil {
+		store = NewPostgresFleetStoreWithReadStore(reader)
+	}
 	return FleetEnricher{Store: store, Graph: graph}
 }
 

@@ -18,8 +18,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/admin/retirement"
 	"github.com/eshu-hq/eshu/go/internal/query/cicd"
 	deployconfig "github.com/eshu-hq/eshu/go/internal/query/deploy/config"
+	"github.com/eshu-hq/eshu/go/internal/query/incident"
 	"github.com/eshu-hq/eshu/go/internal/query/incident/store"
 	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
+	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
 	"github.com/eshu-hq/eshu/go/internal/query/observability/coverage"
 	"github.com/eshu-hq/eshu/go/internal/query/package/registry"
 	"github.com/eshu-hq/eshu/go/internal/query/secrets"
@@ -276,14 +278,43 @@ func newObservabilityCoverageHandler(reader db.ReadStore, contentReader query.Co
 	}
 }
 
+// newObservabilityAssetsHandler builds the fleet observability assets read
+// handler over observability_assets_current and the Neo4j graph binder (#12237).
+func newObservabilityAssetsHandler(reader db.ReadStore, graph query.GraphQuery, profile query.QueryProfile) *obsassets.Handler {
+	var assetStore obsassets.ObservabilityAssetStore
+	if reader != nil {
+		assetStore = obsassets.NewPostgresAssetStoreWithReadStore(reader)
+	}
+	return &obsassets.Handler{
+		Assets:  assetStore,
+		Binder:  obsassets.NewGraphAssetBinder(graph),
+		Profile: profile,
+	}
+}
+
 // newIncidentHandler builds the incident read handler over the Postgres incident
 // context store (with its catalog, CI/CD and image sub-stores, #11848) and the
 // repository authorizer that gates incident access.
 func newIncidentHandler(reader db.ReadStore, profile query.QueryProfile) *query.IncidentHandler {
+	return newIncidentHandlerWithGraph(reader, nil, nil, profile)
+}
+
+// newIncidentHandlerWithGraph builds the incident read handler with fleet
+// incident/PagerDuty routes and bounded observability/PagerDuty enrichers
+// (#12237).
+func newIncidentHandlerWithGraph(reader db.ReadStore, graph query.GraphQuery, logger *slog.Logger, profile query.QueryProfile) *query.IncidentHandler {
+	var fleetStore incident.FleetStore
+	if reader != nil {
+		fleetStore = incident.NewPostgresFleetStoreWithReadStore(reader)
+	}
 	return &query.IncidentHandler{
-		Context:    query.NewPostgresIncidentContextStoreWithReadStore(reader),
-		Authorizer: store.NewPostgresIncidentRepositoryAuthorizerWithReadStore(reader),
-		Profile:    profile,
+		Context:       query.NewPostgresIncidentContextStoreWithReadStore(reader),
+		Authorizer:    store.NewPostgresIncidentRepositoryAuthorizerWithReadStore(reader),
+		Fleet:         &incident.FleetHandler{Store: fleetStore, Profile: profile},
+		Observability: obsassets.NewObservabilityEnricher(reader, graph),
+		IncidentFleet: incident.NewFleetEnricher(fleetStore, graph),
+		Logger:        logger,
+		Profile:       profile,
 	}
 }
 

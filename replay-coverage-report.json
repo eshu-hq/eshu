@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 507,
-    "covered": 494,
+    "total": 514,
+    "covered": 501,
     "uncovered": 0,
     "unresolved": 0,
     "exempt": 13,
@@ -23,8 +23,8 @@
     },
     {
       "registry": "capability_matrix",
-      "total": 174,
-      "covered": 174,
+      "total": 181,
+      "covered": 181,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -125,8 +125,8 @@
   "scenario_type_summaries": [
     {
       "scenario_type": "baseline",
-      "total": 255,
-      "covered": 252,
+      "total": 262,
+      "covered": 259,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 3,
@@ -1077,6 +1077,46 @@
     },
     {
       "registry": "capability_matrix",
+      "key": "capability:incident.list",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/query/incident/fleet_handler_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/query/incident/fleet_handler_test.go"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:incident.pagerduty.escalation_policies.list",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/query/incident/fleet_handler_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/query/incident/fleet_handler_test.go"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:incident.pagerduty.oncall.read",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/query/incident/fleet_handler_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/query/incident/fleet_handler_test.go"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:incident.pagerduty.services.list",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/query/incident/fleet_handler_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/query/incident/fleet_handler_test.go"
+    },
+    {
+      "registry": "capability_matrix",
       "key": "capability:kubernetes.correlations.list",
       "scenario_type": "baseline",
       "status": "covered",
@@ -1134,6 +1174,36 @@
       "ref": "observability.coverage.correlations.list",
       "proof_gate": "capability-inventory",
       "detail": "capability \"observability.coverage.correlations.list\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:observability.dashboards.list",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/query/observability/assets/handler_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/query/observability/assets/handler_test.go"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:observability.rules.list",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/query/observability/assets/handler_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/query/observability/assets/handler_test.go"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:observability.signals.list",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/query/observability/assets/handler_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/query/observability/assets/handler_test.go"
     },
     {
       "registry": "capability_matrix",

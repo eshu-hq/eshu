@@ -186,6 +186,13 @@
     "list_deployment_config_inventory/default": "allowlisted",
     "trace_repo_to_infrastructure/default": "allowlisted",
     "list_toxic_exposure_combinations/default": "allowlisted",
-    "investigate_host_blast_radius/default": "allowlisted"
+    "investigate_host_blast_radius/default": "allowlisted",
+    "list_observability_dashboards/default": "allowlisted",
+    "list_observability_rules/default": "allowlisted",
+    "list_observability_signals/default": "allowlisted",
+    "list_incidents/default": "allowlisted",
+    "list_pagerduty_services/default": "allowlisted",
+    "list_escalation_policies/default": "allowlisted",
+    "get_oncall_schedule/default": "allowlisted"
   }
 }

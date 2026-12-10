@@ -129,7 +129,7 @@ func scopedHTTPRouteSupportsTenantFilter(r *http.Request) bool {
 	if r.Method == http.MethodGet && ScopedServiceIntelligenceReportRoute(r.URL.Path) {
 		return true
 	}
-	if r.Method == http.MethodGet && scopedIncidentContextRoute(r.URL.Path) {
+	if r.Method == http.MethodGet && (scopedIncidentContextRoute(r.URL.Path) || scopedIncidentFleetRoute(r.URL.Path)) {
 		return true
 	}
 	if scopedQueryPlaybookRoute(r) {
