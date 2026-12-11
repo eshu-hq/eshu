@@ -49,9 +49,14 @@ func TestStampedObservedListFiltersTfstateWithAntiJoin(t *testing.T) {
 		}
 		// The anti-join probes must not carry the lateral's LIMIT 1 pick:
 		// existence needs no row cap and the planner costs it as a semi/anti join.
-		_, afterWhere, _ := strings.Cut(sqlText, "\nWHERE ")
-		if strings.Contains(afterWhere, "LIMIT 1\n") {
-			t.Errorf("%s: NOT EXISTS probe carries a LIMIT 1:\n%s", name, afterWhere)
+		// Fail closed when the probes are missing, so the check cannot pass on
+		// an empty remainder.
+		_, probes, found := strings.Cut(sqlText, "NOT EXISTS (")
+		if !found {
+			t.Fatalf("%s: observed list has no NOT EXISTS probe to check:\n%s", name, sqlText)
+		}
+		if strings.Contains(probes, "LIMIT 1\n") {
+			t.Errorf("%s: NOT EXISTS probe carries a LIMIT 1:\n%s", name, probes)
 		}
 	}
 
