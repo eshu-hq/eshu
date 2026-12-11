@@ -5,17 +5,38 @@ package finding
 
 import "strings"
 
+// DedicatedServiceSlice returns the canonical service that the slice of a
+// 4-part AWS scope ID (aws:<account>:<region>:<slice>) is dedicated to, or ""
+// when it is dedicated to none. The in-core freshness planner names a slice
+// after one scanner, but a component-extension activation takes any operator
+// label, so a slice such as core is a shard that collects several services and
+// reads like an unsliced scope. A shard named after a dedicated service that
+// also collects others still reads as that one service: nothing in the scope ID
+// or the facts says otherwise.
+func DedicatedServiceSlice(slice string) string {
+	switch name := strings.ToLower(strings.TrimSpace(slice)); name {
+	case "guardduty", "securityhub", "config", "health":
+		return name
+	case "inspector2", "inspector":
+		return "inspector2"
+	case "trustedadvisor", "trusted_advisor":
+		return "trustedadvisor"
+	case "organizations", "org":
+		return "organizations"
+	default:
+		return ""
+	}
+}
+
 // WarningCoversSlice reports whether a warning for service, as returned by
 // WarningCoverageService, is coverage on an AWS scope with the given service
-// slice. An unsliced scope (slice "") takes every service. A sliced scope takes
-// only its own: its pass retracts the slice's service whenever it runs, so a
+// slice. An unsliced scope, or one whose slice DedicatedServiceSlice does not
+// recognize, takes every service. A dedicated slice takes only its own: a
+// finding-service slice's pass retracts that service whenever it runs, so a
 // warning for another service must neither count nor schedule it.
 func WarningCoversSlice(service, slice string) bool {
-	if slice == "" {
-		return true
-	}
-	own, ok := WarningCoverageService(slice)
-	return ok && own == service
+	dedicated := DedicatedServiceSlice(slice)
+	return dedicated == "" || dedicated == service
 }
 
 // WarningAccountMatches reports whether a warning's account_id belongs to the

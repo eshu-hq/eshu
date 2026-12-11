@@ -53,6 +53,39 @@ func TestWarningAccountMatches(t *testing.T) {
 	}
 }
 
+func TestDedicatedServiceSlice(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		slice string
+		want  string
+	}{
+		{slice: "guardduty", want: "guardduty"},
+		{slice: "securityhub", want: "securityhub"},
+		{slice: "inspector2", want: "inspector2"},
+		{slice: "inspector", want: "inspector2"},
+		{slice: "config", want: "config"},
+		{slice: "health", want: "health"},
+		{slice: "trustedadvisor", want: "trustedadvisor"},
+		{slice: "trusted_advisor", want: "trustedadvisor"},
+		{slice: "organizations", want: "organizations"},
+		{slice: "org", want: "organizations"},
+		{slice: " GuardDuty ", want: "guardduty"},
+		// Multi-service shard labels, scanners with no service-specific rules,
+		// and an unsliced scope are all dedicated to nothing.
+		{slice: "core", want: ""},
+		{slice: "ecr", want: ""},
+		{slice: "ssm", want: ""},
+		{slice: "s3", want: ""},
+		{slice: "", want: ""},
+	}
+	for _, tt := range tests {
+		if got := DedicatedServiceSlice(tt.slice); got != tt.want {
+			t.Errorf("DedicatedServiceSlice(%q) = %q, want %q", tt.slice, got, tt.want)
+		}
+	}
+}
+
 func TestWarningCoversSlice(t *testing.T) {
 	t.Parallel()
 
@@ -66,7 +99,18 @@ func TestWarningCoversSlice(t *testing.T) {
 		{service: "guardduty", slice: "guardduty", want: true},
 		{service: "inspector2", slice: "inspector", want: true},
 		{service: "securityhub", slice: "guardduty", want: false},
-		{service: "guardduty", slice: "s3", want: false},
+		// A slice that names no dedicated service is a multi-service shard and
+		// takes every finding service, like an unsliced scope.
+		{service: "guardduty", slice: "s3", want: true},
+		{service: "inspector2", slice: "core", want: true},
+		{service: "securityhub", slice: "core", want: true},
+		{service: "guardduty", slice: "ecr", want: true},
+		// A dedicated slice takes only its own service, whether or not that
+		// service has finding coverage.
+		{service: "guardduty", slice: "inspector", want: false},
+		{service: "guardduty", slice: "config", want: false},
+		{service: "guardduty", slice: "trustedadvisor", want: false},
+		{service: "guardduty", slice: "organizations", want: false},
 	}
 	for _, tt := range tests {
 		if got := WarningCoversSlice(tt.service, tt.slice); got != tt.want {

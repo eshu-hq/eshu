@@ -17,28 +17,31 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   `DecodeAWSWarning`. Invalid payloads quarantine with `input_invalid` without
   poisoning valid records (an undecodable control-plane `aws_resource` is only
   WARN-logged). An `aws_warning` whose `service_kind` names no finding
-  service, or on a service-sliced scope another slice's service, is skipped
-  before the decode, so neither a malformed payload nor an unsupported schema
-  major on it is quarantined or fails the work item.
-- **Retraction Coverage**: On an unsliced scope each committed generation is a
-  complete snapshot (the collector host carries transient failures forward), so
-  a pass that retracts findings retracts every source service the graph lists
-  for the scope, and the finding store write is complete. A listed service the
-  generation names nothing for is absent and retracts with no active findings.
+  service, or on a dedicated scope another service, is skipped before the
+  decode, so neither a malformed payload nor an unsupported schema major on it
+  is quarantined or fails the work item.
+- **Retraction Coverage**: A scope is dedicated when the 4th part of its ID
+  names one service (`secfinding.DedicatedServiceSlice`). A 3-part scope, and a
+  4-part scope with any other label such as `core`, is multi-service. On a
+  multi-service scope each committed generation is a complete snapshot (the
+  collector host carries transient failures forward), so a pass that retracts
+  findings retracts every source service the graph lists for the scope, and the
+  finding store write is complete. A listed service the generation names nothing
+  for is absent and retracts with no active findings.
   The pass retracts when the generation names a finding service (finding or
   posture facts, a control-plane resource, or a live `aws_warning` naming
   guardduty, securityhub, or inspector2; `inspector` counts as inspector2) or
   holds no evidence at all. A generation that holds only other evidence, such
   as Trusted Advisor facts or an organizations account resource, retracts no
-  findings. A finding-service slice retracts its own service whenever the pass
-  runs. A warning counts whatever its `warning_kind`, `error_class`, or effect,
-  because the collector attempted the service in this generation, so its records
-  in the generation are its whole answer. Records it did commit (a truncation or
+  findings. A scope dedicated to a finding service retracts that service
+  whenever the pass runs. A warning counts whatever its `warning_kind`,
+  `error_class`, or effect, because the collector attempted the service in this
+  generation, so its records in the generation are its whole answer. Records it did commit (a truncation or
   partial-unavailability warning can sit beside them), including rows the
   collector host carried forward after a transient failure, stay active. An
-  inspector2 warning also covers vulnerability postures. On a service-sliced
-  scope only the slice's own warning counts. An undecodable or tombstoned
-  warning covers nothing, and a finding-service warning for another account is
+  inspector2 warning also covers vulnerability postures. On a dedicated scope
+  only that service's warning counts. An undecodable or tombstoned warning
+  covers nothing, and a finding-service warning for another account is
   quarantined with `input_invalid` and covers nothing.
 - **Cross-Source Deduplication & Tenant Isolation**: `ComputeUID` shares finding
   UIDs across AWS feeds (`aws:<account>:<region>` + `dedup_key`) so GuardDuty
@@ -66,8 +69,12 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
 ## Telemetry
 
 Emits root span `telemetry.SpanReducerCloudSecurityFindingMaterialization`,
-`FactDecode` quarantine metrics via `factdecode.RecordQuarantinedFacts`, and
-structured completion logging. Each retracted source service logs one
+`FactDecode` quarantine metrics via `factdecode.RecordQuarantinedFacts`, the
+`eshu_dp_cloud_security_finding_slice_skipped_warnings_total` counter (label
+`service`) for finding-service warnings a dedicated scope kept out of a pass,
+and structured completion logging. The completion record carries
+`service_slice` (the scope's 4th part as written) and
+`retracted_source_services`. Each retracted source service logs one
 `cloud security finding source retracted` record with `source_service`,
 `coverage_reason` (`facts`, `control_plane`, `warning`, `slice`,
 `empty_generation`, `absent`), and `active_findings`; a `warning` record also

@@ -9,7 +9,11 @@
 // leaf package without forming an import cycle with storage/cypher or reducer.
 //
 // It also owns the aws_warning coverage rules, WarningCoverageService,
-// WarningCoversSlice, and WarningAccountMatches, shared by the projector's
-// materialization trigger and the finding reducer so that both read a warning
-// the same way.
+// DedicatedServiceSlice, WarningCoversSlice, and WarningAccountMatches, shared
+// by the projector's materialization trigger and the finding reducer so that
+// both read a warning the same way. DedicatedServiceSlice says which service
+// the 4th part of an AWS scope ID dedicates a scope to; any label it does not
+// recognize marks a multi-service shard that reads like an unsliced scope. A
+// shard named after a dedicated service that also collects others still reads
+// as that one service.
 package finding

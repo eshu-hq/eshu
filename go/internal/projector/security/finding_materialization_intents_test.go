@@ -149,8 +149,9 @@ func TestBuildCloudSecurityFindingMaterializationReducerIntent(t *testing.T) {
 		}
 	})
 
-	// On a sliced scope the pass retracts the slice's service whenever it runs,
-	// so only the slice's own warning may schedule it.
+	// On a dedicated-service slice the pass retracts that service whenever it
+	// runs, so only its own warning may schedule it. A multi-service label such
+	// as core takes any finding service's warning, like an unsliced scope.
 	t.Run("matches a warning to the scope's service slice", func(t *testing.T) {
 		t.Parallel()
 
@@ -164,7 +165,8 @@ func TestBuildCloudSecurityFindingMaterializationReducerIntent(t *testing.T) {
 			{"guardduty", "securityhub", false},
 			{"guardduty", "inspector2", false},
 			{"config", "guardduty", false},
-			{"s3", "guardduty", false},
+			{"s3", "guardduty", true},
+			{"core", "inspector2", true},
 		} {
 			sliced := unslicedScopeID + ":" + tc.slice
 			lookup := projectorintent.NewFactLookup([]facts.Envelope{findingWarning("warn", tc.service)})

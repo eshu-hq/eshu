@@ -80,17 +80,10 @@ func computeGenerationFence(envelopes []facts.Envelope, fallback time.Time) gene
 	}
 }
 
+// normalizeScopeServiceSlice returns the service a 4-part scope's slice is
+// dedicated to, or "" for an unsliced or multi-service scope.
 func normalizeScopeServiceSlice(raw string) string {
-	switch s := strings.ToLower(strings.TrimSpace(raw)); s {
-	case "inspector", "inspector2":
-		return "inspector2"
-	case "trustedadvisor", "trusted_advisor":
-		return "trustedadvisor"
-	case "org", "organizations":
-		return "organizations"
-	default:
-		return s
-	}
+	return secfinding.DedicatedServiceSlice(raw)
 }
 
 func isFindingServiceSlice(slice string) bool {
@@ -114,13 +107,17 @@ func serviceMatchesSlice(sourceService, slice string) bool {
 }
 
 type batchServiceCoverage struct {
-	isAWS                   bool
+	isAWS bool
+	// rawSlice is the scope's 4th part as written, for the completion record.
+	rawSlice string
+	// serviceSlice is the service the scope's slice is dedicated to, "" when the
+	// scope is unsliced or its slice labels a multi-service shard.
 	serviceSlice            string
 	observedFindingServices map[string]struct{}
 	// factServices are the observed services with finding or posture facts.
 	factServices map[string]struct{}
 	// warningServices are the observed services an aws_warning names, limited
-	// to the scope's service slice.
+	// to the scope's dedicated service when it has one.
 	warningServices map[string]coverageWarning
 	hasFindings     bool
 	hasPostures     bool
@@ -155,8 +152,8 @@ func computeBatchServiceCoverage(
 			factServices[svc] = struct{}{}
 		}
 	}
-	// A warning is coverage evidence like a control-plane resource. On a sliced
-	// scope only the slice's own service counts.
+	// A warning is coverage evidence like a control-plane resource. On a
+	// dedicated-service slice only that service counts.
 	warningServices := make(map[string]coverageWarning)
 	for svc, warning := range warnings {
 		if secfinding.WarningCoversSlice(svc, serviceSlice) {
@@ -182,6 +179,7 @@ func computeBatchServiceCoverage(
 		!hasAccountMeta && !controlPlane.hasAnyControlPlane() && len(warningServices) == 0
 	return batchServiceCoverage{
 		isAWS:                   isAWS,
+		rawSlice:                rawSlice,
 		serviceSlice:            serviceSlice,
 		observedFindingServices: observed,
 		factServices:            factServices,
