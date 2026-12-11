@@ -1494,7 +1494,7 @@ internal/parser/summary/store.go:43:17: unreachable func: Store.Summary
 internal/parser/yaml/ansible/extract.go:119:6: unreachable func: decodeYAMLNodesPreservingJinja
 internal/parser/yaml/ansible/extract.go:27:6: unreachable func: Extract
 internal/payloadusage/decodeseam.go:107:6: unreachable func: ParseDecodeSeamsGlob
-internal/payloadusage/schema.go:426:6: unreachable func: MergeRegistryPayloadSchemaFields
+internal/payloadusage/schema.go:427:6: unreachable func: MergeRegistryPayloadSchemaFields
 internal/payloadusage/structshape.go:48:22: unreachable func: StructShape.FieldByGoName
 internal/perfcontract/claim_latency.go:24:6: unreachable func: ReducerClaimLatency
 internal/perfcontract/claim_latency.go:38:31: unreachable func: ClaimLatencyContract.WithinBudget

@@ -31,7 +31,13 @@ and relationship endpoint resolution.
   `cloud_trusted_advisor_check`, `cloud_trusted_advisor_resource`, and
   security-finding control-plane (`aws_securityhub_hub`, `aws_inspector2_account`,
   `aws_guardduty_detector`, `aws_trusted_advisor_account`,
-  `aws_organizations_account`) materialization.
+  `aws_organizations_account`) materialization. A live `aws_warning` that decodes
+  and names guardduty, securityhub, or inspector2 (`inspector` counts as
+  inspector2, per `internal/security/finding.WarningCoverageService`) also
+  triggers it, so a denied, skipped, or expired service retracts its stale
+  findings. On a service-sliced scope only the slice's own warning triggers
+  (`WarningCoversSlice`), because that pass retracts the slice's service
+  whenever it runs.
 - `BuildSecurityGroupEndpointMaterializationReducerIntent` schedules CIDR and
   prefix-list endpoint nodes.
 - `BuildSecurityGroupRuleMaterializationReducerIntent` schedules security-group
@@ -66,7 +72,10 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
 - Empty generations and generations without the accepted kind emit no intent.
 - Root rejects stale or cross-scope facts before calling these builders.
 - Matching fact kinds intentionally trigger even when payloads are malformed;
-  reducer handlers retain validation, retry, and dead-letter ownership.
+  reducer handlers retain validation, retry, and dead-letter ownership. The one
+  exception is `aws_warning`, which triggers only when it decodes: a pass
+  scheduled on a malformed warning would see an empty generation and retract
+  every finding service.
 - Root owns dispatcher order and deterministic final sorting. Reducer queue and
   graph-write contracts continue to own idempotency and retry behavior.
 

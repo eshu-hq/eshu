@@ -7,4 +7,8 @@
 // archived summary records. Both the reducer domain (reducer/security/finding)
 // and the Cypher writer (storage/cypher/cloud/security/finding) depend on this
 // leaf package without forming an import cycle with storage/cypher or reducer.
+//
+// It also owns the aws_warning coverage rules, WarningCoverageService and
+// WarningCoversSlice, shared by the projector's materialization trigger and the
+// finding reducer so that both read a warning the same way.
 package finding

@@ -30,6 +30,23 @@ func DecodeAWSResource(env facts.Envelope) (awsv1.Resource, error) {
 	return resource, nil
 }
 
+// DecodeAWSWarning decodes one aws_warning envelope into the typed
+// awsv1.Warning struct through the contracts seam, returning a self-classifying
+// *factDecodeError when the payload is missing a required field (account_id,
+// region, warning_kind) or is otherwise malformed. It is the single decode site
+// for the aws_warning kind on the reducer side. It quarantines rather than
+// failing closed: its caller, the cloud security finding pass, reads a warning
+// only as positive coverage evidence, and the projector never schedules a pass
+// on a warning that does not decode, so a skipped warning cannot be mistaken
+// for authoritative absence.
+func DecodeAWSWarning(env facts.Envelope) (awsv1.Warning, error) {
+	warning, err := factschema.DecodeAWSWarning(FactschemaEnvelope(env))
+	if err != nil {
+		return awsv1.Warning{}, factdecode.NewFactDecodeError(factschema.FactKindAWSWarning, err)
+	}
+	return warning, nil
+}
+
 // DecodeAWSRelationship decodes one aws_relationship envelope into the typed
 // awsv1.Relationship struct through the contracts seam, returning a
 // self-classifying *factDecodeError when the payload is missing a required field

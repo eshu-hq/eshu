@@ -43,8 +43,8 @@ func TestLoadAgainstRealReducer(t *testing.T) {
 		t.Fatalf("Load() error = %v", err)
 	}
 
-	if len(manifest.Kinds) != 172 {
-		t.Fatalf("len(manifest.Kinds) = %d, want 172 (169 prior + 3 cloud vulnerability posture / Trusted Advisor kinds, #12454); got %+v", len(manifest.Kinds), manifest.Kinds)
+	if len(manifest.Kinds) != 173 {
+		t.Fatalf("len(manifest.Kinds) = %d, want 173 (169 prior + 3 cloud vulnerability posture / Trusted Advisor kinds, #12454 + aws_warning, #12520); got %+v", len(manifest.Kinds), manifest.Kinds)
 	}
 
 	var awsResource *KindManifest
@@ -208,8 +208,8 @@ func TestGateAgainstRealReducerAndSchemas(t *testing.T) {
 	if len(violations) != 0 {
 		t.Fatalf("Gate() found %d violation(s) against the real repository state, want 0:\n%s", len(violations), violationsString(violations))
 	}
-	if len(manifest.Kinds) != 172 {
-		t.Fatalf("len(manifest.Kinds) = %d, want 172", len(manifest.Kinds))
+	if len(manifest.Kinds) != 173 {
+		t.Fatalf("len(manifest.Kinds) = %d, want 173", len(manifest.Kinds))
 	}
 }
 

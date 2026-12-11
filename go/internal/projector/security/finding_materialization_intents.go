@@ -10,6 +10,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 )
 
 // BuildCloudSecurityFindingMaterializationReducerIntent builds the single
@@ -17,12 +19,14 @@ import (
 // findings, per-resource vulnerability posture, Trusted Advisor checks and
 // resources, and their verified AFFECTS edges whenever at least one
 // cloud_security_finding, cloud_resource_vulnerability_posture,
-// cloud_trusted_advisor_check, cloud_trusted_advisor_resource, or security /
+// cloud_trusted_advisor_check, cloud_trusted_advisor_resource, security /
 // organization control-plane resource (GuardDuty detector, Security Hub hub,
-// Inspector v2 account, Organizations account, Trusted Advisor account) is
-// present in the generation. Triggering on those control-plane facts ensures a
-// zero-finding generation still runs lifecycle retraction and preserves
-// detector archived counts and account metadata.
+// Inspector v2 account, Organizations account, Trusted Advisor account), or
+// aws_warning naming a finding service is present in the generation.
+// Triggering on control-plane facts ensures a zero-finding generation still
+// runs lifecycle retraction and preserves detector archived counts and account
+// metadata; triggering on a warning retracts a service that was denied,
+// skipped, or expired past the transient carry bound.
 func BuildCloudSecurityFindingMaterializationReducerIntent(
 	scopeID string,
 	generationID string,
@@ -56,7 +60,37 @@ func BuildCloudSecurityFindingMaterializationReducerIntent(
 			SourceSystem: projectorintent.SourceSystem(envelope),
 		}, true
 	}
+	_, _, slice, _ := cloudjoin.ParseAWSScopeID(scopeID)
+	coversScope := func(env facts.Envelope) bool { return isFindingServiceWarningFact(env, slice) }
+	if envelope, ok := lookup.FirstOfKindMatching(cloud.AWSWarningFactKind, coversScope); ok {
+		return projectorintent.ReducerIntent{
+			ScopeID:      scopeID,
+			GenerationID: generationID,
+			Domain:       reducer.DomainCloudSecurityFindingMaterialization,
+			EntityKey:    string(reducer.DomainCloudSecurityFindingMaterialization) + ":" + scopeID,
+			Reason:       "cloud security finding service warning observed",
+			FactID:       envelope.FactID,
+			SourceSystem: projectorintent.SourceSystem(envelope),
+		}, true
+	}
 	return projectorintent.ReducerIntent{}, false
+}
+
+// isFindingServiceWarningFact accepts a warning the finding reducer will count
+// as coverage on a scope with the given service slice: live, decodable, and
+// naming a finding service the slice covers. A warning that does not decode
+// must not schedule a pass, because the reducer would quarantine it, see an
+// empty generation, and retract every finding service.
+func isFindingServiceWarningFact(env facts.Envelope, slice string) bool {
+	if env.IsTombstone {
+		return false
+	}
+	warning, err := decodeSecurityFindingAWSWarning(env)
+	if err != nil || warning.ServiceKind == nil {
+		return false
+	}
+	service, ok := secfinding.WarningCoverageService(*warning.ServiceKind)
+	return ok && secfinding.WarningCoversSlice(service, slice)
 }
 
 func alwaysTriggerSecurityFindingFact(facts.Envelope) bool {

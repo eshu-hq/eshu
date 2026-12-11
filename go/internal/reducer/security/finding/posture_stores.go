@@ -7,12 +7,15 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -114,13 +117,22 @@ type batchServiceCoverage struct {
 	isAWS                   bool
 	serviceSlice            string
 	observedFindingServices map[string]struct{}
-	hasFindings             bool
-	hasPostures             bool
-	hasTAChecks             bool
-	hasTAResources          bool
-	hasAccountMeta          bool
-	emptyGeneration         bool
-	controlPlane            controlPlaneExtraction
+	// factServices are the observed services with finding or posture facts.
+	factServices map[string]struct{}
+	// warningServices are the observed services an aws_warning names, limited
+	// to the scope's service slice.
+	warningServices map[string]coverageWarning
+	hasFindings     bool
+	hasPostures     bool
+	hasTAChecks     bool
+	hasTAResources  bool
+	hasAccountMeta  bool
+	emptyGeneration bool
+	controlPlane    controlPlaneExtraction
+}
+
+func (c batchServiceCoverage) warningServiceNames() []string {
+	return slices.Sorted(maps.Keys(c.warningServices))
 }
 
 func computeBatchServiceCoverage(
@@ -130,32 +142,49 @@ func computeBatchServiceCoverage(
 	decodedTAChecks []decodedTACheck,
 	decodedTAResources []decodedTAResource,
 	controlPlane controlPlaneExtraction,
+	warnings map[string]coverageWarning,
 ) batchServiceCoverage {
 	_, _, rawSlice, isAWS := cloudjoin.ParseAWSScopeID(scopeID)
 	serviceSlice := normalizeScopeServiceSlice(rawSlice)
-	observed := make(map[string]struct{})
+	factServices := make(map[string]struct{})
 	for _, svc := range collectSourceServices(decoded) {
-		observed[svc] = struct{}{}
-	}
-	for _, svc := range controlPlane.findingServices() {
-		observed[svc] = struct{}{}
+		factServices[svc] = struct{}{}
 	}
 	for _, item := range decodedPostures {
 		if svc := strings.ToLower(strings.TrimSpace(item.payload.SourceService)); svc != "" {
-			observed[svc] = struct{}{}
+			factServices[svc] = struct{}{}
 		}
+	}
+	// A warning is coverage evidence like a control-plane resource. On a sliced
+	// scope only the slice's own service counts.
+	warningServices := make(map[string]coverageWarning)
+	for svc, warning := range warnings {
+		if secfinding.WarningCoversSlice(svc, serviceSlice) {
+			warningServices[svc] = warning
+		}
+	}
+	observed := maps.Clone(factServices)
+	for _, svc := range controlPlane.findingServices() {
+		observed[svc] = struct{}{}
+	}
+	for svc := range warningServices {
+		observed[svc] = struct{}{}
 	}
 	hasFindings := len(decoded) > 0
 	hasPostures := len(decodedPostures) > 0
 	hasTAChecks := len(decodedTAChecks) > 0
 	hasTAResources := len(decodedTAResources) > 0
 	hasAccountMeta := len(controlPlane.accountMetadata) > 0
+	// A generation with a covering warning is not empty: an empty one retracts
+	// every listed service and marks the finding store complete.
 	emptyGen := !hasFindings && !hasPostures && !hasTAChecks && !hasTAResources &&
-		!hasAccountMeta && !controlPlane.hasAnyControlPlane()
+		!hasAccountMeta && !controlPlane.hasAnyControlPlane() && len(warningServices) == 0
 	return batchServiceCoverage{
 		isAWS:                   isAWS,
 		serviceSlice:            serviceSlice,
 		observedFindingServices: observed,
+		factServices:            factServices,
+		warningServices:         warningServices,
 		hasFindings:             hasFindings,
 		hasPostures:             hasPostures,
 		hasTAChecks:             hasTAChecks,
@@ -175,7 +204,8 @@ func (c batchServiceCoverage) hasAllCoreFindingServices() bool {
 }
 
 func (c batchServiceCoverage) shouldPersistPostures() bool {
-	return c.hasPostures || c.controlPlane.hasService("inspector2") || c.serviceSlice == "inspector2"
+	_, warned := c.warningServices["inspector2"]
+	return c.hasPostures || c.controlPlane.hasService("inspector2") || c.serviceSlice == "inspector2" || warned
 }
 
 func (c batchServiceCoverage) shouldRetractFindings() bool {
