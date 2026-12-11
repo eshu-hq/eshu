@@ -25,5 +25,7 @@
 // retracts. An inspector2 warning also covers vulnerability postures. On a
 // service-sliced scope only the slice's own warning counts. A finding-service
 // warning whose account_id is not the scope's account is quarantined as
-// input_invalid and covers nothing.
+// input_invalid and covers nothing. A warning that names no finding service is
+// skipped before the strict decode, so it can neither fail the work item nor
+// count as input_invalid.
 package finding

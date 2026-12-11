@@ -36,6 +36,7 @@ func DecodeAWSResource(env facts.Envelope) (awsv1.Resource, error) {
 // region, warning_kind) or is otherwise malformed. It is the single decode site
 // for the aws_warning kind on the reducer side. It neither quarantines nor
 // fails the work item itself; its caller, the cloud security finding pass,
+// decodes only a warning whose service_kind names a finding service, and
 // partitions the error: a malformed payload is quarantined as input_invalid
 // and covers nothing, while an unsupported schema major fails the work item.
 // The pass reads a warning only as positive coverage evidence, and the

@@ -33,12 +33,13 @@ func (w coverageWarning) less(other coverageWarning) bool {
 // error_class, or effect: the collector attempted the service in this
 // generation, so the service's records in the generation are its whole answer.
 // Records it did commit, including rows the host carried forward, stay in the
-// active set. Tombstones are skipped. An
-// undecodable warning, or a finding-service warning whose account_id is not
-// the scope's account, is quarantined and covers nothing, matching how
-// findings are decoded. Several warnings for
-// one service keep the lexically smallest detail, so the result never depends
-// on fact order.
+// active set. Tombstones are skipped. So is a warning whose raw service_kind
+// names no finding service, before the strict decode: it is not this pass's
+// input, so it can neither fail the work item nor count as input_invalid. An
+// undecodable finding-service warning, or one whose account_id is not the
+// scope's account, is quarantined and covers nothing, matching how findings are
+// decoded. Several warnings for one service keep the lexically smallest detail,
+// so the result never depends on fact order.
 func decodeCoverageWarnings(
 	scopeID string,
 	envelopes []facts.Envelope,
@@ -48,6 +49,10 @@ func decodeCoverageWarnings(
 	var quarantined []factdecode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.FactKind != cloud.AWSWarningFactKind || env.IsTombstone {
+			continue
+		}
+		rawService, _ := env.Payload["service_kind"].(string)
+		if _, ok := secfinding.WarningCoverageService(rawService); !ok {
 			continue
 		}
 		warning, err := schemadecode.DecodeAWSWarning(env)
@@ -61,10 +66,6 @@ func decodeCoverageWarnings(
 			}
 			continue
 		}
-		service, ok := secfinding.WarningCoverageService(derefPtr(warning.ServiceKind))
-		if !ok {
-			continue
-		}
 		if !secfinding.WarningAccountMatches(warning.AccountID, scopeAcct) {
 			quarantined = append(quarantined, factdecode.QuarantinedFact{
 				FactID:         env.FactID,
@@ -74,6 +75,9 @@ func decodeCoverageWarnings(
 			})
 			continue
 		}
+		// The decode read the same key, so this is the service the raw check
+		// accepted.
+		service, _ := secfinding.WarningCoverageService(derefPtr(warning.ServiceKind))
 		detail := coverageWarning{warningKind: warning.WarningKind, errorClass: derefPtr(warning.ErrorClass)}
 		if existing, seen := covered[service]; !seen || detail.less(existing) {
 			covered[service] = detail
