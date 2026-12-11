@@ -365,7 +365,10 @@ func buildCloudResourceIdentityListQueryWithMatches(filter CloudResourceListPage
         LIMIT 1
       ), FALSE)`,
 	}
-	if filter.Provider != "" {
+	providerKinds := cloudResourceMultiKindProviderCollectorKinds(filter.Provider)
+	if len(providerKinds) > 0 {
+		conditions = append(conditions, cloudResourceProviderKindCondition)
+	} else if filter.Provider != "" {
 		conditions = append(conditions, cloudResourceOwnerProviderCondition(filter.Provider, bind))
 	}
 	if filter.ResourceType != "" {
@@ -387,6 +390,9 @@ func buildCloudResourceIdentityListQueryWithMatches(filter CloudResourceListPage
 			"(owner.winning_row->>'resource_type', owner.uid) > ("+afterType+", "+afterID+")")
 	}
 	limit := bind(filter.Limit)
+	if len(providerKinds) > 0 {
+		return buildCloudResourceMergedProviderPageQuery(conditions, providerKinds, limit), args
+	}
 
 	return `
 SELECT owner.uid, owner.winning_row->>'resource_type' AS resource_type

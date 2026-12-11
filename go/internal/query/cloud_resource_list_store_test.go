@@ -165,8 +165,15 @@ func TestBuildCloudResourceIdentityListQueryCoversEveryProductionVariant(t *test
 		if strings.Contains(query, "scope.source_key = ANY(") || strings.Contains(query, "fact.scope_id = ANY(") {
 			t.Errorf("variant %02d unscoped query contains grant predicate:\n%s", mask, query)
 		}
-		if strings.Count(query, "LIMIT 1") != 1 {
-			t.Errorf("variant %02d must retain the correlated scalar LIMIT 1:\n%s", mask, query)
+		// A multi-kind provider (aws -> aws, aws_cloud) selects one ordered
+		// branch per collector kind (#12489); each branch keeps its own
+		// correlated active-fact probe.
+		branches := 1
+		if wants["collector_kind"] {
+			branches = len(cloudResourceMultiKindProviderCollectorKinds(filter.Provider))
+		}
+		if got := strings.Count(query, "LIMIT 1\n"); got != branches || strings.Count(query, "UNION ALL") != branches-1 {
+			t.Errorf("variant %02d must retain one correlated scalar LIMIT 1 per branch (got %d, want %d):\n%s", mask, got, branches, query)
 		}
 		if !strings.HasSuffix(strings.TrimSpace(query), fmt.Sprintf("LIMIT $%d", len(args))) {
 			t.Errorf("variant %02d outer limit is not the final operation:\n%s", mask, query)

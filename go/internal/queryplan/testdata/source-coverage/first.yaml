@@ -34,7 +34,6 @@ source_coverage:
           max_results: 500
   - file: cloud_resources.go
     calls:
-      - {symbol: "(*InfraHandler).listCloudResources", count: 1, source_sha256: 579da46cebac0d0975d2ae1cd27899c26b0d1f45a77965fb2875c42692723c20, entry_ids: [QP-CLOUD-RESOURCE-LIST-HYDRATION]}
       - symbol: queryWorkloadOwnedCloudResourceUIDs
         count: 1
         non_hot:
@@ -294,6 +293,9 @@ source_coverage:
   - file: impact/entity_map_traversal.go
     calls:
       - {symbol: "(*Handler).entityMapNeighborhoodRows", count: 1, source_sha256: b27f562e0e5b05bae8b52d618e61fbebbfff6026e94db8d3f48ef598bff726aa, entry_ids: [QP-ENTITY-MAP-DIRECT-REPOSITORY, QP-ENTITY-MAP-BOUNDED-REPOSITORY]}
+  - file: resource_list_hydration.go
+    calls:
+      - {symbol: "(*InfraHandler).hydrateCloudResourcePage", count: 1, source_sha256: ce5881779731ac057f50c6fe19742cd1af61a3c4b53652dd8c6ec1c3537001ab, entry_ids: [QP-CLOUD-RESOURCE-LIST-HYDRATION]}
   - file: selector/entity_repo_identity.go
     calls:
       - symbol: "HydrateResolvedEntityRepoIdentity"

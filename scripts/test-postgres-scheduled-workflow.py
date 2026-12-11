@@ -28,6 +28,7 @@ class PostgresScheduledWorkflowTests(unittest.TestCase):
         base = WORKFLOW_PATH.read_text()
         for cmd in (
             "          python3 scripts/test-postgres-scheduled-contract.py\n",
+            "          python3 scripts/test-postgres-scheduled-contract-disposable-query.py\n",
             "          python3 scripts/test-postgres-scheduled-workflow.py\n",
         ):
             self.assertIn(cmd, base)

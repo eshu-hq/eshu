@@ -575,9 +575,12 @@ import (
 // aws_freshness_triggers (513 = 512 + 1).
 // 489-491 (#12533) add reference_tokens TEXT[] and concurrent pre-v3 + v3 GIN
 // indexes on relationship_reference_candidate_keys (516 = 513 + 3).
+// 492-493 (#12489) add concurrent partial key indexes for the cloud resource
+// list enrichment drift probes (518 = 516 + 2). 494 (#12489) adds whole-table
+// extended statistics on the enrichment ARN and raw-identity keys (519 = 518 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "22ba6c42d3db2c2b61ccc194cdf2671c9ed64207beed9b77df04ee21ba523101"
-	goldenBootstrapDefinitionsCount  = 516
+	goldenBootstrapDefinitionsDigest = "7d1e9362eb208f6befbf29acd8a8039c3f1202f66b9594056a539fa983570fe8"
+	goldenBootstrapDefinitionsCount  = 519
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

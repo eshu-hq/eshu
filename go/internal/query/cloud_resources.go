@@ -167,12 +167,14 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 		scanTruncated bool
 		err           error
 	)
+	pageStart := time.Now()
 	if pageStore, ok := h.CloudResources.(CloudResourceListPageStore); ok {
 		page, pageErr := pageStore.ListCloudResourceIdentityPage(r.Context(), pageFilter)
 		identities, scanTruncated, err = page.Identities, page.ScanTruncated, pageErr
 	} else {
 		identities, err = h.CloudResources.ListCloudResourceIdentities(r.Context(), pageFilter)
 	}
+	span.SetAttributes(attribute.Float64(cloudResourceListPageSelectionSecondsAttr, time.Since(pageStart).Seconds()))
 	if err != nil {
 		recordCloudResourceList(r.Context(), start, 0, 0, false, "store_error")
 		writeReadFailure(w, r, err, cloudResourceListCapability, cloudResourcePageSelectionFailedMessage)
@@ -191,38 +193,33 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	cypher, params := buildCloudResourceHydrationQuery(identities)
-	rows, err := h.Neo4j.Run(r.Context(), cypher, params)
-	if err != nil {
+	// Graph hydration and Postgres enrichment overlap (#12489); a graph
+	// failure takes precedence and cancels the enrichment.
+	hydration := h.hydrateCloudResourcePage(r.Context(), identities, access)
+	recordCloudResourceHydrationStages(span, hydration)
+	if hydration.graphErr != nil {
 		// The "graph_error" outcome label is accurate regardless of the eventual
 		// HTTP status (500 vs. the bounded-availability 503/504 below), so it
 		// keeps recording before the guard runs.
 		recordCloudResourceList(r.Context(), start, selectedRows, 0, truncated, "graph_error")
-		writeReadFailure(w, r, err, cloudResourceListCapability, cloudResourceGraphHydrationFailedMessage)
+		writeReadFailure(w, r, hydration.graphErr, cloudResourceListCapability, cloudResourceGraphHydrationFailedMessage)
 		return
 	}
-	var enrichment map[string]CloudResourceEnrichment
-	if enricher, ok := h.CloudResources.(CloudResourceEnrichmentStore); ok {
-		enrichment, err = enricher.EnrichCloudResources(
-			r.Context(),
-			identities,
-			!access.Scoped(),
-			access.GrantedRepositoryIDs(),
-			access.GrantedScopeIDs(),
-		)
-		if err != nil {
-			recordCloudResourceList(r.Context(), start, selectedRows, 0, truncated, "store_error")
-			writeReadFailure(w, r, err, cloudResourceListCapability, cloudResourcePageSelectionFailedMessage)
-			return
-		}
+	if hydration.enrichErr != nil {
+		recordCloudResourceList(r.Context(), start, selectedRows, 0, truncated, "store_error")
+		writeReadFailure(w, r, hydration.enrichErr, cloudResourceListCapability, cloudResourcePageSelectionFailedMessage)
+		return
 	}
-	results, err := hydrateCloudResourcePageWithAccess(identities, rows, enrichment, access)
+	results, err := hydrateCloudResourcePageWithAccess(identities, hydration.rows, hydration.enrichment, access)
 	if err != nil {
 		recordCloudResourceList(r.Context(), start, selectedRows, 0, truncated, "parity_error")
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, cloudResourceGraphProjectionFailedMessage)
 		return
 	}
-	if err := hydrateCloudResourceGraphOwnership(r.Context(), h.Neo4j, results, access); err != nil {
+	ownershipStart := time.Now()
+	err = hydrateCloudResourceGraphOwnership(r.Context(), h.Neo4j, results, access)
+	span.SetAttributes(attribute.Float64(cloudResourceListGraphOwnershipSecondsAttr, time.Since(ownershipStart).Seconds()))
+	if err != nil {
 		recordCloudResourceList(r.Context(), start, selectedRows, 0, truncated, "graph_error")
 		writeReadFailure(w, r, err, cloudResourceListCapability, cloudResourceGraphHydrationFailedMessage)
 		return

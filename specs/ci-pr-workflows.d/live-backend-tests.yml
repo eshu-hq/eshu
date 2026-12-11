@@ -90,6 +90,7 @@ workflows:
   - .github/actions/postgres-scheduled-bulk/action.yml
   - .github/actions/postgres-scheduled-storage/action.yml
   - scripts/test-postgres-scheduled-contract.py
+  - scripts/test-postgres-scheduled-contract-disposable-query.py
   - scripts/test-postgres-scheduled-fragments.py
   - scripts/test-postgres-scheduled-matrix.py
   - scripts/test-postgres-scheduled-runner.py

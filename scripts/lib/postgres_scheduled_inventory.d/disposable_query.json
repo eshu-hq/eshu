@@ -193,5 +193,12 @@
     "tests": [
       "TestSupplyChainImpactWinnersDefaultEnvLive"
     ]
+  },
+  "go/internal/query/resource_list_stage_profile_live_test.go": {
+    "group": "disposable_query",
+    "package": "github.com/eshu-hq/eshu/go/internal/query",
+    "tests": [
+      "TestCloudResourceStageProfileLive"
+    ]
   }
 }

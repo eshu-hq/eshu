@@ -316,6 +316,7 @@ def verify_setup_steps(setup_steps: list[str]) -> None:
         " Check exact enrollment and negative cases",
         "        run: |",
         "          python3 scripts/test-postgres-scheduled-contract.py",
+        "          python3 scripts/test-postgres-scheduled-contract-disposable-query.py",
         "          python3 scripts/test-postgres-scheduled-workflow.py",
         "          python3 scripts/test-postgres-scheduled-runner.py",
         "          python3 scripts/test-postgres-scheduled-rerun.py",
