@@ -111,6 +111,29 @@ class ProofEnumerationTest(unittest.TestCase):
         self.assert_red(self.declare(text, f"  - file: {self.first}\n    reason:\n"),
                         f"blank non_dsn_proofs reason for {self.first}")
 
+    def test_iv_quoted_empty_reason_fails(self) -> None:
+        text = self.undeclare(self.text, self.first)
+        for quoted in ('""', "''", '"  "'):
+            with self.subTest(reason=quoted):
+                self.assert_red(self.declare(text, entry(self.first, quoted)),
+                                f"blank non_dsn_proofs reason for {self.first}")
+
+    def test_iv_unquoted_hash_in_reason_fails(self) -> None:
+        text = self.undeclare(self.text, self.first)
+        self.assert_red(self.declare(text, entry(self.first, "hermetic # note")),
+                        f"unquoted '#' in non_dsn_proofs reason for {self.first}")
+
+    def test_iii_entry_naming_ignored_file_fails(self) -> None:
+        # go/_g* is gitignored, so the verifier never lists this file even
+        # though it exists on disk; an entry for it must not pass.
+        ignored = pathlib.Path(tempfile.mkdtemp(prefix="_genum-", dir=ROOT / "go"))
+        self.addCleanup(shutil.rmtree, ignored, True)
+        (ignored / "enum_ignored_proof_test.go").write_text(HERMETIC, encoding="utf-8")
+        path = f"{ignored.relative_to(ROOT).as_posix()}/enum_ignored_proof_test.go"
+        ignored_check = subprocess.run(["git", "-C", str(ROOT), "check-ignore", "-q", path], check=False)
+        self.assertEqual(ignored_check.returncode, 0, f"fixture must be gitignored: {path}")
+        self.assert_red(self.declare(self.text, entry(path)), f"non_dsn_proofs entry names missing file: {path}")
+
     def test_v_entry_without_proof_suffix_fails(self) -> None:
         path = self.plant("enum_helper_test.go")
         self.assert_red(self.declare(self.text, entry(path)),
@@ -139,7 +162,7 @@ class ProofEnumerationTest(unittest.TestCase):
         code, output = self.verify(self.text)
         self.assertEqual(code, 0, output)
         listed = subprocess.run(
-            ["git", "-C", str(ROOT), "ls-files", "--others", "--exclude-standard", "--cached", "go/"],
+            ["git", "-C", str(ROOT), "ls-files", "--others", "--exclude-standard", "--cached", "go/", "*.go"],
             capture_output=True, text=True, check=True).stdout.split()
         proofs = {p for p in listed if p.endswith("_proof_test.go")}
         rows = {p for p, _ in ROW.findall(self.text) if p.endswith("_proof_test.go")}

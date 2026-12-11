@@ -26,6 +26,14 @@ from live_tests_registry import load_non_dsn_proofs
 PROOF_SUFFIX = "_proof_test.go"
 
 
+def _unquoted(reason: str) -> str:
+    """Return reason without one pair of surrounding YAML quotes."""
+    value = reason.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        return value[1:-1]
+    return value
+
+
 def _declared(text: str) -> dict[str, str]:
     """Return the non_dsn_proofs entries, failing on a malformed one."""
     declared: dict[str, str] = {}
@@ -34,7 +42,7 @@ def _declared(text: str) -> dict[str, str]:
             raise ValueError(f"non_dsn_proofs entry is not a *{PROOF_SUFFIX} file: {path}")
         if path in declared:
             raise ValueError(f"duplicate non_dsn_proofs entry: {path}")
-        if not reason.strip():
+        if not _unquoted(reason).strip():
             raise ValueError(f"blank non_dsn_proofs reason for {path}")
         # Same YAML comment trap as ledger rows (#7425): quote such a reason.
         if not reason.lstrip().startswith(('"', "'")) and (
