@@ -21,7 +21,12 @@ verifier="${repo_root}/scripts/verify-go-deadcode.sh"
 # --- Pin parity: verifier default == go.mod x/tools == workflow install -----
 verifier_pin="$(rg -o 'ESHU_DEADCODE_VERSION:-v[0-9]+\.[0-9]+\.[0-9]+' "${verifier}" | head -n 1 | rg -o 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"
 gomod_pin="$(rg -o 'golang\.org/x/tools v[0-9]+\.[0-9]+\.[0-9]+' "${repo_root}/go/go.mod" | head -n 1 | rg -o 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"
-workflow_pin="$(rg -o 'cmd/deadcode@v[0-9]+\.[0-9]+\.[0-9]+' "${repo_root}/.github/workflows/go-deadcode.yml" | head -n 1 | rg -o 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"
+workflow_pins="$(rg -o 'cmd/deadcode@v[0-9]+\.[0-9]+\.[0-9]+' "${repo_root}/.github/workflows/go-deadcode.yml" | rg -o 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -u)"
+workflow_pin="$(printf '%s\n' "${workflow_pins}" | head -n 1)"
+if [ "$(printf '%s\n' "${workflow_pins}" | wc -l | tr -d ' ')" -ne 1 ]; then
+  printf 'test-verify-go-deadcode: pin parity FAIL: mixed workflow deadcode pins (%s)\n' "${workflow_pins}" >&2
+  exit 1
+fi
 if [ -z "${verifier_pin}" ] || [ -z "${gomod_pin}" ] || [ -z "${workflow_pin}" ]; then
   printf 'test-verify-go-deadcode: pin parity: could not resolve pins (verifier=%q gomod=%q workflow=%q)\n' "${verifier_pin}" "${gomod_pin}" "${workflow_pin}" >&2
   exit 2
