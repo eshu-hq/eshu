@@ -37,6 +37,7 @@ RETURN target_repo_id AS repo_id,
 ORDER BY target_repo_id ASC, path ASC, name ASC
 LIMIT $limit`
 
+// #nosec G101 -- static Cypher query literal matching CI workflow file paths, not credentials
 const ownershipWorkflowFilesCypher = `UNWIND $repo_ids AS target_repo_id
 MATCH (f:File {repo_id: target_repo_id})
 WHERE coalesce(f.relative_path, f.path, '') STARTS WITH '.github/workflows/'
