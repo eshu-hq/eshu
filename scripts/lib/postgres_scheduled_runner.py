@@ -57,6 +57,10 @@ GROUP_TIMEOUTS = {
     # Readiness runs 20+ root storage proofs under -race; give 2x headroom
     # over the ~360s wall-clock ceiling while staying well below the 40m job cap.
     "readiness": "12m",
+    # Disposable query runs 30+ live query proofs (including two 44k-owner
+    # scale proofs) under -race, reaching 310-360s+ and hitting the 6m default
+    # on hosted runners (#12527, #12529). Give 2x headroom inside the 60m cap.
+    "disposable_query": "12m",
 }
 
 
