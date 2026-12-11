@@ -31,8 +31,8 @@ func WarningAccountMatches(warningAccount, scopeAccount string) bool {
 // service it is retraction coverage for: guardduty, securityhub, or inspector2
 // (the legacy "inspector" token counts as inspector2). Any other service kind
 // covers nothing. The projector's materialization trigger and the finding
-// reducer share this set, WarningCoversSlice, and WarningAccountMatches, so a warning that schedules a
-// pass is a warning the pass counts.
+// reducer share this set, WarningCoversSlice, and WarningAccountMatches, so a
+// warning that schedules a pass is a warning the pass counts.
 func WarningCoverageService(serviceKind string) (string, bool) {
 	switch service := strings.ToLower(strings.TrimSpace(serviceKind)); service {
 	case "guardduty", "securityhub", "inspector2":
