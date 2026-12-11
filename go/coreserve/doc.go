@@ -448,7 +448,7 @@
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
-// v0.0.0-20261211050056-287771d6d959 (main commit 287771d6d959, v0.9.20),
+// v0.0.0-20261211140133-7f5819033046 (main commit 7f5819033046, v0.9.21),
 // supplying all exported mounts, builders, readers, Ask/CLI-support/service-intel
 // seams, ScopedTokenDeps.HTTPClient (DB and HTTPClient required when
 // ESHU_AUTH_RESOURCE_URI is set; nil fails closed without http.DefaultClient),
@@ -458,13 +458,13 @@
 // security findings (#12405), live k8s (#12232), DevSecOps (#12415-#12420,
 // #12427-#12429, #12441-#12443, #12445, #12447, #12449), observability/PagerDuty
 // (#12235-#12237, #12440, #12452, #12466), cloud posture/longitudinal vuln diff
-// (#12454-#12457, #12467, #12480, #12484, #12486), resource ownership (#12459-#12463,
-// #12513), cloud origin inputs (#12444, #12511), and 512 migration rows (+3:
-// 485-487; DBs behind 287771d6d959 probe AdminMutationSchemaIncompatible).
-// No parent go/v* tag is ever cut; consumers pin go/coreserve/vX.Y.Z,
-// never a pseudo-versioned fork. Because the parent resolves go/apilib via a
-// replace dependents never see, this module requires go/apilib v0.5.0 directly
-// (MVS carries that floor); main has untagged apilib changes (#12272, #12278,
+// (#12454-#12458, #12467, #12480, #12484, #12486, #12505, #12514), resource
+// ownership (#12459-#12463, #12513), cloud origin inputs (#12444, #12511, #12519),
+// AWS freshness deferral (#12488, #12516), and 513 migration rows (+1 vs v0.9.20: 488;
+// DBs behind 7f5819033046 probe AdminMutationSchemaIncompatible). No parent go/v* tag
+// is cut; consumers pin go/coreserve/vX.Y.Z, not a fork. Because the parent resolves
+// go/apilib via a replace dependents never see, this module requires go/apilib v0.5.0
+// directly (MVS carries that floor); main has untagged apilib changes (#12272, #12278,
 // #12328, #12349) — re-check on every re-pin.
 //
 // Observability: pure delegation. This package defines no new metric,
