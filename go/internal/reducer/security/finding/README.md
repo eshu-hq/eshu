@@ -23,9 +23,11 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   or inspector2 (`inspector` counts as inspector2). An empty generation retracts
   every listed service, and a finding-service slice retracts its own service
   whenever the pass runs. A warning covers its service whatever its
-  `warning_kind`, `error_class`, or effect, because the collector tried it and
-  committed no records. Rows the collector host carried forward after a
-  transient failure are in the generation, so they stay active. An inspector2
+  `warning_kind`, `error_class`, or effect, because the collector attempted the
+  service in this generation, so its records in the generation are its whole
+  answer. Records it did commit (a truncation or partial-unavailability warning
+  can sit beside them), including rows the collector host carried forward after
+  a transient failure, stay active. An inspector2
   warning also covers vulnerability postures. A covering warning makes the
   generation non-empty, so services nothing names keep their findings; the
   finding store is complete only when all three core services are covered. On a

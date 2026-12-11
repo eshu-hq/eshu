@@ -15,9 +15,10 @@
 // aws_warning naming guardduty, securityhub, or inspector2. An empty generation
 // retracts every listed service, and a finding-service slice retracts its own
 // service whenever the pass runs. A warning covers its service whatever its
-// kind or error class, because the collector tried the service and committed no
-// records; rows carried forward for a transient failure are part of the
-// generation and stay active. An inspector2 warning also covers vulnerability
+// kind or error class, because the collector attempted the service in this
+// generation, so the service's records in the generation are its whole answer:
+// whatever it did commit, including rows carried forward after a transient
+// failure, stays active, and the rest retracts. An inspector2 warning also covers vulnerability
 // postures. A generation with a covering warning is not empty. On a
 // service-sliced scope only the slice's own warning counts. A finding-service
 // warning whose account_id is not the scope's account is quarantined as

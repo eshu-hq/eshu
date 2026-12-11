@@ -30,9 +30,10 @@ func (w coverageWarning) less(other coverageWarning) bool {
 
 // decodeCoverageWarnings returns, per finding service, the aws_warning that
 // names it. A warning covers its service whatever its warning_kind,
-// error_class, or effect: the collector tried the service and committed no
-// records for it, and rows the host carried forward are part of the
-// generation, so they stay in the active set. Tombstones are skipped. An
+// error_class, or effect: the collector attempted the service in this
+// generation, so the service's records in the generation are its whole answer.
+// Records it did commit, including rows the host carried forward, stay in the
+// active set. Tombstones are skipped. An
 // undecodable warning, or a finding-service warning whose account_id is not
 // the scope's account, is quarantined and covers nothing, matching how
 // findings are decoded. Several warnings for
