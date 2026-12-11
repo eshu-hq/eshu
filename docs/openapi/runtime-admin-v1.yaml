@@ -1009,8 +1009,8 @@ components:
           description: >
             Derived, additive per-instance runtime view over coordinator
             registration, direct collector status evidence, and persisted
-            source or reducer fact evidence. Absent when no runtime evidence
-            exists.
+            source, reducer, or clean zero-fact scan (clean_scan) evidence.
+            Absent when no runtime evidence exists.
           type: array
           items:
             $ref: "#/components/schemas/CollectorRuntimeStatus"
