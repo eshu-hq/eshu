@@ -115,8 +115,36 @@ func TestSummaryStoreNilAndDecoding(t *testing.T) {
 	if len(q.lastArgs) != 1 {
 		t.Fatalf("bound args = %d, want 1 cutoff timestamp", len(q.lastArgs))
 	}
-	if gotCutoff, ok := q.lastArgs[0].(time.Time); !ok || !gotCutoff.Equal(fixedNow.Add(-DefaultDegradedWindow)) {
-		t.Fatalf("cutoff arg = %#v, want %v", q.lastArgs[0], fixedNow.Add(-DefaultDegradedWindow))
+	wantCutoff := time.Date(2026, 6, 1, 11, 30, 0, 0, time.UTC)
+	if DefaultDegradedWindow != 1800*time.Second {
+		t.Fatalf("DefaultDegradedWindow = %v, want 30m (1800s)", DefaultDegradedWindow)
+	}
+	if gotCutoff, ok := q.lastArgs[0].(time.Time); !ok || !gotCutoff.Equal(wantCutoff) {
+		t.Fatalf("cutoff arg = %#v, want %v", q.lastArgs[0], wantCutoff)
+	}
+
+	// Non-positive window falls back to DefaultDegradedWindow (30m); positive window is respected.
+	for _, tc := range []struct {
+		name   string
+		window time.Duration
+		want   time.Time
+	}{
+		{name: "zero_window_uses_default", window: 0, want: wantCutoff},
+		{name: "negative_window_uses_default", window: -5 * time.Minute, want: wantCutoff},
+		{name: "custom_positive_window", window: 10 * time.Minute, want: time.Date(2026, 6, 1, 11, 50, 0, 0, time.UTC)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wq := &stubReadinessQueryer{rows: &stubReadinessRows{vals: []int{1, 0, 0, 1, 0}}}
+			ws := NewSummaryStore(wq)
+			ws.now = func() time.Time { return fixedNow }
+			ws.window = tc.window
+			if _, err := ws.SummarizeReadiness(context.Background()); err != nil {
+				t.Fatalf("SummarizeReadiness(%s): %v", tc.name, err)
+			}
+			if gotCutoff, ok := wq.lastArgs[0].(time.Time); !ok || !gotCutoff.Equal(tc.want) {
+				t.Fatalf("%s cutoff = %#v, want %v", tc.name, wq.lastArgs[0], tc.want)
+			}
+		})
 	}
 
 	emptyRows := &stubReadinessRows{}

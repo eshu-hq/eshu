@@ -228,11 +228,11 @@ func buildSecurityGroupRulesQuery(
 	epScope := ""
 	if access.Scoped() {
 		params["allowed_scope_ids"] = ownership.GrantIDs(access)
-		epScope = "\n  AND (NOT ep:CloudResource OR ep.scope_id IN $allowed_scope_ids)"
+		epScope = "\n  AND (NOT 'CloudResource' IN labels(ep) OR ep.scope_id IN $allowed_scope_ids)"
 	}
 	cypher := "UNWIND $sg_uids AS target_sg_uid\n" +
 		"MATCH (sg:CloudResource {uid: target_sg_uid})-[allow:ALLOWS_INGRESS|ALLOWS_EGRESS]->(rule:SecurityGroupRule)-[:TO]->(ep)\n" +
-		"WHERE (ep:CidrBlock OR ep:PrefixList OR ep:CloudResource)" + epScope + "\n" +
+		"WHERE ('CidrBlock' IN labels(ep) OR 'PrefixList' IN labels(ep) OR 'CloudResource' IN labels(ep))" + epScope + "\n" +
 		"RETURN target_sg_uid AS sg_uid,\n" +
 		"       type(allow) AS rel_type,\n" +
 		"       rule.uid AS rule_uid,\n" +

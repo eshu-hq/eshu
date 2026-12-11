@@ -11,6 +11,7 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -19,15 +20,33 @@ const (
 	multiRuleRiskBonus      = 5
 )
 
-// toxicHostHydrationCypher enriches returned toxic-combination host summaries
+// buildToxicHostHydrationQuery enriches returned toxic-combination host summaries
 // with EC2 Name tag and instance_profile_arn via the CloudResource(uid) unique
-// constraint (NodeUniqueIndexSeek, zero OPTIONAL MATCH).
-const toxicHostHydrationCypher = `UNWIND $host_uids AS target_host_uid
-MATCH (h:CloudResource {uid: target_host_uid})
-RETURN h.uid AS host_uid,
-       coalesce(h.name, '') AS host_name,
-       coalesce(h.instance_profile_arn, '') AS instance_profile_arn
-ORDER BY h.uid ASC`
+// constraint (NodeUniqueIndexSeek, zero OPTIONAL MATCH), enforcing scope
+// isolation when access is scoped.
+func buildToxicHostHydrationQuery(
+	access querycontract.RepositoryAccessFilter,
+	hostUIDs []string,
+) (string, map[string]any) {
+	if access.Empty() || len(hostUIDs) == 0 {
+		return "", nil
+	}
+	params := map[string]any{
+		"host_uids": hostUIDs,
+	}
+	scopeFilter := ""
+	if access.Scoped() {
+		params["allowed_scope_ids"] = ownership.GrantIDs(access)
+		scopeFilter = "\nWHERE h.scope_id IN $allowed_scope_ids"
+	}
+	cypher := "UNWIND $host_uids AS target_host_uid\n" +
+		"MATCH (h:CloudResource {uid: target_host_uid})" + scopeFilter + "\n" +
+		"RETURN h.uid AS host_uid,\n" +
+		"       coalesce(h.name, '') AS host_name,\n" +
+		"       coalesce(h.instance_profile_arn, '') AS instance_profile_arn\n" +
+		"ORDER BY h.uid ASC"
+	return cypher, params
+}
 
 func buildToxicCombinationsHostGroupQuery(access querycontract.RepositoryAccessFilter, pq parsedQuery) (string, map[string]any) {
 	predicates, params := buildToxicCombinationPredicates(access, pq)
@@ -272,44 +291,45 @@ func (h *Handler) hydrateToxicHostMetadata(ctx context.Context, access querycont
 	}
 
 	if uniqueHosts := dedupSortedNonEmpty(hostUIDs); len(uniqueHosts) > 0 {
-		rows, err := h.Neo4j.Run(ctx, toxicHostHydrationCypher, map[string]any{
-			"host_uids": uniqueHosts,
-		})
-		if err != nil {
-			trace.SpanFromContext(ctx).RecordError(err)
-			if h.Logger != nil {
-				h.Logger.WarnContext(ctx, "toxic host metadata hydration query failed",
-					"route", routeToxicCombinations,
-					"host_count", len(uniqueHosts),
-					"error", truncateText(err.Error(), 256),
-				)
-			}
-		} else {
-			type hostMeta struct {
-				name            string
-				instanceProfile string
-			}
-			byUID := make(map[string]hostMeta, len(rows))
-			for _, row := range rows {
-				uid := stringValue(row["host_uid"])
-				if uid == "" {
-					continue
+		hostCypher, hostParams := buildToxicHostHydrationQuery(access, uniqueHosts)
+		if hostCypher != "" {
+			rows, err := h.Neo4j.Run(ctx, hostCypher, hostParams)
+			if err != nil {
+				trace.SpanFromContext(ctx).RecordError(err)
+				if h.Logger != nil {
+					h.Logger.WarnContext(ctx, "toxic host metadata hydration query failed",
+						"route", routeToxicCombinations,
+						"host_count", len(uniqueHosts),
+						"error", truncateText(err.Error(), 256),
+					)
 				}
-				byUID[uid] = hostMeta{
-					name:            stringValue(row["host_name"]),
-					instanceProfile: stringValue(row["instance_profile_arn"]),
+			} else {
+				type hostMeta struct {
+					name            string
+					instanceProfile string
 				}
-			}
-			for i := range findings {
-				meta, ok := byUID[findings[i].Host.UID]
-				if !ok {
-					continue
+				byUID := make(map[string]hostMeta, len(rows))
+				for _, row := range rows {
+					uid := stringValue(row["host_uid"])
+					if uid == "" {
+						continue
+					}
+					byUID[uid] = hostMeta{
+						name:            stringValue(row["host_name"]),
+						instanceProfile: stringValue(row["instance_profile_arn"]),
+					}
 				}
-				if meta.name != "" && (findings[i].Host.Name == "" || findings[i].Host.Name == findings[i].Host.ResourceID) {
-					findings[i].Host.Name = meta.name
-				}
-				if meta.instanceProfile != "" && findings[i].Host.InstanceProfile == "" {
-					findings[i].Host.InstanceProfile = meta.instanceProfile
+				for i := range findings {
+					meta, ok := byUID[findings[i].Host.UID]
+					if !ok {
+						continue
+					}
+					if meta.name != "" && (findings[i].Host.Name == "" || findings[i].Host.Name == findings[i].Host.ResourceID) {
+						findings[i].Host.Name = meta.name
+					}
+					if meta.instanceProfile != "" && findings[i].Host.InstanceProfile == "" {
+						findings[i].Host.InstanceProfile = meta.instanceProfile
+					}
 				}
 			}
 		}

@@ -230,13 +230,6 @@ func (h *Handler) respondCloudSecurityFindings(
 		}
 		findings = append(findings, item)
 	}
-	if pq.Filters.dedupDelegatedAdminEnabled() {
-		before := len(findings)
-		findings = collapseDelegatedAdminFindings(findings)
-		if collapsed := before - len(findings); collapsed > 0 && hasExactTotal && !truncated && pq.Offset == 0 {
-			exactTotal = len(findings)
-		}
-	}
 
 	var paginationMeta pagination.Metadata
 	if hasExactTotal {

@@ -298,9 +298,12 @@ func (h *Handler) hydrateCloudflareDownstreamToxicHosts(
 		allCandidates[ouid] = struct{}{}
 	}
 
-	exposedRows, err := h.Neo4j.Run(ctx, cloudflareOriginExposedHostsCypher, map[string]any{
-		"origin_uids": originUIDs,
-	})
+	exposedCypher, exposedParams := buildCloudflareOriginExposedHostsQuery(access, originUIDs)
+	var exposedRows []map[string]any
+	var err error
+	if exposedCypher != "" {
+		exposedRows, err = h.Neo4j.Run(ctx, exposedCypher, exposedParams)
+	}
 	if err != nil {
 		h.warnEnrichmentErr(ctx, routeSecurityEdgeCloudflare, "exposed_hosts", err)
 	} else {

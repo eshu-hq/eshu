@@ -445,7 +445,7 @@ source_coverage:
       - {symbol: "(*Handler).hydrateAccountNames", count: 1, non_hot: {class: keyed_support, source_sha256: 35aae6920a0e9701ad15680401bd97c48f7bfb670dfa4b32317450193837b039, key_bound: bounded_key_batch, max_keys: 200, max_results: 200}}
   - file: security/toxic_host_group.go
     calls:
-      - {symbol: "(*Handler).hydrateToxicHostMetadata", count: 1, non_hot: {class: keyed_support, source_sha256: 7600760d7b9f6c5c130c14a3bb0c44de20ae63fddd3c5ecf3e2e574cc111daaf, key_bound: bounded_key_batch, max_keys: 100, max_results: 100}}
+      - {symbol: "(*Handler).hydrateToxicHostMetadata", count: 1, non_hot: {class: keyed_support, source_sha256: 7fdaedffab379640dd7eb56d6ec72667bb43f5cc302a8b5f6aae19ad85a1bda5, key_bound: bounded_key_batch, max_keys: 100, max_results: 100}}
   - file: security/findings.go
     calls:
       - {symbol: "(*Handler).listCloudSecurityFindings", count: 5, non_hot: {class: keyed_support, source_sha256: 2215134a03ee4e1086ab47e49c7d3d1adc87e6c1b7cbcd054d572cf6e43dcfa3, key_bound: single_key, max_results: 201}}
@@ -475,7 +475,7 @@ source_coverage:
     calls:
       - {symbol: "(*Handler).listCloudflareEdge", count: 2, non_hot: {class: keyed_support, source_sha256: 4241a1195c414f4e089a5d151956df6dfec1dc8927e2e9019be33607020cca84, key_bound: single_key, max_results: 101}}
       - {symbol: "(*Handler).fetchCloudflareInventoryBucket", count: 1, non_hot: {class: keyed_support, source_sha256: a8b04020bfac985ee77e25a58066a5e914ee8a749fc101c2fa478a612fd88143, key_bound: single_key, max_results: 101}}
-      - {symbol: "(*Handler).hydrateCloudflareDownstreamToxicHosts", count: 2, non_hot: {class: keyed_support, source_sha256: f2a42510af020c8944f054c6a2f375ce07c86afffc24134c9f0cc67402d0c294, key_bound: bounded_key_batch, max_keys: 100, max_results: 100}}
+      - {symbol: "(*Handler).hydrateCloudflareDownstreamToxicHosts", count: 2, non_hot: {class: keyed_support, source_sha256: fb88c95f40351749d135428876c17c776f6e5660d78f16467e7fadb5ccb44fdf, key_bound: bounded_key_batch, max_keys: 100, max_results: 100}}
   - file: impact/host/reads.go
     calls:
       - {symbol: "resolveHostCandidate", count: 2, non_hot: {class: keyed_support, source_sha256: f395bc0d866fadd211fd047a4cf9903737640b6d94753a58b32fd3e6dc11d133, key_bound: single_key, max_results: 250}}

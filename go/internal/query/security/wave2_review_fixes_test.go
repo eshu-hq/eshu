@@ -410,3 +410,39 @@ func TestWave2RoutesAuthScopeProfileAndLimitEnforcement(t *testing.T) {
 		})
 	}
 }
+
+func TestScopedToxicHostAndCloudflareOriginHydrationQueries(t *testing.T) {
+	t.Parallel()
+
+	emptyFilter := querycontract.RepositoryAccessFilterFromContext(
+		auth.ContextWithAuthContext(context.Background(), auth.AuthContext{Mode: auth.AuthModeScoped}),
+	)
+	scopedFilter := querycontract.RepositoryAccessFilterFromContext(
+		auth.ContextWithAuthContext(context.Background(), auth.AuthContext{
+			Mode:            auth.AuthModeScoped,
+			AllowedScopeIDs: []string{"scope:aws-1"},
+		}),
+	)
+
+	if cypher, params := buildToxicHostHydrationQuery(emptyFilter, []string{"host-1"}); cypher != "" || params != nil {
+		t.Fatalf("empty grant toxic host hydration should fail closed, got %q %v", cypher, params)
+	}
+	scopedCypher, scopedParams := buildToxicHostHydrationQuery(scopedFilter, []string{"host-1"})
+	if !strings.Contains(scopedCypher, "h.scope_id IN $allowed_scope_ids") {
+		t.Fatalf("scoped toxic host hydration missing scope filter:\n%s", scopedCypher)
+	}
+	if _, ok := scopedParams["allowed_scope_ids"]; !ok {
+		t.Fatalf("scoped toxic host hydration missing allowed_scope_ids param: %v", scopedParams)
+	}
+
+	if cypher, params := buildCloudflareOriginExposedHostsQuery(emptyFilter, []string{"origin-1"}); cypher != "" || params != nil {
+		t.Fatalf("empty grant cloudflare origin hydration should fail closed, got %q %v", cypher, params)
+	}
+	cfCypher, cfParams := buildCloudflareOriginExposedHostsQuery(scopedFilter, []string{"origin-1"})
+	if !strings.Contains(cfCypher, "host.scope_id IN $allowed_scope_ids") || !strings.Contains(cfCypher, "AS target_origin_uid") {
+		t.Fatalf("scoped cloudflare origin hydration missing scope filter or non-colliding unwind alias:\n%s", cfCypher)
+	}
+	if _, ok := cfParams["allowed_scope_ids"]; !ok {
+		t.Fatalf("scoped cloudflare origin hydration missing allowed_scope_ids param: %v", cfParams)
+	}
+}

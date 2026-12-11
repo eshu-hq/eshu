@@ -266,13 +266,31 @@ func buildCloudflareEdgeInventoryTypeQuery(
 	return cypher, params
 }
 
-// cloudflareOriginExposedHostsCypher maps matched origin UIDs to downstream
-// EC2/compute hosts exposed via EXPOSED_VIA edges.
-const cloudflareOriginExposedHostsCypher = `UNWIND $origin_uids AS origin_uid
-MATCH (host:CloudResource)-[:EXPOSED_VIA]->(origin:CloudResource {uid: origin_uid})
-RETURN origin_uid,
-       host.uid AS host_uid
-ORDER BY origin_uid ASC, host_uid ASC`
+// buildCloudflareOriginExposedHostsQuery maps matched origin UIDs to downstream
+// EC2/compute hosts exposed via EXPOSED_VIA edges, enforcing scope isolation
+// on downstream hosts when access is scoped.
+func buildCloudflareOriginExposedHostsQuery(
+	access querycontract.RepositoryAccessFilter,
+	originUIDs []string,
+) (string, map[string]any) {
+	if access.Empty() || len(originUIDs) == 0 {
+		return "", nil
+	}
+	params := map[string]any{
+		"origin_uids": originUIDs,
+	}
+	scopeFilter := ""
+	if access.Scoped() {
+		params["allowed_scope_ids"] = ownership.GrantIDs(access)
+		scopeFilter = "\nWHERE host.scope_id IN $allowed_scope_ids"
+	}
+	cypher := "UNWIND $origin_uids AS target_origin_uid\n" +
+		"MATCH (host:CloudResource)-[:EXPOSED_VIA]->(origin:CloudResource {uid: target_origin_uid})" + scopeFilter + "\n" +
+		"RETURN target_origin_uid AS origin_uid,\n" +
+		"       host.uid AS host_uid\n" +
+		"ORDER BY origin_uid ASC, host_uid ASC"
+	return cypher, params
+}
 
 // buildCloudflareToxicHostsQuery resolves active toxic combination hosts among
 // candidate downstream host UIDs via the toxic_combination_finding_host_uid index.

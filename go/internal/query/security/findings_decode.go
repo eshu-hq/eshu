@@ -71,64 +71,6 @@ func decodeCloudSecurityFindingRow(row map[string]any) CloudSecurityFindingItem 
 	return item
 }
 
-// collapseDelegatedAdminFindings deduplicates identical non-empty dedup_key
-// entries that can appear across delegated-admin and member-account collector
-// scopes, preferring the copy carrying non-empty affected_resources.
-func collapseDelegatedAdminFindings(items []CloudSecurityFindingItem) []CloudSecurityFindingItem {
-	if len(items) < 2 {
-		return items
-	}
-	out := make([]CloudSecurityFindingItem, 0, len(items))
-	idxByKey := make(map[string]int, len(items))
-	for _, item := range items {
-		key := strings.TrimSpace(item.DedupKey)
-		if key == "" {
-			out = append(out, item)
-			continue
-		}
-		existingIdx, dup := idxByKey[key]
-		if !dup {
-			idxByKey[key] = len(out)
-			out = append(out, item)
-			continue
-		}
-		existing := out[existingIdx]
-		mergedServices := mergeUniqueStrings(existing.SourceServices, item.SourceServices, 16)
-		if preferFindingCandidate(item, existing) {
-			item.SourceServices = mergedServices
-			if item.AccountName == "" {
-				item.AccountName = existing.AccountName
-			}
-			out[existingIdx] = item
-		} else {
-			existing.SourceServices = mergedServices
-			if existing.AccountName == "" {
-				existing.AccountName = item.AccountName
-			}
-			out[existingIdx] = existing
-		}
-	}
-	return out
-}
-
-func preferFindingCandidate(cand, cur CloudSecurityFindingItem) bool {
-	candHasRes := len(cand.AffectedResources) > 0
-	curHasRes := len(cur.AffectedResources) > 0
-	if candHasRes != curHasRes {
-		return candHasRes
-	}
-	if len(cand.AffectedResources) != len(cur.AffectedResources) {
-		return len(cand.AffectedResources) > len(cur.AffectedResources)
-	}
-	if cand.SeverityRank != cur.SeverityRank {
-		return cand.SeverityRank > cur.SeverityRank
-	}
-	if cand.LastSeenAt != cur.LastSeenAt {
-		return cand.LastSeenAt > cur.LastSeenAt
-	}
-	return cand.UID < cur.UID
-}
-
 func mergeUniqueStrings(a, b []string, limit int) []string {
 	seen := make(map[string]struct{}, len(a)+len(b))
 	out := make([]string, 0, len(a)+len(b))

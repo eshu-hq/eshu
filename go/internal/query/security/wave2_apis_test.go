@@ -35,6 +35,27 @@ func TestFindingsWave2FiltersDedupAndAccountNameHydration(t *testing.T) {
 					},
 				}, nil
 			default:
+				if strings.Contains(cypher, "AS effective_dedup_key") {
+					// Simulates Cypher-level dedup preferring the copy with affected_resources.
+					return []map[string]any{
+						{
+							"uid":            "csf:member-copy",
+							"provider":       "aws",
+							"source_service": "inspector2",
+							"account_id":     "111111111111",
+							"region":         "us-east-1",
+							"finding_id":     "insp-1",
+							"dedup_key":      "dk-shared-1",
+							"finding_type":   "CVE-2025-0001",
+							"severity_label": "CRITICAL",
+							"severity_rank":  int64(4),
+							"record_state":   "ACTIVE",
+							"title":          "OpenSSL vulnerability",
+							"last_seen_at":   "2026-12-01T10:00:00Z",
+							"event_count":    int64(9),
+						},
+					}, nil
+				}
 				return []map[string]any{
 					{
 						"uid":            "csf:delegated-admin-copy",
