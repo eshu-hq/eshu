@@ -81,7 +81,17 @@ func ssmHostPayloads(region, instanceID string) (application, platform map[strin
 
 // ssmHostEnvelopes builds a claim's own SSM host facts for one host.
 func ssmHostEnvelopes(region, instanceID string) []facts.Envelope {
+	return ssmHostEnvelopesWith(region, instanceID, nil)
+}
+
+// ssmHostEnvelopesWith builds a claim's own SSM host facts for one host and
+// adds extra top-level payload keys the satellite does not write, such as a
+// stray service_kind.
+func ssmHostEnvelopesWith(region, instanceID string, extra map[string]any) []facts.Envelope {
 	application, platform := ssmHostPayloads(region, instanceID)
+	for key, value := range extra {
+		application[key], platform[key] = value, value
+	}
 	out := make([]facts.Envelope, 0, 2)
 	for kind, payload := range map[string]map[string]any{
 		"aws_ssm_host_application": application, "aws_ssm_host_platform": platform,
@@ -104,6 +114,9 @@ func ssmHostEnvelopes(region, instanceID string) []facts.Envelope {
 // which keeps committed truth through a generation with no host rows.
 func TestSSMHostKindsAreExcludedForPerHostSupersession(t *testing.T) {
 	t.Parallel()
+	// The full text, not a fragment: a reason that names reducer/ssmhost but
+	// states a different ground must fail here, so any reword is deliberate.
+	const wantSSMHostExclusion = "per-host supersession in reducer/ssmhost keeps committed truth through a generation with no host rows; a carried row would restate a host the claim did not admit"
 	for _, kind := range ssmHostKinds {
 		rule, ok := kindRules[kind]
 		if !ok || rule.key != "" {
@@ -112,8 +125,9 @@ func TestSSMHostKindsAreExcludedForPerHostSupersession(t *testing.T) {
 		if strings.Contains(rule.exclusion, "not emitted") {
 			t.Errorf("kind %q exclusion %q repeats the stale premise; the live claim path emits it (#12586)", kind, rule.exclusion)
 		}
-		if !strings.Contains(rule.exclusion, "reducer/ssmhost") {
-			t.Errorf("kind %q exclusion %q does not name the per-host supersession in reducer/ssmhost", kind, rule.exclusion)
+		if rule.exclusion != wantSSMHostExclusion {
+			t.Errorf("kind %q exclusion = %q, want the per-host supersession ground %q; rewording it is a deliberate decision under #12586",
+				kind, rule.exclusion, wantSSMHostExclusion)
 		}
 	}
 }
@@ -131,6 +145,7 @@ func TestSSMHostSchemasDeclareNoServiceKey(t *testing.T) {
 		t.Fatal("resolve test file path")
 	}
 	root := filepath.Join(filepath.Dir(file), "..", "..", "..", "..", "..")
+	var unpinned []string
 	for _, kind := range ssmHostKinds {
 		properties := map[string]map[string]json.RawMessage{}
 		if fields, pinned := schemaFields(t, kind); pinned {
@@ -139,6 +154,8 @@ func TestSSMHostSchemasDeclareNoServiceKey(t *testing.T) {
 				declared[name] = nil
 			}
 			properties["pinned factschema module"] = declared
+		} else {
+			unpinned = append(unpinned, kind)
 		}
 		path := filepath.Join(root, "sdk", "go", "factschema", "schema", kind+".v1.schema.json")
 		raw, err := os.ReadFile(path)
@@ -164,18 +181,24 @@ func TestSSMHostSchemasDeclareNoServiceKey(t *testing.T) {
 			}
 		}
 	}
+	if len(unpinned) > 0 {
+		t.Logf("pinned factschema module ships no schema for %v; only the in-repo schema half was asserted for them", unpinned)
+	}
 }
 
 // TestDecideSlicesKeepsSSMDiscoveryThrottleSlice proves a throttled
 // ssm_host_inventory discovery call still yields its slice, so the carry
 // decision and its "slice decided" log record see the failure. Own SSM host
-// rows never own the slice, in its region or another: the SSM kinds have no
-// service key in the carry map.
+// rows never own the slice, in its region or another, and not even when a row
+// carries a stray top-level service_kind of ssm_host_inventory: the SSM kinds
+// have no service key in the carry map, so classification is by kind.
 func TestDecideSlicesKeepsSSMDiscoveryThrottleSlice(t *testing.T) {
 	t.Parallel()
 	envelopes := []facts.Envelope{ssmDiscoveryThrottledWarning(t, "us-east-1")}
 	envelopes = append(envelopes, ssmHostEnvelopes("us-west-2", "i-00000000000000002")...)
 	envelopes = append(envelopes, ssmHostEnvelopes("us-east-1", "i-00000000000000003")...)
+	envelopes = append(envelopes, ssmHostEnvelopesWith("us-east-1", "i-00000000000000004",
+		map[string]any{string(ServiceKeyServiceKind): ssmHostInventoryService})...)
 	got, rejected := DecideSlices(envelopes)
 	if rejected != 0 {
 		t.Fatalf("rejected = %d, want 0", rejected)

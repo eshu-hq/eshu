@@ -71,9 +71,10 @@
 // ssm_host_inventory service and are excluded by design (eshu-hq/eshu#12586):
 // reducer/ssmhost supersedes per host, so committed truth stands through a
 // generation with no host rows and the host read model reports it unknown
-// (stale once the committed capture ages past its bound), while a carried row would restate a host the claim did not admit. A
-// throttled ssm_host_inventory discovery call still decides a slice, which
-// reports no_source_rows or no_predecessor.
+// (stale once the committed capture ages past its bound), while a carried row
+// would restate a host the claim did not admit. A throttled ssm_host_inventory
+// discovery call still decides a slice, which reports no_source_rows or
+// no_predecessor.
 //
 // A cut posture read (eshu-hq/eshu#12540) is a separate case. The collector
 // keeps the vulnerability posture rows it read before a deadline, record

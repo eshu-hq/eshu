@@ -160,9 +160,13 @@ Known gaps:
   log and `eshu_dp_aws_carry_forward_slices_total` report the slice as
   `no_source_rows`. Reads that use only the active generation's facts, such as
   SBOM host attachment and supply-chain host reads, see no host rows for that
-  generation. If SSM host rows are more than half of the prior generation's
-  rows, the successor guard refuses the new generation and the prior one stays
-  active.
+  generation. The successor guard counts every row of the new generation
+  (its own rows, `aws_warning` rows, and carried rows) against the prior
+  generation's. If that total falls under half of the prior total, the guard
+  refuses the new generation and the prior one stays active. Losing a large
+  share of SSM host rows can cause that. There is no fixed SSM-share
+  threshold; measuring the effect on SSM-heavy scopes is tracked in
+  eshu-hq/eshu#12590.
 - Security Hub findings aggregated from other regions keep the region they
   came from. If the aggregating region's read fails transiently, those
   findings are not carried and retract until the next successful read. This

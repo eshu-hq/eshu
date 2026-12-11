@@ -299,9 +299,11 @@ because they arrive in the same stream.
   rows.
 - The SSM host kinds are not carried (#12586). Graph truth survives a
   failed discovery call, but active-generation fact readers see no host rows
-  for that generation. When SSM host rows are more than half of the prior
-  generation's collector rows, the #7926 successor guard refuses the
-  successor and the prior generation stays active.
+  for that generation. The #7926 successor guard refuses a successor whose
+  total fact count (its own rows, `aws_warning` rows, and carried rows) falls
+  under half of the prior generation's. Losing a large share of SSM host
+  rows can cause that; there is no fixed SSM-share threshold. Measuring it
+  is tracked in #12590.
 - Security Hub cross-region aggregated findings are not carried when the
   aggregating region's read fails transiently (#12469 ruling K3). Their
   payload `region` is the region the finding came from, not the aggregating

@@ -416,6 +416,7 @@ workflows:
   - go/internal/storage/postgres/transient_carry_live_test.go
   - go/internal/storage/postgres/transient_carry_posture_live_test.go
   - go/internal/storage/postgres/transient_carry_relationship_live_test.go
+  - go/internal/storage/postgres/transient_carry_ssm_host_live_test.go
   - go/internal/storage/postgres/value_flow_refresh_ack_live_test.go
   - go/internal/storage/postgres/value_flow_refresh_fanout_live_test.go
   - go/internal/storage/postgres/workflow_control.go

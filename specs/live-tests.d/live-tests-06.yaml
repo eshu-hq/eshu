@@ -350,6 +350,11 @@ tests:
     class: verified_scheduled
     reason: "#12471 disposable PostgreSQL two-connection proof that the carry verification's FOR SHARE on the source generation row is load-bearing: a second connection holding an uncommitted status change on the source row blocks the verify statement (observed in pg_locks and pg_blocking_pids), after that commit the verify affects 0 rows and the writer returns ErrSourceChanged, and while the verify transaction is open a second connection's UPDATE of the source row fails with SQLSTATE 55P03 under lock_timeout and succeeds after the verify transaction rolls back; runs in the PR-triggered postgres-scheduled readiness group"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/transient_carry_ssm_host_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12586 disposable PostgreSQL proof through the real SQL reader and commit path that AWS transient carry-forward leaves SSM host rows behind by design: when the ssm_host_inventory discovery call and guardduty are both throttled in the next generation, guardduty's detector carries (the control that the reader works) while none of the prior generation's aws_ssm_host_application and aws_ssm_host_platform rows carry, including one with a stray top-level service_kind of ssm_host_inventory, so the exclusion is by kind and not by a missing payload key; runs in the PR-triggered postgres-scheduled readiness group"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/repository_retirements_mark_race_live_test.go
     tag: ~
     class: verified_scheduled
