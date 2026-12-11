@@ -85,6 +85,18 @@ func TestOriginCandidateTypesShareNoWritableMemory(t *testing.T) {
 			t.Errorf("OriginCandidateFacts.%s is exported: the cached backing array must stay private", field.Name)
 		}
 	}
+	// A new method could hand out the backing array (for example an Items()
+	// []OriginCandidateFact accessor), so the exported method set is pinned to
+	// the two that only yield copies.
+	for _, typ := range []reflect.Type{list, reflect.PointerTo(list)} {
+		var methods []string
+		for i := range typ.NumMethod() {
+			methods = append(methods, typ.Method(i).Name)
+		}
+		if !slices.Equal(methods, []string{"All", "Len"}) {
+			t.Errorf("%s exports methods %q, want only [All Len]: any other accessor must be checked for sharing the cached backing array", typ, methods)
+		}
+	}
 }
 
 func TestNewOriginCandidateFactsCopiesItsInput(t *testing.T) {
