@@ -78,6 +78,12 @@ VALUES ($1, $2, $3, now(), now(), 'snapshot')`, gen, scopeID, status)
 		{uid: "u-raw-declared", arn: "arn:aws:s3:::u-raw-declared", scopeID: scopeCloud, gen: "gen-cloud"},
 		{uid: "u-azure", resourceID: "/subscriptions/AbC/resourceGroups/RG/providers/Microsoft.Storage/storageAccounts/sa1", scopeID: scopeCloud, gen: "gen-cloud"},
 		{uid: "u-gcp", resourceID: "//compute.googleapis.com/projects/p1/zones/z1/instances/i1", scopeID: scopeCloud, gen: "gen-cloud"},
+		// A GCP-shaped identity carried in arn: raw identity equals tf-gcp's
+		// tfstate_mc key, but the multi-cloud leg admits only owners with no
+		// arn, so it must stay in the observed list on both builders. The
+		// group-summary state join has no arn guard; there the differential
+		// only requires the two builders to agree.
+		{uid: "u-mc-arn", arn: "//compute.googleapis.com/projects/p1/zones/z1/instances/i1", scopeID: scopeCloud, gen: "gen-cloud"},
 		{uid: "u-tf-arn", arn: "arn:aws:ec2:us-east-1:111122223333:instance/i-tf", scopeID: scopeCloud, gen: "gen-cloud"},
 		{uid: "u-tf-idonly", resourceID: "id-only-12444", scopeID: scopeCloud, gen: "gen-cloud"},
 		{uid: "u-data-mode", arn: "arn:aws:s3:::u-data-mode", scopeID: scopeCloud, gen: "gen-cloud"},
@@ -332,6 +338,7 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, fx.uid, string(rowJSON))
 		listDifferential("list/"+origin+"/all", CloudResourceListPageFilter{ManagementOrigin: origin, Limit: 50, AllScopes: true})
 		listDifferential("list/"+origin+"/cloud", CloudResourceListPageFilter{ManagementOrigin: origin, Limit: 50, AllowedScopeIDs: []string{scopeCloud}})
 	}
+	assertObservedListTfstateGrants(t, listDifferential, scopeCloud, scopeTF)
 	listDifferential("list/applied/config", CloudResourceListPageFilter{
 		ManagementOrigin: "applied", Limit: 50,
 		AllowedScopeIDs: []string{scopeCloud}, AllowedRepositoryIDs: []string{"repository:infra-12444"},

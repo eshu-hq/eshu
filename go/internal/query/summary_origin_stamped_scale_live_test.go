@@ -263,6 +263,10 @@ WHERE ((n - 1) / 4) % 4 <> 0 AND n % 20 IN (0, 1)`, ownerRows)
 		}
 		plan := explain(listSQL, listArgs)
 		t.Logf("%s stamped plan:\n%s", tc.name, plan)
+		// #12563: the list plans under jit_above_cost, so no JIT runs.
+		if bad := stampedObservedListPlanViolations(plan); len(bad) > 0 {
+			t.Errorf("%s: stamped plan %s", tc.name, strings.Join(bad, "; "))
+		}
 		if !strings.Contains(plan, "graph_node_owner_cloud_resource_page_idx") {
 			t.Fatalf("%s: plan does not early-stop on the owner page index:\n%s", tc.name, plan)
 		}

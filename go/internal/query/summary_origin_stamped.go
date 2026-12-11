@@ -174,12 +174,7 @@ func stampedIdentityLateral(leg, matchKeyExpr, alias, guard string, allScopes bo
 func stampedStateLateral(leg, matchKeyExpr, guard, selectCol, alias string, allScopes bool, repoArg, scopeArg string, useLiveStampMap bool) string {
 	return `LEFT JOIN LATERAL (
   SELECT ` + selectCol + `
-  FROM cloud_resource_origin_inputs AS inp
-  WHERE ` + guard + `
-    AND inp.leg = '` + leg + `'
-    AND inp.match_key = ` + matchKeyExpr + `
-    AND inp.is_tombstone = FALSE
-    AND ` + stampedOriginRowFilter(allScopes, repoArg, scopeArg, true, useLiveStampMap) + `
+  ` + stampedStateProbeFrom(leg, matchKeyExpr, guard, allScopes, repoArg, scopeArg, useLiveStampMap) + `
   LIMIT 1
 ) AS ` + alias + ` ON TRUE`
 }
@@ -190,8 +185,7 @@ func stampedStateLateral(leg, matchKeyExpr, guard, selectCol, alias string, allS
 // materializer); tombstone, active generation, and grants stay
 // query-time.
 func buildStampedCloudResourceOriginLateralJoins(allScopes bool, repoArg, scopeArg string, useLiveStampMap bool, raw string) string {
-	return stampedIdentityLateral("identity_uid", "owner.uid", "id_uid", "TRUE", allScopes, repoArg, scopeArg, useLiveStampMap) + "\n" +
-		stampedIdentityLateral("identity_raw", raw, "id_raw", "TRUE", allScopes, repoArg, scopeArg, useLiveStampMap) + "\n" +
+	return buildStampedIdentityLateralJoins(allScopes, repoArg, scopeArg, useLiveStampMap, raw) + "\n" +
 		stampedStateLateral("tfstate_arn", stampedStateARNKeyExpr,
 			stampedStateARNGuard, "1 AS matched", "st_arn", allScopes, repoArg, scopeArg, useLiveStampMap) + "\n" +
 		stampedStateLateral("tfstate_mc", raw, stampedStateMultiCloudGuard(raw),
@@ -308,11 +302,7 @@ func buildCloudResourceOriginListQuery(
 	} else if managedOrigin {
 		conditions = append(conditions, "("+effectiveOriginExpr+") = "+originArg)
 	} else if filter.ManagementOrigin == "observed" {
-		conditions = append(conditions,
-			"st_arn.matched IS NULL",
-			"st_mc.matched IS NULL",
-			"(id_uid.management_origin = 'observed' OR (id_uid.management_origin IS NULL AND id_raw.management_origin = 'observed') OR (id_uid.management_origin IS NULL AND id_raw.management_origin IS NULL AND NULLIF(BTRIM(owner.winning_row->>'management_origin'), '') = "+originArg+"))",
-		)
+		conditions = append(conditions, observedListOriginConditions(originStamped, filter.AllScopes, repoArg, scopeArg, originArg)...)
 	} else {
 		conditions = append(conditions, "("+effectiveOriginExpr+") = "+originArg)
 	}
@@ -336,7 +326,12 @@ func buildCloudResourceOriginListQuery(
 	}
 	limitArg := bind(filter.Limit)
 
-	lateralJoins := buildCloudResourceOriginLateralJoins(filter.AllScopes, repoArg, scopeArg, originStamped, originStamped && managedOrigin)
+	var lateralJoins string
+	if originStamped && filter.ManagementOrigin == "observed" {
+		lateralJoins = buildStampedIdentityLateralJoins(filter.AllScopes, repoArg, scopeArg, false, cloudResourceOwnerRawIdentityExpr)
+	} else {
+		lateralJoins = buildCloudResourceOriginLateralJoins(filter.AllScopes, repoArg, scopeArg, originStamped, originStamped && managedOrigin)
+	}
 	if managedOrigin {
 		var ctes []string
 		if !stamped || !originStamped {
