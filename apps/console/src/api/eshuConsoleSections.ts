@@ -23,7 +23,6 @@ import type {
   RuntimeSummary,
   SbomEvidenceRow,
   ServiceCatalogSummary,
-  ServiceRow,
 } from "./eshuConsoleLive";
 import { loadDependencies } from "./eshuDependencies";
 import { iacResourceRowsFromResponse } from "./iacResources";
@@ -80,29 +79,6 @@ interface RepositoryListBrief {
   readonly total?: number;
   readonly repository_count?: number; // legacy alias kept for forward-compat
 }
-interface CatalogResponse {
-  readonly count?: number;
-  readonly limit?: number;
-  readonly repositories?: readonly CatalogRecord[];
-  readonly services?: readonly CatalogRecord[];
-  readonly truncated?: boolean;
-  readonly workloads_truncated?: boolean;
-  readonly workloads?: readonly CatalogRecord[];
-}
-interface CatalogRecord {
-  readonly id?: string;
-  readonly name?: string;
-  readonly kind?: string;
-  readonly repo_name?: string;
-  readonly repo_id?: string;
-  readonly repo_slug?: string;
-  readonly environments?: readonly string[];
-  readonly materialization_status?: string;
-  readonly tier?: string;
-  readonly category?: string;
-  readonly domain?: string;
-  readonly language?: string;
-}
 interface LanguageInventory {
   readonly languages?: readonly {
     language: string;
@@ -131,6 +107,7 @@ interface IacResourcesResponse {
   readonly resources?: NonNullable<Parameters<typeof iacResourceRowsFromResponse>[0]>["resources"];
 }
 
+export { loadServices } from "./eshuConsoleCatalogServices";
 export { loadVulnerabilities, severityFromCvss } from "./eshuConsoleVulnerabilities";
 
 // asString narrows an `unknown` API value to a string. Anything that is not
@@ -222,54 +199,6 @@ export async function loadRuntime(
     succeeded: q.succeeded ?? 0,
     profile,
   } satisfies RuntimeSummary;
-}
-
-// loadServices reads the catalog into the service/workload roster and harvests
-// the repo_id -> human name map used by downstream sections (vulnerabilities).
-// Because it mutates ctx.repoNames, the orchestrator awaits it before launching
-// the vulnerabilities section.
-export async function loadServices(
-  client: EshuApiClient,
-  ctx: SectionContext,
-): Promise<readonly ServiceRow[] | null> {
-  const env = await client.get<CatalogResponse>("/api/v0/catalog?limit=2000&offset=0");
-  if (env.error) throw new EshuEnvelopeError(env.error);
-  const c = env.data ?? {};
-  ctx.serviceCatalogSummary = {
-    count: c.count ?? (c.repositories?.length ?? 0) + (c.workloads?.length ?? 0),
-    limit: c.limit ?? 2000,
-    truncated: c.workloads_truncated ?? c.truncated ?? false,
-  };
-  if (env.truth) ctx.truth.services = env.truth;
-  const lvl = env.truth?.level ?? "exact";
-  const fresh = env.truth?.freshness.state ?? "fresh";
-  // services and workloads can overlap (a workload promoted to a service, or
-  // the same workload listed across environments); dedup by id so the catalog
-  // list has unique React keys and no duplicated rows.
-  const byId = new Map<string, ServiceRow>();
-  for (const w of [...(c.services ?? []), ...(c.workloads ?? [])]) {
-    const repoId = w.repo_id?.trim();
-    const friendly = w.repo_name?.trim() || w.name?.trim();
-    if (repoId && friendly && !ctx.repoNames.has(repoId)) ctx.repoNames.set(repoId, friendly);
-    const id = w.id ?? w.name ?? "";
-    if (id === "" || byId.has(id)) continue;
-    const row: ServiceRow = {
-      id,
-      name: w.name ?? w.id ?? "",
-      kind: w.kind ?? "service",
-      repo: w.repo_name ?? w.repo_id ?? "",
-      environments: w.environments ?? [],
-      truth: lvl,
-      freshness: fresh,
-      ...(w.tier ? { tier: w.tier } : {}),
-      ...(w.category ? { category: w.category } : {}),
-      ...(w.domain ? { domain: w.domain } : {}),
-      ...(w.language ? { language: w.language } : {}),
-    };
-    byId.set(id, row);
-  }
-  const rows = [...byId.values()];
-  return rows.length > 0 ? rows : null;
 }
 
 // loadLanguages reads the language-inventory aggregate. by-language requires a
