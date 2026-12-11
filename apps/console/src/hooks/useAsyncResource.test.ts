@@ -100,13 +100,7 @@ describe("useAsyncResource", () => {
 
     await waitFor(() => expect(result.current.error).toBe("boom"));
 
-    const failingNonError = vi.fn(
-      () =>
-        new Promise<string>((_resolve, reject) => {
-          // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- exercises non-Error rejection fallback
-          reject("non-error");
-        }),
-    );
+    const failingNonError = vi.fn<() => Promise<string>>().mockRejectedValue("non-error");
     rerender({ fn: failingNonError, key: "non-err" });
 
     await waitFor(() => expect(result.current.error).toBe("fallback error"));

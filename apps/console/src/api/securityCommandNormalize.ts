@@ -119,28 +119,35 @@ export function collapseDelegatedAdminFindings(rows: readonly SecurityFindingRow
   readonly findings: readonly SecurityFindingRow[];
   readonly hiddenCount: number;
 } {
-  const byKey = new Map<string, SecurityFindingRow>();
+  const ordered: SecurityFindingRow[] = [];
+  const indexByKey = new Map<string, number>();
   const dupeCounts = new Map<string, number>();
   let hidden = 0;
 
   for (const row of rows) {
-    const key = row.dedup_key || row.uid;
-    const existing = byKey.get(key);
-    if (!existing) {
-      byKey.set(key, row);
+    const key = row.dedup_key.trim() || row.uid.trim();
+    if (!key) {
+      ordered.push(row);
+      continue;
+    }
+    const existingIdx = indexByKey.get(key);
+    if (existingIdx === undefined) {
+      indexByKey.set(key, ordered.length);
+      ordered.push(row);
       dupeCounts.set(key, row.delegated_admin_duplicates ?? 0);
       continue;
     }
     hidden += 1;
     dupeCounts.set(key, (dupeCounts.get(key) ?? 0) + 1);
-    const existingScore = existing.affected_resources.length;
-    const candidateScore = row.affected_resources.length;
-    if (candidateScore > existingScore) {
-      byKey.set(key, row);
+    const existing = ordered[existingIdx];
+    if (row.affected_resources.length > existing.affected_resources.length) {
+      ordered[existingIdx] = row;
     }
   }
 
-  const findings = Array.from(byKey.entries()).map(([key, row]) => {
+  const findings = ordered.map((row) => {
+    const key = row.dedup_key.trim() || row.uid.trim();
+    if (!key) return row;
     const dupes = dupeCounts.get(key) ?? 0;
     return dupes > 0 ? { ...row, delegated_admin_duplicates: dupes } : row;
   });

@@ -370,4 +370,34 @@ describe("SecurityCommandPage", () => {
     await Promise.resolve();
     expect(screen.getByTestId("probe").textContent).toBe("idle");
   });
+
+  it("preserves distinct findings with empty dedup_key and uid without over-collapsing", () => {
+    const first = normalizeFindingRow({ title: "Unidentified finding A", severity: "HIGH" });
+    const second = normalizeFindingRow({ title: "Unidentified finding B", severity: "CRITICAL" });
+    const dupA = normalizeFindingRow({
+      uid: "f-1",
+      dedup_key: "dup-1",
+      title: "Shared finding",
+      affected_resources: [],
+    });
+    const dupB = normalizeFindingRow({
+      uid: "f-2",
+      dedup_key: "dup-1",
+      title: "Shared finding",
+      affected_resources: [{ resource_id: "i-123", resource_type: "ec2" }],
+    });
+
+    const result = collapseDelegatedAdminFindings([first, second, dupA, dupB]);
+    expect(result.hiddenCount).toBe(1);
+    expect(result.findings).toHaveLength(3);
+    expect(result.findings.map((f) => f.title)).toEqual([
+      "Unidentified finding A",
+      "Unidentified finding B",
+      "Shared finding",
+    ]);
+    expect(result.findings[0].delegated_admin_duplicates).toBeUndefined();
+    expect(result.findings[1].delegated_admin_duplicates).toBeUndefined();
+    expect(result.findings[2].delegated_admin_duplicates).toBe(1);
+    expect(result.findings[2].affected_resources).toHaveLength(1);
+  });
 });

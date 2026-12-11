@@ -43,6 +43,18 @@ export function useAsyncResource<T>(
   const fallbackErrorRef = useRef(fallbackError);
   fallbackErrorRef.current = fallbackError;
 
+  const prevDepsRef = useRef<DependencyList | null>(null);
+  const depsVersionRef = useRef(0);
+  if (
+    prevDepsRef.current === null ||
+    prevDepsRef.current.length !== deps.length ||
+    deps.some((dep, idx) => !Object.is(dep, prevDepsRef.current?.[idx]))
+  ) {
+    prevDepsRef.current = deps;
+    depsVersionRef.current += 1;
+  }
+  const depsVersion = depsVersionRef.current;
+
   useEffect(() => {
     if (!enabled) {
       setLoading(false);
@@ -81,8 +93,7 @@ export function useAsyncResource<T>(
     return () => {
       active = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- caller passes explicit deps list
-  }, [enabled, resetDataOnReload, ...deps]);
+  }, [enabled, resetDataOnReload, depsVersion]);
 
   return { data, loading, loaded, error };
 }
