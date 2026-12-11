@@ -24,6 +24,13 @@ import (
 // sweeps stop immediately instead of violating single-owner exclusion (#10792, #4449).
 var errGenerationRetentionLeaseLost = errors.New("generation retention partition lease lost during renewal")
 
+// errGenerationRetentionLeaseRenewalFailed marks the errGenerationRetentionLeaseLost
+// case where the renewal returned an error rather than false. An errored
+// renewal may still have committed, so the pass releases the lease on exit
+// instead of leaving it held until its TTL (#12560). A renewal that returned
+// false means another owner holds the lease, so there is nothing to release.
+var errGenerationRetentionLeaseRenewalFailed = fmt.Errorf("%w: renewal failed", errGenerationRetentionLeaseLost)
+
 // PartitionLeaseManager manages cluster-wide single-owner partition leases for
 // generation retention (#10792). It mirrors sharedintent.PartitionLeaseManager
 // locally so this leaf never imports the reducer root package.
@@ -45,7 +52,8 @@ const (
 	// repo-dependency runner's #12508 fix): the claim and the release
 	// each run on a context that survives the pass context's
 	// cancellation, bounded at 10s, so a stalled database can delay
-	// shutdown by up to 20s (10s claim + 10s release). Since
+	// shutdown by up to 20s (10s claim or in-flight renewal + 10s
+	// release). Since
 	// ReleasePartitionLease begins its transaction on the release
 	// context, its COMMIT is bounded by the same 10s.
 	generationRetentionLeaseClaimTimeout   = 10 * time.Second
@@ -53,8 +61,11 @@ const (
 
 	// generationRetentionLeaseRenewMaxTimeout caps each individual renewal RPC
 	// so a hung database call cannot stall the heartbeat past lease_expires_at
-	// while keeping the pass context alive (#10792).
-	generationRetentionLeaseRenewMaxTimeout = 15 * time.Second
+	// while keeping the pass context alive (#10792). It equals the claim
+	// bound, so a renewal in flight at shutdown adds no more than a claim
+	// does: shutdown waits at most 10s for it plus 10s for the release
+	// (#12560).
+	generationRetentionLeaseRenewMaxTimeout = generationRetentionLeaseClaimTimeout
 )
 
 func generationRetentionLeaseRenewTimeout(interval time.Duration) time.Duration {
@@ -107,9 +118,14 @@ func (r *Runner) acquirePartitionLease(ctx context.Context) (context.Context, bo
 	release := func() {
 		hbCancel()
 		<-hbDone
-		lost := generationRetentionLeaseLost(passCtx)
+		cause := context.Cause(passCtx)
 		cancelPass(nil)
-		if lost {
+		if errors.Is(cause, errGenerationRetentionLeaseRenewalFailed) {
+			// The errored renewal may have committed: release it.
+			r.releasePartitionLease(ctx, ttl, cause)
+			return
+		}
+		if errors.Is(cause, errGenerationRetentionLeaseLost) {
 			return
 		}
 		r.releasePartitionLease(ctx, ttl, nil)
@@ -134,8 +150,9 @@ func (r *Runner) claimPartitionLease(ctx context.Context, ttl time.Duration) (bo
 
 // releasePartitionLease releases the retention lease on a
 // shutdown-surviving context bounded by
-// generationRetentionLeaseReleaseTimeout. claimErr is the claim error
-// that triggered the release, or nil at pass exit.
+// generationRetentionLeaseReleaseTimeout. claimErr is the claim or
+// renewal error that triggered the release (a renewal is a claim by the
+// same owner), or nil at pass exit.
 func (r *Runner) releasePartitionLease(ctx context.Context, ttl time.Duration, claimErr error) {
 	releaseCtx, releaseCancel := context.WithTimeout(
 		context.WithoutCancel(ctx),
@@ -194,6 +211,12 @@ func (r *Runner) renewPartitionLeaseLoop(
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			// select picks at random among ready cases, so a stop can be
+			// ready beside the tick: re-check it so no renewal starts
+			// after stop.
+			if ctx.Err() != nil {
+				return
+			}
 			// WithoutCancel so a stop landed mid-renewal never abandons
 			// the claim mid-statement (#12560); the per-call bound
 			// still applies and the loop returns only after it ends.
@@ -223,7 +246,7 @@ func (r *Runner) renewPartitionLeaseLoop(
 						telemetry.PhaseAttr(telemetry.PhaseReduction),
 					)
 				}
-				cancelPass(errGenerationRetentionLeaseLost)
+				cancelPass(errGenerationRetentionLeaseRenewalFailed)
 				return
 			}
 			if !renewed {

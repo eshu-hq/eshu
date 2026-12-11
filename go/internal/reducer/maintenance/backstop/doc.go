@@ -15,8 +15,9 @@
 // release; #12560). ReleasePartitionLease begins its transaction on the
 // release context, so its COMMIT is bounded too. Every claim error is
 // followed by an owner-scoped release, because a claim can commit before it
-// errors, and the heartbeat always stops before the release runs. Steady-state partitions with
-// committed backward_evidence_committed phases, zero owed reopens, up-to-date
+// errors. The heartbeat starts no renewal once told to stop, and it always
+// stops before the release runs. Steady-state partitions with committed
+// backward_evidence_committed phases, zero owed reopens, up-to-date
 // per-partition ArgoCD/memo freshness, and unchanged correlation inputs are
 // skipped with zero ArgoCD probes, zero targeted rewrites, and zero reducer
 // work-item reopens.

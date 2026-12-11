@@ -34,22 +34,6 @@ const (
 	sharedProjectionLeaseReleaseTimeout = 10 * time.Second
 )
 
-// sharedProjectionLeaseHeartbeatError marks a lease renewal that failed or
-// was refused while a cycle was running, so callers can tell a lost
-// heartbeat apart from the cancellation it causes (including a renewal
-// that hits its own 10s deadline).
-type sharedProjectionLeaseHeartbeatError struct {
-	cause error
-}
-
-func (e *sharedProjectionLeaseHeartbeatError) Error() string {
-	return fmt.Sprintf("heartbeat shared projection partition lease: %v", e.cause)
-}
-
-func (e *sharedProjectionLeaseHeartbeatError) Unwrap() error {
-	return e.cause
-}
-
 // claimSharedPartitionLease claims or renews cfg's partition lease on a
 // shutdown-surviving context bounded by sharedProjectionLeaseClaimTimeout.
 func claimSharedPartitionLease(
@@ -147,7 +131,7 @@ func startSharedProjectionLeaseHeartbeat(
 			if heartbeatErr != nil {
 				return
 			}
-			heartbeatErr = &sharedProjectionLeaseHeartbeatError{cause: err}
+			heartbeatErr = fmt.Errorf("heartbeat shared projection partition lease: %w", err)
 			recordSharedProjectionLeaseHeartbeatMissed(heartbeatCtx, cfg, instruments, logger, heartbeatErr)
 			cancel()
 		}

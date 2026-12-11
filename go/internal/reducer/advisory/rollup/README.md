@@ -11,7 +11,8 @@ Reducer side runner (`Maintainer`) that maintains the precomputed
   every claimed tick. Lease claims and releases each run on a context that
   survives shutdown cancellation, bounded at 10s, so a stalled database can
   delay shutdown by up to 20s (10s claim + 10s release; #12560); renewals
-  keep their shorter per-call bound, and the heartbeat stops before the
+  keep their shorter per-call bound (min(TTL, 5s)), no renewal starts once
+  the heartbeat is told to stop, and the heartbeat stops before the
   release. `ReleasePartitionLease` begins its transaction on the release
   context, so its `COMMIT` is bounded too. Every claim error is followed by
   an owner-scoped release, because a claim can commit before it errors; the

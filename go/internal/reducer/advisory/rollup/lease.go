@@ -19,12 +19,26 @@ import (
 // stalled database can delay shutdown by up to 20s (10s claim + 10s
 // release). Since ReleasePartitionLease begins its transaction on the
 // release context, its COMMIT is bounded by the same 10s. Heartbeat
-// renewals keep their shorter per-call bound on the same
+// renewals keep their shorter per-call bound (min(TTL, 5s)) on the same
 // shutdown-surviving shape.
 const (
 	advisoryRollupLeaseClaimTimeout   = 10 * time.Second
 	advisoryRollupLeaseReleaseTimeout = 10 * time.Second
 )
+
+func (m Maintainer) leaseOwner() string {
+	if m.LeaseOwner != "" {
+		return m.LeaseOwner
+	}
+	return defaultLeaseOwner
+}
+
+func (m Maintainer) leaseTTL() time.Duration {
+	if m.LeaseTTL > 0 {
+		return m.LeaseTTL
+	}
+	return defaultLeaseTTL
+}
 
 // claimLease claims the rollup lease on a shutdown-surviving context
 // bounded by advisoryRollupLeaseClaimTimeout.

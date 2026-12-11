@@ -11,6 +11,9 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -27,22 +30,6 @@ const (
 	codeCallLeaseReleaseTimeout = 10 * time.Second
 )
 
-// codeCallLeaseHeartbeatError marks a lease renewal that failed or was
-// refused while a cycle was running, so a lost heartbeat reads apart from
-// the cancellation it causes (including a renewal that hits its own 10s
-// deadline).
-type codeCallLeaseHeartbeatError struct {
-	cause error
-}
-
-func (e *codeCallLeaseHeartbeatError) Error() string {
-	return fmt.Sprintf("heartbeat code call lease: %v", e.cause)
-}
-
-func (e *codeCallLeaseHeartbeatError) Unwrap() error {
-	return e.cause
-}
-
 // claimPartitionLease claims or renews one partition lease on a
 // shutdown-surviving context bounded by codeCallLeaseClaimTimeout.
 func (r *Runner) claimPartitionLease(ctx context.Context, partitionID, partitionCount int) (bool, error) {
@@ -56,6 +43,29 @@ func (r *Runner) claimPartitionLease(ctx context.Context, partitionID, partition
 		r.Config.leaseOwner(),
 		r.Config.leaseTTL(),
 	)
+}
+
+// acquireCycleLease claims the partition lease for one cycle and records
+// the claim duration from claimStart. The claim ignores cancellation, so it
+// never starts once ctx is done. Every claim error is followed by an
+// owner-scoped release: a claim can return granted=true together with an
+// error after committing (#12560).
+func (r *Runner) acquireCycleLease(ctx context.Context, claimStart time.Time, partitionID, partitionCount int) (bool, error) {
+	if ctx.Err() != nil {
+		return false, fmt.Errorf("claim code call lease: %w", ctx.Err())
+	}
+	claimed, err := r.claimPartitionLease(ctx, partitionID, partitionCount)
+	if r.Instruments != nil {
+		r.Instruments.QueueClaimDuration.Record(ctx, time.Since(claimStart).Seconds(), metric.WithAttributes(
+			attribute.String("queue", "code_calls"),
+		))
+	}
+	if err != nil {
+		claimErr := fmt.Errorf("claim code call lease: %w", err)
+		r.releasePartitionLease(ctx, partitionID, partitionCount, claimErr)
+		return false, claimErr
+	}
+	return claimed, nil
 }
 
 // releasePartitionLease releases one partition lease on a
@@ -118,7 +128,7 @@ func (r *Runner) startLeaseHeartbeat(
 			if heartbeatErr != nil {
 				return
 			}
-			heartbeatErr = &codeCallLeaseHeartbeatError{cause: err}
+			heartbeatErr = fmt.Errorf("heartbeat code call lease: %w", err)
 			r.logLeaseHeartbeatFailure(heartbeatCtx, heartbeatErr)
 			cancel()
 		}

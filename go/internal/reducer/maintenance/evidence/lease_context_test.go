@@ -20,7 +20,8 @@ type leaseContextManager struct {
 	releases      int
 	releaseCtxErr error
 	releaseDeadln bool
-	claimFn       func() (bool, error)
+	claimExitErr  error
+	claimFn       func(ctx context.Context) (bool, error)
 }
 
 func (m *leaseContextManager) ClaimPartitionLease(ctx context.Context, _ string, _, _ int, _ string, _ time.Duration) (bool, error) {
@@ -29,10 +30,27 @@ func (m *leaseContextManager) ClaimPartitionLease(ctx context.Context, _ string,
 	_, m.claimDeadline = ctx.Deadline()
 	fn := m.claimFn
 	m.mu.Unlock()
+	granted, err := true, error(nil)
 	if fn != nil {
-		return fn()
+		granted, err = fn(ctx)
 	}
-	return true, nil
+	m.mu.Lock()
+	m.claimExitErr = ctx.Err()
+	m.mu.Unlock()
+	return granted, err
+}
+
+// cancelParentThenObserve cancels the caller's parent context mid-claim,
+// then reports the claim context's own state: a claim context that
+// inherits cancellation fails, one that survives it is granted (#12560).
+func cancelParentThenObserve(cancel context.CancelFunc) func(context.Context) (bool, error) {
+	return func(ctx context.Context) (bool, error) {
+		cancel()
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		return true, nil
+	}
 }
 
 func (m *leaseContextManager) ReleasePartitionLease(ctx context.Context, _ string, _, _ int, _ string) error {
@@ -46,7 +64,7 @@ func (m *leaseContextManager) ReleasePartitionLease(ctx context.Context, _ strin
 
 func TestEvidenceReleasesOnGrantedClaimError(t *testing.T) {
 	t.Parallel()
-	leases := &leaseContextManager{claimFn: func() (bool, error) { return true, errAmbiguousEvidenceClaim }}
+	leases := &leaseContextManager{claimFn: func(context.Context) (bool, error) { return true, errAmbiguousEvidenceClaim }}
 	m := Maintainer{Rebuilder: &fakeCollectorEvidenceRebuilder{}, LeaseManager: leases}
 	_, err := m.RunOnce(context.Background())
 	if !errors.Is(err, errAmbiguousEvidenceClaim) {
@@ -61,13 +79,28 @@ func TestEvidenceClaimAndReleaseSurviveShutdownCancel(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	leases := &leaseContextManager{claimFn: func() (bool, error) { cancel(); return true, nil }}
+	leases := &leaseContextManager{claimFn: cancelParentThenObserve(cancel)}
 	m := Maintainer{Rebuilder: &fakeCollectorEvidenceRebuilder{}, LeaseManager: leases}
 	_, _ = m.RunOnce(ctx)
-	if leases.claimCtxErr != nil || !leases.claimDeadline {
-		t.Fatalf("claim ctx err=%v deadline=%v, want live bounded", leases.claimCtxErr, leases.claimDeadline)
+	if leases.claimCtxErr != nil || leases.claimExitErr != nil || !leases.claimDeadline {
+		t.Fatalf("claim ctx entry err=%v exit err=%v deadline=%v, want a bounded claim that outlives the shutdown cancel (#12560)", leases.claimCtxErr, leases.claimExitErr, leases.claimDeadline)
 	}
 	if leases.releases != 1 || leases.releaseCtxErr != nil || !leases.releaseDeadln {
 		t.Fatalf("releases=%d releaseCtxErr=%v deadline=%v, want one bounded live release", leases.releases, leases.releaseCtxErr, leases.releaseDeadln)
+	}
+}
+
+func TestEvidenceStartsNoClaimAfterShutdown(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	claims := 0
+	leases := &leaseContextManager{claimFn: func(context.Context) (bool, error) { claims++; return true, nil }}
+	m := Maintainer{Rebuilder: &fakeCollectorEvidenceRebuilder{}, LeaseManager: leases}
+	if _, err := m.RunOnce(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("RunOnce() error = %v, want context.Canceled", err)
+	}
+	if claims != 0 || leases.releases != 0 {
+		t.Fatalf("claims=%d releases=%d after shutdown, want 0 and 0: the claim ignores cancellation, so none may start (#12560)", claims, leases.releases)
 	}
 }

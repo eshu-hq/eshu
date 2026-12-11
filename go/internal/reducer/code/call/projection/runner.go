@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package projection //nolint:filelength // 516 lines (base 467): the #7853 unit-level absent-acceptance drain and mark-count WARN live in processPartitionOnce next to the batch they mark; extracting them would split one cycle's mark path across files.
+package projection //nolint:filelength // 563 lines (base 467): the #7853 unit-level absent-acceptance drain and mark-count WARN live in processPartitionOnce next to the batch they mark; extracting them would split one cycle's mark path across files.
 
 import (
 	"context"
@@ -11,8 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
@@ -298,23 +296,10 @@ func (r *Runner) processPartitionOnce(
 		return result, nil
 	}
 
-	// The claim ignores cancellation, so do not start one during shutdown.
-	if ctx.Err() != nil {
-		return worker.PartitionProcessResult{}, fmt.Errorf("claim code call lease: %w", ctx.Err())
-	}
 	claimStart := time.Now()
-	claimed, err := r.claimPartitionLease(ctx, partitionID, partitionCount)
-	if r.Instruments != nil {
-		r.Instruments.QueueClaimDuration.Record(ctx, time.Since(claimStart).Seconds(), metric.WithAttributes(
-			attribute.String("queue", "code_calls"),
-		))
-	}
+	claimed, err := r.acquireCycleLease(ctx, claimStart, partitionID, partitionCount)
 	if err != nil {
-		// Release on every claim error: a claim can return granted=true
-		// together with an error after committing (#12560).
-		claimErr := fmt.Errorf("claim code call lease: %w", err)
-		r.releasePartitionLease(ctx, partitionID, partitionCount, claimErr)
-		return worker.PartitionProcessResult{}, claimErr
+		return worker.PartitionProcessResult{}, err
 	}
 	if !claimed {
 		return worker.PartitionProcessResult{LeaseAcquired: false}, nil
@@ -329,8 +314,8 @@ func (r *Runner) processPartitionOnce(
 	leaseCtx, stopHeartbeat := r.startLeaseHeartbeat(ctx, partitionID, partitionCount)
 	defer func() {
 		if heartbeatErr := stopHeartbeat(); heartbeatErr != nil {
-			// stopHeartbeat already carries the typed heartbeat error
-			// whose message names the lease heartbeat; join it as-is.
+			// stopHeartbeat already prefixes the error with
+			// "heartbeat code call lease: "; join it as-is.
 			if retErr == nil {
 				retErr = heartbeatErr
 			} else {

@@ -80,6 +80,10 @@ type Maintainer struct {
 	Logger       *slog.Logger
 	Instruments  *telemetry.Instruments
 	Tracer       trace.Tracer
+
+	// heartbeatTicks, when set, replaces the renewal ticker so a test can
+	// make a tick and a stop ready together (#12560).
+	heartbeatTicks <-chan time.Time
 }
 
 func (m Maintainer) now() time.Time {
@@ -94,20 +98,6 @@ func (m Maintainer) pollInterval() time.Duration {
 		return m.PollInterval
 	}
 	return defaultPollInterval
-}
-
-func (m Maintainer) leaseOwner() string {
-	if m.LeaseOwner != "" {
-		return m.LeaseOwner
-	}
-	return defaultLeaseOwner
-}
-
-func (m Maintainer) leaseTTL() time.Duration {
-	if m.LeaseTTL > 0 {
-		return m.LeaseTTL
-	}
-	return defaultLeaseTTL
 }
 
 func (m Maintainer) wait(ctx context.Context, d time.Duration) error {
@@ -222,15 +212,25 @@ func (m Maintainer) startLeaseHeartbeat(
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
+		ticks := m.heartbeatTicks
+		if ticks == nil {
+			ticker := time.NewTicker(interval)
+			defer ticker.Stop()
+			ticks = ticker.C
+		}
 		lastRenewed := time.Now()
 		consecutiveErrors := 0
 		for {
 			select {
 			case <-hbCtx.Done():
 				return
-			case <-ticker.C:
+			case <-ticks:
+				// select picks at random among ready cases, so a stop
+				// can be ready beside the tick: re-check it so no
+				// renewal starts after stop.
+				if hbCtx.Err() != nil {
+					return
+				}
 				// WithoutCancel so a stop landed mid-renewal never
 				// abandons the claim mid-statement (#12560); the
 				// per-call bound still applies.

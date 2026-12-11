@@ -2246,7 +2246,7 @@ internal/reducer/code/call/materialization/refresh.go:46:6: unreachable func: Ex
 internal/reducer/code/call/materialization/refresh.go:98:6: unreachable func: BuildIntentRows
 internal/reducer/code/call/materialization/routes.go:141:6: unreachable func: BuildRouteIntentRowsForQueryProof
 internal/reducer/code/call/projection/rows.go:19:18: unreachable func: Runner.loadAllAcceptanceUnitIntents
-internal/reducer/code/call/projection/runner.go:197:18: unreachable func: Runner.processOnce
+internal/reducer/code/call/projection/runner.go:195:18: unreachable func: Runner.processOnce
 internal/reducer/code/call/projection/selection.go:48:18: unreachable func: Runner.selectAcceptanceUnitWork
 internal/reducer/code/call/projection/selection.go:53:18: unreachable func: Runner.selectAcceptanceUnitWorkWithStats
 internal/reducer/code/call/python/metaclass.go:20:6: unreachable func: ExtractMetaclassRows
@@ -2318,7 +2318,7 @@ internal/reducer/internetexposure/indirect_materialization.go:115:6: unreachable
 internal/reducer/kubernetescorrelation/kubernetes_correlation.go:246:6: unreachable func: BuildKubernetesCorrelationDecisions
 internal/reducer/kubernetescorrelation/kubernetes_workload_source_image_join.go:113:37: unreachable func: SourceImageDigestJoinIndex.ResolveDigest
 internal/reducer/kubernetescorrelation/kubernetes_workload_source_image_join.go:131:37: unreachable func: SourceImageDigestJoinIndex.Len
-internal/reducer/maintenance/backstop/runner.go:430:18: unreachable func: Runner.CursorSnapshot
+internal/reducer/maintenance/backstop/runner.go:351:18: unreachable func: Runner.CursorSnapshot
 internal/reducer/materialized_edge_families.go:279:6: unreachable func: SharedProjectionEdgeWritePort
 internal/reducer/materialized_edge_families.go:298:6: unreachable func: DirectMaterializedEdgeFamilies
 internal/reducer/materialized_edge_families.go:316:6: unreachable func: DirectMaterializedEdgeWritePorts

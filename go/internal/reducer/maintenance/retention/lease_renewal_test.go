@@ -53,6 +53,7 @@ func assertLeaseAbortDuringPrune(
 	leaseOwner string,
 	mutateAfterClaim func(),
 	expectedWarn string,
+	wantReleases int,
 ) {
 	t.Helper()
 
@@ -100,7 +101,9 @@ func assertLeaseAbortDuringPrune(
 	require.Zero(t, orphanCalls.Load(), "orphan sweep must not run after lease loss")
 	require.Zero(t, supersededCalls.Load(), "superseded sweep must not run after lease loss")
 	require.Zero(t, relationshipCalls.Load(), "relationship sweep must not run after lease loss")
-	require.Zero(t, leaseMgr.releaseCount(), "lost-lease runner must skip ReleasePartitionLease")
+	// A renewal refused by another owner leaves nothing to release; an
+	// errored renewal may have committed, so the pass releases it (#12560).
+	require.Equal(t, wantReleases, leaseMgr.releaseCount(), "releases after lease abort")
 	require.Contains(t, logBuf.String(), "level=WARN")
 	require.Contains(t, logBuf.String(), expectedWarn)
 	require.NotContains(t, logBuf.String(), "generation retention cycle completed")
@@ -114,7 +117,7 @@ func TestGenerationRetentionRunnerLeaseLostCancelsInFlightPass(t *testing.T) {
 		leaseMgr.mu.Lock()
 		leaseMgr.owner = "other-pod"
 		leaseMgr.mu.Unlock()
-	}, "generation retention partition lease lost during renewal")
+	}, "generation retention partition lease lost during renewal", 0)
 	require.Equal(t, "other-pod", leaseMgr.currentOwner(), "lost-lease runner must not clear the new owner's lease")
 }
 
@@ -128,7 +131,7 @@ func TestGenerationRetentionRunnerRenewalErrorCancelsInFlightPass(t *testing.T) 
 			leaseMgr.mu.Lock()
 			leaseMgr.claimErr = errors.New("postgres renewal connection reset")
 			leaseMgr.mu.Unlock()
-		}, "generation retention partition lease renewal failed")
+		}, "generation retention partition lease renewal failed", 1)
 	})
 
 	t.Run("hung_rpc_child_timeout", func(t *testing.T) {
@@ -141,7 +144,7 @@ func TestGenerationRetentionRunnerRenewalErrorCancelsInFlightPass(t *testing.T) 
 				return false, ctx.Err()
 			}
 			leaseMgr.mu.Unlock()
-		}, "generation retention partition lease renewal failed")
+		}, "generation retention partition lease renewal failed", 1)
 	})
 }
 

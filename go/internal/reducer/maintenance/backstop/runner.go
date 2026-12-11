@@ -160,6 +160,10 @@ type Runner struct {
 
 	mu      sync.Mutex
 	cursors map[int]string
+
+	// heartbeatTicks, when set, replaces the renewal ticker so a test can
+	// make a tick and a stop ready together (#12560).
+	heartbeatTicks <-chan time.Time
 }
 
 // Run sweeps all shards periodically until ctx is canceled.
@@ -228,44 +232,6 @@ func (r *Runner) RunOnce(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// claimShardLease claims or renews one shard lease on a
-// shutdown-surviving context bounded by defaultClaimTimeout (#12560).
-func (r *Runner) claimShardLease(ctx context.Context, cfg Config, shardID int) (bool, error) {
-	claimCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultClaimTimeout)
-	defer cancel()
-	return r.LeaseStore.ClaimPartitionLease(claimCtx, LeaseDomain, shardID, cfg.ShardCount, cfg.Owner, cfg.LeaseTTL)
-}
-
-// releaseShardLease releases one shard lease on a shutdown-surviving
-// context bounded by defaultReleaseTimeout. claimErr is the claim error
-// that triggered the release, or nil at shard exit. Since
-// ReleasePartitionLease begins its transaction on this context, its
-// COMMIT is bounded by the same 10s.
-func (r *Runner) releaseShardLease(ctx context.Context, cfg Config, shardID int, claimErr error) {
-	releaseCtx, cancelRelease := context.WithTimeout(context.WithoutCancel(ctx), defaultReleaseTimeout)
-	defer cancelRelease()
-	releaseErr := r.LeaseStore.ReleasePartitionLease(releaseCtx, LeaseDomain, shardID, cfg.ShardCount, cfg.Owner)
-	if releaseErr == nil || r.Logger == nil {
-		return
-	}
-	attrs := []any{
-		slog.String("lease_domain", LeaseDomain),
-		slog.Int("shard_id", shardID),
-		slog.Int("partition_id", shardID),
-		slog.Int("partition_count", cfg.ShardCount),
-		slog.String("lease_owner", cfg.Owner),
-		slog.String("error", releaseErr.Error()),
-	}
-	if claimErr != nil {
-		attrs = append(attrs,
-			slog.String("release_trigger", "claim_error"),
-			slog.String("claim_error", claimErr.Error()))
-	} else {
-		attrs = append(attrs, slog.String("release_trigger", "cycle_exit"))
-	}
-	r.Logger.Warn("release relationship backstop shard lease failed; the lease expires on its TTL", attrs...)
-}
-
 func (r *Runner) runShard(ctx context.Context, cfg Config, corpusState CorpusState, shardID int) error {
 	shardStart := time.Now()
 	// The claim ignores cancellation, so do not start one during shutdown.
@@ -289,52 +255,7 @@ func (r *Runner) runShard(ctx context.Context, cfg Config, corpusState CorpusSta
 	workCtx, cancelWork := context.WithCancelCause(ctx)
 	defer cancelWork(nil)
 
-	heartbeatCtx, cancelHeartbeat := context.WithCancel(workCtx)
-	heartbeatDone := make(chan struct{})
-	go func() {
-		defer close(heartbeatDone)
-		interval := max(cfg.LeaseTTL/2, time.Millisecond)
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-heartbeatCtx.Done():
-				return
-			case <-ticker.C:
-				renewed, renewErr := r.claimShardLease(heartbeatCtx, cfg, shardID)
-				if heartbeatCtx.Err() != nil {
-					return
-				}
-				if renewErr != nil || !renewed {
-					var leaseErr error
-					if renewErr != nil {
-						leaseErr = fmt.Errorf("%w (shard=%d owner=%s): %w", ErrLeaseLost, shardID, cfg.Owner, renewErr)
-					} else {
-						leaseErr = fmt.Errorf("%w (shard=%d owner=%s renewed=false)", ErrLeaseLost, shardID, cfg.Owner)
-					}
-					if r.Logger != nil {
-						attrs := []any{
-							telemetry.EventAttr("relationship_backstop.lease_lost"),
-							slog.String("lease_domain", LeaseDomain),
-							slog.Int("shard_id", shardID),
-							slog.String("owner", cfg.Owner),
-							slog.Bool("renewed", renewed),
-						}
-						if renewErr != nil {
-							attrs = append(attrs, slog.String("error", renewErr.Error()))
-						}
-						r.Logger.Warn("relationship backstop shard lease lost", attrs...)
-					}
-					cancelWork(leaseErr)
-					return
-				}
-			}
-		}
-	}()
-	stopHeartbeat := func() {
-		cancelHeartbeat()
-		<-heartbeatDone
-	}
+	stopHeartbeat := r.startShardHeartbeat(workCtx, cancelWork, cfg, shardID)
 	defer func() {
 		stopHeartbeat()
 		r.releaseShardLease(ctx, cfg, shardID, nil)

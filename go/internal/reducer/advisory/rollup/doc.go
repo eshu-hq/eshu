@@ -16,7 +16,8 @@
 // by up to 20s (10s claim + 10s release; #12560). ReleasePartitionLease
 // begins its transaction on the release context, so its COMMIT is bounded
 // too. Every claim error is followed by an owner-scoped release, because
-// a claim can commit before it errors. Heartbeat renewals keep their
-// shorter per-call bound on the same shutdown-surviving shape, and the
-// heartbeat always stops before the release runs.
+// a claim can commit before it errors. Heartbeat renewals run on the same
+// shutdown-surviving shape with a shorter per-call bound (min(TTL, 5s)), no
+// renewal starts once the heartbeat is told to stop, and the heartbeat
+// always stops before the release runs.
 package rollup

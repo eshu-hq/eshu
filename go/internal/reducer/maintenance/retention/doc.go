@@ -67,11 +67,13 @@
 // window (referenced by neither active_set_id nor last_set_id) run only when
 // [Policy.ContainerImageSupportRetentionDeletesEnabled] holds (off by default).
 //
-// The partition lease claim and release each run on a context that survives
-// shutdown cancellation, bounded at 10s, so a stalled database can delay
-// shutdown by up to 20s (10s claim + 10s release; #12560); renewals keep
-// their shorter per-call bound on the same shutdown-surviving shape.
-// ReleasePartitionLease begins its transaction on the release context, so
-// its COMMIT is bounded too. Every claim error is followed by an
-// owner-scoped release, because a claim can commit before it errors.
+// The partition lease claim, each renewal, and the release run on a context
+// that survives shutdown cancellation. The claim and release are bounded at
+// 10s and a renewal at min(TTL/4, 10s), so a stalled database can delay
+// shutdown by up to 20s (10s claim or in-flight renewal + 10s release;
+// #12560). ReleasePartitionLease begins its transaction on the release
+// context, so its COMMIT is bounded too. Every claim or renewal error is
+// followed by an owner-scoped release, because either can commit before it
+// errors; a renewal refused because another owner holds the lease skips the
+// release.
 package retention
