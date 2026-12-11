@@ -64,6 +64,10 @@ Limit found in the adversarial review of the enumeration (#12585):
 
   * A declared file behind a build tag that no CI job sets never compiles, so
     this cross-check cannot see it. #12600's runtime check covers it.
+  * The cross-check selects files by the lowercase _proof_test.go suffix,
+    while the enumeration in live_tests_proof_enum.py matches it without
+    regard to case. A declared zz_Proof_test.go is enumerated but not
+    cross-checked.
 """
 
 import os
