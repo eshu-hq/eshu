@@ -192,7 +192,7 @@ func TestActivationObligationConsumerClaimRecoveryLive(t *testing.T) {
 	for {
 		var expired bool
 		if err := f.db.QueryRowContext(f.ctx,
-			"SELECT bool_and(lease_until<=clock_timestamp()) FROM activation_obligations WHERE state='leased' AND lease_owner IN ('parallel-a','parallel-b') AND lease_until-clock_timestamp() < interval '30 seconds'").Scan(&expired); err != nil {
+			"SELECT bool_and(lease_until<=clock_timestamp()) FROM activation_obligations WHERE state='leased' AND lease_owner IN ('parallel-a','parallel-b')").Scan(&expired); err != nil {
 			t.Fatal(err)
 		}
 		if expired {
