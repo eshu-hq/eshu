@@ -322,5 +322,103 @@ func TestSecurityAlertReconciliationHandlerErrorWrappingAndSignals(t *testing.T)
 		if got := res.SubSignals["alerts_admitted"]; got != 2 {
 			t.Fatalf("alerts_admitted = %v, want 2 (unpartitioned single batch must not strip sibling active alerts)", got)
 		}
+
+		// Alert-trigger path also wraps active-evidence and manifest-dependency load errors with %w.
+		batchActiveErr := errors.New("batch active load boom")
+		hErrA := SecurityAlertReconciliationHandler{
+			FactLoader: &boundaryAlertLoader{
+				scopeFacts: []facts.Envelope{
+					makeOrgAlertEnvelope("a-err-1", scopeID, genID, "repository:r1", "example-org/r1", "pkg:npm/ready", "ready", "CVE-2026-3003", "dismissed", 3),
+				},
+				activeErr: batchActiveErr,
+			},
+			Writer:                      &boundaryAlertWriter{},
+			ExtractManifestConsumptions: noopExtractor,
+		}
+		if _, err := hErrA.Handle(context.Background(), reducercontract.Intent{
+			IntentID:     "intent-batch-active-err",
+			ScopeID:      scopeID,
+			GenerationID: genID,
+			Domain:       reducercontract.DomainSecurityAlertReconciliation,
+			AttemptCount: 1,
+		}); !errors.Is(err, batchActiveErr) {
+			t.Fatalf("batch active err = %v, want wrapped %v", err, batchActiveErr)
+		}
+	})
+
+	t.Run("partitioned pass retains same-partition active-only alerts while stripping foreign active alerts", func(t *testing.T) {
+		t.Parallel()
+
+		writer := &recordingSecurityAlertReconciliationWriter{}
+		loader := &boundaryAlertLoader{
+			scopeFacts: []facts.Envelope{
+				makeOrgAlertEnvelope("a-part-trigger", scopeID, genID, "repository:r1", "example-org/r1", "pkg:npm/ready", "ready", "CVE-2026-4001", "dismissed", 1),
+				makeOrgAlertEnvelope("a-other-part-trigger", scopeID, genID, "repository:r2", "example-org/r2", "pkg:npm/ready", "ready", "CVE-2026-4002", "dismissed", 2),
+			},
+			activeFacts: []facts.Envelope{
+				// Same-partition active-only alert (different alert ID, same repo r1) MUST be retained.
+				makeOrgAlertEnvelope("a-part-active-only", "security-alert:github-org:other-scope", "gen-other", "repository:r1", "example-org/r1", "pkg:npm/ready", "ready", "CVE-2026-4003", "dismissed", 3),
+				// Foreign-repo active alert (r2) MUST be stripped.
+				makeOrgAlertEnvelope("a-foreign-active", "security-alert:github-org:other-scope", "gen-other", "repository:r2", "example-org/r2", "pkg:npm/ready", "ready", "CVE-2026-4004", "dismissed", 4),
+				// Unscoped active alert MUST be stripped when batch has no unscoped alert.
+				{
+					FactID:        "a-unscoped-active",
+					ScopeID:       "security-alert:github-org:other-scope",
+					GenerationID:  "gen-other",
+					FactKind:      facts.SecurityAlertRepositoryAlertFactKind,
+					SchemaVersion: facts.SecurityAlertSchemaVersionV1,
+					Payload:       map[string]any{"provider": "github_dependabot"},
+				},
+			},
+		}
+		handler := SecurityAlertReconciliationHandler{
+			FactLoader:                  loader,
+			Writer:                      writer,
+			ExtractManifestConsumptions: noopExtractor,
+		}
+		_, err := handler.Handle(context.Background(), reducercontract.Intent{
+			IntentID:     "intent-part-same-repo-active",
+			ScopeID:      scopeID,
+			GenerationID: genID,
+			Domain:       reducercontract.DomainSecurityAlertReconciliation,
+			AttemptCount: 1,
+			Payload: map[string]any{
+				"partition_index":          float64(0),
+				"partition_count":          float64(2),
+				"partition_repository_ids": []any{"repository:r1"},
+				"include_unscoped_alerts":  false,
+			},
+		})
+		if err != nil {
+			t.Fatalf("Handle() error = %v", err)
+		}
+		if len(writer.write.Decisions) != 2 {
+			t.Fatalf("decisions = %d, want 2 (trigger + same-repo active-only, excluding foreign/unscoped)", len(writer.write.Decisions))
+		}
+		seen := map[string]bool{}
+		for _, d := range writer.write.Decisions {
+			seen[d.ProviderAlertFactID] = true
+		}
+		if !seen["a-part-trigger"] || !seen["a-part-active-only"] || seen["a-foreign-active"] {
+			t.Fatalf("reconciled alerts = %v, want a-part-trigger and a-part-active-only only", seen)
+		}
+	})
+
+	t.Run("stripForeignActiveSecurityAlerts preserves unscoped active alerts when batch includes unscoped alerts", func(t *testing.T) {
+		t.Parallel()
+
+		batch := []facts.Envelope{
+			{FactID: "non-alert-trigger", FactKind: chain.PackageRegistryPackageFactKind},
+			{FactID: "unscoped-trigger", FactKind: facts.SecurityAlertRepositoryAlertFactKind, Payload: map[string]any{}},
+		}
+		active := []facts.Envelope{
+			{FactID: "active-cons", FactKind: facts.ReducerSupplyChainImpactFindingFactKind},
+			{FactID: "active-unscoped", FactKind: facts.SecurityAlertRepositoryAlertFactKind, Payload: map[string]any{}},
+			{FactID: "active-foreign", FactKind: facts.SecurityAlertRepositoryAlertFactKind, Payload: map[string]any{"repository_id": "repository:foreign"}},
+		}
+		got := stripForeignActiveSecurityAlerts(active, batch)
+		if len(got) != 2 || got[0].FactID != "active-cons" || got[1].FactID != "active-unscoped" {
+			t.Fatalf("stripForeignActiveSecurityAlerts() = %#v, want [active-cons, active-unscoped]", got)
+		}
 	})
 }

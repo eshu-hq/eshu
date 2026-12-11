@@ -106,16 +106,42 @@ func filterEnvelopesForPartition(envelopes []facts.Envelope, spec securityAlertP
 	return filtered
 }
 
-func stripActiveSecurityAlerts(envelopes []facts.Envelope) []facts.Envelope {
+func stripForeignActiveSecurityAlerts(
+	envelopes []facts.Envelope,
+	batchEnvelopes []facts.Envelope,
+) []facts.Envelope {
 	if len(envelopes) == 0 {
 		return envelopes
 	}
-	kept := make([]facts.Envelope, 0, len(envelopes))
-	for _, envelope := range envelopes {
-		if envelope.FactKind == facts.SecurityAlertRepositoryAlertFactKind {
+	allowedRepos := make(map[string]struct{}, len(batchEnvelopes))
+	allowUnscoped := false
+	for _, envelope := range batchEnvelopes {
+		if envelope.FactKind != facts.SecurityAlertRepositoryAlertFactKind {
 			continue
 		}
-		kept = append(kept, envelope)
+		repoID := strings.TrimSpace(payloadcore.PayloadStr(envelope.Payload, "repository_id"))
+		if repoID == "" {
+			allowUnscoped = true
+			continue
+		}
+		allowedRepos[repoID] = struct{}{}
+	}
+	kept := make([]facts.Envelope, 0, len(envelopes))
+	for _, envelope := range envelopes {
+		if envelope.FactKind != facts.SecurityAlertRepositoryAlertFactKind {
+			kept = append(kept, envelope)
+			continue
+		}
+		repoID := strings.TrimSpace(payloadcore.PayloadStr(envelope.Payload, "repository_id"))
+		if repoID == "" {
+			if allowUnscoped {
+				kept = append(kept, envelope)
+			}
+			continue
+		}
+		if _, ok := allowedRepos[repoID]; ok {
+			kept = append(kept, envelope)
+		}
 	}
 	return kept
 }

@@ -293,7 +293,6 @@ func (h SecurityAlertReconciliationHandler) evaluateEnvelopes(
 	repoIndex := newSecurityAlertActiveRepoIndex(repositories)
 
 	batches := splitTriggerEnvelopesIntoBatches(envelopes)
-	stripForeignAlerts := partitioned || len(batches) > 1
 	allDecisions := make([]SecurityAlertReconciliationDecision, 0, len(triggerAlerts))
 	var allQuarantined []factdecode.QuarantinedFact
 
@@ -302,19 +301,17 @@ func (h SecurityAlertReconciliationHandler) evaluateEnvelopes(
 		filter := securityAlertReconciliationFilterWithRepoIndex(batchEnvelopes, repoIndex)
 		active, err := h.loadActiveEvidence(ctx, filter)
 		if err != nil {
-			return nil, nil, len(batches), len(triggerAlerts), loadDur + h.now().Sub(batchLoadStart), matchDur,
+			return nil, nil, 0, 0, 0, 0,
 				fmt.Errorf("load active security alert reconciliation evidence: %w", err)
 		}
-		if stripForeignAlerts {
-			active = stripActiveSecurityAlerts(active)
-		}
+		active = stripForeignActiveSecurityAlerts(active, batchEnvelopes)
 		combined := make([]facts.Envelope, 0, len(batchEnvelopes)+len(active)+len(repositories))
 		combined = append(combined, batchEnvelopes...)
 		combined = append(combined, active...)
 		combined = append(combined, repositories...)
 		manifestDependencies, err := h.loadActiveSecurityAlertManifestDependencyFacts(ctx, combined)
 		if err != nil {
-			return nil, nil, len(batches), len(triggerAlerts), loadDur + h.now().Sub(batchLoadStart), matchDur,
+			return nil, nil, 0, 0, 0, 0,
 				fmt.Errorf("load active security alert manifest dependency facts: %w", err)
 		}
 		combined = append(combined, manifestDependencies...)
