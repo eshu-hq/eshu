@@ -76,7 +76,13 @@ func TestBuildCloudSecurityFindingMaterializationReducerIntent(t *testing.T) {
 	t.Run("fires on security collector control-plane metadata with zero findings", func(t *testing.T) {
 		t.Parallel()
 
-		for _, rt := range []string{"aws_guardduty_detector", "aws_securityhub_hub", "aws_inspector2_account"} {
+		for _, rt := range []string{
+			"aws_guardduty_detector",
+			"aws_securityhub_hub",
+			"aws_inspector2_account",
+			"aws_organizations_account",
+			"aws_trusted_advisor_account",
+		} {
 			lookup := projectorintent.NewFactLookup([]facts.Envelope{
 				{
 					FactID:        "meta-" + rt,
@@ -91,6 +97,31 @@ func TestBuildCloudSecurityFindingMaterializationReducerIntent(t *testing.T) {
 			}
 			if intent.FactID != "meta-"+rt {
 				t.Fatalf("resource_type=%q: FactID = %q, want meta-%s", rt, intent.FactID, rt)
+			}
+		}
+	})
+
+	t.Run("fires on vulnerability posture and trusted advisor fact kinds", func(t *testing.T) {
+		t.Parallel()
+
+		for _, kind := range []string{
+			cloud.ResourceVulnerabilityPostureFactKind,
+			cloud.TrustedAdvisorCheckFactKind,
+			cloud.TrustedAdvisorResourceFactKind,
+		} {
+			lookup := projectorintent.NewFactLookup([]facts.Envelope{
+				{
+					FactID:        "fact-" + kind,
+					FactKind:      kind,
+					CollectorKind: "collector-aws-cloud",
+				},
+			})
+			intent, ok := BuildCloudSecurityFindingMaterializationReducerIntent(scopeID, generationID, lookup)
+			if !ok {
+				t.Fatalf("fact_kind=%q: expected intent, got ok=false", kind)
+			}
+			if intent.FactID != "fact-"+kind || intent.Domain != reducer.DomainCloudSecurityFindingMaterialization {
+				t.Fatalf("fact_kind=%q: got intent %+v", kind, intent)
 			}
 		}
 	})

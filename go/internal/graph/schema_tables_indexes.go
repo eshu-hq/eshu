@@ -239,6 +239,14 @@ var schemaPerformanceIndexes = []string{
 	// explicit cve_id properties (#12417).
 	"CREATE INDEX cloud_security_finding_finding_type IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.finding_type)",
 	"CREATE INDEX cloud_security_finding_cve_id IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.cve_id)",
+	// Backs ResourceVulnerabilityPosture and TrustedAdvisorCheck scoped reads,
+	// retractions, container-image digest lookups, and Security Hub dedup joins (#12455).
+	"CREATE INDEX resource_vulnerability_posture_scope_id IF NOT EXISTS FOR (n:ResourceVulnerabilityPosture) ON (n.scope_id)",
+	"CREATE INDEX resource_vulnerability_posture_account_id IF NOT EXISTS FOR (n:ResourceVulnerabilityPosture) ON (n.account_id)",
+	"CREATE INDEX resource_vulnerability_posture_image_digest IF NOT EXISTS FOR (n:ResourceVulnerabilityPosture) ON (n.image_digest)",
+	"CREATE INDEX trusted_advisor_check_scope_id IF NOT EXISTS FOR (n:TrustedAdvisorCheck) ON (n.scope_id)",
+	"CREATE INDEX trusted_advisor_check_account_id IF NOT EXISTS FOR (n:TrustedAdvisorCheck) ON (n.account_id)",
+	"CREATE INDEX trusted_advisor_check_dedup_key IF NOT EXISTS FOR (n:TrustedAdvisorCheck) ON (n.dedup_key)",
 	// CidrBlock and PrefixList lookup indexes back the security-group
 	// network-reachability edge join (issue #1135 PR2b) and the internet-exposure
 	// read. The edge projection resolves a rule's CIDR/prefix endpoint to a

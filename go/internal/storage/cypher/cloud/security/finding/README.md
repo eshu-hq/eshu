@@ -1,25 +1,32 @@
-# Cloud Security Finding Cypher Writer
+# Cloud Security Finding, Posture & Trusted Advisor Cypher Writer
 
-Upserts and retracts `:CloudSecurityFinding` nodes and `AFFECTS` edges in Neo4j /
-NornicDB (`graph_writer.go`, `merge.go`) for `DomainCloudSecurityFindingMaterialization`.
+Upserts and retracts `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`,
+and `:TrustedAdvisorCheck` nodes, verified `:AFFECTS` edges to `:CloudResource`
+and `:ContainerImage` nodes, and GuardDuty detector archived count properties
+in Neo4j / NornicDB (`graph_writer.go`, `posture_writer.go`,
+`trusted_advisor_writer.go`, `detector_archived_writer.go`, `merge.go`) for
+`DomainCloudSecurityFindingMaterialization`.
 
 ## Contracts
 
 - **Deterministic UID & Cross-Source Coalescing**: `:CloudSecurityFinding`
-  nodes are `MERGE`d on `{uid: row.uid}` with `f.id = row.uid`. Each contributing
-  `(scope_id, source_service)` pair is recorded in `source_contributions_json`
-  and merged in priority order (`guardduty` > `inspector2` > `config` >
-  `health` > `securityhub`), preserving highest-fidelity detail, earliest
-  `first_seen_at`, latest `last_seen_at`, max severity, and unioned `AFFECTS`
-  resource anchors.
-- **No Placeholder Resource Fabrication**: `:AFFECTS` edges `MATCH` existing
-  `CloudSecurityFinding {uid}` and `CloudResource {uid}` nodes before `MERGE`.
-- **Per-Source Lifecycle Retraction**: `RetractSourceRecords` deletes stale
-  `AFFECTS` edges and removes only the target `(scope_id, source_service)`'s
-  prior-generation contributions. When another active source service still owns
-  the same coalesced finding, the node is downgraded to the surviving sources
-  rather than deleted; otherwise the sole-creator `DETACH DELETE` runs
-  sequentially outside grouped transactions.
+  nodes are `MERGE`d on `{uid: row.uid}` with `f.id = row.uid`, projecting
+  enrichment fields (`fix_available`, `exploit_available`, `epss_score`,
+  `cve_id`, `package_name`, `installed_version`, `fixed_version`,
+  `remediation_action`, `archived_count`, `platform`, `image_digest`). Each
+  contributing `(scope_id, source_service)` pair is recorded in
+  `source_contributions_json` and merged in priority order (`guardduty` >
+  `inspector2` > `config` > `health` > `securityhub`).
+- **No Placeholder Fabrication**: `:AFFECTS` edges strictly `MATCH` existing
+  `:CloudResource {uid}` or `:ContainerImage {digest}` nodes before `MERGE`,
+  and GuardDuty detector archived metadata strictly `MATCH`es existing
+  `:CloudResource {uid}` nodes.
+- **Per-Source & Scoped Lifecycle Retraction**: `RetractSourceRecords` isolates
+  `:CloudSecurityFinding` retraction per `(scope_id, source_service)` across
+  both `:CloudResource` and `:ContainerImage` `:AFFECTS` edges.
+  `RetractVulnerabilityPostures` and `RetractTrustedAdvisorChecks` retract
+  prior-generation nodes absent from `active_uids` without disturbing
+  `:CloudResource` or `:ContainerImage` endpoints.
 
 ## Telemetry
 

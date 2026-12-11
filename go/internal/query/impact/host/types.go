@@ -38,6 +38,7 @@ const (
 	candidateLimit        = 25
 	scopedCandidateLimit  = 250
 	scopedSectionFetchCap = 250
+	maxPerImageCVELimit   = 10
 	maxSummaryLength      = 240
 )
 
@@ -111,18 +112,58 @@ type EntryPoint struct {
 }
 
 // HostPostureSection captures IMDS configuration, SSM platform/apps, EOL
-// evaluations, advisories, and pre-computed toxic combinations.
+// evaluations, advisories, running container images and image CVEs, and
+// pre-computed toxic combinations.
 type HostPostureSection struct {
-	Status             string            `json:"status"`
-	IMDSv2Required     *bool             `json:"imds_v2_required,omitempty"`
-	IMDSHTTPEndpoint   string            `json:"imds_http_endpoint,omitempty"`
-	IMDSPutHopLimit    *int              `json:"imds_http_put_hop_limit,omitempty"`
-	InstanceProfileARN string            `json:"instance_profile_arn,omitempty"`
-	Platform           *SSMPlatform      `json:"platform,omitempty"`
-	Applications       []SSMApplication  `json:"applications"`
-	EOLFindings        []EOLFinding      `json:"eol_findings"`
-	Advisories         []AdvisoryFinding `json:"advisories"`
-	ToxicCombinations  []ToxicFindingRef `json:"toxic_combinations"`
+	Status                 string                  `json:"status"`
+	IMDSv2Required         *bool                   `json:"imds_v2_required,omitempty"`
+	IMDSHTTPEndpoint       string                  `json:"imds_http_endpoint,omitempty"`
+	IMDSPutHopLimit        *int                    `json:"imds_http_put_hop_limit,omitempty"`
+	InstanceProfileARN     string                  `json:"instance_profile_arn,omitempty"`
+	Platform               *SSMPlatform            `json:"platform,omitempty"`
+	Applications           []SSMApplication        `json:"applications"`
+	EOLFindings            []EOLFinding            `json:"eol_findings"`
+	Advisories             []AdvisoryFinding       `json:"advisories"`
+	RunningContainerImages []RunningContainerImage `json:"running_container_images"`
+	ToxicCombinations      []ToxicFindingRef       `json:"toxic_combinations"`
+}
+
+// RunningContainerImage describes one container image running on the host via
+// ECS Task -[:RUNS_ON]-> EC2 Instance and ECS Task -[:RUNS_IMAGE]-> ContainerImage,
+// along with active image CVEs correlated via :AFFECTS.
+type RunningContainerImage struct {
+	TaskUID       string              `json:"task_uid"`
+	TaskARN       string              `json:"task_arn,omitempty"`
+	TaskID        string              `json:"task_id,omitempty"`
+	TaskName      string              `json:"task_name,omitempty"`
+	ImageUID      string              `json:"image_uid"`
+	ImageDigest   string              `json:"image_digest,omitempty"`
+	ImageRef      string              `json:"image_ref,omitempty"`
+	Repository    string              `json:"repository,omitempty"`
+	CVECount      int                 `json:"cve_count"`
+	CriticalCount int                 `json:"critical_count"`
+	HighCount     int                 `json:"high_count"`
+	CVEs          []ContainerImageCVE `json:"cves"`
+}
+
+// ContainerImageCVE describes one active :CloudSecurityFinding CVE affecting a
+// running :ContainerImage on the host via :AFFECTS.
+type ContainerImageCVE struct {
+	UID              string   `json:"uid"`
+	CVEID            string   `json:"cve_id,omitempty"`
+	SourceService    string   `json:"source_service,omitempty"`
+	FindingID        string   `json:"finding_id,omitempty"`
+	FindingType      string   `json:"finding_type,omitempty"`
+	SeverityLabel    string   `json:"severity_label"`
+	SeverityRank     int      `json:"severity_rank"`
+	Title            string   `json:"title,omitempty"`
+	PackageName      string   `json:"package_name,omitempty"`
+	InstalledVersion string   `json:"installed_version,omitempty"`
+	FixedVersion     string   `json:"fixed_version,omitempty"`
+	FixAvailable     *bool    `json:"fix_available,omitempty"`
+	ExploitAvailable *bool    `json:"exploit_available,omitempty"`
+	EPSSScore        *float64 `json:"epss_score,omitempty"`
+	LastSeenAt       string   `json:"last_seen_at,omitempty"`
 }
 
 // SSMPlatform describes the host OS from SSMHostPlatform.

@@ -470,7 +470,11 @@ source_coverage:
       - {symbol: "readForensicLogSection", count: 3, non_hot: {class: keyed_support, source_sha256: 0ee5925249bc1eaeef7d11c209998bef1830e1c997c37e45691fb3c984bcda5e, key_bound: bounded_key_batch, max_keys: 151, max_results: 51}}
   - file: impact/host/reads_posture.go
     calls:
-      - {symbol: "readHostPostureSection", count: 5, non_hot: {class: keyed_support, source_sha256: 2d871235d3d6c21505a4093e6fecd9b73e737036cc4e57cf5780dadb34380a74, key_bound: bounded_key_batch, max_keys: 100, max_results: 250}}
+      - {symbol: "readHostPostureSection", count: 5, non_hot: {class: keyed_support, source_sha256: f63aadd85c395ebf247963c082e53eadef1f4a565c5e39eeea959dcfece2c080, key_bound: bounded_key_batch, max_keys: 100, max_results: 250}}
+  - file: impact/host/container_images.go
+    calls:
+      - {symbol: "readHostRunningContainerImages", count: 1, non_hot: {class: keyed_support, source_sha256: 288f698bec022b66304090da5d96bb485ce6a234e225d7f2d7d67626b3c3e09e, key_bound: single_key, max_results: 51}}
+      - {symbol: "fetchContainerImageCVEs", count: 2, non_hot: {class: keyed_support, source_sha256: 6ab31fdc85c0ab02d40bd4c5481db840906d8a11f9e336add3c8c54af75a6c85, key_bound: bounded_key_batch, max_keys: 50, max_results: 250}}
   - file: impact/host/findings_section.go
     calls:
       - {symbol: "readHostActiveSecurityFindingsSection", count: 2, non_hot: {class: keyed_support, source_sha256: ee00587f5de853a98dff040bd13698fff34871992189e7573696717b6499327d, key_bound: bounded_key_batch, max_keys: 50, max_results: 250}}

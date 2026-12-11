@@ -1,0 +1,335 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package finding
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
+	log "github.com/eshu-hq/eshu/go/pkg/log"
+)
+
+// PostureStore persists current per-resource vulnerability posture rows to Postgres.
+type PostureStore interface {
+	ReplaceScopeGeneration(ctx context.Context, write cloudposture.PostureGenerationWrite) (cloudposture.WriteResult, error)
+}
+
+// SnapshotStore persists immutable daily vulnerability snapshot rows to Postgres.
+type SnapshotStore interface {
+	InsertSnapshots(ctx context.Context, rows []cloudposture.SnapshotRow) (int64, error)
+}
+
+// FindingStore persists current vulnerability/security finding rows to Postgres.
+type FindingStore interface {
+	ReplaceScopeGeneration(ctx context.Context, write cloudposture.FindingGenerationWrite) (cloudposture.WriteResult, error)
+}
+
+// TrustedAdvisorChecksStore persists current Trusted Advisor check rows to Postgres.
+type TrustedAdvisorChecksStore interface {
+	ReplaceChecksScopeGeneration(ctx context.Context, write cloudposture.TrustedAdvisorCheckGenerationWrite) (cloudposture.WriteResult, error)
+}
+
+// TrustedAdvisorResourcesStore persists current Trusted Advisor resource rows to Postgres.
+type TrustedAdvisorResourcesStore interface {
+	ReplaceResourcesScopeGeneration(ctx context.Context, write cloudposture.TrustedAdvisorResourceGenerationWrite) (cloudposture.WriteResult, error)
+}
+
+// AccountMetadataStore persists AWS Organizations account metadata rows to Postgres.
+type AccountMetadataStore interface {
+	ReplaceScopeGeneration(ctx context.Context, write cloudposture.AccountMetadataGenerationWrite) (cloudposture.WriteResult, error)
+}
+
+type generationFence struct {
+	fencingToken    int64
+	hasFencingToken bool
+	observedAt      time.Time
+}
+
+func computeGenerationFence(envelopes []facts.Envelope, fallback time.Time) generationFence {
+	var maxToken int64
+	var maxObserved time.Time
+	for _, env := range envelopes {
+		if env.FencingToken > maxToken {
+			maxToken = env.FencingToken
+		}
+		if !env.ObservedAt.IsZero() {
+			obs := env.ObservedAt.UTC()
+			if maxObserved.IsZero() || obs.After(maxObserved) {
+				maxObserved = obs
+			}
+		}
+	}
+	if maxObserved.IsZero() {
+		maxObserved = fallback.UTC()
+	}
+	return generationFence{
+		fencingToken:    maxToken,
+		hasFencingToken: maxToken > 0,
+		observedAt:      maxObserved,
+	}
+}
+
+func normalizeScopeServiceSlice(raw string) string {
+	switch s := strings.ToLower(strings.TrimSpace(raw)); s {
+	case "inspector", "inspector2":
+		return "inspector2"
+	case "trustedadvisor", "trusted_advisor":
+		return "trustedadvisor"
+	case "org", "organizations":
+		return "organizations"
+	default:
+		return s
+	}
+}
+
+func isFindingServiceSlice(slice string) bool {
+	switch slice {
+	case "guardduty", "securityhub", "inspector2", "config", "health":
+		return true
+	default:
+		return false
+	}
+}
+
+func serviceMatchesSlice(sourceService, slice string) bool {
+	svc := strings.ToLower(strings.TrimSpace(sourceService))
+	if svc == "" || slice == "" {
+		return false
+	}
+	if svc == slice {
+		return true
+	}
+	return slice == "inspector2" && svc == "inspector"
+}
+
+type batchServiceCoverage struct {
+	isAWS                   bool
+	serviceSlice            string
+	observedFindingServices map[string]struct{}
+	hasFindings             bool
+	hasPostures             bool
+	hasTAChecks             bool
+	hasTAResources          bool
+	hasAccountMeta          bool
+	emptyGeneration         bool
+	controlPlane            controlPlaneExtraction
+}
+
+func computeBatchServiceCoverage(
+	scopeID string,
+	decoded []decodedFinding,
+	decodedPostures []decodedPosture,
+	decodedTAChecks []decodedTACheck,
+	decodedTAResources []decodedTAResource,
+	controlPlane controlPlaneExtraction,
+) batchServiceCoverage {
+	_, _, rawSlice, isAWS := cloudjoin.ParseAWSScopeID(scopeID)
+	serviceSlice := normalizeScopeServiceSlice(rawSlice)
+	observed := make(map[string]struct{})
+	for _, svc := range collectSourceServices(decoded) {
+		observed[svc] = struct{}{}
+	}
+	for _, svc := range controlPlane.findingServices() {
+		observed[svc] = struct{}{}
+	}
+	for _, item := range decodedPostures {
+		if svc := strings.ToLower(strings.TrimSpace(item.payload.SourceService)); svc != "" {
+			observed[svc] = struct{}{}
+		}
+	}
+	hasFindings := len(decoded) > 0
+	hasPostures := len(decodedPostures) > 0
+	hasTAChecks := len(decodedTAChecks) > 0
+	hasTAResources := len(decodedTAResources) > 0
+	hasAccountMeta := len(controlPlane.accountMetadata) > 0
+	emptyGen := !hasFindings && !hasPostures && !hasTAChecks && !hasTAResources &&
+		!hasAccountMeta && !controlPlane.hasAnyControlPlane()
+	return batchServiceCoverage{
+		isAWS:                   isAWS,
+		serviceSlice:            serviceSlice,
+		observedFindingServices: observed,
+		hasFindings:             hasFindings,
+		hasPostures:             hasPostures,
+		hasTAChecks:             hasTAChecks,
+		hasTAResources:          hasTAResources,
+		hasAccountMeta:          hasAccountMeta,
+		emptyGeneration:         emptyGen,
+		controlPlane:            controlPlane,
+	}
+}
+
+func (c batchServiceCoverage) hasAllCoreFindingServices() bool {
+	_, hasGD := c.observedFindingServices["guardduty"]
+	_, hasSH := c.observedFindingServices["securityhub"]
+	_, hasInsp2 := c.observedFindingServices["inspector2"]
+	_, hasInsp := c.observedFindingServices["inspector"]
+	return hasGD && hasSH && (hasInsp2 || hasInsp)
+}
+
+func (c batchServiceCoverage) shouldPersistPostures() bool {
+	return c.hasPostures || c.controlPlane.hasService("inspector2") || c.serviceSlice == "inspector2"
+}
+
+func (c batchServiceCoverage) shouldRetractFindings() bool {
+	return len(c.observedFindingServices) > 0 || isFindingServiceSlice(c.serviceSlice) ||
+		(c.serviceSlice == "" && c.emptyGeneration)
+}
+
+func (c batchServiceCoverage) shouldPersistFindings() bool {
+	return c.shouldRetractFindings()
+}
+
+func (c batchServiceCoverage) findingStoreComplete() bool {
+	if c.isAWS && c.serviceSlice != "" {
+		return isFindingServiceSlice(c.serviceSlice)
+	}
+	if c.serviceSlice == "" {
+		return c.emptyGeneration || c.hasAllCoreFindingServices()
+	}
+	return false
+}
+
+func (c batchServiceCoverage) shouldPersistTAChecks() bool {
+	return c.hasTAChecks || c.controlPlane.hasService("trustedadvisor") || c.serviceSlice == "trustedadvisor"
+}
+
+func (c batchServiceCoverage) shouldPersistTAResources() bool {
+	return c.hasTAResources || c.shouldPersistTAChecks()
+}
+
+func (c batchServiceCoverage) shouldPersistAccountMetadata() bool {
+	return c.hasAccountMeta || c.controlPlane.hasService("organizations") || c.serviceSlice == "organizations"
+}
+
+func logCloudPostureWriteResult(
+	ctx context.Context,
+	storeName string,
+	scopeID string,
+	generationID string,
+	res cloudposture.WriteResult,
+) {
+	attrs := []any{
+		log.ScopeID(scopeID),
+		log.GenerationID(generationID),
+		log.Domain(string(reducercontract.DomainCloudSecurityFindingMaterialization)),
+		slog.String("store", storeName),
+		slog.Int64("upserted", res.Upserted),
+		slog.Int64("pruned", res.Pruned),
+		slog.Int64("stale_skipped", res.StaleSkipped),
+		slog.Bool("superseded", res.Superseded),
+		slog.String("prune_status", res.PruneStatus),
+		slog.String("prune_fence_source", res.PruneFenceSource),
+	}
+	if res.Superseded || res.StaleSkipped > 0 {
+		slog.WarnContext(ctx, "cloudposture store write encountered stale or superseded generation", attrs...)
+		return
+	}
+	slog.InfoContext(ctx, "cloudposture store write completed", attrs...)
+}
+
+func (h Handler) persistPostgresStores(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	fence generationFence,
+	coverage batchServiceCoverage,
+	pgPostureRows []cloudposture.PostureRow,
+	allSnapshots []cloudposture.SnapshotRow,
+	pgFindingRows []cloudposture.FindingRow,
+	pgTAChecks []cloudposture.TrustedAdvisorCheckRow,
+	pgTAResources []cloudposture.TrustedAdvisorResourceRow,
+	controlPlane controlPlaneExtraction,
+) error {
+	if h.PostureStore != nil && coverage.shouldPersistPostures() {
+		res, err := h.PostureStore.ReplaceScopeGeneration(ctx, cloudposture.PostureGenerationWrite{
+			ScopeID:         intent.ScopeID,
+			GenerationID:    intent.GenerationID,
+			Complete:        true,
+			FencingToken:    fence.fencingToken,
+			HasFencingToken: fence.hasFencingToken,
+			Rows:            pgPostureRows,
+		})
+		if err != nil {
+			return fmt.Errorf("persist cloud vulnerability postures: %w", err)
+		}
+		logCloudPostureWriteResult(ctx, "posture", intent.ScopeID, intent.GenerationID, res)
+	}
+	if h.SnapshotStore != nil && len(allSnapshots) > 0 {
+		inserted, err := h.SnapshotStore.InsertSnapshots(ctx, allSnapshots)
+		if err != nil {
+			return fmt.Errorf("persist cloud vulnerability snapshots: %w", err)
+		}
+		slog.InfoContext(
+			ctx, "cloudposture snapshots inserted",
+			log.ScopeID(intent.ScopeID),
+			log.GenerationID(intent.GenerationID),
+			log.Domain(string(reducercontract.DomainCloudSecurityFindingMaterialization)),
+			slog.Int("submitted", len(allSnapshots)),
+			slog.Int64("inserted", inserted),
+		)
+	}
+	if h.FindingStore != nil && coverage.shouldPersistFindings() {
+		res, err := h.FindingStore.ReplaceScopeGeneration(ctx, cloudposture.FindingGenerationWrite{
+			ScopeID:         intent.ScopeID,
+			GenerationID:    intent.GenerationID,
+			Complete:        coverage.findingStoreComplete(),
+			FencingToken:    fence.fencingToken,
+			HasFencingToken: fence.hasFencingToken,
+			Rows:            pgFindingRows,
+		})
+		if err != nil {
+			return fmt.Errorf("persist cloud vulnerability findings: %w", err)
+		}
+		logCloudPostureWriteResult(ctx, "finding", intent.ScopeID, intent.GenerationID, res)
+	}
+	if h.TrustedAdvisorChecksStore != nil && coverage.shouldPersistTAChecks() {
+		res, err := h.TrustedAdvisorChecksStore.ReplaceChecksScopeGeneration(ctx, cloudposture.TrustedAdvisorCheckGenerationWrite{
+			ScopeID:         intent.ScopeID,
+			GenerationID:    intent.GenerationID,
+			Complete:        true,
+			FencingToken:    fence.fencingToken,
+			HasFencingToken: fence.hasFencingToken,
+			Rows:            pgTAChecks,
+		})
+		if err != nil {
+			return fmt.Errorf("persist trusted advisor checks: %w", err)
+		}
+		logCloudPostureWriteResult(ctx, "trusted_advisor_checks", intent.ScopeID, intent.GenerationID, res)
+	}
+	if h.TrustedAdvisorResourcesStore != nil && coverage.shouldPersistTAResources() {
+		res, err := h.TrustedAdvisorResourcesStore.ReplaceResourcesScopeGeneration(ctx, cloudposture.TrustedAdvisorResourceGenerationWrite{
+			ScopeID:         intent.ScopeID,
+			GenerationID:    intent.GenerationID,
+			Complete:        true,
+			FencingToken:    fence.fencingToken,
+			HasFencingToken: fence.hasFencingToken,
+			Rows:            pgTAResources,
+		})
+		if err != nil {
+			return fmt.Errorf("persist trusted advisor resources: %w", err)
+		}
+		logCloudPostureWriteResult(ctx, "trusted_advisor_resources", intent.ScopeID, intent.GenerationID, res)
+	}
+	if h.AccountMetadataStore != nil && coverage.shouldPersistAccountMetadata() {
+		res, err := h.AccountMetadataStore.ReplaceScopeGeneration(ctx, cloudposture.AccountMetadataGenerationWrite{
+			ScopeID:         intent.ScopeID,
+			GenerationID:    intent.GenerationID,
+			Complete:        true,
+			FencingToken:    fence.fencingToken,
+			HasFencingToken: fence.hasFencingToken,
+			Rows:            controlPlane.accountMetadata,
+		})
+		if err != nil {
+			return fmt.Errorf("persist cloud account metadata: %w", err)
+		}
+		logCloudPostureWriteResult(ctx, "account_metadata", intent.ScopeID, intent.GenerationID, res)
+	}
+	return nil
+}

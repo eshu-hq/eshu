@@ -5,6 +5,7 @@ package reducer
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"testing"
 
@@ -300,4 +301,81 @@ func TestAWSRelationshipMaterializationLedgerLeakSafetyAcrossGenerations(t *test
 	if len(afterUIDs) != 1 || afterUIDs[0] != uidA {
 		t.Fatalf("ledger after gen2 = %v, want [%s]", afterUIDs, uidA)
 	}
+}
+
+func TestRetractAndWriteAWSRelationshipEdgesWrapsErrors(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("storage boom")
+	intent := awsRelationshipIntent()
+	rows := []map[string]any{{"source_uid": "uid-1", "target_uid": "uid-2"}}
+
+	cases := []struct {
+		name        string
+		ledger      *fakeProjectedSourceLedger
+		writer      *recordingCloudResourceEdgeWriter
+		rows        []map[string]any
+		skipRetract bool
+	}{
+		{
+			name:   "list source uids error",
+			ledger: &fakeProjectedSourceLedger{listErr: sentinel},
+			writer: &recordingCloudResourceEdgeWriter{},
+		},
+		{
+			name:   "retract by uids error",
+			ledger: &fakeProjectedSourceLedger{listUIDs: []string{"uid-1"}},
+			writer: &recordingCloudResourceEdgeWriter{retractByUIDsErr: sentinel},
+		},
+		{
+			name:   "prune projected sources error",
+			ledger: &fakeProjectedSourceLedger{listUIDs: []string{"uid-1"}, pruneErr: sentinel},
+			writer: &recordingCloudResourceEdgeWriter{},
+		},
+		{
+			name:   "nil ledger whole-scope retract error",
+			writer: &recordingCloudResourceEdgeWriter{retractErr: sentinel},
+		},
+		{
+			name:        "record projected sources error",
+			ledger:      &fakeProjectedSourceLedger{recordErr: sentinel},
+			writer:      &recordingCloudResourceEdgeWriter{},
+			rows:        rows,
+			skipRetract: true,
+		},
+		{
+			name:        "write edges error",
+			ledger:      &fakeProjectedSourceLedger{},
+			writer:      &recordingCloudResourceEdgeWriter{writeErr: sentinel},
+			rows:        rows,
+			skipRetract: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := AWSRelationshipMaterializationHandler{EdgeWriter: tc.writer}
+			if tc.ledger != nil {
+				h.Ledger = tc.ledger
+			}
+			_, _, err := h.retractAndWriteAWSRelationshipEdges(context.Background(), intent, tc.rows, tc.skipRetract)
+			if !errors.Is(err, sentinel) {
+				t.Fatalf("retractAndWriteAWSRelationshipEdges() error = %v, want errors.Is(_, %v)", err, sentinel)
+			}
+		})
+	}
+
+	t.Run("skips ledger record when rows carry no source_uid", func(t *testing.T) {
+		t.Parallel()
+		ledger := &fakeProjectedSourceLedger{}
+		writer := &recordingCloudResourceEdgeWriter{}
+		h := AWSRelationshipMaterializationHandler{EdgeWriter: writer, Ledger: ledger}
+		if _, _, err := h.retractAndWriteAWSRelationshipEdges(context.Background(), intent, []map[string]any{{"target_uid": "uid-2"}}, true); err != nil {
+			t.Fatalf("retractAndWriteAWSRelationshipEdges() error = %v", err)
+		}
+		if ledger.recordCalls != 0 || writer.writeCalls != 1 {
+			t.Fatalf("recordCalls=%d writeCalls=%d, want 0 and 1", ledger.recordCalls, writer.writeCalls)
+		}
+	})
 }

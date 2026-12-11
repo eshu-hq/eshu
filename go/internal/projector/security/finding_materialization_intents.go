@@ -14,18 +14,27 @@ import (
 
 // BuildCloudSecurityFindingMaterializationReducerIntent builds the single
 // scope-generation work item that materializes normalized cloud security
-// findings and their resource AFFECTS edges whenever at least one
-// cloud_security_finding fact or security-finding collector control-plane
-// resource (GuardDuty detector, Security Hub hub, Inspector v2 account) is
+// findings, per-resource vulnerability posture, Trusted Advisor checks and
+// resources, and their verified AFFECTS edges whenever at least one
+// cloud_security_finding, cloud_resource_vulnerability_posture,
+// cloud_trusted_advisor_check, cloud_trusted_advisor_resource, or security /
+// organization control-plane resource (GuardDuty detector, Security Hub hub,
+// Inspector v2 account, Organizations account, Trusted Advisor account) is
 // present in the generation. Triggering on those control-plane facts ensures a
-// zero-finding generation still runs lifecycle retraction for previously-active
-// findings that disappeared.
+// zero-finding generation still runs lifecycle retraction and preserves
+// detector archived counts and account metadata.
 func BuildCloudSecurityFindingMaterializationReducerIntent(
 	scopeID string,
 	generationID string,
 	lookup projectorintent.FactLookup,
 ) (projectorintent.ReducerIntent, bool) {
-	if envelope, ok := lookup.FirstAcrossKinds(alwaysTriggerSecurityFindingFact, cloud.SecurityFindingFactKind); ok {
+	if envelope, ok := lookup.FirstAcrossKinds(
+		alwaysTriggerSecurityFindingFact,
+		cloud.SecurityFindingFactKind,
+		cloud.ResourceVulnerabilityPostureFactKind,
+		cloud.TrustedAdvisorCheckFactKind,
+		cloud.TrustedAdvisorResourceFactKind,
+	); ok {
 		return projectorintent.ReducerIntent{
 			ScopeID:      scopeID,
 			GenerationID: generationID,
@@ -42,7 +51,7 @@ func BuildCloudSecurityFindingMaterializationReducerIntent(
 			GenerationID: generationID,
 			Domain:       reducer.DomainCloudSecurityFindingMaterialization,
 			EntityKey:    string(reducer.DomainCloudSecurityFindingMaterialization) + ":" + scopeID,
-			Reason:       "cloud security collector metadata observed (zero-finding retraction check)",
+			Reason:       "cloud security collector or account metadata observed",
 			FactID:       envelope.FactID,
 			SourceSystem: projectorintent.SourceSystem(envelope),
 		}, true
@@ -60,7 +69,11 @@ func isSecurityFindingCollectorResourceFact(env facts.Envelope) bool {
 	}
 	rt, _ := env.Payload["resource_type"].(string)
 	switch strings.ToLower(strings.TrimSpace(rt)) {
-	case "aws_guardduty_detector", "aws_securityhub_hub", "aws_inspector2_account":
+	case "aws_guardduty_detector",
+		"aws_securityhub_hub",
+		"aws_inspector2_account",
+		"aws_organizations_account",
+		"aws_trusted_advisor_account":
 		return true
 	default:
 		return false

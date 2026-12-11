@@ -26,3 +26,12 @@ scoped topology grant (`query/kubernetes/graph_grant.go`) admits a
 CloudResource by this property. Edge retracts still filter on the edge's own
 `scope_id`, because the node's value names only one of the scopes that
 observe it.
+
+## Canonical relationship edges
+
+`WriteCloudResourceEdges` maps AWS relationship edges with
+`relationship_type = "ecs_task_runs_on_ec2_instance"` targeting
+`aws_ec2_instance` onto the canonical `RUNS_ON` relationship type so host blast
+radius and container-image traversals can follow ECS tasks running on EC2
+instances. All other relationship types remain provider-prefixed (`AWS_*`,
+`GCP_*`, `AZURE_*`, `CLOUDFLARE_*`).

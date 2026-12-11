@@ -328,11 +328,12 @@ builders:
     - file: internal/storage/cypher/cloud/security/finding/graph_writer.go
       builders:
         - symbol: (*GraphWriter).WriteCloudSecurityFindings
-          count: 1
+          count: 2
           operation: sourcecypher.OperationCanonicalRetract
           variants:
             - template: "UNWIND $rows AS row MATCH (f:CloudSecurityFinding {uid: row.finding_uid})-[rel:AFFECTS]->(r:CloudResource {uid: row.resource_uid}) WHERE rel.evidence_source = $evidence_source DELETE rel"
-          source_sha256: eb9b8ff7fba4406af4d6af52001b269d2738398af9bc39c3b15ec919ea456702
+            - template: "UNWIND $rows AS row MATCH (f:CloudSecurityFinding {uid: row.finding_uid})-[rel:AFFECTS]->(img:ContainerImage {uid: row.image_uid, digest: row.image_digest}) WHERE rel.evidence_source = $evidence_source DELETE rel"
+          source_sha256: 9195c3060c52022829160ef6939a56f756baf69c601c069b717808dba8fdfeaf
           exempt: B-7 differential captures contain zero executions of this cloud_security_finding stale-edge retract builder on either backend; coalesce and stale-edge deletion paths are pinned by leaf unit tests in graph_writer_test.go and writer_live_test.go
         - symbol: (*GraphWriter).RetractSourceRecords
           count: 2
@@ -342,6 +343,40 @@ builders:
             - template: MATCH (f:CloudSecurityFinding) WHERE f.uid IN $uids AND f.evidence_source = $evidence_source DETACH DELETE f
           source_sha256: f6f92be023ab643c628b0392bcaf889085bc7209e4b3aef6a056fc6ef6782f85
           exempt: B-7 differential captures contain zero executions of this cloud_security_finding retract builder on either backend; retract and downgrade paths are pinned by leaf unit tests in retract_test.go, graph_writer_test.go, and writer_live_test.go
+    - file: internal/storage/cypher/cloud/security/finding/posture_writer.go
+      builders:
+        - symbol: (*GraphWriter).RetractVulnerabilityPostures
+          count: 2
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - template: MATCH (p:ResourceVulnerabilityPosture)-[rel:AFFECTS]->() WHERE p.scope_id IN $scope_ids AND rel.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source AND coalesce(rel.generation_id, '') <> $generation_id DELETE rel
+            - template: MATCH (p:ResourceVulnerabilityPosture) WHERE p.scope_id IN $scope_ids AND p.evidence_source = $evidence_source AND NOT p.uid IN $active_uids DETACH DELETE p
+          source_sha256: b73fe4d88c74f797491bfdd8f3df35e849402b9f1a39b0aa67579a98d53974f9
+          exempt: B-7 differential captures contain zero executions of this cloud_resource_vulnerability_posture retract builder on either backend; posture upsert and retract paths are pinned by leaf unit tests in posture_trusted_advisor_writer_test.go
+        - symbol: buildScopedEdgeReconcileStatements
+          count: 1
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - {}
+          source_sha256: 97c750eaf0e832ea6a2fd4fd0184496a428c4c04ca6897ae87cc659de2bf1f7f
+          exempt: B-7 differential captures contain zero executions of this cloud posture/trusted-advisor same-generation edge reconcile builder on either backend; edge reconciliation is pinned by leaf unit tests in posture_trusted_advisor_writer_test.go
+        - symbol: buildPhaseBatchStatements
+          count: 1
+          operation: sourcecypher.OperationCanonicalUpsert
+          variants:
+            - {}
+          source_sha256: e950dc740136d0e7beec4738d1d0e7a21264aed9bf17536deeab6dd008051673
+          exempt: B-7 differential captures contain zero executions of this cloud posture/trusted-advisor batch builder on either backend; batch construction is pinned by leaf unit tests in posture_trusted_advisor_writer_test.go
+    - file: internal/storage/cypher/cloud/security/finding/trusted_advisor_writer.go
+      builders:
+        - symbol: (*GraphWriter).RetractTrustedAdvisorChecks
+          count: 2
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - template: MATCH (c:TrustedAdvisorCheck)-[rel:AFFECTS]->() WHERE c.scope_id IN $scope_ids AND rel.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source AND coalesce(rel.generation_id, '') <> $generation_id DELETE rel
+            - template: MATCH (c:TrustedAdvisorCheck) WHERE c.scope_id IN $scope_ids AND c.evidence_source = $evidence_source AND NOT c.uid IN $active_uids DETACH DELETE c
+          source_sha256: 7aa41c629018bdabfe0d447538f9f8ff6ccf23524d161d77b1675a68eda0bcc0
+          exempt: B-7 differential captures contain zero executions of this cloud_trusted_advisor_check retract builder on either backend; Trusted Advisor upsert and retract paths are pinned by leaf unit tests in posture_trusted_advisor_writer_test.go
     - file: internal/storage/cypher/cloud/security/finding/params.go
       builders:
         - symbol: buildBatchStatements

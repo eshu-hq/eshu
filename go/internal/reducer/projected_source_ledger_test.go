@@ -19,12 +19,14 @@ type fakeProjectedSourceLedger struct {
 	listErr  error
 
 	recordCalls    int
+	recordErr      error
 	recordedUIDs   []string
 	recordedSource string
 	recordedScope  string
 	recordedGen    string
 
 	pruneCalls  int
+	pruneErr    error
 	prunedScope []string
 
 	callOrder []string
@@ -44,7 +46,7 @@ func (f *fakeProjectedSourceLedger) RecordProjectedSources(
 	f.recordedScope = scopeID
 	f.recordedGen = generationID
 	f.callOrder = append(f.callOrder, "record")
-	return nil
+	return f.recordErr
 }
 
 func (f *fakeProjectedSourceLedger) ListSourceUIDsForScopes(
@@ -63,7 +65,7 @@ func (f *fakeProjectedSourceLedger) PruneForScopes(
 ) error {
 	f.pruneCalls++
 	f.callOrder = append(f.callOrder, "prune")
-	return nil
+	return f.pruneErr
 }
 
 // statefulProjectedSourceLedger is an in-memory ProjectedSourceLedger that

@@ -2,8 +2,9 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package finding owns the shared normalized row types and deterministic
-// cross-source contribution coalescing rules for CloudSecurityFinding records.
-// Both the reducer domain (reducer/security/finding) and the Cypher writer
-// (storage/cypher/cloud/security/finding) depend on this leaf package without
-// forming an import cycle with storage/cypher or reducer.
+// cross-source contribution coalescing rules for CloudSecurityFinding,
+// ResourceVulnerabilityPosture, TrustedAdvisorCheck, and GuardDuty detector
+// archived summary records. Both the reducer domain (reducer/security/finding)
+// and the Cypher writer (storage/cypher/cloud/security/finding) depend on this
+// leaf package without forming an import cycle with storage/cypher or reducer.
 package finding

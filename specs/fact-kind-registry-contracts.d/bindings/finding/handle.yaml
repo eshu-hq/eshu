@@ -4,5 +4,8 @@ family_id: cloud_security_finding
 reducer_dir: go/internal/reducer/security/finding
 symbol: Handler
 kinds:
+    - cloud_resource_vulnerability_posture
     - cloud_security_finding
-declaration: go/internal/reducer/security/finding/fact_bindings.go:10
+    - cloud_trusted_advisor_check
+    - cloud_trusted_advisor_resource
+declaration: go/internal/reducer/security/finding/fact_bindings.go:11

@@ -98,10 +98,20 @@ func extractAllowlistedCloudResourceAttributes(resourceType string, raw map[stri
 
 	switch strings.TrimSpace(resourceType) {
 	case "aws_ec2_instance":
-		copyString("instance_type")
-		copyString("vpc_id")
-		copyString("ami_id")
-		copyString("subnet_id")
+		for _, k := range []string{
+			"instance_type", "vpc_id", "ami_id", "subnet_id",
+			"display_name", "platform", "platform_details", "architecture",
+			"ami_name", "ami_description", "ami_creation_date", "ami_owner_id", "ami_platform_details",
+		} {
+			copyString(k)
+		}
+	case "aws_ami", "aws_ec2_ami":
+		for _, k := range []string{
+			"display_name", "platform", "platform_details", "architecture",
+			"ami_name", "ami_description", "ami_creation_date", "ami_owner_id", "ami_platform_details",
+		} {
+			copyString(k)
+		}
 	case "aws_rds_db_instance", "aws_rds_db_cluster":
 		copyString("engine")
 		copyString("engine_version")
