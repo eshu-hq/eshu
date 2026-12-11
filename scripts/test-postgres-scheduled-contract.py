@@ -397,6 +397,23 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertIn(f"  - {target}\n", spec)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
 
+    def test_partition_lease_release_ordering_proof_runs_in_the_claim_group(self) -> None:
+        # #12508: the release-ordering proof reads the claim group's DSN, so
+        # the storage leg runs it instead of skipping it, and a pull request
+        # that changes the lease SQL or the proof wakes the group.
+        group, source = "claim", "go/internal/storage/postgres/shared_intents_lease.go"
+        proof = "go/internal/storage/postgres/shared_projection_lease_release_queue_live_test.go"
+        fragment = ROOT / f"scripts/lib/postgres_scheduled_inventory.d/{group}.json"
+        row = json.loads(fragment.read_text(encoding="utf-8"))[proof]
+        self.assertEqual(row["group"], group)
+        self.assertEqual(row["tests"], ["TestReleasePartitionLeaseQueuesBehindBlockedClaimAgainstPostgres"])
+        self.assertIn(f'os.Getenv("{CONTRACT.DSNS[group]}")', (ROOT / proof).read_text(encoding="utf-8"))
+        self.assertIn(source, CONTRACT.PR_PATHS)
+        spec = (ROOT / "specs/ci-pr-workflows.d/postgres-scheduled-live.yml").read_text(encoding="utf-8")
+        for target in (source, proof):
+            self.assertIn(f"  - {target}\n", spec)
+            self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
+
     def test_aws_warning_readback_paths_enrolled_in_pr_paths(self) -> None:
         for target in (
             "go/internal/storage/postgres/generation_lifecycle.go",

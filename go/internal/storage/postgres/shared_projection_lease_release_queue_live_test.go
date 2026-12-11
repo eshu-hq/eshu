@@ -22,11 +22,12 @@ import (
 // lease once the release has returned. A release that skips the lock returns
 // first and finds nothing to release; a release that takes the lock in the same
 // statement as its UPDATE reads a snapshot older than the claim's commit and
-// misses the row too. Same DSN gate as the sibling claim proofs.
+// misses the row too. It reads the postgres-scheduled claim group's DSN, so
+// the scheduled storage leg runs it rather than skipping it.
 func TestReleasePartitionLeaseQueuesBehindBlockedClaimAgainstPostgres(t *testing.T) {
-	dsn := os.Getenv("ESHU_SHARED_PROJECTION_CLAIM_EXPIRY_PROOF_DSN")
+	dsn := os.Getenv("ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN")
 	if dsn == "" {
-		t.Skip("set ESHU_SHARED_PROJECTION_CLAIM_EXPIRY_PROOF_DSN to run the release queueing proof")
+		t.Skip("set ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN to run the release queueing proof")
 	}
 
 	for _, tc := range []struct {
