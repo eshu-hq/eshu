@@ -379,16 +379,8 @@ Primary groups:
 - `InstrumentedDB.Begin` (#5848) wraps returned transactions
   (`instrumented_transaction.go`) so transactional `ExecContext`/`QueryContext`
   calls (`PostgresServiceMaterializationWriter`, `PostgresAWSCloudRuntimeDriftWriter`)
-  still record `eshu_dp_postgres_query_duration_seconds`. A transactional exec
-  gets its own `postgres.exec` span only when it opts in through the
-  package-private `withTransactionExecSpan`; `db.WithQuerySummary` alone adds
-  no span, so writers that label a transaction once and exec per batch
-  (cloud DNS, Kubernetes, PagerDuty, cloud posture, Terraform catalog) emit
-  none. Only the partition lease release opts in, for its domain lock and its
-  `UPDATE` (#12508). The relationship backstop builds its lease store over a
-  plain `SQLDB` (`cmd/reducer/relationship_backstop_wiring.go`), so its
-  claims and releases record no span and no duration metric; its shard
-  outcomes come from `eshu_dp_relationship_backstop_*`.
+  still record `eshu_dp_postgres_query_duration_seconds`; which transactional
+  execs also get a `postgres.exec` span is in `exported-surface-guide.md`.
 - `awsstore.AWSPaginationCheckpointStore` records AWS checkpoint load, save,
   resume, expiry, and failure events through
   `eshu_dp_aws_pagination_checkpoint_events_total`.
