@@ -1834,6 +1834,15 @@
         }
       }
     ],
+    "count_ssm_host_inventory": [
+      {
+        "label": "default",
+        "arguments": {
+          "group_by": "platform_name",
+          "limit": 5
+        }
+      }
+    ],
     "list_dns_records": [
       {
         "label": "default",
@@ -1851,6 +1860,57 @@
       }
     ],
     "list_toxic_exposure_combinations": [
+      {
+        "label": "default",
+        "arguments": {
+          "limit": 5
+        }
+      }
+    ],
+    "count_compute_posture": [
+      {
+        "label": "default",
+        "arguments": {
+          "group_by": "platform",
+          "limit": 5
+        }
+      }
+    ],
+    "list_compute_posture": [
+      {
+        "label": "default",
+        "arguments": {
+          "limit": 5
+        }
+      }
+    ],
+    "get_security_remediation_progress": [
+      {
+        "label": "default",
+        "arguments": {
+          "max_deltas": 5,
+          "max_tickets": 5
+        }
+      }
+    ],
+    "count_trusted_advisor_checks": [
+      {
+        "label": "default",
+        "arguments": {
+          "group_by": "status",
+          "limit": 5
+        }
+      }
+    ],
+    "list_trusted_advisor_checks": [
+      {
+        "label": "default",
+        "arguments": {
+          "limit": 5
+        }
+      }
+    ],
+    "list_trusted_advisor_resources": [
       {
         "label": "default",
         "arguments": {

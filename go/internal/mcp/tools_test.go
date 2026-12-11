@@ -11,7 +11,7 @@ import (
 func TestReadOnlyTools(t *testing.T) {
 	tools := ReadOnlyTools()
 
-	expectedCount := 194
+	expectedCount := 201
 	if len(tools) != expectedCount {
 		t.Errorf("Expected %d tools, got %d", expectedCount, len(tools))
 	}
@@ -446,5 +446,32 @@ func TestReadOnlyToolsAdvertiseRepositoryLanguageInventoryWithoutCoverageFanout(
 		if !names[want] {
 			t.Fatalf("missing repository language tool %q", want)
 		}
+	}
+}
+
+func TestSSMHostInventoryRouteForwardsRawLimitAndEOLOnly(t *testing.T) {
+	t.Parallel()
+	req, ok := ssmHostInventoryRoute("list_ssm_host_inventory", map[string]any{
+		"limit":    float64(0),
+		"eol_only": "notabool",
+	})
+	if !ok || req == nil {
+		t.Fatalf("expected route, got ok=%v req=%v", ok, req)
+	}
+	if req.Query["limit"] != "0" || req.Query["eol_only"] != "notabool" {
+		t.Fatalf("expected raw forwarding of invalid limit/eol_only, got %+v", req.Query)
+	}
+
+	reqFloat, ok := ssmHostInventoryRoute("count_ssm_host_inventory", map[string]any{
+		"limit":    float64(1.5),
+		"eol_only": 123,
+	})
+	if !ok || reqFloat.Query["limit"] != "1.5" || reqFloat.Query["eol_only"] != "123" {
+		t.Fatalf("expected raw float/non-bool forwarding, got %+v", reqFloat)
+	}
+
+	reqDefault, ok := ssmHostInventoryRoute("count_ssm_host_inventory", map[string]any{})
+	if !ok || reqDefault.Query["limit"] != "50" {
+		t.Fatalf("expected default limit=50 when omitted, got %+v", reqDefault)
 	}
 }

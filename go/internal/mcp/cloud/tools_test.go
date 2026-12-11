@@ -133,3 +133,27 @@ func TestDNSRecordToolsContract(t *testing.T) {
 		t.Fatal("DNSRecordTools shares schema storage")
 	}
 }
+
+func TestSSMHostInventoryToolsIncludePlatformFiltersAndSummary(t *testing.T) {
+	t.Parallel()
+
+	tools := SSMHostInventoryTools()
+	if len(tools) != 2 {
+		t.Fatalf("len(SSMHostInventoryTools()) = %d, want 2", len(tools))
+	}
+	if tools[0].Name != "list_ssm_host_inventory" || tools[1].Name != "count_ssm_host_inventory" {
+		t.Fatalf("SSMHostInventoryTools() names = [%q, %q]", tools[0].Name, tools[1].Name)
+	}
+	listProps := tools[0].InputSchema.(map[string]any)["properties"].(map[string]any)
+	for _, key := range []string{"platform_name", "platform_version", "eol_only"} {
+		if _, ok := listProps[key]; !ok {
+			t.Fatalf("list_ssm_host_inventory missing property %q", key)
+		}
+	}
+	summaryProps := tools[1].InputSchema.(map[string]any)["properties"].(map[string]any)
+	for _, key := range []string{"group_by", "platform_name", "platform_version", "eol_only"} {
+		if _, ok := summaryProps[key]; !ok {
+			t.Fatalf("count_ssm_host_inventory missing property %q", key)
+		}
+	}
+}

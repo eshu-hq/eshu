@@ -16,6 +16,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
 	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	querysecurity "github.com/eshu-hq/eshu/go/internal/query/security"
+	computeposture "github.com/eshu-hq/eshu/go/internal/query/security/compute/posture"
+	remediationprogress "github.com/eshu-hq/eshu/go/internal/query/security/progress"
+	trustedadvisor "github.com/eshu-hq/eshu/go/internal/query/security/trusted/advisor"
 	"github.com/eshu-hq/eshu/go/internal/query/semanticsearch"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/alerts"
@@ -25,6 +28,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/searchembedruntime"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
 	maintenance "github.com/eshu-hq/eshu/go/internal/storage/postgres/maintenance"
@@ -433,5 +437,33 @@ func newCoreSecurityHandler(
 		Profile:                  profile,
 		Instruments:              instruments,
 		Logger:                   logger,
+	}
+}
+
+func wireCoreCloudPostureSecurityHandlers(
+	router *APIRouter,
+	reader db.ReadStore,
+	profile QueryProfile,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) {
+	router.ComputePosture = &computeposture.Handler{
+		Posture:     cloudposture.NewPostureReader(reader),
+		Accounts:    cloudposture.NewAccountMetadataReader(reader),
+		Profile:     profile,
+		Instruments: instruments,
+		Logger:      logger,
+	}
+	router.RemediationProgress = &remediationprogress.Handler{
+		Service:     remediationprogress.NewPostgresEvaluator(reader, logger),
+		Profile:     profile,
+		Instruments: instruments,
+		Logger:      logger,
+	}
+	router.TrustedAdvisor = &trustedadvisor.Handler{
+		Store:       cloudposture.NewTrustedAdvisorReader(reader),
+		Profile:     profile,
+		Instruments: instruments,
+		Logger:      logger,
 	}
 }

@@ -778,6 +778,7 @@ const (
 	// identities, capture times, and application row contents stay out of span
 	// and metric labels.
 	SpanQuerySSMHostInventoryReadback = "query.ssm_host_inventory_readback"
+	SpanQuerySSMHostInventorySummary  = "query.ssm_host_inventory_summary"
 	// SpanQueryCloudDNSRecords wraps the bounded, keyset-paged active-generation
 	// multi-cloud DNS record readback served by GET /api/v0/cloud/dns-records
 	// and list_dns_records (#12224).
@@ -830,6 +831,12 @@ const (
 	SpanQuerySecurityRemediationResources     = "query.security_remediation_resources"
 	SpanQuerySecurityGroups                   = "query.security_groups"
 	SpanQuerySecurityEdgeCloudflare           = "query.security_edge_cloudflare"
+	SpanQuerySecurityComputePostureList       = "query.security_compute_posture_list"
+	SpanQuerySecurityComputePostureSummary    = "query.security_compute_posture_summary"
+	SpanQuerySecurityRemediationProgress      = "query.security_remediation_progress"
+	SpanQuerySecurityTrustedAdvisorChecks     = "query.security_trusted_advisor_checks"
+	SpanQuerySecurityTrustedAdvisorSummary    = "query.security_trusted_advisor_summary"
+	SpanQuerySecurityTrustedAdvisorResources  = "query.security_trusted_advisor_resources"
 	SpanQueryHostBlastRadius                  = "query.host_blast_radius"
 	SpanTerraformStateClaimProcess            = "tfstate.collector.claim.process"
 	SpanTerraformStateDiscoveryResolve        = "tfstate.discovery.resolve"

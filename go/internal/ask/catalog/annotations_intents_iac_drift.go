@@ -15,6 +15,15 @@ func iacDriftToolIntents() map[string]toolIntent {
 		// host-exposure-triage
 		"list_toxic_exposure_combinations": canonicalIntents("toxic exposure combinations", "ec2 internet exposed imds wildcard findings", "host security risk findings", "toxic combination attack paths"),
 		"investigate_host_blast_radius":    intents("host blast radius dossier", "ec2 host security triage", "iam escalation and lateral reachability for instance", "forensic log locations for ec2 host"),
+		// fleet-compute-posture
+		"count_compute_posture": canonicalIntents("count compute posture", "fleet os eol counts", "how many instances run end of life os", "patchability breakdown fix available", "compute vulnerability posture rollup"),
+		"list_compute_posture":  intents("list compute posture", "per resource ec2 ecr vulnerability posture", "compute resources with public exploit and fix available", "end of life ec2 hosts"),
+		// security-remediation-progress
+		"get_security_remediation_progress": intents("security remediation progress", "longitudinal vulnerability diff baseline vs current", "jira remediation ticket verification verdicts", "scan lapse unverified closures", "unticketed critical exposures"),
+		// trusted-advisor
+		"count_trusted_advisor_checks":   canonicalIntents("count trusted advisor checks", "aws trusted advisor summary by status service account", "how many trusted advisor error warning checks"),
+		"list_trusted_advisor_checks":    intents("list trusted advisor checks", "aws trusted advisor recommendations", "trusted advisor security checks"),
+		"list_trusted_advisor_resources": intents("list trusted advisor flagged resources", "resources flagged by trusted advisor check", "trusted advisor affected resources"),
 		// terraform config vs state drift (not in a family)
 		"list_terraform_config_state_drift_findings": intents("terraform config vs state drift", "state snapshot drift", "terraform address drift", "config state mismatch"),
 		"list_terraform_providers":                   intents("terraform providers versions", "which repos use aws provider below 5", "terraform provider lockfile skew", "applied state terraform providers"),
@@ -35,6 +44,7 @@ func iacDriftToolIntents() map[string]toolIntent {
 		"list_iac_resources":            intents("list terraform resources and modules", "browse iac modules source and version", "list terraform state resources and backends", "iac resources by type provider module"),
 		"list_dns_records":              intents("dns records", "route53 hosted zone records", "multi cloud dns routing", "dns record target cloud resource"),
 		"list_ssm_host_inventory":       intents("ssm host inventory", "instances by ssm inventory", "ssm managed instances with platform", "application inventory per host"),
+		"count_ssm_host_inventory":      intents("count ssm host inventory", "ssm managed host os and eol counts", "count ssm hosts running eol os", "ssm host inventory summary by platform"),
 		// correlations and ownership (not in a family)
 		"list_service_catalog_correlations":        intents("service catalog ownership", "service owner from catalog", "catalog drift for service", "backstage descriptor correlation"),
 		"list_codeowners_ownership":                intents("codeowners rules", "who owns this path", "effective owner of repository", "codeowners declarations"),

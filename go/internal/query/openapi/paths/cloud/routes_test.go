@@ -121,3 +121,39 @@ func TestCloudInventoryAndDNSRecordsOpenAPICloudflareContract(t *testing.T) {
 		})
 	}
 }
+
+func TestSSMHostInventoryOpenAPIIncludesPlatformFiltersAndSummary(t *testing.T) {
+	t.Parallel()
+
+	trimmed := strings.TrimSuffix(strings.TrimSpace(SSMHostInventory), ",")
+	var paths map[string]any
+	if err := json.Unmarshal([]byte("{"+trimmed+"}"), &paths); err != nil {
+		t.Fatalf("SSMHostInventory fragment is not valid JSON: %v", err)
+	}
+	for _, path := range []string{"/api/v0/cloud/ssm-host-inventory", "/api/v0/cloud/ssm-host-inventory/summary"} {
+		entry, ok := paths[path].(map[string]any)
+		if !ok {
+			t.Fatalf("SSMHostInventory missing path %q", path)
+		}
+		getOp, ok := entry["get"].(map[string]any)
+		if !ok {
+			t.Fatalf("%s missing get operation", path)
+		}
+		if scoped, _ := getOp["x-scoped-token-support"].(bool); !scoped {
+			t.Errorf("%s missing x-scoped-token-support: true", path)
+		}
+	}
+	listParams := paths["/api/v0/cloud/ssm-host-inventory"].(map[string]any)["get"].(map[string]any)["parameters"].([]any)
+	seen := make(map[string]bool, len(listParams))
+	for _, raw := range listParams {
+		param := raw.(map[string]any)
+		if name, ok := param["name"].(string); ok {
+			seen[name] = true
+		}
+	}
+	for _, want := range []string{"platform_name", "platform_version", "eol_only"} {
+		if !seen[want] {
+			t.Fatalf("/api/v0/cloud/ssm-host-inventory missing parameter %q", want)
+		}
+	}
+}

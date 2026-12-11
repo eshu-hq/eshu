@@ -71,7 +71,6 @@ func BuildCoreRouter(deps CoreServeDeps) (*APIRouter, error) {
 	if deps.NarrationPosture != nil && router.Status != nil {
 		router.Status.NarrationPosture = deps.NarrationPosture
 	}
-
 	return router, nil
 }
 
@@ -425,6 +424,7 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 		router.SupplyChain.AdvisoryCatalog = catalogStore
 	}
 	router.Security = newCoreSecurityHandler(reader, graphReader, contentReader, router.SupplyChain, profile, instruments, logger)
+	wireCoreCloudPostureSecurityHandlers(router, reader, profile, instruments, logger)
 	router.ObservabilityCoverage = &ObservabilityCoverageHandler{
 		Content:      contentReader,
 		Correlations: coverage.NewPostgresCorrelationStoreWithReadStore(reader),

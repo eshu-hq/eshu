@@ -23,6 +23,13 @@ func TestCanonicalCapabilityOrderIncludesTerraformCatalog(t *testing.T) {
 		"security.remediation.resources",
 		"security.network.security_groups",
 		"security.edge.cloudflare",
+		"security.compute_posture.summary",
+		"security.compute_posture.list",
+		"security.remediation.progress",
+		"security.trusted_advisor.checks.summary",
+		"security.trusted_advisor.checks.list",
+		"security.trusted_advisor.resources.list",
+		"ssm_host_inventory.readback.summary",
 		"platform_impact.host_blast_radius",
 	} {
 		if !slices.Contains(canonicalCapabilityOrder, id) {

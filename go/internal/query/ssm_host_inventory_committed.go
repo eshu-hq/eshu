@@ -103,32 +103,34 @@ func readSSMCommittedNodes(ctx context.Context, graph GraphQuery, filter ssmHost
 		"scope_ids":  append([]string{}, append(filter.AllowedScopeIDs, filter.AllowedRepositoryIDs...)...),
 		"hosts":      hosts,
 	}
-	appRows, err := graph.Run(ctx, ssmCommitNodesAppsCypher, params)
-	if err != nil {
-		return nil, fmt.Errorf("query ssm committed app nodes: %w", err)
-	}
-	for _, row := range appRows {
-		app, _ := row["app"].(map[string]any)
-		if app == nil {
-			continue
+	if !filter.SkipApplications {
+		appRows, err := graph.Run(ctx, ssmCommitNodesAppsCypher, params)
+		if err != nil {
+			return nil, fmt.Errorf("query ssm committed app nodes: %w", err)
 		}
-		host := ssmCommittedHostFor(committed, app)
-		// One row per (app, paired platform): deduplicate the OPTIONAL
-		// MATCH fan-out by uid so a multi-paired app serves once. A uid
-		// can only be empty on corrupt data; those rows serve as before.
-		if uid, _ := app["uid"].(string); uid == "" || !host.appUIDs[uid] {
-			host.appUIDs[uid] = true
-			host.apps = append(host.apps, app)
-		}
-		if plat, _ := row["plat"].(map[string]any); plat != nil {
-			uid, _ := plat["uid"].(string)
-			host.platforms[uid] = plat
-		}
-		if scope, _ := app["scope_id"].(string); scope != "" {
-			host.scopeID = scope
-		}
-		if generation, _ := app["generation_id"].(string); generation != "" {
-			host.generation = generation
+		for _, row := range appRows {
+			app, _ := row["app"].(map[string]any)
+			if app == nil {
+				continue
+			}
+			host := ssmCommittedHostFor(committed, app)
+			// One row per (app, paired platform): deduplicate the OPTIONAL
+			// MATCH fan-out by uid so a multi-paired app serves once. A uid
+			// can only be empty on corrupt data; those rows serve as before.
+			if uid, _ := app["uid"].(string); uid == "" || !host.appUIDs[uid] {
+				host.appUIDs[uid] = true
+				host.apps = append(host.apps, app)
+			}
+			if plat, _ := row["plat"].(map[string]any); plat != nil {
+				uid, _ := plat["uid"].(string)
+				host.platforms[uid] = plat
+			}
+			if scope, _ := app["scope_id"].(string); scope != "" {
+				host.scopeID = scope
+			}
+			if generation, _ := app["generation_id"].(string); generation != "" {
+				host.generation = generation
+			}
 		}
 	}
 	platRows, err := graph.Run(ctx, ssmCommitNodesPlatsCypher, params)

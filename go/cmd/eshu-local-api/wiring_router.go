@@ -372,6 +372,7 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 			},
 		},
 	}
+	wireCloudPostureSecurityHandlers(router, reader, queryProfile, instruments, logger)
 	if writer == nil {
 		return router, nil
 	}

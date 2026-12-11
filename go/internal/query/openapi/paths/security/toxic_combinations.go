@@ -109,4 +109,4 @@ const Routes = `
         }
       }
     },
-` + securityFindingsRoutes + securityFindingsSummaryRoutes + securityCVECorrelationRoutes + securityPostureRoutes + securityRemediationRoutes + remediationResourcesRoutes + networkGroupsRoutes + edgeCloudflareRoutes
+` + securityFindingsRoutes + securityFindingsSummaryRoutes + securityCVECorrelationRoutes + securityPostureRoutes + securityRemediationRoutes + remediationResourcesRoutes + networkGroupsRoutes + edgeCloudflareRoutes + securityComputePostureRoutes + securityRemediationProgressRoutes + securityTrustedAdvisorRoutes

@@ -50,18 +50,20 @@ func graphHandlerProbes() []handlerProbe {
 	}
 
 	const (
-		tagRoute    = "/api/v0/images/tag-history?repository_id=" + probeImageRepository + "&tag=latest&limit=10"
-		declRoute   = "/api/v0/runtime-declarations/query"
-		ssmRoute    = "/api/v0/cloud/ssm-host-inventory?limit=10"
-		traceRoute  = "/api/v0/impact/trace-deployment-chain"
-		configRoute = "/api/v0/impact/deployment-config-influence"
-		searchRoute = "/api/v0/infra/resources/search"
-		relRoute    = "/api/v0/infra/relationships"
-		tagCap      = "platform_impact.container_image_tag_history"
-		declCap     = "runtime_declaration.version.list"
-		ssmCap      = "ssm_host_inventory.readback.list"
-		chainCap    = "platform_impact.deployment_chain"
-		configCap   = "platform_impact.deployment_config_influence"
+		tagRoute        = "/api/v0/images/tag-history?repository_id=" + probeImageRepository + "&tag=latest&limit=10"
+		declRoute       = "/api/v0/runtime-declarations/query"
+		ssmRoute        = "/api/v0/cloud/ssm-host-inventory?limit=10"
+		ssmSummaryRoute = "/api/v0/cloud/ssm-host-inventory/summary?group_by=platform_name&limit=10"
+		traceRoute      = "/api/v0/impact/trace-deployment-chain"
+		configRoute     = "/api/v0/impact/deployment-config-influence"
+		searchRoute     = "/api/v0/infra/resources/search"
+		relRoute        = "/api/v0/infra/relationships"
+		tagCap          = "platform_impact.container_image_tag_history"
+		declCap         = "runtime_declaration.version.list"
+		ssmCap          = "ssm_host_inventory.readback.list"
+		ssmSummaryCap   = "ssm_host_inventory.readback.summary"
+		chainCap        = "platform_impact.deployment_chain"
+		configCap       = "platform_impact.deployment_config_influence"
 	)
 	return append(append(foundServiceProbes(), deltaUnionCompletenessProbe()),
 		get(tagCap, "first page", tagRoute, tagHistory),
@@ -78,6 +80,7 @@ func graphHandlerProbes() []handlerProbe {
 		get(ssmCap, "account and region", ssmRoute+"&account_id="+probeAccount+"&region=us-east-1", ssmHosts),
 		get(ssmCap, "status", ssmRoute+"&status=stale", ssmHosts),
 		get(ssmCap, "later page", ssmRoute+"&cursor=10", ssmHosts),
+		get(ssmSummaryCap, "grouped summary", ssmSummaryRoute, ssmHosts),
 
 		post(chainCap, "trace deployment chain", traceRoute, `{"service_name":"handle"}`, impactMount),
 		post(chainCap, "trace deployment chain, related module usage", traceRoute,

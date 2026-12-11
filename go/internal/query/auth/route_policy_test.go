@@ -178,3 +178,24 @@ func TestScopedDeploymentConfigQueryRoute(t *testing.T) {
 		t.Fatal("ScopedHTTPRouteSupportsTenantFilter(GET /api/v0/deployment-config/query) = true, want false")
 	}
 }
+
+func TestScopedSecurityPostureProgressTrustedAdvisorAndSSMSummaryRoutes(t *testing.T) {
+	t.Parallel()
+
+	for _, path := range []string{
+		"/api/v0/security/compute-posture/summary",
+		"/api/v0/security/compute-posture",
+		"/api/v0/security/remediation/progress",
+		"/api/v0/security/trusted-advisor/checks/summary",
+		"/api/v0/security/trusted-advisor/checks",
+		"/api/v0/security/trusted-advisor/resources",
+		"/api/v0/cloud/ssm-host-inventory/summary",
+	} {
+		if !ScopedHTTPRouteSupportsTenantFilter(request(http.MethodGet, path)) {
+			t.Fatalf("ScopedHTTPRouteSupportsTenantFilter(GET %s) = false, want true", path)
+		}
+		if ScopedHTTPRouteSupportsTenantFilter(request(http.MethodPost, path)) {
+			t.Fatalf("ScopedHTTPRouteSupportsTenantFilter(POST %s) = true, want false", path)
+		}
+	}
+}

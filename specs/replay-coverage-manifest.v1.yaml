@@ -281,6 +281,7 @@ coverage:
   - {surface: capability:cloud_inventory.readback.list, scenario: capability_claim, scenario_type: baseline, ref: cloud_inventory.readback.list, proof_gate: capability-inventory}
   - {surface: capability:cloud_runtime_drift.readback.list, scenario: capability_claim, scenario_type: baseline, ref: cloud_runtime_drift.readback.list, proof_gate: capability-inventory}
   - {surface: capability:ssm_host_inventory.readback.list, scenario: capability_claim, scenario_type: baseline, ref: ssm_host_inventory.readback.list, proof_gate: capability-inventory}
+  - {surface: capability:ssm_host_inventory.readback.summary, scenario: capability_claim, scenario_type: baseline, ref: ssm_host_inventory.readback.summary, proof_gate: capability-inventory}
   - {surface: capability:code_divergence.findings, scenario: capability_claim, scenario_type: baseline, ref: code_divergence.findings, proof_gate: capability-inventory}
   - {surface: capability:code_flow.cfg_summary, scenario: capability_claim, scenario_type: baseline, ref: code_flow.cfg_summary, proof_gate: capability-inventory}
   - {surface: capability:code_flow.pdg_summary, scenario: capability_claim, scenario_type: baseline, ref: code_flow.pdg_summary, proof_gate: capability-inventory}
@@ -375,6 +376,12 @@ coverage:
   - {surface: capability:security.remediation.resources, scenario: capability_claim, scenario_type: baseline, ref: security.remediation.resources, proof_gate: capability-inventory}
   - {surface: capability:security.remediation.top_actions, scenario: capability_claim, scenario_type: baseline, ref: security.remediation.top_actions, proof_gate: capability-inventory}
   - {surface: capability:security.toxic_combinations.list, scenario: capability_claim, scenario_type: baseline, ref: security.toxic_combinations.list, proof_gate: capability-inventory}
+  - {surface: capability:security.compute_posture.summary, scenario: capability_claim, scenario_type: baseline, ref: security.compute_posture.summary, proof_gate: capability-inventory}
+  - {surface: capability:security.compute_posture.list, scenario: capability_claim, scenario_type: baseline, ref: security.compute_posture.list, proof_gate: capability-inventory}
+  - {surface: capability:security.remediation.progress, scenario: capability_claim, scenario_type: baseline, ref: security.remediation.progress, proof_gate: capability-inventory}
+  - {surface: capability:security.trusted_advisor.checks.summary, scenario: capability_claim, scenario_type: baseline, ref: security.trusted_advisor.checks.summary, proof_gate: capability-inventory}
+  - {surface: capability:security.trusted_advisor.checks.list, scenario: capability_claim, scenario_type: baseline, ref: security.trusted_advisor.checks.list, proof_gate: capability-inventory}
+  - {surface: capability:security.trusted_advisor.resources.list, scenario: capability_claim, scenario_type: baseline, ref: security.trusted_advisor.resources.list, proof_gate: capability-inventory}
   - {surface: capability:semantic_evidence.code_hints.list, scenario: capability_claim, scenario_type: baseline, ref: semantic_evidence.code_hints.list, proof_gate: capability-inventory}
   - {surface: capability:semantic_evidence.documentation_observations.list, scenario: capability_claim, scenario_type: baseline, ref: semantic_evidence.documentation_observations.list, proof_gate: capability-inventory}
   - {surface: capability:semantic_extraction.status, scenario: capability_claim, scenario_type: baseline, ref: semantic_extraction.status, proof_gate: capability-inventory}

@@ -4,13 +4,17 @@
 package query
 
 import (
+	"context"
 	"database/sql/driver"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
 func ssmHostInventoryEnvelopeRow(t *testing.T, factID, kind string, payload map[string]any) []byte {
@@ -164,4 +168,274 @@ func TestSSMHostInventoryHandlerResponseCarriesNoFindings(t *testing.T) {
 			t.Fatalf("response carries %s: observations must never synthesize findings", key)
 		}
 	}
+}
+
+func TestSSMHostInventoryPlatformFiltersAndSummarizeHostInventory(t *testing.T) {
+	t.Parallel()
+
+	platUbuntuEOL := ssmReadPlatformNode("uid-plat-ubuntu", "ssm_inventory", "2026-10-29T22:33:02Z")
+	platUbuntuEOL["platform_name"] = "Ubuntu"
+	platUbuntuEOL["platform_version"] = "20.04.6"
+
+	platAL2023 := ssmReadPlatformNode("uid-plat-al2023", "ssm_inventory", "2026-10-29T22:33:02Z")
+	platAL2023["instance_id"] = "i-2"
+	platAL2023["platform_name"] = "Amazon Linux"
+	platAL2023["platform_version"] = "2023"
+
+	app2 := ssmReadAppNode("uid-app-2", "2026-10-29T22:31:19Z", "beta")
+	app2["instance_id"] = "i-2"
+
+	mkHandler := func() *SSMHostInventoryHandler {
+		db := openContentReaderTestDB(t, []contentReaderQueryResult{{
+			columns: []string{"envelope"},
+			rows:    [][]driver.Value{},
+		}})
+		graph := ssmCommittedGraph(
+			[]map[string]any{ssmReadAppNode("uid-app-1", "2026-10-29T22:31:19Z", "alpha"), app2},
+			[]map[string]any{platUbuntuEOL, platAL2023},
+		)
+		return &SSMHostInventoryHandler{
+			Content: NewContentReader(db),
+			Graph:   graph,
+			Profile: ProfileProduction,
+			Bounds:  ssmReadBounds,
+			Now:     func() time.Time { return ssmReadNow },
+		}
+	}
+
+	t.Run("platform_name, platform_version, and eol_only filter list response", func(t *testing.T) {
+		t.Parallel()
+		mux := http.NewServeMux()
+		mkHandler().Mount(mux)
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/cloud/ssm-host-inventory?platform_name=ubuntu&platform_version=20.04&eol_only=true&limit=10", nil)
+		req.Header.Set("Accept", EnvelopeMIMEType)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+		}
+		var env struct {
+			Data struct {
+				Hosts []map[string]any `json:"hosts"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if len(env.Data.Hosts) != 1 || env.Data.Hosts[0]["instance_id"] != "i-1" || env.Data.Hosts[0]["eol_status"] != "eol" {
+			t.Fatalf("unexpected filtered hosts: %+v", env.Data.Hosts)
+		}
+	})
+
+	t.Run("summary aggregates EOL counts and group_by platform_name", func(t *testing.T) {
+		t.Parallel()
+		mux := http.NewServeMux()
+		mkHandler().Mount(mux)
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/cloud/ssm-host-inventory/summary?group_by=platform_name&limit=10", nil)
+		req.Header.Set("Accept", EnvelopeMIMEType)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+		}
+		var env struct {
+			Data ssmHostInventorySummary `json:"data"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if env.Data.TotalHosts != 2 || env.Data.EOLHosts != 1 || env.Data.SupportedHosts != 1 || len(env.Data.Groups) != 2 {
+			t.Fatalf("unexpected summary: %+v", env.Data)
+		}
+	})
+
+	t.Run("summary rejects invalid group_by and invalid eol_only", func(t *testing.T) {
+		t.Parallel()
+		mux := http.NewServeMux()
+		(&SSMHostInventoryHandler{Profile: ProfileProduction, Bounds: ssmReadBounds}).Mount(mux)
+		for _, u := range []string{
+			"/api/v0/cloud/ssm-host-inventory?eol_only=notbool",
+			"/api/v0/cloud/ssm-host-inventory/summary?group_by=bogus",
+			"/api/v0/cloud/ssm-host-inventory/summary?limit=999",
+		} {
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, u, nil))
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("%s status=%d want 400", u, w.Code)
+			}
+		}
+	})
+
+	t.Run("summary skips application SQL and committed app Cypher reads", func(t *testing.T) {
+		t.Parallel()
+		sqlText, _ := buildSSMHostActiveFactsSQL(ssmHostInventoryFilter{SkipApplications: true, Limit: 10})
+		if strings.Contains(sqlText, "aws_ssm_host_application") {
+			t.Fatalf("SkipApplications SQL must not query aws_ssm_host_application:\n%s", sqlText)
+		}
+		if !strings.Contains(sqlText, "fact_records.fact_kind = 'aws_ssm_host_platform'") {
+			t.Fatalf("SkipApplications SQL missing platform predicate:\n%s", sqlText)
+		}
+		recGraph := &recordingSSMGraph{inner: ssmCommittedGraph(
+			[]map[string]any{ssmReadAppNode("uid-app-1", "2026-10-29T22:31:19Z", "alpha")},
+			[]map[string]any{platUbuntuEOL},
+		)}
+		db := openContentReaderTestDB(t, []contentReaderQueryResult{{
+			columns: []string{"envelope"},
+			rows:    [][]driver.Value{},
+		}})
+		summary, err := SummarizeSSMHostInventory(
+			context.Background(), recGraph, NewContentReader(db),
+			ssmHostInventoryFilter{AllScopes: true}, "platform_name", 10, ssmReadBounds, ssmReadNow,
+		)
+		if err != nil {
+			t.Fatalf("SummarizeSSMHostInventory err = %v", err)
+		}
+		if summary.TotalHosts != 1 || summary.EOLHosts != 1 {
+			t.Fatalf("unexpected summary = %+v", summary)
+		}
+		for _, q := range recGraph.queries {
+			if q == ssmCommitNodesAppsCypher {
+				t.Fatalf("SummarizeSSMHostInventory must not run ssmCommitNodesAppsCypher")
+			}
+		}
+	})
+
+	t.Run("eol_only filters before host paging so filtered pages are full and cursors stable", func(t *testing.T) {
+		t.Parallel()
+		// i-1 is non-EOL AL2023 (sorts before i-2); i-2 is EOL Ubuntu 20.04; i-3 is EOL Ubuntu 18.04.
+		platAL2023First := ssmReadPlatformNode("uid-plat-1", "ssm_inventory", "2026-10-29T22:33:02Z")
+		platAL2023First["instance_id"] = "i-1"
+		platAL2023First["platform_name"] = "Amazon Linux"
+		platAL2023First["platform_version"] = "2023"
+
+		platEOLSecond := ssmReadPlatformNode("uid-plat-2", "ssm_inventory", "2026-10-29T22:33:02Z")
+		platEOLSecond["instance_id"] = "i-2"
+		platEOLSecond["platform_name"] = "Ubuntu"
+		platEOLSecond["platform_version"] = "20.04"
+
+		platEOLThird := ssmReadPlatformNode("uid-plat-3", "ssm_inventory", "2026-10-29T22:33:02Z")
+		platEOLThird["instance_id"] = "i-3"
+		platEOLThird["platform_name"] = "Ubuntu"
+		platEOLThird["platform_version"] = "18.04"
+
+		mkPageHandler := func() *SSMHostInventoryHandler {
+			db := openContentReaderTestDB(t, []contentReaderQueryResult{{
+				columns: []string{"envelope"},
+				rows:    [][]driver.Value{},
+			}})
+			return &SSMHostInventoryHandler{
+				Graph:   ssmCommittedGraph(nil, []map[string]any{platAL2023First, platEOLSecond, platEOLThird}),
+				Content: NewContentReader(db),
+				Bounds:  ssmReadBounds,
+				Now:     func() time.Time { return ssmReadNow },
+				Profile: ProfileProduction,
+			}
+		}
+
+		// Page 1 (limit=1&eol_only=true) must skip non-EOL i-1 and return i-2 with next_cursor="1".
+		mux1 := http.NewServeMux()
+		mkPageHandler().Mount(mux1)
+		req1 := httptest.NewRequest(http.MethodGet, "/api/v0/cloud/ssm-host-inventory?eol_only=true&limit=1", nil)
+		req1.Header.Set("Accept", EnvelopeMIMEType)
+		w1 := httptest.NewRecorder()
+		mux1.ServeHTTP(w1, req1)
+		if w1.Code != http.StatusOK {
+			t.Fatalf("page 1 status=%d body=%s", w1.Code, w1.Body.String())
+		}
+		var env1 struct {
+			Data struct {
+				Hosts      []ssmHostView `json:"hosts"`
+				NextCursor string        `json:"next_cursor"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(w1.Body.Bytes(), &env1); err != nil {
+			t.Fatalf("decode page 1: %v", err)
+		}
+		if len(env1.Data.Hosts) != 1 || env1.Data.Hosts[0].InstanceID != "i-2" || env1.Data.NextCursor != "1" {
+			t.Fatalf("page 1 = %+v, want [i-2] with next_cursor=1", env1.Data)
+		}
+
+		// Page 2 (cursor=1&eol_only=true&limit=1) must return i-3 with empty next_cursor.
+		mux2 := http.NewServeMux()
+		mkPageHandler().Mount(mux2)
+		req2 := httptest.NewRequest(http.MethodGet, "/api/v0/cloud/ssm-host-inventory?eol_only=true&limit=1&cursor=1", nil)
+		req2.Header.Set("Accept", EnvelopeMIMEType)
+		w2 := httptest.NewRecorder()
+		mux2.ServeHTTP(w2, req2)
+		if w2.Code != http.StatusOK {
+			t.Fatalf("page 2 status=%d body=%s", w2.Code, w2.Body.String())
+		}
+		var env2 struct {
+			Data struct {
+				Hosts      []ssmHostView `json:"hosts"`
+				NextCursor string        `json:"next_cursor"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(w2.Body.Bytes(), &env2); err != nil {
+			t.Fatalf("decode page 2: %v", err)
+		}
+		if len(env2.Data.Hosts) != 1 || env2.Data.Hosts[0].InstanceID != "i-3" || env2.Data.NextCursor != "" {
+			t.Fatalf("page 2 = %+v, want [i-3] with empty next_cursor", env2.Data)
+		}
+	})
+
+	t.Run("summary enforces 4 KiB byte budget via binary search with truth.truncated", func(t *testing.T) {
+		t.Parallel()
+		plats := make([]map[string]any, 120)
+		for i := range plats {
+			p := ssmReadPlatformNode(fmt.Sprintf("uid-plat-%03d", i), "ssm_inventory", "2026-10-29T22:33:02Z")
+			p["instance_id"] = fmt.Sprintf("i-%03d", i)
+			p["platform_name"] = fmt.Sprintf("Ubuntu-%03d-%s", i, strings.Repeat("x", 48))
+			p["platform_version"] = "20.04"
+			plats[i] = p
+		}
+		db := openContentReaderTestDB(t, []contentReaderQueryResult{{
+			columns: []string{"envelope"},
+			rows:    [][]driver.Value{},
+		}})
+		h := &SSMHostInventoryHandler{
+			Content: NewContentReader(db),
+			Graph:   ssmCommittedGraph(nil, plats),
+			Profile: ProfileProduction,
+			Bounds:  ssmReadBounds,
+			Now:     func() time.Time { return ssmReadNow },
+		}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/cloud/ssm-host-inventory/summary?group_by=platform_name&limit=200", nil)
+		req.Header.Set("Accept", EnvelopeMIMEType)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+		}
+		if w.Body.Len() > ssmHostInventoryMaxSummaryResponseBytes {
+			t.Fatalf("summary response %d bytes exceeds %d ceiling", w.Body.Len(), ssmHostInventoryMaxSummaryResponseBytes)
+		}
+		var env struct {
+			Data  ssmHostInventorySummary      `json:"data"`
+			Truth *querycontract.TruthEnvelope `json:"truth"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if !env.Data.Truncated || env.Truth == nil || !env.Truth.Truncated || len(env.Data.Groups) >= len(plats) {
+			t.Fatalf("expected truncated summary, got data.truncated=%v truth=%+v groups=%d", env.Data.Truncated, env.Truth, len(env.Data.Groups))
+		}
+	})
+}
+
+type recordingSSMGraph struct {
+	inner   GraphQuery
+	queries []string
+}
+
+func (g *recordingSSMGraph) Run(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+	g.queries = append(g.queries, cypher)
+	return g.inner.Run(ctx, cypher, params)
+}
+
+func (g *recordingSSMGraph) RunSingle(ctx context.Context, cypher string, params map[string]any) (map[string]any, error) {
+	g.queries = append(g.queries, cypher)
+	return g.inner.RunSingle(ctx, cypher, params)
 }

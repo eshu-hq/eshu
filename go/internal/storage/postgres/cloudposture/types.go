@@ -98,16 +98,20 @@ type PostureGenerationWrite struct {
 
 // PostureFilter bounds reads from cloud_vulnerability_posture_current.
 type PostureFilter struct {
-	ScopeIDs     []string
-	AccountID    string
-	Region       string
-	ResourceType string
-	Platform     string
-	ImageDigest  string
-	ExposureTier string
-	ScanStatus   string
-	Limit        int
-	Offset       int
+	ScopeIDs         []string
+	AccountID        string
+	Environment      string
+	Region           string
+	ResourceType     string
+	Platform         string
+	EOLOnly          bool
+	ImageDigest      string
+	ExposureTier     string
+	HasPublicExploit *bool
+	FixAvailable     *bool
+	ScanStatus       string
+	Limit            int
+	Offset           int
 }
 
 // SnapshotRow is one immutable daily row in cloud_vulnerability_snapshots.
@@ -270,6 +274,7 @@ type TrustedAdvisorCheckFilter struct {
 	Status     string
 	Source     string
 	AWSService string
+	Category   string
 	Limit      int
 	Offset     int
 }

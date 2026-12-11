@@ -10,7 +10,7 @@ const ToolName = "list_toxic_exposure_combinations"
 
 // Tools returns the security posture MCP tool definitions in canonical order.
 func Tools() []toolcontract.ToolDefinition {
-	return []toolcontract.ToolDefinition{
+	tools := []toolcontract.ToolDefinition{
 		{
 			Name: ToolName,
 			Description: "List pre-materialized toxic exposure combination findings across EC2 hosts via GET /api/v0/security/toxic-combinations. " +
@@ -57,4 +57,8 @@ func Tools() []toolcontract.ToolDefinition {
 			},
 		},
 	}
+	tools = append(tools, computePostureTools()...)
+	tools = append(tools, remediationProgressTools()...)
+	tools = append(tools, trustedAdvisorTools()...)
+	return tools
 }

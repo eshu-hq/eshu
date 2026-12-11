@@ -12,24 +12,69 @@ import (
 	routecontract "github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
 )
 
-var filterQueryKeys = []string{
-	"account",
-	"environment",
-	"min_factors",
-	"severity",
-	"limit",
-	"offset",
+var (
+	filterQueryKeys = []string{
+		"account",
+		"environment",
+		"min_factors",
+		"severity",
+		"limit",
+		"offset",
+	}
+	computePostureSummaryKeys = []string{
+		"account_id", "env", "region", "resource_type", "platform",
+		"eol_only", "exposure_tier", "has_public_exploit", "fix_available",
+		"image_digest", "scan_status", "group_by", "limit",
+	}
+	computePostureListKeys = []string{
+		"account_id", "env", "region", "resource_type", "platform",
+		"eol_only", "exposure_tier", "has_public_exploit", "fix_available",
+		"image_digest", "scan_status", "limit", "offset",
+	}
+	remediationProgressKeys = []string{
+		"account_id", "region", "resource_type", "cve_id", "project_key",
+		"baseline_date", "baseline_window_days", "current_date",
+		"max_deltas", "max_tickets",
+	}
+	trustedAdvisorSummaryKeys = []string{
+		"account_id", "check_id", "status", "source", "aws_service",
+		"category", "group_by", "limit",
+	}
+	trustedAdvisorChecksKeys = []string{
+		"account_id", "check_id", "status", "source", "aws_service",
+		"category", "limit", "offset",
+	}
+	trustedAdvisorResourcesKeys = []string{
+		"account_id", "check_id", "status", "target_resource_id",
+		"resource_arn", "include_excluded", "limit", "offset",
+	}
+)
+
+type routeSpec struct {
+	path string
+	keys []string
 }
 
-// Route maps list_toxic_exposure_combinations to
-// GET /api/v0/security/toxic-combinations, forwarding every present non-nil
-// filter argument verbatim so invalid types/bounds fail loudly at HTTP.
+var securityRoutes = map[string]routeSpec{
+	ToolName:                        {path: "/api/v0/security/toxic-combinations", keys: filterQueryKeys},
+	ToolCountComputePosture:         {path: "/api/v0/security/compute-posture/summary", keys: computePostureSummaryKeys},
+	ToolListComputePosture:          {path: "/api/v0/security/compute-posture", keys: computePostureListKeys},
+	ToolGetRemediationProgress:      {path: "/api/v0/security/remediation/progress", keys: remediationProgressKeys},
+	ToolCountTrustedAdvisorChecks:   {path: "/api/v0/security/trusted-advisor/checks/summary", keys: trustedAdvisorSummaryKeys},
+	ToolListTrustedAdvisorChecks:    {path: "/api/v0/security/trusted-advisor/checks", keys: trustedAdvisorChecksKeys},
+	ToolListTrustedAdvisorResources: {path: "/api/v0/security/trusted-advisor/resources", keys: trustedAdvisorResourcesKeys},
+}
+
+// Route maps security MCP tools to their internal GET routes, forwarding every
+// present non-nil filter argument verbatim so invalid types/bounds fail loudly
+// at HTTP.
 func Route(toolName string, args routecontract.Arguments) (routecontract.Request, bool) {
-	if toolName != ToolName {
+	spec, ok := securityRoutes[toolName]
+	if !ok {
 		return routecontract.Request{}, false
 	}
-	query := make(map[string]string, len(filterQueryKeys))
-	for _, key := range filterQueryKeys {
+	query := make(map[string]string, len(spec.keys))
+	for _, key := range spec.keys {
 		raw, present := args[key]
 		if !present || raw == nil {
 			continue
@@ -38,7 +83,7 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 	}
 	return routecontract.Request{
 		Method: "GET",
-		Path:   "/api/v0/security/toxic-combinations",
+		Path:   spec.path,
 		Query:  query,
 	}, true
 }

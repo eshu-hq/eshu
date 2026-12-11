@@ -164,6 +164,7 @@ WHERE TRUE`)
 	appendEqCond(&b, &args, "status", f.Status)
 	appendEqCond(&b, &args, "source", f.Source)
 	appendPartialEqCond(&b, &args, "aws_service", f.AWSService)
+	appendEqCond(&b, &args, "category", f.Category)
 
 	b.WriteString(" ORDER BY account_id, status, source, check_id, dedup_key, provider, scope_id")
 	args = append(args, clampLimit(f.Limit))

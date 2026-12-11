@@ -173,6 +173,7 @@ var routerFieldsNotWiredByNewRouter = map[string]string{
 	"SAML":                           "wired later by wireAPI once a live SAML provider resolver exists",
 	"GitHubLogin":                    "wired later by wireAPI once a live GitHub provider resolver exists",
 	"AuthProviders":                  "wired later by wireAPI, composed from OIDCLogin/SAML/GitHubLogin built after this constructor returns",
+	"ComputePosture.ECRReferences":   "optional runtime exposure enricher; when unset the handler discloses ecr_runtime_exposure omission in truth.omissions",
 	"AdminProviderConfigReads":       "wired later by wireAPI",
 	"AdminProviderConfigMutations":   "wired later by wireAPI",
 	"SignInPolicyReads":              "wired later by wireAPI",

@@ -253,6 +253,54 @@ capabilities:
       local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 500, max_scope_size: bounded_cloudflare_edge, verification: [{go_test: ./internal/query/security}], notes: indexed Cloudflare DNS, Zone, WAF Ruleset, and Access app posture with origin bypass risk and downstream toxic host count}
       local_full_stack: {status: supported, max_truth_level: derived, required_runtime: full_stack, p95_latency_ms: 500, max_scope_size: bounded_cloudflare_edge, verification: [{go_test: ./internal/query/security}], notes: indexed Cloudflare DNS, Zone, WAF Ruleset, and Access app posture with origin bypass risk and downstream toxic host count}
       production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 1000, max_scope_size: multi_repo_platform, verification: [{go_test: ./internal/query/security}], notes: indexed Cloudflare edge and origin-bypass posture with strict scoped grant isolation}
+  - capability: security.compute_posture.summary
+    tools: [count_compute_posture]
+    answering_stores: [read_table:cloud_vulnerability_posture_current, read_table:cloud_account_metadata_current]
+    profiles:
+      local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host_plus_graph, p95_latency_ms: null, max_scope_size: none, verification: [{go_test: ./internal/query/security/compute/posture}], notes: requires indexed cloud_vulnerability_posture_current Postgres read model}
+      local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 250, max_scope_size: bounded_summary_groups, verification: [{go_test: ./internal/query/security/compute/posture}], notes: bounded grouped compute posture and OS EOL rollups with account environment joins and empty-grant short-circuit}
+      local_full_stack: {status: supported, max_truth_level: derived, required_runtime: full_stack, p95_latency_ms: 250, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query/security/compute/posture}], notes: bounded grouped compute posture and OS EOL rollups with account environment joins and empty-grant short-circuit}
+      production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 500, max_scope_size: multi_repo_platform, verification: [{go_test: ./internal/query/security/compute/posture}], notes: bounded grouped compute posture and OS EOL rollups with strict scope_id isolation}
+  - capability: security.compute_posture.list
+    tools: [list_compute_posture]
+    answering_stores: [read_table:cloud_vulnerability_posture_current, read_table:cloud_account_metadata_current]
+    profiles:
+      local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host_plus_graph, p95_latency_ms: null, max_scope_size: none, verification: [{go_test: ./internal/query/security/compute/posture}], notes: requires indexed cloud_vulnerability_posture_current Postgres read model}
+      local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 400, max_scope_size: bounded_finding_page, verification: [{go_test: ./internal/query/security/compute/posture}], notes: bounded per-resource fleet compute posture page with account metadata and optional ECR runtime exposure inheritance}
+      local_full_stack: {status: supported, max_truth_level: derived, required_runtime: full_stack, p95_latency_ms: 400, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query/security/compute/posture}], notes: bounded per-resource fleet compute posture page with account metadata and optional ECR runtime exposure inheritance}
+      production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 800, max_scope_size: multi_repo_platform, verification: [{go_test: ./internal/query/security/compute/posture}], notes: bounded per-resource fleet compute posture page with strict scope_id isolation and 256 KiB response budget}
+  - capability: security.remediation.progress
+    tools: [get_security_remediation_progress]
+    answering_stores: [read_table:cloud_vulnerability_snapshots, read_table:cloud_vulnerability_posture_current, read_table:cloud_vulnerability_findings, read_table:cloud_account_metadata_current, read_table:cloud_trusted_advisor_checks_current, fact_records_collector, fact_records_reducer]
+    profiles:
+      local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host_plus_graph, p95_latency_ms: null, max_scope_size: none, verification: [{go_test: ./internal/query/security/progress}], notes: requires cloudposture snapshot and active posture/finding Postgres read models}
+      local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 800, max_scope_size: bounded_remediation_report, verification: [{go_test: ./internal/query/security/progress}], notes: scan-lapse-safe longitudinal vulnerability diffs across four mutually exclusive buckets plus Jira ticket verification verdicts}
+      local_full_stack: {status: supported, max_truth_level: derived, required_runtime: full_stack, p95_latency_ms: 800, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query/security/progress}], notes: scan-lapse-safe longitudinal vulnerability diffs across four mutually exclusive buckets plus Jira ticket verification verdicts}
+      production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: multi_repo_platform, verification: [{go_test: ./internal/query/security/progress}], notes: scan-lapse-safe longitudinal vulnerability diffs and Jira ticket verification verdicts with strict scoped isolation}
+  - capability: security.trusted_advisor.checks.summary
+    tools: [count_trusted_advisor_checks]
+    answering_stores: [read_table:cloud_trusted_advisor_checks_current]
+    profiles:
+      local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host_plus_graph, p95_latency_ms: null, max_scope_size: none, verification: [{go_test: ./internal/query/security/trusted/advisor}], notes: requires cloud_trusted_advisor_checks_current Postgres read model}
+      local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 250, max_scope_size: bounded_summary_groups, verification: [{go_test: ./internal/query/security/trusted/advisor}], notes: bounded grouped AWS Trusted Advisor check summary with deterministic ordering and empty-grant short-circuit}
+      local_full_stack: {status: supported, max_truth_level: derived, required_runtime: full_stack, p95_latency_ms: 250, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query/security/trusted/advisor}], notes: bounded grouped AWS Trusted Advisor check summary with deterministic ordering and empty-grant short-circuit}
+      production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 500, max_scope_size: multi_repo_platform, verification: [{go_test: ./internal/query/security/trusted/advisor}], notes: bounded grouped AWS Trusted Advisor check summary with strict scope_id isolation}
+  - capability: security.trusted_advisor.checks.list
+    tools: [list_trusted_advisor_checks]
+    answering_stores: [read_table:cloud_trusted_advisor_checks_current]
+    profiles:
+      local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host_plus_graph, p95_latency_ms: null, max_scope_size: none, verification: [{go_test: ./internal/query/security/trusted/advisor}], notes: requires cloud_trusted_advisor_checks_current Postgres read model}
+      local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 350, max_scope_size: bounded_finding_page, verification: [{go_test: ./internal/query/security/trusted/advisor}], notes: bounded AWS Trusted Advisor checks list in deterministic order}
+      local_full_stack: {status: supported, max_truth_level: derived, required_runtime: full_stack, p95_latency_ms: 350, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query/security/trusted/advisor}], notes: bounded AWS Trusted Advisor checks list in deterministic order}
+      production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 700, max_scope_size: multi_repo_platform, verification: [{go_test: ./internal/query/security/trusted/advisor}], notes: bounded AWS Trusted Advisor checks list with strict scope_id isolation and 256 KiB response budget}
+  - capability: security.trusted_advisor.resources.list
+    tools: [list_trusted_advisor_resources]
+    answering_stores: [read_table:cloud_trusted_advisor_resources_current]
+    profiles:
+      local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host_plus_graph, p95_latency_ms: null, max_scope_size: none, verification: [{go_test: ./internal/query/security/trusted/advisor}], notes: requires cloud_trusted_advisor_resources_current Postgres read model}
+      local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 350, max_scope_size: bounded_finding_page, verification: [{go_test: ./internal/query/security/trusted/advisor}], notes: bounded AWS Trusted Advisor flagged resources list omitting excluded resources by default}
+      local_full_stack: {status: supported, max_truth_level: derived, required_runtime: full_stack, p95_latency_ms: 350, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query/security/trusted/advisor}], notes: bounded AWS Trusted Advisor flagged resources list omitting excluded resources by default}
+      production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 700, max_scope_size: multi_repo_platform, verification: [{go_test: ./internal/query/security/trusted/advisor}], notes: bounded AWS Trusted Advisor flagged resources list with strict scope_id isolation and 256 KiB response budget}
   - capability: call_graph.direct_callers
     tools: [analyze_code_relationships]
     answering_stores: [graph, content_search]

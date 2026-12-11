@@ -148,31 +148,33 @@ func (s *PostureStore) List(ctx context.Context, filter PostureFilter) ([]Postur
 }
 
 func buildPostureListSQL(f PostureFilter) (string, []any) {
+	joinEnv := strings.TrimSpace(f.Environment) != ""
 	var b strings.Builder
-	b.WriteString(`SELECT scope_id, provider, source_service, account_id, region,
+	if joinEnv {
+		b.WriteString(`SELECT p.scope_id, p.provider, p.source_service, p.account_id, p.region,
+    p.resource_type, p.resource_id, p.generation_id, p.fencing_token, p.resource_arn,
+    p.image_digest, to_json(p.image_tags), p.repository_name, p.platform, p.eol_status,
+    p.exposure_tier, to_json(p.open_internet_ports), p.scan_status, p.scan_status_reason, p.truncated,
+    p.critical_count, p.high_count, p.medium_count, p.low_count, p.informational_count,
+    p.total_findings_count, p.public_exploit_count, p.critical_with_exploit_and_fix_count,
+    p.fix_os_update, p.fix_kernel_reboot, p.fix_app_dep, p.no_fix_yet,
+    p.last_scanned_at, p.observed_at, p.updated_at`)
+	} else {
+		b.WriteString(`SELECT scope_id, provider, source_service, account_id, region,
     resource_type, resource_id, generation_id, fencing_token, resource_arn,
     image_digest, to_json(image_tags), repository_name, platform, eol_status,
     exposure_tier, to_json(open_internet_ports), scan_status, scan_status_reason, truncated,
     critical_count, high_count, medium_count, low_count, informational_count,
     total_findings_count, public_exploit_count, critical_with_exploit_and_fix_count,
     fix_os_update, fix_kernel_reboot, fix_app_dep, no_fix_yet,
-    last_scanned_at, observed_at, updated_at
-FROM cloud_vulnerability_posture_current
-WHERE TRUE`)
-	var args []any
-	if len(f.ScopeIDs) > 0 {
-		args = append(args, array.StringArray(f.ScopeIDs))
-		fmt.Fprintf(&b, " AND scope_id = ANY($%d::text[])", len(args))
+    last_scanned_at, observed_at, updated_at`)
 	}
-	appendEqCond(&b, &args, "account_id", f.AccountID)
-	appendEqCond(&b, &args, "region", f.Region)
-	appendEqCond(&b, &args, "resource_type", f.ResourceType)
-	appendPartialEqCond(&b, &args, "platform", f.Platform)
-	appendPartialEqCond(&b, &args, "image_digest", f.ImageDigest)
-	appendPartialEqCond(&b, &args, "exposure_tier", f.ExposureTier)
-	appendEqCond(&b, &args, "scan_status", f.ScanStatus)
-
-	b.WriteString(" ORDER BY critical_count DESC, high_count DESC, resource_id, account_id, resource_type, provider, source_service, region, scope_id")
+	args := appendPostureFromAndWhere(&b, f, joinEnv)
+	if joinEnv {
+		b.WriteString(" ORDER BY p.critical_count DESC, p.high_count DESC, p.resource_id, p.account_id, p.resource_type, p.provider, p.source_service, p.region, p.scope_id")
+	} else {
+		b.WriteString(" ORDER BY critical_count DESC, high_count DESC, resource_id, account_id, resource_type, provider, source_service, region, scope_id")
+	}
 	args = append(args, clampLimit(f.Limit))
 	fmt.Fprintf(&b, " LIMIT $%d", len(args))
 	if off := clampOffset(f.Offset); off > 0 {

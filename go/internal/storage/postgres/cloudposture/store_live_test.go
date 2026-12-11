@@ -501,6 +501,137 @@ func TestCloudPostureStoresLiveRoundTripReplayAndFencing(t *testing.T) {
 		}
 	})
 
+	// 5b. Extended read filters, posture Count/Rollup (including multi-scope env
+	// fencing_token tiebreak), and Trusted Advisor CountChecks/CountResources/ListChecks(Category).
+	t.Run("rollups_counts_and_extended_filters", func(t *testing.T) {
+		rScope1 := "aws:cloudposture:rollup-s1"
+		rScope2 := "aws:cloudposture:rollup-s2"
+		seedCloudPostureScope(ctx, t, database, rScope1, "r-gen-1", "r-gen-1", t1)
+		seedCloudPostureScope(ctx, t, database, rScope2, "r-gen-2", "r-gen-2", t2)
+
+		// Account 555555555555 has lower fencing_token (10, NON-PROD) in rScope2
+		// and higher fencing_token (40, PROD) in rScope1 -> PROD MUST win in LATERAL join!
+		if _, err := acctStore.ReplaceScopeGeneration(ctx, cloudposture.AccountMetadataGenerationWrite{
+			ScopeID: rScope1, GenerationID: "r-gen-1", Complete: true, FencingToken: 40, HasFencingToken: true, PruneWatermark: t1,
+			Rows: []cloudposture.AccountMetadataRow{
+				{Provider: "aws", AccountID: "555555555555", Alias: "acme-prod-core", Environment: cloudposture.AccountEnvProd, FencingToken: 40, ObservedAt: t1},
+			},
+		}); err != nil {
+			t.Fatalf("seed rScope1 acct: %v", err)
+		}
+		if _, err := acctStore.ReplaceScopeGeneration(ctx, cloudposture.AccountMetadataGenerationWrite{
+			ScopeID: rScope2, GenerationID: "r-gen-2", Complete: true, FencingToken: 10, HasFencingToken: true, PruneWatermark: t2,
+			Rows: []cloudposture.AccountMetadataRow{
+				{Provider: "aws", AccountID: "555555555555", Alias: "acme-stale-np", Environment: cloudposture.AccountEnvNonProd, FencingToken: 10, ObservedAt: t2},
+				{Provider: "aws", AccountID: "666666666666", Alias: "acme-dev", Environment: cloudposture.AccountEnvNonProd, FencingToken: 10, ObservedAt: t2},
+			},
+		}); err != nil {
+			t.Fatalf("seed rScope2 acct: %v", err)
+		}
+
+		if _, err := postureStore.ReplaceScopeGeneration(ctx, cloudposture.PostureGenerationWrite{
+			ScopeID: rScope1, GenerationID: "r-gen-1", Complete: true, FencingToken: 40, HasFencingToken: true, PruneWatermark: t1,
+			Rows: []cloudposture.PostureRow{
+				{
+					Provider: "aws", SourceService: "inspector2", AccountID: "555555555555", Region: "us-east-1",
+					ResourceType: "aws_ec2_instance", ResourceID: "i-eol-exp", Platform: "UBUNTU_20_04", EOLStatus: "EOL",
+					ScanStatus: "ACTIVE", CriticalCount: 3, HighCount: 2, TotalFindingsCount: 5,
+					PublicExploitCount: 2, FixOSUpdate: 1, FencingToken: 40, ObservedAt: t1,
+				},
+			},
+		}); err != nil {
+			t.Fatalf("seed rScope1 posture: %v", err)
+		}
+		if _, err := postureStore.ReplaceScopeGeneration(ctx, cloudposture.PostureGenerationWrite{
+			ScopeID: rScope2, GenerationID: "r-gen-2", Complete: true, FencingToken: 10, HasFencingToken: true, PruneWatermark: t2,
+			Rows: []cloudposture.PostureRow{
+				{
+					Provider: "aws", SourceService: "inspector2", AccountID: "666666666666", Region: "us-east-1",
+					ResourceType: "aws_ec2_instance", ResourceID: "i-ok-nofix", Platform: "AMAZON_LINUX_2023", EOLStatus: "SUPPORTED",
+					ScanStatus: "ACTIVE", CriticalCount: 0, HighCount: 1, TotalFindingsCount: 1,
+					PublicExploitCount: 0, NoFixYet: 1, FencingToken: 10, ObservedAt: t2,
+				},
+			},
+		}); err != nil {
+			t.Fatalf("seed rScope2 posture: %v", err)
+		}
+
+		bothScopes := []string{rScope1, rScope2}
+		yes, no := true, false
+		filtered, err := postureStore.List(ctx, cloudposture.PostureFilter{
+			ScopeIDs:         bothScopes,
+			Environment:      "PROD",
+			EOLOnly:          true,
+			HasPublicExploit: &yes,
+			FixAvailable:     &yes,
+			Limit:            10,
+		})
+		if err != nil || len(filtered) != 1 || filtered[0].ResourceID != "i-eol-exp" {
+			t.Fatalf("PostureStore.List(extended) = %+v err=%v, want [i-eol-exp]", filtered, err)
+		}
+		noFixRows, err := postureStore.List(ctx, cloudposture.PostureFilter{
+			ScopeIDs:         bothScopes,
+			Environment:      "NON-PROD",
+			HasPublicExploit: &no,
+			FixAvailable:     &no,
+			Limit:            10,
+		})
+		if err != nil || len(noFixRows) != 1 || noFixRows[0].ResourceID != "i-ok-nofix" {
+			t.Fatalf("PostureStore.List(non-prod, no-fix) = %+v err=%v, want [i-ok-nofix]", noFixRows, err)
+		}
+
+		totals, err := postureStore.Count(ctx, cloudposture.PostureFilter{ScopeIDs: bothScopes})
+		if err != nil || totals.TotalResources != 2 || totals.EOLResources != 1 || totals.WithPublicExploit != 1 || totals.WithFixAvailable != 1 || totals.CriticalCount != 3 {
+			t.Fatalf("PostureStore.Count = %+v err=%v", totals, err)
+		}
+		envGroups, err := postureStore.Rollup(ctx, cloudposture.PostureFilter{ScopeIDs: bothScopes}, "env", 10)
+		if err != nil || len(envGroups) != 2 || envGroups[0].Key != cloudposture.AccountEnvProd || envGroups[0].ResourceCount != 1 || envGroups[1].Key != cloudposture.AccountEnvNonProd {
+			t.Fatalf("PostureStore.Rollup(env) = %+v err=%v", envGroups, err)
+		}
+
+		if _, err := taStore.ReplaceChecksScopeGeneration(ctx, cloudposture.TrustedAdvisorCheckGenerationWrite{
+			ScopeID: rScope1, GenerationID: "r-gen-1", Complete: true, FencingToken: 40, HasFencingToken: true, PruneWatermark: t1,
+			Rows: []cloudposture.TrustedAdvisorCheckRow{
+				{Provider: "aws", DedupKey: "ta:r1", AccountID: "555555555555", CheckID: "chk-a", Name: "SG Open", Status: "ERROR", Source: "ta_check", AWSService: "ec2", Category: "security", ErrorCount: 3, FencingToken: 40, ObservedAt: t1},
+				{Provider: "aws", DedupKey: "ta:r2", AccountID: "555555555555", CheckID: "chk-b", Name: "Idle LB", Status: "WARNING", Source: "ta_check", AWSService: "elb", Category: "cost_optimizing", WarningCount: 2, FencingToken: 40, ObservedAt: t1},
+				{Provider: "aws", DedupKey: "ta:r3", AccountID: "666666666666", CheckID: "chk-c", Name: "MFA OK", Status: "OK", Source: "ta_check", AWSService: "iam", Category: "security", OKCount: 5, FencingToken: 40, ObservedAt: t1},
+			},
+		}); err != nil {
+			t.Fatalf("seed TA checks: %v", err)
+		}
+		if _, err := taStore.ReplaceResourcesScopeGeneration(ctx, cloudposture.TrustedAdvisorResourceGenerationWrite{
+			ScopeID: rScope1, GenerationID: "r-gen-1", Complete: true, FencingToken: 40, HasFencingToken: true, PruneWatermark: t1,
+			Rows: []cloudposture.TrustedAdvisorResourceRow{
+				{Provider: "aws", DedupKey: "tar:1", AccountID: "555555555555", CheckID: "chk-a", ResourceID: "r-1", TargetResourceID: "sg-1", Status: "ERROR", Source: "ta_check", IsExcluded: false, FencingToken: 40, ObservedAt: t1},
+				{Provider: "aws", DedupKey: "tar:2", AccountID: "555555555555", CheckID: "chk-a", ResourceID: "r-2", TargetResourceID: "sg-2", Status: "ERROR", Source: "ta_check", IsExcluded: true, FencingToken: 40, ObservedAt: t1},
+			},
+		}); err != nil {
+			t.Fatalf("seed TA resources: %v", err)
+		}
+
+		secChecks, err := taStore.ListChecks(ctx, cloudposture.TrustedAdvisorCheckFilter{ScopeIDs: []string{rScope1}, Category: "security", Limit: 10})
+		if err != nil || len(secChecks) != 2 {
+			t.Fatalf("ListChecks(category=security) = %+v err=%v, want 2", secChecks, err)
+		}
+		ungrouped, err := taStore.CountChecks(ctx, cloudposture.TrustedAdvisorCheckFilter{ScopeIDs: []string{rScope1}}, "", 0)
+		if err != nil || ungrouped.TotalChecks != 3 || ungrouped.ErrorChecks != 1 || ungrouped.WarningChecks != 1 || ungrouped.OKChecks != 1 {
+			t.Fatalf("CountChecks(ungrouped) = %+v err=%v", ungrouped, err)
+		}
+		grouped, err := taStore.CountChecks(ctx, cloudposture.TrustedAdvisorCheckFilter{ScopeIDs: []string{rScope1}}, "account_id", 1)
+		if err != nil || !grouped.Truncated || len(grouped.Groups) != 1 || grouped.Groups[0].Key != "555555555555" ||
+			grouped.TotalChecks != 3 || grouped.ErrorChecks != 1 || grouped.WarningChecks != 1 || grouped.OKChecks != 1 {
+			t.Fatalf("CountChecks(account_id, limit=1) = %+v err=%v", grouped, err)
+		}
+		activeResCnt, err := taStore.CountResources(ctx, cloudposture.TrustedAdvisorResourceFilter{ScopeIDs: []string{rScope1}, IncludeExcluded: false})
+		if err != nil || activeResCnt != 1 {
+			t.Fatalf("CountResources(active) = %d err=%v, want 1", activeResCnt, err)
+		}
+		allResCnt, err := taStore.CountResources(ctx, cloudposture.TrustedAdvisorResourceFilter{ScopeIDs: []string{rScope1}, IncludeExcluded: true})
+		if err != nil || allResCnt != 2 {
+			t.Fatalf("CountResources(all) = %d err=%v, want 2", allResCnt, err)
+		}
+	})
+
 	// 6. Scope retirement ON DELETE CASCADE clears all six tables.
 	mustExecCloudPostureSQL(ctx, t, database, "delete scope", `DELETE FROM ingestion_scopes WHERE scope_id = $1`, scopeID)
 	for _, tbl := range []string{
@@ -625,7 +756,8 @@ func TestCloudPostureStoresLiveIndexPlans(t *testing.T) {
 		checks = append(checks, cloudposture.TrustedAdvisorCheckRow{
 			Provider: "aws", DedupKey: fmt.Sprintf("ta-c-%05d", i), AccountID: acctID,
 			CheckID: chkID, Name: "Check " + chkID, Status: taStatuses[i%len(taStatuses)],
-			Source: "ta_check", AWSService: awsSvc, FencingToken: 1, ObservedAt: now,
+			Source: "ta_check", AWSService: awsSvc, Category: []string{"security", "cost_optimizing", "fault_tolerance"}[i%3],
+			FencingToken: 1, ObservedAt: now,
 		})
 		taRes = append(taRes, cloudposture.TrustedAdvisorResourceRow{
 			Provider: "aws", DedupKey: fmt.Sprintf("ta-r-%05d", i), AccountID: acctID,
@@ -691,6 +823,41 @@ func TestCloudPostureStoresLiveIndexPlans(t *testing.T) {
 			table: "cloud_vulnerability_posture_current",
 			invoke: func() error {
 				_, err := postureReader.List(ctx, cloudposture.PostureFilter{AccountID: "100000000042", Limit: 20})
+				return err
+			},
+			candidates: []string{"cloud_vulnerability_posture_current_account_browse_idx"},
+		},
+		{
+			label: "posture_account_count",
+			table: "cloud_vulnerability_posture_current",
+			invoke: func() error {
+				_, err := postureReader.Count(ctx, cloudposture.PostureFilter{AccountID: "100000000042"})
+				return err
+			},
+			candidates: []string{"cloud_vulnerability_posture_current_account_browse_idx"},
+		},
+		{
+			label: "posture_account_rollup_env",
+			table: "cloud_vulnerability_posture_current",
+			invoke: func() error {
+				_, err := postureReader.Rollup(ctx, cloudposture.PostureFilter{AccountID: "100000000042"}, "env", 20)
+				return err
+			},
+			candidates: []string{"cloud_vulnerability_posture_current_account_browse_idx"},
+		},
+		{
+			label: "posture_account_list_extended",
+			table: "cloud_vulnerability_posture_current",
+			invoke: func() error {
+				yes := true
+				_, err := postureReader.List(ctx, cloudposture.PostureFilter{
+					AccountID:        "100000000042",
+					Environment:      "UNKNOWN",
+					EOLOnly:          true,
+					HasPublicExploit: &yes,
+					FixAvailable:     &yes,
+					Limit:            20,
+				})
 				return err
 			},
 			candidates: []string{"cloud_vulnerability_posture_current_account_browse_idx"},
@@ -782,10 +949,37 @@ func TestCloudPostureStoresLiveIndexPlans(t *testing.T) {
 			label: "ta_checks_account_status",
 			table: "cloud_trusted_advisor_checks_current",
 			invoke: func() error {
-				_, err := taReader.ListChecks(ctx, cloudposture.TrustedAdvisorCheckFilter{AccountID: "100000000042", Status: "ERROR", Limit: 20})
+				_, err := taReader.ListChecks(ctx, cloudposture.TrustedAdvisorCheckFilter{AccountID: "100000000042", Status: "ERROR", Category: "security", Limit: 20})
 				return err
 			},
 			candidates: []string{"cloud_ta_checks_current_account_status_idx"},
+		},
+		{
+			label: "ta_checks_account_count_ungrouped",
+			table: "cloud_trusted_advisor_checks_current",
+			invoke: func() error {
+				_, err := taReader.CountChecks(ctx, cloudposture.TrustedAdvisorCheckFilter{AccountID: "100000000042", Status: "ERROR"}, "", 0)
+				return err
+			},
+			candidates: []string{"cloud_ta_checks_current_account_status_idx"},
+		},
+		{
+			label: "ta_checks_account_count_grouped",
+			table: "cloud_trusted_advisor_checks_current",
+			invoke: func() error {
+				_, err := taReader.CountChecks(ctx, cloudposture.TrustedAdvisorCheckFilter{AccountID: "100000000042", Status: "ERROR"}, "category", 10)
+				return err
+			},
+			candidates: []string{"cloud_ta_checks_current_account_status_idx"},
+		},
+		{
+			label: "ta_resources_target_count",
+			table: "cloud_trusted_advisor_resources_current",
+			invoke: func() error {
+				_, err := taReader.CountResources(ctx, cloudposture.TrustedAdvisorResourceFilter{TargetResourceID: "target-res-00123"})
+				return err
+			},
+			candidates: []string{"cloud_ta_resources_current_target_idx"},
 		},
 		{
 			label: "ta_checks_aws_service_partial",

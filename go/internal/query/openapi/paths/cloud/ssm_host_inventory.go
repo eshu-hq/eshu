@@ -22,6 +22,9 @@ const SSMHostInventory = `
           {"name": "account_id", "in": "query", "description": "Filter by the exact AWS account id.", "schema": {"type": "string"}},
           {"name": "region", "in": "query", "description": "Filter by the exact AWS region.", "schema": {"type": "string"}},
           {"name": "status", "in": "query", "description": "Filter by read-time capture status: successful, partial, stale, or unknown. Applies after host paging, so a filtered page may be short.", "schema": {"type": "string", "enum": ["successful", "partial", "stale", "unknown"]}},
+          {"name": "platform_name", "in": "query", "description": "Optional case-insensitive substring filter on host platform_name (for example, Ubuntu, Amazon Linux, CentOS). Evaluated before host paging over the bounded host scan window (up to 1000 hosts), keeping filtered pages full and cursors stable.", "schema": {"type": "string"}},
+          {"name": "platform_version", "in": "query", "description": "Optional exact or prefix filter on host platform_version (for example, 20.04, 2023, 7). Evaluated before host paging over the bounded host scan window (up to 1000 hosts), keeping filtered pages full and cursors stable.", "schema": {"type": "string"}},
+          {"name": "eol_only", "in": "query", "description": "When true, return only hosts whose observed OS platform is classified end-of-life. Evaluated before host paging over the bounded host scan window (up to 1000 hosts), keeping filtered pages full and cursors stable.", "schema": {"type": "boolean"}},
           {"name": "limit", "in": "query", "description": "Host page size.", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 10}},
           {"name": "cursor", "in": "query", "description": "Continuation cursor: non-negative integer host offset returned in next_cursor of the previous page.", "schema": {"type": "string"}}
         ],
@@ -87,6 +90,8 @@ const SSMHostInventory = `
                               "required": ["uid"]
                             }
                           },
+                          "eol_status": {"type": "string", "enum": ["eol", "support-ending", "supported", "unknown"], "description": "Deterministic OS end-of-life lifecycle status derived from observed platform_name and platform_version."},
+                          "eol_date": {"type": "string", "description": "Known end-of-life date (YYYY-MM-DD) for the observed OS platform version when recognized."},
                           "facts_truncated": {"type": "boolean", "description": "True when admitted facts for this host were capped, emitted by query.ssmHostView.FactsTruncated."}
                         },
                         "required": ["partition", "account_id", "region", "instance_id", "status"]
@@ -94,6 +99,69 @@ const SSMHostInventory = `
                     },
                     "malformed_facts": {"type": "integer", "description": "Count of admitted facts skipped as undecodable for this page, emitted by query.ssmHostInventoryResponse from ssmHostInventoryReadModel.MalformedFacts."},
                     "next_cursor": {"type": "string", "description": "Continuation cursor: merged-universe host offset for the next page (empty when the universe is exhausted), emitted by query.ssmHostInventoryResponse from ssmHostInventoryReadModel.NextCursor."}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "501": {"$ref": "#/components/responses/NotImplemented"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"},
+          "500": {"$ref": "#/components/responses/InternalError"}
+        }
+      }
+    },
+    "/api/v0/cloud/ssm-host-inventory/summary": {
+      "get": {
+        "summary": "Summarize SSM host inventory OS/EOL counts with optional grouping",
+        "operationId": "countSSMHostInventory",
+        "x-scoped-token-support": true,
+        "description": "Aggregates bounded SSM host inventory observations overlaid with active admitted facts and deterministic OS end-of-life classification. Filterable by instance_id, account_id, region, status, platform_name, platform_version, and eol_only, with optional group_by (platform_name|platform_version|account_id|region|status|eol_status). Empty scoped grants short-circuit with TruthBasisNoBackendRead and zero backend reads.",
+        "parameters": [
+          {"name": "instance_id", "in": "query", "description": "Exact EC2 managed node instance id filter.", "schema": {"type": "string"}},
+          {"name": "account_id", "in": "query", "description": "Exact AWS account id filter.", "schema": {"type": "string"}},
+          {"name": "region", "in": "query", "description": "Exact AWS region filter.", "schema": {"type": "string"}},
+          {"name": "status", "in": "query", "description": "Read-time capture status filter.", "schema": {"type": "string", "enum": ["successful", "partial", "stale", "unknown"]}},
+          {"name": "platform_name", "in": "query", "description": "Case-insensitive OS platform name substring filter.", "schema": {"type": "string"}},
+          {"name": "platform_version", "in": "query", "description": "Exact or prefix OS platform version filter.", "schema": {"type": "string"}},
+          {"name": "eol_only", "in": "query", "description": "When true, restrict counts to end-of-life OS hosts.", "schema": {"type": "boolean"}},
+          {"name": "group_by", "in": "query", "description": "Optional grouping dimension.", "schema": {"type": "string", "enum": ["platform_name", "platform_version", "account_id", "region", "status", "eol_status"]}},
+          {"name": "limit", "in": "query", "description": "Maximum grouped buckets returned (1-200, default 50).", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Bounded SSM host inventory OS/EOL summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["total_hosts", "eol_hosts", "support_ending_hosts", "supported_hosts", "unknown_eol_hosts", "by_status", "groups", "limit", "truncated"],
+                  "properties": {
+                    "total_hosts": {"type": "integer", "description": "Total matching SSM managed hosts within the bounded summary scan."},
+                    "eol_hosts": {"type": "integer", "description": "Matching hosts classified end-of-life."},
+                    "support_ending_hosts": {"type": "integer", "description": "Matching hosts within 180 days of OS end-of-life."},
+                    "supported_hosts": {"type": "integer", "description": "Matching hosts within OS support window."},
+                    "unknown_eol_hosts": {"type": "integer", "description": "Matching hosts whose OS platform/version could not be classified."},
+                    "by_status": {"type": "object", "description": "Host counts keyed by read-time capture status.", "additionalProperties": {"type": "integer"}},
+                    "group_by": {"type": "string", "description": "Applied grouping dimension when supplied."},
+                    "groups": {
+                      "type": "array",
+                      "description": "Deterministic grouped host rollup buckets ordered by host_count DESC, eol_host_count DESC, key ASC.",
+                      "items": {
+                        "type": "object",
+                        "description": "One SSM host inventory rollup group.",
+                        "required": ["key", "host_count", "eol_host_count"],
+                        "properties": {
+                          "key": {"type": "string", "description": "Group key value (UNKNOWN when absent)."},
+                          "host_count": {"type": "integer", "description": "Hosts in this group."},
+                          "eol_host_count": {"type": "integer", "description": "End-of-life OS hosts in this group."}
+                        }
+                      }
+                    },
+                    "limit": {"type": "integer", "description": "Applied group limit."},
+                    "truncated": {"type": "boolean", "description": "True when host scan cap or group limit truncated results."},
+                    "malformed_facts": {"type": "integer", "description": "Count of undecodable admitted facts skipped during evaluation."}
                   }
                 }
               }

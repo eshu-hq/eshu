@@ -21,6 +21,9 @@ import (
 	queryownership "github.com/eshu-hq/eshu/go/internal/query/ownership"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
 	querysecurity "github.com/eshu-hq/eshu/go/internal/query/security"
+	computeposture "github.com/eshu-hq/eshu/go/internal/query/security/compute/posture"
+	remediationprogress "github.com/eshu-hq/eshu/go/internal/query/security/progress"
+	trustedadvisor "github.com/eshu-hq/eshu/go/internal/query/security/trusted/advisor"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
 	tfcatalog "github.com/eshu-hq/eshu/go/internal/query/terraform/catalog"
 	"github.com/eshu-hq/eshu/go/internal/serviceintelhttp"
@@ -121,12 +124,19 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	reflect.TypeFor[query.SecretsIAMHandler](): {literal: "SecretsIAMHandler", omitted: map[string]string{
 		"Profile": profileNotAStore,
 	}},
-	reflect.TypeFor[query.StatusHandler]():               {literal: "StatusHandler", omitted: map[string]string{"Profile": profileNotAStore, "Governance": statusGovernanceNotAStore, "NarrationPosture": statusNarrationPostureUnset}},
-	reflect.TypeFor[query.TagHistoryHandler]():           graphLaneTagHistoryPorts,
-	reflect.TypeFor[runtimedeclaration.Handler]():        graphLaneRuntimeDeclarationPorts,
-	reflect.TypeFor[query.SSMHostInventoryHandler]():     graphLaneSSMHostPorts,
-	reflect.TypeFor[manifest.Handler]():                  {literal: "manifest.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Instruments": instrumentsNotAStore}},
-	reflect.TypeFor[querysecurity.Handler]():             {literal: "querysecurity.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore}},
+	reflect.TypeFor[query.StatusHandler]():           {literal: "StatusHandler", omitted: map[string]string{"Profile": profileNotAStore, "Governance": statusGovernanceNotAStore, "NarrationPosture": statusNarrationPostureUnset}},
+	reflect.TypeFor[query.TagHistoryHandler]():       graphLaneTagHistoryPorts,
+	reflect.TypeFor[runtimedeclaration.Handler]():    graphLaneRuntimeDeclarationPorts,
+	reflect.TypeFor[query.SSMHostInventoryHandler](): graphLaneSSMHostPorts,
+	reflect.TypeFor[manifest.Handler]():              {literal: "manifest.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Instruments": instrumentsNotAStore}},
+	reflect.TypeFor[querysecurity.Handler]():         {literal: "querysecurity.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore}},
+	reflect.TypeFor[computeposture.Handler](): {
+		literal: "computeposture.Handler",
+		omitted: map[string]string{"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore},
+		unset:   map[string]string{"ECRReferences": "optional ECR runtime exposure enrichment is not yet wired by production composition roots; handlers fail open with truth.omissions"},
+	},
+	reflect.TypeFor[remediationprogress.Handler]():       {literal: "remediationprogress.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore}},
+	reflect.TypeFor[trustedadvisor.Handler]():            {literal: "trustedadvisor.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore}},
 	reflect.TypeFor[querydeployconfig.Handler]():         {literal: "deployconfig.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Instruments": instrumentsNotAStore}},
 	reflect.TypeFor[query.AdminHandler]():                catalogLookupAdminPorts,
 	reflect.TypeFor[query.AdminRetirementHandler]():      catalogLookupRetirementPorts,
