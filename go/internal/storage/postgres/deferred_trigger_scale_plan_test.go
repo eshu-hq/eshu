@@ -4,20 +4,20 @@
 package postgres
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
 )
 
 // claimIndexScan matches the plan node the shipped claim must use: an index
-// scan (or index-only scan) of the (status, received_at, trigger_id) index.
-var claimIndexScan = regexp.MustCompile(`(?m)^\s*(->\s+)?Index (Only )?Scan using aws_freshness_triggers_status_received_idx on `)
+// scan (or index-only scan) of the (status, received_at, trigger_id) index on
+// the aws_freshness_triggers table itself.
+var claimIndexScan = regexp.MustCompile(`(?m)^\s*(->\s+)?Index (Only )?Scan using aws_freshness_triggers_status_received_idx on aws_freshness_triggers(\s|$)`)
 
-// sortNode matches any sort node (Sort, Incremental Sort) at the start of a
-// plan line. It also matches the "Sort Key" and "Sort Method" detail lines,
-// which PostgreSQL prints only under a sort node, so either way a match means
-// the subtree sorts.
-var sortNode = regexp.MustCompile(`(?m)^\s*(->\s+)?(Incremental )?Sort\b`)
+// planNodeName matches a plan node line ("->  <name>  (cost=..." or a node
+// printed without costs) and captures the node name.
+var planNodeName = regexp.MustCompile(`^\s*->\s+(.+?)(\s{2}\(|$)`)
 
 // claimScanSubtree returns the plan lines under the "CTE claimed" node, the
 // subtree holding the claim's scan, limit, and row lock. ok is false when the
@@ -42,20 +42,28 @@ func claimScanSubtree(plan string) (subtree string, ok bool) {
 }
 
 // claimPlanProblem returns why a shipped-claim plan is outside the pinned
-// shape, or "" when it is inside: the claim's scan subtree must drive the
-// LIMIT with an ordered scan of aws_freshness_triggers_status_received_idx and
-// must not sort, so the claim stops after the claim limit instead of
-// materializing and sorting every queued row.
+// shape, or "" when it is inside: the claim's scan subtree must be exactly
+// Limit, then LockRows, then an ordered scan of
+// aws_freshness_triggers_status_received_idx. Any other node means the plan
+// left the pinned shape; a full Sort or a Materialize reads every queued row
+// before the limit applies.
 func claimPlanProblem(plan string) string {
 	subtree, ok := claimScanSubtree(plan)
 	if !ok {
 		return `no "CTE claimed" node: the claim statement's shape changed`
 	}
-	if !claimIndexScan.MatchString(subtree) {
-		return "the claim scan does not use Index Scan (or Index Only Scan) using aws_freshness_triggers_status_received_idx"
+	var nodes, nodeLines []string
+	for _, line := range strings.Split(subtree, "\n") {
+		if m := planNodeName.FindStringSubmatch(line); m != nil {
+			nodes = append(nodes, m[1])
+			nodeLines = append(nodeLines, line)
+		}
 	}
-	if sortNode.MatchString(subtree) {
-		return "the claim scan subtree contains a Sort node"
+	if len(nodes) != 3 || nodes[0] != "Limit" || nodes[1] != "LockRows" {
+		return fmt.Sprintf("the claim scan subtree is %q, want Limit -> LockRows -> the claim index scan", nodes)
+	}
+	if !claimIndexScan.MatchString(nodeLines[2]) {
+		return "the claim scan does not use Index Scan (or Index Only Scan) using aws_freshness_triggers_status_received_idx"
 	}
 	return ""
 }
@@ -90,6 +98,29 @@ func TestClaimPlanProblemPinsIndexScanWithoutSort(t *testing.T) {
 		"sort above scan": strings.Replace(shipped, "->  Index Scan using aws_freshness_triggers_status_received_idx",
 			"->  Sort  (cost=1.00..2.00 rows=9804 width=23)\n                      Sort Key: received_at, trigger_id\n                      ->  Index Scan using aws_freshness_triggers_status_received_idx", 1),
 		"no claim cte": strings.Replace(shipped, "CTE claimed", "CTE other", 1),
+		"no limit":     strings.Replace(shipped, "    ->  Limit  (cost=0.41..45.82 rows=100 width=23) (actual time=10.260..11.899 rows=100.00 loops=1)\n", "", 1),
+		"materialize above lockrows": strings.Replace(shipped, "          ->  LockRows",
+			"          ->  Materialize  (cost=0.41..4500.00 rows=9804 width=23)\n          ->  LockRows", 1),
+		"node between lockrows and scan": strings.Replace(shipped, "                ->  Index Scan using aws_freshness_triggers_status_received_idx",
+			"                ->  Result  (cost=0.41..4400.00 rows=9804 width=23)\n                      ->  Index Scan using aws_freshness_triggers_status_received_idx", 1),
+		"materialize instead of lockrows": strings.Replace(shipped, "->  LockRows", "->  Materialize", 1),
+		"materialize instead of limit":    strings.Replace(shipped, "->  Limit  (cost", "->  Materialize  (cost", 1),
+		"lockrows above limit": strings.Replace(strings.Replace(strings.Replace(shipped,
+			"->  Limit  (cost", "->  SWAP  (cost", 1),
+			"->  LockRows  (cost", "->  Limit  (cost", 1),
+			"->  SWAP  (cost", "->  LockRows  (cost", 1),
+		"no lockrows": strings.Replace(shipped, "          ->  LockRows  (cost=0.41..4451.63 rows=9804 width=23) (actual time=10.257..11.776 rows=100.00 loops=1)\n", "", 1),
+		"same index name on another table": strings.Replace(shipped, "status_received_idx on aws_freshness_triggers  (cost",
+			"status_received_idx on aws_freshness_triggers_archive  (cost", 1),
+		"seq scan third node with stray index scan text": strings.Replace(shipped,
+			"                ->  Index Scan using aws_freshness_triggers_status_received_idx on aws_freshness_triggers  (cost",
+			"                ->  Seq Scan on aws_freshness_triggers  (cost=0.00..9000.00 rows=9804 width=23)\n"+
+				"                      Index Scan using aws_freshness_triggers_status_received_idx on aws_freshness_triggers\n"+
+				"                      Ignored  (cost", 1),
+		"node below the claim index scan": strings.Replace(shipped,
+			"                      Filter: ((not_before IS NULL)",
+			"                      ->  Seq Scan on aws_freshness_triggers_archive  (cost=0.00..9000.00 rows=9804 width=23)\n"+
+				"                      Filter: ((not_before IS NULL)", 1),
 	} {
 		if claimPlanProblem(bad) == "" {
 			t.Errorf("%s: plan accepted, want a problem", name)
