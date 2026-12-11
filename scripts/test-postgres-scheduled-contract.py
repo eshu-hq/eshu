@@ -15,27 +15,28 @@ import postgres_scheduled_contract as CONTRACT  # noqa: E402
 
 
 class PostgresScheduledContractTests(unittest.TestCase):
+    def assert_enrolled_globs(self, *patterns: str) -> None:
+        for pattern in patterns:
+            self.assertIn(pattern, CONTRACT.PR_PATHS)
+            self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+
     def test_repository_freshness_sql_enrolled_in_pr_paths(self) -> None:
         target = "go/internal/storage/postgres/repository_freshness_sql.go"
         self.assertIn(target, CONTRACT.PR_PATHS)
         self.assertTrue((ROOT / target).is_file())
 
     def test_generation_retention_globs_enrolled_in_pr_paths(self) -> None:
-        for pattern in (
+        self.assert_enrolled_globs(
             "go/internal/storage/postgres/generation_retention*.go",
             "go/internal/storage/postgres/retention/statements/*.go",
             "go/internal/storage/postgres/search/index/retention/*.go",
-        ):
-            self.assertIn(pattern, CONTRACT.PR_PATHS)
-            self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+        )
 
     def test_aws_freshness_sources_enrolled_in_pr_paths(self) -> None:
-        for pattern in (
+        self.assert_enrolled_globs(
             "go/internal/storage/postgres/freshness/aws/*.go",
             "go/internal/storage/postgres/status_aws_freshness.go",
-        ):
-            self.assertIn(pattern, CONTRACT.PR_PATHS)
-            self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+        )
 
     def test_non_glob_pr_paths_exist_in_repository(self) -> None:
         missing = sorted(
@@ -56,9 +57,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
         )
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["supply_chain_index"], (3, 11))
         self.assertIn("disposable_storage", CONTRACT.STORAGE_GROUPS)
-        pattern = "go/internal/storage/postgres/supply/chain/index/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+        self.assert_enrolled_globs("go/internal/storage/postgres/supply/chain/index/*.go")
 
     def test_search_index_retention_group_and_contract_entries(self) -> None:
         self.assertEqual(
@@ -71,9 +70,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "eshu_search_index_retention_scheduled",
         )
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["search_index_retention"], (1, 4))
-        pattern = "go/internal/storage/postgres/search/index/retention/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+        self.assert_enrolled_globs("go/internal/storage/postgres/search/index/retention/*.go")
 
     def test_stage2b_backstop_and_targeted_pr_paths_enrolled(self) -> None:
         for path in (
@@ -82,26 +79,22 @@ class PostgresScheduledContractTests(unittest.TestCase):
         ):
             self.assertIn(path, CONTRACT.PR_PATHS)
             self.assertTrue((ROOT / path).is_file(), f"missing file: {path}")
-        for pattern in (
+        self.assert_enrolled_globs(
             "go/internal/reducer/crossrepo/*.go",
             "go/internal/reducer/maintenance/backstop/*.go",
             "go/internal/storage/postgres/backfill/argocd_scope_index*.go",
             "go/internal/storage/postgres/backfill/targeted/*.go",
-        ):
-            self.assertIn(pattern, CONTRACT.PR_PATHS)
-            self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+        )
 
     def test_aws_carry_forward_store_enrolled_in_pr_paths(self) -> None:
         # The carry live proofs run the store, the awscarry carrier they
         # import, and the shared harness files; a change to any of them must
         # wake the readiness group.
-        for pattern in (
+        self.assert_enrolled_globs(
             "go/internal/storage/postgres/facts/carry/*.go",
             "go/internal/collector/extensionhost/awscarry/*.go",
             "go/internal/storage/postgres/transient_carry_*harness_test.go",
-        ):
-            self.assertIn(pattern, CONTRACT.PR_PATHS)
-            self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+        )
 
     def test_aws_carry_forward_live_proofs_run_in_the_readiness_group(self) -> None:
         inventory = json.loads(
@@ -195,9 +188,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "eshu_aws_cloud_scheduled",
         )
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["aws_cloud"], (1, 3))
-        pattern = "go/internal/storage/postgres/aws/cloud/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+        self.assert_enrolled_globs("go/internal/storage/postgres/aws/cloud/*.go")
 
     def test_readiness_shape_a_and_workflow_control_paths_enrolled_in_pr_paths(self) -> None:
         for target in (
@@ -254,9 +245,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "eshu_clouddns_scheduled",
         )
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["clouddns"], (1, 2))
-        pattern = "go/internal/storage/postgres/cloud/dns/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+        self.assert_enrolled_globs("go/internal/storage/postgres/cloud/dns/*.go")
 
     def test_cloudflare_group_and_contract_entries(self) -> None:
         self.assertEqual(
@@ -269,9 +258,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "eshu_cloudflare_scheduled",
         )
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["cloudflare"], (1, 2))
-        pattern = "go/internal/storage/postgres/cloudflare/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+        self.assert_enrolled_globs("go/internal/storage/postgres/cloudflare/*.go")
 
     def test_winners_route_disposable_query_paths_enrolled_in_pr_paths(self) -> None:
         for target in (
@@ -319,9 +306,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "eshu_terraform_catalog_scheduled",
         )
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["terraform_catalog"], (1, 3))
-        pattern = "go/internal/storage/postgres/terraform/catalog/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+        self.assert_enrolled_globs("go/internal/storage/postgres/terraform/catalog/*.go")
 
     def test_deploy_config_group_and_contract_entries(self) -> None:
         self.assertEqual(
@@ -334,9 +319,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "eshu_deploy_config_scheduled",
         )
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["deploy_config"], (1, 2))
-        pattern = "go/internal/storage/postgres/deploy/config/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+        self.assert_enrolled_globs("go/internal/storage/postgres/deploy/config/*.go")
 
     def test_kubernetes_objects_group_and_contract_entries(self) -> None:
         self.assertEqual(
@@ -352,9 +335,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "eshu_kubernetes_objects_scheduled",
         )
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["kubernetes_objects"], (1, 7))
-        pattern = "go/internal/storage/postgres/kubernetes/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+        self.assert_enrolled_globs("go/internal/storage/postgres/kubernetes/*.go")
 
     def test_observability_assets_group_and_contract_entries(self) -> None:
         self.assertEqual(
@@ -370,9 +351,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "eshu_observability_assets_scheduled",
         )
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["observability_assets"], (1, 3))
-        pattern = "go/internal/storage/postgres/observabilityassets/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+        self.assert_enrolled_globs("go/internal/storage/postgres/observabilityassets/*.go")
 
     def test_pagerduty_entities_group_and_contract_entries(self) -> None:
         self.assertEqual(
@@ -388,9 +367,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "eshu_pagerduty_entities_scheduled",
         )
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["pagerduty_entities"], (1, 2))
-        pattern = "go/internal/storage/postgres/pagerdutyentities/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+        self.assert_enrolled_globs("go/internal/storage/postgres/pagerdutyentities/*.go")
 
     def test_cloud_posture_group_and_contract_entries(self) -> None:
         self.assertEqual(
@@ -406,9 +383,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "eshu_cloud_posture_scheduled",
         )
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["cloud_posture"], (1, 2))
-        pattern = "go/internal/storage/postgres/cloudposture/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+        self.assert_enrolled_globs("go/internal/storage/postgres/cloudposture/*.go")
 
     def test_coordinator_group_and_contract_entries(self) -> None:
         self.assertEqual(
@@ -461,9 +436,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "eshu_ssmhost_scheduled",
         )
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["ssmhost"], (1, 1))
-        pattern = "go/internal/storage/postgres/facts/ssmhost/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+        self.assert_enrolled_globs("go/internal/storage/postgres/facts/ssmhost/*.go")
 
     def test_reducer_lock_session_group_and_contract_entries(self) -> None:
         group, source = "reducer_lock_session", "go/cmd/reducer/package_manifest_backfill.go"
