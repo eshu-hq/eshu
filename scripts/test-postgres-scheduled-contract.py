@@ -444,6 +444,22 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertIn(pattern, CONTRACT.PR_PATHS)
         self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
+    def test_reducer_lock_session_group_and_contract_entries(self) -> None:
+        group, source = "reducer_lock_session", "go/cmd/reducer/package_manifest_backfill.go"
+        proof = "go/cmd/reducer/package_manifest_backfill_cancel_live_test.go"
+        self.assertEqual(CONTRACT.PACKAGES[group], "github.com/eshu-hq/eshu/go/cmd/reducer")
+        self.assertEqual(CONTRACT.ADMIN_ENVS[group], ("ESHU_TEST_REDUCER_LOCK_SESSION_POSTGRES",))
+        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS[group], (1, 1))
+        fragment = ROOT / f"scripts/lib/postgres_scheduled_inventory.d/{group}.json"
+        row = json.loads(fragment.read_text(encoding="utf-8"))[proof]
+        self.assertEqual(row["tests"], ["TestLeaderSessionCancelKeepsAdvisoryUnlockLive"])
+        # A pull request that changes the lock session or its proof runs it.
+        self.assertIn(source, CONTRACT.PR_PATHS)
+        spec = (ROOT / "specs/ci-pr-workflows.d/postgres-scheduled-live.yml").read_text(encoding="utf-8")
+        for target in (source, proof):
+            self.assertIn(f"  - {target}\n", spec)
+            self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
+
     def test_aws_warning_readback_paths_enrolled_in_pr_paths(self) -> None:
         for target in (
             "go/internal/storage/postgres/generation_lifecycle.go",

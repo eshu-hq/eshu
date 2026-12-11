@@ -34,6 +34,7 @@ PACKAGES = {
     "observability_assets": "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets",
     "pagerduty_entities": "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities",
     "cloud_posture": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture",
+    "reducer_lock_session": "github.com/eshu-hq/eshu/go/cmd/reducer",
     "coordinator": "github.com/eshu-hq/eshu/go/internal/coordinator",
 }
 
@@ -123,6 +124,7 @@ ADMIN_ENVS = {
         "ESHU_TEST_WORKLOAD_PROBE_POSTGRES",
         "ESHU_TEST_DELTA_UNION_POSTGRES",
     ),
+    "reducer_lock_session": ("ESHU_TEST_REDUCER_LOCK_SESSION_POSTGRES",),
     "coordinator": ("ESHU_TEST_COORDINATOR_POSTGRES",),
 }
 
@@ -169,6 +171,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "observability_assets": (1, 3),
     "pagerduty_entities": (1, 2),
     "cloud_posture": (1, 2),
+    "reducer_lock_session": (1, 1),
     "coordinator": (1, 2),
 }
 
@@ -196,6 +199,8 @@ PR_PATHS = {
     "go/internal/storage/postgres/freshness/links/testdata/7127-link-writer-fixture.sql",
     "go/internal/storage/postgres/freshness/links/testdata/7127-link-writer-scale.py",
     "go/cmd/golden-corpus-gate/testdata/**",
+    # #12525: the reducer advisory lock session its cancel proof runs.
+    "go/cmd/reducer/package_manifest_backfill.go",
     "go/go.mod",
     "go/go.sum",
     "go/internal/storage/postgres/schema*.go",
