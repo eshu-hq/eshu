@@ -179,6 +179,9 @@ the concrete adapters stay here.
   (`shared_intents_lease.go`). `ReleasePartitionLease` needs a database that
   can begin a transaction: it takes the domain claim lock before its `UPDATE`,
   so a claim already holding or waiting on that lock commits first (#12508).
+  Its two statements have separate `postgres.exec` spans
+  (`db.query.summary` = `shared_partition_lease_release_lock` and
+  `shared_partition_lease_release_update`).
 - `SharedIntentAcceptanceWriter` / `NewSharedIntentAcceptanceWriter` — writes
   intent acceptance rows; `NewSharedIntentAcceptanceWriterWithInstruments` adds
   metrics

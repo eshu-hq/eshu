@@ -13,7 +13,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -91,7 +93,12 @@ func (database *InstrumentedDB) Conn(ctx context.Context) (*sql.Conn, error) {
 }
 
 func (database *InstrumentedDB) instrumentTransaction(tx db.Transaction) db.Transaction {
-	return &instrumentedTransaction{tx: tx, instruments: database.Instruments, storeName: database.StoreName}
+	return &instrumentedTransaction{
+		tx:          tx,
+		tracer:      database.Tracer,
+		instruments: database.Instruments,
+		storeName:   database.StoreName,
+	}
 }
 
 // Compile-time proof that the production wrapper stays on the guarded
@@ -100,18 +107,44 @@ var _ backfill.PageConnProvider = (*InstrumentedDB)(nil)
 
 // instrumentedTransaction wraps a Transaction so its ExecContext/QueryContext
 // calls record the same eshu_dp_postgres_query_duration_seconds histogram
-// InstrumentedDB records for non-transactional calls.
+// InstrumentedDB records for non-transactional calls. A statement labeled with
+// db.WithQuerySummary also gets its own span.
 type instrumentedTransaction struct {
 	tx          db.Transaction
+	tracer      trace.Tracer
 	instruments *telemetry.Instruments
 	storeName   string
 }
 
 // ExecContext wraps the inner transaction's ExecContext with the same
 // duration metric InstrumentedDB.ExecContext records.
+//
+// A labeled statement also gets a postgres.exec span carrying the label, so one
+// transaction's lock wait is separable from its writes (#12508). Unlabeled
+// statements get no span: a bulk transaction would emit one per statement.
 func (t *instrumentedTransaction) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
 	start := time.Now()
+	summary := db.QuerySummaryFromContext(ctx)
+	if t.tracer == nil || summary == "" {
+		result, err := t.tx.ExecContext(ctx, query, args...)
+		t.record(ctx, "write", start)
+		return result, err
+	}
+	ctx, span := t.tracer.Start(
+		ctx, telemetry.SpanPostgresExec,
+		trace.WithAttributes(
+			attribute.String("db.system", "postgresql"),
+			attribute.String("db.operation", "exec"),
+			attribute.String("eshu.store", t.storeName),
+			attribute.String("db.query.summary", summary),
+		),
+	)
+	defer span.End()
 	result, err := t.tx.ExecContext(ctx, query, args...)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
 	t.record(ctx, "write", start)
 	return result, err
 }

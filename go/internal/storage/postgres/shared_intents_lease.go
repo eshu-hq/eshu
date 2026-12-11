@@ -68,6 +68,13 @@ const pinLeaseReadCommittedSQL = `SET TRANSACTION ISOLATION LEVEL READ COMMITTED
 // domain_claim_lock CTE takes.
 const lockPartitionLeaseDomainSQL = `SELECT pg_advisory_xact_lock(hashtext('shared_projection_partition_leases'), hashtext($1))`
 
+// Query summaries naming the release transaction's two statements on their
+// postgres.exec spans, so lock wait reads apart from the UPDATE (#12508).
+const (
+	partitionLeaseReleaseLockSummary   = "shared_partition_lease_release_lock"
+	partitionLeaseReleaseUpdateSummary = "shared_partition_lease_release_update"
+)
+
 // ClaimPartitionLease attempts to claim a partition lease. Returns true if the
 // lease was successfully claimed, false if it is held by another worker.
 //
@@ -132,11 +139,12 @@ func (s *SharedIntentStore) ReleasePartitionLease(ctx context.Context, domain st
 	if _, err := tx.ExecContext(ctx, pinLeaseReadCommittedSQL); err != nil {
 		return fmt.Errorf("release partition lease: pin isolation: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, lockPartitionLeaseDomainSQL, domain); err != nil {
+	lockCtx := db.WithQuerySummary(ctx, partitionLeaseReleaseLockSummary)
+	if _, err := tx.ExecContext(lockCtx, lockPartitionLeaseDomainSQL, domain); err != nil {
 		return fmt.Errorf("release partition lease: lock domain: %w", err)
 	}
 	if _, err := tx.ExecContext(
-		ctx, releasePartitionLeaseSQL,
+		db.WithQuerySummary(ctx, partitionLeaseReleaseUpdateSummary), releasePartitionLeaseSQL,
 		domain,
 		partitionID,
 		partitionCount,

@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -33,14 +34,24 @@ func TestReleasePartitionLeaseQueuesBehindBlockedClaimAgainstPostgres(t *testing
 		// releasedRow seeds a released lease row, so the blocked claim takes
 		// the ON CONFLICT update path instead of inserting.
 		releasedRow bool
+		// defaultIsolation raises the sessions' default isolation. The
+		// release must still read committed, or its UPDATE reads a snapshot
+		// older than the claim's commit.
+		defaultIsolation string
 	}{
 		{name: "claim inserts the row"},
 		{name: "claim retakes a released row", releasedRow: true},
+		{name: "claim inserts the row under repeatable read default", defaultIsolation: "repeatable read"},
+		{
+			name:             "claim retakes a released row under repeatable read default",
+			releasedRow:      true,
+			defaultIsolation: "repeatable read",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
-			database := openReleaseQueueProofDB(ctx, t, dsn)
+			database := openReleaseQueueProofDB(ctx, t, dsn, tc.defaultIsolation)
 
 			const domain = "release-queue-proof-domain"
 			const owner = "release-queue-proof-owner"
@@ -112,8 +123,9 @@ func TestReleasePartitionLeaseQueuesBehindBlockedClaimAgainstPostgres(t *testing
 }
 
 // openReleaseQueueProofDB returns a pool scoped to a fresh schema holding the
-// production shared-intent DDL.
-func openReleaseQueueProofDB(ctx context.Context, t *testing.T, dsn string) *sql.DB {
+// production shared-intent DDL. A non-empty defaultIsolation sets the pool
+// sessions' default_transaction_isolation.
+func openReleaseQueueProofDB(ctx context.Context, t *testing.T, dsn, defaultIsolation string) *sql.DB {
 	t.Helper()
 	bootstrapDB, err := sql.Open("pgx", dsn)
 	if err != nil {
@@ -136,7 +148,11 @@ func openReleaseQueueProofDB(ctx context.Context, t *testing.T, dsn string) *sql
 	if strings.Contains(dsn, "?") {
 		separator = "&"
 	}
-	database, err := sql.Open("pgx", dsn+separator+"search_path="+schemaName)
+	scopedDSN := dsn + separator + "search_path=" + schemaName
+	if defaultIsolation != "" {
+		scopedDSN += "&default_transaction_isolation=" + url.PathEscape(defaultIsolation)
+	}
+	database, err := sql.Open("pgx", scopedDSN)
 	if err != nil {
 		t.Fatalf("open scoped connection pool: %v", err)
 	}
@@ -144,6 +160,16 @@ func openReleaseQueueProofDB(ctx context.Context, t *testing.T, dsn string) *sql
 	database.SetMaxOpenConns(6)
 	if _, err := database.ExecContext(ctx, SharedIntentSchemaSQL()); err != nil {
 		t.Fatalf("create proof tables: %v", err)
+	}
+	if defaultIsolation != "" {
+		// Guard against a vacuous pass if the driver ever drops the option.
+		var got string
+		if err := database.QueryRowContext(ctx, "SHOW default_transaction_isolation").Scan(&got); err != nil {
+			t.Fatalf("read default_transaction_isolation: %v", err)
+		}
+		if got != defaultIsolation {
+			t.Fatalf("default_transaction_isolation = %q, want %q", got, defaultIsolation)
+		}
 	}
 	return database
 }

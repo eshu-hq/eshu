@@ -4,9 +4,12 @@
 package reducer
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -150,5 +153,90 @@ func TestRepoDependencyLeaseQuarantineReasonSeparatesHeartbeatFromCycleDeadline(
 				t.Fatalf("processOnce() error = %v, want the renewal cause", err)
 			}
 		})
+	}
+}
+
+// A tick that is ready together with a stop must not renew the lease: select
+// picks among ready cases at random, and a renewal started after stop blocks
+// stopHeartbeat and extends a quarantined lease by one more TTL (#12508).
+func TestRepoDependencyLeaseRenewalSkipsTickReadyWithStop(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name        string
+		cancel      bool
+		closeDone   bool
+		wantRenewal int
+	}{
+		{name: "not stopped renews", wantRenewal: 1},
+		{name: "done closed", closeDone: true},
+		{name: "context cancelled", cancel: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Repeat so a random select cannot pass by luck.
+			for i := range 200 {
+				leases := &shutdownRecordingRepoDependencyLeaseManager{claimed: true}
+				runner := RepoDependencyProjectionRunner{LeaseManager: leases}
+				ctx, cancel := context.WithCancel(context.Background())
+				done := make(chan struct{})
+				ticks := make(chan time.Time, 1)
+				ticks <- time.Time{}
+				if tc.cancel {
+					cancel()
+				}
+				if tc.closeDone {
+					close(done)
+				}
+				stopped := make(chan struct{})
+				go func() {
+					defer close(stopped)
+					runner.renewLeaseOnTicks(ctx, done, ticks, func(err error) {
+						t.Errorf("renewal failure = %v, want none", err)
+					})
+				}()
+				if !tc.cancel && !tc.closeDone {
+					deadline := time.Now().Add(5 * time.Second)
+					for leases.claimCount() < 1 && time.Now().Before(deadline) {
+						time.Sleep(time.Millisecond)
+					}
+					cancel()
+				}
+				<-stopped
+				cancel()
+				if got := leases.claimCount(); got != tc.wantRenewal {
+					t.Fatalf("iteration %d: renewals = %d, want %d", i, got, tc.wantRenewal)
+				}
+			}
+		})
+	}
+}
+
+// A claim that fails during shutdown ends runSerial without a cycle failure,
+// so the claim error needs its own line or no operator ever sees it (#12508).
+func TestRepoDependencyProjectionRunnerWarnsOnClaimErrorAtShutdown(t *testing.T) {
+	t.Parallel()
+
+	runner := validRepoDependencyQuarantineRunner(t)
+	recorder := &shutdownRecordingRepoDependencyLeaseManager{claimErr: errAmbiguousRepoDependencyClaim}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	runner.LeaseManager = cancelingRepoDependencyLeaseManager{recorder, cancel}
+	var logs bytes.Buffer
+	runner.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
+
+	if err := runner.runSerial(ctx); err != nil {
+		t.Fatalf("runSerial() error = %v, want nil", err)
+	}
+	for _, want := range []string{
+		`"level":"WARN"`,
+		"repo dependency partition lease claim failed during shutdown",
+		errAmbiguousRepoDependencyClaim.Error(),
+		`"domain"`, `"partition_id"`, `"partition_count"`, `"lease_owner"`,
+	} {
+		if !strings.Contains(logs.String(), want) {
+			t.Fatalf("shutdown claim-error log must carry %s:\n%s", want, logs.String())
+		}
 	}
 }

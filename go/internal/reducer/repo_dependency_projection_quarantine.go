@@ -118,6 +118,63 @@ func (r *RepoDependencyProjectionRunner) claimPartitionLease(ctx context.Context
 	)
 }
 
+// warnClaimErrorAtShutdown reports a claim failure that shutdown would hide:
+// runSerial treats the shutdown marker as a clean stop and logs nothing, so a
+// failing lease store would otherwise leave no operator signal (#12508).
+func (r *RepoDependencyProjectionRunner) warnClaimErrorAtShutdown(ctx context.Context, err error) {
+	if r.Logger == nil {
+		return
+	}
+	r.Logger.WarnContext(
+		ctx,
+		"repo dependency partition lease claim failed during shutdown",
+		log.Domain(reducercontract.DomainRepoDependency),
+		slog.Int("partition_id", r.Config.partitionID()),
+		slog.Int("partition_count", r.Config.partitionCount()),
+		slog.String("lease_owner", r.Config.leaseOwner()),
+		log.Err(err),
+		telemetry.PhaseAttr(telemetry.PhaseReduction),
+	)
+}
+
+// renewLeaseOnTicks renews the partition lease once per tick until ctx ends or
+// done closes. A failed or refused renewal is reported to fail and ends the loop.
+func (r *RepoDependencyProjectionRunner) renewLeaseOnTicks(
+	ctx context.Context,
+	done <-chan struct{},
+	ticks <-chan time.Time,
+	fail func(error),
+) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-done:
+			return
+		case <-ticks:
+			// select picks at random among ready cases, so a stop can be
+			// ready beside the tick. Never start a renewal after it.
+			select {
+			case <-done:
+				return
+			default:
+			}
+			if ctx.Err() != nil {
+				return
+			}
+			claimed, err := r.claimPartitionLease(ctx)
+			if err != nil {
+				fail(err)
+				return
+			}
+			if !claimed {
+				fail(errors.New("repo dependency lease heartbeat lost ownership"))
+				return
+			}
+		}
+	}
+}
+
 func (r *RepoDependencyProjectionRunner) quarantineLease(err error) error {
 	if err == nil {
 		return nil

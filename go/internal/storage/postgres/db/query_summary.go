@@ -5,12 +5,14 @@ package db
 
 import "context"
 
-// querySummaryKey carries a bounded read name for the Postgres query a caller
+// querySummaryKey carries a bounded name for the Postgres statement a caller
 // is about to run.
 type querySummaryKey struct{}
 
-// WithQuerySummary labels ctx with a bounded read name. InstrumentedDB stamps
-// it on the postgres.query span as db.query.summary.
+// WithQuerySummary labels ctx with a bounded statement name. InstrumentedDB
+// stamps it as db.query.summary on the postgres.query span of a read, and gives
+// a labeled statement executed inside its transaction a postgres.exec span
+// carrying the same attribute.
 func WithQuerySummary(ctx context.Context, summary string) context.Context {
 	return context.WithValue(ctx, querySummaryKey{}, summary)
 }

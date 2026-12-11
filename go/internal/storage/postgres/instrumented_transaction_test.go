@@ -6,12 +6,15 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -196,5 +199,42 @@ func TestInstrumentedDBBeginReadOnlyRepeatableReadRequiresCapability(t *testing.
 	_, err := instrumented.BeginReadOnlyRepeatableRead(context.Background())
 	if err == nil {
 		t.Fatal("BeginReadOnlyRepeatableRead() error = nil, want capability error")
+	}
+}
+
+// TestReleasePartitionLeaseTransactionEmitsAttributableSpans keeps the release's
+// lock wait separable from its UPDATE (#12508): both run inside a transaction,
+// so each needs its own postgres.exec span with a distinct query summary.
+func TestReleasePartitionLeaseTransactionEmitsAttributableSpans(t *testing.T) {
+	t.Parallel()
+
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	instrumented := &InstrumentedDB{
+		Inner:     &instrumentedTestBeginner{},
+		Tracer:    provider.Tracer("test"),
+		StoreName: "reducer",
+	}
+
+	err := NewSharedIntentStore(instrumented).ReleasePartitionLease(
+		context.Background(), "repo_dependency", 0, 4, "worker-1")
+	if err != nil {
+		t.Fatalf("ReleasePartitionLease() error = %v", err)
+	}
+
+	var summaries []string
+	for _, span := range recorder.Ended() {
+		if span.Name() != telemetry.SpanPostgresExec {
+			t.Fatalf("span name = %q, want %q", span.Name(), telemetry.SpanPostgresExec)
+		}
+		for _, attr := range span.Attributes() {
+			if string(attr.Key) == "db.query.summary" {
+				summaries = append(summaries, attr.Value.AsString())
+			}
+		}
+	}
+	want := []string{"shared_partition_lease_release_lock", "shared_partition_lease_release_update"}
+	if !slices.Equal(summaries, want) {
+		t.Fatalf("release span summaries = %v, want %v", summaries, want)
 	}
 }

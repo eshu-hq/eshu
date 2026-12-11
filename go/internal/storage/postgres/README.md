@@ -379,7 +379,9 @@ Primary groups:
 - `InstrumentedDB.Begin` (#5848) wraps returned transactions
   (`instrumented_transaction.go`) so transactional `ExecContext`/`QueryContext`
   calls (`PostgresServiceMaterializationWriter`, `PostgresAWSCloudRuntimeDriftWriter`)
-  still record `eshu_dp_postgres_query_duration_seconds`.
+  still record `eshu_dp_postgres_query_duration_seconds`. A transactional exec
+  labeled with `db.WithQuerySummary` also gets a `postgres.exec` span; the
+  partition lease release labels its lock and its `UPDATE` that way (#12508).
 - `awsstore.AWSPaginationCheckpointStore` records AWS checkpoint load, save,
   resume, expiry, and failure events through
   `eshu_dp_aws_pagination_checkpoint_events_total`.

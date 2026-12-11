@@ -211,6 +211,7 @@ func (r *RepoDependencyProjectionRunner) processOnce(ctx context.Context, now ti
 		r.releasePartitionLease(ctx)
 		claimErr := fmt.Errorf("claim repo dependency lease: %w", err)
 		if ctx.Err() != nil {
+			r.warnClaimErrorAtShutdown(ctx, claimErr)
 			return worker.PartitionProcessResult{}, errors.Join(repoDependencyShutdownError(ctx), claimErr)
 		}
 		return worker.PartitionProcessResult{}, claimErr
