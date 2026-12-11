@@ -58,13 +58,14 @@ func (p *statefulReadModelProjector) Project(_ context.Context, req incidentread
 // writes with queued errors.
 type eventRoutingWriter struct {
 	events      *[]string
+	writeErrs   []error
 	retractErrs []error
 	topologyErr []error
 }
 
 func (w *eventRoutingWriter) WriteIncidentRoutingEvidence(context.Context, []map[string]any, string, string, string) error {
 	*w.events = append(*w.events, "write")
-	return nil
+	return popErr(&w.writeErrs)
 }
 
 func (w *eventRoutingWriter) RetractIncidentRoutingEvidence(context.Context, []string, string, string) error {
@@ -264,5 +265,48 @@ func TestIncidentRoutingFactTriggeredProjectSupersededSkipsGraph(t *testing.T) {
 	}
 	if !reflect.DeepEqual(events, []string{"project"}) {
 		t.Fatalf("events = %v, want project only", events)
+	}
+}
+
+// TestIncidentRoutingMaterializeGraphWrapsWriteError proves graph write errors
+// stay wrapped with %w so downstream retry classification still inspects them.
+func TestIncidentRoutingMaterializeGraphWrapsWriteError(t *testing.T) {
+	t.Parallel()
+
+	var events []string
+	sentinel := errors.New("neo4j write transient")
+	writer := &eventRoutingWriter{events: &events, writeErrs: []error{sentinel}}
+	handler := IncidentRoutingMaterializationHandler{Writer: writer}
+
+	_, _, err := handler.materializeGraph(
+		context.Background(),
+		zeroRefreshRoutingAttempt(1),
+		nil,
+		nil,
+		[]map[string]any{{"id": "ev-1"}},
+	)
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("materializeGraph() err = %v, want wrapped %v", err, sentinel)
+	}
+}
+
+// TestIncidentRoutingZeroRefreshGateNonZeroRefreshReturnsFalsePriorRows pins
+// that a fact-triggered intent bypasses ProbeScope and reports done=false,
+// priorRows=false.
+func TestIncidentRoutingZeroRefreshGateNonZeroRefreshReturnsFalsePriorRows(t *testing.T) {
+	t.Parallel()
+
+	var events []string
+	projector := &statefulReadModelProjector{events: &events, rows: true}
+	handler, _, _ := routingOrderHandler(t, projector, &eventRoutingWriter{events: &events})
+	intent := zeroRefreshRoutingAttempt(1)
+	intent.Payload = map[string]any{"fact_id": "f-1"}
+
+	_, done, priorRows, err := handler.zeroRefreshGate(context.Background(), intent)
+	if err != nil || done || priorRows {
+		t.Fatalf("zeroRefreshGate() = (done=%v, priorRows=%v, err=%v), want (false, false, nil)", done, priorRows, err)
+	}
+	if len(events) != 0 {
+		t.Fatalf("events = %v, want no probe calls for fact-triggered intent", events)
 	}
 }

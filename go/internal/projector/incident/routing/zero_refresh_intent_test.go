@@ -150,3 +150,24 @@ func TestIncidentRoutingZeroRefreshBlockersCoverPagerDutyProducer(t *testing.T) 
 		}
 	}
 }
+
+// TestBuildIncidentRoutingZeroRefreshSourceSystemFallback proves a blank
+// SourceSystem falls back to CollectorKind while an explicit SourceSystem is
+// trimmed and preserved.
+func TestBuildIncidentRoutingZeroRefreshSourceSystemFallback(t *testing.T) {
+	t.Parallel()
+
+	blank := routingZeroRefreshScope(scope.CollectorPagerDuty)
+	blank.SourceSystem = "   "
+	gotBlank, ok := buildIncidentRoutingZeroRefreshReducerIntent(blank, routingZeroRefreshGeneration(), projectorintent.NewFactLookup(nil))
+	if !ok || gotBlank.SourceSystem != string(scope.CollectorPagerDuty) {
+		t.Fatalf("blank SourceSystem intent = (%+v, %v), want SourceSystem=%q", gotBlank, ok, scope.CollectorPagerDuty)
+	}
+
+	custom := routingZeroRefreshScope(scope.CollectorPagerDuty)
+	custom.SourceSystem = "  custom-pd  "
+	gotCustom, ok := buildIncidentRoutingZeroRefreshReducerIntent(custom, routingZeroRefreshGeneration(), projectorintent.NewFactLookup(nil))
+	if !ok || gotCustom.SourceSystem != "custom-pd" {
+		t.Fatalf("custom SourceSystem intent = (%+v, %v), want SourceSystem=%q", gotCustom, ok, "custom-pd")
+	}
+}
