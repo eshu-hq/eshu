@@ -277,7 +277,7 @@ run_mirror_mode_selftests() {
   expect_violation "${scratch}/push-branches.yml" 'tag-only filter' 'widened push filter'
   sed 's/^name: Publish Image$/name: Publish Image\non:\n  pull_request_target:/' \
     "${workflow}" > "${scratch}/dup-on.yml"
-  expect_violation "${scratch}/dup-on.yml" 'duplicate top-level on' 'duplicate top-level on block'
+  expect_violation "${scratch}/dup-on.yml" 'top-level on: trigger block' 'duplicate top-level on block'
   awk '/^  workflow_dispatch:$/{ print "  workflow_dispatch:"; print "    inputs:"; print "      mode:"; print "        default: ci-mirrors-publish" } { print }' \
     "${workflow}" > "${scratch}/dup-dispatch.yml"
   expect_violation "${scratch}/dup-dispatch.yml" 'duplicate workflow_dispatch' 'duplicate workflow_dispatch trigger'

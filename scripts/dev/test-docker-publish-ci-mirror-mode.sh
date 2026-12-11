@@ -106,6 +106,110 @@ mode_default="$(yq -r '(.on // .true) | .workflow_dispatch.inputs.mode.default /
 [[ "${mode_default}" == "release" ]] ||
   fail "workflow_dispatch mode default is '${mode_default}', expected 'release'"
 
+# Pinned top-level `on` triggers (#12499). An added event
+# (pull_request_target, schedule), a widened push filter, or a reshaped
+# dispatch/call contract runs release or mirror jobs on an unguarded path,
+# so the event set, the push filter, and the input contracts are pinned to
+# today's exact shape. Duplicate keys are last-wins single lookups, so each
+# is counted like the duplicate-if: guard above; a second block fails.
+on_blocks="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "on" or .key == true)] | length' "${workflow}")" ||
+  fail 'workflow triggers cannot be read from the workflow'
+if rg -qv '^1$' <<< "${on_blocks}"; then
+  fail 'top-level on: trigger block is missing or duplicated'
+fi
+dispatch_count="$(yq ea -o=json -I=0 '[(.on // .true) | to_entries | .[] | select(.key == "workflow_dispatch")] | length' "${workflow}")" ||
+  fail 'workflow triggers cannot be read from the workflow'
+if rg -qv '^1$' <<< "${dispatch_count}"; then
+  fail 'duplicate workflow_dispatch trigger'
+fi
+mode_input_count="$(yq ea -o=json -I=0 '[(.on // .true) | .workflow_dispatch.inputs | to_entries | .[] | select(.key == "mode")] | length' "${workflow}")" ||
+  fail 'workflow triggers cannot be read from the workflow'
+if rg -qv '^1$' <<< "${mode_input_count}"; then
+  fail 'duplicate mode input'
+fi
+mode_default_count="$(yq ea -o=json -I=0 '[(.on // .true) | .workflow_dispatch.inputs.mode | to_entries | .[] | select(.key == "default")] | length' "${workflow}")" ||
+  fail 'workflow triggers cannot be read from the workflow'
+if rg -qv '^1$' <<< "${mode_default_count}"; then
+  fail 'duplicate mode default'
+fi
+expected_on_keys='["push","workflow_call","workflow_dispatch"]'
+on_keys="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "on" or .key == true) | (.value | to_entries | .[].key)]' "${workflow}")" ||
+  fail 'workflow triggers cannot be read from the workflow'
+on_partition="$(jq -r --argjson expected "${expected_on_keys}" \
+  'if sort == $expected then "ok" else "keys \(tojson)" end' <<< "${on_keys}")"
+[[ "${on_partition}" == ok ]] ||
+  fail "workflow triggers differ from the pinned event set: ${on_partition}"
+push_pin="$(yq ea -o=json -I=0 '(.on // .true) | .push' "${workflow}" |
+  jq -r --argjson expected '{"tags":["v*"]}' 'if . == $expected then "ok" else "shape \(tojson)" end')" ||
+  fail 'push trigger cannot be read from the workflow'
+[[ "${push_pin}" == ok ]] ||
+  fail "push trigger differs from the pinned tag-only filter: ${push_pin}"
+expected_dispatch_inputs='["expected_sha","mode","platforms"]'
+dispatch_inputs="$(yq ea -o=json -I=0 '[(.on // .true) | .workflow_dispatch.inputs | to_entries | .[].key] | sort' "${workflow}")" ||
+  fail 'workflow triggers cannot be read from the workflow'
+inputs_pin="$(jq -r --argjson expected "${expected_dispatch_inputs}" \
+  'if . == $expected then "ok" else "keys \(tojson)" end' <<< "${dispatch_inputs}")"
+[[ "${inputs_pin}" == ok ]] ||
+  fail "workflow_dispatch inputs differ from the pinned set: ${inputs_pin}"
+mode_pin="$(yq ea -o=json -I=0 '(.on // .true) | .workflow_dispatch.inputs.mode | {"keys": ([to_entries | .[].key] | sort), "type": .type, "required": .required, "options": .options}' "${workflow}" |
+  jq -r --argjson expected '{"keys":["default","description","options","required","type"],"options":["release","ci-mirrors-publish","ci-mirrors-verify-public"],"required":true,"type":"choice"}' 'if . == $expected then "ok" else "shape \(tojson)" end')" ||
+  fail 'workflow_dispatch mode input cannot be read from the workflow'
+[[ "${mode_pin}" == ok ]] ||
+  fail "workflow_dispatch mode input is not the pinned release choice: ${mode_pin}"
+platforms_pin="$(yq ea -o=json -I=0 '(.on // .true) | .workflow_dispatch.inputs.platforms | {"keys": ([to_entries | .[].key] | sort), "type": .type, "required": .required, "default": .default, "options": .options}' "${workflow}" |
+  jq -r --argjson expected '{"default":"linux/amd64","keys":["default","description","options","required","type"],"options":["linux/amd64","linux/amd64,linux/arm64"],"required":false,"type":"choice"}' 'if . == $expected then "ok" else "shape \(tojson)" end')" ||
+  fail 'workflow_dispatch platforms input cannot be read from the workflow'
+[[ "${platforms_pin}" == ok ]] ||
+  fail "workflow_dispatch platforms input is not the pinned platform choice: ${platforms_pin}"
+sha_pin="$(yq ea -o=json -I=0 '(.on // .true) | .workflow_dispatch.inputs.expected_sha | {"keys": ([to_entries | .[].key] | sort), "type": .type, "required": .required}' "${workflow}" |
+  jq -r --argjson expected '{"keys":["description","required","type"],"required":false,"type":"string"}' 'if . == $expected then "ok" else "shape \(tojson)" end')" ||
+  fail 'workflow_dispatch expected_sha input cannot be read from the workflow'
+[[ "${sha_pin}" == ok ]] ||
+  fail "workflow_dispatch expected_sha input is not the pinned reviewed-SHA contract: ${sha_pin}"
+expected_call='{"inputs":{"plan_gates":{"required":true,"type":"string"},"plan_jobs":{"required":true,"type":"string"},"plan_mode":{"required":true,"type":"string"}}}'
+call_shape="$(yq ea -o=json -I=0 '(.on // .true) | .workflow_call' "${workflow}" | jq -c -S .)" ||
+  fail 'workflow_call contract cannot be read from the workflow'
+[[ "${call_shape}" == "${expected_call}" ]] ||
+  fail 'workflow_call inputs differ from the pinned plan contract'
+
+# Pinned workflow-level settings (#12499). Top-level permissions, env, and
+# defaults merge into every job, including the mirror jobs pinned verbatim
+# below, so each is pinned to today's exact value.
+top_perm_keys="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "permissions") | (.value | select(tag == "!!map") | to_entries | .[].key)] | sort' "${workflow}")" ||
+  fail 'top-level permissions cannot be read from the workflow'
+perm_keys_pin="$(jq -r --argjson expected '["contents"]' \
+  'if . == $expected then "ok" else "keys \(tojson)" end' <<< "${top_perm_keys}")"
+[[ "${perm_keys_pin}" == ok ]] ||
+  fail "top-level permissions differ from the pinned contents-read grant: ${perm_keys_pin}"
+top_perm_value="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "permissions") | .value] | .[0]' "${workflow}" |
+  jq -r --argjson expected '{"contents":"read"}' 'if . == $expected then "ok" else "value \(tojson)" end')" ||
+  fail 'top-level permissions cannot be read from the workflow'
+[[ "${top_perm_value}" == ok ]] ||
+  fail "top-level permissions differ from the pinned contents-read grant: ${top_perm_value}"
+expected_env_keys='["CGO_CFLAGS","CI_BUILDKIT_IMAGE","ESHU_ALPINE_IMAGE","ESHU_GO_IMAGE","ESHU_XX_IMAGE","IMAGE_NAME","IMAGE_PLATFORMS","REGISTRY"]'
+top_env_keys="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "env") | (.value | select(tag == "!!map") | to_entries | .[].key)] | sort' "${workflow}")" ||
+  fail 'top-level env cannot be read from the workflow'
+env_keys_pin="$(jq -r --argjson expected "${expected_env_keys}" \
+  'if . == $expected then "ok" else "keys \(tojson)" end' <<< "${top_env_keys}")"
+[[ "${env_keys_pin}" == ok ]] ||
+  fail "top-level env keys differ from the pinned set: ${env_keys_pin}"
+expected_env='{"CGO_CFLAGS":"-O2 -g -std=gnu17","CI_BUILDKIT_IMAGE":"ghcr.io/eshu-hq/ci-mirror-buildkit@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea","ESHU_ALPINE_IMAGE":"ghcr.io/eshu-hq/ci-mirror-alpine@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d","ESHU_GO_IMAGE":"ghcr.io/eshu-hq/ci-mirror-golang@sha256:e48d0fb2a2d1aa6959b08cc4424ac6ec0f166af3812b6beec13b56dfc401c674","ESHU_XX_IMAGE":"ghcr.io/eshu-hq/ci-mirror-xx@sha256:0c6a569797744e45955f39d4f7538ac344bfb7ebf0a54006a0a4297b153ccf0f","IMAGE_NAME":"${{ github.repository }}","IMAGE_PLATFORMS":"${{ github.event_name == '\''pull_request'\'' && '\''linux/amd64'\'' || (github.event_name == '\''workflow_dispatch'\'' && (inputs.platforms || '\''linux/amd64'\'') || '\''linux/amd64,linux/arm64'\'') }}","REGISTRY":"ghcr.io"}'
+top_env_value="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "env") | .value] | .[0]' "${workflow}" | jq -c -S .)" ||
+  fail 'top-level env cannot be read from the workflow'
+[[ "${top_env_value}" == "${expected_env}" ]] ||
+  fail 'top-level env differs from the pinned key/value set'
+top_defaults="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "defaults")] | length' "${workflow}")" ||
+  fail 'top-level defaults cannot be read from the workflow'
+if rg -qv '^0$' <<< "${top_defaults}"; then
+  fail 'top-level defaults: change how mirror-job run: steps execute'
+fi
+for mirror_job in publish-ci-service-mirrors verify-public-ci-service-mirrors; do
+  mirror_defaults="$(yq -r ".jobs[\"${mirror_job}\"] | has(\"defaults\")" "${workflow}")" ||
+    fail "${mirror_job} job cannot be read from the workflow"
+  [[ "${mirror_defaults}" == "false" ]] ||
+    fail "${mirror_job} carries a defaults: block"
+done
+
 # An added job cannot silently bypass the mirror-mode partition: a new
 # publish job joins the partition only with the exact guarded release
 # fence asserted below.
@@ -127,6 +231,20 @@ partition="$(jq -r '. as $actual | $ARGS.positional as $expected
     end' --args "${expected_jobs[@]}" <<< "${actual_jobs}")"
 [[ "${partition}" == ok ]] ||
   fail "workflow jobs differ from the guarded release-plus-mirror partition: ${partition}"
+
+# Every partition job declares its own permissions or is allowlisted to
+# inherit the pinned top level; no partition job may call a reusable
+# workflow instead of running its pinned steps (#12499).
+for job in "${expected_jobs[@]}"; do
+  has_permissions="$(yq -r ".jobs[\"${job}\"] | has(\"permissions\")" "${workflow}")" ||
+    fail "${job} job cannot be read from the workflow"
+  [[ "${has_permissions}" == "true" || "${job}" == "changes" ]] ||
+    fail "${job} inherits top-level permissions without an allowlist entry"
+  has_uses="$(yq -r ".jobs[\"${job}\"] | has(\"uses\")" "${workflow}")" ||
+    fail "${job} job cannot be read from the workflow"
+  [[ "${has_uses}" == "false" ]] ||
+    fail "${job} calls a reusable workflow instead of running pinned steps"
+done
 
 for job in changes verify-apk-floors build-and-push-image \
   build-and-push-mock-images build-and-push-console-image promote-moving-tags \
