@@ -77,7 +77,7 @@ func TestPostureStoreReplaceScopeGenerationCoverage(t *testing.T) {
 		if err != nil || resTok.Pruned != 2 || resTok.StaleSkipped != 0 || resTok.PruneFenceSource != PruneFenceSourceBatch || !txTok.committed || txTok.rolledBack {
 			t.Fatalf("tok res=%+v err=%v committed=%v rolledBack=%v", resTok, err, txTok.committed, txTok.rolledBack)
 		}
-		if txTok.execCalls[2] != pruneAbsentPostureSQL {
+		if txTok.execCalls[3] != pruneAbsentPostureSQL {
 			t.Fatalf("expected token prune SQL")
 		}
 
@@ -90,7 +90,7 @@ func TestPostureStoreReplaceScopeGenerationCoverage(t *testing.T) {
 			ScopeID: "s", GenerationID: "gen-1", Complete: true,
 			Rows: []PostureRow{samplePostureRow("i-1", now)},
 		})
-		if err != nil || resWM.Pruned != 3 || resWM.PruneFenceSource != PruneFenceSourceGenWatermark || txWM.execCalls[2] != pruneAbsentPostureByWatermarkSQL || !txWM.committed || txWM.rolledBack {
+		if err != nil || resWM.Pruned != 3 || resWM.PruneFenceSource != PruneFenceSourceGenWatermark || txWM.execCalls[3] != pruneAbsentPostureByWatermarkSQL || !txWM.committed || txWM.rolledBack {
 			t.Fatalf("wm res=%+v err=%v", resWM, err)
 		}
 
@@ -99,7 +99,7 @@ func TestPostureStoreReplaceScopeGenerationCoverage(t *testing.T) {
 			ScopeID: "s", GenerationID: "gen-1", Complete: true,
 			Rows: []PostureRow{samplePostureRow("i-1", now)},
 		})
-		if err != nil || resSkip.PruneStatus != PruneStatusSkipped || len(txSkip.execCalls) != 2 || !txSkip.committed || txSkip.rolledBack {
+		if err != nil || resSkip.PruneStatus != PruneStatusSkipped || len(txSkip.execCalls) != 3 || !txSkip.committed || txSkip.rolledBack {
 			t.Fatalf("skip res=%+v err=%v calls=%d", resSkip, err, len(txSkip.execCalls))
 		}
 	})

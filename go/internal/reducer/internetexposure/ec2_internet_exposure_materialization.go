@@ -72,8 +72,11 @@ type EC2InternetExposureMaterializationHandler struct {
 	// PriorGenerationCheck reports whether a scope has prior rows to retract.
 	// Nil keeps retract behavior conservative.
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
-	Tracer               trace.Tracer
-	Instruments          *telemetry.Instruments
+	// PostureExposureProjector, when set, re-projects canonical graph exposure
+	// into cloud_vulnerability_posture_current after the graph commit (#12549).
+	PostureExposureProjector PostureExposureProjector
+	Tracer                   trace.Tracer
+	Instruments              *telemetry.Instruments
 }
 
 func ec2InternetExposureFactKinds() []string {
@@ -173,6 +176,11 @@ func (h EC2InternetExposureMaterializationHandler) Handle(
 			return reducercontract.Result{}, fmt.Errorf("write canonical ec2 internet exposure properties: %w", err)
 		}
 		writeDuration = time.Since(writeStart)
+	}
+	if len(rows) > 0 || !skipRetract {
+		if err := projectPostureExposureForScope(ctx, h.PostureExposureProjector, "ec2_direct_exposure", intent.ScopeID); err != nil {
+			return reducercontract.Result{}, err
+		}
 	}
 
 	h.recordDecisionCounters(ctx, tally)

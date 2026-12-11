@@ -438,6 +438,7 @@ func buildReducerServiceWithLSNReader(
 		CloudPostureTrustedAdvisorChecksStore:              pgcloudposture.NewTrustedAdvisorStore(database),
 		CloudPostureTrustedAdvisorResourcesStore:           pgcloudposture.NewTrustedAdvisorStore(database),
 		CloudPostureAccountMetadataStore:                   pgcloudposture.NewAccountMetadataStore(database),
+		CloudPostureExposureProjector:                      cloudPostureExposureProjector(graphReader, database),
 		ContainerImageExistence:                            containerimage.GraphContainerImageExistenceLookup{Graph: graphReader},
 		GCPCloudResourceEdgeWriter:                         graphWriters.gcpCloudResourceEdge,
 		AzureCloudResourceEdgeWriter:                       graphWriters.azureCloudResourceEdge,

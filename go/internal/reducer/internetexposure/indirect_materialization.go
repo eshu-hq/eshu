@@ -390,6 +390,11 @@ func CommitIndirectExposure(
 			return fmt.Errorf("retract indirect exposure nodes: %w", err)
 		}
 	}
+	if p, ok := writer.(postureExposureProjecting); ok {
+		if err := projectPostureExposureForScope(ctx, p.postureExposureProjector(), "indirect_exposure", scopeID); err != nil {
+			return err
+		}
+	}
 	slog.InfoContext(
 		ctx, "indirect exposure phase 2 completed",
 		log.ScopeID(scopeID),

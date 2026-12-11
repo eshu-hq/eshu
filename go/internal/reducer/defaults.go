@@ -323,6 +323,12 @@ type DefaultHandlers struct {
 	CloudPostureTrustedAdvisorChecksStore    cloudsecurityfinding.TrustedAdvisorChecksStore
 	CloudPostureTrustedAdvisorResourcesStore cloudsecurityfinding.TrustedAdvisorResourcesStore
 	CloudPostureAccountMetadataStore         cloudsecurityfinding.AccountMetadataStore
+	// CloudPostureExposureProjector reconciles canonical graph exposure_tier
+	// and open_internet_ports into cloud_vulnerability_posture_current
+	// (#12549). It runs after the posture write, after the EC2 direct exposure
+	// commit, and after the Phase 2 indirect exposure commit. Nil leaves the
+	// posture read model unclassified ("").
+	CloudPostureExposureProjector internetexposure.PostureExposureProjector
 
 	// RefreshAffectedGraph runs the value-flow refresh emit gate (issue #6785)
 	// over each producer's committed keys. The four producer handlers consult

@@ -250,6 +250,21 @@ tests:
     class: verified_scheduled
     reason: "#12454: postgres-scheduled cloud_posture group; proves migration 482 cloud_vulnerability_posture_current, cloud_vulnerability_snapshots, cloud_vulnerability_findings, cloud_trusted_advisor_checks_current, cloud_trusted_advisor_resources_current, and cloud_account_metadata_current fencing-guarded upsert, replay idempotency, complete-generation stale-row pruning, snapshot immutability, ON DELETE CASCADE, and indexed EXPLAIN (ANALYZE, BUFFERS) plans on live PostgreSQL 18"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/cloudposture/posture_exposure_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12549: postgres-scheduled cloud_posture group; proves ReconcileExposure projects canonical exposure_tier and sorted open_internet_ports into cloud_vulnerability_posture_current in both arrival orders, a later posture upsert never clobbers a projected tier, newer reconciles replace older ones monotonically, unresolved resources stay empty rather than PRIVATE, replay is idempotent, resolver errors leave no partial write, and concurrent reconciles on one account/region serialize on the advisory lock on live PostgreSQL 18"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/cloudposture/posture_exposure_plan_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12549: postgres-scheduled cloud_posture group; proves the ReconcileExposure key select and changed-row update plan through account_browse_idx (or the primary key for the update) with no seq scan under default and generic plans at 5000 rows across 500 accounts on live PostgreSQL 18"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/cloudposture/posture_exposure_contention_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12549: postgres-scheduled cloud_posture group; proves 60 complete posture generation writes racing 60 exposure reconciles on the same account/region finish without a 40P01 deadlock because ReplaceScopeGeneration takes the per-account/region exposure advisory locks after its scope lock on live PostgreSQL 18"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/cloudflare/store_live_test.go
     tag: ~
     class: verified_scheduled

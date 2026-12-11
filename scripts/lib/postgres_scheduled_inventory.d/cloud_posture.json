@@ -1,4 +1,26 @@
 {
+  "go/internal/storage/postgres/cloudposture/posture_exposure_contention_live_test.go": {
+    "group": "cloud_posture",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture",
+    "tests": [
+      "TestPostureExposureReconcileLiveNoDeadlockAgainstPostureWrites"
+    ]
+  },
+  "go/internal/storage/postgres/cloudposture/posture_exposure_live_test.go": {
+    "group": "cloud_posture",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture",
+    "tests": [
+      "TestPostureExposureReconcileLiveArrivalOrderAndMonotonicity",
+      "TestPostureExposureReconcileLiveSerializesConcurrentProjections"
+    ]
+  },
+  "go/internal/storage/postgres/cloudposture/posture_exposure_plan_live_test.go": {
+    "group": "cloud_posture",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture",
+    "tests": [
+      "TestPostureExposureReconcileLiveIndexPlans"
+    ]
+  },
   "go/internal/storage/postgres/cloudposture/store_live_test.go": {
     "group": "cloud_posture",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture",

@@ -94,9 +94,12 @@ type Handler struct {
 	TrustedAdvisorChecksStore    TrustedAdvisorChecksStore
 	TrustedAdvisorResourcesStore TrustedAdvisorResourcesStore
 	AccountMetadataStore         AccountMetadataStore
-	Clock                        clock.Clock
-	Tracer                       trace.Tracer
-	Instruments                  *telemetry.Instruments
+	// PostureExposureProjector, when set, reconciles canonical graph exposure
+	// into the posture rows just written (#12549).
+	PostureExposureProjector PostureExposureProjector
+	Clock                    clock.Clock
+	Tracer                   trace.Tracer
+	Instruments              *telemetry.Instruments
 }
 
 func (h Handler) nowTime() time.Time {

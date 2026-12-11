@@ -28,6 +28,11 @@ WHERE generation_id = $1
 )
 
 // cloud_vulnerability_posture_current SQL statements.
+//
+// upsertPostureSQL seeds exposure_tier and open_internet_ports on INSERT only.
+// ON CONFLICT never rewrites them: those columns belong to the exposure
+// projection (PostureStore.ReconcileExposure), so a newer posture generation,
+// which carries no exposure evidence, cannot clobber a projected tier.
 const (
 	upsertPostureSQL = `
 WITH input AS (
@@ -83,8 +88,6 @@ ON CONFLICT (scope_id, provider, source_service, account_id, region, resource_ty
     repository_name = EXCLUDED.repository_name,
     platform = EXCLUDED.platform,
     eol_status = EXCLUDED.eol_status,
-    exposure_tier = EXCLUDED.exposure_tier,
-    open_internet_ports = EXCLUDED.open_internet_ports,
     scan_status = EXCLUDED.scan_status,
     scan_status_reason = EXCLUDED.scan_status_reason,
     truncated = EXCLUDED.truncated,

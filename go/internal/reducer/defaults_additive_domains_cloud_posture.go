@@ -76,12 +76,13 @@ func appendCloudPostureEdgeAdditiveDomains(definitions []DomainDefinition, handl
 	if handlers.FactLoader != nil && handlers.EC2InternetExposureNodeWriter != nil {
 		ec2Exposure := internetexposure.EC2InternetExposureMaterializationDomainDefinition()
 		ec2Exposure.Handler = internetexposure.EC2InternetExposureMaterializationHandler{
-			FactLoader:           handlers.FactLoader,
-			NodeWriter:           handlers.EC2InternetExposureNodeWriter,
-			ReadinessLookup:      handlers.ReadinessLookup,
-			PriorGenerationCheck: handlers.PriorGenerationCheck,
-			Tracer:               handlers.Tracer,
-			Instruments:          handlers.Instruments,
+			FactLoader:               handlers.FactLoader,
+			NodeWriter:               handlers.EC2InternetExposureNodeWriter,
+			ReadinessLookup:          handlers.ReadinessLookup,
+			PriorGenerationCheck:     handlers.PriorGenerationCheck,
+			PostureExposureProjector: handlers.CloudPostureExposureProjector,
+			Tracer:                   handlers.Tracer,
+			Instruments:              handlers.Instruments,
 		}
 		definitions = append(definitions, ec2Exposure)
 	}

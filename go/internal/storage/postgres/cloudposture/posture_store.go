@@ -63,6 +63,10 @@ func (s *PostureStore) ReplaceScopeGeneration(ctx context.Context, write Posture
 		}
 	}()
 
+	if err := lockPostureExposurePairs(sg.ctx, sg.tx, write.ScopeID, rows); err != nil {
+		return WriteResult{}, err
+	}
+
 	result := WriteResult{PruneStatus: PruneStatusNotComplete}
 	for start := 0; start < len(rows); start += upsertBatchSize {
 		end := min(start+upsertBatchSize, len(rows))

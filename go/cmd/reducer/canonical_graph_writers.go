@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/taint"
+	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
 	"github.com/eshu-hq/eshu/go/internal/reducer/obscoverage"
 	"github.com/eshu-hq/eshu/go/internal/reducer/secgroup"
 	cloudsecurityfinding "github.com/eshu-hq/eshu/go/internal/reducer/security/finding"
@@ -46,6 +47,7 @@ import (
 	k8snodewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes"
 	k8stopology "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgcloudposture "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/taint"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -330,6 +332,26 @@ func securityFindingResourceLookup(graphReader querycontract.GraphQuery) cloudse
 		return nil
 	}
 	return cloudsecurityfinding.GraphResourceLookup{Graph: graphReader}
+}
+
+// cloudPostureExposureProjector wires the #12549 projection of canonical graph
+// exposure into cloud_vulnerability_posture_current. Without a graph reader
+// there is no canonical exposure to read, and without a transaction-capable
+// database no cloudposture store can write (ReconcileExposure, like
+// ReplaceScopeGeneration, fails with ErrTransactionRequired), so the
+// projection stays disabled in both cases. The production postgres.SQLDB opens
+// transactions.
+func cloudPostureExposureProjector(graphReader querycontract.GraphQuery, database db.ExecQueryer) internetexposure.PostureExposureProjector {
+	if graphReader == nil || database == nil {
+		return nil
+	}
+	if _, ok := database.(db.Beginner); !ok {
+		return nil
+	}
+	return internetexposure.GraphPostureExposureProjector{
+		Graph: graphReader,
+		Store: pgcloudposture.NewPostureStore(database),
+	}
 }
 
 // loadReducerGraphBackend loads the configured graph backend and the #7245

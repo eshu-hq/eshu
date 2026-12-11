@@ -65,6 +65,17 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   immutable daily snapshots, findings, Trusted Advisor checks/resources, and
   classified AWS Organizations account metadata (`ClassifyAccountEnvironment`)
   to `cloudposture` stores.
+- **Exposure Projection (#12549)**: Posture rows are written with
+  `exposure_tier = ""`; the posture upsert never rewrites `exposure_tier` or
+  `open_internet_ports` on conflict. When `Handler.PostureExposureProjector`
+  is wired (the locally declared `PostureExposureProjector` interface, which
+  `internetexposure.GraphPostureExposureProjector` satisfies), the handler
+  calls it once per distinct `(account_id, region)` of the committed,
+  non-superseded posture write, so exposure the graph derived first still
+  reaches new posture rows. A projection error fails the work item for retry;
+  each projection logs `cloud posture exposure projected` with
+  `trigger=vulnerability_posture`, `account_id`, `region`, `candidates`,
+  `classified`, and `updated`.
 
 ## Telemetry
 

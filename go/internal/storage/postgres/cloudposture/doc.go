@@ -28,4 +28,19 @@
 // db.Queryer (failing writes closed with [ErrTransactionRequired]), and use
 // [PostureStore.Count], [PostureStore.Rollup], [TrustedAdvisorStore.CountChecks],
 // and [TrustedAdvisorStore.CountResources] for bounded fleet aggregations.
+//
+// The exposure_tier and open_internet_ports columns of
+// cloud_vulnerability_posture_current belong to the exposure projection, not
+// to the posture writer (#12549). [PostureStore.ReplaceScopeGeneration] seeds
+// them on INSERT only and never rewrites them on conflict, so a newer posture
+// generation cannot clobber a projected tier. [PostureStore.ReconcileExposure]
+// updates them for every row in one (account_id, region), across scopes and
+// source services, under an advisory lock keyed by that pair; it calls its
+// [ExposureResolver] inside the lock so concurrent reconciles land in read
+// order, writes only changed rows in primary-key lock order, never inserts or
+// deletes rows, and never touches posture or fencing columns. A posture write
+// takes the same exposure lock for each (account_id, region) it can touch,
+// sorted, after its scope lock, so the two writers never interleave row locks.
+// Keys the resolver leaves unresolved project as unclassified (exposure_tier
+// "").
 package cloudposture

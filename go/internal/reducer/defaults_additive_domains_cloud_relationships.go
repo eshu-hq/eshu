@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/ec2instance"
 	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
+	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
 	"github.com/eshu-hq/eshu/go/internal/reducer/obscoverage"
 	"github.com/eshu-hq/eshu/go/internal/reducer/rdsposture"
 	"github.com/eshu-hq/eshu/go/internal/reducer/s3grant"
@@ -159,7 +160,7 @@ func appendAWSRelationshipMaterializationDomain(definitions []DomainDefinition, 
 		CloudflareWAF:          handlers.CloudflareWAF,
 		ReadinessWaits:         handlers.ReadinessWaits,
 		Logger:                 handlers.CrossScopeReadinessLogger,
-		IndirectExposureWriter: handlers.IndirectExposureWriter,
+		IndirectExposureWriter: internetexposure.WithPostureExposureProjection(handlers.IndirectExposureWriter, handlers.CloudPostureExposureProjector),
 		ToxicCombinationWriter: handlers.ToxicCombinationWriter,
 	}
 	return append(definitions, awsRelationships)
@@ -262,6 +263,7 @@ func appendCloudSecurityFindingMaterializationDomain(definitions []DomainDefinit
 		TrustedAdvisorChecksStore:    handlers.CloudPostureTrustedAdvisorChecksStore,
 		TrustedAdvisorResourcesStore: handlers.CloudPostureTrustedAdvisorResourcesStore,
 		AccountMetadataStore:         handlers.CloudPostureAccountMetadataStore,
+		PostureExposureProjector:     handlers.CloudPostureExposureProjector,
 		Tracer:                       handlers.Tracer,
 		Instruments:                  handlers.Instruments,
 	}

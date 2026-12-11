@@ -31,4 +31,13 @@
 // names no finding service, or on a dedicated scope another service, is skipped
 // before the strict decode, so it can neither fail the work item nor count as
 // input_invalid.
+//
+// Posture rows carry exposure_tier "" because posture facts hold no exposure
+// evidence, and the cloudposture upsert never rewrites exposure columns on
+// conflict. When [Handler.PostureExposureProjector] is wired, the handler
+// reconciles canonical graph exposure into every (account_id, region) its
+// committed posture write touched (#12549), so exposure the graph derived
+// before the posture arrived still reaches the new rows. A projection failure
+// fails the work item; the posture upsert and the reconcile are both
+// idempotent under that retry.
 package finding
