@@ -1,10 +1,51 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { vi } from "vitest";
 
 import { CatalogPage } from "./CatalogPage";
 import { demoModel } from "../console/demoModel";
 import { emptyConsoleModel } from "../console/liveModel";
-import type { ConsoleModel, FindingRow } from "../console/types";
+import type { ConsoleModel, FindingRow, ServiceRow } from "../console/types";
+
+// liveServices mirrors a live deployment with no correlated catalog manifests:
+// no tier/category/domain/language, one owned service, one job known only by
+// repository name, and one runtime-backed workload with no repository link.
+const liveServices: readonly ServiceRow[] = [
+  {
+    id: "workload:checkout-api",
+    name: "checkout-api",
+    kind: "service",
+    repo: "checkout-service",
+    repoId: "repository:r_checkout/main",
+    environments: ["prod", "staging"],
+    instanceCount: 3,
+    ownershipStatus: "owned",
+    truth: "exact",
+    freshness: "fresh",
+  },
+  {
+    id: "workload:nightly-export",
+    name: "nightly-export",
+    kind: "cronjob",
+    repo: "export-jobs",
+    environments: [],
+    ownershipStatus: "owned",
+    truth: "exact",
+    freshness: "fresh",
+  },
+  {
+    id: "workload:orphan-worker",
+    name: "orphan-worker",
+    kind: "worker",
+    repo: "",
+    environments: ["prod"],
+    instanceCount: 0,
+    ownershipStatus: "unlinked",
+    truth: "derived",
+    freshness: "fresh",
+  },
+];
+const liveModel: ConsoleModel = { ...demoModel, source: "live", services: liveServices };
 
 describe("CatalogPage", () => {
   it("lists every catalog service from the model", () => {
@@ -144,28 +185,146 @@ describe("CatalogPage", () => {
     expect(libRow).toHaveTextContent("core-engineering");
   });
 
-  it("renders em-dash in tier/category/domain/language when fields are absent", () => {
-    const sparse: ConsoleModel = {
-      ...demoModel,
-      services: [
-        {
-          id: "bare-svc",
-          name: "bare-svc",
-          kind: "service",
-          repo: "sample/bare",
-          environments: [],
-          truth: "exact",
-          freshness: "fresh",
-        },
-      ],
-    };
-    render(<CatalogPage model={sparse} />);
+  it("hides tier/category/domain/language columns when no entry has a value", () => {
+    render(<CatalogPage model={liveModel} />);
 
-    const row = screen.getByText("bare-svc").closest("tr");
-    expect(row).not.toBeNull();
-    // Each absent field renders "—"; the row has at least four of them
-    const dashes = row?.querySelectorAll(".t-mut");
-    expect(dashes?.length).toBeGreaterThanOrEqual(4);
+    for (const name of ["Tier", "Category", "Domain", "Language"]) {
+      expect(screen.queryByRole("columnheader", { name })).not.toBeInTheDocument();
+    }
+    for (const name of ["Name", "Kind", "Repository", "Environments", "Instances", "Truth"]) {
+      expect(screen.getByRole("columnheader", { name })).toBeInTheDocument();
+    }
+    const headerCount = screen.getAllByRole("columnheader").length;
+    const row = screen.getByText("checkout-api").closest("tr");
+    expect(row?.querySelectorAll("td")).toHaveLength(headerCount);
+  });
+
+  it("shows only the manifest columns that at least one entry populates", () => {
+    const partial: ConsoleModel = {
+      ...liveModel,
+      services: [{ ...liveServices[0], tier: "tier-1" }, ...liveServices.slice(1)],
+    };
+    render(<CatalogPage model={partial} />);
+
+    expect(screen.getByRole("columnheader", { name: "Tier" })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Domain" })).not.toBeInTheDocument();
+    const orphanRow = screen.getByText("orphan-worker").closest("tr");
+    expect(orphanRow?.querySelectorAll("td")).toHaveLength(
+      screen.getAllByRole("columnheader").length,
+    );
+  });
+
+  it("links the repository to its source page without opening the service", () => {
+    const onOpenService = vi.fn();
+    render(<CatalogPage model={liveModel} onOpenService={onOpenService} />);
+
+    const link = screen.getByRole("link", { name: "checkout-service" });
+    expect(link).toHaveAttribute("href", "/repositories/repository%3Ar_checkout%2Fmain/source");
+
+    link.addEventListener("click", (event) => event.preventDefault());
+    fireEvent.click(link);
+    expect(onOpenService).not.toHaveBeenCalled();
+  });
+
+  it("renders the repository link through the router when one is present", () => {
+    render(
+      <MemoryRouter>
+        <CatalogPage model={liveModel} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("link", { name: "checkout-service" })).toHaveAttribute(
+      "href",
+      "/repositories/repository%3Ar_checkout%2Fmain/source",
+    );
+  });
+
+  it("renders repository text without a link when only the name is known", () => {
+    render(<CatalogPage model={liveModel} />);
+
+    const row = screen.getByText("nightly-export").closest("tr");
+    expect(row).toHaveTextContent("export-jobs");
+    expect(screen.queryByRole("link", { name: "export-jobs" })).not.toBeInTheDocument();
+  });
+
+  it("flags unlinked workloads with an explicit badge and summary", () => {
+    render(<CatalogPage model={liveModel} />);
+
+    const row = screen.getByText("orphan-worker").closest("tr");
+    expect(row).toHaveTextContent("Unlinked");
+    expect(screen.getByText("3 entries")).toBeInTheDocument();
+    expect(screen.getByText("2 owned · 1 unlinked")).toBeInTheDocument();
+  });
+
+  it("omits the ownership summary when every entry is owned", () => {
+    render(<CatalogPage model={demoModel} />);
+
+    expect(screen.queryByText(/unlinked$/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Unlinked 0" })).toBeInTheDocument();
+  });
+
+  it("selects unlinked workloads with the Unlinked filter pill", () => {
+    render(<CatalogPage model={liveModel} />);
+
+    const pill = screen.getByRole("button", { name: "Unlinked 1" });
+    expect(pill).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(pill);
+
+    expect(pill).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("orphan-worker")).toBeInTheDocument();
+    expect(screen.queryByText("checkout-api")).not.toBeInTheDocument();
+    expect(screen.queryByText("nightly-export")).not.toBeInTheDocument();
+    expect(screen.getByText("1 entries")).toBeInTheDocument();
+  });
+
+  it("filters rows by kind with the Services, Jobs & Workers, and All pills", () => {
+    render(<CatalogPage model={liveModel} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Services 1" }));
+    expect(screen.getByText("checkout-api")).toBeInTheDocument();
+    expect(screen.queryByText("nightly-export")).not.toBeInTheDocument();
+    expect(screen.queryByText("orphan-worker")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Jobs & Workers 2" }));
+    expect(screen.queryByText("checkout-api")).not.toBeInTheDocument();
+    expect(screen.getByText("nightly-export")).toBeInTheDocument();
+    expect(screen.getByText("orphan-worker")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "All 3" }));
+    expect(screen.getByText("checkout-api")).toBeInTheDocument();
+    expect(screen.getByText("nightly-export")).toBeInTheDocument();
+    expect(screen.getByText("orphan-worker")).toBeInTheDocument();
+  });
+
+  it("combines the kind pill with the search box", () => {
+    render(<CatalogPage model={liveModel} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Jobs & Workers 2" }));
+    fireEvent.change(screen.getByPlaceholderText(/Filter catalog/i), {
+      target: { value: "nightly" },
+    });
+
+    expect(screen.getByText("nightly-export")).toBeInTheDocument();
+    expect(screen.queryByText("orphan-worker")).not.toBeInTheDocument();
+  });
+
+  it("shows pluralized environment counts with names on hover and instance counts", () => {
+    render(<CatalogPage model={liveModel} />);
+
+    const envs = screen.getByText("2 envs");
+    expect(envs).toHaveAttribute("title", "prod, staging");
+    expect(screen.getByText("1 env")).toHaveAttribute("title", "prod");
+
+    const cells = (name: string): string[] =>
+      [...(screen.getByText(name).closest("tr")?.querySelectorAll("td") ?? [])].map(
+        (cell) => cell.textContent ?? "",
+      );
+    const instances = screen
+      .getAllByRole("columnheader")
+      .findIndex((header) => header.textContent === "Instances");
+    expect(cells("checkout-api")[instances]).toBe("3");
+    expect(cells("orphan-worker")[instances]).toBe("0");
+    expect(cells("nightly-export")[instances]).toBe("—");
   });
 
   it("renders the Findings severity bar column header", () => {

@@ -107,6 +107,13 @@ export interface ServiceRow {
   readonly category?: string;
   readonly domain?: string;
   readonly language?: string;
+  // Catalog ownership and runtime evidence — present on live catalog rows.
+  // repoId is the canonical repository id used to link to the source page;
+  // ownershipStatus is "unlinked" when no repository owns the workload.
+  readonly repoId?: string;
+  readonly instanceCount?: number;
+  readonly materializationStatus?: string;
+  readonly ownershipStatus?: "owned" | "unlinked";
 }
 
 export interface LanguageRow {
