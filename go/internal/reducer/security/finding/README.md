@@ -44,14 +44,18 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   undecodable or tombstoned warning covers nothing, and a finding-service
   warning for another account is quarantined with `input_invalid` and covers
   nothing.
-- **Cut Posture Reads (eshu-hq/eshu#12540)**: An `aws_warning` whose
-  `attributes.effect` is `posture-truncated` covers no finding service, because
+- **Cut Posture Reads (eshu-hq/eshu#12540)**: An inspector2 `aws_warning`
+  (`inspector` counts as inspector2) whose `attributes.effect` is
+  `posture-truncated` covers no finding service, because
   the posture read emits no finding, so it changes no finding retraction: the
   rest of the generation decides it, and a generation holding only that warning
   retracts findings like an empty one, on a dedicated or multi-service slice
   too. The pass still replaces the posture set: the rows the cut read emitted
   plus the rows the collector host carried forward. Rows past the carry age
-  bound are absent from that set and prune.
+  bound are absent from that set and prune. The same effect on a GuardDuty or
+  Security Hub warning is an ordinary loader failure of that service and does
+  not replace the posture set, because the host carries no Inspector2 row for
+  it.
 - **Cross-Source Deduplication & Tenant Isolation**: `ComputeUID` shares finding
   UIDs across AWS feeds (`aws:<account>:<region>` + `dedup_key`) so GuardDuty
   direct and Security Hub ASFF coalesce onto one `:CloudSecurityFinding` node,

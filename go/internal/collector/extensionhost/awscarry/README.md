@@ -67,9 +67,9 @@ plus one trailing newline.
 
 | File | Copied from (`eshu-collector-aws-cloud`) |
 | --- | --- |
-| `aws_warning_loader_failed_throttled.json` | `testdata/aws_warning_loader_failed_throttled.json` on branch `feat/93-adaptive-retry`, commit `dec5ccd241b45563619da082d594b34d5f5a8fc0` (collector #93, not yet on `main`) |
-| `aws_warning_loader_failed_budget_exhausted.json` | `testdata/aws_warning_loader_failed_budget_exhausted.json`, same branch and commit |
-| `aws_warning_loader_failed_posture_truncated.json` | `testdata/aws_warning_loader_failed_posture_truncated.json` on branch `fix/105-posture-tail`, commit `d9a6a0a6a4ecdd51ba3e70c83470b3473f1c6521` (collector #105, not yet on `main`) |
+| `aws_warning_loader_failed_throttled.json` | `testdata/aws_warning_loader_failed_throttled.json` at collector `main` `10d4555f011434370f0f49f42924dca23ae1bc2d` (#100) |
+| `aws_warning_loader_failed_budget_exhausted.json` | `testdata/aws_warning_loader_failed_budget_exhausted.json` at the same commit |
+| `aws_warning_loader_failed_posture_truncated.json` | `testdata/aws_warning_loader_failed_posture_truncated.json` at collector `main` `bfbffd18cb7043f5db198a86d350b2bed6ba9c79` (#109) |
 | `aws_relationship_s3_bucket_logs_to_bucket.json` | `frozenWave1S3LoggingPayload` in `s3_wave1_parity_test.go` at `main` `d391ca3ddad5c121237ad1dc47f0e93aab99274d` |
 | `aws_relationship_iam_role_trusts_principal.json` | `frozenWave1IAMTrust0Payload` in `iam_wave1_parity_test.go` at the same commit |
 
@@ -87,7 +87,10 @@ reducer writes each generation's posture set as complete, so without a carry it
 would prune every resource the cut read did not reach.
 
 `DecidePostureCuts` returns one cut per `(service_kind, region)` such a warning
-names, whatever its `error_class`. A pair that also has a loader-failed slice is
+names, whatever its `error_class`. Only Inspector2 emits posture rows, and the
+source read matches `source_service` exactly, so the cut names the canonical
+`inspector2` (the legacy `inspector` token and any case map to it) and a
+warning naming another service makes no cut. A pair that also has a loader-failed slice is
 left to the slice, which carries posture rows too. For each cut:
 
 - Only the predecessor's `cloud_resource_vulnerability_posture` rows are read,

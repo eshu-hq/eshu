@@ -15,8 +15,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/factenvelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
+
+// postureService is the one service whose read emits posture rows.
+const postureService = "inspector2"
 
 // A posture read cut short (eshu-hq/eshu#12540) keeps the rows it had read, so
 // the generation holds fewer cloud_resource_vulnerability_posture rows than the
@@ -79,7 +83,14 @@ func postureCut(warning awsv1.Warning) (sliceKey, sliceFailure, bool) {
 	if effect, _ := warning.Attributes["effect"].(string); effect != cloud.AWSWarningEffectPostureTruncated {
 		return sliceKey{}, sliceFailure{}, false
 	}
-	if warning.ServiceKind == nil || *warning.ServiceKind == "" || warning.Region == "" {
+	if warning.ServiceKind == nil || warning.Region == "" {
+		return sliceKey{}, sliceFailure{}, false
+	}
+	// Only Inspector2 emits posture rows. The source read matches source_service
+	// exactly, so a cut names the canonical inspector2 the rows carry; a cut
+	// naming another service would carry nothing.
+	service, ok := secfinding.WarningCoverageService(*warning.ServiceKind)
+	if !ok || service != postureService {
 		return sliceKey{}, sliceFailure{}, false
 	}
 	var class string
@@ -87,7 +98,7 @@ func postureCut(warning awsv1.Warning) (sliceKey, sliceFailure, bool) {
 		class = *warning.ErrorClass
 	}
 	code, _ := warning.Attributes["error_code"].(string)
-	return sliceKey{service: *warning.ServiceKind, region: warning.Region}, sliceFailure{class: class, code: code}, true
+	return sliceKey{service: service, region: warning.Region}, sliceFailure{class: class, code: code}, true
 }
 
 // postureSelectors reads only posture rows for a cut posture read.

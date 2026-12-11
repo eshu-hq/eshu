@@ -99,8 +99,12 @@ func decodeCoverageWarnings(
 			continue
 		}
 		// The decode read the same service_kind key the raw check accepted, so
-		// service is still the finding service it names.
-		if effect, _ := warning.Attributes["effect"].(string); effect == cloud.AWSWarningEffectPostureTruncated {
+		// service is still the finding service it names. Only Inspector2 emits
+		// posture rows, and the host carries a cut's rows by that service, so a
+		// posture-truncated warning naming another service is an ordinary
+		// loader failure of that service.
+		if effect, _ := warning.Attributes["effect"].(string); effect == cloud.AWSWarningEffectPostureTruncated &&
+			service == "inspector2" {
 			postureCuts[service] = struct{}{}
 			continue
 		}

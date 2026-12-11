@@ -74,7 +74,8 @@
 // budget, or error, and reports the cut as an aws_warning with warning_kind
 // loader_failed and attributes.effect posture-truncated. DecidePostureCuts
 // returns those (service_kind, region) pairs, except pairs a slice already
-// covers. For a cut only posture rows are read. A row the claim holds, by
+// covers. Only Inspector2 emits posture rows, so a cut names the canonical
+// inspector2 service and a warning naming any other service makes none. For a cut only posture rows are read. A row the claim holds, by
 // stable key or by the posture identity the finding reducer keys on, is
 // skipped, and each row has its own age bound. The marker names the effect.
 // The carry runs here rather than in the reducer so the graph and the Postgres

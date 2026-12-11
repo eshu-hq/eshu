@@ -223,8 +223,8 @@ func computeBatchServiceCoverage(
 // carried forward are the set, so rows past the carry bound are pruned.
 func (c batchServiceCoverage) shouldPersistPostures() bool {
 	_, warned := c.warningServices["inspector2"]
-	return c.hasPostures || c.controlPlane.hasService("inspector2") || c.serviceSlice == "inspector2" || warned ||
-		len(c.postureCuts) > 0
+	_, cut := c.postureCuts["inspector2"]
+	return c.hasPostures || c.controlPlane.hasService("inspector2") || c.serviceSlice == "inspector2" || warned || cut
 }
 
 func (c batchServiceCoverage) shouldRetractFindings() bool {
