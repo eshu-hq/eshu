@@ -20,8 +20,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/awscarry"
 	"github.com/eshu-hq/eshu/go/internal/factenvelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
@@ -128,6 +130,13 @@ func (p *awsCarryProof) commit(generationID string, envelopes []facts.Envelope, 
 	}
 	stream := make(chan facts.Envelope, len(envelopes))
 	for _, envelope := range envelopes {
+		// An aws_resource the reducer cannot decode never marks its service
+		// observed, so a fixture that fails here proves nothing.
+		if envelope.FactKind == cloud.AWSResourceFactKind {
+			if _, err := schemadecode.DecodeAWSResource(envelope); err != nil {
+				p.t.Fatalf("fixture aws_resource %s does not decode: %v", envelope.StableFactKey, err)
+			}
+		}
 		stream <- envelope
 	}
 	close(stream)
@@ -316,16 +325,28 @@ func awsCarryWarning(t *testing.T, generationID, service, errorClass string, obs
 	})
 }
 
+// awsCarryResourceTypes names the resource type each fixture service emits.
+var awsCarryResourceTypes = map[string]string{
+	"guardduty": "aws_guardduty_detector",
+	"s3":        "aws_s3_bucket",
+}
+
 func awsCarryResource(generationID, service, key string, observedAt time.Time) facts.Envelope {
+	payload := map[string]any{
+		"account_id": "123456789012", "region": awsCarryRegion, "service_kind": service,
+		"arn": "arn:aws:" + service + ":" + awsCarryRegion + ":123456789012:" + key, "resource_id": key,
+		"size_bytes": 12345678901234567,
+	}
+	// A service with no entry leaves resource_type absent, so commit's decode
+	// check rejects the fixture instead of accepting an empty type.
+	if resourceType, ok := awsCarryResourceTypes[service]; ok {
+		payload["resource_type"] = resourceType
+	}
 	return awsCarryEnvelope(generationID, sdkcollector.Fact{
 		Kind: "aws_resource", SchemaVersion: "1.0.0", StableKey: key,
 		SourceConfidence: sdkcollector.SourceConfidenceReported, ObservedAt: observedAt,
 		SourceRef: sdkcollector.SourceRef{SourceSystem: "aws", FactKey: key, URI: "aws://" + service, RecordID: key},
-		Payload: map[string]any{
-			"account_id": "123456789012", "region": awsCarryRegion, "service_kind": service,
-			"arn": "arn:aws:" + service + ":" + awsCarryRegion + ":123456789012:" + key, "resource_id": key,
-			"size_bytes": 12345678901234567,
-		},
+		Payload:   payload,
 	})
 }
 
