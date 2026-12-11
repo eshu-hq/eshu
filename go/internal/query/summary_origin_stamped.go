@@ -192,11 +192,24 @@ func stampedStateLateral(leg, matchKeyExpr, guard, selectCol, alias string, allS
 func buildStampedCloudResourceOriginLateralJoins(allScopes bool, repoArg, scopeArg string, useLiveStampMap bool, raw string) string {
 	return stampedIdentityLateral("identity_uid", "owner.uid", "id_uid", "TRUE", allScopes, repoArg, scopeArg, useLiveStampMap) + "\n" +
 		stampedIdentityLateral("identity_raw", raw, "id_raw", "TRUE", allScopes, repoArg, scopeArg, useLiveStampMap) + "\n" +
-		stampedStateLateral("tfstate_arn", "btrim(owner.winning_row->>'arn')",
-			"btrim(COALESCE(owner.winning_row->>'arn', '')) <> ''", "1 AS matched", "st_arn", allScopes, repoArg, scopeArg, useLiveStampMap) + "\n" +
-		stampedStateLateral("tfstate_mc", raw,
-			"btrim(COALESCE(owner.winning_row->>'arn', '')) = '' AND (("+raw+") LIKE '/subscriptions/%' OR ("+raw+") LIKE '//%')",
+		stampedStateLateral("tfstate_arn", stampedStateARNKeyExpr,
+			stampedStateARNGuard, "1 AS matched", "st_arn", allScopes, repoArg, scopeArg, useLiveStampMap) + "\n" +
+		stampedStateLateral("tfstate_mc", raw, stampedStateMultiCloudGuard(raw),
 			"1 AS matched", "st_mc", allScopes, repoArg, scopeArg, useLiveStampMap)
+}
+
+// stampedStateARNKeyExpr and stampedStateARNGuard select the owner key the
+// tfstate_arn leg matches and the owners allowed to match it. The lateral
+// probes and the #12565 set-based summary joins share them.
+const (
+	stampedStateARNKeyExpr = "btrim(owner.winning_row->>'arn')"
+	stampedStateARNGuard   = "btrim(COALESCE(owner.winning_row->>'arn', '')) <> ''"
+)
+
+// stampedStateMultiCloudGuard admits an owner to the tfstate_mc leg: no ARN
+// and an Azure or GCP style raw identity (raw is its SQL expression).
+func stampedStateMultiCloudGuard(raw string) string {
+	return "btrim(COALESCE(owner.winning_row->>'arn', '')) = '' AND ((" + raw + ") LIKE '/subscriptions/%' OR (" + raw + ") LIKE '//%')"
 }
 
 // buildStampedGroupOriginCTEs emits live_origin_stamps plus the three
@@ -206,29 +219,42 @@ func buildStampedCloudResourceOriginLateralJoins(allScopes bool, repoArg, scopeA
 // a materialized JSONB map avoids per-row correlated EXISTS(SubPlan) scope
 // probes while keeping each pick MATERIALIZED so owners hash-join in one pass.
 func buildStampedGroupOriginCTEs(allScopes bool, repoArg, scopeArg string) []string {
-	identityLeg := func(leg, name string) string {
-		return name + ` AS MATERIALIZED (
+	return []string{
+		buildStampedLiveOriginStampsCTE(allScopes, repoArg, scopeArg),
+		stampedIdentityLegCTE("identity_uid", "active_origin_by_uid", stampedLiveOriginPredicate("inp", allScopes, repoArg, false)),
+		stampedIdentityLegCTE("identity_raw", "active_origin_by_raw", stampedLiveOriginPredicate("inp", allScopes, repoArg, false)),
+		stampedStateKeysCTE("tfstate_scan", "active_origin_state", "state_key", stampedLiveOriginPredicate("inp", allScopes, repoArg, true)),
+	}
+}
+
+// stampedIdentityLegCTE reduces one identity leg newest-wins per match_key
+// over the rows livePredicate (a live_origin_stamps check on alias inp)
+// admits. With the predicate stampedIdentityLateral uses, it picks the same
+// row per key: the same filters, then the newest (observed_at, fact_id).
+func stampedIdentityLegCTE(leg, name, livePredicate string) string {
+	return name + ` AS MATERIALIZED (
   SELECT DISTINCT ON (inp.match_key) inp.match_key, NULLIF(btrim(inp.management_origin), '') AS management_origin
   FROM cloud_resource_origin_inputs AS inp
   WHERE inp.leg = '` + leg + `'
     AND inp.is_tombstone = FALSE
     AND inp.management_origin IS NOT NULL
-    AND ` + stampedLiveOriginPredicate("inp", allScopes, repoArg, false) + `
+    AND ` + livePredicate + `
   ORDER BY inp.match_key, inp.observed_at DESC, inp.fact_id DESC
 )`
-	}
-	return []string{
-		buildStampedLiveOriginStampsCTE(allScopes, repoArg, scopeArg),
-		identityLeg("identity_uid", "active_origin_by_uid"),
-		identityLeg("identity_raw", "active_origin_by_raw"),
-		`active_origin_state AS MATERIALIZED (
-  SELECT DISTINCT inp.match_key AS state_key
+}
+
+// stampedStateKeysCTE lists the distinct match keys of one tfstate leg over
+// the rows livePredicate (a live_origin_stamps check on alias inp) admits.
+// With the predicate stampedStateLateral uses, a key is present exactly when
+// that lateral would find a row for it.
+func stampedStateKeysCTE(leg, name, keyCol, livePredicate string) string {
+	return name + ` AS MATERIALIZED (
+  SELECT DISTINCT inp.match_key AS ` + keyCol + `
   FROM cloud_resource_origin_inputs AS inp
-  WHERE inp.leg = 'tfstate_scan'
+  WHERE inp.leg = '` + leg + `'
     AND inp.is_tombstone = FALSE
-    AND ` + stampedLiveOriginPredicate("inp", allScopes, repoArg, true) + `
-)`,
-	}
+    AND ` + livePredicate + `
+)`
 }
 
 // buildCloudResourceOriginListQuery builds the origin-filtered list page.

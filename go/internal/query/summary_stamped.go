@@ -176,36 +176,81 @@ func stampedGroupedFromTallyCTE(liveGrant string) string {
 )`
 }
 
+// stampedEstimatedLiveOriginPredicate is stampedLiveOriginPredicate wrapped
+// in COALESCE(..., FALSE) for the managed summary leg CTEs (#12565). The
+// planner has no statistics for the JSONB map lookups: it gives the `?`
+// probe a 0.01 default and the granted `->> = 'true'` check 0.005, so a
+// scoped tfstate leg of 1,650 live keys estimated 1 row and the tally
+// nested-looped over its CTE scan (5.4M join-filter rows, 2.2 s). Wrapped,
+// the planner uses its 0.5 boolean default. WHERE drops NULL and FALSE
+// alike, so the wrapper changes no row.
+func stampedEstimatedLiveOriginPredicate(allScopes bool, repoArg string, state bool) string {
+	return "COALESCE(" + stampedLiveOriginPredicate("inp", allScopes, repoArg, state) + ", FALSE)"
+}
+
 // buildStampedManagedSummaryCTEs tallies candidate-driven applied/declared
 // summaries through owner_tally (#12554). The inner OFFSET 0 fence computes
-// raw_identity once per candidate owner before the four stamped laterals, and
-// the outer keyed OFFSET 0 fence keeps the group keys plain columns so the
-// HashAggregate stays hashed and unspilled (#12553).
-func buildStampedManagedSummaryCTEs(groupExpr, effectiveOriginExpr, originArg string, ownerConditions []string, liveGrant string, allScopes bool, repoArg, scopeArg string) []string {
+// raw_identity once per candidate owner, and the outer keyed OFFSET 0 fence
+// keeps the group keys plain columns so the HashAggregate stays hashed and
+// unspilled (#12553).
+//
+// The origin legs resolve once each into materialized per-key CTEs that the
+// candidates hash-join (#12565). They return what the list path's
+// per-owner LIMIT 1 laterals return: the identity legs keep the newest live
+// row per key, and a tfstate key is present exactly when a live row matches
+// it. The laterals cost about 4.5 per candidate each. At the scale fixture
+// that came to about 128k of a 148k plan, over jit_above_cost, so every
+// request compiled JIT code. The origin predicate is COALESCE-wrapped as in
+// buildStampedGroupSummaryCTEs: bare, it gets the 0.005 default selectivity
+// and the tally sorts under a GroupAggregate. The origin expression ends in
+// 'unknown', never NULL, so the wrapper changes no row.
+//
+// withState joins the two tfstate legs. Only applied needs them: a tfstate
+// match only ever yields 'applied' in cloudResourceEffectiveOriginSQL, and
+// both of its 'declared' arms come before it, so the legs cannot change
+// whether an owner is declared.
+func buildStampedManagedSummaryCTEs(groupExpr, effectiveOriginExpr, originArg string, ownerConditions []string, liveGrant string, allScopes bool, repoArg string, withState bool) []string {
 	innerWhere := append([]string{migrations.CloudResourceOwnerSearchPartialWhereSQL("owner.")}, ownerConditions...)
-	laterals := buildStampedCloudResourceOriginLateralJoins(allScopes, repoArg, scopeArg, true, "owner.raw_identity")
-	return []string{
+	ctes := []string{
+		stampedIdentityLegCTE("identity_uid", "active_origin_by_uid", stampedEstimatedLiveOriginPredicate(allScopes, repoArg, false)),
+		stampedIdentityLegCTE("identity_raw", "active_origin_by_raw", stampedEstimatedLiveOriginPredicate(allScopes, repoArg, false)),
+	}
+	stateJoins := ""
+	if withState {
+		ctes = append(ctes,
+			stampedStateKeysCTE("tfstate_arn", "active_origin_state_arn", "match_key", stampedEstimatedLiveOriginPredicate(allScopes, repoArg, true)),
+			stampedStateKeysCTE("tfstate_mc", "active_origin_state_mc", "match_key", stampedEstimatedLiveOriginPredicate(allScopes, repoArg, true)))
+		stateJoins = `
+  LEFT JOIN active_origin_state_arn AS st_arn
+    ON st_arn.match_key = ` + stampedStateARNKeyExpr + `
+   AND ` + stampedStateARNGuard + `
+  LEFT JOIN active_origin_state_mc AS st_mc
+    ON st_mc.match_key = owner.raw_identity
+   AND ` + stampedStateMultiCloudGuard("owner.raw_identity")
+	}
+	return append(ctes,
 		`owner_tally AS MATERIALIZED (
   SELECT keyed.group_key, keyed.scope_id, keyed.generation_id, COUNT(*)::bigint AS owner_count
   FROM (
-  SELECT ` + groupExpr + ` AS group_key,
+  SELECT `+groupExpr+` AS group_key,
          owner.winning_row->>'scope_id' AS scope_id,
          owner.winning_row->>'generation_id' AS generation_id
   FROM (
-    SELECT owner.uid, owner.winning_row, ` + cloudResourceOwnerRawIdentityExpr + ` AS raw_identity
+    SELECT owner.uid, owner.winning_row, `+cloudResourceOwnerRawIdentityExpr+` AS raw_identity
     FROM candidate_owners AS cand
     JOIN graph_node_owner AS owner ON owner.uid = cand.uid
-    WHERE ` + strings.Join(innerWhere, "\n      AND ") + `
+    WHERE `+strings.Join(innerWhere, "\n      AND ")+`
     OFFSET 0
   ) AS owner
-  ` + laterals + `
-  WHERE (` + effectiveOriginExpr + `) = ` + originArg + `
+  LEFT JOIN active_origin_by_uid AS id_uid ON id_uid.match_key = owner.uid
+  LEFT JOIN active_origin_by_raw AS id_raw ON id_raw.match_key = owner.raw_identity`+stateJoins+`
+  WHERE COALESCE((`+effectiveOriginExpr+`) = `+originArg+`, FALSE)
   OFFSET 0
   ) AS keyed
   GROUP BY 1, 2, 3
 )`,
 		stampedGroupedFromTallyCTE(liveGrant),
-	}
+	)
 }
 
 // buildStampedOriginSummaryBranch emits the stamped tally summary query for
@@ -233,7 +278,12 @@ func buildStampedOriginSummaryBranch(
 	}
 	originArg := bind(filter.ManagementOrigin)
 	ctes = append(ctes, buildStampedManagedOriginCandidateCTEs(filter.ManagementOrigin, filter.AllScopes, originArg, repoArg, scopeArg)...)
-	effectiveOriginExpr := cloudResourceEffectiveOriginSQL("id_uid.management_origin", "id_raw.management_origin", "(st_arn.matched IS NOT NULL OR st_mc.matched IS NOT NULL)", "'unknown'")
-	ctes = append(ctes, buildStampedManagedSummaryCTEs(cloudResourceSummaryGroupExpr(filter.GroupBy, effectiveOriginExpr), effectiveOriginExpr, originArg, conditions, liveGrant, filter.AllScopes, repoArg, scopeArg)...)
+	withState := filter.ManagementOrigin == "applied"
+	stateMatch := "FALSE"
+	if withState {
+		stateMatch = "(st_arn.match_key IS NOT NULL OR st_mc.match_key IS NOT NULL)"
+	}
+	effectiveOriginExpr := cloudResourceEffectiveOriginSQL("id_uid.management_origin", "id_raw.management_origin", stateMatch, "'unknown'")
+	ctes = append(ctes, buildStampedManagedSummaryCTEs(cloudResourceSummaryGroupExpr(filter.GroupBy, effectiveOriginExpr), effectiveOriginExpr, originArg, conditions, liveGrant, filter.AllScopes, repoArg, withState)...)
 	return cloudResourceSummarySelect(ctes, bind(filter.Limit))
 }
