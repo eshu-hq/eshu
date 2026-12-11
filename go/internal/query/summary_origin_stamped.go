@@ -185,8 +185,7 @@ func stampedStateLateral(leg, matchKeyExpr, guard, selectCol, alias string, allS
 // materializer); tombstone, active generation, and grants stay
 // query-time.
 func buildStampedCloudResourceOriginLateralJoins(allScopes bool, repoArg, scopeArg string, useLiveStampMap bool, raw string) string {
-	return stampedIdentityLateral("identity_uid", "owner.uid", "id_uid", "TRUE", allScopes, repoArg, scopeArg, useLiveStampMap) + "\n" +
-		stampedIdentityLateral("identity_raw", raw, "id_raw", "TRUE", allScopes, repoArg, scopeArg, useLiveStampMap) + "\n" +
+	return buildStampedIdentityLateralJoins(allScopes, repoArg, scopeArg, useLiveStampMap, raw) + "\n" +
 		stampedStateLateral("tfstate_arn", stampedStateARNKeyExpr,
 			stampedStateARNGuard, "1 AS matched", "st_arn", allScopes, repoArg, scopeArg, useLiveStampMap) + "\n" +
 		stampedStateLateral("tfstate_mc", raw, stampedStateMultiCloudGuard(raw),
@@ -327,9 +326,11 @@ func buildCloudResourceOriginListQuery(
 	}
 	limitArg := bind(filter.Limit)
 
-	lateralJoins := buildCloudResourceOriginLateralJoins(filter.AllScopes, repoArg, scopeArg, originStamped, originStamped && managedOrigin)
+	var lateralJoins string
 	if originStamped && filter.ManagementOrigin == "observed" {
-		lateralJoins = buildStampedIdentityLateralJoins(filter.AllScopes, repoArg, scopeArg)
+		lateralJoins = buildStampedIdentityLateralJoins(filter.AllScopes, repoArg, scopeArg, false, cloudResourceOwnerRawIdentityExpr)
+	} else {
+		lateralJoins = buildCloudResourceOriginLateralJoins(filter.AllScopes, repoArg, scopeArg, originStamped, originStamped && managedOrigin)
 	}
 	if managedOrigin {
 		var ctes []string

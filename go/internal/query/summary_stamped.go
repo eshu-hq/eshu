@@ -319,11 +319,12 @@ func stampedStateAbsent(leg, matchKeyExpr, guard string, allScopes bool, repoArg
 )`
 }
 
-// buildStampedIdentityLateralJoins emits the two identity-leg probes alone,
-// for the observed list, which tests the tfstate legs with stampedStateAbsent.
-func buildStampedIdentityLateralJoins(allScopes bool, repoArg, scopeArg string) string {
-	return stampedIdentityLateral("identity_uid", "owner.uid", "id_uid", "TRUE", allScopes, repoArg, scopeArg, false) + "\n" +
-		stampedIdentityLateral("identity_raw", cloudResourceOwnerRawIdentityExpr, "id_raw", "TRUE", allScopes, repoArg, scopeArg, false)
+// buildStampedIdentityLateralJoins emits the two identity-leg probes. The
+// full stamped lateral set builds on it, and the observed list uses it
+// alone because it tests the tfstate legs with stampedStateAbsent.
+func buildStampedIdentityLateralJoins(allScopes bool, repoArg, scopeArg string, useLiveStampMap bool, raw string) string {
+	return stampedIdentityLateral("identity_uid", "owner.uid", "id_uid", "TRUE", allScopes, repoArg, scopeArg, useLiveStampMap) + "\n" +
+		stampedIdentityLateral("identity_raw", raw, "id_raw", "TRUE", allScopes, repoArg, scopeArg, useLiveStampMap)
 }
 
 // observedListOriginConditions returns the management_origin=observed list
