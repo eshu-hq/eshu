@@ -177,8 +177,8 @@ run_fake "a non-integer memory interval fails closed" 2 "ESHU_DEADCODE_MEMORY_IN
   ESHU_DEADCODE_MEMORY_INTERVAL=abc
 run_fake "a zero memory interval fails closed" 2 "ESHU_DEADCODE_MEMORY_INTERVAL must be a positive integer" \
   ESHU_DEADCODE_MEMORY_INTERVAL=0
-run_fake "an all-zero memory interval fails closed" 2 "ESHU_DEADCODE_MEMORY_INTERVAL must be a positive integer" \
-  ESHU_DEADCODE_MEMORY_INTERVAL=000
+run_fake "an all-zero memory interval fails closed and names the value given" 2 \
+  "ESHU_DEADCODE_MEMORY_INTERVAL must be a positive integer .*: 000\$" ESHU_DEADCODE_MEMORY_INTERVAL=000
 run_fake "an overflowing memory interval fails closed" 2 "ESHU_DEADCODE_MEMORY_INTERVAL must be a positive integer" \
   ESHU_DEADCODE_MEMORY_INTERVAL=99999999999999999999
 run_fake "an overflowing RSS warning threshold fails closed" 2 "ESHU_DEADCODE_RSS_WARN_KIB must be an integer" \

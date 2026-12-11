@@ -151,11 +151,11 @@ case "${mem_interval}" in
     exit 2
     ;;
 esac
-mem_interval=$((10#${mem_interval}))
-if [ "${mem_interval}" -eq 0 ]; then
-  printf 'verify-go-deadcode: ESHU_DEADCODE_MEMORY_INTERVAL must be a positive integer of at most 9 digits (seconds): 0\n' >&2
+if [ "$((10#${mem_interval}))" -eq 0 ]; then
+  printf 'verify-go-deadcode: ESHU_DEADCODE_MEMORY_INTERVAL must be a positive integer of at most 9 digits (seconds): %s\n' "${mem_interval}" >&2
   exit 2
 fi
+mem_interval=$((10#${mem_interval}))
 mem_min_file="${tmp_root}/min-mem-available.txt"
 time_file="${tmp_root}/gnu-time.txt"
 
