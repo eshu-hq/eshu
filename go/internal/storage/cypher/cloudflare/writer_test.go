@@ -28,14 +28,17 @@ func TestCloudflareRelationshipTypesClosedVocabulary(t *testing.T) {
 	t.Parallel()
 
 	relTypes := CloudflareRelationshipTypes()
-	if len(relTypes) != 2 {
-		t.Fatalf("len(CloudflareRelationshipTypes()) = %d, want 2: %v", len(relTypes), relTypes)
+	if len(relTypes) != 3 {
+		t.Fatalf("len(CloudflareRelationshipTypes()) = %d, want 3: %v", len(relTypes), relTypes)
 	}
 	if _, ok := relTypes["FRONTED_BY"]; !ok {
 		t.Fatal("missing FRONTED_BY")
 	}
 	if _, ok := relTypes["ROUTES_TO"]; !ok {
 		t.Fatal("missing ROUTES_TO")
+	}
+	if _, ok := relTypes["IN_ZONE"]; !ok {
+		t.Fatal("missing IN_ZONE")
 	}
 }
 
@@ -140,6 +143,20 @@ func TestWriteCloudflareNodePropertiesAndRetracts(t *testing.T) {
 			"origin_bypass_reason": "restricted_to_cloudflare_cidrs",
 			"matched_origin_uid":   "aws:123:us-east-1:aws_elbv2_load_balancer:alb-1",
 		},
+		{
+			"uid":                  "cloudflare:cf1:global:cloudflare_waf_ruleset:rs1",
+			"provider":             "cloudflare",
+			"zone_id":              "zone-1",
+			"zone_name":            "example.com",
+			"zone_uid":             "cloudflare:cf1:global:cloudflare_zone:zone-1",
+			"phase":                "http_request_firewall_managed",
+			"kind":                 "zone",
+			"rule_count":           int64(2),
+			"enabled_rule_count":   int64(1),
+			"managed_ruleset_refs": []string{"managed-owasp-core"},
+			"action_counts_json":   `{"block":1}`,
+			"rule_summaries_json":  `[{"rule_id":"rule-1","action":"block","enabled":true}]`,
+		},
 	}, "cf:cf1:global:cloudflare", "gen-1", EvidenceSource)
 	if err != nil {
 		t.Fatalf("WriteCloudflareNodeProperties() error = %v", err)
@@ -157,6 +174,34 @@ func TestWriteCloudflareNodePropertiesAndRetracts(t *testing.T) {
 	if strings.Contains(propCypher, "cloudflare_scope_id") {
 		t.Fatalf("node property write must not mutate r.cloudflare_scope_id scalar:\n%s", propCypher)
 	}
+	// #12491: WAF detail properties ride the same MATCH-SET so every row in a
+	// batch carries every key (heterogeneous-batch safety).
+	for _, want := range []string{
+		"r.zone_id = row.zone_id", "r.zone_name = row.zone_name", "r.zone_uid = row.zone_uid",
+		"r.phase = row.phase", "r.kind = row.kind", "r.rule_count = row.rule_count",
+		"r.enabled_rule_count = row.enabled_rule_count",
+		"r.managed_ruleset_refs = row.managed_ruleset_refs",
+		"r.action_counts_json = row.action_counts_json",
+		"r.rule_summaries_json = row.rule_summaries_json",
+	} {
+		if !strings.Contains(propCypher, want) {
+			t.Fatalf("node property write missing %q:\n%s", want, propCypher)
+		}
+	}
+	propRows := exec.statements[0].Parameters["rows"].([]map[string]any)
+	if len(propRows) != 2 {
+		t.Fatalf("prop rows = %d, want 2", len(propRows))
+	}
+	for _, pr := range propRows {
+		for _, key := range []string{"zone_id", "zone_name", "phase", "kind", "rule_count", "rule_summaries_json"} {
+			if _, present := pr[key]; !present {
+				t.Fatalf("prop row for %v missing key %q (heterogeneous batch hazard)", pr["uid"], key)
+			}
+		}
+	}
+	if propRows[1]["zone_name"] != "example.com" || propRows[1]["rule_count"] != int64(2) {
+		t.Fatalf("WAF prop row = %#v, want zone_name example.com rule_count 2", propRows[1])
+	}
 
 	if err := w.RetractCloudflareEdges(context.Background(), []string{"cf:cf1:global:cloudflare"}, "gen-1", EvidenceSource); err != nil {
 		t.Fatalf("RetractCloudflareEdges() error = %v", err)
@@ -171,8 +216,8 @@ func TestWriteCloudflareNodePropertiesAndRetracts(t *testing.T) {
 		if strings.Contains(stmt.Cypher, "cloudflare_scope_id") {
 			t.Fatalf("retract must not gate on node scalar cf.cloudflare_scope_id (breaks shared-UID multi-scope isolation):\n%s", stmt.Cypher)
 		}
-		if !strings.Contains(stmt.Cypher, "MATCH (:CloudResource)-[rel:FRONTED_BY|ROUTES_TO]->(:CloudResource)") {
-			t.Fatalf("retract must match directed FRONTED_BY|ROUTES_TO edges between CloudResource nodes:\n%s", stmt.Cypher)
+		if !strings.Contains(stmt.Cypher, "MATCH (:CloudResource)-[rel:FRONTED_BY|ROUTES_TO|IN_ZONE]->(:CloudResource)") {
+			t.Fatalf("retract must match directed FRONTED_BY|ROUTES_TO|IN_ZONE edges between CloudResource nodes:\n%s", stmt.Cypher)
 		}
 		if !strings.Contains(stmt.Cypher, "rel.scope_id") {
 			t.Fatalf("retract missing edge rel.scope_id guard:\n%s", stmt.Cypher)

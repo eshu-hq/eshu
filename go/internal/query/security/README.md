@@ -23,6 +23,13 @@ onto `APIRouter` and exposed through `coreserve.NewCoreServeMux`.
   - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
 - **Cloudflare Edge & Origin-Bypass Posture**: `GET /api/v0/security/edge/cloudflare` (`security.edge.cloudflare`)
   - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
+  - WAF ruleset entries carry `zone_id`/`zone_name`/`zone_uid`, `phase`, `kind`,
+    `rule_count`/`enabled_rule_count`, `action_counts`, `managed_ruleset_refs`,
+    and `rule_summaries[]`, decoded fail-closed from the JSON properties the
+    reducer stamped on the scope-admitted `CloudResource` node from the active
+    `cloudflare_waf_ruleset` fact (`source_fact_id`). Detail is only ever read
+    from nodes that pass the caller's `r.scope_id IN $allowed_scope_ids`
+    predicate, so rule summaries never leak across scope grants.
 - **Backend Dependency**: Graph (`querycontract.GraphQuery`) for toxic combinations, findings, and findings summary; optional abstract read-only supply-chain, catalog, content, and status ports for CVE correlation, composite posture, and top remediation ranking (zero raw `sql.DB` or `ReadStore` fields on `Handler`).
 
 ## CVE Correlation Container and SBOM Legs

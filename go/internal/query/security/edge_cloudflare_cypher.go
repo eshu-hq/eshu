@@ -56,7 +56,23 @@ type CloudflareDNSRecordPosture struct {
 	DownstreamToxicHostCount int    `json:"downstream_toxic_host_count"`
 }
 
+// CloudflareWAFRuleSummary describes one rule inside a Cloudflare WAF
+// ruleset. Raw rule expressions are never served; only the opaque
+// expression fingerprint the collector retained.
+type CloudflareWAFRuleSummary struct {
+	RuleID                string `json:"rule_id"`
+	Ref                   string `json:"ref,omitempty"`
+	Action                string `json:"action"`
+	Enabled               bool   `json:"enabled"`
+	Description           string `json:"description,omitempty"`
+	Category              string `json:"category,omitempty"`
+	ExpressionFingerprint string `json:"expression_fingerprint,omitempty"`
+}
+
 // CloudflareResourceRef describes a Cloudflare zone, WAF ruleset, or Access app.
+// WAF ruleset entries additionally carry zone/phase/rule detail (#12491)
+// hydrated from the scope-admitted CloudResource node, which the reducer
+// stamped from the active cloudflare_waf_ruleset fact behind SourceFactID.
 type CloudflareResourceRef struct {
 	UID          string `json:"uid"`
 	ResourceID   string `json:"resource_id,omitempty"`
@@ -64,6 +80,26 @@ type CloudflareResourceRef struct {
 	Name         string `json:"name,omitempty"`
 	AccountID    string `json:"account_id,omitempty"`
 	State        string `json:"state,omitempty"`
+	// SourceFactID is the active fact that materialized this node.
+	SourceFactID string `json:"source_fact_id,omitempty"`
+	// ZoneID, ZoneName, and ZoneUID identify the parent zone of a
+	// zone-scoped WAF ruleset.
+	ZoneID   string `json:"zone_id,omitempty"`
+	ZoneName string `json:"zone_name,omitempty"`
+	ZoneUID  string `json:"zone_uid,omitempty"`
+	// Phase and Kind are the Cloudflare ruleset execution phase and kind.
+	Phase string `json:"phase,omitempty"`
+	Kind  string `json:"kind,omitempty"`
+	// RuleCount and EnabledRuleCount are nil when the collector fact did
+	// not report them, distinct from an observed zero.
+	RuleCount        *int `json:"rule_count,omitempty"`
+	EnabledRuleCount *int `json:"enabled_rule_count,omitempty"`
+	// ActionCounts summarizes rules by action (for example "block": 3).
+	ActionCounts map[string]int `json:"action_counts,omitempty"`
+	// ManagedRulesetRefs lists managed rulesets executed by this ruleset.
+	ManagedRulesetRefs []string `json:"managed_ruleset_refs,omitempty"`
+	// RuleSummaries lists bounded per-rule metadata for this ruleset.
+	RuleSummaries []CloudflareWAFRuleSummary `json:"rule_summaries,omitempty"`
 }
 
 // CloudflareEdgeSummary aggregates counts across Cloudflare DNS records, zones,
@@ -260,7 +296,18 @@ func buildCloudflareEdgeInventoryTypeQuery(
 		"       coalesce(r.resource_type, '') AS resource_type,\n" +
 		"       coalesce(r.name, '') AS name,\n" +
 		"       coalesce(r.account_id, '') AS account_id,\n" +
-		"       coalesce(r.state, '') AS state\n" +
+		"       coalesce(r.state, '') AS state,\n" +
+		"       coalesce(r.source_fact_id, '') AS source_fact_id,\n" +
+		"       coalesce(r.zone_id, '') AS zone_id,\n" +
+		"       coalesce(r.zone_name, '') AS zone_name,\n" +
+		"       coalesce(r.zone_uid, '') AS zone_uid,\n" +
+		"       coalesce(r.phase, '') AS phase,\n" +
+		"       coalesce(r.kind, '') AS kind,\n" +
+		"       r.rule_count AS rule_count,\n" +
+		"       r.enabled_rule_count AS enabled_rule_count,\n" +
+		"       coalesce(r.action_counts_json, '') AS action_counts_json,\n" +
+		"       r.managed_ruleset_refs AS managed_ruleset_refs,\n" +
+		"       coalesce(r.rule_summaries_json, '') AS rule_summaries_json\n" +
 		"ORDER BY r.name ASC, r.uid ASC\n" +
 		"LIMIT $inv_limit"
 	return cypher, params

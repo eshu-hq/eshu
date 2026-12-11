@@ -60,6 +60,14 @@ proxied DNS targets against active-generation AWS/GCP origin candidates into
   `admin_reopen`, `maintenance_reopen`, and `recovery_redrive`) retract
   same-generation `FRONTED_BY`/`ROUTES_TO` edges before re-writing so externally
   removed or moved AWS/GCP origins leave no stale same-generation edges.
+- WAF ruleset rows project `zone_id`, `zone_name`, `zone_uid`, `phase`, `kind`,
+  `rule_count`, `enabled_rule_count`, `managed_ruleset_refs`, and JSON-encoded
+  `action_counts_json` / `rule_summaries_json` (bounded per-rule metadata from
+  the collector fact; raw rule expressions are never stored) onto the
+  `cloudflare_waf_ruleset` `:CloudResource` node, with absent values clearing
+  stale properties on superseding generations. A zone-scoped ruleset also
+  emits an `IN_ZONE` edge to its parent `cloudflare_zone` node, derived from
+  the same `(account_id, zone_id)` identity as the zone node itself.
 
 ## Verification
 

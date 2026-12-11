@@ -15,6 +15,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
@@ -312,10 +313,37 @@ func buildCloudflareGraphRows(
 		uid, _ := node["uid"].(string)
 		rec, isDNS := dnsByUID[uid]
 		if !isDNS {
-			propRows = append(propRows, map[string]any{
+			propRow := map[string]any{
 				"uid":      uid,
 				"provider": "cloudflare",
-			})
+			}
+			if resourceType, _ := node["resource_type"].(string); resourceType == cloud.CloudflareWAFRulesetFactKind {
+				// #12491: stamp WAF zone/phase/rule detail onto the node and
+				// link zone-scoped rulesets IN_ZONE to their parent zone.
+				for _, key := range []string{
+					"zone_id", "zone_name", "zone_uid", "phase", "kind",
+					"rule_count", "enabled_rule_count", "managed_ruleset_refs",
+					"action_counts_json", "rule_summaries_json",
+				} {
+					propRow[key] = node[key]
+				}
+				if zoneUID, _ := node["zone_uid"].(string); zoneUID != "" {
+					accountID, _ := node["account_id"].(string)
+					edgeRows = append(edgeRows, map[string]any{
+						"source_uid":           uid,
+						"target_uid":           zoneUID,
+						"relationship_type":    string(edgetype.InZone),
+						"provider":             "cloudflare",
+						"account_id":           accountID,
+						"resolution_mode":      "zone_id",
+						"origin_bypass_state":  "",
+						"origin_bypass_risk":   false,
+						"origin_bypass_reason": "",
+					})
+					tally.edgesAttempted++
+				}
+			}
+			propRows = append(propRows, propRow)
 			continue
 		}
 

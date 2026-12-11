@@ -4,6 +4,7 @@
 
 import type {
   CloudflareEdgeRecord,
+  CloudflareWafRuleSummary,
   CollectorFleetRow,
   CorrelationBridgeMetric,
   CveCorrelationDetail,
@@ -1123,6 +1124,49 @@ export function normalizeSecurityGroups(raw: unknown): readonly SecurityGroupRow
   });
 }
 
+function normalizeWafRuleSummaries(raw: unknown): readonly CloudflareWafRuleSummary[] | undefined {
+  // The edge/cloudflare API serves rule_summaries as an array; the cloud
+  // inventory fallback can carry the reducer-stamped rule_summaries_json
+  // string in properties. Accept both, fail closed to undefined.
+  let items: readonly unknown[] = asArray(raw);
+  if (items.length === 0 && typeof raw === "string" && raw.trim().startsWith("[")) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      items = asArray(parsed);
+    } catch {
+      return undefined;
+    }
+  }
+  if (items.length === 0) return undefined;
+  return items.map((item) => {
+    const s = asRecord(item);
+    return {
+      rule_id: asString(s.rule_id || s.id),
+      ref: asString(s.ref) || undefined,
+      action: asString(s.action),
+      enabled: s.enabled === true,
+      description: asString(s.description) || undefined,
+      category: asString(s.category) || undefined,
+      expression_fingerprint: asString(s.expression_fingerprint) || undefined,
+    };
+  });
+}
+
+function normalizeWafActionCounts(raw: unknown): Readonly<Record<string, number>> | undefined {
+  let source: JsonMap = asRecord(raw);
+  if (Object.keys(source).length === 0 && typeof raw === "string" && raw.trim().startsWith("{")) {
+    try {
+      source = asRecord(JSON.parse(raw) as unknown);
+    } catch {
+      return undefined;
+    }
+  }
+  const entries = Object.entries(source).filter(
+    (entry): entry is [string, number] => typeof entry[1] === "number" && Number.isFinite(entry[1]),
+  );
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+}
+
 export function normalizeCloudflareRecords(raw: unknown): readonly CloudflareEdgeRecord[] {
   const m = asRecord(raw);
   return asArray(m.records ?? m.resources ?? raw).map((item) => {
@@ -1145,7 +1189,31 @@ export function normalizeCloudflareRecords(raw: unknown): readonly CloudflareEdg
       uid: asString(r.uid || r.id),
       resource_type: asString(r.resource_type || r.type || "cloudflare_dns_record"),
       name: asString(r.name || r.hostname || r.resource_id || r.uid),
+      zone_id: asString(r.zone_id || props.zone_id) || undefined,
       zone_name: asString(r.zone_name || props.zone_name) || undefined,
+      phase: asString(r.phase || props.phase) || undefined,
+      kind: asString(r.kind || props.kind) || undefined,
+      rule_count:
+        typeof (r.rule_count ?? props.rule_count) === "number"
+          ? asNumber(r.rule_count ?? props.rule_count)
+          : undefined,
+      enabled_rule_count:
+        typeof (r.enabled_rule_count ?? props.enabled_rule_count) === "number"
+          ? asNumber(r.enabled_rule_count ?? props.enabled_rule_count)
+          : undefined,
+      action_counts: normalizeWafActionCounts(
+        r.action_counts ?? r.action_counts_json ?? props.action_counts ?? props.action_counts_json,
+      ),
+      managed_ruleset_refs: (() => {
+        const refs = asStringList(r.managed_ruleset_refs ?? props.managed_ruleset_refs);
+        return refs.length > 0 ? refs : undefined;
+      })(),
+      rule_summaries: normalizeWafRuleSummaries(
+        r.rule_summaries ??
+          r.rule_summaries_json ??
+          props.rule_summaries ??
+          props.rule_summaries_json,
+      ),
       proxied: inferredProxied,
       origin_bypass_state: state,
       origin_bypass_reason:

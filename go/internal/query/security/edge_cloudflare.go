@@ -273,14 +273,7 @@ func (h *Handler) fetchCloudflareInventoryBucket(
 	}
 	out := make([]CloudflareResourceRef, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, CloudflareResourceRef{
-			UID:          stringValue(row["uid"]),
-			ResourceID:   stringValue(row["resource_id"]),
-			ResourceType: stringValue(row["resource_type"]),
-			Name:         stringValue(row["name"]),
-			AccountID:    stringValue(row["account_id"]),
-			State:        stringValue(row["state"]),
-		})
+		out = append(out, decodeCloudflareResourceRefRow(row))
 	}
 	return out, truncated, nil
 }
