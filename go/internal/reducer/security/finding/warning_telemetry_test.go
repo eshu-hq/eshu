@@ -103,6 +103,51 @@ func TestRetractedSourceServicesLogCoverageReason(t *testing.T) {
 			t.Fatalf("warning-only generation %s coverage_reason = %v, want %q", service, reason, want)
 		}
 	}
+
+	// When several kinds of evidence name one service, the strongest gives the
+	// reason: facts, then a control-plane resource, then a warning. Only a
+	// warning record carries warning detail.
+	for _, tt := range []struct {
+		name      string
+		envelopes []facts.Envelope
+		want      string
+	}{
+		{
+			name: "facts outrank a warning",
+			envelopes: []facts.Envelope{
+				warningFindingEnvelope("gd-2", "guardduty"),
+				warningEnvelope("w-gd-facts", "guardduty", "loader_failed", "throttled"),
+			},
+			want: "facts",
+		},
+		{
+			name: "facts outrank a control-plane resource",
+			envelopes: []facts.Envelope{
+				warningFindingEnvelope("gd-3", "guardduty"),
+				warningResourceEnvelope("det-1", "aws_guardduty_detector"),
+			},
+			want: "facts",
+		},
+		{
+			name: "a control-plane resource outranks a warning",
+			envelopes: []facts.Envelope{
+				warningResourceEnvelope("det-2", "aws_guardduty_detector"),
+				warningEnvelope("w-gd-detector", "guardduty", "loader_failed", "throttled"),
+			},
+			want: "control_plane",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			reduceWarningGeneration(t, tt.envelopes, []string{"guardduty"})
+			record := records()["guardduty"]
+			if record["coverage_reason"] != tt.want {
+				t.Fatalf("coverage_reason = %v, want %q (record %v)", record["coverage_reason"], tt.want, record)
+			}
+			if _, ok := record["warning_kind"]; ok {
+				t.Fatalf("record = %v, want no warning detail", record)
+			}
+		})
+	}
 }
 
 // TestWarningObservedServicesOnSpan proves the reducer span names the services
