@@ -81,4 +81,21 @@
 // :CloudResource rows; cross-scope ECR :ContainerImage exposure derivation
 // lives in internal/security/exposure (#12458). This package never imports
 // internal/reducer.
+//
+// [GraphPostureExposureProjector] (a [PostureExposureProjector]) projects the
+// canonical :CloudResource exposure_tier and open_internet_ports into the
+// Postgres cloud_vulnerability_posture_current read model (#12549) through
+// [PostureExposureStore] (cloudposture.PostureStore.ReconcileExposure). It
+// reads the graph inside the store's per-(account_id, region) advisory lock, so
+// concurrent projections land in read order and a stale read never overwrites a
+// fresher one. A posture row resolves only when exactly one in-region
+// :CloudResource matches its resource_id or ARN and carries an in-enum tier;
+// unmatched, ambiguous, or out-of-enum resources project as unclassified (""),
+// never PRIVATE, and a retracted graph tier clears the row back to "". The EC2
+// direct handler runs it after its graph commit
+// (EC2InternetExposureMaterializationHandler.PostureExposureProjector), and
+// [CommitIndirectExposure] runs it after the Phase 2 commit when the writer is
+// decorated with [WithPostureExposureProjection]. The security finding reducer
+// runs the same projector after its posture write, which covers the other
+// arrival order.
 package internetexposure

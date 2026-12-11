@@ -104,6 +104,19 @@ Cypher node writers live under `internal/storage/cypher`.
   targets truncate), EC2 posture gating, and graph-commit helpers for EC2 direct
   exposure, S3 exposure, and Phase 2 indirect public exposure
   (`DomainAWSRelationshipMaterialization`)
+- `PostureExposureProjector`, `GraphPostureExposureProjector`,
+  `PostureExposureStore`, `GraphQueryRunner`, `WithPostureExposureProjection`
+  — projection of canonical `:CloudResource` `exposure_tier` /
+  `open_internet_ports` into Postgres `cloud_vulnerability_posture_current`
+  (#12549). `cmd/reducer` builds the projector over the graph reader and
+  `cloudposture.PostureStore`; `DefaultHandlers.CloudPostureExposureProjector`
+  threads it to the EC2 direct handler, the Phase 2 indirect writer (decorated
+  by `WithPostureExposureProjection`), and the security finding reducer. The
+  graph read runs inside `PostureStore.ReconcileExposure`'s per-(account,
+  region) advisory lock, so projections land in read order. A resource
+  resolves only on exactly one in-region match by `resource_id` or ARN with an
+  in-enum tier; anything else projects as unclassified (`""`), never
+  `PRIVATE`, and a retracted graph tier clears the Postgres row.
 - `EC2InternetExposureNodesNotReadyFailureClass`,
   `S3InternetExposureNodesNotReadyFailureClass` —
   `internal/storage/postgres`'s readiness claim gate — storage contract
@@ -116,7 +129,9 @@ See `doc.go` for the godoc-rendered contract.
 `reducer/contract`, `reducer/cloudjoin`, `reducer/factdecode`,
 `reducer/factload`, `reducer/gpphase`, `reducer/payloadcore`,
 `reducer/schemadecode`, `internal/facts`, `internal/telemetry`,
-`internal/truth`, `pkg/log`, `sdk/go/factschema`, `sdk/go/factschema/aws/v1`.
+`internal/truth`, `internal/storage/postgres/cloudposture` (types for the
+#12549 posture exposure projection), `pkg/log`, `sdk/go/factschema`,
+`sdk/go/factschema/aws/v1`.
 Never `internal/reducer`, never a sibling family package.
 
 ## Telemetry
@@ -148,3 +163,12 @@ on truncated cross-scope reads or missing cross-scope loaders when relevant
 resources exist, and span attributes `indirect_exposure.global_targets_truncated`
 and `indirect_exposure.cloudflare_waf_truncated`. Malformed facts are
 quarantined via `eshu_dp_reducer_input_invalid_facts_total`.
+
+The #12549 posture exposure projection adds no instruments. Each EC2 direct
+or Phase 2 commit that runs it logs `cloud posture exposure projected` with
+`trigger` (`ec2_direct_exposure` or `indirect_exposure`), `account_id`,
+`region`, `candidates`, `classified`, and `updated` (the enclosing handler's
+completion log carries the stage durations), and
+sets `posture_exposure.candidates`, `posture_exposure.classified`, and
+`posture_exposure.updated` on the active span. A projection failure fails the
+work item with a wrapped error so the queue retries it.

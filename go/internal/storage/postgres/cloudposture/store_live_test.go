@@ -143,8 +143,10 @@ func TestCloudPostureStoresLiveRoundTripReplayAndFencing(t *testing.T) {
 		t.Fatalf("posture equal-token earlier-observed active write res=%+v err=%v, want Upserted=0 StaleSkipped=1", earlierObs, err)
 	}
 	postures, err = postureStore.List(ctx, cloudposture.PostureFilter{AccountID: "111111111111", Limit: 10})
+	// Exposure columns are seeded on insert only (gen-1: [443, 8080]); the gen-2
+	// conflict update never rewrites them because ReconcileExposure owns them.
 	if err != nil || len(postures) != 2 || postures[0].CriticalCount != 1 || postures[0].ScanStatus != "ACTIVE" ||
-		len(postures[0].OpenInternetPorts) != 1 || postures[0].OpenInternetPorts[0] != 443 {
+		!slices.Equal(postures[0].OpenInternetPorts, []int32{443, 8080}) {
 		t.Fatalf("posture row mutated after stale active writes: %+v err=%v", postures, err)
 	}
 	// (c) Empty Complete: true write prunes all older rows cleanly via UNNEST('{}'::text[], ...).
@@ -1122,7 +1124,16 @@ func explainCloudPostureJSON(ctx context.Context, t *testing.T, q interface {
 
 func explainCloudPostureGenericJSON(ctx context.Context, t *testing.T, database *sql.DB, stmtName, label, query string, args []any) map[string]any {
 	t.Helper()
-	tx, err := database.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	return explainCloudPostureGenericPlan(ctx, t, database, true, stmtName, label, query, args)
+}
+
+// explainCloudPostureGenericPlan runs EXPLAIN ANALYZE on a force_generic_plan
+// prepared statement inside a transaction that is always rolled back.
+// readOnly=false is for a mutating statement such as an UPDATE, whose effects
+// the rollback discards.
+func explainCloudPostureGenericPlan(ctx context.Context, t *testing.T, database *sql.DB, readOnly bool, stmtName, label, query string, args []any) map[string]any {
+	t.Helper()
+	tx, err := database.BeginTx(ctx, &sql.TxOptions{ReadOnly: readOnly})
 	if err != nil {
 		t.Fatalf("%s begin tx: %v", label, err)
 	}

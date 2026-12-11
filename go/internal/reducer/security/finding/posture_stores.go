@@ -281,6 +281,11 @@ func (h Handler) persistPostgresStores(
 			return fmt.Errorf("persist cloud vulnerability postures: %w", err)
 		}
 		logCloudPostureWriteResult(ctx, "posture", intent.ScopeID, intent.GenerationID, res)
+		if !res.Superseded {
+			if err := h.projectPostureExposure(ctx, intent.ScopeID, intent.GenerationID, pgPostureRows); err != nil {
+				return err
+			}
+		}
 	}
 	if h.SnapshotStore != nil && len(allSnapshots) > 0 {
 		inserted, err := h.SnapshotStore.InsertSnapshots(ctx, allSnapshots)
