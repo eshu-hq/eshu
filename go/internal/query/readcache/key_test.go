@@ -146,9 +146,14 @@ func TestBuildCacheKeyAuthAndQueryIsolation(t *testing.T) {
 		AllowedPermissionFeatures:    []string{"status", "security"},
 		AllowedPermissionDataClasses: []string{"metadata", "findings"},
 	}
-	sameKey := BuildCacheKey(reqWith("/api/v0/security/findings?a=3&b=2&a=1", "", &reorderedAuth), pattern)
+	sameKey := BuildCacheKey(reqWith("/api/v0/security/findings?a=1&b=2&a=3", "", &reorderedAuth), pattern)
 	if baseKey != sameKey {
 		t.Fatal("canonicalized equivalent requests produced different cache keys")
+	}
+	// Per-key value order is semantically significant (r.URL.Query().Get returns first value).
+	reorderedValsKey := BuildCacheKey(reqWith("/api/v0/security/findings?a=3&b=2&a=1", "", &baseAuth), pattern)
+	if baseKey == reorderedValsKey {
+		t.Fatal("reordered multi-value query params collided; first value matters for Query().Get")
 	}
 
 	// Every single isolation dimension must produce a distinct cache key.

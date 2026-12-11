@@ -288,3 +288,37 @@ func TestWriteGraphReadErrorMarksSnapshotExportRefusalOnSpan(t *testing.T) {
 		}
 	})
 }
+
+func TestReplayCapturedResponse(t *testing.T) {
+	t.Parallel()
+
+	t.Run("replays captured status headers and body", func(t *testing.T) {
+		t.Parallel()
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/status/hosted-readiness", nil)
+		rec := httptest.NewRecorder()
+		hdr := http.Header{"Content-Type": []string{"text/plain; charset=utf-8"}}
+		ReplayCapturedResponse(rec, req, &CapturedResponse{
+			Status: http.StatusNotFound,
+			Header: hdr,
+			Body:   []byte("missing"),
+		})
+		if rec.Code != http.StatusNotFound || rec.Body.String() != "missing" || rec.Header().Get("Content-Type") != "text/plain; charset=utf-8" {
+			t.Fatalf("got code=%d ct=%q body=%q", rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
+		}
+	})
+
+	t.Run("zero status falls back to WriteServerFailure 500", func(t *testing.T) {
+		t.Parallel()
+		recorder, ctx, span := startServerFailureSpan(t)
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings", nil).WithContext(ctx)
+		rec := httptest.NewRecorder()
+		ReplayCapturedResponse(rec, req, &CapturedResponse{})
+		span.End()
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want 500", rec.Code)
+		}
+		if len(recorder.Ended()) != 1 || recorder.Ended()[0].Status().Code != codes.Error {
+			t.Fatalf("expected error span on missing status replay")
+		}
+	})
+}

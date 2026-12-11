@@ -6,7 +6,9 @@ package readcache
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"log/slog"
 	"mime"
 	"net/http"
 	"strings"
@@ -14,10 +16,9 @@ import (
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -86,16 +87,15 @@ func (c *Cache) serveEligible(
 		if entry, ok := c.store.get(spanCtx, key); ok {
 			now := c.now()
 			age := secondsClamped(now.Sub(entry.storedAt))
-			remaining := secondsClamped(entry.expiresAt.Sub(now))
 
 			if ifNoneMatchMatches(r.Header.Values("If-None-Match"), entry.etag) {
 				recordOutcome(telemetry.QueryReadCacheOutcomeNotModified)
-				writeNotModified(w, entry.headers, entry.etag, remaining, age, true)
+				writeNotModified(w, entry.headers, entry.etag, age, true)
 				return
 			}
 
 			recordOutcome(telemetry.QueryReadCacheOutcomeHit)
-			writeCachedOK(w, entry.headers, entry.body, entry.etag, remaining, age, true)
+			writeCachedOK(w, entry.headers, entry.body, entry.etag, age, true)
 			return
 		}
 	}
@@ -106,7 +106,7 @@ func (c *Cache) serveEligible(
 
 	res, role, canceled := c.flights.do(
 		spanCtx,
-		key,
+		flightKey{key: key, epoch: startEpoch},
 		bypassJoin,
 		c.cfg.BackendFetchTimeout,
 		func(fetchCtx context.Context) *flightResult {
@@ -116,14 +116,32 @@ func (c *Cache) serveEligible(
 
 	if canceled {
 		recordOutcome(telemetry.QueryReadCacheOutcomeCanceled)
-		w.WriteHeader(querycontract.StatusClientClosedRequest)
+		err := r.Context().Err()
+		if err == nil {
+			err = context.Canceled
+		}
+		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, "request canceled")
 		return
 	}
 
 	if res == nil || res.panicked {
+		if res != nil && res.panicVal == http.ErrAbortHandler {
+			panic(http.ErrAbortHandler)
+		}
 		recordOutcome(telemetry.QueryReadCacheOutcomeError)
-		span.SetStatus(codes.Error, "downstream handler panic recovered in read cache")
-		querycontract.WriteError(w, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError))
+		var panicErr error
+		if res != nil {
+			slog.Error("readcache recovered downstream handler panic",
+				"family", string(family),
+				"pattern", pattern,
+				"panic", res.panicVal,
+				"stack", string(res.panicStk),
+			)
+			panicErr = fmt.Errorf("downstream handler panic: %v", res.panicVal)
+		} else {
+			panicErr = errors.New("readcache flight returned nil result")
+		}
+		tracing.WriteServerFailure(w, r, panicErr, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError))
 		return
 	}
 
@@ -135,23 +153,18 @@ func (c *Cache) serveEligible(
 	}
 
 	if res.cacheable {
-		now := c.now()
-		remaining := 0
-		if !reqNoStore && c.cfg.TTL > 0 {
-			remaining = secondsClamped(res.expiresAt.Sub(now))
-		}
 		if !reqNoCache && !reqNoStore && ifNoneMatchMatches(r.Header.Values("If-None-Match"), res.etag) {
 			recordOutcome(telemetry.QueryReadCacheOutcomeNotModified)
-			writeNotModified(w, allowlistedHeaders(res.resp.header), res.etag, remaining, 0, false)
+			writeNotModified(w, allowlistedHeaders(res.resp.header), res.etag, 0, false)
 			return
 		}
 		recordOutcome(outcome)
-		writeFreshCacheableOK(w, res.resp.header, res.resp.body, res.etag, remaining, reqNoStore)
+		writeFreshCacheableOK(w, res.resp.header, res.resp.body, res.etag, reqNoStore)
 		return
 	}
 
 	recordOutcome(outcome)
-	writeUncacheable(w, res.resp)
+	writeUncacheable(w, r, res.resp)
 }
 
 func (c *Cache) executeBackendFetch(
@@ -191,8 +204,8 @@ func (c *Cache) executeBackendFetch(
 		result.expiresAt = now.Add(c.cfg.TTL)
 	}
 
-	if !skipStore && c.familyEpoch(family) == startEpoch {
-		c.store.set(fetchCtx, &cachedEntry{
+	if !skipStore {
+		c.store.setIfEpoch(fetchCtx, &cachedEntry{
 			key:       key,
 			family:    family,
 			body:      resp.body,
@@ -201,7 +214,7 @@ func (c *Cache) executeBackendFetch(
 			storedAt:  now,
 			expiresAt: result.expiresAt,
 			sizeBytes: int64(len(resp.body)),
-		})
+		}, startEpoch)
 	}
 	return result
 }

@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"slices"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -29,14 +28,14 @@ type cachedEntry struct {
 }
 
 // Cache holds the bounded LRU store, refcounted singleflight table, per-family
-// purge epochs, and telemetry handle shared across requests.
+// purge epochs (guarded atomically with store writes), and telemetry handle
+// shared across requests.
 type Cache struct {
 	cfg         Config
 	instruments *telemetry.Instruments
 	now         func() time.Time
 	store       *lruStore
 	flights     *flightTable
-	epochs      map[Family]*atomic.Uint64
 }
 
 // New constructs a Cache with the wall clock.
@@ -50,9 +49,9 @@ func NewWithClock(cfg Config, instruments *telemetry.Instruments, now func() tim
 	if now == nil {
 		now = time.Now
 	}
-	epochs := make(map[Family]*atomic.Uint64, len(allFamilies))
+	epochs := make(map[Family]uint64, len(allFamilies))
 	for _, f := range allFamilies {
-		epochs[f] = &atomic.Uint64{}
+		epochs[f] = 0
 	}
 	return &Cache{
 		cfg:         cfg,
@@ -64,31 +63,29 @@ func NewWithClock(cfg Config, instruments *telemetry.Instruments, now func() tim
 			now:         now,
 			lru:         list.New(),
 			entries:     make(map[CacheKey]*list.Element),
+			epochs:      epochs,
 		},
 		flights: newFlightTable(),
-		epochs:  epochs,
 	}
 }
 
-// PurgeFamily advances family's purge epoch (so in-flight fetches that started
-// before the purge cannot write stale entries) and evicts every cached entry
-// belonging to family, returning the count removed.
+// PurgeFamily atomically advances family's purge epoch (so in-flight fetches
+// that started before the purge cannot write stale entries or be joined by new
+// callers) and evicts every cached entry belonging to family, returning the
+// count removed.
 func (c *Cache) PurgeFamily(ctx context.Context, family Family) int {
 	if c == nil {
 		return 0
-	}
-	if ep, ok := c.epochs[family]; ok {
-		ep.Add(1)
 	}
 	return c.store.purgeFamily(ctx, family)
 }
 
 // familyEpoch reads the current purge epoch for family.
 func (c *Cache) familyEpoch(family Family) uint64 {
-	if ep, ok := c.epochs[family]; ok {
-		return ep.Load()
+	if c == nil {
+		return 0
 	}
-	return 0
+	return c.store.familyEpoch(family)
 }
 
 // Stats returns the current entry count and payload byte footprint stored in
@@ -108,7 +105,14 @@ type lruStore struct {
 	mu         sync.Mutex
 	lru        *list.List
 	entries    map[CacheKey]*list.Element
+	epochs     map[Family]uint64
 	totalBytes int64
+}
+
+func (s *lruStore) familyEpoch(family Family) uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.epochs[family]
 }
 
 func (s *lruStore) stats() (int, int64) {
@@ -143,6 +147,14 @@ func (s *lruStore) get(ctx context.Context, key CacheKey) (*cachedEntry, bool) {
 }
 
 func (s *lruStore) set(ctx context.Context, entry *cachedEntry) {
+	s.setWithEpochCheck(ctx, entry, false, 0)
+}
+
+func (s *lruStore) setIfEpoch(ctx context.Context, entry *cachedEntry, expectedEpoch uint64) {
+	s.setWithEpochCheck(ctx, entry, true, expectedEpoch)
+}
+
+func (s *lruStore) setWithEpochCheck(ctx context.Context, entry *cachedEntry, checkEpoch bool, expectedEpoch uint64) {
 	if s.cfg.TTL <= 0 || s.cfg.MaxEntries <= 0 || s.cfg.MaxBytes <= 0 {
 		return
 	}
@@ -166,6 +178,10 @@ func (s *lruStore) set(ctx context.Context, entry *cachedEntry) {
 	var capacityCounts map[Family]int64
 
 	s.mu.Lock()
+	if checkEpoch && s.epochs[stored.family] != expectedEpoch {
+		s.mu.Unlock()
+		return
+	}
 	if existing, ok := s.entries[stored.key]; ok {
 		s.removeElementLocked(existing, existing.Value.(*cachedEntry))
 	}
@@ -221,6 +237,7 @@ func (s *lruStore) purgeFamily(ctx context.Context, family Family) int {
 	var purged int
 
 	s.mu.Lock()
+	s.epochs[family]++
 	for elem := s.lru.Front(); elem != nil; {
 		next := elem.Next()
 		entry := elem.Value.(*cachedEntry)

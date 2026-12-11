@@ -105,8 +105,8 @@ func TestMiddlewareCacheHeaders304NoCacheNoStoreAndHeaderAllowlist(t *testing.T)
 	if rec1.Header().Get("Age") != "" {
 		t.Fatalf("miss Age = %q, want empty", rec1.Header().Get("Age"))
 	}
-	if got := rec1.Header().Get("Cache-Control"); got != "private, max-age=15" {
-		t.Fatalf("miss Cache-Control = %q, want private, max-age=15", got)
+	if got := rec1.Header().Get("Cache-Control"); got != "private, no-cache" {
+		t.Fatalf("miss Cache-Control = %q, want private, no-cache", got)
 	}
 	vary := rec1.Header().Get("Vary")
 	for _, tok := range []string{"Origin", "Authorization", "Cookie", "Accept"} {
@@ -115,7 +115,7 @@ func TestMiddlewareCacheHeaders304NoCacheNoStoreAndHeaderAllowlist(t *testing.T)
 		}
 	}
 
-	// 2. Warm hit after 4s -> Age=4, max-age=11, allowlisted headers only.
+	// 2. Warm hit after 4s -> Age=4, private, no-cache, allowlisted headers only.
 	advance(4 * time.Second)
 	rec2 := httptest.NewRecorder()
 	handler.ServeHTTP(rec2, httptest.NewRequest(http.MethodGet, "/api/v0/security/findings", nil))
@@ -125,8 +125,8 @@ func TestMiddlewareCacheHeaders304NoCacheNoStoreAndHeaderAllowlist(t *testing.T)
 	if rec2.Header().Get("Age") != "4" {
 		t.Fatalf("hit Age = %q, want 4", rec2.Header().Get("Age"))
 	}
-	if rec2.Header().Get("Cache-Control") != "private, max-age=11" {
-		t.Fatalf("hit Cache-Control = %q, want private, max-age=11", rec2.Header().Get("Cache-Control"))
+	if rec2.Header().Get("Cache-Control") != "private, no-cache" {
+		t.Fatalf("hit Cache-Control = %q, want private, no-cache", rec2.Header().Get("Cache-Control"))
 	}
 	if rec2.Header().Get("X-Eshu-Trace-Mode") != "cached-ok" {
 		t.Fatalf("hit X-Eshu-Trace-Mode = %q, want cached-ok", rec2.Header().Get("X-Eshu-Trace-Mode"))

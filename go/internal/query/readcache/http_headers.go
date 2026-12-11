@@ -6,11 +6,13 @@ package readcache
 import (
 	"bufio"
 	"bytes"
-	"fmt"
+	"errors"
 	"net"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
 
 var varyTokens = []string{"Authorization", "Cookie", "Accept"}
@@ -72,12 +74,14 @@ func writeCachedOK(
 	headers http.Header,
 	body []byte,
 	etag string,
-	remaining int,
 	age int,
 	includeAge bool,
 ) {
 	copyHeaders(w.Header(), headers)
-	w.Header().Set("Cache-Control", fmt.Sprintf("private, max-age=%d", remaining))
+	// Use private, no-cache with ETag so browsers revalidate on every read
+	// (serving cheap 304 Not Modified on warm server cache hits) without
+	// bypassing server-side family purges on mutations (#12490).
+	w.Header().Set("Cache-Control", "private, no-cache")
 	appendVary(w.Header(), varyTokens...)
 	w.Header().Set("ETag", etag)
 	if includeAge {
@@ -92,12 +96,11 @@ func writeFreshCacheableOK(
 	headers http.Header,
 	body []byte,
 	etag string,
-	remaining int,
 	reqNoStore bool,
 ) {
 	copyHeaders(w.Header(), headers)
 	if !reqNoStore {
-		w.Header().Set("Cache-Control", fmt.Sprintf("private, max-age=%d", remaining))
+		w.Header().Set("Cache-Control", "private, no-cache")
 	}
 	appendVary(w.Header(), varyTokens...)
 	w.Header().Set("ETag", etag)
@@ -109,7 +112,6 @@ func writeNotModified(
 	w http.ResponseWriter,
 	headers http.Header,
 	etag string,
-	remaining int,
 	age int,
 	includeAge bool,
 ) {
@@ -120,7 +122,7 @@ func writeNotModified(
 			}
 		}
 	}
-	w.Header().Set("Cache-Control", fmt.Sprintf("private, max-age=%d", remaining))
+	w.Header().Set("Cache-Control", "private, no-cache")
 	appendVary(w.Header(), varyTokens...)
 	w.Header().Set("ETag", etag)
 	if includeAge {
@@ -129,16 +131,19 @@ func writeNotModified(
 	w.WriteHeader(http.StatusNotModified)
 }
 
-func writeUncacheable(w http.ResponseWriter, resp *capturedResponse) {
+func writeUncacheable(w http.ResponseWriter, r *http.Request, resp *capturedResponse) {
 	if resp == nil {
-		w.WriteHeader(http.StatusInternalServerError)
+		tracing.WriteServerFailure(
+			w, r, errors.New("readcache missing captured response"),
+			http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError),
+		)
 		return
 	}
-	copyHeaders(w.Header(), resp.header)
-	w.WriteHeader(resp.status)
-	if len(resp.body) > 0 {
-		_, _ = w.Write(resp.body)
-	}
+	tracing.ReplayCapturedResponse(w, r, &tracing.CapturedResponse{
+		Status: resp.status,
+		Header: resp.header,
+		Body:   resp.body,
+	})
 }
 
 func copyHeaders(dst, src http.Header) {

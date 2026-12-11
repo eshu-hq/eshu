@@ -163,8 +163,9 @@ func BuildCacheKey(r *http.Request, pattern string) CacheKey {
 		writeLen(h, len(keys))
 		for _, k := range keys {
 			writeString(h, k)
-			vals := slices.Clone(q[k])
-			slices.Sort(vals)
+			// Preserve per-key value order: handlers calling r.URL.Query().Get(k)
+			// read the first value, so ?limit=10&limit=20 differs from ?limit=20&limit=10.
+			vals := q[k]
 			writeLen(h, len(vals))
 			for _, v := range vals {
 				writeString(h, v)

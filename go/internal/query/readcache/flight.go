@@ -43,14 +43,19 @@ type inFlight struct {
 	res     *flightResult
 }
 
+type flightKey struct {
+	key   CacheKey
+	epoch uint64
+}
+
 type flightTable struct {
 	mu      sync.Mutex
-	flights map[CacheKey]*inFlight
+	flights map[flightKey]*inFlight
 }
 
 func newFlightTable() *flightTable {
 	return &flightTable{
-		flights: make(map[CacheKey]*inFlight),
+		flights: make(map[flightKey]*inFlight),
 	}
 }
 
@@ -70,7 +75,7 @@ func newFlightTable() *flightTable {
 // done closes, and the error is surfaced to all waiters without caching.
 func (t *flightTable) do(
 	ctx context.Context,
-	key CacheKey,
+	key flightKey,
 	bypassJoin bool,
 	backendTimeout time.Duration,
 	fn func(fetchCtx context.Context) *flightResult,
