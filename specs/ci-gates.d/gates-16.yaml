@@ -7,7 +7,7 @@ gates:
   # pull_request, merge_group, push, and tag run and no merge can depend on
   # them. The rows exist so the job-ownership drift check and main-health read
   # each job as a deliberate advisory decision instead of an unowned job. The
-  # shape of both jobs is pinned by docker-publish-shape (blocking).
+  # shape of both jobs is pinned by docker-publish-mirror-mode (blocking).
   - id: ci-service-mirror-publish
     name: CI service image mirror publish
     category: release
@@ -51,6 +51,64 @@ gates:
     requirements:
       - network
     ci_only_reason: "manual main-only dispatch that needs live registry reads; no merge depends on it and it never runs on a pull_request or merge_group"
+
+  - id: docker-publish-mirror-mode
+    name: Docker publish mirror-mode partition
+    # exactness, not build: the local runners select registry gates by
+    # category (exactness/telemetry/hygiene/docs), so a build row with a
+    # local command would never run locally (same reason as
+    # scanner-digest-pins in gates-14.yaml).
+    category: exactness
+    layer: contract
+    # A drift guard, not a security boundary. A pull_request run executes the
+    # PR's own test.yml and docker-publish.yml, three build jobs hold packages,
+    # id-token and attestations write on that run, and the call does not wait
+    # for this gate. Indirect pushes are not seen: variable-indirected
+    # commands, scripts, container or services credentials, action secret
+    # inputs. Follow-up: eshu-hq/eshu#12576.
+    purpose: "Fails when a publish job leaves its guarded partition or pinned permissions, a mirror job drifts, or a known push/sign step loses its no-PR fence; drift guard."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - ".github/workflows/docker-publish.yml"
+      - ".github/workflows/security-scan.yml"
+      - ".github/workflows/static-contract-gates.yml"
+      - "specs/ci-gates.v1.yaml"
+      - "specs/ci-gates.d/**"
+      - "scripts/ci/promote-moving-tags.sh"
+      - "scripts/ci/resolve-image-scan-ref.sh"
+      - "scripts/test-verify-docker-publish-moving-tags.sh"
+      - "scripts/test-verify-docker-publish-pr-platforms.sh"
+      - "scripts/test-promote-moving-tags.sh"
+      - "scripts/fixtures/promote-moving-tags-stub-*.sh"
+      - "scripts/dev/publish-ci-image-mirrors.sh"
+      - "scripts/dev/test-publish-ci-image-mirrors.sh"
+      - "scripts/dev/test-ci-image-mirror-crane-stub.sh"
+      - "scripts/dev/fixtures/ci-image-mirror-crane-stub.sh"
+      - "docs/internal/ci-service-image-mirrors.md"
+      - "scripts/dev/test-docker-publish-ci-mirror-mode.sh"
+      - "scripts/dev/test-docker-publish-ci-mirror-mode-cases.sh"
+      - "scripts/dev/fixtures/ci-image-mirror-publish-job.txt"
+      - "scripts/dev/fixtures/ci-image-mirror-verify-public-job.txt"
+    local:
+      # One gate, five checks in the pre-collapse docker-publish-shape order:
+      # the per-sha concurrency/promotion pins, the PR platform/publication
+      # pins, the hermetic promote-moving-tags decision cases, the hermetic
+      # mirror-publisher contract (SHA fence, guarded copies, doc tie), then
+      # the release-plus-mirror partition.
+      # The partition script carries its own seeded RED self-checks (sourced
+      # from the -cases.sh sibling when invoked with no argument), so there
+      # is no separate test_command.
+      command: "bash scripts/test-verify-docker-publish-moving-tags.sh && bash scripts/test-verify-docker-publish-pr-platforms.sh && bash scripts/test-promote-moving-tags.sh && bash scripts/dev/test-publish-ci-image-mirrors.sh && bash scripts/dev/test-docker-publish-ci-mirror-mode.sh"
+      pre_push: floor
+    ci:
+      workflow: static-contract-gates.yml
+      job: "Product Contract Gates"
+    # verify-openapi.sh precedent: the check only reads workflow files with
+    # bash/awk/sed/rg/yq/jq (all in the ci-tools image); nothing in its command
+    # chain invokes the go toolchain.
+    requirements: []
+    ci_only_reason: ""
 
   - id: cgo-cflags-guard
     name: Go workflows and entrypoints set the cgo C dialect flag
