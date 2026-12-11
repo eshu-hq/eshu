@@ -241,6 +241,21 @@ func TestEC2InternetExposureMaterializationProjectsPostureExposureAfterGraphWrit
 	if _, err := failing.Handle(context.Background(), intent); err == nil {
 		t.Fatal("projection failure must fail the intent so the queue retries it")
 	}
+
+	// No-op generation (no rows written and retract skipped) skips posture exposure projection.
+	noopProjector := &recordingPostureExposureProjector{}
+	noopHandler := EC2InternetExposureMaterializationHandler{
+		FactLoader:               &stubFactLoader{},
+		NodeWriter:               &recordingEC2InternetExposureNodeWriter{},
+		PriorGenerationCheck:     func(context.Context, string, string) (bool, error) { return false, nil },
+		PostureExposureProjector: noopProjector,
+	}
+	if _, err := noopHandler.Handle(context.Background(), intent); err != nil {
+		t.Fatalf("noop Handle() error = %v", err)
+	}
+	if len(noopProjector.calls) != 0 {
+		t.Fatalf("noop generation projector calls = %v, want 0 when len(rows)==0 && skipRetract", noopProjector.calls)
+	}
 }
 
 func TestCommitIndirectExposureProjectsPostureExposureWhenWired(t *testing.T) {

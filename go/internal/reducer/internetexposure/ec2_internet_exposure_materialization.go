@@ -177,8 +177,10 @@ func (h EC2InternetExposureMaterializationHandler) Handle(
 		}
 		writeDuration = time.Since(writeStart)
 	}
-	if err := projectPostureExposureForScope(ctx, h.PostureExposureProjector, "ec2_direct_exposure", intent.ScopeID); err != nil {
-		return reducercontract.Result{}, err
+	if len(rows) > 0 || !skipRetract {
+		if err := projectPostureExposureForScope(ctx, h.PostureExposureProjector, "ec2_direct_exposure", intent.ScopeID); err != nil {
+			return reducercontract.Result{}, err
+		}
 	}
 
 	h.recordDecisionCounters(ctx, tally)

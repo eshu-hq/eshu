@@ -88,4 +88,95 @@ func TestPostureExposureReconcileLiveNoDeadlockAgainstPostureWrites(t *testing.T
 	for err := range errs {
 		t.Error(err)
 	}
+
+	// Multi-scope, multi-pair overlap: two scopes share (account, us-east-1) while
+	// each also writes a second region (us-west-2 / eu-west-1), exercising sorted
+	// multi-pair advisory lock acquisition against concurrent reconciles on all regions.
+	t.Run("multi_scope_shared_pair_sorted_locks", func(t *testing.T) {
+		const (
+			scopeA  = "aws:111111111111:multi-a:inspector2"
+			scopeB  = "aws:111111111111:multi-b:inspector2"
+			region2 = "us-west-2"
+			region3 = "eu-west-1"
+		)
+		seedCloudPostureScope(ctx, t, database, scopeA, "gen-1", "gen-1", t0)
+		seedCloudPostureScope(ctx, t, database, scopeB, "gen-1", "gen-1", t0)
+
+		writeMulti := func(scope, regA, regB string, iter int) error {
+			obs := t0.Add(time.Duration(iter+100) * time.Second)
+			rows := make([]cloudposture.PostureRow, 0, 20)
+			for i := 0; i < 10; i++ {
+				if i%3 == iter%3 {
+					continue
+				}
+				r1 := exposureLivePostureRow(regA, fmt.Sprintf("i-%s-a-%02d", scope[len(scope)-12:], i), int64(iter+1), obs)
+				r1.ScopeID = scope
+				r2 := exposureLivePostureRow(regB, fmt.Sprintf("i-%s-b-%02d", scope[len(scope)-12:], i), int64(iter+1), obs)
+				r2.ScopeID = scope
+				rows = append(rows, r1, r2)
+			}
+			_, err := store.ReplaceScopeGeneration(ctx, cloudposture.PostureGenerationWrite{
+				ScopeID: scope, GenerationID: "gen-1", Complete: true,
+				FencingToken: int64(iter + 1), HasFencingToken: true, PruneWatermark: obs, Rows: rows,
+			})
+			return err
+		}
+		if err := writeMulti(scopeA, exposureLiveRegion, region2, 0); err != nil {
+			t.Fatalf("seed scopeA: %v", err)
+		}
+		if err := writeMulti(scopeB, region3, exposureLiveRegion, 0); err != nil {
+			t.Fatalf("seed scopeB: %v", err)
+		}
+
+		const multiIters = 30
+		var mwg sync.WaitGroup
+		merrs := make(chan error, 5*multiIters)
+		mwg.Add(5)
+		go func() {
+			defer mwg.Done()
+			for i := 1; i <= multiIters; i++ {
+				if err := writeMulti(scopeA, exposureLiveRegion, region2, i); err != nil {
+					merrs <- fmt.Errorf("scopeA write %d: %w", i, err)
+					return
+				}
+			}
+		}()
+		go func() {
+			defer mwg.Done()
+			for i := 1; i <= multiIters; i++ {
+				if err := writeMulti(scopeB, region3, exposureLiveRegion, i); err != nil {
+					merrs <- fmt.Errorf("scopeB write %d: %w", i, err)
+					return
+				}
+			}
+		}()
+		for _, reg := range []string{exposureLiveRegion, region2, region3} {
+			reg := reg
+			go func() {
+				defer mwg.Done()
+				for i := 0; i < multiIters; i++ {
+					tier := exposurePublicTier
+					if i%2 == 1 {
+						tier = exposurePrivateTier
+					}
+					resolve := func(_ context.Context, _ string, keys []cloudposture.ExposureResourceKey) (map[cloudposture.ExposureResourceKey]cloudposture.ResourceExposure, error) {
+						out := make(map[cloudposture.ExposureResourceKey]cloudposture.ResourceExposure, len(keys))
+						for _, k := range keys {
+							out[k] = cloudposture.ResourceExposure{ExposureTier: tier, OpenInternetPorts: []int32{443}}
+						}
+						return out, nil
+					}
+					if _, err := store.ReconcileExposure(ctx, exposureLiveAccount, reg, resolve); err != nil {
+						merrs <- fmt.Errorf("reconcile %s %d: %w", reg, i, err)
+						return
+					}
+				}
+			}()
+		}
+		mwg.Wait()
+		close(merrs)
+		for err := range merrs {
+			t.Error(err)
+		}
+	})
 }

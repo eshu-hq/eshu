@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -19,6 +20,12 @@ import (
 // after their scope lock (see lockPostureExposurePairs), so the two writers
 // never interleave row locks on the same rows.
 const postureExposureLockNamespace = "cloud_vulnerability_posture_exposure"
+
+// postureExposureResolveTimeout bounds the external graph resolve call while
+// ReconcileExposure holds a Postgres transaction and the per-(account, region)
+// advisory lock, preventing a stalled graph backend from pinning a pooled
+// connection and blocking posture writes indefinitely.
+var postureExposureResolveTimeout = 2 * time.Minute
 
 const (
 	selectPostureScopeExposurePairsSQL = `
@@ -164,7 +171,9 @@ func (s *PostureStore) ReconcileExposure(ctx context.Context, accountID, region 
 		return result, nil
 	}
 
-	resolved, err := resolve(txCtx, accountID, keys)
+	resolveCtx, cancelResolve := context.WithTimeout(txCtx, postureExposureResolveTimeout)
+	resolved, err := resolve(resolveCtx, accountID, keys)
+	cancelResolve()
 	if err != nil {
 		return ExposureReconcileResult{}, fmt.Errorf("resolve canonical exposure for account %q region %q: %w", accountID, region, err)
 	}
