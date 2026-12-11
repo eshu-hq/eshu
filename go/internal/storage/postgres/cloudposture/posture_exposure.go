@@ -15,11 +15,17 @@ import (
 
 // postureExposureLockNamespace keys the advisory lock that serializes every
 // exposure projection for one (account_id, region). It is deliberately
-// distinct from the per-scope posture write lock: posture upserts never write
-// exposure columns on conflict, so they need not take this lock.
+// distinct from the per-scope posture write lock. Posture writes take it too,
+// after their scope lock (see lockPostureExposurePairs), so the two writers
+// never interleave row locks on the same rows.
 const postureExposureLockNamespace = "cloud_vulnerability_posture_exposure"
 
 const (
+	selectPostureScopeExposurePairsSQL = `
+SELECT DISTINCT account_id, region
+FROM cloud_vulnerability_posture_current
+WHERE scope_id = $1`
+
 	selectPostureExposureKeysSQL = `
 SELECT DISTINCT resource_type, resource_id, resource_arn
 FROM cloud_vulnerability_posture_current
@@ -199,6 +205,57 @@ func (s *PostureStore) ReconcileExposure(ctx context.Context, accountID, region 
 	}
 	committed = true
 	return result, nil
+}
+
+// lockPostureExposurePairs takes the exposure advisory lock for every
+// (account_id, region) a posture write can touch: the pairs of its incoming
+// rows and of the scope's existing rows (which the complete-generation prune
+// may delete). Locks are taken in sorted order after the per-scope posture
+// lock. ReconcileExposure takes only one exposure lock and never the scope
+// lock, so the order is acyclic, and a posture write and a reconcile for the
+// same pair never interleave row locks (the conflict-update and prune-delete
+// lock order differs from the reconcile's primary-key order, which deadlocked
+// with 40P01 before this lock existed).
+func lockPostureExposurePairs(ctx context.Context, tx db.Transaction, scopeID string, rows []PostureRow) error {
+	pairs := make(map[[2]string]struct{}, 1)
+	for _, r := range rows {
+		pairs[[2]string{r.AccountID, r.Region}] = struct{}{}
+	}
+	existing, err := tx.QueryContext(ctx, selectPostureScopeExposurePairsSQL, scopeID)
+	if err != nil {
+		return fmt.Errorf("select cloud_vulnerability_posture_current exposure pairs for scope %q: %w", scopeID, err)
+	}
+	for existing.Next() {
+		var pair [2]string
+		if err := existing.Scan(&pair[0], &pair[1]); err != nil {
+			_ = existing.Close()
+			return fmt.Errorf("scan cloud_vulnerability_posture_current exposure pair: %w", err)
+		}
+		pairs[pair] = struct{}{}
+	}
+	if err := existing.Err(); err != nil {
+		_ = existing.Close()
+		return fmt.Errorf("iterate cloud_vulnerability_posture_current exposure pairs: %w", err)
+	}
+	_ = existing.Close()
+
+	sorted := make([][2]string, 0, len(pairs))
+	for pair := range pairs {
+		sorted = append(sorted, pair)
+	}
+	sort.Slice(sorted, func(i, j int) bool {
+		if sorted[i][0] != sorted[j][0] {
+			return sorted[i][0] < sorted[j][0]
+		}
+		return sorted[i][1] < sorted[j][1]
+	})
+	for _, pair := range sorted {
+		key := postureExposureLockNamespace + "|" + pair[0] + "|" + pair[1]
+		if _, err := tx.ExecContext(ctx, lockScopeSQL, key); err != nil {
+			return fmt.Errorf("lock cloud_vulnerability_posture_current exposure for account %q region %q: %w", pair[0], pair[1], err)
+		}
+	}
+	return nil
 }
 
 func selectPostureExposureKeys(ctx context.Context, tx db.Transaction, accountID, region string) ([]ExposureResourceKey, error) {

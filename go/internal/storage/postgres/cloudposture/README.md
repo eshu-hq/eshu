@@ -84,7 +84,13 @@ structured completion logs from `WriteResult`.
   calls its resolver (the graph read) inside that lock so concurrent
   reconciles land in read order, updates only changed rows (`IS DISTINCT
   FROM`) after `FOR UPDATE` in primary-key order, and never inserts, deletes,
-  or touches fencing columns. Unresolved keys project as `""` (unclassified),
+  or touches fencing columns. `ReplaceScopeGeneration` takes the same
+  exposure lock for every `(account_id, region)` of its incoming rows and of
+  the scope's existing rows, sorted, right after its scope lock; without it the
+  posture conflict-update/prune row-lock order and the reconcile's primary-key
+  order deadlocked (`40P01`, reproduced 3/3 by
+  `TestPostureExposureReconcileLiveNoDeadlockAgainstPostureWrites`).
+  Unresolved keys project as `""` (unclassified),
   never a default private tier. Both statements use
   `cloud_vulnerability_posture_current_account_browse_idx`
   (`TestPostureExposureReconcileLiveIndexPlans`); no migration was needed.

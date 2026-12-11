@@ -38,6 +38,9 @@
 // source services, under an advisory lock keyed by that pair; it calls its
 // [ExposureResolver] inside the lock so concurrent reconciles land in read
 // order, writes only changed rows in primary-key lock order, never inserts or
-// deletes rows, and never touches posture or fencing columns. Keys the
-// resolver leaves unresolved project as unclassified (exposure_tier "").
+// deletes rows, and never touches posture or fencing columns. A posture write
+// takes the same exposure lock for each (account_id, region) it can touch,
+// sorted, after its scope lock, so the two writers never interleave row locks.
+// Keys the resolver leaves unresolved project as unclassified (exposure_tier
+// "").
 package cloudposture

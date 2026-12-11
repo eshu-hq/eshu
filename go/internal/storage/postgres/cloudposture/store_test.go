@@ -196,17 +196,22 @@ func TestPostureStoreReplaceScopeGeneration(t *testing.T) {
 		if res.Upserted != 1 || res.Pruned != 2 || res.PruneStatus != PruneStatusApplied || res.PruneFenceSource != PruneFenceSourceBatch {
 			t.Fatalf("res = %+v", res)
 		}
-		if !tx.committed || len(tx.execCalls) != 3 {
+		// scope lock, exposure (account, region) lock, upsert, prune.
+		if !tx.committed || len(tx.execCalls) != 4 {
 			t.Fatalf("committed=%v execCalls=%d", tx.committed, len(tx.execCalls))
 		}
 		if !strings.Contains(tx.execCalls[0], "hashtextextended") {
 			t.Fatalf("lock SQL missing hashtextextended: %s", tx.execCalls[0])
 		}
-		if !strings.Contains(tx.execCalls[1], "ON CONFLICT (scope_id, provider, source_service, account_id, region, resource_type, resource_id) DO UPDATE") {
-			t.Fatalf("upsert SQL shape unexpected: %s", tx.execCalls[1])
+		if !strings.Contains(tx.execCalls[1], "hashtextextended") || len(tx.execArgs[1]) != 1 ||
+			tx.execArgs[1][0] != "cloud_vulnerability_posture_exposure|123456789012|us-east-1" {
+			t.Fatalf("exposure lock = %s %v, want the (account, region) exposure lock", tx.execCalls[1], tx.execArgs[1])
 		}
-		if !strings.Contains(tx.execCalls[2], "DELETE FROM cloud_vulnerability_posture_current") {
-			t.Fatalf("prune SQL shape unexpected: %s", tx.execCalls[2])
+		if !strings.Contains(tx.execCalls[2], "ON CONFLICT (scope_id, provider, source_service, account_id, region, resource_type, resource_id) DO UPDATE") {
+			t.Fatalf("upsert SQL shape unexpected: %s", tx.execCalls[2])
+		}
+		if !strings.Contains(tx.execCalls[3], "DELETE FROM cloud_vulnerability_posture_current") {
+			t.Fatalf("prune SQL shape unexpected: %s", tx.execCalls[3])
 		}
 	})
 
@@ -225,7 +230,7 @@ func TestPostureStoreReplaceScopeGeneration(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ReplaceScopeGeneration() error = %v", err)
 		}
-		if res.PruneStatus != PruneStatusNotComplete || len(tx.execCalls) != 2 {
+		if res.PruneStatus != PruneStatusNotComplete || len(tx.execCalls) != 3 {
 			t.Fatalf("res=%+v execCalls=%d", res, len(tx.execCalls))
 		}
 	})
