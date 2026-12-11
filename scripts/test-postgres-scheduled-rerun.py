@@ -29,9 +29,11 @@ LEG_FILES = {
     "bulk": tuple(f"{group}.jsonl" for group in MODULE.PACKAGES
                   if group not in {"freshness_links_scale", "freshness_links_a",
                                    "freshness_links_b", "ack_family",
-                                   *MODULE.STORAGE_GROUPS}),
+                                   *MODULE.STORAGE_GROUPS,
+                                   *MODULE.READINESS_GROUPS}),
     "storage": tuple(f"{group}.jsonl" for group in MODULE.PACKAGES
                      if group in MODULE.STORAGE_GROUPS),
+    "readiness": tuple(f"{group}.jsonl" for group in MODULE.READINESS_GROUPS),
 }
 
 

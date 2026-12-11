@@ -31,6 +31,7 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 	}
 	for _, path := range []string{
 		".github/actions/postgres-scheduled-bulk/action.yml",
+		".github/actions/postgres-scheduled-readiness/action.yml",
 		".github/actions/postgres-scheduled-storage/action.yml",
 		"specs/ci-pr-workflows.d/postgres-scheduled-live.yml",
 		// #7766: a production-only retirement mark change selects its live proof.
@@ -90,8 +91,8 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !slices.Equal(jobs[def.File], def.Jobs) || len(jobs[def.File]) != 8 {
-				t.Fatalf("full PostgreSQL jobs = %v; want all eight %v", jobs[def.File], def.Jobs)
+			if !slices.Equal(jobs[def.File], def.Jobs) || len(jobs[def.File]) != 9 {
+				t.Fatalf("full PostgreSQL jobs = %v; want all nine %v", jobs[def.File], def.Jobs)
 			}
 		})
 	}

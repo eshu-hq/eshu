@@ -10,10 +10,10 @@ import sys
 
 from postgres_scheduled_contract import (
     ADMIN_ENVS, DATABASES, DSNS, IMAGE, MIN_GROUP_COUNTS, PACKAGES, PR_PATHS,
-    STORAGE_GROUPS,
+    READINESS_GROUPS, STORAGE_GROUPS,
 )
 from postgres_scheduled_actions import (
-    BULK_ACTION, STORAGE_ACTION, expand_action,
+    BULK_ACTION, READINESS_ACTION, STORAGE_ACTION, expand_action,
     expand_actions as expand_reviewed_actions,
 )
 from postgres_scheduled_artifacts import assemble_proof_bundle, verify_artifact_sources
@@ -42,6 +42,8 @@ GROUP_LABELS = {
     "freshness_links_scale": "freshness scale",
     "freshness_links_a": "freshness chunk A",
     "freshness_links_b": "freshness chunk B",
+    "readiness_a": "readiness A",
+    "readiness_b": "readiness B",
 }
 GROUP_TIMEOUTS = {
     # About 2x the slowest -race run (462 s, #11185). The group runs first in
@@ -54,9 +56,12 @@ GROUP_TIMEOUTS = {
     "freshness_links_scale": "30m",
     "freshness_links_a": "10m",
     "freshness_links_b": "10m",
-    # Readiness runs 20+ root storage proofs under -race; give 2x headroom
-    # over the ~360s wall-clock ceiling while staying well below the 40m job cap.
-    "readiness": "12m",
+    # #12599: the old single readiness group reached 718.6s of this 12m timeout
+    # (job 150312492808) and timed out on a slower runner (job 150329962057).
+    # Each half now runs ~340s (50% headroom) with the timeout unchanged, so a
+    # hang still fails fast. Add a third group before either half passes ~430s.
+    "readiness_a": "12m",
+    "readiness_b": "12m",
     # Disposable query runs 30+ live query proofs (including two 44k-owner
     # scale proofs) under -race, reaching 310-360s+ and hitting the 6m default
     # on hosted runners (#12527, #12529). Give 2x headroom inside the 60m cap.
@@ -169,7 +174,8 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
                 "ack_family": ("ESHU_POSTGRES_DSN",),
                 "claim": ("ESHU_POSTGRES_DSN", "ESHU_REDUCER_FAIRNESS_PROOF_DSN"),
                 "fanout": ("ESHU_REDUCER_FAIRNESS_PROOF_DSN",),
-                "readiness": ("ESHU_POSTGRES_DSN", "ESHU_DEFERRED_PARTITION_PROOF_DSN"),
+                "readiness_a": ("ESHU_POSTGRES_DSN", "ESHU_DEFERRED_PARTITION_PROOF_DSN"),
+                "readiness_b": ("ESHU_POSTGRES_DSN", "ESHU_DEFERRED_PARTITION_PROOF_DSN"),
             }
             for name in extras.get(group, ()):
                 if step.count(f"{name}: {dsn}") != 1:

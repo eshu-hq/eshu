@@ -8,6 +8,7 @@ workflows:
   - main
   paths:
   - .github/actions/postgres-scheduled-bulk/action.yml
+  - .github/actions/postgres-scheduled-readiness/action.yml
   - .github/actions/postgres-scheduled-storage/action.yml
   - .github/workflows/postgres-scheduled-live.yml
   - go/cmd/golden-corpus-gate/drains_residual_breakdown_live_test.go
@@ -463,6 +464,7 @@ workflows:
   - scheduled-freshness-a
   - scheduled-freshness-b
   - scheduled-freshness-scale
+  - scheduled-readiness
   - scheduled-setup
   - scheduled-storage
   job_names: {}

@@ -104,32 +104,6 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
-    - name: Create fresh readiness database
-      shell: bash
-      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_readiness_scheduled'
-    - name: Run readiness proofs
-      working-directory: go
-      env:
-        ESHU_REDUCER_FAIRNESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_scheduled?sslmode=disable
-        ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE: '1'
-        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_scheduled?sslmode=disable
-        ESHU_DEFERRED_PARTITION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_scheduled?sslmode=disable
-      shell: bash
-      run: |
-        set -euo pipefail
-        test -z "${GOFLAGS:-}"
-        test -z "${GOWORK:-}"
-        effective_config="$(go env GOFLAGS GOWORK)"
-        test -z "$effective_config"
-        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
-        test -z "$proof_status"
-        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group readiness)"
-        go test -json -race -count=1 -timeout=12m ./internal/storage/postgres -run "${selector}" | tee "${RUNNER_TEMP}/readiness.jsonl"
-        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/readiness.jsonl" --group readiness
-        effective_config="$(go env GOFLAGS GOWORK)"
-        test -z "$effective_config"
-        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
-        test -z "$proof_status"
     - name: Run disposable storage proofs
       working-directory: go
       env:
@@ -168,6 +142,5 @@ runs:
           ${{ runner.temp }}/liveness.jsonl
           ${{ runner.temp }}/fanout.jsonl
           ${{ runner.temp }}/search.jsonl
-          ${{ runner.temp }}/readiness.jsonl
         if-no-files-found: error
         retention-days: 14

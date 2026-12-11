@@ -24,7 +24,8 @@ SPEC.loader.exec_module(MODULE)
 
 def copy_contract(root: Path) -> None:
     """Install the frozen PR route and both actions in mutation checkouts."""
-    for relative in (MODULE.FRAGMENT, MODULE.BULK_ACTION, MODULE.STORAGE_ACTION):
+    for relative in (MODULE.FRAGMENT, MODULE.BULK_ACTION, MODULE.STORAGE_ACTION,
+                     MODULE.READINESS_ACTION):
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((ROOT / relative).read_bytes())
@@ -62,11 +63,11 @@ class ScheduledRunnerTest(unittest.TestCase):
             )) + ")$"
             self.assertEqual(MODULE.group_selector(inventory, group), expected)
         cli = subprocess.run(
-            ["python3", str(LIBRARY), "--selector", "--group", "readiness"],
+            ["python3", str(LIBRARY), "--selector", "--group", "readiness_a"],
             cwd=ROOT, capture_output=True, text=True, check=False,
         )
         self.assertEqual(cli.returncode, 0, cli.stderr)
-        self.assertEqual(cli.stdout.strip(), MODULE.group_selector(inventory, "readiness"))
+        self.assertEqual(cli.stdout.strip(), MODULE.group_selector(inventory, "readiness_a"))
         bad = subprocess.run(
             ["python3", str(LIBRARY), "--selector", "--group", "unknown_group"],
             cwd=ROOT, capture_output=True, text=True, check=False,
@@ -282,7 +283,7 @@ class ScheduledRunnerTest(unittest.TestCase):
                 ("ci-postgres-alpine@sha256:", "postgres:latest #", "pinned PostgreSQL"),
                 ("35 4 * * *", "35 5 * * *", "cadence"),
                 ('-run "${selector}"', "-run '^(TestMissing)$'", "selector"),
-                ("--selector --group ack_family", "--selector --group readiness", "selector"),
+                ("--selector --group ack_family", "--selector --group readiness_a", "selector"),
                 (
                     "CREATE DATABASE eshu_inventory_scheduled",
                     "CREATE DATABASE eshu_crossplane_scheduled",
@@ -487,9 +488,6 @@ class ScheduledRunnerTest(unittest.TestCase):
                 }))
                 with self.assertRaisesRegex(ValueError, "reviewed head SHA"):
                     MODULE.verify_hosted_environment(manifest)
-
-    def test_readiness_group_timeout_is_12m(self) -> None:
-        self.assertEqual(MODULE.GROUP_TIMEOUTS.get("readiness"), "12m")
 
     def test_disposable_query_group_timeout_is_12m(self) -> None:
         self.assertEqual(MODULE.GROUP_TIMEOUTS.get("disposable_query"), "12m")

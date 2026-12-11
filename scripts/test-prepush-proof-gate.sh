@@ -42,13 +42,13 @@ init_fixture_repo() {
   chmod +x "${dir}/scripts/dev/prepush-proof-gate.sh" "${dir}/scripts/dev/prepush-proof-gate.py"
 
   cat >"${dir}/scripts/lib/postgres_scheduled_contract.py" <<'PY'
-DSNS = {"readiness": "ESHU_REDUCER_FAIRNESS_PROOF_DSN", "ack_family": "ESHU_POSTGRES_TEST_DSN", "search": "ESHU_POSTGRES_DSN"}
+DSNS = {"readiness_a": "ESHU_REDUCER_FAIRNESS_PROOF_DSN", "ack_family": "ESHU_POSTGRES_TEST_DSN", "search": "ESHU_POSTGRES_DSN"}
 ADMIN_ENVS = {"disposable_query": ("ESHU_TEST_CONTENT_INDEX_POSTGRES",)}
 PY
-  cat >"${dir}/scripts/lib/postgres_scheduled_inventory.d/readiness.json" <<'JSON'
+  cat >"${dir}/scripts/lib/postgres_scheduled_inventory.d/readiness_a.json" <<'JSON'
 {
-  "go/internal/storage/postgres/enrolled_live_test.go": {"group": "readiness", "tests": ["TestEnrolledLive"]},
-  "go/internal/storage/postgres/inv_only_live_test.go": {"group": "readiness", "tests": ["TestInvOnlyLive"]}
+  "go/internal/storage/postgres/enrolled_live_test.go": {"group": "readiness_a", "tests": ["TestEnrolledLive"]},
+  "go/internal/storage/postgres/inv_only_live_test.go": {"group": "readiness_a", "tests": ["TestInvOnlyLive"]}
 }
 JSON
   cat >"${dir}/specs/ci-pr-workflows.d/postgres-scheduled-live.yml" <<'YAML'
@@ -127,7 +127,7 @@ test_red_unenrolled_live_test() {
   expect_fail "${dir}" "${out}" "unenrolled *_live_test.go" \
     "[FAIL] pr-live-enrollment (requirement: live-postgres)" \
     "go/internal/storage/postgres/new_unenrolled_live_test.go" \
-    "scripts/lib/postgres_scheduled_inventory.d/readiness.json" \
+    "scripts/lib/postgres_scheduled_inventory.d/readiness_a.json" \
     "specs/ci-pr-workflows.d/postgres-scheduled-live.yml"
 }
 
@@ -177,7 +177,7 @@ test_red_pg_live_path_without_env_text() {
     "not enrolled in scripts/lib/postgres_scheduled_inventory.d/*.json"
 }
 
-# RED 6 (kills M1): readiness.json-enrolled test hitting ESHU_POSTGRES_DISPOSABLE trap fails.
+# RED 6 (kills M1): readiness_a.json-enrolled test hitting ESHU_POSTGRES_DISPOSABLE trap fails.
 test_red_readiness_disposable_trap() {
   local dir="${tmp_root}/red-disposable-trap" out="${tmp_root}/red-disposable-trap.out"
   init_fixture_repo "${dir}"
@@ -401,7 +401,7 @@ YAML
   expect_fail "${dir}" "${out}" "wrong runner in readiness shard" \
     "[FAIL] pr-live-enrollment (requirement: live-postgres)" "wrong_runner_live_test.go"
 }
-# RED 12: doubly-enrolled test in readiness.json + reducer_contention_inventory.json still trips ESHU_POSTGRES_DISPOSABLE trap.
+# RED 12: doubly-enrolled test in readiness_a.json + reducer_contention_inventory.json still trips ESHU_POSTGRES_DISPOSABLE trap.
 test_red_doubly_enrolled_readiness_disposable_trap() {
   local dir="${tmp_root}/red-double-disposable" out="${tmp_root}/red-double-disposable.out"
   init_fixture_repo "${dir}"
@@ -446,7 +446,7 @@ test_red_nongenerated_scripts_lib_requires_test() {
   local dir="${tmp_root}/red-scripts-lib" out="${tmp_root}/red-scripts-lib.out"
   init_fixture_repo "${dir}"
   mkdir -p "${dir}/scripts/lib/live_postgres_readiness_inventory_gen_sub"
-  printf 'DSNS = {"readiness": "ESHU_POSTGRES_DSN"}\n' >"${dir}/scripts/lib/postgres_scheduled_contract.py"
+  printf 'DSNS = {"readiness_a": "ESHU_POSTGRES_DSN"}\n' >"${dir}/scripts/lib/postgres_scheduled_contract.py"
   printf 'def scan(): return {}\n' >"${dir}/scripts/lib/live_postgres_readiness_gen_scan.py"
   printf 'BAD = True\n' >"${dir}/scripts/lib/live_postgres_readiness_inventory_gen_.py"
   printf 'BAD = True\n' >"${dir}/scripts/lib/live_postgres_readiness_inventory_gen_sub/evil.py"

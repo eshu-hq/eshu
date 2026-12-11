@@ -446,8 +446,10 @@ jobs:
   scheduled-storage:
     if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-storage') }}
     runs-on: ubuntu-24.04
-    # Root storage leg (#9488): the six families testing ./internal/storage/postgres
+    # Root storage leg (#9488): the five families testing ./internal/storage/postgres
     # share its 11-21 min -race test build. #9488 predicts 16.9-29.8 min.
+    # #12599 moved the readiness halves to scheduled-readiness: with them this
+    # leg took 39m23s of its 40m cap (job 150312492808).
     timeout-minutes: 40
     services:
       postgres:
@@ -482,9 +484,51 @@ jobs:
         uses: ./.github/actions/postgres-scheduled-storage
         with:
           postgres_container: ${{ job.services.postgres.id }}
+  scheduled-readiness:
+    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-readiness') }}
+    runs-on: ubuntu-24.04
+    # Readiness leg (#12599): the two readiness halves (readiness_a, readiness_b,
+    # ~340s each) split out of scheduled-storage, where the single readiness group
+    # reached 718.6s of its 12m go test timeout and the job 39m23s of its 40m cap.
+    # This leg pays its own ~11.8 min root storage -race build (job 150312492808)
+    # plus ~12 min of tests, so it runs ~24 min inside the same 40 min cap.
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env:
+          POSTGRES_DB: eshu
+          POSTGRES_USER: eshu
+          POSTGRES_PASSWORD: change-me
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd "pg_isready -U eshu -d eshu"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+      - name: Run readiness proof families
+        uses: ./.github/actions/postgres-scheduled-readiness
+        with:
+          postgres_container: ${{ job.services.postgres.id }}
   scheduled-aggregate:
     if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-aggregate') }}
-    needs: [scheduled-setup, scheduled-freshness-scale, scheduled-freshness-a, scheduled-freshness-b, scheduled-ack, scheduled-bulk, scheduled-storage]
+    needs: [scheduled-setup, scheduled-freshness-scale, scheduled-freshness-a, scheduled-freshness-b, scheduled-ack, scheduled-bulk, scheduled-storage, scheduled-readiness]
     runs-on: ubuntu-24.04
     # Bundle assembly. No proof load and no database: 15 min covers checkout,
     # the artifact download, exact per-leg assembly, verification, and retention.
@@ -531,7 +575,8 @@ jobs:
             ${{ runner.temp }}/proof-bundle/liveness.jsonl
             ${{ runner.temp }}/proof-bundle/fanout.jsonl
             ${{ runner.temp }}/proof-bundle/search.jsonl
-            ${{ runner.temp }}/proof-bundle/readiness.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_a.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_b.jsonl
             ${{ runner.temp }}/proof-bundle/container_image_retention.jsonl
             ${{ runner.temp }}/proof-bundle/containerimage.jsonl
             ${{ runner.temp }}/proof-bundle/freshness_links_scale.jsonl

@@ -20,7 +20,10 @@ import postgres_scheduled_runner as runner  # noqa: E402
 
 def copy_contract(root: Path) -> None:
     """Copy workflow routing sources into an inventory mutation checkout."""
-    for relative in (runner.FRAGMENT, runner.BULK_ACTION, runner.STORAGE_ACTION):
+    for relative in (
+        runner.FRAGMENT, runner.BULK_ACTION, runner.STORAGE_ACTION,
+        runner.READINESS_ACTION,
+    ):
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((ROOT / relative).read_bytes())
@@ -212,10 +215,10 @@ class InventoryFragmentTest(unittest.TestCase):
                 ('ESHU_SEARCH_INDEX_PARTITION_LIVE: "1"',
                  'ESHU_SEARCH_INDEX_PARTITION_LIVE: "0"', "search partition"),
                 ("ESHU_DEFERRED_PARTITION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/"
-                 "eshu_readiness_scheduled?sslmode=disable",
+                 "eshu_readiness_a_scheduled?sslmode=disable",
                  "ESHU_DEFERRED_PARTITION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/"
                  "postgres?sslmode=disable", "secondary DSN"),
-                ('${{ runner.temp }}/proof-bundle/readiness.jsonl\n', "", "artifact"),
+                ('${{ runner.temp }}/proof-bundle/readiness_a.jsonl\n', "", "artifact"),
                 ("--events \"${RUNNER_TEMP}/fanout.jsonl\" --group fanout",
                  "--events \"${RUNNER_TEMP}/fanout.jsonl\" --group claim",
                  "event verifier"),
@@ -250,10 +253,12 @@ class InventoryFragmentTest(unittest.TestCase):
             ):
                 action = root / runner.BULK_ACTION
                 storage = root / runner.STORAGE_ACTION
+                readiness = root / runner.READINESS_ACTION
                 fragment = root / runner.FRAGMENT
                 subject = (workflow if old in original else
                            action if old in action.read_text() else
-                           storage if old in storage.read_text() else fragment)
+                           storage if old in storage.read_text() else
+                           readiness if old in readiness.read_text() else fragment)
                 source = subject.read_text()
                 self.assertIn(old, source)
                 changed_text = source.replace(old, new, 1)
@@ -333,8 +338,8 @@ class InventoryFragmentTest(unittest.TestCase):
             runner.verify_proof_bundle(root, inventory, allow_local_simulation=True)
             with self.assertRaisesRegex(ValueError, "local simulation"):
                 runner.verify_proof_bundle(root, inventory)
-            (root / "readiness.jsonl").unlink()
-            with self.assertRaisesRegex(ValueError, "missing.*readiness"):
+            (root / "readiness_b.jsonl").unlink()
+            with self.assertRaisesRegex(ValueError, "missing.*readiness_b"):
                 runner.verify_proof_bundle(root, inventory, allow_local_simulation=True)
 
 

@@ -13,7 +13,10 @@ if _LIB_DIR not in sys.path:
 import prepush_proof_gate as equiv_lib
 
 INVENTORY_DIR = "scripts/lib/postgres_scheduled_inventory.d"
-READINESS_INVENTORY = f"{INVENTORY_DIR}/readiness.json"
+# #12599: the readiness family is sharded into two inventory fragments.
+READINESS_INVENTORIES = (
+    f"{INVENTORY_DIR}/readiness_a.json", f"{INVENTORY_DIR}/readiness_b.json",
+)
 CONTENTION_INVENTORY = "scripts/lib/reducer_contention_inventory.json"
 LIVE_TESTS_DIR = "specs/live-tests.d"
 CONTRACT_SPEC = "scripts/lib/postgres_scheduled_contract.py"
@@ -31,7 +34,7 @@ PERF_MEASUREMENTS_DOC = "docs/public/reference/scale-and-performance-measurement
 
 REREAD_DOCS = (
     AGENTS_DOC, LOCAL_TESTING_DOC, PROOF_VALIDATION_DOC, POSTGRES_DIAG_DOC,
-    PERF_MEASUREMENTS_DOC, CONTRACT_SPEC, READINESS_INVENTORY, PR_WORKFLOW_SPEC,
+    PERF_MEASUREMENTS_DOC, CONTRACT_SPEC, *READINESS_INVENTORIES, PR_WORKFLOW_SPEC,
 )
 
 # Local proof-surface catalog in reporting order (standalone; no runtime link to reviewd).
@@ -214,7 +217,7 @@ def check_pr_live_enrollment(repo_dir, added_or_modified):
             continue
         if isinstance(data, dict):
             enrolled_all.update(data.keys())
-            if inv_rel == READINESS_INVENTORY:
+            if inv_rel in READINESS_INVENTORIES:
                 enrolled_readiness.update(data.keys())
     wf_raw = meta_blobs.get(f"HEAD:{PR_WORKFLOW_SPEC}")
     workflow_paths = parse_workflow_paths(wf_raw) if wf_raw is not None else set()
@@ -246,7 +249,7 @@ def check_pr_live_enrollment(repo_dir, added_or_modified):
                 failed = True
         if rel in enrolled_readiness and RE_DIRECT_DISPOSABLE.search(content) and not RE_FAIRNESS_OPT_IN.search(content):
             details.append(
-                f'{rel}: enrolled in {READINESS_INVENTORY} but reads os.Getenv/LookupEnv("ESHU_POSTGRES_DISPOSABLE") '
+                f'{rel}: enrolled in a readiness inventory ({", ".join(READINESS_INVENTORIES)}) but reads os.Getenv/LookupEnv("ESHU_POSTGRES_DISPOSABLE") '
                 "without reducerFairnessProofOptIn or ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE (readiness proofs leave ESHU_POSTGRES_DISPOSABLE unset)"
             )
             failed = True
@@ -256,7 +259,7 @@ def check_pr_live_enrollment(repo_dir, added_or_modified):
         return None
     return {
         "check": "pr-live-enrollment", "requirement": "live-postgres", "triggers": triggers or sorted(gated_contents),
-        "details": details, "reread": [CONTRACT_SPEC, READINESS_INVENTORY, PR_WORKFLOW_SPEC, PROOF_VALIDATION_DOC],
+        "details": details, "reread": [CONTRACT_SPEC, *READINESS_INVENTORIES, PR_WORKFLOW_SPEC, PROOF_VALIDATION_DOC],
     }
 
 def strip_line_comment(line):
