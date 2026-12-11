@@ -101,6 +101,9 @@ describe("RepositoryFreshnessSection", () => {
     expect(await screen.findByText(/Indexing a1b2c3d4e5/)).toBeInTheDocument();
     expect(screen.getByText("projecting — 5 items left")).toBeInTheDocument();
     expect(screen.getByText("Collected")).toBeInTheDocument();
+    expect(screen.getByText("Reduced")).toBeInTheDocument();
+    expect(screen.getByText("Projected")).toBeInTheDocument();
+    expect(screen.getByText("Materialized")).toBeInTheDocument();
     expect(screen.getByText("project · running: 5")).toBeInTheDocument();
   });
 

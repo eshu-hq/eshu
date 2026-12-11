@@ -108,6 +108,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     messageId: "app.nav.group.security",
     items: [
       {
+        to: "/security",
+        messageId: "app.nav.item.securityCommand",
+        icon: ShieldCheck,
+        alert: true,
+      },
+      {
         to: "/vulnerabilities",
         messageId: "app.nav.item.vulnerabilities",
         icon: ShieldCheck,

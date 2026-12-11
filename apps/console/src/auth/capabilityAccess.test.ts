@@ -136,19 +136,30 @@ describe("buildAllowedNavSet", () => {
     expect(allowed.has("/admin")).toBe(true);
   });
 
-  it("supply_chain family grants sbom, vulnerabilities, images, dependencies, findings, ci-cd", () => {
+  it("supply_chain family grants security, sbom, vulnerabilities, images, dependencies, findings, ci-cd", () => {
     const auth = makeAuth({
       all_scopes: false,
       permission_catalog_enforced: true,
       allowed_permission_features: ["supply_chain"],
     });
     const allowed = buildAllowedNavSet(auth);
+    expect(allowed.has("/security")).toBe(true);
     expect(allowed.has("/sbom")).toBe(true);
     expect(allowed.has("/vulnerabilities")).toBe(true);
     expect(allowed.has("/images")).toBe(true);
     expect(allowed.has("/dependencies")).toBe(true);
     expect(allowed.has("/findings")).toBe(true);
     expect(allowed.has("/ci-cd/run-correlations")).toBe(true);
+  });
+
+  it("hides /security when supply_chain is withheld", () => {
+    const auth = makeAuth({
+      all_scopes: false,
+      permission_catalog_enforced: true,
+      allowed_permission_features: ["ask_search"],
+    });
+    expect(buildAllowedNavSet(auth).has("/security")).toBe(false);
+    expect(canAccessNav("/security", auth)).toBe(false);
   });
 
   it("shows /admin when only `tokens` is granted (#4969 partial grant)", () => {

@@ -50,6 +50,7 @@ const pendingStates: Record<keyof typeof APP_ROUTE_PATHS, PendingState> = {
   surfaceInventory: { heading: "Surface Inventory" },
   iac: { heading: "IaC Inventory" },
   replatforming: { heading: "Replatforming plans" },
+  security: { heading: "Security Command" },
   findings: { heading: "Findings" },
   deadCode: { heading: "Dead code" },
   vulnerabilities: { heading: "Vulnerabilities" },

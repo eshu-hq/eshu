@@ -17,8 +17,10 @@ import {
   affectedServicesGraph,
   detailFromModelRow,
   loadVulnerabilityDetail,
+  loadVulnerabilityImpactFindings,
+  sanitizeExternalHttpUrl,
 } from "../api/vulnerability";
-import type { VulnDetail } from "../api/vulnerability";
+import type { VulnDetail, VulnImpactFindingRow } from "../api/vulnerability";
 import { Panel, StatTile, Badge } from "../components/atoms";
 import { GraphCanvas } from "../components/GraphCanvas";
 import { InvestigationEvidencePacketReader } from "../components/InvestigationEvidencePacketReader";
@@ -27,6 +29,26 @@ import type { ConsoleModel, Severity } from "../console/types";
 
 const sevColor = (s: string): string =>
   SEVERITY_COLOR[(s as Severity) in SEVERITY_COLOR ? (s as Severity) : "medium"];
+
+function formatOrdinal(n: number): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1:
+      return `${n}st`;
+    case 2:
+      return `${n}nd`;
+    case 3:
+      return `${n}rd`;
+    default:
+      return `${n}th`;
+  }
+}
+
+function cweHref(cwe: string): string | null {
+  const match = cwe.match(/CWE-(\d+)/i);
+  return match ? `https://cwe.mitre.org/data/definitions/${match[1]}.html` : null;
+}
 
 export function VulnDetailPage({
   model,
@@ -37,6 +59,9 @@ export function VulnDetailPage({
 }): React.JSX.Element {
   const { id = "" } = useParams<{ id: string }>();
   const [detail, setDetail] = useState<VulnDetail | null>(null);
+  const [impactFindings, setImpactFindings] = useState<readonly VulnImpactFindingRow[]>([]);
+  const [impactFilter, setImpactFilter] = useState<"vulnerable" | "all">("vulnerable");
+  const [pkgFilter, setPkgFilter] = useState<string>("");
   const [packet, setPacket] = useState<InvestigationPacketResult | null>(null);
   const [packetError, setPacketError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -45,15 +70,22 @@ export function VulnDetailPage({
     let cancelled = false;
     setLoading(true);
     setDetail(null);
+    setImpactFindings([]);
+    setImpactFilter("vulnerable");
+    setPkgFilter("");
     setPacket(null);
     setPacketError("");
     if (!client) {
       setLoading(false);
       return;
     }
-    void loadVulnerabilityDetail(client, id).then((d) => {
+    void Promise.all([
+      loadVulnerabilityDetail(client, id),
+      loadVulnerabilityImpactFindings(client, id),
+    ]).then(([d, findings]) => {
       if (!cancelled) {
         setDetail(d);
+        setImpactFindings(findings);
         setLoading(false);
       }
     });
@@ -101,15 +133,54 @@ export function VulnDetailPage({
     };
   }, [client, packetQuery]);
 
-  const services = affectedFromModel(id, model.vulnerabilities);
+  const liveServices = useMemo(
+    () => [
+      ...new Set(
+        impactFindings
+          .filter((f) => f.impactStatus !== "not_affected_known_fixed")
+          .map((f) => f.serviceName)
+          .filter((s): s is string => Boolean(s)),
+      ),
+    ],
+    [impactFindings],
+  );
+  const services = useMemo(
+    () => [...new Set([...affectedFromModel(id, model.vulnerabilities), ...liveServices])],
+    [id, liveServices, model.vulnerabilities],
+  );
+  const vulnerableFindings = useMemo(
+    () => impactFindings.filter((f) => f.impactStatus !== "not_affected_known_fixed"),
+    [impactFindings],
+  );
+  const patchedFindings = useMemo(
+    () => impactFindings.filter((f) => f.impactStatus === "not_affected_known_fixed"),
+    [impactFindings],
+  );
+  const visibleImpactFindings = (
+    impactFilter === "vulnerable" ? vulnerableFindings : impactFindings
+  ).filter((f) => {
+    if (!pkgFilter) return true;
+    const needle = pkgFilter.toLowerCase();
+    return (
+      f.packageName.toLowerCase().includes(needle) || needle.includes(f.packageName.toLowerCase())
+    );
+  });
   const graph = affectedServicesGraph(id, services);
 
   return (
     <div className="page">
       <div className="page-intro">
-        <Link to="/vulnerabilities" className="link-btn">
-          ← Vulnerabilities
-        </Link>
+        <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
+          <Link to="/vulnerabilities" className="link-btn">
+            ← Vulnerabilities
+          </Link>
+          <Link
+            to={`/security?tab=supply-chain&cve=${encodeURIComponent(id)}`}
+            className="link-btn"
+          >
+            Trace 6-stage correlation in Security Command →
+          </Link>
+        </div>
         <h2 style={{ marginTop: 8 }}>{id}</h2>
         <p>
           Advisory detail from{" "}
@@ -159,9 +230,19 @@ export function VulnDetailPage({
             />
             <StatTile
               label="EPSS"
-              value={effective.epss !== null ? `${(effective.epss * 100).toFixed(0)}%` : "—"}
+              value={
+                effective.epss !== null
+                  ? effective.epss * 100 < 1
+                    ? `${(effective.epss * 100).toFixed(2)}%`
+                    : `${(effective.epss * 100).toFixed(0)}%`
+                  : "—"
+              }
               color="var(--ember)"
-              sub="exploit probability"
+              sub={
+                effective.epssPercentile !== null
+                  ? `${formatOrdinal(Math.round(effective.epssPercentile * 100))} percentile · exploit probability`
+                  : "exploit probability"
+              }
             />
             <StatTile
               label="Fix"
@@ -184,15 +265,86 @@ export function VulnDetailPage({
                   </div>
                   <div>
                     <span className="t-mut">CVE</span>
-                    <span className="mono">{effective.cveIds.join(", ") || "—"}</span>
+                    <span
+                      className="mono"
+                      style={{
+                        display: "flex",
+                        gap: 6,
+                        flexWrap: "wrap",
+                        justifyContent: "flex-end",
+                      }}
+                    >
+                      {effective.cveIds.length > 0
+                        ? effective.cveIds.map((cve) => (
+                            <a
+                              key={cve}
+                              className="link-btn"
+                              href={`https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cve)}`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {cve} ↗
+                            </a>
+                          ))
+                        : "—"}
+                    </span>
                   </div>
                   <div>
                     <span className="t-mut">GHSA</span>
-                    <span className="mono">{effective.ghsaIds.join(", ") || "—"}</span>
+                    <span
+                      className="mono"
+                      style={{
+                        display: "flex",
+                        gap: 6,
+                        flexWrap: "wrap",
+                        justifyContent: "flex-end",
+                      }}
+                    >
+                      {effective.ghsaIds.length > 0
+                        ? effective.ghsaIds.map((ghsa) => (
+                            <a
+                              key={ghsa}
+                              className="link-btn"
+                              href={`https://github.com/advisories/${encodeURIComponent(ghsa)}`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {ghsa} ↗
+                            </a>
+                          ))
+                        : "—"}
+                    </span>
                   </div>
                   <div>
                     <span className="t-mut">CWE</span>
-                    <span className="mono">{effective.cwes.join(", ") || "—"}</span>
+                    <span
+                      className="mono"
+                      style={{
+                        display: "flex",
+                        gap: 6,
+                        flexWrap: "wrap",
+                        justifyContent: "flex-end",
+                      }}
+                    >
+                      {effective.cwes.length > 0
+                        ? effective.cwes.map((cwe) => {
+                            const href = cweHref(cwe);
+                            return href ? (
+                              <a
+                                key={cwe}
+                                className="link-btn"
+                                href={href}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                {cwe} ↗
+                              </a>
+                            ) : (
+                              <span key={cwe}>{cwe}</span>
+                            );
+                          })
+                        : "—"}
+                    </span>
                   </div>
                 </div>
               </Panel>
@@ -201,41 +353,79 @@ export function VulnDetailPage({
                   <p className="empty">No affected packages reported.</p>
                 ) : (
                   <ul className="plain-list">
-                    {effective.packages.map((p, i) => (
-                      <li
-                        key={`${p.name}-${i}`}
-                        className="row"
-                        style={{ justifyContent: "space-between" }}
-                      >
-                        <span className="mono" style={{ fontSize: ".78rem" }}>
-                          {p.name}
-                        </span>
-                        {p.fixedVersion ? (
-                          <Badge tone="teal">{p.fixedVersion}</Badge>
-                        ) : (
-                          <Badge tone="crit">none</Badge>
-                        )}
-                      </li>
-                    ))}
+                    {effective.packages.map((p, i) => {
+                      const activePkg = pkgFilter === p.name;
+                      return (
+                        <li
+                          key={`${p.name}-${i}`}
+                          className="row"
+                          style={{
+                            justifyContent: "space-between",
+                            alignItems: "flex-start",
+                            gap: 8,
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <button
+                            type="button"
+                            className="link-btn mono"
+                            style={{
+                              fontSize: ".78rem",
+                              overflowWrap: "anywhere",
+                              textAlign: "left",
+                              fontWeight: activePkg ? 700 : 500,
+                            }}
+                            title="Click to filter affected repositories by this package"
+                            onClick={() => setPkgFilter((cur) => (cur === p.name ? "" : p.name))}
+                          >
+                            {p.name}
+                          </button>
+                          {p.fixedVersions && p.fixedVersions.length > 0 ? (
+                            <div
+                              style={{
+                                display: "flex",
+                                flexWrap: "wrap",
+                                gap: 4,
+                                justifyContent: "flex-end",
+                              }}
+                            >
+                              {p.fixedVersions.map((fv) => (
+                                <Badge key={fv} tone="teal">
+                                  {fv}
+                                </Badge>
+                              ))}
+                            </div>
+                          ) : p.fixedVersion ? (
+                            <Badge tone="teal">{p.fixedVersion}</Badge>
+                          ) : (
+                            <Badge tone="crit">none</Badge>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </Panel>
               {effective.references.length > 0 ? (
                 <Panel title="References">
                   <ul className="plain-list">
-                    {effective.references.slice(0, 8).map((r) => (
-                      <li key={r}>
-                        <a
-                          className="link-btn mono"
-                          style={{ fontSize: ".74rem" }}
-                          href={r}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          {r}
-                        </a>
-                      </li>
-                    ))}
+                    {effective.references
+                      .map((r) => sanitizeExternalHttpUrl(r))
+                      .filter((r): r is string => r !== null)
+                      .slice(0, 8)
+                      .map((r) => (
+                        <li key={r}>
+                          <a
+                            className="link-btn mono"
+                            style={{ fontSize: ".74rem" }}
+                            href={r}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {r}
+                          </a>
+                        </li>
+                      ))}
                   </ul>
                 </Panel>
               ) : null}
@@ -243,16 +433,111 @@ export function VulnDetailPage({
 
             <Panel
               className="flush"
-              title="Affected services"
-              sub={`${services.length} reachable · AFFECTED_BY`}
+              title="Affected repositories & services"
+              sub={`${vulnerableFindings.length} vulnerable · ${patchedFindings.length} patched · ${services.length} services`}
             >
-              {services.length === 0 ? (
+              {services.length > 0 ? (
+                <GraphCanvas graph={graph} layout="radial" height={320} />
+              ) : null}
+              {impactFindings.length === 0 && services.length === 0 ? (
                 <p className="empty" style={{ padding: 20 }}>
-                  No affected services joined from impact findings for this advisory.
+                  No affected repositories or services joined from impact findings for this
+                  advisory.
                 </p>
-              ) : (
-                <GraphCanvas graph={graph} layout="radial" height={420} />
-              )}
+              ) : impactFindings.length > 0 ? (
+                <div style={{ padding: 14 }}>
+                  <div
+                    className="row"
+                    style={{
+                      gap: 8,
+                      marginBottom: 12,
+                      flexWrap: "wrap",
+                      justifyContent: "space-between",
+                    }}
+                  >
+                    <div className="row" style={{ gap: 6 }}>
+                      <button
+                        type="button"
+                        className={`link-btn ${impactFilter === "vulnerable" ? "active" : ""}`}
+                        onClick={() => setImpactFilter("vulnerable")}
+                      >
+                        Vulnerable ({vulnerableFindings.length})
+                      </button>
+                      <button
+                        type="button"
+                        className={`link-btn ${impactFilter === "all" ? "active" : ""}`}
+                        onClick={() => setImpactFilter("all")}
+                      >
+                        All findings ({impactFindings.length})
+                      </button>
+                      {pkgFilter ? (
+                        <button type="button" className="link-btn" onClick={() => setPkgFilter("")}>
+                          Package: {pkgFilter} ×
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                  {visibleImpactFindings.length === 0 ? (
+                    <p className="t-mut" style={{ fontSize: ".82rem" }}>
+                      {pkgFilter
+                        ? `No ${impactFilter === "vulnerable" ? "vulnerable " : ""}repository instances match package "${pkgFilter}". Clear the package filter or switch to "All findings" to inspect other rows.`
+                        : impactFilter === "vulnerable" && patchedFindings.length > 0
+                          ? `All ${patchedFindings.length} scanned repository instances in this page are already on a fixed version. Switch to "All findings" to inspect patched repos.`
+                          : "No repository instances match the active filters."}
+                    </p>
+                  ) : (
+                    <div style={{ overflowX: "auto" }}>
+                      <table className="tbl" style={{ width: "100%" }}>
+                        <thead>
+                          <tr>
+                            <th>Repository</th>
+                            <th>Installed</th>
+                            <th>Status</th>
+                            <th>Priority</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {visibleImpactFindings.slice(0, 40).map((f) => (
+                            <tr key={f.findingId}>
+                              <td className="mono" style={{ fontSize: ".78rem" }}>
+                                {f.repositoryId ? (
+                                  <Link
+                                    className="link-btn"
+                                    to={`/repositories/${encodeURIComponent(f.repositoryId)}/source`}
+                                  >
+                                    {f.repositoryName} ↗
+                                  </Link>
+                                ) : (
+                                  f.repositoryName
+                                )}
+                              </td>
+                              <td className="mono" style={{ fontSize: ".78rem" }}>
+                                {f.observedVersion ?? "—"}
+                              </td>
+                              <td>
+                                <Badge
+                                  tone={
+                                    f.impactStatus === "not_affected_known_fixed"
+                                      ? "teal"
+                                      : f.impactStatus === "affected_exact"
+                                        ? "crit"
+                                        : "warn"
+                                  }
+                                >
+                                  {f.impactStatus}
+                                </Badge>
+                              </td>
+                              <td className="mono" style={{ fontSize: ".78rem" }}>
+                                {f.priorityBucket ?? "—"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              ) : null}
             </Panel>
           </div>
           <div className="mt">
