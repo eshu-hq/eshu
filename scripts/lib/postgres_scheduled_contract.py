@@ -293,6 +293,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/cloudposture/*.go",
     "go/internal/storage/postgres/cloudflare/*.go",
     "go/internal/storage/postgres/crossplane/testdata/**",
+    "go/internal/storage/postgres/deferred_trigger_contention_audit_helpers_test.go",
     "go/internal/storage/postgres/deploy/config/*.go",
     "go/internal/storage/postgres/drift_repo_reopen_trigger_perf_live_helpers_test.go",
     "go/internal/storage/postgres/facts/carry/*.go",

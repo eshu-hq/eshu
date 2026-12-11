@@ -386,5 +386,19 @@
     "tests": [
       "TestReadAWSFreshnessSnapshotExcludesDeferredTriggersLive"
     ]
+  },
+  "go/internal/storage/postgres/deferred_trigger_contention_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestAWSFreshnessClaimContentionUnderBacklogLive"
+    ]
+  },
+  "go/internal/storage/postgres/deferred_trigger_scale_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestAWSFreshnessNotBeforeScaleBudgetLive"
+    ]
   }
 }

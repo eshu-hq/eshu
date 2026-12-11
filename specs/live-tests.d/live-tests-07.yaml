@@ -1160,6 +1160,16 @@ tests:
     class: verified_scheduled
     reason: "#12470 disposable PostgreSQL proof that the AWS freshness status read leaves queued triggers deferred to a future not_before out of the oldest queued age and reports them as deferred_count, counts a queued row whose not_before has passed as claimable, ignores non-queued rows, and reports zero age with every queued row deferred; runs in PR-triggered postgres-scheduled readiness group on a disposable bootstrapped database per test"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/deferred_trigger_contention_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12470 disposable PostgreSQL contention proof for the AWS freshness not_before claim path: eight claimants with their own owner ids drain a 1,500-trigger backlog (300 deferred to a future not_before) with a concurrent reaper, random handoff, deferral and abandonment, and stale holders firing fenced writes after a reap; a row-level audit observer proves no row is claimed while claimed, no future not_before is claimed, no stale write takes effect, each claim chain completes once, phase 1 drains inside a wall-clock budget, and a second phase past every not_before claims each deferred row exactly once; runs in PR-triggered postgres-scheduled readiness group on a disposable database holding the store's own DDL"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/deferred_trigger_scale_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12470 disposable PostgreSQL scaled-perf proof: the shipped AWS freshness claim statement and status backlog read at 50,000 triggers with 10,000 queued (2,500 oldest deferred, and all deferred) must stay inside explicit median budgets, the claim must use aws_freshness_triggers_status_received_idx in its custom plan, and the status read must keep deferred rows out of the age and count them; the pre-change claim and status statements are derived from the shipped text and timed on the same rows, with EXPLAIN (ANALYZE, BUFFERS) plans logged; runs in PR-triggered postgres-scheduled readiness group on a disposable database holding the store's own DDL"
+    runner: postgres-scheduled
   - file: go/internal/coordinator/service_aws_freshness_component_live_test.go
     tag: ~
     class: verified_scheduled
