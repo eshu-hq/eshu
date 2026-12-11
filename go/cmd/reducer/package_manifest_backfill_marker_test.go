@@ -19,11 +19,9 @@ import (
 
 func TestPackageManifestBackfillCursorSampleUsesStorageMarker(t *testing.T) {
 	queries := make(chan []driver.NamedValue, 1)
-	sql.Register("package_manifest_backfill_marker_probe", packageManifestMarkerProbeDriver{queries: queries})
-	database, err := sql.Open("package_manifest_backfill_marker_probe", "")
-	if err != nil {
-		t.Fatalf("open marker probe database: %v", err)
-	}
+	// sql.OpenDB registers nothing process-wide, so the test can run again in
+	// the same binary and each run gets its own channel.
+	database := sql.OpenDB(packageManifestMarkerProbeDriver{queries: queries})
 	defer database.Close()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -56,6 +54,12 @@ type packageManifestMarkerProbeDriver struct {
 func (d packageManifestMarkerProbeDriver) Open(string) (driver.Conn, error) {
 	return &packageManifestMarkerProbeConn{queries: d.queries}, nil
 }
+
+func (d packageManifestMarkerProbeDriver) Connect(context.Context) (driver.Conn, error) {
+	return d.Open("")
+}
+
+func (d packageManifestMarkerProbeDriver) Driver() driver.Driver { return d }
 
 type packageManifestMarkerProbeConn struct {
 	queries chan []driver.NamedValue
