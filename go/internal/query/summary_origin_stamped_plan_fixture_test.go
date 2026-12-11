@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"testing"
 )
 
 // This file holds the plan checks TestCloudResourceOriginStampedScaleLive
@@ -17,6 +18,7 @@ var (
 	stampedPlanRelationRe = regexp.MustCompile(` on (graph_node_owner|ingestion_scopes|scope_generations)\b`)
 	stampedPlanLoopsRe    = regexp.MustCompile(`loops=(\d+)`)
 	stampedPlanEstimateRe = regexp.MustCompile(`\(cost=[0-9.]+\.\.[0-9.]+ rows=(\d+) width=`)
+	stampedPlanCostRe     = regexp.MustCompile(`cost=[0-9.]+\.\.([0-9.]+)`)
 )
 
 // stampedGroupPlanViolations reports how an EXPLAIN (ANALYZE, BUFFERS) plan
@@ -25,11 +27,18 @@ var (
 // temp spill, and no scope-table probe per owner. The leg picks probe the scope
 // tables once per origin input, so maxLegRows (the largest leg, far below the
 // live owner count) bounds those; the stamp liveness join runs once per tally
-// row, a few dozen at most.
+// row, a few dozen at most. The whole-plan cost must also stay below the
+// default jit_above_cost (#12532): above it every request pays ~40 ms of JIT
+// compilation that the execution never earns back at this fixture's size.
 func stampedGroupPlanViolations(plan string, maxLegRows int) []string {
 	var bad []string
 	if strings.Contains(plan, "fact_records") {
 		bad = append(bad, "touches fact_records")
+	}
+	if m := stampedPlanCostRe.FindStringSubmatch(strings.SplitN(plan, "\n", 2)[0]); m == nil {
+		bad = append(bad, "has no readable whole-plan cost")
+	} else if cost, err := strconv.ParseFloat(m[1], 64); err != nil || cost >= 100000 {
+		bad = append(bad, fmt.Sprintf("costs %s, at or over the default jit_above_cost 100000", m[1]))
 	}
 	if !strings.Contains(plan, "CTE live_origin_stamps") {
 		bad = append(bad, "missing materialized CTE live_origin_stamps")
@@ -131,4 +140,36 @@ func stampedOwnerTallyNode(plan string) string {
 	}
 	node, _, _ := strings.Cut(strings.TrimSpace(below), "  (")
 	return strings.TrimPrefix(node, "->  ")
+}
+
+// TestStampedGroupPlanViolationsBoundsPlanCost pins the #12532 cost bound: a
+// stamped group plan whose whole-plan cost reaches the default jit_above_cost
+// (100000) pays JIT compilation on every request, so the check must report it,
+// and a plan with no readable top-level cost must not pass unseen.
+func TestStampedGroupPlanViolationsBoundsPlanCost(t *testing.T) {
+	t.Parallel()
+
+	hasCostViolation := func(plan string) bool {
+		for _, v := range stampedGroupPlanViolations(plan, 1) {
+			if strings.Contains(v, "jit_above_cost") || strings.Contains(v, "whole-plan cost") {
+				return true
+			}
+		}
+		return false
+	}
+	for name, tc := range map[string]struct {
+		plan string
+		want bool
+	}{
+		// Top-level costs observed on the pinned image at the scale fixture:
+		// the pre-#12559 leg CTEs and the shape after it.
+		"over_jit_above_cost":  {"Limit  (cost=343912.97..343912.98 rows=1 width=48) (actual time=1.0..1.0 rows=1.00 loops=1)", true},
+		"at_jit_above_cost":    {"Limit  (cost=99999.00..100000.00 rows=1 width=48) (actual time=1.0..1.0 rows=1.00 loops=1)", true},
+		"under_jit_above_cost": {"Limit  (cost=15040.53..15040.54 rows=1 width=48) (actual time=1.0..1.0 rows=1.00 loops=1)", false},
+		"no_top_level_cost":    {"Limit\n  ->  Seq Scan on t  (cost=0.00..1.00 rows=1 width=4)", true},
+	} {
+		if got := hasCostViolation(tc.plan); got != tc.want {
+			t.Errorf("%s: cost violation = %v, want %v (violations %v)", name, got, tc.want, stampedGroupPlanViolations(tc.plan, 1))
+		}
+	}
 }

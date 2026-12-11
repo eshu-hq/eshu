@@ -59,7 +59,7 @@ tests:
   - file: go/internal/query/summary_origin_stamped_scale_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#12444 disposable PostgreSQL scaled guard at 44,000 owners / 33,000 live with parity-cardinality materialized origin inputs: fully stamped group_by=management_origin and management_origin=applied builders return the seed-formula groups with no fact_records plan node, per-owner (leg, match_key) index probes, and warm medians inside the 300 ms budget; runs in PR-triggered postgres-scheduled disposable_query group"
+    reason: "#12444 disposable PostgreSQL scaled guard at 44,000 owners / 33,000 live with parity-cardinality materialized origin inputs: fully stamped group_by=management_origin and management_origin=applied builders return the seed-formula groups with no fact_records plan node, per-owner (leg, match_key) index probes, and warm medians inside the 300 ms budget; the eight stamped group shapes also plan below the default jit_above_cost (#12532) with the server setting pinned, while management_origin=applied is not cost-bounded until #12565; runs in PR-triggered postgres-scheduled disposable_query group"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/graph/owner/origin_backfill_live_test.go
     tag: ~
