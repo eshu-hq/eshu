@@ -5,6 +5,7 @@ package awsfreshnessstore
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -313,6 +314,25 @@ func TestAWSFreshnessStoreMarkTriggersDeferredFencesAndSetsNotBefore(t *testing.
 	}
 	if err := store.MarkTriggersDeferred(context.Background(), []freshness.StoredTrigger{{TriggerID: "trigger-1"}}, now, time.Time{}); err == nil {
 		t.Fatal("MarkTriggersDeferred() with zero not_before = nil error, want refusal")
+	}
+}
+
+// TestAWSFreshnessStoreMarkTriggersDeferredWrapsExecError pins that a failed
+// deferral write keeps the driver error reachable with errors.Is, so the
+// coordinator's retry classification still sees the cause.
+func TestAWSFreshnessStoreMarkTriggersDeferredWrapsExecError(t *testing.T) {
+	t.Parallel()
+
+	cause := errors.New("driver: connection reset")
+	db := &fake.ExecQueryer{ExecErrors: []error{cause}}
+	store := NewAWSFreshnessStore(db)
+	now := time.Date(2026, time.December, 10, 12, 0, 0, 0, time.UTC)
+
+	err := store.MarkTriggersDeferred(context.Background(), []freshness.StoredTrigger{
+		{TriggerID: "trigger-1", ClaimFencingToken: 4},
+	}, now, now.Add(time.Hour))
+	if !errors.Is(err, cause) {
+		t.Fatalf("MarkTriggersDeferred() error = %v, want wrapped %v", err, cause)
 	}
 }
 
