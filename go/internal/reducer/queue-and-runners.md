@@ -332,10 +332,15 @@ The lease claim and the lease release each run on a context that ignores the
 runner's cancellation, bounded at `10s` apiece (#12508), so shutdown never
 abandons a claim mid-statement. The cost is that a stalled database can delay
 shutdown by up to the claim bound plus the release bound: `10s + 10s = 20s`
-for the cycle in flight. The release `COMMIT` has no client deadline of its
-own, so a commit stuck on a dead connection waits for TCP to fail; the
-server-side `10s` idle-in-transaction bound still frees the domain lock. A claim error always triggers a release, because the
-claim may have committed before the error. If that release also fails, its
+for the cycle in flight. The release `COMMIT` is inside the release bound:
+the pgx stdlib driver commits on the context the transaction began with. At
+that deadline pgx closes the connection and sends a cancel request, which
+aborts a `COMMIT` still running on the server; the release rolls back and the
+lease expires on its TTL. A cancel request that cannot reach the server leaves
+that `COMMIT` to finish there. Between statements, the server-side `10s`
+idle-in-transaction bound ends the session of a stalled client and frees the
+domain lock. A claim error always triggers a release, because the claim may
+have committed before the error. If that release also fails, its
 WARN `repo dependency partition lease release failed; the lease expires on its
 TTL` carries `release_trigger=claim_error` and the claim error as
 `claim_error`, beside the same `domain`, `partition_id`, `partition_count`, and

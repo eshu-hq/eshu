@@ -189,6 +189,7 @@
     "group": "claim",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
+      "TestReleasePartitionLeaseCommitHonorsCallerDeadlineAgainstPostgres",
       "TestReleasePartitionLeaseQueuesBehindBlockedClaimAgainstPostgres"
     ]
   },

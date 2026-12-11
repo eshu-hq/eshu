@@ -412,7 +412,13 @@ class PostgresScheduledContractTests(unittest.TestCase):
         fragment = ROOT / f"scripts/lib/postgres_scheduled_inventory.d/{group}.json"
         row = json.loads(fragment.read_text(encoding="utf-8"))[proof]
         self.assertEqual(row["group"], group)
-        self.assertEqual(row["tests"], ["TestReleasePartitionLeaseQueuesBehindBlockedClaimAgainstPostgres"])
+        self.assertEqual(
+            row["tests"],
+            [
+                "TestReleasePartitionLeaseCommitHonorsCallerDeadlineAgainstPostgres",
+                "TestReleasePartitionLeaseQueuesBehindBlockedClaimAgainstPostgres",
+            ],
+        )
         self.assertIn(f'os.Getenv("{CONTRACT.DSNS[group]}")', (ROOT / proof).read_text(encoding="utf-8"))
         self.assertIn(source, CONTRACT.PR_PATHS)
         spec = (ROOT / "specs/ci-pr-workflows.d/postgres-scheduled-live.yml").read_text(encoding="utf-8")
