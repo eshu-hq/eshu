@@ -126,7 +126,7 @@ ON CONFLICT (work_item_id) DO NOTHING`, fmt.Sprintf("wi-br-%03d", i), sc, gen); 
 
 // TestStage2B1CutoverWorkAndExplainLive proves on live PG18:
 //  1. every cutover pass takes the cutover path: no fan-out holder read or
-//     reopen, no cross-scope authorized evidence load, no new finding row
+//     reopen, no cross-scope authorized evidence load, no derived finding
 //     (its retraction of legacy rows is expected and not counted);
 //  2. every legacy vuln-intel:// pass does all three, so (1) is not vacuous;
 //  3. EXPLAIN (ANALYZE, BUFFERS) confirms index usage on vuln_catalog_*_index,
@@ -206,11 +206,11 @@ func TestStage2B1CutoverWorkAndExplainLive(t *testing.T) {
 
 		legacy, cutover := legacyWork(legRes), cutoverWork(cutRes)
 		t.Logf("round %d:\n  legacy=%v %+v\n  cutover=%v %+v", r, legacyElapsed, legacy, cutoverElapsed, cutover)
-		if legacy.fanOutCalls == 0 || legacy.evidenceLoads == 0 || legacy.newFindings == 0 || legacy.cutoverMode != 0 {
-			t.Errorf("round %d: legacy control = %+v, want fan-out calls, evidence loads and new findings > 0 and cutover mode 0", r, legacy)
+		if legacy.fanOutCalls == 0 || legacy.evidenceLoads == 0 || legacy.derivedFindings == 0 || legacy.cutoverMode != 0 {
+			t.Errorf("round %d: legacy control = %+v, want fan-out calls, evidence loads and derived findings > 0 and cutover mode 0", r, legacy)
 		}
 		if want := (passWork{cutoverMode: 1}); cutover != want {
-			t.Errorf("round %d: cutover work = %+v, want %+v (no fan-out call, no authorized evidence load, no new finding)", r, cutover, want)
+			t.Errorf("round %d: cutover work = %+v, want %+v (no fan-out call, no authorized evidence load, no derived finding)", r, cutover, want)
 		}
 	}
 

@@ -114,10 +114,10 @@ func (l *countingEvidenceLoader) ListAuthorizedSupplyChainImpactEvidence(
 // passWork is the work one handler pass did, read from port call counts and the
 // handler result. None of it depends on host speed.
 type passWork struct {
-	fanOutCalls   int64
-	evidenceLoads int64
-	cutoverMode   float64
-	newFindings   int
+	fanOutCalls     int64
+	evidenceLoads   int64
+	cutoverMode     float64
+	derivedFindings int
 }
 
 // instrumentImpactHandler wraps the handler's fan-out and evidence ports with
@@ -135,10 +135,10 @@ func instrumentImpactHandler(
 	handler.AuthorizedEvidenceLoader = loader
 	return func(res reducercontract.Result) passWork {
 		return passWork{
-			fanOutCalls:   fanOut.calls.Swap(0),
-			evidenceLoads: loader.calls.Swap(0),
-			cutoverMode:   res.SubSignals["eval_mode_vuln_intel_cutover"],
-			newFindings:   res.CanonicalWrites,
+			fanOutCalls:     fanOut.calls.Swap(0),
+			evidenceLoads:   loader.calls.Swap(0),
+			cutoverMode:     res.SubSignals["eval_mode_vuln_intel_cutover"],
+			derivedFindings: res.CanonicalWrites,
 		}
 	}
 }
