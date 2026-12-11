@@ -394,9 +394,12 @@ class PostgresScheduledContractTests(unittest.TestCase):
         )
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["coordinator"], (1, 2))
         for pattern in (
+            "go/internal/coordinator/aws/freshness/*.go",
+            "go/internal/coordinator/component/activation/*.go",
             "go/internal/coordinator/component_extension_service.go",
             "go/internal/coordinator/planner/aws/freshness/*.go",
             "go/internal/coordinator/planner/component/extension/*.go",
+            "go/internal/coordinator/schedule/*.go",
             "go/internal/coordinator/scheduled_work.go",
             "go/internal/coordinator/service_aws_freshness.go",
             "go/internal/coordinator/service_aws_freshness_component.go",
