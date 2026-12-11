@@ -34,6 +34,7 @@ PACKAGES = {
     "observability_assets": "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets",
     "pagerduty_entities": "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities",
     "cloud_posture": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture",
+    "coordinator": "github.com/eshu-hq/eshu/go/internal/coordinator",
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
@@ -122,6 +123,7 @@ ADMIN_ENVS = {
         "ESHU_TEST_WORKLOAD_PROBE_POSTGRES",
         "ESHU_TEST_DELTA_UNION_POSTGRES",
     ),
+    "coordinator": ("ESHU_TEST_COORDINATOR_POSTGRES",),
 }
 
 
@@ -167,6 +169,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "observability_assets": (1, 3),
     "pagerduty_entities": (1, 2),
     "cloud_posture": (1, 2),
+    "coordinator": (1, 2),
 }
 
 EXPECTED_POSTGRES_SERVICE = [
@@ -267,6 +270,11 @@ PR_PATHS = {
     "go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_helpers_test.go",
     "go/internal/storage/postgres/cloud_inventory_evidence_sql.go",
     "go/internal/storage/postgres/cloud_inventory_identity_decode.go",
+    "go/internal/coordinator/*.go",
+    "go/internal/coordinator/aws/freshness/*.go",
+    "go/internal/coordinator/planner/aws/freshness/*.go",
+    "go/internal/coordinator/planner/component/extension/*.go",
+    "go/internal/coordinator/schedule/*.go",
     "go/internal/storage/postgres/cloud/dns/*.go",
     "go/internal/storage/postgres/cloudposture/*.go",
     "go/internal/storage/postgres/cloudflare/*.go",

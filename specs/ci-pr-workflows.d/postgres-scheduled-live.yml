@@ -14,6 +14,12 @@ workflows:
   - go/cmd/golden-corpus-gate/testdata/**
   - go/go.mod
   - go/go.sum
+  - go/internal/coordinator/*.go
+  - go/internal/coordinator/aws/freshness/*.go
+  - go/internal/coordinator/planner/aws/freshness/*.go
+  - go/internal/coordinator/planner/component/extension/*.go
+  - go/internal/coordinator/schedule/*.go
+  - go/internal/coordinator/service_aws_freshness_component_live_test.go
   - go/internal/query/*fixture*test.go
   - go/internal/query/active_generation_dependency_count_live_test.go
   - go/internal/query/admin/changedsincepoisonedlinks_live_test.go

@@ -382,6 +382,28 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertIn(pattern, CONTRACT.PR_PATHS)
         self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
+    def test_coordinator_group_and_contract_entries(self) -> None:
+        self.assertEqual(
+            CONTRACT.PACKAGES["coordinator"],
+            "github.com/eshu-hq/eshu/go/internal/coordinator",
+        )
+        self.assertNotIn("coordinator", CONTRACT.DSNS)
+        self.assertEqual(
+            CONTRACT.ADMIN_ENVS["coordinator"],
+            ("ESHU_TEST_COORDINATOR_POSTGRES",),
+        )
+        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["coordinator"], (1, 2))
+        for pattern in (
+            "go/internal/coordinator/*.go",
+            "go/internal/coordinator/aws/freshness/*.go",
+            "go/internal/coordinator/planner/aws/freshness/*.go",
+            "go/internal/coordinator/planner/component/extension/*.go",
+            "go/internal/coordinator/schedule/*.go",
+        ):
+            self.assertIn(pattern, CONTRACT.PR_PATHS)
+            self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+        self.assertEqual(list(CONTRACT.PACKAGES)[-1], "coordinator")
+
     def test_ssmhost_group_and_contract_entries(self) -> None:
         self.assertEqual(
             CONTRACT.PACKAGES["ssmhost"],
