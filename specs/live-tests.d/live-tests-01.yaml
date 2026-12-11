@@ -175,6 +175,11 @@ tests:
     tag: live_nornicdb_answer_truth
     class: ci
     reason: deterministic seeded answer-truth proof; runs on both backends in the live-backend CI job
+  - file: go/cmd/reducer/package_manifest_backfill_cancel_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12525 postgres-scheduled reducer_lock_session group; real pgx proof on the production advisory lock pool that a leader pass cancelled between two statements keeps its session, releases its advisory lock, and commits nothing after the cancel; disposable template0 database per test"
+    runner: postgres-scheduled
   - file: go/cmd/reducer/repo_dependency_commit_response_loss_prove_theory_live_test.go
     tag: ~
     class: scheduled

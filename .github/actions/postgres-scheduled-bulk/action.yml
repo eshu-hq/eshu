@@ -543,6 +543,27 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+    - name: Run reducer_lock_session proofs
+      working-directory: go
+      env:
+        ESHU_TEST_REDUCER_LOCK_SESSION_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+        ESHU_TEST_REDUCER_LOCK_SESSION_POSTGRES_DISPOSABLE: "1"
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group reducer_lock_session)"
+        go test -json -race -count=1 -timeout=6m ./cmd/reducer -run "${selector}" | tee "${RUNNER_TEMP}/reducer_lock_session.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/reducer_lock_session.jsonl" --group reducer_lock_session
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
     - name: Run coordinator proofs
       working-directory: go
       env:
@@ -593,6 +614,7 @@ runs:
           ${{ runner.temp }}/observability_assets.jsonl
           ${{ runner.temp }}/pagerduty_entities.jsonl
           ${{ runner.temp }}/cloud_posture.jsonl
+          ${{ runner.temp }}/reducer_lock_session.jsonl
           ${{ runner.temp }}/coordinator.jsonl
         if-no-files-found: error
         retention-days: 14

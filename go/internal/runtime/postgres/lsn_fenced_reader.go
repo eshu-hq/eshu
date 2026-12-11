@@ -337,6 +337,13 @@ func (a *Access) runLSNFencedStandbyTx(
 ) error {
 	defer func() { _ = conn.Close() }()
 
+	// Read the backend identity before the transaction exists. Once ctx can
+	// cancel an open Tx, database/sql may close conn from its own goroutine,
+	// and conn must not be in use then (#12525).
+	identity := readerBackendIdentity{}
+	if a.readerQueryStartObserver(ctx) != nil {
+		identity = captureReaderBackendIdentity(conn.Conn)
+	}
 	tx, err := conn.BeginTx(ctx, &sql.TxOptions{
 		Isolation: sql.LevelRepeatableRead,
 		ReadOnly:  true,
@@ -363,7 +370,7 @@ func (a *Access) runLSNFencedStandbyTx(
 	}
 	a.observe(ctx, "reader", StageTransactionControl, ctrlStarted, nil)
 
-	a.startReaderQuery(ctx, conn.Conn)
+	a.recordReaderQueryStart(ctx, identity)
 	bizStarted := time.Now()
 	err = fn(ctx, lsnFencedTxQueryer{tx: tx})
 	a.observe(ctx, "reader", StageBusinessQuery, bizStarted, err)

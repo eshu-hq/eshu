@@ -55,6 +55,9 @@
 // and a boot nonce to their configured label prefixes so a new reducer process
 // cannot renew or release the prior process's active lease.
 // SIGINT and SIGTERM trigger clean shutdown through the hosted runtime drain.
+// Shutdown also waits, with no deadline of its own, for the lock-session
+// maintenance loops, whose BEGIN, COMMIT and ROLLBACK a cancel does not
+// interrupt; background-maintenance.md states what bounds that wait.
 //
 // When ESHU_PPROF_ADDR is set, the binary also exposes an opt-in
 // net/http/pprof endpoint via runtime.NewPprofServer, bound to 127.0.0.1

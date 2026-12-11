@@ -12,6 +12,8 @@ workflows:
   - .github/workflows/postgres-scheduled-live.yml
   - go/cmd/golden-corpus-gate/drains_residual_breakdown_live_test.go
   - go/cmd/golden-corpus-gate/testdata/**
+  - go/cmd/reducer/package_manifest_backfill.go
+  - go/cmd/reducer/package_manifest_backfill_cancel_live_test.go
   - go/go.mod
   - go/go.sum
   - go/internal/collector/extensionhost/awscarry/*.go

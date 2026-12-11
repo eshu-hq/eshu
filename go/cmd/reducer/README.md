@@ -109,7 +109,10 @@ flowchart TB
 package-consumption sidecar repair, the secret-lines side table repair (#8833),
 and on Neo4j the id-anchor census (runner in `internal/reducer/maintenance`). Their
 ownership, retry, and shutdown contracts are in
-[Background maintenance](background-maintenance.md).
+[Background maintenance](background-maintenance.md). Shutdown waits for the
+lock-session loops with no deadline; the
+[shutdown bound](background-maintenance.md#shutdown-bound) says what limits a
+stalled transaction.
 
 ## Configuration reference
 

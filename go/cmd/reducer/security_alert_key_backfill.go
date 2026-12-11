@@ -225,7 +225,9 @@ func securityAlertKeyBackfillPollInterval(
 
 // withSecurityAlertKeyBackfillLeadership holds session advisory lock (5318, 12012)
 // on a dedicated connection and runs the backfill's queries and page transactions
-// on that same session so even a single-connection pool cannot starve.
+// on that same session so even a single-connection pool cannot starve. As with
+// withSessionAdvisoryLeadership, backfill must open them with
+// packageManifestBackfillConn.Begin, not conn.BeginTx (#12525).
 func withSecurityAlertKeyBackfillLeadership(
 	ctx context.Context,
 	database *sql.DB,

@@ -97,7 +97,7 @@ JOB_STEPS = {
         "Create fresh observability_assets database", "Run observability_assets proofs",
         "Create fresh pagerduty_entities database", "Run pagerduty_entities proofs",
         "Create fresh cloud_posture database", "Run cloud_posture proofs",
-        "Run coordinator proofs",
+        "Run reducer_lock_session proofs", "Run coordinator proofs",
         "Upload bulk proof streams",
     ),
     "scheduled-storage": (
