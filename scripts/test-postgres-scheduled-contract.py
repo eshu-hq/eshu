@@ -394,11 +394,14 @@ class PostgresScheduledContractTests(unittest.TestCase):
         )
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["coordinator"], (1, 2))
         for pattern in (
-            "go/internal/coordinator/*.go",
-            "go/internal/coordinator/aws/freshness/*.go",
+            "go/internal/coordinator/component_extension_service.go",
             "go/internal/coordinator/planner/aws/freshness/*.go",
             "go/internal/coordinator/planner/component/extension/*.go",
-            "go/internal/coordinator/schedule/*.go",
+            "go/internal/coordinator/scheduled_work.go",
+            "go/internal/coordinator/service_aws_freshness.go",
+            "go/internal/coordinator/service_aws_freshness_component.go",
+            "go/internal/coordinator/service_maintenance.go",
+            "go/internal/storage/postgres/workflow_control_open_targets.go",
         ):
             self.assertIn(pattern, CONTRACT.PR_PATHS)
             self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")

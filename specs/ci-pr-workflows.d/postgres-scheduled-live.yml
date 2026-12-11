@@ -14,12 +14,14 @@ workflows:
   - go/cmd/golden-corpus-gate/testdata/**
   - go/go.mod
   - go/go.sum
-  - go/internal/coordinator/*.go
-  - go/internal/coordinator/aws/freshness/*.go
+  - go/internal/coordinator/component_extension_service.go
   - go/internal/coordinator/planner/aws/freshness/*.go
   - go/internal/coordinator/planner/component/extension/*.go
-  - go/internal/coordinator/schedule/*.go
+  - go/internal/coordinator/scheduled_work.go
+  - go/internal/coordinator/service_aws_freshness.go
+  - go/internal/coordinator/service_aws_freshness_component.go
   - go/internal/coordinator/service_aws_freshness_component_live_test.go
+  - go/internal/coordinator/service_maintenance.go
   - go/internal/query/*fixture*test.go
   - go/internal/query/active_generation_dependency_count_live_test.go
   - go/internal/query/admin/changedsincepoisonedlinks_live_test.go
@@ -385,6 +387,7 @@ workflows:
   - go/internal/storage/postgres/transient_carry_relationship_live_test.go
   - go/internal/storage/postgres/value_flow_refresh_ack_live_test.go
   - go/internal/storage/postgres/value_flow_refresh_fanout_live_test.go
+  - go/internal/storage/postgres/workflow_control_open_targets.go
   - go/internal/storage/postgres/workflow_control_schema_sql.go
   - go/internal/storage/postgres/workload_candidate_precondition.go
   - go/internal/storage/postgres/workload_candidate_precondition_corpus_test.go
