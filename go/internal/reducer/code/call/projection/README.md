@@ -135,6 +135,10 @@ elapsed wait.
   because a claim can commit before it errors — a release failure WARN
   carries `domain`, `partition_id`, `partition_count`, `lease_owner`, and
   `release_trigger` (`claim_error` with `claim_error`, or `cycle_exit`).
+  A renewal still in flight when the heartbeat stops runs to completion,
+  but its outcome is dropped: the cycle has finished and its release
+  follows, so a late failure is not logged as a heartbeat failure or
+  joined into the cycle's error.
 - **The refresh fence MUST be checked before a file-scoped row is written**,
   so a per-file write never races a covering whole-repo or wider-file-set
   refresh landing in the same partition batch.

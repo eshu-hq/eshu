@@ -4,13 +4,20 @@
 package worker
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 var errAmbiguousWorkerClaim = errors.New("claim committed then connection dropped")
@@ -181,5 +188,104 @@ func TestSharedProjectionHeartbeatRenewalSurvivesStopCancel(t *testing.T) {
 		if !claimDL[i] {
 			t.Fatalf("renewal %d has no deadline, want bounded claim context", i)
 		}
+	}
+}
+
+// heartbeatObservers returns telemetry instruments on a manual reader and a
+// logger writing to a buffer, so a test can assert what the heartbeat
+// reported as missed.
+func heartbeatObservers(t *testing.T) (*telemetry.Instruments, *sdkmetric.ManualReader, *slog.Logger, *bytes.Buffer) {
+	t.Helper()
+	reader := sdkmetric.NewManualReader()
+	inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments() error = %v", err)
+	}
+	var logs bytes.Buffer
+	return inst, reader, slog.New(slog.NewTextHandler(&logs, nil)), &logs
+}
+
+func heartbeatMissedTotal(t *testing.T, reader *sdkmetric.ManualReader) int64 {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	var total int64
+	for _, scope := range rm.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			if sum, ok := m.Data.(metricdata.Sum[int64]); ok && m.Name == "eshu_dp_shared_projection_partition_heartbeat_missed_total" {
+				for _, dp := range sum.DataPoints {
+					total += dp.Value
+				}
+			}
+		}
+	}
+	return total
+}
+
+func waitClosed(t *testing.T, ch <-chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(5 * time.Second):
+		t.Fatal(what)
+	}
+}
+
+// TestSharedProjectionHeartbeatDropsRenewalErrorAfterStop holds a renewal in
+// flight, stops the heartbeat, then fails the renewal. The cycle has
+// finished and its owner-scoped release follows, so the late failure must
+// not surface as a missed heartbeat, an ERROR log, or a stop() error.
+func TestSharedProjectionHeartbeatDropsRenewalErrorAfterStop(t *testing.T) {
+	t.Parallel()
+	inst, reader, logger, logs := heartbeatObservers(t)
+	started, gate := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	leases := &leaseContextRecorder{claimFn: func(context.Context, int) (bool, error) {
+		once.Do(func() { close(started) })
+		<-gate
+		return false, context.DeadlineExceeded
+	}}
+	hbCtx, stop := startSharedProjectionLeaseHeartbeat(context.Background(), leaseContextConfig(2*time.Millisecond), leases, inst, logger)
+	waitClosed(t, started, "heartbeat renewal never started")
+	stopErr := make(chan error, 1)
+	go func() { stopErr <- stop() }()
+	waitClosed(t, hbCtx.Done(), "stop() did not cancel the heartbeat context")
+	close(gate)
+	select {
+	case err := <-stopErr:
+		if err != nil {
+			t.Fatalf("stop() = %v, want nil: a renewal that fails after stop belongs to a finished cycle", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("stop() did not return")
+	}
+	if got := heartbeatMissedTotal(t, reader); got != 0 {
+		t.Fatalf("heartbeat missed = %d, want 0 for a renewal that failed after stop", got)
+	}
+	if strings.Contains(logs.String(), "level=ERROR") {
+		t.Fatalf("logs = %q, want no ERROR for a renewal that failed after stop", logs.String())
+	}
+}
+
+// TestSharedProjectionHeartbeatReportsRenewalErrorBeforeStop is the positive
+// pair: a renewal that fails while the cycle is still running is reported.
+func TestSharedProjectionHeartbeatReportsRenewalErrorBeforeStop(t *testing.T) {
+	t.Parallel()
+	inst, reader, logger, logs := heartbeatObservers(t)
+	leases := &leaseContextRecorder{claimFn: func(context.Context, int) (bool, error) {
+		return false, context.DeadlineExceeded
+	}}
+	hbCtx, stop := startSharedProjectionLeaseHeartbeat(context.Background(), leaseContextConfig(2*time.Millisecond), leases, inst, logger)
+	waitClosed(t, hbCtx.Done(), "a failed renewal did not cancel the heartbeat context")
+	if err := stop(); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("stop() = %v, want the renewal's DeadlineExceeded", err)
+	}
+	if got := heartbeatMissedTotal(t, reader); got != 1 {
+		t.Fatalf("heartbeat missed = %d, want 1", got)
+	}
+	if !strings.Contains(logs.String(), "level=ERROR") {
+		t.Fatalf("logs = %q, want an ERROR for the failed renewal", logs.String())
 	}
 }

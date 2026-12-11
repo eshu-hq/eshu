@@ -39,5 +39,8 @@
 // ReleasePartitionLease begins its transaction on the release context, so
 // its COMMIT is bounded too. Every claim error is followed by an
 // owner-scoped release, because a claim can commit before it errors, and
-// the heartbeat always stops before the release runs.
+// the heartbeat always stops before the release runs. A renewal still in
+// flight when the heartbeat stops runs to completion, but its outcome is
+// dropped: the cycle has finished and its release follows, so a late
+// failure is not logged as a heartbeat failure or returned from the cycle.
 package projection

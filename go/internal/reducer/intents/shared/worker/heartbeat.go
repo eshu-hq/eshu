@@ -153,6 +153,14 @@ func startSharedProjectionLeaseHeartbeat(
 				default:
 				}
 				claimed, err := claimSharedPartitionLease(heartbeatCtx, leaseManager, cfg)
+				// stop ran while this renewal was in flight: the cycle
+				// has finished and its unconditional owner-scoped
+				// release follows, so drop the renewal's outcome
+				// instead of reporting a failure for a finished cycle.
+				if heartbeatCtx.Err() != nil {
+					done <- heartbeatErr
+					return
+				}
 				if err != nil {
 					recordFailure(err)
 					continue

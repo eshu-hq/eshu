@@ -4,8 +4,11 @@
 package projection
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -179,5 +182,71 @@ func TestCodeCallHeartbeatRenewalSurvivesStopCancel(t *testing.T) {
 		if claimExit[i] != nil || !claimDL[i] {
 			t.Fatalf("renewal %d ctx exit err=%v deadline=%v, want a bounded context that outlives the shutdown cancel (#12560)", i, claimExit[i], claimDL[i])
 		}
+	}
+}
+
+func waitClosed(t *testing.T, ch <-chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(5 * time.Second):
+		t.Fatal(what)
+	}
+}
+
+// TestCodeCallHeartbeatDropsRenewalErrorAfterStop holds a renewal in flight,
+// stops the heartbeat, then fails the renewal. The cycle has finished and
+// its owner-scoped release follows, so the late failure must not surface
+// as an ERROR log or a stop() error.
+func TestCodeCallHeartbeatDropsRenewalErrorAfterStop(t *testing.T) {
+	t.Parallel()
+	started, gate := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	leases := &leaseContextRecorder{claimFn: func(context.Context, int) (bool, error) {
+		once.Do(func() { close(started) })
+		<-gate
+		return false, context.DeadlineExceeded
+	}}
+	var logs bytes.Buffer
+	runner := leaseContextRunner(leases)
+	runner.Config.LeaseTTL = 2 * time.Millisecond
+	runner.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	hbCtx, stop := runner.startLeaseHeartbeat(context.Background(), 0, 1)
+	waitClosed(t, started, "heartbeat renewal never started")
+	stopErr := make(chan error, 1)
+	go func() { stopErr <- stop() }()
+	waitClosed(t, hbCtx.Done(), "stop() did not cancel the heartbeat context")
+	close(gate)
+	select {
+	case err := <-stopErr:
+		if err != nil {
+			t.Fatalf("stop() = %v, want nil: a renewal that fails after stop belongs to a finished cycle", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("stop() did not return")
+	}
+	if strings.Contains(logs.String(), "level=ERROR") {
+		t.Fatalf("logs = %q, want no ERROR for a renewal that failed after stop", logs.String())
+	}
+}
+
+// TestCodeCallHeartbeatReportsRenewalErrorBeforeStop is the positive pair:
+// a renewal that fails while the cycle is still running is reported.
+func TestCodeCallHeartbeatReportsRenewalErrorBeforeStop(t *testing.T) {
+	t.Parallel()
+	leases := &leaseContextRecorder{claimFn: func(context.Context, int) (bool, error) {
+		return false, context.DeadlineExceeded
+	}}
+	var logs bytes.Buffer
+	runner := leaseContextRunner(leases)
+	runner.Config.LeaseTTL = 2 * time.Millisecond
+	runner.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	hbCtx, stop := runner.startLeaseHeartbeat(context.Background(), 0, 1)
+	waitClosed(t, hbCtx.Done(), "a failed renewal did not cancel the heartbeat context")
+	if err := stop(); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("stop() = %v, want the renewal's DeadlineExceeded", err)
+	}
+	if !strings.Contains(logs.String(), "level=ERROR") {
+		t.Fatalf("logs = %q, want an ERROR for the failed renewal", logs.String())
 	}
 }

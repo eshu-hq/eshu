@@ -104,8 +104,12 @@ transaction on the release context, so its `COMMIT` is bounded too. Every
 claim error is followed by an owner-scoped release, because a claim can
 commit before it errors — a release failure WARN carries `domain`,
 `partition_id`, `partition_count`, `lease_owner`, and `release_trigger`
-(`claim_error` with `claim_error`, or `cycle_exit`). See the inline comment
-on `ProcessPartitionOnce` before reordering this.
+(`claim_error` with `claim_error`, or `cycle_exit`). A renewal still in
+flight when the heartbeat stops runs to completion, but its outcome is
+dropped: the cycle has finished and its release follows, so a late failure
+does not increment `SharedProjectionPartitionHeartbeatMissed`, log an ERROR,
+or join the cycle's error. See the inline comment on `ProcessPartitionOnce`
+before reordering this.
 
 **Readiness-blocked intents of a superseded generation drain (#7121).** When
 the `IntentReader` also implements `SupersededGenerationReader`,
