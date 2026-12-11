@@ -320,6 +320,9 @@ type fakeClient struct {
 	oidcProviders []OIDCProvider
 	warnings      []CoverageWarning
 	roleErr       error
+
+	accountAliases    []string
+	accountAliasesErr error
 }
 
 func (c fakeClient) ListRoles(context.Context) ([]Role, error) {
@@ -340,6 +343,10 @@ func (c fakeClient) ListInstanceProfiles(context.Context) ([]InstanceProfile, er
 
 func (c fakeClient) ListOIDCProviders(context.Context) ([]OIDCProvider, error) {
 	return c.oidcProviders, nil
+}
+
+func (c fakeClient) ListAccountAliases(context.Context) ([]string, error) {
+	return c.accountAliases, c.accountAliasesErr
 }
 
 func (c fakeClient) ListCoverageWarnings(context.Context) ([]CoverageWarning, error) {

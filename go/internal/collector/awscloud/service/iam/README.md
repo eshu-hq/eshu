@@ -7,7 +7,8 @@ AWS cloud collector. It converts roles, users, managed policies, instance
 profiles, trust principals, and IAM relationships into `awscloud` observations.
 It also emits derived `aws_iam_permission` facts and `secrets_iam_posture`
 source facts: normalized, metadata-only projections of inline, attached
-managed, and role trust policy statements.
+managed, and role trust policy statements. When the account has an IAM account
+alias, it also emits one `aws_account` resource named by the alias.
 
 ## Ownership boundary
 
@@ -33,7 +34,8 @@ flowchart LR
 
 See `doc.go` for the godoc contract.
 
-- `Client` - minimal IAM read surface consumed by `Scanner`.
+- `Client` - minimal IAM read surface consumed by `Scanner`, including
+  `ListAccountAliases`.
 - `Scanner` - emits IAM resource, relationship, and derived permission fact
   envelopes for one boundary.
 - `Role` - scanner-owned IAM role representation, including its normalized
@@ -78,8 +80,25 @@ scan duration, and warnings/failures.
   not create canonical principal graph truth in this package.
 - Inline policy names remain role attributes. Managed policies become resources
   and role-to-policy relationships.
-- The scanner stops on client errors. Runtime adapters decide whether an AWS
-  service error is retryable, terminal, or a warning fact.
+- The scanner stops on client errors, wrapping them with `%w` so retry and
+  dead-letter classification still sees the typed AWS error. Runtime adapters
+  decide whether an AWS service error is retryable, terminal, or a warning fact.
+  The one exception is `ListAccountAliases` (below).
+- Account alias: the first non-blank alias from `ListAccountAliases` becomes an
+  `aws_account` resource (`resource_type: aws_account`, `name` and
+  `attributes.account_alias` set to the alias). Its ARN and `resource_id` are
+  the account root ARN `arn:<partition>:iam::<account_id>:root`. The partition
+  comes from the first role, user, policy, instance profile, or OIDC provider
+  ARN seen in the scan, falling back to the boundary region, so GovCloud and
+  China accounts match their real nodes even though the IAM boundary region is
+  global. The reducer materializes it as a `CloudResource`, and the security
+  account-name hydration query reads `name` from it. An empty or whitespace-only
+  alias list, or a blank boundary account ID, emits nothing and no warning.
+- `ListAccountAliases` access denied (`AccessDenied` or `AccessDeniedException`
+  in the unwrapped `smithy.APIError`) does not fail the scan. The scanner emits
+  one `aws_warning` (`warning_kind: iam_account_alias_access_denied`,
+  `error_class: access_denied`) and keeps every other IAM fact. Any other error
+  from that call fails the scan like the other list calls.
 - Trust policy JSON is transient parse input only. Do not persist it in facts,
   metric labels, logs, status errors, or graph properties.
 - Derived `aws_iam_permission` facts are metadata-only. The scanner emits only

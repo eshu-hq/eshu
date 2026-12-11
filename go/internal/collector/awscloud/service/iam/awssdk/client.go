@@ -35,6 +35,7 @@ const maxPolicyDocumentsPerPrincipal = 25
 // Client adapts AWS SDK IAM pagination into scanner-owned IAM records.
 type Client struct {
 	client      *awsiam.Client
+	aliasAPI    awsiam.ListAccountAliasesAPIClient
 	boundary    awscloud.Boundary
 	tracer      trace.Tracer
 	instruments *telemetry.Instruments
@@ -47,8 +48,10 @@ func NewClient(
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,
 ) *Client {
+	sdkClient := awsiam.NewFromConfig(config)
 	return &Client{
-		client:      awsiam.NewFromConfig(config),
+		client:      sdkClient,
+		aliasAPI:    sdkClient,
 		boundary:    boundary,
 		tracer:      tracer,
 		instruments: instruments,

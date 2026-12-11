@@ -9,7 +9,8 @@ classification, permission-boundary detail reads, OIDC provider metadata
 fingerprinting, and per-page AWS API telemetry. It reads role/user detail
 (`GetRole`, `GetUser`), inline and attached managed policy documents
 (`GetRolePolicy`, `GetUserPolicy`, `GetPolicy` + `GetPolicyVersion`), and OIDC
-provider metadata (`ListOpenIDConnectProviders`, `GetOpenIDConnectProvider`).
+provider metadata (`ListOpenIDConnectProviders`, `GetOpenIDConnectProvider`),
+and the account alias (`ListAccountAliases`).
 It also reads the single managed policy document referenced by a role/user
 permissions boundary when present. It normalizes policy documents into
 metadata-only `iam.PolicyStatement` values; it never returns the raw policy JSON
@@ -29,11 +30,13 @@ flowchart LR
   B --> E["Client.ListPolicies"]
   B --> F["Client.ListInstanceProfiles"]
   B --> K["Client.ListOIDCProviders"]
+  B --> M["Client.ListAccountAliases"]
   C --> G["iam.Role + PolicyStatement"]
   D --> H["iam.User + PolicyStatement"]
   E --> I["iam.Policy"]
   F --> J["iam.InstanceProfile"]
   K --> L["iam.OIDCProvider"]
+  M --> N["[]string aliases"]
 ```
 
 ## Exported surface
@@ -65,6 +68,11 @@ labels.
 
 ## Gotchas / invariants
 
+- `ListAccountAliases` pages through the SDK paginator and returns the raw alias
+  strings. It returns errors untouched, including `AccessDenied`, so
+  `recordAPICall` counts them as `result="error"` and `iam.Scanner` owns the
+  soft-skip decision for every `Client` implementation. The call goes through a
+  `ListAccountAliasesAPIClient` field so unit tests need no AWS network.
 - `ListPolicies` intentionally requests local customer-managed policies only.
 - Role trust policy documents from IAM are URL-escaped JSON and are decoded
   before scanner mapping.

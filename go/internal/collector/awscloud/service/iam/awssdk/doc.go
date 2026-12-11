@@ -7,7 +7,8 @@
 // The package owns IAM pagination, AWS API telemetry, throttle detection, trust
 // policy decoding, permissions-boundary detail, OIDC provider metadata
 // fingerprinting, and policy-document normalization for source records returned
-// by AWS. It reads inline and attached managed policy documents and normalizes
+// by AWS, plus the IAM account alias (ListAccountAliases, returned untouched on
+// error so the scanner owns the AccessDenied soft skip). It reads inline and attached managed policy documents and normalizes
 // them into metadata-only iam.PolicyStatement values (effect, action set,
 // resource pattern, condition key/operator summary); it never returns the raw
 // policy JSON body or condition values. OIDC provider URLs are fingerprinted,
