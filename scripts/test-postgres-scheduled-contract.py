@@ -15,6 +15,25 @@ import postgres_scheduled_contract as CONTRACT  # noqa: E402
 
 
 class PostgresScheduledContractTests(unittest.TestCase):
+    def _assert_dsn_group_contract(
+        self,
+        group: str,
+        package: str,
+        dsn: str,
+        database: str,
+        min_counts: tuple[int, int],
+        pr_path_pattern: str,
+    ) -> None:
+        self.assertEqual(CONTRACT.PACKAGES[group], package)
+        self.assertEqual(CONTRACT.DSNS[group], dsn)
+        self.assertEqual(CONTRACT.DATABASES[group], database)
+        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS[group], min_counts)
+        self.assertIn(pr_path_pattern, CONTRACT.PR_PATHS)
+        self.assertTrue(
+            list(ROOT.glob(pr_path_pattern)),
+            f"pattern matched no files: {pr_path_pattern}",
+        )
+
     def test_repository_freshness_sql_enrolled_in_pr_paths(self) -> None:
         target = "go/internal/storage/postgres/repository_freshness_sql.go"
         self.assertIn(target, CONTRACT.PR_PATHS)
@@ -45,35 +64,25 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertEqual(missing, [])
 
     def test_supply_chain_index_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["supply_chain_index"],
+        self._assert_dsn_group_contract(
+            "supply_chain_index",
             "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index",
-        )
-        self.assertEqual(CONTRACT.DSNS["supply_chain_index"], "ESHU_POSTGRES_DSN")
-        self.assertEqual(
-            CONTRACT.DATABASES["supply_chain_index"],
+            "ESHU_POSTGRES_DSN",
             "eshu_supply_chain_index_scheduled",
+            (3, 11),
+            "go/internal/storage/postgres/supply/chain/index/*.go",
         )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["supply_chain_index"], (3, 11))
         self.assertIn("disposable_storage", CONTRACT.STORAGE_GROUPS)
-        pattern = "go/internal/storage/postgres/supply/chain/index/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
     def test_search_index_retention_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["search_index_retention"],
+        self._assert_dsn_group_contract(
+            "search_index_retention",
             "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention",
-        )
-        self.assertEqual(CONTRACT.DSNS["search_index_retention"], "ESHU_POSTGRES_DSN")
-        self.assertEqual(
-            CONTRACT.DATABASES["search_index_retention"],
+            "ESHU_POSTGRES_DSN",
             "eshu_search_index_retention_scheduled",
+            (1, 4),
+            "go/internal/storage/postgres/search/index/retention/*.go",
         )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["search_index_retention"], (1, 4))
-        pattern = "go/internal/storage/postgres/search/index/retention/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
     def test_stage2b_backstop_and_targeted_pr_paths_enrolled(self) -> None:
         for path in (
@@ -185,19 +194,14 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
 
     def test_aws_cloud_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["aws_cloud"],
+        self._assert_dsn_group_contract(
+            "aws_cloud",
             "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/cloud",
-        )
-        self.assertEqual(CONTRACT.DSNS["aws_cloud"], "ESHU_AWS_CLOUD_STORE_PROOF_DSN")
-        self.assertEqual(
-            CONTRACT.DATABASES["aws_cloud"],
+            "ESHU_AWS_CLOUD_STORE_PROOF_DSN",
             "eshu_aws_cloud_scheduled",
+            (1, 3),
+            "go/internal/storage/postgres/aws/cloud/*.go",
         )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["aws_cloud"], (1, 3))
-        pattern = "go/internal/storage/postgres/aws/cloud/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
     def test_readiness_shape_a_and_workflow_control_paths_enrolled_in_pr_paths(self) -> None:
         for target in (
@@ -244,34 +248,24 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
 
     def test_clouddns_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["clouddns"],
+        self._assert_dsn_group_contract(
+            "clouddns",
             "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns",
-        )
-        self.assertEqual(CONTRACT.DSNS["clouddns"], "ESHU_CLOUD_DNS_STORE_PROOF_DSN")
-        self.assertEqual(
-            CONTRACT.DATABASES["clouddns"],
+            "ESHU_CLOUD_DNS_STORE_PROOF_DSN",
             "eshu_clouddns_scheduled",
+            (1, 2),
+            "go/internal/storage/postgres/cloud/dns/*.go",
         )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["clouddns"], (1, 2))
-        pattern = "go/internal/storage/postgres/cloud/dns/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
     def test_cloudflare_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["cloudflare"],
+        self._assert_dsn_group_contract(
+            "cloudflare",
             "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudflare",
-        )
-        self.assertEqual(CONTRACT.DSNS["cloudflare"], "ESHU_CLOUDFLARE_STORE_PROOF_DSN")
-        self.assertEqual(
-            CONTRACT.DATABASES["cloudflare"],
+            "ESHU_CLOUDFLARE_STORE_PROOF_DSN",
             "eshu_cloudflare_scheduled",
+            (1, 2),
+            "go/internal/storage/postgres/cloudflare/*.go",
         )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["cloudflare"], (1, 2))
-        pattern = "go/internal/storage/postgres/cloudflare/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
     def test_winners_route_disposable_query_paths_enrolled_in_pr_paths(self) -> None:
         for target in (
@@ -309,106 +303,64 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
 
     def test_terraform_catalog_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["terraform_catalog"],
+        self._assert_dsn_group_contract(
+            "terraform_catalog",
             "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog",
-        )
-        self.assertEqual(CONTRACT.DSNS["terraform_catalog"], "ESHU_TERRAFORM_CATALOG_PROOF_DSN")
-        self.assertEqual(
-            CONTRACT.DATABASES["terraform_catalog"],
+            "ESHU_TERRAFORM_CATALOG_PROOF_DSN",
             "eshu_terraform_catalog_scheduled",
+            (1, 3),
+            "go/internal/storage/postgres/terraform/catalog/*.go",
         )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["terraform_catalog"], (1, 3))
-        pattern = "go/internal/storage/postgres/terraform/catalog/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
     def test_deploy_config_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["deploy_config"],
+        self._assert_dsn_group_contract(
+            "deploy_config",
             "github.com/eshu-hq/eshu/go/internal/storage/postgres/deploy/config",
-        )
-        self.assertEqual(CONTRACT.DSNS["deploy_config"], "ESHU_POSTGRES_TEST_DSN")
-        self.assertEqual(
-            CONTRACT.DATABASES["deploy_config"],
+            "ESHU_POSTGRES_TEST_DSN",
             "eshu_deploy_config_scheduled",
+            (1, 2),
+            "go/internal/storage/postgres/deploy/config/*.go",
         )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["deploy_config"], (1, 2))
-        pattern = "go/internal/storage/postgres/deploy/config/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
     def test_kubernetes_objects_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["kubernetes_objects"],
+        self._assert_dsn_group_contract(
+            "kubernetes_objects",
             "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes",
-        )
-        self.assertEqual(
-            CONTRACT.DSNS["kubernetes_objects"],
             "ESHU_KUBERNETES_LIVE_OBJECTS_STORE_PROOF_DSN",
-        )
-        self.assertEqual(
-            CONTRACT.DATABASES["kubernetes_objects"],
             "eshu_kubernetes_objects_scheduled",
+            (1, 7),
+            "go/internal/storage/postgres/kubernetes/*.go",
         )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["kubernetes_objects"], (1, 7))
-        pattern = "go/internal/storage/postgres/kubernetes/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
     def test_observability_assets_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["observability_assets"],
+        self._assert_dsn_group_contract(
+            "observability_assets",
             "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets",
-        )
-        self.assertEqual(
-            CONTRACT.DSNS["observability_assets"],
             "ESHU_OBSERVABILITY_ASSETS_STORE_PROOF_DSN",
-        )
-        self.assertEqual(
-            CONTRACT.DATABASES["observability_assets"],
             "eshu_observability_assets_scheduled",
+            (1, 3),
+            "go/internal/storage/postgres/observabilityassets/*.go",
         )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["observability_assets"], (1, 3))
-        pattern = "go/internal/storage/postgres/observabilityassets/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
     def test_pagerduty_entities_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["pagerduty_entities"],
+        self._assert_dsn_group_contract(
+            "pagerduty_entities",
             "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities",
-        )
-        self.assertEqual(
-            CONTRACT.DSNS["pagerduty_entities"],
             "ESHU_PAGERDUTY_ENTITIES_STORE_PROOF_DSN",
-        )
-        self.assertEqual(
-            CONTRACT.DATABASES["pagerduty_entities"],
             "eshu_pagerduty_entities_scheduled",
+            (1, 2),
+            "go/internal/storage/postgres/pagerdutyentities/*.go",
         )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["pagerduty_entities"], (1, 2))
-        pattern = "go/internal/storage/postgres/pagerdutyentities/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
     def test_cloud_posture_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["cloud_posture"],
+        self._assert_dsn_group_contract(
+            "cloud_posture",
             "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture",
-        )
-        self.assertEqual(
-            CONTRACT.DSNS["cloud_posture"],
             "ESHU_CLOUD_POSTURE_STORE_PROOF_DSN",
-        )
-        self.assertEqual(
-            CONTRACT.DATABASES["cloud_posture"],
             "eshu_cloud_posture_scheduled",
+            (1, 2),
+            "go/internal/storage/postgres/cloudposture/*.go",
         )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["cloud_posture"], (1, 2))
-        pattern = "go/internal/storage/postgres/cloudposture/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
     def test_coordinator_group_and_contract_entries(self) -> None:
         self.assertEqual(
@@ -451,19 +403,14 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertEqual(list(CONTRACT.PACKAGES)[-1], "coordinator")
 
     def test_ssmhost_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["ssmhost"],
+        self._assert_dsn_group_contract(
+            "ssmhost",
             "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost",
-        )
-        self.assertEqual(CONTRACT.DSNS["ssmhost"], "ESHU_SSM_HOST_STORE_PROOF_DSN")
-        self.assertEqual(
-            CONTRACT.DATABASES["ssmhost"],
+            "ESHU_SSM_HOST_STORE_PROOF_DSN",
             "eshu_ssmhost_scheduled",
+            (1, 1),
+            "go/internal/storage/postgres/facts/ssmhost/*.go",
         )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["ssmhost"], (1, 1))
-        pattern = "go/internal/storage/postgres/facts/ssmhost/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
     def test_reducer_lock_session_group_and_contract_entries(self) -> None:
         group, source = "reducer_lock_session", "go/cmd/reducer/package_manifest_backfill.go"
