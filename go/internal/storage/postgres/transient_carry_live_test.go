@@ -240,8 +240,18 @@ func TestAWSCarryForwardReaderPlanLive(t *testing.T) {
 		t.Run(mode.name, func(t *testing.T) {
 			plan := explainCarryReader(t, p, mode.disableHash)
 			t.Logf("carry reader plan:\n%s", plan)
-			if mode.wantNestLoop && strings.Contains(plan, "Hash Join") {
-				t.Fatal("hash join disabled but the plan still has a Hash Join")
+			if mode.wantNestLoop {
+				// The leg exists to exercise the nested-loop shape, so it must
+				// see one: no Hash Join, no Merge Join (the other join methods
+				// the planner could fall back to), and a Nested Loop present.
+				for _, join := range []string{"Hash Join", "Merge Join"} {
+					if strings.Contains(plan, join) {
+						t.Fatalf("hash join disabled but the plan still has a %s, not the nested-loop shape", join)
+					}
+				}
+				if !strings.Contains(plan, "Nested Loop") {
+					t.Fatal("hash join disabled but the plan has no Nested Loop")
+				}
 			}
 			// Both indexes lead with (scope_id, generation_id); ANALYZE sampling
 			// picks one or the other between runs, and either bounds the read to
