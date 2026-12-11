@@ -92,9 +92,16 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
     def test_aws_carry_forward_store_enrolled_in_pr_paths(self) -> None:
-        pattern = "go/internal/storage/postgres/facts/carry/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+        # The carry live proofs run the store, the awscarry carrier they
+        # import, and the shared harness files; a change to any of them must
+        # wake the readiness group.
+        for pattern in (
+            "go/internal/storage/postgres/facts/carry/*.go",
+            "go/internal/collector/extensionhost/awscarry/*.go",
+            "go/internal/storage/postgres/transient_carry_*harness_test.go",
+        ):
+            self.assertIn(pattern, CONTRACT.PR_PATHS)
+            self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
     def test_aws_carry_forward_live_proofs_run_in_the_readiness_group(self) -> None:
         inventory = json.loads(

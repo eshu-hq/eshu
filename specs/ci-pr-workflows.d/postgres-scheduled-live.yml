@@ -14,6 +14,7 @@ workflows:
   - go/cmd/golden-corpus-gate/testdata/**
   - go/go.mod
   - go/go.sum
+  - go/internal/collector/extensionhost/awscarry/*.go
   - go/internal/coordinator/aws/freshness/*.go
   - go/internal/coordinator/component/activation/*.go
   - go/internal/coordinator/component_activation_config.go
@@ -390,6 +391,7 @@ workflows:
   - go/internal/storage/postgres/tfstate/drift_evidence.go
   - go/internal/storage/postgres/tfstate/drift_evidence_sql.go
   - go/internal/storage/postgres/tfstate/drift_nullable_snapshot_live_test.go
+  - go/internal/storage/postgres/transient_carry_*harness_test.go
   - go/internal/storage/postgres/transient_carry_expiry_live_test.go
   - go/internal/storage/postgres/transient_carry_for_share_live_test.go
   - go/internal/storage/postgres/transient_carry_live_test.go
