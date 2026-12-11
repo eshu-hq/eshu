@@ -15,8 +15,8 @@ legacy_scheduled_exemptions:
   baseline_main: 101cd4f6ab7b72ff01f018ad52112e3a9955168b
   steward: linuxdynasty
   tracking_issue: 7533
-  count: 405
-  sha256: 5e8f64eb75dda7297b64969fa1762427a7067631012d562f78400888258df706
+  count: 406
+  sha256: 5f2b2dd372e17c58354edc2fdd9718c4d722c188fc145e14b7974143d6c73c22
 
 purpose: >
   Classify every live backend proof in go/ as graph CI, PostgreSQL CI,
@@ -41,12 +41,17 @@ purpose: >
   file this ledger does not name, so a new unclassified live test can never
   pass as clean. A live test is any *_live_test.go file plus any
   *_test.go that carries a live_* build-tag atom and defines a Test func,
-  tracked or untracked (ignored build output excluded);
-  helper-only files ride with the files that use them. The validator also
+  plus any *_proof_test.go that defines a Test func and skips on an unset
+  DSN: it reads an env var whose name contains DSN through os.Getenv or
+  os.LookupEnv, or calls t.Skip and references an identifier or string
+  containing DSN, directly or through a same-directory *_test.go helper it
+  calls (followed transitively; #12585), tracked or untracked (ignored
+  build output excluded); helper-only files ride with the files that use them. The validator also
   pins each row's tag against the file's actual //go:build line.
 
 design: >
-  One row per *_live_test.go file. class is ci (graph live-backend CI
+  One row per live test file as purpose defines it (*_live_test.go,
+  live_*-tagged *_test.go, or DSN-gated *_proof_test.go). class is ci (graph live-backend CI
   job, selected backends), postgres_ci (the named PostgreSQL runner;
   integration-tagged migration proofs have their own exact-file runner),
   dedicated_ci (a verified named runner: query-methodology or

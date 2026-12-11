@@ -360,14 +360,25 @@ REPO_ROOT="${repo_root}" LEDGER_PATH="${calm}/promoted.yaml" "${script}" >/dev/n
 printf 'package calm\n\nimport (\n\t"os"\n\t"testing"\n)\n\nfunc TestCalmProof(t *testing.T) {\n\tif os.Getenv("ESHU_CALM_PROOF_DSN") == "" {\n\t\tt.Skip("set ESHU_CALM_PROOF_DSN to run the calm proof")\n\t}\n}\n' >"${calm}/calm_skip_proof_test.go"
 printf 'package calm\n\nimport (\n\t"os"\n\t"testing"\n)\n\nconst calmConstProofDSNEnv = "ESHU_CALM_CONST_PROOF_DSN"\n\nfunc TestCalmConstProof(t *testing.T) {\n\t_ = os.Getenv(calmConstProofDSNEnv)\n}\n' >"${calm}/calm_const_proof_test.go"
 printf 'package calm\n\nimport "testing"\n\nfunc TestCalmHermeticProof(t *testing.T) {}\n' >"${calm}/calm_hermetic_proof_test.go"
+# Escape 1: the DSN read hides two calls deep in a same-directory helper file.
+printf 'package calm\n\nimport "testing"\n\nfunc TestCalmHelperProof(t *testing.T) {\n\t_ = calmOpenSchema(t)\n}\n' >"${calm}/calm_helper_proof_test.go"
+printf 'package calm\n\nimport (\n\t"os"\n\t"testing"\n)\n\nfunc calmOpenSchema(t *testing.T) string {\n\tt.Helper()\n\treturn calmSchemaDSN()\n}\n\nfunc calmSchemaDSN() string { return os.Getenv("ESHU_CALM_SCHEMA_PROOF_DSN") }\n' >"${calm}/calm_schema_test.go"
+# Escape 2: the skip message names no ESHU_ variable; the DSN is a helper call.
+printf 'package calm\n\nfunc reducerDomainFairnessDSN() string { return "" }\n' >"${calm}/calm_config.go"
+printf 'package calm\n\nimport "testing"\n\nfunc TestCalmQuietSkipProof(t *testing.T) {\n\tdsn := reducerDomainFairnessDSN()\n\tif dsn == "" {\n\t\tt.Skip("no database configured")\n\t}\n}\n' >"${calm}/calm_quiet_skip_proof_test.go"
+# Stay out: a DSN named only in a comment, and a proof file with no Test func.
+printf 'package calm\n\nimport "testing"\n\n// No ESHU_CALM_PROOF_DSN is read here.\nfunc TestCalmCommentProof(t *testing.T) {\n\tt.Skip("short mode")\n}\n' >"${calm}/calm_comment_proof_test.go"
+printf 'package calm\n\nimport "testing"\n\nfunc calmProofSetup(t *testing.T) string { return calmOpenSchema(t) }\n' >"${calm}/calm_setup_proof_test.go"
 cp "${calm}/promoted.yaml" "${calm}/proof-unclassified.yaml"
 proof_err="$(REPO_ROOT="${repo_root}" LEDGER_PATH="${calm}/proof-unclassified.yaml" "${script}" 2>&1)" &&
 	fail "validator passed with unclassified DSN-skipping proof files"
-[[ "${proof_err}" == *"unclassified DSN-gated proof test(s)"* && "${proof_err}" == *"calm_skip_proof_test.go"* &&
-	"${proof_err}" == *"calm_const_proof_test.go"* && "${proof_err}" != *"calm_hermetic_proof_test.go"* ]] ||
+[[ "${proof_err}" == *"4 unclassified DSN-gated proof test(s)"* && "${proof_err}" == *"calm_skip_proof_test.go"* &&
+	"${proof_err}" == *"calm_const_proof_test.go"* && "${proof_err}" == *"calm_helper_proof_test.go"* &&
+	"${proof_err}" == *"calm_quiet_skip_proof_test.go"* && "${proof_err}" != *"calm_hermetic_proof_test.go"* &&
+	"${proof_err}" != *"calm_comment_proof_test.go"* && "${proof_err}" != *"calm_setup_proof_test.go"* ]] ||
 	fail "unexpected unclassified proof error: ${proof_err}"
 cp "${calm}/promoted.yaml" "${calm}/proof-classified.yaml"
-for proof in calm_skip_proof_test.go calm_const_proof_test.go; do
+for proof in calm_skip_proof_test.go calm_const_proof_test.go calm_helper_proof_test.go calm_quiet_skip_proof_test.go; do
 	printf '  - file: %s/%s\n    tag: ~\n    class: scheduled\n    reason: fixture DSN-gated proof with no CI runner\n' "${calm_rel}" "${proof}" >>"${calm}/proof-classified.yaml"
 done
 pin_fixture_legacy "${calm}/proof-classified.yaml"
