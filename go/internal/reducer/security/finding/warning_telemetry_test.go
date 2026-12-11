@@ -84,6 +84,18 @@ func TestRetractedSourceServicesLogCoverageReason(t *testing.T) {
 	if reason := records()["guardduty"]["coverage_reason"]; reason != "empty_generation" {
 		t.Fatalf("empty generation coverage_reason = %v, want empty_generation", reason)
 	}
+
+	// A covering warning is evidence, so a generation holding only that warning
+	// is not empty: a listed service nothing names retracts as absent.
+	reduceWarningGeneration(t, []facts.Envelope{
+		warningEnvelope("w-gd", "guardduty", "loader_failed", "access_denied"),
+	}, []string{"guardduty", "securityhub"})
+	got = records()
+	for service, want := range map[string]string{"guardduty": "warning", "securityhub": "absent"} {
+		if reason := got[service]["coverage_reason"]; reason != want {
+			t.Fatalf("warning-only generation %s coverage_reason = %v, want %q", service, reason, want)
+		}
+	}
 }
 
 // TestWarningObservedServicesOnSpan proves the reducer span names the services
