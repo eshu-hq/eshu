@@ -89,9 +89,11 @@ func TestPostureExposureReconcileLiveNoDeadlockAgainstPostureWrites(t *testing.T
 		t.Error(err)
 	}
 
-	// Multi-scope, multi-pair overlap: two scopes share (account, us-east-1) while
-	// each also writes a second region (us-west-2 / eu-west-1), exercising sorted
-	// multi-pair advisory lock acquisition against concurrent reconciles on all regions.
+	// Multi-scope, multi-pair overlap: two scopes share two pairs, (account,
+	// us-east-1) and (account, us-west-2), and scope B also writes eu-west-1.
+	// Sharing two pairs means two writers that took the pair locks in different
+	// orders could deadlock each other, so this exercises the sorted multi-pair
+	// advisory lock acquisition against concurrent reconciles on all regions.
 	t.Run("multi_scope_shared_pair_sorted_locks", func(t *testing.T) {
 		const (
 			scopeA  = "aws:111111111111:multi-a:inspector2"
@@ -99,32 +101,47 @@ func TestPostureExposureReconcileLiveNoDeadlockAgainstPostureWrites(t *testing.T
 			region2 = "us-west-2"
 			region3 = "eu-west-1"
 		)
-		seedCloudPostureScope(ctx, t, database, scopeA, "gen-1", "gen-1", t0)
-		seedCloudPostureScope(ctx, t, database, scopeB, "gen-1", "gen-1", t0)
+		// ingestion_scopes.active_generation_id is unique across scopes, and the
+		// outer test's scope already holds gen-1, so each scope gets its own.
+		generationOf := map[string]string{scopeA: "gen-multi-a", scopeB: "gen-multi-b"}
+		seedCloudPostureScope(ctx, t, database, scopeA, generationOf[scopeA], generationOf[scopeA], t0)
+		seedCloudPostureScope(ctx, t, database, scopeB, generationOf[scopeB], generationOf[scopeB], t0)
 
-		writeMulti := func(scope, regA, regB string, iter int) error {
+		regionsOf := map[string][]string{
+			scopeA: {exposureLiveRegion, region2},
+			scopeB: {region3, region2, exposureLiveRegion},
+		}
+		writeMulti := func(scope string, iter int) error {
 			obs := t0.Add(time.Duration(iter+100) * time.Second)
-			rows := make([]cloudposture.PostureRow, 0, 20)
+			rows := make([]cloudposture.PostureRow, 0, 10*len(regionsOf[scope]))
 			for i := 0; i < 10; i++ {
 				if i%3 == iter%3 {
 					continue
 				}
-				r1 := exposureLivePostureRow(regA, fmt.Sprintf("i-%s-a-%02d", scope[len(scope)-12:], i), int64(iter+1), obs)
-				r1.ScopeID = scope
-				r2 := exposureLivePostureRow(regB, fmt.Sprintf("i-%s-b-%02d", scope[len(scope)-12:], i), int64(iter+1), obs)
-				r2.ScopeID = scope
-				rows = append(rows, r1, r2)
+				for n, reg := range regionsOf[scope] {
+					r := exposureLivePostureRow(reg, fmt.Sprintf("i-%s-%d-%02d", scope[len(scope)-12:], n, i), int64(iter+1), obs)
+					r.ScopeID = scope
+					rows = append(rows, r)
+				}
 			}
-			_, err := store.ReplaceScopeGeneration(ctx, cloudposture.PostureGenerationWrite{
-				ScopeID: scope, GenerationID: "gen-1", Complete: true,
+			res, err := store.ReplaceScopeGeneration(ctx, cloudposture.PostureGenerationWrite{
+				ScopeID: scope, GenerationID: generationOf[scope], Complete: true,
 				FencingToken: int64(iter + 1), HasFencingToken: true, PruneWatermark: obs, Rows: rows,
 			})
-			return err
+			if err != nil {
+				return err
+			}
+			// A superseded write commits nothing, which would leave this
+			// subtest with no posture-write contention to prove.
+			if res.Superseded {
+				return fmt.Errorf("write for %s generation %s was superseded", scope, generationOf[scope])
+			}
+			return nil
 		}
-		if err := writeMulti(scopeA, exposureLiveRegion, region2, 0); err != nil {
+		if err := writeMulti(scopeA, 0); err != nil {
 			t.Fatalf("seed scopeA: %v", err)
 		}
-		if err := writeMulti(scopeB, region3, exposureLiveRegion, 0); err != nil {
+		if err := writeMulti(scopeB, 0); err != nil {
 			t.Fatalf("seed scopeB: %v", err)
 		}
 
@@ -135,7 +152,7 @@ func TestPostureExposureReconcileLiveNoDeadlockAgainstPostureWrites(t *testing.T
 		go func() {
 			defer mwg.Done()
 			for i := 1; i <= multiIters; i++ {
-				if err := writeMulti(scopeA, exposureLiveRegion, region2, i); err != nil {
+				if err := writeMulti(scopeA, i); err != nil {
 					merrs <- fmt.Errorf("scopeA write %d: %w", i, err)
 					return
 				}
@@ -144,7 +161,7 @@ func TestPostureExposureReconcileLiveNoDeadlockAgainstPostureWrites(t *testing.T
 		go func() {
 			defer mwg.Done()
 			for i := 1; i <= multiIters; i++ {
-				if err := writeMulti(scopeB, region3, exposureLiveRegion, i); err != nil {
+				if err := writeMulti(scopeB, i); err != nil {
 					merrs <- fmt.Errorf("scopeB write %d: %w", i, err)
 					return
 				}
