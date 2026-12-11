@@ -34,7 +34,12 @@ const EmptyResolvedReadFingerprint = "empty-resolved-input"
 // and the code path its output passes through, which the doc comment on
 // reducer.DeployableUnitCorrelationHandler lists. A change that cannot
 // (logging, telemetry, refactors proven output-identical) must not.
-const DeployableUnitCorrelationLogicVersion = 1
+//
+// Version history:
+//   - 1: initial reopen fingerprint contract (#8283).
+//   - 2: skip generic Dockerfile wrapper dirs, fixture/example Dockerfiles,
+//     Helm library charts, and multi-chart Helm chart repositories (#12571).
+const DeployableUnitCorrelationLogicVersion = 2
 
 // DeployableUnitReopenFingerprintRecorder stores the ResolvedReadFingerprint
 // of a deployable_unit_correlation run that is about to succeed, so the

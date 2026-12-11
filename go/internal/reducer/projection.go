@@ -189,7 +189,7 @@ func InferWorkloadClassification(candidate WorkloadCandidate) string {
 	if hasProvenance(candidate.Provenance, "cloudformation_template") {
 		return "infrastructure"
 	}
-	if hasProvenance(candidate.Provenance, "argocd_application", "jenkins_pipeline", "github_actions_workflow") {
+	if hasProvenance(candidate.Provenance, "argocd_application", "jenkins_pipeline", "github_actions_workflow", helmChartRepositoryProvenance) {
 		return "utility"
 	}
 	return "service"

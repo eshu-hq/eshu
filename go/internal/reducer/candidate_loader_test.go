@@ -836,3 +836,250 @@ func TestExtractWorkloadCandidatesJenkinsfileFiresWithoutDeadPipelineCallsKey(t 
 		t.Fatalf("Provenance = %v, want jenkins_pipeline", candidate.Provenance)
 	}
 }
+
+// noiseRepoEnvelopes builds a repository fact plus one file fact per entry
+// for the #12571 workload-noise regression tests.
+func noiseRepoEnvelopes(repoID, repoName string, files []map[string]any) []facts.Envelope {
+	now := time.Now().UTC()
+	envelopes := []facts.Envelope{{
+		FactID:     "fact-repo-" + repoID,
+		FactKind:   "repository",
+		Payload:    map[string]any{"graph_id": repoID, "name": repoName},
+		ObservedAt: now,
+	}}
+	for i, file := range files {
+		payload := map[string]any{"repo_id": repoID}
+		for key, value := range file {
+			payload[key] = value
+		}
+		envelopes = append(envelopes, facts.Envelope{
+			FactID:     repoID + "-file-" + string(rune('a'+i)),
+			FactKind:   "file",
+			Payload:    payload,
+			ObservedAt: now,
+		})
+	}
+	return envelopes
+}
+
+func noiseDockerfile(path string) map[string]any {
+	return map[string]any{
+		"language":      "dockerfile",
+		"relative_path": path,
+		"parsed_file_data": map[string]any{
+			"dockerfile_stages": []any{map[string]any{"name": "runtime"}},
+		},
+	}
+}
+
+func noiseChart(path, chartType string) map[string]any {
+	return map[string]any{
+		"language":         "yaml",
+		"relative_path":    path,
+		"parsed_file_data": map[string]any{"chart_type": chartType},
+	}
+}
+
+func noiseValues(path string) map[string]any {
+	return map[string]any{
+		"language":         "yaml",
+		"relative_path":    path,
+		"parsed_file_data": map[string]any{},
+	}
+}
+
+func TestExtractWorkloadCandidatesSkipsFixtureAndExampleDockerfiles(t *testing.T) {
+	t.Parallel()
+
+	for _, path := range []string{
+		"testdata/Dockerfile",
+		"pkg/x/fixtures/Dockerfile",
+		"pkg/foo/testdata/app/Dockerfile",
+		"examples/demo/Dockerfile",
+		"test/fixtures/Dockerfile",
+		"web/__tests__/Dockerfile",
+		"Examples/Demo/Dockerfile",
+	} {
+		path := path
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+			candidates, _ := ExtractWorkloadCandidates(noiseRepoEnvelopes(
+				"repo-lib", "lib", []map[string]any{noiseDockerfile(path)},
+			))
+			if len(candidates) != 0 {
+				t.Fatalf("candidates = %+v, want none for fixture Dockerfile %q", candidates, path)
+			}
+		})
+	}
+}
+
+func TestExtractWorkloadCandidatesKeepsDockerfileInExampleNamedServiceDir(t *testing.T) {
+	t.Parallel()
+
+	candidates, _ := ExtractWorkloadCandidates(noiseRepoEnvelopes(
+		"repo-svc", "svc", []map[string]any{noiseDockerfile("services/example-api/Dockerfile")},
+	))
+	if len(candidates) != 1 {
+		t.Fatalf("len(candidates) = %d, want 1", len(candidates))
+	}
+	if !hasProvenance(candidates[0].Provenance, "dockerfile_runtime") {
+		t.Fatalf("Provenance = %v, want dockerfile_runtime", candidates[0].Provenance)
+	}
+	if got := candidates[0].Classification; got != "service" {
+		t.Fatalf("Classification = %q, want service", got)
+	}
+}
+
+func TestExtractWorkloadCandidatesSkipsHelmLibraryChart(t *testing.T) {
+	t.Parallel()
+
+	for _, chartType := range []string{"library", "Library"} {
+		candidates, _ := ExtractWorkloadCandidates(noiseRepoEnvelopes(
+			"repo-helm-lib", "helm-lib", []map[string]any{noiseChart("Chart.yaml", chartType)},
+		))
+		if len(candidates) != 0 {
+			t.Fatalf("chart_type %q: candidates = %+v, want none for library chart", chartType, candidates)
+		}
+	}
+}
+
+func TestExtractWorkloadCandidatesClassifiesMultiChartRepoAsUtility(t *testing.T) {
+	t.Parallel()
+
+	candidates, envs := ExtractWorkloadCandidates(noiseRepoEnvelopes(
+		"repo-charts", "helm-charts", []map[string]any{
+			noiseChart("charts/alpha/Chart.yaml", "application"),
+			noiseChart("charts/beta/Chart.yaml", "application"),
+			noiseValues("charts/alpha/values-prod.yaml"),
+			noiseValues("charts/beta/values-qa.yaml"),
+		},
+	))
+	if len(candidates) != 1 {
+		t.Fatalf("len(candidates) = %d, want 1", len(candidates))
+	}
+	candidate := candidates[0]
+	if got := candidate.Classification; got != "utility" {
+		t.Fatalf("Classification = %q, want utility for multi-chart repository", got)
+	}
+	if !hasProvenance(candidate.Provenance, "helm_chart_repository") {
+		t.Fatalf("Provenance = %v, want helm_chart_repository marker", candidate.Provenance)
+	}
+	result := BuildProjectionRows(candidates, envs)
+	if got := len(result.WorkloadRows); got != 0 {
+		t.Fatalf("len(WorkloadRows) = %d, want 0 for multi-chart repository", got)
+	}
+}
+
+func TestExtractWorkloadCandidatesCountsDuplicateChartFactsOnce(t *testing.T) {
+	t.Parallel()
+
+	candidates, _ := ExtractWorkloadCandidates(noiseRepoEnvelopes(
+		"repo-app", "app", []map[string]any{
+			noiseChart("chart/Chart.yaml", "application"),
+			noiseChart("chart/Chart.yaml", "application"),
+		},
+	))
+	if len(candidates) != 1 || candidates[0].Classification != "service" {
+		t.Fatalf("candidates = %+v, want one service for a re-emitted single chart", candidates)
+	}
+}
+
+func TestExtractWorkloadCandidatesKeepsSingleChartRepoAsService(t *testing.T) {
+	t.Parallel()
+
+	candidates, envs := ExtractWorkloadCandidates(noiseRepoEnvelopes(
+		"repo-app", "app", []map[string]any{
+			noiseChart("chart/Chart.yaml", "application"),
+			noiseChart("chart/charts/common/Chart.yaml", "library"),
+			noiseValues("chart/values-prod.yaml"),
+		},
+	))
+	if len(candidates) != 1 {
+		t.Fatalf("len(candidates) = %d, want 1", len(candidates))
+	}
+	candidate := candidates[0]
+	if got := candidate.Classification; got != "service" {
+		t.Fatalf("Classification = %q, want service for single-chart repo", got)
+	}
+	if hasProvenance(candidate.Provenance, "helm_chart_repository") {
+		t.Fatalf("Provenance = %v, want no helm_chart_repository marker", candidate.Provenance)
+	}
+	result := BuildProjectionRows(candidates, envs)
+	if got := len(result.WorkloadRows); got != 1 {
+		t.Fatalf("len(WorkloadRows) = %d, want 1 for single-chart service", got)
+	}
+}
+
+func TestExtractWorkloadCandidatesKeepsMultiChartRepoWithRuntimeAsService(t *testing.T) {
+	t.Parallel()
+
+	charts := []map[string]any{
+		noiseChart("charts/alpha/Chart.yaml", "application"),
+		noiseChart("charts/beta/Chart.yaml", "application"),
+	}
+	deployment := map[string]any{
+		"relative_path": "k8s/deployment.yaml",
+		"parsed_file_data": map[string]any{
+			"k8s_resources": []any{map[string]any{"name": "app", "kind": "Deployment", "namespace": "prod"}},
+		},
+	}
+	for name, extra := range map[string]map[string]any{
+		"dockerfile": noiseDockerfile("Dockerfile"),
+		"deployment": deployment,
+	} {
+		files := append(append([]map[string]any(nil), charts...), extra)
+		candidates, _ := ExtractWorkloadCandidates(noiseRepoEnvelopes("repo-mixed", "mixed", files))
+		if len(candidates) != 1 {
+			t.Fatalf("%s: len(candidates) = %d, want 1", name, len(candidates))
+		}
+		if got := candidates[0].Classification; got != "service" {
+			t.Fatalf("%s: Classification = %q, want service", name, got)
+		}
+	}
+}
+
+func TestExtractWorkloadCandidatesKeepsUmbrellaChartWithVendoredSubchartsAsService(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name  string
+		files []map[string]any
+	}{
+		{
+			name: "nested umbrella with vendored application subchart",
+			files: []map[string]any{
+				noiseChart("chart/Chart.yaml", "application"),
+				noiseChart("chart/charts/redis/Chart.yaml", "application"),
+				noiseValues("chart/values-prod.yaml"),
+			},
+		},
+		{
+			name: "root umbrella with vendored application subchart",
+			files: []map[string]any{
+				noiseChart("Chart.yaml", "application"),
+				noiseChart("charts/redis/Chart.yaml", "application"),
+				noiseValues("values-prod.yaml"),
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			candidates, envs := ExtractWorkloadCandidates(noiseRepoEnvelopes("repo-umbrella", "umbrella-app", tc.files))
+			if len(candidates) != 1 {
+				t.Fatalf("len(candidates) = %d, want 1", len(candidates))
+			}
+			if got := candidates[0].Classification; got != "service" {
+				t.Fatalf("Classification = %q, want service", got)
+			}
+			if hasProvenance(candidates[0].Provenance, "helm_chart_repository") {
+				t.Fatalf("Provenance = %v, want no helm_chart_repository marker", candidates[0].Provenance)
+			}
+			result := BuildProjectionRows(candidates, envs)
+			if got := len(result.WorkloadRows); got != 1 {
+				t.Fatalf("len(WorkloadRows) = %d, want 1", got)
+			}
+		})
+	}
+}

@@ -8,12 +8,26 @@ import (
 	"strings"
 )
 
+// dockerfileVariantWrapperDirs are conventional wrapper or asset directories
+// that typically hold a Dockerfile on behalf of the owning module or service
+// above them (for example modules/billing/files/Dockerfile). Walking up past
+// these segments avoids minting generic workload names like "files" (#12571).
 var dockerfileVariantWrapperDirs = map[string]struct{}{
+	"assets":     {},
+	"build":      {},
+	"config":     {},
 	"container":  {},
 	"containers": {},
+	"deploy":     {},
 	"docker":     {},
+	"files":      {},
+	"scripts":    {},
+	"templates":  {},
 }
 
+// dockerfilePackagingVariantDirs name environment or build variants. A
+// variant directory is skipped only when it sits directly inside a wrapper
+// directory (docker/prod/Dockerfile); on its own it stays a distinct key.
 var dockerfilePackagingVariantDirs = map[string]struct{}{
 	"debug":      {},
 	"dev":        {},
@@ -29,39 +43,49 @@ var dockerfilePackagingVariantDirs = map[string]struct{}{
 	"test":       {},
 }
 
+// dockerfileExactPathKey returns the deployable unit key for a file named
+// Dockerfile. It walks up from the Dockerfile's directory past trailing
+// generic wrapper directories (and a packaging variant nested in one) and
+// returns the first remaining segment with its original casing. When no
+// segment remains, the Dockerfile belongs to the repository itself and the
+// key is repoName.
 func dockerfileExactPathKey(repoName, relativePath string) string {
 	cleanPath := filepath.ToSlash(filepath.Clean(strings.TrimSpace(relativePath)))
 	if cleanPath == "" || cleanPath == "." {
 		return repoName
 	}
-	dirPath := filepath.ToSlash(filepath.Dir(cleanPath))
-	dir := strings.TrimSpace(filepath.Base(dirPath))
-	if dir == "" || dir == "." || dir == "/" {
-		return repoName
-	}
-	if isDockerfilePackagingVariant(dirPath) {
-		return repoName
-	}
-	return dir
-}
-
-func isDockerfilePackagingVariant(dirPath string) bool {
-	dirPath = strings.Trim(filepath.ToSlash(filepath.Clean(strings.TrimSpace(dirPath))), "/")
+	dirPath := strings.Trim(filepath.ToSlash(filepath.Dir(cleanPath)), "/")
 	if dirPath == "" || dirPath == "." {
-		return false
+		return repoName
 	}
 	segments := strings.Split(dirPath, "/")
-	last := strings.ToLower(strings.TrimSpace(segments[len(segments)-1]))
-	if _, ok := dockerfileVariantWrapperDirs[last]; ok {
-		return true
+	end := len(segments)
+	for end > 0 {
+		last := normalizedDockerfileDirSegment(segments[end-1])
+		if _, ok := dockerfileVariantWrapperDirs[last]; ok {
+			end--
+			continue
+		}
+		if end >= 2 {
+			if _, ok := dockerfilePackagingVariantDirs[last]; ok {
+				previous := normalizedDockerfileDirSegment(segments[end-2])
+				if _, wrapped := dockerfileVariantWrapperDirs[previous]; wrapped {
+					end -= 2
+					continue
+				}
+			}
+		}
+		break
 	}
-	if _, ok := dockerfilePackagingVariantDirs[last]; !ok {
-		return false
+	if end == 0 {
+		return repoName
 	}
-	if len(segments) < 2 {
-		return false
+	if dir := strings.TrimSpace(segments[end-1]); dir != "" {
+		return dir
 	}
-	previous := strings.ToLower(strings.TrimSpace(segments[len(segments)-2]))
-	_, ok := dockerfileVariantWrapperDirs[previous]
-	return ok
+	return repoName
+}
+
+func normalizedDockerfileDirSegment(segment string) string {
+	return strings.ToLower(strings.TrimSpace(segment))
 }

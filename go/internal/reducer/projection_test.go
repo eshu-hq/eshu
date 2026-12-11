@@ -981,3 +981,24 @@ func hasDeploymentSourceRow(rows []DeploymentSourceRow, instanceID, deploymentRe
 	}
 	return false
 }
+
+func TestInferWorkloadClassificationHelmChartRepositoryIsUtility(t *testing.T) {
+	t.Parallel()
+
+	repo := WorkloadCandidate{
+		RepoName:   "helm-charts",
+		Provenance: []string{"helm_chart", "helm_chart_repository"},
+		Confidence: 0.92,
+	}
+	if got := InferWorkloadClassification(repo); got != "utility" {
+		t.Fatalf("InferWorkloadClassification(chart repo) = %q, want utility", got)
+	}
+	repo.Provenance = append(repo.Provenance, "dockerfile_runtime")
+	if got := InferWorkloadClassification(repo); got != "service" {
+		t.Fatalf("InferWorkloadClassification(chart repo + dockerfile) = %q, want service", got)
+	}
+	single := WorkloadCandidate{RepoName: "app", Provenance: []string{"helm_chart"}, Confidence: 0.92}
+	if got := InferWorkloadClassification(single); got != "service" {
+		t.Fatalf("InferWorkloadClassification(single chart) = %q, want service", got)
+	}
+}
