@@ -20,15 +20,16 @@ import (
 )
 
 // openZeroRefreshQueueProofDB routes through the reducer fairness family DSN
-// and opt-in so the scheduled readiness group runs this proof against its own
-// disposable database; locally ESHU_POSTGRES_DSN plus
-// ESHU_POSTGRES_DISPOSABLE=1 work.
-func openZeroRefreshQueueProofDB(t *testing.T) *sql.DB {
+// and schema-isolated bootstrap so both the scheduled readiness group (which
+// connects to /postgres) and scheduled-storage (which connects to a dedicated
+// test database) run this proof cleanly.
+func openZeroRefreshQueueProofDB(t *testing.T, ctx context.Context) *sql.DB {
 	t.Helper()
 	dsn := reducerDomainFairnessDSN()
-	return openDisposablePublicBootstrapDB(t, dsn, reducerFairnessProofOptIn(t, dsn),
-		"set ESHU_REDUCER_FAIRNESS_PROOF_DSN (or ESHU_POSTGRES_DSN) to run the #12436 zero-refresh queue proof",
-		func(ctx context.Context, database *sql.DB) error { return ApplyBootstrap(ctx, SQLDB{DB: database}) })
+	if dsn == "" {
+		t.Skip("set ESHU_REDUCER_FAIRNESS_PROOF_DSN (or ESHU_POSTGRES_DSN) to run the #12436 zero-refresh queue proof")
+	}
+	return openCrossScopeReadinessProofDB(t, ctx, dsn)
 }
 
 // TestReducerQueueZeroRefreshIntentLive is L8 for #12436 plus the answer to
@@ -41,9 +42,9 @@ func openZeroRefreshQueueProofDB(t *testing.T) *sql.DB {
 // freshness check is what defers it: it returns ErrGenerationNotYetActive
 // for the pending, newer generation and true once it activates.
 func TestReducerQueueZeroRefreshIntentLive(t *testing.T) {
-	db := openZeroRefreshQueueProofDB(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
+	db := openZeroRefreshQueueProofDB(t, ctx)
 
 	const scopeID = "pagerduty:account:zero-refresh-queue"
 	t1 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
