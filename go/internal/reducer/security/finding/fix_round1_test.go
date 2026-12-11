@@ -320,8 +320,8 @@ func TestPostgresFencingTokenEnvelopeObservedAtZeroPruneWatermarkAndWriteResultL
 func TestCrossServicePruningSafetyTAResourceGuardAndZeroRowPruning(t *testing.T) {
 	t.Parallel()
 
-	// 1. Unsliced shared scope receiving GuardDuty-only batch -> FindingStore Complete=false, Neo4j only retracts guardduty!
-	t.Run("unsliced scope guardduty-only does not prune other services", func(t *testing.T) {
+	// 1. Unsliced shared scope receiving GuardDuty-only batch -> FindingStore Complete=false, while Neo4j still probes and retracts vanished services (carry-forward contract).
+	t.Run("unsliced scope guardduty-only keeps FindingStore partial and retracts vanished Neo4j services", func(t *testing.T) {
 		t.Parallel()
 		const sharedScope = "aws:123456789012:us-east-1"
 		writer := &extendedRecordingGraphWriter{listedScopeSources: []string{"guardduty", "inspector2", "securityhub"}}
@@ -346,8 +346,8 @@ func TestCrossServicePruningSafetyTAResourceGuardAndZeroRowPruning(t *testing.T)
 		if len(fStore.writes) != 1 || fStore.writes[0].Complete {
 			t.Fatalf("unsliced partial batch must pass Complete=false to FindingStore, got %+v", fStore.writes)
 		}
-		if len(writer.retracts) != 1 || writer.retracts[0].sourceService != "guardduty" {
-			t.Fatalf("Neo4j must only retract guardduty on shared scope partial batch, got %+v", writer.retracts)
+		if len(writer.retracts) != 3 {
+			t.Fatalf("unsliced scope must retract all 3 listed services (carry-forward expiry contract), got %+v", writer.retracts)
 		}
 	})
 
