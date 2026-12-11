@@ -267,6 +267,7 @@ func TestCloudResourcesRouteRegistryCoversIdentityReadFiles12419(t *testing.T) {
 	}
 	for _, want := range []string{
 		"go/internal/query/cloud_inventory_appsync_attributes.go",
+		"go/internal/query/resource_enrichment_sql.go",
 		"go/internal/query/cloud_resource_forwarders.go",
 		"go/internal/query/cloud_runtime_drift_store.go",
 	} {
