@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -35,8 +36,8 @@ func TestCloudResourceOriginStampedScaleLive(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SHOW jit_above_cost").Scan(&jitAboveCost); err != nil {
 		t.Fatalf("show jit_above_cost: %v", err)
 	}
-	if jitAboveCost != "100000" {
-		t.Fatalf("server jit_above_cost = %s, want the default 100000 that stampedGroupPlanViolations assumes", jitAboveCost)
+	if jitAboveCost != strconv.Itoa(stampedPlanJITAboveCost) {
+		t.Fatalf("server jit_above_cost = %s, want the default %d that stampedGroupPlanViolations assumes", jitAboveCost, stampedPlanJITAboveCost)
 	}
 
 	const ownerRows = 44000

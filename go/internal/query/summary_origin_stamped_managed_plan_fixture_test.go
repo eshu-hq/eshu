@@ -8,20 +8,12 @@ import (
 	"maps"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
 
-// stampedPlanJITAboveCost is PostgreSQL's default jit_above_cost. A plan
-// whose whole-plan cost reaches it compiles JIT code on every request.
-const stampedPlanJITAboveCost = 100000
-
-var (
-	stampedPlanTopCostRe   = regexp.MustCompile(`^\S.*\(cost=[0-9.]+\.\.([0-9.]+) rows=`)
-	stampedPlanLegRescanRe = regexp.MustCompile(`CTE Scan on (active_origin_\w+) .*loops=(\d+)\)`)
-)
+var stampedPlanLegRescanRe = regexp.MustCompile(`CTE Scan on (active_origin_\w+) .*loops=(\d+)\)`)
 
 // stampedManagedPlanViolations reports how a stamped
 // management_origin=applied/declared summary plan breaks the #12565 shape:
@@ -37,14 +29,7 @@ var (
 //     applied shape).
 func stampedManagedPlanViolations(plan string) []string {
 	var bad []string
-	top, _, _ := strings.Cut(plan, "\n")
-	if m := stampedPlanTopCostRe.FindStringSubmatch(top); m == nil {
-		bad = append(bad, "has no readable whole-plan cost")
-	} else if cost, err := strconv.ParseFloat(m[1], 64); err != nil {
-		bad = append(bad, fmt.Sprintf("has unparseable whole-plan cost %q: %v", m[1], err))
-	} else if cost >= stampedPlanJITAboveCost {
-		bad = append(bad, fmt.Sprintf("costs %s, at or over the default jit_above_cost %d", m[1], stampedPlanJITAboveCost))
-	}
+	bad = append(bad, stampedPlanCostViolations(plan)...)
 	for _, m := range stampedPlanLegRescanRe.FindAllStringSubmatch(plan, -1) {
 		if m[2] != "1" {
 			bad = append(bad, fmt.Sprintf("rescans leg CTE %s %s times", m[1], m[2]))
