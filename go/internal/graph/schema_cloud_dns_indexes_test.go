@@ -26,6 +26,11 @@ func TestSchemaIndexesIncludeCloudAndDNSLookupIndexes(t *testing.T) {
 			props: []string{"owning_repo_id"},
 		},
 		{
+			stmt:  "CREATE INDEX cloud_resource_running_image_digest IF NOT EXISTS FOR (r:CloudResource) ON (r.running_image_digest)",
+			label: "CloudResource",
+			props: []string{"running_image_digest"},
+		},
+		{
 			stmt:  "CREATE INDEX dns_record_owning_repo_id IF NOT EXISTS FOR (d:DNSRecord) ON (d.owning_repo_id)",
 			label: "DNSRecord",
 			props: []string{"owning_repo_id"},

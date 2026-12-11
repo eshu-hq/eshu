@@ -424,7 +424,7 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 		router.SupplyChain.AdvisoryCatalog = catalogStore
 	}
 	router.Security = newCoreSecurityHandler(reader, graphReader, contentReader, router.SupplyChain, profile, instruments, logger)
-	wireCoreCloudPostureSecurityHandlers(router, reader, profile, instruments, logger)
+	wireCoreCloudPostureSecurityHandlers(router, reader, graphReader, profile, instruments, logger)
 	router.ObservabilityCoverage = &ObservabilityCoverageHandler{
 		Content:      contentReader,
 		Correlations: coverage.NewPostgresCorrelationStoreWithReadStore(reader),

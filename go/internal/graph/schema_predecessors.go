@@ -209,13 +209,21 @@ const (
 	// older writers emit neither label and no existing MERGE or MATCH identity changes.
 	graphSchemaNeo4jPreCloudPostureBridgesFingerprint    = "ca5b2e2a64138e1fd037eb3a0f332d3b7ec9587d6382a008e548fb2e687dd007"
 	graphSchemaNornicDBPreCloudPostureBridgesFingerprint = "77bfd2e09f085576855219fbc547e0f6b11ed423669b802ffcbab3dba4fa66c8"
+
+	// #12550: immediate pre-cloud_resource_running_image_digest index tips (the
+	// #12455 tip). Adding the CloudResource.running_image_digest secondary index
+	// is additive and index-only: it changes no MERGE or MATCH identity.
+	graphSchemaNeo4jPreCloudResourceRunningImageDigestIndexFingerprint    = "b0a63f30081a7a97b85fcbc509c789700e0e39ba1776b210f1fd335f9449c84a"
+	graphSchemaNornicDBPreCloudResourceRunningImageDigestIndexFingerprint = "25110cf62da258d4c66966fec283ed0339746f71441f954ee5f9080886feea64"
 )
 
 var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 	SchemaBackendNeo4j: {
+		// #12550: additive cloud_resource_running_image_digest secondary index on top of #12455.
+		graphSchemaNeo4jFingerprint:                                        {graphSchemaNeo4jPreCloudResourceRunningImageDigestIndexFingerprint},
+		graphSchemaNeo4jPreCloudResourceRunningImageDigestIndexFingerprint: {graphSchemaNeo4jPreCloudPostureBridgesFingerprint},
 		// #12455: additive ResourceVulnerabilityPosture and TrustedAdvisorCheck
 		// uid constraints and lookup/retract indexes on top of #12462.
-		graphSchemaNeo4jFingerprint:                                       {graphSchemaNeo4jPreCloudPostureBridgesFingerprint},
 		graphSchemaNeo4jPreCloudPostureBridgesFingerprint:                 {graphSchemaNeo4jPreContainerImageRepositoryIDIndexFingerprint},
 		graphSchemaNeo4jPreContainerImageRepositoryIDIndexFingerprint:     {graphSchemaNeo4jPreObservabilityBridgeIndexesFingerprint},
 		graphSchemaNeo4jPreObservabilityBridgeIndexesFingerprint:          {graphSchemaNeo4jPreObservabilityTopologyFingerprint},
@@ -259,9 +267,11 @@ var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 		},
 	},
 	SchemaBackendNornicDB: {
+		// #12550: additive cloud_resource_running_image_digest secondary index on top of #12455.
+		graphSchemaNornicDBFingerprint:                                        {graphSchemaNornicDBPreCloudResourceRunningImageDigestIndexFingerprint},
+		graphSchemaNornicDBPreCloudResourceRunningImageDigestIndexFingerprint: {graphSchemaNornicDBPreCloudPostureBridgesFingerprint},
 		// #12455: additive ResourceVulnerabilityPosture and TrustedAdvisorCheck
 		// uid constraints and lookup/retract indexes on top of #12462.
-		graphSchemaNornicDBFingerprint:                                       {graphSchemaNornicDBPreCloudPostureBridgesFingerprint},
 		graphSchemaNornicDBPreCloudPostureBridgesFingerprint:                 {graphSchemaNornicDBPreContainerImageRepositoryIDIndexFingerprint},
 		graphSchemaNornicDBPreContainerImageRepositoryIDIndexFingerprint:     {graphSchemaNornicDBPreObservabilityBridgeIndexesFingerprint},
 		graphSchemaNornicDBPreObservabilityBridgeIndexesFingerprint:          {graphSchemaNornicDBPreObservabilityTopologyFingerprint},

@@ -149,11 +149,12 @@ func wiredSecurityHandler(store db.ReadStore, graph *audit.GraphRecorder, profil
 	}
 }
 
-func wiredComputePostureHandler(store db.ReadStore, profile querycontract.QueryProfile) *computeposture.Handler {
+func wiredComputePostureHandler(store db.ReadStore, graph *audit.GraphRecorder, profile querycontract.QueryProfile) *computeposture.Handler {
 	return &computeposture.Handler{
-		Posture:  cloudposture.NewPostureReader(store),
-		Accounts: cloudposture.NewAccountMetadataReader(store),
-		Profile:  profile,
+		Posture:       cloudposture.NewPostureReader(store),
+		Accounts:      cloudposture.NewAccountMetadataReader(store),
+		ECRReferences: computeposture.NewGraphECRRuntimeReferenceReader(graph, nil),
+		Profile:       profile,
 	}
 }
 

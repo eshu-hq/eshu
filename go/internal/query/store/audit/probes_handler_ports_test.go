@@ -133,7 +133,6 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	reflect.TypeFor[computeposture.Handler](): {
 		literal: "computeposture.Handler",
 		omitted: map[string]string{"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore},
-		unset:   map[string]string{"ECRReferences": "optional ECR runtime exposure enrichment is not yet wired by production composition roots; handlers fail open with truth.omissions"},
 	},
 	reflect.TypeFor[remediationprogress.Handler]():       {literal: "remediationprogress.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore}},
 	reflect.TypeFor[trustedadvisor.Handler]():            {literal: "trustedadvisor.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore}},
