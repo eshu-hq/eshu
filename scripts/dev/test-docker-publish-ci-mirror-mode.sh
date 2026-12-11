@@ -72,6 +72,12 @@ expected_release_condition() {
     build-and-push-image|verify-reproducibility)
       release="(${guard}) && needs.changes.outputs.image == 'true'"
       ;;
+    build-and-push-mock-images)
+      release="(${guard}) && needs.changes.outputs.mocks == 'true'"
+      ;;
+    build-and-push-console-image)
+      release="(${guard}) && needs.changes.outputs.console == 'true'"
+      ;;
     promote-moving-tags)
       release="(${guard}) && needs.changes.outputs.image == 'true' && needs.build-and-push-image.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch')"
       ;;
@@ -92,6 +98,7 @@ rg -q '^        default: release$' "${workflow}" || fail 'normal dispatch defaul
 # The chart lane (package-and-push-chart) moved to eshu-deploy's
 # chart-release.yml under #8871; it is no longer part of this partition.
 expected_jobs="$(printf '%s\n' changes verify-apk-floors build-and-push-image \
+  build-and-push-mock-images build-and-push-console-image \
   promote-moving-tags verify-reproducibility verify-satellite-gates \
   verify-scanner-digest-pins attach-release-sbom publish-ci-service-mirrors \
   verify-public-ci-service-mirrors | LC_ALL=C sort)"
@@ -109,7 +116,7 @@ actual_jobs="$(awk '
 [[ "${actual_jobs}" == "${expected_jobs}" ]] || fail 'workflow jobs differ from the guarded release-plus-mirror partition'
 
 for job in changes verify-apk-floors build-and-push-image \
-  promote-moving-tags \
+  build-and-push-mock-images build-and-push-console-image promote-moving-tags \
   verify-reproducibility verify-satellite-gates verify-scanner-digest-pins attach-release-sbom; do
   condition="$(job_condition "${job}")"
   [[ "${condition}" == "$(expected_release_condition "${job}")" ]] ||
@@ -212,6 +219,18 @@ if [[ "$#" -eq 0 ]]; then
   if bash "$0" "${scratch}/bad.yml" > /dev/null 2>&1; then
     fail 'seeded mirror-dispatch violation was not detected'
   fi
+  # Each lane job added to the partition (#12499) proves its own guard
+  # assertion is live: flipping its release mode to a mirror mode must fail.
+  for spec in 'build-and-push-mock-images:build-and-push-console-image' \
+    'build-and-push-console-image:promote-moving-tags'; do
+    guarded="${spec%%:*}"
+    next="${spec#*:}"
+    sed "/^  ${guarded}:/,/^  ${next}:/s/inputs.mode == 'release'/inputs.mode == 'ci-mirrors-publish'/" \
+      "${workflow}" > "${scratch}/unguarded-${guarded}.yml"
+    if bash "$0" "${scratch}/unguarded-${guarded}.yml" > /dev/null 2>&1; then
+      fail "seeded unguarded ${guarded} job was not detected"
+    fi
+  done
   awk '
     /^  changes:$/ { in_changes = 1 }
     in_changes && /^    if:/ {
@@ -239,7 +258,7 @@ if [[ "$#" -eq 0 ]]; then
   printf '\n  unguarded-extra-job:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo unexpected\n' \
     >> "${scratch}/extra.yml"
   if bash "$0" "${scratch}/extra.yml" > /dev/null 2>&1; then
-    fail 'seeded unguarded tenth job was not detected'
+    fail 'seeded unguarded extra job was not detected'
   fi
   # Job keys with an underscore, quotes, or a trailing comment must not slip past
   # the partition guard (review-7888 F1).
@@ -340,7 +359,7 @@ if [[ "$#" -eq 0 ]]; then
   if bash "$0" "${scratch}/ignored-copy-error.yml" > /dev/null 2>&1; then
     fail 'seeded ignored publisher copy error was not detected'
   fi
-  sed "/^  attach-release-sbom:/,/^  package-and-push-chart:/s/github.ref_type == 'tag'/github.ref_type == 'branch'/" \
+  sed "/^  attach-release-sbom:/,/^  publish-ci-service-mirrors:/s/github.ref_type == 'tag'/github.ref_type == 'branch'/" \
     "${workflow}" > "${scratch}/sbom-branch.yml"
   awk '
     /^  attach-release-sbom:$/ { in_sbom = 1 }

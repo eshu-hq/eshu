@@ -110,7 +110,7 @@ results are derived from the inputs rather than written by hand. See
 - `frontend-console-checks` (blocking): Typechecks, unit-tests, and builds the admin console, including its JS bundle-size budget checks.
 - `go-test-race` (blocking): Runs the replay and scheduling test packages under Go's race detector to catch data races.
 
-### Contract: Do declared or generated artifacts match the code? (51 gates)
+### Contract: Do declared or generated artifacts match the code? (52 gates)
 
 - `openapi-surface` (blocking): Fails when a registered HTTP route has no matching OpenAPI fragment, or vice versa.
 - `route-coverage` (blocking): Fails when a new HTTP route in go/internal/query or go/cmd/eshu-local-api has no test that references its handler.
@@ -155,6 +155,7 @@ results are derived from the inputs rather than written by hand. See
 - `authz-scoped-route-tests` (blocking): Confirms scoped-token route authorization in code matches the declared authorization-catalog and replay-coverage specs.
 - `docker-image-reproducibility` (blocking): Builds the Docker image twice and checks the two outputs are identical, proving the build is reproducible.
 - `scanner-digest-pins` (blocking): Fails when a scanner image digest drifted from its pin, its satellite attestation fails, or the anchor names an unknown satellite publish.
+- `docker-publish-mirror-mode` (blocking): Fails when a docker-publish.yml job leaves the guarded release-plus-mirror partition or a mirror job drifts from its pinned steps; never pushes an image.
 - `runtime-image-tools` (blocking): Fails when the built runtime image is missing any tool in the verifier's REQUIRED_TOOLS list.
 - `apk-floors` (blocking): Fails when an audited apk floor (root, named mock, satellite, or seed stage) is below the lowest served across built arches; splits print SPLIT but stay green.
 - `satellite-gates` (blocking): Fails when a satellite digest gate does not hold for any satellite x arch (binary, model, version, or library set drifted from its pin file).
@@ -323,6 +324,7 @@ results are derived from the inputs rather than written by hand. See
 | `scanner-digest-pins` | Scanner image digest pins match the published images | exactness | pre-pr | true | `bash scripts/test-verify-scanner-digest-pins.sh && bash scripts/test-check-scanner-freshness.sh` | docker-publish.yml / verify-scanner-digest-pins | 14 path(s): Dockerfile, .github/workflows/docker-publish.yml, scripts/ci/select-docker-publish-lanes.sh, … |
 | `ci-service-mirror-publish` | CI service image mirror publish | release | manual | false | — (CI-only: manual main-only dispatch with packages: write and a GHCR login; no merge depends on it and it never runs on a pull_request or merge_group) | docker-publish.yml / publish-ci-service-mirrors | 7 path(s): .github/workflows/docker-publish.yml, scripts/dev/publish-ci-image-mirrors.sh, scripts/dev/test-publish-ci-image-mirrors.sh, … |
 | `ci-service-mirror-verify-public` | CI service image mirror public verify | release | manual | false | — (CI-only: manual main-only dispatch that needs live registry reads; no merge depends on it and it never runs on a pull_request or merge_group) | docker-publish.yml / verify-public-ci-service-mirrors | 7 path(s): .github/workflows/docker-publish.yml, scripts/dev/publish-ci-image-mirrors.sh, scripts/dev/test-publish-ci-image-mirrors.sh, … |
+| `docker-publish-mirror-mode` | Docker publish mirror-mode partition | exactness | pre-pr | true | `bash scripts/dev/test-docker-publish-ci-mirror-mode.sh` | static-contract-gates.yml / Product Contract Gates | 7 path(s): .github/workflows/docker-publish.yml, .github/workflows/static-contract-gates.yml, specs/ci-gates.v1.yaml, … |
 | `cgo-cflags-guard` | Go workflows and entrypoints set the cgo C dialect flag | hygiene | pre-push | true | `bash scripts/verify-cgo-cflags-guard.sh`<br>then self-test: `bash scripts/test-verify-cgo-cflags-guard.sh` | verify-agent-hygiene.yml / Agent hygiene gate | 21 path(s): .github/workflows/*.yml, scripts/**/*.sh, Makefile, … |
 | `nornicdb-ci-off` | No live NornicDB CI leg while the owner order stands | hygiene | pre-push | true | `python3 scripts/verify-nornicdb-ci-off.py`<br>then self-test: `python3 scripts/test-verify-nornicdb-ci-off.py` | verify-agent-hygiene.yml / Agent hygiene gate | 16 path(s): .github/workflows/*.y*ml, .github/actions/*/action.y*ml, docs/**/*.md, … |
 | `runtime-image-tools` | Runtime image ships required tools | exactness | pre-pr | true | `bash scripts/test-verify-runtime-image-tools.sh` | docker-publish.yml / verify-reproducibility | 6 path(s): Dockerfile, .github/workflows/docker-publish.yml, scripts/ci/select-docker-publish-lanes.sh, … |
