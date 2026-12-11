@@ -104,12 +104,13 @@ func TestProjectorRedeliveryProducesIdenticalWrites(t *testing.T) {
 }
 
 // TestProjectorEmptyGenerationEmitsCompleteZeroRowWrite pins the #12436
-// boundary: IF an intent fires for an empty generation, the projector emits
-// a complete zero-row write and the store prunes prior rows. Today intents
-// are fact-triggered, so an empty generation produces no intent and prior
-// rows remain with their old generation_id until the next non-empty
-// generation — the zero-refresh follow-up (#12436) owns closing that gap,
-// and this test proves it needs fanout only, not projector/store changes.
+// boundary: when the reducer runs a zero-refresh intent for an empty
+// complete generation, the projector emits a complete zero-row write so the
+// store prunes every prior row. The projector enqueues that intent for an
+// eligible non-first generation with no lane facts. The reducer calls
+// Project when ProbeScope reports the generation still active and either
+// finds prior rows or the intent is a retry (AttemptCount > 1), and it runs
+// the graph retract only after this fenced write is not Superseded.
 func TestProjectorEmptyGenerationEmitsCompleteZeroRowWrite(t *testing.T) {
 	t.Parallel()
 
@@ -238,4 +239,9 @@ func TestProjectorConcurrentProjectsAreRaceFree(t *testing.T) {
 	if len(writer.writes) != workers {
 		t.Fatalf("writes = %d, want %d", len(writer.writes), workers)
 	}
+}
+
+// ProbeScope satisfies the Writer probe; these tests never call it.
+func (*lockedRecordingWriter) ProbeScope(context.Context, string, string) (ScopeProbe, error) {
+	return ScopeProbe{}, nil
 }

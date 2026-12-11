@@ -16,4 +16,13 @@
 // fallback for a trigger fact with no source ref and no collector kind. Root
 // projector assembly owns lookup construction and lifetime, invocation order,
 // queue writes, retries, and telemetry.
+//
+// When no trigger fact is present in a complete, non-first generation of an
+// eligible collector (git, grafana, prometheus_mimir, tempo, loki) that
+// carries zero observability.* facts of any kind (observability.source_instance
+// included per the #12235 ruling),
+// BuildObservabilityCoverageCorrelationReducerIntent falls back internally to
+// a zero-refresh intent (#12436) with the same domain and entity key, an empty
+// FactID, and a zero_refresh payload marker so the reducer can prune prior
+// observability_assets_current rows and topology.
 package coverage

@@ -25,6 +25,10 @@ import (
 // incidents. *pgpd.Store implements it.
 type Writer interface {
 	ReplaceScopeGeneration(ctx context.Context, write pgpd.GenerationWrite) (pgpd.WriteResult, error)
+	// ProbeScope answers the #12436 zero-refresh probe for one scope
+	// generation: whether the scope owns any pagerduty_entities_current or incidents_current row, and whether a different
+	// generation is active.
+	ProbeScope(ctx context.Context, scopeID, generationID string) (pgpd.ScopeProbe, error)
 }
 
 // Request describes one scope generation to project into
@@ -86,6 +90,26 @@ type alertBundle struct {
 	token       int64
 	observedAt  time.Time
 	alerts      []pgpd.TriggeringAlertSummary
+}
+
+// ScopeProbe is the #12436 zero-refresh probe answer; see
+// [pgpd.ScopeProbe].
+type ScopeProbe = pgpd.ScopeProbe
+
+// ProbeScope answers the #12436 zero-refresh probe for one scope generation.
+// The reducer's zero-refresh path calls it under the scope's conflict lease:
+// a superseded generation is acked without touching the graph or the read
+// model, a scope with no prior rows is acked as a no-op, and only a scope
+// with prior rows on its active generation is pruned.
+func (p *Projector) ProbeScope(ctx context.Context, scopeID, generationID string) (ScopeProbe, error) {
+	if p == nil || p.Writer == nil {
+		return ScopeProbe{}, fmt.Errorf("incident read model projector writer is required")
+	}
+	probe, err := p.Writer.ProbeScope(ctx, scopeID, generationID)
+	if err != nil {
+		return ScopeProbe{}, fmt.Errorf("probe incident read model rows: %w", err)
+	}
+	return probe, nil
 }
 
 // Project decodes the generation's PagerDuty and incident facts, quarantines

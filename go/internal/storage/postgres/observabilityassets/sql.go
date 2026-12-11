@@ -7,6 +7,15 @@ package observabilityassets
 // hashtextextended (never md5).
 const lockScopeSQL = `SELECT pg_advisory_xact_lock(hashtextextended('observability_assets_current|' || $1, 0))`
 
+// scopeProbeSQL is the #12436 zero-refresh probe. Column one answers
+// whether the scope owns any observability_assets_current row: the scope_id
+// index prefix makes it one bounded probe that stops at the first row.
+// Column two reads the scope's active generation from the ingestion_scopes
+// primary key so the reducer can refuse a superseded generation before it
+// touches the graph.
+const scopeProbeSQL = `SELECT EXISTS (SELECT 1 FROM observability_assets_current WHERE scope_id = $1),
+    (SELECT active_generation_id FROM ingestion_scopes WHERE scope_id = $1)`
+
 // activeGenerationSQL reads the scope's recorded active generation inside the
 // scope lock so a superseded generation skips cleanly.
 const activeGenerationSQL = `

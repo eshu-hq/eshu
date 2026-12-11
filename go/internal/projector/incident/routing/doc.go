@@ -8,4 +8,12 @@
 // IncidentRoutingEvidence graph truth. Root projector assembly owns lookup
 // construction and lifetime, invocation order, queue writes, retries, and
 // telemetry.
+//
+// When no candidate fact is present in a complete, non-first pagerduty or
+// terraform_state generation that carries none of the zero-refresh blocker
+// kinds (candidate kinds plus incident-context kinds), BuildReducerIntent
+// falls back internally to a zero-refresh intent (#12436) with the same domain
+// and entity key, an empty FactID, and a zero_refresh payload marker so the
+// reducer can prune prior pagerduty_entities_current and incidents_current
+// rows and retract graph evidence.
 package routing

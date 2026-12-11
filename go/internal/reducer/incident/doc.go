@@ -49,4 +49,22 @@
 // only from the same exact declared/applied/observed convergence the
 // routing evidence writer requires. Node rows carry sanitized structural
 // identifiers only — never on-call contact details or routing keys.
+//
+// A #12436 zero-refresh intent (reducercontract.IsZeroRefresh) reaches the
+// routing handler when a complete pagerduty or terraform_state generation
+// carried no incident, incident-context, or incident-routing facts.
+// zeroRefreshGate calls [IncidentReadModelProjector] ProbeScope before the
+// raw evidence load: a superseded generation acks superseded with no graph or
+// read-model call on every attempt; no prior read-model rows on the first
+// attempt (AttemptCount <= 1) acks a zero-write success; otherwise the
+// handler prunes both read models FIRST, under the advisory-locked
+// active_generation_id fence in ReplaceScopeGeneration, and retracts routing
+// graph evidence and writes the topology with complete=true SECOND. A
+// Superseded answer from that fenced write stops the intent with zero graph
+// calls, on zero-refresh and fact-triggered intents alike, so a stale intent
+// never retracts a newer generation's evidence. A graph failure after the
+// prune is retried with AttemptCount > 1, which bypasses the no-rows fast
+// exit and reruns the idempotent zero-row prune and graph phase. It records
+// eshu_dp_read_model_zero_refresh_total{lane="pagerduty"} (refreshed once,
+// only after both phases land) and logs "read model zero-refresh evaluated".
 package incident

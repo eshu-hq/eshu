@@ -183,3 +183,10 @@ func TestIncidentRoutingMaterializationHandlerPropagatesReadModelProjectorError(
 		t.Fatalf("Handle() error = %v, want wrapped %v", err, wantErr)
 	}
 }
+
+// ProbeScope satisfies IncidentReadModelProjector; it reports prior rows on
+// the active generation so a zero-refresh intent takes the prune path in
+// these tests.
+func (r *recordingIncidentReadModelProjector) ProbeScope(context.Context, string, string) (incidentreadmodel.ScopeProbe, error) {
+	return incidentreadmodel.ScopeProbe{HasRows: true}, nil
+}

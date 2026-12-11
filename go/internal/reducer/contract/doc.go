@@ -12,6 +12,11 @@
 // non-registrable identifiers; shared-projection constants remain names for
 // their dedicated runners.
 //
+// [PayloadKeyZeroRefresh] and [IsZeroRefresh] (issue #12436) mark a
+// zero-refresh intent: the projector emits one for a complete generation with
+// zero facts for a read-model lane, and the lane's handler probes for prior
+// rows before it loads facts.
+//
 // [ProjectionDomains] (issue #6061) is the complete shared/edge projection
 // domain enumeration the reducer root's AllDomains reads for the capability
 // surface inventory. [RationaleEvidenceSource] is the rationale EXPLAINS edge

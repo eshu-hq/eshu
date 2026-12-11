@@ -22,6 +22,10 @@ import (
 // *pgobs.Store implements it.
 type Writer interface {
 	ReplaceScopeGeneration(ctx context.Context, write pgobs.GenerationWrite) (pgobs.WriteResult, error)
+	// ProbeScope answers the #12436 zero-refresh probe for one scope
+	// generation: whether the scope owns any observability_assets_current row, and whether a different
+	// generation is active.
+	ProbeScope(ctx context.Context, scopeID, generationID string) (pgobs.ScopeProbe, error)
 }
 
 // Request describes one scope generation to project into observability_assets_current.
@@ -60,6 +64,26 @@ func (p *Projector) now() time.Time {
 // NewProjector builds a Projector over writer.
 func NewProjector(writer Writer, instruments *telemetry.Instruments) *Projector {
 	return &Projector{Writer: writer, Instruments: instruments}
+}
+
+// ScopeProbe is the #12436 zero-refresh probe answer; see
+// [pgobs.ScopeProbe].
+type ScopeProbe = pgobs.ScopeProbe
+
+// ProbeScope answers the #12436 zero-refresh probe for one scope generation.
+// The reducer's zero-refresh path calls it under the scope's conflict lease:
+// a superseded generation is acked without touching the graph or the read
+// model, a scope with no prior rows is acked as a no-op, and only a scope
+// with prior rows on its active generation is pruned.
+func (p *Projector) ProbeScope(ctx context.Context, scopeID, generationID string) (ScopeProbe, error) {
+	if p == nil || p.Writer == nil {
+		return ScopeProbe{}, fmt.Errorf("observability assets projector writer is required")
+	}
+	probe, err := p.Writer.ProbeScope(ctx, scopeID, generationID)
+	if err != nil {
+		return ScopeProbe{}, fmt.Errorf("probe observability assets rows: %w", err)
+	}
+	return probe, nil
 }
 
 // Project decodes the generation's observability facts, quarantines malformed

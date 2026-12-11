@@ -34,6 +34,51 @@ func NewStore(database db.ExecQueryer) *Store {
 	return &Store{DB: database}
 }
 
+// ProbeScope answers the #12436 zero-refresh probe for one scope
+// generation in a single read: whether the scope owns any observability_assets_current row, and
+// whether generationID is superseded by a different active generation. The
+// reducer calls it while it holds the scope's conflict lease: only that
+// lease writes these rows, so no row can appear before the handler finishes
+// (a scope-retirement cascade can only remove rows, which leaves nothing to
+// prune). It reads outside a transaction and takes no lock.
+func (s *Store) ProbeScope(ctx context.Context, scopeID, generationID string) (ScopeProbe, error) {
+	if s == nil || s.DB == nil {
+		return ScopeProbe{}, fmt.Errorf("observability assets store database is required")
+	}
+	scopeID = strings.TrimSpace(scopeID)
+	generationID = strings.TrimSpace(generationID)
+	if scopeID == "" || generationID == "" {
+		return ScopeProbe{}, fmt.Errorf("observability assets scope probe requires scope_id and generation_id")
+	}
+	rows, err := s.DB.QueryContext(db.WithQuerySummary(ctx, "observability_assets.scope_probe"), scopeProbeSQL, scopeID)
+	if err != nil {
+		return ScopeProbe{}, fmt.Errorf("probe observability assets rows for scope %s: %w", scopeID, err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return ScopeProbe{}, fmt.Errorf("iterate observability assets scope probe: %w", err)
+		}
+		return ScopeProbe{}, fmt.Errorf("observability assets scope probe returned no row")
+	}
+	var (
+		exists bool
+		active sql.NullString
+	)
+	if err := rows.Scan(&exists, &active); err != nil {
+		return ScopeProbe{}, fmt.Errorf("scan observability assets scope probe: %w", err)
+	}
+	if err := rows.Err(); err != nil {
+		return ScopeProbe{}, fmt.Errorf("iterate observability assets scope probe: %w", err)
+	}
+	probe := ScopeProbe{HasRows: exists}
+	if active.Valid {
+		probe.ActiveGenerationID = strings.TrimSpace(active.String)
+	}
+	probe.Superseded = probe.ActiveGenerationID != "" && probe.ActiveGenerationID != generationID
+	return probe, nil
+}
+
 // ReplaceScopeGeneration applies one scope generation atomically inside a
 // single transaction guarded by the per-scope advisory lock.
 func (s *Store) ReplaceScopeGeneration(ctx context.Context, write GenerationWrite) (WriteResult, error) {

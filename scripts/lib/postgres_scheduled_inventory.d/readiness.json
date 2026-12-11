@@ -329,6 +329,13 @@
       "TestTerraformStateRecentWarningsIndexPlanAndEquivalenceLive"
     ]
   },
+  "go/internal/storage/postgres/reducer_queue_zero_refresh_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestReducerQueueZeroRefreshIntentLive"
+    ]
+  },
   "go/internal/storage/postgres/transient_carry_live_test.go": {
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

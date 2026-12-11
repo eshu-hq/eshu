@@ -96,12 +96,13 @@ func appendScopeGenerationReducerIntents(
 	if intent, ok := materialization.BuildObservabilityCoverageMaterializationReducerIntent(scopeValue, generation, index.lookup); ok {
 		intents = append(intents, intent)
 	}
-	if intent, ok := coverage.BuildObservabilityCoverageCorrelationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
-		intents = append(intents, intent)
-	}
-	if intent, ok := routing.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
-		intents = append(intents, intent)
-	}
+	// #12436: each read-model lane's single builder emits either its
+	// fact-triggered intent or, for a complete non-first generation of an
+	// eligible collector with zero lane facts, a zero-refresh intent. Mutual
+	// exclusion is enforced inside the leaf so both never emit for the same
+	// generation (they share one work_item_id: same Domain and EntityKey).
+	add(coverage.BuildObservabilityCoverageCorrelationReducerIntent(scopeValue, generation, index.lookup))
+	add(routing.BuildReducerIntent(scopeValue, generation, index.lookup))
 	if intent, ok := incidentcorrelation.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}

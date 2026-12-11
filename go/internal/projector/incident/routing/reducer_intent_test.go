@@ -13,12 +13,21 @@ import (
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 const (
 	testScopeID      = "pagerduty:account:example"
 	testGenerationID = "pagerduty:generation-1"
 )
+
+func testRoutingScope() scope.IngestionScope {
+	return scope.IngestionScope{ScopeID: testScopeID}
+}
+
+func testRoutingGeneration() scope.ScopeGeneration {
+	return scope.ScopeGeneration{ScopeID: testScopeID, GenerationID: testGenerationID}
+}
 
 func incidentEnvelope(factID, factKind, sourceSystem, collectorKind string) facts.Envelope {
 	return facts.Envelope{
@@ -50,7 +59,7 @@ func TestBuildReducerIntent(t *testing.T) {
 			incidentEnvelope("incident-fact-1", factsincident.IncidentRecordFactKind, "pagerduty", "pagerduty"),
 			incidentEnvelope("incident-fact-2", factsincident.IncidentRecordFactKind, "pagerduty", "pagerduty"),
 		})
-		got, ok := BuildReducerIntent(testScopeID, testGenerationID, lookup)
+		got, ok := BuildReducerIntent(testRoutingScope(), testRoutingGeneration(), lookup)
 		if !ok {
 			t.Fatal("ok = false, want true")
 		}
@@ -72,7 +81,7 @@ func TestBuildReducerIntent(t *testing.T) {
 			lookup := projectorintent.NewFactLookup([]facts.Envelope{
 				incidentEnvelope("routing-fact-1", kind, "pagerduty", "pagerduty"),
 			})
-			got, ok := BuildReducerIntent(testScopeID, testGenerationID, lookup)
+			got, ok := BuildReducerIntent(testRoutingScope(), testRoutingGeneration(), lookup)
 			if !ok {
 				t.Fatalf("kind %q: ok = false, want true", kind)
 			}
@@ -91,7 +100,7 @@ func TestBuildReducerIntent(t *testing.T) {
 			incidentEnvelope("routing-fact-1", factsincident.IncidentRoutingObservedPagerDutyServiceFactKind, "pagerduty", "pagerduty"),
 			incidentEnvelope("incident-fact-1", factsincident.IncidentRecordFactKind, "pagerduty", "pagerduty"),
 		})
-		got, ok := BuildReducerIntent(testScopeID, testGenerationID, lookup)
+		got, ok := BuildReducerIntent(testRoutingScope(), testRoutingGeneration(), lookup)
 		if !ok {
 			t.Fatal("ok = false, want true")
 		}
@@ -105,7 +114,7 @@ func TestBuildReducerIntent(t *testing.T) {
 		lookup := projectorintent.NewFactLookup([]facts.Envelope{
 			incidentEnvelope("incident-fact-1", factsincident.IncidentRecordFactKind, "", "pagerduty_collector"),
 		})
-		got, ok := BuildReducerIntent(testScopeID, testGenerationID, lookup)
+		got, ok := BuildReducerIntent(testRoutingScope(), testRoutingGeneration(), lookup)
 		if !ok {
 			t.Fatal("ok = false, want true")
 		}
@@ -114,12 +123,12 @@ func TestBuildReducerIntent(t *testing.T) {
 		}
 	})
 
-	// Empty generation: no intent fires, so PagerDuty read-model rows from
-	// prior generations stay (with their old generation_id) until the next
-	// non-empty generation. Pins the #12436 zero-refresh boundary.
+	// Empty generation with an ineligible/blank collector scope: stays silent.
+	// Complete, non-first generations of eligible collectors emit a zero-refresh
+	// intent via BuildReducerIntent's internal zero-refresh fallback (#12436).
 	t.Run("does not queue for an empty generation", func(t *testing.T) {
 		t.Parallel()
-		got, ok := BuildReducerIntent(testScopeID, testGenerationID, projectorintent.NewFactLookup(nil))
+		got, ok := BuildReducerIntent(testRoutingScope(), testRoutingGeneration(), projectorintent.NewFactLookup(nil))
 		if ok || !reflect.DeepEqual(got, projectorintent.ReducerIntent{}) {
 			t.Fatalf("returned (%#v, %t), want zero intent and false", got, ok)
 		}
@@ -130,7 +139,7 @@ func TestBuildReducerIntent(t *testing.T) {
 		lookup := projectorintent.NewFactLookup([]facts.Envelope{
 			incidentEnvelope("unrelated-1", cloud.AWSResourceFactKind, "aws", "aws_cloud"),
 		})
-		got, ok := BuildReducerIntent(testScopeID, testGenerationID, lookup)
+		got, ok := BuildReducerIntent(testRoutingScope(), testRoutingGeneration(), lookup)
 		if ok || !reflect.DeepEqual(got, projectorintent.ReducerIntent{}) {
 			t.Fatalf("returned (%#v, %t), want zero intent and false", got, ok)
 		}

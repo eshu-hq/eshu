@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 const (
@@ -70,7 +71,9 @@ func awsResourceFactEnvelope(factID, resourceType string) facts.Envelope {
 func buildIntent(t *testing.T, envelopes []facts.Envelope) (projectorintent.ReducerIntent, bool) {
 	t.Helper()
 	return BuildObservabilityCoverageCorrelationReducerIntent(
-		testScopeID, testGenerationID, projectorintent.NewFactLookup(envelopes),
+		scope.IngestionScope{ScopeID: testScopeID},
+		scope.ScopeGeneration{ScopeID: testScopeID, GenerationID: testGenerationID},
+		projectorintent.NewFactLookup(envelopes),
 	)
 }
 
@@ -133,15 +136,12 @@ func TestBuildObservabilityCoverageCorrelationReducerIntentForAWSObservabilityFa
 	}
 }
 
-// TestBuildObservabilityCoverageCorrelationReducerIntentWithoutObservabilityResource
-// proves a generation with only non-observability aws_resource facts enqueues
-// nothing.
 // TestBuildObservabilityCoverageCorrelationReducerIntentEmptyGeneration
-// pins the #12436 boundary: a generation with no facts at all enqueues no
-// correlation intent, so observability_assets_current rows from prior
-// generations stay (with their old generation_id) until the next non-empty
-// generation. The zero-refresh follow-up (#12436) changes this on purpose;
-// widening the source-instance trigger instead was ruled out in #12235.
+// pins that the builder stays silent for an empty generation with no eligible
+// zero-refresh collector metadata. Pruning stale observability_assets_current
+// rows for an eligible complete, non-first generation is handled by the
+// builder's internal zero-refresh fallback (#12436); widening the
+// source-instance trigger instead was ruled out in #12235.
 func TestBuildObservabilityCoverageCorrelationReducerIntentEmptyGeneration(t *testing.T) {
 	t.Parallel()
 
@@ -150,6 +150,9 @@ func TestBuildObservabilityCoverageCorrelationReducerIntentEmptyGeneration(t *te
 	}
 }
 
+// TestBuildObservabilityCoverageCorrelationReducerIntentWithoutObservabilityResource
+// proves a generation with only non-observability aws_resource facts enqueues
+// nothing.
 func TestBuildObservabilityCoverageCorrelationReducerIntentWithoutObservabilityResource(t *testing.T) {
 	t.Parallel()
 

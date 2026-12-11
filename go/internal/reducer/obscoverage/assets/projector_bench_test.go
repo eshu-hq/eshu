@@ -37,3 +37,8 @@ func BenchmarkProjectorProject(b *testing.B) {
 		}
 	}
 }
+
+// ProbeScope satisfies the Writer probe; these tests never call it.
+func (benchWriter) ProbeScope(context.Context, string, string) (ScopeProbe, error) {
+	return ScopeProbe{}, nil
+}

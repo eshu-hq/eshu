@@ -24,7 +24,11 @@ publication.
 - `BuildReducerIntent` builds the
   `incident_routing_materialization` intent, anchored to the earliest
   candidate fact in original input order across `incident.record` and every
-  kind `factsincident.IncidentRoutingFactKinds()` returns.
+  kind `factsincident.IncidentRoutingFactKinds()` returns, or falls back
+  internally to a zero-refresh intent (#12436) with an empty `FactID` and
+  `zero_refresh: true` payload for a complete, non-delta pagerduty or
+  terraform_state generation that carries no blocker fact and has a prior
+  generation.
 
 See `doc.go` for the full godoc contract.
 

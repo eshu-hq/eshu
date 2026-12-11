@@ -132,3 +132,18 @@ type WriteResult struct {
 	PruneStatus           string
 	PruneFenceSource      string
 }
+
+// ScopeProbe is the #12436 zero-refresh probe answer for one scope
+// generation.
+type ScopeProbe struct {
+	// HasRows reports whether the scope owns any pagerduty_entities_current or incidents_current row.
+	HasRows bool
+	// ActiveGenerationID is ingestion_scopes.active_generation_id for the
+	// scope; empty when the column is NULL or the scope row is absent.
+	ActiveGenerationID string
+	// Superseded is true when ActiveGenerationID is set and differs from the
+	// probed generation: the same rule ReplaceScopeGeneration applies, so a
+	// superseded zero-refresh intent touches neither the graph nor the read
+	// model.
+	Superseded bool
+}

@@ -14,6 +14,12 @@
 // (fencing_token, observed_at), removes tombstoned rows under the same fence,
 // and prunes absent rows only for complete generations.
 //
+// [Store.ProbeScope] is the #12436 zero-refresh probe: one statement with a
+// bounded EXISTS on a scope_id-leading index plus the scope's
+// active_generation_id, which the reducer runs under the scope's conflict
+// lease to decide whether an empty complete generation is superseded or has
+// prior rows to prune.
+//
 // Security invariant: no column carries raw log bodies, trace payloads,
 // datasource credentials, or webhook secrets.
 package observabilityassets

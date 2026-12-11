@@ -254,3 +254,8 @@ func TestProjectorQuarantinesBlankIdentityFacts(t *testing.T) {
 		t.Fatal("Complete = true, want false when facts were quarantined")
 	}
 }
+
+// ProbeScope satisfies the Writer probe; these tests never call it.
+func (*recordingWriter) ProbeScope(context.Context, string, string) (ScopeProbe, error) {
+	return ScopeProbe{}, nil
+}
