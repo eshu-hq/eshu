@@ -207,16 +207,16 @@ WHERE (cloud_resource_origin_inputs.match_key,
 RETURNING leg
 ), reconciled AS (
 DELETE FROM cloud_resource_origin_inputs AS existing
-USING (SELECT k.leg, k.fact_id
-       FROM unnest($3::text[], $4::text[]) AS k(leg, fact_id)) AS keys
+USING (
+    SELECT k.leg, k.fact_id
+    FROM unnest($3::text[], $4::text[]) AS k(leg, fact_id)
+    EXCEPT
+    SELECT e.leg, e.fact_id
+    FROM emitted AS e
+    WHERE e.match_key IS NOT NULL
+) AS keys
 WHERE existing.leg = keys.leg
   AND existing.fact_id = keys.fact_id
-  AND NOT EXISTS (
-      SELECT 1 FROM emitted AS e
-      WHERE e.leg = existing.leg
-        AND e.fact_id = existing.fact_id
-        AND e.match_key IS NOT NULL
-  )
 RETURNING existing.leg
 )
 SELECT (SELECT count(*)::bigint FROM upserted),

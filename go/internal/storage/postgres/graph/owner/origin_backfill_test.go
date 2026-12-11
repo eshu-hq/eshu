@@ -54,7 +54,7 @@ func TestCloudResourceOriginMaterializerPagesAndMarks(t *testing.T) {
 		"IS DISTINCT FROM",
 		"emitted AS MATERIALIZED",
 		"DELETE FROM cloud_resource_origin_inputs AS existing",
-		"NOT EXISTS",
+		"EXCEPT",
 		// Raw store: identity keys/origins are the untrimmed jsonb values
 		// the 118/468/470 reader predicates equality-match.
 		"f.payload->>'cloud_resource_uid' AS match_key",
@@ -176,6 +176,8 @@ func TestCloudResourceOriginFactPruneKeysOnPrimaryKey(t *testing.T) {
 		"unnest($1::text[], $2::text[]) AS k(leg, fact_id)",
 		"i.leg = keys.leg",
 		"i.fact_id = keys.fact_id",
+		"f.scope_id IS NOT DISTINCT FROM i.scope_id",
+		"f.generation_id IS NOT DISTINCT FROM i.generation_id",
 	} {
 		if !strings.Contains(prune.Query, want) {
 			t.Fatalf("fact prune missing %q:\n%s", want, prune.Query)

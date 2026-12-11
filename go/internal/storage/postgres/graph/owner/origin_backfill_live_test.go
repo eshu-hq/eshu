@@ -312,29 +312,30 @@ FROM generate_series(1, 200000) AS g`)
 	}
 	candLegs, candIDs := ownerstore.CloudResourceOriginCandidateKeysForTest("reducer_cloud_resource_identity", liveIDs)
 	requiredPK := []string{"cloud_resource_origin_inputs_pkey"}
+	requiredFact := []string{"cloud_resource_origin_inputs_pkey", "fact_records_pkey"}
 	bannedInputs := []string{
 		"cloud_resource_origin_inputs_match_idx",
 		"Seq Scan on cloud_resource_origin_inputs",
 	}
+	bannedUpsert := append(append([]string{}, bannedInputs...), "Nested Loop Anti Join")
 	bannedGen := append(append([]string{}, bannedInputs...), "fact_records")
-	bannedFact := append(append([]string{}, bannedInputs...), "Seq Scan on fact_records")
+	bannedFact := append(append([]string{}, bannedInputs...), "Seq Scan on fact_records", "fact_records_scope_generation_idx")
 	// The upsert's only inputs-table read is the reconciled delete,
-	// so requiring the PK and banning match_idx/seq pins it to the
-	// exact candidate-key join. Its fact fetch is fact_id = ANY(page)
-	// and is not the access pinned here; the fact-prune probe is the
-	// fact_records access that must stay a PK probe. Both plan
-	// shapes matter:
-	// pgx serves custom plans for calls 1-5 and the cached generic
-	// plan from call 6, which is where the paired ANY shape became
-	// a per-key full-leg match_idx scan.
+	// so requiring the PK and banning match_idx/seq/Nested Loop Anti Join
+	// pins it to HashSetOp Except + exact PK probes. Its fact fetch is
+	// fact_id = ANY(page) and is not the access pinned here; the
+	// fact-prune probe is the fact_records access that must stay a PK
+	// probe (never fact_records_scope_generation_idx). Both plan shapes
+	// matter: pgx serves custom plans for calls 1-5 and the cached generic
+	// plan from call 6.
 	for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
 		exec(`SET plan_cache_mode = '` + mode + `'`)
 		explain("upsert+reconcile(pre-analyze,"+mode+")", ownerstore.CloudResourceOriginUpsertSQLForTest,
-			requiredPK, bannedInputs, liveIDs, time.Now().UTC(), candLegs, candIDs)
+			requiredPK, bannedUpsert, liveIDs, time.Now().UTC(), candLegs, candIDs)
 		explain("generation-prune(pre-analyze,"+mode+")", ownerstore.CloudResourceOriginGenerationPruneSQLForTest,
 			requiredPK, bannedGen, legs, liveIDs)
 		explain("fact-prune(pre-analyze,"+mode+")", ownerstore.CloudResourceOriginFactPruneSQLForTest,
-			requiredPK, bannedFact, legs, liveIDs)
+			requiredFact, bannedFact, legs, liveIDs)
 	}
 	exec(`RESET plan_cache_mode`)
 
@@ -378,11 +379,11 @@ FROM generate_series(1, 2200) AS g CROSS JOIN generate_series(1, 100) AS s`)
 	for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
 		exec(`SET plan_cache_mode = '` + mode + `'`)
 		explain("upsert+reconcile(analyzed,"+mode+")", ownerstore.CloudResourceOriginUpsertSQLForTest,
-			requiredPK, bannedInputs, liveIDs, time.Now().UTC(), candLegs, candIDs)
+			requiredPK, bannedUpsert, liveIDs, time.Now().UTC(), candLegs, candIDs)
 		explain("generation-prune(analyzed,"+mode+")", ownerstore.CloudResourceOriginGenerationPruneSQLForTest,
 			requiredPK, bannedGen, legs, liveIDs)
 		explain("fact-prune(analyzed,"+mode+")", ownerstore.CloudResourceOriginFactPruneSQLForTest,
-			requiredPK, bannedFact, legs, liveIDs)
+			requiredFact, bannedFact, legs, liveIDs)
 	}
 	exec(`RESET plan_cache_mode`)
 }

@@ -64,8 +64,11 @@ WHERE i.leg = keys.leg
   AND NOT EXISTS (
       SELECT 1 FROM fact_records AS f
       WHERE f.fact_id = i.fact_id
-        AND f.scope_id = i.scope_id
-        AND f.generation_id = i.generation_id
+        -- Keep scope_id/generation_id non-indexable so pre-ANALYZE
+        -- single-scope tables still probe fact_records_pkey rather than
+        -- scanning fact_records_scope_generation_idx per key.
+        AND f.scope_id IS NOT DISTINCT FROM i.scope_id
+        AND f.generation_id IS NOT DISTINCT FROM i.generation_id
         AND (
             (i.leg IN ('identity_uid', 'identity_raw')
              AND f.fact_kind = 'reducer_cloud_resource_identity'
