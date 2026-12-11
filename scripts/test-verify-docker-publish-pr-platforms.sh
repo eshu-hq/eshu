@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-workflow=".github/workflows/docker-publish.yml"
+workflow="${1:-.github/workflows/docker-publish.yml}"
 
 require_workflow_pattern() {
 	local pattern="$1"
@@ -31,9 +31,14 @@ fi
 
 # No merge_group trigger remains (merge queue off, #8288): publication guards
 # exclude pull_request only, and no guard may name the removed event.
-require_workflow_pattern \
-	"push: \${{ github.event_name != 'pull_request' }}" \
-	'docker publish build step must not push from pull_request'
+# Every build step must carry the no-PR-push fence: a whole-file existence
+# check stays green when one of several push: lines flips to true (#12499).
+push_total="$(rg -c '^          push[[:space:]]*:' "$workflow")"
+push_fenced="$(rg -c "^          push[[:space:]]*:[[:space:]]*\\$\\{\\{ github.event_name != 'pull_request' \\}\\}[[:space:]]*\$" "$workflow")"
+if [[ "${push_total}" -eq 0 || "${push_total}" != "${push_fenced}" ]]; then
+	printf '%s\n' 'docker publish build step must not push from pull_request' >&2
+	exit 1
+fi
 if rg -n -- "merge_group" "$workflow" >&2; then
 	printf '%s\n' 'docker publish workflow still references the removed merge_group event (lines above)' >&2
 	exit 1
@@ -116,6 +121,30 @@ if ! rg -F -q 'packages: write' "$workflow" ||
 	! rg -F -q 'attestations: write' "$workflow"; then
 	printf 'docker publish workflow must grant package, OIDC, and attestation permissions\n' >&2
 	exit 1
+fi
+
+if [[ "$#" -eq 0 ]]; then
+	scratch="$(mktemp -d)"
+	trap 'rm -r -- "${scratch}"' EXIT
+	# Flipping one of several fenced push: lines to true must fail naming
+	# the no-PR-push guard (#12499).
+	awk '/^          push: / && !flipped { print "          push: true"; flipped = 1; next } { print }' \
+		"$workflow" > "${scratch}/push-true.yml"
+	if cmp -s "$workflow" "${scratch}/push-true.yml"; then
+		printf '%s\n' 'seeded push: true flip changed nothing' >&2
+		exit 1
+	fi
+	if out="$(bash "$0" "${scratch}/push-true.yml" 2>&1)"; then
+		printf '%s\n' 'seeded push: true build was not detected' >&2
+		exit 1
+	fi
+	case "${out}" in
+		*'must not push from pull_request'*) ;;
+		*)
+			printf '%s\n' "seeded push: true build did not fail naming the guard: ${out}" >&2
+			exit 1
+			;;
+	esac
 fi
 
 printf 'docker publish release integrity guards passed\n'
