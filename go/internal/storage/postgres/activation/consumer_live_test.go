@@ -139,6 +139,10 @@ func TestActivationObligationConsumerLateFailureLive(t *testing.T) {
 // TestActivationObligationConsumerClaimRecoveryLive: two owners claim two
 // distinct obligations in parallel; after the real lease expires a restarted
 // owner reclaims with a higher token and the expired owner cannot finish.
+// Fresh pending rows claim ahead of expired leased retries (claimObligationQuery
+// orders by state = 'leased'), so a third owner first takes the remaining
+// pending obligation under a long lease. Only the two expired rows are then
+// claimable, so the restart Claim can return nothing but an expired reclaim.
 func TestActivationObligationConsumerClaimRecoveryLive(t *testing.T) {
 	f := newActivationMatrix(t, "activation_recovery", true)
 	f.maintenance(t)
@@ -175,11 +179,20 @@ func TestActivationObligationConsumerClaimRecoveryLive(t *testing.T) {
 	if claims[0].ScopeID == claims[1].ScopeID && claims[0].GenerationID == claims[1].GenerationID {
 		t.Fatal("parallel owners received one obligation")
 	}
+	fresh, err := f.oblig.Claim(f.ctx, "parallel-c", time.Minute)
+	if err != nil || fresh == nil {
+		t.Fatalf("fresh pending Claim work=%v err=%v", fresh, err)
+	}
+	for _, work := range claims {
+		if work.ScopeID == fresh.ScopeID && work.GenerationID == fresh.GenerationID {
+			t.Fatal("fresh pending claim returned an already-leased obligation")
+		}
+	}
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		var expired bool
 		if err := f.db.QueryRowContext(f.ctx,
-			"SELECT bool_and(lease_until<=clock_timestamp()) FROM activation_obligations WHERE state='leased'").Scan(&expired); err != nil {
+			"SELECT bool_and(lease_until<=clock_timestamp()) FROM activation_obligations WHERE state='leased' AND lease_owner IN ('parallel-a','parallel-b') AND lease_until-clock_timestamp() < interval '30 seconds'").Scan(&expired); err != nil {
 			t.Fatal(err)
 		}
 		if expired {
