@@ -160,7 +160,7 @@ tests:
   - file: go/internal/storage/postgres/shared_projection_lease_blocked_claim_expiry_proof_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#12585 postgres-scheduled claim group (ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN): a partition lease claim that blocks behind the domain advisory lock keeps its full TTL once it commits, and a blocked claim takes a rival lease that expired while it waited; both ran against the pinned PostgreSQL image"
+    reason: "#12585 postgres-scheduled claim group (ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN): a partition lease claim that blocks behind the domain advisory lock keeps its full TTL once it commits, and a blocked claim takes a rival lease that expired while it waited; one throwaway schema per test (env Skip); both passed locally with -race -count=1 against the pinned ci-postgres-alpine image (PostgreSQL 18.7), about 3 s and 2 s; verified daily and PR-triggered claim proof in the postgres-scheduled runner; wall time is logged, not gated"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/active_work_qa_shape_proof_test.go
     tag: ~
