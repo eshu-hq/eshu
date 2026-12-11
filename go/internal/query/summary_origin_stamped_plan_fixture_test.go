@@ -21,6 +21,29 @@ var (
 	stampedPlanCostRe     = regexp.MustCompile(`cost=[0-9.]+\.\.([0-9.]+)`)
 )
 
+// stampedPlanJITAboveCost is PostgreSQL's default jit_above_cost. A plan whose
+// whole-plan cost reaches it compiles JIT code on every request (#12532).
+const stampedPlanJITAboveCost = 100000
+
+// stampedPlanCostViolations reports a stamped plan whose whole-plan cost (the
+// first plan line, not an inner node) is unreadable or reaches the default
+// jit_above_cost. Every stamped origin shape shares this one check.
+func stampedPlanCostViolations(plan string) []string {
+	top, _, _ := strings.Cut(plan, "\n")
+	m := stampedPlanCostRe.FindStringSubmatch(top)
+	if m == nil {
+		return []string{"has no readable whole-plan cost"}
+	}
+	cost, err := strconv.ParseFloat(m[1], 64)
+	if err != nil {
+		return []string{fmt.Sprintf("has unparseable whole-plan cost %q: %v", m[1], err)}
+	}
+	if cost >= stampedPlanJITAboveCost {
+		return []string{fmt.Sprintf("costs %s, at or over the default jit_above_cost %d", m[1], stampedPlanJITAboveCost)}
+	}
+	return nil
+}
+
 // stampedGroupPlanViolations reports how an EXPLAIN (ANALYZE, BUFFERS) plan
 // breaks the stamped group contract (#12517): no fact_records, a hashed owner
 // tally estimated well below its input, one pass over the owner ledger, no
@@ -35,11 +58,7 @@ func stampedGroupPlanViolations(plan string, maxLegRows int) []string {
 	if strings.Contains(plan, "fact_records") {
 		bad = append(bad, "touches fact_records")
 	}
-	if m := stampedPlanCostRe.FindStringSubmatch(strings.SplitN(plan, "\n", 2)[0]); m == nil {
-		bad = append(bad, "has no readable whole-plan cost")
-	} else if cost, err := strconv.ParseFloat(m[1], 64); err != nil || cost >= 100000 {
-		bad = append(bad, fmt.Sprintf("costs %s, at or over the default jit_above_cost 100000", m[1]))
-	}
+	bad = append(bad, stampedPlanCostViolations(plan)...)
 	if !strings.Contains(plan, "CTE live_origin_stamps") {
 		bad = append(bad, "missing materialized CTE live_origin_stamps")
 	}

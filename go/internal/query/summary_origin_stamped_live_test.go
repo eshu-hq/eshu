@@ -81,6 +81,7 @@ VALUES ($1, $2, $3, now(), now(), 'snapshot')`, gen, scopeID, status)
 		{uid: "u-tf-arn", arn: "arn:aws:ec2:us-east-1:111122223333:instance/i-tf", scopeID: scopeCloud, gen: "gen-cloud"},
 		{uid: "u-tf-idonly", resourceID: "id-only-12444", scopeID: scopeCloud, gen: "gen-cloud"},
 		{uid: "u-data-mode", arn: "arn:aws:s3:::u-data-mode", scopeID: scopeCloud, gen: "gen-cloud"},
+		{uid: "u-tf-tomb", arn: "arn:aws:ec2:us-east-1:111122223333:instance/i-tf-tomb", scopeID: scopeCloud, gen: "gen-cloud"},
 		{uid: "u-tomb-id", arn: "arn:aws:s3:::u-tomb-id", scopeID: scopeCloud, gen: "gen-cloud"},
 		{uid: "u-superseded-id", arn: "arn:aws:s3:::u-superseded-id", scopeID: scopeCloud, gen: "gen-cloud"},
 		{uid: "u-multi", arn: "arn:aws:s3:::u-multi", scopeID: scopeCloud, gen: "gen-cloud"},
@@ -145,6 +146,11 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, fx.uid, string(rowJSON))
 		"arn": "arn:aws:ec2:us-east-1:111122223333:instance/i-tf",
 	}})
 	tfstate("tf-idonly", map[string]any{"mode": "managed", "attributes": map[string]any{"id": "id-only-12444"}})
+	// A tombstoned state fact is no evidence: u-tf-tomb has no other origin
+	// signal, so it must stay observed on both builders (#12565).
+	insertFact("tf-arn-tomb", scopeTF, "gen-tf", "terraform_state_resource", true, map[string]any{"mode": "managed", "attributes": map[string]any{
+		"arn": "arn:aws:ec2:us-east-1:111122223333:instance/i-tf-tomb",
+	}})
 	tfstate("tf-data", map[string]any{"mode": "data", "attributes": map[string]any{"arn": "arn:aws:s3:::u-data-mode"}})
 
 	seedOriginStampedEdgeOwners(t, exec, insertFact, scopeCloud, scopeOther)
@@ -301,6 +307,26 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, fx.uid, string(rowJSON))
 	}
 	if containsString(appliedAll, "u-tf-idonly") {
 		t.Fatalf("list applied includes u-tf-idonly: scan-vs-lateral divergence not preserved: %v", appliedAll)
+	}
+	if containsString(appliedAll, "u-tf-tomb") {
+		t.Fatalf("list applied all = %v, tombstoned tfstate arn must not count as applied", appliedAll)
+	}
+	observedAll := listDifferential("list/observed/all", CloudResourceListPageFilter{ManagementOrigin: "observed", Limit: 50, AllScopes: true})
+	if !containsString(observedAll, "u-tf-tomb") {
+		t.Fatalf("list observed all = %v, want tombstone-only u-tf-tomb", observedAll)
+	}
+	appliedGroups, _ := differential("spot/tombstoned-tfstate-applied", func() CloudResourceSummaryFilter {
+		f := grantShapes["all_scopes"]
+		f.GroupBy = "resource_type"
+		f.ManagementOrigin = "applied"
+		return f
+	}())
+	var appliedSummed int64
+	for _, n := range appliedGroups {
+		appliedSummed += n
+	}
+	if appliedSummed != int64(len(appliedAll)) {
+		t.Fatalf("applied summary = %v, want %d in total like the applied list %v", appliedGroups, len(appliedAll), appliedAll)
 	}
 	for _, origin := range []string{"declared", "observed"} {
 		listDifferential("list/"+origin+"/all", CloudResourceListPageFilter{ManagementOrigin: origin, Limit: 50, AllScopes: true})

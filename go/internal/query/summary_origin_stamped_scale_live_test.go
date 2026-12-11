@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -35,8 +36,8 @@ func TestCloudResourceOriginStampedScaleLive(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SHOW jit_above_cost").Scan(&jitAboveCost); err != nil {
 		t.Fatalf("show jit_above_cost: %v", err)
 	}
-	if jitAboveCost != "100000" {
-		t.Fatalf("server jit_above_cost = %s, want the default 100000 that stampedGroupPlanViolations assumes", jitAboveCost)
+	if jitAboveCost != strconv.Itoa(stampedPlanJITAboveCost) {
+		t.Fatalf("server jit_above_cost = %s, want the default %d that stampedGroupPlanViolations assumes", jitAboveCost, stampedPlanJITAboveCost)
 	}
 
 	const ownerRows = 44000
@@ -362,6 +363,10 @@ WHERE ((n - 1) / 4) % 4 <> 0 AND n % 20 IN (0, 1)`, ownerRows)
 			if !strings.Contains(plan, "cloud_resource_origin_inputs_match_idx") {
 				t.Fatalf("%s: stamped plan does not use the covering match index:\n%s", tc.name, plan)
 			}
+		} else if bad := stampedManagedPlanViolations(plan); len(bad) > 0 {
+			// #12565: the applied/declared tally plans below jit_above_cost
+			// and scans each origin leg once.
+			t.Errorf("%s: stamped plan %s", tc.name, strings.Join(bad, "; "))
 		}
 		var durations []time.Duration
 		for i := 0; i < 5; i++ {
@@ -450,6 +455,18 @@ WHERE ((n - 1) / 4) % 4 <> 0 AND n % 20 IN (0, 1)`, ownerRows)
 	regionFilter.Region = "eu-west-1"
 	if got := runGroups(buildCloudResourceSummaryOriginStampedQueryWithMatches(regionFilter, cloudResourceFactMatches{})); len(got) != 0 {
 		t.Errorf("group_by_management_origin_region eu-west-1: stamped groups %v, want none", got)
+	}
+	// #12565: the scoped applied/declared tallies get the managed plan checks.
+	for _, origin := range []string{"applied", "declared"} {
+		want := seedGroups(inGrant(func(n int) string {
+			if seedOrigin(n) != origin {
+				return ""
+			}
+			return "aws_s3_bucket"
+		}))
+		checkStampedManagedScaleShape(t, "scoped_management_origin_"+origin,
+			CloudResourceSummaryFilter{GroupBy: "resource_type", ManagementOrigin: origin, Limit: 50, AllowedScopeIDs: granted},
+			want, runGroups, explain)
 	}
 	// The seed gives every owner a management_origin, so "unknown" matches
 	// nothing. Blank it on a cohort with no identity or tfstate evidence.
