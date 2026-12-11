@@ -17,6 +17,8 @@ import "testing"
 //     applies the same live-and-granted filter the old lateral did.
 //   - u-data-mode (a data-mode state row), u-tf-idonly (no state key match),
 //     and u-observed (no state row at all) always stay.
+//   - u-mc-arn carries tf-gcp's multi-cloud key in arn. The tfstate_mc leg
+//     admits only owners with no arn, so it always stays too.
 func assertObservedListTfstateGrants(
 	t *testing.T,
 	listDifferential func(string, CloudResourceListPageFilter) []string,
@@ -43,7 +45,7 @@ func assertObservedListTfstateGrants(
 				t.Errorf("%s: observed list %v includes %s despite a granted live tfstate match", tc.name, got, uid)
 			}
 		}
-		for _, uid := range append(tc.wantPresent, "u-data-mode", "u-tf-idonly", "u-observed") {
+		for _, uid := range append(tc.wantPresent, "u-data-mode", "u-tf-idonly", "u-observed", "u-mc-arn") {
 			if !containsString(got, uid) {
 				t.Errorf("%s: observed list %v lacks %s", tc.name, got, uid)
 			}
