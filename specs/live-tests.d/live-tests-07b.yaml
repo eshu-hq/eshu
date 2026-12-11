@@ -295,3 +295,8 @@ tests:
     class: verified_scheduled
     reason: "#12489 disposable PostgreSQL 18 stage profile of GET /api/v0/cloud/resources on a 60,000-resource corpus: EXPLAIN (ANALYZE, BUFFERS) bounds on owner-ledger page selection (probe loops, root buffers) and Postgres enrichment (root buffers, at most one scope-generation index probe, no JIT) for unfiltered, provider, provider+type, and scoped variants; fails on the pre-#12489 query shapes (measured 18.6s test locally); runs in postgres-scheduled disposable_query group"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/shared_projection_lease_release_queue_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12508: postgres-scheduled claim group (ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN); proves a partition lease release issued while a claim holds or waits on the domain advisory lock leaves the lease released after that claim commits (the waiting-claim order is observed, not guaranteed: PostgreSQL does not document grant order among advisory-lock waiters), for the insert and ON CONFLICT retake paths under default and repeatable-read session isolation (4 subtests, 0.38s under -race on the pinned PostgreSQL 18.7 image)"
+    runner: postgres-scheduled

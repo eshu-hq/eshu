@@ -328,6 +328,8 @@ PR_PATHS = {
     "go/internal/storage/postgres/repository_freshness_sql.go",
     "go/internal/storage/postgres/repository_retirement*.go",
     "go/internal/storage/postgres/retention/statements/*.go",
+    # #12508: the partition lease claim and release SQL its ordering proof runs.
+    "go/internal/storage/postgres/shared_intents_lease.go",
     "go/internal/storage/postgres/search/index/retention/*.go",
     "go/internal/storage/postgres/status/collectors/readiness.go",
     "go/internal/storage/postgres/status_aws_cloud.go",

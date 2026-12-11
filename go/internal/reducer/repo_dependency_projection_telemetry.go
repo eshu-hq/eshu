@@ -89,7 +89,7 @@ func (r *RepoDependencyProjectionRunner) startLeaseHeartbeat(ctx context.Context
 			failureMu.Unlock()
 			return
 		}
-		failure = fmt.Errorf("repo dependency lease heartbeat failed: %w", err)
+		failure = &repoDependencyHeartbeatError{cause: err}
 		failureMu.Unlock()
 		if r.Logger != nil {
 			r.Logger.WarnContext(
@@ -106,34 +106,7 @@ func (r *RepoDependencyProjectionRunner) startLeaseHeartbeat(ctx context.Context
 		defer close(stopped)
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
-		for {
-			select {
-			case <-heartbeatCtx.Done():
-				return
-			case <-done:
-				return
-			case <-ticker.C:
-				claimed, err := r.LeaseManager.ClaimPartitionLease(
-					heartbeatCtx,
-					reducercontract.DomainRepoDependency,
-					r.Config.partitionID(),
-					r.Config.partitionCount(),
-					r.Config.leaseOwner(),
-					r.Config.leaseTTL(),
-				)
-				if err != nil {
-					if errors.Is(err, context.Canceled) {
-						return
-					}
-					recordFailure(err)
-					return
-				}
-				if !claimed {
-					recordFailure(errors.New("repo dependency lease heartbeat lost ownership"))
-					return
-				}
-			}
-		}
+		r.renewLeaseOnTicks(heartbeatCtx, done, ticker.C, recordFailure)
 	}()
 	var stopErr error
 	return heartbeatCtx, func() error {

@@ -18,7 +18,17 @@ the concrete adapters stay here.
 - `db.Beginner` — `Begin(ctx) (db.Transaction, error)`; implemented by `SQLDB`
 - `SQLDB` — adapts `*sql.DB`; `SQLTx` adapts `*sql.Tx`
 - `InstrumentedDB` — wraps `db.ExecQueryer` with OTEL spans and
-  `eshu_dp_postgres_query_duration_seconds`
+  `eshu_dp_postgres_query_duration_seconds`. Its transactions (`Begin`) record
+  the duration metric for every exec; a transactional exec gets its own
+  `postgres.exec` span only when it opts in through the package-private
+  `withTransactionExecSpan`. `db.WithQuerySummary` alone adds no span, so
+  writers that label a transaction once and exec per batch (cloud DNS,
+  Kubernetes, PagerDuty, cloud posture, Terraform catalog) emit none. Only the
+  partition lease release opts in, for its domain lock and its `UPDATE`
+  (#12508). The relationship backstop builds its lease store over a plain
+  `SQLDB` (`cmd/reducer/relationship_backstop_wiring.go`), so its claims and
+  releases record no span and no duration metric; its shard outcomes come
+  from `eshu_dp_relationship_backstop_*`.
 
 **Fact store**
 
@@ -175,7 +185,22 @@ the concrete adapters stay here.
   `shared_projection_intents` and writes shared projection intents in bounded
   multi-row batches (`shared_intents_upsert.go:62`). It also exposes history
   lookups for prior acceptance-unit completion and current source-run chunk
-  completion.
+  completion. It also owns partition lease claim and release
+  (`shared_intents_lease.go`). `ReleasePartitionLease` needs a database that
+  can begin a transaction (`db.Beginner`); over any other handle it fails
+  with a typed error and runs nothing. It runs four statements in one
+  transaction: a READ COMMITTED pin, a transaction-local 10s
+  `idle_in_transaction_session_timeout`, the domain claim lock, and its
+  `UPDATE`, so a claim holding that lock when the release asks for it
+  commits first (#12508). A claim already waiting on the lock went first in
+  the live proof, but PostgreSQL does not document the grant order among lock
+  waiters, so that case is tested, not guaranteed. The idle bound means a
+  client that stalls mid-release loses its session, and with it the domain
+  lock, after 10s. Over an `InstrumentedDB`,
+  the lock and the `UPDATE` get separate `postgres.exec` spans
+  (`db.query.summary` = `shared_partition_lease_release_lock` and
+  `shared_partition_lease_release_update`); the pin and the idle bound get
+  none.
 - `SharedIntentAcceptanceWriter` / `NewSharedIntentAcceptanceWriter` — writes
   intent acceptance rows; `NewSharedIntentAcceptanceWriterWithInstruments` adds
   metrics
