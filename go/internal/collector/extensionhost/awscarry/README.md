@@ -191,7 +191,7 @@ because they arrive in the same stream.
 | `eshu_dp_aws_carry_forward_facts_total{failure_class, outcome}` | `carried`: rows handed to the new generation's commit; a `source_changed` on the same slice means they did not commit. `expired`: rows dropped because their slice outlived the bound. `grant_denied`: matching rows the live grants rejected. |
 | `eshu_dp_aws_carry_forward_age_seconds{failure_class, outcome}` | Histogram of the oldest carryable row's age, one observation per slice that had source rows, `outcome` `carried` or `expired`. Buckets 1h, 3h, 6h, 12h, 24h, 48h, 72h, 7d, 14d, 30d. A row observed after the host clock records 0, and a slice whose oldest row has no `observed_at` expires with no observation; its log line carries `age_unknown=true` instead of `carried_age_seconds`. |
 | Span `collector.aws_carry_forward` | The predecessor read and rebinding for one claim. |
-| Log `aws carry-forward slice decided` | Service, region, error class, `error_code`, outcome, source generation, carried count, oldest carried `observed_at`, and for carried and expired slices `carried_age_seconds` and `max_age_seconds`. |
+| Log `aws carry-forward slice decided` | Service, region, error class, `error_code`, outcome, source generation, carried count, oldest carried `observed_at`, and for carried and expired slices `carried_age_seconds` and `max_age_seconds` (`age_unknown=true` in place of `carried_age_seconds` when the oldest row has no `observed_at`); expired slices add `expired_fact_count`. |
 | Log `aws carry-forward source changed before commit; refusing generation for retry` | Written by the storage verifier. |
 
 ## Known limits

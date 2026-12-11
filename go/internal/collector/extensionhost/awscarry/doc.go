@@ -79,5 +79,6 @@
 // (including expired), eshu_dp_aws_carry_forward_age_seconds, the
 // collector.aws_carry_forward span, and one "aws carry-forward slice decided"
 // log record per slice with the outcome, error_code, carried_age_seconds, and
-// max_age_seconds.
+// max_age_seconds. A slice whose oldest row has no observed_at logs
+// age_unknown=true in place of carried_age_seconds.
 package awscarry

@@ -122,7 +122,9 @@ Alert on:
 - any increase of `eshu_dp_aws_carry_forward_slices_total{outcome="expired"}`:
   a service lost its facts because it kept failing past the bound. The
   `aws carry-forward slice decided` log line names the service, region,
-  `error_class`, `error_code`, `carried_age_seconds`, and `max_age_seconds`.
+  `error_class`, `error_code`, `carried_age_seconds`, `max_age_seconds`, and
+  `expired_fact_count`. When the oldest row has no `observed_at`, the line
+  carries `age_unknown=true` instead of `carried_age_seconds`.
 - `eshu_dp_aws_carry_forward_age_seconds{outcome="carried"}` observations
   above two of your scan intervals: the service has failed more than one scan
   in a row and is on its way to expiry.
