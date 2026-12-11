@@ -18,12 +18,14 @@ const (
 	coverageReasonWarning         = "warning"
 	coverageReasonSlice           = "slice"
 	coverageReasonEmptyGeneration = "empty_generation"
+	coverageReasonAbsent          = "absent"
 )
 
 // retractionReason names the strongest evidence that covered service in this
 // generation: finding or posture facts, then a control-plane resource, then an
 // aws_warning, then the scope's service slice. A service with none of those was
-// listed from the graph because the whole generation is empty.
+// listed from the graph: empty_generation when the generation has no evidence
+// at all, absent when it has evidence but names nothing for the service.
 func (c batchServiceCoverage) retractionReason(service string) string {
 	if _, ok := c.factServices[service]; ok {
 		return coverageReasonFacts
@@ -37,7 +39,10 @@ func (c batchServiceCoverage) retractionReason(service string) string {
 	if serviceMatchesSlice(service, c.serviceSlice) {
 		return coverageReasonSlice
 	}
-	return coverageReasonEmptyGeneration
+	if c.emptyGeneration {
+		return coverageReasonEmptyGeneration
+	}
+	return coverageReasonAbsent
 }
 
 // logRetractedSourceService records one retracted source service: why it was
