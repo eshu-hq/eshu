@@ -4,11 +4,16 @@
 package ownerstore_test
 
 import (
+	"bytes"
 	"context"
+	"database/sql"
+	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/graph/owner"
 )
@@ -81,9 +86,15 @@ func TestCloudResourceOriginMaterializerPagesAndMarks(t *testing.T) {
 	if !ok || strings.Join(candLegs, ",") != "identity_uid,identity_raw,identity_uid,identity_raw" {
 		t.Fatalf("upsert candidate legs arg = %#v, want 2 identity legs per fact", database.Queries[3].Args[2])
 	}
+	if cap(candLegs) != 4 {
+		t.Fatalf("cap(candLegs) = %d, want exact pre-allocation 4", cap(candLegs))
+	}
 	candIDs, ok := database.Queries[3].Args[3].([]string)
 	if !ok || strings.Join(candIDs, ",") != "fact-a,fact-a,fact-b,fact-b" {
 		t.Fatalf("upsert candidate fact ids arg = %#v, want each fact repeated per leg", database.Queries[3].Args[3])
+	}
+	if cap(candIDs) != 4 {
+		t.Fatalf("cap(candFactIDs) = %d, want exact pre-allocation 4", cap(candIDs))
 	}
 	pruneKeys := database.Queries[5].Query
 	for _, want := range []string{
@@ -245,5 +256,151 @@ func TestCloudResourceOriginGenerationPruneKeysOnPrimaryKey(t *testing.T) {
 	factIDs, ok := prune.Args[1].([]string)
 	if !ok || len(factIDs) != 1 || factIDs[0] != "stale-1" {
 		t.Fatalf("generation prune fact ids arg = %#v, want [stale-1]", prune.Args[1])
+	}
+}
+
+type originErrRows struct {
+	data    [][]any
+	idx     int
+	scanErr error
+	rowsErr error
+}
+
+func (r *originErrRows) Next() bool {
+	if r.idx < len(r.data) {
+		r.idx++
+		return true
+	}
+	return false
+}
+
+func (r *originErrRows) Scan(dest ...any) error {
+	if r.scanErr != nil {
+		return r.scanErr
+	}
+	row := r.data[r.idx-1]
+	for i := range dest {
+		switch d := dest[i].(type) {
+		case *bool:
+			*d = row[i].(bool)
+		case *string:
+			*d = row[i].(string)
+		case *int64:
+			*d = row[i].(int64)
+		}
+	}
+	return nil
+}
+
+func (r *originErrRows) Err() error   { return r.rowsErr }
+func (r *originErrRows) Close() error { return nil }
+
+type scriptedOriginDB struct {
+	queries []func() (db.Rows, error)
+	qIdx    int
+	execErr error
+}
+
+func (s *scriptedOriginDB) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	fn := s.queries[s.qIdx]
+	s.qIdx++
+	return fn()
+}
+
+func (s *scriptedOriginDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return fake.Result{}, s.execErr
+}
+
+// TestCloudResourceOriginInputsCompleteErrorsAndRepairLogs pins the
+// fail-closed marker probe, wrapped error propagation across every
+// materializer query/exec step, exact pre-allocation sizing, and
+// post-marker repair log gating.
+func TestCloudResourceOriginInputsCompleteErrorsAndRepairLogs(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	boom := errors.New("sentinel failure")
+
+	if ok, err := ownerstore.CloudResourceOriginInputsComplete(ctx, nil); ok || err == nil {
+		t.Fatalf("nil queryer: got (%v, %v), want (false, error)", ok, err)
+	}
+	if ok, err := ownerstore.CloudResourceOriginInputsComplete(ctx, &scriptedOriginDB{
+		queries: []func() (db.Rows, error){func() (db.Rows, error) { return nil, boom }},
+	}); ok || !errors.Is(err, boom) {
+		t.Fatalf("query error: got (%v, %v), want (false, wrapped boom)", ok, err)
+	}
+	if ok, err := ownerstore.CloudResourceOriginInputsComplete(ctx, &scriptedOriginDB{
+		queries: []func() (db.Rows, error){func() (db.Rows, error) { return &originErrRows{}, nil }},
+	}); ok || err != nil {
+		t.Fatalf("empty rows: got (%v, %v), want (false, nil)", ok, err)
+	}
+	if ok, err := ownerstore.CloudResourceOriginInputsComplete(ctx, &scriptedOriginDB{
+		queries: []func() (db.Rows, error){func() (db.Rows, error) { return &originErrRows{data: [][]any{{true}}, scanErr: boom}, nil }},
+	}); ok || !errors.Is(err, boom) {
+		t.Fatalf("scan error: got (%v, %v), want (false, wrapped boom)", ok, err)
+	}
+
+	okRows := func(data ...[]any) func() (db.Rows, error) {
+		return func() (db.Rows, error) { return &originErrRows{data: data}, nil }
+	}
+	errQuery := func() (db.Rows, error) { return nil, boom }
+	scanFail := func(data ...[]any) func() (db.Rows, error) {
+		return func() (db.Rows, error) { return &originErrRows{data: data, scanErr: boom}, nil }
+	}
+	iterFail := func() (db.Rows, error) { return &originErrRows{rowsErr: boom}, nil }
+
+	errCases := []struct {
+		name string
+		db   *scriptedOriginDB
+	}{
+		{"activeScopes query", &scriptedOriginDB{queries: []func() (db.Rows, error){okRows([]any{false}), errQuery}}},
+		{"activeScopes scan", &scriptedOriginDB{queries: []func() (db.Rows, error){okRows([]any{false}), scanFail([]any{"s", "g"})}}},
+		{"activeScopes iter", &scriptedOriginDB{queries: []func() (db.Rows, error){okRows([]any{false}), iterFail}}},
+		{"scopeFactIDs query", &scriptedOriginDB{queries: []func() (db.Rows, error){okRows([]any{false}), okRows([]any{"s", "g"}), errQuery}}},
+		{"scopeFactIDs scan", &scriptedOriginDB{queries: []func() (db.Rows, error){okRows([]any{false}), okRows([]any{"s", "g"}), scanFail([]any{"f1"})}}},
+		{"scopeFactIDs iter", &scriptedOriginDB{queries: []func() (db.Rows, error){okRows([]any{false}), okRows([]any{"s", "g"}), iterFail}}},
+		{"upsertPage query", &scriptedOriginDB{queries: []func() (db.Rows, error){okRows([]any{false}), okRows([]any{"s", "g"}), okRows([]any{"f1"}), errQuery}}},
+		{"mark complete exec", &scriptedOriginDB{queries: []func() (db.Rows, error){okRows([]any{false}), okRows(), okRows(), okRows()}, execErr: boom}},
+	}
+	for _, tc := range errCases {
+		if _, err := (ownerstore.CloudResourceOriginMaterializer{DB: tc.db}).Run(ctx); !errors.Is(err, boom) {
+			t.Fatalf("%s: Run() error = %v, want wrapped boom", tc.name, err)
+		}
+	}
+
+	// Post-marker repair logs only when upserted > 0 or pruned > 0.
+	runRepair := func(upserted, pruned int64) string {
+		var buf bytes.Buffer
+		database := &fake.ExecQueryer{QueryResponses: []fake.Rows{
+			{Data: [][]any{{true}}},
+			{Data: [][]any{{"s1", "g1"}}},
+			{Data: [][]any{{"f1"}, {"f2"}, {"f3"}}}, // 3 identity facts -> cap == 6 (kills * -> + / - / %)
+			{Data: [][]any{{upserted, pruned}}},
+			{Data: [][]any{}},
+			{Data: [][]any{}},
+			{Data: [][]any{}},
+		}}
+		if _, err := (ownerstore.CloudResourceOriginMaterializer{
+			DB:     database,
+			Logger: slog.New(slog.NewTextHandler(&buf, nil)),
+		}).Run(ctx); err != nil {
+			t.Fatalf("repair(%d,%d) error = %v", upserted, pruned, err)
+		}
+		if candLegs := database.Queries[3].Args[2].([]string); cap(candLegs) != 6 {
+			t.Fatalf("cap(candLegs) = %d, want 6", cap(candLegs))
+		}
+		if candIDs := database.Queries[3].Args[3].([]string); cap(candIDs) != 6 {
+			t.Fatalf("cap(candIDs) = %d, want 6", cap(candIDs))
+		}
+		return buf.String()
+	}
+	if out := runRepair(0, 0); out != "" {
+		t.Fatalf("no-op repair logged unexpectedly:\n%s", out)
+	}
+	if out := runRepair(1, 0); !strings.Contains(out, "post_marker_repair") {
+		t.Fatalf("upserted repair missing log:\n%s", out)
+	}
+	if out := runRepair(0, 1); !strings.Contains(out, "post_marker_repair") {
+		t.Fatalf("pruned repair missing log:\n%s", out)
 	}
 }

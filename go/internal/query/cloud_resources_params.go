@@ -344,14 +344,6 @@ func cloudResourceOwnerProviderCondition(provider string, bind func(any) string)
 // Key normalization SQL lives in migrations (cloud_origin_keys.go) so the
 // #12444 origin materializer in ownerstore and these legacy builders share
 // one source of truth; see the byte-equality drift test.
-func cloudResourceTFStateRawAttrExpr(alias string) string {
-	return migrations.CloudTFStateRawAttrSQL(alias)
-}
-
-func cloudResourceTFStateNormalizedGCPExpr(alias string) string {
-	return migrations.CloudTFStateNormalizedGCPSQL(alias)
-}
-
 func cloudResourceTFStateIdentityExpr(alias string) string {
 	return migrations.CloudTFStateIdentitySQL(alias)
 }

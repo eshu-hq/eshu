@@ -251,15 +251,6 @@ func buildStampedGroupOriginCTEs(allScopes bool, repoArg, scopeArg string) []str
 	}
 }
 
-// buildCloudResourceOriginListQueryWithMatches is the legacy list builder
-// kept as the pre-marker fallback and differential oracle.
-func buildCloudResourceOriginListQueryWithMatches(
-	filter CloudResourceListPageFilter,
-	matches cloudResourceFactMatches,
-) (string, []any) {
-	return buildCloudResourceOriginListQuery(filter, matches, false, false)
-}
-
 // buildCloudResourceOriginListQuery builds the origin-filtered list page.
 // stamped switches owner liveness to the #12438 stamps; originStamped
 // switches the origin legs to cloud_resource_origin_inputs. originStamped

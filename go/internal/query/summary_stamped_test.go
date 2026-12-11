@@ -166,6 +166,16 @@ func TestFullyStampedSummaryReadsNoFactRecords(t *testing.T) {
 	}
 }
 
+// buildCloudResourceOriginListQueryWithMatches is the legacy list builder
+// wrapper used by tests as the differential oracle for stamped vs fact-backed
+// list reads.
+func buildCloudResourceOriginListQueryWithMatches(
+	filter CloudResourceListPageFilter,
+	matches cloudResourceFactMatches,
+) (string, []any) {
+	return buildCloudResourceOriginListQuery(filter, matches, false, false)
+}
+
 // TestOriginKeySQLDelegatesToMigrations is the byte-equality drift guard:
 // the query builders and the #12444 materializer must emit identical key
 // normalization SQL from the single migrations source.
@@ -173,10 +183,8 @@ func TestOriginKeySQLDelegatesToMigrations(t *testing.T) {
 	t.Parallel()
 
 	if cloudResourceTFStateScanKeyExpr("f") != migrations.CloudTFStateScanKeySQL("f") ||
-		cloudResourceTFStateNormalizedGCPExpr("f") != migrations.CloudTFStateNormalizedGCPSQL("f") ||
 		cloudResourceTFStateIdentityExpr("f") != migrations.CloudTFStateIdentitySQL("f") ||
 		cloudResourceTFStateMultiCloudPredicate("f") != migrations.CloudTFStateMultiCloudPredicateSQL("f") ||
-		cloudResourceTFStateRawAttrExpr("f") != migrations.CloudTFStateRawAttrSQL("f") ||
 		cloudResourceIdentityRawIdentityExpr("f.") != migrations.CloudResourceIdentityRawIdentitySQL("f.") {
 		t.Fatal("query key SQL drifted from migrations shared source")
 	}
