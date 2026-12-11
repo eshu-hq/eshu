@@ -62,6 +62,15 @@ func TestAWSFreshnessComponentRouteRejectsIneligibleActivation(t *testing.T) {
 		"host source system not aws": func(t *testing.T) workflow.CollectorInstance {
 			return withHostSourceSystem(t, eligible(t), "gcp")
 		},
+		// Startup validation lets a host scope id without the aws: shape
+		// through, so the router's own pattern check is what keeps it out
+		// (and keeps the account split from indexing past a bare id).
+		"host scope id without a colon": func(t *testing.T) workflow.CollectorInstance {
+			return awsComponentActivationInstance(t, "aws-security", "123456789012", scopes, now)
+		},
+		"host scope id with another prefix": func(t *testing.T) workflow.CollectorInstance {
+			return awsComponentActivationInstance(t, "aws-security", "gcp:123456789012:us-east-1", scopes, now)
+		},
 	}
 	for name, build := range cases {
 		t.Run(name, func(t *testing.T) {

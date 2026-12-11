@@ -16,11 +16,16 @@ workflows:
   - go/go.sum
   - go/internal/coordinator/aws/freshness/*.go
   - go/internal/coordinator/component/activation/*.go
+  - go/internal/coordinator/component_activation_config.go
   - go/internal/coordinator/component_extension_service.go
+  - go/internal/coordinator/config.go
+  - go/internal/coordinator/in_tree_schedulers.go
+  - go/internal/coordinator/owned_target_slot_progress.go
   - go/internal/coordinator/planner/aws/freshness/*.go
   - go/internal/coordinator/planner/component/extension/*.go
   - go/internal/coordinator/schedule/*.go
   - go/internal/coordinator/scheduled_work.go
+  - go/internal/coordinator/service.go
   - go/internal/coordinator/service_aws_freshness.go
   - go/internal/coordinator/service_aws_freshness_component.go
   - go/internal/coordinator/service_aws_freshness_component_live_test.go
@@ -259,6 +264,7 @@ workflows:
   - go/internal/storage/postgres/ingestion_backfill_partition_memo_proof_helpers_test.go
   - go/internal/storage/postgres/ingestion_producer_activation_lock_order_live_test.go
   - go/internal/storage/postgres/ingestion_reopen_batch_concurrency_live_test.go
+  - go/internal/storage/postgres/inserted_scopes.go
   - go/internal/storage/postgres/inventory_tfstate_origins_live_helpers_test.go
   - go/internal/storage/postgres/inventory_tfstate_origins_live_test.go
   - go/internal/storage/postgres/kubernetes/*.go
@@ -390,8 +396,10 @@ workflows:
   - go/internal/storage/postgres/transient_carry_relationship_live_test.go
   - go/internal/storage/postgres/value_flow_refresh_ack_live_test.go
   - go/internal/storage/postgres/value_flow_refresh_fanout_live_test.go
+  - go/internal/storage/postgres/workflow_control.go
   - go/internal/storage/postgres/workflow_control_open_targets.go
   - go/internal/storage/postgres/workflow_control_schema_sql.go
+  - go/internal/storage/postgres/workflow_coordinator_state.go
   - go/internal/storage/postgres/workload_candidate_precondition.go
   - go/internal/storage/postgres/workload_candidate_precondition_corpus_test.go
   - go/internal/storage/postgres/workload_candidate_precondition_live_test.go

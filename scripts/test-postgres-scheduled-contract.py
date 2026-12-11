@@ -405,6 +405,18 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "go/internal/coordinator/service_aws_freshness_component.go",
             "go/internal/coordinator/service_maintenance.go",
             "go/internal/storage/postgres/workflow_control_open_targets.go",
+            # Production dependencies of the two coordinator live proofs: the
+            # run lookup and run insert (workflow_control.go), admission
+            # (owned_target_slot_progress.go), inserted-scope and coordinator
+            # state storage, and the service wiring and configuration.
+            "go/internal/coordinator/component_activation_config.go",
+            "go/internal/coordinator/config.go",
+            "go/internal/coordinator/in_tree_schedulers.go",
+            "go/internal/coordinator/owned_target_slot_progress.go",
+            "go/internal/coordinator/service.go",
+            "go/internal/storage/postgres/inserted_scopes.go",
+            "go/internal/storage/postgres/workflow_control.go",
+            "go/internal/storage/postgres/workflow_coordinator_state.go",
         ):
             self.assertIn(pattern, CONTRACT.PR_PATHS)
             self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
