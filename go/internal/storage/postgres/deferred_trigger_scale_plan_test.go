@@ -52,17 +52,18 @@ func claimPlanProblem(plan string) string {
 	if !ok {
 		return `no "CTE claimed" node: the claim statement's shape changed`
 	}
-	if !claimIndexScan.MatchString(subtree) {
-		return "the claim scan does not use Index Scan (or Index Only Scan) using aws_freshness_triggers_status_received_idx"
-	}
-	var nodes []string
+	var nodes, nodeLines []string
 	for _, line := range strings.Split(subtree, "\n") {
 		if m := planNodeName.FindStringSubmatch(line); m != nil {
 			nodes = append(nodes, m[1])
+			nodeLines = append(nodeLines, line)
 		}
 	}
 	if len(nodes) != 3 || nodes[0] != "Limit" || nodes[1] != "LockRows" {
 		return fmt.Sprintf("the claim scan subtree is %q, want Limit -> LockRows -> the claim index scan", nodes)
+	}
+	if !claimIndexScan.MatchString(nodeLines[2]) {
+		return "the claim scan does not use Index Scan (or Index Only Scan) using aws_freshness_triggers_status_received_idx"
 	}
 	return ""
 }
@@ -111,6 +112,15 @@ func TestClaimPlanProblemPinsIndexScanWithoutSort(t *testing.T) {
 		"no lockrows": strings.Replace(shipped, "          ->  LockRows  (cost=0.41..4451.63 rows=9804 width=23) (actual time=10.257..11.776 rows=100.00 loops=1)\n", "", 1),
 		"same index name on another table": strings.Replace(shipped, "status_received_idx on aws_freshness_triggers  (cost",
 			"status_received_idx on aws_freshness_triggers_archive  (cost", 1),
+		"seq scan third node with stray index scan text": strings.Replace(shipped,
+			"                ->  Index Scan using aws_freshness_triggers_status_received_idx on aws_freshness_triggers  (cost",
+			"                ->  Seq Scan on aws_freshness_triggers  (cost=0.00..9000.00 rows=9804 width=23)\n"+
+				"                      Index Scan using aws_freshness_triggers_status_received_idx on aws_freshness_triggers\n"+
+				"                      Ignored  (cost", 1),
+		"node below the claim index scan": strings.Replace(shipped,
+			"                      Filter: ((not_before IS NULL)",
+			"                      ->  Seq Scan on aws_freshness_triggers_archive  (cost=0.00..9000.00 rows=9804 width=23)\n"+
+				"                      Filter: ((not_before IS NULL)", 1),
 	} {
 		if claimPlanProblem(bad) == "" {
 			t.Errorf("%s: plan accepted, want a problem", name)
