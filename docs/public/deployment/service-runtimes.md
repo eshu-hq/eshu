@@ -199,7 +199,9 @@ configuration.
   pending-until-retention behavior; see [Resolution Engine](../services/resolution-engine.md) "Activation obligations".
   Tune it with `ESHU_ACTIVATION_OBLIGATION_LEASE` (default `30m`,
   arbiter-ruled #7638 item-2 interim until a corpus-scale targeted p99
-  measurement proves the pass far below the deadline),
+  measurement proves the pass far below the deadline; a `work_pending`
+  finalize shortens the lease to a fixed 5s requeue regardless of this value
+  or the poll interval, #12581),
   `ESHU_ACTIVATION_OBLIGATION_POLL_INTERVAL` (default `10s`), and
   `ESHU_ACTIVATION_OBLIGATION_WORKERS` (default `1`); an unparsable or
   non-positive value falls back to its default without failing startup.

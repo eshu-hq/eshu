@@ -85,13 +85,18 @@ const WakeBatchLimit = 32
 // re-run an expensive pass at lease cadence by design). Before #12581 a
 // work_pending result kept the production lease
 // (obligation.DefaultActivationLease, 30m), which parked the row long
-// after its phase published. Half the consumer's default poll interval
-// makes the shortened lease expire before the next poll tick at any tick
-// phase, while keeping it unexpired long enough that the same drain
-// cycle cannot reclaim and spin on it. Claim's ordering still puts fresh
-// pending rows ahead of this expired leased retry, so the requeue cannot
-// starve newer activations. The delay only ever shortens a lease: a
-// claim made with a shorter lease keeps it.
+// after its phase published. The delay is a fixed constant derived
+// from the default poll interval (obligation.DefaultActivationPollInterval),
+// not from ESHU_ACTIVATION_OBLIGATION_POLL_INTERVAL: it does not track an
+// operator's poll override. At the default 10s interval, half of it makes
+// the shortened lease expire before the next poll tick at any tick phase,
+// while keeping it unexpired long enough that a normal drain cycle does not
+// reclaim and spin on it. A drain that runs a maintenance pass longer than
+// the delay can reclaim the row inside the same drain; that costs one extra
+// cheap Finalize and is harmless. Claim's ordering still puts fresh pending
+// rows ahead of this expired leased retry, so the requeue cannot starve
+// newer activations. The delay only ever shortens a lease: a claim made with
+// a shorter lease keeps it.
 const WorkPendingRetryDelay = obligation.DefaultActivationPollInterval / 2
 
 // ErrLeaseLost reports that the obligation lease expired while Finalize held

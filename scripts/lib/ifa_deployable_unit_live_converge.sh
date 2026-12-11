@@ -327,13 +327,15 @@ ifa_deployable_unit_live_run_incremental_default_cell() {
 	fi
 	# Wait for the reducer's obligation poll tick to advance activation_obligations
 	# from work_pending -> completed and commit cross_repo_evidence readiness
-	# before sending SIGTERM to projector/reducer. The 30s default spans
-	# several production reclaim cycles: the consumer polls every
-	# DefaultActivationPollInterval (10s) and a work_pending Finalize
-	# shortens its lease to WorkPendingRetryDelay (half that interval,
-	# #12581), so a timed-out wait means the obligation is stuck, not
-	# merely between ticks. Do not raise this budget without first reading
-	# the activation_obligations dump below.
+	# before sending SIGTERM to projector/reducer. At default config the
+	# worst case after the #12581 fix is about one first-tick wait (up to
+	# DefaultActivationPollInterval, 10s) plus one work_pending requeue (the
+	# next poll tick, ~10s, after the WorkPendingRetryDelay 5s shortened
+	# lease lapses) plus handler time: ~20s of this 30s budget. Before the
+	# fix a work_pending Finalize kept the 30m claim lease and the wait
+	# could not succeed. A timed-out wait therefore points at a stuck
+	# obligation, not just a slow tick. Do not raise this budget without
+	# first reading the activation_obligations dump below.
 	local poll_timeout_secs="${ifa_deployable_unit_live_incremental_poll_timeout_secs:-30}"
 	local poll_interval_secs="${ifa_deployable_unit_live_incremental_poll_interval_secs:-1}"
 	local poll_deadline=$(( $(date +%s) + poll_timeout_secs ))

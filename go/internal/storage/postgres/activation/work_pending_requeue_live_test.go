@@ -33,23 +33,21 @@ func TestActivationObligationWorkPendingRequeueLive(t *testing.T) {
 	f.maintenance(t)
 	assertActivationBackwardPhase(t, f.ctx, f.db, f.target, true)
 
+	before := workPendingDBNow(t, f)
 	result, err := f.oblig.Finalize(f.ctx, *obligation)
+	after := workPendingDBNow(t, f)
 	if err != nil || result.Outcome != activation.OutcomeWorkPending {
 		t.Fatalf("finalize while handler claimed = %+v err=%v, want work_pending", result, err)
 	}
 	if state := f.obligationState(t, f.gen); state != "leased" {
 		t.Fatalf("obligation state after work_pending = %q, want leased", state)
 	}
-	var leaseSecs float64
-	if err := f.db.QueryRowContext(f.ctx,
-		"SELECT EXTRACT(EPOCH FROM lease_until - clock_timestamp()) FROM activation_obligations WHERE scope_id=$1 AND generation_id=$2",
-		f.scope, f.gen).Scan(&leaseSecs); err != nil {
-		t.Fatal(err)
-	}
-	if leaseSecs <= 0 || leaseSecs > activation.WorkPendingRetryDelay.Seconds()+2 {
-		t.Fatalf("lease_until after work_pending is %.1fs from the database clock, want within WorkPendingRetryDelay %v (+2s slack); the full claim lease parks the obligation (#12581)",
-			leaseSecs, activation.WorkPendingRetryDelay)
-	}
+	// The update ran between the two database-clock reads, so the shortened
+	// lease must land in [before+delay, after+delay]. The bracket is read from
+	// the database clock, so a slow runner widens it instead of flaking, while
+	// a unit mistake in the delay argument (ms vs s) or a lease left at the
+	// 30-minute claim value falls outside it.
+	assertWorkPendingLeaseBracket(t, workPendingLeaseUntil(t, f), before, after)
 
 	if err := f.reducerQ.Fail(f.ctx, intent, crossrepo.BackwardEvidenceNotReadyError{
 		ScopeID: intent.ScopeID, GenerationID: intent.GenerationID,
@@ -106,8 +104,11 @@ func TestActivationObligationWorkPendingRequeueFencingLive(t *testing.T) {
 	}
 
 	// Same drain cycle: the shortened lease has not expired, so no claimer
-	// can take the row back immediately.
-	for {
+	// can take the row back immediately. The probe is judged on the database
+	// clock, not elapsed wall time: once the DB says the shortened lease has
+	// lapsed, a reclaim is legitimate and the probe stops before claiming.
+	shortened := workPendingLeaseUntil(t, f)
+	for workPendingDBNow(t, f).Before(shortened) {
 		work, err := f.oblig.Claim(f.ctx, "wp-fence-spinner", time.Minute)
 		if err != nil {
 			t.Fatal(err)
@@ -116,7 +117,12 @@ func TestActivationObligationWorkPendingRequeueFencingLive(t *testing.T) {
 			break
 		}
 		if work.ScopeID == f.scope && work.GenerationID == f.gen {
-			t.Fatal("work_pending obligation reclaimed in the same drain cycle as its requeue, want unclaimable until WorkPendingRetryDelay")
+			if claimedAt := workPendingDBNow(t, f); claimedAt.Before(shortened) {
+				t.Fatalf("work_pending obligation reclaimed at %s, before its shortened lease expired at %s, want unclaimable until WorkPendingRetryDelay",
+					claimedAt, shortened)
+			}
+			t.Skipf("runner stalled past WorkPendingRetryDelay (%v) between Finalize and the same-drain probe; the not-reclaimable assertion is unprovable on this run",
+				activation.WorkPendingRetryDelay)
 		}
 	}
 
@@ -131,23 +137,24 @@ func TestActivationObligationWorkPendingRequeueFencingLive(t *testing.T) {
 
 	// The handler is still claimed: the new owner's Finalize repeats
 	// work_pending, wakes nothing, and shortens its own lease again.
-	before := f.row(t, intent.IntentID, false)
+	rowBefore := f.row(t, intent.IntentID, false)
+	clockBefore := workPendingDBNow(t, f)
 	again, err := f.oblig.Finalize(f.ctx, *second)
+	clockAfter := workPendingDBNow(t, f)
 	if err != nil || again.Outcome != activation.OutcomeWorkPending || again.Woken != 0 {
 		t.Fatalf("reclaimed finalize while handler in flight = %+v err=%v, want work_pending woken=0", again, err)
 	}
-	f.mustEqual(t, "in-flight deployment_mapping row", intent.IntentID, before)
+	f.mustEqual(t, "in-flight deployment_mapping row", intent.IntentID, rowBefore)
 	var token int64
-	var leaseSecs float64
 	if err := f.db.QueryRowContext(f.ctx,
-		"SELECT claim_token, EXTRACT(EPOCH FROM lease_until - clock_timestamp()) FROM activation_obligations WHERE scope_id=$1 AND generation_id=$2 AND state='leased'",
-		f.scope, f.gen).Scan(&token, &leaseSecs); err != nil {
+		"SELECT claim_token FROM activation_obligations WHERE scope_id=$1 AND generation_id=$2 AND state='leased'",
+		f.scope, f.gen).Scan(&token); err != nil {
 		t.Fatal(err)
 	}
-	if token != second.LeaseToken || leaseSecs <= 0 || leaseSecs > activation.WorkPendingRetryDelay.Seconds()+2 {
-		t.Fatalf("after repeated work_pending: claim_token=%d lease=%.1fs, want token %d and lease within %v",
-			token, leaseSecs, second.LeaseToken, activation.WorkPendingRetryDelay)
+	if token != second.LeaseToken {
+		t.Fatalf("after repeated work_pending: claim_token=%d, want %d", token, second.LeaseToken)
 	}
+	assertWorkPendingLeaseBracket(t, workPendingLeaseUntil(t, f), clockBefore, clockAfter)
 
 	if err := f.reducerQ.Ack(f.ctx, intent, reducercontract.Result{IntentID: intent.IntentID, Domain: intent.Domain}); err != nil {
 		t.Fatal(err)
@@ -159,6 +166,65 @@ func TestActivationObligationWorkPendingRequeueFencingLive(t *testing.T) {
 	}
 	if state := f.obligationState(t, f.gen); state != "completed" {
 		t.Fatalf("obligation state = %q, want completed", state)
+	}
+}
+
+// TestActivationObligationWorkPendingRequeueOnlyShortensLive pins the LEAST
+// guard in requeueWorkPendingQuery (#12581): a claim made with a lease
+// already shorter than WorkPendingRetryDelay keeps its own expiry through a
+// work_pending Finalize. Replacing LEAST(lease_until, X) with X would push the
+// lease out to the full delay and fail this test.
+func TestActivationObligationWorkPendingRequeueOnlyShortensLive(t *testing.T) {
+	f := newActivationMatrix(t, "activation_wp_short", true)
+	f.enqueueClaim(t, reducer.DomainDeploymentMapping, f.scope, f.gen, "work-pending-short")
+	f.maintenance(t)
+	shortLease := activation.WorkPendingRetryDelay - 2*time.Second
+	obligation := f.claimObligation(t, "wp-short-owner", shortLease, f.gen)
+	claimed := workPendingLeaseUntil(t, f)
+
+	result, err := f.oblig.Finalize(f.ctx, *obligation)
+	if err != nil || result.Outcome != activation.OutcomeWorkPending {
+		t.Fatalf("finalize while handler claimed = %+v err=%v, want work_pending", result, err)
+	}
+	if got := workPendingLeaseUntil(t, f); !got.Equal(claimed) {
+		t.Fatalf("lease_until after work_pending = %s, want unchanged %s: a lease shorter than WorkPendingRetryDelay (%v) must never be lengthened",
+			got, claimed, activation.WorkPendingRetryDelay)
+	}
+}
+
+// workPendingDBNow reads the database wall clock the lease columns use.
+func workPendingDBNow(t *testing.T, f activationMatrix) time.Time {
+	t.Helper()
+	var now time.Time
+	if err := f.db.QueryRowContext(f.ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
+		t.Fatal(err)
+	}
+	return now
+}
+
+// workPendingLeaseUntil reads the fixture obligation's lease expiry.
+func workPendingLeaseUntil(t *testing.T, f activationMatrix) time.Time {
+	t.Helper()
+	var leaseUntil time.Time
+	if err := f.db.QueryRowContext(f.ctx,
+		"SELECT lease_until FROM activation_obligations WHERE scope_id=$1 AND generation_id=$2",
+		f.scope, f.gen).Scan(&leaseUntil); err != nil {
+		t.Fatal(err)
+	}
+	return leaseUntil
+}
+
+// assertWorkPendingLeaseBracket requires leaseUntil to equal the database
+// clock at the update plus WorkPendingRetryDelay, given that the update ran
+// between the before and after clock reads.
+func assertWorkPendingLeaseBracket(t *testing.T, leaseUntil, before, after time.Time) {
+	t.Helper()
+	const slack = 5 * time.Millisecond
+	low := before.Add(activation.WorkPendingRetryDelay - slack)
+	high := after.Add(activation.WorkPendingRetryDelay + slack)
+	if leaseUntil.Before(low) || leaseUntil.After(high) {
+		t.Fatalf("lease_until after work_pending = %s, want within [%s, %s] (WorkPendingRetryDelay %v from the update on the database clock); the full claim lease parks the obligation (#12581)",
+			leaseUntil, low, high, activation.WorkPendingRetryDelay)
 	}
 }
 
