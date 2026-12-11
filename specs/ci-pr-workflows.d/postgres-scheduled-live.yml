@@ -89,6 +89,7 @@ workflows:
   - go/internal/query/search/unscoped/walk.go
   - go/internal/query/security/collector_readiness.go
   - go/internal/query/state_resource_browse_live_test.go
+  - go/internal/query/summary_origin_stamped.go
   - go/internal/query/summary_origin_stamped_live_test.go
   - go/internal/query/summary_origin_stamped_scale_live_test.go
   - go/internal/query/summary_owning_repo.go
