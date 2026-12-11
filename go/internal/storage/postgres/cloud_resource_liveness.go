@@ -52,7 +52,7 @@ type CloudAdmissionDrainFilter struct {
 func (f CloudAdmissionDrainFilter) normalized() CloudAdmissionDrainFilter {
 	return CloudAdmissionDrainFilter{
 		Provider:    strings.ToLower(strings.TrimSpace(f.Provider)),
-		ScopePrefix: strings.TrimSpace(f.ScopePrefix),
+		ScopePrefix: strings.ToLower(strings.TrimSpace(f.ScopePrefix)),
 	}
 }
 

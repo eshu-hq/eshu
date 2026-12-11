@@ -162,3 +162,19 @@ func TestRequireCloudAdmissionDrainedRejectsNilQueryer(t *testing.T) {
 		t.Fatalf("RequireCloudAdmissionDrainedForScope(nil) = %v, want the queryer-required error", err)
 	}
 }
+
+// TestCloudAdmissionDrainFilterNormalizedLowercasesScopePrefix pins that both
+// Provider and ScopePrefix are trimmed and lowercased before binding against
+// the SQL lower(work.scope_id) predicate, so a mixed-case account/project
+// segment cannot fail open.
+func TestCloudAdmissionDrainFilterNormalizedLowercasesScopePrefix(t *testing.T) {
+	t.Parallel()
+
+	got := (CloudAdmissionDrainFilter{
+		Provider:    "  GCP ",
+		ScopePrefix: "  GCP:Project-Alpha  ",
+	}).normalized()
+	if got.Provider != "gcp" || got.ScopePrefix != "gcp:project-alpha" {
+		t.Fatalf("normalized() = %+v, want {Provider:\"gcp\" ScopePrefix:\"gcp:project-alpha\"}", got)
+	}
+}
