@@ -8,8 +8,38 @@ import (
 	"time"
 )
 
+// matchSecurityAlertConsumptionOracle is the test-side linear oracle for
+// TestExactSecurityAlertConsumptionsAgreesWithMatch.
+func matchSecurityAlertConsumptionOracle(
+	alert ProviderSecurityAlert,
+	consumptions []SecurityAlertConsumption,
+) (SecurityAlertConsumption, SecurityAlertConsumption, bool) {
+	exactCandidates, staleCandidates := securityAlertConsumptionCandidates(alert, consumptions)
+	exact, exactAmbiguous := selectSecurityAlertConsumption(exactCandidates)
+	stale, staleAmbiguous := selectSecurityAlertConsumption(staleCandidates)
+	return exact, stale, exactAmbiguous || (exact.FactID == "" && staleAmbiguous)
+}
+
+// securityAlertImpactMatches is the test-side reference admission predicate
+// verified against the indexed matcher.
+func securityAlertImpactMatches(alert ProviderSecurityAlert, impact SecurityAlertImpact) bool {
+	if impact.RepositoryID != alert.RepositoryID {
+		return false
+	}
+	if !securityAlertImpactPackageMatches(alert, impact) {
+		return false
+	}
+	return securityAlertAdvisoryIDsMatch(
+		alert.CVEIDs,
+		alert.GHSAIDs,
+		impact.CVEID,
+		impact.AdvisoryID,
+		impact.AdvisorySources,
+	)
+}
+
 // TestExactSecurityAlertConsumptionsAgreesWithMatch pins #11121's exported
-// pair against MatchSecurityAlertConsumption: the same ambiguity bit, and
+// pair against the linear consumption oracle: the same ambiguity bit, and
 // SelectSecurityAlertConsumption over the exact candidates returns the same
 // exact row, for one-repository, two-repository and stale-only inputs.
 func TestExactSecurityAlertConsumptionsAgreesWithMatch(t *testing.T) {
@@ -27,7 +57,7 @@ func TestExactSecurityAlertConsumptionsAgreesWithMatch(t *testing.T) {
 		"stale only":                   {row("s", "repository:r_a", "other/package-lock.json", later)},
 		"none":                         nil,
 	} {
-		exact, _, matchAmbiguous := MatchSecurityAlertConsumption(alert, rows)
+		exact, _, matchAmbiguous := matchSecurityAlertConsumptionOracle(alert, rows)
 		candidates, ambiguous := ExactSecurityAlertConsumptions(alert, rows)
 		if ambiguous != matchAmbiguous {
 			t.Fatalf("%s: ambiguous = %v, want %v", name, ambiguous, matchAmbiguous)
