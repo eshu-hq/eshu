@@ -106,8 +106,11 @@ func TestCov7ListAdvisoryEvidenceReadsRows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list = %v, want rows", err)
 	}
-	if len(rows) != 1 || rows[0].Key != "CVE-2026-0005" || len(rows[0].Sources) != 2 {
-		t.Fatalf("rows = %#v, want one grouped row with two sources", rows)
+	if len(rows) != 1 || rows[0].Key != "CVE-2026-0005" || len(rows[0].Sources) != 1 {
+		t.Fatalf("rows = %#v, want one grouped row with the repeated source merged", rows)
+	}
+	if got := rows[0].Sources[0].SourceFactIDs; len(got) != 2 || got[0] != "fact:1" || got[1] != "fact:2" {
+		t.Fatalf("source_fact_ids = %v, want both contributing facts", got)
 	}
 	if rows[0].LatestObservedAt != "2026-05-24T12:00:00Z" {
 		t.Fatalf("LatestObservedAt = %q, want formatted row time", rows[0].LatestObservedAt)

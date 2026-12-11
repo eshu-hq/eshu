@@ -117,6 +117,21 @@ rather than promissory — each names what a reader can check.
   rather than zero-fill; see the struct-completeness note in
   `factschema_decode.go` for which fields stay on the raw path
   and why.
+- `BuildEvidenceRows` collapses repeated observations inside one canonical row
+  (`evidence_dedup.go`, #12485). Vulnerability-intelligence windows
+  (`vuln-intel://<source>/_window/<start>-<end>`) are separate scopes, so a
+  fact seen in several windows stays active once per window with a different
+  `fact_id` but the same content. Source, affected-package/product, EPSS, KEV,
+  and reference entries that match on every response field except fact
+  provenance merge into one entry. Merged `sources` entries keep the sorted
+  union in `source_fact_ids`; merged package, product, EPSS, KEV, and reference
+  entries expose the lowest contributing fact id; `evidence_fact_ids` still
+  lists every contributing fact. A changed severity, range, fixed version, or
+  score date stays a separate entry, and `source_disagreements` still compares
+  sources, so a genuine cross-source difference survives. Merged entries are
+  ordered by identity key before the display sort, so output does not depend on
+  fact scan order. Counts such as `source_count` and the `detail=handles`
+  caps apply to the merged entries.
 - `EvidenceMaxFactRows` bounds the scanned fact rows behind one
   page; `EvidenceMaxLimit + 1` is the wire limit the pagination
   tests pin. Do not conflate the two.

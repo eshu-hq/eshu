@@ -174,28 +174,28 @@ func sourceConfidenceLabel(values map[string]struct{}) string {
 }
 
 func sortAdvisoryEvidence(row *EvidenceRow) {
-	sort.Slice(row.Sources, func(i, j int) bool {
+	sort.SliceStable(row.Sources, func(i, j int) bool {
 		if row.Sources[i].Source == row.Sources[j].Source {
 			return row.Sources[i].ID < row.Sources[j].ID
 		}
 		return row.Sources[i].Source < row.Sources[j].Source
 	})
-	sort.Slice(row.AffectedPackages, func(i, j int) bool {
+	sort.SliceStable(row.AffectedPackages, func(i, j int) bool {
 		if row.AffectedPackages[i].PackageID == row.AffectedPackages[j].PackageID {
 			return row.AffectedPackages[i].Source < row.AffectedPackages[j].Source
 		}
 		return row.AffectedPackages[i].PackageID < row.AffectedPackages[j].PackageID
 	})
-	sort.Slice(row.AffectedProducts, func(i, j int) bool {
+	sort.SliceStable(row.AffectedProducts, func(i, j int) bool {
 		return row.AffectedProducts[i].MatchCriteriaID < row.AffectedProducts[j].MatchCriteriaID
 	})
-	sort.Slice(row.EPSS, func(i, j int) bool {
+	sort.SliceStable(row.EPSS, func(i, j int) bool {
 		return row.EPSS[i].ScoreDate < row.EPSS[j].ScoreDate
 	})
-	sort.Slice(row.KEV, func(i, j int) bool {
+	sort.SliceStable(row.KEV, func(i, j int) bool {
 		return row.KEV[i].DateAdded < row.KEV[j].DateAdded
 	})
-	sort.Slice(row.References, func(i, j int) bool {
+	sort.SliceStable(row.References, func(i, j int) bool {
 		return row.References[i].URL < row.References[j].URL
 	})
 }
