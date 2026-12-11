@@ -443,8 +443,7 @@ Use these to locate the phase that changed before opening logs or traces:
 | `eshu_dp_query_security_trusted_advisor_summary_duration_seconds`, `eshu_dp_query_security_trusted_advisor_checks_duration_seconds`, `eshu_dp_query_security_trusted_advisor_resources_duration_seconds` (+ `_errors_total`) | Wall time and errors of Trusted Advisor check summary, check list, and flagged resource list reads (`GET /api/v0/security/trusted-advisor/{checks/summary,checks,resources}`, #12458), by closed `outcome` / `reason`. |
 | `eshu_dp_query_read_cache_requests_total`, `eshu_dp_query_read_cache_evictions_total`, `eshu_dp_query_read_cache_entries`, `eshu_dp_query_read_cache_bytes` | Scope-safe query read-cache middleware request outcomes (by closed `family` and `outcome`), evictions (by `family` and `reason` = `expired` \| `capacity` \| `purge`), and live entry count / payload byte footprint (#12490). |
 
-`eshu_dp_projector_stage_duration_seconds` uses bounded `stage` values such as
-`build_projection`, `graph_write`, `content_write`, and `intent_enqueue`.
+`eshu_dp_projector_stage_duration_seconds` uses bounded `stage` values such as `build_projection`, `graph_write`, `content_write`, and `intent_enqueue`.
 
 ## Runtime Declaration Reads
 
@@ -497,5 +496,4 @@ The metadata-only deployment configuration read surface (`POST /api/v0/deploymen
 | Graph cleanup | `eshu_dp_graph_orphan_nodes`, `eshu_dp_neo4j_query_duration_seconds`, reducer logs with `failure_class=graph_orphan_sweep_error` |
 | Storage pressure | `eshu_dp_postgres_query_duration_seconds`, `eshu_dp_neo4j_query_duration_seconds`, `eshu_dp_neo4j_deadlock_retries_total`, `eshu_dp_terraform_backend_canonical_read_duration_seconds` (labels read=canonical\|filtered, outcome=success\|error; #8875 ownership-read sensor), `eshu_dp_canonical_write_duration_seconds`, `eshu_dp_canonical_atomic_fallbacks_total`, `eshu_dp_canonical_repository_retirements_total`, `eshu_dp_canonical_repository_stubs_created_total`, `eshu_dp_repository_retirements_purged_total` ([Retirement Trigger And Purge](retirement-purge.md)), `eshu_dp_repository_retirements_total` ([Retirement Trigger And Purge](retirement-purge.md)), `eshu_dp_graph_oversized_index_keys_skipped_total`, `eshu_dp_graph_index_key_guard_unanalyzed_total` |
 
-When a metric points to one repo, scope, generation, or work item, move to [logs](logs.md) and [traces](traces.md).
-Do not add high-cardinality labels to make metrics carry the full debugging payload.
+When a metric points to one repo, scope, generation, or work item, move to [logs](logs.md) and [traces](traces.md). Do not add high-cardinality labels to make metrics carry the full debugging payload.
