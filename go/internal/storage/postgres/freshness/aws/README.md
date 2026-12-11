@@ -67,7 +67,7 @@ package's.
   could not get a work item yet (its bucket's run already exists, or the
   target is open in another run). The claim scan still walks
   `aws_freshness_triggers_status_received_idx`; `not_before` is a row filter.
-  Migration `485_aws_freshness_triggers_not_before.sql` adds the column.
+  Migration `488_aws_freshness_triggers_not_before.sql` adds the column.
 - `StoreTrigger`'s `ON CONFLICT (freshness_key)` upsert never overwrites a
   `claimed` row's ownership fields; it only bumps `duplicate_count` and lets
   a genuinely new (non-claimed) trigger's fields replace the stored ones.

@@ -14,7 +14,7 @@ import (
 )
 
 // openAWSFreshnessLiveDB bootstraps a disposable database through the
-// production schema bootstrap (which applies migration 485, the not_before
+// production schema bootstrap (which applies migration 488, the not_before
 // column). The DSN and the explicit disposable opt-in come from the
 // reducer-fairness family variables the scheduled readiness leg exports
 // (reducerDomainFairnessDSN and reducerFairnessProofOptIn), so the #12470

@@ -29,7 +29,7 @@ type awsComponentFreshnessProof struct {
 }
 
 // openAWSComponentFreshnessProof bootstraps a disposable database (which
-// applies migration 485), registers one collector-aws-cloud activation, and
+// applies migration 488), registers one collector-aws-cloud activation, and
 // wires the real WorkflowControlStore and AWSFreshnessStore into a Service.
 func openAWSComponentFreshnessProof(t *testing.T) awsComponentFreshnessProof {
 	t.Helper()
