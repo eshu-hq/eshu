@@ -40,4 +40,13 @@
 // before the posture arrived still reaches the new rows. A projection failure
 // fails the work item; the posture upsert and the reconcile are both
 // idempotent under that retry.
+//
+// An inspector2 warning with attributes.effect posture-truncated
+// (eshu-hq/eshu#12540) reports a cut Inspector2 posture read. The same effect
+// on another service's warning is an ordinary loader failure that covers that
+// service. The inspector2 warning covers no finding service and so changes no
+// finding retraction: a generation holding only that warning
+// retracts findings like an empty one, on any slice too. The pass
+// still replaces the posture set with the rows in the generation: the rows the
+// cut read emitted and the rows the collector host carried forward.
 package finding

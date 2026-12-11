@@ -7,7 +7,9 @@ Postgres reader and in-transaction check for AWS transient carry-forward
 ## Reader
 
 `Store.ReadCarrySource` runs `readCarrySourceQuery` once per AWS claim that has
-a transiently failed service:
+a transiently failed service, and once for a claim with a cut Inspector2 posture
+read (eshu-hq/eshu#12540), with the posture kind as its only selector. A claim
+with both runs it twice:
 
 1. `source` picks the scope's newest `pending` or `active` generation other
    than the one being committed.
@@ -33,7 +35,8 @@ joins check the per-kind field and the region exactly in both shapes. The live p
 seeded source and fails on a sequential scan of either table or a plan that
 spills to disk. It runs the statement twice, once as the planner chooses and
 once with `SET LOCAL enable_hashjoin = off`, so the nested-loop shape that used
-to spill is tested on every run.
+to spill is tested on every run. `TestAWSCarryForwardPostureReaderPlanLive`
+runs the same two checks on the posture cut's read of 5000 rows.
 
 The reader does not apply the carry age bound. It returns every matching row,
 and `awscarry.Carrier` decides expiry after the read, so a slice whose rows
@@ -49,6 +52,10 @@ already locked:
 | --- | --- | --- |
 | Re-read the source with `FOR SHARE OF generation` | `verifySourceQuery` CTE | The CTE returns a different id or none |
 | Merge the markers into the new generation's `payload.aws_carry_forward` | `UPDATE scope_generations` | 0 rows affected, so the writer returns `*awscarry.SourceChangedError` |
+
+A marker records the service, region, error class, source generation, carried
+count, and oldest `observed_at`. A posture cut's marker also records `effect`
+`posture-truncated`; a slice marker has no `effect` key.
 
 `TestAWSCarryForwardVerifyWaitsOnUncommittedSourceChangeLive` and
 `TestAWSCarryForwardVerifyHoldsSourceRowAgainstUpdatesLive` prove the
@@ -77,7 +84,7 @@ generation rows.
 ## Telemetry
 
 The refusal path counts `eshu_dp_aws_carry_forward_slices_total` with
-`outcome="source_changed"` for every slice in the verification and writes the
-WARN log `aws carry-forward source changed before commit; refusing generation
+`outcome="source_changed"` for every slice and posture cut in the verification
+and writes the WARN log `aws carry-forward source changed before commit; refusing generation
 for retry`. The read itself is covered by the carrier's
 `collector.aws_carry_forward` span.

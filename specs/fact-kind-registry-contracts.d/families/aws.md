@@ -3,7 +3,7 @@
 # Fact family: aws
 
 - Canonical fact owner: `eshu-hq/eshu`
-- Fact definitions: `go/internal/facts/cloud` (declared at go/internal/facts/cloud/aws.go:114)
+- Fact definitions: `go/internal/facts/cloud` (declared at go/internal/facts/cloud/aws.go:121)
 - Reducer domain: `aws_cloud_runtime_drift`
 - Read surface: `GET /api/v0/cloud/inventory`
 

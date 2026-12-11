@@ -4,6 +4,7 @@
 package awscarry
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -18,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/factenvelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/contract"
@@ -33,10 +35,9 @@ const (
 	// OutcomeGrantDenied marks a slice whose matching source rows the live
 	// producer grants all rejected, so nothing carried for it.
 	OutcomeGrantDenied = "grant_denied"
-	// OutcomeExpired marks a slice whose carryable source rows were last
-	// observed longer ago than the carry bound, so nothing carried for it
-	// and its rows retract as they would for a service that answered with
-	// nothing.
+	// OutcomeExpired marks a slice or posture cut that carried nothing and had
+	// a source row last observed longer ago than the carry bound. Such rows
+	// retract as they would for a service that answered with nothing.
 	OutcomeExpired = "expired"
 )
 
@@ -63,8 +64,10 @@ type CarrierConfig struct {
 	// Tracer, when set, wraps each carry that has a slice in a span.
 	Tracer trace.Tracer
 	// MaxAge bounds how stale carried rows may be: a slice whose oldest
-	// carryable row was observed more than MaxAge before Now does not carry.
-	// It must be positive; the host validates the operator range.
+	// carryable row, vulnerability posture rows aside, was observed more than
+	// MaxAge before Now carries nothing. Posture rows in a slice that does
+	// carry, and in a posture cut, are bounded one by one. It must be
+	// positive; the host validates the operator range.
 	MaxAge time.Duration
 	// Now is the clock the bound is measured against. Nil means time.Now.
 	Now func() time.Time
@@ -126,14 +129,16 @@ func NewCarrier(config CarrierConfig) (*Carrier, error) {
 }
 
 // Carry returns the predecessor rows the claim must carry for every slice
-// DecideSlices finds in own. It reads only for an aws claim with at least one
-// slice, and returns an empty Result when there is no predecessor or no
+// DecideSlices finds in own, and the posture rows for every cut read
+// DecidePostureCuts finds. It reads only for an aws claim with at least one of
+// them, and returns an empty Result when there is no predecessor or no
 // matching source row. Carried rows keep payload, stable key, schema version,
 // source reference, observed_at, and tombstone flag; they take a fact id from
 // the InternalFromSDKFact formula with the new generation. A row whose
-// (kind, stable key) the claim already emitted is skipped: own facts win. A
-// row admit rejects is skipped, logged, and counted under OutcomeGrantDenied;
-// an admit error fails the carry with a retryable *GrantReadError.
+// (kind, stable key) the claim already emitted is skipped, as is a posture row
+// of a cut whose resource the claim emitted: own facts win. A row admit
+// rejects is skipped, logged, and counted under OutcomeGrantDenied; an admit
+// error fails the carry with a retryable *GrantReadError.
 func (c *Carrier) Carry(ctx context.Context, item workflow.WorkItem, own []facts.Envelope, admit Admit) (Result, error) {
 	if c == nil || item.CollectorKind != scope.CollectorAWS {
 		return Result{}, nil
@@ -145,7 +150,8 @@ func (c *Carrier) Carry(ctx context.Context, item workflow.WorkItem, own []facts
 			slog.String(telemetry.LogKeyGenerationID, item.GenerationID),
 			slog.Int("rejected_warning_count", rejected))
 	}
-	if len(slices) == 0 {
+	cuts := DecidePostureCuts(item.ScopeID, own, slices)
+	if len(slices) == 0 && len(cuts) == 0 {
 		return Result{}, nil
 	}
 	if c.tracer != nil {
@@ -153,10 +159,11 @@ func (c *Carrier) Carry(ctx context.Context, item workflow.WorkItem, own []facts
 		ctx, span = c.tracer.Start(ctx, contract.SpanAWSCarryForward, trace.WithAttributes(
 			attribute.String("scope_id", item.ScopeID),
 			attribute.String("generation_id", item.GenerationID),
-			attribute.Int("slice_count", len(slices)),
+			attribute.Int("slice_count", len(slices)+len(cuts)),
+			attribute.Int("posture_cut_count", len(cuts)),
 		))
 		defer span.End()
-		result, err := c.carry(ctx, item, own, slices, admit)
+		result, err := c.carry(ctx, item, own, slices, cuts, admit)
 		if err != nil {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, "aws carry-forward failed")
@@ -165,118 +172,46 @@ func (c *Carrier) Carry(ctx context.Context, item workflow.WorkItem, own []facts
 		}
 		return result, err
 	}
-	return c.carry(ctx, item, own, slices, admit)
+	return c.carry(ctx, item, own, slices, cuts, admit)
 }
 
+// carry reads the source for the failed slices and for the cut posture reads,
+// carries both, and arms one verification writer for the one predecessor.
 func (c *Carrier) carry(
-	ctx context.Context, item workflow.WorkItem, own []facts.Envelope, slices []Slice, admit Admit,
+	ctx context.Context, item workflow.WorkItem, own []facts.Envelope, slices, cuts []Slice, admit Admit,
 ) (Result, error) {
-	source, err := c.store.ReadCarrySource(ctx, SourceQuery{
-		ScopeID:      item.ScopeID,
-		GenerationID: item.GenerationID,
-		Selectors:    Selectors(),
-		Slices:       slices,
-		GlobalRegion: GlobalRegion,
-	})
+	sliceSource, err := c.read(ctx, item, Selectors(), slices)
 	if err != nil {
-		return Result{}, &SourceReadError{Err: err}
+		return Result{}, err
 	}
-	if source.GenerationID == "" {
-		for _, slice := range slices {
-			c.recordSlice(ctx, item, slice, Marker{}, OutcomeNoPredecessor, 0, 0, false)
+	cutSource, err := c.read(ctx, item, postureSelectors(), cuts)
+	if err != nil {
+		return Result{}, err
+	}
+	// The commit verifies one predecessor, so both reads must name the same one.
+	if len(slices) > 0 && len(cuts) > 0 && sliceSource.GenerationID != cutSource.GenerationID {
+		for _, decided := range [][]Slice{slices, cuts} {
+			for _, slice := range decided {
+				RecordSliceOutcome(ctx, c.instruments, slice.ErrorClass, OutcomeSourceChanged, 0)
+			}
 		}
-		return Result{}, nil
+		return Result{}, &SourceChangedError{
+			ScopeID: item.ScopeID, GenerationID: item.GenerationID, SourceGenerationID: sliceSource.GenerationID,
+		}
 	}
-	ownIdentity := make(map[string]struct{}, len(own))
+	taken := make(map[string]struct{}, len(own))
 	for _, envelope := range own {
-		ownIdentity[envelope.FactKind+"\x00"+envelope.StableFactKey] = struct{}{}
+		taken[envelope.FactKind+"\x00"+envelope.StableFactKey] = struct{}{}
 	}
-	// candidates are the source rows this claim could carry, in reader order:
-	// own facts win and rows without a live producer grant are out. The age
-	// bound is decided over them per slice, below.
-	candidates := make([]StoredFact, 0, len(source.Facts))
-	candidatesBySlice := make([]int, len(slices))
-	oldestBySlice := make([]time.Time, len(slices))
-	deniedBySlice := make([]int, len(slices))
-	denied := 0
-	for _, stored := range source.Facts {
-		identity := stored.FactKind + "\x00" + stored.StableFactKey
-		if _, ok := ownIdentity[identity]; ok {
-			continue
-		}
-		if stored.SliceIndex < 0 || stored.SliceIndex >= len(slices) {
-			return Result{}, &SourceReadError{Err: errors.New("source row names an unknown slice")}
-		}
-		if admit != nil {
-			allowed, err := admit(stored.FactKind, stored.SchemaVersion)
-			if err != nil {
-				return Result{}, &GrantReadError{Err: err}
-			}
-			if !allowed {
-				denied++
-				deniedBySlice[stored.SliceIndex]++
-				continue
-			}
-		}
-		ownIdentity[identity] = struct{}{}
-		candidates = append(candidates, stored)
-		index := stored.SliceIndex
-		candidatesBySlice[index]++
-		observed := stored.ObservedAt.UTC()
-		if candidatesBySlice[index] == 1 || observed.Before(oldestBySlice[index]) {
-			oldestBySlice[index] = observed
-		}
+	carried, markers, err := c.carrySlices(ctx, item, sliceSource, slices, taken, admit)
+	if err != nil {
+		return Result{}, err
 	}
-	if denied > 0 && c.logger != nil {
-		c.logger.WarnContext(ctx, "aws carry-forward skipped rows without a live producer grant",
-			slog.String(telemetry.LogKeyScopeID, item.ScopeID),
-			slog.String(telemetry.LogKeyGenerationID, item.GenerationID),
-			slog.String("source_generation_id", source.GenerationID),
-			slog.Int("denied_fact_count", denied))
+	rows, cutMarkers, err := c.carryCuts(ctx, item, cutSource, cuts, taken, emittedPostures(own), admit)
+	if err != nil {
+		return Result{}, err
 	}
-	// A slice carries all of its candidate rows or none. Expiry is the host
-	// clock minus the slice's oldest candidate row: strictly more than the
-	// bound expires, exactly the bound carries, and a zero observed_at, whose
-	// age cannot be known, expires.
-	now := c.now()
-	markers := make([]Marker, len(slices))
-	expired := make([]bool, len(slices))
-	for i, slice := range slices {
-		markers[i] = Marker{
-			ServiceKind: slice.ServiceKind, Region: slice.Region,
-			ErrorClass: slice.ErrorClass, SourceGenerationID: source.GenerationID,
-		}
-		if candidatesBySlice[i] > 0 {
-			markers[i].OldestObservedAt = oldestBySlice[i]
-			markers[i].CarriedFacts = candidatesBySlice[i]
-			expired[i] = oldestBySlice[i].IsZero() || now.Sub(oldestBySlice[i]) > c.maxAge
-		}
-	}
-	carried := make([]facts.Envelope, 0, len(candidates))
-	for _, stored := range candidates {
-		if !expired[stored.SliceIndex] {
-			carried = append(carried, c.rebind(item, stored))
-		}
-	}
-	kept := make([]Marker, 0, len(markers))
-	for i, marker := range markers {
-		RecordDeniedFacts(ctx, c.instruments, slices[i].ErrorClass, deniedBySlice[i])
-		switch {
-		case expired[i]:
-			dropped := marker.CarriedFacts
-			marker.CarriedFacts = 0
-			age, known := sliceAge(now, oldestBySlice[i])
-			c.recordSlice(ctx, item, slices[i], marker, OutcomeExpired, dropped, age, known)
-		case marker.CarriedFacts > 0:
-			age, known := sliceAge(now, oldestBySlice[i])
-			c.recordSlice(ctx, item, slices[i], marker, OutcomeCarried, marker.CarriedFacts, age, known)
-			kept = append(kept, marker)
-		case deniedBySlice[i] > 0:
-			c.recordSlice(ctx, item, slices[i], marker, OutcomeGrantDenied, 0, 0, false)
-		default:
-			c.recordSlice(ctx, item, slices[i], marker, OutcomeNoSourceRows, 0, 0, false)
-		}
-	}
+	carried, markers = append(carried, rows...), append(markers, cutMarkers...)
 	if len(carried) == 0 {
 		return Result{}, nil
 	}
@@ -285,15 +220,140 @@ func (c *Carrier) carry(
 		StateWriter: c.store.VerifySourceWriter(Verification{
 			ScopeID:            item.ScopeID,
 			GenerationID:       item.GenerationID,
-			SourceGenerationID: source.GenerationID,
-			Markers:            kept,
+			SourceGenerationID: cmp.Or(sliceSource.GenerationID, cutSource.GenerationID),
+			Markers:            markers,
 		}),
 	}, nil
 }
 
-// sliceAge returns the age of a slice's oldest carryable row against the host
-// clock. A zero observed_at has no knowable age, so it reports known=false and
-// the caller records no age. A row observed after the clock (skew) is age 0,
+// read returns the source for slices, or an empty Source without reading when
+// there are none.
+func (c *Carrier) read(
+	ctx context.Context, item workflow.WorkItem, selectors []KindSelector, slices []Slice,
+) (Source, error) {
+	if len(slices) == 0 {
+		return Source{}, nil
+	}
+	source, err := c.store.ReadCarrySource(ctx, SourceQuery{
+		ScopeID:      item.ScopeID,
+		GenerationID: item.GenerationID,
+		Selectors:    selectors,
+		Slices:       slices,
+		GlobalRegion: GlobalRegion,
+	})
+	if err != nil {
+		return Source{}, &SourceReadError{Err: err}
+	}
+	return source, nil
+}
+
+// carrySlices returns the rows to carry for the whole-service slices, with one
+// marker per slice that carried. It extends taken with every candidate row.
+func (c *Carrier) carrySlices(
+	ctx context.Context, item workflow.WorkItem, source Source, slices []Slice,
+	taken map[string]struct{}, admit Admit,
+) ([]facts.Envelope, []Marker, error) {
+	now := c.now()
+	if source.GenerationID == "" {
+		for _, slice := range slices {
+			c.recordDecision(ctx, item, slice, Marker{}, rowTally{}, now)
+		}
+		return nil, nil, nil
+	}
+	// candidates are the source rows this claim could carry, in reader order:
+	// rows it already holds and rows without a live producer grant are out.
+	// A slice's candidates other than posture rows are its group, which alone
+	// gives the slice its age.
+	candidates := make([]StoredFact, 0, len(source.Facts))
+	groupSize := make([]int, len(slices))
+	groupOldest := make([]time.Time, len(slices))
+	tallies := make([]rowTally, len(slices))
+	denied := 0
+	for _, stored := range source.Facts {
+		identity := stored.FactKind + "\x00" + stored.StableFactKey
+		if _, ok := taken[identity]; ok {
+			continue
+		}
+		index := stored.SliceIndex
+		if index < 0 || index >= len(slices) {
+			return nil, nil, &SourceReadError{Err: errors.New("source row names an unknown slice")}
+		}
+		if admit != nil {
+			allowed, err := admit(stored.FactKind, stored.SchemaVersion)
+			if err != nil {
+				return nil, nil, &GrantReadError{Err: err}
+			}
+			if !allowed {
+				denied++
+				tallies[index].denied++
+				continue
+			}
+		}
+		taken[identity] = struct{}{}
+		candidates = append(candidates, stored)
+		if stored.FactKind == cloud.ResourceVulnerabilityPostureFactKind {
+			continue
+		}
+		groupSize[index]++
+		observed := stored.ObservedAt.UTC()
+		if groupSize[index] == 1 || observed.Before(groupOldest[index]) {
+			groupOldest[index] = observed
+		}
+	}
+	c.warnDenied(ctx, item, source.GenerationID, denied)
+	// A group carries or expires together, by its oldest row, and an expired
+	// slice carries nothing. In a live slice each posture row keeps its own
+	// bound, because a cut posture read can leave one row much older than the
+	// rest of its service.
+	expired := make([]bool, len(slices))
+	for i := range slices {
+		expired[i] = groupSize[i] > 0 && outlived(groupOldest[i], now, c.maxAge)
+	}
+	carried := make([]facts.Envelope, 0, len(candidates))
+	for _, stored := range candidates {
+		index, observed := stored.SliceIndex, stored.ObservedAt.UTC()
+		stale := expired[index] || (stored.FactKind == cloud.ResourceVulnerabilityPostureFactKind &&
+			outlived(observed, now, c.maxAge))
+		tallies[index].add(observed, stale)
+		if !stale {
+			carried = append(carried, c.rebind(item, stored))
+		}
+	}
+	kept := make([]Marker, 0, len(slices))
+	for i, slice := range slices {
+		if expired[i] {
+			// The row that expired the slice gives its age, which is unknown
+			// when that row has no observed_at.
+			tallies[i].oldestExpired = groupOldest[i]
+		}
+		marker := Marker{
+			ServiceKind: slice.ServiceKind, Region: slice.Region, ErrorClass: slice.ErrorClass,
+			SourceGenerationID: source.GenerationID, CarriedFacts: tallies[i].carried,
+			OldestObservedAt: tallies[i].oldestCarried,
+		}
+		c.recordDecision(ctx, item, slice, marker, tallies[i], now)
+		if marker.CarriedFacts > 0 {
+			kept = append(kept, marker)
+		}
+	}
+	return carried, kept, nil
+}
+
+// warnDenied logs how many source rows the live producer grants rejected.
+func (c *Carrier) warnDenied(ctx context.Context, item workflow.WorkItem, sourceGenerationID string, denied int) {
+	if denied == 0 || c.logger == nil {
+		return
+	}
+	c.logger.WarnContext(ctx, "aws carry-forward skipped rows without a live producer grant",
+		slog.String(telemetry.LogKeyScopeID, item.ScopeID),
+		slog.String(telemetry.LogKeyGenerationID, item.GenerationID),
+		slog.String("source_generation_id", sourceGenerationID),
+		slog.Int("denied_fact_count", denied))
+}
+
+// sliceAge returns the age of an observed_at against the host clock. A zero
+// observed_at has no knowable age, so it reports known=false and the caller
+// records no age. A row observed after the clock (skew) is age 0,
 // never negative.
 func sliceAge(now, oldest time.Time) (age time.Duration, known bool) {
 	if oldest.IsZero() {

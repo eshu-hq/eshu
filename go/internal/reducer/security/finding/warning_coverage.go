@@ -33,11 +33,16 @@ func (w coverageWarning) less(other coverageWarning) bool {
 }
 
 // decodeCoverageWarnings returns, per finding service, the aws_warning that
-// names it. A warning covers its service whatever its warning_kind,
-// error_class, or effect: the collector attempted the service in this
-// generation, so the service's records in the generation are its whole answer.
-// Records it did commit, including rows the host carried forward, stay in the
-// active set. Tombstones are skipped. So is a warning whose raw service_kind
+// names it, and the services whose vulnerability posture read was cut short. A
+// warning covers its service whatever its warning_kind or error_class: the
+// collector attempted the service in this generation, so the service's records
+// in the generation are its whole answer. Records it did commit, including rows
+// the host carried forward, stay in the active set. The exception is an
+// inspector2 warning with effect posture-truncated (eshu-hq/eshu#12540): the
+// posture read emits no finding, so it says nothing about findings and covers
+// no finding service. The same effect on another service's warning is an
+// ordinary loader failure that covers its service.
+// Tombstones are skipped. So is a warning whose raw service_kind
 // names no finding service, or, on a dedicated-service slice, another service,
 // before the strict decode: it is not this pass's input, so it can neither fail
 // the work item nor count as input_invalid. An
@@ -50,10 +55,17 @@ func (w coverageWarning) less(other coverageWarning) bool {
 func decodeCoverageWarnings(
 	scopeID string,
 	envelopes []facts.Envelope,
-) (covered map[string]coverageWarning, skippedBySlice map[string]int64, quarantined []factdecode.QuarantinedFact, err error) {
+) (
+	covered map[string]coverageWarning,
+	postureCuts map[string]struct{},
+	skippedBySlice map[string]int64,
+	quarantined []factdecode.QuarantinedFact,
+	err error,
+) {
 	scopeAcct, _, rawSlice, _ := cloudjoin.ParseAWSScopeID(scopeID)
 	serviceSlice := normalizeScopeServiceSlice(rawSlice)
 	covered = make(map[string]coverageWarning)
+	postureCuts = make(map[string]struct{})
 	skippedBySlice = make(map[string]int64)
 	for _, env := range envelopes {
 		if env.FactKind != cloud.AWSWarningFactKind || env.IsTombstone {
@@ -72,7 +84,7 @@ func decodeCoverageWarnings(
 		if err != nil {
 			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
-				return nil, nil, nil, fatal
+				return nil, nil, nil, nil, fatal
 			}
 			if ok {
 				quarantined = append(quarantined, q)
@@ -89,13 +101,21 @@ func decodeCoverageWarnings(
 			continue
 		}
 		// The decode read the same service_kind key the raw check accepted, so
-		// service is still the finding service it names.
+		// service is still the finding service it names. Only Inspector2 emits
+		// posture rows, and the host carries a cut's rows by that service, so a
+		// posture-truncated warning naming another service is an ordinary
+		// loader failure of that service.
+		if effect, _ := warning.Attributes["effect"].(string); effect == cloud.AWSWarningEffectPostureTruncated &&
+			service == "inspector2" {
+			postureCuts[service] = struct{}{}
+			continue
+		}
 		detail := coverageWarning{warningKind: warning.WarningKind, errorClass: derefPtr(warning.ErrorClass)}
 		if existing, seen := covered[service]; !seen || detail.less(existing) {
 			covered[service] = detail
 		}
 	}
-	return covered, skippedBySlice, quarantined, nil
+	return covered, postureCuts, skippedBySlice, quarantined, nil
 }
 
 // recordSliceSkippedWarnings counts the finding-service warnings the scope's

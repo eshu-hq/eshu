@@ -12,14 +12,17 @@
 // field equals the slice's service, and the payload region is the slice's
 // region or the global region. Reads are bounded by (scope_id, generation_id)
 // through a fact_records index, and a service predicate lets the planner
-// drop other services' rows before the per-kind selector join. Payloads decode with json.Number, so a carried
-// payload re-encodes with its stored digits.
+// drop other services' rows before the per-kind selector join. A cut
+// Inspector2 posture read (eshu-hq/eshu#12540) uses the same statement with the
+// posture kind as its only selector, so a claim with a failed slice and a cut
+// runs it twice. Payloads decode with json.Number, so a carried payload
+// re-encodes with its stored digits.
 //
 // VerifySourceWriter returns a collector.GenerationStateWriter. The ingestion
 // committer runs it inside the commit transaction after it holds the scope row
 // lock and has upserted the new generation. The writer re-reads the source
-// with FOR SHARE and records the markers on the new generation only when the
-// source is unchanged. Otherwise it returns *awscarry.SourceChangedError,
+// with FOR SHARE and records the markers, a posture cut's marker naming its
+// effect, on the new generation only when the source is unchanged. Otherwise it returns *awscarry.SourceChangedError,
 // which is retryable, and the committer rolls back the generation and all its
 // facts. The writer adds a share lock on one scope_generations row after the
 // scope row lock. Paths that block on generation rows take the scope row

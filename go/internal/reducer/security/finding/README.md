@@ -34,15 +34,28 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   holds no evidence at all. A generation that holds only other evidence, such
   as Trusted Advisor facts or an organizations account resource, retracts no
   findings. A scope dedicated to a finding service retracts that service
-  whenever the pass runs. A warning counts whatever its `warning_kind`,
-  `error_class`, or effect, because the collector attempted the service in this
-  generation, so its records in the generation are its whole answer. Records it did commit (a truncation or
-  partial-unavailability warning can sit beside them), including rows the
-  collector host carried forward after a transient failure, stay active. An
-  inspector2 warning also covers vulnerability postures. On a dedicated scope
-  only that service's warning counts. An undecodable or tombstoned warning
-  covers nothing, and a finding-service warning for another account is
-  quarantined with `input_invalid` and covers nothing.
+  whenever the pass runs. A warning counts whatever its `warning_kind` or
+  `error_class`, because the collector attempted the service in this
+  generation, so its records in the generation are its whole answer. Records it
+  did commit (a truncation or partial-unavailability warning can sit beside
+  them), including rows the collector host carried forward after a transient
+  failure, stay active. An inspector2 warning also covers vulnerability
+  postures. On a dedicated scope only that service's warning counts. An
+  undecodable or tombstoned warning covers nothing, and a finding-service
+  warning for another account is quarantined with `input_invalid` and covers
+  nothing.
+- **Cut Posture Reads (eshu-hq/eshu#12540)**: An inspector2 `aws_warning`
+  (`inspector` counts as inspector2) whose `attributes.effect` is
+  `posture-truncated` covers no finding service, because
+  the posture read emits no finding, so it changes no finding retraction: the
+  rest of the generation decides it, and a generation holding only that warning
+  retracts findings like an empty one, on a dedicated or multi-service slice
+  too. The pass still replaces the posture set: the rows the cut read emitted
+  plus the rows the collector host carried forward. Rows past the carry age
+  bound are absent from that set and prune. The same effect on a GuardDuty or
+  Security Hub warning is an ordinary loader failure of that service and does
+  not replace the posture set, because the host carries no Inspector2 row for
+  it.
 - **Cross-Source Deduplication & Tenant Isolation**: `ComputeUID` shares finding
   UIDs across AWS feeds (`aws:<account>:<region>` + `dedup_key`) so GuardDuty
   direct and Security Hub ASFF coalesce onto one `:CloudSecurityFinding` node,
@@ -94,4 +107,5 @@ generation holds no finding, posture, Trusted Advisor, or control-plane facts
 and no covering warning; `absent` means it holds some of those, but none for
 that service. A source listed under the legacy `inspector` token takes its
 reason from `inspector2` evidence. The span carries
-`warning_observed_services` when a warning covered a service.
+`warning_observed_services` when a warning covered a service, and
+`posture_truncated_services` when a warning reported a cut posture read.

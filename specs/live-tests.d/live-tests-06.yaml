@@ -330,6 +330,11 @@ tests:
     class: verified_scheduled
     reason: "#12471 disposable PostgreSQL proof of AWS transient carry-forward on the real claimed commit path: a throttled or network_timeout service keeps its cloud_security_finding and aws_resource rows across two consecutive generations (chained carry, byte-identical payloads, fact ids rebound to the new generation, the generation marker recorded), the production finding reducer sees the carried finding as active, a closed finding, a clean zero-finding reconcile, and an access_denied warning still retract, a predecessor that moves between read and commit refuses the whole generation with a retryable error and commits nothing, and EXPLAIN over a relationship-heavy source shows the carry reader, with aws_relationship in its selector list, bounded by scope and generation indexes with no sequential scan or disk spill both as the planner chooses and with enable_hashjoin off so the nested-loop shape is always tested; runs in the PR-triggered postgres-scheduled readiness group"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/transient_carry_posture_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12540 disposable PostgreSQL proof of the AWS carry-forward of a cut Inspector2 posture read on the real claimed commit path: the next generation keeps the prior posture rows the cut read did not re-emit while re-emitted rows take the fresh values, the production finding reducer keeps the carried posture rows in the store and the graph retract's active set, rows past the 72h bound expire and prune, a complete generation still prunes, and EXPLAIN over 5000 posture rows shows the posture read bounded by scope and generation indexes with no sequential scan or disk spill both as the planner chooses and with enable_hashjoin off; runs in the PR-triggered postgres-scheduled readiness group"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/transient_carry_relationship_live_test.go
     tag: ~
     class: verified_scheduled

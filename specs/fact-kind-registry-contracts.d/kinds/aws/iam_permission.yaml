@@ -10,4 +10,4 @@ producers:
 reducer_bindings:
     - iamcan/iamcan_handle_aws
     - iamescalation/iamescalation_handle
-declaration: go/internal/facts/cloud/aws.go:128
+declaration: go/internal/facts/cloud/aws.go:135

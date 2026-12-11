@@ -12,6 +12,9 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -119,6 +122,9 @@ type batchServiceCoverage struct {
 	// warningServices are the observed services an aws_warning names, limited
 	// to the scope's dedicated service when it has one.
 	warningServices map[string]coverageWarning
+	// postureCuts are the services whose vulnerability posture read was cut
+	// short. They cover no finding service.
+	postureCuts     map[string]struct{}
 	hasFindings     bool
 	hasPostures     bool
 	hasTAChecks     bool
@@ -132,6 +138,22 @@ func (c batchServiceCoverage) warningServiceNames() []string {
 	return slices.Sorted(maps.Keys(c.warningServices))
 }
 
+func (c batchServiceCoverage) postureCutNames() []string {
+	return slices.Sorted(maps.Keys(c.postureCuts))
+}
+
+// setSpanAttributes names, on the pass's span, the services an aws_warning
+// covered and the services whose posture read was cut short.
+func (c batchServiceCoverage) setSpanAttributes(ctx context.Context) {
+	span := trace.SpanFromContext(ctx)
+	if services := c.warningServiceNames(); len(services) > 0 {
+		span.SetAttributes(attribute.StringSlice("warning_observed_services", services))
+	}
+	if services := c.postureCutNames(); len(services) > 0 {
+		span.SetAttributes(attribute.StringSlice("posture_truncated_services", services))
+	}
+}
+
 func computeBatchServiceCoverage(
 	scopeID string,
 	decoded []decodedFinding,
@@ -140,6 +162,7 @@ func computeBatchServiceCoverage(
 	decodedTAResources []decodedTAResource,
 	controlPlane controlPlaneExtraction,
 	warnings map[string]coverageWarning,
+	postureCuts map[string]struct{},
 ) batchServiceCoverage {
 	_, _, rawSlice, isAWS := cloudjoin.ParseAWSScopeID(scopeID)
 	serviceSlice := normalizeScopeServiceSlice(rawSlice)
@@ -184,6 +207,7 @@ func computeBatchServiceCoverage(
 		observedFindingServices: observed,
 		factServices:            factServices,
 		warningServices:         warningServices,
+		postureCuts:             postureCuts,
 		hasFindings:             hasFindings,
 		hasPostures:             hasPostures,
 		hasTAChecks:             hasTAChecks,
@@ -194,9 +218,13 @@ func computeBatchServiceCoverage(
 	}
 }
 
+// shouldPersistPostures reports whether the pass replaces the scope's posture
+// set. A cut posture read replaces it too: its rows plus the ones the host
+// carried forward are the set, so rows past the carry bound are pruned.
 func (c batchServiceCoverage) shouldPersistPostures() bool {
 	_, warned := c.warningServices["inspector2"]
-	return c.hasPostures || c.controlPlane.hasService("inspector2") || c.serviceSlice == "inspector2" || warned
+	_, cut := c.postureCuts["inspector2"]
+	return c.hasPostures || c.controlPlane.hasService("inspector2") || c.serviceSlice == "inspector2" || warned || cut
 }
 
 func (c batchServiceCoverage) shouldRetractFindings() bool {

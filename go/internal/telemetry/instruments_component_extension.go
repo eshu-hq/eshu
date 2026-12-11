@@ -63,19 +63,19 @@ func registerComponentExtensionInstruments(meter metric.Meter, inst *Instruments
 	}
 	if inst.AWSCarryForwardSlices, err = meter.Int64Counter(
 		"eshu_dp_aws_carry_forward_slices_total",
-		metric.WithDescription("AWS service/region slices whose loader failed transiently in a component-extension claim, by failure_class (throttled, network_timeout) and outcome (carried, expired, no_predecessor, no_source_rows, grant_denied, source_changed); a carried slice's predecessor rows are handed to the new generation's commit (a source_changed on the same slice means they did not commit), and an expired slice's rows are older than the carry bound and retract (#12471)"),
+		metric.WithDescription("AWS service/region slices whose loader failed transiently, and posture reads cut short, in a component-extension claim, by failure_class (the warning's error class) and outcome (carried, expired, no_predecessor, no_source_rows, grant_denied, source_changed); a carried slice's predecessor rows are handed to the new generation's commit (a source_changed on the same slice means they did not commit), and an expired slice or cut carried nothing because rows were past the carry bound, so they retract (#12471)"),
 	); err != nil {
 		return fmt.Errorf("register AWSCarryForwardSlices counter: %w", err)
 	}
 	if inst.AWSCarryForwardFacts, err = meter.Int64Counter(
 		"eshu_dp_aws_carry_forward_facts_total",
-		metric.WithDescription("Predecessor fact rows for transiently failed AWS slices, by failure_class and outcome: carried rows handed to the new generation's commit (a commit the source_changed verification refuses rolls them back), expired rows dropped because their slice outlived the carry bound, and grant_denied rows the live producer grants rejected (#12471)"),
+		metric.WithDescription("Predecessor fact rows for transiently failed AWS slices and cut posture reads, by failure_class and outcome: carried rows handed to the new generation's commit (a commit the source_changed verification refuses rolls them back), expired rows dropped because their slice, or a posture row, outlived the carry bound, and grant_denied rows the live producer grants rejected (#12471)"),
 	); err != nil {
 		return fmt.Errorf("register AWSCarryForwardFacts counter: %w", err)
 	}
 	if inst.AWSCarryForwardAge, err = meter.Float64Histogram(
 		"eshu_dp_aws_carry_forward_age_seconds",
-		metric.WithDescription("Age in seconds of the oldest carryable predecessor row of a transiently failed AWS slice at decision time, by failure_class and outcome (carried, expired); one observation per slice that had source rows (#12471)"),
+		metric.WithDescription("Age in seconds of the oldest predecessor row a slice or posture cut carried or expired at decision time (an expired slice reports the row that expired it), by failure_class and outcome (carried, expired); one observation per outcome with a known age (#12471, #12540)"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(AWSCarryForwardAgeBuckets...),
 	); err != nil {

@@ -9,4 +9,4 @@ producers:
     - collector-aws-cloud
 reducer_bindings:
     - finding/finding_handle_aws
-declaration: go/internal/facts/cloud/aws.go:135
+declaration: go/internal/facts/cloud/aws.go:142

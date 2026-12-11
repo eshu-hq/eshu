@@ -165,7 +165,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		return reducercontract.Result{}, err
 	}
 	quarantined = append(quarantined, taQuarantined...)
-	warnings, skippedBySlice, warningQuarantined, err := decodeCoverageWarnings(intent.ScopeID, envelopes)
+	warnings, postureCuts, skippedBySlice, warningQuarantined, err := decodeCoverageWarnings(intent.ScopeID, envelopes)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
@@ -180,10 +180,8 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	now := h.nowTime()
 	fence := computeGenerationFence(envelopes, now)
 	controlPlane := extractControlPlaneMetadata(ctx, intent.ScopeID, intent.GenerationID, envelopes, fence)
-	coverage := computeBatchServiceCoverage(intent.ScopeID, decoded, decodedPostures, decodedTAChecks, decodedTAResources, controlPlane, warnings)
-	if services := coverage.warningServiceNames(); len(services) > 0 {
-		trace.SpanFromContext(ctx).SetAttributes(attribute.StringSlice("warning_observed_services", services))
-	}
+	coverage := computeBatchServiceCoverage(intent.ScopeID, decoded, decodedPostures, decodedTAChecks, decodedTAResources, controlPlane, warnings, postureCuts)
+	coverage.setSpanAttributes(ctx)
 
 	resolvedByAccount, imgIdx, existingSHByAcct, err := h.resolveGraphLookups(ctx, decoded, decodedPostures, decodedTAChecks, decodedTAResources)
 	if err != nil {

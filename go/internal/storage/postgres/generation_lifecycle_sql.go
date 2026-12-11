@@ -152,7 +152,8 @@ LEFT JOIN LATERAL (
                 json_build_object(
                     'warning_kind', w.warning_kind,
                     'error_class', w.error_class,
-                    'service_kind', w.service_kind
+                    'service_kind', w.service_kind,
+                    'effect', w.effect
                 )
             ),
             '[]'::json
@@ -161,7 +162,8 @@ LEFT JOIN LATERAL (
         SELECT
             COALESCE(fr.payload->>'warning_kind', '') AS warning_kind,
             COALESCE(fr.payload->>'error_class', '') AS error_class,
-            COALESCE(fr.payload->>'service_kind', '') AS service_kind
+            COALESCE(fr.payload->>'service_kind', '') AS service_kind,
+            COALESCE(fr.payload->'attributes'->>'effect', '') AS effect
         FROM fact_records AS fr
         WHERE fr.scope_id = generation.scope_id
           AND fr.generation_id = generation.generation_id

@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	statuscloud "github.com/eshu-hq/eshu/go/internal/status/cloud"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scalars"
@@ -91,7 +93,8 @@ LEFT JOIN LATERAL (
                 json_build_object(
                     'warning_kind', w.warning_kind,
                     'error_class', w.error_class,
-                    'service_kind', w.service_kind
+                    'service_kind', w.service_kind,
+                    'effect', w.effect
                 )
             ),
             '[]'::json
@@ -100,7 +103,8 @@ LEFT JOIN LATERAL (
         SELECT
             COALESCE(fr.payload->>'warning_kind', '') AS warning_kind,
             COALESCE(fr.payload->>'error_class', '') AS error_class,
-            COALESCE(fr.payload->>'service_kind', '') AS service_kind
+            COALESCE(fr.payload->>'service_kind', '') AS service_kind,
+            COALESCE(fr.payload->'attributes'->>'effect', '') AS effect
         FROM fact_records AS fr
         WHERE aws_scan_status.scope_id <> ''
           AND aws_scan_status.generation_id <> ''
@@ -247,6 +251,9 @@ type awsWarningSummaryItem struct {
 	WarningKind string `json:"warning_kind"`
 	ErrorClass  string `json:"error_class"`
 	ServiceKind string `json:"service_kind"`
+	// Effect is the warning's attributes.effect, which tells a cut posture
+	// read from a service that failed or was skipped.
+	Effect string `json:"effect"`
 }
 
 type awsWarningRollup struct {
@@ -276,6 +283,14 @@ func parseAWSWarningsJSON(raw string) (awsWarningRollup, error) {
 		count++
 		service := strings.TrimSpace(item.ServiceKind)
 		if service == "" {
+			continue
+		}
+		// A cut posture read shares warning_kind loader_failed with a failed
+		// loader, but the service's other reads completed, so it is neither
+		// denied nor skipped. It still counts as a warning. Only Inspector2 has a
+		// posture read: the effect on another service's warning is an ordinary
+		// loader failure, as the finding reducer reads it.
+		if item.Effect == cloud.AWSWarningEffectPostureTruncated && isPostureService(service) {
 			continue
 		}
 		warningKind := strings.ToLower(strings.TrimSpace(item.WarningKind))
@@ -310,4 +325,11 @@ func sortedAWSWarningServices(set map[string]struct{}) []string {
 	}
 	sort.Strings(out)
 	return slices.Clip(out)
+}
+
+// isPostureService reports whether service names Inspector2, the one service
+// whose read emits vulnerability posture rows.
+func isPostureService(service string) bool {
+	canonical, ok := secfinding.WarningCoverageService(service)
+	return ok && canonical == "inspector2"
 }

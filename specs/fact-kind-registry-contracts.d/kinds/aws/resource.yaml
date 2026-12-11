@@ -26,4 +26,4 @@ reducer_bindings:
     - s3logsto/s3logsto_handle_aws
     - secgroup/secgroup_handle
     - tfstate/tfstate_handle_aws
-declaration: go/internal/facts/cloud/aws.go:131
+declaration: go/internal/facts/cloud/aws.go:138

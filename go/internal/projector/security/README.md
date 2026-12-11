@@ -40,7 +40,11 @@ and relationship endpoint resolution.
   retracts the service whenever it runs. Any other slice label, such as `core`,
   marks a multi-service shard, which takes every finding service's warning like
   an unsliced scope. A warning for another account never triggers
-  (`WarningAccountMatches`).
+  (`WarningAccountMatches`). An Inspector2 warning with effect
+  `posture-truncated` (eshu-hq/eshu#12540) triggers the pass too, so the pass
+  replaces the posture set; the reducer counts it for no finding service, so
+  the rest of the generation decides finding retraction. The same effect on
+  another service's warning is an ordinary loader failure of that service.
 - `BuildSecurityGroupEndpointMaterializationReducerIntent` schedules CIDR and
   prefix-list endpoint nodes.
 - `BuildSecurityGroupRuleMaterializationReducerIntent` schedules security-group

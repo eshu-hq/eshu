@@ -91,7 +91,7 @@ const Operations = `
                             }
                           },
                           "denied_services": {"type": "array", "items": {"type": "string"}, "description": "Sorted deduplicated AWS services rejected by permission_denied or access_denied aws_warning facts; omitted when empty. Owner: query collectorRuntimeStatusToMap."},
-                          "skipped_services": {"type": "array", "items": {"type": "string"}, "description": "Sorted deduplicated AWS services reported in service_skipped or non-permission loader_failed (throttled, not_found, network_timeout, loader_error) aws_warning facts; omitted when empty. Owner: query collectorRuntimeStatusToMap."},
+                          "skipped_services": {"type": "array", "items": {"type": "string"}, "description": "Sorted deduplicated AWS services reported in service_skipped or non-permission loader_failed (throttled, not_found, network_timeout, loader_error) aws_warning facts; omitted when empty. An Inspector2 posture-truncated warning, a cut posture read, counts in neither this list nor denied_services; on any other service that effect is an ordinary loader failure. Owner: query collectorRuntimeStatusToMap."},
                           "warning_count": {"type": "integer", "description": "Count of active aws_warning facts surfaced for this collector runtime; omitted when zero. Owner: query collectorRuntimeStatusToMap."},
                           "warnings_truncated": {"type": "boolean", "description": "True when per-row active aws_warning rollups exceeded the per-row cap (256) and were truncated in newest-first order; omitted when false. Owner: query collectorRuntimeStatusToMap."}
                         }
