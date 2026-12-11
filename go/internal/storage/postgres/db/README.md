@@ -81,9 +81,8 @@ transaction, or a raw connection.
   the replay window) map to the 503; any other `ErrReaderUnavailable`
   (authentication or TLS failure, connection refused, permission denied, a
   client disconnect) stays a 500.
-- `WithQuerySummary` / `QuerySummaryFromContext` -- bounded statement-name
-  context plumbing for the `db.query.summary` attribute on a read's
-  `postgres.query` span, or on a transactional exec's `postgres.exec` span.
+- `WithQuerySummary` / `QuerySummaryFromContext` -- bounded read-name context
+  plumbing for the `postgres.query` span's `db.query.summary` attribute.
 - `ReaderStage` (`ReaderStageBorrow`, `ReaderStageIdentity`,
   `ReaderStageReplay`, `ReaderStageBusinessQuery`), `StageTimings`,
   `WithStageTimings`, and `StageTimingsFrom` (`stage_timings.go`, #7545) -- a

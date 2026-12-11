@@ -139,6 +139,10 @@ func (r *RepoDependencyProjectionRunner) warnClaimErrorAtShutdown(ctx context.Co
 
 // renewLeaseOnTicks renews the partition lease once per tick until ctx ends or
 // done closes. A failed or refused renewal is reported to fail and ends the loop.
+//
+// A renewal runs to completion once started; the loop returns only after it.
+// So a caller that waits for this loop after closing done knows no renewal is
+// still in flight, and none starts later.
 func (r *RepoDependencyProjectionRunner) renewLeaseOnTicks(
 	ctx context.Context,
 	done <-chan struct{},
@@ -153,7 +157,9 @@ func (r *RepoDependencyProjectionRunner) renewLeaseOnTicks(
 			return
 		case <-ticks:
 			// select picks at random among ready cases, so a stop can be
-			// ready beside the tick. Never start a renewal after it.
+			// ready beside the tick. Re-check it, so a stop seen here skips
+			// the renewal. A stop that lands after this re-check still lets
+			// this one renewal start; the loop then returns after it.
 			select {
 			case <-done:
 				return

@@ -177,11 +177,14 @@ the concrete adapters stay here.
   lookups for prior acceptance-unit completion and current source-run chunk
   completion. It also owns partition lease claim and release
   (`shared_intents_lease.go`). `ReleasePartitionLease` needs a database that
-  can begin a transaction: it takes the domain claim lock before its `UPDATE`,
+  can begin a transaction (`db.Beginner`); over any other handle it fails
+  with a typed error and runs nothing. It runs three statements in one
+  transaction: a READ COMMITTED pin, the domain claim lock, and its `UPDATE`,
   so a claim already holding or waiting on that lock commits first (#12508).
-  Its two statements have separate `postgres.exec` spans
-  (`db.query.summary` = `shared_partition_lease_release_lock` and
-  `shared_partition_lease_release_update`).
+  Over an `InstrumentedDB`, the lock and the `UPDATE` get separate
+  `postgres.exec` spans (`db.query.summary` =
+  `shared_partition_lease_release_lock` and
+  `shared_partition_lease_release_update`); the pin gets none.
 - `SharedIntentAcceptanceWriter` / `NewSharedIntentAcceptanceWriter` — writes
   intent acceptance rows; `NewSharedIntentAcceptanceWriterWithInstruments` adds
   metrics

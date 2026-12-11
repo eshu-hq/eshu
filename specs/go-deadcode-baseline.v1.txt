@@ -2339,7 +2339,7 @@ internal/reducer/rationale_delta_scope.go:133:6: unreachable func: buildRational
 internal/reducer/rationale_delta_scope.go:146:6: unreachable func: buildRationaleRepoRetractRows
 internal/reducer/rationale_delta_scope.go:161:6: unreachable func: buildRationaleDeltaRetractRows
 internal/reducer/repo_dependency_projection_acceptance_cycle.go:20:42: unreachable func: RepoDependencyProjectionRunner.processAcceptanceUnit
-internal/reducer/repo_dependency_projection_quarantine.go:334:42: unreachable func: RepoDependencyProjectionRunner.selectAcceptanceUnitWork
+internal/reducer/repo_dependency_projection_quarantine.go:340:42: unreachable func: RepoDependencyProjectionRunner.selectAcceptanceUnitWork
 internal/reducer/retirement/census.go:276:6: unreachable func: RetireTableDispositionFor
 internal/reducer/retirement/plan.go:161:6: unreachable func: RetirementDomainPlanFor
 internal/reducer/retirement/plan.go:217:6: unreachable func: RetirementLeaseDomainFor

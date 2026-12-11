@@ -32,10 +32,9 @@
 // Two InstrumentedDB plumbing pieces hoisted here under #6693's
 // prerequisite-hoists table: SearchIndexTermCopyUnsupportedError, the typed
 // driver-capability error for the PostgreSQL COPY protocol; and
-// WithQuerySummary / QuerySummaryFromContext, the bounded statement-label
-// context plumbing InstrumentedDB and StatusStore use to attribute a labeled
-// read on the postgres.query span, or a labeled transactional exec on a
-// postgres.exec span.
+// WithQuerySummary / QuerySummaryFromContext, the bounded read-label context
+// plumbing InstrumentedDB and StatusStore use to attribute a labeled read on
+// the postgres.query span.
 //
 // ErrReaderStale, ErrReaderUnavailable, and ReaderRetryAfterSeconds are the
 // shared guarded-reader failure identities and retry hint: runtime/postgres

@@ -107,8 +107,8 @@ var _ backfill.PageConnProvider = (*InstrumentedDB)(nil)
 
 // instrumentedTransaction wraps a Transaction so its ExecContext/QueryContext
 // calls record the same eshu_dp_postgres_query_duration_seconds histogram
-// InstrumentedDB records for non-transactional calls. A statement labeled with
-// db.WithQuerySummary also gets its own span.
+// InstrumentedDB records for non-transactional calls. A statement opted in with
+// withTransactionExecSpan also gets its own span.
 type instrumentedTransaction struct {
 	tx          db.Transaction
 	tracer      trace.Tracer
@@ -119,12 +119,14 @@ type instrumentedTransaction struct {
 // ExecContext wraps the inner transaction's ExecContext with the same
 // duration metric InstrumentedDB.ExecContext records.
 //
-// A labeled statement also gets a postgres.exec span carrying the label, so one
-// transaction's lock wait is separable from its writes (#12508). Unlabeled
-// statements get no span: a bulk transaction would emit one per statement.
+// A statement opted in with withTransactionExecSpan also gets a postgres.exec
+// span carrying its summary, so one transaction's lock wait is separable from
+// its writes (#12508). Every other statement gets no span, including one whose
+// context carries only db.WithQuerySummary: bulk writers label a transaction
+// once and exec once per batch, and would emit a span per batch.
 func (t *instrumentedTransaction) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
 	start := time.Now()
-	summary := db.QuerySummaryFromContext(ctx)
+	summary, _ := ctx.Value(transactionExecSpanKey{}).(string)
 	if t.tracer == nil || summary == "" {
 		result, err := t.tx.ExecContext(ctx, query, args...)
 		t.record(ctx, "write", start)
@@ -176,3 +178,14 @@ func (t *instrumentedTransaction) Commit() error { return t.tx.Commit() }
 
 // Rollback rolls back the wrapped transaction.
 func (t *instrumentedTransaction) Rollback() error { return t.tx.Rollback() }
+
+// transactionExecSpanKey carries the summary of one transactional statement
+// that opted into its own postgres.exec span.
+type transactionExecSpanKey struct{}
+
+// withTransactionExecSpan opts the statement executed with the returned context
+// into a postgres.exec span when it runs inside an InstrumentedDB transaction.
+// summary must be a bounded constant; it becomes db.query.summary.
+func withTransactionExecSpan(ctx context.Context, summary string) context.Context {
+	return context.WithValue(ctx, transactionExecSpanKey{}, summary)
+}

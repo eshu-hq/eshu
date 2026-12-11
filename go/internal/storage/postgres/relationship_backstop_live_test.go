@@ -424,10 +424,17 @@ INSERT INTO fact_records (
 
 	inst, reader := newBackstopLiveInstruments(t)
 	spy := &querySpyDB{SQLDB: SQLDB{DB: database}}
+	// The lease store gets its own spy. ReleasePartitionLease is a transaction
+	// (BEGIN, isolation pin, domain lock, UPDATE, COMMIT) so it queues behind an
+	// in-flight claim (#12508). That is lease bookkeeping, one per claimed shard
+	// per pass, not a repair: spy.txBegins counts only the backstop store's
+	// repair transactions, and leaseSpy pins the release count.
+	leaseSpy := &querySpyDB{SQLDB: SQLDB{DB: database}}
+	const shardCount = 16
 	runner := &backstop.Runner{
 		Store:       NewRelationshipBackstopStore(spy, nil, inst),
-		LeaseStore:  NewSharedIntentStore(spy),
-		Config:      backstop.Config{Owner: "steady-owner", ShardCount: 16, WindowLimit: 64, Workers: 2, LeaseTTL: time.Minute},
+		LeaseStore:  NewSharedIntentStore(leaseSpy),
+		Config:      backstop.Config{Owner: "steady-owner", ShardCount: shardCount, WindowLimit: 64, Workers: 2, LeaseTTL: time.Minute},
 		Instruments: inst,
 	}
 	if err := runner.RunOnce(ctx); err != nil {
@@ -444,6 +451,9 @@ INSERT INTO fact_records (
 	}
 	if got := spy.txBegins.Load(); got != 0 {
 		t.Fatalf("steady state opened %d repair transactions, want 0", got)
+	}
+	if got := leaseSpy.txBegins.Load(); got != shardCount {
+		t.Fatalf("steady state opened %d lease release transactions, want %d (one per shard)", got, shardCount)
 	}
 
 	// Advance an unrelated repository generation after steady state; the ArgoCD
@@ -482,6 +492,7 @@ WHERE scope_id = 'git:steady-1' AND generation_id = 'gen-s-1'`, later); err != n
 	spy.workItemWrites.Store(0)
 	spy.targetedWrites.Store(0)
 	spy.txBegins.Store(0)
+	leaseSpy.txBegins.Store(0)
 	if err := runner.RunOnce(ctx); err != nil {
 		t.Fatalf("post-unrelated-advance steady RunOnce: %v", err)
 	}
@@ -496,6 +507,9 @@ WHERE scope_id = 'git:steady-1' AND generation_id = 'gen-s-1'`, later); err != n
 	}
 	if got := spy.txBegins.Load(); got != 0 {
 		t.Fatalf("post-unrelated-advance opened %d repair transactions, want 0", got)
+	}
+	if got := leaseSpy.txBegins.Load(); got != shardCount {
+		t.Fatalf("post-unrelated-advance opened %d lease release transactions, want %d (one per shard)", got, shardCount)
 	}
 
 	// Verify all 8 domains on steady-state scopes remained succeeded and zero leases held at idle.

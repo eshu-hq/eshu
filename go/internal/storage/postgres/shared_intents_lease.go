@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -68,12 +69,20 @@ const pinLeaseReadCommittedSQL = `SET TRANSACTION ISOLATION LEVEL READ COMMITTED
 // domain_claim_lock CTE takes.
 const lockPartitionLeaseDomainSQL = `SELECT pg_advisory_xact_lock(hashtext('shared_projection_partition_leases'), hashtext($1))`
 
-// Query summaries naming the release transaction's two statements on their
-// postgres.exec spans, so lock wait reads apart from the UPDATE (#12508).
+// Query summaries naming the release transaction's domain lock and UPDATE on
+// their postgres.exec spans, so lock wait reads apart from the UPDATE (#12508).
+// The isolation pin runs first and gets no span.
 const (
 	partitionLeaseReleaseLockSummary   = "shared_partition_lease_release_lock"
 	partitionLeaseReleaseUpdateSummary = "shared_partition_lease_release_update"
 )
+
+// errPartitionLeaseReleaseNeedsBeginner reports a ReleasePartitionLease call on
+// a store whose handle cannot begin a transaction, such as a store built over a
+// db.Transaction. Release never falls back to a lone UPDATE: that UPDATE could
+// run before an in-flight claim commits and leave the claim's lease held
+// (#12508).
+var errPartitionLeaseReleaseNeedsBeginner = errors.New("partition lease release needs a handle that can begin a transaction")
 
 // ClaimPartitionLease attempts to claim a partition lease. Returns true if the
 // lease was successfully claimed, false if it is held by another worker.
@@ -124,10 +133,15 @@ func (s *SharedIntentStore) ClaimPartitionLease(ctx context.Context, domain stri
 // its snapshot would predate the claim's commit. A claim that asks for the lock
 // only after this release holds it can still commit; its lease expires on TTL.
 // Lock order matches the claim (domain lock, then lease row).
+//
+// The store's handle must implement db.Beginner; otherwise release returns
+// errPartitionLeaseReleaseNeedsBeginner. The transaction costs four more round
+// trips than a lone UPDATE; release runs once per claim, so callers pay it once
+// per lease cycle (the backstop: once per shard per pass).
 func (s *SharedIntentStore) ReleasePartitionLease(ctx context.Context, domain string, partitionID, partitionCount int, leaseOwner string) error {
 	beginner, ok := s.database.(db.Beginner)
 	if !ok {
-		return fmt.Errorf("release partition lease: %T cannot begin a transaction", s.database)
+		return fmt.Errorf("release partition lease over %T: %w", s.database, errPartitionLeaseReleaseNeedsBeginner)
 	}
 	tx, err := beginner.Begin(ctx)
 	if err != nil {
@@ -139,12 +153,12 @@ func (s *SharedIntentStore) ReleasePartitionLease(ctx context.Context, domain st
 	if _, err := tx.ExecContext(ctx, pinLeaseReadCommittedSQL); err != nil {
 		return fmt.Errorf("release partition lease: pin isolation: %w", err)
 	}
-	lockCtx := db.WithQuerySummary(ctx, partitionLeaseReleaseLockSummary)
+	lockCtx := withTransactionExecSpan(ctx, partitionLeaseReleaseLockSummary)
 	if _, err := tx.ExecContext(lockCtx, lockPartitionLeaseDomainSQL, domain); err != nil {
 		return fmt.Errorf("release partition lease: lock domain: %w", err)
 	}
 	if _, err := tx.ExecContext(
-		db.WithQuerySummary(ctx, partitionLeaseReleaseUpdateSummary), releasePartitionLeaseSQL,
+		withTransactionExecSpan(ctx, partitionLeaseReleaseUpdateSummary), releasePartitionLeaseSQL,
 		domain,
 		partitionID,
 		partitionCount,

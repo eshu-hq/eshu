@@ -240,3 +240,66 @@ func TestRepoDependencyProjectionRunnerWarnsOnClaimErrorAtShutdown(t *testing.T)
 		}
 	}
 }
+
+// blockingClaimLeaseManager holds each claim until release closes, so a test
+// can land a stop while a renewal is in flight.
+type blockingClaimLeaseManager struct {
+	shutdownRecordingRepoDependencyLeaseManager
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (m *blockingClaimLeaseManager) ClaimPartitionLease(
+	ctx context.Context, domain string, partitionID, partitionCount int, owner string, ttl time.Duration,
+) (bool, error) {
+	claimed, err := m.shutdownRecordingRepoDependencyLeaseManager.ClaimPartitionLease(
+		ctx, domain, partitionID, partitionCount, owner, ttl)
+	m.entered <- struct{}{}
+	<-m.release
+	return claimed, err
+}
+
+// A stop that lands after the loop's re-check cannot cancel the renewal it
+// already started. What renewLeaseOnTicks guarantees is narrower: it does not
+// return until that renewal finishes, and it starts no other one, so the
+// heartbeat's stop function (which waits for the loop) returns only after the
+// last renewal and before the caller releases the lease (#12508).
+func TestRepoDependencyLeaseRenewalInFlightAtStopFinishesBeforeLoopReturns(t *testing.T) {
+	t.Parallel()
+
+	leases := &blockingClaimLeaseManager{
+		shutdownRecordingRepoDependencyLeaseManager: shutdownRecordingRepoDependencyLeaseManager{claimed: true},
+		entered: make(chan struct{}, 1),
+		release: make(chan struct{}),
+	}
+	runner := RepoDependencyProjectionRunner{LeaseManager: leases}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	ticks := make(chan time.Time, 2)
+	ticks <- time.Time{}
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		runner.renewLeaseOnTicks(ctx, done, ticks, func(err error) {
+			t.Errorf("renewal failure = %v, want none", err)
+		})
+	}()
+
+	<-leases.entered
+	// Stop lands after the re-check, mid-renewal, with another tick queued.
+	close(done)
+	cancel()
+	ticks <- time.Time{}
+	select {
+	case <-stopped:
+		t.Fatal("loop returned while its renewal was still in flight")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(leases.release)
+	<-stopped
+	if got := leases.claimCount(); got != 1 {
+		t.Fatalf("renewals = %d, want 1 (none after the stop)", got)
+	}
+}

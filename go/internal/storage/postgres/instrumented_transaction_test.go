@@ -238,3 +238,40 @@ func TestReleasePartitionLeaseTransactionEmitsAttributableSpans(t *testing.T) {
 		t.Fatalf("release span summaries = %v, want %v", summaries, want)
 	}
 }
+
+// TestInstrumentedTransactionExecSpanIsOptIn keeps per-statement spans off the
+// bulk writers (#12508 review). Writers such as clouddns and cloudposture label
+// a whole transaction with db.WithQuerySummary and exec once per batch; that
+// label alone must not give each batch a postgres.exec span. Only a statement
+// opted in through withTransactionExecSpan gets one.
+func TestInstrumentedTransactionExecSpanIsOptIn(t *testing.T) {
+	t.Parallel()
+
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	instrumented := &InstrumentedDB{
+		Inner:     &instrumentedTestBeginner{},
+		Tracer:    provider.Tracer("test"),
+		StoreName: "reducer",
+	}
+	tx, err := instrumented.Begin(context.Background())
+	if err != nil {
+		t.Fatalf("Begin() error = %v", err)
+	}
+	labeled := db.WithQuerySummary(context.Background(), "clouddns.replace_generation_records")
+	for range 3 {
+		if _, err := tx.ExecContext(labeled, "INSERT INTO t VALUES (1)"); err != nil {
+			t.Fatalf("ExecContext() error = %v", err)
+		}
+	}
+	if got := len(recorder.Ended()); got != 0 {
+		t.Fatalf("summary-labeled batch execs emitted %d spans, want 0", got)
+	}
+
+	if _, err := tx.ExecContext(withTransactionExecSpan(context.Background(), "opted_in"), "SELECT 1"); err != nil {
+		t.Fatalf("ExecContext() error = %v", err)
+	}
+	if got := len(recorder.Ended()); got != 1 {
+		t.Fatalf("opted-in exec emitted %d spans, want 1", got)
+	}
+}
