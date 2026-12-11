@@ -299,6 +299,12 @@ WHERE ((n - 1) / 4) % 4 <> 0 AND n % 20 IN (0, 1)`, ownerRows)
 			t.Fatalf("%s: stamped plan has %d sequential scans of origin inputs, want per-owner index probes:\n%s", tc.name, seqScans, plan)
 		}
 		if tc.name == "group_by_management_origin" {
+			// #12517: one pass over the owner ledger. Reading it a second
+			// time for liveness and joining back on uid spilled and cost
+			// one scope probe per live owner.
+			if got := strings.Count(plan, " on graph_node_owner"); got != 1 {
+				t.Fatalf("%s: stamped plan reads graph_node_owner %d times, want once:\n%s", tc.name, got, plan)
+			}
 			if !strings.Contains(plan, "cloud_resource_origin_inputs_match_idx") {
 				t.Fatalf("%s: per-owner probes do not use the covering match index:\n%s", tc.name, plan)
 			}

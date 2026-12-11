@@ -210,10 +210,10 @@ func buildStampedCloudResourceOriginLateralJoins(allScopes bool, repoArg, scopeA
 // assumption for those correlated columns, and a 1-row pick estimate
 // makes the planner rescan the picks per owner instead of
 // hash-joining them (measured 29.5s+ at 33k live owners). The picks
-// therefore join owners inside their own MATERIALIZED fence
-// (owner_origin), before the stamped-liveness joins can collapse the
-// owner estimate again: inside the fence the owner side estimates at
-// full cardinality and every pick hash-joins in one pass.
+// therefore join owners behind the fences of
+// buildStampedGroupSummaryCTEs, below every post-join predicate, with
+// liveness checked afterwards on the tallied stamps: the owner side
+// estimates at full cardinality and every pick hash-joins in one pass.
 func buildStampedGroupOriginCTEs(allScopes bool, repoArg, scopeArg string) []string {
 	identityLeg := func(leg, name string) string {
 		return name + ` AS MATERIALIZED (
@@ -226,17 +226,6 @@ func buildStampedGroupOriginCTEs(allScopes bool, repoArg, scopeArg string) []str
   ORDER BY inp.match_key, inp.observed_at DESC, inp.fact_id DESC
 )`
 	}
-	ownerOrigin := `owner_origin AS MATERIALIZED (
-  SELECT owner.uid AS o_uid,
-         id_uid.management_origin AS uid_origin,
-         id_raw.management_origin AS raw_origin,
-         st.state_key AS state_key
-  FROM graph_node_owner AS owner
-  LEFT JOIN active_origin_by_uid AS id_uid ON id_uid.match_key = owner.uid
-  LEFT JOIN active_origin_by_raw AS id_raw ON id_raw.match_key = ` + cloudResourceOwnerRawIdentityExpr + `
-  LEFT JOIN active_origin_state AS st ON st.state_key = ` + cloudResourceOwnerRawIdentityExpr + `
-  WHERE ` + migrations.CloudResourceOwnerSearchPartialWhereSQL("owner.") + `
-)`
 	return []string{
 		identityLeg("identity_uid", "active_origin_by_uid"),
 		identityLeg("identity_raw", "active_origin_by_raw"),
@@ -247,7 +236,6 @@ func buildStampedGroupOriginCTEs(allScopes bool, repoArg, scopeArg string) []str
     AND inp.is_tombstone = FALSE
     AND ` + stampedOriginActiveExists(allScopes, repoArg, scopeArg, true) + `
 )`,
-		ownerOrigin,
 	}
 }
 
