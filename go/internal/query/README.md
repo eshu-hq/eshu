@@ -94,10 +94,17 @@ Read-model details stay package-local but out of the top-level index:
   active and in grant against `ingestion_scopes`/`scope_generations`, once
   the stamp backfill marker (`cloud_resource_owner_stamps:v1`, run by the
   reducer maintenance lane) exists; before the marker the legacy
-  owner-to-`fact_records` join serves. The list path is unchanged. Known
-  limit: a stamped row whose winning fact is later deleted while its
-  generation stays active is still counted by the stamped path, whereas the
-  legacy fact join would drop it; no production deleter does this today.
+  owner-to-`fact_records` join serves. Known limit: a stamped row whose
+  winning fact is later deleted while its generation stays active is still
+  counted by the stamped path; no production deleter does this today.
+- #12444: management-origin summary branches and origin-filtered list
+  reads resolve origin evidence from the five-leg
+  `cloud_resource_origin_inputs` satellite instead of `fact_records` once
+  BOTH markers exist; a probe error fails closed. Active-generation and
+  grant checks stay query-time (tfstate via precomputed `config_repo_id`),
+  so reads are grant-exact. Origin reflects the materializer's last pass
+  (5-minute repair; the marker's `completed_at` is its last-success
+  signal): lag only delays a new generation, never resurrects one.
 
 At the package boundary, all query routes stay anchored, bounded, and explicit
 about truth level. Graph reads go through `GraphQuery`, content reads go through
@@ -485,11 +492,8 @@ poison `projection_bug` never drains via a scope-wide replay without force.
 
 ## Related docs
 
-- [read-models.md](read-models.md) for route-specific read-model bounds,
-  evidence, and investigation-route contracts.
-- [dead-code-reachability.md](dead-code-reachability.md) for dead-code language roots, exactness blockers, and candidate paging rules.
-- retired evidence record and dashboard correctness evidence (#5244)
-  for issue-specific no-regression, performance, and observability proof.
+- [read-models.md](read-models.md) for route-specific read-model bounds and contracts.
+- [dead-code-reachability.md](dead-code-reachability.md) for dead-code roots and paging.
+- Retired evidence record and dashboard correctness evidence (#5244).
 - `docs/public/reference/http-api.md` for the public HTTP and envelope contract.
-- `docs/public/reference/dead-code-reachability-spec.md` for the dead-code
-  language maturity contract.
+- `docs/public/reference/dead-code-reachability-spec.md` for the maturity contract.

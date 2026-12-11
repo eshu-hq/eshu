@@ -152,6 +152,20 @@
       "TestIaCStateResourceLiveCassetteAndSharedAddressPagination"
     ]
   },
+  "go/internal/query/summary_origin_stamped_live_test.go": {
+    "group": "disposable_query",
+    "package": "github.com/eshu-hq/eshu/go/internal/query",
+    "tests": [
+      "TestCloudResourceOriginStampedDifferentialLive"
+    ]
+  },
+  "go/internal/query/summary_origin_stamped_scale_live_test.go": {
+    "group": "disposable_query",
+    "package": "github.com/eshu-hq/eshu/go/internal/query",
+    "tests": [
+      "TestCloudResourceOriginStampedScaleLive"
+    ]
+  },
   "go/internal/query/summary_stamped_live_test.go": {
     "group": "disposable_query",
     "package": "github.com/eshu-hq/eshu/go/internal/query",

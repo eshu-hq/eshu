@@ -237,6 +237,7 @@ var routeServesDataRegistryPart1 = map[string]routeServesDataSource{
 			"go/internal/query/cloud_resources_params.go",
 			"go/internal/query/cloud_resource_list_store.go",
 			"go/internal/query/cloud_resource_forwarders.go",
+			"go/internal/query/summary_origin_stamped.go",
 			"go/internal/query/cloud_inventory_appsync_attributes.go",
 			"go/internal/query/cloud_runtime_drift_store.go",
 		},
@@ -269,7 +270,7 @@ var routeServesDataRegistryPart1 = map[string]routeServesDataSource{
 				Reason: "enrichment and origin-filter read: reads management_origin and ownership metadata from active reducer_cloud_resource_identity and drift facts for CloudResource listing/enrichment/summary",
 				Evidence: []routeReadEvidence{
 					{File: "go/internal/query/cloud_inventory_appsync_attributes.go", Marker: "reducer_cloud_resource_identity"},
-					{File: "go/internal/query/cloud_resource_forwarders.go", Marker: "reducer_cloud_resource_identity"},
+					{File: "go/internal/query/summary_origin_stamped.go", Marker: "reducer_cloud_resource_identity"},
 					{File: "go/internal/query/cloud_runtime_drift_store.go", Marker: "reducer_cloud_resource_identity"},
 				},
 			},
@@ -278,7 +279,7 @@ var routeServesDataRegistryPart1 = map[string]routeServesDataSource{
 				Reason: "enrichment and origin-filter read: reads management_origin and ownership metadata from active reducer_cloud_resource_identity facts for CloudResource listing/enrichment/summary",
 				Evidence: []routeReadEvidence{
 					{File: "go/internal/query/cloud_inventory_appsync_attributes.go", Marker: "reducer_cloud_resource_identity"},
-					{File: "go/internal/query/cloud_resource_forwarders.go", Marker: "reducer_cloud_resource_identity"},
+					{File: "go/internal/query/summary_origin_stamped.go", Marker: "reducer_cloud_resource_identity"},
 					{File: "go/internal/query/cloud_runtime_drift_store.go", Marker: "reducer_cloud_resource_identity"},
 				},
 			},
@@ -287,7 +288,7 @@ var routeServesDataRegistryPart1 = map[string]routeServesDataSource{
 				Reason: "enrichment and origin-filter read: reads management_origin and ownership metadata from active reducer_cloud_resource_identity facts for CloudResource listing/enrichment/summary",
 				Evidence: []routeReadEvidence{
 					{File: "go/internal/query/cloud_inventory_appsync_attributes.go", Marker: "reducer_cloud_resource_identity"},
-					{File: "go/internal/query/cloud_resource_forwarders.go", Marker: "reducer_cloud_resource_identity"},
+					{File: "go/internal/query/summary_origin_stamped.go", Marker: "reducer_cloud_resource_identity"},
 					{File: "go/internal/query/cloud_runtime_drift_store.go", Marker: "reducer_cloud_resource_identity"},
 				},
 			},
@@ -296,7 +297,7 @@ var routeServesDataRegistryPart1 = map[string]routeServesDataSource{
 				Reason: "enrichment and origin-filter read: reads management_origin and ownership metadata from active reducer_cloud_resource_identity facts for CloudResource listing/enrichment/summary",
 				Evidence: []routeReadEvidence{
 					{File: "go/internal/query/cloud_inventory_appsync_attributes.go", Marker: "reducer_cloud_resource_identity"},
-					{File: "go/internal/query/cloud_resource_forwarders.go", Marker: "reducer_cloud_resource_identity"},
+					{File: "go/internal/query/summary_origin_stamped.go", Marker: "reducer_cloud_resource_identity"},
 					{File: "go/internal/query/cloud_runtime_drift_store.go", Marker: "reducer_cloud_resource_identity"},
 				},
 			},

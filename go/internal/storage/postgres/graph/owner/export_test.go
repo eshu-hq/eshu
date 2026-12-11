@@ -9,3 +9,19 @@ package ownerstore
 // external test package). Production code never needs this key outside the
 // backfill store itself.
 const CloudResourceOwnerBackfillKey = cloudResourceOwnerBackfillKey
+
+// The origin materializer statement texts, exposed so the live prune
+// plan guard can EXPLAIN the exact shipped SQL (never a hand copy)
+// from the external test package.
+var (
+	CloudResourceOriginUpsertSQLForTest          = cloudResourceOriginUpsertSQL
+	CloudResourceOriginGenerationPruneSQLForTest = cloudResourceOriginGenerationPruneSQL
+	CloudResourceOriginFactPruneSQLForTest       = cloudResourceOriginFactPruneSQL
+)
+
+// CloudResourceOriginCandidateKeysForTest exposes the shipped
+// per-kind candidate expansion so the live plan guard passes the
+// reconciled delete exactly the $3/$4 arrays upsertPage builds.
+func CloudResourceOriginCandidateKeysForTest(kind string, factIDs []string) ([]string, []string) {
+	return cloudResourceOriginCandidateKeys(kind, factIDs)
+}

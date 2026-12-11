@@ -138,7 +138,7 @@ END`
 // (#12438); buildCloudResourceSummaryStampedQueryWithMatches is the same
 // builder with the stamped liveness leg.
 func buildCloudResourceSummaryQueryWithMatches(filter CloudResourceSummaryFilter, matches cloudResourceFactMatches) (string, []any) {
-	return buildCloudResourceSummaryQuery(filter, matches, false)
+	return buildCloudResourceSummaryQuery(filter, matches, false, false)
 }
 
 // buildCloudResourceSummaryStampedQueryWithMatches builds the #12438 stamped
@@ -156,7 +156,16 @@ func buildCloudResourceSummaryQueryWithMatches(filter CloudResourceSummaryFilter
 // generation stays active stays counted here, whereas the legacy fact join
 // would drop it; no production deleter does this today.
 func buildCloudResourceSummaryStampedQueryWithMatches(filter CloudResourceSummaryFilter, matches cloudResourceFactMatches) (string, []any) {
-	return buildCloudResourceSummaryQuery(filter, matches, true)
+	return buildCloudResourceSummaryQuery(filter, matches, true, false)
+}
+
+// buildCloudResourceSummaryOriginStampedQueryWithMatches is the fully
+// stamped #12444 summary: stamped liveness plus origin legs over
+// cloud_resource_origin_inputs, so the SQL reads no fact_records at all.
+// The dual-marker gate in summary_stamped.go selects it only when both
+// the stamp and origin-inputs markers exist.
+func buildCloudResourceSummaryOriginStampedQueryWithMatches(filter CloudResourceSummaryFilter, matches cloudResourceFactMatches) (string, []any) {
+	return buildCloudResourceSummaryQuery(filter, matches, true, true)
 }
 
 // cloudResourceStampedLivenessJoins proves an owner row's stamped generation
@@ -165,7 +174,7 @@ func buildCloudResourceSummaryStampedQueryWithMatches(filter CloudResourceSummar
 const cloudResourceStampedLivenessJoins = `JOIN ingestion_scopes AS live_scope ON live_scope.scope_id = owner.winning_row->>'scope_id' AND live_scope.active_generation_id = owner.winning_row->>'generation_id'
   JOIN scope_generations AS live_generation ON live_generation.scope_id = live_scope.scope_id AND live_generation.generation_id = live_scope.active_generation_id AND live_generation.status = 'active'`
 
-func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches cloudResourceFactMatches, stamped bool) (string, []any) {
+func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches cloudResourceFactMatches, stamped bool, originStamped bool) (string, []any) {
 	args := make([]any, 0, 12)
 	bind := func(value any) string { args = append(args, value); return fmt.Sprintf("$%d", len(args)) }
 	var repoArg, scopeArg string
@@ -173,14 +182,31 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
 		repoArg = bind(filter.AllowedRepositoryIDs)
 		scopeArg = bind(filter.AllowedScopeIDs)
 	}
+	managedSummary := filter.ManagementOrigin == "applied" || filter.ManagementOrigin == "declared"
+	needOriginEarly := filter.ManagementOrigin != "" || filter.GroupBy == "management_origin"
+	stampedGroupBranch := stamped && originStamped && needOriginEarly && !managedSummary
 	conditions := []string{
 		migrations.CloudResourceOwnerSearchPartialWhereSQL("owner."),
 		"owner.winning_row->>'resource_type' <> 'aws_appsync_api_key' AND owner.winning_row->>'data_type' IS DISTINCT FROM 'aws_appsync_api_key'",
 	}
 	if stamped {
-		conditions = append(conditions,
-			"owner.winning_row->>'source_is_tombstone' = 'false'",
-			"owner.winning_row->>'source_payload_appsync_key' = 'false'")
+		if stampedGroupBranch {
+			// IS DISTINCT FROM 'true' is equivalent here: stamps are
+			// written atomically (one jsonb merge in every builder and
+			// the backfill), so a row passing the stamped liveness
+			// join always carries both verdicts, and an unstamped row
+			// fails that join on its missing scope stamp. The
+			// equality form crushes the planner owner estimate to ~1
+			// row (default jsonb equality selectivity, squared),
+			// which suppresses hash and parallel plans.
+			conditions = append(conditions,
+				"owner.winning_row->>'source_is_tombstone' IS DISTINCT FROM 'true'",
+				"owner.winning_row->>'source_payload_appsync_key' IS DISTINCT FROM 'true'")
+		} else {
+			conditions = append(conditions,
+				"owner.winning_row->>'source_is_tombstone' = 'false'",
+				"owner.winning_row->>'source_payload_appsync_key' = 'false'")
+		}
 		if !filter.AllScopes {
 			conditions = append(conditions, "((live_scope.scope_kind = 'repository' AND live_scope.source_key = ANY("+repoArg+"::text[])) OR live_scope.scope_id = ANY("+scopeArg+"::text[]))")
 		}
@@ -224,9 +250,9 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
 	effectiveOriginExpr := ""
 	if needOrigin && (filter.ManagementOrigin == "applied" || filter.ManagementOrigin == "declared") {
 		originArg := bind(filter.ManagementOrigin)
-		ctes = append(ctes, buildManagedOriginCandidateCTEs(filter.ManagementOrigin, filter.AllScopes, originArg, repoArg, scopeArg)...)
+		ctes = append(ctes, buildManagedOriginCandidateCTEs(filter.ManagementOrigin, filter.AllScopes, originArg, repoArg, scopeArg, originStamped)...)
 		fromClause = "FROM candidate_owners AS cand\n  JOIN graph_node_owner AS owner ON owner.uid = cand.uid"
-		joins += "\n" + buildCloudResourceOriginLateralJoins(filter.AllScopes, repoArg, scopeArg)
+		joins += "\n" + buildCloudResourceOriginLateralJoins(filter.AllScopes, repoArg, scopeArg, originStamped)
 		effectiveOriginExpr = cloudResourceEffectiveOriginSQL("id_uid.management_origin", "id_raw.management_origin", "(st_arn.matched IS NOT NULL OR st_mc.matched IS NOT NULL)", "'unknown'")
 		conditions = append(conditions, "("+effectiveOriginExpr+") = "+originArg)
 	} else if needOrigin {
@@ -240,9 +266,17 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
   WHERE st_fact.fact_kind = 'terraform_state_resource'
     AND ((scope.scope_kind = 'repository' AND scope.source_key = ANY(` + repoArg + `::text[])) OR st_fact.scope_id = ANY(` + scopeArg + `::text[]) OR COALESCE(NULLIF(BTRIM(st_fact.payload->>'config_repo_id'), ''), NULLIF(BTRIM(st_fact.payload->>'repo_id'), ''), '') = ANY(` + repoArg + `::text[]))`
 		}
-		ctes = append(ctes,
-			`active_identity_facts AS MATERIALIZED (
-  SELECT NULLIF(btrim(id_fact.payload->>'cloud_resource_uid'), '') AS uid,
+		if originStamped {
+			// Set-based leg reductions, fenced into owner_origin
+			// before the liveness joins (see
+			// buildStampedGroupOriginCTEs); per-owner lateral probes
+			// over the same legs measured ~480ms at 33k live owners
+			// in the scale proof.
+			ctes = append(ctes, buildStampedGroupOriginCTEs(filter.AllScopes, repoArg, scopeArg)...)
+		} else {
+			ctes = append(ctes,
+				`active_identity_facts AS MATERIALIZED (
+  SELECT id_fact.payload->>'cloud_resource_uid' AS uid,
          `+cloudResourceIdentityRawIdentityExpr("id_fact.")+` AS raw_identity,
          NULLIF(btrim(id_fact.payload->>'management_origin'), '') AS management_origin,
          id_fact.observed_at,
@@ -253,19 +287,19 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
     AND id_fact.is_tombstone = FALSE
     AND NULLIF(btrim(id_fact.payload->>'management_origin'), '') IS NOT NULL
 )`,
-			`active_identity_by_uid AS (
+				`active_identity_by_uid AS (
   SELECT DISTINCT ON (uid) uid, management_origin
   FROM active_identity_facts
-  WHERE uid IS NOT NULL
+  WHERE NULLIF(btrim(uid), '') IS NOT NULL
   ORDER BY uid, observed_at DESC, fact_id DESC
 )`,
-			`active_identity_by_raw AS (
+				`active_identity_by_raw AS (
   SELECT DISTINCT ON (raw_identity) raw_identity, management_origin
   FROM active_identity_facts
   WHERE raw_identity IS NOT NULL
   ORDER BY raw_identity, observed_at DESC, fact_id DESC
 )`,
-			`active_tfstate_identities AS (
+				`active_tfstate_identities AS (
   SELECT DISTINCT state_key
   FROM (
     SELECT `+cloudResourceTFStateScanKeyExpr("st_fact")+` AS state_key
@@ -275,12 +309,22 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
   ) AS tf_keys
   WHERE state_key IS NOT NULL
 )`,
-		)
-		joins += `
+			)
+		}
+		if originStamped {
+			joins += `
+  JOIN owner_origin AS oo ON oo.o_uid = owner.uid`
+		} else {
+			joins += `
   LEFT JOIN active_identity_by_uid AS id_uid ON id_uid.uid = owner.uid
   LEFT JOIN active_identity_by_raw AS id_raw ON id_raw.raw_identity = ` + cloudResourceOwnerRawIdentityExpr + `
   LEFT JOIN active_tfstate_identities AS st ON st.state_key = ` + cloudResourceOwnerRawIdentityExpr
-		effectiveOriginExpr = cloudResourceEffectiveOriginSQL("id_uid.management_origin", "id_raw.management_origin", "st.state_key IS NOT NULL", "'unknown'")
+		}
+		if originStamped {
+			effectiveOriginExpr = cloudResourceEffectiveOriginSQL("oo.uid_origin", "oo.raw_origin", "oo.state_key IS NOT NULL", "'unknown'")
+		} else {
+			effectiveOriginExpr = cloudResourceEffectiveOriginSQL("id_uid.management_origin", "id_raw.management_origin", "st.state_key IS NOT NULL", "'unknown'")
+		}
 		if filter.ManagementOrigin != "" {
 			conditions = append(conditions, "("+effectiveOriginExpr+") = "+bind(filter.ManagementOrigin))
 		}
@@ -290,4 +334,67 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
 	ctes = append(ctes, cloudResourceSummaryGroupedCTE(groupExpr, fromClause, joins, conditions))
 	limit := bind(filter.Limit)
 	return "WITH " + strings.Join(ctes, ",\n") + "\nSELECT group_key, group_count, SUM(group_count) OVER ()::bigint AS total_count FROM grouped ORDER BY group_count DESC, group_key ASC LIMIT " + limit, args
+}
+
+// buildStampedManagedOriginCandidateCTEs is the #12444 twin of the legacy
+// candidate CTEs. Identity candidates come from the identity_uid and
+// identity_raw legs (managed partial index), tfstate candidates from
+// tfstate_scan with the precomputed config_repo_id grant arm. Candidates
+// only seed the owner set; the laterals re-prove origin per owner.
+func buildStampedManagedOriginCandidateCTEs(origin string, allScopes bool, originArg, repoArg, scopeArg string) []string {
+	// Arms join the inputs table directly to owners (no intermediate
+	// matches CTE): a MATERIALIZED matches CTE is estimated at ~4 rows
+	// and collapses the raw-identity arm into a per-owner CTE rescan
+	// (measured 302M join-filter rows in the scale proof).
+	idFrom := `FROM cloud_resource_origin_inputs AS inp
+  JOIN active_generations AS ag ON ag.scope_id = inp.scope_id AND ag.generation_id = inp.generation_id
+  JOIN graph_node_owner AS owner ON `
+	candArms := []string{
+		`  SELECT owner.uid
+  ` + idFrom + `owner.uid = inp.match_key
+  WHERE inp.leg = 'identity_uid'
+    AND inp.is_tombstone = FALSE
+    AND inp.management_origin IN ('applied', 'declared')
+    AND inp.management_origin = ` + originArg + `
+    AND ` + migrations.CloudResourceOwnerSearchPartialWhereSQL("owner."),
+		`  SELECT owner.uid
+  ` + idFrom + cloudResourceOwnerRawIdentityExpr + ` = inp.match_key
+  WHERE inp.leg = 'identity_raw'
+    AND inp.is_tombstone = FALSE
+    AND inp.management_origin IN ('applied', 'declared')
+    AND inp.management_origin = ` + originArg + `
+    AND ` + migrations.CloudResourceOwnerSearchPartialWhereSQL("owner.") + `
+    AND (` + cloudResourceOwnerRawIdentityExpr + `) IS NOT NULL`,
+		`  SELECT owner.uid
+  FROM graph_node_owner AS owner
+  WHERE ` + migrations.CloudResourceOwnerSearchPartialWhereSQL("owner.") + `
+    AND owner.winning_row->>'management_origin' IN ('applied', 'declared')
+    AND owner.winning_row->>'management_origin' = ` + originArg,
+	}
+	ctes := []string{}
+	if origin == "applied" {
+		candStateFrom := `FROM active_generations AS ag_st
+  JOIN cloud_resource_origin_inputs AS st_cand ON st_cand.scope_id = ag_st.scope_id AND st_cand.generation_id = ag_st.generation_id
+  WHERE st_cand.leg = 'tfstate_scan'`
+		if !allScopes {
+			candStateFrom = `FROM ingestion_scopes AS sc_st
+  JOIN scope_generations AS gen_st ON gen_st.scope_id = sc_st.scope_id AND gen_st.generation_id = sc_st.active_generation_id AND gen_st.status = 'active'
+  JOIN cloud_resource_origin_inputs AS st_cand ON st_cand.scope_id = sc_st.scope_id AND st_cand.generation_id = sc_st.active_generation_id
+  WHERE st_cand.leg = 'tfstate_scan'
+    AND ((sc_st.scope_kind = 'repository' AND sc_st.source_key = ANY(` + repoArg + `::text[])) OR st_cand.scope_id = ANY(` + scopeArg + `::text[]) OR st_cand.config_repo_id = ANY(` + repoArg + `::text[]))`
+		}
+		ctes = append(ctes, `active_state_candidates AS (
+  SELECT DISTINCT match_key AS state_key
+  `+candStateFrom+`
+    AND st_cand.is_tombstone = FALSE
+)`)
+		candArms = append(candArms, `  SELECT owner.uid
+  FROM active_state_candidates AS sc
+  JOIN graph_node_owner AS owner
+    ON `+cloudResourceOwnerRawIdentityExpr+` = sc.state_key
+  WHERE `+migrations.CloudResourceOwnerSearchPartialWhereSQL("owner.")+`
+    AND (`+cloudResourceOwnerRawIdentityExpr+`) IS NOT NULL`)
+	}
+	ctes = append(ctes, "candidate_owners AS (\n"+strings.Join(candArms, "\n  UNION\n")+"\n)")
+	return ctes
 }

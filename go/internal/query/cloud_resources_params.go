@@ -341,36 +341,19 @@ func cloudResourceOwnerProviderCondition(provider string, bind func(any) string)
 	}
 }
 
-func cloudResourceTFStateRawAttrExpr(alias string) string {
-	attr := alias + ".payload->'attributes'"
-	return "COALESCE(NULLIF(btrim(" + attr + "->>'arn'), ''), NULLIF(btrim(" + attr + "->>'self_link'), ''), NULLIF(btrim(" + attr + "->>'id'), ''))"
-}
-
-func cloudResourceTFStateNormalizedGCPExpr(alias string) string {
-	raw := cloudResourceTFStateRawAttrExpr(alias)
-	return `regexp_replace(
-    regexp_replace(` + raw + `, '^https://www\.googleapis\.com/([a-z0-9-]+)/(?:v[0-9a-zA-Z_-]+|alpha|beta)/(.+)$', '//\1.googleapis.com/\2'),
-    '^https://((?!www\.)[a-z0-9-]+)\.googleapis\.com/(?:v[0-9a-zA-Z_-]+|alpha|beta)/(.+)$', '//\1.googleapis.com/\2'
-  )`
-}
-
+// Key normalization SQL lives in migrations (cloud_origin_keys.go) so the
+// #12444 origin materializer in ownerstore and these legacy builders share
+// one source of truth; see the byte-equality drift test.
 func cloudResourceTFStateIdentityExpr(alias string) string {
-	raw := cloudResourceTFStateRawAttrExpr(alias)
-	return "CASE WHEN lower(" + raw + ") LIKE '/subscriptions/%' THEN lower(" + raw + ") ELSE " + cloudResourceTFStateNormalizedGCPExpr(alias) + " END"
+	return migrations.CloudTFStateIdentitySQL(alias)
 }
 
 func cloudResourceTFStateScanKeyExpr(alias string) string {
-	raw := cloudResourceTFStateRawAttrExpr(alias)
-	return `CASE WHEN ` + raw + ` IS NULL THEN NULL
-  WHEN lower(` + raw + `) LIKE '/subscriptions/%' THEN lower(` + raw + `)
-  WHEN ` + raw + ` LIKE 'https://www.googleapis.com/%' THEN regexp_replace(` + raw + `, '^https://www\.googleapis\.com/([a-z0-9-]+)/(?:v[0-9a-zA-Z_-]+|alpha|beta)/(.+)$', '//\1.googleapis.com/\2')
-  WHEN ` + raw + ` LIKE 'https://%.googleapis.com/%' THEN regexp_replace(` + raw + `, '^https://([a-z0-9-]+)\.googleapis\.com/(?:v[0-9a-zA-Z_-]+|alpha|beta)/(.+)$', '//\1.googleapis.com/\2')
-  ELSE ` + raw + ` END`
+	return migrations.CloudTFStateScanKeySQL(alias)
 }
 
 func cloudResourceTFStateMultiCloudPredicate(alias string) string {
-	raw := cloudResourceTFStateRawAttrExpr(alias)
-	return "(lower(" + raw + ") LIKE '/subscriptions/%' OR " + cloudResourceTFStateNormalizedGCPExpr(alias) + " LIKE '//%')"
+	return migrations.CloudTFStateMultiCloudPredicateSQL(alias)
 }
 
 func mergeUniqueNonEmptyStrings(a, b []string) []string {
