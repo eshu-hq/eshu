@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package index_test
+
+import (
+	"context"
+	"sync/atomic"
+	"testing"
+
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+)
+
+// countingFanOutStore counts every holder read and holder reopen the handler
+// issues. It embeds the concrete store so the handler still discovers the
+// optional reader ports by type assertion.
+type countingFanOutStore struct {
+	postgres.SupplyChainImpactFanOutStore
+	calls atomic.Int64
+}
+
+func (s *countingFanOutStore) FindHolderScopes(ctx context.Context, ownScopeID string, lookupIDs []string) ([]string, error) {
+	s.calls.Add(1)
+	return s.SupplyChainImpactFanOutStore.FindHolderScopes(ctx, ownScopeID, lookupIDs)
+}
+
+func (s *countingFanOutStore) EstimateHolderMasses(ctx context.Context, lookupIDs []string) (map[string]int64, error) {
+	s.calls.Add(1)
+	return s.SupplyChainImpactFanOutStore.EstimateHolderMasses(ctx, lookupIDs)
+}
+
+func (s *countingFanOutStore) FindSBOMProductHolderCandidates(ctx context.Context, ownScopeID string, productKeys []string) ([]supplychaincore.SBOMProductHolderCandidate, error) {
+	s.calls.Add(1)
+	return s.SupplyChainImpactFanOutStore.FindSBOMProductHolderCandidates(ctx, ownScopeID, productKeys)
+}
+
+func (s *countingFanOutStore) FindPackageHolderCandidates(ctx context.Context, ownScopeID string, query supplychaincore.PackageHolderQuery) ([]supplychaincore.PackageHolderCandidate, error) {
+	s.calls.Add(1)
+	return s.SupplyChainImpactFanOutStore.FindPackageHolderCandidates(ctx, ownScopeID, query)
+}
+
+func (s *countingFanOutStore) FindRepositoryFindingHolders(ctx context.Context, ownScopeID string, repositoryIDs []string) ([]string, error) {
+	s.calls.Add(1)
+	return s.SupplyChainImpactFanOutStore.FindRepositoryFindingHolders(ctx, ownScopeID, repositoryIDs)
+}
+
+func (s *countingFanOutStore) ReopenHolderDetailed(ctx context.Context, holderScopeID string, origin supplychaincore.FanOutOrigin) (supplychaincore.FanOutReopen, error) {
+	s.calls.Add(1)
+	return s.SupplyChainImpactFanOutStore.ReopenHolderDetailed(ctx, holderScopeID, origin)
+}
+
+// countingEvidenceLoader counts the cross-scope authorized evidence loads, the
+// work a cutover pass exists to avoid.
+type countingEvidenceLoader struct {
+	supplychaincore.AuthorizedSupplyChainImpactEvidenceLoader
+	calls atomic.Int64
+}
+
+func (l *countingEvidenceLoader) ListAuthorizedSupplyChainImpactEvidence(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	static supplychaincore.AuthorizedStaticSupplyChainImpactExpansion,
+) (supplychaincore.AuthorizedSupplyChainImpactLoad, error) {
+	l.calls.Add(1)
+	return l.AuthorizedSupplyChainImpactEvidenceLoader.ListAuthorizedSupplyChainImpactEvidence(ctx, intent, static)
+}
+
+// passWork is the work one handler pass did, read from port call counts and the
+// handler result. None of it depends on host speed.
+type passWork struct {
+	fanOutCalls   int64
+	evidenceLoads int64
+	cutoverMode   float64
+	writes        int
+}
+
+// instrumentImpactHandler wraps the handler's fan-out and evidence ports with
+// counters and returns a reader that takes one pass's work and resets the
+// counters.
+func instrumentImpactHandler(
+	tb testing.TB,
+	handler *supplychaincore.SupplyChainImpactHandler,
+	store postgres.SupplyChainImpactFanOutStore,
+) func(reducercontract.Result) passWork {
+	tb.Helper()
+	fanOut := &countingFanOutStore{SupplyChainImpactFanOutStore: store}
+	loader := &countingEvidenceLoader{AuthorizedSupplyChainImpactEvidenceLoader: handler.AuthorizedEvidenceLoader}
+	handler.FanOut = fanOut
+	handler.AuthorizedEvidenceLoader = loader
+	return func(res reducercontract.Result) passWork {
+		return passWork{
+			fanOutCalls:   fanOut.calls.Swap(0),
+			evidenceLoads: loader.calls.Swap(0),
+			cutoverMode:   res.SubSignals["eval_mode_vuln_intel_cutover"],
+			writes:        res.CanonicalWrites,
+		}
+	}
+}

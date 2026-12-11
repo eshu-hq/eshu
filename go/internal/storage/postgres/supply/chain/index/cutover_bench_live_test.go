@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,16 +19,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 )
-
-type countingFanOutWrapper struct {
-	postgres.SupplyChainImpactFanOutStore
-	findHolderCalls atomic.Int64
-}
-
-func (w *countingFanOutWrapper) FindHolderScopes(ctx context.Context, ownScopeID string, lookupIDs []string) ([]string, error) {
-	w.findHolderCalls.Add(1)
-	return w.SupplyChainImpactFanOutStore.FindHolderScopes(ctx, ownScopeID, lookupIDs)
-}
 
 func seedCutoverBenchmarkWorkload(tb testing.TB, ctx context.Context, db *sql.DB, repoCount, sbomCount, osCount, coldAdvisoryCount int) {
 	tb.Helper()
@@ -136,23 +125,27 @@ ON CONFLICT (work_item_id) DO NOTHING`, fmt.Sprintf("wi-br-%03d", i), sc, gen); 
 }
 
 // TestStage2B1CutoverThroughputAndExplainLive proves on live PG18:
-//  1. Stage 2B cutover achieves >= 5x wall-time throughput vs legacy vuln-intel:// fan-out;
-//  2. fanout_read (FindHolderScopes) drops by >= 80% (100% on cutover passes);
+//  1. every cutover pass takes the cutover path: no fan-out holder read or
+//     reopen, no cross-scope authorized evidence load, no finding write;
+//  2. every legacy vuln-intel:// pass does all three, so (1) is not vacuous;
 //  3. EXPLAIN (ANALYZE, BUFFERS) confirms index usage on vuln_catalog_*_index,
 //     asset_*_keys, supply_chain_impact_winners_cve_owner_idx (migration 431),
 //     supply_chain_impact_asset_dirty_triggers_stage2b1_backfill_idx (migration 432),
 //     and fact_work_items_supply_chain_stage2b1_backfill_active_idx (migration 433).
+//
+// Wall time and the legacy/cutover ratio are logged, not gated: on a shared
+// runner the ratio moves with host load while the work does not (#12562).
 func TestStage2B1CutoverThroughputAndExplainLive(t *testing.T) {
 	ctx, database := openStage2B1LiveDB(t, "s2b1_bench")
 	seedCutoverBenchmarkWorkload(t, ctx, database, 60, 15, 15, 25)
 
 	sqldb := postgres.SQLDB{DB: database}
 	legacyHandler, idxStore, rawFanOut := newImpactHandler(database, nil, false, false, false)
-	legacyFanOut := &countingFanOutWrapper{SupplyChainImpactFanOutStore: rawFanOut}
-	legacyHandler.FanOut = legacyFanOut
+	legacyWork := instrumentImpactHandler(t, &legacyHandler, rawFanOut)
 
 	// Seed initial legacy pass so supports & canonical winners are populated (realistic warm state).
-	runImpactIntent(t, ctx, database, legacyHandler, "vuln-intel://hot/bundle", "gen-hot-1", nil)
+	// The warm pass is read once to reset the counters.
+	legacyWork(runImpactIntent(t, ctx, database, legacyHandler, "vuln-intel://hot/bundle", "gen-hot-1", nil))
 	rebuildWinners(t, ctx, database)
 
 	// Populate Stage 2B-1 indexes via BackfillRunner + owner_scope_fill_v2 + dirty-trigger drain and ANALYZE so PG18 planner sees real statistics.
@@ -165,65 +158,63 @@ func TestStage2B1CutoverThroughputAndExplainLive(t *testing.T) {
 	}
 
 	cutoverHandler, _, rawCutoverFanOut := newImpactHandler(database, nil, true, true, true)
-	cutoverFanOut := &countingFanOutWrapper{SupplyChainImpactFanOutStore: rawCutoverFanOut}
-	cutoverHandler.FanOut = cutoverFanOut
+	cutoverWork := instrumentImpactHandler(t, &cutoverHandler, rawCutoverFanOut)
 
-	// Alternating A/B timing over 3 rounds (legacy vs cutover) on identical hot-advisory scope.
+	// Alternating A/B over 3 rounds (legacy vs cutover) on identical hot-advisory
+	// scope. Each cutover pass retracts the legacy findings, so the next legacy
+	// pass writes them again and has a change to fan out.
 	const rounds = 3
 	var legacyTotal, cutoverTotal time.Duration
-	legacyFanOut.findHolderCalls.Store(0)
-	cutoverFanOut.findHolderCalls.Store(0)
 
 	for r := range rounds {
 		// Legacy A
 		legID := fmt.Sprintf("bench-legacy-%d", r)
 		legClaim := seedClaimedWorkItem(t, ctx, database, legID, "vuln-intel://hot/bundle", "gen-hot-1")
 		start := time.Now()
-		if _, err := legacyHandler.Handle(ctx, reducercontract.Intent{
+		legRes, err := legacyHandler.Handle(ctx, reducercontract.Intent{
 			IntentID:     legID,
 			Domain:       reducercontract.DomainSupplyChainImpact,
 			ScopeID:      "vuln-intel://hot/bundle",
 			GenerationID: "gen-hot-1",
 			SourceSystem: "vulnerability_intelligence",
 			ClaimedAt:    &legClaim,
-		}); err != nil {
+		})
+		if err != nil {
 			t.Fatalf("legacy round %d: %v", r, err)
 		}
-		legacyTotal += time.Since(start)
+		legacyElapsed := time.Since(start)
+		legacyTotal += legacyElapsed
 
 		// Cutover B
 		cutID := fmt.Sprintf("bench-cutover-%d", r)
 		cutClaim := seedClaimedWorkItem(t, ctx, database, cutID, "vuln-intel://hot/bundle", "gen-hot-1")
 		start = time.Now()
-		if _, err := cutoverHandler.Handle(ctx, reducercontract.Intent{
+		cutRes, err := cutoverHandler.Handle(ctx, reducercontract.Intent{
 			IntentID:     cutID,
 			Domain:       reducercontract.DomainSupplyChainImpact,
 			ScopeID:      "vuln-intel://hot/bundle",
 			GenerationID: "gen-hot-1",
 			SourceSystem: "vulnerability_intelligence",
 			ClaimedAt:    &cutClaim,
-		}); err != nil {
+		})
+		if err != nil {
 			t.Fatalf("cutover round %d: %v", r, err)
 		}
-		cutoverTotal += time.Since(start)
+		cutoverElapsed := time.Since(start)
+		cutoverTotal += cutoverElapsed
+
+		legacy, cutover := legacyWork(legRes), cutoverWork(cutRes)
+		t.Logf("round %d:\n  legacy=%v %+v\n  cutover=%v %+v", r, legacyElapsed, legacy, cutoverElapsed, cutover)
+		if legacy.fanOutCalls == 0 || legacy.evidenceLoads == 0 || legacy.writes == 0 || legacy.cutoverMode != 0 {
+			t.Errorf("round %d: legacy control = %+v, want fan-out calls, evidence loads and writes > 0 and cutover mode 0", r, legacy)
+		}
+		if want := (passWork{cutoverMode: 1}); cutover != want {
+			t.Errorf("round %d: cutover work = %+v, want %+v (no fan-out call, no authorized evidence load, no finding write)", r, cutover, want)
+		}
 	}
 
-	speedup := float64(legacyTotal) / float64(cutoverTotal)
-	legacyReads := legacyFanOut.findHolderCalls.Load()
-	cutoverReads := cutoverFanOut.findHolderCalls.Load()
-	var fanoutReductionPct float64
-	if legacyReads > 0 {
-		fanoutReductionPct = 100.0 * float64(legacyReads-cutoverReads) / float64(legacyReads)
-	}
-	t.Logf("A/B Cutover Benchmark (%d rounds, 60 repos + 15 SBOMs + 15 OS + 28 advisories):\n  legacy=%v (fanout_reads=%d)\n  cutover=%v (fanout_reads=%d)\n  speedup=%.2fx, fanout_read_reduction=%.1f%%",
-		rounds, legacyTotal, legacyReads, cutoverTotal, cutoverReads, speedup, fanoutReductionPct)
-
-	if speedup < 5.0 {
-		t.Errorf("wall-time speedup = %.2fx, want >= 5.0x (legacy=%v cutover=%v)", speedup, legacyTotal, cutoverTotal)
-	}
-	if legacyReads == 0 || fanoutReductionPct < 80.0 {
-		t.Errorf("fanout_read reduction = %.1f%% (legacy=%d cutover=%d), want >= 80%%", fanoutReductionPct, legacyReads, cutoverReads)
-	}
+	t.Logf("A/B cutover wall time (%d rounds, 60 repos + 15 SBOMs + 15 OS + 28 advisories, logged only): legacy=%v cutover=%v ratio=%.2fx",
+		rounds, legacyTotal, cutoverTotal, float64(legacyTotal)/float64(cutoverTotal))
 
 	// Seed 2000 catalog/winner noise rows + 5000 sbom.component + 500 attestation attachments + 5000 succeeded & 5000 active (pending/retrying) fact_work_items rows + 5000 advisory dirty-trigger rows
 	// so the default PG18 planner exercises real production partial/btree indexes with zero enable_seqscan hacks.
