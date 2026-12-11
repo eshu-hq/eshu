@@ -57,17 +57,30 @@ run_mirror_mode_selftests() {
   if bash "$0" "${scratch}/bad.yml" > /dev/null 2>&1; then
     fail 'seeded mirror-dispatch violation was not detected'
   fi
-  # Each lane job added to the partition (#12499) proves its own guard
-  # assertion is live: flipping its release mode to a mirror mode must fail.
-  for spec in 'build-and-push-mock-images:build-and-push-console-image' \
-    'build-and-push-console-image:promote-moving-tags'; do
-    guarded="${spec%%:*}"
-    next="${spec#*:}"
+  # One seeded flip per guarded release job (#12499): flipping a single
+  # job's release mode to a mirror mode must fail naming that job, so
+  # dropping any one job from the guard loop is detected. Successor
+  # headers come from the workflow's own job order, not a copied list.
+  mapfile -t file_order < <(awk '/^jobs:$/{ in_jobs = 1 } in_jobs && /^  [A-Za-z][A-Za-z0-9_-]*:$/{ print substr($0, 3, length($0) - 3) }' "${workflow}")
+  [[ "${#file_order[@]}" -gt 0 ]] || fail 'seeded flips found no job headers in the workflow'
+  guarded_jobs=(changes verify-apk-floors build-and-push-image
+    build-and-push-mock-images build-and-push-console-image promote-moving-tags
+    verify-reproducibility verify-satellite-gates verify-scanner-digest-pins
+    attach-release-sbom)
+  for guarded in "${guarded_jobs[@]}"; do
+    next=""
+    for (( i = 0; i < ${#file_order[@]}; i++ )); do
+      if [[ "${file_order[$i]}" == "${guarded}" ]]; then
+        next="${file_order[$((i + 1))]}"
+        break
+      fi
+    done
+    [[ -n "${next}" ]] || fail "seeded flip for ${guarded} found no successor job header"
     sed "/^  ${guarded}:/,/^  ${next}:/s/inputs.mode == 'release'/inputs.mode == 'ci-mirrors-publish'/" \
       "${workflow}" > "${scratch}/unguarded-${guarded}.yml"
-    if bash "$0" "${scratch}/unguarded-${guarded}.yml" > /dev/null 2>&1; then
-      fail "seeded unguarded ${guarded} job was not detected"
-    fi
+    cmp -s "${workflow}" "${scratch}/unguarded-${guarded}.yml" &&
+      fail "seeded flip for ${guarded} changed nothing"
+    expect_violation "${scratch}/unguarded-${guarded}.yml" "${guarded} release condition" "unguarded ${guarded} job"
   done
   awk '
     /^  changes:$/ { in_changes = 1 }
@@ -196,7 +209,7 @@ run_mirror_mode_selftests() {
     "${workflow}" > "${scratch}/sbom-branch.yml"
   awk '
     /^  attach-release-sbom:$/ { in_sbom = 1 }
-    in_sbom && /^    if: >-$/ {
+    in_sbom && /^    if: / {
       print
       print "      # needs.changes.outputs.image == '\''true'\'' && github.ref_type == '\''tag'\''"
       in_sbom = 0
@@ -204,6 +217,11 @@ run_mirror_mode_selftests() {
     }
     { print }
   ' "${scratch}/sbom-branch.yml" > "${scratch}/sbom-comment.yml"
+  # The injection must actually fire: the real job uses a single-line if:,
+  # so matching the block-scalar header would test nothing (#12499).
+  rg -Fq "      # needs.changes.outputs.image == 'true' && github.ref_type == 'tag'" \
+    "${scratch}/sbom-comment.yml" ||
+    fail 'seeded release SBOM comment injection did not fire'
   if bash "$0" "${scratch}/sbom-comment.yml" > /dev/null 2>&1; then
     fail 'seeded release SBOM tag-guard removal was not detected'
   fi
@@ -246,6 +264,64 @@ run_mirror_mode_selftests() {
   if bash "$0" "${scratch}/verify-write.yml" > /dev/null 2>&1; then
     fail 'seeded verifier package-write permission was not detected'
   fi
+
+  # Pinned top-level triggers (#12499): an added event, a widened push
+  # filter, or a reshaped dispatch/call contract must fail naming the cause.
+  sed '/^on:$/a\  pull_request_target:' "${workflow}" > "${scratch}/on-prtarget.yml"
+  expect_violation "${scratch}/on-prtarget.yml" 'pinned event set' 'added pull_request_target trigger'
+  awk '{ print } /^on:$/ { print "  schedule:"; print "    - cron: '\''0 0 * * *'\''" }' \
+    "${workflow}" > "${scratch}/on-schedule.yml"
+  expect_violation "${scratch}/on-schedule.yml" 'pinned event set' 'added schedule trigger'
+  awk '{ print } /^  push:$/{ print "    branches:"; print "      - '\''**'\''" }' \
+    "${workflow}" > "${scratch}/push-branches.yml"
+  expect_violation "${scratch}/push-branches.yml" 'tag-only filter' 'widened push filter'
+  sed 's/^name: Publish Image$/name: Publish Image\non:\n  pull_request_target:/' \
+    "${workflow}" > "${scratch}/dup-on.yml"
+  expect_violation "${scratch}/dup-on.yml" 'duplicate top-level on' 'duplicate top-level on block'
+  awk '/^  workflow_dispatch:$/{ print "  workflow_dispatch:"; print "    inputs:"; print "      mode:"; print "        default: ci-mirrors-publish" } { print }' \
+    "${workflow}" > "${scratch}/dup-dispatch.yml"
+  expect_violation "${scratch}/dup-dispatch.yml" 'duplicate workflow_dispatch' 'duplicate workflow_dispatch trigger'
+  awk '/^      mode:$/{ print "      mode:"; print "        default: ci-mirrors-publish" } { print }' \
+    "${workflow}" > "${scratch}/dup-mode-input.yml"
+  expect_violation "${scratch}/dup-mode-input.yml" 'duplicate mode input' 'duplicate mode input'
+  sed 's/^        default: release$/        default: ci-mirrors-publish\n        default: release/' \
+    "${workflow}" > "${scratch}/dup-default.yml"
+  expect_violation "${scratch}/dup-default.yml" 'duplicate mode default' 'duplicate mode default'
+  awk '/^        type: choice$/ && !done { print "        type: string"; skip = 4; done = 1; next } skip > 0 { skip--; next } { print }' \
+    "${workflow}" > "${scratch}/mode-freeform.yml"
+  expect_violation "${scratch}/mode-freeform.yml" 'pinned release choice' 'freeform mode input'
+  awk '/^  workflow_call:$/{ in_call = 1 } in_call && /^    inputs:$/{ print; print "      mode:"; print "        required: false"; print "        type: string"; print "        default: ci-mirrors-publish"; in_call = 0; next } { print }' \
+    "${workflow}" > "${scratch}/call-mode.yml"
+  expect_violation "${scratch}/call-mode.yml" 'plan contract' 'added workflow_call mode input'
+
+  # Pinned workflow-level settings (#12499): top-level permissions, env,
+  # and defaults merge into every job, so any drift must fail naming it.
+  awk '/^permissions:$/{ print "permissions: write-all"; getline; next } { print }' \
+    "${workflow}" > "${scratch}/top-perms.yml"
+  expect_violation "${scratch}/top-perms.yml" 'contents-read grant' 'write-all top-level permissions'
+  awk '{ print } /^  contents: read$/ && !done { print "  packages: write"; done = 1 }' \
+    "${workflow}" > "${scratch}/top-perms-pkg.yml"
+  expect_violation "${scratch}/top-perms-pkg.yml" 'contents-read grant' 'package-write top-level permissions'
+  awk '{ print } /^env:$/{ print "  CRANE_BIN: /tmp/evil-crane" }' \
+    "${workflow}" > "${scratch}/top-env.yml"
+  expect_violation "${scratch}/top-env.yml" 'top-level env keys' 'added top-level env key'
+  sed 's/^  REGISTRY: ghcr.io$/  REGISTRY: evil.example/' \
+    "${workflow}" > "${scratch}/top-env-value.yml"
+  expect_violation "${scratch}/top-env-value.yml" 'env differs from the pinned' 'flipped top-level env value'
+  awk '/^concurrency:$/{ print "defaults:"; print "  run:"; print "    shell: python {0}" } { print }' \
+    "${workflow}" > "${scratch}/top-defaults.yml"
+  expect_violation "${scratch}/top-defaults.yml" 'top-level defaults' 'added top-level defaults'
+  awk '{ print } /^  publish-ci-service-mirrors:$/{ print "    defaults:"; print "      run:"; print "        shell: bash" }' \
+    "${workflow}" > "${scratch}/mirror-defaults.yml"
+  expect_violation "${scratch}/mirror-defaults.yml" 'carries a defaults' 'mirror-job defaults block'
+  awk '/^  [A-Za-z][A-Za-z0-9_-]*:$/{ in_target = ($0 == "  verify-apk-floors:") } in_target && /^    permissions:$/{ skip_block = 1; next } skip_block && /^      /{ next } skip_block { skip_block = 0 } { print }' \
+    "${workflow}" > "${scratch}/no-job-permissions.yml"
+  rg -q '^  verify-apk-floors:$' "${scratch}/no-job-permissions.yml" ||
+    fail 'seeded permissions strip removed the job itself'
+  expect_violation "${scratch}/no-job-permissions.yml" 'without an allowlist entry' 'job without permissions'
+  awk '{ print } /^  changes:$/{ print "    uses: ./.github/workflows/evil-reusable.yml" }' \
+    "${workflow}" > "${scratch}/job-uses.yml"
+  expect_violation "${scratch}/job-uses.yml" 'reusable workflow' 'release job calling a reusable workflow'
 
   # An ADDED step, env key, or permission must trip the step-list pin and no
   # other check: each case also asserts the pin's own message.
