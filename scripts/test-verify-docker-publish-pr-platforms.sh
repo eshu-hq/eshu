@@ -31,14 +31,19 @@ fi
 
 # No merge_group trigger remains (merge queue off, #8288): publication guards
 # exclude pull_request only, and no guard may name the removed event.
-# No pull_request run may push or sign (#12499). Checked on the parsed steps,
-# so quoted keys, flow maps and aliases read the same as block style.
+# Drift guard, not a security boundary (#12499): a known push or sign step
+# that loses its no-PR fence fails here. A pull_request run executes the PR's
+# own workflow files, so a PR can edit this gate away; the follow-up for the
+# permission partition is eshu-hq/eshu#12576. Checked on the parsed steps, so
+# quoted keys, flow maps and aliases read the same as block style.
 #   1. Every docker/build-push-action step (at least one): exactly one push
 #      input (input names are case-insensitive) equal to the no-PR fence, no
 #      outputs input, and cache-to only in the push-event-only form.
 #   2. In every job that can run on pull_request, a step without the exact
 #      no-PR if: may only use an allowlisted action and may not run a command
-#      that pushes or signs. A script that pushes indirectly is not seen.
+#      that pushes or signs. The run: check is a list of known literal
+#      spellings; a script, a variable-indirected command, or a credential
+#      passed through a container or services block is not seen.
 # The jobs exempt from rule 2 have job conditions that exclude pull_request,
 # pinned by scripts/dev/test-docker-publish-ci-mirror-mode.sh. A new job name
 # is not exempt.

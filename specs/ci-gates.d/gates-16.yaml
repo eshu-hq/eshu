@@ -60,7 +60,13 @@ gates:
     # scanner-digest-pins in gates-14.yaml).
     category: exactness
     layer: contract
-    purpose: "Fails when a publish job leaves its guarded partition or pinned permissions, a mirror job drifts, or a pull_request run can push or sign; never pushes."
+    # A drift guard, not a security boundary. A pull_request run executes the
+    # PR's own test.yml and docker-publish.yml, three build jobs hold packages,
+    # id-token and attestations write on that run, and the call does not wait
+    # for this gate. Indirect pushes are not seen: variable-indirected
+    # commands, scripts, container or services credentials, action secret
+    # inputs. Follow-up: eshu-hq/eshu#12576.
+    purpose: "Fails when a publish job leaves its guarded partition or pinned permissions, a mirror job drifts, or a known push/sign step loses its no-PR fence; drift guard."
     tier: pre-pr
     blocking: true
     triggers:

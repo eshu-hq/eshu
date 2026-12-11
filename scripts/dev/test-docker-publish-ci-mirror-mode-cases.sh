@@ -54,9 +54,7 @@ run_mirror_mode_selftests() {
   expect_violation "${scratch}/block-if.yml" 'build-and-push-mock-images release condition' 'block-scalar if'
   sed "/^  changes:/,/^  verify-apk-floors:/s/inputs.mode == 'release'/inputs.mode == 'ci-mirrors-publish'/" \
     "${workflow}" > "${scratch}/bad.yml"
-  if bash "$0" "${scratch}/bad.yml" > /dev/null 2>&1; then
-    fail 'seeded mirror-dispatch violation was not detected'
-  fi
+  expect_violation "${scratch}/bad.yml" 'changes release condition' 'mirror-dispatch violation'
   # One seeded flip per guarded release job (#12499): flipping a single
   # job's release mode to a mirror mode must fail naming that job, so
   # dropping any one job from the guard loop is detected. Successor
@@ -95,9 +93,7 @@ run_mirror_mode_selftests() {
     }
     { print }
   ' "${workflow}" > "${scratch}/comment-only-release.yml"
-  if bash "$0" "${scratch}/comment-only-release.yml" > /dev/null 2>&1; then
-    fail 'seeded comment-only release isolation was not detected'
-  fi
+  expect_violation "${scratch}/comment-only-release.yml" 'changes release condition' 'comment-only release isolation'
   awk '
     /^    if: \$\{\{ .*inputs.mode == '\''release'\''/ {
       print $0 " || true"
@@ -105,9 +101,7 @@ run_mirror_mode_selftests() {
     }
     { print }
   ' "${workflow}" > "${scratch}/release-bypass.yml"
-  if bash "$0" "${scratch}/release-bypass.yml" > /dev/null 2>&1; then
-    fail 'seeded release condition boolean bypass was not detected'
-  fi
+  expect_violation "${scratch}/release-bypass.yml" 'changes release condition' 'release condition boolean bypass'
   cp "${workflow}" "${scratch}/extra.yml"
   printf '\n  unguarded-extra-job:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo unexpected\n' \
     >> "${scratch}/extra.yml"
@@ -122,10 +116,8 @@ run_mirror_mode_selftests() {
       "job header spelling '${spelling}'"
   done
 
-  sed '/^      - name: Install ripgrep$/,+1d' "${workflow}" > "${scratch}/no-rg.yml"
-  if bash "$0" "${scratch}/no-rg.yml" > /dev/null 2>&1; then
-    fail 'seeded missing ripgrep installer was not detected'
-  fi
+  awk '/^      - name: Install ripgrep$/ { getline; next } { print }' "${workflow}" > "${scratch}/no-rg.yml"
+  expect_violation "${scratch}/no-rg.yml" 'lacks the pinned ripgrep installer' 'missing ripgrep installer'
   awk '
     /^      - name: Install ripgrep$/ { held = $0; getline; held = held ORS $0; next }
     /^      - name: Test publisher safety contract$/ {
@@ -138,22 +130,14 @@ run_mirror_mode_selftests() {
     }
     { print }
   ' "${workflow}" > "${scratch}/late-rg.yml"
-  if bash "$0" "${scratch}/late-rg.yml" > /dev/null 2>&1; then
-    fail 'seeded late ripgrep installer was not detected'
-  fi
+  expect_violation "${scratch}/late-rg.yml" 'installs a tool after its safety test' 'late ripgrep installer'
   sed '/^          CRANE_BIN: /d' "${workflow}" > "${scratch}/no-crane-bin.yml"
-  if bash "$0" "${scratch}/no-crane-bin.yml" > /dev/null 2>&1; then
-    fail 'seeded missing crane binary binding was not detected'
-  fi
-  sed '/^      - name: Install pinned crane$/,+1d' "${workflow}" > "${scratch}/no-crane-install.yml"
-  if bash "$0" "${scratch}/no-crane-install.yml" > /dev/null 2>&1; then
-    fail 'seeded missing pinned crane installation was not detected'
-  fi
+  expect_violation "${scratch}/no-crane-bin.yml" 'lacks the pinned crane binary binding' 'missing crane binary binding'
+  awk '/^      - name: Install pinned crane$/ { getline; next } { print }' "${workflow}" > "${scratch}/no-crane-install.yml"
+  expect_violation "${scratch}/no-crane-install.yml" 'pinned crane install step is missing' 'missing pinned crane installation'
   sed 's|run: bash scripts/dev/test-publish-ci-image-mirrors.sh|run: echo bypassed|' \
     "${workflow}" > "${scratch}/no-safety-test.yml"
-  if bash "$0" "${scratch}/no-safety-test.yml" > /dev/null 2>&1; then
-    fail 'seeded missing publisher safety-test call was not detected'
-  fi
+  expect_violation "${scratch}/no-safety-test.yml" 'does not run its publisher safety test' 'missing publisher safety-test call'
   awk '
     /^      - name: Copy exact upstream indexes$/ {
       print "      - name: Disabled decoy copy"
@@ -170,44 +154,32 @@ run_mirror_mode_selftests() {
     }
     { print }
   ' "${workflow}" > "${scratch}/decoy-copy.yml"
-  if bash "$0" "${scratch}/decoy-copy.yml" > /dev/null 2>&1; then
-    fail 'seeded disabled decoy copy hid a bypassed publisher operation'
-  fi
+  expect_violation "${scratch}/decoy-copy.yml" 'publisher job does not run the pinned publisher' 'disabled decoy copy hiding a bypassed publisher operation'
   awk '
     { print }
     /^      - name: Copy exact upstream indexes$/ { print "        if: false" }
   ' "${workflow}" > "${scratch}/disabled-copy.yml"
-  if bash "$0" "${scratch}/disabled-copy.yml" > /dev/null 2>&1; then
-    fail 'seeded disabled real publisher copy was not detected'
-  fi
+  expect_violation "${scratch}/disabled-copy.yml" 'publisher copy step can be skipped' 'disabled real publisher copy'
   awk '
     { print }
     /^      - name: Copy exact upstream indexes$/ { print "        if : false" }
   ' "${workflow}" > "${scratch}/disabled-copy-spaced-colon.yml"
-  if bash "$0" "${scratch}/disabled-copy-spaced-colon.yml" > /dev/null 2>&1; then
-    fail 'seeded spaced-colon disabled publisher copy was not detected'
-  fi
+  expect_violation "${scratch}/disabled-copy-spaced-colon.yml" 'publisher copy step can be skipped' 'spaced-colon disabled publisher copy'
   awk '
     { print }
     /^      - name: Verify anonymous digests$/ { print "        if: false" }
   ' "${workflow}" > "${scratch}/disabled-verify.yml"
-  if bash "$0" "${scratch}/disabled-verify.yml" > /dev/null 2>&1; then
-    fail 'seeded disabled real public verification was not detected'
-  fi
+  expect_violation "${scratch}/disabled-verify.yml" 'public verification step can be skipped' 'disabled real public verification'
   awk '
     { print }
     /^      - name: Test publisher safety contract$/ { print "        if: false" }
   ' "${workflow}" > "${scratch}/disabled-safety.yml"
-  if bash "$0" "${scratch}/disabled-safety.yml" > /dev/null 2>&1; then
-    fail 'seeded disabled publisher safety test was not detected'
-  fi
+  expect_violation "${scratch}/disabled-safety.yml" 'publisher safety test step can be skipped' 'disabled publisher safety test'
   awk '
     { print }
     /^      - name: Copy exact upstream indexes$/ { print "        continue-on-error: true" }
   ' "${workflow}" > "${scratch}/ignored-copy-error.yml"
-  if bash "$0" "${scratch}/ignored-copy-error.yml" > /dev/null 2>&1; then
-    fail 'seeded ignored publisher copy error was not detected'
-  fi
+  expect_violation "${scratch}/ignored-copy-error.yml" 'publisher copy step can be skipped' 'ignored publisher copy error'
   sed "/^  attach-release-sbom:/,/^  publish-ci-service-mirrors:/s/github.ref_type == 'tag'/github.ref_type == 'branch'/" \
     "${workflow}" > "${scratch}/sbom-branch.yml"
   awk '
@@ -225,48 +197,32 @@ run_mirror_mode_selftests() {
   rg -Fq "      # needs.changes.outputs.image == 'true' && github.ref_type == 'tag'" \
     "${scratch}/sbom-comment.yml" ||
     fail 'seeded release SBOM comment injection did not fire'
-  if bash "$0" "${scratch}/sbom-comment.yml" > /dev/null 2>&1; then
-    fail 'seeded release SBOM tag-guard removal was not detected'
-  fi
+  expect_violation "${scratch}/sbom-comment.yml" 'attach-release-sbom release condition' 'release SBOM tag-guard removal'
 
   sed 's|run: bash scripts/dev/publish-ci-image-mirrors.sh publish|run: echo bypassed|' \
     "${workflow}" > "${scratch}/no-publish.yml"
-  if bash "$0" "${scratch}/no-publish.yml" > /dev/null 2>&1; then
-    fail 'seeded missing publisher call was not detected'
-  fi
+  expect_violation "${scratch}/no-publish.yml" 'publisher job does not run the pinned publisher' 'missing publisher call'
   sed 's|run: bash scripts/dev/publish-ci-image-mirrors.sh verify-public|run: echo bypassed|' \
     "${workflow}" > "${scratch}/no-verify.yml"
-  if bash "$0" "${scratch}/no-verify.yml" > /dev/null 2>&1; then
-    fail 'seeded missing public verification call was not detected'
-  fi
+  expect_violation "${scratch}/no-verify.yml" 'public verifier job does not run anonymous verification' 'missing public verification call'
   sed 's/EXPECTED_REVIEWED_SHA: \${{ inputs.expected_sha }}/EXPECTED_REVIEWED_SHA: \${{ github.sha }}/' \
     "${workflow}" > "${scratch}/unfenced.yml"
-  if bash "$0" "${scratch}/unfenced.yml" > /dev/null 2>&1; then
-    fail 'seeded unreviewed SHA binding was not detected'
-  fi
+  expect_violation "${scratch}/unfenced.yml" 'does not bind the reviewed SHA input' 'unreviewed SHA binding'
   sed "/^  publish-ci-service-mirrors:/,/^  verify-public-ci-service-mirrors:/s/^      packages: write$/      packages: read/" \
     "${workflow}" > "${scratch}/no-write.yml"
-  if bash "$0" "${scratch}/no-write.yml" > /dev/null 2>&1; then
-    fail 'seeded missing publisher permission was not detected'
-  fi
+  expect_violation "${scratch}/no-write.yml" 'lacks package-write permission' 'missing publisher permission'
   sed "/^  publish-ci-service-mirrors:/,/^  verify-public-ci-service-mirrors:/s|uses: docker/login-action@v3|uses: actions/checkout@v5|" \
     "${workflow}" > "${scratch}/no-login.yml"
-  if bash "$0" "${scratch}/no-login.yml" > /dev/null 2>&1; then
-    fail 'seeded missing publisher login was not detected'
-  fi
+  expect_violation "${scratch}/no-login.yml" 'lacks GHCR login' 'missing publisher login'
   cp "${workflow}" "${scratch}/verify-login.yml"
   printf '      - uses: docker/login-action@v3\n' >> "${scratch}/verify-login.yml"
-  if bash "$0" "${scratch}/verify-login.yml" > /dev/null 2>&1; then
-    fail 'seeded verifier GHCR login was not detected'
-  fi
+  expect_violation "${scratch}/verify-login.yml" 'can access GHCR credentials or packages permission' 'verifier GHCR login'
   awk '
     { print }
     /^  verify-public-ci-service-mirrors:$/ { in_verifier = 1 }
     in_verifier && /^      contents: read$/ { print "      packages: write"; in_verifier = 0 }
   ' "${workflow}" > "${scratch}/verify-write.yml"
-  if bash "$0" "${scratch}/verify-write.yml" > /dev/null 2>&1; then
-    fail 'seeded verifier package-write permission was not detected'
-  fi
+  expect_violation "${scratch}/verify-write.yml" 'can access GHCR credentials or packages permission' 'verifier package-write permission'
 
   # Pinned top-level triggers (#12499): an added event, a widened push
   # filter, or a reshaped dispatch/call contract must fail naming the cause.
@@ -306,6 +262,13 @@ run_mirror_mode_selftests() {
   awk '{ print } /^  contents: read$/ && !done { print "  packages: write"; done = 1 }' \
     "${workflow}" > "${scratch}/top-perms-pkg.yml"
   expect_violation "${scratch}/top-perms-pkg.yml" 'contents-read grant' 'package-write top-level permissions'
+  # A second top-level permissions key (a scalar) hides behind the pinned map:
+  # the key and value checks read only the map, so the count is pinned to one.
+  awk '{ print } /^  contents: read$/ && !done { print "permissions: write-all"; done = 1 }' \
+    "${workflow}" > "${scratch}/top-perms-dup.yml"
+  rg -Fqx 'permissions: write-all' "${scratch}/top-perms-dup.yml" ||
+    fail 'seeded duplicate top-level permissions injection did not fire'
+  expect_violation "${scratch}/top-perms-dup.yml" 'top-level permissions block is missing or duplicated' 'duplicate top-level permissions block'
   awk '{ print } /^env:$/{ print "  CRANE_BIN: /tmp/evil-crane" }' \
     "${workflow}" > "${scratch}/top-env.yml"
   expect_violation "${scratch}/top-env.yml" 'top-level env keys' 'added top-level env key'
@@ -408,5 +371,5 @@ run_mirror_mode_selftests() {
   # A missing safety step must print a reason, not exit silently under set -e.
   sed 's/- name: Test publisher safety contract$/- name: Renamed safety test/' \
     "${workflow}" > "${scratch}/renamed-safety.yml"
-  expect_violation "${scratch}/renamed-safety.yml" 'FAIL: ' 'renamed publisher safety test'
+  expect_violation "${scratch}/renamed-safety.yml" 'safety test step is missing' 'renamed publisher safety test'
 }

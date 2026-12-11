@@ -35,7 +35,10 @@ job_condition() {
     fail "$1 job cannot be read from the workflow"
 }
 
-# Textual on purpose: the mirror jobs are pinned verbatim below.
+# Textual on purpose: the mirror jobs are pinned verbatim below. The slice
+# keys on a `  name:` header line, so a decoy header inside a block scalar is
+# read as the job instead of the real one; that limit is accepted and tracked
+# in eshu-hq/eshu#12576.
 job_body() {
   local job="$1"
   awk -v wanted="  ${job}:" '
@@ -185,6 +188,14 @@ call_shape="$(yq ea -o=json -I=0 '(.on // .true) | .workflow_call' "${workflow}"
 # Pinned workflow-level settings (#12499). Top-level permissions, env, and
 # defaults merge into every job, including the mirror jobs pinned verbatim
 # below, so each is pinned to today's exact value.
+# A second `permissions` key (a scalar such as write-all) is invisible to the
+# map-only key check below and to the first-value read after it, so the count
+# is pinned to exactly one, like `on:` above.
+top_perm_count="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "permissions")] | length' "${workflow}")" ||
+  fail 'top-level permissions cannot be read from the workflow'
+if rg -qv '^1$' <<< "${top_perm_count}"; then
+  fail 'top-level permissions block is missing or duplicated'
+fi
 top_perm_keys="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "permissions") | (.value | select(tag == "!!map") | to_entries | .[].key)] | sort' "${workflow}")" ||
   fail 'top-level permissions cannot be read from the workflow'
 perm_keys_pin="$(jq -r --argjson expected '["contents"]' \
@@ -290,7 +301,10 @@ for job in publish-ci-service-mirrors verify-public-ci-service-mirrors; do
     <<< "${body}" || fail "${job} lacks the pinned ripgrep installer"
   installer_line="$(rg -n -m1 '^      - name: Install ripgrep$' <<< "${body}" || true)"
   test_line="$(rg -n -m1 '^      - name: Test publisher safety contract$' <<< "${body}" || true)"
-  [[ -n "${test_line}" && -n "${crane_line}" && -n "${installer_line}" &&
+  # The crane and ripgrep steps are proven present above; a renamed or removed
+  # safety test would otherwise surface as a misleading ordering failure.
+  [[ -n "${test_line}" ]] || fail "${job} safety test step is missing"
+  [[ -n "${crane_line}" && -n "${installer_line}" &&
     "${crane_line%%:*}" -lt "${test_line%%:*}" &&
     "${installer_line%%:*}" -lt "${test_line%%:*}" ]] ||
     fail "${job} installs a tool after its safety test"
@@ -343,6 +357,8 @@ fi
 # Pin each mirror job verbatim, comments and blank lines aside. A step, env key,
 # or permission ADDED to the job that holds packages: write and the GHCR login
 # passes every targeted check above, so the whole job text must match a fixture.
+# The text slice reads a decoy job header inside a block scalar instead of the
+# real job (accepted limit, eshu-hq/eshu#12576).
 for spec in 'publish-ci-service-mirrors:ci-image-mirror-publish-job.txt' \
   'verify-public-ci-service-mirrors:ci-image-mirror-verify-public-job.txt'; do
   job="${spec%%:*}"
@@ -353,9 +369,11 @@ for spec in 'publish-ci-service-mirrors:ci-image-mirror-publish-job.txt' \
     fail "${job} differs from its pinned step list in scripts/dev/fixtures/${spec#*:}; a changed or added step, env key, or permission needs a reviewed fixture update"
 done
 
-# Exact permissions per job, values included: a pull_request run of this
-# workflow must not gain a write scope on any job (#12499). `[]` means the job
-# declares none and inherits the pinned top-level contents-read grant.
+# Exact permissions per job, values included (#12499). The pin makes a new or
+# widened scope need a reviewed edit; it does not remove today's scopes. The
+# three build jobs already hold packages, id-token and attestations write on
+# pull_request runs (eshu-hq/eshu#12576). `[]` means the job declares none and
+# inherits the pinned top-level contents-read grant.
 release_build_perms='[{"attestations":"write","contents":"read","id-token":"write","packages":"write"}]'
 read_only_perms='[{"contents":"read"}]'
 for job in "${expected_jobs[@]}"; do
