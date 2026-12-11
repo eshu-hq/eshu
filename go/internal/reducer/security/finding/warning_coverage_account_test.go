@@ -50,10 +50,11 @@ func TestNonFindingWarningForAnotherAccountIsIgnored(t *testing.T) {
 
 // TestFullyWarnedScopeWritesCompleteEmptyFindingStore pins the unsliced scope
 // where every core finding service answered with a warning and none has a
-// finding: all three retract with no active UIDs, and the finding store write
-// is complete and empty, so Postgres agrees with the graph.
+// finding: all three retract as warning-covered with no active UIDs, and the
+// finding store write is complete and empty, so Postgres agrees with the graph.
+// It captures the default logger, so it cannot run parallel.
 func TestFullyWarnedScopeWritesCompleteEmptyFindingStore(t *testing.T) {
-	t.Parallel()
+	records := captureRetractionRecords(t)
 
 	run := reduceWarningGeneration(t, []facts.Envelope{
 		warningEnvelope("w-gd", "guardduty", "loader_failed", "access_denied"),
@@ -65,9 +66,13 @@ func TestFullyWarnedScopeWritesCompleteEmptyFindingStore(t *testing.T) {
 	if !slices.Equal(got, []string{"guardduty", "inspector2", "securityhub"}) {
 		t.Fatalf("retracted sources = %v, want all three core services", got)
 	}
+	logged := records()
 	for _, svc := range got {
 		if active[svc] != 0 {
 			t.Fatalf("%s kept %d active UIDs, want 0", svc, active[svc])
+		}
+		if reason := logged[svc]["coverage_reason"]; reason != "warning" {
+			t.Fatalf("%s coverage_reason = %v, want warning", svc, reason)
 		}
 	}
 	if len(run.findings.writes) != 1 {

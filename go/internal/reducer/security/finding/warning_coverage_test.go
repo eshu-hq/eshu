@@ -150,11 +150,13 @@ func requireNoRetraction(t *testing.T, run warningRun) {
 }
 
 // TestWarningNamesFindingServiceCountsAsRetractionCoverage covers the unsliced
-// scope: a warning naming a finding service means the collector tried it and
-// holds no records for it, so its stale findings retract. Carried rows stay in
-// the generation and therefore in the active set.
+// scope: a warning naming a finding service is coverage for it. A pass with
+// other finding evidence retracts every listed service anyway, as absent, so
+// each warned row checks coverage_reason to prove the warning is what covered
+// the service. Carried rows stay in the generation and therefore in the active
+// set. It captures the default logger, so it cannot run parallel.
 func TestWarningNamesFindingServiceCountsAsRetractionCoverage(t *testing.T) {
-	t.Parallel()
+	records := captureRetractionRecords(t)
 
 	prior := []string{"guardduty", "securityhub"}
 	tests := []struct {
@@ -163,6 +165,8 @@ func TestWarningNamesFindingServiceCountsAsRetractionCoverage(t *testing.T) {
 		existing   []string
 		want       []string
 		wantActive map[string]int
+		// wantReasons is the coverage_reason each retracted service must log.
+		wantReasons map[string]string
 		// noRetraction also requires that the finding store is never written.
 		noRetraction bool
 	}{
@@ -172,9 +176,10 @@ func TestWarningNamesFindingServiceCountsAsRetractionCoverage(t *testing.T) {
 				warningFindingEnvelope("sh-1", "securityhub"),
 				warningEnvelope("w-gd", "guardduty", "loader_failed", "access_denied"),
 			},
-			existing:   prior,
-			want:       []string{"guardduty", "securityhub"},
-			wantActive: map[string]int{"guardduty": 0, "securityhub": 1},
+			existing:    prior,
+			want:        []string{"guardduty", "securityhub"},
+			wantActive:  map[string]int{"guardduty": 0, "securityhub": 1},
+			wantReasons: map[string]string{"guardduty": "warning", "securityhub": "facts"},
 		},
 		{
 			name: "throttled warning with a carried finding keeps it active",
@@ -193,9 +198,10 @@ func TestWarningNamesFindingServiceCountsAsRetractionCoverage(t *testing.T) {
 				warningResourceEnvelope("bucket-1", "aws_s3_bucket"),
 				warningEnvelope("w-gd", "guardduty", "loader_failed", "throttled"),
 			},
-			existing:   prior,
-			want:       []string{"guardduty", "securityhub"},
-			wantActive: map[string]int{"guardduty": 0, "securityhub": 1},
+			existing:    prior,
+			want:        []string{"guardduty", "securityhub"},
+			wantActive:  map[string]int{"guardduty": 0, "securityhub": 1},
+			wantReasons: map[string]string{"guardduty": "warning", "securityhub": "facts"},
 		},
 		{
 			name: "not subscribed skip retracts securityhub",
@@ -203,9 +209,10 @@ func TestWarningNamesFindingServiceCountsAsRetractionCoverage(t *testing.T) {
 				warningFindingEnvelope("gd-1", "guardduty"),
 				warningEnvelope("w-sh", "securityhub", "service_skipped", "not_found"),
 			},
-			existing:   prior,
-			want:       []string{"guardduty", "securityhub"},
-			wantActive: map[string]int{"guardduty": 1, "securityhub": 0},
+			existing:    prior,
+			want:        []string{"guardduty", "securityhub"},
+			wantActive:  map[string]int{"guardduty": 1, "securityhub": 0},
+			wantReasons: map[string]string{"guardduty": "facts", "securityhub": "warning"},
 		},
 		{
 			name: "legacy inspector service kind counts as inspector2",
@@ -213,9 +220,10 @@ func TestWarningNamesFindingServiceCountsAsRetractionCoverage(t *testing.T) {
 				warningFindingEnvelope("gd-1", "guardduty"),
 				warningEnvelope("w-insp", " Inspector ", "loader_failed", "access_denied"),
 			},
-			existing:   []string{"guardduty", "inspector2"},
-			want:       []string{"guardduty", "inspector2"},
-			wantActive: map[string]int{"guardduty": 1, "inspector2": 0},
+			existing:    []string{"guardduty", "inspector2"},
+			want:        []string{"guardduty", "inspector2"},
+			wantActive:  map[string]int{"guardduty": 1, "inspector2": 0},
+			wantReasons: map[string]string{"guardduty": "facts", "inspector2": "warning"},
 		},
 		{
 			name: "warning for a non-finding service adds no retraction",
@@ -229,8 +237,8 @@ func TestWarningNamesFindingServiceCountsAsRetractionCoverage(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
 			run := reduceWarningGeneration(t, tt.envelopes, tt.existing)
+			logged := records()
 			if tt.noRetraction {
 				requireNoRetraction(t, run)
 				return
@@ -242,6 +250,11 @@ func TestWarningNamesFindingServiceCountsAsRetractionCoverage(t *testing.T) {
 			for service, want := range tt.wantActive {
 				if active[service] != want {
 					t.Fatalf("%s active UIDs = %d, want %d", service, active[service], want)
+				}
+			}
+			for service, want := range tt.wantReasons {
+				if reason := logged[service]["coverage_reason"]; reason != want {
+					t.Fatalf("%s coverage_reason = %v, want %q", service, reason, want)
 				}
 			}
 		})
@@ -421,12 +434,14 @@ func TestWarningOnSlicedScopeCountsOnlyForItsSlice(t *testing.T) {
 
 // TestWarningRetractionReplayAndFirstGeneration pins replay: the same intent
 // retracts the same set twice, a retry attempt still retracts, and a first
-// generation still skips retraction.
+// generation still skips retraction. The organizations account names no finding
+// service, so the warning is the only finding evidence and every retraction
+// here depends on it.
 func TestWarningRetractionReplayAndFirstGeneration(t *testing.T) {
 	t.Parallel()
 
 	envelopes := []facts.Envelope{
-		warningFindingEnvelope("sh-1", "securityhub"),
+		warningResourceEnvelope("org-1", "aws_organizations_account"),
 		warningEnvelope("w-gd", "guardduty", "loader_failed", "access_denied"),
 	}
 	existing := []string{"guardduty", "securityhub"}
@@ -453,7 +468,7 @@ func TestWarningRetractionReplayAndFirstGeneration(t *testing.T) {
 		want    []string
 	}{
 		{name: "first generation skips retraction", attempt: 1},
-		{name: "retry attempt retracts the warned service too", attempt: 2, want: []string{"guardduty", "securityhub"}},
+		{name: "retry attempt retracts the warned and absent services", attempt: 2, want: []string{"guardduty", "securityhub"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
