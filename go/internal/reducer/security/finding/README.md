@@ -20,8 +20,8 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
 - **Retraction Coverage**: On an unsliced scope each committed generation is a
   complete snapshot (the collector host carries transient failures forward), so
   a pass that retracts findings retracts every source service the graph lists
-  for the scope. A listed service the generation names nothing for is absent:
-  it retracts with no active findings, and the finding store write is complete.
+  for the scope, and the finding store write is complete. A listed service the
+  generation names nothing for is absent and retracts with no active findings.
   The pass retracts when the generation names a finding service (finding or
   posture facts, a control-plane resource, or a live `aws_warning` naming
   guardduty, securityhub, or inspector2; `inspector` counts as inspector2) or
@@ -69,6 +69,7 @@ structured completion logging. Each retracted source service logs one
 `coverage_reason` (`facts`, `control_plane`, `warning`, `slice`,
 `empty_generation`, `absent`), and `active_findings`; a `warning` record also
 names the `warning_kind` and `error_class`. `empty_generation` means the
-generation holds no evidence at all; `absent` means it holds evidence but none
-for that service. The span carries `warning_observed_services` when a warning
+generation holds no finding, posture, Trusted Advisor, or control-plane facts
+and no covering warning; `absent` means it holds some of those, but none for
+that service. The span carries `warning_observed_services` when a warning
 covered a service.

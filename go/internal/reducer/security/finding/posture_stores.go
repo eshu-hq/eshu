@@ -175,9 +175,9 @@ func computeBatchServiceCoverage(
 	hasTAChecks := len(decodedTAChecks) > 0
 	hasTAResources := len(decodedTAResources) > 0
 	hasAccountMeta := len(controlPlane.accountMetadata) > 0
-	// A covering warning is evidence, so a generation holding only warnings is
-	// not empty: its other listed services retract as absent, and
-	// empty_generation means a generation with no evidence at all.
+	// A covering warning is evidence: a generation whose only evidence is one is
+	// not empty, so its other listed services retract as absent. An empty
+	// generation is the one logged as empty_generation.
 	emptyGen := !hasFindings && !hasPostures && !hasTAChecks && !hasTAResources &&
 		!hasAccountMeta && !controlPlane.hasAnyControlPlane() && len(warningServices) == 0
 	return batchServiceCoverage{
