@@ -51,8 +51,8 @@ const (
 	SupplyChainImpactLogicVersion = 1
 	// WorkloadMaterializationLogicVersion versions the workload
 	// materialization input fingerprint: the work unit's own generation
-	// plus ResolvedInputFingerprintSQL over the resolved rows it reads.
-	WorkloadMaterializationLogicVersion = 1
+	// plus ResolvedInputFingerprintSQL (v2: #12571 workload noise filtering).
+	WorkloadMaterializationLogicVersion = 2
 	// ContainerImageIdentityLogicVersion versions the container-identity
 	// epoch gate: count, max observed_at, and the ordered-set SHA-256
 	// fingerprint of active (scope, generation) pairs.

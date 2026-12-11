@@ -120,6 +120,21 @@ func TestWorkloadMaterializationFingerprintChanged(t *testing.T) {
 	if !bumped.InputChanged() {
 		t.Fatal("InputChanged = false on logic-version move, want true")
 	}
+	// #12571 bumped both workload/DU logic versions to 2 so v1 recorded
+	// fingerprints reopen once under the updated noise-filtering rules.
+	if DeployableUnitCorrelationLogicVersion < 2 {
+		t.Fatalf("DeployableUnitCorrelationLogicVersion = %d, want >= 2 (#12571)", DeployableUnitCorrelationLogicVersion)
+	}
+	if WorkloadMaterializationLogicVersion < 2 {
+		t.Fatalf("WorkloadMaterializationLogicVersion = %d, want >= 2 (#12571)", WorkloadMaterializationLogicVersion)
+	}
+	reopenFromV1 := WorkloadMaterializationChangeSignal{
+		RecordedValue: "abc123", RecordedVersion: 1,
+		CurrentValue: "abc123", CurrentVersion: WorkloadMaterializationLogicVersion,
+	}
+	if !reopenFromV1.InputChanged() {
+		t.Fatal("InputChanged = false for v1 recorded row under bumped WorkloadMaterializationLogicVersion, want true")
+	}
 }
 
 // TestContainerImageIdentityEpochChanged pins the container-identity

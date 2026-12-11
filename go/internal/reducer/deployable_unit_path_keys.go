@@ -8,9 +8,10 @@ import (
 	"strings"
 )
 
-// dockerfileVariantWrapperDirs are generic wrapper or packaging directories
-// that hold a Dockerfile on behalf of the directory above them. They never
-// name a deployable unit themselves, so the key walks up past them (#12571).
+// dockerfileVariantWrapperDirs are conventional wrapper or asset directories
+// that typically hold a Dockerfile on behalf of the owning module or service
+// above them (for example modules/billing/files/Dockerfile). Walking up past
+// these segments avoids minting generic workload names like "files" (#12571).
 var dockerfileVariantWrapperDirs = map[string]struct{}{
 	"assets":     {},
 	"build":      {},
