@@ -322,8 +322,10 @@ func TestLowestFactIDPrefersLowestNonEmpty(t *testing.T) {
 		{"a", "a", "a"},
 	}
 	for _, tc := range cases {
-		if got := lowestFactID(tc.a, tc.b); got != tc.want {
-			t.Errorf("lowestFactID(%q, %q) = %q, want %q", tc.a, tc.b, got, tc.want)
+		got := tc.a
+		keepLexicographicallyLower(&got, tc.b)
+		if got != tc.want {
+			t.Errorf("keepLexicographicallyLower(%q, %q) = %q, want %q", tc.a, tc.b, got, tc.want)
 		}
 	}
 }

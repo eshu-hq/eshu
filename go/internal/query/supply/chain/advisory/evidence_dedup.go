@@ -3,7 +3,10 @@
 
 package advisory
 
-import "sort"
+import (
+	"slices"
+	"sort"
+)
 
 // collapseEvidenceRow merges semantically identical observations inside one
 // canonical advisory row. The vulnerability-intelligence collector scopes each
@@ -24,32 +27,32 @@ func collapseEvidenceRow(row *EvidenceRow) {
 	row.Sources = collapseObservations(row.Sources,
 		func(v SourceEvidence) string { v.SourceFactIDs = nil; return canonicalJSON(v) },
 		func(dst *SourceEvidence, src SourceEvidence) {
-			dst.SourceFactIDs = sortedStrings(append(dst.SourceFactIDs, src.SourceFactIDs...))
+			dst.SourceFactIDs = sortedStrings(append(slices.Clone(dst.SourceFactIDs), src.SourceFactIDs...))
 		})
 	row.AffectedPackages = collapseObservations(row.AffectedPackages,
 		func(v AffectedPackage) string { v.SourceFactID = ""; return canonicalJSON(v) },
 		func(dst *AffectedPackage, src AffectedPackage) {
-			dst.SourceFactID = lowestFactID(dst.SourceFactID, src.SourceFactID)
+			keepLexicographicallyLower(&dst.SourceFactID, src.SourceFactID)
 		})
 	row.AffectedProducts = collapseObservations(row.AffectedProducts,
 		func(v AffectedProduct) string { v.SourceFactID = ""; return canonicalJSON(v) },
 		func(dst *AffectedProduct, src AffectedProduct) {
-			dst.SourceFactID = lowestFactID(dst.SourceFactID, src.SourceFactID)
+			keepLexicographicallyLower(&dst.SourceFactID, src.SourceFactID)
 		})
 	row.EPSS = collapseObservations(row.EPSS,
 		func(v EPSSObservation) string { v.FactID = ""; return canonicalJSON(v) },
 		func(dst *EPSSObservation, src EPSSObservation) {
-			dst.FactID = lowestFactID(dst.FactID, src.FactID)
+			keepLexicographicallyLower(&dst.FactID, src.FactID)
 		})
 	row.KEV = collapseObservations(row.KEV,
 		func(v KEVObservation) string { v.FactID = ""; return canonicalJSON(v) },
 		func(dst *KEVObservation, src KEVObservation) {
-			dst.FactID = lowestFactID(dst.FactID, src.FactID)
+			keepLexicographicallyLower(&dst.FactID, src.FactID)
 		})
 	row.References = collapseObservations(row.References,
 		func(v ReferenceEvidence) string { v.FactID = ""; return canonicalJSON(v) },
 		func(dst *ReferenceEvidence, src ReferenceEvidence) {
-			dst.FactID = lowestFactID(dst.FactID, src.FactID)
+			keepLexicographicallyLower(&dst.FactID, src.FactID)
 		})
 }
 
@@ -84,17 +87,13 @@ func collapseObservations[T any](items []T, key func(T) string, merge func(*T, T
 	return out
 }
 
-// lowestFactID returns the lexicographically lowest non-empty fact id, so the
-// handle a merged observation exposes does not depend on scan order.
-func lowestFactID(a, b string) string {
-	switch {
-	case a == "":
-		return b
-	case b == "":
-		return a
-	case b < a:
-		return b
-	default:
-		return a
+// keepLexicographicallyLower replaces *dst with candidate when candidate is
+// non-empty and either *dst is empty or candidate sorts before *dst.
+func keepLexicographicallyLower(dst *string, candidate string) {
+	if candidate == "" {
+		return
+	}
+	if *dst == "" || candidate < *dst {
+		*dst = candidate
 	}
 }
