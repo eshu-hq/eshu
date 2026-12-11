@@ -98,6 +98,7 @@ var registrationSteps = []func(){
 	registerKubernetesLiveResources,
 	registerObservabilityPagerDutyFleet,
 	registerAWSCarryForward,
+	registerQueryReadCache,
 }
 
 func init() {

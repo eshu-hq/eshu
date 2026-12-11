@@ -9,9 +9,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query"
+	"github.com/eshu-hq/eshu/go/internal/query/readcache"
 )
 
 // TestCoreReadinessProbeConcurrent hammers the backend-gated /readyz probe
@@ -130,3 +132,46 @@ func TestCoreReadinessCombinerNeedsPostgres(t *testing.T) {
 }
 
 var errCoreProbeDown = errors.New("backend down")
+
+func TestServeReadCacheWiring(t *testing.T) {
+	t.Parallel()
+
+	// Invalid read-cache env fails NewCoreServeMux startup closed.
+	if _, err := query.NewCoreServeMux(query.CoreServeDeps{
+		Getenv: func(k string) string {
+			if k == readcache.EnvTTL {
+				return "999s"
+			}
+			return ""
+		},
+	}); err == nil {
+		t.Fatal("NewCoreServeMux with invalid ESHU_QUERY_READ_CACHE_TTL error = nil, want non-nil")
+	}
+
+	// WrapCoreAuth installs readcache.Middleware inside auth for *http.ServeMux.
+	var calls atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v0/security/findings", func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"findings":[]}`))
+	})
+
+	wrapped := query.WrapCoreAuth(mux, query.CoreServeDeps{
+		APIKey:                    "test-shared-key",
+		AuthEnforcementConfigured: true,
+	})
+
+	for range 2 {
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings", nil)
+		req.Header.Set("Authorization", "Bearer test-shared-key")
+		rec := httptest.NewRecorder()
+		wrapped.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("handler calls = %d, want 1 (cached inside WrapCoreAuth)", calls.Load())
+	}
+}

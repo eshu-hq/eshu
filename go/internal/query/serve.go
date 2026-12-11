@@ -8,11 +8,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/component"
+	"github.com/eshu-hq/eshu/go/internal/query/readcache"
 	"github.com/eshu-hq/eshu/go/internal/status"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -239,9 +241,17 @@ func MountCoreMux(mux *http.ServeMux, router *APIRouter, db *sql.DB, verifyGraph
 
 // WrapCoreAuth wraps the mounted mux in the production middleware chain:
 // shared-key, scoped-token, and browser-session resolution with the
-// deployment enforcement predicate, governance audit, and the governance
-// route policy.
+// deployment enforcement predicate, governance audit, the governance route
+// policy, and (when next is a *http.ServeMux) scope-safe singleflight and
+// short-TTL read caching inside auth so auth.AuthContext is already populated.
 func WrapCoreAuth(next http.Handler, deps CoreServeDeps) http.Handler {
+	if mux, ok := next.(*http.ServeMux); ok {
+		if cfg, err := readcache.ConfigFromEnv(getenvOrFunc(deps.Getenv)); err == nil && cfg.Enabled {
+			next = readcache.Middleware(mux, next, readcache.New(cfg, deps.Instruments))
+		} else if err != nil {
+			coreLogger(deps.Logger).Error("invalid query read cache config; bypassing cache", slog.String("error", err.Error()))
+		}
+	}
 	return AuthMiddlewareWithBrowserSessionsScopedTokensGovernanceAuditRoutePolicyAndEnforcement(
 		deps.APIKey,
 		deps.ScopedTokenResolver,
@@ -258,6 +268,9 @@ func WrapCoreAuth(next http.Handler, deps CoreServeDeps) http.Handler {
 // The returned handler answers the whole frozen served-method set from
 // stores directly; it never dials another API backend (no-loop invariant).
 func NewCoreServeMux(deps CoreServeDeps) (http.Handler, error) {
+	if _, err := readcache.ConfigFromEnv(getenvOrFunc(deps.Getenv)); err != nil {
+		return nil, fmt.Errorf("configure query read cache: %w", err)
+	}
 	router, err := BuildCoreRouter(deps)
 	if err != nil {
 		return nil, err

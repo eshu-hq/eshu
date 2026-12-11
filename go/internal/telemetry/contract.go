@@ -880,6 +880,12 @@ const (
 	// traversal statement or the response.
 	SpanQueryResourceToCodeTraversal = "query.resource_to_code.traversal"
 
+	// SpanQueryReadCache wraps one query read-cache middleware lookup and
+	// optional singleflight backend fetch (#12490). Attributes carry only
+	// bounded route family and outcome tokens, never credentials, tenants,
+	// or cache keys.
+	SpanQueryReadCache = "query.read_cache"
+
 	// Dependency service spans — track external call performance.
 	SpanPostgresExec  = "postgres.exec"
 	SpanPostgresQuery = "postgres.query"

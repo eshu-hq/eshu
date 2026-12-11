@@ -99,7 +99,15 @@ func apiRequestMetrics() *apiRequestInstruments {
 // It wraps the application mux only; the admin surface (probes, /metrics) is
 // served by a separate mux and is intentionally not counted.
 func RequestMiddleware(mux *http.ServeMux) http.Handler {
-	if mux == nil {
+	return RequestMiddlewareWithHandler(mux, mux)
+}
+
+// RequestMiddlewareWithHandler wraps next while resolving bounded route labels
+// against mux via mux.Handler(r). It lets callers place inner middleware (such
+// as readcache.Middleware and pgaccess.WithCheckpoint) inside the request
+// metrics and Server-Timing boundary without losing mux pattern resolution.
+func RequestMiddlewareWithHandler(mux *http.ServeMux, next http.Handler) http.Handler {
+	if mux == nil || next == nil {
 		return http.NotFoundHandler()
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -124,7 +132,7 @@ func RequestMiddleware(mux *http.ServeMux) http.Handler {
 		stageCtx, stages := querycontract.WithRequestStages(r.Context())
 		routeReq := r.WithContext(stageCtx)
 		start := time.Now()
-		mux.ServeHTTP(recorder, routeReq)
+		next.ServeHTTP(recorder, routeReq)
 		elapsed := time.Since(start)
 		w.Header().Set("Server-Timing", formatServerTiming(elapsed, stages.PG(), stages.Graph()))
 		recordAPIRequest(routeReq, route, recorder.status, elapsed)

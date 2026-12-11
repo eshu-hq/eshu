@@ -2475,6 +2475,21 @@ type Instruments struct {
 	// evaluations (#12303) by outcome (protected, bypass_risk, unknown) and
 	// closed reason.
 	CloudflareOriginBypassFindings metric.Int64Counter
+	// QueryReadCacheRequests counts query read-cache middleware request outcomes
+	// by closed route family and outcome (#12490). Registered by
+	// registerQueryReadCacheInstruments.
+	QueryReadCacheRequests metric.Int64Counter
+	// QueryReadCacheEvictions counts query read-cache entry evictions by closed
+	// route family and reason (#12490). Registered by
+	// registerQueryReadCacheInstruments.
+	QueryReadCacheEvictions metric.Int64Counter
+	// QueryReadCacheEntries records the current live entry count in the query
+	// read cache (#12490). Registered by registerQueryReadCacheInstruments.
+	QueryReadCacheEntries metric.Int64Gauge
+	// QueryReadCacheBytes records the current cached payload byte footprint in
+	// the query read cache (#12490). Registered by
+	// registerQueryReadCacheInstruments.
+	QueryReadCacheBytes metric.Int64Gauge
 	// S3LogsToEdges counts S3 LOGS_TO server-access-log edge projection outcomes
 	// (issue #1144 PR2). Label: resolution_mode (name — the only resolution path,
 	// bucket-name equality against the in-memory join index). It counts only
@@ -8268,6 +8283,9 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, err
 	}
 	if err := registerRuntimeInvariantInstruments(meter, inst); err != nil {
+		return nil, err
+	}
+	if err := registerQueryReadCacheInstruments(meter, inst); err != nil {
 		return nil, err
 	}
 
