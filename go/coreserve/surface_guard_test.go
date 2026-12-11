@@ -411,7 +411,7 @@ func standaloneParentPseudoVersion(raw string) (string, error) {
 
 // pinnedCoreserveRelease names the release version documented alongside the
 // pinned parent pseudo-version in doc.go's Module discipline paragraph.
-const pinnedCoreserveRelease = "v0.9.19"
+const pinnedCoreserveRelease = "v0.9.20"
 
 // TestDocGoMatchesGoModParentPin ensures doc.go documents the exact parent
 // pseudo-version, main commit, and pinnedCoreserveRelease label.
