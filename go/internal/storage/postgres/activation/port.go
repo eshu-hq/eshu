@@ -46,7 +46,9 @@ func (r RunnerStore) FinalizeActivation(ctx context.Context, work obligation.Obl
 	if err != nil {
 		return obligation.FinalizeResult{}, finalizeError(err)
 	}
-	return obligation.FinalizeResult{Outcome: string(result.Outcome), Woken: result.Woken}, nil
+	return obligation.FinalizeResult{
+		Outcome: string(result.Outcome), Woken: result.Woken, RetryAfter: result.RetryAfter,
+	}, nil
 }
 
 // RetireActivationInapplicable retires one claimed obligation as

@@ -73,11 +73,17 @@ type Obligation struct {
 	CreatedAt    time.Time
 }
 
-// FinalizeResult reports one Finalize: a closed outcome and the
-// number of deployment_mapping rows whose wake committed.
+// FinalizeResult reports one Finalize: a closed outcome, the
+// number of deployment_mapping rows whose wake committed, and, for a
+// work_pending requeue, the most time before the obligation is claimable
+// again.
 type FinalizeResult struct {
 	Outcome string
 	Woken   int
+	// RetryAfter is set only when Finalize shortened the lease (work_pending,
+	// #12581); the runner reports it as retry_after_seconds. Zero means the
+	// outcome kept or ended the claim lease.
+	RetryAfter time.Duration
 }
 
 // CatchUpPage reports one bounded catch-up page.
@@ -118,8 +124,9 @@ type Config struct {
 	// Owner is this process's lease owner; it must be unique per process.
 	Owner string
 	// Lease is how long one claim holds an obligation. An obligation left
-	// open (phase not ready, work pending, failed callback) is retried after
-	// its lease expires.
+	// open (phase not ready, failed or held callback) is retried after its
+	// lease expires; a work_pending Finalize shortens the lease to the
+	// store's retry delay instead (#12581).
 	Lease time.Duration
 	// PollInterval is the wait after a cycle that claimed nothing.
 	PollInterval time.Duration
@@ -323,6 +330,9 @@ func (r *Runner) recordOutcome(ctx context.Context, work Obligation, result Fina
 		slog.Int("woken", result.Woken),
 		slog.Int64("claim_token", work.LeaseToken),
 		telemetry.PhaseAttr(telemetry.PhaseReduction))
+	if result.RetryAfter > 0 {
+		attrs = append(attrs, slog.Float64("retry_after_seconds", result.RetryAfter.Seconds()))
+	}
 	r.Logger.LogAttrs(ctx, slog.LevelInfo, "activation obligation finalized", attrs...)
 }
 

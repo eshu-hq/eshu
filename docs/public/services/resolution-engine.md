@@ -230,6 +230,9 @@ default (`ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED=true`,
 when `ESHU_REDUCER_MAINTENANCE_ENABLED=true`, #11942 Stage 2B); one obligation
 claim holds its row for `ESHU_ACTIVATION_OBLIGATION_LEASE` (default `30m` interim
 until a corpus-scale targeted p99 measurement proves the pass far below the deadline).
+A `work_pending` finalize (handler still claimed) shortens it to a fixed 5s
+requeue, independent of the lease and `ESHU_ACTIVATION_OBLIGATION_POLL_INTERVAL`
+settings; a shorter claim lease is kept (#12581).
 `postgres.ActivationMaintainer` runs the partition-scoped maintenance pass under
 the current catalog without blocking on corpus-wide churn; `bootstrap-index`
 keeps whole-corpus maintenance while `backstop.Runner` converges stale memos and

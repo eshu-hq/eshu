@@ -26,13 +26,16 @@
 // absent otherwise, wakes up to WakeBatchLimit waiting deployment_mapping rows
 // of that exact generation, keeps the obligation open while a handler for the
 // generation is still claimed or running or more waiting rows remain, and
-// completes it under the lease fence otherwise. Finalize never publishes a
-// phase and never runs maintenance; the caller runs maintenance between
-// Claim and Finalize through its own port. Store.RetireInapplicable retires a
-// claimed obligation as inapplicable under the same locks and fence (and wakes
-// parked deployment_mapping rows) when the maintainer reports that no
-// repository maps to the owed partition. IsInapplicable
-// performs a PK lookup so cross-repo resolution can bypass the
+// completes it under the lease fence otherwise. A work_pending outcome
+// shortens the lease to WorkPendingRetryDelay in the wake's transaction, so
+// the consumer reclaims and re-finalizes the row at poll cadence instead of
+// after the full claim lease (#12581); phase_not_ready keeps its lease.
+// Finalize never publishes a phase and never runs maintenance; the caller
+// runs maintenance between Claim and Finalize through its own port.
+// Store.RetireInapplicable retires a claimed obligation as inapplicable under
+// the same locks and fence (and wakes parked deployment_mapping rows) when the
+// maintainer reports that no repository maps to the owed partition.
+// IsInapplicable performs a PK lookup so cross-repo resolution can bypass the
 // backward_evidence_committed gate once an obligation has terminally retired
 // as inapplicable.
 //

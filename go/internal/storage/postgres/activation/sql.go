@@ -178,6 +178,23 @@ SELECT EXISTS (
 )
 `
 
+// requeueWorkPendingQuery shortens a work_pending obligation's lease to
+// WorkPendingRetryDelay from the database clock, in the same transaction
+// as the wake it just committed (#12581). The row stays leased to the
+// caller -- so a same-lease Finalize still works and the lease check
+// constraint holds -- but expires at poll cadence instead of after the
+// full claim lease, and Claim then treats it as an ordinary expired
+// leased retry. LEAST keeps the write a pure shortening: a claim made
+// with a lease shorter than the delay keeps its own expiry. It is
+// token- and lease-fenced like completion.
+const requeueWorkPendingQuery = `
+UPDATE activation_obligations
+SET lease_until = LEAST(lease_until,
+    clock_timestamp() + ($5::double precision * interval '1 millisecond'))
+WHERE scope_id = $1 AND generation_id = $2 AND state = 'leased'
+  AND claim_token = $3 AND lease_owner = $4 AND lease_until > clock_timestamp()
+`
+
 // stillOwnedQuery rechecks the lease on the database clock before a partial
 // wake commits, so a wake never commits under an expired lease.
 const stillOwnedQuery = `

@@ -250,6 +250,32 @@ ifa_deployable_unit_live_drain() {
 	kill "${projector_pid}" "${reducer_pid}" >/dev/null 2>&1 || true
 }
 
+# ifa_deployable_unit_live_dump_activation_obligations prints every
+# activation_obligations row (this cell runs on a fresh stack, so the rows
+# are this family's) for a failed incremental-default wait (#12581): a bare
+# completed=0 count cannot distinguish never created, never claimed,
+# claimed but work_pending, or a lease that outlives the budget. state,
+# claim_token and lease_until (the next claimable time, on the database
+# clock in the db_now column) can. Diagnostic only: it always succeeds so
+# it never masks the failure that called it.
+#
+# Args: compose_project use_compose postgres_dsn compose_file
+ifa_deployable_unit_live_dump_activation_obligations() {
+	local compose_project="$1" use_compose="$2" postgres_dsn="$3" compose_file="$4"
+	local rows=""
+	if ! rows="$(ifa_det_pg "${compose_project}" "${use_compose}" "${postgres_dsn}" \
+		"SELECT scope_id, generation_id, state, claim_token, lease_owner, lease_until, created_at, finished_at, clock_timestamp() AS db_now FROM activation_obligations ORDER BY scope_id, generation_id;" "${compose_file}")"; then
+		echo "deployable_unit_edges (incremental-default): activation_obligations dump query failed" >&2
+		return 0
+	fi
+	if [[ -z "${rows//[[:space:]]/}" ]]; then
+		echo "deployable_unit_edges (incremental-default): activation_obligations dump: no rows" >&2
+		return 0
+	fi
+	echo "deployable_unit_edges (incremental-default): activation_obligations rows (scope_id|generation_id|state|claim_token|lease_owner|lease_until|created_at|finished_at|db_now):" >&2
+	printf '%s\n' "${rows}" >&2
+}
+
 # ifa_deployable_unit_live_run_incremental_default_cell proves the production
 # Stage 2B readiness-gate interaction for deployable_unit_edges end-to-end
 # under unmodified production defaults (no ifa_det_start_pre_maintenance_reducer
@@ -301,7 +327,15 @@ ifa_deployable_unit_live_run_incremental_default_cell() {
 	fi
 	# Wait for the reducer's obligation poll tick to advance activation_obligations
 	# from work_pending -> completed and commit cross_repo_evidence readiness
-	# before sending SIGTERM to projector/reducer.
+	# before sending SIGTERM to projector/reducer. At default config the
+	# worst case after the #12581 fix is about one first-tick wait (up to
+	# DefaultActivationPollInterval, 10s) plus one work_pending requeue (the
+	# next poll tick, ~10s, after the WorkPendingRetryDelay 5s shortened
+	# lease lapses) plus handler time: ~20s of this 30s budget. Before the
+	# fix a work_pending Finalize kept the 30m claim lease and the wait
+	# could not succeed. A timed-out wait therefore points at a stuck
+	# obligation, not just a slow tick. Do not raise this budget without
+	# first reading the activation_obligations dump below.
 	local poll_timeout_secs="${ifa_deployable_unit_live_incremental_poll_timeout_secs:-30}"
 	local poll_interval_secs="${ifa_deployable_unit_live_incremental_poll_interval_secs:-1}"
 	local poll_deadline=$(( $(date +%s) + poll_timeout_secs ))
@@ -329,6 +363,7 @@ ifa_deployable_unit_live_run_incremental_default_cell() {
 		fi
 		if [[ "$(date +%s)" -ge "${poll_deadline}" ]]; then
 			echo "deployable_unit_edges (incremental-default): timed out after ${poll_timeout_secs}s waiting for activation_obligations/backward_evidence_committed (completed=${poll_completed}, backward_evidence_committed=${poll_phases})" >&2
+			ifa_deployable_unit_live_dump_activation_obligations "${compose_project}" "${use_compose}" "${postgres_dsn}" "${compose_file}"
 			break
 		fi
 		sleep "${poll_interval_secs}"
@@ -352,6 +387,7 @@ ifa_deployable_unit_live_run_incremental_default_cell() {
 	local backward_evidence_committed="${phases_raw//[[:space:]]/}"
 	[[ "${completed_obligations}" =~ ^[0-9]+$ && "${completed_obligations}" -ge 1 ]] || {
 		echo "deployable_unit_edges (incremental-default): expected completed activation_obligations >= 1 under production defaults, got ${completed_obligations}" >&2
+		ifa_deployable_unit_live_dump_activation_obligations "${compose_project}" "${use_compose}" "${postgres_dsn}" "${compose_file}"
 		return 1
 	}
 	[[ "${backward_evidence_committed}" =~ ^[0-9]+$ && "${backward_evidence_committed}" -ge 1 ]] || {

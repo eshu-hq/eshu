@@ -24,10 +24,11 @@ func (r *Runner) settle(ctx context.Context, cfg Config, work Obligation) {
 
 // settleVerdict is how one settle ended, for its span.
 type settleVerdict struct {
-	outcome string
-	hold    string
-	failure string
-	err     error
+	outcome    string
+	hold       string
+	failure    string
+	err        error
+	retryAfter time.Duration
 }
 
 func (r *Runner) settleObligation(ctx context.Context, cfg Config, work Obligation) settleVerdict {
@@ -94,7 +95,7 @@ func (r *Runner) settleObligation(ctx context.Context, cfg Config, work Obligati
 		return settleVerdict{outcome: activationOutcomeError, failure: "finalize", err: err}
 	}
 	r.recordOutcome(ctx, work, result)
-	return settleVerdict{outcome: result.Outcome}
+	return settleVerdict{outcome: result.Outcome, retryAfter: result.RetryAfter}
 }
 
 // startSettleSpan starts the settle span. Without a tracer it installs a
@@ -121,6 +122,9 @@ func endSettleSpan(span trace.Span, verdict settleVerdict) {
 	}
 	if verdict.failure != "" {
 		span.SetAttributes(attribute.String("failure_reason", verdict.failure))
+	}
+	if verdict.retryAfter > 0 {
+		span.SetAttributes(attribute.Float64("retry_after_seconds", verdict.retryAfter.Seconds()))
 	}
 	if verdict.err != nil {
 		span.RecordError(verdict.err)
