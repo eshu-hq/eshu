@@ -53,6 +53,9 @@
 // The repo-dependency runner claims and releases its partition lease on
 // contexts that ignore its cancellation, each bounded at 10s, so a stalled
 // database can delay shutdown by up to 20s (10s claim + 10s release; #12508).
+// The release COMMIT itself has no client deadline: a commit stuck on a dead
+// connection waits for TCP to fail, while the server's 10s idle bound still
+// frees the domain lock.
 // Workload projection inputs and deployable-unit correlation gate their
 // foreign resolved-relationship read on the corpus fence through
 // readCorpusFencedResolvedRelationships. A store implementing

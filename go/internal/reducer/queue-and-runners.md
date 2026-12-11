@@ -332,7 +332,9 @@ The lease claim and the lease release each run on a context that ignores the
 runner's cancellation, bounded at `10s` apiece (#12508), so shutdown never
 abandons a claim mid-statement. The cost is that a stalled database can delay
 shutdown by up to the claim bound plus the release bound: `10s + 10s = 20s`
-for the cycle in flight. A claim error always triggers a release, because the
+for the cycle in flight. The release `COMMIT` has no client deadline of its
+own, so a commit stuck on a dead connection waits for TCP to fail; the
+server-side `10s` idle-in-transaction bound still frees the domain lock. A claim error always triggers a release, because the
 claim may have committed before the error. If that release also fails, its
 WARN `repo dependency partition lease release failed; the lease expires on its
 TTL` carries `release_trigger=claim_error` and the claim error as

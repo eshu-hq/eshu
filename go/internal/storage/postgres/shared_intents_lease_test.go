@@ -99,8 +99,12 @@ func TestReleasePartitionLeaseBoundsIdleTransactionBeforeDomainLock(t *testing.T
 	if got[0] != pinLeaseReadCommittedSQL {
 		t.Fatalf("statement 1 = %q, want the isolation pin first", got[0])
 	}
-	if !strings.Contains(got[1], "idle_in_transaction_session_timeout") || !strings.Contains(got[1], "true)") {
-		t.Fatalf("statement 2 = %q, want a transaction-local idle_in_transaction_session_timeout before the domain lock", got[1])
+	// Pinned as a literal, not the constant: the 10s value is the bound on how
+	// long a stalled release can hold the domain lock, so changing it (or
+	// disabling it with '0') must fail here.
+	const wantIdleBound = `SELECT set_config('idle_in_transaction_session_timeout', '10s', true)`
+	if got[1] != wantIdleBound {
+		t.Fatalf("statement 2 = %q, want the transaction-local 10s idle bound %q before the domain lock", got[1], wantIdleBound)
 	}
 	if got[2] != lockPartitionLeaseDomainSQL {
 		t.Fatalf("statement 3 = %q, want the domain lock after the idle bound", got[2])
