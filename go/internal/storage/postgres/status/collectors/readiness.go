@@ -6,18 +6,36 @@ package collectors
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
+// DefaultDegradedWindow matches /status/collectors's
+// defaultCoordinatorRecentFailureWindow (30 minutes) so aged historical
+// failed_terminal rows do not permanently classify a recovered collector
+// instance as degraded.
+const DefaultDegradedWindow = 30 * time.Minute
+
 // CollectorReadinessSummarySQL is the bounded read-only SQL statement executed
 // by SummaryStore. Exported as a constant so live PostgreSQL EXPLAIN proofs
-// measure the exact shipped statement text.
+// measure the exact shipped statement text. $1 binds the rolling window cutoff
+// timestamp (asOf - DefaultDegradedWindow).
 const CollectorReadinessSummarySQL = `
 WITH terminal_failed AS (
-    SELECT DISTINCT collector_kind, collector_instance_id
-    FROM workflow_work_items
-    WHERE status = 'failed_terminal'
+    SELECT DISTINCT t.collector_kind, t.collector_instance_id
+    FROM workflow_work_items AS t
+    WHERE t.status = 'failed_terminal'
+      AND t.updated_at >= $1::timestamptz
+      AND NOT EXISTS (
+          SELECT 1
+          FROM workflow_work_items AS s
+          WHERE s.collector_kind = t.collector_kind
+            AND s.collector_instance_id = t.collector_instance_id
+            AND s.scope_id = t.scope_id
+            AND s.status = 'completed'
+            AND s.updated_at > t.updated_at
+      )
 )
 SELECT
     COUNT(*) AS total,
@@ -44,6 +62,8 @@ type Summary struct {
 // PostgreSQL db.Queryer.
 type SummaryStore struct {
 	reader db.Queryer
+	now    func() time.Time
+	window time.Duration
 }
 
 // NewSummaryStore builds a bounded collector readiness summary reader over
@@ -52,16 +72,30 @@ func NewSummaryStore(reader db.Queryer) *SummaryStore {
 	if reader == nil {
 		return nil
 	}
-	return &SummaryStore{reader: reader}
+	return &SummaryStore{
+		reader: reader,
+		now:    time.Now,
+		window: DefaultDegradedWindow,
+	}
 }
 
 // SummarizeReadiness returns aggregate live, zero_observations, degraded, and
-// disabled collector counts.
+// disabled collector counts using the rolling failure window aligned with
+// /status/collectors.
 func (s *SummaryStore) SummarizeReadiness(ctx context.Context) (Summary, error) {
 	if s == nil || s.reader == nil {
 		return Summary{}, fmt.Errorf("collector readiness summary reader is required")
 	}
-	rows, err := s.reader.QueryContext(ctx, CollectorReadinessSummarySQL)
+	nowFn := s.now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+	window := s.window
+	if window <= 0 {
+		window = DefaultDegradedWindow
+	}
+	cutoff := nowFn().UTC().Add(-window)
+	rows, err := s.reader.QueryContext(ctx, CollectorReadinessSummarySQL, cutoff)
 	if err != nil {
 		return Summary{}, fmt.Errorf("summarize collector readiness: %w", err)
 	}

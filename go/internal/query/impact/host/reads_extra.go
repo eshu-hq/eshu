@@ -244,7 +244,10 @@ OPTIONAL MATCH (r:Repository {id: tr.repo_id})` + whereClause + `
 RETURN tsr.uid AS tsr_uid,
        coalesce(tr.repo_id, '') AS repo_id,
        coalesce(r.name, '') AS repo_name,
-       coalesce(f.path, f.relative_path, '') AS file_path
+       coalesce(f.path, f.relative_path, '') AS file_path,
+       coalesce(tr.name, '') AS tf_address,
+       coalesce(tr.resource_type, '') AS tf_resource_type,
+       tr.line_number AS line_number
 ORDER BY repo_id ASC, tsr_uid ASC
 LIMIT $limit`
 }
@@ -266,12 +269,13 @@ LIMIT $limit`
 func readCodeAndIaCSection(
 	ctx context.Context,
 	deps Dependencies,
-	hostUID string,
+	cand *hostCandidate,
 	limit int,
 	access querycontract.RepositoryAccessFilter,
 	checker ownership.Checker,
 	grantIDs []string,
 ) (CodeAndIaCOwnershipSection, []string, bool, error) {
+	hostUID := cand.Identity.UID
 	sec := newEmptyCodeAndIaCSection()
 	scoped := access.Scoped()
 	wiFetchLimit := sectionFetchLimit(scoped, limit)
@@ -319,7 +323,8 @@ func readCodeAndIaCSection(
 	}
 
 	sec, repoIDs := buildCodeAndIaCSection(wiRows, tfRows, tagRows, codeRows, access, verdict, grantIDs)
-	truncated := verdict.Capped() || (scoped && (len(wiRows) >= wiFetchLimit || len(tfRows) >= stateFetchLimit || len(tagRows) >= stateFetchLimit)) || len(codeRows) >= codeFetchLimit
+	tEnrich := enrichCodeAndIaCSection(ctx, deps, cand, &sec, repoIDs, codeRows, limit, access)
+	truncated := tEnrich || verdict.Capped() || (scoped && (len(wiRows) >= wiFetchLimit || len(tfRows) >= stateFetchLimit || len(tagRows) >= stateFetchLimit)) || len(codeRows) >= codeFetchLimit
 	var tWorkloads, tTF, tRepos, tTags bool
 	sec.Authoritative.Workloads, tWorkloads = trimToLimit(sec.Authoritative.Workloads, limit)
 	sec.Authoritative.TerraformState, tTF = trimToLimit(sec.Authoritative.TerraformState, limit)
@@ -387,6 +392,7 @@ func readForensicLogSection(
 			ResolutionMode:    strVal(row["resolution_mode"]),
 		})
 	}
+	sec.Sinks = deduplicateLogSinks(sec.Sinks)
 	if len(sec.Sinks) > 0 {
 		sec.Status = statusObserved
 	}

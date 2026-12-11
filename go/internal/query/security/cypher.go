@@ -84,6 +84,14 @@ func parseQueryParams(r *http.Request) (parsedQuery, error) {
 		out.Offset = val
 	}
 
+	if q.Has("group_by_host") {
+		raw := strings.ToLower(strings.TrimSpace(q.Get("group_by_host")))
+		if raw != "true" && raw != "false" {
+			return parsedQuery{}, fmt.Errorf("group_by_host must be true or false")
+		}
+		out.Filters.GroupByHost = raw == "true"
+	}
+
 	return out, nil
 }
 

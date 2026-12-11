@@ -29,6 +29,18 @@ const CapabilitySecurityPostureSummary = "security.posture.summary"
 // actions read capability served by Handler.
 const CapabilitySecurityRemediationTopActions = "security.remediation.top_actions"
 
+// CapabilitySecurityRemediationResources identifies the per-resource finding
+// remediation rollup capability served by Handler.
+const CapabilitySecurityRemediationResources = "security.remediation.resources"
+
+// CapabilitySecurityGroups identifies the security-group ingress/egress posture
+// read capability served by Handler.
+const CapabilitySecurityGroups = "security.network.security_groups"
+
+// CapabilitySecurityEdgeCloudflare identifies the Cloudflare edge & origin-bypass
+// posture read capability served by Handler.
+const CapabilitySecurityEdgeCloudflare = "security.edge.cloudflare"
+
 var truthDerived = querycontract.TruthLevelDerived
 
 func init() {
@@ -85,6 +97,36 @@ func init() {
 		},
 		querycontract.CapabilityRegistration{
 			Capability: CapabilitySecurityRemediationTopActions,
+			Support: querycontract.CapabilitySupport{
+				LocalLightweightMax:   nil,
+				LocalAuthoritativeMax: &truthDerived,
+				LocalFullStackMax:     &truthDerived,
+				ProductionMax:         &truthDerived,
+				RequiredProfile:       querycontract.ProfileLocalAuthoritative,
+			},
+		},
+		querycontract.CapabilityRegistration{
+			Capability: CapabilitySecurityRemediationResources,
+			Support: querycontract.CapabilitySupport{
+				LocalLightweightMax:   nil,
+				LocalAuthoritativeMax: &truthDerived,
+				LocalFullStackMax:     &truthDerived,
+				ProductionMax:         &truthDerived,
+				RequiredProfile:       querycontract.ProfileLocalAuthoritative,
+			},
+		},
+		querycontract.CapabilityRegistration{
+			Capability: CapabilitySecurityGroups,
+			Support: querycontract.CapabilitySupport{
+				LocalLightweightMax:   nil,
+				LocalAuthoritativeMax: &truthDerived,
+				LocalFullStackMax:     &truthDerived,
+				ProductionMax:         &truthDerived,
+				RequiredProfile:       querycontract.ProfileLocalAuthoritative,
+			},
+		},
+		querycontract.CapabilityRegistration{
+			Capability: CapabilitySecurityEdgeCloudflare,
 			Support: querycontract.CapabilitySupport{
 				LocalLightweightMax:   nil,
 				LocalAuthoritativeMax: &truthDerived,

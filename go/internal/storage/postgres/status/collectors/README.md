@@ -23,7 +23,11 @@ per-instance identifiers or scanning `fact_records`.
 - `disabled`: `NOT ci.enabled OR ci.deactivated_at IS NOT NULL` (takes
   precedence over terminal failures).
 - `degraded`: enabled, active instances that appear in the distinct
-  `status = 'failed_terminal'` set from `workflow_work_items`.
+  unresolved `status = 'failed_terminal'` set from `workflow_work_items`
+  within the rolling 30-minute window (`updated_at >= $1::timestamptz`,
+  matching `/status/collectors`'s `defaultCoordinatorRecentFailureWindow`) with
+  no newer `status = 'completed'` work item on the same `(collector_kind,
+  collector_instance_id, scope_id)`.
 - `live`: enabled, active, non-degraded instances with
   `ci.last_observed_at > '1970-01-01T00:00:00Z'::timestamptz`.
 - `zero_observations`: enabled, active, non-degraded instances with

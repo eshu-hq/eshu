@@ -26,10 +26,12 @@ Graph-only triage implementation backing `POST /api/v0/impact/host-blast-radius`
   `ECS Task -[:RUNS_ON]-> EC2 Instance` + `ECS Task -[:RUNS_IMAGE]-> ContainerImage`
   with `:AFFECTS` image CVEs, and `f.host_uid`-anchored `:ToxicCombinationFinding`),
   `iam_blast_radius`, `vpc_lateral_reachability` (`rule.ip_protocol`),
-  `code_and_iac_ownership` (`authoritative` separated from `heuristic_tag_candidates`),
-  `forensic_log_locations` (`LOGS_TO`), and `active_security_findings` (active
-  `:CloudSecurityFinding` nodes linked via `:AFFECTS` to the host or its
-  attached IAM profile/roles).
+  `code_and_iac_ownership` (`owning_repo`, `effective_owner`,
+  `terraform_hcl_handles`, `deployment_pipelines`, and `authoritative`
+  separated from `heuristic_tag_candidates`),
+  `forensic_log_locations` (deduplicated `LOGS_TO` sinks), and
+  `active_security_findings` (active `:CloudSecurityFinding` nodes linked via
+  `:AFFECTS` to the host or its attached IAM profile/roles).
 - **Truth Omissions & Size Budget**: Every `NOT_OBSERVED` section emits a
   `TruthOmission` entry, nested string slices and per-image CVE slices are
   capped deterministically, and all section slices trim until the serialized

@@ -416,6 +416,11 @@ tests:
     class: ci
     reason: "#12418 scaled Neo4j 2026.08.1 PROFILE and <500ms latency budget proof at 5,000 CloudSecurityFinding + 200 ToxicCombinationFinding + CloudResource + KubernetesWorkload nodes under production schema DDL: asserts NodeIndexSeek/NodeUniqueIndexSeek (zero NodeByLabelScan/AllNodesScan/NodeIndexScan) across posture, remediation/top-actions, and per-resource aggregated deployed-infrastructure(include_security_findings=true) post-pagination queries (exact total_count=25 on host-1 and non-starved total_count=3 on host-2, zero leaked nodes on cleanup) with db.awaitIndexes(300) and db.resampleOutdatedIndexes(); Neo4j-only matching canonical graph backend support; measured locally at 11.48s cold test (posture unscoped p50=15.42ms/max=24.80ms, scoped p50=8.06ms/max=17.37ms, remediation p50=20.93ms/max=25.82ms, deployed-infra include_security p50=13.28ms/max=14.03ms) against pinned ci-neo4j-community"
     backends: neo4j
+  - file: go/internal/query/security/wave2_profile_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12493 Neo4j PROFILE and correctness proof for remediation/resources, network/security-groups, edge/cloudflare, and scoped account_names hydration with run-unique prefix isolation and t.Cleanup teardown: asserts NodeIndexSeek/NodeUniqueIndexSeek (zero AllNodesScan/NodeByLabelScan), single-row global null-region S3 rollup, scoped account-name isolation, ICMP-only SG classification, and per-type Cloudflare edge inventory reads; Neo4j-only matching canonical graph backend support; measured locally at 1.05s (all 8 queries p50 <= 1.45ms) against pinned ci-neo4j-community"
+    backends: neo4j
   - file: go/internal/query/semanticsearch/semantic_search_index_cache_live_test.go
     tag: ~
     class: scheduled

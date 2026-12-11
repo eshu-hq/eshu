@@ -39,7 +39,7 @@ func TestCollectorReadinessSummaryLive(t *testing.T) {
 		t.Fatalf("ApplyBootstrap(): %v", err)
 	}
 
-	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	now := time.Now().UTC().Truncate(time.Second)
 	epoch := time.Date(1970, 1, 1, 0, 0, 0, 0, time.UTC)
 
 	seedCollectorReadinessFixtures(t, ctx, db, now, epoch)
@@ -50,8 +50,8 @@ func TestCollectorReadinessSummaryLive(t *testing.T) {
 		t.Fatalf("SummarizeCollectorReadiness(): %v", err)
 	}
 	want := security.PostureCollectorReadiness{
-		Total:            6,
-		Live:             2,
+		Total:            8,
+		Live:             4,
 		ZeroObservations: 1,
 		Degraded:         1,
 		Disabled:         2,
@@ -90,7 +90,7 @@ FROM generate_series(1, 2000) AS i
 		t.Fatalf("ANALYZE: %v", err)
 	}
 
-	plan := explainCollectorReadinessPlan(t, ctx, db)
+	plan := explainCollectorReadinessPlan(t, ctx, db, now.Add(-pgcollectors.DefaultDegradedWindow))
 	t.Logf("EXPLAIN (ANALYZE, BUFFERS) collectorReadinessSummarySQL:\n%s", plan)
 
 	if strings.Contains(plan, "fact_records") {
@@ -124,6 +124,8 @@ VALUES ('run-readiness-live', 'scheduled', 'running', $1, $1)
 	instances := []instanceSeed{
 		{id: "inst-live-1", kind: "aws", enabled: true, lastObserved: now},
 		{id: "inst-live-2", kind: "git", enabled: true, lastObserved: now},
+		{id: "inst-aged-fail-1", kind: "aws", enabled: true, lastObserved: now},
+		{id: "inst-recovered-1", kind: "aws", enabled: true, lastObserved: now},
 		{id: "inst-zero-1", kind: "kubernetes", enabled: true, lastObserved: epoch},
 		{id: "inst-degraded-1", kind: "aws", enabled: true, lastObserved: now},
 		{id: "inst-disabled-1", kind: "aws", enabled: false, lastObserved: now},
@@ -141,15 +143,20 @@ INSERT INTO collector_instances (
 	}
 
 	workItems := []struct {
-		id     string
-		kind   string
-		instID string
-		status string
+		id        string
+		kind      string
+		instID    string
+		scopeID   string
+		status    string
+		updatedAt time.Time
 	}{
-		{id: "wi-live-ok", kind: "aws", instID: "inst-live-1", status: "completed"},
-		{id: "wi-deg-1", kind: "aws", instID: "inst-degraded-1", status: "failed_terminal"},
-		{id: "wi-deg-2", kind: "aws", instID: "inst-degraded-1", status: "failed_terminal"},
-		{id: "wi-dis-fail", kind: "aws", instID: "inst-disabled-1", status: "failed_terminal"},
+		{id: "wi-live-ok", kind: "aws", instID: "inst-live-1", scopeID: "scope:aws:wi-live-ok", status: "completed", updatedAt: now},
+		{id: "wi-deg-1", kind: "aws", instID: "inst-degraded-1", scopeID: "scope:aws:wi-deg-1", status: "failed_terminal", updatedAt: now.Add(-5 * time.Minute)},
+		{id: "wi-deg-2", kind: "aws", instID: "inst-degraded-1", scopeID: "scope:aws:wi-deg-2", status: "failed_terminal", updatedAt: now.Add(-2 * time.Minute)},
+		{id: "wi-aged-fail", kind: "aws", instID: "inst-aged-fail-1", scopeID: "scope:aws:wi-aged", status: "failed_terminal", updatedAt: now.Add(-2 * time.Hour)},
+		{id: "wi-rec-fail", kind: "aws", instID: "inst-recovered-1", scopeID: "scope:aws:wi-rec", status: "failed_terminal", updatedAt: now.Add(-10 * time.Minute)},
+		{id: "wi-rec-ok", kind: "aws", instID: "inst-recovered-1", scopeID: "scope:aws:wi-rec", status: "completed", updatedAt: now.Add(-2 * time.Minute)},
+		{id: "wi-dis-fail", kind: "aws", instID: "inst-disabled-1", scopeID: "scope:aws:wi-dis-fail", status: "failed_terminal", updatedAt: now},
 	}
 	for _, wi := range workItems {
 		if _, err := db.ExecContext(ctx, `
@@ -158,15 +165,15 @@ INSERT INTO workflow_work_items (
     scope_id, acceptance_unit_id, source_run_id, generation_id, status,
     created_at, updated_at
 ) VALUES ($1, 'run-readiness-live', $2, $3, $2, $4, $1, 'srun-1', 'gen-1', $5, $6, $6)
-`, wi.id, wi.kind, wi.instID, fmt.Sprintf("scope:%s:%s", wi.kind, wi.id), wi.status, now); err != nil {
+`, wi.id, wi.kind, wi.instID, wi.scopeID, wi.status, wi.updatedAt); err != nil {
 			t.Fatalf("seed workflow_work_item %s: %v", wi.id, err)
 		}
 	}
 }
 
-func explainCollectorReadinessPlan(t *testing.T, ctx context.Context, db *sql.DB) string {
+func explainCollectorReadinessPlan(t *testing.T, ctx context.Context, db *sql.DB, cutoff time.Time) string {
 	t.Helper()
-	rows, err := db.QueryContext(ctx, fmt.Sprintf("EXPLAIN (ANALYZE, BUFFERS) %s", pgcollectors.CollectorReadinessSummarySQL))
+	rows, err := db.QueryContext(ctx, fmt.Sprintf("EXPLAIN (ANALYZE, BUFFERS) %s", pgcollectors.CollectorReadinessSummarySQL), cutoff)
 	if err != nil {
 		t.Fatalf("EXPLAIN collectorReadinessSummarySQL: %v", err)
 	}

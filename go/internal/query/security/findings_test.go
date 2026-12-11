@@ -609,7 +609,7 @@ func TestListCloudSecurityFindingsTruthOmissionTotalReportsTrueTotal(t *testing.
 			switch {
 			case strings.Contains(cypher, "UNWIND $finding_uids AS target_finding_uid"):
 				return nil, nil
-			case strings.Contains(strings.ToLower(cypher), "count(f)"):
+			case strings.Contains(strings.ToLower(cypher), " as total"):
 				return []map[string]any{{"total": int64(28047)}}, nil
 			default:
 				return pageRows, nil
@@ -774,7 +774,7 @@ func TestListCloudSecurityFindingsPaginationBoundaries(t *testing.T) {
 					switch {
 					case strings.Contains(cypher, "UNWIND $finding_uids"):
 						return nil, nil
-					case strings.Contains(strings.ToLower(cypher), "count(f)"):
+					case strings.Contains(strings.ToLower(cypher), " as total"):
 						countCalls++
 						return []map[string]any{{"total": tc.total}}, nil
 					default:
@@ -1095,7 +1095,7 @@ func TestListCloudSecurityFindingsCountQueryErrorDegradesToLowerBound(t *testing
 				switch {
 				case strings.Contains(cypher, "UNWIND $finding_uids"):
 					return nil, nil
-				case strings.Contains(strings.ToLower(cypher), "count(f)"):
+				case strings.Contains(strings.ToLower(cypher), " as total"):
 					return nil, errors.New("neo4j count query timed out")
 				default:
 					return []map[string]any{makeRow("f1"), makeRow("f2"), makeRow("f3")}, nil
@@ -1155,7 +1155,7 @@ func TestListCloudSecurityFindingsCountQueryErrorDegradesToLowerBound(t *testing
 		logger := slog.New(slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelInfo}))
 		graph := &scriptedSecurityGraph{
 			run: func(cypher string, _ map[string]any) ([]map[string]any, error) {
-				if strings.Contains(strings.ToLower(cypher), "count(f)") {
+				if strings.Contains(strings.ToLower(cypher), " as total") {
 					return nil, errors.New("neo4j count unavailable")
 				}
 				return nil, nil

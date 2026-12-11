@@ -1,0 +1,314 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package security
+
+import (
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+)
+
+const (
+	// DefaultCloudflareEdgeLimit is the default page size for
+	// GET /api/v0/security/edge/cloudflare.
+	DefaultCloudflareEdgeLimit = 25
+	// MaxCloudflareEdgeLimit is the maximum page size for
+	// GET /api/v0/security/edge/cloudflare.
+	MaxCloudflareEdgeLimit = 100
+
+	maxCloudflareInventoryItems = 100
+)
+
+var allowedOriginBypassStates = map[string]struct{}{
+	"bypass_risk": {},
+	"protected":   {},
+	"unknown":     {},
+}
+
+// CloudflareEdgeFilters echoes validated query parameters for
+// GET /api/v0/security/edge/cloudflare.
+type CloudflareEdgeFilters struct {
+	AccountID         string `json:"account_id,omitempty"`
+	Proxied           *bool  `json:"proxied,omitempty"`
+	OriginBypassRisk  *bool  `json:"origin_bypass_risk,omitempty"`
+	OriginBypassState string `json:"origin_bypass_state,omitempty"`
+	Query             string `json:"q,omitempty"`
+}
+
+// CloudflareDNSRecordPosture describes one Cloudflare DNS record with origin
+// bypass posture and downstream toxic host count.
+type CloudflareDNSRecordPosture struct {
+	UID                      string `json:"uid"`
+	ResourceID               string `json:"resource_id,omitempty"`
+	Name                     string `json:"name,omitempty"`
+	AccountID                string `json:"account_id,omitempty"`
+	State                    string `json:"state,omitempty"`
+	Proxied                  bool   `json:"proxied"`
+	OriginBypassState        string `json:"origin_bypass_state,omitempty"`
+	OriginBypassRisk         bool   `json:"origin_bypass_risk"`
+	OriginBypassReason       string `json:"origin_bypass_reason,omitempty"`
+	MatchedOriginUID         string `json:"matched_origin_uid,omitempty"`
+	DownstreamToxicHostCount int    `json:"downstream_toxic_host_count"`
+}
+
+// CloudflareResourceRef describes a Cloudflare zone, WAF ruleset, or Access app.
+type CloudflareResourceRef struct {
+	UID          string `json:"uid"`
+	ResourceID   string `json:"resource_id,omitempty"`
+	ResourceType string `json:"resource_type"`
+	Name         string `json:"name,omitempty"`
+	AccountID    string `json:"account_id,omitempty"`
+	State        string `json:"state,omitempty"`
+}
+
+// CloudflareEdgeSummary aggregates counts across Cloudflare DNS records, zones,
+// WAF rulesets, and Access apps.
+type CloudflareEdgeSummary struct {
+	TotalDNSRecords     int `json:"total_dns_records"`
+	ProxiedRecords      int `json:"proxied_records"`
+	OriginBypassRisks   int `json:"origin_bypass_risks"`
+	ProtectedRecords    int `json:"protected_records"`
+	ZonesCount          int `json:"zones_count"`
+	WAFRulesetsCount    int `json:"waf_rulesets_count"`
+	AccessAppsCount     int `json:"access_apps_count"`
+	DownstreamToxicHost int `json:"downstream_toxic_hosts"`
+}
+
+// CloudflareEdgeResponse is the data payload returned by
+// GET /api/v0/security/edge/cloudflare.
+type CloudflareEdgeResponse struct {
+	DNSRecords  []CloudflareDNSRecordPosture `json:"dns_records"`
+	Zones       []CloudflareResourceRef      `json:"zones"`
+	WAFRulesets []CloudflareResourceRef      `json:"waf_rulesets"`
+	AccessApps  []CloudflareResourceRef      `json:"access_apps"`
+	Summary     CloudflareEdgeSummary        `json:"summary"`
+	Count       int                          `json:"count"`
+	Limit       int                          `json:"limit"`
+	Offset      int                          `json:"offset"`
+	Truncated   bool                         `json:"truncated"`
+	Filters     CloudflareEdgeFilters        `json:"filters"`
+	Scoped      bool                         `json:"scoped,omitempty"`
+}
+
+type parsedCloudflareEdgeQuery struct {
+	Filters CloudflareEdgeFilters
+	Limit   int
+	Offset  int
+}
+
+func parseCloudflareEdgeParams(r *http.Request) (parsedCloudflareEdgeQuery, error) {
+	q := r.URL.Query()
+	pq := parsedCloudflareEdgeQuery{
+		Limit:  DefaultCloudflareEdgeLimit,
+		Offset: 0,
+	}
+	if q.Has("account_id") {
+		v := strings.TrimSpace(q.Get("account_id"))
+		if v == "" || len(v) > maxFilterValueLength {
+			return parsedCloudflareEdgeQuery{}, fmt.Errorf("account_id must be 1..%d characters", maxFilterValueLength)
+		}
+		pq.Filters.AccountID = v
+	}
+	if q.Has("origin_bypass_state") {
+		v := strings.ToLower(strings.TrimSpace(q.Get("origin_bypass_state")))
+		if _, ok := allowedOriginBypassStates[v]; !ok {
+			return parsedCloudflareEdgeQuery{}, fmt.Errorf("origin_bypass_state must be one of bypass_risk, protected, unknown")
+		}
+		pq.Filters.OriginBypassState = v
+	}
+	if q.Has("q") {
+		v := strings.TrimSpace(q.Get("q"))
+		if v == "" || len(v) > maxFilterValueLength {
+			return parsedCloudflareEdgeQuery{}, fmt.Errorf("q must be 1..%d characters", maxFilterValueLength)
+		}
+		pq.Filters.Query = v
+	}
+	for _, bf := range []struct {
+		name string
+		dst  **bool
+	}{
+		{"proxied", &pq.Filters.Proxied},
+		{"origin_bypass_risk", &pq.Filters.OriginBypassRisk},
+	} {
+		if q.Has(bf.name) {
+			raw := strings.ToLower(strings.TrimSpace(q.Get(bf.name)))
+			if raw != "true" && raw != "false" {
+				return parsedCloudflareEdgeQuery{}, fmt.Errorf("%s must be true or false", bf.name)
+			}
+			val := raw == "true"
+			*bf.dst = &val
+		}
+	}
+	if q.Has("limit") {
+		v, err := strconv.Atoi(strings.TrimSpace(q.Get("limit")))
+		if err != nil || v < 1 || v > MaxCloudflareEdgeLimit {
+			return parsedCloudflareEdgeQuery{}, fmt.Errorf("limit must be an integer between 1 and %d", MaxCloudflareEdgeLimit)
+		}
+		pq.Limit = v
+	}
+	if q.Has("offset") {
+		v, err := strconv.Atoi(strings.TrimSpace(q.Get("offset")))
+		if err != nil || v < 0 || v > maxOffset {
+			return parsedCloudflareEdgeQuery{}, fmt.Errorf("offset must be an integer between 0 and %d", maxOffset)
+		}
+		pq.Offset = v
+	}
+	return pq, nil
+}
+
+func buildCloudflareDNSPredicates(
+	access querycontract.RepositoryAccessFilter,
+	filters CloudflareEdgeFilters,
+) ([]string, map[string]any) {
+	params := map[string]any{}
+	predicates := []string{"r.resource_type = 'cloudflare_dns_record'"}
+	if access.Scoped() {
+		params["allowed_scope_ids"] = ownership.GrantIDs(access)
+		predicates = append(predicates, "r.scope_id IN $allowed_scope_ids")
+	}
+	if filters.AccountID != "" {
+		params["account_id"] = filters.AccountID
+		predicates = append(predicates, "r.account_id = $account_id")
+	}
+	if filters.Proxied != nil {
+		params["proxied"] = *filters.Proxied
+		predicates = append(predicates, "coalesce(r.proxied, false) = $proxied")
+	}
+	if filters.OriginBypassRisk != nil {
+		params["origin_bypass_risk"] = *filters.OriginBypassRisk
+		predicates = append(predicates, "coalesce(r.origin_bypass_risk, false) = $origin_bypass_risk")
+	}
+	if filters.OriginBypassState != "" {
+		params["origin_bypass_state"] = filters.OriginBypassState
+		predicates = append(predicates, "coalesce(r.origin_bypass_state, '') = $origin_bypass_state")
+	}
+	if filters.Query != "" {
+		params["query_lower"] = strings.ToLower(filters.Query)
+		predicates = append(predicates, "(toLower(coalesce(r.name, '')) CONTAINS $query_lower OR toLower(coalesce(r.resource_id, '')) CONTAINS $query_lower OR toLower(coalesce(r.uid, '')) CONTAINS $query_lower)")
+	}
+	return predicates, params
+}
+
+func buildCloudflareDNSRecordsQuery(
+	access querycontract.RepositoryAccessFilter,
+	pq parsedCloudflareEdgeQuery,
+) (string, map[string]any) {
+	predicates, params := buildCloudflareDNSPredicates(access, pq.Filters)
+	params["offset"] = pq.Offset
+	params["limit_plus_one"] = pq.Limit + 1
+
+	cypher := "MATCH (r:CloudResource {resource_type: 'cloudflare_dns_record'})\nWHERE " +
+		strings.Join(predicates, " AND ") + "\n" +
+		"RETURN r.uid AS uid,\n" +
+		"       coalesce(r.resource_id, '') AS resource_id,\n" +
+		"       coalesce(r.name, '') AS name,\n" +
+		"       coalesce(r.account_id, '') AS account_id,\n" +
+		"       coalesce(r.state, '') AS state,\n" +
+		"       coalesce(r.proxied, false) AS proxied,\n" +
+		"       coalesce(r.origin_bypass_state, '') AS origin_bypass_state,\n" +
+		"       coalesce(r.origin_bypass_risk, false) AS origin_bypass_risk,\n" +
+		"       coalesce(r.origin_bypass_reason, '') AS origin_bypass_reason,\n" +
+		"       coalesce(r.matched_origin_uid, '') AS matched_origin_uid\n" +
+		"ORDER BY coalesce(r.origin_bypass_risk, false) DESC, coalesce(r.proxied, false) DESC, r.name ASC, r.uid ASC\n" +
+		"SKIP $offset LIMIT $limit_plus_one"
+	return cypher, params
+}
+
+func buildCloudflareDNSSummaryQuery(
+	access querycontract.RepositoryAccessFilter,
+	filters CloudflareEdgeFilters,
+) (string, map[string]any) {
+	predicates, params := buildCloudflareDNSPredicates(access, filters)
+	cypher := "MATCH (r:CloudResource {resource_type: 'cloudflare_dns_record'})\nWHERE " +
+		strings.Join(predicates, " AND ") + "\n" +
+		"RETURN count(r) AS total_dns_records,\n" +
+		"       sum(CASE WHEN coalesce(r.proxied, false) THEN 1 ELSE 0 END) AS proxied_records,\n" +
+		"       sum(CASE WHEN coalesce(r.origin_bypass_risk, false) THEN 1 ELSE 0 END) AS origin_bypass_risks,\n" +
+		"       sum(CASE WHEN coalesce(r.origin_bypass_state, '') = 'protected' THEN 1 ELSE 0 END) AS protected_records"
+	return cypher, params
+}
+
+// buildCloudflareEdgeInventoryTypeQuery fetches one Cloudflare inventory
+// resource type with an independent per-type LIMIT+1 bound so high cardinality
+// in one type (e.g., cloudflare_access_app) never starves zones or WAF rulesets.
+func buildCloudflareEdgeInventoryTypeQuery(
+	access querycontract.RepositoryAccessFilter,
+	accountID string,
+	resourceType string,
+) (string, map[string]any) {
+	params := map[string]any{
+		"resource_type": resourceType,
+		"inv_limit":     maxCloudflareInventoryItems + 1,
+	}
+	predicates := []string{"r.resource_type = $resource_type"}
+	if access.Scoped() {
+		params["allowed_scope_ids"] = ownership.GrantIDs(access)
+		predicates = append(predicates, "r.scope_id IN $allowed_scope_ids")
+	}
+	if accountID != "" {
+		params["account_id"] = accountID
+		predicates = append(predicates, "r.account_id = $account_id")
+	}
+	cypher := "MATCH (r:CloudResource {resource_type: $resource_type})\nWHERE " + strings.Join(predicates, " AND ") + "\n" +
+		"RETURN r.uid AS uid,\n" +
+		"       coalesce(r.resource_id, '') AS resource_id,\n" +
+		"       coalesce(r.resource_type, '') AS resource_type,\n" +
+		"       coalesce(r.name, '') AS name,\n" +
+		"       coalesce(r.account_id, '') AS account_id,\n" +
+		"       coalesce(r.state, '') AS state\n" +
+		"ORDER BY r.name ASC, r.uid ASC\n" +
+		"LIMIT $inv_limit"
+	return cypher, params
+}
+
+// buildCloudflareOriginExposedHostsQuery maps matched origin UIDs to downstream
+// EC2/compute hosts exposed via EXPOSED_VIA edges, enforcing scope isolation
+// on downstream hosts when access is scoped.
+func buildCloudflareOriginExposedHostsQuery(
+	access querycontract.RepositoryAccessFilter,
+	originUIDs []string,
+) (string, map[string]any) {
+	if access.Empty() || len(originUIDs) == 0 {
+		return "", nil
+	}
+	params := map[string]any{
+		"origin_uids": originUIDs,
+	}
+	scopeFilter := ""
+	if access.Scoped() {
+		params["allowed_scope_ids"] = ownership.GrantIDs(access)
+		scopeFilter = "\nWHERE host.scope_id IN $allowed_scope_ids"
+	}
+	cypher := "UNWIND $origin_uids AS target_origin_uid\n" +
+		"MATCH (host:CloudResource)-[:EXPOSED_VIA]->(origin:CloudResource {uid: target_origin_uid})" + scopeFilter + "\n" +
+		"RETURN target_origin_uid AS origin_uid,\n" +
+		"       host.uid AS host_uid\n" +
+		"ORDER BY origin_uid ASC, host_uid ASC"
+	return cypher, params
+}
+
+// buildCloudflareToxicHostsQuery resolves active toxic combination hosts among
+// candidate downstream host UIDs via the toxic_combination_finding_host_uid index.
+func buildCloudflareToxicHostsQuery(
+	access querycontract.RepositoryAccessFilter,
+	candidateUIDs []string,
+) (string, map[string]any) {
+	params := map[string]any{
+		"candidate_uids": candidateUIDs,
+	}
+	scopeFilter := ""
+	if access.Scoped() {
+		params["allowed_scope_ids"] = ownership.GrantIDs(access)
+		scopeFilter = "\nWHERE t.scope_id IN $allowed_scope_ids"
+	}
+	cypher := "UNWIND $candidate_uids AS target_host_uid\n" +
+		"MATCH (t:ToxicCombinationFinding {host_uid: target_host_uid})" + scopeFilter + "\n" +
+		"RETURN DISTINCT target_host_uid AS host_uid\n" +
+		"ORDER BY host_uid ASC"
+	return cypher, params
+}

@@ -18,7 +18,9 @@ import (
 
 func newEmptyCodeAndIaCSection() CodeAndIaCOwnershipSection {
 	return CodeAndIaCOwnershipSection{
-		Status: statusNotObserved,
+		Status:              statusNotObserved,
+		TerraformHCLHandles: []TerraformHCLHandle{},
+		DeploymentPipelines: []DeploymentPipelineRef{},
 		Authoritative: AuthoritativeOwnership{
 			Workloads:      []WorkloadOwnership{},
 			TerraformState: []TerraformStateOwnership{},

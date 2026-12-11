@@ -30,6 +30,12 @@ var (
 	postureErrorsCounter        metric.Int64Counter
 	remediationDurationHist     metric.Float64Histogram
 	remediationErrorsCounter    metric.Int64Counter
+	remResourcesDurationHist    metric.Float64Histogram
+	remResourcesErrorsCounter   metric.Int64Counter
+	securityGroupsDurationHist  metric.Float64Histogram
+	securityGroupsErrorsCounter metric.Int64Counter
+	cloudflareEdgeDurationHist  metric.Float64Histogram
+	cloudflareEdgeErrorsCounter metric.Int64Counter
 )
 
 var queryDurationBuckets = []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
@@ -42,6 +48,11 @@ func ensureTelemetryInstruments() {
 	}
 	telemetryInitialized = true
 	meter := otel.Meter(securityMeterName)
+	initCoreSecurityTelemetry(meter)
+	initWave2SecurityTelemetry(meter)
+}
+
+func initCoreSecurityTelemetry(meter metric.Meter) {
 	var err error
 	queryDurationHist, err = meter.Float64Histogram(
 		"eshu_dp_query_toxic_combinations_duration_seconds",
@@ -128,6 +139,10 @@ func ensureTelemetryInstruments() {
 	if err != nil {
 		postureErrorsCounter = nil
 	}
+}
+
+func initWave2SecurityTelemetry(meter metric.Meter) {
+	var err error
 	remediationDurationHist, err = meter.Float64Histogram(
 		"eshu_dp_query_security_remediation_top_actions_duration_seconds",
 		metric.WithDescription("Top remediation actions ranking query duration by closed outcome"),
@@ -144,6 +159,57 @@ func ensureTelemetryInstruments() {
 	)
 	if err != nil {
 		remediationErrorsCounter = nil
+	}
+	remResourcesDurationHist, err = meter.Float64Histogram(
+		"eshu_dp_query_security_remediation_resources_duration_seconds",
+		metric.WithDescription("Per-resource remediation rollup query duration by closed outcome"),
+		metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(queryDurationBuckets...),
+	)
+	if err != nil {
+		remResourcesDurationHist = nil
+	}
+	remResourcesErrorsCounter, err = meter.Int64Counter(
+		"eshu_dp_query_security_remediation_resources_errors_total",
+		metric.WithDescription("Per-resource remediation rollup query errors by closed reason"),
+		metric.WithUnit("{error}"),
+	)
+	if err != nil {
+		remResourcesErrorsCounter = nil
+	}
+	securityGroupsDurationHist, err = meter.Float64Histogram(
+		"eshu_dp_query_security_groups_duration_seconds",
+		metric.WithDescription("Security groups ingress/egress posture query duration by closed outcome"),
+		metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(queryDurationBuckets...),
+	)
+	if err != nil {
+		securityGroupsDurationHist = nil
+	}
+	securityGroupsErrorsCounter, err = meter.Int64Counter(
+		"eshu_dp_query_security_groups_errors_total",
+		metric.WithDescription("Security groups ingress/egress posture query errors by closed reason"),
+		metric.WithUnit("{error}"),
+	)
+	if err != nil {
+		securityGroupsErrorsCounter = nil
+	}
+	cloudflareEdgeDurationHist, err = meter.Float64Histogram(
+		"eshu_dp_query_security_edge_cloudflare_duration_seconds",
+		metric.WithDescription("Cloudflare edge and origin-bypass posture query duration by closed outcome"),
+		metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(queryDurationBuckets...),
+	)
+	if err != nil {
+		cloudflareEdgeDurationHist = nil
+	}
+	cloudflareEdgeErrorsCounter, err = meter.Int64Counter(
+		"eshu_dp_query_security_edge_cloudflare_errors_total",
+		metric.WithDescription("Cloudflare edge and origin-bypass posture query errors by closed reason"),
+		metric.WithUnit("{error}"),
+	)
+	if err != nil {
+		cloudflareEdgeErrorsCounter = nil
 	}
 }
 
@@ -265,4 +331,64 @@ func recordRemediationError(ctx context.Context, reason string) {
 		return
 	}
 	remediationErrorsCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", reason)))
+}
+
+func recordRemResourcesDuration(ctx context.Context, start time.Time, outcome string) {
+	ensureTelemetryInstruments()
+	if remResourcesDurationHist == nil {
+		return
+	}
+	remResourcesDurationHist.Record(
+		ctx,
+		time.Since(start).Seconds(),
+		metric.WithAttributes(attribute.String("outcome", outcome)),
+	)
+}
+
+func recordRemResourcesError(ctx context.Context, reason string) {
+	ensureTelemetryInstruments()
+	if remResourcesErrorsCounter == nil {
+		return
+	}
+	remResourcesErrorsCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", reason)))
+}
+
+func recordSecurityGroupsDuration(ctx context.Context, start time.Time, outcome string) {
+	ensureTelemetryInstruments()
+	if securityGroupsDurationHist == nil {
+		return
+	}
+	securityGroupsDurationHist.Record(
+		ctx,
+		time.Since(start).Seconds(),
+		metric.WithAttributes(attribute.String("outcome", outcome)),
+	)
+}
+
+func recordSecurityGroupsError(ctx context.Context, reason string) {
+	ensureTelemetryInstruments()
+	if securityGroupsErrorsCounter == nil {
+		return
+	}
+	securityGroupsErrorsCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", reason)))
+}
+
+func recordCloudflareEdgeDuration(ctx context.Context, start time.Time, outcome string) {
+	ensureTelemetryInstruments()
+	if cloudflareEdgeDurationHist == nil {
+		return
+	}
+	cloudflareEdgeDurationHist.Record(
+		ctx,
+		time.Since(start).Seconds(),
+		metric.WithAttributes(attribute.String("outcome", outcome)),
+	)
+}
+
+func recordCloudflareEdgeError(ctx context.Context, reason string) {
+	ensureTelemetryInstruments()
+	if cloudflareEdgeErrorsCounter == nil {
+		return
+	}
+	cloudflareEdgeErrorsCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", reason)))
 }

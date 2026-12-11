@@ -369,7 +369,10 @@ coverage:
   - {surface: capability:security.findings.list, scenario: capability_claim, scenario_type: baseline, ref: security.findings.list, proof_gate: capability-inventory}
   - {surface: capability:security.findings.summary, scenario: capability_claim, scenario_type: baseline, ref: security.findings.summary, proof_gate: capability-inventory}
   - {surface: capability:security.cve.correlation, scenario: capability_claim, scenario_type: baseline, ref: security.cve.correlation, proof_gate: capability-inventory}
+  - {surface: capability:security.edge.cloudflare, scenario: capability_claim, scenario_type: baseline, ref: security.edge.cloudflare, proof_gate: capability-inventory}
+  - {surface: capability:security.network.security_groups, scenario: capability_claim, scenario_type: baseline, ref: security.network.security_groups, proof_gate: capability-inventory}
   - {surface: capability:security.posture.summary, scenario: capability_claim, scenario_type: baseline, ref: security.posture.summary, proof_gate: capability-inventory}
+  - {surface: capability:security.remediation.resources, scenario: capability_claim, scenario_type: baseline, ref: security.remediation.resources, proof_gate: capability-inventory}
   - {surface: capability:security.remediation.top_actions, scenario: capability_claim, scenario_type: baseline, ref: security.remediation.top_actions, proof_gate: capability-inventory}
   - {surface: capability:security.toxic_combinations.list, scenario: capability_claim, scenario_type: baseline, ref: security.toxic_combinations.list, proof_gate: capability-inventory}
   - {surface: capability:semantic_evidence.code_hints.list, scenario: capability_claim, scenario_type: baseline, ref: semantic_evidence.code_hints.list, proof_gate: capability-inventory}

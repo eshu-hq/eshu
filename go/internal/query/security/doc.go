@@ -19,5 +19,13 @@
 // GET /api/v0/security/remediation/top-actions
 // (capability "security.remediation.top_actions") deterministically ranking
 // cross-domain remediation actions over abstract read-only graph, supply-chain,
-// content, and status ports.
+// content, and status ports, GET /api/v0/security/remediation/resources
+// (capability "security.remediation.resources") rolling up per-resource finding
+// counts, ownership, Terraform state addresses, toxic risk scores, and
+// collector cap status, GET /api/v0/security/network/security-groups
+// (capability "security.network.security_groups") reporting AWS EC2 security
+// group ingress/egress posture, ENI attachments, and risk flags, and
+// GET /api/v0/security/edge/cloudflare (capability "security.edge.cloudflare")
+// reporting Cloudflare DNS, Zone, WAF Ruleset, and Access app origin-bypass
+// posture with downstream toxic host counts.
 package security

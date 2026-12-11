@@ -109,6 +109,19 @@ func (h *Handler) summarizeCloudSecurityFindings(w http.ResponseWriter, r *http.
 	}
 
 	agg := decodeSummaryRows(totals, groupRows)
+	if pq.GroupBy == summaryGroupByAccountID && len(agg.Groups) > 0 {
+		acctIDs := make([]string, 0, len(agg.Groups))
+		for _, g := range agg.Groups {
+			acctIDs = append(acctIDs, g.Key)
+		}
+		if names := h.hydrateAccountNames(r.Context(), access, routeSecurityFindingsSummary, acctIDs); len(names) > 0 {
+			for i := range agg.Groups {
+				if name := names[agg.Groups[i].Key]; name != "" {
+					agg.Groups[i].AccountName = name
+				}
+			}
+		}
+	}
 	resp := SecurityFindingsSummaryResponse{
 		GroupBy:       string(pq.GroupBy),
 		TotalFindings: agg.TotalFindings,

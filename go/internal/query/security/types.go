@@ -25,8 +25,12 @@ const (
 	routeSecurityFindings               = "/api/v0/security/findings"
 	routeSecurityFindingsSummary        = "/api/v0/security/findings/summary"
 	routeSecurityCVECorrelation         = "/api/v0/security/cve/{cve_id}/correlation"
+	routeSecurityRemediationResources   = "/api/v0/security/remediation/resources"
+	routeSecurityGroups                 = "/api/v0/security/network/security-groups"
+	routeSecurityEdgeCloudflare         = "/api/v0/security/edge/cloudflare"
 	suggestedRollupToolSecurityFindings = "count_security_findings"
 	maxFilterValueLength                = 128
+	maxFindingTypeFilterLength          = 256
 	maxResourceFilterLength             = 512
 	maxOffset                           = 100000
 	maxFactorsPerFinding                = 16
@@ -40,17 +44,20 @@ type Filters struct {
 	Environment string `json:"environment,omitempty"`
 	MinFactors  *int   `json:"min_factors,omitempty"`
 	Severity    string `json:"severity,omitempty"`
+	GroupByHost bool   `json:"group_by_host,omitempty"`
 }
 
 // HostSummary identifies the EC2 host described by a toxic finding.
 type HostSummary struct {
-	UID         string `json:"uid"`
-	ARN         string `json:"arn,omitempty"`
-	ResourceID  string `json:"resource_id,omitempty"`
-	Name        string `json:"name,omitempty"`
-	AccountID   string `json:"account_id,omitempty"`
-	Region      string `json:"region,omitempty"`
-	Environment string `json:"environment,omitempty"`
+	UID             string `json:"uid"`
+	ARN             string `json:"arn,omitempty"`
+	ResourceID      string `json:"resource_id,omitempty"`
+	Name            string `json:"name,omitempty"`
+	AccountID       string `json:"account_id,omitempty"`
+	AccountName     string `json:"account_name,omitempty"`
+	Region          string `json:"region,omitempty"`
+	Environment     string `json:"environment,omitempty"`
+	InstanceProfile string `json:"instance_profile,omitempty"`
 }
 
 // ToxicFactor represents one active risk factor inside a toxic combination finding.
@@ -63,10 +70,13 @@ type ToxicFactor struct {
 	Provenance  string   `json:"provenance,omitempty"`
 }
 
-// Finding represents one pre-computed :ToxicCombinationFinding graph node.
+// Finding represents one pre-computed :ToxicCombinationFinding graph node (or
+// merged host rollup when group_by_host=true).
 type Finding struct {
 	UID               string        `json:"uid"`
 	RuleID            string        `json:"rule_id"`
+	RuleIDs           []string      `json:"rule_ids,omitempty"`
+	MatchedRuleCount  int           `json:"matched_rule_count,omitempty"`
 	Title             string        `json:"title"`
 	Severity          string        `json:"severity"`
 	RiskScore         int           `json:"risk_score"`
@@ -93,16 +103,21 @@ type ListResponse struct {
 // SecurityFindingsFilters echoes validated query parameters for GET /api/v0/security/findings
 // and GET /api/v0/security/findings/summary.
 type SecurityFindingsFilters struct {
-	AccountID        string `json:"account_id,omitempty"`
-	Region           string `json:"region,omitempty"`
-	SourceService    string `json:"source_service,omitempty"`
-	Category         string `json:"category,omitempty"`
-	Severity         string `json:"severity,omitempty"`
-	Status           string `json:"status,omitempty"`
-	Resource         string `json:"resource,omitempty"`
-	ExploitAvailable *bool  `json:"exploit_available,omitempty"`
-	FixAvailable     *bool  `json:"fix_available,omitempty"`
-	DedupedOnly      *bool  `json:"deduped_only,omitempty"`
+	AccountID           string `json:"account_id,omitempty"`
+	Region              string `json:"region,omitempty"`
+	SourceService       string `json:"source_service,omitempty"`
+	Category            string `json:"category,omitempty"`
+	FindingType         string `json:"finding_type,omitempty"`
+	Severity            string `json:"severity,omitempty"`
+	Status              string `json:"status,omitempty"`
+	Since               string `json:"since,omitempty"`
+	Query               string `json:"q,omitempty"`
+	Sort                string `json:"sort,omitempty"`
+	Resource            string `json:"resource,omitempty"`
+	ExploitAvailable    *bool  `json:"exploit_available,omitempty"`
+	FixAvailable        *bool  `json:"fix_available,omitempty"`
+	DedupedOnly         *bool  `json:"deduped_only,omitempty"`
+	DedupDelegatedAdmin *bool  `json:"dedup_delegated_admin,omitempty"`
 }
 
 // AffectedResourceRef describes one cloud resource linked to a :CloudSecurityFinding.
@@ -142,6 +157,7 @@ type CloudSecurityFindingItem struct {
 	SourceService     string                `json:"source_service"`
 	SourceServices    []string              `json:"source_services,omitempty"`
 	AccountID         string                `json:"account_id"`
+	AccountName       string                `json:"account_name,omitempty"`
 	Region            string                `json:"region"`
 	FindingID         string                `json:"finding_id"`
 	DedupKey          string                `json:"dedup_key"`
@@ -186,6 +202,7 @@ type SecurityFindingsResponse struct {
 // GET /api/v0/security/findings/summary.
 type SecurityFindingsSummaryGroup struct {
 	Key                   string         `json:"key"`
+	AccountName           string         `json:"account_name,omitempty"`
 	Count                 int            `json:"count"`
 	BySeverity            map[string]int `json:"by_severity"`
 	ExploitAvailableCount int            `json:"exploit_available_count"`

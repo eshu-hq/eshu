@@ -41,7 +41,9 @@ func emptyNotObservedResponse(query QueryEcho, scoped bool) Response {
 			UnrestrictedEgressRules: []UnrestrictedEgressRule{},
 		},
 		CodeAndIaCOwnership: CodeAndIaCOwnershipSection{
-			Status: statusNotObserved,
+			Status:              statusNotObserved,
+			TerraformHCLHandles: []TerraformHCLHandle{},
+			DeploymentPipelines: []DeploymentPipelineRef{},
 			Authoritative: AuthoritativeOwnership{
 				Workloads:      []WorkloadOwnership{},
 				TerraformState: []TerraformStateOwnership{},
@@ -178,6 +180,12 @@ func trimLongestSectionSlice(resp *Response) bool {
 			}},
 			{func() int { return len(resp.HostPostureAndCVEs.RunningContainerImages) }, func() {
 				resp.HostPostureAndCVEs.RunningContainerImages = halveOrDrop(resp.HostPostureAndCVEs.RunningContainerImages)
+			}},
+			{func() int { return len(resp.CodeAndIaCOwnership.TerraformHCLHandles) }, func() {
+				resp.CodeAndIaCOwnership.TerraformHCLHandles = halveOrDrop(resp.CodeAndIaCOwnership.TerraformHCLHandles)
+			}},
+			{func() int { return len(resp.CodeAndIaCOwnership.DeploymentPipelines) }, func() {
+				resp.CodeAndIaCOwnership.DeploymentPipelines = halveOrDrop(resp.CodeAndIaCOwnership.DeploymentPipelines)
 			}},
 			{func() int { return len(resp.CodeAndIaCOwnership.Authoritative.Workloads) }, func() {
 				resp.CodeAndIaCOwnership.Authoritative.Workloads = halveOrDrop(resp.CodeAndIaCOwnership.Authoritative.Workloads)
