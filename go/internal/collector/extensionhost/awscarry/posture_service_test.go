@@ -21,7 +21,7 @@ func TestDecidePostureCutsNamesOnlyTheInspector2Service(t *testing.T) {
 	for _, service := range []string{"inspector2", "inspector", "Inspector2", " INSPECTOR "} {
 		t.Run("cut "+service, func(t *testing.T) {
 			t.Parallel()
-			got := DecidePostureCuts([]facts.Envelope{postureWarning(t, service, postureRegion, awsv1.ErrorClassNetworkTimeout)}, nil)
+			got := DecidePostureCuts(testScopeID, []facts.Envelope{postureWarning(t, service, postureRegion, awsv1.ErrorClassNetworkTimeout)}, nil)
 			want := []Slice{{ServiceKind: "inspector2", Region: postureRegion, ErrorClass: awsv1.ErrorClassNetworkTimeout}}
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("DecidePostureCuts(%q) = %+v, want %+v", service, got, want)
@@ -31,7 +31,7 @@ func TestDecidePostureCutsNamesOnlyTheInspector2Service(t *testing.T) {
 	for _, service := range []string{"guardduty", "securityhub", "ec2"} {
 		t.Run("no cut "+service, func(t *testing.T) {
 			t.Parallel()
-			if got := DecidePostureCuts([]facts.Envelope{postureWarning(t, service, postureRegion, awsv1.ErrorClassNetworkTimeout)}, nil); len(got) != 0 {
+			if got := DecidePostureCuts(testScopeID, []facts.Envelope{postureWarning(t, service, postureRegion, awsv1.ErrorClassNetworkTimeout)}, nil); len(got) != 0 {
 				t.Fatalf("DecidePostureCuts(%q) = %+v, want none", service, got)
 			}
 		})
@@ -49,7 +49,7 @@ func TestDecidePostureCutsLeavesTheCutToAnyInspector2Slice(t *testing.T) {
 			t.Parallel()
 			failed := []Slice{{ServiceKind: service, Region: postureRegion, ErrorClass: awsv1.ErrorClassThrottled}}
 			own := []facts.Envelope{postureWarning(t, "inspector2", postureRegion, awsv1.ErrorClassNetworkTimeout)}
-			if got := DecidePostureCuts(own, failed); len(got) != 0 {
+			if got := DecidePostureCuts(testScopeID, own, failed); len(got) != 0 {
 				t.Fatalf("DecidePostureCuts() with a failed %q slice = %+v, want none", service, got)
 			}
 		})

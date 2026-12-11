@@ -91,7 +91,7 @@ func TestDecidePostureCutsReadsPostureTruncatedWarnings(t *testing.T) {
 		// so the marker never depends on fact order.
 		postureWarning(t, "inspector2", "us-east-1", awsv1.ErrorClassAccessDenied),
 	}
-	got := DecidePostureCuts(own, nil)
+	got := DecidePostureCuts(testScopeID, own, nil)
 	want := []Slice{
 		{ServiceKind: "inspector2", Region: "us-east-1", ErrorClass: awsv1.ErrorClassAccessDenied},
 		{ServiceKind: "inspector2", Region: "us-west-2", ErrorClass: awsv1.ErrorClassNetworkTimeout},
@@ -115,7 +115,7 @@ func TestDecidePostureCutsIgnoresOtherWarnings(t *testing.T) {
 	for name, warning := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if got := DecidePostureCuts([]facts.Envelope{warning}, nil); len(got) != 0 {
+			if got := DecidePostureCuts(testScopeID, []facts.Envelope{warning}, nil); len(got) != 0 {
 				t.Fatalf("DecidePostureCuts() = %+v, want none", got)
 			}
 		})
@@ -123,13 +123,67 @@ func TestDecidePostureCutsIgnoresOtherWarnings(t *testing.T) {
 	// A whole-service slice already carries every kind of that service and
 	// region, posture rows included, so it supersedes a cut there.
 	failed := []Slice{{ServiceKind: "inspector2", Region: postureRegion, ErrorClass: awsv1.ErrorClassThrottled}}
-	got := DecidePostureCuts([]facts.Envelope{
+	got := DecidePostureCuts(testScopeID, []facts.Envelope{
 		postureWarning(t, "inspector2", postureRegion, awsv1.ErrorClassNetworkTimeout),
 		postureWarning(t, "inspector2", "us-west-2", awsv1.ErrorClassNetworkTimeout),
 	}, failed)
 	want := []Slice{{ServiceKind: "inspector2", Region: "us-west-2", ErrorClass: awsv1.ErrorClassNetworkTimeout}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("DecidePostureCuts() with a failed slice = %+v, want %+v", got, want)
+	}
+}
+
+// TestDecidePostureCutsSkipsWarningsTheReducerQuarantines pins the carrier to
+// the finding reducer's warning filter: a cut warning for another account, or
+// for a service the scope's dedicated slice does not cover, is quarantined or
+// skipped there, so it must not carry posture rows here either.
+func TestDecidePostureCutsSkipsWarningsTheReducerQuarantines(t *testing.T) {
+	t.Parallel()
+	otherAccount := postureWarning(t, "inspector2", postureRegion, awsv1.ErrorClassNetworkTimeout)
+	otherAccount.Payload["account_id"] = "210987654321"
+	cases := []struct {
+		name    string
+		scopeID string
+		warning facts.Envelope
+	}{
+		{name: "another account", scopeID: testScopeID, warning: otherAccount},
+		{
+			name: "another service slice", scopeID: "aws:123456789012:us-east-1:guardduty",
+			warning: postureWarning(t, "inspector2", postureRegion, awsv1.ErrorClassNetworkTimeout),
+		},
+		{
+			name: "a non-service slice", scopeID: "aws:123456789012:us-east-1:org",
+			warning: postureWarning(t, "inspector2", postureRegion, awsv1.ErrorClassNetworkTimeout),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := DecidePostureCuts(tc.scopeID, []facts.Envelope{tc.warning}, nil); len(got) != 0 {
+				t.Fatalf("DecidePostureCuts(%q) = %+v, want none", tc.scopeID, got)
+			}
+		})
+	}
+	// The same warning counts on its own account, on the inspector2 slice
+	// however it is spelled, and on an unsliced or unparsed scope, where the
+	// reducer skips the checks. The reducer trims the warning's account and
+	// maps the legacy inspector token, so a padded account and that token count.
+	want := []Slice{{ServiceKind: "inspector2", Region: postureRegion, ErrorClass: awsv1.ErrorClassNetworkTimeout}}
+	paddedLegacy := postureWarning(t, "inspector", postureRegion, awsv1.ErrorClassNetworkTimeout)
+	paddedLegacy.Payload["account_id"] = " 123456789012 "
+	for _, scopeID := range []string{
+		testScopeID, "aws:123456789012:us-east-1:inspector2", "aws:123456789012:us-east-1:Inspector",
+		"aws:123456789012:us-east-1", "not-an-aws-scope",
+	} {
+		for name, warning := range map[string]facts.Envelope{
+			"canonical":     postureWarning(t, "inspector2", postureRegion, awsv1.ErrorClassNetworkTimeout),
+			"padded legacy": paddedLegacy,
+		} {
+			got := DecidePostureCuts(scopeID, []facts.Envelope{warning}, nil)
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("DecidePostureCuts(%q, %s) = %+v, want %+v", scopeID, name, got, want)
+			}
+		}
 	}
 }
 

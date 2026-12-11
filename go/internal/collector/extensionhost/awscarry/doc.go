@@ -75,9 +75,14 @@
 // loader_failed and attributes.effect posture-truncated. DecidePostureCuts
 // returns those (service_kind, region) pairs, except pairs a slice already
 // covers. Only Inspector2 emits posture rows, so a cut names the canonical
-// inspector2 service and a warning naming any other service makes none. For a cut only posture rows are read. A row the claim holds, by
-// stable key or by the posture identity the finding reducer keys on, is
-// skipped, and each row has its own age bound. The marker names the effect.
+// inspector2 service and a warning naming any other service makes none. A
+// warning the finding reducer would not count for the claim's scope, one for
+// another account or for a service the scope's dedicated slice does not cover,
+// makes none either. DecideSlices has no such filter: it covers every
+// service, not only finding services, and at worst carries rows the reducer
+// would have retracted. For a cut only posture rows are read. A row the claim
+// holds, by stable key or by the posture identity the finding reducer keys on,
+// is skipped, and each row has its own age bound. The marker names the effect.
 // The carry runs here rather than in the reducer so the graph and the Postgres
 // posture store read one posture set.
 //

@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/factenvelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -37,8 +38,14 @@ const postureService = "inspector2"
 // failed, the whole-service slices, is left out, because a slice carries every
 // kind of that service and region, posture rows included. The result is sorted
 // by service then region. Undecodable warnings are skipped; DecideSlices counts
-// them.
-func DecidePostureCuts(own []facts.Envelope, failed []Slice) []Slice {
+// them. A warning the finding reducer would not count for scopeID, one for
+// another account (it quarantines those) or for a service the scope's
+// dedicated slice does not cover, is not a cut either: the reducer would not
+// replace the posture set for it. An unparsed scope skips both checks, as it
+// does in the reducer.
+func DecidePostureCuts(scopeID string, own []facts.Envelope, failed []Slice) []Slice {
+	scopeAccount, _, rawSlice, _ := cloudjoin.ParseAWSScopeID(scopeID)
+	scopeSlice := secfinding.DedicatedServiceSlice(rawSlice)
 	candidates := make(map[sliceKey]sliceFailure)
 	for _, envelope := range own {
 		if envelope.FactKind != cloud.AWSWarningFactKind || envelope.IsTombstone {
@@ -49,7 +56,8 @@ func DecidePostureCuts(own []facts.Envelope, failed []Slice) []Slice {
 			continue
 		}
 		key, failure, ok := postureCut(warning)
-		if !ok {
+		if !ok || !secfinding.WarningAccountMatches(warning.AccountID, scopeAccount) ||
+			!secfinding.WarningCoversSlice(key.service, scopeSlice) {
 			continue
 		}
 		if existing, seen := candidates[key]; !seen || failure.less(existing) {

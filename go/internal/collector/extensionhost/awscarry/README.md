@@ -90,8 +90,16 @@ would prune every resource the cut read did not reach.
 names, whatever its `error_class`. Only Inspector2 emits posture rows, and the
 source read matches `source_service` exactly, so the cut names the canonical
 `inspector2` (the legacy `inspector` token and any case map to it) and a
-warning naming another service makes no cut. A pair that also has a loader-failed slice is
-left to the slice, which carries posture rows too. For each cut:
+warning naming another service makes no cut. The cut also follows the finding
+reducer's warning filter for the claim's scope: a warning for another account
+(the reducer quarantines it) or for a service the scope's dedicated slice does
+not cover makes no cut, because the reducer would not replace the posture set
+for it. To parse the scope the same way, this package imports
+`internal/reducer/cloudjoin` (`ParseAWSScopeID`), the one direct collector
+import of a reducer package. `DecideSlices` has no such filter: it covers every
+service, not only finding services, and at worst carries rows the reducer
+would have retracted. A pair that also has a loader-failed slice is left to the slice, which
+carries posture rows too. For each cut:
 
 - Only the predecessor's `cloud_resource_vulnerability_posture` rows are read,
   with the reader the slices use.

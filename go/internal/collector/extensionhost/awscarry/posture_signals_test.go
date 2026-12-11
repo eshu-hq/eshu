@@ -30,7 +30,7 @@ func TestDecidePostureCutsReadsCollectorGolden(t *testing.T) {
 		ServiceKind: "inspector2", Region: "us-east-1",
 		ErrorClass: awsv1.ErrorClassNetworkTimeout, ErrorCode: "FINDINGS_CLAIM_BUDGET_TRUNCATED",
 	}}
-	if got := DecidePostureCuts([]facts.Envelope{envelope}, nil); !reflect.DeepEqual(got, want) {
+	if got := DecidePostureCuts(testScopeID, []facts.Envelope{envelope}, nil); !reflect.DeepEqual(got, want) {
 		t.Fatalf("DecidePostureCuts(golden) = %+v, want %+v", got, want)
 	}
 	if got, rejected := DecideSlices([]facts.Envelope{envelope}); len(got) != 0 || rejected != 0 {

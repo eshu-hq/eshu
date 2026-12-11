@@ -150,7 +150,7 @@ func (c *Carrier) Carry(ctx context.Context, item workflow.WorkItem, own []facts
 			slog.String(telemetry.LogKeyGenerationID, item.GenerationID),
 			slog.Int("rejected_warning_count", rejected))
 	}
-	cuts := DecidePostureCuts(own, slices)
+	cuts := DecidePostureCuts(item.ScopeID, own, slices)
 	if len(slices) == 0 && len(cuts) == 0 {
 		return Result{}, nil
 	}
