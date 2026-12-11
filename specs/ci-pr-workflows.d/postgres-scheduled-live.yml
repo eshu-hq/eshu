@@ -113,7 +113,6 @@ workflows:
   - go/internal/storage/postgres/aws_cloud_runtime_drift_findings.go
   - go/internal/storage/postgres/aws_cloud_runtime_drift_regional_scopes_live_test.go
   - go/internal/storage/postgres/aws_cloud_runtime_drift_selectors.go
-  - go/internal/storage/postgres/aws_freshness_defer_live_test.go
   - go/internal/storage/postgres/backend_uid_resolver_live_test.go
   - go/internal/storage/postgres/backfill/argocd_scope_index*.go
   - go/internal/storage/postgres/backfill/targeted/*.go
@@ -159,6 +158,7 @@ workflows:
   - go/internal/storage/postgres/crossplane/satisfied_by_redrive_live_test.go
   - go/internal/storage/postgres/crossplane/testdata/**
   - go/internal/storage/postgres/deferred_trigger_backlog_live_test.go
+  - go/internal/storage/postgres/deferred_trigger_claim_live_test.go
   - go/internal/storage/postgres/delta_union_overcap_live_test.go
   - go/internal/storage/postgres/deploy/config/*.go
   - go/internal/storage/postgres/deploy/config/store_live_test.go

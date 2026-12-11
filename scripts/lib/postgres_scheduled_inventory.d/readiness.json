@@ -365,7 +365,7 @@
       "TestAWSCarryForwardVerifyWaitsOnUncommittedSourceChangeLive"
     ]
   },
-  "go/internal/storage/postgres/aws_freshness_defer_live_test.go": {
+  "go/internal/storage/postgres/deferred_trigger_claim_live_test.go": {
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
