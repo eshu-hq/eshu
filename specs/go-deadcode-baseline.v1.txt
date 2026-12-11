@@ -2863,7 +2863,7 @@ internal/storage/postgres/status/summary/store.go:103:6: unreachable func: Read
 internal/storage/postgres/status/summary/store.go:141:19: unreachable func: sqlStore.Upsert
 internal/storage/postgres/status/summary/store.go:146:19: unreachable func: sqlStore.Read
 internal/storage/postgres/status/summary/store.go:64:6: unreachable func: NewStore
-internal/storage/postgres/status_aws_cloud.go:156:6: unreachable func: readAWSCloudScanStatuses
+internal/storage/postgres/status_aws_cloud.go:159:6: unreachable func: readAWSCloudScanStatuses
 internal/storage/postgres/status_operations.go:238:6: unreachable func: NewLiveActivityStore
 internal/storage/postgres/summary_store.go:81:6: unreachable func: FunctionSummarySchemaSQL
 internal/storage/postgres/supply/chain/index/backfill.go:155:25: unreachable func: BackfillRunner.WithAssetOwnedEvaluationEnabled

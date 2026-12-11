@@ -240,40 +240,48 @@ func TestAWSCarryForwardReaderPlanLive(t *testing.T) {
 		t.Run(mode.name, func(t *testing.T) {
 			plan := explainCarryReader(t, p, mode.disableHash)
 			t.Logf("carry reader plan:\n%s", plan)
-			if mode.wantNestLoop {
-				// The leg exists to exercise the nested-loop shape, so it must
-				// see one: no Hash Join, no Merge Join (the other join methods
-				// the planner could fall back to), and a Nested Loop present.
-				for _, join := range []string{"Hash Join", "Merge Join"} {
-					if strings.Contains(plan, join) {
-						t.Fatalf("hash join disabled but the plan still has a %s, not the nested-loop shape", join)
-					}
-				}
-				if !strings.Contains(plan, "Nested Loop") {
-					t.Fatal("hash join disabled but the plan has no Nested Loop")
-				}
-			}
-			// Both indexes lead with (scope_id, generation_id); ANALYZE sampling
-			// picks one or the other between runs, and either bounds the read to
-			// the source generation.
-			if !strings.Contains(plan, "fact_records_scope_generation_idx") &&
-				!strings.Contains(plan, "fact_records_scope_generation_keyset_idx") {
-				t.Fatal("carry reader plan does not reach fact_records through a (scope_id, generation_id) index")
-			}
-			// The source lookup may use either scope_generations index that bounds
-			// it (the scope-latest lookup or the pending/active partial index); it
-			// must not scan the whole generation history.
-			for _, table := range []string{"fact_records", "scope_generations"} {
-				if strings.Contains(plan, "Seq Scan on "+table) {
-					t.Fatalf("carry reader plan seq-scans %s", table)
-				}
-			}
-			// Without the service prefilter the nested-loop shape materialized
-			// every candidate row and rescanned it per selector, spilling to disk.
-			if strings.Contains(plan, "temp read") || strings.Contains(plan, "Storage: Disk") {
-				t.Fatal("carry reader plan spills to disk")
-			}
+			assertCarryPlanBounded(t, plan, mode.wantNestLoop)
 		})
+	}
+}
+
+// assertCarryPlanBounded fails a reader plan that is not bounded by the source
+// generation, seq-scans fact_records or scope_generations, or spills to disk.
+// With wantNestLoop the plan must also have the nested-loop shape.
+func assertCarryPlanBounded(t *testing.T, plan string, wantNestLoop bool) {
+	t.Helper()
+	if wantNestLoop {
+		// The leg exists to exercise the nested-loop shape, so it must
+		// see one: no Hash Join, no Merge Join (the other join methods
+		// the planner could fall back to), and a Nested Loop present.
+		for _, join := range []string{"Hash Join", "Merge Join"} {
+			if strings.Contains(plan, join) {
+				t.Fatalf("hash join disabled but the plan still has a %s, not the nested-loop shape", join)
+			}
+		}
+		if !strings.Contains(plan, "Nested Loop") {
+			t.Fatal("hash join disabled but the plan has no Nested Loop")
+		}
+	}
+	// Both indexes lead with (scope_id, generation_id); ANALYZE sampling
+	// picks one or the other between runs, and either bounds the read to
+	// the source generation.
+	if !strings.Contains(plan, "fact_records_scope_generation_idx") &&
+		!strings.Contains(plan, "fact_records_scope_generation_keyset_idx") {
+		t.Fatal("carry reader plan does not reach fact_records through a (scope_id, generation_id) index")
+	}
+	// The source lookup may use either scope_generations index that bounds
+	// it (the scope-latest lookup or the pending/active partial index); it
+	// must not scan the whole generation history.
+	for _, table := range []string{"fact_records", "scope_generations"} {
+		if strings.Contains(plan, "Seq Scan on "+table) {
+			t.Fatalf("carry reader plan seq-scans %s", table)
+		}
+	}
+	// Without the service prefilter the nested-loop shape materialized
+	// every candidate row and rescanned it per selector, spilling to disk.
+	if strings.Contains(plan, "temp read") || strings.Contains(plan, "Storage: Disk") {
+		t.Fatal("carry reader plan spills to disk")
 	}
 }
 
@@ -355,21 +363,30 @@ func seedCarryPlanVolume(t *testing.T, p *awsCarryProof) {
 // enable_hashjoin = off first, so the planner must pick a nested loop.
 func explainCarryReader(t *testing.T, p *awsCarryProof, disableHashJoin bool) string {
 	t.Helper()
+	plan, args := explainCarryQuery(t, p, awscarry.SourceQuery{
+		ScopeID: awsCarryScopeID, GenerationID: "gen-2", Selectors: awscarry.Selectors(),
+		Slices:       []awscarry.Slice{{ServiceKind: "guardduty", Region: awsCarryRegion, ErrorClass: "throttled"}},
+		GlobalRegion: awscarry.GlobalRegion,
+	}, disableHashJoin)
+	if !strings.Contains(fmt.Sprint(args[2]), "aws_relationship") {
+		t.Fatalf("reader selector kinds %v do not include aws_relationship", args[2])
+	}
+	return plan
+}
+
+// explainCarryQuery captures the production reader statement for query, then
+// explains it inside a transaction, returning the plan and the arguments.
+func explainCarryQuery(
+	t *testing.T, p *awsCarryProof, query awscarry.SourceQuery, disableHashJoin bool,
+) (string, []any) {
+	t.Helper()
 	capture := &carryQueryCapture{}
 	reader, err := carry.NewStore(capture)
 	if err != nil {
 		t.Fatalf("carry.NewStore(capture) error = %v", err)
 	}
-	_, err = reader.ReadCarrySource(context.Background(), awscarry.SourceQuery{
-		ScopeID: awsCarryScopeID, GenerationID: "gen-2", Selectors: awscarry.Selectors(),
-		Slices:       []awscarry.Slice{{ServiceKind: "guardduty", Region: awsCarryRegion, ErrorClass: "throttled"}},
-		GlobalRegion: awscarry.GlobalRegion,
-	})
-	if !errors.Is(err, errCarryQueryCaptured) {
+	if _, err = reader.ReadCarrySource(context.Background(), query); !errors.Is(err, errCarryQueryCaptured) {
 		t.Fatalf("ReadCarrySource(capture) error = %v, want the capture sentinel", err)
-	}
-	if !strings.Contains(fmt.Sprint(capture.args[2]), "aws_relationship") {
-		t.Fatalf("reader selector kinds %v do not include aws_relationship", capture.args[2])
 	}
 	tx, err := p.database.BeginTx(context.Background(), nil)
 	if err != nil {
@@ -397,5 +414,5 @@ func explainCarryReader(t *testing.T, p *awsCarryProof, disableHashJoin bool) st
 	if err := rows.Err(); err != nil {
 		t.Fatalf("iterate plan: %v", err)
 	}
-	return strings.Join(lines, "\n")
+	return strings.Join(lines, "\n"), capture.args
 }

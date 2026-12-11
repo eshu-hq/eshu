@@ -148,6 +148,8 @@ type markerRecord struct {
 	SourceGenerationID string `json:"source_generation_id"`
 	CarriedFacts       int    `json:"carried_facts"`
 	OldestObservedAt   string `json:"oldest_observed_at"`
+	// Effect is set only on a posture-cut marker.
+	Effect string `json:"effect,omitempty"`
 }
 
 // VerifySourceWriter returns the commit-transaction writer for verification.
@@ -165,6 +167,7 @@ func (s *Store) VerifySourceWriter(verification awscarry.Verification) collector
 				SourceGenerationID: marker.SourceGenerationID,
 				CarriedFacts:       marker.CarriedFacts,
 				OldestObservedAt:   marker.OldestObservedAt.UTC().Format(time.RFC3339Nano),
+				Effect:             marker.Effect,
 			}
 		}
 		encoded, err := json.Marshal(records)

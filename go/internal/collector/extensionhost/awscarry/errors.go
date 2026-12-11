@@ -14,7 +14,8 @@ const (
 	// FailureClassSourceRead marks a failed read of the carry source.
 	FailureClassSourceRead = "aws_carry_forward_source_read"
 	// FailureClassSourceChanged marks a commit that found the carry source
-	// was no longer the scope's newest pending or active generation.
+	// was no longer the scope's newest pending or active generation, or a
+	// claim whose slice and posture-cut reads named different sources.
 	FailureClassSourceChanged = "aws_carry_forward_source_changed"
 	// FailureClassGrantRead marks a carry that could not read the live
 	// producer grants, so it could not tell which rows may be carried.
@@ -22,7 +23,8 @@ const (
 )
 
 // ErrSourceChanged reports that the carry source moved between the read and
-// the commit transaction's re-verification. Nothing committed.
+// the commit transaction's re-verification, or between a claim's two reads.
+// Nothing committed.
 var ErrSourceChanged = errors.New("aws carry-forward source generation changed before commit")
 
 // SourceChangedError is the typed ErrSourceChanged the commit writer returns.

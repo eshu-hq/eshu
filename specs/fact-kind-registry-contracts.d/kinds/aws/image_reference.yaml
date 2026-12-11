@@ -9,4 +9,4 @@ producers:
     - collector-aws-cloud
 reducer_bindings:
     - containerimage/containerimage_handle_aws
-declaration: go/internal/facts/cloud/aws.go:129
+declaration: go/internal/facts/cloud/aws.go:136

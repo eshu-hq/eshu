@@ -104,6 +104,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "transient_carry_expiry_live_test.go",
             "transient_carry_for_share_live_test.go",
             "transient_carry_live_test.go",
+            "transient_carry_posture_live_test.go",
             "transient_carry_relationship_live_test.go",
         ):
             row = inventory[f"go/internal/storage/postgres/{name}"]

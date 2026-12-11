@@ -40,7 +40,7 @@ func TestShouldPersistPosturesEachSignalAloneSuffices(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			coverage := computeBatchServiceCoverage(
-				tc.scopeID, nil, tc.postures, nil, nil, tc.controlPlane, tc.warnings,
+				tc.scopeID, nil, tc.postures, nil, nil, tc.controlPlane, tc.warnings, nil,
 			)
 			if got := coverage.shouldPersistPostures(); got != tc.want {
 				t.Fatalf("shouldPersistPostures() = %v, want %v", got, tc.want)
@@ -58,7 +58,7 @@ func TestCoverageWarningKeepsSmallestErrorClassForSameKind(t *testing.T) {
 	throttled := warningEnvelope("w-gd-throttled", "guardduty", "loader_failed", "throttled")
 	denied := warningEnvelope("w-gd-denied", "guardduty", "loader_failed", "access_denied")
 	for _, order := range [][]facts.Envelope{{throttled, denied}, {denied, throttled}} {
-		covered, _, quarantined, err := decodeCoverageWarnings(warningScopeID, order)
+		covered, _, _, quarantined, err := decodeCoverageWarnings(warningScopeID, order)
 		if err != nil {
 			t.Fatalf("decodeCoverageWarnings() error = %v", err)
 		}

@@ -10,7 +10,7 @@ admission_hook: facts.ValidateSchemaVersion
 read_surface: GET /api/v0/cloud/inventory
 truth_profile: provider_gated
 provider_key_independent: false
-declaration: go/internal/facts/cloud/aws.go:114
+declaration: go/internal/facts/cloud/aws.go:121
 kinds:
     - aws_dns_record
     - aws_iam_permission

@@ -197,7 +197,7 @@ func TestAWSCloudStatusAndLifecycleWarningReadbackExplainLive(t *testing.T) {
 	// Seed a production-shaped fixture:
 	// - 40 background scopes x 260 non-warning aws_resource facts = 10,400 facts
 	// - 1 large hot target generation with 10,000 non-warning aws_resource facts
-	//   + 4 aws_warning facts (3 active + 1 tombstoned)
+	//   + 5 aws_warning facts (4 active, one of them a posture cut, + 1 tombstoned)
 	// - 84 aws_scan_status rows (> Limit=50) spanning background and target scopes
 	exec("background scopes", `
 		INSERT INTO ingestion_scopes (
@@ -302,8 +302,9 @@ func TestAWSCloudStatusAndLifecycleWarningReadbackExplainLive(t *testing.T) {
 			('collector-aws-live', '123456789012', 'us-east-1', 'iam', '%s', '%s', 'succeeded', 'committed', now()),
 			('collector-aws-live', '123456789012', 'us-east-1', 'ec2', '%s', '%s', 'succeeded', 'committed', now()),
 			('collector-aws-live', '123456789012', 'us-east-1', 'eks', '%s', '%s', 'succeeded', 'committed', now()),
-			('collector-aws-live', '123456789012', 'us-east-1', 's3',  '%s', '%s', 'succeeded', 'committed', now())
-	`, targetScope, targetGen, targetScope, targetGen, targetScope, targetGen, targetScope, targetGen))
+			('collector-aws-live', '123456789012', 'us-east-1', 's3',  '%s', '%s', 'succeeded', 'committed', now()),
+			('collector-aws-live', '123456789012', 'us-east-1', 'inspector2', '%s', '%s', 'succeeded', 'committed', now())
+	`, targetScope, targetGen, targetScope, targetGen, targetScope, targetGen, targetScope, targetGen, targetScope, targetGen))
 
 	exec("target non-warning fact_records (10,000 rows in hot generation)", fmt.Sprintf(`
 		INSERT INTO fact_records (
@@ -330,8 +331,10 @@ func TestAWSCloudStatusAndLifecycleWarningReadbackExplainLive(t *testing.T) {
 			('warn-eks-notfound', '%s', '%s', 'aws_warning', 'w-eks', 'aws', 'w-eks', now(), now(), FALSE,
 			 '{"warning_kind":"loader_failed","error_class":"not_found","service_kind":"eks"}'::jsonb),
 			('warn-s3-tombstone', '%s', '%s', 'aws_warning', 'w-s3-tomb', 'aws', 'w-s3-tomb', now(), now(), TRUE,
-			 '{"warning_kind":"permission_denied","error_class":"access_denied","service_kind":"s3"}'::jsonb)
-	`, targetScope, targetGen, targetScope, targetGen, targetScope, targetGen, targetScope, targetGen))
+			 '{"warning_kind":"permission_denied","error_class":"access_denied","service_kind":"s3"}'::jsonb),
+			('warn-insp-posture', '%s', '%s', 'aws_warning', 'w-insp', 'aws', 'w-insp', now(), now(), FALSE,
+			 '{"warning_kind":"loader_failed","error_class":"network_timeout","service_kind":"inspector2","attributes":{"effect":"posture-truncated"}}'::jsonb)
+	`, targetScope, targetGen, targetScope, targetGen, targetScope, targetGen, targetScope, targetGen, targetScope, targetGen))
 
 	exec("VACUUM ANALYZE", `VACUUM ANALYZE ingestion_scopes, scope_generations, fact_records, fact_work_items, aws_scan_status`)
 
@@ -360,6 +363,9 @@ func TestAWSCloudStatusAndLifecycleWarningReadbackExplainLive(t *testing.T) {
 	if got := bySvc["s3"]; got.WarningCount != 0 || len(got.DeniedServices) != 0 || len(got.SkippedServices) != 0 {
 		t.Fatalf("s3 scan status with tombstoned warning unexpected: %+v", got)
 	}
+	if got := bySvc["inspector2"]; got.WarningCount != 1 || len(got.DeniedServices) != 0 || len(got.SkippedServices) != 0 {
+		t.Fatalf("inspector2 scan status with a posture cut unexpected: %+v", got)
+	}
 
 	page, err := NewStatusStore(SQLDB{DB: database}).ListGenerationLifecycle(ctx, generation.LifecycleFilter{
 		ScopeID: targetScope,
@@ -372,7 +378,7 @@ func TestAWSCloudStatusAndLifecycleWarningReadbackExplainLive(t *testing.T) {
 		t.Fatalf("lifecycle records = %d, want 1", len(page.Records))
 	}
 	rec := page.Records[0]
-	if rec.WarningCount != 3 || !reflect.DeepEqual(rec.DeniedServices, []string{"iam"}) || !reflect.DeepEqual(rec.SkippedServices, []string{"ec2", "eks"}) {
+	if rec.WarningCount != 4 || !reflect.DeepEqual(rec.DeniedServices, []string{"iam"}) || !reflect.DeepEqual(rec.SkippedServices, []string{"ec2", "eks"}) {
 		t.Fatalf("lifecycle warning rollup unexpected: %+v", rec)
 	}
 
@@ -385,8 +391,8 @@ func TestAWSCloudStatusAndLifecycleWarningReadbackExplainLive(t *testing.T) {
 	if len(unfilteredPage.Records) != 20 || !unfilteredPage.Truncated {
 		t.Fatalf("unfiltered lifecycle records=%d truncated=%t, want 20/true", len(unfilteredPage.Records), unfilteredPage.Truncated)
 	}
-	if unfilteredPage.Records[0].ScopeID != targetScope || unfilteredPage.Records[0].WarningCount != 3 {
-		t.Fatalf("unfiltered first row = %+v, want target hot generation with WarningCount=3", unfilteredPage.Records[0])
+	if unfilteredPage.Records[0].ScopeID != targetScope || unfilteredPage.Records[0].WarningCount != 4 {
+		t.Fatalf("unfiltered first row = %+v, want target hot generation with WarningCount=4", unfilteredPage.Records[0])
 	}
 
 	conn, err := database.Conn(ctx)
@@ -413,7 +419,7 @@ func TestAWSCloudStatusAndLifecycleWarningReadbackExplainLive(t *testing.T) {
 			t, ctx, conn, "aws_scan_status_"+mode, mode, awsCloudScanStatusQuery,
 			`50`,
 		)
-		assertFactRecordsWarningPlan(t, scanRes, "awsCloudScanStatusQuery ["+mode+"]", 50, 4)
+		assertFactRecordsWarningPlan(t, scanRes, "awsCloudScanStatusQuery ["+mode+"]", 50, 5)
 	}
 
 	// Prove per-row aws_warning LATERAL truncation on a warning-heavy generation

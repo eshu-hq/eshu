@@ -1,0 +1,39 @@
+{
+  "input": {
+    "account_id": "123456789012",
+    "claim_token": "fence-1",
+    "collector_instance_id": "aws-cloud-primary",
+    "generation_id": "generation-1",
+    "observed_at": "2026-10-29T00:00:00Z",
+    "region": "us-east-1",
+    "scope_id": "component:aws-cloud-primary",
+    "service": "inspector2",
+    "source_uri": "aws://123456789012/us-east-1"
+  },
+  "expected": {
+    "kind": "aws_warning",
+    "payload": {
+      "account_id": "123456789012",
+      "attributes": {
+        "effect": "posture-truncated",
+        "error_code": "FINDINGS_CLAIM_BUDGET_TRUNCATED",
+        "operation": "ListFindings",
+        "page_limit": 1000,
+        "pages_read": 1,
+        "resource": "region:us-east-1",
+        "stop_reason": "claim_deadline",
+        "stream": "findings"
+      },
+      "collector_instance_id": "aws-cloud-primary",
+      "error_class": "network_timeout",
+      "message": "inspector2/us-east-1 vulnerability posture truncated: findings read stopped by claim_deadline after 1 of at most 1000 page(s)",
+      "region": "us-east-1",
+      "service_kind": "inspector2",
+      "warning_kind": "loader_failed"
+    },
+    "schema_version": "1.0.0",
+    "source_record_id": "inspector2:us-east-1",
+    "source_uri": "aws://123456789012/us-east-1",
+    "stable_key": "abc53493a67fede950e08931e978e8b9913b32e9035d19556790ee865b6f94a6"
+  }
+}

@@ -82,8 +82,8 @@ contents, database contents, Lambda packages, GuardDuty finding bodies,
 GuardDuty filter criteria, GuardDuty threat intel/IP list contents, WAFv2 IP
 set address lists, WAFv2 regex pattern bodies, WAFv2 rule `Statement` bodies,
 Network Firewall rule group rule sources (Suricata signature bodies),
-Inspector v2 finding details, Inspector v2 filter criteria, or Inspector v2 CIS
-scan results.
+Inspector v2 code snippets or SBOM exports, Inspector v2 filter criteria, or
+Inspector v2 CIS scan results.
 
 CloudWatch, CodeBuild, ECS, Lambda, Security Hub, Organizations, and IAM
 Identity Center (`ssoadmin`) scans require the satellite redaction key before
@@ -167,23 +167,31 @@ firewall policies, rule groups, and TLS inspection configurations,
 the build path if a mutation method or `DescribeRuleGroup` is added, and a
 struct reflection test fails if a scanner-owned type gains a rule-body field.
 
-Inspector v2 finding details are not persisted. A CVE plus package version plus
-affected host ARN reveals exploitation surface. Inspector v2 filter criteria
-expressions, filter descriptions, and filter reasons, plus CIS scan results, are
-also out of scope; filter facts carry non-criteria identity only (filter ARN,
-name, action, and owner ID). The Inspector v2 scanner emits account status,
-enabled scan features, member accounts, filter non-criteria identity, and CIS
-scan configuration metadata, and makes no finding-listing or finding-aggregation
-call.
+The Inspector v2 scanner needs four read APIs:
+`inspector2:BatchGetAccountStatus` (account status and enabled scan features),
+`inspector2:ListFindingAggregations` (account severity totals),
+`inspector2:ListCoverage`, and `inspector2:ListFindings` (per-resource
+vulnerability posture rows and bounded `cloud_security_finding` summaries). A
+summary carries the CVE ID, package name, installed and fixed versions,
+remediation, EPSS score, and affected resources, so treat these facts as
+exploitation-surface data. The finding `Description`, vulnerable package
+`FilePath`, exploit prose, and code snippets are never persisted. The scanner
+reads no member accounts, findings filters, or CIS scan configurations or
+results.
+
+When the satellite stops its Inspector v2 vulnerability posture read early, the
+extension host carries the unread posture rows forward from the previous
+generation. See
+[Cut Inspector2 posture reads](collector-aws-cloud.md#cut-inspector2-posture-reads).
 
 Do not grant Inspector v2 mutation APIs to the collector role: `Enable`,
 `Disable`, `EnableDelegatedAdminAccount`, `DisableDelegatedAdminAccount`,
 `AssociateMember`, `DisassociateMember`, `CreateFilter`, `UpdateFilter`,
 `DeleteFilter`, `CreateCisScanConfiguration`, `UpdateCisScanConfiguration`,
 `DeleteCisScanConfiguration`, or `BatchUpdateMemberEc2DeepInspectionStatus`. Do
-not grant `GetFilter`, `ListFindings`, `GetFindings`, `ListFindingAggregations`,
-`BatchGetFindingDetails`, `BatchGetCodeSnippet`, `GetSbomExport`,
-`GetCisScanReport`, or `GetCisScanResultDetails`.
+not grant `GetFilter`, `GetFindings`, `BatchGetFindingDetails`,
+`BatchGetCodeSnippet`, `GetSbomExport`, `GetCisScanReport`, or
+`GetCisScanResultDetails`.
 
 OpenSearch is the collector's highest index/search-data exposure surface and is
 metadata-only by construction. The scanner reaches the control plane through
@@ -214,8 +222,9 @@ Do not persist credential material, bearer tokens, session tokens, presigned
 query parameters, secret values, policy JSON payload bodies, queue messages, log
 events, database rows, object contents, Lambda package contents, GuardDuty
 finding bodies, GuardDuty filter criteria, GuardDuty list contents, Inspector v2
-finding details, Inspector v2 filter criteria, Inspector v2 CIS scan results, or
-raw AWS error payloads in facts or metric labels.
+finding descriptions, package file paths, or code snippets, Inspector v2 filter
+criteria, Inspector v2 CIS scan results, or raw AWS error payloads in facts or
+metric labels.
 
 ## Helm Notes
 

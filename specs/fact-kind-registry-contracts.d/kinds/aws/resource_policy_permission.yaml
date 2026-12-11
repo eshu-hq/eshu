@@ -9,4 +9,4 @@ producers:
     - collector-aws-cloud
 reducer_bindings:
     - iamcan/iamcan_handle_aws
-declaration: go/internal/facts/cloud/aws.go:132
+declaration: go/internal/facts/cloud/aws.go:139

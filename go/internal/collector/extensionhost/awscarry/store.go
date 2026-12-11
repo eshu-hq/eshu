@@ -56,6 +56,10 @@ type Marker struct {
 	SourceGenerationID string
 	CarriedFacts       int
 	OldestObservedAt   time.Time
+	// Effect is the warning effect of a posture-truncated cut
+	// (cloud.AWSWarningEffectPostureTruncated), whose marker counts carried
+	// posture rows only. It is empty for a whole-service slice.
+	Effect string
 }
 
 // Verification is what the commit transaction re-checks before it commits

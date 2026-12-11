@@ -49,6 +49,13 @@ const (
 	AWSResourcePolicyPermissionFactKind = "aws_resource_policy_permission"
 	// AWSWarningFactKind identifies one non-fatal AWS scanner warning.
 	AWSWarningFactKind = "aws_warning"
+	// AWSWarningEffectPostureTruncated is the aws_warning attributes.effect of a
+	// resource vulnerability posture read the collector cut short (deadline,
+	// record budget, or error) while keeping the rows it had read
+	// (eshu-hq/eshu#12540). It shares warning_kind loader_failed with a
+	// whole-service failure, so a consumer must read the effect: the service's
+	// other reads completed.
+	AWSWarningEffectPostureTruncated = "posture-truncated"
 
 	// AWSResourceSchemaVersion is the first AWS resource fact schema.
 	AWSResourceSchemaVersion = "1.0.0"

@@ -12,8 +12,10 @@ had vanished.
 ```mermaid
 flowchart LR
   A["claim's own envelopes"] --> B["DecideSlices"]
-  B -->|"no transient slice"| Z["commit own facts only"]
+  A --> P["DecidePostureCuts"]
+  B -->|"no slice, no cut"| Z["commit own facts only"]
   B -->|"slices"| C["Store.ReadCarrySource"]
+  P -->|"cuts, posture rows only"| C
   C -->|"no predecessor"| Z
   C -->|"matching rows"| D["rebind via InternalFromSDKFact"]
   D --> E["own + carried facts, one commit stream"]
@@ -35,16 +37,18 @@ carry. They are real answers from AWS or a collector defect, and retraction
 is the correct result for them.
 
 `testdata/aws_warning_loader_failed_*.json` are byte-identical copies of the
-AWS collector's own warning goldens: a throttled loader, and a loader skipped
+AWS collector's own warning goldens: a throttled loader, a loader skipped
 because the claim budget ran out (`network_timeout`, `error_code`
-`ClaimBudgetExhausted`). Both stamp effect `loader-failed`.
+`ClaimBudgetExhausted`), and a cut posture read (see below). The first two
+stamp effect `loader-failed`, and
 `TestDecideSlicesCarriesCollectorLoaderFailedGoldens` decodes each one through
-factschema and requires it to carry. When the collector changes what it
-emits, copy the new goldens here and rerun that test. The collector builds a
-warning's stable key from operation, resource, and effect only, so the two
-goldens share one key, and a generation never holds both for one service and
-region. Nothing here depends on stable keys being unique across error
-classes.
+factschema and requires it to carry. The third stamps `posture-truncated`, and
+`TestDecidePostureCutsReadsCollectorGolden` requires it to make a cut and no
+slice. When the collector changes what it emits, copy the new goldens here and
+rerun those tests. The collector builds a warning's stable key from operation,
+resource, and effect only, so the two loader-failed goldens share one key, and
+a generation never holds both for one service and region. Nothing here depends
+on stable keys being unique across error classes.
 
 An own `aws-global` row for the failed service blocks a regional slice too.
 That assumes a service's `aws-global` rows come from one account-wide pass,
@@ -65,11 +69,62 @@ plus one trailing newline.
 | --- | --- |
 | `aws_warning_loader_failed_throttled.json` | `testdata/aws_warning_loader_failed_throttled.json` on branch `feat/93-adaptive-retry`, commit `dec5ccd241b45563619da082d594b34d5f5a8fc0` (collector #93, not yet on `main`) |
 | `aws_warning_loader_failed_budget_exhausted.json` | `testdata/aws_warning_loader_failed_budget_exhausted.json`, same branch and commit |
+| `aws_warning_loader_failed_posture_truncated.json` | `testdata/aws_warning_loader_failed_posture_truncated.json` on branch `fix/105-posture-tail`, commit `d9a6a0a6a4ecdd51ba3e70c83470b3473f1c6521` (collector #105, not yet on `main`) |
 | `aws_relationship_s3_bucket_logs_to_bucket.json` | `frozenWave1S3LoggingPayload` in `s3_wave1_parity_test.go` at `main` `d391ca3ddad5c121237ad1dc47f0e93aab99274d` |
 | `aws_relationship_iam_role_trusts_principal.json` | `frozenWave1IAMTrust0Payload` in `iam_wave1_parity_test.go` at the same commit |
 
 The collector's parity tests assert that `NewRelationshipFact` produces those
 two relationship payloads, so they are what the collector emits.
+
+## Posture reads cut short
+
+The collector can cut its Inspector2 posture read at the claim deadline, at the
+record budget, or on an error, and still emit the rows it had read
+(eshu-hq/eshu#12540). It reports the cut as an `aws_warning` with
+`warning_kind` `loader_failed` and `attributes.effect` `posture-truncated`.
+The rest of the service answered, so only posture is partial. The finding
+reducer writes each generation's posture set as complete, so without a carry it
+would prune every resource the cut read did not reach.
+
+`DecidePostureCuts` returns one cut per `(service_kind, region)` such a warning
+names, whatever its `error_class`. A pair that also has a loader-failed slice is
+left to the slice, which carries posture rows too. For each cut:
+
+- Only the predecessor's `cloud_resource_vulnerability_posture` rows are read,
+  with the reader the slices use.
+- Own rows win. A row is skipped when the claim holds its stable key, or a
+  posture row for the same resource by the identity the finding reducer keys on
+  (`finding.ComputePostureUID`): provider, source_service, account, region,
+  resource type, and resource id, with provider, source_service, and region
+  compared without case. `TestPostureIdentityMatchesReducerUID` pins the two
+  identities together.
+- Each row has its own age bound. A row older than the bound, or with no
+  `observed_at`, drops; the others still carry.
+- A carried row keeps its stored payload, `truncated`, `scan_status`, and
+  `observed_at` included.
+- The marker names effect `posture-truncated`.
+
+Without the warning nothing is read, and a complete read still prunes.
+
+`testdata/aws_warning_loader_failed_posture_truncated.json` is the collector's
+golden for a cut read (eshu-collector-aws-cloud#105); see Golden origins.
+
+### Why the host carries, not the reducer
+
+One posture set feeds two reducer writers: the graph, which retracts posture
+nodes absent from the set, and the Postgres posture store, which prunes rows
+absent from it. Carrying in the host puts the rows in the generation, so both
+writers read one set and cannot disagree, and the carry keeps the age bound and
+markers of the slice carry. A reducer rule that skipped pruning whenever a row
+is truncated would keep rows with no age bound, and both writers would need the
+same exception.
+
+### Two reads, one predecessor
+
+Slices and cuts read different kinds, so a claim with both reads the source
+twice. If the two reads name different predecessors, `Carry` returns the
+retryable `*SourceChangedError`; one verification writer checks the one
+predecessor in the commit transaction.
 
 ## Which rows carry
 
@@ -119,7 +174,8 @@ A carried row keeps payload, stable key, schema version, source reference,
 `observed_at`, and tombstone flag. It takes a new fact id from
 `factenvelope.InternalFromSDKFact` with the new generation, the same formula
 the host uses for its own facts. A row whose `(kind, stable key)` the claim
-already emitted is skipped. The caller's `Admit` function applies the live
+already emitted is skipped, and a cut also skips a row whose resource the claim
+emitted. The caller's `Admit` function applies the live
 producer grants, so a revoked kind is not carried. When `Admit` reports that
 the grants could not be read, `Carry` returns `*GrantReadError` (failure
 class `aws_carry_forward_grant_read`, retryable) instead of carrying nothing,
@@ -132,7 +188,8 @@ below expires it, and `observed_at` shows how old they are. The verification
 writer re-checks the source inside the commit transaction, under the scope
 row lock. If the source moved, it returns `*SourceChangedError`, which is
 retryable, and the whole generation rolls back. It also records one marker
-per slice under `aws_carry_forward` in the new generation's payload.
+per slice or cut that carried a row, under `aws_carry_forward` in the new
+generation's payload.
 
 ## Age bound
 
@@ -142,13 +199,17 @@ hours (`MinMaxAge`, `MaxMaxAge`); `NewCarrier` rejects a non-positive value,
 so the bound cannot be switched off. The check runs in `Carrier.carry` after
 the reader returns, per slice:
 
-- The age is `Now()` minus the oldest `observed_at` among the slice's
-  carryable rows: rows that are not already an own fact and that `Admit`
-  allowed.
-- Strictly more than `MaxAge` expires the slice. Exactly `MaxAge` carries. A
-  zero `observed_at` expires, because its age is unknowable.
-- A slice carries all of its rows or none. One stale row expires its fresh
-  siblings.
+- A slice's age is `Now()` minus the oldest `observed_at` among its
+  carryable rows (rows that are not already an own fact and that `Admit`
+  allowed), vulnerability posture rows aside.
+- Strictly more than `MaxAge` expires. Exactly `MaxAge` carries. A zero
+  `observed_at` expires, because its age is unknowable.
+- Those rows carry or expire together: one stale row expires its fresh
+  siblings, and an expired slice carries nothing.
+- Posture rows are bounded one by one by their own `observed_at`, in a live
+  slice as in a cut. A cut read leaves one resource's row older than the rest,
+  so one row carried by an earlier cut must not expire a service that fails
+  later.
 - Carried rows keep their original `observed_at`, so a chain of failed claims
   ages from the first observation and cannot extend itself.
 - Every carried class is bounded, `throttled` and `network_timeout` alike.
@@ -187,11 +248,11 @@ because they arrive in the same stream.
 
 | Signal | What it shows |
 | --- | --- |
-| `eshu_dp_aws_carry_forward_slices_total{failure_class, outcome}` | One per decided slice: `carried`, `expired` (the slice outlived the age bound), `no_predecessor`, `no_source_rows`, `grant_denied` (every matching row lacked a live producer grant), or `source_changed`. |
-| `eshu_dp_aws_carry_forward_facts_total{failure_class, outcome}` | `carried`: rows handed to the new generation's commit; a `source_changed` on the same slice means they did not commit. `expired`: rows dropped because their slice outlived the bound. `grant_denied`: matching rows the live grants rejected. |
-| `eshu_dp_aws_carry_forward_age_seconds{failure_class, outcome}` | Histogram of the oldest carryable row's age, one observation per slice that had source rows, `outcome` `carried` or `expired`. Buckets 1h, 3h, 6h, 12h, 24h, 48h, 72h, 7d, 14d, 30d. A row observed after the host clock records 0, and a slice whose oldest row has no `observed_at` expires with no observation; its log line carries `age_unknown=true` instead of `carried_age_seconds`. |
-| Span `collector.aws_carry_forward` | The predecessor read and rebinding for one claim. |
-| Log `aws carry-forward slice decided` | Service, region, error class, `error_code`, outcome, source generation, carried count, oldest carried `observed_at`, and for carried and expired slices `carried_age_seconds` and `max_age_seconds` (`age_unknown=true` in place of `carried_age_seconds` when the oldest row has no `observed_at`); expired slices add `expired_fact_count`. |
+| `eshu_dp_aws_carry_forward_slices_total{failure_class, outcome}` | One per decided slice or posture cut: `carried`, `expired` (nothing carried and at least one row was past the age bound), `no_predecessor`, `no_source_rows`, `grant_denied` (every matching row lacked a live producer grant), or `source_changed`. A slice or cut whose rows carried in part counts once, as `carried`. |
+| `eshu_dp_aws_carry_forward_facts_total{failure_class, outcome}` | `carried`: rows handed to the new generation's commit; a `source_changed` on the same slice means they did not commit. `expired`: rows dropped because their slice outlived the bound, or a posture row, in a slice or a cut, did. `grant_denied`: matching rows the live grants rejected. |
+| `eshu_dp_aws_carry_forward_age_seconds{failure_class, outcome}` | Histogram of row age, `outcome` `carried` or `expired`. A slice or cut observes its oldest carried row and, apart, its oldest expired row. An expired slice observes the row that expired it. Buckets 1h, 3h, 6h, 12h, 24h, 48h, 72h, 7d, 14d, 30d. A row observed after the host clock records 0, and a row with no `observed_at` is never observed; a log line with no age carries `age_unknown=true` instead of `carried_age_seconds`. |
+| Span `collector.aws_carry_forward` | The predecessor reads and rebinding for one claim; `slice_count` counts slices and cuts, `posture_cut_count` the cuts. |
+| Log `aws carry-forward slice decided` | Service, region, error class, `error_code`, outcome, source generation, carried count, oldest carried `observed_at`, and for carried and expired slices `carried_age_seconds` and `max_age_seconds` (`age_unknown=true` in place of `carried_age_seconds` when the oldest row has no `observed_at`); a slice with rows past the bound adds `expired_fact_count`. A posture cut logs the same record with `effect` `posture-truncated`, `expired_fact_count`, and `reemitted_fact_count` (rows the claim already held). |
 | Log `aws carry-forward source changed before commit; refusing generation for retry` | Written by the storage verifier. |
 
 ## Known limits

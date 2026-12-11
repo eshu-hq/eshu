@@ -107,13 +107,16 @@ it like a throttled one because of the class; the carry never looks at the
 error code. If the satellite changes that class, the slice retracts instead.
 
 Carry is bounded by age. A slice expires when the host clock minus the oldest
-`observed_at` among its carryable rows is more than
-`ESHU_AWS_CARRY_FORWARD_MAX_AGE`; exactly the bound still carries. The
-default is `72h`, the valid range is `1h` to `720h`, and a value outside it
-fails startup of the AWS component-extension worker with an error naming the
-variable. There is no value that turns the bound off. Carried rows keep their
-original `observed_at`, so a service that stays down is bounded by its last
-successful read, not by its latest claim.
+`observed_at` among its carryable rows, Inspector2 vulnerability posture rows
+aside, is more than `ESHU_AWS_CARRY_FORWARD_MAX_AGE`; exactly the bound still
+carries. An expired slice carries nothing, posture rows included. In a slice
+that does carry, and in a cut read, each posture row is also aged by its own
+`observed_at`, so a row an earlier cut carried does not expire a service that
+fails later. The default is `72h`, the valid range is `1h` to `720h`, and
+a value outside it fails startup of the AWS component-extension worker with an
+error naming the variable. There is no value that turns the bound off. Carried
+rows keep their original `observed_at`, so a service that stays down is bounded
+by its last successful read, not by its latest claim.
 
 An expired slice carries nothing. Its rows retract through the normal
 supersession path, the same as `access_denied`; its `aws_warning` stays, the
@@ -124,7 +127,8 @@ restores the service.
 Alert on:
 
 - any increase of `eshu_dp_aws_carry_forward_slices_total{outcome="expired"}`:
-  a service lost its facts because it kept failing past the bound. The
+  a service lost facts because it kept failing, or its posture read kept being
+  cut, past the bound. The
   `aws carry-forward slice decided` log line names the service, region,
   `error_class`, `error_code`, `carried_age_seconds`, `max_age_seconds`, and
   `expired_fact_count`. When the oldest row has no `observed_at`, the line
@@ -154,6 +158,39 @@ Known gaps:
   came from. If the aggregating region's read fails transiently, those
   findings are not carried and retract until the next successful read. This
   gap predates carry-forward.
+
+### Cut Inspector2 posture reads
+
+An Inspector2 vulnerability posture row describes one resource: its scan status
+and finding counts. The satellite can stop that read early, at the claim
+deadline, at its record budget, or on an error. It then emits the rows it did
+read, marked `truncated`, and a `loader_failed` `aws_warning` for `inspector2`
+and the region with `attributes.effect` `posture-truncated`. The rest of the
+service answered, so only the posture set is partial.
+
+The extension host carries the previous generation's posture rows that this
+claim did not emit, whatever the warning's `error_class`:
+
+- A resource the claim emitted takes the fresh row.
+- Each carried row has its own age bound, the same
+  `ESHU_AWS_CARRY_FORWARD_MAX_AGE`. Rows older than the bound drop out and are
+  pruned; the others still carry.
+- A resource that left the account stays in the posture set until a complete
+  read, or until its row passes the bound.
+- A resource the read does not reach keeps its original `observed_at`. If every
+  scan is cut before that resource, its row passes the bound and is pruned.
+- When at least one row carried, the generation payload records the cut under
+  `aws_carry_forward` with `effect` `posture-truncated`.
+- The warning carries no finding evidence, so it changes no finding
+  retraction.
+
+A generation without the warning prunes as before. A cut counts as `expired` on
+`eshu_dp_aws_carry_forward_slices_total` only when no row carried and at least
+one passed the bound. A partly expired cut counts as `carried`, and its
+`aws carry-forward slice decided` log line reports `expired_fact_count`. A cut
+with nothing to carry, because the previous generation had no posture rows or
+the claim emitted all of them again, counts as `no_source_rows`;
+`reemitted_fact_count` tells the two apart.
 
 ## Telemetry
 

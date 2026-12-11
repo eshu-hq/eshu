@@ -14,24 +14,55 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
-// recordSlice emits the counters, the age observation, and the structured log
-// for one decided slice. rows is the number of source rows the outcome
-// covers: the rows carried, or the rows an expired slice dropped. age is the
-// age of the slice's oldest carryable row and is meaningful only for the
-// carried and expired outcomes; ageKnown is false when the oldest row has no
-// observed_at, and then no age is observed or logged.
-func (c *Carrier) recordSlice(
-	ctx context.Context, item workflow.WorkItem, slice Slice, marker Marker, outcome string, rows int, age time.Duration, ageKnown bool,
+// recordDecision emits the counters, the age observations, and the structured
+// log for one decided slice or posture cut. It counts once on
+// eshu_dp_aws_carry_forward_slices_total, under the outcome rowTally.outcome
+// names. Carried and expired rows count apart on facts_total, and the age of
+// each group's oldest row is observed when it is known. A cut's record also
+// names its effect and its expired and re-emitted row counts; a slice's names
+// the expired count when rows expired.
+func (c *Carrier) recordDecision(
+	ctx context.Context, item workflow.WorkItem, slice Slice, marker Marker, tally rowTally, now time.Time,
 ) {
+	RecordDeniedFacts(ctx, c.instruments, slice.ErrorClass, tally.denied)
+	outcome, rows, oldest := tally.outcome(marker.SourceGenerationID)
 	RecordSliceOutcome(ctx, c.instruments, slice.ErrorClass, outcome, rows)
-	hasAge := (outcome == OutcomeCarried || outcome == OutcomeExpired) && ageKnown
-	if hasAge {
-		RecordSliceAge(ctx, c.instruments, slice.ErrorClass, outcome, age)
+	if outcome == OutcomeCarried {
+		recordFacts(ctx, c.instruments, slice.ErrorClass, OutcomeExpired, tally.expired)
+	}
+	if age, known := sliceAge(now, tally.oldestCarried); known {
+		RecordSliceAge(ctx, c.instruments, slice.ErrorClass, OutcomeCarried, age)
+	}
+	if age, known := sliceAge(now, tally.oldestExpired); known {
+		RecordSliceAge(ctx, c.instruments, slice.ErrorClass, OutcomeExpired, age)
 	}
 	if c.logger == nil {
 		return
 	}
-	attrs := []any{
+	attrs := sliceAttrs(item, slice, marker, outcome)
+	switch {
+	case marker.Effect != "":
+		attrs = append(attrs, slog.String("effect", marker.Effect),
+			slog.Int("expired_fact_count", tally.expired), slog.Int("reemitted_fact_count", tally.reemitted))
+	case tally.expired > 0:
+		attrs = append(attrs, slog.Int("expired_fact_count", tally.expired))
+	}
+	if outcome == OutcomeCarried {
+		attrs = append(attrs, slog.Time("oldest_carried_observed_at", marker.OldestObservedAt))
+	}
+	if age, known := sliceAge(now, oldest); known {
+		attrs = append(attrs,
+			slog.Float64("carried_age_seconds", age.Seconds()),
+			slog.Float64("max_age_seconds", c.maxAge.Seconds()))
+	} else if outcome == OutcomeCarried || outcome == OutcomeExpired {
+		attrs = append(attrs, slog.Bool("age_unknown", true), slog.Float64("max_age_seconds", c.maxAge.Seconds()))
+	}
+	c.logger.InfoContext(ctx, "aws carry-forward slice decided", attrs...)
+}
+
+// sliceAttrs are the fields every slice decision record carries.
+func sliceAttrs(item workflow.WorkItem, slice Slice, marker Marker, outcome string) []any {
+	return []any{
 		slog.String(telemetry.LogKeyScopeID, item.ScopeID),
 		slog.String(telemetry.LogKeyGenerationID, item.GenerationID),
 		slog.String("service_kind", slice.ServiceKind),
@@ -42,20 +73,6 @@ func (c *Carrier) recordSlice(
 		slog.String("source_generation_id", marker.SourceGenerationID),
 		slog.Int("carried_fact_count", marker.CarriedFacts),
 	}
-	if outcome == OutcomeCarried && !marker.OldestObservedAt.IsZero() {
-		attrs = append(attrs, slog.Time("oldest_carried_observed_at", marker.OldestObservedAt))
-	}
-	if hasAge {
-		attrs = append(attrs,
-			slog.Float64("carried_age_seconds", age.Seconds()),
-			slog.Float64("max_age_seconds", c.maxAge.Seconds()))
-	} else if outcome == OutcomeCarried || outcome == OutcomeExpired {
-		attrs = append(attrs, slog.Bool("age_unknown", true), slog.Float64("max_age_seconds", c.maxAge.Seconds()))
-	}
-	if outcome == OutcomeExpired {
-		attrs = append(attrs, slog.Int("expired_fact_count", rows))
-	}
-	c.logger.InfoContext(ctx, "aws carry-forward slice decided", attrs...)
 }
 
 // RecordSliceOutcome adds one slice to eshu_dp_aws_carry_forward_slices_total
@@ -76,9 +93,11 @@ func RecordSliceOutcome(ctx context.Context, instruments *telemetry.Instruments,
 	}
 }
 
-// RecordSliceAge observes the age of a slice's oldest carryable row on
-// eshu_dp_aws_carry_forward_age_seconds, once per slice that had source rows,
-// under OutcomeCarried or OutcomeExpired. Nil instruments are a no-op.
+// RecordSliceAge observes the age of the oldest row a slice or posture cut
+// carried (OutcomeCarried) or expired (OutcomeExpired) on
+// eshu_dp_aws_carry_forward_age_seconds. An expired slice's age is that of the
+// row that expired it. A decision that did both is observed once under each.
+// Nil instruments are a no-op.
 func RecordSliceAge(ctx context.Context, instruments *telemetry.Instruments, errorClass, outcome string, age time.Duration) {
 	if instruments == nil || instruments.AWSCarryForwardAge == nil {
 		return
@@ -91,10 +110,16 @@ func RecordSliceAge(ctx context.Context, instruments *telemetry.Instruments, err
 // eshu_dp_aws_carry_forward_facts_total under OutcomeGrantDenied. Nil
 // instruments or a zero count are a no-op.
 func RecordDeniedFacts(ctx context.Context, instruments *telemetry.Instruments, errorClass string, deniedFacts int) {
-	if instruments == nil || instruments.AWSCarryForwardFacts == nil || deniedFacts <= 0 {
+	recordFacts(ctx, instruments, errorClass, OutcomeGrantDenied, deniedFacts)
+}
+
+// recordFacts adds rows to eshu_dp_aws_carry_forward_facts_total under outcome
+// without counting a slice. Nil instruments or a zero count are a no-op.
+func recordFacts(ctx context.Context, instruments *telemetry.Instruments, errorClass, outcome string, rows int) {
+	if instruments == nil || instruments.AWSCarryForwardFacts == nil || rows <= 0 {
 		return
 	}
-	instruments.AWSCarryForwardFacts.Add(ctx, int64(deniedFacts), metricAttrs(errorClass, OutcomeGrantDenied))
+	instruments.AWSCarryForwardFacts.Add(ctx, int64(rows), metricAttrs(errorClass, outcome))
 }
 
 func metricAttrs(errorClass, outcome string) metric.MeasurementOption {

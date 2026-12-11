@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/awscarry"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -127,6 +128,28 @@ func TestVerifySourceWriterRecordsMarkersWhenSourceHolds(t *testing.T) {
 	}
 	if markers[0]["oldest_observed_at"] != "2026-11-30T08:00:00Z" || markers[0]["carried_facts"] != float64(2) {
 		t.Fatalf("marker = %v", markers[0])
+	}
+}
+
+// TestVerifySourceWriterRecordsPostureCutEffect proves a posture-cut marker
+// names its effect on the generation, and a whole-service marker has none.
+func TestVerifySourceWriterRecordsPostureCutEffect(t *testing.T) {
+	t.Parallel()
+	store, _ := NewStore(&noQueryer{})
+	exec := &recordingExec{affected: 1}
+	both := verification()
+	cut := both.Markers[0]
+	cut.ServiceKind, cut.Effect = "inspector2", cloud.AWSWarningEffectPostureTruncated
+	both.Markers = append(both.Markers, cut)
+	if err := store.VerifySourceWriter(both)(context.Background(), exec); err != nil {
+		t.Fatalf("writer error = %v, want nil", err)
+	}
+	var markers []map[string]any
+	if err := json.Unmarshal([]byte(exec.args[3].(string)), &markers); err != nil || len(markers) != 2 {
+		t.Fatalf("marker arg = %v (err %v)", exec.args[3], err)
+	}
+	if _, ok := markers[0]["effect"]; ok || markers[1]["effect"] != cloud.AWSWarningEffectPostureTruncated {
+		t.Fatalf("markers = %v, want the effect on the cut marker only", markers)
 	}
 }
 

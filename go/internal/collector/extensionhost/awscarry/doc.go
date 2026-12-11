@@ -39,17 +39,20 @@
 // Carry is bounded by age (CarrierConfig.MaxAge, default DefaultMaxAge 72h,
 // operator range MinMaxAge through MaxMaxAge). After reading the source the
 // Carrier takes the oldest observed_at among a slice's carryable rows, the
-// rows that survive the own-fact and Admit checks. The slice expires when the
-// host clock (CarrierConfig.Now) minus that time is strictly greater than
-// MaxAge; exactly MaxAge still carries, and a zero observed_at expires
-// because its age cannot be known. A slice carries all of its rows or none:
-// an expired slice adds no facts, builds no marker, and arms no verification
-// writer for itself, so its rows retract through the normal supersession
-// path exactly as they do for access_denied, while its aws_warning stays. The
-// bound applies to every carried class and never reads the provider error
-// code. Carried rows keep their original observed_at, so a chain of failed
-// claims is bounded by the first observation, not the latest carry. Expiry
-// never sets TrustedDeletion and never refuses a claim. If expired slices
+// rows that survive the own-fact and Admit checks, vulnerability posture rows
+// aside. The slice expires when the host clock (CarrierConfig.Now) minus that
+// time is strictly greater than MaxAge; exactly MaxAge still carries, and a
+// zero observed_at expires because its age cannot be known. Those rows carry
+// or expire together: an expired slice adds no facts, builds no marker, and
+// arms no verification writer for itself, so its rows retract through the
+// normal supersession path exactly as they do for access_denied, while its
+// aws_warning stays. Posture rows are bounded one by one by their own
+// observed_at, in a live slice as in a cut, so a row an earlier cut carried
+// cannot expire a service that fails later. The bound applies to every
+// carried class and never reads the provider error code. Carried rows keep
+// their original observed_at, so a chain of failed claims is bounded by the
+// first observation, not the latest carry. Expiry never sets TrustedDeletion
+// and never refuses a claim. If expired slices
 // hold more than half of the prior generation's collector rows, the #7926
 // successor guard refuses the successor and the prior stays active; that is a
 // known limit, pinned by a live test. NewCarrier rejects a non-positive
@@ -66,19 +69,34 @@
 // flagged resource's region or null rather than the loader region, so all of
 // them are excluded.
 //
+// A cut posture read (eshu-hq/eshu#12540) is a separate case. The collector
+// keeps the vulnerability posture rows it read before a deadline, record
+// budget, or error, and reports the cut as an aws_warning with warning_kind
+// loader_failed and attributes.effect posture-truncated. DecidePostureCuts
+// returns those (service_kind, region) pairs, except pairs a slice already
+// covers. For a cut only posture rows are read. A row the claim holds, by
+// stable key or by the posture identity the finding reducer keys on, is
+// skipped, and each row has its own age bound. The marker names the effect.
+// The carry runs here rather than in the reducer so the graph and the Postgres
+// posture store read one posture set.
+//
 // Result.StateWriter re-verifies the source inside the commit transaction,
 // under the scope row lock. If the newest pending-or-active predecessor is no
 // longer the generation the rows came from, the writer returns
 // *SourceChangedError: errors.Is ErrSourceChanged, FailureClass
 // aws_carry_forward_source_changed, not terminal. The whole commit rolls back
 // and ClaimedService retries the claim, which re-plans against the new
-// predecessor. A read failure returns *SourceReadError, also retryable.
+// predecessor. A claim with both slices and cuts reads the source twice and
+// returns the same error when the two reads name different predecessors. A
+// read failure returns *SourceReadError, also retryable.
 //
 // Operators see eshu_dp_aws_carry_forward_slices_total and
 // eshu_dp_aws_carry_forward_facts_total by failure_class and outcome
 // (including expired), eshu_dp_aws_carry_forward_age_seconds, the
 // collector.aws_carry_forward span, and one "aws carry-forward slice decided"
-// log record per slice with the outcome, error_code, carried_age_seconds, and
-// max_age_seconds. A slice whose oldest row has no observed_at logs
+// log record per slice or cut with the outcome, error_code,
+// carried_age_seconds, and max_age_seconds. A slice with rows past the bound
+// adds expired_fact_count; a cut adds effect, expired_fact_count, and
+// reemitted_fact_count. A carried or expired record whose age is unknown logs
 // age_unknown=true in place of carried_age_seconds.
 package awscarry

@@ -327,8 +327,9 @@ func awsCarryWarning(t *testing.T, generationID, service, errorClass string, obs
 
 // awsCarryResourceTypes names the resource type each fixture service emits.
 var awsCarryResourceTypes = map[string]string{
-	"guardduty": "aws_guardduty_detector",
-	"s3":        "aws_s3_bucket",
+	"guardduty":  "aws_guardduty_detector",
+	"inspector2": "aws_inspector2_account",
+	"s3":         "aws_s3_bucket",
 }
 
 func awsCarryResource(generationID, service, key string, observedAt time.Time) facts.Envelope {

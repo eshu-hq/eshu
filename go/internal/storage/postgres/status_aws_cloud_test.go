@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -164,6 +165,70 @@ func TestReadAWSCloudScanStatusesMapsSatelliteLoaderFailedWarnings(t *testing.T)
 	}
 	if strings.Join(got.SkippedServices, ",") != "eks,kms,lambda,rds" {
 		t.Fatalf("SkippedServices = %v, want [eks kms lambda rds]", got.SkippedServices)
+	}
+}
+
+// TestReadAWSCloudScanStatusesKeepsPostureCutsOutOfServiceRollups proves a cut
+// posture read (eshu-hq/eshu#12540) counts as a warning but never as a skipped
+// or denied service, because the service's other reads completed. The fields
+// are the ones the AWS collector's posture-truncated warning golden carries. A
+// whole-service failure of the same service still marks it skipped.
+func TestReadAWSCloudScanStatusesKeepsPostureCutsOutOfServiceRollups(t *testing.T) {
+	t.Parallel()
+
+	cut := func(errorClass string) string {
+		return `{"warning_kind":"loader_failed","error_class":"` + errorClass +
+			`","service_kind":"inspector2","effect":"posture-truncated"}`
+	}
+	cases := map[string]struct {
+		warnings    []string
+		wantSkipped []string
+	}{
+		"posture cut only": {warnings: []string{cut("network_timeout"), cut("loader_error"), cut("access_denied")}},
+		"posture cut beside a whole-service failure": {
+			warnings: []string{
+				cut("network_timeout"),
+				`{"warning_kind":"loader_failed","error_class":"throttled","service_kind":"inspector2","effect":"loader-failed"}`,
+			},
+			wantSkipped: []string{"inspector2"},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			row := awsCloudScanStatusRow(time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC))
+			row[len(row)-1] = "[" + strings.Join(tc.warnings, ",") + "]"
+			statuses, _, err := readAWSCloudScanStatuses(context.Background(),
+				&fakeQueryer{responses: []fakeRows{{rows: [][]any{row}}}})
+			if err != nil {
+				t.Fatalf("readAWSCloudScanStatuses() error = %v", err)
+			}
+			got := statuses[0]
+			if got.FactWarningCount != len(tc.warnings) {
+				t.Fatalf("FactWarningCount = %d, want %d", got.FactWarningCount, len(tc.warnings))
+			}
+			if !slices.Equal(got.SkippedServices, tc.wantSkipped) || len(got.DeniedServices) != 0 {
+				t.Fatalf("skipped = %v denied = %v, want skipped %v and none denied",
+					got.SkippedServices, got.DeniedServices, tc.wantSkipped)
+			}
+		})
+	}
+}
+
+// TestAWSWarningRollupQueriesReadTheEffect pins both rollup queries to select
+// attributes.effect, which parseAWSWarningsJSON needs to tell a posture cut
+// from a whole-service failure.
+func TestAWSWarningRollupQueriesReadTheEffect(t *testing.T) {
+	t.Parallel()
+
+	for name, query := range map[string]string{
+		"scan status": awsCloudScanStatusQuery, "generation lifecycle": listGenerationLifecycleQuery,
+	} {
+		for _, want := range []string{"fr.payload->'attributes'->>'effect'", "'effect', w.effect"} {
+			if !strings.Contains(query, want) {
+				t.Fatalf("%s query is missing %q", name, want)
+			}
+		}
 	}
 }
 

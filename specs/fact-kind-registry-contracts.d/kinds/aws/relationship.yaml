@@ -17,4 +17,4 @@ reducer_bindings:
     - reducer/reducer_handle_aws
     - s3logsto/s3logsto_handle_aws
     - secgroup/secgroup_handle
-declaration: go/internal/facts/cloud/aws.go:130
+declaration: go/internal/facts/cloud/aws.go:137
