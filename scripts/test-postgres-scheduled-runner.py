@@ -491,6 +491,9 @@ class ScheduledRunnerTest(unittest.TestCase):
     def test_readiness_group_timeout_is_12m(self) -> None:
         self.assertEqual(MODULE.GROUP_TIMEOUTS.get("readiness"), "12m")
 
+    def test_disposable_query_group_timeout_is_12m(self) -> None:
+        self.assertEqual(MODULE.GROUP_TIMEOUTS.get("disposable_query"), "12m")
+
 
 if __name__ == "__main__":
     unittest.main()
