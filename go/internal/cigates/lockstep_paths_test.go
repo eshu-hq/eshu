@@ -93,6 +93,7 @@ var allowedUnresolvedReads = map[string]string{
 	"go/cmd/reducer/neo4j_wiring_test.go|sourcePath":                                                                                      "sibling .go source read (code)",
 	"go/cmd/replay-coverage-gate/report_lockstep_test.go|replay-coverage-report.json":                                                     "committed C-7 JSON report at the repo root, joined under repoRootFromTest; the bare filename cannot resolve caller-relative, and the file itself is a lockstep manifest entry",
 	"go/internal/cigates/queue_selection_workflow_test.go|path":                                                                           ".github/workflows file (code, not docs-set)",
+	"go/internal/collector/extensionhost/awscarry/ssm_host_test.go|path":                                                                  "sdk/go/factschema/schema/<kind>.v1.schema.json joined under the repo root (code, not docs-set)",
 	"go/internal/collector/gcpcloud/gcpruntime/bigquery_table_source_test.go|assets_list_bigquery_table.json":                             "testdata fixture via readFixture (code)",
 	"go/internal/collector/gcpcloud/gcpruntime/claimed_source_test.go|assets_list_page1.json":                                             "testdata fixture via readFixture (code)",
 	"go/internal/collector/gcpcloud/gcpruntime/compute_network_source_test.go|assets_list_compute_network.json":                           "testdata fixture via readFixture (code)",

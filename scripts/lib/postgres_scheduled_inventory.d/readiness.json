@@ -380,6 +380,13 @@
       "TestAWSCarryForwardVerifyWaitsOnUncommittedSourceChangeLive"
     ]
   },
+  "go/internal/storage/postgres/transient_carry_ssm_host_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestAWSCarryForwardDropsSSMHostRowsOnDiscoveryThrottleLive"
+    ]
+  },
   "go/internal/storage/postgres/deferred_trigger_claim_live_test.go": {
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

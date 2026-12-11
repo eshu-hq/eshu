@@ -238,11 +238,11 @@ func TestExcludedKindsHaveReasons(t *testing.T) {
 			t.Errorf("kind %q must be classified as excluded, got %+v (present=%v)", kind, rule, ok)
 		}
 	}
-	// The SSM host kinds come from a per-host capture, not the live claim
-	// path (eshu-hq/eshu#12469 ruling K2).
+	// The SSM host kinds are emitted by the live claim path but excluded for
+	// reducer/ssmhost's per-host supersession (eshu-hq/eshu#12586).
 	for _, kind := range []string{"aws_ssm_host_application", "aws_ssm_host_platform"} {
-		if rule := kindRules[kind]; rule.exclusion != exclusionSSMHostLifecycle {
-			t.Errorf("kind %q exclusion = %q, want exclusionSSMHostLifecycle", kind, rule.exclusion)
+		if rule := kindRules[kind]; rule.exclusion != exclusionSSMHostSupersession {
+			t.Errorf("kind %q exclusion = %q, want exclusionSSMHostSupersession", kind, rule.exclusion)
 		}
 	}
 	for kind, key := range map[string]ServiceKey{

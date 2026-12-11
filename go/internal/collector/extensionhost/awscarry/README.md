@@ -165,13 +165,39 @@ Excluded kinds, with the reason recorded in `kinds.go`:
 
 - `aws_warning`: the warning describes the current claim, so it is never
   carried.
-- `aws_ssm_host_application`, `aws_ssm_host_platform`: not emitted by the
-  live claim path; they follow a per-host capture lifecycle.
+- `aws_ssm_host_application`, `aws_ssm_host_platform`: the live claim path
+  emits them under the opt-in `ssm_host_inventory` service, and they are
+  excluded by design (#12586, under accepted record #9302).
+  `reducer/ssmhost` supersedes per host and type: only a fresh complete
+  capture newer than the committed one replaces it. Committed graph truth
+  therefore stands through a generation with no host rows, and the host read
+  model reports the host `unknown`, or `stale` once the committed capture is
+  past its age bound. A carried row would restate a host the claim did not
+  admit and make that host read `successful` for a discovery call that
+  failed. Per-host denied,
+  partial, and stale verdicts emit no rows and never mark a loader failure,
+  so carrying the discovery case alone would not cover them. The schemas
+  declare no service key, but adding one would not make these kinds
+  carryable.
 - `aws_tag_observation`: no pinned schema.
 - `cloud_trusted_advisor_check`, `cloud_trusted_advisor_resource`: the
   payload region is the flagged resource's region or null, never the region
   the `trustedadvisor` loader ran in, so a row cannot be matched to the
   failed loader's slice.
+
+When the `ssm_host_inventory` discovery call (`DescribeInstanceInformation`)
+is throttled or times out, the operator sees the `aws_warning`, one
+`aws carry-forward slice decided` record with `service_kind`
+`ssm_host_inventory` and outcome `no_source_rows` (or `no_predecessor`), the
+matching `eshu_dp_aws_carry_forward_slices_total` point, and host status
+`unknown`. That outcome is by design for this service, not a carry failure.
+Readers that take only the active generation's facts, such as the SBOM
+host attachment and supply-chain host reads, see no host rows for that
+generation; carry-forward does not cover them. `ssm_host_test.go` pins the
+reason, the schema shape, the slice, and the empty carry;
+`TestAWSCarryForwardDropsSSMHostRowsOnDiscoveryThrottleLive` in
+`storage/postgres` proves it through the real SQL reader, including a row
+with a stray top-level `service_kind`.
 
 A carried kind's schema must require a non-null `region`, and must declare
 its service field unless it is the named `aws_relationship` exception.
@@ -268,9 +294,16 @@ because they arrive in the same stream.
 
 ## Known limits
 
-- The SSM host and Trusted Advisor kinds are not carried (#12469 ruling K2),
-  so a throttled Trusted Advisor loader still retracts its check and
-  resource rows.
+- The Trusted Advisor kinds are not carried (#12469 ruling K2), so a
+  throttled Trusted Advisor loader still retracts its check and resource
+  rows.
+- The SSM host kinds are not carried (#12586). Graph truth survives a
+  failed discovery call, but active-generation fact readers see no host rows
+  for that generation. The #7926 successor guard refuses a successor whose
+  total fact count (its own rows, `aws_warning` rows, and carried rows) falls
+  under half of the prior generation's. Losing a large share of SSM host
+  rows can cause that; there is no fixed SSM-share threshold. Measuring it
+  is tracked in #12590.
 - Security Hub cross-region aggregated findings are not carried when the
   aggregating region's read fails transiently (#12469 ruling K3). Their
   payload `region` is the region the finding came from, not the aggregating

@@ -29,15 +29,30 @@ const regionField = "region"
 const (
 	exclusionWarning  = "warning facts describe the new generation's own failures and are never carried"
 	exclusionNoSchema = "no payload schema is registered, so no service key or region is declared"
-	// exclusionSSMHostLifecycle covers the SSM host inventory kinds
-	// (eshu-hq/eshu#12469 ruling K2). The live claim path does not emit them;
-	// they come from a per-host capture with its own lifecycle, so a loader
-	// failure in a claim says nothing about them.
-	exclusionSSMHostLifecycle = "not emitted by the live claim path; per-host capture lifecycle"
+	// exclusionSSMHostSupersession covers the SSM host inventory kinds
+	// (accepted record eshu-hq/eshu#9302, ruling on eshu-hq/eshu#12586). The
+	// live claim path emits them under the opt-in ssm_host_inventory service,
+	// and a throttled DescribeInstanceInformation discovery call is an
+	// ordinary loader failure with its own slice. They are still not carried.
+	// reducer/ssmhost supersedes per host and type: only a fresh complete
+	// capture newer than the committed one replaces it, so committed graph
+	// truth stands through a generation with no host rows, and the host read
+	// model reports that host as unknown, or stale once the committed capture
+	// is older than its age bound. A carried row would restate a host the
+	// claim did not admit and make the read model report a capture this claim
+	// never read. Per-host denied, partial, and stale verdicts emit no rows
+	// either and never mark a loader failure, so carrying would cover only
+	// the discovery case. Readers that take
+	// only the active generation's facts do lose these rows in such a
+	// generation; carry-forward is not the fix for them. The schemas declare
+	// no service key, but that is not the ground: adding one does not make
+	// these kinds carryable.
+	exclusionSSMHostSupersession = "per-host supersession in reducer/ssmhost keeps committed truth through a generation with no host rows; a carried row would restate a host the claim did not admit"
 	// exclusionTrustedAdvisorRegion covers the account-global Trusted
-	// Advisor kinds (ruling K2). Their payload region is the flagged
-	// resource's region or null, never the region the trustedadvisor loader
-	// ran in, so a row cannot be matched to the failed loader's slice.
+	// Advisor kinds (eshu-hq/eshu#12469 ruling K2). Their payload region is
+	// the flagged resource's region or null, never the region the
+	// trustedadvisor loader ran in, so a row cannot be matched to the failed
+	// loader's slice.
 	exclusionTrustedAdvisorRegion = "payload region is the flagged resource's region or null, never the loader region"
 )
 
@@ -76,8 +91,8 @@ var kindRules = map[string]kindRule{
 	cloud.ResourceVulnerabilityPostureFactKind: {key: ServiceKeySourceService},
 
 	cloud.AWSWarningFactKind:             {exclusion: exclusionWarning},
-	cloud.SSMHostApplicationFactKind:     {exclusion: exclusionSSMHostLifecycle},
-	cloud.SSMHostPlatformFactKind:        {exclusion: exclusionSSMHostLifecycle},
+	cloud.SSMHostApplicationFactKind:     {exclusion: exclusionSSMHostSupersession},
+	cloud.SSMHostPlatformFactKind:        {exclusion: exclusionSSMHostSupersession},
 	cloud.AWSTagObservationFactKind:      {exclusion: exclusionNoSchema},
 	cloud.TrustedAdvisorCheckFactKind:    {exclusion: exclusionTrustedAdvisorRegion},
 	cloud.TrustedAdvisorResourceFactKind: {exclusion: exclusionTrustedAdvisorRegion},

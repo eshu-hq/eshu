@@ -106,6 +106,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "transient_carry_live_test.go",
             "transient_carry_posture_live_test.go",
             "transient_carry_relationship_live_test.go",
+            "transient_carry_ssm_host_live_test.go",
         ):
             row = inventory[f"go/internal/storage/postgres/{name}"]
             self.assertEqual(row["group"], "readiness")
