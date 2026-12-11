@@ -11,6 +11,20 @@ generation retention, liveness sweep, poison recovery, and status-summary mainte
 keep running. Setting `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_ENABLED=false` skips
 `startSupplyChainImpactSupportsBackfill` (#10792).
 
+## Lock-session transactions
+
+The package-consumption, security-alert key, relationship reference key, and
+ArgoCD scope-index loops hold a session advisory lock on one dedicated
+connection and run their transactions on it, through
+`packageManifestBackfillConn.Begin`. Those transactions do not inherit the
+pass context's cancellation: `database/sql` would roll a cancelled transaction
+back from its own goroutine and, with pgx, close the connection while the
+deferred unlock uses it, which panics (#12525). Statements still take the pass
+context and a cancelled pass cannot begin or commit, but an in-flight `BEGIN`,
+`COMMIT` or `ROLLBACK` is not interrupted, and the caller must end every
+transaction. An unlock that fails, or that finds the lock not held, still
+discards the session.
+
 ## Search-document catch-up
 
 `startSearchDocumentSweeper` (design 430) runs curated search-document

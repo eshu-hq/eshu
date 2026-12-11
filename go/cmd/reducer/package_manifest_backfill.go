@@ -176,7 +176,9 @@ func withPackageManifestBackfillLeadership(
 
 // withSessionAdvisoryLeadership holds a session advisory lock on a dedicated
 // connection while fn runs its statements and transactions on that same
-// session. A contending replica skips this pass (ran=false, err=nil).
+// session. A contending replica skips this pass (ran=false, err=nil). fn must
+// open transactions with packageManifestBackfillConn.Begin, not conn.BeginTx,
+// so that nothing closes conn while the unlock below uses it.
 func withSessionAdvisoryLeadership(
 	ctx context.Context,
 	database *sql.DB,
@@ -233,12 +235,41 @@ func (c packageManifestBackfillConn) ExecContext(ctx context.Context, query stri
 	return c.conn.ExecContext(ctx, query, args...)
 }
 
+// Begin opens a transaction on the lock session that only the caller's
+// goroutine can end. When a BeginTx context is cancelled, database/sql rolls the
+// Tx back from its own goroutine. pgx has no driver.Validator, so that rollback
+// discards and closes the *sql.Conn, and a deferred pg_advisory_unlock entering
+// the Conn during the close gets a nil driver connection and panics (#12525).
+// The Tx therefore does not inherit cancellation, so the caller must end it on
+// every path. Statements still take ctx, and a done ctx refuses both Begin and
+// Commit. An in-flight BEGIN, COMMIT or ROLLBACK is not interrupted by ctx.
 func (c packageManifestBackfillConn) Begin(ctx context.Context) (postgresdb.Transaction, error) {
-	tx, err := c.conn.BeginTx(ctx, nil)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	tx, err := c.conn.BeginTx(context.WithoutCancel(ctx), nil)
 	if err != nil {
 		return nil, err
 	}
-	return postgres.SQLTx{Tx: tx}, nil
+	return packageManifestBackfillTx{SQLTx: postgres.SQLTx{Tx: tx}, passCtx: ctx}, nil
+}
+
+// packageManifestBackfillTx is a lock-session transaction. passCtx is held
+// because Commit takes no context.
+type packageManifestBackfillTx struct {
+	postgres.SQLTx
+	passCtx context.Context
+}
+
+// Commit commits unless the pass context is done, in which case it rolls back
+// and returns the context error. The rollback happens here because not every
+// backfill rolls back after a failed Commit, and an unfinished Tx would block
+// the session's Close forever.
+func (t packageManifestBackfillTx) Commit() error {
+	if err := t.passCtx.Err(); err != nil {
+		return errors.Join(err, t.Rollback())
+	}
+	return t.SQLTx.Commit()
 }
 
 // openDedicatedAdvisoryLockPool opens a single-connection, zero-idle Postgres
