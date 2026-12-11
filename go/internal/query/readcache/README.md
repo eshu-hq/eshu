@@ -45,9 +45,9 @@ Middleware placement is owned by callers:
 
 ## Dependencies
 
-`internal/query/auth`, `internal/query/querycontract`, `internal/telemetry`,
-and OpenTelemetry tracing. No dependency on root package `query` or storage
-packages.
+`internal/query/auth`, `internal/query/querycontract`, `internal/query/tracing`,
+`internal/telemetry`, and OpenTelemetry tracing. No dependency on root package
+`query` or storage packages.
 
 ## Configuration
 
