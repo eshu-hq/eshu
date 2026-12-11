@@ -31,6 +31,22 @@ if [ "${verifier_pin}" != "${gomod_pin}" ] || [ "${verifier_pin}" != "${workflow
   exit 1
 fi
 printf 'pin parity: deadcode %s (verifier, go.mod, workflow agree)\n' "${verifier_pin}"
+
+# --- Default pins: heartbeat interval and RSS warning threshold ---------------
+# No behavioral case below waits out a default-length interval or builds a
+# default-sized warning, so the value is pinned statically: the code default
+# and the default the header documents must both match.
+interval_pin="$(rg -o 'ESHU_DEADCODE_MEMORY_INTERVAL:-[0-9]+' "${verifier}" | head -n 1 | rg -o '[0-9]+$' | head -n 1)"
+rss_pin="$(rg -o 'ESHU_DEADCODE_RSS_WARN_KIB:-[0-9]+' "${verifier}" | head -n 1 | rg -o '[0-9]+$' | head -n 1)"
+if [ "${interval_pin}" != "15" ] || ! rg -q -e '\(default 15;' "${verifier}"; then
+  printf 'test-verify-go-deadcode: default pin FAIL: ESHU_DEADCODE_MEMORY_INTERVAL code default is %q, want 15 in the code and "(default 15;" in the header\n' "${interval_pin}" >&2
+  exit 1
+fi
+if [ "${rss_pin}" != "13631488" ] || ! rg -q -e 'default 13631488 = 13 GiB' "${verifier}"; then
+  printf 'test-verify-go-deadcode: default pin FAIL: ESHU_DEADCODE_RSS_WARN_KIB code default is %q, want 13631488 in the code and "default 13631488 = 13 GiB" in the header\n' "${rss_pin}" >&2
+  exit 1
+fi
+printf 'default pins: memory interval 15 s, RSS warning 13631488 KiB (code and header agree)\n'
 export TMPDIR="${TMPDIR:-$HOME/.cache/eshu-goal-tmp}"
 mkdir -p "${TMPDIR}"
 
@@ -184,12 +200,37 @@ run_fake "an overflowing memory interval fails closed" 2 "ESHU_DEADCODE_MEMORY_I
 run_fake "an overflowing RSS warning threshold fails closed" 2 "ESHU_DEADCODE_RSS_WARN_KIB must be an integer" \
   ESHU_DEADCODE_RSS_WARN_KIB=99999999999999999999
 run_fake "a zero-padded memory interval is read as decimal" 0 "PASS" ESHU_DEADCODE_MEMORY_INTERVAL=015
+run_fake "a zero-padded memory interval with a non-octal digit is read as decimal" 0 "PASS" ESHU_DEADCODE_MEMORY_INTERVAL=019
+if rg -q -e 'value too great for base|syntax error' "${out}"; then
+  printf 'not ok - zero-padded memory interval hit an arithmetic error\n' >&2
+  sed 's/^/    | /' "${out}" >&2
+  fail=$((fail + 1))
+fi
 run_fake "a zero-padded RSS threshold is read as decimal, not octal" 0 "deadcode memory: peak max_rss=.*status=finished" \
   ESHU_DEADCODE_RSS_WARN_KIB=08
 if rg -q -e 'value too great for base|syntax error' "${out}"; then
   printf 'not ok - zero-padded RSS threshold hit an arithmetic error\n' >&2
   sed 's/^/    | /' "${out}" >&2
   fail=$((fail + 1))
+fi
+
+# A typo in a knob must fail before the baseline check and before any network
+# install of deadcode, so it costs no install. The stub installer records a
+# call; a missing baseline must not mask the knob error either.
+mkdir -p "${scratch}/scripts/ci"
+install_marker="${tmp_root}/install-called.txt"
+printf '#!/usr/bin/env bash\n: >"%s"\nexit 1\n' "${install_marker}" >"${scratch}/scripts/ci/go-install-retry.sh"
+rm -f "${install_marker}"
+run_fake "a bad knob is rejected before the baseline check" 2 "ESHU_DEADCODE_MEMORY_INTERVAL must be a positive integer" \
+  ESHU_DEADCODE_BASELINE="${scratch}/no-such-baseline.txt" ESHU_DEADCODE_MEMORY_INTERVAL=abc
+run_fake "a bad knob is rejected before any deadcode install" 2 "ESHU_DEADCODE_RSS_WARN_KIB must be an integer" \
+  ESHU_DEADCODE_BIN="${tmp_root}/no-such-deadcode" ESHU_DEADCODE_RSS_WARN_KIB=13GiB
+if [ -e "${install_marker}" ]; then
+  printf 'not ok - a bad knob still reached the deadcode install\n' >&2
+  fail=$((fail + 1))
+else
+  printf 'ok - the install step was not reached for a bad knob\n'
+  pass=$((pass + 1))
 fi
 
 # A finished run reports once: the EXIT trap must not add a second,
@@ -260,6 +301,7 @@ fi
 # start_background <log> [VAR=value ...]: run the verifier over a slow fake in
 # the background, wait for its start line, and set vpid.
 vpid=""
+launcher=(bash)
 start_background() {
   local log="$1"
   shift
@@ -267,7 +309,7 @@ start_background() {
   env FAKE_ENV_OUT="${env_out}" FAKE_SLEEP=6 ESHU_DEADCODE_MEMORY_INTERVAL=1 ESHU_DEADCODE_BIN="${fake_bin}" \
     ESHU_DEADCODE_REPO_ROOT="${scratch}" ESHU_DEADCODE_MODULE_DIR="${scratch}" \
     ESHU_DEADCODE_BASELINE="${tmp_root}/empty-baseline.txt" ESHU_DEADCODE_PKGS="./..." \
-    "$@" bash "${verifier}" >"${log}" 2>&1 &
+    "$@" "${launcher[@]}" "${verifier}" >"${log}" 2>&1 &
   vpid=$!
   for _ in $(seq 1 100); do
     rg -q -e 'deadcode memory: start' "${log}" && return 0
@@ -276,33 +318,49 @@ start_background() {
   return 1
 }
 
-# A runner shutdown sends SIGTERM mid-run: the peak report must still appear,
-# and the deadcode process must not outlive the verifier (a local kill would
-# otherwise leave a ~12 GiB analysis running after "interrupted").
+# A runner shutdown sends SIGTERM mid-run (a closed terminal sends SIGHUP and
+# Ctrl-C SIGINT): the peak report must still appear, and the deadcode process
+# must not outlive the verifier (a local kill would otherwise leave a ~12 GiB
+# analysis running after "interrupted").
 if ! command -v pgrep >/dev/null 2>&1; then
-  printf 'not ok - pgrep not found: the verifier needs it to stop the deadcode process tree on SIGTERM\n' >&2
+  printf 'not ok - pgrep not found: the verifier needs it to stop the deadcode process tree on a signal\n' >&2
   fail=$((fail + 1))
 fi
-term_log="${tmp_root}/term.log"
-fake_pid_file="${tmp_root}/fake-pid.txt"
-rm -f "${fake_pid_file}"
-term_rc=0
-if start_background "${term_log}" FAKE_PID_OUT="${fake_pid_file}"; then
+# A background job of a non-interactive shell starts with SIGINT ignored, and
+# bash cannot reset a signal ignored at entry, so the SIGINT case launches the
+# verifier through python with the default disposition restored.
+default_int_launcher=(python3 -I -c 'import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp("bash", ["bash", sys.argv[1]])')
+
+# signal_case <SIG> <want-exit> <launcher-word>...: send <SIG> to the running
+# verifier and check the exit code, the interrupted report, and that the fake
+# deadcode process is gone.
+signal_case() {
+  local sig="$1" want_rc="$2" rc=0 fake_pid fake_alive log pid_file
+  shift 2
+  launcher=("$@")
+  log="${tmp_root}/${sig}.log"
+  pid_file="${tmp_root}/fake-pid-${sig}.txt"
+  rm -f "${pid_file}"
+  if ! start_background "${log}" FAKE_PID_OUT="${pid_file}"; then
+    printf 'not ok - verifier never logged its start line (SIG%s)\n' "${sig}" >&2
+    fail=$((fail + 1))
+    return 0
+  fi
   for _ in $(seq 1 50); do
-    [ -s "${fake_pid_file}" ] && break
+    [ -s "${pid_file}" ] && break
     sleep 0.1
   done
-  kill -TERM "${vpid}"
-  wait "${vpid}" || term_rc=$?
-  if [ "${term_rc}" -eq 143 ] && rg -q -e 'deadcode memory: peak max_rss=.*status=interrupted' "${term_log}"; then
-    printf 'ok - SIGTERM mid-run still logs the peak report (status=interrupted)\n'
+  kill -"${sig}" "${vpid}"
+  { wait "${vpid}" || rc=$?; } 2>/dev/null
+  if [ "${rc}" -eq "${want_rc}" ] && rg -q -e 'deadcode memory: peak max_rss=.*status=interrupted' "${log}"; then
+    printf 'ok - SIG%s mid-run still logs the peak report (status=interrupted)\n' "${sig}"
     pass=$((pass + 1))
   else
-    printf 'not ok - SIGTERM report missing (exit %s)\n' "${term_rc}" >&2
-    sed 's/^/    | /' "${term_log}" >&2
+    printf 'not ok - SIG%s report missing (exit %s, want %s)\n' "${sig}" "${rc}" "${want_rc}" >&2
+    sed 's/^/    | /' "${log}" >&2
     fail=$((fail + 1))
   fi
-  fake_pid="$(cat "${fake_pid_file}" 2>/dev/null || true)"
+  fake_pid="$(cat "${pid_file}" 2>/dev/null || true)"
   fake_alive=1
   for _ in $(seq 1 20); do
     if [ -n "${fake_pid}" ] && ! kill -0 "${fake_pid}" 2>/dev/null; then
@@ -312,17 +370,18 @@ if start_background "${term_log}" FAKE_PID_OUT="${fake_pid_file}"; then
     sleep 0.1
   done
   if [ -n "${fake_pid}" ] && [ "${fake_alive}" -eq 0 ]; then
-    printf 'ok - SIGTERM to the verifier also stops the deadcode process\n'
+    printf 'ok - SIG%s to the verifier also stops the deadcode process\n' "${sig}"
     pass=$((pass + 1))
   else
-    printf 'not ok - deadcode process %s outlived the SIGTERMed verifier\n' "${fake_pid:-unknown}" >&2
+    printf 'not ok - deadcode process %s outlived the SIG%s verifier\n' "${fake_pid:-unknown}" "${sig}" >&2
     [ -z "${fake_pid}" ] || kill -KILL "${fake_pid}" 2>/dev/null || true
     fail=$((fail + 1))
   fi
-else
-  printf 'not ok - verifier never logged its start line\n' >&2
-  fail=$((fail + 1))
-fi
+}
+signal_case TERM 143 bash
+signal_case HUP 129 bash
+signal_case INT 130 "${default_int_launcher[@]}"
+launcher=(bash)
 
 # SIGKILL skips every trap, so the watcher must notice the dead parent and
 # stop printing instead of leaking heartbeats into the step log.

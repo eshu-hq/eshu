@@ -109,6 +109,32 @@ trap on_exit EXIT
 export TMPDIR="${TMPDIR:-$HOME/.cache/eshu-goal-tmp}"
 mkdir -p "${TMPDIR}"
 
+# Knob validation runs first, so a typo exits 2 before the baseline check and
+# before any network install of deadcode.
+gomemlimit="${ESHU_DEADCODE_GOMEMLIMIT:-8GiB}"
+mem_interval="${ESHU_DEADCODE_MEMORY_INTERVAL:-15}"
+rss_warn_kib="${ESHU_DEADCODE_RSS_WARN_KIB:-13631488}"
+# Both values are digits only and at most 9 digits long, so shell
+# arithmetic cannot overflow; 10# reads a leading zero as decimal, not octal.
+case "${rss_warn_kib}" in
+  '' | *[!0-9]* | ??????????*)
+    printf 'verify-go-deadcode: ESHU_DEADCODE_RSS_WARN_KIB must be an integer of at most 9 digits (KiB): %s\n' "${rss_warn_kib}" >&2
+    exit 2
+    ;;
+esac
+rss_warn_kib=$((10#${rss_warn_kib}))
+case "${mem_interval}" in
+  '' | *[!0-9]* | ??????????*)
+    printf 'verify-go-deadcode: ESHU_DEADCODE_MEMORY_INTERVAL must be a positive integer of at most 9 digits (seconds): %s\n' "${mem_interval}" >&2
+    exit 2
+    ;;
+esac
+if [ "$((10#${mem_interval}))" -eq 0 ]; then
+  printf 'verify-go-deadcode: ESHU_DEADCODE_MEMORY_INTERVAL must be a positive integer of at most 9 digits (seconds): %s\n' "${mem_interval}" >&2
+  exit 2
+fi
+mem_interval=$((10#${mem_interval}))
+
 if [ ! -f "${baseline}" ]; then
   printf 'verify-go-deadcode: baseline not found: %s\n' "${baseline}" >&2
   printf 'FIX: restore %s or pass ESHU_DEADCODE_BASELINE pointing at it\n' "${baseline}" >&2
@@ -133,29 +159,6 @@ if [ ! -x "${bin}" ]; then
 fi
 
 current="${tmp_root}/current.txt"
-gomemlimit="${ESHU_DEADCODE_GOMEMLIMIT:-8GiB}"
-mem_interval="${ESHU_DEADCODE_MEMORY_INTERVAL:-15}"
-rss_warn_kib="${ESHU_DEADCODE_RSS_WARN_KIB:-13631488}"
-# Both values are digits only and at most 9 digits long, so shell
-# arithmetic cannot overflow; 10# reads a leading zero as decimal, not octal.
-case "${rss_warn_kib}" in
-  '' | *[!0-9]* | ??????????*)
-    printf 'verify-go-deadcode: ESHU_DEADCODE_RSS_WARN_KIB must be an integer of at most 9 digits (KiB): %s\n' "${rss_warn_kib}" >&2
-    exit 2
-    ;;
-esac
-rss_warn_kib=$((10#${rss_warn_kib}))
-case "${mem_interval}" in
-  '' | *[!0-9]* | ??????????*)
-    printf 'verify-go-deadcode: ESHU_DEADCODE_MEMORY_INTERVAL must be a positive integer of at most 9 digits (seconds): %s\n' "${mem_interval}" >&2
-    exit 2
-    ;;
-esac
-if [ "$((10#${mem_interval}))" -eq 0 ]; then
-  printf 'verify-go-deadcode: ESHU_DEADCODE_MEMORY_INTERVAL must be a positive integer of at most 9 digits (seconds): %s\n' "${mem_interval}" >&2
-  exit 2
-fi
-mem_interval=$((10#${mem_interval}))
 mem_min_file="${tmp_root}/min-mem-available.txt"
 time_file="${tmp_root}/gnu-time.txt"
 
