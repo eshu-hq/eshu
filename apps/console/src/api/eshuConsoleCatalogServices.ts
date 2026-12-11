@@ -27,8 +27,8 @@ interface CatalogRecord {
   readonly environments?: readonly string[];
   readonly materialization_status?: string;
   readonly instance_count?: number;
-  // "owned" | "unlinked" on current servers; absent on older ones, where
-  // ownership is derived from the repository fields instead.
+  // "owned" | "unlinked" when served by the #12572 API; absent on older
+  // servers, where ownership is derived from the repository fields instead.
   readonly ownership_status?: string;
   readonly tier?: string;
   readonly category?: string;
@@ -47,8 +47,12 @@ export async function loadServices(
   const env = await client.get<CatalogResponse>("/api/v0/catalog?limit=2000&offset=0");
   if (env.error) throw new EshuEnvelopeError(env.error);
   const c = env.data ?? {};
+  // workloads[] is the canonical roster and already contains every service, so
+  // rendering services[] alongside it lists each service twice. services[] is
+  // only read for servers that return no workloads[].
+  const source = c.workloads && c.workloads.length > 0 ? c.workloads : (c.services ?? []);
   ctx.serviceCatalogSummary = {
-    count: c.count ?? (c.repositories?.length ?? 0) + (c.workloads?.length ?? 0),
+    count: c.count ?? (c.repositories?.length ?? 0) + source.length,
     limit: c.limit ?? 2000,
     truncated: c.workloads_truncated ?? c.truncated ?? false,
   };
@@ -63,10 +67,6 @@ export async function loadServices(
   for (const w of [...(c.workloads ?? []), ...(c.services ?? [])]) {
     harvestRepoName(ctx, w.repo_id?.trim(), w.repo_name?.trim() || w.name?.trim());
   }
-  // workloads[] is the canonical roster and already contains every service, so
-  // rendering services[] alongside it lists each service twice. services[] is
-  // only read for servers that return no workloads[].
-  const source = c.workloads && c.workloads.length > 0 ? c.workloads : (c.services ?? []);
   const byId = new Map<string, ServiceRow>();
   for (const w of source) {
     const repoId = w.repo_id?.trim() ?? "";
@@ -74,9 +74,17 @@ export async function loadServices(
     const id = w.id ?? w.name ?? "";
     if (id === "" || byId.has(id)) continue;
     const linked = repoId !== "" || repoName !== "";
-    // A repo-less row with no instances and no environments is a stale shell
-    // left behind by an older server; it carries nothing to show.
-    if (!linked && (w.instance_count ?? 0) === 0 && (w.environments?.length ?? 0) === 0) continue;
+    // Drop only pre-#5385 legacy unscoped workload:<name> shells that have no
+    // owning repository, no instances, and no environments. Non-legacy unlinked
+    // rows stay visible as Unlinked so indexed workloads are never hidden.
+    if (
+      !linked &&
+      isLegacyUnscopedWorkloadId(id) &&
+      (w.instance_count ?? 0) === 0 &&
+      (w.environments?.length ?? 0) === 0
+    ) {
+      continue;
+    }
     const ownershipStatus =
       w.ownership_status === "owned" || w.ownership_status === "unlinked"
         ? w.ownership_status
@@ -102,20 +110,33 @@ export async function loadServices(
     };
     byId.set(id, row);
   }
-  // A repo-less row that shares its name with a repository-backed row is the
-  // same workload seen without its ownership edge; keep the owned row.
+  // Drop only pre-#5385 legacy unscoped workload:<name> rows that have no
+  // repository and are shadowed by an owned row of the same name. Scoped
+  // same-name siblings and non-legacy unlinked workloads are never collapsed.
   const linkedNames = new Set<string>();
   for (const row of byId.values()) {
     if (row.repo !== "") linkedNames.add(normalizedName(row.name));
   }
   const rows = [...byId.values()].filter(
-    (row) => row.repo !== "" || !linkedNames.has(normalizedName(row.name)),
+    (row) =>
+      row.repo !== "" ||
+      !isLegacyUnscopedWorkloadId(row.id) ||
+      !linkedNames.has(normalizedName(row.name)),
   );
   return rows.length > 0 ? rows : null;
 }
 
 function harvestRepoName(ctx: SectionContext, repoId?: string, name?: string): void {
   if (repoId && name && !ctx.repoNames.has(repoId)) ctx.repoNames.set(repoId, name);
+}
+
+// isLegacyUnscopedWorkloadId matches pre-#5385 unscoped "workload:<name>" ids
+// (exactly one colon after the prefix). Repo-scoped ids carry "workload:<repo>:<name>".
+function isLegacyUnscopedWorkloadId(id: string): boolean {
+  const prefix = "workload:";
+  return (
+    id.startsWith(prefix) && id.length > prefix.length && id.indexOf(":", prefix.length) === -1
+  );
 }
 
 function normalizedName(name: string): string {

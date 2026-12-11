@@ -200,4 +200,53 @@ describe("loadServices catalog roster", () => {
     expect(ctx.repoNames.get("repository:r_checkout")).toBe("checkout-service");
     expect(ctx.repoNames.get("repository:r_legacy")).toBe("legacy");
   });
+
+  it("keeps non-legacy unlinked workloads and same-name owned siblings across repos", async () => {
+    const rows = await loadServices(
+      catalogClient({
+        workloads: [
+          {
+            id: "workload:repository:r_alpha:api",
+            kind: "service",
+            name: "api",
+            repo_id: "repository:r_alpha",
+            repo_name: "alpha-api",
+          },
+          {
+            id: "workload:repository:r_beta:api",
+            kind: "service",
+            name: "api",
+            repo_id: "repository:r_beta",
+            repo_name: "beta-api",
+          },
+          {
+            id: "k8s:cluster-1:default:api",
+            kind: "service",
+            name: "api",
+            instance_count: 0,
+            environments: [],
+          },
+        ],
+      }),
+      context(),
+    );
+
+    expect(rows?.map((row) => ({ id: row.id, ownershipStatus: row.ownershipStatus }))).toEqual([
+      { id: "workload:repository:r_alpha:api", ownershipStatus: "owned" },
+      { id: "workload:repository:r_beta:api", ownershipStatus: "owned" },
+      { id: "k8s:cluster-1:default:api", ownershipStatus: "unlinked" },
+    ]);
+  });
+
+  it("computes serviceCatalogSummary.count fallback from services[] when workloads[] is empty", async () => {
+    const ctx = context();
+    await loadServices(
+      catalogClient({
+        repositories: [{ id: "repository:r_one", name: "one" }],
+        services: [{ id: "workload:one", kind: "service", name: "one", repo_name: "one" }],
+      }),
+      ctx,
+    );
+    expect(ctx.serviceCatalogSummary?.count).toBe(2);
+  });
 });
