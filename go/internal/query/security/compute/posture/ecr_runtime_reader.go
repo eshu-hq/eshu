@@ -27,6 +27,8 @@ const (
 	ecrRuntimeGraphQueryName    = "security.compute_posture.ecr_runtime_references"
 	ecrRuntimeSpanName          = "security.compute_posture.ecr_runtime_references"
 	ecrRuntimeCloudResourceType = "aws_ecs_task"
+	ecrRuntimeK8sEvidenceSource = "reducer/kubernetes-correlation"
+	ecrRuntimeK8sResolutionMode = "digest"
 )
 
 // ecrRuntimeCloudCypher batch-resolves ECS task and Lambda references for a
@@ -63,15 +65,17 @@ ORDER BY image_digest, workload_uid, kind
 LIMIT $limit`
 
 // ecrRuntimeKubernetesCypher batch-resolves Kubernetes references through
-// digest-bound RUNS_IMAGE edges (the same three OCI label branches the
-// supply-chain Kubernetes runtime probe uses, plus WorkloadInstance edges).
-// KubernetesWorkload nodes carry no node scope_id, so the scope predicate
-// binds the RUNS_IMAGE edge scope_id; WorkloadInstance rows also admit a
-// granted repo_id, matching the posture handler's RepositorySearchIDs grant.
+// exact digest-bound RUNS_IMAGE edges (the same three OCI label branches and
+// evidence_source/resolution_mode/source_digest guards that the supply-chain
+// Kubernetes runtime probe enforces). KubernetesWorkload nodes carry no node
+// scope_id, so the scope predicate binds the RUNS_IMAGE edge scope_id.
 const ecrRuntimeKubernetesCypher = `CALL {
   UNWIND $digests AS candidate_digest
   MATCH (img:ContainerImage {digest: candidate_digest})<-[rel:RUNS_IMAGE]-(w:KubernetesWorkload)
-  WHERE NOT $scoped OR rel.scope_id IN $scope_ids
+  WHERE rel.evidence_source = $evidence_source
+    AND rel.resolution_mode = $resolution_mode
+    AND rel.source_digest = candidate_digest
+    AND (NOT $scoped OR rel.scope_id IN $scope_ids)
   RETURN 'WorkloadInstance' AS kind, w.uid AS workload_uid,
          candidate_digest AS image_digest, '' AS image_ref,
          w.exposure_tier AS exposure_tier, w.open_internet_ports AS open_internet_ports,
@@ -79,7 +83,10 @@ const ecrRuntimeKubernetesCypher = `CALL {
   UNION
   UNWIND $digests AS candidate_digest
   MATCH (img:ContainerImageIndex {digest: candidate_digest})<-[rel:RUNS_IMAGE]-(w:KubernetesWorkload)
-  WHERE NOT $scoped OR rel.scope_id IN $scope_ids
+  WHERE rel.evidence_source = $evidence_source
+    AND rel.resolution_mode = $resolution_mode
+    AND rel.source_digest = candidate_digest
+    AND (NOT $scoped OR rel.scope_id IN $scope_ids)
   RETURN 'WorkloadInstance' AS kind, w.uid AS workload_uid,
          candidate_digest AS image_digest, '' AS image_ref,
          w.exposure_tier AS exposure_tier, w.open_internet_ports AS open_internet_ports,
@@ -87,19 +94,14 @@ const ecrRuntimeKubernetesCypher = `CALL {
   UNION
   UNWIND $digests AS candidate_digest
   MATCH (img:ContainerImageDescriptor {digest: candidate_digest})<-[rel:RUNS_IMAGE]-(w:KubernetesWorkload)
-  WHERE NOT $scoped OR rel.scope_id IN $scope_ids
+  WHERE rel.evidence_source = $evidence_source
+    AND rel.resolution_mode = $resolution_mode
+    AND rel.source_digest = candidate_digest
+    AND (NOT $scoped OR rel.scope_id IN $scope_ids)
   RETURN 'WorkloadInstance' AS kind, w.uid AS workload_uid,
          candidate_digest AS image_digest, '' AS image_ref,
          w.exposure_tier AS exposure_tier, w.open_internet_ports AS open_internet_ports,
          '' AS state, coalesce(w.retracted, false) AS retracted
-  UNION
-  UNWIND $digests AS candidate_digest
-  MATCH (img:ContainerImage {digest: candidate_digest})<-[rel:RUNS_IMAGE|USES]-(wi:WorkloadInstance)
-  WHERE NOT $scoped OR rel.scope_id IN $scope_ids OR wi.repo_id IN $scope_ids
-  RETURN 'WorkloadInstance' AS kind, coalesce(wi.uid, wi.id) AS workload_uid,
-         candidate_digest AS image_digest, '' AS image_ref,
-         wi.exposure_tier AS exposure_tier, wi.open_internet_ports AS open_internet_ports,
-         '' AS state, coalesce(wi.retracted, false) AS retracted
 }
 RETURN kind, workload_uid, image_digest, image_ref, exposure_tier, open_internet_ports, state, retracted
 ORDER BY image_digest, workload_uid, kind
@@ -176,8 +178,10 @@ func (r *GraphECRRuntimeReferenceReader) ListECRRuntimeReferences(
 		chunk := digests[start:min(start+ecrRuntimeDigestChunkSize, len(digests))]
 		params := map[string]any{
 			"digests": chunk, "scope_ids": cleanScopes, "scoped": scoped,
-			"resource_types": []string{ecrRuntimeCloudResourceType, "aws_lambda_function"},
-			"limit":          ecrRuntimeMaxRowsPerQuery,
+			"resource_types":  []string{ecrRuntimeCloudResourceType, "aws_lambda_function"},
+			"evidence_source": ecrRuntimeK8sEvidenceSource,
+			"resolution_mode": ecrRuntimeK8sResolutionMode,
+			"limit":           ecrRuntimeMaxRowsPerQuery,
 		}
 		for _, cypher := range queries {
 			rows, err := r.Graph.Run(ctx, cypher, params)

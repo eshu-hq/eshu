@@ -24,6 +24,7 @@ import (
 	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
 	"github.com/eshu-hq/eshu/go/internal/query/observability/coverage"
 	"github.com/eshu-hq/eshu/go/internal/query/package/registry"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/secrets"
 	querysecurity "github.com/eshu-hq/eshu/go/internal/query/security"
 	computeposture "github.com/eshu-hq/eshu/go/internal/query/security/compute/posture"
@@ -414,16 +415,18 @@ func newSecurityHandler(
 func wireCloudPostureSecurityHandlers(
 	router *query.APIRouter,
 	reader db.ReadStore,
+	graphReader querycontract.GraphQuery,
 	profile query.QueryProfile,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) {
 	router.ComputePosture = &computeposture.Handler{
-		Posture:     cloudposture.NewPostureReader(reader),
-		Accounts:    cloudposture.NewAccountMetadataReader(reader),
-		Profile:     profile,
-		Instruments: instruments,
-		Logger:      logger,
+		Posture:       cloudposture.NewPostureReader(reader),
+		Accounts:      cloudposture.NewAccountMetadataReader(reader),
+		ECRReferences: computeposture.NewGraphECRRuntimeReferenceReader(graphReader, logger),
+		Profile:       profile,
+		Instruments:   instruments,
+		Logger:        logger,
 	}
 	router.RemediationProgress = &remediationprogress.Handler{
 		Service:     remediationprogress.NewPostgresEvaluator(reader, logger),

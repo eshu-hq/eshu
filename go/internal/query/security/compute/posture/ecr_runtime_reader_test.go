@@ -102,6 +102,23 @@ func TestGraphECRRuntimeReaderBatchesScopesAndDecodes(t *testing.T) {
 		if !strings.Contains(call.cypher, "$digests") || strings.Contains(call.cypher, readerDigestA) {
 			t.Fatalf("cypher must bind digests as a parameter, got:\n%s", call.cypher)
 		}
+		if strings.Contains(call.cypher, "KubernetesWorkload") {
+			for _, guard := range []string{
+				"rel.evidence_source = $evidence_source",
+				"rel.resolution_mode = $resolution_mode",
+				"rel.source_digest = candidate_digest",
+			} {
+				if !strings.Contains(call.cypher, guard) {
+					t.Fatalf("kubernetes cypher missing exact-digest guard %q", guard)
+				}
+			}
+			if strings.Contains(call.cypher, "wi:WorkloadInstance") || strings.Contains(call.cypher, "wi.repo_id") {
+				t.Fatalf("kubernetes cypher must not include dead WorkloadInstance/repo_id branch")
+			}
+			if call.params["evidence_source"] != ecrRuntimeK8sEvidenceSource || call.params["resolution_mode"] != ecrRuntimeK8sResolutionMode {
+				t.Fatalf("kubernetes guard params = (%v, %v), want (%q, %q)", call.params["evidence_source"], call.params["resolution_mode"], ecrRuntimeK8sEvidenceSource, ecrRuntimeK8sResolutionMode)
+			}
+		}
 	}
 	refsA := got[readerDigestA]
 	if len(refsA) != 3 {

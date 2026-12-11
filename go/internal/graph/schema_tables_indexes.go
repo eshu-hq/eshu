@@ -199,6 +199,10 @@ var schemaPerformanceIndexes = []string{
 	// (#12222): direct CloudResource.owning_repo_id lookups execute as an
 	// indexed seek instead of a CloudResource label scan.
 	"CREATE INDEX cloud_resource_owning_repo_id IF NOT EXISTS FOR (r:CloudResource) ON (r.owning_repo_id)",
+	// Backs ECR runtime exposure lookup by running image digest (#12550) so
+	// `MATCH (r:CloudResource) WHERE r.running_image_digest = candidate_digest`
+	// executes as an indexed seek instead of a CloudResource label scan.
+	"CREATE INDEX cloud_resource_running_image_digest IF NOT EXISTS FOR (r:CloudResource) ON (r.running_image_digest)",
 	// Backs DNSRecord investigation and repository deployed-infrastructure DNS
 	// lookups (#12222) so owning_repo_id, normalized_record_name, and
 	// record_name anchors execute as indexed seeks instead of DNSRecord label

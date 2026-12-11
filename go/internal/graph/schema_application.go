@@ -121,9 +121,9 @@ const (
 	// predecessor (see schema_predecessors.go). #12231 adds the eight live
 	// Kubernetes topology uid constraints and their cluster_id indexes on top
 	// of #12405, and #12417 adds finding_type and cve_id indexes on
-	// CloudSecurityFinding on top of #12231; #12236, #12462, and #12455 follow (schema_predecessors.go).
-	graphSchemaNeo4jFingerprint    = "b0a63f30081a7a97b85fcbc509c789700e0e39ba1776b210f1fd335f9449c84a"
-	graphSchemaNornicDBFingerprint = "25110cf62da258d4c66966fec283ed0339746f71441f954ee5f9080886feea64"
+	// CloudSecurityFinding on top of #12231; #12236, #12462, #12455, and #12550 follow (schema_predecessors.go).
+	graphSchemaNeo4jFingerprint    = "2508a6b44ac9cfcfc0f6efa77edf8f5bf966ec15d798b0c78b9799072eef6865"
+	graphSchemaNornicDBFingerprint = "967397d15ffe2acad2b8f6cc476d13025a06c66c7fbf8837683be6f906070d9c"
 
 	// graphSchemaNeo4jPreAdvisoryGroupFingerprint and its NornicDB peer are
 	// the schema fingerprints immediately before the #10411 advisory_group_id

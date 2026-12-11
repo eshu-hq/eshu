@@ -13,7 +13,9 @@
 // bounded limits, ECR runtime exposure inheritance via
 // [GraphECRRuntimeReferenceReader] (batched, scope-filtered Neo4j reads over
 // active ECS, Lambda, and Kubernetes digest references feeding
-// go/internal/security/exposure), explicit truth.omissions disclosures, and
-// OpenTelemetry metrics and spans. A nil ECRReferences reader keeps the
-// degraded ecr_runtime_exposure/enrichment_unconfigured omission.
+// go/internal/security/exposure; active references without a materialized
+// exposure_tier fail closed as Ambiguous and scoped callers observe only
+// granted scopes), explicit truth.omissions disclosures, and OpenTelemetry
+// metrics and spans. A nil ECRReferences reader keeps the degraded
+// ecr_runtime_exposure/enrichment_unconfigured omission.
 package posture
