@@ -305,7 +305,7 @@ func buildCloudflareEdgeInventoryTypeQuery(
 		"       coalesce(r.zone_name, '') AS zone_name,\n" +
 		"       coalesce(r.zone_uid, '') AS zone_uid,\n" +
 		"       coalesce(r.phase, '') AS phase,\n" +
-		"       coalesce(r.kind, '') AS kind,\n" +
+		"       coalesce(r.ruleset_kind, '') AS kind,\n" +
 		"       r.rule_count AS rule_count,\n" +
 		"       r.enabled_rule_count AS enabled_rule_count,\n" +
 		"       coalesce(r.action_counts_json, '') AS action_counts_json,\n" +

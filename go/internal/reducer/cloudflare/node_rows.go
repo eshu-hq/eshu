@@ -135,7 +135,7 @@ func wafRulesetNodeRow(env facts.Envelope, waf cloudflarev1.WAFRuleset) (map[str
 		row["zone_uid"] = cloudflareUID(waf.AccountID, cloud.CloudflareZoneFactKind, zoneID)
 	}
 	row["phase"] = strings.TrimSpace(waf.Phase)
-	row["kind"] = strings.TrimSpace(waf.Kind)
+	row["ruleset_kind"] = strings.TrimSpace(waf.Kind)
 	row["rule_count"] = int32PtrValue(waf.RuleCount)
 	row["enabled_rule_count"] = int32PtrValue(waf.EnabledRuleCount)
 	row["managed_ruleset_refs"] = payloadcore.UniqueSortedStrings(waf.ManagedRulesetRefs)

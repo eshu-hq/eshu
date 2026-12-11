@@ -6,17 +6,21 @@ package cloudflare
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
 type recordingExecutor struct {
+	mu         sync.Mutex
 	statements []sourcecypher.Statement
 	err        error
 }
 
 func (e *recordingExecutor) Execute(_ context.Context, stmt sourcecypher.Statement) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	if e.err != nil {
 		return e.err
 	}
@@ -150,7 +154,7 @@ func TestWriteCloudflareNodePropertiesAndRetracts(t *testing.T) {
 			"zone_name":            "example.com",
 			"zone_uid":             "cloudflare:cf1:global:cloudflare_zone:zone-1",
 			"phase":                "http_request_firewall_managed",
-			"kind":                 "zone",
+			"ruleset_kind":         "zone",
 			"rule_count":           int64(2),
 			"enabled_rule_count":   int64(1),
 			"managed_ruleset_refs": []string{"managed-owasp-core"},
@@ -178,7 +182,7 @@ func TestWriteCloudflareNodePropertiesAndRetracts(t *testing.T) {
 	// batch carries every key (heterogeneous-batch safety).
 	for _, want := range []string{
 		"r.zone_id = row.zone_id", "r.zone_name = row.zone_name", "r.zone_uid = row.zone_uid",
-		"r.phase = row.phase", "r.kind = row.kind", "r.rule_count = row.rule_count",
+		"r.phase = row.phase", "r.ruleset_kind = row.ruleset_kind", "r.rule_count = row.rule_count",
 		"r.enabled_rule_count = row.enabled_rule_count",
 		"r.managed_ruleset_refs = row.managed_ruleset_refs",
 		"r.action_counts_json = row.action_counts_json",
@@ -193,7 +197,7 @@ func TestWriteCloudflareNodePropertiesAndRetracts(t *testing.T) {
 		t.Fatalf("prop rows = %d, want 2", len(propRows))
 	}
 	for _, pr := range propRows {
-		for _, key := range []string{"zone_id", "zone_name", "phase", "kind", "rule_count", "rule_summaries_json"} {
+		for _, key := range []string{"zone_id", "zone_name", "phase", "ruleset_kind", "rule_count", "rule_summaries_json"} {
 			if _, present := pr[key]; !present {
 				t.Fatalf("prop row for %v missing key %q (heterogeneous batch hazard)", pr["uid"], key)
 			}
@@ -225,5 +229,68 @@ func TestWriteCloudflareNodePropertiesAndRetracts(t *testing.T) {
 		if !strings.Contains(stmt.Cypher, "rel.evidence_source = $evidence_source") {
 			t.Fatalf("retract missing evidence_source guard:\n%s", stmt.Cypher)
 		}
+	}
+}
+
+// TestWriteAndRetractCloudflareWAFRulesetConcurrentDelivery exercises concurrent
+// duplicate deliveries of WAF node properties, IN_ZONE edge writes, and stale
+// retracts under -race to verify there is no shared-map mutation or ordering
+// drift across parallel reducer workers (#12491).
+func TestWriteAndRetractCloudflareWAFRulesetConcurrentDelivery(t *testing.T) {
+	t.Parallel()
+
+	exec := &recordingExecutor{}
+	w := NewCloudflareGraphWriter(exec, 4)
+
+	nodes := []map[string]any{{
+		"uid":                      "cloudflare:cf1:global:cloudflare_waf_ruleset:rs1",
+		"provider":                 "cloudflare",
+		"zone_id":                  "z1",
+		"zone_name":                "example.com",
+		"zone_uid":                 "cloudflare:cf1:global:cloudflare_zone:z1",
+		"phase":                    "http_request_firewall_managed",
+		"ruleset_kind":             "zone",
+		"rule_count":               int64(2),
+		"enabled_rule_count":       int64(1),
+		"managed_ruleset_refs":     []string{"managed-owasp"},
+		"action_counts_json":       `{"block":1}`,
+		"rule_summaries_json":      `[{"rule_id":"r1","action":"block","enabled":true}]`,
+		"rule_summaries_truncated": false,
+	}}
+	edges := []map[string]any{{
+		"relationship_type": "IN_ZONE",
+		"source_uid":        "cloudflare:cf1:global:cloudflare_waf_ruleset:rs1",
+		"target_uid":        "cloudflare:cf1:global:cloudflare_zone:z1",
+		"account_id":        "cf1",
+		"resolution_mode":   "zone_id",
+	}}
+
+	const workers = 8
+	var wg sync.WaitGroup
+	errs := make(chan error, workers*3)
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := w.WriteCloudflareNodeProperties(context.Background(), nodes, "cf:cf1:global:cloudflare", "gen-1", EvidenceSource); err != nil {
+				errs <- err
+				return
+			}
+			if err := w.WriteCloudflareEdges(context.Background(), edges, "cf:cf1:global:cloudflare", "gen-1", EvidenceSource); err != nil {
+				errs <- err
+				return
+			}
+			if err := w.RetractStaleCloudflareEdges(context.Background(), "cf:cf1:global:cloudflare", "gen-1", EvidenceSource); err != nil {
+				errs <- err
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("concurrent delivery error: %v", err)
+	}
+	if len(exec.statements) != workers*3 {
+		t.Fatalf("recorded %d statements, want %d", len(exec.statements), workers*3)
 	}
 }

@@ -681,7 +681,7 @@ SET rel.evidence_source = 'dns_zone_reducer'`,
 			"zone_name":                "example.com",
 			"zone_uid":                 zoneUID,
 			"phase":                    "http_request_firewall_managed",
-			"kind":                     "zone",
+			"ruleset_kind":             "zone",
 			"rule_count":               int64(2),
 			"enabled_rule_count":       int64(1),
 			"managed_ruleset_refs":     []string{"managed-owasp"},
@@ -736,7 +736,7 @@ RETURN w.zone_name AS zone_name, w.phase AS phase, w.rule_count AS rule_count,
 		// while preserving wafScope2 IN_ZONE and DNSRecord-[:IN_ZONE]->DNSZone.
 		if err := writer.WriteCloudflareNodeProperties(ctx, []map[string]any{{
 			"uid": wafUID1, "provider": "cloudflare",
-			"zone_id": "", "zone_name": "", "zone_uid": "", "phase": "http_ratelimit", "kind": "root",
+			"zone_id": "", "zone_name": "", "zone_uid": "", "phase": "http_ratelimit", "ruleset_kind": "root",
 			"rule_count": nil, "enabled_rule_count": nil, "managed_ruleset_refs": []string{},
 			"action_counts_json": "", "rule_summaries_json": "", "rule_summaries_truncated": false,
 		}}, wafScope1, "gen-2", EvidenceSource); err != nil {

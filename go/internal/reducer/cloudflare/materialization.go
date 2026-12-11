@@ -321,7 +321,7 @@ func buildCloudflareGraphRows(
 				// #12491: stamp WAF zone/phase/rule detail onto the node and
 				// link zone-scoped rulesets IN_ZONE to their parent zone.
 				for _, key := range []string{
-					"zone_id", "zone_name", "zone_uid", "phase", "kind",
+					"zone_id", "zone_name", "zone_uid", "phase", "ruleset_kind",
 					"rule_count", "enabled_rule_count", "managed_ruleset_refs",
 					"action_counts_json", "rule_summaries_json", "rule_summaries_truncated",
 				} {

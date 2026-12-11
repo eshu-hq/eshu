@@ -5,6 +5,7 @@ package security
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -211,5 +212,101 @@ func TestCloudflareEdgeSurfacesMalformedAndTruncatedWAFOmissions(t *testing.T) {
 	}
 	if !sawMalformed || !sawTruncated {
 		t.Fatalf("truth omissions = %+v, want both malformed and capped omissions", env.Truth.Omissions)
+	}
+}
+
+func makeScaledWAFRulesetRows(rulesets, rulesPerRuleset int) []map[string]any {
+	summaries := make([]CloudflareWAFRuleSummary, rulesPerRuleset)
+	for i := range summaries {
+		summaries[i] = CloudflareWAFRuleSummary{
+			RuleID:                fmt.Sprintf("rule-%04d", i),
+			Action:                "block",
+			Enabled:               i%2 == 0,
+			Ref:                   fmt.Sprintf("ref-%04d", i),
+			Description:           fmt.Sprintf("Block matching rule %04d on edge path", i),
+			Category:              "managed",
+			ExpressionFingerprint: "sha256:0123456789abcdef",
+		}
+	}
+	rawSummaries, _ := json.Marshal(summaries)
+	rows := make([]map[string]any, rulesets)
+	for i := 0; i < rulesets; i++ {
+		rows[i] = map[string]any{
+			"uid":                      fmt.Sprintf("cloudflare:acct-1:global:cloudflare_waf_ruleset:rs-%03d", i),
+			"resource_id":              fmt.Sprintf("rs-%03d", i),
+			"resource_type":            "cloudflare_waf_ruleset",
+			"name":                     fmt.Sprintf("ruleset-%03d", i),
+			"account_id":               "acct-1",
+			"state":                    "enabled",
+			"source_fact_id":           fmt.Sprintf("fact-rs-%03d", i),
+			"zone_id":                  "z-1",
+			"zone_name":                "example.com",
+			"zone_uid":                 "cloudflare:acct-1:global:cloudflare_zone:z-1",
+			"phase":                    "http_request_firewall_managed",
+			"kind":                     "zone",
+			"rule_count":               int64(rulesPerRuleset),
+			"enabled_rule_count":       int64(rulesPerRuleset / 2),
+			"action_counts_json":       `{"block":64,"log":32}`,
+			"managed_ruleset_refs":     []any{"managed-owasp-core"},
+			"rule_summaries_json":      string(rawSummaries),
+			"rule_summaries_truncated": rulesPerRuleset > maxReturnedWAFRuleSummaries,
+		}
+	}
+	return rows
+}
+
+// TestCloudflareWAFRulesets100x64PayloadBudget pins the scaled cardinality
+// bound: 100 rulesets each storing 500 rules are capped at 64 summaries per
+// ruleset (6,400 total vs 50,000 unbounded) with explicit truncation truth.
+func TestCloudflareWAFRulesets100x64PayloadBudget(t *testing.T) {
+	t.Parallel()
+
+	unboundedRows := makeScaledWAFRulesetRows(100, 500)
+	unboundedBytes, err := json.Marshal(unboundedRows)
+	if err != nil {
+		t.Fatalf("marshal unbounded rows: %v", err)
+	}
+
+	refs := make([]CloudflareResourceRef, 0, len(unboundedRows))
+	truncatedCount := 0
+	for _, row := range unboundedRows {
+		ref, errs := decodeCloudflareResourceRefRow(row)
+		if len(errs) > 0 {
+			t.Fatalf("unexpected malformed decode: %v", errs)
+		}
+		if ref.RuleSummariesTruncated {
+			truncatedCount++
+		}
+		refs = append(refs, ref)
+	}
+	boundedBytes, err := json.Marshal(refs)
+	if err != nil {
+		t.Fatalf("marshal bounded refs: %v", err)
+	}
+	if len(refs) != 100 || truncatedCount != 100 {
+		t.Fatalf("refs=%d truncated=%d, want 100/100", len(refs), truncatedCount)
+	}
+	if len(boundedBytes) >= len(unboundedBytes)/4 {
+		t.Fatalf("bounded payload %d bytes did not shrink sharply vs unbounded %d bytes", len(boundedBytes), len(unboundedBytes))
+	}
+	t.Logf("100 rulesets payload: unbounded(500 rules)=%d bytes, bounded(64 rules)=%d bytes", len(unboundedBytes), len(boundedBytes))
+}
+
+func BenchmarkDecodeCloudflareWAFRulesets100x64(b *testing.B) {
+	rows := makeScaledWAFRulesetRows(100, maxReturnedWAFRuleSummaries)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		refs := make([]CloudflareResourceRef, 0, len(rows))
+		for _, row := range rows {
+			ref, errs := decodeCloudflareResourceRefRow(row)
+			if len(errs) > 0 {
+				b.Fatalf("decode error: %v", errs)
+			}
+			refs = append(refs, ref)
+		}
+		if _, err := json.Marshal(refs); err != nil {
+			b.Fatalf("marshal error: %v", err)
+		}
 	}
 }

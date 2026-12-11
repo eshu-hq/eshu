@@ -54,10 +54,10 @@ func TestWAFRulesetNodeRowProjectsZonePhaseAndRuleMetadata(t *testing.T) {
 		t.Fatalf("wafRulesetNodeRow returned no row (uid=%q)", uid)
 	}
 	for key, want := range map[string]any{
-		"zone_id":   "zone-1",
-		"zone_name": "example.com",
-		"phase":     "http_request_firewall_managed",
-		"kind":      "zone",
+		"zone_id":      "zone-1",
+		"zone_name":    "example.com",
+		"phase":        "http_request_firewall_managed",
+		"ruleset_kind": "zone",
 	} {
 		if got := row[key]; got != want {
 			t.Fatalf("row[%q] = %#v, want %#v", key, got, want)
