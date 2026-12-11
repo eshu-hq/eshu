@@ -111,9 +111,10 @@ type ResultRecord struct {
 	// RetryAfter is the retry delay the extension requested, after the
 	// MaxRetryAfterDelay cap; zero unless the result is retryable. It is
 	// recorded before ClaimedService decides: ClaimedService applies
-	// min(max(PollInterval, RetryAfter), 1h) while attempts remain and no
-	// delay once the attempt budget is spent (#10791), so this is the
-	// request, not the applied delay.
+	// ClaimRetryDelayForAttempt (min(max(PollInterval*2^(attempt-1),
+	// RetryAfter), 1h)) while attempts remain and no delay once the attempt
+	// budget is spent (#10791, #12476), so this is the request, not the
+	// applied delay.
 	RetryAfter time.Duration
 	// RetryAfterRequestedSeconds is the largest retry_after_seconds the
 	// extension requested, before the cap.
