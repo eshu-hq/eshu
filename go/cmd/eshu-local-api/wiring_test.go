@@ -62,6 +62,21 @@ func TestWireAPIReturnsInvalidGraphBackendErrorBeforeConnectingDatastores(t *tes
 	}
 }
 
+func TestWireAPIReturnsInvalidReadCacheConfigBeforeConnectingDatastores(t *testing.T) {
+	_, _, _, err := wireAPI(context.Background(), func(key string) string {
+		if key == "ESHU_QUERY_READ_CACHE_TTL" {
+			return "999s"
+		}
+		return ""
+	}, nil, nil)
+	if err == nil {
+		t.Fatal("wireAPI() error = nil, want non-nil")
+	}
+	if !strings.Contains(err.Error(), "load query read cache config") {
+		t.Fatalf("wireAPI() error = %q, want load query read cache config context", err)
+	}
+}
+
 func TestWireAPIReturnsInvalidSemanticProviderProfilesBeforeConnectingDatastores(t *testing.T) {
 	_, _, _, err := wireAPI(context.Background(), func(key string) string {
 		if key == semanticprofile.EnvProviderProfilesJSON {

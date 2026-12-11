@@ -20,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/graph/capture"
 	"github.com/eshu-hq/eshu/go/internal/invariant"
 	"github.com/eshu-hq/eshu/go/internal/query"
+	"github.com/eshu-hq/eshu/go/internal/query/readcache"
 	"github.com/eshu-hq/eshu/go/internal/query/search/unscoped"
 	internalruntime "github.com/eshu-hq/eshu/go/internal/runtime"
 	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
@@ -55,6 +56,10 @@ func wireAPI(
 	graphBackend, err := loadGraphBackend(getenv)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("load graph backend: %w", err)
+	}
+	readCacheCfg, err := readcache.ConfigFromEnv(getenv)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("load query read cache config: %w", err)
 	}
 	// Differential capture (#6782 slice 3) opens before any datastore so a
 	// half-configured capture fails closed here instead of running uncaptured.
@@ -431,14 +436,7 @@ func wireAPI(
 	// CLI-support endpoints (8874 S4); see mountCLISupportEndpoints.
 	mountCLISupportEndpoints(apiMux)
 
-	// Record per-endpoint duration/error metrics for every API route. The
-	// middleware wraps the application mux only; the admin surface (probes,
-	// /metrics) is mounted separately and is intentionally not counted.
-	instrumentedAPI := query.RequestMetricsMiddleware(apiMux)
-
-	apiHandler := pgaccess.WithCheckpoint(instrumentedAPI, postgresAccess, func(r *http.Request) bool {
-		return pgaccess.RequiresCheckpoint(apiMux, r, router.Status.NarrationPosture != nil)
-	})
+	apiHandler := wrapAPIHandlerWithReadCache(apiMux, postgresAccess, router.Status.NarrationPosture != nil, readCacheCfg, instruments)
 	oidcRateLimiter := newOIDCRateLimiter(getenv, instruments)
 	if oidcRateLimiter != nil {
 		apiHandler = oidcRateLimiter.Middleware(apiHandler)

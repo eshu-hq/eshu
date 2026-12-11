@@ -390,6 +390,7 @@ func TestSpanNames(t *testing.T) {
 		"query.pagerduty_escalation_policies",
 		"query.pagerduty_oncall",
 		"collector.aws_carry_forward",
+		"query.read_cache",
 	}
 
 	got := SpanNames()

@@ -102,3 +102,30 @@ func markServerFailure(ctx context.Context, err error, status int, message strin
 	}
 	return status
 }
+
+// CapturedResponse holds an HTTP response already produced and buffered by an
+// inner query handler (such as readcache middleware singleflight replay).
+type CapturedResponse struct {
+	Status int
+	Header http.Header
+	Body   []byte
+}
+
+// ReplayCapturedResponse writes a response already produced and buffered by an
+// inner query handler. It lives in tracing so the #7674 direct server-status
+// guard stays intact while inner handlers remain guarded on every status they emit.
+func ReplayCapturedResponse(w http.ResponseWriter, r *http.Request, resp *CapturedResponse) {
+	if resp == nil || resp.Status <= 0 {
+		WriteServerFailure(w, r, errors.New("captured response missing status"), http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError))
+		return
+	}
+	for k, vals := range resp.Header {
+		for _, v := range vals {
+			w.Header().Add(k, v)
+		}
+	}
+	w.WriteHeader(resp.Status)
+	if len(resp.Body) > 0 {
+		_, _ = w.Write(resp.Body)
+	}
+}

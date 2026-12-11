@@ -4,10 +4,14 @@
 package main
 
 import (
+	"net/http"
 	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query"
+	"github.com/eshu-hq/eshu/go/internal/query/readcache"
+	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 func envOrDefault(getenv func(string) string, key, fallback string) string {
@@ -54,4 +58,22 @@ func apiShutdownTimeout(getenv func(string) string) time.Duration {
 		return defaultAPIShutdownTimeout
 	}
 	return d
+}
+
+// wrapAPIHandlerWithReadCache places scope-safe singleflight and short-TTL
+// read caching between request metrics (outer, so hits and 304s still emit
+// per-route latency and Server-Timing) and pgaccess.WithCheckpoint (inner, so
+// hits and coalesced joiners skip redundant Postgres writer checkpoints).
+func wrapAPIHandlerWithReadCache(
+	apiMux *http.ServeMux,
+	postgresAccess *pgaccess.Access,
+	narrationConfigured bool,
+	cfg readcache.Config,
+	instruments *telemetry.Instruments,
+) http.Handler {
+	checkpointed := pgaccess.WithCheckpoint(apiMux, postgresAccess, func(r *http.Request) bool {
+		return pgaccess.RequiresCheckpoint(apiMux, r, narrationConfigured)
+	})
+	cached := readcache.Middleware(apiMux, checkpointed, readcache.New(cfg, instruments))
+	return query.RequestMetricsMiddleware(apiMux, cached)
 }

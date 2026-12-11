@@ -41,6 +41,7 @@ func NewPrometheusMetricsTimeSeriesSource(
 }
 
 // RequestMetricsMiddleware forwards unchanged to metrics.RequestMiddleware.
-func RequestMetricsMiddleware(mux *http.ServeMux) http.Handler {
-	return metrics.RequestMiddleware(mux)
+// RequestMetricsMiddleware forwards unchanged to metrics.RequestMiddleware.
+func RequestMetricsMiddleware(mux *http.ServeMux, next ...http.Handler) http.Handler {
+	return metrics.RequestMiddleware(mux, next...)
 }

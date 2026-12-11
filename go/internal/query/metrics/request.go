@@ -96,10 +96,17 @@ func apiRequestMetrics() *apiRequestInstruments {
 // RequestStages for the overlap accounting. A request whose seams record
 // nothing reports pg and graph as zero.
 //
+// RequestMiddleware wraps mux (or an optional inner handler next[0] when
+// provided, resolving bounded route labels against mux via mux.Handler(r)) and
+// records a per-endpoint duration histogram and server error count.
 // It wraps the application mux only; the admin surface (probes, /metrics) is
 // served by a separate mux and is intentionally not counted.
-func RequestMiddleware(mux *http.ServeMux) http.Handler {
-	if mux == nil {
+func RequestMiddleware(mux *http.ServeMux, next ...http.Handler) http.Handler {
+	var target http.Handler = mux
+	if len(next) > 0 {
+		target = next[0]
+	}
+	if mux == nil || target == nil {
 		return http.NotFoundHandler()
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -124,7 +131,7 @@ func RequestMiddleware(mux *http.ServeMux) http.Handler {
 		stageCtx, stages := querycontract.WithRequestStages(r.Context())
 		routeReq := r.WithContext(stageCtx)
 		start := time.Now()
-		mux.ServeHTTP(recorder, routeReq)
+		target.ServeHTTP(recorder, routeReq)
 		elapsed := time.Since(start)
 		w.Header().Set("Server-Timing", formatServerTiming(elapsed, stages.PG(), stages.Graph()))
 		recordAPIRequest(routeReq, route, recorder.status, elapsed)

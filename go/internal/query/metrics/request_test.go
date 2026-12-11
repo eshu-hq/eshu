@@ -115,6 +115,38 @@ func TestRequestMetricsMiddlewareNilMuxIsNotFound(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("nil mux status = %d, want %d", rec.Code, http.StatusNotFound)
 	}
+
+	mux := http.NewServeMux()
+	recNilNext := httptest.NewRecorder()
+	RequestMiddleware(mux, nil).ServeHTTP(recNilNext, httptest.NewRequest(http.MethodGet, "/x", nil))
+	if recNilNext.Code != http.StatusNotFound {
+		t.Fatalf("nil next status = %d, want %d", recNilNext.Code, http.StatusNotFound)
+	}
+}
+
+func TestRequestMiddlewareWithHandlerInvokesNextAndResolvesMuxPattern(t *testing.T) {
+	t.Parallel()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v0/status/pipeline", func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("inner mux should not be called directly when custom next handles request")
+	})
+	calledNext := false
+	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calledNext = true
+		w.Header().Set("X-Wrapped", "yes")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	})
+
+	rec := httptest.NewRecorder()
+	RequestMiddleware(mux, next).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/status/pipeline", nil))
+	if !calledNext {
+		t.Fatal("custom next handler was not invoked")
+	}
+	if rec.Code != http.StatusOK || rec.Header().Get("X-Wrapped") != "yes" {
+		t.Fatalf("got status=%d X-Wrapped=%q, want 200 yes", rec.Code, rec.Header().Get("X-Wrapped"))
+	}
 }
 
 func TestStatusCapturingResponseWriterDefaultsTo200(t *testing.T) {

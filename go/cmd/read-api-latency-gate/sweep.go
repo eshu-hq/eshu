@@ -329,6 +329,9 @@ func sweepOperationObserved(client *http.Client, url, apiKey string, op Operatio
 		return 0, 0, "", fmt.Errorf("build request: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+apiKey)
+	// Bypass the query read cache so the latency gate always measures live
+	// backend latency and Postgres/Neo4j query budgets (#12490).
+	req.Header.Set("Cache-Control", "no-cache")
 	if op.Body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}

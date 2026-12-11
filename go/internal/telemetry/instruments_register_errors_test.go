@@ -161,6 +161,7 @@ func TestRegisterInstrumentsFailLoud(t *testing.T) {
 		{"shared_projection_cycle", func(m metric.Meter) error { return registerSharedProjectionCycle(m, &Instruments{}) }},
 		{"status_summary_writer", func(m metric.Meter) error { return registerStatusSummaryWriterInstruments(m, &Instruments{}) }},
 		{"status_summary_read", func(m metric.Meter) error { return registerStatusSummaryReadInstruments(m, &Instruments{}) }},
+		{"query_read_cache", func(m metric.Meter) error { return registerQueryReadCacheInstruments(m, &Instruments{}) }},
 		{"metrics_gather_errors", func(m metric.Meter) error {
 			_, err := registerMetricsGatherErrors(m)
 			return err

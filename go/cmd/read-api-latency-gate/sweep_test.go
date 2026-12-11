@@ -88,8 +88,10 @@ func TestSweepRoutesDiscardsWarmupRequests(t *testing.T) {
 
 func TestSweepRoutesSendsBearerAuth(t *testing.T) {
 	var gotAuth string
+	var gotCacheControl string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotAuth = r.Header.Get("Authorization")
+		gotCacheControl = r.Header.Get("Cache-Control")
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer srv.Close()
@@ -106,6 +108,9 @@ func TestSweepRoutesSendsBearerAuth(t *testing.T) {
 	}
 	if gotAuth != "Bearer my-secret-key" {
 		t.Errorf("Authorization header = %q, want %q", gotAuth, "Bearer my-secret-key")
+	}
+	if gotCacheControl != "no-cache" {
+		t.Errorf("Cache-Control header = %q, want %q (must bypass query readcache)", gotCacheControl, "no-cache")
 	}
 }
 

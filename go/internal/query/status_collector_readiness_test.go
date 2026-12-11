@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/readcache"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/status/cloud"
 	"github.com/eshu-hq/eshu/go/internal/status/collector"
@@ -311,8 +312,9 @@ func (c *countingStatusReader) ReadStatusSnapshotFiltered(ctx context.Context, a
 }
 
 // TestCollectorReadinessCacheHitReturnsCached asserts that a second request
-// within the TTL window does not trigger a second read of the underlying
-// StatusReader (the expensive Postgres query path).
+// within the shared read-cache TTL window does not trigger a second read of
+// the underlying StatusReader, and that Cache-Control: no-cache bypasses the
+// shared cache cleanly.
 func TestCollectorReadinessCacheHitReturnsCached(t *testing.T) {
 	t.Parallel()
 
@@ -331,24 +333,27 @@ func TestCollectorReadinessCacheHitReturnsCached(t *testing.T) {
 		}},
 	}
 
-	// Both requests must go through the same handler so the cache is shared.
 	handler := &StatusHandler{StatusReader: reader}
 	mux := http.NewServeMux()
 	handler.Mount(mux)
+	cached := readcache.Middleware(mux, mux, readcache.NewWithClock(readcache.DefaultConfig(), nil, func() time.Time { return now }))
 
-	do := func() []byte {
+	do := func(noCache bool) []byte {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/status/collector-readiness", nil)
+		if noCache {
+			req.Header.Set("Cache-Control", "no-cache")
+		}
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, req)
+		cached.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
 		}
 		return rec.Body.Bytes()
 	}
 
-	body1 := do() // cache cold — reader called once
-	body2 := do() // cache warm — reader must NOT be called again
+	body1 := do(false) // cache cold — reader called once
+	body2 := do(false) // cache warm — reader must NOT be called again
 
 	// Both responses must contain the same jira promotion_state.
 	byKind1 := collectorReadinessByKind(t, body1)
@@ -362,10 +367,17 @@ func TestCollectorReadinessCacheHitReturnsCached(t *testing.T) {
 	if reader.calls != 1 {
 		t.Fatalf("reader called %d times, want 1 (second request must hit cache)", reader.calls)
 	}
+
+	// Explicit Cache-Control: no-cache must bypass the shared read cache.
+	_ = do(true)
+	if reader.calls != 2 {
+		t.Fatalf("reader called %d times after no-cache, want 2", reader.calls)
+	}
 }
 
 // TestCollectorReadinessCacheExpiryRefetches asserts that a request arriving
-// after the TTL window has elapsed triggers a fresh read of the StatusReader.
+// after the shared read-cache TTL window has elapsed triggers a fresh read of
+// the StatusReader.
 func TestCollectorReadinessCacheExpiryRefetches(t *testing.T) {
 	t.Parallel()
 
@@ -377,22 +389,27 @@ func TestCollectorReadinessCacheExpiryRefetches(t *testing.T) {
 	handler := &StatusHandler{StatusReader: reader}
 	mux := http.NewServeMux()
 	handler.Mount(mux)
+	cfg := readcache.DefaultConfig()
+	cfg.TTL = 15 * time.Second
+	cached := readcache.Middleware(mux, mux, readcache.NewWithClock(cfg, nil, func() time.Time { return now }))
 
-	// Seed the unscoped cache slot with an already-expired entry.
-	handler.readinessCache.mu.Lock()
-	handler.readinessCache.unscopedEntry.expiry = now.Add(-time.Second) // expired
-	handler.readinessCache.mu.Unlock()
-
-	// Request after expiry — cache must be bypassed and reader called.
-	req := httptest.NewRequest(http.MethodGet, "/api/v0/status/collector-readiness", nil)
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+	// Warm the cache.
+	rec1 := httptest.NewRecorder()
+	cached.ServeHTTP(rec1, httptest.NewRequest(http.MethodGet, "/api/v0/status/collector-readiness", nil))
+	if rec1.Code != http.StatusOK {
+		t.Fatalf("warm status = %d, want 200 (body=%s)", rec1.Code, rec1.Body.String())
 	}
 
-	if reader.calls != 1 {
-		t.Fatalf("reader called %d times after cache expiry, want 1", reader.calls)
+	// Advance clock past TTL — cache must expire and refetch from reader.
+	now = now.Add(16 * time.Second)
+	rec2 := httptest.NewRecorder()
+	cached.ServeHTTP(rec2, httptest.NewRequest(http.MethodGet, "/api/v0/status/collector-readiness", nil))
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("post-expiry status = %d, want 200 (body=%s)", rec2.Code, rec2.Body.String())
+	}
+
+	if reader.calls != 2 {
+		t.Fatalf("reader called %d times after cache expiry, want 2", reader.calls)
 	}
 }
 
@@ -426,6 +443,7 @@ func TestCollectorReadinessCacheDoesNotCrossScopes(t *testing.T) {
 	handler := &StatusHandler{StatusReader: reader}
 	mux := http.NewServeMux()
 	handler.Mount(mux)
+	cached := readcache.Middleware(mux, mux, readcache.NewWithClock(readcache.DefaultConfig(), nil, func() time.Time { return now }))
 
 	doAs := func(scoped bool) []byte {
 		t.Helper()
@@ -435,7 +453,7 @@ func TestCollectorReadinessCacheDoesNotCrossScopes(t *testing.T) {
 				AuthContext{Mode: AuthModeScoped, TenantID: "tenant-a", WorkspaceID: "workspace-a"}))
 		}
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, req)
+		cached.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
 		}
