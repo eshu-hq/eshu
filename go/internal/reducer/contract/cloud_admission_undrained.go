@@ -73,9 +73,6 @@ func CloudAdmissionFenceScope(evidenceSource, scopeID string) (provider, scopePr
 			provider = parts[0]
 		}
 	}
-	if trimmedScope == "" || provider == "" {
-		return provider, ""
-	}
 
 	switch provider {
 	case "aws", "cloudflare":

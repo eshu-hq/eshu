@@ -4,8 +4,11 @@
 package crossrepo
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -217,4 +220,64 @@ func TestCrossRepoResolutionUnblocksInapplicableActivationAndDownstreamCorrelati
 			t.Fatal("lookup error must never bypass readiness gate")
 		}
 	})
+}
+
+func TestCrossRepoBackwardEvidenceReadinessBoundaries(t *testing.T) {
+	prefetchErr := errors.New("phase prefetch failed")
+	hPrefetch := CrossRepoRelationshipHandler{
+		EvidenceLoader: &fakeEvidenceFactLoader{},
+		IntentWriter:   &recordingRepoDependencyIntentWriter{},
+		Persister:      &recordingActivationPersister{},
+		ReadinessPrefetch: func(context.Context, []gpphase.PhaseKey, gpphase.Phase) (gpphase.ReadinessLookup, error) {
+			return nil, prefetchErr
+		},
+	}
+	if _, err := hPrefetch.Resolve(context.Background(), "git:repo-a", "gen-1"); !errors.Is(err, prefetchErr) {
+		t.Fatalf("Resolve(prefetch err) = %v, want wrapped %v", err, prefetchErr)
+	}
+
+	// (ready=true, found=false) and (ready=false, found=true) must both stay gated (kills && -> ||).
+	for _, tc := range []struct {
+		name  string
+		ready bool
+		found bool
+	}{
+		{name: "ready_but_not_found", ready: true, found: false},
+		{name: "found_but_not_ready", ready: false, found: true},
+	} {
+		h := CrossRepoRelationshipHandler{
+			EvidenceLoader: &fakeEvidenceFactLoader{},
+			IntentWriter:   &recordingRepoDependencyIntentWriter{},
+			Persister:      &recordingActivationPersister{},
+			ReadinessLookup: func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
+				return tc.ready, tc.found
+			},
+		}
+		_, err := h.Resolve(context.Background(), "git:repo-a", "gen-1")
+		var deferral BackwardEvidenceNotReadyError
+		if !errors.As(err, &deferral) {
+			t.Fatalf("%s: err = %v, want BackwardEvidenceNotReadyError", tc.name, err)
+		}
+	}
+
+	// Warning log fires only when hasReadinessKey && readinessLookup == nil (kills && -> ||).
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	defer slog.SetDefault(prev)
+
+	hConfigured := CrossRepoRelationshipHandler{
+		EvidenceLoader: &fakeEvidenceFactLoader{},
+		IntentWriter:   &recordingRepoDependencyIntentWriter{},
+		Persister:      &recordingActivationPersister{},
+		ReadinessLookup: func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
+			return true, true
+		},
+	}
+	if _, err := hConfigured.Resolve(context.Background(), "git:repo-a", "gen-1"); err != nil {
+		t.Fatalf("Resolve(ready) error = %v", err)
+	}
+	if strings.Contains(buf.String(), "readiness lookup not configured") {
+		t.Fatalf("configured ReadinessLookup must not log missing-lookup warning:\n%s", buf.String())
+	}
 }

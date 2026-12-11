@@ -6,6 +6,7 @@ package activation
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"regexp"
 	"strconv"
 	"strings"
@@ -93,6 +94,8 @@ type fakeActivationTx struct {
 	hasRepoFact      bool
 	inapplicableRows int64
 	wokenRows        int64
+	retireErr        error
+	wakeErr          error
 	wakeCalls        int
 	committed        bool
 	rolledBack       bool
@@ -103,9 +106,15 @@ func (tx *fakeActivationTx) ExecContext(_ context.Context, query string, _ ...an
 	case strings.Contains(query, "set_config"):
 		return fakeSQLResult(0), nil
 	case strings.Contains(query, "SET state = 'inapplicable'"):
+		if tx.retireErr != nil {
+			return nil, tx.retireErr
+		}
 		return fakeSQLResult(tx.inapplicableRows), nil
 	case strings.Contains(query, "UPDATE fact_work_items"):
 		tx.wakeCalls++
+		if tx.wakeErr != nil {
+			return nil, tx.wakeErr
+		}
 		return fakeSQLResult(tx.wokenRows), nil
 	default:
 		return fakeSQLResult(1), nil
@@ -243,13 +252,43 @@ func TestRetireInapplicableWakesWaitingDeploymentMappingRows(t *testing.T) {
 			t.Fatalf("wakeCalls=%d committed=%v, want 0 and false on lost lease fence", tx.wakeCalls, tx.committed)
 		}
 	})
+
+	t.Run("retire_and_wake_errors_wrap_cause", func(t *testing.T) {
+		t.Parallel()
+		retireErr := errors.New("retire update failed")
+		txRetire := &fakeActivationTx{
+			activeGen:  work.GenerationID,
+			leaseToken: work.LeaseToken,
+			leaseOwner: work.LeaseOwner,
+			state:      string(StateLeased),
+			unexpired:  true,
+			retireErr:  retireErr,
+		}
+		if _, err := NewStore(&fakeActivationDB{tx: txRetire}).RetireInapplicable(context.Background(), work); !errors.Is(err, retireErr) {
+			t.Fatalf("RetireInapplicable(retireErr) = %v, want wrapped %v", err, retireErr)
+		}
+
+		wakeErr := errors.New("wake update failed")
+		txWake := &fakeActivationTx{
+			activeGen:        work.GenerationID,
+			leaseToken:       work.LeaseToken,
+			leaseOwner:       work.LeaseOwner,
+			state:            string(StateLeased),
+			unexpired:        true,
+			inapplicableRows: 1,
+			wakeErr:          wakeErr,
+		}
+		if _, err := NewStore(&fakeActivationDB{tx: txWake}).RetireInapplicable(context.Background(), work); !errors.Is(err, wakeErr) {
+			t.Fatalf("RetireInapplicable(wakeErr) = %v, want wrapped %v", err, wakeErr)
+		}
+	})
 }
 
 func TestIsInapplicableLookup(t *testing.T) {
 	t.Parallel()
 
-	if _, err := IsInapplicable(context.Background(), nil, "scope-1", "gen-1"); err == nil {
-		t.Fatal("IsInapplicable(nil) error = nil, want queryer-required error")
+	if got, err := IsInapplicable(context.Background(), nil, "scope-1", "gen-1"); err == nil || got {
+		t.Fatalf("IsInapplicable(nil) = (%v, %v), want (false, queryer-required error)", got, err)
 	}
 
 	dbFake := &fakeActivationDB{inapplicable: true}
