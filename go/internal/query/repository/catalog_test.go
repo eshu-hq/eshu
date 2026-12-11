@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/query/auth"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/repository"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil/content"
@@ -127,6 +128,11 @@ func TestListCatalogMergesInstanceAndDeploymentEvidenceEnvironments(t *testing.T
 			{"id": "workload:repository:r_pricing:svc-pricing", "name": "svc-pricing", "kind": "service"},
 			{"id": "workload:repository:r_empty:svc-empty", "name": "svc-empty", "kind": "service"},
 		},
+		repo: []map[string]any{
+			{"id": "workload:repository:r_api:svc-catalog", "repo_id": "repository:r_api", "repo_name": "svc-catalog"},
+			{"id": "workload:repository:r_pricing:svc-pricing", "repo_id": "repository:r_pricing", "repo_name": "svc-pricing"},
+			{"id": "workload:repository:r_empty:svc-empty", "repo_id": "repository:r_empty", "repo_name": "svc-empty"},
+		},
 		instance: []map[string]any{
 			// Instance-backed service: environments only from WorkloadInstance.
 			{"id": "workload:repository:r_api:svc-catalog", "instance_count": int64(2), "environments": []any{"prod", "qa"}},
@@ -186,6 +192,10 @@ func TestListCatalogTruncatesEachCollectionByLimit(t *testing.T) {
 			{"id": "workload:repository:r_1:one", "name": "one", "kind": "service"},
 			{"id": "workload:repository:r_2:two", "name": "two", "kind": "service"},
 		},
+		repo: []map[string]any{
+			{"id": "workload:repository:r_1:one", "repo_id": "repository:r_1", "repo_name": "one"},
+			{"id": "workload:repository:r_2:two", "repo_id": "repository:r_2", "repo_name": "two"},
+		},
 	}
 
 	handler := &Handler{
@@ -223,6 +233,9 @@ func TestListCatalogDistinguishesRepositoryOnlyTruncation(t *testing.T) {
 		},
 		base: []map[string]any{
 			{"id": "workload:repository:r_1:one", "name": "one", "kind": "service"},
+		},
+		repo: []map[string]any{
+			{"id": "workload:repository:r_1:one", "repo_id": "repository:r_1", "repo_name": "one"},
 		},
 	}
 	handler := &Handler{Neo4j: rows.reader(t, 0), Profile: querycontract.ProfileLocalAuthoritative}
@@ -532,6 +545,124 @@ func assertCatalogCollectionLength(t *testing.T, body map[string]any, key string
 	}
 	if len(rows) != want {
 		t.Fatalf("len(%s) = %d, want %d", key, len(rows), want)
+	}
+}
+
+func TestListCatalogFiltersGhostAndShadowedLegacyWorkloads(t *testing.T) {
+	t.Parallel()
+
+	rows := catalogGraphRows{
+		base: []map[string]any{
+			{"id": "workload:ghost-svc", "name": "ghost-svc", "kind": "service"},
+			{"id": "workload:orders", "name": "Orders", "kind": "service"},
+			{"id": "workload:repository:r_1:orders", "name": "orders", "kind": "service"},
+			{"id": "workload:orphan-svc", "name": "orphan-svc", "kind": "service"},
+			{"id": "workload:env-only-svc", "name": "env-only-svc", "kind": "service"},
+		},
+		repo: []map[string]any{
+			{"id": "workload:repository:r_1:orders", "repo_id": "repository:r_1", "repo_name": "orders-repo"},
+		},
+		instance: []map[string]any{
+			{"id": "workload:orders", "instance_count": int64(1), "environments": []any{"prod"}},
+			{"id": "workload:repository:r_1:orders", "instance_count": int64(1), "environments": []any{"prod"}},
+			{"id": "workload:orphan-svc", "instance_count": int64(2), "environments": []any{"prod"}},
+			{"id": "workload:env-only-svc", "instance_count": int64(0), "environments": []any{"qa"}},
+		},
+	}
+	handler := &Handler{Neo4j: rows.reader(t, 0), Profile: querycontract.ProfileLocalAuthoritative}
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/catalog?limit=10", nil)
+	rec := httptest.NewRecorder()
+	handler.listCatalog(rec, req)
+
+	if got, want := rec.Code, http.StatusOK; got != want {
+		t.Fatalf("status = %d, want %d; body = %s", got, want, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v, want nil", err)
+	}
+	assertCatalogCollectionLength(t, body, "workloads", 3)
+	assertCatalogCollectionLength(t, body, "services", 3)
+	if got, want := body["count"], float64(3); got != want {
+		t.Fatalf("count = %#v, want %#v", got, want)
+	}
+	counts := body["counts"].(map[string]any)
+	if got, want := counts["workloads"], float64(3); got != want {
+		t.Fatalf("counts.workloads = %#v, want %#v", got, want)
+	}
+	if got, want := counts["services"], float64(3); got != want {
+		t.Fatalf("counts.services = %#v, want %#v", got, want)
+	}
+	byID := map[string]map[string]any{}
+	for _, raw := range body["workloads"].([]any) {
+		row := raw.(map[string]any)
+		byID[row["id"].(string)] = row
+	}
+	if _, ok := byID["workload:ghost-svc"]; ok {
+		t.Fatalf("ghost shell was not filtered: %#v", byID)
+	}
+	if _, ok := byID["workload:orders"]; ok {
+		t.Fatalf("shadowed legacy workload was not filtered: %#v", byID)
+	}
+	if got, want := byID["workload:repository:r_1:orders"]["ownership_status"], "owned"; got != want {
+		t.Fatalf("owned ownership_status = %#v, want %#v", got, want)
+	}
+	if got, want := byID["workload:orphan-svc"]["ownership_status"], "unlinked"; got != want {
+		t.Fatalf("orphan ownership_status = %#v, want %#v", got, want)
+	}
+	if got, want := byID["workload:env-only-svc"]["ownership_status"], "unlinked"; got != want {
+		t.Fatalf("env-only ownership_status = %#v, want %#v", got, want)
+	}
+	for _, raw := range body["services"].([]any) {
+		row := raw.(map[string]any)
+		if _, ok := byID[row["id"].(string)]; !ok {
+			t.Fatalf("services contains %q absent from workloads", row["id"])
+		}
+	}
+}
+
+func TestListCatalogScopedCallerDropsUnlinkedAndTagsOwned(t *testing.T) {
+	t.Parallel()
+
+	rows := catalogGraphRows{
+		base: []map[string]any{
+			{"id": "workload:repository:r_alpha:orders", "name": "orders", "kind": "service"},
+			{"id": "workload:orphan-svc", "name": "orphan-svc", "kind": "service"},
+		},
+		repo: []map[string]any{
+			{"id": "workload:repository:r_alpha:orders", "repo_id": "repository:r_alpha", "repo_name": "alpha"},
+		},
+		instance: []map[string]any{
+			{"id": "workload:repository:r_alpha:orders", "instance_count": int64(1), "environments": []any{"prod"}},
+			{"id": "workload:orphan-svc", "instance_count": int64(2), "environments": []any{"prod"}},
+		},
+	}
+	handler := &Handler{Neo4j: rows.reader(t, 0), Profile: querycontract.ProfileLocalAuthoritative}
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/catalog?limit=10", nil)
+	req = req.WithContext(auth.ContextWithAuthContext(req.Context(), auth.AuthContext{
+		Mode:                 auth.AuthModeScoped,
+		TenantID:             "tenant-alpha",
+		WorkspaceID:          "workspace-a",
+		SubjectClass:         "team",
+		SubjectIDHash:        "sha256:team-alpha",
+		PolicyRevisionHash:   "sha256:policy",
+		AllowedRepositoryIDs: []string{"repository:r_alpha"},
+	}))
+	rec := httptest.NewRecorder()
+	handler.listCatalog(rec, req)
+
+	if got, want := rec.Code, http.StatusOK; got != want {
+		t.Fatalf("status = %d, want %d; body = %s", got, want, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v, want nil", err)
+	}
+	assertCatalogCollectionLength(t, body, "workloads", 1)
+	assertCatalogCollectionLength(t, body, "services", 1)
+	row := body["workloads"].([]any)[0].(map[string]any)
+	if got, want := row["ownership_status"], "owned"; got != want {
+		t.Fatalf("scoped ownership_status = %#v, want %#v", got, want)
 	}
 }
 

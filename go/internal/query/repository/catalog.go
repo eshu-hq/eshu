@@ -44,13 +44,14 @@ type catalogRepository struct {
 }
 
 type catalogWorkload struct {
-	ID            string   `json:"id"`
-	Name          string   `json:"name"`
-	Kind          string   `json:"kind"`
-	RepoID        string   `json:"repo_id,omitempty"`
-	RepoName      string   `json:"repo_name,omitempty"`
-	Environments  []string `json:"environments,omitempty"`
-	InstanceCount int      `json:"instance_count"`
+	ID              string   `json:"id"`
+	Name            string   `json:"name"`
+	Kind            string   `json:"kind"`
+	RepoID          string   `json:"repo_id,omitempty"`
+	RepoName        string   `json:"repo_name,omitempty"`
+	OwnershipStatus string   `json:"ownership_status,omitempty"`
+	Environments    []string `json:"environments,omitempty"`
+	InstanceCount   int      `json:"instance_count"`
 	// SameNameSiblings counts SAME_NAME siblings admitted by the caller
 	// grant (Decision D2, #5385). Always present so a scoped caller can
 	// assert the zero it must see for a cross-tenant coincidence.
@@ -182,6 +183,7 @@ func (h *Handler) listCatalogWorkloads(
 	}
 	merged, mergeTruncated := mergeCatalogWorkloads(graphWorkloads, identityWorkloads, limit)
 	merged = filterCatalogWorkloadsForAccess(ctx, merged)
+	merged = normalizeCatalogWorkloads(merged)
 	return merged, graphTruncated || identityTruncated || mergeTruncated, nil
 }
 
@@ -204,6 +206,30 @@ func filterCatalogWorkloadsForAccess(
 		if access.AllowsRepositoryID(workload.RepoID) {
 			kept = append(kept, workload)
 		}
+	}
+	return kept
+}
+
+// normalizeCatalogWorkloads tags ownership_status and drops repo-less ghost shells (no runtime evidence) and legacy rows shadowed by an owned same-named row in the admitted set; runtime-backed orphans stay unlinked.
+func normalizeCatalogWorkloads(workloads []catalogWorkload) []catalogWorkload {
+	ownedNames := make(map[string]struct{}, len(workloads))
+	for _, w := range workloads {
+		if strings.TrimSpace(w.RepoID) != "" {
+			ownedNames[strings.ToLower(strings.TrimSpace(w.Name))] = struct{}{}
+		}
+	}
+	kept := make([]catalogWorkload, 0, len(workloads))
+	for _, w := range workloads {
+		if strings.TrimSpace(w.RepoID) != "" {
+			w.OwnershipStatus = "owned"
+		} else if w.InstanceCount == 0 && len(w.Environments) == 0 {
+			continue
+		} else if _, shadowed := ownedNames[strings.ToLower(strings.TrimSpace(w.Name))]; shadowed {
+			continue
+		} else {
+			w.OwnershipStatus = "unlinked"
+		}
+		kept = append(kept, w)
 	}
 	return kept
 }

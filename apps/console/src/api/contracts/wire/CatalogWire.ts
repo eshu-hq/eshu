@@ -49,6 +49,7 @@ export type CatalogWire = {
     readonly kind?: string;
     readonly materialization_status?: string;
     readonly name?: string;
+    readonly ownership_status?: "owned" | "unlinked";
     readonly repo_id?: string;
     readonly repo_name?: string;
     readonly same_name_siblings?: number;
@@ -64,6 +65,7 @@ export type CatalogWire = {
     readonly kind?: string;
     readonly materialization_status?: string;
     readonly name?: string;
+    readonly ownership_status?: "owned" | "unlinked";
     readonly repo_id?: string;
     readonly repo_name?: string;
     readonly same_name_siblings?: number;

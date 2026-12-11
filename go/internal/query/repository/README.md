@@ -35,6 +35,20 @@ so their outcomes stay byte-identical with and without observation rows.
 OpenAPI: the `Repository` component and the freshness `selection` object
 carry the same nine keys.
 
+## Catalog workload ownership
+
+`listCatalogWorkloads` runs `normalizeCatalogWorkloads` after
+`filterCatalogWorkloadsForAccess`, so shadowing is judged only inside the
+set the caller may see. Every returned row carries `ownership_status`:
+`owned` when `repo_id` is non-empty, and `unlinked` for a runtime-backed
+workload with no owning repository. A repo-less row with no runtime
+evidence (`instance_count == 0` and no environments) is a stale ghost shell
+and is dropped, and a repo-less legacy row whose normalized name matches an
+owned admitted row is dropped as a shadowed duplicate. Scoped callers never
+see unlinked rows, because the access filter already drops empty `repo_id`
+fail-closed, so their rows are all `owned`. `services`, `counts`, and
+`count` derive from the normalized workload set, so they stay consistent.
+
 ## Context workload count
 
 `getRepositoryContext` counts distinct graph `Workload` nodes reached through
