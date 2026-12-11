@@ -46,13 +46,13 @@ jobs:
     name: Verify ci-gate registry test mirror
     timeout-minutes: 15
     runs-on: ubuntu-24.04
-    # Go 1.26.11 and ripgrep come from the pinned image (GOTOOLCHAIN=local
+    # Go 1.26.12 and ripgrep come from the pinned image (GOTOOLCHAIN=local
     # fails a go.mod toolchain bump until the image is rebuilt): no setup-go
     # or apt install. The recipe additionally bakes the go/ module seed,
     # and this pin carries that layer, so the offline probe below is
     # expected to pass; the retry script stays as the fallback path.
     # Repinned with the seed index for #10594.
-    container: ghcr.io/eshu-hq/ci-tools@sha256:5bd016995aa47cb5c292b99e2354b235fc5f5883882f14fadf31535579beda50
+    container: ghcr.io/eshu-hq/ci-tools@sha256:b5772d11246a4ac413d69d1ab0adc6b356bbc976c932fe39cf5c89a51f9bad1f
     env:
       GOTOOLCHAIN: local
       GOCACHE: /tmp/eshu-ci/go-build
@@ -109,7 +109,7 @@ jobs:
     needs: [test-verify]
     # Same tooling as test-verify above (seeded image; retry script stays
     # fallback for go.sum drift): no setup-go or apt install.
-    container: ghcr.io/eshu-hq/ci-tools@sha256:5bd016995aa47cb5c292b99e2354b235fc5f5883882f14fadf31535579beda50
+    container: ghcr.io/eshu-hq/ci-tools@sha256:b5772d11246a4ac413d69d1ab0adc6b356bbc976c932fe39cf5c89a51f9bad1f
     env:
       GOTOOLCHAIN: local
       GOCACHE: /tmp/eshu-ci/go-build
