@@ -22,6 +22,9 @@ type Client interface {
 	ListPolicies(context.Context) ([]Policy, error)
 	ListInstanceProfiles(context.Context) ([]InstanceProfile, error)
 	ListOIDCProviders(context.Context) ([]OIDCProvider, error)
+	// ListAccountAliases returns the IAM account aliases. AWS allows at most
+	// one, but the list shape mirrors the API.
+	ListAccountAliases(context.Context) ([]string, error)
 	ListCoverageWarnings(context.Context) ([]CoverageWarning, error)
 }
 
@@ -64,12 +67,35 @@ func (s Scanner) Scan(ctx context.Context, boundary awscloud.Boundary) ([]facts.
 	if err != nil {
 		return nil, fmt.Errorf("list IAM OIDC providers: %w", err)
 	}
+	aliases, err := s.Client.ListAccountAliases(ctx)
+	aliasDenied := false
+	if err != nil {
+		if !isAccessDenied(err) {
+			return nil, fmt.Errorf("list IAM account aliases: %w", err)
+		}
+		aliasDenied = true
+		aliases = nil
+	}
 	warnings, err := s.Client.ListCoverageWarnings(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list IAM coverage warnings: %w", err)
 	}
 
-	envelopes := make([]facts.Envelope, 0, len(roles)+len(users)+len(policies)+len(profiles)+len(oidcProviders)+len(warnings))
+	envelopes := make([]facts.Envelope, 0, len(roles)+len(users)+len(policies)+len(profiles)+len(oidcProviders)+len(warnings)+1)
+	if aliasDenied {
+		warning, err := accountAliasWarning(boundary)
+		if err != nil {
+			return nil, err
+		}
+		envelopes = append(envelopes, warning)
+	}
+	account, ok, err := accountAliasEnvelope(boundary, aliases, observedARNs(roles, users, policies, profiles, oidcProviders))
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		envelopes = append(envelopes, account)
+	}
 	secretsCtx := secretsIAMContext(boundary)
 	for _, role := range roles {
 		resource, err := awscloud.NewResourceEnvelope(roleObservation(boundary, role))
