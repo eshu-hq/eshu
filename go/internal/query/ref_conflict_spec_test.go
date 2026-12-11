@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/repository/readmodel"
 )
 
@@ -48,7 +49,7 @@ func TestOpenAPIDocumentsTheRepositoryRefConflict(t *testing.T) {
 	if !ok {
 		t.Fatalf("RepositoryRefConflictError.code enum = %v, want a list", field(properties, "code", "enum"))
 	}
-	wantCodes := readmodel.RefConflictCodes()
+	wantCodes := []querycontract.ErrorCode{readmodel.RefNotIndexedCode, readmodel.RefMetadataUnavailableCode}
 	if len(codes) != len(wantCodes) {
 		t.Fatalf("RepositoryRefConflictError.code enum = %v, want %v", codes, wantCodes)
 	}

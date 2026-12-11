@@ -144,12 +144,11 @@ func TestRefVerdictConflictDetails(t *testing.T) {
 	}
 }
 
-// TestRefConflictCodes pins the closed code set the OpenAPI schema enumerates.
+// TestRefConflictCodes pins the closed code constants the OpenAPI schema enumerates.
 func TestRefConflictCodes(t *testing.T) {
 	t.Parallel()
 
-	got := RefConflictCodes()
-	if len(got) != 2 || got[0] != "ref_not_indexed" || got[1] != "ref_metadata_unavailable" {
-		t.Fatalf("RefConflictCodes() = %v, want [ref_not_indexed ref_metadata_unavailable]", got)
+	if RefNotIndexedCode != "ref_not_indexed" || RefMetadataUnavailableCode != "ref_metadata_unavailable" {
+		t.Fatalf("conflict codes = (%q, %q), want (ref_not_indexed, ref_metadata_unavailable)", RefNotIndexedCode, RefMetadataUnavailableCode)
 	}
 }

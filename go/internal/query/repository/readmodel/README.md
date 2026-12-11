@@ -20,7 +20,7 @@ ContentReader read-model files that stay in the query root.
 - `refs.go` — the `Ref` alias and ref/branch resolution
   (`Refs`, `RefsDefaultBranch`, `RefEntry`, `ValidateSelectedRepositoryRef`),
   plus the ref selector verdict (`RefVerdict`, `RefNotIndexedCode`,
-  `RefMetadataUnavailableCode`, `RefConflictCodes`).
+  `RefMetadataUnavailableCode`).
 - `refs_page.go` — the cursor-paged ref stream (`RefPageCursor`,
   `EncodeRepositoryRefPageCursor`/`DecodeRepositoryRefPageCursor`,
   `RefSortKey`, `RefKeyLess`, `SortRepositoryRefsForPaging`,

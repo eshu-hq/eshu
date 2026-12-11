@@ -85,12 +85,6 @@ const (
 	RefMetadataUnavailableCode querycontract.ErrorCode = "ref_metadata_unavailable"
 )
 
-// RefConflictCodes returns the ref conflict codes in a fixed order. The
-// OpenAPI RepositoryRefConflictError schema enumerates exactly these.
-func RefConflictCodes() []querycontract.ErrorCode {
-	return []querycontract.ErrorCode{RefNotIndexedCode, RefMetadataUnavailableCode}
-}
-
 // Fixed caller-facing messages for a rejected ref selector.
 const (
 	refNotIndexedMessage          = "selected ref is not indexed"
