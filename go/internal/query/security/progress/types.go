@@ -15,12 +15,19 @@ const (
 	DefaultMaxDeltas = 100
 	// DefaultMaxTickets bounds returned ticket verdict and unticketed exposure rows.
 	DefaultMaxTickets = 100
+	// DefaultMaxScanLapseWarnings bounds returned scan-lapse warning rows.
+	DefaultMaxScanLapseWarnings = 100
 	// MaxBoundLimit caps max_deltas and max_tickets.
 	MaxBoundLimit = 500
 	// MaxBaselineWindowDays caps baseline_window_days.
 	MaxBaselineWindowDays = 365
 	// MaxResponseBytes enforces the canonical 256 KiB response byte ceiling.
 	MaxResponseBytes = 256 * 1024
+
+	// mcpResourceFramingReserve leaves headroom for the enclosing MCP
+	// mcpToolResult wrapper (bounded text summary + resource URI/mimeType
+	// framing) when budgeting the JSON-string-escaped ResourceOnly payload.
+	mcpResourceFramingReserve = 2048
 
 	routeRemediationProgress = "GET /api/v0/security/remediation/progress"
 )
@@ -58,21 +65,23 @@ type DeltaBuckets struct {
 // Response is the canonical payload returned by
 // GET /api/v0/security/remediation/progress.
 type Response struct {
-	BaselineDate        *time.Time                       `json:"baseline_date,omitempty"`
-	CurrentDate         *time.Time                       `json:"current_date,omitempty"`
-	Totals              remediation.DiffCounts           `json:"totals"`
-	DeltaBuckets        DeltaBuckets                     `json:"delta_buckets"`
-	ByAccount           []remediation.AccountRollup      `json:"by_account"`
-	ByResourceType      []remediation.ResourceTypeRollup `json:"by_resource_type"`
-	BySeverity          []remediation.SeverityRollup     `json:"by_severity"`
-	Deltas              []remediation.FindingDelta       `json:"deltas"`
-	ScanLapseWarnings   []remediation.ScanLapseWarning   `json:"scan_lapse_warnings"`
-	CorrelationSummary  remediation.CorrelationSummary   `json:"correlation_summary"`
-	VerdictSummary      remediation.VerdictSummary       `json:"verdict_summary"`
-	TicketVerdicts      []remediation.TicketVerification `json:"ticket_verdicts"`
-	UnticketedExposures []remediation.UnticketedExposure `json:"unticketed_exposures"`
-	Truncated           bool                             `json:"truncated"`
-	ReportTruth         remediation.TruthMetadata        `json:"report_truth"`
-	Filters             FilterSummary                    `json:"filters"`
-	Scoped              bool                             `json:"scoped,omitempty"`
+	BaselineDate               *time.Time                       `json:"baseline_date,omitempty"`
+	CurrentDate                *time.Time                       `json:"current_date,omitempty"`
+	Totals                     remediation.DiffCounts           `json:"totals"`
+	DeltaBuckets               DeltaBuckets                     `json:"delta_buckets"`
+	ByAccount                  []remediation.AccountRollup      `json:"by_account"`
+	ByResourceType             []remediation.ResourceTypeRollup `json:"by_resource_type"`
+	BySeverity                 []remediation.SeverityRollup     `json:"by_severity"`
+	Deltas                     []remediation.FindingDelta       `json:"deltas"`
+	ScanLapseWarnings          []remediation.ScanLapseWarning   `json:"scan_lapse_warnings"`
+	TotalScanLapseWarnings     int                              `json:"total_scan_lapse_warnings,omitempty"`
+	ScanLapseWarningsTruncated bool                             `json:"scan_lapse_warnings_truncated,omitempty"`
+	CorrelationSummary         remediation.CorrelationSummary   `json:"correlation_summary"`
+	VerdictSummary             remediation.VerdictSummary       `json:"verdict_summary"`
+	TicketVerdicts             []remediation.TicketVerification `json:"ticket_verdicts"`
+	UnticketedExposures        []remediation.UnticketedExposure `json:"unticketed_exposures"`
+	Truncated                  bool                             `json:"truncated"`
+	ReportTruth                remediation.TruthMetadata        `json:"report_truth"`
+	Filters                    FilterSummary                    `json:"filters"`
+	Scoped                     bool                             `json:"scoped,omitempty"`
 }

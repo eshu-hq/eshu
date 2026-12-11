@@ -84,8 +84,9 @@ Depends only on the Go standard library, `go/internal/clock`,
 
 `ProgressService.Evaluate` emits one structured `slog.InfoContext` summary log
 (`remediation.progress.evaluated`) recording baseline/current counts, verified
-remediation counts, scan-lapse unverified counts, warning count, matched/ambiguous
-ticket counts, and truncation state.
+remediation counts, scan-lapse unverified counts, returned and total warning
+counts, warning truncation state, matched/ambiguous ticket counts, and overall
+truncation state.
 
 ## Gotchas / invariants
 
@@ -108,8 +109,11 @@ ticket counts, and truncation state.
   blank.
 - All result slices (`Deltas`, `ByAccount`, `ByResourceType`, `BySeverity`,
   `ScanLapseWarnings`, `TicketVerdicts`, `UnticketedExposures`) are sorted
-  deterministically and bounded by configurable limits with explicit `Truncated`
-  reporting.
+  deterministically and bounded by configurable limits (`MaxDeltas`,
+  `MaxTickets`, `MaxScanLapseWarnings`, defaulting to `DefaultMaxDeltas`,
+  `DefaultMaxTickets`, `DefaultMaxScanLapseWarnings`) with explicit `Truncated`,
+  `TotalScanLapseWarnings`, `ScanLapseWarningsTruncated`, and
+  `Truth.TruncationReasons` reporting.
 
 ## Verification
 

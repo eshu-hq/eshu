@@ -16,8 +16,9 @@ reads over `cloud_trusted_advisor_checks_current` and
 ## Ownership boundary
 
 Owns HTTP query parsing, validation, scoped grant enforcement, `pagination.Metadata`
-emission, response byte budgeting, and handler OTel telemetry. SQL persistence
-and rollups live in `internal/storage/postgres/cloudposture`.
+emission, MCP `ResourceOnly` escaped wire-byte response budgeting, and handler
+OTel telemetry. SQL persistence and rollups live in
+`internal/storage/postgres/cloudposture`.
 
 ## Exported surface
 

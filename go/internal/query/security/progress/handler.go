@@ -151,6 +151,8 @@ func (h *Handler) getRemediationProgress(w http.ResponseWriter, r *http.Request)
 }
 
 func responseFromReport(report remediation.ProgressReport, filters FilterSummary, scoped bool) Response {
+	warnings := nonNilSlice(report.ScanLapseWarnings)
+	totalWarnings := max(report.TotalScanLapseWarnings, len(warnings))
 	resp := Response{
 		BaselineDate: report.BaselineDate,
 		CurrentDate:  report.CurrentDate,
@@ -161,19 +163,21 @@ func responseFromReport(report remediation.ProgressReport, filters FilterSummary
 			ClosedScanStoppedUnverified:     report.Totals.ClosedScanStoppedUnverifiedCount,
 			NewlyIntroduced:                 report.Totals.NewlyIntroducedCount,
 		},
-		ByAccount:           nonNilSlice(report.ByAccount),
-		ByResourceType:      nonNilSlice(report.ByResourceType),
-		BySeverity:          nonNilSlice(report.BySeverity),
-		Deltas:              nonNilSlice(report.Deltas),
-		ScanLapseWarnings:   nonNilSlice(report.ScanLapseWarnings),
-		CorrelationSummary:  report.CorrelationSummary,
-		VerdictSummary:      report.VerdictSummary,
-		TicketVerdicts:      nonNilSlice(report.TicketVerdicts),
-		UnticketedExposures: nonNilSlice(report.UnticketedExposures),
-		Truncated:           report.Truncated,
-		ReportTruth:         report.Truth,
-		Filters:             filters,
-		Scoped:              scoped,
+		ByAccount:                  nonNilSlice(report.ByAccount),
+		ByResourceType:             nonNilSlice(report.ByResourceType),
+		BySeverity:                 nonNilSlice(report.BySeverity),
+		Deltas:                     nonNilSlice(report.Deltas),
+		ScanLapseWarnings:          warnings,
+		TotalScanLapseWarnings:     totalWarnings,
+		ScanLapseWarningsTruncated: report.ScanLapseWarningsTruncated,
+		CorrelationSummary:         report.CorrelationSummary,
+		VerdictSummary:             report.VerdictSummary,
+		TicketVerdicts:             nonNilSlice(report.TicketVerdicts),
+		UnticketedExposures:        nonNilSlice(report.UnticketedExposures),
+		Truncated:                  report.Truncated,
+		ReportTruth:                report.Truth,
+		Filters:                    filters,
+		Scoped:                     scoped,
 	}
 	return resp
 }
@@ -230,10 +234,14 @@ func buildOmissions(report remediation.ProgressReport) []querycontract.TruthOmis
 		})
 	}
 	for _, reason := range report.Truth.TruncationReasons {
+		total := 0
+		if reason == "scan_lapse_warnings_limit_reached" {
+			total = max(report.TotalScanLapseWarnings, len(report.ScanLapseWarnings))
+		}
 		omissions = append(omissions, querycontract.TruthOmission{
 			Section: "truncation",
 			Detail:  reason,
-			Total:   0,
+			Total:   total,
 		})
 	}
 	return omissions
@@ -316,16 +324,17 @@ func parseProgressRequest(r *http.Request) (remediation.ProgressRequest, FilterS
 	}
 
 	req := remediation.ProgressRequest{
-		AccountID:          accountID,
-		Region:             region,
-		ResourceType:       resourceType,
-		CVEID:              cveID,
-		ProjectKey:         projectKey,
-		BaselineDate:       baselineDate,
-		BaselineWindowDays: windowDays,
-		CurrentDate:        currentDate,
-		MaxDeltas:          maxDeltas,
-		MaxTickets:         maxTickets,
+		AccountID:            accountID,
+		Region:               region,
+		ResourceType:         resourceType,
+		CVEID:                cveID,
+		ProjectKey:           projectKey,
+		BaselineDate:         baselineDate,
+		BaselineWindowDays:   windowDays,
+		CurrentDate:          currentDate,
+		MaxDeltas:            maxDeltas,
+		MaxTickets:           maxTickets,
+		MaxScanLapseWarnings: DefaultMaxScanLapseWarnings,
 	}
 	summary := FilterSummary{
 		AccountID:          accountID,
@@ -361,7 +370,7 @@ func grantedScopeIDs(access querycontract.RepositoryAccessFilter) []string {
 }
 
 func fitResponseBudget(resp Response, truth *querycontract.TruthEnvelope) (Response, *querycontract.TruthEnvelope) {
-	budget := MaxResponseBytes - 2048
+	budget := MaxResponseBytes - mcpResourceFramingReserve
 	if estimatedBytes(resp, truth) < budget {
 		return resp, truth
 	}
@@ -371,7 +380,7 @@ func fitResponseBudget(resp Response, truth *querycontract.TruthEnvelope) (Respo
 		cp.Omissions = append([]querycontract.TruthOmission(nil), truth.Omissions...)
 		trimmedTruth = &cp
 	}
-	trimSection := func(section string, origLen int, apply func(n int) Response) {
+	trimSection := func(section string, origLen, omissionTotal int, apply func(n int) Response) {
 		if origLen == 0 || estimatedBytes(resp, trimmedTruth) < budget {
 			return
 		}
@@ -382,7 +391,7 @@ func fitResponseBudget(resp Response, truth *querycontract.TruthEnvelope) (Respo
 			cp.Omissions = append(append([]querycontract.TruthOmission(nil), candTruth.Omissions...), querycontract.TruthOmission{
 				Section: section,
 				Detail:  "response_byte_budget",
-				Total:   origLen,
+				Total:   omissionTotal,
 			})
 			candTruth = &cp
 		}
@@ -391,6 +400,7 @@ func fitResponseBudget(resp Response, truth *querycontract.TruthEnvelope) (Respo
 			mid := lo + (hi-lo)/2
 			c := apply(mid)
 			c.Truncated = true
+			c.ReportTruth.PartialOrTruncated = true
 			if estimatedBytes(c, candTruth) < budget {
 				best = mid
 				lo = mid + 1
@@ -400,35 +410,43 @@ func fitResponseBudget(resp Response, truth *querycontract.TruthEnvelope) (Respo
 		}
 		resp = apply(best)
 		resp.Truncated = true
+		resp.ReportTruth.PartialOrTruncated = true
 		trimmedTruth = candTruth
 	}
 
+	// Trim auxiliary scan_lapse_warnings first so large warning slices cannot
+	// starve primary remediation sections (deltas, ticket_verdicts,
+	// unticketed_exposures).
+	origLapses := resp.ScanLapseWarnings
+	totalLapses := max(resp.TotalScanLapseWarnings, len(origLapses))
+	origLapsesTruncated := resp.ScanLapseWarningsTruncated
+	trimSection("scan_lapse_warnings", len(origLapses), totalLapses, func(n int) Response {
+		c := resp
+		c.ScanLapseWarnings = origLapses[:n]
+		c.TotalScanLapseWarnings = totalLapses
+		c.ScanLapseWarningsTruncated = origLapsesTruncated || n < len(origLapses)
+		return c
+	})
 	origDeltas := resp.Deltas
-	trimSection("deltas", len(origDeltas), func(n int) Response {
+	trimSection("deltas", len(origDeltas), len(origDeltas), func(n int) Response {
 		c := resp
 		c.Deltas = origDeltas[:n]
 		return c
 	})
 	origTickets := resp.TicketVerdicts
-	trimSection("ticket_verdicts", len(origTickets), func(n int) Response {
+	trimSection("ticket_verdicts", len(origTickets), len(origTickets), func(n int) Response {
 		c := resp
 		c.TicketVerdicts = origTickets[:n]
 		return c
 	})
 	origUnticketed := resp.UnticketedExposures
-	trimSection("unticketed_exposures", len(origUnticketed), func(n int) Response {
+	trimSection("unticketed_exposures", len(origUnticketed), len(origUnticketed), func(n int) Response {
 		c := resp
 		c.UnticketedExposures = origUnticketed[:n]
 		return c
 	})
-	origLapses := resp.ScanLapseWarnings
-	trimSection("scan_lapse_warnings", len(origLapses), func(n int) Response {
-		c := resp
-		c.ScanLapseWarnings = origLapses[:n]
-		return c
-	})
 	origAccounts := resp.ByAccount
-	trimSection("by_account", len(origAccounts), func(n int) Response {
+	trimSection("by_account", len(origAccounts), len(origAccounts), func(n int) Response {
 		c := resp
 		c.ByAccount = origAccounts[:n]
 		return c
@@ -436,10 +454,18 @@ func fitResponseBudget(resp Response, truth *querycontract.TruthEnvelope) (Respo
 	return resp, trimmedTruth
 }
 
+// estimatedBytes measures the JSON-string-escaped byte size of the canonical
+// ResponseEnvelope as embedded in MCP's ResourceOnly content[].resource.text
+// field (accounting for quote and backslash escaping) so responses fit strictly
+// inside the 256 KiB MCP dispatch budget after ResourceOnly fallback.
 func estimatedBytes(resp Response, truth *querycontract.TruthEnvelope) int {
-	b, err := json.Marshal(querycontract.ResponseEnvelope{Data: resp, Truth: truth})
+	compact, err := json.Marshal(querycontract.ResponseEnvelope{Data: resp, Truth: truth})
 	if err != nil {
 		return MaxResponseBytes
 	}
-	return len(b)
+	escaped, err := json.Marshal(string(compact))
+	if err != nil {
+		return MaxResponseBytes
+	}
+	return len(escaped)
 }

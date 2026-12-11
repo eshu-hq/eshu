@@ -14,7 +14,10 @@ Owns HTTP query parsing, scoped grant enforcement (empty-grant short-circuit
 with zero backend reads), active-generation Postgres adapters for
 `remediation.WorkItemReader` (`work_item_adapter.go`) and
 `remediation.RegressionReader` (`regression_adapter.go`), truth/omissions
-assembly, response byte-budget guarding, and handler OTel telemetry.
+assembly, MCP `ResourceOnly` escaped wire-byte response budgeting (trimming
+`scan_lapse_warnings` before primary `deltas`, `ticket_verdicts`, and
+`unticketed_exposures` sections with explicit `total_scan_lapse_warnings` and
+`scan_lapse_warnings_truncated` tracking), and handler OTel telemetry.
 Longitudinal diffing and ticket verification algorithms live in
 `internal/security/remediation`.
 
@@ -22,7 +25,7 @@ Longitudinal diffing and ticket verification algorithms live in
 
 - `Handler`, `Handler.Mount`, `NewPostgresEvaluator`
 - `CapabilityRemediationProgress`
-- `Response`, `FilterSummary`
+- `Response`, `FilterSummary`, `DefaultMaxScanLapseWarnings`
 - `PostgresWorkItemReader`, `NewPostgresWorkItemReader`
 - `PostgresRegressionReader`, `NewPostgresRegressionReader`
 
