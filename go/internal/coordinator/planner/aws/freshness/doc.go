@@ -15,7 +15,18 @@
 // code that shares this decision: service_aws_freshness.go routes a claimed
 // trigger to the instance allowed to collect it, and the scheduled
 // AWS planner (scheduled) plans from the same target_scopes
-// array. The parent coordinator owns scheduling order, the plan-key clock,
+// array.
+//
+// ParseComponentTargetScopes and MatchComponentTarget (#12470) serve the
+// root's component route for collector-aws-cloud activations. The parser reads
+// target_scopes from an activation's config block in the strict host shape
+// (a non-empty list of objects with a 12 digit account_id and non-empty
+// allowed_regions and allowed_services lists), trims and lowercases values,
+// keeps unknown service names, and wraps ErrInvalidComponentTargetScopes for
+// any other shape. MatchComponentTarget matches account and service, accepts
+// the region from allowed_regions or awsfreshness.GlobalRegion, and returns the
+// narrowest matching entry's allowed_services count as the root's first
+// tie-break. The parent coordinator owns scheduling order, the plan-key clock,
 // trigger claim leases, durable open-target admission, retries, and telemetry;
 // this package resolves no credentials and makes no AWS API call.
 package freshness

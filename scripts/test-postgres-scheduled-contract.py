@@ -29,6 +29,14 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertIn(pattern, CONTRACT.PR_PATHS)
             self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
+    def test_aws_freshness_sources_enrolled_in_pr_paths(self) -> None:
+        for pattern in (
+            "go/internal/storage/postgres/freshness/aws/*.go",
+            "go/internal/storage/postgres/status_aws_freshness.go",
+        ):
+            self.assertIn(pattern, CONTRACT.PR_PATHS)
+            self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+
     def test_non_glob_pr_paths_exist_in_repository(self) -> None:
         missing = sorted(
             p for p in CONTRACT.PR_PATHS
@@ -84,9 +92,16 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
     def test_aws_carry_forward_store_enrolled_in_pr_paths(self) -> None:
-        pattern = "go/internal/storage/postgres/facts/carry/*.go"
-        self.assertIn(pattern, CONTRACT.PR_PATHS)
-        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+        # The carry live proofs run the store, the awscarry carrier they
+        # import, and the shared harness files; a change to any of them must
+        # wake the readiness group.
+        for pattern in (
+            "go/internal/storage/postgres/facts/carry/*.go",
+            "go/internal/collector/extensionhost/awscarry/*.go",
+            "go/internal/storage/postgres/transient_carry_*harness_test.go",
+        ):
+            self.assertIn(pattern, CONTRACT.PR_PATHS)
+            self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
     def test_aws_carry_forward_live_proofs_run_in_the_readiness_group(self) -> None:
         inventory = json.loads(
@@ -373,6 +388,46 @@ class PostgresScheduledContractTests(unittest.TestCase):
         pattern = "go/internal/storage/postgres/cloudposture/*.go"
         self.assertIn(pattern, CONTRACT.PR_PATHS)
         self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+
+    def test_coordinator_group_and_contract_entries(self) -> None:
+        self.assertEqual(
+            CONTRACT.PACKAGES["coordinator"],
+            "github.com/eshu-hq/eshu/go/internal/coordinator",
+        )
+        self.assertNotIn("coordinator", CONTRACT.DSNS)
+        self.assertEqual(
+            CONTRACT.ADMIN_ENVS["coordinator"],
+            ("ESHU_TEST_COORDINATOR_POSTGRES",),
+        )
+        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["coordinator"], (1, 2))
+        for pattern in (
+            "go/internal/coordinator/aws/freshness/*.go",
+            "go/internal/coordinator/component/activation/*.go",
+            "go/internal/coordinator/component_extension_service.go",
+            "go/internal/coordinator/planner/aws/freshness/*.go",
+            "go/internal/coordinator/planner/component/extension/*.go",
+            "go/internal/coordinator/schedule/*.go",
+            "go/internal/coordinator/scheduled_work.go",
+            "go/internal/coordinator/service_aws_freshness.go",
+            "go/internal/coordinator/service_aws_freshness_component.go",
+            "go/internal/coordinator/service_maintenance.go",
+            "go/internal/storage/postgres/workflow_control_open_targets.go",
+            # Production dependencies of the two coordinator live proofs: the
+            # run lookup and run insert (workflow_control.go), admission
+            # (owned_target_slot_progress.go), inserted-scope and coordinator
+            # state storage, and the service wiring and configuration.
+            "go/internal/coordinator/component_activation_config.go",
+            "go/internal/coordinator/config.go",
+            "go/internal/coordinator/in_tree_schedulers.go",
+            "go/internal/coordinator/owned_target_slot_progress.go",
+            "go/internal/coordinator/service.go",
+            "go/internal/storage/postgres/inserted_scopes.go",
+            "go/internal/storage/postgres/workflow_control.go",
+            "go/internal/storage/postgres/workflow_coordinator_state.go",
+        ):
+            self.assertIn(pattern, CONTRACT.PR_PATHS)
+            self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+        self.assertEqual(list(CONTRACT.PACKAGES)[-1], "coordinator")
 
     def test_ssmhost_group_and_contract_entries(self) -> None:
         self.assertEqual(

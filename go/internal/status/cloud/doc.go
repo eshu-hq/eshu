@@ -19,11 +19,13 @@
 // one compact operator line per row for the plain-text status surface.
 //
 // AWSFreshnessSnapshot captures aggregate EventBridge/AWS Config freshness
-// trigger backlog state (a shared.NamedCount per lifecycle status, plus the
-// oldest queued age) for the admin status surface. CloneAWSFreshnessSnapshot
-// clamps the age through shared.NonNegativeDuration; RenderAWSFreshnessLines
-// renders the queued/claimed/handed_off/failed counts and oldest age as one
-// operator line, or nil when the snapshot carries no evidence.
+// trigger backlog state (a shared.NamedCount per lifecycle status, the
+// oldest claimable queued age, and the count of queued triggers deferred to a
+// future not_before) for the admin status surface. CloneAWSFreshnessSnapshot
+// clamps the age through shared.NonNegativeDuration and the deferred count at
+// zero; RenderAWSFreshnessLines renders the queued/claimed/handed_off/failed
+// counts, oldest age, and deferred count as one operator line, or nil when the
+// snapshot carries no evidence.
 //
 // AWSScanJSON, AWSScansJSON, AWSFreshnessJSON, and AWSFreshnessJSONFrom carry
 // the operator-facing wire contract. Their struct tags and formatting are

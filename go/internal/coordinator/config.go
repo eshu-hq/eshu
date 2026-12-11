@@ -45,6 +45,11 @@ type Config struct {
 	// trigger can sit unresolved before the reap pass reclaims it back to
 	// 'queued' (#4576). Zero uses defaultAWSFreshnessClaimLeaseDuration.
 	AWSFreshnessClaimLeaseDuration time.Duration
+	// AWSFreshnessMinInterval is the burst bound for AWS freshness triggers
+	// routed to a component activation (#12470): at most one triggered run per
+	// activation per bucket of this width. Zero uses
+	// defaultAWSFreshnessMinInterval; Validate refuses values outside 1m..24h.
+	AWSFreshnessMinInterval time.Duration
 	// GCPFreshnessClaimLeaseDuration is AWSFreshnessClaimLeaseDuration's GCP
 	// counterpart (#4576). Zero uses defaultGCPFreshnessClaimLeaseDuration.
 	GCPFreshnessClaimLeaseDuration time.Duration
@@ -160,6 +165,10 @@ func loadConfigForPlatform(getenv func(string) string, observer component.GrantO
 	if err != nil {
 		return Config{}, err
 	}
+	awsFreshnessMinInterval, err := loadAWSFreshnessMinInterval(getenv)
+	if err != nil {
+		return Config{}, err
+	}
 	collectorEgressPolicy, err := egress.ParseCollectorPolicyJSON(getenv("ESHU_HOSTED_COLLECTOR_EGRESS_POLICY_JSON"))
 	if err != nil {
 		return Config{}, fmt.Errorf("parse ESHU_HOSTED_COLLECTOR_EGRESS_POLICY_JSON: %w", err)
@@ -223,6 +232,7 @@ func loadConfigForPlatform(getenv func(string) string, observer component.GrantO
 		ExpiredClaimRequeueDelay:            expiredClaimRequeueDelay,
 		MaxOpenRunAge:                       maxOpenRunAge,
 		AWSFreshnessClaimLeaseDuration:      awsFreshnessClaimLeaseDuration,
+		AWSFreshnessMinInterval:             awsFreshnessMinInterval,
 		IncidentFreshnessClaimLeaseDuration: incidentFreshnessClaimLeaseDuration,
 		GCPFreshnessClaimLeaseDuration:      gcpFreshnessClaimLeaseDuration,
 		FreshnessClaimReapLimit:             freshnessClaimReapLimit,
@@ -323,6 +333,9 @@ func (c Config) Validate() error {
 	}
 	if c.GCPFreshnessClaimLeaseDuration <= 0 {
 		return fmt.Errorf("workflow coordinator GCP freshness claim lease duration must be positive")
+	}
+	if err := validateAWSFreshnessMinInterval(c.AWSFreshnessMinInterval); err != nil {
+		return err
 	}
 	if c.FreshnessClaimReapLimit <= 0 {
 		return fmt.Errorf("workflow coordinator freshness claim reap limit must be positive")
@@ -462,6 +475,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.GCPFreshnessClaimLeaseDuration <= 0 {
 		c.GCPFreshnessClaimLeaseDuration = defaultGCPFreshnessClaimLeaseDuration
+	}
+	if c.AWSFreshnessMinInterval == 0 {
+		c.AWSFreshnessMinInterval = defaultAWSFreshnessMinInterval
 	}
 	if c.FreshnessClaimReapLimit <= 0 {
 		c.FreshnessClaimReapLimit = defaultFreshnessClaimReapLimit

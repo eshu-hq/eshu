@@ -342,6 +342,16 @@ func componentActivationRuntimeConfig(
 			Adapter:     manifest.Spec.Runtime.Adapter,
 		},
 	}
+	if file.ScanInterval != "" {
+		// The file's top-level scan_interval rides at the top level of the
+		// instance configuration (#12470), where Config.Validate checks it and
+		// scanInterval and the status reader read it.
+		encoded, err := json.Marshal(file.ScanInterval)
+		if err != nil {
+			return "", fmt.Errorf("encode component activation scan_interval: %w", err)
+		}
+		config.ScanInterval = encoded
+	}
 	if file.HasHost {
 		host := file.Host
 		config.Host = &host

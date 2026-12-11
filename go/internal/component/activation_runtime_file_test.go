@@ -83,9 +83,6 @@ func TestActivationRuntimeFileConfigBlockShapes(t *testing.T) {
 			if err != nil {
 				t.Fatalf("LoadActivationRuntimeFile() error = %v, want nil", err)
 			}
-			if _, _, err := LoadActivationHostClaimMetadata(path); err != nil {
-				t.Fatalf("LoadActivationHostClaimMetadata() error = %v, want nil", err)
-			}
 			block, err := file.ConfigJSON()
 			if tc.wantErr {
 				if err == nil {
@@ -100,5 +97,40 @@ func TestActivationRuntimeFileConfigBlockShapes(t *testing.T) {
 				t.Fatalf("ConfigJSON() = %s, %v; want nil, nil", block, err)
 			}
 		})
+	}
+}
+
+// TestLoadActivationRuntimeFileReadsTopLevelScanInterval is the #12470 D3
+// RED: the coordinator reads the activation's top-level scan_interval (never
+// one inside the config block) so a component activation can widen its own
+// scheduled bucket. An absent key stays empty.
+func TestLoadActivationRuntimeFileReadsTopLevelScanInterval(t *testing.T) {
+	t.Parallel()
+
+	path := writeRuntimeFile(t, `host:
+  sourceSystem: aws
+  scope:
+    id: aws:123456789012:us-east-1:core
+    kind: aws
+scan_interval: " 24h "
+config:
+  scan_interval: 6h
+  target_scopes:
+    - account_id: "123456789012"
+`)
+	file, err := LoadActivationRuntimeFile(path)
+	if err != nil {
+		t.Fatalf("LoadActivationRuntimeFile() error = %v, want nil", err)
+	}
+	if got, want := file.ScanInterval, "24h"; got != want {
+		t.Fatalf("ScanInterval = %q, want %q (the top-level key, trimmed)", got, want)
+	}
+
+	unset, err := LoadActivationRuntimeFile(writeRuntimeFile(t, "host:\n  sourceSystem: aws\n  scope:\n    id: aws:123456789012:us-east-1\n    kind: aws\n"))
+	if err != nil {
+		t.Fatalf("LoadActivationRuntimeFile(unset) error = %v, want nil", err)
+	}
+	if unset.ScanInterval != "" {
+		t.Fatalf("ScanInterval = %q, want empty when the key is absent", unset.ScanInterval)
 	}
 }

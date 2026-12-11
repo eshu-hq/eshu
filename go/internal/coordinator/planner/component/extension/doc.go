@@ -13,7 +13,11 @@
 // shared activation-configuration contract lives in the dependency-neutral
 // component/activation package, not here, so root's unrelated callers of
 // that contract (the PagerDuty scheduler, the governance-audit event
-// builder) never need to depend on this package. Callers retain
+// builder) never need to depend on this package. PlanRequest.TriggerKind is
+// empty for the scheduled path (a schedule run, or a bootstrap run for a
+// bootstrap instance); the AWS freshness component route sets
+// workflow.TriggerKindWebhook (#12470), and any other value is rejected. The
+// run ID carries the trigger kind. Callers retain
 // responsibility for clocks, scheduling, hosted extension egress
 // authorization, durable admission, retries, queue and lease behavior, and
 // telemetry.

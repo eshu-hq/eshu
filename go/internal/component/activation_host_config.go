@@ -29,27 +29,39 @@ type ActivationHostClaimScope struct {
 
 type activationRuntimeFile struct {
 	Host ActivationHostClaimMetadata `yaml:"host"`
+	// ScanInterval is the activation's top-level scan_interval (#12470). It
+	// sits beside host, not inside the config block, so the coordinator reads
+	// it without decoding the block and a worker that predates it ignores the
+	// unknown key.
+	ScanInterval string `yaml:"scan_interval"`
 	// Config is kept as a raw node so a file whose config block the caller
 	// never needs decodes exactly as it did before the block was read.
 	Config yaml.Node `yaml:"config"`
 }
 
 // ActivationRuntimeFile is what the coordinator reads from one activation
-// config file in a single read: the optional host claim metadata and the
-// activation's config block. The worker reads the same file and hands that
-// config block to the component verbatim; this type never rewrites it.
+// config file in a single read: the optional host claim metadata, the
+// optional top-level scan_interval, and the activation's config block. The
+// worker reads the same file and hands that config block to the component
+// verbatim; this type never rewrites it.
 type ActivationRuntimeFile struct {
 	// Host is the normalized host claim metadata. It is valid when HasHost is
 	// true.
 	Host ActivationHostClaimMetadata
 	// HasHost reports whether the file declared host claim metadata.
 	HasHost bool
-	config  yaml.Node
+	// ScanInterval is the trimmed top-level scan_interval value, or empty when
+	// the file does not set it. It is a raw duration string: the coordinator
+	// copies it into the instance configuration and validates it there with
+	// the same rules as any other collector instance (#12470).
+	ScanInterval string
+	config       yaml.Node
 }
 
 // LoadActivationRuntimeFile reads one activation config file once and returns
-// its host claim metadata and its config block, without exposing the config
-// path in returned errors. Other adapter-specific sections are ignored.
+// its host claim metadata, its top-level scan_interval, and its config block,
+// without exposing the config path in returned errors. Other adapter-specific
+// sections are ignored.
 func LoadActivationRuntimeFile(path string) (ActivationRuntimeFile, error) {
 	if strings.TrimSpace(path) == "" {
 		return ActivationRuntimeFile{}, nil
@@ -65,7 +77,7 @@ func LoadActivationRuntimeFile(path string) (ActivationRuntimeFile, error) {
 	if err := yaml.Unmarshal(raw, &config); err != nil {
 		return ActivationRuntimeFile{}, fmt.Errorf("decode activation config host metadata: %w", err)
 	}
-	file := ActivationRuntimeFile{config: config.Config}
+	file := ActivationRuntimeFile{config: config.Config, ScanInterval: strings.TrimSpace(config.ScanInterval)}
 	host := config.Host.Normalized()
 	if host.Empty() {
 		return file, nil
@@ -101,18 +113,6 @@ func (f ActivationRuntimeFile) ConfigJSON() (json.RawMessage, error) {
 		return nil, fmt.Errorf("encode activation config config block: %w", err)
 	}
 	return encoded, nil
-}
-
-// LoadActivationHostClaimMetadata reads the optional host claim metadata from
-// an activation config file without exposing the config path in returned
-// errors. The file may contain other adapter-specific sections; this reader
-// ignores them.
-func LoadActivationHostClaimMetadata(path string) (ActivationHostClaimMetadata, bool, error) {
-	file, err := LoadActivationRuntimeFile(path)
-	if err != nil {
-		return ActivationHostClaimMetadata{}, false, err
-	}
-	return file.Host, file.HasHost, nil
 }
 
 // Normalized returns a copy with whitespace trimmed from all string fields.

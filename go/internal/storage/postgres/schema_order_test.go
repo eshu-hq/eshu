@@ -317,6 +317,8 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	"cloud_resource_origin_inputs",
 	"cloud_resource_origin_inputs_match_idx",
 	"cloud_resource_origin_inputs_managed_idx",
+	// Migration 488 (#12470) adds the not_before deferral column to aws_freshness_triggers.
+	"aws_freshness_triggers_not_before",
 }
 
 var orderedBootstrapDefinitionNames = append(

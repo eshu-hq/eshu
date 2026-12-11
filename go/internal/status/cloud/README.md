@@ -35,7 +35,7 @@ itself has no knowledge of `collector`.
 - `AWSScanJSON`, `AWSScansJSON` — the scan-row wire shape and its projection
 - `AWSFreshnessSnapshot` — aggregate freshness-trigger backlog state
 - `CloneAWSFreshnessSnapshot` — defensive copy with a clamped oldest-queued
-  age
+  age and deferred count
 - `RenderAWSFreshnessLines` — plain-text operator line for the freshness
   backlog
 - `AWSFreshnessJSON`, `AWSFreshnessJSONFrom` — the freshness wire shape and

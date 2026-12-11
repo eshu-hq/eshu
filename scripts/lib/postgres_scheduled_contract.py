@@ -34,6 +34,7 @@ PACKAGES = {
     "observability_assets": "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets",
     "pagerduty_entities": "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities",
     "cloud_posture": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture",
+    "coordinator": "github.com/eshu-hq/eshu/go/internal/coordinator",
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
@@ -122,6 +123,7 @@ ADMIN_ENVS = {
         "ESHU_TEST_WORKLOAD_PROBE_POSTGRES",
         "ESHU_TEST_DELTA_UNION_POSTGRES",
     ),
+    "coordinator": ("ESHU_TEST_COORDINATOR_POSTGRES",),
 }
 
 
@@ -167,6 +169,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "observability_assets": (1, 3),
     "pagerduty_entities": (1, 2),
     "cloud_posture": (1, 2),
+    "coordinator": (1, 2),
 }
 
 EXPECTED_POSTGRES_SERVICE = [
@@ -203,6 +206,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/migrations/136_changed_since_link_ledger.sql",
     # #11185: the projector queue, Ack journal, and activation code, their harnesses and tests.
     "go/internal/storage/postgres/activation/*.go",
+    "go/internal/storage/postgres/freshness/aws/*.go",
     "go/internal/storage/postgres/freshness/links/*.go",
     "go/internal/storage/postgres/generation_lifecycle.go",
     "go/internal/storage/postgres/generation_lifecycle_sql.go",
@@ -266,6 +270,25 @@ PR_PATHS = {
     "go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_helpers_test.go",
     "go/internal/storage/postgres/cloud_inventory_evidence_sql.go",
     "go/internal/storage/postgres/cloud_inventory_identity_decode.go",
+    "go/internal/coordinator/aws/freshness/*.go",
+    "go/internal/coordinator/component/activation/*.go",
+    "go/internal/coordinator/component_activation_config.go",
+    "go/internal/coordinator/component_extension_service.go",
+    "go/internal/coordinator/config.go",
+    "go/internal/coordinator/in_tree_schedulers.go",
+    "go/internal/coordinator/owned_target_slot_progress.go",
+    "go/internal/coordinator/planner/aws/freshness/*.go",
+    "go/internal/coordinator/planner/component/extension/*.go",
+    "go/internal/coordinator/schedule/*.go",
+    "go/internal/coordinator/scheduled_work.go",
+    "go/internal/coordinator/service.go",
+    "go/internal/coordinator/service_aws_freshness.go",
+    "go/internal/coordinator/service_aws_freshness_component.go",
+    "go/internal/coordinator/service_maintenance.go",
+    "go/internal/storage/postgres/inserted_scopes.go",
+    "go/internal/storage/postgres/workflow_control.go",
+    "go/internal/storage/postgres/workflow_control_open_targets.go",
+    "go/internal/storage/postgres/workflow_coordinator_state.go",
     "go/internal/storage/postgres/cloud/dns/*.go",
     "go/internal/storage/postgres/cloudposture/*.go",
     "go/internal/storage/postgres/cloudflare/*.go",
@@ -273,6 +296,8 @@ PR_PATHS = {
     "go/internal/storage/postgres/deploy/config/*.go",
     "go/internal/storage/postgres/drift_repo_reopen_trigger_perf_live_helpers_test.go",
     "go/internal/storage/postgres/facts/carry/*.go",
+    "go/internal/collector/extensionhost/awscarry/*.go",
+    "go/internal/storage/postgres/transient_carry_*harness_test.go",
     "go/internal/storage/postgres/facts/ssmhost/*.go",
     "go/internal/storage/postgres/infra/inventory/testdata/**",
     "go/internal/storage/postgres/ingestion_backfill_partition_memo_proof_helpers_test.go",
@@ -294,6 +319,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/search/index/retention/*.go",
     "go/internal/storage/postgres/status/collectors/readiness.go",
     "go/internal/storage/postgres/status_aws_cloud.go",
+    "go/internal/storage/postgres/status_aws_freshness.go",
     "go/internal/storage/postgres/supply/chain/index/*.go",
     "go/internal/storage/postgres/terraform/catalog/*.go",
     "go/internal/storage/postgres/testdata/**",

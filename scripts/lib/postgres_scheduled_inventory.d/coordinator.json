@@ -1,0 +1,10 @@
+{
+  "go/internal/coordinator/service_aws_freshness_component_live_test.go": {
+    "group": "coordinator",
+    "package": "github.com/eshu-hq/eshu/go/internal/coordinator",
+    "tests": [
+      "TestAWSFreshnessComponentBurstDefersToNextBucketLive",
+      "TestAWSFreshnessComponentOpenClaimReadmitsAfterCloseLive"
+    ]
+  }
+}

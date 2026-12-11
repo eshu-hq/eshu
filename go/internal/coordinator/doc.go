@@ -10,9 +10,13 @@
 // CollectorInstanceProjectionRepairer, each successful reconcile is followed by
 // one projection repair pass whose failure is logged and never fails the tick
 // (#11715). Periodic scheduled planners bucket their plan
-// keys on that interval unless a collector instance sets scan_interval in its
-// configuration, in which case that instance buckets on its own wider
-// interval (see scheduled_work.go). In active mode it also applies optional hosted
+// keys on that interval unless a collector instance sets scan_interval at the
+// top level of its configuration, in which case that instance buckets on its
+// own wider interval shifted by a deterministic per-instance phase (see
+// scheduled_work.go). A component activation sets it with a top-level
+// scan_interval key in its activation file, which the registry readback copies
+// to the instance configuration and Config.Validate checks like any other
+// instance's (#12470). In active mode it also applies optional hosted
 // collector egress policy before planning supported collector work, requires
 // explicit hosted extension egress policy before planning component extension
 // work, drains expired claims on the reap interval, and advances workflow run progress.
@@ -102,7 +106,13 @@
 // per unique (account_id, region, service_kind) target and exposes
 // ParseTargetScopes and TargetAuthorized so the root trigger-routing filter
 // and the scheduled AWS planner share one definition of which
-// configured targets a collector instance may collect. The root ComponentExtensionPlanner
+// configured targets a collector instance may collect. When no in-tree AWS
+// instance authorizes a trigger, the root routes it to one collector-aws-cloud
+// component activation through the child's ParseComponentTargetScopes and
+// MatchComponentTarget, plans a webhook run of that whole activation through
+// the extension planner under a min-interval bucket plan key, and defers the
+// trigger (MarkTriggersDeferred) instead of handing it off when the admission
+// inserts nothing (#12470). The root ComponentExtensionPlanner
 // interface accepts the child extension.PlanRequest; the child
 // plans source-evidence-only work for verified claim-capable component
 // activations loaded from the local component registry after hosted extension

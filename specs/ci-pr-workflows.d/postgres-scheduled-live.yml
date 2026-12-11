@@ -14,6 +14,23 @@ workflows:
   - go/cmd/golden-corpus-gate/testdata/**
   - go/go.mod
   - go/go.sum
+  - go/internal/collector/extensionhost/awscarry/*.go
+  - go/internal/coordinator/aws/freshness/*.go
+  - go/internal/coordinator/component/activation/*.go
+  - go/internal/coordinator/component_activation_config.go
+  - go/internal/coordinator/component_extension_service.go
+  - go/internal/coordinator/config.go
+  - go/internal/coordinator/in_tree_schedulers.go
+  - go/internal/coordinator/owned_target_slot_progress.go
+  - go/internal/coordinator/planner/aws/freshness/*.go
+  - go/internal/coordinator/planner/component/extension/*.go
+  - go/internal/coordinator/schedule/*.go
+  - go/internal/coordinator/scheduled_work.go
+  - go/internal/coordinator/service.go
+  - go/internal/coordinator/service_aws_freshness.go
+  - go/internal/coordinator/service_aws_freshness_component.go
+  - go/internal/coordinator/service_aws_freshness_component_live_test.go
+  - go/internal/coordinator/service_maintenance.go
   - go/internal/query/*fixture*test.go
   - go/internal/query/active_generation_dependency_count_live_test.go
   - go/internal/query/admin/changedsincepoisonedlinks_live_test.go
@@ -157,6 +174,8 @@ workflows:
   - go/internal/storage/postgres/crossplane/satisfied_by_redrive_catchup_live_test.go
   - go/internal/storage/postgres/crossplane/satisfied_by_redrive_live_test.go
   - go/internal/storage/postgres/crossplane/testdata/**
+  - go/internal/storage/postgres/deferred_trigger_backlog_live_test.go
+  - go/internal/storage/postgres/deferred_trigger_claim_live_test.go
   - go/internal/storage/postgres/delta_union_overcap_live_test.go
   - go/internal/storage/postgres/deploy/config/*.go
   - go/internal/storage/postgres/deploy/config/store_live_test.go
@@ -175,6 +194,7 @@ workflows:
   - go/internal/storage/postgres/facts/ssmhost/*.go
   - go/internal/storage/postgres/facts/ssmhost/loader_live_test.go
   - go/internal/storage/postgres/failure_text_bound_live_test.go
+  - go/internal/storage/postgres/freshness/aws/*.go
   - go/internal/storage/postgres/freshness/links/*.go
   - go/internal/storage/postgres/freshness/links/changed_since_11937_live_test.go
   - go/internal/storage/postgres/freshness/links/fence_breach_live_test.go
@@ -245,6 +265,7 @@ workflows:
   - go/internal/storage/postgres/ingestion_backfill_partition_memo_proof_helpers_test.go
   - go/internal/storage/postgres/ingestion_producer_activation_lock_order_live_test.go
   - go/internal/storage/postgres/ingestion_reopen_batch_concurrency_live_test.go
+  - go/internal/storage/postgres/inserted_scopes.go
   - go/internal/storage/postgres/inventory_tfstate_origins_live_helpers_test.go
   - go/internal/storage/postgres/inventory_tfstate_origins_live_test.go
   - go/internal/storage/postgres/kubernetes/*.go
@@ -345,6 +366,7 @@ workflows:
   - go/internal/storage/postgres/state_warning_index_live_test.go
   - go/internal/storage/postgres/status/collectors/readiness.go
   - go/internal/storage/postgres/status_aws_cloud.go
+  - go/internal/storage/postgres/status_aws_freshness.go
   - go/internal/storage/postgres/supersede_prior_failure_fidelity_live_test.go
   - go/internal/storage/postgres/supersede_prior_failure_live_test.go
   - go/internal/storage/postgres/supply/chain/index/*.go
@@ -372,13 +394,17 @@ workflows:
   - go/internal/storage/postgres/tfstate/drift_evidence.go
   - go/internal/storage/postgres/tfstate/drift_evidence_sql.go
   - go/internal/storage/postgres/tfstate/drift_nullable_snapshot_live_test.go
+  - go/internal/storage/postgres/transient_carry_*harness_test.go
   - go/internal/storage/postgres/transient_carry_expiry_live_test.go
   - go/internal/storage/postgres/transient_carry_for_share_live_test.go
   - go/internal/storage/postgres/transient_carry_live_test.go
   - go/internal/storage/postgres/transient_carry_relationship_live_test.go
   - go/internal/storage/postgres/value_flow_refresh_ack_live_test.go
   - go/internal/storage/postgres/value_flow_refresh_fanout_live_test.go
+  - go/internal/storage/postgres/workflow_control.go
+  - go/internal/storage/postgres/workflow_control_open_targets.go
   - go/internal/storage/postgres/workflow_control_schema_sql.go
+  - go/internal/storage/postgres/workflow_coordinator_state.go
   - go/internal/storage/postgres/workload_candidate_precondition.go
   - go/internal/storage/postgres/workload_candidate_precondition_corpus_test.go
   - go/internal/storage/postgres/workload_candidate_precondition_live_test.go

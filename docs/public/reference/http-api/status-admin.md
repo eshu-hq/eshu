@@ -43,8 +43,12 @@ mounted:
   reports `domain_backlogs_limit`, the same truncation pattern as
   `aws_cloud_scans_truncated`/`aws_cloud_scan_limit`.
 - `aws_freshness` reports AWS Config/EventBridge freshness backlog using
-  aggregate status counts, `oldest_queued_age`, and
-  `oldest_queued_age_seconds`.
+  aggregate status counts, `oldest_queued_age`, `oldest_queued_age_seconds`,
+  and `deferred_count`. A trigger routed to a `collector-aws-cloud` activation
+  can be deferred: it stays `queued` with a future `not_before` time until its
+  admission window. Deferred triggers are part of the `queued` status count,
+  are reported in `deferred_count`, and are left out of the oldest queued age,
+  so the age only measures triggers the coordinator could claim now.
 - `semantic_extraction` reports optional LLM-assisted semantic extraction as a
   status field. No-provider mode is `state=unavailable` with
   `reason=provider_not_configured`; code hints and documentation observations

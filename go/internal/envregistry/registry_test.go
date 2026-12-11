@@ -340,3 +340,20 @@ func TestDefaultRegistryMCPSatelliteRefPin(t *testing.T) {
 		t.Fatalf("Validate(%s=%q) = %+v, want none", name, entry.Default, findings)
 	}
 }
+
+// TestDefaultRegistryIncludesAWSFreshnessMinInterval pins the #12470 burst
+// bound: a coordinator duration that defaults to 1h.
+func TestDefaultRegistryIncludesAWSFreshnessMinInterval(t *testing.T) {
+	t.Parallel()
+	const name = "ESHU_WORKFLOW_COORDINATOR_AWS_FRESHNESS_MIN_INTERVAL"
+	entry, ok := Default().Lookup(name)
+	if !ok {
+		t.Fatalf("%s missing from default registry", name)
+	}
+	if entry.Type != VarDuration || entry.Subsystem != "coordinator" || entry.Default != "1h" {
+		t.Fatalf("%s metadata = (%q, %q, %q), want (duration, coordinator, 1h)", name, entry.Type, entry.Subsystem, entry.Default)
+	}
+	if findings := Default().Validate(map[string]string{name: "90m"}, true); len(findings) != 0 {
+		t.Fatalf("valid %s rejected: %+v", name, findings)
+	}
+}

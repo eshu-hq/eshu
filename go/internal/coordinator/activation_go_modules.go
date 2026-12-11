@@ -147,8 +147,10 @@ func (s Service) scheduleGoModuleDerivedScopes(
 	if s.GoEvidenceFencer == nil {
 		return fmt.Errorf("go evidence fencer is required for go reachability activation %q", instance.InstanceID)
 	}
-	// The section's interval, not the instance's: an activation has no top-level
-	// scan_interval, so the instance's is the global reconcile interval.
+	// The section's interval, not the instance's: the derived Go module scopes
+	// rotate on derive_from_go_modules.scan_interval, while an activation's
+	// top-level scan_interval (#12470) sizes only its host-scope bucket, which a
+	// derived-only Go reachability activation never plans.
 	if err := validateGoModuleInterval(derivation, s.Config.ReconcileInterval); err != nil {
 		return fmt.Errorf("plan go reachability derived scopes for %q: %w", instance.InstanceID, err)
 	}

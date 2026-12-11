@@ -46,7 +46,7 @@ Registry collectors:
 AWS cloud scans:
   aws-collector-1 111111111111/us-east-1/s3 status=succeeded commit=committed api_calls=400 throttles=2 warnings=1 resources=88 relationships=44 tags=12 last_completed_at=2026-03-04T05:38:07Z
   aws-collector-2 222222222222/us-west-2/ec2 status=failed commit=not_committed api_calls=150 throttles=5 warnings=3 resources=20 relationships=10 tags=4 failure=credential_error budget_exhausted=true credential_failed=true last_completed_at=2026-03-04T05:48:07Z
-AWS freshness: queued=6 claimed=3 handed_off=0 failed=0 oldest_queued=6m0s
+AWS freshness: queued=6 claimed=3 handed_off=0 failed=0 oldest_queued=6m0s deferred=2
 Infra read model: state=fenced dirty_repos=17 oldest_dirty=12m0s
 Vulnerability sources:
   osv scope=scope-fixture-a freshness=fresh terminal=succeeded results=14 warnings=2 ecosystem=go error_class=rate_limited next_retry_at=2026-03-04T06:00:07Z

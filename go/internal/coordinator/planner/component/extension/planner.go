@@ -20,10 +20,16 @@ import (
 // PlanRequest carries one generic component extension planning request. The
 // coordinator never resolves component credentials or executes component
 // artifacts while planning.
+//
+// TriggerKind is empty for the scheduled path, which plans a schedule run (or
+// a bootstrap run for a bootstrap instance). The AWS freshness router sets
+// workflow.TriggerKindWebhook to plan a triggered run of the whole activation
+// (#12470). Any other value is rejected.
 type PlanRequest struct {
-	Instance   workflow.CollectorInstance
-	ObservedAt time.Time
-	PlanKey    string
+	Instance    workflow.CollectorInstance
+	ObservedAt  time.Time
+	PlanKey     string
+	TriggerKind workflow.TriggerKind
 }
 
 // WorkPlanner plans one activation-scoped workflow item for a claim-capable
@@ -44,9 +50,10 @@ func (p WorkPlanner) PlanComponentExtensionWork(
 		return workflow.Run{}, nil, err
 	}
 	observedAt := request.ObservedAt.UTC()
+	triggerKind := componentExtensionTriggerKind(request)
 	run := workflow.Run{
-		RunID:              componentExtensionRunID(request.Instance, config, request.PlanKey),
-		TriggerKind:        componentExtensionTriggerKind(request.Instance),
+		RunID:              componentExtensionRunID(request.Instance, config, triggerKind, request.PlanKey),
+		TriggerKind:        triggerKind,
 		Status:             workflow.RunStatusCollectionPending,
 		RequestedScopeSet:  componentExtensionRequestedScopeSet(request.Instance, config),
 		RequestedCollector: string(request.Instance.CollectorKind),
@@ -75,6 +82,9 @@ func validateComponentExtensionPlanRequest(
 	if err := contract.ValidateSafePlanKey("component extension planner", request.PlanKey); err != nil {
 		return activation.Config{}, err
 	}
+	if request.TriggerKind != "" && request.TriggerKind != workflow.TriggerKindWebhook {
+		return activation.Config{}, fmt.Errorf("component extension planner trigger kind %q is not supported", request.TriggerKind)
+	}
 	config, ok, err := activation.ParseConfig(request.Instance.Configuration)
 	if err != nil {
 		return activation.Config{}, err
@@ -88,19 +98,23 @@ func validateComponentExtensionPlanRequest(
 func componentExtensionRunID(
 	instance workflow.CollectorInstance,
 	config activation.Config,
+	triggerKind workflow.TriggerKind,
 	planKey string,
 ) string {
 	return fmt.Sprintf(
 		"%s:%s:%s:%s",
 		strings.TrimSpace(string(instance.CollectorKind)),
 		strings.TrimSpace(instance.InstanceID),
-		componentExtensionTriggerKind(instance),
+		triggerKind,
 		componentExtensionIdentity(config, planKey),
 	)
 }
 
-func componentExtensionTriggerKind(instance workflow.CollectorInstance) workflow.TriggerKind {
-	if instance.Bootstrap {
+func componentExtensionTriggerKind(request PlanRequest) workflow.TriggerKind {
+	if request.TriggerKind != "" {
+		return request.TriggerKind
+	}
+	if request.Instance.Bootstrap {
 		return workflow.TriggerKindBootstrap
 	}
 	return workflow.TriggerKindSchedule

@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func TestLoadActivationHostClaimMetadataReadsSafeClaimIdentity(t *testing.T) {
+func TestLoadActivationRuntimeFileHostReadsSafeClaimIdentity(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "activation.yaml")
@@ -26,13 +26,14 @@ process:
 		t.Fatalf("write activation config: %v", err)
 	}
 
-	host, ok, err := LoadActivationHostClaimMetadata(path)
+	file, err := LoadActivationRuntimeFile(path)
 	if err != nil {
-		t.Fatalf("LoadActivationHostClaimMetadata() error = %v, want nil", err)
+		t.Fatalf("LoadActivationRuntimeFile() error = %v, want nil", err)
 	}
-	if !ok {
-		t.Fatal("LoadActivationHostClaimMetadata() ok = false, want true")
+	if !file.HasHost {
+		t.Fatal("LoadActivationRuntimeFile() HasHost = false, want true")
 	}
+	host := file.Host
 	if got, want := host.SourceSystem, "openssf-scorecard"; got != want {
 		t.Fatalf("SourceSystem = %q, want %q", got, want)
 	}
@@ -44,7 +45,7 @@ process:
 	}
 }
 
-func TestLoadActivationHostClaimMetadataRejectsPartialHost(t *testing.T) {
+func TestLoadActivationRuntimeFileHostRejectsPartialHost(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "activation.yaml")
@@ -57,24 +58,24 @@ func TestLoadActivationHostClaimMetadataRejectsPartialHost(t *testing.T) {
 		t.Fatalf("write activation config: %v", err)
 	}
 
-	_, _, err := LoadActivationHostClaimMetadata(path)
+	_, err := LoadActivationRuntimeFile(path)
 	if err == nil {
-		t.Fatal("LoadActivationHostClaimMetadata() error = nil, want partial host rejection")
+		t.Fatal("LoadActivationRuntimeFile() error = nil, want partial host rejection")
 	}
 	if !strings.Contains(err.Error(), "host.scope.kind") {
-		t.Fatalf("LoadActivationHostClaimMetadata() error = %q, want host.scope.kind rejection", err)
+		t.Fatalf("LoadActivationRuntimeFile() error = %q, want host.scope.kind rejection", err)
 	}
 }
 
-func TestLoadActivationHostClaimMetadataOmitsPathFromReadError(t *testing.T) {
+func TestLoadActivationRuntimeFileHostOmitsPathFromReadError(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "private", "activation.yaml")
-	_, _, err := LoadActivationHostClaimMetadata(path)
+	_, err := LoadActivationRuntimeFile(path)
 	if err == nil {
-		t.Fatal("LoadActivationHostClaimMetadata() error = nil, want read failure")
+		t.Fatal("LoadActivationRuntimeFile() error = nil, want read failure")
 	}
 	if strings.Contains(err.Error(), path) || strings.Contains(err.Error(), "private") {
-		t.Fatalf("LoadActivationHostClaimMetadata() error = %q, did not want raw path", err)
+		t.Fatalf("LoadActivationRuntimeFile() error = %q, did not want raw path", err)
 	}
 }

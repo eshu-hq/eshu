@@ -28,7 +28,8 @@ store has none of that lifecycle and did not follow them into this split.
 
 - `AWSFreshnessStore` with `NewAWSFreshnessStore(database db.ExecQueryer)`.
 - `EnsureSchema`, `StoreTrigger`, `ClaimQueuedTriggers`,
-  `ReapExpiredTriggerClaims`, `MarkTriggersHandedOff`, `MarkTriggersFailed`.
+  `ReapExpiredTriggerClaims`, `MarkTriggersHandedOff`, `MarkTriggersFailed`,
+  `MarkTriggersDeferred`.
 - `AWSFreshnessSchemaSQL()` returns the DDL.
 
 See `doc.go` for the godoc contract.
@@ -59,9 +60,19 @@ package's.
   the token the caller received from `ClaimQueuedTriggers`: a stale claimant
   whose lease was reaped and re-claimed by a different owner cannot complete
   a claim it no longer holds (#4576, raised in PR #4682 review).
+- `MarkTriggersDeferred` (#12470) returns a fenced claim to `queued` with a
+  `not_before` time, clears the claim fields, and keeps the fencing token.
+  `ClaimQueuedTriggers` skips a queued row whose `not_before` is later than
+  the claim time. The coordinator uses this when a component-routed trigger
+  could not get a work item yet (its bucket's run already exists, or the
+  target is open in another run). The claim scan still walks
+  `aws_freshness_triggers_status_received_idx`; `not_before` is a row filter.
+  Migration `488_aws_freshness_triggers_not_before.sql` adds the column.
 - `StoreTrigger`'s `ON CONFLICT (freshness_key)` upsert never overwrites a
   `claimed` row's ownership fields; it only bumps `duplicate_count` and lets
   a genuinely new (non-claimed) trigger's fields replace the stored ones.
+  It never writes `not_before`, so a new delivery for a deferred key stays
+  deferred until the stored wait ends.
 - Do not import the parent `postgres` package: that is an import cycle.
   `cmd/webhook-intake` and `cmd/workflow-coordinator` import this package
   directly instead.

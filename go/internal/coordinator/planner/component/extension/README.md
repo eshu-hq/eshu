@@ -30,8 +30,11 @@ identity) all need that same parsing. This package is one of
 
 ## Exported surface
 
-- `PlanRequest` carries the collector instance, observation time, and plan
-  key.
+- `PlanRequest` carries the collector instance, observation time, plan key,
+  and an optional `TriggerKind`. Empty plans a schedule run (bootstrap for a
+  bootstrap instance); `workflow.TriggerKindWebhook` plans the triggered run
+  the root AWS freshness component route admits (#12470); anything else is
+  rejected. The run ID's third segment is the trigger kind.
 - `WorkPlanner` implements the root coordinator's `ComponentExtensionPlanner`
   interface.
 

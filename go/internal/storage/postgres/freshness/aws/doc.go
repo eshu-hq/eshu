@@ -13,6 +13,13 @@
 // lease was reaped and re-claimed by another owner cannot complete a claim
 // it no longer holds.
 //
+// MarkTriggersDeferred (#12470) is the third completion. It returns a fenced
+// claim to 'queued' with a not_before time when the coordinator could not
+// admit a work item for the trigger yet. ClaimQueuedTriggers skips a queued
+// row until its claim time reaches not_before, and StoreTrigger never writes
+// not_before, so a burst of deliveries for one FreshnessKey cannot cut the
+// wait short.
+//
 // This is one of the three `freshness/{aws,gcp,incident}/` trigger stores
 // that share this StoreTrigger/ClaimQueuedTriggers/
 // ReapExpiredTriggerClaims/MarkTriggersHandedOff/MarkTriggersFailed

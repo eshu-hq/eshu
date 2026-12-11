@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS aws_freshness_triggers (
     claimed_at TIMESTAMPTZ NULL,
     claim_expires_at TIMESTAMPTZ NULL,
     claim_fencing_token BIGINT NOT NULL DEFAULT 0,
+    not_before TIMESTAMPTZ NULL,
     handed_off_at TIMESTAMPTZ NULL,
     failed_at TIMESTAMPTZ NULL,
     failure_class TEXT NULL,
@@ -39,6 +40,10 @@ CREATE TABLE IF NOT EXISTS aws_freshness_triggers (
 -- exist" (flagged in PR #4682 review).
 ALTER TABLE aws_freshness_triggers ADD COLUMN IF NOT EXISTS claim_expires_at TIMESTAMPTZ NULL;
 ALTER TABLE aws_freshness_triggers ADD COLUMN IF NOT EXISTS claim_fencing_token BIGINT NOT NULL DEFAULT 0;
+-- not_before (#12470, migration 488) is the earliest time a deferred trigger
+-- may be claimed again. NULL means claimable now. It is nullable with no
+-- default, so adding it rewrites no rows.
+ALTER TABLE aws_freshness_triggers ADD COLUMN IF NOT EXISTS not_before TIMESTAMPTZ NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS aws_freshness_triggers_freshness_key_idx
     ON aws_freshness_triggers (freshness_key);

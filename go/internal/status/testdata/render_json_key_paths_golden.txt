@@ -43,6 +43,7 @@ aws_cloud_scans.throttle_count
 aws_cloud_scans.updated_at
 aws_cloud_scans.warning_count
 aws_cloud_scans_truncated
+aws_freshness.deferred_count
 aws_freshness.oldest_queued_age
 aws_freshness.oldest_queued_age_seconds
 aws_freshness.status_counts.count

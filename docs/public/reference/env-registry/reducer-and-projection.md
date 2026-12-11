@@ -14,6 +14,7 @@ The reducer, projector, workflow coordinator, push hooks, merge checks, and sema
 | `ESHU_HOSTED_COLLECTOR_EGRESS_POLICY_JSON` | string | — | JSON egress policy applied to hosted collectors. |
 | `ESHU_HOSTED_EXTENSION_EGRESS_POLICY_JSON` | string | — | JSON egress policy applied to hosted extensions. |
 | `ESHU_WORKFLOW_COORDINATOR_AWS_FRESHNESS_CLAIM_LEASE_DURATION` | duration | `5m` | Claim lease duration for AWS freshness trigger handoff (#4576). |
+| `ESHU_WORKFLOW_COORDINATOR_AWS_FRESHNESS_MIN_INTERVAL` | duration | `1h` | Burst bound for AWS freshness triggers routed to a component activation: at most one triggered run per activation per bucket of this width; later triggers in the bucket wait for the next bucket start (#12470). Must be 1m to 24h; an invalid value fails startup. |
 | `ESHU_WORKFLOW_COORDINATOR_CLAIMS_ENABLED` | bool | `false` | Enable claim-based workflow coordination. Aliases: `ESHU_WORKFLOW_COORDINATOR_ENABLE_CLAIMS`. |
 | `ESHU_WORKFLOW_COORDINATOR_CLAIM_LEASE_TTL` | duration | — | TTL for workflow claim leases. |
 | `ESHU_WORKFLOW_COORDINATOR_DEPLOYMENT_MODE` | enum | `dark` | Workflow coordinator deployment mode. Allowed: `dark`, `active`. |

@@ -39,6 +39,18 @@ type Config struct {
 	ConfigHandle     string                                 `json:"config_handle"`
 	Host             *component.ActivationHostClaimMetadata `json:"host,omitempty"`
 	Runtime          RuntimeConfig                          `json:"runtime"`
+	// ScanInterval is the JSON value stored under the instance
+	// configuration's top-level scan_interval key, or nil when the key is
+	// absent. Root's registry readback stamps it from the activation file's
+	// top-level scan_interval (#12470); it never lives inside ComponentConfig.
+	// It is raw JSON on purpose: ParseConfig must never fail on this key,
+	// because activation.IsConfiguration (and through it the
+	// collector_instances extension_hosted projection) must give the same
+	// verdict it gave before the field existed, including for an in-tree
+	// document whose scan_interval is a number. Decode it with
+	// schedule.ParseScanIntervalValue, the same rules Config.Validate, the
+	// scheduler, and the status reader apply to every collector instance.
+	ScanInterval json.RawMessage `json:"scan_interval,omitempty"`
 	// ComponentConfig is the activation's config block as one opaque JSON
 	// object, or nil. Root's registry readback fills it only for collector
 	// components whose coordinator plans host-derived scopes

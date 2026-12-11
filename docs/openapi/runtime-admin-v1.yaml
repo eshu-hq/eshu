@@ -770,6 +770,7 @@ components:
         - status_counts
         - oldest_queued_age
         - oldest_queued_age_seconds
+        - deferred_count
       properties:
         status_counts:
           type: array
@@ -777,8 +778,17 @@ components:
             $ref: "#/components/schemas/AWSFreshnessStatusCount"
         oldest_queued_age:
           type: string
+          description: >
+            Age of the oldest claimable queued trigger. Queued triggers whose
+            not_before time is still in the future are excluded.
         oldest_queued_age_seconds:
           type: number
+        deferred_count:
+          type: integer
+          description: >
+            Queued triggers deferred to a future not_before time. They are
+            included in the queued status count and excluded from the oldest
+            queued age.
     StatusReport:
       type: object
       additionalProperties: false

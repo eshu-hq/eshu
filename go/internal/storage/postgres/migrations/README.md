@@ -488,6 +488,8 @@ Migrations `476_fact_records_runtime_context_exception_idx.sql` and `477_fact_re
 
 Migrations `483_fact_work_items_cross_scope_source_v5_idx.sql` and `484_drop_fact_work_items_cross_scope_source_v4_idx.sql` (#12462) widen the cross-scope completion consumer lookup index to include `cloud_resource_ownership_correlation` and drop `v4` concurrently.
 
+Migration `488_aws_freshness_triggers_not_before.sql` (#12470) adds a nullable `not_before` column to `aws_freshness_triggers`. The workflow coordinator sets it when it returns a claimed trigger to `queued` because a component activation could not admit a work item yet, and `ClaimQueuedTriggers` skips a row until its claim time reaches `not_before`. The column has no default, so the `ALTER` changes only the catalog.
+
 ## Verification
 
 ```bash

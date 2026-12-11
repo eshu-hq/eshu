@@ -21,4 +21,11 @@
 // coordinator plans host-derived scopes (#9311, #10027). ParseConfig accepts it
 // absent, null, or as any JSON object and rejects every other JSON value; it
 // never reads a key inside it.
+//
+// Config.ScanInterval is the raw JSON value under the configuration's
+// top-level scan_interval key, stamped by root's readback from the activation
+// file's top-level scan_interval (#12470). ParseConfig never decodes or
+// validates it, so IsConfiguration gives the same verdict for a document
+// whatever its scan_interval holds; schedule.ParseScanIntervalValue is the one
+// reader that interprets it.
 package activation

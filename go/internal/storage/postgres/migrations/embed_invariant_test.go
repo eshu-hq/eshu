@@ -571,9 +571,11 @@ import (
 // cloud_resource_ownership_correlation and drop v4 concurrently (509 = 507 + 2).
 // 485-487 (#12444) add cloud_resource_origin_inputs and its match/managed
 // concurrent indexes for fact-free management_origin reads (512 = 509 + 3).
+// 488 (#12470) adds the nullable not_before deferral column to
+// aws_freshness_triggers (513 = 512 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "a95a7ea772dc6175a8d4b130059a5375d498f5f5792953c22b4a55f00ce7c6e8"
-	goldenBootstrapDefinitionsCount  = 512
+	goldenBootstrapDefinitionsDigest = "65e053c971524945438ec53b5be0341c71a65d21c175a7000986244d1e64b68e"
+	goldenBootstrapDefinitionsCount  = 513
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

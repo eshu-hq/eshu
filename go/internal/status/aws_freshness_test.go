@@ -27,6 +27,7 @@ func TestRenderStatusIncludesAWSFreshnessBacklog(t *testing.T) {
 				{Name: "failed", Count: 1},
 			},
 			OldestQueuedAge: 5 * time.Minute,
+			DeferredCount:   1,
 		},
 	}, status.DefaultOptions())
 
@@ -38,6 +39,7 @@ func TestRenderStatusIncludesAWSFreshnessBacklog(t *testing.T) {
 		"handed_off=3",
 		"failed=1",
 		"oldest_queued=5m0s",
+		"deferred=1",
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("RenderText() missing %q:\n%s", want, text)
@@ -52,7 +54,11 @@ func TestRenderStatusIncludesAWSFreshnessBacklog(t *testing.T) {
 	if err := json.Unmarshal(encoded, &payload); err != nil {
 		t.Fatalf("json.Unmarshal() error = %v", err)
 	}
-	if payload["aws_freshness"] == nil {
+	freshness, ok := payload["aws_freshness"].(map[string]any)
+	if !ok {
 		t.Fatalf("aws_freshness missing from JSON: %s", encoded)
+	}
+	if got := freshness["deferred_count"]; got != float64(1) {
+		t.Fatalf("aws_freshness.deferred_count = %v, want 1", got)
 	}
 }
