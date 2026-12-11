@@ -57,7 +57,9 @@ func DecidePostureCuts(own []facts.Envelope, failed []Slice) []Slice {
 		}
 	}
 	for _, slice := range failed {
-		delete(candidates, sliceKey{service: slice.ServiceKind, region: slice.Region})
+		if service, ok := secfinding.WarningCoverageService(slice.ServiceKind); ok && service == postureService {
+			delete(candidates, sliceKey{service: postureService, region: slice.Region})
+		}
 	}
 	var cuts []Slice
 	for key, failure := range candidates {

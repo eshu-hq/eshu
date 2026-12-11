@@ -37,3 +37,21 @@ func TestDecidePostureCutsNamesOnlyTheInspector2Service(t *testing.T) {
 		})
 	}
 }
+
+// TestDecidePostureCutsLeavesTheCutToAnyInspector2Slice pins that a failed
+// whole-service slice supersedes the cut whatever spelling of Inspector2 it
+// names, as it does for the canonical one: the slice already carries posture
+// rows, so a second read for the cut would be wasted.
+func TestDecidePostureCutsLeavesTheCutToAnyInspector2Slice(t *testing.T) {
+	t.Parallel()
+	for _, service := range []string{"inspector2", "inspector", "Inspector2", " INSPECTOR "} {
+		t.Run(service, func(t *testing.T) {
+			t.Parallel()
+			failed := []Slice{{ServiceKind: service, Region: postureRegion, ErrorClass: awsv1.ErrorClassThrottled}}
+			own := []facts.Envelope{postureWarning(t, "inspector2", postureRegion, awsv1.ErrorClassNetworkTimeout)}
+			if got := DecidePostureCuts(own, failed); len(got) != 0 {
+				t.Fatalf("DecidePostureCuts() with a failed %q slice = %+v, want none", service, got)
+			}
+		})
+	}
+}

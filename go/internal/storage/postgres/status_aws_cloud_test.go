@@ -192,6 +192,20 @@ func TestReadAWSCloudScanStatusesKeepsPostureCutsOutOfServiceRollups(t *testing.
 			},
 			wantSkipped: []string{"inspector2"},
 		},
+		// Only Inspector2 has a posture read, and the finding reducer treats the
+		// effect on any other service's warning as an ordinary loader failure,
+		// so the rollup must too. The legacy inspector token is Inspector2.
+		"posture effect on another service is a loader failure": {
+			warnings: []string{
+				`{"warning_kind":"loader_failed","error_class":"network_timeout","service_kind":"guardduty","effect":"posture-truncated"}`,
+			},
+			wantSkipped: []string{"guardduty"},
+		},
+		"legacy inspector posture cut": {
+			warnings: []string{
+				`{"warning_kind":"loader_failed","error_class":"network_timeout","service_kind":"inspector","effect":"posture-truncated"}`,
+			},
+		},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

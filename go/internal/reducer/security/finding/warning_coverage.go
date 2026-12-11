@@ -37,9 +37,11 @@ func (w coverageWarning) less(other coverageWarning) bool {
 // warning covers its service whatever its warning_kind or error_class: the
 // collector attempted the service in this generation, so the service's records
 // in the generation are its whole answer. Records it did commit, including rows
-// the host carried forward, stay in the active set. The exception is effect
-// posture-truncated (eshu-hq/eshu#12540): the posture read emits no finding, so
-// such a warning says nothing about findings and covers no finding service.
+// the host carried forward, stay in the active set. The exception is an
+// inspector2 warning with effect posture-truncated (eshu-hq/eshu#12540): the
+// posture read emits no finding, so it says nothing about findings and covers
+// no finding service. The same effect on another service's warning is an
+// ordinary loader failure that covers its service.
 // Tombstones are skipped. So is a warning whose raw service_kind
 // names no finding service, or, on a dedicated-service slice, another service,
 // before the strict decode: it is not this pass's input, so it can neither fail
