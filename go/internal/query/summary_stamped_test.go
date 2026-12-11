@@ -174,11 +174,15 @@ func TestFullyStampedSummaryReadsNoFactRecords(t *testing.T) {
 // join, and probed ingestion_scopes once per live owner. The owner heap is
 // now read once, the raw identity is computed once behind an OFFSET 0 fence,
 // a second fence keeps the remaining predicates above the pick joins so they
-// cannot collapse the owner estimate into per-owner CTE rescans, and liveness
-// is checked per distinct (scope_id, generation_id) stamp over the tallied
-// owners.
+// cannot collapse the owner estimate into per-owner CTE rescans, a third
+// fence makes the group keys plain columns so the planner does not estimate
+// one group per owner, and liveness is checked per distinct
+// (scope_id, generation_id) stamp over the tallied owners.
 func TestStampedOriginGroupSummaryReadsOwnersOnce(t *testing.T) {
 	t.Parallel()
+
+	keyedTally := regexp.MustCompile(`owner_tally AS MATERIALIZED \(\s*SELECT keyed\.group_key, keyed\.scope_id, keyed\.generation_id, COUNT\(\*\)::bigint AS owner_count\s+FROM \(`)
+	keyedFence := regexp.MustCompile(`OFFSET 0\s*\) AS keyed\s+GROUP BY 1, 2, 3`)
 
 	for name, filter := range map[string]CloudResourceSummaryFilter{
 		"group_by_origin":  {GroupBy: "management_origin", Limit: 10, AllScopes: true},
@@ -193,12 +197,15 @@ func TestStampedOriginGroupSummaryReadsOwnersOnce(t *testing.T) {
 		for fragment, want := range map[string]int{
 			"FROM graph_node_owner":                               1,
 			migrations.CloudResourceOwnerRawIdentitySQL("owner."): 1,
-			"OFFSET 0":         2,
+			"OFFSET 0":         3,
 			"GROUP BY 1, 2, 3": 1,
 		} {
 			if got := strings.Count(sql, fragment); got != want {
 				t.Fatalf("%s: %q appears %d times, want %d:\n%s", name, fragment, got, want, sql)
 			}
+		}
+		if !keyedTally.MatchString(sql) || !keyedFence.MatchString(sql) {
+			t.Fatalf("%s: tally does not group the three keyed columns behind a fence:\n%s", name, sql)
 		}
 		if strings.Contains(sql, "live_scope.scope_id = owner.winning_row->>'scope_id'") {
 			t.Fatalf("%s: liveness is still joined once per owner row:\n%s", name, sql)
@@ -220,10 +227,11 @@ func TestStampedOriginGroupSummaryReadsOwnersOnce(t *testing.T) {
 
 // TestStampedOriginGroupSummaryFiltersOwnerScan pins where the group path
 // applies caller filters (#12517). Applied above the leg joins, a selective
-// filter still paid all three joins for every owner. As bare equalities in the scan,
-// the owner estimate collapses and the leg joins become disk-spilling merges.
-// The COALESCE wrapper keeps the early prune and the default estimate. The
-// origin filter needs the leg joins, so it stays above them.
+// filter still paid all three joins for every owner. As bare equalities in the
+// scan, each takes the 0.005 equality default, the owner estimate collapses and
+// the leg joins become disk-spilling merges. The COALESCE wrapper keeps the
+// early prune and estimates 0.5, the boolean default. The origin filter needs
+// the leg joins, so it stays above them.
 func TestStampedOriginGroupSummaryFiltersOwnerScan(t *testing.T) {
 	t.Parallel()
 
@@ -271,8 +279,8 @@ func TestStampedOriginGroupSummaryFiltersOwnerScan(t *testing.T) {
 			t.Fatalf("predicate %q left the post-join filter:\nscan: %s\nouter: %s", fragment, scan, outer)
 		}
 	}
-	// Bare, the origin equality gets the planner's default selectivity and
-	// owner_tally sorts and spills instead of hashing.
+	// Bare, the origin equality gets the 0.005 default and owner_tally sorts and
+	// spills instead of hashing; the wrapped boolean gets 0.5.
 	originExpr := cloudResourceEffectiveOriginSQL("owner.uid_origin", "owner.raw_origin", "owner.state_key IS NOT NULL", "'unknown'")
 	wrapped := regexp.MustCompile(`AND COALESCE\(\(` + regexp.QuoteMeta(originExpr) + `\) = \$\d+, FALSE\)`)
 	if !wrapped.MatchString(outer) {

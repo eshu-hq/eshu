@@ -360,13 +360,15 @@ func cloudResourceSummarySelect(ctes []string, limit string) string {
 // must precede it.
 //
 //   - callerFilters run inside the owner scan, so unmatched owners cost no leg
-//     join. COALESCE(..., FALSE) rejects the same rows as the bare predicates
-//     but keeps the planner's default estimate; bare equalities shrank it until
-//     the leg joins became disk-spilling merges.
-//   - The origin predicate in ownerConditions is wrapped the same way. Bare,
-//     its equality estimate collapses and owner_tally sorts under a
-//     GroupAggregate, which spills. The origin expression always ends in
-//     'unknown', never NULL, so the wrapper changes no row.
+//     join. COALESCE(..., FALSE) rejects the same rows as the bare predicates.
+//     The planner has no statistics for these expressions, so it gives a bare
+//     equality the 0.005 default (215 of 42,911 estimated rows in the scale
+//     proof) and the wrapped boolean 0.5 (21,455). Bare equalities shrank the
+//     estimate until the leg joins became disk-spilling merges.
+//   - The origin predicate in ownerConditions is wrapped the same way. Bare, it
+//     gets 0.005 too, and owner_tally sorts under a GroupAggregate, which
+//     spills. The origin expression always ends in 'unknown', never NULL, so
+//     the wrapper changes no row.
 //   - The inner OFFSET 0 fence evaluates the raw-identity CASE once per owner;
 //     both raw-keyed leg joins read that value.
 //   - The outer OFFSET 0 fence keeps ownerConditions (visibility and origin)
@@ -374,6 +376,11 @@ func cloudResourceSummarySelect(ctes []string, limit string) string {
 //     equalities (as the sibling stamped path writes them) drop the owner
 //     estimate to 1 row and the leg joins become nested loops: 46.7s against
 //     192ms at 44,000 owners.
+//   - The keyed OFFSET 0 fence makes the group keys plain columns. Without it
+//     the planner sees keys read from winning_row, which is distinct per owner,
+//     and estimates one group per input row; at 60,000 owners the unfiltered
+//     shapes then sorted and spilled. Behind the fence it estimates a tenth of
+//     the input.
 //   - owner_tally counts owners per (group_key, scope_id, generation_id), so
 //     liveness and the caller grant are checked once per stamp. Both depend on
 //     the stamp alone, so summing live tallies equals counting live owners.
@@ -388,10 +395,11 @@ func buildStampedGroupSummaryCTEs(groupExpr string, callerFilters, ownerConditio
 	}
 	return []string{
 		`owner_tally AS MATERIALIZED (
+  SELECT keyed.group_key, keyed.scope_id, keyed.generation_id, COUNT(*)::bigint AS owner_count
+  FROM (
   SELECT ` + groupExpr + ` AS group_key,
          owner.winning_row->>'scope_id' AS scope_id,
-         owner.winning_row->>'generation_id' AS generation_id,
-         COUNT(*)::bigint AS owner_count
+         owner.winning_row->>'generation_id' AS generation_id
   FROM (
     SELECT owner.uid, owner.winning_row,
            id_uid.management_origin AS uid_origin,
@@ -409,6 +417,8 @@ func buildStampedGroupSummaryCTEs(groupExpr string, callerFilters, ownerConditio
     OFFSET 0
   ) AS owner
   WHERE ` + strings.Join(ownerConditions, "\n    AND ") + `
+  OFFSET 0
+  ) AS keyed
   GROUP BY 1, 2, 3
 )`,
 		`grouped AS (
