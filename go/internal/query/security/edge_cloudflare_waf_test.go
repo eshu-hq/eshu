@@ -140,8 +140,11 @@ func TestDecodeWAFRuleSummariesRejectsMalformedJSON(t *testing.T) {
 func TestCloudflareEdgeSurfacesMalformedAndTruncatedWAFOmissions(t *testing.T) {
 	t.Parallel()
 
-	oversize := make([]CloudflareWAFRuleSummary, 0, maxReturnedWAFRuleSummaries+5)
-	for i := 0; i < maxReturnedWAFRuleSummaries+5; i++ {
+	if maxReturnedWAFRuleSummaries != 64 {
+		t.Fatalf("maxReturnedWAFRuleSummaries = %d, want published contract cap 64", maxReturnedWAFRuleSummaries)
+	}
+	oversize := make([]CloudflareWAFRuleSummary, 0, 69)
+	for i := 0; i < 69; i++ {
 		oversize = append(oversize, CloudflareWAFRuleSummary{RuleID: "r", Action: "block", Enabled: true})
 	}
 	oversizeJSON, err := json.Marshal(oversize)
@@ -198,8 +201,8 @@ func TestCloudflareEdgeSurfacesMalformedAndTruncatedWAFOmissions(t *testing.T) {
 		t.Fatalf("waf_rulesets = %d, want 2", len(env.Data.WAFRulesets))
 	}
 	over := env.Data.WAFRulesets[1]
-	if len(over.RuleSummaries) != maxReturnedWAFRuleSummaries || !over.RuleSummariesTruncated {
-		t.Fatalf("oversize ruleset = len %d truncated=%v, want %d true", len(over.RuleSummaries), over.RuleSummariesTruncated, maxReturnedWAFRuleSummaries)
+	if len(over.RuleSummaries) != 64 || !over.RuleSummariesTruncated {
+		t.Fatalf("oversize ruleset = len %d truncated=%v, want 64 true", len(over.RuleSummaries), over.RuleSummariesTruncated)
 	}
 	var sawMalformed, sawTruncated bool
 	for _, om := range env.Truth.Omissions {
@@ -273,6 +276,9 @@ func TestCloudflareWAFRulesets100x64PayloadBudget(t *testing.T) {
 		ref, errs := decodeCloudflareResourceRefRow(row)
 		if len(errs) > 0 {
 			t.Fatalf("unexpected malformed decode: %v", errs)
+		}
+		if len(ref.RuleSummaries) != 64 {
+			t.Fatalf("decoded rule_summaries = %d, want literal contract cap 64", len(ref.RuleSummaries))
 		}
 		if ref.RuleSummariesTruncated {
 			truncatedCount++

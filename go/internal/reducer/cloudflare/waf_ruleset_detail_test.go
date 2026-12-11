@@ -200,8 +200,11 @@ func TestBuildCloudflareGraphRowsEmitsWAFPropsAndZoneEdge(t *testing.T) {
 func TestWAFRulesetNodeRowBoundsOversizeRuleSummaries(t *testing.T) {
 	t.Parallel()
 
+	if MaxProjectedWAFRuleSummaries != 64 {
+		t.Fatalf("MaxProjectedWAFRuleSummaries = %d, want published contract cap 64", MaxProjectedWAFRuleSummaries)
+	}
 	waf := wafDetailFixture()
-	total := MaxProjectedWAFRuleSummaries + 10
+	const total = 74
 	waf.RuleSummaries = make([]cloudflarev1.WAFRuleSummary, 0, total)
 	for i := 0; i < total; i++ {
 		waf.RuleSummaries = append(waf.RuleSummaries, cloudflarev1.WAFRuleSummary{
@@ -222,7 +225,7 @@ func TestWAFRulesetNodeRowBoundsOversizeRuleSummaries(t *testing.T) {
 	if err := json.Unmarshal([]byte(row["rule_summaries_json"].(string)), &summaries); err != nil {
 		t.Fatalf("unmarshal bounded rule_summaries_json: %v", err)
 	}
-	if len(summaries) != MaxProjectedWAFRuleSummaries {
-		t.Fatalf("len(rule_summaries) = %d, want %d", len(summaries), MaxProjectedWAFRuleSummaries)
+	if len(summaries) != 64 {
+		t.Fatalf("len(rule_summaries) = %d, want 64", len(summaries))
 	}
 }
