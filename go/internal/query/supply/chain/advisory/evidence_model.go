@@ -305,6 +305,7 @@ func (a *advisoryEvidenceAccumulator) finish() EvidenceRow {
 	a.row.SourceIDs = SetToSortedSlice(a.sourceIDs)
 	a.row.EvidenceFactIDs = SetToSortedSlice(a.evidenceFactIDs)
 	a.row.SourceConfidence = sourceConfidenceLabel(a.confidences)
+	collapseEvidenceRow(&a.row)
 	sortAdvisoryEvidence(&a.row)
 	a.row.SourceDisagreements = []SourceDisagreement{
 		disagreement("severity", a.severityValues),

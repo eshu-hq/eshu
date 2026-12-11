@@ -26,6 +26,10 @@
 // reading EvidenceRow must treat a dropped Sources entry as a
 // dead-lettered malformed fact (input_invalid), not as missing data: facts
 // that fail typed-decode validation never contribute zero-valued rows.
+// BuildEvidenceRows merges observations that differ only by fact id (the same
+// advisory fact active in several collection windows) into one entry, keeping
+// every contributing fact id, so counts and detail=handles caps reflect
+// distinct evidence rather than window repeats.
 //
 // Capability registration stays in root package query
 // (contract_supply_chain.go), which owns the router and always links into
