@@ -192,6 +192,9 @@ type stubDB struct {
 	beginErr       error
 	queryRows      db.Rows
 	queryErr       error
+	queryRowsSeq   []db.Rows
+	queryErrSeq    []error
+	querySeqIdx    int
 	queryCalls     []string
 	queryArgs      [][]any
 	querySummaries []string
@@ -202,11 +205,19 @@ func (d *stubDB) ExecContext(context.Context, string, ...any) (sql.Result, error
 }
 
 func (d *stubDB) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	idx := d.querySeqIdx
+	d.querySeqIdx++
 	d.queryCalls = append(d.queryCalls, query)
 	d.queryArgs = append(d.queryArgs, args)
 	d.querySummaries = append(d.querySummaries, db.QuerySummaryFromContext(ctx))
+	if idx < len(d.queryErrSeq) && d.queryErrSeq[idx] != nil {
+		return nil, d.queryErrSeq[idx]
+	}
 	if d.queryErr != nil {
 		return nil, d.queryErr
+	}
+	if idx < len(d.queryRowsSeq) && d.queryRowsSeq[idx] != nil {
+		return d.queryRowsSeq[idx], nil
 	}
 	if d.queryRows != nil {
 		return d.queryRows, nil

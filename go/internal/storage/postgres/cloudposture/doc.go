@@ -22,5 +22,10 @@
 // with non-production precedence over ambiguous substrings such as "non-prod".
 //
 // All read methods enforce bounded LIMIT clauses and deterministic ORDER BY
-// tiebreakers.
+// tiebreakers. Read-only query callers construct stores through the
+// [NewPostureReader], [NewSnapshotReader], [NewFindingReader],
+// [NewTrustedAdvisorReader], and [NewAccountMetadataReader] helpers over a
+// db.Queryer (failing writes closed with [ErrTransactionRequired]), and use
+// [PostureStore.Count], [PostureStore.Rollup], [TrustedAdvisorStore.CountChecks],
+// and [TrustedAdvisorStore.CountResources] for bounded fleet aggregations.
 package cloudposture

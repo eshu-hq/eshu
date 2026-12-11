@@ -75,6 +75,11 @@ var censusOwners = map[string]struct {
 			"cloud_dns.records.list",
 		},
 	},
+	"security/progress": {
+		capabilities: []string{
+			"security.remediation.progress",
+		},
+	},
 	"codetopicparallel": {
 		capabilities: []string{
 			"code_search.topic_investigation",

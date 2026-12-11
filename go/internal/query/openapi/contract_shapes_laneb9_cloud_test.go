@@ -379,11 +379,11 @@ func TestContractShapesLaneB9Cloud(t *testing.T) {
 		requireExactKeys(t, hprops, where+" hosts[]",
 			"partition", "account_id", "region", "instance_id", "status", "status_reason",
 			"capture_time", "scope_id", "generation_id", "applications",
-			"applications_truncated", "platforms", "facts_truncated")
+			"applications_truncated", "platforms", "eol_status", "eol_date", "facts_truncated")
 		requireDescribed(t, hprops, where+" hosts[]",
 			"partition", "account_id", "region", "instance_id", "status", "status_reason",
 			"capture_time", "scope_id", "generation_id", "applications",
-			"applications_truncated", "platforms", "facts_truncated")
+			"applications_truncated", "platforms", "eol_status", "eol_date", "facts_truncated")
 		apps := itemsOf(t, hprops["applications"].(map[string]any), where+" applications")
 		aprops := propsOf(t, apps, where+" applications[]")
 		// Owner: query.ssm_host_inventory_overlay application projection.

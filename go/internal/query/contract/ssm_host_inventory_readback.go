@@ -19,4 +19,11 @@ func init() {
 		ProductionMax:         &truthDerived,
 		RequiredProfile:       ProfileLocalFullStack,
 	})
+	register(ssmHostInventorySummaryCapability, capabilitySupport{
+		LocalLightweightMax:   nil,
+		LocalAuthoritativeMax: nil,
+		LocalFullStackMax:     &truthDerived,
+		ProductionMax:         &truthDerived,
+		RequiredProfile:       ProfileLocalFullStack,
+	})
 }

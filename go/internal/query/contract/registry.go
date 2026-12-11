@@ -82,6 +82,7 @@ const (
 	cloudDNSRecordsCapability                    = queryclouddns.Capability
 	cloudRuntimeDriftReadbackCapability          = "cloud_runtime_drift.readback.list"
 	ssmHostInventoryReadbackCapability           = "ssm_host_inventory.readback.list"
+	ssmHostInventorySummaryCapability            = "ssm_host_inventory.readback.summary"
 	collectorExtractionReadinessFamilyCapability = "collector_extraction_readiness.family"
 	collectorExtractionReadinessListCapability   = "collector_extraction_readiness.list"
 	factSchemaVersionDetailCapability            = "fact_schema_version.detail"

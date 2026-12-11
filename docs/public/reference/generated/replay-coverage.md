@@ -4,14 +4,14 @@
 
 Every non-exempt required surface maps to a committed scenario and the named proof gate that must pass. Exempt rows carry the audited reason that a proof class does not apply. The inventory check itself is credential-free and Docker-free; backend-required scenarios run in their named proof gates. This dashboard is generated from the C-1 coverage manifest and the source-of-truth registries (epic [#4172](https://github.com/eshu-hq/eshu/issues/4172)); it is refreshed by the replay-coverage gate so the gap is reviewable in a PR diff.
 
-**Overall: 518/519 surfaces satisfied (99.81%)** — mode: blocking.
+**Overall: 525/526 surfaces satisfied (99.81%)** — mode: blocking.
 
 ## Coverage by axis
 
 | Axis | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | authorization_catalog | 24 | 24 | 100.00% | 0 | 0 | 0 |
-| Capability claims | 185 | 185 | 100.00% | 0 | 0 | 0 |
+| Capability claims | 192 | 192 | 100.00% | 0 | 0 | 0 |
 | Read surfaces (CLI) | 7 | 7 | 100.00% | 0 | 0 | 0 |
 | Read surfaces (API/MCP) | 30 | 30 | 100.00% | 0 | 0 | 1 |
 | Parsers | 4 | 4 | 100.00% | 0 | 0 | 0 |
@@ -21,13 +21,13 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | Retractable edge types (delta) | 90 | 91 | 98.90% | 1 | 0 | 0 |
 | Retractable node types (delta) | 114 | 114 | 100.00% | 0 | 0 | 1 |
 | Collectors | 16 | 16 | 100.00% | 0 | 0 | 10 |
-| **Total** | **518** | **519** | **99.81%** | **1** | **0** | **13** |
+| **Total** | **525** | **526** | **99.81%** | **1** | **0** | **13** |
 
 ## Coverage by scenario type
 
 | Scenario type | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| baseline | 266 | 266 | 100.00% | 0 | 0 | 3 |
+| baseline | 273 | 273 | 100.00% | 0 | 0 | 3 |
 | cost | 34 | 34 | 100.00% | 0 | 0 | 1 |
 | crash | 2 | 2 | 100.00% | 0 | 0 | 0 |
 | delta_tombstone | 205 | 206 | 99.51% | 1 | 0 | 1 |
@@ -50,7 +50,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 
 - `retractable_edge:DERIVED_OWNED_BY` (delta_tombstone)
 
-## Covered surfaces (518)
+## Covered surfaces (525)
 
 | Surface | Scenario type | Scenario | Proof gate | Artifact / exemption reason |
 | --- | --- | --- | --- | --- |
@@ -221,6 +221,8 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `capability:secrets_iam.posture_summary.read` | baseline | capability_claim | capability-inventory | `secrets_iam.posture_summary.read` |
 | `capability:secrets_iam.privilege_posture_observations.list` | baseline | capability_claim | capability-inventory | `secrets_iam.privilege_posture_observations.list` |
 | `capability:secrets_iam.secret_access_paths.list` | baseline | capability_claim | capability-inventory | `secrets_iam.secret_access_paths.list` |
+| `capability:security.compute_posture.list` | baseline | capability_claim | capability-inventory | `security.compute_posture.list` |
+| `capability:security.compute_posture.summary` | baseline | capability_claim | capability-inventory | `security.compute_posture.summary` |
 | `capability:security.cve.correlation` | baseline | capability_claim | capability-inventory | `security.cve.correlation` |
 | `capability:security.edge.cloudflare` | baseline | capability_claim | capability-inventory | `security.edge.cloudflare` |
 | `capability:security.findings.list` | baseline | capability_claim | capability-inventory | `security.findings.list` |
@@ -228,15 +230,20 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `capability:security.hardcoded_secrets` | baseline | capability_claim | capability-inventory | `security.hardcoded_secrets` |
 | `capability:security.network.security_groups` | baseline | capability_claim | capability-inventory | `security.network.security_groups` |
 | `capability:security.posture.summary` | baseline | capability_claim | capability-inventory | `security.posture.summary` |
+| `capability:security.remediation.progress` | baseline | capability_claim | capability-inventory | `security.remediation.progress` |
 | `capability:security.remediation.resources` | baseline | capability_claim | capability-inventory | `security.remediation.resources` |
 | `capability:security.remediation.top_actions` | baseline | capability_claim | capability-inventory | `security.remediation.top_actions` |
 | `capability:security.toxic_combinations.list` | baseline | capability_claim | capability-inventory | `security.toxic_combinations.list` |
+| `capability:security.trusted_advisor.checks.list` | baseline | capability_claim | capability-inventory | `security.trusted_advisor.checks.list` |
+| `capability:security.trusted_advisor.checks.summary` | baseline | capability_claim | capability-inventory | `security.trusted_advisor.checks.summary` |
+| `capability:security.trusted_advisor.resources.list` | baseline | capability_claim | capability-inventory | `security.trusted_advisor.resources.list` |
 | `capability:semantic_evidence.code_hints.list` | baseline | capability_claim | capability-inventory | `semantic_evidence.code_hints.list` |
 | `capability:semantic_evidence.documentation_observations.list` | baseline | capability_claim | capability-inventory | `semantic_evidence.documentation_observations.list` |
 | `capability:semantic_extraction.status` | baseline | capability_claim | capability-inventory | `semantic_extraction.status` |
 | `capability:semantic_search.curated_retrieval` | baseline | capability_claim | capability-inventory | `semantic_search.curated_retrieval` |
 | `capability:service_catalog.correlations.list` | baseline | correlation | golden-corpus-gate-neo4j | `rc-1` |
 | `capability:ssm_host_inventory.readback.list` | baseline | capability_claim | capability-inventory | `ssm_host_inventory.readback.list` |
+| `capability:ssm_host_inventory.readback.summary` | baseline | capability_claim | capability-inventory | `ssm_host_inventory.readback.summary` |
 | `capability:supply_chain.advisory_catalog.list` | baseline | capability_claim | capability-inventory | `supply_chain.advisory_catalog.list` |
 | `capability:supply_chain.advisory_evidence.list` | baseline | capability_claim | capability-inventory | `supply_chain.advisory_evidence.list` |
 | `capability:supply_chain.container_image_identities.aggregate` | baseline | capability_claim | capability-inventory | `supply_chain.container_image_identities.aggregate` |

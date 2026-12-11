@@ -159,6 +159,16 @@ var toolFamilyTable = []toolFamily{
 		"ranks pre-computed multi-factor host findings fleet-wide; host blast radius drills into seven triage domains for one host",
 	},
 	{
+		"fleet-compute-posture",
+		[]string{"count_compute_posture", "list_compute_posture"},
+		"rollup summarizes fleet OS/EOL counts and patchability breakdowns before paging individual resources",
+	},
+	{
+		"trusted-advisor",
+		[]string{"count_trusted_advisor_checks", "list_trusted_advisor_checks", "list_trusted_advisor_resources"},
+		"summary rolls up check counts by status/service/account before listing individual checks or flagged resources",
+	},
+	{
 		"iac-management",
 		[]string{"find_unmanaged_resources", "find_unmanaged_resource_owners", "get_iac_management_status", "explain_iac_management_status"},
 		"scope-level entry point; the other three drill into owners or one resource",

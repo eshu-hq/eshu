@@ -26,6 +26,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/package/registry"
 	"github.com/eshu-hq/eshu/go/internal/query/secrets"
 	querysecurity "github.com/eshu-hq/eshu/go/internal/query/security"
+	computeposture "github.com/eshu-hq/eshu/go/internal/query/security/compute/posture"
+	remediationprogress "github.com/eshu-hq/eshu/go/internal/query/security/progress"
+	trustedadvisor "github.com/eshu-hq/eshu/go/internal/query/security/trusted/advisor"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/alerts"
@@ -33,6 +36,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/workitem"
 	"github.com/eshu-hq/eshu/go/internal/serviceintelhttp"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
 	pgdeployconfig "github.com/eshu-hq/eshu/go/internal/storage/postgres/deploy/config"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -405,6 +409,34 @@ func newSecurityHandler(
 		h.SBOMAttachmentAggregates = supplyChain.SBOMAttachmentAggregates
 	}
 	return h
+}
+
+func wireCloudPostureSecurityHandlers(
+	router *query.APIRouter,
+	reader db.ReadStore,
+	profile query.QueryProfile,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) {
+	router.ComputePosture = &computeposture.Handler{
+		Posture:     cloudposture.NewPostureReader(reader),
+		Accounts:    cloudposture.NewAccountMetadataReader(reader),
+		Profile:     profile,
+		Instruments: instruments,
+		Logger:      logger,
+	}
+	router.RemediationProgress = &remediationprogress.Handler{
+		Service:     remediationprogress.NewPostgresEvaluator(reader, logger),
+		Profile:     profile,
+		Instruments: instruments,
+		Logger:      logger,
+	}
+	router.TrustedAdvisor = &trustedadvisor.Handler{
+		Store:       cloudposture.NewTrustedAdvisorReader(reader),
+		Profile:     profile,
+		Instruments: instruments,
+		Logger:      logger,
+	}
 }
 
 // readSunsetDate returns the date for the Sunset response header, read from

@@ -318,3 +318,42 @@ func TestObservabilityAssetsAndIncidentFleetAnnotationsAndIntents(t *testing.T) 
 		}
 	}
 }
+
+func TestComputePostureProgressTrustedAdvisorAndSSMSummaryAnnotations(t *testing.T) {
+	t.Parallel()
+
+	routes := askRouteAnnotations()
+	for _, route := range []string{
+		"GET /api/v0/security/compute-posture/summary",
+		"GET /api/v0/security/compute-posture",
+		"GET /api/v0/security/remediation/progress",
+		"GET /api/v0/security/trusted-advisor/checks/summary",
+		"GET /api/v0/security/trusted-advisor/checks",
+		"GET /api/v0/security/trusted-advisor/resources",
+		"GET /api/v0/cloud/ssm-host-inventory/summary",
+	} {
+		got, ok := routes[route]
+		if !ok || got.Backend == BackendUnknown || got.Backend == "" {
+			t.Fatalf("route annotation %s = %+v (present %v), want known backend", route, got, ok)
+		}
+	}
+
+	all := annotations()
+	intentMap := iacDriftToolIntents()
+	for _, toolName := range []string{
+		"count_compute_posture",
+		"list_compute_posture",
+		"get_security_remediation_progress",
+		"count_trusted_advisor_checks",
+		"list_trusted_advisor_checks",
+		"list_trusted_advisor_resources",
+		"count_ssm_host_inventory",
+	} {
+		if entry, ok := all[toolName]; !ok || entry.Backend == BackendUnknown || entry.Backend == "" {
+			t.Fatalf("tool annotation for %q = %+v (present %v), want known backend", toolName, entry, ok)
+		}
+		if len(intentMap[toolName].phrases) == 0 {
+			t.Fatalf("tool %q missing router intent phrases", toolName)
+		}
+	}
+}

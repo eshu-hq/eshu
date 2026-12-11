@@ -42,6 +42,10 @@ type ssmHostInventoryFilter struct {
 	AccountID            string
 	Region               string
 	Status               string
+	PlatformName         string
+	PlatformVersion      string
+	EOLOnly              bool
+	SkipApplications     bool
 	Limit                int
 	Offset               int
 }
@@ -136,9 +140,11 @@ func ssmAdmittedFactFromEnvelope(envelope map[string]any) ssmAdmittedFact {
 // committed seeds fetch in the same tuple order), so an active-only fleet
 // can neither starve the page nor blow up the read.
 func buildSSMHostActiveFactsSQL(filter ssmHostInventoryFilter) (string, []any) {
-	clauses := []string{
-		"fact_records.fact_kind IN ('aws_ssm_host_application', 'aws_ssm_host_platform')",
+	factKindClause := "fact_records.fact_kind IN ('aws_ssm_host_application', 'aws_ssm_host_platform')"
+	if filter.SkipApplications {
+		factKindClause = "fact_records.fact_kind = 'aws_ssm_host_platform'"
 	}
+	clauses := []string{factKindClause}
 	var args []any
 	addPayloadFilter := func(field, value string) {
 		if value == "" {

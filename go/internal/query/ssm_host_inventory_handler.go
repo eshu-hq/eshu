@@ -18,7 +18,24 @@ import (
 // ssmHostInventoryReadbackCapability gates the SSM host inventory readback.
 // It is the read surface the aws_ssm_host family declaration names once this
 // handler lands (eshu-hq/eshu#9558).
-const ssmHostInventoryReadbackCapability = "ssm_host_inventory.readback.list"
+const (
+	ssmHostInventoryReadbackCapability = "ssm_host_inventory.readback.list"
+	ssmHostInventorySummaryCapability  = "ssm_host_inventory.readback.summary"
+)
+
+const (
+	ssmHostInventorySummaryDefaultLimit = 50
+	ssmHostInventorySummaryMaxLimit     = 200
+)
+
+var ssmHostInventorySummaryGroupBy = map[string]struct{}{
+	"platform_name":    {},
+	"platform_version": {},
+	"account_id":       {},
+	"region":           {},
+	"status":           {},
+	"eol_status":       {},
+}
 
 // ssmHostInventoryReadbackMaxLimit caps one host page. Hosts are the page
 // unit; observation rows follow their host, so the row budget per response
@@ -61,9 +78,10 @@ type SSMHostInventoryHandler struct {
 	Now func() time.Time
 }
 
-// Mount registers the SSM host inventory readback route.
+// Mount registers the SSM host inventory readback and summary routes.
 func (h *SSMHostInventoryHandler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v0/cloud/ssm-host-inventory", h.listHostInventory)
+	mux.HandleFunc("GET /api/v0/cloud/ssm-host-inventory/summary", h.summarizeHostInventory)
 }
 
 func (h *SSMHostInventoryHandler) profile() QueryProfile {
@@ -156,45 +174,135 @@ func (h *SSMHostInventoryHandler) listHostInventory(w http.ResponseWriter, r *ht
 	))
 }
 
+// summarizeHostInventory serves bounded fleet SSM host counts and optional
+// group_by rollups (platform_name|platform_version|account_id|region|status|eol_status).
+func (h *SSMHostInventoryHandler) summarizeHostInventory(w http.ResponseWriter, r *http.Request) {
+	r, span := startQueryHandlerSpan(
+		r,
+		telemetry.SpanQuerySSMHostInventorySummary,
+		"GET /api/v0/cloud/ssm-host-inventory/summary",
+		ssmHostInventorySummaryCapability,
+	)
+	defer span.End()
+
+	if querycontract.CapabilityUnsupported(h.profile(), ssmHostInventorySummaryCapability) {
+		WriteContractError(
+			w, r, http.StatusNotImplemented,
+			"ssm host inventory summary requires the graph-backed full-stack runtime",
+			ErrorCodeUnsupportedCapability,
+			ssmHostInventorySummaryCapability,
+			h.profile(),
+			querycontract.RequiredProfile(ssmHostInventorySummaryCapability),
+		)
+		return
+	}
+	if err := h.Bounds.Validate(); err != nil {
+		WriteContractError(
+			w, r, http.StatusServiceUnavailable,
+			"ssm host inventory readback freshness bounds are not configured",
+			ErrorCodeReadModelUnavailable,
+			ssmHostInventorySummaryCapability,
+			h.profile(),
+			querycontract.RequiredProfile(ssmHostInventorySummaryCapability),
+		)
+		return
+	}
+	filter, groupBy, limit, ok := h.summaryFilterFromRequest(w, r)
+	if !ok {
+		return
+	}
+	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
+	if access.Empty() {
+		WriteSuccess(w, r, http.StatusOK, ssmHostInventorySummary{
+			ByStatus: map[string]int{},
+			GroupBy:  groupBy,
+			Groups:   []ssmHostSummaryGroup{},
+			Limit:    limit,
+		}, BuildTruthEnvelope(
+			h.profile(),
+			ssmHostInventorySummaryCapability,
+			TruthBasisNoBackendRead,
+			querycontract.ReasonEmptyGrantNoBackendRead,
+		))
+		return
+	}
+	filter.AllScopes = !access.Scoped()
+	filter.AllowedRepositoryIDs = access.GrantedRepositoryIDs()
+	filter.AllowedScopeIDs = access.GrantedScopeIDs()
+
+	store, ok := h.factsStoreFor(w, r, ssmHostInventorySummaryCapability)
+	if !ok {
+		return
+	}
+	summary, err := SummarizeSSMHostInventory(r.Context(), h.Graph, store, filter, groupBy, limit, h.Bounds, h.now())
+	if err != nil {
+		h.writeReadbackFailureFor(w, r, err, ssmHostInventorySummaryCapability)
+		return
+	}
+	truth := BuildTruthEnvelope(
+		h.profile(),
+		ssmHostInventorySummaryCapability,
+		TruthBasisSemanticFacts,
+		"aggregated committed SSM host observation nodes overlaid with active admitted facts and deterministic OS EOL classification",
+	)
+	if summary.Truncated {
+		truth.Omissions = []querycontract.TruthOmission{{
+			Section: "hosts",
+			Detail:  "summary_host_scan_cap_or_group_limit",
+			Total:   summary.TotalHosts,
+		}}
+	}
+	summary, truth = fitSSMHostSummaryBudget(summary, truth)
+	WriteSuccess(w, r, http.StatusOK, summary, truth)
+}
+
 // factsStore resolves the admitted-fact read from h.Content. It mirrors the
 // documentation handler pattern: the Postgres-backed ContentReader satisfies
 // the narrow read interface, and a missing or incompatible store is reported
 // as an explicit read-model-unavailable error rather than a silent empty
 // result.
 func (h *SSMHostInventoryHandler) factsStore(w http.ResponseWriter, r *http.Request) (ssmHostFactsStore, bool) {
+	return h.factsStoreFor(w, r, ssmHostInventoryReadbackCapability)
+}
+
+func (h *SSMHostInventoryHandler) factsStoreFor(w http.ResponseWriter, r *http.Request, capability string) (ssmHostFactsStore, bool) {
 	if h.Content == nil {
-		h.writeReadModelUnavailable(w, r)
+		h.writeReadModelUnavailableFor(w, r, capability)
 		return nil, false
 	}
 	store, ok := h.Content.(ssmHostFactsStore)
 	if !ok {
-		h.writeReadModelUnavailable(w, r)
+		h.writeReadModelUnavailableFor(w, r, capability)
 		return nil, false
 	}
 	return store, true
 }
 
-func (h *SSMHostInventoryHandler) writeReadModelUnavailable(w http.ResponseWriter, r *http.Request) {
+func (h *SSMHostInventoryHandler) writeReadModelUnavailableFor(w http.ResponseWriter, r *http.Request, capability string) {
 	WriteContractError(
 		w,
 		r,
 		http.StatusNotImplemented,
 		"ssm host inventory readback requires the Postgres admitted-fact read model",
 		ErrorCodeReadModelUnavailable,
-		ssmHostInventoryReadbackCapability,
+		capability,
 		h.profile(),
-		querycontract.RequiredProfile(ssmHostInventoryReadbackCapability),
+		querycontract.RequiredProfile(capability),
 	)
 }
 
 func (h *SSMHostInventoryHandler) writeReadbackFailure(w http.ResponseWriter, r *http.Request, err error) {
-	if WriteGraphReadError(w, r, err, ssmHostInventoryReadbackCapability) {
+	h.writeReadbackFailureFor(w, r, err, ssmHostInventoryReadbackCapability)
+}
+
+func (h *SSMHostInventoryHandler) writeReadbackFailureFor(w http.ResponseWriter, r *http.Request, err error, capability string) {
+	if WriteGraphReadError(w, r, err, capability) {
 		return
 	}
-	status, errEnv := tracing.ServerFailureEnvelope(r.Context(), err, ssmHostInventoryReadbackFailedMessage, ssmHostInventoryReadbackCapability)
+	status, errEnv := tracing.ServerFailureEnvelope(r.Context(), err, ssmHostInventoryReadbackFailedMessage, capability)
 	errEnv.Profiles = &querycontract.ErrorProfiles{
 		Current:  h.profile(),
-		Required: querycontract.RequiredProfile(ssmHostInventoryReadbackCapability),
+		Required: querycontract.RequiredProfile(capability),
 	}
 	WriteErrorEnvelope(w, r, status, errEnv)
 }
@@ -209,18 +317,77 @@ func (h *SSMHostInventoryHandler) filterFromRequest(w http.ResponseWriter, r *ht
 			return ssmHostInventoryFilter{}, false
 		}
 	}
+	eolOnly, ok := h.parseEOLOnly(w, r, ssmHostInventoryReadbackCapability)
+	if !ok {
+		return ssmHostInventoryFilter{}, false
+	}
 	limit, offset, ok := h.pagination(w, r)
 	if !ok {
 		return ssmHostInventoryFilter{}, false
 	}
 	return ssmHostInventoryFilter{
-		InstanceID: strings.TrimSpace(QueryParam(r, "instance_id")),
-		AccountID:  strings.TrimSpace(QueryParam(r, "account_id")),
-		Region:     strings.TrimSpace(QueryParam(r, "region")),
-		Status:     status,
-		Limit:      limit,
-		Offset:     offset,
+		InstanceID:      strings.TrimSpace(QueryParam(r, "instance_id")),
+		AccountID:       strings.TrimSpace(QueryParam(r, "account_id")),
+		Region:          strings.TrimSpace(QueryParam(r, "region")),
+		Status:          status,
+		PlatformName:    strings.TrimSpace(QueryParam(r, "platform_name")),
+		PlatformVersion: strings.TrimSpace(QueryParam(r, "platform_version")),
+		EOLOnly:         eolOnly,
+		Limit:           limit,
+		Offset:          offset,
 	}, true
+}
+
+func (h *SSMHostInventoryHandler) summaryFilterFromRequest(w http.ResponseWriter, r *http.Request) (ssmHostInventoryFilter, string, int, bool) {
+	status := strings.ToLower(strings.TrimSpace(QueryParam(r, "status")))
+	if status != "" {
+		if _, known := ssmHostInventoryStatuses[status]; !known {
+			h.writeInvalidArgumentFor(w, r, ssmHostInventorySummaryCapability, "status must be one of successful, partial, stale, or unknown")
+			return ssmHostInventoryFilter{}, "", 0, false
+		}
+	}
+	eolOnly, ok := h.parseEOLOnly(w, r, ssmHostInventorySummaryCapability)
+	if !ok {
+		return ssmHostInventoryFilter{}, "", 0, false
+	}
+	groupBy := strings.ToLower(strings.TrimSpace(QueryParam(r, "group_by")))
+	if groupBy != "" {
+		if _, known := ssmHostInventorySummaryGroupBy[groupBy]; !known {
+			h.writeInvalidArgumentFor(w, r, ssmHostInventorySummaryCapability, "group_by must be one of platform_name, platform_version, account_id, region, status, or eol_status")
+			return ssmHostInventoryFilter{}, "", 0, false
+		}
+	}
+	limit := ssmHostInventorySummaryDefaultLimit
+	if raw := strings.TrimSpace(QueryParam(r, "limit")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 1 || parsed > ssmHostInventorySummaryMaxLimit {
+			h.writeInvalidArgumentFor(w, r, ssmHostInventorySummaryCapability, "limit must be an integer between 1 and 200")
+			return ssmHostInventoryFilter{}, "", 0, false
+		}
+		limit = parsed
+	}
+	return ssmHostInventoryFilter{
+		InstanceID:      strings.TrimSpace(QueryParam(r, "instance_id")),
+		AccountID:       strings.TrimSpace(QueryParam(r, "account_id")),
+		Region:          strings.TrimSpace(QueryParam(r, "region")),
+		Status:          status,
+		PlatformName:    strings.TrimSpace(QueryParam(r, "platform_name")),
+		PlatformVersion: strings.TrimSpace(QueryParam(r, "platform_version")),
+		EOLOnly:         eolOnly,
+	}, groupBy, limit, true
+}
+
+func (h *SSMHostInventoryHandler) parseEOLOnly(w http.ResponseWriter, r *http.Request, capability string) (bool, bool) {
+	raw := strings.TrimSpace(QueryParam(r, "eol_only"))
+	if raw == "" {
+		return false, true
+	}
+	val, err := strconv.ParseBool(raw)
+	if err != nil {
+		h.writeInvalidArgumentFor(w, r, capability, "eol_only must be a boolean (true or false)")
+		return false, false
+	}
+	return val, true
 }
 
 func (h *SSMHostInventoryHandler) pagination(w http.ResponseWriter, r *http.Request) (int, int, bool) {
@@ -246,15 +413,19 @@ func (h *SSMHostInventoryHandler) pagination(w http.ResponseWriter, r *http.Requ
 }
 
 func (h *SSMHostInventoryHandler) writeInvalidArgument(w http.ResponseWriter, r *http.Request, message string) {
+	h.writeInvalidArgumentFor(w, r, ssmHostInventoryReadbackCapability, message)
+}
+
+func (h *SSMHostInventoryHandler) writeInvalidArgumentFor(w http.ResponseWriter, r *http.Request, capability, message string) {
 	WriteContractError(
 		w,
 		r,
 		http.StatusBadRequest,
 		message,
 		ErrorCodeInvalidArgument,
-		ssmHostInventoryReadbackCapability,
+		capability,
 		h.profile(),
-		querycontract.RequiredProfile(ssmHostInventoryReadbackCapability),
+		querycontract.RequiredProfile(capability),
 	)
 }
 
@@ -277,6 +448,8 @@ func ssmHostInventoryResponse(readModel ssmHostInventoryReadModel) map[string]an
 			"applications":           host.Applications,
 			"applications_truncated": host.ApplicationsTruncated,
 			"platforms":              host.Platforms,
+			"eol_status":             host.EOLStatus,
+			"eol_date":               host.EOLDate,
 			"facts_truncated":        host.FactsTruncated,
 		})
 	}

@@ -4583,6 +4583,126 @@
           "offset": 0
         }
       },
+      "count_compute_posture": {
+        "description": "MCP tool coverage shape for count_compute_posture backed by GET /api/v0/security/compute-posture/summary.",
+        "required_response_fields": [
+          "totals",
+          "groups",
+          "limit",
+          "truncated",
+          "filters"
+        ],
+        "minimum_results": 0,
+        "results_field": "groups",
+        "arguments": {
+          "group_by": "platform",
+          "limit": 25
+        }
+      },
+      "list_compute_posture": {
+        "description": "MCP tool coverage shape for list_compute_posture backed by GET /api/v0/security/compute-posture.",
+        "required_response_fields": [
+          "items",
+          "count",
+          "limit",
+          "offset",
+          "truncated",
+          "pagination",
+          "filters"
+        ],
+        "minimum_results": 0,
+        "results_field": "items",
+        "arguments": {
+          "limit": 25,
+          "offset": 0
+        }
+      },
+      "get_security_remediation_progress": {
+        "description": "MCP tool coverage shape for get_security_remediation_progress backed by GET /api/v0/security/remediation/progress.",
+        "required_response_fields": [
+          "totals",
+          "delta_buckets",
+          "deltas",
+          "scan_lapse_warnings",
+          "ticket_verdicts",
+          "unticketed_exposures",
+          "truncated"
+        ],
+        "minimum_results": 0,
+        "results_field": "deltas",
+        "arguments": {
+          "max_deltas": 25,
+          "max_tickets": 25
+        }
+      },
+      "count_trusted_advisor_checks": {
+        "description": "MCP tool coverage shape for count_trusted_advisor_checks backed by GET /api/v0/security/trusted-advisor/checks/summary.",
+        "required_response_fields": [
+          "summary",
+          "groups",
+          "limit",
+          "truncated",
+          "filters"
+        ],
+        "minimum_results": 0,
+        "results_field": "groups",
+        "arguments": {
+          "group_by": "status",
+          "limit": 25
+        }
+      },
+      "list_trusted_advisor_checks": {
+        "description": "MCP tool coverage shape for list_trusted_advisor_checks backed by GET /api/v0/security/trusted-advisor/checks.",
+        "required_response_fields": [
+          "checks",
+          "count",
+          "limit",
+          "offset",
+          "truncated",
+          "pagination",
+          "filters"
+        ],
+        "minimum_results": 0,
+        "results_field": "checks",
+        "arguments": {
+          "limit": 25,
+          "offset": 0
+        }
+      },
+      "list_trusted_advisor_resources": {
+        "description": "MCP tool coverage shape for list_trusted_advisor_resources backed by GET /api/v0/security/trusted-advisor/resources.",
+        "required_response_fields": [
+          "resources",
+          "count",
+          "limit",
+          "offset",
+          "truncated",
+          "pagination",
+          "filters"
+        ],
+        "minimum_results": 0,
+        "results_field": "resources",
+        "arguments": {
+          "limit": 25,
+          "offset": 0
+        }
+      },
+      "count_ssm_host_inventory": {
+        "description": "MCP tool coverage shape for count_ssm_host_inventory backed by GET /api/v0/cloud/ssm-host-inventory/summary.",
+        "required_response_fields": [
+          "total_hosts",
+          "eol_hosts",
+          "groups",
+          "limit",
+          "truncated"
+        ],
+        "minimum_results": 0,
+        "results_field": "groups",
+        "arguments": {
+          "group_by": "platform_name",
+          "limit": 25
+        }
+      },
       "investigate_host_blast_radius": {
         "description": "MCP tool coverage shape for investigate_host_blast_radius backed by POST /api/v0/impact/host-blast-radius; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
         "required_response_fields": [

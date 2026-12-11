@@ -27,18 +27,24 @@ packages.
 
 ## Exported surface
 
-- `PostureStore`, `NewPostureStore` — transactional upsert/prune and bounded
-  reads for `cloud_vulnerability_posture_current`
-- `SnapshotStore`, `NewSnapshotStore` — immutable `ON CONFLICT DO NOTHING`
-  daily snapshot inserts and bounded date/filter reads for
-  `cloud_vulnerability_snapshots`
-- `FindingStore`, `NewFindingStore` — transactional upsert/prune and bounded
-  reads for `cloud_vulnerability_findings`
-- `TrustedAdvisorStore`, `NewTrustedAdvisorStore` — transactional upsert/prune
-  and bounded reads for `cloud_trusted_advisor_checks_current` and
+- `PostureStore`, `NewPostureStore`, `NewPostureReader` — transactional
+  upsert/prune, bounded list reads (`Environment`, `EOLOnly`,
+  `HasPublicExploit`, `FixAvailable`), `Count`, and `Rollup`
+  (`platform|account_id|env|resource_type|exposure_tier|eol_status`) for
+  `cloud_vulnerability_posture_current`
+- `SnapshotStore`, `NewSnapshotStore`, `NewSnapshotReader` — immutable
+  `ON CONFLICT DO NOTHING` daily snapshot inserts and bounded date/filter reads
+  for `cloud_vulnerability_snapshots`
+- `FindingStore`, `NewFindingStore`, `NewFindingReader` — transactional
+  upsert/prune and bounded reads for `cloud_vulnerability_findings`
+- `TrustedAdvisorStore`, `NewTrustedAdvisorStore`, `NewTrustedAdvisorReader` —
+  transactional upsert/prune, bounded list reads, `CountChecks`
+  (`status|source|account_id|aws_service|category`), and `CountResources` for
+  `cloud_trusted_advisor_checks_current` and
   `cloud_trusted_advisor_resources_current`
-- `AccountMetadataStore`, `NewAccountMetadataStore` — transactional
-  upsert/prune and bounded reads for `cloud_account_metadata_current`
+- `AccountMetadataStore`, `NewAccountMetadataStore`, `NewAccountMetadataReader` —
+  transactional upsert/prune and bounded reads for
+  `cloud_account_metadata_current`
 - `ClassifyAccountEnvironment`, `AccountEnvProd`, `AccountEnvNonProd`,
   `AccountEnvUnknown` — deterministic account environment classifier
 - `WriteResult`, `PruneStatus*`, `PruneFenceSource*`, `ErrTransactionRequired`

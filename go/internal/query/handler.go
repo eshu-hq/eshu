@@ -16,6 +16,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
 	querysecurity "github.com/eshu-hq/eshu/go/internal/query/security"
+	computeposture "github.com/eshu-hq/eshu/go/internal/query/security/compute/posture"
+	remediationprogress "github.com/eshu-hq/eshu/go/internal/query/security/progress"
+	trustedadvisor "github.com/eshu-hq/eshu/go/internal/query/security/trusted/advisor"
 	tfcatalog "github.com/eshu-hq/eshu/go/internal/query/terraform/catalog"
 )
 
@@ -119,6 +122,9 @@ type APIRouter struct {
 	Kubernetes                     *KubernetesHandler
 	SecretsIAM                     *SecretsIAMHandler
 	Security                       *querysecurity.Handler
+	ComputePosture                 *computeposture.Handler
+	RemediationProgress            *remediationprogress.Handler
+	TrustedAdvisor                 *trustedadvisor.Handler
 	ObservabilityCoverage          *ObservabilityCoverageHandler
 	ObservabilityAssets            *obsassets.Handler
 	Images                         *ImageHandler
@@ -339,6 +345,15 @@ func (a *APIRouter) Mount(mux *http.ServeMux) {
 	}
 	if a.Security != nil {
 		a.Security.Mount(mux)
+	}
+	if a.ComputePosture != nil {
+		a.ComputePosture.Mount(mux)
+	}
+	if a.RemediationProgress != nil {
+		a.RemediationProgress.Mount(mux)
+	}
+	if a.TrustedAdvisor != nil {
+		a.TrustedAdvisor.Mount(mux)
 	}
 
 	if a.ObservabilityCoverage != nil {

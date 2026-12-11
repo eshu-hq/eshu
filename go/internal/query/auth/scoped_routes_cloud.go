@@ -87,7 +87,8 @@ func scopedCloudInventoryRoute(r *http.Request) bool {
 // AllowedRepositoryIDs/AllowedScopeIDs when scoped and returns an empty page
 // without a query for an empty-grant scoped caller.
 func scopedSSMHostInventoryRoute(r *http.Request) bool {
-	return r.Method == http.MethodGet && r.URL.Path == "/api/v0/cloud/ssm-host-inventory"
+	return r.Method == http.MethodGet &&
+		(r.URL.Path == "/api/v0/cloud/ssm-host-inventory" || r.URL.Path == "/api/v0/cloud/ssm-host-inventory/summary")
 }
 
 // scopedCloudRuntimeDriftFindingsRoute reports whether the request targets

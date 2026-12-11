@@ -203,6 +203,11 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/cloud/ssm-host-inventory/summary",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/codeowners/ownership",
       "readiness": "implemented"
     },
@@ -603,6 +608,16 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/security/compute-posture",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "GET /api/v0/security/compute-posture/summary",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/security/cve/{cve_id}/correlation",
       "readiness": "implemented"
     },
@@ -633,6 +648,11 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/security/remediation/progress",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/security/remediation/resources",
       "readiness": "implemented"
     },
@@ -644,6 +664,21 @@
     {
       "category": "api_route",
       "name": "GET /api/v0/security/toxic-combinations",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "GET /api/v0/security/trusted-advisor/checks",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "GET /api/v0/security/trusted-advisor/checks/summary",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "GET /api/v0/security/trusted-advisor/resources",
       "readiness": "implemented"
     },
     {
@@ -3110,6 +3145,11 @@
     },
     {
       "category": "mcp_tool",
+      "name": "count_compute_posture",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
       "name": "count_container_image_identities",
       "readiness": "implemented"
     },
@@ -3155,7 +3195,17 @@
     },
     {
       "category": "mcp_tool",
+      "name": "count_ssm_host_inventory",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
       "name": "count_supply_chain_impact_findings",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "count_trusted_advisor_checks",
       "readiness": "implemented"
     },
     {
@@ -3500,6 +3550,11 @@
     },
     {
       "category": "mcp_tool",
+      "name": "get_security_remediation_progress",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
       "name": "get_semantic_capability_status",
       "readiness": "implemented"
     },
@@ -3676,6 +3731,11 @@
     {
       "category": "mcp_tool",
       "name": "list_component_extensions",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "list_compute_posture",
       "readiness": "implemented"
     },
     {
@@ -3916,6 +3976,16 @@
     {
       "category": "mcp_tool",
       "name": "list_toxic_exposure_combinations",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "list_trusted_advisor_checks",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "list_trusted_advisor_resources",
       "readiness": "implemented"
     },
     {

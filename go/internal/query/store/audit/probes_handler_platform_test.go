@@ -46,6 +46,12 @@ func platformHandlerProbes() []handlerProbe {
 		route("security.remediation.resources", "per-resource remediation rollups", "/api/v0/security/remediation/resources?limit=10", "", securityMount),
 		route("security.network.security_groups", "security groups posture", "/api/v0/security/network/security-groups?limit=10", "", securityMount),
 		route("security.edge.cloudflare", "Cloudflare edge posture", "/api/v0/security/edge/cloudflare?limit=10", "", securityMount),
+		route("security.compute_posture.list", "list compute posture", "/api/v0/security/compute-posture?limit=10", "", computePostureMount),
+		route("security.compute_posture.summary", "summarize compute posture", "/api/v0/security/compute-posture/summary?group_by=env", "", computePostureMount),
+		route("security.remediation.progress", "evaluate remediation progress", "/api/v0/security/remediation/progress?max_deltas=10", "", remediationProgressMount),
+		route("security.trusted_advisor.checks.summary", "summarize trusted advisor checks", "/api/v0/security/trusted-advisor/checks/summary?group_by=status", "", trustedAdvisorMount),
+		route("security.trusted_advisor.checks.list", "list trusted advisor checks", "/api/v0/security/trusted-advisor/checks?limit=10", "", trustedAdvisorMount),
+		route("security.trusted_advisor.resources.list", "list trusted advisor resources", "/api/v0/security/trusted-advisor/resources?limit=10", "", trustedAdvisorMount),
 		route("code_to_cloud.trace_exposure_path", "by source", impactRoot+"trace-exposure-path", `{"source":"a","repo_id":"repository:r"}`, impactMount),
 		route("platform_impact.environment_compare", "two environments", "/api/v0/compare/environments", `{"workload_id":"w","left":"a","right":"b"}`, compareMount),
 		route("platform_impact.context_overview", "ecosystem overview", "/api/v0/ecosystem/overview", "", infraMount),
@@ -78,6 +84,18 @@ func impactLocalAuthMount(sql *audit.Recorder, graph *audit.GraphRecorder) mount
 
 func securityMount(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
 	return wiredSecurityHandler(sql, graph, querycontract.ProfileLocalAuthoritative)
+}
+
+func computePostureMount(sql *audit.Recorder, _ *audit.GraphRecorder) mounter {
+	return wiredComputePostureHandler(sql, querycontract.ProfileLocalAuthoritative)
+}
+
+func remediationProgressMount(sql *audit.Recorder, _ *audit.GraphRecorder) mounter {
+	return wiredRemediationProgressHandler(sql, querycontract.ProfileLocalAuthoritative)
+}
+
+func trustedAdvisorMount(sql *audit.Recorder, _ *audit.GraphRecorder) mounter {
+	return wiredTrustedAdvisorHandler(sql, querycontract.ProfileLocalAuthoritative)
 }
 
 func compareMount(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {

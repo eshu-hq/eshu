@@ -367,7 +367,13 @@ func scopedSecurityFamilyRoute(r *http.Request) bool {
 		"/api/v0/security/remediation/top-actions",
 		"/api/v0/security/remediation/resources",
 		"/api/v0/security/network/security-groups",
-		"/api/v0/security/edge/cloudflare":
+		"/api/v0/security/edge/cloudflare",
+		"/api/v0/security/compute-posture",
+		"/api/v0/security/compute-posture/summary",
+		"/api/v0/security/remediation/progress",
+		"/api/v0/security/trusted-advisor/checks/summary",
+		"/api/v0/security/trusted-advisor/checks",
+		"/api/v0/security/trusted-advisor/resources":
 		return true
 	}
 	if strings.HasPrefix(r.URL.Path, "/api/v0/security/cve/") && strings.HasSuffix(r.URL.Path, "/correlation") {

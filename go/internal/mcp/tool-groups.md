@@ -120,6 +120,13 @@ Representative tool-to-route mappings from `resolveRoute` (`dispatch.go:207`):
 | `investigate_contract_impact` | POST | `/api/v0/impact/contracts` |
 | `investigate_host_blast_radius` | POST | `/api/v0/impact/host-blast-radius` — bounded seven-domain security blast radius dossier (`ingress_edge`, `host_posture_and_cves`, `iam_blast_radius`, `vpc_lateral_reachability`, `code_and_iac_ownership`, `forensic_log_locations`, `active_security_findings`) for a CloudResource EC2 host |
 | `list_toxic_exposure_combinations` | GET | `/api/v0/security/toxic-combinations` — ranked pre-materialized toxic exposure combination findings (`ToxicCombinationFinding`) with active risk factor breakdowns and omitted collector signals |
+| `count_compute_posture` | GET | `/api/v0/security/compute-posture/summary` — fleet compute vulnerability posture, OS EOL counts, and patchability rollups (`group_by`: `platform\|account_id\|env\|resource_type\|exposure_tier\|eol_status`) |
+| `list_compute_posture` | GET | `/api/v0/security/compute-posture` — bounded per-resource fleet compute vulnerability posture rows enriched with account environment/alias and optional ECR runtime exposure |
+| `get_security_remediation_progress` | GET | `/api/v0/security/remediation/progress` — scan-lapse-safe longitudinal vulnerability remediation diffs across four mutually exclusive buckets plus Jira ticket verification verdicts and unticketed exposures |
+| `count_trusted_advisor_checks` | GET | `/api/v0/security/trusted-advisor/checks/summary` — AWS Trusted Advisor check totals and grouped rollups (`group_by`: `status\|source\|account_id\|aws_service\|category`) |
+| `list_trusted_advisor_checks` | GET | `/api/v0/security/trusted-advisor/checks` — bounded AWS Trusted Advisor checks in deterministic order |
+| `list_trusted_advisor_resources` | GET | `/api/v0/security/trusted-advisor/resources` — bounded AWS Trusted Advisor flagged resources with `include_excluded` filter |
+| `count_ssm_host_inventory` | GET | `/api/v0/cloud/ssm-host-inventory/summary` — bounded SSM managed host OS/EOL rollup counts (`group_by`: `platform_name\|platform_version\|account_id\|region\|status\|eol_status`) |
 | `investigate_change_surface` | POST | `/api/v0/impact/change-surface/investigate` |
 | `analyze_pre_change_impact` | POST | `/api/v0/impact/pre-change` |
 | `plan_developer_change` | POST | `/api/v0/impact/developer-change-plan` |

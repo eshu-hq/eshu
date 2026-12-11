@@ -110,4 +110,21 @@ func TestToxicCombinationsOpenAPIFragmentIsValidAndScoped(t *testing.T) {
 			t.Fatalf("%s x-scoped-token-support = %v, want true", tc.path, wave2Op["x-scoped-token-support"])
 		}
 	}
+
+	for _, path := range []string{
+		"/api/v0/security/compute-posture/summary",
+		"/api/v0/security/compute-posture",
+		"/api/v0/security/remediation/progress",
+		"/api/v0/security/trusted-advisor/checks/summary",
+		"/api/v0/security/trusted-advisor/checks",
+		"/api/v0/security/trusted-advisor/resources",
+	} {
+		op, ok := parsed[path]["get"]
+		if !ok {
+			t.Fatalf("missing GET %s operation", path)
+		}
+		if scoped, ok := op["x-scoped-token-support"].(bool); !ok || !scoped {
+			t.Fatalf("%s x-scoped-token-support = %v, want true", path, op["x-scoped-token-support"])
+		}
+	}
 }

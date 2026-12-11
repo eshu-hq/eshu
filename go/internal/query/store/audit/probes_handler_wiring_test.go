@@ -33,6 +33,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/repository"
 	querysecurity "github.com/eshu-hq/eshu/go/internal/query/security"
+	computeposture "github.com/eshu-hq/eshu/go/internal/query/security/compute/posture"
+	remediationprogress "github.com/eshu-hq/eshu/go/internal/query/security/progress"
+	trustedadvisor "github.com/eshu-hq/eshu/go/internal/query/security/trusted/advisor"
 	"github.com/eshu-hq/eshu/go/internal/query/semanticsearch"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
@@ -43,6 +46,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/searchembedruntime"
 	"github.com/eshu-hq/eshu/go/internal/status"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	pgdeployconfig "github.com/eshu-hq/eshu/go/internal/storage/postgres/deploy/config"
 )
@@ -142,6 +146,28 @@ func wiredSecurityHandler(store db.ReadStore, graph *audit.GraphRecorder, profil
 		SBOMAttachmentAggregates: query.NewPostgresSBOMAttestationAttachmentAggregateStoreWithReadStore(store),
 		CollectorReadiness:       querysecurity.NewPostgresCollectorReadinessSummaryStoreWithReadStore(store),
 		Profile:                  profile,
+	}
+}
+
+func wiredComputePostureHandler(store db.ReadStore, profile querycontract.QueryProfile) *computeposture.Handler {
+	return &computeposture.Handler{
+		Posture:  cloudposture.NewPostureReader(store),
+		Accounts: cloudposture.NewAccountMetadataReader(store),
+		Profile:  profile,
+	}
+}
+
+func wiredRemediationProgressHandler(store db.ReadStore, profile querycontract.QueryProfile) *remediationprogress.Handler {
+	return &remediationprogress.Handler{
+		Service: remediationprogress.NewPostgresEvaluator(store, nil),
+		Profile: profile,
+	}
+}
+
+func wiredTrustedAdvisorHandler(store db.ReadStore, profile querycontract.QueryProfile) *trustedadvisor.Handler {
+	return &trustedadvisor.Handler{
+		Store:   cloudposture.NewTrustedAdvisorReader(store),
+		Profile: profile,
 	}
 }
 

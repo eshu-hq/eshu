@@ -5,10 +5,13 @@ package query
 
 import (
 	"context"
+	"encoding/json"
 	"sort"
 	"strconv"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	ssmeol "github.com/eshu-hq/eshu/go/internal/query/ssm/eol"
 	"github.com/eshu-hq/eshu/go/internal/reducer/ssmhost"
 )
 
@@ -109,6 +112,8 @@ type ssmHostView struct {
 	Applications          []map[string]any `json:"applications"`
 	ApplicationsTruncated bool             `json:"applications_truncated"`
 	Platforms             []map[string]any `json:"platforms"`
+	EOLStatus             string           `json:"eol_status"`
+	EOLDate               string           `json:"eol_date,omitempty"`
 	FactsTruncated        bool             `json:"facts_truncated"`
 	MalformedFacts        int              `json:"malformed_facts"`
 }
@@ -248,4 +253,192 @@ func malformedTotal(signals ssmHostReadSignals) int {
 		total += count
 	}
 	return total
+}
+
+const (
+	ssmHostInventorySummaryScanCap          = 1000
+	ssmHostInventoryMaxSummaryResponseBytes = 4096
+)
+
+// ssmHostSummaryGroup is one grouped breakdown bucket in ssmHostInventorySummary.
+type ssmHostSummaryGroup struct {
+	Key          string `json:"key"`
+	HostCount    int    `json:"host_count"`
+	EOLHostCount int    `json:"eol_host_count"`
+}
+
+// ssmHostInventorySummary holds bounded fleet host counts and optional grouped
+// breakdowns for GET /api/v0/cloud/ssm-host-inventory/summary.
+type ssmHostInventorySummary struct {
+	TotalHosts         int                   `json:"total_hosts"`
+	EOLHosts           int                   `json:"eol_hosts"`
+	SupportEndingHosts int                   `json:"support_ending_hosts"`
+	SupportedHosts     int                   `json:"supported_hosts"`
+	UnknownEOLHosts    int                   `json:"unknown_eol_hosts"`
+	ByStatus           map[string]int        `json:"by_status"`
+	GroupBy            string                `json:"group_by,omitempty"`
+	Groups             []ssmHostSummaryGroup `json:"groups"`
+	Limit              int                   `json:"limit"`
+	Truncated          bool                  `json:"truncated"`
+	MalformedFacts     int                   `json:"malformed_facts"`
+}
+
+// SummarizeSSMHostInventory aggregates the bounded SSM host inventory universe
+// (up to ssmHostInventorySummaryScanCap hosts) into EOL and status totals plus
+// optional deterministic group_by buckets.
+func SummarizeSSMHostInventory(
+	ctx context.Context,
+	graph GraphQuery,
+	store ssmHostFactsStore,
+	filter ssmHostInventoryFilter,
+	groupBy string,
+	limit int,
+	bounds ssmhost.Bounds,
+	now time.Time,
+) (ssmHostInventorySummary, error) {
+	scanFilter := filter
+	scanFilter.Limit = ssmHostInventorySummaryScanCap
+	scanFilter.Offset = 0
+	scanFilter.SkipApplications = true
+	readModel, err := ReadSSMHostInventory(ctx, graph, store, scanFilter, bounds, now)
+	if err != nil {
+		return ssmHostInventorySummary{}, err
+	}
+	summary := ssmHostInventorySummary{
+		ByStatus:       map[string]int{},
+		GroupBy:        groupBy,
+		Groups:         []ssmHostSummaryGroup{},
+		Limit:          limit,
+		Truncated:      readModel.NextCursor != "",
+		MalformedFacts: readModel.MalformedFacts,
+	}
+	buckets := map[string]*ssmHostSummaryGroup{}
+	for _, host := range readModel.Hosts {
+		summary.TotalHosts++
+		summary.ByStatus[host.Status]++
+		switch host.EOLStatus {
+		case ssmeol.StatusEOL:
+			summary.EOLHosts++
+		case ssmeol.StatusSupportEnding:
+			summary.SupportEndingHosts++
+		case ssmeol.StatusSupported:
+			summary.SupportedHosts++
+		default:
+			summary.UnknownEOLHosts++
+		}
+		if groupBy != "" {
+			key := ssmHostGroupKey(host, groupBy)
+			g, ok := buckets[key]
+			if !ok {
+				g = &ssmHostSummaryGroup{Key: key}
+				buckets[key] = g
+			}
+			g.HostCount++
+			if host.EOLStatus == ssmeol.StatusEOL {
+				g.EOLHostCount++
+			}
+		}
+	}
+	if len(buckets) > 0 {
+		groups := make([]ssmHostSummaryGroup, 0, len(buckets))
+		for _, g := range buckets {
+			groups = append(groups, *g)
+		}
+		sort.Slice(groups, func(i, j int) bool {
+			if groups[i].HostCount != groups[j].HostCount {
+				return groups[i].HostCount > groups[j].HostCount
+			}
+			if groups[i].EOLHostCount != groups[j].EOLHostCount {
+				return groups[i].EOLHostCount > groups[j].EOLHostCount
+			}
+			return groups[i].Key < groups[j].Key
+		})
+		if limit > 0 && len(groups) > limit {
+			groups = groups[:limit]
+			summary.Truncated = true
+		}
+		summary.Groups = groups
+	}
+	return summary, nil
+}
+
+func ssmHostGroupKey(host ssmHostView, groupBy string) string {
+	switch groupBy {
+	case "account_id":
+		if host.AccountID != "" {
+			return host.AccountID
+		}
+	case "region":
+		if host.Region != "" {
+			return host.Region
+		}
+	case "status":
+		if host.Status != "" {
+			return host.Status
+		}
+	case "eol_status":
+		if host.EOLStatus != "" {
+			return host.EOLStatus
+		}
+	case "platform_name":
+		for _, p := range host.Platforms {
+			if name := stringFromMap(p, "platform_name"); name != "" {
+				return name
+			}
+		}
+	case "platform_version":
+		for _, p := range host.Platforms {
+			name := stringFromMap(p, "platform_name")
+			ver := stringFromMap(p, "platform_version")
+			if name != "" && ver != "" {
+				return name + " " + ver
+			}
+			if ver != "" {
+				return ver
+			}
+		}
+	}
+	return "UNKNOWN"
+}
+
+func fitSSMHostSummaryBudget(summary ssmHostInventorySummary, truth *querycontract.TruthEnvelope) (ssmHostInventorySummary, *querycontract.TruthEnvelope) {
+	fits := func(cand ssmHostInventorySummary, candTruth *querycontract.TruthEnvelope) bool {
+		b, err := json.Marshal(querycontract.ResponseEnvelope{Data: cand, Truth: candTruth})
+		if err != nil {
+			return false
+		}
+		return len(b) < ssmHostInventoryMaxSummaryResponseBytes
+	}
+	if len(summary.Groups) == 0 || fits(summary, truth) {
+		return summary, truth
+	}
+	origGroups := summary.Groups
+	origCount := len(origGroups)
+	var trimmedTruth *querycontract.TruthEnvelope
+	if truth != nil {
+		cp := *truth
+		cp.Truncated = true
+		cp.Omissions = append(append([]querycontract.TruthOmission(nil), truth.Omissions...), querycontract.TruthOmission{
+			Section: "groups",
+			Detail:  "response_byte_budget",
+			Total:   origCount,
+		})
+		trimmedTruth = &cp
+	}
+	lo, hi, best := 0, origCount, 0
+	for lo <= hi {
+		mid := lo + (hi-lo)/2
+		cand := summary
+		cand.Groups = origGroups[:mid]
+		cand.Truncated = true
+		if fits(cand, trimmedTruth) {
+			best = mid
+			lo = mid + 1
+		} else {
+			hi = mid - 1
+		}
+	}
+	summary.Groups = origGroups[:best]
+	summary.Truncated = true
+	return summary, trimmedTruth
 }

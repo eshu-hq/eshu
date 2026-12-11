@@ -64,3 +64,27 @@ func TestRouteForwardsBadValuesVerbatimAndSkipsNil(t *testing.T) {
 		t.Fatalf("Query = %#v, want %#v", req.Query, want)
 	}
 }
+
+func TestRouteCoversAllWave3SecurityTools(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		tool     string
+		wantPath string
+		args     routecontract.Arguments
+		wantKey  string
+		wantVal  string
+	}{
+		{ToolCountComputePosture, "/api/v0/security/compute-posture/summary", routecontract.Arguments{"group_by": "platform", "eol_only": true}, "eol_only", "true"},
+		{ToolListComputePosture, "/api/v0/security/compute-posture", routecontract.Arguments{"env": "PROD", "fix_available": true}, "fix_available", "true"},
+		{ToolGetRemediationProgress, "/api/v0/security/remediation/progress", routecontract.Arguments{"baseline_date": "2026-11-10", "max_deltas": float64(50)}, "max_deltas", "50"},
+		{ToolCountTrustedAdvisorChecks, "/api/v0/security/trusted-advisor/checks/summary", routecontract.Arguments{"group_by": "status"}, "group_by", "status"},
+		{ToolListTrustedAdvisorChecks, "/api/v0/security/trusted-advisor/checks", routecontract.Arguments{"status": "ERROR"}, "status", "ERROR"},
+		{ToolListTrustedAdvisorResources, "/api/v0/security/trusted-advisor/resources", routecontract.Arguments{"include_excluded": true}, "include_excluded", "true"},
+	}
+	for _, tc := range cases {
+		req, ok := Route(tc.tool, tc.args)
+		if !ok || req.Method != "GET" || req.Path != tc.wantPath || req.Query[tc.wantKey] != tc.wantVal {
+			t.Fatalf("Route(%s) = (%+v, %v), want GET %s %s=%s", tc.tool, req, ok, tc.wantPath, tc.wantKey, tc.wantVal)
+		}
+	}
+}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	ssmeol "github.com/eshu-hq/eshu/go/internal/query/ssm/eol"
 	"github.com/eshu-hq/eshu/go/internal/reducer/ssmhost"
 )
 
@@ -117,6 +118,12 @@ func assembleSSMHostViews(
 		if filter.Status != "" && view.Status != filter.Status {
 			continue
 		}
+		if !ssmeol.MatchesPlatformFilter(view.Platforms, filter.PlatformName, filter.PlatformVersion) {
+			continue
+		}
+		if filter.EOLOnly && view.EOLStatus != ssmeol.StatusEOL {
+			continue
+		}
 		hosts = append(hosts, view)
 	}
 	return hosts
@@ -136,6 +143,9 @@ func ssmHostViewFor(
 	now time.Time,
 ) ssmHostView {
 	view := ssmHostViewForAssessed(entry, projection, assessed, bounds, now)
+	eolAssessment := ssmeol.ClassifyPlatforms(view.Platforms, now)
+	view.EOLStatus = eolAssessment.Status
+	view.EOLDate = eolAssessment.EOLDate
 	view.MalformedFacts = signals.malformedByHost[key]
 	if signals.truncatedHosts[key] {
 		view.FactsTruncated = true

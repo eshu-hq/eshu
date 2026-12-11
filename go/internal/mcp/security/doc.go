@@ -2,8 +2,9 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package securitytools defines MCP tool definitions and pure HTTP route
-// selection for the toxic exposure combinations read surface.
+// selection for the security posture, fleet compute posture, remediation
+// progress, and Trusted Advisor read surfaces.
 //
-// Route maps list_toxic_exposure_combinations arguments verbatim to
-// GET /api/v0/security/toxic-combinations without executing HTTP calls.
+// Route maps each security tool's arguments verbatim to its corresponding
+// GET /api/v0/security/* route without executing HTTP calls.
 package securitytools

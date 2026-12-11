@@ -1,0 +1,39 @@
+# Security remediation progress HTTP package
+
+## Purpose
+
+Serves scan-lapse-safe longitudinal vulnerability remediation diffs and
+automated Jira ticket verification verdicts (`#12458`, Refs `#12453`):
+
+- `GET /api/v0/security/remediation/progress`
+  (`security.remediation.progress`, MCP tool `get_security_remediation_progress`)
+
+## Ownership boundary
+
+Owns HTTP query parsing, scoped grant enforcement (empty-grant short-circuit
+with zero backend reads), active-generation Postgres adapters for
+`remediation.WorkItemReader` (`work_item_adapter.go`) and
+`remediation.RegressionReader` (`regression_adapter.go`), truth/omissions
+assembly, response byte-budget guarding, and handler OTel telemetry.
+Longitudinal diffing and ticket verification algorithms live in
+`internal/security/remediation`.
+
+## Exported surface
+
+- `Handler`, `Handler.Mount`, `NewPostgresEvaluator`
+- `CapabilityRemediationProgress`
+- `Response`, `FilterSummary`
+- `PostgresWorkItemReader`, `NewPostgresWorkItemReader`
+- `PostgresRegressionReader`, `NewPostgresRegressionReader`
+
+## Telemetry
+
+- Span: `telemetry.SpanQuerySecurityRemediationProgress`
+- Metrics (meter `eshu/go/internal/query/security/progress`):
+  - `eshu_dp_query_security_remediation_progress_duration_seconds`
+  - `eshu_dp_query_security_remediation_progress_errors_total`
+
+## Related docs
+
+- [Remediation progress engine](../../../security/remediation/README.md)
+- [Cloud posture Postgres stores](../../../storage/postgres/cloudposture/README.md)
