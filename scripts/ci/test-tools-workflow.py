@@ -66,7 +66,7 @@ class ToolsWorkflowTest(unittest.TestCase):
         self.assertEqual(tools["destination"], "ghcr.io/eshu-hq/ci-tools")
         self.assertEqual(
             tools["digest"],
-            "sha256:5bd016995aa47cb5c292b99e2354b235fc5f5883882f14fadf31535579beda50",
+            "sha256:b5772d11246a4ac413d69d1ab0adc6b356bbc976c932fe39cf5c89a51f9bad1f",
         )
         self.assertEqual(
             tools["recipe_sha256"], hashlib.sha256(RECIPE.read_bytes()).hexdigest()

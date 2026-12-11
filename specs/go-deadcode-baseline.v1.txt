@@ -2,9 +2,9 @@
 #
 # FROZEN AUDITED DEBT - whole-program deadcode ratchet (#12383).
 #
-# Every line below is one function golang.org/x/tools/cmd/deadcode@v0.51.0
+# Every line below is one function golang.org/x/tools/cmd/deadcode@v0.52.0
 # -test reports as unreachable from every main package under go/cmd/....
-# The pin matches go/go.mod (x/tools v0.51.0) and the fallback install in
+# The pin matches go/go.mod (x/tools v0.52.0) and the fallback install in
 # scripts/verify-go-deadcode.sh plus the explicit CI install step in
 # .github/workflows/go-deadcode.yml; regenerate with that exact version.
 # A line listed here is tracked debt, not approval: do not extend this
@@ -13,7 +13,7 @@
 #
 #   (cd go && deadcode -test ./cmd/... 2>/dev/null | LC_ALL=C sort -u)
 #
-# with golang.org/x/tools/cmd/deadcode@v0.51.0 on PATH. After
+# with golang.org/x/tools/cmd/deadcode@v0.52.0 on PATH. After
 # regenerating, verify the diff line by line: each added line must name a
 # function the review accepted, each removed line a prune that landed.
 # Regenerated output is byte-sorted (LC_ALL=C sort -u).
@@ -1918,7 +1918,6 @@ internal/query/secrets_alias.go:64:6: unreachable func: NewPostgresSecretsIAMPri
 internal/query/secrets_alias.go:72:6: unreachable func: NewPostgresSecretsIAMSecretAccessPathStore
 internal/query/secrets_alias.go:80:6: unreachable func: NewPostgresSecretsIAMPostureGapStore
 internal/query/secrets_alias.go:88:6: unreachable func: NewPostgresSecretsIAMPostureSummaryStore
-internal/query/selector/selector.go:358:6: unreachable func: IsNotFound
 internal/query/semantic_search_alias.go:105:6: unreachable func: NewPostgresSemanticSearchIndexStore
 internal/query/semantic_search_alias.go:126:6: unreachable func: NewPostgresSearchVectorReadyStore
 internal/query/semanticsearch/read_admission.go:103:44: unreachable func: semanticSearchReadAdmissionMirror.ResolveRepositoryForScope

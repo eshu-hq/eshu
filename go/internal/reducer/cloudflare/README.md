@@ -64,5 +64,5 @@ proxied DNS targets against active-generation AWS/GCP origin candidates into
 ## Verification
 
 ```bash
-GOTOOLCHAIN=go1.26.11 go -C go test -race -count=1 ./internal/reducer/cloudflare/...
+GOTOOLCHAIN=go1.26.12 go -C go test -race -count=1 ./internal/reducer/cloudflare/...
 ```

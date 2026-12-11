@@ -18,5 +18,5 @@ edges (`IN_ZONE`), and exact routing edges (`ROUTES_TO`) under `cloud_dns`.
 ## Verification
 
 ```bash
-GOTOOLCHAIN=go1.26.11 go -C go test -race -count=1 ./internal/storage/cypher/cloud/dns
+GOTOOLCHAIN=go1.26.12 go -C go test -race -count=1 ./internal/storage/cypher/cloud/dns
 ```
