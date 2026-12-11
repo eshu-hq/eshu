@@ -60,6 +60,27 @@ func TestFinalizeWorkPendingRequeuesAtPollCadence(t *testing.T) {
 		if !tx.committed || tx.rolledBack {
 			t.Fatalf("committed=%v rolledBack=%v, want the wake and the lease shortening committed together", tx.committed, tx.rolledBack)
 		}
+		// requeueWorkPendingQuery takes the delay in milliseconds as its last
+		// argument; a unit slip (ns, s, or a flipped operator) would park the
+		// row for the wrong time.
+		wantMillis := float64(WorkPendingRetryDelay.Milliseconds())
+		if n := len(tx.requeueArgs); n == 0 || tx.requeueArgs[n-1] != wantMillis {
+			t.Fatalf("requeue args = %v, want the fence followed by %v ms", tx.requeueArgs, wantMillis)
+		}
+	})
+
+	t.Run("work_pending_requeue_error_wraps_and_rolls_back", func(t *testing.T) {
+		t.Parallel()
+		tx := newTx()
+		injected := errors.New("requeue exec failed")
+		tx.requeueErr = injected
+		_, err := NewStore(&fakeActivationDB{tx: tx}).Finalize(context.Background(), work)
+		if !errors.Is(err, injected) {
+			t.Fatalf("Finalize() error = %v, want the requeue error wrapped so retry classification sees it", err)
+		}
+		if tx.committed {
+			t.Fatal("committed = true, want rollback when the requeue statement fails")
+		}
 	})
 
 	t.Run("runner_store_carries_retry_after", func(t *testing.T) {
