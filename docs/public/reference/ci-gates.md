@@ -97,7 +97,7 @@ results are derived from the inputs rather than written by hand. See
 - `agents-invariants` (blocking): Fails when code breaks an import or structural rule recorded from the scoped AGENTS.md files removed for #12036.
 - `agents-invariants-ledger` (blocking): Fails when a change to the audit files leaves the ledger stale, hand-edited, or holding an exception without evidence (#12036).
 - `go-fuzz-runner` (blocking): Proves the fuzz runner discovers every Fuzz target dynamically, captures a crasher input, scopes PR runs to changed packages, and fails closed on an empty run.
-- `go-deadcode-runner` (blocking): Proves the deadcode ratchet flags a new unreachable function, passes baselined modules, fails closed without a baseline, and caps heap and logs peak memory.
+- `go-deadcode-runner` (blocking): Proves the deadcode ratchet flags new dead code, fails closed without a baseline, caps the heap, and logs start, heartbeat, and peak memory with an RSS warning.
 - `go-mutation-runner` (blocking): Proves the mutation gate kills mutants in tested code, reports survivors, passes baselined debt, and fails closed without a baseline.
 
 ### Unit: Does the code do what its tests say? (7 gates)

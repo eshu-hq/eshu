@@ -6,7 +6,7 @@ gates:
     name: Go deadcode runner self-test
     category: hygiene
     layer: hygiene
-    purpose: "Proves the deadcode ratchet flags a new unreachable function, passes baselined modules, fails closed without a baseline, and caps heap and logs peak memory."
+    purpose: "Proves the deadcode ratchet flags new dead code, fails closed without a baseline, caps the heap, and logs start, heartbeat, and peak memory with an RSS warning."
     tier: pre-pr
     blocking: true
     triggers:

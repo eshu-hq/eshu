@@ -29,15 +29,26 @@
 #
 # Memory (#12594): the whole-tree analysis loads every dependency of every
 # command with syntax, and cmd/webhook-intake and cmd/workflow-coordinator
-# each pull in the full AWS SDK v2 service tree, so the default Go GC let the
-# heap reach ~15.7 GiB resident on a 16 GB hosted runner and the runner was
-# torn down mid-step. The deadcode process runs under GOMEMLIMIT
-# (ESHU_DEADCODE_GOMEMLIMIT, default 8GiB) so the collector compacts to the
-# live heap (~11.6 GiB peak measured) instead of the GC-percent ceiling. The
-# verifier logs "deadcode memory:" lines to stderr: a MemAvailable heartbeat
-# every ESHU_DEADCODE_MEMORY_INTERVAL seconds (default 15; survives a kill)
-# and a final peak report (GNU time max RSS when present, lowest MemAvailable
-# seen, wall seconds). Findings stay the only stdout.
+# each pull in the full AWS SDK v2 service tree. Measured on a dev host, the
+# default Go GC let peak resident memory (max RSS) reach 15.6 to 15.8 GiB, as
+# much as a 16 GB hosted runner has, and hosted runs of this step were ended
+# by a runner shutdown signal. Memory exhaustion is the likely cause but is
+# not proven; the log lines below exist to settle it. The deadcode process
+# runs under GOMEMLIMIT (ESHU_DEADCODE_GOMEMLIMIT, default 8GiB) so the
+# collector compacts toward the live heap; peak RSS then measured about 11.5
+# to 11.9 GiB. That is a smaller peak, not a large margin (#12597 tracks the
+# AWS SDK closure that sets the floor).
+#
+# The verifier logs "deadcode memory:" lines to stderr, so --print-current
+# stdout stays findings only: a start line before deadcode runs (MemTotal,
+# SwapTotal, nproc, GOMEMLIMIT), a heartbeat every
+# ESHU_DEADCODE_MEMORY_INTERVAL seconds (default 15; MemAvailable, SwapFree,
+# lowest MemAvailable; it survives a kill and stops when the verifier dies),
+# and a peak report (GNU time max RSS when present, lowest MemAvailable,
+# wall seconds) that also runs when SIGTERM, SIGINT, or SIGHUP ends the
+# verifier before deadcode returns (status=interrupted). A GitHub ::warning::
+# goes to stderr, as in other repo scripts, when max RSS passes
+# ESHU_DEADCODE_RSS_WARN_KIB (KiB, default 13631488 = 13 GiB).
 #
 # NOTE: scripts/lib/gate-fix-hint.sh does not exist on this branch, so
 # the failure below emits a literal FIX: line in that helper's format;
@@ -59,6 +70,9 @@ version="${ESHU_DEADCODE_VERSION:-v0.52.0}"
 
 tmp_root="$(mktemp -d)"
 watch_pid=""
+dc_started=0
+dc_done=0
+dc_start=0
 stop_memory_watch() {
   if [ -n "${watch_pid}" ]; then
     kill "${watch_pid}" 2>/dev/null || true
@@ -66,7 +80,17 @@ stop_memory_watch() {
     watch_pid=""
   fi
 }
-trap 'stop_memory_watch; rm -rf "${tmp_root}" 2>/dev/null || true' EXIT
+# on_exit stops the watcher, and when the run ends before deadcode returned
+# (bash runs the EXIT trap when SIGTERM, SIGINT, or SIGHUP kills it) still
+# logs the peak report. SIGKILL skips it.
+on_exit() {
+  stop_memory_watch
+  if [ "${dc_started}" -eq 1 ] && [ "${dc_done}" -eq 0 ]; then
+    report_memory interrupted
+  fi
+  rm -rf "${tmp_root}" 2>/dev/null || true
+}
+trap on_exit EXIT
 export TMPDIR="${TMPDIR:-$HOME/.cache/eshu-goal-tmp}"
 mkdir -p "${TMPDIR}"
 
@@ -96,30 +120,64 @@ fi
 current="${tmp_root}/current.txt"
 gomemlimit="${ESHU_DEADCODE_GOMEMLIMIT:-8GiB}"
 mem_interval="${ESHU_DEADCODE_MEMORY_INTERVAL:-15}"
+rss_warn_kib="${ESHU_DEADCODE_RSS_WARN_KIB:-13631488}"
+case "${rss_warn_kib}" in
+  '' | *[!0-9]*)
+    printf 'verify-go-deadcode: ESHU_DEADCODE_RSS_WARN_KIB must be an integer (KiB): %s\n' "${rss_warn_kib}" >&2
+    exit 2
+    ;;
+esac
 mem_min_file="${tmp_root}/min-mem-available.txt"
 time_file="${tmp_root}/gnu-time.txt"
 
-# mem_available_mib prints the kernel's MemAvailable in MiB, or nothing
-# where /proc/meminfo is absent (macOS), which turns the watcher off.
-mem_available_mib() {
-  awk '/^MemAvailable:/ { printf "%d", $2 / 1024 }' /proc/meminfo 2>/dev/null || true
+# meminfo_mib prints one /proc/meminfo field in MiB, or nothing where the
+# file is absent (macOS).
+meminfo_mib() {
+  awk -v field="$1:" '$1 == field { printf "%d", $2 / 1024 }' /proc/meminfo 2>/dev/null || true
 }
 
-# watch_memory polls MemAvailable once a second, records the lowest value,
-# and logs a heartbeat every mem_interval seconds. The heartbeat is the
-# attribution trail when the runner kills the job before the final report.
+# mem_available_mib prints MemAvailable; empty turns the watcher off.
+mem_available_mib() {
+  meminfo_mib MemAvailable
+}
+
+# mib_or_na prints "<n>MiB", or n/a for an empty value.
+mib_or_na() {
+  if [ -n "$1" ]; then printf '%sMiB' "$1"; else printf 'n/a'; fi
+}
+
+# log_start records the host facts a kill post-mortem needs before deadcode
+# runs: total memory, swap (a runner without swap is killed sooner), CPU
+# count, and the heap cap deadcode receives.
+log_start() {
+  local cpus
+  cpus="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || true)"
+  printf 'verify-go-deadcode: deadcode memory: start mem_total=%s swap_total=%s nproc=%s gomemlimit=%s\n' \
+    "$(mib_or_na "$(meminfo_mib MemTotal)")" \
+    "$(mib_or_na "$(meminfo_mib SwapTotal)")" \
+    "${cpus:-n/a}" "${gomemlimit}" >&2
+}
+
+# watch_memory <parent-pid> polls MemAvailable once a second, records the
+# lowest value, and logs a heartbeat every mem_interval seconds. The
+# heartbeat is the attribution trail when the runner kills the job before the
+# final report. It exits once the parent is gone: a SIGKILL skips the
+# verifier's traps, and an orphaned watcher would keep printing.
 watch_memory() {
-  local cur min tick=0
+  local parent="$1" cur swap min tick=0
   min="$(mem_available_mib)"
   [ -n "${min}" ] || return 0
   while :; do
+    kill -0 "${parent}" 2>/dev/null || exit 0
     cur="$(mem_available_mib)"
     if [ -n "${cur}" ] && [ "${cur}" -lt "${min}" ]; then min="${cur}"; fi
     printf '%s' "${min}" >"${mem_min_file}"
     tick=$((tick + 1))
     if [ "${tick}" -ge "${mem_interval}" ]; then
       tick=0
-      printf 'verify-go-deadcode: deadcode memory: MemAvailable=%sMiB min=%sMiB\n' "${cur}" "${min}" >&2
+      swap="$(meminfo_mib SwapFree)"
+      printf 'verify-go-deadcode: deadcode memory: MemAvailable=%sMiB SwapFree=%sMiB min=%sMiB\n' \
+        "${cur}" "${swap:-0}" "${min}" >&2
     fi
     sleep 1
   done
@@ -132,20 +190,37 @@ if [ -x /usr/bin/time ] && /usr/bin/time -f '%M' -o /dev/null true 2>/dev/null; 
   time_cmd=(/usr/bin/time -f '%M' -o "${time_file}")
 fi
 
-# report_memory logs the peak figures once deadcode returns.
+# report_memory <status> logs the peak figures: status=finished once deadcode
+# returns (any exit code), status=interrupted when a signal ended the run
+# first (GNU time has not written max RSS then, so only the MemAvailable
+# trail is known). It raises a GitHub warning when max RSS passes the
+# threshold, so growth toward the runner limit is visible while runs pass.
 report_memory() {
-  local rss="n/a" min total
+  local status="$1" rss="n/a" rss_kib="" min total last
   if [ -s "${time_file}" ]; then
-    rss="$(tail -n 1 "${time_file}" | awk '{ printf "%dMiB", $1 / 1024 }')"
+    last="$(tail -n 1 "${time_file}")"
+    case "${last}" in
+      '' | *[!0-9]*) ;;
+      *)
+        rss_kib="${last}"
+        rss="$((rss_kib / 1024))MiB"
+        ;;
+    esac
   fi
   min="n/a"
   if [ -s "${mem_min_file}" ]; then min="$(cat "${mem_min_file}")MiB"; fi
   total="$(awk '/^MemTotal:/ { printf "%dMiB", $2 / 1024 }' /proc/meminfo 2>/dev/null || true)"
-  printf 'verify-go-deadcode: deadcode memory: peak max_rss=%s min_mem_available=%s mem_total=%s wall=%ss gomemlimit=%s\n' \
-    "${rss}" "${min}" "${total:-n/a}" "$((SECONDS - dc_start))" "${gomemlimit}" >&2
+  printf 'verify-go-deadcode: deadcode memory: peak max_rss=%s min_mem_available=%s mem_total=%s wall=%ss gomemlimit=%s status=%s\n' \
+    "${rss}" "${min}" "${total:-n/a}" "$((SECONDS - dc_start))" "${gomemlimit}" "${status}" >&2
+  if [ -n "${rss_kib}" ] && [ "${rss_kib}" -gt "${rss_warn_kib}" ]; then
+    printf '::warning title=deadcode memory near the runner limit::deadcode max_rss=%s is over the %sMiB warning threshold (ESHU_DEADCODE_RSS_WARN_KIB); a 16 GB hosted runner has less memory than that to spare. See eshu-hq/eshu#12597.\n' \
+      "${rss}" "$((rss_warn_kib / 1024))" >&2
+  fi
 }
 
-watch_memory >/dev/null &
+log_start
+watch_parent=$$
+watch_memory "${watch_parent}" >/dev/null &
 watch_pid=$!
 
 # The module directory is the deadcode working directory, so findings
@@ -153,10 +228,12 @@ watch_pid=$!
 # committed baseline stores. pkgs is an intentional word-split list.
 dc_rc=0
 dc_start="${SECONDS}"
+dc_started=1
 # shellcheck disable=SC2086
 (cd "${module_dir}" && GOMEMLIMIT="${gomemlimit}" ${time_cmd[@]+"${time_cmd[@]}"} "${bin}" -test ${pkgs} 2>"${tmp_root}/stderr.txt" | LC_ALL=C sort -u >"${current}") || dc_rc=$?
+dc_done=1
 stop_memory_watch
-report_memory
+report_memory finished
 if [ "${dc_rc}" -ne 0 ]; then
   printf 'verify-go-deadcode: deadcode failed over %s %s\n' "${module_dir}" "${pkgs}" >&2
   sed 's/^/    | /' "${tmp_root}/stderr.txt" >&2

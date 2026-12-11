@@ -110,11 +110,13 @@ if ! rg -q -e "FIX: restore" "${out}"; then
 fi
 
 # --- Memory budget and peak-memory report (#12594) ---------------------------
-# The whole-tree analysis peaked at ~16.4 GB resident against the 16 GB
-# hosted runner, so CI runs were killed with no deadcode finding. The
-# verifier now caps the Go heap with GOMEMLIMIT and logs peak memory so a
-# future kill can be attributed. A fake deadcode binary records the
-# environment it receives, so these cases need no whole-tree run.
+# The whole-tree analysis peaked at 15.6 to 15.8 GiB resident (measured on a
+# dev host) against a 16 GB hosted runner, and hosted runs of this step were
+# ended by a runner shutdown signal with no deadcode finding. Memory
+# exhaustion is the likely cause, not proven. The verifier now caps the Go
+# heap with GOMEMLIMIT and logs start, heartbeat, and peak memory so a future
+# kill can be attributed. A fake deadcode binary records the environment it
+# receives, so these cases need no whole-tree run.
 fake_bin="${tmp_root}/fake-deadcode"
 env_out="${tmp_root}/fake-env.txt"
 cat >"${fake_bin}" <<'FAKE'
@@ -163,28 +165,123 @@ run_fake "GREEN: fake deadcode passes" 0 "PASS"
 expect_env "GOMEMLIMIT defaults to 8GiB for the deadcode process" "8GiB"
 run_fake "GREEN: ESHU_DEADCODE_GOMEMLIMIT overrides the heap cap" 0 "PASS" ESHU_DEADCODE_GOMEMLIMIT=3GiB
 expect_env "override reaches the deadcode process" "3GiB"
-run_fake "peak-memory report is logged on a passing run" 0 "deadcode memory: peak max_rss="
-run_fake "peak-memory report is logged when deadcode fails" 2 "deadcode memory: peak max_rss=" FAKE_EXIT=1
+run_fake "peak-memory report is logged on a passing run" 0 "deadcode memory: peak max_rss=.*status=finished"
+run_fake "peak-memory report is logged when deadcode fails" 2 "deadcode memory: peak max_rss=.*status=finished" FAKE_EXIT=1
+run_fake "start line logs host memory, swap, cpus, and the heap cap" 0 \
+  "deadcode memory: start mem_total=[0-9A-Za-z/]+ swap_total=[0-9A-Za-z/]+ nproc=[0-9A-Za-z/]+ gomemlimit=8GiB"
+run_fake "start line shows the overridden heap cap" 0 "deadcode memory: start .*gomemlimit=3GiB" ESHU_DEADCODE_GOMEMLIMIT=3GiB
+run_fake "a non-integer RSS warning threshold fails closed" 2 "ESHU_DEADCODE_RSS_WARN_KIB must be an integer" \
+  ESHU_DEADCODE_RSS_WARN_KIB=13GiB
 
 if [ -r /proc/meminfo ]; then
-  run_fake "heartbeat logs MemAvailable while deadcode runs" 0 "deadcode memory: MemAvailable=[0-9]+MiB" \
+  run_fake "heartbeat logs MemAvailable and SwapFree while deadcode runs" 0 \
+    "deadcode memory: MemAvailable=[0-9]+MiB SwapFree=[0-9]+MiB" \
     FAKE_SLEEP=3 ESHU_DEADCODE_MEMORY_INTERVAL=1
   run_fake "report names the lowest MemAvailable seen" 0 "min_mem_available=[0-9]+MiB" \
     FAKE_SLEEP=2 ESHU_DEADCODE_MEMORY_INTERVAL=1
 fi
 
-# --print-current stdout must stay findings only: memory lines go to stderr.
+# RSS warning: the fake runs under GNU time, so its max RSS is a few MiB; a
+# 1 KiB threshold trips the warning and the default 13 GiB threshold must not.
+if [ -x /usr/bin/time ] && /usr/bin/time -f '%M' -o /dev/null true 2>/dev/null; then
+  run_fake "max RSS over the threshold emits a GitHub warning" 0 "::warning title=deadcode memory near the runner limit::" \
+    ESHU_DEADCODE_RSS_WARN_KIB=1
+  run_fake "max RSS under the default threshold emits no warning" 0 ""
+  if rg -q -e '::warning' "${out}"; then
+    printf 'not ok - warning emitted below the default threshold\n' >&2
+    fail=$((fail + 1))
+  fi
+fi
+
+# --print-current stdout must stay findings only: memory lines, the start
+# line, heartbeats, and the RSS warning all go to stderr. FAKE_SLEEP=2 with a
+# one-second interval makes the heartbeat fire during the run, so a heartbeat
+# or watcher that wrote to stdout would pollute the capture.
 finding='lib/lib.go:4:6: unreachable func: Fake'
-cur_out="$(env FAKE_ENV_OUT="${env_out}" FAKE_FINDING="${finding}" ESHU_DEADCODE_BIN="${fake_bin}" \
-  ESHU_DEADCODE_REPO_ROOT="${scratch}" ESHU_DEADCODE_MODULE_DIR="${scratch}" \
-  ESHU_DEADCODE_BASELINE="${tmp_root}/empty-baseline.txt" ESHU_DEADCODE_PKGS="./..." \
-  bash "${verifier}" --print-current 2>/dev/null)"
+print_current() {
+  env FAKE_ENV_OUT="${env_out}" FAKE_FINDING="${finding}" FAKE_SLEEP=2 ESHU_DEADCODE_MEMORY_INTERVAL=1 \
+    ESHU_DEADCODE_BIN="${fake_bin}" ESHU_DEADCODE_REPO_ROOT="${scratch}" ESHU_DEADCODE_MODULE_DIR="${scratch}" \
+    ESHU_DEADCODE_BASELINE="${tmp_root}/empty-baseline.txt" ESHU_DEADCODE_PKGS="./..." \
+    "$@" bash "${verifier}" --print-current 2>/dev/null
+}
+cur_out="$(print_current)"
 if [ "${cur_out}" = "${finding}" ]; then
-  printf 'ok - --print-current stdout carries findings only\n'
+  printf 'ok - --print-current stdout carries findings only (heartbeat fired)\n'
   pass=$((pass + 1))
 else
   printf 'not ok - --print-current stdout polluted: %q\n' "${cur_out}" >&2
   fail=$((fail + 1))
+fi
+cur_out="$(print_current ESHU_DEADCODE_RSS_WARN_KIB=1)"
+if [ "${cur_out}" = "${finding}" ]; then
+  printf 'ok - --print-current stdout stays clean when the RSS warning fires\n'
+  pass=$((pass + 1))
+else
+  printf 'not ok - --print-current stdout polluted by the warning: %q\n' "${cur_out}" >&2
+  fail=$((fail + 1))
+fi
+
+# start_background <log> [VAR=value ...]: run the verifier over a slow fake in
+# the background, wait for its start line, and set vpid.
+vpid=""
+start_background() {
+  local log="$1"
+  shift
+  : >"${log}"
+  env FAKE_ENV_OUT="${env_out}" FAKE_SLEEP=6 ESHU_DEADCODE_MEMORY_INTERVAL=1 ESHU_DEADCODE_BIN="${fake_bin}" \
+    ESHU_DEADCODE_REPO_ROOT="${scratch}" ESHU_DEADCODE_MODULE_DIR="${scratch}" \
+    ESHU_DEADCODE_BASELINE="${tmp_root}/empty-baseline.txt" ESHU_DEADCODE_PKGS="./..." \
+    "$@" bash "${verifier}" >"${log}" 2>&1 &
+  vpid=$!
+  for _ in $(seq 1 100); do
+    rg -q -e 'deadcode memory: start' "${log}" && return 0
+    sleep 0.1
+  done
+  return 1
+}
+
+# A runner shutdown sends SIGTERM mid-run: the peak report must still appear.
+term_log="${tmp_root}/term.log"
+term_rc=0
+if start_background "${term_log}"; then
+  kill -TERM "${vpid}"
+  wait "${vpid}" || term_rc=$?
+  if [ "${term_rc}" -eq 143 ] && rg -q -e 'deadcode memory: peak max_rss=.*status=interrupted' "${term_log}"; then
+    printf 'ok - SIGTERM mid-run still logs the peak report (status=interrupted)\n'
+    pass=$((pass + 1))
+  else
+    printf 'not ok - SIGTERM report missing (exit %s)\n' "${term_rc}" >&2
+    sed 's/^/    | /' "${term_log}" >&2
+    fail=$((fail + 1))
+  fi
+else
+  printf 'not ok - verifier never logged its start line\n' >&2
+  fail=$((fail + 1))
+fi
+
+# SIGKILL skips every trap, so the watcher must notice the dead parent and
+# stop printing instead of leaking heartbeats into the step log.
+if [ -r /proc/meminfo ]; then
+  kill_log="${tmp_root}/kill.log"
+  if start_background "${kill_log}"; then
+    sleep 1.5
+    kill -KILL "${vpid}"
+    wait "${vpid}" 2>/dev/null || true
+    sleep 3
+    size_a="$(wc -c <"${kill_log}")"
+    sleep 2
+    size_b="$(wc -c <"${kill_log}")"
+    if [ "${size_a}" -eq "${size_b}" ]; then
+      printf 'ok - watcher stops once the verifier is SIGKILLed\n'
+      pass=$((pass + 1))
+    else
+      printf 'not ok - watcher kept logging after SIGKILL (%s -> %s bytes)\n' "${size_a}" "${size_b}" >&2
+      fail=$((fail + 1))
+    fi
+  else
+    printf 'not ok - verifier never logged its start line\n' >&2
+    fail=$((fail + 1))
+  fi
 fi
 
 printf 'pass=%d fail=%d\n' "${pass}" "${fail}"
