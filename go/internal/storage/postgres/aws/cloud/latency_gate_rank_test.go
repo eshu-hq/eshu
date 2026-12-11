@@ -10,9 +10,9 @@ import (
 )
 
 // TestScaledLatencyViolationsPinsMedianRank pins the median rank each limit
-// reads. With 12 fast and 13 slow samples, sorted[12] is the first slow
-// sample, so the median limit fires; a lower rank would read a fast sample and
-// pass a series whose majority is over budget.
+// reads, from both sides. With 12 fast and 13 slow samples, sorted[12] is the
+// first slow sample, so the median limit fires; a lower rank would read a fast
+// sample and pass a series whose majority is over budget.
 func TestScaledLatencyViolationsPinsMedianRank(t *testing.T) {
 	t.Parallel()
 	slowMajority := repeatMS(12, 50, slices.Repeat([]float64{220}, 13)...)
@@ -48,6 +48,17 @@ func TestScaledLatencyViolationsPinsMedianRank(t *testing.T) {
 				t.Fatalf("scaledLatencyViolations() = %q, want exactly [%q]", got, tc.want)
 			}
 		})
+	}
+	// The other direction: with 13 fast and 12 slow samples sorted[12] is
+	// the last fast one, so each median passes. A higher rank would read a
+	// slow sample and fail a series whose majority is within budget.
+	fastMajority := latencySeries{
+		Global:      repeatMS(13, 50, slices.Repeat([]float64{220}, 12)...),
+		WAFUncached: repeatMS(13, 50, slices.Repeat([]float64{220}, 12)...),
+		WAFCached:   repeatMS(13, 3, slices.Repeat([]float64{9}, 12)...),
+	}
+	if got := scaledLatencyViolations(fastMajority, wantRaceLatencyBudgets); len(got) != 0 {
+		t.Fatalf("13 fast and 12 slow samples per series: violations = %q, want none", got)
 	}
 }
 
