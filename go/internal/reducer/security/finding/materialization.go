@@ -162,7 +162,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		return reducercontract.Result{}, err
 	}
 	quarantined = append(quarantined, taQuarantined...)
-	warnings, warningQuarantined, err := decodeCoverageWarnings(envelopes)
+	warnings, warningQuarantined, err := decodeCoverageWarnings(intent.ScopeID, envelopes)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}

@@ -30,7 +30,8 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   generation non-empty, so services nothing names keep their findings; the
   finding store is complete only when all three core services are covered. On a
   service-sliced scope only the slice's own warning counts. An undecodable or
-  tombstoned warning covers nothing.
+  tombstoned warning covers nothing, and a finding-service warning for another
+  account is quarantined with `input_invalid` and covers nothing.
 - **Cross-Source Deduplication & Tenant Isolation**: `ComputeUID` shares finding
   UIDs across AWS feeds (`aws:<account>:<region>` + `dedup_key`) so GuardDuty
   direct and Security Hub ASFF coalesce onto one `:CloudSecurityFinding` node,

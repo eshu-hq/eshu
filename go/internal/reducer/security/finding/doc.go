@@ -19,5 +19,7 @@
 // records; rows carried forward for a transient failure are part of the
 // generation and stay active. An inspector2 warning also covers vulnerability
 // postures. A generation with a covering warning is not empty. On a
-// service-sliced scope only the slice's own warning counts.
+// service-sliced scope only the slice's own warning counts. A finding-service
+// warning whose account_id is not the scope's account is quarantined as
+// input_invalid and covers nothing.
 package finding

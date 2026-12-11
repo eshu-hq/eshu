@@ -60,8 +60,8 @@ func BuildCloudSecurityFindingMaterializationReducerIntent(
 			SourceSystem: projectorintent.SourceSystem(envelope),
 		}, true
 	}
-	_, _, slice, _ := cloudjoin.ParseAWSScopeID(scopeID)
-	coversScope := func(env facts.Envelope) bool { return isFindingServiceWarningFact(env, slice) }
+	account, _, slice, _ := cloudjoin.ParseAWSScopeID(scopeID)
+	coversScope := func(env facts.Envelope) bool { return isFindingServiceWarningFact(env, account, slice) }
 	if envelope, ok := lookup.FirstOfKindMatching(cloud.AWSWarningFactKind, coversScope); ok {
 		return projectorintent.ReducerIntent{
 			ScopeID:      scopeID,
@@ -77,16 +77,17 @@ func BuildCloudSecurityFindingMaterializationReducerIntent(
 }
 
 // isFindingServiceWarningFact accepts a warning the finding reducer will count
-// as coverage on a scope with the given service slice: live, decodable, and
-// naming a finding service the slice covers. A warning that does not decode
+// as coverage on a scope with the given account and service slice: live,
+// decodable, for the scope's account, and naming a finding service the slice
+// covers. A warning that does not decode
 // must not schedule a pass, because the reducer would quarantine it, see an
 // empty generation, and retract every finding service.
-func isFindingServiceWarningFact(env facts.Envelope, slice string) bool {
+func isFindingServiceWarningFact(env facts.Envelope, account, slice string) bool {
 	if env.IsTombstone {
 		return false
 	}
 	warning, err := decodeSecurityFindingAWSWarning(env)
-	if err != nil || warning.ServiceKind == nil {
+	if err != nil || warning.ServiceKind == nil || !secfinding.WarningAccountMatches(warning.AccountID, account) {
 		return false
 	}
 	service, ok := secfinding.WarningCoverageService(*warning.ServiceKind)

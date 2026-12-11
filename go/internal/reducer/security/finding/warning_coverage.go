@@ -4,8 +4,11 @@
 package finding
 
 import (
+	"github.com/eshu-hq/eshu-sdk/factschema"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
@@ -29,13 +32,17 @@ func (w coverageWarning) less(other coverageWarning) bool {
 // names it. A warning covers its service whatever its warning_kind,
 // error_class, or effect: the collector tried the service and committed no
 // records for it, and rows the host carried forward are part of the
-// generation, so they stay in the active set. Tombstones are skipped, and an
-// undecodable warning is quarantined and covers nothing. Several warnings for
+// generation, so they stay in the active set. Tombstones are skipped. An
+// undecodable warning, or a finding-service warning whose account_id is not
+// the scope's account, is quarantined and covers nothing, matching how
+// findings are decoded. Several warnings for
 // one service keep the lexically smallest detail, so the result never depends
 // on fact order.
 func decodeCoverageWarnings(
+	scopeID string,
 	envelopes []facts.Envelope,
 ) (map[string]coverageWarning, []factdecode.QuarantinedFact, error) {
+	scopeAcct, _, _, _ := cloudjoin.ParseAWSScopeID(scopeID)
 	covered := make(map[string]coverageWarning)
 	var quarantined []factdecode.QuarantinedFact
 	for _, env := range envelopes {
@@ -55,6 +62,15 @@ func decodeCoverageWarnings(
 		}
 		service, ok := secfinding.WarningCoverageService(derefPtr(warning.ServiceKind))
 		if !ok {
+			continue
+		}
+		if !secfinding.WarningAccountMatches(warning.AccountID, scopeAcct) {
+			quarantined = append(quarantined, factdecode.QuarantinedFact{
+				FactID:         env.FactID,
+				FactKind:       env.FactKind,
+				Field:          "account_id",
+				Classification: factschema.ClassificationInputInvalid,
+			})
 			continue
 		}
 		detail := coverageWarning{warningKind: warning.WarningKind, errorClass: derefPtr(warning.ErrorClass)}

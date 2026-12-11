@@ -37,7 +37,8 @@ and relationship endpoint resolution.
   triggers it, so a denied, skipped, or expired service retracts its stale
   findings. On a service-sliced scope only the slice's own warning triggers
   (`WarningCoversSlice`), because that pass retracts the slice's service
-  whenever it runs.
+  whenever it runs. A warning for another account never triggers
+  (`WarningAccountMatches`).
 - `BuildSecurityGroupEndpointMaterializationReducerIntent` schedules CIDR and
   prefix-list endpoint nodes.
 - `BuildSecurityGroupRuleMaterializationReducerIntent` schedules security-group
