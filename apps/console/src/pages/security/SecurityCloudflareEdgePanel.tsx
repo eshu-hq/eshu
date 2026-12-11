@@ -52,8 +52,14 @@ export function SecurityCloudflareEdgePanel({
   // DNS Record drilldown state
   const [selectedRecord, setSelectedRecord] = useState<CloudflareEdgeRecord | null>(null);
 
-  // WAF ruleset drilldown state (#12491)
-  const [selectedRuleset, setSelectedRuleset] = useState<CloudflareEdgeRecord | null>(null);
+  // WAF ruleset drilldown state (#12491): store uid so data refreshes stay fresh.
+  const [selectedRulesetUid, setSelectedRulesetUid] = useState<string | null>(null);
+  const selectedRuleset =
+    selectedRulesetUid !== null
+      ? ((cf?.records ?? []).find(
+          (r) => r.resource_type === "cloudflare_waf_ruleset" && r.uid === selectedRulesetUid,
+        ) ?? null)
+      : null;
 
   const knownZones = (cf?.records ?? [])
     .filter((r) => r.resource_type === "cloudflare_zone")
@@ -521,7 +527,7 @@ export function SecurityCloudflareEdgePanel({
           {cfTypeFilter === "cloudflare_waf_ruleset" && selectedRuleset ? (
             <SecurityCloudflareWafRulesetDetail
               record={selectedRuleset}
-              onClose={() => setSelectedRuleset(null)}
+              onClose={() => setSelectedRulesetUid(null)}
             />
           ) : null}
 
@@ -566,7 +572,7 @@ export function SecurityCloudflareEdgePanel({
                       ? (): void => setSelectedZone((cur) => (cur === rec.name ? "" : rec.name))
                       : isWaf
                         ? (): void =>
-                            setSelectedRuleset((cur) => (cur?.uid === rec.uid ? null : rec))
+                            setSelectedRulesetUid((cur) => (cur === rec.uid ? null : rec.uid))
                         : undefined;
                     return (
                       <tr

@@ -356,6 +356,7 @@ export interface CloudflareEdgeRecord {
   readonly action_counts?: Readonly<Record<string, number>>;
   readonly managed_ruleset_refs?: readonly string[];
   readonly rule_summaries?: readonly CloudflareWafRuleSummary[];
+  readonly rule_summaries_truncated?: boolean;
   readonly dns_record_type?: string;
   readonly targets?: readonly string[];
   readonly ttl?: number;

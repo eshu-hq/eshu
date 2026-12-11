@@ -6,6 +6,7 @@ package cloudflare
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	cloudflarev1 "github.com/eshu-hq/eshu-sdk/factschema/cloudflare/v1"
@@ -100,6 +101,11 @@ func dnsRecordNodeRow(env facts.Envelope, rec cloudflarev1.DNSRecord) (map[strin
 	), uid, item
 }
 
+// MaxProjectedWAFRuleSummaries bounds rule_summaries persisted onto a single
+// cloudflare_waf_ruleset :CloudResource node so large managed rulesets cannot
+// create unbounded graph properties or response payloads (#12491).
+const MaxProjectedWAFRuleSummaries = 64
+
 func wafRulesetNodeRow(env facts.Envelope, waf cloudflarev1.WAFRuleset) (map[string]any, string) {
 	if strings.TrimSpace(waf.AccountID) == "" || strings.TrimSpace(waf.RulesetID) == "" {
 		return nil, ""
@@ -133,8 +139,14 @@ func wafRulesetNodeRow(env facts.Envelope, waf cloudflarev1.WAFRuleset) (map[str
 	row["rule_count"] = int32PtrValue(waf.RuleCount)
 	row["enabled_rule_count"] = int32PtrValue(waf.EnabledRuleCount)
 	row["managed_ruleset_refs"] = payloadcore.UniqueSortedStrings(waf.ManagedRulesetRefs)
-	row["action_counts_json"] = marshalJSONOrEmpty(waf.ActionCounts)
-	row["rule_summaries_json"] = marshalJSONOrEmpty(waf.RuleSummaries)
+	row["action_counts_json"] = marshalJSONOrEmpty(env, "action_counts_json", waf.ActionCounts)
+	summaries := waf.RuleSummaries
+	truncated := len(summaries) > MaxProjectedWAFRuleSummaries
+	if truncated {
+		summaries = summaries[:MaxProjectedWAFRuleSummaries]
+	}
+	row["rule_summaries_json"] = marshalJSONOrEmpty(env, "rule_summaries_json", summaries)
+	row["rule_summaries_truncated"] = truncated
 	return row, uid
 }
 
@@ -148,8 +160,9 @@ func int32PtrValue(v *int32) any {
 }
 
 // marshalJSONOrEmpty JSON-encodes v, returning "" for nil/empty inputs so
-// the Cypher property writer clears any stale value.
-func marshalJSONOrEmpty(v any) string {
+// the Cypher property writer clears any stale value. Unexpected marshal
+// failures are logged with scope/fact context instead of dropped silently.
+func marshalJSONOrEmpty(env facts.Envelope, field string, v any) string {
 	switch typed := v.(type) {
 	case map[string]int32:
 		if len(typed) == 0 {
@@ -162,6 +175,12 @@ func marshalJSONOrEmpty(v any) string {
 	}
 	raw, err := json.Marshal(v)
 	if err != nil {
+		slog.Warn("cloudflare reducer failed to marshal WAF metadata",
+			"scope_id", env.ScopeID,
+			"fact_id", env.FactID,
+			"field", field,
+			"error", err,
+		)
 		return ""
 	}
 	return string(raw)

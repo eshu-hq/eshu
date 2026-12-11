@@ -100,6 +100,9 @@ type CloudflareResourceRef struct {
 	ManagedRulesetRefs []string `json:"managed_ruleset_refs,omitempty"`
 	// RuleSummaries lists bounded per-rule metadata for this ruleset.
 	RuleSummaries []CloudflareWAFRuleSummary `json:"rule_summaries,omitempty"`
+	// RuleSummariesTruncated is true when more rules existed than the bounded
+	// projection/response cap (see rule_count for total rules).
+	RuleSummariesTruncated bool `json:"rule_summaries_truncated,omitempty"`
 }
 
 // CloudflareEdgeSummary aggregates counts across Cloudflare DNS records, zones,
@@ -307,7 +310,8 @@ func buildCloudflareEdgeInventoryTypeQuery(
 		"       r.enabled_rule_count AS enabled_rule_count,\n" +
 		"       coalesce(r.action_counts_json, '') AS action_counts_json,\n" +
 		"       r.managed_ruleset_refs AS managed_ruleset_refs,\n" +
-		"       coalesce(r.rule_summaries_json, '') AS rule_summaries_json\n" +
+		"       coalesce(r.rule_summaries_json, '') AS rule_summaries_json,\n" +
+		"       coalesce(r.rule_summaries_truncated, false) AS rule_summaries_truncated\n" +
 		"ORDER BY r.name ASC, r.uid ASC\n" +
 		"LIMIT $inv_limit"
 	return cypher, params

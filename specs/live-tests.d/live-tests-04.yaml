@@ -72,7 +72,7 @@ tests:
   - file: go/internal/storage/cypher/cloudflare/writer_live_test.go
     tag: live_nornicdb_answer_truth
     class: ci
-    reason: "#12303 seeded Neo4j proof for MATCH-only Cloudflare node properties (no stub resurrection), FRONTED_BY/ROUTES_TO MATCH-MATCH-MERGE edges (never fabricating absent origins), edge rel.scope_id-scoped same-generation RetractCloudflareEdges and generation-rollover RetractStaleCloudflareEdges retraction (including shared-UID cross-scope isolation), and live Neo4j PROFILE DirectedRelationshipTypeScan anchoring (zero AllNodesScan/NodeByLabelScan); Neo4j-only matching canonical graph backend support; measured 7.68s locally under -race against pinned Neo4j"
+    reason: "#12303 + #12491 seeded Neo4j proof for MATCH-only Cloudflare node properties (no stub resurrection, plus WAF zone/phase/rule metadata clearing on superseding generation), FRONTED_BY/ROUTES_TO/IN_ZONE MATCH-MATCH-MERGE edges (never fabricating absent origins or zones), edge rel.scope_id-scoped same-generation RetractCloudflareEdges and generation-rollover RetractStaleCloudflareEdges retraction (including shared-UID cross-scope and DNSRecord IN_ZONE isolation), and live Neo4j PROFILE DirectedRelationshipTypeScan anchoring (zero AllNodesScan/NodeByLabelScan); Neo4j-only matching canonical graph backend support"
     backends: neo4j
   - file: go/internal/storage/cypher/edge/writer/code_call_matched_count_live_test.go
     tag: ~

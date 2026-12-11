@@ -77,7 +77,7 @@ const edgeCloudflareRoutes = `
                           "managed_ruleset_refs": {"type": "array", "items": {"type": "string"}, "description": "Managed ruleset identifiers executed by rules in this ruleset."},
                           "rule_summaries": {
                             "type": "array",
-                            "description": "Bounded per-rule summaries; raw rule expressions are never served, only the collector-retained expression_fingerprint.",
+                            "description": "Bounded per-rule summaries (capped at 64 rules per ruleset); raw rule expressions are never served, only the collector-retained expression_fingerprint.",
                             "items": {
                               "type": "object",
                               "description": "One rule summary inside the WAF ruleset.",
@@ -92,7 +92,8 @@ const edgeCloudflareRoutes = `
                                 "expression_fingerprint": {"type": "string", "description": "Opaque hash of the rule filter expression; the raw expression is never served."}
                               }
                             }
-                          }
+                          },
+                          "rule_summaries_truncated": {"type": "boolean", "description": "True when rule_summaries were capped at 64 rules (see rule_count for total rules)."}
                         }
                       }
                     },

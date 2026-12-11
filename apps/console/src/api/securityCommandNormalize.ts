@@ -1214,6 +1214,8 @@ export function normalizeCloudflareRecords(raw: unknown): readonly CloudflareEdg
           props.rule_summaries ??
           props.rule_summaries_json,
       ),
+      rule_summaries_truncated:
+        asBoolean(r.rule_summaries_truncated ?? props.rule_summaries_truncated) ?? undefined,
       proxied: inferredProxied,
       origin_bypass_state: state,
       origin_bypass_reason:

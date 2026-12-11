@@ -137,18 +137,22 @@ func (h *Handler) fetchCloudflareInventory(
 	accountID string,
 ) (zones, wafRulesets, accessApps []CloudflareResourceRef, omissions []querycontract.TruthOmission, truncated bool, err error) {
 	var zonesTrunc, wafTrunc, appsTrunc bool
-	zones, zonesTrunc, err = h.fetchCloudflareInventoryBucket(ctx, access, accountID, "cloudflare_zone")
+	var bucketOmissions []querycontract.TruthOmission
+	zones, zonesTrunc, bucketOmissions, err = h.fetchCloudflareInventoryBucket(ctx, access, accountID, "cloudflare_zone")
 	if err != nil {
 		return nil, nil, nil, nil, false, err
 	}
-	wafRulesets, wafTrunc, err = h.fetchCloudflareInventoryBucket(ctx, access, accountID, "cloudflare_waf_ruleset")
+	omissions = append(omissions, bucketOmissions...)
+	wafRulesets, wafTrunc, bucketOmissions, err = h.fetchCloudflareInventoryBucket(ctx, access, accountID, "cloudflare_waf_ruleset")
 	if err != nil {
 		return nil, nil, nil, nil, false, err
 	}
-	accessApps, appsTrunc, err = h.fetchCloudflareInventoryBucket(ctx, access, accountID, "cloudflare_access_app")
+	omissions = append(omissions, bucketOmissions...)
+	accessApps, appsTrunc, bucketOmissions, err = h.fetchCloudflareInventoryBucket(ctx, access, accountID, "cloudflare_access_app")
 	if err != nil {
 		return nil, nil, nil, nil, false, err
 	}
+	omissions = append(omissions, bucketOmissions...)
 	for _, bucket := range []struct {
 		trunc   bool
 		section string
@@ -261,21 +265,46 @@ func (h *Handler) fetchCloudflareInventoryBucket(
 	access querycontract.RepositoryAccessFilter,
 	accountID string,
 	resourceType string,
-) ([]CloudflareResourceRef, bool, error) {
+) ([]CloudflareResourceRef, bool, []querycontract.TruthOmission, error) {
 	cypher, params := buildCloudflareEdgeInventoryTypeQuery(access, accountID, resourceType)
 	rows, err := h.Neo4j.Run(ctx, cypher, params)
 	if err != nil {
-		return nil, false, err
+		return nil, false, nil, err
 	}
 	truncated := len(rows) > maxCloudflareInventoryItems
 	if truncated {
 		rows = rows[:maxCloudflareInventoryItems]
 	}
 	out := make([]CloudflareResourceRef, 0, len(rows))
+	var decodeErrCount int
+	var truncatedRulesets int
 	for _, row := range rows {
-		out = append(out, decodeCloudflareResourceRefRow(row))
+		ref, decodeErrs := decodeCloudflareResourceRefRow(row)
+		for _, derr := range decodeErrs {
+			decodeErrCount++
+			h.warnEnrichmentErr(ctx, routeSecurityEdgeCloudflare, "cloudflare_waf_metadata_decode", derr)
+		}
+		if ref.RuleSummariesTruncated {
+			truncatedRulesets++
+		}
+		out = append(out, ref)
 	}
-	return out, truncated, nil
+	var omissions []querycontract.TruthOmission
+	if decodeErrCount > 0 {
+		omissions = append(omissions, querycontract.TruthOmission{
+			Section: "cloudflare_waf_rulesets",
+			Detail:  "malformed stored WAF metadata JSON could not be decoded for one or more rulesets",
+			Total:   decodeErrCount,
+		})
+	}
+	if truncatedRulesets > 0 {
+		omissions = append(omissions, querycontract.TruthOmission{
+			Section: "cloudflare_waf_rulesets",
+			Detail:  "rule_summaries capped at 64 rules per ruleset; check rule_count for total rules",
+			Total:   truncatedRulesets,
+		})
+	}
+	return out, truncated, omissions, nil
 }
 
 func (h *Handler) hydrateCloudflareDownstreamToxicHosts(

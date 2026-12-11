@@ -118,17 +118,98 @@ func TestCloudflareEdgeInventoryQueryStaysScopeBound(t *testing.T) {
 }
 
 // TestDecodeWAFRuleSummariesRejectsMalformedJSON pins fail-closed decoding:
-// malformed stored JSON yields no summaries rather than partial rules.
+// malformed stored JSON returns explicit errors instead of silent fallbacks.
 func TestDecodeWAFRuleSummariesRejectsMalformedJSON(t *testing.T) {
 	t.Parallel()
 
-	if got := decodeWAFRuleSummariesJSON("{not json"); len(got) != 0 {
-		t.Fatalf("decodeWAFRuleSummariesJSON(malformed) = %+v, want empty", got)
+	if got, trunc, err := decodeWAFRuleSummariesJSON("{not json"); err == nil || len(got) != 0 || trunc {
+		t.Fatalf("decodeWAFRuleSummariesJSON(malformed) = (%+v, %v, %v), want nil, false, error", got, trunc, err)
 	}
-	if got := decodeWAFActionCountsJSON("{not json"); len(got) != 0 {
-		t.Fatalf("decodeWAFActionCountsJSON(malformed) = %+v, want empty", got)
+	if got, err := decodeWAFActionCountsJSON("{not json"); err == nil || len(got) != 0 {
+		t.Fatalf("decodeWAFActionCountsJSON(malformed) = (%+v, %v), want nil, error", got, err)
 	}
-	if got := decodeWAFRuleSummariesJSON(""); got != nil {
-		t.Fatalf("decodeWAFRuleSummariesJSON(empty) = %+v, want nil", got)
+	if got, trunc, err := decodeWAFRuleSummariesJSON(""); err != nil || got != nil || trunc {
+		t.Fatalf("decodeWAFRuleSummariesJSON(empty) = (%+v, %v, %v), want nil, false, nil", got, trunc, err)
+	}
+}
+
+// TestCloudflareEdgeSurfacesMalformedAndTruncatedWAFOmissions pins #12491:
+// malformed stored WAF JSON and oversize rule_summaries (>64) both emit
+// explicit TruthOmissions instead of failing silently or returning unbounded lists.
+func TestCloudflareEdgeSurfacesMalformedAndTruncatedWAFOmissions(t *testing.T) {
+	t.Parallel()
+
+	oversize := make([]CloudflareWAFRuleSummary, 0, maxReturnedWAFRuleSummaries+5)
+	for i := 0; i < maxReturnedWAFRuleSummaries+5; i++ {
+		oversize = append(oversize, CloudflareWAFRuleSummary{RuleID: "r", Action: "block", Enabled: true})
+	}
+	oversizeJSON, err := json.Marshal(oversize)
+	if err != nil {
+		t.Fatalf("marshal oversize: %v", err)
+	}
+
+	fg := &fakeCVEGraph{
+		handler: func(cypher string, params map[string]any) ([]map[string]any, error) {
+			switch {
+			case strings.Contains(cypher, "AS total_dns_records"):
+				return []map[string]any{{
+					"total_dns_records": int64(0), "proxied_records": int64(0),
+					"origin_bypass_risks": int64(0), "protected_records": int64(0),
+				}}, nil
+			case strings.Contains(cypher, "r.resource_type = $resource_type") && params["resource_type"] == "cloudflare_waf_ruleset":
+				return []map[string]any{
+					{
+						"uid": "cf:waf:corrupt", "resource_id": "ruleset-corrupt",
+						"resource_type": "cloudflare_waf_ruleset", "name": "corrupt",
+						"action_counts_json":  "{bad",
+						"rule_summaries_json": "{bad",
+					},
+					{
+						"uid": "cf:waf:oversize", "resource_id": "ruleset-oversize",
+						"resource_type": "cloudflare_waf_ruleset", "name": "oversize",
+						"rule_summaries_json": string(oversizeJSON),
+					},
+				}, nil
+			default:
+				return []map[string]any{}, nil
+			}
+		},
+	}
+	h := &Handler{Neo4j: fg, Profile: querycontract.ProfileProduction}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/security/edge/cloudflare", nil)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var env struct {
+		Data  CloudflareEdgeResponse      `json:"data"`
+		Truth querycontract.TruthEnvelope `json:"truth"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if len(env.Data.WAFRulesets) != 2 {
+		t.Fatalf("waf_rulesets = %d, want 2", len(env.Data.WAFRulesets))
+	}
+	over := env.Data.WAFRulesets[1]
+	if len(over.RuleSummaries) != maxReturnedWAFRuleSummaries || !over.RuleSummariesTruncated {
+		t.Fatalf("oversize ruleset = len %d truncated=%v, want %d true", len(over.RuleSummaries), over.RuleSummariesTruncated, maxReturnedWAFRuleSummaries)
+	}
+	var sawMalformed, sawTruncated bool
+	for _, om := range env.Truth.Omissions {
+		if om.Section == "cloudflare_waf_rulesets" && strings.Contains(om.Detail, "malformed") {
+			sawMalformed = true
+		}
+		if om.Section == "cloudflare_waf_rulesets" && strings.Contains(om.Detail, "capped at 64") {
+			sawTruncated = true
+		}
+	}
+	if !sawMalformed || !sawTruncated {
+		t.Fatalf("truth omissions = %+v, want both malformed and capped omissions", env.Truth.Omissions)
 	}
 }

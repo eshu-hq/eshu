@@ -841,12 +841,12 @@ waivers:
     proof_gate: ifa-determinism
     issue: "#6228"
     waived: "2026-12-07"
-    reason: "No cataloged Odù, vacuity guard, or determinism matrix wiring yet for the cloudflare_origin_edges FRONTED_BY|ROUTES_TO family; tracked under #6228."
+    reason: "No cataloged Odù, vacuity guard, or determinism matrix wiring yet for the cloudflare_origin_edges FRONTED_BY|ROUTES_TO|IN_ZONE family; tracked under #6228."
   - surface: "materialized_edges:cloudflare_origin_edges"
     proof_gate: ifa-fault-injection
     issue: "#6228"
     waived: "2026-12-07"
-    reason: "No live fault-injection matrix cell drives the cloudflare_origin_edges FRONTED_BY|ROUTES_TO family yet; tracked under #6228 alongside determinism."
+    reason: "No live fault-injection matrix cell drives the cloudflare_origin_edges FRONTED_BY|ROUTES_TO|IN_ZONE family yet; tracked under #6228 alongside determinism."
   # toxic_combination_finding (#12306): registered with honest waivers until
   # live Odù and determinism/fault-injection shard wiring lands under #6228.
   - surface: "materialized_edges:toxic_combination_finding"

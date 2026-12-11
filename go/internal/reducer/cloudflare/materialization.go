@@ -184,7 +184,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		Status:          reducercontract.ResultStatusSucceeded,
 		CanonicalWrites: len(extracted.NodeRows) + len(edgeRows),
 		EvidenceSummary: fmt.Sprintf(
-			"materialized %d cloudflare nodes, retracted %d dead node(s), wrote %d origin edges (%d matched, %d unresolved, %d bypass_risk)",
+			"materialized %d cloudflare nodes, retracted %d dead node(s), wrote %d origin and zone edges (%d matched, %d unresolved, %d bypass_risk)",
 			len(extracted.NodeRows), retractedNodes, len(edgeRows), tally.matchedTotal, tally.unresolvedTotal, tally.bypassRiskTotal,
 		),
 		SubSignals: subSignals,
@@ -323,7 +323,7 @@ func buildCloudflareGraphRows(
 				for _, key := range []string{
 					"zone_id", "zone_name", "zone_uid", "phase", "kind",
 					"rule_count", "enabled_rule_count", "managed_ruleset_refs",
-					"action_counts_json", "rule_summaries_json",
+					"action_counts_json", "rule_summaries_json", "rule_summaries_truncated",
 				} {
 					propRow[key] = node[key]
 				}

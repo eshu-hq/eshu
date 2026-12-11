@@ -65,43 +65,51 @@ export function SecurityCloudflareWafRulesetDetail({
           No rule summaries were reported for this ruleset by the Cloudflare collector.
         </p>
       ) : (
-        <div className="sec-tbl-wrap">
-          <table className="sec-tbl">
-            <caption className="sec-muted">Rules in {record.name}</caption>
-            <thead>
-              <tr>
-                <th>Rule</th>
-                <th>Description</th>
-                <th>Action</th>
-                <th>Enabled</th>
-                <th>Category</th>
-                <th>Ref</th>
-                <th>Expression fingerprint</th>
-              </tr>
-            </thead>
-            <tbody>
-              {summaries.map((rule) => (
-                <tr key={rule.rule_id || rule.ref || rule.description}>
-                  <td className="mono">{rule.rule_id || "—"}</td>
-                  <td>{rule.description ?? "—"}</td>
-                  <td>
-                    <span className="sec-pill mono">{rule.action || "—"}</span>
-                  </td>
-                  <td>
-                    {rule.enabled ? (
-                      <span className="sec-pill sec-pill-ok">Enabled</span>
-                    ) : (
-                      <span className="sec-pill sec-pill-high">Disabled</span>
-                    )}
-                  </td>
-                  <td className="mono">{rule.category ?? "—"}</td>
-                  <td className="mono">{rule.ref ?? "—"}</td>
-                  <td className="mono">{rule.expression_fingerprint ?? "—"}</td>
+        <>
+          {record.rule_summaries_truncated ? (
+            <p className="sec-muted">
+              Showing first {summaries.length} ruleset rule summaries (bounded preview; see total
+              rule count above).
+            </p>
+          ) : null}
+          <div className="sec-tbl-wrap">
+            <table className="sec-tbl">
+              <caption className="sec-muted">Rules in {record.name}</caption>
+              <thead>
+                <tr>
+                  <th>Rule</th>
+                  <th>Description</th>
+                  <th>Action</th>
+                  <th>Enabled</th>
+                  <th>Category</th>
+                  <th>Ref</th>
+                  <th>Expression fingerprint</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {summaries.map((rule) => (
+                  <tr key={rule.rule_id || rule.ref || rule.description}>
+                    <td className="mono">{rule.rule_id || "—"}</td>
+                    <td>{rule.description ?? "—"}</td>
+                    <td>
+                      <span className="sec-pill mono">{rule.action || "—"}</span>
+                    </td>
+                    <td>
+                      {rule.enabled ? (
+                        <span className="sec-pill sec-pill-ok">Enabled</span>
+                      ) : (
+                        <span className="sec-pill sec-pill-high">Disabled</span>
+                      )}
+                    </td>
+                    <td className="mono">{rule.category ?? "—"}</td>
+                    <td className="mono">{rule.ref ?? "—"}</td>
+                    <td className="mono">{rule.expression_fingerprint ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </div>
   );

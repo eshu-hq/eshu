@@ -193,3 +193,36 @@ func TestBuildCloudflareGraphRowsEmitsWAFPropsAndZoneEdge(t *testing.T) {
 		}
 	}
 }
+
+// TestWAFRulesetNodeRowBoundsOversizeRuleSummaries pins #12491: oversized
+// managed rulesets are capped at MaxProjectedWAFRuleSummaries with an explicit
+// rule_summaries_truncated flag so graph properties stay bounded.
+func TestWAFRulesetNodeRowBoundsOversizeRuleSummaries(t *testing.T) {
+	t.Parallel()
+
+	waf := wafDetailFixture()
+	total := MaxProjectedWAFRuleSummaries + 10
+	waf.RuleSummaries = make([]cloudflarev1.WAFRuleSummary, 0, total)
+	for i := 0; i < total; i++ {
+		waf.RuleSummaries = append(waf.RuleSummaries, cloudflarev1.WAFRuleSummary{
+			RuleID:  "rule-" + strings.Repeat("x", 1),
+			Action:  "block",
+			Enabled: true,
+		})
+	}
+	rc := int32(total)
+	waf.RuleCount = &rc
+
+	env := facts.Envelope{FactID: "cf-waf-oversize", ScopeID: "cloudflare:acct-1", GenerationID: "gen-1"}
+	row, _ := wafRulesetNodeRow(env, waf)
+	if got, _ := row["rule_summaries_truncated"].(bool); !got {
+		t.Fatalf("row[rule_summaries_truncated] = %#v, want true", row["rule_summaries_truncated"])
+	}
+	var summaries []cloudflarev1.WAFRuleSummary
+	if err := json.Unmarshal([]byte(row["rule_summaries_json"].(string)), &summaries); err != nil {
+		t.Fatalf("unmarshal bounded rule_summaries_json: %v", err)
+	}
+	if len(summaries) != MaxProjectedWAFRuleSummaries {
+		t.Fatalf("len(rule_summaries) = %d, want %d", len(summaries), MaxProjectedWAFRuleSummaries)
+	}
+}

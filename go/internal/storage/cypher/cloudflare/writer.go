@@ -86,6 +86,7 @@ SET r.provider = row.provider,
     r.managed_ruleset_refs = row.managed_ruleset_refs,
     r.action_counts_json = row.action_counts_json,
     r.rule_summaries_json = row.rule_summaries_json,
+    r.rule_summaries_truncated = row.rule_summaries_truncated,
     r.cloudflare_generation_id = row.generation_id,
     r.cloudflare_evidence_source = row.evidence_source`
 
@@ -163,18 +164,19 @@ func (w *CloudflareGraphWriter) WriteCloudflareNodeProperties(
 			// WAF detail (#12491). Fixed keys on every row: a key missing from
 			// one row of a heterogeneous UNWIND batch is not null on every
 			// backend, and nil here clears stale properties on rewrite.
-			"zone_id":              n["zone_id"],
-			"zone_name":            n["zone_name"],
-			"zone_uid":             n["zone_uid"],
-			"phase":                n["phase"],
-			"kind":                 n["kind"],
-			"rule_count":           n["rule_count"],
-			"enabled_rule_count":   n["enabled_rule_count"],
-			"managed_ruleset_refs": n["managed_ruleset_refs"],
-			"action_counts_json":   n["action_counts_json"],
-			"rule_summaries_json":  n["rule_summaries_json"],
-			"generation_id":        generationID,
-			"evidence_source":      evidenceSource,
+			"zone_id":                  n["zone_id"],
+			"zone_name":                n["zone_name"],
+			"zone_uid":                 n["zone_uid"],
+			"phase":                    n["phase"],
+			"kind":                     n["kind"],
+			"rule_count":               n["rule_count"],
+			"enabled_rule_count":       n["enabled_rule_count"],
+			"managed_ruleset_refs":     n["managed_ruleset_refs"],
+			"action_counts_json":       n["action_counts_json"],
+			"rule_summaries_json":      n["rule_summaries_json"],
+			"rule_summaries_truncated": n["rule_summaries_truncated"],
+			"generation_id":            generationID,
+			"evidence_source":          evidenceSource,
 		}
 		if provider, ok := n["provider"].(string); ok && provider != "" {
 			row["provider"] = provider
