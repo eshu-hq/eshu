@@ -390,7 +390,10 @@ func TestAWSFreshnessClaimContentionUnderBacklogLive(t *testing.T) {
 			h.abandoned.Load(), h.deferred.Load(), h.handedOff.Load(), h.reaped.Load())
 	}
 	// The "no fenced write took effect" replay above is only meaningful if
-	// each fenced statement was actually fired against a live re-claim.
+	// each fenced statement was actually fired against a live re-claim. The
+	// stale holder runs all three writes in one transaction per locked row,
+	// so the three counts move together: this checks that at least
+	// minStaleFired rows received every kind of stale write.
 	for kind, name := range staleKinds {
 		if fired := h.staleFired[kind].Load(); fired < minStaleFired {
 			t.Errorf("stale %s fired against a live re-claim on %d rows, want >= %d (skipped rows: %d): the fence assertion would be vacuous",

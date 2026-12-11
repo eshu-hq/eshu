@@ -25,11 +25,14 @@ const (
 )
 
 // Budgets. Each is a ceiling on the median of scaleIterations timed runs of
-// the shipped statement. 300ms is about 5x the slowest median observed while
-// writing this proof (claim 40 to 65ms, status 40 to 44ms, single runs up to
-// about 125ms), so a noisy CI runner passes while a change that makes either
-// statement walk many times more rows does not: the claim ratio below and the
-// plan shape pin catch the narrower regressions.
+// the shipped statement. They are a coarse backstop, not the regression
+// guard: 300ms is about 5x the slowest median seen under x86 emulation on an
+// arm64 host (claim 40 to 65ms, status 40 to 44ms, single runs up to about
+// 125ms), so the proof also passes on emulated local databases. On native
+// hardware the same statements take about 1.4 to 2.9ms (claim) and 1.3 to
+// 1.5ms (status), so these ceilings only catch a catastrophic change. The
+// claim ratio below and the plan shape pin are what catch a narrower
+// regression.
 //
 // Observed medians came from a disposable PostgreSQL 18 container: an x86_64
 // image running under emulation on an arm64 host, so they are not native

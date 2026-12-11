@@ -14,7 +14,9 @@ import (
 var claimIndexScan = regexp.MustCompile(`(?m)^\s*(->\s+)?Index (Only )?Scan using aws_freshness_triggers_status_received_idx on `)
 
 // sortNode matches any sort node (Sort, Incremental Sort) at the start of a
-// plan line; "Sort Key" and "Sort Method" detail lines do not start with it.
+// plan line. It also matches the "Sort Key" and "Sort Method" detail lines,
+// which PostgreSQL prints only under a sort node, so either way a match means
+// the subtree sorts.
 var sortNode = regexp.MustCompile(`(?m)^\s*(->\s+)?(Incremental )?Sort\b`)
 
 // claimScanSubtree returns the plan lines under the "CTE claimed" node, the
