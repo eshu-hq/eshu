@@ -66,11 +66,13 @@ func dockerfileExactPathKey(repoName, relativePath string) string {
 			end--
 			continue
 		}
-		if _, ok := dockerfilePackagingVariantDirs[last]; ok && end >= 2 {
-			previous := normalizedDockerfileDirSegment(segments[end-2])
-			if _, wrapped := dockerfileVariantWrapperDirs[previous]; wrapped {
-				end -= 2
-				continue
+		if end >= 2 {
+			if _, ok := dockerfilePackagingVariantDirs[last]; ok {
+				previous := normalizedDockerfileDirSegment(segments[end-2])
+				if _, wrapped := dockerfileVariantWrapperDirs[previous]; wrapped {
+					end -= 2
+					continue
+				}
 			}
 		}
 		break

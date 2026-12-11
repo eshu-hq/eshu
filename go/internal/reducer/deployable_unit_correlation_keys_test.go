@@ -273,6 +273,18 @@ func TestDeployableUnitKeyFromPathPreservesExplicitUnitKeys(t *testing.T) {
 			relativePath: "services/Billing/Files/Dockerfile",
 			want:         "Billing",
 		},
+		{
+			name:         "root variant dir without wrapper stays distinct",
+			repoName:     "monolith",
+			relativePath: "prod/Dockerfile",
+			want:         "prod",
+		},
+		{
+			name:         "named service nested directly under docker stays distinct",
+			repoName:     "monolith",
+			relativePath: "docker/api/Dockerfile",
+			want:         "api",
+		},
 	}
 
 	for _, tc := range testCases {

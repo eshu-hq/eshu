@@ -373,11 +373,12 @@ func countTopLevelHelmCharts(paths map[string]struct{}) int {
 	chartDirs := make(map[string]struct{}, len(paths))
 	blankCount := 0
 	for raw := range paths {
-		clean := filepath.ToSlash(filepath.Clean(strings.TrimSpace(raw)))
-		if clean == "" || clean == "." {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
 			blankCount++
 			continue
 		}
+		clean := filepath.ToSlash(filepath.Clean(trimmed))
 		dir := filepath.ToSlash(filepath.Dir(clean))
 		chartDirs[strings.ToLower(dir)] = struct{}{}
 	}
@@ -392,16 +393,10 @@ func countTopLevelHelmCharts(paths map[string]struct{}) int {
 }
 
 func isVendoredSubchartDir(dir string, chartDirs map[string]struct{}) bool {
-	if dir == "." {
-		return false
-	}
 	if _, hasRoot := chartDirs["."]; hasRoot && strings.HasPrefix(dir, "charts/") {
 		return true
 	}
 	for parent := range chartDirs {
-		if parent == "." || parent == dir {
-			continue
-		}
 		if strings.HasPrefix(dir, parent+"/charts/") {
 			return true
 		}
