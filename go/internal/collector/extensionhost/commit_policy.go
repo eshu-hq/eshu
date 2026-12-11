@@ -195,7 +195,7 @@ func (s *Source) applyCommitPolicy(
 			if errors.As(err, &refusal) {
 				return extensionFailure{class: refusal.Class, terminal: refusal.Terminal, cause: err}
 			}
-			return extensionFailure{class: FailureClassLaunchFailure, cause: err}
+			return extensionFailure{class: FailureClassLaunchFailure, reason: HostFailureReasonCommitPolicy, cause: fmt.Errorf("%w: %w", ErrCommitPolicy, err)}
 		}
 	}
 	if decision.Handled {
@@ -215,7 +215,7 @@ func (s *Source) applyCommitPolicy(
 	if vulnsource.IsNVDBaselineScope(item.ScopeID) {
 		builtin, err := NewNVDBaselineCommitPolicy(s.collectorInstanceID, nil, nil)
 		if err != nil {
-			return extensionFailure{class: FailureClassLaunchFailure, cause: err}
+			return extensionFailure{class: FailureClassLaunchFailure, reason: HostFailureReasonCommitPolicy, cause: fmt.Errorf("%w: %w", ErrCommitPolicy, err)}
 		}
 		builtinDecision, err := builtin.CommitPolicy(item, observedAt, envelopes)
 		if err != nil {
@@ -223,7 +223,7 @@ func (s *Source) applyCommitPolicy(
 			if errors.As(err, &refusal) {
 				return extensionFailure{class: refusal.Class, terminal: refusal.Terminal, cause: err}
 			}
-			return extensionFailure{class: FailureClassLaunchFailure, cause: err}
+			return extensionFailure{class: FailureClassLaunchFailure, reason: HostFailureReasonCommitPolicy, cause: fmt.Errorf("%w: %w", ErrCommitPolicy, err)}
 		}
 		if builtinDecision.Handled {
 			collected.StateWriter = builtinDecision.StateWriter

@@ -93,6 +93,13 @@ type failureOperation interface {
 	FailureOperation() string
 }
 
+// failureReason is implemented by errors that carry their own bounded host or
+// launch failure reason token. Matched structurally so collector never imports
+// extensionhost.
+type failureReason interface {
+	FailureReason() string
+}
+
 // failureStatusCode is implemented by errors that carry their own bounded
 // provider HTTP status code. It is matched structurally for the same reason.
 type failureStatusCode interface {
@@ -134,6 +141,16 @@ func failureOperationOf(err error, fallback string) string {
 		}
 	}
 	return sanitizeFailureOperation(fallback)
+}
+
+// failureReasonOf returns the error's bounded failure reason token when it
+// implements failureReason, or "" when unset.
+func failureReasonOf(err error) string {
+	var carried failureReason
+	if errors.As(err, &carried) {
+		return sanitizeFailureOperation(carried.FailureReason())
+	}
+	return ""
 }
 
 // failureStatusCodeOf returns the error's bounded HTTP status code when it

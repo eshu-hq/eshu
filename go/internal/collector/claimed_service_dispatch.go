@@ -30,5 +30,16 @@ func (s ClaimedService) grantDispatchLease(
 	if err := s.ControlStore.HeartbeatClaim(ctx, mutation); err != nil {
 		return mutation, time.Time{}, fmt.Errorf("dispatch heartbeat claimed %s work item: %w", s.claimedKindLabel(), err)
 	}
-	return mutation, mutation.ObservedAt.Add(mutation.LeaseDuration), nil
+	granted := mutation.ObservedAt.Add(mutation.LeaseDuration)
+	if !granted.After(s.now()) {
+		// If the dispatch heartbeat round-trip outlived its own lease TTL
+		// under burst load, refresh once before launching so a live claim does
+		// not fail closed inside the extension host with an expired deadline.
+		mutation = s.claimMutation(item, claim)
+		if err := s.ControlStore.HeartbeatClaim(ctx, mutation); err != nil {
+			return mutation, time.Time{}, fmt.Errorf("dispatch heartbeat claimed %s work item: %w", s.claimedKindLabel(), err)
+		}
+		granted = mutation.ObservedAt.Add(mutation.LeaseDuration)
+	}
+	return mutation, granted, nil
 }

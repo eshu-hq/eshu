@@ -246,10 +246,18 @@ evidence (No-Regression and No-Observability-Change) for this section lives in
   committed and is then only refused (#10084). A hook error adds a
   `claimed_generation_refusal_observer_failed` span event and counts on
   `eshu_dp_workflow_claim_commit_observer_failures_total`.
-- `ClaimRetryDelay` and `ClaimAttemptBudgetExhausted` — the retry delay and
-  attempt-budget rules `ClaimedService` applies, exported so a component that
-  reports retry state (the extension host's vulnerability source-state recorder,
-  #9420) cannot drift from the queue.
+- `ClaimRetryDelayForAttempt` and
+  `ClaimAttemptBudgetExhausted` — the per-attempt exponential
+  backoff (`pollInterval * 2^(attempt-1)`, saturating at 1h and yielding to a
+  larger provider `Retry-After` up to 1h), and attempt-budget rules
+  `ClaimedService` applies, exported so components that report retry state (the
+  extension host's vulnerability source-state recorder, #9420) cannot drift from
+  the queue. When `attempt_budget_exhausted` escalates a claim to terminal,
+  `ClaimedService` preserves the wrapped error's `FailureOperation()` token and
+  records bounded `underlying_failure_class` and `underlying_failure_reason`
+  diagnostics on the claim run span and structured WARN log. If a dispatch
+  heartbeat outlives its own lease TTL under burst load, `ClaimedService`
+  refreshes the dispatch lease once before invoking `Source.NextClaimed`.
 - `FairClaimDispatcher` — applies `workflow.FamilyFairnessScheduler` to a
   bounded candidate set and delegates each selected target to
   `ClaimControlStore.ClaimNextEligible`; empty target lanes are skipped during

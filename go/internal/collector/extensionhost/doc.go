@@ -41,7 +41,17 @@
 // optional ResultRecorder interface the Source reports one ResultRecord per
 // claim, for every SDK state and host verdict, and StatusTelemetry turns status
 // rows and results into the eshu_dp_component_extension_* instruments and one
-// bounded log line, never labeling a scope, instance, or URL. A retryable
+// bounded log line, never labeling a scope, instance, or URL. For host verdicts
+// (ResultOriginHost), ResultRecord also carries a closed bounded FailureReason
+// (HostFailureReason*) plus numeric process exit metadata (LaunchExitCode,
+// LaunchStderrBytes) logged as extension_status.failure_reason,
+// extension_status.exit_code, and extension_status.stderr_bytes without leaking
+// raw stderr or claim identity. Host launch_failure errors wrap typed sentinel
+// causes (ErrDispatchLeaseExpired, ErrProcessLaunch, ErrOCILaunch,
+// ErrDerivedTargetResolve, ErrScopeQueryResolve, ErrDecodeResult, etc.) and
+// expose a bounded FailureOperation token (launch_<reason>) so ClaimedService
+// and collector readiness preserve the launch cause even when
+// attempt_budget_exhausted escalates the claim to terminal. A retryable
 // result's classified failure carries the largest status retry_after_seconds,
 // clamped to MaxRetryAfterDelay, as RetryAfterDelay for ClaimedService pacing.
 //

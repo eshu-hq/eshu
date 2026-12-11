@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -45,11 +44,11 @@ type ProcessRunner struct {
 // here, and paged satellites run through RunPagedCollector instead.
 func (r ProcessRunner) RunCollector(ctx context.Context, request Request) (sdkcollector.Result, error) {
 	if r.Command == "" {
-		return sdkcollector.Result{}, errors.New("extension command is required")
+		return sdkcollector.Result{}, fmt.Errorf("%w: extension command is required", ErrRunnerConfig)
 	}
 	payload, err := json.Marshal(request)
 	if err != nil {
-		return sdkcollector.Result{}, fmt.Errorf("encode extension request: %w", err)
+		return sdkcollector.Result{}, fmt.Errorf("%w: %w", ErrEncodeRequest, err)
 	}
 
 	cmd := exec.CommandContext(ctx, r.Command, r.Args...) // #nosec G204 -- runs operator-configured extension command with operator-supplied args from ProcessRunner config
@@ -66,12 +65,7 @@ func (r ProcessRunner) RunCollector(ctx context.Context, request Request) (sdkco
 		if ctx.Err() != nil {
 			return sdkcollector.Result{}, ctx.Err()
 		}
-		return sdkcollector.Result{}, fmt.Errorf(
-			"extension process failed: %w (stderr_bytes=%d stderr_truncated=%t)",
-			err,
-			stderr.Len(),
-			stderr.Truncated(),
-		)
+		return sdkcollector.Result{}, newProcessLaunchError("process", err, stderr.Len(), stderr.Truncated())
 	}
 	if stdout.Truncated() {
 		return sdkcollector.Result{}, stdoutLimitExceededFailure(stdout.Limit(), stdout.Total())
@@ -86,11 +80,11 @@ func (r ProcessRunner) RunCollector(ctx context.Context, request Request) (sdkco
 // a nil page.
 func (r ProcessRunner) RunPagedCollector(ctx context.Context, request Request) (CallResult, error) {
 	if r.Command == "" {
-		return CallResult{}, errors.New("extension command is required")
+		return CallResult{}, fmt.Errorf("%w: extension command is required", ErrRunnerConfig)
 	}
 	payload, err := json.Marshal(request)
 	if err != nil {
-		return CallResult{}, fmt.Errorf("encode extension request: %w", err)
+		return CallResult{}, fmt.Errorf("%w: %w", ErrEncodeRequest, err)
 	}
 
 	cmd := exec.CommandContext(ctx, r.Command, r.Args...) // #nosec G204 -- runs operator-configured extension command with operator-supplied args from ProcessRunner config
@@ -107,12 +101,7 @@ func (r ProcessRunner) RunPagedCollector(ctx context.Context, request Request) (
 		if ctx.Err() != nil {
 			return CallResult{}, ctx.Err()
 		}
-		return CallResult{}, fmt.Errorf(
-			"extension process failed: %w (stderr_bytes=%d stderr_truncated=%t)",
-			err,
-			stderr.Len(),
-			stderr.Truncated(),
-		)
+		return CallResult{}, newProcessLaunchError("process", err, stderr.Len(), stderr.Truncated())
 	}
 	if stdout.Truncated() {
 		return CallResult{}, stdoutLimitExceededFailure(stdout.Limit(), stdout.Total())

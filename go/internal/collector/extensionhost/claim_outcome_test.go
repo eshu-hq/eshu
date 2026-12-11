@@ -317,7 +317,10 @@ func TestAttemptRowWriteFailureFailsTheClaimRetryable(t *testing.T) {
 	if source.pendingOutcomes.len() != 0 {
 		t.Fatalf("pending committed outcomes = %d, want 0", source.pendingOutcomes.len())
 	}
-	want := ResultRecord{CollectorKind: "repo", Origin: ResultOriginHost, State: sdkcollector.ResultRetryable, FailureClass: FailureClassSourceStateRecord}
+	want := ResultRecord{
+		CollectorKind: "repo", Origin: ResultOriginHost, State: sdkcollector.ResultRetryable,
+		FailureClass: FailureClassSourceStateRecord, FailureReason: HostFailureReasonSourceStateRecord,
+	}
 	if len(results.results) != 1 || results.results[0] != want {
 		t.Fatalf("result records = %+v, want exactly %+v", results.results, want)
 	}
