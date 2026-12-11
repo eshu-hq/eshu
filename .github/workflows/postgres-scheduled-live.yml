@@ -5,12 +5,15 @@ name: Scheduled PostgreSQL Live Proofs
 # #8617 step 7: the suite runs sharded across parallel jobs sharing one
 # digest-pinned PostgreSQL 18.7 image. The setup job checks enrollment and
 # records the manifest from its own same-image service (SELECT version() is
-# identical across instances of one digest). Six proof legs each create fresh
+# identical across instances of one digest). Seven proof legs each create fresh
 # databases exactly as the serial suite did: the freshness scale leg keeps the
 # scale fixture and the 30m-deadline scale proofs, freshness chunks A/B split
 # the remaining files 9/9, ACK stays whole, and the bulk leg runs every other
-# family serially sharing one warm build cache; #9488 moved the six root
-# storage package families to their own storage leg. The aggregate job downloads
+# family serially sharing one warm build cache; #9488 moved the root storage
+# package families to their own storage leg (five families now), and #12599
+# moved the readiness family out of it into the scheduled-readiness leg, which
+# runs the readiness tests as two halves (readiness_a, readiness_b), each
+# under its own 12m go test timeout. The aggregate job downloads
 # every leg stream, verifies the bundle, and retains it. Measured walls from
 # run 39339606297 (success): ACK 22.4m, freshness_links 45.7m, bulk families
 # ~16m of tests; per-test artifact timings put the scale chunk at ~16.6m, chunk

@@ -144,9 +144,18 @@ class ScheduledMatrixTest(unittest.TestCase):
         ]
         self.assertEqual(selected[0] & selected[1], set())
         self.assertEqual([len(s) for s in selected], list(counts.values()))
-        self.assertEqual(sum(counts.values()), 98)
-        # A split that lets one half grow past twice the other has stopped
-        # balancing the two timeouts; move files or add a third group.
+        # Growth-tolerant loss check: enrolling a readiness test must not need
+        # a count edit here, but dropping one must fail. 99 is the enrolled
+        # total when #12599 landed (98 before #12596 added the SSM host test).
+        # Raise the floor with each enrollment; lower it only when a live test
+        # is deliberately deleted.
+        self.assertGreaterEqual(sum(counts.values()), 99, counts)
+        for group, count in counts.items():
+            self.assertGreater(count, 0, f"{group} selects no tests")
+        # The 2:1 bound is on test counts, not seconds: tests are uneven (one
+        # takes 81s), so counts only approximate the two halves' wall times.
+        # A split past 2:1 has stopped spreading the 12m budget; move files or
+        # add a third group.
         self.assertLessEqual(max(counts.values()), 2 * min(counts.values()), counts)
         workflow = (ROOT / MODULE.WORKFLOW).read_text()
         blocks = MODULE.job_blocks(MODULE.expand_actions(workflow, ROOT))

@@ -50,8 +50,8 @@ STORAGE_GROUPS = (
 # 720s go test timeout, inside the 40-minute storage leg (39m23s on the slowest
 # hosted run). It now runs as two halves of ~340s each in the scheduled-readiness
 # leg, which pays its own root storage -race build. Both halves keep the 12m
-# timeout. The rows for both live in inventory fragment readiness.json, split by
-# file so every test stays selected exactly once.
+# timeout. The rows live in inventory fragments readiness_a.json and
+# readiness_b.json, split by file so every test stays selected exactly once.
 READINESS_GROUPS = ("readiness_a", "readiness_b")
 
 

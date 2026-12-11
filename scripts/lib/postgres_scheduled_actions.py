@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Expand the reviewed scheduled PostgreSQL composite actions into the workflow.
 
-#9488 split the bulk leg: the six root storage package families run from their
+#9488 split the bulk leg: the five root storage package families run from their
 own composite in the scheduled-storage job. #12599 moved the two readiness
 halves into a third composite in the scheduled-readiness job. Each composite
 must keep its canonical header and step controls and be called exactly once.

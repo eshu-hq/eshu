@@ -66,6 +66,7 @@ workflows:
   - scripts/lib/prepush_proof_gate_js.py
   - scripts/lib/prepush_proof_gate_ts.mjs
   - scripts/lib/test-prepush-proof-gate-equiv.sh
+  - scripts/lib/test-prepush-proof-gate-readiness.sh
   - scripts/test-prepush-proof-gate.sh
   - .pre-commit-config.yaml
   - .github/workflows/frontend.yml
