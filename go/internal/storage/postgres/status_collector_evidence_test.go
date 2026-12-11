@@ -296,6 +296,10 @@ func TestReadCollectorFactEvidencePreservesValidCleanScansAndRejectsInvalidZeroR
 				{"git", "collector-git", "source_facts", []string{"git"}, int64(0), now.Add(-2 * time.Minute), now.Add(-1 * time.Minute)},
 				// Invalid: zero-timestamp clean_scan must be dropped.
 				{"vault_live", "ext-vault-live", "clean_scan", []string{"vault"}, int64(0), time.Time{}, time.Time{}},
+				// Invalid: blank collector_kind must be dropped even with valid source and positive count.
+				{"", "ext-blank-kind", "source_facts", []string{"git"}, int64(5), now.Add(-2 * time.Minute), now.Add(-1 * time.Minute)},
+				// Invalid: blank evidence_source must be dropped even with valid kind and positive count.
+				{"git", "ext-blank-source", "", []string{"git"}, int64(5), now.Add(-2 * time.Minute), now.Add(-1 * time.Minute)},
 				// Invalid: negative count must be dropped even for clean_scan.
 				{"cloudflare", "ext-cloudflare", "clean_scan", []string{"cloudflare"}, int64(-1), now.Add(-2 * time.Minute), now.Add(-1 * time.Minute)},
 				// Valid positive-count fact row alongside clean scans.
