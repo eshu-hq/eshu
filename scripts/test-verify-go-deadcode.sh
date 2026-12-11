@@ -110,7 +110,7 @@ if ! rg -q -e "FIX: restore" "${out}"; then
 fi
 
 # --- Memory budget and peak-memory report (#12594) ---------------------------
-# The whole-tree analysis peaked at 15.6 to 15.8 GiB resident (measured on a
+# The whole-tree analysis peaked at 15.6 to 15.9 GiB resident (measured on a
 # dev host) against a 16 GB hosted runner, and hosted runs of this step were
 # ended by a runner shutdown signal with no deadcode finding. Memory
 # exhaustion is the likely cause, not proven. The verifier now caps the Go
@@ -122,6 +122,7 @@ env_out="${tmp_root}/fake-env.txt"
 cat >"${fake_bin}" <<'FAKE'
 #!/usr/bin/env bash
 printf '%s' "${GOMEMLIMIT:-unset}" >"${FAKE_ENV_OUT}"
+[ -z "${FAKE_PID_OUT:-}" ] || printf '%s' "$$" >"${FAKE_PID_OUT}"
 [ -z "${FAKE_SLEEP:-}" ] || sleep "${FAKE_SLEEP}"
 [ -z "${FAKE_FINDING:-}" ] || printf '%s\n' "${FAKE_FINDING}"
 exit "${FAKE_EXIT:-0}"
@@ -172,6 +173,27 @@ run_fake "start line logs host memory, swap, cpus, and the heap cap" 0 \
 run_fake "start line shows the overridden heap cap" 0 "deadcode memory: start .*gomemlimit=3GiB" ESHU_DEADCODE_GOMEMLIMIT=3GiB
 run_fake "a non-integer RSS warning threshold fails closed" 2 "ESHU_DEADCODE_RSS_WARN_KIB must be an integer" \
   ESHU_DEADCODE_RSS_WARN_KIB=13GiB
+run_fake "a non-integer memory interval fails closed" 2 "ESHU_DEADCODE_MEMORY_INTERVAL must be a positive integer" \
+  ESHU_DEADCODE_MEMORY_INTERVAL=abc
+run_fake "a zero memory interval fails closed" 2 "ESHU_DEADCODE_MEMORY_INTERVAL must be a positive integer" \
+  ESHU_DEADCODE_MEMORY_INTERVAL=0
+
+# A finished run reports once: the EXIT trap must not add a second,
+# status=interrupted peak line (or a second warning) after deadcode returned.
+run_fake "a finished run logs exactly one peak report" 0 "status=finished" ESHU_DEADCODE_RSS_WARN_KIB=1
+peak_lines="$(rg -c -e 'deadcode memory: peak' "${out}" || true)"
+warn_lines="$(rg -c -e '::warning' "${out}" || true)"
+want_warn=0
+if [ -x /usr/bin/time ] && /usr/bin/time -f '%M' -o /dev/null true 2>/dev/null; then want_warn=1; fi
+if [ "${peak_lines:-0}" -eq 1 ] && [ "${warn_lines:-0}" -eq "${want_warn}" ] && ! rg -q -e 'status=interrupted' "${out}"; then
+  printf 'ok - a finished run logs one peak line and %s warning(s), none interrupted\n' "${want_warn}"
+  pass=$((pass + 1))
+else
+  printf 'not ok - finished run logged %s peak line(s) and %s warning(s), want 1 and %s\n' \
+    "${peak_lines:-0}" "${warn_lines:-0}" "${want_warn}" >&2
+  sed 's/^/    | /' "${out}" >&2
+  fail=$((fail + 1))
+fi
 
 if [ -r /proc/meminfo ]; then
   run_fake "heartbeat logs MemAvailable and SwapFree while deadcode runs" 0 \
@@ -240,10 +262,18 @@ start_background() {
   return 1
 }
 
-# A runner shutdown sends SIGTERM mid-run: the peak report must still appear.
+# A runner shutdown sends SIGTERM mid-run: the peak report must still appear,
+# and the deadcode process must not outlive the verifier (a local kill would
+# otherwise leave a ~12 GiB analysis running after "interrupted").
 term_log="${tmp_root}/term.log"
+fake_pid_file="${tmp_root}/fake-pid.txt"
+rm -f "${fake_pid_file}"
 term_rc=0
-if start_background "${term_log}"; then
+if start_background "${term_log}" FAKE_PID_OUT="${fake_pid_file}"; then
+  for _ in $(seq 1 50); do
+    [ -s "${fake_pid_file}" ] && break
+    sleep 0.1
+  done
   kill -TERM "${vpid}"
   wait "${vpid}" || term_rc=$?
   if [ "${term_rc}" -eq 143 ] && rg -q -e 'deadcode memory: peak max_rss=.*status=interrupted' "${term_log}"; then
@@ -252,6 +282,23 @@ if start_background "${term_log}"; then
   else
     printf 'not ok - SIGTERM report missing (exit %s)\n' "${term_rc}" >&2
     sed 's/^/    | /' "${term_log}" >&2
+    fail=$((fail + 1))
+  fi
+  fake_pid="$(cat "${fake_pid_file}" 2>/dev/null || true)"
+  fake_alive=1
+  for _ in $(seq 1 20); do
+    if [ -n "${fake_pid}" ] && ! kill -0 "${fake_pid}" 2>/dev/null; then
+      fake_alive=0
+      break
+    fi
+    sleep 0.1
+  done
+  if [ -n "${fake_pid}" ] && [ "${fake_alive}" -eq 0 ]; then
+    printf 'ok - SIGTERM to the verifier also stops the deadcode process\n'
+    pass=$((pass + 1))
+  else
+    printf 'not ok - deadcode process %s outlived the SIGTERMed verifier\n' "${fake_pid:-unknown}" >&2
+    [ -z "${fake_pid}" ] || kill -KILL "${fake_pid}" 2>/dev/null || true
     fail=$((fail + 1))
   fi
 else

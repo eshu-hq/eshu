@@ -30,7 +30,7 @@
 # Memory (#12594): the whole-tree analysis loads every dependency of every
 # command with syntax, and cmd/webhook-intake and cmd/workflow-coordinator
 # each pull in the full AWS SDK v2 service tree. Measured on a dev host, the
-# default Go GC let peak resident memory (max RSS) reach 15.6 to 15.8 GiB, as
+# default Go GC let peak resident memory (max RSS) reach 15.6 to 15.9 GiB, as
 # much as a 16 GB hosted runner has, and hosted runs of this step were ended
 # by a runner shutdown signal. Memory exhaustion is the likely cause but is
 # not proven; the log lines below exist to settle it. The deadcode process
@@ -46,7 +46,8 @@
 # lowest MemAvailable; it survives a kill and stops when the verifier dies),
 # and a peak report (GNU time max RSS when present, lowest MemAvailable,
 # wall seconds) that also runs when SIGTERM, SIGINT, or SIGHUP ends the
-# verifier before deadcode returns (status=interrupted). A GitHub ::warning::
+# verifier before deadcode returns (status=interrupted); the EXIT trap then
+# also stops the deadcode pipeline. A GitHub ::warning::
 # goes to stderr, as in other repo scripts, when max RSS passes
 # ESHU_DEADCODE_RSS_WARN_KIB (KiB, default 13631488 = 13 GiB).
 #
@@ -70,6 +71,7 @@ version="${ESHU_DEADCODE_VERSION:-v0.52.0}"
 
 tmp_root="$(mktemp -d)"
 watch_pid=""
+dc_pid=""
 dc_started=0
 dc_done=0
 dc_start=0
@@ -80,12 +82,24 @@ stop_memory_watch() {
     watch_pid=""
   fi
 }
+# kill_tree <pid> sends SIGTERM to a process and all of its descendants,
+# children first. pgrep is absent on some minimal images; the pid itself
+# is still signalled then.
+kill_tree() {
+  local child
+  for child in $(pgrep -P "$1" 2>/dev/null || true); do
+    kill_tree "${child}"
+  done
+  kill -TERM "$1" 2>/dev/null || true
+}
 # on_exit stops the watcher, and when the run ends before deadcode returned
-# (bash runs the EXIT trap when SIGTERM, SIGINT, or SIGHUP kills it) still
-# logs the peak report. SIGKILL skips it.
+# (bash runs the EXIT trap when SIGTERM, SIGINT, or SIGHUP kills it) stops
+# the deadcode pipeline, so it does not outlive the verifier, and still logs
+# the peak report. SIGKILL skips it.
 on_exit() {
   stop_memory_watch
   if [ "${dc_started}" -eq 1 ] && [ "${dc_done}" -eq 0 ]; then
+    [ -z "${dc_pid}" ] || kill_tree "${dc_pid}"
     report_memory interrupted
   fi
   rm -rf "${tmp_root}" 2>/dev/null || true
@@ -124,6 +138,12 @@ rss_warn_kib="${ESHU_DEADCODE_RSS_WARN_KIB:-13631488}"
 case "${rss_warn_kib}" in
   '' | *[!0-9]*)
     printf 'verify-go-deadcode: ESHU_DEADCODE_RSS_WARN_KIB must be an integer (KiB): %s\n' "${rss_warn_kib}" >&2
+    exit 2
+    ;;
+esac
+case "${mem_interval}" in
+  '' | *[!0-9]* | 0 | 0*)
+    printf 'verify-go-deadcode: ESHU_DEADCODE_MEMORY_INTERVAL must be a positive integer (seconds): %s\n' "${mem_interval}" >&2
     exit 2
     ;;
 esac
@@ -225,12 +245,16 @@ watch_pid=$!
 
 # The module directory is the deadcode working directory, so findings
 # print module-relative (apilib/readyz.go:...), the same spelling the
-# committed baseline stores. pkgs is an intentional word-split list.
+# committed baseline stores. pkgs is an intentional word-split list. The
+# pipeline runs in the background so on_exit knows its pid and can stop it
+# when a signal ends the verifier first.
 dc_rc=0
 dc_start="${SECONDS}"
 dc_started=1
 # shellcheck disable=SC2086
-(cd "${module_dir}" && GOMEMLIMIT="${gomemlimit}" ${time_cmd[@]+"${time_cmd[@]}"} "${bin}" -test ${pkgs} 2>"${tmp_root}/stderr.txt" | LC_ALL=C sort -u >"${current}") || dc_rc=$?
+(cd "${module_dir}" && GOMEMLIMIT="${gomemlimit}" ${time_cmd[@]+"${time_cmd[@]}"} "${bin}" -test ${pkgs} 2>"${tmp_root}/stderr.txt" | LC_ALL=C sort -u >"${current}") &
+dc_pid=$!
+wait "${dc_pid}" || dc_rc=$?
 dc_done=1
 stop_memory_watch
 report_memory finished
