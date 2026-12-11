@@ -86,8 +86,8 @@ func securityMount(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
 	return wiredSecurityHandler(sql, graph, querycontract.ProfileLocalAuthoritative)
 }
 
-func computePostureMount(sql *audit.Recorder, _ *audit.GraphRecorder) mounter {
-	return wiredComputePostureHandler(sql, querycontract.ProfileLocalAuthoritative)
+func computePostureMount(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+	return wiredComputePostureHandler(sql, graph, querycontract.ProfileLocalAuthoritative)
 }
 
 func remediationProgressMount(sql *audit.Recorder, _ *audit.GraphRecorder) mounter {
