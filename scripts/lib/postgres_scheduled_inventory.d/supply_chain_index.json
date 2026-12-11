@@ -17,7 +17,7 @@
     "group": "supply_chain_index",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index",
     "tests": [
-      "TestStage2B1CutoverThroughputAndExplainLive"
+      "TestStage2B1CutoverWorkAndExplainLive"
     ]
   },
   "go/internal/storage/postgres/supply/chain/index/parity_live_test.go": {

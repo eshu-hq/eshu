@@ -124,7 +124,7 @@ ON CONFLICT (work_item_id) DO NOTHING`, fmt.Sprintf("wi-br-%03d", i), sc, gen); 
 	}
 }
 
-// TestStage2B1CutoverThroughputAndExplainLive proves on live PG18:
+// TestStage2B1CutoverWorkAndExplainLive proves on live PG18:
 //  1. every cutover pass takes the cutover path: no fan-out holder read or
 //     reopen, no cross-scope authorized evidence load, no finding write;
 //  2. every legacy vuln-intel:// pass does all three, so (1) is not vacuous;
@@ -135,7 +135,7 @@ ON CONFLICT (work_item_id) DO NOTHING`, fmt.Sprintf("wi-br-%03d", i), sc, gen); 
 //
 // Wall time and the legacy/cutover ratio are logged, not gated: on a shared
 // runner the ratio moves with host load while the work does not (#12562).
-func TestStage2B1CutoverThroughputAndExplainLive(t *testing.T) {
+func TestStage2B1CutoverWorkAndExplainLive(t *testing.T) {
 	ctx, database := openStage2B1LiveDB(t, "s2b1_bench")
 	seedCutoverBenchmarkWorkload(t, ctx, database, 60, 15, 15, 25)
 

@@ -14,8 +14,10 @@ import (
 )
 
 // countingFanOutStore counts every holder read and holder reopen the handler
-// issues. It embeds the concrete store so the handler still discovers the
-// optional reader ports by type assertion.
+// can issue. It embeds the concrete store so the handler still discovers the
+// optional reader ports by type assertion, and it wraps every one of those
+// ports: a port left unwrapped would let a cutover pass do holder work the
+// counter never sees.
 type countingFanOutStore struct {
 	postgres.SupplyChainImpactFanOutStore
 	calls atomic.Int64
@@ -49,6 +51,41 @@ func (s *countingFanOutStore) FindRepositoryFindingHolders(ctx context.Context, 
 func (s *countingFanOutStore) ReopenHolderDetailed(ctx context.Context, holderScopeID string, origin supplychaincore.FanOutOrigin) (supplychaincore.FanOutReopen, error) {
 	s.calls.Add(1)
 	return s.SupplyChainImpactFanOutStore.ReopenHolderDetailed(ctx, holderScopeID, origin)
+}
+
+func (s *countingFanOutStore) FindHolderScopesByKeyRange(ctx context.Context, ownScopeID string, lookupIDs []string, ranges []supplychaincore.HolderKeyRange) (supplychaincore.HolderKeyRangeRead, error) {
+	s.calls.Add(1)
+	return s.SupplyChainImpactFanOutStore.FindHolderScopesByKeyRange(ctx, ownScopeID, lookupIDs, ranges)
+}
+
+func (s *countingFanOutStore) EstimateHolderRoutingMasses(ctx context.Context, lookupIDs []string) (map[string]int64, error) {
+	s.calls.Add(1)
+	return s.SupplyChainImpactFanOutStore.EstimateHolderRoutingMasses(ctx, lookupIDs)
+}
+
+func (s *countingFanOutStore) FindQueuedHolderScopes(ctx context.Context, holders, stampOut []string) ([]string, error) {
+	s.calls.Add(1)
+	return s.SupplyChainImpactFanOutStore.FindQueuedHolderScopes(ctx, holders, stampOut)
+}
+
+func (s *countingFanOutStore) FindInFlightNonMarkerClaims(ctx context.Context, ownScopeID string) ([]supplychaincore.InFlightClaim, error) {
+	s.calls.Add(1)
+	return s.SupplyChainImpactFanOutStore.FindInFlightNonMarkerClaims(ctx, ownScopeID)
+}
+
+func (s *countingFanOutStore) SnapshotInFlightNonMarkerClaims(ctx context.Context, ownScopeID string) ([]supplychaincore.InFlightClaim, error) {
+	s.calls.Add(1)
+	return s.SupplyChainImpactFanOutStore.SnapshotInFlightNonMarkerClaims(ctx, ownScopeID)
+}
+
+func (s *countingFanOutStore) FindInFlightNonMarkerScopes(ctx context.Context, ownScopeID string) ([]string, error) {
+	s.calls.Add(1)
+	return s.SupplyChainImpactFanOutStore.FindInFlightNonMarkerScopes(ctx, ownScopeID)
+}
+
+func (s *countingFanOutStore) ReopenHolder(ctx context.Context, holderScopeID string, origin supplychaincore.FanOutOrigin) (supplychaincore.FanOutOutcome, error) {
+	s.calls.Add(1)
+	return s.SupplyChainImpactFanOutStore.ReopenHolder(ctx, holderScopeID, origin)
 }
 
 // countingEvidenceLoader counts the cross-scope authorized evidence loads, the
