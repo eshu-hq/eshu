@@ -18,9 +18,9 @@
 // kind or error class, because the collector attempted the service in this
 // generation, so the service's records in the generation are its whole answer:
 // whatever it did commit, including rows carried forward after a transient
-// failure, stays active, and the rest retracts. An inspector2 warning also covers vulnerability
-// postures. A generation with a covering warning is not empty. On a
-// service-sliced scope only the slice's own warning counts. A finding-service
-// warning whose account_id is not the scope's account is quarantined as
-// input_invalid and covers nothing.
+// failure, stays active, and the rest retracts. An inspector2 warning also
+// covers vulnerability postures. A generation with a covering warning is not
+// empty. On a service-sliced scope only the slice's own warning counts. A
+// finding-service warning whose account_id is not the scope's account is
+// quarantined as input_invalid and covers nothing.
 package finding
