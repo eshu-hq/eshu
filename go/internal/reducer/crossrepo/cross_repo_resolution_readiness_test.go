@@ -4,9 +4,9 @@
 package crossrepo
 
 import (
-	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -15,6 +15,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
+	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func TestCrossRepoResolutionGatesUntilBackwardEvidenceCommitted(t *testing.T) {
@@ -261,10 +262,9 @@ func TestCrossRepoBackwardEvidenceReadinessBoundaries(t *testing.T) {
 	}
 
 	// Warning log fires only when hasReadinessKey && readinessLookup == nil (kills && -> ||).
-	var buf bytes.Buffer
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))
-	defer slog.SetDefault(prev)
+	buf := testlogging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelWarn})
+	})
 
 	hConfigured := CrossRepoRelationshipHandler{
 		EvidenceLoader: &fakeEvidenceFactLoader{},
