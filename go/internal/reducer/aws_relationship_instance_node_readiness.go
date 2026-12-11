@@ -69,19 +69,12 @@ func (awsRelationshipEC2InstanceNodesNotReadyError) FailureClass() string {
 }
 
 // batchNeedsEC2InstanceNodes reports whether this batch carries an edge whose
-// endpoint is an EC2 instance node.
+// endpoint is an EC2 instance node. Per-batch by design: SQL claim requirements
+// are keyed by domain, so enrolling DomainAWSRelationshipMaterialization on the
+// instance-node phase would stall non-EC2 scopes forever.
 //
-// The check is per-batch on purpose. The SQL claim requirements are keyed by
-// domain, and DomainAWSRelationshipMaterialization serves every AWS
-// relationship type, so enrolling the domain against the instance-node phase
-// would hold every AWS relationship forever in any scope that has no EC2
-// instances -- the readiness gate is
-// NOT EXISTS(requirement AND NOT EXISTS(phase)), and a phase that never
-// publishes never satisfies it. Only the handler can see which relationship
-// endpoints are actually present.
-//
-// Three shapes qualify: ec2_instance_uses_ami (SOURCE is always an instance),
-// ecs_task_runs_on_ec2_instance targeting aws_ec2_instance (TARGET is always an
+// Three shapes qualify: ec2_instance_uses_ami (SOURCE is an instance),
+// ecs_task_runs_on_ec2_instance targeting aws_ec2_instance (TARGET is an
 // instance), and any other verb referencing an EC2 instance when live EC2
 // inventory exists in the same scope generation (non-tombstoned
 // aws_ec2_instance aws_resource fact). Split-slice non-EC2 scopes without
@@ -211,29 +204,33 @@ func isSplitSliceNonEC2AWSScope(scopeID string) bool {
 	return isAWS && slice != "" && slice != "ec2"
 }
 
-func (h AWSRelationshipMaterializationHandler) checkEC2InstanceReadiness(
-	intent reducercontract.Intent,
-	resourceEnvelopes, relationshipEnvelopes []facts.Envelope,
-) (bool, error) {
-	needsEC2 := batchNeedsEC2InstanceNodes(resourceEnvelopes, relationshipEnvelopes)
-	splitCrossEC2 := needsEC2 && isSplitSliceNonEC2AWSScope(intent.ScopeID) &&
-		!scopeHasLiveEC2InstanceResource(resourceEnvelopes) && h.CrossScopeTargets != nil
-	if needsEC2 && !splitCrossEC2 && !h.ec2InstanceNodesReady(intent) {
+func isEC2CapableAWSSlice(slice string) bool {
+	switch slice {
+	case "", "ec2":
+		return true
+	}
+	return false
+}
+
+func (h AWSRelationshipMaterializationHandler) checkEC2InstanceReadiness(intent reducercontract.Intent, resourceEnvelopes, relationshipEnvelopes []facts.Envelope) (bool, error) {
+	if !batchNeedsEC2InstanceNodes(resourceEnvelopes, relationshipEnvelopes) {
+		return false, nil
+	}
+	if isSplitSliceNonEC2AWSScope(intent.ScopeID) && !scopeHasLiveEC2InstanceResource(resourceEnvelopes) && h.CrossScopeTargets != nil {
+		return true, nil
+	}
+	if !h.ec2InstanceNodesReady(intent) {
 		return false, awsRelationshipEC2InstanceNodesNotReadyError{scopeID: intent.ScopeID, generationID: intent.GenerationID}
 	}
-	return splitCrossEC2, nil
+	return false, nil
 }
 
 func (h AWSRelationshipMaterializationHandler) siblingEC2InstanceNodesReady(scope cloudjoin.SiblingTargetScope) bool {
 	if h.ReadinessLookup == nil {
 		return true
 	}
-	key, ok := gpphase.KeyFromScope(
-		scope.ScopeID,
-		scope.ActiveGenerationID,
-		[]string{fmt.Sprintf("%s%s", ec2InstanceNodeAcceptanceUnitPrefix, strings.TrimSpace(scope.ScopeID))},
-		gpphase.KeyspaceCloudResourceUID,
-	)
+	unit := fmt.Sprintf("%s%s", ec2InstanceNodeAcceptanceUnitPrefix, strings.TrimSpace(scope.ScopeID))
+	key, ok := gpphase.KeyFromScope(scope.ScopeID, scope.ActiveGenerationID, []string{unit}, gpphase.KeyspaceCloudResourceUID)
 	if !ok {
 		return false
 	}
@@ -297,7 +294,7 @@ func (h AWSRelationshipMaterializationHandler) loadSiblingTargetResources(
 		!scopeHasLiveEC2InstanceResource(localResources) &&
 		batchNeedsEC2InstanceNodes(localResources, relationshipEnvelopes)
 	resources, uncommittedEC2 := []facts.Envelope(nil), []string(nil)
-	ec2SiblingReady, sawEC2Sibling := false, false
+	ec2SiblingReady, hasActiveUnreadyEC2 := false, false
 	scopes := slices.Clone(snapshot.Scopes)
 	for i, scope := range scopes {
 		_, _, slice, _ := cloudjoin.ParseAWSScopeID(scope.ScopeID)
@@ -305,18 +302,17 @@ func (h AWSRelationshipMaterializationHandler) loadSiblingTargetResources(
 		isEC2 := slice == "ec2" || scopeHasLiveEC2InstanceResource(siblingRes)
 		if scope.GenerationActive && scope.NodesCommitted {
 			if isEC2 && !h.siblingEC2InstanceNodesReady(scope) {
-				sawEC2Sibling = true
+				hasActiveUnreadyEC2 = true
 				scopes[i].NodesCommitted = false
 				continue
 			}
 			if isEC2 {
-				sawEC2Sibling, ec2SiblingReady = true, true
+				ec2SiblingReady = true
 			}
 			resources = append(resources, siblingRes...)
 			continue
 		}
-		if needsSiblingEC2 && (slice == "ec2" || slice == "") {
-			sawEC2Sibling = true
+		if needsSiblingEC2 && isEC2CapableAWSSlice(slice) {
 			uncommittedEC2 = append(uncommittedEC2, scope.ScopeID)
 		}
 	}
@@ -324,7 +320,7 @@ func (h AWSRelationshipMaterializationHandler) loadSiblingTargetResources(
 	if needsSiblingEC2 && !ec2SiblingReady {
 		if len(uncommittedEC2) > 0 {
 			pending = mergePendingScopes(pending, uncommittedEC2)
-		} else if !sawEC2Sibling {
+		} else if !hasActiveUnreadyEC2 {
 			pending = mergePendingScopes(pending, []string{fmt.Sprintf("aws:%s:%s:ec2", accountID, region)})
 		}
 	}
@@ -341,18 +337,19 @@ func (h AWSRelationshipMaterializationHandler) pendingSiblingScopesForPoll(scope
 	adjusted := slices.Clone(scopes)
 	committed := make(map[string]bool, len(adjusted))
 	for i, scope := range adjusted {
-		_, _, slice, _ := cloudjoin.ParseAWSScopeID(scope.ScopeID)
-		if scope.GenerationActive && scope.NodesCommitted && slice == "ec2" && !h.siblingEC2InstanceNodesReady(scope) {
+		if !scope.GenerationActive || !scope.NodesCommitted {
+			continue
+		}
+		if _, _, slice, _ := cloudjoin.ParseAWSScopeID(scope.ScopeID); slice == "ec2" && !h.siblingEC2InstanceNodesReady(scope) {
 			adjusted[i].NodesCommitted = false
+			continue
 		}
-		if adjusted[i].GenerationActive && adjusted[i].NodesCommitted {
-			committed[adjusted[i].ScopeID] = true
-		}
+		committed[scope.ScopeID] = true
 	}
 	pending := pendingSiblingScopeIDs(adjusted)
 	for _, waitedID := range waited {
 		if !committed[waitedID] {
-			if _, _, slice, ok := cloudjoin.ParseAWSScopeID(waitedID); ok && (slice == "ec2" || slice == "") {
+			if _, _, slice, ok := cloudjoin.ParseAWSScopeID(waitedID); ok && isEC2CapableAWSSlice(slice) {
 				pending = append(pending, waitedID)
 			}
 		}
