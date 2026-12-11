@@ -61,7 +61,10 @@ run_mirror_mode_selftests() {
   # job's release mode to a mirror mode must fail naming that job, so
   # dropping any one job from the guard loop is detected. Successor
   # headers come from the workflow's own job order, not a copied list.
-  mapfile -t file_order < <(awk '/^jobs:$/{ in_jobs = 1 } in_jobs && /^  [A-Za-z][A-Za-z0-9_-]*:$/{ print substr($0, 3, length($0) - 3) }' "${workflow}")
+  file_order=()
+  while IFS= read -r line; do
+    file_order+=("${line}")
+  done < <(awk '/^jobs:$/{ in_jobs = 1 } in_jobs && /^  [A-Za-z][A-Za-z0-9_-]*:$/{ print substr($0, 3, length($0) - 3) }' "${workflow}")
   [[ "${#file_order[@]}" -gt 0 ]] || fail 'seeded flips found no job headers in the workflow'
   guarded_jobs=(changes verify-apk-floors build-and-push-image
     build-and-push-mock-images build-and-push-console-image promote-moving-tags
@@ -267,7 +270,8 @@ run_mirror_mode_selftests() {
 
   # Pinned top-level triggers (#12499): an added event, a widened push
   # filter, or a reshaped dispatch/call contract must fail naming the cause.
-  sed '/^on:$/a\  pull_request_target:' "${workflow}" > "${scratch}/on-prtarget.yml"
+  awk '{ print } /^on:$/ { print "  pull_request_target:" }' \
+    "${workflow}" > "${scratch}/on-prtarget.yml"
   expect_violation "${scratch}/on-prtarget.yml" 'pinned event set' 'added pull_request_target trigger'
   awk '{ print } /^on:$/ { print "  schedule:"; print "    - cron: '\''0 0 * * *'\''" }' \
     "${workflow}" > "${scratch}/on-schedule.yml"
@@ -275,7 +279,7 @@ run_mirror_mode_selftests() {
   awk '{ print } /^  push:$/{ print "    branches:"; print "      - '\''**'\''" }' \
     "${workflow}" > "${scratch}/push-branches.yml"
   expect_violation "${scratch}/push-branches.yml" 'tag-only filter' 'widened push filter'
-  sed 's/^name: Publish Image$/name: Publish Image\non:\n  pull_request_target:/' \
+  awk '{ print } /^name: Publish Image$/ { print "on:"; print "  pull_request_target:" }' \
     "${workflow}" > "${scratch}/dup-on.yml"
   expect_violation "${scratch}/dup-on.yml" 'top-level on: trigger block' 'duplicate top-level on block'
   awk '/^  workflow_dispatch:$/{ print "  workflow_dispatch:"; print "    inputs:"; print "      mode:"; print "        default: ci-mirrors-publish" } { print }' \
@@ -284,7 +288,7 @@ run_mirror_mode_selftests() {
   awk '/^      mode:$/{ print "      mode:"; print "        default: ci-mirrors-publish" } { print }' \
     "${workflow}" > "${scratch}/dup-mode-input.yml"
   expect_violation "${scratch}/dup-mode-input.yml" 'duplicate mode input' 'duplicate mode input'
-  sed 's/^        default: release$/        default: ci-mirrors-publish\n        default: release/' \
+  awk '/^        default: release$/ { print "        default: ci-mirrors-publish" } { print }' \
     "${workflow}" > "${scratch}/dup-default.yml"
   expect_violation "${scratch}/dup-default.yml" 'duplicate mode default' 'duplicate mode default'
   awk '/^        type: choice$/ && !done { print "        type: string"; skip = 4; done = 1; next } skip > 0 { skip--; next } { print }' \
@@ -368,4 +372,41 @@ run_mirror_mode_selftests() {
     in_publisher && /^      packages: write$/ { print "      id-token: write" }
   ' "${workflow}" > "${scratch}/publisher-added-permission.yml"
   expect_pin_violation "${scratch}/publisher-added-permission.yml" 'permission added to the publisher job'
+
+  # YAML treats CR, NEL, LS and PS as line breaks; awk and rg do not. A
+  # "comment" holding one would hide live keys from the verbatim mirror pin.
+  local br
+  for br in $'\r' $'\xc2\x85' $'\xe2\x80\xa8' $'\xe2\x80\xa9'; do
+    awk -v br="${br}" '
+      /^  verify-public-ci-service-mirrors:$/ { in_verifier = 1 }
+      { print }
+      in_verifier && /^      contents: read$/ {
+        print "      # note" br "      packages: write" br "      id-token: write"
+        in_verifier = 0
+      }
+    ' "${workflow}" > "${scratch}/hidden-break.yml"
+    expect_violation "${scratch}/hidden-break.yml" 'hidden line break' 'line break hiding verifier permissions'
+  done
+  awk -v br=$'\r' '
+    /^      - name: Copy exact upstream indexes$/ {
+      print "      # x" br "      - run: echo leak" br "        env:" br "          T: ${{ github.token }}"
+    }
+    { print }
+  ' "${workflow}" > "${scratch}/hidden-run.yml"
+  expect_violation "${scratch}/hidden-run.yml" 'hidden line break' 'CR-injected publisher step'
+
+  # Release-job permission values are pinned, not only their presence.
+  awk '/^  [A-Za-z][A-Za-z0-9_-]*:$/ { job = $0 } { print }
+    job == "  verify-apk-floors:" && /^      contents: read$/ {
+      print "      packages: write"; print "      id-token: write"
+    }' "${workflow}" > "${scratch}/release-perms.yml"
+  expect_violation "${scratch}/release-perms.yml" 'verify-apk-floors permissions' 'widened release-job permissions'
+  awk '{ print } /^  changes:$/ { print "    permissions:"; print "      packages: write" }' \
+    "${workflow}" > "${scratch}/changes-perms.yml"
+  expect_violation "${scratch}/changes-perms.yml" 'changes permissions' 'permissions added to the changes job'
+
+  # A missing safety step must print a reason, not exit silently under set -e.
+  sed 's/- name: Test publisher safety contract$/- name: Renamed safety test/' \
+    "${workflow}" > "${scratch}/renamed-safety.yml"
+  expect_violation "${scratch}/renamed-safety.yml" 'FAIL: ' 'renamed publisher safety test'
 }

@@ -13,6 +13,16 @@ for tool in yq jq; do
   command -v "${tool}" > /dev/null || fail "required tool not found: ${tool}"
 done
 
+# YAML treats CR, NEL, LS and PS as line breaks; awk and rg split on \n only.
+# Any of them lets a "comment" line carry live keys past the textual mirror
+# pin below, so the workflow may not contain one anywhere (#12499).
+[[ -r "${workflow}" ]] || fail "workflow is not readable: ${workflow}"
+break_rc=0
+rg -n '\r|\x{0085}|\x{2028}|\x{2029}' "${workflow}" >&2 || break_rc=$?
+[[ "${break_rc}" -ne 0 ]] ||
+  fail 'workflow holds a hidden line break (CR, U+0085, U+2028 or U+2029; lines above)'
+[[ "${break_rc}" -eq 1 ]] || fail "hidden line break scan failed (rg exit ${break_rc})"
+
 # Job names and `if:` values come from a YAML parse, not from indentation
 # (#12499): flow style, `key :`, anchors, tags, and `? key` are all job keys.
 #
@@ -275,12 +285,13 @@ for job in publish-ci-service-mirrors verify-public-ci-service-mirrors; do
   require_unconditional_step "${crane_step}" "${job} pinned crane install"
   rg -Fqx -- '        run: GOBIN="${RUNNER_TEMP}" scripts/ci/go-install-retry.sh github.com/google/go-containerregistry/cmd/crane@v0.20.6' \
     <<< "${crane_step}" || fail "${job} lacks the pinned crane install command"
-  crane_line="$(rg -n -m1 '^      - name: Install pinned crane$' <<< "${body}")"
+  crane_line="$(rg -n -m1 '^      - name: Install pinned crane$' <<< "${body}" || true)"
   rg -Uq '^      - name: Install ripgrep\n        run: scripts/ci/install-apt-packages.sh ripgrep$' \
     <<< "${body}" || fail "${job} lacks the pinned ripgrep installer"
-  installer_line="$(rg -n -m1 '^      - name: Install ripgrep$' <<< "${body}")"
-  test_line="$(rg -n -m1 '^      - name: Test publisher safety contract$' <<< "${body}")"
-  [[ -n "${test_line}" && "${crane_line%%:*}" -lt "${test_line%%:*}" &&
+  installer_line="$(rg -n -m1 '^      - name: Install ripgrep$' <<< "${body}" || true)"
+  test_line="$(rg -n -m1 '^      - name: Test publisher safety contract$' <<< "${body}" || true)"
+  [[ -n "${test_line}" && -n "${crane_line}" && -n "${installer_line}" &&
+    "${crane_line%%:*}" -lt "${test_line%%:*}" &&
     "${installer_line%%:*}" -lt "${test_line%%:*}" ]] ||
     fail "${job} installs a tool after its safety test"
   safety_step="$(step_body "${body}" 'Test publisher safety contract')"
@@ -299,16 +310,16 @@ rg -q '^          CRANE_BIN: \$\{\{ runner.temp \}\}/crane$' <<< "${copy_step}" 
   fail 'publisher copy step lacks the pinned crane binary binding'
 rg -q '^          CRANE_BIN: \$\{\{ runner.temp \}\}/crane$' <<< "${verify_step}" ||
   fail 'public verifier step lacks the pinned crane binary binding'
-copy_line="$(rg -n -m1 '^      - name: Copy exact upstream indexes$' <<< "${publisher_body}")"
-login_line="$(rg -n -m1 '^      - name: Log in to GHCR$' <<< "${publisher_body}")"
-verify_line="$(rg -n -m1 '^      - name: Verify anonymous digests$' <<< "${verifier_body}")"
-publish_test_line="$(rg -n -m1 '^      - name: Test publisher safety contract$' <<< "${publisher_body}")"
-verify_test_line="$(rg -n -m1 '^      - name: Test publisher safety contract$' <<< "${verifier_body}")"
-[[ -n "${copy_line}" && -n "${login_line}" &&
+copy_line="$(rg -n -m1 '^      - name: Copy exact upstream indexes$' <<< "${publisher_body}" || true)"
+login_line="$(rg -n -m1 '^      - name: Log in to GHCR$' <<< "${publisher_body}" || true)"
+verify_line="$(rg -n -m1 '^      - name: Verify anonymous digests$' <<< "${verifier_body}" || true)"
+publish_test_line="$(rg -n -m1 '^      - name: Test publisher safety contract$' <<< "${publisher_body}" || true)"
+verify_test_line="$(rg -n -m1 '^      - name: Test publisher safety contract$' <<< "${verifier_body}" || true)"
+[[ -n "${copy_line}" && -n "${login_line}" && -n "${publish_test_line}" &&
   "${publish_test_line%%:*}" -lt "${login_line%%:*}" &&
   "${login_line%%:*}" -lt "${copy_line%%:*}" ]] ||
   fail 'publisher safety test and login must precede the copy'
-[[ -n "${verify_line}" && "${verify_test_line%%:*}" -lt "${verify_line%%:*}" ]] ||
+[[ -n "${verify_line}" && -n "${verify_test_line}" && "${verify_test_line%%:*}" -lt "${verify_line%%:*}" ]] ||
   fail 'public safety test must precede verification'
 rg -q '^        run: bash scripts/dev/publish-ci-image-mirrors.sh publish$' <<< "${copy_step}" ||
   fail 'publisher job does not run the pinned publisher'
@@ -340,6 +351,34 @@ for spec in 'publish-ci-service-mirrors:ci-image-mirror-publish-job.txt' \
   actual="$(job_body "${job}" | awk '!/^[[:space:]]*(#|$)/')"
   [[ "${actual}" == "$(< "${fixture}")" ]] ||
     fail "${job} differs from its pinned step list in scripts/dev/fixtures/${spec#*:}; a changed or added step, env key, or permission needs a reviewed fixture update"
+done
+
+# Exact permissions per job, values included: a pull_request run of this
+# workflow must not gain a write scope on any job (#12499). `[]` means the job
+# declares none and inherits the pinned top-level contents-read grant.
+release_build_perms='[{"attestations":"write","contents":"read","id-token":"write","packages":"write"}]'
+read_only_perms='[{"contents":"read"}]'
+for job in "${expected_jobs[@]}"; do
+  case "${job}" in
+    changes) expected_perms='[]' ;;
+    build-and-push-image | build-and-push-mock-images | build-and-push-console-image)
+      expected_perms="${release_build_perms}"
+      ;;
+    verify-scanner-digest-pins) expected_perms='[{"attestations":"read","contents":"read"}]' ;;
+    promote-moving-tags | publish-ci-service-mirrors)
+      expected_perms='[{"contents":"read","packages":"write"}]'
+      ;;
+    attach-release-sbom) expected_perms='[{"actions":"read","contents":"write"}]' ;;
+    verify-apk-floors | verify-satellite-gates | verify-reproducibility | verify-public-ci-service-mirrors)
+      expected_perms="${read_only_perms}"
+      ;;
+    *) fail "no pinned permissions for job: ${job}" ;;
+  esac
+  actual_perms="$(yq ea -o=json -I=0 \
+    "[.jobs[\"${job}\"] | to_entries | .[] | select(.key == \"permissions\") | .value]" \
+    "${workflow}" | jq -c -S .)" || fail "${job} permissions cannot be read from the workflow"
+  [[ "${actual_perms}" == "${expected_perms}" ]] ||
+    fail "${job} permissions differ from the pinned grant: ${actual_perms}"
 done
 
 if [[ "$#" -eq 0 ]]; then

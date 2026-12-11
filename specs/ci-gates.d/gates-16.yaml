@@ -60,7 +60,7 @@ gates:
     # scanner-digest-pins in gates-14.yaml).
     category: exactness
     layer: contract
-    purpose: "Fails when a publish job leaves the guarded partition, a mirror job drifts, or the concurrency/shape guards drift; never pushes an image."
+    purpose: "Fails when a publish job leaves its guarded partition or pinned permissions, a mirror job drifts, or a pull_request run can push or sign; never pushes."
     tier: pre-pr
     blocking: true
     triggers:

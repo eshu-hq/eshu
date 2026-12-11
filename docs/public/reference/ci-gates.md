@@ -155,7 +155,7 @@ results are derived from the inputs rather than written by hand. See
 - `authz-scoped-route-tests` (blocking): Confirms scoped-token route authorization in code matches the declared authorization-catalog and replay-coverage specs.
 - `docker-image-reproducibility` (blocking): Builds the Docker image twice and checks the two outputs are identical, proving the build is reproducible.
 - `scanner-digest-pins` (blocking): Fails when a scanner image digest drifted from its pin, its satellite attestation fails, or the anchor names an unknown satellite publish.
-- `docker-publish-mirror-mode` (blocking): Fails when a publish job leaves the guarded partition, a mirror job drifts, or the concurrency/shape guards drift; never pushes an image.
+- `docker-publish-mirror-mode` (blocking): Fails when a publish job leaves its guarded partition or pinned permissions, a mirror job drifts, or a pull_request run can push or sign; never pushes.
 - `runtime-image-tools` (blocking): Fails when the built runtime image is missing any tool in the verifier's REQUIRED_TOOLS list.
 - `apk-floors` (blocking): Fails when an audited apk floor (root, named mock, satellite, or seed stage) is below the lowest served across built arches; splits print SPLIT but stay green.
 - `satellite-gates` (blocking): Fails when a satellite digest gate does not hold for any satellite x arch (binary, model, version, or library set drifted from its pin file).
