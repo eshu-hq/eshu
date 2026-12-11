@@ -21,6 +21,11 @@ import (
 const (
 	forShareWaitDeadline = 20 * time.Second
 	forShareProbeTag     = "/* carry-for-share-probe */"
+	// forShareLockTimeout is how long the competing UPDATE waits on the source
+	// row before SQLSTATE 55P03. The observer polls for the blocked statement
+	// inside this window, so a loaded runner that is slow to poll still sees it;
+	// it stays under forShareWaitDeadline so the result wait outlasts it.
+	forShareLockTimeout = "10s"
 )
 
 // carryRowCountExecutor runs statements on tx and keeps the last rows-affected
@@ -195,7 +200,7 @@ func TestAWSCarryForwardVerifyHoldsSourceRowAgainstUpdatesLive(t *testing.T) {
 		t.Fatalf("begin competing update: %v", err)
 	}
 	t.Cleanup(func() { _ = attempt.Rollback() })
-	if _, err := attempt.ExecContext(ctx, `SET LOCAL lock_timeout = '2s'`); err != nil {
+	if _, err := attempt.ExecContext(ctx, `SET LOCAL lock_timeout = '`+forShareLockTimeout+`'`); err != nil {
 		t.Fatalf("set lock_timeout: %v", err)
 	}
 	updated := make(chan error, 1)
