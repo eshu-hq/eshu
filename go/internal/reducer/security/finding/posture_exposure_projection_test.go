@@ -80,6 +80,28 @@ func TestPersistPostgresStoresProjectsExposureAfterPostureWrite(t *testing.T) {
 		t.Fatalf("Handle() err = %v, want wrapped %v", err, boom)
 	}
 
+	// A retry of the same intent after a failed projection must project again:
+	// a same-generation posture replay is not superseded, so the posture write
+	// committed by the failed attempt never suppresses the healing projection.
+	retryStore := newPostureOnlyFencedStore()
+	flaky := &orderedPostureExposureProjector{postures: retryStore, err: boom}
+	retry := h
+	retry.PostureStore = retryStore
+	retry.PostureExposureProjector = flaky
+	if _, err := retry.Handle(context.Background(), intent); !errors.Is(err, boom) {
+		t.Fatalf("Handle(first attempt) err = %v, want wrapped %v", err, boom)
+	}
+	flaky.err = nil
+	if _, err := retry.Handle(context.Background(), intent); err != nil {
+		t.Fatalf("Handle(retry) error = %v", err)
+	}
+	if !slices.Equal(flaky.calls, []string{"123456789012|us-east-1", "123456789012|us-east-1"}) {
+		t.Fatalf("projector calls = %v, want the retry to project again", flaky.calls)
+	}
+	if !slices.Equal(flaky.writesAt, []int{1, 2}) {
+		t.Fatalf("projection ran with %v committed posture writes, want one per attempt", flaky.writesAt)
+	}
+
 	// Without a posture store there is nothing to project into.
 	noStore := h
 	noStore.PostureStore = nil
