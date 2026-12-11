@@ -99,8 +99,11 @@ func TestPostureExposureReconcileLiveNoDeadlockAgainstPostureWrites(t *testing.T
 			region2 = "us-west-2"
 			region3 = "eu-west-1"
 		)
-		seedCloudPostureScope(ctx, t, database, scopeA, "gen-1", "gen-1", t0)
-		seedCloudPostureScope(ctx, t, database, scopeB, "gen-1", "gen-1", t0)
+		// ingestion_scopes.active_generation_id is unique across scopes, and the
+		// outer test's scope already holds gen-1, so each scope gets its own.
+		generationOf := map[string]string{scopeA: "gen-multi-a", scopeB: "gen-multi-b"}
+		seedCloudPostureScope(ctx, t, database, scopeA, generationOf[scopeA], generationOf[scopeA], t0)
+		seedCloudPostureScope(ctx, t, database, scopeB, generationOf[scopeB], generationOf[scopeB], t0)
 
 		writeMulti := func(scope, regA, regB string, iter int) error {
 			obs := t0.Add(time.Duration(iter+100) * time.Second)
@@ -116,7 +119,7 @@ func TestPostureExposureReconcileLiveNoDeadlockAgainstPostureWrites(t *testing.T
 				rows = append(rows, r1, r2)
 			}
 			_, err := store.ReplaceScopeGeneration(ctx, cloudposture.PostureGenerationWrite{
-				ScopeID: scope, GenerationID: "gen-1", Complete: true,
+				ScopeID: scope, GenerationID: generationOf[scope], Complete: true,
 				FencingToken: int64(iter + 1), HasFencingToken: true, PruneWatermark: obs, Rows: rows,
 			})
 			return err
