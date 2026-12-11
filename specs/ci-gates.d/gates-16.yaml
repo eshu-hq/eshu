@@ -73,18 +73,21 @@ gates:
       - "scripts/ci/resolve-image-scan-ref.sh"
       - "scripts/test-verify-docker-publish-moving-tags.sh"
       - "scripts/test-verify-docker-publish-pr-platforms.sh"
+      - "scripts/test-promote-moving-tags.sh"
+      - "scripts/fixtures/promote-moving-tags-stub-curl.sh"
       - "scripts/dev/test-docker-publish-ci-mirror-mode.sh"
       - "scripts/dev/test-docker-publish-ci-mirror-mode-cases.sh"
       - "scripts/dev/fixtures/ci-image-mirror-publish-job.txt"
       - "scripts/dev/fixtures/ci-image-mirror-verify-public-job.txt"
     local:
-      # One gate, three shape guards in the pre-collapse docker-publish-shape
-      # order: the per-sha concurrency/promotion pins, the PR
-      # platform/publication pins, then the release-plus-mirror partition.
+      # One gate, four checks in the pre-collapse docker-publish-shape order:
+      # the per-sha concurrency/promotion pins, the PR platform/publication
+      # pins, the hermetic promote-moving-tags decision cases, then the
+      # release-plus-mirror partition.
       # The partition script carries its own seeded RED self-checks (sourced
       # from the -cases.sh sibling when invoked with no argument), so there
       # is no separate test_command.
-      command: "bash scripts/test-verify-docker-publish-moving-tags.sh && bash scripts/test-verify-docker-publish-pr-platforms.sh && bash scripts/dev/test-docker-publish-ci-mirror-mode.sh"
+      command: "bash scripts/test-verify-docker-publish-moving-tags.sh && bash scripts/test-verify-docker-publish-pr-platforms.sh && bash scripts/test-promote-moving-tags.sh && bash scripts/dev/test-docker-publish-ci-mirror-mode.sh"
       pre_push: floor
     ci:
       workflow: static-contract-gates.yml
