@@ -369,16 +369,47 @@ printf 'package calm\n\nimport "testing"\n\nfunc TestCalmQuietSkipProof(t *testi
 # Stay out: a DSN named only in a comment, and a proof file with no Test func.
 printf 'package calm\n\nimport "testing"\n\n// No ESHU_CALM_PROOF_DSN is read here.\nfunc TestCalmCommentProof(t *testing.T) {\n\tt.Skip("short mode")\n}\n' >"${calm}/calm_comment_proof_test.go"
 printf 'package calm\n\nimport "testing"\n\nfunc calmProofSetup(t *testing.T) string { return calmOpenSchema(t) }\n' >"${calm}/calm_setup_proof_test.go"
+# Escape 3: the read and skip live in a repo-internal imported package's
+# non-test file, one call past the exported entry point.
+mkdir -p "${calm}/calmproof"
+printf 'package calmproof\n\nimport (\n\t"os"\n\t"testing"\n)\n\nconst EnvName = "ESHU_CALM_XCONST_PROOF_DSN"\n\nfunc Label() string { return "calm" }\n\nfunc Open(t testing.TB) string { return lookup(t) }\n\nfunc lookup(t testing.TB) string {\n\tv := os.Getenv("ESHU_CALM_XPKG_PROOF_DSN")\n\tif v == "" {\n\t\tt.Skip("no database configured")\n\t}\n\treturn v\n}\n' >"${calm}/calmproof/calmproof.go"
+calm_import="github.com/eshu-hq/eshu/${calm_rel}/calmproof"
+printf 'package calm\n\nimport (\n\t"testing"\n\n\t"%s"\n)\n\nfunc TestCalmXpkgProof(t *testing.T) {\n\t_ = calmproof.Open(t)\n}\n' "${calm_import}" >"${calm}/calm_xpkg_proof_test.go"
+printf 'package calm\n\nimport (\n\t"os"\n\t"testing"\n\n\t"%s"\n)\n\nfunc TestCalmXconstProof(t *testing.T) {\n\t_ = os.Getenv(calmproof.EnvName)\n}\n' "${calm_import}" >"${calm}/calm_xconst_proof_test.go"
+printf 'package calm\n\nimport (\n\t"testing"\n\n\t"%s"\n)\n\nfunc TestCalmXpkgLabelProof(t *testing.T) {\n\t_ = calmproof.Label()\n}\n' "${calm_import}" >"${calm}/calm_xpkg_label_proof_test.go"
+# Escape 4: a same-directory non-test helper, and a const whose value names DSN.
+printf 'package calm\n\nimport (\n\t"os"\n\t"testing"\n)\n\nconst calmValueEnv = "ESHU_CALM_VALUE_PROOF_DSN"\n\nfunc calmConnect(t *testing.T) string {\n\tv := os.Getenv("ESHU_CALM_NONTEST_PROOF_DSN")\n\tif v == "" {\n\t\tt.Skip("no database configured")\n\t}\n\treturn v\n}\n' >"${calm}/calm_db.go"
+printf 'package calm\n\nimport "testing"\n\nfunc TestCalmNontestProof(t *testing.T) {\n\t_ = calmConnect(t)\n}\n' >"${calm}/calm_nontest_proof_test.go"
+printf 'package calm\n\nimport (\n\t"os"\n\t"testing"\n)\n\nfunc TestCalmValueProof(t *testing.T) {\n\t_ = os.Getenv(calmValueEnv)\n}\n' >"${calm}/calm_value_proof_test.go"
+# Escape 5: a multi-line Test signature, and an env name built by a nested call.
+printf 'package calm\n\nimport (\n\t"os"\n\t"testing"\n)\n\nfunc TestCalmMultilineProof(\n\tt *testing.T,\n) {\n\tif os.Getenv("ESHU_CALM_MULTILINE_PROOF_DSN") == "" {\n\t\tt.Skip("no database configured")\n\t}\n}\n' >"${calm}/calm_multiline_proof_test.go"
+printf 'package calm\n\nimport (\n\t"os"\n\t"testing"\n)\n\nfunc calmEnvPrefix() string { return "ESHU_CALM_NESTED_PROOF" }\n\nfunc TestCalmNestedProof(t *testing.T) {\n\t_ = os.Getenv(calmEnvPrefix() + "_DSN")\n}\n' >"${calm}/calm_nested_proof_test.go"
+# Escape 6: a three-deep chain, declared caller-first so one fixpoint pass
+# cannot reach the proof.
+printf 'package calm\n\nimport "testing"\n\nfunc TestCalmChainProof(t *testing.T) {\n\tcalmChainA(t)\n}\n' >"${calm}/calm_chain_proof_test.go"
+printf 'package calm\n\nimport (\n\t"os"\n\t"testing"\n)\n\nfunc calmChainA(t *testing.T) { calmChainB(t) }\n\nfunc calmChainB(t *testing.T) { _ = calmChainC() }\n\nfunc calmChainC() string { return os.Getenv("ESHU_CALM_CHAIN_PROOF_DSN") }\n' >"${calm}/calm_chain_test.go"
+calm_gated="calm_chain_proof_test.go calm_const_proof_test.go calm_helper_proof_test.go calm_multiline_proof_test.go calm_nested_proof_test.go calm_nontest_proof_test.go calm_quiet_skip_proof_test.go calm_skip_proof_test.go calm_value_proof_test.go calm_xconst_proof_test.go calm_xpkg_proof_test.go"
+calm_found="$(python3 - "${repo_root}" "${calm_rel}" <<'EOF'
+import subprocess
+import sys
+
+root, rel = sys.argv[1:]
+sys.path.insert(0, f"{root}/scripts/lib")
+from live_tests_proof_dsn import dsn_gated_proofs
+
+tracked = subprocess.run(["git", "-C", root, "ls-files", "--others", "--exclude-standard", "--cached"],
+                         capture_output=True, text=True, check=True).stdout.split()
+print(" ".join(p.rsplit("/", 1)[1] for p in dsn_gated_proofs(root, tracked) if p.startswith(rel + "/")))
+EOF
+)"
+[[ "${calm_found}" == "${calm_gated}" ]] || fail "DSN-gated fixture set mismatch: got '${calm_found}' want '${calm_gated}'"
 cp "${calm}/promoted.yaml" "${calm}/proof-unclassified.yaml"
 proof_err="$(REPO_ROOT="${repo_root}" LEDGER_PATH="${calm}/proof-unclassified.yaml" "${script}" 2>&1)" &&
 	fail "validator passed with unclassified DSN-skipping proof files"
-[[ "${proof_err}" == *"4 unclassified DSN-gated proof test(s)"* && "${proof_err}" == *"calm_skip_proof_test.go"* &&
-	"${proof_err}" == *"calm_const_proof_test.go"* && "${proof_err}" == *"calm_helper_proof_test.go"* &&
-	"${proof_err}" == *"calm_quiet_skip_proof_test.go"* && "${proof_err}" != *"calm_hermetic_proof_test.go"* &&
-	"${proof_err}" != *"calm_comment_proof_test.go"* && "${proof_err}" != *"calm_setup_proof_test.go"* ]] ||
+[[ "${proof_err}" == *"11 unclassified DSN-gated proof test(s)"* ]] ||
 	fail "unexpected unclassified proof error: ${proof_err}"
 cp "${calm}/promoted.yaml" "${calm}/proof-classified.yaml"
-for proof in calm_skip_proof_test.go calm_const_proof_test.go calm_helper_proof_test.go calm_quiet_skip_proof_test.go; do
+for proof in ${calm_gated}; do
 	printf '  - file: %s/%s\n    tag: ~\n    class: scheduled\n    reason: fixture DSN-gated proof with no CI runner\n' "${calm_rel}" "${proof}" >>"${calm}/proof-classified.yaml"
 done
 pin_fixture_legacy "${calm}/proof-classified.yaml"

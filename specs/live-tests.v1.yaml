@@ -42,10 +42,12 @@ purpose: >
   pass as clean. A live test is any *_live_test.go file plus any
   *_test.go that carries a live_* build-tag atom and defines a Test func,
   plus any *_proof_test.go that defines a Test func and skips on an unset
-  DSN: it reads an env var whose name contains DSN through os.Getenv or
-  os.LookupEnv, or calls t.Skip and references an identifier or string
-  containing DSN, directly or through a same-directory *_test.go helper it
-  calls (followed transitively; #12585), tracked or untracked (ignored
+  DSN: it reads an env var whose name, name constant, or name constant's
+  value contains DSN through os.Getenv or os.LookupEnv, or calls t.Skip and
+  references an identifier or string containing DSN, directly or through a
+  helper it calls in any same-directory .go file or a repo-internal imported
+  package (followed transitively; #12585; known limits in
+  scripts/lib/live_tests_proof_dsn.py), tracked or untracked (ignored
   build output excluded); helper-only files ride with the files that use them. The validator also
   pins each row's tag against the file's actual //go:build line.
 
