@@ -75,8 +75,8 @@ func decodeCoverageWarnings(
 			})
 			continue
 		}
-		// The decode read the same key, so this is the service the raw check
-		// accepted.
+		// The decode read the same key, so this is the service the raw
+		// check accepted.
 		service, _ := secfinding.WarningCoverageService(derefPtr(warning.ServiceKind))
 		detail := coverageWarning{warningKind: warning.WarningKind, errorClass: derefPtr(warning.ErrorClass)}
 		if existing, seen := covered[service]; !seen || detail.less(existing) {
