@@ -79,6 +79,7 @@ gates:
       - "scripts/ci/resolve-image-scan-ref.sh"
       - "scripts/test-verify-docker-publish-moving-tags.sh"
       - "scripts/test-verify-docker-publish-pr-platforms.sh"
+      - "scripts/lib/docker-publish-push-fence.jq"
       - "scripts/test-promote-moving-tags.sh"
       - "scripts/fixtures/promote-moving-tags-stub-*.sh"
       - "scripts/dev/publish-ci-image-mirrors.sh"
