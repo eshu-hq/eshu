@@ -4,16 +4,28 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 workflow="${1:-${repo_root}/.github/workflows/docker-publish.yml}"
 
-job_condition() {
-  local job="$1"
-  awk -v wanted="  ${job}:" '
-    /^  ["\047]?[A-Za-z_][A-Za-z0-9_-]*["\047]?:[[:space:]]*(#.*)?$/ { in_job = ($0 == wanted); in_if = 0 }
-    in_job && /^    if:/ { in_if = 1; sub(/[[:space:]]+#.*$/, ""); print; next }
-    in_if && /^      / { sub(/[[:space:]]+#.*$/, ""); print; next }
-    in_if { exit }
-  ' "${workflow}"
+fail() {
+  printf 'FAIL: %s\n' "$*" >&2
+  exit 1
 }
 
+for tool in yq jq; do
+  command -v "${tool}" > /dev/null || fail "required tool not found: ${tool}"
+done
+
+# Job names and `if:` values come from a YAML parse, not from indentation
+# (#12499): flow style, `key :`, anchors, tags, and `? key` are all job keys.
+#
+# Prints the job's `if:` only when it is the sole `if:` key and a plain scalar.
+# A lookup takes the last duplicate key, and a `>-` block parses to the same
+# string as the pinned one-line form, so both print nothing here.
+job_condition() {
+  yq -r ".jobs[\"$1\"] | select(([keys | .[] | select(. == \"if\")] | length) == 1)
+    | .if | select(style == \"\")" "${workflow}" ||
+    fail "$1 job cannot be read from the workflow"
+}
+
+# Textual on purpose: the mirror jobs are pinned verbatim below.
 job_body() {
   local job="$1"
   awk -v wanted="  ${job}:" '
@@ -34,11 +46,6 @@ step_body() {
     }
     in_step { print }
   ' <<< "$1"
-}
-
-fail() {
-  printf 'FAIL: %s\n' "$*" >&2
-  exit 1
 }
 
 require_unconditional_step() {
@@ -86,7 +93,7 @@ expected_release_condition() {
       ;;
     *) fail "unknown release job: $1" ;;
   esac
-  printf '    if: ${{ (github.event_name != '\''pull_request'\'' || contains(fromJSON(inputs.plan_jobs || '\''[]'\''), '\''%s'\'')) && (%s) }}\n' "$1" "${release}"
+  printf '${{ (github.event_name != '\''pull_request'\'' || contains(fromJSON(inputs.plan_jobs || '\''[]'\''), '\''%s'\'')) && (%s) }}\n' "$1" "${release}"
 }
 
 rg -q '^  workflow_dispatch:$' "${workflow}" || fail 'manual dispatch missing'
@@ -97,23 +104,22 @@ rg -q '^        default: release$' "${workflow}" || fail 'normal dispatch defaul
 # fence asserted below.
 # The chart lane (package-and-push-chart) moved to eshu-deploy's
 # chart-release.yml under #8871; it is no longer part of this partition.
-expected_jobs="$(printf '%s\n' changes verify-apk-floors build-and-push-image \
-  build-and-push-mock-images build-and-push-console-image \
-  promote-moving-tags verify-reproducibility verify-satellite-gates \
-  verify-scanner-digest-pins attach-release-sbom publish-ci-service-mirrors \
-  verify-public-ci-service-mirrors | LC_ALL=C sort)"
-actual_jobs="$(awk '
-  /^jobs:$/ { in_jobs = 1; next }
-  in_jobs && /^  ["\047]?[A-Za-z_][A-Za-z0-9_-]*["\047]?:[[:space:]]*(#.*)?$/ {
-    job = $0
-    sub(/[[:space:]]+#.*$/, "", job)
-    sub(/^[[:space:]]+/, "", job)
-    sub(/:[[:space:]]*$/, "", job)
-    gsub(/["\047]/, "", job)
-    print job
-  }
-' "${workflow}" | LC_ALL=C sort)"
-[[ "${actual_jobs}" == "${expected_jobs}" ]] || fail 'workflow jobs differ from the guarded release-plus-mirror partition'
+expected_jobs=(changes verify-apk-floors build-and-push-image
+  build-and-push-mock-images build-and-push-console-image
+  promote-moving-tags verify-reproducibility verify-satellite-gates
+  verify-scanner-digest-pins attach-release-sbom publish-ci-service-mirrors
+  verify-public-ci-service-mirrors)
+# Every key of every `jobs` map in every document, duplicates kept.
+actual_jobs="$(yq ea -o=json -I=0 \
+  '[to_entries | .[] | select(.key == "jobs") | .value | keys | .[]]' \
+  "${workflow}")" || fail 'workflow YAML cannot be parsed'
+partition="$(jq -r '. as $actual | $ARGS.positional as $expected
+  | if ($actual | sort) == ($expected | sort) then "ok"
+    else "unexpected \($actual - $expected | tojson), missing \($expected - $actual | tojson), " +
+      "duplicated \($actual | group_by(.) | map(select(length > 1) | .[0]) | tojson)"
+    end' --args "${expected_jobs[@]}" <<< "${actual_jobs}")"
+[[ "${partition}" == ok ]] ||
+  fail "workflow jobs differ from the guarded release-plus-mirror partition: ${partition}"
 
 for job in changes verify-apk-floors build-and-push-image \
   build-and-push-mock-images build-and-push-console-image promote-moving-tags \
@@ -131,7 +137,7 @@ for spec in 'publish-ci-service-mirrors:ci-mirrors-publish' \
   job="${spec%%:*}"
   mode="${spec#*:}"
   condition="$(job_condition "${job}")"
-  expected_condition="    if: github.event_name == 'workflow_dispatch' && inputs.mode == '${mode}' && github.repository == 'eshu-hq/eshu' && github.ref == 'refs/heads/main'"
+  expected_condition="github.event_name == 'workflow_dispatch' && inputs.mode == '${mode}' && github.repository == 'eshu-hq/eshu' && github.ref == 'refs/heads/main'"
   [[ "${condition}" == "${expected_condition}" ]] ||
     fail "${job} is not limited to its exact mode on eshu-hq/eshu main"
 done
@@ -214,6 +220,40 @@ done
 if [[ "$#" -eq 0 ]]; then
   scratch="$(mktemp -d)"
   trap 'rm -r -- "${scratch}"' EXIT
+  # The seeded file must fail, and for the stated reason.
+  expect_violation() {
+    local file="$1" reason="$2" label="$3" out
+    if out="$(bash "$0" "${file}" 2>&1)"; then
+      fail "seeded ${label} was not detected"
+    fi
+    [[ "${out}" == *"${reason}"* ]] ||
+      fail "seeded ${label} did not fail with '${reason}': ${out}"
+  }
+  # Job keys an indentation regex misses, and a repeated one, each placed
+  # before the mirror jobs. Fields: expected reason | job text.
+  for spec in \
+    'unexpected ["leak-job"]|  leak-job: {runs-on: ubuntu-latest, permissions: {packages: write}, steps: [{run: echo pushed}]}' \
+    'unexpected ["leak-job"]|  leak-job: &leak\n    runs-on: ubuntu-latest' \
+    'unexpected ["leak-job"]|  leak-job :\n    runs-on: ubuntu-latest' \
+    'unexpected ["leak-job"]|  leak-job: !!map\n    runs-on: ubuntu-latest' \
+    'unexpected ["leak-job"]|  ? leak-job\n  : runs-on: ubuntu-latest' \
+    'duplicated ["changes"]|  changes:\n    runs-on: ubuntu-latest'; do
+    awk -v job="${spec#*|}" '/^  publish-ci-service-mirrors:$/ { print job } { print }' \
+      "${workflow}" > "${scratch}/hidden-job.yml"
+    expect_violation "${scratch}/hidden-job.yml" "${spec%%|*}" "job '${spec#*|}'"
+  done
+  # A lookup takes the last duplicate key, so a second jobs block or a second
+  # if: must not hide behind the pinned one; a >- block parses to the pinned
+  # string and must still be rejected.
+  awk '/^jobs:$/ { print "jobs:\n  leak-job:\n    runs-on: ubuntu-latest" } { print }' \
+    "${workflow}" > "${scratch}/second-jobs.yml"
+  expect_violation "${scratch}/second-jobs.yml" 'unexpected ["leak-job"]' 'second jobs block'
+  awk '{ print } /^  changes:$/ { print "    if: true" }' "${workflow}" > "${scratch}/double-if.yml"
+  expect_violation "${scratch}/double-if.yml" 'changes release condition' 'duplicate if'
+  awk '/^  build-and-push-mock-images:$/ { hit = 1 }
+    hit && sub(/^    if: /, "      ") { print "    if: >-"; hit = 0 }
+    { print }' "${workflow}" > "${scratch}/block-if.yml"
+  expect_violation "${scratch}/block-if.yml" 'build-and-push-mock-images release condition' 'block-scalar if'
   sed "/^  changes:/,/^  verify-apk-floors:/s/inputs.mode == 'release'/inputs.mode == 'ci-mirrors-publish'/" \
     "${workflow}" > "${scratch}/bad.yml"
   if bash "$0" "${scratch}/bad.yml" > /dev/null 2>&1; then
@@ -257,20 +297,15 @@ if [[ "$#" -eq 0 ]]; then
   cp "${workflow}" "${scratch}/extra.yml"
   printf '\n  unguarded-extra-job:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo unexpected\n' \
     >> "${scratch}/extra.yml"
-  if bash "$0" "${scratch}/extra.yml" > /dev/null 2>&1; then
-    fail 'seeded unguarded extra job was not detected'
-  fi
+  expect_violation "${scratch}/extra.yml" 'workflow jobs differ' 'unguarded extra job'
   # Job keys with an underscore, quotes, or a trailing comment must not slip past
   # the partition guard (review-7888 F1).
   for spelling in 'extra_job:' '"quoted-extra-job":' 'extra-job: # comment'; do
     cp "${workflow}" "${scratch}/extra-spelling.yml"
     printf '\n  %s\n    permissions:\n      packages: write\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo unexpected\n' \
       "${spelling}" >> "${scratch}/extra-spelling.yml"
-    if out="$(bash "$0" "${scratch}/extra-spelling.yml" 2>&1)"; then
-      fail "seeded job header spelling '${spelling}' was not detected"
-    fi
-    [[ "${out}" == *'workflow jobs differ'* ]] ||
-      fail "seeded job header spelling '${spelling}' failed for a reason other than the partition guard"
+    expect_violation "${scratch}/extra-spelling.yml" 'workflow jobs differ' \
+      "job header spelling '${spelling}'"
   done
 
   sed '/^      - name: Install ripgrep$/,+1d' "${workflow}" > "${scratch}/no-rg.yml"
@@ -417,12 +452,7 @@ if [[ "$#" -eq 0 ]]; then
   # An ADDED step, env key, or permission must trip the step-list pin and no
   # other check: each case also asserts the pin's own message.
   expect_pin_violation() {
-    local file="$1" label="$2" out
-    if out="$(bash "$0" "${file}" 2>&1)"; then
-      fail "seeded ${label} was not detected"
-    fi
-    [[ "${out}" == *'differs from its pinned step list'* ]] ||
-      fail "seeded ${label} failed for a reason other than the step-list pin"
+    expect_violation "$1" 'differs from its pinned step list' "$2"
   }
   awk '
     /^      - name: Copy exact upstream indexes$/ {

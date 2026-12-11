@@ -81,8 +81,9 @@ gates:
     ci:
       workflow: static-contract-gates.yml
       job: "Product Contract Gates"
-    # verify-openapi.sh precedent: the check only parses workflow text with
-    # bash/awk/sed/rg; nothing in its command chain invokes the go toolchain.
+    # verify-openapi.sh precedent: the check only reads workflow files with
+    # bash/awk/sed/rg/yq/jq (all in the ci-tools image); nothing in its command
+    # chain invokes the go toolchain.
     requirements: []
     ci_only_reason: ""
 
