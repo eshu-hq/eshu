@@ -14,9 +14,9 @@ import (
 // fenced LATERAL probes (matching the #7666/#12219 fence pattern) so Postgres
 // always probes fact_records by identity/ARN index rather than looping over
 // active_generations.
-func buildCloudResourceOriginLateralJoins(allScopes bool, repoArg, scopeArg string, originStamped bool) string {
+func buildCloudResourceOriginLateralJoins(allScopes bool, repoArg, scopeArg string, originStamped, useLiveStampMap bool) string {
 	if originStamped {
-		return buildStampedCloudResourceOriginLateralJoins(allScopes, repoArg, scopeArg)
+		return buildStampedCloudResourceOriginLateralJoins(allScopes, repoArg, scopeArg, useLiveStampMap, cloudResourceOwnerRawIdentityExpr)
 	}
 	factAuth := func(scopeAlias, factAlias string) string {
 		if allScopes {
@@ -151,9 +151,9 @@ func stampedOriginActiveExists(allScopes bool, repoArg, scopeArg string, state b
 }
 
 // stampedIdentityLateral emits one newest-wins identity leg probe. The
-// grant/active EXISTS filters run before the ORDER BY ... LIMIT 1 pick,
-// exactly as the legacy laterals filter before picking.
-func stampedIdentityLateral(leg, matchKeyExpr, alias, guard string, allScopes bool, repoArg, scopeArg string) string {
+// active/grant filter (live_origin_stamps JSONB lookup or EXISTS) runs before
+// the ORDER BY ... LIMIT 1 pick, matching legacy lateral semantics.
+func stampedIdentityLateral(leg, matchKeyExpr, alias, guard string, allScopes bool, repoArg, scopeArg string, useLiveStampMap bool) string {
 	return `LEFT JOIN LATERAL (
   SELECT NULLIF(btrim(inp.management_origin), '') AS management_origin
   FROM cloud_resource_origin_inputs AS inp
@@ -162,7 +162,7 @@ func stampedIdentityLateral(leg, matchKeyExpr, alias, guard string, allScopes bo
     AND inp.match_key = ` + matchKeyExpr + `
     AND inp.is_tombstone = FALSE
     AND inp.management_origin IS NOT NULL
-    AND ` + stampedOriginActiveExists(allScopes, repoArg, scopeArg, false) + `
+    AND ` + stampedOriginRowFilter(allScopes, repoArg, scopeArg, false, useLiveStampMap) + `
   ORDER BY inp.observed_at DESC, inp.fact_id DESC
   LIMIT 1
 ) AS ` + alias + ` ON TRUE`
@@ -171,7 +171,7 @@ func stampedIdentityLateral(leg, matchKeyExpr, alias, guard string, allScopes bo
 // stampedStateLateral emits one tfstate existence probe (selectCol is
 // "1 AS matched" for the list legs or "inp.match_key AS state_key" for
 // the group scan leg).
-func stampedStateLateral(leg, matchKeyExpr, guard, selectCol, alias string, allScopes bool, repoArg, scopeArg string) string {
+func stampedStateLateral(leg, matchKeyExpr, guard, selectCol, alias string, allScopes bool, repoArg, scopeArg string, useLiveStampMap bool) string {
 	return `LEFT JOIN LATERAL (
   SELECT ` + selectCol + `
   FROM cloud_resource_origin_inputs AS inp
@@ -179,41 +179,32 @@ func stampedStateLateral(leg, matchKeyExpr, guard, selectCol, alias string, allS
     AND inp.leg = '` + leg + `'
     AND inp.match_key = ` + matchKeyExpr + `
     AND inp.is_tombstone = FALSE
-    AND ` + stampedOriginActiveExists(allScopes, repoArg, scopeArg, true) + `
+    AND ` + stampedOriginRowFilter(allScopes, repoArg, scopeArg, true, useLiveStampMap) + `
   LIMIT 1
 ) AS ` + alias + ` ON TRUE`
 }
 
-// buildStampedCloudResourceOriginLateralJoins is the #12444 twin of the
+// buildStampedCloudResourceOriginLateralJoins is the #12444/#12554 twin of the
 // legacy list/summary laterals over cloud_resource_origin_inputs.
 // Tfstate managed mode is a materialization-time filter (see the
 // materializer); tombstone, active generation, and grants stay
 // query-time.
-func buildStampedCloudResourceOriginLateralJoins(allScopes bool, repoArg, scopeArg string) string {
-	raw := cloudResourceOwnerRawIdentityExpr
-	return stampedIdentityLateral("identity_uid", "owner.uid", "id_uid", "TRUE", allScopes, repoArg, scopeArg) + "\n" +
-		stampedIdentityLateral("identity_raw", raw, "id_raw", "TRUE", allScopes, repoArg, scopeArg) + "\n" +
+func buildStampedCloudResourceOriginLateralJoins(allScopes bool, repoArg, scopeArg string, useLiveStampMap bool, raw string) string {
+	return stampedIdentityLateral("identity_uid", "owner.uid", "id_uid", "TRUE", allScopes, repoArg, scopeArg, useLiveStampMap) + "\n" +
+		stampedIdentityLateral("identity_raw", raw, "id_raw", "TRUE", allScopes, repoArg, scopeArg, useLiveStampMap) + "\n" +
 		stampedStateLateral("tfstate_arn", "btrim(owner.winning_row->>'arn')",
-			"btrim(COALESCE(owner.winning_row->>'arn', '')) <> ''", "1 AS matched", "st_arn", allScopes, repoArg, scopeArg) + "\n" +
+			"btrim(COALESCE(owner.winning_row->>'arn', '')) <> ''", "1 AS matched", "st_arn", allScopes, repoArg, scopeArg, useLiveStampMap) + "\n" +
 		stampedStateLateral("tfstate_mc", raw,
 			"btrim(COALESCE(owner.winning_row->>'arn', '')) = '' AND (("+raw+") LIKE '/subscriptions/%' OR ("+raw+") LIKE '//%')",
-			"1 AS matched", "st_mc", allScopes, repoArg, scopeArg)
+			"1 AS matched", "st_mc", allScopes, repoArg, scopeArg, useLiveStampMap)
 }
 
-// buildStampedGroupOriginCTEs emits the group-path leg reductions:
-// the two identity legs reduced newest-wins per match_key plus the
-// distinct tfstate_scan keys, preserving the legacy group path's
-// scan-key match set. The reductions are MATERIALIZED (computed once)
-// and use EXISTS active/grant filters rather than joining
-// active_generations: the two-column (scope_id, generation_id) join
-// estimate collapses to ~1 row under the planner independence
-// assumption for those correlated columns, and a 1-row pick estimate
-// makes the planner rescan the picks per owner instead of
-// hash-joining them (measured 29.5s+ at 33k live owners). The picks
-// therefore join owners behind the fences of
-// buildStampedGroupSummaryCTEs, below every post-join predicate, with
-// liveness checked afterwards on the tallied stamps: the owner side
-// estimates at full cardinality and every pick hash-joins in one pass.
+// buildStampedGroupOriginCTEs emits live_origin_stamps plus the three
+// group-path leg reductions: the two identity legs reduced newest-wins per
+// match_key plus the distinct tfstate_scan keys, preserving the legacy group
+// path's scan-key match set (#12444/#12554). Resolving active stamps once into
+// a materialized JSONB map avoids per-row correlated EXISTS(SubPlan) scope
+// probes while keeping each pick MATERIALIZED so owners hash-join in one pass.
 func buildStampedGroupOriginCTEs(allScopes bool, repoArg, scopeArg string) []string {
 	identityLeg := func(leg, name string) string {
 		return name + ` AS MATERIALIZED (
@@ -222,11 +213,12 @@ func buildStampedGroupOriginCTEs(allScopes bool, repoArg, scopeArg string) []str
   WHERE inp.leg = '` + leg + `'
     AND inp.is_tombstone = FALSE
     AND inp.management_origin IS NOT NULL
-    AND ` + stampedOriginActiveExists(allScopes, repoArg, scopeArg, false) + `
+    AND ` + stampedLiveOriginPredicate("inp", allScopes, repoArg, false) + `
   ORDER BY inp.match_key, inp.observed_at DESC, inp.fact_id DESC
 )`
 	}
 	return []string{
+		buildStampedLiveOriginStampsCTE(allScopes, repoArg, scopeArg),
 		identityLeg("identity_uid", "active_origin_by_uid"),
 		identityLeg("identity_raw", "active_origin_by_raw"),
 		`active_origin_state AS MATERIALIZED (
@@ -234,7 +226,7 @@ func buildStampedGroupOriginCTEs(allScopes bool, repoArg, scopeArg string) []str
   FROM cloud_resource_origin_inputs AS inp
   WHERE inp.leg = 'tfstate_scan'
     AND inp.is_tombstone = FALSE
-    AND ` + stampedOriginActiveExists(allScopes, repoArg, scopeArg, true) + `
+    AND ` + stampedLiveOriginPredicate("inp", allScopes, repoArg, true) + `
 )`,
 	}
 }
@@ -318,9 +310,12 @@ func buildCloudResourceOriginListQuery(
 	}
 	limitArg := bind(filter.Limit)
 
-	lateralJoins := buildCloudResourceOriginLateralJoins(filter.AllScopes, repoArg, scopeArg, originStamped)
+	lateralJoins := buildCloudResourceOriginLateralJoins(filter.AllScopes, repoArg, scopeArg, originStamped, originStamped && managedOrigin)
 	if managedOrigin {
-		ctes := []string{cloudResourceActiveGenerationsCTE(filter.AllScopes, repoArg, scopeArg)}
+		var ctes []string
+		if !stamped || !originStamped {
+			ctes = append(ctes, cloudResourceActiveGenerationsCTE(filter.AllScopes, repoArg, scopeArg))
+		}
 		ctes = append(ctes, buildManagedOriginCandidateCTEs(filter.ManagementOrigin, filter.AllScopes, originArg, repoArg, scopeArg, originStamped)...)
 		q := "WITH " + strings.Join(ctes, ",\n") + `
 SELECT owner.uid, owner.winning_row->>'resource_type' AS resource_type
