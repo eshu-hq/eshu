@@ -76,6 +76,34 @@ VALUES ('claim-finished', $1, 'w', $2, `+row.finished+`, `+row.created+`)`, row.
 	if again, err := store.Claim(ctx, "finished-owner", time.Minute); err != nil || again != nil {
 		t.Fatalf("second Claim = %+v err=%v, want nothing claimable", again, err)
 	}
+
+	// #12478: a newer pending obligation must be claimed ahead of older
+	// expired-leased retries, and expired-leased retries must rotate by
+	// earliest lease_until rather than starving behind created_at.
+	t.Run("prioritizes_pending_ahead_of_expired_leased_retries", func(t *testing.T) {
+		for _, gen := range []string{"claim-prio-expired-later", "claim-prio-expired-earlier", "claim-prio-pending"} {
+			if _, err := database.ExecContext(ctx, `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, superseded_at)
+VALUES ($1, 'claim-finished', 'snapshot', now(), now(), 'superseded', now())`, gen); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := database.ExecContext(ctx, `
+INSERT INTO activation_obligations (scope_id, generation_id, work_item_id, state, created_at, lease_owner, lease_until)
+VALUES
+  ('claim-finished', 'claim-prio-expired-later', 'w1', 'leased', clock_timestamp() - interval '3 hours', 'old-a', clock_timestamp() - interval '10 minutes'),
+  ('claim-finished', 'claim-prio-expired-earlier', 'w2', 'leased', clock_timestamp() - interval '2 hours', 'old-b', clock_timestamp() - interval '20 minutes'),
+  ('claim-finished', 'claim-prio-pending', 'w3', 'pending', clock_timestamp() - interval '1 minute', NULL, NULL)`); err != nil {
+			t.Fatal(err)
+		}
+		wantOrder := []string{"claim-prio-pending", "claim-prio-expired-earlier", "claim-prio-expired-later"}
+		for i, wantGen := range wantOrder {
+			got, err := store.Claim(ctx, fmt.Sprintf("prio-owner-%d", i), time.Minute)
+			if err != nil || got == nil || got.GenerationID != wantGen {
+				t.Fatalf("Claim #%d = %+v err=%v, want generation %q", i+1, got, err, wantGen)
+			}
+		}
+	})
 }
 
 // TestActivationObligationFinalizeLeaseExpiryRollsBackLive: when the lease

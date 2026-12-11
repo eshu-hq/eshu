@@ -152,7 +152,7 @@ VALUES ($1, $2, $3, $4, $5, 'aws', $5, $6, $6, $7, $8::jsonb)`,
 	q := SQLTx{Tx: tx}
 
 	t.Run("admission_uids", func(t *testing.T) {
-		alive, err := LiveAdmissionCloudUIDs(ctx, q, []string{
+		alive, err := LiveAdmissionCloudUIDsForScope(ctx, q, CloudAdmissionDrainFilter{}, []string{
 			uidAliveA, uidShared, uidDead, uidTomb, uidPendingScope, prefix + "-never-existed",
 		})
 		if err != nil {
@@ -197,7 +197,7 @@ VALUES ($1, $2, $3, $4, $5, 'aws', $5, $6, $6, $7, $8::jsonb)`,
 	})
 
 	t.Run("empty_inputs", func(t *testing.T) {
-		alive, err := LiveAdmissionCloudUIDs(ctx, q, nil)
+		alive, err := LiveAdmissionCloudUIDsForScope(ctx, q, CloudAdmissionDrainFilter{}, nil)
 		if err != nil || len(alive) != 0 {
 			t.Fatalf("empty admission probe = %v, %v; want empty, nil", alive, err)
 		}
@@ -318,7 +318,7 @@ ON CONFLICT (work_item_id) DO UPDATE SET status = EXCLUDED.status, updated_at = 
 			t.Fatalf("begin: %v", err)
 		}
 		defer func() { _ = tx.Rollback() }()
-		return LiveAdmissionCloudUIDs(ctx, SQLTx{Tx: tx}, []string{uidHeld})
+		return LiveAdmissionCloudUIDsForScope(ctx, SQLTx{Tx: tx}, CloudAdmissionDrainFilter{}, []string{uidHeld})
 	}
 	itemB2 := prefix + "-work-b2"
 	for _, status := range []string{"pending", "claimed", "running", "retrying", "failed", "dead_letter"} {

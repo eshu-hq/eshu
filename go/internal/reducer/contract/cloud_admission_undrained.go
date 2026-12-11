@@ -6,6 +6,7 @@ package contract
 import (
 	"context"
 	"errors"
+	"strings"
 )
 
 // ErrCloudAdmissionUndrained is the sentinel the #6887 cloud-resource
@@ -30,6 +31,65 @@ var ErrCloudAdmissionUndrained = errors.New("cloud inventory admission not drain
 // nil retracter skips the retract.
 type CloudResourceNodeRetracter interface {
 	RetractDeadCloudResourceNodes(ctx context.Context, uids []string, evidenceSource string) (retracted int, err error)
+}
+
+// ScopedCloudResourceNodeRetracter is an optional extension of
+// CloudResourceNodeRetracter that receives the retracting scope ID so the
+// admission-drain fence can scope its readiness check to the retracting
+// provider and account boundary instead of stalling on unrelated providers or
+// accounts. Callers fall back to CloudResourceNodeRetracter when a retracter
+// does not implement this interface.
+type ScopedCloudResourceNodeRetracter interface {
+	RetractDeadCloudResourceNodesForScope(ctx context.Context, scopeID string, uids []string, evidenceSource string) (retracted int, err error)
+}
+
+// CloudAdmissionFenceScope derives the provider token and optional canonical
+// account/project scope prefix for the #6887 cloud-resource admission-drain
+// fence from the caller's evidenceSource and scopeID.
+//
+// CloudResource UIDs are partitioned by cloud provider and, for canonical
+// account/project-qualified resource IDs, by account, project, or subscription
+// boundary, so an undrained AWS account admission cannot satisfy a Cloudflare
+// resource or a different AWS account's canonical resource. When neither
+// evidenceSource nor scopeID maps to a known provider, both return values are
+// empty so the fence fails closed to the global check.
+func CloudAdmissionFenceScope(evidenceSource, scopeID string) (provider, scopePrefix string) {
+	switch strings.TrimSpace(evidenceSource) {
+	case "reducer/aws-resources":
+		provider = "aws"
+	case "reducer/gcp-resources":
+		provider = "gcp"
+	case "reducer/azure-resources":
+		provider = "azure"
+	case "reducer/cloudflare-resource":
+		provider = "cloudflare"
+	}
+
+	trimmedScope := strings.TrimSpace(scopeID)
+	parts := strings.Split(trimmedScope, ":")
+	if provider == "" && len(parts) >= 2 {
+		switch parts[0] {
+		case "aws", "gcp", "azure", "cloudflare":
+			provider = parts[0]
+		}
+	}
+
+	switch provider {
+	case "aws", "cloudflare":
+		if len(parts) >= 2 && parts[0] == provider && strings.TrimSpace(parts[1]) != "" {
+			scopePrefix = parts[0] + ":" + strings.TrimSpace(parts[1])
+		}
+	case "gcp":
+		if len(parts) >= 3 && parts[0] == "gcp" && parts[1] == "project" && strings.TrimSpace(parts[2]) != "" {
+			scopePrefix = "gcp:project:" + strings.TrimSpace(parts[2])
+		}
+	case "azure":
+		if len(parts) >= 4 && parts[0] == "azure" && strings.TrimSpace(parts[1]) != "" &&
+			parts[2] == "subscription" && strings.TrimSpace(parts[3]) != "" {
+			scopePrefix = "azure:" + strings.TrimSpace(parts[1]) + ":subscription:" + strings.TrimSpace(parts[3])
+		}
+	}
+	return provider, scopePrefix
 }
 
 // CloudAdmissionNotReadyFailureClass identifies an in-handler readiness-gate

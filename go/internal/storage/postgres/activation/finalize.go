@@ -48,7 +48,7 @@ func (s Store) Finalize(ctx context.Context, work Obligation) (FinalizeResult, e
 			return FinalizeResult{}, fmt.Errorf("finalize activation obligation: read repository fact: %w", err)
 		}
 		if !repository {
-			return owned.retire(ctx, inapplicableObligationQuery, OutcomeInapplicable)
+			return owned.retireInapplicableAndWake(ctx, work)
 		}
 		return FinalizeResult{Outcome: OutcomePhaseNotReady}, nil
 	}
@@ -95,7 +95,7 @@ func (s Store) RetireInapplicable(ctx context.Context, work Obligation) (Finaliz
 	if !owned.active.Valid || owned.active.String != work.GenerationID {
 		return owned.retire(ctx, obsoleteObligationQuery, OutcomeObsolete)
 	}
-	return owned.retire(ctx, inapplicableObligationQuery, OutcomeInapplicable)
+	return owned.retireInapplicableAndWake(ctx, work)
 }
 
 // ownedObligation is an open transaction holding the scope and obligation row
@@ -164,6 +164,27 @@ func (o *ownedObligation) retire(ctx context.Context, query string, outcome Outc
 		return FinalizeResult{Outcome: OutcomeNotOwner}, nil
 	}
 	return o.commit(FinalizeResult{Outcome: outcome})
+}
+
+// retireInapplicableAndWake marks the obligation terminally inapplicable under
+// the caller's lease fence and wakes any parked deployment_mapping rows of the
+// same scope generation so cross-repo resolution observes the inapplicable
+// state immediately instead of waiting out the retry backstop. Lock order
+// matches Finalize's ready-wake path: scope row -> obligation row ->
+// SKIP LOCKED fact_work_items rows in work_item_id order.
+func (o *ownedObligation) retireInapplicableAndWake(ctx context.Context, work Obligation) (FinalizeResult, error) {
+	changed, err := execRows(ctx, o.tx, inapplicableObligationQuery, o.fence...)
+	if err != nil {
+		return FinalizeResult{}, fmt.Errorf("%s activation obligation: retire %s: %w", o.op, OutcomeInapplicable, err)
+	}
+	if changed != 1 {
+		return FinalizeResult{Outcome: OutcomeNotOwner}, nil
+	}
+	woken, err := execRows(ctx, o.tx, wakeQuery, work.ScopeID, work.GenerationID)
+	if err != nil {
+		return FinalizeResult{}, fmt.Errorf("%s activation obligation: wake inapplicable: %w", o.op, err)
+	}
+	return o.commit(FinalizeResult{Outcome: OutcomeInapplicable, Woken: int(woken)})
 }
 
 func (o *ownedObligation) commit(result FinalizeResult) (FinalizeResult, error) {

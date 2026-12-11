@@ -12,22 +12,29 @@
 // so an obligation exists exactly when an activation commits, and a leased
 // consumer in the resolution engine settles it.
 //
-// Store.Claim leases the oldest open obligation (FOR NO KEY UPDATE SKIP
+// Store.Claim leases the next open obligation (FOR NO KEY UPDATE SKIP
 // LOCKED, database clock, lease owner plus a claim_token that increases on
-// every claim). Store.Finalize settles a claimed obligation in one
-// transaction, taking the scope row before the obligation row (the Ack lock
-// order): it retires the obligation as obsolete when the scope's pointer
-// moved to another generation or is NULL, retires it as inapplicable when the
-// exact generation's phase is absent and it has no repository fact (no pass
-// can ever publish one), refuses when the phase is absent otherwise, wakes
-// up to WakeBatchLimit waiting deployment_mapping rows of that exact
-// generation, keeps the obligation open while a handler for the
+// every claim), prioritizing fresh pending rows ahead of expired leased retries
+// and rotating expired retries in lease_until order so failing or held rows
+// cannot head-of-line starve newer activations. Store.Finalize settles a
+// claimed obligation in one transaction, taking the scope row before the
+// obligation row (the Ack lock order): it retires the obligation as obsolete
+// when the scope's pointer moved to another generation or is NULL, retires it
+// as inapplicable (and wakes parked deployment_mapping rows for that exact
+// generation) when the exact generation's phase is absent and it has no
+// repository fact (no pass can ever publish one), refuses when the phase is
+// absent otherwise, wakes up to WakeBatchLimit waiting deployment_mapping rows
+// of that exact generation, keeps the obligation open while a handler for the
 // generation is still claimed or running or more waiting rows remain, and
 // completes it under the lease fence otherwise. Finalize never publishes a
 // phase and never runs maintenance; the caller runs maintenance between
 // Claim and Finalize through its own port. Store.RetireInapplicable retires a
-// claimed obligation as inapplicable under the same locks and fence when the
-// maintainer reports that no repository maps to the owed partition.
+// claimed obligation as inapplicable under the same locks and fence (and wakes
+// parked deployment_mapping rows) when the maintainer reports that no
+// repository maps to the owed partition. IsInapplicable
+// performs a PK lookup so cross-repo resolution can bypass the
+// backward_evidence_committed gate once an obligation has terminally retired
+// as inapplicable.
 //
 // Store.CatchUp owes obligations, one bounded keyset page of scopes at a
 // time, to active repository generations that have neither an obligation
