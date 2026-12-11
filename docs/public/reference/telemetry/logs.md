@@ -58,8 +58,8 @@ memo-gate, batch, fan-in and fact-load lines carry no path label; attribute them
 by the pass line that follows (`deferred_backfill_targeted_completed` or
 `deferred_backfill_completed`). The activation obligation consumer's span is
 `reducer.activation_obligation_settle`, one per settle, with `scope_id`,
-`generation_id`, `claim_token`, `outcome` and any `hold_reason` or
-`failure_reason`.
+`generation_id`, `claim_token`, `outcome` and any `hold_reason`,
+`failure_reason`, or `retry_after_seconds` (a work_pending requeue).
 
 The repository story `deployment_artifacts` stage line
 (`repository_query.stage_completed`, `stage=deployment_artifacts`) carries the

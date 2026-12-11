@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -29,6 +30,13 @@ import (
 // A wake commits only while the caller still owns the lease on the database
 // clock; when the lease expired mid-transaction Finalize rolls back and
 // returns ErrLeaseLost, and the next owner repeats the wake.
+//
+// A work_pending result (wake committed, work still in flight) shortens
+// the lease to WorkPendingRetryDelay in the same transaction, so the
+// obligation is reclaimable at the consumer's poll cadence instead of
+// after the full claim lease (#12581). No other open outcome shortens
+// its lease: phase_not_ready and a failed or held maintenance callback
+// retry an expensive pass and keep lease cadence by design.
 func (s Store) Finalize(ctx context.Context, work Obligation) (FinalizeResult, error) {
 	owned, result, err := s.openOwned(ctx, work, "finalize")
 	if err != nil || owned == nil {
@@ -69,7 +77,16 @@ func (s Store) Finalize(ctx context.Context, work Obligation) (FinalizeResult, e
 		if !stillOwned {
 			return FinalizeResult{}, fmt.Errorf("finalize activation obligation: partial wake: %w", ErrLeaseLost)
 		}
-		return owned.commit(FinalizeResult{Outcome: OutcomeWorkPending, Woken: int(woken)})
+		requeueArgs := append([]any{}, owned.fence...)
+		requeueArgs = append(requeueArgs, float64(WorkPendingRetryDelay)/float64(time.Millisecond))
+		changed, err := execRows(ctx, owned.tx, requeueWorkPendingQuery, requeueArgs...)
+		if err != nil {
+			return FinalizeResult{}, fmt.Errorf("finalize activation obligation: requeue work pending: %w", err)
+		}
+		if changed != 1 {
+			return FinalizeResult{}, fmt.Errorf("finalize activation obligation: requeue work pending: %w", ErrLeaseLost)
+		}
+		return owned.commit(FinalizeResult{Outcome: OutcomeWorkPending, Woken: int(woken), RetryAfter: WorkPendingRetryDelay})
 	}
 	changed, err := execRows(ctx, owned.tx, completeObligationQuery, owned.fence...)
 	if err != nil {

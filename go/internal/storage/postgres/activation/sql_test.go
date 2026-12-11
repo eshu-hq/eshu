@@ -94,6 +94,10 @@ type fakeActivationTx struct {
 	hasRepoFact      bool
 	inapplicableRows int64
 	wokenRows        int64
+	remainingWork    bool
+	stillOwned       bool
+	requeueRows      int64
+	requeueCalls     int
 	retireErr        error
 	wakeErr          error
 	wakeCalls        int
@@ -110,6 +114,9 @@ func (tx *fakeActivationTx) ExecContext(_ context.Context, query string, _ ...an
 			return nil, tx.retireErr
 		}
 		return fakeSQLResult(tx.inapplicableRows), nil
+	case strings.Contains(query, "SET lease_until = LEAST"):
+		tx.requeueCalls++
+		return fakeSQLResult(tx.requeueRows), nil
 	case strings.Contains(query, "UPDATE fact_work_items"):
 		tx.wakeCalls++
 		if tx.wakeErr != nil {
@@ -125,6 +132,10 @@ func (tx *fakeActivationTx) QueryContext(_ context.Context, query string, _ ...a
 	switch {
 	case strings.Contains(query, "FROM ingestion_scopes"):
 		return &fakeActivationRows{vals: []any{sql.NullString{String: tx.activeGen, Valid: tx.activeGen != ""}}}, nil
+	case strings.Contains(query, "SELECT EXISTS") && strings.Contains(query, "FROM fact_work_items"):
+		return &fakeActivationRows{vals: []any{tx.remainingWork}}, nil
+	case strings.Contains(query, "SELECT EXISTS") && strings.Contains(query, "FROM activation_obligations") && strings.Contains(query, "claim_token = $3"):
+		return &fakeActivationRows{vals: []any{tx.stillOwned}}, nil
 	case strings.Contains(query, "FROM activation_obligations"):
 		return &fakeActivationRows{vals: []any{tx.leaseToken, tx.leaseOwner, tx.state, tx.unexpired}}, nil
 	case strings.Contains(query, "FROM graph_projection_phase_state"):

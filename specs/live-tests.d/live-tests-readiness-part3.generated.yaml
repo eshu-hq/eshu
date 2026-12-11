@@ -49,6 +49,11 @@ tests:
     class: postgres_ci
     reason: "#7584 activation obligation terminal states on the full bootstrap schema in an isolated disposable PostgreSQL schema: cloud scope retires inapplicable with no callback and no reclaim, catalog-changed refusal is held at lease cadence with no consumer pass, and a NULL active pointer from the real projector Fail retires obsolete with no wake"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/activation/work_pending_requeue_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12581 a work_pending Finalize (deployment_mapping handler still claimed) shortens the 30m claim lease to WorkPendingRetryDelay: not reclaimable in the same drain cycle, reclaimed by a second owner with a higher token that fences the first, repeated idempotently while the handler is in flight, and completed after the handler's late Fail or Ack, on the full bootstrap schema in isolated disposable PostgreSQL schemas"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/active_code_call_symbols_ahead_manifest_live_test.go
     tag: ~
     class: postgres_ci

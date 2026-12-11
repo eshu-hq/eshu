@@ -282,8 +282,12 @@ nothing is written, and the next claimer settles the obligation after its
 lease. `reason="finalize"` (logged at Error) is every other Finalize failure.
 `work_pending` counts obligations held open while a handler for the
 generation is still claimed or running, or while more than one wake batch (32
-rows) waits. Each finalize logs `activation obligation finalized` at Info with
-`scope_id`, `generation_id`, `outcome`, `woken` and `claim_token`; failures log
+rows) waits. A work_pending Finalize shortens the obligation's lease to 5 s
+(half the default poll interval), so the next poll tick reclaims it instead of
+waiting out the claim lease (#12581). Each finalize logs
+`activation obligation finalized` at Info with `scope_id`, `generation_id`,
+`outcome`, `woken` and `claim_token`, plus `retry_after_seconds` on a
+work_pending requeue; failures log
 `activation obligation step failed` with
 `failure_class=activation_obligation_<reason>`.
 

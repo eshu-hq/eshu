@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/obligation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -50,7 +51,9 @@ const (
 	OutcomePhaseNotReady Outcome = "phase_not_ready"
 	// OutcomeWorkPending: the phase exists and up to WakeBatchLimit rows were
 	// woken and committed, but a handler for the generation is still claimed
-	// or running, or more waiting rows remain. The obligation stays open.
+	// or running, or more waiting rows remain. The obligation stays leased,
+	// with its lease shortened to WorkPendingRetryDelay so the next
+	// consumer poll tick reclaims and re-finalizes it (#12581).
 	OutcomeWorkPending Outcome = "work_pending"
 	// OutcomeObsolete: the scope no longer points at the generation, so the
 	// obligation retired without waking anything.
@@ -72,6 +75,24 @@ const (
 // wakes. Rows beyond the cap stay future-deferred and keep the obligation
 // open, so the next Finalize wakes the next batch.
 const WakeBatchLimit = 32
+
+// WorkPendingRetryDelay bounds how long a work_pending obligation stays
+// leased before it is claimable again. A work_pending Finalize already
+// committed its wake and needs no maintenance pass on retry -- one cheap
+// Finalize once the in-flight handler finishes or the next wake batch is
+// due -- so it must not wait out the claim lease the way a
+// phase_not_ready hold or a failed maintenance callback does (those
+// re-run an expensive pass at lease cadence by design). Before #12581 a
+// work_pending result kept the production lease
+// (obligation.DefaultActivationLease, 30m), which parked the row long
+// after its phase published. Half the consumer's default poll interval
+// makes the shortened lease expire before the next poll tick at any tick
+// phase, while keeping it unexpired long enough that the same drain
+// cycle cannot reclaim and spin on it. Claim's ordering still puts fresh
+// pending rows ahead of this expired leased retry, so the requeue cannot
+// starve newer activations. The delay only ever shortens a lease: a
+// claim made with a shorter lease keeps it.
+const WorkPendingRetryDelay = obligation.DefaultActivationPollInterval / 2
 
 // ErrLeaseLost reports that the obligation lease expired while Finalize held
 // its transaction, after it had already woken rows. The transaction rolled
@@ -95,6 +116,10 @@ type FinalizeResult struct {
 	Outcome Outcome
 	// Woken counts the deployment_mapping rows whose wake committed.
 	Woken int
+	// RetryAfter bounds how long the obligation stays leased before a claim
+	// can take it again. Only work_pending sets it (WorkPendingRetryDelay,
+	// #12581); zero means the outcome kept or ended the claim lease.
+	RetryAfter time.Duration
 }
 
 // Database is the storage surface the obligation store needs: plain reads

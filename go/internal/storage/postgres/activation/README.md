@@ -67,6 +67,18 @@ left to wake, and the row is claimable once.
 labels. `ErrLeaseLost` means the lease expired inside the Finalize transaction
 after the wake ran; the transaction rolled back.
 
+Retry cadence differs by outcome. `phase_not_ready` and a failed or held
+maintenance callback keep the claim lease (30m default), because the retry
+re-runs an expensive maintenance pass. `work_pending` needs no pass on
+retry, because its wake already committed and one cheap Finalize remains, so
+Finalize shortens the lease to `WorkPendingRetryDelay` (half the
+consumer's default poll interval) in the wake's transaction and the next
+poll tick reclaims it (#12581). The result carries `RetryAfter` so the
+consumer can report the requeue. A reclaim while the handler is still in
+flight fences the earlier owner by `claim_token` and repeats `work_pending`
+without waking or completing anything. `work_pending_requeue_live_test.go`
+and `finalize_work_pending_test.go` pin that contract.
+
 ## Consumer port
 
 `RunnerStore` adapts `Store` to `reducer/maintenance/obligation.Store`,

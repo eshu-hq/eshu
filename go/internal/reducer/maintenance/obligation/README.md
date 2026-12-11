@@ -53,8 +53,10 @@ Never `internal/reducer`.
   (`finalize_lock_timeout` at Warn separates expected Finalize lock
   contention from `finalize` at Error)
 - Spans: `reducer.activation_obligation_settle` (outcome, hold/failure
-  reasons); a hold is a designed outcome, not a trace error
-- Logs: `activation obligation finalized` (INFO),
+  reasons, `retry_after_seconds` on a work_pending requeue); a hold is a
+  designed outcome, not a trace error
+- Logs: `activation obligation finalized` (INFO; a work_pending requeue
+  adds `retry_after_seconds`, #12581),
   `activation obligation held: maintenance refused` (INFO),
   `activation obligation step failed` (`failure_class`
   `activation_obligation_<reason>`), catch-up notice

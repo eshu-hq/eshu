@@ -86,5 +86,9 @@ TABLE = {
             "TestActivationObligationRetireInapplicableIsFencedLive",
             "TestActivationObligationInapplicableRetireIsLeaseFencedLive",
         ),
+        "go/internal/storage/postgres/activation/work_pending_requeue_live_test.go": (
+            "TestActivationObligationWorkPendingRequeueLive",
+            "TestActivationObligationWorkPendingRequeueFencingLive",
+        ),
     },
 }
