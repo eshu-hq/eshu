@@ -169,7 +169,8 @@ func readHostRunningContainerImages(
 		return out, false, truncated, nil
 	}
 	sort.Strings(imageUIDs)
-	statsByImage, withheld, cveTruncated, err := fetchContainerImageCVEs(ctx, deps, imageUIDs, limit, access, grantIDs)
+	perImageLimit := perImageCVECap(limit)
+	statsByImage, withheld, cveTruncated, err := fetchContainerImageCVEs(ctx, deps, imageUIDs, perImageLimit, access, grantIDs)
 	if err != nil {
 		return nil, false, false, err
 	}
@@ -195,7 +196,7 @@ func readHostRunningContainerImages(
 			}
 		}
 		var tCVE bool
-		cves, tCVE = trimToLimit(cves, limit)
+		cves, tCVE = trimToLimit(cves, perImageLimit)
 		truncated = truncated || tCVE || out[i].CVECount > len(cves)
 		if cves == nil {
 			cves = []ContainerImageCVE{}
@@ -203,6 +204,13 @@ func readHostRunningContainerImages(
 		out[i].CVEs = cves
 	}
 	return out, withheld, truncated, nil
+}
+
+func perImageCVECap(limit int) int {
+	if limit <= 0 || limit > maxPerImageCVELimit {
+		return maxPerImageCVELimit
+	}
+	return limit
 }
 
 func sortContainerImageCVEs(cves []ContainerImageCVE) {
@@ -228,14 +236,14 @@ func fetchContainerImageCVEs(
 	ctx context.Context,
 	deps Dependencies,
 	imageUIDs []string,
-	limit int,
+	perImageLimit int,
 	access querycontract.RepositoryAccessFilter,
 	grantIDs []string,
 ) (map[string]imageCVEStats, bool, bool, error) {
 	cveCypher := hostContainerImageCVEsCypher
 	cveParams := map[string]any{
 		"image_uids":      imageUIDs,
-		"per_image_limit": limit + 1,
+		"per_image_limit": perImageLimit + 1,
 		"image_limit":     len(imageUIDs),
 	}
 	if access.Scoped() {
@@ -276,7 +284,7 @@ func fetchContainerImageCVEs(
 		}
 		exactCount := intVal(row["cve_count"])
 		hasExact := !droppedByGrant && exactCount >= len(cves)
-		if hasExact && exactCount > limit {
+		if hasExact && exactCount > perImageLimit {
 			truncated = true
 		}
 		statsByImage[imgUID] = imageCVEStats{

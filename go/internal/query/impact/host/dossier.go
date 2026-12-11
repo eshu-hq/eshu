@@ -141,8 +141,8 @@ func capNestedSlices(resp *Response) bool {
 		resp.ForensicLogLocations.Sinks[i].LogSourceTypes = capStringSlice(resp.ForensicLogLocations.Sinks[i].LogSourceTypes, 15, &truncated)
 	}
 	for i := range resp.HostPostureAndCVEs.RunningContainerImages {
-		if len(resp.HostPostureAndCVEs.RunningContainerImages[i].CVEs) > 20 {
-			resp.HostPostureAndCVEs.RunningContainerImages[i].CVEs = resp.HostPostureAndCVEs.RunningContainerImages[i].CVEs[:20]
+		if len(resp.HostPostureAndCVEs.RunningContainerImages[i].CVEs) > maxPerImageCVELimit {
+			resp.HostPostureAndCVEs.RunningContainerImages[i].CVEs = resp.HostPostureAndCVEs.RunningContainerImages[i].CVEs[:maxPerImageCVELimit]
 			truncated = true
 		}
 	}

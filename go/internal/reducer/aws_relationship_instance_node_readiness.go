@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -83,10 +84,9 @@ func (awsRelationshipEC2InstanceNodesNotReadyError) FailureClass() string {
 // ecs_task_runs_on_ec2_instance targeting aws_ec2_instance (TARGET is always an
 // instance), and any other verb referencing an EC2 instance when live EC2
 // inventory exists in the same scope generation (non-tombstoned
-// aws_ec2_instance aws_resource fact). On split-slice scopes (e.g. :ecs),
-// ec2InstanceNodesReady delegates to sibling :ec2 readiness via
-// CrossScopeTargets when no local EC2 inventory is present so split-slice
-// batches never deadlock waiting for a nonexistent local EC2 phase.
+// aws_ec2_instance aws_resource fact). Split-slice non-EC2 scopes without
+// local EC2 inventory verify sibling EC2 canonical-node readiness via
+// loadSiblingTargetResources rather than gating on a nonexistent local phase.
 func batchNeedsEC2InstanceNodes(resourceEnvelopes, relationshipEnvelopes []facts.Envelope) bool {
 	for _, env := range relationshipEnvelopes {
 		resource, err := schemadecode.DecodeAWSRelationship(env)
@@ -202,16 +202,26 @@ func (h AWSRelationshipMaterializationHandler) ec2InstanceNodesReady(intent redu
 		return false
 	}
 	state.Key.AcceptanceUnitID = ec2InstanceNodeAcceptanceUnitPrefix + strings.TrimSpace(intent.ScopeID)
-	if ready, found := h.ReadinessLookup(state.Key, gpphase.PhaseCanonicalNodesCommitted); found && ready {
-		return true
+	ready, found := h.ReadinessLookup(state.Key, gpphase.PhaseCanonicalNodesCommitted)
+	return found && ready
+}
+
+func isSplitSliceNonEC2AWSScope(scopeID string) bool {
+	_, _, slice, isAWS := cloudjoin.ParseAWSScopeID(scopeID)
+	return isAWS && slice != "" && slice != "ec2"
+}
+
+func (h AWSRelationshipMaterializationHandler) checkEC2InstanceReadiness(
+	intent reducercontract.Intent,
+	resourceEnvelopes, relationshipEnvelopes []facts.Envelope,
+) (bool, error) {
+	needsEC2 := batchNeedsEC2InstanceNodes(resourceEnvelopes, relationshipEnvelopes)
+	splitCrossEC2 := needsEC2 && isSplitSliceNonEC2AWSScope(intent.ScopeID) &&
+		!scopeHasLiveEC2InstanceResource(resourceEnvelopes) && h.CrossScopeTargets != nil
+	if needsEC2 && !splitCrossEC2 && !h.ec2InstanceNodesReady(intent) {
+		return false, awsRelationshipEC2InstanceNodesNotReadyError{scopeID: intent.ScopeID, generationID: intent.GenerationID}
 	}
-	if _, _, slice, isAWS := cloudjoin.ParseAWSScopeID(intent.ScopeID); isAWS && slice != "" && slice != "ec2" && h.CrossScopeTargets != nil {
-		// Split-slice non-EC2 scopes (e.g. :ecs) resolve EC2 instance targets
-		// from the sibling :ec2 scope via loadSiblingTargetResources, which
-		// enforces sibling ec2_instance_node_materialization readiness.
-		return true
-	}
-	return false
+	return splitCrossEC2, nil
 }
 
 func (h AWSRelationshipMaterializationHandler) siblingEC2InstanceNodesReady(scope cloudjoin.SiblingTargetScope) bool {
@@ -283,21 +293,72 @@ func (h AWSRelationshipMaterializationHandler) loadSiblingTargetResources(
 	if err != nil {
 		return nil, nil, fmt.Errorf("load sibling aws relationship targets: %w", err)
 	}
-	var resources []facts.Envelope
-	scopes := make([]cloudjoin.SiblingTargetScope, len(snapshot.Scopes))
-	copy(scopes, snapshot.Scopes)
+	needsSiblingEC2 := isSplitSliceNonEC2AWSScope(intentScopeID) &&
+		!scopeHasLiveEC2InstanceResource(localResources) &&
+		batchNeedsEC2InstanceNodes(localResources, relationshipEnvelopes)
+	resources, uncommittedEC2 := []facts.Envelope(nil), []string(nil)
+	ec2SiblingReady, sawEC2Sibling := false, false
+	scopes := slices.Clone(snapshot.Scopes)
 	for i, scope := range scopes {
+		_, _, slice, _ := cloudjoin.ParseAWSScopeID(scope.ScopeID)
+		siblingRes := snapshot.Resources[scope.ScopeID]
+		isEC2 := slice == "ec2" || scopeHasLiveEC2InstanceResource(siblingRes)
 		if scope.GenerationActive && scope.NodesCommitted {
-			_, _, slice, _ := cloudjoin.ParseAWSScopeID(scope.ScopeID)
-			siblingRes := snapshot.Resources[scope.ScopeID]
-			if (slice == "ec2" || scopeHasLiveEC2InstanceResource(siblingRes)) && !h.siblingEC2InstanceNodesReady(scope) {
+			if isEC2 && !h.siblingEC2InstanceNodesReady(scope) {
+				sawEC2Sibling = true
 				scopes[i].NodesCommitted = false
 				continue
 			}
+			if isEC2 {
+				sawEC2Sibling, ec2SiblingReady = true, true
+			}
 			resources = append(resources, siblingRes...)
+			continue
+		}
+		if needsSiblingEC2 && (slice == "ec2" || slice == "") {
+			sawEC2Sibling = true
+			uncommittedEC2 = append(uncommittedEC2, scope.ScopeID)
 		}
 	}
-	return resources, pendingSiblingScopeIDs(scopes), nil
+	pending := pendingSiblingScopeIDs(scopes)
+	if needsSiblingEC2 && !ec2SiblingReady {
+		if len(uncommittedEC2) > 0 {
+			pending = mergePendingScopes(pending, uncommittedEC2)
+		} else if !sawEC2Sibling {
+			pending = mergePendingScopes(pending, []string{fmt.Sprintf("aws:%s:%s:ec2", accountID, region)})
+		}
+	}
+	return resources, pending, nil
+}
+
+func mergePendingScopes(base, extra []string) []string {
+	merged := append(slices.Clone(base), extra...)
+	slices.Sort(merged)
+	return slices.Compact(merged)
+}
+
+func (h AWSRelationshipMaterializationHandler) pendingSiblingScopesForPoll(scopes []cloudjoin.SiblingTargetScope, waited []string) []string {
+	adjusted := slices.Clone(scopes)
+	committed := make(map[string]bool, len(adjusted))
+	for i, scope := range adjusted {
+		_, _, slice, _ := cloudjoin.ParseAWSScopeID(scope.ScopeID)
+		if scope.GenerationActive && scope.NodesCommitted && slice == "ec2" && !h.siblingEC2InstanceNodesReady(scope) {
+			adjusted[i].NodesCommitted = false
+		}
+		if adjusted[i].GenerationActive && adjusted[i].NodesCommitted {
+			committed[adjusted[i].ScopeID] = true
+		}
+	}
+	pending := pendingSiblingScopeIDs(adjusted)
+	for _, waitedID := range waited {
+		if !committed[waitedID] {
+			if _, _, slice, ok := cloudjoin.ParseAWSScopeID(waitedID); ok && (slice == "ec2" || slice == "") {
+				pending = append(pending, waitedID)
+			}
+		}
+	}
+	slices.Sort(pending)
+	return slices.Compact(pending)
 }
 
 func pendingSiblingScopeIDs(scopes []cloudjoin.SiblingTargetScope) []string {
@@ -335,58 +396,6 @@ func awsRelationshipPendingSiblingMissing(tally awsRelationshipEdgeTally, pendin
 	return pendingSiblings
 }
 
-func (h AWSRelationshipMaterializationHandler) retractAndWriteAWSRelationshipEdges(
-	ctx context.Context,
-	intent reducercontract.Intent,
-	rows []map[string]any,
-	skipRetract bool,
-) (retractDuration, writeDuration time.Duration, err error) {
-	if !skipRetract {
-		retractStart := time.Now()
-		if h.Ledger != nil {
-			uids, listErr := h.Ledger.ListSourceUIDsForScopes(ctx, awsRelationshipEvidenceSource, []string{intent.ScopeID})
-			if listErr != nil {
-				return 0, 0, fmt.Errorf("list source uids for aws relationship retract: %w", listErr)
-			}
-			if retractErr := h.EdgeWriter.RetractCloudResourceEdgesByUIDs(
-				ctx, uids, []string{intent.ScopeID}, awsRelationshipEvidenceSource,
-			); retractErr != nil {
-				return 0, 0, fmt.Errorf("retract canonical aws relationship edges by uids: %w", retractErr)
-			}
-			if pruneErr := h.Ledger.PruneForScopes(ctx, awsRelationshipEvidenceSource, []string{intent.ScopeID}); pruneErr != nil {
-				return 0, 0, fmt.Errorf("prune aws relationship projected sources: %w", pruneErr)
-			}
-		} else if retractErr := h.EdgeWriter.RetractCloudResourceEdges(
-			ctx,
-			[]string{intent.ScopeID},
-			intent.GenerationID,
-			awsRelationshipEvidenceSource,
-		); retractErr != nil {
-			return 0, 0, fmt.Errorf("retract canonical aws relationship edges: %w", retractErr)
-		}
-		retractDuration = time.Since(retractStart)
-	}
-
-	if len(rows) > 0 {
-		if h.Ledger != nil {
-			uids := sourceUIDsFromRowsByKey(rows, "source_uid")
-			if len(uids) > 0 {
-				if recErr := h.Ledger.RecordProjectedSources(
-					ctx, awsRelationshipEvidenceSource, intent.ScopeID, intent.GenerationID, uids, time.Now(),
-				); recErr != nil {
-					return 0, 0, fmt.Errorf("record aws relationship projected sources: %w", recErr)
-				}
-			}
-		}
-		writeStart := time.Now()
-		if writeErr := h.EdgeWriter.WriteCloudResourceEdges(ctx, rows, intent.ScopeID, intent.GenerationID, awsRelationshipEvidenceSource); writeErr != nil {
-			return 0, 0, fmt.Errorf("write canonical aws relationship edges: %w", writeErr)
-		}
-		writeDuration = time.Since(writeStart)
-	}
-	return retractDuration, writeDuration, nil
-}
-
 func (h AWSRelationshipMaterializationHandler) pollAWSRelationshipSiblingWait(
 	ctx context.Context,
 	intent reducercontract.Intent,
@@ -408,7 +417,7 @@ func (h AWSRelationshipMaterializationHandler) pollAWSRelationshipSiblingWait(
 	if err != nil {
 		return reducercontract.Result{}, true, fmt.Errorf("poll sibling aws relationship scopes: %w", err)
 	}
-	pending := pendingSiblingScopeIDs(scopes)
+	pending := h.pendingSiblingScopesForPoll(scopes, existingWait.MissingKeys)
 	if !crossscope.SameMissingSet(existingWait, pending) {
 		return reducercontract.Result{}, false, nil
 	}

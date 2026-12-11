@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestWriteCloudSecurityFindingsEnrichmentAndContainerImageEdges(t *testing.T) {
@@ -330,6 +331,61 @@ func TestWriteGuardDutyDetectorArchivedSummariesDispatchesBatchedWrite(t *testin
 	}
 	if len(exec.groupCalls) != 1 {
 		t.Fatalf("expected 1 group write, got %d", len(exec.groupCalls))
+	}
+}
+
+func TestDetectorArchivedSummaryUpsertCypherEnforcesMonotonicGuard(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []string{
+		"WHERE",
+		"row.fencing_token > coalesce(r.guardduty_archived_fencing_token, 0)",
+		"row.observed_at_unix > coalesce(r.guardduty_archived_observed_at_unix, 0)",
+		"row.generation_id >= coalesce(r.guardduty_archived_generation_id, '')",
+		"r.guardduty_archived_fencing_token = row.fencing_token",
+		"r.guardduty_archived_observed_at_unix = row.observed_at_unix",
+		"r.guardduty_archived_generation_id = row.generation_id",
+	} {
+		if !strings.Contains(DetectorArchivedSummaryUpsertCypher, want) {
+			t.Fatalf("DetectorArchivedSummaryUpsertCypher missing monotonic guard clause %q:\n%s", want, DetectorArchivedSummaryUpsertCypher)
+		}
+	}
+
+	// Verify GraphWriter deduplicates same-UID batches to the newest (fencing_token, observed_at, generation_id)
+	// and emits monotonic fencing_token and observed_at_unix params.
+	t1 := time.Date(2026, 4, 15, 10, 0, 0, 0, time.UTC)
+	t2 := t1.Add(10 * time.Minute)
+	detUID := "aws:123456789012:us-east-1:aws_guardduty_detector:det-mono"
+
+	stale := DetectorArchivedSummary{
+		DetectorUID: detUID, GenerationID: "gen-1", FencingToken: 1, ObservedAt: t2, ArchivedFindingCount: 2,
+	}
+	newer := DetectorArchivedSummary{
+		DetectorUID: detUID, GenerationID: "gen-2", FencingToken: 2, ObservedAt: t1, ArchivedFindingCount: 9,
+	}
+	newerSameToken := DetectorArchivedSummary{
+		DetectorUID: detUID, GenerationID: "gen-2b", FencingToken: 2, ObservedAt: t2, ArchivedFindingCount: 12,
+	}
+
+	exec := &recordingExecutor{}
+	writer := NewGraphWriter(exec, nil, 10)
+	if err := writer.WriteGuardDutyDetectorArchivedSummaries(context.Background(), []DetectorArchivedSummary{
+		newerSameToken, stale, newer,
+	}); err != nil {
+		t.Fatalf("WriteGuardDutyDetectorArchivedSummaries() error = %v", err)
+	}
+	if len(exec.groupCalls) != 1 || len(exec.groupCalls[0]) != 1 {
+		t.Fatalf("expected 1 batched statement, got %+v", exec.groupCalls)
+	}
+	rows := exec.groupCalls[0][0].Parameters["rows"].([]map[string]any)
+	if len(rows) != 1 {
+		t.Fatalf("expected 1 deduplicated row, got %d: %+v", len(rows), rows)
+	}
+	if rows[0]["fencing_token"] != int64(2) ||
+		rows[0]["observed_at_unix"] != t2.UTC().UnixNano() ||
+		rows[0]["generation_id"] != "gen-2b" ||
+		rows[0]["archived_finding_count"] != int64(12) {
+		t.Fatalf("unexpected winning row params: %#v", rows[0])
 	}
 }
 

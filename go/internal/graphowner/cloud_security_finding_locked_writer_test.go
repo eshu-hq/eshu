@@ -7,6 +7,7 @@ import (
 	"context"
 	"reflect"
 	"testing"
+	"time"
 
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 )
@@ -79,5 +80,60 @@ func TestCloudSecurityFindingLockedWriterSerializesDetectorArchivedWrites(t *tes
 	}
 	if len(target.archivedCalls) != 1 || len(target.archivedCalls[0]) != 1 || target.archivedCalls[0][0].ArchivedFindingCount != 4 {
 		t.Fatalf("archivedCalls = %+v, want 1 call with count=4", target.archivedCalls)
+	}
+}
+
+func TestCloudSecurityFindingLockedWriterDeduplicatesSameUIDToNewestSummary(t *testing.T) {
+	t.Parallel()
+
+	detUID := "aws:123456789012:us-east-1:aws_guardduty_detector:det-dedup"
+	t1 := time.Date(2026, 4, 15, 10, 0, 0, 0, time.UTC)
+	t2 := t1.Add(5 * time.Minute)
+	staleToken := secfinding.DetectorArchivedSummary{
+		DetectorUID:          detUID,
+		GenerationID:         "gen-999",
+		FencingToken:         1,
+		ObservedAt:           t2,
+		ArchivedFindingCount: 1,
+	}
+	olderObs := secfinding.DetectorArchivedSummary{
+		DetectorUID:          detUID,
+		GenerationID:         "gen-001",
+		FencingToken:         2,
+		ObservedAt:           t1,
+		ArchivedFindingCount: 2,
+	}
+	newer := secfinding.DetectorArchivedSummary{
+		DetectorUID:          detUID,
+		GenerationID:         "gen-002",
+		FencingToken:         2,
+		ObservedAt:           t2,
+		ArchivedFindingCount: 9,
+	}
+
+	for name, input := range map[string][]secfinding.DetectorArchivedSummary{
+		"stale_older_newer": {staleToken, olderObs, newer},
+		"newer_older_stale": {newer, olderObs, staleToken},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			gate := &LockOnlyGate{
+				database: &fakeChunkBeginner{},
+				store:    &fakeLockOnlyStore{},
+			}
+			target := &stubCloudSecurityFindingTarget{}
+			writer := NewCloudSecurityFindingLockedWriter(gate, target)
+
+			if err := writer.WriteGuardDutyDetectorArchivedSummaries(context.Background(), input); err != nil {
+				t.Fatalf("WriteGuardDutyDetectorArchivedSummaries() error = %v", err)
+			}
+			if len(target.archivedCalls) != 1 || len(target.archivedCalls[0]) != 1 {
+				t.Fatalf("archivedCalls = %+v, want 1 call with 1 deduplicated summary", target.archivedCalls)
+			}
+			got := target.archivedCalls[0][0]
+			if got.FencingToken != 2 || !got.ObservedAt.Equal(t2) || got.GenerationID != "gen-002" || got.ArchivedFindingCount != 9 {
+				t.Fatalf("winning summary = %+v, want token=2 obs=%v gen-002 count=9", got, t2)
+			}
+		})
 	}
 }

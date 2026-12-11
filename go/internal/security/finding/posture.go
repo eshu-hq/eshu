@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 )
 
 // ImageEdge represents one verified :AFFECTS link to an existing
@@ -123,8 +124,76 @@ type DetectorArchivedSummary struct {
 	DetectorID           string
 	ScopeID              string
 	GenerationID         string
+	FencingToken         int64
+	ObservedAt           time.Time
 	ArchivedFindingCount int64
 	ArchivedCountsByType []DetectorArchivedCount
+}
+
+// DetectorArchivedSummaryObservedAtUnix returns a monotonic int64 UTC unix
+// nanosecond timestamp for t, or 0 when t is zero.
+func DetectorArchivedSummaryObservedAtUnix(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UTC().UnixNano()
+}
+
+// DetectorArchivedSummarySupersedes reports whether candidate deterministically
+// supersedes existing under monotonic (FencingToken, ObservedAt, GenerationID)
+// ordering, with order-independent count tie-breakers when all three match.
+func DetectorArchivedSummarySupersedes(candidate, existing DetectorArchivedSummary) bool {
+	if candidate.FencingToken != existing.FencingToken {
+		return candidate.FencingToken > existing.FencingToken
+	}
+	candObs := DetectorArchivedSummaryObservedAtUnix(candidate.ObservedAt)
+	existObs := DetectorArchivedSummaryObservedAtUnix(existing.ObservedAt)
+	if candObs != existObs {
+		return candObs > existObs
+	}
+	candGen := strings.TrimSpace(candidate.GenerationID)
+	existGen := strings.TrimSpace(existing.GenerationID)
+	if candGen != existGen {
+		return candGen > existGen
+	}
+	if candidate.ArchivedFindingCount != existing.ArchivedFindingCount {
+		return candidate.ArchivedFindingCount > existing.ArchivedFindingCount
+	}
+	return len(candidate.ArchivedCountsByType) > len(existing.ArchivedCountsByType)
+}
+
+// DeduplicateDetectorArchivedSummaries collapses multiple summaries targeting
+// the same DetectorUID to the deterministically newest summary under
+// DetectorArchivedSummarySupersedes, returning rows sorted by DetectorUID.
+func DeduplicateDetectorArchivedSummaries(rows []DetectorArchivedSummary) []DetectorArchivedSummary {
+	if len(rows) == 0 {
+		return nil
+	}
+	bestByUID := make(map[string]DetectorArchivedSummary, len(rows))
+	for _, row := range rows {
+		uid := strings.TrimSpace(row.DetectorUID)
+		if uid == "" {
+			continue
+		}
+		row.DetectorUID = uid
+		existing, seen := bestByUID[uid]
+		if !seen || DetectorArchivedSummarySupersedes(row, existing) {
+			bestByUID[uid] = row
+		}
+	}
+	if len(bestByUID) == 0 {
+		return nil
+	}
+	uids := make([]string, 0, len(bestByUID))
+	for uid := range bestByUID {
+		uids = append(uids, uid)
+	}
+	sort.Strings(uids)
+	out := make([]DetectorArchivedSummary, 0, len(uids))
+	for _, uid := range uids {
+		out = append(out, bestByUID[uid])
+	}
+	return out
 }
 
 // TrustedAdvisorCheckRow is the materialized :TrustedAdvisorCheck node payload

@@ -101,13 +101,15 @@ func TestExtractControlPlaneMetadataCoversAllBranches(t *testing.T) {
 
 func TestExtractGuardDutyDetectorArchivedSummaryBranches(t *testing.T) {
 	t.Parallel()
+	now := time.Date(2026, 4, 15, 12, 0, 0, 0, time.UTC)
+	fence := generationFence{observedAt: now, fencingToken: 7, hasFencingToken: true}
 
 	// Empty attributes -> false.
 	if _, ok := extractGuardDutyDetectorArchivedSummary("scope-1", "gen-1", awsv1.Resource{
 		AccountID:  "123456789012",
 		Region:     "us-east-1",
 		ResourceID: "det-1",
-	}); ok {
+	}, time.Time{}, fence); ok {
 		t.Fatal("expected ok=false for empty attributes")
 	}
 
@@ -117,19 +119,19 @@ func TestExtractGuardDutyDetectorArchivedSummaryBranches(t *testing.T) {
 		Region:     "us-east-1",
 		ResourceID: "det-1",
 		Attributes: map[string]any{"status": "ENABLED"},
-	}); ok {
+	}, time.Time{}, fence); ok {
 		t.Fatal("expected ok=false when neither archived_finding_count nor archived_counts_by_type is present")
 	}
 
-	// Only archived_finding_count present -> true.
+	// Only archived_finding_count present -> true and carries monotonic fencing metadata.
 	sTotal, ok := extractGuardDutyDetectorArchivedSummary("scope-1", "gen-1", awsv1.Resource{
 		AccountID:  "123456789012",
 		Region:     "us-east-1",
 		ResourceID: "det-total",
 		Attributes: map[string]any{"archived_finding_count": 7},
-	})
-	if !ok || sTotal.ArchivedFindingCount != 7 {
-		t.Fatalf("expected ok=true count=7, got ok=%v summary=%+v", ok, sTotal)
+	}, now.Add(time.Minute), fence)
+	if !ok || sTotal.ArchivedFindingCount != 7 || sTotal.FencingToken != 7 || !sTotal.ObservedAt.Equal(now.Add(time.Minute)) {
+		t.Fatalf("expected ok=true count=7 token=7 observed=%v, got ok=%v summary=%+v", now.Add(time.Minute), ok, sTotal)
 	}
 
 	// Only archived_counts_by_type present -> true and totalCount summed.
@@ -143,8 +145,8 @@ func TestExtractGuardDutyDetectorArchivedSummaryBranches(t *testing.T) {
 				{"finding_type": "UnauthorizedAccess:EC2/SSHBruteForce", "count": int64(2)},
 			},
 		},
-	})
-	if !ok || sByType.ArchivedFindingCount != 5 || len(sByType.ArchivedCountsByType) != 2 {
+	}, time.Time{}, fence)
+	if !ok || sByType.ArchivedFindingCount != 5 || len(sByType.ArchivedCountsByType) != 2 || !sByType.ObservedAt.Equal(now) {
 		t.Fatalf("expected ok=true summed count=5, got ok=%v summary=%+v", ok, sByType)
 	}
 
@@ -153,8 +155,18 @@ func TestExtractGuardDutyDetectorArchivedSummaryBranches(t *testing.T) {
 		AccountID:  "123456789012",
 		Region:     "us-east-1",
 		Attributes: map[string]any{"archived_finding_count": 1},
-	}); ok {
+	}, time.Time{}, fence); ok {
 		t.Fatal("expected ok=false when both ResourceID and ARN are blank")
+	}
+
+	// Duplicate detector envelopes in one batch deterministically pick newest ObservedAt regardless of order.
+	olderEnv := mustEncodeAWSResourceEnvelope(t, "f-gd-old", awsv1.ResourceTypeGuardDutyDetector, "det-dup", "123456789012", "us-east-1", map[string]any{"archived_finding_count": 2}, nil)
+	olderEnv.ObservedAt = now
+	newerEnv := mustEncodeAWSResourceEnvelope(t, "f-gd-new", awsv1.ResourceTypeGuardDutyDetector, "det-dup", "123456789012", "us-east-1", map[string]any{"archived_finding_count": 11}, nil)
+	newerEnv.ObservedAt = now.Add(5 * time.Minute)
+	cpRev := extractControlPlaneMetadata(context.Background(), "aws:123456789012:us-east-1:guardduty", "gen-1", []facts.Envelope{newerEnv, olderEnv}, fence)
+	if len(cpRev.detectorArchived) != 1 || cpRev.detectorArchived[0].ArchivedFindingCount != 11 {
+		t.Fatalf("expected newer detector archived summary count=11 to win over later older envelope, got %+v", cpRev.detectorArchived)
 	}
 }
 

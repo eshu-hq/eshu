@@ -210,11 +210,9 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 	// wins the race writes a sourceless edge -- MATCH finds nothing, MERGE never
 	// runs, no error is raised, the work item succeeds, and the later
 	// instance-node commit does not reopen it (#5717).
-	if batchNeedsEC2InstanceNodes(resourceEnvelopes, relationshipEnvelopes) && !h.ec2InstanceNodesReady(intent) {
-		return reducercontract.Result{}, awsRelationshipEC2InstanceNodesNotReadyError{
-			scopeID:      intent.ScopeID,
-			generationID: intent.GenerationID,
-		}
+	splitSliceCrossEC2, ec2Err := h.checkEC2InstanceReadiness(intent, resourceEnvelopes, relationshipEnvelopes)
+	if ec2Err != nil {
+		return reducercontract.Result{}, ec2Err
 	}
 
 	extractStart := time.Now()
@@ -229,6 +227,12 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 	}
 	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, DomainAWSRelationshipMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	extractDuration := time.Since(extractStart)
+
+	if splitSliceCrossEC2 && h.ReadinessWaits == nil {
+		if waitMissing := awsRelationshipPendingSiblingMissing(tally, pendingSiblings); len(waitMissing) > 0 {
+			return reducercontract.Result{}, awsRelationshipTargetNotReadyError{scopeID: intent.ScopeID, generationID: intent.GenerationID, pendingCount: len(waitMissing)}
+		}
+	}
 
 	commitOut, err := h.commitAndWaitAWSRelationships(
 		ctx, intent, existingWait, waitFound, rows, tally, pendingSiblings,

@@ -38,6 +38,7 @@ const (
 	candidateLimit        = 25
 	scopedCandidateLimit  = 250
 	scopedSectionFetchCap = 250
+	maxPerImageCVELimit   = 10
 	maxSummaryLength      = 240
 )
 

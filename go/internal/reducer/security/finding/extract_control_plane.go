@@ -83,8 +83,10 @@ func extractControlPlaneMetadata(
 		switch rt {
 		case awsv1.ResourceTypeGuardDutyDetector:
 			out.observedControlServices["guardduty"] = struct{}{}
-			if summary, ok := extractGuardDutyDetectorArchivedSummary(scopeID, generationID, res); ok {
-				detectorsByUID[summary.DetectorUID] = summary
+			if summary, ok := extractGuardDutyDetectorArchivedSummary(scopeID, generationID, res, env.ObservedAt, fence); ok {
+				if existing, seen := detectorsByUID[summary.DetectorUID]; !seen || secfinding.DetectorArchivedSummarySupersedes(summary, existing) {
+					detectorsByUID[summary.DetectorUID] = summary
+				}
 			}
 		case "aws_securityhub_hub":
 			out.observedControlServices["securityhub"] = struct{}{}
@@ -129,6 +131,8 @@ func extractGuardDutyDetectorArchivedSummary(
 	scopeID string,
 	generationID string,
 	res awsv1.Resource,
+	envObserved time.Time,
+	fence generationFence,
 ) (secfinding.DetectorArchivedSummary, bool) {
 	attrs := awsResourceNestedAttributes(res.Attributes)
 	if len(attrs) == 0 {
@@ -152,6 +156,7 @@ func extractGuardDutyDetectorArchivedSummary(
 		return secfinding.DetectorArchivedSummary{}, false
 	}
 	uid := cloudjoin.CloudResourceUID(res.AccountID, res.Region, awsv1.ResourceTypeGuardDutyDetector, resID)
+	observedAt := resolveEnvelopeObservedTime(envObserved, fence.observedAt)
 	return secfinding.DetectorArchivedSummary{
 		DetectorUID:          uid,
 		AccountID:            strings.TrimSpace(res.AccountID),
@@ -159,6 +164,8 @@ func extractGuardDutyDetectorArchivedSummary(
 		DetectorID:           resID,
 		ScopeID:              scopeID,
 		GenerationID:         generationID,
+		FencingToken:         fence.fencingToken,
+		ObservedAt:           observedAt,
 		ArchivedFindingCount: totalCount,
 		ArchivedCountsByType: byType,
 	}, true

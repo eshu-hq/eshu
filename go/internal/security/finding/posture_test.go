@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func boolPtr(b bool) *bool { return &b }
@@ -230,5 +231,46 @@ func TestMergeTrustedAdvisorChecks(t *testing.T) {
 		TrustedAdvisorStatusRank("WARNING") <= TrustedAdvisorStatusRank("OK") ||
 		TrustedAdvisorStatusRank("OK") <= TrustedAdvisorStatusRank("UNKNOWN") {
 		t.Fatal("TrustedAdvisorStatusRank order violated")
+	}
+}
+
+func TestDeduplicateDetectorArchivedSummariesMonotonicPrecedence(t *testing.T) {
+	t.Parallel()
+
+	if got := DetectorArchivedSummaryObservedAtUnix(time.Time{}); got != 0 {
+		t.Fatalf("zero time unix = %d, want 0", got)
+	}
+	t1 := time.Date(2026, 4, 15, 10, 0, 0, 0, time.UTC)
+	t2 := t1.Add(time.Minute)
+	if got := DetectorArchivedSummaryObservedAtUnix(t1); got != t1.UTC().UnixNano() {
+		t.Fatalf("non-zero time unix = %d, want %d", got, t1.UTC().UnixNano())
+	}
+
+	if got := DeduplicateDetectorArchivedSummaries(nil); got != nil {
+		t.Fatalf("nil input = %v, want nil", got)
+	}
+	if got := DeduplicateDetectorArchivedSummaries([]DetectorArchivedSummary{{DetectorUID: "  "}}); got != nil {
+		t.Fatalf("blank uid input = %v, want nil", got)
+	}
+
+	// Token > ObservedAt > GenerationID > ArchivedFindingCount > len(ArchivedCountsByType).
+	lowToken := DetectorArchivedSummary{DetectorUID: "d-b", FencingToken: 1, ObservedAt: t2, GenerationID: "gen-9", ArchivedFindingCount: 99}
+	highToken := DetectorArchivedSummary{DetectorUID: "d-b", FencingToken: 2, ObservedAt: t1, GenerationID: "gen-1", ArchivedFindingCount: 3}
+	highTokenNewObs := DetectorArchivedSummary{DetectorUID: "d-b", FencingToken: 2, ObservedAt: t2, GenerationID: "gen-1", ArchivedFindingCount: 4}
+	highTokenNewGen := DetectorArchivedSummary{DetectorUID: "d-b", FencingToken: 2, ObservedAt: t2, GenerationID: "gen-2", ArchivedFindingCount: 5}
+	tieHigherCount := DetectorArchivedSummary{DetectorUID: "d-a", FencingToken: 1, ObservedAt: t1, GenerationID: "gen-1", ArchivedFindingCount: 8}
+	tieLowerCount := DetectorArchivedSummary{DetectorUID: "d-a", FencingToken: 1, ObservedAt: t1, GenerationID: "gen-1", ArchivedFindingCount: 2}
+
+	got := DeduplicateDetectorArchivedSummaries([]DetectorArchivedSummary{
+		highTokenNewGen, lowToken, highToken, highTokenNewObs, tieLowerCount, tieHigherCount,
+	})
+	if len(got) != 2 || got[0].DetectorUID != "d-a" || got[1].DetectorUID != "d-b" {
+		t.Fatalf("sorted deduped UIDs mismatch: %+v", got)
+	}
+	if got[0].ArchivedFindingCount != 8 {
+		t.Fatalf("d-a tie-breaker count = %d, want 8", got[0].ArchivedFindingCount)
+	}
+	if got[1].GenerationID != "gen-2" || got[1].ArchivedFindingCount != 5 {
+		t.Fatalf("d-b winner = %+v, want gen-2 count=5", got[1])
 	}
 }

@@ -6,7 +6,6 @@ package graphowner
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 )
@@ -96,31 +95,27 @@ func (w *CloudSecurityFindingLockedWriter) RetractTrustedAdvisorChecks(ctx conte
 }
 
 // WriteGuardDutyDetectorArchivedSummaries serializes detector :CloudResource
-// archived-count mutations under LockOnlyGate's per-uid advisory locks.
+// archived-count mutations under LockOnlyGate's per-uid advisory locks. When
+// multiple rows share a UID in one batch, it deterministically selects the
+// newest (fencing_token, observed_at, generation_id) summary before writing.
 func (w *CloudSecurityFindingLockedWriter) WriteGuardDutyDetectorArchivedSummaries(ctx context.Context, rows []secfinding.DetectorArchivedSummary) error {
-	if len(rows) == 0 {
+	deduped := secfinding.DeduplicateDetectorArchivedSummaries(rows)
+	if len(deduped) == 0 {
 		return nil
 	}
-	lockRows := make([]map[string]any, 0, len(rows))
-	byUID := make(map[string][]secfinding.DetectorArchivedSummary, len(rows))
-	for _, row := range rows {
-		uid := strings.TrimSpace(row.DetectorUID)
-		if uid == "" {
-			continue
-		}
-		if _, seen := byUID[uid]; !seen {
-			lockRows = append(lockRows, map[string]any{"uid": uid})
-		}
-		byUID[uid] = append(byUID[uid], row)
-	}
-	if len(lockRows) == 0 {
-		return nil
+	lockRows := make([]map[string]any, 0, len(deduped))
+	byUID := make(map[string]secfinding.DetectorArchivedSummary, len(deduped))
+	for _, row := range deduped {
+		lockRows = append(lockRows, map[string]any{"uid": row.DetectorUID})
+		byUID[row.DetectorUID] = row
 	}
 	return w.gate.WriteLockedRows(ctx, familyGuardDutyDetectorArchived, lockRows, func(ctx context.Context, chunk []map[string]any) error {
 		chunkSummaries := make([]secfinding.DetectorArchivedSummary, 0, len(chunk))
 		for _, item := range chunk {
 			uid, _ := item["uid"].(string)
-			chunkSummaries = append(chunkSummaries, byUID[uid]...)
+			if summary, ok := byUID[uid]; ok {
+				chunkSummaries = append(chunkSummaries, summary)
+			}
 		}
 		return w.target.WriteGuardDutyDetectorArchivedSummaries(ctx, chunkSummaries)
 	})

@@ -526,10 +526,9 @@ func TestBatchNeedsEC2InstanceNodesForECSTaskRunsOnEC2(t *testing.T) {
 	})
 	ecsTaskRes.ScopeID = ecsScope
 	ecsRunsOnEC2.ScopeID = ecsScope
-	if !uncommittedHandler.ec2InstanceNodesReady(ecsIntent) {
-		t.Fatal("split-slice :ecs with CrossScopeTargets must delegate EC2 readiness to sibling loader instead of deadlocking on local :ecs")
+	if uncommittedHandler.ec2InstanceNodesReady(ecsIntent) {
+		t.Fatal("ec2InstanceNodesReady must fail closed for local :ecs instead of blindly returning true without verifying sibling EC2 readiness")
 	}
-	// Verify every guard of ec2InstanceNodesReady fails closed when not split-slice non-EC2 with CrossScopeTargets.
 	if (&AWSRelationshipMaterializationHandler{
 		ReadinessLookup: perUnitReadyLookup(map[string]bool{
 			"ec2_instance_node_materialization:" + ecsScope: false, // found=true, ready=false!

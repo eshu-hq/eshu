@@ -445,3 +445,50 @@ func (h AWSRelationshipMaterializationHandler) commitAndWaitAWSRelationships(
 	out.skipRetract = out.skipRetract || !waitDecision.Commit
 	return out, nil
 }
+
+func (h AWSRelationshipMaterializationHandler) retractAndWriteAWSRelationshipEdges(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	rows []map[string]any,
+	skipRetract bool,
+) (retractDuration, writeDuration time.Duration, err error) {
+	if !skipRetract {
+		retractStart := h.nowTime()
+		if h.Ledger != nil {
+			uids, listErr := h.Ledger.ListSourceUIDsForScopes(ctx, awsRelationshipEvidenceSource, []string{intent.ScopeID})
+			if listErr != nil {
+				return 0, 0, fmt.Errorf("list source uids for aws relationship retract: %w", listErr)
+			}
+			if retractErr := h.EdgeWriter.RetractCloudResourceEdgesByUIDs(
+				ctx, uids, []string{intent.ScopeID}, awsRelationshipEvidenceSource,
+			); retractErr != nil {
+				return 0, 0, fmt.Errorf("retract canonical aws relationship edges by uids: %w", retractErr)
+			}
+			if pruneErr := h.Ledger.PruneForScopes(ctx, awsRelationshipEvidenceSource, []string{intent.ScopeID}); pruneErr != nil {
+				return 0, 0, fmt.Errorf("prune aws relationship projected sources: %w", pruneErr)
+			}
+		} else if retractErr := h.EdgeWriter.RetractCloudResourceEdges(
+			ctx, []string{intent.ScopeID}, intent.GenerationID, awsRelationshipEvidenceSource,
+		); retractErr != nil {
+			return 0, 0, fmt.Errorf("retract canonical aws relationship edges: %w", retractErr)
+		}
+		retractDuration = h.nowTime().Sub(retractStart)
+	}
+	if len(rows) > 0 {
+		if h.Ledger != nil {
+			if uids := sourceUIDsFromRowsByKey(rows, "source_uid"); len(uids) > 0 {
+				if recErr := h.Ledger.RecordProjectedSources(
+					ctx, awsRelationshipEvidenceSource, intent.ScopeID, intent.GenerationID, uids, h.nowTime(),
+				); recErr != nil {
+					return 0, 0, fmt.Errorf("record aws relationship projected sources: %w", recErr)
+				}
+			}
+		}
+		writeStart := h.nowTime()
+		if writeErr := h.EdgeWriter.WriteCloudResourceEdges(ctx, rows, intent.ScopeID, intent.GenerationID, awsRelationshipEvidenceSource); writeErr != nil {
+			return 0, 0, fmt.Errorf("write canonical aws relationship edges: %w", writeErr)
+		}
+		writeDuration = h.nowTime().Sub(writeStart)
+	}
+	return retractDuration, writeDuration, nil
+}
