@@ -207,9 +207,11 @@ func formI(t *testing.T) string {
 // incremental statement deletes by Tid Scan,
 // never plans a rescanning nested loop, and reads the state side by the
 // primary key. The shipped statement and the rejected form (i) are its RED.
+// Autovacuum is off on both tables and the seed order is fixed, so each plan
+// is taken at planted statistics (#12592).
 func TestIncrementalLinkPlanClassUnderPlantedStatistics(t *testing.T) {
 	l := openLedgerDB(t)
-	l.exec(t, `ALTER TABLE changed_since_key_state SET (autovacuum_enabled = false)`)
+	l.disableAutovacuum(t, "fact_records", "changed_since_key_state")
 	t.Cleanup(func() { _, _ = l.raw.ExecContext(l.ctx, `ANALYZE changed_since_key_state`) })
 	for i := range 20 {
 		l.exec(t, `
@@ -218,14 +220,18 @@ SELECT $1, 'content_entities', 'ent:' || k, 'content_entity', sha256(($1 || k)::
 FROM generate_series(1, 20000) AS k`, fmt.Sprintf("filler-%02d", i))
 	}
 	w := linksfreshnessstore.NewLinkWriter(l.store)
-	sizes := map[string]int{"s600": 600, "s45k": 45000}
-	for scopeID, keys := range sizes {
-		l.seedRekeyScope(t, w, scopeID, keys, keys/10)
+	sizes := []struct {
+		id   string
+		keys int
+	}{{"s600", 600}, {"s45k", 45000}}
+	for _, size := range sizes {
+		l.seedRekeyScope(t, w, size.id, size.keys, size.keys/10)
 	}
 
-	for _, scopeID := range []string{"s600", "s45k"} {
+	for _, size := range sizes {
+		scopeID := size.id
 		for _, state := range statsStates {
-			l.plantStats(t, state, scopeID, sizes[scopeID])
+			l.plantStats(t, state, scopeID, size.keys)
 			label := scopeID + "/" + state
 			failures, rows := planClassFailures(t, l.explainIncremental(t, linksfreshnessstore.IncrementalLinkSQL, scopeID), state == "over")
 			if state == "absent" && rows > 1 {
@@ -252,6 +258,7 @@ FROM generate_series(1, 20000) AS k`, fmt.Sprintf("filler-%02d", i))
 			}
 		}
 	}
+	l.requireNoAutovacuum(t, "fact_records", "changed_since_key_state")
 }
 
 func hasPrefix(items []string, prefix string) bool {

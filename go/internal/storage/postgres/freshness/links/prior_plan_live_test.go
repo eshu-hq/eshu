@@ -53,16 +53,35 @@ func factRecordsFailure(nodes []planNode, scopeID string) string {
 // arbiter ruling arb-7127-3d "FOR THE COORDINATOR TO FILE" item 1), with the
 // P1 class of arb-7127-g8, which it inherits from the shared diff and state
 // move. For a 600-key and a 45,000-key scope among 20 filler scopes of 20,000
-// state rows, under the four planted statistics states: fact_records is read
-// once by a (scope_id, generation_id) index for the activating generation;
-// the state delete is a Tid Scan; no Nested Loop rescans its inner side; the
-// state side is read by the primary key's scope_id prefix. One analyzed run
-// fires no trigger. REDs: a scope predicate on the delete target breaks (a),
-// and without the fact_records (scope, generation) indexes G3 fails.
+// state rows, and 20 noise scopes of 10,000 fact_records rows, under the four
+// planted statistics states of the state table and both fact_records states
+// (the empty template's statistics, then analyzed after the seed):
+// fact_records is read once by a (scope_id, generation_id) index for the
+// activating generation; the state delete is a Tid Scan; no Nested Loop
+// rescans its inner side; the state side is read by the primary key's
+// scope_id prefix. One analyzed run fires no trigger. REDs: a scope
+// predicate on the delete target breaks (a), and without the fact_records
+// (scope, generation) indexes G3 fails.
+//
+// Autovacuum is off on both tables and the seed order is fixed, so every plan
+// is taken at planted statistics (#12592). With only the two scopes in
+// fact_records, r45k's activating generation is half the table, and an
+// autoanalyze taken after the r600 seed prices r600's generation at half the
+// table too; at that estimate a sequential scan costs within 3% of the bitmap
+// scan. The noise scopes keep each generation a minority of fact_records, as
+// in production, and mirror TestLinkStatementPlanShape's G3 fixture. They are
+// seeded first, so an analyze at any point sees r600's generation as a small
+// share of the table.
 func TestRebaseLinkPlanShape(t *testing.T) {
 	l := openLedgerDB(t)
-	l.exec(t, `ALTER TABLE changed_since_key_state SET (autovacuum_enabled = false)`)
+	l.disableAutovacuum(t, "fact_records", "changed_since_key_state")
 	t.Cleanup(func() { _, _ = l.raw.ExecContext(l.ctx, `ANALYZE changed_since_key_state`) })
+	for i := range 20 {
+		noise := fmt.Sprintf("noise-%02d", i)
+		l.seedScope(t, noise)
+		l.seedGeneration(t, noise, noise+"-g0", false, "active", fixtureEpoch, time.Time{})
+		l.seedBulkGeneration(t, noise, noise+"-g0", 10000, 0)
+	}
 	for i := range 20 {
 		l.exec(t, `
 INSERT INTO changed_since_key_state (scope_id, fact_category, stable_fact_key, fact_kind, state)
@@ -70,9 +89,12 @@ SELECT $1, 'content_entities', 'ent:' || k, 'content_entity', sha256(($1 || k)::
 FROM generate_series(1, 20000) AS k`, fmt.Sprintf("filler-%02d", i))
 	}
 	w := linksfreshnessstore.NewLinkWriter(l.store)
-	sizes := map[string]int{"r600": 600, "r45k": 45000}
-	for scopeID, keys := range sizes {
-		l.seedRekeyScope(t, w, scopeID, keys, keys/10)
+	scopes := []struct {
+		id   string
+		keys int
+	}{{"r600", 600}, {"r45k", 45000}}
+	for _, scope := range scopes {
+		l.seedRekeyScope(t, w, scope.id, scope.keys, scope.keys/10)
 	}
 	const anchor = "WHERE t.ctid = ANY"
 	if !strings.Contains(linksfreshnessstore.RebaseLinkSQL, anchor) {
@@ -80,49 +102,98 @@ FROM generate_series(1, 20000) AS k`, fmt.Sprintf("filler-%02d", i))
 	}
 	scopedDelete := strings.Replace(linksfreshnessstore.RebaseLinkSQL, anchor, "WHERE t.scope_id = $1 AND t.ctid = ANY", 1)
 
-	for _, scopeID := range []string{"r600", "r45k"} {
-		for _, state := range statsStates {
-			l.plantStats(t, state, scopeID, sizes[scopeID])
-			label := scopeID + "/" + state
-			plan := l.explainRebase(t, linksfreshnessstore.RebaseLinkSQL, scopeID, false)
-			failures, rows := planClassFailures(t, plan, state == "over")
-			if state == "absent" && rows > 1 {
-				t.Fatalf("%s: precondition not met, state side estimated at %.0f rows (want at most 1)", label, rows)
-			}
-			nodes, _ := planNodes(t, plan)
-			if f := factRecordsFailure(nodes, scopeID); f != "" {
-				failures = append(failures, "G3 "+f)
-			}
-			if len(failures) > 0 {
-				t.Errorf("%s: RebaseLinkSQL breaks the plan class: %s", label, strings.Join(failures, "; "))
-			} else {
-				t.Logf("%s: plan class holds (state side estimated at %.0f rows)", label, rows)
-			}
-			if state != "absent" {
-				continue
-			}
-			if red, _ := planClassFailures(t, l.explainRebase(t, scopedDelete, scopeID, false), false); !hasPrefix(red, "(a)") {
-				t.Errorf("%s: the scoped delete passed (a); the gate cannot see it: %v", label, red)
-			}
+	for _, factStats := range []string{"fact_records at template statistics", "fact_records analyzed"} {
+		if factStats == "fact_records analyzed" {
+			l.exec(t, `ANALYZE fact_records`)
 		}
-		// One analyzed run at fresh statistics: no trigger fires, and the
-		// fact_records access still holds with real row counts.
-		l.plantStats(t, "fresh", scopeID, sizes[scopeID])
-		nodes, triggers := planNodes(t, l.explainRebase(t, linksfreshnessstore.RebaseLinkSQL, scopeID, true))
-		if f := factRecordsFailure(nodes, scopeID); f != "" || len(triggers) != 0 {
-			t.Errorf("%s analyzed: %s; triggers %v", scopeID, f, triggers)
+		for _, scope := range scopes {
+			l.rebasePlanShape(t, factStats, scope.id, scope.keys, scopedDelete)
 		}
-		for _, relation := range []string{"fact_records", "changed_since_key_state"} {
-			for _, a := range accessesOf(nodes, relation) {
-				t.Logf("%s analyzed: %s by %s %q cond %q, %.0f rows, %.0f buffers",
-					scopeID, relation, a.nodeType, a.indexName, a.indexCond, a.rows, a.buffers)
-			}
+	}
+	l.requireNoAutovacuum(t, "fact_records", "changed_since_key_state")
+}
+
+// rebasePlanShape checks one scope of TestRebaseLinkPlanShape under the four
+// planted state-table statistics, then one analyzed run, then the G3 RED.
+func (l *ledgerDB) rebasePlanShape(t *testing.T, factStats, scopeID string, keys int, scopedDelete string) {
+	t.Helper()
+	for _, state := range statsStates {
+		l.plantStats(t, state, scopeID, keys)
+		label := factStats + "/" + scopeID + "/" + state
+		plan := l.explainRebase(t, linksfreshnessstore.RebaseLinkSQL, scopeID, false)
+		failures, rows := planClassFailures(t, plan, state == "over")
+		if state == "absent" && rows > 1 {
+			t.Fatalf("%s: precondition not met, state side estimated at %.0f rows (want at most 1)", label, rows)
 		}
-		// RED for G3: without the (scope, generation) indexes the access fails.
-		red, _ := planNodes(t, l.explainRebase(t, linksfreshnessstore.RebaseLinkSQL, scopeID, false,
-			`DROP INDEX fact_records_scope_generation_idx`, `DROP INDEX IF EXISTS fact_records_scope_generation_keyset_idx`))
-		if factRecordsFailure(red, scopeID) == "" {
-			t.Errorf("%s: G3 passed with the fact_records indexes dropped; the check cannot fail", scopeID)
+		nodes, _ := planNodes(t, plan)
+		if f := factRecordsFailure(nodes, scopeID); f != "" {
+			failures = append(failures, "G3 "+f)
+		}
+		if len(failures) > 0 {
+			t.Errorf("%s: RebaseLinkSQL breaks the plan class: %s", label, strings.Join(failures, "; "))
+		} else {
+			t.Logf("%s: plan class holds (state side estimated at %.0f rows)", label, rows)
+		}
+		if state != "absent" {
+			continue
+		}
+		if red, _ := planClassFailures(t, l.explainRebase(t, scopedDelete, scopeID, false), false); !hasPrefix(red, "(a)") {
+			t.Errorf("%s: the scoped delete passed (a); the gate cannot see it: %v", label, red)
+		}
+	}
+	// One analyzed run at fresh statistics: no trigger fires, and the
+	// fact_records access still holds with real row counts.
+	label := factStats + "/" + scopeID
+	l.plantStats(t, "fresh", scopeID, keys)
+	nodes, triggers := planNodes(t, l.explainRebase(t, linksfreshnessstore.RebaseLinkSQL, scopeID, true))
+	if f := factRecordsFailure(nodes, scopeID); f != "" || len(triggers) != 0 {
+		t.Errorf("%s analyzed: %s; triggers %v", label, f, triggers)
+	}
+	for _, relation := range []string{"fact_records", "changed_since_key_state"} {
+		for _, a := range accessesOf(nodes, relation) {
+			t.Logf("%s analyzed: %s by %s %q cond %q, %.0f rows, %.0f buffers",
+				label, relation, a.nodeType, a.indexName, a.indexCond, a.rows, a.buffers)
+		}
+	}
+	// RED for G3: without the (scope, generation) indexes the access fails.
+	red, _ := planNodes(t, l.explainRebase(t, linksfreshnessstore.RebaseLinkSQL, scopeID, false,
+		`DROP INDEX fact_records_scope_generation_idx`, `DROP INDEX IF EXISTS fact_records_scope_generation_keyset_idx`))
+	if f := factRecordsFailure(red, scopeID); f == "" {
+		t.Errorf("%s: G3 passed with the fact_records indexes dropped; the check cannot fail", label)
+	} else {
+		t.Logf("%s: G3 RED with the fact_records indexes dropped: %s", label, f)
+	}
+}
+
+// disableAutovacuum turns autovacuum off on each table, so a plan-shape test
+// plans at the statistics it planted and not at the moment an autoanalyze ran
+// (#12592).
+func (l *ledgerDB) disableAutovacuum(t *testing.T, tables ...string) {
+	t.Helper()
+	for _, table := range tables {
+		l.exec(t, `ALTER TABLE `+table+` SET (autovacuum_enabled = false)`)
+	}
+}
+
+// requireNoAutovacuum fails when autovacuum vacuumed or analyzed any of the
+// relations during the test. A plan-shape test plants its statistics; an
+// autovacuum pass between the seed and a plan replaces them with whatever
+// rows had committed at that moment (#12592). The guard reads the
+// pg_stat_user_tables counters, so it fires only if an autovacuum pass ran
+// on a listed table, which in practice means the ALTER was removed; it
+// cannot catch a pass on another table or any other way statistics change.
+func (l *ledgerDB) requireNoAutovacuum(t *testing.T, relations ...string) {
+	t.Helper()
+	for _, relation := range relations {
+		var vacuums, analyzes int64
+		if err := l.raw.QueryRowContext(l.ctx, `
+SELECT autovacuum_count, autoanalyze_count FROM pg_stat_user_tables
+WHERE schemaname = 'public' AND relname = $1`, relation).Scan(&vacuums, &analyzes); err != nil {
+			t.Fatalf("autovacuum counters of %s: %v", relation, err)
+		}
+		if vacuums != 0 || analyzes != 0 {
+			t.Errorf("%s: autovacuum ran %d vacuums and %d analyzes during the test; the planned statistics were not the planted ones",
+				relation, vacuums, analyzes)
 		}
 	}
 }
