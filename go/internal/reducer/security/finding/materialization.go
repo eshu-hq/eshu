@@ -413,10 +413,7 @@ func collectServicesToRetract(
 		}
 		return sortedStringKeys(seen), nil
 	}
-	if len(seen) > 0 {
-		return sortedStringKeys(seen), nil
-	}
-	if coverage.serviceSlice == "" && coverage.emptyGeneration {
+	if coverage.serviceSlice == "" {
 		if lister, ok := writer.(ScopeSourceServiceLister); ok {
 			existing, err := lister.ListScopeSourceServices(ctx, []string{scopeID}, accountIDs)
 			if err != nil {
