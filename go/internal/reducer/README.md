@@ -272,7 +272,7 @@ Domain and intent helpers:
   `INSTANCE_OF` and `DEPLOYMENT_SOURCE` graph writes. This direction correction
   adds no query or loop, and existing workload materialization logs and stats
   remain the operator-facing diagnostic surface.
-- `InferWorkloadKind`, `InferWorkloadClassification` — `projection.go:152, 169`.
+- `InferWorkloadKind`, `InferWorkloadClassification` (`projection.go`); a repo with 2+ non-library Helm charts and no runtime signal is `utility` (#12571).
 
 ## Dependencies
 

@@ -225,6 +225,54 @@ func TestDeployableUnitKeyFromPathPreservesExplicitUnitKeys(t *testing.T) {
 			relativePath: "docker/local/Dockerfile",
 			want:         "sample-service-api",
 		},
+		{
+			name:         "files wrapper walks up to owning module",
+			repoName:     "platform-modules",
+			relativePath: "modules/worker/files/Dockerfile",
+			want:         "worker",
+		},
+		{
+			name:         "root files wrapper collapses to repo service",
+			repoName:     "sample-service-api",
+			relativePath: "files/Dockerfile",
+			want:         "sample-service-api",
+		},
+		{
+			name:         "root assets wrapper collapses to repo service",
+			repoName:     "sample-service-api",
+			relativePath: "assets/Dockerfile",
+			want:         "sample-service-api",
+		},
+		{
+			name:         "root scripts wrapper collapses to repo service",
+			repoName:     "sample-service-api",
+			relativePath: "scripts/Dockerfile",
+			want:         "sample-service-api",
+		},
+		{
+			name:         "nested docker variant walks up to owning service",
+			repoName:     "monolith",
+			relativePath: "services/billing/docker/prod/Dockerfile",
+			want:         "billing",
+		},
+		{
+			name:         "stacked wrappers collapse to repo service",
+			repoName:     "sample-service-api",
+			relativePath: "deploy/docker/Dockerfile",
+			want:         "sample-service-api",
+		},
+		{
+			name:         "bare variant dir without wrapper stays distinct",
+			repoName:     "monolith",
+			relativePath: "services/billing/prod/Dockerfile",
+			want:         "prod",
+		},
+		{
+			name:         "wrapper match ignores case and keeps owner casing",
+			repoName:     "monolith",
+			relativePath: "services/Billing/Files/Dockerfile",
+			want:         "Billing",
+		},
 	}
 
 	for _, tc := range testCases {

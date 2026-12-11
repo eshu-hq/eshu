@@ -5,6 +5,7 @@ package reducer
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -20,6 +21,23 @@ type repoSignals struct {
 	hasArgoCD     bool
 	confidence    float64
 	provenance    []string
+	// helmChartPaths holds the distinct Chart.yaml paths of non-library
+	// charts. A set, not a counter, so a re-emitted file fact counts once.
+	helmChartPaths map[string]struct{}
+}
+
+// helmChartRepositoryProvenance marks a repository that holds more than one
+// deployable Helm chart. Such a repository publishes charts for others and is
+// classified as a utility unless it also carries direct runtime evidence.
+const helmChartRepositoryProvenance = "helm_chart_repository"
+
+// nonDeployableDockerfileDirs are path segments whose Dockerfiles are test
+// fixtures or examples, never a deployable runtime of the repository.
+var nonDeployableDockerfileDirs = map[string]struct{}{
+	"__tests__": {},
+	"examples":  {},
+	"fixtures":  {},
+	"testdata":  {},
 }
 
 // ExtractWorkloadCandidates builds workload candidates and deployment overlay
@@ -101,6 +119,9 @@ func ExtractWorkloadCandidates(envelopes []facts.Envelope) ([]WorkloadCandidate,
 			Confidence:    sig.confidence,
 			Provenance:    append([]string(nil), sig.provenance...),
 			APIEndpoints:  append([]APIEndpointSignal(nil), apiEndpoints[repoID]...),
+		}
+		if countTopLevelHelmCharts(sig.helmChartPaths) > 1 {
+			candidate.Provenance = append(candidate.Provenance, helmChartRepositoryProvenance)
 		}
 		candidate.Classification = InferWorkloadClassification(candidate)
 		candidates = append(candidates, candidate)
@@ -189,13 +210,25 @@ func extractArtifactSignals(
 	lang := strings.ToLower(strings.TrimSpace(language))
 
 	// Helm chart: Chart.yaml with chart_type indicates a packaged deployment.
+	// A library chart only shares templates and is never deployed itself.
 	if chartType := strings.TrimSpace(fmt.Sprint(fileData["chart_type"])); chartType != "" && chartType != "<nil>" {
+		if strings.EqualFold(chartType, "library") {
+			return
+		}
 		sig.addProvenance(string(SignalHelmChart), DefaultWorkloadSignalConfidence.ConfidenceFor(SignalHelmChart))
+		if sig.helmChartPaths == nil {
+			sig.helmChartPaths = make(map[string]struct{})
+		}
+		sig.helmChartPaths[strings.TrimSpace(relativePath)] = struct{}{}
 		return
 	}
 
-	// Dockerfile: language is "dockerfile" and has parsed stages.
+	// Dockerfile: language is "dockerfile" and has parsed stages. Dockerfiles
+	// under fixture or example directories are not the repository's runtime.
 	if lang == "dockerfile" && len(sliceValue(fileData["dockerfile_stages"])) > 0 {
+		if hasNonDeployableDockerfileDir(relativePath) {
+			return
+		}
 		dockerfileConfidence := DefaultWorkloadSignalConfidence.ConfidenceFor(SignalDockerfileRuntime)
 		sig.addProvenance(string(SignalDockerfileRuntime), dockerfileConfidence)
 		if relativePath != "" {
@@ -238,6 +271,19 @@ func extractArtifactSignals(
 			sig.addProvenance(string(SignalGitHubActionsWorkflow), DefaultWorkloadSignalConfidence.ConfidenceFor(SignalGitHubActionsWorkflow))
 		}
 	}
+}
+
+// hasNonDeployableDockerfileDir reports whether relativePath has a whole
+// directory segment naming test fixtures or examples. It matches segments,
+// not substrings, so services/example-api/Dockerfile is still deployable.
+func hasNonDeployableDockerfileDir(relativePath string) bool {
+	segments := strings.Split(filepath.ToSlash(strings.TrimSpace(relativePath)), "/")
+	for _, segment := range segments[:len(segments)-1] {
+		if _, ok := nonDeployableDockerfileDirs[strings.ToLower(strings.TrimSpace(segment))]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func hasCloudFormationSignals(fileData map[string]any) bool {
@@ -313,6 +359,54 @@ func sortedKeys(m map[string]struct{}) []string {
 func sliceValue(value any) []any {
 	items, _ := value.([]any)
 	return items
+}
+
+// countTopLevelHelmCharts counts distinct non-library Helm charts excluding
+// vendored subcharts nested beneath another counted chart's charts/ directory
+// (for example chart/Chart.yaml + chart/charts/redis/Chart.yaml). A multi-chart
+// repository such as charts/alpha/Chart.yaml + charts/beta/Chart.yaml has no
+// enclosing Chart.yaml, so both top-level charts count.
+func countTopLevelHelmCharts(paths map[string]struct{}) int {
+	if len(paths) <= 1 {
+		return len(paths)
+	}
+	chartDirs := make(map[string]struct{}, len(paths))
+	blankCount := 0
+	for raw := range paths {
+		clean := filepath.ToSlash(filepath.Clean(strings.TrimSpace(raw)))
+		if clean == "" || clean == "." {
+			blankCount++
+			continue
+		}
+		dir := filepath.ToSlash(filepath.Dir(clean))
+		chartDirs[strings.ToLower(dir)] = struct{}{}
+	}
+	count := blankCount
+	for dir := range chartDirs {
+		if isVendoredSubchartDir(dir, chartDirs) {
+			continue
+		}
+		count++
+	}
+	return count
+}
+
+func isVendoredSubchartDir(dir string, chartDirs map[string]struct{}) bool {
+	if dir == "." {
+		return false
+	}
+	if _, hasRoot := chartDirs["."]; hasRoot && strings.HasPrefix(dir, "charts/") {
+		return true
+	}
+	for parent := range chartDirs {
+		if parent == "." || parent == dir {
+			continue
+		}
+		if strings.HasPrefix(dir, parent+"/charts/") {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *repoSignals) addProvenance(kind string, confidence float64) {

@@ -62,7 +62,8 @@ var WorkloadCandidateArrayBucketKeys = []string{
 
 // WorkloadCandidatePresenceKeys are the signal keys extraction counts when
 // the value renders to a non-blank string other than the nil marker
-// (chart_type: any present, non-null, non-blank value marks a Helm chart).
+// (chart_type: any present, non-null, non-blank value marks a Helm chart;
+// extraction then drops library charts, so the probe stays a superset).
 var WorkloadCandidatePresenceKeys = []string{"chart_type"}
 
 // WorkloadCandidateTokenKeys are the signal keys extraction counts only when
