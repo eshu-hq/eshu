@@ -14,7 +14,7 @@
 # 2): without it new code cannot be told from old debt.
 #
 # The deadcode binary resolves as ESHU_DEADCODE_BIN, else a PATH deadcode,
-# else a pinned install (golang.org/x/tools/cmd/deadcode@v0.51.0, the
+# else a pinned install (golang.org/x/tools/cmd/deadcode@v0.52.0, the
 # x/tools revision go/go.mod pins) through
 # scripts/ci/go-install-retry.sh into a throwaway GOBIN.
 #
@@ -43,7 +43,7 @@ repo_root="$(cd "${ESHU_DEADCODE_REPO_ROOT:-${script_root}}" && pwd -P)"
 module_dir="${ESHU_DEADCODE_MODULE_DIR:-${repo_root}/go}"
 baseline="${ESHU_DEADCODE_BASELINE:-${repo_root}/specs/go-deadcode-baseline.v1.txt}"
 pkgs="${ESHU_DEADCODE_PKGS:-./cmd/...}"
-version="${ESHU_DEADCODE_VERSION:-v0.51.0}"
+version="${ESHU_DEADCODE_VERSION:-v0.52.0}"
 
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}" 2>/dev/null || true' EXIT
