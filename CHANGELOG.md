@@ -100,6 +100,26 @@ recent shipped work grouped by feature area.
   exact 195 exported names (zero new exported names or signature changes) and
   `go/apilib v0.5.0`, and leaves admin/reader grant manifests unchanged.
 
+### coreserve re-pin to ca144f438a77 for v0.9.19
+
+- **coreserve re-pins the parent from `ea3186af0e61` to `ca144f438a77` (`v0.0.0-20261210225027-ca144f438a77`) for `go/coreserve/v0.9.19`**
+  ([#12454](https://github.com/eshu-hq/eshu/issues/12454), [#12457](https://github.com/eshu-hq/eshu/issues/12457), [#12459](https://github.com/eshu-hq/eshu/issues/12459), [#12460](https://github.com/eshu-hq/eshu/issues/12460), [#12461](https://github.com/eshu-hq/eshu/issues/12461), [#12462](https://github.com/eshu-hq/eshu/issues/12462), [#12463](https://github.com/eshu-hq/eshu/issues/12463), [#12467](https://github.com/eshu-hq/eshu/pull/12467), [#12468](https://github.com/eshu-hq/eshu/pull/12468), [#12472](https://github.com/eshu-hq/eshu/pull/12472), [#12474](https://github.com/eshu-hq/eshu/pull/12474), [#12480](https://github.com/eshu-hq/eshu/pull/12480), [#12483](https://github.com/eshu-hq/eshu/pull/12483)).
+  The pin brings exact 509-migration lockstep with `main` (+3 over `v0.9.18`:
+  migration `482` for cloud vulnerability posture and Trusted Advisor read
+  models plus concurrent migrations `483`–`484` replacing
+  `fact_work_items_cross_scope_source_v4_idx` with `v5` for
+  `cloud_resource_ownership_correlation`; a database behind `ca144f438a77`
+  probes `AdminMutationSchemaIncompatible`), includes scan-lapse-safe
+  longitudinal vulnerability diff and Jira remediation verification (#12457),
+  CODEOWNERS catch-all precedence and bulk reads (#12460), anchored
+  `trace_resource_to_code` lookups (#12461), ECR/Lambda/GitOps ownership
+  bridges (#12462), and batch `POST /api/v0/ownership/resolve` + MCP
+  `resolve_resource_owners` (#12463), and keeps the exact 195 exported names
+  (zero new exported names or signature changes), `go/apilib v0.5.0`,
+  unchanged admin grant manifests (`repository_retirements` stays at 108 rows),
+  an indirect first-party `github.com/eshu-hq/eshu-sdk/factschema` bump
+  (`v0.1.0-rc.21 -> v0.1.0-rc.22`), and 0 new third-party modules.
+
 ### coreserve re-pin to ea3186af0e61 for v0.9.18
 
 - **coreserve re-pins the parent from `f53e709c884c` to `ea3186af0e61` (`v0.0.0-20261210190937-ea3186af0e61`) for `go/coreserve/v0.9.18`**
