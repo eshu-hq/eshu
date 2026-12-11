@@ -166,14 +166,6 @@ func computeBatchServiceCoverage(
 	}
 }
 
-func (c batchServiceCoverage) hasAllCoreFindingServices() bool {
-	_, hasGD := c.observedFindingServices["guardduty"]
-	_, hasSH := c.observedFindingServices["securityhub"]
-	_, hasInsp2 := c.observedFindingServices["inspector2"]
-	_, hasInsp := c.observedFindingServices["inspector"]
-	return hasGD && hasSH && (hasInsp2 || hasInsp)
-}
-
 func (c batchServiceCoverage) shouldPersistPostures() bool {
 	return c.hasPostures || c.controlPlane.hasService("inspector2") || c.serviceSlice == "inspector2"
 }
@@ -192,7 +184,7 @@ func (c batchServiceCoverage) findingStoreComplete() bool {
 		return isFindingServiceSlice(c.serviceSlice)
 	}
 	if c.serviceSlice == "" {
-		return c.emptyGeneration || c.hasAllCoreFindingServices()
+		return c.shouldRetractFindings()
 	}
 	return false
 }
