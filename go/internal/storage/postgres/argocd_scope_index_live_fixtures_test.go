@@ -53,6 +53,7 @@ func applyArgoCDScopeIndexLiveSchema(ctx context.Context, database *sql.DB) erro
 		"repository_retirements",
 		"scope_generations_delta_union_base_commit_sha",
 		"relationship_lookup_keys",
+		"relationship_reference_candidate_keys_reference_tokens",
 		"fact_records_keyset_index",
 		"fact_records_anchor_payload_trgm_idx",
 		"fact_work_items_replay_attempt_baseline",

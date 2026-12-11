@@ -417,14 +417,17 @@ repository catalog. That comparison must be a superset of the in-memory
 relationship matcher without collapsing overlapping repository names such as
 `github.com/org/app` and `github.com/org/app-config`.
 
-`relationships.CatalogReferenceKey` and
-`relationships.CatalogReferenceTokenStream` provide that contract. They reuse the
-same tokenization as the catalog matcher, then wrap tokens with `|` delimiters so
-SQL can test whole-token containment instead of using unbounded substring
-matches. The Postgres `relationship_reference_candidate_keys` side table stores
-those token streams for accepted relationship-candidate facts; the deferred load
-query uses the side table first and falls back to the legacy payload predicate
-for unkeyed rows.
+`relationships.CatalogReferenceKey` and `CatalogReferenceTokenStream` reuse
+catalog matcher tokenization and wrap tokens with `|` delimiters for
+whole-token containment; `CatalogReferenceTokensFromJSON` streams decoded JSON
+tokens into `reference_tokens TEXT[]`, dropping tokens over
+`MaxCatalogReferenceTokenBytes` (256 bytes). The Postgres
+`relationship_reference_candidate_keys` side table stores both: the deferred
+partition load matches `reference_key` on versioned rows and falls back to the
+legacy predicate for unkeyed rows, while anchor-scoped loads (per-commit,
+targeted closure) run keyed Query A (`um_*`) and Query B (`reference_tokens &&`,
+routing anchors >256 bytes to `LIKE ANY`) once `v3` is ready, falling back
+fail-closed to `v2` or legacy otherwise (#12533).
 
 Any migration or repair path that backfills reference keys must preserve the
 same token-boundary behavior: split first, trim `.git` and supported config-file
