@@ -60,23 +60,31 @@ gates:
     # scanner-digest-pins in gates-14.yaml).
     category: exactness
     layer: contract
-    purpose: "Fails when a docker-publish.yml job leaves the guarded release-plus-mirror partition or a mirror job drifts from its pinned steps; never pushes an image."
+    purpose: "Fails when a publish job leaves the guarded partition, a mirror job drifts, or the concurrency/shape guards drift; never pushes an image."
     tier: pre-pr
     blocking: true
     triggers:
       - ".github/workflows/docker-publish.yml"
+      - ".github/workflows/security-scan.yml"
       - ".github/workflows/static-contract-gates.yml"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci-gates.d/**"
+      - "scripts/ci/promote-moving-tags.sh"
+      - "scripts/ci/resolve-image-scan-ref.sh"
+      - "scripts/test-verify-docker-publish-moving-tags.sh"
+      - "scripts/test-verify-docker-publish-pr-platforms.sh"
       - "scripts/dev/test-docker-publish-ci-mirror-mode.sh"
+      - "scripts/dev/test-docker-publish-ci-mirror-mode-cases.sh"
       - "scripts/dev/fixtures/ci-image-mirror-publish-job.txt"
       - "scripts/dev/fixtures/ci-image-mirror-verify-public-job.txt"
     local:
-      # The script carries its own seeded RED self-checks inline (it runs
-      # them when invoked with no argument), so there is no separate
-      # test_command; the failure modes are the partition guard, the
-      # per-job release fences, and the mirror step-list pins.
-      command: "bash scripts/dev/test-docker-publish-ci-mirror-mode.sh"
+      # One gate, three shape guards in the pre-collapse docker-publish-shape
+      # order: the per-sha concurrency/promotion pins, the PR
+      # platform/publication pins, then the release-plus-mirror partition.
+      # The partition script carries its own seeded RED self-checks (sourced
+      # from the -cases.sh sibling when invoked with no argument), so there
+      # is no separate test_command.
+      command: "bash scripts/test-verify-docker-publish-moving-tags.sh && bash scripts/test-verify-docker-publish-pr-platforms.sh && bash scripts/dev/test-docker-publish-ci-mirror-mode.sh"
       pre_push: floor
     ci:
       workflow: static-contract-gates.yml

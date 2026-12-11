@@ -1,0 +1,295 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2025-2026 eshu-hq
+# shellcheck disable=SC2034,SC2154 # workflow, scratch and fail belong to the sourcing gate.
+#
+# Seeded RED self-test cases for scripts/dev/test-docker-publish-ci-mirror-mode.sh.
+# Sourced, not run: it uses the parent's ${workflow}, fail helper, and $0
+# (the gate script itself, re-invoked with a seeded workflow argument).
+# Split out so both files stay well under the 500-line tooling cap (#12499).
+
+run_mirror_mode_selftests() {
+  scratch="$(mktemp -d)"
+  trap 'rm -r -- "${scratch}"' EXIT
+  # The seeded file must fail, and for the stated reason.
+  expect_violation() {
+    local file="$1" reason="$2" label="$3" out
+    if out="$(bash "$0" "${file}" 2>&1)"; then
+      fail "seeded ${label} was not detected"
+    fi
+    [[ "${out}" == *"${reason}"* ]] ||
+      fail "seeded ${label} did not fail with '${reason}': ${out}"
+  }
+  # The mode default is parsed from its own input, not matched whole-file:
+  # moving `default: release` onto the platforms input while the mode flips
+  # to a mirror mode must still fail naming the mode default (#12499).
+  sed -e 's/^        default: release$/        default: ci-mirrors-publish/' \
+    -e 's|^        default: linux/amd64$|        default: release|' \
+    "${workflow}" > "${scratch}/mode-default-moved.yml"
+  expect_violation "${scratch}/mode-default-moved.yml" 'workflow_dispatch mode default' 'moved mode default'
+  # Job keys an indentation regex misses, and a repeated one, each placed
+  # before the mirror jobs. Fields: expected reason | job text.
+  for spec in \
+    'unexpected ["leak-job"]|  leak-job: {runs-on: ubuntu-latest, permissions: {packages: write}, steps: [{run: echo pushed}]}' \
+    'unexpected ["leak-job"]|  leak-job: &leak\n    runs-on: ubuntu-latest' \
+    'unexpected ["leak-job"]|  leak-job :\n    runs-on: ubuntu-latest' \
+    'unexpected ["leak-job"]|  leak-job: !!map\n    runs-on: ubuntu-latest' \
+    'unexpected ["leak-job"]|  ? leak-job\n  : runs-on: ubuntu-latest' \
+    'duplicated ["changes"]|  changes:\n    runs-on: ubuntu-latest'; do
+    awk -v job="${spec#*|}" '/^  publish-ci-service-mirrors:$/ { print job } { print }' \
+      "${workflow}" > "${scratch}/hidden-job.yml"
+    expect_violation "${scratch}/hidden-job.yml" "${spec%%|*}" "job '${spec#*|}'"
+  done
+  # A lookup takes the last duplicate key, so a second jobs block or a second
+  # if: must not hide behind the pinned one; a >- block parses to the pinned
+  # string and must still be rejected.
+  awk '/^jobs:$/ { print "jobs:\n  leak-job:\n    runs-on: ubuntu-latest" } { print }' \
+    "${workflow}" > "${scratch}/second-jobs.yml"
+  expect_violation "${scratch}/second-jobs.yml" 'unexpected ["leak-job"]' 'second jobs block'
+  awk '{ print } /^  changes:$/ { print "    if: true" }' "${workflow}" > "${scratch}/double-if.yml"
+  expect_violation "${scratch}/double-if.yml" 'changes release condition' 'duplicate if'
+  awk '/^  build-and-push-mock-images:$/ { hit = 1 }
+    hit && sub(/^    if: /, "      ") { print "    if: >-"; hit = 0 }
+    { print }' "${workflow}" > "${scratch}/block-if.yml"
+  expect_violation "${scratch}/block-if.yml" 'build-and-push-mock-images release condition' 'block-scalar if'
+  sed "/^  changes:/,/^  verify-apk-floors:/s/inputs.mode == 'release'/inputs.mode == 'ci-mirrors-publish'/" \
+    "${workflow}" > "${scratch}/bad.yml"
+  if bash "$0" "${scratch}/bad.yml" > /dev/null 2>&1; then
+    fail 'seeded mirror-dispatch violation was not detected'
+  fi
+  # Each lane job added to the partition (#12499) proves its own guard
+  # assertion is live: flipping its release mode to a mirror mode must fail.
+  for spec in 'build-and-push-mock-images:build-and-push-console-image' \
+    'build-and-push-console-image:promote-moving-tags'; do
+    guarded="${spec%%:*}"
+    next="${spec#*:}"
+    sed "/^  ${guarded}:/,/^  ${next}:/s/inputs.mode == 'release'/inputs.mode == 'ci-mirrors-publish'/" \
+      "${workflow}" > "${scratch}/unguarded-${guarded}.yml"
+    if bash "$0" "${scratch}/unguarded-${guarded}.yml" > /dev/null 2>&1; then
+      fail "seeded unguarded ${guarded} job was not detected"
+    fi
+  done
+  awk '
+    /^  changes:$/ { in_changes = 1 }
+    in_changes && /^    if:/ {
+      print "    if: true"
+      print "      # github.event_name != '\''workflow_dispatch'\'' || inputs.mode == '\''release'\''"
+      in_changes = 0
+      next
+    }
+    { print }
+  ' "${workflow}" > "${scratch}/comment-only-release.yml"
+  if bash "$0" "${scratch}/comment-only-release.yml" > /dev/null 2>&1; then
+    fail 'seeded comment-only release isolation was not detected'
+  fi
+  awk '
+    /^    if: \$\{\{ .*inputs.mode == '\''release'\''/ {
+      print $0 " || true"
+      next
+    }
+    { print }
+  ' "${workflow}" > "${scratch}/release-bypass.yml"
+  if bash "$0" "${scratch}/release-bypass.yml" > /dev/null 2>&1; then
+    fail 'seeded release condition boolean bypass was not detected'
+  fi
+  cp "${workflow}" "${scratch}/extra.yml"
+  printf '\n  unguarded-extra-job:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo unexpected\n' \
+    >> "${scratch}/extra.yml"
+  expect_violation "${scratch}/extra.yml" 'workflow jobs differ' 'unguarded extra job'
+  # Job keys with an underscore, quotes, or a trailing comment must not slip past
+  # the partition guard (review-7888 F1).
+  for spelling in 'extra_job:' '"quoted-extra-job":' 'extra-job: # comment'; do
+    cp "${workflow}" "${scratch}/extra-spelling.yml"
+    printf '\n  %s\n    permissions:\n      packages: write\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo unexpected\n' \
+      "${spelling}" >> "${scratch}/extra-spelling.yml"
+    expect_violation "${scratch}/extra-spelling.yml" 'workflow jobs differ' \
+      "job header spelling '${spelling}'"
+  done
+
+  sed '/^      - name: Install ripgrep$/,+1d' "${workflow}" > "${scratch}/no-rg.yml"
+  if bash "$0" "${scratch}/no-rg.yml" > /dev/null 2>&1; then
+    fail 'seeded missing ripgrep installer was not detected'
+  fi
+  awk '
+    /^      - name: Install ripgrep$/ { held = $0; getline; held = held ORS $0; next }
+    /^      - name: Test publisher safety contract$/ {
+      print
+      getline
+      print
+      print held
+      held = ""
+      next
+    }
+    { print }
+  ' "${workflow}" > "${scratch}/late-rg.yml"
+  if bash "$0" "${scratch}/late-rg.yml" > /dev/null 2>&1; then
+    fail 'seeded late ripgrep installer was not detected'
+  fi
+  sed '/^          CRANE_BIN: /d' "${workflow}" > "${scratch}/no-crane-bin.yml"
+  if bash "$0" "${scratch}/no-crane-bin.yml" > /dev/null 2>&1; then
+    fail 'seeded missing crane binary binding was not detected'
+  fi
+  sed '/^      - name: Install pinned crane$/,+1d' "${workflow}" > "${scratch}/no-crane-install.yml"
+  if bash "$0" "${scratch}/no-crane-install.yml" > /dev/null 2>&1; then
+    fail 'seeded missing pinned crane installation was not detected'
+  fi
+  sed 's|run: bash scripts/dev/test-publish-ci-image-mirrors.sh|run: echo bypassed|' \
+    "${workflow}" > "${scratch}/no-safety-test.yml"
+  if bash "$0" "${scratch}/no-safety-test.yml" > /dev/null 2>&1; then
+    fail 'seeded missing publisher safety-test call was not detected'
+  fi
+  awk '
+    /^      - name: Copy exact upstream indexes$/ {
+      print "      - name: Disabled decoy copy"
+      print "        if: false"
+      print "        run: bash scripts/dev/publish-ci-image-mirrors.sh publish"
+      print
+      in_copy = 1
+      next
+    }
+    in_copy && /^        run: bash scripts\/dev\/publish-ci-image-mirrors.sh publish$/ {
+      print "        run: echo bypassed"
+      in_copy = 0
+      next
+    }
+    { print }
+  ' "${workflow}" > "${scratch}/decoy-copy.yml"
+  if bash "$0" "${scratch}/decoy-copy.yml" > /dev/null 2>&1; then
+    fail 'seeded disabled decoy copy hid a bypassed publisher operation'
+  fi
+  awk '
+    { print }
+    /^      - name: Copy exact upstream indexes$/ { print "        if: false" }
+  ' "${workflow}" > "${scratch}/disabled-copy.yml"
+  if bash "$0" "${scratch}/disabled-copy.yml" > /dev/null 2>&1; then
+    fail 'seeded disabled real publisher copy was not detected'
+  fi
+  awk '
+    { print }
+    /^      - name: Copy exact upstream indexes$/ { print "        if : false" }
+  ' "${workflow}" > "${scratch}/disabled-copy-spaced-colon.yml"
+  if bash "$0" "${scratch}/disabled-copy-spaced-colon.yml" > /dev/null 2>&1; then
+    fail 'seeded spaced-colon disabled publisher copy was not detected'
+  fi
+  awk '
+    { print }
+    /^      - name: Verify anonymous digests$/ { print "        if: false" }
+  ' "${workflow}" > "${scratch}/disabled-verify.yml"
+  if bash "$0" "${scratch}/disabled-verify.yml" > /dev/null 2>&1; then
+    fail 'seeded disabled real public verification was not detected'
+  fi
+  awk '
+    { print }
+    /^      - name: Test publisher safety contract$/ { print "        if: false" }
+  ' "${workflow}" > "${scratch}/disabled-safety.yml"
+  if bash "$0" "${scratch}/disabled-safety.yml" > /dev/null 2>&1; then
+    fail 'seeded disabled publisher safety test was not detected'
+  fi
+  awk '
+    { print }
+    /^      - name: Copy exact upstream indexes$/ { print "        continue-on-error: true" }
+  ' "${workflow}" > "${scratch}/ignored-copy-error.yml"
+  if bash "$0" "${scratch}/ignored-copy-error.yml" > /dev/null 2>&1; then
+    fail 'seeded ignored publisher copy error was not detected'
+  fi
+  sed "/^  attach-release-sbom:/,/^  publish-ci-service-mirrors:/s/github.ref_type == 'tag'/github.ref_type == 'branch'/" \
+    "${workflow}" > "${scratch}/sbom-branch.yml"
+  awk '
+    /^  attach-release-sbom:$/ { in_sbom = 1 }
+    in_sbom && /^    if: >-$/ {
+      print
+      print "      # needs.changes.outputs.image == '\''true'\'' && github.ref_type == '\''tag'\''"
+      in_sbom = 0
+      next
+    }
+    { print }
+  ' "${scratch}/sbom-branch.yml" > "${scratch}/sbom-comment.yml"
+  if bash "$0" "${scratch}/sbom-comment.yml" > /dev/null 2>&1; then
+    fail 'seeded release SBOM tag-guard removal was not detected'
+  fi
+
+  sed 's|run: bash scripts/dev/publish-ci-image-mirrors.sh publish|run: echo bypassed|' \
+    "${workflow}" > "${scratch}/no-publish.yml"
+  if bash "$0" "${scratch}/no-publish.yml" > /dev/null 2>&1; then
+    fail 'seeded missing publisher call was not detected'
+  fi
+  sed 's|run: bash scripts/dev/publish-ci-image-mirrors.sh verify-public|run: echo bypassed|' \
+    "${workflow}" > "${scratch}/no-verify.yml"
+  if bash "$0" "${scratch}/no-verify.yml" > /dev/null 2>&1; then
+    fail 'seeded missing public verification call was not detected'
+  fi
+  sed 's/EXPECTED_REVIEWED_SHA: \${{ inputs.expected_sha }}/EXPECTED_REVIEWED_SHA: \${{ github.sha }}/' \
+    "${workflow}" > "${scratch}/unfenced.yml"
+  if bash "$0" "${scratch}/unfenced.yml" > /dev/null 2>&1; then
+    fail 'seeded unreviewed SHA binding was not detected'
+  fi
+  sed "/^  publish-ci-service-mirrors:/,/^  verify-public-ci-service-mirrors:/s/^      packages: write$/      packages: read/" \
+    "${workflow}" > "${scratch}/no-write.yml"
+  if bash "$0" "${scratch}/no-write.yml" > /dev/null 2>&1; then
+    fail 'seeded missing publisher permission was not detected'
+  fi
+  sed "/^  publish-ci-service-mirrors:/,/^  verify-public-ci-service-mirrors:/s|uses: docker/login-action@v3|uses: actions/checkout@v5|" \
+    "${workflow}" > "${scratch}/no-login.yml"
+  if bash "$0" "${scratch}/no-login.yml" > /dev/null 2>&1; then
+    fail 'seeded missing publisher login was not detected'
+  fi
+  cp "${workflow}" "${scratch}/verify-login.yml"
+  printf '      - uses: docker/login-action@v3\n' >> "${scratch}/verify-login.yml"
+  if bash "$0" "${scratch}/verify-login.yml" > /dev/null 2>&1; then
+    fail 'seeded verifier GHCR login was not detected'
+  fi
+  awk '
+    { print }
+    /^  verify-public-ci-service-mirrors:$/ { in_verifier = 1 }
+    in_verifier && /^      contents: read$/ { print "      packages: write"; in_verifier = 0 }
+  ' "${workflow}" > "${scratch}/verify-write.yml"
+  if bash "$0" "${scratch}/verify-write.yml" > /dev/null 2>&1; then
+    fail 'seeded verifier package-write permission was not detected'
+  fi
+
+  # An ADDED step, env key, or permission must trip the step-list pin and no
+  # other check: each case also asserts the pin's own message.
+  expect_pin_violation() {
+    expect_violation "$1" 'differs from its pinned step list' "$2"
+  }
+  awk '
+    /^      - name: Copy exact upstream indexes$/ {
+      print "      - name: Added publisher step"
+      print "        run: echo added"
+    }
+    { print }
+  ' "${workflow}" > "${scratch}/publisher-added-step.yml"
+  expect_pin_violation "${scratch}/publisher-added-step.yml" 'step added to the publisher job'
+  awk '
+    /^  verify-public-ci-service-mirrors:$/ {
+      print "      - name: Added trailing publisher step"
+      print "        run: echo added"
+    }
+    { print }
+  ' "${workflow}" > "${scratch}/publisher-trailing-step.yml"
+  expect_pin_violation "${scratch}/publisher-trailing-step.yml" 'trailing step added to the publisher job'
+  awk '
+    /^      - name: Verify anonymous digests$/ {
+      print "      - name: Added verifier step"
+      print "        run: echo added"
+    }
+    { print }
+  ' "${workflow}" > "${scratch}/verifier-added-step.yml"
+  expect_pin_violation "${scratch}/verifier-added-step.yml" 'step added to the verifier job'
+  cp "${workflow}" "${scratch}/verifier-trailing-step.yml"
+  printf '      - name: Added trailing verifier step\n        run: echo added\n' \
+    >> "${scratch}/verifier-trailing-step.yml"
+  expect_pin_violation "${scratch}/verifier-trailing-step.yml" 'trailing step added to the verifier job'
+  awk '
+    { print }
+    /^          EXPECTED_REVIEWED_SHA: / { print "          EXTRA_TOKEN: ${{ secrets.GITHUB_TOKEN }}" }
+  ' "${workflow}" > "${scratch}/publisher-added-env.yml"
+  expect_pin_violation "${scratch}/publisher-added-env.yml" 'env key added to the publisher copy step'
+  awk '
+    /^  publish-ci-service-mirrors:$/ { in_publisher = 1 }
+    /^  verify-public-ci-service-mirrors:$/ { in_publisher = 0 }
+    { print }
+    in_publisher && /^      packages: write$/ { print "      id-token: write" }
+  ' "${workflow}" > "${scratch}/publisher-added-permission.yml"
+  expect_pin_violation "${scratch}/publisher-added-permission.yml" 'permission added to the publisher job'
+}

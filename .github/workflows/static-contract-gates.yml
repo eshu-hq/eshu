@@ -37,6 +37,7 @@ on:
       - '.github/openapi-known-drift.txt'
       - '.github/workflows/static-contract-gates.yml'
       - '.github/workflows/docker-publish.yml'
+      - '.github/workflows/security-scan.yml'
   workflow_dispatch:
 
 concurrency:
@@ -97,7 +98,7 @@ jobs:
         run: scripts/verify-evidence-continuity.sh
 
       - name: Verify docker-publish mirror-mode partition
-        run: bash scripts/dev/test-docker-publish-ci-mirror-mode.sh
+        run: bash scripts/test-verify-docker-publish-moving-tags.sh && bash scripts/test-verify-docker-publish-pr-platforms.sh && bash scripts/dev/test-docker-publish-ci-mirror-mode.sh
 
       - name: Verify contract source-of-truth and fact-kind registry
         run: |
