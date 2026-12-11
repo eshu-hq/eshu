@@ -320,8 +320,8 @@ func TestPostgresFencingTokenEnvelopeObservedAtZeroPruneWatermarkAndWriteResultL
 func TestCrossServicePruningSafetyTAResourceGuardAndZeroRowPruning(t *testing.T) {
 	t.Parallel()
 
-	// 1. Unsliced shared scope receiving GuardDuty-only batch -> FindingStore Complete=false, Neo4j only retracts guardduty!
-	t.Run("unsliced scope guardduty-only does not prune other services", func(t *testing.T) {
+	// 1a. Unsliced complete scope receiving GuardDuty findings (other services absent/expired) -> FindingStore Complete=true and Neo4j retracts all listed services in parity (carry-forward contract).
+	t.Run("unsliced scope aligns Complete=true with Neo4j vanished-source retraction", func(t *testing.T) {
 		t.Parallel()
 		const sharedScope = "aws:123456789012:us-east-1"
 		writer := &extendedRecordingGraphWriter{listedScopeSources: []string{"guardduty", "inspector2", "securityhub"}}
@@ -343,11 +343,42 @@ func TestCrossServicePruningSafetyTAResourceGuardAndZeroRowPruning(t *testing.T)
 		}); err != nil {
 			t.Fatalf("Handle() error = %v", err)
 		}
-		if len(fStore.writes) != 1 || fStore.writes[0].Complete {
-			t.Fatalf("unsliced partial batch must pass Complete=false to FindingStore, got %+v", fStore.writes)
+		if len(fStore.writes) != 1 || !fStore.writes[0].Complete {
+			t.Fatalf("unsliced complete scope must pass Complete=true to FindingStore in parity with Neo4j retraction, got %+v", fStore.writes)
+		}
+		if len(writer.retracts) != 3 {
+			t.Fatalf("unsliced scope must retract all 3 listed services (carry-forward expiry contract), got %+v", writer.retracts)
+		}
+	})
+
+	// 1b. Dedicated single-service slice isolates both Neo4j retraction and Postgres scope-partitioned Complete=true writes.
+	t.Run("dedicated guardduty slice isolates Neo4j retraction and Postgres writes", func(t *testing.T) {
+		t.Parallel()
+		const slicedScope = "aws:123456789012:us-east-1:guardduty"
+		writer := &extendedRecordingGraphWriter{listedScopeSources: []string{"guardduty", "inspector2", "securityhub"}}
+		fStore := &stubFindingStore{}
+		h := Handler{
+			FactLoader: stubFactLoader{envelopes: []facts.Envelope{
+				{
+					FactID: "gd-slice-1", FactKind: cloud.SecurityFindingFactKind, SchemaVersion: "1.0.0",
+					ScopeID: slicedScope, GenerationID: "g-slice-1",
+					Payload: baseFindingPayload("gd-id", "gd-dk", "guardduty", "HIGH", "ACTIVE", nil),
+				},
+			}},
+			GraphWriter:  writer,
+			FindingStore: fStore,
+		}
+		if _, err := h.Handle(context.Background(), reducercontract.Intent{
+			IntentID: "i-slice-1", Domain: reducercontract.DomainCloudSecurityFindingMaterialization,
+			ScopeID: slicedScope, GenerationID: "g-slice-1",
+		}); err != nil {
+			t.Fatalf("Handle() error = %v", err)
+		}
+		if len(fStore.writes) != 1 || !fStore.writes[0].Complete || fStore.writes[0].ScopeID != slicedScope {
+			t.Fatalf("sliced scope must pass Complete=true scoped strictly to %s, got %+v", slicedScope, fStore.writes)
 		}
 		if len(writer.retracts) != 1 || writer.retracts[0].sourceService != "guardduty" {
-			t.Fatalf("Neo4j must only retract guardduty on shared scope partial batch, got %+v", writer.retracts)
+			t.Fatalf("sliced scope must retract only guardduty in Neo4j, got %+v", writer.retracts)
 		}
 	})
 
