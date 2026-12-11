@@ -8,6 +8,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 // observabilityResourceTypes is the closed set of AWS-native observability
@@ -36,10 +37,15 @@ var observabilityResourceTypes = map[string]struct{}{
 // alerts, log/trace sources) and AWS-native observability aws_resource facts
 // against the monitored resources they cover (issue #391). It anchors to the
 // earliest trigger fact in original input order so the reducer claim is
-// stable across reprojections of the same generation.
+// stable across reprojections of the same generation. When no fact triggers
+// and the generation is a complete, non-first generation of an eligible
+// collector with zero observability.* facts (observability.source_instance
+// included per #12235), it falls back to a zero-refresh intent (#12436) with
+// empty FactID so the reducer can prune stale observability_assets_current
+// rows and topology.
 func BuildObservabilityCoverageCorrelationReducerIntent(
-	scopeID string,
-	generationID string,
+	scopeValue scope.IngestionScope,
+	generation scope.ScopeGeneration,
 	lookup projectorintent.FactLookup,
 ) (projectorintent.ReducerIntent, bool) {
 	envelope, ok := lookup.FirstMatchingKindPredicate(
@@ -47,13 +53,13 @@ func BuildObservabilityCoverageCorrelationReducerIntent(
 		observabilityCoverageCorrelationTriggerFact,
 	)
 	if !ok {
-		return projectorintent.ReducerIntent{}, false
+		return buildObservabilityAssetsZeroRefreshReducerIntent(scopeValue, generation, lookup)
 	}
 	return projectorintent.ReducerIntent{
-		ScopeID:      scopeID,
-		GenerationID: generationID,
+		ScopeID:      scopeValue.ScopeID,
+		GenerationID: generation.GenerationID,
 		Domain:       reducer.DomainObservabilityCoverageCorrelation,
-		EntityKey:    "observability_coverage_correlation:" + scopeID,
+		EntityKey:    "observability_coverage_correlation:" + scopeValue.ScopeID,
 		Reason:       observabilityCoverageCorrelationReason(envelope),
 		FactID:       envelope.FactID,
 		SourceSystem: observabilitySourceSystem(envelope),

@@ -26,6 +26,10 @@ func (w *captureAssetWriter) ReplaceScopeGeneration(_ context.Context, write pgo
 	return pgobs.WriteResult{Upserted: int64(len(write.Assets))}, nil
 }
 
+func (*captureAssetWriter) ProbeScope(_ context.Context, _, _ string) (pgobs.ScopeProbe, error) {
+	return pgobs.ScopeProbe{}, nil
+}
+
 // TestTopologyAndAssetProjectorIdentityParity feeds identical observed ruler
 // rules (with "/" and "%" in file/namespace anchors and no provider_object_uid),
 // declared alert rules (with no alert_rule_uid), and declared dashboards

@@ -40,7 +40,7 @@ func TestBuildIncidentRoutingZeroRefreshReducerIntentEmitted(t *testing.T) {
 		t.Run(string(kind), func(t *testing.T) {
 			t.Parallel()
 			other := facts.Envelope{FactID: "tf-1", FactKind: "terraform_state_resource"}
-			got, ok := BuildIncidentRoutingZeroRefreshReducerIntent(routingZeroRefreshScope(kind), routingZeroRefreshGeneration(), projectorintent.NewFactLookup([]facts.Envelope{other}))
+			got, ok := buildIncidentRoutingZeroRefreshReducerIntent(routingZeroRefreshScope(kind), routingZeroRefreshGeneration(), projectorintent.NewFactLookup([]facts.Envelope{other}))
 			if !ok {
 				t.Fatal("ok = false, want true")
 			}
@@ -96,7 +96,7 @@ func TestBuildIncidentRoutingZeroRefreshReducerIntentSuppressed(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got, ok := BuildIncidentRoutingZeroRefreshReducerIntent(tc.scope, tc.generation, projectorintent.NewFactLookup(tc.facts)); ok {
+			if got, ok := buildIncidentRoutingZeroRefreshReducerIntent(tc.scope, tc.generation, projectorintent.NewFactLookup(tc.facts)); ok {
 				t.Fatalf("unexpected zero-refresh intent: %#v", got)
 			}
 		})

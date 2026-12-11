@@ -42,20 +42,20 @@ func incidentRoutingZeroRefreshBlockerKinds() []string {
 	return slices.Compact(kinds)
 }
 
-// BuildIncidentRoutingZeroRefreshReducerIntent enqueues one zero-refresh
+// buildIncidentRoutingZeroRefreshReducerIntent enqueues one zero-refresh
 // intent on the incident_routing_materialization lane (#12436) when a
 // complete, non-first generation of an eligible collector carries none of
 // the zero-refresh blocker kinds: the incident-routing candidate kinds
 // BuildReducerIntent triggers on plus every PagerDuty incident-context kind.
 //
 // The intent reuses the fact-triggered intent's Domain and EntityKey with an
-// empty FactID, so both share one reducer work_item_id; the caller emits it
-// only when BuildReducerIntent returned false. The reducer handler probes
-// pagerduty_entities_current and incidents_current under the scope's
+// empty FactID, so both share one reducer work_item_id; BuildReducerIntent
+// calls this helper only when no candidate fact triggered. The reducer handler
+// probes pagerduty_entities_current and incidents_current under the scope's
 // conflict lease and, only when prior rows exist (or on retry) and the
 // generation is still active, prunes the read models under the active-generation
 // fence first and then retracts the graph evidence.
-func BuildIncidentRoutingZeroRefreshReducerIntent(
+func buildIncidentRoutingZeroRefreshReducerIntent(
 	scopeValue scope.IngestionScope,
 	generation scope.ScopeGeneration,
 	lookup projectorintent.FactLookup,

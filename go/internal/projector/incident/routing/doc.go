@@ -9,11 +9,11 @@
 // construction and lifetime, invocation order, queue writes, retries, and
 // telemetry.
 //
-// BuildIncidentRoutingZeroRefreshReducerIntent (#12436) is the sibling
-// builder root assembly calls only when BuildReducerIntent returns false. For
-// a complete, non-first pagerduty or terraform_state generation with none of
-// the incident-routing candidate kinds, it emits the same domain and entity
-// key with an empty FactID and a zero_refresh payload marker so the reducer
-// can prune prior pagerduty_entities_current and incidents_current rows and
-// retract graph evidence.
+// When no candidate fact is present in a complete, non-first pagerduty or
+// terraform_state generation that carries none of the zero-refresh blocker
+// kinds (candidate kinds plus incident-context kinds), BuildReducerIntent
+// falls back internally to a zero-refresh intent (#12436) with the same domain
+// and entity key, an empty FactID, and a zero_refresh payload marker so the
+// reducer can prune prior pagerduty_entities_current and incidents_current
+// rows and retract graph evidence.
 package routing

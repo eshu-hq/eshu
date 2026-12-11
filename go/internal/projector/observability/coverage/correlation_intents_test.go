@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 const (
@@ -70,7 +71,9 @@ func awsResourceFactEnvelope(factID, resourceType string) facts.Envelope {
 func buildIntent(t *testing.T, envelopes []facts.Envelope) (projectorintent.ReducerIntent, bool) {
 	t.Helper()
 	return BuildObservabilityCoverageCorrelationReducerIntent(
-		testScopeID, testGenerationID, projectorintent.NewFactLookup(envelopes),
+		scope.IngestionScope{ScopeID: testScopeID},
+		scope.ScopeGeneration{ScopeID: testScopeID, GenerationID: testGenerationID},
+		projectorintent.NewFactLookup(envelopes),
 	)
 }
 
@@ -134,10 +137,10 @@ func TestBuildObservabilityCoverageCorrelationReducerIntentForAWSObservabilityFa
 }
 
 // TestBuildObservabilityCoverageCorrelationReducerIntentEmptyGeneration
-// pins that the fact-triggered builder stays silent for a generation with no
-// facts. Pruning stale observability_assets_current rows for such a
-// generation is owned by the sibling zero-refresh builder
-// (BuildObservabilityAssetsZeroRefreshReducerIntent, #12436); widening the
+// pins that the builder stays silent for an empty generation with no eligible
+// zero-refresh collector metadata. Pruning stale observability_assets_current
+// rows for an eligible complete, non-first generation is handled by the
+// builder's internal zero-refresh fallback (#12436); widening the
 // source-instance trigger instead was ruled out in #12235.
 func TestBuildObservabilityCoverageCorrelationReducerIntentEmptyGeneration(t *testing.T) {
 	t.Parallel()

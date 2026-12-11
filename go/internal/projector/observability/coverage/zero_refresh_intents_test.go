@@ -29,7 +29,7 @@ func zeroRefreshGeneration() scope.ScopeGeneration {
 }
 
 func buildZeroRefresh(scopeValue scope.IngestionScope, generation scope.ScopeGeneration, envelopes []facts.Envelope) (projectorintent.ReducerIntent, bool) {
-	return BuildObservabilityAssetsZeroRefreshReducerIntent(scopeValue, generation, projectorintent.NewFactLookup(envelopes))
+	return buildObservabilityAssetsZeroRefreshReducerIntent(scopeValue, generation, projectorintent.NewFactLookup(envelopes))
 }
 
 // TestBuildObservabilityAssetsZeroRefreshReducerIntentEmitted is U1: a

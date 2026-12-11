@@ -29,7 +29,7 @@ var observabilityAssetsZeroRefreshCollectors = []scope.CollectorKind{
 	scope.CollectorLoki,
 }
 
-// BuildObservabilityAssetsZeroRefreshReducerIntent enqueues one zero-refresh
+// buildObservabilityAssetsZeroRefreshReducerIntent enqueues one zero-refresh
 // intent on the observability_coverage_correlation lane (#12436) when a
 // complete, non-first generation of an eligible collector carries zero
 // observability.* facts of any kind, observability.source_instance included.
@@ -38,12 +38,13 @@ var observabilityAssetsZeroRefreshCollectors = []scope.CollectorKind{
 // rather than pruning them.
 //
 // The intent reuses the fact-triggered intent's Domain and EntityKey with an
-// empty FactID, so both share one reducer work_item_id; the caller emits it
-// only when BuildObservabilityCoverageCorrelationReducerIntent returned
-// false, which keeps the two mutually exclusive. The reducer handler probes
-// observability_assets_current under the scope's conflict lease and runs the
-// normal complete-generation path only when prior rows exist.
-func BuildObservabilityAssetsZeroRefreshReducerIntent(
+// empty FactID, so both share one reducer work_item_id;
+// BuildObservabilityCoverageCorrelationReducerIntent calls this helper only
+// when no fact triggered, keeping the two mutually exclusive. The reducer
+// handler probes observability_assets_current under the scope's conflict lease
+// and runs the fenced read-model prune and topology retract only when prior
+// rows exist (or on retry) and the generation is still active.
+func buildObservabilityAssetsZeroRefreshReducerIntent(
 	scopeValue scope.IngestionScope,
 	generation scope.ScopeGeneration,
 	lookup projectorintent.FactLookup,
