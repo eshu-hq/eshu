@@ -197,10 +197,13 @@ the concrete adapters stay here.
   waiters, so that case is tested, not guaranteed. The idle bound means a
   client that stalls mid-release loses its session, and with it the domain
   lock, after 10s. The caller's context bounds every statement and the
-  `COMMIT`: at its deadline pgx sends a cancel request, which aborts a
-  stalled `COMMIT` and rolls the release back if it reaches the server. Over an `InstrumentedDB`,
-  the lock and the `UPDATE` get separate `postgres.exec` spans
-  (`db.query.summary` = `shared_partition_lease_release_lock` and
+  `COMMIT`, so the caller returns at its deadline. There pgx sends a cancel
+  request. A `COMMIT` that has not yet flushed its commit record aborts on it
+  and the lease stays held until its TTL; one already past that point (for
+  example waiting on synchronous replication) commits despite the cancel, as
+  does one whose cancel request cannot reach the server. Over an
+  `InstrumentedDB`, the lock and the `UPDATE` get separate `postgres.exec`
+  spans (`db.query.summary` = `shared_partition_lease_release_lock` and
   `shared_partition_lease_release_update`); the pin and the idle bound get
   none.
 - `SharedIntentAcceptanceWriter` / `NewSharedIntentAcceptanceWriter` — writes

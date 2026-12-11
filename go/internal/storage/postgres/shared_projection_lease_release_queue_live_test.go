@@ -15,6 +15,11 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // TestReleasePartitionLeaseQueuesBehindBlockedClaimAgainstPostgres is the live
@@ -53,7 +58,7 @@ func TestReleasePartitionLeaseQueuesBehindBlockedClaimAgainstPostgres(t *testing
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
-			database := openReleaseQueueProofDB(ctx, t, dsn, tc.defaultIsolation)
+			database, _ := openReleaseQueueProofDB(ctx, t, dsn, tc.defaultIsolation)
 
 			const domain = "release-queue-proof-domain"
 			const owner = "release-queue-proof-owner"
@@ -132,19 +137,54 @@ func TestReleasePartitionLeaseQueuesBehindBlockedClaimAgainstPostgres(t *testing
 // waiting for the server. A deferred constraint trigger that sleeps makes the
 // COMMIT itself stall; every statement before it runs at full speed. A release
 // that began its transaction on a context without the caller's deadline waits
-// out the whole stall and fails the elapsed bound.
+// out the whole stall and fails the elapsed bound. It runs once over the bare
+// SQLDB and once over the InstrumentedDB the repo-dependency runner releases
+// through in production, so a wrapper that drops the caller's context at Begin
+// fails its subtest.
 //
 // When the deadline fires mid-COMMIT, pgx closes the connection and sends the
-// server a cancel request (pgconn asyncClose), so the stalled COMMIT aborts
-// and the release rolls back: the lease stays held and expires on its TTL.
-// The proof pins that outcome. A cancel request that cannot reach the server
-// leaves the COMMIT to finish there instead; either way the caller is back
-// at its deadline.
+// server a cancel request (pgconn asyncClose). The proof stalls the COMMIT in
+// the deferred-trigger phase, before the commit record is flushed, so the
+// cancel aborts it and the release rolls back: the lease stays held and expires
+// on its TTL. That outcome is specific to this phase. A COMMIT already past its
+// local WAL flush, such as one waiting on synchronous replication, commits
+// despite the cancel (PostgreSQL warns "canceling wait for synchronous
+// replication due to user request ... already committed locally"), and so does
+// one whose cancel request cannot reach the server. Either way the caller is
+// back at its deadline.
 func TestReleasePartitionLeaseCommitHonorsCallerDeadlineAgainstPostgres(t *testing.T) {
 	dsn := os.Getenv("ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN")
 	if dsn == "" {
 		t.Skip("set ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN to run the release COMMIT deadline proof")
 	}
+	for _, tc := range []struct {
+		name string
+		wrap func(*sql.DB) db.ExecQueryer
+	}{
+		{name: "SQLDB", wrap: func(d *sql.DB) db.ExecQueryer { return SQLDB{DB: d} }},
+		{name: "InstrumentedDB", wrap: instrumentedProofDB},
+	} {
+		t.Run(tc.name, func(t *testing.T) { proveReleaseCommitHonorsDeadline(t, dsn, tc.wrap) })
+	}
+}
+
+// instrumentedProofDB wraps the pool the way the reducer wires its shared
+// intent store: an InstrumentedDB over SQLDB with a tracer and instruments.
+func instrumentedProofDB(database *sql.DB) db.ExecQueryer {
+	instruments, err := telemetry.NewInstruments(metricnoop.NewMeterProvider().Meter("release-commit-deadline-proof"))
+	if err != nil {
+		panic(fmt.Sprintf("build proof instruments: %v", err))
+	}
+	return &InstrumentedDB{
+		Inner:       SQLDB{DB: database},
+		Tracer:      tracenoop.NewTracerProvider().Tracer("release-commit-deadline-proof"),
+		Instruments: instruments,
+		StoreName:   "reducer",
+	}
+}
+
+func proveReleaseCommitHonorsDeadline(t *testing.T, dsn string, wrap func(*sql.DB) db.ExecQueryer) {
+	t.Helper()
 	const (
 		domain          = "release-commit-deadline-proof-domain"
 		owner           = "release-commit-deadline-proof-owner"
@@ -155,20 +195,30 @@ func TestReleasePartitionLeaseCommitHonorsCallerDeadlineAgainstPostgres(t *testi
 	)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	database := openReleaseQueueProofDB(ctx, t, dsn, "")
-	store := NewSharedIntentStore(SQLDB{DB: database})
+	database, schemaName := openReleaseQueueProofDB(ctx, t, dsn, "")
+	store := NewSharedIntentStore(wrap(database))
 	claimed, err := store.ClaimPartitionLease(ctx, domain, 0, 4, owner, time.Minute)
 	if err != nil || !claimed {
 		t.Fatalf("seed claim = (%t, %v), want (true, nil)", claimed, err)
 	}
+	// The trigger is created on an unqualified table name, so it must land in
+	// the proof schema or DROP SCHEMA CASCADE would leave it behind on a
+	// shared table.
+	var currentSchema string
+	if err := database.QueryRowContext(ctx, `SELECT current_schema()`).Scan(&currentSchema); err != nil {
+		t.Fatalf("read current_schema: %v", err)
+	}
+	if currentSchema != schemaName {
+		t.Fatalf("current_schema() = %q, want proof schema %q before installing the stall trigger", currentSchema, schemaName)
+	}
 	// The trigger lives in the proof schema; dropping the schema drops it.
 	for _, ddl := range []string{
-		fmt.Sprintf(`CREATE FUNCTION stall_lease_release_commit() RETURNS trigger LANGUAGE plpgsql AS $$
-			BEGIN PERFORM pg_sleep(%d); RETURN NULL; END $$`, int(commitStall.Seconds())),
-		`CREATE CONSTRAINT TRIGGER stall_lease_release_commit
-			AFTER UPDATE ON shared_projection_partition_leases
+		fmt.Sprintf(`CREATE FUNCTION %[1]s.stall_lease_release_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN PERFORM pg_sleep(%[2]d); RETURN NULL; END $$`, schemaName, int(commitStall.Seconds())),
+		fmt.Sprintf(`CREATE CONSTRAINT TRIGGER stall_lease_release_commit
+			AFTER UPDATE ON %[1]s.shared_projection_partition_leases
 			DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
-			EXECUTE FUNCTION stall_lease_release_commit()`,
+			EXECUTE FUNCTION %[1]s.stall_lease_release_commit()`, schemaName),
 	} {
 		if _, err := database.ExecContext(ctx, ddl); err != nil {
 			t.Fatalf("install COMMIT stall trigger: %v", err)
@@ -188,7 +238,7 @@ func TestReleasePartitionLeaseCommitHonorsCallerDeadlineAgainstPostgres(t *testi
 		case releaseErr = <-releaseDone:
 			waiting = false
 		case <-time.After(20 * time.Millisecond):
-			sawCommitStall = sawCommitStall || commitStallBackends(ctx, t, database) > 0
+			sawCommitStall = sawCommitStall || commitStallBackends(ctx, t, database, schemaName) > 0
 		}
 	}
 	elapsed := time.Since(started)
@@ -202,7 +252,13 @@ func TestReleasePartitionLeaseCommitHonorsCallerDeadlineAgainstPostgres(t *testi
 	if !errors.Is(releaseErr, context.DeadlineExceeded) {
 		t.Fatalf("release error = %v, want context.DeadlineExceeded", releaseErr)
 	}
-	for commitStallBackends(ctx, t, database) > 0 {
+	// The cancel ends the sleep at once; a backend still sleeping past the
+	// stall itself means the proof lost track of it.
+	drainBy := started.Add(commitStall + slack)
+	for commitStallBackends(ctx, t, database, schemaName) > 0 {
+		if time.Now().After(drainBy) {
+			t.Fatalf("a COMMIT stall backend was still sleeping %s after the release started, longer than the %s stall", time.Since(started), commitStall)
+		}
 		time.Sleep(50 * time.Millisecond)
 	}
 	if got := leaseOwner(ctx, t, database, domain); got != owner {
@@ -210,16 +266,19 @@ func TestReleasePartitionLeaseCommitHonorsCallerDeadlineAgainstPostgres(t *testi
 	}
 }
 
-// commitStallBackends counts sessions in this database executing COMMIT while
-// sleeping in pg_sleep, which only the proof's deferred trigger does.
-func commitStallBackends(ctx context.Context, t *testing.T, database *sql.DB) int {
+// commitStallBackends counts this proof's sessions executing COMMIT while
+// sleeping in pg_sleep, which only the proof's deferred trigger does. Sessions
+// are scoped by application_name, which openReleaseQueueProofDB sets to the
+// proof's unique schema name, so a concurrent session cannot be miscounted.
+func commitStallBackends(ctx context.Context, t *testing.T, database *sql.DB, applicationName string) int {
 	t.Helper()
 	var n int
 	if err := database.QueryRowContext(ctx, `
 		SELECT count(*) FROM pg_catalog.pg_stat_activity
-		WHERE datname = current_database() AND state = 'active'
+		WHERE datname = current_database() AND application_name = $1
+		  AND state = 'active'
 		  AND wait_event = 'PgSleep' AND lower(btrim(query, E' \t\n;')) = 'commit'
-	`).Scan(&n); err != nil {
+	`, applicationName).Scan(&n); err != nil {
 		t.Fatalf("count COMMIT stall backends: %v", err)
 	}
 	return n
@@ -236,9 +295,11 @@ func leaseOwner(ctx context.Context, t *testing.T, database *sql.DB, domain stri
 }
 
 // openReleaseQueueProofDB returns a pool scoped to a fresh schema holding the
-// production shared-intent DDL. A non-empty defaultIsolation sets the pool
+// production shared-intent DDL, and that schema's name. The pool's sessions
+// carry the schema name as application_name, so the proof can tell its own
+// sessions apart in pg_stat_activity. A non-empty defaultIsolation sets the
 // sessions' default_transaction_isolation.
-func openReleaseQueueProofDB(ctx context.Context, t *testing.T, dsn, defaultIsolation string) *sql.DB {
+func openReleaseQueueProofDB(ctx context.Context, t *testing.T, dsn, defaultIsolation string) (*sql.DB, string) {
 	t.Helper()
 	bootstrapDB, err := sql.Open("pgx", dsn)
 	if err != nil {
@@ -261,7 +322,7 @@ func openReleaseQueueProofDB(ctx context.Context, t *testing.T, dsn, defaultIsol
 	if strings.Contains(dsn, "?") {
 		separator = "&"
 	}
-	scopedDSN := dsn + separator + "search_path=" + schemaName
+	scopedDSN := dsn + separator + "search_path=" + schemaName + "&application_name=" + schemaName
 	if defaultIsolation != "" {
 		scopedDSN += "&default_transaction_isolation=" + url.PathEscape(defaultIsolation)
 	}
@@ -274,6 +335,13 @@ func openReleaseQueueProofDB(ctx context.Context, t *testing.T, dsn, defaultIsol
 	if _, err := database.ExecContext(ctx, SharedIntentSchemaSQL()); err != nil {
 		t.Fatalf("create proof tables: %v", err)
 	}
+	var gotName string
+	if err := database.QueryRowContext(ctx, "SHOW application_name").Scan(&gotName); err != nil {
+		t.Fatalf("read application_name: %v", err)
+	}
+	if gotName != schemaName {
+		t.Fatalf("application_name = %q, want %q", gotName, schemaName)
+	}
 	if defaultIsolation != "" {
 		// Guard against a vacuous pass if the driver ever drops the option.
 		var got string
@@ -284,7 +352,7 @@ func openReleaseQueueProofDB(ctx context.Context, t *testing.T, dsn, defaultIsol
 			t.Fatalf("default_transaction_isolation = %q, want %q", got, defaultIsolation)
 		}
 	}
-	return database
+	return database, schemaName
 }
 
 // leaseLockWaiters counts sessions waiting on the domain's claim advisory lock.

@@ -154,9 +154,11 @@ func (s *SharedIntentStore) ClaimPartitionLease(ctx context.Context, domain stri
 // domain lock it bounds idle-in-transaction time to 10s on the server, so a
 // client that stalls mid-release cannot hold the lock past that bound. ctx
 // bounds the COMMIT too, because the pgx stdlib driver commits on the context
-// Begin received; at the deadline pgx sends a cancel request, so a stalled
-// COMMIT aborts and the release rolls back once that request reaches the
-// server.
+// Begin received, so the caller returns at its deadline. There pgx sends a
+// cancel request. A COMMIT that has not yet flushed its commit record aborts
+// on it and the lease stays held until its TTL; one already past that point
+// (for example waiting on synchronous replication) commits despite the cancel,
+// as does one whose cancel request cannot reach the server.
 func (s *SharedIntentStore) ReleasePartitionLease(ctx context.Context, domain string, partitionID, partitionCount int, leaseOwner string) error {
 	beginner, ok := s.database.(db.Beginner)
 	if !ok {
