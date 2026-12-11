@@ -175,7 +175,10 @@ the concrete adapters stay here.
   `shared_projection_intents` and writes shared projection intents in bounded
   multi-row batches (`shared_intents_upsert.go:62`). It also exposes history
   lookups for prior acceptance-unit completion and current source-run chunk
-  completion.
+  completion. It also owns partition lease claim and release
+  (`shared_intents_lease.go`). `ReleasePartitionLease` needs a database that
+  can begin a transaction: it takes the domain claim lock before its `UPDATE`,
+  so a claim already holding or waiting on that lock commits first (#12508).
 - `SharedIntentAcceptanceWriter` / `NewSharedIntentAcceptanceWriter` — writes
   intent acceptance rows; `NewSharedIntentAcceptanceWriterWithInstruments` adds
   metrics

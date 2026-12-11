@@ -1250,6 +1250,17 @@ func newLeaseTestDB() *leaseTestDB {
 	}
 }
 
+// Begin returns the fake itself as the release transaction. The isolation and
+// domain-lock statements are no-ops here; the live proof covers their effect.
+func (database *leaseTestDB) Begin(context.Context) (db.Transaction, error) {
+	return leaseTestTx{database}, nil
+}
+
+type leaseTestTx struct{ *leaseTestDB }
+
+func (leaseTestTx) Commit() error   { return nil }
+func (leaseTestTx) Rollback() error { return nil }
+
 func (database *leaseTestDB) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
 	switch {
 	case strings.Contains(query, "UPDATE shared_projection_partition_leases"):
@@ -1276,7 +1287,8 @@ func (database *leaseTestDB) ExecContext(_ context.Context, query string, args .
 		}
 		return sharedIntentResult{}, nil
 
-	case strings.Contains(query, "CREATE TABLE") || strings.Contains(query, "CREATE INDEX"):
+	case strings.Contains(query, "CREATE TABLE") || strings.Contains(query, "CREATE INDEX"),
+		query == pinLeaseReadCommittedSQL || query == lockPartitionLeaseDomainSQL:
 		return sharedIntentResult{}, nil
 
 	default:
