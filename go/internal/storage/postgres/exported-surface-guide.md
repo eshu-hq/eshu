@@ -178,13 +178,16 @@ the concrete adapters stay here.
   completion. It also owns partition lease claim and release
   (`shared_intents_lease.go`). `ReleasePartitionLease` needs a database that
   can begin a transaction (`db.Beginner`); over any other handle it fails
-  with a typed error and runs nothing. It runs three statements in one
-  transaction: a READ COMMITTED pin, the domain claim lock, and its `UPDATE`,
-  so a claim already holding or waiting on that lock commits first (#12508).
-  Over an `InstrumentedDB`, the lock and the `UPDATE` get separate
-  `postgres.exec` spans (`db.query.summary` =
-  `shared_partition_lease_release_lock` and
-  `shared_partition_lease_release_update`); the pin gets none.
+  with a typed error and runs nothing. It runs four statements in one
+  transaction: a READ COMMITTED pin, a transaction-local 10s
+  `idle_in_transaction_session_timeout`, the domain claim lock, and its
+  `UPDATE`, so a claim already holding or waiting on that lock commits first
+  (#12508). The idle bound means a client that stalls mid-release loses its
+  session, and with it the domain lock, after 10s. Over an `InstrumentedDB`,
+  the lock and the `UPDATE` get separate `postgres.exec` spans
+  (`db.query.summary` = `shared_partition_lease_release_lock` and
+  `shared_partition_lease_release_update`); the pin and the idle bound get
+  none.
 - `SharedIntentAcceptanceWriter` / `NewSharedIntentAcceptanceWriter` — writes
   intent acceptance rows; `NewSharedIntentAcceptanceWriterWithInstruments` adds
   metrics

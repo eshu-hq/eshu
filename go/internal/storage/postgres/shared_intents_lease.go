@@ -65,6 +65,14 @@ WHERE projection_domain = $1
 // server's default isolation is stricter. It must be the first statement.
 const pinLeaseReadCommittedSQL = `SET TRANSACTION ISOLATION LEVEL READ COMMITTED`
 
+// boundLeaseReleaseIdleSQL bounds idle-in-transaction time for the release
+// transaction only (is_local = true). The release holds the domain lock across
+// client round trips; if the client stalls or its network drops mid-release,
+// the server ends the session after this bound, which drops the lock, instead
+// of blocking every claim in the domain until TCP notices the dead peer. The
+// bound matches the callers' release timeouts (10s).
+const boundLeaseReleaseIdleSQL = `SELECT set_config('idle_in_transaction_session_timeout', '10s', true)`
+
 // lockPartitionLeaseDomainSQL takes the same domain lock the claim's
 // domain_claim_lock CTE takes.
 const lockPartitionLeaseDomainSQL = `SELECT pg_advisory_xact_lock(hashtext('shared_projection_partition_leases'), hashtext($1))`
@@ -135,9 +143,11 @@ func (s *SharedIntentStore) ClaimPartitionLease(ctx context.Context, domain stri
 // Lock order matches the claim (domain lock, then lease row).
 //
 // The store's handle must implement db.Beginner; otherwise release returns
-// errPartitionLeaseReleaseNeedsBeginner. The transaction costs four more round
+// errPartitionLeaseReleaseNeedsBeginner. The transaction costs five more round
 // trips than a lone UPDATE; release runs once per claim, so callers pay it once
-// per lease cycle (the backstop: once per shard per pass).
+// per lease cycle (the backstop: once per shard per pass). Before it takes the
+// domain lock it bounds idle-in-transaction time to 10s on the server, so a
+// client that stalls mid-release cannot hold the lock past that bound.
 func (s *SharedIntentStore) ReleasePartitionLease(ctx context.Context, domain string, partitionID, partitionCount int, leaseOwner string) error {
 	beginner, ok := s.database.(db.Beginner)
 	if !ok {
@@ -152,6 +162,9 @@ func (s *SharedIntentStore) ReleasePartitionLease(ctx context.Context, domain st
 
 	if _, err := tx.ExecContext(ctx, pinLeaseReadCommittedSQL); err != nil {
 		return fmt.Errorf("release partition lease: pin isolation: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, boundLeaseReleaseIdleSQL); err != nil {
+		return fmt.Errorf("release partition lease: bound idle transaction: %w", err)
 	}
 	lockCtx := withTransactionExecSpan(ctx, partitionLeaseReleaseLockSummary)
 	if _, err := tx.ExecContext(lockCtx, lockPartitionLeaseDomainSQL, domain); err != nil {

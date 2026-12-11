@@ -1288,7 +1288,7 @@ func (database *leaseTestDB) ExecContext(_ context.Context, query string, args .
 		return sharedIntentResult{}, nil
 
 	case strings.Contains(query, "CREATE TABLE") || strings.Contains(query, "CREATE INDEX"),
-		query == pinLeaseReadCommittedSQL || query == lockPartitionLeaseDomainSQL:
+		query == pinLeaseReadCommittedSQL || query == boundLeaseReleaseIdleSQL || query == lockPartitionLeaseDomainSQL:
 		return sharedIntentResult{}, nil
 
 	default:
