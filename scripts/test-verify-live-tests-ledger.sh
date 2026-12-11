@@ -388,7 +388,21 @@ printf 'package calm\n\nimport (\n\t"os"\n\t"testing"\n)\n\nfunc calmEnvPrefix()
 # cannot reach the proof.
 printf 'package calm\n\nimport "testing"\n\nfunc TestCalmChainProof(t *testing.T) {\n\tcalmChainA(t)\n}\n' >"${calm}/calm_chain_proof_test.go"
 printf 'package calm\n\nimport (\n\t"os"\n\t"testing"\n)\n\nfunc calmChainA(t *testing.T) { calmChainB(t) }\n\nfunc calmChainB(t *testing.T) { _ = calmChainC() }\n\nfunc calmChainC() string { return os.Getenv("ESHU_CALM_CHAIN_PROOF_DSN") }\n' >"${calm}/calm_chain_test.go"
-calm_gated="calm_chain_proof_test.go calm_const_proof_test.go calm_helper_proof_test.go calm_multiline_proof_test.go calm_nested_proof_test.go calm_nontest_proof_test.go calm_quiet_skip_proof_test.go calm_skip_proof_test.go calm_value_proof_test.go calm_xconst_proof_test.go calm_xpkg_proof_test.go"
+# Escape 7: a DSN env name built by string concatenation -- two literals, a
+# parenthesized chain split mid-token across lines, and a literal joined to a
+# const whose own value names DSN. A chain that never spells DSN stays out.
+printf 'package calm\n\nimport (\n\t"os"\n\t"testing"\n)\n\nconst calmConcatEnv = "ESHU_CALM_CONCAT_PROOF_" + "DSN"\n\nfunc TestCalmConcatProof(t *testing.T) {\n\t_ = os.Getenv(calmConcatEnv)\n}\n' >"${calm}/calm_concat_proof_test.go"
+printf 'package calm\n\nimport (\n\t"os"\n\t"testing"\n)\n\nconst calmSplitEnv = ("ESHU_CALM_SPLIT_PROOF_D" +\n\t"SN")\n\nfunc TestCalmSplitProof(t *testing.T) {\n\t_ = os.Getenv(calmSplitEnv)\n}\n' >"${calm}/calm_split_proof_test.go"
+printf 'package calm\n\nimport (\n\t"os"\n\t"testing"\n)\n\nconst (\n\tcalmIdentSuffix = "PROOF_DSN"\n\tcalmIdentEnv    = "ESHU_CALM_IDENT_" + calmIdentSuffix\n)\n\nfunc TestCalmIdentProof(t *testing.T) {\n\t_ = os.Getenv(calmIdentEnv)\n}\n' >"${calm}/calm_ident_proof_test.go"
+printf 'package calm\n\nimport (\n\t"os"\n\t"testing"\n)\n\nconst calmURLEnv = "ESHU_CALM_URL_" + "PROOF_URL"\n\nfunc TestCalmConcatURLProof(t *testing.T) {\n\t_ = os.Getenv(calmURLEnv)\n}\n' >"${calm}/calm_concat_url_proof_test.go"
+# Escape 8: the helper sits in its own file and holds a raw-string Go fixture
+# whose column-0 func line precedes the real DSN read; the span must not end there.
+printf 'package calm\n\nimport "testing"\n\nfunc TestCalmDecoyProof(t *testing.T) {\n\t_ = calmDecoyOpen()\n}\n' >"${calm}/calm_decoy_proof_test.go"
+printf 'package calm\n\nimport "os"\n\nfunc calmDecoyOpen() string {\n\tconst fixture = `\nfunc calmDecoyFixture() {}\n`\n\t_ = fixture\n\treturn os.Getenv("ESHU_CALM_DECOY_PROOF_DSN")\n}\n' >"${calm}/calm_decoy_helper.go"
+if command -v gofmt >/dev/null 2>&1; then
+	[[ -z "$(gofmt -l "${calm}")" ]] || fail "proof fixtures are not gofmt-clean: $(gofmt -l "${calm}" | tr '\n' ' ')"
+fi
+calm_gated="calm_chain_proof_test.go calm_concat_proof_test.go calm_const_proof_test.go calm_decoy_proof_test.go calm_helper_proof_test.go calm_ident_proof_test.go calm_multiline_proof_test.go calm_nested_proof_test.go calm_nontest_proof_test.go calm_quiet_skip_proof_test.go calm_skip_proof_test.go calm_split_proof_test.go calm_value_proof_test.go calm_xconst_proof_test.go calm_xpkg_proof_test.go"
 calm_found="$(python3 - "${repo_root}" "${calm_rel}" <<'EOF'
 import subprocess
 import sys
@@ -406,7 +420,7 @@ EOF
 cp "${calm}/promoted.yaml" "${calm}/proof-unclassified.yaml"
 proof_err="$(REPO_ROOT="${repo_root}" LEDGER_PATH="${calm}/proof-unclassified.yaml" "${script}" 2>&1)" &&
 	fail "validator passed with unclassified DSN-skipping proof files"
-[[ "${proof_err}" == *"11 unclassified DSN-gated proof test(s)"* ]] ||
+[[ "${proof_err}" == *"15 unclassified DSN-gated proof test(s)"* ]] ||
 	fail "unexpected unclassified proof error: ${proof_err}"
 cp "${calm}/promoted.yaml" "${calm}/proof-classified.yaml"
 for proof in ${calm_gated}; do

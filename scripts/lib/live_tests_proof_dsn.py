@@ -9,7 +9,9 @@ transitively), meets one of two rules:
        names DSN: a literal or identifier containing DSN, a nested expression
        such as advEnvPrefix()+"_DSN", or a const, var, or := name whose
        string value contains DSN (envName = "ESHU_X_PROOF_DSN"), in the same
-       directory or, qualified, in an imported package, or
+       directory or, qualified, in an imported package, or a name built by a
+       "+" chain of string literals and names, parenthesized or split across
+       lines ("ESHU_X_PROOF_" + "DSN", prefix + suffixConst), or
   (ii) it calls t.Skip, t.Skipf, or t.SkipNow and references any identifier or
        string containing DSN (the DSN may come from a helper such as
        reducerDomainFairnessDSN(), and the skip message need not name it).
@@ -27,6 +29,15 @@ Known limits, matched by regex rather than type checking:
 
   * An env name with no DSN anywhere (ESHU_X_POSTGRES_URL, a computed name
     whose parts never spell DSN) is not seen. The ruling scope is DSN-gated.
+  * A name is resolved only when its value is a "+" chain. Literals in the
+    chain are joined, so "ESHU_X_PROOF_D" + "SN" is seen. A chain operand
+    that is a same-directory name resolves through that name's own chain; an
+    operand that is a call or a name from another package contributes nothing,
+    so a DSN spelled only across such an operand is not seen. A name built by
+    fmt.Sprintf or strings.Join is not seen either.
+  * A func whose body only mentions Getenv("..._DSN") inside a raw string
+    still counts as gated: raw-string contents are blanked to find where a
+    func ends, but not when scanning the func's body for DSN reads.
   * A DSN env name passed as an argument to a helper that skips without
     naming DSN itself is not seen.
   * Method calls on values returned from another package are not followed;
@@ -38,6 +49,7 @@ import os
 import re
 import sys
 from collections import defaultdict
+from functools import lru_cache
 
 MODULE_PREFIX = "github.com/eshu-hq/eshu"
 MAX_NODES = 50000
@@ -56,7 +68,10 @@ IMPORT_BLOCK = re.compile(r"^import\s*\((.*?)^\)", re.M | re.S)
 IMPORT_ONE = re.compile(r'^import\s+((?:\w+|\.|_)\s+)?"([^"]+)"', re.M)
 IMPORT_SPEC = re.compile(r'^\s*((?:\w+|\.|_)\s+)?"([^"]+)"', re.M)
 LEXEME = re.compile(r'//[^\n]*|/\*.*?(?:\*/|\Z)|"(?:\\.|[^"\\\n])*"?|\'(?:\\.|[^\'\\\n])*\'?|`[^`]*`?', re.S)
-DSN_VALUE = re.compile(r'\b(\w+)(?:\s+([\w.*\[\]]+))?\s*:?=\s*(?:"[^"\n]*DSN[^"\n]*"|`[^`]*DSN[^`]*`)')
+DSN_HEAD = re.compile(r"\b(\w+)(?:\s+([\w.*\[\]]+))?\s*:?=(?!=)\s*")
+CHAIN_LINE = re.compile(r"^[^\n]*(?:DSN|\+)[^\n]*", re.M)
+OPERAND_STRING = re.compile(r'"((?:\\.|[^"\\\n])*)"|`([^`]*)`')
+OPERAND_NAME = re.compile(r"[A-Za-z_]\w*(?:\.\w+)*")
 
 
 def _strip_comments(src: str) -> str:
@@ -73,14 +88,101 @@ def _strip_comments(src: str) -> str:
     return LEXEME.sub(keep, src)
 
 
+def _blank_raw(src: str) -> str:
+    """Return src with raw-string contents blanked, keeping length and newlines.
+
+    A raw string can hold a whole Go file: a line starting `func` inside it is
+    not a declaration. Scans for declarations and Test funcs run on this view.
+    """
+
+    def blank(match: re.Match[str]) -> str:
+        text = match.group(0)
+        return re.sub(r"[^\n]", " ", text) if text.startswith("`") else text
+
+    return LEXEME.sub(blank, src) if "`" in src else src
+
+
+@lru_cache(maxsize=None)
 def _functions(src: str) -> dict[str, str]:
     """Map each top-level func name in comment-free src to its source span."""
-    starts = [m.start() for m in TOP_DECL.finditer(src)] + [len(src)]
+    scan = _blank_raw(src)
+    starts = [m.start() for m in TOP_DECL.finditer(scan)] + [len(src)]
     spans: dict[str, str] = {}
-    for decl in FUNC_DECL.finditer(src):
+    for decl in FUNC_DECL.finditer(scan):
         end = next(start for start in starts if start > decl.start())
         spans[decl.group(1)] = spans.get(decl.group(1), "") + src[decl.start() : end]
     return spans
+
+
+def _operands(src: str, pos: int) -> list[tuple[str, str]]:
+    """Parse the "+" chain that starts at src[pos] into (kind, text) operands.
+
+    kind is "lit" for a string literal (text is its contents), "name" for an
+    identifier (text is the name), and "other" for a call, which cannot be
+    resolved. Parentheses around operands are skipped and a chain may continue
+    on the line after a trailing "+".
+    """
+    operands: list[tuple[str, str]] = []
+    n = len(src)
+    while True:
+        while pos < n and src[pos] in " \t(":
+            pos += 1
+        if (lit := OPERAND_STRING.match(src, pos)) is not None:
+            operands.append(("lit", lit.group(1) if lit.group(1) is not None else lit.group(2)))
+            pos = lit.end()
+        elif (name := OPERAND_NAME.match(src, pos)) is not None:
+            pos = name.end()
+            if pos < n and src[pos] == "(":
+                pos += len(_call_args(src, pos + 1)) + 2
+                operands.append(("other", ""))
+            else:
+                operands.append(("name", name.group(0)))
+        else:
+            break
+        while pos < n and src[pos] in " \t)":
+            pos += 1
+        if not src.startswith("+", pos) or src.startswith(("++", "+="), pos):
+            break
+        pos += 1
+        while pos < n and src[pos] in " \t\r\n(":
+            pos += 1
+    return operands
+
+
+@lru_cache(maxsize=None)
+def _dsn_assignments(src: str) -> dict[str, list[list[tuple[str, str]]]]:
+    """Map each assigned name to its "+" chains that could spell DSN.
+
+    Only lines that hold DSN or a "+" are read: a chain needs a "+", and a lone
+    literal needs DSN. A chain is kept when it joins operands or names DSN.
+    """
+    found: dict[str, list[list[tuple[str, str]]]] = defaultdict(list)
+    for line in CHAIN_LINE.finditer(src):
+        for head in DSN_HEAD.finditer(src, line.start(), line.end()):
+            chain = _operands(src, head.end())
+            if len(chain) > 1 or any(kind == "name" or (kind == "lit" and "DSN" in text) for kind, text in chain):
+                name, typed = head.group(1), head.group(2)
+                found[typed if name in ("const", "var") and typed else name].append(chain)
+    return found
+
+
+def _dsn_valued(assignments: dict[str, list[list[tuple[str, str]]]]) -> set[str]:
+    """Return the names whose chain joins into text naming DSN, to a fixpoint."""
+    names: set[str] = set()
+    changed = True
+    while changed:
+        changed = False
+        for name, chains in assignments.items():
+            if name in names:
+                continue
+            for chain in chains:
+                # Unresolved operands become a NUL gap so "D" + f() + "SN" never joins.
+                text = "".join(t if k == "lit" else "\0" for k, t in chain if k != "name" or t not in names)
+                if "DSN" in text or any(k == "name" and t in names for k, t in chain):
+                    names.add(name)
+                    changed = True
+                    break
+    return names
 
 
 def _call_args(body: str, open_paren: int) -> str:
@@ -116,15 +218,15 @@ class _Package:
         self.bodies: dict[str, list[tuple[str, str]]] = defaultdict(list)
         self.dsn_names: set[str] = set()
         self.name = ""
+        assignments: dict[str, list[list[tuple[str, str]]]] = defaultdict(list)
         for path, src in sources.items():
             if not self.name and not path.endswith("_test.go") and (pkg := PACKAGE.search(src)):
                 self.name = pkg.group(1)
-            if "DSN" in src:
-                self.dsn_names.update(
-                    typed if name in ("const", "var") and typed else name for name, typed in DSN_VALUE.findall(src)
-                )
+            for name, chains in _dsn_assignments(src).items():
+                assignments[name].extend(chains)
             for func, body in _functions(src).items():
                 self.bodies[func].append((body, path))
+        self.dsn_names = _dsn_valued(assignments)
 
 
 class _Graph:
@@ -256,7 +358,7 @@ def dsn_gated_proofs(repo_root: str, tracked: list[str]) -> list[str]:
     found = []
     for proof in sorted(p for p in tracked if p.endswith("_proof_test.go")):
         src = graph.source(proof)
-        if src is None or not TEST_FUNC.search(src):
+        if src is None or not TEST_FUNC.search(_blank_raw(src)):
             continue
         key = (os.path.dirname(proof), True)
         if graph.gates_directly(src, key, proof):
