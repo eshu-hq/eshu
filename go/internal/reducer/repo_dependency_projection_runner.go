@@ -208,8 +208,8 @@ func (r *RepoDependencyProjectionRunner) processOnce(ctx context.Context, now ti
 		// when nothing committed (#6747, #12508). After a quarantine this
 		// worker reclaims only once its TTL wait has elapsed, so releasing
 		// cannot shorten quiescence.
-		r.releasePartitionLease(ctx)
 		claimErr := fmt.Errorf("claim repo dependency lease: %w", err)
+		r.releasePartitionLease(ctx, claimErr)
 		if ctx.Err() != nil {
 			r.warnClaimErrorAtShutdown(ctx, claimErr)
 			return worker.PartitionProcessResult{}, errors.Join(repoDependencyShutdownError(ctx), claimErr)
@@ -228,7 +228,7 @@ func (r *RepoDependencyProjectionRunner) processOnce(ctx context.Context, now ti
 	releaseLease := false
 	defer func() {
 		if releaseLease {
-			r.releasePartitionLease(ctx)
+			r.releasePartitionLease(ctx, nil)
 		}
 	}()
 	cycleCtx, cancelCycle := context.WithTimeout(ctx, r.Config.cycleTimeout())

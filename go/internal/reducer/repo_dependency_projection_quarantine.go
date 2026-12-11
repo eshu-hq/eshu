@@ -71,7 +71,12 @@ func (r *RepoDependencyProjectionRunner) failCycle(ctx context.Context, err erro
 // longer existed; the next reducer process could not claim the partition and
 // its repo_dependency intents stayed nonterminal for that long (#6747 shape
 // A, Ifa runs 35165747820 and 35200501470).
-func (r *RepoDependencyProjectionRunner) releasePartitionLease(ctx context.Context) {
+//
+// claimErr is the claim error that triggered this release, or nil for a
+// release at cycle exit. A failed release logs it beside the same domain and
+// partition fields the claim warning carries, so an operator can tie the two
+// lines together (#12508).
+func (r *RepoDependencyProjectionRunner) releasePartitionLease(ctx context.Context, claimErr error) {
 	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), repoDependencyLeaseReleaseTimeout)
 	defer cancel()
 	err := r.LeaseManager.ReleasePartitionLease(
@@ -81,18 +86,26 @@ func (r *RepoDependencyProjectionRunner) releasePartitionLease(ctx context.Conte
 		r.Config.partitionCount(),
 		r.Config.leaseOwner(),
 	)
-	if err != nil && r.Logger != nil {
-		r.Logger.WarnContext(
-			releaseCtx,
-			"repo dependency partition lease release failed; the lease expires on its TTL",
-			slog.Int("partition_id", r.Config.partitionID()),
-			slog.Int("partition_count", r.Config.partitionCount()),
-			slog.String("lease_owner", r.Config.leaseOwner()),
-			slog.Float64(telemetry.LogKeyLeaseTTLSeconds, r.Config.leaseTTL().Seconds()),
-			log.Err(err),
-			telemetry.PhaseAttr(telemetry.PhaseReduction),
-		)
+	if err == nil || r.Logger == nil {
+		return
 	}
+	attrs := []any{
+		log.Domain(reducercontract.DomainRepoDependency),
+		slog.Int("partition_id", r.Config.partitionID()),
+		slog.Int("partition_count", r.Config.partitionCount()),
+		slog.String("lease_owner", r.Config.leaseOwner()),
+		slog.Float64(telemetry.LogKeyLeaseTTLSeconds, r.Config.leaseTTL().Seconds()),
+		log.Err(err),
+		telemetry.PhaseAttr(telemetry.PhaseReduction),
+	}
+	if claimErr != nil {
+		attrs = append(attrs,
+			slog.String("release_trigger", "claim_error"),
+			slog.String("claim_error", claimErr.Error()))
+	} else {
+		attrs = append(attrs, slog.String("release_trigger", "cycle_exit"))
+	}
+	r.Logger.WarnContext(releaseCtx, "repo dependency partition lease release failed; the lease expires on its TTL", attrs...)
 }
 
 // claimPartitionLease claims or renews this runner's partition lease on a
@@ -102,9 +115,15 @@ func (r *RepoDependencyProjectionRunner) releasePartitionLease(ctx context.Conte
 // The outcome is not always known: at that bound, or on a lost connection, the
 // claim can still be in flight at the server. The release that follows orders
 // itself behind it only as far as the lease store does. The Postgres store
-// takes the claim's domain lock, so a claim already holding or waiting on that
-// lock commits before the release runs. A claim that asks for the lock only
-// after the release holds it can still commit, and lasts until its TTL.
+// takes the claim's domain lock, so a claim that holds that lock when the
+// release asks for it commits before the release's UPDATE runs. A claim
+// already waiting on the lock also went first in the store's live test, but
+// PostgreSQL does not document the grant order among lock waiters, so that
+// case is tested, not guaranteed. A claim that asks only after the release
+// holds the lock can commit after it; its lease then lasts until its TTL.
+//
+// The claim and the release each have a 10s bound and neither is cut short by
+// shutdown, so a stalled database can delay shutdown by up to 20s.
 func (r *RepoDependencyProjectionRunner) claimPartitionLease(ctx context.Context) (bool, error) {
 	claimCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), repoDependencyLeaseClaimTimeout)
 	defer cancel()

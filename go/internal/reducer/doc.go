@@ -50,6 +50,9 @@
 // Shared-projection and code-call runner configs retain readable fallback owner
 // prefixes, while the production reducer appends a process-boot identity before
 // either runner claims a partition lease.
+// The repo-dependency runner claims and releases its partition lease on
+// contexts that ignore its cancellation, each bounded at 10s, so a stalled
+// database can delay shutdown by up to 20s (10s claim + 10s release; #12508).
 // Workload projection inputs and deployable-unit correlation gate their
 // foreign resolved-relationship read on the corpus fence through
 // readCorpusFencedResolvedRelationships. A store implementing

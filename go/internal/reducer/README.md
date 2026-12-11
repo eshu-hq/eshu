@@ -89,7 +89,7 @@ under the repository's 500-line cap (issue #5786):
   `EshuSearchDocument` search read model.
 - [`queue-and-runners.md`](queue-and-runners.md) — intent lifecycle, the
   queue claim/execute/ack loop, repo-dependency and graph-projection-phase
-  concurrency, and facts-first bootstrap ordering.
+  concurrency, the 20s lease shutdown bound, and facts-first bootstrap order.
 - [`telemetry.md`](telemetry.md) — the full span and metric contract.
 - [`gotchas-supply-chain-and-vulnerabilities.md`](gotchas-supply-chain-and-vulnerabilities.md) —
   domain-shape, drift, SBOM, supply-chain-impact, suppression, and

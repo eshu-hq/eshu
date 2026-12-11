@@ -51,7 +51,7 @@ func TestRepoDependencyLeaseHeartbeatRenewalOutlivesStopBeforeRelease(t *testing
 	case <-time.After(5 * time.Second):
 		t.Fatal("stopHeartbeat() did not return")
 	}
-	runner.releasePartitionLease(ctx)
+	runner.releasePartitionLease(ctx, nil)
 	leases.commitLate()
 
 	if leases.leaseHeld() {

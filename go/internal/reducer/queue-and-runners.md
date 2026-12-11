@@ -326,7 +326,20 @@ shutdown that lands after the gate opened keeps the quarantine: the graph
 write or Postgres commit may still be settling, and the TTL is the quiescence
 window the safety proof reserves for exactly that. A claim refused because
 another owner still holds the partition is logged once per contention
-episode. Independent shards continue to run, so this safety
+episode.
+
+The lease claim and the lease release each run on a context that ignores the
+runner's cancellation, bounded at `10s` apiece (#12508), so shutdown never
+abandons a claim mid-statement. The cost is that a stalled database can delay
+shutdown by up to the claim bound plus the release bound: `10s + 10s = 20s`
+for the cycle in flight. A claim error always triggers a release, because the
+claim may have committed before the error. If that release also fails, its
+WARN `repo dependency partition lease release failed; the lease expires on its
+TTL` carries `release_trigger=claim_error` and the claim error as
+`claim_error`, beside the same `domain`, `partition_id`, `partition_count`, and
+`lease_owner` fields the claim's own log line carries, so the two lines link.
+A release at cycle exit logs `release_trigger=cycle_exit` and no
+`claim_error`. Independent shards continue to run, so this safety
 contract does not globally serialize repo-dependency work. Changing the worker
 count does not weaken acceptance-unit atomicity and does not inherit the main
 reducer's `ESHU_REDUCER_WORKERS` value.
