@@ -306,6 +306,7 @@ func TestSpanNames(t *testing.T) {
 		"query.manifest_dependencies",
 		"query.codeowners_ownership",
 		"query.language_query",
+		"query.ownership_resolve",
 		"query.runtime_declarations",
 		"query.terraform.providers",
 		"query.terraform.modules",

@@ -21,5 +21,5 @@ multi-cloud DNS records (`dns_records_current`, migrations `448_dns_records_curr
 ## Verification
 
 ```bash
-GOTOOLCHAIN=go1.26.11 go -C go test -race -count=1 ./internal/storage/postgres/cloud/dns
+GOTOOLCHAIN=go1.26.12 go -C go test -race -count=1 ./internal/storage/postgres/cloud/dns
 ```

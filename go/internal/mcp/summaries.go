@@ -68,6 +68,8 @@ func summarizeToolText(toolName string, envelope *querycontract.ResponseEnvelope
 		body = summarizeFleetList(data, "escalation_policies", "escalation policy(s)", "name")
 	case "get_oncall_schedule":
 		body = summarizeOnCallScheduleList(data)
+	case "resolve_resource_owners":
+		body = summarizeOwnershipResolve(data)
 	default:
 		body = ""
 	}
@@ -463,4 +465,15 @@ func summarizeOnCallScheduleList(data map[string]any) string {
 		summary += "; truncated"
 	}
 	return summary + "."
+}
+
+func summarizeOwnershipResolve(data map[string]any) string {
+	if data == nil {
+		return ""
+	}
+	count := querycontract.IntVal(data, "count")
+	resolved := querycontract.IntVal(data, "resolved_count")
+	ambiguous := querycontract.IntVal(data, "ambiguous_count")
+	unresolved := querycontract.IntVal(data, "unresolved_count")
+	return fmt.Sprintf("Resolved %d/%d resource(s) (%d ambiguous, %d unresolved).", resolved, count, ambiguous, unresolved)
 }

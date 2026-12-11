@@ -24,4 +24,4 @@ Emits handler span `telemetry.SpanQueryCloudDNSRecords` (`query.cloud_dns_record
 
 ## Verification
 
-Run `GOTOOLCHAIN=go1.26.11 go -C go test -race -count=1 ./internal/query/cloud/dns`.
+Run `GOTOOLCHAIN=go1.26.12 go -C go test -race -count=1 ./internal/query/cloud/dns`.

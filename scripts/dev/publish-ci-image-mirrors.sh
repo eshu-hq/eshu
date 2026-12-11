@@ -6,7 +6,7 @@ set -euo pipefail
 readonly alpine_digest='sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71'
 readonly bookworm_digest='sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c'
 readonly neo4j_digest='sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f'
-readonly golang_digest='sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb'
+readonly golang_digest='sha256:e48d0fb2a2d1aa6959b08cc4424ac6ec0f166af3812b6beec13b56dfc401c674'
 readonly crane_bin="${CRANE_BIN:-crane}"
 
 if [[ "$#" -ne 1 ]]; then
@@ -96,7 +96,7 @@ if [[ "$1" == publish ]]; then
     "mirror.gcr.io/library/neo4j:2026-community@${neo4j_digest}" \
     "ghcr.io/eshu-hq/ci-neo4j-community@${neo4j_digest}" "${neo4j_digest}"
   publish_one golang \
-    "mirror.gcr.io/library/golang:1.26.11-alpine@${golang_digest}" \
+    "mirror.gcr.io/library/golang:1.26.12-alpine@${golang_digest}" \
     "ghcr.io/eshu-hq/ci-mirror-golang@${golang_digest}" "${golang_digest}"
   printf 'New GHCR packages may be private. Verify all four are public, then run verify-public before changing consumers.\n'
   exit 0

@@ -28,6 +28,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/language"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
+	queryownership "github.com/eshu-hq/eshu/go/internal/query/ownership"
 	packageregistry "github.com/eshu-hq/eshu/go/internal/query/package/registry"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/repository"
@@ -205,6 +206,14 @@ func wiredDependencyHandler(graph *audit.GraphRecorder) *dependency.Handler {
 
 func wiredCodeownersHandler(store db.ReadStore, graph *audit.GraphRecorder) *codeowners.Handler {
 	return &codeowners.Handler{
+		Neo4j:        graph,
+		Content:      query.NewContentReaderWithReadStore(store),
+		Correlations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(store),
+	}
+}
+
+func wiredOwnershipHandler(store db.ReadStore, graph *audit.GraphRecorder) *queryownership.Handler {
+	return &queryownership.Handler{
 		Neo4j:        graph,
 		Content:      query.NewContentReaderWithReadStore(store),
 		Correlations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(store),

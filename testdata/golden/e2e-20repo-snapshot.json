@@ -8038,6 +8038,21 @@
           "limit": 10
         }
       },
+      "resolve_resource_owners": {
+        "description": "MCP tool coverage shape for resolve_resource_owners backed by POST /api/v0/ownership/resolve; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "results",
+          "count",
+          "resolved_count",
+          "ambiguous_count",
+          "unresolved_count"
+        ],
+        "sample_arguments": {
+          "resources": [
+            "repository:r_8477a002"
+          ]
+        }
+      },
       "list_escalation_policies": {
         "description": "MCP tool coverage shape for list_escalation_policies backed by GET /api/v0/incidents/escalation-policies; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
         "required_response_fields": [

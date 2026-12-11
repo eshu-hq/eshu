@@ -26,6 +26,7 @@ import (
 	kubernetestools "github.com/eshu-hq/eshu/go/internal/mcp/kubernetes"
 	observabilityassettools "github.com/eshu-hq/eshu/go/internal/mcp/observability/assets"
 	observabilitycoveragetools "github.com/eshu-hq/eshu/go/internal/mcp/observability/coverage"
+	ownershiptools "github.com/eshu-hq/eshu/go/internal/mcp/ownership"
 	playbooktools "github.com/eshu-hq/eshu/go/internal/mcp/playbooks"
 	relationshiptools "github.com/eshu-hq/eshu/go/internal/mcp/relationships"
 	repodeployedinfratools "github.com/eshu-hq/eshu/go/internal/mcp/repository/deployed/infra"
@@ -105,7 +106,14 @@ func ReadOnlyTools() []ToolDefinition {
 	tools = append(tools, impacttools.HostTools()...)
 	tools = append(tools, observabilityassettools.Tools()...)
 	tools = append(tools, incidentFleetTools()...)
+	tools = append(tools, ownershipTools()...)
 	return tools
+}
+
+// ownershipTools preserves the root constructor seam while
+// internal/mcp/ownership owns resolve_resource_owners.
+func ownershipTools() []ToolDefinition {
+	return ownershiptools.Tools()
 }
 
 // repoDeployedInfraTools preserves the root constructor seam while
