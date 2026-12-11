@@ -67,5 +67,5 @@ row.
 ## Verification
 
 ```bash
-GOTOOLCHAIN=go1.26.11 go -C go test -race -count=1 ./internal/reducer/kubernetes/objects
+GOTOOLCHAIN=go1.26.12 go -C go test -race -count=1 ./internal/reducer/kubernetes/objects
 ```

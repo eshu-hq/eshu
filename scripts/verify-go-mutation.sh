@@ -13,7 +13,7 @@
 # no kill signal, so any INVALID fails closed with exit 2 rather than
 # inflating the kill count or passing silently.
 #
-# Tool choice (pinned the way go-deadcode pins v0.51.0): the in-tree
+# Tool choice (pinned the way go-deadcode pins v0.52.0): the in-tree
 # standalone mutator tools/go-mutate (module
 # github.com/eshu-hq/eshu/tools/go-mutate, stdlib only, no network).
 # Rejected: gotest.tools/gremlins (whole-module runs, minutes per

@@ -86,7 +86,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - name: Install pinned deadcode
-        run: scripts/ci/go-install-retry.sh golang.org/x/tools/cmd/deadcode@v0.51.0
+        run: scripts/ci/go-install-retry.sh golang.org/x/tools/cmd/deadcode@v0.52.0
 
       - name: Run the deadcode verifier self-test
         run: bash scripts/test-verify-go-deadcode.sh
@@ -118,7 +118,7 @@ jobs:
         run: scripts/ci/go-mod-download-retry.sh
 
       - name: Install pinned deadcode
-        run: scripts/ci/go-install-retry.sh golang.org/x/tools/cmd/deadcode@v0.51.0
+        run: scripts/ci/go-install-retry.sh golang.org/x/tools/cmd/deadcode@v0.52.0
 
       - name: Run the deadcode ratchet
         run: bash scripts/verify-go-deadcode.sh

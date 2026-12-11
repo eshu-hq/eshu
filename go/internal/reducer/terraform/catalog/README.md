@@ -38,5 +38,5 @@ Implements `DomainTerraformCatalogProjection` (`terraform_catalog_projection`,
 ## Verification
 
 ```bash
-GOTOOLCHAIN=go1.26.11 go -C go test -race -count=1 ./internal/reducer/terraform/catalog/...
+GOTOOLCHAIN=go1.26.12 go -C go test -race -count=1 ./internal/reducer/terraform/catalog/...
 ```
