@@ -6,4 +6,6 @@
 // evidence, and ingress security-group rules for
 // DomainCloudflareResourceMaterialization with explicit truncation reporting
 // and watermark-validated 30-second TTL snapshot caching per MaxRows limit.
+// A loaded OriginCandidateSet is immutable: the cache returns the same snapshot
+// to every caller instead of copying it.
 package cloudflare

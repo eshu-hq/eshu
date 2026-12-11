@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
+	pgcloudflare "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudflare"
 )
 
 func wafDetailFixture() cloudflarev1.WAFRuleset {
@@ -142,7 +143,7 @@ func TestBuildCloudflareGraphRowsEmitsWAFPropsAndZoneEdge(t *testing.T) {
 	if wafUID == "" || zoneUID == "" {
 		t.Fatalf("fixture uids empty: waf=%q zone=%q", wafUID, zoneUID)
 	}
-	idx, err := buildOriginIndex(nil)
+	idx, err := buildOriginIndex(pgcloudflare.OriginCandidateFacts{})
 	if err != nil {
 		t.Fatalf("buildOriginIndex: %v", err)
 	}

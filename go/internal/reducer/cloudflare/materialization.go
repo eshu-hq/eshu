@@ -209,7 +209,7 @@ func (h Handler) loadOriginIndex(ctx context.Context, intent reducercontract.Int
 				log.ScopeID(intent.ScopeID),
 				log.GenerationID(intent.GenerationID),
 				log.Domain(string(reducercontract.DomainCloudflareResourceMaterialization)),
-				slog.Int("loaded_candidates", len(candidateSet.Facts)),
+				slog.Int("loaded_candidates", candidateSet.Facts.Len()),
 				slog.Bool("candidates_truncated", candidatesTruncated),
 				slog.Bool("security_evidence_truncated", securityTruncated),
 			)
