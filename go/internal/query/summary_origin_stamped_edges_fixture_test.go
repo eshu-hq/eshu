@@ -11,7 +11,8 @@ import (
 // This file extends TestCloudResourceOriginStampedDifferentialLive for
 // #12517: the stamped group path now tallies owners per stamp and checks
 // liveness once per (scope_id, generation_id), so the differential needs dead
-// stamps, source verdicts, every group key, and the optional owner filters.
+// stamps, source verdicts, every group key, the optional owner filters, and
+// owners the origin filters select.
 
 // seedOriginStampedEdgeOwners adds owners that only differ from the base
 // fixture in liveness, source verdicts, or group and filter columns. Each
@@ -63,6 +64,9 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, uid, string(rowJSON))
 		"region": "europe-west1", "account_id": "proj-12517",
 		"service_kind": "compute", "state": "running",
 	}, nil)
+	// No origin of its own and no evidence: the only owner whose effective
+	// origin is unknown.
+	owner("u-unknown-live", scopeCloud, "gen-cloud", false, map[string]any{"management_origin": ""}, nil)
 	// An applied identity for the dead owner: a path that lost the liveness
 	// check would count it as applied.
 	insertFact("id-dead", scopeCloud, "gen-cloud", "reducer_cloud_resource_identity", false,
@@ -109,6 +113,16 @@ func assertOriginStampedGroupShapes(
 		apply(&f)
 		if _, total := differential("selects/"+name, f); total == 0 {
 			t.Fatalf("filter %s selected no owners; the differential is vacuous", name)
+		}
+	}
+	// So must the origin filters: a stamped builder that matched nothing
+	// would otherwise agree with an empty legacy result.
+	for _, origin := range []string{"observed", "unknown"} {
+		f := grantShapes["all_scopes"]
+		f.GroupBy = "resource_type"
+		f.ManagementOrigin = origin
+		if _, total := differential("selects/origin_"+origin, f); total == 0 {
+			t.Fatalf("origin filter %s selected no owners; the differential is vacuous", origin)
 		}
 	}
 }
