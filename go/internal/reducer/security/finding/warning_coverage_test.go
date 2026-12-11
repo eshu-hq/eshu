@@ -381,12 +381,12 @@ func TestWarningRetractionReplayAndFirstGeneration(t *testing.T) {
 	})
 
 	for _, tt := range []struct {
-		name     string
-		attempt  int
-		wantSkip bool
+		name    string
+		attempt int
+		want    []string
 	}{
-		{name: "first generation skips retraction", attempt: 1, wantSkip: true},
-		{name: "retry attempt retracts", attempt: 2},
+		{name: "first generation skips retraction", attempt: 1},
+		{name: "retry attempt retracts the warned service too", attempt: 2, want: []string{"guardduty", "securityhub"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -397,8 +397,8 @@ func TestWarningRetractionReplayAndFirstGeneration(t *testing.T) {
 			if _, err := handler.Handle(context.Background(), intent); err != nil {
 				t.Fatalf("Handle() error = %v", err)
 			}
-			if skipped := len(run.writer.retracts) == 0; skipped != tt.wantSkip {
-				t.Fatalf("retracts = %v, want skipped=%v", run.writer.retracts, tt.wantSkip)
+			if got, _ := run.retractedSources(); !slices.Equal(got, tt.want) {
+				t.Fatalf("retracted sources = %v, want %v", got, tt.want)
 			}
 		})
 	}
