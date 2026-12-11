@@ -202,9 +202,12 @@ part of the shipped public contract.
 `/api/v0/status/collectors` is the canonical collector-status list route.
 `/api/v0/collectors` is the legacy GET alias. The response classifies each
 collector runtime identity using workflow-coordinator registration, durable
-direct status evidence, and active persisted source or reducer fact evidence.
-Persisted evidence is returned only as source names such as `source_facts` or
-`reducer_facts`, bounded `source_systems`, aggregate counts, and timestamps.
+direct status evidence, and active persisted source, reducer, or clean-scan
+fact evidence. Persisted evidence is returned only as source names such as
+`source_facts`, `reducer_facts`, or `clean_scan` (for active, non-`stream_dropped`
+zero-fact generations, which report `health=observed` with `observation_count=0`
+and readiness blocker `"clean scan completed with zero facts"`), bounded
+`source_systems`, aggregate counts, and timestamps.
 Direct-source collectors can keep a source-neutral collector kind while still
 surfacing the real source identity; for example, Confluence documentation facts
 appear as `collector_kind=documentation` with `source_systems=["confluence"]`.

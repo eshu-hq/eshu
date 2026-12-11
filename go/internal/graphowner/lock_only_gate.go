@@ -121,6 +121,20 @@ func NewLockOnlyGate(database db.Beginner) *LockOnlyGate {
 	return &LockOnlyGate{database: database, store: ownerstore.NewGraphNodeOwnerStore()}
 }
 
+// WriteLockedRows serializes an arbitrary :CloudResource property mutation
+// against Gate's per-uid advisory lock without writing an owner-ledger row.
+// Every map in rows MUST carry a non-empty string "uid" key.
+func (g *LockOnlyGate) WriteLockedRows(
+	ctx context.Context,
+	family string,
+	rows []map[string]any,
+	write func(ctx context.Context, chunk []map[string]any) error,
+) error {
+	return g.write(ctx, family, rows, "", "", "", func(ctx context.Context, chunk []map[string]any, _, _, _ string) error {
+		return write(ctx, chunk)
+	})
+}
+
 // write runs the #5062 lock-only critical section over rows in chunks of at
 // most lockChunkSize distinct uids (reusing Gate's chunk bound so the
 // per-transaction advisory-lock count stays under the same Postgres

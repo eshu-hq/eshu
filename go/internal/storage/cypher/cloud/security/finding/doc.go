@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package finding implements the Cypher node/edge writer and lifecycle
-// retracter for normalized :CloudSecurityFinding graph nodes and verified
-// (:CloudSecurityFinding)-[:AFFECTS]->(:CloudResource) correlation edges.
+// Package finding implements the Cypher node/edge writers and lifecycle
+// retracters for normalized :CloudSecurityFinding,
+// :ResourceVulnerabilityPosture, and :TrustedAdvisorCheck graph nodes,
+// verified :AFFECTS correlation edges to existing :CloudResource and
+// :ContainerImage nodes, and GuardDuty detector archived count metadata.
 //
 // Cross-source deduplication coalesces multiple finding feeds (such as GuardDuty
 // direct and Security Hub ASFF) onto a single deterministic :CloudSecurityFinding

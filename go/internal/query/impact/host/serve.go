@@ -216,7 +216,7 @@ func readHostDossierSections(
 	if err != nil {
 		return failRead(err, "host blast radius code and iac read failed")
 	}
-	postureSec, withheldToxic, tPosture, err := readHostPostureSection(r.Context(), deps, cand, repoIDs, echo.Limit, access, grantIDs)
+	postureSec, withheldToxic, withheldImgCVEs, tPosture, err := readHostPostureSection(r.Context(), deps, cand, repoIDs, echo.Limit, access, grantIDs)
 	if err != nil {
 		return failRead(err, "host blast radius posture read failed")
 	}
@@ -256,7 +256,7 @@ func readHostDossierSections(
 		if withheldToxic {
 			resp.WithheldSections = append(resp.WithheldSections, withheldToxicCombinations)
 		}
-		if withheldFindings {
+		if withheldFindings || withheldImgCVEs {
 			resp.WithheldSections = append(resp.WithheldSections, withheldActiveSecurityFindings)
 		}
 	}

@@ -51,6 +51,20 @@ tests:
     class: verified_scheduled
     reason: "#12438 disposable PostgreSQL scaled-perf and accuracy guard at production owner cardinality (44,000 CloudResource owners, 33,000 live distributed across four account scopes, plus filler scopes so scope joins plan as probes) that the exact stamped and legacy summary builders return identical groups and totals after the production stamp backfill stamps every row, asserts the stamped warm median from alternating A/B repeats stays inside the 300 ms budget for the account_id, provider, and resource_type shapes, and requires the stamped EXPLAIN (ANALYZE, BUFFERS) plan to touch no fact_records and no sequential scope-table scan; absolute production latency on production hardware stays post-deploy #12415 check 6 because the disposable fact heap cannot reproduce the production fact_records size; runs in PR-triggered postgres-scheduled disposable_query group"
     runner: postgres-scheduled
+  - file: go/internal/query/summary_origin_stamped_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12444 disposable PostgreSQL proof that the fully stamped (owner stamps plus cloud_resource_origin_inputs) summary and origin-list builders return results identical to the shipped legacy fact-backed builders across identity uid/raw legs, Azure case-fold, GCP URL normalization, tfstate arn/self_link/id-only scan-vs-lateral divergence, mode=data, tombstone, superseded generation, the multi-scope newest-ungranted/older-granted grant-exactness case, every caller grant shape, owning-repo batches, and post-supersede materializer repair pruning; runs in PR-triggered postgres-scheduled disposable_query group"
+    runner: postgres-scheduled
+  - file: go/internal/query/summary_origin_stamped_scale_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12444 disposable PostgreSQL scaled guard at 44,000 owners / 33,000 live with parity-cardinality materialized origin inputs: fully stamped group_by=management_origin and management_origin=applied builders return the seed-formula groups with no fact_records plan node, per-owner (leg, match_key) index probes, and warm medians inside the 300 ms budget; runs in PR-triggered postgres-scheduled disposable_query group"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/graph/owner/origin_backfill_live_test.go
+    tag: ~
+    class: scheduled
+    reason: "#12444 live PostgreSQL materializer proof in an isolated schema: active identity/tfstate facts expand into the five origin legs with Azure/GCP key normalization and config-repo fallback, tombstone carried, superseded generation excluded, re-run is a no-op, and superseding a generation prunes its rows on repair; gated on ESHU_GRAPH_NODE_OWNER_BACKFILL_LIVE like the sibling owner backfill proof (backfill_live_test.go, also scheduled) — promote to blocking with timing evidence"
   - file: go/internal/query/state_resource_browse_live_test.go
     tag: ~
     class: verified_scheduled

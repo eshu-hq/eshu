@@ -20,11 +20,12 @@ func emptyNotObservedResponse(query QueryEcho, scoped bool) Response {
 			EntryPoints: []EntryPoint{},
 		},
 		HostPostureAndCVEs: HostPostureSection{
-			Status:            statusNotObserved,
-			Applications:      []SSMApplication{},
-			EOLFindings:       []EOLFinding{},
-			Advisories:        []AdvisoryFinding{},
-			ToxicCombinations: []ToxicFindingRef{},
+			Status:                 statusNotObserved,
+			Applications:           []SSMApplication{},
+			EOLFindings:            []EOLFinding{},
+			Advisories:             []AdvisoryFinding{},
+			RunningContainerImages: []RunningContainerImage{},
+			ToxicCombinations:      []ToxicFindingRef{},
 		},
 		IAMBlastRadius: IAMBlastRadiusSection{
 			Status:               statusNotObserved,
@@ -141,6 +142,12 @@ func capNestedSlices(resp *Response) bool {
 	for i := range resp.ForensicLogLocations.Sinks {
 		resp.ForensicLogLocations.Sinks[i].LogSourceTypes = capStringSlice(resp.ForensicLogLocations.Sinks[i].LogSourceTypes, 15, &truncated)
 	}
+	for i := range resp.HostPostureAndCVEs.RunningContainerImages {
+		if len(resp.HostPostureAndCVEs.RunningContainerImages[i].CVEs) > maxPerImageCVELimit {
+			resp.HostPostureAndCVEs.RunningContainerImages[i].CVEs = resp.HostPostureAndCVEs.RunningContainerImages[i].CVEs[:maxPerImageCVELimit]
+			truncated = true
+		}
+	}
 	for i := range resp.ActiveSecurityFindings.Findings {
 		resp.ActiveSecurityFindings.Findings[i].SourceServices = capStringSlice(resp.ActiveSecurityFindings.Findings[i].SourceServices, 16, &truncated)
 	}
@@ -170,6 +177,9 @@ func trimLongestSectionSlice(resp *Response) bool {
 			{func() int { return len(resp.IngressEdge.EntryPoints) }, func() { resp.IngressEdge.EntryPoints = halveOrDrop(resp.IngressEdge.EntryPoints) }},
 			{func() int { return len(resp.HostPostureAndCVEs.ToxicCombinations) }, func() {
 				resp.HostPostureAndCVEs.ToxicCombinations = halveOrDrop(resp.HostPostureAndCVEs.ToxicCombinations)
+			}},
+			{func() int { return len(resp.HostPostureAndCVEs.RunningContainerImages) }, func() {
+				resp.HostPostureAndCVEs.RunningContainerImages = halveOrDrop(resp.HostPostureAndCVEs.RunningContainerImages)
 			}},
 			{func() int { return len(resp.CodeAndIaCOwnership.TerraformHCLHandles) }, func() {
 				resp.CodeAndIaCOwnership.TerraformHCLHandles = halveOrDrop(resp.CodeAndIaCOwnership.TerraformHCLHandles)

@@ -22,7 +22,9 @@ Graph-only triage implementation backing `POST /api/v0/impact/host-blast-radius`
   `withheld_sections`), and populating `truth.truncated` when bounded caps trip.
 - **Bounded Triage Sections**: Separate indexed Cypher queries populate
   `ingress_edge` (boolean `origin_bypass_risk`), `host_posture_and_cves`
-  (including `go/internal/eol` and `f.host_uid`-anchored `:ToxicCombinationFinding`),
+  (including `go/internal/eol`, running container images via
+  `ECS Task -[:RUNS_ON]-> EC2 Instance` + `ECS Task -[:RUNS_IMAGE]-> ContainerImage`
+  with `:AFFECTS` image CVEs, and `f.host_uid`-anchored `:ToxicCombinationFinding`),
   `iam_blast_radius`, `vpc_lateral_reachability` (`rule.ip_protocol`),
   `code_and_iac_ownership` (`owning_repo`, `effective_owner`,
   `terraform_hcl_handles`, `deployment_pipelines`, and `authoritative`
@@ -31,5 +33,6 @@ Graph-only triage implementation backing `POST /api/v0/impact/host-blast-radius`
   `active_security_findings` (active `:CloudSecurityFinding` nodes linked via
   `:AFFECTS` to the host or its attached IAM profile/roles).
 - **Truth Omissions & Size Budget**: Every `NOT_OBSERVED` section emits a
-  `TruthOmission` entry, nested string slices are capped deterministically, and
-  all 20 section slices trim until the serialized envelope stays strictly below `256 KiB`.
+  `TruthOmission` entry, nested string slices and per-image CVE slices are
+  capped deterministically, and all section slices trim until the serialized
+  envelope stays strictly below `256 KiB`.

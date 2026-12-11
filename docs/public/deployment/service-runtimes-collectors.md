@@ -81,7 +81,7 @@ All hosted collector runtimes expose `/healthz`, `/readyz`, `/metrics`, and
 
 Central collector inventory comes from durable workflow coordinator registration
 rows, direct collector status rows that a runtime persists, and active persisted
-source or reducer fact metadata. `GET /api/v0/status/collectors` and the MCP
+source, reducer, or clean zero-fact scan (`clean_scan`) metadata. `GET /api/v0/status/collectors` and the MCP
 `list_collectors` tool classify these as coordinator-managed, direct-mode,
 disabled, or unregistered while keeping evidence bounded to source names and
 counts. A deployed pod that is neither registered with the coordinator, writing

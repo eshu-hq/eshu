@@ -1276,6 +1276,8 @@ func TestEntityTypeLabelMapCoversAllSchemaLabels(t *testing.T) {
 		"IAMWildcardScope":               {},
 		"ToxicCombinationFinding":        {},
 		"CloudSecurityFinding":           {},
+		"ResourceVulnerabilityPosture":   {},
+		"TrustedAdvisorCheck":            {},
 		"GrafanaDashboard":               {},
 		"ObservabilitySource":            {},
 		"AlertRule":                      {},

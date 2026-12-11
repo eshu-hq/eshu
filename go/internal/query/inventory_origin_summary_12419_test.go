@@ -126,16 +126,19 @@ func TestCloudResourceSummaryUsesSetBasedJoinNoCorrelatedSubPlanAndSingleQuery12
 	if err != nil {
 		t.Fatalf("SummarizeCloudResources(management_origin): %v", err)
 	}
-	// #12438 adds one primary-key stamp-gate probe ahead of the summary; the
-	// grouped counts themselves still execute as exactly 1 set-based query.
+	// #12438/#12444 add primary-key marker probes ahead of the summary
+	// (stamp marker, plus the origin-inputs marker when stamps exist —
+	// both answer from graph_node_owner_backfill_state, so both count as
+	// probes); the grouped counts still execute as exactly 1 set-based
+	// query.
 	summaryCalls := 0
 	for _, call := range calls {
 		if !isStampGateProbe(call.query) {
 			summaryCalls++
 		}
 	}
-	if summaryCalls != 1 || len(calls) != summaryCalls+1 {
-		t.Fatalf("SummarizeCloudResources(management_origin) executed %d SQL queries (%d non-probe), want stamp probe + 1 set-based query", len(calls), summaryCalls)
+	if summaryCalls != 1 || len(calls) != summaryCalls+2 {
+		t.Fatalf("SummarizeCloudResources(management_origin) executed %d SQL queries (%d non-probe), want dual marker probes + 1 set-based query", len(calls), summaryCalls)
 	}
 	if summary.Total != 20 || len(summary.Groups) != 2 || summary.Groups[0].Key != "applied" || summary.Groups[0].Count != 12 {
 		t.Fatalf("summary = %+v, want total=20 applied=12 observed=8", summary)
@@ -224,7 +227,13 @@ func TestListCloudResourceIdentitiesByOriginUsesSingleSetBasedSQL12419(t *testin
 	var calls []recordedSQLCall
 	db := sql.OpenDB(&recordingSQLConnector{
 		calls: &calls,
-		respond: func(string, []any) queuedSQLResult {
+		respond: func(query string, _ []any) queuedSQLResult {
+			if strings.Contains(query, "graph_node_owner_backfill_state") {
+				// #12444: the list entry probes the dual stamped markers;
+				// answer "no marker" so this test keeps pinning the legacy
+				// single set-based list query.
+				return queuedSQLResult{cols: []string{"exists"}, rows: [][]driver.Value{{false}}}
+			}
 			return queuedSQLResult{
 				cols: []string{"uid", "resource_type"},
 				rows: [][]driver.Value{
@@ -244,10 +253,19 @@ func TestListCloudResourceIdentitiesByOriginUsesSingleSetBasedSQL12419(t *testin
 	if err != nil {
 		t.Fatalf("ListCloudResourceIdentityPage(applied): %v", err)
 	}
-	if len(calls) != 1 {
-		t.Fatalf("ListCloudResourceIdentityPage(applied) executed %d SQL queries, want 1 set-based query", len(calls))
+	// Exactly one set-based list query beyond the marker probe.
+	listCalls := 0
+	sqlText := ""
+	for _, call := range calls {
+		if strings.Contains(call.query, "graph_node_owner_backfill_state") {
+			continue
+		}
+		listCalls++
+		sqlText = call.query
 	}
-	sqlText := calls[0].query
+	if listCalls != 1 {
+		t.Fatalf("ListCloudResourceIdentityPage(applied) executed %d list SQL queries, want 1 set-based query", listCalls)
+	}
 	if strings.Contains(sqlText, "COALESCE((SELECT TRUE") {
 		t.Fatalf("origin list SQL must not use correlated COALESCE((SELECT TRUE ...)) SubPlan:\n%s", sqlText)
 	}

@@ -10,7 +10,7 @@ export function StatTile({
   value,
   sub,
   spark,
-  color = "var(--teal)",
+  color,
   trend,
 }: {
   readonly label: string;
@@ -21,14 +21,30 @@ export function StatTile({
   readonly trend?: { readonly dir: "up" | "down" | "flat"; readonly text: string };
 }): React.JSX.Element {
   return (
-    <div className="stat-tile">
+    <div className="stat-tile" style={color ? { borderTop: `3px solid ${color}` } : undefined}>
       <div className="stat-tile-head">
-        <span>{label}</span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          {color ? (
+            <span
+              aria-hidden="true"
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: "999px",
+                background: color,
+                flexShrink: 0,
+              }}
+            />
+          ) : null}
+          {label}
+        </span>
         {trend ? <em className={`trend ${trend.dir}`}>{trend.text}</em> : null}
       </div>
       <div className="stat-tile-body">
         <strong>{value}</strong>
-        {spark && spark.length > 0 ? <Sparkline data={spark} color={color} /> : null}
+        {spark && spark.length > 0 ? (
+          <Sparkline data={spark} color={color ?? "var(--teal)"} />
+        ) : null}
       </div>
       {sub ? <div className="stat-tile-sub">{sub}</div> : null}
     </div>

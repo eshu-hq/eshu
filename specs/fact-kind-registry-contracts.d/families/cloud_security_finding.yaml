@@ -10,7 +10,7 @@ admission_hook: facts.ValidateSchemaVersion
 read_surface: GET /api/v0/security/findings
 truth_profile: provider_gated
 provider_key_independent: false
-declaration: go/internal/facts/cloud/security_finding.go:77
+declaration: go/internal/facts/cloud/security_finding.go:73
 kinds:
     - cloud_resource_vulnerability_posture
     - cloud_security_finding

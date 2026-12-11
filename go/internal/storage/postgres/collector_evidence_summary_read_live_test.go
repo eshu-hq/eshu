@@ -63,13 +63,13 @@ func lateral10601SummaryReadQuery(t *testing.T, query string) string {
 	// and grouping by the raw item value would split NULL/blank identities
 	// the SELECT normalizes to the empty string.
 	out := strings.Replace(query, selectAnchor,
-		"    COALESCE(NULLIF(BTRIM(item.collector_instance_id), ''), '') AS collector_instance_id,\n", 1)
+		"    COALESCE(NULLIF(BTRIM(item.collector_instance_id), ''), NULLIF(scope.scope_instance_id, ''), '') AS collector_instance_id,\n", 1)
 	out = strings.Replace(out, joinAnchor,
 		"LEFT JOIN LATERAL (\n"+summaryRead10601InstanceLegBody+"\n) AS item ON TRUE\n"+joinAnchor, 1)
 	out = strings.Replace(out, groupAnchor,
-		"GROUP BY summary.collector_kind, COALESCE(NULLIF(BTRIM(item.collector_instance_id), ''), ''), summary.evidence_source", 1)
+		"GROUP BY summary.collector_kind, COALESCE(NULLIF(BTRIM(item.collector_instance_id), ''), NULLIF(scope.scope_instance_id, ''), ''), summary.evidence_source", 1)
 	out = strings.Replace(out, orderAnchor,
-		"ORDER BY summary.collector_kind ASC, COALESCE(NULLIF(BTRIM(item.collector_instance_id), ''), '') ASC, summary.evidence_source ASC", 1)
+		"ORDER BY summary.collector_kind ASC, COALESCE(NULLIF(BTRIM(item.collector_instance_id), ''), NULLIF(scope.scope_instance_id, ''), '') ASC, summary.evidence_source ASC", 1)
 	return out
 }
 
@@ -152,6 +152,10 @@ func TestCollectorFactEvidenceSummaryReadMatchesLateralLive(t *testing.T) {
 		"git|inst-tie-x|source_facts|{git}|1|",
 		"git||source_facts|{git}|",
 		"aws|inst-aws|reducer_facts|{aws}|",
+		"cloudflare|inst-cf|source_facts|{git}|1|",
+		"kubernetes_live|inst-k8s|source_facts|{git}|1|",
+		"oci_registry|inst-oci-empty|clean_scan|{git}|0|" + statusSemanticsAsOf.Add(-190*time.Minute).UTC().Format(time.RFC3339) + "|" + statusSemanticsAsOf.Add(-175*time.Minute).UTC().Format(time.RFC3339),
+		"oci_registry|inst-oci-payload|clean_scan|{git}|0|" + statusSemanticsAsOf.Add(-160*time.Minute).UTC().Format(time.RFC3339) + "|" + statusSemanticsAsOf.Add(-145*time.Minute).UTC().Format(time.RFC3339),
 	} {
 		found := false
 		for _, actual := range got {
@@ -164,10 +168,10 @@ func TestCollectorFactEvidenceSummaryReadMatchesLateralLive(t *testing.T) {
 			t.Fatalf("summary rows %v missing %q", got, row)
 		}
 	}
-	for _, forbidden := range []string{"inst-stale", "stale-sys"} {
+	for _, forbidden := range []string{"inst-stale", "stale-sys", "inst-oci-dropped"} {
 		for _, actual := range got {
 			if strings.Contains(actual, forbidden) {
-				t.Fatalf("summary rows %v contain superseded-generation %q", got, forbidden)
+				t.Fatalf("summary rows %v contain excluded %q", got, forbidden)
 			}
 		}
 	}
@@ -198,6 +202,8 @@ VALUES ('run-10601-sum', 'schedule', 'running', $1, $1)`, at(-time.Hour))
 		{"c-git-empty", "git", "ge1"},
 		{"c-git-stale", "git", "gs-active"},
 		{"c-aws", "aws", "a1"},
+		{"c-cf", "cloudflare", "cf1"},
+		{"c-k8s", "kubernetes_live", "k8s1"},
 	} {
 		exec(`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key,
   collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
@@ -207,6 +213,31 @@ VALUES ($1, 'repository', 'git', $1, $2, $1, $3, $3, 'active', $4, '{}'::jsonb)`
   ingested_at, status, payload)
 VALUES ($1, $2, 'snapshot', $3, $3, 'active', '{}'::jsonb)`, scope.active, scope.id, at(-3*time.Hour))
 	}
+	// c-oci-empty: zero-fact active generation with distinct observed/ingested timestamps (#12477).
+	exec(`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key,
+  collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+VALUES ('c-oci-empty', 'repository', 'git', 'c-oci-empty', 'oci_registry', 'c-oci-empty', $1, $2, 'active', 'oe1', '{}'::jsonb)`,
+		at(-190*time.Minute), at(-175*time.Minute))
+	exec(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at,
+  ingested_at, status, payload)
+VALUES ('oe1', 'c-oci-empty', 'snapshot', $1, $2, 'active', '{}'::jsonb)`, at(-190*time.Minute), at(-175*time.Minute))
+	// c-oci-dropped: stream_dropped zero-fact generation must NOT emit clean_scan (#12477).
+	exec(`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key,
+  collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+VALUES ('c-oci-dropped', 'repository', 'git', 'c-oci-dropped', 'oci_registry', 'c-oci-dropped', $1, $1, 'active', 'od1', '{}'::jsonb)`,
+		at(-3*time.Hour))
+	exec(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at,
+  ingested_at, status, payload)
+VALUES ('od1', 'c-oci-dropped', 'snapshot', $1, $1, 'active', '{"stream_dropped": true}'::jsonb)`, at(-3*time.Hour))
+	// c-oci-payload: extension-hosted zero-fact scope whose work items rotated,
+	// falling back to ingestion_scopes.payload->>'instance_id' with distinct timestamps (#12477).
+	exec(`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key,
+  collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+VALUES ('c-oci-payload', 'repository', 'git', 'c-oci-payload', 'oci_registry', 'c-oci-payload', $1, $2, 'active', 'op1', '{"instance_id": "inst-oci-payload"}'::jsonb)`,
+		at(-160*time.Minute), at(-145*time.Minute))
+	exec(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at,
+  ingested_at, status, payload)
+VALUES ('op1', 'c-oci-payload', 'snapshot', $1, $2, 'active', '{}'::jsonb)`, at(-160*time.Minute), at(-145*time.Minute))
 	exec(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at,
   ingested_at, status, payload)
 VALUES ('gs-stale', 'c-git-stale', 'snapshot', $1, $1, 'superseded', '{}'::jsonb)`, at(-4*time.Hour))
@@ -231,6 +262,8 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 	fact("f-sum-stale-old-1", "c-git-stale", "gs-stale", "source_observed", "sk-stale-o1", "stale-sys", "fk-stale-o1", false, -5*time.Hour, -5*time.Hour)
 	fact("f-sum-aws-s1", "c-aws", "a1", "source_observed", "sk-aws-s1", "aws", "fk-aws-s1", false, -2*time.Hour, -90*time.Minute)
 	fact("f-sum-aws-r1", "c-aws", "a1", "reducer_derived", "rk-aws-r1", "aws", "fk-aws-r1", false, -2*time.Hour, -60*time.Minute)
+	fact("f-sum-cf-s1", "c-cf", "cf1", "source_observed", "sk-cf-s1", "git", "fk-cf-s1", false, -2*time.Hour, -90*time.Minute)
+	fact("f-sum-k8s-s1", "c-k8s", "k8s1", "source_observed", "sk-k8s-s1", "git", "fk-k8s-s1", false, -2*time.Hour, -90*time.Minute)
 	workItem := func(id, kind, scope, gen, inst string, updated time.Duration) {
 		t.Helper()
 		exec(`INSERT INTO workflow_work_items (work_item_id, run_id, collector_kind,
@@ -253,4 +286,8 @@ VALUES ($1, 'run-10601-sum', $2, $3, 'git', $4, 'au', 'run-10601-sum', $5, 'comp
 	workItem("w-sum-stale-1", "git", "c-git-stale", "gs-stale", "inst-stale", -time.Hour)
 	// c-aws/a1: ordinary non-blank instance.
 	workItem("w-sum-aws-1", "aws", "c-aws", "a1", "inst-aws", -2*time.Hour)
+	workItem("w-sum-cf-1", "cloudflare", "c-cf", "cf1", "inst-cf", -2*time.Hour)
+	workItem("w-sum-k8s-1", "kubernetes_live", "c-k8s", "k8s1", "inst-k8s", -2*time.Hour)
+	workItem("w-sum-oci-empty-1", "oci_registry", "c-oci-empty", "oe1", "inst-oci-empty", -2*time.Hour)
+	workItem("w-sum-oci-dropped-1", "oci_registry", "c-oci-dropped", "od1", "inst-oci-dropped", -2*time.Hour)
 }

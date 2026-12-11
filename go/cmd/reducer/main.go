@@ -45,6 +45,7 @@ import (
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
 	pgcloudownership "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/ownership"
 	pgcloudflare "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudflare"
+	pgcloudposture "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
 	pgobs "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets"
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
 	postgreswake "github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
@@ -431,6 +432,12 @@ func buildReducerServiceWithLSNReader(
 		CloudflareGraphWriter:                              graphWriters.cloudflare,
 		CloudSecurityFindingResourceLookup:                 securityFindingResourceLookup(graphReader),
 		CloudSecurityFindingGraphWriter:                    graphWriters.cloudSecurityFinding,
+		CloudPostureStore:                                  pgcloudposture.NewPostureStore(database),
+		CloudPostureSnapshotStore:                          pgcloudposture.NewSnapshotStore(database),
+		CloudPostureFindingStore:                           pgcloudposture.NewFindingStore(database),
+		CloudPostureTrustedAdvisorChecksStore:              pgcloudposture.NewTrustedAdvisorStore(database),
+		CloudPostureTrustedAdvisorResourcesStore:           pgcloudposture.NewTrustedAdvisorStore(database),
+		CloudPostureAccountMetadataStore:                   pgcloudposture.NewAccountMetadataStore(database),
 		ContainerImageExistence:                            containerimage.GraphContainerImageExistenceLookup{Graph: graphReader},
 		GCPCloudResourceEdgeWriter:                         graphWriters.gcpCloudResourceEdge,
 		AzureCloudResourceEdgeWriter:                       graphWriters.azureCloudResourceEdge,
@@ -660,6 +667,7 @@ func buildReducerServiceWithLSNReader(
 	service.InfraInventoryReconcileRunner = infraInventoryReconcileRunnerFor(getenv, database, tracer, instruments, logger)
 	service.InfraInventoryBackfillRunner = infraInventoryBackfillRunnerFor(database, instruments, logger)
 	service.CloudResourceStampBackfillRunner = cloudResourceStampBackfillRunnerFor(database, logger)
+	service.CloudResourceOriginBackfillRunner = cloudResourceOriginBackfillRunnerFor(database, logger)
 	service.ConfigArtifactWalkerRunner = configArtifactWalker
 	service.GenerationLivenessRunner = generationLivenessRunner
 	service.PoisonLivenessRunner = poisonLivenessRunner

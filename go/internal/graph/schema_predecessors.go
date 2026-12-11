@@ -202,13 +202,21 @@ const (
 	// additive and index-only: it changes no MERGE or MATCH identity.
 	graphSchemaNeo4jPreContainerImageRepositoryIDIndexFingerprint    = "da9f8ffa73392feb38bd95448dcf4981433aa49f2c7b5eb77ca35bd153dde8ac"
 	graphSchemaNornicDBPreContainerImageRepositoryIDIndexFingerprint = "4d5079d095cb804baf7d58cb85328b6171a9c1479ceedd8890d89890ac6de813"
+
+	// #12455: immediate pre-ResourceVulnerabilityPosture/TrustedAdvisorCheck
+	// tips (the #12462 container_image_repository_id index tip). Adding the two
+	// uid constraints and six secondary lookup/retract indexes is additive:
+	// older writers emit neither label and no existing MERGE or MATCH identity changes.
+	graphSchemaNeo4jPreCloudPostureBridgesFingerprint    = "ca5b2e2a64138e1fd037eb3a0f332d3b7ec9587d6382a008e548fb2e687dd007"
+	graphSchemaNornicDBPreCloudPostureBridgesFingerprint = "77bfd2e09f085576855219fbc547e0f6b11ed423669b802ffcbab3dba4fa66c8"
 )
 
 var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 	SchemaBackendNeo4j: {
-		// #12462: additive container_image_repository_id index on top of #12236;
-		// preserves full additive chain.
-		graphSchemaNeo4jFingerprint:                                       {graphSchemaNeo4jPreContainerImageRepositoryIDIndexFingerprint},
+		// #12455: additive ResourceVulnerabilityPosture and TrustedAdvisorCheck
+		// uid constraints and lookup/retract indexes on top of #12462.
+		graphSchemaNeo4jFingerprint:                                       {graphSchemaNeo4jPreCloudPostureBridgesFingerprint},
+		graphSchemaNeo4jPreCloudPostureBridgesFingerprint:                 {graphSchemaNeo4jPreContainerImageRepositoryIDIndexFingerprint},
 		graphSchemaNeo4jPreContainerImageRepositoryIDIndexFingerprint:     {graphSchemaNeo4jPreObservabilityBridgeIndexesFingerprint},
 		graphSchemaNeo4jPreObservabilityBridgeIndexesFingerprint:          {graphSchemaNeo4jPreObservabilityTopologyFingerprint},
 		graphSchemaNeo4jPreObservabilityTopologyFingerprint:               {graphSchemaNeo4jPreCloudSecurityFindingTypeIndexFingerprint},
@@ -251,9 +259,10 @@ var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 		},
 	},
 	SchemaBackendNornicDB: {
-		// #12462: additive container_image_repository_id index on top of #12236;
-		// preserves full additive chain.
-		graphSchemaNornicDBFingerprint:                                       {graphSchemaNornicDBPreContainerImageRepositoryIDIndexFingerprint},
+		// #12455: additive ResourceVulnerabilityPosture and TrustedAdvisorCheck
+		// uid constraints and lookup/retract indexes on top of #12462.
+		graphSchemaNornicDBFingerprint:                                       {graphSchemaNornicDBPreCloudPostureBridgesFingerprint},
+		graphSchemaNornicDBPreCloudPostureBridgesFingerprint:                 {graphSchemaNornicDBPreContainerImageRepositoryIDIndexFingerprint},
 		graphSchemaNornicDBPreContainerImageRepositoryIDIndexFingerprint:     {graphSchemaNornicDBPreObservabilityBridgeIndexesFingerprint},
 		graphSchemaNornicDBPreObservabilityBridgeIndexesFingerprint:          {graphSchemaNornicDBPreObservabilityTopologyFingerprint},
 		graphSchemaNornicDBPreObservabilityTopologyFingerprint:               {graphSchemaNornicDBPreCloudSecurityFindingTypeIndexFingerprint},

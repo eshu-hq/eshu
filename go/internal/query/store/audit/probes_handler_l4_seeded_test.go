@@ -187,13 +187,19 @@ func TestCloudResourceListPinAttributesEveryKind(t *testing.T) {
 			want = slices.Concat([]string{audit.StoreGraph}, wantSQL)
 			slices.Sort(want)
 		}
-		// #12438: summary variants first probe the stamp backfill marker
+		// #12438/#12444: summary variants and origin-filtered list variants
+		// first probe the dual stamped markers
 		// (graph_node_owner_backfill_state). The probe's default-false EXISTS
-		// also triggers the runner's Found second pass, so a summary run
-		// records the legacy builder (marker absent) and the stamped builder
-		// (marker present) as one run, doubling its per-pass graph reads.
-		if strings.HasPrefix(p.variant, "summary") {
+		// also triggers the runner's Found second pass, so a run records the
+		// legacy builder (marker absent) and the stamped builders (marker
+		// present) as one run, doubling its per-pass graph reads. The
+		// origin-inputs builder in the Found pass reads
+		// cloud_resource_origin_inputs for management_origin variants.
+		if strings.HasPrefix(p.variant, "summary") || strings.Contains(p.variant, "extended filters") {
 			want = slices.Concat(want, []string{audit.ReadTablePrefix + "graph_node_owner_backfill_state"})
+			if strings.Contains(p.variant, "management_origin") || strings.Contains(p.variant, "extended filters") {
+				want = slices.Concat(want, []string{audit.ReadTablePrefix + "cloud_resource_origin_inputs"})
+			}
 			slices.Sort(want)
 			wantGraphReads *= 2
 		}

@@ -113,6 +113,14 @@ const KnowledgeHomePage = lazy(() =>
   })),
 );
 
+// SecurityCommandPage houses the unified six-view /security workspace. Keep it
+// code-split via React.lazy so it adds zero bytes to the eager main bundle.
+const SecurityCommandPage = lazy(() =>
+  import("./pages/security/SecurityCommandPage").then((module) => ({
+    default: module.SecurityCommandPage,
+  })),
+);
+
 export interface AppRoutesProps {
   readonly model: ConsoleModel;
   readonly client: EshuApiClient | undefined;
@@ -343,6 +351,21 @@ export function AppRoutes({
       <Route
         path={APP_ROUTE_PATHS.replatforming}
         element={<ReplatformingPage model={model} client={client} />}
+      />
+      <Route
+        path={APP_ROUTE_PATHS.security}
+        element={
+          <Suspense
+            fallback={
+              <PageLoading
+                title="Loading Security Command"
+                message="Loading live security posture."
+              />
+            }
+          >
+            <SecurityCommandPage client={client} />
+          </Suspense>
+        }
       />
       <Route path={APP_ROUTE_PATHS.findings} element={<FindingsPage model={model} />} />
       <Route

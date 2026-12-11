@@ -75,6 +75,21 @@ export const secondaryConsoleRoutes: readonly ConsoleRoute[] = [
     },
   },
   {
+    path: "/security",
+    label: "Security Command",
+    area: "security",
+    workflow: {
+      id: "security-command-live-workspace",
+      kind: "state",
+      anySelectors: [".sec-page"],
+      requiredResponses: [
+        getResponse("/api/v0/security/findings/summary"),
+        getResponse("/api/v0/security/findings"),
+      ],
+      forbiddenSelectors: [".sec-banner-crit"],
+    },
+  },
+  {
     path: "/findings",
     label: "Findings",
     area: "security",

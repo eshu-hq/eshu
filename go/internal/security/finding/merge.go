@@ -9,7 +9,6 @@ import (
 	"maps"
 	"sort"
 	"strings"
-	"time"
 )
 
 // ActionSummary mirrors sanitized action attributes carried by a finding.
@@ -34,12 +33,17 @@ type ActorSummary struct {
 	UserAgent     *string `json:"user_agent,omitempty"`
 }
 
-// ResourceEdge represents one verified :CloudSecurityFinding-[:AFFECTS]->:CloudResource link.
+// ResourceEdge represents one verified :AFFECTS link to a :CloudResource node,
+// optionally carrying per-resource platform and container-image metadata.
 type ResourceEdge struct {
-	ResourceUID  string `json:"resource_uid,omitempty"`
-	ResourceType string `json:"resource_type,omitempty"`
-	ResourceARN  string `json:"resource_arn,omitempty"`
-	ResourceID   string `json:"resource_id,omitempty"`
+	ResourceUID    string   `json:"resource_uid,omitempty"`
+	ResourceType   string   `json:"resource_type,omitempty"`
+	ResourceARN    string   `json:"resource_arn,omitempty"`
+	ResourceID     string   `json:"resource_id,omitempty"`
+	Platform       string   `json:"platform,omitempty"`
+	ImageDigest    string   `json:"image_digest,omitempty"`
+	ImageTags      []string `json:"image_tags,omitempty"`
+	RepositoryName string   `json:"repository_name,omitempty"`
 }
 
 // Contribution holds one normalized (scope_id, source_service) observation for
@@ -71,7 +75,19 @@ type Contribution struct {
 	ActionSummary         *ActionSummary `json:"action_summary,omitempty"`
 	ActorSummary          *ActorSummary  `json:"actor_summary,omitempty"`
 	AffectedResourceEdges []ResourceEdge `json:"affected_resource_edges,omitempty"`
+	AffectedImageEdges    []ImageEdge    `json:"affected_image_edges,omitempty"`
 	ConsoleURL            *string        `json:"console_url,omitempty"`
+	FixAvailable          *bool          `json:"fix_available,omitempty"`
+	ExploitAvailable      *bool          `json:"exploit_available,omitempty"`
+	EPSSScore             *float64       `json:"epss_score,omitempty"`
+	CVEID                 *string        `json:"cve_id,omitempty"`
+	PackageName           *string        `json:"package_name,omitempty"`
+	InstalledVersion      *string        `json:"installed_version,omitempty"`
+	FixedVersion          *string        `json:"fixed_version,omitempty"`
+	RemediationAction     *string        `json:"remediation_action,omitempty"`
+	ArchivedCount         *int64         `json:"archived_count,omitempty"`
+	Platform              *string        `json:"platform,omitempty"`
+	ImageDigest           *string        `json:"image_digest,omitempty"`
 }
 
 // Row is the materialized :CloudSecurityFinding node payload and resolved edges.
@@ -103,10 +119,22 @@ type Row struct {
 	ActionSummary           *ActionSummary
 	ActorSummary            *ActorSummary
 	ConsoleURL              *string
+	FixAvailable            *bool
+	ExploitAvailable        *bool
+	EPSSScore               *float64
+	CVEID                   *string
+	PackageName             *string
+	InstalledVersion        *string
+	FixedVersion            *string
+	RemediationAction       *string
+	ArchivedCount           *int64
+	Platform                *string
+	ImageDigest             *string
 	ScopeID                 string
 	ScopeIDs                []string
 	GenerationID            string
 	AffectedResourceEdges   []ResourceEdge
+	AffectedImageEdges      []ImageEdge
 	Contributions           map[string]Contribution
 	SourceContributionsJSON string
 }
@@ -182,7 +210,19 @@ func RowToContribution(row Row) Contribution {
 		ActionSummary:         row.ActionSummary,
 		ActorSummary:          row.ActorSummary,
 		AffectedResourceEdges: slicesCloneEdges(row.AffectedResourceEdges),
+		AffectedImageEdges:    slicesCloneImageEdges(row.AffectedImageEdges),
 		ConsoleURL:            row.ConsoleURL,
+		FixAvailable:          row.FixAvailable,
+		ExploitAvailable:      row.ExploitAvailable,
+		EPSSScore:             row.EPSSScore,
+		CVEID:                 row.CVEID,
+		PackageName:           row.PackageName,
+		InstalledVersion:      row.InstalledVersion,
+		FixedVersion:          row.FixedVersion,
+		RemediationAction:     row.RemediationAction,
+		ArchivedCount:         row.ArchivedCount,
+		Platform:              row.Platform,
+		ImageDigest:           row.ImageDigest,
 	}
 }
 
@@ -230,8 +270,8 @@ func PreferredContributorForResource(contribs map[string]Contribution, resourceU
 
 // MergeContributions merges surviving source contributions for uid in
 // deterministic priority order while preserving higher-fidelity fields,
-// earliest first_seen_at, latest last_seen_at, max severity/event_count, and
-// unioned affected resources.
+// earliest first_seen_at, latest last_seen_at, max severity/event_count/epss/archived_count,
+// and unioned affected resources and container images.
 func MergeContributions(uid string, existing, incoming map[string]Contribution) (Row, error) {
 	combined := make(map[string]Contribution, len(existing)+len(incoming))
 	maps.Copy(combined, existing)
@@ -262,6 +302,7 @@ func MergeContributions(uid string, existing, incoming map[string]Contribution) 
 	sourceSet := make(map[string]struct{}, len(keys))
 	scopeSet := make(map[string]struct{}, len(keys))
 	edgeMap := make(map[string]ResourceEdge)
+	imageEdgeMap := make(map[string]ImageEdge)
 
 	for _, k := range keys {
 		c := combined[k]
@@ -291,14 +332,31 @@ func MergeContributions(uid string, existing, incoming map[string]Contribution) 
 		merged.ConsoleURL = pickNonEmptyPtr(merged.ConsoleURL, c.ConsoleURL)
 		merged.ActionSummary = pickActionSummary(merged.ActionSummary, c.ActionSummary)
 		merged.ActorSummary = pickActorSummary(merged.ActorSummary, c.ActorSummary)
+		merged.FixAvailable = pickBoolPtr(merged.FixAvailable, c.FixAvailable)
+		merged.ExploitAvailable = pickBoolPtr(merged.ExploitAvailable, c.ExploitAvailable)
+		merged.CVEID = pickNonEmptyPtr(merged.CVEID, c.CVEID)
+		merged.PackageName = pickNonEmptyPtr(merged.PackageName, c.PackageName)
+		merged.InstalledVersion = pickNonEmptyPtr(merged.InstalledVersion, c.InstalledVersion)
+		merged.FixedVersion = pickNonEmptyPtr(merged.FixedVersion, c.FixedVersion)
+		merged.RemediationAction = pickNonEmptyPtr(merged.RemediationAction, c.RemediationAction)
+		merged.Platform = pickNonEmptyPtr(merged.Platform, c.Platform)
+		merged.ImageDigest = pickNonEmptyPtr(merged.ImageDigest, c.ImageDigest)
 
 		if c.SeverityScore != nil && (merged.SeverityScore == nil || *c.SeverityScore > *merged.SeverityScore) {
 			v := *c.SeverityScore
 			merged.SeverityScore = &v
 		}
+		if c.EPSSScore != nil && (merged.EPSSScore == nil || *c.EPSSScore > *merged.EPSSScore) {
+			v := *c.EPSSScore
+			merged.EPSSScore = &v
+		}
 		if c.EventCount != nil && (merged.EventCount == nil || *c.EventCount > *merged.EventCount) {
 			v := *c.EventCount
 			merged.EventCount = &v
+		}
+		if c.ArchivedCount != nil && (merged.ArchivedCount == nil || *c.ArchivedCount > *merged.ArchivedCount) {
+			v := *c.ArchivedCount
+			merged.ArchivedCount = &v
 		}
 		if c.FirstSeenAt != nil && strings.TrimSpace(*c.FirstSeenAt) != "" {
 			if merged.FirstSeenAt == nil || compareTimestampInstants(*c.FirstSeenAt, *merged.FirstSeenAt) < 0 {
@@ -316,6 +374,12 @@ func MergeContributions(uid string, existing, incoming map[string]Contribution) 
 			edgeKey := edge.ResourceUID + "|" + edge.ResourceARN + "|" + edge.ResourceID
 			if _, exists := edgeMap[edgeKey]; !exists {
 				edgeMap[edgeKey] = edge
+			}
+		}
+		for _, img := range c.AffectedImageEdges {
+			imgKey := strings.ToLower(strings.TrimSpace(img.ImageDigest)) + "|" + strings.TrimSpace(img.ImageUID)
+			if _, exists := imageEdgeMap[imgKey]; !exists {
+				imageEdgeMap[imgKey] = img
 			}
 		}
 	}
@@ -337,6 +401,19 @@ func MergeContributions(uid string, existing, incoming map[string]Contribution) 
 		}
 		return a.ResourceID < b.ResourceID
 	})
+	if len(imageEdgeMap) > 0 {
+		merged.AffectedImageEdges = make([]ImageEdge, 0, len(imageEdgeMap))
+		for _, img := range imageEdgeMap {
+			merged.AffectedImageEdges = append(merged.AffectedImageEdges, img)
+		}
+		sort.Slice(merged.AffectedImageEdges, func(i, j int) bool {
+			a, b := merged.AffectedImageEdges[i], merged.AffectedImageEdges[j]
+			if a.ImageDigest != b.ImageDigest {
+				return a.ImageDigest < b.ImageDigest
+			}
+			return a.ImageUID < b.ImageUID
+		})
+	}
 
 	contribBytes, err := json.Marshal(combined)
 	if err != nil {
@@ -344,108 +421,4 @@ func MergeContributions(uid string, existing, incoming map[string]Contribution) 
 	}
 	merged.SourceContributionsJSON = string(contribBytes)
 	return merged, nil
-}
-
-func sortedSetKeys(m map[string]struct{}) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
-}
-
-func compareTimestampInstants(a, b string) int {
-	sa, sb := strings.TrimSpace(a), strings.TrimSpace(b)
-	ta, errA := time.Parse(time.RFC3339Nano, sa)
-	tb, errB := time.Parse(time.RFC3339Nano, sb)
-	if errA == nil && errB == nil {
-		switch {
-		case ta.Before(tb):
-			return -1
-		case ta.After(tb):
-			return 1
-		default:
-			return 0
-		}
-	}
-	switch {
-	case sa < sb:
-		return -1
-	case sa > sb:
-		return 1
-	default:
-		return 0
-	}
-}
-
-func derefStr(p *string) string {
-	if p == nil {
-		return ""
-	}
-	return *p
-}
-
-func pickNonEmptyPtr(cur, fallback *string) *string {
-	if cur != nil && strings.TrimSpace(*cur) != "" {
-		return cur
-	}
-	if fallback != nil && strings.TrimSpace(*fallback) != "" {
-		v := *fallback
-		return &v
-	}
-	return cur
-}
-
-func pickActionSummary(cur, fb *ActionSummary) *ActionSummary {
-	if fb == nil {
-		return cur
-	}
-	if cur == nil {
-		cp := *fb
-		return &cp
-	}
-	out := *cur
-	out.ServiceName = pickNonEmptyPtr(out.ServiceName, fb.ServiceName)
-	out.Operation = pickNonEmptyPtr(out.Operation, fb.Operation)
-	out.Direction = pickNonEmptyPtr(out.Direction, fb.Direction)
-	out.Protocol = pickNonEmptyPtr(out.Protocol, fb.Protocol)
-	out.Domain = pickNonEmptyPtr(out.Domain, fb.Domain)
-	if out.RemotePort == nil && fb.RemotePort != nil {
-		v := *fb.RemotePort
-		out.RemotePort = &v
-	}
-	if out.Blocked == nil && fb.Blocked != nil {
-		v := *fb.Blocked
-		out.Blocked = &v
-	}
-	return &out
-}
-
-func pickActorSummary(cur, fb *ActorSummary) *ActorSummary {
-	if fb == nil {
-		return cur
-	}
-	if cur == nil {
-		cp := *fb
-		return &cp
-	}
-	out := *cur
-	out.PrincipalARN = pickNonEmptyPtr(out.PrincipalARN, fb.PrincipalARN)
-	out.PrincipalType = pickNonEmptyPtr(out.PrincipalType, fb.PrincipalType)
-	out.AccessKeyID = pickNonEmptyPtr(out.AccessKeyID, fb.AccessKeyID)
-	out.RemoteIP = pickNonEmptyPtr(out.RemoteIP, fb.RemoteIP)
-	out.RemoteASN = pickNonEmptyPtr(out.RemoteASN, fb.RemoteASN)
-	out.RemoteCountry = pickNonEmptyPtr(out.RemoteCountry, fb.RemoteCountry)
-	out.UserAgent = pickNonEmptyPtr(out.UserAgent, fb.UserAgent)
-	return &out
-}
-
-func slicesCloneEdges(in []ResourceEdge) []ResourceEdge {
-	if len(in) == 0 {
-		return nil
-	}
-	out := make([]ResourceEdge, len(in))
-	copy(out, in)
-	return out
 }

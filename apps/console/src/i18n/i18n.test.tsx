@@ -98,6 +98,17 @@ describe("console i18n framework", () => {
     }
   });
 
+  it("registers Security Command as the first item in the security nav group", () => {
+    const security = NAV_GROUPS.find((group) => group.messageId === "app.nav.group.security");
+    expect(security).toBeDefined();
+    expect(security?.items[0]).toMatchObject({
+      to: "/security",
+      messageId: "app.nav.item.securityCommand",
+      alert: true,
+    });
+    expect(intl.formatMessage({ id: "app.nav.item.securityCommand" })).toBe("Security Command");
+  });
+
   it("formats a translated nav message through the provider catalog", () => {
     const { container } = render(
       <ConsoleI18nProvider messages={createLocaleMessages("de")}>

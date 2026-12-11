@@ -27,7 +27,11 @@ and relationship endpoint resolution.
   the single unpartitioned intent for single-repo, small multi-repo, and
   package-registry scopes (#12475).
 - `BuildCloudSecurityFindingMaterializationReducerIntent` schedules normalized
-  `cloud_security_finding` node, dedup, and `AFFECTS` correlation materialization.
+  `cloud_security_finding`, `cloud_resource_vulnerability_posture`,
+  `cloud_trusted_advisor_check`, `cloud_trusted_advisor_resource`, and
+  security-finding control-plane (`aws_securityhub_hub`, `aws_inspector2_account`,
+  `aws_guardduty_detector`, `aws_trusted_advisor_account`,
+  `aws_organizations_account`) materialization.
 - `BuildSecurityGroupEndpointMaterializationReducerIntent` schedules CIDR and
   prefix-list endpoint nodes.
 - `BuildSecurityGroupRuleMaterializationReducerIntent` schedules security-group

@@ -569,9 +569,11 @@ import (
 // and cloud_account_metadata_current read models (507 = 506 + 1).
 // 483-484 (#12462) widen fact_work_items_cross_scope_source_v5_idx to include
 // cloud_resource_ownership_correlation and drop v4 concurrently (509 = 507 + 2).
+// 485-487 (#12444) add cloud_resource_origin_inputs and its match/managed
+// concurrent indexes for fact-free management_origin reads (512 = 509 + 3).
 const (
-	goldenBootstrapDefinitionsDigest = "2eaf8d4f2db9cab01caf9bd9ea220fbfe79d695cc67ed4c9875c890fd9e538bd"
-	goldenBootstrapDefinitionsCount  = 509
+	goldenBootstrapDefinitionsDigest = "a95a7ea772dc6175a8d4b130059a5375d498f5f5792953c22b4a55f00ce7c6e8"
+	goldenBootstrapDefinitionsCount  = 512
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

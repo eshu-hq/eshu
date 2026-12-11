@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 
 import { RepoSourcePage } from "./RepoSourcePage";
-import type { EshuApiClient } from "../api/client";
+import { EshuApiHttpError, type EshuApiClient } from "../api/client";
 
 describe("RepoSourcePage", () => {
   it("opens the requested source file from the path query parameter", async () => {
@@ -387,6 +387,77 @@ describe("RepoSourcePage", () => {
       const loc = screen.getByTestId("source-location").textContent ?? "";
       expect(loc).toContain("language=go");
     });
+  });
+
+  it("offers snapshot recovery on typed HTTP 409 conflict and not on non-409 errors containing 409", async () => {
+    const client409 = {
+      get: async (path: string) => {
+        if (path.includes("/tree") && path.includes("ref=feature-unindexed")) {
+          throw new EshuApiHttpError(409, {
+            code: "snapshot_conflict",
+            message: "ref not yet indexed",
+          });
+        }
+        if (path.includes("/tree")) {
+          return {
+            data: {
+              ref: "main",
+              path: "",
+              entries: [{ name: "README.md", type: "file", path: "README.md", size: 5 }],
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        return { data: { languages: [], branches: [] }, error: null, truth: null };
+      },
+    } as unknown as EshuApiClient;
+
+    const { unmount } = render(
+      <MemoryRouter
+        initialEntries={["/repositories/repository%3Ar_1/source?ref=feature-unindexed"]}
+      >
+        <Routes>
+          <Route path="/repositories/:id/source" element={<RepoSourcePage client={client409} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const recoverBtn = await screen.findByRole("button", {
+      name: /Load currently indexed snapshot/i,
+    });
+    fireEvent.click(recoverBtn);
+    expect(
+      await screen.findByText(
+        (_, element) =>
+          element?.className === "t-name" && (element.textContent ?? "").includes("README.md"),
+      ),
+    ).toBeInTheDocument();
+    unmount();
+
+    // Non-409 error whose message mentions "409" must NOT render the conflict recovery UI.
+    const client500 = {
+      get: async (path: string) => {
+        if (path.includes("/tree")) {
+          throw new EshuApiHttpError(500, {
+            code: "backend_timeout",
+            message: "backend timeout after 409ms",
+          });
+        }
+        return { data: { languages: [], branches: [] }, error: null, truth: null };
+      },
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/repositories/repository%3Ar_1/source?ref=main"]}>
+        <Routes>
+          <Route path="/repositories/:id/source" element={<RepoSourcePage client={client500} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText(/backend timeout after 409ms/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Load currently indexed snapshot/i })).toBeNull();
   });
 });
 

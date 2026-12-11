@@ -214,17 +214,18 @@ func readHostPostureSection(
 	limit int,
 	access querycontract.RepositoryAccessFilter,
 	grantIDs []string,
-) (HostPostureSection, bool, bool, error) {
+) (HostPostureSection, bool, bool, bool, error) {
 	sec := HostPostureSection{
-		Status:             statusNotObserved,
-		IMDSv2Required:     cand.IMDSv2Required,
-		IMDSHTTPEndpoint:   cand.IMDSHTTPEndpoint,
-		IMDSPutHopLimit:    cand.IMDSPutHopLimit,
-		InstanceProfileARN: cand.InstanceProfileARN,
-		Applications:       []SSMApplication{},
-		EOLFindings:        []EOLFinding{},
-		Advisories:         []AdvisoryFinding{},
-		ToxicCombinations:  []ToxicFindingRef{},
+		Status:                 statusNotObserved,
+		IMDSv2Required:         cand.IMDSv2Required,
+		IMDSHTTPEndpoint:       cand.IMDSHTTPEndpoint,
+		IMDSPutHopLimit:        cand.IMDSPutHopLimit,
+		InstanceProfileARN:     cand.InstanceProfileARN,
+		Applications:           []SSMApplication{},
+		EOLFindings:            []EOLFinding{},
+		Advisories:             []AdvisoryFinding{},
+		RunningContainerImages: []RunningContainerImage{},
+		ToxicCombinations:      []ToxicFindingRef{},
 	}
 	truncated := false
 	withheldToxic := false
@@ -232,7 +233,7 @@ func readHostPostureSection(
 	if cand.Identity.ResourceID != "" {
 		platRows, err := deps.Neo4j.Run(ctx, ssmPlatformCypher, map[string]any{"instance_id": cand.Identity.ResourceID})
 		if err != nil {
-			return sec, false, false, err
+			return sec, false, false, false, err
 		}
 		for _, row := range platRows {
 			if matchesHostScope(cand.Identity.AccountID, cand.Identity.Region, strVal(row["account_id"]), strVal(row["region"])) {
@@ -248,7 +249,7 @@ func readHostPostureSection(
 
 		appRows, err := deps.Neo4j.Run(ctx, ssmAppsCypher, map[string]any{"instance_id": cand.Identity.ResourceID, "limit": limit + 1})
 		if err != nil {
-			return sec, false, false, err
+			return sec, false, false, false, err
 		}
 		for _, row := range appRows {
 			if matchesHostScope(cand.Identity.AccountID, cand.Identity.Region, strVal(row["account_id"]), strVal(row["region"])) {
@@ -269,7 +270,7 @@ func readHostPostureSection(
 	toxicLimit := sectionFetchLimit(access.Scoped(), limit)
 	toxicRows, err := deps.Neo4j.Run(ctx, toxicFindingsForHostCypher, map[string]any{"uid": cand.Identity.UID, "limit": toxicLimit})
 	if err != nil {
-		return sec, false, false, err
+		return sec, false, false, false, err
 	}
 	if access.Scoped() && len(toxicRows) >= toxicLimit {
 		truncated = true
@@ -298,7 +299,7 @@ func readHostPostureSection(
 	if len(repoIDs) > 0 {
 		advRows, err := deps.Neo4j.Run(ctx, repoAdvisoriesCypher, map[string]any{"repo_ids": repoIDs, "limit": limit + 1})
 		if err != nil {
-			return sec, false, false, err
+			return sec, false, false, false, err
 		}
 		advRows, tAdv := trimToLimit(advRows, limit)
 		truncated = truncated || tAdv
@@ -314,7 +315,7 @@ func readHostPostureSection(
 		}
 		runtimeRows, err = deps.Neo4j.Run(ctx, repoDeclaredRuntimesCypher, map[string]any{"repo_ids": repoIDs, "limit": limit + 1})
 		if err != nil {
-			return sec, false, false, err
+			return sec, false, false, false, err
 		}
 		var tRT bool
 		runtimeRows, tRT = trimToLimit(runtimeRows, limit)
@@ -325,12 +326,19 @@ func readHostPostureSection(
 	sec.EOLFindings, eolTruncated = evaluateHostEOL(sec.Platform, sec.Applications, runtimeRows, limit, time.Now().UTC())
 	truncated = truncated || eolTruncated
 
+	runningImages, withheldImgCVEs, tImages, err := readHostRunningContainerImages(ctx, deps, cand.Identity.UID, limit, access, grantIDs)
+	if err != nil {
+		return sec, false, false, false, err
+	}
+	sec.RunningContainerImages = runningImages
+	truncated = truncated || tImages
+
 	if sec.IMDSv2Required != nil || sec.IMDSHTTPEndpoint != "" || sec.InstanceProfileARN != "" ||
 		sec.Platform != nil || len(sec.Applications) > 0 || len(sec.EOLFindings) > 0 ||
-		len(sec.Advisories) > 0 || len(sec.ToxicCombinations) > 0 {
+		len(sec.Advisories) > 0 || len(sec.RunningContainerImages) > 0 || len(sec.ToxicCombinations) > 0 {
 		sec.Status = statusObserved
 	}
-	return sec, withheldToxic, truncated, nil
+	return sec, withheldToxic, withheldImgCVEs, truncated, nil
 }
 
 func evaluateHostEOL(plat *SSMPlatform, apps []SSMApplication, runtimeRows []map[string]any, limit int, now time.Time) ([]EOLFinding, bool) {

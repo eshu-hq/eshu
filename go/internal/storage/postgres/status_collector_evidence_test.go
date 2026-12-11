@@ -280,3 +280,52 @@ func TestRegistryCollectorStatusQueryCastsAsOfParameter(t *testing.T) {
 		t.Fatalf("registryCollectorStatusQuery missing timestamptz cast for interval bound:\n%s", registryCollectorStatusQuery)
 	}
 }
+
+func TestReadCollectorFactEvidencePreservesValidCleanScansAndRejectsInvalidZeroRows(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 10, 15, 0, 0, 0, time.UTC)
+	queryer := &fakeQueryer{
+		responses: []fakeRows{{
+			rows: [][]any{
+				// Valid clean_scan with both timestamps.
+				{"security_alert", "ext-security-alert", "clean_scan", []string{"github"}, int64(0), now.Add(-2 * time.Minute), now.Add(-1 * time.Minute)},
+				// Valid clean_scan with UpdatedAt only.
+				{"oci_registry", "ext-oci-empty", "clean_scan", []string{"ecr"}, int64(0), time.Time{}, now.Add(-3 * time.Minute)},
+				// Invalid: zero-count source_facts must still be dropped.
+				{"git", "collector-git", "source_facts", []string{"git"}, int64(0), now.Add(-2 * time.Minute), now.Add(-1 * time.Minute)},
+				// Invalid: zero-timestamp clean_scan must be dropped.
+				{"vault_live", "ext-vault-live", "clean_scan", []string{"vault"}, int64(0), time.Time{}, time.Time{}},
+				// Invalid: blank collector_kind must be dropped even with valid source and positive count.
+				{"", "ext-blank-kind", "source_facts", []string{"git"}, int64(5), now.Add(-2 * time.Minute), now.Add(-1 * time.Minute)},
+				// Invalid: blank evidence_source must be dropped even with valid kind and positive count.
+				{"git", "ext-blank-source", "", []string{"git"}, int64(5), now.Add(-2 * time.Minute), now.Add(-1 * time.Minute)},
+				// Invalid: negative count must be dropped even for clean_scan.
+				{"cloudflare", "ext-cloudflare", "clean_scan", []string{"cloudflare"}, int64(-1), now.Add(-2 * time.Minute), now.Add(-1 * time.Minute)},
+				// Valid positive-count fact row alongside clean scans.
+				{"kubernetes_live", "ext-k8s-live", "source_facts", []string{"kubernetes"}, int64(8351), now.Add(-2 * time.Minute), now.Add(-1 * time.Minute)},
+			},
+		}},
+	}
+
+	got, err := readCollectorFactEvidence(context.Background(), queryer)
+	if err != nil {
+		t.Fatalf("readCollectorFactEvidence() error = %v, want nil", err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("readCollectorFactEvidence() len = %d, want 3 (2 valid clean_scan + 1 positive source_facts): %#v", len(got), got)
+	}
+	if got[0].CollectorKind != "security_alert" || got[0].InstanceID != "ext-security-alert" ||
+		got[0].EvidenceSource != "clean_scan" || got[0].ObservationCount != 0 ||
+		!got[0].LastObservedAt.Equal(now.Add(-2*time.Minute)) {
+		t.Fatalf("got[0] = %#v, want security_alert clean_scan with count 0", got[0])
+	}
+	if got[1].CollectorKind != "oci_registry" || got[1].InstanceID != "ext-oci-empty" ||
+		got[1].EvidenceSource != "clean_scan" || got[1].ObservationCount != 0 ||
+		!got[1].UpdatedAt.Equal(now.Add(-3*time.Minute)) {
+		t.Fatalf("got[1] = %#v, want oci_registry clean_scan with UpdatedAt", got[1])
+	}
+	if got[2].CollectorKind != "kubernetes_live" || got[2].ObservationCount != 8351 {
+		t.Fatalf("got[2] = %#v, want kubernetes_live source_facts with count 8351", got[2])
+	}
+}

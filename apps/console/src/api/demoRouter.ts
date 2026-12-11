@@ -221,6 +221,76 @@ export async function demoResponse(
     const { operationsBoardWire } = await import("./demoOperationsFixture");
     return { capability: "operations.status", data: operationsBoardWire() };
   }
+  if (method === "GET" && path === "/api/v0/security/findings/summary") {
+    const { demoSecurityFindingsSummary } = await import("./demoSecurityCommandFixtures");
+    return { capability: "security.findings.summary", data: demoSecurityFindingsSummary };
+  }
+  if (method === "GET" && path === "/api/v0/security/findings") {
+    const { demoSecurityFindings } = await import("./demoSecurityCommandFixtures");
+    return { capability: "security.findings.list", data: demoSecurityFindings };
+  }
+  if (method === "GET" && path === "/api/v0/security/toxic-combinations") {
+    const { demoToxicCombinations } = await import("./demoSecurityCommandFixtures");
+    return { capability: "security.toxic_combinations.list", data: demoToxicCombinations };
+  }
+  if (method === "POST" && path === "/api/v0/impact/host-blast-radius") {
+    const { demoHostBlastRadius } = await import("./demoSecurityCommandFixtures");
+    return { capability: "impact.host_blast_radius", data: demoHostBlastRadius };
+  }
+  if (method === "GET" && path === "/api/v0/security/remediation/top-actions") {
+    const { demoRemediationActions } = await import("./demoSecurityCommandFixtures");
+    return { capability: "security.remediation.actions", data: demoRemediationActions };
+  }
+  if (method === "GET" && path.startsWith("/api/v0/supply-chain/security-alerts/reconciliations")) {
+    const { demoDependabotReconciliations } = await import("./demoSecurityCommandFixtures");
+    return {
+      capability: "supply_chain.security_alert_reconciliations",
+      data: demoDependabotReconciliations,
+    };
+  }
+  if (method === "POST" && path === "/api/v0/runtime-declarations/query") {
+    const { demoRuntimeDeclarations } = await import("./demoSecurityCommandFixtures");
+    return { capability: "runtime_declaration.version.list", data: demoRuntimeDeclarations };
+  }
+  if (method === "GET" && path === "/api/v0/security/posture") {
+    const { demoSecurityPosture } = await import("./demoSecurityCommandFixtures");
+    return { capability: "security.posture", data: demoSecurityPosture };
+  }
+  if (method === "GET" && path === "/api/v0/status/collectors") {
+    const { demoCollectorsStatus } = await import("./demoSecurityCommandFixtures");
+    return { capability: "status.collectors", data: demoCollectorsStatus };
+  }
+  if (method === "GET" && path === "/api/v0/status/operator-control-plane") {
+    const { demoOperatorControlPlane } = await import("./demoSecurityCommandFixtures");
+    return { capability: "status.operator_control_plane", data: demoOperatorControlPlane };
+  }
+  if (method === "POST" && path === "/api/v0/code/security/secrets/investigate") {
+    const { demoHardcodedSecrets } = await import("./demoSecurityCommandFixtures");
+    return { capability: "code.security.secrets.investigate", data: demoHardcodedSecrets };
+  }
+  if (method === "GET" && path === "/api/v0/supply-chain/impact/inventory") {
+    const fixtures = await import("./demoSecurityCommandFixtures");
+    const groupBy = params.get("group_by");
+    return {
+      capability: "supply_chain.impact.inventory",
+      data:
+        groupBy === "ecosystem"
+          ? fixtures.demoSupplyChainEcosystemInventory
+          : fixtures.demoSupplyChainCveInventory,
+    };
+  }
+  if (method === "GET" && path === "/api/v0/supply-chain/impact/findings") {
+    const { demoSupplyChainKevFindings } = await import("./demoSecurityCommandFixtures");
+    return { capability: "supply_chain.impact.findings", data: demoSupplyChainKevFindings };
+  }
+  if (
+    method === "GET" &&
+    path.startsWith("/api/v0/security/cve/") &&
+    path.endsWith("/correlation")
+  ) {
+    const { demoCveCorrelation } = await import("./demoSecurityCommandFixtures");
+    return { capability: "security.cve.correlation", data: demoCveCorrelation };
+  }
   return null;
 }
 

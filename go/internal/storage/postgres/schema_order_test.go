@@ -311,6 +311,12 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// concurrently.
 	"fact_work_items_cross_scope_source_v5_idx",
 	"drop_fact_work_items_cross_scope_source_v4_idx",
+	// Migrations 485-487 (#12444) add the build-time five-leg
+	// cloud_resource_origin_inputs satellite and its concurrent match and
+	// managed-origin indexes for fact-free management_origin reads.
+	"cloud_resource_origin_inputs",
+	"cloud_resource_origin_inputs_match_idx",
+	"cloud_resource_origin_inputs_managed_idx",
 }
 
 var orderedBootstrapDefinitionNames = append(

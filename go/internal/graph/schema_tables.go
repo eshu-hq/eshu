@@ -289,6 +289,9 @@ var uidConstraintLabels = []string{
 	// deprecate/delete/unlist lifecycle record scoped to a PackageVersion, the
 	// per-version timeline the epic names.
 	"RegistryEvent",
+	// ResourceVulnerabilityPosture backs the uid uniqueness constraint on
+	// per-resource vulnerability scan posture nodes (#12455).
+	"ResourceVulnerabilityPosture",
 	// SSM host inventory observation labels (eshu-hq/eshu#9558): MERGEd by
 	// stable uid, so each backend seeks the uid constraint below instead of
 	// scanning the label per row.
@@ -338,6 +341,9 @@ var uidConstraintLabels = []string{
 	"TerraformStateResource",
 	"TerraformVariable",
 	"TerragruntConfig",
+	// TrustedAdvisorCheck backs the uid uniqueness constraint on deduplicated
+	// Trusted Advisor check/recommendation nodes (#12455).
+	"TrustedAdvisorCheck",
 	"TerragruntDependency",
 	"TerragruntInput",
 	"TerragruntLocal",

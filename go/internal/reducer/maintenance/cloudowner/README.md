@@ -1,4 +1,4 @@
-# Cloud Owner Stamp Backfill Runner
+# Cloud Owner Stamp And Origin Backfill Runners
 
 ## Purpose
 
@@ -25,6 +25,13 @@ startup loop in the reducer root.
   Returns nil on context cancel.
 - `StampBackfiller` — storage port (`BackfillCloudResourceStamps`); the
   implementation retries failed attempts itself with a doubling backoff
+- `OriginBackfillRunner` / `OriginBackfiller` — the #12444 companion:
+  runs the origin-inputs materializer until the context ends, records its
+  marker on the first successful pass, then repeats repair passes
+  (re-run active pass and prune inactive generations) on its interval.
+  Origin reflects inputs as of the last completed pass; see the storage
+  package for the repair-window freshness bound. Logs
+  `cloud_resource_origin.materialize.runner` at start.
 
 See `doc.go` for the full contract.
 

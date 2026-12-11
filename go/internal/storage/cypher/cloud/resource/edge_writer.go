@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
@@ -195,6 +196,11 @@ func canonicalAWSRelationshipCypherType(row map[string]any) (string, error) {
 			continue
 		}
 		return "", fmt.Errorf("aws relationship_type %q contains unsupported character %q", raw, ch)
+	}
+	if raw == "ecs_task_runs_on_ec2_instance" {
+		if targetType, _ := row["target_type"].(string); strings.EqualFold(strings.TrimSpace(targetType), "aws_ec2_instance") {
+			return string(edgetype.RunsOn), nil
+		}
 	}
 	return AWSRelationshipCypherTypePrefix + raw, nil
 }

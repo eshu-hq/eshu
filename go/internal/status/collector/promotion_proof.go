@@ -362,7 +362,7 @@ func derivePromotionState(
 	if isImplemented(entry, readback, claimState) {
 		return PromotionImplemented, nil
 	}
-	return PromotionPartial, []string{partialBlocker(entry, readback, claimState)}
+	return PromotionPartial, []string{partialBlocker(entry, row, readback, claimState)}
 }
 
 func isGated(entry CatalogEntry, row RuntimeStatus, claimState string) bool {
@@ -443,8 +443,21 @@ func gatedBlocker(row RuntimeStatus) string {
 	return "claim-driven collector registered with claims disabled"
 }
 
-func partialBlocker(entry CatalogEntry, readback string, claimState string) string {
+// cleanScanZeroFactsBlocker is the promotion blocker for a collector instance
+// with an active, non-stream-dropped generation that holds zero live facts
+// (for example an empty OCI registry or a repository with zero open security
+// alerts), distinguishing it from a registered instance with no observed
+// generation.
+const cleanScanZeroFactsBlocker = "clean scan completed with zero facts"
+
+func hasCleanScanEvidence(evidenceSources []string) bool {
+	return slices.Contains(evidenceSources, EvidenceSourceCleanScan)
+}
+
+func partialBlocker(entry CatalogEntry, row RuntimeStatus, readback string, claimState string) string {
 	switch {
+	case readback == ReadbackUnavailable && hasCleanScanEvidence(row.EvidenceSources):
+		return cleanScanZeroFactsBlocker
 	case readback == ReadbackUnavailable:
 		return "no fact evidence observed yet"
 	case readback == ReadbackPending:
@@ -470,31 +483,4 @@ func telemetryHandles(entry CatalogEntry) []string {
 		return entry.TelemetryHandles
 	}
 	return sharedCollectorTelemetryHandles()
-}
-
-// RenderPromotionProofLines renders one compact, shareable line per
-// collector promotion proof for the plain-text status surface.
-func RenderPromotionProofLines(rows []PromotionProof) []string {
-	if len(rows) == 0 {
-		return nil
-	}
-	lines := []string{"Collector promotion proofs:"}
-	for _, row := range rows {
-		identity := row.CollectorKind
-		if row.InstanceID != "" {
-			identity = row.InstanceID + " kind=" + row.CollectorKind
-		}
-		line := fmt.Sprintf("  %s state=%s readback=%s", identity, row.PromotionState, row.ReducerReadback)
-		if row.FixtureOnly {
-			line += " fixture_only=true"
-		}
-		if len(row.Blockers) > 0 {
-			line += fmt.Sprintf(" blocker=%q", row.Blockers[0])
-		}
-		if len(row.RetiredDisabledInstances) > 0 {
-			line += fmt.Sprintf(" retired_disabled=%d", len(row.RetiredDisabledInstances))
-		}
-		lines = append(lines, line)
-	}
-	return lines
 }
