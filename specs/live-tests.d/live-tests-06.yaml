@@ -218,7 +218,7 @@ tests:
   - file: go/internal/storage/postgres/supply/chain/index/cutover_bench_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#11943 postgres-scheduled supply_chain_index A/B cutover benchmark and EXPLAIN index scan proof"
+    reason: "#11943 postgres-scheduled supply_chain_index A/B cutover work-count gate and EXPLAIN index scan proof; wall time is logged, not gated"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/supply/chain/index/parity_live_test.go
     tag: ~
