@@ -98,9 +98,13 @@ generation payload records each carried slice under `aws_carry_forward`, and
 `access_denied`, `permission_denied`, `not_found`, and `loader_error` are
 answers, not transient failures, and still retract.
 
-Budget exhaustion is carried too. A service the claim budget skipped is a
-`network_timeout` with `error_code` `ClaimBudgetExhausted`, and it carries
-like a throttled one; the carry never looks at the error code.
+Budget exhaustion is carried too. The `eshu-collector-aws-cloud` satellite
+reports a service the claim budget skipped as a `loader_failed` warning with
+class `network_timeout` and `error_code` `ClaimBudgetExhausted`
+(`recordBudgetExhausted` in its `internal/live/collect_retry.go`, pinned there
+by `TestCollectReportBudgetExhaustionReturnsPartialResult`). The host carries
+it like a throttled one because of the class; the carry never looks at the
+error code. If the satellite changes that class, the slice retracts instead.
 
 Carry is bounded by age. A slice expires when the host clock minus the oldest
 `observed_at` among its carryable rows is more than

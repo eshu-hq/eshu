@@ -106,6 +106,21 @@ func TestVerifySourceWriterRecordsMarkersWhenSourceHolds(t *testing.T) {
 	if exec.query != verifySourceQuery || len(exec.args) != 4 || exec.args[2] != "gen-old" {
 		t.Fatalf("writer ran %q with %v, want verifySourceQuery for source gen-old", exec.query, exec.args)
 	}
+	// Pin the load-bearing SQL text, so a DSN-less run still fails when the
+	// row lock or the source selection is edited away.
+	for _, fragment := range []string{
+		"FOR SHARE OF generation",
+		"generation.status IN ('pending', 'active')",
+		"generation.generation_id <> $2",
+		"ORDER BY generation.ingested_at DESC, generation.generation_id DESC",
+		"LIMIT 1",
+		"source.generation_id = $3",
+		"target.generation_id = $2",
+	} {
+		if !strings.Contains(exec.query, fragment) {
+			t.Errorf("verify query lacks %q", fragment)
+		}
+	}
 	var markers []map[string]any
 	if err := json.Unmarshal([]byte(exec.args[3].(string)), &markers); err != nil || len(markers) != 1 {
 		t.Fatalf("marker arg = %v (err %v)", exec.args[3], err)
