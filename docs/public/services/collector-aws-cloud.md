@@ -85,6 +85,76 @@ Do not broaden IAM or raise concurrency first. Prove whether the blocker is
 credentials, AWS throttling, pagination, fact commit, or downstream reducer
 work.
 
+### Transient loader failures
+
+One claim commits one generation for every service it read. When a service's
+loader is `throttled` or hits a `network_timeout`, the satellite emits a
+`loader_failed` `aws_warning` and no facts for that service. The extension
+host then carries that service's rows, relationships included, from the
+previous pending or active generation into the new one, for the warning's
+region and `aws-global`, so the reducer does not retract them. The
+generation payload records each carried slice under `aws_carry_forward`, and
+`eshu_dp_aws_carry_forward_slices_total` counts the outcome.
+`access_denied`, `permission_denied`, `not_found`, and `loader_error` are
+answers, not transient failures, and still retract.
+
+Budget exhaustion is carried too. The `eshu-collector-aws-cloud` satellite
+reports a service the claim budget skipped as a `loader_failed` warning with
+class `network_timeout` and `error_code` `ClaimBudgetExhausted`
+(`recordBudgetExhausted` in its `internal/live/collect_retry.go`, pinned there
+by `TestCollectReportBudgetExhaustionReturnsPartialResult`). The host carries
+it like a throttled one because of the class; the carry never looks at the
+error code. If the satellite changes that class, the slice retracts instead.
+
+Carry is bounded by age. A slice expires when the host clock minus the oldest
+`observed_at` among its carryable rows is more than
+`ESHU_AWS_CARRY_FORWARD_MAX_AGE`; exactly the bound still carries. The
+default is `72h`, the valid range is `1h` to `720h`, and a value outside it
+fails startup of the AWS component-extension worker with an error naming the
+variable. There is no value that turns the bound off. Carried rows keep their
+original `observed_at`, so a service that stays down is bounded by its last
+successful read, not by its latest claim.
+
+An expired slice carries nothing. Its rows retract through the normal
+supersession path, the same as `access_denied`; its `aws_warning` stays, the
+claim commits, and no marker is written for it. The next failed claim finds
+no rows for the service and reports `no_source_rows`. A later successful read
+restores the service.
+
+Alert on:
+
+- any increase of `eshu_dp_aws_carry_forward_slices_total{outcome="expired"}`:
+  a service lost its facts because it kept failing past the bound. The
+  `aws carry-forward slice decided` log line names the service, region,
+  `error_class`, `error_code`, `carried_age_seconds`, `max_age_seconds`, and
+  `expired_fact_count`. When the oldest row has no `observed_at`, the line
+  carries `age_unknown=true` instead of `carried_age_seconds`.
+- `eshu_dp_aws_carry_forward_age_seconds{outcome="carried"}` observations
+  above two of your scan intervals: the service has failed more than one scan
+  in a row and is on its way to expiry.
+
+Known limit: expiry retracts rows through supersession, and the successor
+guard refuses a generation that holds less than half of the previous
+generation's collector rows. If expired slices held more than half of the
+previous generation's rows, the guard refuses the new generation, the previous
+one stays active, and nothing newer lands until the service answers or you
+raise `ESHU_AWS_CARRY_FORWARD_MAX_AGE`. Raising the bound only helps while the
+oldest carried row is at most 720h old, the largest value the variable
+accepts. Past that, the AWS scope stays wedged until the failed service
+answers: the extension-host path has no operator setting that attests the
+deletion and bypasses the guard. The refusal shows up as a refused commit with
+`destructive_successor_refused`.
+
+Known gaps:
+
+- SSM host inventory and Trusted Advisor rows are not carried. A throttled
+  Trusted Advisor loader still retracts its check and resource rows until the
+  next successful read.
+- Security Hub findings aggregated from other regions keep the region they
+  came from. If the aggregating region's read fails transiently, those
+  findings are not carried and retract until the next successful read. This
+  gap predates carry-forward.
+
 ## Telemetry
 
 Dashboard starting points:

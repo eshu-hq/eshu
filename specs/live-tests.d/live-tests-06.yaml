@@ -325,6 +325,26 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/transient_carry_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12471 disposable PostgreSQL proof of AWS transient carry-forward on the real claimed commit path: a throttled or network_timeout service keeps its cloud_security_finding and aws_resource rows across two consecutive generations (chained carry, byte-identical payloads, fact ids rebound to the new generation, the generation marker recorded), the production finding reducer sees the carried finding as active, a closed finding, a clean zero-finding reconcile, and an access_denied warning still retract, a predecessor that moves between read and commit refuses the whole generation with a retryable error and commits nothing, and EXPLAIN over a relationship-heavy source shows the carry reader, with aws_relationship in its selector list, bounded by scope and generation indexes with no sequential scan or disk spill both as the planner chooses and with enable_hashjoin off so the nested-loop shape is always tested; runs in the PR-triggered postgres-scheduled readiness group"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/transient_carry_relationship_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12471 disposable PostgreSQL proof that AWS transient carry-forward carries aws_relationship rows: a throttled lambda service keeps its execution-role edge and a throttled s3 service keeps the byte-identical collector relationship golden through the real SQL reader (gen-2 fact ids, gen-1 stable keys and payloads), the AWS relationship reducer's edge rows and per-service inputs built from gen-2 equal gen-1's, an access_denied lambda warning still retracts the edge, the reader honours the warning region plus aws-global and skips other regions, and a failed or superseded newer generation is never the carry source; runs in the PR-triggered postgres-scheduled readiness group"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/transient_carry_expiry_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12471 disposable PostgreSQL proof of the AWS carry-forward age bound on the real claimed commit path with a 72h bound: chained failed claims at +30h and +60h carry the original rows, +90h expires the slice (no rows for that service, the aws_warning stays, other services unchanged, no marker), a further failed claim then reports no_source_rows and a successful read restores the rows; and an expired slice holding more than half of the prior generation's collector rows makes the #7926 successor guard refuse the successor so the prior stays active (the documented limit), while the same shape inside the bound stores; runs in the PR-triggered postgres-scheduled readiness group"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/transient_carry_for_share_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12471 disposable PostgreSQL two-connection proof that the carry verification's FOR SHARE on the source generation row is load-bearing: a second connection holding an uncommitted status change on the source row blocks the verify statement (observed in pg_locks and pg_blocking_pids), after that commit the verify affects 0 rows and the writer returns ErrSourceChanged, and while the verify transaction is open a second connection's UPDATE of the source row fails with SQLSTATE 55P03 under lock_timeout and succeeds after the verify transaction rolls back; runs in the PR-triggered postgres-scheduled readiness group"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/repository_retirements_mark_race_live_test.go
     tag: ~
     class: verified_scheduled

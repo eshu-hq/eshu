@@ -131,11 +131,17 @@ func BuildSecurityAlertReconciliationsWithQuarantine(
 		consumptions = append(consumptions, extractManifestConsumptions(alerts, envelopes)...)
 	}
 	impacts := extractSecurityAlertImpacts(envelopes)
+	index := newSecurityAlertReconciliationIndex(consumptions, impacts)
 
 	decisions := make([]SecurityAlertReconciliationDecision, 0, len(alerts))
 	for _, alert := range alerts {
-		decisions = append(decisions, classifyProviderSecurityAlert(alert, consumptions, impacts))
+		decisions = append(decisions, classifyProviderSecurityAlert(alert, index))
 	}
+	sortSecurityAlertReconciliationDecisions(decisions)
+	return decisions, quarantined, nil
+}
+
+func sortSecurityAlertReconciliationDecisions(decisions []SecurityAlertReconciliationDecision) {
 	sort.SliceStable(decisions, func(i, j int) bool {
 		if decisions[i].RepositoryID != decisions[j].RepositoryID {
 			return decisions[i].RepositoryID < decisions[j].RepositoryID
@@ -145,7 +151,6 @@ func BuildSecurityAlertReconciliationsWithQuarantine(
 		}
 		return decisions[i].ProviderAlertNumber < decisions[j].ProviderAlertNumber
 	})
-	return decisions, quarantined, nil
 }
 
 // ExtractSecurityAlertConsumptions decodes every
@@ -230,8 +235,7 @@ func extractSecurityAlertImpacts(envelopes []facts.Envelope) []SecurityAlertImpa
 
 func classifyProviderSecurityAlert(
 	alert ProviderSecurityAlert,
-	consumptions []SecurityAlertConsumption,
-	impacts []SecurityAlertImpact,
+	index *securityAlertReconciliationIndex,
 ) SecurityAlertReconciliationDecision {
 	decision := alert.SecurityAlertReconciliationDecision
 	switch decision.ProviderState {
@@ -247,7 +251,7 @@ func classifyProviderSecurityAlert(
 		return decision
 	}
 
-	exactConsumption, staleConsumption, ambiguousConsumption := MatchSecurityAlertConsumption(alert, consumptions)
+	exactCandidates, exactConsumption, staleConsumption, ambiguousConsumption := index.matchConsumption(alert)
 	if exactConsumption.FactID == "" {
 		if ambiguousConsumption {
 			decision.Status = SecurityAlertReconciliationAmbiguous
@@ -295,10 +299,16 @@ func classifyProviderSecurityAlert(
 	decision.RepositoryID = exactConsumption.RepositoryID
 	impactAlert := alert
 	impactAlert.RepositoryID = exactConsumption.RepositoryID
-	impact := matchSecurityAlertImpact(impactAlert, impacts, securityAlertManifestVersions(alert, consumptions))
+	manifestVersions := make(map[string]struct{}, len(exactCandidates))
+	for _, candidate := range exactCandidates {
+		if version := securityAlertObservedVersion(alert, candidate); version != "" {
+			manifestVersions[version] = struct{}{}
+		}
+	}
+	impact := index.matchImpact(impactAlert, manifestVersions)
 	// One impact finding exists per installed version (#11113); the decision
 	// names the dependency row of the version whose impact it reports (#11121).
-	exactConsumption = securityAlertConsumptionForImpact(alert, consumptions, exactConsumption, impact)
+	exactConsumption = selectSecurityAlertConsumptionForImpactCandidates(alert, exactCandidates, exactConsumption, impact)
 	decision.RepositoryName = payloadcore.FirstNonBlank(exactConsumption.RepositoryName, decision.RepositoryName)
 	applySecurityAlertDependencyEvidence(&decision, alert, exactConsumption)
 	decision.EvidenceFactIDs = payloadcore.UniqueSortedStrings(append(decision.EvidenceFactIDs, exactConsumption.FactID))
@@ -329,6 +339,27 @@ func classifyProviderSecurityAlert(
 	decision.Reason = "provider alert matches owned dependency and reducer impact evidence"
 	decision.ReasonCode = securityAlertReasonMatchedExactImpact
 	return decision
+}
+
+func selectSecurityAlertConsumptionForImpactCandidates(
+	alert ProviderSecurityAlert,
+	exactCandidates []SecurityAlertConsumption,
+	fallback SecurityAlertConsumption,
+	impact SecurityAlertImpact,
+) SecurityAlertConsumption {
+	if impact.FactID == "" || impact.ObservedVersion == "" || securityAlertObservedVersion(alert, fallback) == impact.ObservedVersion {
+		return fallback
+	}
+	var sameVersion []SecurityAlertConsumption
+	for _, candidate := range exactCandidates {
+		if securityAlertObservedVersion(alert, candidate) == impact.ObservedVersion {
+			sameVersion = append(sameVersion, candidate)
+		}
+	}
+	if selected, ambiguous := selectSecurityAlertConsumption(sameVersion); !ambiguous && selected.FactID != "" {
+		return selected
+	}
+	return fallback
 }
 
 // securityAlertPayloadBoolPointer is the reducer root's former

@@ -7,10 +7,14 @@ import (
 	"log/slog"
 	"time"
 
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost"
+	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/awscarry"
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/carry"
 	vulnerabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
@@ -76,4 +80,39 @@ func claimCommitPolicy(
 		return nil, err
 	}
 	return extensionhost.CombineClaimCommitPolicies(ghsa, baseline), nil
+}
+
+// awsCarryForward returns the AWS transient carry-forward decision for the
+// aws collector kind, or nil for every other kind (#12471). It reads the
+// predecessor from the same database the ingestion committer writes to, so
+// the read and the in-transaction verification see one fact store.
+// componentID seeds carried fact ids exactly as the host seeds its own. The
+// carry bound comes from ESHU_AWS_CARRY_FORWARD_MAX_AGE, read for the aws
+// kind only, so a malformed value fails only the host it applies to.
+func awsCarryForward(
+	kind scope.CollectorKind,
+	getenv func(string) string,
+	database db.ExecQueryer,
+	componentID string,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+	tracer trace.Tracer,
+) (*awscarry.Carrier, error) {
+	if kind != scope.CollectorAWS {
+		return nil, nil
+	}
+	maxAge, err := awsCarryMaxAge(getenv)
+	if err != nil {
+		return nil, err
+	}
+	store, err := carry.NewStore(database)
+	if err != nil {
+		return nil, err
+	}
+	store.Instruments = instruments
+	store.Logger = logger
+	return awscarry.NewCarrier(awscarry.CarrierConfig{
+		Store: store, ComponentID: componentID, Instruments: instruments, Logger: logger, Tracer: tracer,
+		MaxAge: maxAge, Now: time.Now,
+	})
 }

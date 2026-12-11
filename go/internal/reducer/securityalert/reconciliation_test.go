@@ -295,6 +295,14 @@ func TestSecurityAlertReconciliationWriterUsesProviderAlertScopeForPackageTrigge
 	}
 }
 
+func shouldDeferSecurityAlertReconciliationForPendingImpact(
+	intent reducercontract.Intent,
+	decisions []SecurityAlertReconciliationDecision,
+) bool {
+	return intent.AttemptCount < pendingImpactSecurityAlertReconciliationMaxAttempts &&
+		hasPendingImpactDecision(intent, decisions)
+}
+
 func TestSecurityAlertReconciliationDefersPackageTriggeredUnmatchedEvidence(t *testing.T) {
 	t.Parallel()
 

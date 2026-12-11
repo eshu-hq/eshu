@@ -18,7 +18,14 @@ and relationship endpoint resolution.
 ## Exported surface
 
 - `BuildSecurityAlertReconciliationReducerIntent` recognizes provider-alert and
-  package-registry-package facts.
+  package-registry-package facts and emits one scope-keyed intent.
+- `BuildSecurityAlertReconciliationReducerIntents` partitions large
+  multi-repository org-wide alert generations deterministically by sorted
+  `repository_id` into bounded `:part:` intents (`SecurityAlertReconciliationMaxAlertsPerPartition`
+  alerts / `SecurityAlertReconciliationMaxRepositoriesPerPartition` repositories
+  per partition, hashed `EntityKey` with no raw repository names), while keeping
+  the single unpartitioned intent for single-repo, small multi-repo, and
+  package-registry scopes (#12475).
 - `BuildCloudSecurityFindingMaterializationReducerIntent` schedules normalized
   `cloud_security_finding` node, dedup, and `AFFECTS` correlation materialization.
 - `BuildSecurityGroupEndpointMaterializationReducerIntent` schedules CIDR and
@@ -47,7 +54,10 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
   package kinds, while security-group builders accept exactly AWS
   security-group-rule facts.
 - The earliest accepted fact in original generation order anchors `FactID`;
-  duplicates do not create duplicate family intents.
+  duplicates do not create duplicate family intents. On partitioned org-wide
+  alert generations, each partition anchors on its own earliest alert fact and
+  partition 0 owns any malformed alert missing `repository_id` via
+  `include_unscoped_alerts=true` so quarantine runs exactly once.
 - A nonblank source-ref system wins; collector kind is the trimmed fallback.
 - Empty generations and generations without the accepted kind emit no intent.
 - Root rejects stale or cross-scope facts before calling these builders.

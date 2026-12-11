@@ -87,6 +87,17 @@
 // vulnerability_source_states; an attempt-row write error fails the claim
 // retryable with FailureClassSourceStateRecord.
 //
+// When Config.AWSCarryForward is set (the aws collector kind only, #12471),
+// resolveResult asks the awscarry.Carrier which predecessor rows the claim
+// carries for services whose loader was throttled or timed out, appends them
+// to the claim's own envelopes before the generation is built, and chains the
+// carrier's source-verification writer ahead of any commit-policy writer in
+// the same commit transaction. Carried rows pass the same live producer-grant
+// check as the claim's own facts; an unreadable grant set fails the claim
+// retryable under awscarry.FailureClassGrantRead. A failed source read fails
+// the claim retryable under awscarry.FailureClassSourceRead; a source that
+// moved before commit refuses the generation with awscarry.ErrSourceChanged.
+//
 // Freshness hints: both Source.collectedGeneration and CommitHandler preserve
 // empty hints and explicit source hints (ETag, cursor, or revision) trimmed
 // verbatim. When an extension emits the generic placeholder "snapshot"

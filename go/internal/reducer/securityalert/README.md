@@ -57,10 +57,10 @@ manifest-consumption seam" under Gotchas / invariants below.
 | `ProviderSecurityAlert` / `SecurityAlertConsumption` / `SecurityAlertImpact` | decoded evidence shapes exported for the reducer root's manifest-consumption bridge and supply_chain_impact's finding seeding |
 | `ExtractProviderSecurityAlerts` / `ExtractProviderSecurityAlertsWithQuarantine` | the lenient and strict decode entry points, exported for the reducer root's evidence-scoping fence and finding seeding |
 | `ExtractSecurityAlertConsumptions` | the non-manifest consumption extractor, exported for `supply_chain_impact`'s finding seeding |
-| `MatchSecurityAlertConsumption` / `SecurityAlertRepositoryScopeMatches` / `SecurityAlertPackageNameCandidates` / `SecurityAlertIDMatches` | matching primitives exported for the reducer root's manifest-consumption bridge and `supply_chain_impact` |
+| `SecurityAlertRepositoryScopeMatches` / `SecurityAlertPackageNameCandidates` / `SecurityAlertIDMatches` | matching primitives exported for the reducer root's manifest-consumption bridge and `supply_chain_impact` |
 | `SecurityAlertSupportsKeyMatches` | the scoped supports drain's Go key predicate, called by `internal/storage/postgres`: keeps the support rows the admission predicate can accept (package IDs canonicalized via `packageidentity`, combined CVE/GHSA IDs case-folded against `cve_id`, `advisory_id`, and `provenance.advisory_sources` like `SecurityAlertIDMatches`) |
-| `matchSecurityAlertImpact` (unexported) | picks the impact a `matched` decision reports: among the findings `securityAlertImpactMatches` admits, those whose version the alert's manifest holds rank first (all of them when none does), by the most severe status, then the lower fact id; `securityAlertConsumptionForImpact` then points the decision's dependency evidence at that version's row when the alert's manifest holds it; in the fallback it keeps the manifest's own row (#11121) |
-| `ExactSecurityAlertConsumptions` / `SelectSecurityAlertConsumption` | the exact candidate set and the pick rule (newest `ObservedAt`, then lower fact id) behind `MatchSecurityAlertConsumption`, with its ambiguity bit; `supply_chain_impact` splits the set by observed version and picks once per version (#11121). Reconciliation still makes one pick per alert. |
+| `securityAlertReconciliationIndex.matchImpact` (unexported) | picks the impact a `matched` decision reports in O(1) indexed time (#12475): among admitted impacts matching repository, package, and CVE/GHSA, those whose version the alert's manifest holds rank first (all of them when none does), by the most severe status, then the lower fact id; `selectSecurityAlertConsumptionForImpactCandidates` then points the decision's dependency evidence at that version's row when the alert's manifest holds it; in the fallback it keeps the manifest's own row (#11121) |
+| `ExactSecurityAlertConsumptions` / `SelectSecurityAlertConsumption` | the exact candidate set and the pick rule (newest `ObservedAt`, then lower fact id) behind reconciliation consumption matching, with its ambiguity bit; `supply_chain_impact` splits the set by observed version and picks once per version (#11121). Reconciliation still makes one pick per alert. |
 
 See `doc.go` for the full godoc contract.
 
@@ -103,7 +103,16 @@ Facts rejected for a malformed payload feed the shared
 `eshu_dp_reducer_input_invalid_facts_total` counter through
 `factdecode.RecordQuarantinedFacts` instead of a family-specific one, and
 the reducer executions that run this handler stay covered by
-`eshu_dp_reducer_executions_total` and `eshu_dp_reducer_run_duration_seconds`.
+`eshu_dp_reducer_executions_total`, `eshu_dp_reducer_run_duration_seconds`,
+`eshu_dp_reducer_handler_duration_seconds`, and
+`eshu_dp_reducer_queue_wait_seconds`. Each pass also emits a structured INFO
+progress log (`security alert reconciliation pass completed`) carrying
+`partitioned`, `batches`, `alerts_loaded`, `alerts_admitted`,
+`decisions_written`, `waiting_impact`, `outcome`, and per-stage durations
+(`load_duration_seconds`, `match_duration_seconds`, `write_duration_seconds`,
+`duration_seconds`), and populates `Result.SubDurations` (`load`/`match`/`write`)
+and `Result.SubSignals` (`alerts_loaded`/`alerts_admitted`/`decisions_written`/
+`batches`, plus `partition_index`/`partition_count` when partitioned; #12475).
 The package emits one counter registered in `internal/telemetry`,
 `eshu_dp_security_alert_reconciliation_impact_wait_total{domain,outcome}`, from
 `reconciliation_impact_fence.go` (#8827): `deferred_in_flight`,
@@ -114,6 +123,26 @@ defer and the settled write log at INFO and the give-up at WARN with
 [Security Alert Reconciliation Impact Wait](../../../../docs/public/reference/telemetry/security-alert-reconciliation-impact-wait.md).
 
 ## Gotchas / invariants
+
+### Org-wide partitioning, bounded batching, and incremental ready writes (#12475)
+
+Large multi-repository `security_alert` generations emit deterministic `:part:`
+intents carrying `partition_repository_ids`, `partition_index`, `partition_count`,
+and `include_unscoped_alerts` (true only on partition 0 so malformed alerts
+missing `repository_id` quarantine exactly once). Partitioned intents isolate on
+their own `security_alert_reconciliation` queue conflict domain keyed by
+`EntityKey`, while single-repository intents keep `(scope, scopeID)`.
+
+Inside `Handle`, the handler filters trigger facts to the partition's
+repositories, strips foreign `security_alert.repository_alert` rows returned by
+shared active-evidence SQL OR arms, chunks large unpartitioned passes into
+bounded batches (`<= 250` alerts and `<= 10` repositories per batch), and
+classifies alerts in O(N) via `securityAlertReconciliationIndex`. When a pass
+contains already-final decisions (`matched`, `dismissed`, `fixed`, `stale`,
+`provider_only`, `unsupported`, `ambiguous`) alongside alerts still waiting on
+an in-flight `supply_chain_impact` work item, the handler persists the ready
+decisions before returning the non-counting deferral error so `reducer_readback`
+flips `available` without committing waiting alerts prematurely.
 
 ### The impact fence (#8827)
 

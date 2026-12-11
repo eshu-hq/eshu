@@ -272,6 +272,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/crossplane/testdata/**",
     "go/internal/storage/postgres/deploy/config/*.go",
     "go/internal/storage/postgres/drift_repo_reopen_trigger_perf_live_helpers_test.go",
+    "go/internal/storage/postgres/facts/carry/*.go",
     "go/internal/storage/postgres/facts/ssmhost/*.go",
     "go/internal/storage/postgres/infra/inventory/testdata/**",
     "go/internal/storage/postgres/ingestion_backfill_partition_memo_proof_helpers_test.go",

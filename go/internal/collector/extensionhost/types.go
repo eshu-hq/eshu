@@ -10,6 +10,7 @@ import (
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	"github.com/eshu-hq/eshu/go/internal/collector"
+	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/awscarry"
 	"github.com/eshu-hq/eshu/go/internal/component"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -198,6 +199,11 @@ type Config struct {
 	// claim signals (eshu-hq/eshu#11287). Nil disables the seam and costs
 	// one nil check per NVD window claim.
 	Instruments *telemetry.Instruments
+	// AWSCarryForward, when set, carries predecessor rows for AWS services
+	// whose loader failed transiently into the claim's own commit stream
+	// and arms their source verification (#12471). The host sets it only
+	// for the aws collector kind; nil costs one nil check per claim.
+	AWSCarryForward *awscarry.Carrier
 }
 
 // Source implements collector.ClaimedSource for collector SDK extensions.
@@ -243,4 +249,6 @@ type Source struct {
 	// pendingNVD holds completed NVD window observations until the commit
 	// hook fires.
 	pendingNVD *pendingNVDWindowClaims
+	// carryForward decides AWS transient carry-forward; nil disables it.
+	carryForward *awscarry.Carrier
 }

@@ -15,16 +15,18 @@ import (
 )
 
 const (
-	reducerConflictDomainScope             = "scope"
-	reducerConflictDomainCodeGraph         = "code_graph"
-	reducerConflictDomainPlatformGraph     = "platform_graph"
-	reducerConflictDomainResourceScope     = "resource_scope"
-	reducerConflictDomainCloudResourceNode = "cloud_resource_node"
-	reducerConflictDomainAdvisoryGroup     = "advisory_group"
+	reducerConflictDomainScope                       = "scope"
+	reducerConflictDomainCodeGraph                   = "code_graph"
+	reducerConflictDomainPlatformGraph               = "platform_graph"
+	reducerConflictDomainResourceScope               = "resource_scope"
+	reducerConflictDomainCloudResourceNode           = "cloud_resource_node"
+	reducerConflictDomainAdvisoryGroup               = "advisory_group"
+	reducerConflictDomainSecurityAlertReconciliation = "security_alert_reconciliation"
 
-	reducerConflictKeyPrefixResourceScope     = "resource-scope:v1:"
-	reducerConflictKeyPrefixCloudResourceNode = "cloud-resource-node:v1:"
-	reducerConflictKeyPrefixAdvisoryGroup     = "advisory-group:v1:"
+	reducerConflictKeyPrefixResourceScope               = "resource-scope:v1:"
+	reducerConflictKeyPrefixCloudResourceNode           = "cloud-resource-node:v1:"
+	reducerConflictKeyPrefixAdvisoryGroup               = "advisory-group:v1:"
+	reducerConflictKeyPrefixSecurityAlertReconciliation = "security-alert-reconciliation:v1:"
 
 	// reducerConflictKeyPrefixPlatformGraph is the versioned prefix for all
 	// platform_graph conflict keys. The key is hashed over a partition token plus
@@ -187,6 +189,19 @@ func reducerConflictDomainKey(intent runtime.ReducerIntent) (string, string) {
 			return reducerConflictDomainAdvisoryGroup, reducerHashedConflictKey(reducerConflictKeyPrefixAdvisoryGroup, entityKey)
 		}
 		return reducerConflictDomainAdvisoryGroup, reducerHashedConflictKey(reducerConflictKeyPrefixAdvisoryGroup, scopeKey)
+	case reducer.DomainSecurityAlertReconciliation:
+		// #12475: partitioned org-wide security_alert_reconciliation intents
+		// carry a ":part:" suffix on EntityKey and own disjoint repository
+		// alert subsets written via idempotent ON CONFLICT (fact_id) upserts.
+		// Partition them onto their own conflict domain keyed by EntityKey so
+		// an org-wide supply_chain_impact backlog cannot starve alert readback
+		// and disjoint partitions drain concurrently while same-partition
+		// retries stay serialized. Unpartitioned single-repo intents retain
+		// the coarse (scope, scopeID) fence (#8827).
+		if entityKey := strings.TrimSpace(intent.EntityKey); isSecurityAlertReconciliationPartitionEntityKey(entityKey) {
+			return reducerConflictDomainSecurityAlertReconciliation, reducerHashedConflictKey(reducerConflictKeyPrefixSecurityAlertReconciliation, entityKey)
+		}
+		return reducerConflictDomainScope, scopeKey
 	case reducer.DomainCodeCallMaterialization,
 		reducer.DomainSemanticEntityMaterialization,
 		reducer.DomainSQLRelationshipMaterialization,
@@ -287,6 +302,29 @@ func reducerResourceScopeConflictKey(scopeKey string) string {
 func reducerHashedConflictKey(prefix string, value string) string {
 	sum := sha256.Sum256([]byte(strings.TrimSpace(value)))
 	return prefix + hex.EncodeToString(sum[:])
+}
+
+// isSecurityAlertReconciliationPartitionEntityKey matches only projector-emitted
+// partitioned security_alert_reconciliation keys ending in ":part:<16-hex>"
+// so a scope ID containing ":part:" cannot accidentally bypass the #8827 fence.
+func isSecurityAlertReconciliationPartitionEntityKey(entityKey string) bool {
+	const marker = ":part:"
+	const digestLen = 16
+	idx := strings.LastIndex(entityKey, marker)
+	if idx <= 0 {
+		return false
+	}
+	digest := entityKey[idx+len(marker):]
+	if len(digest) != digestLen {
+		return false
+	}
+	for i := 0; i < len(digest); i++ {
+		c := digest[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func reducerConflictValueHasRawLocator(value string) bool {

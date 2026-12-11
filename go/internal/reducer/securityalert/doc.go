@@ -24,7 +24,7 @@
 // ExtractProviderSecurityAlertsWithQuarantine decode provider alerts off the
 // typed seam, ExtractSecurityAlertConsumptions and
 // SecurityAlertPackageNameCandidates assemble the consumption side, and
-// MatchSecurityAlertConsumption, SecurityAlertRepositoryScopeMatches and
+// SecurityAlertRepositoryScopeMatches and SecurityAlertIDMatches are the
 // SecurityAlertIDMatches decide which recorded consumption an alert
 // reconciles against. ExactSecurityAlertConsumptions and
 // SelectSecurityAlertConsumption (#11121) expose the same candidate set and
@@ -35,7 +35,7 @@
 // SecurityAlertImpact, ExtractProviderSecurityAlerts,
 // ExtractProviderSecurityAlertsWithQuarantine,
 // ExtractSecurityAlertConsumptions, SecurityAlertPackageNameCandidates,
-// SecurityAlertReconciliationDomainDefinition, MatchSecurityAlertConsumption,
+// SecurityAlertReconciliationDomainDefinition, ExactSecurityAlertConsumptions,
 // SecurityAlertRepositoryScopeMatches and SecurityAlertIDMatches -- were all
 // unexported inside the reducer root before the #6061 move. Each is exported
 // here because a caller now sits outside this package: the reducer root's
@@ -113,7 +113,7 @@
 // The scoped supports drain's Go key predicate,
 // SecurityAlertSupportsKeyMatches, is named here too:
 // internal/storage/postgres calls it to keep the support rows the downstream
-// admission predicate (securityAlertImpactMatches, via SecurityAlertIDMatches)
+// admission predicate (via SecurityAlertIDMatches) can accept satisfies it,
 // can accept, canonicalizing package IDs via packageidentity and folding
 // combined CVE/GHSA IDs against cve_id, advisory_id, and
 // provenance.advisory_sources. Before calling loadActiveEvidence on
@@ -127,10 +127,22 @@
 // repository_id) through factdecode.RecordQuarantinedFacts, which feeds the
 // shared eshu_dp_reducer_input_invalid_facts_total counter, and reports
 // SubSignals["input_invalid_facts"] on its Result. Its writes are covered by the same
-// eshu_dp_reducer_executions_total / eshu_dp_reducer_run_duration_seconds
-// pair every reducer handler execution emits; the one family-specific
-// instrument is eshu_dp_security_alert_reconciliation_impact_wait_total
-// (#8827).
+// eshu_dp_reducer_executions_total / eshu_dp_reducer_run_duration_seconds /
+// eshu_dp_reducer_handler_duration_seconds / eshu_dp_reducer_queue_wait_seconds
+// signals every reducer handler execution emits; each pass also emits a
+// structured INFO progress log ("security alert reconciliation pass completed")
+// and populates Result.SubDurations (load/match/write) and Result.SubSignals
+// (alerts_loaded/alerts_admitted/decisions_written/batches and partition
+// metadata when partitioned; #12475). The one family-specific instrument is
+// eshu_dp_security_alert_reconciliation_impact_wait_total (#8827).
+//
+// For org-wide multi-repository generations (#12475), the handler honors
+// partition_repository_ids payloads emitted by the projector, chunks large
+// unpartitioned scopes into bounded repository/alert batches, indexes active
+// repositories, consumptions, and impacts in O(N), and persists already-final
+// ready decisions (matched, dismissed, fixed, stale, provider_only,
+// unsupported, ambiguous) before deferring on remaining waiting alerts so
+// reducer_readback flips available instead of starving at zero facts.
 //
 // While the supply_chain_impact work of the same scope generation is in flight,
 // a reconciliation waiting on impact evidence defers with the non-counting
