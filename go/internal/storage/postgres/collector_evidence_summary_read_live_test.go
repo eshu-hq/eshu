@@ -154,8 +154,8 @@ func TestCollectorFactEvidenceSummaryReadMatchesLateralLive(t *testing.T) {
 		"aws|inst-aws|reducer_facts|{aws}|",
 		"cloudflare|inst-cf|source_facts|{git}|1|",
 		"kubernetes_live|inst-k8s|source_facts|{git}|1|",
-		"oci_registry|inst-oci-empty|clean_scan|{git}|0|",
-		"oci_registry|inst-oci-payload|clean_scan|{git}|0|",
+		"oci_registry|inst-oci-empty|clean_scan|{git}|0|" + statusSemanticsAsOf.Add(-190*time.Minute).UTC().Format(time.RFC3339) + "|" + statusSemanticsAsOf.Add(-175*time.Minute).UTC().Format(time.RFC3339),
+		"oci_registry|inst-oci-payload|clean_scan|{git}|0|" + statusSemanticsAsOf.Add(-160*time.Minute).UTC().Format(time.RFC3339) + "|" + statusSemanticsAsOf.Add(-145*time.Minute).UTC().Format(time.RFC3339),
 	} {
 		found := false
 		for _, actual := range got {
@@ -204,7 +204,6 @@ VALUES ('run-10601-sum', 'schedule', 'running', $1, $1)`, at(-time.Hour))
 		{"c-aws", "aws", "a1"},
 		{"c-cf", "cloudflare", "cf1"},
 		{"c-k8s", "kubernetes_live", "k8s1"},
-		{"c-oci-empty", "oci_registry", "oe1"},
 	} {
 		exec(`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key,
   collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
@@ -214,6 +213,14 @@ VALUES ($1, 'repository', 'git', $1, $2, $1, $3, $3, 'active', $4, '{}'::jsonb)`
   ingested_at, status, payload)
 VALUES ($1, $2, 'snapshot', $3, $3, 'active', '{}'::jsonb)`, scope.active, scope.id, at(-3*time.Hour))
 	}
+	// c-oci-empty: zero-fact active generation with distinct observed/ingested timestamps (#12477).
+	exec(`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key,
+  collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+VALUES ('c-oci-empty', 'repository', 'git', 'c-oci-empty', 'oci_registry', 'c-oci-empty', $1, $2, 'active', 'oe1', '{}'::jsonb)`,
+		at(-190*time.Minute), at(-175*time.Minute))
+	exec(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at,
+  ingested_at, status, payload)
+VALUES ('oe1', 'c-oci-empty', 'snapshot', $1, $2, 'active', '{}'::jsonb)`, at(-190*time.Minute), at(-175*time.Minute))
 	// c-oci-dropped: stream_dropped zero-fact generation must NOT emit clean_scan (#12477).
 	exec(`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key,
   collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
@@ -223,14 +230,14 @@ VALUES ('c-oci-dropped', 'repository', 'git', 'c-oci-dropped', 'oci_registry', '
   ingested_at, status, payload)
 VALUES ('od1', 'c-oci-dropped', 'snapshot', $1, $1, 'active', '{"stream_dropped": true}'::jsonb)`, at(-3*time.Hour))
 	// c-oci-payload: extension-hosted zero-fact scope whose work items rotated,
-	// falling back to ingestion_scopes.payload->>'instance_id' (#12477).
+	// falling back to ingestion_scopes.payload->>'instance_id' with distinct timestamps (#12477).
 	exec(`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key,
   collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
-VALUES ('c-oci-payload', 'repository', 'git', 'c-oci-payload', 'oci_registry', 'c-oci-payload', $1, $1, 'active', 'op1', '{"instance_id": "inst-oci-payload"}'::jsonb)`,
-		at(-3*time.Hour))
+VALUES ('c-oci-payload', 'repository', 'git', 'c-oci-payload', 'oci_registry', 'c-oci-payload', $1, $2, 'active', 'op1', '{"instance_id": "inst-oci-payload"}'::jsonb)`,
+		at(-160*time.Minute), at(-145*time.Minute))
 	exec(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at,
   ingested_at, status, payload)
-VALUES ('op1', 'c-oci-payload', 'snapshot', $1, $1, 'active', '{}'::jsonb)`, at(-3*time.Hour))
+VALUES ('op1', 'c-oci-payload', 'snapshot', $1, $2, 'active', '{}'::jsonb)`, at(-160*time.Minute), at(-145*time.Minute))
 	exec(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at,
   ingested_at, status, payload)
 VALUES ('gs-stale', 'c-git-stale', 'snapshot', $1, $1, 'superseded', '{}'::jsonb)`, at(-4*time.Hour))
