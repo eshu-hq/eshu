@@ -136,11 +136,15 @@ func (s *SharedIntentStore) ClaimPartitionLease(ctx context.Context, domain stri
 // ReleasePartitionLease releases a partition lease owned by the given worker.
 //
 // It runs as a transaction that takes the domain claim lock before the UPDATE
-// (#12508): a claim already holding or waiting on that lock commits first, and
-// the UPDATE's snapshot starts after it. One statement cannot do both, because
-// its snapshot would predate the claim's commit. A claim that asks for the lock
-// only after this release holds it can still commit; its lease expires on TTL.
-// Lock order matches the claim (domain lock, then lease row).
+// (#12508): a claim holding that lock when the release asks for it commits
+// first, and the UPDATE's snapshot starts after that commit. One statement
+// cannot do both, because its snapshot would predate the claim's commit. A
+// claim already waiting on the lock went first in
+// TestReleasePartitionLeaseQueuesBehindBlockedClaimAgainstPostgres, but
+// PostgreSQL does not document the grant order among lock waiters, so that
+// case is tested, not guaranteed. A claim that asks for the lock only after
+// this release holds it can still commit; its lease expires on TTL. Lock order
+// matches the claim (domain lock, then lease row).
 //
 // The store's handle must implement db.Beginner; otherwise release returns
 // errPartitionLeaseReleaseNeedsBeginner. The transaction costs five more round

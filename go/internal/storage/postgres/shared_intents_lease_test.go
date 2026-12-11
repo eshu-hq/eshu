@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -106,5 +107,45 @@ func TestReleasePartitionLeaseBoundsIdleTransactionBeforeDomainLock(t *testing.T
 	}
 	if !strings.Contains(got[3], "UPDATE shared_projection_partition_leases") {
 		t.Fatalf("statement 4 = %q, want the release UPDATE last", got[3])
+	}
+}
+
+// partitionLeaseDomainLockCall matches one pg_advisory_xact_lock call with its
+// two hashtext arguments.
+var partitionLeaseDomainLockCall = regexp.MustCompile(`pg_advisory_xact_lock\(\s*hashtext\([^()]*\)\s*,\s*hashtext\([^()]*\)\s*\)`)
+
+// TestReleasePartitionLeaseLocksTheClaimDomainKey pins the #12508 ordering
+// contract at the SQL text: the release's domain lock must be the exact lock
+// the claim's domain_claim_lock CTE takes. Both sides come from the shipped
+// constants, so a release lock with a different key (which would never queue
+// behind a claim) fails here without a database.
+func TestReleasePartitionLeaseLocksTheClaimDomainKey(t *testing.T) {
+	t.Parallel()
+
+	claimLocks := partitionLeaseDomainLockCall.FindAllString(claimPartitionLeaseSQL, -1)
+	if len(claimLocks) != 1 {
+		t.Fatalf("claimPartitionLeaseSQL has %d advisory lock calls, want 1: %q", len(claimLocks), claimLocks)
+	}
+	releaseLocks := partitionLeaseDomainLockCall.FindAllString(lockPartitionLeaseDomainSQL, -1)
+	if len(releaseLocks) != 1 {
+		t.Fatalf("lockPartitionLeaseDomainSQL has %d advisory lock calls, want 1: %q", len(releaseLocks), releaseLocks)
+	}
+	if got, want := strings.Join(strings.Fields(releaseLocks[0]), " "), strings.Join(strings.Fields(claimLocks[0]), " "); got != want {
+		t.Fatalf("release domain lock = %q, want the claim's domain lock %q", got, want)
+	}
+	if got := strings.Join(strings.Fields(lockPartitionLeaseDomainSQL), " "); got != "SELECT "+releaseLocks[0] {
+		t.Fatalf("lockPartitionLeaseDomainSQL = %q, want only the claim's domain lock", got)
+	}
+}
+
+// TestReleasePartitionLeasePinsReadCommitted pins the isolation the release
+// transaction sets. Under REPEATABLE READ or SERIALIZABLE the UPDATE's snapshot
+// is taken at the first statement, before the domain lock is granted, so it
+// misses a claim that commits while the release waits (#12508).
+func TestReleasePartitionLeasePinsReadCommitted(t *testing.T) {
+	t.Parallel()
+
+	if got := strings.Join(strings.Fields(pinLeaseReadCommittedSQL), " "); got != "SET TRANSACTION ISOLATION LEVEL READ COMMITTED" {
+		t.Fatalf("pinLeaseReadCommittedSQL = %q, want SET TRANSACTION ISOLATION LEVEL READ COMMITTED", got)
 	}
 }

@@ -181,8 +181,10 @@ the concrete adapters stay here.
   with a typed error and runs nothing. It runs four statements in one
   transaction: a READ COMMITTED pin, a transaction-local 10s
   `idle_in_transaction_session_timeout`, the domain claim lock, and its
-  `UPDATE`, so a claim already holding or waiting on that lock commits first
-  (#12508). The idle bound means a client that stalls mid-release loses its
+  `UPDATE`, so a claim holding that lock when the release asks for it
+  commits first (#12508). A claim already waiting on the lock went first in
+  the live proof, but PostgreSQL does not document the grant order among lock
+  waiters, so that case is tested, not guaranteed. The idle bound means a client that stalls mid-release loses its
   session, and with it the domain lock, after 10s. Over an `InstrumentedDB`,
   the lock and the `UPDATE` get separate `postgres.exec` spans
   (`db.query.summary` = `shared_partition_lease_release_lock` and
