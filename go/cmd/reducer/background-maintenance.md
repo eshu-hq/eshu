@@ -20,10 +20,23 @@ connection and run their transactions on it, through
 pass context's cancellation: `database/sql` would roll a cancelled transaction
 back from its own goroutine and, with pgx, close the connection while the
 deferred unlock uses it, which panics (#12525). Statements still take the pass
-context and a cancelled pass cannot begin or commit, but an in-flight `BEGIN`,
-`COMMIT` or `ROLLBACK` is not interrupted, and the caller must end every
-transaction. An unlock that fails, or that finds the lock not held, still
-discards the session.
+context, and a cancelled pass cannot begin or commit. `Commit` rolls back by
+itself when the pass context is done; otherwise the loop ends the transaction
+with `Commit` or `Rollback`. An unlock that fails, or that finds the lock not
+held, still discards the session.
+
+### Shutdown bound
+
+Neither a cancel nor a deadline interrupts an in-flight `BEGIN`, `COMMIT` or
+`ROLLBACK` on a lock session, and shutdown waits for these four loops with no
+deadline of its own. The reducer sets no server timeout for `BEGIN`. The ArgoCD
+loop sets `SET LOCAL statement_timeout` in each transaction, so the server
+bounds its `COMMIT`. The other three loops set no `statement_timeout`; package
+consumption sets only `lock_timeout`, which bounds lock waits, not run time.
+Without a `statement_timeout` from the DSN, role, or database, only TCP failure
+detection of a dead peer and the orchestrator's termination grace period, which
+ends in `SIGKILL`, bound the wait. The server ends a killed process's session
+once it notices the closed connection, and that releases the advisory lock.
 
 ## Search-document catch-up
 

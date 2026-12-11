@@ -240,9 +240,10 @@ func (c packageManifestBackfillConn) ExecContext(ctx context.Context, query stri
 // Tx back from its own goroutine. pgx has no driver.Validator, so that rollback
 // discards and closes the *sql.Conn, and a deferred pg_advisory_unlock entering
 // the Conn during the close gets a nil driver connection and panics (#12525).
-// The Tx therefore does not inherit cancellation, so the caller must end it on
-// every path. Statements still take ctx, and a done ctx refuses both Begin and
-// Commit. An in-flight BEGIN, COMMIT or ROLLBACK is not interrupted by ctx.
+// The Tx therefore does not inherit cancellation. Commit rolls back by itself
+// when ctx is done; otherwise the caller ends the Tx with Commit or Rollback,
+// on every path. Statements still take ctx, and a done ctx refuses both Begin
+// and Commit. An in-flight BEGIN, COMMIT or ROLLBACK is not interrupted by ctx.
 func (c packageManifestBackfillConn) Begin(ctx context.Context) (postgresdb.Transaction, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
