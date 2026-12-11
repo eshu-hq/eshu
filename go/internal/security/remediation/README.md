@@ -114,6 +114,6 @@ ticket counts, and truncation state.
 ## Verification
 
 ```bash
-(cd go && GOTOOLCHAIN=go1.26.11 go test -race -count=1 ./internal/security/remediation/...)
+(cd go && GOTOOLCHAIN=go1.26.12 go test -race -count=1 ./internal/security/remediation/...)
 bash scripts/verify-package-docs.sh
 ```

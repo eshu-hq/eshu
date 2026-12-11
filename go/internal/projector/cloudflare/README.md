@@ -14,5 +14,5 @@ logpush jobs, and collection warnings materialize or retract deterministically.
 ## Verification
 
 ```bash
-GOTOOLCHAIN=go1.26.11 go -C go test -race -count=1 ./internal/projector/cloudflare
+GOTOOLCHAIN=go1.26.12 go -C go test -race -count=1 ./internal/projector/cloudflare
 ```

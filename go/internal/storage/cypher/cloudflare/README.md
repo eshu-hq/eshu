@@ -13,6 +13,6 @@ Cypher writer for `DomainCloudflareResourceMaterialization` (`cloudflare_origin_
 ## Verification
 
 ```bash
-GOTOOLCHAIN=go1.26.11 go -C go test -race -count=1 ./internal/storage/cypher/cloudflare
-GOTOOLCHAIN=go1.26.11 go -C go test -tags live_nornicdb_answer_truth -race -count=1 ./internal/storage/cypher/cloudflare -run TestCloudflareWriterLiveProjectionRetractionAndProfile
+GOTOOLCHAIN=go1.26.12 go -C go test -race -count=1 ./internal/storage/cypher/cloudflare
+GOTOOLCHAIN=go1.26.12 go -C go test -tags live_nornicdb_answer_truth -race -count=1 ./internal/storage/cypher/cloudflare -run TestCloudflareWriterLiveProjectionRetractionAndProfile
 ```
