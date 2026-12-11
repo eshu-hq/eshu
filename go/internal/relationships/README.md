@@ -176,7 +176,13 @@ overridable place instead of scattered literals.
   `RemoteURL` token; the `<provider>` of `terraform-modules?-*` aliases) that a content-scoped SQL fact load must test to stay a
   superset of what discovery can match (issue #3570). `CatalogNonRepoIDPayloadAnchors` is the deferred
   form without repo_id aliases. `UnconditionalPayloadMarkers` returns the ArgoCD and Flux terms, which
-  follow what a bucket holds, never its key name (`catalog_anchor.go`)
+  follow what a bucket holds, never its key name. `CatalogReferenceTokensFromJSON(payloadJSON)`
+  streams decoded JSON tokens (`json.Decoder`) and extracts the sorted, deduplicated lowercase
+  alphanumeric/hyphen tokens (`catalogMatchTokens`, capped at `MaxCatalogReferenceTokenBytes` = 256
+  bytes so PostgreSQL GIN rejects no oversized blob) that
+  `relationship_reference_candidate_keys.reference_tokens` indexes for keyed anchor-scoped fact
+  loads (`reference_tokens && $1::text[]`) without `fact_records` trigram scans (`catalog_anchor.go`,
+  issue #12533)
 - `ResolveArgoCDGeneratorConfigRepos(envelopes, catalog)` — resolve the config
   repositories, the control repository included (#7778), that the ArgoCD
   ApplicationSets in `envelopes` target with a git file generator, using the same

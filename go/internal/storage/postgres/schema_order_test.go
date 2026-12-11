@@ -319,6 +319,11 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	"cloud_resource_origin_inputs_managed_idx",
 	// Migration 488 (#12470) adds the not_before deferral column to aws_freshness_triggers.
 	"aws_freshness_triggers_not_before",
+	// Migrations 489-491 (#12533) add reference_tokens TEXT[] and sole-statement
+	// concurrent pre-v3 btree + v3 GIN indexes on relationship_reference_candidate_keys.
+	"relationship_reference_candidate_keys_reference_tokens",
+	"relationship_reference_candidate_keys_pre_v3_idx",
+	"relationship_reference_candidate_keys_tokens_gin_idx",
 }
 
 var orderedBootstrapDefinitionNames = append(

@@ -113,24 +113,29 @@ rebuild completion and the 0-orphan census hold. Signals:
 ## Relationship reference candidate key backfill
 
 `startRelationshipReferenceKeyBackfill` (`relationship_reference_key_backfill.go`,
-#12019) runs inside `startGeneralMaintenanceLoops` under session advisory lock
-`(5318, 12019)` on a dedicated connection. Each bounded pass calls
+#12019, #12533) runs inside `startGeneralMaintenanceLoops` under session advisory
+lock `(5318, 12019)` on a dedicated connection. Each bounded pass calls
 `postgres.RunRelationshipReferenceCandidateKeyBackfillPass` within
 `batchesPerPass`, `pageSize`, and a 1-minute wall-clock pass budget across four
-resumable passes: Pass 1 upgrades `keys_version < 2` rows (both `v0` and stale
-`v1`) to version 2 via `relationship_reference_candidate_keys_v0_idx` (deleting
+resumable passes: Pass 1 upgrades `keys_version < 3` rows (`v0`, `v1`, and `v2`)
+to version 3 (populating deduplicated exact `reference_tokens TEXT[]`) via
+`relationship_reference_candidate_keys_pre_v3_idx` (deleting
 missing/tombstoned/ineligible rows and guarding upserts with `WHERE EXISTS`
 against live `fact_records`), Pass 2 sweeps active/latest partitions via
 `fact_records_scope_generation_keyset_idx` for active non-tombstone rows missing
-a version-2 key until a clean full sweep sees zero missing rows, Pass 3
+a version-3 key until a clean full sweep sees zero missing rows, Pass 3
 cursor-walks `relationship_reference_candidate_keys_partition_idx` in bounded
 batches probing `fact_records_pkey` to clean orphans and re-verify zero
-remaining orphans, and Pass 4 stamps `relationship_reference_candidate_keys_v2`
-only when all three passes read zero residue so the keyed `um_*` anchor-scoped
-cutover activates. Once ready, each idle pass still probes the partial
-`keys_version < 2` index; if a rollback or rolling-deploy pod writes pre-v2
-rows after cutover, the runner revokes the ready marker (failing reads closed to
-legacy), logs `WARN` `event_name=relationship_reference_candidate_keys.readiness_marker_revoked`,
+remaining orphans, and Pass 4 stamps `relationship_reference_candidate_keys_v3`
+only when all three passes read zero residue so both Query A (keyed `um_*`) and
+Query B (keyed `reference_tokens && $1::text[]` via
+`relationship_reference_candidate_keys_tokens_gin_idx`) activate. While v3
+backfills, an existing `relationship_reference_candidate_keys_v2` marker keeps
+Query A keyed and Query B on the legacy `LIKE ANY` arm. Once ready, each idle
+pass still probes the partial `keys_version < 3` index; if a rollback or
+rolling-deploy pod writes pre-v3 rows after cutover, the runner revokes the v3
+marker (failing Query B back to v2/legacy), logs `WARN`
+`event_name=relationship_reference_candidate_keys.readiness_marker_revoked`,
 records `outcome="revoked"`, and immediately re-runs Pass 1–4 before re-stamping.
 Signals:
 `eshu_dp_relationship_reference_key_backfill_{passes_total,duration_seconds,ready,orphans,last_success_unixtime}`.

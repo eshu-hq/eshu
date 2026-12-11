@@ -6,6 +6,8 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -15,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/backstop"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/targeted"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -224,6 +227,67 @@ func TestRelationshipBackstopStoreReopensOnlyChangedKubernetesCorrelationItems(t
 	}
 	if got := res.ReopenedByDomain[string(reducer.DomainKubernetesCorrelationMaterialization)]; got != 2 {
 		t.Fatalf("ReopenedByDomain = %v, want kubernetes_correlation_materialization=2", res.ReopenedByDomain)
+	}
+}
+
+func TestRelationshipBackstopStoreChunksDriftedPartitionsIntoBoundedBatches(t *testing.T) {
+	t.Parallel()
+
+	fakeDB := &backstopProbeDB{
+		onQuery: func(string) db.Rows { return &queueFakeRows{} },
+	}
+	store := NewRelationshipBackstopStore(fakeDB, nil, nil)
+	var batchSizes []int
+	var seenOrder []string
+	store.runTargeted = func(_ context.Context, owed []OwedPartition) (targeted.TargetedMaintenanceResult, error) {
+		batchSizes = append(batchSizes, len(owed))
+		affected := make([]OwedPartition, 0, len(owed))
+		for _, p := range owed {
+			seenOrder = append(seenOrder, p.ScopeID)
+			affected = append(affected, p)
+		}
+		return targeted.TargetedMaintenanceResult{
+			Published: len(owed),
+			Affected:  affected,
+		}, nil
+	}
+
+	drifted := make([]backstop.Partition, 0, 20)
+	for i := 0; i < 20; i++ {
+		drifted = append(drifted, backstop.Partition{
+			ScopeID:      fmt.Sprintf("git:repo-%02d", i),
+			GenerationID: fmt.Sprintf("gen-%02d", i),
+		})
+	}
+	res, err := store.RepairPartitions(context.Background(), backstop.CorpusState{}, drifted, drifted)
+	if err != nil {
+		t.Fatalf("RepairPartitions() error = %v", err)
+	}
+	if want := []int{8, 8, 4}; !reflect.DeepEqual(batchSizes, want) {
+		t.Fatalf("targeted maintenance batch sizes = %v, want %v", batchSizes, want)
+	}
+	if res.RelationshipPublished != 20 {
+		t.Fatalf("RelationshipPublished = %d, want 20", res.RelationshipPublished)
+	}
+	if len(seenOrder) != 20 || seenOrder[0] != "git:repo-00" || seenOrder[19] != "git:repo-19" {
+		t.Fatalf("seenOrder = %v, want deterministic 20-partition sequence", seenOrder)
+	}
+
+	// Failure in batch 2 stops immediately and returns the wrapped error.
+	sentinel := errors.New("chunk-2-boom")
+	calls := 0
+	store.runTargeted = func(_ context.Context, _ []OwedPartition) (targeted.TargetedMaintenanceResult, error) {
+		calls++
+		if calls == 2 {
+			return targeted.TargetedMaintenanceResult{}, sentinel
+		}
+		return targeted.TargetedMaintenanceResult{Published: 1}, nil
+	}
+	if _, err := store.RepairPartitions(context.Background(), backstop.CorpusState{}, drifted, drifted); !errors.Is(err, sentinel) {
+		t.Fatalf("RepairPartitions(batch 2 err) = %v, want %v", err, sentinel)
+	}
+	if calls != 2 {
+		t.Fatalf("targeted calls after batch 2 failure = %d, want 2", calls)
 	}
 }
 

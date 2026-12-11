@@ -88,4 +88,59 @@ func TestRelationshipReferenceCandidateKeysMigrationsShape(t *testing.T) {
 		}
 		assertSoleStatement(t, def.Name, def.SQL)
 	})
+
+	t.Run("489_reference_tokens_column", func(t *testing.T) {
+		t.Parallel()
+		def, ok := byName["relationship_reference_candidate_keys_reference_tokens"]
+		if !ok {
+			t.Fatal("missing relationship_reference_candidate_keys_reference_tokens migration")
+		}
+		for _, want := range []string{
+			"ALTER TABLE relationship_reference_candidate_keys",
+			"ADD COLUMN IF NOT EXISTS reference_tokens TEXT[] NOT NULL DEFAULT '{}'::text[];",
+		} {
+			if !strings.Contains(def.SQL, want) {
+				t.Fatalf("489 missing %q", want)
+			}
+		}
+		assertSoleStatement(t, def.Name, def.SQL)
+	})
+
+	t.Run("490_pre_v3_concurrent_index", func(t *testing.T) {
+		t.Parallel()
+		def, ok := byName["relationship_reference_candidate_keys_pre_v3_idx"]
+		if !ok {
+			t.Fatal("missing relationship_reference_candidate_keys_pre_v3_idx migration")
+		}
+		for _, want := range []string{
+			"CREATE INDEX CONCURRENTLY IF NOT EXISTS relationship_reference_candidate_keys_pre_v3_idx",
+			"ON relationship_reference_candidate_keys (fact_id)",
+			"WHERE keys_version < 3;",
+		} {
+			if !strings.Contains(def.SQL, want) {
+				t.Fatalf("490 missing %q", want)
+			}
+		}
+		assertSoleStatement(t, def.Name, def.SQL)
+	})
+
+	t.Run("491_tokens_gin_concurrent_index", func(t *testing.T) {
+		t.Parallel()
+		def, ok := byName["relationship_reference_candidate_keys_tokens_gin_idx"]
+		if !ok {
+			t.Fatal("missing relationship_reference_candidate_keys_tokens_gin_idx migration")
+		}
+		for _, want := range []string{
+			"CREATE INDEX CONCURRENTLY IF NOT EXISTS relationship_reference_candidate_keys_tokens_gin_idx",
+			"ON relationship_reference_candidate_keys",
+			"USING gin (reference_tokens)",
+			"WITH (fastupdate = off)",
+			"WHERE keys_version >= 3;",
+		} {
+			if !strings.Contains(def.SQL, want) {
+				t.Fatalf("491 missing %q", want)
+			}
+		}
+		assertSoleStatement(t, def.Name, def.SQL)
+	})
 }

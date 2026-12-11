@@ -39,7 +39,7 @@ func TestRelationshipReferenceCandidateKeysCutoverParityAndExplainLive(t *testin
 		t.Fatalf("ready after partial pass 1 = (%v, %v), want (false, nil)", ready, err)
 	}
 
-	// Verify Pass 1 EXPLAIN uses relationship_reference_candidate_keys_v0_idx while v0 rows exist.
+	// Verify Pass 1 EXPLAIN uses relationship_reference_candidate_keys_pre_v3_idx while pre-v3 rows exist.
 	if _, err := db.ExecContext(ctx, `VACUUM ANALYZE`); err != nil {
 		t.Fatalf("vacuum analyze before pass1 explain: %v", err)
 	}
@@ -49,10 +49,10 @@ func TestRelationshipReferenceCandidateKeysCutoverParityAndExplainLive(t *testin
 	}
 	defer func() { _ = conn.Close() }()
 	for _, mode := range []string{"auto", "force_generic_plan"} {
-		p1Plan := explain12019Plan(t, ctx, conn, "p1_v0", RelationshipReferenceKeyBackfillPass1SelectV0SQL, mode, "text, int", "'', 500")
+		p1Plan := explain12019Plan(t, ctx, conn, "p1_pre_v3", RelationshipReferenceKeyBackfillPass1SelectV0SQL, mode, "text, int", "'', 500")
 		t.Logf("Pass1 (%s):\n%s", mode, p1Plan)
-		if !strings.Contains(p1Plan, "relationship_reference_candidate_keys_v0_idx") {
-			t.Fatalf("Pass1 (%s) did not use relationship_reference_candidate_keys_v0_idx:\n%s", mode, p1Plan)
+		if !strings.Contains(p1Plan, "relationship_reference_candidate_keys_pre_v3_idx") {
+			t.Fatalf("Pass1 (%s) did not use relationship_reference_candidate_keys_pre_v3_idx:\n%s", mode, p1Plan)
 		}
 	}
 
@@ -79,9 +79,9 @@ func TestRelationshipReferenceCandidateKeysCutoverParityAndExplainLive(t *testin
 	if err != nil || !ready {
 		t.Fatalf("post-backfill ready = (%v, %v), want (true, nil)", ready, err)
 	}
-	var preV2Count, orphanCount, probeMissing int
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM relationship_reference_candidate_keys WHERE keys_version < 2`).Scan(&preV2Count); err != nil {
-		t.Fatalf("count pre-v2: %v", err)
+	var preV3Count, orphanCount, probeMissing int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM relationship_reference_candidate_keys WHERE keys_version < 3`).Scan(&preV3Count); err != nil {
+		t.Fatalf("count pre-v3: %v", err)
 	}
 	if err := db.QueryRowContext(ctx, `
 SELECT count(*) FROM relationship_reference_candidate_keys k
@@ -95,11 +95,11 @@ WHERE NOT EXISTS (
 	if err := db.QueryRowContext(ctx, backfill.DeferredRelationshipKeyFallbackProbeSQL, "git-repository-scope:repo-001", "gen-r-1-v2").Scan(&probeMissing); err != nil {
 		t.Fatalf("fallback probe: %v", err)
 	}
-	if preV2Count != 0 || orphanCount != 0 || probeMissing != 0 {
-		t.Fatalf("post-backfill invariants: preV2=%d orphans=%d probeMissing=%d, want 0/0/0", preV2Count, orphanCount, probeMissing)
+	if preV3Count != 0 || orphanCount != 0 || probeMissing != 0 {
+		t.Fatalf("post-backfill invariants: preV3=%d orphans=%d probeMissing=%d, want 0/0/0", preV3Count, orphanCount, probeMissing)
 	}
 
-	// 2. Symmetric EXCEPT ALL 0/0: (Query A UNION Query B(anchors)) vs Legacy(anchors + markers).
+	// 2. Symmetric EXCEPT ALL 0/0: (Query A UNION Keyed Query B(tokens)) vs Legacy(anchors + markers).
 	anchorCatalog := []relationships.CatalogEntry{
 		{RepoID: "repo-payments", Aliases: []string{"repo-payments", "payments-cutover-svc"}, RemoteURL: "https://github.com/acme/payments-cutover-svc"},
 	}
@@ -119,7 +119,7 @@ WHERE NOT EXISTS (
 	keyedUnionSQL := "SELECT fact_id, scope_id, generation_id, fact_kind FROM (" +
 		backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsQuery +
 		") AS qa UNION SELECT fact_id, scope_id, generation_id, fact_kind FROM (" +
-		backfill.ListOnboardedRepoScopedRelationshipFactRecordsQuery + ") AS qb"
+		backfill.ListKeyedCatalogAnchorRelationshipFactRecordsQuery + ") AS qb"
 	legacySQL := strings.ReplaceAll(
 		"SELECT fact_id, scope_id, generation_id, fact_kind FROM ("+
 			backfill.ListOnboardedRepoScopedRelationshipFactRecordsQuery+") AS ql",
@@ -127,11 +127,11 @@ WHERE NOT EXISTS (
 	)
 	var leftOnly, rightOnly int
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM (("+keyedUnionSQL+") EXCEPT ALL ("+legacySQL+")) AS d",
-		array.StringArray(catalogLike), array.StringArray(legacyLike)).Scan(&leftOnly); err != nil {
+		array.StringArray(catalogAnchors), array.StringArray(legacyLike)).Scan(&leftOnly); err != nil {
 		t.Fatalf("EXCEPT ALL keyed-legacy: %v", err)
 	}
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM (("+legacySQL+") EXCEPT ALL ("+keyedUnionSQL+")) AS d",
-		array.StringArray(catalogLike), array.StringArray(legacyLike)).Scan(&rightOnly); err != nil {
+		array.StringArray(catalogAnchors), array.StringArray(legacyLike)).Scan(&rightOnly); err != nil {
 		t.Fatalf("EXCEPT ALL legacy-keyed: %v", err)
 	}
 	if leftOnly != 0 || rightOnly != 0 {
@@ -182,8 +182,8 @@ WHERE NOT EXISTS (
 	for _, mode := range []string{"auto", "force_generic_plan"} {
 		qaFirst := explain12019Plan(t, ctx, conn, "qa_first", backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsFirstPageQuery, mode, "int", "2")
 		qaCursor := explain12019Plan(t, ctx, conn, "qa_cursor", backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsCursorPageQuery, mode, "timestamptz, text, int", cursorAtSQL+", 2")
-		qbFirst := explain12019Plan(t, ctx, conn, "qb_first", backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery, mode, "text[], int", "ARRAY['%payments-cutover-svc%']::text[], 2")
-		qbCursor := explain12019Plan(t, ctx, conn, "qb_cursor", backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery, mode, "text[], timestamptz, text, int", "ARRAY['%payments-cutover-svc%']::text[], "+cursorAtSQL+", 2")
+		qbFirst := explain12019Plan(t, ctx, conn, "qb_first", backfill.ListKeyedCatalogAnchorRelationshipFactRecordsFirstPageQuery, mode, "text[], int", "ARRAY['payments-cutover-svc']::text[], 2")
+		qbCursor := explain12019Plan(t, ctx, conn, "qb_cursor", backfill.ListKeyedCatalogAnchorRelationshipFactRecordsCursorPageQuery, mode, "text[], timestamptz, text, int", "ARRAY['payments-cutover-svc']::text[], "+cursorAtSQL+", 2")
 		p2First := explain12019Plan(t, ctx, conn, "p2_first", RelationshipReferenceKeyBackfillPass2FirstPageSQL, mode, "text, text, int", "'git-repository-scope:repo-001', 'gen-r-1-v2', 500")
 		p2Cursor := explain12019Plan(t, ctx, conn, "p2_cursor", RelationshipReferenceKeyBackfillPass2CursorPageSQL, mode, "text, text, timestamptz, text, int", "'git-repository-scope:repo-001', 'gen-r-1-v2', "+cursorAtSQL+", 500")
 		p3First := explain12019Plan(t, ctx, conn, "p3_first", RelationshipReferenceKeyBackfillPass3FirstPageSQL, mode, "int", "500")
@@ -200,8 +200,11 @@ WHERE NOT EXISTS (
 			}
 		}
 		for _, qb := range []string{qbFirst, qbCursor} {
-			if !strings.Contains(qb, "fact_records_anchor_payload_trgm_idx") || strings.Contains(qb, "Seq Scan on fact_records") {
-				t.Fatalf("QueryB (%s) missing fact_records_anchor_payload_trgm_idx or used Seq Scan:\n%s", mode, qb)
+			if !strings.Contains(qb, "relationship_reference_candidate_keys_tokens_gin_idx") {
+				t.Fatalf("Keyed QueryB (%s) missing relationship_reference_candidate_keys_tokens_gin_idx:\n%s", mode, qb)
+			}
+			if !strings.Contains(qb, "fact_records_pkey") || strings.Contains(qb, "Seq Scan on fact_records") || strings.Contains(qb, "fact_records_anchor_payload_trgm_idx") {
+				t.Fatalf("Keyed QueryB (%s) must probe fact_records_pkey with no Seq Scan or trigram scan:\n%s", mode, qb)
 			}
 		}
 		for _, p2 := range []string{p2First, p2Cursor} {
@@ -220,19 +223,13 @@ WHERE NOT EXISTS (
 	}
 
 	// 5. Scaled 25,000-row before/after live PG18 EXPLAIN (ANALYZE, BUFFERS) + wall-clock timing.
-	t.Run("scaled_before_after_pre_vs_post_marker", func(t *testing.T) {
-		run12019ScaledBeforeAfterProof(t)
-	})
-
-	// 6. Stale keys_version=1 rows block Pass 4, upgrade to v2 in Pass 1, and appear in Query A.
-	t.Run("stale_v1_rederivation_blocks_pass4_and_upgrades_to_v2", func(t *testing.T) {
-		run12019StaleV1RederivationProof(t)
-	})
-
-	// 7. Post-ready stale keys_version=1 residue revokes marker, fails closed while draining, and re-stamps v2.
-	t.Run("post_ready_pre_v2_revokes_marker_and_rederives", func(t *testing.T) {
-		run12019PostReadyRevocationProof(t)
-	})
+	t.Run("scaled_before_after_pre_vs_post_marker", run12019ScaledBeforeAfterProof)
+	// 6. Stale keys_version=1 and v2 rows block Pass 4, upgrade to v3 in Pass 1, and appear in Query A.
+	t.Run("stale_v1_rederivation_blocks_pass4_and_upgrades_to_v2", run12019StaleV1RederivationProof)
+	// 7. Post-ready stale keys_version=1 residue revokes marker, fails closed while draining, and re-stamps v3.
+	t.Run("post_ready_pre_v2_revokes_marker_and_rederives", run12019PostReadyRevocationProof)
+	// 8. Oversized 4KB GIN token guard, conditional v2/v3 revocation, and realistic write/backfill cost.
+	t.Run("v3_oversized_token_revoke_and_write_cost", run12533V3OversizedRevokeAndWriteCostProof)
 }
 
 func run12019ScaledBeforeAfterProof(t *testing.T) {
@@ -273,7 +270,7 @@ func run12019ScaledBeforeAfterProof(t *testing.T) {
 	keyedUnionSQL := "SELECT fact_id, scope_id, generation_id, fact_kind FROM (" +
 		backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsQuery +
 		") AS qa UNION SELECT fact_id, scope_id, generation_id, fact_kind FROM (" +
-		backfill.ListOnboardedRepoScopedRelationshipFactRecordsQuery + ") AS qb"
+		backfill.ListKeyedCatalogAnchorRelationshipFactRecordsQuery + ") AS qb"
 	legacySQL := strings.ReplaceAll(
 		"SELECT fact_id, scope_id, generation_id, fact_kind FROM ("+
 			backfill.ListOnboardedRepoScopedRelationshipFactRecordsQuery+") AS ql",
@@ -281,18 +278,18 @@ func run12019ScaledBeforeAfterProof(t *testing.T) {
 	)
 	var leftOnly, rightOnly int
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM (("+keyedUnionSQL+") EXCEPT ALL ("+legacySQL+")) AS d",
-		array.StringArray(catalogLike), array.StringArray(legacyLike)).Scan(&leftOnly); err != nil {
+		array.StringArray(catalogAnchors), array.StringArray(legacyLike)).Scan(&leftOnly); err != nil {
 		t.Fatalf("scaled EXCEPT ALL keyed-legacy: %v", err)
 	}
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM (("+legacySQL+") EXCEPT ALL ("+keyedUnionSQL+")) AS d",
-		array.StringArray(catalogLike), array.StringArray(legacyLike)).Scan(&rightOnly); err != nil {
+		array.StringArray(catalogAnchors), array.StringArray(legacyLike)).Scan(&rightOnly); err != nil {
 		t.Fatalf("scaled EXCEPT ALL legacy-keyed: %v", err)
 	}
 	if leftOnly != 0 || rightOnly != 0 {
 		t.Fatalf("scaled EXCEPT ALL mismatch: keyed_only=%d legacy_only=%d, want 0/0", leftOnly, rightOnly)
 	}
 
-	// Capture EXPLAIN (ANALYZE, BUFFERS) for Before (legacy) vs After (Query A + Query B).
+	// Capture EXPLAIN (ANALYZE, BUFFERS) for Before (legacy) vs After (Query A + Keyed Query B).
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		t.Fatalf("open scaled explain conn: %v", err)
@@ -301,20 +298,21 @@ func run12019ScaledBeforeAfterProof(t *testing.T) {
 
 	// Warm once so shared_buffers state is comparable across Before and After.
 	legacyArraySQL := "ARRAY['%scaled-payments-svc%','%kind: application%','%\"artifact_type\": \"argocd\"%','%\"argocd_applications\": [{%','%\"argocd_applicationsets\": [{%','%\"flux_git_repositories\": [{%']::text[], 500"
-	anchorArraySQL := "ARRAY['%scaled-payments-svc%']::text[], 500"
+	anchorTokenArraySQL := "ARRAY['scaled-payments-svc']::text[], 500"
 	_ = explain12019Plan(t, ctx, conn, "scaled_warm_legacy", backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery, "auto", "text[], int", legacyArraySQL)
 	_ = explain12019Plan(t, ctx, conn, "scaled_warm_qa", backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsFirstPageQuery, "auto", "int", "500")
-	_ = explain12019Plan(t, ctx, conn, "scaled_warm_qb", backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery, "auto", "text[], int", anchorArraySQL)
+	_ = explain12019Plan(t, ctx, conn, "scaled_warm_qb", backfill.ListKeyedCatalogAnchorRelationshipFactRecordsFirstPageQuery, "auto", "text[], int", anchorTokenArraySQL)
 
 	beforePlan := explain12019Plan(t, ctx, conn, "scaled_before_legacy", backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery, "auto", "text[], int", legacyArraySQL)
 	afterQAPlan := explain12019Plan(t, ctx, conn, "scaled_after_qa", backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsFirstPageQuery, "auto", "int", "500")
-	afterQBPlan := explain12019Plan(t, ctx, conn, "scaled_after_qb", backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery, "auto", "text[], int", anchorArraySQL)
+	afterQBPlan := explain12019Plan(t, ctx, conn, "scaled_after_qb", backfill.ListKeyedCatalogAnchorRelationshipFactRecordsFirstPageQuery, "auto", "text[], int", anchorTokenArraySQL)
 
 	if !strings.Contains(afterQAPlan, "Index Only Scan using relationship_reference_candidate_keys_unconditional_markers_idx") ||
 		!strings.Contains(afterQAPlan, "fact_records_pkey") || strings.Contains(afterQAPlan, "Seq Scan on fact_records") {
 		t.Fatalf("scaled Query A plan regression:\n%s", afterQAPlan)
 	}
-	if !strings.Contains(afterQBPlan, "fact_records_anchor_payload_trgm_idx") || strings.Contains(afterQBPlan, "Seq Scan on fact_records") {
+	if !strings.Contains(afterQBPlan, "relationship_reference_candidate_keys_tokens_gin_idx") ||
+		!strings.Contains(afterQBPlan, "fact_records_pkey") || strings.Contains(afterQBPlan, "Seq Scan on fact_records") {
 		t.Fatalf("scaled Query B plan regression:\n%s", afterQBPlan)
 	}
 
@@ -377,7 +375,7 @@ func run12019ScaledBeforeAfterProof(t *testing.T) {
 	t.Logf("=== SCALED 25,085-ROW BEFORE/AFTER (50 repos, 75 um_* + 10 anchor rows) ===\n"+
 		"EXPLAIN Before (legacy LIKE ANY w/ markers): %.3f ms | buffers hit=%d read=%d total=%d\n"+
 		"EXPLAIN After  (Query A keyed um_*):         %.3f ms | buffers hit=%d read=%d\n"+
-		"EXPLAIN After  (Query B anchors-only):       %.3f ms | buffers hit=%d read=%d\n"+
+		"EXPLAIN After  (Query B keyed tokens):       %.3f ms | buffers hit=%d read=%d\n"+
 		"EXPLAIN After  (Query A + Query B total):    %.3f ms | buffers total=%d\n"+
 		"EXPLAIN Speedup: %.2fx | Buffer reduction: %.2fx\n"+
 		"Go LoadAnchorScopedRelationshipFactsBudgetPaged mean (3 A/B rounds): before=%.3f ms after=%.3f ms (%.2fx)\n"+

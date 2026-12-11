@@ -246,11 +246,16 @@ func LoadAnchorScopedRelationshipFactsBudgetPaged(
 		stats       RelationshipFactLoadStats
 		err         error
 	)
-	if probeRelationshipReferenceCandidateKeysReady(ctx, queryer) {
+	switch probeRelationshipReferenceCandidateKeysTier(ctx, queryer) {
+	case relationshipReferenceCutoverV3Tokens:
 		activeFacts, stats, err = loadAnchorScopedRelationshipFactsKeyedBudget(
-			ctx, queryer, catalogAnchors, budget, pageSize,
+			ctx, queryer, catalogAnchors, true, budget, pageSize,
 		)
-	} else {
+	case relationshipReferenceCutoverV2Markers:
+		activeFacts, stats, err = loadAnchorScopedRelationshipFactsKeyedBudget(
+			ctx, queryer, catalogAnchors, false, budget, pageSize,
+		)
+	default:
 		anchors := backfillRelationshipAnchorTerms(anchorCatalog)
 		activeFacts, stats, err = loadOnboardedRepoScopedRelationshipFactsBudget(
 			ctx, queryer, anchors, budget, pageSize,
@@ -279,26 +284,11 @@ func LoadAnchorScopedRelationshipFactsBudgetPaged(
 	return activeFacts, stats, nil
 }
 
-// loadOnboardedRepoScopedRelationshipFacts loads the latest-generation content,
-// file, and gcp_cloud_relationship facts whose payload text matches at least one
-// supplied anchor, escaping each anchor as a wrapped LIKE term. It returns nil
-// without querying when anchors is empty: no fact can match an empty predicate,
-// so the per-commit backfill short-circuits instead of issuing a query that
-// would return nothing. It pages exactly like the budgeted form below.
-func loadOnboardedRepoScopedRelationshipFacts(
-	ctx context.Context,
-	queryer db.Queryer,
-	anchors []string,
-) ([]facts.Envelope, error) {
-	loaded, _, err := loadOnboardedRepoScopedRelationshipFactsBudget(
-		ctx, queryer, anchors, RelationshipFactLoadBudget{}, backfillFactPageSize,
-	)
-	return loaded, err
-}
-
-// loadOnboardedRepoScopedRelationshipFactsBudget is
-// loadOnboardedRepoScopedRelationshipFacts with an inbound byte budget and a
-// row/byte report. It counts raw payload bytes as it scans and returns
+// loadOnboardedRepoScopedRelationshipFactsBudget loads the latest-generation
+// content, file, and gcp_cloud_relationship facts whose payload text matches at
+// least one supplied anchor (escaping each anchor as a wrapped LIKE term) under
+// an inbound byte budget and row/byte report. It returns nil without querying
+// when anchors is empty, counts raw payload bytes as it scans, and returns
 // ErrRelationshipFactLoadBudgetExceeded as soon as they exceed budget.MaxBytes,
 // so a caller that sets a budget never holds an unbounded slice.
 //
@@ -490,4 +480,18 @@ func backfillNonRepoIDAnchorTerms(catalog []relationships.CatalogEntry) []string
 		return nil
 	}
 	return append(anchors, relationships.UnconditionalPayloadMarkers()...)
+}
+
+// splitCatalogAnchorsByTokenCap partitions catalog anchors into tokens within
+// MaxCatalogReferenceTokenBytes (indexed in reference_tokens GIN) and oversized
+// tokens that must fall back to the legacy LIKE ANY arm (#12533).
+func splitCatalogAnchorsByTokenCap(anchors []string) (indexed, oversized []string) {
+	for _, anchor := range anchors {
+		if len(anchor) <= relationships.MaxCatalogReferenceTokenBytes {
+			indexed = append(indexed, anchor)
+		} else {
+			oversized = append(oversized, anchor)
+		}
+	}
+	return indexed, oversized
 }

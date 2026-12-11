@@ -5,8 +5,10 @@ package postgres
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
@@ -333,8 +335,8 @@ func anyRelationshipUMBit(row relationshipReferenceCandidateKeyRow) bool {
 func TestDeriveRelationshipReferenceCandidateKeyDifferentialSuperset(t *testing.T) {
 	t.Parallel()
 
-	if relationshipReferenceCandidateKeysVersion != 2 {
-		t.Fatalf("relationshipReferenceCandidateKeysVersion = %d, want 2", relationshipReferenceCandidateKeysVersion)
+	if relationshipReferenceCandidateKeysVersion != 3 {
+		t.Fatalf("relationshipReferenceCandidateKeysVersion = %d, want 3", relationshipReferenceCandidateKeysVersion)
 	}
 	markers := relationships.UnconditionalPayloadMarkers()
 	if len(markers) != 5 {
@@ -364,7 +366,15 @@ func TestDeriveRelationshipReferenceCandidateKeyDifferentialSuperset(t *testing.
 		{"in_memory_typed_map_slice_argocd_appsets", "file", false, map[string]any{"repo_id": "r1", "parsed_file_data": map[string]any{"argocd_applicationsets": []map[string]any{{"name": "s"}}}}, true, false},
 		{"in_memory_typed_map_slice_flux_git", "file", false, map[string]any{"repo_id": "r1", "parsed_file_data": map[string]any{"flux_git_repositories": []map[string]any{{"url": "u"}}}}, true, false},
 		{"in_memory_typed_map_string_slice_bucket", "file", false, map[string]any{"repo_id": "r1", "parsed_file_data": map[string]any{"flux_git_repositories": []map[string]string{{"url": "u"}}}}, true, false},
-		{"json_raw_message_compact_artifact_argocd", "file", false, map[string]any{"repo_id": "r1", "raw": json.RawMessage(`{"artifact_type":"argocd"}`)}, true, false},
+		{"json_raw_message_compact_artifact_argocd", "file", false, map[string]any{"repo_id": "r1", "raw": json.RawMessage(`{"artifact_type":"argocd","service":"raw-svc"}`)}, true, false},
+		{"in_memory_struct_time_and_oversized_blob", "content", false, map[string]any{
+			"repo_id": "r1",
+			"meta": struct {
+				Target string `json:"target_service"`
+			}{Target: "struct-svc"},
+			"ts":      time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+			"content": "blob=" + strings.Repeat("ab", 2048) + " short-svc",
+		}, false, true},
 		{"gcp_cloud_relationship_with_marker", cloud.GCPCloudRelationshipFactKind, false, map[string]any{"artifact_type": "argocd", "target": "svc"}, true, false},
 		{"negative_empty_buckets", "file", false, map[string]any{"repo_id": "r1", "parsed_file_data": map[string]any{"argocd_applications": []any{}, "argocd_applicationsets": []map[string]any{}, "flux_git_repositories": nil}}, false, true},
 		{"negative_non_object_array_elements", "file", false, map[string]any{"repo_id": "r1", "parsed_file_data": map[string]any{"argocd_applications": []any{"not-an-object"}, "flux_git_repositories": []string{"https://example.com"}}}, false, true},
@@ -407,8 +417,17 @@ func TestDeriveRelationshipReferenceCandidateKeyDifferentialSuperset(t *testing.
 			if err != nil || !ok {
 				t.Fatalf("derive json-decoded = (%v, %v), want (true, nil)", ok, err)
 			}
-			if inMemRow.KeysVersion != 2 || decodedRow.KeysVersion != 2 {
-				t.Fatalf("KeysVersion inMem=%d decoded=%d, want 2/2", inMemRow.KeysVersion, decodedRow.KeysVersion)
+			if inMemRow.KeysVersion != 3 || decodedRow.KeysVersion != 3 {
+				t.Fatalf("KeysVersion inMem=%d decoded=%d, want 3/3", inMemRow.KeysVersion, decodedRow.KeysVersion)
+			}
+			if !reflect.DeepEqual(inMemRow.ReferenceTokens, decodedRow.ReferenceTokens) {
+				t.Fatalf("ReferenceTokens mismatch between in-memory write and JSONB-decoded backfill:\ninMem:   %v\ndecoded: %v",
+					inMemRow.ReferenceTokens, decodedRow.ReferenceTokens)
+			}
+			for _, tok := range inMemRow.ReferenceTokens {
+				if len(tok) > relationships.MaxCatalogReferenceTokenBytes {
+					t.Fatalf("ReferenceTokens emitted oversized token len=%d > %d", len(tok), relationships.MaxCatalogReferenceTokenBytes)
+				}
 			}
 
 			loweredJSONB := strings.ToLower(jsonbTextSimForMarkerDiff(raw))

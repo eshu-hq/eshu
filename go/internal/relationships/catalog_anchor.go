@@ -4,6 +4,10 @@
 package relationships
 
 import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
 	"regexp"
 	"sort"
 	"strings"
@@ -140,6 +144,64 @@ func CatalogReferenceTokenStream(value string) string {
 		return ""
 	}
 	return "|" + key + "|"
+}
+
+// MaxCatalogReferenceTokenBytes caps the byte length of individual tokens
+// indexed in relationship_reference_candidate_keys.reference_tokens (#12533).
+// PostgreSQL GIN rejects index entries above ~2,704 bytes (SQLSTATE 54000), so
+// contiguous hex/base64/SVG blobs must be excluded from the GIN array. Any
+// catalog anchor longer than this bound routes to the legacy LIKE ANY arm in
+// LoadAnchorScopedRelationshipFactsBudget so completeness is preserved.
+const MaxCatalogReferenceTokenBytes = 256
+
+// CatalogReferenceTokensFromJSON extracts the sorted, deduplicated set of
+// normalized catalogMatchTokens (at most MaxCatalogReferenceTokenBytes each)
+// from a JSON-encoded fact payload (#12533). Streaming decoded JSON tokens via
+// json.Decoder guarantees that in-memory write paths (including json.RawMessage,
+// typed structs, []byte, and custom MarshalJSON values) produce the exact same
+// token set as JSONB-decoded Pass 1 backfill and DiscoverEvidence. Always
+// returns a non-nil slice so PostgreSQL NOT NULL TEXT[] columns receive '{}'.
+func CatalogReferenceTokensFromJSON(payloadJSON []byte) ([]string, error) {
+	if len(payloadJSON) == 0 {
+		return []string{}, nil
+	}
+	seen := make(map[string]struct{}, 32)
+	addString := func(s string) {
+		for _, tok := range catalogMatchTokens(s) {
+			if len(tok) <= MaxCatalogReferenceTokenBytes {
+				seen[tok] = struct{}{}
+			}
+		}
+	}
+	dec := json.NewDecoder(bytes.NewReader(payloadJSON))
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, fmt.Errorf("decode relationship reference payload JSON tokens: %w", err)
+		}
+		switch typed := tok.(type) {
+		case string:
+			addString(typed)
+		case bool, float64:
+			addString(fmt.Sprint(typed))
+		}
+	}
+	return sortedReferenceTokenKeys(seen), nil
+}
+
+func sortedReferenceTokenKeys(seen map[string]struct{}) []string {
+	if len(seen) == 0 {
+		return []string{}
+	}
+	tokens := make([]string, 0, len(seen))
+	for tok := range seen {
+		tokens = append(tokens, tok)
+	}
+	sort.Strings(tokens)
+	return tokens
 }
 
 // CatalogPayloadAnchors derives the set of lowercase payload-substring anchors

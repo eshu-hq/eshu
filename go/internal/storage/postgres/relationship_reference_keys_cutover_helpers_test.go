@@ -174,6 +174,7 @@ VALUES
 ('f-anc-tf1', 'git-repository-scope:repo-006', 'gen-r-6-v2', 'content', 's7', 'git', 'k7', $1::timestamptz + interval '7 second', $1, FALSE, '{"repo_id":"repo-006","artifact_type":"terraform","relative_path":"main.tf","content":"module \"p\" { source = \"github.com/acme/payments-cutover-svc\" }"}'),
 ('f-anc-tf2', 'git-repository-scope:repo-007', 'gen-r-7-v2', 'content', 's8', 'git', 'k8', $1::timestamptz + interval '8 second', $1, FALSE, '{"repo_id":"repo-007","artifact_type":"terraform","relative_path":"svc.tf","content":"module \"p2\" { source = \"github.com/acme/payments-cutover-svc\" }"}'),
 ('f-anc-delta', 'git-repository-scope:repo-004', 'gen-r-4-v2', 'content', 's9', 'git', 'k9', $1::timestamptz + interval '9 second', $1, FALSE, '{"repo_id":"repo-004","artifact_type":"helm","relative_path":"values.yaml","content":"image: payments-cutover-svc\n"}'),
+('f-anc-nl', 'git-repository-scope:repo-007', 'gen-r-7-v2', 'content', 's9b', 'git', 'k9b', $1::timestamptz + interval '9.5 second', $1, FALSE, '{"repo_id":"repo-007","artifact_type":"terraform","relative_path":"nl.tf","content":"# ref:\npayments-cutover-svc\n"}'),
 ('f-anc-gcp', 'gcp:project:proj-12019:relationship:global', 'gen-gcp-1', 'gcp_cloud_relationship', 's10', 'gcp', 'k10', $1::timestamptz + interval '10 second', $1, FALSE, '{"target":"payments-cutover-svc"}'),
 ('f-keyless', 'git-repository-scope:repo-008', 'gen-r-8-v2', 'content', 's11', 'git', 'k11', $1::timestamptz + interval '11 second', $1, FALSE, '{}'),
 ('f-sup-um', 'git-repository-scope:repo-001', 'gen-r-1-v1', 'content', 's12', 'git', 'k12', $1::timestamptz + interval '12 second', $1, FALSE, '{"repo_id":"repo-001","artifact_type":"argocd","relative_path":"argo/old.yaml","content":"kind: Application"}'),
@@ -241,10 +242,10 @@ SELECT 'sf-' || LPAD(g::text, 2, '0') || '-' || LPAD(k::text, 4, '0'),
        )
 FROM generate_series(1, 50) g, generate_series(1, 500) k`, at)
 
-	// Pre-populate v2 sidecar rows for the 25,000 filler rows (all um_* = FALSE).
+	// Pre-populate v3 filler sidecar rows for the 25,000 filler rows (all um_* = FALSE, distinct tokens).
 	exec("scaled filler sidecar rows", `
-INSERT INTO relationship_reference_candidate_keys (fact_id, scope_id, generation_id, source_repo_id, reference_key, keys_version, fact_kind)
-SELECT fact_id, scope_id, generation_id, '', '|filler|', 2, fact_kind
+INSERT INTO relationship_reference_candidate_keys (fact_id, scope_id, generation_id, source_repo_id, reference_key, keys_version, fact_kind, reference_tokens)
+SELECT fact_id, scope_id, generation_id, '', '|filler|', 3, fact_kind, ARRAY['filler', 'deployment', 'kubernetes']::text[]
 FROM fact_records
 WHERE fact_id LIKE 'sf-%'`)
 
@@ -351,32 +352,35 @@ func run12019StaleV1RederivationProof(t *testing.T) {
 		t.Fatalf("ready after Pass 4 refusal = (%v, %v), want (false, nil)", ready, err)
 	}
 
-	// Next pass re-runs Pass 1 -> upgrades stale v1 rows to v2 with true um_* bits -> marks ready.
+	// Next pass re-runs Pass 1 -> upgrades stale v1 and pre-v3 v2 rows to v3 with um_* bits and reference_tokens -> marks ready.
 	repUp, err := RunRelationshipReferenceCandidateKeyBackfillPass(ctx, store, &state, 20, 50, time.Minute)
 	if err != nil {
 		t.Fatalf("stale-v1 upgrade pass: %v", err)
 	}
-	if !repUp.Ready || !repUp.MarkedReady || repUp.Pass1Upserted != 2 {
-		t.Fatalf("upgrade report = %+v, want Ready=true MarkedReady=true Pass1Upserted=2", repUp)
+	if !repUp.Ready || !repUp.MarkedReady || repUp.Pass1Upserted != 3 {
+		t.Fatalf("upgrade report = %+v, want Ready=true MarkedReady=true Pass1Upserted=3", repUp)
 	}
 
-	var preV2 int
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM relationship_reference_candidate_keys WHERE keys_version < 2`).Scan(&preV2); err != nil {
-		t.Fatalf("count pre-v2: %v", err)
+	var preV3 int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM relationship_reference_candidate_keys WHERE keys_version < 3`).Scan(&preV3); err != nil {
+		t.Fatalf("count pre-v3: %v", err)
 	}
-	if preV2 != 0 {
-		t.Fatalf("pre-v2 count = %d, want 0", preV2)
+	if preV3 != 0 {
+		t.Fatalf("pre-v3 count = %d, want 0", preV3)
 	}
-	var mkVer, bkVer int
-	var mkBit, bkBit bool
+	var mkVer, bkVer, clVer int
+	var mkBit, bkBit, clHasPlain bool
 	if err := db.QueryRowContext(ctx, `SELECT keys_version, um_kind_application FROM relationship_reference_candidate_keys WHERE fact_id = 'f-stale-mapkey'`).Scan(&mkVer, &mkBit); err != nil {
 		t.Fatalf("read mapkey row: %v", err)
 	}
 	if err := db.QueryRowContext(ctx, `SELECT keys_version, um_argocd_applications FROM relationship_reference_candidate_keys WHERE fact_id = 'f-stale-bucket'`).Scan(&bkVer, &bkBit); err != nil {
 		t.Fatalf("read bucket row: %v", err)
 	}
-	if mkVer != 2 || !mkBit || bkVer != 2 || !bkBit {
-		t.Fatalf("upgraded bits = mapkey(v%d,%v) bucket(v%d,%v), want (v2,true)/(v2,true)", mkVer, mkBit, bkVer, bkBit)
+	if err := db.QueryRowContext(ctx, `SELECT keys_version, 'plain' = ANY(reference_tokens) FROM relationship_reference_candidate_keys WHERE fact_id = 'f-clean-v2'`).Scan(&clVer, &clHasPlain); err != nil {
+		t.Fatalf("read clean-v2 row: %v", err)
+	}
+	if mkVer != 3 || !mkBit || bkVer != 3 || !bkBit || clVer != 3 || !clHasPlain {
+		t.Fatalf("upgraded rows = mapkey(v%d,%v) bucket(v%d,%v) clean(v%d,%v), want all v3/true", mkVer, mkBit, bkVer, bkBit, clVer, clHasPlain)
 	}
 
 	assert12019QueryAExactAndExceptAll(t, ctx, db, []string{"f-stale-mapkey", "f-stale-bucket"})
@@ -477,10 +481,10 @@ func run12019PostReadyRevocationProof(t *testing.T) {
 	if ready, err := RelationshipReferenceCandidateKeysReady(ctx, store); err != nil || !ready {
 		t.Fatalf("re-stamped ready = (%v, %v), want (true, nil)", ready, err)
 	}
-	var preV2, v1, v2 int
+	var preV3, v1, v2 int
 	var b1, b2 bool
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM relationship_reference_candidate_keys WHERE keys_version < 2`).Scan(&preV2); err != nil || preV2 != 0 {
-		t.Fatalf("pre-v2 after drain = (%d, %v), want (0, nil)", preV2, err)
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM relationship_reference_candidate_keys WHERE keys_version < 3`).Scan(&preV3); err != nil || preV3 != 0 {
+		t.Fatalf("pre-v3 after drain = (%d, %v), want (0, nil)", preV3, err)
 	}
 	if err := db.QueryRowContext(ctx, `SELECT keys_version, um_kind_application FROM relationship_reference_candidate_keys WHERE fact_id = 'f-rev-1'`).Scan(&v1, &b1); err != nil {
 		t.Fatalf("read f-rev-1: %v", err)
@@ -488,8 +492,8 @@ func run12019PostReadyRevocationProof(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `SELECT keys_version, um_argocd_applications FROM relationship_reference_candidate_keys WHERE fact_id = 'f-rev-2'`).Scan(&v2, &b2); err != nil {
 		t.Fatalf("read f-rev-2: %v", err)
 	}
-	if v1 != 2 || !b1 || v2 != 2 || !b2 {
-		t.Fatalf("upgraded bits = (v%d,%v)/(v%d,%v), want (v2,true)/(v2,true)", v1, b1, v2, b2)
+	if v1 != 3 || !b1 || v2 != 3 || !b2 {
+		t.Fatalf("upgraded bits = (v%d,%v)/(v%d,%v), want (v3,true)/(v3,true)", v1, b1, v2, b2)
 	}
 	assert12019QueryAExactAndExceptAll(t, ctx, db, []string{"f-rev-1", "f-rev-2"})
 }

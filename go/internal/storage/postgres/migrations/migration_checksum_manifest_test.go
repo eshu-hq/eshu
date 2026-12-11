@@ -821,6 +821,10 @@ var migrationShippedChecksums = map[string]string{
 	"487_cloud_resource_origin_inputs_managed_idx.sql":       "0fccc14d871ded586da9c06b45eb110a83157570ecd8415da116cbc4892422d7",
 	// #12470: not_before deferral column on aws_freshness_triggers for component-routed handoff.
 	"488_aws_freshness_triggers_not_before.sql": "6ac6d52c7f6cfd7d235f1551d23839880beb0a95401a5f4c4cf9414cd76a8c3a",
+	// #12533: exact-token array column and concurrent v3 backfill/GIN indexes on relationship_reference_candidate_keys.
+	"489_relationship_reference_candidate_keys_reference_tokens.sql": "ab63580c578a13c70dc974eccfa4caf6633a3e9a776c19130070446839c1b7bd",
+	"490_relationship_reference_candidate_keys_pre_v3_idx.sql":       "77cf6a1d770b21e14e692f3bdb1c5701b31b24729b4de6d92f4a693da57318df",
+	"491_relationship_reference_candidate_keys_tokens_gin_idx.sql":   "6a94d6afaf8a90e1012c87518b68f8d626ef009d67f79766e6fcc1881010c3cb",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

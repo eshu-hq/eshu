@@ -89,14 +89,14 @@ type RelationshipReferenceCandidateKeyBackfillReport struct {
 // RunRelationshipReferenceCandidateKeyBackfillPass executes one bounded pass
 // of the #12019 four-pass resumable relationship_reference_candidate_keys
 // backfill:
-//  1. Pass 1: upgrade keys_version < 2 -> 2 (deleting missing/tombstone/ineligible
-//     pre-v2 rows; guarding upserts with WHERE EXISTS against live fact_records so
-//     concurrent retention cannot resurrect orphans). Proceed only when 0 < 2 rows remain.
+//  1. Pass 1: upgrade keys_version < 3 -> 3 (deleting missing/tombstone/ineligible
+//     pre-v3 rows; guarding upserts with WHERE EXISTS against live fact_records so
+//     concurrent retention cannot resurrect orphans). Proceed only when 0 < 3 rows remain.
 //  2. Pass 2: sweep active/latest partitions via fact_records_scope_generation_keyset_idx
-//     for active rows missing a keys_version >= 2 row until a clean sweep sees 0 missing.
+//     for active rows missing a keys_version >= 3 row until a clean sweep sees 0 missing.
 //  3. Pass 3: cursor-walk relationship_reference_candidate_keys_partition_idx in bounded
 //     batches probing fact_records_pkey, deleting orphans and re-verifying 0 orphans.
-//  4. Pass 4: stamp relationship_reference_candidate_keys_v2 ONLY when Pass 1 = 0 pre-v2,
+//  4. Pass 4: stamp relationship_reference_candidate_keys_v3 ONLY when Pass 1 = 0 pre-v3,
 //     Pass 2 = 0 missing active, and Pass 3 = 0 verified orphans.
 func RunRelationshipReferenceCandidateKeyBackfillPass(
 	ctx context.Context,
@@ -129,7 +129,7 @@ func RunRelationshipReferenceCandidateKeyBackfillPass(
 	if ready {
 		hasLegacy, legacyErr := hasV0RelationshipReferenceKeys(ctx, database)
 		if legacyErr != nil {
-			return RelationshipReferenceCandidateKeyBackfillReport{}, fmt.Errorf("revalidate post-ready pre-v2 relationship reference keys: %w", legacyErr)
+			return RelationshipReferenceCandidateKeyBackfillReport{}, fmt.Errorf("revalidate post-ready pre-v3 relationship reference keys: %w", legacyErr)
 		}
 		if !hasLegacy {
 			return RelationshipReferenceCandidateKeyBackfillReport{
@@ -145,7 +145,7 @@ func RunRelationshipReferenceCandidateKeyBackfillPass(
 		report.MarkerRevoked = true
 		slog.Default().WarnContext(
 			ctx,
-			"relationship reference candidate keys readiness marker revoked after pre-v2 residue detected",
+			"relationship reference candidate keys readiness marker revoked after pre-v3 residue detected",
 			"event_name", "relationship_reference_candidate_keys.readiness_marker_revoked",
 			"marker", backfill.RelationshipReferenceCandidateKeyBackfillMarker,
 		)
@@ -185,7 +185,7 @@ func RunRelationshipReferenceCandidateKeyBackfillPass(
 		}
 	}
 
-	// Pass 4: final pre-v2 (keys_version < 2) guard before stamping ready marker (fail closed).
+	// Pass 4: final pre-v3 (keys_version < 3) guard before stamping ready marker (fail closed).
 	hasV0, err := hasV0RelationshipReferenceKeys(ctx, database)
 	if err != nil {
 		return report, err

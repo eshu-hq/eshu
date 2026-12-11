@@ -25,15 +25,17 @@ func contentFactRowAt(factID, scopeID, generationID, factKind string, at time.Ti
 }
 
 type keyedCutoverFakeQueryer struct {
-	ready       bool
-	readyErr    error
-	readyProbes int
-	queryACalls []fakeQueryCall
-	queryBCalls []fakeQueryCall
-	legacyCalls []fakeQueryCall
-	queryAPages [][][]any
-	queryBPages [][][]any
-	legacyPages [][][]any
+	ready           bool
+	v2Ready         bool
+	readyErr        error
+	readyProbes     int
+	queryACalls     []fakeQueryCall
+	queryBKeyedCall []fakeQueryCall
+	queryBCalls     []fakeQueryCall
+	legacyCalls     []fakeQueryCall
+	queryAPages     [][][]any
+	queryBPages     [][][]any
+	legacyPages     [][][]any
 }
 
 func (f *keyedCutoverFakeQueryer) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
@@ -43,7 +45,15 @@ func (f *keyedCutoverFakeQueryer) QueryContext(_ context.Context, query string, 
 		if f.readyErr != nil {
 			return nil, f.readyErr
 		}
-		return &queueFakeRows{rows: [][]any{{f.ready}}}, nil
+		marker, _ := args[0].(string)
+		switch marker {
+		case RelationshipReferenceCandidateKeyBackfillMarker:
+			return &queueFakeRows{rows: [][]any{{f.ready}}}, nil
+		case RelationshipReferenceCandidateKeyV2BackfillMarker:
+			return &queueFakeRows{rows: [][]any{{f.v2Ready}}}, nil
+		default:
+			return &queueFakeRows{rows: [][]any{{false}}}, nil
+		}
 	case ListKeyedUnconditionalMarkerRelationshipFactRecordsFirstPageQuery,
 		ListKeyedUnconditionalMarkerRelationshipFactRecordsCursorPageQuery:
 		f.queryACalls = append(f.queryACalls, fakeQueryCall{query: query, args: args})
@@ -53,9 +63,18 @@ func (f *keyedCutoverFakeQueryer) QueryContext(_ context.Context, query string, 
 		page := f.queryAPages[0]
 		f.queryAPages = f.queryAPages[1:]
 		return &queueFakeRows{rows: page}, nil
+	case ListKeyedCatalogAnchorRelationshipFactRecordsFirstPageQuery,
+		ListKeyedCatalogAnchorRelationshipFactRecordsCursorPageQuery:
+		f.queryBKeyedCall = append(f.queryBKeyedCall, fakeQueryCall{query: query, args: args})
+		if len(f.queryBPages) == 0 {
+			return &queueFakeRows{}, nil
+		}
+		page := f.queryBPages[0]
+		f.queryBPages = f.queryBPages[1:]
+		return &queueFakeRows{rows: page}, nil
 	case ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery,
 		ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery:
-		if f.ready && f.readyErr == nil {
+		if (f.ready || f.v2Ready) && f.readyErr == nil {
 			f.queryBCalls = append(f.queryBCalls, fakeQueryCall{query: query, args: args})
 			if len(f.queryBPages) == 0 {
 				return &queueFakeRows{}, nil
@@ -79,8 +98,11 @@ func (f *keyedCutoverFakeQueryer) QueryContext(_ context.Context, query string, 
 func TestKeyedCutoverQueryShapesAndTombstoneGuards(t *testing.T) {
 	t.Parallel()
 
-	if RelationshipReferenceCandidateKeyBackfillMarker != "relationship_reference_candidate_keys_v2" {
-		t.Fatalf("marker = %q, want relationship_reference_candidate_keys_v2", RelationshipReferenceCandidateKeyBackfillMarker)
+	if RelationshipReferenceCandidateKeyBackfillMarker != "relationship_reference_candidate_keys_v3" {
+		t.Fatalf("marker = %q, want relationship_reference_candidate_keys_v3", RelationshipReferenceCandidateKeyBackfillMarker)
+	}
+	if RelationshipReferenceCandidateKeyV2BackfillMarker != "relationship_reference_candidate_keys_v2" {
+		t.Fatalf("v2 marker = %q, want relationship_reference_candidate_keys_v2", RelationshipReferenceCandidateKeyV2BackfillMarker)
 	}
 	for name, q := range map[string]string{
 		"unpaged": ListKeyedUnconditionalMarkerRelationshipFactRecordsQuery,
@@ -106,6 +128,29 @@ func TestKeyedCutoverQueryShapesAndTombstoneGuards(t *testing.T) {
 		}
 		if strings.Contains(q, "LIKE ANY") {
 			t.Fatalf("Query A (%s) must not carry a LIKE ANY array predicate", name)
+		}
+	}
+
+	for name, q := range map[string]string{
+		"unpaged": ListKeyedCatalogAnchorRelationshipFactRecordsQuery,
+		"first":   ListKeyedCatalogAnchorRelationshipFactRecordsFirstPageQuery,
+		"cursor":  ListKeyedCatalogAnchorRelationshipFactRecordsCursorPageQuery,
+	} {
+		for _, want := range []string{
+			"WITH active_anchor_candidates AS MATERIALIZED",
+			"FROM relationship_reference_candidate_keys AS ref",
+			"ref.keys_version >= 3",
+			"ref.reference_tokens && $1::text[]",
+			"COALESCE(scope.active_generation_id, latest_gen.generation_id) = ref.generation_id",
+			"fact.is_tombstone = FALSE",
+			"ORDER BY fact.observed_at ASC, fact.fact_id ASC",
+		} {
+			if !strings.Contains(q, want) {
+				t.Fatalf("Keyed Query B (%s) missing %q", name, want)
+			}
+		}
+		if strings.Contains(q, "LIKE ANY") {
+			t.Fatalf("Keyed Query B (%s) must not carry a LIKE ANY predicate", name)
 		}
 	}
 
@@ -203,15 +248,19 @@ func TestLoadAnchorScopedRelationshipFactsKeyedMergesDedupsSortsAndChargesBudget
 	if err != nil {
 		t.Fatalf("keyed load with exact unique budget failed: %v", err)
 	}
-	if q.readyProbes != 1 || len(q.queryACalls) != 1 || len(q.queryBCalls) != 1 {
-		t.Fatalf("probes=%d A=%d B=%d, want 1/1/1", q.readyProbes, len(q.queryACalls), len(q.queryBCalls))
+	if q.readyProbes != 1 || len(q.queryACalls) != 1 || len(q.queryBKeyedCall) != 1 || len(q.queryBCalls) != 0 {
+		t.Fatalf("probes=%d A=%d B_keyed=%d B_legacy=%d, want 1/1/1/0",
+			q.readyProbes, len(q.queryACalls), len(q.queryBKeyedCall), len(q.queryBCalls))
 	}
-	// Verify Query B omitted UnconditionalPayloadMarkers!
-	likeArgs := q.queryBCalls[0].args[0].(array.StringArray)
-	for _, term := range likeArgs {
+	// Verify keyed Query B receives exact raw tokens (no % wrapping and no unconditional markers).
+	tokenArgs := q.queryBKeyedCall[0].args[0].(array.StringArray)
+	for _, term := range tokenArgs {
+		if strings.HasPrefix(term, "%") || strings.HasSuffix(term, "%") {
+			t.Fatalf("Keyed Query B must pass exact tokens, not LIKE pattern %q", term)
+		}
 		for _, marker := range relationships.UnconditionalPayloadMarkers() {
 			if strings.Contains(term, marker) {
-				t.Fatalf("Query B must omit unconditional marker %q, got %v", marker, []string(likeArgs))
+				t.Fatalf("Keyed Query B must omit unconditional marker %q, got %v", marker, []string(tokenArgs))
 			}
 		}
 	}
@@ -240,5 +289,74 @@ func TestLoadAnchorScopedRelationshipFactsKeyedMergesDedupsSortsAndChargesBudget
 	)
 	if !errors.Is(err, ErrRelationshipFactLoadBudgetExceeded) {
 		t.Fatalf("tight budget err = %v, want ErrRelationshipFactLoadBudgetExceeded", err)
+	}
+}
+
+func TestLoadAnchorScopedRelationshipFactsV2FallbackDuringV3Rollout(t *testing.T) {
+	t.Parallel()
+
+	catalog := []relationships.CatalogEntry{
+		{RepoID: "repository:r_1", Aliases: []string{"repository:r_1", "payments-api"}},
+	}
+	q := &keyedCutoverFakeQueryer{
+		ready:       false,
+		v2Ready:     true,
+		queryAPages: [][][]any{{contentFactRow("f-um", "s-1", "g-1", "content", `{"content_body":"kind: Application"}`)}},
+		queryBPages: [][][]any{{contentFactRow("f-anc", "s-2", "g-2", "content", `{"content_body":"payments-api"}`)}},
+	}
+
+	loaded, _, err := LoadAnchorScopedRelationshipFactsBudget(
+		context.Background(), q, catalog, catalog, RelationshipFactLoadBudget{},
+	)
+	if err != nil {
+		t.Fatalf("v2 fallback load failed: %v", err)
+	}
+	if q.readyProbes != 2 || len(q.queryACalls) != 1 || len(q.queryBKeyedCall) != 0 || len(q.queryBCalls) != 1 || len(q.legacyCalls) != 0 {
+		t.Fatalf("probes=%d A=%d B_keyed=%d B_legacy=%d legacy=%d, want 2/1/0/1/0",
+			q.readyProbes, len(q.queryACalls), len(q.queryBKeyedCall), len(q.queryBCalls), len(q.legacyCalls))
+	}
+	if len(loaded) != 2 {
+		t.Fatalf("loaded %d facts, want 2", len(loaded))
+	}
+}
+
+func TestLoadAnchorScopedRelationshipFactsRoutesOversizedAnchorsToLegacyArm(t *testing.T) {
+	t.Parallel()
+
+	oversizedAlias := strings.Repeat("a", relationships.MaxCatalogReferenceTokenBytes+16)
+	catalog := []relationships.CatalogEntry{
+		{RepoID: "repository:r_1", Aliases: []string{"repository:r_1", "payments-api", oversizedAlias}},
+	}
+	q := &keyedCutoverFakeQueryer{
+		ready:       true,
+		queryAPages: [][][]any{{}},
+		queryBPages: [][][]any{
+			{contentFactRow("f-keyed", "s-1", "g-1", "content", `{"content_body":"payments-api"}`)},
+			{contentFactRow("f-oversized", "s-2", "g-2", "content", `{"content_body":"`+oversizedAlias+`"}`)},
+		},
+	}
+
+	loaded, _, err := LoadAnchorScopedRelationshipFactsBudget(
+		context.Background(), q, catalog, catalog, RelationshipFactLoadBudget{},
+	)
+	if err != nil {
+		t.Fatalf("mixed normal+oversized load failed: %v", err)
+	}
+	if q.readyProbes != 1 || len(q.queryACalls) != 1 || len(q.queryBKeyedCall) != 1 || len(q.queryBCalls) != 1 {
+		t.Fatalf("probes=%d A=%d B_keyed=%d B_legacy=%d, want 1/1/1/1",
+			q.readyProbes, len(q.queryACalls), len(q.queryBKeyedCall), len(q.queryBCalls))
+	}
+	keyedTerms := q.queryBKeyedCall[0].args[0].(array.StringArray)
+	for _, term := range keyedTerms {
+		if len(term) > relationships.MaxCatalogReferenceTokenBytes {
+			t.Fatalf("oversized anchor leaked into keyed GIN arm: len=%d", len(term))
+		}
+	}
+	legacyTerms := q.queryBCalls[0].args[0].(array.StringArray)
+	if len(legacyTerms) != 1 || legacyTerms[0] != "%"+oversizedAlias+"%" {
+		t.Fatalf("legacy LIKE arm terms = %v, want only oversized anchor", []string(legacyTerms))
+	}
+	if len(loaded) != 2 {
+		t.Fatalf("loaded %d facts, want 2", len(loaded))
 	}
 }
