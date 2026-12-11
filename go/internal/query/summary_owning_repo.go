@@ -210,11 +210,6 @@ func buildCloudResourceOwningRepoSummaryBatch(
 	groupExpr := cloudResourceSummaryGroupExpr(filter.GroupBy, "")
 	limitArg := bind(batchLimit)
 	livenessLateral := cloudResourceOwningRepoLivenessLateral(filter.AllScopes, repoArg, scopeArg, stamped)
-	if stamped {
-		conditions = append(conditions,
-			"owner.winning_row->>'source_is_tombstone' = 'false'",
-			"owner.winning_row->>'source_payload_appsync_key' = 'false'")
-	}
 	q := "SELECT owner.uid, owner.winning_row->>'resource_type' AS resource_type," +
 		" COALESCE(NULLIF(BTRIM(owner.winning_row->>'management_origin'), ''), '') AS owner_origin," +
 		" " + groupExpr + " AS group_key" +

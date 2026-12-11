@@ -89,6 +89,7 @@ VALUES ($1, $2, $3, now(), now(), 'snapshot')`, gen, scopeID, status)
 		{uid: "u-arb", arn: "arn:aws:s3:::u-arb", scopeID: scopeCloud, gen: "gen-cloud"},
 		{uid: "u-repo-live", arn: "arn:aws:s3:::u-repo-live", scopeID: scopeRepo, gen: "gen-repo"},
 		{uid: "u-ws", arn: "arn:aws:s3:::u-ws", scopeID: scopeCloud, gen: "gen-cloud"},
+		{uid: "u-ws-origin", arn: "arn:aws:s3:::u-ws-origin", scopeID: scopeCloud, gen: "gen-cloud"},
 	}
 	for _, fx := range owners {
 		origin := fx.ownerOrigin
@@ -126,9 +127,14 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, fx.uid, string(rowJSON))
 	identity("id-multi-new", scopeOther, "gen-other", false, base.Add(2*time.Hour), "u-multi", "", "declared")
 	identity("id-multi-old", scopeCloud, "gen-cloud", false, base.Add(time.Hour), "u-multi", "", "applied")
 	identity("id-arb", scopeCloud, "gen-cloud", false, base, "u-arb", "", "custom-origin")
-	// Whitespace-padded uid and origin: the materializer trims both, and
-	// the legacy builders now trim identically, so parity must hold.
+	// Whitespace-padded uid and origin: indexed predicates equality-
+	// match RAW jsonb values (migrations 118/468/470) and the
+	// materializer stores raw, so a padded uid matches on NEITHER side
+	// and parity still holds. The second case keeps an exact uid with
+	// a padded origin: both sides trim only in SELECT output, so the
+	// group path resolves declared identically.
 	identity("id-ws", scopeCloud, "gen-cloud", false, base, "  u-ws  ", "", "  applied  ")
+	identity("id-ws-origin", scopeCloud, "gen-cloud", false, base, "u-ws-origin", "", "  declared  ")
 	tfstate := func(id string, payload map[string]any) {
 		insertFact(id, scopeTF, "gen-tf", "terraform_state_resource", false, payload)
 	}
@@ -284,8 +290,8 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, fx.uid, string(rowJSON))
 		t.Fatal("cloud-only applied total = 0, want u-multi counted via older granted identity")
 	}
 	appliedAll := listDifferential("list/applied/all", CloudResourceListPageFilter{ManagementOrigin: "applied", Limit: 50, AllScopes: true})
-	if !containsString(appliedAll, "u-ws") {
-		t.Fatalf("list applied all = %v, want whitespace-padded identity owner u-ws", appliedAll)
+	if containsString(appliedAll, "u-ws") {
+		t.Fatalf("list applied all = %v, whitespace-padded uid must match neither raw builder (118 equality)", appliedAll)
 	}
 	if !containsString(appliedAll, "u-uid-applied") || !containsString(appliedAll, "u-tf-arn") || !containsString(appliedAll, "u-gcp") {
 		t.Fatalf("list applied all = %v, want uid/tf-arn/gcp owners", appliedAll)
@@ -356,6 +362,62 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, fx.uid, string(rowJSON))
 	if a, b := scanBatchUIDs(t, ctx, db, legacyBatch, legacyBatchArgs), scanBatchUIDs(t, ctx, db, stampedBatch, stampedBatchArgs); !reflect.DeepEqual(a, b) {
 		t.Fatalf("owning-repo batch legacy = %v, stamped = %v", a, b)
 	}
+
+	// Round-2 indexed-predicate guards: with sequential scans priced
+	// out, the legacy applied list must ride all three shipped
+	// expression indexes (470 owner managed origin, 118 admission
+	// uid, 468 identity origin+raw) — only possible while those
+	// predicates stay raw — and the stamped owning-repo batch must
+	// page owners on the page index with verdicts inside its lateral.
+	func() {
+		conn, err := db.Conn(ctx)
+		if err != nil {
+			t.Fatalf("indexed-predicate conn: %v", err)
+		}
+		defer func() { _ = conn.Close() }()
+		if _, err := conn.ExecContext(ctx, "SET enable_seqscan = off"); err != nil {
+			t.Fatalf("disable seqscan: %v", err)
+		}
+		explainOn := func(name, sqlText string, args []any, wants, banned []string) {
+			t.Helper()
+			rs, err := conn.QueryContext(ctx, "EXPLAIN "+sqlText, args...)
+			if err != nil {
+				t.Fatalf("%s explain: %v", name, err)
+			}
+			defer func() { _ = rs.Close() }()
+			var lines []string
+			for rs.Next() {
+				var line string
+				if err := rs.Scan(&line); err != nil {
+					t.Fatalf("%s explain scan: %v", name, err)
+				}
+				lines = append(lines, line)
+			}
+			plan := strings.Join(lines, "\n")
+			for _, want := range wants {
+				if !strings.Contains(plan, want) {
+					t.Fatalf("%s plan does not use %s:\n%s", name, want, plan)
+				}
+			}
+			for _, bad := range banned {
+				if strings.Contains(plan, bad) {
+					t.Fatalf("%s plan contains %q:\n%s", name, bad, plan)
+				}
+			}
+		}
+		legacyApplied, legacyAppliedArgs := buildCloudResourceOriginListQueryWithMatches(
+			CloudResourceListPageFilter{ManagementOrigin: "applied", Limit: 50, AllScopes: true}, cloudResourceFactMatches{})
+		explainOn("legacy list(applied)", legacyApplied, legacyAppliedArgs,
+			[]string{
+				"graph_node_owner_cloud_resource_managed_origin_idx",
+				"fact_records_cloud_retract_admission_uid_idx",
+				"fact_records_cloud_resource_identity_origin_raw_idx",
+			},
+			[]string{"Seq Scan on graph_node_owner"})
+		explainOn("stamped owning-repo batch", stampedBatch, stampedBatchArgs,
+			[]string{"graph_node_owner_cloud_resource_page_idx"},
+			[]string{"Seq Scan on graph_node_owner"})
+	}()
 
 	// Supersede the other scope: its newest declared identity for u-multi
 	// leaves the active set; repair prunes its leg and both builders fall

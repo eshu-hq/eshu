@@ -8,31 +8,44 @@ import (
 	"fmt"
 )
 
-// Pruning is split in two. The generation prune deletes rows whose
-// (scope_id, generation_id) is no longer the scope's active generation
-// without ever probing fact_records. The fact prune then walks the
-// surviving rows once in (leg, fact_id) keyset order, carrying its
-// cursor across batches so a steady-state pass probes each row's fact
-// exactly once instead of rescanning the whole table per 500-row
-// delete batch. Query-time active and grant checks already hide stale
-// rows; pruning bounds table growth.
+// Pruning is split in two, and both halves walk the table once in
+// (leg, fact_id) keyset order: pagePruneKeys reads one 500-key page
+// off the primary key, the delete re-probes exactly those keys, and
+// the cursor advances past the PAGE tail (not the deleted tail), so
+// live rows are visited once and one steady-state pass is O(N)
+// instead of rescanning from the top per delete batch. Each delete
+// statement judges only its own 500 keys against the live
+// ingestion_scopes/scope_generations or fact_records primary keys
+// in its own snapshot — there is no cross-batch stale scope
+// snapshot, so a generation activated concurrently is never pruned
+// by an older view, and no two-column join estimate can collapse
+// the whole table into one nested-loop anti join. Query-time
+// active and grant checks already hide stale rows; pruning bounds
+// table growth.
+//
+// Both deletes carry the paired ANY predicates (literal leg list
+// plus the page fact ids): they let the planner fetch candidate
+// rows with a bitmap index scan on both primary-key columns even
+// on a table that has never been analyzed, while the parallel
+// unnest pair join narrows the leg x fact cross product (at most
+// five legs per fact) to the exact paged keys.
 const cloudResourceOriginGenerationPruneSQL = `
-DELETE FROM cloud_resource_origin_inputs
-WHERE (leg, fact_id) IN (
-    SELECT i.leg, i.fact_id
-    FROM cloud_resource_origin_inputs AS i
-    WHERE NOT EXISTS (
-        SELECT 1 FROM ingestion_scopes AS scope
-        JOIN scope_generations AS generation
-          ON generation.scope_id = scope.scope_id
-         AND generation.generation_id = scope.active_generation_id
-         AND generation.status = 'active'
-        WHERE scope.scope_id = i.scope_id
-          AND scope.active_generation_id = i.generation_id
-    )
-    ORDER BY i.leg, i.fact_id
-    LIMIT 500
-)`
+DELETE FROM cloud_resource_origin_inputs AS i
+USING (SELECT k.leg, k.fact_id
+       FROM unnest($1::text[], $2::text[]) AS k(leg, fact_id)) AS keys
+WHERE i.leg = ANY(ARRAY['identity_uid', 'identity_raw', 'tfstate_scan', 'tfstate_arn', 'tfstate_mc'])
+  AND i.fact_id = ANY($2::text[])
+  AND i.leg = keys.leg
+  AND i.fact_id = keys.fact_id
+  AND NOT EXISTS (
+      SELECT 1 FROM ingestion_scopes AS scope
+      JOIN scope_generations AS generation
+        ON generation.scope_id = scope.scope_id
+       AND generation.generation_id = scope.active_generation_id
+       AND generation.status = 'active'
+      WHERE scope.scope_id = i.scope_id
+        AND scope.active_generation_id = i.generation_id
+  )`
 
 const cloudResourceOriginPruneKeysSQL = `
 SELECT leg, fact_id
@@ -41,9 +54,16 @@ WHERE (leg, fact_id) > ($1, $2)
 ORDER BY leg, fact_id
 LIMIT $3`
 
+// cloudResourceOriginFactPruneSQL is the same keyed delete shape
+// with a fact_records_pkey existence probe per paged key.
 const cloudResourceOriginFactPruneSQL = `
 DELETE FROM cloud_resource_origin_inputs AS i
-WHERE i.fact_id = ANY($1::text[])
+USING (SELECT k.leg, k.fact_id
+       FROM unnest($1::text[], $2::text[]) AS k(leg, fact_id)) AS keys
+WHERE i.leg = ANY(ARRAY['identity_uid', 'identity_raw', 'tfstate_scan', 'tfstate_arn', 'tfstate_mc'])
+  AND i.fact_id = ANY($2::text[])
+  AND i.leg = keys.leg
+  AND i.fact_id = keys.fact_id
   AND NOT EXISTS (
       SELECT 1 FROM fact_records AS f
       WHERE f.fact_id = i.fact_id
@@ -61,21 +81,23 @@ WHERE i.fact_id = ANY($1::text[])
   )`
 
 func (m CloudResourceOriginMaterializer) pruneStale(ctx context.Context) (int64, error) {
-	var total int64
-	for {
-		res, err := m.DB.ExecContext(ctx, cloudResourceOriginGenerationPruneSQL)
-		if err != nil {
-			return 0, fmt.Errorf("prune cloud resource origin inputs by generation: %w", err)
-		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			return 0, fmt.Errorf("count generation-pruned cloud resource origin inputs: %w", err)
-		}
-		total += n
-		if n < cloudResourceOriginPageSize {
-			break
-		}
+	generationPruned, err := m.pruneWalk(ctx, cloudResourceOriginGenerationPruneSQL, "generation")
+	if err != nil {
+		return 0, err
 	}
+	factPruned, err := m.pruneWalk(ctx, cloudResourceOriginFactPruneSQL, "fact")
+	if err != nil {
+		return 0, err
+	}
+	return generationPruned + factPruned, nil
+}
+
+// pruneWalk pages the whole table once in (leg, fact_id) keyset
+// order, applying one keyed delete per page. The cursor advances
+// past the page tail whether or not its rows were deleted, so live
+// rows ahead of stale ones never make the walk rescan or stop early.
+func (m CloudResourceOriginMaterializer) pruneWalk(ctx context.Context, deleteSQL, kind string) (int64, error) {
+	var total int64
 	cursorLeg, cursorFact := "", ""
 	for {
 		keys, err := m.pagePruneKeys(ctx, cursorLeg, cursorFact)
@@ -85,21 +107,19 @@ func (m CloudResourceOriginMaterializer) pruneStale(ctx context.Context) (int64,
 		if len(keys) == 0 {
 			return total, nil
 		}
+		legs := make([]string, 0, len(keys))
 		factIDs := make([]string, 0, len(keys))
-		seen := make(map[string]struct{}, len(keys))
 		for _, key := range keys {
-			if _, ok := seen[key.factID]; !ok {
-				seen[key.factID] = struct{}{}
-				factIDs = append(factIDs, key.factID)
-			}
+			legs = append(legs, key.leg)
+			factIDs = append(factIDs, key.factID)
 		}
-		res, err := m.DB.ExecContext(ctx, cloudResourceOriginFactPruneSQL, factIDs)
+		res, err := m.DB.ExecContext(ctx, deleteSQL, legs, factIDs)
 		if err != nil {
-			return 0, fmt.Errorf("prune cloud resource origin inputs by fact: %w", err)
+			return 0, fmt.Errorf("prune cloud resource origin inputs by %s: %w", kind, err)
 		}
 		n, err := res.RowsAffected()
 		if err != nil {
-			return 0, fmt.Errorf("count fact-pruned cloud resource origin inputs: %w", err)
+			return 0, fmt.Errorf("count %s-pruned cloud resource origin inputs: %w", kind, err)
 		}
 		total += n
 		last := keys[len(keys)-1]

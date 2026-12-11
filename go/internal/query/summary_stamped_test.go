@@ -223,3 +223,73 @@ func TestStampedManagedCandidatesCarryLiteralOriginList(t *testing.T) {
 		t.Fatalf("stamped managed candidate arms carry %d literal origin lists, want 2:\n%s", got, joined)
 	}
 }
+
+// TestOriginIndexedPredicatesStayRaw pins the #12444 round-2 contract:
+// the three shipped expression indexes (470 owner managed origin,
+// 118 retract admission uid, 468 identity origin+raw) only match RAW
+// jsonb extraction, so their query predicates must never wrap the
+// indexed expression in btrim. Trimming lives only in SELECT output
+// expressions, and the satellite stores raw values so legacy and
+// stamped builders agree on whitespace-padded inputs.
+func TestOriginIndexedPredicatesStayRaw(t *testing.T) {
+	t.Parallel()
+
+	legacyList, _ := buildCloudResourceOriginListQueryWithMatches(
+		CloudResourceListPageFilter{ManagementOrigin: "applied", Limit: 51, AllScopes: true},
+		cloudResourceFactMatches{})
+	stampedList, _ := buildCloudResourceOriginListQuery(
+		CloudResourceListPageFilter{ManagementOrigin: "applied", Limit: 51, AllScopes: true},
+		cloudResourceFactMatches{}, true, true)
+	for name, sql := range map[string]string{"legacy": legacyList, "stamped": stampedList} {
+		for _, banned := range []string{
+			"btrim(f.payload->>'cloud_resource_uid')",
+			"btrim(id_fact.payload->>'management_origin')",
+			"BTRIM(owner.winning_row->>'management_origin'), '') IN (",
+		} {
+			if strings.Contains(sql, banned) {
+				t.Fatalf("%s list wraps an indexed predicate in btrim (%q):\n%s", name, banned, sql)
+			}
+		}
+	}
+	for _, want := range []string{
+		"f.payload->>'cloud_resource_uid' = owner.uid",
+		"id_fact.payload->>'management_origin' IN ('applied', 'declared')",
+		"owner.winning_row->>'management_origin' IN ('applied', 'declared')",
+	} {
+		if !strings.Contains(legacyList, want) {
+			t.Fatalf("legacy list missing raw indexed predicate %q:\n%s", want, legacyList)
+		}
+	}
+	if !strings.Contains(stampedList, "owner.winning_row->>'management_origin' IN ('applied', 'declared')") {
+		t.Fatalf("stamped list owner arm is not the raw 470 predicate:\n%s", stampedList)
+	}
+	// Stamped identity picks trim only in the output expression.
+	if !strings.Contains(stampedList, "NULLIF(btrim(inp.management_origin), '') AS management_origin") {
+		t.Fatalf("stamped list does not trim origin in output:\n%s", stampedList)
+	}
+	// Legacy group reduction keys on the raw uid (118 semantics).
+	groupSQL, _ := buildCloudResourceSummaryQueryWithMatches(
+		CloudResourceSummaryFilter{GroupBy: "management_origin", Limit: 50, AllScopes: true},
+		cloudResourceFactMatches{})
+	if !strings.Contains(groupSQL, "id_fact.payload->>'cloud_resource_uid' AS uid") {
+		t.Fatalf("legacy group uid key is not raw:\n%s", groupSQL)
+	}
+}
+
+// TestStampedOwningRepoBatchKeepsVerdictsInsideLateral pins the
+// round-2 cleanup: the stamped tombstone/AppSync verdicts may appear
+// exactly once, inside the LIMIT 1 liveness lateral; a duplicate
+// outer WHERE on the jsonb expressions crushes the owner estimate
+// and loses the page-index ordered scan.
+func TestStampedOwningRepoBatchKeepsVerdictsInsideLateral(t *testing.T) {
+	t.Parallel()
+
+	sql, _ := buildCloudResourceOwningRepoSummaryStampedBatchQuery(
+		CloudResourceSummaryFilter{GroupBy: "resource_type", AllScopes: true},
+		cloudResourceFactMatches{}, "", "", 500)
+	for _, verdict := range []string{"source_is_tombstone' = 'false'", "source_payload_appsync_key' = 'false'"} {
+		if got := strings.Count(sql, verdict); got != 1 {
+			t.Fatalf("stamped owning-repo batch repeats verdict %q %d times, want 1 (in-lateral only):\n%s", verdict, got, sql)
+		}
+	}
+}

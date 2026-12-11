@@ -38,7 +38,7 @@ func buildCloudResourceOriginLateralJoins(allScopes bool, repoArg, scopeArg stri
     FROM fact_records AS f
     WHERE f.fact_kind = 'reducer_cloud_resource_identity'
       AND f.is_tombstone = FALSE
-      AND NULLIF(btrim(f.payload->>'cloud_resource_uid'), '') = owner.uid
+      AND f.payload->>'cloud_resource_uid' = owner.uid
     OFFSET 0
   ) AS id_u
   JOIN ingestion_scopes AS sc_u
@@ -155,7 +155,7 @@ func stampedOriginActiveExists(allScopes bool, repoArg, scopeArg string, state b
 // exactly as the legacy laterals filter before picking.
 func stampedIdentityLateral(leg, matchKeyExpr, alias, guard string, allScopes bool, repoArg, scopeArg string) string {
 	return `LEFT JOIN LATERAL (
-  SELECT inp.management_origin
+  SELECT NULLIF(btrim(inp.management_origin), '') AS management_origin
   FROM cloud_resource_origin_inputs AS inp
   WHERE ` + guard + `
     AND inp.leg = '` + leg + `'
@@ -217,7 +217,7 @@ func buildStampedCloudResourceOriginLateralJoins(allScopes bool, repoArg, scopeA
 func buildStampedGroupOriginCTEs(allScopes bool, repoArg, scopeArg string) []string {
 	identityLeg := func(leg, name string) string {
 		return name + ` AS MATERIALIZED (
-  SELECT DISTINCT ON (inp.match_key) inp.match_key, inp.management_origin
+  SELECT DISTINCT ON (inp.match_key) inp.match_key, NULLIF(btrim(inp.management_origin), '') AS management_origin
   FROM cloud_resource_origin_inputs AS inp
   WHERE inp.leg = '` + leg + `'
     AND inp.is_tombstone = FALSE
@@ -417,7 +417,7 @@ func buildManagedOriginCandidateCTEs(origin string, allScopes bool, originArg, r
 		return buildStampedManagedOriginCandidateCTEs(origin, allScopes, originArg, repoArg, scopeArg)
 	}
 	ctes := []string{`origin_identity_matches AS MATERIALIZED (
-  SELECT NULLIF(btrim(id_fact.payload->>'cloud_resource_uid'), '') AS uid,
+  SELECT id_fact.payload->>'cloud_resource_uid' AS uid,
          ` + cloudResourceIdentityRawIdentityExpr("id_fact.") + ` AS raw_identity
   FROM fact_records AS id_fact
   JOIN active_generations AS ag
@@ -425,8 +425,8 @@ func buildManagedOriginCandidateCTEs(origin string, allScopes bool, originArg, r
    AND ag.generation_id = id_fact.generation_id
   WHERE id_fact.fact_kind = 'reducer_cloud_resource_identity'
     AND id_fact.is_tombstone = FALSE
-    AND NULLIF(btrim(id_fact.payload->>'management_origin'), '') IN ('applied', 'declared')
-    AND NULLIF(btrim(id_fact.payload->>'management_origin'), '') = ` + originArg + `
+    AND id_fact.payload->>'management_origin' IN ('applied', 'declared')
+    AND id_fact.payload->>'management_origin' = ` + originArg + `
 )`}
 	candArms := []string{
 		`  SELECT owner.uid
@@ -444,8 +444,8 @@ func buildManagedOriginCandidateCTEs(origin string, allScopes bool, originArg, r
 		`  SELECT owner.uid
   FROM graph_node_owner AS owner
   WHERE ` + migrations.CloudResourceOwnerSearchPartialWhereSQL("owner.") + `
-    AND NULLIF(BTRIM(owner.winning_row->>'management_origin'), '') IN ('applied', 'declared')
-    AND NULLIF(BTRIM(owner.winning_row->>'management_origin'), '') = ` + originArg,
+    AND owner.winning_row->>'management_origin' IN ('applied', 'declared')
+    AND owner.winning_row->>'management_origin' = ` + originArg,
 	}
 	if origin == "applied" {
 		candStateFrom := `FROM active_generations AS ag_st

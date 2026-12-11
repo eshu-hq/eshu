@@ -9,3 +9,12 @@ package ownerstore
 // external test package). Production code never needs this key outside the
 // backfill store itself.
 const CloudResourceOwnerBackfillKey = cloudResourceOwnerBackfillKey
+
+// The origin materializer statement texts, exposed so the live prune
+// plan guard can EXPLAIN the exact shipped SQL (never a hand copy)
+// from the external test package.
+var (
+	CloudResourceOriginUpsertSQLForTest          = cloudResourceOriginUpsertSQL
+	CloudResourceOriginGenerationPruneSQLForTest = cloudResourceOriginGenerationPruneSQL
+	CloudResourceOriginFactPruneSQLForTest       = cloudResourceOriginFactPruneSQL
+)

@@ -71,7 +71,11 @@ var cloudResourceOriginFactKinds = []string{
 // that narrows a fact (raw_identity blanked, attributes.arn dropped,
 // mode flipped to data) leaves the orphaned leg behind until the fact
 // itself disappears. Identity legs require a non-blank
-// management_origin (the legacy origin predicates); tfstate legs
+// management_origin but store the RAW cloud_resource_uid and
+// management_origin values: readers equality-match them against the
+// raw jsonb expressions indexed by migrations 118/468/470, and trim
+// only in SELECT output, so a whitespace-padded input behaves
+// identically on the legacy and stamped paths. Tfstate legs
 // require managed mode (the satellite has no mode column, so mode is
 // materialization-time). Tombstone is carried, not filtered, so a
 // tombstone flip updates in place. Returns (rows upserted, rows
@@ -79,9 +83,9 @@ var cloudResourceOriginFactKinds = []string{
 var cloudResourceOriginUpsertSQL = `
 WITH emitted AS MATERIALIZED (
     SELECT 'identity_uid' AS leg,
-           NULLIF(btrim(f.payload->>'cloud_resource_uid'), '') AS match_key,
+           f.payload->>'cloud_resource_uid' AS match_key,
            f.fact_id, f.scope_id, f.generation_id,
-           NULLIF(btrim(f.payload->>'management_origin'), '') AS management_origin,
+           f.payload->>'management_origin' AS management_origin,
            '' AS config_repo_id, f.observed_at, f.is_tombstone
     FROM fact_records AS f
     WHERE f.fact_id = ANY($1::text[])
@@ -92,7 +96,7 @@ WITH emitted AS MATERIALIZED (
     SELECT 'identity_raw',
            ` + migrations.CloudResourceIdentityRawIdentitySQL("f.") + `,
            f.fact_id, f.scope_id, f.generation_id,
-           NULLIF(btrim(f.payload->>'management_origin'), ''),
+           f.payload->>'management_origin',
            '', f.observed_at, f.is_tombstone
     FROM fact_records AS f
     WHERE f.fact_id = ANY($1::text[])
@@ -164,7 +168,8 @@ WHERE (cloud_resource_origin_inputs.match_key,
 RETURNING leg
 ), reconciled AS (
 DELETE FROM cloud_resource_origin_inputs AS existing
-WHERE existing.fact_id = ANY($1::text[])
+WHERE existing.leg = ANY(ARRAY['identity_uid', 'identity_raw', 'tfstate_scan', 'tfstate_arn', 'tfstate_mc'])
+  AND existing.fact_id = ANY($1::text[])
   AND NOT EXISTS (
       SELECT 1 FROM emitted AS e
       WHERE e.leg = existing.leg

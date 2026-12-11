@@ -276,7 +276,7 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
 		} else {
 			ctes = append(ctes,
 				`active_identity_facts AS MATERIALIZED (
-  SELECT NULLIF(btrim(id_fact.payload->>'cloud_resource_uid'), '') AS uid,
+  SELECT id_fact.payload->>'cloud_resource_uid' AS uid,
          `+cloudResourceIdentityRawIdentityExpr("id_fact.")+` AS raw_identity,
          NULLIF(btrim(id_fact.payload->>'management_origin'), '') AS management_origin,
          id_fact.observed_at,
@@ -290,7 +290,7 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
 				`active_identity_by_uid AS (
   SELECT DISTINCT ON (uid) uid, management_origin
   FROM active_identity_facts
-  WHERE uid IS NOT NULL
+  WHERE NULLIF(btrim(uid), '') IS NOT NULL
   ORDER BY uid, observed_at DESC, fact_id DESC
 )`,
 				`active_identity_by_raw AS (
@@ -368,8 +368,8 @@ func buildStampedManagedOriginCandidateCTEs(origin string, allScopes bool, origi
 		`  SELECT owner.uid
   FROM graph_node_owner AS owner
   WHERE ` + migrations.CloudResourceOwnerSearchPartialWhereSQL("owner.") + `
-    AND NULLIF(BTRIM(owner.winning_row->>'management_origin'), '') IN ('applied', 'declared')
-    AND NULLIF(BTRIM(owner.winning_row->>'management_origin'), '') = ` + originArg,
+    AND owner.winning_row->>'management_origin' IN ('applied', 'declared')
+    AND owner.winning_row->>'management_origin' = ` + originArg,
 	}
 	ctes := []string{}
 	if origin == "applied" {
