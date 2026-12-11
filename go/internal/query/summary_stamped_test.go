@@ -4,6 +4,7 @@
 package query
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -269,6 +270,13 @@ func TestStampedOriginGroupSummaryFiltersOwnerScan(t *testing.T) {
 		if strings.Contains(scan, fragment) || !strings.Contains(outer, fragment) {
 			t.Fatalf("predicate %q left the post-join filter:\nscan: %s\nouter: %s", fragment, scan, outer)
 		}
+	}
+	// Bare, the origin equality gets the planner's default selectivity and
+	// owner_tally sorts and spills instead of hashing.
+	originExpr := cloudResourceEffectiveOriginSQL("owner.uid_origin", "owner.raw_origin", "owner.state_key IS NOT NULL", "'unknown'")
+	wrapped := regexp.MustCompile(`AND COALESCE\(\(` + regexp.QuoteMeta(originExpr) + `\) = \$\d+, FALSE\)`)
+	if !wrapped.MatchString(outer) {
+		t.Fatalf("origin predicate is not wrapped in COALESCE(..., FALSE):\n%s", outer)
 	}
 }
 

@@ -265,7 +265,7 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
 		callerFilters := slices.Clone(conditions[callerFilterStart:])
 		conditions = conditions[:callerFilterStart]
 		if filter.ManagementOrigin != "" {
-			conditions = append(conditions, "("+originExpr+") = "+bind(filter.ManagementOrigin))
+			conditions = append(conditions, "COALESCE(("+originExpr+") = "+bind(filter.ManagementOrigin)+", FALSE)")
 		}
 		ctes = append(ctes, buildStampedGroupOriginCTEs(filter.AllScopes, repoArg, scopeArg)...)
 		ctes = append(ctes, buildStampedGroupSummaryCTEs(cloudResourceSummaryGroupExpr(filter.GroupBy, originExpr), callerFilters, conditions, liveGrant)...)
@@ -363,6 +363,10 @@ func cloudResourceSummarySelect(ctes []string, limit string) string {
 //     join. COALESCE(..., FALSE) rejects the same rows as the bare predicates
 //     but keeps the planner's default estimate; bare equalities shrank it until
 //     the leg joins became disk-spilling merges.
+//   - The origin predicate in ownerConditions is wrapped the same way. Bare,
+//     its equality estimate collapses and owner_tally sorts under a
+//     GroupAggregate, which spills. The origin expression always ends in
+//     'unknown', never NULL, so the wrapper changes no row.
 //   - The inner OFFSET 0 fence evaluates the raw-identity CASE once per owner;
 //     both raw-keyed leg joins read that value.
 //   - The outer OFFSET 0 fence keeps ownerConditions (visibility and origin)

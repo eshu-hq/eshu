@@ -4,6 +4,8 @@
 package query
 
 import (
+	"fmt"
+	"maps"
 	"sort"
 	"strings"
 	"testing"
@@ -21,6 +23,8 @@ import (
 // (legacy equality is the differential test's job), (b) plan with no fact_records node and per-owner
 // (leg, match_key) index probes (one candidate-enumeration scan is
 // allowed on the applied shape), and (c) keep warm medians inside 300 ms.
+// The other shapes the stamped group path serves (#12517) then get the same
+// seed formula and plan guards; their warm medians are logged, not asserted.
 func TestCloudResourceOriginStampedScaleLive(t *testing.T) {
 	db, ctx := openCloudResourceDisposableQueryLiveDB(t)
 
@@ -196,6 +200,41 @@ WHERE ((n - 1) / 4) % 4 <> 0 AND n % 20 IN (0, 1)`, ownerRows)
 		return sorted[len(sorted)/2]
 	}
 
+	// seedGroups applies the seed formula to the live owners: n with
+	// (n-1)/4%4 == 0 sits in a superseded generation, and key returns "" for
+	// an owner the shape filters out.
+	seedGroups := func(key func(n int) string) map[string]int64 {
+		groups := map[string]int64{}
+		for n := 1; n <= ownerRows; n++ {
+			if ((n-1)/4)%4 == 0 {
+				continue
+			}
+			if k := key(n); k != "" {
+				groups[k]++
+			}
+		}
+		return groups
+	}
+	seedOrigin := func(n int) string {
+		switch n % 20 {
+		case 0, 1, 2:
+			return "applied"
+		case 3, 4:
+			return "declared"
+		}
+		return "observed"
+	}
+	// maxLegRows, the largest origin leg, bounds the per-input scope probes.
+	// It is 8,250 here: a property of this seed, not a production bound. A
+	// leg near the live owner count would let a per-owner rescan pass unseen.
+	var maxLegRows int
+	if err := db.QueryRowContext(ctx, `SELECT max(n) FROM (SELECT count(*) AS n FROM cloud_resource_origin_inputs GROUP BY leg) AS legs`).Scan(&maxLegRows); err != nil {
+		t.Fatalf("count origin inputs per leg: %v", err)
+	}
+	if live := seedGroups(func(int) string { return "live" })["live"]; int64(maxLegRows)*2 > live {
+		t.Fatalf("largest origin leg %d is over half of %d live owners; the plan loop bound would be vacuous", maxLegRows, live)
+	}
+
 	// list(management_origin=observed, Limit=51) must keep the owner
 	// page index order through the LIMIT 1 liveness lateral and
 	// early-stop: no sequential owner scan, no fact_records, exact page.
@@ -256,20 +295,7 @@ WHERE ((n - 1) / 4) % 4 <> 0 AND n % 20 IN (0, 1)`, ownerRows)
 		// live owners, observed-heavy (applied n%20 in (0,1,2), declared
 		// n%20 in (3,4), observed otherwise; tfstate legs only ever
 		// reinforce already-applied owners).
-		want := map[string]int64{}
-		for n := 1; n <= ownerRows; n++ {
-			if ((n-1)/4)%4 == 0 {
-				continue
-			}
-			switch n % 20 {
-			case 0, 1, 2:
-				want["applied"]++
-			case 3, 4:
-				want["declared"]++
-			default:
-				want["observed"]++
-			}
-		}
+		want := seedGroups(seedOrigin)
 		stampedGroups := runGroups(stampedSQL, stampedArgs)
 		if tc.name == "group_by_management_origin" {
 			if len(stampedGroups) != len(want) {
@@ -299,6 +325,9 @@ WHERE ((n - 1) / 4) % 4 <> 0 AND n % 20 IN (0, 1)`, ownerRows)
 			t.Fatalf("%s: stamped plan has %d sequential scans of origin inputs, want per-owner index probes:\n%s", tc.name, seqScans, plan)
 		}
 		if tc.name == "group_by_management_origin" {
+			if bad := stampedGroupPlanViolations(plan, maxLegRows); len(bad) > 0 {
+				t.Errorf("%s: stamped plan %s", tc.name, strings.Join(bad, "; "))
+			}
 			// #12517: one pass over the owner ledger. Reading it a second
 			// time for liveness and joining back on uid spilled and cost
 			// one scope probe per live owner.
@@ -332,4 +361,95 @@ WHERE ((n - 1) / 4) % 4 <> 0 AND n % 20 IN (0, 1)`, ownerRows)
 			t.Fatalf("%s: stamped warm median %s exceeds 300ms budget", tc.name, med)
 		}
 	}
+
+	checkShape := func(name string, filter CloudResourceSummaryFilter, want map[string]int64) {
+		t.Helper()
+		sqlText, args := buildCloudResourceSummaryOriginStampedQueryWithMatches(filter, cloudResourceFactMatches{})
+		if strings.Contains(sqlText, "fact_records") {
+			t.Errorf("%s: stamped SQL reads fact_records", name)
+		}
+		groups := runGroups(sqlText, args)
+		if len(want) == 0 || !maps.Equal(groups, want) {
+			t.Errorf("%s: stamped groups %v, want %v", name, groups, want)
+		}
+		plan := explain(sqlText, args)
+		t.Logf("%s stamped plan:\n%s", name, plan)
+		if bad := stampedGroupPlanViolations(plan, maxLegRows); len(bad) > 0 {
+			t.Errorf("%s: stamped plan %s", name, strings.Join(bad, "; "))
+		}
+		var durations []time.Duration
+		for i := 0; i < 5; i++ {
+			start := time.Now()
+			_ = runGroups(sqlText, args)
+			durations = append(durations, time.Since(start))
+		}
+		t.Logf("%s stamped warm median: %s (runs %v) groups %v", name, median(durations), durations, groups)
+	}
+
+	// Scoped shapes grant two of the four origin scopes: n%4 in (0,1).
+	granted := []string{"aws:cloud:200000000000:us-east-1:s3", "aws:cloud:200000000001:us-east-1:s3"}
+	inGrant := func(key func(n int) string) func(n int) string {
+		return func(n int) string {
+			if n%4 > 1 {
+				return ""
+			}
+			return key(n)
+		}
+	}
+	observedType := func(n int) string {
+		if seedOrigin(n) != "observed" {
+			return ""
+		}
+		return "aws_s3_bucket"
+	}
+	checkShape("scoped_group_by_management_origin",
+		CloudResourceSummaryFilter{GroupBy: "management_origin", Limit: 50, AllowedScopeIDs: granted},
+		seedGroups(inGrant(seedOrigin)))
+	checkShape("observed_by_resource_type",
+		CloudResourceSummaryFilter{GroupBy: "resource_type", ManagementOrigin: "observed", Limit: 50, AllScopes: true},
+		seedGroups(observedType))
+	checkShape("scoped_observed_by_resource_type",
+		CloudResourceSummaryFilter{GroupBy: "resource_type", ManagementOrigin: "observed", Limit: 50, AllowedScopeIDs: granted},
+		seedGroups(inGrant(observedType)))
+	checkShape("scoped_observed_region_account_by_resource_type",
+		CloudResourceSummaryFilter{GroupBy: "resource_type", ManagementOrigin: "observed", Region: "us-east-1", AccountID: "200000000001", Limit: 50, AllowedScopeIDs: granted},
+		seedGroups(func(n int) string {
+			if n%4 != 1 {
+				return ""
+			}
+			return observedType(n)
+		}))
+	// The origin filter with a region filter that keeps every owner: the
+	// widest origin-filtered tally.
+	checkShape("group_by_management_origin_observed_region",
+		CloudResourceSummaryFilter{GroupBy: "management_origin", ManagementOrigin: "observed", Region: "us-east-1", Limit: 50, AllScopes: true},
+		seedGroups(func(n int) string {
+			if seedOrigin(n) != "observed" {
+				return ""
+			}
+			return "observed"
+		}))
+	// Every seeded owner is in us-east-1: that filter keeps all of them (the
+	// widest case for the leg joins) and any other region keeps none.
+	regionFilter := CloudResourceSummaryFilter{GroupBy: "management_origin", Region: "us-east-1", Limit: 50, AllScopes: true}
+	checkShape("group_by_management_origin_region", regionFilter, seedGroups(seedOrigin))
+	regionFilter.Region = "eu-west-1"
+	if got := runGroups(buildCloudResourceSummaryOriginStampedQueryWithMatches(regionFilter, cloudResourceFactMatches{})); len(got) != 0 {
+		t.Errorf("group_by_management_origin_region eu-west-1: stamped groups %v, want none", got)
+	}
+	// The seed gives every owner a management_origin, so "unknown" matches
+	// nothing. Blank it on a cohort with no identity or tfstate evidence.
+	// Keep this shape last: it changes the seed.
+	exec(`
+UPDATE graph_node_owner SET winning_row = winning_row - 'management_origin'
+WHERE uid IN (SELECT 'u-origin-' || n FROM generate_series(1, $1) AS n WHERE n % 20 BETWEEN 5 AND 9)`, ownerRows)
+	exec(`VACUUM (ANALYZE) graph_node_owner`)
+	checkShape("unknown_by_account",
+		CloudResourceSummaryFilter{GroupBy: "account_id", ManagementOrigin: "unknown", Limit: 50, AllScopes: true},
+		seedGroups(func(n int) string {
+			if n%20 < 5 || n%20 > 9 {
+				return ""
+			}
+			return fmt.Sprintf("20000000000%d", n%4)
+		}))
 }
