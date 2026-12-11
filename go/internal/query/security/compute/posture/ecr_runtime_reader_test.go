@@ -106,7 +106,7 @@ func TestGraphECRRuntimeReaderBatchesScopesAndDecodes(t *testing.T) {
 			for _, guard := range []string{
 				"rel.evidence_source = $evidence_source",
 				"rel.resolution_mode = $resolution_mode",
-				"rel.source_digest = candidate_digest",
+				"rel.source_digest = img.digest",
 			} {
 				if !strings.Contains(call.cypher, guard) {
 					t.Fatalf("kubernetes cypher missing exact-digest guard %q", guard)

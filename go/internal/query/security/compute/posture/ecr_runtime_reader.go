@@ -42,21 +42,22 @@ const (
 // decoder fails closed when the limit is reached.
 const ecrRuntimeCloudCypher = `CALL {
   UNWIND $digests AS candidate_digest
-  MATCH (r:CloudResource)
-  WHERE r.running_image_digest = candidate_digest
-    AND r.resource_type IN $resource_types
+  MATCH (r:CloudResource {running_image_digest: candidate_digest})
+  WHERE coalesce(r.resource_type, '') IN $resource_types
     AND (NOT $scoped OR r.scope_id IN $scope_ids)
   RETURN r.resource_type AS kind, r.uid AS workload_uid,
          candidate_digest AS image_digest, r.running_image_ref AS image_ref,
          r.exposure_tier AS exposure_tier, r.open_internet_ports AS open_internet_ports,
          r.state AS state, coalesce(r.retracted, false) AS retracted
   UNION
-  UNWIND $digests AS candidate_digest
-  MATCH (img:ContainerImage {digest: candidate_digest})<-[rel:RUNS_IMAGE|AWS_lambda_function_uses_image]-(r:CloudResource)
+  MATCH (img:ContainerImage)
+  WHERE img.digest IN $digests
+  WITH img
+  MATCH (img)<-[rel:RUNS_IMAGE|AWS_lambda_function_uses_image]-(r:CloudResource)
   WHERE r.resource_type IN $resource_types
     AND (NOT $scoped OR r.scope_id IN $scope_ids OR rel.scope_id IN $scope_ids)
   RETURN r.resource_type AS kind, r.uid AS workload_uid,
-         candidate_digest AS image_digest, r.running_image_ref AS image_ref,
+         img.digest AS image_digest, r.running_image_ref AS image_ref,
          r.exposure_tier AS exposure_tier, r.open_internet_ports AS open_internet_ports,
          r.state AS state, coalesce(r.retracted, false) AS retracted
 }
@@ -70,36 +71,42 @@ LIMIT $limit`
 // Kubernetes runtime probe enforces). KubernetesWorkload nodes carry no node
 // scope_id, so the scope predicate binds the RUNS_IMAGE edge scope_id.
 const ecrRuntimeKubernetesCypher = `CALL {
-  UNWIND $digests AS candidate_digest
-  MATCH (img:ContainerImage {digest: candidate_digest})<-[rel:RUNS_IMAGE]-(w:KubernetesWorkload)
+  MATCH (img:ContainerImage)
+  WHERE img.digest IN $digests
+  WITH img
+  MATCH (img)<-[rel:RUNS_IMAGE]-(w:KubernetesWorkload)
   WHERE rel.evidence_source = $evidence_source
     AND rel.resolution_mode = $resolution_mode
-    AND rel.source_digest = candidate_digest
+    AND rel.source_digest = img.digest
     AND (NOT $scoped OR rel.scope_id IN $scope_ids)
   RETURN 'WorkloadInstance' AS kind, w.uid AS workload_uid,
-         candidate_digest AS image_digest, '' AS image_ref,
+         img.digest AS image_digest, '' AS image_ref,
          w.exposure_tier AS exposure_tier, w.open_internet_ports AS open_internet_ports,
          '' AS state, coalesce(w.retracted, false) AS retracted
   UNION
-  UNWIND $digests AS candidate_digest
-  MATCH (img:ContainerImageIndex {digest: candidate_digest})<-[rel:RUNS_IMAGE]-(w:KubernetesWorkload)
+  MATCH (img:ContainerImageIndex)
+  WHERE img.digest IN $digests
+  WITH img
+  MATCH (img)<-[rel:RUNS_IMAGE]-(w:KubernetesWorkload)
   WHERE rel.evidence_source = $evidence_source
     AND rel.resolution_mode = $resolution_mode
-    AND rel.source_digest = candidate_digest
+    AND rel.source_digest = img.digest
     AND (NOT $scoped OR rel.scope_id IN $scope_ids)
   RETURN 'WorkloadInstance' AS kind, w.uid AS workload_uid,
-         candidate_digest AS image_digest, '' AS image_ref,
+         img.digest AS image_digest, '' AS image_ref,
          w.exposure_tier AS exposure_tier, w.open_internet_ports AS open_internet_ports,
          '' AS state, coalesce(w.retracted, false) AS retracted
   UNION
-  UNWIND $digests AS candidate_digest
-  MATCH (img:ContainerImageDescriptor {digest: candidate_digest})<-[rel:RUNS_IMAGE]-(w:KubernetesWorkload)
+  MATCH (img:ContainerImageDescriptor)
+  WHERE img.digest IN $digests
+  WITH img
+  MATCH (img)<-[rel:RUNS_IMAGE]-(w:KubernetesWorkload)
   WHERE rel.evidence_source = $evidence_source
     AND rel.resolution_mode = $resolution_mode
-    AND rel.source_digest = candidate_digest
+    AND rel.source_digest = img.digest
     AND (NOT $scoped OR rel.scope_id IN $scope_ids)
   RETURN 'WorkloadInstance' AS kind, w.uid AS workload_uid,
-         candidate_digest AS image_digest, '' AS image_ref,
+         img.digest AS image_digest, '' AS image_ref,
          w.exposure_tier AS exposure_tier, w.open_internet_ports AS open_internet_ports,
          '' AS state, coalesce(w.retracted, false) AS retracted
 }
