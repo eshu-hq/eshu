@@ -342,6 +342,47 @@ An envelope request carries the same packet as `error.details` with
 always `false`: resolution returns every match. The `/api/v0/code/*` family
 keeps its own `400` mapping and is not part of this contract.
 
+## Repository ref conflicts
+
+`GET /api/v0/repositories/{repo_id}/tree` and
+`GET /api/v0/repositories/{repo_id}/content` accept an optional `ref` selector
+and serve it only when it resolves to the commit the content store holds. A
+request without `ref` is never checked: it returns the indexed snapshot and
+reports its commit as `ref`, including while a branch head is ahead of that
+snapshot during a re-index.
+
+A selector the route cannot serve answers `409` with one of two codes, both
+distinct from the `ambiguous` selector code above:
+
+| Code | Meaning |
+| --- | --- |
+| `ref_not_indexed` | The selector names a captured branch, tag, or head SHA, but that head is not the indexed commit. |
+| `ref_metadata_unavailable` | The repository has no captured source refs, so the selector cannot be verified. |
+
+A selector that no captured ref names answers the plain `404` with
+`ref not found`. A non-envelope `409` keeps `error` and `detail` and adds the
+code and the refs at the top level:
+
+```json
+{
+  "requested_ref": "main",
+  "requested_ref_head_sha": "def456",
+  "indexed_ref": "abc123",
+  "code": "ref_not_indexed",
+  "error": "Conflict",
+  "detail": "selected ref is not indexed"
+}
+```
+
+An envelope request carries the code as `error.code`, the text as
+`error.message`, and the refs as `error.details`. `requested_ref` is the
+trimmed selector. `indexed_ref` is the commit this read would serve (the
+tree's indexed commit, or the requested file's on the content route), and is
+empty when the content store recorded no commit. `requested_ref_head_sha` is
+present only on `ref_not_indexed`. To read the indexed snapshot, repeat the
+request without `ref`. The request span carries an
+`eshu.repository.ref_conflict` event whose only attribute is the code.
+
 ## Service story ambiguity (#8797)
 
 `GET /api/v0/services/{service_name}/story` answers `409` with

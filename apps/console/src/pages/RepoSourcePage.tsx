@@ -5,11 +5,16 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
-import { EshuApiHttpError, type EshuApiClient } from "../api/client";
+import type { EshuApiClient } from "../api/client";
 import { loadRepoLanguages, loadRepositoryNameMap } from "../api/repoCatalog";
 import { decodeRepoFile, loadRepoBranches, loadRepoFile, loadRepoTree } from "../api/repoSource";
 import type { RepoBranch, RepoBranches, RepoFile, RepoTree } from "../api/repoSource";
+import { repoSourceConflict, type RepoSourceConflict } from "../api/repoSourceConflict";
 import { Panel, Badge } from "../components/atoms";
+import {
+  hasStructuredConflict,
+  RepoSourceConflictNotice,
+} from "./repositories/RepoSourceConflictNotice";
 
 // RepositoryFreshnessSection (issue #5143) is lazy-loaded so its code and the
 // repositoryFreshness adapter ship in their own chunk rather than growing
@@ -29,7 +34,7 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
   const [path, setPath] = useState(parentPath(requestedFile));
   const [tree, setTree] = useState<RepoTree | null>(null);
   const [treeErr, setTreeErr] = useState("");
-  const [treeConflict, setTreeConflict] = useState(false);
+  const [treeConflict, setTreeConflict] = useState<RepoSourceConflict | null>(null);
   const [file, setFile] = useState<RepoFile | null>(null);
   const [fileBusy, setFileBusy] = useState(false);
   const [repositoryLabel, setRepositoryLabel] = useState(id);
@@ -75,19 +80,19 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
     if (!client) {
       setTree(null);
       setTreeErr("requires a live connection");
-      setTreeConflict(false);
+      setTreeConflict(null);
       return;
     }
     setTree(null);
     setTreeErr("");
-    setTreeConflict(false);
+    setTreeConflict(null);
     void loadRepoTree(client, id, path, selectedRef, langFilter)
       .then((t) => {
         if (!cancelled) setTree(t);
       })
       .catch((e: unknown) => {
         if (!cancelled) {
-          setTreeConflict(e instanceof EshuApiHttpError && e.status === 409);
+          setTreeConflict(repoSourceConflict(e));
           setTreeErr(e instanceof Error ? e.message : "failed");
         }
       });
@@ -174,10 +179,23 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
     selectedRef ||
     branchValueForTree(branchOptions, tree?.ref ?? "", branches?.defaultBranch ?? "");
   const selectedBranch = branchByValue(branchOptions, selectedBranchValue);
-  const indexedRef = tree?.ref || selectedBranch?.headSha || branchOptions[0]?.headSha || "";
-  const indexedBranchName =
-    selectedBranch?.name || branchOptions[0]?.name || branches?.defaultBranch || "";
-  const lastIndexedAt = selectedBranch?.lastIndexedAt ?? branchOptions[0]?.lastIndexedAt ?? null;
+  // While the selected ref is in conflict (#12492) the selected branch is the
+  // one that is NOT indexed, so its head, name, and timestamp must not be
+  // shown as the indexed ref. Only the commit the API reported as indexed is.
+  const refConflict =
+    treeConflict !== null &&
+    (treeConflict.kind === "ref_not_indexed" || treeConflict.kind === "ref_metadata_unavailable")
+      ? treeConflict
+      : null;
+  const indexedRef = refConflict
+    ? refConflict.indexedRef
+    : tree?.ref || selectedBranch?.headSha || branchOptions[0]?.headSha || "";
+  const indexedBranchName = refConflict
+    ? ""
+    : selectedBranch?.name || branchOptions[0]?.name || branches?.defaultBranch || "";
+  const lastIndexedAt = refConflict
+    ? null
+    : (selectedBranch?.lastIndexedAt ?? branchOptions[0]?.lastIndexedAt ?? null);
   // Display order only (locked UX decision): the server returns branches
   // alphabetically (#5503), but the dropdown keeps the default branch pinned
   // to the top the way it always has. Selection matching above stays on the
@@ -273,24 +291,13 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
         >
           {treeErr ? (
             <div className="empty" style={{ padding: 20 }}>
-              <p>Failed to load tree: {treeErr}</p>
+              {hasStructuredConflict(treeConflict) ? null : <p>Failed to load tree: {treeErr}</p>}
               {treeConflict ? (
-                <div style={{ marginTop: 10 }}>
-                  <p className="t-mut" style={{ fontSize: ".8rem" }}>
-                    The selected branch ref is newer than the currently indexed snapshot (or is
-                    still being indexed).
-                  </p>
-                  {selectedRef ? (
-                    <button
-                      type="button"
-                      className="link-btn"
-                      style={{ marginTop: 6 }}
-                      onClick={() => selectRef("")}
-                    >
-                      Load currently indexed snapshot →
-                    </button>
-                  ) : null}
-                </div>
+                <RepoSourceConflictNotice
+                  conflict={treeConflict}
+                  selectedRef={selectedRef}
+                  onShowIndexedSnapshot={() => selectRef("")}
+                />
               ) : null}
             </div>
           ) : !tree ? (
@@ -384,6 +391,14 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
             <p className="empty" style={{ padding: 28 }}>
               Select a file to view its source.
             </p>
+          ) : hasStructuredConflict(file.conflict) ? (
+            <div className="empty" style={{ padding: 28 }}>
+              <RepoSourceConflictNotice
+                conflict={file.conflict}
+                selectedRef={selectedRef}
+                onShowIndexedSnapshot={() => selectRef("")}
+              />
+            </div>
           ) : file.provenance === "unavailable" ? (
             <p className="empty" style={{ padding: 28 }}>
               File content unavailable from this source.

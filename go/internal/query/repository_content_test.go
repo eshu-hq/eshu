@@ -128,6 +128,52 @@ func TestGetRepositoryContentRejectsUnindexedSelectedBranch(t *testing.T) {
 	}
 }
 
+// TestGetRepositoryContentDefaultReadServesIndexedSnapshotWhileHeadIsAhead
+// pins the default content read during a re-index (#12492): with no ref
+// selected the route serves the indexed file and reports its commit while the
+// default branch head is already ahead of it. Only an explicit ref is
+// validated, and that one answers the structured ref_not_indexed conflict.
+func TestGetRepositoryContentDefaultReadServesIndexedSnapshotWhileHeadIsAhead(t *testing.T) {
+	t.Parallel()
+
+	content := "# Title\n"
+	handler := &RepositoryHandler{
+		Content: fakePortContentStore{
+			repositories: []RepositoryCatalogEntry{testutil.RepositoryStatsCatalogEntry()},
+			repoFiles: []FileContent{
+				{RepoID: "repo-1", RelativePath: "README.md", CommitSHA: "abc123", Content: content},
+			},
+			repositoryRefs: []RepositoryRef{
+				{Name: "main", Kind: "branch", HeadSHA: "def456", Default: true},
+			},
+		},
+	}
+
+	w := requestRepositoryContent(t, handler, "/api/v0/repositories/repo-1/content?path=README.md")
+	resp := decodeRepositoryContent(t, w)
+	if got, want := resp["ref"], "abc123"; got != want {
+		t.Fatalf("ref = %#v, want the indexed snapshot %#v", got, want)
+	}
+	if got, want := resp["content"], content; got != want {
+		t.Fatalf("content = %#v, want %#v", got, want)
+	}
+
+	w = requestRepositoryContent(t, handler, "/api/v0/repositories/repo-1/content?path=README.md&ref=main")
+	if got, want := w.Code, http.StatusConflict; got != want {
+		t.Fatalf("status = %d, want %d; body = %s", got, want, w.Body.String())
+	}
+	var conflict map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &conflict); err != nil {
+		t.Fatalf("json.Unmarshal: %v", err)
+	}
+	if got, want := conflict["code"], "ref_not_indexed"; got != want {
+		t.Fatalf("code = %#v, want %#v", got, want)
+	}
+	if got, want := conflict["indexed_ref"], "abc123"; got != want {
+		t.Fatalf("indexed_ref = %#v, want %#v", got, want)
+	}
+}
+
 func TestGetRepositoryContentRejectsUnknownSourceBackedRef(t *testing.T) {
 	t.Parallel()
 

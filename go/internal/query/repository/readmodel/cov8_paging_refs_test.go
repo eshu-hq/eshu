@@ -296,36 +296,26 @@ func TestCov8ValidateSelectedRepositoryRef(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 
-	if code, _, err := ValidateSelectedRepositoryRef(ctx, nil, "repo-1", "  ", "abc"); code != 0 || err != nil {
-		t.Errorf("blank selection = %d, %v; want 0, nil", code, err)
+	if verdict, err := ValidateSelectedRepositoryRef(ctx, nil, "repo-1", "  ", "abc"); verdict != (RefVerdict{}) || err != nil {
+		t.Errorf("blank selection = %+v, %v; want the zero verdict, nil", verdict, err)
 	}
-	if code, _, err := ValidateSelectedRepositoryRef(ctx, nil, "repo-1", "abc", "abc"); code != 0 || err != nil {
-		t.Errorf("direct commit selection = %d, %v; want 0, nil", code, err)
+	if verdict, err := ValidateSelectedRepositoryRef(ctx, nil, "repo-1", "abc", "abc"); verdict != (RefVerdict{}) || err != nil {
+		t.Errorf("direct commit selection = %+v, %v; want the zero verdict, nil", verdict, err)
 	}
 	storeErr := errors.New("store down")
-	if _, _, err := ValidateSelectedRepositoryRef(ctx, cov8RefListStore{err: storeErr}, "repo-1", "main", "zzz"); !errors.Is(err, storeErr) {
-		t.Errorf("failing store err = %v, want %v", err, storeErr)
-	}
-	// No refs at all: metadata unavailable.
-	if code, _, err := ValidateSelectedRepositoryRef(ctx, cov8RefListStore{}, "repo-1", "main", "zzz"); code != 409 || err != nil {
-		t.Errorf("empty store = %d, %v; want 409, nil", code, err)
+	if verdict, err := ValidateSelectedRepositoryRef(ctx, cov8RefListStore{err: storeErr}, "repo-1", "main", "zzz"); !errors.Is(err, storeErr) || verdict != (RefVerdict{}) {
+		t.Errorf("failing store = %+v, %v; want the zero verdict, %v", verdict, err, storeErr)
 	}
 	rows := []repository.RepositoryRef{
 		{Kind: "branch", Name: "main", HeadSHA: "abc"},
 		{Kind: "tag", Name: "v1", HeadSHA: "def"},
 	}
 	store := cov8RefListStore{refs: rows}
-	if code, _, err := ValidateSelectedRepositoryRef(ctx, store, "repo-1", "main", "abc"); code != 0 || err != nil {
-		t.Errorf("indexed match = %d, %v; want 0, nil", code, err)
+	if verdict, err := ValidateSelectedRepositoryRef(ctx, store, "repo-1", "main", "abc"); verdict != (RefVerdict{}) || err != nil {
+		t.Errorf("indexed match = %+v, %v; want the zero verdict, nil", verdict, err)
 	}
-	if code, _, err := ValidateSelectedRepositoryRef(ctx, store, "repo-1", "def", "def"); code != 0 || err != nil {
-		t.Errorf("sha match = %d, %v; want 0, nil", code, err)
-	}
-	if code, msg, err := ValidateSelectedRepositoryRef(ctx, store, "repo-1", "main", "zzz"); code != 409 || err != nil || msg == "" {
-		t.Errorf("stale match = %d, %q, %v; want 409, message, nil", code, msg, err)
-	}
-	if code, _, err := ValidateSelectedRepositoryRef(ctx, store, "repo-1", "nope", "zzz"); code != 404 || err != nil {
-		t.Errorf("miss = %d, %v; want 404, nil", code, err)
+	if verdict, err := ValidateSelectedRepositoryRef(ctx, store, "repo-1", "def", "def"); verdict != (RefVerdict{}) || err != nil {
+		t.Errorf("sha match = %+v, %v; want the zero verdict, nil", verdict, err)
 	}
 }
 

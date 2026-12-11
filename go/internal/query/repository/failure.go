@@ -7,7 +7,11 @@ import (
 	"errors"
 	"net/http"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/repository/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
@@ -87,6 +91,14 @@ const (
 // "content store not configured", and "content store coverage unavailable".
 const coverageReadFailedLastError = "content store coverage read failed"
 
+// refConflictEvent is the request-span event writeRefVerdict adds for a 409
+// ref conflict; refConflictCodeAttribute carries the conflict code, a closed
+// set of two values. Neither carries a repository id or a ref.
+const (
+	refConflictEvent         = "eshu.repository.ref_conflict"
+	refConflictCodeAttribute = "eshu.repository.ref_conflict.code"
+)
+
 // coverageCapability is the capability a coverage-read verdict names; stats
 // and story both answer under the context-overview capability.
 const coverageCapability = "platform_impact.context_overview"
@@ -151,16 +163,49 @@ func writeSelectorAnswer(w http.ResponseWriter, r *http.Request, err error, capa
 	tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, selector.LookupFailureMessage)
 }
 
-// writeRefVerdict answers a non-zero readmodel.ValidateSelectedRepositoryRef
-// verdict with its fixed message and a literal status: 404 when the ref is
-// unknown, otherwise 409 (the ref is known but not indexed, or branch
-// metadata is unavailable). The validator returns only those two statuses;
-// naming them as literals keeps every status this package writes visible to
-// the #7674 writer guard.
-func writeRefVerdict(w http.ResponseWriter, status int, message string) {
-	if status == http.StatusNotFound {
-		querycontract.WriteError(w, http.StatusNotFound, message)
+// writeRefVerdict answers a rejected readmodel.ValidateSelectedRepositoryRef
+// verdict with its fixed message and a literal status: 404 when no captured
+// source ref names the selector, otherwise 409. The validator returns only
+// those two statuses; naming them as literals keeps every status this package
+// writes visible to the #7674 writer guard.
+//
+// The 409 carries the structured conflict packet (#12492), in the shape the
+// ambiguous selector answer uses (#10655): an envelope request gets the
+// ErrorEnvelope with the verdict's stable code (ref_not_indexed or
+// ref_metadata_unavailable) and requested_ref, indexed_ref, and
+// requested_ref_head_sha under details; any other request gets the same
+// packet at the top level beside the error and detail text it always
+// carried. The packet holds only the caller's selector and commit SHAs the
+// branches and tree routes already return for the resolved repository.
+//
+// The conflict is also recorded as the eshu.repository.ref_conflict event on
+// the request span, with the code as its only attribute, so an operator can
+// tell a re-index window from an ambiguous selector without the body.
+func writeRefVerdict(w http.ResponseWriter, r *http.Request, verdict readmodel.RefVerdict, capability string) {
+	if verdict.Status == http.StatusNotFound {
+		querycontract.WriteError(w, http.StatusNotFound, verdict.Message)
 		return
 	}
-	querycontract.WriteError(w, http.StatusConflict, message)
+	trace.SpanFromContext(r.Context()).AddEvent(
+		refConflictEvent,
+		trace.WithAttributes(attribute.String(refConflictCodeAttribute, string(verdict.Code))),
+	)
+	details := verdict.ConflictDetails()
+	if querycontract.AcceptsEnvelope(r) {
+		querycontract.WriteErrorEnvelope(w, r, http.StatusConflict, &querycontract.ErrorEnvelope{
+			Code:       verdict.Code,
+			Message:    verdict.Message,
+			Capability: capability,
+			Details:    details,
+		})
+		return
+	}
+	body := make(map[string]any, len(details)+3)
+	for key, value := range details {
+		body[key] = value
+	}
+	body["code"] = verdict.Code
+	body["error"] = http.StatusText(http.StatusConflict)
+	body["detail"] = verdict.Message
+	querycontract.WriteJSON(w, http.StatusConflict, body)
 }

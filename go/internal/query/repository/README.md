@@ -77,6 +77,34 @@ and span error when the selector read runs out its 2s route budget
 (`context.DeadlineExceeded`). Coverage re-resolves the selector and answers
 that second resolution the same way.
 
+## Ref conflicts
+
+The tree and content routes validate an explicit `ref` selector against the
+commit the content store holds (`readmodel.ValidateSelectedRepositoryRef`). A
+request without `ref` is never validated: it serves the indexed snapshot, and
+reports its commit as `ref`, even while a branch head is ahead of it. The
+content writer (`storage/postgres/content_writer.go` `Write`) upserts
+`repository_refs` before the file batches of the same generation and outside a
+transaction, so during a re-index a branch head can name a commit the files do
+not hold yet. The indexed commit a selector is checked against is the commit
+of the first indexed file by path on the tree route (`repositoryTreeRef`, or
+`RepoFilePathContext` on the pushed-down paths) and the requested file's own
+commit on the content route; the `409` reports that value as `indexed_ref`.
+
+A selector that names a captured ref whose head is not the indexed commit
+answers `409` with code `ref_not_indexed`; a repository with no captured refs
+answers `409` with `ref_metadata_unavailable`; a selector no captured ref names
+answers the plain `404`. `writeRefVerdict` writes the `409` in the shape the
+ambiguous selector uses: an envelope request gets the `ErrorEnvelope` with the
+code and `requested_ref`, `indexed_ref`, and (on `ref_not_indexed`)
+`requested_ref_head_sha` under `details`; any other request gets the same
+fields at the top level beside the `error` and `detail` text it always carried.
+The ambiguous selector keeps its own `ambiguous` code, so a caller tells the
+two `409`s apart by code alone. Each ref conflict adds an
+`eshu.repository.ref_conflict` event, carrying only the code, to the request
+span. OpenAPI: the `RepositoryRefConflict` response and the
+`RepositoryRefConflictError` schema.
+
 ## Read failures
 
 Every route step that fails a read maps a reader fence or graph verdict through

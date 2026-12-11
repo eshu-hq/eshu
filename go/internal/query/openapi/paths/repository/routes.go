@@ -261,13 +261,13 @@ const Routes = `
       "get": {
         "tags": ["repositories"],
         "summary": "Get repository file tree",
-        "description": "Lists one directory level (or the full subtree with recursive=true) reconstructed from the content-store file index. The 50,000-file cap applies after path and language selection; truncated means the matching subtree exceeds the cap. Returns directory and file entries; child_count on a directory is the number of descendant files. The ref reflects the indexed commit SHA the tree was built from. When ref is supplied, it must resolve to the indexed commit; known but unindexed refs return 409 instead of silently falling back. Scoped tokens receive the same shape; a repository outside the caller's grant 404s like sibling repository routes.",
+        "description": "Lists one directory level (or the full subtree with recursive=true) reconstructed from the content-store file index. The 50,000-file cap applies after path and language selection; truncated means the matching subtree exceeds the cap. Returns directory and file entries; child_count on a directory is the number of descendant files. The ref reflects the indexed commit SHA the tree was built from. Without ref the route serves the indexed snapshot, including while a branch head is ahead of it. When ref is supplied, it must resolve to the indexed commit; a known but unindexed ref returns 409 ref_not_indexed, and a repository with no captured source refs 409 ref_metadata_unavailable, each carrying requested_ref and indexed_ref instead of silently falling back. Scoped tokens receive the same shape; a repository outside the caller's grant 404s like sibling repository routes.",
         "operationId": "getRepositoryTree",
         "x-scoped-token-support": true,
         "parameters": [
           {"$ref": "#/components/parameters/RepoId"},
           {"name": "path", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Directory subpath to list, relative to the repository root. An exact file path returns 404, including with a language filter."},
-          {"name": "ref", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Branch name or commit SHA selector. The request succeeds only when the selector resolves to the indexed commit; unavailable or unindexed refs return an error."},
+          {"name": "ref", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Branch name or commit SHA selector. The request succeeds only when the selector resolves to the indexed commit; an unindexed ref or unavailable ref metadata returns 409 (RepositoryRefConflict) and an unknown ref 404. Omit it to read the indexed snapshot."},
           {"name": "recursive", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "When true, return the full subtree instead of a single directory level."},
           {"name": "language", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Filter the listing to files of this language/source-type (e.g. go, python, hcl, yaml). Aliases expand to a family: typescript also matches tsx; terraform also matches hcl/tfvars. A path with no matching files returns an empty listing, not 404."}
         ],
@@ -308,7 +308,7 @@ const Routes = `
             }
           },
           "400": {"$ref": "#/components/responses/BadRequest"},
-          "409": {"$ref": "#/components/responses/Conflict"},
+          "409": {"$ref": "#/components/responses/RepositoryRefConflict"},
           "404": {"$ref": "#/components/responses/NotFound"},
           "500": {"$ref": "#/components/responses/InternalError"}
         }
@@ -318,12 +318,12 @@ const Routes = `
       "get": {
         "tags": ["repositories"],
         "summary": "Get repository file content",
-        "description": "Returns the indexed bytes of a single repository file from the content store. Text is returned as utf-8; non-UTF-8 bytes are base64-encoded. size is the original byte length and truncated=true signals the byte cap was reached. When ref is supplied, it must resolve to the indexed commit; known but unindexed refs return 409 instead of silently falling back. The endpoint never returns content the collectors redact.",
+        "description": "Returns the indexed bytes of a single repository file from the content store. Text is returned as utf-8; non-UTF-8 bytes are base64-encoded. size is the original byte length and truncated=true signals the byte cap was reached. Without ref the route serves the indexed file, including while a branch head is ahead of it. When ref is supplied, it must resolve to the indexed commit; a known but unindexed ref returns 409 ref_not_indexed, and a repository with no captured source refs 409 ref_metadata_unavailable, each carrying requested_ref and indexed_ref instead of silently falling back. The endpoint never returns content the collectors redact.",
         "operationId": "getRepositoryContent",
         "parameters": [
           {"$ref": "#/components/parameters/RepoId"},
           {"name": "path", "in": "query", "required": true, "schema": {"type": "string"}, "description": "Repository-relative file path to read."},
-          {"name": "ref", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Branch name or commit SHA selector. The request succeeds only when the selector resolves to the indexed commit; unavailable or unindexed refs return an error."}
+          {"name": "ref", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Branch name or commit SHA selector. The request succeeds only when the selector resolves to the indexed commit; an unindexed ref or unavailable ref metadata returns 409 (RepositoryRefConflict) and an unknown ref 404. Omit it to read the indexed snapshot."}
         ],
         "responses": {
           "503": {"$ref": "#/components/responses/ServiceUnavailable"},
@@ -348,7 +348,7 @@ const Routes = `
             }
           },
           "400": {"$ref": "#/components/responses/BadRequest"},
-          "409": {"$ref": "#/components/responses/Conflict"},
+          "409": {"$ref": "#/components/responses/RepositoryRefConflict"},
           "404": {"$ref": "#/components/responses/NotFound"},
           "500": {"$ref": "#/components/responses/InternalError"}
         }

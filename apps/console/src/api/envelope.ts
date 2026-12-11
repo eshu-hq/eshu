@@ -30,6 +30,11 @@ export interface EshuError {
     readonly current?: string;
     readonly required?: string;
   };
+  // details is the open per-verdict map the API attaches to a structured
+  // error (for example requested_ref and indexed_ref on ref_not_indexed, or
+  // candidates on ambiguous). Values are unvalidated wire data: read them
+  // through a narrowing helper, never render them directly.
+  readonly details?: Readonly<Record<string, unknown>>;
 }
 
 export interface EshuEnvelope<TData> {

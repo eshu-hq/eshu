@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { EshuApiClient } from "./client";
+import { EshuApiHttpError, type EshuApiClient } from "./client";
 import { decodeRepoFile, loadRepoBranches, loadRepoFile, loadRepoTree } from "./repoSource";
 
 describe("repoSource", () => {
@@ -338,6 +338,47 @@ describe("repoSource", () => {
     } as unknown as EshuApiClient;
     const file = await loadRepoFile(client, "repo-1", "missing");
     expect(file.provenance).toBe("unavailable");
+  });
+
+  it("keeps the structured ref conflict on an unavailable file", async () => {
+    const client = {
+      get: async () => {
+        throw new EshuApiHttpError(409, {
+          code: "ref_not_indexed",
+          message: "selected ref is not indexed",
+          details: {
+            requested_ref: "main",
+            requested_ref_head_sha: "def456",
+            indexed_ref: "abc123",
+          },
+        });
+      },
+    } as unknown as EshuApiClient;
+
+    const file = await loadRepoFile(client, "repo-1", "README.md", "main");
+
+    expect(file.provenance).toBe("unavailable");
+    expect(file.conflict?.kind).toBe("ref_not_indexed");
+    expect(file.conflict?.requestedRef).toBe("main");
+    expect(file.conflict?.indexedRef).toBe("abc123");
+  });
+
+  it("reports no conflict for a served file or a non-conflict failure", async () => {
+    const served = {
+      get: async () => ({
+        data: { path: "README.md", ref: "abc123", encoding: "utf-8", content: "x", size: 1 },
+        error: null,
+        truth: null,
+      }),
+    } as unknown as EshuApiClient;
+    expect((await loadRepoFile(served, "repo-1", "README.md")).conflict).toBeNull();
+
+    const missing = {
+      get: async () => {
+        throw new EshuApiHttpError(404);
+      },
+    } as unknown as EshuApiClient;
+    expect((await loadRepoFile(missing, "repo-1", "README.md")).conflict).toBeNull();
   });
 
   it("returns unavailable provenance when content returns an Eshu error envelope", async () => {
