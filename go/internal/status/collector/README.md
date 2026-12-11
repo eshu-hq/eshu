@@ -31,8 +31,14 @@ coordinator registration, vulnerability-source evidence, and fact evidence.
 
 - `BackpressureSnapshot` — bounded claim pressure for one collector
   family/instance/source-system tuple
-- `FactEvidence` — persisted source/reducer fact evidence for one collector
-  runtime, without source payload identifiers
+- `FactEvidence`, `EvidenceSourceCleanScan` — persisted source, reducer, and
+  clean-scan fact evidence for one collector runtime, without source payload
+  identifiers. Zero-fact `clean_scan` rows with non-zero timestamps represent
+  active, non-stream-dropped zero-fact generations and transition health from
+  `registered` to `observed` with a distinct blocker
+  (`"clean scan completed with zero facts"`) rather than
+  `"no fact evidence observed yet"`, without creating phantom unregistered rows
+  when multiple coordinator instances exist (#12477)
 - `GenerationDeadLetterSnapshot` — collector generation commit failures
   quarantined before normal queue rows existed
 - `CatalogEntry`, `DefaultCatalog`, `KnownKinds` — the readiness catalog:

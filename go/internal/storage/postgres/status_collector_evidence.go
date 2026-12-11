@@ -15,8 +15,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 )
 
-// collectorFactEvidenceQuery summarizes active source and reducer fact evidence
-// per collector instance for the collector-readiness surface.
+// collectorFactEvidenceQuery summarizes active source, reducer, and clean-scan
+// fact evidence per collector instance for the collector-readiness surface.
 //
 // #3466: this read joins the precomputed collector_evidence_summary materialized
 // table instead of aggregating fact_records on every request. The per-scope
@@ -95,8 +95,14 @@ func readCollectorFactEvidence(
 		row.ObservationCount = int(observationCount)
 		row.LastObservedAt = row.LastObservedAt.UTC()
 		row.UpdatedAt = row.UpdatedAt.UTC()
-		if row.CollectorKind == "" || row.EvidenceSource == "" || row.ObservationCount <= 0 {
+		if row.CollectorKind == "" || row.EvidenceSource == "" || row.ObservationCount < 0 {
 			continue
+		}
+		if row.ObservationCount == 0 {
+			if row.EvidenceSource != collector.EvidenceSourceCleanScan ||
+				(row.LastObservedAt.IsZero() && row.UpdatedAt.IsZero()) {
+				continue
+			}
 		}
 		output = append(output, row)
 	}

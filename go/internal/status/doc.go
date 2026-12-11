@@ -27,9 +27,9 @@
 // target counts without registry object names, package names, or credentials.
 // collector.RuntimeStatus rows derive a unified collector inventory from
 // workflow coordinator registrations, durable direct status evidence, and
-// active persisted source or reducer fact evidence, including Git repository
-// ingestion facts, so coordinator-managed, direct-mode, disabled, and
-// unregistered collectors are visible in one operator view.
+// active persisted source, reducer, or clean zero-fact scan (`clean_scan`)
+// evidence, including Git repository ingestion facts, so coordinator-managed,
+// direct-mode, disabled, and unregistered collectors are visible in one operator view.
 // collector.PromotionProof rows (collector.PromotionProofs over a
 // CollectorCatalog) project that runtime evidence into a deterministic,
 // credential-safe promotion verdict per collector family or instance:

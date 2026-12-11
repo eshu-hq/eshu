@@ -4,6 +4,7 @@
 package collector
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -127,4 +128,31 @@ func partialHealthBlocker(row RuntimeStatus) string {
 		return "runtime health partial: aws_warning " + strings.Join(details, "; ")
 	}
 	return "runtime health partial: some work did not complete"
+}
+
+// RenderPromotionProofLines renders one compact, shareable line per
+// collector promotion proof for the plain-text status surface.
+func RenderPromotionProofLines(rows []PromotionProof) []string {
+	if len(rows) == 0 {
+		return nil
+	}
+	lines := []string{"Collector promotion proofs:"}
+	for _, row := range rows {
+		identity := row.CollectorKind
+		if row.InstanceID != "" {
+			identity = row.InstanceID + " kind=" + row.CollectorKind
+		}
+		line := fmt.Sprintf("  %s state=%s readback=%s", identity, row.PromotionState, row.ReducerReadback)
+		if row.FixtureOnly {
+			line += " fixture_only=true"
+		}
+		if len(row.Blockers) > 0 {
+			line += fmt.Sprintf(" blocker=%q", row.Blockers[0])
+		}
+		if len(row.RetiredDisabledInstances) > 0 {
+			line += fmt.Sprintf(" retired_disabled=%d", len(row.RetiredDisabledInstances))
+		}
+		lines = append(lines, line)
+	}
+	return lines
 }

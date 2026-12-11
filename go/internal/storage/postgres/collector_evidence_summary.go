@@ -21,7 +21,12 @@ const activeCollectorScopesCTE = `active_scopes AS (
 SELECT
     scope.collector_kind,
     scope.scope_id,
-    scope.active_generation_id AS generation_id
+    scope.active_generation_id AS generation_id,
+    scope.source_system,
+    COALESCE(NULLIF(BTRIM(scope.payload ->> 'instance_id'), ''), '') AS scope_instance_id,
+    generation.observed_at,
+    generation.ingested_at,
+    COALESCE((generation.payload ->> 'stream_dropped')::boolean, false) AS stream_dropped
 FROM ingestion_scopes AS scope
 JOIN scope_generations AS generation
   ON generation.scope_id = scope.scope_id
@@ -30,10 +35,12 @@ WHERE scope.active_generation_id IS NOT NULL
   AND scope.collector_kind IN (
     'aws',
     'ci_cd_run',
+    'cloudflare',
     'documentation',
     'git',
     'grafana',
     'jira',
+    'kubernetes_live',
     'loki',
     'oci_registry',
     'package_registry',
@@ -61,36 +68,63 @@ WHERE scope.active_generation_id IS NOT NULL
 // of whether the final statement reads it); the final DELETE removes summary rows
 // whose (scope_id, generation_id, evidence_source, source_system) is no longer in
 // the recomputed active set. That delete-stale step is what makes the resweep
-// self-healing for every change class — superseded generations, fully tombstoned
-// scopes, and FK-cascade pruned generations all drop out without per-key dirty
-// tracking. materialized_at is stamped from the bound parameter ($1), never wall
-// clock, so resume/replay is deterministic.
+// self-healing for every change class — superseded generations, clean-to-fact
+// transitions, and FK-cascade pruned generations all converge without per-key
+// dirty tracking. materialized_at is stamped from the bound parameter ($1), never
+// wall clock, so resume/replay is deterministic.
+//
+// Active scopes whose active generation holds zero live non-tombstone facts and
+// is not marked stream_dropped (for example an empty OCI registry or a
+// repository with zero open security alerts) emit a single 'clean_scan' row
+// (observation_count = 0, generation timestamps) via NOT EXISTS against
+// fact_computed so fact_records is scanned only once (#12477).
 //
 // source_system collapses the original NULL group (blank or whitespace-only
 // source systems, previously NULLIF(BTRIM(...))) to the empty-string sentinel the
 // primary key requires; the read reconstructs the no-source-system case by
 // excluding empty-string source systems.
 //
-// collector_instance_id is the per-scope DISTINCT ON identity the snapshot read
-// evaluated per request before the #10601 leg1 summary read (reopened):
-// newest non-blank collector_instance_id by updated_at DESC, work_item_id ASC.
-// It is a non-key attribute of the existing grain (the empty-string sentinel
-// covers scopes with no non-blank work item), so an instance change on an
-// unchanged scope upserts in place and the delete-stale key is unchanged.
+// collector_instance_id prefers the per-scope DISTINCT ON workflow_work_items
+// identity (#10601: newest non-blank collector_instance_id by updated_at DESC,
+// work_item_id ASC) and falls back to ingestion_scopes.payload->>'instance_id'
+// stamped by extension-hosted collectors so pruned work-item history does not
+// drop instance attribution (#12477).
 const rebuildCollectorEvidenceSummarySQL = `
 WITH ` + activeCollectorScopesCTE + `,
-computed AS (
+scoped_instances AS (
+SELECT
+    scope.collector_kind,
+    scope.scope_id,
+    scope.generation_id,
+    scope.source_system,
+    scope.observed_at,
+    scope.ingested_at,
+    scope.stream_dropped,
+    COALESCE(NULLIF(BTRIM(instance.collector_instance_id), ''), NULLIF(scope.scope_instance_id, ''), '') AS collector_instance_id
+FROM active_scopes AS scope
+LEFT JOIN LATERAL (
+  SELECT workflow_item.collector_instance_id
+  FROM workflow_work_items AS workflow_item
+  WHERE workflow_item.collector_kind = scope.collector_kind
+    AND workflow_item.scope_id = scope.scope_id
+    AND workflow_item.generation_id = scope.generation_id
+    AND NULLIF(BTRIM(workflow_item.collector_instance_id), '') IS NOT NULL
+  ORDER BY workflow_item.updated_at DESC, workflow_item.work_item_id ASC
+  LIMIT 1
+) AS instance ON TRUE
+),
+fact_computed AS (
 SELECT
     scope.collector_kind,
     scope.scope_id,
     scope.generation_id,
     per_scope.evidence_source,
     per_scope.source_system,
-    COALESCE(NULLIF(BTRIM(instance.collector_instance_id), ''), '') AS collector_instance_id,
+    scope.collector_instance_id,
     per_scope.observation_count,
     per_scope.last_observed_at,
     per_scope.last_ingested_at
-FROM active_scopes AS scope
+FROM scoped_instances AS scope
 JOIN LATERAL (
   SELECT
     CASE
@@ -107,16 +141,37 @@ JOIN LATERAL (
       AND fact.is_tombstone = FALSE
   GROUP BY evidence_source, source_system
 ) AS per_scope ON TRUE
-LEFT JOIN LATERAL (
-  SELECT workflow_item.collector_instance_id
-  FROM workflow_work_items AS workflow_item
-  WHERE workflow_item.collector_kind = scope.collector_kind
-    AND workflow_item.scope_id = scope.scope_id
-    AND workflow_item.generation_id = scope.generation_id
-    AND NULLIF(BTRIM(workflow_item.collector_instance_id), '') IS NOT NULL
-  ORDER BY workflow_item.updated_at DESC, workflow_item.work_item_id ASC
-  LIMIT 1
-) AS instance ON TRUE
+),
+computed AS (
+    SELECT
+        collector_kind,
+        scope_id,
+        generation_id,
+        evidence_source,
+        source_system,
+        collector_instance_id,
+        observation_count,
+        last_observed_at,
+        last_ingested_at
+    FROM fact_computed
+    UNION ALL
+    SELECT
+        scope.collector_kind,
+        scope.scope_id,
+        scope.generation_id,
+        'clean_scan' AS evidence_source,
+        COALESCE(NULLIF(BTRIM(scope.source_system), ''), '') AS source_system,
+        scope.collector_instance_id,
+        0::bigint AS observation_count,
+        scope.observed_at AS last_observed_at,
+        scope.ingested_at AS last_ingested_at
+    FROM scoped_instances AS scope
+    WHERE NOT scope.stream_dropped
+      AND NOT EXISTS (
+      SELECT 1 FROM fact_computed AS fc
+      WHERE fc.scope_id = scope.scope_id
+        AND fc.generation_id = scope.generation_id
+    )
 ),
 upserted AS (
     INSERT INTO collector_evidence_summary (
