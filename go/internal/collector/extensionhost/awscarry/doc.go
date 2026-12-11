@@ -64,10 +64,16 @@
 // reason. aws_relationship is carried by its top-level service_kind, which
 // its schema leaves to additionalProperties; it is the one named exception
 // to the rule that the schema declares the service key. aws_warning is never
-// carried. aws_tag_observation has no schema, the SSM host kinds are not
-// emitted by the live claim path, and the Trusted Advisor kinds carry the
-// flagged resource's region or null rather than the loader region, so all of
-// them are excluded.
+// carried. aws_tag_observation has no schema, and the Trusted Advisor kinds
+// carry the flagged resource's region or null rather than the loader region,
+// so they are excluded. The SSM host kinds (aws_ssm_host_application,
+// aws_ssm_host_platform) are emitted by the live claim path under the opt-in
+// ssm_host_inventory service and are excluded by design (eshu-hq/eshu#12586):
+// reducer/ssmhost supersedes per host, so committed truth stands through a
+// generation with no host rows and the host read model reports it unknown
+// (stale once the committed capture ages past its bound), while a carried row would restate a host the claim did not admit. A
+// throttled ssm_host_inventory discovery call still decides a slice, which
+// reports no_source_rows or no_predecessor.
 //
 // A cut posture read (eshu-hq/eshu#12540) is a separate case. The collector
 // keeps the vulnerability posture rows it read before a deadline, record
