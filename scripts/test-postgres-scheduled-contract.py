@@ -83,6 +83,25 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertIn(pattern, CONTRACT.PR_PATHS)
             self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
+    def test_aws_carry_forward_store_enrolled_in_pr_paths(self) -> None:
+        pattern = "go/internal/storage/postgres/facts/carry/*.go"
+        self.assertIn(pattern, CONTRACT.PR_PATHS)
+        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+
+    def test_aws_carry_forward_live_proofs_run_in_the_readiness_group(self) -> None:
+        inventory = json.loads(
+            (ROOT / "scripts/lib/postgres_scheduled_inventory.d/readiness.json").read_text(encoding="utf-8")
+        )
+        for name in (
+            "transient_carry_expiry_live_test.go",
+            "transient_carry_for_share_live_test.go",
+            "transient_carry_live_test.go",
+            "transient_carry_relationship_live_test.go",
+        ):
+            row = inventory[f"go/internal/storage/postgres/{name}"]
+            self.assertEqual(row["group"], "readiness")
+            self.assertTrue(row["tests"], f"no tests enrolled for {name}")
+
     def test_drift_repo_reopen_trigger_perf_live_helpers_enrolled_in_pr_paths(self) -> None:
         target = "go/internal/storage/postgres/drift_repo_reopen_trigger_perf_live_helpers_test.go"
         self.assertIn(target, CONTRACT.PR_PATHS)
