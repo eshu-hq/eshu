@@ -8,7 +8,7 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "lib"))
 
-from live_tests_registry import load_ledger_text  # noqa: E402
+from live_tests_registry import load_ledger_text, load_non_dsn_proofs  # noqa: E402
 
 
 HEADER = """version: live-tests/v1
@@ -31,6 +31,14 @@ ROW = """  - file: go/one_live_test.go
     class: postgres_ci
     reason: owned fixture
     runner: live-postgres-readiness
+"""
+PROOFS = """non_dsn_proofs:
+  # Comments and blank lines may separate entries.
+  - file: go/a/one_proof_test.go
+    reason: hermetic fixture
+
+  - file: go/b/two_proof_test.go
+    reason:
 """
 
 
@@ -122,6 +130,38 @@ class LiveTestsRegistryTest(unittest.TestCase):
             HEADER + "fragments:\n  - live-tests.d/one.yaml\n",
             encoding="utf-8",
         )
+        with self.assertRaises(ValueError):
+            load_ledger_text(self.manifest)
+
+    def test_non_dsn_proofs_block_flattens_and_parses(self) -> None:
+        """The optional block survives flattening and yields ordered entries (#12585)."""
+        self.write(PROOFS + "fragments:\n  - live-tests.d/one.yaml\n")
+        text = load_ledger_text(self.manifest)
+        self.assertIn(PROOFS, text)
+        self.assertEqual(load_non_dsn_proofs(text), [
+            ("go/a/one_proof_test.go", "hermetic fixture"),
+            ("go/b/two_proof_test.go", ""),
+        ])
+        self.write("fragments:\n  - live-tests.d/one.yaml\n")
+        self.assertEqual(load_non_dsn_proofs(load_ledger_text(self.manifest)), [])
+
+    def test_malformed_non_dsn_proofs_fail(self) -> None:
+        """Only file-then-reason entries, as a block before the rows, load."""
+        entry = "  - file: go/a/one_proof_test.go\n    reason: fixture\n"
+        seeds = {
+            "inline value": "non_dsn_proofs: []\n",
+            "reason first": "non_dsn_proofs:\n    reason: fixture\n",
+            "missing reason": "non_dsn_proofs:\n  - file: go/a/one_proof_test.go\n",
+            "unknown field": "non_dsn_proofs:\n" + entry + "    tag: ~\n",
+            "row fields": "non_dsn_proofs:\n" + ROW,
+            "duplicate block": "non_dsn_proofs:\n" + entry + "non_dsn_proofs:\n" + entry,
+        }
+        for name, block in seeds.items():
+            with self.subTest(name=name):
+                self.write(block + "fragments:\n  - live-tests.d/one.yaml\n")
+                with self.assertRaises(ValueError):
+                    load_ledger_text(self.manifest)
+        self.write("fragments:\n  - live-tests.d/one.yaml\n" + "non_dsn_proofs:\n" + entry)
         with self.assertRaises(ValueError):
             load_ledger_text(self.manifest)
 

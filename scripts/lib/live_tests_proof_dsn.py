@@ -1,9 +1,14 @@
-"""Find *_proof_test.go files that skip when their DSN is unset (#12585).
+"""Cross-check non_dsn_proofs entries for a DSN gate (#12585).
 
-Scope is the *_proof_test.go suffix only (arbiter ruling RE:12585-ledger,
-recorded on #12585). A *_proof_test.go that defines a
-Test func is DSN-gated when its own source, or a function it calls (followed
-transitively), meets one of two rules:
+This is a cross-check, not the enumeration. live_tests_proof_enum.py holds
+every *_proof_test.go to exactly one of a ledger row or a non_dsn_proofs
+entry (arbiter ruling RE:12585-arb-design, recorded on #12585), and fails an
+entry this module flags. The matching is frozen as of that ruling: it has
+the known limits listed below, so a file it does not flag is not proven
+hermetic. #12600 tracks the runtime check from Go test events.
+
+A *_proof_test.go that defines a Test func is DSN-gated when its own source,
+or a function it calls (followed transitively), meets one of two rules:
 
   (i)  it reads an env var through os.Getenv or os.LookupEnv whose argument
        names DSN: a literal or identifier containing DSN, a nested expression
@@ -43,6 +48,17 @@ Known limits, matched by regex rather than type checking:
   * Method calls on values returned from another package are not followed;
     the call that produced the value is. Dot and blank imports are not
     followed.
+
+Limits found in the third review round, kept rather than fixed:
+
+  * Only `name(` and `alias.Name(` calls are followed. A function value
+    passed to t.Run (t.Run("pg", runAgainstPostgres)), a func literal held in
+    a var, and a generic call with type arguments (openProof[string](t)) are
+    not.
+  * An env read in a package-level var initializer or in init() is not tied
+    to any Test func, and a TestMain that exits before m.Run is not seen.
+  * A name that only aliases another name (const proofEnv = baseEnv) on a
+    line with neither DSN nor "+" is not resolved.
 """
 
 import os
@@ -370,11 +386,3 @@ def dsn_gated_proofs(repo_root: str, tracked: list[str]) -> list[str]:
     found.extend(proof for proof, callees in candidates.items() if callees & gated)
     return sorted(found)
 
-
-def classified_dsn_gated_proofs(repo_root: str, tracked: list[str], rows: set[str]) -> list[str]:
-    """Return the DSN-gated proof files, exiting if the ledger lacks a row."""
-    found = dsn_gated_proofs(repo_root, tracked)
-    missing = [path for path in found if path not in rows]
-    if missing:
-        sys.exit(f"{len(missing)} unclassified DSN-gated proof test(s), first: {missing[:5]}")
-    return found

@@ -13,7 +13,10 @@ import sys
 ROOT_KEYS = frozenset({
     "version", "updated_at", "issue", "parent_issue", "owners",
     "legacy_scheduled_exemptions", "purpose", "design", "tests", "fragments",
+    "non_dsn_proofs",
 })
+# non_dsn_proofs may be absent: every *_proof_test.go then needs a ledger row.
+OPTIONAL_ROOT_KEYS = frozenset({"non_dsn_proofs"})
 POLICY_KEYS = frozenset({
     "baseline_main", "steward", "tracking_issue", "count", "sha256",
 })
@@ -23,11 +26,50 @@ ROOT_FIELD = re.compile(r"([a-z_]+):(?: (.*))?\Z")
 POLICY_FIELD = re.compile(r"  ([a-z0-9_]+): (.+)\Z")
 ROW_FIELD = re.compile(r"    ([a-z_]+): (.*)\Z")
 ROW_START = re.compile(r"  - file: (\S+)\Z")
+PROOF_REASON = re.compile(r"    reason:(?: (.*))?\Z")
 
 
 def _significant(line: str) -> bool:
     """Return whether a line carries a ledger field rather than spacing."""
     return bool(line.strip()) and not line.lstrip().startswith("#")
+
+
+def _proof_entries(lines: list[str], source: object) -> list[tuple[str, str]]:
+    """Parse non_dsn_proofs lines into ordered (file, reason) pairs.
+
+    Each entry is a file line then a reason line, nothing else. A blank
+    reason parses as "" so the ledger verifier can name it (#12585).
+    """
+    entries: list[tuple[str, str]] = []
+    pending = ""
+    for line in lines:
+        if not _significant(line):
+            continue
+        start = ROW_START.fullmatch(line)
+        reason = PROOF_REASON.fullmatch(line)
+        if start and not pending:
+            pending = start.group(1)
+        elif reason and pending:
+            entries.append((pending, reason.group(1) or ""))
+            pending = ""
+        else:
+            raise ValueError(f"{source}: malformed non_dsn_proofs line: {line}")
+    if pending:
+        raise ValueError(f"{source}: non_dsn_proofs entry has no reason: {pending}")
+    return entries
+
+
+def load_non_dsn_proofs(text: str) -> list[tuple[str, str]]:
+    """Return the non_dsn_proofs entries of flat ledger text, in file order."""
+    lines = text.splitlines()
+    if "non_dsn_proofs:" not in lines:
+        return []
+    block = []
+    for line in lines[lines.index("non_dsn_proofs:") + 1:]:
+        if _significant(line) and not line.startswith(" "):
+            break
+        block.append(line)
+    return _proof_entries(block, "non_dsn_proofs")
 
 
 def _validate_rows(lines: list[str], source: pathlib.Path) -> list[str]:
@@ -80,6 +122,7 @@ def _parse_root(lines: list[str], source: pathlib.Path) -> tuple[str, list[str]]
     mode = ""
     section = ""
     data: list[str] = []
+    proofs: list[str] = []
     for line in lines:
         if not _significant(line):
             if mode:
@@ -98,7 +141,7 @@ def _parse_root(lines: list[str], source: pathlib.Path) -> tuple[str, list[str]]
                 if value is not None:
                     raise ValueError(f"{source}: {key} must be a block")
                 mode = key
-            elif key in ("owners", "legacy_scheduled_exemptions"):
+            elif key in ("owners", "legacy_scheduled_exemptions", "non_dsn_proofs"):
                 if value is not None:
                     raise ValueError(f"{source}: {key} must be a block")
             elif not value:
@@ -113,13 +156,16 @@ def _parse_root(lines: list[str], source: pathlib.Path) -> tuple[str, list[str]]
             if not match or match.group(1) not in POLICY_KEYS or match.group(1) in policy:
                 raise ValueError(f"{source}: unknown or duplicate exemption field: {line}")
             policy.add(match.group(1))
+        elif section == "non_dsn_proofs":
+            proofs.append(line)
         elif section in ("purpose", "design") and line.startswith("  "):
             continue
         else:
             raise ValueError(f"{source}: malformed root field: {line}")
     if not mode or (mode == "fragments" and "tests" in keys):
         raise ValueError(f"{source}: expected exactly one tests or fragments block")
-    if keys != ROOT_KEYS - ({"fragments"} if mode == "tests" else {"tests"}):
+    _proof_entries(proofs, source)
+    if keys | OPTIONAL_ROOT_KEYS != ROOT_KEYS - ({"fragments"} if mode == "tests" else {"tests"}):
         raise ValueError(f"{source}: missing root metadata")
     if policy != POLICY_KEYS:
         raise ValueError(f"{source}: incomplete legacy exemption policy")

@@ -10,7 +10,7 @@ import sys
 from reducer_contention_events import canonical_keys, verify_events, without_cgo_env
 
 WORKFLOW = Path(".github/workflows/delta-union-scheduled.yml")
-WORKFLOW_SHA256 = "de859a09ba3fb0506ae414a35bf5f9ce64f710c7b6f4a01d09cf63448e275f83"
+WORKFLOW_SHA256 = "46b06960716c8670287ccca68ec8f58ea5994839cb16b03a8a9b6c19603c0c67"
 SOURCE = Path("go/cmd/projector/delta_union_live_test.go")
 PACKAGE = "github.com/eshu-hq/eshu/go/cmd/projector"
 TESTS = (
@@ -25,6 +25,7 @@ PR_PATHS = (
     "go/go.mod", "go/go.sum", "scripts/ci/go-mod-download-retry.sh",
     "scripts/lib/delta_union_scheduled.py",
     "scripts/lib/live_tests_legacy_policy.py", "scripts/lib/live_tests_proof_dsn.py",
+    "scripts/lib/live_tests_proof_enum.py",
     "scripts/test-delta-union-scheduled.py",
     "scripts/lib/reducer_contention_events.py",
     "scripts/lib/verify-live-tests-ledger.py", "scripts/verify-live-tests-ledger.sh",

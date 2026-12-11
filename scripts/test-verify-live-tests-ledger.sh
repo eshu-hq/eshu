@@ -53,6 +53,8 @@ rm -f "${flat_ledger}.again"
 ledger="${flat_ledger}"
 python3 "${repo_root}/scripts/test-live-tests-registry.py" ||
 	fail "fragment loader contract failed"
+python3 "${repo_root}/scripts/test-live-tests-proof-enum.py" ||
+	fail "proof-file enumeration mirror failed"
 python3 "${repo_root}/scripts/test-nornic-ledger-guard-boundary.py" ||
 	fail "Nornic guard import boundary failed"
 
@@ -261,7 +263,8 @@ python3 - "${fixture}/ledger-badbackends.yaml" <<'EOF'
 import sys
 path = sys.argv[1]
 lines = open(path).read().splitlines(keepends=True)
-idx = next(i for i, l in enumerate(lines) if l.startswith("    reason: "))
+start = lines.index("tests:\n")
+idx = next(i for i, l in enumerate(lines) if i > start and l.startswith("    reason: "))
 lines.insert(idx + 1, "    backends: oracle\n")
 open(path, "w").write("".join(lines))
 EOF
@@ -289,7 +292,8 @@ python3 - "${fixture}/ledger-dupe.yaml" <<'EOF'
 import sys
 path = sys.argv[1]
 lines = open(path).read().splitlines(keepends=True)
-idx = next(i for i, l in enumerate(lines) if l.startswith("  - file: "))
+start = lines.index("tests:\n")
+idx = next(i for i, l in enumerate(lines) if i > start and l.startswith("  - file: "))
 block = lines[idx:idx + 4]
 assert len(block) == 4 and block[1].startswith("    tag: "), "anchor row not found"
 lines[idx:idx] = block
@@ -354,9 +358,10 @@ pin_fixture_legacy "${calm}/promoted.yaml"
 REPO_ROOT="${repo_root}" LEDGER_PATH="${calm}/promoted.yaml" "${script}" >/dev/null 2>&1 ||
 	fail "validator rejected a reviewed shrink of the legacy exemption set"
 
-# ── #12585: a *_proof_test.go that skips on a missing DSN needs a row ─────
-# The suffix does not matter: a proof that reads an unset DSN is a live proof
-# with no runner unless the ledger names one. A hermetic proof file stays out.
+# ── #12585: the DSN cross-check fixture set, then the enumeration ─────────
+# Every *_proof_test.go needs a ledger row or a non_dsn_proofs entry. The
+# detector must flag exactly the DSN-gated fixtures, so declaring the others
+# hermetic passes its cross-check.
 printf 'package calm\n\nimport (\n\t"os"\n\t"testing"\n)\n\nfunc TestCalmProof(t *testing.T) {\n\tif os.Getenv("ESHU_CALM_PROOF_DSN") == "" {\n\t\tt.Skip("set ESHU_CALM_PROOF_DSN to run the calm proof")\n\t}\n}\n' >"${calm}/calm_skip_proof_test.go"
 printf 'package calm\n\nimport (\n\t"os"\n\t"testing"\n)\n\nconst calmConstProofDSNEnv = "ESHU_CALM_CONST_PROOF_DSN"\n\nfunc TestCalmConstProof(t *testing.T) {\n\t_ = os.Getenv(calmConstProofDSNEnv)\n}\n' >"${calm}/calm_const_proof_test.go"
 printf 'package calm\n\nimport "testing"\n\nfunc TestCalmHermeticProof(t *testing.T) {}\n' >"${calm}/calm_hermetic_proof_test.go"
@@ -420,14 +425,17 @@ EOF
 cp "${calm}/promoted.yaml" "${calm}/proof-unclassified.yaml"
 proof_err="$(REPO_ROOT="${repo_root}" LEDGER_PATH="${calm}/proof-unclassified.yaml" "${script}" 2>&1)" &&
 	fail "validator passed with unclassified DSN-skipping proof files"
-[[ "${proof_err}" == *"15 unclassified DSN-gated proof test(s)"* ]] ||
+[[ "${proof_err}" == *"20 unclassified proof test(s)"* ]] ||
 	fail "unexpected unclassified proof error: ${proof_err}"
-cp "${calm}/promoted.yaml" "${calm}/proof-classified.yaml"
+calm_plain="calm_comment_proof_test.go calm_concat_url_proof_test.go calm_hermetic_proof_test.go calm_setup_proof_test.go calm_xpkg_label_proof_test.go"
+awk -v rel="${calm_rel}" -v names="${calm_plain}" '{ print } $0 == "non_dsn_proofs:" {
+	n = split(names, list, " "); for (i = 1; i <= n; i++) printf "  - file: %s/%s\n    reason: fixture hermetic proof\n", rel, list[i] }' \
+	"${calm}/promoted.yaml" >"${calm}/proof-classified.yaml"
 for proof in ${calm_gated}; do
 	printf '  - file: %s/%s\n    tag: ~\n    class: scheduled\n    reason: fixture DSN-gated proof with no CI runner\n' "${calm_rel}" "${proof}" >>"${calm}/proof-classified.yaml"
 done
 pin_fixture_legacy "${calm}/proof-classified.yaml"
 REPO_ROOT="${repo_root}" LEDGER_PATH="${calm}/proof-classified.yaml" "${script}" >/dev/null 2>&1 ||
-	fail "validator rejected classified DSN-skipping proof files beside a hermetic proof file"
+	fail "validator rejected classified DSN-gated proof rows beside declared hermetic proof files"
 
 printf 'test-verify-live-tests-ledger: RED/GREEN pair passed\n'

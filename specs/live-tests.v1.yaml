@@ -41,19 +41,24 @@ purpose: >
   file this ledger does not name, so a new unclassified live test can never
   pass as clean. A live test is any *_live_test.go file plus any
   *_test.go that carries a live_* build-tag atom and defines a Test func,
-  plus any *_proof_test.go that defines a Test func and skips on an unset
-  DSN: it reads an env var whose name, name constant, or name constant's
-  value contains DSN through os.Getenv or os.LookupEnv, or calls t.Skip and
-  references an identifier or string containing DSN, directly or through a
-  helper it calls in any same-directory .go file or a repo-internal imported
-  package (followed transitively; #12585; known limits in
-  scripts/lib/live_tests_proof_dsn.py), tracked or untracked (ignored
-  build output excluded); helper-only files ride with the files that use them. The validator also
-  pins each row's tag against the file's actual //go:build line.
+  tracked or untracked (ignored build output excluded); helper-only files
+  ride with the files that use them. Every *_proof_test.go is held to a
+  closed list instead (#12585): it is in exactly one of a ledger row, which
+  makes it a live proof, or the non_dsn_proofs list below, whose per-file
+  reason says why it needs no backend. Membership is by file name, and the
+  list is the only way a proof file passes without a row. The regex DSN
+  detector in scripts/lib/live_tests_proof_dsn.py is a cross-check on that
+  list, not the rule: an entry it flags as gated on a DSN fails, but it has
+  documented limits (function values passed to t.Run, package-level or init
+  env reads, TestMain exits, env names without DSN), so a false declaration
+  can still pass. #12600 tracks the runtime check, from Go test events, that
+  every test in a declared file runs and passes in CI instead of skipping.
+  The validator also pins each row's tag against the file's actual
+  //go:build line.
 
 design: >
   One row per live test file as purpose defines it (*_live_test.go,
-  live_*-tagged *_test.go, or DSN-gated *_proof_test.go). class is ci (graph live-backend CI
+  live_*-tagged *_test.go, or a *_proof_test.go that needs a backend). class is ci (graph live-backend CI
   job, selected backends), postgres_ci (the named PostgreSQL runner;
   integration-tagged migration proofs have their own exact-file runner),
   dedicated_ci (a verified named runner: query-methodology or
@@ -74,7 +79,54 @@ design: >
   against Neo4j. CI-class rows must be fast and deterministic: seeded
   fixtures, unique seed prefixes, cleanup on both pass and fail paths.
   Promotion from scheduled to a CI class needs measured timing evidence cited
-  in the reason.
+  in the reason. A non_dsn_proofs entry is a file and a reason only: it is
+  not a row, has no class, and is not in the legacy exemption digest. The
+  validator fails a *_proof_test.go with neither a row nor an entry, or with
+  both, and an entry that is duplicated, has a blank reason, names a missing
+  file, or lacks the _proof_test.go suffix. A retired row may not name a
+  *_proof_test.go: a hermetic repair moves the row to an entry in the same
+  commit.
+
+# #12585 (arbiter ruling RE:12585-arb-design): every *_proof_test.go that
+# has no ledger row. Each reason must stay true for its file; the DSN
+# detector cross-checks these entries but cannot prove one hermetic (#12600).
+non_dsn_proofs:
+  - file: go/cmd/ci-gates/transfer_proof_test.go
+    reason: round-trips the ci-gates transfer-proof description through formatTransferProof and parseTransferProof in memory and rejects malformed variants; no env read, no backend
+  - file: go/cmd/eshu-local-api/ask_local_proof_test.go
+    reason: drives the real Ask Eshu router, auth, engine, and provider adapter against a local httptest stub provider and a controllable tool handler; no DeepSeek credentials, no graph or PostgreSQL backend
+  - file: go/internal/capabilitycatalog/budget_proof_test.go
+    reason: checks CheckBudgetProof against in-memory budget matrices and proof artifacts; no env read, no backend
+  - file: go/internal/collector/document/ocr/tesseract/sandbox_proof_test.go
+    reason: TestSandboxRealTesseract skips unless ESHU_OCR_SANDBOX_PROOF=1, which scripts/prove-ocr-sandbox.sh sets inside the OCR sandbox image; .github/workflows/ocr-sandbox-proof.yml runs it on proof-surface pushes, weekly, and on demand, so it is gated on a sandbox image, not a database DSN
+  - file: go/internal/content/dependency_identity_sbt_proof_test.go
+    reason: runs the real sbt parser over the checked-in build.sbt fixture and multi-project manifests it writes to a temp dir, and mints identities in process; no env read, no backend
+  - file: go/internal/mcp/read_surface_query_proof_test.go
+    reason: evaluates the language-parity read-surface claims against the committed language ledger under specs, the in-package proof registry, and the repository's Go test declarations; no env read, no backend
+  - file: go/internal/query/admin/provider/config/termination_transport_shim_proof_test.go
+    reason: byte-compares the termination transport shim with the relay over httptest servers backed by an in-memory fake store, including cancel and store-failure paths; no env read, no backend
+  - file: go/internal/query/entity/workload_runtime_topology_proof_test.go
+    reason: compares the legacy and fail-closed bounded topology selection over in-memory edge fixtures; no env read, no backend
+  - file: go/internal/query/supply/chain/impact/readiness_repo_arm_scope_proof_test.go
+    reason: its only test compares the spliced pre-7088 readiness SQL text with ListReadinessQuery without a database; its other helpers serve readiness_package_manifest_repo_scope_live_test.go, which has its own postgres_ci row
+  - file: go/internal/reducer/containerimage/unmapped_config_proof_test.go
+    reason: defines no Test func; it holds RunUnmappedConfigWarningRepositoryProof, which only container_image_identity_unmapped_config_postgres_live_test.go calls, so the PostgreSQL run and its DSN gate belong to that file's verified_scheduled row
+  - file: go/internal/reducer/iamcan/retirement_retract_proof_test.go
+    reason: runs the IAM can-perform reducer handler with a stub fact loader and an ordered recording writer to prove retract-before-rewrite; no env read, no backend
+  - file: go/internal/reducer/incident/readmodel/projector_proof_test.go
+    reason: runs the incident read-model projector against an in-memory locked recording writer for redelivery, empty-generation, routing-kind, quarantine-count, and race checks; no env read, no backend
+  - file: go/internal/reducer/obscoverage/assets/projector_proof_test.go
+    reason: runs the observability coverage asset projector against an in-memory locked recording writer for redelivery, empty-generation, and race checks; no env read, no backend
+  - file: go/internal/reducer/repo_dependency_projection_concurrency_proof_test.go
+    reason: runs repo-dependency projection workers against an in-memory intent store and an overlap-recording writer; no env read, no backend
+  - file: go/internal/searchbench/retrieval_proof_test.go
+    reason: validates retrieval proof documents built in memory and the two committed evidence JSON files under docs/public/reference/searchbench-evidence; no env read, no backend
+  - file: go/internal/status/collector_promotion_proof_test.go
+    reason: classifies collector promotion proofs from in-memory status reports and catalogs; no env read, no backend
+  - file: go/internal/storage/cypher/retrying_executor_concurrency_proof_test.go
+    reason: drives RetryingExecutor against mergeConflictGraph, an in-memory stand-in that reproduces the commit-time MERGE conflict deterministically; no env read, no graph backend
+  - file: go/internal/storage/postgres/reducer_claim_partition_proof_test.go
+    reason: hermetic design proof for 11430 with pinned PostgreSQL md5 vectors, in-process election and watermark models, and a structural check on shipped SQL text; no database, no env read
 
 fragments:
   - live-tests.d/live-tests-01.yaml
