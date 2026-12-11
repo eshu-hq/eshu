@@ -300,6 +300,85 @@ func TestSSMHostInventoryPlatformFiltersAndSummarizeHostInventory(t *testing.T) 
 		}
 	})
 
+	t.Run("eol_only filters before host paging so filtered pages are full and cursors stable", func(t *testing.T) {
+		t.Parallel()
+		// i-1 is non-EOL AL2023 (sorts before i-2); i-2 is EOL Ubuntu 20.04; i-3 is EOL Ubuntu 18.04.
+		platAL2023First := ssmReadPlatformNode("uid-plat-1", "ssm_inventory", "2026-10-29T22:33:02Z")
+		platAL2023First["instance_id"] = "i-1"
+		platAL2023First["platform_name"] = "Amazon Linux"
+		platAL2023First["platform_version"] = "2023"
+
+		platEOLSecond := ssmReadPlatformNode("uid-plat-2", "ssm_inventory", "2026-10-29T22:33:02Z")
+		platEOLSecond["instance_id"] = "i-2"
+		platEOLSecond["platform_name"] = "Ubuntu"
+		platEOLSecond["platform_version"] = "20.04"
+
+		platEOLThird := ssmReadPlatformNode("uid-plat-3", "ssm_inventory", "2026-10-29T22:33:02Z")
+		platEOLThird["instance_id"] = "i-3"
+		platEOLThird["platform_name"] = "Ubuntu"
+		platEOLThird["platform_version"] = "18.04"
+
+		mkPageHandler := func() *SSMHostInventoryHandler {
+			db := openContentReaderTestDB(t, []contentReaderQueryResult{{
+				columns: []string{"envelope"},
+				rows:    [][]driver.Value{},
+			}})
+			return &SSMHostInventoryHandler{
+				Graph:   ssmCommittedGraph(nil, []map[string]any{platAL2023First, platEOLSecond, platEOLThird}),
+				Content: NewContentReader(db),
+				Bounds:  ssmReadBounds,
+				Now:     func() time.Time { return ssmReadNow },
+				Profile: ProfileProduction,
+			}
+		}
+
+		// Page 1 (limit=1&eol_only=true) must skip non-EOL i-1 and return i-2 with next_cursor="1".
+		mux1 := http.NewServeMux()
+		mkPageHandler().Mount(mux1)
+		req1 := httptest.NewRequest(http.MethodGet, "/api/v0/cloud/ssm-host-inventory?eol_only=true&limit=1", nil)
+		req1.Header.Set("Accept", EnvelopeMIMEType)
+		w1 := httptest.NewRecorder()
+		mux1.ServeHTTP(w1, req1)
+		if w1.Code != http.StatusOK {
+			t.Fatalf("page 1 status=%d body=%s", w1.Code, w1.Body.String())
+		}
+		var env1 struct {
+			Data struct {
+				Hosts      []ssmHostView `json:"hosts"`
+				NextCursor string        `json:"next_cursor"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(w1.Body.Bytes(), &env1); err != nil {
+			t.Fatalf("decode page 1: %v", err)
+		}
+		if len(env1.Data.Hosts) != 1 || env1.Data.Hosts[0].InstanceID != "i-2" || env1.Data.NextCursor != "1" {
+			t.Fatalf("page 1 = %+v, want [i-2] with next_cursor=1", env1.Data)
+		}
+
+		// Page 2 (cursor=1&eol_only=true&limit=1) must return i-3 with empty next_cursor.
+		mux2 := http.NewServeMux()
+		mkPageHandler().Mount(mux2)
+		req2 := httptest.NewRequest(http.MethodGet, "/api/v0/cloud/ssm-host-inventory?eol_only=true&limit=1&cursor=1", nil)
+		req2.Header.Set("Accept", EnvelopeMIMEType)
+		w2 := httptest.NewRecorder()
+		mux2.ServeHTTP(w2, req2)
+		if w2.Code != http.StatusOK {
+			t.Fatalf("page 2 status=%d body=%s", w2.Code, w2.Body.String())
+		}
+		var env2 struct {
+			Data struct {
+				Hosts      []ssmHostView `json:"hosts"`
+				NextCursor string        `json:"next_cursor"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(w2.Body.Bytes(), &env2); err != nil {
+			t.Fatalf("decode page 2: %v", err)
+		}
+		if len(env2.Data.Hosts) != 1 || env2.Data.Hosts[0].InstanceID != "i-3" || env2.Data.NextCursor != "" {
+			t.Fatalf("page 2 = %+v, want [i-3] with empty next_cursor", env2.Data)
+		}
+	})
+
 	t.Run("summary enforces 4 KiB byte budget via binary search with truth.truncated", func(t *testing.T) {
 		t.Parallel()
 		plats := make([]map[string]any, 120)

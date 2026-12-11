@@ -4,7 +4,9 @@
 package query
 
 import (
+	"context"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -92,6 +94,114 @@ func ssmObservationsFromFacts(active []ssmAdmittedFact) (ssmFactObservations, ss
 		}
 	}
 	return observations, signals
+}
+
+// hasPlatformOrEOLFilter reports whether the caller requested OS platform or
+// EOL filtering, which evaluates against platform observations before paging so
+// filtered pages stay full and cursors index the filtered host universe.
+func (f ssmHostInventoryFilter) hasPlatformOrEOLFilter() bool {
+	return f.PlatformName != "" || f.PlatformVersion != "" || f.EOLOnly
+}
+
+// readFilteredSSMHostInventory applies platform_name, platform_version, and
+// eol_only predicates before host paging using a bounded platform-only scan
+// (SkipApplications: true), then hydrates committed application rows only for
+// the final <= limit page hosts.
+func readFilteredSSMHostInventory(
+	ctx context.Context,
+	graph GraphQuery,
+	store ssmHostFactsStore,
+	filter ssmHostInventoryFilter,
+	bounds ssmhost.Bounds,
+	now time.Time,
+) (ssmHostInventoryReadModel, error) {
+	offset, limit, _, ok := ssmHostPageBounds(filter)
+	if !ok {
+		return ssmHostInventoryReadModel{}, nil
+	}
+	scanLimit := ssmHostInventorySummaryScanCap
+	if filter.Limit > scanLimit {
+		scanLimit = filter.Limit
+	}
+	scanFilter := filter
+	scanFilter.Offset = 0
+	scanFilter.Limit = scanLimit
+	scanFilter.SkipApplications = true
+	_, _, scanPrefix, scanOK := ssmHostPageBounds(scanFilter)
+	if !scanOK {
+		return ssmHostInventoryReadModel{}, nil
+	}
+	seeded, err := readSSMCommittedSeeds(ctx, graph, scanFilter, scanPrefix)
+	if err != nil {
+		return ssmHostInventoryReadModel{}, err
+	}
+	active, err := store.SSMHostActiveFacts(ctx, scanFilter)
+	if err != nil {
+		return ssmHostInventoryReadModel{}, err
+	}
+	observations, signals := ssmObservationsFromFacts(active)
+	projections, _ := ssmhost.ProjectHosts(observations.apps, observations.platforms, nil, bounds, now)
+	verdicts := make(map[string]ssmhost.HostProjection, len(projections))
+	for _, projection := range projections {
+		verdicts[ssmhost.HostKey(projection.Host)] = projection
+	}
+	merged := mergeSSMHostKeys(seeded, verdicts, scanPrefix)
+	scanTruncated := len(merged) == scanPrefix
+	scanKeys := merged
+	if len(scanKeys) > scanLimit {
+		scanKeys = scanKeys[:scanLimit]
+	}
+	committedPlatforms, err := readSSMCommittedNodes(ctx, graph, scanFilter, scanKeys)
+	if err != nil {
+		return ssmHostInventoryReadModel{}, err
+	}
+	matchedKeys := make([]string, 0, len(scanKeys))
+	matchedViews := make([]ssmHostView, 0, len(scanKeys))
+	for _, key := range scanKeys {
+		entry := committedPlatforms[key]
+		projection, assessed := verdicts[key]
+		if entry == nil && !assessed {
+			continue
+		}
+		view := ssmHostViewFor(key, entry, projection, assessed, signals, bounds, now)
+		if filter.Status != "" && view.Status != filter.Status {
+			continue
+		}
+		if !ssmeol.MatchesPlatformFilter(view.Platforms, filter.PlatformName, filter.PlatformVersion) {
+			continue
+		}
+		if filter.EOLOnly && view.EOLStatus != ssmeol.StatusEOL {
+			continue
+		}
+		matchedKeys = append(matchedKeys, key)
+		matchedViews = append(matchedViews, view)
+	}
+	model := ssmHostInventoryReadModel{MalformedFacts: malformedTotal(signals)}
+	if offset >= len(matchedViews) {
+		return model, nil
+	}
+	end := offset + limit
+	if end < len(matchedViews) || (end == len(matchedViews) && scanTruncated && filter.SkipApplications) {
+		model.NextCursor = strconv.Itoa(end)
+	}
+	if end > len(matchedViews) {
+		end = len(matchedViews)
+	}
+	pageViews := matchedViews[offset:end]
+	if filter.SkipApplications || len(pageViews) == 0 {
+		model.Hosts = pageViews
+		return model, nil
+	}
+	pageKeys := matchedKeys[offset:end]
+	// Hydrate full committed applications + platforms only for the matched page.
+	pageFilter := filter
+	pageFilter.SkipApplications = false
+	committedFull, err := readSSMCommittedNodes(ctx, graph, pageFilter, pageKeys)
+	if err != nil {
+		return ssmHostInventoryReadModel{}, err
+	}
+	model.Hosts = assembleSSMHostViews(committedFull, verdicts, signals, pageKeys, pageFilter, bounds, now)
+	return model, nil
 }
 
 // assembleSSMHostViews builds the views for exactly the page keys: the

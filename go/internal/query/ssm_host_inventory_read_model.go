@@ -156,6 +156,9 @@ func ReadSSMHostInventory(
 	if err := bounds.Validate(); err != nil {
 		return ssmHostInventoryReadModel{}, err
 	}
+	if filter.hasPlatformOrEOLFilter() {
+		return readFilteredSSMHostInventory(ctx, graph, store, filter, bounds, now)
+	}
 	offset, limit, prefix, ok := ssmHostPageBounds(filter)
 	if !ok {
 		// Overflowed cursor: astronomically beyond any universe, served

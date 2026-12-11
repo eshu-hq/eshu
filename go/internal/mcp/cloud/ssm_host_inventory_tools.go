@@ -40,15 +40,15 @@ func SSMHostInventoryTools() []toolcontract.ToolDefinition {
 					},
 					"platform_name": map[string]any{
 						"type":        "string",
-						"description": "Optional case-insensitive OS platform name filter (for example, Ubuntu, Amazon Linux, CentOS). Applies after host paging, so a filtered page may be short or empty even when next_cursor is non-empty.",
+						"description": "Optional case-insensitive OS platform name filter (for example, Ubuntu, Amazon Linux, CentOS). Evaluated before host paging over the bounded host scan window.",
 					},
 					"platform_version": map[string]any{
 						"type":        "string",
-						"description": "Optional OS platform version exact or prefix filter (for example, 20.04, 2023, 7). Applies after host paging, so a filtered page may be short or empty even when next_cursor is non-empty.",
+						"description": "Optional OS platform version exact or prefix filter (for example, 20.04, 2023, 7). Evaluated before host paging over the bounded host scan window.",
 					},
 					"eol_only": map[string]any{
 						"type":        "boolean",
-						"description": "When true, return only hosts classified end-of-life. Applies after host paging, so a filtered page may be short or empty even when next_cursor is non-empty.",
+						"description": "When true, return only hosts classified end-of-life. Evaluated before host paging over the bounded host scan window.",
 					},
 					"limit": map[string]any{
 						"type":    "integer",
