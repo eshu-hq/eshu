@@ -14,7 +14,7 @@ from golden_corpus_identity import (
     verify_inventory as verify_identity,
     verify_routes as verify_identity_routes,
 )
-from live_tests_proof_enum import enumerated_proofs
+from live_tests_proof_enum import LS_FILES_ARGS, enumerated_proofs
 from live_tests_registry import load_ledger_text
 from live_tests_legacy_policy import verify_legacy_policy
 from live_postgres_migrations import MIGRATION_PATHS
@@ -29,7 +29,7 @@ from postgres_scheduled_runner import (
 )
 
 
-NORNIC_GUARD_SHA256 = "6c83c871e93feb13b8d0eadc18eda0db4c3d61c7abe3b2de9bf053d2f95be99c"
+NORNIC_GUARD_SHA256 = "29ccddd39eeea2a8de64ce7edcd87c970b9173aa680739cc28104b0dbdad47fd"
 
 def verify_nornic_guard_source(path: Path) -> None:
     """Reject executable helper declarations before importing the CLI guard."""
@@ -102,7 +102,7 @@ REPLAY_PROOF_SOURCE_SHA256 = {
         "bec151259b28b2540b3ed0fc2c0d742391ca7ac0dc5b2f9c1386559cbddb4c99"
     ),
     "scripts/lib/replay_tier_routes.py": (
-        "2218602267a08c26449f96e2769714d1fa527a76b26df83231ee20ab87d23c2c"
+        "b94cd43abc71a7b135f91114adca48826d14107a5880aaa7e9d92bad1c712624"
     ),
 }
 replay_sources: dict[str, str] = {}
@@ -440,8 +440,7 @@ except ValueError as error:
 # disk to be classified. Untracked-but-ignored build output stays excluded
 # via --exclude-standard, so only real source surprises surface.
 tracked = subprocess.run(
-    ["git", "-C", repo_root, "ls-files", "--others", "--exclude-standard",
-     "--cached", "go/", "*.go"],
+    ["git", "-C", repo_root, "ls-files", *LS_FILES_ARGS],
     capture_output=True,
     text=True,
     check=True,

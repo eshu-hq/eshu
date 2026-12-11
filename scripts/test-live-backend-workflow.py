@@ -25,8 +25,11 @@ def step_script(name: str) -> str:
 
 
 def glob_match(pattern: str, rel: str) -> bool:
-    """Match a registry glob: ** crosses directories, * stays in one segment."""
-    regex = re.escape(pattern).replace(r"\*\*", "\0").replace(r"\*", "[^/]*").replace("\0", ".*")
+    """Match a registry glob: ** crosses directories, * stays in one segment.
+
+    A leading `**/` also matches no directory, so `**/*.go` matches a root file.
+    """
+    regex = re.escape(pattern).replace(r"\*\*/", "\1").replace(r"\*\*", "\0").replace(r"\*", "[^/]*").replace("\0", ".*").replace("\1", "(?:.*/)?")
     return re.fullmatch(regex, rel) is not None
 
 
@@ -132,6 +135,22 @@ class FanInTest(unittest.TestCase):
             with self.subTest(source=name):
                 unmatched = [rel for rel in sorted(closure)
                              if not any(glob_match(pattern, rel) for pattern in patterns)]
+                self.assertEqual(unmatched, [])
+
+    def test_proof_file_outside_go_selects_the_mirror(self) -> None:
+        """A *_proof_test.go anywhere selects the mirror row and job (#12585)."""
+        registry = (ROOT / "specs/ci-gates.d/gates-09.yaml").read_text()
+        gate = registry.split("  - id: live-backend-static-mirror", 1)[1].split("\n  - id:", 1)[0]
+        block = gate.split("    triggers:\n", 1)[1].split("    local:\n", 1)[0]
+        triggers = re.findall(r'(?m)^      - "([^"]+)"$', block)
+        inventory = (ROOT / "specs/ci-pr-workflows.d/live-backend-tests.yml").read_text()
+        paths = [p.strip("'\"") for p in re.findall(
+            r"(?m)^  - (\S+)$", inventory.split("  paths:\n", 1)[1].split("\n  jobs:", 1)[0])]
+        planted = ["sdk/go/x/a_proof_test.go", "tools/a_proof_test.go", "tests/a/b_proof_test.go",
+                   "examples/a/b_proof_test.go", "a_proof_test.go"]
+        for name, patterns in (("registry triggers", triggers), ("inventory paths", paths)):
+            with self.subTest(source=name):
+                unmatched = [rel for rel in planted if not any(glob_match(p, rel) for p in patterns)]
                 self.assertEqual(unmatched, [])
 
     def test_selection_wiring(self) -> None:

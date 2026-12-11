@@ -59,6 +59,11 @@ Limits found in the third review round, kept rather than fixed:
     to any Test func, and a TestMain that exits before m.Run is not seen.
   * A name that only aliases another name (const proofEnv = baseEnv) on a
     line with neither DSN nor "+" is not resolved.
+
+Limit found in the adversarial review of the enumeration (#12585):
+
+  * A declared file behind a build tag that no CI job sets never compiles, so
+    this cross-check cannot see it. #12600's runtime check covers it.
 """
 
 import os

@@ -222,8 +222,13 @@ def _fragment_path_entries(fragment: str, filename: str) -> tuple[set[str], set[
     for depth, content in paths:
         match = re.fullmatch(r"- ([A-Za-z0-9_./*?-]+)", content)
         carveout = re.fullmatch(r"- '!([A-Za-z0-9_./*?-]+)'", content)
-        if carveout is not None and filename != "live-backend-tests.yml":
-            carveout = None
+        # A leading `*` is a YAML alias, so a repo-wide positive such as
+        # '**/*_proof_test.go' must be quoted (#12585).
+        quoted = re.fullmatch(r"- '([A-Za-z0-9_./*?-]+)'", content)
+        if (carveout is not None or quoted is not None) and filename != "live-backend-tests.yml":
+            carveout = quoted = None
+        if quoted is not None:
+            match = quoted
         if carveout is not None:
             entry, target = carveout.group(1), narrowed
         elif match is not None:

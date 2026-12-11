@@ -8,8 +8,11 @@ Every tracked path ending in _proof_test.go is in exactly one of:
   * the non_dsn_proofs list in specs/live-tests.v1.yaml, with a non-blank
     reason that says why the file needs no backend.
 
-Membership is by file name only. Nothing here decides whether a proof needs a
-backend: the file's author does, and a reviewer checks the reason. The DSN
+Membership is by file name only. The *_proof_test.go suffix is matched without
+regard to case, since Go compiles zz_Proof_test.go as a test. A path with a
+testdata segment is outside the set: Go never builds it, so it needs neither a
+row nor an entry. The listing is repo-wide (LS_FILES_ARGS), not only go/.
+Nothing here decides whether a proof needs a backend: the file's author does, and a reviewer checks the reason. The DSN
 detector in live_tests_proof_dsn.py runs only as a cross-check: an entry it
 flags as gated on a DSN fails. That detector has known limits, so a false
 declaration can still pass here; #12600 tracks the runtime check that closes
@@ -24,6 +27,19 @@ from live_tests_proof_dsn import dsn_gated_proofs
 from live_tests_registry import load_non_dsn_proofs
 
 PROOF_SUFFIX = "_proof_test.go"
+# The verifier lists files with these git ls-files arguments; the test mirror
+# reuses them so both see the same repo-wide set (`*.go` crosses directories).
+LS_FILES_ARGS = ("--others", "--exclude-standard", "--cached", "go/", "*.go")
+
+
+def is_proof_path(path: str) -> bool:
+    """Return whether path is a proof file the enumeration covers.
+
+    The suffix match ignores case because Go compiles zz_Proof_test.go as a
+    test, and paths under a testdata directory are skipped because Go never
+    builds them.
+    """
+    return path.lower().endswith(PROOF_SUFFIX) and "/testdata/" not in "/" + path
 
 
 def _unquoted(reason: str) -> str:
@@ -38,7 +54,7 @@ def _declared(text: str) -> dict[str, str]:
     """Return the non_dsn_proofs entries, failing on a malformed one."""
     declared: dict[str, str] = {}
     for path, reason in load_non_dsn_proofs(text):
-        if not path.endswith(PROOF_SUFFIX):
+        if not is_proof_path(path):
             raise ValueError(f"non_dsn_proofs entry is not a *{PROOF_SUFFIX} file: {path}")
         if path in declared:
             raise ValueError(f"duplicate non_dsn_proofs entry: {path}")
@@ -78,12 +94,12 @@ def check_proof_enumeration(
             raise ValueError(f"non_dsn_proofs entry names missing file: {path}")
         if path in classes:
             raise ValueError(f"proof test has both a ledger row and a non_dsn_proofs entry: {path}")
-    retired = sorted(p for p, cls in classes.items() if cls == "retired" and p.endswith(PROOF_SUFFIX))
+    retired = sorted(p for p, cls in classes.items() if cls == "retired" and is_proof_path(p))
     if retired:
         raise ValueError(
             f"retired row names a *{PROOF_SUFFIX} file; a hermetic repair moves it to "
             f"non_dsn_proofs: {retired[0]}")
-    proofs = sorted(p for p in present if p.endswith(PROOF_SUFFIX))
+    proofs = sorted(p for p in present if is_proof_path(p))
     unclassified = [p for p in proofs if p not in classes and p not in declared]
     if unclassified:
         raise ValueError(

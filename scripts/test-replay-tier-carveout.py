@@ -39,6 +39,13 @@ class LiveBackendDocsCarveoutTest(unittest.TestCase):
         self.assertEqual(
             workflow_negations(fragment, "live-backend-tests.yml"), {"**/*.md"})
 
+    def test_quoted_repo_wide_positive_is_a_positive(self) -> None:
+        """A leading `*` must be quoted in YAML; the entry still counts as a positive (#12585)."""
+        fragment = (ROOT / "specs/ci-pr-workflows.d/live-backend-tests.yml").read_text()
+        positives = workflow_paths(fragment, "live-backend-tests.yml")
+        self.assertIn("**/*_proof_test.go", positives)
+        self.assertNotIn("'**/*_proof_test.go'", positives)
+
     def test_unreviewed_negation_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             fixture = Path(temporary)
@@ -59,6 +66,13 @@ class LiveBackendDocsCarveoutTest(unittest.TestCase):
     def test_replay_tier_fragment_still_rejects_negations(self) -> None:
         fragment = (ROOT / "specs/ci-pr-workflows.d/verify-replay-tier.yml").read_text()
         mutated = fragment.replace("  jobs:\n", "  - '!**/*.md'\n  jobs:\n", 1)
+        self.assertNotEqual(mutated, fragment)
+        with self.assertRaisesRegex(ValueError, "ambiguous path sequence"):
+            workflow_paths(mutated, "verify-replay-tier.yml")
+
+    def test_replay_tier_fragment_rejects_quoted_positives(self) -> None:
+        fragment = (ROOT / "specs/ci-pr-workflows.d/verify-replay-tier.yml").read_text()
+        mutated = fragment.replace("  jobs:\n", "  - '**/*_proof_test.go'\n  jobs:\n", 1)
         self.assertNotEqual(mutated, fragment)
         with self.assertRaisesRegex(ValueError, "ambiguous path sequence"):
             workflow_paths(mutated, "verify-replay-tier.yml")

@@ -85,7 +85,8 @@ design: >
   both, and an entry that is duplicated, has a blank reason, names a missing
   file, or lacks the _proof_test.go suffix. A retired row may not name a
   *_proof_test.go: a hermetic repair moves the row to an entry in the same
-  commit.
+  commit. The suffix matches without regard to case, and a path with a
+  testdata directory is outside the set because Go never builds it.
 
 # #12585 (arbiter ruling RE:12585-arb-design): every *_proof_test.go that
 # has no ledger row. Each reason must stay true for its file; the DSN

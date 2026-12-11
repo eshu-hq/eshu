@@ -22,6 +22,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "verify-live-tests-ledger.sh"
 sys.path.insert(0, str(ROOT / "scripts" / "lib"))
 
+from live_tests_proof_enum import LS_FILES_ARGS, is_proof_path  # noqa: E402
 from live_tests_registry import load_ledger_text, load_non_dsn_proofs  # noqa: E402
 
 HERMETIC = 'package enum\n\nimport "testing"\n\nfunc TestEnumHermetic(t *testing.T) {}\n'
@@ -46,7 +47,7 @@ def row(path: str, cls: str = "postgres_ci") -> str:
 
 
 class ProofEnumerationTest(unittest.TestCase):
-    """RED cases i-viii and the GREEN real-tree partition."""
+    """RED cases i-xii and the GREEN real-tree partition."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -153,6 +154,36 @@ class ProofEnumerationTest(unittest.TestCase):
         path = self.plant("enum_gated_proof_test.go", GATED)
         self.assert_red(self.declare(self.text, entry(path)), "declared non-DSN but gated on a DSN")
 
+    def test_ix_proof_outside_go_fails(self) -> None:
+        # The verifier lists the whole repo, so a DSN-gated proof under sdk/go
+        # must fail as unclassified even though no Go test gate runs there.
+        outside = pathlib.Path(tempfile.mkdtemp(prefix="ledger-enum-", dir=ROOT / "sdk" / "go"))
+        self.addCleanup(shutil.rmtree, outside, True)
+        (outside / "enum_outside_proof_test.go").write_text(GATED, encoding="utf-8")
+        path = f"{outside.relative_to(ROOT).as_posix()}/enum_outside_proof_test.go"
+        self.assert_red(self.text, "1 unclassified proof test(s)")
+        self.assert_red(self.text, path)
+
+    def test_x_mixed_case_suffix_is_enumerated(self) -> None:
+        # Go still compiles zz_Proof_test.go, so the suffix match is case-blind.
+        path = self.plant("enum_Case_Proof_test.go")
+        self.assert_red(self.text, "1 unclassified proof test(s)")
+        code, output = self.verify(self.declare(self.text, entry(path)))
+        self.assertEqual(code, 0, output)
+
+    def test_xi_testdata_proof_needs_no_classification(self) -> None:
+        # Go never builds testdata, so a proof file there needs no row or entry.
+        (self.plant_dir / "testdata").mkdir()
+        self.plant("testdata/enum_fixture_proof_test.go", GATED)
+        code, output = self.verify(self.text)
+        self.assertEqual(code, 0, output)
+
+    def test_xii_entry_naming_testdata_proof_fails(self) -> None:
+        (self.plant_dir / "testdata").mkdir()
+        path = self.plant("testdata/enum_fixture_proof_test.go")
+        self.assert_red(self.declare(self.text, entry(path)),
+                        f"non_dsn_proofs entry is not a *_proof_test.go file: {path}")
+
     def test_green_planted_hermetic_entry_passes(self) -> None:
         path = self.plant("enum_ok_proof_test.go")
         code, output = self.verify(self.declare(self.text, entry(path)))
@@ -162,9 +193,9 @@ class ProofEnumerationTest(unittest.TestCase):
         code, output = self.verify(self.text)
         self.assertEqual(code, 0, output)
         listed = subprocess.run(
-            ["git", "-C", str(ROOT), "ls-files", "--others", "--exclude-standard", "--cached", "go/", "*.go"],
+            ["git", "-C", str(ROOT), "ls-files", *LS_FILES_ARGS],
             capture_output=True, text=True, check=True).stdout.split()
-        proofs = {p for p in listed if p.endswith("_proof_test.go")}
+        proofs = {p for p in listed if is_proof_path(p)}
         rows = {p for p, _ in ROW.findall(self.text) if p.endswith("_proof_test.go")}
         declared = {p for p, _ in self.entries}
         self.assertEqual(len(declared), len(self.entries))
