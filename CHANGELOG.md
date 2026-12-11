@@ -9,6 +9,16 @@ recent shipped work grouped by feature area.
 
 ## Unreleased
 
+### `go/coreserve` `v0.9.20` parent re-pin (`287771d6d959`, 512 migrations)
+
+- **Align `go/coreserve` parent pin to `287771d6d959` (`v0.0.0-20261211050056-287771d6d959`)**
+  (refs [#12459](https://github.com/eshu-hq/eshu/issues/12459), [#12513](https://github.com/eshu-hq/eshu/pull/12513)).
+  Carries the raw `n.uid` impact anchor fix (#12513), cloud `management_origin`
+  origin-inputs satellite migrations `485`–`487` (#12444, #12511), enriched
+  findings/exposure bridges (#12455, #12456), Go `1.26.12` +
+  `klauspost/compress v1.20.2` (#12501, #12512), and `512` embedded migration
+  ledger rows (+3 over `v0.9.19`) with the exact 195 exported names unchanged.
+
 ### Directory gate repair for `go/cmd/reducer`
 
 - **Restore dropped `Dirgate-Growth: cmd/reducer +1 #11942` trailer from `#12252`**
