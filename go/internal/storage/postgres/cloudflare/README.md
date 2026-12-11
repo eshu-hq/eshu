@@ -45,8 +45,8 @@ AWS ALB listeners/rules, and AWS security group rules from `fact_records` for
 ## Verification
 
 ```bash
-GOTOOLCHAIN=go1.26.11 go -C go test -race -count=1 ./internal/storage/postgres/cloudflare
+GOTOOLCHAIN=go1.26.12 go -C go test -race -count=1 ./internal/storage/postgres/cloudflare
 ESHU_CLOUDFLARE_STORE_PROOF_DSN="postgres://eshu:<password>@localhost:15432/eshu?sslmode=disable" \
   ESHU_CLOUDFLARE_STORE_PROOF_DISPOSABLE=1 \
-  GOTOOLCHAIN=go1.26.11 go -C go test -v -race -count=1 ./internal/storage/postgres/cloudflare -run 'TestCloudflareStoreLive'
+  GOTOOLCHAIN=go1.26.12 go -C go test -v -race -count=1 ./internal/storage/postgres/cloudflare -run 'TestCloudflareStoreLive'
 ```

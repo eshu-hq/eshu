@@ -374,6 +374,7 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `POST /api/v0/infra/resources/search` | Infra | paths/infrastructure/routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `POST /api/v0/investigation-workflows/resolve` | InvestigationWorkflows | paths/evidence/investigation_workflows.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `POST /api/v0/investigation/packet/render` | CLISupport | paths/cli/render.go | read | none (pure function of the request body; no store reads or writes) | wireAPI |
+| `POST /api/v0/ownership/resolve` | Ownership | paths/code/ownership_resolve.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `POST /api/v0/query-playbooks/resolve` | Playbooks | paths/catalog/playbooks.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `POST /api/v0/relationships/catalog` | Infra | paths/infrastructure/routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `POST /api/v0/relationships/edges` | Infra | paths/infrastructure/routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |

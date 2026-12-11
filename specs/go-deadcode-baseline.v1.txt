@@ -2,9 +2,9 @@
 #
 # FROZEN AUDITED DEBT - whole-program deadcode ratchet (#12383).
 #
-# Every line below is one function golang.org/x/tools/cmd/deadcode@v0.51.0
+# Every line below is one function golang.org/x/tools/cmd/deadcode@v0.52.0
 # -test reports as unreachable from every main package under go/cmd/....
-# The pin matches go/go.mod (x/tools v0.51.0) and the fallback install in
+# The pin matches go/go.mod (x/tools v0.52.0) and the fallback install in
 # scripts/verify-go-deadcode.sh plus the explicit CI install step in
 # .github/workflows/go-deadcode.yml; regenerate with that exact version.
 # A line listed here is tracked debt, not approval: do not extend this
@@ -13,7 +13,7 @@
 #
 #   (cd go && deadcode -test ./cmd/... 2>/dev/null | LC_ALL=C sort -u)
 #
-# with golang.org/x/tools/cmd/deadcode@v0.51.0 on PATH. After
+# with golang.org/x/tools/cmd/deadcode@v0.52.0 on PATH. After
 # regenerating, verify the diff line by line: each added line must name a
 # function the review accepted, each removed line a prune that landed.
 # Regenerated output is byte-sorted (LC_ALL=C sort -u).
@@ -1377,8 +1377,8 @@ internal/mcp/server.go:401:6: unreachable func: WithToolSurface
 internal/mcp/server.go:442:18: unreachable func: Server.ToolSurfaceSummary
 internal/mcp/transport_auth.go:29:6: unreachable func: WithTransportAuth
 internal/mcp/transport_auth.go:45:6: unreachable func: WithRouterRanker
-internal/mcp/types.go:345:6: unreachable func: codeRelationshipStoryTool
-internal/mcp/types.go:351:6: unreachable func: analyzeCodeRelationshipsSchema
+internal/mcp/types.go:353:6: unreachable func: codeRelationshipStoryTool
+internal/mcp/types.go:359:6: unreachable func: analyzeCodeRelationshipsSchema
 internal/oci/registry/ghcr.go:32:6: unreachable func: GHCRRepositoryIdentity
 internal/oidcbearer/types.go:65:29: unreachable func: ProviderSourceFunc.ActiveBearerProviders
 internal/oidclogin/refresher.go:131:6: unreachable func: WithRefreshNow
@@ -1739,7 +1739,7 @@ internal/query/freshness_alias.go:111:6: unreachable func: ValidFreshnessCause
 internal/query/freshness_alias.go:119:6: unreachable func: FreshnessCauseNextCheck
 internal/query/g2_wave1_terminate.go:38:6: unreachable func: g2Wave1MethodAllowed
 internal/query/governance_audit_admission.go:66:42: unreachable func: ObservedGovernanceAuditAppender.Append
-internal/query/handler.go:477:6: unreachable func: OpenAPISpec
+internal/query/handler.go:463:6: unreachable func: OpenAPISpec
 internal/query/iac/capabilities.go:102:6: unreachable func: ManagementExplainSupport
 internal/query/iac/capabilities.go:108:6: unreachable func: TerraformImportSupport
 internal/query/iac/capabilities.go:114:6: unreachable func: AWSRuntimeDriftFindingsSupport
@@ -1918,7 +1918,6 @@ internal/query/secrets_alias.go:64:6: unreachable func: NewPostgresSecretsIAMPri
 internal/query/secrets_alias.go:72:6: unreachable func: NewPostgresSecretsIAMSecretAccessPathStore
 internal/query/secrets_alias.go:80:6: unreachable func: NewPostgresSecretsIAMPostureGapStore
 internal/query/secrets_alias.go:88:6: unreachable func: NewPostgresSecretsIAMPostureSummaryStore
-internal/query/selector/selector.go:358:6: unreachable func: IsNotFound
 internal/query/semantic_search_alias.go:105:6: unreachable func: NewPostgresSemanticSearchIndexStore
 internal/query/semantic_search_alias.go:126:6: unreachable func: NewPostgresSearchVectorReadyStore
 internal/query/semanticsearch/read_admission.go:103:44: unreachable func: semanticSearchReadAdmissionMirror.ResolveRepositoryForScope

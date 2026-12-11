@@ -13,10 +13,10 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # Direct apt dependencies carry Ubuntu 24.04 package version pins. The build
 # records all transitive versions in the image inventory emitted below.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates=20260816ubuntu0.24.04.2 \
+      ca-certificates=20261130ubuntu0.24.04.1 \
       curl=8.5.0-2ubuntu10.16 \
-      git=1:2.43.0-1ubuntu7.4 \
-      jq=1.7.1-3ubuntu0.24.04.2 \
+      git=1:2.43.0-1ubuntu7.5 \
+      jq=1.7.1-3ubuntu0.24.04.3 \
       python3=3.12.3-0ubuntu2.1 \
       build-essential=12.10ubuntu1 \
       pkg-config=1.8.1-2build1 \
@@ -24,7 +24,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       perl=5.38.2-3.2ubuntu0.7 \
     && rm -rf /var/lib/apt/lists/*
 
-ARG GO_VERSION=1.26.11
+ARG GO_VERSION=1.26.12
 ARG GOVULNCHECK_VERSION=v1.9.0
 ARG GOVULNCHECK_HASH=h1:12VaqnI9kJfqwRoPptxoqsUhQtdfrSbdksT7X/KY/sc=
 ARG GOVULNCHECK_LICENSE_SHA256=911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad
@@ -40,14 +40,14 @@ ARG COMPOSE_VERSION=2.40.3
 
 RUN set -eux; \
     case "${TARGETARCH}" in \
-      amd64) go_sha=9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec; \
+      amd64) go_sha=625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f; \
              rg_target=x86_64-unknown-linux-musl; \
              rg_sha=33e15bcf1624b25cdd2a55813a47a2f95dbe126268203e76aa6a585d1e7b149c; \
              yq_sha=8e34fc298390875de416e6a4afcb8cabeceb25d9aa8506c1a2f9353cf702ea5f; \
              docker_arch=x86_64; \
              docker_sha=c019c608ba2bb009dd673f3230e4d743f36a78d36166c6c2444c05d0aa9ff0d9; \
              compose_sha=dba9d98e1ba5bfe11d88c99b9bd32fc4a0624a30fafe68eea34d61a3e42fd372 ;; \
-      arm64) go_sha=6c2f29b458b5add0835f18b776f69c8881a6d88428f1484a6da55755e620757e; \
+      arm64) go_sha=f9d17b1a3568a74cf5ff519f43de64dd6b90460fb0fc875324b3df8aba991428; \
              rg_target=aarch64-unknown-linux-gnu; \
              rg_sha=a740b91c82eaf9914cfedd353572f2791cbe0162c84101ee0951058f4dcbc90d; \
              yq_sha=189088da0c6429ec5178dfaab1a114805f6cab0b61b165ab236efedf1d57a71b; \
@@ -122,7 +122,10 @@ RUN set -eux; \
 # security-scan.yml already runs: eshu-security-scan-gates records >= v2.27.1
 # as the Go 1.26 SSA-recovery floor, and matching the consuming lane's pin is
 # what will make the baked binary provably cover that lane once converted.
+# go.mod replaces github.com/eshu-hq/eshu/go/apilib with ./apilib, so
+# `go mod download` must see that module's go.mod too.
 COPY go.mod go.sum /tmp/modsrc/
+COPY apilib/go.mod /tmp/modsrc/apilib/go.mod
 ENV GOMODCACHE=/opt/ci-go-mod \
     GOPROXY=file:///opt/ci-go-mod/cache/download,https://proxy.golang.org,direct
 RUN set -eux; \

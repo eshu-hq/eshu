@@ -31,6 +31,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
+	queryownership "github.com/eshu-hq/eshu/go/internal/query/ownership"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/query/semanticsearch"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
@@ -120,9 +121,11 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 	auditRead := newGovernanceAuditReadStore(reader, instruments, logger)
 	var containerImageIdentities query.ContainerImageIdentityStore
 	var sbomAttachments query.SBOMAttestationAttachmentStore
+	var ownershipCorrelations query.ServiceCatalogCorrelationStore
 	if reader != nil {
 		containerImageIdentities = query.NewPostgresContainerImageIdentityStoreWithReadStore(reader)
 		sbomAttachments = query.NewPostgresSBOMAttestationAttachmentStoreWithReadStore(reader)
+		ownershipCorrelations = service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(reader)
 	}
 	// The declared manifest dependency store backs both the paged read route
 	// and the bounded manifest_dependencies section of the repository context
@@ -294,6 +297,13 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 			Neo4j:        neo4jReader,
 			Content:      contentReader,
 			Correlations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(reader),
+			Profile:      queryProfile,
+			Instruments:  instruments,
+		},
+		Ownership: &queryownership.Handler{
+			Neo4j:        neo4jReader,
+			Content:      contentReader,
+			Correlations: ownershipCorrelations,
 			Profile:      queryProfile,
 			Instruments:  instruments,
 		},

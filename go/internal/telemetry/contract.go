@@ -815,6 +815,7 @@ const (
 	SpanQueryDependencies                     = "query.dependencies"
 	SpanQueryManifestDependencies             = "query.manifest_dependencies"
 	SpanQueryCodeownersOwnership              = "query.codeowners_ownership"
+	SpanQueryOwnershipResolve                 = "query.ownership_resolve"
 	SpanQueryRuntimeDeclarations              = "query.runtime_declarations"
 	SpanQueryTerraformProviders               = "query.terraform.providers"
 	SpanQueryTerraformModules                 = "query.terraform.modules"

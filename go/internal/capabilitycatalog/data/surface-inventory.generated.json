@@ -1453,6 +1453,11 @@
     },
     {
       "category": "api_route",
+      "name": "POST /api/v0/ownership/resolve",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "POST /api/v0/query-playbooks/resolve",
       "readiness": "implemented"
     },
@@ -3931,6 +3936,11 @@
     {
       "category": "mcp_tool",
       "name": "resolve_query_playbook",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "resolve_resource_owners",
       "readiness": "implemented"
     },
     {

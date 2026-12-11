@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 515,
-    "covered": 501,
+    "total": 516,
+    "covered": 502,
     "uncovered": 1,
     "unresolved": 0,
     "exempt": 13,
@@ -23,8 +23,8 @@
     },
     {
       "registry": "capability_matrix",
-      "total": 181,
-      "covered": 181,
+      "total": 182,
+      "covered": 182,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -125,8 +125,8 @@
   "scenario_type_summaries": [
     {
       "scenario_type": "baseline",
-      "total": 262,
-      "covered": 259,
+      "total": 263,
+      "covered": 260,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 3,
@@ -1394,6 +1394,16 @@
       "ref": "operator.work_items.list",
       "proof_gate": "capability-inventory",
       "detail": "capability \"operator.work_items.list\" matrix profile proofs present (supported=4 refusal=0)"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:ownership.resource.resolve",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/query/ownership/resolve_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/query/ownership/resolve_test.go"
     },
     {
       "registry": "capability_matrix",

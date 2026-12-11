@@ -11,5 +11,5 @@ provider and module catalog (`#12225`):
 ## Verification
 
 ```bash
-GOTOOLCHAIN=go1.26.11 go -C go test -race -count=1 ./internal/mcp/terraform/...
+GOTOOLCHAIN=go1.26.12 go -C go test -race -count=1 ./internal/mcp/terraform/...
 ```

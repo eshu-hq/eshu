@@ -199,6 +199,7 @@ var spanNames = []string{
 	SpanQueryDependencies,
 	SpanQueryManifestDependencies,
 	SpanQueryCodeownersOwnership,
+	SpanQueryOwnershipResolve,
 	SpanQueryRuntimeDeclarations,
 	SpanQueryTerraformProviders,
 	SpanQueryTerraformModules,
