@@ -51,8 +51,8 @@ func TestRunGenerateAgainstRealRepoProducesNonTrivialManifest(t *testing.T) {
 	if err := json.Unmarshal(stdout.Bytes(), &manifest); err != nil {
 		t.Fatalf("generate output is not valid JSON: %v\noutput:\n%s", err, stdout.String())
 	}
-	if len(manifest.Kinds) != 172 {
-		t.Fatalf("len(Kinds) = %d, want 172 (169 prior + 3 cloud vulnerability posture / Trusted Advisor kinds, #12454)", len(manifest.Kinds))
+	if len(manifest.Kinds) != 173 {
+		t.Fatalf("len(Kinds) = %d, want 173 (169 prior + 3 cloud vulnerability posture / Trusted Advisor kinds, #12454 + aws_warning, #12520)", len(manifest.Kinds))
 	}
 
 	var foundNonTrivial bool

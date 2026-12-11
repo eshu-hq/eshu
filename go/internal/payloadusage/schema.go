@@ -32,6 +32,7 @@ var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifi
 	"FactKindAWSResourcePolicyPermission": "aws_resource_policy_permission.v1.schema.json",
 	"FactKindAWSIAMPrincipal":             "aws_iam_principal.v1.schema.json",
 	"FactKindAWSDNSRecord":                "aws_dns_record.v1.schema.json",
+	"FactKindAWSWarning":                  "aws_warning.v1.schema.json",
 	// Cross-provider image_reference family (#4685): the three cloud image
 	// reference kinds the shared container-image-identity reducer decodes
 	// through the typed seam (factschema_decode_imagereference.go). The OCI and
