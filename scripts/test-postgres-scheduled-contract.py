@@ -29,6 +29,14 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertIn(pattern, CONTRACT.PR_PATHS)
             self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
+    def test_aws_freshness_sources_enrolled_in_pr_paths(self) -> None:
+        for pattern in (
+            "go/internal/storage/postgres/freshness/aws/*.go",
+            "go/internal/storage/postgres/status_aws_freshness.go",
+        ):
+            self.assertIn(pattern, CONTRACT.PR_PATHS)
+            self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+
     def test_non_glob_pr_paths_exist_in_repository(self) -> None:
         missing = sorted(
             p for p in CONTRACT.PR_PATHS

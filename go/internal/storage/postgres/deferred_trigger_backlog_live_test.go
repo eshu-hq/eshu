@@ -14,11 +14,7 @@ import (
 // queued trigger as deferred, so an age that counted it would be visibly
 // wrong, then defers every queued trigger.
 func TestReadAWSFreshnessSnapshotExcludesDeferredTriggersLive(t *testing.T) {
-	dsn := reducerDomainFairnessDSN()
-	if dsn == "" {
-		t.Skip("set ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN to run the #12470 AWS freshness status live proof")
-	}
-	database := openIsolatedBootstrapSchema(t, disposableAdminDSN(t, dsn), reducerFairnessProofOptIn(t, dsn), "aws_freshness_status")
+	database := openAWSFreshnessLiveDB(t, "aws_freshness_status")
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	t.Cleanup(cancel)
 	asOf := time.Date(2026, time.December, 10, 12, 0, 0, 0, time.UTC)

@@ -13,20 +13,28 @@ import (
 	awsfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/aws"
 )
 
-// openAWSFreshnessDeferProof bootstraps a disposable database through the
+// openAWSFreshnessLiveDB bootstraps a disposable database through the
 // production schema bootstrap (which applies migration 485, the not_before
-// column) and returns the real store over it. The DSN and the explicit
-// disposable opt-in come from the reducer-fairness family variables the
-// scheduled readiness leg exports (reducerDomainFairnessDSN and
-// reducerFairnessProofOptIn), so this proof runs in the PR-triggered
-// postgres-scheduled readiness group. An unset DSN skips.
-func openAWSFreshnessDeferProof(t *testing.T) (*sql.DB, *awsfreshnessstore.AWSFreshnessStore) {
+// column). The DSN and the explicit disposable opt-in come from the
+// reducer-fairness family variables the scheduled readiness leg exports
+// (reducerDomainFairnessDSN and reducerFairnessProofOptIn), so the #12470
+// proofs run in the PR-triggered postgres-scheduled readiness group. An unset
+// DSN reaches the disposable helper empty, which skips.
+func openAWSFreshnessLiveDB(t *testing.T, prefix string) *sql.DB {
 	t.Helper()
 	dsn := reducerDomainFairnessDSN()
-	if dsn == "" {
-		t.Skip("set ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN to run the #12470 AWS freshness deferral live proof")
+	admin := dsn
+	if dsn != "" {
+		admin = disposableAdminDSN(t, dsn)
 	}
-	db := openIsolatedBootstrapSchema(t, disposableAdminDSN(t, dsn), reducerFairnessProofOptIn(t, dsn), "aws_freshness_defer")
+	return openIsolatedBootstrapSchema(t, admin, reducerFairnessProofOptIn(t, dsn), prefix)
+}
+
+// openAWSFreshnessDeferProof returns the real store over a fresh bootstrapped
+// database.
+func openAWSFreshnessDeferProof(t *testing.T) (*sql.DB, *awsfreshnessstore.AWSFreshnessStore) {
+	t.Helper()
+	db := openAWSFreshnessLiveDB(t, "aws_freshness_defer")
 	return db, awsfreshnessstore.NewAWSFreshnessStore(SQLDB{DB: db})
 }
 
