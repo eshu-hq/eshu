@@ -54,6 +54,15 @@ The workflow coordinator validates these scope IDs fail-closed at startup:
   `allowed_services` lists so each slice owns an isolated generation lifecycle
   without overwriting sibling facts.
 
+The cloud security finding pass also reads the slice. `guardduty`,
+`securityhub`, `inspector2` (or `inspector`), `config`, `health`,
+`trustedadvisor`, and `organizations` (or `org`) dedicate a scope to that one
+service. Any other label, such as `core`, marks a multi-service shard, which
+retracts vanished findings the way a regional scope does. Do not name a
+multi-service activation after one of those services. The pass treats it as
+dedicated, so another service's stale findings stay in the graph whenever the
+generation holds no finding or resource for it, as after a denial.
+
 ## Credential Modes
 
 | Mode | Required | Rejected |

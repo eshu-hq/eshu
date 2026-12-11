@@ -162,11 +162,12 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		return reducercontract.Result{}, err
 	}
 	quarantined = append(quarantined, taQuarantined...)
-	warnings, warningQuarantined, err := decodeCoverageWarnings(intent.ScopeID, envelopes)
+	warnings, skippedBySlice, warningQuarantined, err := decodeCoverageWarnings(intent.ScopeID, envelopes)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
 	quarantined = append(quarantined, warningQuarantined...)
+	recordSliceSkippedWarnings(ctx, h.Instruments, skippedBySlice)
 
 	inputInvalidCount := factdecode.RecordQuarantinedFacts(
 		ctx, h.Instruments, reducercontract.DomainCloudSecurityFindingMaterialization,
@@ -204,30 +205,16 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 
 	pgFindingRows, findingSnapshots := buildFindingStoreRows(intent.ScopeID, intent.GenerationID, decoded, fence)
 
-	if err := h.GraphWriter.WriteCloudSecurityFindings(ctx, rows, intent.ScopeID, intent.GenerationID); err != nil {
-		return reducercontract.Result{}, fmt.Errorf("write cloud security findings: %w", err)
-	}
-	if postureWriter, ok := h.GraphWriter.(PostureGraphWriter); ok && len(postureRows) > 0 {
-		if err := postureWriter.WriteVulnerabilityPostures(ctx, postureRows, intent.ScopeID, intent.GenerationID); err != nil {
-			return reducercontract.Result{}, fmt.Errorf("write vulnerability postures: %w", err)
-		}
-	}
-	if taWriter, ok := h.GraphWriter.(TrustedAdvisorGraphWriter); ok && len(taCheckRows) > 0 {
-		if err := taWriter.WriteTrustedAdvisorChecks(ctx, taCheckRows, intent.ScopeID, intent.GenerationID); err != nil {
-			return reducercontract.Result{}, fmt.Errorf("write trusted advisor checks: %w", err)
-		}
-	}
-	if detWriter, ok := h.GraphWriter.(DetectorArchivedSummaryWriter); ok && len(controlPlane.detectorArchived) > 0 {
-		if err := detWriter.WriteGuardDutyDetectorArchivedSummaries(ctx, controlPlane.detectorArchived); err != nil {
-			return reducercontract.Result{}, fmt.Errorf("write guardduty detector archived summaries: %w", err)
-		}
+	if err := h.writeGraphRecords(ctx, intent, rows, postureRows, taCheckRows, controlPlane.detectorArchived); err != nil {
+		return reducercontract.Result{}, err
 	}
 
 	skipRetract, err := h.shouldSkipRetract(ctx, intent)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
-	if err := h.retractStaleGraphRecords(ctx, intent, skipRetract, coverage, activeUIDsBySource, postureRows, taCheckRows); err != nil {
+	retractedServices, err := h.retractStaleGraphRecords(ctx, intent, skipRetract, coverage, activeUIDsBySource, postureRows, taCheckRows)
+	if err != nil {
 		return reducercontract.Result{}, err
 	}
 
@@ -253,6 +240,8 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		slog.Int("affects_edges", totalEdges),
 		slog.Int("unresolved_anchors", totalUnresolved),
 		slog.Int("input_invalid_count", inputInvalidCount),
+		slog.String("service_slice", coverage.rawSlice),
+		slog.Any("retracted_source_services", retractedServices),
 		slog.Duration("duration", time.Since(totalStart)),
 	)
 
@@ -267,6 +256,37 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		),
 		SubSignals: factdecode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
+}
+
+// writeGraphRecords upserts this generation's findings, postures, Trusted
+// Advisor checks, and detector archived counts before anything is retracted.
+func (h Handler) writeGraphRecords(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	rows []secfinding.Row,
+	postureRows []secfinding.PostureRow,
+	taCheckRows []secfinding.TrustedAdvisorCheckRow,
+	detectorArchived []secfinding.DetectorArchivedSummary,
+) error {
+	if err := h.GraphWriter.WriteCloudSecurityFindings(ctx, rows, intent.ScopeID, intent.GenerationID); err != nil {
+		return fmt.Errorf("write cloud security findings: %w", err)
+	}
+	if postureWriter, ok := h.GraphWriter.(PostureGraphWriter); ok && len(postureRows) > 0 {
+		if err := postureWriter.WriteVulnerabilityPostures(ctx, postureRows, intent.ScopeID, intent.GenerationID); err != nil {
+			return fmt.Errorf("write vulnerability postures: %w", err)
+		}
+	}
+	if taWriter, ok := h.GraphWriter.(TrustedAdvisorGraphWriter); ok && len(taCheckRows) > 0 {
+		if err := taWriter.WriteTrustedAdvisorChecks(ctx, taCheckRows, intent.ScopeID, intent.GenerationID); err != nil {
+			return fmt.Errorf("write trusted advisor checks: %w", err)
+		}
+	}
+	if detWriter, ok := h.GraphWriter.(DetectorArchivedSummaryWriter); ok && len(detectorArchived) > 0 {
+		if err := detWriter.WriteGuardDutyDetectorArchivedSummaries(ctx, detectorArchived); err != nil {
+			return fmt.Errorf("write guardduty detector archived summaries: %w", err)
+		}
+	}
+	return nil
 }
 
 func (h Handler) resolveGraphLookups(
@@ -340,6 +360,8 @@ func (h Handler) shouldSkipRetract(ctx context.Context, intent reducercontract.I
 	return !hasPrior, nil
 }
 
+// retractStaleGraphRecords retracts what this generation no longer holds and
+// returns the source services whose findings it retracted.
 func (h Handler) retractStaleGraphRecords(
 	ctx context.Context,
 	intent reducercontract.Intent,
@@ -348,9 +370,10 @@ func (h Handler) retractStaleGraphRecords(
 	activeUIDsBySource map[string][]string,
 	postureRows []secfinding.PostureRow,
 	taCheckRows []secfinding.TrustedAdvisorCheckRow,
-) error {
+) ([]string, error) {
+	var retracted []string
 	if skipRetract {
-		return nil
+		return retracted, nil
 	}
 	var accountIDs []string
 	if acct, _, _, ok := cloudjoin.ParseAWSScopeID(intent.ScopeID); ok && acct != "" {
@@ -359,7 +382,7 @@ func (h Handler) retractStaleGraphRecords(
 	if coverage.shouldRetractFindings() {
 		servicesToRetract, err := collectServicesToRetract(ctx, h.GraphWriter, intent.ScopeID, accountIDs, coverage)
 		if err != nil {
-			return fmt.Errorf("list prior cloud security finding sources: %w", err)
+			return nil, fmt.Errorf("list prior cloud security finding sources: %w", err)
 		}
 		for _, sourceService := range servicesToRetract {
 			if err := h.GraphWriter.RetractSourceRecords(
@@ -370,8 +393,9 @@ func (h Handler) retractStaleGraphRecords(
 				intent.GenerationID,
 				activeUIDsBySource[sourceService],
 			); err != nil {
-				return fmt.Errorf("retract prior cloud security findings (%s): %w", sourceService, err)
+				return nil, fmt.Errorf("retract prior cloud security findings (%s): %w", sourceService, err)
 			}
+			retracted = append(retracted, sourceService)
 			logRetractedSourceService(ctx, intent, coverage, sourceService, len(activeUIDsBySource[sourceService]))
 		}
 	}
@@ -381,7 +405,7 @@ func (h Handler) retractStaleGraphRecords(
 			activePostureUIDs = append(activePostureUIDs, r.UID)
 		}
 		if err := postureWriter.RetractVulnerabilityPostures(ctx, []string{intent.ScopeID}, intent.GenerationID, activePostureUIDs); err != nil {
-			return fmt.Errorf("retract prior vulnerability postures: %w", err)
+			return nil, fmt.Errorf("retract prior vulnerability postures: %w", err)
 		}
 	}
 	if taWriter, ok := h.GraphWriter.(TrustedAdvisorGraphWriter); ok && coverage.shouldPersistTAChecks() {
@@ -390,10 +414,10 @@ func (h Handler) retractStaleGraphRecords(
 			activeTAUIDs = append(activeTAUIDs, r.UID)
 		}
 		if err := taWriter.RetractTrustedAdvisorChecks(ctx, []string{intent.ScopeID}, intent.GenerationID, activeTAUIDs); err != nil {
-			return fmt.Errorf("retract prior trusted advisor checks: %w", err)
+			return nil, fmt.Errorf("retract prior trusted advisor checks: %w", err)
 		}
 	}
-	return nil
+	return retracted, nil
 }
 
 func collectServicesToRetract(

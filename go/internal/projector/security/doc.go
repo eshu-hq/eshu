@@ -22,8 +22,8 @@
 // package-registry-package facts; finding materialization accepts finding,
 // vulnerability posture, and Trusted Advisor facts, security and organization
 // control-plane aws_resource facts, and a live aws_warning that decodes, is for
-// the scope's account, and names a finding service (on a service-sliced scope,
-// the slice's own service); the three security-group builders accept only
+// the scope's account, and names a finding service (on a scope dedicated to one
+// service, only that one); the three security-group builders accept only
 // AWS security-group-rule facts and share the
 // aws_resource_materialization:<scope> readiness key. A missing accepted kind
 // emits no intent. Payload admission remains reducer-owned, so a matching kind

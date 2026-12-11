@@ -1533,6 +1533,10 @@ type Instruments struct {
 	// changed (#10972 PR-4), by producer domain. Registered by
 	// registerCrossScopeCompletionSuppressedInstruments.
 	CrossScopeCompletionSuppressed metric.Int64Counter
+	// CloudSecurityFindingSliceSkippedWarnings counts finding-service
+	// aws_warning facts a cloud security finding pass left out because the
+	// scope's slice is dedicated to another service (#12538), by service.
+	CloudSecurityFindingSliceSkippedWarnings metric.Int64Counter
 	// SupplyChainImpactFanOutSiteDuration records, per holder fan-out pass,
 	// the total seconds spent in each site the pass entered (in_flight_early,
 	// inflight_read, holder_reads, holder_prefilter, reopen_loop,
@@ -5296,6 +5300,14 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register SecretsIAMGraphSkipped counter: %w", err)
+	}
+
+	inst.CloudSecurityFindingSliceSkippedWarnings, err = meter.Int64Counter(
+		"eshu_dp_cloud_security_finding_slice_skipped_warnings_total",
+		metric.WithDescription("Finding-service aws_warning facts a cloud security finding pass left out because the scope's slice is dedicated to another service, by service (#12538)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register CloudSecurityFindingSliceSkippedWarnings counter: %w", err)
 	}
 
 	inst.PackageRegistryRequests, err = meter.Int64Counter(

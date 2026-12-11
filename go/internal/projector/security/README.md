@@ -35,9 +35,11 @@ and relationship endpoint resolution.
   and names guardduty, securityhub, or inspector2 (`inspector` counts as
   inspector2, per `internal/security/finding.WarningCoverageService`) also
   triggers it, so a denied, skipped, or expired service retracts its stale
-  findings. On a service-sliced scope only the slice's own warning triggers
-  (`WarningCoversSlice`), because that pass retracts the slice's service
-  whenever it runs. A warning for another account never triggers
+  findings. On a scope dedicated to one service (`DedicatedServiceSlice`) only
+  that service's warning triggers (`WarningCoversSlice`), because that pass
+  retracts the service whenever it runs. Any other slice label, such as `core`,
+  marks a multi-service shard, which takes every finding service's warning like
+  an unsliced scope. A warning for another account never triggers
   (`WarningAccountMatches`).
 - `BuildSecurityGroupEndpointMaterializationReducerIntent` schedules CIDR and
   prefix-list endpoint nodes.

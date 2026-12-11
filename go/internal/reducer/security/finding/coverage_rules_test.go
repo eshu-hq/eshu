@@ -58,7 +58,7 @@ func TestCoverageWarningKeepsSmallestErrorClassForSameKind(t *testing.T) {
 	throttled := warningEnvelope("w-gd-throttled", "guardduty", "loader_failed", "throttled")
 	denied := warningEnvelope("w-gd-denied", "guardduty", "loader_failed", "access_denied")
 	for _, order := range [][]facts.Envelope{{throttled, denied}, {denied, throttled}} {
-		covered, quarantined, err := decodeCoverageWarnings(warningScopeID, order)
+		covered, _, quarantined, err := decodeCoverageWarnings(warningScopeID, order)
 		if err != nil {
 			t.Fatalf("decodeCoverageWarnings() error = %v", err)
 		}

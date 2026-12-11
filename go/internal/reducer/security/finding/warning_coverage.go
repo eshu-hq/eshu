@@ -4,7 +4,10 @@
 package finding
 
 import (
+	"context"
+
 	"github.com/eshu-hq/eshu-sdk/factschema"
+	"go.opentelemetry.io/otel/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
@@ -12,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // coverageWarning is the aws_warning detail the retraction log reports for a
@@ -34,35 +38,41 @@ func (w coverageWarning) less(other coverageWarning) bool {
 // generation, so the service's records in the generation are its whole answer.
 // Records it did commit, including rows the host carried forward, stay in the
 // active set. Tombstones are skipped. So is a warning whose raw service_kind
-// names no finding service, or, on a service-sliced scope, another slice's
-// service, before the strict decode: it is not this pass's input, so it can
-// neither fail the work item nor count as input_invalid. An
+// names no finding service, or, on a dedicated-service slice, another service,
+// before the strict decode: it is not this pass's input, so it can neither fail
+// the work item nor count as input_invalid. An
 // undecodable finding-service warning, or one whose account_id is not the
 // scope's account, is quarantined and covers nothing, matching how findings are
 // decoded. Several warnings for one service keep the lexically smallest detail,
 // so the result never depends on fact order.
+// skippedBySlice counts, per finding service, the live warnings the slice left
+// out.
 func decodeCoverageWarnings(
 	scopeID string,
 	envelopes []facts.Envelope,
-) (map[string]coverageWarning, []factdecode.QuarantinedFact, error) {
+) (covered map[string]coverageWarning, skippedBySlice map[string]int64, quarantined []factdecode.QuarantinedFact, err error) {
 	scopeAcct, _, rawSlice, _ := cloudjoin.ParseAWSScopeID(scopeID)
 	serviceSlice := normalizeScopeServiceSlice(rawSlice)
-	covered := make(map[string]coverageWarning)
-	var quarantined []factdecode.QuarantinedFact
+	covered = make(map[string]coverageWarning)
+	skippedBySlice = make(map[string]int64)
 	for _, env := range envelopes {
 		if env.FactKind != cloud.AWSWarningFactKind || env.IsTombstone {
 			continue
 		}
 		rawService, _ := env.Payload["service_kind"].(string)
 		service, ok := secfinding.WarningCoverageService(rawService)
-		if !ok || !secfinding.WarningCoversSlice(service, serviceSlice) {
+		if !ok {
+			continue
+		}
+		if !secfinding.WarningCoversSlice(service, serviceSlice) {
+			skippedBySlice[service]++
 			continue
 		}
 		warning, err := schemadecode.DecodeAWSWarning(env)
 		if err != nil {
 			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
-				return nil, nil, fatal
+				return nil, nil, nil, fatal
 			}
 			if ok {
 				quarantined = append(quarantined, q)
@@ -85,5 +95,16 @@ func decodeCoverageWarnings(
 			covered[service] = detail
 		}
 	}
-	return covered, quarantined, nil
+	return covered, skippedBySlice, quarantined, nil
+}
+
+// recordSliceSkippedWarnings counts the finding-service warnings the scope's
+// slice kept out of this pass.
+func recordSliceSkippedWarnings(ctx context.Context, instruments *telemetry.Instruments, skippedBySlice map[string]int64) {
+	if instruments == nil || instruments.CloudSecurityFindingSliceSkippedWarnings == nil {
+		return
+	}
+	for service, count := range skippedBySlice {
+		instruments.CloudSecurityFindingSliceSkippedWarnings.Add(ctx, count, metric.WithAttributes(telemetry.AttrService(service)))
+	}
 }
