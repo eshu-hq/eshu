@@ -122,6 +122,7 @@ type DefaultHandlers struct {
 	GraphProjectionRepairQueue    gpphase.PhaseRepairQueue
 	ReadinessLookup               gpphase.ReadinessLookup
 	ReadinessPrefetch             gpphase.ReadinessPrefetch
+	BackwardEvidenceInapplicable  crossrepo.BackwardEvidenceInapplicableLookup
 
 	// CodeCallEdgeWriter is retained for compatibility with older reducer tests
 	// and wiring. Code-call materialization no longer uses it directly.

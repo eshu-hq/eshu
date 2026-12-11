@@ -163,9 +163,11 @@ func (s *Source) nextClaimed(
 	// (claimed_service_run_metrics.go), so no new instrument is needed.
 	if now := s.clock().UTC(); !item.LeaseExpiresAt.After(now) {
 		return collector.CollectedGeneration{}, false, sdkcollector.Result{}, ResultOriginHost, extensionFailure{
-			class: FailureClassLaunchFailure,
+			class:  FailureClassLaunchFailure,
+			reason: HostFailureReasonExpiredDispatchLease,
 			cause: fmt.Errorf(
-				"claim dispatch lease already expired: refusing satellite launch (expired_by_seconds=%.3f)",
+				"%w: refusing satellite launch (expired_by_seconds=%.3f)",
+				ErrDispatchLeaseExpired,
 				now.Sub(item.LeaseExpiresAt).Seconds(),
 			),
 		}
@@ -217,7 +219,8 @@ func (s *Source) nextClaimed(
 
 	result, err := s.runClaim(runCtx, request, relay)
 	if err != nil {
-		if failure, ok := err.(extensionFailure); ok {
+		var failure extensionFailure
+		if errors.As(err, &failure) {
 			return collector.CollectedGeneration{}, false, sdkcollector.Result{}, ResultOriginHost, failure
 		}
 		// The legacy single-call path surfaces raw runner errors; they stay

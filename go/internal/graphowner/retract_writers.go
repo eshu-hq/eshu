@@ -13,65 +13,106 @@ import (
 )
 
 // CloudResourceRetracter deletes globally-dead CloudResource node uids under
-// the #5007 owner-ledger gate for the shared AWS/GCP/Azure writer. Liveness
-// is the admission-uid probe baked in: a uid dies only when no scope's
-// current generation admits it. It satisfies the reducer's
-// CloudResourceNodeRetracter consumer interface.
+// the #5007 owner-ledger gate for the shared AWS/GCP/Azure/Cloudflare writer.
+// Liveness is the admission-uid probe baked in: a uid dies only when no
+// scope's current generation admits it. It satisfies both
+// CloudResourceNodeRetracter and ScopedCloudResourceNodeRetracter.
 type CloudResourceRetracter struct {
 	gate        *Gate
 	deleteNodes nodeDeleteFunc
 	// requireDrained is the pre-lock admission-drain fence
-	// (postgres.RequireCloudAdmissionDrained in production; tests inject a
-	// stand-in). It runs in its own short transaction before any per-uid
-	// lock so a refusal costs one index probe, not a 500-lock acquisition.
-	requireDrained func(context.Context, db.ExecQueryer) error
+	// (postgres.RequireCloudAdmissionDrainedForScope in production; tests
+	// inject a stand-in). It runs in its own short transaction before any
+	// per-uid lock so a refusal costs one index probe, not a 500-lock
+	// acquisition.
+	requireDrained func(context.Context, db.ExecQueryer, postgres.CloudAdmissionDrainFilter) error
+	// liveCheck is the in-transaction fenced liveness probe
+	// (postgres.LiveAdmissionCloudUIDsForScope in production).
+	liveCheck func(context.Context, db.ExecQueryer, postgres.CloudAdmissionDrainFilter, []string) (map[string]struct{}, error)
 }
 
 // NewCloudResourceRetracter gates deleteNodes (the raw cypher writer's
 // RetractCloudResourceNodes method) on the owner ledger via gate with the
 // admission-uid liveness probe.
 func NewCloudResourceRetracter(gate *Gate, deleteNodes nodeDeleteFunc) *CloudResourceRetracter {
-	return &CloudResourceRetracter{gate: gate, deleteNodes: deleteNodes, requireDrained: postgres.RequireCloudAdmissionDrained}
+	return &CloudResourceRetracter{
+		gate:           gate,
+		deleteNodes:    deleteNodes,
+		requireDrained: postgres.RequireCloudAdmissionDrainedForScope,
+		liveCheck:      postgres.LiveAdmissionCloudUIDsForScope,
+	}
 }
 
-// RetractDeadCloudResourceNodes first refuses, before any lock, while some
-// scope's active-generation cloud_inventory_admission item is nonterminal
-// (the error unwraps to reducercontract.ErrCloudAdmissionUndrained, which
-// the handler classifies as a non-counting readiness miss). It then resolves
-// liveness inside each per-uid lock-holding transaction — where the fence is
-// re-read in the same statement as the admission rows — releases the dead
-// uids from the ledger, and deletes them from the graph. It returns the
-// number of deleted nodes.
+// RetractDeadCloudResourceNodes runs the provider-scoped admission-drain check
+// derived from evidenceSource, resolves liveness inside each per-uid
+// lock-holding transaction, releases dead uids from the ledger, and deletes
+// them from the graph. Callers that also know the retracting scope ID should
+// prefer RetractDeadCloudResourceNodesForScope so unrelated accounts in the
+// same provider do not block each other either.
 func (w *CloudResourceRetracter) RetractDeadCloudResourceNodes(
 	ctx context.Context,
 	uids []string,
 	evidenceSource string,
 ) (int, error) {
+	return w.RetractDeadCloudResourceNodesForScope(ctx, "", uids, evidenceSource)
+}
+
+// RetractDeadCloudResourceNodesForScope first refuses, before any lock, while
+// an active-generation cloud_inventory_admission item matching the retracting
+// provider (and canonical account/project scope prefix when available) is
+// nonterminal (the error unwraps to reducercontract.ErrCloudAdmissionUndrained,
+// which the handler classifies as a non-counting readiness miss). It then
+// resolves liveness inside each per-uid lock-holding transaction — where the
+// identical scoped fence is re-read in the same statement as the admission
+// rows — releases the dead uids from the ledger, and deletes them from the
+// graph. It returns the number of deleted nodes.
+func (w *CloudResourceRetracter) RetractDeadCloudResourceNodesForScope(
+	ctx context.Context,
+	scopeID string,
+	uids []string,
+	evidenceSource string,
+) (int, error) {
+	provider, scopePrefix := reducercontract.CloudAdmissionFenceScope(evidenceSource, scopeID)
+	filter := postgres.CloudAdmissionDrainFilter{
+		Provider:    provider,
+		ScopePrefix: scopePrefix,
+	}
+	liveFn := w.liveCheck
+	if liveFn == nil {
+		liveFn = postgres.LiveAdmissionCloudUIDsForScope
+	}
+	checkAlive := func(ctx context.Context, tx db.ExecQueryer, chunk []string) (map[string]struct{}, error) {
+		return liveFn(ctx, tx, filter, chunk)
+	}
 	if len(uids) == 0 || w.gate == nil || w.gate.database == nil {
 		// Same fail-closed skip as the gate itself: nothing to retract, or no
 		// ledger to prove death against.
 		return w.gate.RetractDeadUIDs(ctx, familyCloudResource, uids, evidenceSource,
-			postgres.LiveAdmissionCloudUIDs, w.deleteNodes)
+			checkAlive, w.deleteNodes)
 	}
-	if err := w.checkDrained(ctx); err != nil {
+	if err := w.checkDrained(ctx, filter); err != nil {
 		return 0, err
 	}
 	return w.gate.RetractDeadUIDs(
 		ctx, familyCloudResource, uids, evidenceSource,
-		postgres.LiveAdmissionCloudUIDs, w.deleteNodes,
+		checkAlive, w.deleteNodes,
 	)
 }
 
 // checkDrained runs the pre-lock fence in a short transaction that is always
 // rolled back: it reads nothing the retract chunk will not re-read under
 // lock, so it only exists to make a refusal cheap.
-func (w *CloudResourceRetracter) checkDrained(ctx context.Context) error {
+func (w *CloudResourceRetracter) checkDrained(ctx context.Context, filter postgres.CloudAdmissionDrainFilter) error {
 	tx, err := w.gate.database.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("graphowner: begin admission-drain check: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := w.requireDrained(ctx, tx); err != nil {
+	requireDrained := w.requireDrained
+	if requireDrained == nil {
+		requireDrained = postgres.RequireCloudAdmissionDrainedForScope
+	}
+	if err := requireDrained(ctx, tx, filter); err != nil {
 		return fmt.Errorf("graphowner: admission-drain check for %s: %w", familyCloudResource, err)
 	}
 	return nil

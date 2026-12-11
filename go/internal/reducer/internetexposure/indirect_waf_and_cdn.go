@@ -286,7 +286,7 @@ func (t *indirectTopology) composeCloudFrontCandidates() []indirectEdgeCandidate
 func (t *indirectTopology) composeAPIGWCandidates() []indirectEdgeCandidate {
 	var out []indirectEdgeCandidate
 	for _, link := range t.apigwRestInts {
-		if t.apiGatewayIsPrivate(link.apiUID) {
+		if !t.apiGatewayIsPubliclyExposable(link.apiUID, false) {
 			continue
 		}
 		apiFact := t.resourcesByUID[link.apiUID].factID
@@ -308,7 +308,7 @@ func (t *indirectTopology) composeAPIGWCandidates() []indirectEdgeCandidate {
 
 	apiUIDs := sortedStringKeys(t.apigwV2Routes)
 	for _, apiUID := range apiUIDs {
-		if t.apiGatewayIsPrivate(apiUID) {
+		if !t.apiGatewayIsPubliclyExposable(apiUID, true) {
 			continue
 		}
 		apiFact := t.resourcesByUID[apiUID].factID
@@ -355,14 +355,27 @@ func (t *indirectTopology) composeAPIGWCandidates() []indirectEdgeCandidate {
 	return out
 }
 
-func (t *indirectTopology) apiGatewayIsPrivate(apiUID string) bool {
+func (t *indirectTopology) apiGatewayIsPubliclyExposable(apiUID string, isV2 bool) bool {
 	res := t.resourcesByUID[apiUID]
-	for _, et := range payloadcore.ToStringSlice(res.attrs["endpoint_types"]) {
-		if strings.EqualFold(strings.TrimSpace(et), "PRIVATE") {
-			return true
+	if payloadBoolAttr(res.attrs, "disable_execute_api_endpoint") {
+		return false
+	}
+	epTypes := extractAPIGWEndpointTypes(res.attrs)
+	if len(epTypes) == 0 {
+		// HTTP API v2 is public REGIONAL by default when endpoint_types is
+		// omitted; REST API v1 requires explicit EDGE or REGIONAL evidence.
+		return isV2
+	}
+	hasPublic := false
+	for _, et := range epTypes {
+		switch strings.ToUpper(strings.TrimSpace(et)) {
+		case "PRIVATE":
+			return false
+		case "EDGE", "REGIONAL":
+			hasPublic = true
 		}
 	}
-	return false
+	return hasPublic
 }
 
 func normalizeOriginHost(raw string) string {

@@ -92,6 +92,7 @@ type indirectEdgeCandidate struct {
 	viaUIDs          []string
 	hopCount         int
 	port             int
+	ports            []int
 	protocol         string
 	wafPosture       string
 	originBypassRisk bool

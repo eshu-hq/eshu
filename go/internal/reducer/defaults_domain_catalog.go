@@ -41,16 +41,17 @@ func implementedDefaultDomainDefinitions(handlers DefaultHandlers) []DomainDefin
 			var crossRepoResolver *crossrepo.CrossRepoRelationshipHandler
 			if handlers.EvidenceFactLoader != nil && handlers.RepoDependencyIntentWriter != nil {
 				crossRepoResolver = &crossrepo.CrossRepoRelationshipHandler{
-					EvidenceLoader:    handlers.EvidenceFactLoader,
-					Assertions:        handlers.AssertionLoader,
-					Persister:         handlers.ResolutionPersister,
-					CorrelationWake:   handlers.DeployableUnitCorrelationWaker,
-					IntentWriter:      handlers.RepoDependencyIntentWriter,
-					ScopeRepos:        handlers.ScopeRepos,
-					ReadinessLookup:   handlers.ReadinessLookup,
-					ReadinessPrefetch: handlers.ReadinessPrefetch,
-					Tracer:            handlers.Tracer,
-					Instruments:       handlers.Instruments,
+					EvidenceLoader:               handlers.EvidenceFactLoader,
+					Assertions:                   handlers.AssertionLoader,
+					Persister:                    handlers.ResolutionPersister,
+					CorrelationWake:              handlers.DeployableUnitCorrelationWaker,
+					IntentWriter:                 handlers.RepoDependencyIntentWriter,
+					ScopeRepos:                   handlers.ScopeRepos,
+					ReadinessLookup:              handlers.ReadinessLookup,
+					ReadinessPrefetch:            handlers.ReadinessPrefetch,
+					BackwardEvidenceInapplicable: handlers.BackwardEvidenceInapplicable,
+					Tracer:                       handlers.Tracer,
+					Instruments:                  handlers.Instruments,
 				}
 			}
 			platformHandler := platformfam.PlatformMaterializationHandler{

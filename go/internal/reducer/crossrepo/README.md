@@ -12,7 +12,7 @@ else in the reducer depends on its internals.
 
 | piece | file | what it does |
 |---|---|---|
-| `CrossRepoRelationshipHandler` | `cross_repo_resolution.go` | the reducer handler the `deployment_mapping` domain registers; loads evidence and assertions, runs `relationships.Resolve`, persists the audit trail, emits intents, then activates the generation |
+| `CrossRepoRelationshipHandler` | `cross_repo_resolution.go` | the reducer handler the `deployment_mapping` domain registers; gates on `backward_evidence_committed` unless `BackwardEvidenceInapplicable` certifies the obligation terminally retired as inapplicable, loads evidence and assertions, runs `relationships.Resolve`, persists the audit trail, emits intents, then activates the generation |
 | `CrossRepoEvidenceSource` | `cross_repo_resolution.go` | the `evidence_source` this resolver stamps on every edge it writes |
 | `EvidenceFactLoader`, `AssertionLoader`, `RepoDependencyIntentWriter` | `cross_repo_resolution.go` | three of the ports the handler is wired through |
 | `ResolutionPersister`, `ClaimFencedResolutionPersister` | `cross_repo_resolution_claim.go` | the persistence and claim-fenced activation ports |

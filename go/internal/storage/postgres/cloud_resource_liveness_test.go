@@ -98,6 +98,27 @@ func TestCloudRetractLivenessSQLGuards(t *testing.T) {
 		!strings.Contains(liveAdmissionCloudUIDsFencedSQL, "'alive' AS kind") {
 		t.Error("fenced admission SQL must return fence rows and alive rows from one UNION ALL statement")
 	}
+	// Provider and canonical account/project scope-prefix filters must be
+	// present in both the pre-lock check and the in-transaction fenced probe so
+	// unrelated cloud providers or accounts do not starve each other.
+	for _, tc := range []struct {
+		name          string
+		sql           string
+		providerParam string
+		prefixParam   string
+	}{
+		{"pre_lock_fence", undrainedCloudAdmissionSQL, "$1", "$2"},
+		{"admission_fenced", liveAdmissionCloudUIDsFencedSQL, "$2", "$3"},
+	} {
+		for _, want := range []string{
+			tc.providerParam + "::text = '' OR lower(scope.source_system) = " + tc.providerParam + " OR lower(scope.collector_kind) = " + tc.providerParam,
+			tc.prefixParam + "::text = '' OR lower(work.scope_id) = " + tc.prefixParam + " OR lower(left(work.scope_id, length(" + tc.prefixParam + ") + 1)) = " + tc.prefixParam + " || ':'",
+		} {
+			if !strings.Contains(tc.sql, want) {
+				t.Errorf("%s SQL missing scoped admission-drain filter %q:\n%s", tc.name, want, tc.sql)
+			}
+		}
+	}
 	if !strings.Contains(liveEC2PostureUIDsSQL, "UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[])") {
 		t.Error("ec2 SQL must zip candidate tuples with multi-arg UNNEST")
 	}
@@ -136,8 +157,24 @@ func TestNormalizeEC2PostureCandidate(t *testing.T) {
 func TestRequireCloudAdmissionDrainedRejectsNilQueryer(t *testing.T) {
 	t.Parallel()
 
-	err := RequireCloudAdmissionDrained(context.Background(), nil)
+	err := RequireCloudAdmissionDrainedForScope(context.Background(), nil, CloudAdmissionDrainFilter{})
 	if err == nil || !strings.Contains(err.Error(), "queryer is required") {
-		t.Fatalf("RequireCloudAdmissionDrained(nil) = %v, want the queryer-required error", err)
+		t.Fatalf("RequireCloudAdmissionDrainedForScope(nil) = %v, want the queryer-required error", err)
+	}
+}
+
+// TestCloudAdmissionDrainFilterNormalizedLowercasesScopePrefix pins that both
+// Provider and ScopePrefix are trimmed and lowercased before binding against
+// the SQL lower(work.scope_id) predicate, so a mixed-case account/project
+// segment cannot fail open.
+func TestCloudAdmissionDrainFilterNormalizedLowercasesScopePrefix(t *testing.T) {
+	t.Parallel()
+
+	got := (CloudAdmissionDrainFilter{
+		Provider:    "  GCP ",
+		ScopePrefix: "  GCP:Project-Alpha  ",
+	}).normalized()
+	if got.Provider != "gcp" || got.ScopePrefix != "gcp:project-alpha" {
+		t.Fatalf("normalized() = %+v, want {Provider:\"gcp\" ScopePrefix:\"gcp:project-alpha\"}", got)
 	}
 }

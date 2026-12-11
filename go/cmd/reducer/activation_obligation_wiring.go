@@ -4,11 +4,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/obligation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
@@ -72,4 +74,16 @@ func activationObligationRunnerFor(
 		Logger:      logger,
 		Tracer:      tracer,
 	}, nil
+}
+
+// backwardEvidenceInapplicableLookup wires the PK-seek lookup that lets
+// cross-repo resolution bypass backward_evidence_committed when the exact
+// generation's activation obligation has terminally retired as inapplicable.
+func backwardEvidenceInapplicableLookup(database db.ExecQueryer) crossrepo.BackwardEvidenceInapplicableLookup {
+	if database == nil {
+		return nil
+	}
+	return func(ctx context.Context, scopeID, generationID string) (bool, error) {
+		return activation.IsInapplicable(ctx, database, scopeID, generationID)
+	}
 }

@@ -26,8 +26,8 @@ func TestClaimRetryDelayAndBudgetContract(t *testing.T) {
 		{poll: 5 * time.Minute, requested: 2 * time.Minute, want: 5 * time.Minute},
 	}
 	for _, tc := range delays {
-		if got := ClaimRetryDelay(tc.poll, tc.requested); got != tc.want {
-			t.Fatalf("ClaimRetryDelay(%s, %s) = %s, want %s", tc.poll, tc.requested, got, tc.want)
+		if got := ClaimRetryDelayForAttempt(tc.poll, tc.requested, 1); got != tc.want {
+			t.Fatalf("ClaimRetryDelayForAttempt(%s, %s, 1) = %s, want %s", tc.poll, tc.requested, got, tc.want)
 		}
 	}
 	budgets := []struct {

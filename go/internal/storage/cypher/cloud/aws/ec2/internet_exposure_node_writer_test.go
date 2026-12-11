@@ -63,14 +63,25 @@ func TestEC2InternetExposureNodeWriterMergesConfirmedExistingCloudResourceAndSet
 		"resource.ec2_internet_exposure_state = row.state",
 		"resource.ec2_internet_exposed = row.internet_exposed",
 		"resource.ec2_internet_exposure_reason = row.reason",
+		"resource.ec2_direct_exposure_tier = CASE WHEN row.exposure_tier IS NULL OR row.exposure_tier = '' THEN null ELSE row.exposure_tier END",
+		"resource.ec2_direct_open_internet_ports = coalesce(row.open_internet_ports, [])",
 		"resource.ec2_internet_exposure_scope_id = row.scope_id",
 		"resource.ec2_internet_exposure_generation_id = row.generation_id",
 		"resource.ec2_internet_exposure_evidence_source = row.evidence_source",
 		"resource.ec2_internet_exposure_source_fact_id = row.source_fact_id",
+		"resource.exposure_tier = canonical_tier",
+		"resource.open_internet_ports = CASE WHEN canonical_tier IS NULL THEN null ELSE merged_ports END",
+		"reduce(acc = [], p IN coalesce(resource.ec2_direct_open_internet_ports, []) + coalesce(resource.indirect_open_internet_ports, [])",
 	} {
 		if !strings.Contains(cypher, want) {
 			t.Fatalf("cypher missing %q:\n%s", want, cypher)
 		}
+	}
+	if strings.Contains(cypher, "CALL {") {
+		t.Fatalf("ec2 direct writer must not use CALL {} correlated subqueries:\n%s", cypher)
+	}
+	if strings.Contains(cypher, "SET resource.indirect_exposure_tier") || strings.Contains(cypher, "REMOVE resource.indirect_exposure_tier") {
+		t.Fatalf("ec2 direct writer must never mutate indirect_exposure_tier:\n%s", cypher)
 	}
 	rows := executor.calls[0].Parameters["rows"].([]map[string]any)
 	if got := rows[0]["internet_exposed"]; got != nil {
@@ -160,17 +171,34 @@ func TestEC2InternetExposureNodeWriterRetractRemovesOnlyReducerOwnedProperties(t
 		t.Fatalf("len(calls) = %d, want 1", len(executor.calls))
 	}
 	cypher := executor.calls[0].Cypher
-	if !strings.Contains(cypher, "MATCH (resource:CloudResource)") {
-		t.Fatalf("retract must match CloudResource nodes:\n%s", cypher)
+	if !strings.Contains(cypher, "MATCH (candidate:CloudResource)") || !strings.Contains(cypher, "MATCH (resource:CloudResource {uid: uid})") {
+		t.Fatalf("retract must match CloudResource candidates and bind resource by uid:\n%s", cypher)
 	}
-	if !strings.Contains(cypher, "resource.ec2_internet_exposure_scope_id IN $scope_ids") {
+	if !strings.Contains(cypher, "candidate.ec2_internet_exposure_scope_id IN $scope_ids") {
 		t.Fatalf("retract must scope by reducer-owned scope property:\n%s", cypher)
 	}
-	if !strings.Contains(cypher, "resource.ec2_internet_exposure_evidence_source = $evidence_source") {
+	if !strings.Contains(cypher, "candidate.ec2_internet_exposure_evidence_source = $evidence_source") {
 		t.Fatalf("retract must scope by evidence_source:\n%s", cypher)
 	}
 	if !strings.Contains(cypher, "REMOVE resource.ec2_internet_exposure_state") {
 		t.Fatalf("retract must remove reducer-owned properties:\n%s", cypher)
+	}
+	for _, want := range []string{
+		"resource.ec2_direct_exposure_tier",
+		"resource.ec2_direct_open_internet_ports",
+		"resource.exposure_tier = canonical_tier",
+		"resource.open_internet_ports = CASE WHEN canonical_tier IS NULL THEN null ELSE merged_ports END",
+		"reduce(acc = [], p IN coalesce(resource.ec2_direct_open_internet_ports, []) + coalesce(resource.indirect_open_internet_ports, [])",
+	} {
+		if !strings.Contains(cypher, want) {
+			t.Fatalf("retract missing %q:\n%s", want, cypher)
+		}
+	}
+	if strings.Contains(cypher, "CALL {") {
+		t.Fatalf("ec2 retract must not use CALL {} correlated subqueries:\n%s", cypher)
+	}
+	if strings.Contains(cypher, "REMOVE resource.indirect_exposure_tier") || strings.Contains(cypher, "REMOVE resource.indirect_open_internet_ports") {
+		t.Fatalf("ec2 retract must never remove indirect component properties:\n%s", cypher)
 	}
 	if strings.Contains(cypher, "DELETE resource") {
 		t.Fatalf("retract must never delete CloudResource nodes:\n%s", cypher)

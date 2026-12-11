@@ -262,13 +262,13 @@ func TestReleasePathTerminalsWhenBudgetExhausted(t *testing.T) {
 func TestClaimRetryDelayCappedAtOneHour(t *testing.T) {
 	t.Parallel()
 
-	if got, want := ClaimRetryDelay(30*time.Second, 72*time.Hour), time.Hour; got != want {
-		t.Fatalf("ClaimRetryDelay(30s, 72h) = %v, want %v", got, want)
+	if got, want := ClaimRetryDelayForAttempt(30*time.Second, 72*time.Hour, 1), time.Hour; got != want {
+		t.Fatalf("ClaimRetryDelayForAttempt(30s, 72h, 1) = %v, want %v", got, want)
 	}
-	if got, want := ClaimRetryDelay(30*time.Second, 5*time.Minute), 5*time.Minute; got != want {
-		t.Fatalf("ClaimRetryDelay(30s, 5m) = %v, want %v (below-cap delays pass through)", got, want)
+	if got, want := ClaimRetryDelayForAttempt(30*time.Second, 5*time.Minute, 1), 5*time.Minute; got != want {
+		t.Fatalf("ClaimRetryDelayForAttempt(30s, 5m, 1) = %v, want %v (below-cap delays pass through)", got, want)
 	}
-	if got, want := ClaimRetryDelay(30*time.Second, 0), 30*time.Second; got != want {
-		t.Fatalf("ClaimRetryDelay(30s, 0) = %v, want %v (poll interval floor holds)", got, want)
+	if got, want := ClaimRetryDelayForAttempt(30*time.Second, 0, 1), 30*time.Second; got != want {
+		t.Fatalf("ClaimRetryDelayForAttempt(30s, 0, 1) = %v, want %v (poll interval floor holds)", got, want)
 	}
 }

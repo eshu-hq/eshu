@@ -74,7 +74,12 @@ func RetractDeadCloudResourceNodes(
 		return 0, nil
 	}
 	sort.Strings(candidates)
-	retracted, err := retracter.RetractDeadCloudResourceNodes(ctx, candidates, evidenceSource)
+	var retracted int
+	if scoped, ok := retracter.(reducercontract.ScopedCloudResourceNodeRetracter); ok {
+		retracted, err = scoped.RetractDeadCloudResourceNodesForScope(ctx, scopeID, candidates, evidenceSource)
+	} else {
+		retracted, err = retracter.RetractDeadCloudResourceNodes(ctx, candidates, evidenceSource)
+	}
 	if err != nil {
 		return 0, reducercontract.ClassifyCloudRetractError(fmt.Errorf("retract dead cloud resource nodes: %w", err))
 	}
