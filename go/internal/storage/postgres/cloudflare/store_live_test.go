@@ -226,8 +226,8 @@ WHERE tgrelid = 'fact_work_items'::regclass
 	if res.Truncated || res.CandidatesTruncated || res.SecurityEvidenceTruncated {
 		t.Fatalf("unexpected truncation flags on small live dataset: %+v", res)
 	}
-	gotIDs := make([]string, 0, len(res.Facts))
-	for _, f := range res.Facts {
+	gotIDs := make([]string, 0, res.Facts.Len())
+	for f := range res.Facts.All() {
 		gotIDs = append(gotIDs, f.FactID)
 	}
 	wantIDs := []string{"f-alb-cur", "f-ec2sg-malformed", "f-listener-cur", "f-sgr-ingress", "f-rule-cur"}
@@ -271,7 +271,7 @@ WHERE tgrelid = 'fact_work_items'::regclass
 			t.Fatalf("prime LoadOriginCandidates() error = %v", err)
 		}
 		hasFact := func(set pgcloudflare.OriginCandidateSet, factID string) bool {
-			for _, f := range set.Facts {
+			for f := range set.Facts.All() {
 				if f.FactID == factID {
 					return true
 				}
@@ -545,9 +545,9 @@ WHERE conrelid = 'dns_records_current'::regclass
 		for i := 0; i < 25; i++ {
 			start := time.Now()
 			got, loadErr := uncachedStore.LoadOriginCandidates(ctx)
-			if loadErr != nil || got.Truncated || len(got.Facts) != wantTotalScaled {
+			if loadErr != nil || got.Truncated || got.Facts.Len() != wantTotalScaled {
 				t.Fatalf("uncached LoadOriginCandidates iter %d: err=%v truncated=%v facts=%d, want %d",
-					i, loadErr, got.Truncated, len(got.Facts), wantTotalScaled)
+					i, loadErr, got.Truncated, got.Facts.Len(), wantTotalScaled)
 			}
 			uncachedTimes = append(uncachedTimes, time.Since(start))
 		}
@@ -556,16 +556,16 @@ WHERE conrelid = 'dns_records_current'::regclass
 
 		cachedStore := pgcloudflare.NewOriginCandidateStore(postgres.SQLDB{DB: db})
 		warm, err := cachedStore.LoadOriginCandidates(ctx)
-		if err != nil || warm.Truncated || len(warm.Facts) != wantTotalScaled {
-			t.Fatalf("cached prime LoadOriginCandidates: err=%v truncated=%v facts=%d", err, warm.Truncated, len(warm.Facts))
+		if err != nil || warm.Truncated || warm.Facts.Len() != wantTotalScaled {
+			t.Fatalf("cached prime LoadOriginCandidates: err=%v truncated=%v facts=%d", err, warm.Truncated, warm.Facts.Len())
 		}
 		cachedTimes := make([]time.Duration, 0, 25)
 		for i := 0; i < 25; i++ {
 			start := time.Now()
 			got, loadErr := cachedStore.LoadOriginCandidates(ctx)
-			if loadErr != nil || got.Truncated || len(got.Facts) != wantTotalScaled {
+			if loadErr != nil || got.Truncated || got.Facts.Len() != wantTotalScaled {
 				t.Fatalf("cached LoadOriginCandidates iter %d: err=%v truncated=%v facts=%d",
-					i, loadErr, got.Truncated, len(got.Facts))
+					i, loadErr, got.Truncated, got.Facts.Len())
 			}
 			cachedTimes = append(cachedTimes, time.Since(start))
 		}

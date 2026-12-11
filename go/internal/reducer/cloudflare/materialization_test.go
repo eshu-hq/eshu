@@ -68,7 +68,7 @@ type fakeOriginCandidateLookup struct {
 
 func (f fakeOriginCandidateLookup) LoadOriginCandidates(_ context.Context) (cloudflare.OriginCandidateSet, error) {
 	return cloudflare.OriginCandidateSet{
-		Facts:                     f.candidates,
+		Facts:                     cloudflare.NewOriginCandidateFacts(f.candidates...),
 		Truncated:                 f.truncated || f.candidatesTruncated || f.securityEvidenceTruncated,
 		CandidatesTruncated:       f.candidatesTruncated,
 		SecurityEvidenceTruncated: f.securityEvidenceTruncated,
@@ -525,7 +525,7 @@ func awsResourceFact(scopeID, accountID, region, resourceType, resourceID, arn s
 		FactID:   "aws-" + resourceType + "-" + resourceID,
 		ScopeID:  scopeID,
 		FactKind: cloud.AWSResourceFactKind,
-		Payload:  raw,
+		Payload:  string(raw),
 	}
 }
 
@@ -544,7 +544,7 @@ func awsSGRuleFact(groupID, direction, sourceKind, sourceValue string, isInterne
 		FactID:   "sgr-" + groupID + "-" + sourceValue,
 		ScopeID:  "aws:123456789012:us-east-1:ec2",
 		FactKind: cloud.AWSSecurityGroupRuleFactKind,
-		Payload:  raw,
+		Payload:  string(raw),
 	}
 }
 
@@ -580,13 +580,13 @@ func gcpResourceFact(scopeID, projectID, location, assetType, fullName string, a
 		FactID:   "gcp-" + fullName,
 		ScopeID:  scopeID,
 		FactKind: cloud.GCPCloudResourceFactKind,
-		Payload:  raw,
+		Payload:  string(raw),
 	}
 }
 
 func buildTestOriginIndex(t *testing.T, facts []cloudflare.OriginCandidateFact) *originIndex {
 	t.Helper()
-	idx, err := buildOriginIndex(facts)
+	idx, err := buildOriginIndex(cloudflare.NewOriginCandidateFacts(facts...))
 	if err != nil {
 		t.Fatalf("buildOriginIndex: %v", err)
 	}

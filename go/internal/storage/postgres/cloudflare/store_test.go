@@ -6,6 +6,7 @@ package cloudflare
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -60,6 +61,11 @@ func (r *stubRows) Scan(dest ...any) error {
 	for i := range dest {
 		switch d := dest[i].(type) {
 		case *string:
+			// database/sql copies a []byte column (jsonb) into a string destination.
+			if b, ok := row[i].([]byte); ok {
+				*d = string(b)
+				continue
+			}
 			*d = row[i].(string)
 		case *[]byte:
 			*d = row[i].([]byte)
@@ -163,7 +169,7 @@ func TestOriginCandidateStoreLoadsActiveOriginAndSecurityCandidates(t *testing.T
 	if result.Truncated {
 		t.Fatal("unexpected Truncated=true on small result")
 	}
-	candidates := result.Facts
+	candidates := slices.Collect(result.Facts.All())
 	if len(candidates) != 5 {
 		t.Fatalf("len(candidates) = %d, want 5", len(candidates))
 	}
@@ -288,8 +294,8 @@ func TestOriginCandidateStoreMarksTruncatedOnLimitOverflow(t *testing.T) {
 			t.Fatalf("got Truncated=%v CandidatesTruncated=%v SecurityEvidenceTruncated=%v, want true/true/false",
 				res.Truncated, res.CandidatesTruncated, res.SecurityEvidenceTruncated)
 		}
-		if len(res.Facts) != 1 {
-			t.Fatalf("len(res.Facts) = %d, want capped at 1", len(res.Facts))
+		if res.Facts.Len() != 1 {
+			t.Fatalf("res.Facts.Len() = %d, want capped at 1", res.Facts.Len())
 		}
 	})
 
@@ -419,13 +425,15 @@ func TestOriginCandidateStoreShortTTLCache(t *testing.T) {
 		if err != nil {
 			t.Fatalf("call 1 error = %v", err)
 		}
-		if len(res1.Facts) != 1 || calls != 1 || watermarkCalls != 1 {
-			t.Fatalf("call 1 facts=%d calls=%d watermarkCalls=%d, want 1/1/1", len(res1.Facts), calls, watermarkCalls)
+		if res1.Facts.Len() != 1 || calls != 1 || watermarkCalls != 1 {
+			t.Fatalf("call 1 facts=%d calls=%d watermarkCalls=%d, want 1/1/1", res1.Facts.Len(), calls, watermarkCalls)
 		}
 
-		// Mutate caller's slice/payload to prove deep clone prevents cache poisoning.
-		res1.Facts[0].Payload[0] = 'X'
-		res1.Facts[0].FactID = "mutated"
+		// Callers only get copies: mutating them cannot reach the cached snapshot.
+		mine := slices.Collect(res1.Facts.All())
+		mine[0].Payload = "X"
+		mine[0].FactID = "mutated"
+		res1.Facts = NewOriginCandidateFacts()
 
 		current = current.Add(29 * time.Second)
 		mu.Lock()
@@ -438,8 +446,9 @@ func TestOriginCandidateStoreShortTTLCache(t *testing.T) {
 		if calls != 1 || watermarkCalls != 2 {
 			t.Fatalf("call 2 within 30s with unchanged watermark: calls=%d watermarkCalls=%d, want 1/2", calls, watermarkCalls)
 		}
-		if res2.Facts[0].FactID != "f-1" || res2.Facts[0].Payload[0] != '{' {
-			t.Fatalf("caller mutation leaked into cache: %+v", res2.Facts[0])
+		second := slices.Collect(res2.Facts.All())
+		if second[0].FactID != "f-1" || second[0].Payload[0] != '{' {
+			t.Fatalf("caller mutation leaked into cache: %+v", second[0])
 		}
 
 		// Exact 30s boundary expires and reloads v2 even with unchanged watermark.
@@ -448,8 +457,9 @@ func TestOriginCandidateStoreShortTTLCache(t *testing.T) {
 		if err != nil {
 			t.Fatalf("call 3 error = %v", err)
 		}
-		if calls != 2 || !strings.Contains(string(res3.Facts[0].Payload), `"v2"`) {
-			t.Fatalf("call 3 at 30s boundary failed to refresh: calls=%d payload=%s", calls, string(res3.Facts[0].Payload))
+		third := slices.Collect(res3.Facts.All())
+		if calls != 2 || !strings.Contains(third[0].Payload, `"v2"`) {
+			t.Fatalf("call 3 at 30s boundary failed to refresh: calls=%d payload=%s", calls, third[0].Payload)
 		}
 	})
 
@@ -487,8 +497,8 @@ func TestOriginCandidateStoreShortTTLCache(t *testing.T) {
 		if err != nil {
 			t.Fatalf("call 1 error = %v", err)
 		}
-		if len(res1.Facts) != 0 {
-			t.Fatalf("call 1 len(Facts) = %d, want 0", len(res1.Facts))
+		if res1.Facts.Len() != 0 {
+			t.Fatalf("call 1 len(Facts) = %d, want 0", res1.Facts.Len())
 		}
 
 		// T=2s: AWS commits on another pod; NO InvalidateCache() is called.
@@ -504,8 +514,9 @@ func TestOriginCandidateStoreShortTTLCache(t *testing.T) {
 		if err != nil {
 			t.Fatalf("call 2 error = %v", err)
 		}
-		if len(res2.Facts) != 1 || res2.Facts[0].FactID != "f-aws-committed-at-2s" {
-			t.Fatalf("stale cache returned after cross-scope commit without InvalidateCache: got %+v", res2.Facts)
+		second := slices.Collect(res2.Facts.All())
+		if len(second) != 1 || second[0].FactID != "f-aws-committed-at-2s" {
+			t.Fatalf("stale cache returned after cross-scope commit without InvalidateCache: got %+v", second)
 		}
 		if endpointQueries != 2 {
 			t.Fatalf("endpointQueries = %d, want 2", endpointQueries)
@@ -517,8 +528,9 @@ func TestOriginCandidateStoreShortTTLCache(t *testing.T) {
 		if err != nil {
 			t.Fatalf("call 3 error = %v", err)
 		}
-		if len(res3.Facts) != 1 || res3.Facts[0].FactID != "f-aws-committed-at-2s" || endpointQueries != 2 {
-			t.Fatalf("steady-state watermark hit failed: facts=%+v endpointQueries=%d", res3.Facts, endpointQueries)
+		third := slices.Collect(res3.Facts.All())
+		if len(third) != 1 || third[0].FactID != "f-aws-committed-at-2s" || endpointQueries != 2 {
+			t.Fatalf("steady-state watermark hit failed: facts=%+v endpointQueries=%d", third, endpointQueries)
 		}
 
 		// Empty watermark result must fail closed instead of silently returning stale cache.
@@ -650,8 +662,8 @@ func TestOriginCandidateStoreShortTTLCache(t *testing.T) {
 						t.Errorf("concurrent reader %d error = %v", worker, err)
 						return
 					}
-					if len(res.Facts) > 0 {
-						res.Facts[0].Payload[0] = 'Z'
+					if mine := slices.Collect(res.Facts.All()); len(mine) > 0 {
+						mine[0].Payload = "Z"
 					}
 					if worker == 0 && i%3 == 0 {
 						store.InvalidateCache()

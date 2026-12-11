@@ -98,7 +98,7 @@ func normalizeHostname(raw string) string {
 	return strings.TrimSuffix(trimmed, ".")
 }
 
-func buildOriginIndex(factsList []pgcloudflare.OriginCandidateFact) (*originIndex, error) {
+func buildOriginIndex(factsList pgcloudflare.OriginCandidateFacts) (*originIndex, error) {
 	idx := &originIndex{
 		byHostname:      make(map[string]map[string]originCandidate),
 		byIP:            make(map[string]map[string]originCandidate),
@@ -106,12 +106,12 @@ func buildOriginIndex(factsList []pgcloudflare.OriginCandidateFact) (*originInde
 		listenersByALB:  make(map[string][]albListener),
 		rulesByListener: make(map[string][]albRule),
 	}
-	for _, item := range factsList {
-		if len(item.Payload) == 0 {
+	for item := range factsList.All() {
+		if item.Payload == "" {
 			continue
 		}
 		var payload map[string]any
-		if err := json.Unmarshal(item.Payload, &payload); err != nil {
+		if err := json.Unmarshal([]byte(item.Payload), &payload); err != nil {
 			return nil, fmt.Errorf("unmarshal origin candidate fact %s (%s): %w", item.FactID, item.FactKind, err)
 		}
 		env := facts.Envelope{

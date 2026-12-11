@@ -37,28 +37,6 @@ var gcpOriginAssetTypes = []string{
 	"compute.googleapis.com/GlobalForwardingRule",
 }
 
-// OriginCandidateFact represents one active-generation AWS or GCP origin,
-// listener/rule, or security-group rule fact row loaded for Cloudflare origin
-// correlation and origin-bypass evaluation.
-type OriginCandidateFact struct {
-	FactID       string
-	ScopeID      string
-	GenerationID string
-	FactKind     string
-	Payload      json.RawMessage
-	ObservedAt   time.Time
-}
-
-// OriginCandidateSet holds bounded active-generation origin candidate and
-// attached security/listener facts plus truncation indicators distinguishing
-// Step 1 origin-candidate overflow from Step 2 security-evidence overflow.
-type OriginCandidateSet struct {
-	Facts                     []OriginCandidateFact
-	Truncated                 bool
-	CandidatesTruncated       bool
-	SecurityEvidenceTruncated bool
-}
-
 type originCandidateCacheEntry struct {
 	loadedAt  time.Time
 	watermark string
@@ -121,22 +99,6 @@ func (s *OriginCandidateStore) effectiveCacheTTL() (time.Duration, bool) {
 	return DefaultOriginCandidateCacheTTL, true
 }
 
-func cloneOriginCandidateSet(in OriginCandidateSet) OriginCandidateSet {
-	out := OriginCandidateSet{
-		Truncated:                 in.Truncated,
-		CandidatesTruncated:       in.CandidatesTruncated,
-		SecurityEvidenceTruncated: in.SecurityEvidenceTruncated,
-	}
-	if len(in.Facts) > 0 {
-		out.Facts = make([]OriginCandidateFact, len(in.Facts))
-		for i, f := range in.Facts {
-			f.Payload = slices.Clone(f.Payload)
-			out.Facts[i] = f
-		}
-	}
-	return out
-}
-
 func (s *OriginCandidateStore) loadCachedOriginCandidates(
 	limit int,
 	ttl time.Duration,
@@ -159,7 +121,7 @@ func (s *OriginCandidateStore) loadCachedOriginCandidates(
 		delete(s.cache.entries, limit)
 		return OriginCandidateSet{}, invGen, false
 	}
-	return cloneOriginCandidateSet(entry.result), invGen, true
+	return entry.result, invGen, true
 }
 
 func (s *OriginCandidateStore) storeCachedOriginCandidates(
@@ -170,7 +132,6 @@ func (s *OriginCandidateStore) storeCachedOriginCandidates(
 	watermark string,
 	res OriginCandidateSet,
 ) {
-	cloned := cloneOriginCandidateSet(res)
 	s.cache.mu.Lock()
 	defer s.cache.mu.Unlock()
 
@@ -197,7 +158,7 @@ func (s *OriginCandidateStore) storeCachedOriginCandidates(
 	s.cache.entries[limit] = originCandidateCacheEntry{
 		loadedAt:  startedAt,
 		watermark: watermark,
-		result:    cloned,
+		result:    res,
 	}
 }
 
@@ -232,7 +193,8 @@ func (s *OriginCandidateStore) loadOriginCandidateWatermark(ctx context.Context)
 // graph_projection_phase_state, followed by targeted listeners, ingress-only
 // security-group rules, and ALB rules attached to those matched load balancers.
 // Results are cached per effective MaxRows limit for CacheTTL (default 30s;
-// set CacheTTL < 0 to bypass caching) and validated before every hit against a
+// set CacheTTL < 0 to bypass caching). A hit returns the cached immutable
+// snapshot without copying it, and is validated before every use against a
 // lightweight Postgres committed-origin watermark over ingestion_scopes,
 // scope_generations, and graph_projection_phase_state so any cross-pod AWS/GCP
 // commit, generation rollover, retirement, or phase re-commit invalidates
@@ -294,14 +256,19 @@ func (s *OriginCandidateStore) loadOriginCandidatesUncached(ctx context.Context,
 		return OriginCandidateSet{}, err
 	}
 	out := OriginCandidateSet{
-		Facts:               endpoints,
 		Truncated:           step1Truncated,
 		CandidatesTruncated: step1Truncated,
+	}
+	facts := endpoints
+	// snapshot copies the rows into the immutable list the cache and callers share.
+	snapshot := func() OriginCandidateSet {
+		out.Facts = NewOriginCandidateFacts(facts...)
+		return out
 	}
 
 	albIDs, sgIDs := extractMatchedLBKeysAndSGs(endpoints)
 	if len(albIDs) == 0 && len(sgIDs) == 0 {
-		return out, nil
+		return snapshot(), nil
 	}
 
 	attached, step2aTruncated, err := s.queryCandidateFacts(
@@ -320,11 +287,11 @@ func (s *OriginCandidateStore) loadOriginCandidatesUncached(ctx context.Context,
 		out.SecurityEvidenceTruncated = true
 		out.Truncated = true
 	}
-	out.Facts = append(out.Facts, attached...)
+	facts = append(facts, attached...)
 
 	listenerIDs := extractMatchedListenerARNs(attached)
 	if len(listenerIDs) == 0 {
-		return out, nil
+		return snapshot(), nil
 	}
 
 	rules, step2bTruncated, err := s.queryCandidateFacts(
@@ -342,8 +309,8 @@ func (s *OriginCandidateStore) loadOriginCandidatesUncached(ctx context.Context,
 		out.SecurityEvidenceTruncated = true
 		out.Truncated = true
 	}
-	out.Facts = append(out.Facts, rules...)
-	return out, nil
+	facts = append(facts, rules...)
+	return snapshot(), nil
 }
 
 func (s *OriginCandidateStore) queryCandidateFacts(
@@ -362,18 +329,16 @@ func (s *OriginCandidateStore) queryCandidateFacts(
 	var out []OriginCandidateFact
 	for rows.Next() {
 		var row OriginCandidateFact
-		var payload []byte
 		if err := rows.Scan(
 			&row.FactID,
 			&row.ScopeID,
 			&row.GenerationID,
 			&row.FactKind,
-			&payload,
+			&row.Payload,
 			&row.ObservedAt,
 		); err != nil {
 			return nil, false, fmt.Errorf("scan cloudflare origin candidate row: %w", err)
 		}
-		row.Payload = payload
 		out = append(out, row)
 	}
 	if err := rows.Err(); err != nil {
@@ -409,7 +374,7 @@ func extractMatchedLBKeysAndSGs(facts []OriginCandidateFact) (albIDs, sgIDs []st
 			continue
 		}
 		var doc awsResourceKeyPayload
-		if err := json.Unmarshal(f.Payload, &doc); err != nil {
+		if err := json.Unmarshal([]byte(f.Payload), &doc); err != nil {
 			continue
 		}
 		switch doc.ResourceType {
@@ -445,7 +410,7 @@ func extractMatchedListenerARNs(facts []OriginCandidateFact) []string {
 			continue
 		}
 		var doc awsResourceKeyPayload
-		if err := json.Unmarshal(f.Payload, &doc); err != nil || doc.ResourceType != "aws_elbv2_listener" {
+		if err := json.Unmarshal([]byte(f.Payload), &doc); err != nil || doc.ResourceType != "aws_elbv2_listener" {
 			continue
 		}
 		addCleanUnique(&listenerIDs, seen, doc.ARN, doc.ResourceID)
