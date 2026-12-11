@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package finding
+
+import "testing"
+
+func TestWarningCoverageService(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		kind   string
+		want   string
+		wantOK bool
+	}{
+		{kind: "guardduty", want: "guardduty", wantOK: true},
+		{kind: "securityhub", want: "securityhub", wantOK: true},
+		{kind: "inspector2", want: "inspector2", wantOK: true},
+		{kind: "inspector", want: "inspector2", wantOK: true},
+		{kind: " Inspector ", want: "inspector2", wantOK: true},
+		{kind: "GuardDuty", want: "guardduty", wantOK: true},
+		{kind: "s3", wantOK: false},
+		{kind: "", wantOK: false},
+	}
+	for _, tt := range tests {
+		got, ok := WarningCoverageService(tt.kind)
+		if got != tt.want || ok != tt.wantOK {
+			t.Errorf("WarningCoverageService(%q) = %q, %v; want %q, %v", tt.kind, got, ok, tt.want, tt.wantOK)
+		}
+	}
+}
+
+func TestWarningAccountMatches(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name           string
+		warningAccount string
+		scopeAccount   string
+		want           bool
+	}{
+		{name: "same account", warningAccount: "123456789012", scopeAccount: "123456789012", want: true},
+		{name: "padded warning account", warningAccount: " 123456789012\n", scopeAccount: "123456789012", want: true},
+		{name: "other account", warningAccount: "210987654321", scopeAccount: "123456789012", want: false},
+		{name: "missing warning account", warningAccount: "", scopeAccount: "123456789012", want: false},
+		{name: "unparsed scope skips the check", warningAccount: "210987654321", scopeAccount: "", want: true},
+		{name: "unparsed scope and no warning account", warningAccount: "", scopeAccount: "", want: true},
+	}
+	for _, tt := range tests {
+		if got := WarningAccountMatches(tt.warningAccount, tt.scopeAccount); got != tt.want {
+			t.Errorf("%s: WarningAccountMatches(%q, %q) = %v, want %v", tt.name, tt.warningAccount, tt.scopeAccount, got, tt.want)
+		}
+	}
+}
+
+func TestWarningCoversSlice(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		service string
+		slice   string
+		want    bool
+	}{
+		{service: "guardduty", slice: "", want: true},
+		{service: "securityhub", slice: "", want: true},
+		{service: "guardduty", slice: "guardduty", want: true},
+		{service: "inspector2", slice: "inspector", want: true},
+		{service: "securityhub", slice: "guardduty", want: false},
+		{service: "guardduty", slice: "s3", want: false},
+	}
+	for _, tt := range tests {
+		if got := WarningCoversSlice(tt.service, tt.slice); got != tt.want {
+			t.Errorf("WarningCoversSlice(%q, %q) = %v, want %v", tt.service, tt.slice, got, tt.want)
+		}
+	}
+}

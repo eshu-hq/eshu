@@ -16,9 +16,10 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   `DecodeCloudTrustedAdvisorResource`, `DecodeAWSResource`, or
   `DecodeAWSWarning`. Invalid payloads quarantine with `input_invalid` without
   poisoning valid records (an undecodable control-plane `aws_resource` is only
-  WARN-logged). An `aws_warning` whose `service_kind` names no finding service
-  is skipped before the decode, so neither a malformed payload nor an
-  unsupported schema major on it is quarantined or fails the work item.
+  WARN-logged). An `aws_warning` whose `service_kind` names no finding
+  service, or on a service-sliced scope another slice's service, is skipped
+  before the decode, so neither a malformed payload nor an unsupported schema
+  major on it is quarantined or fails the work item.
 - **Retraction Coverage**: On an unsliced scope each committed generation is a
   complete snapshot (the collector host carries transient failures forward), so
   a pass that retracts findings retracts every source service the graph lists

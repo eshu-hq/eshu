@@ -8,6 +8,7 @@ import (
 	"log/slog"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -26,14 +27,18 @@ const (
 // aws_warning, then the scope's service slice. A service with none of those was
 // listed from the graph: empty_generation when the generation has no evidence
 // at all, absent when it has evidence but names nothing for the service.
+// Control-plane and warning coverage are keyed by the canonical finding service,
+// so a source the graph lists under the legacy "inspector" token is looked up
+// as inspector2.
 func (c batchServiceCoverage) retractionReason(service string) string {
 	if _, ok := c.factServices[service]; ok {
 		return coverageReasonFacts
 	}
-	if c.controlPlane.hasService(service) {
+	key := coverageKey(service)
+	if c.controlPlane.hasService(key) {
 		return coverageReasonControlPlane
 	}
-	if _, ok := c.warningServices[service]; ok {
+	if _, ok := c.warningServices[key]; ok {
 		return coverageReasonWarning
 	}
 	if serviceMatchesSlice(service, c.serviceSlice) {
@@ -65,11 +70,21 @@ func logRetractedSourceService(
 		slog.Int("active_findings", activeFindings),
 	}
 	if reason == coverageReasonWarning {
-		warning := coverage.warningServices[service]
+		warning := coverage.warningServices[coverageKey(service)]
 		attrs = append(attrs,
 			slog.String("warning_kind", warning.warningKind),
 			slog.String("error_class", warning.errorClass),
 		)
 	}
 	slog.InfoContext(ctx, "cloud security finding source retracted", attrs...)
+}
+
+// coverageKey maps a listed source service to the key the control-plane and
+// warning coverage sets use: the canonical finding service when it names one
+// (the legacy "inspector" token is inspector2), otherwise the service as given.
+func coverageKey(service string) string {
+	if canonical, ok := secfinding.WarningCoverageService(service); ok {
+		return canonical
+	}
+	return service
 }

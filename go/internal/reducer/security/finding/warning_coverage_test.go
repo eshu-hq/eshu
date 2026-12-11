@@ -187,9 +187,10 @@ func TestWarningNamesFindingServiceCountsAsRetractionCoverage(t *testing.T) {
 				warningFindingEnvelope("gd-1", "guardduty"),
 				warningEnvelope("w-gd", "guardduty", "loader_failed", "throttled"),
 			},
-			existing:   []string{"guardduty"},
-			want:       []string{"guardduty"},
-			wantActive: map[string]int{"guardduty": 1},
+			existing:    []string{"guardduty"},
+			want:        []string{"guardduty"},
+			wantActive:  map[string]int{"guardduty": 1},
+			wantReasons: map[string]string{"guardduty": "facts"},
 		},
 		{
 			name: "throttled warning with no carried rows retracts to an empty set",
