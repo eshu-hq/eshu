@@ -328,5 +328,41 @@
     "tests": [
       "TestTerraformStateRecentWarningsIndexPlanAndEquivalenceLive"
     ]
+  },
+  "go/internal/storage/postgres/transient_carry_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestAWSCarryForwardPreservesThrottledServiceAcrossGenerationsLive",
+      "TestAWSCarryForwardReaderPlanLive",
+      "TestAWSCarryForwardRefusesWhenPredecessorChangesLive",
+      "TestAWSCarryForwardStillRetractsWhenNotTransientLive"
+    ]
+  },
+  "go/internal/storage/postgres/transient_carry_relationship_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestAWSCarryForwardCarriesThrottledRelationshipLive",
+      "TestAWSCarryForwardReaderRegionFilterLive",
+      "TestAWSCarryForwardRetractsRelationshipOnAccessDeniedLive",
+      "TestAWSCarryForwardSourceIgnoresFailedAndSupersededLive"
+    ]
+  },
+  "go/internal/storage/postgres/transient_carry_expiry_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestAWSCarryForwardExpiredSliceCanTripSuccessorGuardLive",
+      "TestAWSCarryForwardExpiresSliceAfterBoundLive"
+    ]
+  },
+  "go/internal/storage/postgres/transient_carry_for_share_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestAWSCarryForwardVerifyHoldsSourceRowAgainstUpdatesLive",
+      "TestAWSCarryForwardVerifyWaitsOnUncommittedSourceChangeLive"
+    ]
   }
 }

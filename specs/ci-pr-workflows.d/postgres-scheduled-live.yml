@@ -169,6 +169,7 @@ workflows:
   - go/internal/storage/postgres/eshu_search_index_partition_contention_live_test.go
   - go/internal/storage/postgres/eshu_search_index_partition_live_test.go
   - go/internal/storage/postgres/fact_records_hygiene_11937_part1b_live_test.go
+  - go/internal/storage/postgres/facts/carry/*.go
   - go/internal/storage/postgres/facts/ssmhost/*.go
   - go/internal/storage/postgres/facts/ssmhost/loader_live_test.go
   - go/internal/storage/postgres/failure_text_bound_live_test.go
@@ -366,6 +367,10 @@ workflows:
   - go/internal/storage/postgres/tfstate/drift_evidence.go
   - go/internal/storage/postgres/tfstate/drift_evidence_sql.go
   - go/internal/storage/postgres/tfstate/drift_nullable_snapshot_live_test.go
+  - go/internal/storage/postgres/transient_carry_expiry_live_test.go
+  - go/internal/storage/postgres/transient_carry_for_share_live_test.go
+  - go/internal/storage/postgres/transient_carry_live_test.go
+  - go/internal/storage/postgres/transient_carry_relationship_live_test.go
   - go/internal/storage/postgres/value_flow_refresh_ack_live_test.go
   - go/internal/storage/postgres/value_flow_refresh_fanout_live_test.go
   - go/internal/storage/postgres/workflow_control_schema_sql.go

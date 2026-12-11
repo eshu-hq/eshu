@@ -94,3 +94,9 @@ internal/storage/postgres/accepted_generation.go:262:10:bool
 internal/storage/postgres/accepted_generation.go:262:28:errwrap
 internal/storage/postgres/accepted_generation.go:268:11:bool
 internal/storage/postgres/accepted_generation.go:268:29:errwrap
+# Audited equivalent mutant (#12471): json.Marshal of []markerRecord (string
+# and int fields only) cannot return an error, so the %w -> %v downgrade at
+# this site has no observable difference and no test can reach it. Production
+# code is left as-is to keep the encode error typed if markerRecord ever grows
+# a field that can fail to encode.
+internal/storage/postgres/facts/carry/store.go:172:22:errwrap

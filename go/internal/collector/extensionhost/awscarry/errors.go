@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package awscarry
+
+import (
+	"errors"
+	"fmt"
+)
+
+// Failure classes the claim records when a carry fails. All are retryable:
+// the next attempt re-plans the carry against the current source.
+const (
+	// FailureClassSourceRead marks a failed read of the carry source.
+	FailureClassSourceRead = "aws_carry_forward_source_read"
+	// FailureClassSourceChanged marks a commit that found the carry source
+	// was no longer the scope's newest pending or active generation.
+	FailureClassSourceChanged = "aws_carry_forward_source_changed"
+	// FailureClassGrantRead marks a carry that could not read the live
+	// producer grants, so it could not tell which rows may be carried.
+	FailureClassGrantRead = "aws_carry_forward_grant_read"
+)
+
+// ErrSourceChanged reports that the carry source moved between the read and
+// the commit transaction's re-verification. Nothing committed.
+var ErrSourceChanged = errors.New("aws carry-forward source generation changed before commit")
+
+// SourceChangedError is the typed ErrSourceChanged the commit writer returns.
+// It carries ids only, never payload values.
+type SourceChangedError struct {
+	ScopeID            string
+	GenerationID       string
+	SourceGenerationID string
+}
+
+// Error describes the refused commit.
+func (e *SourceChangedError) Error() string {
+	return fmt.Sprintf("%v: scope %q generation %q expected source %q",
+		ErrSourceChanged, e.ScopeID, e.GenerationID, e.SourceGenerationID)
+}
+
+// Unwrap lets errors.Is match ErrSourceChanged.
+func (e *SourceChangedError) Unwrap() error { return ErrSourceChanged }
+
+// FailureClass is the bounded class ClaimedService records.
+func (e *SourceChangedError) FailureClass() string { return FailureClassSourceChanged }
+
+// TerminalFailure is false: a retry re-plans against the new source.
+func (e *SourceChangedError) TerminalFailure() bool { return false }
+
+// SourceReadError wraps a failed source read.
+type SourceReadError struct {
+	Err error
+}
+
+// Error describes the failed read.
+func (e *SourceReadError) Error() string {
+	return fmt.Sprintf("read aws carry-forward source: %v", e.Err)
+}
+
+// Unwrap returns the store error.
+func (e *SourceReadError) Unwrap() error { return e.Err }
+
+// FailureClass is the bounded class ClaimedService records.
+func (e *SourceReadError) FailureClass() string { return FailureClassSourceRead }
+
+// TerminalFailure is false: a store fault is transient.
+func (e *SourceReadError) TerminalFailure() bool { return false }
+
+// GrantReadError wraps a failed read of the live producer grants. Carrying
+// nothing would retract the failed service's rows as if they had vanished,
+// so the claim fails retryable instead.
+type GrantReadError struct {
+	Err error
+}
+
+// Error describes the failed grant read.
+func (e *GrantReadError) Error() string {
+	return fmt.Sprintf("read live producer grants for aws carry-forward: %v", e.Err)
+}
+
+// Unwrap returns the grant read error.
+func (e *GrantReadError) Unwrap() error { return e.Err }
+
+// FailureClass is the bounded class ClaimedService records.
+func (e *GrantReadError) FailureClass() string { return FailureClassGrantRead }
+
+// TerminalFailure is false: a grant store fault is transient.
+func (e *GrantReadError) TerminalFailure() bool { return false }

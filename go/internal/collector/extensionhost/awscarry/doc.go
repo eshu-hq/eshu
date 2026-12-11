@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+// Package awscarry decides which predecessor AWS facts a component-extension
+// claim carries into its new generation when an AWS service loader failed
+// transiently (eshu-hq/eshu#12471).
+//
+// A multi-service AWS claim commits one generation for the whole scope. When
+// one service's loader is throttled or times out, the satellite emits an
+// aws_warning (warning_kind loader_failed, attributes.effect loader-failed)
+// and no facts for that service. Without carry-forward the new generation
+// supersedes the old one, and the reducer retracts that service's findings
+// and resources as if they had vanished.
+//
+// DecideSlices reads the claim's own envelopes. It returns one Slice per
+// (service_kind, region) whose warning decodes through
+// factschema.DecodeAWSWarning, carries error_class throttled or
+// network_timeout, and has no own fact in that region or in aws-global.
+// Slice.ErrorCode keeps the warning's attributes.error_code for logs only.
+// access_denied, permission_denied, not_found, and loader_error never carry,
+// so retraction still happens for them.
+//
+// Carrier.Carry asks a Store for the scope's newest pending-or-active
+// generation other than the claim's own, and for that generation's rows whose
+// payload service key and region match a slice. Selectors names the service
+// key per kind: service_kind, or source_service for the security-finding and
+// vulnerability-posture kinds. Each row is rebound to the new generation
+// through factenvelope.InternalFromSDKFact, so its fact_id follows the host
+// formula. Payload, stable key, schema version, source reference,
+// observed_at, and tombstone flag stay byte-identical. A row whose (kind,
+// stable key) the claim already emitted is skipped. The host passes an Admit
+// check backed by the live producer grants, so a row whose kind the
+// component may no longer emit is not carried; a slice whose every row is
+// denied is reported as OutcomeGrantDenied. An Admit error means the grants
+// could not be read, and Carry returns *GrantReadError (FailureClass
+// aws_carry_forward_grant_read, not terminal) rather than carrying nothing.
+// With no predecessor nothing carries.
+//
+// Carry is bounded by age (CarrierConfig.MaxAge, default DefaultMaxAge 72h,
+// operator range MinMaxAge through MaxMaxAge). After reading the source the
+// Carrier takes the oldest observed_at among a slice's carryable rows, the
+// rows that survive the own-fact and Admit checks. The slice expires when the
+// host clock (CarrierConfig.Now) minus that time is strictly greater than
+// MaxAge; exactly MaxAge still carries, and a zero observed_at expires
+// because its age cannot be known. A slice carries all of its rows or none:
+// an expired slice adds no facts, builds no marker, and arms no verification
+// writer for itself, so its rows retract through the normal supersession
+// path exactly as they do for access_denied, while its aws_warning stays. The
+// bound applies to every carried class and never reads the provider error
+// code. Carried rows keep their original observed_at, so a chain of failed
+// claims is bounded by the first observation, not the latest carry. Expiry
+// never sets TrustedDeletion and never refuses a claim. If expired slices
+// hold more than half of the prior generation's collector rows, the #7926
+// successor guard refuses the successor and the prior stays active; that is a
+// known limit, pinned by a live test. NewCarrier rejects a non-positive
+// MaxAge, so the bound cannot be disabled.
+//
+// The kind map in kinds.go is explicit and pinned against the fact-kind
+// registry. Every kind collector-aws-cloud produces is either carried, with a
+// service key and a schema-required non-null region, or excluded with a
+// reason. aws_relationship is carried by its top-level service_kind, which
+// its schema leaves to additionalProperties; it is the one named exception
+// to the rule that the schema declares the service key. aws_warning is never
+// carried. aws_tag_observation has no schema, the SSM host kinds are not
+// emitted by the live claim path, and the Trusted Advisor kinds carry the
+// flagged resource's region or null rather than the loader region, so all of
+// them are excluded.
+//
+// Result.StateWriter re-verifies the source inside the commit transaction,
+// under the scope row lock. If the newest pending-or-active predecessor is no
+// longer the generation the rows came from, the writer returns
+// *SourceChangedError: errors.Is ErrSourceChanged, FailureClass
+// aws_carry_forward_source_changed, not terminal. The whole commit rolls back
+// and ClaimedService retries the claim, which re-plans against the new
+// predecessor. A read failure returns *SourceReadError, also retryable.
+//
+// Operators see eshu_dp_aws_carry_forward_slices_total and
+// eshu_dp_aws_carry_forward_facts_total by failure_class and outcome
+// (including expired), eshu_dp_aws_carry_forward_age_seconds, the
+// collector.aws_carry_forward span, and one "aws carry-forward slice decided"
+// log record per slice with the outcome, error_code, carried_age_seconds, and
+// max_age_seconds. A slice whose oldest row has no observed_at logs
+// age_unknown=true in place of carried_age_seconds.
+package awscarry
