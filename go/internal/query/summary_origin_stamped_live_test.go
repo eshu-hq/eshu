@@ -332,6 +332,7 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, fx.uid, string(rowJSON))
 		listDifferential("list/"+origin+"/all", CloudResourceListPageFilter{ManagementOrigin: origin, Limit: 50, AllScopes: true})
 		listDifferential("list/"+origin+"/cloud", CloudResourceListPageFilter{ManagementOrigin: origin, Limit: 50, AllowedScopeIDs: []string{scopeCloud}})
 	}
+	assertObservedListTfstateGrants(t, listDifferential, scopeCloud, scopeTF)
 	listDifferential("list/applied/config", CloudResourceListPageFilter{
 		ManagementOrigin: "applied", Limit: 50,
 		AllowedScopeIDs: []string{scopeCloud}, AllowedRepositoryIDs: []string{"repository:infra-12444"},

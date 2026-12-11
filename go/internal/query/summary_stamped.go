@@ -287,3 +287,60 @@ func buildStampedOriginSummaryBranch(
 	ctes = append(ctes, buildStampedManagedSummaryCTEs(cloudResourceSummaryGroupExpr(filter.GroupBy, effectiveOriginExpr), effectiveOriginExpr, originArg, conditions, liveGrant, filter.AllScopes, repoArg, withState)...)
 	return cloudResourceSummarySelect(ctes, bind(filter.Limit))
 }
+
+// stampedStateProbeFrom emits the FROM/WHERE of one tfstate existence probe
+// over cloud_resource_origin_inputs. The LEFT JOIN LATERAL probes
+// (stampedStateLateral) and the observed-list anti-join
+// (stampedStateAbsent) share it, so both match the same rows.
+func stampedStateProbeFrom(leg, matchKeyExpr, guard string, allScopes bool, repoArg, scopeArg string, useLiveStampMap bool) string {
+	return `FROM cloud_resource_origin_inputs AS inp
+  WHERE ` + guard + `
+    AND inp.leg = '` + leg + `'
+    AND inp.match_key = ` + matchKeyExpr + `
+    AND inp.is_tombstone = FALSE
+    AND ` + stampedOriginRowFilter(allScopes, repoArg, scopeArg, true, useLiveStampMap)
+}
+
+// stampedStateAbsent emits a NOT EXISTS predicate that is true when no live
+// tfstate row of the leg matches the owner: the row set a
+// stampedStateLateral with the same arguments would find empty.
+//
+// The observed list uses this instead of filtering a LEFT JOIN LATERAL's
+// constant column with IS NULL (#12563). The planner gives that IS NULL its
+// default 0.005 selectivity once per probe, so 43,343 estimated owners fell
+// to 217 and then 1. With LIMIT 51 the plan cost could not scale down and
+// priced as a full scan (3.48M), so every request paid ~470 ms of JIT for a
+// sub-millisecond early-stopping execution. As an anti join the estimate
+// stays at the owner count and the plan keeps the owner page index order.
+func stampedStateAbsent(leg, matchKeyExpr, guard string, allScopes bool, repoArg, scopeArg string) string {
+	return `NOT EXISTS (
+  SELECT 1
+  ` + stampedStateProbeFrom(leg, matchKeyExpr, guard, allScopes, repoArg, scopeArg, false) + `
+)`
+}
+
+// buildStampedIdentityLateralJoins emits the two identity-leg probes alone,
+// for the observed list, which tests the tfstate legs with stampedStateAbsent.
+func buildStampedIdentityLateralJoins(allScopes bool, repoArg, scopeArg string) string {
+	return stampedIdentityLateral("identity_uid", "owner.uid", "id_uid", "TRUE", allScopes, repoArg, scopeArg, false) + "\n" +
+		stampedIdentityLateral("identity_raw", cloudResourceOwnerRawIdentityExpr, "id_raw", "TRUE", allScopes, repoArg, scopeArg, false)
+}
+
+// observedListOriginConditions returns the management_origin=observed list
+// predicates over the id_uid/id_raw probes: no live managed tfstate row, and
+// the identity-then-owner origin precedence resolves to the requested value.
+// originStamped selects the #12563 anti-join form of the tfstate test; the
+// legacy fact_records path still filters its lateral probes.
+func observedListOriginConditions(originStamped, allScopes bool, repoArg, scopeArg, originArg string) []string {
+	var state []string
+	if originStamped {
+		state = []string{
+			stampedStateAbsent("tfstate_arn", stampedStateARNKeyExpr, stampedStateARNGuard, allScopes, repoArg, scopeArg),
+			stampedStateAbsent("tfstate_mc", cloudResourceOwnerRawIdentityExpr, stampedStateMultiCloudGuard(cloudResourceOwnerRawIdentityExpr), allScopes, repoArg, scopeArg),
+		}
+	} else {
+		state = []string{"st_arn.matched IS NULL", "st_mc.matched IS NULL"}
+	}
+	return append(state,
+		"(id_uid.management_origin = 'observed' OR (id_uid.management_origin IS NULL AND id_raw.management_origin = 'observed') OR (id_uid.management_origin IS NULL AND id_raw.management_origin IS NULL AND NULLIF(BTRIM(owner.winning_row->>'management_origin'), '') = "+originArg+"))")
+}
