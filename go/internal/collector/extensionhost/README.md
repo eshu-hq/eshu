@@ -150,7 +150,19 @@ host verdicts (`invalid_claim`, `launch_failure`, `invalid_result`,
 failure class and the state `ClaimedService` applies. Host verdicts carry no
 status counts because an unvalidated result's statuses are not trusted.
 `ResultRecord` holds no scope, instance, work item, generation, or URL value by
-construction.
+construction. For host verdicts (`ResultOriginHost`), `ResultRecord` carries a
+bounded closed `FailureReason` (`HostFailureReason*`) plus numeric process
+metadata (`LaunchExitCode`, `LaunchStderrBytes`) emitted on the
+`component extension result` log line as `extension_status.failure_reason`,
+`extension_status.exit_code`, and `extension_status.stderr_bytes` without ever
+logging raw stderr strings or claim identifiers. Host `launch_failure` errors
+wrap typed sentinels (`ErrDispatchLeaseExpired`, `ErrProcessLaunch`,
+`ErrOCILaunch`, `ErrDerivedTargetResolve`, `ErrScopeQueryResolve`,
+`ErrDecodeResult`, `ErrEncodeRequest`, `ErrRunnerConfig`,
+`ErrStdoutLimitExceeded`, `ErrCommitPolicy`) and expose a bounded
+`FailureOperation()` token (`launch_<reason>`, or `launch_failure`) so
+`ClaimedService` and collector status APIs preserve the underlying launch cause
+across retries and `attempt_budget_exhausted` escalations.
 
 Signals (labels `collector_kind`, `state`, `status_class`, `failure_class`
 only; see [Telemetry Metrics](../../../../docs/public/reference/telemetry/metrics.md)):
@@ -354,6 +366,44 @@ only for the `vulnerability_intelligence` kind
   `source_state_record`; an error on a failed outcome is joined to the claim
   error and never changes its class or terminality; a post-commit error is
   non-fatal.
+
+## AWS transient carry-forward
+
+`Config.AWSCarryForward` (eshu-hq/eshu#12471) is set by
+`cmd/collector-component-extension` only for the `aws` collector kind. When
+an AWS claim's own facts include an `aws_warning` for a service whose loader
+was `throttled` or hit a `network_timeout`, and the claim has no facts of its
+own for that service and region, `resolveResult` asks `awscarry.Carrier` for
+the previous generation's rows for that service. Those rows join the claim's
+own envelopes before the generation is built, so the freshness hint and the
+successor guard cover them, and the carrier's source check runs first in the
+commit transaction.
+
+- A carried row keeps its payload, stable key, schema version, source
+  reference, `observed_at`, and tombstone flag, and gets a new fact id in the
+  new generation.
+- Carried rows pass the same live producer-grant check as the claim's own
+  facts; a kind without a live grant is not carried, and a slice whose every
+  row is denied counts as `grant_denied`. An unreadable grant set fails the
+  claim retryable with `aws_carry_forward_grant_read` instead of carrying
+  nothing.
+- A failed predecessor read fails the claim retryable with
+  `aws_carry_forward_source_read`. A predecessor that changed between the
+  read and the commit refuses the whole generation with
+  `aws_carry_forward_source_changed`, and the retry re-plans.
+- `access_denied`, `permission_denied`, `not_found`, and `loader_error` never
+  carry, so retraction still runs for them.
+- Carry is bounded by age (`ESHU_AWS_CARRY_FORWARD_MAX_AGE`, default 72 hours).
+  A slice whose oldest carryable row is older than the bound is not carried:
+  `resolveResult` sees no carried envelopes and no carry writer for it, the
+  claim's own envelopes stay as they are, and the claim commits, so the rows
+  retract through normal supersession. Only a slice whose rows are all within
+  the bound arms the carry verification writer.
+  `TestSourceAWSCarryForwardLeavesExpiredSliceUncarried` pins this.
+
+The decision, the kind map, and the signals are documented in
+[awscarry](awscarry/README.md); the Postgres reader and the in-transaction
+check live in `storage/postgres/facts/carry`.
 
 ## Core commit handler (#8877)
 

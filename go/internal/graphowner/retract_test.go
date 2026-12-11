@@ -5,6 +5,7 @@ package graphowner
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/graph/owner"
 )
@@ -426,7 +428,7 @@ func TestCloudResourceRetracterRefusesBeforeLockingWhenAdmissionUndrained(t *tes
 	retracter := &CloudResourceRetracter{
 		gate:        gate,
 		deleteNodes: deleter.delete,
-		requireDrained: func(context.Context, db.ExecQueryer) error {
+		requireDrained: func(context.Context, db.ExecQueryer, postgres.CloudAdmissionDrainFilter) error {
 			return fmt.Errorf("%w: scope-b/gen-2=pending", reducercontract.ErrCloudAdmissionUndrained)
 		},
 	}
@@ -448,4 +450,271 @@ func TestCloudResourceRetracterRefusesBeforeLockingWhenAdmissionUndrained(t *tes
 	if beginner.calls() != 1 || !beginner.txs[0].rolledBack || beginner.txs[0].committed {
 		t.Fatalf("fence transaction: calls=%d txs=%+v, want one rolled-back transaction", beginner.calls(), beginner.txs)
 	}
+}
+
+type pendingCloudAdmissionRow struct {
+	provider     string
+	scopeID      string
+	generationID string
+	status       string
+}
+
+type fakeAdmissionQueryRows struct {
+	rows [][]any
+	idx  int
+}
+
+func (r *fakeAdmissionQueryRows) Next() bool {
+	if r.idx >= len(r.rows) {
+		return false
+	}
+	r.idx++
+	return true
+}
+
+func (r *fakeAdmissionQueryRows) Scan(dest ...any) error {
+	row := r.rows[r.idx-1]
+	for i := range dest {
+		ptr, ok := dest[i].(*string)
+		if !ok {
+			return fmt.Errorf("unexpected scan dest %T", dest[i])
+		}
+		*ptr = row[i].(string)
+	}
+	return nil
+}
+
+func (r *fakeAdmissionQueryRows) Err() error   { return nil }
+func (r *fakeAdmissionQueryRows) Close() error { return nil }
+
+type fakeAdmissionFenceTx struct {
+	pending    []pendingCloudAdmissionRow
+	aliveUIDs  map[string]struct{}
+	queries    []string
+	queryArgs  [][]any
+	committed  bool
+	rolledBack bool
+}
+
+func (tx *fakeAdmissionFenceTx) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, nil
+}
+
+func (tx *fakeAdmissionFenceTx) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
+	tx.queries = append(tx.queries, query)
+	tx.queryArgs = append(tx.queryArgs, slices.Clone(args))
+
+	filterMatches := func(row pendingCloudAdmissionRow, provider, scopePrefix string) bool {
+		if provider != "" && row.provider != provider {
+			return false
+		}
+		if scopePrefix != "" && row.scopeID != scopePrefix && !strings.HasPrefix(row.scopeID, scopePrefix+":") {
+			return false
+		}
+		return true
+	}
+
+	// Pre-lock admission-drain probe vs in-transaction fenced liveness probe.
+	if strings.Contains(query, "'undrained' AS kind") {
+		var provider, scopePrefix string
+		if len(args) >= 2 {
+			provider, _ = args[1].(string)
+		}
+		if len(args) >= 3 {
+			scopePrefix, _ = args[2].(string)
+		}
+		var out [][]any
+		for _, row := range tx.pending {
+			if filterMatches(row, provider, scopePrefix) {
+				out = append(out, []any{"undrained", fmt.Sprintf("%s/%s=%s", row.scopeID, row.generationID, row.status)})
+			}
+		}
+		if uids, ok := args[0].([]string); ok {
+			for _, uid := range uids {
+				if _, live := tx.aliveUIDs[uid]; live {
+					out = append(out, []any{"alive", uid})
+				}
+			}
+		}
+		return &fakeAdmissionQueryRows{rows: out}, nil
+	}
+
+	var provider, scopePrefix string
+	if len(args) >= 1 {
+		provider, _ = args[0].(string)
+	}
+	if len(args) >= 2 {
+		scopePrefix, _ = args[1].(string)
+	}
+	var out [][]any
+	for _, row := range tx.pending {
+		if filterMatches(row, provider, scopePrefix) {
+			out = append(out, []any{fmt.Sprintf("%s/%s=%s", row.scopeID, row.generationID, row.status)})
+		}
+	}
+	return &fakeAdmissionQueryRows{rows: out}, nil
+}
+
+func (tx *fakeAdmissionFenceTx) Commit() error   { tx.committed = true; return nil }
+func (tx *fakeAdmissionFenceTx) Rollback() error { tx.rolledBack = true; return nil }
+
+type fakeAdmissionFenceBeginner struct {
+	mu        sync.Mutex
+	pending   []pendingCloudAdmissionRow
+	aliveUIDs map[string]struct{}
+	txs       []*fakeAdmissionFenceTx
+}
+
+func (b *fakeAdmissionFenceBeginner) Begin(context.Context) (db.Transaction, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	tx := &fakeAdmissionFenceTx{
+		pending:   b.pending,
+		aliveUIDs: b.aliveUIDs,
+	}
+	b.txs = append(b.txs, tx)
+	return tx, nil
+}
+
+// TestCloudResourceRetracterScopesAdmissionDrainByProvider proves that
+// cloudflare_resource_materialization completes dead-node retraction even when
+// unrelated AWS cloud_inventory_admission generations are pending, while still
+// deferring with ErrCloudAdmissionUndrained when an active Cloudflare
+// admission generation is undrained.
+func TestCloudResourceRetracterScopesAdmissionDrainByProvider(t *testing.T) {
+	t.Parallel()
+
+	t.Run("cloudflare_unblocked_by_pending_aws_admission", func(t *testing.T) {
+		t.Parallel()
+
+		beginner := &fakeAdmissionFenceBeginner{
+			pending: []pendingCloudAdmissionRow{
+				{provider: "aws", scopeID: "aws:111122223333:us-east-1:ecr", generationID: "gen-aws-1", status: "pending"},
+				{provider: "aws", scopeID: "aws:222233334444:us-east-1:core", generationID: "gen-aws-2", status: "pending"},
+			},
+			aliveUIDs: map[string]struct{}{"cloud_resource:cf-live": {}},
+		}
+		store := &fakeRetractStore{}
+		deleter := &retractDeleter{}
+		gate := &Gate{database: beginner, store: store}
+		retracter := NewCloudResourceRetracter(gate, deleter.delete)
+
+		retracted, err := retracter.RetractDeadCloudResourceNodes(
+			context.Background(),
+			[]string{"cloud_resource:cf-dead", "cloud_resource:cf-live"},
+			"reducer/cloudflare-resource",
+		)
+		if err != nil {
+			t.Fatalf("RetractDeadCloudResourceNodes(cloudflare) error = %v, want nil despite pending AWS admissions", err)
+		}
+		if retracted != 1 {
+			t.Fatalf("retracted = %d, want 1", retracted)
+		}
+		if len(deleter.calls) != 1 || !slices.Equal(deleter.calls[0], []string{"cloud_resource:cf-dead"}) {
+			t.Fatalf("delete calls = %v, want [[cloud_resource:cf-dead]]", deleter.calls)
+		}
+		if len(store.released) != 1 || !slices.Equal(store.released[0], []string{"cloud_resource:cf-dead"}) {
+			t.Fatalf("released = %v, want [[cloud_resource:cf-dead]]", store.released)
+		}
+	})
+
+	t.Run("cloudflare_still_defers_when_cloudflare_admission_pending", func(t *testing.T) {
+		t.Parallel()
+
+		beginner := &fakeAdmissionFenceBeginner{
+			pending: []pendingCloudAdmissionRow{
+				{provider: "aws", scopeID: "aws:111122223333:us-east-1:ecr", generationID: "gen-aws-1", status: "pending"},
+				{provider: "cloudflare", scopeID: "cloudflare:acct-1:global", generationID: "gen-cf-2", status: "pending"},
+			},
+		}
+		store := &fakeRetractStore{}
+		deleter := &retractDeleter{}
+		gate := &Gate{database: beginner, store: store}
+		retracter := NewCloudResourceRetracter(gate, deleter.delete)
+
+		retracted, err := retracter.RetractDeadCloudResourceNodes(
+			context.Background(),
+			[]string{"cloud_resource:cf-dead"},
+			"reducer/cloudflare-resource",
+		)
+		if !errors.Is(err, reducercontract.ErrCloudAdmissionUndrained) {
+			t.Fatalf("RetractDeadCloudResourceNodes(cloudflare) error = %v, want ErrCloudAdmissionUndrained", err)
+		}
+		if !strings.Contains(err.Error(), "cloudflare:acct-1:global") {
+			t.Fatalf("error %q should name the pending cloudflare scope", err)
+		}
+		if strings.Contains(err.Error(), "aws:111122223333") {
+			t.Fatalf("error %q must not cite unrelated pending AWS scope", err)
+		}
+		if retracted != 0 || len(store.locked) != 0 || len(deleter.calls) != 0 {
+			t.Fatalf("got retracted=%d locked=%v deleted=%v, want all zero on deferral", retracted, store.locked, deleter.calls)
+		}
+	})
+
+	t.Run("aws_account_unblocked_by_other_aws_account_and_blocked_by_own_account", func(t *testing.T) {
+		t.Parallel()
+
+		beginner := &fakeAdmissionFenceBeginner{
+			pending: []pendingCloudAdmissionRow{
+				{provider: "aws", scopeID: "aws:222233334444:us-east-1:ecr", generationID: "gen-aws-b", status: "pending"},
+			},
+		}
+		store := &fakeRetractStore{}
+		deleter := &retractDeleter{}
+		gate := &Gate{database: beginner, store: store}
+		retracter := NewCloudResourceRetracter(gate, deleter.delete)
+
+		retracted, err := retracter.RetractDeadCloudResourceNodesForScope(
+			context.Background(),
+			"aws:111122223333:us-east-1:core",
+			[]string{"cloud_resource:aws-a-dead"},
+			"reducer/aws-resources",
+		)
+		if err != nil {
+			t.Fatalf("RetractDeadCloudResourceNodesForScope(account-a) error = %v, want nil when only account-b is pending", err)
+		}
+		if retracted != 1 || len(deleter.calls) != 1 || !slices.Equal(deleter.calls[0], []string{"cloud_resource:aws-a-dead"}) {
+			t.Fatalf("account-a retract = (%d, %v), want (1, [[cloud_resource:aws-a-dead]])", retracted, deleter.calls)
+		}
+
+		// Same-account sibling scope pending must still block account-a.
+		beginner.pending = append(beginner.pending, pendingCloudAdmissionRow{
+			provider: "aws", scopeID: "aws:111122223333:us-east-1:ecr", generationID: "gen-aws-a-ecr", status: "running",
+		})
+		retracted, err = retracter.RetractDeadCloudResourceNodesForScope(
+			context.Background(),
+			"aws:111122223333:us-east-1:core",
+			[]string{"cloud_resource:aws-a-dead-2"},
+			"reducer/aws-resources",
+		)
+		if !errors.Is(err, reducercontract.ErrCloudAdmissionUndrained) {
+			t.Fatalf("RetractDeadCloudResourceNodesForScope(same-account pending) error = %v, want ErrCloudAdmissionUndrained", err)
+		}
+		if retracted != 0 || !strings.Contains(err.Error(), "aws:111122223333:us-east-1:ecr") {
+			t.Fatalf("got retracted=%d err=%v, want 0 and same-account scope named", retracted, err)
+		}
+	})
+
+	t.Run("unknown_provider_fails_closed_globally", func(t *testing.T) {
+		t.Parallel()
+
+		beginner := &fakeAdmissionFenceBeginner{
+			pending: []pendingCloudAdmissionRow{
+				{provider: "aws", scopeID: "aws:111122223333:us-east-1:ecr", generationID: "gen-aws-1", status: "pending"},
+			},
+		}
+		store := &fakeRetractStore{}
+		deleter := &retractDeleter{}
+		gate := &Gate{database: beginner, store: store}
+		retracter := NewCloudResourceRetracter(gate, deleter.delete)
+
+		retracted, err := retracter.RetractDeadCloudResourceNodes(
+			context.Background(),
+			[]string{"cloud_resource:unknown-dead"},
+			"reducer/custom-cloud",
+		)
+		if !errors.Is(err, reducercontract.ErrCloudAdmissionUndrained) || retracted != 0 {
+			t.Fatalf("unknown provider retract = (%d, %v), want (0, ErrCloudAdmissionUndrained)", retracted, err)
+		}
+	})
 }

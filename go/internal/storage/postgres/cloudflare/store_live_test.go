@@ -949,10 +949,10 @@ func TestCloudflareStoreLiveCloudInventoryAdmissionAndLiveness(t *testing.T) {
 		t.Fatalf("admission CanonicalWrites(scopeB) = %d, want 3 (zone + access_app + logpush_job)", resB.CanonicalWrites)
 	}
 
-	// Verify all three UIDs landed in reducer_cloud_resource_identity and are returned alive by LiveAdmissionCloudUIDs.
-	alive, err := postgres.LiveAdmissionCloudUIDs(ctx, postgres.SQLDB{DB: db}, []string{sharedUID, accessUID, logpushUID, deadUID})
+	// Verify all three UIDs landed in reducer_cloud_resource_identity and are returned alive by LiveAdmissionCloudUIDsForScope.
+	alive, err := postgres.LiveAdmissionCloudUIDsForScope(ctx, postgres.SQLDB{DB: db}, postgres.CloudAdmissionDrainFilter{}, []string{sharedUID, accessUID, logpushUID, deadUID})
 	if err != nil {
-		t.Fatalf("LiveAdmissionCloudUIDs() error = %v", err)
+		t.Fatalf("LiveAdmissionCloudUIDsForScope() error = %v", err)
 	}
 	_, sharedAlive := alive[sharedUID]
 	_, accessAlive := alive[accessUID]

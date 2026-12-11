@@ -101,7 +101,8 @@ func reducerIntentProbeKey(expression ast.Expr) (string, bool) {
 		}
 	case *ast.SelectorExpr:
 		qualifier, ok := callable.X.(*ast.Ident)
-		if ok && strings.HasPrefix(callable.Sel.Name, "Build") && strings.HasSuffix(callable.Sel.Name, "ReducerIntent") {
+		if ok && strings.HasPrefix(callable.Sel.Name, "Build") &&
+			(strings.HasSuffix(callable.Sel.Name, "ReducerIntent") || strings.HasSuffix(callable.Sel.Name, "ReducerIntents")) {
 			return qualifier.Name + "." + callable.Sel.Name, true
 		}
 	}
@@ -139,6 +140,15 @@ func TestReducerIntentProbeKey(t *testing.T) {
 				Sel: ast.NewIdent("BuildRelationshipMaterializationReducerIntent"),
 			},
 			wantKey: "projectorgcp.BuildRelationshipMaterializationReducerIntent",
+			wantOK:  true,
+		},
+		{
+			name: "multi-intent extracted family builder",
+			expression: &ast.SelectorExpr{
+				X:   ast.NewIdent("projectorsecurity"),
+				Sel: ast.NewIdent("BuildSecurityAlertReconciliationReducerIntents"),
+			},
+			wantKey: "projectorsecurity.BuildSecurityAlertReconciliationReducerIntents",
 			wantOK:  true,
 		},
 		{

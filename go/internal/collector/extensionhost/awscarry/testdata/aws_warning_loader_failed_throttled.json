@@ -1,0 +1,35 @@
+{
+  "input": {
+    "account_id": "123456789012",
+    "claim_token": "fence-1",
+    "collector_instance_id": "aws-cloud-primary",
+    "generation_id": "generation-1",
+    "observed_at": "2026-10-29T00:00:00Z",
+    "region": "us-east-1",
+    "scope_id": "component:aws-cloud-primary",
+    "service": "inspector2",
+    "source_uri": "aws://123456789012/us-east-1"
+  },
+  "expected": {
+    "kind": "aws_warning",
+    "payload": {
+      "account_id": "123456789012",
+      "attributes": {
+        "effect": "loader-failed",
+        "error_code": "ThrottlingException",
+        "operation": "Load",
+        "resource": "region:us-east-1"
+      },
+      "collector_instance_id": "aws-cloud-primary",
+      "error_class": "throttled",
+      "message": "inspector2/us-east-1 loader failed (throttled)",
+      "region": "us-east-1",
+      "service_kind": "inspector2",
+      "warning_kind": "loader_failed"
+    },
+    "schema_version": "1.0.0",
+    "source_record_id": "inspector2:us-east-1",
+    "source_uri": "aws://123456789012/us-east-1",
+    "stable_key": "17bf2df924826583e09289699b1501a4e7d0e5bdb8d9b1b026fec2ced51b44a8"
+  }
+}

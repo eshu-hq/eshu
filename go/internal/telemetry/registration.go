@@ -97,6 +97,7 @@ var registrationSteps = []func(){
 	registerRuntimeInvariant,
 	registerKubernetesLiveResources,
 	registerObservabilityPagerDutyFleet,
+	registerAWSCarryForward,
 }
 
 func init() {
@@ -324,4 +325,10 @@ func registerObservabilityPagerDutyFleet() {
 		contract.SpanQueryPagerDutyEscalationPoliciesList,
 		contract.SpanQueryPagerDutyOnCallRead,
 	)
+}
+
+// registerAWSCarryForward appends the #12471 AWS carry-forward decision span,
+// unconditionally at the end and independent of every earlier step.
+func registerAWSCarryForward() {
+	spanNames = append(spanNames, contract.SpanAWSCarryForward)
 }

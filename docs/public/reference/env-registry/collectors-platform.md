@@ -42,6 +42,7 @@ The ingester's git collector, the component package manager, and the component-e
 
 | Variable | Type | Default | Notes |
 | --- | --- | --- | --- |
+| `ESHU_AWS_CARRY_FORWARD_MAX_AGE` | duration | `72h` | How old a transiently failed AWS service's carried rows may be before the carry stops and they retract (eshu-hq/eshu#12471). Read only by the worker for the aws collector kind. The age is the host clock minus the oldest observed_at among the slice's carryable rows; strictly more than this value expires the slice, exactly this value still carries. A Go duration from 1h to 720h inclusive; anything else, including 0, a negative value, and garbage, stops aws worker startup with an error that names the variable, and no value disables the bound. Unset keeps 72h. Counted in eshu_dp_aws_carry_forward_slices_total{outcome=expired} and observed in eshu_dp_aws_carry_forward_age_seconds. |
 | `ESHU_COMPONENT_COLLECTOR_CLAIM_LEASE_TTL` | duration | `600s` | Extracted-worker claim lease TTL; must exceed the longest paced satellite walk. |
 | `ESHU_COMPONENT_COLLECTOR_HEARTBEAT_INTERVAL` | duration | `20s` | Claim heartbeat interval; must be less than the lease TTL. |
 | `ESHU_COMPONENT_COLLECTOR_INSTANCE_ID` | string | — | Instance ID for the component-extension collector. |

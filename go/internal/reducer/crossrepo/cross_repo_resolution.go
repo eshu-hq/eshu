@@ -82,6 +82,13 @@ type RepoDependencyIntentWriter interface {
 	UpsertIntents(ctx context.Context, rows []sharedintent.Row) error
 }
 
+// BackwardEvidenceInapplicableLookup reports whether the exact scope
+// generation's activation obligation has terminally retired as inapplicable
+// (for example, a repo_id collision loser or a generation without a repository
+// fact). Consulted only when backward_evidence_committed is absent so an
+// inapplicable generation unblocks cleanly instead of deferring forever.
+type BackwardEvidenceInapplicableLookup func(ctx context.Context, scopeID, generationID string) (bool, error)
+
 // CrossRepoRelationshipHandler resolves cross-repository relationships from
 // persisted evidence facts and emits durable repo-dependency projection intents.
 //
@@ -101,13 +108,14 @@ type CrossRepoRelationshipHandler struct {
 	Persister      ResolutionPersister
 	// CorrelationWake is the optional #8294 completion-driven wake. Nil
 	// disables it; production wires the RelationshipStore.
-	CorrelationWake   DeployableUnitCorrelationWaker
-	IntentWriter      RepoDependencyIntentWriter
-	ReadinessLookup   gpphase.ReadinessLookup
-	ReadinessPrefetch gpphase.ReadinessPrefetch
-	ScopeRepos        ScopeRepositoryReader
-	Tracer            trace.Tracer
-	Instruments       *telemetry.Instruments
+	CorrelationWake              DeployableUnitCorrelationWaker
+	IntentWriter                 RepoDependencyIntentWriter
+	ReadinessLookup              gpphase.ReadinessLookup
+	ReadinessPrefetch            gpphase.ReadinessPrefetch
+	BackwardEvidenceInapplicable BackwardEvidenceInapplicableLookup
+	ScopeRepos                   ScopeRepositoryReader
+	Tracer                       trace.Tracer
+	Instruments                  *telemetry.Instruments
 	// Now supplies the wall clock for bounded completion-wake contention
 	// deferral (#11875). Nil uses time.Now; tests pin it.
 	Now func() time.Time
@@ -144,43 +152,8 @@ func (h *CrossRepoRelationshipHandler) resolve(
 		log.Domain("cross_repo_resolution"),
 	)
 
-	readinessLookup := h.ReadinessLookup
-	readinessKey, hasReadinessKey := crossRepoBackwardEvidenceReadinessKey(scopeID, generationID)
-	if hasReadinessKey && h.ReadinessPrefetch != nil {
-		resolvedLookup, err := h.ReadinessPrefetch(
-			ctx,
-			[]gpphase.PhaseKey{readinessKey},
-			gpphase.PhaseBackwardEvidenceCommitted,
-		)
-		if err != nil {
-			return 0, "", fmt.Errorf("prefetch graph projection readiness: %w", err)
-		}
-		readinessLookup = resolvedLookup
-	}
-	if hasReadinessKey && readinessLookup == nil {
-		slog.WarnContext(
-			ctx, "cross-repo readiness lookup not configured; bypassing backward evidence gate",
-			log.ScopeID(scopeID),
-			log.GenerationID(generationID),
-			slog.String("keyspace", string(gpphase.KeyspaceCrossRepoEvidence)),
-			slog.String("phase", string(gpphase.PhaseBackwardEvidenceCommitted)),
-		)
-	}
-	if hasReadinessKey && readinessLookup != nil {
-		ready, found := readinessLookup(readinessKey, gpphase.PhaseBackwardEvidenceCommitted)
-		if !found || !ready {
-			slog.InfoContext(
-				ctx, "cross-repo resolution gated",
-				log.ScopeID(scopeID),
-				log.GenerationID(generationID),
-				slog.String("reason", "backward_evidence_not_committed"),
-			)
-			h.recordDuration(ctx, start, scopeID)
-			return 0, "", BackwardEvidenceNotReadyError{
-				ScopeID:      scopeID,
-				GenerationID: generationID,
-			}
-		}
+	if err := h.checkBackwardEvidenceReadiness(ctx, scopeID, generationID, start); err != nil {
+		return 0, "", err
 	}
 
 	// Step 1: Load persisted evidence facts.

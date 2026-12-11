@@ -65,6 +65,23 @@ Cypher node writers live under `internal/storage/cypher`.
 
 ## Exported surface
 
+- `ExposureTier`, `ExposureTierRank`, `HigherExposureTier`,
+  `NormalizeOpenInternetPorts`, `ExposureAssessment`, `EC2ExposureTierInput`,
+  `DeriveEC2ExposureTier`, `LambdaTriggerKind`, `LambdaTrigger`,
+  `LambdaExposureInput`, `DeriveLambdaExposure` — standardized 6-tier
+  `exposure_tier` and sorted `open_internet_ports` derivation for EC2
+  instances and Lambda functions (API Gateway REST/HTTP, Function URL,
+  CloudFront, ALB; issue #12456). Direct EC2 and Phase 2 indirect writers own
+  strictly disjoint `ec2_direct_exposure_tier` /
+  `ec2_direct_open_internet_ports` and `indirect_exposure_tier` /
+  `indirect_open_internet_ports` component properties and synthesize canonical
+  `exposure_tier` (highest rank) and deduplicated `open_internet_ports` in
+  dialect-safe Cypher on both upsert and retract (clearing both to `null` when
+  both component tiers are `null`). Phase 2 indirect exposure projects only
+  `:CloudResource` nodes and never fabricates `aws_ecr_image` `:CloudResource`
+  rows; cross-scope ECR `:ContainerImage` (`oci-descriptor://...`) exposure
+  derivation (`DeriveECRImageExposure`, `DeriveECRImageExposures`) lives in
+  `go/internal/security/exposure` for Wave 3 (`#12458`).
 - `EC2InternetExposureMaterializationDomainDefinition`,
   `S3InternetExposureMaterializationDomainDefinition` — the root exposure
   registry (`defaults_additive_domains_cloud_posture.go`)
@@ -114,7 +131,8 @@ only observed keys (`missing_identity` / `tombstone` for EC2,
 `source_unresolved` for S3), so a quiet generation emits no per-reason
 series; neither handler records a zero count — the completion log is the
 always-present record. Each EC2/S3 run's completion log carries the fact counts,
-`row_count`, `decisions`, `reasons`, `skipped_by_reason`, and per-stage
+`row_count`, `decisions`, `reasons`, `exposure_tiers` (EC2 direct exposure
+tier tally), `skipped_by_reason`, and per-stage
 `load_facts` / `derive` / `retract` / `graph_write` /
 `total_duration_seconds` fields — the same fields the pre-move root files
 logged. Phase 2 indirect exposure runs inside
@@ -122,7 +140,8 @@ logged. Phase 2 indirect exposure runs inside
 `eshu_dp_aws_relationship_edges_total`, `eshu_dp_reducer_executions_total`,
 `eshu_dp_reducer_run_duration_seconds`, and `LockOnlyGate` metrics under
 `family="indirect_exposure"`) and logs `"indirect exposure phase 2 completed"`
-with `edge_count`, `node_count`, `bypass_risk_count`, `unresolved_target_count`,
+with `edge_count`, `node_count`, `exposure_tiers` (indirect exposure tier
+tally), `bypass_risk_count`, `unresolved_target_count`,
 `skipped_unhealthy_target_count`, `global_exposure_truncated`,
 `cloudflare_waf_truncated`, `same_gen_refresh`, and `skip_retract`, alongside structured WARN logs
 on truncated cross-scope reads or missing cross-scope loaders when relevant

@@ -11,7 +11,6 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
-	"github.com/eshu-hq/eshu/go/internal/correlation/engine"
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -78,8 +77,7 @@ func (h AWSCloudRuntimeDriftHandler) recordAuditCorrections(
 	diff reducercontract.ARNRecordDiff,
 ) {
 	deltaRows := FilterAddressedRowsToDiff(rows, diff)
-	deltaCandidates := cloudruntime.BuildCandidates(deltaRows, intent.ScopeID)
-	deltaEval, err := engine.Evaluate(rules.AWSCloudRuntimeDriftRulePack(), deltaCandidates)
+	deltaEval, _, _, err := evaluateAWSCloudRuntimeDriftRulePack(rules.AWSCloudRuntimeDriftRulePack(), deltaRows, intent.ScopeID)
 	if err != nil {
 		if h.Logger != nil {
 			h.Logger.LogAttrs(ctx, slog.LevelWarn, "aws drift audit reconstruction failed",

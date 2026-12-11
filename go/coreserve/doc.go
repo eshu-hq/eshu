@@ -448,7 +448,7 @@
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
-// v0.0.0-20261210190937-ea3186af0e61 (main commit ea3186af0e61, v0.9.18),
+// v0.0.0-20261210225027-ca144f438a77 (main commit ca144f438a77, v0.9.19),
 // supplying all exported mounts, builders, readers, Ask/CLI-support/service-intel
 // seams, ScopedTokenDeps.HTTPClient (DB and HTTPClient required when
 // ESHU_AUTH_RESOURCE_URI is set; nil fails closed without http.DefaultClient),
@@ -457,8 +457,10 @@
 // deployed infra (#12222), Cloudflare (#12303), toxic-combo/blast-radius (#12306),
 // security findings (#12405), live k8s (#12232), DevSecOps (#12415-#12420,
 // #12427-#12429, #12441-#12443, #12445, #12447, #12449), observability/PagerDuty
-// (#12235-#12237, #12440, #12452, #12466), and 506 migration rows (+2: 480-481;
-// DBs behind ea3186af0e61 probe AdminMutationSchemaIncompatible).
+// (#12235-#12237, #12440, #12452, #12466), cloud posture/longitudinal vuln diff
+// (#12454, #12457, #12467, #12480), resource ownership resolution (#12459-#12463,
+// #12468, #12472, #12474, #12483), and 509 migration rows (+3: 482-484; DBs
+// behind ca144f438a77 probe AdminMutationSchemaIncompatible).
 // No parent go/v* tag is ever cut; consumers pin go/coreserve/vX.Y.Z,
 // never a pseudo-versioned fork. Because the parent resolves go/apilib via a
 // replace dependents never see, this module requires go/apilib v0.5.0 directly

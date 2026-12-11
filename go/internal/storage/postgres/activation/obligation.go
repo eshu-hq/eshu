@@ -126,10 +126,11 @@ func Insert(ctx context.Context, executor db.Executor, scopeID, generationID, wo
 	return nil
 }
 
-// Claim leases the oldest claimable obligation to owner for lease. It returns
-// nil when nothing is claimable. A pending row, or a leased row whose lease
-// has expired on the database clock, is claimable; claiming bumps the row's
-// claim_token, so every earlier holder is fenced out.
+// Claim leases the next claimable obligation to owner for lease, prioritizing
+// fresh pending obligations ahead of expired leased retries (which rotate by
+// lease_until). It returns nil when nothing is claimable. A pending row, or a
+// leased row whose lease has expired on the database clock, is claimable;
+// claiming bumps the row's claim_token, so every earlier holder is fenced out.
 func (s Store) Claim(ctx context.Context, owner string, lease time.Duration) (*Obligation, error) {
 	if strings.TrimSpace(owner) == "" || lease <= 0 {
 		return nil, errors.New("claim activation obligation: owner and positive lease required")
@@ -155,4 +156,25 @@ func (s Store) Claim(ctx context.Context, owner string, lease time.Duration) (*O
 		return nil, fmt.Errorf("claim activation obligation: %w", err)
 	}
 	return &work, nil
+}
+
+// IsInapplicable reports whether the exact scope generation's activation
+// obligation has terminally retired as inapplicable (for example, a repo_id
+// collision loser or a generation with no repository fact). Cross-repo
+// resolution consults this only when backward_evidence_committed is absent so
+// an inapplicable generation unblocks cleanly instead of deferring forever.
+func IsInapplicable(ctx context.Context, queryer db.Queryer, scopeID, generationID string) (bool, error) {
+	if queryer == nil {
+		return false, errors.New("check inapplicable activation obligation: queryer is required")
+	}
+	scopeID = strings.TrimSpace(scopeID)
+	generationID = strings.TrimSpace(generationID)
+	if scopeID == "" || generationID == "" {
+		return false, nil
+	}
+	var inapplicable bool
+	if _, err := queryOne(ctx, queryer, inapplicableQuery, []any{scopeID, generationID}, &inapplicable); err != nil {
+		return false, fmt.Errorf("check inapplicable activation obligation: %w", err)
+	}
+	return inapplicable, nil
 }

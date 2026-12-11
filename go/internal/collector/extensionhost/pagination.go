@@ -104,14 +104,14 @@ func decodePagedSDKResult(payload []byte) (CallResult, error) {
 	decoder.DisallowUnknownFields()
 	decoder.UseNumber()
 	if err := decoder.Decode(&wire); err != nil {
-		return CallResult{}, fmt.Errorf("decode extension result: %w", err)
+		return CallResult{}, fmt.Errorf("%w: %w", ErrDecodeResult, err)
 	}
 	var trailing any
 	if err := decoder.Decode(&trailing); err != io.EOF {
 		if err == nil {
-			return CallResult{}, errors.New("decode extension result: trailing JSON value")
+			return CallResult{}, fmt.Errorf("%w: trailing JSON value", ErrDecodeResult)
 		}
-		return CallResult{}, fmt.Errorf("decode extension result trailer: %w", err)
+		return CallResult{}, fmt.Errorf("%w trailer: %w", ErrDecodeResult, err)
 	}
 	return CallResult{Result: wire.Result, Page: wire.Page}, nil
 }

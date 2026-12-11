@@ -119,7 +119,7 @@ func TestNextClaimedFailsClosedOnPageFromSingleCallRunner(t *testing.T) {
 			}
 			want := ResultRecord{
 				CollectorKind: "repo", Origin: ResultOriginHost, State: sdkcollector.ResultTerminal,
-				FailureClass: FailureClassInvalidResult,
+				FailureClass: FailureClassInvalidResult, FailureReason: HostFailureReasonInvalidResult,
 			}
 			if got := recorder.results[0]; got != want {
 				t.Fatalf("result record = %+v, want %+v", got, want)

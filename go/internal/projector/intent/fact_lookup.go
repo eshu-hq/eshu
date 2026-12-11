@@ -65,6 +65,16 @@ func (l FactLookup) FirstOfKindMatching(
 	return facts.Envelope{}, false
 }
 
+// ForEachOfKind visits every envelope of kind in original generation order
+// until visit returns false or all matching envelopes have been visited.
+func (l FactLookup) ForEachOfKind(kind string, visit func(facts.Envelope) bool) {
+	for _, position := range l.positionsByKind[kind] {
+		if !visit(l.inputFacts[position]) {
+			return
+		}
+	}
+}
+
 // FirstAcrossKinds returns the earliest accepted envelope across kinds in
 // original generation order. The order of kinds is not priority.
 func (l FactLookup) FirstAcrossKinds(

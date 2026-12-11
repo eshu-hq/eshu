@@ -41,7 +41,17 @@
 // optional ResultRecorder interface the Source reports one ResultRecord per
 // claim, for every SDK state and host verdict, and StatusTelemetry turns status
 // rows and results into the eshu_dp_component_extension_* instruments and one
-// bounded log line, never labeling a scope, instance, or URL. A retryable
+// bounded log line, never labeling a scope, instance, or URL. For host verdicts
+// (ResultOriginHost), ResultRecord also carries a closed bounded FailureReason
+// (HostFailureReason*) plus numeric process exit metadata (LaunchExitCode,
+// LaunchStderrBytes) logged as extension_status.failure_reason,
+// extension_status.exit_code, and extension_status.stderr_bytes without leaking
+// raw stderr or claim identity. Host launch_failure errors wrap typed sentinel
+// causes (ErrDispatchLeaseExpired, ErrProcessLaunch, ErrOCILaunch,
+// ErrDerivedTargetResolve, ErrScopeQueryResolve, ErrDecodeResult, etc.) and
+// expose a bounded FailureOperation token (launch_<reason>) so ClaimedService
+// and collector readiness preserve the launch cause even when
+// attempt_budget_exhausted escalates the claim to terminal. A retryable
 // result's classified failure carries the largest status retry_after_seconds,
 // clamped to MaxRetryAfterDelay, as RetryAfterDelay for ClaimedService pacing.
 //
@@ -76,6 +86,17 @@
 // The vulnerability-intelligence host uses it to write
 // vulnerability_source_states; an attempt-row write error fails the claim
 // retryable with FailureClassSourceStateRecord.
+//
+// When Config.AWSCarryForward is set (the aws collector kind only, #12471),
+// resolveResult asks the awscarry.Carrier which predecessor rows the claim
+// carries for services whose loader was throttled or timed out, appends them
+// to the claim's own envelopes before the generation is built, and chains the
+// carrier's source-verification writer ahead of any commit-policy writer in
+// the same commit transaction. Carried rows pass the same live producer-grant
+// check as the claim's own facts; an unreadable grant set fails the claim
+// retryable under awscarry.FailureClassGrantRead. A failed source read fails
+// the claim retryable under awscarry.FailureClassSourceRead; a source that
+// moved before commit refuses the generation with awscarry.ErrSourceChanged.
 //
 // Freshness hints: both Source.collectedGeneration and CommitHandler preserve
 // empty hints and explicit source hints (ETag, cursor, or revision) trimmed

@@ -396,6 +396,7 @@ func CommitIndirectExposure(
 		log.GenerationID(generationID),
 		slog.Int("edge_count", len(result.EdgeRows)),
 		slog.Int("node_count", len(result.NodeRows)),
+		slog.String("exposure_tiers", formatNodeRowExposureTiers(result.NodeRows)),
 		slog.Int("bypass_risk_count", result.BypassRiskCount),
 		slog.Int("unresolved_target_count", result.UnresolvedTargets),
 		slog.Int("skipped_unhealthy_target_count", result.SkippedUnhealthyTargets),

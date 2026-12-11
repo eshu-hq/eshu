@@ -366,6 +366,7 @@ func (l PostgresAWSCloudRuntimeDriftEvidenceLoader) loadConfigRowsForAnchor(
 				Address:      row.Address,
 				ResourceType: row.ResourceType,
 				ScopeID:      anchor.ScopeID,
+				Attributes:   configRowAttributesFromAnchor(anchor),
 			}
 		}
 		return out, nil
@@ -394,9 +395,18 @@ func (l PostgresAWSCloudRuntimeDriftEvidenceLoader) loadConfigRowsForAnchor(
 			Address:      row.Address,
 			ResourceType: row.ResourceType,
 			ScopeID:      anchor.ScopeID,
+			Attributes:   configRowAttributesFromAnchor(anchor),
 		}
 	}
 	return out, nil
+}
+
+func configRowAttributesFromAnchor(anchor tfstatebackend.CommitAnchor) map[string]string {
+	repoID := strings.TrimSpace(anchor.RepoID)
+	if repoID == "" {
+		return nil
+	}
+	return map[string]string{"git_repo_id": repoID}
 }
 
 func parseStateSnapshotScope(scopeID string) (backendKind, locatorHash string, ok bool) {

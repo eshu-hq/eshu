@@ -123,6 +123,12 @@ func buildClaimedService(
 	if err != nil {
 		return collector.ClaimedService{}, err
 	}
+	carryForward, err := awsCarryForward(
+		config.CollectorKind, getenv, database, config.Manifest.Metadata.ID, instruments, logger, tracer,
+	)
+	if err != nil {
+		return collector.ClaimedService{}, err
+	}
 	// The CoreOnlyReason lift is reserved for the designed enabled path:
 	// the flag is on, the holder is pinned to the verified manifest, and
 	// the routes below (core run reads, fenced committer, cutover grant
@@ -216,6 +222,10 @@ func buildClaimedService(
 		// Instruments counts NVD window claims by stamped transport
 		// (eshu-hq/eshu#11287); nil disables the seam.
 		Instruments: instruments,
+		// AWSCarryForward keeps a transiently failed AWS service's facts
+		// across the claim's generation for the aws kind only (#12471);
+		// it is nil for every other kind.
+		AWSCarryForward: carryForward,
 	})
 	if err != nil {
 		return collector.ClaimedService{}, err

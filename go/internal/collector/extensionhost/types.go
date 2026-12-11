@@ -10,6 +10,7 @@ import (
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	"github.com/eshu-hq/eshu/go/internal/collector"
+	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/awscarry"
 	"github.com/eshu-hq/eshu/go/internal/component"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -93,18 +94,28 @@ type ResultRecord struct {
 	// ClaimedService applies (terminal or retryable).
 	State        sdkcollector.ResultState
 	FailureClass string
-	StatusCount  int
-	FactCount    int
-	WarningCount int
+	// FailureReason is the bounded closed host failure reason for ResultOriginHost
+	// verdicts (HostFailureReason*); empty for validated SDK results.
+	FailureReason string
+	// LaunchExitCode is the non-zero subprocess exit code on a host launch
+	// failure when the child exited non-zero; zero otherwise.
+	LaunchExitCode int
+	// LaunchStderrBytes is the bounded captured stderr byte count when a host
+	// subprocess or OCI adapter failed; zero otherwise.
+	LaunchStderrBytes int
+	StatusCount       int
+	FactCount         int
+	WarningCount      int
 	// SourceLatencyMS is the largest source_latency_ms across the statuses.
 	SourceLatencyMS int
 	Partial         bool
 	// RetryAfter is the retry delay the extension requested, after the
 	// MaxRetryAfterDelay cap; zero unless the result is retryable. It is
 	// recorded before ClaimedService decides: ClaimedService applies
-	// min(max(PollInterval, RetryAfter), 1h) while attempts remain and no
-	// delay once the attempt budget is spent (#10791), so this is the
-	// request, not the applied delay.
+	// ClaimRetryDelayForAttempt (min(max(PollInterval*2^(attempt-1),
+	// RetryAfter), 1h)) while attempts remain and no delay once the attempt
+	// budget is spent (#10791, #12476), so this is the request, not the
+	// applied delay.
 	RetryAfter time.Duration
 	// RetryAfterRequestedSeconds is the largest retry_after_seconds the
 	// extension requested, before the cap.
@@ -188,6 +199,11 @@ type Config struct {
 	// claim signals (eshu-hq/eshu#11287). Nil disables the seam and costs
 	// one nil check per NVD window claim.
 	Instruments *telemetry.Instruments
+	// AWSCarryForward, when set, carries predecessor rows for AWS services
+	// whose loader failed transiently into the claim's own commit stream
+	// and arms their source verification (#12471). The host sets it only
+	// for the aws collector kind; nil costs one nil check per claim.
+	AWSCarryForward *awscarry.Carrier
 }
 
 // Source implements collector.ClaimedSource for collector SDK extensions.
@@ -233,4 +249,6 @@ type Source struct {
 	// pendingNVD holds completed NVD window observations until the commit
 	// hook fires.
 	pendingNVD *pendingNVDWindowClaims
+	// carryForward decides AWS transient carry-forward; nil disables it.
+	carryForward *awscarry.Carrier
 }

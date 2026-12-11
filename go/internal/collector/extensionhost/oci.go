@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os/exec"
@@ -76,7 +75,7 @@ func (r OCIRunner) RunCollector(ctx context.Context, request Request) (sdkcollec
 	}
 	payload, err := json.Marshal(request)
 	if err != nil {
-		return sdkcollector.Result{}, fmt.Errorf("encode extension request: %w", err)
+		return sdkcollector.Result{}, fmt.Errorf("%w: %w", ErrEncodeRequest, err)
 	}
 
 	stdout := newLimitedBuffer(effectiveLimit(r.StdoutLimitBytes, defaultStdoutLimitBytes))
@@ -90,12 +89,7 @@ func (r OCIRunner) RunCollector(ctx context.Context, request Request) (sdkcollec
 		if ctx.Err() != nil {
 			return sdkcollector.Result{}, ctx.Err()
 		}
-		return sdkcollector.Result{}, fmt.Errorf(
-			"extension oci adapter failed: %w (stderr_bytes=%d stderr_truncated=%t)",
-			err,
-			stderr.Len(),
-			stderr.Truncated(),
-		)
+		return sdkcollector.Result{}, newProcessLaunchError("oci", err, stderr.Len(), stderr.Truncated())
 	}
 	if stdout.Truncated() {
 		return sdkcollector.Result{}, stdoutLimitExceededFailure(stdout.Limit(), stdout.Total())
@@ -113,7 +107,7 @@ func (r OCIRunner) RunPagedCollector(ctx context.Context, request Request) (Call
 	}
 	payload, err := json.Marshal(request)
 	if err != nil {
-		return CallResult{}, fmt.Errorf("encode extension request: %w", err)
+		return CallResult{}, fmt.Errorf("%w: %w", ErrEncodeRequest, err)
 	}
 
 	stdout := newLimitedBuffer(effectiveLimit(r.StdoutLimitBytes, defaultStdoutLimitBytes))
@@ -127,12 +121,7 @@ func (r OCIRunner) RunPagedCollector(ctx context.Context, request Request) (Call
 		if ctx.Err() != nil {
 			return CallResult{}, ctx.Err()
 		}
-		return CallResult{}, fmt.Errorf(
-			"extension oci adapter failed: %w (stderr_bytes=%d stderr_truncated=%t)",
-			err,
-			stderr.Len(),
-			stderr.Truncated(),
-		)
+		return CallResult{}, newProcessLaunchError("oci", err, stderr.Len(), stderr.Truncated())
 	}
 	if stdout.Truncated() {
 		return CallResult{}, stdoutLimitExceededFailure(stdout.Limit(), stdout.Total())
@@ -153,11 +142,12 @@ func (r OCIRunner) runtime() string {
 func (r OCIRunner) commandArgs() ([]string, error) {
 	image := strings.TrimSpace(r.ImageRef)
 	if image == "" {
-		return nil, errors.New("oci image reference is required")
+		return nil, fmt.Errorf("%w: oci image reference is required", ErrRunnerConfig)
 	}
 	if !ociDigestPattern.MatchString(image) {
 		return nil, fmt.Errorf(
-			"oci image reference must be digest-pinned (repo@sha256:<64 hex>): %q",
+			"%w: oci image reference must be digest-pinned (repo@sha256:<64 hex>): %q",
+			ErrRunnerConfig,
 			image,
 		)
 	}
@@ -206,14 +196,14 @@ func decodeSDKResult(payload []byte) (sdkcollector.Result, error) {
 	decoder.DisallowUnknownFields()
 	decoder.UseNumber()
 	if err := decoder.Decode(&result); err != nil {
-		return sdkcollector.Result{}, fmt.Errorf("decode extension result: %w", err)
+		return sdkcollector.Result{}, fmt.Errorf("%w: %w", ErrDecodeResult, err)
 	}
 	var trailing any
 	if err := decoder.Decode(&trailing); err != io.EOF {
 		if err == nil {
-			return sdkcollector.Result{}, errors.New("decode extension result: trailing JSON value")
+			return sdkcollector.Result{}, fmt.Errorf("%w: trailing JSON value", ErrDecodeResult)
 		}
-		return sdkcollector.Result{}, fmt.Errorf("decode extension result trailer: %w", err)
+		return sdkcollector.Result{}, fmt.Errorf("%w trailer: %w", ErrDecodeResult, err)
 	}
 	if err := rejectPageEnvelope(result); err != nil {
 		return sdkcollector.Result{}, err

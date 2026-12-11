@@ -9,6 +9,12 @@ import (
 	"go.opentelemetry.io/otel/metric"
 )
 
+// AWSCarryForwardAgeBuckets are the upper bounds in seconds of the
+// eshu_dp_aws_carry_forward_age_seconds histogram: 1h, 3h, 6h, 12h, 24h, 48h,
+// 72h (the default carry bound), 7d, 14d, and 30d (the longest bound an
+// operator may set is 720h).
+var AWSCarryForwardAgeBuckets = []float64{3600, 10800, 21600, 43200, 86400, 172800, 259200, 604800, 1209600, 2592000}
+
 // registerComponentExtensionInstruments registers the #8908 component
 // extension status family on inst. Record it through
 // ComponentExtensionStatusRecorder, which folds every label into its bounded
@@ -54,6 +60,26 @@ func registerComponentExtensionInstruments(meter metric.Meter, inst *Instruments
 		metric.WithUnit("s"),
 	); err != nil {
 		return fmt.Errorf("register ComponentExtensionRetryAfter gauge: %w", err)
+	}
+	if inst.AWSCarryForwardSlices, err = meter.Int64Counter(
+		"eshu_dp_aws_carry_forward_slices_total",
+		metric.WithDescription("AWS service/region slices whose loader failed transiently in a component-extension claim, by failure_class (throttled, network_timeout) and outcome (carried, expired, no_predecessor, no_source_rows, grant_denied, source_changed); a carried slice's predecessor rows are handed to the new generation's commit (a source_changed on the same slice means they did not commit), and an expired slice's rows are older than the carry bound and retract (#12471)"),
+	); err != nil {
+		return fmt.Errorf("register AWSCarryForwardSlices counter: %w", err)
+	}
+	if inst.AWSCarryForwardFacts, err = meter.Int64Counter(
+		"eshu_dp_aws_carry_forward_facts_total",
+		metric.WithDescription("Predecessor fact rows for transiently failed AWS slices, by failure_class and outcome: carried rows handed to the new generation's commit (a commit the source_changed verification refuses rolls them back), expired rows dropped because their slice outlived the carry bound, and grant_denied rows the live producer grants rejected (#12471)"),
+	); err != nil {
+		return fmt.Errorf("register AWSCarryForwardFacts counter: %w", err)
+	}
+	if inst.AWSCarryForwardAge, err = meter.Float64Histogram(
+		"eshu_dp_aws_carry_forward_age_seconds",
+		metric.WithDescription("Age in seconds of the oldest carryable predecessor row of a transiently failed AWS slice at decision time, by failure_class and outcome (carried, expired); one observation per slice that had source rows (#12471)"),
+		metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(AWSCarryForwardAgeBuckets...),
+	); err != nil {
+		return fmt.Errorf("register AWSCarryForwardAge histogram: %w", err)
 	}
 	return nil
 }

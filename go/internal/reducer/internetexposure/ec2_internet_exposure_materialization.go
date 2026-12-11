@@ -184,6 +184,7 @@ func (h EC2InternetExposureMaterializationHandler) Handle(
 		rowCount:          len(rows),
 		decisions:         tally.decisions,
 		reasons:           tally.reasons,
+		exposureTiers:     tally.exposureTiers,
 		skippedByReason:   tally.skipped,
 		skipRetract:       skipRetract,
 		loadDuration:      loadDuration,
@@ -313,6 +314,7 @@ type ec2InternetExposureTiming struct {
 	rowCount          int
 	decisions         map[string]int
 	reasons           map[string]int
+	exposureTiers     map[string]int
 	skippedByReason   map[string]int
 	skipRetract       bool
 	loadDuration      time.Duration
@@ -337,6 +339,7 @@ func logEC2InternetExposureMaterializationCompleted(
 		slog.Int("row_count", timing.rowCount),
 		slog.String("decisions", payloadcore.FormatTally(timing.decisions)),
 		slog.String("reasons", payloadcore.FormatTally(timing.reasons)),
+		slog.String("exposure_tiers", payloadcore.FormatTally(timing.exposureTiers)),
 		slog.String("skipped_by_reason", payloadcore.FormatTally(timing.skippedByReason)),
 		slog.Bool("skip_retract", timing.skipRetract),
 		slog.Float64("load_facts_duration_seconds", timing.loadDuration.Seconds()),

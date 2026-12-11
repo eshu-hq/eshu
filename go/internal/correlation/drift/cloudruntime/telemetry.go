@@ -40,6 +40,9 @@ type Summary struct {
 	// redacting declared attributes or the AWS collector is not observing them.
 	// It reaches operators through the reducer's summary log line.
 	ValueComparisonInconclusiveResources int
+	// LaunchTemplateAMIRegressionResources counts admitted
+	// launch_template_ami_regression findings (#12456).
+	LaunchTemplateAMIRegressionResources int
 }
 
 // RecordEvaluation emits bounded metrics for one AWS cloud-runtime drift
@@ -66,6 +69,8 @@ func RecordEvaluation(ctx context.Context, instruments *telemetry.Instruments, e
 			summary.ImageVersionDriftResources++
 		case FindingKindValueComparisonInconclusive:
 			summary.ValueComparisonInconclusiveResources++
+		case FindingKind(FindingKindLaunchTemplateAMIRegression):
+			summary.LaunchTemplateAMIRegressionResources++
 		}
 	}
 	return summary

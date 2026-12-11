@@ -5,6 +5,7 @@ package extensionhost
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -73,6 +74,12 @@ func (s *Source) recordResult(
 			record.State = sdkcollector.ResultTerminal
 		}
 		record.FailureClass = failure.class
+		record.FailureReason = failure.FailureReason()
+		var launchErr *processLaunchError
+		if errors.As(failure.cause, &launchErr) {
+			record.LaunchExitCode = launchErr.exitCode
+			record.LaunchStderrBytes = launchErr.stderrBytes
+		}
 		// The host verdict carries the (already clamped) retry request so
 		// the retry-after gauge and requeue math read it like an SDK one.
 		record.RetryAfter = failure.retryAfter

@@ -71,7 +71,7 @@ retired in-tree command. It writes `vulnerability_source_states` under this
 worker's instance id: the attempt or failure row from each claim outcome, then
 the success row after the durable commit or a `partial` row when the commit was
 refused (#10037), at most two single-row statements per claim. `next_retry_at`
-and terminality come from `collector.ClaimRetryDelay` and
+and terminality come from `collector.ClaimRetryDelayForAttempt` and
 `collector.ClaimAttemptBudgetExhausted` with this worker's poll interval and the
 default attempt budget, the same helpers `ClaimedService` applies to the claim. Writes record the
 `vulnerability_intelligence.source_state_checkpoint` span event; skipped stale
@@ -84,6 +84,20 @@ success row never records a last-success time later than the host's processing
 time: a future extension-reported `ObservedAt` is clamped and counted on
 `eshu_dp_vulnerability_source_state_last_success_clamped_total` (label `source`)
 (#10008). Every other kind gets no recorder.
+
+For the `aws` kind only, `awsCarryForward` wires AWS transient carry-forward
+(#12471): an `awscarry.Carrier` over `carry.NewStore(database)`, the same
+database the ingestion committer uses, with this worker's instruments, logger,
+and tracer, passed as `extensionhost.Config.AWSCarryForward`. A blank manifest
+id refuses startup. The carrier's age bound comes from
+`ESHU_AWS_CARRY_FORWARD_MAX_AGE`, a Go duration from `1h` to `720h` inclusive,
+default `72h`. The worker reads it for the `aws` kind only, so an invalid
+value is ignored by every other kind. A value outside the range, zero, a
+negative value, or one that does not parse fails startup with an error naming
+the variable: no value disables the bound. `awsCarryMaxAge` in
+`aws_carry_config.go` holds the parse, and `aws_carry_config_test.go` pins it. `TestAWSCarryForwardIsWiredOnlyForAWS` pins the per-kind
+wiring; the behavior is documented in
+`go/internal/collector/extensionhost/awscarry/README.md`.
 
 ## Gotchas / invariants
 

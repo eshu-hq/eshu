@@ -28,19 +28,22 @@ SET state = 'pending', finished_at = NULL, lease_owner = NULL, lease_until = NUL
 WHERE activation_obligations.state = 'obsolete'
 `
 
-// claimObligationQuery leases the oldest open obligation. It locks only the
-// obligation row, skips rows another claimer holds, and repeats the row-self
-// claimability predicate in the UPDATE so the EvalPlanQual recheck drops a
-// row another claimer leased and committed between snapshot and lock. The
-// lease and the clock are the database clock (clock_timestamp()), never the
-// caller's. claim_token increases on every claim, so it fences every earlier
-// owner, including the same owner name after a restart.
+// claimObligationQuery leases the next open obligation. Fresh pending rows
+// claim ahead of expired leased retries, and expired retries rotate in
+// lease_until order (round-robin fairness) so a failing, held, or slow
+// obligation cannot head-of-line starve newly activated repository scopes. It
+// locks only the obligation row, skips rows another claimer holds, and repeats
+// the row-self claimability predicate in the UPDATE so the EvalPlanQual
+// recheck drops a row another claimer leased and committed between snapshot
+// and lock. The lease and the clock are the database clock (clock_timestamp()),
+// never the caller's. claim_token increases on every claim, so it fences every
+// earlier owner, including the same owner name after a restart.
 const claimObligationQuery = `
 WITH eligible AS (
     SELECT scope_id, generation_id
     FROM activation_obligations AS obligation
     WHERE state = 'pending' OR (state = 'leased' AND lease_until <= clock_timestamp())
-    ORDER BY created_at, scope_id, generation_id
+    ORDER BY (state = 'leased'), COALESCE(lease_until, created_at), created_at, scope_id, generation_id
     LIMIT 1
     FOR NO KEY UPDATE OF obligation SKIP LOCKED
 )
@@ -182,6 +185,19 @@ SELECT EXISTS (
     SELECT 1 FROM activation_obligations
     WHERE scope_id = $1 AND generation_id = $2 AND state = 'leased'
       AND claim_token = $3 AND lease_owner = $4 AND lease_until > clock_timestamp()
+)
+`
+
+// inapplicableQuery reports whether the exact scope generation's activation
+// obligation has terminally retired as inapplicable (no repository fact or
+// repo_id collision loser), certifying that no maintenance pass will ever
+// publish its backward_evidence_committed phase. Primary key is
+// (generation_id, scope_id), so this is a single PK index seek.
+const inapplicableQuery = `
+SELECT EXISTS (
+    SELECT 1 FROM activation_obligations
+    WHERE scope_id = $1 AND generation_id = $2
+      AND state = 'inapplicable'
 )
 `
 

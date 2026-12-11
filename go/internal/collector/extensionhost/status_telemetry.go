@@ -12,6 +12,16 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry/contract"
 )
 
+// Host-failure diagnostic log keys emitted on the existing "component
+// extension result" structured log line for ResultOriginHost verdicts. All
+// values are bounded (closed HostFailureReason* token or integers) and never
+// carry scope, instance, work item, URL, or raw stderr strings.
+const (
+	LogKeyExtensionStatusFailureReason = "extension_status.failure_reason"
+	LogKeyExtensionStatusExitCode      = "extension_status.exit_code"
+	LogKeyExtensionStatusStderrBytes   = "extension_status.stderr_bytes"
+)
+
 // StatusTelemetry is the production StatusRecorder and ResultRecorder for the
 // component-extension worker (#8908). Extracted collectors emit no telemetry
 // of their own; their SDK status rows are the operator contract, and this
@@ -82,7 +92,7 @@ func (t *StatusTelemetry) log(ctx context.Context, record ResultRecord) {
 	if !t.logger.Enabled(ctx, level) {
 		return
 	}
-	attrs := make([]slog.Attr, 0, 17)
+	attrs := make([]slog.Attr, 0, 20)
 	attrs = append(attrs,
 		slog.String(telemetry.LogKeyCollectorKind, record.CollectorKind),
 		slog.String(telemetry.LogKeyFailureClass, record.FailureClass),
@@ -96,6 +106,15 @@ func (t *StatusTelemetry) log(ctx context.Context, record ResultRecord) {
 		slog.Float64(contract.LogKeyExtensionStatusRetryAfterSeconds, record.RetryAfter.Seconds()),
 		slog.Int(contract.LogKeyExtensionStatusRetryAfterRequestedSeconds, record.RetryAfterRequestedSeconds),
 	)
+	if record.FailureReason != "" {
+		attrs = append(attrs, slog.String(LogKeyExtensionStatusFailureReason, record.FailureReason))
+	}
+	if record.LaunchExitCode != 0 {
+		attrs = append(attrs, slog.Int(LogKeyExtensionStatusExitCode, record.LaunchExitCode))
+	}
+	if record.LaunchStderrBytes > 0 {
+		attrs = append(attrs, slog.Int(LogKeyExtensionStatusStderrBytes, record.LaunchStderrBytes))
+	}
 	// The satellite's allowlisted stderr figures ride on this one line, so a
 	// failed claim adds no extra log volume (#9823).
 	if figures := record.InputLimit; figures != nil {

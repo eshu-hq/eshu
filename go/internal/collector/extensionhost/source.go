@@ -103,6 +103,7 @@ func NewSource(config Config) (*Source, error) {
 		maxPages:              config.MaxResultPages,
 		outcomeRecorder:       config.ClaimOutcomeRecorder,
 		commitPolicy:          config.ClaimCommitPolicy,
+		carryForward:          config.AWSCarryForward,
 		instruments:           config.Instruments,
 		pendingOutcomes:       newPendingClaimOutcomes(),
 		pendingNVD:            newPendingNVDWindowClaims(),
@@ -163,9 +164,11 @@ func (s *Source) nextClaimed(
 	// (claimed_service_run_metrics.go), so no new instrument is needed.
 	if now := s.clock().UTC(); !item.LeaseExpiresAt.After(now) {
 		return collector.CollectedGeneration{}, false, sdkcollector.Result{}, ResultOriginHost, extensionFailure{
-			class: FailureClassLaunchFailure,
+			class:  FailureClassLaunchFailure,
+			reason: HostFailureReasonExpiredDispatchLease,
 			cause: fmt.Errorf(
-				"claim dispatch lease already expired: refusing satellite launch (expired_by_seconds=%.3f)",
+				"%w: refusing satellite launch (expired_by_seconds=%.3f)",
+				ErrDispatchLeaseExpired,
 				now.Sub(item.LeaseExpiresAt).Seconds(),
 			),
 		}
@@ -217,7 +220,8 @@ func (s *Source) nextClaimed(
 
 	result, err := s.runClaim(runCtx, request, relay)
 	if err != nil {
-		if failure, ok := err.(extensionFailure); ok {
+		var failure extensionFailure
+		if errors.As(err, &failure) {
 			return collector.CollectedGeneration{}, false, sdkcollector.Result{}, ResultOriginHost, failure
 		}
 		// The legacy single-call path surfaces raw runner errors; they stay
@@ -236,7 +240,7 @@ func (s *Source) nextClaimed(
 			cause: err,
 		}
 	}
-	collected, ok, err := s.resolveResult(item, result, s.derivedCommitSHA(request))
+	collected, ok, err := s.resolveResult(ctx, item, result, s.derivedCommitSHA(request))
 	return collected, ok, result, ResultOriginSDK, err
 }
 
@@ -262,6 +266,7 @@ func (s *Source) runClaim(ctx context.Context, request Request, relay *claimRela
 // resolveResult maps a validated SDK result state to the ClaimedService
 // outcome. sourceCommitSHA is stamped on any generation it collects.
 func (s *Source) resolveResult(
+	ctx context.Context,
 	item workflow.WorkItem,
 	result sdkcollector.Result,
 	sourceCommitSHA string,
@@ -284,7 +289,12 @@ func (s *Source) resolveResult(
 		collected.Unchanged = true
 		return collected, true, nil
 	default:
-		envelopes := s.envelopesForResult(item, result)
+		// AWS carry-forward (#12471) appends before the generation is built,
+		// so the freshness hint and the successor guard cover carried rows.
+		envelopes, carryWriter, err := s.carryAWSForward(ctx, item, s.envelopesForResult(item, result))
+		if err != nil {
+			return collector.CollectedGeneration{}, false, err
+		}
 		collected := s.collectedGeneration(item, result, envelopes, sourceCommitSHA)
 		// The commit policy owns cursor arming and write-once for the
 		// scope families it handles (#10037). A refusal fails the claim
@@ -293,6 +303,7 @@ func (s *Source) resolveResult(
 		if err := s.applyCommitPolicy(item, result.Generation.ObservedAt, envelopes, &collected); err != nil {
 			return collector.CollectedGeneration{}, false, err
 		}
+		collected.StateWriter = chainStateWriters(carryWriter, collected.StateWriter)
 		return collected, true, nil
 	}
 }
