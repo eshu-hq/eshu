@@ -85,6 +85,7 @@ CREATE TABLE relationship_reference_candidate_keys (
     um_argocd_applications BOOLEAN NOT NULL DEFAULT FALSE,
     um_argocd_applicationsets BOOLEAN NOT NULL DEFAULT FALSE,
     um_flux_git_repositories BOOLEAN NOT NULL DEFAULT FALSE,
+    reference_tokens TEXT[] NOT NULL DEFAULT '{}'::text[],
     PRIMARY KEY (fact_id)
 );
 
