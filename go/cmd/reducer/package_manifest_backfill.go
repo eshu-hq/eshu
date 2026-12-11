@@ -242,8 +242,9 @@ func (c packageManifestBackfillConn) ExecContext(ctx context.Context, query stri
 // the Conn during the close gets a nil driver connection and panics (#12525).
 // The Tx therefore does not inherit cancellation. Commit rolls back by itself
 // when ctx is done; otherwise the caller ends the Tx with Commit or Rollback,
-// on every path. Statements still take ctx, and a done ctx refuses both Begin
-// and Commit. An in-flight BEGIN, COMMIT or ROLLBACK is not interrupted by ctx.
+// on every path. Statements still take ctx. A done ctx refuses Begin and turns
+// Commit into a rollback that returns the context error. An in-flight BEGIN,
+// COMMIT or ROLLBACK is not interrupted by ctx.
 func (c packageManifestBackfillConn) Begin(ctx context.Context) (postgresdb.Transaction, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
