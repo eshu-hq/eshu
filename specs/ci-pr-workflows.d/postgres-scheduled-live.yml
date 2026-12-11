@@ -176,6 +176,11 @@ workflows:
   - go/internal/storage/postgres/crossplane/testdata/**
   - go/internal/storage/postgres/deferred_trigger_backlog_live_test.go
   - go/internal/storage/postgres/deferred_trigger_claim_live_test.go
+  - go/internal/storage/postgres/deferred_trigger_contention_audit_helpers_test.go
+  - go/internal/storage/postgres/deferred_trigger_contention_live_test.go
+  - go/internal/storage/postgres/deferred_trigger_scale_live_test.go
+  - go/internal/storage/postgres/deferred_trigger_scale_plan_test.go
+  - go/internal/storage/postgres/deferred_trigger_stale_holder_test.go
   - go/internal/storage/postgres/delta_union_overcap_live_test.go
   - go/internal/storage/postgres/deploy/config/*.go
   - go/internal/storage/postgres/deploy/config/store_live_test.go

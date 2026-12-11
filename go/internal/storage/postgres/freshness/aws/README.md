@@ -68,6 +68,13 @@ package's.
   target is open in another run). The claim scan still walks
   `aws_freshness_triggers_status_received_idx`; `not_before` is a row filter.
   Migration `488_aws_freshness_triggers_not_before.sql` adds the column.
+  Rollback window: a binary from before #12470 claims `queued` rows without
+  looking at `not_before`, and fails a trigger no in-tree instance
+  authorizes as `unauthorized_target`. Rolling the coordinator back while
+  rows are deferred therefore fails those rows instead of letting them
+  wait. The exposure is the rows deferred within the last bucket (1h by
+  default, 24h at most); the next delivery for the same freshness key or
+  the next scheduled scan covers them.
 - `StoreTrigger`'s `ON CONFLICT (freshness_key)` upsert never overwrites a
   `claimed` row's ownership fields; it only bumps `duplicate_count` and lets
   a genuinely new (non-claimed) trigger's fields replace the stored ones.

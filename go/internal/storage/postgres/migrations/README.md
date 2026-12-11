@@ -490,6 +490,8 @@ Migrations `483_fact_work_items_cross_scope_source_v5_idx.sql` and `484_drop_fac
 
 Migration `488_aws_freshness_triggers_not_before.sql` (#12470) adds a nullable `not_before` column to `aws_freshness_triggers`. The workflow coordinator sets it when it returns a claimed trigger to `queued` because a component activation could not admit a work item yet, and `ClaimQueuedTriggers` skips a row until its claim time reaches `not_before`. The column has no default, so the `ALTER` changes only the catalog.
 
+Rolling the workflow coordinator back to a binary from before #12470 is safe for the schema (the column is additive), but that binary claims `queued` rows without the `not_before` filter and fails any trigger no in-tree instance authorizes as `unauthorized_target`. Rows deferred at rollback time (at most one bucket's worth: 1h by default, 24h at most) are failed instead of waiting; the next delivery for the same freshness key or the next scheduled scan covers them.
+
 ## Verification
 
 ```bash
