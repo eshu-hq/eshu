@@ -18,6 +18,79 @@ import (
 
 var errCodeCallLeaseHeartbeatRejected = errors.New("code call partition lease heartbeat rejected")
 
+// Lease claim and release bounds (#12560, mirroring the repo-dependency
+// runner's #12508 fix): every claim, renewal, and release runs on a context
+// that survives shutdown cancellation, bounded at 10s. A stalled database
+// can delay shutdown by up to 20s (10s claim + 10s release).
+const (
+	codeCallLeaseClaimTimeout   = 10 * time.Second
+	codeCallLeaseReleaseTimeout = 10 * time.Second
+)
+
+// codeCallLeaseHeartbeatError marks a lease renewal that failed or was
+// refused while a cycle was running, so a lost heartbeat reads apart from
+// the cancellation it causes (including a renewal that hits its own 10s
+// deadline).
+type codeCallLeaseHeartbeatError struct {
+	cause error
+}
+
+func (e *codeCallLeaseHeartbeatError) Error() string {
+	return fmt.Sprintf("heartbeat code call lease: %v", e.cause)
+}
+
+func (e *codeCallLeaseHeartbeatError) Unwrap() error {
+	return e.cause
+}
+
+// claimPartitionLease claims or renews one partition lease on a
+// shutdown-surviving context bounded by codeCallLeaseClaimTimeout.
+func (r *Runner) claimPartitionLease(ctx context.Context, partitionID, partitionCount int) (bool, error) {
+	claimCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), codeCallLeaseClaimTimeout)
+	defer cancel()
+	return r.LeaseManager.ClaimPartitionLease(
+		claimCtx,
+		reducercontract.DomainCodeCalls,
+		partitionID,
+		partitionCount,
+		r.Config.leaseOwner(),
+		r.Config.leaseTTL(),
+	)
+}
+
+// releasePartitionLease releases one partition lease on a
+// shutdown-surviving context bounded by codeCallLeaseReleaseTimeout.
+// claimErr is the claim error that triggered the release, or nil at cycle
+// exit. Since ReleasePartitionLease begins its transaction on this
+// context, its COMMIT is bounded by the same 10s.
+func (r *Runner) releasePartitionLease(ctx context.Context, partitionID, partitionCount int, claimErr error) {
+	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), codeCallLeaseReleaseTimeout)
+	defer cancel()
+	err := r.LeaseManager.ReleasePartitionLease(
+		releaseCtx, reducercontract.DomainCodeCalls, partitionID, partitionCount, r.Config.leaseOwner(),
+	)
+	if err == nil || r.Logger == nil {
+		return
+	}
+	attrs := []any{
+		log.Domain(reducercontract.DomainCodeCalls),
+		slog.Int("partition_id", partitionID),
+		slog.Int("partition_count", partitionCount),
+		slog.String("lease_owner", r.Config.leaseOwner()),
+		slog.Float64(telemetry.LogKeyLeaseTTLSeconds, r.Config.leaseTTL().Seconds()),
+		log.Err(err),
+		telemetry.PhaseAttr(telemetry.PhaseReduction),
+	}
+	if claimErr != nil {
+		attrs = append(attrs,
+			slog.String("release_trigger", "claim_error"),
+			slog.String("claim_error", claimErr.Error()))
+	} else {
+		attrs = append(attrs, slog.String("release_trigger", "cycle_exit"))
+	}
+	r.Logger.WarnContext(releaseCtx, "code call partition lease release failed; the lease expires on its TTL", attrs...)
+}
+
 type codeCallLeaseHeartbeatStop func() error
 
 func (r *Runner) leaseHeartbeatInterval() time.Duration {
@@ -45,7 +118,7 @@ func (r *Runner) startLeaseHeartbeat(
 			if heartbeatErr != nil {
 				return
 			}
-			heartbeatErr = err
+			heartbeatErr = &codeCallLeaseHeartbeatError{cause: err}
 			r.logLeaseHeartbeatFailure(heartbeatCtx, heartbeatErr)
 			cancel()
 		}
@@ -55,19 +128,19 @@ func (r *Runner) startLeaseHeartbeat(
 				done <- heartbeatErr
 				return
 			case <-ticker.C:
-				claimed, err := r.LeaseManager.ClaimPartitionLease(
-					heartbeatCtx,
-					reducercontract.DomainCodeCalls,
-					partitionID,
-					partitionCount,
-					r.Config.leaseOwner(),
-					r.Config.leaseTTL(),
-				)
+				// select picks at random among ready cases, so a stop
+				// can be ready beside the tick. Re-check it so no
+				// renewal starts after stop; an in-flight renewal
+				// completes on its bounded context and stop waits.
+				select {
+				case <-heartbeatCtx.Done():
+					done <- heartbeatErr
+					return
+				default:
+				}
+				claimed, err := r.claimPartitionLease(heartbeatCtx, partitionID, partitionCount)
 				if err != nil {
-					if errors.Is(err, context.Canceled) {
-						continue
-					}
-					recordFailure(fmt.Errorf("heartbeat code call lease: %w", err))
+					recordFailure(err)
 					continue
 				}
 				if !claimed {

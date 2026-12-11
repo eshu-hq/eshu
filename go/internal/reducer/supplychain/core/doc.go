@@ -145,4 +145,12 @@
 // result carries the cpe_consumption_matches sub-signal so operators see how
 // many findings the bridge anchored (one per anchored repository/host, counted
 // before coalesce).
+//
+// The winners maintainer's lease claims (tick, sharded tick, audit claim and
+// audit renewal) and releases each run on a context that survives shutdown
+// cancellation, bounded at 10s, so a stalled database can delay shutdown by
+// up to 20s (10s claim + 10s release; #12560). ReleasePartitionLease begins
+// its transaction on the release context, so its COMMIT is bounded too.
+// Every claim error is followed by an owner-scoped release, because a claim
+// can commit before it errors.
 package core

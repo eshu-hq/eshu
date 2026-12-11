@@ -28,12 +28,16 @@ var ErrLeaseLost = errors.New("relationship backstop shard lease lost")
 // Default shard, window, polling, concurrency, and lease bounds for the
 // stateless sharded relationship maintenance backstop.
 const (
-	DefaultShardCount     = 16
-	DefaultWindowLimit    = 64
-	DefaultPollInterval   = time.Minute
-	DefaultWorkers        = 2
-	DefaultLeaseTTL       = 2 * time.Minute
-	defaultReleaseTimeout = 5 * time.Second
+	DefaultShardCount   = 16
+	DefaultWindowLimit  = 64
+	DefaultPollInterval = time.Minute
+	DefaultWorkers      = 2
+	DefaultLeaseTTL     = 2 * time.Minute
+	// Lease claim and release bounds (#12560): every claim, renewal, and
+	// release runs on a shutdown-surviving context bounded at 10s, so a
+	// stalled database can delay shutdown by up to 20s per shard.
+	defaultClaimTimeout   = 10 * time.Second
+	defaultReleaseTimeout = 10 * time.Second
 )
 
 // Partition identifies one active repository (scope_id, generation_id).
@@ -224,12 +228,58 @@ func (r *Runner) RunOnce(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
+// claimShardLease claims or renews one shard lease on a
+// shutdown-surviving context bounded by defaultClaimTimeout (#12560).
+func (r *Runner) claimShardLease(ctx context.Context, cfg Config, shardID int) (bool, error) {
+	claimCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultClaimTimeout)
+	defer cancel()
+	return r.LeaseStore.ClaimPartitionLease(claimCtx, LeaseDomain, shardID, cfg.ShardCount, cfg.Owner, cfg.LeaseTTL)
+}
+
+// releaseShardLease releases one shard lease on a shutdown-surviving
+// context bounded by defaultReleaseTimeout. claimErr is the claim error
+// that triggered the release, or nil at shard exit. Since
+// ReleasePartitionLease begins its transaction on this context, its
+// COMMIT is bounded by the same 10s.
+func (r *Runner) releaseShardLease(ctx context.Context, cfg Config, shardID int, claimErr error) {
+	releaseCtx, cancelRelease := context.WithTimeout(context.WithoutCancel(ctx), defaultReleaseTimeout)
+	defer cancelRelease()
+	releaseErr := r.LeaseStore.ReleasePartitionLease(releaseCtx, LeaseDomain, shardID, cfg.ShardCount, cfg.Owner)
+	if releaseErr == nil || r.Logger == nil {
+		return
+	}
+	attrs := []any{
+		slog.String("lease_domain", LeaseDomain),
+		slog.Int("shard_id", shardID),
+		slog.Int("partition_id", shardID),
+		slog.Int("partition_count", cfg.ShardCount),
+		slog.String("lease_owner", cfg.Owner),
+		slog.String("error", releaseErr.Error()),
+	}
+	if claimErr != nil {
+		attrs = append(attrs,
+			slog.String("release_trigger", "claim_error"),
+			slog.String("claim_error", claimErr.Error()))
+	} else {
+		attrs = append(attrs, slog.String("release_trigger", "cycle_exit"))
+	}
+	r.Logger.Warn("release relationship backstop shard lease failed; the lease expires on its TTL", attrs...)
+}
+
 func (r *Runner) runShard(ctx context.Context, cfg Config, corpusState CorpusState, shardID int) error {
 	shardStart := time.Now()
-	claimed, err := r.LeaseStore.ClaimPartitionLease(ctx, LeaseDomain, shardID, cfg.ShardCount, cfg.Owner, cfg.LeaseTTL)
+	// The claim ignores cancellation, so do not start one during shutdown.
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	claimed, err := r.claimShardLease(ctx, cfg, shardID)
 	if err != nil {
+		// Release on every claim error: a claim can return granted=true
+		// together with an error after committing (#12560).
+		claimErr := fmt.Errorf("claim shard lease: %w", err)
+		r.releaseShardLease(ctx, cfg, shardID, claimErr)
 		r.Instruments.RecordRelationshipBackstopShard(ctx, telemetry.RelationshipMaintenanceOutcomeError, time.Since(shardStart))
-		return fmt.Errorf("claim shard lease: %w", err)
+		return claimErr
 	}
 	if !claimed {
 		r.Instruments.RecordRelationshipBackstopShard(ctx, telemetry.RelationshipMaintenanceOutcomeContended, time.Since(shardStart))
@@ -251,7 +301,7 @@ func (r *Runner) runShard(ctx context.Context, cfg Config, corpusState CorpusSta
 			case <-heartbeatCtx.Done():
 				return
 			case <-ticker.C:
-				renewed, renewErr := r.LeaseStore.ClaimPartitionLease(heartbeatCtx, LeaseDomain, shardID, cfg.ShardCount, cfg.Owner, cfg.LeaseTTL)
+				renewed, renewErr := r.claimShardLease(heartbeatCtx, cfg, shardID)
 				if heartbeatCtx.Err() != nil {
 					return
 				}
@@ -287,13 +337,7 @@ func (r *Runner) runShard(ctx context.Context, cfg Config, corpusState CorpusSta
 	}
 	defer func() {
 		stopHeartbeat()
-		releaseCtx, cancelRelease := context.WithTimeout(context.WithoutCancel(ctx), defaultReleaseTimeout)
-		defer cancelRelease()
-		if releaseErr := r.LeaseStore.ReleasePartitionLease(releaseCtx, LeaseDomain, shardID, cfg.ShardCount, cfg.Owner); releaseErr != nil && ctx.Err() == nil && r.Logger != nil {
-			r.Logger.Warn("release relationship backstop shard lease failed",
-				slog.Int("shard_id", shardID),
-				slog.String("error", releaseErr.Error()))
-		}
+		r.releaseShardLease(ctx, cfg, shardID, nil)
 	}()
 
 	cursor := r.cursorFor(shardID)

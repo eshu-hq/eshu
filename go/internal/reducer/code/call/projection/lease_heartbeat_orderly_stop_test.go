@@ -59,10 +59,13 @@ func TestCodeCallProjectionRunnerOrderlyStopDoesNotMisreportInFlightRenewalCance
 	}
 }
 
-// inFlightCancellationLeaseManager grants the initial claim, then blocks the
-// first renewal until the heartbeat's own context is canceled by orderly
-// shutdown. The renewalStarted close is a happens-before signal: production
-// work cannot complete until a renewal is genuinely in flight.
+// inFlightCancellationLeaseManager grants the initial claim, then holds
+// every renewal briefly in flight. Since #12560 a renewal runs on a
+// shutdown-surviving bounded context, so an orderly stop cannot cancel it
+// mid-statement: the renewal completes on its own and the heartbeat stop
+// waits for it, exactly like a slow Postgres claim. The renewalStarted
+// close is a happens-before signal: production work cannot complete until
+// a renewal is genuinely in flight.
 type inFlightCancellationLeaseManager struct {
 	mu             sync.Mutex
 	claimCount     int
@@ -92,8 +95,12 @@ func (m *inFlightCancellationLeaseManager) ClaimPartitionLease(
 	}
 
 	m.renewalOnce.Do(func() { close(m.renewalStarted) })
-	<-ctx.Done()
-	return false, ctx.Err()
+	select {
+	case <-ctx.Done():
+		return false, ctx.Err()
+	case <-time.After(50 * time.Millisecond):
+		return true, nil
+	}
 }
 
 func (m *inFlightCancellationLeaseManager) ReleasePartitionLease(

@@ -298,42 +298,46 @@ func (r *Runner) processPartitionOnce(
 		return result, nil
 	}
 
+	// The claim ignores cancellation, so do not start one during shutdown.
+	if ctx.Err() != nil {
+		return worker.PartitionProcessResult{}, fmt.Errorf("claim code call lease: %w", ctx.Err())
+	}
 	claimStart := time.Now()
-	claimed, err := r.LeaseManager.ClaimPartitionLease(
-		ctx,
-		reducercontract.DomainCodeCalls,
-		partitionID,
-		partitionCount,
-		r.Config.leaseOwner(),
-		r.Config.leaseTTL(),
-	)
+	claimed, err := r.claimPartitionLease(ctx, partitionID, partitionCount)
 	if r.Instruments != nil {
 		r.Instruments.QueueClaimDuration.Record(ctx, time.Since(claimStart).Seconds(), metric.WithAttributes(
 			attribute.String("queue", "code_calls"),
 		))
 	}
 	if err != nil {
-		return worker.PartitionProcessResult{}, fmt.Errorf("claim code call lease: %w", err)
+		// Release on every claim error: a claim can return granted=true
+		// together with an error after committing (#12560).
+		claimErr := fmt.Errorf("claim code call lease: %w", err)
+		r.releasePartitionLease(ctx, partitionID, partitionCount, claimErr)
+		return worker.PartitionProcessResult{}, claimErr
 	}
 	if !claimed {
 		return worker.PartitionProcessResult{LeaseAcquired: false}, nil
 	}
 	leaseClaimDuration := time.Since(claimStart).Seconds()
 
-	// Preserve the caller context for release. stopHeartbeat cancels leaseCtx
-	// before the deferred release runs, and Postgres rejects an ExecContext
-	// handed that canceled context, leaving the partition leased until TTL.
-	releaseCtx := ctx
+	// Preserve the caller context for release: the release derives a
+	// shutdown-surviving bounded context from it after stopHeartbeat
+	// returns, so no renewal is in flight and shutdown cannot strand
+	// the lease until its TTL.
+	parentCtx := ctx
 	leaseCtx, stopHeartbeat := r.startLeaseHeartbeat(ctx, partitionID, partitionCount)
 	defer func() {
 		if heartbeatErr := stopHeartbeat(); heartbeatErr != nil {
+			// stopHeartbeat already carries the typed heartbeat error
+			// whose message names the lease heartbeat; join it as-is.
 			if retErr == nil {
-				retErr = fmt.Errorf("heartbeat code call lease: %w", heartbeatErr)
+				retErr = heartbeatErr
 			} else {
-				retErr = errors.Join(retErr, fmt.Errorf("heartbeat code call lease: %w", heartbeatErr))
+				retErr = errors.Join(retErr, heartbeatErr)
 			}
 		}
-		_ = r.LeaseManager.ReleasePartitionLease(releaseCtx, reducercontract.DomainCodeCalls, partitionID, partitionCount, r.Config.leaseOwner())
+		r.releasePartitionLease(parentCtx, partitionID, partitionCount, nil)
 	}()
 	ctx = leaseCtx
 

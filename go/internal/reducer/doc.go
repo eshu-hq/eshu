@@ -63,6 +63,9 @@
 // on WAL flush or synchronous replication commits despite it, as does one whose
 // cancel never reaches the server. The caller's error does not say whether the
 // release committed.
+//
+// Every sibling lease runner follows the same claim and release bound since
+// #12560, including a release after every claim error.
 // Workload projection inputs and deployable-unit correlation gate their
 // foreign resolved-relationship read on the corpus fence through
 // readCorpusFencedResolvedRelationships. A store implementing

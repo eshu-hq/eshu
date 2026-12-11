@@ -141,11 +141,19 @@ func (m Maintainer) RunOnce(ctx context.Context) (workRemains bool, err error) {
 	if err := m.validate(); err != nil {
 		return false, err
 	}
+	// The claim ignores cancellation, so do not start one during shutdown.
+	if ctx.Err() != nil {
+		return false, fmt.Errorf("claim advisory catalog rollup lease: %w", ctx.Err())
+	}
 	owner := m.leaseOwner()
 	ttl := m.leaseTTL()
-	claimed, err := m.LeaseManager.ClaimPartitionLease(ctx, Domain, 0, 1, owner, ttl)
+	claimed, err := m.claimLease(ctx, owner, ttl)
 	if err != nil {
-		return false, fmt.Errorf("claim advisory catalog rollup lease: %w", err)
+		// Release on every claim error: a claim can return granted=true
+		// together with an error after committing (#12560).
+		claimErr := fmt.Errorf("claim advisory catalog rollup lease: %w", err)
+		m.releaseLease(ctx, owner, claimErr)
+		return false, claimErr
 	}
 	if !claimed {
 		return false, nil
@@ -156,16 +164,7 @@ func (m Maintainer) RunOnce(ctx context.Context) (workRemains bool, err error) {
 	defer func() {
 		stopHeartbeat()
 		cancelWork()
-		releaseCtx, cancel := context.WithTimeout(context.Background(), defaultReleaseWait)
-		defer cancel()
-		if relErr := m.LeaseManager.ReleasePartitionLease(releaseCtx, Domain, 0, 1, owner); relErr != nil && m.Logger != nil {
-			m.Logger.Warn("failed to release advisory catalog rollup lease",
-				slog.String(telemetry.LogKeyPipelinePhase, telemetry.PhaseReduction),
-				slog.String("domain", Domain),
-				slog.String("lease_owner", owner),
-				slog.Any("error", relErr),
-			)
-		}
+		m.releaseLease(ctx, owner, nil)
 	}()
 
 	state, err := m.Store.EnsureState(workCtx)
@@ -232,7 +231,10 @@ func (m Maintainer) startLeaseHeartbeat(
 			case <-hbCtx.Done():
 				return
 			case <-ticker.C:
-				renewCtx, cancelRenew := context.WithTimeout(hbCtx, renewTimeout)
+				// WithoutCancel so a stop landed mid-renewal never
+				// abandons the claim mid-statement (#12560); the
+				// per-call bound still applies.
+				renewCtx, cancelRenew := context.WithTimeout(context.WithoutCancel(hbCtx), renewTimeout)
 				ok, renewErr := m.LeaseManager.ClaimPartitionLease(renewCtx, Domain, 0, 1, owner, ttl)
 				cancelRenew()
 				if hbCtx.Err() != nil {

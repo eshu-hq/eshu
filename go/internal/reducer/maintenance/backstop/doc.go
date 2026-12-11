@@ -7,9 +7,15 @@
 // Each replica coordinates shard ownership via [LeaseStore.ClaimPartitionLease]
 // under [LeaseDomain] while executing a bounded shard cursor window, renews the
 // lease on a heartbeat goroutine (canceling shard work and returning an error
-// wrapping [ErrLeaseLost] if renewal fails or returns false), and immediately
-// releases the lease with context.WithoutCancel on return so idle periods hold
-// zero rows in shared_projection_partition_leases. Steady-state partitions with
+// wrapping [ErrLeaseLost] if renewal fails or returns false), and releases the
+// lease on return so idle periods hold zero rows in
+// shared_projection_partition_leases. The claim, renewals, and release each
+// run on a context that survives shutdown cancellation, bounded at 10s, so a
+// stalled database can delay shutdown by up to 20s per shard (10s claim + 10s
+// release; #12560). ReleasePartitionLease begins its transaction on the
+// release context, so its COMMIT is bounded too. Every claim error is
+// followed by an owner-scoped release, because a claim can commit before it
+// errors, and the heartbeat always stops before the release runs. Steady-state partitions with
 // committed backward_evidence_committed phases, zero owed reopens, up-to-date
 // per-partition ArgoCD/memo freshness, and unchanged correlation inputs are
 // skipped with zero ArgoCD probes, zero targeted rewrites, and zero reducer

@@ -48,11 +48,75 @@ const (
 	graphOrphanSweepLeasePartitionCount = 1
 )
 
-// graphOrphanSweepLeaseReleaseTimeout bounds the lease release that runs
-// after the cycle's own context has been canceled: long enough for one
-// Postgres round trip on a loaded host, short enough that shutdown cannot
-// hang on a dead backend. It mirrors repoDependencyLeaseReleaseTimeout.
-const graphOrphanSweepLeaseReleaseTimeout = 10 * time.Second
+// Lease claim and release bounds (#12560, mirroring the repo-dependency
+// runner's #12508 fix): the claim and the release each run on a context
+// that survives the cycle's own cancellation, bounded at 10s, so a claim
+// Postgres commits after shutdown cancels the client is learned about and
+// released instead of stranding the sweep lease for its full TTL. A
+// stalled database can delay shutdown by up to 20s (10s claim + 10s
+// release). Since ReleasePartitionLease begins its transaction on the
+// release context, its COMMIT is bounded by the same 10s.
+const (
+	graphOrphanSweepLeaseClaimTimeout   = 10 * time.Second
+	graphOrphanSweepLeaseReleaseTimeout = 10 * time.Second
+)
+
+// claimLease claims the sweep lease on a shutdown-surviving context
+// bounded by graphOrphanSweepLeaseClaimTimeout.
+func (r *Runner) claimLease(ctx context.Context) (bool, error) {
+	claimCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), graphOrphanSweepLeaseClaimTimeout)
+	defer cancel()
+	return r.LeaseManager.ClaimPartitionLease(
+		claimCtx,
+		graphOrphanSweepLeaseDomain,
+		graphOrphanSweepLeasePartitionID,
+		graphOrphanSweepLeasePartitionCount,
+		r.Config.leaseOwner(),
+		r.Config.leaseTTL(),
+	)
+}
+
+// releaseLease releases the sweep lease on a shutdown-surviving context
+// bounded by graphOrphanSweepLeaseReleaseTimeout. claimErr is the claim
+// error that triggered the release, or nil at cycle exit.
+func (r *Runner) releaseLease(ctx context.Context, claimErr error) {
+	releaseCtx, releaseCancel := context.WithTimeout(
+		context.WithoutCancel(ctx),
+		graphOrphanSweepLeaseReleaseTimeout,
+	)
+	defer releaseCancel()
+	err := r.LeaseManager.ReleasePartitionLease(
+		releaseCtx,
+		graphOrphanSweepLeaseDomain,
+		graphOrphanSweepLeasePartitionID,
+		graphOrphanSweepLeasePartitionCount,
+		r.Config.leaseOwner(),
+	)
+	if err == nil || r.Logger == nil {
+		return
+	}
+	attrs := []any{
+		slog.String("domain", graphOrphanSweepLeaseDomain),
+		slog.Int("partition_id", graphOrphanSweepLeasePartitionID),
+		slog.Int("partition_count", graphOrphanSweepLeasePartitionCount),
+		slog.String("lease_owner", r.Config.leaseOwner()),
+		slog.Float64(telemetry.LogKeyLeaseTTLSeconds, r.Config.leaseTTL().Seconds()),
+		log.Err(err),
+		telemetry.PhaseAttr(telemetry.PhaseReduction),
+	}
+	if claimErr != nil {
+		attrs = append(attrs,
+			slog.String("release_trigger", "claim_error"),
+			slog.String("claim_error", claimErr.Error()))
+	} else {
+		attrs = append(attrs, slog.String("release_trigger", "cycle_exit"))
+	}
+	r.Logger.WarnContext(
+		releaseCtx,
+		"graph orphan sweep partition lease release failed; the lease expires on its TTL",
+		attrs...,
+	)
+}
 
 // ErrSweeperRequired reports missing graph orphan sweep wiring.
 var ErrSweeperRequired = errors.New("graph orphan sweeper is required")
@@ -168,50 +232,23 @@ func (r *Runner) RunOnce(ctx context.Context) (Result, error) {
 		return Result{}, err
 	}
 	if r.LeaseManager != nil {
-		claimed, err := r.LeaseManager.ClaimPartitionLease(
-			ctx,
-			graphOrphanSweepLeaseDomain,
-			graphOrphanSweepLeasePartitionID,
-			graphOrphanSweepLeasePartitionCount,
-			r.Config.leaseOwner(),
-			r.Config.leaseTTL(),
-		)
+		// The claim ignores cancellation, so do not start one at shutdown.
+		if ctx.Err() != nil {
+			return Result{}, fmt.Errorf("claim graph orphan sweep lease: %w", ctx.Err())
+		}
+		claimed, err := r.claimLease(ctx)
 		if err != nil {
-			return Result{}, fmt.Errorf("claim graph orphan sweep lease: %w", err)
+			// Release on every claim error: a claim can return
+			// granted=true together with an error after committing
+			// (#12560).
+			claimErr := fmt.Errorf("claim graph orphan sweep lease: %w", err)
+			r.releaseLease(ctx, claimErr)
+			return Result{}, claimErr
 		}
 		if !claimed {
 			return Result{LeaseAcquired: false}, nil
 		}
-		// Release through a context that survives the cycle's own
-		// cancellation: Service.Run cancels the shared context before
-		// waiting for side runners, so releasing through ctx hands
-		// Postgres an already-dead request and strands the lease for its
-		// full TTL (#6747 shape A).
-		defer func() {
-			releaseCtx, releaseCancel := context.WithTimeout(
-				context.WithoutCancel(ctx),
-				graphOrphanSweepLeaseReleaseTimeout,
-			)
-			defer releaseCancel()
-			if err := r.LeaseManager.ReleasePartitionLease(
-				releaseCtx,
-				graphOrphanSweepLeaseDomain,
-				graphOrphanSweepLeasePartitionID,
-				graphOrphanSweepLeasePartitionCount,
-				r.Config.leaseOwner(),
-			); err != nil && r.Logger != nil {
-				r.Logger.WarnContext(
-					releaseCtx,
-					"graph orphan sweep partition lease release failed; the lease may stay held until its TTL",
-					slog.Int("partition_id", graphOrphanSweepLeasePartitionID),
-					slog.Int("partition_count", graphOrphanSweepLeasePartitionCount),
-					slog.String("lease_owner", r.Config.leaseOwner()),
-					slog.Float64(telemetry.LogKeyLeaseTTLSeconds, r.Config.leaseTTL().Seconds()),
-					log.Err(err),
-					telemetry.PhaseAttr(telemetry.PhaseReduction),
-				)
-			}
-		}()
+		defer func() { r.releaseLease(ctx, nil) }()
 	}
 	result, err := r.Sweeper.SweepOrphanNodes(ctx, r.Config.Policy)
 	if err != nil {

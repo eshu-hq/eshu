@@ -126,10 +126,15 @@ elapsed wait.
 
 ## Gotchas / invariants
 
-- **`processPartitionOnce` always releases the claimed lease with the
-  caller's context, not the derived lease-heartbeat context.** Stopping the
-  heartbeat cancels the derived context before the deferred release runs;
-  releasing with a canceled context would silently fail the release.
+- **Lease claim, heartbeat renewals, and release each run on a context that
+  survives shutdown cancellation, bounded at 10s**, so a stalled database
+  can delay shutdown by up to 20s (10s claim + 10s release; #12560).
+  `ReleasePartitionLease` begins its transaction on the release context, so
+  its `COMMIT` is bounded too. The heartbeat always stops before the release
+  runs, and every claim error is followed by an owner-scoped release,
+  because a claim can commit before it errors — a release failure WARN
+  carries `domain`, `partition_id`, `partition_count`, `lease_owner`, and
+  `release_trigger` (`claim_error` with `claim_error`, or `cycle_exit`).
 - **The refresh fence MUST be checked before a file-scoped row is written**,
   so a per-file write never races a covering whole-repo or wider-file-set
   refresh landing in the same partition batch.

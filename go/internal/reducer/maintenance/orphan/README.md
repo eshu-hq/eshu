@@ -50,9 +50,14 @@ which the lease expires server-side if the failed release left it held.
 - The 10m lease TTL outlasts the graph write budget with margin
   (#7047); if a cycle ever outgrows a fixed TTL, the renewal
   precedent is a TTL/2 same-owner re-claim (#4449), not a longer TTL.
-- The release runs through a cancellation-proof context with a 10s
-  bound, so shutdown cannot hang on a dead backend nor strand the
-  lease (#6747 shape A).
+- The claim and release each run through a cancellation-proof context
+  with a 10s bound, so a stalled database can delay shutdown by up to 20s
+  (10s claim + 10s release) and shutdown cannot strand the lease (#6747
+  shape A, #12560). `ReleasePartitionLease` begins its transaction on the
+  release context, so its `COMMIT` is bounded too. Every claim error is
+  followed by an owner-scoped release, because a claim can commit before it
+  errors; the release WARN carries `release_trigger` (`claim_error` with
+  `claim_error`, or `cycle_exit`).
 
 ## Related docs
 

@@ -41,8 +41,14 @@ const (
 	// heartbeat keeps active long passes from losing ownership mid-cycle (#10792).
 	defaultGenerationRetentionLeaseTTL = 5 * time.Minute
 
-	// generationRetentionLeaseReleaseTimeout bounds the lease release that runs
-	// after the pass context is canceled, matching orphan.Runner (#6747 shape A).
+	// Lease claim and release bounds (#12560, mirroring the
+	// repo-dependency runner's #12508 fix): the claim and the release
+	// each run on a context that survives the pass context's
+	// cancellation, bounded at 10s, so a stalled database can delay
+	// shutdown by up to 20s (10s claim + 10s release). Since
+	// ReleasePartitionLease begins its transaction on the release
+	// context, its COMMIT is bounded by the same 10s.
+	generationRetentionLeaseClaimTimeout   = 10 * time.Second
 	generationRetentionLeaseReleaseTimeout = 10 * time.Second
 
 	// generationRetentionLeaseRenewMaxTimeout caps each individual renewal RPC
@@ -75,17 +81,18 @@ func (r *Runner) acquirePartitionLease(ctx context.Context) (context.Context, bo
 	if r.LeaseManager == nil {
 		return ctx, true, func() {}, nil
 	}
+	// The claim ignores cancellation, so do not start one during shutdown.
+	if ctx.Err() != nil {
+		return nil, false, nil, fmt.Errorf("claim generation retention lease: %w", ctx.Err())
+	}
 	ttl := r.Config.leaseTTL()
-	claimed, err := r.LeaseManager.ClaimPartitionLease(
-		ctx,
-		generationRetentionLeaseDomain,
-		generationRetentionLeasePartitionID,
-		generationRetentionLeasePartitionCount,
-		r.Config.LeaseOwner,
-		ttl,
-	)
+	claimed, err := r.claimPartitionLease(ctx, ttl)
 	if err != nil {
-		return nil, false, nil, fmt.Errorf("claim generation retention lease: %w", err)
+		// Release on every claim error: a claim can return granted=true
+		// together with an error after committing (#12560).
+		claimErr := fmt.Errorf("claim generation retention lease: %w", err)
+		r.releasePartitionLease(ctx, ttl, claimErr)
+		return nil, false, nil, claimErr
 	}
 	if !claimed {
 		r.recordLeaseContended(ctx)
@@ -105,31 +112,67 @@ func (r *Runner) acquirePartitionLease(ctx context.Context) (context.Context, bo
 		if lost {
 			return
 		}
-		releaseCtx, releaseCancel := context.WithTimeout(
-			context.WithoutCancel(ctx),
-			generationRetentionLeaseReleaseTimeout,
-		)
-		defer releaseCancel()
-		if err := r.LeaseManager.ReleasePartitionLease(
-			releaseCtx,
-			generationRetentionLeaseDomain,
-			generationRetentionLeasePartitionID,
-			generationRetentionLeasePartitionCount,
-			r.Config.LeaseOwner,
-		); err != nil && r.Logger != nil {
-			r.Logger.WarnContext(
-				releaseCtx,
-				"generation retention partition lease release failed; the lease may stay held until its TTL",
-				slog.Int("partition_id", generationRetentionLeasePartitionID),
-				slog.Int("partition_count", generationRetentionLeasePartitionCount),
-				slog.String("lease_owner", r.Config.LeaseOwner),
-				slog.Float64(telemetry.LogKeyLeaseTTLSeconds, ttl.Seconds()),
-				log.Err(err),
-				telemetry.PhaseAttr(telemetry.PhaseReduction),
-			)
-		}
+		r.releasePartitionLease(ctx, ttl, nil)
 	}
 	return passCtx, true, release, nil
+}
+
+// claimPartitionLease claims the retention lease on a shutdown-surviving
+// context bounded by generationRetentionLeaseClaimTimeout.
+func (r *Runner) claimPartitionLease(ctx context.Context, ttl time.Duration) (bool, error) {
+	claimCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), generationRetentionLeaseClaimTimeout)
+	defer cancel()
+	return r.LeaseManager.ClaimPartitionLease(
+		claimCtx,
+		generationRetentionLeaseDomain,
+		generationRetentionLeasePartitionID,
+		generationRetentionLeasePartitionCount,
+		r.Config.LeaseOwner,
+		ttl,
+	)
+}
+
+// releasePartitionLease releases the retention lease on a
+// shutdown-surviving context bounded by
+// generationRetentionLeaseReleaseTimeout. claimErr is the claim error
+// that triggered the release, or nil at pass exit.
+func (r *Runner) releasePartitionLease(ctx context.Context, ttl time.Duration, claimErr error) {
+	releaseCtx, releaseCancel := context.WithTimeout(
+		context.WithoutCancel(ctx),
+		generationRetentionLeaseReleaseTimeout,
+	)
+	defer releaseCancel()
+	err := r.LeaseManager.ReleasePartitionLease(
+		releaseCtx,
+		generationRetentionLeaseDomain,
+		generationRetentionLeasePartitionID,
+		generationRetentionLeasePartitionCount,
+		r.Config.LeaseOwner,
+	)
+	if err == nil || r.Logger == nil {
+		return
+	}
+	attrs := []any{
+		slog.String("domain", generationRetentionLeaseDomain),
+		slog.Int("partition_id", generationRetentionLeasePartitionID),
+		slog.Int("partition_count", generationRetentionLeasePartitionCount),
+		slog.String("lease_owner", r.Config.LeaseOwner),
+		slog.Float64(telemetry.LogKeyLeaseTTLSeconds, ttl.Seconds()),
+		log.Err(err),
+		telemetry.PhaseAttr(telemetry.PhaseReduction),
+	}
+	if claimErr != nil {
+		attrs = append(attrs,
+			slog.String("release_trigger", "claim_error"),
+			slog.String("claim_error", claimErr.Error()))
+	} else {
+		attrs = append(attrs, slog.String("release_trigger", "cycle_exit"))
+	}
+	r.Logger.WarnContext(
+		releaseCtx,
+		"generation retention partition lease release failed; the lease expires on its TTL",
+		attrs...,
+	)
 }
 
 func (r *Runner) renewPartitionLeaseLoop(
@@ -151,7 +194,10 @@ func (r *Runner) renewPartitionLeaseLoop(
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			renewCtx, renewCancel := context.WithTimeout(ctx, renewTimeout)
+			// WithoutCancel so a stop landed mid-renewal never abandons
+			// the claim mid-statement (#12560); the per-call bound
+			// still applies and the loop returns only after it ends.
+			renewCtx, renewCancel := context.WithTimeout(context.WithoutCancel(ctx), renewTimeout)
 			renewed, err := r.LeaseManager.ClaimPartitionLease(
 				renewCtx,
 				generationRetentionLeaseDomain,

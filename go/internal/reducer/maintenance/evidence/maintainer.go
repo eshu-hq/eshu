@@ -48,6 +48,16 @@ const (
 	defaultCollectorEvidenceSummaryInterval       = 60 * time.Second
 	defaultCollectorEvidenceSummaryLeaseTTL       = 120 * time.Second
 	maxCollectorEvidenceSummaryBackoff            = 5 * time.Minute
+
+	// Lease claim and release bounds (#12560, mirroring the
+	// repo-dependency runner's #12508 fix): the claim and the release
+	// each run on a context that survives shutdown cancellation,
+	// bounded at 10s, so a stalled database can delay shutdown by up
+	// to 20s (10s claim + 10s release). Since ReleasePartitionLease
+	// begins its transaction on the release context, its COMMIT is
+	// bounded by the same 10s.
+	collectorEvidenceLeaseClaimTimeout   = 10 * time.Second
+	collectorEvidenceLeaseReleaseTimeout = 10 * time.Second
 )
 
 // Rebuilder reconciles collector_evidence_summary to the
@@ -139,6 +149,45 @@ func (m Maintainer) leaseTTL() time.Duration {
 	return defaultCollectorEvidenceSummaryLeaseTTL
 }
 
+// claimLease claims the evidence lease on a shutdown-surviving context
+// bounded by collectorEvidenceLeaseClaimTimeout.
+func (m Maintainer) claimLease(ctx context.Context) (bool, error) {
+	claimCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), collectorEvidenceLeaseClaimTimeout)
+	defer cancel()
+	return m.LeaseManager.ClaimPartitionLease(
+		claimCtx, Domain, 0, 1, m.leaseOwner(), m.leaseTTL(),
+	)
+}
+
+// releaseLease releases the evidence lease on a shutdown-surviving
+// context bounded by collectorEvidenceLeaseReleaseTimeout. claimErr is
+// the claim error that triggered the release, or nil at tick exit.
+func (m Maintainer) releaseLease(ctx context.Context, claimErr error) error {
+	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), collectorEvidenceLeaseReleaseTimeout)
+	defer cancel()
+	err := m.LeaseManager.ReleasePartitionLease(
+		releaseCtx, Domain, 0, 1, m.leaseOwner(),
+	)
+	if err != nil && m.Logger != nil {
+		attrs := []any{
+			"domain", Domain,
+			"partition_id", 0,
+			"partition_count", 1,
+			"lease_owner", m.leaseOwner(),
+			"error", err,
+		}
+		if claimErr != nil {
+			attrs = append(attrs,
+				"release_trigger", "claim_error",
+				"claim_error", claimErr.Error())
+		} else {
+			attrs = append(attrs, "release_trigger", "cycle_exit")
+		}
+		m.Logger.Warn("failed to release collector evidence summary lease; the lease expires on its TTL", attrs...)
+	}
+	return err
+}
+
 func (m Maintainer) validate() error {
 	if m.Rebuilder == nil {
 		return fmt.Errorf("collector evidence summary maintainer requires a rebuilder")
@@ -157,19 +206,23 @@ func (m Maintainer) RunOnce(ctx context.Context) (rebuilt bool, err error) {
 	if err := m.validate(); err != nil {
 		return false, err
 	}
-	claimed, err := m.LeaseManager.ClaimPartitionLease(
-		ctx, Domain, 0, 1, m.leaseOwner(), m.leaseTTL(),
-	)
+	// The claim ignores cancellation, so do not start one during shutdown.
+	if ctx.Err() != nil {
+		return false, fmt.Errorf("claim collector evidence summary lease: %w", ctx.Err())
+	}
+	claimed, err := m.claimLease(ctx)
 	if err != nil {
-		return false, fmt.Errorf("claim collector evidence summary lease: %w", err)
+		// Release on every claim error: a claim can return granted=true
+		// together with an error after committing (#12560).
+		claimErr := fmt.Errorf("claim collector evidence summary lease: %w", err)
+		_ = m.releaseLease(ctx, claimErr)
+		return false, claimErr
 	}
 	if !claimed {
 		return false, nil
 	}
 	defer func() {
-		if relErr := m.LeaseManager.ReleasePartitionLease(
-			ctx, Domain, 0, 1, m.leaseOwner(),
-		); relErr != nil && err == nil {
+		if relErr := m.releaseLease(ctx, nil); relErr != nil && err == nil {
 			err = fmt.Errorf("release collector evidence summary lease: %w", relErr)
 		}
 	}()

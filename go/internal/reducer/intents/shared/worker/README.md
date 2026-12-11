@@ -96,11 +96,16 @@ the root; a `go list -f '{{join .Imports " "}}'` grep for the root import
 path is the check.
 
 **The heartbeat/release ordering is load-bearing.** `ProcessPartitionOnce`'s
-`stopHeartbeat()` must run before `ReleasePartitionLease`, and the release
-call uses the pre-heartbeat context, not the heartbeat-derived one
-`stopHeartbeat` cancels — releasing through the cancelled context silently
-fails and leaves the lease held until its own TTL. See the inline comment on
-`ProcessPartitionOnce` before reordering this.
+`stopHeartbeat()` must run before `ReleasePartitionLease`. The claim,
+heartbeat renewals, and release each run on a context that survives shutdown
+cancellation, bounded at 10s, so a stalled database can delay shutdown by up
+to 20s (10s claim + 10s release; #12560). `ReleasePartitionLease` begins its
+transaction on the release context, so its `COMMIT` is bounded too. Every
+claim error is followed by an owner-scoped release, because a claim can
+commit before it errors — a release failure WARN carries `domain`,
+`partition_id`, `partition_count`, `lease_owner`, and `release_trigger`
+(`claim_error` with `claim_error`, or `cycle_exit`). See the inline comment
+on `ProcessPartitionOnce` before reordering this.
 
 **Readiness-blocked intents of a superseded generation drain (#7121).** When
 the `IntentReader` also implements `SupersededGenerationReader`,

@@ -2318,7 +2318,7 @@ internal/reducer/internetexposure/indirect_materialization.go:115:6: unreachable
 internal/reducer/kubernetescorrelation/kubernetes_correlation.go:246:6: unreachable func: BuildKubernetesCorrelationDecisions
 internal/reducer/kubernetescorrelation/kubernetes_workload_source_image_join.go:113:37: unreachable func: SourceImageDigestJoinIndex.ResolveDigest
 internal/reducer/kubernetescorrelation/kubernetes_workload_source_image_join.go:131:37: unreachable func: SourceImageDigestJoinIndex.Len
-internal/reducer/maintenance/backstop/runner.go:386:18: unreachable func: Runner.CursorSnapshot
+internal/reducer/maintenance/backstop/runner.go:430:18: unreachable func: Runner.CursorSnapshot
 internal/reducer/materialized_edge_families.go:279:6: unreachable func: SharedProjectionEdgeWritePort
 internal/reducer/materialized_edge_families.go:298:6: unreachable func: DirectMaterializedEdgeFamilies
 internal/reducer/materialized_edge_families.go:316:6: unreachable func: DirectMaterializedEdgeWritePorts
