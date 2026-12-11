@@ -231,6 +231,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "go/internal/query/cloud_resources_params.go",
             "go/internal/query/cloud_runtime_drift_aggregate.go",
             "go/internal/query/cloud_runtime_drift_store.go",
+            "go/internal/query/summary_origin_stamped.go",
             "go/internal/query/iac/inventory.go",
             "go/internal/query/iac/inventory_extended.go",
             "go/internal/query/iac/inventory_postgres.go",

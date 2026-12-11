@@ -166,6 +166,112 @@ func TestFullyStampedSummaryReadsNoFactRecords(t *testing.T) {
 	}
 }
 
+// TestStampedOriginGroupSummaryReadsOwnersOnce pins the #12517 shape of the
+// fully stamped origin group path. At 44,000 owners the shipped shape read
+// graph_node_owner twice (origin picks, then a stamped-liveness pass joined
+// back on uid, which spilled), evaluated the raw-identity CASE once per pick
+// join, and probed ingestion_scopes once per live owner. The owner heap is
+// now read once, the raw identity is computed once behind an OFFSET 0 fence,
+// a second fence keeps the remaining predicates above the pick joins so they
+// cannot collapse the owner estimate into per-owner CTE rescans, and liveness
+// is checked per distinct (scope_id, generation_id) stamp over the tallied
+// owners.
+func TestStampedOriginGroupSummaryReadsOwnersOnce(t *testing.T) {
+	t.Parallel()
+
+	for name, filter := range map[string]CloudResourceSummaryFilter{
+		"group_by_origin":  {GroupBy: "management_origin", Limit: 10, AllScopes: true},
+		"observed_by_type": {GroupBy: "resource_type", ManagementOrigin: "observed", Limit: 10, AllScopes: true},
+		"scoped_filtered": {
+			GroupBy: "management_origin", Region: "us-east-1", Limit: 10,
+			AllowedRepositoryIDs: []string{"repository:infra"},
+			AllowedScopeIDs:      []string{"aws:cloud:123456789012:us-east-1:s3"},
+		},
+	} {
+		sql, _ := buildCloudResourceSummaryOriginStampedQueryWithMatches(filter, cloudResourceFactMatches{})
+		for fragment, want := range map[string]int{
+			"FROM graph_node_owner":                               1,
+			migrations.CloudResourceOwnerRawIdentitySQL("owner."): 1,
+			"OFFSET 0":         2,
+			"GROUP BY 1, 2, 3": 1,
+		} {
+			if got := strings.Count(sql, fragment); got != want {
+				t.Fatalf("%s: %q appears %d times, want %d:\n%s", name, fragment, got, want, sql)
+			}
+		}
+		if strings.Contains(sql, "live_scope.scope_id = owner.winning_row->>'scope_id'") {
+			t.Fatalf("%s: liveness is still joined once per owner row:\n%s", name, sql)
+		}
+		for _, want := range []string{
+			"live_scope.scope_id = tally.scope_id AND live_scope.active_generation_id = tally.generation_id",
+			"live_generation.status = 'active'",
+			"SUM(tally.owner_count)::bigint AS group_count",
+		} {
+			if !strings.Contains(sql, want) {
+				t.Fatalf("%s: tallied liveness join missing %q:\n%s", name, want, sql)
+			}
+		}
+		if !filter.AllScopes && !strings.Contains(sql, "live_scope.scope_kind = 'repository' AND live_scope.source_key = ANY(") {
+			t.Fatalf("%s: scoped tally lost the live-scope grant:\n%s", name, sql)
+		}
+	}
+}
+
+// TestStampedOriginGroupSummaryFiltersOwnerScan pins where the group path
+// applies caller filters (#12517). Applied above the leg joins, a selective
+// filter still paid all three joins for every owner. As bare equalities in the scan,
+// the owner estimate collapses and the leg joins become disk-spilling merges.
+// The COALESCE wrapper keeps the early prune and the default estimate. The
+// origin filter needs the leg joins, so it stays above them.
+func TestStampedOriginGroupSummaryFiltersOwnerScan(t *testing.T) {
+	t.Parallel()
+
+	segments := func(filter CloudResourceSummaryFilter) (scan, outer string) {
+		t.Helper()
+		sql, _ := buildCloudResourceSummaryOriginStampedQueryWithMatches(filter, cloudResourceFactMatches{})
+		_, afterFrom, hasScan := strings.Cut(sql, "FROM graph_node_owner AS owner")
+		scan, rest, hasInnerFence := strings.Cut(afterFrom, "OFFSET 0")
+		_, outer, hasOuterFence := strings.Cut(rest, "OFFSET 0")
+		if !hasScan || !hasInnerFence || !hasOuterFence {
+			t.Fatalf("owner scan or fences missing:\n%s", sql)
+		}
+		return strings.TrimSpace(scan), outer
+	}
+
+	scan, _ := segments(CloudResourceSummaryFilter{GroupBy: "management_origin", Limit: 10, AllScopes: true})
+	if !strings.HasSuffix(scan, migrations.CloudResourceOwnerSearchPartialWhereSQL("owner.")) {
+		t.Fatalf("unfiltered owner scan carries extra predicates:\n%s", scan)
+	}
+
+	scan, outer := segments(CloudResourceSummaryFilter{
+		GroupBy: "management_origin", ManagementOrigin: "observed", Limit: 10, AllScopes: true,
+		Provider: "aws", ResourceType: "aws_s3_bucket", Region: "us-east-1",
+		AccountID: "123456789012", ServiceKind: "storage", State: "available", Query: "logs",
+	})
+	if !strings.Contains(scan, "AND COALESCE((") || !strings.HasSuffix(scan, "), FALSE)") {
+		t.Fatalf("caller filters are not wrapped in COALESCE:\n%s", scan)
+	}
+	for _, fragment := range []string{
+		"owner.winning_row->>'collector_kind' = ANY(",
+		"owner.winning_row->>'resource_type' = $",
+		"owner.winning_row->>'region' = $",
+		"owner.winning_row->>'account_id' = $",
+		"owner.winning_row->>'service_kind' = $",
+		"owner.winning_row->>'state' = $",
+		" LIKE $",
+		"strpos(lower(owner.uid), lower($",
+	} {
+		if !strings.Contains(scan, fragment) || strings.Contains(outer, fragment) {
+			t.Fatalf("filter %q is not applied only in the owner scan:\nscan: %s\nouter: %s", fragment, scan, outer)
+		}
+	}
+	for _, fragment := range []string{"owner.uid_origin", "source_is_tombstone"} {
+		if strings.Contains(scan, fragment) || !strings.Contains(outer, fragment) {
+			t.Fatalf("predicate %q left the post-join filter:\nscan: %s\nouter: %s", fragment, scan, outer)
+		}
+	}
+}
+
 // buildCloudResourceOriginListQueryWithMatches is the legacy list builder
 // wrapper used by tests as the differential oracle for stamped vs fact-backed
 // list reads.

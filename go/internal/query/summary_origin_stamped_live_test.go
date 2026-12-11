@@ -147,6 +147,8 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, fx.uid, string(rowJSON))
 	tfstate("tf-idonly", map[string]any{"mode": "managed", "attributes": map[string]any{"id": "id-only-12444"}})
 	tfstate("tf-data", map[string]any{"mode": "data", "attributes": map[string]any{"arn": "arn:aws:s3:::u-data-mode"}})
 
+	seedOriginStampedEdgeOwners(t, exec, insertFact, scopeCloud, scopeOther)
+
 	// Production backfill + materializer record both markers.
 	if _, err := (ownerstore.CloudResourceStampBackfiller{DB: storagepostgres.SQLDB{DB: db}}).Run(ctx); err != nil {
 		t.Fatalf("stamp backfill: %v", err)
@@ -276,6 +278,7 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, fx.uid, string(rowJSON))
 			differential(shape+"/origin_"+origin, f)
 		}
 	}
+	assertOriginStampedGroupShapes(t, differential, grantShapes)
 	// Grant-exactness spot checks (the scalar-stamp counterexample).
 	allOrigin := grantShapes["all_scopes"]
 	allOrigin.GroupBy = "management_origin"
