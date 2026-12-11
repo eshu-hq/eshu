@@ -25,8 +25,8 @@ import (
 // dead backend.
 const repoDependencyLeaseReleaseTimeout = 10 * time.Second
 
-// repoDependencyLeaseClaimTimeout bounds one definitive partition lease
-// claim or renewal after the runner's context has been cancelled.
+// repoDependencyLeaseClaimTimeout bounds one partition lease claim or renewal,
+// whether or not the runner's context has been cancelled.
 const repoDependencyLeaseClaimTimeout = 10 * time.Second
 
 // errRepoDependencyShutdown marks a cycle cut short by the runner's own
@@ -95,11 +95,16 @@ func (r *RepoDependencyProjectionRunner) releasePartitionLease(ctx context.Conte
 	}
 }
 
-// claimPartitionLease claims or renews this runner's partition lease and
-// always learns the outcome: the claim runs on a context that survives
-// shutdown, bounded by repoDependencyLeaseClaimTimeout. Abandoning a claim
-// mid-statement can leave its commit to land after the matching release,
-// resurrecting a lease nobody holds (#12508).
+// claimPartitionLease claims or renews this runner's partition lease on a
+// context that survives shutdown, bounded by repoDependencyLeaseClaimTimeout,
+// so shutdown never abandons a claim mid-statement (#12508).
+//
+// The outcome is not always known: at that bound, or on a lost connection, the
+// claim can still be in flight at the server. The release that follows orders
+// itself behind it only as far as the lease store does. The Postgres store
+// takes the claim's domain lock, so a claim already holding or waiting on that
+// lock commits before the release runs. A claim that asks for the lock only
+// after the release holds it can still commit, and lasts until its TTL.
 func (r *RepoDependencyProjectionRunner) claimPartitionLease(ctx context.Context) (bool, error) {
 	claimCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), repoDependencyLeaseClaimTimeout)
 	defer cancel()
@@ -149,13 +154,30 @@ func repoDependencyLeaseQuarantineReason(err error) string {
 	if !errors.As(err, &quarantineErr) {
 		return "not_quarantined"
 	}
+	// Heartbeat first: a renewal can fail on its own deadline, and a lost
+	// heartbeat also cancels the work, whose error is joined beside it.
+	var heartbeatErr *repoDependencyHeartbeatError
+	if errors.As(quarantineErr.cause, &heartbeatErr) {
+		return "heartbeat_lost"
+	}
 	if errors.Is(quarantineErr.cause, context.DeadlineExceeded) {
 		return "cycle_deadline"
 	}
-	if strings.Contains(strings.ToLower(quarantineErr.cause.Error()), "heartbeat") {
-		return "heartbeat_lost"
-	}
 	return "cycle_error"
+}
+
+// repoDependencyHeartbeatError marks a lease renewal that failed or was
+// refused while a cycle was running.
+type repoDependencyHeartbeatError struct {
+	cause error
+}
+
+func (e *repoDependencyHeartbeatError) Error() string {
+	return fmt.Sprintf("repo dependency lease heartbeat failed: %v", e.cause)
+}
+
+func (e *repoDependencyHeartbeatError) Unwrap() error {
+	return e.cause
 }
 
 // repoDependencyDeadLetterCooldown remembers one acceptance unit temporarily

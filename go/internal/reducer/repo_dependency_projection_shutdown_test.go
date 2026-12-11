@@ -338,24 +338,61 @@ func TestRepoDependencyProjectionRunnerReleasesAmbiguousClaimOnError(t *testing.
 	}
 }
 
+// cancelingRepoDependencyLeaseManager cancels the runner while its claim is in
+// flight and then reports the claim as failed.
+type cancelingRepoDependencyLeaseManager struct {
+	*shutdownRecordingRepoDependencyLeaseManager
+	cancel context.CancelFunc
+}
+
+func (m cancelingRepoDependencyLeaseManager) ClaimPartitionLease(
+	ctx context.Context, domain string, partitionID, partitionCount int, owner string, ttl time.Duration,
+) (bool, error) {
+	m.cancel()
+	return m.shutdownRecordingRepoDependencyLeaseManager.ClaimPartitionLease(
+		ctx, domain, partitionID, partitionCount, owner, ttl)
+}
+
+// A claim that fails while shutdown arrives must release and report both the
+// shutdown and the claim error, so neither classification is lost.
 func TestRepoDependencyProjectionRunnerReleasesClaimErrorOnShutdown(t *testing.T) {
 	t.Parallel()
 
 	runner := validRepoDependencyQuarantineRunner(t)
-	leases := &shutdownRecordingRepoDependencyLeaseManager{
-		claimed:  false,
-		claimErr: errAmbiguousRepoDependencyClaim,
+	recorder := &shutdownRecordingRepoDependencyLeaseManager{claimErr: errAmbiguousRepoDependencyClaim}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	runner.LeaseManager = cancelingRepoDependencyLeaseManager{recorder, cancel}
+
+	_, err := runner.processOnce(ctx, time.Now().UTC())
+	if !errors.Is(err, errRepoDependencyShutdown) || !errors.Is(err, context.Canceled) {
+		t.Fatalf("processOnce() error = %v, want the shutdown cancellation", err)
 	}
+	if !errors.Is(err, errAmbiguousRepoDependencyClaim) {
+		t.Fatalf("processOnce() error = %v, want the claim error kept", err)
+	}
+	if got := len(recorder.releases()); got != 1 {
+		t.Fatalf("lease releases after claim error at shutdown = %d, want 1", got)
+	}
+}
+
+// A cycle that starts after shutdown has nothing to claim: claiming would only
+// spend the claim and release budgets on the way out.
+func TestRepoDependencyProjectionRunnerDoesNotClaimAfterShutdown(t *testing.T) {
+	t.Parallel()
+
+	runner := validRepoDependencyQuarantineRunner(t)
+	leases := &shutdownRecordingRepoDependencyLeaseManager{claimed: true}
 	runner.LeaseManager = leases
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
 	_, err := runner.processOnce(ctx, time.Now().UTC())
-	if !errors.Is(err, context.Canceled) {
+	if !errors.Is(err, errRepoDependencyShutdown) || !errors.Is(err, context.Canceled) {
 		t.Fatalf("processOnce() error = %v, want the shutdown cancellation", err)
 	}
-	if got := len(leases.releases()); got != 1 {
-		t.Fatalf("lease releases after claim error at shutdown = %d, want 1", got)
+	if leases.claims != 0 || len(leases.releases()) != 0 {
+		t.Fatalf("claims = %d, releases = %d after shutdown, want 0 and 0", leases.claims, len(leases.releases()))
 	}
 }
 

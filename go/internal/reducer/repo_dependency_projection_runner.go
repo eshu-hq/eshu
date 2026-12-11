@@ -191,6 +191,10 @@ func (r *RepoDependencyProjectionRunner) processOnce(ctx context.Context, now ti
 			return worker.PartitionProcessResult{BlockedReadiness: 1}, nil
 		}
 	}
+	// The claim ignores cancellation, so do not start one during shutdown.
+	if ctx.Err() != nil {
+		return worker.PartitionProcessResult{}, repoDependencyShutdownError(ctx)
+	}
 	claimed, err := r.claimPartitionLease(ctx)
 	if r.Instruments != nil {
 		r.Instruments.QueueClaimDuration.Record(ctx, time.Since(claimStart).Seconds(), metric.WithAttributes(
@@ -199,16 +203,17 @@ func (r *RepoDependencyProjectionRunner) processOnce(ctx context.Context, now ti
 	}
 	result.LeaseClaimDurationSeconds = time.Since(claimStart).Seconds()
 	if err != nil {
-		// Release on every claim error, not only shutdown: even a
-		// definitive claim can time out after committing, and the
-		// owner-scoped release is a no-op when nothing committed (#6747,
-		// #12508). After a quarantine this worker reclaims only once its
-		// TTL wait has elapsed, so releasing cannot shorten quiescence.
+		// Release on every claim error, not only shutdown: a claim can
+		// fail after committing, and the owner-scoped release is a no-op
+		// when nothing committed (#6747, #12508). After a quarantine this
+		// worker reclaims only once its TTL wait has elapsed, so releasing
+		// cannot shorten quiescence.
 		r.releasePartitionLease(ctx)
+		claimErr := fmt.Errorf("claim repo dependency lease: %w", err)
 		if ctx.Err() != nil {
-			return worker.PartitionProcessResult{}, repoDependencyShutdownError(ctx)
+			return worker.PartitionProcessResult{}, errors.Join(repoDependencyShutdownError(ctx), claimErr)
 		}
-		return worker.PartitionProcessResult{}, fmt.Errorf("claim repo dependency lease: %w", err)
+		return worker.PartitionProcessResult{}, claimErr
 	}
 	if !claimed {
 		r.recordRepoDependencyLeaseContended(ctx)
@@ -236,7 +241,9 @@ func (r *RepoDependencyProjectionRunner) processOnce(ctx context.Context, now ti
 	result.SelectionDurationSeconds = time.Since(selectionStart).Seconds()
 	if err != nil {
 		result.LeaseAcquired = true
-		return result, r.failCycle(ctx, err, &releaseLease)
+		// A failed renewal cancels workCtx; keep its cause beside the
+		// cancellation it produced.
+		return result, r.failCycle(ctx, errors.Join(err, stopHeartbeat()), &releaseLease)
 	}
 	// The selection drain (#7853) already marked these completed and recorded
 	// its metric; the counts ride the result while processAcceptanceUnit adds
@@ -288,7 +295,7 @@ func (r *RepoDependencyProjectionRunner) processOnce(ctx context.Context, now ti
 	// keeps the quarantine and its lease (evidence-5122 safety proof); the
 	// prompt release above is only for the phases before this point.
 	if gateErr != nil {
-		return processed, r.quarantineLease(gateErr)
+		return processed, r.quarantineLease(errors.Join(gateErr, stopHeartbeat()))
 	}
 	if heartbeatErr := stopHeartbeat(); heartbeatErr != nil {
 		return processed, r.quarantineLease(heartbeatErr)

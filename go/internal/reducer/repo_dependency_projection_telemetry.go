@@ -89,7 +89,7 @@ func (r *RepoDependencyProjectionRunner) startLeaseHeartbeat(ctx context.Context
 			failureMu.Unlock()
 			return
 		}
-		failure = fmt.Errorf("repo dependency lease heartbeat failed: %w", err)
+		failure = &repoDependencyHeartbeatError{cause: err}
 		failureMu.Unlock()
 		if r.Logger != nil {
 			r.Logger.WarnContext(
@@ -115,9 +115,6 @@ func (r *RepoDependencyProjectionRunner) startLeaseHeartbeat(ctx context.Context
 			case <-ticker.C:
 				claimed, err := r.claimPartitionLease(heartbeatCtx)
 				if err != nil {
-					if errors.Is(err, context.Canceled) {
-						return
-					}
 					recordFailure(err)
 					return
 				}
