@@ -244,3 +244,48 @@ func TestPostgresAdaptersDecodeWorkItemsAndRegressions(t *testing.T) {
 		t.Fatalf("region-only filter must push LIKE predicate into SQL:\n%s", qRegionOnly.queries[0])
 	}
 }
+
+func TestPostgresWorkItemReaderSignalsMetadataAndLinkTruncation(t *testing.T) {
+	t.Parallel()
+
+	q := &stubQueryer{
+		responses: map[string][][]any{
+			"'work_item.record'": {
+				{"fact-1", "jira:demo", "1.0.0", []byte(`{"provider":"jira","provider_work_item_id":"1001","work_item_key":"DEMO-1","project_key":"DEMO","status_id":"st-1"}`)},
+			},
+			"'work_item.status_metadata'": {
+				{"meta-1", "jira:demo", "1.0.0", []byte(`{"provider":"jira","status_id":"st-1","status_name":"Done","status_category":"done"}`)},
+				{"meta-2", "jira:demo", "1.0.0", []byte(`{"provider":"jira","status_id":"st-2","status_name":"Open","status_category":"todo"}`)},
+			},
+			"'work_item.external_link'": {
+				{"link-1", "jira:demo", "1.0.0", []byte(`{"provider":"jira","provider_work_item_id":"1001","work_item_key":"DEMO-1","linked_repository_id":"repository:a"}`)},
+				{"link-2", "jira:demo", "1.0.0", []byte(`{"provider":"jira","provider_work_item_id":"1001","work_item_key":"DEMO-1","linked_repository_id":"repository:b"}`)},
+			},
+		},
+	}
+	reader := NewPostgresWorkItemReader(q)
+	reader.maxMetadataRows = 1
+	reader.maxLinkRows = 1
+
+	ctx, collector := withWorkItemTruncationCollector(context.Background())
+	items, err := reader.ListWorkItems(ctx, remediation.WorkItemFilter{ScopeIDs: []string{"jira:demo"}, Limit: 5})
+	if err != nil {
+		t.Fatalf("ListWorkItems() err = %v", err)
+	}
+	if len(items) != 1 || len(items[0].LinkedRepositoryIDs) != 1 {
+		t.Fatalf("expected 1 item with 1 capped link, got %+v", items)
+	}
+	reasons := collector.Reasons()
+	if len(reasons) != 2 || reasons[0] != truncationReasonWorkItemMetadata || reasons[1] != truncationReasonWorkItemLinks {
+		t.Fatalf("truncation reasons = %v, want [%s %s]", reasons, truncationReasonWorkItemMetadata, truncationReasonWorkItemLinks)
+	}
+	var report remediation.ProgressReport
+	report.Truth.BaselineAvailable = true
+	report.Truth.WorkItemsEvaluated = true
+	report.Truth.RegressionsEvaluated = true
+	report.Truth.TruncationReasons = reasons
+	omissions := buildOmissions(report)
+	if len(omissions) != 2 || omissions[0].Detail != truncationReasonWorkItemMetadata || omissions[1].Detail != truncationReasonWorkItemLinks {
+		t.Fatalf("buildOmissions() = %+v, want both work_item truncation omissions", omissions)
+	}
+}

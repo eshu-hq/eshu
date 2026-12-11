@@ -111,7 +111,8 @@ func (h *Handler) getRemediationProgress(w http.ResponseWriter, r *http.Request)
 	}
 
 	req.ScopeIDs = scopeIDs
-	report, err := h.Service.Evaluate(r.Context(), req)
+	evalCtx, workItemTruncations := withWorkItemTruncationCollector(r.Context())
+	report, err := h.Service.Evaluate(evalCtx, req)
 	if err != nil {
 		if errors.Is(err, remediation.ErrInvalidRequest) {
 			finishErr("invalid_request")
@@ -124,6 +125,10 @@ func (h *Handler) getRemediationProgress(w http.ResponseWriter, r *http.Request)
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, "remediation progress evaluation failed")
 		return
+	}
+	if reasons := workItemTruncations.Reasons(); len(reasons) > 0 {
+		report.Truncated = true
+		report.Truth.TruncationReasons = append(report.Truth.TruncationReasons, reasons...)
 	}
 
 	resp := responseFromReport(report, summary, access.Scoped())

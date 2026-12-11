@@ -28,7 +28,9 @@ const (
 // work_item.status_metadata and work_item.external_link via
 // remediation.WorkItemFromFactEvidence).
 type PostgresWorkItemReader struct {
-	DB db.Queryer
+	DB              db.Queryer
+	maxMetadataRows int
+	maxLinkRows     int
 }
 
 // NewPostgresWorkItemReader builds a PostgresWorkItemReader over queryer,
@@ -91,13 +93,19 @@ func (r *PostgresWorkItemReader) ListWorkItems(ctx context.Context, filter remed
 	workItemIDs := sortedStringSet(workItemIDSet)
 	workItemKeys := sortedStringSet(workItemKeySet)
 
-	statusByKey, err := r.listStatusMetadata(ctx, scopes)
+	statusByKey, metaClipped, err := r.listStatusMetadata(ctx, scopes)
 	if err != nil {
 		return nil, err
 	}
-	linkIndex, err := r.listExternalLinks(ctx, scopes, workItemIDs, workItemKeys)
+	if metaClipped {
+		recordWorkItemTruncation(ctx, truncationReasonWorkItemMetadata)
+	}
+	linkIndex, linksClipped, err := r.listExternalLinks(ctx, scopes, workItemIDs, workItemKeys)
 	if err != nil {
 		return nil, err
+	}
+	if linksClipped {
+		recordWorkItemTruncation(ctx, truncationReasonWorkItemLinks)
 	}
 
 	out := make([]remediation.WorkItem, 0, len(records))
@@ -214,10 +222,25 @@ WHERE fr.fact_kind = 'work_item.record'
 	return out, rawCount, nil
 }
 
-func (r *PostgresWorkItemReader) listStatusMetadata(ctx context.Context, scopes []string) (map[string]workitemv1.WorkItemStatusMetadata, error) {
-	if len(scopes) == 0 {
-		return nil, nil
+func (r *PostgresWorkItemReader) metadataRowCap() int {
+	if r != nil && r.maxMetadataRows > 0 {
+		return r.maxMetadataRows
 	}
+	return maxWorkItemMetadataRows
+}
+
+func (r *PostgresWorkItemReader) linkRowCap() int {
+	if r != nil && r.maxLinkRows > 0 {
+		return r.maxLinkRows
+	}
+	return maxWorkItemLinkRows
+}
+
+func (r *PostgresWorkItemReader) listStatusMetadata(ctx context.Context, scopes []string) (map[string]workitemv1.WorkItemStatusMetadata, bool, error) {
+	if len(scopes) == 0 {
+		return nil, false, nil
+	}
+	capRows := r.metadataRowCap()
 	const q = `SELECT fr.fact_id, fr.scope_id, fr.schema_version, fr.payload
 FROM fact_records AS fr
 JOIN ingestion_scopes AS s
@@ -232,18 +255,25 @@ WHERE fr.fact_kind = 'work_item.status_metadata'
   AND fr.scope_id = ANY($1::text[])
 ORDER BY fr.scope_id ASC, fr.fact_id ASC
 LIMIT $2`
-	rows, err := r.DB.QueryContext(db.WithQuerySummary(ctx, "remediation_progress.work_item_status_metadata"), q, array.StringArray(scopes), maxWorkItemMetadataRows)
+	rows, err := r.DB.QueryContext(db.WithQuerySummary(ctx, "remediation_progress.work_item_status_metadata"), q, array.StringArray(scopes), capRows+1)
 	if err != nil {
-		return nil, fmt.Errorf("query active work_item.status_metadata facts: %w", err)
+		return nil, false, fmt.Errorf("query active work_item.status_metadata facts: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
 	out := map[string]workitemv1.WorkItemStatusMetadata{}
+	seen := 0
+	clipped := false
 	for rows.Next() {
+		seen++
+		if seen > capRows {
+			clipped = true
+			break
+		}
 		var factID, scopeID, schemaVersion string
 		var rawPayload []byte
 		if err := rows.Scan(&factID, &scopeID, &schemaVersion, &rawPayload); err != nil {
-			return nil, fmt.Errorf("scan work_item.status_metadata fact: %w", err)
+			return nil, false, fmt.Errorf("scan work_item.status_metadata fact: %w", err)
 		}
 		payload, err := unmarshalFactPayload(rawPayload)
 		if err != nil {
@@ -260,9 +290,9 @@ LIMIT $2`
 		out[scopeID+"|"+strings.TrimSpace(meta.StatusID)] = meta
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate work_item.status_metadata facts: %w", err)
+		return nil, false, fmt.Errorf("iterate work_item.status_metadata facts: %w", err)
 	}
-	return out, nil
+	return out, clipped, nil
 }
 
 type indexedExternalLink struct {
@@ -341,14 +371,15 @@ func (idx *externalLinkIndex) match(scopeID string, rec workitemv1.WorkItemRecor
 func (r *PostgresWorkItemReader) listExternalLinks(
 	ctx context.Context,
 	scopes, workItemIDs, workItemKeys []string,
-) (*externalLinkIndex, error) {
+) (*externalLinkIndex, bool, error) {
 	idx := &externalLinkIndex{
 		byID:  map[string][]indexedExternalLink{},
 		byKey: map[string][]indexedExternalLink{},
 	}
 	if len(scopes) == 0 || (len(workItemIDs) == 0 && len(workItemKeys) == 0) {
-		return idx, nil
+		return idx, false, nil
 	}
+	capRows := r.linkRowCap()
 	var b strings.Builder
 	b.WriteString(`SELECT fr.fact_id, fr.scope_id, fr.schema_version, fr.payload
 FROM fact_records AS fr
@@ -374,21 +405,28 @@ WHERE fr.fact_kind = 'work_item.external_link'
 		args = append(args, array.StringArray(workItemKeys))
 		fmt.Fprintf(&b, " AND UPPER(COALESCE(fr.payload->>'work_item_key', '')) = ANY($%d::text[])", len(args))
 	}
-	args = append(args, maxWorkItemLinkRows)
+	args = append(args, capRows+1)
 	fmt.Fprintf(&b, "\nORDER BY fr.scope_id ASC, fr.fact_id ASC\nLIMIT $%d", len(args))
 
 	rows, err := r.DB.QueryContext(db.WithQuerySummary(ctx, "remediation_progress.work_item_external_links"), b.String(), args...)
 	if err != nil {
-		return nil, fmt.Errorf("query active work_item.external_link facts: %w", err)
+		return nil, false, fmt.Errorf("query active work_item.external_link facts: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
 	seq := 0
+	seen := 0
+	clipped := false
 	for rows.Next() {
+		seen++
+		if seen > capRows {
+			clipped = true
+			break
+		}
 		var factID, scopeID, schemaVersion string
 		var rawPayload []byte
 		if err := rows.Scan(&factID, &scopeID, &schemaVersion, &rawPayload); err != nil {
-			return nil, fmt.Errorf("scan work_item.external_link fact: %w", err)
+			return nil, false, fmt.Errorf("scan work_item.external_link fact: %w", err)
 		}
 		payload, err := unmarshalFactPayload(rawPayload)
 		if err != nil {
@@ -406,9 +444,9 @@ WHERE fr.fact_kind = 'work_item.external_link'
 		seq++
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate work_item.external_link facts: %w", err)
+		return nil, false, fmt.Errorf("iterate work_item.external_link facts: %w", err)
 	}
-	return idx, nil
+	return idx, clipped, nil
 }
 
 func sortedStringSet(in map[string]struct{}) []string {
