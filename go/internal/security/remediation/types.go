@@ -27,6 +27,9 @@ const (
 	// DefaultMaxTickets caps returned ticket verification entries when unset.
 	DefaultMaxTickets = 200
 
+	// DefaultMaxScanLapseWarnings caps returned scan-lapse warnings when unset.
+	DefaultMaxScanLapseWarnings = 200
+
 	// MaxResultLimit is the hard upper bound on bounded result slices.
 	MaxResultLimit = 1000
 

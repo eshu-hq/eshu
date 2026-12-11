@@ -12,4 +12,10 @@
 // work_item.external_link via remediation.WorkItemFromFactEvidence), and an
 // active-generation Launch Template AMI regression reader over
 // reducer_aws_cloud_runtime_drift_finding facts.
+//
+// Responses are budgeted against the JSON-string-escaped MCP ResourceOnly
+// wire size (within MaxResponseBytes minus framing reserve) and trim
+// scan_lapse_warnings before primary sections (deltas, ticket_verdicts,
+// unticketed_exposures, by_account) while preserving TotalScanLapseWarnings,
+// ScanLapseWarningsTruncated, and explicit truth.omissions metadata.
 package progress

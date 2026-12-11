@@ -199,9 +199,14 @@ func grantedScopeIDs(access querycontract.RepositoryAccessFilter) []string {
 	return out
 }
 
+// mcpResourceFramingReserve leaves headroom for the enclosing MCP
+// mcpToolResult wrapper (bounded text summary + resource URI/mimeType framing)
+// when budgeting the JSON-string-escaped ResourceOnly payload.
+const mcpResourceFramingReserve = 2048
+
 func fitChecksBudget(resp CheckListResponse, truth *querycontract.TruthEnvelope) (CheckListResponse, *querycontract.TruthEnvelope) {
-	budget := MaxResponseBytes - 2048
-	if len(resp.Checks) == 0 || estimatedBytes(resp, truth) < budget {
+	budget := MaxResponseBytes - mcpResourceFramingReserve
+	if len(resp.Checks) == 0 || estimatedMCPResourceBytes(resp, truth) < budget {
 		return resp, truth
 	}
 	origChecks := resp.Checks
@@ -236,7 +241,7 @@ func fitChecksBudget(resp CheckListResponse, truth *querycontract.TruthEnvelope)
 	lo, hi, best := 0, orig, 0
 	for lo <= hi {
 		mid := lo + (hi-lo)/2
-		if estimatedBytes(buildCandidate(mid), trimmedTruth) < budget {
+		if estimatedMCPResourceBytes(buildCandidate(mid), trimmedTruth) < budget {
 			best = mid
 			lo = mid + 1
 		} else {
@@ -247,8 +252,8 @@ func fitChecksBudget(resp CheckListResponse, truth *querycontract.TruthEnvelope)
 }
 
 func fitResourcesBudget(resp ResourceListResponse, truth *querycontract.TruthEnvelope) (ResourceListResponse, *querycontract.TruthEnvelope) {
-	budget := MaxResponseBytes - 2048
-	if len(resp.Resources) == 0 || estimatedBytes(resp, truth) < budget {
+	budget := MaxResponseBytes - mcpResourceFramingReserve
+	if len(resp.Resources) == 0 || estimatedMCPResourceBytes(resp, truth) < budget {
 		return resp, truth
 	}
 	origResources := resp.Resources
@@ -283,7 +288,7 @@ func fitResourcesBudget(resp ResourceListResponse, truth *querycontract.TruthEnv
 	lo, hi, best := 0, orig, 0
 	for lo <= hi {
 		mid := lo + (hi-lo)/2
-		if estimatedBytes(buildCandidate(mid), trimmedTruth) < budget {
+		if estimatedMCPResourceBytes(buildCandidate(mid), trimmedTruth) < budget {
 			best = mid
 			lo = mid + 1
 		} else {
@@ -334,4 +339,19 @@ func estimatedBytes(data any, truth *querycontract.TruthEnvelope) int {
 		return MaxResponseBytes
 	}
 	return len(b)
+}
+
+// estimatedMCPResourceBytes measures the JSON-string-escaped byte size of the
+// canonical ResponseEnvelope as embedded in MCP's ResourceOnly
+// content[].resource.text field so responses fit inside the 256 KiB MCP budget.
+func estimatedMCPResourceBytes(data any, truth *querycontract.TruthEnvelope) int {
+	compact, err := json.Marshal(querycontract.ResponseEnvelope{Data: data, Truth: truth})
+	if err != nil {
+		return MaxResponseBytes
+	}
+	escaped, err := json.Marshal(string(compact))
+	if err != nil {
+		return MaxResponseBytes
+	}
+	return len(escaped)
 }

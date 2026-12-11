@@ -33,38 +33,41 @@ type Config struct {
 
 // ProgressRequest scopes one remediation progress evaluation.
 type ProgressRequest struct {
-	ScopeIDs            []string
-	AccountID           string
-	Region              string
-	ResourceType        string
-	CVEID               string
-	ProjectKey          string
-	BaselineDate        time.Time
-	BaselineWindowDays  int
-	CurrentDate         time.Time
-	ScanFreshnessWindow time.Duration
-	StallThreshold      time.Duration
-	MaxDeltas           int
-	MaxTickets          int
+	ScopeIDs             []string
+	AccountID            string
+	Region               string
+	ResourceType         string
+	CVEID                string
+	ProjectKey           string
+	BaselineDate         time.Time
+	BaselineWindowDays   int
+	CurrentDate          time.Time
+	ScanFreshnessWindow  time.Duration
+	StallThreshold       time.Duration
+	MaxDeltas            int
+	MaxTickets           int
+	MaxScanLapseWarnings int
 }
 
 // ProgressReport is the deterministic, Wave-3-ready output returned by
 // ProgressService.Evaluate for HTTP API and MCP surfaces.
 type ProgressReport struct {
-	BaselineDate        *time.Time           `json:"baseline_date,omitempty"`
-	CurrentDate         *time.Time           `json:"current_date,omitempty"`
-	Totals              DiffCounts           `json:"totals"`
-	ByAccount           []AccountRollup      `json:"by_account"`
-	ByResourceType      []ResourceTypeRollup `json:"by_resource_type"`
-	BySeverity          []SeverityRollup     `json:"by_severity"`
-	Deltas              []FindingDelta       `json:"deltas"`
-	ScanLapseWarnings   []ScanLapseWarning   `json:"scan_lapse_warnings"`
-	CorrelationSummary  CorrelationSummary   `json:"correlation_summary"`
-	VerdictSummary      VerdictSummary       `json:"verdict_summary"`
-	TicketVerdicts      []TicketVerification `json:"ticket_verdicts"`
-	UnticketedExposures []UnticketedExposure `json:"unticketed_exposures"`
-	Truncated           bool                 `json:"truncated"`
-	Truth               TruthMetadata        `json:"truth"`
+	BaselineDate               *time.Time           `json:"baseline_date,omitempty"`
+	CurrentDate                *time.Time           `json:"current_date,omitempty"`
+	Totals                     DiffCounts           `json:"totals"`
+	ByAccount                  []AccountRollup      `json:"by_account"`
+	ByResourceType             []ResourceTypeRollup `json:"by_resource_type"`
+	BySeverity                 []SeverityRollup     `json:"by_severity"`
+	Deltas                     []FindingDelta       `json:"deltas"`
+	ScanLapseWarnings          []ScanLapseWarning   `json:"scan_lapse_warnings"`
+	TotalScanLapseWarnings     int                  `json:"total_scan_lapse_warnings,omitempty"`
+	ScanLapseWarningsTruncated bool                 `json:"scan_lapse_warnings_truncated,omitempty"`
+	CorrelationSummary         CorrelationSummary   `json:"correlation_summary"`
+	VerdictSummary             VerdictSummary       `json:"verdict_summary"`
+	TicketVerdicts             []TicketVerification `json:"ticket_verdicts"`
+	UnticketedExposures        []UnticketedExposure `json:"unticketed_exposures"`
+	Truncated                  bool                 `json:"truncated"`
+	Truth                      TruthMetadata        `json:"truth"`
 }
 
 // ProgressService orchestrates scan-lapse-safe longitudinal vulnerability
@@ -270,6 +273,7 @@ func assembleProgressReport(
 ) ProgressReport {
 	maxDeltas := clampResultLimit(req.MaxDeltas, DefaultMaxDeltas)
 	maxTickets := clampResultLimit(req.MaxTickets, DefaultMaxTickets)
+	maxWarnings := clampResultLimit(req.MaxScanLapseWarnings, DefaultMaxScanLapseWarnings)
 
 	truncReasons := append([]string(nil), diffRes.TruncationReasons...)
 	if loaded.accountsTrunc {
@@ -300,6 +304,14 @@ func assembleProgressReport(
 		unticketed = unticketed[:maxTickets]
 		truncReasons = append(truncReasons, "unticketed_exposures_limit_reached")
 	}
+	warnings := diffRes.ScanLapseWarnings
+	totalWarnings := len(warnings)
+	warningsTruncated := false
+	if len(warnings) > maxWarnings {
+		warnings = warnings[:maxWarnings]
+		warningsTruncated = true
+		truncReasons = append(truncReasons, "scan_lapse_warnings_limit_reached")
+	}
 	truncReasons = dedupeSortStrings(truncReasons)
 	truncated := len(truncReasons) > 0
 
@@ -314,19 +326,21 @@ func assembleProgressReport(
 	}
 
 	return ProgressReport{
-		BaselineDate:        baseDatePtr,
-		CurrentDate:         currDatePtr,
-		Totals:              diffRes.Totals,
-		ByAccount:           diffRes.ByAccount,
-		ByResourceType:      diffRes.ByResourceType,
-		BySeverity:          diffRes.BySeverity,
-		Deltas:              deltas,
-		ScanLapseWarnings:   diffRes.ScanLapseWarnings,
-		CorrelationSummary:  corrRes.Summary,
-		VerdictSummary:      verRes.Summary,
-		TicketVerdicts:      verdicts,
-		UnticketedExposures: unticketed,
-		Truncated:           truncated,
+		BaselineDate:               baseDatePtr,
+		CurrentDate:                currDatePtr,
+		Totals:                     diffRes.Totals,
+		ByAccount:                  diffRes.ByAccount,
+		ByResourceType:             diffRes.ByResourceType,
+		BySeverity:                 diffRes.BySeverity,
+		Deltas:                     deltas,
+		ScanLapseWarnings:          warnings,
+		TotalScanLapseWarnings:     totalWarnings,
+		ScanLapseWarningsTruncated: warningsTruncated,
+		CorrelationSummary:         corrRes.Summary,
+		VerdictSummary:             verRes.Summary,
+		TicketVerdicts:             verdicts,
+		UnticketedExposures:        unticketed,
+		Truncated:                  truncated,
 		Truth: TruthMetadata{
 			BaselineAvailable:       loaded.baselineAvailable,
 			CurrentMode:             loaded.currentMode,
@@ -351,6 +365,8 @@ func (s *ProgressService) logProgressSummary(ctx context.Context, report Progres
 		slog.Int("closed_scan_stopped_unverified_count", report.Totals.ClosedScanStoppedUnverifiedCount),
 		slog.Int("newly_introduced_count", report.Totals.NewlyIntroducedCount),
 		slog.Int("scan_lapse_warning_count", len(report.ScanLapseWarnings)),
+		slog.Int("total_scan_lapse_warnings", report.TotalScanLapseWarnings),
+		slog.Bool("scan_lapse_warnings_truncated", report.ScanLapseWarningsTruncated),
 		slog.Int("matched_work_items", report.CorrelationSummary.MatchedWorkItems),
 		slog.Int("ambiguous_work_items", report.CorrelationSummary.AmbiguousWorkItems),
 		slog.Bool("truncated", report.Truncated),

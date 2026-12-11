@@ -37,7 +37,11 @@
 //  2. closed_scan_stopped_unverified findings are NEVER included in
 //     RemediatedCount or VerifiedRemediationRate, and always emit a structured
 //     ScanLapseWarning naming account_id, region, resource/scope, reason,
-//     last_scanned_at, and affected_findings_count.
+//     last_scanned_at, and affected_findings_count. ProgressService.Evaluate
+//     caps returned ScanLapseWarnings to MaxScanLapseWarnings (default
+//     DefaultMaxScanLapseWarnings), preserving TotalScanLapseWarnings,
+//     ScanLapseWarningsTruncated, Truth.ScanLapseDetected, and the
+//     "scan_lapse_warnings_limit_reached" truncation reason when capped.
 //  3. VerifiedRemediationRate is computed as
 //     (PatchedOnActiveCount + ClosedReplacedOrRetiredCount) / BaselineCount * 100
 //     (0 when BaselineCount == 0), so scan lapses never inflate remediation rates.

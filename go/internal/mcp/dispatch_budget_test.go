@@ -6,13 +6,18 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/security/progress"
+	"github.com/eshu-hq/eshu/go/internal/security/remediation"
 )
 
 // bigRowsHandler writes a canonical success envelope whose data block carries
@@ -320,5 +325,133 @@ func TestDefaultDispatchAppliesResponseBudget(t *testing.T) {
 	}
 	if got, want := result.Envelope.Error.Code, errorCodeResponseOverBudget; got != want {
 		t.Fatalf("default dispatch error code = %q, want %q", got, want)
+	}
+}
+
+type stubProgressEvaluator struct {
+	report remediation.ProgressReport
+}
+
+func (s stubProgressEvaluator) Evaluate(_ context.Context, _ remediation.ProgressRequest) (remediation.ProgressReport, error) {
+	return s.report, nil
+}
+
+func TestRemediationProgressDispatchWithinMCPDualBudgetPreservesPrimarySlices(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	deltas := make([]remediation.FindingDelta, 30)
+	for i := range deltas {
+		deltas[i] = remediation.FindingDelta{
+			Identity: remediation.FindingIdentity{
+				Provider: "aws", SourceService: "inspector2", AccountID: "123456789012",
+				Region: "us-east-1", ResourceType: "AWS_EC2_INSTANCE",
+				ResourceID: fmt.Sprintf("i-delta-%04d", i), CVEID: fmt.Sprintf("CVE-2026-%04d", i),
+				PackageName: "openssl", FindingKey: fmt.Sprintf("fk-%04d", i),
+			},
+			Classification: remediation.DeltaPatchedOnActive, Severity: "CRITICAL",
+			ScanStatus: "ACTIVE", Reason: "verified_patched_on_active_resource",
+		}
+	}
+	verdicts := make([]remediation.TicketVerification, 25)
+	for i := range verdicts {
+		verdicts[i] = remediation.TicketVerification{
+			WorkItemKey: fmt.Sprintf("SEC-%04d", i), ProjectKey: "SEC",
+			Title: fmt.Sprintf("Remediate CVE-%04d", i), Status: "In Progress",
+			Verdict: remediation.VerdictInProgressActive, VerdictReason: "active remediation",
+		}
+	}
+	unticketed := make([]remediation.UnticketedExposure, 25)
+	for i := range unticketed {
+		unticketed[i] = remediation.UnticketedExposure{
+			AccountID: "123456789012", Region: "us-east-1", ResourceType: "AWS_EC2_INSTANCE",
+			ResourceID: fmt.Sprintf("i-open-%04d", i), CriticalCount: 2, HighCount: 4,
+			Verdict: remediation.VerdictUnassigned, Reason: "no assigned ticket",
+		}
+	}
+	// 2,500 ScanLapseWarnings (> 500 KiB raw) would starve primary sections and
+	// trip mcp_response_over_budget when budgeted on raw HTTP bytes.
+	warnings := make([]remediation.ScanLapseWarning, 2500)
+	for i := range warnings {
+		warnings[i] = remediation.ScanLapseWarning{
+			AccountID: "123456789012", Region: "us-east-1",
+			ResourceID: fmt.Sprintf("i-lapsed-%05d", i),
+			Scope:      "aws/inspector2/us-east-1/AWS_EC2_INSTANCE",
+			ScanStatus: "INACTIVE", Reason: "scan_status_inactive",
+			LastScannedAt: &now, AffectedFindingsCount: 2,
+		}
+	}
+
+	mux := http.NewServeMux()
+	(&progress.Handler{
+		Service: stubProgressEvaluator{report: remediation.ProgressReport{
+			Deltas:              deltas,
+			ScanLapseWarnings:   warnings,
+			TicketVerdicts:      verdicts,
+			UnticketedExposures: unticketed,
+			Truth: remediation.TruthMetadata{
+				BaselineAvailable: true, CurrentMode: "live",
+				WorkItemsEvaluated: true, ScanLapseDetected: true, EvaluatedAt: now,
+			},
+		}},
+		Profile: querycontract.ProfileProduction,
+	}).Mount(mux)
+
+	params, err := json.Marshal(map[string]any{
+		"name":      "get_security_remediation_progress",
+		"arguments": map[string]any{},
+	})
+	if err != nil {
+		t.Fatalf("marshal params: %v", err)
+	}
+	server := NewServer(mux, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	resp := server.handleMessage(context.Background(), &jsonrpcRequest{
+		JSONRPC: "2.0", ID: float64(42), Method: "tools/call", Params: params,
+	}, "")
+	if resp == nil || resp.Error != nil {
+		t.Fatalf("handleMessage() = %#v, want successful tool result", resp)
+	}
+	toolRes, ok := resp.Result.(mcpToolResult)
+	if !ok {
+		t.Fatalf("result type = %T, want mcpToolResult", resp.Result)
+	}
+	if toolRes.IsError {
+		t.Fatalf("get_security_remediation_progress tripped MCP error (expected within budget): %#v", toolRes)
+	}
+	encoded, err := json.Marshal(toolRes)
+	if err != nil {
+		t.Fatalf("marshal mcpToolResult: %v", err)
+	}
+	if len(encoded) > defaultToolResponseByteBudget {
+		t.Fatalf("rendered mcpToolResult = %d bytes, want <= %d", len(encoded), defaultToolResponseByteBudget)
+	}
+	if len(toolRes.Content) < 2 || toolRes.Content[1].Resource == nil {
+		t.Fatalf("expected embedded envelope resource in dual result, got %#v", toolRes.Content)
+	}
+	var env struct {
+		Data  progress.Response            `json:"data"`
+		Truth *querycontract.TruthEnvelope `json:"truth"`
+	}
+	if err := json.Unmarshal([]byte(toolRes.Content[1].Resource.Text), &env); err != nil {
+		t.Fatalf("unmarshal resource envelope: %v", err)
+	}
+	if len(env.Data.Deltas) != len(deltas) {
+		t.Fatalf("deltas starved: got %d, want %d", len(env.Data.Deltas), len(deltas))
+	}
+	if len(env.Data.TicketVerdicts) != len(verdicts) {
+		t.Fatalf("ticket_verdicts starved: got %d, want %d", len(env.Data.TicketVerdicts), len(verdicts))
+	}
+	if len(env.Data.UnticketedExposures) != len(unticketed) {
+		t.Fatalf("unticketed_exposures starved: got %d, want %d", len(env.Data.UnticketedExposures), len(unticketed))
+	}
+	if len(env.Data.ScanLapseWarnings) >= len(warnings) {
+		t.Fatalf("scan_lapse_warnings not trimmed: got %d, orig %d", len(env.Data.ScanLapseWarnings), len(warnings))
+	}
+	if !env.Data.ScanLapseWarningsTruncated || env.Data.TotalScanLapseWarnings != len(warnings) {
+		t.Fatalf("warning truncation metadata = (trunc=%v total=%d), want (true, %d)",
+			env.Data.ScanLapseWarningsTruncated, env.Data.TotalScanLapseWarnings, len(warnings))
+	}
+	if !env.Data.Truncated || env.Truth == nil || !env.Truth.Truncated {
+		t.Fatalf("expected explicit truncation flags, got data.truncated=%v truth=%+v", env.Data.Truncated, env.Truth)
 	}
 }

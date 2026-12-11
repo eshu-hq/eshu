@@ -10,6 +10,7 @@
 //   - GET /api/v0/security/trusted-advisor/resources (capability "security.trusted_advisor.resources.list")
 //
 // All routes enforce scoped tenant isolation with empty-grant short-circuit,
-// deterministic ordering, bounded limits, pagination.Metadata, response byte
-// budgeting, and OpenTelemetry metrics and spans.
+// deterministic ordering, bounded limits, pagination.Metadata, MCP
+// ResourceOnly escaped wire-byte response budgeting, and OpenTelemetry metrics
+// and spans.
 package advisor
