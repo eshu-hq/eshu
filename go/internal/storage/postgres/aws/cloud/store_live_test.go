@@ -873,7 +873,7 @@ WHERE fact_kind = 'terraform_state_resource'
 		t.Errorf("shared-name capped16 p95=%s exceeded %s budget", sharedCapP95, maxWarmP95)
 	}
 
-	runScaledGlobalExposureAndCloudflareProofs(ctx, t, db, conn, maxWarmP95)
+	runScaledGlobalExposureAndCloudflareProofs(ctx, t, db, conn)
 }
 
 func seedScaledGlobalExposureAndCloudflareCorpus(ctx context.Context, t *testing.T, db *sql.DB) ([]string, []string) {
@@ -1126,7 +1126,6 @@ func runScaledGlobalExposureAndCloudflareProofs(
 	t *testing.T,
 	db *sql.DB,
 	conn *sql.Conn,
-	maxWarmP95 time.Duration,
 ) {
 	t.Helper()
 	defer func() { _, _ = conn.ExecContext(context.Background(), `RESET plan_cache_mode`) }()
@@ -1261,7 +1260,7 @@ func runScaledGlobalExposureAndCloudflareProofs(
 			err, cappedCFScopeRes.Truncated, len(cappedCFScopeRes.Envelopes), 99*cfRulesetsScope)
 	}
 
-	// Measure uncached SQL p50/p95 across 25 runs at 100% of worst-case bounds (CloudflareWAFCacheTTL = -1).
+	// Measure uncached end-to-end latency across 25 runs at 100% of worst-case bounds (CloudflareWAFCacheTTL = -1).
 	globalTimes := make([]time.Duration, 0, 25)
 	cfUncachedTimes := make([]time.Duration, 0, 25)
 	for i := 0; i < 25; i++ {
@@ -1279,12 +1278,7 @@ func runScaledGlobalExposureAndCloudflareProofs(
 		}
 		cfUncachedTimes = append(cfUncachedTimes, time.Since(cStart))
 	}
-	globalP50 := percentileDuration(globalTimes, 50)
-	globalP95 := percentileDuration(globalTimes, 95)
-	cfUncachedP50 := percentileDuration(cfUncachedTimes, 50)
-	cfUncachedP95 := percentileDuration(cfUncachedTimes, 95)
-
-	// Measure cached-hit p50/p95 across 25 runs on default RelationshipTargetStore (30s TTL).
+	// Measure cached-hit latency across 25 runs on default RelationshipTargetStore (30s TTL).
 	cachedStore := &awscloud.RelationshipTargetStore{DB: postgres.SQLDB{DB: db}}
 	warmRes, err := cachedStore.LoadCloudflareWAFRulesets(ctx)
 	if err != nil || warmRes.Truncated || len(warmRes.Envelopes) != wantCFRulesets {
@@ -1299,21 +1293,17 @@ func runScaledGlobalExposureAndCloudflareProofs(
 		}
 		cfCachedTimes = append(cfCachedTimes, time.Since(cStart))
 	}
-	cfCachedP50 := percentileDuration(cfCachedTimes, 50)
-	cfCachedP95 := percentileDuration(cfCachedTimes, 95)
-
-	maxUncachedDecodeP95 := uncached2kEnvelopeDecodeBudget(maxWarmP95)
-	t.Logf("100%%-BOUND GLOBAL/CLOUDFLARE LATENCY (25 runs, 2,000/4,120 aws-global facts + 100x20=2,000/6,640 cloudflare facts across 104 scopes): LoadGlobalExposureTargets p50=%s p95=%s; LoadCloudflareWAFRulesets(uncached) p50=%s p95=%s; LoadCloudflareWAFRulesets(cached 30s TTL) p50=%s p95=%s (uncached decode budget <%s; SQL EXPLAIN budget <50ms)",
-		globalP50, globalP95, cfUncachedP50, cfUncachedP95, cfCachedP50, cfCachedP95, maxUncachedDecodeP95)
-	if globalP95 >= maxUncachedDecodeP95 {
-		t.Errorf("LoadGlobalExposureTargets p95=%s exceeded %s budget", globalP95, maxUncachedDecodeP95)
+	// Log every sample on pass and fail, then judge all three series in one
+	// place (scaledLatencyViolations; limits per build tag in store_budget_*).
+	series := latencySeries{Global: globalTimes, WAFUncached: cfUncachedTimes, WAFCached: cfCachedTimes}
+	budgets := scaledLatencyBudgets()
+	for _, line := range latencySampleLines(series) {
+		t.Log(line)
 	}
-	if cfUncachedP95 >= maxUncachedDecodeP95 {
-		t.Errorf("LoadCloudflareWAFRulesets uncached p95=%s exceeded %s budget", cfUncachedP95, maxUncachedDecodeP95)
-	}
-	const maxCachedP95 = 10 * time.Millisecond
-	if cfCachedP95 >= maxCachedP95 {
-		t.Errorf("LoadCloudflareWAFRulesets cached p95=%s exceeded %s budget", cfCachedP95, maxCachedP95)
+	t.Logf("100%%-BOUND GLOBAL/CLOUDFLARE LATENCY (25 runs, 2,000/4,120 aws-global facts + 100x20=2,000/6,640 cloudflare facts across 104 scopes): %s",
+		latencySummary(series, budgets))
+	for _, v := range scaledLatencyViolations(series, budgets) {
+		t.Error(v)
 	}
 }
 
