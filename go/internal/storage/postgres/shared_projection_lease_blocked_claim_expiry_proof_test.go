@@ -22,9 +22,9 @@ import (
 // the holder releases. When lease_expires_at is bound client-side at call
 // time, the seconds spent blocked burn TTL before the row exists, so the
 // committed row lands already stale and the cell's capture step (which
-// requires more than 4s of remaining TTL) rejects it. Set
-// ESHU_SHARED_PROJECTION_CLAIM_EXPIRY_PROOF_DSN to run it; it is skipped
-// otherwise, matching the sibling live proofs in this package.
+// requires more than 4s of remaining TTL) rejects it. It reads the
+// postgres-scheduled claim group's DSN, ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN,
+// so the scheduled storage leg runs it; it is skipped when that is unset.
 //
 // The proof holds the production advisory key for 3s while a claim with an
 // 8s TTL blocks behind it, then releases and asserts the committed row keeps
@@ -35,9 +35,9 @@ import (
 //   - Patched (server-side expiry at commit): the row expires ~8s after
 //     commit and the assertion passes.
 func TestClaimPartitionLeaseBlockedClaimKeepsFullTTLAgainstPostgres(t *testing.T) {
-	dsn := os.Getenv("ESHU_SHARED_PROJECTION_CLAIM_EXPIRY_PROOF_DSN")
+	dsn := os.Getenv("ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN")
 	if dsn == "" {
-		t.Skip("set ESHU_SHARED_PROJECTION_CLAIM_EXPIRY_PROOF_DSN to run the blocked claim expiry proof")
+		t.Skip("set ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN to run the blocked claim expiry proof")
 	}
 
 	ctx := context.Background()
@@ -159,9 +159,9 @@ func TestClaimPartitionLeaseBlockedClaimKeepsFullTTLAgainstPostgres(t *testing.T
 //
 // Same DSN gate as the sibling proof above; skipped when unset.
 func TestClaimPartitionLeaseBlockedClaimTakesExpiredRivalAgainstPostgres(t *testing.T) {
-	dsn := os.Getenv("ESHU_SHARED_PROJECTION_CLAIM_EXPIRY_PROOF_DSN")
+	dsn := os.Getenv("ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN")
 	if dsn == "" {
-		t.Skip("set ESHU_SHARED_PROJECTION_CLAIM_EXPIRY_PROOF_DSN to run the rival-takeover proof")
+		t.Skip("set ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN to run the rival-takeover proof")
 	}
 
 	ctx := context.Background()

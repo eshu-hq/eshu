@@ -185,6 +185,14 @@
       "TestProjectorStaleHolderRejectedOnSiblingRowLive"
     ]
   },
+  "go/internal/storage/postgres/shared_projection_lease_blocked_claim_expiry_proof_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestClaimPartitionLeaseBlockedClaimKeepsFullTTLAgainstPostgres",
+      "TestClaimPartitionLeaseBlockedClaimTakesExpiredRivalAgainstPostgres"
+    ]
+  },
   "go/internal/storage/postgres/shared_projection_lease_release_queue_live_test.go": {
     "group": "claim",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

@@ -14,6 +14,7 @@ from golden_corpus_identity import (
     verify_inventory as verify_identity,
     verify_routes as verify_identity_routes,
 )
+from live_tests_proof_dsn import classified_dsn_gated_proofs
 from live_tests_registry import load_ledger_text
 from live_tests_legacy_policy import verify_legacy_policy
 from live_postgres_migrations import MIGRATION_PATHS
@@ -468,6 +469,10 @@ for path in tracked:
     if re.search(r"^func Test\w+\(", src, re.M):
         nonstandard.append(path)
 live = sorted(set(live) | set(nonstandard))
+
+# #12585: a *_proof_test.go that skips on an unset DSN is a live proof too.
+dsn_gated_proofs = classified_dsn_gated_proofs(repo_root, tracked, seen_files)
+live = sorted(set(live) | set(dsn_gated_proofs))
 
 # Unclassified live tests surface before stale rows: in a sparse fixture
 # tree the planted violation must read as unclassified, not as a row

@@ -157,3 +157,44 @@ tests:
     class: verified_scheduled
     reason: "#8932 seeded RED/GREEN of the sweeper-versus-retention orphan: a journal pass paused after its sweeper insert, an Ack that supersedes the swept generation and commits, then a retention prune at a clock that makes it eligible; the pass must hold the generation until it commits, so retention skips it and no activation row is orphaned; disposable database from ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN (env Skip); about 3 s locally on PostgreSQL 18.6; verified daily and PR-triggered claim proof in the postgres-scheduled runner; wall time is logged, not gated"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/shared_projection_lease_blocked_claim_expiry_proof_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12585 postgres-scheduled claim group (ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN): a partition lease claim that blocks behind the domain advisory lock keeps its full TTL once it commits, and a blocked claim takes a rival lease that expired while it waited; both ran against the pinned PostgreSQL image"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/active_work_qa_shape_proof_test.go
+    tag: ~
+    class: scheduled
+    reason: "#12585 no CI job runs this proof: skips unless ESHU_STATUS_ACTIVE_GENERATION_BENCH_DSN or ESHU_POSTGRES_DSN is set; the jobs that set ESHU_POSTGRES_DSN select tests by exact name and none names TestStatusActiveWorkSummaryQAShapePlan; the reducer-contention gate sets ESHU_REQUIRE_ACTIVE_WORK_PROJECTION_PROOF but its -run filter omits this test"
+  - file: go/internal/storage/postgres/facts_cross_batch_fencing_proof_test.go
+    tag: ~
+    class: scheduled
+    reason: "#12585 no CI job runs this proof: skips unless ESHU_POSTGRES_DSN is set; the jobs that set it select tests by exact name and none names TestUpsertFactBatchCrossBatchFencingTokenGuard"
+  - file: go/internal/storage/postgres/ingestion_derived_evidence_fencing_proof_test.go
+    tag: ~
+    class: scheduled
+    reason: "#12585 no CI job runs this proof: skips unless ESHU_POSTGRES_DSN is set; the jobs that set it select tests by exact name and none names TestIngestionStoreCommitScopeGenerationFencesDerivedRelationshipEvidence"
+  - file: go/internal/storage/postgres/ingestion_reopen_correlation_cost_proof_test.go
+    tag: ~
+    class: scheduled
+    reason: "#12585 no CI job runs this proof: skips unless ESHU_CORRELATION_REOPEN_COST_PROOF_DSN is set, and no workflow, action, or script sets it"
+  - file: go/internal/storage/postgres/reducer_queue_batch_claim_funnel_proof_test.go
+    tag: ~
+    class: scheduled
+    reason: "#12585 no CI job runs this proof: skips unless ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN is set; the jobs that set them select tests by exact name and none names TestClaimBatchFunnelReconcilesLive"
+  - file: go/internal/storage/postgres/reducer_queue_batch_fence_precompute_proof_test.go
+    tag: ~
+    class: scheduled
+    reason: "#12585 no CI job runs this proof: skips unless ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN is set; the jobs that set them select tests by exact name and none names TestClaimBatchFencePrecomputeSharedKeyStorm or TestClaimBatchFencePrecomputePlanAndReplay"
+  - file: go/internal/storage/postgres/relationship_family_binary_proof_test.go
+    tag: ~
+    class: scheduled
+    reason: "#12585 no CI job runs this proof: runs retained-data mode only with ESHU_RELATIONSHIP_FAMILY_FULL_BACKFILL_PROOF_DSN and local mode only with ESHU_RELATIONSHIP_FAMILY_INDEX_PROOF_DSN, and no workflow, action, or script sets either"
+  - file: go/internal/storage/postgres/shared_partition_dupkey_proof_test.go
+    tag: ~
+    class: scheduled
+    reason: "#12585 partial: the reducer-contention gate runs TestDeferredBackfillSharedScopeGenerationPublishesOneRowPerPartition and TestDeferredBackfillDistinctScopesPublishOneRowEach by exact name with ESHU_POSTGRES_DSN set, but no job names TestSharedPartitionDupKeySchemasShareTrigramLive, which skips everywhere in CI"
+  - file: go/internal/storage/postgres/shared_projection_lease_heartbeat_proof_test.go
+    tag: ~
+    class: scheduled
+    reason: "#12585 no CI job runs this proof: skips unless ESHU_SHARED_PROJECTION_HEARTBEAT_PROOF_DSN is set, and no workflow, action, or script sets it"

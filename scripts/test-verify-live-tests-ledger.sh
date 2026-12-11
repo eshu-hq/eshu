@@ -354,4 +354,24 @@ pin_fixture_legacy "${calm}/promoted.yaml"
 REPO_ROOT="${repo_root}" LEDGER_PATH="${calm}/promoted.yaml" "${script}" >/dev/null 2>&1 ||
 	fail "validator rejected a reviewed shrink of the legacy exemption set"
 
+# ── #12585: a *_proof_test.go that skips on a missing DSN needs a row ─────
+# The suffix does not matter: a proof that reads an unset DSN is a live proof
+# with no runner unless the ledger names one. A hermetic proof file stays out.
+printf 'package calm\n\nimport (\n\t"os"\n\t"testing"\n)\n\nfunc TestCalmProof(t *testing.T) {\n\tif os.Getenv("ESHU_CALM_PROOF_DSN") == "" {\n\t\tt.Skip("set ESHU_CALM_PROOF_DSN to run the calm proof")\n\t}\n}\n' >"${calm}/calm_skip_proof_test.go"
+printf 'package calm\n\nimport (\n\t"os"\n\t"testing"\n)\n\nconst calmConstProofDSNEnv = "ESHU_CALM_CONST_PROOF_DSN"\n\nfunc TestCalmConstProof(t *testing.T) {\n\t_ = os.Getenv(calmConstProofDSNEnv)\n}\n' >"${calm}/calm_const_proof_test.go"
+printf 'package calm\n\nimport "testing"\n\nfunc TestCalmHermeticProof(t *testing.T) {}\n' >"${calm}/calm_hermetic_proof_test.go"
+cp "${calm}/promoted.yaml" "${calm}/proof-unclassified.yaml"
+proof_err="$(REPO_ROOT="${repo_root}" LEDGER_PATH="${calm}/proof-unclassified.yaml" "${script}" 2>&1)" &&
+	fail "validator passed with unclassified DSN-skipping proof files"
+[[ "${proof_err}" == *"unclassified DSN-gated proof test(s)"* && "${proof_err}" == *"calm_skip_proof_test.go"* &&
+	"${proof_err}" == *"calm_const_proof_test.go"* && "${proof_err}" != *"calm_hermetic_proof_test.go"* ]] ||
+	fail "unexpected unclassified proof error: ${proof_err}"
+cp "${calm}/promoted.yaml" "${calm}/proof-classified.yaml"
+for proof in calm_skip_proof_test.go calm_const_proof_test.go; do
+	printf '  - file: %s/%s\n    tag: ~\n    class: scheduled\n    reason: fixture DSN-gated proof with no CI runner\n' "${calm_rel}" "${proof}" >>"${calm}/proof-classified.yaml"
+done
+pin_fixture_legacy "${calm}/proof-classified.yaml"
+REPO_ROOT="${repo_root}" LEDGER_PATH="${calm}/proof-classified.yaml" "${script}" >/dev/null 2>&1 ||
+	fail "validator rejected classified DSN-skipping proof files beside a hermetic proof file"
+
 printf 'test-verify-live-tests-ledger: RED/GREEN pair passed\n'
