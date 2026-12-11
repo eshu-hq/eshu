@@ -25,9 +25,11 @@ const (
 )
 
 // Budgets. Each is a ceiling on the median of scaleIterations timed runs of
-// the shipped statement, about 5x the slowest median observed while writing
-// this proof, so a noisy CI runner passes while a change that makes either
-// statement walk far more rows does not.
+// the shipped statement. 300ms is about 5x the slowest median observed while
+// writing this proof (claim 40 to 65ms, status 40 to 44ms, single runs up to
+// about 125ms), so a noisy CI runner passes while a change that makes either
+// statement walk many times more rows does not: the claim ratio below and the
+// plan shape pin catch the narrower regressions.
 //
 // Observed medians came from a disposable PostgreSQL 18 container: an x86_64
 // image running under emulation on an arm64 host, so they are not native
@@ -45,15 +47,27 @@ const (
 // 37.4ms (all deferred) and the status read at about 108 to 121ms at 10,000
 // queued, on its own host.
 const (
-	scaleClaimBudget  = 500 * time.Millisecond
-	scaleStatusBudget = 600 * time.Millisecond
+	scaleClaimBudget  = 300 * time.Millisecond
+	scaleStatusBudget = 300 * time.Millisecond
+	// scaleClaimMaxRatio bounds the shipped claim median against the derived
+	// pre-#12470 claim median on the same rows. The shipped statement adds a
+	// filter over the queued rows the index scan steps through, so it is
+	// expected to be somewhat slower or equal: observed 1.33x (2,500 deferred)
+	// and 0.84x (all deferred) in six runs. 3x leaves more than twice
+	// the worst observed ratio for noise, and still fails a plan that no
+	// longer stops at the claim limit (a sort or full scan of the queued set).
+	scaleClaimMaxRatio = 3.0
 )
 
 // scaleShape is one seeded data shape: how many of the oldest queued rows are
-// deferred to a future not_before.
+// deferred to a future not_before, and how to put the table into it. The
+// shapes run as sequential phases of one test over a single 50,000-row load
+// (a second load would cost about 7s of the readiness group's budget), so
+// prepare takes the table as the previous phase left it.
 type scaleShape struct {
 	name     string
 	deferred int
+	prepare  func(ctx context.Context, t *testing.T, database *sql.DB, store *awsfreshnessstore.AWSFreshnessStore, asOf time.Time)
 }
 
 // legacyClaimQuery derives the pre-#12470 claim statement from the shipped
@@ -224,153 +238,197 @@ func timeClaim(ctx context.Context, t *testing.T, database *sql.DB, fn func(*sql
 	return time.Since(began), claimed
 }
 
+// scanClaimedTriggerRow reads one row of the claim statement's RETURNING list
+// into the same column types the production scanner (scanAWSFreshnessTrigger
+// in the store) uses, so the legacy timing pays the same row-read cost the
+// shipped path does.
+func scanClaimedTriggerRow(rows *sql.Rows) error {
+	var (
+		id, deliveryKey, freshnessKey, kind, eventID, account, region, service string
+		resourceType, resourceID, status                                       string
+		duplicates                                                             int
+		observed, received, updated                                            time.Time
+		token                                                                  int64
+	)
+	return rows.Scan(&id, &deliveryKey, &freshnessKey, &kind, &eventID, &account, &region, &service,
+		&resourceType, &resourceID, &status, &duplicates, &observed, &received, &updated, &token)
+}
+
+// timeLegacyClaim runs the derived legacy claim scaleIterations+1 times (the
+// first is a warm-up) and returns the timed samples.
+func timeLegacyClaim(ctx context.Context, t *testing.T, database *sql.DB, legacyClaim string, args []any) []time.Duration {
+	t.Helper()
+	var samples []time.Duration
+	for run := 0; run <= scaleIterations; run++ {
+		elapsed, claimed := timeClaim(ctx, t, database, func(tx *sql.Tx) int {
+			rows, err := tx.QueryContext(ctx, legacyClaim, args...)
+			if err != nil {
+				t.Fatalf("legacy claim: %v", err)
+			}
+			defer func() { _ = rows.Close() }()
+			n := 0
+			for rows.Next() {
+				if err := scanClaimedTriggerRow(rows); err != nil {
+					t.Fatalf("scan legacy claim row: %v", err)
+				}
+				n++
+			}
+			if err := rows.Err(); err != nil {
+				t.Fatalf("read legacy claim rows: %v", err)
+			}
+			return n
+		})
+		if claimed != scaleClaimLimit {
+			t.Fatalf("legacy claim claimed %d rows, want %d (it ignores not_before)", claimed, scaleClaimLimit)
+		}
+		if run > 0 {
+			samples = append(samples, elapsed)
+		}
+	}
+	return samples
+}
+
+// measureScaleShape measures the shipped claim and status statements against
+// the table in the given shape (already prepared) and fails the test on a
+// wrong result, a plan outside the pinned shape, or a budget overrun.
+func measureScaleShape(ctx context.Context, t *testing.T, database *sql.DB, shape scaleShape, asOf time.Time) {
+	t.Helper()
+	wantClaimed := scaleClaimLimit
+	if shape.deferred == 10000 {
+		wantClaimed = 0
+	}
+
+	// Claim: shipped statement through the production store, then the legacy
+	// statement derived from it, on the same rows.
+	var shippedClaim string
+	var shippedSamples []time.Duration
+	var claimArgs []any
+	for run := 0; run <= scaleIterations; run++ {
+		elapsed, claimed := timeClaim(ctx, t, database, func(tx *sql.Tx) int {
+			capture := &awsFreshnessTxCapture{tx: tx}
+			claims, err := awsfreshnessstore.NewAWSFreshnessStore(capture).ClaimQueuedTriggers(ctx, "scale-proof", asOf, scaleClaimLimit, 5*time.Minute)
+			if err != nil {
+				t.Fatalf("%s: ClaimQueuedTriggers: %v", shape.name, err)
+			}
+			shippedClaim, claimArgs = capture.query, capture.args
+			return len(claims)
+		})
+		if claimed != wantClaimed {
+			t.Fatalf("%s: shipped claim claimed %d rows, want %d", shape.name, claimed, wantClaimed)
+		}
+		if run > 0 { // iteration 0 is the warm-up
+			shippedSamples = append(shippedSamples, elapsed)
+		}
+	}
+	legacyClaim := legacyClaimQuery(t, shippedClaim)
+	legacySamples := timeLegacyClaim(ctx, t, database, legacyClaim, claimArgs)
+	claimMedian, legacyClaimMedian := medianDuration(shippedSamples), medianDuration(legacySamples)
+
+	tx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin explain tx: %v", err)
+	}
+	claimPlan := explainAnalyze(ctx, t, tx, shippedClaim, claimArgs)
+	_ = tx.Rollback()
+	t.Logf("%s: shipped claim plan:\n%s", shape.name, claimPlan)
+	if problem := claimPlanProblem(claimPlan); problem != "" {
+		t.Errorf("%s: shipped claim custom plan: %s\n%s", shape.name, problem, claimPlan)
+	}
+
+	// Status backlog: shipped read through the production reader, then the
+	// legacy oldest-queued-age statement.
+	var statusSamples, legacyStatusSamples []time.Duration
+	var age time.Duration
+	var deferred int
+	for run := 0; run <= scaleIterations; run++ {
+		began := time.Now()
+		var err error
+		age, deferred, err = readAWSFreshnessQueuedBacklog(ctx, SQLDB{DB: database}, asOf)
+		elapsed := time.Since(began)
+		if err != nil {
+			t.Fatalf("%s: readAWSFreshnessQueuedBacklog: %v", shape.name, err)
+		}
+		if run > 0 {
+			statusSamples = append(statusSamples, elapsed)
+		}
+	}
+	legacyStatus := legacyStatusQuery(t)
+	var legacyAgeSeconds float64
+	for run := 0; run <= scaleIterations; run++ {
+		began := time.Now()
+		if err := database.QueryRowContext(ctx, legacyStatus, asOf).Scan(&legacyAgeSeconds); err != nil {
+			t.Fatalf("%s: legacy status read: %v", shape.name, err)
+		}
+		if run > 0 {
+			legacyStatusSamples = append(legacyStatusSamples, time.Since(began))
+		}
+	}
+	statusMedian, legacyStatusMedian := medianDuration(statusSamples), medianDuration(legacyStatusSamples)
+
+	// Correctness at scale: the age ignores deferred rows, the count reports
+	// them. Queued row k (1-based) was received (50000-5k)s before asOf; the
+	// oldest claimable one is k = deferred+1.
+	wantAge := time.Duration(scaleTotalRows-scaleQueuedEvery*(shape.deferred+1)) * time.Second
+	if shape.deferred == 10000 {
+		wantAge = 0
+	}
+	if age != wantAge || deferred != shape.deferred {
+		t.Errorf("%s: status backlog = age %s, deferred %d; want age %s, deferred %d", shape.name, age, deferred, wantAge, shape.deferred)
+	}
+	if legacyAge := time.Duration(legacyAgeSeconds) * time.Second; legacyAge != time.Duration(scaleTotalRows-scaleQueuedEvery)*time.Second {
+		t.Errorf("%s: legacy status age = %s, want the oldest queued row's age (it counts deferred rows)", shape.name, legacyAge)
+	}
+	tx2, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin status explain tx: %v", err)
+	}
+	statusPlan := explainAnalyze(ctx, t, tx2, awsFreshnessQueuedBacklogQuery, []any{asOf})
+	_ = tx2.Rollback()
+	t.Logf("%s: shipped status plan:\n%s", shape.name, statusPlan)
+
+	ratio := float64(claimMedian) / float64(legacyClaimMedian)
+	t.Logf("%s: medians over %d runs: claim shipped %s (legacy %s, ratio %.2fx, max %.1fx, budget %s); status shipped %s (legacy %s, budget %s)",
+		shape.name, scaleIterations, claimMedian, legacyClaimMedian, ratio, scaleClaimMaxRatio, scaleClaimBudget,
+		statusMedian, legacyStatusMedian, scaleStatusBudget)
+	if claimMedian > scaleClaimBudget {
+		t.Errorf("%s: claim median %s exceeds budget %s", shape.name, claimMedian, scaleClaimBudget)
+	}
+	if ratio > scaleClaimMaxRatio {
+		t.Errorf("%s: shipped claim median %s is %.2fx the legacy claim median %s on the same rows, want <= %.1fx", shape.name, claimMedian, ratio, legacyClaimMedian, scaleClaimMaxRatio)
+	}
+	if statusMedian > scaleStatusBudget {
+		t.Errorf("%s: status backlog median %s exceeds budget %s", shape.name, statusMedian, scaleStatusBudget)
+	}
+}
+
 // TestAWSFreshnessNotBeforeScaleBudgetLive is the #12470 scaled-perf proof:
 // the shipped claim statement and the shipped status backlog read, run at the
 // PR's production-like cardinality (50,000 triggers, 10,000 queued, 2,500 of
 // the oldest queued deferred, plus an all-deferred shape), must stay inside
-// explicit median budgets, the claim must use
-// aws_freshness_triggers_status_received_idx, and the status read must still
-// ignore deferred rows in the age and count them. The pre-#12470 claim and
-// status statements are derived from the shipped text and measured on the
-// same rows for the before/after comparison.
+// explicit median budgets and within a stated factor of the pre-#12470 claim,
+// the claim must use an index scan of aws_freshness_triggers_status_received_idx
+// with no sort, and the status read must still ignore deferred rows in the age
+// and count them. The pre-#12470 claim and status statements are derived from
+// the shipped text and measured on the same rows for the before/after
+// comparison. The two shapes are sequential phases of this one test (one
+// 50,000-row load), not subtests, so no phase can run without its seed.
 func TestAWSFreshnessNotBeforeScaleBudgetLive(t *testing.T) {
 	database, store := openAWSFreshnessTriggerTableDB(t, false)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	t.Cleanup(cancel)
 	asOf := time.Date(2026, time.December, 10, 12, 0, 0, 0, time.UTC)
 
-	var shippedClaim string
-	for i, shape := range []scaleShape{
-		{name: "2500-oldest-queued-deferred", deferred: 2500},
-		{name: "all-10000-queued-deferred", deferred: 10000},
-	} {
-		t.Run(shape.name, func(t *testing.T) {
-			if i == 0 {
-				seedScaleShape(ctx, t, database, store, asOf, shape.deferred)
-			} else {
+	for _, shape := range []scaleShape{
+		{name: "2500-oldest-queued-deferred", deferred: 2500,
+			prepare: func(ctx context.Context, t *testing.T, database *sql.DB, store *awsfreshnessstore.AWSFreshnessStore, asOf time.Time) {
+				seedScaleShape(ctx, t, database, store, asOf, 2500)
+			}},
+		{name: "all-10000-queued-deferred", deferred: 10000,
+			prepare: func(ctx context.Context, t *testing.T, database *sql.DB, _ *awsfreshnessstore.AWSFreshnessStore, asOf time.Time) {
 				deferEveryQueuedTrigger(ctx, t, database, asOf)
-			}
-			wantClaimed := scaleClaimLimit
-			if shape.deferred == 10000 {
-				wantClaimed = 0
-			}
-
-			// Claim: shipped statement through the production store, then the
-			// legacy statement derived from it, on the same rows.
-			var shippedSamples, legacySamples []time.Duration
-			var claimArgs []any
-			for run := 0; run <= scaleIterations; run++ {
-				elapsed, claimed := timeClaim(ctx, t, database, func(tx *sql.Tx) int {
-					capture := &awsFreshnessTxCapture{tx: tx}
-					claims, err := awsfreshnessstore.NewAWSFreshnessStore(capture).ClaimQueuedTriggers(ctx, "scale-proof", asOf, scaleClaimLimit, 5*time.Minute)
-					if err != nil {
-						t.Fatalf("ClaimQueuedTriggers: %v", err)
-					}
-					shippedClaim, claimArgs = capture.query, capture.args
-					return len(claims)
-				})
-				if claimed != wantClaimed {
-					t.Fatalf("shipped claim claimed %d rows, want %d", claimed, wantClaimed)
-				}
-				if run > 0 { // iteration 0 is the warm-up
-					shippedSamples = append(shippedSamples, elapsed)
-				}
-			}
-			legacyClaim := legacyClaimQuery(t, shippedClaim)
-			for run := 0; run <= scaleIterations; run++ {
-				elapsed, claimed := timeClaim(ctx, t, database, func(tx *sql.Tx) int {
-					rows, err := tx.QueryContext(ctx, legacyClaim, claimArgs...)
-					if err != nil {
-						t.Fatalf("legacy claim: %v", err)
-					}
-					defer func() { _ = rows.Close() }()
-					n := 0
-					for rows.Next() {
-						n++
-					}
-					return n
-				})
-				if claimed != scaleClaimLimit {
-					t.Fatalf("legacy claim claimed %d rows, want %d (it ignores not_before)", claimed, scaleClaimLimit)
-				}
-				if run > 0 {
-					legacySamples = append(legacySamples, elapsed)
-				}
-			}
-			claimMedian, legacyClaimMedian := medianDuration(shippedSamples), medianDuration(legacySamples)
-
-			tx, err := database.BeginTx(ctx, nil)
-			if err != nil {
-				t.Fatalf("begin explain tx: %v", err)
-			}
-			defer func() { _ = tx.Rollback() }()
-			claimPlan := explainAnalyze(ctx, t, tx, shippedClaim, claimArgs)
-			t.Logf("shipped claim plan (%s):\n%s", shape.name, claimPlan)
-			if !strings.Contains(claimPlan, "aws_freshness_triggers_status_received_idx") {
-				t.Errorf("shipped claim custom plan does not use aws_freshness_triggers_status_received_idx:\n%s", claimPlan)
-			}
-			_ = tx.Rollback()
-
-			// Status backlog: shipped read through the production reader, then
-			// the legacy oldest-queued-age statement.
-			var statusSamples, legacyStatusSamples []time.Duration
-			var age time.Duration
-			var deferred int
-			for run := 0; run <= scaleIterations; run++ {
-				began := time.Now()
-				var err error
-				age, deferred, err = readAWSFreshnessQueuedBacklog(ctx, SQLDB{DB: database}, asOf)
-				elapsed := time.Since(began)
-				if err != nil {
-					t.Fatalf("readAWSFreshnessQueuedBacklog: %v", err)
-				}
-				if run > 0 {
-					statusSamples = append(statusSamples, elapsed)
-				}
-			}
-			legacyStatus := legacyStatusQuery(t)
-			var legacyAgeSeconds float64
-			for run := 0; run <= scaleIterations; run++ {
-				began := time.Now()
-				if err := database.QueryRowContext(ctx, legacyStatus, asOf).Scan(&legacyAgeSeconds); err != nil {
-					t.Fatalf("legacy status read: %v", err)
-				}
-				if run > 0 {
-					legacyStatusSamples = append(legacyStatusSamples, time.Since(began))
-				}
-			}
-			statusMedian, legacyStatusMedian := medianDuration(statusSamples), medianDuration(legacyStatusSamples)
-
-			// Correctness at scale: the age ignores deferred rows, the count
-			// reports them. Queued row k (1-based) was received (50000-5k)s
-			// before asOf; the oldest claimable one is k = deferred+1.
-			wantAge := time.Duration(scaleTotalRows-scaleQueuedEvery*(shape.deferred+1)) * time.Second
-			if shape.deferred == 10000 {
-				wantAge = 0
-			}
-			if age != wantAge || deferred != shape.deferred {
-				t.Errorf("status backlog = age %s, deferred %d; want age %s, deferred %d", age, deferred, wantAge, shape.deferred)
-			}
-			legacyAge := time.Duration(legacyAgeSeconds) * time.Second
-			if legacyAge != time.Duration(scaleTotalRows-scaleQueuedEvery)*time.Second {
-				t.Errorf("legacy status age = %s, want the oldest queued row's age (it counts deferred rows)", legacyAge)
-			}
-			tx2, err := database.BeginTx(ctx, nil)
-			if err != nil {
-				t.Fatalf("begin status explain tx: %v", err)
-			}
-			defer func() { _ = tx2.Rollback() }()
-			t.Logf("shipped status plan (%s):\n%s", shape.name, explainAnalyze(ctx, t, tx2, awsFreshnessQueuedBacklogQuery, []any{asOf}))
-
-			t.Logf("%s medians over %d runs: claim shipped %s (legacy %s, budget %s); status shipped %s (legacy %s, budget %s)",
-				shape.name, scaleIterations, claimMedian, legacyClaimMedian, scaleClaimBudget,
-				statusMedian, legacyStatusMedian, scaleStatusBudget)
-			if claimMedian > scaleClaimBudget {
-				t.Errorf("claim median %s exceeds budget %s", claimMedian, scaleClaimBudget)
-			}
-			if statusMedian > scaleStatusBudget {
-				t.Errorf("status backlog median %s exceeds budget %s", statusMedian, scaleStatusBudget)
-			}
-		})
+			}},
+	} {
+		shape.prepare(ctx, t, database, store, asOf)
+		measureScaleShape(ctx, t, database, shape, asOf)
 	}
 }

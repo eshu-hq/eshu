@@ -35,6 +35,9 @@ const (
 	contentionReapEvery   = 20 * time.Millisecond
 	contentionPhaseBudget = 30 * time.Second
 	contentionDeferFor    = time.Hour
+	// contentionReclaimHold is well inside contentionLease, so the re-claimer
+	// completes its batch before the reaper could take it again.
+	contentionReclaimHold = 80 * time.Millisecond
 )
 
 // openAWSFreshnessTriggerTableDB opens a fresh disposable database holding
@@ -55,6 +58,14 @@ func openAWSFreshnessTriggerTableDB(t *testing.T, withAudit bool) (*sql.DB, *aws
 		func(ctx context.Context, database *sql.DB) error {
 			if err := awsfreshnessstore.NewAWSFreshnessStore(SQLDB{DB: database}).EnsureSchema(ctx); err != nil {
 				return err
+			}
+			// Autovacuum would wake on this table mid-proof and its worker is a
+			// backend the non-superuser admin role cannot terminate, so the
+			// teardown's DROP DATABASE failed on a fraction of local runs
+			// ("permission denied to terminate process"). The proofs vacuum
+			// and analyze explicitly where they need to.
+			if _, err := database.ExecContext(ctx, `ALTER TABLE aws_freshness_triggers SET (autovacuum_enabled = false)`); err != nil {
+				return fmt.Errorf("disable autovacuum on the proof table: %w", err)
 			}
 			if withAudit {
 				if _, err := database.ExecContext(ctx, contentionAuditDDL); err != nil {
@@ -111,15 +122,33 @@ type contentionHarness struct {
 	mu      sync.Mutex
 	claimed map[string]string // "trigger_id#token" -> owner; a repeat is two owners on one fenced claim
 
-	batches            [contentionClaimants]atomic.Int64
-	abandoned          atomic.Int64
-	staleRows          atomic.Int64
+	batches   [contentionClaimants]atomic.Int64
+	abandoned atomic.Int64
+	// staleFired counts, per write kind (staleKinds), the rows whose stale
+	// write ran against a live re-claim; staleSkipped counts abandoned rows
+	// whose re-claim window was never caught, so no stale write was issued.
+	staleFired         [len(staleKinds)]atomic.Int64
+	staleSkipped       atomic.Int64
+	staleStop          chan struct{}
+	staleOnce          sync.Once
 	handedOff          atomic.Int64
 	deferred           atomic.Int64
 	reaped             atomic.Int64
 	wg                 sync.WaitGroup
 	staleProbes        sync.WaitGroup
 	unexpectedFailures atomic.Int64
+}
+
+// shutdown stops the claimants and waits for them, then tells every stale
+// holder to take a last look and exit, and waits for them too. It is safe to
+// call more than once and runs on every exit path, including t.Fatalf: a
+// claimant is the only thing that starts a stale holder, so the holders are
+// counted before staleProbes.Wait can run.
+func (h *contentionHarness) shutdown(stopWork context.CancelFunc) {
+	stopWork()
+	h.wg.Wait()
+	h.staleOnce.Do(func() { close(h.staleStop) })
+	h.staleProbes.Wait()
 }
 
 // record notes one observed claim and fails on a repeated (trigger, token).
@@ -144,6 +173,21 @@ func (h *contentionHarness) fail(ctx context.Context, what string, err error) {
 	h.t.Errorf("%s: %v", what, err)
 }
 
+// handlingTime is how long a claimant holds a batch before completing it. A
+// batch carrying a re-claimed row (its fencing token already advanced past 1,
+// so a reaped abandoner held it before) is held for contentionReclaimHold, a
+// window the abandoner's stale holder can reliably hit: a re-claim that
+// completes in a millisecond is over before any poll could see it, which
+// would leave the stale-writer fence unexercised.
+func handlingTime(claims []freshness.StoredTrigger, rng *rand.Rand) time.Duration {
+	for _, claim := range claims {
+		if claim.ClaimFencingToken > 1 {
+			return contentionReclaimHold
+		}
+	}
+	return time.Duration(rng.Intn(3)) * time.Millisecond
+}
+
 // claimant loops ClaimQueuedTriggers with its own owner id. Each claimed batch
 // is handed off, deferred again, or abandoned, chosen at random; handoff and
 // deferral are sometimes re-sent to model a retry after a lost response.
@@ -160,7 +204,7 @@ func (h *contentionHarness) claimant(ctx context.Context, index int, rng *rand.R
 		}
 		h.batches[index].Add(1)
 		h.record(owner, claims)
-		time.Sleep(time.Duration(rng.Intn(3)) * time.Millisecond)
+		time.Sleep(handlingTime(claims, rng))
 		switch roll := rng.Intn(100); {
 		case roll < 8:
 			h.abandoned.Add(int64(len(claims)))
@@ -181,35 +225,6 @@ func (h *contentionHarness) claimant(ctx context.Context, index int, rng *rand.R
 			h.deferred.Add(int64(len(claims)))
 		}
 	}
-}
-
-// staleHolder is the claimant that abandoned a batch and comes back after the
-// reaper took it: once every row's claim has ended (status or fencing token
-// moved on) it fires handoff, deferral and failure writes carrying the old
-// tokens and the stale sentinels. Each must be a no-op; the audit replay
-// fails if any sentinel reached a row. Waiting for the claim to end first
-// matters: a lease that expired but was not yet reaped is still the owner's
-// claim, and completing it is allowed.
-func (h *contentionHarness) staleHolder(ctx context.Context, claims []freshness.StoredTrigger) {
-	defer h.staleProbes.Done()
-	for _, claim := range claims {
-		for ctx.Err() == nil {
-			var status string
-			var token int64
-			err := h.db.QueryRowContext(ctx,
-				`SELECT status, claim_fencing_token FROM aws_freshness_triggers WHERE trigger_id = $1`,
-				claim.TriggerID).Scan(&status, &token)
-			h.fail(ctx, "stale holder poll", err)
-			if err != nil || status != "claimed" || token != claim.ClaimFencingToken {
-				break
-			}
-			time.Sleep(10 * time.Millisecond)
-		}
-	}
-	h.fail(ctx, "stale handoff", h.store.MarkTriggersHandedOff(ctx, claims, staleSentinelHandedOff))
-	h.fail(ctx, "stale defer", h.store.MarkTriggersDeferred(ctx, claims, staleSentinelHandedOff, staleSentinelNotBefore))
-	h.fail(ctx, "stale failure", h.store.MarkTriggersFailed(ctx, claims, staleSentinelHandedOff, "stale_holder", "fenced"))
-	h.staleRows.Add(int64(len(claims)))
 }
 
 // reaper keeps running ReapExpiredTriggerClaims against the live claimants.
@@ -272,11 +287,11 @@ func TestAWSFreshnessClaimContentionUnderBacklogLive(t *testing.T) {
 
 	phase1Ctx, stopPhase1 := context.WithTimeout(ctx, contentionPhaseBudget)
 	defer stopPhase1()
-	h := &contentionHarness{t: t, db: database, store: store, probeCtx: phase1Ctx, claimed: map[string]string{}}
+	h := &contentionHarness{t: t, db: database, store: store, probeCtx: phase1Ctx, claimed: map[string]string{}, staleStop: make(chan struct{})}
 
 	// Phase 1: live claimants, abandonment, and a concurrent reaper.
 	work, stopWork := context.WithCancel(phase1Ctx)
-	defer stopWork()
+	defer h.shutdown(stopWork)
 	phase1Began := time.Now()
 	h.wg.Add(1 + contentionClaimants)
 	go h.reaper(work)
@@ -292,13 +307,9 @@ func TestAWSFreshnessClaimContentionUnderBacklogLive(t *testing.T) {
 		drained = err == nil && remaining == 0
 	}
 	if phase1Ctx.Err() != nil {
-		stopWork()
-		h.wg.Wait()
 		t.Fatalf("phase 1 did not drain within %s: deadlock or starvation under the backlog", contentionPhaseBudget)
 	}
-	stopWork()
-	h.wg.Wait()
-	h.staleProbes.Wait()
+	h.shutdown(stopWork)
 	phase1Wall := time.Since(phase1Began)
 	if h.unexpectedFailures.Load() > 0 {
 		t.Fatalf("%d store calls failed under contention", h.unexpectedFailures.Load())
@@ -374,13 +385,22 @@ func TestAWSFreshnessClaimContentionUnderBacklogLive(t *testing.T) {
 			t.Errorf("claimant-%d never claimed a batch: starved", i)
 		}
 	}
-	if h.abandoned.Load() < 5 || h.deferred.Load() < 50 || h.handedOff.Load() < 50 || h.reaped.Load() < 5 || h.staleRows.Load() < 5 {
-		t.Errorf("proof under-exercised: abandoned=%d deferred=%d handed_off=%d reaped=%d stale_rows=%d",
-			h.abandoned.Load(), h.deferred.Load(), h.handedOff.Load(), h.reaped.Load(), h.staleRows.Load())
+	if h.abandoned.Load() < 5 || h.deferred.Load() < 50 || h.handedOff.Load() < 50 || h.reaped.Load() < 5 {
+		t.Errorf("proof under-exercised: abandoned=%d deferred=%d handed_off=%d reaped=%d",
+			h.abandoned.Load(), h.deferred.Load(), h.handedOff.Load(), h.reaped.Load())
 	}
-	t.Logf("contention: %d rows, %d claimants, phase 1 wall %s; handed_off rows=%d deferred rows=%d abandoned rows=%d reaped=%d stale-holder rows=%d; batches per claimant=%v",
+	// The "no fenced write took effect" replay above is only meaningful if
+	// each fenced statement was actually fired against a live re-claim.
+	for kind, name := range staleKinds {
+		if fired := h.staleFired[kind].Load(); fired < minStaleFired {
+			t.Errorf("stale %s fired against a live re-claim on %d rows, want >= %d (skipped rows: %d): the fence assertion would be vacuous",
+				name, fired, minStaleFired, h.staleSkipped.Load())
+		}
+	}
+	t.Logf("contention: %d rows, %d claimants, phase 1 wall %s; handed_off rows=%d deferred rows=%d abandoned rows=%d reaped=%d stale writes fired handoff/defer/fail=%d/%d/%d skipped rows=%d; batches per claimant=%v",
 		contentionRows, contentionClaimants, phase1Wall.Round(time.Millisecond),
-		h.handedOff.Load(), h.deferred.Load(), h.abandoned.Load(), h.reaped.Load(), h.staleRows.Load(), batchCounts(h))
+		h.handedOff.Load(), h.deferred.Load(), h.abandoned.Load(), h.reaped.Load(),
+		h.staleFired[0].Load(), h.staleFired[1].Load(), h.staleFired[2].Load(), h.staleSkipped.Load(), batchCounts(h))
 }
 
 func batchCounts(h *contentionHarness) []int64 {
