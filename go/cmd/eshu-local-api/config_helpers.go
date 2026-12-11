@@ -75,5 +75,5 @@ func wrapAPIHandlerWithReadCache(
 		return pgaccess.RequiresCheckpoint(apiMux, r, narrationConfigured)
 	})
 	cached := readcache.Middleware(apiMux, checkpointed, readcache.New(cfg, instruments))
-	return query.RequestMetricsMiddlewareWithHandler(apiMux, cached)
+	return query.RequestMetricsMiddleware(apiMux, cached)
 }

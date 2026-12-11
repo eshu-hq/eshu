@@ -88,15 +88,6 @@ func (c *Cache) familyEpoch(family Family) uint64 {
 	return c.store.familyEpoch(family)
 }
 
-// Stats returns the current entry count and payload byte footprint stored in
-// the cache.
-func (c *Cache) Stats() (entries int, totalBytes int64) {
-	if c == nil {
-		return 0, 0
-	}
-	return c.store.stats()
-}
-
 type lruStore struct {
 	cfg         Config
 	instruments *telemetry.Instruments
@@ -113,12 +104,6 @@ func (s *lruStore) familyEpoch(family Family) uint64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.epochs[family]
-}
-
-func (s *lruStore) stats() (int, int64) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.lru.Len(), s.totalBytes
 }
 
 func (s *lruStore) get(ctx context.Context, key CacheKey) (*cachedEntry, bool) {
@@ -144,10 +129,6 @@ func (s *lruStore) get(ctx context.Context, key CacheKey) (*cachedEntry, bool) {
 	s.lru.MoveToFront(elem)
 	s.mu.Unlock()
 	return entry, true
-}
-
-func (s *lruStore) set(ctx context.Context, entry *cachedEntry) {
-	s.setWithEpochCheck(ctx, entry, false, 0)
 }
 
 func (s *lruStore) setIfEpoch(ctx context.Context, entry *cachedEntry, expectedEpoch uint64) {

@@ -44,15 +44,15 @@ func TestLRUStoreCapacityByteCapExpiryAndPurge(t *testing.T) {
 	}
 
 	// Oversized entry (> MaxEntryBytes) is rejected without storing.
-	cache.store.set(ctx, mkEntry(99, FamilySecurity, "1234567890123456"))
-	if n, bytes := cache.Stats(); n != 0 || bytes != 0 {
+	cache.store.setIfEpoch(ctx, mkEntry(99, FamilySecurity, "1234567890123456"), cache.familyEpoch(FamilySecurity))
+	if n, bytes := testCacheStats(cache); n != 0 || bytes != 0 {
 		t.Fatalf("oversized entry stored: stats = (%d, %d), want (0, 0)", n, bytes)
 	}
 
 	// Insert two entries (total 10 bytes <= MaxBytes=20, count=2 <= MaxEntries=2).
-	cache.store.set(ctx, mkEntry(1, FamilySecurity, "aaaaa"))
-	cache.store.set(ctx, mkEntry(2, FamilySupplyChain, "bbbbb"))
-	if n, bytes := cache.Stats(); n != 2 || bytes != 10 {
+	cache.store.setIfEpoch(ctx, mkEntry(1, FamilySecurity, "aaaaa"), cache.familyEpoch(FamilySecurity))
+	cache.store.setIfEpoch(ctx, mkEntry(2, FamilySupplyChain, "bbbbb"), cache.familyEpoch(FamilySupplyChain))
+	if n, bytes := testCacheStats(cache); n != 2 || bytes != 10 {
 		t.Fatalf("stats = (%d, %d), want (2, 10)", n, bytes)
 	}
 
@@ -62,7 +62,7 @@ func TestLRUStoreCapacityByteCapExpiryAndPurge(t *testing.T) {
 	}
 
 	// Insert key 3 -> must evict LRU key 2 due to MaxEntries=2.
-	cache.store.set(ctx, mkEntry(3, FamilyStatus, "ccccc"))
+	cache.store.setIfEpoch(ctx, mkEntry(3, FamilyStatus, "ccccc"), cache.familyEpoch(FamilyStatus))
 	if _, ok := cache.store.get(ctx, mkKey(2)); ok {
 		t.Fatal("expected key 2 to be evicted by MaxEntries")
 	}
@@ -75,8 +75,8 @@ func TestLRUStoreCapacityByteCapExpiryAndPurge(t *testing.T) {
 
 	// Insert 15-byte entry -> total would be 25 > MaxBytes=20, so LRU key 1
 	// (and key 3 if needed) must be evicted to fit within 20 bytes.
-	cache.store.set(ctx, mkEntry(4, FamilySupplyChain, "123456789012345"))
-	if n, bytes := cache.Stats(); n != 2 || bytes != 20 {
+	cache.store.setIfEpoch(ctx, mkEntry(4, FamilySupplyChain, "123456789012345"), cache.familyEpoch(FamilySupplyChain))
+	if n, bytes := testCacheStats(cache); n != 2 || bytes != 20 {
 		t.Fatalf("after MaxBytes eviction stats = (%d, %d), want (2, 20)", n, bytes)
 	}
 	if _, ok := cache.store.get(ctx, mkKey(1)); ok {
@@ -99,9 +99,15 @@ func TestLRUStoreCapacityByteCapExpiryAndPurge(t *testing.T) {
 	if _, ok := cache.store.get(ctx, mkKey(3)); ok {
 		t.Fatal("expected key 3 to expire on Get")
 	}
-	if n, bytes := cache.Stats(); n != 0 || bytes != 0 {
+	if n, bytes := testCacheStats(cache); n != 0 || bytes != 0 {
 		t.Fatalf("after expiry stats = (%d, %d), want (0, 0)", n, bytes)
 	}
+}
+
+func testCacheStats(c *Cache) (int, int64) {
+	c.store.mu.Lock()
+	defer c.store.mu.Unlock()
+	return c.store.lru.Len(), c.store.totalBytes
 }
 
 func TestLRUStoreTailSweepExpiredOnSet(t *testing.T) {
@@ -120,18 +126,18 @@ func TestLRUStoreTailSweepExpiredOnSet(t *testing.T) {
 
 	var k1, k2 CacheKey
 	k1[0], k2[0] = 1, 2
-	cache.store.set(ctx, &cachedEntry{
+	cache.store.setIfEpoch(ctx, &cachedEntry{
 		key: k1, family: FamilySecurity, body: []byte("old"),
 		storedAt: now, expiresAt: now.Add(5 * time.Second), sizeBytes: 3,
-	})
+	}, cache.familyEpoch(FamilySecurity))
 
 	now = now.Add(6 * time.Second)
-	cache.store.set(ctx, &cachedEntry{
+	cache.store.setIfEpoch(ctx, &cachedEntry{
 		key: k2, family: FamilySecurity, body: []byte("new"),
 		storedAt: now, expiresAt: now.Add(5 * time.Second), sizeBytes: 3,
-	})
+	}, cache.familyEpoch(FamilySecurity))
 
-	if n, bytes := cache.Stats(); n != 1 || bytes != 3 {
+	if n, bytes := testCacheStats(cache); n != 1 || bytes != 3 {
 		t.Fatalf("after tail sweep stats = (%d, %d), want (1, 3)", n, bytes)
 	}
 }

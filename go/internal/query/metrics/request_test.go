@@ -118,7 +118,7 @@ func TestRequestMetricsMiddlewareNilMuxIsNotFound(t *testing.T) {
 
 	mux := http.NewServeMux()
 	recNilNext := httptest.NewRecorder()
-	RequestMiddlewareWithHandler(mux, nil).ServeHTTP(recNilNext, httptest.NewRequest(http.MethodGet, "/x", nil))
+	RequestMiddleware(mux, nil).ServeHTTP(recNilNext, httptest.NewRequest(http.MethodGet, "/x", nil))
 	if recNilNext.Code != http.StatusNotFound {
 		t.Fatalf("nil next status = %d, want %d", recNilNext.Code, http.StatusNotFound)
 	}
@@ -140,7 +140,7 @@ func TestRequestMiddlewareWithHandlerInvokesNextAndResolvesMuxPattern(t *testing
 	})
 
 	rec := httptest.NewRecorder()
-	RequestMiddlewareWithHandler(mux, next).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/status/pipeline", nil))
+	RequestMiddleware(mux, next).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/status/pipeline", nil))
 	if !calledNext {
 		t.Fatal("custom next handler was not invoked")
 	}

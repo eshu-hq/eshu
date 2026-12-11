@@ -512,7 +512,7 @@ func TestMiddlewarePanicRecoveryRemovesFlightAndDoesNotCache(t *testing.T) {
 	if c := <-res2; c != http.StatusInternalServerError {
 		t.Fatalf("joiner panic status = %d, want 500", c)
 	}
-	if n, _ := cache.Stats(); n != 0 {
+	if n, _ := testCacheStats(cache); n != 0 {
 		t.Fatalf("cache entries after panic = %d, want 0", n)
 	}
 
@@ -572,14 +572,14 @@ func TestMiddlewareSuppressionPostPurgesSupplyChainAndFencesInFlight(t *testing.
 	handler.ServeHTTP(recSC, httptest.NewRequest(http.MethodGet, "/api/v0/supply-chain/impact/findings", nil))
 	recSec := httptest.NewRecorder()
 	handler.ServeHTTP(recSec, httptest.NewRequest(http.MethodGet, "/api/v0/security/findings", nil))
-	if n, _ := cache.Stats(); n != 2 {
+	if n, _ := testCacheStats(cache); n != 2 {
 		t.Fatalf("warm stats = %d, want 2", n)
 	}
 
 	// Failed 400 POST must NOT purge supply_chain.
 	recFail := httptest.NewRecorder()
 	handler.ServeHTTP(recFail, httptest.NewRequest(http.MethodPost, "/api/v0/supply-chain/impact/suppressions?fail=1", nil))
-	if n, _ := cache.Stats(); n != 2 {
+	if n, _ := testCacheStats(cache); n != 2 {
 		t.Fatalf("after 400 POST stats = %d, want 2", n)
 	}
 
@@ -589,7 +589,7 @@ func TestMiddlewareSuppressionPostPurgesSupplyChainAndFencesInFlight(t *testing.
 	if recOK.Code != http.StatusCreated {
 		t.Fatalf("POST status = %d, want 201", recOK.Code)
 	}
-	if n, _ := cache.Stats(); n != 1 {
+	if n, _ := testCacheStats(cache); n != 1 {
 		t.Fatalf("after 201 POST stats = %d, want 1 (security only)", n)
 	}
 
