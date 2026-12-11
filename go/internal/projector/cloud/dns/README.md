@@ -20,4 +20,4 @@ Depends on `internal/factenvelope`, `internal/facts`, `internal/facts/cloud`, `i
 
 ## Verification
 
-Run `GOTOOLCHAIN=go1.26.11 go -C go test -race -count=1 ./internal/projector/cloud/dns/...`.
+Run `GOTOOLCHAIN=go1.26.12 go -C go test -race -count=1 ./internal/projector/cloud/dns/...`.
