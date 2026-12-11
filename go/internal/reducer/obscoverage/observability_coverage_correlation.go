@@ -158,7 +158,8 @@ func (h ObservabilityCoverageCorrelationHandler) Handle(ctx context.Context, int
 	if h.Writer == nil {
 		return reducercontract.Result{}, fmt.Errorf("observability coverage correlation writer is required")
 	}
-	if result, done, err := h.zeroRefreshGate(ctx, intent); err != nil || done {
+	result, done, priorRows, err := h.zeroRefreshGate(ctx, intent)
+	if err != nil || done {
 		return result, err
 	}
 
@@ -179,15 +180,15 @@ func (h ObservabilityCoverageCorrelationHandler) Handle(ctx context.Context, int
 		return reducercontract.Result{}, err
 	}
 	zeroRefresh := h.isZeroRefresh(intent)
-	projectionQuarantined, superseded, err := h.projectReadModelAndGraph(ctx, intent, envelopes, zeroRefresh)
+	projectionQuarantined, superseded, err := h.projectReadModelAndGraph(ctx, intent, envelopes)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
 	if superseded {
 		if zeroRefresh {
-			h.recordZeroRefresh(ctx, intent, telemetry.ReadModelZeroRefreshOutcomeSuperseded, true)
+			h.recordZeroRefresh(ctx, intent, telemetry.ReadModelZeroRefreshOutcomeSuperseded, priorRows)
 		}
-		return h.supersededResult(intent, "observability coverage: generation superseded before the read-model write"), nil
+		return h.supersededResult(intent, "observability coverage: generation superseded at the fenced read-model write; no graph or coverage write"), nil
 	}
 	quarantined = factdecode.DedupeQuarantined(quarantined, projectionQuarantined)
 	// Per-fact isolation: a malformed aws_resource/aws_relationship fact (a
@@ -209,8 +210,9 @@ func (h ObservabilityCoverageCorrelationHandler) Handle(ctx context.Context, int
 	}
 	h.emitCounters(ctx, decisions)
 	if zeroRefresh {
-		// Both the graph retract and the read-model prune landed.
-		h.recordZeroRefresh(ctx, intent, telemetry.ReadModelZeroRefreshOutcomeRefreshed, true)
+		// The fenced read-model prune, the topology retract, and the
+		// coverage write all landed; count refreshed exactly once.
+		h.recordZeroRefresh(ctx, intent, telemetry.ReadModelZeroRefreshOutcomeRefreshed, priorRows)
 	}
 
 	return reducercontract.Result{

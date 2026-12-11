@@ -93,7 +93,8 @@ func (h IncidentRoutingMaterializationHandler) Handle(
 	if h.Writer == nil {
 		return reducercontract.Result{}, fmt.Errorf("incident routing materialization writer is required")
 	}
-	if result, done, err := h.zeroRefreshGate(ctx, intent); err != nil || done {
+	result, done, priorRows, err := h.zeroRefreshGate(ctx, intent)
+	if err != nil || done {
 		return result, err
 	}
 
@@ -117,20 +118,21 @@ func (h IncidentRoutingMaterializationHandler) Handle(
 	extractDuration := time.Since(extractStart)
 
 	zeroRefresh := h.isZeroRefresh(intent)
-	graph, projectionQuarantined, superseded, err := h.projectReadModelAndGraph(ctx, intent, raw.Facts, inputs, rows, zeroRefresh)
+	graph, projectionQuarantined, superseded, err := h.projectReadModelAndGraph(ctx, intent, raw.Facts, inputs, rows)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
 	if superseded {
 		if zeroRefresh {
-			h.recordZeroRefresh(ctx, intent, telemetry.ReadModelZeroRefreshOutcomeSuperseded, true)
+			h.recordZeroRefresh(ctx, intent, telemetry.ReadModelZeroRefreshOutcomeSuperseded, priorRows)
 		}
-		return h.supersededResult(intent, "incident routing: generation superseded before the read-model write"), nil
+		return h.supersededResult(intent, "incident routing: generation superseded at the fenced read-model write; no graph write"), nil
 	}
 	quarantined = factdecode.DedupeQuarantined(quarantined, projectionQuarantined)
 	if zeroRefresh {
-		// Both the graph retract and the read-model prune landed.
-		h.recordZeroRefresh(ctx, intent, telemetry.ReadModelZeroRefreshOutcomeRefreshed, true)
+		// The fenced read-model prune and the graph phase both landed;
+		// count refreshed exactly once.
+		h.recordZeroRefresh(ctx, intent, telemetry.ReadModelZeroRefreshOutcomeRefreshed, priorRows)
 	}
 
 	h.recordEvidenceCounter(ctx, rows, tally)

@@ -11457,12 +11457,12 @@ const (
 	// ReadModelZeroRefreshOutcomeSkippedNoPriorRows means the reducer probe
 	// found no prior read-model rows, so the intent acked as a no-op.
 	ReadModelZeroRefreshOutcomeSkippedNoPriorRows = "skipped_no_prior_rows"
-	// ReadModelZeroRefreshOutcomeRefreshed means the reducer probe found prior
-	// rows and both the graph retract and the read-model prune succeeded. It
-	// is recorded only after both writes land, never on error.
+	// ReadModelZeroRefreshOutcomeRefreshed means the fenced read-model prune
+	// and the graph retract both succeeded. It is recorded once, only after
+	// both writes land, never on error.
 	ReadModelZeroRefreshOutcomeRefreshed = "refreshed"
-	// ReadModelZeroRefreshOutcomeSuperseded means a newer generation was
-	// active, so the intent acked superseded without a read-model prune.
+	// ReadModelZeroRefreshOutcomeSuperseded means a newer generation was active
+	// (probe or fenced write), so the intent acked with no graph or prune write.
 	ReadModelZeroRefreshOutcomeSuperseded = "superseded"
 )
 

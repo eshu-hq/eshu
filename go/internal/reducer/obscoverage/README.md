@@ -25,7 +25,7 @@ pipeline, and nothing else in the reducer depends on its internals.
 | `decodeObservabilityMetadataView` | `observability_coverage_metadata_decode.go` | the typed-contracts decode seam dispatching on fact kind (folder, dashboard, datasource, alert rule, scrape config, and 12 more) |
 | `observabilityMetadataView` | `observability_coverage_metadata_view.go` | the flat, typed read view the metadata classifier reads instead of raw payload map lookups |
 | observed-fact view accessors | `observability_coverage_metadata_view_observed.go` | the observed-layer subset of `observabilityMetadataView` (dashboard/target/rule/log/trace signal facts) |
-| `zeroRefreshGate` | `observability_coverage_zero_refresh.go` | #12436 gate for projector zero-refresh intents (`zero_refresh: true` payload): probes `observability_assets_current` and the scope's active generation; a superseded generation acks `superseded` with no graph or read-model call, no prior rows acks with zero canonical writes and no fact load, prior rows retract the topology first and prune the read model second so either failure retries |
+| `zeroRefreshGate` | `observability_coverage_zero_refresh.go` | #12436 gate for projector zero-refresh intents (`zero_refresh: true` payload): probes `observability_assets_current` and the scope's active generation; a superseded generation acks `superseded` with no graph or read-model call on any attempt, no prior rows on the first attempt (`AttemptCount <= 1`) acks with zero canonical writes and no fact load; otherwise the fenced read-model prune runs first and the topology retract second, a `Superseded` prune makes no graph call, and a retry (`AttemptCount > 1`) after a topology or coverage-write failure skips the no-rows fast exit and reruns the idempotent prune and retract |
 | `ObservabilityAssetsProjector` (`assets/` child subpackage) | `observability_coverage_correlation.go`, `assets/` | optional generation-fenced read-model projector that upserts `observability_assets_current` and prunes superseded-generation rows (#12235); its `ProbeScope` probe backs the zero-refresh gate; a `Superseded` write result stops the intent before any graph write |
 | `ExtractObservabilityTopologyRows`, `ObservabilityTopologyWriter` | `observability_topology_rows.go`, `observability_topology_bridges.go`, `observability_topology_handler.go` | the #12236 Neo4j observability topology (dashboards, sources, alert rules, Loki streams, Tempo services + exact bridges); driven by the correlation handler's optional `TopologyWriter` and by the materialization handler when its edge writer implements the port |
 
@@ -95,8 +95,9 @@ Documents rejected for a malformed payload increment the shared
 `eshu_dp_observability_assets_rows_total` (labeled by `operation` = `projected`
 or `pruned`, and `asset_kind`). Zero-refresh intents record
 `eshu_dp_read_model_zero_refresh_total{lane="observability_assets",outcome}`
-(`skipped_no_prior_rows`, `superseded`, or `refreshed`; `refreshed` only after
-both the graph retract and the read-model prune land) and log
+(`skipped_no_prior_rows`, `superseded`, or `refreshed`; `refreshed` once, only
+after the read-model prune, the topology retract, and the coverage write
+land) and log
 `read model zero-refresh evaluated`. The reducer
 executions that run either handler remain covered by
 `eshu_dp_reducer_executions_total` and `eshu_dp_reducer_run_duration_seconds`.

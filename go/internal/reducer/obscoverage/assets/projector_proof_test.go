@@ -79,9 +79,10 @@ func TestProjectorRedeliveryProducesIdenticalWrites(t *testing.T) {
 // boundary: when the reducer runs a zero-refresh intent for an empty
 // complete generation, the projector emits a complete zero-row write so the
 // store prunes every prior row. The projector enqueues that intent for an
-// eligible non-first generation with no lane facts, and the reducer calls
-// Project only after ProbeScope finds prior rows on the active generation
-// and the graph retract has succeeded.
+// eligible non-first generation with no lane facts. The reducer calls
+// Project when ProbeScope reports the generation still active and either
+// finds prior rows or the intent is a retry (AttemptCount > 1), and it runs
+// the graph retract only after this fenced write is not Superseded.
 func TestProjectorEmptyGenerationEmitsCompleteZeroRowWrite(t *testing.T) {
 	t.Parallel()
 

@@ -43,14 +43,19 @@
 // correlation handler when a complete generation carried no observability.*
 // facts. zeroRefreshGate calls ObservabilityAssetsProjector.ProbeScope before
 // any fact load: a superseded generation acks superseded with no graph or
-// read-model call; no prior observability_assets_current rows acks a
-// zero-write success; prior rows run the topology retract with complete=true
-// FIRST and the read-model prune SECOND, so a failure at either step leaves
-// the rows the gate keys its retry on. A fact-triggered intent whose
-// read-model write reports Superseded returns superseded before any graph
-// write. It records
+// read-model call on every attempt; no prior observability_assets_current
+// rows on the first attempt (AttemptCount <= 1) acks a zero-write success;
+// otherwise the handler runs the read-model prune FIRST, under the
+// advisory-locked active_generation_id fence in ReplaceScopeGeneration, and
+// the topology retract with complete=true SECOND. A Superseded answer from
+// that fenced write stops the intent with zero graph calls, on zero-refresh
+// and fact-triggered intents alike, so a stale intent never retracts a newer
+// generation's topology. A topology or coverage-write failure after the
+// prune is retried with AttemptCount > 1, which bypasses the no-rows fast
+// exit and reruns the idempotent zero-row prune and retract. It records
 // eshu_dp_read_model_zero_refresh_total{lane="observability_assets"} (refreshed
-// only after both writes land) and logs "read model zero-refresh evaluated".
+// once, only after the prune, retract, and coverage write land) and logs
+// "read model zero-refresh evaluated".
 //
 // # Package boundary
 //

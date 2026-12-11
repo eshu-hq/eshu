@@ -64,9 +64,11 @@ Emits `eshu_dp_pagerduty_entities_rows_total{outcome}` and
   intent for a complete, non-first `pagerduty` or `terraform_state`
   generation with no incident, incident-context, or incident-routing facts. The handler probes
   `Projector.ProbeScope` first. A superseded generation acks without any
-  write; with no prior rows it acks without calling `Project`; with prior
-  rows it retracts graph evidence and topology and then calls `Project` with
-  no envelopes and `ReconcileComplete=true`, which prunes both tables.
+  write; with no prior rows on the first attempt it acks without calling
+  `Project`; otherwise it calls `Project` with no envelopes and
+  `ReconcileComplete=true`, which prunes both tables under the
+  active-generation fence, and retracts graph evidence and topology only
+  after that write is not `Superseded`.
 
 ## Related docs
 

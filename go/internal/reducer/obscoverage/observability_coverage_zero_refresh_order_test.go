@@ -85,12 +85,22 @@ func zeroRefreshOrderHandler(t *testing.T, projector *statefulAssetsProjector, t
 	return handler, func() map[string]int64 { return zeroRefreshOutcomes(t, reader) }
 }
 
-// TestObservabilityZeroRefreshGraphFailureRetriesBeforePrune proves a
-// transient graph failure on attempt 1 leaves the read-model rows in place,
-// so attempt 2 still probes rows, retries the graph retract, and only then
-// prunes. Pruning first would make attempt 2 ack skipped_no_prior_rows and
-// strand the stale topology.
-func TestObservabilityZeroRefreshGraphFailureRetriesBeforePrune(t *testing.T) {
+// zeroRefreshObsAttempt is the zero-refresh intent as the reducer queue
+// claims it on the given attempt (attempt_count is 1 on the first claim and
+// increments on every counting retry or lease-expiry reclaim).
+func zeroRefreshObsAttempt(attempt int) reducercontract.Intent {
+	intent := zeroRefreshObsIntent()
+	intent.AttemptCount = attempt
+	return intent
+}
+
+// TestObservabilityZeroRefreshGraphFailureRetriesAfterPrune proves the
+// read model prunes FIRST under the advisory-locked active-generation fence,
+// and that a transient graph failure after that prune still converges:
+// attempt 2 probes no rows but, being a retry, bypasses the
+// skipped_no_prior_rows fast exit, reruns the idempotent zero-row prune and
+// the topology retract, and counts refreshed exactly once.
+func TestObservabilityZeroRefreshGraphFailureRetriesAfterPrune(t *testing.T) {
 	t.Parallel()
 
 	var events []string
@@ -99,21 +109,21 @@ func TestObservabilityZeroRefreshGraphFailureRetriesBeforePrune(t *testing.T) {
 	topology := &eventTopologyWriter{events: &events, errs: []error{boom}}
 	handler, outcomes := zeroRefreshOrderHandler(t, projector, topology)
 
-	if _, err := handler.Handle(context.Background(), zeroRefreshObsIntent()); !errors.Is(err, boom) {
+	if _, err := handler.Handle(context.Background(), zeroRefreshObsAttempt(1)); !errors.Is(err, boom) {
 		t.Fatalf("attempt 1 error = %v, want wrapped %v", err, boom)
 	}
-	if !projector.rows || len(projector.reqs) != 0 {
-		t.Fatalf("attempt 1 pruned the read model (rows=%v projects=%d); graph must run first", projector.rows, len(projector.reqs))
+	if want := []string{"probe", "project", "topology"}; !reflect.DeepEqual(events, want) || projector.rows {
+		t.Fatalf("attempt 1 events=%v rows=%v, want %v and pruned", events, projector.rows, want)
 	}
 	if got := outcomes(); len(got) != 0 {
 		t.Fatalf("attempt 1 metrics = %v, want none on error", got)
 	}
 
-	result, err := handler.Handle(context.Background(), zeroRefreshObsIntent())
+	result, err := handler.Handle(context.Background(), zeroRefreshObsAttempt(2))
 	if err != nil || result.Status != reducercontract.ResultStatusSucceeded {
 		t.Fatalf("attempt 2 = %+v, %v; want succeeded", result, err)
 	}
-	if want := []string{"probe", "topology", "probe", "topology", "project"}; !reflect.DeepEqual(events, want) {
+	if want := []string{"probe", "project", "topology", "probe", "project", "topology"}; !reflect.DeepEqual(events, want) {
 		t.Fatalf("events = %v, want %v", events, want)
 	}
 	if projector.rows || !topology.complete {
@@ -125,8 +135,8 @@ func TestObservabilityZeroRefreshGraphFailureRetriesBeforePrune(t *testing.T) {
 }
 
 // TestObservabilityZeroRefreshPruneFailureRetries proves a read-model
-// failure after a successful graph retract leaves rows, so attempt 2 reruns
-// the idempotent retract and then prunes.
+// failure on attempt 1 makes no graph call and leaves rows, so attempt 2
+// prunes and then retracts the topology.
 func TestObservabilityZeroRefreshPruneFailureRetries(t *testing.T) {
 	t.Parallel()
 
@@ -136,19 +146,19 @@ func TestObservabilityZeroRefreshPruneFailureRetries(t *testing.T) {
 	topology := &eventTopologyWriter{events: &events}
 	handler, outcomes := zeroRefreshOrderHandler(t, projector, topology)
 
-	if _, err := handler.Handle(context.Background(), zeroRefreshObsIntent()); !errors.Is(err, boom) {
+	if _, err := handler.Handle(context.Background(), zeroRefreshObsAttempt(1)); !errors.Is(err, boom) {
 		t.Fatalf("attempt 1 error = %v, want wrapped %v", err, boom)
 	}
-	if !projector.rows {
-		t.Fatal("attempt 1 rows pruned despite projector error")
+	if want := []string{"probe", "project"}; !reflect.DeepEqual(events, want) || !projector.rows {
+		t.Fatalf("attempt 1 events=%v rows=%v, want %v and rows kept", events, projector.rows, want)
 	}
 	if got := outcomes(); len(got) != 0 {
 		t.Fatalf("attempt 1 metrics = %v, want none on error", got)
 	}
-	if _, err := handler.Handle(context.Background(), zeroRefreshObsIntent()); err != nil {
+	if _, err := handler.Handle(context.Background(), zeroRefreshObsAttempt(2)); err != nil {
 		t.Fatalf("attempt 2 error = %v", err)
 	}
-	if want := []string{"probe", "topology", "project", "probe", "topology", "project"}; !reflect.DeepEqual(events, want) {
+	if want := []string{"probe", "project", "probe", "project", "topology"}; !reflect.DeepEqual(events, want) {
 		t.Fatalf("events = %v, want %v", events, want)
 	}
 	if projector.rows {
@@ -159,36 +169,84 @@ func TestObservabilityZeroRefreshPruneFailureRetries(t *testing.T) {
 	}
 }
 
-// TestObservabilityZeroRefreshSupersededSkipsGraph proves a zero-refresh
-// intent whose generation is no longer active acks superseded before any
-// fact load, graph call, or read-model write, and never counts refreshed.
-func TestObservabilityZeroRefreshSupersededSkipsGraph(t *testing.T) {
+// TestObservabilityZeroRefreshCoverageWriteFailureRetries proves a coverage
+// writer failure after the prune and the topology retract does not strand
+// the retry: attempt 2 probes no rows, bypasses skipped_no_prior_rows, and
+// counts refreshed exactly once when the writer succeeds.
+func TestObservabilityZeroRefreshCoverageWriteFailureRetries(t *testing.T) {
 	t.Parallel()
 
 	var events []string
-	projector := &statefulAssetsProjector{events: &events, rows: true, active: "gen-3"}
+	boom := errors.New("coverage write transient")
+	projector := &statefulAssetsProjector{events: &events, rows: true, active: "gen-2"}
 	topology := &eventTopologyWriter{events: &events}
 	handler, outcomes := zeroRefreshOrderHandler(t, projector, topology)
-	loader := handler.FactLoader.(*countingObsFactLoader)
+	writer := &countingCoverageWriter{events: &events, errs: []error{boom}}
+	handler.Writer = writer
 
-	result, err := handler.Handle(context.Background(), zeroRefreshObsIntent())
-	if err != nil {
-		t.Fatalf("Handle() error = %v", err)
+	if _, err := handler.Handle(context.Background(), zeroRefreshObsAttempt(1)); !errors.Is(err, boom) {
+		t.Fatalf("attempt 1 error = %v, want wrapped %v", err, boom)
 	}
-	if result.Status != reducercontract.ResultStatusSuperseded || result.CanonicalWrites != 0 || result.IntentID != "intent-zero" {
-		t.Fatalf("result = %+v, want superseded with 0 writes", result)
+	if got := outcomes(); len(got) != 0 || projector.rows {
+		t.Fatalf("attempt 1 metrics=%v rows=%v, want none and pruned", got, projector.rows)
 	}
-	if !reflect.DeepEqual(events, []string{"probe"}) || loader.loads != 0 || !projector.rows {
-		t.Fatalf("events=%v loads=%d rows=%v, want probe only", events, loader.loads, projector.rows)
+	if _, err := handler.Handle(context.Background(), zeroRefreshObsAttempt(2)); err != nil {
+		t.Fatalf("attempt 2 error = %v", err)
 	}
-	if got := outcomes(); !reflect.DeepEqual(got, map[string]int64{"observability_assets/superseded": 1}) {
-		t.Fatalf("metrics = %v, want one superseded", got)
+	want := []string{"probe", "project", "topology", "coverage", "probe", "project", "topology", "coverage"}
+	if !reflect.DeepEqual(events, want) {
+		t.Fatalf("events = %v, want %v", events, want)
+	}
+	if got := outcomes(); !reflect.DeepEqual(got, map[string]int64{"observability_assets/refreshed": 1}) {
+		t.Fatalf("metrics = %v, want one refreshed and no skipped_no_prior_rows", got)
+	}
+}
+
+// TestObservabilityZeroRefreshSupersededSkipsGraph proves a zero-refresh
+// intent whose generation is no longer active acks superseded before any
+// fact load, graph call, or read-model write on the first claim and on a
+// retry alike, and never counts refreshed.
+func TestObservabilityZeroRefreshSupersededSkipsGraph(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name    string
+		attempt int
+		rows    bool
+	}{
+		{name: "first attempt with rows", attempt: 1, rows: true},
+		{name: "retry with rows", attempt: 2, rows: true},
+		{name: "retry after prune", attempt: 2, rows: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var events []string
+			projector := &statefulAssetsProjector{events: &events, rows: tc.rows, active: "gen-3"}
+			topology := &eventTopologyWriter{events: &events}
+			handler, outcomes := zeroRefreshOrderHandler(t, projector, topology)
+			loader := handler.FactLoader.(*countingObsFactLoader)
+
+			result, err := handler.Handle(context.Background(), zeroRefreshObsAttempt(tc.attempt))
+			if err != nil {
+				t.Fatalf("Handle() error = %v", err)
+			}
+			if result.Status != reducercontract.ResultStatusSuperseded || result.CanonicalWrites != 0 || result.IntentID != "intent-zero" {
+				t.Fatalf("result = %+v, want superseded with 0 writes", result)
+			}
+			if !reflect.DeepEqual(events, []string{"probe"}) || loader.loads != 0 || projector.rows != tc.rows {
+				t.Fatalf("events=%v loads=%d rows=%v, want probe only", events, loader.loads, projector.rows)
+			}
+			if got := outcomes(); !reflect.DeepEqual(got, map[string]int64{"observability_assets/superseded": 1}) {
+				t.Fatalf("metrics = %v, want one superseded", got)
+			}
+		})
 	}
 }
 
 // TestObservabilityZeroRefreshProjectSupersededNotRefreshed proves a
-// generation superseded between the probe and the write acks superseded and
-// never counts refreshed.
+// generation superseded between the probe and the fenced read-model write
+// acks superseded with zero graph calls, so a newer generation's topology
+// is never retracted, and never counts refreshed.
 func TestObservabilityZeroRefreshProjectSupersededNotRefreshed(t *testing.T) {
 	t.Parallel()
 
@@ -197,9 +255,12 @@ func TestObservabilityZeroRefreshProjectSupersededNotRefreshed(t *testing.T) {
 	topology := &eventTopologyWriter{events: &events}
 	handler, outcomes := zeroRefreshOrderHandler(t, projector, topology)
 
-	result, err := handler.Handle(context.Background(), zeroRefreshObsIntent())
+	result, err := handler.Handle(context.Background(), zeroRefreshObsAttempt(1))
 	if err != nil || result.Status != reducercontract.ResultStatusSuperseded {
 		t.Fatalf("Handle() = %+v, %v; want superseded", result, err)
+	}
+	if want := []string{"probe", "project"}; !reflect.DeepEqual(events, want) || topology.calls != 0 {
+		t.Fatalf("events=%v topology calls=%d, want %v and no graph call", events, topology.calls, want)
 	}
 	if got := outcomes(); !reflect.DeepEqual(got, map[string]int64{"observability_assets/superseded": 1}) {
 		t.Fatalf("metrics = %v, want one superseded and no refreshed", got)
@@ -232,10 +293,24 @@ func TestObservabilityFactTriggeredProjectSupersededSkipsGraph(t *testing.T) {
 	}
 }
 
-// countingCoverageWriter counts coverage fact writes.
-type countingCoverageWriter struct{ calls int }
+// countingCoverageWriter counts coverage fact writes, records them into an
+// optional shared event log, and fails the leading writes with queued
+// errors.
+type countingCoverageWriter struct {
+	calls  int
+	events *[]string
+	errs   []error
+}
 
 func (w *countingCoverageWriter) WriteObservabilityCoverageCorrelations(context.Context, ObservabilityCoverageCorrelationWrite) (ObservabilityCoverageCorrelationWriteResult, error) {
 	w.calls++
+	if w.events != nil {
+		*w.events = append(*w.events, "coverage")
+	}
+	if len(w.errs) > 0 {
+		err := w.errs[0]
+		w.errs = w.errs[1:]
+		return ObservabilityCoverageCorrelationWriteResult{}, err
+	}
 	return ObservabilityCoverageCorrelationWriteResult{}, nil
 }

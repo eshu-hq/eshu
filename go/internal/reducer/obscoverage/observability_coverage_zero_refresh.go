@@ -32,32 +32,41 @@ func (h ObservabilityCoverageCorrelationHandler) isZeroRefresh(intent reducercon
 // table:
 //
 //   - superseded (a different generation is active): return done=true with
-//     a superseded, zero-write result before any graph call, so a stale
-//     intent can never retract the newer generation's topology;
-//   - no prior rows: nothing to prune; return done=true with a succeeded,
-//     zero-write result (no fact load, no read-model write, no graph call);
-//   - prior rows: return done=false so Handle retracts the topology FIRST
-//     and prunes the read model SECOND (see projectReadModelAndGraph);
+//     a superseded, zero-write result before any fact load, read-model write,
+//     or graph call, on every attempt, so a stale intent can never retract
+//     the newer generation's topology;
+//   - no prior rows on the first attempt (AttemptCount <= 1): nothing to
+//     prune; return done=true with a succeeded, zero-write result (no fact
+//     load, no read-model write, no graph call);
+//   - no prior rows on a retry (AttemptCount > 1): return done=false. An
+//     earlier attempt may have pruned the read model and then failed the
+//     topology retract or the coverage write, so the retry must finish that
+//     work instead of acking skipped_no_prior_rows over stale topology;
+//   - prior rows: return done=false so Handle runs the fenced read-model
+//     prune FIRST and the topology retract SECOND (see
+//     projectReadModelAndGraph);
 //   - probe error: returned wrapped so the queue retries the intent.
 //
-// A fact-triggered intent, or a handler wired without an assets projector,
+// priorRows reports the probe's HasRows answer so Handle's later outcome log
+// stays truthful on a retry that found the rows already pruned. A
+// fact-triggered intent, or a handler wired without an assets projector,
 // returns done=false without probing.
 func (h ObservabilityCoverageCorrelationHandler) zeroRefreshGate(
 	ctx context.Context,
 	intent reducercontract.Intent,
-) (reducercontract.Result, bool, error) {
+) (result reducercontract.Result, done bool, priorRows bool, err error) {
 	if !h.isZeroRefresh(intent) {
-		return reducercontract.Result{}, false, nil
+		return reducercontract.Result{}, false, false, nil
 	}
 	probe, err := h.AssetsProjector.ProbeScope(ctx, intent.ScopeID, intent.GenerationID)
 	if err != nil {
-		return reducercontract.Result{}, false, fmt.Errorf("zero-refresh probe observability_assets_current: %w", err)
+		return reducercontract.Result{}, false, false, fmt.Errorf("zero-refresh probe observability_assets_current: %w", err)
 	}
 	switch {
 	case probe.Superseded:
 		h.recordZeroRefresh(ctx, intent, telemetry.ReadModelZeroRefreshOutcomeSuperseded, probe.HasRows)
-		return h.supersededResult(intent, "observability zero-refresh: generation superseded by active generation "+probe.ActiveGenerationID), true, nil
-	case !probe.HasRows:
+		return h.supersededResult(intent, "observability zero-refresh: generation superseded by active generation "+probe.ActiveGenerationID), true, probe.HasRows, nil
+	case !probe.HasRows && intent.AttemptCount <= 1:
 		h.recordZeroRefresh(ctx, intent, telemetry.ReadModelZeroRefreshOutcomeSkippedNoPriorRows, false)
 		return reducercontract.Result{
 			IntentID:        intent.IntentID,
@@ -65,26 +74,29 @@ func (h ObservabilityCoverageCorrelationHandler) zeroRefreshGate(
 			Status:          reducercontract.ResultStatusSucceeded,
 			EvidenceSummary: "observability zero-refresh: no prior observability_assets_current rows for scope; nothing to prune",
 			CanonicalWrites: 0,
-		}, true, nil
+		}, true, false, nil
 	default:
-		return reducercontract.Result{}, false, nil
+		return reducercontract.Result{}, false, probe.HasRows, nil
 	}
 }
 
-// projectReadModelAndGraph runs the assets read-model projection and the
-// topology projection in the order that keeps a zero-refresh intent
-// retryable.
+// projectReadModelAndGraph runs the assets read-model projection FIRST and
+// the topology projection SECOND, on zero-refresh and fact-triggered intents
+// alike.
 //
-// On a zero-refresh intent the idempotent topology retract runs FIRST and
-// the read-model prune SECOND. The gate keys retry on the read-model rows,
-// so the rows must outlive every earlier failure: if the graph write fails,
-// the rows remain and the retry re-enters this path; if the prune fails
-// after the graph succeeded, the rows remain and the retry reruns the
-// zero-row retract before pruning. Pruning first would let a retry ack
-// skipped_no_prior_rows and strand stale Neo4j topology forever.
+// The read-model write is the only step fenced by the scope's
+// advisory-locked active_generation_id check, so it must run before any
+// Neo4j write. When it reports Superseded (a newer generation activated
+// after the gate's probe, or this worker's lease expired and a newer
+// generation already ran), the intent stops with zero graph calls: the
+// topology retract deletes by generation and would otherwise wipe the newer
+// generation's topology, or leave Neo4j empty while Postgres keeps the newer
+// rows.
 //
-// On a fact-triggered intent the read model is written first and a
-// Superseded answer stops the intent before any graph write.
+// A topology (or later coverage-write) failure after a successful prune is
+// retried by the queue; zeroRefreshGate lets a retry (AttemptCount > 1)
+// past the no-rows fast exit, so the retry reruns the idempotent zero-row
+// prune and retract instead of acking skipped_no_prior_rows.
 //
 // superseded is true when the read-model store reported the generation
 // superseded; the caller must then return a superseded result without
@@ -93,13 +105,7 @@ func (h ObservabilityCoverageCorrelationHandler) projectReadModelAndGraph(
 	ctx context.Context,
 	intent reducercontract.Intent,
 	envelopes []facts.Envelope,
-	zeroRefresh bool,
 ) (quarantined []factdecode.QuarantinedFact, superseded bool, err error) {
-	if zeroRefresh && h.TopologyWriter != nil {
-		if quarantined, err = h.projectTopology(ctx, intent, envelopes, quarantined); err != nil {
-			return nil, false, err
-		}
-	}
 	if h.AssetsProjector != nil {
 		assetResult, projectErr := h.AssetsProjector.Project(ctx, obsassets.Request{
 			ScopeID:      intent.ScopeID,
@@ -121,7 +127,7 @@ func (h ObservabilityCoverageCorrelationHandler) projectReadModelAndGraph(
 		// it once.
 		quarantined = factdecode.DedupeQuarantined(quarantined, assetResult.Quarantined)
 	}
-	if !zeroRefresh && h.TopologyWriter != nil {
+	if h.TopologyWriter != nil {
 		if quarantined, err = h.projectTopology(ctx, intent, envelopes, quarantined); err != nil {
 			return nil, false, err
 		}
@@ -155,8 +161,8 @@ func (h ObservabilityCoverageCorrelationHandler) supersededResult(intent reducer
 }
 
 // recordZeroRefresh emits the bounded zero-refresh outcome counter and its
-// structured log. Callers record refreshed only after both the graph
-// retract and the read-model prune succeeded.
+// structured log. Callers record refreshed only after the read-model prune,
+// the topology retract, and the coverage write all succeeded.
 func (h ObservabilityCoverageCorrelationHandler) recordZeroRefresh(ctx context.Context, intent reducercontract.Intent, outcome string, priorRows bool) {
 	h.Instruments.RecordReadModelZeroRefresh(ctx, telemetry.ReadModelZeroRefreshLaneObservabilityAssets, outcome)
 	slog.InfoContext(ctx, "read model zero-refresh evaluated",
@@ -164,6 +170,7 @@ func (h ObservabilityCoverageCorrelationHandler) recordZeroRefresh(ctx context.C
 		log.GenerationID(intent.GenerationID),
 		slog.String("lane", telemetry.ReadModelZeroRefreshLaneObservabilityAssets),
 		slog.Bool("prior_rows", priorRows),
+		slog.Int("attempt_count", intent.AttemptCount),
 		slog.String("outcome", outcome),
 	)
 }

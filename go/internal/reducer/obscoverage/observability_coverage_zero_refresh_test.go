@@ -45,7 +45,7 @@ func (l *countingObsFactLoader) ListFacts(context.Context, string, string) ([]fa
 
 func zeroRefreshObsIntent() reducercontract.Intent {
 	return reducercontract.Intent{
-		IntentID: "intent-zero", ScopeID: "repo:obs-zero", GenerationID: "gen-2",
+		IntentID: "intent-zero", ScopeID: "repo:obs-zero", GenerationID: "gen-2", AttemptCount: 1,
 		Domain:  reducercontract.DomainObservabilityCoverageCorrelation,
 		Payload: map[string]any{reducercontract.PayloadKeyZeroRefresh: true, "fact_id": ""},
 	}

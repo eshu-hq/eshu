@@ -52,8 +52,9 @@ func incidentRoutingZeroRefreshBlockerKinds() []string {
 // empty FactID, so both share one reducer work_item_id; the caller emits it
 // only when BuildReducerIntent returned false. The reducer handler probes
 // pagerduty_entities_current and incidents_current under the scope's
-// conflict lease and, only when prior rows exist and the generation is still
-// active, retracts the graph evidence first and then prunes the read models.
+// conflict lease and, only when prior rows exist (or on retry) and the
+// generation is still active, prunes the read models under the active-generation
+// fence first and then retracts the graph evidence.
 func BuildIncidentRoutingZeroRefreshReducerIntent(
 	scopeValue scope.IngestionScope,
 	generation scope.ScopeGeneration,

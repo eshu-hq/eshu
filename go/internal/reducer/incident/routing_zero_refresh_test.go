@@ -46,7 +46,7 @@ func (l *countingRoutingLoader) LoadIncidentRoutingRawEvidence(context.Context, 
 
 func zeroRefreshRoutingIntent() reducercontract.Intent {
 	return reducercontract.Intent{
-		IntentID: "intent-zero", ScopeID: "pagerduty:account:zero", GenerationID: "gen-2",
+		IntentID: "intent-zero", ScopeID: "pagerduty:account:zero", GenerationID: "gen-2", AttemptCount: 1,
 		Domain:  reducercontract.DomainIncidentRoutingMaterialization,
 		Payload: map[string]any{reducercontract.PayloadKeyZeroRefresh: true, "fact_id": ""},
 	}

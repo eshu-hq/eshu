@@ -50,7 +50,7 @@ ports this package calls through, not logic it duplicates.
 | symbol | what it is |
 |---|---|
 | `IncidentRoutingMaterializationHandler` | the reducer intent handler for `incident_routing_materialization` (also drives optional `ReadModelProjector` in `readmodel/` for `pagerduty_entities_current` and `incidents_current`, #12235) |
-| zero-refresh gate | `routing_zero_refresh.go`: #12436 gate for projector zero-refresh intents (`zero_refresh: true` payload); probes `pagerduty_entities_current`, `incidents_current`, and the scope's active generation before any fact load; a superseded generation acks `superseded` with no graph or read-model call, no prior rows acks with zero canonical writes, prior rows retract graph evidence and topology first and prune the read models second so either failure retries |
+| zero-refresh gate | `routing_zero_refresh.go`: #12436 gate for projector zero-refresh intents (`zero_refresh: true` payload); probes `pagerduty_entities_current`, `incidents_current`, and the scope's active generation before any fact load; a superseded generation acks `superseded` with no graph or read-model call on any attempt, no prior rows on the first attempt (`AttemptCount <= 1`) acks with zero canonical writes; otherwise the fenced read-model prune runs first and the routing retract plus topology second, a `Superseded` prune makes no graph call, and a retry (`AttemptCount > 1`) after a graph failure skips the no-rows fast exit and reruns the idempotent prune and graph phase |
 | `ExtractPagerDutyTopologyRows`, `PagerDutyTopologyWriter` | the #12236 PagerDuty graph topology: PagerDutyService/EscalationPolicy/OnCallSchedule/Incident nodes and exact bridges (ESCALATES_VIA, ROUTES_TO_SCHEDULE, DEPENDS_ON_SERVICE, AFFECTS_SERVICE, TRIGGERED_BY_RULE, PAGES_SERVICE, OWNED_BY_REPO, SUPPORTS_WORKLOAD); the handler drives it when its Writer implements the port, as the production cypher writer does |
 | `IncidentRoutingEvidenceLoader` / `IncidentRoutingEvidenceWriter` | ports: raw evidence load, graph write/retract |
 | `IncidentRoutingRawEvidence` / `IncidentRoutingEvidenceInput` | the raw and decoded evidence shapes |
@@ -93,8 +93,8 @@ decisions), both `metric.Int64Counter` fields on `telemetry.Instruments`
 `eshu_dp_incidents_current_rows_total` (both labeled by `outcome` only:
 `projected`, `stale_skipped`, `deleted`, `pruned`, `quarantined`). Zero-refresh
 intents record `eshu_dp_read_model_zero_refresh_total{lane="pagerduty",outcome}`
-(`skipped_no_prior_rows`, `superseded`, or `refreshed`; `refreshed` only after
-both the graph phase and the read-model prune land) and log
+(`skipped_no_prior_rows`, `superseded`, or `refreshed`; `refreshed` once, only
+after both the read-model prune and the graph phase land) and log
 `read model zero-refresh evaluated`. Writer execution is covered by the
 reducer's standard `eshu_dp_reducer_executions_total` /
 `eshu_dp_reducer_run_duration_seconds`. Quarantined per-fact dead-letters
