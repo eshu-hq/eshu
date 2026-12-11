@@ -15,9 +15,16 @@ import (
 
 // countingFanOutStore counts every holder read and holder reopen the handler
 // can issue. It embeds the concrete store so the handler still discovers the
-// optional reader ports by type assertion, and it wraps every one of those
-// ports: a port left unwrapped would let a cutover pass do holder work the
-// counter never sees.
+// optional ports by type assertion, and it wraps every holder port among
+// them: a holder port left unwrapped would let a cutover pass do holder work
+// the counter never sees. A new holder port on the store must be wrapped here.
+//
+// The store's other ports stay unwrapped on purpose, because they read or
+// write the pass's own scope rather than fan out to holders: the readiness
+// check RequireSupportsReady (it runs on every cutover pass), the manifest
+// trigger generation reader and recorder, and the own-item fan-out state
+// writes. A regression that adds one of those to the cutover branch is not
+// what this counter catches.
 type countingFanOutStore struct {
 	postgres.SupplyChainImpactFanOutStore
 	calls atomic.Int64
@@ -110,7 +117,7 @@ type passWork struct {
 	fanOutCalls   int64
 	evidenceLoads int64
 	cutoverMode   float64
-	writes        int
+	newFindings   int
 }
 
 // instrumentImpactHandler wraps the handler's fan-out and evidence ports with
@@ -131,7 +138,7 @@ func instrumentImpactHandler(
 			fanOutCalls:   fanOut.calls.Swap(0),
 			evidenceLoads: loader.calls.Swap(0),
 			cutoverMode:   res.SubSignals["eval_mode_vuln_intel_cutover"],
-			writes:        res.CanonicalWrites,
+			newFindings:   res.CanonicalWrites,
 		}
 	}
 }
