@@ -20,13 +20,10 @@ func TestWarningForAnotherAccountDoesNotCover(t *testing.T) {
 	foreign.Payload["account_id"] = "999999999999"
 
 	run := reduceWarningGeneration(t, []facts.Envelope{
-		warningFindingEnvelope("sh-1", "securityhub"), foreign,
+		warningResourceEnvelope("org-1", "aws_organizations_account"), foreign,
 	}, []string{"guardduty", "securityhub"})
 
-	got, _ := run.retractedSources()
-	if !slices.Equal(got, []string{"securityhub"}) {
-		t.Fatalf("retracted sources = %v, want [securityhub] only", got)
-	}
+	requireNoRetraction(t, run)
 	if count := run.result.SubSignals["input_invalid_facts"]; count != 1 {
 		t.Fatalf("input_invalid_facts = %v, want 1", count)
 	}
@@ -42,13 +39,10 @@ func TestNonFindingWarningForAnotherAccountIsIgnored(t *testing.T) {
 	foreign.Payload["account_id"] = "999999999999"
 
 	run := reduceWarningGeneration(t, []facts.Envelope{
-		warningFindingEnvelope("sh-1", "securityhub"), foreign,
+		warningResourceEnvelope("org-1", "aws_organizations_account"), foreign,
 	}, []string{"guardduty", "securityhub"})
 
-	got, _ := run.retractedSources()
-	if !slices.Equal(got, []string{"securityhub"}) {
-		t.Fatalf("retracted sources = %v, want [securityhub] only", got)
-	}
+	requireNoRetraction(t, run)
 	if count := run.result.SubSignals["input_invalid_facts"]; count != 0 {
 		t.Fatalf("input_invalid_facts = %v, want 0", count)
 	}
@@ -56,10 +50,11 @@ func TestNonFindingWarningForAnotherAccountIsIgnored(t *testing.T) {
 
 // TestFullyWarnedScopeWritesCompleteEmptyFindingStore pins the unsliced scope
 // where every core finding service answered with a warning and none has a
-// finding: all three retract with no active UIDs, and the finding store write
-// is complete and empty, so Postgres agrees with the graph.
+// finding: all three retract as warning-covered with no active UIDs, and the
+// finding store write is complete and empty, so Postgres agrees with the graph.
+// It captures the default logger, so it cannot run parallel.
 func TestFullyWarnedScopeWritesCompleteEmptyFindingStore(t *testing.T) {
-	t.Parallel()
+	records := captureRetractionRecords(t)
 
 	run := reduceWarningGeneration(t, []facts.Envelope{
 		warningEnvelope("w-gd", "guardduty", "loader_failed", "access_denied"),
@@ -71,9 +66,13 @@ func TestFullyWarnedScopeWritesCompleteEmptyFindingStore(t *testing.T) {
 	if !slices.Equal(got, []string{"guardduty", "inspector2", "securityhub"}) {
 		t.Fatalf("retracted sources = %v, want all three core services", got)
 	}
+	logged := records()
 	for _, svc := range got {
 		if active[svc] != 0 {
 			t.Fatalf("%s kept %d active UIDs, want 0", svc, active[svc])
+		}
+		if reason := logged[svc]["coverage_reason"]; reason != "warning" {
+			t.Fatalf("%s coverage_reason = %v, want warning", svc, reason)
 		}
 	}
 	if len(run.findings.writes) != 1 {

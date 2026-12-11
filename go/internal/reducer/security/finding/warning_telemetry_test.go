@@ -17,14 +17,15 @@ import (
 	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
-// TestRetractedSourceServicesLogCoverageReason proves every retracted source
-// service logs one record naming why it was covered. It cannot run parallel:
-// it captures the process default logger.
-func TestRetractedSourceServicesLogCoverageReason(t *testing.T) {
+// captureRetractionRecords captures the process default logger and returns a
+// function that drains the retraction records logged since the last call, keyed
+// by source service. A test that uses it cannot run parallel.
+func captureRetractionRecords(t *testing.T) func() map[string]map[string]any {
+	t.Helper()
 	capture := &captureLogHandler{}
 	_ = testlogging.CaptureSlogDefault(t, func(_ io.Writer) slog.Handler { return capture })
 
-	records := func() map[string]map[string]any {
+	return func() map[string]map[string]any {
 		capture.mu.Lock()
 		defer capture.mu.Unlock()
 		out := make(map[string]map[string]any)
@@ -38,6 +39,12 @@ func TestRetractedSourceServicesLogCoverageReason(t *testing.T) {
 		capture.records = nil
 		return out
 	}
+}
+
+// TestRetractedSourceServicesLogCoverageReason proves every retracted source
+// service logs one record naming why it was covered.
+func TestRetractedSourceServicesLogCoverageReason(t *testing.T) {
+	records := captureRetractionRecords(t)
 
 	reduceWarningGeneration(t, []facts.Envelope{
 		warningFindingEnvelope("gd-1", "guardduty"),
@@ -83,6 +90,63 @@ func TestRetractedSourceServicesLogCoverageReason(t *testing.T) {
 	reduceWarningGeneration(t, nil, []string{"guardduty"})
 	if reason := records()["guardduty"]["coverage_reason"]; reason != "empty_generation" {
 		t.Fatalf("empty generation coverage_reason = %v, want empty_generation", reason)
+	}
+
+	// A covering warning is evidence, so a generation holding only that warning
+	// is not empty: a listed service nothing names retracts as absent.
+	reduceWarningGeneration(t, []facts.Envelope{
+		warningEnvelope("w-gd", "guardduty", "loader_failed", "access_denied"),
+	}, []string{"guardduty", "securityhub"})
+	got = records()
+	for service, want := range map[string]string{"guardduty": "warning", "securityhub": "absent"} {
+		if reason := got[service]["coverage_reason"]; reason != want {
+			t.Fatalf("warning-only generation %s coverage_reason = %v, want %q", service, reason, want)
+		}
+	}
+
+	// When several kinds of evidence name one service, the strongest gives the
+	// reason: facts, then a control-plane resource, then a warning. Only a
+	// warning record carries warning detail.
+	for _, tt := range []struct {
+		name      string
+		envelopes []facts.Envelope
+		want      string
+	}{
+		{
+			name: "facts outrank a warning",
+			envelopes: []facts.Envelope{
+				warningFindingEnvelope("gd-2", "guardduty"),
+				warningEnvelope("w-gd-facts", "guardduty", "loader_failed", "throttled"),
+			},
+			want: "facts",
+		},
+		{
+			name: "facts outrank a control-plane resource",
+			envelopes: []facts.Envelope{
+				warningFindingEnvelope("gd-3", "guardduty"),
+				warningResourceEnvelope("det-1", "aws_guardduty_detector"),
+			},
+			want: "facts",
+		},
+		{
+			name: "a control-plane resource outranks a warning",
+			envelopes: []facts.Envelope{
+				warningResourceEnvelope("det-2", "aws_guardduty_detector"),
+				warningEnvelope("w-gd-detector", "guardduty", "loader_failed", "throttled"),
+			},
+			want: "control_plane",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			reduceWarningGeneration(t, tt.envelopes, []string{"guardduty"})
+			record := records()["guardduty"]
+			if record["coverage_reason"] != tt.want {
+				t.Fatalf("coverage_reason = %v, want %q (record %v)", record["coverage_reason"], tt.want, record)
+			}
+			if _, ok := record["warning_kind"]; ok {
+				t.Fatalf("record = %v, want no warning detail", record)
+			}
+		})
 	}
 }
 

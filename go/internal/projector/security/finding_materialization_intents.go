@@ -79,9 +79,9 @@ func BuildCloudSecurityFindingMaterializationReducerIntent(
 // isFindingServiceWarningFact accepts a warning the finding reducer will count
 // as coverage on a scope with the given account and service slice: live,
 // decodable, for the scope's account, and naming a finding service the slice
-// covers. A warning that does not decode
-// must not schedule a pass, because the reducer would quarantine it, see an
-// empty generation, and retract every finding service.
+// covers. A warning that does not decode must not schedule a pass, because the
+// reducer would not count it, see an empty generation, and retract every
+// finding service.
 func isFindingServiceWarningFact(env facts.Envelope, account, slice string) bool {
 	if env.IsTombstone {
 		return false
