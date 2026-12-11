@@ -229,4 +229,24 @@ func TestActivationObligationConsumerClaimRecoveryLive(t *testing.T) {
 	if state != "leased" || token != reclaim.LeaseToken {
 		t.Fatal("stale owner changed reclaimed state")
 	}
+	// The other expired row is still claimable; once it is reclaimed, every
+	// row holds an unexpired lease, so a further Claim must return nothing.
+	// A predicate that let unexpired leases be reclaimed would hand back one
+	// of the live rows here.
+	second, err := f.oblig.Claim(f.ctx, "parallel-b", time.Minute)
+	if err != nil || second == nil {
+		t.Fatalf("second restart Claim work=%v err=%v", second, err)
+	}
+	var secondStale *activation.Obligation
+	for _, work := range claims {
+		if work.ScopeID == second.ScopeID && work.GenerationID == second.GenerationID {
+			secondStale = work
+		}
+	}
+	if secondStale == nil || secondStale == stale || second.LeaseToken <= secondStale.LeaseToken {
+		t.Fatal("second restart Claim did not reclaim the other expired obligation")
+	}
+	if extra, err := f.oblig.Claim(f.ctx, "parallel-d", time.Minute); err != nil || extra != nil {
+		t.Fatalf("Claim with only unexpired leases work=%v err=%v", extra, err)
+	}
 }
