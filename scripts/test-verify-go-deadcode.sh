@@ -177,6 +177,20 @@ run_fake "a non-integer memory interval fails closed" 2 "ESHU_DEADCODE_MEMORY_IN
   ESHU_DEADCODE_MEMORY_INTERVAL=abc
 run_fake "a zero memory interval fails closed" 2 "ESHU_DEADCODE_MEMORY_INTERVAL must be a positive integer" \
   ESHU_DEADCODE_MEMORY_INTERVAL=0
+run_fake "an all-zero memory interval fails closed" 2 "ESHU_DEADCODE_MEMORY_INTERVAL must be a positive integer" \
+  ESHU_DEADCODE_MEMORY_INTERVAL=000
+run_fake "an overflowing memory interval fails closed" 2 "ESHU_DEADCODE_MEMORY_INTERVAL must be a positive integer" \
+  ESHU_DEADCODE_MEMORY_INTERVAL=99999999999999999999
+run_fake "an overflowing RSS warning threshold fails closed" 2 "ESHU_DEADCODE_RSS_WARN_KIB must be an integer" \
+  ESHU_DEADCODE_RSS_WARN_KIB=99999999999999999999
+run_fake "a zero-padded memory interval is read as decimal" 0 "PASS" ESHU_DEADCODE_MEMORY_INTERVAL=015
+run_fake "a zero-padded RSS threshold is read as decimal, not octal" 0 "deadcode memory: peak max_rss=.*status=finished" \
+  ESHU_DEADCODE_RSS_WARN_KIB=08
+if rg -q -e 'value too great for base|syntax error' "${out}"; then
+  printf 'not ok - zero-padded RSS threshold hit an arithmetic error\n' >&2
+  sed 's/^/    | /' "${out}" >&2
+  fail=$((fail + 1))
+fi
 
 # A finished run reports once: the EXIT trap must not add a second,
 # status=interrupted peak line (or a second warning) after deadcode returned.
@@ -265,6 +279,10 @@ start_background() {
 # A runner shutdown sends SIGTERM mid-run: the peak report must still appear,
 # and the deadcode process must not outlive the verifier (a local kill would
 # otherwise leave a ~12 GiB analysis running after "interrupted").
+if ! command -v pgrep >/dev/null 2>&1; then
+  printf 'not ok - pgrep not found: the verifier needs it to stop the deadcode process tree on SIGTERM\n' >&2
+  fail=$((fail + 1))
+fi
 term_log="${tmp_root}/term.log"
 fake_pid_file="${tmp_root}/fake-pid.txt"
 rm -f "${fake_pid_file}"

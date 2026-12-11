@@ -83,8 +83,9 @@ stop_memory_watch() {
   fi
 }
 # kill_tree <pid> sends SIGTERM to a process and all of its descendants,
-# children first. pgrep is absent on some minimal images; the pid itself
-# is still signalled then.
+# children first. It finds descendants with pgrep; on an image without
+# pgrep only <pid> itself (the pipeline subshell) is signalled, and the
+# deadcode process can outlive the verifier.
 kill_tree() {
   local child
   for child in $(pgrep -P "$1" 2>/dev/null || true); do
@@ -135,18 +136,26 @@ current="${tmp_root}/current.txt"
 gomemlimit="${ESHU_DEADCODE_GOMEMLIMIT:-8GiB}"
 mem_interval="${ESHU_DEADCODE_MEMORY_INTERVAL:-15}"
 rss_warn_kib="${ESHU_DEADCODE_RSS_WARN_KIB:-13631488}"
+# Both values are digits only and at most 9 digits long, so shell
+# arithmetic cannot overflow; 10# reads a leading zero as decimal, not octal.
 case "${rss_warn_kib}" in
-  '' | *[!0-9]*)
-    printf 'verify-go-deadcode: ESHU_DEADCODE_RSS_WARN_KIB must be an integer (KiB): %s\n' "${rss_warn_kib}" >&2
+  '' | *[!0-9]* | ??????????*)
+    printf 'verify-go-deadcode: ESHU_DEADCODE_RSS_WARN_KIB must be an integer of at most 9 digits (KiB): %s\n' "${rss_warn_kib}" >&2
     exit 2
     ;;
 esac
+rss_warn_kib=$((10#${rss_warn_kib}))
 case "${mem_interval}" in
-  '' | *[!0-9]* | 0 | 0*)
-    printf 'verify-go-deadcode: ESHU_DEADCODE_MEMORY_INTERVAL must be a positive integer (seconds): %s\n' "${mem_interval}" >&2
+  '' | *[!0-9]* | ??????????*)
+    printf 'verify-go-deadcode: ESHU_DEADCODE_MEMORY_INTERVAL must be a positive integer of at most 9 digits (seconds): %s\n' "${mem_interval}" >&2
     exit 2
     ;;
 esac
+mem_interval=$((10#${mem_interval}))
+if [ "${mem_interval}" -eq 0 ]; then
+  printf 'verify-go-deadcode: ESHU_DEADCODE_MEMORY_INTERVAL must be a positive integer of at most 9 digits (seconds): 0\n' >&2
+  exit 2
+fi
 mem_min_file="${tmp_root}/min-mem-available.txt"
 time_file="${tmp_root}/gnu-time.txt"
 
@@ -247,7 +256,9 @@ watch_pid=$!
 # print module-relative (apilib/readyz.go:...), the same spelling the
 # committed baseline stores. pkgs is an intentional word-split list. The
 # pipeline runs in the background so on_exit knows its pid and can stop it
-# when a signal ends the verifier first.
+# when a signal ends the verifier first. A signal that lands between
+# dc_started=1 and dc_pid=$! finds dc_pid empty: the report still runs, but
+# nothing is signalled and the just-started pipeline can outlive the run.
 dc_rc=0
 dc_start="${SECONDS}"
 dc_started=1
