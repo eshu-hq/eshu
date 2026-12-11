@@ -7,7 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"slices"
 	"strings"
 
 	"go.opentelemetry.io/otel"
@@ -193,16 +192,18 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
 	managedSummary := filter.ManagementOrigin == "applied" || filter.ManagementOrigin == "declared"
 	needOriginEarly := filter.ManagementOrigin != "" || filter.GroupBy == "management_origin"
 	stampedGroupBranch := stamped && originStamped && needOriginEarly && !managedSummary
-	// The stamped group path applies the partial-index predicate inside its
-	// own owner scan and checks the grant on tallied stamps (liveGrant).
+	stampedManagedBranch := stamped && originStamped && managedSummary
+	stampedTallyBranch := stampedGroupBranch || stampedManagedBranch
+	// The stamped tally paths apply the partial-index predicate inside their
+	// own owner scan and check the grant on tallied stamps (liveGrant).
 	var conditions []string
-	if !stampedGroupBranch {
+	if !stampedTallyBranch {
 		conditions = append(conditions, migrations.CloudResourceOwnerSearchPartialWhereSQL("owner."))
 	}
 	conditions = append(conditions, "owner.winning_row->>'resource_type' <> 'aws_appsync_api_key' AND owner.winning_row->>'data_type' IS DISTINCT FROM 'aws_appsync_api_key'")
 	liveGrant := ""
 	if stamped {
-		if stampedGroupBranch {
+		if stampedTallyBranch {
 			// IS DISTINCT FROM 'true' is equivalent here: stamps are
 			// written atomically (one jsonb merge in every builder and
 			// the backfill), so a row passing the stamped liveness
@@ -221,7 +222,7 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
 		}
 		if !filter.AllScopes {
 			liveGrant = "((live_scope.scope_kind = 'repository' AND live_scope.source_key = ANY(" + repoArg + "::text[])) OR live_scope.scope_id = ANY(" + scopeArg + "::text[]))"
-			if !stampedGroupBranch {
+			if !stampedTallyBranch {
 				conditions = append(conditions, liveGrant)
 			}
 		}
@@ -252,25 +253,13 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
 	}, matches, bind)
 
 	var ctes []string
-	if !stamped || needOrigin {
-		// The legacy liveness leg and the kind-filtered origin branches ride
-		// active_generations; a stamped query without an origin branch needs
-		// no CTE beyond grouped and never touches fact_records.
+	if (!stamped || needOrigin) && !stampedTallyBranch {
+		// The legacy liveness leg and legacy origin branches ride
+		// active_generations; stamped tally branches use live_origin_stamps.
 		ctes = append(ctes, cloudResourceActiveGenerationsCTE(filter.AllScopes, repoArg, scopeArg))
 	}
-	if stampedGroupBranch {
-		// Set-based leg reductions: per-owner lateral probes over the same
-		// legs measured ~480ms at 33k live owners in the scale proof.
-		originExpr := cloudResourceEffectiveOriginSQL("owner.uid_origin", "owner.raw_origin", "owner.state_key IS NOT NULL", "'unknown'")
-		callerFilters := slices.Clone(conditions[callerFilterStart:])
-		conditions = conditions[:callerFilterStart]
-		if filter.ManagementOrigin != "" {
-			conditions = append(conditions, "COALESCE(("+originExpr+") = "+bind(filter.ManagementOrigin)+", FALSE)")
-		}
-		ctes = append(ctes, buildStampedGroupOriginCTEs(filter.AllScopes, repoArg, scopeArg)...)
-		ctes = append(ctes, buildStampedGroupSummaryCTEs(cloudResourceSummaryGroupExpr(filter.GroupBy, originExpr), callerFilters, conditions, liveGrant)...)
-		limit := bind(filter.Limit)
-		return cloudResourceSummarySelect(ctes, limit), args
+	if stampedTallyBranch {
+		return buildStampedOriginSummaryBranch(filter, stampedGroupBranch, callerFilterStart, conditions, liveGrant, repoArg, scopeArg, ctes, bind), args
 	}
 	fromClause := "FROM graph_node_owner AS owner"
 	joins := `JOIN fact_records AS fact ON fact.fact_id = owner.winning_row->>'source_fact_id'
@@ -283,7 +272,7 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
 		originArg := bind(filter.ManagementOrigin)
 		ctes = append(ctes, buildManagedOriginCandidateCTEs(filter.ManagementOrigin, filter.AllScopes, originArg, repoArg, scopeArg, originStamped)...)
 		fromClause = "FROM candidate_owners AS cand\n  JOIN graph_node_owner AS owner ON owner.uid = cand.uid"
-		joins += "\n" + buildCloudResourceOriginLateralJoins(filter.AllScopes, repoArg, scopeArg, originStamped)
+		joins += "\n" + buildCloudResourceOriginLateralJoins(filter.AllScopes, repoArg, scopeArg, originStamped, false)
 		effectiveOriginExpr = cloudResourceEffectiveOriginSQL("id_uid.management_origin", "id_raw.management_origin", "(st_arn.matched IS NOT NULL OR st_mc.matched IS NOT NULL)", "'unknown'")
 		conditions = append(conditions, "("+effectiveOriginExpr+") = "+originArg)
 	} else if needOrigin {
@@ -389,10 +378,6 @@ func buildStampedGroupSummaryCTEs(groupExpr string, callerFilters, ownerConditio
 	if len(callerFilters) > 0 {
 		scanFilter = "\n        AND COALESCE((" + strings.Join(callerFilters, "\n          AND ") + "), FALSE)"
 	}
-	liveFilter := ""
-	if liveGrant != "" {
-		liveFilter = "\n  WHERE " + liveGrant
-	}
 	return []string{
 		`owner_tally AS MATERIALIZED (
   SELECT keyed.group_key, keyed.scope_id, keyed.generation_id, COUNT(*)::bigint AS owner_count
@@ -421,42 +406,34 @@ func buildStampedGroupSummaryCTEs(groupExpr string, callerFilters, ownerConditio
   ) AS keyed
   GROUP BY 1, 2, 3
 )`,
-		`grouped AS (
-  SELECT tally.group_key, SUM(tally.owner_count)::bigint AS group_count
-  FROM owner_tally AS tally
-  ` + cloudResourceStampedLivenessJoinsOn("tally.scope_id", "tally.generation_id") + liveFilter + `
-  GROUP BY 1
-)`,
+		stampedGroupedFromTallyCTE(liveGrant),
 	}
 }
 
-// buildStampedManagedOriginCandidateCTEs is the #12444 twin of the legacy
-// candidate CTEs. Identity candidates come from the identity_uid and
-// identity_raw legs (managed partial index), tfstate candidates from
-// tfstate_scan with the precomputed config_repo_id grant arm. Candidates
-// only seed the owner set; the laterals re-prove origin per owner.
+// buildStampedManagedOriginCandidateCTEs is the #12444/#12554 twin of the
+// legacy candidate CTEs. It resolves live_origin_stamps once, filters identity
+// and tfstate candidates via InitPlan JSONB lookup, and materializes
+// candidate_owners for applied/declared summary and list queries.
 func buildStampedManagedOriginCandidateCTEs(origin string, allScopes bool, originArg, repoArg, scopeArg string) []string {
-	// Arms join the inputs table directly to owners (no intermediate
-	// matches CTE): a MATERIALIZED matches CTE is estimated at ~4 rows
-	// and collapses the raw-identity arm into a per-owner CTE rescan
-	// (measured 302M join-filter rows in the scale proof).
-	idFrom := `FROM cloud_resource_origin_inputs AS inp
-  JOIN active_generations AS ag ON ag.scope_id = inp.scope_id AND ag.generation_id = inp.generation_id
-  JOIN graph_node_owner AS owner ON `
+	idStampPred := stampedLiveOriginPredicate("inp", allScopes, repoArg, false)
 	candArms := []string{
 		`  SELECT owner.uid
-  ` + idFrom + `owner.uid = inp.match_key
+  FROM cloud_resource_origin_inputs AS inp
+  JOIN graph_node_owner AS owner ON owner.uid = inp.match_key
   WHERE inp.leg = 'identity_uid'
     AND inp.is_tombstone = FALSE
     AND inp.management_origin IN ('applied', 'declared')
     AND inp.management_origin = ` + originArg + `
+    AND ` + idStampPred + `
     AND ` + migrations.CloudResourceOwnerSearchPartialWhereSQL("owner."),
 		`  SELECT owner.uid
-  ` + idFrom + cloudResourceOwnerRawIdentityExpr + ` = inp.match_key
+  FROM cloud_resource_origin_inputs AS inp
+  JOIN graph_node_owner AS owner ON ` + cloudResourceOwnerRawIdentityExpr + ` = inp.match_key
   WHERE inp.leg = 'identity_raw'
     AND inp.is_tombstone = FALSE
     AND inp.management_origin IN ('applied', 'declared')
     AND inp.management_origin = ` + originArg + `
+    AND ` + idStampPred + `
     AND ` + migrations.CloudResourceOwnerSearchPartialWhereSQL("owner.") + `
     AND (` + cloudResourceOwnerRawIdentityExpr + `) IS NOT NULL`,
 		`  SELECT owner.uid
@@ -465,22 +442,14 @@ func buildStampedManagedOriginCandidateCTEs(origin string, allScopes bool, origi
     AND owner.winning_row->>'management_origin' IN ('applied', 'declared')
     AND owner.winning_row->>'management_origin' = ` + originArg,
 	}
-	ctes := []string{}
+	ctes := []string{buildStampedLiveOriginStampsCTE(allScopes, repoArg, scopeArg)}
 	if origin == "applied" {
-		candStateFrom := `FROM active_generations AS ag_st
-  JOIN cloud_resource_origin_inputs AS st_cand ON st_cand.scope_id = ag_st.scope_id AND st_cand.generation_id = ag_st.generation_id
-  WHERE st_cand.leg = 'tfstate_scan'`
-		if !allScopes {
-			candStateFrom = `FROM ingestion_scopes AS sc_st
-  JOIN scope_generations AS gen_st ON gen_st.scope_id = sc_st.scope_id AND gen_st.generation_id = sc_st.active_generation_id AND gen_st.status = 'active'
-  JOIN cloud_resource_origin_inputs AS st_cand ON st_cand.scope_id = sc_st.scope_id AND st_cand.generation_id = sc_st.active_generation_id
-  WHERE st_cand.leg = 'tfstate_scan'
-    AND ((sc_st.scope_kind = 'repository' AND sc_st.source_key = ANY(` + repoArg + `::text[])) OR st_cand.scope_id = ANY(` + scopeArg + `::text[]) OR st_cand.config_repo_id = ANY(` + repoArg + `::text[]))`
-		}
 		ctes = append(ctes, `active_state_candidates AS (
-  SELECT DISTINCT match_key AS state_key
-  `+candStateFrom+`
+  SELECT DISTINCT st_cand.match_key AS state_key
+  FROM cloud_resource_origin_inputs AS st_cand
+  WHERE st_cand.leg = 'tfstate_scan'
     AND st_cand.is_tombstone = FALSE
+    AND `+stampedLiveOriginPredicate("st_cand", allScopes, repoArg, true)+`
 )`)
 		candArms = append(candArms, `  SELECT owner.uid
   FROM active_state_candidates AS sc
@@ -489,6 +458,6 @@ func buildStampedManagedOriginCandidateCTEs(origin string, allScopes bool, origi
   WHERE `+migrations.CloudResourceOwnerSearchPartialWhereSQL("owner.")+`
     AND (`+cloudResourceOwnerRawIdentityExpr+`) IS NOT NULL`)
 	}
-	ctes = append(ctes, "candidate_owners AS (\n"+strings.Join(candArms, "\n  UNION\n")+"\n)")
+	ctes = append(ctes, "candidate_owners AS MATERIALIZED (\n"+strings.Join(candArms, "\n  UNION\n")+"\n)")
 	return ctes
 }

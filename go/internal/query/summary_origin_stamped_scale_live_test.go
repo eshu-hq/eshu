@@ -283,6 +283,7 @@ WHERE ((n - 1) / 4) % 4 <> 0 AND n % 20 IN (0, 1)`, ownerRows)
 	}{
 		{"group_by_management_origin", CloudResourceSummaryFilter{GroupBy: "management_origin", Limit: 50, AllScopes: true}},
 		{"management_origin_applied", CloudResourceSummaryFilter{GroupBy: "resource_type", ManagementOrigin: "applied", Limit: 50, AllScopes: true}},
+		{"management_origin_declared", CloudResourceSummaryFilter{GroupBy: "resource_type", ManagementOrigin: "declared", Limit: 50, AllScopes: true}},
 	} {
 		stampedSQL, stampedArgs := buildCloudResourceSummaryOriginStampedQueryWithMatches(tc.filter, cloudResourceFactMatches{})
 		if strings.Contains(stampedSQL, "fact_records") {
@@ -306,23 +307,36 @@ WHERE ((n - 1) / 4) % 4 <> 0 AND n % 20 IN (0, 1)`, ownerRows)
 					t.Fatalf("%s: group %s stamped %d, want %d (all %v)", tc.name, k, stampedGroups[k], v, stampedGroups)
 				}
 			}
-		} else if stampedGroups["aws_s3_bucket"] != want["applied"] {
+		} else if tc.name == "management_origin_applied" && stampedGroups["aws_s3_bucket"] != want["applied"] {
 			t.Fatalf("%s: stamped groups %v, want aws_s3_bucket=%d", tc.name, stampedGroups, want["applied"])
+		} else if tc.name == "management_origin_declared" && stampedGroups["aws_s3_bucket"] != want["declared"] {
+			t.Fatalf("%s: stamped groups %v, want aws_s3_bucket=%d", tc.name, stampedGroups, want["declared"])
 		}
 		plan := explain(stampedSQL, stampedArgs)
 		t.Logf("%s stamped plan:\n%s", tc.name, plan)
 		if strings.Contains(plan, "fact_records") {
 			t.Fatalf("%s: stamped plan touches fact_records:\n%s", tc.name, plan)
 		}
-		// Per-owner origin probes must be index scans. The applied
-		// shape's candidate CTE enumerates every applied input once to
-		// seed candidate_owners; at this fixture's 50% applied
-		// selectivity a single sequential pass over the narrow inputs
-		// table (loops=1, ~3ms) is the cheapest enumeration, so exactly
-		// one such scan is allowed there and none on the group path.
-		seqScans := strings.Count(plan, "Seq Scan on cloud_resource_origin_inputs")
-		if seqScans > 1 || (tc.name == "group_by_management_origin" && seqScans != 0) {
-			t.Fatalf("%s: stamped plan has %d sequential scans of origin inputs, want per-owner index probes:\n%s", tc.name, seqScans, plan)
+		if !strings.Contains(plan, "CTE live_origin_stamps") {
+			t.Fatalf("%s: stamped plan missing materialized CTE live_origin_stamps:\n%s", tc.name, plan)
+		}
+		if strings.Contains(plan, "EXISTS(SubPlan") {
+			t.Fatalf("%s: stamped plan contains banned per-row EXISTS(SubPlan):\n%s", tc.name, plan)
+		}
+		// #12554: live_origin_stamps enumerates distinct satellite stamps once
+		// (<=1 sequential scan over cloud_resource_origin_inputs); per-owner
+		// probes must use cloud_resource_origin_inputs_match_idx and never
+		// repeat a primary-key scan across rows.
+		if seqScans := strings.Count(plan, "Seq Scan on cloud_resource_origin_inputs"); seqScans > 1 {
+			t.Fatalf("%s: stamped plan has %d sequential scans of origin inputs, want <= 1:\n%s", tc.name, seqScans, plan)
+		}
+		for _, line := range strings.Split(plan, "\n") {
+			if (strings.Contains(line, "Seq Scan on ingestion_scopes") || strings.Contains(line, "Seq Scan on scope_generations")) && !strings.Contains(line, "loops=1)") {
+				t.Fatalf("%s: stamped plan rescans a scope table per row: %s\n%s", tc.name, line, plan)
+			}
+			if strings.Contains(line, "cloud_resource_origin_inputs_pkey") && !strings.Contains(line, "loops=1)") {
+				t.Fatalf("%s: per-owner probes fall back to the primary key: %s\n%s", tc.name, line, plan)
+			}
 		}
 		if tc.name == "group_by_management_origin" {
 			if bad := stampedGroupPlanViolations(plan, maxLegRows); len(bad) > 0 {
@@ -335,18 +349,7 @@ WHERE ((n - 1) / 4) % 4 <> 0 AND n % 20 IN (0, 1)`, ownerRows)
 				t.Fatalf("%s: stamped plan reads graph_node_owner %d times, want once:\n%s", tc.name, got, plan)
 			}
 			if !strings.Contains(plan, "cloud_resource_origin_inputs_match_idx") {
-				t.Fatalf("%s: per-owner probes do not use the covering match index:\n%s", tc.name, plan)
-			}
-			if strings.Contains(plan, "cloud_resource_origin_inputs_pkey") {
-				t.Fatalf("%s: per-owner probes fall back to the primary key:\n%s", tc.name, plan)
-			}
-			// One-time sequential scans that build a hash side over
-			// the 2,200-row scope tables are optimal; a repeated
-			// per-owner scan is the banned shape.
-			for _, line := range strings.Split(plan, "\n") {
-				if (strings.Contains(line, "Seq Scan on ingestion_scopes") || strings.Contains(line, "Seq Scan on scope_generations")) && !strings.Contains(line, "loops=1)") {
-					t.Fatalf("%s: stamped plan rescans a scope table per row: %s\n%s", tc.name, line, plan)
-				}
+				t.Fatalf("%s: stamped plan does not use the covering match index:\n%s", tc.name, plan)
 			}
 		}
 		var durations []time.Duration

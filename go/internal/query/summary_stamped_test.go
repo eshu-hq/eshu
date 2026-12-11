@@ -423,3 +423,55 @@ func TestStampedOwningRepoBatchKeepsVerdictsInsideLateral(t *testing.T) {
 		}
 	}
 }
+
+// TestStampedOriginSummaryUsesLiveOriginStampsMap pins the #12554 plan guard:
+// stamped origin summaries and managed-origin list queries resolve active
+// satellite stamps once into a materialized JSONB map and tally owner liveness
+// through owner_tally (without per-row EXISTS scope SubPlans or cost-inflating
+// LATERAL probes), while the early-stop observed list keeps its per-row EXISTS
+// probe without building live_origin_stamps.
+func TestStampedOriginSummaryUsesLiveOriginStampsMap(t *testing.T) {
+	t.Parallel()
+
+	for _, allScopes := range []bool{true, false} {
+		var repos, scopes []string
+		if !allScopes {
+			repos = []string{"repository:infra"}
+			scopes = []string{"aws:cloud:123456789012:us-east-1:s3"}
+		}
+		for _, filter := range []CloudResourceSummaryFilter{
+			{GroupBy: "management_origin", Limit: 50, AllScopes: allScopes, AllowedRepositoryIDs: repos, AllowedScopeIDs: scopes},
+			{GroupBy: "resource_type", ManagementOrigin: "observed", Limit: 50, AllScopes: allScopes, AllowedRepositoryIDs: repos, AllowedScopeIDs: scopes},
+			{GroupBy: "resource_type", ManagementOrigin: "applied", Limit: 50, AllScopes: allScopes, AllowedRepositoryIDs: repos, AllowedScopeIDs: scopes},
+			{GroupBy: "resource_type", ManagementOrigin: "declared", Limit: 50, AllScopes: allScopes, AllowedRepositoryIDs: repos, AllowedScopeIDs: scopes},
+		} {
+			sql, _ := buildCloudResourceSummaryOriginStampedQueryWithMatches(filter, cloudResourceFactMatches{})
+			if !strings.Contains(sql, "live_origin_stamps AS MATERIALIZED (") || !strings.Contains(sql, "jsonb_object_agg(") {
+				t.Fatalf("allScopes=%v filter=%+v missing materialized live_origin_stamps JSONB map:\n%s", allScopes, filter, sql)
+			}
+			if strings.Contains(sql, "EXISTS (\n    SELECT 1 FROM ingestion_scopes AS scope") {
+				t.Fatalf("allScopes=%v filter=%+v still embeds per-row EXISTS scope SubPlan:\n%s", allScopes, filter, sql)
+			}
+			if !strings.Contains(sql, "FROM owner_tally AS tally") || strings.Contains(sql, "FROM owner_tally AS tally\n  JOIN LATERAL (") {
+				t.Fatalf("allScopes=%v filter=%+v grouped CTE must join owner_tally without a JIT-triggering LATERAL:\n%s", allScopes, filter, sql)
+			}
+			if filter.ManagementOrigin == "applied" || filter.ManagementOrigin == "declared" {
+				if !strings.Contains(sql, "candidate_owners AS MATERIALIZED (") {
+					t.Fatalf("allScopes=%v filter=%+v does not materialize candidate_owners:\n%s", allScopes, filter, sql)
+				}
+			}
+		}
+		appliedList, _ := buildCloudResourceOriginListQuery(CloudResourceListPageFilter{
+			ManagementOrigin: "applied", Limit: 51, AllScopes: allScopes, AllowedRepositoryIDs: repos, AllowedScopeIDs: scopes,
+		}, cloudResourceFactMatches{}, true, true)
+		if !strings.Contains(appliedList, "live_origin_stamps AS MATERIALIZED (") || !strings.Contains(appliedList, "candidate_owners AS MATERIALIZED (") {
+			t.Fatalf("allScopes=%v stamped applied list missing materialized live_origin_stamps / candidate_owners:\n%s", allScopes, appliedList)
+		}
+		observedList, _ := buildCloudResourceOriginListQuery(CloudResourceListPageFilter{
+			ManagementOrigin: "observed", Limit: 51, AllScopes: allScopes, AllowedRepositoryIDs: repos, AllowedScopeIDs: scopes,
+		}, cloudResourceFactMatches{}, true, true)
+		if strings.Contains(observedList, "live_origin_stamps") {
+			t.Fatalf("allScopes=%v early-stop stamped observed list must not build live_origin_stamps:\n%s", allScopes, observedList)
+		}
+	}
+}

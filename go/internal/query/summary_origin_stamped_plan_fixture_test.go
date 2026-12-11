@@ -31,6 +31,12 @@ func stampedGroupPlanViolations(plan string, maxLegRows int) []string {
 	if strings.Contains(plan, "fact_records") {
 		bad = append(bad, "touches fact_records")
 	}
+	if !strings.Contains(plan, "CTE live_origin_stamps") {
+		bad = append(bad, "missing materialized CTE live_origin_stamps")
+	}
+	if strings.Contains(plan, "EXISTS(SubPlan") {
+		bad = append(bad, "runs per-row EXISTS(SubPlan) scope probes")
+	}
 	// The tally must hash. Two bad estimates make it sort under a
 	// GroupAggregate and spill instead: an owner estimate crushed by a bare
 	// equality (the 0.005 default), and a group estimate as large as the input,
