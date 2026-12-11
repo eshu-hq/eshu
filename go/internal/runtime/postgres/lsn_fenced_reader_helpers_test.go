@@ -29,6 +29,7 @@ type lsnFencedFixtureConn struct {
 	execStmts       []string
 	txCommits       int
 	txRollbacks     int
+	onRollback      func()
 	closes          atomic.Int64
 	businessQueries atomic.Int64
 }
@@ -113,7 +114,11 @@ func (tx *lsnFencedFixtureTx) Commit() error {
 func (tx *lsnFencedFixtureTx) Rollback() error {
 	tx.conn.mu.Lock()
 	tx.conn.txRollbacks++
+	hook := tx.conn.onRollback
 	tx.conn.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	return nil
 }
 
