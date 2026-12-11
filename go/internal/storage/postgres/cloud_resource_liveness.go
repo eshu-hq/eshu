@@ -72,8 +72,8 @@ WHERE work.stage = 'reducer'
 
 func undrainedCloudAdmissionScopeFilter(providerParam, scopePrefixParam string) string {
 	return `
-  AND (` + providerParam + `::text = '' OR scope.source_system = ` + providerParam + ` OR scope.collector_kind = ` + providerParam + `)
-  AND (` + scopePrefixParam + `::text = '' OR work.scope_id = ` + scopePrefixParam + ` OR left(work.scope_id, length(` + scopePrefixParam + `) + 1) = ` + scopePrefixParam + ` || ':')`
+  AND (` + providerParam + `::text = '' OR lower(scope.source_system) = ` + providerParam + ` OR lower(scope.collector_kind) = ` + providerParam + `)
+  AND (` + scopePrefixParam + `::text = '' OR lower(work.scope_id) = ` + scopePrefixParam + ` OR lower(left(work.scope_id, length(` + scopePrefixParam + `) + 1)) = ` + scopePrefixParam + ` || ':')`
 }
 
 // undrainedCloudAdmissionSQL lists undrained active-generation admission

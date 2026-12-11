@@ -111,8 +111,8 @@ func TestCloudRetractLivenessSQLGuards(t *testing.T) {
 		{"admission_fenced", liveAdmissionCloudUIDsFencedSQL, "$2", "$3"},
 	} {
 		for _, want := range []string{
-			tc.providerParam + "::text = '' OR scope.source_system = " + tc.providerParam + " OR scope.collector_kind = " + tc.providerParam,
-			tc.prefixParam + "::text = '' OR work.scope_id = " + tc.prefixParam + " OR left(work.scope_id, length(" + tc.prefixParam + ") + 1) = " + tc.prefixParam + " || ':'",
+			tc.providerParam + "::text = '' OR lower(scope.source_system) = " + tc.providerParam + " OR lower(scope.collector_kind) = " + tc.providerParam,
+			tc.prefixParam + "::text = '' OR lower(work.scope_id) = " + tc.prefixParam + " OR lower(left(work.scope_id, length(" + tc.prefixParam + ") + 1)) = " + tc.prefixParam + " || ':'",
 		} {
 			if !strings.Contains(tc.sql, want) {
 				t.Errorf("%s SQL missing scoped admission-drain filter %q:\n%s", tc.name, want, tc.sql)
