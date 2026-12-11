@@ -25,8 +25,19 @@ import (
 // allowed on the applied shape), and (c) keep warm medians inside 300 ms.
 // The other shapes the stamped group path serves (#12517) then get the same
 // seed formula and plan guards; their warm medians are logged, not asserted.
+// Every shape checked by stampedGroupPlanViolations must also plan below the
+// default jit_above_cost (#12532).
 func TestCloudResourceOriginStampedScaleLive(t *testing.T) {
 	db, ctx := openCloudResourceDisposableQueryLiveDB(t)
+	// The plan-cost gate compares against the default jit_above_cost. A server
+	// configured lower would JIT plans the gate still passes, so pin the setting.
+	var jitAboveCost string
+	if err := db.QueryRowContext(ctx, "SHOW jit_above_cost").Scan(&jitAboveCost); err != nil {
+		t.Fatalf("show jit_above_cost: %v", err)
+	}
+	if jitAboveCost != "100000" {
+		t.Fatalf("server jit_above_cost = %s, want the default 100000 that stampedGroupPlanViolations assumes", jitAboveCost)
+	}
 
 	const ownerRows = 44000
 	exec := func(query string, args ...any) {
