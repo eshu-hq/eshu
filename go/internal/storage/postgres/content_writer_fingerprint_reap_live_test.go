@@ -37,7 +37,10 @@ WHERE band.repo_id = $1
 // fingerprintReapLiveDefinitions are the bootstrap definitions the reap
 // touches: the content store with every content_entities index a planner
 // could pick, the fingerprint side tables, and the infra read model Write
-// maintains.
+// maintains. Write also refreshes the per-repository coverage summary
+// (migration 473) whenever records or entities are present or the write is
+// a full snapshot, so every Write-driving test on this schema needs that
+// table too (#12601).
 var fingerprintReapLiveDefinitions = map[string]bool{
 	"content_store":                             true,
 	"content_entities_repo_entity_idx":          true,
@@ -47,6 +50,7 @@ var fingerprintReapLiveDefinitions = map[string]bool{
 	"code_function_fingerprint":                 true,
 	"code_function_fingerprint_shingles":        true,
 	"infra_resource_entities":                   true,
+	"repository_content_coverage_summaries":     true,
 }
 
 // openFingerprintReapLiveDB opens an isolated schema carrying the real
