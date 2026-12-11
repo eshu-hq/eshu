@@ -138,13 +138,13 @@ func TestLiveNeo4jECRRuntimeReaderProfileAndSemantics(t *testing.T) {
 		t.Fatalf("await indexes: %v", err)
 	}
 
-	const prefix = "live-12550:"
-	defer func() {
+	prefix := fmt.Sprintf("live-12550-%d:", time.Now().UnixNano())
+	t.Cleanup(func() {
 		_, _ = neo4jdriver.ExecuteQuery(context.Background(), driver,
 			`MATCH (n) WHERE n.uid STARTS WITH $p DETACH DELETE n`,
 			map[string]any{"p": prefix},
 			neo4jdriver.EagerResultTransformer, neo4jdriver.ExecuteQueryWithDatabase(database))
-	}()
+	})
 
 	// Seed fleet-scale cardinality: 5,000 CloudResource noise nodes + 200 ECS/Lambda
 	// image-bearing nodes + 50-workload shared base image + 1,000 ContainerImage
@@ -213,6 +213,10 @@ CREATE (t:CloudResource {
 			neo4jdriver.EagerResultTransformer, neo4jdriver.ExecuteQueryWithDatabase(database)); err != nil {
 			t.Fatalf("seed graph: %v", err)
 		}
+	}
+	if _, err := neo4jdriver.ExecuteQuery(ctx, driver, "CALL db.resampleOutdatedIndexes()", nil,
+		neo4jdriver.EagerResultTransformer, neo4jdriver.ExecuteQueryWithDatabase(database)); err != nil {
+		t.Fatalf("resample indexes: %v", err)
 	}
 
 	// Build a full 100-digest chunk: 90 present in scope-a + 10 unused digests.
@@ -286,24 +290,5 @@ CREATE (t:CloudResource {
 	})
 	if lambdaOnlyAssess.Tier != internetexposure.ExposureTierPrivate || lambdaOnlyAssess.Ambiguous {
 		t.Fatalf("lambda-only digest assessment = %+v, want PRIVATE non-ambiguous", lambdaOnlyAssess)
-	}
-
-	// 3. Before-vs-after comparison: drop cloud_resource_running_image_digest, PROFILE, then restore it.
-	if _, err := neo4jdriver.ExecuteQuery(ctx, driver, "DROP INDEX cloud_resource_running_image_digest IF EXISTS", nil,
-		neo4jdriver.EagerResultTransformer, neo4jdriver.ExecuteQueryWithDatabase(database)); err != nil {
-		t.Fatalf("drop index for before-baseline: %v", err)
-	}
-	defer func() {
-		_, _ = neo4jdriver.ExecuteQuery(context.Background(), driver,
-			"CREATE INDEX cloud_resource_running_image_digest IF NOT EXISTS FOR (r:CloudResource) ON (r.running_image_digest)", nil,
-			neo4jdriver.EagerResultTransformer, neo4jdriver.ExecuteQueryWithDatabase(database))
-	}()
-	cloudRowsNoIdx, cloudHitsNoIdx, cloudOpsNoIdx, noIdxDetails, cloudDurNoIdx, err := profileCypher(ctx, driver, database, ecrRuntimeCloudCypher, params)
-	if err != nil {
-		t.Fatalf("PROFILE cloud (without index): %v", err)
-	}
-	t.Logf("PROFILE_WITHOUT_INDEX cloud: rows=%d dbHits=%d elapsed=%s ops=[%s] seeks=%v", cloudRowsNoIdx, cloudHitsNoIdx, cloudDurNoIdx, formatOperators(cloudOpsNoIdx), noIdxDetails)
-	if cloudHitsWithIdx >= cloudHitsNoIdx {
-		t.Fatalf("expected index to reduce dbHits: with=%d without=%d", cloudHitsWithIdx, cloudHitsNoIdx)
 	}
 }

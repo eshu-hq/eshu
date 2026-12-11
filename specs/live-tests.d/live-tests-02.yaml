@@ -421,6 +421,11 @@ tests:
     class: ci
     reason: "#12493 Neo4j PROFILE and correctness proof for remediation/resources, network/security-groups, edge/cloudflare, and scoped account_names hydration with run-unique prefix isolation and t.Cleanup teardown: asserts NodeIndexSeek/NodeUniqueIndexSeek (zero AllNodesScan/NodeByLabelScan), single-row global null-region S3 rollup, scoped account-name isolation, ICMP-only SG classification, and per-type Cloudflare edge inventory reads; Neo4j-only matching canonical graph backend support; measured locally at 1.05s (all 8 queries p50 <= 1.45ms) against pinned ci-neo4j-community"
     backends: neo4j
+  - file: go/internal/query/security/compute/posture/ecr_runtime_reader_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12550 scaled Neo4j PROFILE and semantic proof for GraphECRRuntimeReferenceReader at 5,200 CloudResource + 1,000 ContainerImage + 500 KubernetesWorkload nodes plus a 50-workload shared base image (100-digest chunk, run-unique prefix, db.resampleOutdatedIndexes(), t.Cleanup teardown): asserts NodeIndexSeek across CloudResource(running_image_digest), ContainerImage(digest), ContainerImageIndex(digest), and ContainerImageDescriptor(digest) with zero AllNodesScan/NodeByLabelScan/NodeIndexScan, bounded dbHits (<= 5,000 cloud / <= 2,000 k8s; measured 3,502 cloud / 1,721 k8s), and end-to-end scope isolation and exposure derivation; Neo4j-only matching canonical graph backend support; measured locally at 0.77s against pinned ci-mirror-neo4j"
+    backends: neo4j
   - file: go/internal/query/semanticsearch/semantic_search_index_cache_live_test.go
     tag: ~
     class: scheduled
