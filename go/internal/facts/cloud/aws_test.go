@@ -53,7 +53,9 @@ func TestAWSDNSRecordFamilyDeclaration(t *testing.T) {
 	t.Fatalf("AWSFamilyDeclaration missing %q", AWSDNSRecordFactKind)
 }
 
-func TestAWSWarningFamilyDeclarationReadOnly(t *testing.T) {
+// aws_warning has a reducer binding (reducer/security/finding), so it must not
+// also carry a no-reducer disposition.
+func TestAWSWarningFamilyDeclarationReducerConsumed(t *testing.T) {
 	t.Parallel()
 
 	for _, kind := range AWSFamilyDeclaration.Kinds {
@@ -63,11 +65,8 @@ func TestAWSWarningFamilyDeclarationReadOnly(t *testing.T) {
 		if kind.PayloadSchema != "sdk/go/factschema/schema/aws_warning.v1.schema.json" {
 			t.Fatalf("aws_warning PayloadSchema = %q, want sdk/go/factschema/schema/aws_warning.v1.schema.json", kind.PayloadSchema)
 		}
-		if kind.Disposition != "read_only" {
-			t.Fatalf("aws_warning Disposition = %q, want read_only", kind.Disposition)
-		}
-		if kind.NoReducerReason == "" || kind.NoReducerEvidence == "" {
-			t.Fatalf("aws_warning missing read_only justification metadata: %+v", kind)
+		if kind.Disposition != "" || kind.NoReducerReason != "" || kind.NoReducerEvidence != "" {
+			t.Fatalf("aws_warning still declares a no-reducer disposition: %+v", kind)
 		}
 		return
 	}

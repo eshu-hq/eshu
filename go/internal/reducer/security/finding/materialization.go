@@ -112,6 +112,7 @@ var materializationFactKinds = []string{
 	cloud.TrustedAdvisorCheckFactKind,
 	cloud.TrustedAdvisorResourceFactKind,
 	cloud.AWSResourceFactKind,
+	cloud.AWSWarningFactKind,
 }
 
 // Handle processes one DomainCloudSecurityFindingMaterialization intent.
@@ -161,6 +162,11 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		return reducercontract.Result{}, err
 	}
 	quarantined = append(quarantined, taQuarantined...)
+	warnings, warningQuarantined, err := decodeCoverageWarnings(intent.ScopeID, envelopes)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
+	quarantined = append(quarantined, warningQuarantined...)
 
 	inputInvalidCount := factdecode.RecordQuarantinedFacts(
 		ctx, h.Instruments, reducercontract.DomainCloudSecurityFindingMaterialization,
@@ -170,7 +176,10 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	now := h.nowTime()
 	fence := computeGenerationFence(envelopes, now)
 	controlPlane := extractControlPlaneMetadata(ctx, intent.ScopeID, intent.GenerationID, envelopes, fence)
-	coverage := computeBatchServiceCoverage(intent.ScopeID, decoded, decodedPostures, decodedTAChecks, decodedTAResources, controlPlane)
+	coverage := computeBatchServiceCoverage(intent.ScopeID, decoded, decodedPostures, decodedTAChecks, decodedTAResources, controlPlane, warnings)
+	if services := coverage.warningServiceNames(); len(services) > 0 {
+		trace.SpanFromContext(ctx).SetAttributes(attribute.StringSlice("warning_observed_services", services))
+	}
 
 	resolvedByAccount, imgIdx, existingSHByAcct, err := h.resolveGraphLookups(ctx, decoded, decodedPostures, decodedTAChecks, decodedTAResources)
 	if err != nil {
@@ -363,6 +372,7 @@ func (h Handler) retractStaleGraphRecords(
 			); err != nil {
 				return fmt.Errorf("retract prior cloud security findings (%s): %w", sourceService, err)
 			}
+			logRetractedSourceService(ctx, intent, coverage, sourceService, len(activeUIDsBySource[sourceService]))
 		}
 	}
 	if postureWriter, ok := h.GraphWriter.(PostureGraphWriter); ok && coverage.shouldPersistPostures() {

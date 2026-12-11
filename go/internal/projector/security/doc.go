@@ -19,11 +19,17 @@
 // small multi-repository, and package-registry generations emit the single
 // unpartitioned intent. Source-ref identity takes precedence over the collector
 // fallback. Alert reconciliation accepts only provider-alert and
-// package-registry-package facts; finding materialization accepts only
-// cloud_security_finding facts; the three security-group builders accept only
+// package-registry-package facts; finding materialization accepts finding,
+// vulnerability posture, and Trusted Advisor facts, security and organization
+// control-plane aws_resource facts, and a live aws_warning that decodes, is for
+// the scope's account, and names a finding service (on a service-sliced scope,
+// the slice's own service); the three security-group builders accept only
 // AWS security-group-rule facts and share the
 // aws_resource_materialization:<scope> readiness key. A missing accepted kind
 // emits no intent. Payload admission remains reducer-owned, so a matching kind
 // with malformed payload still schedules the existing downstream validation and
 // retry path (and on partitioned generations is owned solely by partition 0).
+// aws_warning is the exception: an undecodable warning never triggers, because a
+// pass scheduled on it would see an empty generation and retract every finding
+// service.
 package security

@@ -27,6 +27,12 @@ func cloudDecodeCases() []decodeCase {
 			spotFields:    map[string]any{"account_id": "123456789012", "region": "us-east-1", "resource_type": "aws_s3_bucket"},
 		},
 		{
+			name: "AWSWarning", kind: "aws_warning", target: &awsv1.Warning{},
+			decode:        func(env facts.Envelope) (any, error) { return DecodeAWSWarning(env) },
+			requiredField: "warning_kind",
+			spotFields:    map[string]any{"account_id": "123456789012", "region": "us-east-1", "warning_kind": "loader_failed"},
+		},
+		{
 			name: "AWSRelationship", kind: "aws_relationship", target: &awsv1.Relationship{},
 			decode:        func(env facts.Envelope) (any, error) { return DecodeAWSRelationship(env) },
 			requiredField: "relationship_type",
