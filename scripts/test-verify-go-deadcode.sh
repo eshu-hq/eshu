@@ -109,5 +109,83 @@ if ! rg -q -e "FIX: restore" "${out}"; then
   fail=$((fail + 1))
 fi
 
+# --- Memory budget and peak-memory report (#12594) ---------------------------
+# The whole-tree analysis peaked at ~16.4 GB resident against the 16 GB
+# hosted runner, so CI runs were killed with no deadcode finding. The
+# verifier now caps the Go heap with GOMEMLIMIT and logs peak memory so a
+# future kill can be attributed. A fake deadcode binary records the
+# environment it receives, so these cases need no whole-tree run.
+fake_bin="${tmp_root}/fake-deadcode"
+env_out="${tmp_root}/fake-env.txt"
+cat >"${fake_bin}" <<'FAKE'
+#!/usr/bin/env bash
+printf '%s' "${GOMEMLIMIT:-unset}" >"${FAKE_ENV_OUT}"
+[ -z "${FAKE_SLEEP:-}" ] || sleep "${FAKE_SLEEP}"
+[ -z "${FAKE_FINDING:-}" ] || printf '%s\n' "${FAKE_FINDING}"
+exit "${FAKE_EXIT:-0}"
+FAKE
+chmod +x "${fake_bin}"
+: >"${tmp_root}/empty-baseline.txt"
+
+# run_fake <name> <want-exit> <pattern> [VAR=value ...]: run the verifier
+# with the fake binary (stdout and stderr merged into ${out}).
+run_fake() {
+  local name="$1" want="$2" pattern="$3" rc=0 ok=1
+  shift 3
+  env FAKE_ENV_OUT="${env_out}" ESHU_DEADCODE_BIN="${fake_bin}" \
+    ESHU_DEADCODE_REPO_ROOT="${scratch}" ESHU_DEADCODE_MODULE_DIR="${scratch}" \
+    ESHU_DEADCODE_BASELINE="${tmp_root}/empty-baseline.txt" ESHU_DEADCODE_PKGS="./..." \
+    "$@" bash "${verifier}" >"${out}" 2>&1 || rc=$?
+  [ "${rc}" -eq "${want}" ] || ok=0
+  if [ -n "${pattern}" ] && ! rg -q -e "${pattern}" "${out}"; then ok=0; fi
+  if [ "${ok}" -eq 1 ]; then
+    printf 'ok - %s\n' "${name}"
+    pass=$((pass + 1))
+  else
+    printf 'not ok - %s (exit %s, want %s, pattern %q)\n' "${name}" "${rc}" "${want}" "${pattern}" >&2
+    sed 's/^/    | /' "${out}" >&2
+    fail=$((fail + 1))
+  fi
+}
+expect_env() {
+  local name="$1" want="$2" got
+  got="$(cat "${env_out}" 2>/dev/null || true)"
+  if [ "${got}" = "${want}" ]; then
+    printf 'ok - %s\n' "${name}"
+    pass=$((pass + 1))
+  else
+    printf 'not ok - %s (GOMEMLIMIT=%q, want %q)\n' "${name}" "${got}" "${want}" >&2
+    fail=$((fail + 1))
+  fi
+}
+
+run_fake "GREEN: fake deadcode passes" 0 "PASS"
+expect_env "GOMEMLIMIT defaults to 8GiB for the deadcode process" "8GiB"
+run_fake "GREEN: ESHU_DEADCODE_GOMEMLIMIT overrides the heap cap" 0 "PASS" ESHU_DEADCODE_GOMEMLIMIT=3GiB
+expect_env "override reaches the deadcode process" "3GiB"
+run_fake "peak-memory report is logged on a passing run" 0 "deadcode memory: peak max_rss="
+run_fake "peak-memory report is logged when deadcode fails" 2 "deadcode memory: peak max_rss=" FAKE_EXIT=1
+
+if [ -r /proc/meminfo ]; then
+  run_fake "heartbeat logs MemAvailable while deadcode runs" 0 "deadcode memory: MemAvailable=[0-9]+MiB" \
+    FAKE_SLEEP=3 ESHU_DEADCODE_MEMORY_INTERVAL=1
+  run_fake "report names the lowest MemAvailable seen" 0 "min_mem_available=[0-9]+MiB" \
+    FAKE_SLEEP=2 ESHU_DEADCODE_MEMORY_INTERVAL=1
+fi
+
+# --print-current stdout must stay findings only: memory lines go to stderr.
+finding='lib/lib.go:4:6: unreachable func: Fake'
+cur_out="$(env FAKE_ENV_OUT="${env_out}" FAKE_FINDING="${finding}" ESHU_DEADCODE_BIN="${fake_bin}" \
+  ESHU_DEADCODE_REPO_ROOT="${scratch}" ESHU_DEADCODE_MODULE_DIR="${scratch}" \
+  ESHU_DEADCODE_BASELINE="${tmp_root}/empty-baseline.txt" ESHU_DEADCODE_PKGS="./..." \
+  bash "${verifier}" --print-current 2>/dev/null)"
+if [ "${cur_out}" = "${finding}" ]; then
+  printf 'ok - --print-current stdout carries findings only\n'
+  pass=$((pass + 1))
+else
+  printf 'not ok - --print-current stdout polluted: %q\n' "${cur_out}" >&2
+  fail=$((fail + 1))
+fi
+
 printf 'pass=%d fail=%d\n' "${pass}" "${fail}"
 [ "${fail}" -eq 0 ]

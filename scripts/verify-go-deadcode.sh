@@ -27,6 +27,18 @@
 # ESHU_DEADCODE_VERSION the pin for the fallback install. --print-current
 # prints the normalized current findings (harness seam, exit 0).
 #
+# Memory (#12594): the whole-tree analysis loads every dependency of every
+# command with syntax, and cmd/webhook-intake and cmd/workflow-coordinator
+# each pull in the full AWS SDK v2 service tree, so the default Go GC let the
+# heap reach ~15.7 GiB resident on a 16 GB hosted runner and the runner was
+# torn down mid-step. The deadcode process runs under GOMEMLIMIT
+# (ESHU_DEADCODE_GOMEMLIMIT, default 8GiB) so the collector compacts to the
+# live heap (~11.6 GiB peak measured) instead of the GC-percent ceiling. The
+# verifier logs "deadcode memory:" lines to stderr: a MemAvailable heartbeat
+# every ESHU_DEADCODE_MEMORY_INTERVAL seconds (default 15; survives a kill)
+# and a final peak report (GNU time max RSS when present, lowest MemAvailable
+# seen, wall seconds). Findings stay the only stdout.
+#
 # NOTE: scripts/lib/gate-fix-hint.sh does not exist on this branch, so
 # the failure below emits a literal FIX: line in that helper's format;
 # switch to the helper when it lands.
@@ -46,7 +58,15 @@ pkgs="${ESHU_DEADCODE_PKGS:-./cmd/...}"
 version="${ESHU_DEADCODE_VERSION:-v0.52.0}"
 
 tmp_root="$(mktemp -d)"
-trap 'rm -rf "${tmp_root}" 2>/dev/null || true' EXIT
+watch_pid=""
+stop_memory_watch() {
+  if [ -n "${watch_pid}" ]; then
+    kill "${watch_pid}" 2>/dev/null || true
+    wait "${watch_pid}" 2>/dev/null || true
+    watch_pid=""
+  fi
+}
+trap 'stop_memory_watch; rm -rf "${tmp_root}" 2>/dev/null || true' EXIT
 export TMPDIR="${TMPDIR:-$HOME/.cache/eshu-goal-tmp}"
 mkdir -p "${TMPDIR}"
 
@@ -74,15 +94,74 @@ if [ ! -x "${bin}" ]; then
 fi
 
 current="${tmp_root}/current.txt"
+gomemlimit="${ESHU_DEADCODE_GOMEMLIMIT:-8GiB}"
+mem_interval="${ESHU_DEADCODE_MEMORY_INTERVAL:-15}"
+mem_min_file="${tmp_root}/min-mem-available.txt"
+time_file="${tmp_root}/gnu-time.txt"
+
+# mem_available_mib prints the kernel's MemAvailable in MiB, or nothing
+# where /proc/meminfo is absent (macOS), which turns the watcher off.
+mem_available_mib() {
+  awk '/^MemAvailable:/ { printf "%d", $2 / 1024 }' /proc/meminfo 2>/dev/null || true
+}
+
+# watch_memory polls MemAvailable once a second, records the lowest value,
+# and logs a heartbeat every mem_interval seconds. The heartbeat is the
+# attribution trail when the runner kills the job before the final report.
+watch_memory() {
+  local cur min tick=0
+  min="$(mem_available_mib)"
+  [ -n "${min}" ] || return 0
+  while :; do
+    cur="$(mem_available_mib)"
+    if [ -n "${cur}" ] && [ "${cur}" -lt "${min}" ]; then min="${cur}"; fi
+    printf '%s' "${min}" >"${mem_min_file}"
+    tick=$((tick + 1))
+    if [ "${tick}" -ge "${mem_interval}" ]; then
+      tick=0
+      printf 'verify-go-deadcode: deadcode memory: MemAvailable=%sMiB min=%sMiB\n' "${cur}" "${min}" >&2
+    fi
+    sleep 1
+  done
+}
+
+# GNU time (-f %M is max resident KiB) is optional: a runner image without
+# it still gets the MemAvailable trail.
+time_cmd=()
+if [ -x /usr/bin/time ] && /usr/bin/time -f '%M' -o /dev/null true 2>/dev/null; then
+  time_cmd=(/usr/bin/time -f '%M' -o "${time_file}")
+fi
+
+# report_memory logs the peak figures once deadcode returns.
+report_memory() {
+  local rss="n/a" min total
+  if [ -s "${time_file}" ]; then
+    rss="$(tail -n 1 "${time_file}" | awk '{ printf "%dMiB", $1 / 1024 }')"
+  fi
+  min="n/a"
+  if [ -s "${mem_min_file}" ]; then min="$(cat "${mem_min_file}")MiB"; fi
+  total="$(awk '/^MemTotal:/ { printf "%dMiB", $2 / 1024 }' /proc/meminfo 2>/dev/null || true)"
+  printf 'verify-go-deadcode: deadcode memory: peak max_rss=%s min_mem_available=%s mem_total=%s wall=%ss gomemlimit=%s\n' \
+    "${rss}" "${min}" "${total:-n/a}" "$((SECONDS - dc_start))" "${gomemlimit}" >&2
+}
+
+watch_memory >/dev/null &
+watch_pid=$!
+
 # The module directory is the deadcode working directory, so findings
 # print module-relative (apilib/readyz.go:...), the same spelling the
 # committed baseline stores. pkgs is an intentional word-split list.
+dc_rc=0
+dc_start="${SECONDS}"
 # shellcheck disable=SC2086
-(cd "${module_dir}" && "${bin}" -test ${pkgs} 2>"${tmp_root}/stderr.txt" | LC_ALL=C sort -u >"${current}") || {
+(cd "${module_dir}" && GOMEMLIMIT="${gomemlimit}" ${time_cmd[@]+"${time_cmd[@]}"} "${bin}" -test ${pkgs} 2>"${tmp_root}/stderr.txt" | LC_ALL=C sort -u >"${current}") || dc_rc=$?
+stop_memory_watch
+report_memory
+if [ "${dc_rc}" -ne 0 ]; then
   printf 'verify-go-deadcode: deadcode failed over %s %s\n' "${module_dir}" "${pkgs}" >&2
   sed 's/^/    | /' "${tmp_root}/stderr.txt" >&2
   exit 2
-}
+fi
 
 if [ "${1:-}" = "--print-current" ]; then
   cat "${current}"
