@@ -60,6 +60,15 @@ func TestContractShapesLaneHCatalog(t *testing.T) {
 			t.Errorf("CatalogWorkload.%s description carries no presence note (want \"absent when no correlated manifest\")", key)
 		}
 	}
+	ownership, ok := props["ownership_status"].(map[string]any)
+	if !ok {
+		t.Errorf("CatalogWorkload missing ownership_status")
+	} else {
+		enum, _ := ownership["enum"].([]any)
+		if len(enum) != 2 || enum[0] != "owned" || enum[1] != "unlinked" {
+			t.Errorf("CatalogWorkload.ownership_status enum = %#v, want [owned unlinked]", enum)
+		}
+	}
 	if _, ok := props["language"]; ok {
 		t.Errorf("CatalogWorkload documents \"language\", but no code path ever stamps catalogWorkload.Language so the key never appears on the wire")
 	}

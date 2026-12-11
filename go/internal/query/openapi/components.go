@@ -126,6 +126,7 @@ const components = `  "components": {
           "kind": {"type": "string", "description": "Workload kind. Owner: repository.Handler listCatalogWorkloads."},
           "repo_id": {"type": "string", "description": "Canonical repository id. Owner: repository.Handler listCatalogWorkloads."},
           "repo_name": {"type": "string", "description": "Repository display name. Owner: repository.Handler listCatalogWorkloads."},
+          "ownership_status": {"type": "string", "enum": ["owned", "unlinked"], "description": "Repository ownership of the workload row: owned when repo_id is non-empty, unlinked for a runtime-backed workload with no owning repository. Repo-less ghost shells and legacy rows shadowed by an owned same-named row are filtered out. Owner: repository.Handler listCatalogWorkloads via normalizeCatalogWorkloads."},
           "environments": {"type": "array", "description": "Environments the workload was observed in. Owner: repository.Handler listCatalogWorkloads.", "items": {"type": "string"}},
           "instance_count": {"type": "integer", "description": "Materialized instance count. Owner: repository.Handler listCatalogWorkloads."},
           "same_name_siblings": {"type": "integer", "description": "SAME_NAME sibling workloads admitted by the caller grant (Decision D2, #5385); 0 when no admitted sibling shares the name."},
