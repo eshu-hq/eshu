@@ -14,6 +14,41 @@ const canonicalPhaseEC2InternetExposure = "ec2_internet_exposure"
 
 const ec2InternetExposureNodeLabel = "CloudResource:EC2InternetExposure"
 
+// CanonicalExposureSynthesisCypher synthesizes canonical exposure_tier and
+// deduplicated open_internet_ports from disjoint direct (ec2_direct_*) and
+// indirect (indirect_*) component properties using pure dialect-safe Cypher
+// (no CALL {} correlated subquery).
+const CanonicalExposureSynthesisCypher = `WITH resource,
+     CASE resource.ec2_direct_exposure_tier
+       WHEN 'PUBLIC-DIRECT+REACHABLE' THEN 6
+       WHEN 'PUBLIC-VIA-LB+REACHABLE' THEN 5
+       WHEN 'PUBLIC-VIA-LB' THEN 4
+       WHEN 'PUBLIC-IP-NOT-OPEN' THEN 3
+       WHEN 'PRIVATE' THEN 2
+       WHEN 'UNUSED_IN_RUNTIME' THEN 1
+       ELSE 0
+     END AS direct_rank,
+     CASE resource.indirect_exposure_tier
+       WHEN 'PUBLIC-DIRECT+REACHABLE' THEN 6
+       WHEN 'PUBLIC-VIA-LB+REACHABLE' THEN 5
+       WHEN 'PUBLIC-VIA-LB' THEN 4
+       WHEN 'PUBLIC-IP-NOT-OPEN' THEN 3
+       WHEN 'PRIVATE' THEN 2
+       WHEN 'UNUSED_IN_RUNTIME' THEN 1
+       ELSE 0
+     END AS indirect_rank
+WITH resource,
+     CASE
+       WHEN direct_rank = 0 AND indirect_rank = 0 THEN null
+       WHEN direct_rank >= indirect_rank THEN resource.ec2_direct_exposure_tier
+       ELSE resource.indirect_exposure_tier
+     END AS canonical_tier,
+     reduce(acc = [], p IN coalesce(resource.ec2_direct_open_internet_ports, []) + coalesce(resource.indirect_open_internet_ports, []) |
+       CASE WHEN p IS NULL OR p IN acc THEN acc ELSE acc + p END
+     ) AS merged_ports
+SET resource.exposure_tier = canonical_tier,
+    resource.open_internet_ports = CASE WHEN canonical_tier IS NULL THEN null ELSE merged_ports END`
+
 // canonicalEC2InternetExposureNodeUpsertCypher anchors with MERGE, not a bare
 // MATCH. Issue #5652: on the pinned production NornicDB image
 // (nornicdb-cpu-bge:v1.1.11) a bare-MATCH-anchored UNWIND SET silently drops
@@ -24,26 +59,39 @@ const ec2InternetExposureNodeLabel = "CloudResource:EC2InternetExposure"
 // separate read, so MERGE always matches and never creates. See
 // posture_node_existence.go and
 // (#5652).
+//
+// Direct exposure writes only its disjoint ec2_direct_* component properties
+// and synthesizes canonical exposure_tier and open_internet_ports from
+// (ec2_direct_*, indirect_*) so concurrent or out-of-order direct/indirect
+// writes and retracts remain rank-preserving and idempotent.
 const canonicalEC2InternetExposureNodeUpsertCypher = `UNWIND $rows AS row
 MERGE (resource:CloudResource {uid: row.uid})
 SET resource.ec2_internet_exposure_state = row.state,
     resource.ec2_internet_exposed = row.internet_exposed,
     resource.ec2_internet_exposure_reason = row.reason,
+    resource.ec2_direct_exposure_tier = CASE WHEN row.exposure_tier IS NULL OR row.exposure_tier = '' THEN null ELSE row.exposure_tier END,
+    resource.ec2_direct_open_internet_ports = coalesce(row.open_internet_ports, []),
     resource.ec2_internet_exposure_scope_id = row.scope_id,
     resource.ec2_internet_exposure_generation_id = row.generation_id,
     resource.ec2_internet_exposure_evidence_source = row.evidence_source,
-    resource.ec2_internet_exposure_source_fact_id = row.source_fact_id`
+    resource.ec2_internet_exposure_source_fact_id = row.source_fact_id
+` + CanonicalExposureSynthesisCypher
 
-const retractEC2InternetExposureNodesCypher = `MATCH (resource:CloudResource)
-WHERE resource.ec2_internet_exposure_scope_id IN $scope_ids
-  AND resource.ec2_internet_exposure_evidence_source = $evidence_source
+const retractEC2InternetExposureNodesCypher = `MATCH (candidate:CloudResource)
+WHERE candidate.ec2_internet_exposure_scope_id IN $scope_ids
+  AND candidate.ec2_internet_exposure_evidence_source = $evidence_source
+WITH candidate.uid AS uid
+MATCH (resource:CloudResource {uid: uid})
 REMOVE resource.ec2_internet_exposure_state,
        resource.ec2_internet_exposed,
        resource.ec2_internet_exposure_reason,
+       resource.ec2_direct_exposure_tier,
+       resource.ec2_direct_open_internet_ports,
        resource.ec2_internet_exposure_scope_id,
        resource.ec2_internet_exposure_generation_id,
        resource.ec2_internet_exposure_evidence_source,
-       resource.ec2_internet_exposure_source_fact_id`
+       resource.ec2_internet_exposure_source_fact_id
+` + CanonicalExposureSynthesisCypher
 
 // EC2InternetExposureNodeWriter writes reducer-owned EC2 internet-exposure
 // properties onto already-materialized CloudResource nodes. It never creates

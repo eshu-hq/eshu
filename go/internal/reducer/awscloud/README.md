@@ -14,7 +14,8 @@ nothing else in the reducer depends on its internals.
 |---|---|---|
 | `AWSCloudImageMaterializationHandler` | `aws_cloud_image_materialization.go` | the cloud-image edge handler and its single-keyspace readiness gate |
 | cloud-image edge extraction | `aws_cloud_image_join.go` | resolves `lambda_function_uses_image` relationships and digest-resolved `aws_ecs_task` containers to `AWS_lambda_function_uses_image` / `RUNS_IMAGE` `(CloudResource, ContainerImage)` edge rows |
-| `AWSCloudRuntimeDriftHandler` | `aws_cloud_runtime_drift.go` | evaluates the drift rule pack and drives the fencing-token-ordered write |
+| `AWSCloudRuntimeDriftHandler` | `aws_cloud_runtime_drift.go` | evaluates the drift rule pack (including Launch Template AMI regressions) and drives the fencing-token-ordered write |
+| Launch Template AMI regressions | `launch_template_ami_regression.go` | evaluates `aws_ec2_launch_template` / `aws_launch_template` version history and verified IaC ownership inside `DomainAWSCloudRuntimeDrift` (#12456) |
 | drift write admission | `aws_cloud_runtime_drift_admission.go` | the begin-before-mutate admission CAS (#5848) and the fencing-token issuer contract |
 | drift readiness defer | `aws_cloud_runtime_drift_readiness.go` | the bounded state_snapshot-pending defer (#5837 root cause) |
 | `PostgresAWSCloudRuntimeDriftWriter` | `aws_cloud_runtime_drift_writer.go` | the transactional insert + generation-authoritative retire |
@@ -65,8 +66,15 @@ consumers on both sides of the boundary:
 The drift handler's admitted-candidate counts flow through
 `internal/correlation/drift/cloudruntime.RecordEvaluation` onto that package's
 own instruments; this family's `Handle` calls it but registers no instrument
-of its own for that path. A readiness defer or a superseded write classifies
-as a retryable, non-counting failure class
+of its own for that path. After a durable write, `AWSCloudRuntimeDriftHandler`
+emits the `"aws cloud runtime drift batch admitted"` INFO summary log with the
+`launch_template_ami_regression` count (also carried in
+`Result.EvidenceSummary`) alongside per-finding DEBUG lines, and when at least
+one launch template is evaluated it emits a post-write
+`"launch template ami regression evaluation completed"` INFO log line
+(`domain`, `scope_id`, `generation_id`, `evaluated`, `regressions_detected`,
+`ambiguous_count`, `verified_iac_linked_count`). A readiness defer or a
+superseded write classifies as a retryable, non-counting failure class
 (`AWSCloudRuntimeDriftStatePendingFailureClass`,
 `AWSCloudRuntimeDriftWriteSupersededFailureClass`) surfaced through the
 existing `eshu_dp_reducer_retry_surge_total{failure_class}` and a structured

@@ -31,6 +31,7 @@ const (
 	// ResourceTypeECSTaskDefinition)
 	cloudResourceTypeLambdaFunctionProd    = "aws_lambda_function"
 	cloudResourceTypeECSTaskDefinitionProd = "aws_ecs_task_definition"
+	cloudResourceTypeEC2LaunchTemplate     = "aws_ec2_launch_template"
 )
 
 // terraformResourceTypeAWSInstance and its siblings are Terraform provider
@@ -41,6 +42,7 @@ const (
 	terraformResourceTypeAWSInstance          = "aws_instance"
 	terraformResourceTypeAWSLambdaFunction    = "aws_lambda_function"
 	terraformResourceTypeAWSECSTaskDefinition = "aws_ecs_task_definition"
+	terraformResourceTypeAWSLaunchTemplate    = "aws_launch_template"
 )
 
 // valueAttributeDecode is one side's normalized comparable-value evidence:
@@ -119,6 +121,8 @@ func cloudObservedValueAttributes(resourceType string, attributes map[string]any
 			ContainerImagesTruncated: result.Truncated,
 			ContainerImagesDegraded:  result.Degraded,
 		}
+	case cloudResourceTypeEC2LaunchTemplate, terraformResourceTypeAWSLaunchTemplate:
+		return launchTemplateObservedDecode(attributes)
 	}
 	return valueAttributeDecode{}
 }
@@ -154,6 +158,8 @@ func stateDeclaredValueAttributes(resourceType string, attributes map[string]any
 			ContainerImagesTruncated: result.Truncated,
 			ContainerImagesDegraded:  result.Degraded,
 		}
+	case terraformResourceTypeAWSLaunchTemplate:
+		return launchTemplateStateDecode(attributes)
 	}
 	return valueAttributeDecode{}
 }

@@ -254,9 +254,8 @@ func (h AWSCloudRuntimeDriftHandler) Handle(ctx context.Context, intent reducerc
 		evaluatedARNs = plan.Diff.ChangedKeys()
 	}
 
-	candidates := cloudruntime.BuildCandidates(rows, intent.ScopeID)
 	pack := rules.AWSCloudRuntimeDriftRulePack()
-	evaluation, err := engine.Evaluate(pack, candidates)
+	evaluation, totalEvaluated, ltSummary, err := evaluateAWSCloudRuntimeDriftRulePack(pack, rows, intent.ScopeID)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("evaluate aws cloud runtime drift rule pack: %w", err)
 	}
@@ -306,14 +305,15 @@ func (h AWSCloudRuntimeDriftHandler) Handle(ctx context.Context, intent reducerc
 	if err := h.recordReopenSnapshot(ctx, intent, freshSnapshot, hasFresh, fullRun); err != nil {
 		return reducercontract.Result{}, err
 	}
-	h.logAdmittedBatch(ctx, intent, len(candidates), admitted, summary, writeResult.CanonicalWrites, factwrite.Now(h.Now).Sub(evidenceAsOf))
+	h.logAdmittedBatch(ctx, intent, totalEvaluated, admitted, summary, writeResult.CanonicalWrites, factwrite.Now(h.Now).Sub(evidenceAsOf))
+	h.logLaunchTemplateAMIRegressionEvaluation(ctx, intent, ltSummary)
 
 	return reducercontract.Result{
 		IntentID: intent.IntentID,
 		Domain:   intent.Domain,
 		Status:   reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: awsCloudRuntimeDriftSummary(
-			len(candidates),
+			totalEvaluated,
 			summary,
 			writeResult.CanonicalWrites,
 		),
@@ -384,7 +384,7 @@ func awsCloudRuntimeDriftSummary(
 ) string {
 	return fmt.Sprintf(
 		"aws cloud runtime drift evaluated=%d orphaned=%d unmanaged=%d ambiguous=%d unknown=%d "+
-			"image_version_drift=%d value_comparison_inconclusive=%d canonical_writes=%d",
+			"image_version_drift=%d value_comparison_inconclusive=%d launch_template_ami_regression=%d canonical_writes=%d",
 		evaluated,
 		summary.OrphanedResources,
 		summary.UnmanagedResources,
@@ -392,6 +392,7 @@ func awsCloudRuntimeDriftSummary(
 		summary.UnknownResources,
 		summary.ImageVersionDriftResources,
 		summary.ValueComparisonInconclusiveResources,
+		summary.LaunchTemplateAMIRegressionResources,
 		canonicalWrites,
 	)
 }
@@ -412,6 +413,8 @@ func summarizeAWSCloudRuntimeDriftCandidates(candidates []model.Candidate) cloud
 			summary.ImageVersionDriftResources++
 		case cloudruntime.FindingKindValueComparisonInconclusive:
 			summary.ValueComparisonInconclusiveResources++
+		case cloudruntime.FindingKind(cloudruntime.FindingKindLaunchTemplateAMIRegression):
+			summary.LaunchTemplateAMIRegressionResources++
 		}
 	}
 	return summary
@@ -461,6 +464,7 @@ func (h AWSCloudRuntimeDriftHandler) logAdmittedBatch(
 		slog.Int("unknown", summary.UnknownResources),
 		slog.Int("image_version_drift", summary.ImageVersionDriftResources),
 		slog.Int("value_comparison_inconclusive", summary.ValueComparisonInconclusiveResources),
+		slog.Int("launch_template_ami_regression", summary.LaunchTemplateAMIRegressionResources),
 	)
 }
 
