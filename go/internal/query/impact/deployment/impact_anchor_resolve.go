@@ -194,27 +194,27 @@ func impactAnchorBranchSpecForLabel(label string) impactAnchorBranchSpec {
 		return impactAnchorBranchSpec{
 			props:        []string{"uid", "arn", "resource_id", "name"},
 			where:        " WHERE coalesce(n.resource_type, '') <> 'aws_appsync_api_key' AND coalesce(n.data_type, '') <> 'aws_appsync_api_key'",
-			returnClause: "coalesce(n.id, n.uid, '') AS id, coalesce(n.name, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, n.owning_repo_id, '') AS repo_id",
+			returnClause: "coalesce(n.id, n.uid, '') AS id, coalesce(n.name, '') AS name, labels(n) AS labels, n.uid AS uid, coalesce(n.repo_id, n.owning_repo_id, '') AS repo_id",
 		}
 	case "ContainerImage":
 		return impactAnchorBranchSpec{
 			props:        []string{"uid", "digest"},
-			returnClause: "coalesce(n.id, n.uid, '') AS id, coalesce(n.name, n.digest, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, '') AS repo_id",
+			returnClause: "coalesce(n.id, n.uid, '') AS id, coalesce(n.name, n.digest, '') AS name, labels(n) AS labels, n.uid AS uid, coalesce(n.repo_id, '') AS repo_id",
 		}
 	case "TerraformStateResource":
 		return impactAnchorBranchSpec{
 			props:        []string{"uid", "address", "name"},
-			returnClause: "coalesce(n.id, n.uid, '') AS id, coalesce(n.name, n.address, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, '') AS repo_id",
+			returnClause: "coalesce(n.id, n.uid, '') AS id, coalesce(n.name, n.address, '') AS name, labels(n) AS labels, n.uid AS uid, coalesce(n.repo_id, '') AS repo_id",
 		}
 	case "TerraformResource":
 		return impactAnchorBranchSpec{
 			props:        []string{"uid", "name"},
-			returnClause: "coalesce(n.id, n.uid, '') AS id, coalesce(n.name, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, '') AS repo_id",
+			returnClause: "coalesce(n.id, n.uid, '') AS id, coalesce(n.name, '') AS name, labels(n) AS labels, n.uid AS uid, coalesce(n.repo_id, '') AS repo_id",
 		}
 	case "TerraformModule", "TerraformOutput", "KubernetesWorkload", "DataAsset":
 		return impactAnchorBranchSpec{
 			props:        []string{"uid"},
-			returnClause: "coalesce(n.id, n.uid, '') AS id, coalesce(n.name, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, '') AS repo_id",
+			returnClause: "coalesce(n.id, n.uid, '') AS id, coalesce(n.name, '') AS name, labels(n) AS labels, n.uid AS uid, coalesce(n.repo_id, '') AS repo_id",
 		}
 	case "Repository", "Workload":
 		return impactAnchorBranchSpec{
@@ -241,7 +241,7 @@ func impactAnchorResolveUnion(idParam, branchLimit string) string {
 	branches := make([]string, 0, len(impactAnchorLabels)*2+6)
 	for _, label := range impactAnchorLabels {
 		if label == "DNSRecord" {
-			const dnsReturn = "'DNSRecord' AS label, coalesce(n.uid, n.id, '') AS id, coalesce(n.record_name, n.name, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, n.owning_repo_id, '') AS repo_id"
+			const dnsReturn = "'DNSRecord' AS label, coalesce(n.uid, n.id, '') AS id, coalesce(n.record_name, n.name, '') AS name, labels(n) AS labels, n.uid AS uid, coalesce(n.repo_id, n.owning_repo_id, '') AS repo_id"
 			for _, prop := range []string{"uid", "record_name"} {
 				branches = append(branches, fmt.Sprintf(
 					"MATCH (n:DNSRecord {%s: $%s}) RETURN %s%s",

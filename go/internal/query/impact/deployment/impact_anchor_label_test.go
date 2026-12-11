@@ -98,6 +98,15 @@ func TestImpactAnchorResolveCypherIsPerLabelUnion(t *testing.T) {
 		if !strings.Contains(branch, "LIMIT $candidate_limit") {
 			t.Errorf("candidate union branch must bound per-branch fan-out with LIMIT $candidate_limit:\n%s", branch)
 		}
+		if strings.Contains(branch, "coalesce(n.uid, n.id, '') AS uid") {
+			t.Errorf("candidate union branch must project raw n.uid AS uid without coalescing n.id (uid-less nodes must keep {id:} anchoring):\n%s", branch)
+		}
+		if !strings.Contains(branch, "n.uid AS uid") {
+			t.Errorf("candidate union branch must project raw n.uid AS uid:\n%s", branch)
+		}
+	}
+	if strings.Contains(resolve, "coalesce(n.uid, n.id, '') AS uid") {
+		t.Errorf("single-row anchor resolve must project raw n.uid AS uid without coalescing n.id:\n%s", resolve)
 	}
 
 	// The traversal anchors a single resolved label inline (no disjunction) and
