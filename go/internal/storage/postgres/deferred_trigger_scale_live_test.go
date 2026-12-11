@@ -422,14 +422,18 @@ func TestAWSFreshnessNotBeforeScaleBudgetLive(t *testing.T) {
 	asOf := time.Date(2026, time.December, 10, 12, 0, 0, 0, time.UTC)
 
 	for _, shape := range []scaleShape{
-		{name: "2500-oldest-queued-deferred", deferred: 2500,
+		{
+			name: "2500-oldest-queued-deferred", deferred: 2500,
 			prepare: func(ctx context.Context, t *testing.T, database *sql.DB, store *awsfreshnessstore.AWSFreshnessStore, asOf time.Time) {
 				seedScaleShape(ctx, t, database, store, asOf, 2500)
-			}},
-		{name: "all-10000-queued-deferred", deferred: 10000,
+			},
+		},
+		{
+			name: "all-10000-queued-deferred", deferred: 10000,
 			prepare: func(ctx context.Context, t *testing.T, database *sql.DB, _ *awsfreshnessstore.AWSFreshnessStore, asOf time.Time) {
 				deferEveryQueuedTrigger(ctx, t, database, asOf)
-			}},
+			},
+		},
 	} {
 		shape.prepare(ctx, t, database, store, asOf)
 		measureScaleShape(ctx, t, database, shape, asOf)
