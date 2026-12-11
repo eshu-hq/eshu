@@ -4,7 +4,9 @@
 package cloudflare
 
 import (
+	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	cloudflarev1 "github.com/eshu-hq/eshu-sdk/factschema/cloudflare/v1"
@@ -99,6 +101,11 @@ func dnsRecordNodeRow(env facts.Envelope, rec cloudflarev1.DNSRecord) (map[strin
 	), uid, item
 }
 
+// MaxProjectedWAFRuleSummaries bounds rule_summaries persisted onto a single
+// cloudflare_waf_ruleset :CloudResource node so large managed rulesets cannot
+// create unbounded graph properties or response payloads (#12491).
+const MaxProjectedWAFRuleSummaries = 64
+
 func wafRulesetNodeRow(env facts.Envelope, waf cloudflarev1.WAFRuleset) (map[string]any, string) {
 	if strings.TrimSpace(waf.AccountID) == "" || strings.TrimSpace(waf.RulesetID) == "" {
 		return nil, ""
@@ -113,9 +120,70 @@ func wafRulesetNodeRow(env facts.Envelope, waf cloudflarev1.WAFRuleset) (map[str
 		}
 	}
 	name := payloadcore.FirstNonBlank(waf.Name, waf.RulesetID)
-	return baseCloudflareNodeRow(
+	row := baseCloudflareNodeRow(
 		env, uid, waf.AccountID, cloud.CloudflareWAFRulesetFactKind, waf.RulesetID, name, state, "waf", waf.CorrelationAnchors,
-	), uid
+	)
+	// #12491: project zone/phase/rule metadata so WAF rulesets render with
+	// their target zone and inspectable rules instead of opaque name/state.
+	// Absent values stay present-but-empty/nil so the property writer clears
+	// stale graph properties on superseding generations.
+	zoneID := strings.TrimSpace(payloadcore.DerefString(waf.ZoneID))
+	row["zone_id"] = zoneID
+	row["zone_name"] = strings.TrimSpace(payloadcore.DerefString(waf.ZoneName))
+	row["zone_uid"] = ""
+	if zoneID != "" {
+		row["zone_uid"] = cloudflareUID(waf.AccountID, cloud.CloudflareZoneFactKind, zoneID)
+	}
+	row["phase"] = strings.TrimSpace(waf.Phase)
+	row["ruleset_kind"] = strings.TrimSpace(waf.Kind)
+	row["rule_count"] = int32PtrValue(waf.RuleCount)
+	row["enabled_rule_count"] = int32PtrValue(waf.EnabledRuleCount)
+	row["managed_ruleset_refs"] = payloadcore.UniqueSortedStrings(waf.ManagedRulesetRefs)
+	row["action_counts_json"] = marshalJSONOrEmpty(env, "action_counts_json", waf.ActionCounts)
+	summaries := waf.RuleSummaries
+	truncated := len(summaries) > MaxProjectedWAFRuleSummaries
+	if truncated {
+		summaries = summaries[:MaxProjectedWAFRuleSummaries]
+	}
+	row["rule_summaries_json"] = marshalJSONOrEmpty(env, "rule_summaries_json", summaries)
+	row["rule_summaries_truncated"] = truncated
+	return row, uid
+}
+
+// int32PtrValue returns the pointed-to value as int64, or nil when absent so
+// the Cypher property writer removes the graph property instead of stamping 0.
+func int32PtrValue(v *int32) any {
+	if v == nil {
+		return nil
+	}
+	return int64(*v)
+}
+
+// marshalJSONOrEmpty JSON-encodes v, returning "" for nil/empty inputs so
+// the Cypher property writer clears any stale value. Unexpected marshal
+// failures are logged with scope/fact context instead of dropped silently.
+func marshalJSONOrEmpty(env facts.Envelope, field string, v any) string {
+	switch typed := v.(type) {
+	case map[string]int32:
+		if len(typed) == 0 {
+			return ""
+		}
+	case []cloudflarev1.WAFRuleSummary:
+		if len(typed) == 0 {
+			return ""
+		}
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		slog.Warn("cloudflare reducer failed to marshal WAF metadata",
+			"scope_id", env.ScopeID,
+			"fact_id", env.FactID,
+			"field", field,
+			"error", err,
+		)
+		return ""
+	}
+	return string(raw)
 }
 
 func tunnelNodeRow(env facts.Envelope, tun cloudflarev1.ZeroTrustTunnel) (map[string]any, string) {

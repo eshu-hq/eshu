@@ -474,7 +474,7 @@ source_coverage:
   - file: security/edge_cloudflare.go
     calls:
       - {symbol: "(*Handler).listCloudflareEdge", count: 2, non_hot: {class: keyed_support, source_sha256: 4241a1195c414f4e089a5d151956df6dfec1dc8927e2e9019be33607020cca84, key_bound: single_key, max_results: 101}}
-      - {symbol: "(*Handler).fetchCloudflareInventoryBucket", count: 1, non_hot: {class: keyed_support, source_sha256: a8b04020bfac985ee77e25a58066a5e914ee8a749fc101c2fa478a612fd88143, key_bound: single_key, max_results: 101}}
+      - {symbol: "(*Handler).fetchCloudflareInventoryBucket", count: 1, non_hot: {class: keyed_support, source_sha256: a62342b55663ecfa46e82c2919d2ff13d407fddd64b19cbcda1afbc79af7090d, key_bound: single_key, max_results: 101}}
       - {symbol: "(*Handler).hydrateCloudflareDownstreamToxicHosts", count: 2, non_hot: {class: keyed_support, source_sha256: fb88c95f40351749d135428876c17c776f6e5660d78f16467e7fadb5ccb44fdf, key_bound: bounded_key_batch, max_keys: 100, max_results: 100}}
   - file: impact/host/reads.go
     calls:

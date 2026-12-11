@@ -52,7 +52,51 @@ const edgeCloudflareRoutes = `
                       }
                     },
                     "zones": {"type": "array", "description": "Observed Cloudflare zones.", "items": {"type": "object", "description": "One observed Cloudflare zone resource.", "additionalProperties": true}},
-                    "waf_rulesets": {"type": "array", "description": "Observed Cloudflare WAF rulesets.", "items": {"type": "object", "description": "One observed Cloudflare WAF ruleset resource.", "additionalProperties": true}},
+                    "waf_rulesets": {
+                      "type": "array",
+                      "description": "Observed Cloudflare WAF rulesets with zone/phase/rule detail hydrated from the scope-admitted CloudResource node (stamped by the reducer from the active cloudflare_waf_ruleset fact named by source_fact_id).",
+                      "items": {
+                        "type": "object",
+                        "description": "One observed Cloudflare WAF ruleset resource.",
+                        "properties": {
+                          "uid": {"type": "string", "description": "Canonical CloudResource UID."},
+                          "resource_id": {"type": "string", "description": "Cloudflare ruleset ID."},
+                          "resource_type": {"type": "string", "description": "cloudflare_waf_ruleset."},
+                          "name": {"type": "string", "description": "Ruleset display name."},
+                          "account_id": {"type": "string", "description": "Cloudflare account ID."},
+                          "state": {"type": "string", "description": "Ruleset state (enabled, disabled, or phase when no toggle was reported)."},
+                          "source_fact_id": {"type": "string", "description": "Active cloudflare_waf_ruleset fact that materialized this node."},
+                          "zone_id": {"type": "string", "description": "Parent zone ID for zone-scoped rulesets."},
+                          "zone_name": {"type": "string", "description": "Parent zone (domain) name for zone-scoped rulesets."},
+                          "zone_uid": {"type": "string", "description": "Parent cloudflare_zone CloudResource UID (IN_ZONE target)."},
+                          "phase": {"type": "string", "description": "Cloudflare ruleset execution phase, for example http_request_firewall_managed or http_ratelimit."},
+                          "kind": {"type": "string", "description": "Cloudflare ruleset kind, for example zone, managed, or custom."},
+                          "rule_count": {"type": "integer", "description": "Total rules in the ruleset when the collector fact reported it."},
+                          "enabled_rule_count": {"type": "integer", "description": "Enabled rules in the ruleset when the collector fact reported it."},
+                          "action_counts": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "Rule counts keyed by Cloudflare rule action."},
+                          "managed_ruleset_refs": {"type": "array", "items": {"type": "string"}, "description": "Managed ruleset identifiers executed by rules in this ruleset."},
+                          "rule_summaries": {
+                            "type": "array",
+                            "description": "Bounded per-rule summaries (capped at 64 rules per ruleset); raw rule expressions are never served, only the collector-retained expression_fingerprint.",
+                            "items": {
+                              "type": "object",
+                              "description": "One rule summary inside the WAF ruleset.",
+                              "required": ["rule_id", "action", "enabled"],
+                              "properties": {
+                                "rule_id": {"type": "string", "description": "Cloudflare rule identifier within the ruleset."},
+                                "ref": {"type": "string", "description": "Stable rule reference string when reported."},
+                                "action": {"type": "string", "description": "Cloudflare rule action, for example block, log, or execute."},
+                                "enabled": {"type": "boolean", "description": "True when the rule is active."},
+                                "description": {"type": "string", "description": "Human-readable rule description when reported."},
+                                "category": {"type": "string", "description": "Rule category or managed group label when reported."},
+                                "expression_fingerprint": {"type": "string", "description": "Opaque hash of the rule filter expression; the raw expression is never served."}
+                              }
+                            }
+                          },
+                          "rule_summaries_truncated": {"type": "boolean", "description": "True when rule_summaries were capped at 64 rules (see rule_count for total rules)."}
+                        }
+                      }
+                    },
                     "access_apps": {"type": "array", "description": "Observed Cloudflare Access applications.", "items": {"type": "object", "description": "One observed Cloudflare Access application resource.", "additionalProperties": true}},
                     "summary": {
                       "type": "object",

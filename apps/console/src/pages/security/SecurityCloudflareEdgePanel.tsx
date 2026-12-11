@@ -4,6 +4,7 @@
 
 import { useState } from "react";
 
+import { SecurityCloudflareWafRulesetDetail } from "./SecurityCloudflareWafRulesetDetail";
 import { handleRowKeyDown } from "./SecurityTriageTab";
 import type { EshuApiClient } from "../../api/client";
 import {
@@ -50,6 +51,15 @@ export function SecurityCloudflareEdgePanel({
 
   // DNS Record drilldown state
   const [selectedRecord, setSelectedRecord] = useState<CloudflareEdgeRecord | null>(null);
+
+  // WAF ruleset drilldown state (#12491): store uid so data refreshes stay fresh.
+  const [selectedRulesetUid, setSelectedRulesetUid] = useState<string | null>(null);
+  const selectedRuleset =
+    selectedRulesetUid !== null
+      ? ((cf?.records ?? []).find(
+          (r) => r.resource_type === "cloudflare_waf_ruleset" && r.uid === selectedRulesetUid,
+        ) ?? null)
+      : null;
 
   const knownZones = (cf?.records ?? [])
     .filter((r) => r.resource_type === "cloudflare_zone")
@@ -514,6 +524,13 @@ export function SecurityCloudflareEdgePanel({
             </div>
           ) : null}
 
+          {cfTypeFilter === "cloudflare_waf_ruleset" && selectedRuleset ? (
+            <SecurityCloudflareWafRulesetDetail
+              record={selectedRuleset}
+              onClose={() => setSelectedRulesetUid(null)}
+            />
+          ) : null}
+
           <div className="sec-tbl-wrap">
             <table className="sec-tbl">
               <thead>
@@ -521,11 +538,19 @@ export function SecurityCloudflareEdgePanel({
                   <th>
                     {cfTypeFilter === "cloudflare_zone"
                       ? "Zone (Click row to inspect DNS records)"
-                      : "Resource Name"}
+                      : cfTypeFilter === "cloudflare_waf_ruleset"
+                        ? "Ruleset (Click row to inspect rules)"
+                        : "Resource Name"}
                   </th>
                   <th>Type</th>
                   <th>State</th>
                   <th>Zone / Scope</th>
+                  {cfTypeFilter === "cloudflare_waf_ruleset" ? (
+                    <>
+                      <th>Phase</th>
+                      <th className="sec-num">Rules enabled / total</th>
+                    </>
+                  ) : null}
                 </tr>
               </thead>
               <tbody>
@@ -534,7 +559,7 @@ export function SecurityCloudflareEdgePanel({
                   .filter((r) => {
                     if (!cfSearch.trim()) return true;
                     const needle = cfSearch.trim().toLowerCase();
-                    return [r.name, r.zone_name ?? "", r.status ?? ""]
+                    return [r.name, r.zone_name ?? "", r.status ?? "", r.phase ?? "", r.kind ?? ""]
                       .join(" ")
                       .toLowerCase()
                       .includes(needle);
@@ -542,25 +567,33 @@ export function SecurityCloudflareEdgePanel({
                   .slice(0, 100)
                   .map((rec) => {
                     const isZone = cfTypeFilter === "cloudflare_zone";
+                    const isWaf = cfTypeFilter === "cloudflare_waf_ruleset";
+                    const toggleRow = isZone
+                      ? (): void => setSelectedZone((cur) => (cur === rec.name ? "" : rec.name))
+                      : isWaf
+                        ? (): void =>
+                            setSelectedRulesetUid((cur) => (cur === rec.uid ? null : rec.uid))
+                        : undefined;
                     return (
                       <tr
                         key={rec.uid}
-                        tabIndex={isZone ? 0 : undefined}
-                        aria-selected={isZone ? selectedZone === rec.name : undefined}
-                        className={isZone && selectedZone === rec.name ? "selected" : ""}
-                        onClick={
+                        tabIndex={toggleRow ? 0 : undefined}
+                        aria-selected={
                           isZone
-                            ? () => setSelectedZone((cur) => (cur === rec.name ? "" : rec.name))
-                            : undefined
+                            ? selectedZone === rec.name
+                            : isWaf
+                              ? selectedRuleset?.uid === rec.uid
+                              : undefined
                         }
-                        onKeyDown={
-                          isZone
-                            ? (e) =>
-                                handleRowKeyDown(e, () =>
-                                  setSelectedZone((cur) => (cur === rec.name ? "" : rec.name)),
-                                )
-                            : undefined
+                        aria-expanded={isWaf ? selectedRuleset?.uid === rec.uid : undefined}
+                        className={
+                          (isZone && selectedZone === rec.name) ||
+                          (isWaf && selectedRuleset?.uid === rec.uid)
+                            ? "selected"
+                            : ""
                         }
+                        onClick={toggleRow}
+                        onKeyDown={toggleRow ? (e) => handleRowKeyDown(e, toggleRow) : undefined}
                       >
                         <td className="mono" style={{ fontWeight: 700 }}>
                           {rec.name}
@@ -580,6 +613,16 @@ export function SecurityCloudflareEdgePanel({
                         <td className="mono sec-muted">
                           {isZone ? "Click to load DNS records →" : (rec.zone_name ?? "—")}
                         </td>
+                        {isWaf ? (
+                          <>
+                            <td className="mono">{rec.phase ?? "—"}</td>
+                            <td className="mono sec-num">
+                              {rec.rule_count !== undefined
+                                ? `${rec.enabled_rule_count ?? "—"} / ${rec.rule_count}`
+                                : "—"}
+                            </td>
+                          </>
+                        ) : null}
                       </tr>
                     );
                   })}

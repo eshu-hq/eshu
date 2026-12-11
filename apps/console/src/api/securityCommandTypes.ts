@@ -333,11 +333,30 @@ export interface SecurityGroupRow {
   readonly rules: readonly SecurityGroupRule[];
 }
 
+export interface CloudflareWafRuleSummary {
+  readonly rule_id: string;
+  readonly ref?: string;
+  readonly action: string;
+  readonly enabled: boolean;
+  readonly description?: string;
+  readonly category?: string;
+  readonly expression_fingerprint?: string;
+}
+
 export interface CloudflareEdgeRecord {
   readonly uid: string;
   readonly resource_type: string;
   readonly name: string;
+  readonly zone_id?: string;
   readonly zone_name?: string;
+  readonly phase?: string;
+  readonly kind?: string;
+  readonly rule_count?: number;
+  readonly enabled_rule_count?: number;
+  readonly action_counts?: Readonly<Record<string, number>>;
+  readonly managed_ruleset_refs?: readonly string[];
+  readonly rule_summaries?: readonly CloudflareWafRuleSummary[];
+  readonly rule_summaries_truncated?: boolean;
   readonly dns_record_type?: string;
   readonly targets?: readonly string[];
   readonly ttl?: number;

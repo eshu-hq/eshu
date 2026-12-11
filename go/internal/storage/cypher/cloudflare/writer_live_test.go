@@ -627,4 +627,145 @@ RETURN count(DISTINCT fa) AS a_front,
 		}
 		assertEdgeCounts("after_retract_stale_scopeB", 1, 1, 0, 0)
 	})
+
+	t.Run("waf_ruleset_in_zone_lifecycle_and_dns_isolation", func(t *testing.T) {
+		const (
+			wafScope1  = "cloudflare:cf-12491-waf-1:global"
+			wafScope2  = "cloudflare:cf-12491-waf-2:global"
+			absentZone = "cloudflare:cf-12491-waf:global:cloudflare_zone:absent-zone"
+			dnsRecUID  = "dns-record:cf-12491-isolation"
+			dnsZoneUID = "dns-zone:cf-12491-isolation"
+		)
+		zoneUID := cloudinventory.ResolveProviderIdentity(
+			cloudinventory.ProviderCloudflare,
+			"cloudflare:cf-12491-waf:global:cloudflare_zone:z-12491",
+		).CloudResourceUID
+		wafUID1 := cloudinventory.ResolveProviderIdentity(
+			cloudinventory.ProviderCloudflare,
+			"cloudflare:cf-12491-waf:global:cloudflare_waf_ruleset:rs-1",
+		).CloudResourceUID
+		wafUID2 := cloudinventory.ResolveProviderIdentity(
+			cloudinventory.ProviderCloudflare,
+			"cloudflare:cf-12491-waf:global:cloudflare_waf_ruleset:rs-2",
+		).CloudResourceUID
+
+		cleanup := func(c context.Context) {
+			_ = runner.runCypher(c, `MATCH (n:CloudResource) WHERE n.uid IN $uids DETACH DELETE n`,
+				map[string]any{"uids": []string{zoneUID, wafUID1, wafUID2, absentZone}})
+			_ = runner.runCypher(c, `MATCH (r:DNSRecord {id: $rid}) DETACH DELETE r`, map[string]any{"rid": dnsRecUID})
+			_ = runner.runCypher(c, `MATCH (z:DNSZone {id: $zid}) DETACH DELETE z`, map[string]any{"zid": dnsZoneUID})
+		}
+		t.Cleanup(func() { cleanup(context.Background()) })
+		cleanup(ctx)
+
+		// Seed Cloudflare zone + WAF CloudResources AND an unrelated DNSRecord-[:IN_ZONE]->DNSZone edge.
+		for _, uid := range []string{zoneUID, wafUID1, wafUID2} {
+			if err := runner.runCypher(ctx, `MERGE (c:CloudResource {uid: $uid}) SET c.id = $uid`, map[string]any{"uid": uid}); err != nil {
+				t.Fatalf("seed %s: %v", uid, err)
+			}
+		}
+		if err := runner.runCypher(ctx, `
+MERGE (r:DNSRecord {id: $rid})
+MERGE (z:DNSZone {id: $zid})
+MERGE (r)-[rel:IN_ZONE {scope_id: $scope}]->(z)
+SET rel.evidence_source = 'dns_zone_reducer'`,
+			map[string]any{"rid": dnsRecUID, "zid": dnsZoneUID, "scope": wafScope1}); err != nil {
+			t.Fatalf("seed unrelated DNS IN_ZONE edge: %v", err)
+		}
+
+		// Write WAF properties and IN_ZONE edges twice to prove idempotency; absentZone must not be fabricated.
+		wafProps := []map[string]any{{
+			"uid":                      wafUID1,
+			"provider":                 "cloudflare",
+			"zone_id":                  "z-12491",
+			"zone_name":                "example.com",
+			"zone_uid":                 zoneUID,
+			"phase":                    "http_request_firewall_managed",
+			"ruleset_kind":             "zone",
+			"rule_count":               int64(2),
+			"enabled_rule_count":       int64(1),
+			"managed_ruleset_refs":     []string{"managed-owasp"},
+			"action_counts_json":       `{"block":1}`,
+			"rule_summaries_json":      `[{"rule_id":"r1","action":"block","enabled":true}]`,
+			"rule_summaries_truncated": true,
+		}}
+		wafEdges1 := []map[string]any{
+			{
+				"relationship_type": string(edgetype.InZone), "source_uid": wafUID1, "target_uid": zoneUID,
+				"provider": "cloudflare", "account_id": "cf-12491", "resolution_mode": "zone_id",
+			},
+			{
+				"relationship_type": string(edgetype.InZone), "source_uid": wafUID1, "target_uid": absentZone,
+				"provider": "cloudflare", "account_id": "cf-12491", "resolution_mode": "zone_id",
+			},
+		}
+		for attempt := 0; attempt < 2; attempt++ {
+			if err := writer.WriteCloudflareNodeProperties(ctx, wafProps, wafScope1, "gen-1", EvidenceSource); err != nil {
+				t.Fatalf("WriteCloudflareNodeProperties(waf gen-1 #%d): %v", attempt, err)
+			}
+			if err := writer.WriteCloudflareEdges(ctx, wafEdges1, wafScope1, "gen-1", EvidenceSource); err != nil {
+				t.Fatalf("WriteCloudflareEdges(waf gen-1 #%d): %v", attempt, err)
+			}
+		}
+		if err := writer.WriteCloudflareEdges(ctx, []map[string]any{{
+			"relationship_type": string(edgetype.InZone), "source_uid": wafUID2, "target_uid": zoneUID,
+			"provider": "cloudflare", "account_id": "cf-12491", "resolution_mode": "zone_id",
+		}}, wafScope2, "gen-1", EvidenceSource); err != nil {
+			t.Fatalf("WriteCloudflareEdges(waf scope2): %v", err)
+		}
+
+		// Verify stamped properties, absent zone non-fabrication, and idempotent IN_ZONE count.
+		readback, err := runner.Query(ctx, `
+MATCH (w:CloudResource {uid: $waf1})
+OPTIONAL MATCH (w)-[r1:IN_ZONE {scope_id: $s1}]->(z:CloudResource {uid: $zone})
+OPTIONAL MATCH (abs:CloudResource {uid: $absent})
+RETURN w.zone_name AS zone_name, w.phase AS phase, w.rule_count AS rule_count,
+       w.rule_summaries_truncated AS truncated, count(DISTINCT r1) AS in_zone_cnt, count(DISTINCT abs) AS absent_cnt`,
+			map[string]any{"waf1": wafUID1, "zone": zoneUID, "s1": wafScope1, "absent": absentZone})
+		if err != nil {
+			t.Fatalf("readback WAF state: %v", err)
+		}
+		rb := readback[0]
+		if rb["zone_name"] != "example.com" || rb["phase"] != "http_request_firewall_managed" ||
+			rb["rule_count"].(int64) != 2 || rb["truncated"] != true ||
+			rb["in_zone_cnt"].(int64) != 1 || rb["absent_cnt"].(int64) != 0 {
+			t.Fatalf("unexpected WAF readback: %+v", rb)
+		}
+
+		// Superseding generation clears absent metadata and RetractStaleCloudflareEdges drops stale gen-1 IN_ZONE
+		// while preserving wafScope2 IN_ZONE and DNSRecord-[:IN_ZONE]->DNSZone.
+		if err := writer.WriteCloudflareNodeProperties(ctx, []map[string]any{{
+			"uid": wafUID1, "provider": "cloudflare",
+			"zone_id": "", "zone_name": "", "zone_uid": "", "phase": "http_ratelimit", "ruleset_kind": "root",
+			"rule_count": nil, "enabled_rule_count": nil, "managed_ruleset_refs": []string{},
+			"action_counts_json": "", "rule_summaries_json": "", "rule_summaries_truncated": false,
+		}}, wafScope1, "gen-2", EvidenceSource); err != nil {
+			t.Fatalf("WriteCloudflareNodeProperties(waf gen-2 clear): %v", err)
+		}
+		if err := writer.RetractStaleCloudflareEdges(ctx, wafScope1, "gen-2", EvidenceSource); err != nil {
+			t.Fatalf("RetractStaleCloudflareEdges(wafScope1 gen-2): %v", err)
+		}
+
+		// Same-generation RetractCloudflareEdges on wafScope1 also leaves wafScope2 and DNS IN_ZONE intact.
+		if err := writer.RetractCloudflareEdges(ctx, []string{wafScope1}, "gen-2", EvidenceSource); err != nil {
+			t.Fatalf("RetractCloudflareEdges(wafScope1): %v", err)
+		}
+
+		afterRows, err := runner.Query(ctx, `
+MATCH (w1:CloudResource {uid: $waf1})
+OPTIONAL MATCH (w1)-[r1:IN_ZONE]->(:CloudResource)
+OPTIONAL MATCH (:CloudResource {uid: $waf2})-[r2:IN_ZONE {scope_id: $s2}]->(:CloudResource {uid: $zone})
+OPTIONAL MATCH (:DNSRecord {id: $rid})-[rdns:IN_ZONE]->(:DNSZone {id: $zid})
+RETURN w1.zone_name AS zone_name, w1.rule_count AS rule_count, w1.rule_summaries_truncated AS truncated,
+       count(DISTINCT r1) AS s1_in_zone, count(DISTINCT r2) AS s2_in_zone, count(DISTINCT rdns) AS dns_in_zone`,
+			map[string]any{"waf1": wafUID1, "waf2": wafUID2, "zone": zoneUID, "s2": wafScope2, "rid": dnsRecUID, "zid": dnsZoneUID})
+		if err != nil {
+			t.Fatalf("readback post-retract WAF state: %v", err)
+		}
+		ar := afterRows[0]
+		if ar["zone_name"] != "" || ar["rule_count"] != nil || ar["truncated"] != false ||
+			ar["s1_in_zone"].(int64) != 0 || ar["s2_in_zone"].(int64) != 1 || ar["dns_in_zone"].(int64) != 1 {
+			t.Fatalf("unexpected post-retract WAF/DNS isolation state: %+v", ar)
+		}
+	})
 }

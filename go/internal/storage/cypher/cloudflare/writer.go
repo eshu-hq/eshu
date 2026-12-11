@@ -31,7 +31,7 @@ const (
 	// ResolutionModeIPUnique records unique IP-to-origin resolution when exactly one candidate shares the IP.
 	ResolutionModeIPUnique = "ip_unique"
 
-	cloudflareEdgeMetadataLabel = "FRONTED_BY|ROUTES_TO"
+	cloudflareEdgeMetadataLabel = "FRONTED_BY|ROUTES_TO|IN_ZONE"
 )
 
 const (
@@ -49,11 +49,13 @@ const (
 var cloudflareRelationshipTypeDescriptions = map[string]string{
 	string(edgetype.FrontedBy): "Origin CloudResource fronted by proxied Cloudflare DNS record edge (CloudflareGraphWriter in cloudflare/writer.go)",
 	string(edgetype.RoutesTo):  "Proxied Cloudflare DNS record routing edge to resolved origin CloudResource (CloudflareGraphWriter in cloudflare/writer.go)",
+	string(edgetype.InZone):    "Zone-scoped Cloudflare WAF ruleset to parent Cloudflare zone CloudResource edge (CloudflareGraphWriter in cloudflare/writer.go)",
 }
 
 var cloudflareRelationshipVocabulary = map[string]struct{}{
 	string(edgetype.FrontedBy): {},
 	string(edgetype.RoutesTo):  {},
+	string(edgetype.InZone):    {},
 }
 
 // CloudflareRelationshipTypes returns the closed set of graph relationship
@@ -74,6 +76,17 @@ SET r.provider = row.provider,
     r.origin_bypass_risk = row.origin_bypass_risk,
     r.origin_bypass_reason = row.origin_bypass_reason,
     r.matched_origin_uid = row.matched_origin_uid,
+    r.zone_id = row.zone_id,
+    r.zone_name = row.zone_name,
+    r.zone_uid = row.zone_uid,
+    r.phase = row.phase,
+    r.ruleset_kind = row.ruleset_kind,
+    r.rule_count = row.rule_count,
+    r.enabled_rule_count = row.enabled_rule_count,
+    r.managed_ruleset_refs = row.managed_ruleset_refs,
+    r.action_counts_json = row.action_counts_json,
+    r.rule_summaries_json = row.rule_summaries_json,
+    r.rule_summaries_truncated = row.rule_summaries_truncated,
     r.cloudflare_generation_id = row.generation_id,
     r.cloudflare_evidence_source = row.evidence_source`
 
@@ -90,12 +103,12 @@ SET rel.provider = row.provider,
     rel.generation_id = row.generation_id,
     rel.evidence_source = row.evidence_source`
 
-const retractCloudflareEdgesCypher = `MATCH (:CloudResource)-[rel:FRONTED_BY|ROUTES_TO]->(:CloudResource)
+const retractCloudflareEdgesCypher = `MATCH (:CloudResource)-[rel:FRONTED_BY|ROUTES_TO|IN_ZONE]->(:CloudResource)
 WHERE rel.scope_id IN $scope_ids
   AND rel.evidence_source = $evidence_source
 DELETE rel`
 
-const retractStaleCloudflareEdgesCypher = `MATCH (:CloudResource)-[rel:FRONTED_BY|ROUTES_TO]->(:CloudResource)
+const retractStaleCloudflareEdgesCypher = `MATCH (:CloudResource)-[rel:FRONTED_BY|ROUTES_TO|IN_ZONE]->(:CloudResource)
 WHERE rel.scope_id = $scope_id
   AND rel.evidence_source = $evidence_source
   AND coalesce(rel.generation_id, '') <> $generation_id
@@ -148,8 +161,22 @@ func (w *CloudflareGraphWriter) WriteCloudflareNodeProperties(
 			"origin_bypass_risk":   n["origin_bypass_risk"],
 			"origin_bypass_reason": n["origin_bypass_reason"],
 			"matched_origin_uid":   n["matched_origin_uid"],
-			"generation_id":        generationID,
-			"evidence_source":      evidenceSource,
+			// WAF detail (#12491). Fixed keys on every row: a key missing from
+			// one row of a heterogeneous UNWIND batch is not null on every
+			// backend, and nil here clears stale properties on rewrite.
+			"zone_id":                  n["zone_id"],
+			"zone_name":                n["zone_name"],
+			"zone_uid":                 n["zone_uid"],
+			"phase":                    n["phase"],
+			"ruleset_kind":             n["ruleset_kind"],
+			"rule_count":               n["rule_count"],
+			"enabled_rule_count":       n["enabled_rule_count"],
+			"managed_ruleset_refs":     n["managed_ruleset_refs"],
+			"action_counts_json":       n["action_counts_json"],
+			"rule_summaries_json":      n["rule_summaries_json"],
+			"rule_summaries_truncated": n["rule_summaries_truncated"],
+			"generation_id":            generationID,
+			"evidence_source":          evidenceSource,
 		}
 		if provider, ok := n["provider"].(string); ok && provider != "" {
 			row["provider"] = provider
