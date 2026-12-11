@@ -84,6 +84,9 @@ workflows:
   - go/internal/query/posture_aggregates_plan_live_test.go
   - go/internal/query/querycontract/paged_content_searcher.go
   - go/internal/query/readiness_subject_digest_shape_a_live_test.go
+  - go/internal/query/resource_enrichment_sql.go
+  - go/internal/query/resource_list_provider_page.go
+  - go/internal/query/resource_list_stage_profile_live_test.go
   - go/internal/query/search/unscoped/extension.go
   - go/internal/query/search/unscoped/files.go
   - go/internal/query/search/unscoped/files_fastpath.go
@@ -431,6 +434,7 @@ workflows:
   - scripts/lib/postgres_scheduled_workflow.py
   - scripts/lib/reducer_contention_events.py
   - scripts/lib/verify-live-tests-ledger.py
+  - scripts/test-postgres-scheduled-contract-disposable-query.py
   - scripts/test-postgres-scheduled-contract.py
   - scripts/test-postgres-scheduled-fragments.py
   - scripts/test-postgres-scheduled-ledger-policy.py

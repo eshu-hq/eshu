@@ -227,6 +227,9 @@ PR_PATHS = {
     "go/internal/query/cloud_resources_params.go",
     "go/internal/query/cloud_runtime_drift_aggregate.go",
     "go/internal/query/cloud_runtime_drift_store.go",
+    # #12489: the cloud resource list page and enrichment SQL moved out of the files above.
+    "go/internal/query/resource_enrichment_sql.go",
+    "go/internal/query/resource_list_provider_page.go",
     "go/internal/query/summary_origin_stamped.go",
     "go/internal/query/content_reader_search_fastpath_live_test.go",
     "go/internal/query/content_reader_search_page.go",
@@ -360,6 +363,7 @@ PR_PATHS = {
     "scripts/lib/reducer_contention_events.py",
     "scripts/lib/verify-live-tests-ledger.py",
     "scripts/test-postgres-scheduled-contract.py",
+    "scripts/test-postgres-scheduled-contract-disposable-query.py",
     "scripts/test-postgres-scheduled-fragments.py",
     "scripts/test-postgres-scheduled-ledger-policy.py",
     "scripts/test-postgres-scheduled-matrix.py",

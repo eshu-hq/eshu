@@ -211,29 +211,6 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertIn("ESHU_TEST_DELTA_UNION_POSTGRES_DSN", expanded)
         self.assertIn("ESHU_TEST_DELTA_UNION_POSTGRES_DISPOSABLE", expanded)
 
-    def test_cloud_and_iac_disposable_query_paths_enrolled_in_pr_paths(self) -> None:
-        for target in (
-            "go/internal/query/cloud_inventory_appsync_attributes.go",
-            "go/internal/query/cloud_resource_explain_helpers_test.go",
-            "go/internal/query/cloud_resource_forwarders.go",
-            "go/internal/query/cloud_resource_list_store.go",
-            "go/internal/query/cloud_resource_owner_backfill.go",
-            "go/internal/query/cloud_resources.go",
-            "go/internal/query/cloud_resources_params.go",
-            "go/internal/query/cloud_runtime_drift_aggregate.go",
-            "go/internal/query/cloud_runtime_drift_store.go",
-            "go/internal/query/summary_origin_stamped.go",
-            "go/internal/query/iac/inventory.go",
-            "go/internal/query/iac/inventory_extended.go",
-            "go/internal/query/iac/inventory_postgres.go",
-            "go/internal/query/iac/inventory_summary_extended.go",
-            "go/internal/query/iac/resources.go",
-            "go/internal/query/iac/resources_scope.go",
-            "go/internal/query/iac/search_admission.go",
-        ):
-            self.assertIn(target, CONTRACT.PR_PATHS)
-            self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
-
     def test_clouddns_group_and_contract_entries(self) -> None:
         self.assertEqual(
             CONTRACT.PACKAGES["clouddns"],
@@ -259,41 +236,6 @@ class PostgresScheduledContractTests(unittest.TestCase):
         )
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["cloudflare"], (1, 2))
         self.assert_enrolled_globs("go/internal/storage/postgres/cloudflare/*.go")
-
-    def test_winners_route_disposable_query_paths_enrolled_in_pr_paths(self) -> None:
-        for target in (
-            "go/internal/query/supply/chain/impact/findings.go",
-            "go/internal/query/supply/chain/impact/findings_queries.go",
-            "go/internal/query/supply/chain/impact/findings_supplement_queries.go",
-            "go/internal/query/supply/chain/impact/findings_winners_parity_live_test.go",
-            "go/internal/query/supply/chain/impact/jit_off.go",
-        ):
-            self.assertIn(target, CONTRACT.PR_PATHS)
-            self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
-        disposable_query = json.loads(
-            (ROOT / "scripts" / "lib" / "postgres_scheduled_inventory.d" / "disposable_query.json").read_text(encoding="utf-8")
-        )
-        self.assertIn("go/internal/query/findings_winners_route_live_test.go", disposable_query)
-        self.assertTrue((ROOT / "go/internal/query/findings_winners_route_live_test.go").is_file())
-
-    def test_content_search_fastpath_paths_enrolled_in_pr_paths(self) -> None:
-        for target in (
-            "go/internal/query/content_reader_search_fastpath_live_test.go",
-            "go/internal/query/content_reader_search_page.go",
-            "go/internal/query/content_reader_search_snippets.go",
-            "go/internal/query/contentread/content_handler.go",
-            "go/internal/query/contentread/rank_walk.go",
-            "go/internal/query/contentread/search_request.go",
-            "go/internal/query/contentread/unscoped_search.go",
-            "go/internal/query/querycontract/paged_content_searcher.go",
-            "go/internal/query/search/unscoped/extension.go",
-            "go/internal/query/search/unscoped/files.go",
-            "go/internal/query/search/unscoped/files_fastpath.go",
-            "go/internal/query/search/unscoped/shape.go",
-            "go/internal/query/search/unscoped/walk.go",
-        ):
-            self.assertIn(target, CONTRACT.PR_PATHS)
-            self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
 
     def test_terraform_catalog_group_and_contract_entries(self) -> None:
         self.assertEqual(
@@ -467,20 +409,6 @@ class PostgresScheduledContractTests(unittest.TestCase):
         )
         self.assertIn("go/internal/storage/postgres/generation_warning_readback_live_test.go", readiness)
         self.assertTrue((ROOT / "go/internal/storage/postgres/generation_warning_readback_live_test.go").is_file())
-
-    def test_collector_readiness_disposable_query_paths_enrolled_in_pr_paths(self) -> None:
-        for target in (
-            "go/internal/query/security/collector_readiness.go",
-            "go/internal/storage/postgres/status/collectors/readiness.go",
-        ):
-            self.assertIn(target, CONTRACT.PR_PATHS)
-            self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
-        disposable_query = json.loads(
-            (ROOT / "scripts" / "lib" / "postgres_scheduled_inventory.d" / "disposable_query.json").read_text(encoding="utf-8")
-        )
-        self.assertIn("go/internal/query/collector_readiness_live_test.go", disposable_query)
-        self.assertTrue((ROOT / "go/internal/query/collector_readiness_live_test.go").is_file())
-
 
 if __name__ == "__main__":
     unittest.main()

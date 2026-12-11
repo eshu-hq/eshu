@@ -324,6 +324,11 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	"relationship_reference_candidate_keys_reference_tokens",
 	"relationship_reference_candidate_keys_pre_v3_idx",
 	"relationship_reference_candidate_keys_tokens_gin_idx",
+	// Migrations 492-494 (#12489) add the cloud resource list enrichment
+	// drift-key indexes and the whole-table key expression statistics.
+	"fact_records_multi_cloud_drift_uid_idx",
+	"fact_records_aws_cloud_drift_arn_idx",
+	"fact_records_cloud_resource_enrichment_key_stats",
 }
 
 var orderedBootstrapDefinitionNames = append(

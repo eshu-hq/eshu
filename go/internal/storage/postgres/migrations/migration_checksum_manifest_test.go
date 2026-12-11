@@ -825,6 +825,10 @@ var migrationShippedChecksums = map[string]string{
 	"489_relationship_reference_candidate_keys_reference_tokens.sql": "ab63580c578a13c70dc974eccfa4caf6633a3e9a776c19130070446839c1b7bd",
 	"490_relationship_reference_candidate_keys_pre_v3_idx.sql":       "77cf6a1d770b21e14e692f3bdb1c5701b31b24729b4de6d92f4a693da57318df",
 	"491_relationship_reference_candidate_keys_tokens_gin_idx.sql":   "6a94d6afaf8a90e1012c87518b68f8d626ef009d67f79766e6fcc1881010c3cb",
+	// #12489: cloud resource list enrichment drift key indexes and key statistics.
+	"492_fact_records_multi_cloud_drift_uid_idx.sql":           "a11a60c54525dc104663d930994316ab791361a45226b98051a738b00b0d2111",
+	"493_fact_records_aws_cloud_drift_arn_idx.sql":             "47b117880fdf2586266d08da27aebcc9fbbd80e988e2bb0598c73f1a59a7ee33",
+	"494_fact_records_cloud_resource_enrichment_key_stats.sql": "139180cf75971619a9d044beb5754379d575a7c013678ae49e5b822c86986f4a",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition
