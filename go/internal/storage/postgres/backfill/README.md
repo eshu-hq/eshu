@@ -399,6 +399,17 @@ Operator signals and alerts:
   1-by-1 `57014` timeout bisection) and the `<5ms` zero-`fact_records`
   active-generation coverage audit on pooled `m.DB` so parity timeouts never
   taint the advisory-lock session.
+- Anchor-scoped relationship fact loads (`LoadAnchorScopedRelationshipFactsBudget`,
+  `LoadAnchorScopedRelationshipFactsBudgetPaged`) probe
+  `fact_backfill_markers` fail-closed before choosing a SQL path (#12533):
+  when `relationship_reference_candidate_keys_v3` is ready, both Query A
+  (unconditional markers via `um_*` partial index) and Query B (catalog
+  anchors via `reference_tokens && $1::text[]` GIN index) run against
+  `relationship_reference_candidate_keys` and resolve payloads by
+  `fact_records_pkey`; while only `v2` is ready during rollout, Query A stays
+  keyed and Query B falls back to the legacy trigram query; when neither
+  marker is present or the probe errors, both fall back to the legacy
+  single-query path.
 - `PublishDeferredBackfillPartitions`, which the partition-scoped pass calls,
   still publishes every partition. The invariant is on
   `splitUnchangedDeferredPartitions` in `fanin_unchanged.go`. Evidence is in

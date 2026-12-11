@@ -573,9 +573,11 @@ import (
 // concurrent indexes for fact-free management_origin reads (512 = 509 + 3).
 // 488 (#12470) adds the nullable not_before deferral column to
 // aws_freshness_triggers (513 = 512 + 1).
+// 489-491 (#12533) add reference_tokens TEXT[] and concurrent pre-v3 + v3 GIN
+// indexes on relationship_reference_candidate_keys (516 = 513 + 3).
 const (
-	goldenBootstrapDefinitionsDigest = "65e053c971524945438ec53b5be0341c71a65d21c175a7000986244d1e64b68e"
-	goldenBootstrapDefinitionsCount  = 513
+	goldenBootstrapDefinitionsDigest = "22ba6c42d3db2c2b61ccc194cdf2671c9ed64207beed9b77df04ee21ba523101"
+	goldenBootstrapDefinitionsCount  = 516
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

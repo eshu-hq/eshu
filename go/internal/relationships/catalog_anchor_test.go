@@ -4,10 +4,12 @@
 package relationships
 
 import (
+	"encoding/json"
 	"reflect"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 // sortedAnchors returns a deterministic copy for comparison.
@@ -267,5 +269,91 @@ func TestCatalogReferenceTokenStreamKeepsBoundaries(t *testing.T) {
 	}
 	if strings.Contains(stream, "|github.com|acme|app|") {
 		t.Fatalf("token stream %q must not make prefix repo github.com/acme/app look present", stream)
+	}
+}
+
+func TestCatalogReferenceTokensFromJSONHandlesNewlinesOversizedAndTypes(t *testing.T) {
+	t.Parallel()
+
+	if got, err := CatalogReferenceTokensFromJSON(nil); err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("CatalogReferenceTokensFromJSON(nil) = (%#v, %v), want empty non-nil slice", got, err)
+	}
+
+	type customMeta struct {
+		ServiceName string    `json:"service_name"`
+		Observed    time.Time `json:"observed_at"`
+	}
+	oversizedHex := strings.Repeat("ab", 2048) // 4096 bytes > MaxCatalogReferenceTokenBytes (256)
+	payload := map[string]any{
+		"repo_id":       "repository:r_01234567",
+		"relative_path": "infra/main.tf",
+		"content":       "repos:\nlibrary-python-lambda\n\tpayments-cutover-svc.git\nmodule \"x\" { source = \"registry.example.invalid/ns/mod/aws\" }\nblob=" + oversizedHex + " neighbor-svc",
+		"raw_json":      json.RawMessage(`{"embedded_repo":"raw-message-svc"}`),
+		"meta":          customMeta{ServiceName: "typed-struct-svc", Observed: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)},
+		"parsed_file_data": map[string]any{
+			"targets": []string{"github.com/example-org/checkout-api.yaml"},
+			"nested":  []map[string]any{{"id": 12345}},
+		},
+	}
+
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatalf("json.Marshal: %v", err)
+	}
+	tokens, err := CatalogReferenceTokensFromJSON(encoded)
+	if err != nil {
+		t.Fatalf("CatalogReferenceTokensFromJSON: %v", err)
+	}
+	set := make(map[string]struct{}, len(tokens))
+	for i, tok := range tokens {
+		if len(tok) > MaxCatalogReferenceTokenBytes {
+			t.Fatalf("token len %d exceeds MaxCatalogReferenceTokenBytes (%d)", len(tok), MaxCatalogReferenceTokenBytes)
+		}
+		set[tok] = struct{}{}
+		if i > 0 && tokens[i] <= tokens[i-1] {
+			t.Fatalf("tokens not strictly sorted/deduplicated at %d: %v", i, tokens)
+		}
+	}
+
+	for _, want := range []string{
+		"r_01234567",
+		"library-python-lambda",
+		"payments-cutover-svc",
+		"aws",
+		"checkout-api",
+		"12345",
+		"neighbor-svc",
+		"raw-message-svc",
+		"typed-struct-svc",
+		"service_name",
+	} {
+		if _, ok := set[want]; !ok {
+			t.Errorf("CatalogReferenceTokensFromJSON missing %q in %v", want, tokens)
+		}
+	}
+	for _, forbidden := range []string{"nlibrary-python-lambda", "tpayments-cutover-svc", "library", oversizedHex} {
+		if _, ok := set[forbidden]; ok {
+			t.Errorf("CatalogReferenceTokensFromJSON unexpectedly emitted %q", forbidden)
+		}
+	}
+
+	// Prove every alias that matches the payload has at least one anchor in CatalogReferenceTokensFromJSON.
+	for _, entry := range []CatalogEntry{
+		{RepoID: "repository:r_01234567", Aliases: []string{"repository:r_01234567"}},
+		{RepoID: "repository:r_lpl", Aliases: []string{"library-python-lambda"}},
+		{RepoID: "repository:r_chk", Aliases: []string{"example-org/checkout-api"}},
+		{RepoID: "repository:r_mod", Aliases: []string{"terraform-modules-aws"}},
+		{RepoID: "repository:r_pay", RemoteURL: "https://github.com/example-org/payments-cutover-svc.git"},
+	} {
+		matched := false
+		for _, anchor := range CatalogPayloadAnchors([]CatalogEntry{entry}) {
+			if _, ok := set[anchor]; ok {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			t.Errorf("CatalogPayloadAnchors(%+v) had no token overlap with CatalogReferenceTokensFromJSON %v", entry, tokens)
+		}
 	}
 }

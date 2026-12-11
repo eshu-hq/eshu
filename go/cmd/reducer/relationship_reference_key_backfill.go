@@ -125,11 +125,11 @@ func startRelationshipReferenceKeyBackfill(
 
 // runRelationshipReferenceKeyBackfill runs bounded four-pass resumable backfill
 // passes under session advisory lock (5318, 12019) on a dedicated single
-// connection until Pass 1 (0 pre-v2), Pass 2 (0 missing active), and Pass 3 (0
-// verified orphans) complete and Pass 4 stamps relationship_reference_candidate_keys_v2,
-// then idles on the marker + pre-v2 revalidation check at IdlePollInterval
+// connection until Pass 1 (0 pre-v3), Pass 2 (0 missing active), and Pass 3 (0
+// verified orphans) complete and Pass 4 stamps relationship_reference_candidate_keys_v3,
+// then idles on the marker + pre-v3 revalidation check at IdlePollInterval
 // (revoking the marker and immediately re-running Pass 1..4 if a rollback or
-// rolling-deploy pod writes pre-v2 rows after cutover).
+// rolling-deploy pod writes pre-v3 rows after cutover).
 func runRelationshipReferenceKeyBackfill(
 	ctx context.Context,
 	database *sql.DB,

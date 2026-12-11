@@ -12,9 +12,22 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
+
+func loadOnboardedRepoScopedRelationshipFacts(
+	ctx context.Context,
+	queryer db.Queryer,
+	anchors []string,
+) ([]facts.Envelope, error) {
+	loaded, _, err := loadOnboardedRepoScopedRelationshipFactsBudget(
+		ctx, queryer, anchors, RelationshipFactLoadBudget{}, backfillFactPageSize,
+	)
+	return loaded, err
+}
 
 // contentFactRow builds the 16-column fact_records projection row that
 // scanFactEnvelope expects, with the supplied payload JSON bytes. The column

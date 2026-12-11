@@ -24,13 +24,12 @@ import (
 
 const relationshipReferenceCandidateKeyBatchSize = 500
 
-const columnsPerRelationshipReferenceCandidateKeyRow = 17
+const columnsPerRelationshipReferenceCandidateKeyRow = 18
 
-// relationshipReferenceCandidateKeysVersion is the sidecar row contract the
-// keyed readers trust per row (#10875, #12019). v0 predates marker columns;
-// v1 predates map-key and typed-bucket scanning; v2 carries the full scanner
-// required by keyed um_* cutover while staying compatible with >= 1 readers.
-const relationshipReferenceCandidateKeysVersion = 2
+// relationshipReferenceCandidateKeysVersion is the sidecar row contract (#10875, #12019, #12533).
+// v2 carries the full um_* scanner; v3 adds deduplicated exact reference_tokens TEXT[]
+// extracted from decoded payload values so keyed Query B avoids trigram false positives.
+const relationshipReferenceCandidateKeysVersion = 3
 
 type relationshipReferenceCandidateKeyRow struct {
 	FactID                  string
@@ -38,6 +37,7 @@ type relationshipReferenceCandidateKeyRow struct {
 	GenerationID            string
 	SourceRepoID            string
 	ReferenceKey            string
+	ReferenceTokens         []string
 	KeysVersion             int
 	FactKind                string
 	ArtifactTypeNorm        string
@@ -68,7 +68,7 @@ func relationshipReferenceCandidateKeyRows(envelopes []facts.Envelope) []relatio
 	return rows
 }
 
-// deriveRelationshipReferenceCandidateKeyRow derives one version-2 sidecar
+// deriveRelationshipReferenceCandidateKeyRow derives one version-3 sidecar
 // row from a single fact envelope. It reports ok=false for tombstones and
 // ineligible kinds (no row, legacy behavior), and returns the MarshalPayload
 // error instead of silently skipping: the fact insert marshals the same
@@ -87,6 +87,10 @@ func deriveRelationshipReferenceCandidateKeyRow(envelope facts.Envelope) (relati
 	if err != nil {
 		return relationshipReferenceCandidateKeyRow{}, false, fmt.Errorf("marshal relationship reference payload for fact %s: %w", envelope.FactID, err)
 	}
+	refTokens, err := relationships.CatalogReferenceTokensFromJSON(payloadJSON)
+	if err != nil {
+		return relationshipReferenceCandidateKeyRow{}, false, fmt.Errorf("extract relationship reference tokens for fact %s: %w", envelope.FactID, err)
+	}
 	payload := envelope.Payload
 	content := relationshipReferenceContentText(payload)
 	row := relationshipReferenceCandidateKeyRow{
@@ -95,6 +99,7 @@ func deriveRelationshipReferenceCandidateKeyRow(envelope facts.Envelope) (relati
 		GenerationID:            envelope.GenerationID,
 		SourceRepoID:            relationshipReferenceSourceRepoID(envelope),
 		ReferenceKey:            relationships.CatalogReferenceTokenStream(string(payloadJSON)),
+		ReferenceTokens:         refTokens,
 		KeysVersion:             relationshipReferenceCandidateKeysVersion,
 		FactKind:                envelope.FactKind,
 		ArtifactTypeNorm:        strings.ToLower(relationshipReferencePayloadText(payload, "artifact_type")),
@@ -411,31 +416,16 @@ func insertRelationshipReferenceCandidateKeyBatch(
 		offset := i * columnsPerRelationshipReferenceCandidateKeyRow
 		fmt.Fprintf(
 			&values,
-			"($%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d)",
-			offset+1,
-			offset+2,
-			offset+3,
-			offset+4,
-			offset+5,
-			offset+6,
-			offset+7,
-			offset+8,
-			offset+9,
-			offset+10,
-			offset+11,
-			offset+12,
-			offset+13,
-			offset+14,
-			offset+15,
-			offset+16,
-			offset+17,
+			"($%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d)",
+			offset+1, offset+2, offset+3, offset+4, offset+5, offset+6, offset+7, offset+8, offset+9,
+			offset+10, offset+11, offset+12, offset+13, offset+14, offset+15, offset+16, offset+17, offset+18,
 		)
 		args = append(args,
 			row.FactID, row.ScopeID, row.GenerationID, row.SourceRepoID, row.ReferenceKey,
 			row.KeysVersion, row.FactKind, row.ArtifactTypeNorm, row.PathNorm,
 			row.ContentArgoCDKind, row.ContentSaltGitfs, row.FluxGitNonEmpty,
 			row.UMKindApplication, row.UMArtifactArgoCD, row.UMArgoCDApplications,
-			row.UMArgoCDApplicationsets, row.UMFluxGitRepositories,
+			row.UMArgoCDApplicationsets, row.UMFluxGitRepositories, array.StringArray(row.ReferenceTokens),
 		)
 	}
 	if _, err := database.ExecContext(ctx, insertRelationshipReferenceCandidateKeyPrefix+values.String()+insertRelationshipReferenceCandidateKeySuffix, args...); err != nil {
@@ -471,7 +461,7 @@ INSERT INTO relationship_reference_candidate_keys (
     keys_version, fact_kind, artifact_type_norm, path_norm,
     content_argocd_kind, content_salt_gitfs, flux_git_nonempty,
     um_kind_application, um_artifact_argocd, um_argocd_applications,
-    um_argocd_applicationsets, um_flux_git_repositories
+    um_argocd_applicationsets, um_flux_git_repositories, reference_tokens
 ) VALUES `
 
 const insertRelationshipReferenceCandidateKeySuffix = `
@@ -491,5 +481,6 @@ ON CONFLICT (fact_id) DO UPDATE SET
     um_artifact_argocd = EXCLUDED.um_artifact_argocd,
     um_argocd_applications = EXCLUDED.um_argocd_applications,
     um_argocd_applicationsets = EXCLUDED.um_argocd_applicationsets,
-    um_flux_git_repositories = EXCLUDED.um_flux_git_repositories
+    um_flux_git_repositories = EXCLUDED.um_flux_git_repositories,
+    reference_tokens = EXCLUDED.reference_tokens
 `

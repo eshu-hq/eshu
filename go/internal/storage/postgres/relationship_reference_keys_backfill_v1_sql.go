@@ -12,18 +12,19 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
-// RelationshipReferenceKeyBackfillPass1SelectV0SQL pages pre-v2
-// (keys_version < 2) rows via relationship_reference_candidate_keys_v0_idx
-// (migration 422).
+// RelationshipReferenceKeyBackfillPass1SelectV0SQL pages pre-v3
+// (keys_version < 3) rows via relationship_reference_candidate_keys_pre_v3_idx
+// (migration 490, #12533).
 // #nosec G101 -- SQL query constant whose name contains "Pass"; fully-parameterized query, not a credential literal.
 const RelationshipReferenceKeyBackfillPass1SelectV0SQL = `
 SELECT fact_id
 FROM relationship_reference_candidate_keys
-WHERE keys_version < 2
+WHERE keys_version < 3
   AND fact_id > $1
 ORDER BY fact_id ASC
 LIMIT $2
@@ -33,14 +34,14 @@ const hasV0RelationshipReferenceKeysSQL = `
 SELECT EXISTS (
     SELECT 1
     FROM relationship_reference_candidate_keys
-    WHERE keys_version < 2
+    WHERE keys_version < 3
 )
 `
 
 const deleteV0RelationshipReferenceKeysSQL = `
 DELETE FROM relationship_reference_candidate_keys
 WHERE fact_id = ANY($1::text[])
-  AND keys_version < 2
+  AND keys_version < 3
 `
 
 // excludedNonRelationshipKeyBackfillScopeKindsSQL excludes scope kinds whose
@@ -109,7 +110,7 @@ WHERE fact.scope_id = $1
       WHERE ref.fact_id = fact.fact_id
         AND ref.scope_id = fact.scope_id
         AND ref.generation_id = fact.generation_id
-        AND ref.keys_version >= 2
+        AND ref.keys_version >= 3
   )`
 
 // RelationshipReferenceKeyBackfillPass2FirstPageSQL probes one partition for
@@ -211,14 +212,14 @@ INSERT INTO relationship_reference_candidate_keys (
     keys_version, fact_kind, artifact_type_norm, path_norm,
     content_argocd_kind, content_salt_gitfs, flux_git_nonempty,
     um_kind_application, um_artifact_argocd, um_argocd_applications,
-    um_argocd_applicationsets, um_flux_git_repositories
+    um_argocd_applicationsets, um_flux_git_repositories, reference_tokens
 )
 SELECT
     v.fact_id, v.scope_id, v.generation_id, v.source_repo_id, v.reference_key,
     v.keys_version, v.fact_kind, v.artifact_type_norm, v.path_norm,
     v.content_argocd_kind, v.content_salt_gitfs, v.flux_git_nonempty,
     v.um_kind_application, v.um_artifact_argocd, v.um_argocd_applications,
-    v.um_argocd_applicationsets, v.um_flux_git_repositories
+    v.um_argocd_applicationsets, v.um_flux_git_repositories, v.reference_tokens
 FROM (VALUES `
 
 const guardedUpsertRelationshipReferenceCandidateKeySuffix = `) AS v(
@@ -226,7 +227,7 @@ const guardedUpsertRelationshipReferenceCandidateKeySuffix = `) AS v(
     keys_version, fact_kind, artifact_type_norm, path_norm,
     content_argocd_kind, content_salt_gitfs, flux_git_nonempty,
     um_kind_application, um_artifact_argocd, um_argocd_applications,
-    um_argocd_applicationsets, um_flux_git_repositories
+    um_argocd_applicationsets, um_flux_git_repositories, reference_tokens
 )
 WHERE EXISTS (
     SELECT 1
@@ -300,16 +301,16 @@ func upsertRelationshipReferenceCandidateKeyBatchGuarded(
 		if i == 0 {
 			fmt.Fprintf(
 				&values,
-				"($%d::text, $%d::text, $%d::text, $%d::text, $%d::text, $%d::smallint, $%d::text, $%d::text, $%d::text, $%d::boolean, $%d::boolean, $%d::boolean, $%d::boolean, $%d::boolean, $%d::boolean, $%d::boolean, $%d::boolean)",
+				"($%d::text, $%d::text, $%d::text, $%d::text, $%d::text, $%d::smallint, $%d::text, $%d::text, $%d::text, $%d::boolean, $%d::boolean, $%d::boolean, $%d::boolean, $%d::boolean, $%d::boolean, $%d::boolean, $%d::boolean, $%d::text[])",
 				offset+1, offset+2, offset+3, offset+4, offset+5, offset+6, offset+7, offset+8, offset+9,
-				offset+10, offset+11, offset+12, offset+13, offset+14, offset+15, offset+16, offset+17,
+				offset+10, offset+11, offset+12, offset+13, offset+14, offset+15, offset+16, offset+17, offset+18,
 			)
 		} else {
 			fmt.Fprintf(
 				&values,
-				"($%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d)",
+				"($%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d)",
 				offset+1, offset+2, offset+3, offset+4, offset+5, offset+6, offset+7, offset+8, offset+9,
-				offset+10, offset+11, offset+12, offset+13, offset+14, offset+15, offset+16, offset+17,
+				offset+10, offset+11, offset+12, offset+13, offset+14, offset+15, offset+16, offset+17, offset+18,
 			)
 		}
 		args = append(args,
@@ -317,7 +318,7 @@ func upsertRelationshipReferenceCandidateKeyBatchGuarded(
 			row.KeysVersion, row.FactKind, row.ArtifactTypeNorm, row.PathNorm,
 			row.ContentArgoCDKind, row.ContentSaltGitfs, row.FluxGitNonEmpty,
 			row.UMKindApplication, row.UMArtifactArgoCD, row.UMArgoCDApplications,
-			row.UMArgoCDApplicationsets, row.UMFluxGitRepositories,
+			row.UMArgoCDApplicationsets, row.UMFluxGitRepositories, array.StringArray(row.ReferenceTokens),
 		)
 	}
 	query := guardedUpsertRelationshipReferenceCandidateKeyPrefix + values.String() + guardedUpsertRelationshipReferenceCandidateKeySuffix

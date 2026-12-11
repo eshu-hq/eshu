@@ -8,8 +8,13 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/relationships"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 )
 
 // TestLookupKeyBackfillRebuildsVersionedRowsAndKeys is the live proof for
@@ -59,6 +64,7 @@ func TestLookupKeyBackfillRebuildsVersionedRowsAndKeys(t *testing.T) {
     um_argocd_applications BOOLEAN NOT NULL DEFAULT FALSE,
     um_argocd_applicationsets BOOLEAN NOT NULL DEFAULT FALSE,
     um_flux_git_repositories BOOLEAN NOT NULL DEFAULT FALSE,
+    reference_tokens TEXT[] NOT NULL DEFAULT '{}'::text[],
     PRIMARY KEY (fact_id)
 )`,
 		`CREATE TABLE security_alert_reconciliation_keys (
@@ -202,4 +208,174 @@ func TestLookupKeyBackfillRebuildsVersionedRowsAndKeys(t *testing.T) {
 	if !ready {
 		t.Fatal("ready = false after the marker exists")
 	}
+}
+
+// run12533V3OversizedRevokeAndWriteCostProof proves three live PG18 invariants
+// for #12533: (1) a 4 KiB contiguous hex blob inserts into the fastupdate=off
+// GIN index without SQLSTATE 54000 and keeps neighboring tokens searchable,
+// (2) revoking v3 keeps v2 intact on stale-v2 residue while atomically revoking
+// both v3 and v2 on stale-v1 residue, and (3) realistic multi-KB ingest latency,
+// relation/index sizes, and Pass 1 v2->v3 backfill throughput are measured.
+func run12533V3OversizedRevokeAndWriteCostProof(t *testing.T) {
+	t.Helper()
+	ctx, db := open12019DisposableDB(t)
+	store := SQLDB{DB: db}
+	at := time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
+
+	// 1. Oversized 4096-byte hex blob + normal neighbor token on live PG18 GIN.
+	oversizedHex := strings.Repeat("ab", 2048)
+	if _, err := db.ExecContext(ctx, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+		VALUES ('git-repository-scope:v3-proof', 'repository', 'git', 'v3-proof', 'git', 'p0', $1, $1, 'active', 'gen-v3-1')`, at); err != nil {
+		t.Fatalf("seed scope: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+		VALUES ('gen-v3-1', 'git-repository-scope:v3-proof', 'snapshot', $1, $1, 'active')`, at); err != nil {
+		t.Fatalf("seed gen: %v", err)
+	}
+	oversizedEnv := facts.Envelope{
+		FactID: "f-oversized-blob", ScopeID: "git-repository-scope:v3-proof", GenerationID: "gen-v3-1",
+		FactKind: "content", ObservedAt: at,
+		Payload: map[string]any{"repo_id": "v3-proof", "content": "blob=" + oversizedHex + " oversized-neighbor-svc"},
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		VALUES ('f-oversized-blob', 'git-repository-scope:v3-proof', 'gen-v3-1', 'content', 's-ov', 'git', 's-ov', $1, $1, FALSE, $2::jsonb)`,
+		at, fmt.Sprintf(`{"repo_id":"v3-proof","content":"blob=%s oversized-neighbor-svc"}`, oversizedHex)); err != nil {
+		t.Fatalf("seed oversized fact: %v", err)
+	}
+	if err := refreshRelationshipReferenceCandidateKeys(ctx, store, []facts.Envelope{oversizedEnv}); err != nil {
+		t.Fatalf("direct upsert with 4KB hex blob must succeed on PG18 GIN: %v", err)
+	}
+	// Downgrade to v2 and verify Pass 1 backfill also upgrades the 4KB blob row cleanly to v3.
+	if _, err := db.ExecContext(ctx, `UPDATE relationship_reference_candidate_keys SET keys_version = 2, reference_tokens = '{}'::text[] WHERE fact_id = 'f-oversized-blob'`); err != nil {
+		t.Fatalf("downgrade oversized row: %v", err)
+	}
+	var state RelationshipReferenceCandidateKeyBackfillState
+	if rep, err := RunRelationshipReferenceCandidateKeyBackfillPass(ctx, store, &state, 20, 50, time.Minute); err != nil || !rep.Ready || rep.Pass1Upserted != 1 {
+		t.Fatalf("Pass 1 upgrade of 4KB blob = (%+v, %v), want Ready=true Pass1Upserted=1", rep, err)
+	}
+	// Verify keyed Query B finds the row by its normal neighbor token.
+	neighborCat := []relationships.CatalogEntry{{RepoID: "repository:r_nbr", Aliases: []string{"oversized-neighbor-svc"}}}
+	found, _, err := backfill.LoadAnchorScopedRelationshipFactsBudgetPaged(ctx, store, neighborCat, neighborCat, backfill.RelationshipFactLoadBudget{}, 50)
+	if err != nil || len(found) != 1 || found[0].FactID != "f-oversized-blob" {
+		t.Fatalf("keyed Query B neighbor lookup = (%d, %v), want [f-oversized-blob]", len(found), err)
+	}
+
+	// 2. Conditional v2 marker revocation: stale v2 revokes only v3; stale v1 revokes both v3 and v2.
+	stampBoth := func() {
+		if _, err := db.ExecContext(ctx, `INSERT INTO relationship_reference_candidate_keys_backfill_markers (marker_name) VALUES ($1), ($2) ON CONFLICT DO NOTHING`,
+			backfill.RelationshipReferenceCandidateKeyV2BackfillMarker, backfill.RelationshipReferenceCandidateKeyBackfillMarker); err != nil {
+			t.Fatalf("stamp v2+v3: %v", err)
+		}
+	}
+	hasMarker := func(name string) bool {
+		var ok bool
+		if err := db.QueryRowContext(ctx, backfill.RelationshipReferenceCandidateKeysReadySQL, name).Scan(&ok); err != nil {
+			t.Fatalf("probe marker %s: %v", name, err)
+		}
+		return ok
+	}
+	stampBoth()
+	if _, err := db.ExecContext(ctx, `UPDATE relationship_reference_candidate_keys SET keys_version = 2 WHERE fact_id = 'f-oversized-blob'`); err != nil {
+		t.Fatalf("set v2: %v", err)
+	}
+	if err := RevokeRelationshipReferenceCandidateKeysReady(ctx, store); err != nil {
+		t.Fatalf("revoke on v2 residue: %v", err)
+	}
+	if hasMarker(backfill.RelationshipReferenceCandidateKeyBackfillMarker) || !hasMarker(backfill.RelationshipReferenceCandidateKeyV2BackfillMarker) {
+		t.Fatalf("stale-v2 revoke markers v3=%v v2=%v, want false/true",
+			hasMarker(backfill.RelationshipReferenceCandidateKeyBackfillMarker),
+			hasMarker(backfill.RelationshipReferenceCandidateKeyV2BackfillMarker))
+	}
+	stampBoth()
+	if _, err := db.ExecContext(ctx, `UPDATE relationship_reference_candidate_keys SET keys_version = 1 WHERE fact_id = 'f-oversized-blob'`); err != nil {
+		t.Fatalf("set v1: %v", err)
+	}
+	if err := RevokeRelationshipReferenceCandidateKeysReady(ctx, store); err != nil {
+		t.Fatalf("revoke on v1 residue: %v", err)
+	}
+	if hasMarker(backfill.RelationshipReferenceCandidateKeyBackfillMarker) || hasMarker(backfill.RelationshipReferenceCandidateKeyV2BackfillMarker) {
+		t.Fatalf("stale-v1 revoke markers v3=%v v2=%v, want false/false",
+			hasMarker(backfill.RelationshipReferenceCandidateKeyBackfillMarker),
+			hasMarker(backfill.RelationshipReferenceCandidateKeyV2BackfillMarker))
+	}
+
+	// 3. Realistic multi-KB write/ingest latency, index/table size, and Pass 1 throughput (1,000 facts).
+	const realisticCount = 1000
+	envelopes := make([]facts.Envelope, 0, realisticCount)
+	var contentBuf strings.Builder
+	for i := 0; i < 40; i++ {
+		fmt.Fprintf(&contentBuf, "module \"svc_%02d\" { source = \"registry.example.invalid/platform/module-%02d/aws\" version = \"1.%d.0\" }\n", i, i, i)
+	}
+	baseBody := contentBuf.String() // ~3.8 KiB, ~90 distinct tokens per file
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin realistic seed: %v", err)
+	}
+	for i := 0; i < realisticCount; i++ {
+		fid := fmt.Sprintf("f-real-%04d", i)
+		body := fmt.Sprintf("%s# unique-svc-%04d repo=r_%08x\n", baseBody, i, i+1)
+		envelopes = append(envelopes, facts.Envelope{
+			FactID: fid, ScopeID: "git-repository-scope:v3-proof", GenerationID: "gen-v3-1",
+			FactKind: "content", ObservedAt: at.Add(time.Duration(i) * time.Millisecond),
+			Payload: map[string]any{"repo_id": "v3-proof", "relative_path": fmt.Sprintf("infra/mod_%04d.tf", i), "content": body},
+		})
+		if _, err := tx.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+			VALUES ($1, 'git-repository-scope:v3-proof', 'gen-v3-1', 'content', $1, 'git', $1, $2, $2, FALSE, jsonb_build_object('repo_id', 'v3-proof', 'relative_path', $3::text, 'content', $4::text))`,
+			fid, at.Add(time.Duration(i)*time.Millisecond), fmt.Sprintf("infra/mod_%04d.tf", i), body); err != nil {
+			_ = tx.Rollback()
+			t.Fatalf("seed realistic fact %d: %v", i, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit realistic facts: %v", err)
+	}
+	// Baseline write cost: 500 realistic rows without tokens_gin_idx.
+	if _, err := db.ExecContext(ctx, `DROP INDEX relationship_reference_candidate_keys_tokens_gin_idx`); err != nil {
+		t.Fatalf("drop tokens_gin_idx for baseline: %v", err)
+	}
+	t0 := time.Now()
+	if err := refreshRelationshipReferenceCandidateKeys(ctx, store, envelopes[:500]); err != nil {
+		t.Fatalf("baseline 500-row upsert: %v", err)
+	}
+	writeWithoutGIN := time.Since(t0)
+
+	// Recreate tokens_gin_idx (fastupdate = off) and measure 500 realistic rows with GIN enabled.
+	if _, err := db.ExecContext(ctx, `CREATE INDEX relationship_reference_candidate_keys_tokens_gin_idx ON relationship_reference_candidate_keys USING gin (reference_tokens) WITH (fastupdate = off) WHERE keys_version >= 3`); err != nil {
+		t.Fatalf("recreate tokens_gin_idx: %v", err)
+	}
+	t1 := time.Now()
+	if err := refreshRelationshipReferenceCandidateKeys(ctx, store, envelopes[500:]); err != nil {
+		t.Fatalf("v3 GIN 500-row upsert: %v", err)
+	}
+	writeWithGIN := time.Since(t1)
+
+	// Downgrade all 1,000 rows to v2 and time Pass 1 v2->v3 backfill.
+	if _, err := db.ExecContext(ctx, `UPDATE relationship_reference_candidate_keys SET keys_version = 2, reference_tokens = '{}'::text[] WHERE fact_id LIKE 'f-real-%'`); err != nil {
+		t.Fatalf("downgrade realistic rows to v2: %v", err)
+	}
+	var bfState RelationshipReferenceCandidateKeyBackfillState
+	t2 := time.Now()
+	repBF, err := RunRelationshipReferenceCandidateKeyBackfillPass(ctx, store, &bfState, 25, 500, time.Minute)
+	backfillDur := time.Since(t2)
+	if err != nil || !repBF.Ready || repBF.Pass1Upserted < realisticCount {
+		t.Fatalf("realistic Pass 1 backfill = (%+v, %v), want Ready=true Pass1Upserted>=%d", repBF, err, realisticCount)
+	}
+	var sidecarBytes, tokensGINBytes, factBytes, trgmBytes int64
+	if err := db.QueryRowContext(ctx, `SELECT
+		pg_relation_size('relationship_reference_candidate_keys'),
+		pg_relation_size('relationship_reference_candidate_keys_tokens_gin_idx'),
+		pg_relation_size('fact_records'),
+		pg_relation_size('fact_records_anchor_payload_trgm_idx')`).Scan(&sidecarBytes, &tokensGINBytes, &factBytes, &trgmBytes); err != nil {
+		t.Fatalf("measure relation sizes: %v", err)
+	}
+	rowsPerSec := float64(repBF.Pass1Upserted) / backfillDur.Seconds()
+	t.Logf("=== REALISTIC MULTI-KB WRITE/BACKFILL COST (1,000 rows, ~%d B/row) ===\n"+
+		"500-row upsert without tokens_gin_idx: %s\n"+
+		"500-row upsert WITH    tokens_gin_idx (fastupdate=off): %s (ratio %.2fx)\n"+
+		"Pass 1 v2->v3 backfill (%d rows, page=500): %s (%.0f rows/s)\n"+
+		"Sizes: sidecar=%d KB | tokens_gin_idx=%d KB | fact_records=%d KB | trgm_idx=%d KB",
+		len(baseBody), writeWithoutGIN, writeWithGIN,
+		float64(writeWithGIN)/float64(writeWithoutGIN),
+		repBF.Pass1Upserted, backfillDur, rowsPerSec,
+		sidecarBytes/1024, tokensGINBytes/1024, factBytes/1024, trgmBytes/1024)
 }

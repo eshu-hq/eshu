@@ -217,7 +217,7 @@ func TestRelationshipReferenceKeyBackfillLeadershipContentionAndDrainLive(t *tes
 		}
 	}
 	if !ready {
-		t.Fatal("relationship_reference_candidate_keys_v2 marker was not stamped by concurrent runners")
+		t.Fatal("relationship_reference_candidate_keys_v3 marker was not stamped by concurrent runners")
 	}
 
 	outcomes, readyVal, orphansVal := collectRelationshipReferenceBackfillMetrics(t, ctx, reader)
@@ -277,14 +277,14 @@ func TestStartGeneralMaintenanceLoopsRunsRelationshipReferenceKeyBackfillLive(t 
 	wait()
 
 	if !ready {
-		t.Fatal("startGeneralMaintenanceLoops(enabled=true) did not stamp relationship_reference_candidate_keys_v2")
+		t.Fatal("startGeneralMaintenanceLoops(enabled=true) did not stamp relationship_reference_candidate_keys_v3")
 	}
-	var keyCount, preV2Count int
-	if err := db.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE keys_version < 2) FROM relationship_reference_candidate_keys`).Scan(&keyCount, &preV2Count); err != nil {
+	var keyCount, preV3Count int
+	if err := db.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE keys_version < 3) FROM relationship_reference_candidate_keys`).Scan(&keyCount, &preV3Count); err != nil {
 		t.Fatalf("count keys: %v", err)
 	}
-	if keyCount != 4 || preV2Count != 0 {
-		t.Fatalf("keys=%d preV2=%d, want 4/0 (4 live non-tombstone facts, orphan deleted, tombstone skipped)", keyCount, preV2Count)
+	if keyCount != 4 || preV3Count != 0 {
+		t.Fatalf("keys=%d preV3=%d, want 4/0 (4 live non-tombstone facts, orphan deleted, tombstone skipped)", keyCount, preV3Count)
 	}
 }
 

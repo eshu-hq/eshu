@@ -104,13 +104,21 @@ LEFT JOIN argocd_manifest_scope_index AS idx
 ORDER BY p.scope_id ASC
 `
 
+// defaultBackstopRelationshipRepairBatchSize caps how many drifted partitions
+// RepairPartitions hands to one RunDeferredRelationshipMaintenanceForPartitions
+// call (#12533), preventing a 64-partition window from merging ~128 anchors
+// into one inbound load and sharing one inbound byte budget across the shard.
+const defaultBackstopRelationshipRepairBatchSize = 8
+
 // RelationshipBackstopStore implements backstop.Store over Postgres (#11942 Stage 2B).
 type RelationshipBackstopStore struct {
-	database    db.ExecQueryer
-	ingestion   IngestionStore
-	tracer      trace.Tracer
-	instruments *telemetry.Instruments
-	now         func() time.Time
+	database        db.ExecQueryer
+	ingestion       IngestionStore
+	tracer          trace.Tracer
+	instruments     *telemetry.Instruments
+	now             func() time.Time
+	repairBatchSize int
+	runTargeted     func(ctx context.Context, owed []OwedPartition) (targeted.TargetedMaintenanceResult, error)
 }
 
 // NewRelationshipBackstopStore constructs a Postgres-backed sharded backstop store.
@@ -229,17 +237,36 @@ func (s *RelationshipBackstopStore) RepairPartitions(
 	var out backstop.RepairResult
 	affectedByTargeted := make(map[backfill.ScopeGenerationPartition]struct{})
 	if len(relationshipDrifted) > 0 {
-		owed := make([]OwedPartition, 0, len(relationshipDrifted))
-		for _, p := range relationshipDrifted {
-			owed = append(owed, OwedPartition{ScopeID: p.ScopeID, GenerationID: p.GenerationID})
+		batchSize := s.repairBatchSize
+		if batchSize <= 0 {
+			batchSize = defaultBackstopRelationshipRepairBatchSize
 		}
-		res, err := s.ingestion.RunDeferredRelationshipMaintenanceForPartitions(ctx, s.tracer, s.instruments, owed)
-		if err != nil {
-			return out, fmt.Errorf("run targeted relationship maintenance for drifted partitions: %w", err)
+		runTargeted := s.runTargeted
+		if runTargeted == nil {
+			runTargeted = func(ctx context.Context, owed []OwedPartition) (targeted.TargetedMaintenanceResult, error) {
+				return s.ingestion.RunDeferredRelationshipMaintenanceForPartitions(ctx, s.tracer, s.instruments, owed)
+			}
 		}
-		out.RelationshipPublished = res.Published
-		for _, p := range res.Affected {
-			affectedByTargeted[backfill.ScopeGenerationPartition{ScopeID: p.ScopeID, GenerationID: p.GenerationID}] = struct{}{}
+		for start := 0; start < len(relationshipDrifted); start += batchSize {
+			if err := ctx.Err(); err != nil {
+				return out, err
+			}
+			end := start + batchSize
+			if end > len(relationshipDrifted) {
+				end = len(relationshipDrifted)
+			}
+			owed := make([]OwedPartition, 0, end-start)
+			for _, p := range relationshipDrifted[start:end] {
+				owed = append(owed, OwedPartition{ScopeID: p.ScopeID, GenerationID: p.GenerationID})
+			}
+			res, err := runTargeted(ctx, owed)
+			if err != nil {
+				return out, fmt.Errorf("run targeted relationship maintenance for drifted partitions: %w", err)
+			}
+			out.RelationshipPublished += res.Published
+			for _, p := range res.Affected {
+				affectedByTargeted[backfill.ScopeGenerationPartition{ScopeID: p.ScopeID, GenerationID: p.GenerationID}] = struct{}{}
+			}
 		}
 	}
 
