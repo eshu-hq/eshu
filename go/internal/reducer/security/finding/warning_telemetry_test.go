@@ -17,14 +17,15 @@ import (
 	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
-// TestRetractedSourceServicesLogCoverageReason proves every retracted source
-// service logs one record naming why it was covered. It cannot run parallel:
-// it captures the process default logger.
-func TestRetractedSourceServicesLogCoverageReason(t *testing.T) {
+// captureRetractionRecords captures the process default logger and returns a
+// function that drains the retraction records logged since the last call, keyed
+// by source service. A test that uses it cannot run parallel.
+func captureRetractionRecords(t *testing.T) func() map[string]map[string]any {
+	t.Helper()
 	capture := &captureLogHandler{}
 	_ = testlogging.CaptureSlogDefault(t, func(_ io.Writer) slog.Handler { return capture })
 
-	records := func() map[string]map[string]any {
+	return func() map[string]map[string]any {
 		capture.mu.Lock()
 		defer capture.mu.Unlock()
 		out := make(map[string]map[string]any)
@@ -38,6 +39,12 @@ func TestRetractedSourceServicesLogCoverageReason(t *testing.T) {
 		capture.records = nil
 		return out
 	}
+}
+
+// TestRetractedSourceServicesLogCoverageReason proves every retracted source
+// service logs one record naming why it was covered.
+func TestRetractedSourceServicesLogCoverageReason(t *testing.T) {
+	records := captureRetractionRecords(t)
 
 	reduceWarningGeneration(t, []facts.Envelope{
 		warningFindingEnvelope("gd-1", "guardduty"),

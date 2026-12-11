@@ -20,13 +20,10 @@ func TestWarningForAnotherAccountDoesNotCover(t *testing.T) {
 	foreign.Payload["account_id"] = "999999999999"
 
 	run := reduceWarningGeneration(t, []facts.Envelope{
-		warningFindingEnvelope("sh-1", "securityhub"), foreign,
+		warningResourceEnvelope("org-1", "aws_organizations_account"), foreign,
 	}, []string{"guardduty", "securityhub"})
 
-	got, _ := run.retractedSources()
-	if !slices.Equal(got, []string{"securityhub"}) {
-		t.Fatalf("retracted sources = %v, want [securityhub] only", got)
-	}
+	requireNoRetraction(t, run)
 	if count := run.result.SubSignals["input_invalid_facts"]; count != 1 {
 		t.Fatalf("input_invalid_facts = %v, want 1", count)
 	}
@@ -42,13 +39,10 @@ func TestNonFindingWarningForAnotherAccountIsIgnored(t *testing.T) {
 	foreign.Payload["account_id"] = "999999999999"
 
 	run := reduceWarningGeneration(t, []facts.Envelope{
-		warningFindingEnvelope("sh-1", "securityhub"), foreign,
+		warningResourceEnvelope("org-1", "aws_organizations_account"), foreign,
 	}, []string{"guardduty", "securityhub"})
 
-	got, _ := run.retractedSources()
-	if !slices.Equal(got, []string{"securityhub"}) {
-		t.Fatalf("retracted sources = %v, want [securityhub] only", got)
-	}
+	requireNoRetraction(t, run)
 	if count := run.result.SubSignals["input_invalid_facts"]; count != 0 {
 		t.Fatalf("input_invalid_facts = %v, want 0", count)
 	}
