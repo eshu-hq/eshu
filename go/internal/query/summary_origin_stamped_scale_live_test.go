@@ -45,6 +45,22 @@ CROSS JOIN (VALUES ('old', 'superseded'), ('new', 'active')) AS g(suffix, status
 UPDATE ingestion_scopes AS sc SET active_generation_id = g.generation_id
 FROM scope_generations AS g
 WHERE g.scope_id = sc.scope_id AND g.status = 'active'`)
+	// 2,196 filler scopes (2,200 total) so scope/generation joins plan
+	// as probes at production scope cardinality, mirroring
+	// summary_stamped_scale_live_test.go.
+	exec(`
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+SELECT 'aws:cloud:filler-' || s || ':us-east-1:s3', 'aws_cloud', 'aws', 'aws:filler-' || s, 'aws',
+       'aws:cloud:filler-' || s || ':us-east-1:s3', now(), now(), 'active', NULL
+FROM generate_series(0, 2195) AS s`)
+	exec(`
+INSERT INTO scope_generations (generation_id, scope_id, status, observed_at, ingested_at, trigger_kind)
+SELECT 'gen-filler-' || s, 'aws:cloud:filler-' || s || ':us-east-1:s3', 'active', now(), now(), 'snapshot'
+FROM generate_series(0, 2195) AS s`)
+	exec(`
+UPDATE ingestion_scopes AS sc SET active_generation_id = g.generation_id
+FROM scope_generations AS g
+WHERE g.scope_id = sc.scope_id AND g.status = 'active' AND sc.scope_id LIKE 'aws:cloud:filler-%'`)
 	exec(`
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
@@ -68,9 +84,10 @@ SELECT 'u-origin-' || n, 'order:u-origin-' || n,
          'management_origin', 'observed'),
        now()
 FROM generate_series(1, $1) AS n`, ownerRows)
-	// Identity facts for live rows only: applied when n%3=0, declared when
-	// n%3=1, none otherwise (~22k facts, parity with a fleet where most
-	// live resources carry reducer identity evidence).
+	// Identity facts for live rows only, with realistic observed-heavy
+	// skew: applied for n%20 in (0,1,2), declared for n%20 in (3,4),
+	// none otherwise (75% of live owners stay observed). Every identity
+	// fact also carries raw_identity so both identity legs materialize.
 	exec(`
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
@@ -84,9 +101,32 @@ SELECT 'id-origin-' || n,
        now(), now(), false,
        jsonb_build_object(
          'cloud_resource_uid', 'u-origin-' || n,
-         'management_origin', CASE WHEN n % 3 = 0 THEN 'applied' ELSE 'declared' END)
+         'raw_identity', 'arn:aws:s3:::u-origin-' || n,
+         'management_origin', CASE WHEN n % 20 IN (0, 1, 2) THEN 'applied' ELSE 'declared' END)
 FROM generate_series(1, $1) AS n
-WHERE ((n - 1) / 4) % 4 <> 0 AND n % 3 <> 2`, ownerRows)
+WHERE ((n - 1) / 4) % 4 <> 0 AND n % 20 IN (0, 1, 2, 3, 4)`, ownerRows)
+	// Tfstate facts for already-applied live owners only (so the group
+	// formula below is unchanged): n%20=0 carries the owner ARN
+	// (tfstate_scan + tfstate_arn legs), n%20=1 carries a GCP self_link
+	// (tfstate_scan + tfstate_mc legs, unmatched by any AWS owner).
+	exec(`
+INSERT INTO fact_records (
+  fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+  collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
+  observed_at, ingested_at, is_tombstone, payload
+)
+SELECT 'tf-origin-' || n,
+       'aws:cloud:20000000000' || (n % 4) || ':us-east-1:s3',
+       'gen-origin-' || (n % 4) || '-new',
+       'terraform_state_resource', 'tf-origin-' || n, '1.0.0', 'aws', 1, 'observed', 'aws', 'tf-origin-' || n,
+       now(), now(), false,
+       CASE WHEN n % 20 = 0 THEN
+         jsonb_build_object('mode', 'managed', 'attributes', jsonb_build_object('arn', 'arn:aws:s3:::u-origin-' || n))
+       ELSE
+         jsonb_build_object('mode', 'managed', 'attributes', jsonb_build_object('self_link', 'https://www.googleapis.com/compute/v1/projects/p/zones/z/instances/i-' || n))
+       END
+FROM generate_series(1, $1) AS n
+WHERE ((n - 1) / 4) % 4 <> 0 AND n % 20 IN (0, 1)`, ownerRows)
 	exec(`ANALYZE fact_records`)
 	exec(`ANALYZE graph_node_owner`)
 
@@ -97,7 +137,12 @@ WHERE ((n - 1) / 4) % 4 <> 0 AND n % 3 <> 2`, ownerRows)
 	if err != nil {
 		t.Fatalf("origin materialize: %v", err)
 	}
-	exec(`ANALYZE cloud_resource_origin_inputs`)
+	// VACUUM so the covering match index can serve true Index Only
+	// Scans (visibility map set), as on a vacuumed production table.
+	exec(`VACUUM (ANALYZE) cloud_resource_origin_inputs`)
+	exec(`VACUUM (ANALYZE) graph_node_owner`)
+	exec(`VACUUM (ANALYZE) ingestion_scopes`)
+	exec(`VACUUM (ANALYZE) scope_generations`)
 	var inputRows int64
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM cloud_resource_origin_inputs`).Scan(&inputRows); err != nil {
 		t.Fatalf("count inputs: %v", err)
@@ -151,6 +196,48 @@ WHERE ((n - 1) / 4) % 4 <> 0 AND n % 3 <> 2`, ownerRows)
 		return sorted[len(sorted)/2]
 	}
 
+	// list(management_origin=observed, Limit=51) must keep the owner
+	// page index order through the LIMIT 1 liveness lateral and
+	// early-stop: no sequential owner scan, no fact_records, exact page.
+	for _, tc := range []struct {
+		name   string
+		filter CloudResourceListPageFilter
+	}{
+		{"list_observed_all", CloudResourceListPageFilter{ManagementOrigin: "observed", Limit: 51, AllScopes: true}},
+		{"list_observed_scoped", CloudResourceListPageFilter{ManagementOrigin: "observed", Limit: 51, AllowedScopeIDs: []string{"aws:cloud:200000000000:us-east-1:s3", "aws:cloud:200000000001:us-east-1:s3", "aws:cloud:200000000002:us-east-1:s3", "aws:cloud:200000000003:us-east-1:s3"}}},
+	} {
+		listSQL, listArgs := buildCloudResourceOriginListQuery(tc.filter, cloudResourceFactMatches{}, true, true)
+		if strings.Contains(listSQL, "fact_records") {
+			t.Fatalf("%s: stamped list SQL reads fact_records", tc.name)
+		}
+		plan := explain(listSQL, listArgs)
+		t.Logf("%s stamped plan:\n%s", tc.name, plan)
+		if !strings.Contains(plan, "graph_node_owner_cloud_resource_page_idx") {
+			t.Fatalf("%s: plan does not early-stop on the owner page index:\n%s", tc.name, plan)
+		}
+		for _, bad := range []string{"Seq Scan on graph_node_owner", "fact_records", "Seq Scan on ingestion_scopes", "Seq Scan on scope_generations"} {
+			if strings.Contains(plan, bad) {
+				t.Fatalf("%s: plan contains %q:\n%s", tc.name, bad, plan)
+			}
+		}
+		rs, err := db.QueryContext(ctx, listSQL, listArgs...)
+		if err != nil {
+			t.Fatalf("%s: run list: %v", tc.name, err)
+		}
+		count := 0
+		for rs.Next() {
+			var uid, resourceType string
+			if err := rs.Scan(&uid, &resourceType); err != nil {
+				t.Fatalf("%s: scan list: %v", tc.name, err)
+			}
+			count++
+		}
+		_ = rs.Close()
+		if count != 51 {
+			t.Fatalf("%s: returned %d rows, want the full 51-row page", tc.name, count)
+		}
+	}
+
 	for _, tc := range []struct {
 		name   string
 		filter CloudResourceSummaryFilter
@@ -166,11 +253,25 @@ WHERE ((n - 1) / 4) % 4 <> 0 AND n % 3 <> 2`, ownerRows)
 		// test; at this cardinality the legacy origin builders are the
 		// known-slow path this issue removes, so the scale guard asserts
 		// the stamped groups against the seed formula instead: 33,000
-		// live owners split evenly across applied (n%3=0), declared
-		// (n%3=1), and observed (no identity fact).
+		// live owners, observed-heavy (applied n%20 in (0,1,2), declared
+		// n%20 in (3,4), observed otherwise; tfstate legs only ever
+		// reinforce already-applied owners).
+		want := map[string]int64{}
+		for n := 1; n <= ownerRows; n++ {
+			if ((n-1)/4)%4 == 0 {
+				continue
+			}
+			switch n % 20 {
+			case 0, 1, 2:
+				want["applied"]++
+			case 3, 4:
+				want["declared"]++
+			default:
+				want["observed"]++
+			}
+		}
 		stampedGroups := runGroups(stampedSQL, stampedArgs)
 		if tc.name == "group_by_management_origin" {
-			want := map[string]int64{"applied": 11000, "declared": 11000, "observed": 11000}
 			if len(stampedGroups) != len(want) {
 				t.Fatalf("%s: stamped groups %v, want %v", tc.name, stampedGroups, want)
 			}
@@ -179,8 +280,8 @@ WHERE ((n - 1) / 4) % 4 <> 0 AND n % 3 <> 2`, ownerRows)
 					t.Fatalf("%s: group %s stamped %d, want %d (all %v)", tc.name, k, stampedGroups[k], v, stampedGroups)
 				}
 			}
-		} else if stampedGroups["aws_s3_bucket"] != 11000 {
-			t.Fatalf("%s: stamped groups %v, want aws_s3_bucket=11000", tc.name, stampedGroups)
+		} else if stampedGroups["aws_s3_bucket"] != want["applied"] {
+			t.Fatalf("%s: stamped groups %v, want aws_s3_bucket=%d", tc.name, stampedGroups, want["applied"])
 		}
 		plan := explain(stampedSQL, stampedArgs)
 		t.Logf("%s stamped plan:\n%s", tc.name, plan)
@@ -196,6 +297,22 @@ WHERE ((n - 1) / 4) % 4 <> 0 AND n % 3 <> 2`, ownerRows)
 		seqScans := strings.Count(plan, "Seq Scan on cloud_resource_origin_inputs")
 		if seqScans > 1 || (tc.name == "group_by_management_origin" && seqScans != 0) {
 			t.Fatalf("%s: stamped plan has %d sequential scans of origin inputs, want per-owner index probes:\n%s", tc.name, seqScans, plan)
+		}
+		if tc.name == "group_by_management_origin" {
+			if !strings.Contains(plan, "cloud_resource_origin_inputs_match_idx") {
+				t.Fatalf("%s: per-owner probes do not use the covering match index:\n%s", tc.name, plan)
+			}
+			if strings.Contains(plan, "cloud_resource_origin_inputs_pkey") {
+				t.Fatalf("%s: per-owner probes fall back to the primary key:\n%s", tc.name, plan)
+			}
+			// One-time sequential scans that build a hash side over
+			// the 2,200-row scope tables are optimal; a repeated
+			// per-owner scan is the banned shape.
+			for _, line := range strings.Split(plan, "\n") {
+				if (strings.Contains(line, "Seq Scan on ingestion_scopes") || strings.Contains(line, "Seq Scan on scope_generations")) && !strings.Contains(line, "loops=1)") {
+					t.Fatalf("%s: stamped plan rescans a scope table per row: %s\n%s", tc.name, line, plan)
+				}
+			}
 		}
 		var durations []time.Duration
 		for i := 0; i < 5; i++ {

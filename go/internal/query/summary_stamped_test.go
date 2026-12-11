@@ -181,3 +181,45 @@ func TestOriginKeySQLDelegatesToMigrations(t *testing.T) {
 		t.Fatal("query key SQL drifted from migrations shared source")
 	}
 }
+
+// TestStampedListObservedKeepsLivenessLateral pins the #12444 P1 fence:
+// the stamped non-managed list must prove liveness through the LIMIT 1
+// src_ok lateral (grant inside), never bare scope/generation joins
+// that let the planner hash the whole live set before LIMIT.
+func TestStampedListObservedKeepsLivenessLateral(t *testing.T) {
+	t.Parallel()
+
+	for _, allScopes := range []bool{true, false} {
+		filter := CloudResourceListPageFilter{
+			ManagementOrigin: "observed", Limit: 51, AllScopes: allScopes,
+		}
+		if !allScopes {
+			filter.AllowedRepositoryIDs = []string{"repository:infra"}
+			filter.AllowedScopeIDs = []string{"aws:cloud:123456789012:us-east-1:s3"}
+		}
+		sql, _ := buildCloudResourceOriginListQuery(filter, cloudResourceFactMatches{}, true, true)
+		if !strings.Contains(sql, "JOIN LATERAL (") || !strings.Contains(sql, "AS src_ok ON TRUE") {
+			t.Fatalf("allScopes=%v: stamped observed list lost the src_ok lateral:\n%s", allScopes, sql)
+		}
+		if strings.Contains(sql, "live_scope") {
+			t.Fatalf("allScopes=%v: stamped observed list still joins live_scope bare:\n%s", allScopes, sql)
+		}
+		if !allScopes && !strings.Contains(sql, "scope.scope_id = ANY(") {
+			t.Fatalf("scoped stamped observed list lost the in-lateral grant:\n%s", sql)
+		}
+	}
+}
+
+// TestStampedManagedCandidatesCarryLiteralOriginList pins the partial
+// managed-index predicate: both identity candidate arms must repeat
+// the literal IN list so a generic prepared plan can prove the
+// partial index applies for a parameterized origin.
+func TestStampedManagedCandidatesCarryLiteralOriginList(t *testing.T) {
+	t.Parallel()
+
+	ctes := buildStampedManagedOriginCandidateCTEs("declared", true, "$1", "$2", "$3")
+	joined := strings.Join(ctes, "\n")
+	if got := strings.Count(joined, "inp.management_origin IN ('applied', 'declared')"); got != 2 {
+		t.Fatalf("stamped managed candidate arms carry %d literal origin lists, want 2:\n%s", got, joined)
+	}
+}

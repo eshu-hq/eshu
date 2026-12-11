@@ -8,4 +8,5 @@
 -- INDEX CONCURRENTLY in a transaction block, and the migration coordinator
 -- executes sole concurrent-index definitions in autocommit mode.
 CREATE INDEX CONCURRENTLY IF NOT EXISTS cloud_resource_origin_inputs_match_idx
-    ON cloud_resource_origin_inputs (leg, match_key, observed_at DESC, fact_id DESC);
+    ON cloud_resource_origin_inputs (leg, match_key, observed_at DESC, fact_id DESC)
+    INCLUDE (scope_id, generation_id, management_origin, config_repo_id, is_tombstone);

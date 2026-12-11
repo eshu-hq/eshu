@@ -118,12 +118,67 @@ VALUES ('gen-a', 'scope-a', 'active', now(), now(), 'snapshot'), ('gen-a-old', '
 	if err != nil || again.RowsUpserted != 0 || again.RowsPruned != 0 {
 		t.Fatalf("re-run = %+v, %v; want no-op", again, err)
 	}
-	// Supersede gen-a: repair prunes every leg.
+	// In-place narrowing: give tf-1 an arn leg, then blank raw_identity,
+	// drop attributes.arn, and blank a management_origin in place. The
+	// same-statement reconcile must delete every orphaned leg.
+	exec(`UPDATE graph_node_owner_backfill_state SET completed_at = now() - interval '1 day' WHERE backfill_key = $1`, ownerstore.CloudResourceOriginInputsKey)
+	exec(`UPDATE fact_records SET payload = '{"mode":"managed","repo_id":"repository:fallback","attributes":{"self_link":"https://www.googleapis.com/compute/v1/projects/p/zones/z/instances/i","arn":"arn:aws:s3:::tf-1"}}'::jsonb WHERE fact_id = 'tf-1'`)
+	if _, err := materializer.Run(ctx); err != nil {
+		t.Fatalf("materialize after arn add: %v", err)
+	}
+	var arnLegs int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM cloud_resource_origin_inputs WHERE leg = 'tfstate_arn'`).Scan(&arnLegs); err != nil || arnLegs != 1 {
+		t.Fatalf("tfstate_arn legs = %d, %v; want 1 after arn add", arnLegs, err)
+	}
+	exec(`UPDATE fact_records SET payload = '{"cloud_resource_uid":"u-1","raw_identity":"","management_origin":"applied"}'::jsonb WHERE fact_id = 'id-1'`)
+	exec(`UPDATE fact_records SET payload = '{"mode":"managed","repo_id":"repository:fallback","attributes":{"self_link":"https://www.googleapis.com/compute/v1/projects/p/zones/z/instances/i"}}'::jsonb WHERE fact_id = 'tf-1'`)
+	exec(`UPDATE fact_records SET payload = '{"cloud_resource_uid":"u-tomb","management_origin":""}'::jsonb WHERE fact_id = 'id-tomb'`)
+	narrowed, err := materializer.Run(ctx)
+	if err != nil {
+		t.Fatalf("materialize after narrowing: %v", err)
+	}
+	if narrowed.RowsPruned < 3 {
+		t.Fatalf("narrowing run pruned %d rows, want >= 3 reconciled orphans (%+v)", narrowed.RowsPruned, narrowed)
+	}
+	legsOf := func(factID string) []string {
+		t.Helper()
+		rs, err := db.QueryContext(ctx, `SELECT leg FROM cloud_resource_origin_inputs WHERE fact_id = $1 ORDER BY leg`, factID)
+		if err != nil {
+			t.Fatalf("legs of %s: %v", factID, err)
+		}
+		defer func() { _ = rs.Close() }()
+		var legs []string
+		for rs.Next() {
+			var leg string
+			if err := rs.Scan(&leg); err != nil {
+				t.Fatalf("scan leg: %v", err)
+			}
+			legs = append(legs, leg)
+		}
+		return legs
+	}
+	if got := legsOf("id-1"); len(got) != 1 || got[0] != "identity_uid" {
+		t.Fatalf("id-1 legs after raw blank = %v, want [identity_uid]", got)
+	}
+	if got := legsOf("tf-1"); len(got) != 2 {
+		t.Fatalf("tf-1 legs after arn drop = %v, want scan+mc only", got)
+	}
+	if got := legsOf("id-tomb"); len(got) != 0 {
+		t.Fatalf("id-tomb legs after origin blank = %v, want none", got)
+	}
+	var markerAgeSeconds float64
+	if err := db.QueryRowContext(ctx, `SELECT extract(epoch FROM now() - completed_at) FROM graph_node_owner_backfill_state WHERE backfill_key = $1`, ownerstore.CloudResourceOriginInputsKey).Scan(&markerAgeSeconds); err != nil {
+		t.Fatalf("read marker freshness: %v", err)
+	}
+	if markerAgeSeconds > 60 {
+		t.Fatalf("marker completed_at age = %.0fs, want refreshed by the repair pass", markerAgeSeconds)
+	}
+	// Supersede gen-a: repair prunes every remaining leg (3 after narrowing).
 	exec(`UPDATE scope_generations SET status='superseded' WHERE generation_id='gen-a'`)
 	exec(`UPDATE scope_generations SET status='active' WHERE generation_id='gen-b'`)
 	exec(`UPDATE ingestion_scopes SET active_generation_id='gen-b' WHERE scope_id='scope-a'`)
 	repair, err := materializer.Run(ctx)
-	if err != nil || repair.RowsPruned != 5 {
-		t.Fatalf("repair = %+v, %v; want 5 pruned", repair, err)
+	if err != nil || repair.RowsPruned != 3 {
+		t.Fatalf("repair = %+v, %v; want 3 pruned", repair, err)
 	}
 }

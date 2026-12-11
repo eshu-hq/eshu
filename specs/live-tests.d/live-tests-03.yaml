@@ -63,9 +63,8 @@ tests:
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/graph/owner/origin_backfill_live_test.go
     tag: ~
-    class: verified_scheduled
-    reason: "#12444 live PostgreSQL materializer proof in an isolated schema: active identity/tfstate facts expand into the five origin legs with Azure/GCP key normalization and config-repo fallback, tombstone carried, superseded generation excluded, re-run is a no-op, and superseding a generation prunes its rows on repair; gated on ESHU_GRAPH_NODE_OWNER_BACKFILL_LIVE like the sibling owner backfill proof"
-    runner: postgres-scheduled
+    class: scheduled
+    reason: "#12444 live PostgreSQL materializer proof in an isolated schema: active identity/tfstate facts expand into the five origin legs with Azure/GCP key normalization and config-repo fallback, tombstone carried, superseded generation excluded, re-run is a no-op, and superseding a generation prunes its rows on repair; gated on ESHU_GRAPH_NODE_OWNER_BACKFILL_LIVE like the sibling owner backfill proof (backfill_live_test.go, also scheduled) — promote to blocking with timing evidence"
   - file: go/internal/query/state_resource_browse_live_test.go
     tag: ~
     class: verified_scheduled

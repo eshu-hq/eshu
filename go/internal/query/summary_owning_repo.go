@@ -229,7 +229,11 @@ func buildCloudResourceOwningRepoSummaryBatch(
 // one owning-repo candidate batch. The legacy form re-reads the winning fact
 // from fact_records; the stamped form probes ingestion_scopes and
 // scope_generations by the row's stamped scope and generation, keeping the
-// owner index order and the caller grant check inside the probe.
+// owner index order and the caller grant check inside the probe. The
+// stamped tombstone/AppSync verdicts also live inside the probe (like
+// the legacy fact checks below): as outer WHERE equalities on jsonb
+// expressions they crush the planner's owner-row estimate to ~1 and it
+// abandons the page-index ordered scan for a seq scan plus sort.
 func cloudResourceOwningRepoLivenessLateral(allScopes bool, repoArg, scopeArg string, stamped bool) string {
 	if stamped {
 		srcAuth := ""
@@ -242,7 +246,9 @@ func cloudResourceOwningRepoLivenessLateral(allScopes bool, repoArg, scopeArg st
 			"\n  FROM ingestion_scopes AS scope" +
 			"\n  JOIN scope_generations AS generation ON generation.scope_id = scope.scope_id AND generation.generation_id = scope.active_generation_id AND generation.status = 'active'" +
 			"\n  WHERE scope.scope_id = owner.winning_row->>'scope_id'" +
-			"\n    AND scope.active_generation_id = owner.winning_row->>'generation_id'" + srcAuth +
+			"\n    AND scope.active_generation_id = owner.winning_row->>'generation_id'" +
+			"\n    AND owner.winning_row->>'source_is_tombstone' = 'false'" +
+			"\n    AND owner.winning_row->>'source_payload_appsync_key' = 'false'" + srcAuth +
 			"\n  LIMIT 1" +
 			"\n) AS src_ok ON TRUE"
 	}

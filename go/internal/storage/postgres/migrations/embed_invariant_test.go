@@ -572,7 +572,7 @@ import (
 // 485-487 (#12444) add cloud_resource_origin_inputs and its match/managed
 // concurrent indexes for fact-free management_origin reads (512 = 509 + 3).
 const (
-	goldenBootstrapDefinitionsDigest = "65b48d73d34c921a25ccc6ab367496b2b20c10e8a634bb866c426f5fa11df61c"
+	goldenBootstrapDefinitionsDigest = "a95a7ea772dc6175a8d4b130059a5375d498f5f5792953c22b4a55f00ce7c6e8"
 	goldenBootstrapDefinitionsCount  = 512
 )
 

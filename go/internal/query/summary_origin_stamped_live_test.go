@@ -88,6 +88,7 @@ VALUES ($1, $2, $3, now(), now(), 'snapshot')`, gen, scopeID, status)
 		{uid: "u-owner-declared", arn: "arn:aws:s3:::u-owner-declared", ownerOrigin: "declared", scopeID: scopeCloud, gen: "gen-cloud"},
 		{uid: "u-arb", arn: "arn:aws:s3:::u-arb", scopeID: scopeCloud, gen: "gen-cloud"},
 		{uid: "u-repo-live", arn: "arn:aws:s3:::u-repo-live", scopeID: scopeRepo, gen: "gen-repo"},
+		{uid: "u-ws", arn: "arn:aws:s3:::u-ws", scopeID: scopeCloud, gen: "gen-cloud"},
 	}
 	for _, fx := range owners {
 		origin := fx.ownerOrigin
@@ -125,6 +126,9 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, fx.uid, string(rowJSON))
 	identity("id-multi-new", scopeOther, "gen-other", false, base.Add(2*time.Hour), "u-multi", "", "declared")
 	identity("id-multi-old", scopeCloud, "gen-cloud", false, base.Add(time.Hour), "u-multi", "", "applied")
 	identity("id-arb", scopeCloud, "gen-cloud", false, base, "u-arb", "", "custom-origin")
+	// Whitespace-padded uid and origin: the materializer trims both, and
+	// the legacy builders now trim identically, so parity must hold.
+	identity("id-ws", scopeCloud, "gen-cloud", false, base, "  u-ws  ", "", "  applied  ")
 	tfstate := func(id string, payload map[string]any) {
 		insertFact(id, scopeTF, "gen-tf", "terraform_state_resource", false, payload)
 	}
@@ -280,6 +284,9 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, fx.uid, string(rowJSON))
 		t.Fatal("cloud-only applied total = 0, want u-multi counted via older granted identity")
 	}
 	appliedAll := listDifferential("list/applied/all", CloudResourceListPageFilter{ManagementOrigin: "applied", Limit: 50, AllScopes: true})
+	if !containsString(appliedAll, "u-ws") {
+		t.Fatalf("list applied all = %v, want whitespace-padded identity owner u-ws", appliedAll)
+	}
 	if !containsString(appliedAll, "u-uid-applied") || !containsString(appliedAll, "u-tf-arn") || !containsString(appliedAll, "u-gcp") {
 		t.Fatalf("list applied all = %v, want uid/tf-arn/gcp owners", appliedAll)
 	}
@@ -294,6 +301,52 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, fx.uid, string(rowJSON))
 		ManagementOrigin: "applied", Limit: 50,
 		AllowedScopeIDs: []string{scopeCloud}, AllowedRepositoryIDs: []string{"repository:infra-12444"},
 	})
+
+	// Generic-plan guard (#12444 P1): under force_generic_plan the
+	// stamped managed candidate arms must still prove the partial
+	// managed index predicate from the literal IN list, not fall back
+	// to a sequential scan of the inputs table.
+	func() {
+		conn, err := db.Conn(ctx)
+		if err != nil {
+			t.Fatalf("generic-plan conn: %v", err)
+		}
+		defer func() { _ = conn.Close() }()
+		for _, stmt := range []string{"SET plan_cache_mode = 'force_generic_plan'", "SET enable_seqscan = off"} {
+			if _, err := conn.ExecContext(ctx, stmt); err != nil {
+				t.Fatalf("generic-plan %q: %v", stmt, err)
+			}
+		}
+		explainGeneric := func(name, sqlText string, args []any) {
+			t.Helper()
+			rs, err := conn.QueryContext(ctx, "EXPLAIN "+sqlText, args...)
+			if err != nil {
+				t.Fatalf("%s generic explain: %v", name, err)
+			}
+			defer func() { _ = rs.Close() }()
+			var lines []string
+			for rs.Next() {
+				var line string
+				if err := rs.Scan(&line); err != nil {
+					t.Fatalf("%s generic explain scan: %v", name, err)
+				}
+				lines = append(lines, line)
+			}
+			plan := strings.Join(lines, "\n")
+			if !strings.Contains(plan, "cloud_resource_origin_inputs_managed_idx") {
+				t.Fatalf("%s generic plan does not use the managed partial index:\n%s", name, plan)
+			}
+			if strings.Contains(plan, "Seq Scan on cloud_resource_origin_inputs") {
+				t.Fatalf("%s generic plan seq-scans origin inputs:\n%s", name, plan)
+			}
+		}
+		declaredSummary, declaredSummaryArgs := buildCloudResourceSummaryOriginStampedQueryWithMatches(
+			CloudResourceSummaryFilter{GroupBy: "resource_type", ManagementOrigin: "declared", Limit: 50, AllScopes: true}, cloudResourceFactMatches{})
+		explainGeneric("summary(declared)", declaredSummary, declaredSummaryArgs)
+		declaredList, declaredListArgs := buildCloudResourceOriginListQuery(
+			CloudResourceListPageFilter{ManagementOrigin: "declared", Limit: 50, AllScopes: true}, cloudResourceFactMatches{}, true, true)
+		explainGeneric("list(declared)", declaredList, declaredListArgs)
+	}()
 
 	// Owning-repo candidate batch: legacy vs stamped liveness must agree
 	// (origin for that surface is enforced post-Enrich, unchanged here).

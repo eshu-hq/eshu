@@ -38,7 +38,7 @@ func buildCloudResourceOriginLateralJoins(allScopes bool, repoArg, scopeArg stri
     FROM fact_records AS f
     WHERE f.fact_kind = 'reducer_cloud_resource_identity'
       AND f.is_tombstone = FALSE
-      AND f.payload->>'cloud_resource_uid' = owner.uid
+      AND NULLIF(btrim(f.payload->>'cloud_resource_uid'), '') = owner.uid
     OFFSET 0
   ) AS id_u
   JOIN ingestion_scopes AS sc_u
@@ -200,31 +200,55 @@ func buildStampedCloudResourceOriginLateralJoins(allScopes bool, repoArg, scopeA
 			"1 AS matched", "st_mc", allScopes, repoArg, scopeArg)
 }
 
-// buildStampedGroupOriginLateralJoins emits the group-path laterals: the
-// two identity legs plus one tfstate_scan probe (st.state_key),
-// preserving the legacy group path's scan-key match set, which differs
-// from the list path's arn/multi-cloud laterals. Per-owner index probes
-// are estimate-independent; set-based distinct-on/group-by forms over
-// the inputs collapse to per-owner rescans when the planner
-// under-estimates the correlated (scope_id, generation_id) join
-// (measured 69s+ at 33k live owners in the scale proof).
-func buildStampedGroupOriginLateralJoins(allScopes bool, repoArg, scopeArg string) string {
-	raw := cloudResourceOwnerRawIdentityExpr
-	// Skip guards: the raw leg is consulted only when the uid leg found
-	// nothing (the effective-origin CASE coalesces uid over raw), and
-	// the tfstate leg cannot change the outcome once identity resolved
-	// to applied/declared or the owner-declared arm (identity null)
-	// applies — both CASE arms precede the state-match arm. Guards
-	// reference the preceding laterals, which Postgres allows.
-	rawGuard := "id_uid.management_origin IS NULL"
-	stateGuard := "(" + raw + ") IS NOT NULL" +
-		" AND COALESCE(id_uid.management_origin, id_raw.management_origin, '') NOT IN ('applied', 'declared')" +
-		" AND NOT (id_uid.management_origin IS NULL AND id_raw.management_origin IS NULL" +
-		" AND NULLIF(BTRIM(owner.winning_row->>'management_origin'), '') = 'declared')"
-	return stampedIdentityLateral("identity_uid", "owner.uid", "id_uid", "TRUE", allScopes, repoArg, scopeArg) + "\n" +
-		stampedIdentityLateral("identity_raw", raw, "id_raw", rawGuard, allScopes, repoArg, scopeArg) + "\n" +
-		stampedStateLateral("tfstate_scan", raw, stateGuard,
-			"inp.match_key AS state_key", "st", allScopes, repoArg, scopeArg)
+// buildStampedGroupOriginCTEs emits the group-path leg reductions:
+// the two identity legs reduced newest-wins per match_key plus the
+// distinct tfstate_scan keys, preserving the legacy group path's
+// scan-key match set. The reductions are MATERIALIZED (computed once)
+// and use EXISTS active/grant filters rather than joining
+// active_generations: the two-column (scope_id, generation_id) join
+// estimate collapses to ~1 row under the planner independence
+// assumption for those correlated columns, and a 1-row pick estimate
+// makes the planner rescan the picks per owner instead of
+// hash-joining them (measured 29.5s+ at 33k live owners). The picks
+// therefore join owners inside their own MATERIALIZED fence
+// (owner_origin), before the stamped-liveness joins can collapse the
+// owner estimate again: inside the fence the owner side estimates at
+// full cardinality and every pick hash-joins in one pass.
+func buildStampedGroupOriginCTEs(allScopes bool, repoArg, scopeArg string) []string {
+	identityLeg := func(leg, name string) string {
+		return name + ` AS MATERIALIZED (
+  SELECT DISTINCT ON (inp.match_key) inp.match_key, inp.management_origin
+  FROM cloud_resource_origin_inputs AS inp
+  WHERE inp.leg = '` + leg + `'
+    AND inp.is_tombstone = FALSE
+    AND inp.management_origin IS NOT NULL
+    AND ` + stampedOriginActiveExists(allScopes, repoArg, scopeArg, false) + `
+  ORDER BY inp.match_key, inp.observed_at DESC, inp.fact_id DESC
+)`
+	}
+	ownerOrigin := `owner_origin AS MATERIALIZED (
+  SELECT owner.uid AS o_uid,
+         id_uid.management_origin AS uid_origin,
+         id_raw.management_origin AS raw_origin,
+         st.state_key AS state_key
+  FROM graph_node_owner AS owner
+  LEFT JOIN active_origin_by_uid AS id_uid ON id_uid.match_key = owner.uid
+  LEFT JOIN active_origin_by_raw AS id_raw ON id_raw.match_key = ` + cloudResourceOwnerRawIdentityExpr + `
+  LEFT JOIN active_origin_state AS st ON st.state_key = ` + cloudResourceOwnerRawIdentityExpr + `
+  WHERE ` + migrations.CloudResourceOwnerSearchPartialWhereSQL("owner.") + `
+)`
+	return []string{
+		identityLeg("identity_uid", "active_origin_by_uid"),
+		identityLeg("identity_raw", "active_origin_by_raw"),
+		`active_origin_state AS MATERIALIZED (
+  SELECT DISTINCT inp.match_key AS state_key
+  FROM cloud_resource_origin_inputs AS inp
+  WHERE inp.leg = 'tfstate_scan'
+    AND inp.is_tombstone = FALSE
+    AND ` + stampedOriginActiveExists(allScopes, repoArg, scopeArg, true) + `
+)`,
+		ownerOrigin,
+	}
 }
 
 // buildCloudResourceOriginListQueryWithMatches is the legacy list builder
@@ -262,11 +286,19 @@ func buildCloudResourceOriginListQuery(
 		migrations.CloudResourceOwnerSearchPartialWhereSQL("owner."),
 		"owner.winning_row->>'resource_type' <> 'aws_appsync_api_key' AND owner.winning_row->>'data_type' IS DISTINCT FROM 'aws_appsync_api_key'",
 	}
-	if stamped {
+	if stamped && managedOrigin {
+		// The non-managed branch proves these verdicts inside its
+		// LIMIT 1 liveness lateral (see
+		// cloudResourceOwningRepoLivenessLateral); repeating them as
+		// outer equalities would crush the owner row estimate and
+		// lose the page-index early stop.
 		conditions = append(conditions,
 			"owner.winning_row->>'source_is_tombstone' = 'false'",
 			"owner.winning_row->>'source_payload_appsync_key' = 'false'")
 		if !filter.AllScopes {
+			// The managed branch joins live_scope directly; the
+			// non-managed branch carries this grant inside its
+			// LIMIT 1 liveness lateral instead.
 			conditions = append(conditions, "((live_scope.scope_kind = 'repository' AND live_scope.source_key = ANY("+repoArg+"::text[])) OR live_scope.scope_id = ANY("+scopeArg+"::text[]))")
 		}
 	}
@@ -328,9 +360,14 @@ LIMIT ` + limitArg
 	// source fact through a LIMIT 1 LATERAL probe instead of a Hash Join so
 	// Postgres early-stops as soon as LIMIT rows match.
 	if stamped {
+		// Bare liveness joins here lost the LIMIT 1 fence: the planner
+		// hash-joined every live scope/generation before the page
+		// LIMIT could early-stop. The lateral probe keeps the
+		// (resource_type, uid) owner index order and carries the
+		// scoped grant inside.
 		q := `SELECT owner.uid, owner.winning_row->>'resource_type' AS resource_type
 FROM graph_node_owner AS owner
-` + cloudResourceStampedLivenessJoins + `
+` + cloudResourceOwningRepoLivenessLateral(filter.AllScopes, repoArg, scopeArg, true) + `
 ` + lateralJoins + `
 WHERE ` + strings.Join(conditions, "\n  AND ") + `
 ORDER BY owner.winning_row->>'resource_type', owner.uid
@@ -388,8 +425,8 @@ func buildManagedOriginCandidateCTEs(origin string, allScopes bool, originArg, r
    AND ag.generation_id = id_fact.generation_id
   WHERE id_fact.fact_kind = 'reducer_cloud_resource_identity'
     AND id_fact.is_tombstone = FALSE
-    AND id_fact.payload->>'management_origin' IN ('applied', 'declared')
-    AND id_fact.payload->>'management_origin' = ` + originArg + `
+    AND NULLIF(btrim(id_fact.payload->>'management_origin'), '') IN ('applied', 'declared')
+    AND NULLIF(btrim(id_fact.payload->>'management_origin'), '') = ` + originArg + `
 )`}
 	candArms := []string{
 		`  SELECT owner.uid
@@ -407,8 +444,8 @@ func buildManagedOriginCandidateCTEs(origin string, allScopes bool, originArg, r
 		`  SELECT owner.uid
   FROM graph_node_owner AS owner
   WHERE ` + migrations.CloudResourceOwnerSearchPartialWhereSQL("owner.") + `
-    AND owner.winning_row->>'management_origin' IN ('applied', 'declared')
-    AND owner.winning_row->>'management_origin' = ` + originArg,
+    AND NULLIF(BTRIM(owner.winning_row->>'management_origin'), '') IN ('applied', 'declared')
+    AND NULLIF(BTRIM(owner.winning_row->>'management_origin'), '') = ` + originArg,
 	}
 	if origin == "applied" {
 		candStateFrom := `FROM active_generations AS ag_st

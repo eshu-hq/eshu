@@ -130,7 +130,10 @@ func (s *PostgresCloudResourceListStore) listCloudResourceIdentitiesByOriginPage
 	if err != nil {
 		return nil, false, err
 	}
-	q, args := buildCloudResourceOriginListQuery(filter, matches, stamped, originStamped)
+	// Origin list reads stay on the legacy builder until BOTH markers
+	// exist: the (stamped, !originStamped) half-stamped list mode is
+	// never served, so it needs no separate parity proof.
+	q, args := buildCloudResourceOriginListQuery(filter, matches, stamped && originStamped, originStamped)
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, false, fmt.Errorf("select cloud resource identity origin page: %w", err)

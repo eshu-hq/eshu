@@ -24,34 +24,60 @@ const CloudResourceOriginInputsKey = "cloud_resource_origin_inputs:v1"
 // cloudResourceOriginPageSize bounds one materializer page of source facts.
 const cloudResourceOriginPageSize = 500
 
-const cloudResourceOriginPageSQL = `
-SELECT f.fact_id
-FROM fact_records AS f
-JOIN ingestion_scopes AS scope
-  ON scope.scope_id = f.scope_id
- AND scope.active_generation_id = f.generation_id
+// cloudResourceOriginActiveScopesSQL lists every scope whose active
+// generation is status='active', in scope_id order. The materializer
+// pages facts inside one (scope_id, generation_id) at a time so each
+// scope slice rides fact_records_scope_generation_idx and every
+// active origin fact is fetched exactly once per pass. The previous
+// global fact_id keyset re-probed the scope and generation joins for
+// every fact row on every page (O(N^2/500)).
+const cloudResourceOriginActiveScopesSQL = `
+SELECT scope.scope_id, scope.active_generation_id
+FROM ingestion_scopes AS scope
 JOIN scope_generations AS generation
   ON generation.scope_id = scope.scope_id
- AND generation.generation_id = f.generation_id
+ AND generation.generation_id = scope.active_generation_id
  AND generation.status = 'active'
-WHERE f.fact_kind IN ('reducer_cloud_resource_identity', 'terraform_state_resource')
-  AND f.fact_id > $1
-ORDER BY f.fact_id
-LIMIT $2`
+ORDER BY scope.scope_id`
+
+// cloudResourceOriginScopeFactsSQL reads every fact id of one kind in
+// one active (scope, generation) in a single bitmap pass over
+// fact_records_scope_generation_idx (scope_id, generation_id,
+// fact_kind, ...), ordered for deterministic chunking in Go. The
+// materializer chunks the ids into upsert pages itself, so no fact is
+// fetched twice and no page query ever rescans fact_records under a
+// fact_id keyset (migration 229's index is partial on unrelated kinds
+// and cannot serve these legs).
+const cloudResourceOriginScopeFactsSQL = `
+SELECT f.fact_id
+FROM fact_records AS f
+WHERE f.fact_kind = $1
+  AND f.scope_id = $2
+  AND f.generation_id = $3
+ORDER BY f.fact_id`
+
+// cloudResourceOriginFactKinds is the per-scope slice order. One kind
+// per slice keeps the predicate an exact prefix of
+// fact_records_scope_generation_idx.
+var cloudResourceOriginFactKinds = []string{
+	"reducer_cloud_resource_identity",
+	"terraform_state_resource",
+}
 
 // cloudResourceOriginUpsertSQL expands one page of source facts into the
-// five origin legs. Identity legs require a non-blank management_origin
-// (the legacy origin predicates); tfstate legs require managed mode (the
-// satellite has no mode column, so mode is materialization-time, with the
-// repair prune deleting legs whose fact flips to data mode). Tombstone is
-// carried, not filtered, so a tombstone flip updates in place.
+// five origin legs and, in the same statement, deletes any previously
+// materialized leg for those facts that this page no longer emits.
+// Without the reconciled delete, an in-place fact_records payload update
+// that narrows a fact (raw_identity blanked, attributes.arn dropped,
+// mode flipped to data) leaves the orphaned leg behind until the fact
+// itself disappears. Identity legs require a non-blank
+// management_origin (the legacy origin predicates); tfstate legs
+// require managed mode (the satellite has no mode column, so mode is
+// materialization-time). Tombstone is carried, not filtered, so a
+// tombstone flip updates in place. Returns (rows upserted, rows
+// reconciled away).
 var cloudResourceOriginUpsertSQL = `
-INSERT INTO cloud_resource_origin_inputs
-    (leg, match_key, fact_id, scope_id, generation_id, management_origin,
-     config_repo_id, observed_at, is_tombstone, updated_at)
-SELECT leg, match_key, fact_id, scope_id, generation_id, management_origin,
-       config_repo_id, observed_at, is_tombstone, $2
-FROM (
+WITH emitted AS MATERIALIZED (
     SELECT 'identity_uid' AS leg,
            NULLIF(btrim(f.payload->>'cloud_resource_uid'), '') AS match_key,
            f.fact_id, f.scope_id, f.generation_id,
@@ -107,7 +133,13 @@ FROM (
       AND COALESCE(NULLIF(btrim(f.payload->>'mode'), ''), 'managed') = 'managed'
       AND ` + migrations.CloudTFStateMultiCloudPredicateSQL("f") + `
       AND (` + migrations.CloudTFStateIdentitySQL("f") + `) IS NOT NULL
-) AS legs
+), upserted AS (
+INSERT INTO cloud_resource_origin_inputs
+    (leg, match_key, fact_id, scope_id, generation_id, management_origin,
+     config_repo_id, observed_at, is_tombstone, updated_at)
+SELECT leg, match_key, fact_id, scope_id, generation_id, management_origin,
+       config_repo_id, observed_at, is_tombstone, $2
+FROM emitted
 WHERE match_key IS NOT NULL
 ON CONFLICT (leg, fact_id) DO UPDATE SET
     match_key = EXCLUDED.match_key,
@@ -128,44 +160,31 @@ WHERE (cloud_resource_origin_inputs.match_key,
       IS DISTINCT FROM
       (EXCLUDED.match_key, EXCLUDED.scope_id, EXCLUDED.generation_id,
        EXCLUDED.management_origin, EXCLUDED.config_repo_id,
-       EXCLUDED.observed_at, EXCLUDED.is_tombstone)`
+       EXCLUDED.observed_at, EXCLUDED.is_tombstone)
+RETURNING leg
+), reconciled AS (
+DELETE FROM cloud_resource_origin_inputs AS existing
+WHERE existing.fact_id = ANY($1::text[])
+  AND NOT EXISTS (
+      SELECT 1 FROM emitted AS e
+      WHERE e.leg = existing.leg
+        AND e.fact_id = existing.fact_id
+        AND e.match_key IS NOT NULL
+  )
+RETURNING leg
+)
+SELECT (SELECT count(*)::bigint FROM upserted),
+       (SELECT count(*)::bigint FROM reconciled)`
 
-// cloudResourceOriginPruneSQL deletes one page of input rows whose source
-// generation is no longer active or whose source fact no longer qualifies
-// for its leg family (origin blanked, tfstate mode flipped to data, fact
-// deleted). Query-time active and grant checks already hide such rows;
-// pruning bounds table growth.
-const cloudResourceOriginPruneSQL = `
-DELETE FROM cloud_resource_origin_inputs
-WHERE (leg, fact_id) IN (
-    SELECT i.leg, i.fact_id
-    FROM cloud_resource_origin_inputs AS i
-    WHERE NOT EXISTS (
-        SELECT 1 FROM ingestion_scopes AS scope
-        JOIN scope_generations AS generation
-          ON generation.scope_id = scope.scope_id
-         AND generation.generation_id = scope.active_generation_id
-         AND generation.status = 'active'
-        WHERE scope.scope_id = i.scope_id
-          AND scope.active_generation_id = i.generation_id
-    ) OR NOT EXISTS (
-        SELECT 1 FROM fact_records AS f
-        WHERE f.fact_id = i.fact_id
-          AND f.scope_id = i.scope_id
-          AND f.generation_id = i.generation_id
-          AND (
-              (i.leg IN ('identity_uid', 'identity_raw')
-               AND f.fact_kind = 'reducer_cloud_resource_identity'
-               AND NULLIF(btrim(f.payload->>'management_origin'), '') IS NOT NULL)
-              OR
-              (i.leg IN ('tfstate_scan', 'tfstate_arn', 'tfstate_mc')
-               AND f.fact_kind = 'terraform_state_resource'
-               AND COALESCE(NULLIF(btrim(f.payload->>'mode'), ''), 'managed') = 'managed')
-          )
-    )
-    ORDER BY i.leg, i.fact_id
-    LIMIT 500
-)`
+// cloudResourceOriginMarkSQL records the materializer marker on the
+// first pass and refreshes completed_at on every later successful
+// repair pass, so the marker doubles as the last-success freshness
+// signal: an operator (or alert) can read one row to tell a stalled
+// repair loop from a healthy one after initial completion.
+const cloudResourceOriginMarkSQL = `
+INSERT INTO graph_node_owner_backfill_state (backfill_key, completed_at)
+VALUES ($1, $2)
+ON CONFLICT (backfill_key) DO UPDATE SET completed_at = EXCLUDED.completed_at`
 
 // CloudResourceOriginInputsComplete reports whether the #12444 origin
 // inputs materializer marker exists (one primary-key probe, per request).
@@ -229,35 +248,37 @@ func (m CloudResourceOriginMaterializer) Run(ctx context.Context) (CloudResource
 		now = m.Now().UTC()
 	}
 	result := CloudResourceOriginMaterializeResult{AlreadyComplete: complete}
-	afterFact := ""
-	for {
-		factIDs, err := m.pageFactIDs(ctx, afterFact)
-		if err != nil {
-			return CloudResourceOriginMaterializeResult{}, err
-		}
-		if len(factIDs) == 0 {
-			break
-		}
-		upserted, err := m.upsertPage(ctx, factIDs, now)
-		if err != nil {
-			return CloudResourceOriginMaterializeResult{}, err
-		}
-		result.Pages++
-		result.RowsUpserted += upserted
-		afterFact = factIDs[len(factIDs)-1]
-		if len(factIDs) < cloudResourceOriginPageSize {
-			break
+	scopes, err := m.activeScopes(ctx)
+	if err != nil {
+		return CloudResourceOriginMaterializeResult{}, err
+	}
+	for _, scope := range scopes {
+		for _, kind := range cloudResourceOriginFactKinds {
+			factIDs, err := m.scopeFactIDs(ctx, kind, scope)
+			if err != nil {
+				return CloudResourceOriginMaterializeResult{}, err
+			}
+			for start := 0; start < len(factIDs); start += cloudResourceOriginPageSize {
+				page := factIDs[start:min(start+cloudResourceOriginPageSize, len(factIDs))]
+				upserted, reconciled, err := m.upsertPage(ctx, page, now)
+				if err != nil {
+					return CloudResourceOriginMaterializeResult{}, err
+				}
+				result.Pages++
+				result.RowsUpserted += upserted
+				result.RowsPruned += reconciled
+			}
 		}
 	}
 	pruned, err := m.pruneStale(ctx)
 	if err != nil {
 		return CloudResourceOriginMaterializeResult{}, err
 	}
-	result.RowsPruned = pruned
-	if !complete {
-		if _, err := m.DB.ExecContext(ctx, cloudResourceStampMarkSQL, CloudResourceOriginInputsKey, now); err != nil {
-			return CloudResourceOriginMaterializeResult{}, fmt.Errorf("mark cloud resource origin inputs complete: %w", err)
-		}
+	result.RowsPruned += pruned
+	// Recorded on the first pass; refreshed on every successful repair
+	// pass as the last-success freshness signal.
+	if _, err := m.DB.ExecContext(ctx, cloudResourceOriginMarkSQL, CloudResourceOriginInputsKey, now); err != nil {
+		return CloudResourceOriginMaterializeResult{}, fmt.Errorf("mark cloud resource origin inputs complete: %w", err)
 	}
 	result.Duration = time.Since(started)
 	logger := m.Logger
@@ -286,13 +307,38 @@ func (m CloudResourceOriginMaterializer) Run(ctx context.Context) (CloudResource
 	return result, nil
 }
 
-func (m CloudResourceOriginMaterializer) pageFactIDs(ctx context.Context, afterFact string) ([]string, error) {
-	rows, err := m.DB.QueryContext(ctx, cloudResourceOriginPageSQL, afterFact, cloudResourceOriginPageSize)
+type cloudResourceOriginActiveScope struct {
+	scopeID      string
+	generationID string
+}
+
+func (m CloudResourceOriginMaterializer) activeScopes(ctx context.Context) ([]cloudResourceOriginActiveScope, error) {
+	rows, err := m.DB.QueryContext(ctx, cloudResourceOriginActiveScopesSQL)
 	if err != nil {
-		return nil, fmt.Errorf("page cloud resource origin facts after %q: %w", afterFact, err)
+		return nil, fmt.Errorf("list active scopes for cloud resource origin inputs: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	ids := make([]string, 0, cloudResourceOriginPageSize)
+	var scopes []cloudResourceOriginActiveScope
+	for rows.Next() {
+		var scope cloudResourceOriginActiveScope
+		if err := rows.Scan(&scope.scopeID, &scope.generationID); err != nil {
+			return nil, fmt.Errorf("scan active scope for cloud resource origin inputs: %w", err)
+		}
+		scopes = append(scopes, scope)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate active scopes for cloud resource origin inputs: %w", err)
+	}
+	return scopes, nil
+}
+
+func (m CloudResourceOriginMaterializer) scopeFactIDs(ctx context.Context, kind string, scope cloudResourceOriginActiveScope) ([]string, error) {
+	rows, err := m.DB.QueryContext(ctx, cloudResourceOriginScopeFactsSQL, kind, scope.scopeID, scope.generationID)
+	if err != nil {
+		return nil, fmt.Errorf("list cloud resource origin facts for scope %q kind %q: %w", scope.scopeID, kind, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []string
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
@@ -306,32 +352,21 @@ func (m CloudResourceOriginMaterializer) pageFactIDs(ctx context.Context, afterF
 	return ids, nil
 }
 
-func (m CloudResourceOriginMaterializer) upsertPage(ctx context.Context, factIDs []string, now time.Time) (int64, error) {
-	res, err := m.DB.ExecContext(ctx, cloudResourceOriginUpsertSQL, factIDs, now)
+func (m CloudResourceOriginMaterializer) upsertPage(ctx context.Context, factIDs []string, now time.Time) (int64, int64, error) {
+	rows, err := m.DB.QueryContext(ctx, cloudResourceOriginUpsertSQL, factIDs, now)
 	if err != nil {
-		return 0, fmt.Errorf("upsert cloud resource origin inputs after %q: %w", factIDs[0], err)
+		return 0, 0, fmt.Errorf("upsert cloud resource origin inputs after %q: %w", factIDs[0], err)
 	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("count upserted cloud resource origin inputs: %w", err)
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return 0, 0, fmt.Errorf("upsert cloud resource origin inputs after %q: %w", factIDs[0], err)
+		}
+		return 0, 0, fmt.Errorf("upsert cloud resource origin inputs after %q: no count row", factIDs[0])
 	}
-	return n, nil
-}
-
-func (m CloudResourceOriginMaterializer) pruneStale(ctx context.Context) (int64, error) {
-	var total int64
-	for {
-		res, err := m.DB.ExecContext(ctx, cloudResourceOriginPruneSQL)
-		if err != nil {
-			return 0, fmt.Errorf("prune cloud resource origin inputs: %w", err)
-		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			return 0, fmt.Errorf("count pruned cloud resource origin inputs: %w", err)
-		}
-		total += n
-		if n < cloudResourceOriginPageSize {
-			return total, nil
-		}
+	var upserted, reconciled int64
+	if err := rows.Scan(&upserted, &reconciled); err != nil {
+		return 0, 0, fmt.Errorf("scan upserted cloud resource origin input counts: %w", err)
 	}
+	return upserted, reconciled, nil
 }
