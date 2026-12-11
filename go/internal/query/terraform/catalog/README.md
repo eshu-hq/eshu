@@ -20,5 +20,5 @@ Serves the Terraform provider and module catalog HTTP read surfaces (`#12225`):
 ## Verification
 
 ```bash
-GOTOOLCHAIN=go1.26.11 go -C go test -race -count=1 ./internal/query/terraform/catalog/...
+GOTOOLCHAIN=go1.26.12 go -C go test -race -count=1 ./internal/query/terraform/catalog/...
 ```

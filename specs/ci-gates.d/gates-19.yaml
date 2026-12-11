@@ -16,15 +16,11 @@ gates:
       - "scripts/test-verify-parser-fuzz-coverage.sh"
       - "scripts/parser-fuzz-baseline.txt"
       - "scripts/testdata/run-go-fuzz-ast-census.go"
-      - "scripts/testdata/run-go-fuzz-fake-go.sh"
       - ".github/workflows/go-fuzz.yml"
       - "specs/ci-pr-workflows.d/go-fuzz.yml"
       # A new Fuzz target lands in a test file; the self-test's census must
       # prove discovery finds it on the pull request that adds it.
       - "go/**/*_test.go"
-      # The golang/go#82362 overlay expiry guard reads go/go.mod and fails once
-      # the module moves past go 1.26.11.
-      - "go/go.mod"
     local:
       command: "bash scripts/ci/test-run-go-fuzz.sh"
       test_command: ""
@@ -55,9 +51,7 @@ gates:
       - go
       - network
     ci_only_reason: "fuzzing is time-boxed and not repeatable run to run, so it reports rather than blocks; the blocking go-fuzz-runner row proves the runner itself, and `bash scripts/ci/run-go-fuzz.sh` runs it locally"
-    # A failing target uploads its log and crasher inputs as an artifact. On
-    # go1.26.11 the runner overlays internal/fuzz with upstream c51f95634bfc
-    # (golang/go#82362); see the runner header for the guard and its removal.
+    # A failing target uploads its log and crasher inputs as an artifact.
 
   - id: formal-tlc
     name: TLA+ queue and lease models (TLC)
