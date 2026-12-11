@@ -44,6 +44,14 @@ const componentsResponses = `    "responses": {
           }
         }
       },
+      "RepositoryRefConflict": {
+        "description": "Either an ambiguous repository selector (error code ambiguous, with the candidate packet) or a ref selector the route cannot serve from the indexed commit (#12492): ref_not_indexed when the selector names a captured source ref whose head is not the indexed commit, ref_metadata_unavailable when the repository has no captured source refs. A ref conflict carries requested_ref and indexed_ref, and requested_ref_head_sha on ref_not_indexed; see the RepositoryRefConflictError schema. A request without ref is never answered with a ref conflict.",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/ErrorResponse"}
+          }
+        }
+      },
       "Conflict": {
         "description": "Ambiguous request or conflicting scope",
         "content": {

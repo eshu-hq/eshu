@@ -74,11 +74,13 @@ func (h *Handler) getRepositoryContent(w http.ResponseWriter, r *http.Request) {
 		querycontract.WriteError(w, http.StatusNotFound, "file not found")
 		return
 	}
-	if status, message, err := readmodel.ValidateSelectedRepositoryRef(ctx, h.Content, repoID, requestedRef, fc.CommitSHA); err != nil {
+	refVerdict, err := readmodel.ValidateSelectedRepositoryRef(ctx, h.Content, repoID, requestedRef, fc.CommitSHA)
+	if err != nil {
 		writeReadFailure(w, r, err, "code_search.content_search", repositoryContentRefsFailedMessage)
 		return
-	} else if status != 0 {
-		writeRefVerdict(w, status, message)
+	}
+	if refVerdict.Rejected() {
+		writeRefVerdict(w, r, refVerdict, "code_search.content_search")
 		return
 	}
 

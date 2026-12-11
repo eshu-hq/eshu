@@ -134,11 +134,13 @@ func (h *Handler) getRepositoryTree(w http.ResponseWriter, r *http.Request) {
 		indexedRef = repositoryTreeRef(files)
 	}
 
-	if status, message, err := readmodel.ValidateSelectedRepositoryRef(ctx, h.Content, repoID, requestedRef, indexedRef); err != nil {
+	refVerdict, err := readmodel.ValidateSelectedRepositoryRef(ctx, h.Content, repoID, requestedRef, indexedRef)
+	if err != nil {
 		writeReadFailure(w, r, err, "platform_impact.context_overview", repositoryTreeRefsFailedMessage)
 		return
-	} else if status != 0 {
-		writeRefVerdict(w, status, message)
+	}
+	if refVerdict.Rejected() {
+		writeRefVerdict(w, r, refVerdict, "platform_impact.context_overview")
 		return
 	}
 	truncated = len(files) > repositoryTreeFileLimit

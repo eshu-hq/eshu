@@ -308,7 +308,9 @@ tree was built from, and `truncated=true` signals that the (matching) file cap
 was reached for a very large repository. When `ref` is supplied, it
 must match a captured source ref name/head SHA that equals the indexed commit,
 or the exact indexed commit SHA. A known but unindexed ref or unavailable branch
-metadata returns `409` instead of silently falling back. An indexed repository
+metadata returns a structured `409` instead of silently falling back; see
+[repository ref conflicts](selector-and-read-failures.md#repository-ref-conflicts).
+A request without `ref` serves the indexed snapshot. An indexed repository
 with no files returns an empty `entries` array; an unknown repository, unknown
 source-backed ref, or subpath returns a `404` envelope. The endpoint never
 returns source bytes; use the repository content route for file contents.
@@ -322,7 +324,8 @@ byte limit (cut on a UTF-8 rune boundary for text). `ref` reports the indexed
 commit SHA, and `language` is included when the content store recorded it. When
 `ref` is supplied, it must match a captured source ref name/head SHA that equals
 the indexed commit, or the exact indexed commit SHA. A known but unindexed ref
-or unavailable branch metadata returns `409` instead of silently falling back. A
+or unavailable branch metadata returns the same structured `409` instead of
+silently falling back, and a request without `ref` serves the indexed file. A
 missing path, unknown source-backed ref, or unknown repository returns a `404`
 envelope. This endpoint returns the same redacted content the content store
 holds; it never reveals secrets the collectors strip during indexing.

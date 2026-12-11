@@ -18,11 +18,24 @@ ContentReader read-model files that stay in the query root.
   `PageRepositoryMaps`).
 - `name_lookup.go` — `QueryRepositoryNamesByID`, the graph name lookup by id.
 - `refs.go` — the `Ref` alias and ref/branch resolution
-  (`Refs`, `RefsDefaultBranch`, `RefEntry`, `ValidateSelectedRepositoryRef`).
+  (`Refs`, `RefsDefaultBranch`, `RefEntry`, `ValidateSelectedRepositoryRef`),
+  plus the ref selector verdict (`RefVerdict`, `RefNotIndexedCode`,
+  `RefMetadataUnavailableCode`).
 - `refs_page.go` — the cursor-paged ref stream (`RefPageCursor`,
   `EncodeRepositoryRefPageCursor`/`DecodeRepositoryRefPageCursor`,
   `RefSortKey`, `RefKeyLess`, `SortRepositoryRefsForPaging`,
   `RefPageWindow`, `RefWindowEntries`, `RefsContainTag`).
+
+## Ref selector verdict
+
+`ValidateSelectedRepositoryRef` returns a `RefVerdict`. The zero value accepts
+the selector: a blank selector, the indexed commit itself, or any captured ref
+whose head is the indexed commit. A rejected verdict carries the status to
+answer (`404` when no captured ref names the selector, `409` otherwise), the
+stable conflict code, a fixed message, the trimmed selector, the indexed
+commit, and the head of the first stale ref the selector matched.
+`ConflictDetails` renders the `409` packet the handler writes. A name shared
+by a branch and a tag is accepted when either sits at the indexed commit.
 
 ## Ownership boundary
 

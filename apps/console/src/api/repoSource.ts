@@ -7,6 +7,7 @@
 
 import type { EshuApiClient } from "./client";
 import { EshuEnvelopeError } from "./envelope";
+import { repoSourceConflict, type RepoSourceConflict } from "./repoSourceConflict";
 
 export interface TreeEntry {
   readonly name: string;
@@ -33,6 +34,9 @@ export interface RepoFile {
   readonly language: string | null;
   readonly truncated: boolean;
   readonly provenance: "live" | "unavailable";
+  // conflict is set when the read failed with an HTTP 409 (#12492), so the
+  // viewer can disclose the ref conflict instead of a bare "unavailable".
+  readonly conflict: RepoSourceConflict | null;
 }
 
 export interface RepoBranch {
@@ -201,8 +205,9 @@ export async function loadRepoFile(
       language: d.language ? str(d.language) : null,
       truncated: d.truncated === true,
       provenance: env.data ? "live" : "unavailable",
+      conflict: null,
     };
-  } catch {
+  } catch (error: unknown) {
     return {
       path,
       ref: "",
@@ -212,6 +217,7 @@ export async function loadRepoFile(
       language: null,
       truncated: false,
       provenance: "unavailable",
+      conflict: repoSourceConflict(error),
     };
   }
 }

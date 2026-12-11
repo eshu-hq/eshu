@@ -301,6 +301,10 @@ export class EshuApiClient {
   private async httpError(response: Response): Promise<EshuApiHttpError> {
     try {
       const parsed = (await response.clone().json()) as unknown;
+      const plain = plainStructuredError(parsed);
+      if (plain !== null) {
+        return new EshuApiHttpError(response.status, plain);
+      }
       if (isEnvelope(parsed)) {
         const envelope = parsed as EshuEnvelope<unknown>;
         if (envelope.error !== null) {
@@ -333,6 +337,22 @@ function absoluteBaseUrl(baseUrl: string): string {
   }
   const origin = globalThis.location?.origin ?? "http://localhost";
   return new URL(baseUrl, origin).toString();
+}
+
+// plainStructuredError reads the non-envelope shape of a structured API error:
+// {"error": "<status text>", "detail": "<message>", "code": "<stable code>"}
+// with the verdict's fields beside them (#10655, #12492). It returns null for
+// an envelope and for a plain body without a code, so those keep their
+// existing handling; the remaining top-level fields become error.details.
+function plainStructuredError(value: unknown): EshuError | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  const { error, detail, code, ...details } = value as Record<string, unknown>;
+  if (typeof error !== "string" || typeof detail !== "string" || typeof code !== "string") {
+    return null;
+  }
+  return { code, message: detail, details };
 }
 
 function isEnvelope(value: unknown): boolean {
