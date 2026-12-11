@@ -27,14 +27,15 @@ const (
 // aws_warning, then the scope's service slice. A service with none of those was
 // listed from the graph: empty_generation when the generation has no evidence
 // at all, absent when it has evidence but names nothing for the service.
-// Control-plane and warning coverage are keyed by the canonical finding service,
-// so a source the graph lists under the legacy "inspector" token is looked up
-// as inspector2.
+// Every lookup also tries the canonical finding service, so a source the graph
+// lists under the legacy "inspector" token is covered by inspector2 evidence.
 func (c batchServiceCoverage) retractionReason(service string) string {
-	if _, ok := c.factServices[service]; ok {
+	key := coverageKey(service)
+	_, literalFacts := c.factServices[service]
+	_, canonicalFacts := c.factServices[key]
+	if literalFacts || canonicalFacts {
 		return coverageReasonFacts
 	}
-	key := coverageKey(service)
 	if c.controlPlane.hasService(key) {
 		return coverageReasonControlPlane
 	}

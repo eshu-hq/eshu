@@ -74,5 +74,6 @@ structured completion logging. Each retracted source service logs one
 names the `warning_kind` and `error_class`. `empty_generation` means the
 generation holds no finding, posture, Trusted Advisor, or control-plane facts
 and no covering warning; `absent` means it holds some of those, but none for
-that service. The span carries `warning_observed_services` when a warning
-covered a service.
+that service. A source listed under the legacy `inspector` token takes its
+reason from `inspector2` evidence. The span carries
+`warning_observed_services` when a warning covered a service.

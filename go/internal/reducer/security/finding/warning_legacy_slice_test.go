@@ -11,9 +11,10 @@ import (
 )
 
 // TestLegacyInspectorSourceLogsItsCoverageReason proves a graph source listed
-// under the legacy "inspector" token logs the evidence that covered it. Warning
-// and control-plane coverage are stored under inspector2, so the reason lookup
-// must map the legacy token the same way, or the record says absent.
+// under the legacy "inspector" token logs the evidence that covered it, and for
+// a warning, which warning. Fact, control-plane, and warning coverage are
+// stored under inspector2, so the reason lookup must map the legacy token the
+// same way, or the record says absent.
 func TestLegacyInspectorSourceLogsItsCoverageReason(t *testing.T) {
 	records := captureRetractionRecords(t)
 
@@ -21,16 +22,30 @@ func TestLegacyInspectorSourceLogsItsCoverageReason(t *testing.T) {
 		name      string
 		envelopes []facts.Envelope
 		want      string
+		wantKind  string
+		wantClass string
 	}{
 		{
 			name:      "inspector warning",
 			envelopes: []facts.Envelope{warningEnvelope("w-insp", "inspector", "loader_failed", "access_denied")},
 			want:      coverageReasonWarning,
+			wantKind:  "loader_failed",
+			wantClass: "access_denied",
 		},
 		{
 			name:      "inspector2 control-plane resource",
 			envelopes: []facts.Envelope{warningResourceEnvelope("insp-acct", "aws_inspector2_account")},
 			want:      coverageReasonControlPlane,
+		},
+		{
+			name:      "inspector2 finding fact",
+			envelopes: []facts.Envelope{warningFindingEnvelope("f-insp2", "inspector2")},
+			want:      coverageReasonFacts,
+		},
+		{
+			name:      "legacy inspector finding fact",
+			envelopes: []facts.Envelope{warningFindingEnvelope("f-insp", "inspector")},
+			want:      coverageReasonFacts,
 		},
 	} {
 		reduceWarningGeneration(t, tt.envelopes, []string{"inspector"})
@@ -40,6 +55,15 @@ func TestLegacyInspectorSourceLogsItsCoverageReason(t *testing.T) {
 		}
 		if reason := got["coverage_reason"]; reason != tt.want {
 			t.Fatalf("%s: inspector coverage_reason = %v, want %q", tt.name, reason, tt.want)
+		}
+		if tt.wantKind == "" {
+			continue
+		}
+		if kind := got["warning_kind"]; kind != tt.wantKind {
+			t.Fatalf("%s: inspector warning_kind = %v, want %q", tt.name, kind, tt.wantKind)
+		}
+		if class := got["error_class"]; class != tt.wantClass {
+			t.Fatalf("%s: inspector error_class = %v, want %q", tt.name, class, tt.wantClass)
 		}
 	}
 }
