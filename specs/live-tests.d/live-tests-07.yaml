@@ -1160,3 +1160,8 @@ tests:
     class: verified_scheduled
     reason: "#12470 disposable PostgreSQL proof that the AWS freshness status read leaves queued triggers deferred to a future not_before out of the oldest queued age and reports them as deferred_count, counts a queued row whose not_before has passed as claimable, ignores non-queued rows, and reports zero age with every queued row deferred; runs in PR-triggered postgres-scheduled readiness group on a disposable bootstrapped database per test"
     runner: postgres-scheduled
+  - file: go/internal/coordinator/service_aws_freshness_component_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12470 postgres-scheduled coordinator group; real coordinator Service and PostgreSQL proof that a burst of AWS freshness triggers routed to one component activation admits one work item per min-interval bucket and defers later triggers with not_before instead of losing them, and that a trigger arriving while the activation is open in another run is re-admitted after that run closes; disposable bootstrapped database per test"
+    runner: postgres-scheduled

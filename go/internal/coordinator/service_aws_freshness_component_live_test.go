@@ -3,10 +3,6 @@
 
 package coordinator
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #12470 real coordinator Service and PostgreSQL proof that a burst of AWS freshness triggers routed to one component activation admits one work item per min-interval bucket and defers later triggers with not_before instead of losing them, and that a trigger arriving while the activation is open in another run is re-admitted after that run closes
-//eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
-
 import (
 	"context"
 	"database/sql"
@@ -37,11 +33,7 @@ type awsComponentFreshnessProof struct {
 // wires the real WorkflowControlStore and AWSFreshnessStore into a Service.
 func openAWSComponentFreshnessProof(t *testing.T) awsComponentFreshnessProof {
 	t.Helper()
-	dsn := os.Getenv("ESHU_POSTGRES_DSN")
-	if dsn == "" {
-		t.Skip("ESHU_POSTGRES_DSN is not set")
-	}
-	_, database := postgresproof.OpenDisposableBootstrapDatabase(t, dsn, os.Getenv("ESHU_POSTGRES_DISPOSABLE"), 5*time.Minute, func(ctx context.Context, db *sql.DB) error {
+	_, database := postgresproof.OpenDisposableBootstrapDatabase(t, os.Getenv("ESHU_TEST_COORDINATOR_POSTGRES_DSN"), os.Getenv("ESHU_TEST_COORDINATOR_POSTGRES_DISPOSABLE"), 5*time.Minute, func(ctx context.Context, db *sql.DB) error {
 		return postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: db})
 	})
 	now := time.Date(2026, time.December, 10, 9, 40, 0, 0, time.UTC)
