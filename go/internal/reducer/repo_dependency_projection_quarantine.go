@@ -25,6 +25,10 @@ import (
 // dead backend.
 const repoDependencyLeaseReleaseTimeout = 10 * time.Second
 
+// repoDependencyLeaseClaimTimeout bounds one definitive partition lease
+// claim or renewal after the runner's context has been cancelled.
+const repoDependencyLeaseClaimTimeout = 10 * time.Second
+
 // errRepoDependencyShutdown marks a cycle cut short by the runner's own
 // context ending before anything could have been mutated. runSerial treats it
 // as a clean stop rather than a cycle failure.
@@ -89,6 +93,24 @@ func (r *RepoDependencyProjectionRunner) releasePartitionLease(ctx context.Conte
 			telemetry.PhaseAttr(telemetry.PhaseReduction),
 		)
 	}
+}
+
+// claimPartitionLease claims or renews this runner's partition lease and
+// always learns the outcome: the claim runs on a context that survives
+// shutdown, bounded by repoDependencyLeaseClaimTimeout. Abandoning a claim
+// mid-statement can leave its commit to land after the matching release,
+// resurrecting a lease nobody holds (#12508).
+func (r *RepoDependencyProjectionRunner) claimPartitionLease(ctx context.Context) (bool, error) {
+	claimCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), repoDependencyLeaseClaimTimeout)
+	defer cancel()
+	return r.LeaseManager.ClaimPartitionLease(
+		claimCtx,
+		reducercontract.DomainRepoDependency,
+		r.Config.partitionID(),
+		r.Config.partitionCount(),
+		r.Config.leaseOwner(),
+		r.Config.leaseTTL(),
+	)
 }
 
 func (r *RepoDependencyProjectionRunner) quarantineLease(err error) error {

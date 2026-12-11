@@ -113,14 +113,7 @@ func (r *RepoDependencyProjectionRunner) startLeaseHeartbeat(ctx context.Context
 			case <-done:
 				return
 			case <-ticker.C:
-				claimed, err := r.LeaseManager.ClaimPartitionLease(
-					heartbeatCtx,
-					reducercontract.DomainRepoDependency,
-					r.Config.partitionID(),
-					r.Config.partitionCount(),
-					r.Config.leaseOwner(),
-					r.Config.leaseTTL(),
-				)
+				claimed, err := r.claimPartitionLease(heartbeatCtx)
 				if err != nil {
 					if errors.Is(err, context.Canceled) {
 						return

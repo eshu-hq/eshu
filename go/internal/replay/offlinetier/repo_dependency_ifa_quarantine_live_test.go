@@ -422,7 +422,14 @@ func readRepoDependencyQuarantinedLease(ctx context.Context, t *testing.T, datab
 		t.Fatalf("iterate quarantined leases: %v", err)
 	}
 	if len(leases) != 1 {
-		t.Fatalf("active quarantined leases=%d, want 1", len(leases))
+		details := make([]string, 0, len(leases))
+		for _, lease := range leases {
+			details = append(details, fmt.Sprintf(
+				"partition=%d-of-%d owner=%q expires=%s",
+				lease.partitionID, lease.partitionCount, lease.owner, lease.expiresAt.Format(time.RFC3339),
+			))
+		}
+		t.Fatalf("active quarantined leases=%d, want 1: %s", len(leases), strings.Join(details, "; "))
 	}
 	return leases[0]
 }

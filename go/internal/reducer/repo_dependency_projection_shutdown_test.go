@@ -104,6 +104,7 @@ func (g cancelingRepoDependencyAcceptanceUnitGate) WithAcceptanceUnit(
 type shutdownRecordingRepoDependencyLeaseManager struct {
 	mu             sync.Mutex
 	claimed        bool
+	claimErr       error
 	claims         int
 	releaseCtxErrs []error
 }
@@ -114,7 +115,7 @@ func (m *shutdownRecordingRepoDependencyLeaseManager) ClaimPartitionLease(
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.claims++
-	return m.claimed, nil
+	return m.claimed, m.claimErr
 }
 
 func (m *shutdownRecordingRepoDependencyLeaseManager) ReleasePartitionLease(
@@ -284,5 +285,181 @@ func TestRepoDependencyProjectionRunnerLogsContendedPartitionLease(t *testing.T)
 		if !strings.Contains(logs.String(), key) {
 			t.Fatalf("contended-lease log must carry %s:\n%s", key, logs.String())
 		}
+	}
+}
+
+var errAmbiguousRepoDependencyClaim = errors.New("claim response lost after commit")
+
+// #12508: a claim can commit in Postgres yet still report an error to the
+// client (the store returns granted with a rows.Err, and a connection lost
+// after commit reports only the error). Treating such an error as "never
+// claimed" strands the lease until its TTL: an idle shard worker poll
+// claiming during shutdown then exits holding a second live lease beside
+// the quarantined fault lease. Every claim error must release.
+func TestRepoDependencyProjectionRunnerReleasesAmbiguousClaimOnError(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name    string
+		granted bool
+	}{
+		{name: "claim reports granted with error", granted: true},
+		{name: "claim reports refused with error", granted: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			runner := validRepoDependencyQuarantineRunner(t)
+			leases := &shutdownRecordingRepoDependencyLeaseManager{
+				claimed:  tc.granted,
+				claimErr: errAmbiguousRepoDependencyClaim,
+			}
+			runner.LeaseManager = leases
+
+			_, err := runner.processOnce(context.Background(), time.Now().UTC())
+			if !errors.Is(err, errAmbiguousRepoDependencyClaim) {
+				t.Fatalf("processOnce() error = %v, want the claim error", err)
+			}
+			if errors.Is(err, errRepoDependencyShutdown) {
+				t.Fatalf("processOnce() error = %v: a live parent must not read as shutdown", err)
+			}
+			var quarantineErr *repoDependencyLeaseQuarantineError
+			if errors.As(err, &quarantineErr) {
+				t.Fatalf("processOnce() error = %v: a claim error must not quarantine", err)
+			}
+			releases := leases.releases()
+			if len(releases) != 1 {
+				t.Fatalf("lease releases after ambiguous claim error = %d, want 1 (a committed claim must not outlive the worker)", len(releases))
+			}
+			if releases[0] != nil {
+				t.Fatalf("release ran under a context with err %v; it must survive shutdown", releases[0])
+			}
+		})
+	}
+}
+
+func TestRepoDependencyProjectionRunnerReleasesClaimErrorOnShutdown(t *testing.T) {
+	t.Parallel()
+
+	runner := validRepoDependencyQuarantineRunner(t)
+	leases := &shutdownRecordingRepoDependencyLeaseManager{
+		claimed:  false,
+		claimErr: errAmbiguousRepoDependencyClaim,
+	}
+	runner.LeaseManager = leases
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := runner.processOnce(ctx, time.Now().UTC())
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("processOnce() error = %v, want the shutdown cancellation", err)
+	}
+	if got := len(leases.releases()); got != 1 {
+		t.Fatalf("lease releases after claim error at shutdown = %d, want 1", got)
+	}
+}
+
+// lateCommitRepoDependencyLeaseManager models a claim whose Postgres commit
+// lands after a cancelled client stops waiting: the claim checks its context
+// at a test-controlled point, and commitLate applies the abandoned commit.
+type lateCommitRepoDependencyLeaseManager struct {
+	mu          sync.Mutex
+	held        bool
+	abandoned   bool
+	releases    int
+	startedOnce sync.Once
+	started     chan struct{}
+	proceed     chan struct{}
+}
+
+func newLateCommitRepoDependencyLeaseManager() *lateCommitRepoDependencyLeaseManager {
+	return &lateCommitRepoDependencyLeaseManager{
+		started: make(chan struct{}),
+		proceed: make(chan struct{}),
+	}
+}
+
+func (m *lateCommitRepoDependencyLeaseManager) ClaimPartitionLease(
+	ctx context.Context, _ string, _, _ int, _ string, _ time.Duration,
+) (bool, error) {
+	m.startedOnce.Do(func() { close(m.started) })
+	<-m.proceed
+	select {
+	case <-ctx.Done():
+		m.mu.Lock()
+		m.abandoned = true
+		m.mu.Unlock()
+		return false, ctx.Err()
+	default:
+	}
+	m.mu.Lock()
+	m.held = true
+	m.mu.Unlock()
+	return true, nil
+}
+
+func (m *lateCommitRepoDependencyLeaseManager) ReleasePartitionLease(
+	context.Context, string, int, int, string,
+) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.releases++
+	m.held = false
+	return nil
+}
+
+func (m *lateCommitRepoDependencyLeaseManager) commitLate() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.abandoned {
+		m.held = true
+	}
+}
+
+func (m *lateCommitRepoDependencyLeaseManager) leaseHeld() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.held
+}
+
+func (m *lateCommitRepoDependencyLeaseManager) releaseCount() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.releases
+}
+
+// #12508 late-commit shape, seen live as a second lease appearing after the
+// runner stopped: releasing after an abandoned claim is not enough, because
+// the abandoned commit can land after the release. The claim itself must
+// finish with a definitive outcome even when shutdown cancels the parent.
+func TestRepoDependencyProjectionRunnerClaimOutlivesShutdownCancel(t *testing.T) {
+	t.Parallel()
+
+	runner := validRepoDependencyQuarantineRunner(t)
+	leases := newLateCommitRepoDependencyLeaseManager()
+	runner.LeaseManager = leases
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	runner.IntentReader = cancelingRepoDependencyIntentReader{inner: runner.IntentReader, cancel: cancel}
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := runner.processOnce(ctx, time.Now().UTC())
+		done <- err
+	}()
+	<-leases.started
+	cancel()
+	close(leases.proceed)
+	err := <-done
+	leases.commitLate()
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("processOnce() error = %v, want the shutdown cancellation", err)
+	}
+	if leases.leaseHeld() {
+		t.Fatal("lease held after shutdown: a late claim commit landed after the release")
+	}
+	if got := leases.releaseCount(); got != 1 {
+		t.Fatalf("lease releases = %d, want 1", got)
 	}
 }

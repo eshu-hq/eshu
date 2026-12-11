@@ -191,14 +191,7 @@ func (r *RepoDependencyProjectionRunner) processOnce(ctx context.Context, now ti
 			return worker.PartitionProcessResult{BlockedReadiness: 1}, nil
 		}
 	}
-	claimed, err := r.LeaseManager.ClaimPartitionLease(
-		ctx,
-		reducercontract.DomainRepoDependency,
-		r.Config.partitionID(),
-		r.Config.partitionCount(),
-		r.Config.leaseOwner(),
-		r.Config.leaseTTL(),
-	)
+	claimed, err := r.claimPartitionLease(ctx)
 	if r.Instruments != nil {
 		r.Instruments.QueueClaimDuration.Record(ctx, time.Since(claimStart).Seconds(), metric.WithAttributes(
 			attribute.String("queue", "repo_dependency"),
@@ -206,11 +199,13 @@ func (r *RepoDependencyProjectionRunner) processOnce(ctx context.Context, now ti
 	}
 	result.LeaseClaimDurationSeconds = time.Since(claimStart).Seconds()
 	if err != nil {
+		// Release on every claim error, not only shutdown: even a
+		// definitive claim can time out after committing, and the
+		// owner-scoped release is a no-op when nothing committed (#6747,
+		// #12508). After a quarantine this worker reclaims only once its
+		// TTL wait has elapsed, so releasing cannot shorten quiescence.
+		r.releasePartitionLease(ctx)
 		if ctx.Err() != nil {
-			// The claim statement may have committed before the cancellation
-			// reached the client; release through a context that survives
-			// shutdown so the lease cannot outlive this process (#6747).
-			r.releasePartitionLease(ctx)
 			return worker.PartitionProcessResult{}, repoDependencyShutdownError(ctx)
 		}
 		return worker.PartitionProcessResult{}, fmt.Errorf("claim repo dependency lease: %w", err)
