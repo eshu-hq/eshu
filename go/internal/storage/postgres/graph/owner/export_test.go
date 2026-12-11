@@ -18,3 +18,10 @@ var (
 	CloudResourceOriginGenerationPruneSQLForTest = cloudResourceOriginGenerationPruneSQL
 	CloudResourceOriginFactPruneSQLForTest       = cloudResourceOriginFactPruneSQL
 )
+
+// CloudResourceOriginCandidateKeysForTest exposes the shipped
+// per-kind candidate expansion so the live plan guard passes the
+// reconciled delete exactly the $3/$4 arrays upsertPage builds.
+func CloudResourceOriginCandidateKeysForTest(kind string, factIDs []string) ([]string, []string) {
+	return cloudResourceOriginCandidateKeys(kind, factIDs)
+}

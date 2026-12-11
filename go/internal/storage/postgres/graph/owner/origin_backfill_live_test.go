@@ -183,15 +183,18 @@ VALUES ('gen-a', 'scope-a', 'active', now(), now(), 'snapshot'), ('gen-a-old', '
 	}
 }
 
-// TestLiveCloudResourceOriginPruneLinearPreAnalyze is the round-2
+// TestLiveCloudResourceOriginPruneLinearPreAnalyze is the round-2/3
 // prune proof on tables that have never been analyzed (autovacuum
-// off, no ANALYZE): the shipped upsert, generation-prune, and
-// fact-prune statements must plan without any sequential scan of
-// cloud_resource_origin_inputs or fact_records, and one materializer
-// pass over 2,200 scopes must delete every stale-generation row
-// sitting BEHIND 2,200 live rows in (leg, fact_id) order — the
-// keyset cursor advances past live rows instead of rescanning them
-// per delete batch.
+// off, no ANALYZE): the shipped upsert's reconciled delete, the
+// generation prune, and the fact prune must all probe
+// cloud_resource_origin_inputs_pkey on BOTH the custom plan
+// (calls 1-5) and the generic plan (call 6+, forced here) — never
+// cloud_resource_origin_inputs_match_idx, which the banned paired
+// ANY predicates made the planner scan in full per batch — and
+// the first materializer pass itself runs BEFORE any ANALYZE over
+// 2,200 scopes, deleting every stale-generation row sitting
+// BEHIND 2,200 live rows in (leg, fact_id) order: the keyset
+// cursor advances past live rows instead of rescanning per batch.
 func TestLiveCloudResourceOriginPruneLinearPreAnalyze(t *testing.T) {
 	if os.Getenv("ESHU_GRAPH_NODE_OWNER_BACKFILL_LIVE") != "1" {
 		t.Skip("set ESHU_GRAPH_NODE_OWNER_BACKFILL_LIVE=1 to run the live Postgres proof")
@@ -241,12 +244,14 @@ SELECT 'gen-' || g, 'scope-' || g, 'active', now(), now(), 'snapshot' FROM gener
 	exec(`INSERT INTO scope_generations (generation_id, scope_id, status, observed_at, ingested_at, trigger_kind)
 SELECT 'gen-old-' || g, 'scope-' || g, 'superseded', now(), now(), 'snapshot' FROM generate_series(1, 2200) AS g`)
 	// Stale rows on the LAST leg, behind every live row the active pass
-	// is about to create on the first legs. 22,000 rows put the table
-	// at the size where a per-batch sequential scan is the quadratic
-	// shape the pre-ANALYZE plan guards below exist to exclude.
+	// is about to create on the first legs. 220,000 rows put the table
+	// past the size where even a custom plan can hash-scan it cheaper
+	// than 500-1,000 PK probes, so a match_idx or sequential fallback
+	// cannot hide behind a legitimately cheap small-table scan: the
+	// pre-ANALYZE guards below then pin every plan shape to the PK.
 	exec(`INSERT INTO cloud_resource_origin_inputs (leg, match_key, fact_id, scope_id, generation_id, management_origin, config_repo_id, observed_at, is_tombstone, updated_at)
 SELECT 'tfstate_scan', 'stale-key-' || g || '-' || s, 'stale-' || g || '-' || s, 'scope-' || g, 'gen-old-' || g, NULL, '', now(), FALSE, now()
-FROM generate_series(1, 2200) AS g CROSS JOIN generate_series(1, 10) AS s`)
+FROM generate_series(1, 2200) AS g CROSS JOIN generate_series(1, 100) AS s`)
 	// One live identity fact per scope (raw leg only).
 	exec(`INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
@@ -257,8 +262,22 @@ SELECT 'live-' || g, 'scope-' || g, 'gen-' || g, 'reducer_cloud_resource_identit
        'live-' || g, '1.0.0', 'aws', 1, 'observed', 'aws', 'live-' || g, now(), now(), FALSE,
        jsonb_build_object('raw_identity', 'live-key-' || g, 'management_origin', 'applied')
 FROM generate_series(1, 2200) AS g`)
+	// 200k unrelated filler facts put fact_records at the same scale:
+	// on a 2,200-row fact table the fact prune's custom plan can
+	// legitimately hash-scan the filtered facts once per batch, which
+	// would mask whether its per-key existence probe stays on the
+	// fact_records primary key at production size.
+	exec(`INSERT INTO fact_records (
+  fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+  collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
+  observed_at, ingested_at, is_tombstone, payload
+)
+SELECT 'filler-' || g, 'scope-1', 'gen-1', 'unrelated_filler',
+       'filler-' || g, '1.0.0', 'aws', 1, 'observed', 'aws', 'filler-' || g, now(), now(), FALSE,
+       jsonb_build_object('filler', g)
+FROM generate_series(1, 200000) AS g`)
 
-	explain := func(name, query string, banned []string, args ...any) {
+	explain := func(name, query string, required, banned []string, args ...any) {
 		t.Helper()
 		rs, err := db.QueryContext(ctx, "EXPLAIN "+query, args...)
 		if err != nil {
@@ -274,9 +293,14 @@ FROM generate_series(1, 2200) AS g`)
 			lines = append(lines, line)
 		}
 		plan := strings.Join(lines, "\n")
+		for _, want := range required {
+			if !strings.Contains(plan, want) {
+				t.Fatalf("%s plan missing required %q:\n%s", name, want, plan)
+			}
+		}
 		for _, bad := range banned {
 			if strings.Contains(plan, bad) {
-				t.Fatalf("%s pre-ANALYZE plan contains %q:\n%s", name, bad, plan)
+				t.Fatalf("%s plan contains banned %q:\n%s", name, bad, plan)
 			}
 		}
 	}
@@ -286,31 +310,37 @@ FROM generate_series(1, 2200) AS g`)
 		liveIDs = append(liveIDs, fmt.Sprintf("live-%d", g))
 		legs = append(legs, "identity_raw")
 	}
-	// The upsert's only inputs-table read is the reconciled delete, so
-	// banning inputs seq scans pins it to the (leg, fact_id) PK. Its
-	// fact fetch is fact_id = ANY(page) and may seq-scan a 2,200-row
-	// unanalyzed table the planner believes is empty; the fact-prune
-	// probe below is the fact_records access that must stay a PK probe.
-	explain("upsert+reconcile", ownerstore.CloudResourceOriginUpsertSQLForTest,
-		[]string{"Seq Scan on cloud_resource_origin_inputs"}, liveIDs, time.Now().UTC())
-	explain("generation-prune", ownerstore.CloudResourceOriginGenerationPruneSQLForTest,
-		[]string{"Seq Scan on cloud_resource_origin_inputs", "fact_records"}, legs, liveIDs)
-	// The fact prune runs as a prepared statement in production, so
-	// its steady-state shape is the generic plan: unknown unnest
-	// cardinality makes the planner probe both primary keys per key
-	// instead of hashing a custom-plan array literal.
-	exec(`SET plan_cache_mode = 'force_generic_plan'`)
-	explain("fact-prune", ownerstore.CloudResourceOriginFactPruneSQLForTest,
-		[]string{"Seq Scan on cloud_resource_origin_inputs", "Seq Scan on fact_records"}, legs, liveIDs)
+	candLegs, candIDs := ownerstore.CloudResourceOriginCandidateKeysForTest("reducer_cloud_resource_identity", liveIDs)
+	requiredPK := []string{"cloud_resource_origin_inputs_pkey"}
+	bannedInputs := []string{
+		"cloud_resource_origin_inputs_match_idx",
+		"Seq Scan on cloud_resource_origin_inputs",
+	}
+	bannedGen := append(append([]string{}, bannedInputs...), "fact_records")
+	bannedFact := append(append([]string{}, bannedInputs...), "Seq Scan on fact_records")
+	// The upsert's only inputs-table read is the reconciled delete,
+	// so requiring the PK and banning match_idx/seq pins it to the
+	// exact candidate-key join. Its fact fetch is fact_id = ANY(page)
+	// and is not the access pinned here; the fact-prune probe is the
+	// fact_records access that must stay a PK probe. Both plan
+	// shapes matter:
+	// pgx serves custom plans for calls 1-5 and the cached generic
+	// plan from call 6, which is where the paired ANY shape became
+	// a per-key full-leg match_idx scan.
+	for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
+		exec(`SET plan_cache_mode = '` + mode + `'`)
+		explain("upsert+reconcile(pre-analyze,"+mode+")", ownerstore.CloudResourceOriginUpsertSQLForTest,
+			requiredPK, bannedInputs, liveIDs, time.Now().UTC(), candLegs, candIDs)
+		explain("generation-prune(pre-analyze,"+mode+")", ownerstore.CloudResourceOriginGenerationPruneSQLForTest,
+			requiredPK, bannedGen, legs, liveIDs)
+		explain("fact-prune(pre-analyze,"+mode+")", ownerstore.CloudResourceOriginFactPruneSQLForTest,
+			requiredPK, bannedFact, legs, liveIDs)
+	}
 	exec(`RESET plan_cache_mode`)
-	// With production-like statistics at pre-prune size, the
-	// generation prune must page and delete strictly on indexes.
-	exec(`ANALYZE cloud_resource_origin_inputs`)
-	exec(`ANALYZE ingestion_scopes`)
-	exec(`ANALYZE scope_generations`)
-	explain("generation-prune(analyzed)", ownerstore.CloudResourceOriginGenerationPruneSQLForTest,
-		[]string{"Seq Scan on cloud_resource_origin_inputs", "fact_records"}, legs, liveIDs)
 
+	// The first pass itself executes BEFORE any ANALYZE, so the
+	// guard proves initial backfill never falls back to match_idx
+	// in production order, not only in standalone EXPLAINs.
 	materializer := ownerstore.CloudResourceOriginMaterializer{DB: postgres.SQLDB{DB: db}}
 	start := time.Now()
 	result, err := materializer.Run(ctx)
@@ -318,8 +348,8 @@ FROM generate_series(1, 2200) AS g`)
 		t.Fatalf("materialize: %v", err)
 	}
 	t.Logf("first pass over 2200 scopes: %s (%+v)", time.Since(start), result)
-	if result.RowsPruned != 22000 {
-		t.Fatalf("rows pruned = %d, want all 22000 stale rows behind the live rows in one pass (%+v)", result.RowsPruned, result)
+	if result.RowsPruned != 220000 {
+		t.Fatalf("rows pruned = %d, want all 220000 stale rows behind the live rows in one pass (%+v)", result.RowsPruned, result)
 	}
 	var remaining, stale int64
 	if err := db.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE fact_id LIKE 'stale-%') FROM cloud_resource_origin_inputs`).Scan(&remaining, &stale); err != nil {
@@ -332,4 +362,27 @@ FROM generate_series(1, 2200) AS g`)
 	if err != nil || again.RowsPruned != 0 || again.RowsUpserted != 0 {
 		t.Fatalf("steady-state re-run = %+v, %v; want no-op (linear pass, nothing rescanned into deletes)", again, err)
 	}
+	// Post-ANALYZE the same PK-only shape must hold on both plan
+	// modes: statistics must not rehabilitate match_idx either.
+	// Re-seed the stale bulk first so the analyzed table is back at
+	// the scale where PK probes are the only sane plan (on the
+	// 2,200 live rows alone a sequential scan is legitimately cheap
+	// and would prove nothing).
+	exec(`INSERT INTO cloud_resource_origin_inputs (leg, match_key, fact_id, scope_id, generation_id, management_origin, config_repo_id, observed_at, is_tombstone, updated_at)
+SELECT 'tfstate_scan', 'stale-key-' || g || '-' || s, 'stale-' || g || '-' || s, 'scope-' || g, 'gen-old-' || g, NULL, '', now(), FALSE, now()
+FROM generate_series(1, 2200) AS g CROSS JOIN generate_series(1, 100) AS s`)
+	exec(`ANALYZE cloud_resource_origin_inputs`)
+	exec(`ANALYZE fact_records`)
+	exec(`ANALYZE ingestion_scopes`)
+	exec(`ANALYZE scope_generations`)
+	for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
+		exec(`SET plan_cache_mode = '` + mode + `'`)
+		explain("upsert+reconcile(analyzed,"+mode+")", ownerstore.CloudResourceOriginUpsertSQLForTest,
+			requiredPK, bannedInputs, liveIDs, time.Now().UTC(), candLegs, candIDs)
+		explain("generation-prune(analyzed,"+mode+")", ownerstore.CloudResourceOriginGenerationPruneSQLForTest,
+			requiredPK, bannedGen, legs, liveIDs)
+		explain("fact-prune(analyzed,"+mode+")", ownerstore.CloudResourceOriginFactPruneSQLForTest,
+			requiredPK, bannedFact, legs, liveIDs)
+	}
+	exec(`RESET plan_cache_mode`)
 }

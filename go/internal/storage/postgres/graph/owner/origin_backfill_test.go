@@ -59,13 +59,31 @@ func TestCloudResourceOriginMaterializerPagesAndMarks(t *testing.T) {
 		// the 118/468/470 reader predicates equality-match.
 		"f.payload->>'cloud_resource_uid' AS match_key",
 		"f.payload->>'management_origin' AS management_origin",
-		// Leading primary-key column pins the reconciled delete to the
-		// (leg, fact_id) PK even before the first ANALYZE.
-		"existing.leg = ANY(ARRAY['identity_uid', 'identity_raw', 'tfstate_scan', 'tfstate_arn', 'tfstate_mc'])",
+		// The reconciled delete joins only the exact per-kind
+		// candidate (leg, fact_id) keys on the PK. A paired ANY on
+		// leg/fact_id instead tricks the pre-ANALYZE planner into
+		// cloud_resource_origin_inputs_match_idx.
+		"unnest($3::text[], $4::text[]) AS k(leg, fact_id)",
+		"existing.leg = keys.leg",
+		"existing.fact_id = keys.fact_id",
 	} {
 		if !strings.Contains(upsert, want) {
 			t.Fatalf("upsert missing %q:\n%s", want, upsert)
 		}
+	}
+	for _, banned := range []string{"existing.leg = ANY", "existing.fact_id = ANY"} {
+		if strings.Contains(upsert, banned) {
+			t.Fatalf("upsert contains banned paired ANY predicate %q:\n%s", banned, upsert)
+		}
+	}
+	// The page is identity facts, so candidates are its 2 legs x ids.
+	candLegs, ok := database.Queries[3].Args[2].([]string)
+	if !ok || strings.Join(candLegs, ",") != "identity_uid,identity_raw,identity_uid,identity_raw" {
+		t.Fatalf("upsert candidate legs arg = %#v, want 2 identity legs per fact", database.Queries[3].Args[2])
+	}
+	candIDs, ok := database.Queries[3].Args[3].([]string)
+	if !ok || strings.Join(candIDs, ",") != "fact-a,fact-a,fact-b,fact-b" {
+		t.Fatalf("upsert candidate fact ids arg = %#v, want each fact repeated per leg", database.Queries[3].Args[3])
 	}
 	pruneKeys := database.Queries[5].Query
 	for _, want := range []string{
@@ -163,6 +181,11 @@ func TestCloudResourceOriginFactPruneKeysOnPrimaryKey(t *testing.T) {
 			t.Fatalf("fact prune missing %q:\n%s", want, prune.Query)
 		}
 	}
+	for _, banned := range []string{"i.leg = ANY", "i.fact_id = ANY"} {
+		if strings.Contains(prune.Query, banned) {
+			t.Fatalf("fact prune contains banned paired ANY predicate %q:\n%s", banned, prune.Query)
+		}
+	}
 	legs, ok := prune.Args[0].([]string)
 	if !ok || len(legs) != 1 || legs[0] != "identity_uid" {
 		t.Fatalf("fact prune legs arg = %#v, want [identity_uid]", prune.Args[0])
@@ -207,6 +230,11 @@ func TestCloudResourceOriginGenerationPruneKeysOnPrimaryKey(t *testing.T) {
 	}
 	if strings.Contains(prune.Query, "fact_records") {
 		t.Fatalf("generation prune probes fact_records:\n%s", prune.Query)
+	}
+	for _, banned := range []string{"i.leg = ANY", "i.fact_id = ANY"} {
+		if strings.Contains(prune.Query, banned) {
+			t.Fatalf("generation prune contains banned paired ANY predicate %q:\n%s", banned, prune.Query)
+		}
 	}
 	legs, ok := prune.Args[0].([]string)
 	if !ok || len(legs) != 1 || legs[0] != "tfstate_scan" {

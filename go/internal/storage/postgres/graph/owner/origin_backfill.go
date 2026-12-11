@@ -64,6 +64,40 @@ var cloudResourceOriginFactKinds = []string{
 	"terraform_state_resource",
 }
 
+// cloudResourceOriginLegsForKind returns the legs one fact kind can
+// emit: identity facts own the two identity legs, tfstate facts the
+// three tfstate legs, and an unknown (mixed) kind owns all five so
+// no previously materialized leg escapes reconciliation.
+func cloudResourceOriginLegsForKind(kind string) []string {
+	switch kind {
+	case "reducer_cloud_resource_identity":
+		return []string{"identity_uid", "identity_raw"}
+	case "terraform_state_resource":
+		return []string{"tfstate_scan", "tfstate_arn", "tfstate_mc"}
+	default:
+		return []string{
+			"identity_uid", "identity_raw",
+			"tfstate_scan", "tfstate_arn", "tfstate_mc",
+		}
+	}
+}
+
+// cloudResourceOriginCandidateKeys expands one page's fact ids
+// against only its kind's legs into the parallel (leg, fact_id)
+// arrays the reconciled delete joins on the satellite PK.
+func cloudResourceOriginCandidateKeys(kind string, factIDs []string) ([]string, []string) {
+	legs := cloudResourceOriginLegsForKind(kind)
+	candLegs := make([]string, 0, len(legs)*len(factIDs))
+	candFactIDs := make([]string, 0, len(legs)*len(factIDs))
+	for _, factID := range factIDs {
+		for _, leg := range legs {
+			candLegs = append(candLegs, leg)
+			candFactIDs = append(candFactIDs, factID)
+		}
+	}
+	return candLegs, candFactIDs
+}
+
 // cloudResourceOriginUpsertSQL expands one page of source facts into the
 // five origin legs and, in the same statement, deletes any previously
 // materialized leg for those facts that this page no longer emits.
@@ -78,8 +112,13 @@ var cloudResourceOriginFactKinds = []string{
 // identically on the legacy and stamped paths. Tfstate legs
 // require managed mode (the satellite has no mode column, so mode is
 // materialization-time). Tombstone is carried, not filtered, so a
-// tombstone flip updates in place. Returns (rows upserted, rows
-// reconciled away).
+// tombstone flip updates in place. The reconciled delete joins the
+// parallel candidate (leg, fact_id) arrays in $3/$4 — the page's
+// fact ids expanded against only its kind's legs by
+// cloudResourceOriginCandidateKeys — on the (leg, fact_id) PK. A
+// paired ANY on leg/fact_id instead tricks the pre-ANALYZE planner
+// into cloud_resource_origin_inputs_match_idx on both custom and
+// generic plans. Returns (rows upserted, rows reconciled away).
 var cloudResourceOriginUpsertSQL = `
 WITH emitted AS MATERIALIZED (
     SELECT 'identity_uid' AS leg,
@@ -168,15 +207,17 @@ WHERE (cloud_resource_origin_inputs.match_key,
 RETURNING leg
 ), reconciled AS (
 DELETE FROM cloud_resource_origin_inputs AS existing
-WHERE existing.leg = ANY(ARRAY['identity_uid', 'identity_raw', 'tfstate_scan', 'tfstate_arn', 'tfstate_mc'])
-  AND existing.fact_id = ANY($1::text[])
+USING (SELECT k.leg, k.fact_id
+       FROM unnest($3::text[], $4::text[]) AS k(leg, fact_id)) AS keys
+WHERE existing.leg = keys.leg
+  AND existing.fact_id = keys.fact_id
   AND NOT EXISTS (
       SELECT 1 FROM emitted AS e
       WHERE e.leg = existing.leg
         AND e.fact_id = existing.fact_id
         AND e.match_key IS NOT NULL
   )
-RETURNING leg
+RETURNING existing.leg
 )
 SELECT (SELECT count(*)::bigint FROM upserted),
        (SELECT count(*)::bigint FROM reconciled)`
@@ -265,7 +306,7 @@ func (m CloudResourceOriginMaterializer) Run(ctx context.Context) (CloudResource
 			}
 			for start := 0; start < len(factIDs); start += cloudResourceOriginPageSize {
 				page := factIDs[start:min(start+cloudResourceOriginPageSize, len(factIDs))]
-				upserted, reconciled, err := m.upsertPage(ctx, page, now)
+				upserted, reconciled, err := m.upsertPage(ctx, kind, page, now)
 				if err != nil {
 					return CloudResourceOriginMaterializeResult{}, err
 				}
@@ -357,8 +398,9 @@ func (m CloudResourceOriginMaterializer) scopeFactIDs(ctx context.Context, kind 
 	return ids, nil
 }
 
-func (m CloudResourceOriginMaterializer) upsertPage(ctx context.Context, factIDs []string, now time.Time) (int64, int64, error) {
-	rows, err := m.DB.QueryContext(ctx, cloudResourceOriginUpsertSQL, factIDs, now)
+func (m CloudResourceOriginMaterializer) upsertPage(ctx context.Context, kind string, factIDs []string, now time.Time) (int64, int64, error) {
+	candLegs, candFactIDs := cloudResourceOriginCandidateKeys(kind, factIDs)
+	rows, err := m.DB.QueryContext(ctx, cloudResourceOriginUpsertSQL, factIDs, now, candLegs, candFactIDs)
 	if err != nil {
 		return 0, 0, fmt.Errorf("upsert cloud resource origin inputs after %q: %w", factIDs[0], err)
 	}

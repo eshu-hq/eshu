@@ -23,19 +23,18 @@ import (
 // active and grant checks already hide stale rows; pruning bounds
 // table growth.
 //
-// Both deletes carry the paired ANY predicates (literal leg list
-// plus the page fact ids): they let the planner fetch candidate
-// rows with a bitmap index scan on both primary-key columns even
-// on a table that has never been analyzed, while the parallel
-// unnest pair join narrows the leg x fact cross product (at most
-// five legs per fact) to the exact paged keys.
+// Both deletes join ONLY the exact (leg, fact_id) page keys.
+// Carrying redundant paired ANY predicates on leg and fact_id
+// alongside that join instead tricks the pre-ANALYZE PG18 planner
+// into cloud_resource_origin_inputs_match_idx: a full match_idx
+// scan on custom plans and a per-key full-leg scan on the cached
+// generic plan. The parallel unnest pair alone probes
+// cloud_resource_origin_inputs_pkey on both plan shapes.
 const cloudResourceOriginGenerationPruneSQL = `
 DELETE FROM cloud_resource_origin_inputs AS i
 USING (SELECT k.leg, k.fact_id
        FROM unnest($1::text[], $2::text[]) AS k(leg, fact_id)) AS keys
-WHERE i.leg = ANY(ARRAY['identity_uid', 'identity_raw', 'tfstate_scan', 'tfstate_arn', 'tfstate_mc'])
-  AND i.fact_id = ANY($2::text[])
-  AND i.leg = keys.leg
+WHERE i.leg = keys.leg
   AND i.fact_id = keys.fact_id
   AND NOT EXISTS (
       SELECT 1 FROM ingestion_scopes AS scope
@@ -60,9 +59,7 @@ const cloudResourceOriginFactPruneSQL = `
 DELETE FROM cloud_resource_origin_inputs AS i
 USING (SELECT k.leg, k.fact_id
        FROM unnest($1::text[], $2::text[]) AS k(leg, fact_id)) AS keys
-WHERE i.leg = ANY(ARRAY['identity_uid', 'identity_raw', 'tfstate_scan', 'tfstate_arn', 'tfstate_mc'])
-  AND i.fact_id = ANY($2::text[])
-  AND i.leg = keys.leg
+WHERE i.leg = keys.leg
   AND i.fact_id = keys.fact_id
   AND NOT EXISTS (
       SELECT 1 FROM fact_records AS f
