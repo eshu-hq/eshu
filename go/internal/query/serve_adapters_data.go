@@ -443,16 +443,18 @@ func newCoreSecurityHandler(
 func wireCoreCloudPostureSecurityHandlers(
 	router *APIRouter,
 	reader db.ReadStore,
+	graphReader GraphQuery,
 	profile QueryProfile,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) {
 	router.ComputePosture = &computeposture.Handler{
-		Posture:     cloudposture.NewPostureReader(reader),
-		Accounts:    cloudposture.NewAccountMetadataReader(reader),
-		Profile:     profile,
-		Instruments: instruments,
-		Logger:      logger,
+		Posture:       cloudposture.NewPostureReader(reader),
+		Accounts:      cloudposture.NewAccountMetadataReader(reader),
+		ECRReferences: computeposture.NewGraphECRRuntimeReferenceReader(graphReader, logger),
+		Profile:       profile,
+		Instruments:   instruments,
+		Logger:        logger,
 	}
 	router.RemediationProgress = &remediationprogress.Handler{
 		Service:     remediationprogress.NewPostgresEvaluator(reader, logger),

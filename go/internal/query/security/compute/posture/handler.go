@@ -350,6 +350,15 @@ func (h *Handler) enrichItems(ctx context.Context, scopeIDs []string, accountID 
 		}
 	}
 	ecrAssessments := exposure.DeriveECRImageExposures(ecrInputs)
+	ambiguousECRCount := 0
+	for _, assessment := range ecrAssessments {
+		if assessment.Ambiguous {
+			ambiguousECRCount++
+		}
+	}
+	if ambiguousECRCount > 0 {
+		omissions = append(omissions, querycontract.TruthOmission{Section: "ecr_runtime_exposure", Detail: "runtime_reference_exposure_unknown", Total: ambiguousECRCount})
+	}
 
 	incompleteScanCount := 0
 	for _, r := range rows {
