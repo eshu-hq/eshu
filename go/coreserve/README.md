@@ -115,30 +115,42 @@ parallel story/investigation/incident enrichers (#12237, #12466), with exact
 #12480), and resource ownership resolution Epic #12459 (#12460–#12463), with
 exact 195 exported names and `go/apilib v0.5.0`.
 
-## v0.9.20 (tag pending)
+## v0.9.20 (tagged)
 
-Parent re-pin from `ca144f438a77` to main commit `287771d6d959`
-(`v0.0.0-20261211050056-287771d6d959`), keeping the exact 195 exported names
+`go/coreserve/v0.9.20` is the annotated tag on merge commit `7e0600e52294`
+(#12515). Re-pinned `ca144f438a77 -> 287771d6d959` (`512` migration rows:
+`485`–`487`), adding raw `n.uid` impact anchoring (#12513), cloud
+`management_origin` origin-inputs satellite (#12444, #12511), enriched
+findings/exposure bridges (#12455, #12456), and Go `1.26.12` +
+`klauspost/compress v1.20.2` (#12501, #12512), with exact 195 exported names
+and `go/apilib v0.5.0`.
+
+## v0.9.21 (tag pending)
+
+Parent re-pin from `287771d6d959` to main commit `7f5819033046`
+(`v0.0.0-20261211140133-7f5819033046`), keeping the exact 195 exported names
 (zero new exported names or signature changes), `go/apilib v0.5.0`, unchanged
-admin grant manifests (`repository_retirements` stays at 108 rows), and 0 new
-third-party modules:
+admin/reader grant manifests (`repository_retirements` stays at 108 rows), and
+0 new third-party modules:
 
-- **Impact anchor raw `n.uid` fix (#12513, refs #12461/#12459):** projects raw
-  `n.uid AS uid` across all six `impactAnchorResolveUnion` branches so legacy
-  or test-seeded uid-less nodes keep `{id: $id}` anchoring instead of emitting
-  a fabricated `{uid: $id}` match.
-- **Cloud `management_origin` origin-inputs satellite (#12444, #12511):**
-  embeds migrations `485`–`487` (`cloud_resource_origin_inputs` table + match
-  and managed covering indexes) and dual-marker stamped origin queries.
-- **Cloud exposure, enriched findings, and collector reliability (#12455,
-  #12456, #12436, #12475–#12478, #12501, #12507, #12512):** Go `1.26.12` +
-  `klauspost/compress v1.20.2`, EC2/ECR/Lambda exposure tiers and Launch
-  Template AMI drift, enriched findings/Trusted Advisor/AttackSequence links,
-  and AWS carry-forward / zero-refresh pruning.
-- **Migration ledger (`509 -> 512` rows, +3 over `v0.9.19`):** embeds
-  migrations `485`–`487` in exact lockstep with `main` (`287771d6d959`). A
-  database behind `287771d6d959` probes `AdminMutationSchemaIncompatible`, so
-  core must migrate before or alongside booting `v0.9.20`.
+- **One-pass stamped `group_by=management_origin` summary (#12519, refs #12517/#12444):**
+  counts owners per `(group key, scope_id, generation_id)` in one owner pass
+  and checks liveness/grants once per distinct stamp, eliminating the double
+  `graph_node_owner` scan and temp spill on `group_by=management_origin`.
+- **Cloud posture, remediation, security-group, and Cloudflare edge surfaces (#12505, #12458, #12514):**
+  adds remediation resources, security groups, Cloudflare edge APIs, compute
+  posture, remediation progress, Trusted Advisor, and SSM EOL query surfaces.
+- **Reducer retraction and advisory-lock hardening (#12526, #12527, #12528, #12534):**
+  restores unsliced-scope vanished-source retraction, reconciles finding-service
+  `aws_warning` retraction coverage, and stops pass cancellation from
+  closing the advisory lock session.
+- **AWS freshness trigger burst-bound deferral (#12488, #12516):**
+  routes claimed AWS freshness triggers to component activations with a
+  `not_before` wait column (`488_aws_freshness_triggers_not_before.sql`).
+- **Migration ledger (`513` rows, +1 over `v0.9.20`: `488`):** adds
+  `488_aws_freshness_triggers_not_before.sql` (`ALTER TABLE
+  aws_freshness_triggers ADD COLUMN IF NOT EXISTS not_before TIMESTAMPTZ NULL`).
+  Databases behind `7f5819033046` probe `AdminMutationSchemaIncompatible`.
 
 ## Versioning
 
@@ -152,8 +164,8 @@ applied would fail the consumer's boot probe.
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
-1. This module's parent require pins main commit `287771d6d959`
-   (`v0.0.0-20261211050056-287771d6d959`), supplying all exported mounts,
+1. This module's parent require pins main commit `7f5819033046`
+   (`v0.0.0-20261211140133-7f5819033046`), supplying all exported mounts,
    builders, readers, `ScopedTokenDeps.HTTPClient`, nil-keyring startup
    (#12273), strict JSON (#12278), DNS/cloud/IaC (#12224, #12269, #12331,
    #12261, #12313–#12315, #12363, #12225), Phase 2 (#12354–#12391),
@@ -161,20 +173,22 @@ nor the PR):
    (#12306), security findings (#12405), live Kubernetes (#12232), DevSecOps
    (#12415–#12420, #12427–#12429, #12441–#12443, #12445, #12447, #12449),
    observability/PagerDuty (#12235–#12237, #12440, #12452, #12466), cloud
-   posture/longitudinal vuln diff (#12454–#12457, #12467, #12480, #12484,
-   #12486), resource ownership resolution (#12459–#12463, #12468, #12472,
-   #12474, #12483, #12513), cloud origin inputs (#12444, #12511), and 512
-   migration ledger rows (+3 over `v0.9.19`: `485`–`487`), so it builds in a
-   plain checkout with no workspace file. A database behind `287771d6d959`
-   probes `AdminMutationSchemaIncompatible`. Re-pins carry newly added
-   internal packages or runtime fixes (`v0.9.3` through `v0.9.20`). Because
-   the parent resolves `go/apilib` via a `replace` that dependents never see,
-   this module requires `github.com/eshu-hq/eshu/go/apilib v0.5.0` directly.
+   posture/longitudinal vuln diff (#12454–#12458, #12467, #12480, #12484,
+   #12486, #12505, #12514), resource ownership resolution (#12459–#12463,
+   #12468, #12472, #12474, #12483, #12513), cloud origin inputs (#12444,
+   #12511, #12519), AWS freshness deferral (#12488, #12516), and 513 migration
+   ledger rows (+1 over `v0.9.20`: `488`), so it builds in a plain checkout
+   with no workspace file. A database behind
+   `7f5819033046` probes `AdminMutationSchemaIncompatible`. Re-pins carry
+   newly added internal packages or runtime fixes (`v0.9.3` through
+   `v0.9.21`). Because the parent resolves `go/apilib` via a `replace` that
+   dependents never see, this module requires `github.com/eshu-hq/eshu/go/apilib v0.5.0`
+   directly.
 2. NO parent `go/v*` tag is cut: it would be irreversible and was never
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.9.20`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.9.21`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    compare the pin's migration ledger with the ledger of the database
    the consumer boots against, and diff the pin against main over the
@@ -182,7 +196,7 @@ nor the PR):
    main migration alone is no reason to re-pin. A ledger mismatch with
    the consumer's database means a re-pin PR first, because a tag never
    moves. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.9.20`. Committed
+   `require github.com/eshu-hq/eshu/go/coreserve v0.9.21`. Committed
    `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification

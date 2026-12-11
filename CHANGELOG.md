@@ -9,6 +9,18 @@ recent shipped work grouped by feature area.
 
 ## Unreleased
 
+### `go/coreserve` `v0.9.21` parent re-pin (`7f5819033046`, 513 migrations)
+
+- **Align `go/coreserve` parent pin to `7f5819033046` (`v0.0.0-20261211140133-7f5819033046`)**
+  (refs [#12519](https://github.com/eshu-hq/eshu/pull/12519), [#12514](https://github.com/eshu-hq/eshu/pull/12514), [#12488](https://github.com/eshu-hq/eshu/pull/12488), [#12528](https://github.com/eshu-hq/eshu/pull/12528), [#12534](https://github.com/eshu-hq/eshu/pull/12534)).
+  Carries the single-pass stamped `group_by=management_origin` summary rewrite
+  (#12519), compute posture / remediation progress / Trusted Advisor / SSM EOL
+  surfaces (#12458, #12514), remediation/security-group/Cloudflare edge APIs
+  (#12505), AWS freshness trigger burst-bound deferral migration `488` (#12488,
+  #12516), reducer retraction, warning-coverage reconciliation & advisory-lock
+  fixes (#12526–#12528, #12534), and `513` embedded migration ledger rows (+1
+  over `v0.9.20`: `488`) with the exact 195 exported names unchanged.
+
 ### `go/coreserve` `v0.9.20` parent re-pin (`287771d6d959`, 512 migrations)
 
 - **Align `go/coreserve` parent pin to `287771d6d959` (`v0.0.0-20261211050056-287771d6d959`)**
