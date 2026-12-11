@@ -34,7 +34,8 @@ def readiness_drift_closure() -> set[str]:
     """Return the drift script, its stubs' real targets and their scripts/lib imports."""
     lib = ROOT / "scripts/lib"
     entries = ["scripts/generate-live-postgres-readiness.py",
-               "scripts/lib/live_postgres_readiness_results.py"]
+               "scripts/lib/live_postgres_readiness_results.py",
+               "scripts/lib/verify-live-tests-ledger.py"]
     seen = {"scripts/verify-live-postgres-readiness-drift.sh",
             "scripts/test-verify-live-postgres-readiness-drift.sh",
             "scripts/verify-live-tests-ledger.sh"}

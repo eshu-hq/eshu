@@ -18,6 +18,7 @@ on:
       - 'scripts/ci/go-mod-download-retry.sh'
       - 'scripts/lib/delta_union_scheduled.py'
       - 'scripts/lib/live_tests_legacy_policy.py'
+      - 'scripts/lib/live_tests_proof_dsn.py'
       - 'scripts/test-delta-union-scheduled.py'
       - 'scripts/lib/reducer_contention_events.py'
       - 'scripts/lib/verify-live-tests-ledger.py'
