@@ -123,11 +123,16 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertTrue((ROOT / target).is_file())
 
     def test_aws_freshness_deferred_trigger_proofs_run_in_the_readiness_group(self) -> None:
-        # The contention proof shares its audit-trigger replay helper; a change
-        # to the helper alone must still wake the readiness group (#12470).
-        helper = "go/internal/storage/postgres/deferred_trigger_contention_audit_helpers_test.go"
-        self.assertIn(helper, CONTRACT.PR_PATHS)
-        self.assertTrue((ROOT / helper).is_file(), f"missing file: {helper}")
+        # The contention proof's audit replay and stale-holder helpers and the
+        # scale proof's plan matcher live outside the _live_test files; a change
+        # to any of them alone must still wake the readiness group (#12470).
+        for helper in (
+            "go/internal/storage/postgres/deferred_trigger_contention_audit_helpers_test.go",
+            "go/internal/storage/postgres/deferred_trigger_scale_plan_test.go",
+            "go/internal/storage/postgres/deferred_trigger_stale_holder_test.go",
+        ):
+            self.assertIn(helper, CONTRACT.PR_PATHS)
+            self.assertTrue((ROOT / helper).is_file(), f"missing file: {helper}")
         inventory = json.loads(
             (ROOT / "scripts/lib/postgres_scheduled_inventory.d/readiness.json").read_text(encoding="utf-8")
         )
