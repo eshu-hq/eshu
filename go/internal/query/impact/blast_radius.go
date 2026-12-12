@@ -415,8 +415,8 @@ func (h *Handler) findBlastRadius(w http.ResponseWriter, r *http.Request) {
 // and claim for crossplane) for the target, using NornicDB-safe queries per
 // target_type. It returns (rows, supported, complete, coverage, error):
 // supported is false for an unknown target_type so the caller can emit a 400.
-// Rows are de-duplicated by repo with the minimum hop retained and sorted by
-// (hops, repo). complete and coverage report the #5330/#5331 honesty
+// Rows are de-duplicated by repo_id (falling back to repo name when empty)
+// with the minimum hop retained and sorted by (hops, repo, repo_id). complete and coverage report the #5330/#5331 honesty
 // contract: for sql_table and crossplane_xrd, coverage lists every edge type
 // the surface conceptually covers with its materialization status, and
 // complete is false whenever any of them has no writer. crossplane_xrd is

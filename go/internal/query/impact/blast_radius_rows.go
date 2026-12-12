@@ -154,7 +154,7 @@ func BlastRadiusRepositoryCrossplaneQuery(access querycontract.RepositoryAccessF
 // blastRadiusRepositoryAffected merges the three repository blast-radius
 // reads (incoming consumers, outgoing hub targets, Crossplane claim
 // consumers), drops the anchor repository itself when a cycle reaches it,
-// and de-duplicates by repo keeping the minimum hop distance.
+// and de-duplicates by repo_id keeping the minimum hop distance.
 func (h *Handler) blastRadiusRepositoryAffected(ctx context.Context, target string, limit int, access querycontract.RepositoryAccessFilter) ([]map[string]any, error) {
 	params := access.GraphParams(map[string]any{"target_name": target, "limit": limit})
 	var affected []map[string]any
@@ -230,60 +230,115 @@ func distinctFieldValues(rows []map[string]any, key string) []string {
 	return out
 }
 
-// mergeBlastRadiusRows de-duplicates affected rows by repo name, keeping the
+// mergeBlastRadiusRows de-duplicates affected rows by repo_id, keeping the
 // minimum hop distance (so a repo reachable both directly and transitively, or
 // a source repo that is also a dependent, is reported at its shortest path) and
-// preserving the first-seen repo_id/claim. Results are sorted by (hops asc,
-// repo asc) to match the removed Cypher ORDER BY. This is where per-repo
-// min-hop lives now that the affected queries can no longer fold it across the
-// UNION/two-query merge.
+// preserving the first-seen repo/claim metadata. Distinct repo_ids sharing a
+// short repo name (org-a/shared-svc vs org-b/shared-svc) stay separate rows;
+// collapsing by name alone silently drops one of them (#12676). Rows without
+// a repo_id carry no identity, so they fold into the first group with the same
+// repo name and only form a name-keyed group when no group carries the name
+// yet. Results are sorted by (hops asc, repo asc, repo_id asc) to match the
+// removed Cypher ORDER BY. This is where per-repo min-hop lives now that the
+// affected queries can no longer fold it across the UNION/two-query merge.
 func mergeBlastRadiusRows(rows []map[string]any) []map[string]any {
-	byRepo := make(map[string]map[string]any, len(rows))
+	byKey := make(map[string]map[string]any, len(rows))
 	order := make([]string, 0, len(rows))
+	// keysByName lists, per repo display name, the dedup keys of groups
+	// carrying that name in first-seen order.
+	keysByName := make(map[string][]string)
+	// nameless marks keys of groups that started without a repo_id; an
+	// identified row with the same display name adopts such a group instead
+	// of forking a duplicate beside it.
+	nameless := make(map[string]bool)
+	mergeInto := func(dst, row map[string]any) {
+		if hops := querycontract.IntVal(row, "hops"); hops < querycontract.IntVal(dst, "hops") {
+			dst["hops"] = hops
+		}
+		if querycontract.StringVal(dst, "repo_id") == "" {
+			if v := querycontract.StringVal(row, "repo_id"); v != "" {
+				dst["repo_id"] = v
+			}
+		}
+		if querycontract.StringVal(dst, "claim") == "" {
+			if v := querycontract.StringVal(row, "claim"); v != "" {
+				dst["claim"] = v
+			}
+		}
+	}
+	add := func(key, name string, row map[string]any) {
+		merged := map[string]any{"repo": name}
+		if v := querycontract.StringVal(row, "repo_id"); v != "" {
+			merged["repo_id"] = v
+		} else {
+			nameless[key] = true
+		}
+		if v := querycontract.StringVal(row, "claim"); v != "" {
+			merged["claim"] = v
+		}
+		merged["hops"] = querycontract.IntVal(row, "hops")
+		byKey[key] = merged
+		order = append(order, key)
+		keysByName[name] = append(keysByName[name], key)
+	}
+	// adopt renames the nameless same-named group to the identified key so a
+	// nameless row seen before the identified row still collapses into it.
+	// It reports whether such a group existed.
+	adopt := func(name, key string, row map[string]any) bool {
+		for i, candidate := range keysByName[name] {
+			if !nameless[candidate] {
+				continue
+			}
+			group := byKey[candidate]
+			mergeInto(group, row)
+			group["repo_id"] = querycontract.StringVal(row, "repo_id")
+			delete(byKey, candidate)
+			delete(nameless, candidate)
+			byKey[key] = group
+			for j, ordered := range order {
+				if ordered == candidate {
+					order[j] = key
+				}
+			}
+			keysByName[name][i] = key
+			return true
+		}
+		return false
+	}
 	for _, row := range rows {
 		name := querycontract.StringVal(row, "repo")
 		if name == "" {
 			continue
 		}
-		existing, ok := byRepo[name]
-		if !ok {
-			merged := map[string]any{"repo": name}
-			if v := querycontract.StringVal(row, "repo_id"); v != "" {
-				merged["repo_id"] = v
+		if id := querycontract.StringVal(row, "repo_id"); id != "" {
+			key := "id\x00" + id
+			if existing, ok := byKey[key]; ok {
+				mergeInto(existing, row)
+				continue
 			}
-			if v := querycontract.StringVal(row, "claim"); v != "" {
-				merged["claim"] = v
+			if adopt(name, key, row) {
+				continue
 			}
-			merged["hops"] = querycontract.IntVal(row, "hops")
-			byRepo[name] = merged
-			order = append(order, name)
+			add(key, name, row)
 			continue
 		}
-		if hops := querycontract.IntVal(row, "hops"); hops < querycontract.IntVal(existing, "hops") {
-			existing["hops"] = hops
+		if keys := keysByName[name]; len(keys) > 0 {
+			mergeInto(byKey[keys[0]], row)
+			continue
 		}
-		if querycontract.StringVal(existing, "repo_id") == "" {
-			if v := querycontract.StringVal(row, "repo_id"); v != "" {
-				existing["repo_id"] = v
-			}
-		}
-		if querycontract.StringVal(existing, "claim") == "" {
-			if v := querycontract.StringVal(row, "claim"); v != "" {
-				existing["claim"] = v
-			}
-		}
+		add("name\x00"+name, name, row)
 	}
 	merged := make([]map[string]any, 0, len(order))
-	for _, name := range order {
-		merged = append(merged, byRepo[name])
+	for _, key := range order {
+		merged = append(merged, byKey[key])
 	}
 	sortBlastRadiusRows(merged)
 	return merged
 }
 
-// sortBlastRadiusRows orders affected rows by ascending hop distance then repo
-// name, matching the ORDER BY the affected Cypher applied before it was moved to
-// Go (min-hop dedup can no longer rely on the query's ordering).
+// sortBlastRadiusRows orders affected rows by ascending hop distance, repo
+// name, then repo_id, keeping same-named cross-org repos deterministic after
+// repo_id-keyed min-hop dedup in Go.
 func sortBlastRadiusRows(rows []map[string]any) {
 	sort.SliceStable(rows, func(i, j int) bool {
 		hi, hj := querycontract.IntVal(rows[i], "hops"), querycontract.IntVal(rows[j], "hops")
