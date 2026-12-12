@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 // replay10862Row is one waiting reducer row in the #10862 replay seed:
@@ -112,6 +114,107 @@ func TestReplay10862MixShape(t *testing.T) {
 	}
 	if len(got) != len(want) {
 		t.Fatalf("mix domains = %d, want %d", len(got), len(want))
+	}
+}
+
+// applyReducerQueueReplayBootstrap applies the real ordered production
+// migrations (deferring content trigram indexes) for the #10862/#10863 replay
+// harness. Deriving the replay schema from production bootstrap instead of
+// hand-picked MigrationSQL calls prevents silent schema drift as Claim,
+// ClaimBatch, Ack, and wake paths add columns or triggers (#12620).
+func applyReducerQueueReplayBootstrap(ctx context.Context, exec db.Executor) error {
+	return ApplyBootstrapWithOptions(ctx, exec, BootstrapOptions{
+		DeferContentSearchIndexes: true,
+		Logger:                    slog.New(slog.DiscardHandler),
+	})
+}
+
+// openReducerQueueReplayConn opens a disposable isolated schema bootstrapped
+// from the real production migrations and returns one dedicated connection
+// pinned to that schema plus the schema name.
+func openReducerQueueReplayConn(
+	t *testing.T,
+	ctx context.Context,
+	dsn string,
+	prefix string,
+) (*sql.Conn, reducerClaimBenchmarkConn, string) {
+	t.Helper()
+	database := postgresproof.OpenIsolatedSchema(t, dsn, prefix, func(ctx context.Context, db *sql.DB) error {
+		return applyReducerQueueReplayBootstrap(ctx, SQLDB{DB: db})
+	})
+	sqlConn, err := database.Conn(ctx)
+	if err != nil {
+		t.Fatalf("open dedicated postgres connection: %v", err)
+	}
+	t.Cleanup(func() { _ = sqlConn.Close() })
+	var schemaName string
+	if err := sqlConn.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schemaName); err != nil {
+		t.Fatalf("read replay schema name: %v", err)
+	}
+	if schemaName == "" || schemaName == "public" {
+		t.Fatalf("replay schema = %q, want isolated schema", schemaName)
+	}
+	return sqlConn, reducerClaimBenchmarkConn{conn: sqlConn}, schemaName
+}
+
+// TestReducerQueue10862ReplayBootstrapIncludesAckMigrations is the hermetic
+// regression guard for #12620: it proves the replay bootstrap applies the real
+// migrations backing Claim, ClaimBatch, Ack, and wake paths in order, and that
+// none of them is PublicOnly (so isolated-schema bootstrap never skips them).
+func TestReducerQueue10862ReplayBootstrapIncludesAckMigrations(t *testing.T) {
+	t.Parallel()
+
+	exec := &recordingExecutor{}
+	if err := applyReducerQueueReplayBootstrap(context.Background(), exec); err != nil {
+		t.Fatalf("applyReducerQueueReplayBootstrap() error = %v", err)
+	}
+	required := []string{
+		"fact_records",
+		"fact_work_items",
+		"cross_scope_completion_queue",
+		"reducer_waiting_items",
+		"fact_work_item_leases",
+		"cross_scope_completion_semantic_targeting",
+		"domain_readiness_gates",
+		"cloudflare_cross_scope_completion_producers",
+	}
+	defsByName := make(map[string]Definition)
+	for _, def := range BootstrapDefinitionsWithoutContentSearchIndexes() {
+		defsByName[def.Name] = def
+	}
+	posBySQL := make(map[string]int, len(exec.statements))
+	for i, stmt := range exec.statements {
+		posBySQL[stmt] = i
+	}
+	prev := -1
+	for _, name := range required {
+		def, ok := defsByName[name]
+		if !ok {
+			t.Fatalf("migration definition %q missing from BootstrapDefinitionsWithoutContentSearchIndexes", name)
+		}
+		if def.PublicOnly {
+			t.Fatalf("migration %q is PublicOnly and would be skipped by isolated replay bootstrap", name)
+		}
+		pos, found := posBySQL[def.SQL]
+		if !found {
+			t.Fatalf("replay bootstrap did not execute required migration %q", name)
+		}
+		if pos <= prev {
+			t.Fatalf("migration %q executed at %d, want after %d", name, pos, prev)
+		}
+		prev = pos
+	}
+	semanticSQL := MigrationSQL("cross_scope_completion_semantic_targeting")
+	for _, col := range []string{
+		"changed_digests",
+		"changed_image_refs",
+		"changed_repository_ids",
+		"changed_keys_unbounded",
+		"targeting_merge_epoch",
+	} {
+		if !strings.Contains(semanticSQL, col) {
+			t.Fatalf("migration 382 missing expected Ack column %q", col)
+		}
 	}
 }
 
@@ -224,34 +327,7 @@ func TestReducerQueue10862ReplayShapeAndDrain(t *testing.T) {
 		t.Skip("set ESHU_REDUCER_CLAIM_BENCH_DSN or ESHU_POSTGRES_DSN to run the 10862 replay")
 	}
 	ctx := context.Background()
-	database, err := sql.Open("pgx", dsn)
-	if err != nil {
-		t.Fatalf("open postgres: %v", err)
-	}
-	defer func() { _ = database.Close() }()
-	sqlConn, err := database.Conn(ctx)
-	if err != nil {
-		t.Fatalf("open dedicated postgres connection: %v", err)
-	}
-	defer func() { _ = sqlConn.Close() }()
-	conn := reducerClaimBenchmarkConn{conn: sqlConn}
-
-	schemaName := fmt.Sprintf("reducer_claim_10862_%d", time.Now().UnixNano())
-	cleanup := func() {
-		_, _ = conn.ExecContext(context.Background(), "DROP SCHEMA "+schemaName+" CASCADE")
-	}
-	defer cleanup()
-	if err := createReducerClaimBenchmarkSchema(ctx, conn, schemaName); err != nil {
-		t.Fatalf("create replay schema: %v", err)
-	}
-	// Container-image and value-flow-producer ACKs emit completion events,
-	// and the workload ACK re-trigger join reads fact_records.
-	if _, err := conn.ExecContext(ctx, MigrationSQL("fact_records")); err != nil {
-		t.Fatalf("create replay fact_records: %v", err)
-	}
-	if _, err := conn.ExecContext(ctx, MigrationSQL("cross_scope_completion_queue")); err != nil {
-		t.Fatalf("create completion events table: %v", err)
-	}
+	sqlConn, conn, schemaName := openReducerQueueReplayConn(t, ctx, dsn, "reducer_claim_10862")
 
 	// Real clock: the Ack lease fence compares claim_until against
 	// clock_timestamp(), so a fixed Now would expire every lease once the
@@ -262,7 +338,7 @@ func TestReducerQueue10862ReplayShapeAndDrain(t *testing.T) {
 	if err := analyzeReducerClaimBenchmarkTables(ctx, conn); err != nil {
 		t.Fatalf("analyze replay tables: %v", err)
 	}
-	if _, err := conn.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
+	if _, err := conn.ExecContext(ctx, "SET search_path TO "+schemaName+", public"); err != nil {
 		t.Fatalf("set replay search_path: %v", err)
 	}
 
