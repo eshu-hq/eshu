@@ -497,6 +497,8 @@ func TestLogKeys(t *testing.T) {
 		"extension_status.aws_posture_coverage_pages",
 		"extension_status.aws_posture_finding_pages",
 		"extension_status.aws_posture_rows",
+		"extension_status.aws_timing_records_dropped",
+		"extension_status.aws_timings_truncated",
 		"workflow.stats.admission",
 		"workflow.stats.outcome",
 		"workflow.stats.rows_admitted",

@@ -129,6 +129,15 @@ const (
 	// rows count from "posture read" stderr records for a validated aws SDK
 	// result (#12630).
 	LogKeyExtensionStatusAWSPostureRows = "extension_status.aws_posture_rows"
+	// LogKeyExtensionStatusAWSTimingRecordsDropped is the count of prefilter-
+	// matched AWS "service read" / "posture read" stderr lines that failed
+	// strict validation and were dropped on a validated aws SDK result
+	// (#12630). Emitted only when greater than zero.
+	LogKeyExtensionStatusAWSTimingRecordsDropped = "extension_status.aws_timing_records_dropped"
+	// LogKeyExtensionStatusAWSTimingsTruncated is true when the streaming AWS
+	// stderr timing scanner hit its byte or line cap before stderr ended on a
+	// validated aws SDK result (#12630). Emitted only when true.
+	LogKeyExtensionStatusAWSTimingsTruncated = "extension_status.aws_timings_truncated"
 )
 
 // Closed values of the origin log field.

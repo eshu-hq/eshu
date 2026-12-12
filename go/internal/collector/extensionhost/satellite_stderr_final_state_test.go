@@ -132,7 +132,9 @@ func (r *decodingRunner) RunPagedCollector(_ context.Context, request Request) (
 	if err != nil {
 		return CallResult{}, err
 	}
-	return decodeCallWithStderr(request.Claim.CollectorKind, stdout, []byte(page.stderr))
+	stderr := newStderrCapture(request.Claim.CollectorKind, defaultStderrLimitBytes)
+	_, _ = stderr.Write([]byte(page.stderr))
+	return decodeCallWithStderr(stdout, stderr)
 }
 
 // TestRelayParseGateAcrossPagesUsesRealDecode proves the relay through the

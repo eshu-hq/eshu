@@ -340,12 +340,18 @@ raw satellite string, raw line, or unknown key:
   `complete`.
 - AWS service and posture read timings (#12630): per-service `duration_ms` from
   `service read` lines (keyed only by host-canonical AWS service names validated
-  against the host-owned static AWS service vocabulary, aggregated as
-  `extension_status.aws_service_read_ms`) and Inspector v2 `posture read`
-  counters (`extension_status.aws_posture_duration_ms`,
+  against the static host-canonical superset of
+  `coordinator/aws/freshness.SupportedServiceKinds()` plus `ssm_host_inventory`
+  and `trustedadvisor` for forward compatibility without relaying arbitrary
+  satellite strings, aggregated as `extension_status.aws_service_read_ms`),
+  Inspector v2 `posture read` counters (`extension_status.aws_posture_duration_ms`,
   `extension_status.aws_posture_coverage_pages`,
   `extension_status.aws_posture_finding_pages`, and
-  `extension_status.aws_posture_rows`), only on validated `aws` SDK results.
+  `extension_status.aws_posture_rows`), dropped prefilter-matched record count
+  (`extension_status.aws_timing_records_dropped`, omitted when 0), and streaming
+  scan truncation flag (`extension_status.aws_timings_truncated`, omitted when
+  false), scanned streaming up to 512 KiB / 2,048 lines while raw stderr stays
+  capped at 64 KiB, only on validated `aws` SDK results.
 
 The allowlists, bounds, hostile-record drop rules, and operator read paths live
 in [STDERR_RELAY.md](STDERR_RELAY.md).

@@ -49,3 +49,37 @@ func BenchmarkAttachStderrFigures(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkAWSTimingStderrScanner measures the streaming AWS timing scanner
+// cost across a typical single-claim stderr stream, a >64 KiB multi-region
+// stream with trailing posture read, a full 512 KiB non-matching stream, and
+// the worst-case 2,048-line hostile stream where every line passes the
+// prefilter and fails strict JSON validation.
+func BenchmarkAWSTimingStderrScanner(b *testing.B) {
+	typical := []byte(awsTimingsStderr())
+	svcLine := `{"time":"2026-12-12T16:00:01Z","level":"INFO","msg":"service read","account_id":"111122223333","service":"ec2","region":"us-east-1","pass":"initial","duration_ms":142,"sdk_retries":0,"outcome":"ok","error_code":""}` + "\n"
+	large := []byte(strings.Repeat(svcLine, 500) + `{"time":"2026-12-12T16:00:02Z","level":"INFO","msg":"posture read","account_id":"111122223333","service":"inspector2","region":"us-east-1","duration_ms":850,"coverage_pages":4,"finding_pages":9,"rows":55,"sdk_retries":1,"outcome":"ok","stop_reason":"","error_code":""}` + "\n")
+	noMatchLine := `{"time":"2026-12-12T16:00:01Z","level":"INFO","msg":"aws scan heartbeat","service":"ec2","region":"us-east-1","pad":"` + strings.Repeat("p", 160) + `"}` + "\n"
+	noMatch := []byte(strings.Repeat(noMatchLine, maxAWSTimingScanLines))
+	hostileShort := []byte(strings.Repeat(`{"msg":"service read","service":"ec2","duration_ms":"x"}`+"\n", maxAWSTimingScanLines))
+	cases := []struct {
+		name   string
+		stderr []byte
+	}{
+		{"typical", typical},
+		{"large_multi_region_100k", large},
+		{"full_cap_no_match", noMatch},
+		{"full_cap_hostile_short_lines", hostileShort},
+	}
+	for _, tc := range cases {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.SetBytes(int64(len(tc.stderr)))
+			for i := 0; i < b.N; i++ {
+				s := newAWSTimingStderrScanner()
+				_, _ = s.Write(tc.stderr)
+				_ = s.Timings()
+			}
+		})
+	}
+}

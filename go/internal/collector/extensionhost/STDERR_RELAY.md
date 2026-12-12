@@ -169,49 +169,113 @@ only through the existing seed relay above.
 ## AWS service and posture read timing relay
 
 An `aws` satellite (`eshu-collector-aws-cloud`) emits structured `slog` JSON
-lines on stderr for each per-service read (`msg: "service read"`) and each
-region's Inspector v2 posture read (`msg: "posture read"`). Because raw stderr
-stays inside the runner, the host parses a strict third allowlist (eshu-hq/eshu#12630)
-and relays the aggregated figures onto the same `component extension result`
-log line without ever holding or logging a raw satellite string:
+lines on stderr for each per-service read (`msg: "service read"`) and, last in
+the run, each region's Inspector v2 posture read (`msg: "posture read"`).
+Because raw stderr stays inside the runner, the host parses a strict third
+allowlist (eshu-hq/eshu#12630) via a bounded streaming scanner and relays the
+aggregated figures onto the same `component extension result` log line without
+ever holding or logging a raw satellite string:
 
 - `extension_status.aws_service_read_ms`: a JSON object mapping host-canonical
   AWS service names (sorted ascending) to the summed non-negative integer
   `duration_ms` across all accepted `service read` records in the claim
   (covering multi-region and `end_of_pass_retry` reads with saturating `int64`
-  addition). Every satellite `service` value is validated against the
-  host-owned static AWS service vocabulary (`coordinator/aws/freshness`
-  `SupportedServiceKinds` plus collector-only `ssm_host_inventory` and
-  `trustedadvisor`) and replaced with the host constant; unknown services drop
-  the whole record.
+  addition; emitted when at least one valid `service read` record was parsed).
+  Every satellite `service` value is validated against the static host-canonical
+  AWS service vocabulary superset (`coordinator/aws/freshness.SupportedServiceKinds()`
+  plus collector-only `ssm_host_inventory` and `trustedadvisor`) chosen for
+  forward compatibility without relaying arbitrary satellite strings, and is
+  replaced with the host constant; unknown services drop the whole record.
 - `extension_status.aws_posture_duration_ms`,
   `extension_status.aws_posture_coverage_pages`,
   `extension_status.aws_posture_finding_pages`, and
   `extension_status.aws_posture_rows`: the summed non-negative integer counters
   across all accepted `posture read` records in the claim (emitted only when at
   least one valid `posture read` record was parsed).
+- `extension_status.aws_timing_records_dropped`: the non-negative integer count
+  of prefilter-matched `service read` / `posture read` lines that failed strict
+  validation and were dropped (including oversize lines whose prefix matched the
+  prefilter). Omitted when zero; emitted even when zero valid timing records
+  survived so satellite schema drift surfaces immediately.
+- `extension_status.aws_timings_truncated`: boolean `true` when the streaming
+  timing scanner exceeded its byte or line bound before stderr ended. Omitted
+  when false.
 
 ### Strict allowlist and gates
 
 - Exact record keys: `service read` admits only `msg`, `service`, `duration_ms`,
   and the collector's known context keys (`time`, `level`, `account_id`,
-  `region`, `pass`, `outcome`, `error_code`, immediately discarded without
-  storing strings); `posture read` admits only `msg`, `duration_ms`,
-  `coverage_pages`, `finding_pages`, optional `rows`, optional validated
-  `service`, and the collector's known context keys (`time`, `level`,
-  `account_id`, `region`, `outcome`, `stop_reason`, `error_code`, discarded).
+  `region`, `pass`, `outcome`, `error_code` as strict JSON strings, plus
+  `sdk_retries` as a strict non-negative integer, all immediately discarded
+  without retaining strings); `posture read` admits only `msg`, `duration_ms`,
+  `coverage_pages`, `finding_pages`, optional `rows`, optional `service` (which
+  must equal `"inspector2"` when present), and the collector's known context
+  keys (`time`, `level`, `account_id`, `region`, `outcome`, `stop_reason`,
+  `error_code`, `cycle_type` as strict JSON strings; `sdk_retries`,
+  `cycle_slice_rows`, `cycle_shard_rows`, `cycle_claims`, `cycle_age_seconds` as
+  strict non-negative integers; `cycle_complete` as a strict JSON boolean; all
+  immediately discarded).
 - Fail-closed drop rule: any record with an unknown, duplicate, or case-variant
-  key, a missing required key, a non-integer value (negative, fractional,
-  exponent, string, bool, null, overflowing `int64`, object, or array), an
-  unknown or non-string service name, trailing JSON junk, or malformed JSON is
-  dropped whole without affecting other valid lines in the same stderr buffer.
-- Size and rate bounds: reuses the 64 KiB scan limit (`maxScannedStderrBytes`),
-  the 4 KiB per-line cap (`maxStderrRecordBytes`), and the one-line-per-claim
-  result log (no extra log lines or metric series).
-- Collector-kind and origin gates: parsed in the runner only when
-  `request.Claim.CollectorKind == "aws"` (non-AWS claims pay one string compare
-  and never scan) and attached to `ResultRecord.AWSReadTimings` only for
-  validated `aws` SDK results (all SDK states including `partial`
-  `ClaimBudgetExhausted` and `unchanged`, never host verdicts). Across
-  `v1alpha3` pages, page timings merge and survive snapshot continuation pages;
-  a continuation verdict page replaces earlier pages' timings with its own.
+  key, a missing required key, a non-integer numeric value (negative, leading
+  zero, fractional, exponent, string, bool, null, overflowing `int64`, object,
+  or array), a wrong JSON type on a discard context key, an unknown or
+  non-string service name, a non-`inspector2` `service` on `posture read`,
+  trailing JSON junk, or malformed JSON is dropped whole (incrementing
+  `aws_timing_records_dropped` when prefilter-matched) without affecting other
+  valid lines.
+- Streaming size and rate bounds: `eshu-collector-aws-cloud` prints per-service
+  `service read` lines throughout the scan and prints Inspector v2
+  `posture read` lines last, so a large multi-region claim can exceed the 64 KiB
+  raw stderr buffer before posture runs. Raw stderr capture remains capped at
+  `stderr_limit_bytes` (default 64 KiB), while `aws` claims tee stderr into an
+  O(1)-memory streaming timing scanner bounded at 512 KiB total bytes
+  (`maxAWSTimingScanBytes`), 2,048 lines (`maxAWSTimingScanLines`), and 4 KiB
+  per line (`maxStderrRecordBytes`). Exceeding either stream bound discards
+  further input in O(1) and sets `extension_status.aws_timings_truncated: true`.
+  All keys ride on the existing one-line-per-claim result log (no extra log
+  lines or metric series).
+- Collector-kind and origin gates: the streaming scanner is allocated only when
+  `request.Claim.CollectorKind == "aws"` (non-AWS claims leave it nil and never
+  scan) and `ResultRecord.AWSReadTimings` is attached only for validated `aws`
+  SDK results (all SDK states including `partial` `ClaimBudgetExhausted` and
+  `unchanged`, never host verdicts or non-`aws` kinds). Across `v1alpha3` pages,
+  per-service durations, posture counters, and dropped counts merge with
+  saturating `int64` addition, truncation flags OR, and page 0 timings survive
+  snapshot continuation pages; a continuation verdict page replaces earlier
+  pages' timings with its own.
+
+### Where an operator reads AWS timings
+
+Filter `component extension result` structured logs on `collector_kind="aws"`
+and `extension_status.origin="sdk"` (and optionally
+`extension_status.state="partial"` to isolate `ClaimBudgetExhausted` claims).
+Read `extension_status.aws_service_read_ms` for the per-service millisecond
+breakdown and `extension_status.aws_posture_duration_ms`,
+`extension_status.aws_posture_coverage_pages`,
+`extension_status.aws_posture_finding_pages`, and
+`extension_status.aws_posture_rows` for Inspector v2 posture tail cost. Check
+`extension_status.aws_timing_records_dropped` (present only when > 0) for
+dropped schema-drift or malformed lines, and
+`extension_status.aws_timings_truncated` (present only when `true`) for claims
+that exceeded the 512 KiB / 2,048-line streaming scan cap.
+
+### Bounds, parse cost, and non-relayed paths
+
+- Non-relayed paths:
+  1. A satellite that crashes, exits non-zero, or is killed by the claim
+     deadline returns a runner error and records a `ResultOriginHost` launch
+     failure with only `extension_status.failure_reason`,
+     `extension_status.exit_code`, and `extension_status.stderr_bytes`; no AWS
+     timings are relayed.
+  2. The legacy non-paged `RunCollector` path relays nothing; both production
+     runners (`ProcessRunner` and `OCIRunner`) run claims through
+     `RunPagedCollector`.
+- Boundedness and measured scanner cost: on `linux/arm64`
+  (`BenchmarkAWSTimingStderrScanner`, 3 runs), a typical single-claim stream
+  takes ~61 µs/op (38 KiB, 1,387 allocs), a 108 KiB multi-region stream (500
+  `service read` lines plus trailing `posture read`) takes ~3.2 ms/op, a full
+  512 KiB stream of non-matching lines skipped by the prefilter takes ~0.59
+  ms/op (336 B/op, 2 allocs), and the worst-case 2,048-line hostile stream
+  (every line passing the prefilter and failing strict validation) is bounded at
+  ~4.2 ms/op with O(1) retained scanner state (one 4 KiB line buffer plus the
+  bounded static service map). Non-`aws` claims never construct the scanner.

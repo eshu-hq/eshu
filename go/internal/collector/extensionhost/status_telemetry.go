@@ -92,7 +92,7 @@ func (t *StatusTelemetry) log(ctx context.Context, record ResultRecord) {
 	if !t.logger.Enabled(ctx, level) {
 		return
 	}
-	attrs := make([]slog.Attr, 0, 24)
+	attrs := make([]slog.Attr, 0, 26)
 	attrs = append(attrs,
 		slog.String(telemetry.LogKeyCollectorKind, record.CollectorKind),
 		slog.String(telemetry.LogKeyFailureClass, record.FailureClass),
@@ -150,6 +150,12 @@ func (t *StatusTelemetry) log(ctx context.Context, record ResultRecord) {
 				slog.Int64(contract.LogKeyExtensionStatusAWSPostureFindingPages, posture.FindingPages),
 				slog.Int64(contract.LogKeyExtensionStatusAWSPostureRows, posture.Rows),
 			)
+		}
+		if timings.DroppedRecords > 0 {
+			attrs = append(attrs, slog.Int64(contract.LogKeyExtensionStatusAWSTimingRecordsDropped, timings.DroppedRecords))
+		}
+		if timings.Truncated {
+			attrs = append(attrs, slog.Bool(contract.LogKeyExtensionStatusAWSTimingsTruncated, true))
 		}
 	}
 	t.logger.LogAttrs(ctx, level, "component extension result", attrs...)

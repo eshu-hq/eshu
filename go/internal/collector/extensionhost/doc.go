@@ -46,8 +46,13 @@
 // results only (never host verdicts or raw satellite strings): input-limit byte
 // figures on non-complete/non-unchanged claims (#9823), NVD seed figures on
 // complete claims (#11387), and AWS per-service read timings plus Inspector v2
-// posture read counters on aws claims (#12630, service names validated against
-// the host-owned static AWS service vocabulary). For host verdicts
+// posture read counters, dropped-record count, and truncation flag on aws
+// claims (#12630, scanned streaming up to 512 KiB / 2,048 lines while raw
+// stderr stays capped at 64 KiB; service names validated against the static
+// host-canonical AWS service vocabulary superset of
+// coordinator/aws/freshness.SupportedServiceKinds() plus ssm_host_inventory
+// and trustedadvisor, chosen for forward compatibility without relaying
+// arbitrary satellite strings). For host verdicts
 // (ResultOriginHost), ResultRecord also carries a closed bounded FailureReason
 // (HostFailureReason*) plus numeric process exit metadata (LaunchExitCode,
 // LaunchStderrBytes) logged as extension_status.failure_reason,

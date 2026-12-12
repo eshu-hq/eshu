@@ -12,12 +12,12 @@ import (
 	"strconv"
 
 	awsfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness"
-	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 const (
 	awsMsgServiceRead = "service read"
 	awsMsgPostureRead = "posture read"
+	awsPostureService = "inspector2"
 )
 
 var (
@@ -27,7 +27,10 @@ var (
 
 // extraAWSCollectorServices are AWS live-collector service names declared by
 // eshu-collector-aws-cloud (internal/live/config.go SupportedServices) that
-// are not scheduled through coordinator/aws/freshness.
+// are not scheduled through coordinator/aws/freshness. Together with
+// awsfreshness.SupportedServiceKinds() they form the static host-canonical
+// superset chosen for forward compatibility without relaying arbitrary
+// satellite strings.
 var extraAWSCollectorServices = []string{
 	"ssm_host_inventory",
 	"trustedadvisor",
@@ -66,14 +69,16 @@ type AWSPostureReadFigures struct {
 	Rows          int64
 }
 
-// AWSReadTimings holds the allowlisted per-service read timings and optional
-// Inspector v2 posture read figures parsed from an AWS collector satellite's
-// stderr (eshu-hq/eshu#12630). Services is sorted ascending by canonical
-// service name; Posture is nil when the claim emitted no valid "posture read"
-// record.
+// AWSReadTimings holds the allowlisted per-service read timings, optional
+// Inspector v2 posture read figures, dropped prefilter-matched record count,
+// and scan-truncation signal parsed from an AWS collector satellite's stderr
+// (eshu-hq/eshu#12630). Services is sorted ascending by canonical service name;
+// Posture is nil when the claim emitted no valid "posture read" record.
 type AWSReadTimings struct {
-	Services []AWSServiceReadTiming
-	Posture  *AWSPostureReadFigures
+	Services       []AWSServiceReadTiming
+	Posture        *AWSPostureReadFigures
+	DroppedRecords int64
+	Truncated      bool
 }
 
 // canonicalAWSService maps a satellite-supplied AWS service name to the
@@ -99,28 +104,66 @@ const (
 	awsKeyOutcome
 	awsKeyStopReason
 	awsKeyErrorCode
+	awsKeySDKRetries
+	awsKeyCycleType
+	awsKeyCycleSliceRows
+	awsKeyCycleShardRows
+	awsKeyCycleClaims
+	awsKeyCycleAgeSeconds
+	awsKeyCycleComplete
 )
 
 const (
-	awsServiceReadForbiddenKeys = awsKeyCoveragePages | awsKeyFindingPages | awsKeyRows | awsKeyStopReason
+	awsServiceReadForbiddenKeys = awsKeyCoveragePages |
+		awsKeyFindingPages |
+		awsKeyRows |
+		awsKeyStopReason |
+		awsKeyCycleType |
+		awsKeyCycleSliceRows |
+		awsKeyCycleShardRows |
+		awsKeyCycleClaims |
+		awsKeyCycleAgeSeconds |
+		awsKeyCycleComplete
 	awsServiceReadRequiredKeys  = awsKeyService | awsKeyDurationMS
 	awsPostureReadForbiddenKeys = awsKeyPass
 	awsPostureReadRequiredKeys  = awsKeyDurationMS | awsKeyCoveragePages | awsKeyFindingPages
 )
 
-// awsDiscardKeyBits maps the non-relayed context keys emitted by
+type awsDiscardKind uint8
+
+const (
+	awsDiscardString awsDiscardKind = iota + 1
+	awsDiscardNonNegInt
+	awsDiscardBool
+)
+
+type awsDiscardKeySpec struct {
+	bit  uint32
+	kind awsDiscardKind
+}
+
+// awsDiscardKeys maps the non-relayed context keys emitted by
 // eshu-collector-aws-cloud's slog JSON lines (collect_read.go and
-// inspector2_posture_tail.go) to their duplicate-detection bits. Their values
-// are validated as JSON and immediately discarded without storing strings.
-var awsDiscardKeyBits = map[string]uint32{
-	"time":        awsKeyTime,
-	"level":       awsKeyLevel,
-	"account_id":  awsKeyAccountID,
-	"region":      awsKeyRegion,
-	"pass":        awsKeyPass,
-	"outcome":     awsKeyOutcome,
-	"stop_reason": awsKeyStopReason,
-	"error_code":  awsKeyErrorCode,
+// inspector2_posture_tail.go, including #108 cycle fields and #112
+// sdk_retries) to their duplicate-detection bit and strict JSON type. Values
+// are strictly type-validated and immediately discarded without storing
+// satellite strings.
+var awsDiscardKeys = map[string]awsDiscardKeySpec{
+	"time":              {bit: awsKeyTime, kind: awsDiscardString},
+	"level":             {bit: awsKeyLevel, kind: awsDiscardString},
+	"account_id":        {bit: awsKeyAccountID, kind: awsDiscardString},
+	"region":            {bit: awsKeyRegion, kind: awsDiscardString},
+	"pass":              {bit: awsKeyPass, kind: awsDiscardString},
+	"outcome":           {bit: awsKeyOutcome, kind: awsDiscardString},
+	"stop_reason":       {bit: awsKeyStopReason, kind: awsDiscardString},
+	"error_code":        {bit: awsKeyErrorCode, kind: awsDiscardString},
+	"sdk_retries":       {bit: awsKeySDKRetries, kind: awsDiscardNonNegInt},
+	"cycle_type":        {bit: awsKeyCycleType, kind: awsDiscardString},
+	"cycle_slice_rows":  {bit: awsKeyCycleSliceRows, kind: awsDiscardNonNegInt},
+	"cycle_shard_rows":  {bit: awsKeyCycleShardRows, kind: awsDiscardNonNegInt},
+	"cycle_claims":      {bit: awsKeyCycleClaims, kind: awsDiscardNonNegInt},
+	"cycle_age_seconds": {bit: awsKeyCycleAgeSeconds, kind: awsDiscardNonNegInt},
+	"cycle_complete":    {bit: awsKeyCycleComplete, kind: awsDiscardBool},
 }
 
 type parsedAWSTimingLine struct {
@@ -130,61 +173,6 @@ type parsedAWSTimingLine struct {
 	coveragePages int64
 	findingPages  int64
 	rows          int64
-}
-
-// parseAWSReadTimings extracts the allowlisted AWS per-service read timings
-// ("service read") and Inspector v2 posture figures ("posture read") from
-// satellite stderr within the first maxScannedStderrBytes. Lines over
-// maxStderrRecordBytes, non-JSON lines, and records with any unknown,
-// duplicate, or case-variant key, non-integer value, missing required key, or
-// unknown service name are dropped whole. Valid records are aggregated per
-// canonical service name (and across posture regions) with saturating int64
-// addition. It returns nil when no valid timing record is present.
-func parseAWSReadTimings(stderr []byte) *AWSReadTimings {
-	if len(stderr) > maxScannedStderrBytes {
-		stderr = stderr[:maxScannedStderrBytes]
-	}
-	var serviceTotals map[string]int64
-	var posture *AWSPostureReadFigures
-	for len(stderr) > 0 {
-		line := stderr
-		if end := bytes.IndexByte(stderr, '\n'); end >= 0 {
-			line, stderr = stderr[:end], stderr[end+1:]
-		} else {
-			stderr = nil
-		}
-		if len(line) > maxStderrRecordBytes {
-			continue
-		}
-		if !bytes.Contains(line, awsServiceReadToken) && !bytes.Contains(line, awsPostureReadToken) {
-			continue
-		}
-		parsed, ok := parseAWSReadTimingLine(line)
-		if !ok {
-			continue
-		}
-		if parsed.isPosture {
-			if posture == nil {
-				posture = &AWSPostureReadFigures{}
-			}
-			posture.DurationMS = saturatingAddInt64(posture.DurationMS, parsed.durationMS)
-			posture.CoveragePages = saturatingAddInt64(posture.CoveragePages, parsed.coveragePages)
-			posture.FindingPages = saturatingAddInt64(posture.FindingPages, parsed.findingPages)
-			posture.Rows = saturatingAddInt64(posture.Rows, parsed.rows)
-			continue
-		}
-		if serviceTotals == nil {
-			serviceTotals = make(map[string]int64, 8)
-		}
-		serviceTotals[parsed.service] = saturatingAddInt64(serviceTotals[parsed.service], parsed.durationMS)
-	}
-	if len(serviceTotals) == 0 && posture == nil {
-		return nil
-	}
-	return &AWSReadTimings{
-		Services: sortedAWSServiceTimings(serviceTotals),
-		Posture:  posture,
-	}
 }
 
 func parseAWSReadTimingLine(line []byte) (parsedAWSTimingLine, bool) {
@@ -238,6 +226,9 @@ func parseAWSReadTimingLine(line []byte) (parsedAWSTimingLine, bool) {
 		if seen&awsPostureReadForbiddenKeys != 0 || seen&awsPostureReadRequiredKeys != awsPostureReadRequiredKeys {
 			return parsedAWSTimingLine{}, false
 		}
+		if seen&awsKeyService != 0 && out.service != awsPostureService {
+			return parsedAWSTimingLine{}, false
+		}
 		out.isPosture = true
 		return out, true
 	default:
@@ -246,11 +237,27 @@ func parseAWSReadTimingLine(line []byte) (parsedAWSTimingLine, bool) {
 }
 
 func applyAWSTimingField(key string, raw json.RawMessage, seen *uint32, msg *string, out *parsedAWSTimingLine) bool {
-	if bit, ok := awsDiscardKeyBits[key]; ok {
-		if *seen&bit != 0 {
+	if spec, ok := awsDiscardKeys[key]; ok {
+		if *seen&spec.bit != 0 {
 			return false
 		}
-		*seen |= bit
+		switch spec.kind {
+		case awsDiscardString:
+			if !isStrictJSONString(raw) {
+				return false
+			}
+		case awsDiscardNonNegInt:
+			if _, ok := parseStrictNonNegInt64(raw); !ok {
+				return false
+			}
+		case awsDiscardBool:
+			if !isStrictJSONBool(raw) {
+				return false
+			}
+		default:
+			return false
+		}
+		*seen |= spec.bit
 		return true
 	}
 	switch key {
@@ -304,6 +311,16 @@ func decodeAWSIntField(raw json.RawMessage, bit uint32, seen *uint32, dst *int64
 	*seen |= bit
 	*dst = val
 	return true
+}
+
+func isStrictJSONString(raw json.RawMessage) bool {
+	trimmed := bytes.TrimSpace(raw)
+	return len(trimmed) >= 2 && trimmed[0] == '"' && trimmed[len(trimmed)-1] == '"' && json.Valid(trimmed)
+}
+
+func isStrictJSONBool(raw json.RawMessage) bool {
+	trimmed := bytes.TrimSpace(raw)
+	return bytes.Equal(trimmed, []byte("true")) || bytes.Equal(trimmed, []byte("false"))
 }
 
 func parseStrictJSONString(raw json.RawMessage) (string, bool) {
@@ -362,19 +379,9 @@ func sortedAWSServiceTimings(totals map[string]int64) []AWSServiceReadTiming {
 	return out
 }
 
-// attachAWSReadTimings sets call.AWSReadTimings from the satellite's stderr
-// only for aws collector claims. Non-aws claims pay one string comparison and
-// never scan stderr for AWS timing records.
-func attachAWSReadTimings(call CallResult, collectorKind string, stderr []byte) CallResult {
-	if collectorKind != string(scope.CollectorAWS) {
-		return call
-	}
-	call.AWSReadTimings = parseAWSReadTimings(stderr)
-	return call
-}
-
 // mergeAWSReadTimings combines two per-page AWSReadTimings into one, summing
-// per-service durations and posture counters with saturating int64 arithmetic.
+// per-service durations, posture counters, and dropped record counts with
+// saturating int64 arithmetic and ORing scan truncation.
 func mergeAWSReadTimings(dst, src *AWSReadTimings) *AWSReadTimings {
 	if src == nil {
 		return dst
@@ -403,8 +410,10 @@ func mergeAWSReadTimings(dst, src *AWSReadTimings) *AWSReadTimings {
 		}
 	}
 	return &AWSReadTimings{
-		Services: sortedAWSServiceTimings(totals),
-		Posture:  posture,
+		Services:       sortedAWSServiceTimings(totals),
+		Posture:        posture,
+		DroppedRecords: saturatingAddInt64(dst.DroppedRecords, src.DroppedRecords),
+		Truncated:      dst.Truncated || src.Truncated,
 	}
 }
 
@@ -412,7 +421,10 @@ func cloneAWSReadTimings(src *AWSReadTimings) *AWSReadTimings {
 	if src == nil {
 		return nil
 	}
-	out := &AWSReadTimings{}
+	out := &AWSReadTimings{
+		DroppedRecords: src.DroppedRecords,
+		Truncated:      src.Truncated,
+	}
 	if len(src.Services) > 0 {
 		out.Services = append([]AWSServiceReadTiming(nil), src.Services...)
 	}

@@ -184,12 +184,14 @@ func attachSeedFigures(call CallResult, stderr []byte) CallResult {
 
 // decodeCallWithStderr decodes one paged satellite call and attaches the
 // allowlisted stderr figures. Both runners share it so they relay identically.
-func decodeCallWithStderr(collectorKind string, stdout, stderr []byte) (CallResult, error) {
+func decodeCallWithStderr(stdout []byte, stderr *stderrCapture) (CallResult, error) {
 	call, err := decodePagedSDKResult(stdout)
 	if err != nil {
 		return CallResult{}, err
 	}
-	call = attachStderrFigures(call, stderr)
-	call = attachSeedFigures(call, stderr)
-	return attachAWSReadTimings(call, collectorKind, stderr), nil
+	rawStderr := stderr.Bytes()
+	call = attachStderrFigures(call, rawStderr)
+	call = attachSeedFigures(call, rawStderr)
+	call.AWSReadTimings = stderr.awsTimings()
+	return call, nil
 }

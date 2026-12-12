@@ -413,6 +413,8 @@ func registerComponentExtensionStatus() {
 		contract.LogKeyExtensionStatusAWSPostureCoveragePages,
 		contract.LogKeyExtensionStatusAWSPostureFindingPages,
 		contract.LogKeyExtensionStatusAWSPostureRows,
+		contract.LogKeyExtensionStatusAWSTimingRecordsDropped,
+		contract.LogKeyExtensionStatusAWSTimingsTruncated,
 	)
 }
 
