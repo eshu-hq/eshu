@@ -24,10 +24,11 @@ const dockerCacheRef = "ghcr.io/eshu-hq/eshu-buildcache:"
 // written on a push event (main or tag) and nothing on any other event. The
 // expression is exactly one push guard, one quoted literal or one
 // format(<literal>, matrix.component) call, and an empty fallback. No other
-// "||" branch, "&&" operand, event name or second expression can match, so a
-// pull_request run (including test.yml's workflow_call, whose event is the
-// caller's) and workflow_dispatch evaluate to an empty cache-to and a PR,
-// fork or not, never writes a cache that main reads (#9632).
+// "||" branch, "&&" operand, event name or second expression can match, so
+// workflow_dispatch (and any hypothetical pull_request event; PR builds run in
+// read-only docker-publish-pr.yml with no cache-to) evaluates to an empty
+// cache-to and a PR, fork or not, never writes a cache that main reads
+// (#9632, #12576).
 var dockerCacheToRE = regexp.MustCompile(
 	`^github\.event_name == 'push' && ('[^']*'|format\('[^']*', matrix\.component\)) \|\| ''$`)
 

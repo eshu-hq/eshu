@@ -2,24 +2,43 @@
 # Copyright (c) 2025-2026 eshu-hq
 #
 # Read-only build-step check for .github/workflows/docker-publish-pr.yml,
-# used by scripts/test-verify-docker-publish-pr-platforms.sh. Input: the
+# used by scripts/test-verify-docker-publish-pr-platforms.sh and
+# scripts/dev/test-docker-publish-ci-mirror-mode.sh. Input: the
 # workflow's exploded .jobs object (jq -s, so the program reads .[]).
 # Output: one line per violation; empty output means every PR job stays
-# build-only and read-only. Kept in its own file for the 512-byte heredoc
-# budget (go/cmd/heredoc-budget).
+# build-only, read-only, and pinned to canonical mirror/builder images.
+# Kept in its own file for the 512-byte heredoc budget (go/cmd/heredoc-budget).
   def action: (.uses // "") | tostring | (split("@")[0] // "") | ascii_downcase;
   def inputs($name): [(.with // {}) | to_entries[] | select(.key | ascii_downcase == $name) | .value];
-  [ .[] | to_entries[] ] as $jobs
+  ["IMAGE_PLATFORMS", "CI_BUILDKIT_IMAGE", "ESHU_GO_IMAGE", "ESHU_ALPINE_IMAGE", "ESHU_XX_IMAGE"] as $pinned_env
+  | ["GO_IMAGE", "ALPINE_IMAGE", "ESHU_GO_IMAGE", "ESHU_ALPINE_IMAGE", "ESHU_XX_IMAGE"] as $image_args
+  | [ .[] | to_entries[] ] as $jobs
   | [ $jobs[] | .key as $job | (.value.steps // [])[] | . + {job: $job} ] as $steps
   | [ $steps[] | select(action == "docker/build-push-action") ] as $builds
+  | [ $steps[] | select(action == "docker/setup-buildx-action") ] as $buildx
   | (if ($builds | length) < 3 then "expected at least 3 docker/build-push-action steps in PR workflow" else empty end),
+    (if ($buildx | length) < 5 then "expected at least 5 docker/setup-buildx-action steps in PR workflow" else empty end),
     ($jobs[]
       | .key as $job
       | (if (.value.container | type == "object" and has("credentials"))
          then "\($job): container.credentials is forbidden in PR workflow" else empty end),
         ((.value.services // {}) | to_entries[]
          | select(.value | type == "object" and has("credentials"))
-         | "\($job) / service \(.key): credentials is forbidden in PR workflow")),
+         | "\($job) / service \(.key): credentials is forbidden in PR workflow"),
+        ((.value.env // {}) | if type == "object" then to_entries[] else empty end
+         | select((.key | ascii_upcase) | IN($pinned_env[]))
+         | "\($job): job-level env must not override \(.key) in PR workflow")),
+    ($buildx[]
+      | "\(.job) / \(.name // .uses)" as $at
+      | inputs("driver-opts") as $dopts
+      | if ($dopts | length) != 1 or ($dopts[0] | type != "string") then
+          "\($at): PR buildx setup must pin driver-opts image=${{ env.CI_BUILDKIT_IMAGE }}"
+        else
+          ([$dopts[0] | split("\n")[] | gsub("^\\s+|\\s+$"; "") | select(length > 0) | select(test("^image\\s*="; "i"))]) as $img_opts
+          | if $img_opts != ["image=${{ env.CI_BUILDKIT_IMAGE }}"] then
+              "\($at): PR buildx driver-opts must pin image=${{ env.CI_BUILDKIT_IMAGE }}, got \($img_opts | tojson)"
+            else empty end
+        end),
     ($builds[]
       | "\(.job) / \(.name // .uses)" as $at
       | (if inputs("push") != [false]
@@ -31,13 +50,40 @@
         (if inputs("platforms") != ["${{ env.IMAGE_PLATFORMS }}"]
          then "\($at): PR build must use IMAGE_PLATFORMS" else empty end),
         (["secrets", "secret-files", "secret-envs", "ssh"][] as $k
-         | if inputs($k) != [] then "\($at): PR build must not pass \($k)" else empty end)),
+         | if inputs($k) != [] then "\($at): PR build must not pass \($k)" else empty end),
+        (inputs("build-args") as $bargs
+         | if ($bargs | length) != 1 or ($bargs[0] | type != "string") then
+             "\($at): PR build must declare a single string build-args input"
+           else
+             ([$bargs[0] | split("\n")[] | gsub("^\\s+|\\s+$"; "") | select(length > 0)]) as $lines
+             | ($lines[]
+                 | (split("=")[0] | gsub("^\\s+|\\s+$"; "")) as $k
+                 | select(($k | ascii_upcase) | IN($image_args[]))
+                 | if . != "\($k)=${{ env.\($k) }}" then
+                     "\($at): PR build-args \($k) must reference ${{ env.\($k) }}, got \(. | tojson)"
+                   else empty end),
+               (if ($lines | any(. == "ESHU_GO_IMAGE=${{ env.ESHU_GO_IMAGE }}") | not) then
+                  "\($at): PR build-args must pin ESHU_GO_IMAGE=${{ env.ESHU_GO_IMAGE }}"
+                else empty end),
+               (if inputs("file") == ["./Dockerfile"] then
+                  (["ESHU_XX_IMAGE", "ESHU_ALPINE_IMAGE"][] as $req
+                   | if ($lines | any(. == "\($req)=${{ env.\($req) }}") | not) then
+                       "\($at): PR build-args must pin \($req)=${{ env.\($req) }}"
+                     else empty end)
+                else empty end)
+           end)),
     ($steps[]
       | "\(.job) / \(.name // .uses // .run)" as $at
       | (if .uses != null and (action | IN("actions/checkout", "actions/setup-node",
             "docker/setup-buildx-action", "docker/metadata-action",
             "docker/build-push-action") | not)
          then "\($at): action \(action) is not allowlisted in PR workflow" else empty end),
+        ((.env // {}) | if type == "object" then to_entries[] else empty end
+         | select((.key | ascii_upcase) | IN($pinned_env[]))
+         | "\($at): step-level env must not override \(.key) in PR workflow"),
+        (if ((.run // "") | test("\\bGITHUB_ENV\\b")) and
+            ((.run // "") | test("\\b(IMAGE_PLATFORMS|CI_BUILDKIT_IMAGE|ESHU_GO_IMAGE|ESHU_ALPINE_IMAGE|ESHU_XX_IMAGE)\\b"; "i"))
+         then "\($at): run step must not write pinned env vars to GITHUB_ENV in PR workflow" else empty end),
         (if ((.run // "") | gsub("\\\\\n"; " ") | test(
             "docker\\s+([a-z-]+\\s+)?(push|login)\\b|(^|\\s)--push\\b|imagetools\\s+create"
             + "|(--output|--cache-to|\\s-o)(\\s+|=)\\S*(type=registry|push=true)"

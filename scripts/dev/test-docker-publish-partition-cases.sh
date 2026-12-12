@@ -223,4 +223,109 @@ run_partition_selftests() {
     expect_case_violation "${workflow}" "${pr_workflow}" "${pscratch}/caller-c5.yml" \
       'un-allowlisted write scopes' "C5 call-build widened with ${scope}"
   done
+
+  # 7. PR workflow BuildKit driver-opts and build-args pin mutations (#12576 r2).
+  awk '/^          driver-opts: image=\$\{\{ env\.CI_BUILDKIT_IMAGE \}\}$/ && !done {
+      print "          driver-opts: image=moby/buildkit:latest"; done = 1; next
+    } { print }' "${pr_workflow}" > "${pscratch}/pr-buildkit-literal.yml"
+  cmp -s "${pr_workflow}" "${pscratch}/pr-buildkit-literal.yml" &&
+    fail 'seeded PR buildx literal driver-opts mutation changed nothing'
+  expect_case_violation "${workflow}" "${pscratch}/pr-buildkit-literal.yml" "${caller_workflow}" \
+    'PR buildx driver-opts must pin image=${{ env.CI_BUILDKIT_IMAGE }}' \
+    'PR setup-buildx-action driver-opts mutated to image=moby/buildkit:latest'
+
+  awk '/^            ESHU_GO_IMAGE=\$\{\{ env\.ESHU_GO_IMAGE \}\}$/ && !done {
+      print "            ESHU_GO_IMAGE=golang:latest"; done = 1; next
+    } { print }' "${pr_workflow}" > "${pscratch}/pr-buildargs-literal.yml"
+  cmp -s "${pr_workflow}" "${pscratch}/pr-buildargs-literal.yml" &&
+    fail 'seeded PR build-args ESHU_GO_IMAGE mutation changed nothing'
+  expect_case_violation "${workflow}" "${pscratch}/pr-buildargs-literal.yml" "${caller_workflow}" \
+    'PR build-args ESHU_GO_IMAGE must reference ${{ env.ESHU_GO_IMAGE }}' \
+    'PR build-push-action build-args ESHU_GO_IMAGE mutated to golang:latest'
+
+  awk '/^            ESHU_GO_IMAGE=\$\{\{ env\.ESHU_GO_IMAGE \}\}$/ && !done {
+      print; print "            GO_IMAGE=golang:latest"; done = 1; next
+    } { print }' "${pr_workflow}" > "${pscratch}/pr-buildargs-go-literal.yml"
+  expect_case_violation "${workflow}" "${pscratch}/pr-buildargs-go-literal.yml" "${caller_workflow}" \
+    'PR build-args GO_IMAGE must reference ${{ env.GO_IMAGE }}' \
+    'PR build-push-action build-args GO_IMAGE literal override'
+
+  # 8. PR workflow job/step env & GITHUB_ENV override mutations (#12576 r2).
+  awk '
+    /^  build-image:$/ { in_b = 1 }
+    in_b && /^      LANE_APPLIES: / { print; print "      IMAGE_PLATFORMS: linux/amd64,linux/arm64"; in_b = 0; next }
+    { print }
+  ' "${pr_workflow}" > "${pscratch}/pr-job-env-platforms.yml"
+  cmp -s "${pr_workflow}" "${pscratch}/pr-job-env-platforms.yml" &&
+    fail 'seeded PR job-level IMAGE_PLATFORMS mutation changed nothing'
+  expect_case_violation "${workflow}" "${pscratch}/pr-job-env-platforms.yml" "${caller_workflow}" \
+    'job-level env must not override IMAGE_PLATFORMS' \
+    'PR build-image job-level IMAGE_PLATFORMS override'
+
+  awk '
+    /^  build-image:$/ { in_b = 1 }
+    in_b && /^      LANE_APPLIES: / { print; print "      CI_BUILDKIT_IMAGE: moby/buildkit:latest"; in_b = 0; next }
+    { print }
+  ' "${pr_workflow}" > "${pscratch}/pr-job-env-buildkit.yml"
+  cmp -s "${pr_workflow}" "${pscratch}/pr-job-env-buildkit.yml" &&
+    fail 'seeded PR job-level CI_BUILDKIT_IMAGE mutation changed nothing'
+  expect_case_violation "${workflow}" "${pscratch}/pr-job-env-buildkit.yml" "${caller_workflow}" \
+    'job-level env must not override CI_BUILDKIT_IMAGE' \
+    'PR build-image job-level CI_BUILDKIT_IMAGE override'
+
+  awk '
+    /^      - name: Compute source date epoch$/ && !done {
+      print; print "        env:\n          ESHU_GO_IMAGE: golang:latest"; done = 1; next
+    } { print }
+  ' "${pr_workflow}" > "${pscratch}/pr-step-env-go.yml"
+  expect_case_violation "${workflow}" "${pscratch}/pr-step-env-go.yml" "${caller_workflow}" \
+    'step-level env must not override ESHU_GO_IMAGE' \
+    'PR step-level ESHU_GO_IMAGE override'
+
+  awk '
+    /^        run: echo "epoch=\$\(git log -1 --format=%ct\)" >> "\$GITHUB_OUTPUT"$/ && !done {
+      print "        run: |"
+      print "          echo \"epoch=$(git log -1 --format=%ct)\" >> \"$GITHUB_OUTPUT\""
+      print "          echo \"IMAGE_PLATFORMS=linux/amd64,linux/arm64\" >> \"$GITHUB_ENV\""
+      done = 1; next
+    } { print }
+  ' "${pr_workflow}" > "${pscratch}/pr-github-env-platforms.yml"
+  cmp -s "${pr_workflow}" "${pscratch}/pr-github-env-platforms.yml" &&
+    fail 'seeded PR GITHUB_ENV IMAGE_PLATFORMS mutation changed nothing'
+  expect_case_violation "${workflow}" "${pscratch}/pr-github-env-platforms.yml" "${caller_workflow}" \
+    'run step must not write pinned env vars to GITHUB_ENV' \
+    'PR run step writing IMAGE_PLATFORMS to GITHUB_ENV'
+
+  # 9. Part 3 callee uses pins and explicit secrets map rejection (#12576 r2).
+  sed '/^  call-build:/s|uses: \./\.github/workflows/build\.yml|uses: ./.github/workflows/frontend.yml|' \
+    "${caller_workflow}" > "${pscratch}/caller-retarget-build.yml"
+  cmp -s "${caller_workflow}" "${pscratch}/caller-retarget-build.yml" &&
+    fail 'seeded call-build uses retarget mutation changed nothing'
+  expect_case_violation "${workflow}" "${pr_workflow}" "${pscratch}/caller-retarget-build.yml" \
+    'call-build: allowlisted callee uses must be "./.github/workflows/build.yml"' \
+    'test.yml retargeted call-build uses'
+
+  sed '/^  call-security-scan:/s|uses: \./\.github/workflows/security-scan\.yml|uses: ./.github/workflows/frontend.yml|' \
+    "${caller_workflow}" > "${pscratch}/caller-retarget-sec.yml"
+  cmp -s "${caller_workflow}" "${pscratch}/caller-retarget-sec.yml" &&
+    fail 'seeded call-security-scan uses retarget mutation changed nothing'
+  expect_case_violation "${workflow}" "${pr_workflow}" "${pscratch}/caller-retarget-sec.yml" \
+    'call-security-scan: allowlisted callee uses must be "./.github/workflows/security-scan.yml"' \
+    'test.yml retargeted call-security-scan uses'
+
+  sed '/^  call-static-contract-gates:/s|uses: \./\.github/workflows/static-contract-gates\.yml|uses: ./.github/workflows/frontend.yml|' \
+    "${caller_workflow}" > "${pscratch}/caller-retarget-scg.yml"
+  cmp -s "${caller_workflow}" "${pscratch}/caller-retarget-scg.yml" &&
+    fail 'seeded call-static-contract-gates uses retarget mutation changed nothing'
+  expect_case_violation "${workflow}" "${pr_workflow}" "${pscratch}/caller-retarget-scg.yml" \
+    'call-static-contract-gates: allowlisted callee uses must be "./.github/workflows/static-contract-gates.yml"' \
+    'test.yml retargeted call-static-contract-gates uses'
+
+  sed '/^  call-frontend:/s|}$|, secrets: {T: "${{ secrets.GITHUB_TOKEN }}"}}|' \
+    "${caller_workflow}" > "${pscratch}/caller-explicit-secrets.yml"
+  cmp -s "${caller_workflow}" "${pscratch}/caller-explicit-secrets.yml" &&
+    fail 'seeded explicit secrets map mutation changed nothing'
+  expect_case_violation "${workflow}" "${pr_workflow}" "${pscratch}/caller-explicit-secrets.yml" \
+    'call-frontend: un-allowlisted secrets declaration' \
+    'test.yml explicit secrets map on local reusable call'
 }

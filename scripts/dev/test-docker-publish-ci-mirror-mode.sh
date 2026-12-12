@@ -387,6 +387,11 @@ for job in "${expected_pr_jobs[@]}"; do
     fail "PR ${job} has an actions/checkout step without persist-credentials: false"
 done
 
+pr_readonly_violations="$(jq -rs -f "${repo_root}/scripts/lib/docker-publish-pr-readonly.jq" <<< "${pr_jobs_json}")" ||
+  fail 'PR workflow read-only check failed'
+[[ -z "${pr_readonly_violations}" ]] ||
+  fail "PR workflow read-only invariant violated: ${pr_readonly_violations//$'\n'/; }"
+
 # ── Part 3: Central caller (test.yml) partition, permissions, and secrets ────
 caller_top_perm_count="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "permissions")] | length' "${caller_workflow}")" ||
   fail 'caller workflow top-level permissions cannot be read'
@@ -427,13 +432,22 @@ pr_caller_secrets="$(yq ea -o=json -I=0 \
   fail 'caller workflow call-docker-publish-pr must not declare secrets'
 
 caller_jobs_audit="$(yq ea -o=json -I=0 \
-  '[to_entries | .[] | select(.key == "jobs") | .value | to_entries | .[] | {"job": .key, "perms": [.value | to_entries | .[] | select(.key == "permissions") | .value], "secrets": [.value | to_entries | .[] | select(.key == "secrets") | .value]}]' \
+  '[to_entries | .[] | select(.key == "jobs") | .value | to_entries | .[] | {"job": .key, "uses": [.value | to_entries | .[] | select(.key == "uses") | .value], "perms": [.value | to_entries | .[] | select(.key == "permissions") | .value], "secrets": [.value | to_entries | .[] | select(.key == "secrets") | .value]}]' \
   "${caller_workflow}" | jq -r '
   { "call-build": ["contents"], "call-security-scan": ["security-events"] } as $write_allow
+  | {
+      "call-build": "./.github/workflows/build.yml",
+      "call-security-scan": "./.github/workflows/security-scan.yml",
+      "call-static-contract-gates": "./.github/workflows/static-contract-gates.yml"
+    } as $callee_pin
   | .[]
   | .job as $j
   | ($write_allow[$j] // []) as $allowed
-  | (if (.perms | length) > 1 then "\($j): duplicate permissions block" else empty end),
+  | (if (.uses | length) > 1 then "\($j): duplicate uses block" else empty end),
+    (if ($callee_pin | has($j)) and (.uses != [$callee_pin[$j]])
+     then "\($j): allowlisted callee uses must be \($callee_pin[$j] | tojson), got \(.uses | tojson)"
+     else empty end),
+    (if (.perms | length) > 1 then "\($j): duplicate permissions block" else empty end),
     (.perms[] |
       if type != "object" then "\($j): non-map permissions \(tojson) is forbidden"
       else
@@ -445,6 +459,8 @@ caller_jobs_audit="$(yq ea -o=json -I=0 \
       end),
     (if $j != "call-static-contract-gates" and any(.secrets[]; . == "inherit")
      then "\($j): un-allowlisted secrets: inherit"
+     elif $j != "call-static-contract-gates" and (.secrets | length) > 0
+     then "\($j): un-allowlisted secrets declaration \(.secrets | tojson)"
      else empty end)
 ')" || fail 'caller workflow job permissions audit failed'
 [[ -z "${caller_jobs_audit}" ]] ||
