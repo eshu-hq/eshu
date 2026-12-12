@@ -420,11 +420,15 @@ fi
 # --- SIGKILL: the watcher must stop with its parent ----------------------------
 # SIGKILL skips every trap, so the watcher notices the dead parent and
 # stops printing. Runs on the seam meminfo file, so it needs no /proc.
+# SIGKILL also skips the verifier's own cleanup, so its scratch dir lives
+# under kill_tmp, which this suite's EXIT trap removes with tmp_root.
 kill_log="${tmp_root}/kill.log"
+kill_tmp="${tmp_root}/kill-tmp"
 fake_pid_file="${tmp_root}/fake-pid-kill.txt"
 seed_meminfo
+mkdir -p "${kill_tmp}"
 : >"${kill_log}"
-env FAKE_ENV_OUT="${env_out}" FAKE_SLEEP=8 FAKE_PID_OUT="${fake_pid_file}" \
+env TMPDIR="${kill_tmp}" FAKE_ENV_OUT="${env_out}" FAKE_SLEEP=8 FAKE_PID_OUT="${fake_pid_file}" \
   ESHU_DEADCODE_BIN="${fake_bin}" ESHU_DEADCODE_MEMINFO="${meminfo_file}" \
   ESHU_DEADCODE_TIME_BIN="${fake_time}" ESHU_DEADCODE_REPO_ROOT="${scratch}" \
   ESHU_DEADCODE_MODULE_DIR="${scratch}" ESHU_DEADCODE_BASELINE="${tmp_root}/empty-baseline.txt" \
