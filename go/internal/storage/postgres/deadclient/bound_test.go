@@ -208,6 +208,49 @@ func TestSessionLogReportsValuesInForce(t *testing.T) {
 	if !maps.Equal(group, want) {
 		t.Errorf("postgres_session = %v, want %v", group, want)
 	}
+
+	// Options-sourced settings log their actual parsed value (last wins), and
+	// when every setting comes from options, dead_client_timeout_seconds tracks
+	// the effective options tcp_user_timeout.
+	buf.Reset()
+	optCfg := parse(t, "postgres://u@localhost/db?options=-c%20tcp_keepalives_idle%3D99%20-c%20tcp_user_timeout%3D1000%20-c%20tcp_user_timeout%3D5000")
+	deadclient.Bound{Timeout: time.Minute}.Apply(&optCfg.Config).
+		Log(context.Background(), slog.New(slog.NewJSONHandler(&buf, nil)))
+	record = nil
+	if err := json.Unmarshal(buf.Bytes(), &record); err != nil {
+		t.Fatalf("decode options log record %q: %v", buf.String(), err)
+	}
+	group, _ = record["postgres_session"].(map[string]any)
+	wantOpt := map[string]any{
+		"dead_client_timeout_seconds": float64(60),
+		"tcp_keepalives_idle":         "99",
+		"tcp_keepalives_interval":     "10",
+		"tcp_keepalives_count":        "3",
+		"tcp_user_timeout":            "5000",
+	}
+	if !maps.Equal(group, wantOpt) {
+		t.Errorf("options postgres_session = %v, want %v", group, wantOpt)
+	}
+
+	buf.Reset()
+	allOptCfg := parse(t, "postgres://u@localhost/db?options=-c%20tcp_keepalives_idle%3D40%20-c%20tcp_keepalives_interval%3D5%20-c%20tcp_keepalives_count%3D4%20-c%20tcp_user_timeout%3D5000")
+	deadclient.Bound{Timeout: time.Minute}.Apply(&allOptCfg.Config).
+		Log(context.Background(), slog.New(slog.NewJSONHandler(&buf, nil)))
+	record = nil
+	if err := json.Unmarshal(buf.Bytes(), &record); err != nil {
+		t.Fatalf("decode all-options log record %q: %v", buf.String(), err)
+	}
+	group, _ = record["postgres_session"].(map[string]any)
+	wantAllOpt := map[string]any{
+		"dead_client_timeout_seconds": float64(5),
+		"tcp_keepalives_idle":         "40",
+		"tcp_keepalives_interval":     "5",
+		"tcp_keepalives_count":        "4",
+		"tcp_user_timeout":            "5000",
+	}
+	if !maps.Equal(group, wantAllOpt) {
+		t.Errorf("all-options postgres_session = %v, want %v", group, wantAllOpt)
+	}
 }
 
 func TestApplyOptionsIgnoresSubstringsAndMatchesExactSetting(t *testing.T) {
@@ -224,6 +267,9 @@ func TestApplyOptionsIgnoresSubstringsAndMatchesExactSetting(t *testing.T) {
 		"options=foo_c%20tcp_user_timeout%3D5000",
 		"options=-x%20tcp_user_timeout%3D5000",
 		"options=-xtcp_user_timeout%3D5000",
+		// PostgreSQL pg_split_opts does not strip quotes, so quoted keys are
+		// not valid setting names.
+		"options=-c%20%22tcp_user_timeout%3D5000%22",
 	} {
 		cfg := parse(t, "postgres://u@localhost/db?"+query)
 		deadclient.Bound{Timeout: time.Minute}.Apply(&cfg.Config)

@@ -128,8 +128,8 @@ func (b Bound) Apply(cfg *pgconn.Config) Session {
 			session.values[i] = set
 			continue
 		}
-		if dsnOptionsHasSetting(options, name) {
-			session.values[i] = "from DSN options"
+		if set, ok := dsnOptionsSetting(options, name); ok {
+			session.values[i] = set
 			continue
 		}
 		cfg.RuntimeParams[name] = values[i]
@@ -144,12 +144,14 @@ func (b Bound) Apply(cfg *pgconn.Config) Session {
 	return session
 }
 
-// dsnOptionsHasSetting reports whether a PostgreSQL startup options string
-// sets name through -c name=value, -cname=value, or --name=value. Setting names
-// match case-insensitively with dashes folded to underscores, and never match
-// substrings inside custom parameter names or values.
-func dsnOptionsHasSetting(options, name string) bool {
+// dsnOptionsSetting returns the last value a PostgreSQL startup options string
+// sets for name through -c name=value, -cname=value, or --name=value. Setting
+// names match case-insensitively with dashes folded to underscores, and never
+// match substrings inside custom parameter names or values.
+func dsnOptionsSetting(options, name string) (string, bool) {
 	tokens := splitPostgresOptions(options)
+	var value string
+	var found bool
 	for i := 0; i < len(tokens); i++ {
 		var assign string
 		switch {
@@ -166,19 +168,22 @@ func dsnOptionsHasSetting(options, name string) bool {
 		default:
 			continue
 		}
-		key, _, hasEq := strings.Cut(assign, "=")
+		key, val, hasEq := strings.Cut(assign, "=")
 		if !hasEq {
 			continue
 		}
 		if strings.ReplaceAll(strings.ToLower(key), "-", "_") == name {
-			return true
+			value = val
+			found = true
 		}
 	}
-	return false
+	return value, found
 }
 
 // splitPostgresOptions splits a PostgreSQL options string on unescaped ASCII
-// whitespace, honoring backslash escapes the way postgres pg_split_opts does.
+// whitespace, honoring backslash escapes the way PostgreSQL's pg_split_opts
+// (src/backend/utils/init/postinit.c) does. Like pg_split_opts, quotes are
+// ordinary characters and do not quote tokens or setting names.
 func splitPostgresOptions(raw string) []string {
 	var tokens []string
 	var cur strings.Builder
@@ -195,7 +200,7 @@ func splitPostgresOptions(raw string) []string {
 			inToken = true
 			continue
 		}
-		if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '\v' || ch == '\f' {
+		if strings.IndexByte(" \t\n\r\v\f", ch) >= 0 {
 			if inToken {
 				tokens = append(tokens, cur.String())
 				cur.Reset()
