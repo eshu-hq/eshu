@@ -359,6 +359,20 @@ run_partition_selftests() {
     'PR buildx quoted driver-opts override'
 
   awk '
+    /driver-opts: image=\$\{\{ env\.CI_BUILDKIT_IMAGE \}\}/ && !done {
+      print "          driver-opts: |"
+      print "            image=${{ env.CI_BUILDKIT_IMAGE }}"
+      print "            '\''image=moby/buildkit:latest'\''"
+      done = 1; next
+    } { print }
+  ' "${pr_workflow}" > "${pscratch}/pr-dopts-squoted.yml"
+  cmp -s "${pr_workflow}" "${pscratch}/pr-dopts-squoted.yml" &&
+    fail 'seeded PR buildx single-quoted driver-opts mutation changed nothing'
+  expect_case_violation "${workflow}" "${pscratch}/pr-dopts-squoted.yml" "${caller_workflow}" \
+    'PR buildx driver-opts line must not contain quotes or commas' \
+    'PR buildx single-quoted driver-opts override'
+
+  awk '
     /build-args: \|/ && !done { print; print "            \"ESHU_GO_IMAGE=golang:latest\""; done = 1; next }
     { print }
   ' "${pr_workflow}" > "${pscratch}/pr-bargs-quoted.yml"
@@ -367,6 +381,16 @@ run_partition_selftests() {
   expect_case_violation "${workflow}" "${pscratch}/pr-bargs-quoted.yml" "${caller_workflow}" \
     'PR build-args line must not contain quotes' \
     'PR build-args quoted image override'
+
+  awk '
+    /build-args: \|/ && !done { print; print "            '\''ESHU_GO_IMAGE=golang:latest'\''"; done = 1; next }
+    { print }
+  ' "${pr_workflow}" > "${pscratch}/pr-bargs-squoted.yml"
+  cmp -s "${pr_workflow}" "${pscratch}/pr-bargs-squoted.yml" &&
+    fail 'seeded PR build-args single-quoted mutation changed nothing'
+  expect_case_violation "${workflow}" "${pscratch}/pr-bargs-squoted.yml" "${caller_workflow}" \
+    'PR build-args line must not contain quotes' \
+    'PR build-args single-quoted image override'
 
   awk '
     /driver-opts: image=\$\{\{ env\.CI_BUILDKIT_IMAGE \}\}/ && !done {

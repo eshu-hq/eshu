@@ -38,7 +38,7 @@
            else
              ([$dopts[0] | split("\n")[] | gsub("^\\s+|\\s+$"; "") | select(length > 0)]) as $lines
              | ($lines[]
-                | select(test("[\",]"))
+                | select(test("[\"',]"))
                 | "\($at): PR buildx driver-opts line must not contain quotes or commas: \(. | tojson)"),
                ([$lines[] | select(test("^image\\s*="; "i"))]) as $img_opts
                | if $img_opts != ["image=${{ env.CI_BUILDKIT_IMAGE }}"] then
@@ -63,7 +63,7 @@
            else
              ([$bargs[0] | split("\n")[] | gsub("^\\s+|\\s+$"; "") | select(length > 0)]) as $lines
              | ($lines[]
-                | select(contains("\""))
+                | select(test("[\"']"))
                 | "\($at): PR build-args line must not contain quotes: \(. | tojson)"),
                ($lines[]
                  | (split("=")[0] | gsub("^\\s+|\\s+$"; "")) as $k
