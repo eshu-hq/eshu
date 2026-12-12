@@ -66,7 +66,11 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   the complete snapshot, so the replacement is empty. This does not depend on
   the finding sources the graph lists, because a resource can hold a posture
   with no finding. A generation that names inspector2 through findings only is
-  not absent and leaves postures alone. A dedicated scope for another service,
+  not absent and leaves postures alone. Nor is inspector2 absent when the pass
+  quarantined its evidence for the scope's account (a posture fact, or an
+  `aws_warning` or finding naming inspector2 or `inspector`): malformed input
+  never turns into absence. A quarantined fact naming another account does not
+  count; one with no readable `account_id` does. A dedicated scope for another service,
   and a multi-service pass that retracts no findings, never touch postures.
 - **Cut Posture Reads (eshu-hq/eshu#12540)**: An inspector2 `aws_warning`
   (`inspector` counts as inspector2) whose `attributes.effect` is

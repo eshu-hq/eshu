@@ -42,7 +42,7 @@ func TestShouldPersistPosturesEachSignalAloneSuffices(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			coverage := computeBatchServiceCoverage(
-				tc.scopeID, nil, tc.postures, nil, nil, tc.controlPlane, tc.warnings, nil, false,
+				tc.scopeID, nil, tc.postures, nil, nil, tc.controlPlane, tc.warnings, nil, false, false,
 			)
 			if got := coverage.shouldPersistPostures(); got != tc.want {
 				t.Fatalf("shouldPersistPostures() = %v, want %v", got, tc.want)

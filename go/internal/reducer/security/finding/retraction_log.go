@@ -71,18 +71,28 @@ func (c batchServiceCoverage) taCoverageReason() string {
 
 // postureRetractionReason names the strongest evidence that replaced the
 // posture set. Only Inspector2 emits posture rows, so any posture fact is
-// "facts", and a cut posture read ranks below the inspector2 evidence that also
-// covers findings.
+// "facts". Inspector2 findings say nothing about postures, so they never count
+// here; a cut posture read ranks below the slice.
 func (c batchServiceCoverage) postureRetractionReason() string {
 	if c.hasPostures {
 		return coverageReasonFacts
 	}
-	reason := c.retractionReason("inspector2")
-	_, cut := c.postureCuts["inspector2"]
-	if cut && (reason == coverageReasonAbsent || reason == coverageReasonEmptyGeneration) {
+	if c.controlPlane.hasService("inspector2") {
+		return coverageReasonControlPlane
+	}
+	if _, ok := c.warningServices["inspector2"]; ok {
+		return coverageReasonWarning
+	}
+	if c.serviceSlice == "inspector2" {
+		return coverageReasonSlice
+	}
+	if _, ok := c.postureCuts["inspector2"]; ok {
 		return coverageReasonPostureTruncated
 	}
-	return reason
+	if c.emptyGeneration {
+		return coverageReasonEmptyGeneration
+	}
+	return coverageReasonAbsent
 }
 
 // logRetractedPostures records one posture retraction: why the pass replaced

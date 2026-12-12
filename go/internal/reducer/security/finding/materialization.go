@@ -181,7 +181,8 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	now := h.nowTime()
 	fence := computeGenerationFence(envelopes, now)
 	controlPlane := extractControlPlaneMetadata(ctx, intent.ScopeID, intent.GenerationID, envelopes, fence)
-	coverage := computeBatchServiceCoverage(intent.ScopeID, decoded, decodedPostures, decodedTAChecks, decodedTAResources, controlPlane, warnings, postureCuts, len(transientTA) > 0)
+	coverage := computeBatchServiceCoverage(intent.ScopeID, decoded, decodedPostures, decodedTAChecks, decodedTAResources, controlPlane, warnings, postureCuts, len(transientTA) > 0,
+		quarantinedInspector2Evidence(intent.ScopeID, envelopes, quarantined))
 	coverage.setSpanAttributes(ctx)
 
 	resolvedByAccount, imgIdx, existingSHByAcct, err := h.resolveGraphLookups(ctx, decoded, decodedPostures, decodedTAChecks, decodedTAResources)

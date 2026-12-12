@@ -239,20 +239,30 @@ func TestPosturesSurvivePassesThatDoNotAnswerForInspector2(t *testing.T) {
 // posture set because inspector2 answered names which evidence did.
 func TestPostureRetractionLogsCoverageReason(t *testing.T) {
 	records := capturePostureRetractionRecords(t)
+	inspectorFinding := warningFindingEnvelope("i-1", "inspector2")
+	accountResource := warningResourceEnvelope("a-1", "aws_inspector2_account")
+	inspectorWarning := warningEnvelope("w-i", "inspector2", "loader_failed", "access_denied")
 
 	for _, tc := range []struct {
 		name       string
 		scopeID    string
 		envelopes  []facts.Envelope
 		wantReason string
+		wantKind   any
 		wantClass  any
 		wantActive int64
 	}{
-		{"posture facts", warningScopeID, []facts.Envelope{postureFactEnvelope("p-2", "i-now", false)}, "facts", nil, 1},
-		{"account resource", warningScopeID, []facts.Envelope{warningResourceEnvelope("a-1", "aws_inspector2_account")}, "control_plane", nil, 0},
-		{"warning", warningScopeID, []facts.Envelope{warningEnvelope("w-i", "inspector2", "loader_failed", "access_denied")}, "warning", "access_denied", 0},
-		{"inspector2 slice", warningScopeID + ":inspector2", nil, "slice", nil, 0},
-		{"cut posture read", warningScopeID, []facts.Envelope{postureCutWarning("w-cut")}, "posture_truncated", nil, 0},
+		{"posture facts", warningScopeID, []facts.Envelope{postureFactEnvelope("p-2", "i-now", false)}, "facts", nil, nil, 1},
+		{"account resource", warningScopeID, []facts.Envelope{accountResource}, "control_plane", nil, nil, 0},
+		{"warning", warningScopeID, []facts.Envelope{inspectorWarning}, "warning", "loader_failed", "access_denied", 0},
+		{"inspector2 slice", warningScopeID + ":inspector2", nil, "slice", nil, nil, 0},
+		{"cut posture read", warningScopeID, []facts.Envelope{postureCutWarning("w-cut")}, "posture_truncated", nil, nil, 0},
+		// Inspector2 findings do not cover postures, so they never make the
+		// reason "facts".
+		{"findings beside account resource", warningScopeID, []facts.Envelope{inspectorFinding, accountResource}, "control_plane", nil, nil, 0},
+		{"findings beside warning", warningScopeID, []facts.Envelope{inspectorFinding, inspectorWarning}, "warning", "loader_failed", "access_denied", 0},
+		{"findings on inspector2 slice", warningScopeID + ":inspector2", []facts.Envelope{inspectorFinding}, "slice", nil, nil, 0},
+		{"findings beside cut posture read", warningScopeID, []facts.Envelope{inspectorFinding, postureCutWarning("w-cut")}, "posture_truncated", nil, nil, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := seedPosture(t, tc.scopeID)
@@ -265,8 +275,9 @@ func TestPostureRetractionLogsCoverageReason(t *testing.T) {
 				t.Fatalf("posture retraction records = %v, want 1", logged)
 			}
 			got := logged[0]
-			if got["coverage_reason"] != tc.wantReason || got["error_class"] != tc.wantClass || got["active_postures"] != tc.wantActive {
-				t.Fatalf("record = %v, want reason %q, error_class %v, active %d", got, tc.wantReason, tc.wantClass, tc.wantActive)
+			if got["coverage_reason"] != tc.wantReason || got["warning_kind"] != tc.wantKind || got["error_class"] != tc.wantClass || got["active_postures"] != tc.wantActive {
+				t.Fatalf("record = %v, want reason %q, warning_kind %v, error_class %v, active %d",
+					got, tc.wantReason, tc.wantKind, tc.wantClass, tc.wantActive)
 			}
 			if int64(len(state.graph.nodes)) != tc.wantActive || int64(len(state.store.rows)) != tc.wantActive {
 				t.Fatalf("graph = %v, rows = %v, want %d of each", state.graph.nodes, state.store.rows, tc.wantActive)
