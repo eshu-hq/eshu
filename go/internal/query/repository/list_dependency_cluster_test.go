@@ -184,7 +184,7 @@ func clusterListReader(edges, page, hubRows []map[string]any, hubIDs *[]string, 
 		},
 		RunFn: func(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
 			switch {
-			case strings.Contains(cypher, "UNWIND $ids AS id"):
+			case strings.Contains(cypher, "UNWIND $ids AS hub_id"):
 				if hubIDs != nil {
 					*hubIDs, _ = params["ids"].([]string)
 				}

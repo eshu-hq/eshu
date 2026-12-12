@@ -179,8 +179,8 @@ func repositoryClusterHubNameCypher(access querycontract.RepositoryAccessFilter)
 		where = "\n\t\tWHERE " + access.GraphCondition("r")
 	}
 	return fmt.Sprintf(`
-		UNWIND $ids AS id
-		MATCH (r:Repository {id: id})%s
+		UNWIND $ids AS hub_id
+		MATCH (r:Repository {id: hub_id})%s
 		RETURN r.id AS id, r.name AS name
 	`, where)
 }
