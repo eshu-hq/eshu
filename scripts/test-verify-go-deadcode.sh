@@ -187,6 +187,9 @@ for v in ${FAKE_AVAIL_SEQ:-}; do
   mv "${ESHU_DEADCODE_MEMINFO}.tmp" "${ESHU_DEADCODE_MEMINFO}"
   sleep "${FAKE_AVAIL_HOLD:-2}"
 done
+FAKE
+# Two heredocs keep each body under the 512-byte heredoc-budget limit.
+cat >>"${fake_bin}" <<'FAKE'
 [ -z "${FAKE_SLEEP:-}" ] || sleep "${FAKE_SLEEP}"
 [ -z "${FAKE_FINDING:-}" ] || printf '%s\n' "${FAKE_FINDING}"
 [ -z "${FAKE_SELF_KILL:-}" ] || kill -KILL "$$"
