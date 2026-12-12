@@ -257,3 +257,50 @@ type staticMetricsSource struct{}
 func (staticMetricsSource) RangeQuery(context.Context, query.MetricsRangeQuery) ([]query.MetricPoint, error) {
 	return nil, nil
 }
+
+// TestNewRouterWiresInfraEcosystemSummariesAndLogger pins that newRouter wires
+// both Infra.EcosystemSummaries (from contentReader) and Infra.Logger so the
+// ecosystem dependency graph route can read batch summaries and emit
+// truncation warnings.
+func TestNewRouterWiresInfraEcosystemSummariesAndLogger(t *testing.T) {
+	t.Parallel()
+
+	db, err := sql.Open("pgx", "postgres://example.invalid/eshu")
+	if err != nil {
+		t.Fatalf("sql.Open() error = %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+
+	router, err := newRouter(
+		db,
+		query.NewNeo4jReader(nil, ""),
+		query.NewContentReader(db),
+		staticStatusReader{},
+		staticMetricsSource{},
+		query.ProfileLocalFullStack,
+		query.GraphBackendNornicDB,
+		logger,
+		nil,
+		"",
+		"",
+		component.Policy{},
+		query.GovernanceStatusConfig{},
+		nil,
+		false,
+		query.CookieSecureAuto,
+	)
+	if err != nil {
+		t.Fatalf("newRouter() error = %v, want nil", err)
+	}
+	if router.Infra == nil {
+		t.Fatal("newRouter().Infra = nil, want wired")
+	}
+	if router.Infra.Logger != logger {
+		t.Errorf("newRouter().Infra.Logger = %p, want %p", router.Infra.Logger, logger)
+	}
+	if router.Infra.EcosystemSummaries == nil {
+		t.Errorf("newRouter().Infra.EcosystemSummaries = nil, want wired from contentReader")
+	}
+}
