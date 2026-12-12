@@ -87,6 +87,18 @@ const (
 	WaitingResolvedOutcomeBackstop = "backstop"
 )
 
+// Reasons on eshu_dp_reducer_waiting_reconcile_skipped_total (closed set,
+// #12621).
+const (
+	// WaitingReconcileSkipRowUnavailable means the wait row's lock was not
+	// free: a re-park, a wake, or another auditor holds it, or it is already
+	// gone.
+	WaitingReconcileSkipRowUnavailable = "wait_row_unavailable"
+	// WaitingReconcileSkipRowParked means the queue row, re-read under the
+	// wait row's lock, is parked again: a re-park adopted the wait row.
+	WaitingReconcileSkipRowParked = "queue_row_parked"
+)
+
 // AttrWaitingWakeSite returns a wake_site attribute. v must be one of the
 // WaitingWakeSite* constants.
 func AttrWaitingWakeSite(v string) attribute.KeyValue {
@@ -98,7 +110,8 @@ func AttrWaitingWakeSite(v string) attribute.KeyValue {
 // counter for audit reopens that an earlier pass should have caught
 // (missed wakes), one counter of waits a fallback (the audit or the
 // backstop) resolved instead of a wake, by reason, the reason's registered
-// wake site, and outcome (#11228), and two gauges the audit records per reason
+// wake site, and outcome (#11228), one counter of audit reconciles skipped to
+// protect a wait row (#12621), and two gauges the audit records per reason
 // (failure_class): parked-wait count and oldest-wait age in seconds. The
 // gauges have no callback: the audit is the only writer and it already
 // holds the database handle the counts come from.
@@ -133,6 +146,12 @@ func registerReducerWaitingInstruments(meter metric.Meter, inst *Instruments) er
 		metric.WithDescription("Parked reducer waits a fallback resolved instead of a wake, by reason (failure_class), the reason's registered wake site (wake_site: in_tx, completion_event, audit, or unregistered) and outcome (reopened: the slow audit reopened a satisfied wait; backstop: the reducer claimed the row at its 10-minute backstop with its wait row still present; reconciled: the queue row had already left the parked state and the audit dropped its wait row). A reopened or backstop count on a reason whose wake_site is not audit is a lost wake (#11228)"),
 	); err != nil {
 		return fmt.Errorf("register ReducerWaitingFallbackResolved counter: %w", err)
+	}
+	if inst.ReducerWaitingReconcileSkipped, err = meter.Int64Counter(
+		"eshu_dp_reducer_waiting_reconcile_skipped_total",
+		metric.WithDescription("Wait-row reconciles the waiting audit skipped for a later pass instead of deleting, by failure_class and reason (wait_row_unavailable: a re-park, wake, or other auditor holds the wait row or it is already gone; queue_row_parked: the queue row re-read under the wait row's lock is parked again) (#12621)"),
+	); err != nil {
+		return fmt.Errorf("register ReducerWaitingReconcileSkipped counter: %w", err)
 	}
 	if inst.ReducerWaitingCount, err = meter.Int64Gauge(
 		"eshu_dp_reducer_waiting_items",

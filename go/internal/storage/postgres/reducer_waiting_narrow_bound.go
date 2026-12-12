@@ -279,9 +279,8 @@ func (q ReducerQueue) recordParkDeadlockRetry(ctx context.Context, phase string,
 // = 'retrying'`. A statement whose snapshot follows X's claim sees 'claimed'
 // and never waits on X. The audit's batch SELECT drops its SKIP LOCKED locks
 // when it ends; it reopens through reopenWaitingRowsQuery, and its reconcile
-// DELETE takes W only. The waiting audit's status-read-then-DELETE reconcile
-// can still delete a wait row that a concurrent re-park adopted; tracked in
-// #12621.
+// (reconcileWaitingRow, #12621) locks W only, with SKIP LOCKED, and re-reads X
+// without a lock, so it never waits and joins no cycle.
 //
 // The order does not cover a wake statement that took its snapshot while X
 // was still 'retrying' and reaches X after a claim and this UPDATE: it waits
