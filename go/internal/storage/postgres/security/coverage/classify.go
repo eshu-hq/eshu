@@ -56,8 +56,7 @@ func ClassifyWarningGap(service, warningKind, effect, errorCode, operation, stre
 	}
 
 	// 1. Not subscribed (takes precedence over generic service_skipped).
-	if eff == "not-subscribed" || eff == "not_subscribed" ||
-		strings.HasSuffix(eff, "-not-subscribed") || strings.HasSuffix(eff, "_not_subscribed") {
+	if isNotSubscribedEffect(eff) {
 		return GapNotSubscribed
 	}
 
@@ -65,7 +64,7 @@ func ClassifyWarningGap(service, warningKind, effect, errorCode, operation, stre
 	if eff == "findings-cap-truncated" || strings.HasSuffix(eff, "-findings-cap-truncated") {
 		return GapCapped
 	}
-	if (eff == "pagination-cap-truncated" || eff == "pagination-token-cycle") && isFindingPaginationOp(op) {
+	if isPaginationCapEffect(eff) && isFindingPaginationOp(op) {
 		// Inspector2 posture reads (inspector2FoldFindings) also paginate
 		// ListFindings without attributes.stream="emission"; only emission
 		// pagination caps truncate CloudSecurityFinding reads.
@@ -88,6 +87,24 @@ func ClassifyWarningGap(service, warningKind, effect, errorCode, operation, stre
 	return GapNone
 }
 
+func isNotSubscribedEffect(eff string) bool {
+	switch eff {
+	case "not-subscribed", "not_subscribed":
+		return true
+	default:
+		return strings.HasSuffix(eff, "-not-subscribed") || strings.HasSuffix(eff, "_not_subscribed")
+	}
+}
+
+func isPaginationCapEffect(eff string) bool {
+	switch eff {
+	case "pagination-cap-truncated", "pagination-token-cycle":
+		return true
+	default:
+		return false
+	}
+}
+
 func isFindingPaginationOp(op string) bool {
 	switch strings.ToLower(strings.TrimSpace(op)) {
 	case "listfindings", "getfindings", "listdetectors":
@@ -98,7 +115,10 @@ func isFindingPaginationOp(op string) bool {
 }
 
 func isUnreadServiceSkippedEffect(eff string) bool {
-	return eff == "" ||
-		eff == "service-skipped" ||
-		strings.HasSuffix(eff, "-unavailable")
+	switch eff {
+	case "", "service-skipped":
+		return true
+	default:
+		return strings.HasSuffix(eff, "-unavailable")
+	}
 }
