@@ -100,4 +100,39 @@ describe("CatalogWire", () => {
     );
     expect(errors.length).toBeGreaterThan(0);
   });
+
+  it("validates repository role, workload_count, platforms, and infra_families against the snapshot", () => {
+    const schema = snapshot["GET /api/v0/catalog"];
+    expect(schema).toBeDefined();
+    const sample: CatalogWire = {
+      count: 1,
+      counts: { repositories: 1, services: 0, workloads: 0 },
+      limit: 2000,
+      repositories: [
+        {
+          has_remote: true,
+          id: "repository:r_api",
+          infra_families: ["helm", "terraform"],
+          name: "orders-api",
+          platforms: ["eks"],
+          role: "service",
+          workload_count: 2,
+        },
+      ],
+      services: [],
+      truncated: false,
+      workloads: [],
+      workloads_truncated: false,
+    };
+    expect(validateShape(sample, schema)).toEqual([]);
+
+    const badRole = validateShape(
+      {
+        ...sample,
+        repositories: [{ ...sample.repositories?.[0], role: "unknown_role" }],
+      },
+      schema,
+    );
+    expect(badRole.length).toBeGreaterThan(0);
+  });
 });

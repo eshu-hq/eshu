@@ -17,10 +17,12 @@ export type CatalogWire = {
     readonly has_remote?: boolean;
     readonly id?: string;
     readonly index_state?: "indexed" | "stub" | "retiring" | "retired";
+    readonly infra_families?: ReadonlyArray<string>;
     readonly is_dependency?: boolean;
     readonly local_path?: string;
     readonly name?: string;
     readonly path?: string;
+    readonly platforms?: ReadonlyArray<string>;
     readonly remote_url?: string;
     readonly repo_slug?: string;
     readonly retirement?: {
@@ -28,6 +30,7 @@ export type CatalogWire = {
       readonly retirement_id?: string;
       readonly state?: string;
     } | null;
+    readonly role?: "service" | "iac" | "library" | "repository";
     readonly selection?: {
       readonly classification?: "transferred" | "renamed" | "still_present" | "not_found_or_inaccessible" | null;
       readonly evaluated_at?: string | null;
@@ -39,6 +42,7 @@ export type CatalogWire = {
       readonly successor_selected?: boolean;
       readonly successor_slug?: string | null;
     };
+    readonly workload_count?: number;
   }>;
   readonly services?: ReadonlyArray<{
     readonly category?: string;

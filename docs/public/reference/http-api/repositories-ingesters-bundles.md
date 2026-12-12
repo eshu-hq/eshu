@@ -164,6 +164,24 @@ render repository groups without repository-name rules:
 - `group_kind`: `cluster`, `source`, `dependency`, or `unknown`
 - `group_reason`: bounded explanation for the assignment or missing evidence
 
+Each full (non-compact) repository row also carries lightweight role and runtime
+summary signals derived for the page's repositories:
+
+- `role`: `service`, `iac`, `library`, or `repository` (`service` when
+  `workload_count > 0`; `iac` when `workload_count == 0` and `infra_families`
+  is non-empty; `library` when `workload_count == 0`, `infra_families` is empty,
+  and `is_dependency` is true; `repository` otherwise)
+- `workload_count`: count of distinct `:Workload` nodes defined by the
+  repository
+- `platforms`: sorted unique observed runtime platform types (e.g. `eks`, `ecs`)
+- `infra_families`: sorted unique infrastructure families observed in indexed
+  content entities (excluding any entry already present in `platforms`)
+
+If any auxiliary role/platform/infrastructure read fails, is truncated, or runs
+without a backing store, the response still returns HTTP 200 and appends
+`repository_role_summary_incomplete` to `partial_reasons`. Compact rows omit
+these fields and skip the auxiliary reads.
+
 Each repository row also carries its bounded retirement label (#7766):
 
 - `index_state`: `indexed`, `stub`, `retiring`, or `retired`. An open
@@ -174,21 +192,28 @@ Each repository row also carries its bounded retirement label (#7766):
   timestamp (null until complete) for `retiring` and `retired` rows; null
   otherwise.
 
-Repositories that participate in a `(:Repository)-[:DEPENDS_ON]->(:Repository)`
-edge group by **dependency cluster**: a connected-components pass (union-find)
-over the undirected dependency graph assigns every repository in a component the
-same `group_key` (the lexicographically smallest repository id in the
-component), with `group_source=dependency_cluster`, `group_kind=cluster`, and
-`group_truth=derived`. All projected edge sources — resolver/cross-repo,
-package-consumption (`projection/package-consumption`), and code-imports
-(`projection/code-imports`, repo→repo edges resolved from per-file external
-import sources correlated to package-registry ownership) — feed the clustering.
-The dependency cluster takes
-precedence over every other grouping source. Repositories that participate in no
-dependency edge fall through to the source-backed derivation: dependency rows
-group from the repository dependency flag; source repositories with a remote
-slug group from the first slug namespace; source repositories that lack a slug
-but have a git remote URL group from the org/owner segment of that remote
+Repositories that participate in a cohesive
+`(:Repository)-[:DEPENDS_ON]->(:Repository)` connected component of at most 12
+repositories group by **dependency cluster**: a connected-components pass
+(union-find) over the undirected dependency graph assigns every repository in
+the component the same `group_key` — the display name of the component's **hub**
+repository (the member with the most distinct inbound `DEPENDS_ON` edges,
+ignoring repeated edges and self-loops, with ties broken by smaller repository
+id), resolved from the current page rows, one bounded batched hub lookup, or
+the hub id with any `repository:` prefix stripped — with
+`group_source=dependency_cluster`, `group_kind=cluster`, and
+`group_truth=derived`. Components with more than 12 repositories do not
+collapse into a mega-cluster; their members keep `is_dependency` intact and
+fall through to the source-backed derivation below. All projected edge sources
+— resolver/cross-repo, package-consumption (`projection/package-consumption`),
+and code-imports (`projection/code-imports`, repo→repo edges resolved from
+per-file external import sources correlated to package-registry ownership) —
+feed the clustering. Cohesive dependency clusters take precedence over every
+other grouping source. Repositories that participate in no cohesive cluster
+fall through to the source-backed derivation: dependency rows group from the
+repository dependency flag; source repositories with a remote slug group from
+the first slug namespace; source repositories that lack a slug but have a git
+remote URL group from the org/owner segment of that remote
 (`remote_url_owner`). Rows without any of these carry
 `group_source=missing_evidence` and the inventory `partial_reasons` array
 includes `repository_group_evidence_missing` instead of forcing a heuristic
