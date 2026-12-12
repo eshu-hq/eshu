@@ -103,6 +103,22 @@ source_coverage:
           source_sha256: f19af7b3edeee0b25064282fbdeb109f71f65232906c941fbd22ee5a4906b43a
           label: "Repository|Workload|Platform|WorkloadInstance"
           max_results: 1
+  - file: ecosystem_dependency_graph_cypher.go
+    calls:
+      - symbol: "(*InfraHandler).fetchEcosystemRepositories"
+        count: 1
+        non_hot:
+          class: label_inventory
+          source_sha256: b2cb22ee767e6fe8884bef1a4a41eb9d232be69efe8c72aec777967d22ae7831
+          label: "Repository"
+          max_results: 5001
+      - symbol: "(*InfraHandler).fetchEcosystemEdges"
+        count: 1
+        non_hot:
+          class: label_inventory
+          source_sha256: 4f0cc782cf2acb8f851e016465070aa701631bc537318092eba181b0873d4f28
+          label: "Repository"
+          max_results: 10001
   - file: infra_graph_summary_packet.go
     calls:
       - symbol: "(*InfraHandler).graphSummaryHotEntitiesNeo4j"

@@ -182,6 +182,7 @@ var spanNames = []string{
 	SpanQueryInfraResourceSearch,
 	SpanQueryInfraRelationships,
 	SpanQueryInfraResourceAggregate,
+	SpanQueryEcosystemDependencyGraph,
 	SpanQueryCloudResourceList,
 	SpanQueryCloudInventoryReadback,
 	SpanQuerySSMHostInventoryReadback,

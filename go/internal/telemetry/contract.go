@@ -768,6 +768,12 @@ const (
 	// page-and-iterate caller pattern for ecosystem-level questions like
 	// "how many resources per provider?".
 	SpanQueryInfraResourceAggregate = "query.infra_resource_aggregate"
+	// SpanQueryEcosystemDependencyGraph wraps the bounded single-call
+	// ecosystem dependency graph read (GET
+	// /api/v0/ecosystem/dependency-graph). It carries only the stable
+	// http.route and eshu.capability attributes; repository identities and
+	// match patterns stay out of span and metric labels.
+	SpanQueryEcosystemDependencyGraph = "query.ecosystem_dependency_graph"
 	// SpanQueryContainerImageList wraps the bounded container-image (OCI) list
 	// read over the authoritative (:ContainerImage) graph that backs the
 	// console Images browse surface.

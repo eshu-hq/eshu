@@ -38,6 +38,7 @@ func scopedCloudFamilyRoute(r *http.Request) bool {
 		scopedObservabilityCoverageCorrelationsRoute(r),
 		scopedObservabilityAssetsRoute(r),
 		scopedEcosystemOverviewRoute(r),
+		scopedEcosystemDependencyGraphRoute(r),
 		scopedGraphSummaryPacketRoute(r),
 		scopedRelationshipEvidenceRoute(r),
 		scopedRelationshipEdgesRoute(r),
@@ -210,6 +211,16 @@ func scopedObservabilityAssetsRoute(r *http.Request) bool {
 // read for an empty-grant scoped caller.
 func scopedEcosystemOverviewRoute(r *http.Request) bool {
 	return r.Method == http.MethodGet && r.URL.Path == "/api/v0/ecosystem/overview"
+}
+
+// scopedEcosystemDependencyGraphRoute reports whether the request targets
+// the ecosystem dependency graph. getEcosystemDependencyGraph
+// (ecosystem_dependency_graph.go) binds the caller's grant on both
+// repositories of every edge before LIMIT, runs its batch summary read only
+// over the returned grant-bound ids, and returns an empty graph without a
+// backend read for an empty-grant scoped caller.
+func scopedEcosystemDependencyGraphRoute(r *http.Request) bool {
+	return r.Method == http.MethodGet && r.URL.Path == "/api/v0/ecosystem/dependency-graph"
 }
 
 // scopedGraphSummaryPacketRoute reports whether the request targets the

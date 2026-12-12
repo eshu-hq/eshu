@@ -58,6 +58,7 @@ that route runs under the same internal time bound as the status routes in
 | `POST /api/v0/infra/resources/search` — graph read | `infra resource search failed` |
 | `POST /api/v0/infra/relationships` — graph read | `infra relationships read failed` |
 | `GET /api/v0/ecosystem/overview` — graph counts | `ecosystem overview read failed` |
+| `GET /api/v0/ecosystem/dependency-graph` — graph or summary read | `ecosystem dependency graph read failed` |
 | `POST /api/v0/ecosystem/graph-summary` — ecosystem packet read (no `repo_id`) | `graph summary ecosystem read failed` |
 | `POST /api/v0/ecosystem/graph-summary` — repository packet read | `graph summary repository read failed` |
 | `GET /api/v0/infra/resources/count` — aggregate read | `infra resource count failed` |

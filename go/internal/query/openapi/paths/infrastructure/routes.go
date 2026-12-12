@@ -173,6 +173,77 @@ const Routes = `
         }
       }
     },
+    "/api/v0/ecosystem/dependency-graph": {
+      "get": {
+        "tags": ["infrastructure"],
+        "summary": "Get ecosystem dependency graph",
+        "description": "Returns the bounded, single-call ecosystem dependency graph: repositories in the requested scope (connected by default), each with its outgoing verified cross-repo edges and, unless include_summaries is false, a compact content summary loaded in one batch read. The platform scope is data-driven from GitOps, IaC, and Crossplane evidence and never from repository names. Scoped tokens see only repositories and edges whose both endpoints are inside the caller's grant; a scoped caller with no grants receives an empty graph without a backend read. Invalid scope, match, or include_summaries values fail closed with 400. A 503 with Retry-After means a transient condition that is safe to retry: the graph backend is unavailable; a 503 without Retry-After means a configuration state, such as no graph backend configured on this API instance. A graph read that exceeds its deadline answers 504. No 5xx body carries backend error text. A graph or reader verdict 503 names capability platform_impact.context_overview in its error envelope.",
+        "operationId": "getEcosystemDependencyGraph",
+        "x-scoped-token-support": true,
+        "parameters": [
+          {"name": "scope", "in": "query", "required": false, "schema": {"type": "string", "enum": ["platform", "connected", "all"], "default": "connected"}, "description": "Repository scope: connected returns indexed repositories with at least one verified cross-repo edge, platform returns data-driven platform/GitOps/IaC/Crossplane repositories, all returns every indexed repository visible to the caller."},
+          {"name": "match", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Optional comma-separated glob list matched against repository name or repo_slug. At most 32 patterns; malformed glob syntax answers 400."},
+          {"name": "include_summaries", "in": "query", "required": false, "schema": {"type": "boolean", "default": true}, "description": "When true, each repository carries file_count, entity_count, languages, and entity_types from one bounded batch summary read. When false, summary fields are omitted."}
+        ],
+        "responses": {
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "501": {"$ref": "#/components/responses/NotImplemented"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"},
+          "504": {"$ref": "#/components/responses/GatewayTimeout"},
+          "200": {
+            "description": "Ecosystem dependency graph",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "org": {"type": "string", "description": "Shared repository owner derived by query.assembleEcosystemDependencyGraph from the returned repo_slug prefixes (empty when the result is empty or spans owners)."},
+                    "generated_at": {"type": "string", "description": "RFC3339 generation timestamp emitted by query.getEcosystemDependencyGraph."},
+                    "scope": {"type": "string", "description": "Echo of the validated scope (platform, connected, or all) emitted by query.getEcosystemDependencyGraph."},
+                    "total_repos": {"type": "integer", "description": "Number of repositories returned, emitted by query.assembleEcosystemDependencyGraph as len(repositories)."},
+                    "truncated": {"type": "boolean", "description": "True when a bounded repository or edge cap cut the graph, emitted by query.getEcosystemDependencyGraph."},
+                    "repositories": {
+                      "type": "array",
+                      "description": "Repositories in deterministic name and id order, emitted by query.assembleEcosystemDependencyGraph.",
+                      "items": {
+                        "type": "object",
+                        "description": "One repository with its outgoing cross-repo edges. Owner: query.assembleEcosystemDependencyGraph.",
+                        "properties": {
+                          "name": {"type": "string", "description": "Repository name emitted by the ecosystem dependency graph repository projection."},
+                          "repo_slug": {"type": "string", "description": "Repository slug (owner/name) emitted by the ecosystem dependency graph repository projection."},
+                          "file_count": {"type": "integer", "description": "Indexed file count from the batch content summary (absent when include_summaries is false or no summary is stored)."},
+                          "entity_count": {"type": "integer", "description": "Indexed entity count from the batch content summary (absent when include_summaries is false or no summary is stored)."},
+                          "languages": {"type": "array", "items": {"type": "string"}, "description": "Sorted content languages from the batch content summary (absent when include_summaries is false)."},
+                          "entity_types": {"type": "array", "items": {"type": "string"}, "description": "Top entity types by count, tie-broken alphabetically, capped at ten (absent when include_summaries is false)."},
+                          "dependencies": {"type": "array", "items": {"type": "string"}, "description": "Sorted, deduplicated outgoing target repository names derived by query.assembleEcosystemDependencyGraph from the typed edges."},
+                          "edges": {
+                            "type": "array",
+                            "description": "Outgoing verified cross-repo edges sorted by target, verb, and source tool, emitted by query.assembleEcosystemDependencyGraph.",
+                            "items": {
+                              "type": "object",
+                              "description": "One outgoing cross-repo edge. Owner: query.assembleEcosystemDependencyGraph.",
+                              "properties": {
+                                "target": {"type": "string", "description": "Target repository name emitted by the ecosystem dependency graph edge projection."},
+                                "verb": {"type": "string", "description": "Canonical relationship type (for example USES_MODULE or SATISFIED_BY) emitted by the ecosystem dependency graph edge projection."},
+                                "source_tool": {"type": "string", "description": "Source tool stamped on the edge (crossplane for an unstamped SATISFIED_BY edge), emitted by the ecosystem dependency graph edge projection."}
+                              },
+                              "required": ["target", "verb", "source_tool"]
+                            }
+                          }
+                        },
+                        "required": ["name", "repo_slug", "dependencies", "edges"]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {"$ref": "#/components/responses/InternalError"}
+        }
+      }
+    },
     "/api/v0/ecosystem/graph-summary": {
       "post": {
         "tags": ["infrastructure"],

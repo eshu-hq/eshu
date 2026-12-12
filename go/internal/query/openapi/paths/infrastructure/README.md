@@ -7,7 +7,8 @@ Layout:
 
 - `routes.go` — `Routes`: `/api/v0/infra/resources/search`,
   `/api/v0/infra/relationships`, `/api/v0/ecosystem/overview`,
-  `/api/v0/ecosystem/graph-summary`, `/api/v0/relationships/catalog`, and
+  `/api/v0/ecosystem/dependency-graph`, `/api/v0/ecosystem/graph-summary`,
+  `/api/v0/relationships/catalog`, and
   `/api/v0/relationships/edges`.
 - `resource_aggregate.go` — `ResourceAggregate`:
   `GET /api/v0/infra/resources/count` and

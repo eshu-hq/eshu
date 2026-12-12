@@ -95,3 +95,21 @@ func TestWorkingContextRouteAnnotated(t *testing.T) {
 		t.Fatalf("askRouteAnnotations()[%q] = %+v, want Backend=%q Cost=%q", key, ann, BackendNornicDB, CostLow)
 	}
 }
+
+// TestOverlayAnnotatesEcosystemDependencyGraph pins the curated annotation
+// for the ecosystem dependency graph route: it reads the graph for
+// repositories and edges and Postgres for the batch content summaries, so
+// it is a both-backends moderate-cost retrieval surface.
+func TestOverlayAnnotatesEcosystemDependencyGraph(t *testing.T) {
+	t.Parallel()
+	annotation, ok := annotations()["GET /api/v0/ecosystem/dependency-graph"]
+	if !ok {
+		t.Fatal("overlay missing GET /api/v0/ecosystem/dependency-graph")
+	}
+	if annotation.Backend != BackendBoth {
+		t.Fatalf("backend = %v, want %v (graph repositories and edges plus Postgres summaries)", annotation.Backend, BackendBoth)
+	}
+	if annotation.Cost != CostModerate {
+		t.Fatalf("cost = %v, want %v", annotation.Cost, CostModerate)
+	}
+}
