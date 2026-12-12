@@ -210,7 +210,7 @@ func newCoreReadRouterBase(deps CoreServeDeps, stores *coreRouterStores) *APIRou
 			CloudResources:     NewPostgresCloudResourceListStoreWithReadStore(reader),
 			Profile:            profile,
 			Instruments:        instruments,
-			EcosystemSummaries: ecosystemSummariesFromContent(contentReader),
+			EcosystemSummaries: EcosystemSummariesFromContent(contentReader),
 			Logger:             logger,
 		},
 		CloudRuntimeDrift: &CloudRuntimeDriftHandler{

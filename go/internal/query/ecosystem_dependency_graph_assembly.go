@@ -183,11 +183,11 @@ func intPointer(value int) *int {
 	return &value
 }
 
-// ecosystemSummariesFromContent adapts the wired content store to the batch
+// EcosystemSummariesFromContent adapts the wired content store to the batch
 // summary port when it implements one (the Postgres content reader does).
 // A store without the batch read leaves summaries unloaded rather than
 // falling back to per-repository reads.
-func ecosystemSummariesFromContent(content ContentStore) EcosystemRepositorySummaryStore {
+func EcosystemSummariesFromContent(content ContentStore) EcosystemRepositorySummaryStore {
 	if content == nil {
 		return nil
 	}
