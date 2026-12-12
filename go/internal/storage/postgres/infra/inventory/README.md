@@ -41,7 +41,10 @@ creates the table is `storage/postgres/migrations/109_infra_resource_entities.sq
   `OpenWriterDBWithRoleAttestorHooks`, `WriterConnectorWithRoleAttestorHooks`,
   `VerifyWriterSession`,
   `ReadModelReady` — the rolling-upgrade fence:
-  derive-aware connections, the writer binaries' startup check that logs
+  derive-aware connections (`WriterConnectorWithRoleAttestorHooks` takes an
+  optional `configure` hook for the parsed connection config, which
+  `runtime.OpenPostgres` uses for the dead-client bound), the writer binaries'
+  startup check that logs
   `postgres.session_unfenced`, and the readers' gate (marker present and no
   repository marked dirty). The role-aware opener and connector validate every
   new physical connection before the derive marker and caller hooks run.

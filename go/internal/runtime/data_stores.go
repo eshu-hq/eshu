@@ -16,6 +16,7 @@ import (
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	neo4jconfig "github.com/neo4j/neo4j-go-driver/v5/neo4j/config"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deadclient"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
 )
 
@@ -59,6 +60,10 @@ type PostgresConfig struct {
 	ConnMaxLifetime time.Duration
 	ConnMaxIdleTime time.Duration
 	PingTimeout     time.Duration
+	// DeadClient bounds how long the server keeps a session whose client
+	// stopped answering (ESHU_POSTGRES_DEAD_CLIENT_TIMEOUT). The zero value
+	// disables it.
+	DeadClient deadclient.Bound
 }
 
 // PostgresPoolSetter is the minimal tuning surface required from sql.DB.
@@ -146,7 +151,13 @@ func LoadPostgresConfig(getenv func(string) string) (PostgresConfig, error) {
 		return PostgresConfig{}, err
 	}
 
+	deadClient, err := deadclient.Load(getenv)
+	if err != nil {
+		return PostgresConfig{}, fmt.Errorf("load postgres dead-client bound: %w", err)
+	}
+
 	cfg := PostgresConfig{
+		DeadClient:      deadClient,
 		DSN:             dsn,
 		MaxOpenConns:    maxOpenConns,
 		MaxIdleConns:    maxIdleConns,
@@ -233,7 +244,9 @@ func openPostgresWithConnector(
 	// Every connection is marked derive-aware: this binary's content_entities
 	// writers keep the infra read model in step, so migration 109's
 	// rolling-upgrade fence must not mark their writes (#6793).
-	connector, err := inventory.WriterConnectorWithRoleAttestorHooks(cfg.DSN, attestor, hooks, extraSessionSQL...)
+	var session deadclient.Session
+	bound := func(config *pgconn.Config) { session = cfg.DeadClient.Apply(config) }
+	connector, err := inventory.WriterConnectorWithRoleAttestorHooks(cfg.DSN, bound, attestor, hooks, extraSessionSQL...)
 	if err != nil {
 		return nil, fmt.Errorf("open postgres connection: %w", err)
 	}
@@ -249,37 +262,9 @@ func openPostgresWithConnector(
 		_ = db.Close()
 		return nil, fmt.Errorf("ping postgres: %w", err)
 	}
+	session.Log(ctx, nil)
 
 	return db, nil
-}
-
-const (
-	postgresPingBackoff           = 250 * time.Millisecond
-	postgresPingPerAttemptTimeout = 2 * time.Second
-)
-
-// pingWithRetry calls ping repeatedly until it succeeds or ctx expires, so a
-// transient startup failure does not kill the process. A single ping is fragile
-// against a Postgres that has already passed pg_isready but is still finishing
-// startup: the first host TCP/TLS connection then surfaces a "connection reset
-// by peer"/EOF that a retry a few hundred ms later clears. Each attempt is
-// bounded by the smaller of perAttempt and the remaining ctx budget; when ctx
-// expires the last error is returned so a genuinely-unreachable Postgres still
-// fails within the overall ping-timeout budget.
-func pingWithRetry(ctx context.Context, ping func(context.Context) error, backoff, perAttempt time.Duration) error {
-	for {
-		attemptCtx, cancel := context.WithTimeout(ctx, perAttempt)
-		err := ping(attemptCtx)
-		cancel()
-		if err == nil {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return err
-		case <-time.After(backoff):
-		}
-	}
 }
 
 // LoadNeo4jConfig reads the shared Neo4j config from env.

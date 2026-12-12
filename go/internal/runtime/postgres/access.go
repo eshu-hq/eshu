@@ -142,12 +142,15 @@ func Open(ctx context.Context, cfg Config, observer Observer) (*Access, error) {
 	if err != nil {
 		return nil, err
 	}
+	writerSession := cfg.DeadClient.Apply(&writerCfg.Config)
 	parsedWriterValidator := writerCfg.ValidateConnect
 	writerCfg.ValidateConnect = attestThenValidate(cfg.WriterRoleAttestor, parsedWriterValidator)
 	readCfg, err := parsePhysicalEndpoint(cfg.ReadDSN)
 	if err != nil {
 		return nil, err
 	}
+	// Reader members copy this template, so each member pool carries the bound.
+	readSession := cfg.DeadClient.Apply(&readCfg.Config)
 	parsedReaderValidator := readCfg.ValidateConnect
 	if len(cfg.ReadMembers) > 0 && (cfg.SamePrimary || len(readCfg.Fallbacks) > 0 || cfg.ReadMaxOpenConns/len(cfg.ReadMembers) < 4 || cfg.ReadMaxIdleConns/len(cfg.ReadMembers) < 4) {
 		return nil, errors.New("invalid physical reader member configuration")
@@ -259,6 +262,8 @@ func Open(ctx context.Context, cfg Config, observer Observer) (*Access, error) {
 		_ = access.Close()
 		return nil, privateFailure(failureReaderPing, err)
 	}
+	writerSession.Log(ctx, access.logger.With(slog.String("postgres_pool", "writer")))
+	readSession.Log(ctx, access.logger.With(slog.String("postgres_pool", "reader")))
 	access.logSnapshotExportQualification()
 	return access, nil
 }

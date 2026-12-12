@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package deadclient_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"maps"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deadclient"
+)
+
+func envOf(value string) func(string) string {
+	return func(key string) string {
+		if key == deadclient.EnvTimeout {
+			return value
+		}
+		return ""
+	}
+}
+
+func TestLoad(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		value string
+		want  time.Duration
+		bad   bool
+	}{
+		{value: "", want: time.Minute},
+		{value: "  ", want: time.Minute},
+		{value: "0", want: 0},
+		{value: "0s", want: 0},
+		{value: "6s", want: 6 * time.Second},
+		{value: "5m", want: 5 * time.Minute},
+		{value: "1h", want: time.Hour},
+		{value: "5s", bad: true},
+		{value: "61m", bad: true},
+		{value: "-1m", bad: true},
+		{value: "6500ms", bad: true},
+		{value: "soon", bad: true},
+		{value: "60", bad: true},
+	} {
+		got, err := deadclient.Load(envOf(tc.value))
+		if tc.bad {
+			if !errors.Is(err, deadclient.ErrInvalidTimeout) {
+				t.Errorf("Load(%q) error = %v, want ErrInvalidTimeout", tc.value, err)
+			}
+			continue
+		}
+		if err != nil || got.Timeout != tc.want {
+			t.Errorf("Load(%q) = %v, %v, want %v", tc.value, got.Timeout, err, tc.want)
+		}
+	}
+}
+
+// The probes must add up to the configured timeout: idle + 3*interval, with
+// tcp_user_timeout set to the same total for unacknowledged data.
+func TestApplySetsStartupParameters(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		timeout                              time.Duration
+		idle, interval, count, userTimeoutMS string
+	}{
+		{time.Minute, "30", "10", "3", "60000"},
+		{6 * time.Second, "3", "1", "3", "6000"},
+		{100 * time.Second, "52", "16", "3", "100000"},
+		{time.Hour, "1800", "600", "3", "3600000"},
+	} {
+		cfg := parse(t, "postgres://u@localhost/db")
+		deadclient.Bound{Timeout: tc.timeout}.Apply(&cfg.Config)
+		want := map[string]string{
+			"tcp_keepalives_idle":     tc.idle,
+			"tcp_keepalives_interval": tc.interval,
+			"tcp_keepalives_count":    tc.count,
+			"tcp_user_timeout":        tc.userTimeoutMS,
+		}
+		if !maps.Equal(cfg.RuntimeParams, want) {
+			t.Errorf("Apply(%s) RuntimeParams = %v, want %v", tc.timeout, cfg.RuntimeParams, want)
+		}
+	}
+}
+
+func TestApplyDisabledSendsNothing(t *testing.T) {
+	t.Parallel()
+	cfg := parse(t, "postgres://u@localhost/db")
+	deadclient.Bound{}.Apply(&cfg.Config)
+	if len(cfg.RuntimeParams) != 0 {
+		t.Fatalf("disabled RuntimeParams = %v, want none", cfg.RuntimeParams)
+	}
+}
+
+// A value the operator put in the DSN wins, whether as a parameter of its own
+// or inside options.
+func TestApplyKeepsDSNValues(t *testing.T) {
+	t.Parallel()
+	cfg := parse(t, "postgres://u@localhost/db?tcp_user_timeout=0&options=-c%20tcp_keepalives_idle%3D99")
+	deadclient.Bound{Timeout: time.Minute}.Apply(&cfg.Config)
+	if got := cfg.RuntimeParams["tcp_user_timeout"]; got != "0" {
+		t.Errorf("tcp_user_timeout = %q, want the DSN value 0", got)
+	}
+	if got, ok := cfg.RuntimeParams["tcp_keepalives_idle"]; ok {
+		t.Errorf("tcp_keepalives_idle = %q, want unset so options applies", got)
+	}
+	if got := cfg.RuntimeParams["tcp_keepalives_interval"]; got != "10" {
+		t.Errorf("tcp_keepalives_interval = %q, want 10", got)
+	}
+}
+
+func TestSessionLogReportsValuesInForce(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	cfg := parse(t, "postgres://u@localhost/db?tcp_user_timeout=0")
+	deadclient.Bound{Timeout: time.Minute}.Apply(&cfg.Config).
+		Log(context.Background(), slog.New(slog.NewJSONHandler(&buf, nil)))
+	var record map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &record); err != nil {
+		t.Fatalf("decode log record %q: %v", buf.String(), err)
+	}
+	if got := record["event_name"]; got != "postgres.session.dead_client_bound" {
+		t.Errorf("event_name = %v", got)
+	}
+	group, _ := record["postgres_session"].(map[string]any)
+	want := map[string]any{
+		"dead_client_timeout_seconds": float64(60),
+		"tcp_keepalives_idle":         "30",
+		"tcp_keepalives_interval":     "10",
+		"tcp_keepalives_count":        "3",
+		"tcp_user_timeout":            "0",
+	}
+	if !maps.Equal(group, want) {
+		t.Errorf("postgres_session = %v, want %v", group, want)
+	}
+}
+
+func parse(t *testing.T, dsn string) *pgx.ConnConfig {
+	t.Helper()
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		t.Fatalf("parse dsn: %v", err)
+	}
+	return cfg
+}

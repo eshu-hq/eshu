@@ -184,6 +184,7 @@ nav:
       - Runtime And Storage Environment: reference/environment-runtime-storage.md
       - Postgres Tuning: reference/postgres-tuning.md
       - Postgres Connection Budget: reference/postgres-connection-budget.md
+      - Postgres Dead-Client Bound: reference/postgres-dead-client-bound.md
       - Postgres Diagnostics: reference/postgres-diagnostics.md
       - Ingestion And Queue Environment: reference/environment-ingestion-queues.md
       - Collector Environment: reference/environment-collectors.md

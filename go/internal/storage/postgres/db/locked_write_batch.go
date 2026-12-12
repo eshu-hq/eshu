@@ -31,7 +31,8 @@ var ErrLockedWriteBatchUnsupported = errors.New("handle cannot send a locked wri
 // waits for the rest until it sees the socket fail.
 // idle_in_transaction_session_timeout does not bound that wait: PostgreSQL
 // arms it only when it sends ReadyForQuery, which follows Sync. Such a
-// session shows state active, wait_event ClientRead. A flush that fits one
+// session shows state active, wait_event ClientRead. The pool's dead-client
+// bound (storage/postgres/deadclient) is what ends it. A flush that fits one
 // TCP segment cannot arrive in part; the partition lease batches are pinned
 // to that size in pgx's default cache_statement exec mode, for typical
 // domain and owner string lengths (long keys or TLS record framing can
