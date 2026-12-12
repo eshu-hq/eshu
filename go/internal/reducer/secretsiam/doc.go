@@ -47,7 +47,7 @@
 //
 // Imports point strictly downward: this package reaches [reducercontract],
 // [factdecode], [factload], [factwrite], [gpphase], [payloadcore],
-// [schemadecode], internal/facts, internal/graph/edgetype, internal/telemetry,
+// [schemadecode], internal/clock, internal/facts, internal/graph/edgetype, internal/telemetry,
 // internal/truth and the factschema SDK, and never the parent internal/reducer
 // package. The reducer root keeps compatibility aliases in
 // the secrets stanza of compat_projection.go so its own callers and the external packages naming
@@ -62,8 +62,12 @@
 // severity). The graph projection handler emits
 // eshu_dp_secrets_iam_graph_nodes_written_total (node_type),
 // eshu_dp_secrets_iam_graph_edges_written_total (edge_type) and
-// eshu_dp_secrets_iam_graph_skipped_total (skip_reason), and wraps its work in
-// the telemetry.SpanReducerSecretsIAMGraphProjection span. Facts rejected for a
+// eshu_dp_secrets_iam_graph_skipped_total (skip_reason), and, when a Tracer
+// is set, wraps its work in the
+// telemetry.SpanReducerSecretsIAMGraphProjection span. The trust-chain
+// handler likewise wraps its work in telemetry.SpanReducerSecretsIAMTrustChain
+// when a Tracer is set (production wires one), with one duration event per
+// phase (load, build, write, follow-up). Facts rejected for a
 // malformed payload increment the shared
 // eshu_dp_reducer_input_invalid_facts_total counter instead, and the reducer
 // executions that run either handler stay covered by

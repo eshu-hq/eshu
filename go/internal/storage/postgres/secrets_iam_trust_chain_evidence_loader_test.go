@@ -79,23 +79,23 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceExpandsActiveAnchors(t *testin
 	for _, want := range []string{
 		"scope.active_generation_id = fact.generation_id",
 		"generation.status = 'active'",
-		"fact.payload->>'service_account_join_key' = ANY($2::text[])",
-		"fact.payload->'bound_service_account_join_keys' ?| $2::text[]",
-		"fact.payload->>'role_arn' = ANY($3::text[])",
-		"fact.payload->'token_policy_join_keys' ?| $5::text[]",
+		"fact.payload->>'service_account_join_key' = ANY($1::text[])",
+		"fact.payload->'bound_service_account_join_keys' ?| $1::text[]",
+		"fact.payload->>'role_arn' = ANY($2::text[])",
+		"fact.payload->'token_policy_join_keys' ?| $4::text[]",
 	} {
 		if !strings.Contains(activeQuery, want) {
 			t.Fatalf("active query missing %q:\n%s", want, activeQuery)
 		}
 	}
-	if !slices.Contains(stringsArg(t, db.queries[1].args[1]), serviceAccountKey) {
-		t.Fatalf("first active expansion missing service account anchor: %#v", db.queries[1].args[1])
+	if !slices.Contains(stringsArg(t, db.queries[1].args[0]), serviceAccountKey) {
+		t.Fatalf("first active expansion missing service account anchor: %#v", db.queries[1].args[0])
 	}
-	if !slices.Contains(stringsArg(t, db.queries[2].args[2]), roleARN) {
-		t.Fatalf("second active expansion missing role ARN anchor: %#v", db.queries[2].args[2])
+	if !slices.Contains(stringsArg(t, db.queries[2].args[1]), roleARN) {
+		t.Fatalf("second active expansion missing role ARN anchor: %#v", db.queries[2].args[1])
 	}
-	if !slices.Contains(stringsArg(t, db.queries[2].args[4]), policyKey) {
-		t.Fatalf("second active expansion missing policy anchor: %#v", db.queries[2].args[4])
+	if !slices.Contains(stringsArg(t, db.queries[2].args[3]), policyKey) {
+		t.Fatalf("second active expansion missing policy anchor: %#v", db.queries[2].args[3])
 	}
 }
 
@@ -160,26 +160,26 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceExpandsGCPWorkloadIdentityAnch
 	}
 	activeQuery := db.queries[1].query
 	for _, want := range []string{
-		"fact.payload->>'gcp_workload_identity_subject_fingerprint' = ANY($4::text[])",
-		"fact.payload->>'target_principal_fingerprint' = ANY($7::text[])",
-		"fact.payload->>'gcp_service_account_email_digest' = ANY($8::text[])",
-		"fact.payload->>'target_service_account_email_digest' = ANY($8::text[])",
+		"fact.payload->>'gcp_workload_identity_subject_fingerprint' = ANY($3::text[])",
+		"fact.payload->>'target_principal_fingerprint' = ANY($6::text[])",
+		"fact.payload->>'gcp_service_account_email_digest' = ANY($7::text[])",
+		"fact.payload->>'target_service_account_email_digest' = ANY($7::text[])",
 	} {
 		if !strings.Contains(activeQuery, want) {
 			t.Fatalf("active query missing %q:\n%s", want, activeQuery)
 		}
 	}
-	if !slices.Contains(stringsArg(t, db.queries[1].args[1]), serviceAccountKey) {
-		t.Fatalf("first active expansion missing service account anchor: %#v", db.queries[1].args[1])
+	if !slices.Contains(stringsArg(t, db.queries[1].args[0]), serviceAccountKey) {
+		t.Fatalf("first active expansion missing service account anchor: %#v", db.queries[1].args[0])
 	}
-	if !slices.Contains(stringsArg(t, db.queries[1].args[3]), subjectFingerprint) {
-		t.Fatalf("first active expansion missing GCP subject anchor: %#v", db.queries[1].args[3])
+	if !slices.Contains(stringsArg(t, db.queries[1].args[2]), subjectFingerprint) {
+		t.Fatalf("first active expansion missing GCP subject anchor: %#v", db.queries[1].args[2])
 	}
-	if !slices.Contains(stringsArg(t, db.queries[1].args[7]), emailDigest) {
-		t.Fatalf("first active expansion missing GCP service-account email digest: %#v", db.queries[1].args[7])
+	if !slices.Contains(stringsArg(t, db.queries[1].args[6]), emailDigest) {
+		t.Fatalf("first active expansion missing GCP service-account email digest: %#v", db.queries[1].args[6])
 	}
-	if !slices.Contains(stringsArg(t, db.queries[2].args[6]), targetPrincipalFingerprint) {
-		t.Fatalf("second active expansion missing target principal fingerprint: %#v", db.queries[2].args[6])
+	if !slices.Contains(stringsArg(t, db.queries[2].args[5]), targetPrincipalFingerprint) {
+		t.Fatalf("second active expansion missing target principal fingerprint: %#v", db.queries[2].args[5])
 	}
 }
 
@@ -324,11 +324,11 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceMarksTruncatedAtExpansionLimit
 			}},
 			{rows: [][]any{
 				secretsIAMTrustChainFactRow(
-					"vault-kv",
+					"vault-policy-next",
 					"vault-scope",
 					"vault-gen",
-					factsidentity.VaultKVMetadataFactKind,
-					`{"mount_join_key":"sha256:vault-mount","kv_path_fingerprint":"sha256:kv-path"}`,
+					factsidentity.VaultACLPolicyFactKind,
+					`{"policy_join_key":"sha256:vault-policy","rules":[{"path_fingerprint":"sha256:kv-path-next"}]}`,
 				),
 			}},
 		},

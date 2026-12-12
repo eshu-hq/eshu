@@ -53,6 +53,7 @@ the right name when adding a new stage.
 | reducer.iam_escalation_materialization | go/internal/telemetry/contract.go | `eshu_dp_iam_escalation_edges_total` | span reducer |
 | reducer.iam_can_perform_materialization | go/internal/telemetry/contract.go | `eshu_dp_iam_can_perform_edges_total` | span reducer |
 | reducer.secrets_iam_graph_projection | go/internal/telemetry/contract.go | `eshu_dp_secrets_iam_graph_nodes_written_total` | span reducer |
+| reducer.secrets_iam_trust_chain | go/internal/telemetry/contract.go | `eshu_dp_secrets_iam_reducer_trust_chains_total` | span reducer |
 | reducer.advisory_catalog_rollup | go/internal/telemetry/contract/supply_chain.go (`SpanReducerAdvisoryCatalogRollup`) | `eshu_dp_advisory_catalog_rollup_runs_total`, `eshu_dp_advisory_catalog_rollup_duration_seconds` | span reducer |
 | canonical.write | go/internal/telemetry/contract.go | `eshu_dp_canonical_write_duration_seconds` | span canonical |
 | canonical.projection | go/internal/telemetry/contract.go | `eshu_dp_canonical_projection_duration_seconds` | span canonical |

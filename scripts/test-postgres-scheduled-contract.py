@@ -218,6 +218,16 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertIn("ESHU_TEST_DELTA_UNION_POSTGRES_DSN", expanded)
         self.assertIn("ESHU_TEST_DELTA_UNION_POSTGRES_DISPOSABLE", expanded)
 
+    def test_secrets_iam_expansion_admin_env_enrolled_in_disposable_storage(self) -> None:
+        """Keep the #12614 planner proof on the disposable storage leg."""
+        prefixes = CONTRACT.ADMIN_ENVS["disposable_storage"]
+        self.assertIn("ESHU_TEST_SECRETS_IAM_EXPANSION_POSTGRES", prefixes)
+        expanded = {f"{prefix}_DSN" for prefix in prefixes} | {
+            f"{prefix}_DISPOSABLE" for prefix in prefixes
+        }
+        self.assertIn("ESHU_TEST_SECRETS_IAM_EXPANSION_POSTGRES_DSN", expanded)
+        self.assertIn("ESHU_TEST_SECRETS_IAM_EXPANSION_POSTGRES_DISPOSABLE", expanded)
+
     def test_clouddns_group_and_contract_entries(self) -> None:
         self.assertEqual(
             CONTRACT.PACKAGES["clouddns"],

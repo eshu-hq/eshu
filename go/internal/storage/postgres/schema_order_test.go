@@ -329,6 +329,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	"fact_records_multi_cloud_drift_uid_idx",
 	"fact_records_aws_cloud_drift_arn_idx",
 	"fact_records_cloud_resource_enrichment_key_stats",
+	// Migration 495 (#12614) adds the secrets/IAM trust-chain expansion
+	// partial index.
+	"fact_records_secrets_iam_trust_chain_idx",
 }
 
 var orderedBootstrapDefinitionNames = append(

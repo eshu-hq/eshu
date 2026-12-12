@@ -4,6 +4,7 @@
 package secretsiam
 
 import (
+	"slices"
 	"strings"
 
 	iamv1 "github.com/eshu-hq/eshu-sdk/factschema/iam/v1"
@@ -191,6 +192,38 @@ func quarantineOrFatal(envelope facts.Envelope, err error, quarantined *[]factde
 		*quarantined = append(*quarantined, q)
 	}
 	return nil, true
+}
+
+// secretsIAMTrustChainBuildFactKinds lists every fact kind the
+// buildSecretsIAMIndex switch below consumes, in switch order. It is the
+// single source the cross-scope expansion loader in storage/postgres
+// derives its indexed kind list from (#12614): adding a case to the switch
+// without adding its kind here fails
+// TestSecretsIAMTrustChainBuildFactKindsMatchBuildSwitch, which probes the
+// switch with one envelope per secrets/IAM kind.
+var secretsIAMTrustChainBuildFactKinds = []string{
+	factsidentity.KubernetesServiceAccountFactKind,
+	factsidentity.KubernetesWorkloadIdentityUseFactKind,
+	factsidentity.EKSIRSAAnnotationFactKind,
+	factsidentity.EKSPodIdentityAssociationFactKind,
+	factsidentity.VaultAuthRoleFactKind,
+	factsidentity.AWSIAMPrincipalFactKind,
+	factsidentity.AWSIAMTrustPolicyFactKind,
+	factsidentity.VaultACLPolicyFactKind,
+	factsidentity.VaultKVMetadataFactKind,
+	factsidentity.GCPIAMPrincipalFactKind,
+	factsidentity.GCPIAMTrustPolicyFactKind,
+	factsidentity.KubernetesGCPWorkloadIdentityBindingFactKind,
+	factsidentity.GCPIAMPermissionPolicyFactKind,
+	factsidentity.SecretsIAMCoverageWarningFactKind,
+}
+
+// SecretsIAMTrustChainBuildFactKinds returns the fact kinds
+// BuildSecretsIAMTrustChainReadModels consumes. Evidence loaders that
+// expand beyond the seed generation must load at least these kinds, or
+// chains depending on the missing kind degrade to partial.
+func SecretsIAMTrustChainBuildFactKinds() []string {
+	return slices.Clone(secretsIAMTrustChainBuildFactKinds)
 }
 
 func buildSecretsIAMIndex(envelopes []facts.Envelope) (secretsIAMIndex, []factdecode.QuarantinedFact, error) {

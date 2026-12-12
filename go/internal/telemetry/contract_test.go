@@ -201,6 +201,7 @@ func TestSpanNames(t *testing.T) {
 		"reducer.iam_escalation_materialization",
 		"reducer.iam_can_perform_materialization",
 		"reducer.secrets_iam_graph_projection",
+		"reducer.secrets_iam_trust_chain",
 		"canonical.write",
 		"canonical.projection",
 		"canonical.retract",

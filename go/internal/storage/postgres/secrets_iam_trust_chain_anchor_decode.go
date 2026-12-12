@@ -72,6 +72,21 @@ const (
 	postgresPersistedVersionlessSchemaVersion = "0.0.0"
 )
 
+// secretsIAMTrustChainAnchorOnlyFactKinds lists the kinds the anchor
+// extractor below consumes that the trust-chain build does not: they
+// contribute role-ARN or service-account anchors for cross-scope
+// expansion even though BuildSecretsIAMTrustChainReadModels never indexes
+// them. The expansion kind list is the union of this slice and
+// secretsiam.SecretsIAMTrustChainBuildFactKinds (#12614);
+// TestSecretsIAMTrustChainExpansionKindsMatchConsumers probes addEnvelope
+// per kind, so a new anchor case without a matching entry here fails.
+var secretsIAMTrustChainAnchorOnlyFactKinds = []string{
+	factsidentity.AWSIAMPermissionPolicyFactKind,
+	factsidentity.AWSIAMPolicyAttachmentFactKind,
+	factsidentity.AWSIAMPermissionBoundaryFactKind,
+	factsidentity.KubernetesServiceAccountTokenPostureFactKind,
+}
+
 // addEnvelope decodes one secrets/IAM fact through factschema only when that
 // fact kind can contribute a join anchor used by the trust-chain SQL predicate.
 func (a *secretsIAMTrustChainAnchors) addEnvelope(env facts.Envelope) error {

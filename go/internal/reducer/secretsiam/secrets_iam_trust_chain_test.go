@@ -567,8 +567,8 @@ func TestSecretsIAMTrustChainHandlerFollowUpErrorFailsHandle(t *testing.T) {
 		Domain:       reducercontract.DomainSecretsIAMTrustChain,
 		SourceSystem: "secrets_iam_posture",
 		Cause:        "secrets/IAM source facts observed",
-	}); err == nil {
-		t.Fatal("Handle() with a failing follow-up writer error = nil, want non-nil")
+	}); !errors.Is(err, errTestFollowUpUnavailable) {
+		t.Fatalf("Handle() with a failing follow-up writer error = %v, want wrapped errTestFollowUpUnavailable", err)
 	}
 }
 
