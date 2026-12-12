@@ -100,7 +100,7 @@ plus one trailing newline.
 
 | File | Copied from (`eshu-collector-aws-cloud`) |
 | --- | --- |
-| `aws_warning_loader_failed_throttled.json` | `testdata/aws_warning_loader_failed_throttled.json` at collector PR `#116` `601073d9b137299e8494fc7bd4ecd329ed8e27dc` (adds `claim_regions: ["us-east-1"]`; originally `#100`) |
+| `aws_warning_loader_failed_throttled.json` | `testdata/aws_warning_loader_failed_throttled.json` at `main` `7dead2baabc86c3d567dade474d04fd56173b881` (PR `#116`, adds `claim_regions: ["us-east-1"]`; originally `#100`) |
 | `aws_warning_loader_failed_budget_exhausted.json` | `testdata/aws_warning_loader_failed_budget_exhausted.json` at the same commit |
 | `aws_warning_loader_failed_posture_truncated.json` | `testdata/aws_warning_loader_failed_posture_truncated.json` at the same commit (originally `#109`) |
 | `aws_relationship_s3_bucket_logs_to_bucket.json` | `frozenWave1S3LoggingPayload` in `s3_wave1_parity_test.go` at `main` `d391ca3ddad5c121237ad1dc47f0e93aab99274d` |
