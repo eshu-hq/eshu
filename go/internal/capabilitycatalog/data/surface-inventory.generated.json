@@ -578,6 +578,11 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/repositories/{repo_id}/working-context",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/repository/manifest-dependencies",
       "readiness": "implemented"
     },

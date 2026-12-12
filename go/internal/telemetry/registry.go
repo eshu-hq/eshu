@@ -209,6 +209,7 @@ var spanNames = []string{
 	SpanQueryDeploymentConfig,
 	SpanQueryContainerImageTagHistory,
 	SpanQueryRepositoryDeployedInfrastructure,
+	SpanQueryRepositoryWorkingContext,
 	SpanQueryToxicCombinations,
 	SpanQuerySecurityFindings,
 	SpanQuerySecurityFindingsSummary,

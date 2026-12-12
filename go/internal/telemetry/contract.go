@@ -833,6 +833,7 @@ const (
 	SpanQueryTerraformModules                 = "query.terraform.modules"
 	SpanQueryDeploymentConfig                 = "query.deployment_config"
 	SpanQueryRepositoryDeployedInfrastructure = "query.repository_deployed_infrastructure"
+	SpanQueryRepositoryWorkingContext         = "query.repository_working_context"
 	SpanQueryToxicCombinations                = "query.toxic_combinations"
 	SpanQuerySecurityFindings                 = "query.security_findings"
 	SpanQuerySecurityFindingsSummary          = "query.security_findings_summary"

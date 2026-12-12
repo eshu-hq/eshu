@@ -27,6 +27,18 @@ this page's title already read "Repositories".
 - `GET /api/v0/repositories/{repo_id}/coverage`
 - `GET /api/v0/repositories/{repo_id}/deployed-infrastructure`
 - `GET /api/v0/repositories/{repo_id}/freshness`
+- `GET /api/v0/repositories/{repo_id}/working-context`
+
+`working-context` (#12645) returns a bounded working context that is always
+smaller than 10,240 bytes, even for hub repositories: capped GitOps, Crossplane
+platform, CI/CD, and package/Terraform sections with exact pre-cap totals, the
+repository's environments (optionally narrowed by `?environment=`), an exact
+`reverse_dependents_count`, and a `risk_tier` (`low`, `medium`, `high`,
+`critical`). Edges are filed by evidence before relationship type, so a
+`DEPLOYS_FROM` reusable-workflow edge lands under CI/CD, not GitOps. The
+`budget` block reports when the relationship scan limit or the byte budget
+trimmed the lists. The classification and risk rules are in the OpenAPI
+operation and `go/internal/query/repository/working/README.md`.
 
 `deployed-infrastructure` also returns a `live_kubernetes` section: up to 25
 live Kubernetes objects the repository deploys, found through the graph GitOps
@@ -43,9 +55,10 @@ be the canonical repository ID, repository name, repository slug, or indexed
 path. The server resolves it to the canonical repository ID before querying.
 
 Scoped tokens are supported on the single-repository `{repo_id}` reads --
-`context`, `story`, `stats`, `tree`, `coverage`, `deployed-infrastructure`, and
-`freshness` (#5167 Group A; freshness already worked from #5143;
-deployed-infrastructure added in #12222). Each resolves the selector through
+`context`, `story`, `stats`, `tree`, `coverage`, `deployed-infrastructure`,
+`working-context`, and `freshness` (#5167 Group A; freshness already worked
+from #5143; deployed-infrastructure added in #12222; working-context added in
+#12645). Each resolves the selector through
 the same grant-filtering path (`resolveRepositorySelectorExactForAccess`), so
 a repository outside the caller's grant renders `404` rather than leaking
 existence, matching every other repository route. The bare list route

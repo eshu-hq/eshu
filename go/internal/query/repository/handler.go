@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/repository"
 	deployedinfra "github.com/eshu-hq/eshu/go/internal/query/repository/deployed/infra"
 	"github.com/eshu-hq/eshu/go/internal/query/repository/readmodel"
+	"github.com/eshu-hq/eshu/go/internal/query/repository/working"
 	artifacts "github.com/eshu-hq/eshu/go/internal/query/repositoryartifacts"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -96,6 +97,12 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 		LiveKubernetes: h.LiveKubernetes,
 		Observability:  h.Observability,
 		IncidentFleet:  h.IncidentFleet,
+	}).Mount(mux)
+	(&working.Handler{
+		Neo4j:   h.Neo4j,
+		Content: h.Content,
+		Profile: h.profile(),
+		Logger:  h.Logger,
 	}).Mount(mux)
 }
 

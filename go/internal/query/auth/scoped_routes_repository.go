@@ -92,3 +92,11 @@ func scopedRepositoryTreeRoute(path string) bool {
 func scopedRepositoryDeployedInfrastructureRoute(path string) bool {
 	return scopedRepositorySingleResourceRoute(path, "/deployed-infrastructure")
 }
+
+// scopedRepositoryWorkingContextRoute reports whether the request targets GET
+// /api/v0/repositories/{repo_id}/working-context (#12645). The handler resolves
+// the selector through selector.ResolveForRequestWithAccess, fails closed on
+// an empty grant, and binds every related repository to the grant in Cypher.
+func scopedRepositoryWorkingContextRoute(path string) bool {
+	return scopedRepositorySingleResourceRoute(path, "/working-context")
+}

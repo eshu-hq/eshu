@@ -130,6 +130,7 @@ GET /api/v0/repositories/{repo_id}/freshness
 GET /api/v0/repositories/{repo_id}/stats
 GET /api/v0/repositories/{repo_id}/story
 GET /api/v0/repositories/{repo_id}/tree
+GET /api/v0/repositories/{repo_id}/working-context
 GET /api/v0/repository/manifest-dependencies
 GET /api/v0/secrets-iam/identity-trust-chains
 GET /api/v0/secrets-iam/posture-gaps

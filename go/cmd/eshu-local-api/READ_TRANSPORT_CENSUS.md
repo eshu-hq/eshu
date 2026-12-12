@@ -105,7 +105,7 @@ reorders; the drift test pins only coverage, not the mapping.
 | PackageRegistry | 7 | read | Native next in order | Count/inventory parity follows base list route |
 | Playbooks | 2 | read | Native anytime | Reader ports only |
 | Profile | 1 | read | Native anytime | Reader ports only |
-| Repositories | 13 | read | Native next in order | Language-inventory and deployed-infrastructure parity follow base list route |
+| Repositories | 14 | read | Native next in order | Language-inventory, deployed-infrastructure, and working-context parity follow base list route |
 | RuntimeDeclarations | 1 | read | Native anytime | Reader ports only |
 | SAML | 3 | read+mutation | Never satellite | Login-state/session stores; via SAMLLoginAdmission |
 | SecretsIAM | 5 | read | Native anytime | Reader ports only |

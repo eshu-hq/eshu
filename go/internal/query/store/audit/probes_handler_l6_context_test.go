@@ -14,9 +14,10 @@ import (
 // contextOverviewHandlerProbes drives every route the source credits to
 // platform_impact.context_overview beyond the ecosystem overview probe in
 // probes_handler_platform_test.go, each on a handler wired like production:
-// the repository list, context, story, stats, coverage, tree and branches
-// routes (wiredRepositoryHandler), the service and workload context, story,
-// API surface, downstream consumer and investigation routes
+// the repository list, context, story, stats, coverage, tree, branches,
+// deployed-infrastructure and working-context routes (wiredRepositoryHandler),
+// the service and workload context, story, API surface, downstream consumer
+// and investigation routes
 // (wiredEntityHandler), the graph entity inventory, the registry bundle
 // search (wiredCodeHandler), the ecosystem graph summary (wiredInfraHandler),
 // and the service intelligence report with the winners read gate off and on
@@ -74,6 +75,8 @@ func contextOverviewHandlerProbes() []handlerProbe {
 		route("repository tree", repo+"/tree", "", repositories),
 		route("repository branches", repo+"/branches", "", repositories),
 		route("repository deployed infrastructure", repo+"/deployed-infrastructure?limit=10", "", repositories),
+		route("repository working context", repo+"/working-context", "", repositories),
+		route("repository working context, environment", repo+"/working-context?environment=prod", "", repositories),
 		route("service context", foundService+"/context", "", entities),
 		route("service context, environment", foundService+"/context?environment=prod&evidence_detail=full", "", entities),
 		route("service story", svc+"/story?repo="+canonicalProbeRepo, "", entities),
