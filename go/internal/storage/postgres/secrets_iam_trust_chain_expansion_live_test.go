@@ -24,16 +24,31 @@ import (
 // fact_records_scope_generation_keyset_idx and filtered fact_kind plus the
 // JSONB anchors in the heap.
 //
+// The fixture is a minimal schema (only the columns the statements read),
+// but it carries the main competing fact_records indexes production has
+// (fact_records_scope_generation_keyset_idx,
+// fact_records_scope_generation_idx and
+// fact_records_collector_status_active_idx, DDL copied from the
+// bootstrap) and a substantial non-matching secrets/IAM population:
+// 20k anchor-mismatched secrets rows in active decoy generations, 5k
+// anchor-matching rows in a superseded generation, and 5k
+// anchor-matching tombstones in an active generation, on top of 100k
+// non-secrets decoys. So the partial index itself is mostly rows the
+// EXISTS active-generation probe or the anchor predicates must reject,
+// not rows the query returns.
+//
 // It covers what the fake-based tests structurally cannot: a planner
 // decision. Both the first-page and cursor statements must plan from
 // fact_records_secrets_iam_trust_chain_idx under a forced generic plan (the
-// mode the services get through database/sql), the keyset index must not
-// appear, and the loader must return only the active cross-scope matches --
-// not the seed generation, not an inactive generation, not a generation
-// the scope points at whose status is not active, not a tombstone.
-// More than one production page of matches shares a single observed_at, so
-// the (observed_at, fact_id) keyset must return every matching row exactly
-// once across the page boundary: none skipped, none repeated.
+// mode the services get through database/sql), no competing fact_records
+// index may appear, and the loader must return only the active cross-scope
+// matches -- not the seed generation, not an inactive generation, not a
+// generation the scope points at whose status is not active, not a
+// tombstone. More than one production page of matches shares a single
+// observed_at, so the (observed_at, fact_id) keyset must return every
+// matching row exactly once across the page boundary: none skipped, none
+// repeated. This proves predicate provability and planner choice at this
+// fixture's density; it is not a production-density benchmark.
 func TestSecretsIAMTrustChainExpansionUsesPartialIndexLive(t *testing.T) {
 	const (
 		schema    = "eshu_12614_secrets_iam_expansion_live"
@@ -121,6 +136,18 @@ CREATE TABLE fact_records (
 );
 CREATE INDEX fact_records_scope_generation_keyset_idx
     ON fact_records (scope_id, generation_id, observed_at ASC, fact_id ASC);
+CREATE INDEX fact_records_scope_generation_idx
+    ON fact_records (scope_id, generation_id, fact_kind, observed_at DESC);
+CREATE INDEX fact_records_collector_status_active_idx
+    ON fact_records (
+        scope_id,
+        generation_id,
+        source_system,
+        fact_kind,
+        observed_at DESC,
+        ingested_at DESC
+    )
+    WHERE is_tombstone = FALSE;
 
 INSERT INTO ingestion_scopes (scope_id, active_generation_id)
 SELECT 'decoy-scope-' || i, 'decoy-gen-' || i FROM generate_series(1, 200) AS i;
@@ -152,6 +179,52 @@ SELECT 'decoy-' || lpad(i::text, 8, '0'),
        TIMESTAMPTZ '2026-06-02 12:00:00+00',
        jsonb_build_object('pad', repeat('x', 200), 'service_account_join_key', 'sha256:decoy-' || i)
 FROM generate_series(1, 100000) AS i;
+
+INSERT INTO fact_records (
+    fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+    collector_kind, source_confidence, source_system, source_fact_key,
+    observed_at, ingested_at, is_tombstone, payload
+)
+SELECT 'nomatch-secrets-' || lpad(i::text, 8, '0'),
+       'decoy-scope-' || (1 + (i % 200)),
+       'decoy-gen-' || (1 + (i % 200)),
+       (ARRAY['k8s_service_account','eks_irsa_annotation','aws_iam_principal','vault_auth_role'])[1 + (i % 4)],
+       'secrets:nomatch:' || i, '1.0.0',
+       'secrets_iam_posture', 'reported', 'secrets_iam_posture', 'nomatch-secrets-' || i,
+       TIMESTAMPTZ '2026-06-02 12:00:00+00' + (i % 86400) * INTERVAL '1 second',
+       TIMESTAMPTZ '2026-06-02 12:00:00+00', FALSE,
+       jsonb_build_object('pad', repeat('x', 200),
+           'service_account_join_key', 'sha256:nonmatch-' || i,
+           'role_arn', 'arn:aws:iam::123456789012:role/nonmatch-' || i)
+FROM generate_series(1, 20000) AS i;
+
+INSERT INTO fact_records (
+    fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+    collector_kind, source_confidence, source_system, source_fact_key,
+    observed_at, ingested_at, is_tombstone, payload
+)
+SELECT 'superseded-match-' || lpad(i::text, 8, '0'),
+       'stale-scope', 'stale-gen-old', 'eks_irsa_annotation',
+       'eks_irsa_annotation:superseded-match-' || i, '1.0.0',
+       'secrets_iam_posture', 'reported', 'secrets_iam_posture', 'superseded-match-' || i,
+       TIMESTAMPTZ '2026-06-02 12:00:00+00' + (i % 86400) * INTERVAL '1 second',
+       TIMESTAMPTZ '2026-06-02 12:00:00+00', FALSE,
+       jsonb_build_object('service_account_join_key', '`+saKey+`')
+FROM generate_series(1, 5000) AS i;
+
+INSERT INTO fact_records (
+    fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+    collector_kind, source_confidence, source_system, source_fact_key,
+    observed_at, ingested_at, is_tombstone, payload
+)
+SELECT 'tombstone-match-' || lpad(i::text, 8, '0'),
+       'aws-scope', 'aws-gen', 'eks_irsa_annotation',
+       'eks_irsa_annotation:tombstone-match-' || i, '1.0.0',
+       'secrets_iam_posture', 'reported', 'secrets_iam_posture', 'tombstone-match-' || i,
+       TIMESTAMPTZ '2026-06-02 12:00:00+00' + (i % 86400) * INTERVAL '1 second',
+       TIMESTAMPTZ '2026-06-02 12:00:00+00', TRUE,
+       jsonb_build_object('service_account_join_key', '`+saKey+`')
+FROM generate_series(1, 5000) AS i;
 
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
@@ -340,6 +413,11 @@ func assertSecretsIAMExpansionPlan(
 	}
 	if strings.Contains(planText, "fact_records_scope_generation_keyset_idx") {
 		t.Fatalf("%s statement fell back to the per-generation keyset scan under %s plan:\n%s", label, planMode, planText)
+	}
+	for _, competing := range []string{"fact_records_scope_generation_idx", "fact_records_collector_status_active_idx"} {
+		if strings.Contains(planText, competing) {
+			t.Fatalf("%s statement used competing index %s under %s plan:\n%s", label, competing, planMode, planText)
+		}
 	}
 	if strings.Contains(planText, "Seq Scan on fact_records") {
 		t.Fatalf("%s statement sequentially scanned fact_records under %s plan:\n%s", label, planMode, planText)

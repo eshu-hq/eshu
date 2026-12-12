@@ -21,34 +21,32 @@ const secretsIAMTrustChainMaxExpansionPasses = 4
 
 // secretsIAMTrustChainExpansionFactKinds is the subset of
 // identity.SecretsIAMFactKinds the trust-chain build or the anchor extractor
-// actually consumes. The remaining kinds (RBAC role/binding, Vault mount,
+// actually consumes, derived as the sorted union of the two consumers'
+// own lists (#12614): secretsiam.SecretsIAMTrustChainBuildFactKinds beside
+// the build switch, and secretsIAMTrustChainAnchorOnlyFactKinds beside the
+// anchor extractor. The remaining kinds (RBAC role/binding, Vault mount,
 // identity entity/alias, secret-engine mount, IAM instance profile and
 // access-analyzer findings) are decoded by neither, so widening the
 // cross-scope scan or its partial index to them would only add heap reads.
 // The literal list in the SQL below, the partial-index predicate in
 // schema_fact_records_secrets_iam.go, and migration 495 must stay in
-// lockstep with this slice: the planner can only use the partial index when
-// the query carries the same literal IN list, because a parameterized
+// sorted-set lockstep with this slice (the parity test enforces sorted set
+// equality, not byte identity): the planner can only use the partial index
+// when the query carries the same literal IN list, because a parameterized
 // ANY($n::text[]) never proves the index predicate under a generic plan.
-var secretsIAMTrustChainExpansionFactKinds = []string{
-	factsidentity.AWSIAMPrincipalFactKind,
-	factsidentity.AWSIAMTrustPolicyFactKind,
-	factsidentity.AWSIAMPermissionPolicyFactKind,
-	factsidentity.AWSIAMPolicyAttachmentFactKind,
-	factsidentity.AWSIAMPermissionBoundaryFactKind,
-	factsidentity.GCPIAMPrincipalFactKind,
-	factsidentity.GCPIAMTrustPolicyFactKind,
-	factsidentity.GCPIAMPermissionPolicyFactKind,
-	factsidentity.KubernetesServiceAccountFactKind,
-	factsidentity.KubernetesWorkloadIdentityUseFactKind,
-	factsidentity.KubernetesGCPWorkloadIdentityBindingFactKind,
-	factsidentity.KubernetesServiceAccountTokenPostureFactKind,
-	factsidentity.EKSIRSAAnnotationFactKind,
-	factsidentity.EKSPodIdentityAssociationFactKind,
-	factsidentity.VaultAuthRoleFactKind,
-	factsidentity.VaultACLPolicyFactKind,
-	factsidentity.VaultKVMetadataFactKind,
-	factsidentity.SecretsIAMCoverageWarningFactKind,
+var secretsIAMTrustChainExpansionFactKinds = unionSortedFactKinds(
+	secretsiam.SecretsIAMTrustChainBuildFactKinds(),
+	secretsIAMTrustChainAnchorOnlyFactKinds,
+)
+
+// unionSortedFactKinds returns the sorted, de-duplicated union of two kind
+// lists so the derived expansion slice has one stable order.
+func unionSortedFactKinds(a []string, b []string) []string {
+	out := make([]string, 0, len(a)+len(b))
+	out = append(out, a...)
+	out = append(out, b...)
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // The first page and the cursor pages are separate statements on purpose:

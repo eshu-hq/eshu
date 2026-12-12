@@ -17,10 +17,12 @@ const secretsIAMTrustChainExpansionIndexName = "fact_records_secrets_iam_trust_c
 // and payload predicates demoted to heap filters. The index carries no
 // INCLUDE columns, because the query selects payload, so no index-only
 // scan is possible and extra columns would only widen every entry. The
-// kind list must stay byte-identical to
+// kind list must stay in sorted-set lockstep with
 // secretsIAMTrustChainExpansionFactKinds, the query's literal IN list, and
 // migration 495, which builds the index concurrently on existing
-// deployments; drift in any one of them makes the index unusable.
+// deployments (TestSecretsIAMTrustChainKindListsMatchExactly enforces
+// sorted set equality, not byte identity); drift in any one of them makes
+// the index unusable.
 const secretsIAMTrustChainFactRecordReadIndexesSQL = `
 CREATE INDEX IF NOT EXISTS fact_records_secrets_iam_trust_chain_idx
     ON fact_records (observed_at ASC, fact_id ASC)

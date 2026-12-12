@@ -82,26 +82,26 @@ func TestSecretsIAMTrustChainHandlerEmitsPhaseTimings(t *testing.T) {
 	for _, kv := range span.Attributes() {
 		attrs[string(kv.Key)] = kv.Value
 	}
-	if got := attrs["seed_fact_count"].AsInt64(); got != 1 {
-		t.Fatalf("seed_fact_count = %d, want 1", got)
+	if got := attrs["secrets_iam_trust_chain.seed_fact_count"].AsInt64(); got != 1 {
+		t.Fatalf("secrets_iam_trust_chain.seed_fact_count = %d, want 1", got)
 	}
-	if got := attrs["loaded_fact_count"].AsInt64(); got != 1 {
-		t.Fatalf("loaded_fact_count = %d, want 1", got)
+	if got := attrs["secrets_iam_trust_chain.loaded_fact_count"].AsInt64(); got != 1 {
+		t.Fatalf("secrets_iam_trust_chain.loaded_fact_count = %d, want 1", got)
 	}
-	if got := attrs["expansion_passes"].AsInt64(); got != 2 {
-		t.Fatalf("expansion_passes = %d, want 2", got)
+	if got := attrs["secrets_iam_trust_chain.expansion_passes"].AsInt64(); got != 2 {
+		t.Fatalf("secrets_iam_trust_chain.expansion_passes = %d, want 2", got)
 	}
 	events := map[string]float64{}
 	for _, event := range span.Events() {
 		found := false
 		for _, kv := range event.Attributes {
-			if string(kv.Key) == "duration_seconds" {
+			if string(kv.Key) == "secrets_iam_trust_chain.duration_seconds" {
 				found = true
 				events[event.Name] = kv.Value.AsFloat64()
 			}
 		}
 		if !found {
-			t.Fatalf("phase event %q missing duration_seconds attribute", event.Name)
+			t.Fatalf("phase event %q missing secrets_iam_trust_chain.duration_seconds attribute", event.Name)
 		}
 	}
 	// Deterministic durations through the injected simulated clock: the
@@ -118,7 +118,7 @@ func TestSecretsIAMTrustChainHandlerEmitsPhaseTimings(t *testing.T) {
 			t.Fatalf("missing phase event %q; got %v", want, events)
 		}
 		if got != wantSeconds {
-			t.Fatalf("phase event %q duration_seconds = %v, want %v", want, got, wantSeconds)
+			t.Fatalf("phase event %q secrets_iam_trust_chain.duration_seconds = %v, want %v", want, got, wantSeconds)
 		}
 	}
 }

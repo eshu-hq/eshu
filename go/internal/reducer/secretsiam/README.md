@@ -41,6 +41,7 @@ them, and nothing else in the reducer depends on its internals.
 | `PostgresSecretsIAMTrustChainWriter` | the Postgres implementation of that writer |
 | `SecretsIAMTrustChainHandler` | the trust-chain reducer handler |
 | `BuildSecretsIAMTrustChainReadModels` | the pure read-model builder |
+| `SecretsIAMTrustChainBuildFactKinds` | the fact kinds that builder consumes; the expansion loader derives its cross-scope kind list from it |
 | `TrustChainDomainDefinition` | the trust-chain additive domain definition |
 | `SecretsIAMGraphWriter` | the four node and five edge write methods, plus scope retract |
 | `SecretsIAMGraphProjectionHandler` | the graph projection reducer handler |
@@ -118,9 +119,10 @@ name them:
 | graph projection | `eshu_dp_secrets_iam_graph_edges_written_total` | `edge_type` |
 | graph projection | `eshu_dp_secrets_iam_graph_skipped_total` | `skip_reason` |
 
-The graph projection handler also wraps its work in the
-`reducer.secrets_iam_graph_projection` span. The trust-chain handler
-wraps its work in the `reducer.secrets_iam_trust_chain` span, with one
+The graph projection handler also wraps its work, when a Tracer is set,
+in the `reducer.secrets_iam_graph_projection` span. The trust-chain
+handler likewise wraps its work in the `reducer.secrets_iam_trust_chain`
+span when a Tracer is set (production wires one), with one
 duration event per phase (load, build, write, follow-up) and the
 seed/loaded fact counts plus expansion pass count as attributes; its
 completion log carries the same phase seconds, and its failure log

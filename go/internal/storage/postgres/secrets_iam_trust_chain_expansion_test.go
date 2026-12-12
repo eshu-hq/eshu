@@ -5,13 +5,17 @@ package postgres
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
 )
 
 // TestSecretsIAMTrustChainExpansionQueriesSplitAndSelective pins the #12614
@@ -246,6 +250,133 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceNotTruncatedWhenLastPassAddsNo
 	}
 	if got, want := len(db.queries), secretsIAMTrustChainMaxExpansionPasses+1; got != want {
 		t.Fatalf("QueryContext calls = %d, want %d", got, want)
+	}
+}
+
+// TestSecretsIAMTrustChainExpansionKindsMatchConsumers ties the derived
+// expansion list to its real consumers (#12614): the trust-chain build
+// (whose switch is probed against its exported list inside secretsiam by
+// TestSecretsIAMTrustChainBuildFactKindsMatchBuildSwitch) and the anchor
+// extractor, probed here per kind. An empty payload fails every anchor
+// decoder, so a decode error — or a harvested anchor — proves addEnvelope
+// dispatched on the kind; an ignored kind returns nil with no anchors.
+// The expansion list must equal build kinds union anchor-consumed kinds,
+// and the anchor-only list must equal anchor-consumed minus build kinds,
+// so adding a case to either switch without updating its list fails here
+// instead of silently degrading cross-scope chains to partial.
+func TestSecretsIAMTrustChainExpansionKindsMatchConsumers(t *testing.T) {
+	t.Parallel()
+
+	var anchorConsumed []string
+	for _, kind := range factsidentity.SecretsIAMFactKinds() {
+		version, _ := factsidentity.SecretsIAMSchemaVersion(kind)
+		anchors := emptySecretsIAMTrustChainAnchors()
+		err := anchors.addEnvelope(facts.Envelope{
+			FactID:        "probe-" + kind,
+			FactKind:      kind,
+			SchemaVersion: version,
+			Payload:       map[string]any{},
+		})
+		if err != nil || anchors.hasAny() {
+			anchorConsumed = append(anchorConsumed, kind)
+		}
+	}
+	slices.Sort(anchorConsumed)
+
+	buildKinds := secretsiam.SecretsIAMTrustChainBuildFactKinds()
+	if got := unionSortedFactKinds(buildKinds, anchorConsumed); !slices.Equal(got, secretsIAMTrustChainExpansionFactKinds) {
+		t.Fatalf("build union anchor-consumed = %v, want expansion kinds %v", got, secretsIAMTrustChainExpansionFactKinds)
+	}
+	var anchorOnly []string
+	for _, kind := range anchorConsumed {
+		if !slices.Contains(buildKinds, kind) {
+			anchorOnly = append(anchorOnly, kind)
+		}
+	}
+	wantAnchorOnly := slices.Clone(secretsIAMTrustChainAnchorOnlyFactKinds)
+	slices.Sort(wantAnchorOnly)
+	if !slices.Equal(anchorOnly, wantAnchorOnly) {
+		t.Fatalf("anchor-consumed minus build = %v, want anchor-only kinds %v", anchorOnly, wantAnchorOnly)
+	}
+}
+
+// TestFactStoreLoadSecretsIAMTrustChainEvidenceCursorPageArgs proves the
+// cursor statement wiring hermetically (#12614): a full first expansion
+// page forces the cursor query, whose $10/$11 args must be the last row
+// of the previous page (observed_at, fact_id) with $12 the page size.
+// The 500 returned rows share the seed's service-account anchor, so the
+// frontier empties after one pass and no further pass runs.
+func TestFactStoreLoadSecretsIAMTrustChainEvidenceCursorPageArgs(t *testing.T) {
+	t.Parallel()
+
+	fullPage := make([][]any, 0, listFactsByKindPageSize)
+	for i := range listFactsByKindPageSize {
+		fullPage = append(fullPage, secretsIAMTrustChainFactRow(
+			fmt.Sprintf("expansion-%04d", i),
+			"other-scope",
+			"other-gen",
+			factsidentity.KubernetesServiceAccountFactKind,
+			`{"service_account_join_key":"sha256:service-account"}`,
+		))
+	}
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{
+				secretsIAMTrustChainFactRow(
+					"k8s-sa",
+					"k8s-scope",
+					"k8s-gen",
+					factsidentity.KubernetesServiceAccountFactKind,
+					`{"service_account_join_key":"sha256:service-account"}`,
+				),
+			}},
+			{rows: fullPage},
+			{rows: nil},
+		},
+	}
+	store := NewFactStore(db)
+
+	envelopes, _, err := store.LoadSecretsIAMTrustChainEvidence(context.Background(), reducercontract.Intent{
+		ScopeID:      "k8s-scope",
+		GenerationID: "k8s-gen",
+		Domain:       reducer.DomainSecretsIAMTrustChain,
+	})
+	if err != nil {
+		t.Fatalf("LoadSecretsIAMTrustChainEvidence() error = %v, want nil", err)
+	}
+	if got, want := len(envelopes), listFactsByKindPageSize+1; got != want {
+		t.Fatalf("len(envelopes) = %d, want %d", got, want)
+	}
+	if got, want := len(db.queries), 3; got != want {
+		t.Fatalf("QueryContext calls = %d, want %d (seed, first page, cursor page)", got, want)
+	}
+	firstPage := db.queries[1]
+	if firstPage.query != listActiveSecretsIAMTrustChainFactsQuery {
+		t.Fatalf("page 1 query is not the first-page statement:\n%s", firstPage.query)
+	}
+	cursor := db.queries[2]
+	if cursor.query != listActiveSecretsIAMTrustChainFactsCursorQuery {
+		t.Fatalf("page 2 query is not the cursor statement:\n%s", cursor.query)
+	}
+	if got, want := len(cursor.args), 12; got != want {
+		t.Fatalf("cursor arg count = %d, want %d", got, want)
+	}
+	wantObservedAt := time.Date(2026, time.June, 2, 12, 0, 0, 0, time.UTC)
+	wantFactID := fmt.Sprintf("expansion-%04d", listFactsByKindPageSize-1)
+	if got, ok := cursor.args[9].(time.Time); !ok || !got.Equal(wantObservedAt) {
+		t.Fatalf("cursor $10 observed_at = %#v, want %v (last row of first page)", cursor.args[9], wantObservedAt)
+	}
+	if got := cursor.args[10]; got != wantFactID {
+		t.Fatalf("cursor $11 fact_id = %#v, want %q (last row of first page)", got, wantFactID)
+	}
+	if got := cursor.args[11]; got != listFactsByKindPageSize {
+		t.Fatalf("cursor $12 limit = %#v, want page size %d", got, listFactsByKindPageSize)
+	}
+	if got := cursor.args[7]; got != "k8s-scope" {
+		t.Fatalf("cursor seed scope arg = %#v, want k8s-scope", got)
+	}
+	if got := cursor.args[8]; got != "k8s-gen" {
+		t.Fatalf("cursor seed generation arg = %#v, want k8s-gen", got)
 	}
 }
 

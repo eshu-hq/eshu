@@ -254,10 +254,10 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 	}
 	if span != nil {
 		span.SetAttributes(
-			attribute.Int("seed_fact_count", stats.SeedFactCount),
-			attribute.Int("loaded_fact_count", stats.LoadedFactCount),
-			attribute.Int("expansion_passes", stats.ExpansionPasses),
-			attribute.Bool("truncated", stats.Truncated),
+			attribute.Int("secrets_iam_trust_chain.seed_fact_count", stats.SeedFactCount),
+			attribute.Int("secrets_iam_trust_chain.loaded_fact_count", stats.LoadedFactCount),
+			attribute.Int("secrets_iam_trust_chain.expansion_passes", stats.ExpansionPasses),
+			attribute.Bool("secrets_iam_trust_chain.truncated", stats.Truncated),
 		)
 	}
 	// BuildSecretsIAMTrustChainReadModels decodes the aws_iam_principal facts it
@@ -387,7 +387,7 @@ func recordTrustChainPhase(span trace.Span, name string, duration time.Duration)
 		return
 	}
 	span.AddEvent(name, trace.WithAttributes(
-		attribute.Float64("duration_seconds", duration.Seconds()),
+		attribute.Float64("secrets_iam_trust_chain.duration_seconds", duration.Seconds()),
 	))
 }
 
