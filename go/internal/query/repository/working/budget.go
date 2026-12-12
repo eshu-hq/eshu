@@ -131,15 +131,15 @@ func trimLongestList(resp *Response) bool {
 			resp.Environments.Truncated = true
 		}},
 	}
-	best := -1
-	for i, l := range lists {
-		if l.n > 0 && (best < 0 || l.n > lists[best].n) {
-			best = i
+	var best *list
+	for i := range lists {
+		if lists[i].n > 0 && (best == nil || lists[i].n > best.n) {
+			best = &lists[i]
 		}
 	}
-	if best < 0 {
+	if best == nil {
 		return false
 	}
-	lists[best].trim()
+	best.trim()
 	return true
 }
