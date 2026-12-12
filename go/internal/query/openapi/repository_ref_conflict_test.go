@@ -66,3 +66,39 @@ func TestRepositoryRefConflictComponents(t *testing.T) {
 		t.Errorf("RepositoryRefConflictError.code enum = %v, want %v", got, want)
 	}
 }
+
+// TestRepositoryComponentDocumentsRoleSummaryFields pins the Repository row
+// fields the full list projection emits for #12678: role with its closed
+// enum, workload_count as a non-negative integer, and platforms and
+// infra_families as string arrays.
+func TestRepositoryComponentDocumentsRoleSummaryFields(t *testing.T) {
+	t.Parallel()
+
+	var spec map[string]any
+	if err := json.Unmarshal([]byte(Spec()), &spec); err != nil {
+		t.Fatalf("unmarshal spec: %v", err)
+	}
+	components, _ := spec["components"].(map[string]any)
+	schemas, _ := components["schemas"].(map[string]any)
+	repository, _ := schemas["Repository"].(map[string]any)
+	properties, ok := repository["properties"].(map[string]any)
+	if !ok {
+		t.Fatal("components.schemas.Repository has no properties")
+	}
+
+	role, _ := properties["role"].(map[string]any)
+	if got, want := role["enum"], []any{"service", "iac", "library", "repository"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("Repository.role enum = %#v, want %#v", got, want)
+	}
+	workloads, _ := properties["workload_count"].(map[string]any)
+	if workloads["type"] != "integer" || workloads["minimum"] != float64(0) {
+		t.Errorf("Repository.workload_count = %#v, want integer with minimum 0", workloads)
+	}
+	for _, field := range []string{"platforms", "infra_families"} {
+		prop, _ := properties[field].(map[string]any)
+		items, _ := prop["items"].(map[string]any)
+		if prop["type"] != "array" || items["type"] != "string" {
+			t.Errorf("Repository.%s = %#v, want an array of strings", field, prop)
+		}
+	}
+}

@@ -299,7 +299,7 @@ source_coverage:
         count: 1
         non_hot:
           class: label_inventory
-          source_sha256: 8876318c4c7dcf48bfd1587bc36beaeb015d97533de0296df8f10998b733706e
+          source_sha256: 1b45e2dc77a1d3d389ffb1dac2042d3c9973a1627ac1a9b3384c29725c50fa98
           label: "Repository"
           max_results: 501
   - file: repository/list_filter.go
@@ -311,6 +311,24 @@ source_coverage:
           source_sha256: 92cc0924d6b71e217679f478ecb823689a735470b831ff0e9c2ee7c857efadbb
           label: "Repository"
           max_results: 1
+      - symbol: "queryRepositoryRoleGraphSummary"
+        count: 2
+        non_hot:
+          class: keyed_support
+          source_sha256: 7482663d0325a4ad39c72b0abb399a00d000b2efe5cc0c6138b74e89f2b282a5
+          key_bound: bounded_key_batch
+          max_keys: 500
+          max_results: 8001
+  - file: repository/groups.go
+    calls:
+      - symbol: "resolveRepositoryClusterHubNames"
+        count: 1
+        non_hot:
+          class: keyed_support
+          source_sha256: 9ed2b0b719941d12d854656a7919a46fbcba5644cb670f7135c4c6dc121443ca
+          key_bound: bounded_key_batch
+          max_keys: 500
+          max_results: 500
   - file: repository/api_surface.go
     calls:
       - {symbol: "QueryRepoAPISurface", count: 2, non_hot: {class: keyed_support, source_sha256: 7a74a2e06b427d9948fc33b031ddaadc7ab6a11aade866feb343a5b68058f0fb, key_bound: single_key, max_results: 50}}

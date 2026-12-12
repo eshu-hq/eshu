@@ -6,8 +6,10 @@ package repository
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"math"
 	"net/http"
+	"sort"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -152,13 +154,6 @@ func repositoryInventoryResponseWithProjection(repos []map[string]any, page read
 // Repository node scan that the backing store optimises for label counts.
 const repositoryCountCypher = `MATCH (r:Repository) RETURN count(r) AS total`
 
-// isRepositoryCountCypher reports whether a Cypher string is the bounded count
-// query emitted by queryRepositoryTotal. Test fakes use this to dispatch the
-// count response separately from the page response.
-func isRepositoryCountCypher(cypher string) bool {
-	return cypher == repositoryCountCypher
-}
-
 // queryRepositoryTotal runs a bounded COUNT query and returns the true number
 // of Repository nodes visible to the caller. A failed or malformed count is an
 // error rather than an exact zero because zero is a valid, materially different
@@ -211,4 +206,219 @@ func queryRepositoryTotal(ctx context.Context, graph querycontract.GraphQuery, a
 		return 0, fmt.Errorf("repository total: count query returned negative total")
 	}
 	return total, nil
+}
+
+// Repository role summary (#12678): page-scoped signals on full list rows.
+const (
+	repositoryRoleService    = "service"
+	repositoryRoleIaC        = "iac"
+	repositoryRoleLibrary    = "library"
+	repositoryRoleRepository = "repository"
+
+	// repositoryRoleSummaryIncompleteReason discloses that a role-summary
+	// read failed, was truncated, or had no source (no graph, or a content
+	// store without RepositoryEntityTypePresenceStore): a row's zero
+	// workload_count, empty platforms or infra_families, and the role derived
+	// from them may be missing evidence, not a confirmed negative.
+	repositoryRoleSummaryIncompleteReason = "repository_role_summary_incomplete"
+
+	// repositoryRolePlatformsPerRepo bounds the distinct platform rows read
+	// per page repository.
+	repositoryRolePlatformsPerRepo = 16
+)
+
+// RepositoryEntityTypePresenceStore is the optional content-store port behind
+// infra_families: for each of repoIDs, the subset of entityTypes it holds at
+// least one content entity of. A store without it leaves infra_families empty
+// and the page discloses repositoryRoleSummaryIncompleteReason.
+type RepositoryEntityTypePresenceStore interface {
+	RepositoryEntityTypePresence(ctx context.Context, repoIDs, entityTypes []string) (map[string][]string, error)
+}
+
+// repositoryRoleWorkloadCountCypher counts each page repository's defined
+// workloads: one row per repository that defines any, anchored on the
+// Repository ids of the page (at most readmodel.ListMaxLimit keys). The page
+// ids are already admitted, and a scoped caller's grant is still applied so
+// every scoped graph read carries it.
+func repositoryRoleWorkloadCountCypher(access querycontract.RepositoryAccessFilter) string {
+	return fmt.Sprintf(`
+		MATCH (r:Repository)-[:DEFINES]->(w:Workload)
+		WHERE r.id IN $repo_ids%s
+		RETURN r.id AS repo_id, count(DISTINCT w) AS workload_count
+	`, repositoryRoleGrantPredicate(access))
+}
+
+// repositoryRolePlatformCypher reads the distinct runtime platform types of
+// each page repository's workload instances, the same path the story's
+// platform_types read follows, bounded by $limit.
+func repositoryRolePlatformCypher(access querycontract.RepositoryAccessFilter) string {
+	return fmt.Sprintf(`
+		MATCH (r:Repository)-[:DEFINES]->(w:Workload)
+		WHERE r.id IN $repo_ids%s
+		MATCH (w)<-[:INSTANCE_OF]-(i:WorkloadInstance)
+		MATCH (i)-[:RUNS_ON]->(p:Platform)
+		RETURN DISTINCT r.id AS repo_id, p.type AS platform_type
+		ORDER BY repo_id, platform_type
+		LIMIT $limit
+	`, repositoryRoleGrantPredicate(access))
+}
+
+// repositoryRoleGrantPredicate is the scoped caller's grant on r, joined with
+// a leading " AND " on the same line (NornicDB v1.3.3 drops an AND that opens
+// a line), or "" for an unscoped caller.
+func repositoryRoleGrantPredicate(access querycontract.RepositoryAccessFilter) string {
+	if !access.Scoped() {
+		return ""
+	}
+	return " AND " + access.GraphCondition("r")
+}
+
+// repositoryRoleSummary holds the page-scoped role signals keyed by
+// repository id. incomplete is the disclosure bit.
+type repositoryRoleSummary struct {
+	workloadCounts map[string]int
+	platforms      map[string][]string
+	entityTypes    map[string][]string
+	incomplete     bool
+}
+
+// loadRepositoryRoleSummary reads the role signals for the page's repository
+// ids: workload counts and platforms from the graph, infrastructure entity
+// types from the content store. Each read degrades to incomplete instead of
+// failing the page, which stays an otherwise-complete answer.
+func loadRepositoryRoleSummary(
+	ctx context.Context,
+	logger *slog.Logger,
+	graph querycontract.GraphQuery,
+	content querycontract.ContentStore,
+	access querycontract.RepositoryAccessFilter,
+	repos []map[string]any,
+) repositoryRoleSummary {
+	summary := repositoryRoleSummary{
+		workloadCounts: map[string]int{},
+		platforms:      map[string][]string{},
+		entityTypes:    map[string][]string{},
+	}
+	ids := make([]string, 0, len(repos))
+	for _, repo := range repos {
+		if id := querycontract.StringVal(repo, "id"); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return summary
+	}
+	timer := startRepositoryQueryStage(ctx, logger, "repository_list", "", "role_summary")
+	graphErr := queryRepositoryRoleGraphSummary(ctx, graph, access, ids, &summary)
+	var typesErr error
+	store, ok := content.(RepositoryEntityTypePresenceStore)
+	if ok {
+		summary.entityTypes, typesErr = store.RepositoryEntityTypePresence(ctx, ids, InfrastructureEntityTypes)
+	}
+	if !ok || typesErr != nil {
+		summary.incomplete = true
+	}
+	if !ok || typesErr != nil || summary.entityTypes == nil {
+		summary.entityTypes = map[string][]string{}
+	}
+	if graphErr != nil {
+		summary.incomplete = true
+	}
+	timer.Done(ctx,
+		slog.Int("repo_count", len(ids)),
+		slog.Bool("graph_available", graph != nil),
+		slog.Bool("graph_error", graphErr != nil),
+		slog.Bool("infra_store_available", ok),
+		slog.Bool("infra_error", typesErr != nil),
+		slog.Bool("incomplete", summary.incomplete),
+	)
+	return summary
+}
+
+// queryRepositoryRoleGraphSummary fills workload counts and platforms. A nil
+// graph (content-only path) or a truncated platform read marks the summary
+// incomplete; a read error is returned.
+func queryRepositoryRoleGraphSummary(ctx context.Context, graph querycontract.GraphQuery, access querycontract.RepositoryAccessFilter, ids []string, summary *repositoryRoleSummary) error {
+	if graph == nil {
+		summary.incomplete = true
+		return nil
+	}
+	rows, err := graph.Run(ctx, repositoryRoleWorkloadCountCypher(access), access.GraphParams(map[string]any{"repo_ids": ids}))
+	if err != nil {
+		return fmt.Errorf("repository role workload counts: %w", err)
+	}
+	for _, row := range rows {
+		if id := querycontract.StringVal(row, "repo_id"); id != "" {
+			summary.workloadCounts[id] = querycontract.IntVal(row, "workload_count")
+		}
+	}
+	limit := len(ids) * repositoryRolePlatformsPerRepo
+	rows, err = graph.Run(ctx, repositoryRolePlatformCypher(access), access.GraphParams(map[string]any{"repo_ids": ids, "limit": limit + 1}))
+	if err != nil {
+		return fmt.Errorf("repository role platforms: %w", err)
+	}
+	if len(rows) > limit {
+		rows, summary.incomplete = rows[:limit], true
+	}
+	for _, row := range rows {
+		id, platform := querycontract.StringVal(row, "repo_id"), querycontract.StringVal(row, "platform_type")
+		if id != "" && platform != "" {
+			summary.platforms[id] = append(summary.platforms[id], platform)
+		}
+	}
+	return nil
+}
+
+// applyRepositoryRoleSummary writes workload_count, platforms,
+// infra_families, and role onto one full list row. platforms and
+// infra_families are sorted, unique, non-empty, never nil, and disjoint:
+// an infrastructure family already named as a platform is dropped.
+func applyRepositoryRoleSummary(repo map[string]any, summary repositoryRoleSummary) {
+	id := querycontract.StringVal(repo, "id")
+	platforms := sortedUniqueStrings(summary.platforms[id], nil)
+	families := make([]string, 0, len(summary.entityTypes[id]))
+	for _, entityType := range summary.entityTypes[id] {
+		families = append(families, infraFamilyForEntityType(entityType))
+	}
+	families = sortedUniqueStrings(families, platforms)
+	workloads := max(summary.workloadCounts[id], 0)
+	repo["workload_count"] = workloads
+	repo["platforms"] = platforms
+	repo["infra_families"] = families
+	repo["role"] = repositoryRole(workloads, families, querycontract.BoolVal(repo, "is_dependency"))
+}
+
+// repositoryRole classifies a repository: service when it defines workloads,
+// iac when it holds infrastructure entities but no workloads, library when
+// other repositories depend on it, repository otherwise.
+func repositoryRole(workloadCount int, infraFamilies []string, isDependency bool) string {
+	switch {
+	case workloadCount > 0:
+		return repositoryRoleService
+	case len(infraFamilies) > 0:
+		return repositoryRoleIaC
+	case isDependency:
+		return repositoryRoleLibrary
+	default:
+		return repositoryRoleRepository
+	}
+}
+
+// sortedUniqueStrings returns the sorted, unique, non-empty values not in
+// exclude, as a non-nil slice.
+func sortedUniqueStrings(values, exclude []string) []string {
+	skip := make(map[string]struct{}, len(values)+len(exclude))
+	for _, value := range exclude {
+		skip[value] = struct{}{}
+	}
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		if _, done := skip[value]; done || value == "" {
+			continue
+		}
+		skip[value] = struct{}{}
+		out = append(out, value)
+	}
+	sort.Strings(out)
+	return out
 }

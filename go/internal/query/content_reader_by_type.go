@@ -7,8 +7,10 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/eshu-hq/eshu/go/internal/query/repository"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -141,4 +143,64 @@ func scanEntityContentRows(rows db.Rows, span trace.Span, errContext string) ([]
 		return results, err
 	}
 	return results, nil
+}
+
+// The repository list role summary (#12678) reads infra families through
+// this optional port; the assertion keeps the concrete reader wired to it.
+var _ repository.RepositoryEntityTypePresenceStore = (*ContentReader)(nil)
+
+// RepositoryEntityTypePresence returns, for each of repoIDs, the subset of
+// entityTypes it holds at least one content entity of. It is one grouped
+// statement over the repository list page (at most the list page limit of
+// ids), so its output is bounded by len(repoIDs) x len(entityTypes) rows.
+// Empty input returns an empty map without a query.
+//
+// It runs with pgx.QueryExecModeCacheDescribe so PostgreSQL plans it with the
+// bound arrays on every call. With the values visible, PostgreSQL 18 answers
+// from an index-only skip scan of content_entities_repo_language_type_idx that
+// touches only the asked types; the cached generic plan, which the planner
+// costs lower and adopts after five executions, scans every page repository's
+// entities through content_entities_repo_idx instead (synthetic 2M-row
+// table, 500 repositories: about 8 ms custom versus about 175 ms generic).
+func (cr *ContentReader) RepositoryEntityTypePresence(ctx context.Context, repoIDs, entityTypes []string) (map[string][]string, error) {
+	presence := make(map[string][]string, len(repoIDs))
+	if cr == nil || cr.db == nil || len(repoIDs) == 0 || len(entityTypes) == 0 {
+		return presence, nil
+	}
+	ctx, span := cr.tracer.Start(
+		ctx, "postgres.query",
+		trace.WithAttributes(
+			attribute.String("db.system", "postgresql"),
+			attribute.String("db.operation", "repository_entity_type_presence"),
+			attribute.String("db.sql.table", "content_entities"),
+			attribute.Int("eshu.repository_count", len(repoIDs)),
+		),
+	)
+	defer span.End()
+
+	rows, err := cr.db.QueryContext(ctx, `
+		SELECT repo_id, entity_type
+		FROM content_entities
+		WHERE repo_id = ANY($1::text[]) AND entity_type = ANY($2::text[])
+		GROUP BY repo_id, entity_type
+		ORDER BY repo_id, entity_type
+	`, pgx.QueryExecModeCacheDescribe, array.Of(repoIDs), array.Of(entityTypes))
+	if err != nil {
+		span.RecordError(err)
+		return nil, fmt.Errorf("repository entity type presence: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var repoID, entityType string
+		if err := rows.Scan(&repoID, &entityType); err != nil {
+			span.RecordError(err)
+			return nil, fmt.Errorf("scan repository entity type presence: %w", err)
+		}
+		presence[repoID] = append(presence[repoID], entityType)
+	}
+	if err := rows.Err(); err != nil {
+		span.RecordError(err)
+		return nil, fmt.Errorf("iterate repository entity type presence: %w", err)
+	}
+	return presence, nil
 }

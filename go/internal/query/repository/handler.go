@@ -143,16 +143,18 @@ func (h *Handler) listRepositories(w http.ResponseWriter, r *http.Request) {
 		total := len(repos)
 		repos, truncated := readmodel.PageRepositoryMaps(repos, page)
 		var stage listAnnotationStage
+		var extraReasons []string
 		if compact {
 			repos, stage, err = annotateListPageCompact(r.Context(), h.Retirements, repos)
 		} else {
+			extraReasons = decorateRepositoryListPage(r.Context(), h.Logger, nil, h.Content, access, repos, repositoryDependencyEvidence{})
 			repos, stage, err = annotateListPageWithSelectionAndRetirement(r.Context(), h.Selections, h.Retirements, repos)
 		}
 		if err != nil {
 			writeReadFailure(w, r, err, "platform_impact.context_overview", stage.failureMessage())
 			return
 		}
-		querycontract.WriteSuccess(w, r, http.StatusOK, repositoryInventoryResponseWithProjection(repos, page, truncated, total, projection), querycontract.BuildTruthEnvelope(h.profile(), "platform_impact.context_overview", querycontract.TruthBasisContentIndex, "resolved from bounded repository content catalog"))
+		querycontract.WriteSuccess(w, r, http.StatusOK, repositoryInventoryResponseWithProjection(repos, page, truncated, total, projection, extraReasons...), querycontract.BuildTruthEnvelope(h.profile(), "platform_impact.context_overview", querycontract.TruthBasisContentIndex, "resolved from bounded repository content catalog"))
 		return
 	}
 	if access.Empty() {
@@ -214,13 +216,13 @@ func (h *Handler) listRepositories(w http.ResponseWriter, r *http.Request) {
 			"is_dependency":   isDependency,
 			"evidence_source": querycontract.StringVal(row, "evidence_source"),
 		}
-		// Compact rows ship no group fields, so the decoration is skipped
-		// for the compact projection (the group-missing partial reason,
-		// which reads those fields, cannot occur there).
-		if !compact {
-			repo = decorateRepositoryGroupEvidenceWithClusters(repo, evidence.Clusters)
-		}
 		repos = append(repos, repo)
+	}
+	// Compact rows ship no group or role fields, so the decoration (cluster
+	// hub names and the role summary, #12678) runs for full pages only.
+	extraReasons := evidence.ExtraPartialReasons
+	if !compact {
+		extraReasons = decorateRepositoryListPage(r.Context(), h.Logger, h.Neo4j, h.Content, access, repos, evidence)
 	}
 
 	var stage listAnnotationStage
@@ -234,7 +236,7 @@ func (h *Handler) listRepositories(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	querycontract.WriteSuccess(w, r, http.StatusOK, repositoryInventoryResponseWithProjection(repos, page, truncated, total, projection, evidence.ExtraPartialReasons...), querycontract.BuildTruthEnvelope(h.profile(), "platform_impact.context_overview", querycontract.TruthBasisAuthoritativeGraph, "resolved from bounded repository graph catalog"))
+	querycontract.WriteSuccess(w, r, http.StatusOK, repositoryInventoryResponseWithProjection(repos, page, truncated, total, projection, extraReasons...), querycontract.BuildTruthEnvelope(h.profile(), "platform_impact.context_overview", querycontract.TruthBasisAuthoritativeGraph, "resolved from bounded repository graph catalog"))
 }
 
 func (h *Handler) GetRepositoryStory(w http.ResponseWriter, r *http.Request) {

@@ -237,7 +237,7 @@ func logRepositoryDependencyEdgesDegradation(ctx context.Context, logger *slog.L
 // ExtraPartialReasons the degradation discipline requires (#6786 review F1
 // -- never truncated).
 type repositoryDependencyEvidence struct {
-	Clusters            map[string]string
+	Clusters            map[string]repositoryDependencyCluster
 	Targets             map[string]struct{}
 	ExtraPartialReasons []string
 }
@@ -248,11 +248,11 @@ type repositoryDependencyEvidence struct {
 // #3504) and the is_dependency marker (issue #6786 defect 1 -- replaces a
 // per-row EXISTS-as-RETURN-expression that NornicDB v1.3.3 always
 // evaluates false, and whose scoped grant predicate was invalid Cypher on
-// Neo4j). Repositories that depend on each other share a cluster key,
-// which the caller's per-row decoration gives precedence over the
-// source-backed slug/owner/flag derivation; repositories in no dependency
-// edge fall through to honest missing_evidence rather than a name
-// heuristic.
+// Neo4j). Repositories that depend on each other share a component (size and
+// hub), which the caller's per-row decoration gives precedence over the
+// source-backed slug/owner/flag derivation while the component is within
+// repositoryDependencyClusterMaxSize; repositories in no dependency edge fall
+// through to honest missing_evidence rather than a name heuristic.
 //
 // The pre-pass is instrumented with the existing stage timer so operators
 // can diagnose its duration and edge count from the
@@ -324,35 +324,71 @@ func repositoryDependencyTargetSet(edges []repositoryDependencyEdge) map[string]
 	return targets
 }
 
+// repositoryDependencyClusterMaxSize is the mega-cluster guard (#12678): only
+// a component of at most this many repositories is grouped as a
+// dependency_cluster. A shared library depended on by dozens of unrelated
+// repositories would otherwise pull all of them into one hairball group, so
+// members of a larger component fall through to the source-backed tiers
+// (decorateRepositoryGroupEvidence). is_dependency is unaffected.
+const repositoryDependencyClusterMaxSize = 12
+
+// repositoryDependencyCluster is one repository's connected component over
+// the admitted DEPENDS_ON edges: its member count and its hub, the member
+// with the most distinct inbound edges, ties broken by the smaller id. Both
+// are computed over the whole component, never the page, so they are
+// page-stable.
+type repositoryDependencyCluster struct {
+	HubID string
+	Size  int
+}
+
 // buildRepositoryDependencyClusters computes connected components over the
-// undirected dependency graph using union-find and returns a map from each
-// participating repository id to its cluster key. The cluster key is the
-// lexicographically smallest repository id in the component, which is stable
-// across page boundaries and independent of edge or row ordering.
+// undirected dependency graph using union-find and returns, for each
+// participating repository id, its component's size and hub. In-degree counts
+// distinct (source, target) pairs and ignores self-loops, so a repeated edge
+// cannot crown a hub.
 //
 // Cycles (A->B->A) and self-loops (E->E) are handled naturally: union is
 // idempotent, so repeated or reflexive edges never change membership and never
 // loop. A repository touched only by a self-loop forms a single-node cluster
-// keyed by its own id, because it genuinely participates in a DEPENDS_ON edge.
-func buildRepositoryDependencyClusters(edges []repositoryDependencyEdge) map[string]string {
+// whose hub is itself, because it genuinely participates in a DEPENDS_ON edge.
+func buildRepositoryDependencyClusters(edges []repositoryDependencyEdge) map[string]repositoryDependencyCluster {
 	uf := newRepositoryUnionFind()
+	inDegree := make(map[string]int)
+	seen := make(map[repositoryDependencyEdge]struct{}, len(edges))
 	for _, edge := range edges {
 		uf.add(edge.Source)
 		uf.add(edge.Target)
 		uf.union(edge.Source, edge.Target)
+		if _, dup := seen[edge]; dup || edge.Source == edge.Target {
+			continue
+		}
+		seen[edge] = struct{}{}
+		inDegree[edge.Target]++
 	}
 
-	clusters := make(map[string]string, len(uf.parent))
+	components := make(map[string]repositoryDependencyCluster)
 	for id := range uf.parent {
-		clusters[id] = uf.find(id)
+		root := uf.find(id)
+		component := components[root]
+		component.Size++
+		hub := component.HubID
+		if hub == "" || inDegree[id] > inDegree[hub] || (inDegree[id] == inDegree[hub] && id < hub) {
+			component.HubID = id
+		}
+		components[root] = component
+	}
+	clusters := make(map[string]repositoryDependencyCluster, len(uf.parent))
+	for id := range uf.parent {
+		clusters[id] = components[uf.find(id)]
 	}
 	return clusters
 }
 
 // repositoryUnionFind is a disjoint-set structure keyed by repository id. It
 // uses union-by-min so the representative of every set is the lexicographically
-// smallest id, giving a deterministic, page-stable cluster key without a
-// separate reduction pass.
+// smallest id; the representative is internal only (the cluster key is the
+// hub's display name).
 type repositoryUnionFind struct {
 	parent map[string]string
 }
@@ -381,7 +417,7 @@ func (uf *repositoryUnionFind) find(id string) string {
 }
 
 // union merges the sets containing a and b, keeping the lexicographically
-// smaller representative as the root so the cluster key is deterministic.
+// smaller representative as the root so the merge order is deterministic.
 func (uf *repositoryUnionFind) union(a, b string) {
 	ra, rb := uf.find(a), uf.find(b)
 	if ra == rb {
@@ -396,18 +432,21 @@ func (uf *repositoryUnionFind) union(a, b string) {
 
 // decorateRepositoryGroupEvidenceWithClusters assigns grouping evidence to a
 // repository row, giving the dependency cluster precedence over every other
-// source. When the repository id is present in clusters it is grouped as a
-// dependency cluster (the primary grouping signal for issue #3504); otherwise
-// it falls through to the existing source-backed derivation, which ends in
-// honest missing_evidence rather than a repository-name heuristic.
-func decorateRepositoryGroupEvidenceWithClusters(repo map[string]any, clusters map[string]string) map[string]any {
-	if key, ok := clusters[querycontract.StringVal(repo, "id")]; ok {
-		repo["group_key"] = key
-		repo["group_source"] = repositoryGroupSourceDependencyCluster
-		repo["group_truth"] = repositoryGroupTruthDerived
-		repo["group_kind"] = "cluster"
-		repo["group_reason"] = "grouped with repositories it transitively depends on or that depend on it (connected component over Repository DEPENDS_ON edges)"
-		return repo
+// source. A repository in a component of at most
+// repositoryDependencyClusterMaxSize members is grouped as a dependency
+// cluster keyed by the hub's display name (repositoryClusterDisplayName over
+// hubNames); otherwise it falls through to the existing source-backed
+// derivation, which ends in honest missing_evidence rather than a
+// repository-name heuristic.
+func decorateRepositoryGroupEvidenceWithClusters(repo map[string]any, clusters map[string]repositoryDependencyCluster, hubNames map[string]string) map[string]any {
+	cluster, ok := clusters[querycontract.StringVal(repo, "id")]
+	if !ok || cluster.Size > repositoryDependencyClusterMaxSize {
+		return decorateRepositoryGroupEvidence(repo)
 	}
-	return decorateRepositoryGroupEvidence(repo)
+	repo["group_key"] = repositoryClusterDisplayName(cluster.HubID, hubNames)
+	repo["group_source"] = repositoryGroupSourceDependencyCluster
+	repo["group_truth"] = repositoryGroupTruthDerived
+	repo["group_kind"] = "cluster"
+	repo["group_reason"] = "grouped with repositories it transitively depends on or that depend on it (connected component over Repository DEPENDS_ON edges), named for the most depended-on repository in the component"
+	return repo
 }
