@@ -167,6 +167,88 @@ func TestBackstopRefusalAfterRepairReportsLeaseLost(t *testing.T) {
 	}
 }
 
+// TestBackstopRefusalOnLoadAndEmptyWindowReportsLeaseLost drives one shard
+// through the load-error path and the empty-window path with a renewal in
+// flight, then refuses that renewal only after runShard has stopped the
+// heartbeat — both while the parent context is live and after shutdown
+// cancels the parent before the refusal lands. In every case the shard
+// must report ErrLeaseLost, record outcome="lease_lost", and preserve its
+// cursor instead of recording error/success or resetting the cursor (#12560).
+func TestBackstopRefusalOnLoadAndEmptyWindowReportsLeaseLost(t *testing.T) {
+	t.Parallel()
+	loadErr := errors.New("load shard window failed")
+	for _, tc := range []struct {
+		name         string
+		loadErr      error
+		cancelParent bool
+	}{
+		{name: "empty_window/parent_live", cancelParent: false},
+		{name: "empty_window/parent_cancelled", cancelParent: true},
+		{name: "load_error/parent_live", loadErr: loadErr, cancelParent: false},
+		{name: "load_error/parent_cancelled", loadErr: loadErr, cancelParent: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				inst, reader := newBackstopTestInstruments(t)
+				renewalStarted, loaded, gate := make(chan struct{}), make(chan struct{}), make(chan struct{})
+				var once sync.Once
+				leases := &leaseContextStore{claimFn: func(_ context.Context, call int) (bool, error) {
+					if call == 1 {
+						return true, nil
+					}
+					once.Do(func() { close(renewalStarted) })
+					<-gate
+					return false, nil
+				}}
+				store := &fakeBackstopStore{
+					loadErr: tc.loadErr,
+					onLoadStart: func(context.Context) {
+						<-renewalStarted
+						close(loaded)
+					},
+				}
+				runner := leaseContextRunner(store, leases, time.Minute)
+				runner.setCursor(1, "scope-keep")
+				runner.Instruments = inst
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				errc := make(chan error, 1)
+				go func() {
+					errc <- runner.runShard(ctx, runner.Config.withDefaults(), CorpusState{CurrentCatalogFP: "fp-cur"}, 1)
+				}()
+				<-loaded
+				// runShard is now durably blocked in stopHeartbeat, waiting for
+				// the held renewal: the refusal lands after stop.
+				synctest.Wait()
+				if tc.cancelParent {
+					cancel()
+				}
+				close(gate)
+				if err := <-errc; !errors.Is(err, ErrLeaseLost) {
+					t.Fatalf("runShard() error = %v, want ErrLeaseLost for a renewal refused after stop", err)
+				}
+				if got := runner.CursorSnapshot()[1]; got != "scope-keep" {
+					t.Fatalf("cursor = %q after a lost lease, want %q preserved", got, "scope-keep")
+				}
+				lost := metricHistogramCount(t, reader, "eshu_dp_relationship_backstop_shard_duration_seconds", map[string]string{
+					telemetry.MetricDimensionOutcome: telemetry.RelationshipMaintenanceOutcomeLeaseLost,
+				})
+				success := metricHistogramCount(t, reader, "eshu_dp_relationship_backstop_shard_duration_seconds", map[string]string{
+					telemetry.MetricDimensionOutcome: telemetry.RelationshipMaintenanceOutcomeSuccess,
+				})
+				errored := metricHistogramCount(t, reader, "eshu_dp_relationship_backstop_shard_duration_seconds", map[string]string{
+					telemetry.MetricDimensionOutcome: telemetry.RelationshipMaintenanceOutcomeError,
+				})
+				if lost != 1 || success != 0 || errored != 0 {
+					t.Fatalf("shard outcomes lease_lost=%d success=%d error=%d, want 1, 0, 0", lost, success, errored)
+				}
+				assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
+			})
+		})
+	}
+}
+
 // TestBackstopReleasesEachShardItClaims runs a sweep over three shards on
 // one worker and requires each release to name the shard, count, and owner
 // of the claim it follows (#12560).

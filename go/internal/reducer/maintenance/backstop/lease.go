@@ -105,9 +105,9 @@ func (r *Runner) startShardHeartbeat(
 					if r.Logger != nil {
 						attrs := []any{
 							telemetry.EventAttr("relationship_backstop.lease_lost"),
-							slog.String("lease_domain", LeaseDomain),
+							slog.String("domain", LeaseDomain),
 							slog.Int("shard_id", shardID),
-							slog.String("owner", cfg.Owner),
+							slog.String("lease_owner", cfg.Owner),
 							slog.Bool("renewed", renewed),
 						}
 						if renewErr != nil {

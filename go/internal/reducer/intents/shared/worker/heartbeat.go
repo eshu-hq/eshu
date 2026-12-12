@@ -178,8 +178,8 @@ func startSharedProjectionLeaseHeartbeat(
 	}()
 
 	var once sync.Once
+	var heartbeatErr error
 	return heartbeatCtx, func() error {
-		var heartbeatErr error
 		once.Do(func() {
 			cancel()
 			heartbeatErr = <-done

@@ -4,8 +4,12 @@
 package core
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -23,6 +27,7 @@ type leaseContextManager struct {
 	claimExitErrs  []error
 	calls          []leaseCall
 	claimFn        func(ctx context.Context, call int, domain string) (bool, error)
+	releaseErr     error
 }
 
 // leaseCalls returns every claim, renewal, and release recorded so far.
@@ -89,7 +94,7 @@ func (m *leaseContextManager) ReleasePartitionLease(ctx context.Context, domain 
 	m.releaseCtxErrs = append(m.releaseCtxErrs, ctx.Err())
 	_, ok := ctx.Deadline()
 	m.releaseDeadln = append(m.releaseDeadln, ok)
-	return nil
+	return m.releaseErr
 }
 
 func TestWinnersReleasesOnGrantedClaimError(t *testing.T) {
@@ -213,5 +218,96 @@ func TestWinnersStartNoClaimAfterShutdown(t *testing.T) {
 			t.Fatalf("%s: claims=%d releases=%d after shutdown, want 0 and 0 (#12560)", name, len(leases.claimCtxErrs), leases.releases)
 		}
 		assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
+	}
+}
+
+// TestWinnersReleaseWarnPinKeys pins the release-failure WARN schema on both
+// claim_error and cycle_exit releases (#12560).
+func TestWinnersReleaseWarnPinKeys(t *testing.T) {
+	t.Parallel()
+	releaseErr := errors.New("postgres release failed")
+	const wantMsg = "failed to release supply chain impact winners lease; the lease expires on its TTL"
+
+	for _, tc := range []struct {
+		name        string
+		claimFn     func(context.Context, int, string) (bool, error)
+		wantTrigger string
+		wantClaim   string
+	}{
+		{
+			name:        "claim_error",
+			claimFn:     func(context.Context, int, string) (bool, error) { return true, errAmbiguousWinnersClaim },
+			wantTrigger: "claim_error",
+			wantClaim:   errAmbiguousWinnersClaim.Error(),
+		},
+		{
+			name:        "cycle_exit",
+			wantTrigger: "cycle_exit",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			leases := &leaseContextManager{claimFn: tc.claimFn, releaseErr: releaseErr}
+			var logs bytes.Buffer
+			m := SupplyChainImpactWinnersMaintainer{
+				Rebuilder:    &fakeWinnersRebuilder{},
+				LeaseManager: leases,
+				LeaseOwner:   "o-1",
+				Logger:       slog.New(slog.NewJSONHandler(&logs, nil)),
+			}
+			_, err := m.runShardedKeyedTick(context.Background(), &shardedMaintainerFakeRebuilder{}, 1, 2)
+			if tc.wantClaim != "" {
+				if !errors.Is(err, errAmbiguousWinnersClaim) {
+					t.Fatalf("runShardedKeyedTick() error = %v, want claim error", err)
+				}
+			} else if !errors.Is(err, releaseErr) {
+				t.Fatalf("runShardedKeyedTick() error = %v, want release error", err)
+			}
+			var entry map[string]any
+			for line := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
+				if line == "" {
+					continue
+				}
+				var rec map[string]any
+				if decErr := json.Unmarshal([]byte(line), &rec); decErr != nil {
+					t.Fatalf("decode log line %q: %v", line, decErr)
+				}
+				if rec["msg"] == wantMsg {
+					entry = rec
+					break
+				}
+			}
+			if entry == nil {
+				t.Fatalf("missing release WARN %q in logs:\n%s", wantMsg, logs.String())
+			}
+			if got := entry["level"]; got != "WARN" {
+				t.Fatalf("level = %v, want WARN", got)
+			}
+			if got := entry["domain"]; got != SupplyChainImpactWinnersDomain {
+				t.Fatalf("domain = %v, want %q", got, SupplyChainImpactWinnersDomain)
+			}
+			if got := entry["partition_id"]; got != float64(1) {
+				t.Fatalf("partition_id = %v, want 1", got)
+			}
+			if got := entry["partition_count"]; got != float64(2) {
+				t.Fatalf("partition_count = %v, want 2", got)
+			}
+			if got := entry["lease_owner"]; got != "o-1" {
+				t.Fatalf("lease_owner = %v, want o-1", got)
+			}
+			if got, _ := entry["error"].(string); !strings.Contains(got, releaseErr.Error()) {
+				t.Fatalf("error = %q, want %q", got, releaseErr.Error())
+			}
+			if got := entry["release_trigger"]; got != tc.wantTrigger {
+				t.Fatalf("release_trigger = %v, want %q", got, tc.wantTrigger)
+			}
+			if tc.wantClaim != "" {
+				if got, _ := entry["claim_error"].(string); !strings.Contains(got, tc.wantClaim) {
+					t.Fatalf("claim_error = %q, want %q", got, tc.wantClaim)
+				}
+			} else if _, has := entry["claim_error"]; has {
+				t.Fatalf("cycle_exit release WARN unexpectedly carries claim_error: %v", entry)
+			}
+		})
 	}
 }

@@ -253,3 +253,20 @@ func TestRetentionStopsHeartbeatBeforeRelease(t *testing.T) {
 	require.Equal(t, 1, releases)
 	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }
+
+// TestRetentionReleaseIsIdempotent pins that calling the release closure
+// returned by acquirePartitionLease more than once only releases the lease
+// once (#12560).
+func TestRetentionReleaseIsIdempotent(t *testing.T) {
+	t.Parallel()
+	leases := &leaseContextManager{}
+	runner := &Runner{LeaseManager: leases, Config: Config{LeaseOwner: "o-1", LeaseTTL: time.Minute}}
+	_, acquired, release, err := runner.acquirePartitionLease(context.Background())
+	require.NoError(t, err)
+	require.True(t, acquired)
+	release()
+	release()
+	_, _, releases, _ := leases.snapshot()
+	require.Equal(t, 1, releases, "calling release() twice must issue only one store release (#12560)")
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
+}

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -115,20 +116,23 @@ func (r *Runner) acquirePartitionLease(ctx context.Context) (context.Context, bo
 	hbDone := make(chan struct{})
 	go r.renewPartitionLeaseLoop(hbCtx, cancelPass, hbDone, ttl)
 
+	var releaseOnce sync.Once
 	release := func() {
-		hbCancel()
-		<-hbDone
-		cause := context.Cause(passCtx)
-		cancelPass(nil)
-		if errors.Is(cause, errGenerationRetentionLeaseRenewalFailed) {
-			// The errored renewal may have committed: release it.
-			r.releasePartitionLease(ctx, ttl, cause)
-			return
-		}
-		if errors.Is(cause, errGenerationRetentionLeaseLost) {
-			return
-		}
-		r.releasePartitionLease(ctx, ttl, nil)
+		releaseOnce.Do(func() {
+			hbCancel()
+			<-hbDone
+			cause := context.Cause(passCtx)
+			cancelPass(nil)
+			if errors.Is(cause, errGenerationRetentionLeaseRenewalFailed) {
+				// The errored renewal may have committed: release it.
+				r.releasePartitionLease(ctx, ttl, cause)
+				return
+			}
+			if errors.Is(cause, errGenerationRetentionLeaseLost) {
+				return
+			}
+			r.releasePartitionLease(ctx, ttl, nil)
+		})
 	}
 	return passCtx, true, release, nil
 }

@@ -282,38 +282,128 @@ func assertBackstopHeartbeatStopsBeforeRelease(t *testing.T, panics bool) {
 	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }
 
-// TestBackstopReleaseWarnUsesDomainKey pins the release-failure WARN log
-// schema: it carries domain (matching sibling heartbeats), release_trigger,
-// and claim_error on a claim-error release (#12560).
+// TestBackstopReleaseWarnUsesDomainKey pins both the release-failure WARN
+// schema and the lease-lost WARN schema: both use domain and lease_owner
+// (not lease_domain or owner), and release failures carry shard/partition
+// fields, error, release_trigger, and claim_error on claim-error releases
+// (#12560).
 func TestBackstopReleaseWarnUsesDomainKey(t *testing.T) {
 	t.Parallel()
 	releaseErr := errors.New("postgres release failed")
-	leases := &leaseContextStore{
-		claimFn:    func(context.Context, int) (bool, error) { return true, errAmbiguousBackstopClaim },
-		releaseErr: releaseErr,
-	}
-	var logs bytes.Buffer
-	runner := leaseContextRunner(nil, leases, time.Minute)
-	runner.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
-	err := runner.runShard(context.Background(), runner.Config.withDefaults(), CorpusState{}, 1)
-	if !errors.Is(err, errAmbiguousBackstopClaim) {
-		t.Fatalf("runShard() error = %v, want claim error", err)
-	}
-	var entry map[string]any
-	if decErr := json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &entry); decErr != nil {
-		t.Fatalf("decode release WARN JSON %q: %v", logs.String(), decErr)
-	}
-	if got := entry["domain"]; got != LeaseDomain {
-		t.Fatalf("domain = %v, want %q", got, LeaseDomain)
-	}
-	if _, hasOldKey := entry["lease_domain"]; hasOldKey {
-		t.Fatalf("release WARN still carries lease_domain: %v", entry)
-	}
-	if got := entry["release_trigger"]; got != "claim_error" {
-		t.Fatalf("release_trigger = %v, want claim_error", got)
-	}
-	claimErrStr, _ := entry["claim_error"].(string)
-	if !strings.Contains(claimErrStr, errAmbiguousBackstopClaim.Error()) {
-		t.Fatalf("claim_error = %q, want %q", claimErrStr, errAmbiguousBackstopClaim.Error())
-	}
+
+	t.Run("release_claim_error", func(t *testing.T) {
+		t.Parallel()
+		leases := &leaseContextStore{
+			claimFn:    func(context.Context, int) (bool, error) { return true, errAmbiguousBackstopClaim },
+			releaseErr: releaseErr,
+		}
+		var logs bytes.Buffer
+		runner := leaseContextRunner(nil, leases, time.Minute)
+		runner.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
+		err := runner.runShard(context.Background(), runner.Config.withDefaults(), CorpusState{}, 1)
+		if !errors.Is(err, errAmbiguousBackstopClaim) {
+			t.Fatalf("runShard() error = %v, want claim error", err)
+		}
+		var entry map[string]any
+		if decErr := json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &entry); decErr != nil {
+			t.Fatalf("decode release WARN JSON %q: %v", logs.String(), decErr)
+		}
+		if got := entry["domain"]; got != LeaseDomain {
+			t.Fatalf("domain = %v, want %q", got, LeaseDomain)
+		}
+		if _, hasOldKey := entry["lease_domain"]; hasOldKey {
+			t.Fatalf("release WARN still carries lease_domain: %v", entry)
+		}
+		if got := entry["shard_id"]; got != float64(1) {
+			t.Fatalf("shard_id = %v, want 1", got)
+		}
+		if got := entry["partition_id"]; got != float64(1) {
+			t.Fatalf("partition_id = %v, want 1", got)
+		}
+		if got := entry["partition_count"]; got != float64(2) {
+			t.Fatalf("partition_count = %v, want 2", got)
+		}
+		if got := entry["lease_owner"]; got != "o-1" {
+			t.Fatalf("lease_owner = %v, want o-1", got)
+		}
+		if got, _ := entry["error"].(string); !strings.Contains(got, releaseErr.Error()) {
+			t.Fatalf("error = %q, want %q", got, releaseErr.Error())
+		}
+		if got := entry["release_trigger"]; got != "claim_error" {
+			t.Fatalf("release_trigger = %v, want claim_error", got)
+		}
+		claimErrStr, _ := entry["claim_error"].(string)
+		if !strings.Contains(claimErrStr, errAmbiguousBackstopClaim.Error()) {
+			t.Fatalf("claim_error = %q, want %q", claimErrStr, errAmbiguousBackstopClaim.Error())
+		}
+	})
+
+	t.Run("release_cycle_exit", func(t *testing.T) {
+		t.Parallel()
+		leases := &leaseContextStore{releaseErr: releaseErr}
+		var logs bytes.Buffer
+		runner := leaseContextRunner(nil, leases, time.Minute)
+		runner.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
+		if err := runner.runShard(context.Background(), runner.Config.withDefaults(), CorpusState{}, 1); err != nil {
+			t.Fatalf("runShard() error = %v, want nil", err)
+		}
+		var entry map[string]any
+		if decErr := json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &entry); decErr != nil {
+			t.Fatalf("decode release WARN JSON %q: %v", logs.String(), decErr)
+		}
+		if got := entry["domain"]; got != LeaseDomain {
+			t.Fatalf("domain = %v, want %q", got, LeaseDomain)
+		}
+		if got := entry["lease_owner"]; got != "o-1" {
+			t.Fatalf("lease_owner = %v, want o-1", got)
+		}
+		if got := entry["release_trigger"]; got != "cycle_exit" {
+			t.Fatalf("release_trigger = %v, want cycle_exit", got)
+		}
+		if _, hasClaimErr := entry["claim_error"]; hasClaimErr {
+			t.Fatalf("cycle_exit release WARN unexpectedly carries claim_error: %v", entry)
+		}
+	})
+
+	t.Run("lease_lost_warn", func(t *testing.T) {
+		t.Parallel()
+		workCtx, cancelWork := context.WithCancelCause(context.Background())
+		defer cancelWork(nil)
+		ticks := make(chan time.Time, 1)
+		ticks <- time.Now()
+		leases := &leaseContextStore{
+			claimFn: func(context.Context, int) (bool, error) { return false, nil },
+		}
+		var logs bytes.Buffer
+		runner := leaseContextRunner(nil, leases, time.Minute)
+		runner.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
+		runner.heartbeatTicks = ticks
+		stop := runner.startShardHeartbeat(workCtx, cancelWork, runner.Config.withDefaults(), 1)
+		<-workCtx.Done()
+		if err := stop(); !errors.Is(err, ErrLeaseLost) {
+			t.Fatalf("stop() error = %v, want ErrLeaseLost", err)
+		}
+		var entry map[string]any
+		if decErr := json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &entry); decErr != nil {
+			t.Fatalf("decode lease-lost WARN JSON %q: %v", logs.String(), decErr)
+		}
+		if got := entry["event_name"]; got != "relationship_backstop.lease_lost" {
+			t.Fatalf("event_name = %v, want relationship_backstop.lease_lost", got)
+		}
+		if got := entry["domain"]; got != LeaseDomain {
+			t.Fatalf("domain = %v, want %q", got, LeaseDomain)
+		}
+		if _, hasOldKey := entry["lease_domain"]; hasOldKey {
+			t.Fatalf("lease-lost WARN still carries lease_domain: %v", entry)
+		}
+		if got := entry["lease_owner"]; got != "o-1" {
+			t.Fatalf("lease_owner = %v, want o-1", got)
+		}
+		if _, hasOldKey := entry["owner"]; hasOldKey {
+			t.Fatalf("lease-lost WARN still carries owner: %v", entry)
+		}
+		if got := entry["shard_id"]; got != float64(1) {
+			t.Fatalf("shard_id = %v, want 1", got)
+		}
+	})
 }

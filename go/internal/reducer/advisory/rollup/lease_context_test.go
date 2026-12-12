@@ -4,8 +4,12 @@
 package rollup
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -30,6 +34,7 @@ type leaseContextManager struct {
 	calls          []leaseCall
 	claimFn        func(ctx context.Context, call int) (bool, error)
 	releaseFn      func()
+	releaseErr     error
 }
 
 func (m *leaseContextManager) ClaimPartitionLease(ctx context.Context, domain string, partitionID, partitionCount int, owner string, _ time.Duration) (bool, error) {
@@ -57,11 +62,12 @@ func (m *leaseContextManager) ReleasePartitionLease(ctx context.Context, domain 
 	m.releases++
 	m.releaseCtxErrs = append(m.releaseCtxErrs, ctx.Err())
 	fn := m.releaseFn
+	err := m.releaseErr
 	m.mu.Unlock()
 	if fn != nil {
 		fn()
 	}
-	return nil
+	return err
 }
 
 // leaseCalls returns every claim, renewal, and release recorded so far.
@@ -256,4 +262,91 @@ func TestRollupStopsHeartbeatBeforeRelease(t *testing.T) {
 		t.Fatal("release ran while a heartbeat renewal was in flight; the heartbeat must stop before the release (#12560)")
 	}
 	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
+}
+
+// TestRollupReleaseWarnPinKeys pins the release-failure WARN schema on both
+// claim_error and cycle_exit releases (#12560).
+func TestRollupReleaseWarnPinKeys(t *testing.T) {
+	t.Parallel()
+	releaseErr := errors.New("postgres release failed")
+	const wantMsg = "failed to release advisory catalog rollup lease; the lease expires on its TTL"
+
+	for _, tc := range []struct {
+		name        string
+		claimFn     func(context.Context, int) (bool, error)
+		wantTrigger string
+		wantClaim   string
+	}{
+		{
+			name:        "claim_error",
+			claimFn:     func(context.Context, int) (bool, error) { return true, errAmbiguousRollupClaim },
+			wantTrigger: "claim_error",
+			wantClaim:   errAmbiguousRollupClaim.Error(),
+		},
+		{
+			name:        "cycle_exit",
+			wantTrigger: "cycle_exit",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			leases := &leaseContextManager{claimFn: tc.claimFn, releaseErr: releaseErr}
+			var logs bytes.Buffer
+			m := leaseContextMaintainer(nil, leases)
+			m.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
+			_, err := m.RunOnce(context.Background())
+			if tc.wantClaim != "" {
+				if !errors.Is(err, errAmbiguousRollupClaim) {
+					t.Fatalf("RunOnce() error = %v, want claim error", err)
+				}
+			} else if err != nil {
+				t.Fatalf("RunOnce() error = %v, want nil", err)
+			}
+			var entry map[string]any
+			for line := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
+				if line == "" {
+					continue
+				}
+				var rec map[string]any
+				if decErr := json.Unmarshal([]byte(line), &rec); decErr != nil {
+					t.Fatalf("decode log line %q: %v", line, decErr)
+				}
+				if rec["msg"] == wantMsg {
+					entry = rec
+					break
+				}
+			}
+			if entry == nil {
+				t.Fatalf("missing release WARN %q in logs:\n%s", wantMsg, logs.String())
+			}
+			if got := entry["level"]; got != "WARN" {
+				t.Fatalf("level = %v, want WARN", got)
+			}
+			if got := entry["domain"]; got != Domain {
+				t.Fatalf("domain = %v, want %q", got, Domain)
+			}
+			if got := entry["partition_id"]; got != float64(0) {
+				t.Fatalf("partition_id = %v, want 0", got)
+			}
+			if got := entry["partition_count"]; got != float64(1) {
+				t.Fatalf("partition_count = %v, want 1", got)
+			}
+			if got := entry["lease_owner"]; got != "o-1" {
+				t.Fatalf("lease_owner = %v, want o-1", got)
+			}
+			if got, _ := entry["error"].(string); !strings.Contains(got, releaseErr.Error()) {
+				t.Fatalf("error = %q, want %q", got, releaseErr.Error())
+			}
+			if got := entry["release_trigger"]; got != tc.wantTrigger {
+				t.Fatalf("release_trigger = %v, want %q", got, tc.wantTrigger)
+			}
+			if tc.wantClaim != "" {
+				if got, _ := entry["claim_error"].(string); !strings.Contains(got, tc.wantClaim) {
+					t.Fatalf("claim_error = %q, want %q", got, tc.wantClaim)
+				}
+			} else if _, has := entry["claim_error"]; has {
+				t.Fatalf("cycle_exit release WARN unexpectedly carries claim_error: %v", entry)
+			}
+		})
+	}
 }

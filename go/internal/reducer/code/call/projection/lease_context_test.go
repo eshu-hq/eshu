@@ -6,12 +6,15 @@ package projection
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
 var errAmbiguousCodeCallClaim = errors.New("claim committed then connection dropped")
@@ -27,6 +30,7 @@ type leaseContextRecorder struct {
 	calls          []leaseCall
 	claimFn        func(ctx context.Context, call int) (bool, error)
 	releaseFn      func()
+	releaseErr     error
 }
 
 func (r *leaseContextRecorder) ClaimPartitionLease(ctx context.Context, domain string, partitionID, partitionCount int, owner string, _ time.Duration) (bool, error) {
@@ -56,11 +60,12 @@ func (r *leaseContextRecorder) ReleasePartitionLease(ctx context.Context, domain
 	_, ok := ctx.Deadline()
 	r.releaseDeadln = append(r.releaseDeadln, ok)
 	fn := r.releaseFn
+	err := r.releaseErr
 	r.mu.Unlock()
 	if fn != nil {
 		fn()
 	}
-	return nil
+	return err
 }
 
 // leaseCalls returns every claim, renewal, and release recorded so far.
@@ -303,4 +308,116 @@ func TestCodeCallHeartbeatReportsRefusalAfterStop(t *testing.T) {
 		t.Fatalf("logs = %q, want an ERROR for a renewal refused after stop", logs.String())
 	}
 	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
+}
+
+// TestCodeCallHeartbeatStopRepeatable pins that calling stop() more than
+// once returns the same heartbeat error rather than nil on the second call
+// (#12560).
+func TestCodeCallHeartbeatStopRepeatable(t *testing.T) {
+	t.Parallel()
+	renewErr := errors.New("postgres renewal failed")
+	leases := &leaseContextRecorder{claimFn: func(context.Context, int) (bool, error) {
+		return false, renewErr
+	}}
+	runner := leaseContextRunner(leases)
+	runner.Config.LeaseTTL = 2 * time.Millisecond
+	hbCtx, stop := runner.startLeaseHeartbeat(context.Background(), 1, 2)
+	waitClosed(t, hbCtx.Done(), "a failed renewal did not cancel the heartbeat context")
+	first := stop()
+	second := stop()
+	if !errors.Is(first, renewErr) {
+		t.Fatalf("first stop() = %v, want %v", first, renewErr)
+	}
+	if !errors.Is(second, renewErr) || second != first {
+		t.Fatalf("second stop() = %v, want same error as first (%v)", second, first)
+	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
+}
+
+// TestCodeCallReleaseWarnPinKeys pins the release-failure WARN schema on both
+// claim_error and cycle_exit releases (#12560).
+func TestCodeCallReleaseWarnPinKeys(t *testing.T) {
+	t.Parallel()
+	releaseErr := errors.New("postgres release failed")
+	const wantMsg = "code call partition lease release failed; the lease expires on its TTL"
+
+	for _, tc := range []struct {
+		name        string
+		claimFn     func(context.Context, int) (bool, error)
+		wantTrigger string
+		wantClaim   string
+	}{
+		{
+			name:        "claim_error",
+			claimFn:     func(context.Context, int) (bool, error) { return true, errAmbiguousCodeCallClaim },
+			wantTrigger: "claim_error",
+			wantClaim:   errAmbiguousCodeCallClaim.Error(),
+		},
+		{
+			name:        "cycle_exit",
+			wantTrigger: "cycle_exit",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			leases := &leaseContextRecorder{claimFn: tc.claimFn, releaseErr: releaseErr}
+			var logs bytes.Buffer
+			runner := leaseContextRunner(leases)
+			runner.Config.LeaseOwner = "cc-1"
+			runner.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
+			_, err := runner.processPartitionOnce(context.Background(), time.Now().UTC(), 1, 2, "")
+			if tc.wantClaim != "" {
+				if !errors.Is(err, errAmbiguousCodeCallClaim) {
+					t.Fatalf("processPartitionOnce() error = %v, want claim error", err)
+				}
+			} else if err != nil {
+				t.Fatalf("processPartitionOnce() error = %v, want nil", err)
+			}
+			var entry map[string]any
+			for line := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
+				if line == "" {
+					continue
+				}
+				var rec map[string]any
+				if decErr := json.Unmarshal([]byte(line), &rec); decErr != nil {
+					t.Fatalf("decode log line %q: %v", line, decErr)
+				}
+				if rec["msg"] == wantMsg {
+					entry = rec
+					break
+				}
+			}
+			if entry == nil {
+				t.Fatalf("missing release WARN %q in logs:\n%s", wantMsg, logs.String())
+			}
+			if got := entry["level"]; got != "WARN" {
+				t.Fatalf("level = %v, want WARN", got)
+			}
+			if got := entry["domain"]; got != string(reducercontract.DomainCodeCalls) {
+				t.Fatalf("domain = %v, want %q", got, reducercontract.DomainCodeCalls)
+			}
+			if got := entry["partition_id"]; got != float64(1) {
+				t.Fatalf("partition_id = %v, want 1", got)
+			}
+			if got := entry["partition_count"]; got != float64(2) {
+				t.Fatalf("partition_count = %v, want 2", got)
+			}
+			if got := entry["lease_owner"]; got != "cc-1" {
+				t.Fatalf("lease_owner = %v, want cc-1", got)
+			}
+			if got, _ := entry["error"].(string); !strings.Contains(got, releaseErr.Error()) {
+				t.Fatalf("error = %q, want %q", got, releaseErr.Error())
+			}
+			if got := entry["release_trigger"]; got != tc.wantTrigger {
+				t.Fatalf("release_trigger = %v, want %q", got, tc.wantTrigger)
+			}
+			if tc.wantClaim != "" {
+				if got, _ := entry["claim_error"].(string); !strings.Contains(got, tc.wantClaim) {
+					t.Fatalf("claim_error = %q, want %q", got, tc.wantClaim)
+				}
+			} else if _, has := entry["claim_error"]; has {
+				t.Fatalf("cycle_exit release WARN unexpectedly carries claim_error: %v", entry)
+			}
+		})
+	}
 }
