@@ -126,7 +126,7 @@ func TestConfigValidateRejectsDedicatedAWSSliceWithOtherServices(t *testing.T) {
 
 // TestConfigValidateAcceptsUnambiguousAWSSlices pairs the rejections: a slice
 // that only collects its own service, a multi-service label, a regional scope,
-// and a block with nothing to compare all pass.
+// and a non-dedicated slice with no readable services all pass.
 func TestConfigValidateAcceptsUnambiguousAWSSlices(t *testing.T) {
 	t.Parallel()
 
@@ -161,14 +161,12 @@ func TestConfigValidateAcceptsUnambiguousAWSSlices(t *testing.T) {
 			componentConfig: awsSliceConfig(t, []string{"guardduty", "inspector2"}),
 		},
 		{
-			name:    "no config block",
-			scopeID: "aws:123456789012:us-east-1:guardduty",
+			name:    "multi-service slice with no config block",
+			scopeID: "aws:123456789012:us-east-1:core",
 		},
 		{
-			// The satellite refuses this block, so it collects nothing; the
-			// freshness route reports it unroutable.
-			name:            "target_scopes the parser rejects",
-			scopeID:         "aws:123456789012:us-east-1:guardduty",
+			name:            "non-dedicated slice with rejected target_scopes",
+			scopeID:         "aws:123456789012:us-east-1:ecr",
 			componentConfig: json.RawMessage(`{"target_scopes":[]}`),
 		},
 	} {
@@ -176,6 +174,35 @@ func TestConfigValidateAcceptsUnambiguousAWSSlices(t *testing.T) {
 			t.Parallel()
 			if err := validateAWSSliceActivation(t, tt.scopeID, tt.componentConfig); err != nil {
 				t.Fatalf("Validate() error = %v, want nil", err)
+			}
+		})
+	}
+}
+
+// TestConfigValidateRejectsUnverifiableDedicatedAWSSlice proves a dedicated
+// slice cannot pass startup validation when its services cannot be read.
+func TestConfigValidateRejectsUnverifiableDedicatedAWSSlice(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name            string
+		componentConfig json.RawMessage
+	}{
+		{name: "no config block"},
+		{name: "empty target_scopes", componentConfig: json.RawMessage(`{"target_scopes":[]}`)},
+		{name: "no allowed_services", componentConfig: json.RawMessage(`{"target_scopes":[{"account_id":"123456789012","allowed_regions":["us-east-1"]}]}`)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			scopeID := "aws:123456789012:us-east-1:guardduty"
+			err := validateAWSSliceActivation(t, scopeID, tt.componentConfig)
+			if !errors.Is(err, freshness.ErrInvalidComponentTargetScopes) {
+				t.Fatalf("Validate() error = %v, want ErrInvalidComponentTargetScopes", err)
+			}
+			for _, want := range []string{"aws-slice", scopeID, "allowed_services"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("Validate() error = %q, want it to name %q", err, want)
+				}
 			}
 		})
 	}

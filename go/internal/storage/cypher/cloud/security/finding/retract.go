@@ -348,11 +348,13 @@ func (w *GraphWriter) loadCandidateFindings(
 
 // knownFindingSourceServices is the closed set of AWS cloud security finding
 // source feeds retracted when GraphWriter operates without a read probe so a
-// vanished feed still retracts stale nodes on zero-finding generations.
+// vanished feed still retracts stale nodes on zero-finding generations. It
+// includes the legacy inspector token, which older nodes carry (#12543).
 var knownFindingSourceServices = []string{
 	"config",
 	"guardduty",
 	"health",
+	"inspector",
 	"inspector2",
 	"securityhub",
 }

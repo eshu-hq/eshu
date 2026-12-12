@@ -5,12 +5,51 @@ package finding
 
 import (
 	"context"
+	"io"
+	"log/slog"
 	"maps"
+	"reflect"
 	"slices"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
+
+// knownSetGraphWriter lists scope sources the way the production cypher writer
+// does without a read probe: from its closed set of finding source services.
+// The cypher package imports this one through the reducer, so the set is copied
+// here; TestListScopeSourceServicesWithoutReaderNamesEveryFeed pins the source.
+type knownSetGraphWriter struct{ *extendedRecordingGraphWriter }
+
+func (knownSetGraphWriter) ListScopeSourceServices(context.Context, []string, []string) ([]string, error) {
+	return []string{"config", "guardduty", "health", "inspector", "inspector2", "securityhub"}, nil
+}
+
+// writerShape is one way a GraphWriter can answer which sources a scope holds.
+type writerShape struct {
+	name string
+	wrap func(*extendedRecordingGraphWriter) GraphWriter
+	// lists is false for a writer that cannot name the graph's prior sources.
+	lists bool
+}
+
+var writerShapes = []writerShape{
+	{
+		name:  "lists the graph",
+		wrap:  func(w *extendedRecordingGraphWriter) GraphWriter { return w },
+		lists: true,
+	},
+	{
+		name:  "lists the known set",
+		wrap:  func(w *extendedRecordingGraphWriter) GraphWriter { return knownSetGraphWriter{w} },
+		lists: true,
+	},
+	{
+		name: "no lister",
+		wrap: func(w *extendedRecordingGraphWriter) GraphWriter { return &w.recordingGraphWriter },
+	},
+}
 
 // survivingPriorSources runs one pass on scopeID and applies the graph retracts
 // and the finding store write to the same prior state: one finding per source
@@ -18,12 +57,18 @@ import (
 // returns the source services whose prior finding each store still holds.
 func survivingPriorSources(
 	t *testing.T,
+	shape writerShape,
 	scopeID string,
 	envelopes []facts.Envelope,
 	priors []string,
+	firstGeneration bool,
 ) (graph, postgres []string) {
 	t.Helper()
 	handler, run := newWarningHandler(scopedEnvelopes(scopeID, envelopes), priors)
+	handler.GraphWriter = shape.wrap(run.writer)
+	if firstGeneration {
+		handler.PriorGenerationCheck = func(context.Context, string, string) (bool, error) { return false, nil }
+	}
 	if _, err := handler.Handle(context.Background(), warningIntent(scopeID)); err != nil {
 		t.Fatalf("Handle() error = %v", err)
 	}
@@ -54,12 +99,13 @@ func survivingPriorSources(
 
 // TestGraphAndFindingStoreAgreeOnEveryScope proves a pass removes the same
 // prior findings from the graph and from Postgres (eshu-hq/eshu#12543),
-// whatever service the scope's slice is named after and whatever other
-// services the generation also carries.
+// whatever service the scope's slice is named after, whatever other services
+// the generation also carries, and however the writer lists prior sources.
 func TestGraphAndFindingStoreAgreeOnEveryScope(t *testing.T) {
 	t.Parallel()
 
 	allServices := []string{"guardduty", "inspector2", "securityhub"}
+	withLegacy := []string{"guardduty", "inspector", "inspector2", "securityhub"}
 	deniedInspector := warningEnvelope("w-insp", "inspector2", "loader_failed", "access_denied")
 
 	for _, tt := range []struct {
@@ -68,6 +114,12 @@ func TestGraphAndFindingStoreAgreeOnEveryScope(t *testing.T) {
 		envelopes []facts.Envelope
 		priors    []string
 		wantKept  []string
+		// firstGeneration marks a pass that skips graph retraction.
+		firstGeneration bool
+		// needsListing marks a multi-service scope, where only a writer that
+		// lists prior sources can retract what the generation does not name.
+		// The production writer always lists.
+		needsListing bool
 	}{
 		{
 			name:      "guardduty slice with a denied inspector2",
@@ -107,29 +159,117 @@ func TestGraphAndFindingStoreAgreeOnEveryScope(t *testing.T) {
 			wantKept:  []string{"guardduty", "securityhub"},
 		},
 		{
-			name:      "multi-service slice",
-			scopeID:   multiServiceScope,
-			envelopes: []facts.Envelope{warningFindingEnvelope("gd-1", "guardduty"), deniedInspector},
-			priors:    allServices,
-			wantKept:  nil,
+			name:         "multi-service slice",
+			scopeID:      multiServiceScope,
+			envelopes:    []facts.Envelope{warningFindingEnvelope("gd-1", "guardduty"), deniedInspector},
+			priors:       withLegacy,
+			needsListing: true,
 		},
 		{
-			name:      "unsliced scope",
-			scopeID:   warningScopeID,
-			envelopes: []facts.Envelope{warningFindingEnvelope("gd-1", "guardduty"), deniedInspector},
-			priors:    allServices,
-			wantKept:  nil,
+			name:         "unsliced scope",
+			scopeID:      warningScopeID,
+			envelopes:    []facts.Envelope{warningFindingEnvelope("gd-1", "guardduty"), deniedInspector},
+			priors:       withLegacy,
+			needsListing: true,
+		},
+		{
+			name:            "first generation of a guardduty slice removes nothing",
+			scopeID:         warningScopeID + ":guardduty",
+			envelopes:       []facts.Envelope{warningFindingEnvelope("gd-1", "guardduty")},
+			priors:          allServices,
+			wantKept:        allServices,
+			firstGeneration: true,
+		},
+		{
+			name:            "first generation of an unsliced scope removes nothing",
+			scopeID:         warningScopeID,
+			envelopes:       []facts.Envelope{warningFindingEnvelope("gd-1", "guardduty")},
+			priors:          allServices,
+			wantKept:        allServices,
+			firstGeneration: true,
 		},
 	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			graph, postgres := survivingPriorSources(t, tt.scopeID, tt.envelopes, tt.priors)
-			if !slices.Equal(graph, postgres) {
-				t.Fatalf("graph keeps %v, postgres keeps %v; want the same services", graph, postgres)
+		for _, shape := range writerShapes {
+			if tt.needsListing && !shape.lists {
+				continue
 			}
-			if !slices.Equal(graph, tt.wantKept) {
-				t.Fatalf("kept prior sources = %v, want %v", graph, tt.wantKept)
+			t.Run(tt.name+"/"+shape.name, func(t *testing.T) {
+				t.Parallel()
+				graph, postgres := survivingPriorSources(t, shape, tt.scopeID, tt.envelopes, tt.priors, tt.firstGeneration)
+				if !slices.Equal(graph, postgres) {
+					t.Fatalf("graph keeps %v, postgres keeps %v; want the same services", graph, postgres)
+				}
+				if !slices.Equal(graph, tt.wantKept) {
+					t.Fatalf("kept prior sources = %v, want %v", graph, tt.wantKept)
+				}
+			})
+		}
+	}
+}
+
+// TestFindingPruneSources proves the prune set stays safe without observed
+// services: a dedicated scope gets a non-nil list, never the whole-scope nil.
+func TestFindingPruneSources(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		slice string
+		want  []string
+	}{
+		{slice: "", want: nil},
+		{slice: "guardduty", want: []string{"guardduty"}},
+		{slice: "inspector2", want: []string{"inspector", "inspector2"}},
+		{slice: "trustedadvisor", want: []string{}},
+	} {
+		t.Run("slice "+tt.slice, func(t *testing.T) {
+			t.Parallel()
+			got := batchServiceCoverage{serviceSlice: tt.slice}.findingPruneSources()
+			if (got == nil) != (tt.want == nil) || !slices.Equal(got, tt.want) {
+				t.Fatalf("findingPruneSources() = %#v, want %#v", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestFindingStoreWriteLogNamesPruneSources proves an operator can read which
+// source services a finding store write was limited to.
+func TestFindingStoreWriteLogNamesPruneSources(t *testing.T) {
+	capture := &captureLogHandler{}
+	_ = testlogging.CaptureSlogDefault(t, func(_ io.Writer) slog.Handler { return capture })
+
+	for _, tt := range []struct {
+		scopeID string
+		want    any
+	}{
+		{scopeID: warningScopeID + ":guardduty", want: []string{"guardduty"}},
+		{scopeID: warningScopeID, want: "all"},
+	} {
+		capture.records = nil
+		handler, _ := newWarningHandler(scopedEnvelopes(tt.scopeID, []facts.Envelope{
+			warningFindingEnvelope("gd-1", "guardduty"),
+		}), nil)
+		if _, err := handler.Handle(context.Background(), warningIntent(tt.scopeID)); err != nil {
+			t.Fatalf("Handle() error = %v", err)
+		}
+		var found bool
+		for _, record := range capture.records {
+			if record.msg != "cloudposture store write completed" {
+				continue
+			}
+			got, logged := record.attrs["prune_source_services"]
+			if record.attrs["store"] != "finding" {
+				if logged {
+					t.Fatalf("store %v logs prune_source_services = %v", record.attrs["store"], got)
+				}
+				continue
+			}
+			found = true
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("scope %s: prune_source_services = %#v, want %#v", tt.scopeID, got, tt.want)
+			}
+		}
+		if !found {
+			t.Fatalf("scope %s: no finding store write record", tt.scopeID)
+		}
 	}
 }

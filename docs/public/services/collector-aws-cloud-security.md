@@ -62,7 +62,8 @@ retracts vanished findings the way a regional scope does.
 
 A dedicated slice may collect only its own service. The coordinator fails
 startup when an active AWS activation's slice names one of those services and
-any `target_scopes[].allowed_services` entry names another. For example,
+any `target_scopes[].allowed_services` entry names another, or when
+`target_scopes` is missing or unreadable. For example,
 `:guardduty` with `[guardduty, inspector2]` is refused. Limit the list to the
 slice's service, or rename the slice to a label such as `core`. If findings for
 another service reach a dedicated scope anyway, the graph and the Postgres

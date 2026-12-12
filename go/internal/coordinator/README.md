@@ -405,6 +405,8 @@ are in [semantic/README.md](semantic/README.md).
   activation's `aws:<account>:<region>:<slice>` host scope names a dedicated
   service (`secfinding.DedicatedServiceSlice`) and its `target_scopes` allow
   another one. The finding reducer reads such a shard as that one service.
+  A dedicated slice whose `target_scopes` is missing or unreadable also fails,
+  with an error wrapping `freshness.ErrInvalidComponentTargetScopes`.
 - AWS freshness component routing (#12470,
   `service_aws_freshness_component.go`). The in-tree route stays first and
   unchanged. Only when no in-tree instance authorizes a trigger does the

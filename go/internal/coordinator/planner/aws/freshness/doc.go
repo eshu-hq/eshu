@@ -30,7 +30,9 @@
 //
 // CheckServiceSlice (#12543) serves the parent's startup validation: a host
 // scope slice that secfinding.DedicatedServiceSlice dedicates to one service
-// may not allow another, and it returns *ServiceSliceError when it does.
+// may not allow another, and it returns *ServiceSliceError when it does. A
+// dedicated slice without a readable target_scopes fails too, wrapping
+// ErrInvalidComponentTargetScopes.
 //
 // The parent coordinator owns scheduling order, the plan-key clock,
 // trigger claim leases, durable open-target admission, retries, and telemetry;

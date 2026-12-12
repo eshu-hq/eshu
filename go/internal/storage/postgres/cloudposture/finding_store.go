@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,13 +30,14 @@ func NewFindingStore(database db.ExecQueryer) *FindingStore {
 // ReplaceScopeGeneration applies one scope generation atomically into
 // cloud_vulnerability_findings with monotonic fencing and optional
 // complete-generation pruning, limited to write.PruneSourceServices when that
-// is non-nil.
+// is non-nil. The list is normalized first (see normalizePruneSources).
 func (s *FindingStore) ReplaceScopeGeneration(ctx context.Context, write FindingGenerationWrite) (WriteResult, error) {
 	if s == nil {
 		return WriteResult{}, fmt.Errorf("finding store is nil")
 	}
 	write.ScopeID = strings.TrimSpace(write.ScopeID)
 	write.GenerationID = strings.TrimSpace(write.GenerationID)
+	write.PruneSourceServices = normalizePruneSources(write.PruneSourceServices)
 	rows, err := normalizeFindingRows(write.ScopeID, write.GenerationID, write.Rows)
 	if err != nil {
 		return WriteResult{}, err
@@ -193,6 +195,24 @@ type findingKey struct {
 	provider      string
 	sourceService string
 	dedupKey      string
+}
+
+// normalizePruneSources returns a trimmed, lower-cased, sorted, deduplicated
+// copy of sources without blank entries. Nil stays nil, which prunes the whole
+// scope. A non-nil input stays non-nil even when nothing is left, which prunes
+// nothing. Stored source_service values are lower case.
+func normalizePruneSources(sources []string) []string {
+	if sources == nil {
+		return nil
+	}
+	out := make([]string, 0, len(sources))
+	for _, source := range sources {
+		if source = strings.ToLower(strings.TrimSpace(source)); source != "" {
+			out = append(out, source)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // execPruneFindings deletes the scope's fenced rows absent from keep. A non-nil

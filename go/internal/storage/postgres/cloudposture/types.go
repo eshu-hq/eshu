@@ -208,7 +208,8 @@ type FindingGenerationWrite struct {
 	PruneWatermark  time.Time
 	// PruneSourceServices limits a complete write's prune to rows of these
 	// source services. Nil prunes the whole scope; an empty non-nil slice
-	// prunes nothing.
+	// prunes nothing. The store trims, lower-cases, sorts, and deduplicates
+	// the names and drops blank ones; stored source_service is lower case.
 	PruneSourceServices []string
 	Rows                []FindingRow
 }

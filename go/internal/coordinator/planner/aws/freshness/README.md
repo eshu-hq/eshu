@@ -50,8 +50,10 @@ parent package.
 - `CheckServiceSlice` and `ServiceSliceError` (#12543) reject a host scope
   slice that `secfinding.DedicatedServiceSlice` dedicates to one service while
   any `target_scopes` entry allows another. Root's `Config.Validate` runs it,
-  so the coordinator fails startup. A block the parser rejects, or no block,
-  passes: it names no services to compare.
+  so the coordinator fails startup. On a dedicated slice, a block the parser
+  rejects, or no block, also fails, wrapping
+  `ErrInvalidComponentTargetScopes`: the services cannot be verified. A
+  multi-service slice is not checked.
 
 The component parse, match, and slice-check names are exported for the same reason `gcp` exports
 `EnabledScopes` and `ValidateClaimSchedulerConfiguration`: root code needs the

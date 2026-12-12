@@ -321,6 +321,7 @@ func logCloudPostureWriteResult(
 	scopeID string,
 	generationID string,
 	res cloudposture.WriteResult,
+	extra ...slog.Attr,
 ) {
 	attrs := []any{
 		log.ScopeID(scopeID),
@@ -334,6 +335,9 @@ func logCloudPostureWriteResult(
 		slog.String("prune_status", res.PruneStatus),
 		slog.String("prune_fence_source", res.PruneFenceSource),
 	}
+	for _, attr := range extra {
+		attrs = append(attrs, attr)
+	}
 	if res.Superseded || res.StaleSkipped > 0 {
 		slog.WarnContext(ctx, "cloudposture store write encountered stale or superseded generation", attrs...)
 		return
@@ -341,9 +345,23 @@ func logCloudPostureWriteResult(
 	slog.InfoContext(ctx, "cloudposture store write completed", attrs...)
 }
 
+// pruneSourcesAttr names the source services a finding store write was limited
+// to: "all" for nil, a whole-scope prune, and the list otherwise.
+func pruneSourcesAttr(sources []string) slog.Attr {
+	const key = "prune_source_services"
+	if sources == nil {
+		return slog.String(key, "all")
+	}
+	return slog.Any(key, sources)
+}
+
+// persistPostgresStores replaces the scope's read-model rows. skipRetract marks
+// a pass that skipped graph retraction; its finding write is not complete, so
+// Postgres prunes no finding the graph kept.
 func (h Handler) persistPostgresStores(
 	ctx context.Context,
 	intent reducercontract.Intent,
+	skipRetract bool,
 	fence generationFence,
 	coverage batchServiceCoverage,
 	pgPostureRows []cloudposture.PostureRow,
@@ -387,19 +405,20 @@ func (h Handler) persistPostgresStores(
 		)
 	}
 	if h.FindingStore != nil && coverage.shouldPersistFindings() {
+		pruneSources := coverage.findingPruneSources()
 		res, err := h.FindingStore.ReplaceScopeGeneration(ctx, cloudposture.FindingGenerationWrite{
 			ScopeID:             intent.ScopeID,
 			GenerationID:        intent.GenerationID,
-			Complete:            true,
+			Complete:            !skipRetract,
 			FencingToken:        fence.fencingToken,
 			HasFencingToken:     fence.hasFencingToken,
-			PruneSourceServices: coverage.findingPruneSources(),
+			PruneSourceServices: pruneSources,
 			Rows:                pgFindingRows,
 		})
 		if err != nil {
 			return fmt.Errorf("persist cloud vulnerability findings: %w", err)
 		}
-		logCloudPostureWriteResult(ctx, "finding", intent.ScopeID, intent.GenerationID, res)
+		logCloudPostureWriteResult(ctx, "finding", intent.ScopeID, intent.GenerationID, res, pruneSourcesAttr(pruneSources))
 	}
 	if h.TrustedAdvisorChecksStore != nil && coverage.shouldPersistTAChecks() {
 		res, err := h.TrustedAdvisorChecksStore.ReplaceChecksScopeGeneration(ctx, cloudposture.TrustedAdvisorCheckGenerationWrite{

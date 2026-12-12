@@ -5,7 +5,6 @@ package freshness
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -35,20 +34,21 @@ func (e *ServiceSliceError) Error() string {
 // CheckServiceSlice returns a *ServiceSliceError when slice is dedicated to one
 // service (secfinding.DedicatedServiceSlice) and any target_scopes entry of
 // componentConfig allows another. The cloud security finding pass reads such a
-// shard as that one service (eshu-hq/eshu#12543). A block that
-// ParseComponentTargetScopes rejects, including an absent one, names no
-// services to compare and passes: the freshness route reports it unroutable.
+// shard as that one service (eshu-hq/eshu#12543). On a dedicated slice a block
+// that ParseComponentTargetScopes rejects, including an absent one, returns an
+// error wrapping ErrInvalidComponentTargetScopes: the services cannot be
+// verified, so the slice does not pass. A multi-service slice is not checked.
 func CheckServiceSlice(slice string, componentConfig json.RawMessage) error {
 	service := secfinding.DedicatedServiceSlice(slice)
 	if service == "" {
 		return nil
 	}
 	targets, err := ParseComponentTargetScopes(componentConfig)
-	if errors.Is(err, ErrInvalidComponentTargetScopes) {
-		return nil
-	}
 	if err != nil {
-		return err
+		return fmt.Errorf(
+			"slice %q is dedicated to %s but its allowed_services cannot be verified, set target_scopes with allowed_services limited to %s: %w",
+			slice, service, service, err,
+		)
 	}
 	var foreign []string
 	for _, target := range targets {

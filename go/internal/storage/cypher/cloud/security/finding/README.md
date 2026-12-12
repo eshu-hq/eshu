@@ -27,6 +27,8 @@ in Neo4j / NornicDB (`graph_writer.go`, `posture_writer.go`,
   `RetractVulnerabilityPostures` and `RetractTrustedAdvisorChecks` retract
   prior-generation nodes absent from `active_uids` without disturbing
   `:CloudResource` or `:ContainerImage` endpoints.
+- **Source Discovery Without a Reader**: `ListScopeSourceServices` returns the
+  closed set of finding feeds, including the legacy `inspector` token.
 
 ## Telemetry
 
