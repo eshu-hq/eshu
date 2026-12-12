@@ -200,7 +200,8 @@
     "group": "readiness_b",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
-      "TestAWSCarryForwardDropsSSMHostRowsOnDiscoveryThrottleLive"
+      "TestAWSCarryForwardDropsSSMHostRowsOnDiscoveryThrottleLive",
+      "TestAWSSSMHeavyScopeThrottledDiscoveryGuardLive"
     ]
   },
   "go/internal/storage/postgres/transient_carry_expiry_live_test.go": {

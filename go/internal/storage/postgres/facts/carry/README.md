@@ -88,3 +88,19 @@ The refusal path counts `eshu_dp_aws_carry_forward_slices_total` with
 and writes the WARN log `aws carry-forward source changed before commit; refusing generation
 for retry`. The read itself is covered by the carrier's
 `collector.aws_carry_forward` span.
+
+## Non-carried successor-guard probe
+
+`CountNonCarriedPriorFacts` and `EvaluateNonCarriedGuard` run
+`CountNonCarriedPriorFactsQuery` on the commit transaction only when a full AWS
+successor would otherwise be refused by the raw half-prior `collector_ratio`
+check and `awscarry.NonCarriedFailureObserver` recorded a transient
+whole-service `loader_failed` warning for a non-carried service
+(`ssm_host_inventory` scoped by region, `trustedadvisor` account-wide) whose
+own rows are absent. The query filters `fact_records` on
+`(scope_id, generation_id, fact_kind = ANY($3::text[]))` via
+`fact_records_scope_generation_idx` to count the failed non-carried rows and
+`aws_warning` rows in the prior generation (and in the other sized side when a
+pending candidate and an active generation are both sized, preserving the #8750
+F1 invariant), then delegates the verdict to
+`backfill.DecideNonCarriedLoaderFailure`. Any query error fails closed.

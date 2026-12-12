@@ -8214,7 +8214,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	if inst.IngestionSuccessorGuardDecisions, err = meter.Int64Counter(
 		"eshu_dp_ingestion_successor_guard_decisions_total",
 		metric.WithDescription("Destructive-successor guard decisions per commit (#8750), by kind (full, delta), "+
-			"rule (trusted_deletion, no_prior, orphan_fallback, empty, collector_ratio, anchor_missing, file_union_bound, file_union_exact, other) "+
+			"rule (trusted_deletion, no_prior, orphan_fallback, empty, collector_ratio, anchor_missing, file_union_bound, file_union_exact, write_once, non_carried_loader_failure, other) "+
 			"and outcome (stored, refused)"),
 	); err != nil {
 		return nil, fmt.Errorf("register IngestionSuccessorGuardDecisions counter: %w", err)

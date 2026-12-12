@@ -3016,8 +3016,8 @@ internal/telemetry/nvd_window.go:37:6: unreachable func: NVDWindowCodes
 internal/telemetry/nvd_window.go:42:6: unreachable func: NVDWindowCode
 internal/telemetry/nvd_window.go:68:6: unreachable func: NVDTransports
 internal/telemetry/refresh.go:122:6: unreachable func: ResetSkippedRefreshCountForTesting
-internal/telemetry/refresh.go:195:6: unreachable func: SuccessorGuardRules
-internal/telemetry/refresh.go:371:6: unreachable func: GenerationOutcomes
+internal/telemetry/refresh.go:202:6: unreachable func: SuccessorGuardRules
+internal/telemetry/refresh.go:378:6: unreachable func: GenerationOutcomes
 internal/telemetry/requeue_reason.go:116:6: unreachable func: AllRequeueReasons
 internal/telemetry/requeue_reason.go:158:6: unreachable func: DisplayRequeueReason
 internal/terraformschema/embed.go:31:6: unreachable func: EmbeddedSchemasFS

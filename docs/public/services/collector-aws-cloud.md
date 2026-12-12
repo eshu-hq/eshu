@@ -152,7 +152,10 @@ deletion and bypasses the guard. The refusal shows up as a refused commit with
 Known gaps:
 
 - Trusted Advisor rows are not carried. A throttled Trusted Advisor loader
-  still retracts its check and resource rows until the next successful read.
+  still retracts its check and resource rows until the next successful read,
+  but its transient `loader_failed` warning accounts for its prior rows in the
+  successor guard (see below) so a Trusted-Advisor-heavy scope still commits
+  every other service's fresh rows.
 - SSM host inventory rows are not carried, by design. When the
   `ssm_host_inventory` discovery call is throttled or times out, the graph
   keeps each host's committed inventory and the host reads as `unknown`
@@ -160,13 +163,29 @@ Known gaps:
   log and `eshu_dp_aws_carry_forward_slices_total` report the slice as
   `no_source_rows`. Reads that use only the active generation's facts, such as
   SBOM host attachment and supply-chain host reads, see no host rows for that
-  generation. The successor guard counts every row of the new generation
-  (its own rows, `aws_warning` rows, and carried rows) against the prior
-  generation's. If that total falls under half of the prior total, the guard
-  refuses the new generation and the prior one stays active. Losing a large
-  share of SSM host rows can cause that. There is no fixed SSM-share
-  threshold; measuring the effect on SSM-heavy scopes is tracked in
-  eshu-hq/eshu#12590.
+  generation. On an SSM-heavy scope where host rows were more than half of the
+  prior generation's collector rows (measured on an 8-SSM / 2-S3 = 10-row
+  fixture, where the throttled generation emitted 3 rows: 1 `aws_warning` plus
+  2 fresh S3 rows), the raw half-prior `collector_ratio` check did trip and
+  refused the whole generation (`3 * 2 < 10`), discarding every other service's
+  fresh rows (eshu-hq/eshu#12590). The successor guard now accounts for
+  transient whole-service `loader_failed` warnings (`throttled` or
+  `network_timeout`, `attributes.effect=loader-failed`) from non-carried AWS
+  services (`ssm_host_inventory` scoped by failed region, `trustedadvisor`
+  account-wide) when the successor emits no own rows for that slice: it probes
+  the prior generation for those rows and `aws_warning` rows and applies the
+  half-prior ratio check to the surviving non-warning total against the
+  remaining comparable prior total (`rule="non_carried_loader_failure"` on
+  `eshu_dp_ingestion_successor_guard_decisions_total`). A generation without a
+  qualifying transient `loader_failed` warning, with only a non-transient
+  failure (`access_denied`, `permission_denied`, `not_found`, `loader_error`),
+  or with a warning-only successor (zero surviving facts) is still refused on
+  the same shrink. When the raw `collector_ratio` check would refuse, the guard
+  re-runs it on the adjusted totals (excluding only failed non-carried slices
+  from the prior and `aws_warning` rows on both sides) and still refuses if the
+  surviving non-warning total is under half of the adjusted prior — so drops in
+  surviving services, silent losses in non-throttled regions, and expired
+  carried services remain subject to that check.
 - Security Hub findings aggregated from other regions keep the region they
   came from. If the aggregating region's read fails transiently, those
   findings are not carried and retract until the next successful read. This

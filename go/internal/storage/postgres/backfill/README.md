@@ -77,9 +77,17 @@ reconciliation, plus the anchors scanner.
   prior's collector rows (the reducer-prefixed rows a reducer writes back
   into a generation are excluded), never every row of the generation.
 - `DecideSuccessor`, `SuccessorGuardInput`, `SuccessorGuardDecision`,
-  `DecideDeltaFileUnion` — the #8750 decision for one commit. A full
-  successor goes through `RefuseDestructiveSuccessor` against the prior's
-  collector rows. A git delta successor is sized by its projected file
+  `DecideDeltaFileUnion`, `DecideNonCarriedLoaderFailure` — the #8750/#12590
+  decision for one commit. A full successor goes through
+  `RefuseDestructiveSuccessor` against the prior's collector rows; when that
+  refuses and `HasNonCarriedLoaderFailure` is set (a full AWS successor
+  recorded a transient whole-service loader failure for a non-carried service
+  whose own rows are absent), `DecideSuccessor` sets `NeedsNonCarriedProbe`
+  with rule `non_carried_loader_failure`, the root probes the prior's failed
+  non-carried rows and `aws_warning` rows, and `DecideNonCarriedLoaderFailure`
+  compares surviving non-warning facts against the remaining comparable prior
+  rows (still refusing warning-only successors, zero-excluded priors, and
+  surviving shrinks under half). A git delta successor is sized by its projected file
   union against its anchor, the newest projected full generation at
   `DeltaBaselineCommitSHA`, resolved by the root with the same resolver the
   projector overlays on. `DecideSuccessor` first applies the zero-query

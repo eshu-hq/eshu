@@ -28,4 +28,11 @@
 // scope row lock. Paths that block on generation rows take the scope row
 // first, and the rest use SKIP LOCKED or never wait on what the commit holds,
 // so it adds no lock cycle (see README.md).
+//
+// CountNonCarriedPriorFacts and EvaluateNonCarriedGuard serve the #12590
+// destructive-successor guard probe for non-carried AWS services
+// (ssm_host_inventory regional, trustedadvisor account-global). They run on
+// the commit transaction only when a full AWS successor's raw collector ratio
+// falls under half and the stream recorded a transient loader failure for a
+// non-carried service whose own rows were absent.
 package carry

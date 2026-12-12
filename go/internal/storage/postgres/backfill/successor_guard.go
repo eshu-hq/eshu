@@ -44,16 +44,31 @@ type SuccessorGuardInput struct {
 	TouchedOrLive int
 	// LiveFiles is the successor's live (non-tombstone) file paths.
 	LiveFiles int
+
+	// HasNonCarriedLoaderFailure reports that a full AWS successor recorded a
+	// transient whole-service loader failure for one or more non-carried
+	// services (such as ssm_host_inventory or trustedadvisor) whose own rows
+	// are absent (#12590). When set and the raw collector ratio would refuse,
+	// DecideSuccessor asks for a probe of the prior's rows for those failed
+	// services rather than refusing immediately.
+	HasNonCarriedLoaderFailure bool
 }
 
 // SuccessorGuardDecision is the backstop's verdict for one commit. When
 // NeedsProbe is set the zero-query bound failed: the caller counts the base
 // file paths inside TouchedOrLive and finishes with DecideDeltaFileUnion.
+// When NeedsNonCarriedProbe is set the raw collector ratio fell under half on
+// a full AWS successor with a non-carried loader failure: the caller counts
+// the prior's rows for those failed services and warnings and finishes with
+// DecideNonCarriedLoaderFailure.
 type SuccessorGuardDecision struct {
 	// Refuse reports that the successor must not be stored.
 	Refuse bool
 	// NeedsProbe asks the caller for the exact union probe.
 	NeedsProbe bool
+	// NeedsNonCarriedProbe asks the caller to probe the prior generation for
+	// rows belonging to transiently failed non-carried services (#12590).
+	NeedsNonCarriedProbe bool
 	// Rule is the deciding arm, one of the closed telemetry.SuccessorGuardRule*.
 	Rule string
 	// UnionLowerBound is the zero-query lower bound on the union's file
@@ -105,6 +120,12 @@ func DecideSuccessor(in SuccessorGuardInput) SuccessorGuardDecision {
 			rule = telemetry.SuccessorGuardRuleOrphanFallback
 		}
 		refuse, _ := RefuseDestructiveSuccessor(true, in.PriorCollector, in.SuccessorFacts, false)
+		if refuse && !in.PriorOrphan && in.HasNonCarriedLoaderFailure {
+			return SuccessorGuardDecision{
+				NeedsNonCarriedProbe: true,
+				Rule:                 telemetry.SuccessorGuardRuleNonCarriedLoaderFailure,
+			}
+		}
 		return SuccessorGuardDecision{Refuse: refuse, Rule: rule}
 	}
 	if in.AnchorMissing {
@@ -128,4 +149,39 @@ func DecideSuccessor(in SuccessorGuardInput) SuccessorGuardDecision {
 func DecideDeltaFileUnion(anchorFiles, anchorFilesTouched, liveFiles int) (refuse bool, unionFiles int) {
 	unionFiles = anchorFiles - anchorFilesTouched + liveFiles
 	return unionFiles*2 < anchorFiles, unionFiles
+}
+
+// DecideNonCarriedLoaderFailure finishes a probed full AWS successor whose
+// stream recorded a transient whole-service loader failure for one or more
+// non-carried services (#12590). It excludes those failed services' prior rows
+// (priorExcluded) and aws_warning rows from both sides so the surviving
+// services are still sized like for like under the half-prior backstop:
+//
+//   - when the prior held no rows for the failed non-carried services
+//     (priorExcluded <= 0), the loader failure cannot explain the shrink, so
+//     the successor is refused;
+//   - a successor whose only rows are aws_warning rows (adjustedSuccessor <= 0)
+//     is refused so a non-carried loader failure can never let an otherwise
+//     content-free generation supersede a content-bearing prior;
+//   - when no comparable prior rows remain outside the failed non-carried
+//     services and warnings (adjustedPrior <= 0) and the successor holds at
+//     least one surviving fact, it stores;
+//   - otherwise the surviving facts must hold at least half the comparable
+//     prior rows (adjustedSuccessor*2 >= adjustedPrior).
+func DecideNonCarriedLoaderFailure(
+	priorCollector int,
+	priorExcluded int,
+	priorWarnings int,
+	successorFacts int,
+	successorWarnings int,
+) (refuse bool, adjustedPrior int, adjustedSuccessor int) {
+	adjustedPrior = max(priorCollector-max(priorExcluded, 0)-max(priorWarnings, 0), 0)
+	adjustedSuccessor = max(successorFacts-max(successorWarnings, 0), 0)
+	if priorExcluded <= 0 || adjustedSuccessor <= 0 {
+		return true, adjustedPrior, adjustedSuccessor
+	}
+	if adjustedPrior <= 0 {
+		return false, adjustedPrior, adjustedSuccessor
+	}
+	return adjustedSuccessor*2 < adjustedPrior, adjustedPrior, adjustedSuccessor
 }
