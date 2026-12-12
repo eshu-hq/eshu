@@ -196,9 +196,18 @@ the concrete adapters stay here.
   the live proof, but PostgreSQL does not document the grant order among lock
   waiters, so that case is tested, not guaranteed. The idle bound means a
   client that stalls mid-release loses its session, and with it the domain
-  lock, after 10s. Over an `InstrumentedDB`,
-  the lock and the `UPDATE` get separate `postgres.exec` spans
-  (`db.query.summary` = `shared_partition_lease_release_lock` and
+  lock, after 10s. The caller's context bounds every statement and the
+  `COMMIT`, so the caller returns when the context is cancelled or reaches its
+  deadline. There pgx sends a cancel request. A `COMMIT` cancelled while
+  PostgreSQL still runs pre-commit work (deferred triggers and constraint
+  checks; this release has none) aborts and the lease stays held until its TTL.
+  Once PostgreSQL starts writing the commit record (`HOLD_INTERRUPTS` in
+  `CommitTransaction`), it holds the cancel: a `COMMIT` waiting on WAL flush or
+  synchronous replication commits despite it, as does one whose cancel never
+  reaches the server. The caller's error does not say whether the release
+  committed. Over an
+  `InstrumentedDB`, the lock and the `UPDATE` get separate `postgres.exec`
+  spans (`db.query.summary` = `shared_partition_lease_release_lock` and
   `shared_partition_lease_release_update`); the pin and the idle bound get
   none.
 - `SharedIntentAcceptanceWriter` / `NewSharedIntentAcceptanceWriter` — writes

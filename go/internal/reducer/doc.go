@@ -53,9 +53,16 @@
 // The repo-dependency runner claims and releases its partition lease on
 // contexts that ignore its cancellation, each bounded at 10s, so a stalled
 // database can delay shutdown by up to 20s (10s claim + 10s release; #12508).
-// The release COMMIT itself has no client deadline: a commit stuck on a dead
-// connection waits for TCP to fail, while the server's 10s idle bound still
-// frees the domain lock.
+// The release COMMIT is inside the release bound: the pgx stdlib driver commits
+// on the context the transaction began with, so the caller returns at its
+// deadline. There pgx closes the connection and sends a cancel request. A
+// COMMIT cancelled while PostgreSQL still runs pre-commit work (deferred
+// triggers and constraint checks; this release has none) aborts, and the lease
+// stays held until its TTL. Once PostgreSQL starts writing the commit record
+// (HOLD_INTERRUPTS in CommitTransaction), it holds the cancel: a COMMIT waiting
+// on WAL flush or synchronous replication commits despite it, as does one whose
+// cancel never reaches the server. The caller's error does not say whether the
+// release committed.
 // Workload projection inputs and deployable-unit correlation gate their
 // foreign resolved-relationship read on the corpus fence through
 // readCorpusFencedResolvedRelationships. A store implementing

@@ -332,19 +332,27 @@ The lease claim and the lease release each run on a context that ignores the
 runner's cancellation, bounded at `10s` apiece (#12508), so shutdown never
 abandons a claim mid-statement. The cost is that a stalled database can delay
 shutdown by up to the claim bound plus the release bound: `10s + 10s = 20s`
-for the cycle in flight. The release `COMMIT` has no client deadline of its
-own, so a commit stuck on a dead connection waits for TCP to fail; the
-server-side `10s` idle-in-transaction bound still frees the domain lock. A claim error always triggers a release, because the
-claim may have committed before the error. If that release also fails, its
-WARN `repo dependency partition lease release failed; the lease expires on its
-TTL` carries `release_trigger=claim_error` and the claim error as
-`claim_error`, beside the same `domain`, `partition_id`, `partition_count`, and
-`lease_owner` fields the claim's own log line carries, so the two lines link.
-A release at cycle exit logs `release_trigger=cycle_exit` and no
-`claim_error`. Independent shards continue to run, so this safety
-contract does not globally serialize repo-dependency work. Changing the worker
-count does not weaken acceptance-unit atomicity and does not inherit the main
-reducer's `ESHU_REDUCER_WORKERS` value.
+for the cycle in flight. The release `COMMIT` is inside the release bound:
+the pgx stdlib driver commits on the context the transaction began with, so
+the caller returns at its deadline. There pgx closes the connection and sends
+a cancel request. A `COMMIT` cancelled while PostgreSQL still runs pre-commit
+work (deferred triggers and constraint checks; this release has none) aborts,
+and the lease stays held until its TTL. Once PostgreSQL starts writing the
+commit record (`HOLD_INTERRUPTS` in `CommitTransaction`), it holds the cancel:
+a `COMMIT` waiting on WAL flush or synchronous replication commits despite it,
+as does one whose cancel never reaches the server. The caller's error does not
+say whether the release committed. Between statements, the server-side `10s`
+idle-in-transaction bound ends a stalled client's session and frees the domain
+lock. A claim error always triggers a release, because the claim may have
+committed before the error. If that release also fails, its WARN `repo
+dependency partition lease release failed; the lease may stay held until its
+TTL` carries `release_trigger=claim_error` and `claim_error`, beside the same
+`domain`, `partition_id`, `partition_count`, and `lease_owner` fields the claim
+log carries, so the two lines link. A release at cycle exit logs
+`release_trigger=cycle_exit` and no `claim_error`. Independent shards continue
+to run, so this safety contract does not globally serialize repo-dependency
+work. Changing the worker count does not weaken acceptance-unit atomicity and
+does not inherit the main reducer's `ESHU_REDUCER_WORKERS` value.
 
 An acceptance unit containing `RUNS_ON` waits for an exact token-scoped
 `workload_materialization` phase before any repo-dependency retract, upsert, or

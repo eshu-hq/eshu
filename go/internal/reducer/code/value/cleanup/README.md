@@ -60,7 +60,8 @@ cleanup cycle completed" (with `lease_acquired`, `lease_ttl_seconds`
 `lease_ttl_seconds` — the configured TTL, not proof a lease was held — and
 `code_value_flow_stale_cleanup_error` failure class), a lease-release
 WARN when the deferred bounded release fails (with `lease_ttl_seconds` —
-the configured TTL after which the unreleased lease expires server-side),
+the configured TTL after which the lease expires server-side if the
+failed release left it held),
 and "code value-flow stale cleanup partition lease held by another owner"
 when a cycle's claim is refused (with `partition_id`, `partition_count`,
 `lease_owner`, `lease_ttl_seconds`), so a contended lease is visible per

@@ -119,7 +119,7 @@ func (r *Runner) acquirePartitionLease(ctx context.Context) (context.Context, bo
 		); err != nil && r.Logger != nil {
 			r.Logger.WarnContext(
 				releaseCtx,
-				"generation retention partition lease release failed; the lease expires on its TTL",
+				"generation retention partition lease release failed; the lease may stay held until its TTL",
 				slog.Int("partition_id", generationRetentionLeasePartitionID),
 				slog.Int("partition_count", generationRetentionLeasePartitionCount),
 				slog.String("lease_owner", r.Config.LeaseOwner),

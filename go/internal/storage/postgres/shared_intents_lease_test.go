@@ -7,9 +7,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
+
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -47,10 +51,37 @@ func TestReleasePartitionLeaseRequiresBeginner(t *testing.T) {
 }
 
 // releaseStatementRecorder is a Beginner whose transaction records each
-// statement the release runs, in order.
-type releaseStatementRecorder struct{ statements []string }
+// statement the release runs, in order, together with the context the release
+// passed to Begin and to each statement.
+type releaseStatementRecorder struct {
+	statements []string
+	beginCtx   context.Context
+	stmtCtxs   []context.Context
 
-func (r *releaseStatementRecorder) Begin(context.Context) (db.Transaction, error) {
+	// cancelAt, when cancelCaller is set, names the step (0 is Begin, 1..4
+	// the statements) that cancels the caller's context while it runs and
+	// records that step's own ctx.Err() at that instant, before any
+	// deferred cancel in the release can fire.
+	cancelAt     int
+	cancelCaller context.CancelFunc
+	errAtCancel  error
+	cancelSeen   bool
+}
+
+// probeCancel runs at each step; at step cancelAt it cancels the caller and
+// records whether the step's context saw it.
+func (r *releaseStatementRecorder) probeCancel(step int, ctx context.Context) {
+	if r.cancelCaller == nil || step != r.cancelAt {
+		return
+	}
+	r.cancelCaller()
+	r.errAtCancel = ctx.Err()
+	r.cancelSeen = true
+}
+
+func (r *releaseStatementRecorder) Begin(ctx context.Context) (db.Transaction, error) {
+	r.beginCtx = ctx
+	r.probeCancel(0, ctx)
 	return releaseRecordingTx{r}, nil
 }
 
@@ -66,8 +97,10 @@ func (*releaseStatementRecorder) QueryContext(context.Context, string, ...any) (
 
 type releaseRecordingTx struct{ *releaseStatementRecorder }
 
-func (tx releaseRecordingTx) ExecContext(_ context.Context, query string, _ ...any) (sql.Result, error) {
+func (tx releaseRecordingTx) ExecContext(ctx context.Context, query string, _ ...any) (sql.Result, error) {
 	tx.statements = append(tx.statements, query)
+	tx.stmtCtxs = append(tx.stmtCtxs, ctx)
+	tx.probeCancel(len(tx.stmtCtxs), ctx)
 	return sharedIntentResult{}, nil
 }
 
@@ -77,6 +110,95 @@ func (releaseRecordingTx) QueryContext(context.Context, string, ...any) (db.Rows
 
 func (releaseRecordingTx) Commit() error   { return nil }
 func (releaseRecordingTx) Rollback() error { return nil }
+
+// TestReleasePartitionLeaseRunsEveryStepUnderTheCallersDeadline pins, without a
+// database, that Begin and all four release statements honor the caller's
+// context in two phases:
+//  1. One release run records the contexts passed to Begin and to statements
+//     1..4 and checks that each carries the caller's exact deadline. Because
+//     pgx commits on Begin's context, a substituted or stripped deadline on
+//     Begin or any statement fails here.
+//  2. Five separate probe runs (one each for Begin and statements 1..4) cancel
+//     the caller's context while that step is executing and check that the
+//     step's context immediately reports context.Canceled, catching contexts
+//     rebuilt as WithDeadline(WithoutCancel(ctx), callerDeadline) whose
+//     deferred cancel would already have fired after the release returns.
+//
+// Both phases run over the bare recorder and over a traced InstrumentedDB, so
+// Begin and the span-taking ExecContext branch (statements 3 and 4) are both
+// exercised. Server-side COMMIT behavior is proven by the live test.
+func TestReleasePartitionLeaseRunsEveryStepUnderTheCallersDeadline(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name string
+		wrap func(*releaseStatementRecorder) db.ExecQueryer
+	}{
+		{name: "bare recorder", wrap: func(r *releaseStatementRecorder) db.ExecQueryer { return r }},
+		{
+			name: "InstrumentedDB",
+			wrap: func(r *releaseStatementRecorder) db.ExecQueryer {
+				return &InstrumentedDB{
+					Inner:     r,
+					Tracer:    tracenoop.NewTracerProvider().Tracer("release-commit-deadline-test"),
+					StoreName: "test",
+				}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			callerDeadline := time.Now().Add(time.Hour)
+			ctx, cancel := context.WithDeadline(context.Background(), callerDeadline)
+			defer cancel()
+			recorder := &releaseStatementRecorder{}
+			if err := NewSharedIntentStore(tc.wrap(recorder)).ReleasePartitionLease(
+				ctx, "repo_dependency", 0, 4, "worker-1"); err != nil {
+				t.Fatalf("ReleasePartitionLease() error = %v", err)
+			}
+			assertCallerDeadline := func(name string, got context.Context) {
+				t.Helper()
+				if got == nil {
+					t.Fatalf("%s: release passed no context", name)
+				}
+				deadline, ok := got.Deadline()
+				if !ok || !deadline.Equal(callerDeadline) {
+					t.Fatalf("%s deadline = (%v, %t), want the caller's %v", name, deadline, ok, callerDeadline)
+				}
+			}
+			assertCallerDeadline("Begin", recorder.beginCtx)
+			if len(recorder.stmtCtxs) != 4 {
+				t.Fatalf("release ran %d statements, want 4 (isolation, idle bound, lock, update)", len(recorder.stmtCtxs))
+			}
+			for i, stmtCtx := range recorder.stmtCtxs {
+				assertCallerDeadline(fmt.Sprintf("statement %d", i+1), stmtCtx)
+			}
+			// Cancellation must propagate, not only the deadline instant: a
+			// context rebuilt with WithoutCancel keeps the deadline above
+			// but does not report context.Canceled while its step runs.
+			for step := 0; step <= 4; step++ {
+				stepCtx, stepCancel := context.WithDeadline(context.Background(), callerDeadline)
+				probe := &releaseStatementRecorder{cancelAt: step, cancelCaller: stepCancel}
+				// The release may fail once the caller is cancelled; only the
+				// step's view of the cancel matters here.
+				_ = NewSharedIntentStore(tc.wrap(probe)).ReleasePartitionLease(
+					stepCtx, "repo_dependency", 0, 4, "worker-1")
+				stepCancel()
+				name := "Begin"
+				if step > 0 {
+					name = fmt.Sprintf("statement %d", step)
+				}
+				if !probe.cancelSeen {
+					t.Fatalf("%s: release never reached this step", name)
+				}
+				if !errors.Is(probe.errAtCancel, context.Canceled) {
+					t.Fatalf("%s ctx.Err() while the caller is cancelled = %v, want context.Canceled", name, probe.errAtCancel)
+				}
+			}
+		})
+	}
+}
 
 // TestReleasePartitionLeaseBoundsIdleTransactionBeforeDomainLock pins the
 // #12508 review fix: the release holds the fleet-wide domain lock across

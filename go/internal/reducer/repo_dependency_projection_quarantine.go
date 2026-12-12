@@ -105,7 +105,7 @@ func (r *RepoDependencyProjectionRunner) releasePartitionLease(ctx context.Conte
 	} else {
 		attrs = append(attrs, slog.String("release_trigger", "cycle_exit"))
 	}
-	r.Logger.WarnContext(releaseCtx, "repo dependency partition lease release failed; the lease expires on its TTL", attrs...)
+	r.Logger.WarnContext(releaseCtx, "repo dependency partition lease release failed; the lease may stay held until its TTL", attrs...)
 }
 
 // claimPartitionLease claims or renews this runner's partition lease on a

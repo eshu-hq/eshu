@@ -113,8 +113,16 @@ Never `internal/reducer`.
 - Spans: none here; the drain runs inline in the side-runner goroutine, and
   the relationship sweep's pass span `generation_retention.relationship_sweep`
   is opened by the storage leaf (`storage/postgres/retention/relationships`)
-- Logs: `generation retention cycle completed` (`lease_acquired`, pruned/skipped totals,
-  ledger share, lock hold, `search_index_batches`); INFO `generation retention partition lease held by another owner` (`partition_id`, `partition_count`, `lease_owner`, `lease_ttl_seconds`) on contention; WARN `generation retention partition lease renewal failed`, WARN `generation retention partition lease lost during renewal`, WARN `generation retention partition lease release failed; the lease expires on its TTL`, and ERROR `generation retention cycle aborted: partition lease lost during renewal` (`failure_class=generation_retention_lease_lost`, #10792); WARN when the ledger delete differs from
+- Logs: `generation retention cycle completed` (`lease_acquired`,
+  pruned/skipped totals, ledger share, lock hold, `search_index_batches`);
+  INFO `generation retention partition lease held by another owner`
+  (`partition_id`, `partition_count`, `lease_owner`, `lease_ttl_seconds`) on
+  contention; WARN `generation retention partition lease renewal failed`, WARN
+  `generation retention partition lease lost during renewal`, WARN `generation
+  retention partition lease release failed; the lease may stay held until its
+  TTL`, and ERROR `generation retention cycle aborted: partition lease lost
+  during renewal` (`failure_class=generation_retention_lease_lost`, #10792);
+  WARN when the ledger delete differs from
   its pre-count; WARN `generation retention fact key delete differs from
   its pre-count` (`fact_key_rows_pruned`, `fact_key_rows_counted`) when the
   #7420 whole-generation key sidecar delete removes a different number of

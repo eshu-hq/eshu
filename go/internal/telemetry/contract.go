@@ -1017,8 +1017,8 @@ const (
 	// with its error before inferring anything about expiry, #7047). The
 	// repo-dependency contention log emits the local claim TTL while
 	// another owner holds the partition, and the lease-release-failure
-	// warning emits the TTL after which the unreleased lease expires
-	// server-side (#6747).
+	// warning emits the TTL after which the lease expires server-side
+	// if the failed release left it held (#6747).
 	LogKeyLeaseTTLSeconds = "lease_ttl_seconds"
 )
 
