@@ -20,7 +20,7 @@ import (
 // addons-shaped proof: GitOps, CI, and Crossplane repositories land in their
 // own sections, every section holds exactly the fixture's repositories (no
 // invented targets), and counts and risk follow the documented rules.
-func TestWorkingContextAddonsShapeSortsRelatedReposIntoSections(t *testing.T) {
+func TestGetRepositoryWorkingContextAddonsShapeSortsRelatedReposIntoSections(t *testing.T) {
 	t.Parallel()
 	graph := &fakeGraph{fixture: addonsFixture()}
 	resp := serve(t, graph, querycontract.ProfileLocalAuthoritative, workingContextPath(addonsID), true, nil)
