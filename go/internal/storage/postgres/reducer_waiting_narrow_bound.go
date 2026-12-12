@@ -219,22 +219,33 @@ func (q ReducerQueue) logWaitingIndexRowRejected(ctx context.Context, intent red
 // producer row separately (#11000).
 //
 // Lock order: the retry UPDATE runs FIRST, so this transaction takes the
-// fact_work_items row lock (X) before any reducer_waiting_items row (W).
-// RelationshipStore.lockAndWake takes X first too —
-// lockInflightOwnGateConsumersSQL (`status IN ('claimed','running') ...
-// FOR UPDATE`) — and only then locks W inside wakeWaitingByKey, so the
-// failer and the activation acquire X -> W in the same order and cannot
-// cycle. Every other waker locks W first in its due CTE (audit scan:
-// FOR UPDATE SKIP LOCKED) and then UPDATEs fact_work_items only
-// `WHERE work.stage = 'reducer' AND work.status = 'retrying'`
-// (reopenWaitingRowsQuery, wakeNarrowedCorpusWaitsForScopeQuery,
-// wakeProducerTerminalCrossScopeQuery, wakeWinnersWatermarkQuery). While
-// this transaction is uncommitted the only visible version of X is still
-// 'claimed', so that status qual excludes X from the waker's candidate set
-// and the waker never waits on X's lock; after COMMIT, X ('retrying') and
-// W appear together and the next wake reopens both. A zero-row retry UPDATE
-// (claim lost) returns ErrReducerClaimRejected before any INSERT, so no
-// orphan wait row can survive. Wait keys insert in sorted plan order.
+// fact_work_items row lock (X) before any reducer_waiting_items row (W). W is
+// locked only on a re-park: insertWaitingItemQuery's ON CONFLICT DO UPDATE
+// row-locks the row an earlier park committed, while a first park inserts a
+// row no waker can see. Activation is the waker that holds X before W:
+// RelationshipStore.lockAndWake runs lockInflightOwnGateConsumersSQL
+// (claimed/running X, FOR UPDATE) and then wakeWaitingByKey. With the INSERT
+// first, a re-park racing the activation of its own generation can cycle
+// (W -> X against X -> W, SQLSTATE 40P01);
+// TestReducerQueueFailParkActivationLockOrderLive drives that interleaving.
+//
+// The wake statements (reopenWaitingRowsQuery,
+// wakeNarrowedCorpusWaitsForScopeQuery, wakeProducerTerminalCrossScopeQuery,
+// wakeWinnersWatermarkQuery) lock W in their due CTE, as far as the join
+// fetches it, and UPDATE X only `WHERE work.stage = 'reducer' AND work.status
+// = 'retrying'`. A statement whose snapshot follows X's claim sees 'claimed'
+// and never waits on X. The audit's batch SELECT drops its SKIP LOCKED locks
+// when it ends; it reopens through reopenWaitingRowsQuery, and its reconcile
+// DELETE takes W only.
+//
+// The order does not cover a wake statement that took its snapshot while X
+// was still 'retrying' and reaches X after a claim and this UPDATE: it waits
+// on X while it may hold W, and Postgres aborts one side with 40P01. That
+// needs a claim and a handler run inside one wake statement.
+//
+// A zero-row retry UPDATE (claim lost) returns ErrReducerClaimRejected before
+// any INSERT, so no orphan wait row can survive. Wait keys insert in sorted
+// plan order.
 func (q ReducerQueue) retryWithAtomicPark(
 	ctx context.Context,
 	intent reducercontract.Intent,

@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #12617 atomic failIntent park proofs: a crash between the wait-row write and retry write cannot strand a retrying item without a wait row, claim-lost rolls back the wait-row insert, SQLSTATE 54000 commits the retry without a wait row, and concurrent failers plus a projector Ack waker on one key converge without deadlocks; disposable database per test; enrolled in the live-postgres-readiness runner
+//eshu:readiness:reason #12617 atomic failIntent park proofs: a crash between the wait-row write and retry write cannot strand a retrying item without a wait row, claim-lost returns before any wait-row write, SQLSTATE 54000 commits the retry without a wait row, and concurrent failers plus a projector Ack waker on one key converge without deadlocks; disposable database per test; enrolled in the live-postgres-readiness runner
 //eshu:readiness:env ESHU_REDUCER_FAIRNESS_PROOF_DSN ESHU_POSTGRES_DSN
 
 import (
@@ -290,7 +290,7 @@ func TestReducerQueueFailParkIsAtomicAgainstPostgres(t *testing.T) {
 		}
 	})
 
-	t.Run("claim_lost_rolls_back_wait_row_insert", func(t *testing.T) {
+	t.Run("claim_lost_writes_no_wait_row", func(t *testing.T) {
 		ctx := context.Background()
 		base, _ := openWaitingDB(t, ctx)
 		clock := time.Now().UTC().Truncate(time.Second)
@@ -316,7 +316,7 @@ func TestReducerQueueFailParkIsAtomicAgainstPostgres(t *testing.T) {
 		}
 		state := readWaitingRow(t, ctx, base, "wi-atomic-lost")
 		if state.status != "claimed" || state.waitRows != 0 {
-			t.Fatalf("after claim-lost Fail: status=%q waitRows=%d, want claimed/0 (wait insert must roll back)", state.status, state.waitRows)
+			t.Fatalf("after claim-lost Fail: status=%q waitRows=%d, want claimed/0 (claim-lost must write no wait row)", state.status, state.waitRows)
 		}
 	})
 

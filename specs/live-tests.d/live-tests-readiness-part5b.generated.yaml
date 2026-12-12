@@ -137,7 +137,7 @@ tests:
   - file: go/internal/storage/postgres/reducer_queue_fail_park_atomic_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#12617 atomic failIntent park proofs: a crash between the wait-row write and retry write cannot strand a retrying item without a wait row, claim-lost rolls back the wait-row insert, SQLSTATE 54000 commits the retry without a wait row, and concurrent failers plus a projector Ack waker on one key converge without deadlocks; disposable database per test; enrolled in the live-postgres-readiness runner"
+    reason: "#12617 atomic failIntent park proofs: a crash between the wait-row write and retry write cannot strand a retrying item without a wait row, claim-lost returns before any wait-row write, SQLSTATE 54000 commits the retry without a wait row, and concurrent failers plus a projector Ack waker on one key converge without deadlocks; disposable database per test; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_queue_fail_park_lockorder_live_test.go
     tag: ~

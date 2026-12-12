@@ -9,6 +9,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 	"testing"
@@ -16,128 +17,217 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
-// TestReducerQueueFailParkActivationLockOrderLive is the deterministic
-// two-transaction interleaving behind the #12617 UPDATE-first order:
+// TestReducerQueueFailParkActivationLockOrderLive drives the interleaving in
+// which an INSERT-first park deadlocks with relationship activation (#12617),
+// through the production ActivateResolutionGeneration and Fail.
 //
-//   - Tx A stands in for RelationshipStore.lockAndWake: it runs the
-//     production lockInflightOwnGateConsumersSQL, taking FOR UPDATE on the
-//     claimed fact_work_items row X, and holds it.
-//   - A concurrent Fail re-parks X (its wait row W already exists from the
-//     first park). UPDATE-first means Fail blocks on X holding nothing.
-//   - Tx A then runs wakeWaitingByKey, which locks W (due FOR UPDATE) and
-//     UPDATEs fact_work_items only WHERE status = 'retrying': X's visible
-//     version is 'claimed', so the wake skips X without waiting on it.
+// It has to be a re-park. The wait row W already exists, so the park's INSERT
+// ... ON CONFLICT DO UPDATE row-locks it; a first park inserts a row no other
+// snapshot can see, so activation never waits on it. The order is forced, not
+// timed:
 //
-// With the old INSERT-first order the failer locks W (INSERT ... ON
-// CONFLICT DO UPDATE) and then blocks on X, while Tx A's wake blocks on W:
-// Postgres aborts one side with 40P01. The interleaving is forced, not
-// timed: the test waits until the failer backend is blocked on a lock
-// (pg_stat_activity) before letting Tx A proceed.
+//  1. Activation locks the claimed row X (lockInflightOwnGateConsumersSQL) and
+//     is paused before its next statement.
+//  2. Fail starts and blocks behind the activation backend.
+//  3. Activation runs its coarse wake, which locks W, and is paused again.
+//
+// UPDATE-first, Fail holds nothing at step 3: the wake takes W, skips X (still
+// claimed in its snapshot) and commits; Fail then parks, and its post-commit
+// re-check reopens X. INSERT-first, Fail holds W while it waits on X, the wake
+// waits on W, and Postgres aborts one side with 40P01.
+//
+// The decoy retrying row is load-bearing. The wake joins its locking CTE to
+// retrying fact_work_items rows, and Postgres locks only the rows that join
+// fetches, so with no retrying row the plan need not touch W at all. The
+// NOWAIT probe at step 3 fails the test if the wake did not lock W.
 func TestReducerQueueFailParkActivationLockOrderLive(t *testing.T) {
-	ctx := context.Background()
-	base, targetDSN := openWaitingDB(t, ctx)
+	base, targetDSN := openWaitingDB(t, context.Background())
+	// Canceled on every exit, which also unpauses an activation left paused by
+	// a failed assertion.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	clock := time.Now().UTC().Truncate(time.Second)
-	scopeID := "fail-park-lockorder-xw"
+	const (
+		scopeID = "fail-park-lockorder-xw"
+		itemID  = "wi-lockorder-xw"
+		decoyID = "wi-lockorder-decoy"
+	)
 	seedWaitingScope(t, ctx, base, scopeID, "g0", "g1", clock)
-	addOwnGateItem(t, ctx, base, "wi-lockorder-xw", scopeID, "g1", reducer.DomainDeployableUnitCorrelation, clock)
+	addOwnGateItem(t, ctx, base, itemID, scopeID, "g1", reducer.DomainDeployableUnitCorrelation, clock)
+	cause := readinessMissError{class: reducer.DeployableUnitCorrelationResolutionNotReadyFailureClass}
 
-	// First park: the wait row W now exists.
+	// First park: W now exists, on the wait kind activation wakes.
 	seedQ := newFailParkQueue(SQLDB{DB: base}, "worker-1", &clock, reducer.DomainDeployableUnitCorrelation)
 	intent, ok, err := seedQ.Claim(ctx)
 	if err != nil || !ok {
 		t.Fatalf("seed Claim() = (%v, %v), want claimed row", ok, err)
 	}
-	if err := seedQ.Fail(ctx, intent, notYetActive(scopeID, "g1")); err != nil {
+	if err := seedQ.Fail(ctx, intent, cause); err != nil {
 		t.Fatalf("seed Fail() = %v", err)
 	}
-	var waitKind, waitKey string
-	if err := base.QueryRowContext(ctx,
-		`SELECT waits_for_kind, waits_for_key::text FROM reducer_waiting_items WHERE work_item_id = $1`,
-		"wi-lockorder-xw").Scan(&waitKind, &waitKey); err != nil {
-		t.Fatalf("read parked wait row: %v", err)
+	if got := readWaitingRow(t, ctx, base, itemID); got.waitRows != 1 ||
+		got.waitKind.String != string(WaitingKindRelationshipGenerationActive) {
+		t.Fatalf("first park: waitRows=%d kind=%q, want 1 %q",
+			got.waitRows, got.waitKind.String, WaitingKindRelationshipGenerationActive)
 	}
 
-	// Re-claim at the backstop from a dedicated connection: X is claimed
-	// again while W still exists, the re-park precondition.
+	// Re-claim at the backstop: X is claimed again while W still exists.
 	reparkClock := clock.Add(WaitingBackstopDelay + time.Minute)
 	failConn := openReducerFairnessClaimerDB(t, ctx, targetDSN)
 	failQ := newFailParkQueue(SQLDB{DB: failConn}, "repark-worker", &reparkClock, reducer.DomainDeployableUnitCorrelation)
 	intent, ok, err = failQ.Claim(ctx)
-	if err != nil || !ok || intent.IntentID != "wi-lockorder-xw" {
-		t.Fatalf("re-Claim() = (%q, %v, %v), want wi-lockorder-xw", intent.IntentID, ok, err)
+	if err != nil || !ok || intent.IntentID != itemID {
+		t.Fatalf("re-Claim() = (%q, %v, %v), want %s", intent.IntentID, ok, err, itemID)
 	}
+	seedNarrowRetryRow(t, ctx, base, decoyID, scopeID, "g0", string(reducer.DomainWorkloadMaterialization),
+		reducer.WorkloadMaterializationResolutionNotReadyFailureClass, clock.Add(time.Hour))
 
-	// Tx A: the production in-flight consumer lock on X, held open.
 	activationConn := openReducerFairnessClaimerDB(t, ctx, targetDSN)
-	txA, err := SQLDB{DB: activationConn}.Begin(ctx)
-	if err != nil {
-		t.Fatalf("begin activation stand-in: %v", err)
-	}
-	defer func() { _ = txA.Rollback() }()
-	rows, err := txA.QueryContext(ctx, lockInflightOwnGateConsumersSQL, scopeID, "g1")
-	if err != nil {
-		t.Fatalf("lock in-flight consumers: %v", err)
-	}
-	locked := 0
-	for rows.Next() {
-		locked++
-	}
-	rowsErr := rows.Err()
-	_ = rows.Close()
-	if rowsErr != nil {
-		t.Fatalf("lock in-flight consumers rows: %v", rowsErr)
-	}
-	if locked != 1 {
-		t.Fatalf("lockInflightOwnGateConsumersSQL locked %d rows, want 1 (wi-lockorder-xw)", locked)
+	failPID, activationPID := backendPID(t, ctx, failConn), backendPID(t, ctx, activationConn)
+	xLocked, wakeRan := newStatementPause(), newStatementPause()
+	store := NewRelationshipStore(pausingActivationDB{
+		SQLDB: SQLDB{DB: activationConn},
+		pauses: map[string]*statementPause{
+			wakeProducerTerminalConsumersSQL:     xLocked,
+			wakeNarrowedCorpusWaitsForScopeQuery: wakeRan,
+		},
+	})
+
+	// 1. The activation locks X.
+	activated := make(chan error, 1)
+	go func() { activated <- store.ActivateResolutionGeneration(ctx, "g1", scopeID) }()
+	xLocked.await(t, activated)
+	if !probeRowLocked(t, base, "SELECT 1 FROM fact_work_items WHERE work_item_id = '"+itemID+"' FOR UPDATE NOWAIT") {
+		t.Fatal("activation did not lock the claimed row; the interleaving is not forced")
 	}
 
-	// The failer re-parks: it must block on X (UPDATE-first) holding no
-	// wait-row lock Tx A's wake could queue behind.
-	failErr := make(chan error, 1)
-	go func() { failErr <- failQ.Fail(ctx, intent, notYetActive(scopeID, "g1")) }()
-	if awaitBlockedBackends(t, ctx, base, 1, failErr) {
-		t.Fatal("failer returned without blocking on the activation's row lock; the interleaving was not forced")
-	}
+	// 2. The re-park blocks behind it.
+	failed := make(chan error, 1)
+	go func() { failed <- failQ.Fail(ctx, intent, cause) }()
+	waitForReducerRowLockWaiter(t, ctx, base, failPID, activationPID)
+	close(xLocked.release)
 
-	// Tx A wakes: W locks at once, and the reopen UPDATE skips X because
-	// its committed status is 'claimed', not 'retrying'.
-	reopened, cleared, err := wakeWaitingByKey(ctx, txA, nil, WaitingWakeSiteInTx,
-		WaitingWakeKind(waitKind), waitKey, reparkClock)
-	if err != nil {
-		t.Fatalf("activation wakeWaitingByKey = %v, want nil (no 40P01/55P03)", err)
+	// 3. The wake runs. The re-park must still be waiting: if it had held W,
+	// the wake could get here only after Postgres aborted one of the two.
+	wakeRan.await(t, activated)
+	var stillWaiting bool
+	if err := base.QueryRowContext(ctx, `SELECT $2::int = ANY(pg_blocking_pids($1))`,
+		failPID, activationPID).Scan(&stillWaiting); err != nil {
+		t.Fatalf("read failer blockers: %v", err)
 	}
-	if reopened != 0 || cleared != 0 {
-		t.Fatalf("activation wake reopened=%d cleared=%d, want 0/0 while the row is claimed", reopened, cleared)
-	}
-	if err := txA.Commit(); err != nil {
-		t.Fatalf("activation commit = %v", err)
-	}
-
-	select {
-	case err := <-failErr:
-		if err != nil {
-			t.Fatalf("re-park Fail() = %v, want nil (no 40P01/55P03)", err)
+	if !stillWaiting {
+		select {
+		case err := <-failed:
+			t.Fatalf("re-park Fail() returned while the activation held its locks: %v", err)
+		case <-time.After(30 * time.Second):
+			t.Fatal("re-park Fail stopped waiting while the activation held its locks")
 		}
-	case <-time.After(30 * time.Second):
-		t.Fatal("re-park Fail did not return after the activation committed")
 	}
+	if !probeRowLocked(t, base, "SELECT 1 FROM reducer_waiting_items WHERE work_item_id = '"+itemID+"' FOR UPDATE NOWAIT") {
+		t.Fatal("activation wake did not lock the wait row; this run cannot detect the lock-order cycle")
+	}
+	close(wakeRan.release)
 
-	// Deterministic end state: X re-parked on the backstop with W intact,
-	// then claimable at once after the real activation.
-	state := readWaitingRow(t, ctx, base, "wi-lockorder-xw")
-	if state.status != "retrying" || state.waitRows != 1 {
-		t.Fatalf("after re-park: status=%q waitRows=%d, want retrying/1", state.status, state.waitRows)
+	requireReturnsNil(t, "activation", activated)
+	requireReturnsNil(t, "re-park Fail()", failed)
+
+	// The re-park that raced the activation is not stranded: its post-commit
+	// re-check saw the active generation and reopened it without spending an
+	// attempt, so it is claimable at once.
+	state := readWaitingRow(t, ctx, base, itemID)
+	if state.status != "retrying" || state.waitRows != 0 || state.attempts != 1 {
+		t.Fatalf("after re-park: status=%q waitRows=%d attempts=%d, want retrying/0/1",
+			state.status, state.waitRows, state.attempts)
 	}
-	if !state.visibleAt.Valid || state.visibleAt.Time.Sub(reparkClock) < 9*time.Minute {
-		t.Fatalf("after re-park: visible_at=%v, want ~10m backstop from %v", state.visibleAt, reparkClock)
-	}
-	activatePendingGen(t, ctx, base, scopeID, "g1", &reparkClock)
 	drainQ := newFailParkQueue(SQLDB{DB: base}, "drain-worker", &reparkClock, reducer.DomainDeployableUnitCorrelation)
 	claimed, ok, err := drainQ.Claim(ctx)
-	if err != nil || !ok || claimed.IntentID != "wi-lockorder-xw" {
-		t.Fatalf("post-activation Claim() = (%q, %v, %v), want wi-lockorder-xw", claimed.IntentID, ok, err)
+	if err != nil || !ok || claimed.IntentID != itemID {
+		t.Fatalf("post-activation Claim() = (%q, %v, %v), want %s", claimed.IntentID, ok, err, itemID)
+	}
+}
+
+// requireReturnsNil waits for one side of an interleaving to finish cleanly.
+func requireReturnsNil(t *testing.T, side string, done <-chan error) {
+	t.Helper()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("%s = %v, want nil (no 40P01/55P03)", side, err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatalf("%s did not return", side)
+	}
+}
+
+// statementPause holds a transaction just before one statement.
+type statementPause struct {
+	reached chan struct{}
+	release chan struct{}
+}
+
+func newStatementPause() *statementPause {
+	return &statementPause{reached: make(chan struct{}), release: make(chan struct{})}
+}
+
+// await blocks until the transaction reaches the paused statement, failing if
+// the call that owns it returns first.
+func (p *statementPause) await(t *testing.T, returned <-chan error) {
+	t.Helper()
+	select {
+	case <-p.reached:
+	case err := <-returned:
+		t.Fatalf("activation returned before the paused statement: %v", err)
+	case <-time.After(30 * time.Second):
+		t.Fatal("activation never reached the paused statement")
+	}
+}
+
+// pausingActivationDB lets a test pause the production activation transaction
+// between its statements, without sleeps or a product seam. pauses is keyed by
+// statement text.
+type pausingActivationDB struct {
+	SQLDB
+	pauses map[string]*statementPause
+}
+
+// Begin starts a transaction that honors the pauses.
+func (d pausingActivationDB) Begin(ctx context.Context) (db.Transaction, error) {
+	tx, err := d.SQLDB.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return pausingActivationTx{Transaction: tx, pauses: d.pauses}, nil
+}
+
+type pausingActivationTx struct {
+	db.Transaction
+	pauses map[string]*statementPause
+}
+
+// ExecContext runs one statement after its pause, if any.
+func (tx pausingActivationTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	tx.pause(ctx, query)
+	return tx.Transaction.ExecContext(ctx, query, args...)
+}
+
+// QueryContext runs one query after its pause, if any.
+func (tx pausingActivationTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	tx.pause(ctx, query)
+	return tx.Transaction.QueryContext(ctx, query, args...)
+}
+
+func (tx pausingActivationTx) pause(ctx context.Context, query string) {
+	p, ok := tx.pauses[query]
+	if !ok {
+		return
+	}
+	close(p.reached)
+	select {
+	case <-p.release:
+	case <-ctx.Done():
 	}
 }
 
