@@ -268,47 +268,6 @@ func computeBatchServiceCoverage(
 	}
 }
 
-func (c batchServiceCoverage) quarantinedWithoutDecodedEvidence() bool {
-	return c.hasQuarantined && !c.hasDecodedEvidence
-}
-
-// shouldPersistPostures reports whether the pass replaces the scope's posture
-// set. A cut posture read replaces it too (its rows plus the host's carried
-// rows are the set), as does a pass that retracts inspector2 as absent. A
-// quarantined-only generation leaves postures untouched, and so does a cut
-// beside quarantined Inspector2 posture/control-plane evidence when no decoded
-// Inspector2 posture, control-plane resource, or non-truncation warning sits
-// beside it (eshu-hq/eshu#12524).
-func (c batchServiceCoverage) shouldPersistPostures() bool {
-	_, warned := c.warningServices["inspector2"]
-	_, cut := c.postureCuts["inspector2"]
-	if c.hasPostures || c.controlPlane.hasService("inspector2") || warned {
-		return true
-	}
-	if cut {
-		return !c.quarantinedInspector2Posture
-	}
-	if c.quarantinedWithoutDecodedEvidence() {
-		return false
-	}
-	return c.serviceSlice == "inspector2" || c.inspector2Absent()
-}
-
-// inspector2Absent reports whether a multi-service pass retracts findings while
-// the generation names nothing for inspector2, so the scope keeps no postures
-// (eshu-hq/eshu#12531). Postures can exist without any inspector2 finding, so
-// this does not depend on the finding sources the graph lists. A generation
-// that names inspector2 through findings only is not absent, and neither is one
-// whose inspector2 evidence was quarantined.
-func (c batchServiceCoverage) inspector2Absent() bool {
-	if c.serviceSlice != "" || c.quarantinedInspector2 || !c.shouldRetractFindings() {
-		return false
-	}
-	_, observed := c.observedFindingServices["inspector2"]
-	_, legacy := c.observedFindingServices["inspector"]
-	return !observed && !legacy
-}
-
 func (c batchServiceCoverage) shouldRetractFindings() bool {
 	if c.quarantinedWithoutDecodedEvidence() {
 		return false
