@@ -14,7 +14,8 @@
 # fails closed (exit 2) without a baseline and on an unparsable
 # in-scope file, classifies a build-breaking string-arith mutant
 # INVALID instead of KILLED, keeps a build-tagged file excluded so its
-# mutant honestly SURVIVES, and leaves the tree byte-identical when
+# mutant honestly SURVIVES, starts no new test after a killed mutant's
+# first failure (-failfast, #12625), and leaves the tree byte-identical when
 # SIGTERM lands mid-run (the -overlay mechanism never writes it).
 # Needs go; the mutator is stdlib-only, so no network is used.
 set -euo pipefail
@@ -46,6 +47,13 @@ printf '//go:build nevermatch12345\n\npackage reducer\n\nfunc Add(a, b int) int 
 # Unparsable in-scope file: enumeration must fail closed (exit 2), not PASS.
 mkdir -p "${scratch}/internal/reducer/broken"
 printf 'package broken\n\nfunc Oops( {\n' >"${scratch}/internal/reducer/broken/broken.go"
+# Fail-fast package (#12625): the first test kills the Sub mutant and
+# sets a flag; the second test would then sleep past the per-run
+# timeout. Without -failfast the mutant run times out and classifies
+# INVALID; with it, the second test never starts and the mutant is KILLED.
+mkdir -p "${scratch}/internal/reducer/fastpkg"
+printf 'package fastpkg\n\nfunc Sub(a, b int) int {\n\treturn a - b\n}\n' >"${scratch}/internal/reducer/fastpkg/sub.go"
+printf 'package fastpkg\n\nimport (\n\t"testing"\n\t"time"\n)\n\nvar killed bool\n\nfunc TestASubKills(t *testing.T) {\n\tif got := Sub(5, 3); got != 2 {\n\t\tkilled = true\n\t\tt.Fatalf("Sub(5, 3) = %%d, want 2", got)\n\t}\n}\n\nfunc TestBSlowAfterKill(t *testing.T) {\n\tif killed {\n\t\ttime.Sleep(60 * time.Second)\n\t}\n}\n' >"${scratch}/internal/reducer/fastpkg/sub_test.go"
 # Slow package for the SIGTERM probe: one mutant, a 12s test, so the
 # clean phase ends well before the kill lands in the mutant phase.
 mkdir -p "${scratch}/internal/reducer/slowpkg"
@@ -66,6 +74,7 @@ run_case() {
     ESHU_MUTATION_FILES="${FILES_SEED}" \
     ESHU_MUTATION_BASELINE="${BASELINE_OVERRIDE:-${scratch}/baseline.txt}" \
     ESHU_MUTATION_MAX=50 \
+    ESHU_MUTATION_TEST_TIMEOUT="${TEST_TIMEOUT_SEED:-300s}" \
     bash "${verifier}" >"${out}" 2>&1 || rc=$?
   [ "${rc}" -eq "${want}" ] || ok=0
   if [ -n "${pattern}" ] && ! rg -q -e "${pattern}" "${out}"; then ok=0; fi
@@ -167,6 +176,11 @@ else
   pass=$((pass + 1))
 fi
 : >"${scratch}/baseline.txt"
+
+# --- GREEN: no new test starts after a killed mutant's first failure (#12625)
+TEST_TIMEOUT_SEED=10s \
+FILES_SEED="internal/reducer/fastpkg/sub.go" \
+run_case 0 "GREEN: no new test starts after a killed mutant fails, not INVALID" "killed=1"
 
 # --- GREEN: SIGTERM mid-run leaves the tree byte-identical (overlay) ----------
 slow_src="${scratch}/internal/reducer/slowpkg/slow.go"
