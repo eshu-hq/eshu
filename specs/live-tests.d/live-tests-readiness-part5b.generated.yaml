@@ -142,7 +142,7 @@ tests:
   - file: go/internal/storage/postgres/reducer_queue_fail_park_deadlock_retry_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#12617 R1 park deadlock retry proof: session A holds FOR UPDATE on the committed wait row of a claimed item, the re-park Fail blocks on that wait row behind its own queue-row lock, and A then updates the queue row so Postgres aborts the park transaction with 40P01; Fail retries the whole transaction and parks (on 97873c9600 Fail returns the 40P01); disposable database per test; enrolled in the live-postgres-readiness runner"
+    reason: "#12617 R1 park deadlock retry proof: session A holds FOR UPDATE on the committed wait row of a claimed item, the re-park Fail blocks on that wait row behind its own queue-row lock, and A then updates the queue row so Postgres aborts the park transaction with 40P01; Fail retries the whole transaction and parks (without the retry, Fail returns the 40P01); disposable database per test; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_queue_fail_park_lockorder_live_test.go
     tag: ~
