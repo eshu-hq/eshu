@@ -223,6 +223,15 @@
       "TestClaimPartitionLeaseCountFenceAfterDomainLockAgainstPostgres"
     ]
   },
+  "go/internal/storage/postgres/shared_projection_lease_heartbeat_proof_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestCodeCallProjectionRunnerReleasesIdleLeaseAgainstPostgres",
+      "TestProcessPartitionOnceHeartbeatKeepsLeaseAliveAgainstPostgres",
+      "TestProcessPartitionOnceReleasesLeaseRowAfterNormalCycleAgainstPostgres"
+    ]
+  },
   "go/internal/storage/postgres/shared_projection_lease_release_queue_live_test.go": {
     "group": "claim",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

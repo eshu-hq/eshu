@@ -17,6 +17,7 @@ PACKAGES = {
     "search": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "readiness_a": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "readiness_b": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "readiness_c": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "container_image_retention": "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/containerimage",
     "containerimage": "github.com/eshu-hq/eshu/go/internal/reducer/containerimage",
     "freshness_links_scale": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links",
@@ -52,7 +53,15 @@ STORAGE_GROUPS = (
 # leg, which pays its own root storage -race build. Both halves keep the 12m
 # timeout. The rows live in inventory fragments readiness_a.json and
 # readiness_b.json, split by file so every test stays selected exactly once.
-READINESS_GROUPS = ("readiness_a", "readiness_b")
+# #12593: readiness_c is a small third group in the same leg for two
+# DSN-gated proof files that had no runner (the status QA-shape plan proof
+# and the relationship-family local binary proof), sized like one half
+# (84.10 s and 26.65 s in the issue baseline, well inside the same 12m
+# timeout). Its fresh database keeps the dedicated name the
+# relationship-family local proof refuses to run without
+# (ifa_relationship_family_proof), so the proof's database guard needs no
+# change; the retained-data mode stays manual and is never enrolled.
+READINESS_GROUPS = ("readiness_a", "readiness_b", "readiness_c")
 
 
 def readiness_envs(database: str) -> tuple[tuple[str, str], ...]:
@@ -77,6 +86,7 @@ DSNS = {
     "search": "ESHU_POSTGRES_DSN",
     "readiness_a": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
     "readiness_b": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
+    "readiness_c": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
     "container_image_retention": "ESHU_POSTGRES_DSN",
     "containerimage": "ESHU_POSTGRES_DSN",
     "freshness_links_scale": "ESHU_POSTGRES_TEST_DSN",
@@ -110,6 +120,8 @@ DATABASES = {
     "search": "eshu_search_scheduled",
     "readiness_a": "eshu_readiness_a_scheduled",
     "readiness_b": "eshu_readiness_b_scheduled",
+    # #12593: the relationship-family local proof's dedicated database name.
+    "readiness_c": "ifa_relationship_family_proof",
     "container_image_retention": "eshu_container_image_retention_scheduled",
     "containerimage": "eshu_containerimage_scheduled",
     "freshness_links_scale": "eshu_freshness_scheduled",
@@ -176,6 +188,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "search": (5, 8),
     "readiness_a": (5, 8),
     "readiness_b": (5, 8),
+    "readiness_c": (2, 2),
     "container_image_retention": (2, 3),
     "containerimage": (8, 15),
     "freshness_links_scale": (4, 4),
@@ -347,6 +360,16 @@ PR_PATHS = {
     "go/internal/storage/postgres/reducer_queue_cross_scope_readiness_gate_coverage_test.go",
     "go/internal/storage/postgres/reducer_queue_domain_fairness_live_test.go",
     "go/internal/storage/postgres/reducer_queue_supersede_readiness_test.go",
+    # #12593: helper files of the proof files enrolled through the inventory
+    # fragments (QA-shape bench harness, relationship-family Odù helpers,
+    # correlation-reopen schema provision, deferred-partition fixtures).
+    "go/internal/storage/postgres/ingestion_reopen_partition_memo_gate_integration_test.go",
+    "go/internal/storage/postgres/reducer_queue_claim_bench_test.go",
+    "go/internal/storage/postgres/relationship_family_binary_proof_helpers_test.go",
+    "go/internal/storage/postgres/relationship_family_odu_proof_helpers_test.go",
+    "go/internal/storage/postgres/status_active_generation_index_bench_test.go",
+    "go/internal/storage/postgres/status_active_work_plan_states_test.go",
+    "go/internal/storage/postgres/testfixtures/deferred_partition.go",
     "go/internal/storage/postgres/relationship_backstop_lease_spy_test.go",
     "go/internal/storage/postgres/relationship_backstop_store.go",
     "go/internal/storage/postgres/relationship_store_completion_wake.go",

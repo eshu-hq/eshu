@@ -114,6 +114,7 @@ JOB_STEPS = {
         *_JOB_PREAMBLE,
         "Create fresh readiness A database", "Run readiness A proofs",
         "Create fresh readiness B database", "Run readiness B proofs",
+        "Create fresh readiness C database", "Run readiness C proofs",
         "Upload readiness proof streams",
     ),
     "scheduled-aggregate": (
@@ -417,16 +418,19 @@ GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
     "cloud_posture": (("ESHU_CLOUD_POSTURE_STORE_PROOF_DISPOSABLE", "'1'"),),
     "crossplane": (("ESHU_CROSSPLANE_REDRIVE_PROOF_DISPOSABLE", "'1'"),),
     "claim": (
+        ("ESHU_SHARED_PROJECTION_HEARTBEAT_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/eshu_claim_scheduled?sslmode=disable"),  # #12593
         ("ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DISPOSABLE", "'1'"),
         ("ESHU_POSTGRES_DSN", "postgres://eshu:change-me@localhost:15432/eshu_claim_scheduled?sslmode=disable"),
         ("ESHU_REDUCER_FAIRNESS_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/eshu_claim_scheduled?sslmode=disable"),
     ),
-    "fanout": (
-        ("ESHU_REDUCER_FAIRNESS_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/eshu_fanout_scheduled?sslmode=disable"),
-    ),
+    "fanout": (("ESHU_REDUCER_FAIRNESS_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/eshu_fanout_scheduled?sslmode=disable"),
+               ("ESHU_CORRELATION_REOPEN_COST_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/eshu_fanout_scheduled?sslmode=disable")),
     "search": (("ESHU_SEARCH_INDEX_PARTITION_LIVE", '"1"'),),
     "readiness_a": readiness_envs("eshu_readiness_a_scheduled"),
     "readiness_b": readiness_envs("eshu_readiness_b_scheduled"),
+    # #12593: the halves' env shape plus the family local proof's own DSN.
+    "readiness_c": (*readiness_envs("ifa_relationship_family_proof"),
+                    ("ESHU_RELATIONSHIP_FAMILY_INDEX_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/ifa_relationship_family_proof?sslmode=disable")),
     "ack_family": (
         ("ESHU_POSTGRES_DSN", "postgres://eshu:change-me@localhost:15432/eshu_ack_scheduled?sslmode=disable"),
     ),

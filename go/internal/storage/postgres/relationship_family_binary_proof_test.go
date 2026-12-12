@@ -86,14 +86,26 @@ func runRelationshipFamilyLocalBinaryProof(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
-	for name, ddl := range map[string]string{
-		"relationship evidence": relationshipSchemaSQL,
-		"phase state":           graphProjectionPhaseStateSchemaSQL,
-		"partition memo":        backfill.DeferredBackfillPartitionMemoSchemaSQL(),
-		"empty work queue":      `CREATE TABLE fact_work_items (work_item_id TEXT PRIMARY KEY)`,
+	// Ordered: the queue ALTERs and the waiting set-aside build on the
+	// canonical fact_work_items definition. BackfillAllRelationshipEvidence
+	// publishes backward-evidence readiness, whose phase-commit wake runs
+	// reopenWaitingRowsQuery against reducer_waiting_items and the queue's
+	// wake columns (reopened_at, last_requeue_reason); the local schema
+	// must carry both or the wake fails with SQLSTATE 42P01/42703 (#12593).
+	for _, step := range []struct {
+		name string
+		ddl  string
+	}{
+		{"relationship evidence", relationshipSchemaSQL},
+		{"phase state", graphProjectionPhaseStateSchemaSQL},
+		{"partition memo", backfill.DeferredBackfillPartitionMemoSchemaSQL()},
+		{"empty work queue", MigrationSQL("fact_work_items")},
+		{"work queue reopened_at", MigrationSQL("reducer_work_item_reopened_at")},
+		{"work queue requeue reason", MigrationSQL("fact_work_items_last_requeue_reason")},
+		{"waiting set-aside", MigrationSQL("reducer_waiting_items")},
 	} {
-		if _, err := proof.scoped.ExecContext(ctx, ddl); err != nil {
-			t.Fatalf("create local %s schema: %v", name, err)
+		if _, err := proof.scoped.ExecContext(ctx, step.ddl); err != nil {
+			t.Fatalf("create local %s schema: %v", step.name, err)
 		}
 	}
 

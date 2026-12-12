@@ -1,0 +1,16 @@
+{
+  "go/internal/storage/postgres/active_work_qa_shape_proof_test.go": {
+    "group": "readiness_c",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestStatusActiveWorkSummaryQAShapePlan"
+    ]
+  },
+  "go/internal/storage/postgres/relationship_family_binary_proof_test.go": {
+    "group": "readiness_c",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestRelationshipFamilyRetainedFullBackfillBinaryProof"
+    ]
+  }
+}

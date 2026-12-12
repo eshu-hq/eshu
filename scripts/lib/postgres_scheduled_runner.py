@@ -44,6 +44,7 @@ GROUP_LABELS = {
     "freshness_links_b": "freshness chunk B",
     "readiness_a": "readiness A",
     "readiness_b": "readiness B",
+    "readiness_c": "readiness C",
 }
 GROUP_TIMEOUTS = {
     # About 2x the slowest -race run (462 s, #11185). The group runs first in
@@ -62,6 +63,11 @@ GROUP_TIMEOUTS = {
     # hang still fails fast. Add a third group before either half passes ~430s.
     "readiness_a": "12m",
     "readiness_b": "12m",
+    # #12593: readiness_c (QA-shape 84.10 s, family 26.65 s baselines) keeps
+    # the halves' 12m; fanout gains the 185.63 s correlation-reopen cost
+    # proof, so 15m keeps about 2x headroom inside the 40 min job cap.
+    "readiness_c": "12m",
+    "fanout": "15m",
     # Disposable query runs 30+ live query proofs (including two 44k-owner
     # scale proofs) under -race, reaching 310-360s+ and hitting the 6m default
     # on hosted runners (#12527, #12529). Give 2x headroom inside the 60m cap.
@@ -183,6 +189,7 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
                 "fanout": ("ESHU_REDUCER_FAIRNESS_PROOF_DSN",),
                 "readiness_a": ("ESHU_POSTGRES_DSN", "ESHU_DEFERRED_PARTITION_PROOF_DSN"),
                 "readiness_b": ("ESHU_POSTGRES_DSN", "ESHU_DEFERRED_PARTITION_PROOF_DSN"),
+                "readiness_c": ("ESHU_POSTGRES_DSN", "ESHU_DEFERRED_PARTITION_PROOF_DSN"),
             }
             for name in extras.get(group, ()):
                 if step.count(f"{name}: {dsn}") != 1:
