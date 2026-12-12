@@ -5,6 +5,8 @@
 
 import type { EshuApiClient } from "./client";
 import { EshuEnvelopeError } from "./envelope";
+import { buildCloudResources, buildEndpoints, cloudResourcesTruncated } from "./eshuServiceCloud";
+import type { ServiceCloudResource, ServiceEndpoint } from "./eshuServiceCloud";
 import type { ContextResponse, DependencyRecord, StoryResponse } from "./eshuServiceContext";
 import { asList, text, uniqueStrings } from "./eshuServiceContext";
 import { buildIacReferences } from "./eshuServiceIac";
@@ -18,6 +20,8 @@ export { deployedTargetKey } from "./eshuServiceTargets";
 export type { DeployedTarget } from "./eshuServiceTargets";
 export { iacReferenceKey } from "./eshuServiceIac";
 export type { IacFamily, IacReference } from "./eshuServiceIac";
+export { serviceCloudResourceKey, serviceEndpointKey } from "./eshuServiceCloud";
+export type { ServiceCloudResource, ServiceEndpoint } from "./eshuServiceCloud";
 
 export interface ServiceSpotlight {
   readonly name: string;
@@ -31,6 +35,8 @@ export interface ServiceSpotlight {
   readonly dependencies: readonly string[];
   readonly deployedTargets: readonly DeployedTarget[];
   readonly iacReferences: readonly IacReference[];
+  readonly cloudResources: readonly ServiceCloudResource[];
+  readonly endpoints: readonly ServiceEndpoint[];
   /** Reasons the story or context read is partial; empty when nothing is degraded. */
   readonly limitations: readonly string[];
   readonly stats: readonly { readonly label: string; readonly value: string }[];
@@ -40,9 +46,9 @@ export interface ServiceSpotlight {
 }
 
 const CONTEXT_UNAVAILABLE =
-  "Service context could not be loaded; deployment targets and IaC references may be incomplete.";
+  "Service context could not be loaded; deployment targets, cloud resources, endpoints, and IaC references may be incomplete.";
 const CONTEXT_MISMATCH =
-  "Service context resolved to a different workload than the selected service; context-derived deployment targets and IaC references were omitted.";
+  "Service context resolved to a different workload than the selected service; context-derived deployment targets, cloud resources, endpoints, and IaC references were omitted.";
 
 function dependencyNames(list: readonly DependencyRecord[] | undefined): string[] {
   return asList<DependencyRecord>(list).map((d) =>
@@ -97,6 +103,8 @@ export async function loadServiceSpotlight(
   const repoId = firstText(story.repository?.id, story.service_identity?.repo_id, ctx.repo_id);
   const deployedTargets = buildDeployedTargets(ctx, story);
   const iacReferences = buildIacReferences(ctx, story, { repoId, repoName: repo });
+  const cloudResources = buildCloudResources(ctx, story);
+  const endpoints = buildEndpoints(ctx, story);
   const environments = collectEnvironments(
     story.deployment_overview?.environments,
     ctx.environments,
@@ -123,11 +131,14 @@ export async function loadServiceSpotlight(
     dependencies: deps,
     deployedTargets,
     iacReferences,
+    cloudResources,
+    endpoints,
     limitations: uniqueStrings([
       ...asList(ctx.partial_reasons),
       ...asList(ctx.limitations),
       ...asList(story.limitations),
       ...asList(story.service_identity?.limitations),
+      ...(cloudResourcesTruncated(ctx, story) ? ["uncorrelated_cloud_resources_truncated"] : []),
       ...(contextFailed ? [CONTEXT_UNAVAILABLE] : []),
       ...(contextMismatched ? [CONTEXT_MISMATCH] : []),
     ]),
@@ -155,6 +166,8 @@ export function spotlightFromRow(row: ServiceRow): ServiceSpotlight {
     dependencies: [],
     deployedTargets: [],
     iacReferences: [],
+    cloudResources: [],
+    endpoints: [],
     limitations: [],
     stats: [
       { label: "Environments", value: String(row.environments.length) },

@@ -22,6 +22,8 @@ function spotlight(overrides: Partial<ServiceSpotlight> = {}): ServiceSpotlight 
     dependencies: [],
     deployedTargets: [],
     iacReferences: [],
+    cloudResources: [],
+    endpoints: [],
     limitations: [],
     stats: [],
     truth: "exact",
@@ -253,5 +255,18 @@ describe("LimitationsNotice", () => {
     const notice = screen.getByRole("status");
     expect(within(notice).getByText("dependents truncated")).toBeInTheDocument();
     expect(within(notice).getByText("Context was cut short.")).toBeInTheDocument();
+  });
+
+  it("humanizes underscores even when the reason already contains spaces", () => {
+    render(
+      <LimitationsNotice
+        limitations={["cloud_resources truncated_for prod_us-east-1", "plain reason"]}
+      />,
+    );
+    const notice = screen.getByRole("status");
+    expect(
+      within(notice).getByText("cloud resources truncated for prod us-east-1"),
+    ).toBeInTheDocument();
+    expect(within(notice).getByText("plain reason")).toBeInTheDocument();
   });
 });

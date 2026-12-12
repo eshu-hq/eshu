@@ -7,6 +7,7 @@ import {
   text,
   uniqueStrings,
 } from "./eshuServiceContext";
+import type { ContextResponse, StoryResponse } from "./eshuServiceContext";
 
 describe("text", () => {
   it("trims strings and drops non-strings", () => {
@@ -49,6 +50,26 @@ describe("humanizeProvenance", () => {
     expect(humanizeProvenance("cloudformation_stack")).toBe("Cloudformation Stack");
     expect(humanizeProvenance("terraform-eks-node-group")).toBe("Terraform EKS Node Group");
     expect(humanizeProvenance("  ")).toBe("");
+  });
+});
+
+describe("cloud and endpoint wire fields", () => {
+  it("accepts cloud resources and endpoints on both story and context responses", () => {
+    const story: StoryResponse = {
+      cloud_resources: [{ id: "cloud:1", resource_type: "aws_ecs_service", provider: "aws" }],
+      uncorrelated_cloud_resources: [{ id: "cloud:2", candidate_status: "ambiguous_anchor" }],
+      uncorrelated_cloud_resources_truncated: true,
+      hostnames: [{ hostname: "api.example.com", environment: "prod" }],
+      entrypoints: [{ type: "hostname", target: "api.example.com", visibility: "public" }],
+    };
+    const ctx: ContextResponse = {
+      cloud_resources: [{ id: "cloud:3", name: "fn", resource_type: "aws_lambda_function" }],
+      entrypoints: [{ type: "docs_route", target: "/prod/docs" }],
+    };
+    expect(story.cloud_resources?.[0]?.resource_type).toBe("aws_ecs_service");
+    expect(story.uncorrelated_cloud_resources_truncated).toBe(true);
+    expect(ctx.cloud_resources?.[0]?.name).toBe("fn");
+    expect(ctx.entrypoints?.[0]?.target).toBe("/prod/docs");
   });
 });
 
