@@ -32,9 +32,13 @@ func supportsAggregateFilter(filter FindingFilter) AggregateFilter {
 
 // supportsListOracle derives the count envelope and every inventory dimension
 // from the rows of the granted list for the same filter, so the aggregates are
-// held to the page they summarize.
+// held to the page they summarize. The distinct repository and package totals
+// count each non-empty id once, matching the count queries'
+// COUNT(DISTINCT NULLIF(...)) columns (#12441).
 func supportsListOracle(rows []FindingRow) (AggregateCount, map[InventoryDimension]map[string]int) {
 	count := AggregateCount{ByPriorityBucket: map[string]int{}, BySeverity: map[string]int{}}
+	repositories := map[string]bool{}
+	packages := map[string]bool{}
 	dims := map[InventoryDimension]map[string]int{
 		InventoryByStatus: {}, InventoryByPriorityBucket: {}, InventoryBySeverity: {},
 		InventoryByRepository: {}, InventoryByEcosystem: {},
@@ -47,6 +51,12 @@ func supportsListOracle(rows []FindingRow) (AggregateCount, map[InventoryDimensi
 	}
 	for _, row := range rows {
 		count.TotalFindings++
+		if row.RepositoryID != "" {
+			repositories[row.RepositoryID] = true
+		}
+		if row.PackageID != "" {
+			packages[row.PackageID] = true
+		}
 		switch {
 		case row.Status == "affected_exact":
 			count.AffectedExact++
@@ -70,6 +80,8 @@ func supportsListOracle(rows []FindingRow) (AggregateCount, map[InventoryDimensi
 		dims[InventoryByRepository][orDefault(row.RepositoryID, "unknown")]++
 		dims[InventoryByEcosystem][orDefault(row.Ecosystem, "unknown")]++
 	}
+	count.AffectedRepositories = len(repositories)
+	count.AffectedPackages = len(packages)
 	return count, dims
 }
 

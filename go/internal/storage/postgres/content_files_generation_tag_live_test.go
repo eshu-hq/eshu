@@ -51,6 +51,13 @@ func openContentGenerationTagSchema(t *testing.T) (context.Context, *sql.DB) {
 	if _, err := database.ExecContext(ctx, MigrationSQL("code_function_fingerprint")); err != nil {
 		t.Fatalf("apply code_function_fingerprint schema: %v", err)
 	}
+	// The writer refreshes the per-repository coverage summary at the end of
+	// a Write whenever records or entities are present or the write is a
+	// full snapshot (#12420), which covers the writer stamp tests, so they
+	// need migration 473's table in this schema too.
+	if _, err := database.ExecContext(ctx, MigrationSQL("repository_content_coverage_summaries")); err != nil {
+		t.Fatalf("apply repository_content_coverage_summaries schema: %v", err)
+	}
 	return ctx, database
 }
 

@@ -12,6 +12,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -29,9 +30,14 @@ import (
 // stay on the legacy CTE by construction (mirroring the list read), so
 // those cases prove the fallback, not the winners pick.
 func TestAggregatesWinnersParityLive(t *testing.T) {
+	// CI tunes ephemeral Postgres with ALTER SYSTEM SET synchronous_commit = off
+	// (.github/workflows/live-postgres-readiness.yml). Request
+	// synchronous_commit=on on this proof's connections so WAL for seeded
+	// winners rows is flushed before VACUUM ANALYZE sets the visibility map
+	// required by the covering-index Index Only Scan proof below (#12601).
 	ctx, database := postgresproof.OpenDisposableBootstrapDatabase(
 		t,
-		os.Getenv("ESHU_GROUPED_INVENTORY_PROOF_DSN"),
+		withSynchronousCommitOn(t, os.Getenv("ESHU_GROUPED_INVENTORY_PROOF_DSN")),
 		os.Getenv("ESHU_GROUPED_INVENTORY_PROOF_DISPOSABLE"),
 		5*time.Minute,
 		func(ctx context.Context, db *sql.DB) error {
@@ -122,7 +128,26 @@ func verifyUnscopedWinnersCoveringIndexLive(t *testing.T, ctx context.Context, d
 	// Seed 2,000 winner rows with inline JSONB payloads (plus derived-scope,
 	// active-suppressed, and expired-suppressed rows) so the heap spans many
 	// pages while the covering index stays compact.
-	if _, err := database.ExecContext(ctx, `
+	//
+	// Commit synchronously: CI runs ephemeral Postgres with
+	// ALTER SYSTEM SET synchronous_commit = off (.github/workflows/live-postgres-readiness.yml).
+	// Under async commit, VACUUM ANALYZE runs before the commit WAL record is
+	// flushed, so Postgres cannot set hint bits or mark heap pages all-visible
+	// (relallvisible stays at 0/1 while relpages is ~502), causing the planner
+	// to pick a Seq Scan instead of Index Only Scan with Heap Fetches: 0
+	// (#12601; toggling synchronous_commit flips the exact CI Seq Scan plan off
+	// and on with the pinned Postgres 18.6 image). Setting synchronous_commit = on
+	// on the proof DSN and seed commit flushes the WAL before VACUUM ANALYZE
+	// without touching any planner GUC.
+	seedTx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin covering-index winners seed tx: %v", err)
+	}
+	defer func() { _ = seedTx.Rollback() }()
+	if _, err := seedTx.ExecContext(ctx, `SET LOCAL synchronous_commit = on`); err != nil {
+		t.Fatalf("set local synchronous_commit on covering-index seed: %v", err)
+	}
+	if _, err := seedTx.ExecContext(ctx, `
 INSERT INTO supply_chain_impact_canonical_winners (
     canonical_key, winner_fact_id, winner_scope_id, finding_id,
     priority_score, source_count, impact_status, ecosystem, severity_bucket,
@@ -188,8 +213,26 @@ ON CONFLICT (canonical_key) DO NOTHING;
 `, readAt); err != nil {
 		t.Fatalf("seed covering-index winners corpus: %v", err)
 	}
+	if err := seedTx.Commit(); err != nil {
+		t.Fatalf("commit covering-index winners seed: %v", err)
+	}
 	if _, err := database.ExecContext(ctx, `VACUUM ANALYZE supply_chain_impact_canonical_winners`); err != nil {
 		t.Fatalf("vacuum analyze winners: %v", err)
+	}
+	// Verify the single VACUUM ANALYZE marked every heap page all-visible so a
+	// future visibility regression reports its precondition directly rather than
+	// surfacing later as a misleading Seq Scan plan mismatch.
+	var heapPages, allVisible int
+	if err := database.QueryRowContext(ctx,
+		`SELECT relpages, relallvisible FROM pg_class
+			  WHERE relname = 'supply_chain_impact_canonical_winners'
+			    AND relkind IN ('r', 'p')
+			    AND relnamespace = 'public'::regnamespace`).
+		Scan(&heapPages, &allVisible); err != nil {
+		t.Fatalf("read winners visibility stats: %v", err)
+	}
+	if heapPages == 0 || allVisible < heapPages {
+		t.Fatalf("winners visibility map incomplete after VACUUM ANALYZE: relallvisible=%d relpages=%d", allVisible, heapPages)
 	}
 
 	runCombined := func(includeSuppressed bool) AggregateCount {
@@ -271,6 +314,36 @@ ON CONFLICT (canonical_key) DO NOTHING;
 			t.Fatalf("unscoped winners covering-index buffers=%d (before=%d) failed <250 and >2x reduction budget", afterBufs, beforeBufs)
 		}
 	}
+}
+
+// withSynchronousCommitOn returns dsn with synchronous_commit=on set as a
+// session startup parameter (or "" when dsn is blank so callers skip as
+// usual). OpenDisposableBootstrapDatabase clones RuntimeParams onto the
+// disposable database pool, so every connection opened for this proof flushes
+// commit WAL even when the server runs with CI's synchronous_commit = off.
+//
+// The URL-versus-keyword dispatch matches pgconn.ParseConfig, which checks the
+// same two lowercase scheme prefixes, so a DSN pgx rejects is still rejected
+// here. In keyword/value form an existing synchronous_commit setting needs no
+// removal: pgconn's keyword parser stores settings in a map, so the appended
+// setting is the one that takes effect.
+func withSynchronousCommitOn(t *testing.T, dsn string) string {
+	t.Helper()
+	trimmed := strings.TrimSpace(dsn)
+	if trimmed == "" {
+		return ""
+	}
+	if strings.HasPrefix(trimmed, "postgres://") || strings.HasPrefix(trimmed, "postgresql://") {
+		parsed, err := url.Parse(trimmed)
+		if err != nil {
+			t.Fatalf("parse proof DSN URL: %v", err)
+		}
+		query := parsed.Query()
+		query.Set("synchronous_commit", "on")
+		parsed.RawQuery = query.Encode()
+		return parsed.String()
+	}
+	return trimmed + " synchronous_commit=on"
 }
 
 func explainWinnersFullHeapBaseline(t *testing.T, ctx context.Context, database *sql.DB, query string, args ...any) string {
