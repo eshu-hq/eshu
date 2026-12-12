@@ -261,8 +261,8 @@ func checkScript(repoRoot, gateID, command string) error {
 // start with "go/" are Go package paths passed to the toolchain, not files to
 // stat. A word that references a scripts/ file through a relative prefix
 // ("../scripts/foo.txt") is not recognised. Three committed commands have
-// that shape (heredoc-budget, #12612; capability-inventory-verify;
-// authorization-replay-coverage), and each keeps its "../scripts/" files
+// that shape (heredoc-budget, #12612; capability-inventory;
+// authz-scoped-route-tests), and each keeps its "../scripts/" files
 // covered by explicit registry triggers instead of being derived here (see
 // checkScriptTriggerCoverage's doc comment in scripttrigger.go, which also
 // documents this function's other narrowings in full).

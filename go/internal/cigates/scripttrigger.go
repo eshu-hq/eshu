@@ -68,9 +68,9 @@ var pythonImportRE = regexp.MustCompile(`(?m)^[ \t]*(?:from[ \t]+([A-Za-z_]\w*)[
 //     relative "../scripts/" token, and extractScriptPaths matches only a
 //     leading "scripts/" prefix: heredoc-budget passes
 //     "-baseline ../scripts/heredoc-budget-baseline.txt" (#12612),
-//     capability-inventory-verify runs
+//     capability-inventory runs
 //     "../scripts/lib/capability-stub-satellite.sh" (both in
-//     specs/ci-gates.d/gates-04.yaml), and authorization-replay-coverage
+//     specs/ci-gates.d/gates-04.yaml), and authz-scoped-route-tests
 //     runs "../scripts/go-test-run-guard.sh"
 //     (specs/ci-gates.d/gates-14.yaml). Each lists those files as explicit
 //     triggers, so nothing goes unselected today; a new "../scripts/" command
