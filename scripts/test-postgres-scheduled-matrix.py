@@ -68,7 +68,7 @@ class ScheduledMatrixTest(unittest.TestCase):
             sorted(MODULE.STORAGE_GROUPS))
         self.assertEqual(
             MODULE.root_storage_groups(blocks["scheduled-readiness"]),
-            ["readiness_a", "readiness_b"])
+            ["readiness_a", "readiness_b", "readiness_c"])
         self.assertEqual(MODULE.root_storage_groups(blocks["scheduled-bulk"]), [])
         seeded = dict(blocks)
         seeded["scheduled-bulk"] = blocks["scheduled-bulk"] + (
@@ -125,8 +125,13 @@ class ScheduledMatrixTest(unittest.TestCase):
         the slowest hosted run, and the scheduled-storage job 39m23s of its 40m
         cap. The group now runs as two ~340s halves in its own leg, each under
         the unchanged 12m timeout, and the storage leg no longer carries it.
+        #12593 added readiness_c, a small third group in the same leg (two
+        proof files, two tests), so the balance and floor checks below pin
+        the two halves and the leg total separately.
         """
-        self.assertEqual(MODULE.READINESS_GROUPS, ("readiness_a", "readiness_b"))
+        self.assertEqual(
+            MODULE.READINESS_GROUPS,
+            ("readiness_a", "readiness_b", "readiness_c"))
         self.assertNotIn("readiness", MODULE.PACKAGES)
         self.assertNotIn("readiness", MODULE.GROUP_TIMEOUTS)
         for group in MODULE.READINESS_GROUPS:
@@ -143,26 +148,34 @@ class ScheduledMatrixTest(unittest.TestCase):
             set(MODULE.group_selector(inventory, group)[2:-2].split("|"))
             for group in MODULE.READINESS_GROUPS
         ]
-        self.assertEqual(selected[0] & selected[1], set())
+        for left in range(len(selected)):
+            for right in range(left + 1, len(selected)):
+                self.assertEqual(selected[left] & selected[right], set())
         self.assertEqual([len(s) for s in selected], list(counts.values()))
         # Growth-tolerant loss check: enrolling a readiness test must not need
         # a count edit here, but dropping one must fail. 99 is the enrolled
-        # total when #12599 landed (98 before #12596 added the SSM host test).
+        # total when #12599 landed (98 before #12596 added the SSM host test);
+        # #12593 added readiness_c's two tests, raising the total to 101.
         # Raise the floor with each enrollment; lower it only when a live test
         # is deliberately deleted.
-        self.assertGreaterEqual(sum(counts.values()), 99, counts)
+        self.assertGreaterEqual(sum(counts.values()), 101, counts)
         for group, count in counts.items():
             self.assertGreater(count, 0, f"{group} selects no tests")
-        # The 2:1 bound is on test counts, not seconds: tests are uneven (one
-        # takes 81s), so counts only approximate the two halves' wall times.
-        # A split past 2:1 has stopped spreading the 12m budget; move files or
-        # add a third group.
-        self.assertLessEqual(max(counts.values()), 2 * min(counts.values()), counts)
+        # The 2:1 bound is on the two halves' test counts, not seconds: tests
+        # are uneven (one takes 81s), so counts only approximate the halves'
+        # wall times. A split past 2:1 has stopped spreading the 12m budget;
+        # move files or add a third group. readiness_c is the #12593 third
+        # group, not a half, so it stays outside this balance bound; its two
+        # enrolled tests are pinned by the floor above instead.
+        halves = (counts["readiness_a"], counts["readiness_b"])
+        self.assertLessEqual(max(halves), 2 * min(halves), counts)
+        self.assertEqual(counts["readiness_c"], 2, counts)
         workflow = (ROOT / MODULE.WORKFLOW).read_text()
         blocks = MODULE.job_blocks(MODULE.expand_actions(workflow, ROOT))
         for step in (
             "Create fresh readiness A database", "Run readiness A proofs",
             "Create fresh readiness B database", "Run readiness B proofs",
+            "Create fresh readiness C database", "Run readiness C proofs",
             "Upload readiness proof streams",
         ):
             self.assertIn(f"- name: {step}\n", blocks["scheduled-readiness"])

@@ -159,7 +159,31 @@ func seedRelationshipFamilyProofOdu(
 	if err := refreshRelationshipReferenceCandidateKeys(ctx, SQLDB{DB: db}, odu.Facts); err != nil {
 		t.Fatalf("seed proof relationship reference keys: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, "ANALYZE fact_records; ANALYZE relationship_reference_candidate_keys"); err != nil {
+	// The memo gate fails conservative (no memo rows) for a partition
+	// missing from argocd_manifest_scope_index, so seed one row per
+	// Odù partition through the production observer and upsert. The
+	// CREATE is a no-op in the binary proof, which installs the same
+	// migration first; the index Odù proof relies on it here.
+	if _, err := db.ExecContext(ctx, MigrationSQL("argocd_manifest_scope_index")); err != nil {
+		t.Fatalf("create argocd manifest scope index: %v", err)
+	}
+	factsByScope := make(map[string][]facts.Envelope, len(coordinates))
+	for _, fact := range odu.Facts {
+		factsByScope[fact.ScopeID] = append(factsByScope[fact.ScopeID], fact)
+	}
+	for _, scopeID := range keys {
+		item := coordinates[scopeID]
+		observer := backfill.NewArgoCDManifestScopeObserver()
+		if err := observer.Observe(factsByScope[scopeID]); err != nil {
+			t.Fatalf("observe argocd scope facts for %q: %v", scopeID, err)
+		}
+		if err := backfill.UpsertArgoCDManifestScopeIndex(
+			ctx, SQLDB{DB: db}, observer.Entry(item.scopeID, item.generationID), "", item.observedAt,
+		); err != nil {
+			t.Fatalf("seed argocd manifest scope index for %q/%q: %v", item.scopeID, item.generationID, err)
+		}
+	}
+	if _, err := db.ExecContext(ctx, "ANALYZE fact_records; ANALYZE relationship_reference_candidate_keys; ANALYZE argocd_manifest_scope_index"); err != nil {
 		t.Fatalf("analyze proof facts: %v", err)
 	}
 

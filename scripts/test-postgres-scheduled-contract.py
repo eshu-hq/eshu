@@ -410,5 +410,66 @@ class PostgresScheduledContractTests(unittest.TestCase):
         spec = (ROOT / "specs/ci-pr-workflows.d/postgres-scheduled-live.yml").read_text(encoding="utf-8")
         self.assertIn(f"  - {proof}\n", spec)
 
+    def test_issue_12593_proof_files_run_in_their_scheduled_groups(self) -> None:
+        # #12593: four DSN-gated storage proof files had no runner. The QA
+        # plan proof and the relationship-family local proof run in the new
+        # readiness_c group on the family's dedicated database, the
+        # correlation-reopen cost proof in fanout, and the lease heartbeat
+        # proofs beside the claim group's lease proofs. Each reads a DSN
+        # variable its group's step actually sets, and a pull request that
+        # changes the proof or its helpers wakes the leg.
+        expected = {
+            "go/internal/storage/postgres/active_work_qa_shape_proof_test.go": (
+                "readiness_c", ["TestStatusActiveWorkSummaryQAShapePlan"]),
+            "go/internal/storage/postgres/relationship_family_binary_proof_test.go": (
+                "readiness_c", ["TestRelationshipFamilyRetainedFullBackfillBinaryProof"]),
+            "go/internal/storage/postgres/ingestion_reopen_correlation_cost_proof_test.go": (
+                "fanout", ["TestCorrelationReopenPerDrainCostProof"]),
+            "go/internal/storage/postgres/shared_projection_lease_heartbeat_proof_test.go": (
+                "claim", [
+                    "TestCodeCallProjectionRunnerReleasesIdleLeaseAgainstPostgres",
+                    "TestProcessPartitionOnceHeartbeatKeepsLeaseAliveAgainstPostgres",
+                    "TestProcessPartitionOnceReleasesLeaseRowAfterNormalCycleAgainstPostgres",
+                ]),
+        }
+        spec = (ROOT / "specs/ci-pr-workflows.d/postgres-scheduled-live.yml").read_text(encoding="utf-8")
+        readiness_action = (ROOT / ".github/actions/postgres-scheduled-readiness/action.yml").read_text(encoding="utf-8")
+        storage_action = (ROOT / ".github/actions/postgres-scheduled-storage/action.yml").read_text(encoding="utf-8")
+        for proof, (group, tests) in expected.items():
+            with self.subTest(proof=proof):
+                fragment = ROOT / f"scripts/lib/postgres_scheduled_inventory.d/{group}.json"
+                row = json.loads(fragment.read_text(encoding="utf-8"))[proof]
+                self.assertEqual(row["group"], group)
+                self.assertEqual(row["package"], CONTRACT.PACKAGES[group])
+                self.assertEqual(row["tests"], tests)
+                self.assertTrue((ROOT / proof).is_file())
+                self.assertIn(f"  - {proof}\n", spec)
+        self.assertEqual(CONTRACT.DATABASES["readiness_c"], "ifa_relationship_family_proof")
+        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["readiness_c"], (2, 2))
+        family_source = (ROOT / "go/internal/storage/postgres/relationship_family_odu_proof_helpers_test.go").read_text(encoding="utf-8")
+        self.assertIn('relationshipFamilyProofDatabase    = "ifa_relationship_family_proof"', family_source)
+        self.assertIn("ESHU_RELATIONSHIP_FAMILY_INDEX_PROOF_DSN: postgres://eshu:change-me@localhost:15432/ifa_relationship_family_proof?sslmode=disable", readiness_action)
+        self.assertIn("ESHU_CORRELATION_REOPEN_COST_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_fanout_scheduled?sslmode=disable", storage_action)
+        self.assertIn("ESHU_SHARED_PROJECTION_HEARTBEAT_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_claim_scheduled?sslmode=disable", storage_action)
+        for helper in (
+            "go/internal/storage/postgres/deferred_facts_hoist_compare_test.go",
+            "go/internal/storage/postgres/ingestion_backfill_partition_integration_test.go",
+            "go/internal/storage/postgres/ingestion_backfill_span_attributes_test.go",
+            "go/internal/storage/postgres/ingestion_reopen_partition_memo_gate_integration_test.go",
+            "go/internal/storage/postgres/reducer_queue_claim_bench_test.go",
+            "go/internal/storage/postgres/reducer_queue_minimal_claim_schema_test.go",
+            "go/internal/storage/postgres/relationship_family_binary_proof_helpers_test.go",
+            "go/internal/storage/postgres/relationship_family_binary_proof_inputs_test.go",
+            "go/internal/storage/postgres/relationship_family_binary_proof_manifest_test.go",
+            "go/internal/storage/postgres/relationship_family_odu_proof_helpers_test.go",
+            "go/internal/storage/postgres/status_active_generation_index_bench_test.go",
+            "go/internal/storage/postgres/status_active_work_plan_states_test.go",
+            "go/internal/storage/postgres/status_active_work_plan_test.go",
+            "go/internal/storage/postgres/testfixtures/deferred_partition.go",
+        ):
+            with self.subTest(helper=helper):
+                self.assertIn(helper, CONTRACT.PR_PATHS)
+                self.assertIn(f"  - {helper}\n", spec)
+
 if __name__ == "__main__":
     unittest.main()
