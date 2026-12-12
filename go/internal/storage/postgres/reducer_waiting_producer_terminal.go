@@ -78,38 +78,6 @@ func crossScopeParkGate(
 	return nil, false, backoff
 }
 
-// parkProducerTerminalWaits parks one domain-only wait per producer domain
-// and re-checks each at once, so a waiter that registers after its provider
-// committed never strands. It returns true when at least one wait row
-// applies.
-func parkProducerTerminalWaits(
-	ctx context.Context,
-	database db.ExecQueryer,
-	instruments *telemetry.Instruments,
-	intent reducercontract.Intent,
-	entry WaitingDeferral,
-	producerDomains []reducercontract.Domain,
-	now time.Time,
-) (bool, error) {
-	seen := map[string]bool{}
-	parked := false
-	for _, producer := range producerDomains {
-		keyJSON := waitingProducerDomainKey(string(producer))
-		if keyJSON == "" || seen[keyJSON] {
-			continue
-		}
-		seen[keyJSON] = true
-		if err := insertWaitingItem(ctx, database, intent, entry, keyJSON, now); err != nil {
-			return parked, err
-		}
-		parked = true
-		if err := recheckParkedWaitingKey(ctx, database, instruments, intent, entry, keyJSON, now); err != nil {
-			return true, err
-		}
-	}
-	return parked, nil
-}
-
 // insertWaitingItem parks one wait row. The primary-key upsert keeps a
 // repeated Fail for the same wait idempotent: the first deferral wins as
 // the anchor and later ones only refresh updated_at.

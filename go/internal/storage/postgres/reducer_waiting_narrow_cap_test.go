@@ -49,16 +49,14 @@ func (e narrowCapCause) CorpusWaitBlockingScopeIDs() []string { return e.blockin
 // waiter in a tight loop while the fence stays closed.
 func TestNarrowedWaitUnrepresentableParksNothing(t *testing.T) {
 	t.Parallel()
-	database := &fakeExecQueryer{}
 	cause := narrowCapCause{blocking: []string{strings.Repeat("s", 5000)}}
-	parked, err := setAsideWaitingForCause(context.Background(), database, nil,
-		narrowUnitIntent(), narrowUnitEntry(), cause, nil, time.Now().UTC())
-	if err != nil || parked {
-		t.Fatalf("setAsideWaitingForCause() = (%v, %v), want (false, nil)", parked, err)
-	}
-	if len(database.execs) != 0 || len(database.queries) != 0 {
-		t.Fatalf("an unrepresentable narrowed wait touched storage: execs=%d queries=%d, want none (no coarse fallback key)",
-			len(database.execs), len(database.queries))
+	// Since #12617 the park decision is the pure planWaitingPark plan
+	// failIntent opens its transaction from: an unrepresentable key plans
+	// no wait row (and no coarse fallback key), so Fail runs only the
+	// single retry UPDATE and counts the unrepresentable reason.
+	plan := planWaitingPark(narrowUnitIntent(), narrowUnitEntry(), cause, nil)
+	if len(plan.keys) != 0 || !plan.unrepresentable {
+		t.Fatalf("planWaitingPark() = %+v, want no keys with unrepresentable set", plan)
 	}
 }
 
@@ -72,15 +70,11 @@ func TestNarrowedWaitBoundsTheWholeIndexRow(t *testing.T) {
 		idLen := idLen
 		t.Run(fmt.Sprintf("work_item_id_%d", idLen), func(t *testing.T) {
 			t.Parallel()
-			database := &boundWaitingDB{}
 			intent := narrowUnitIntent()
 			intent.IntentID = strings.Repeat("w", idLen)
 			cause := narrowCapCause{repos: manyScopeIDs(400), blocking: manyScopeIDs(600)}
-			if _, err := setAsideWaitingForCause(context.Background(), database, nil,
-				intent, narrowUnitEntry(), cause, nil, time.Now().UTC()); err != nil {
-				t.Fatalf("setAsideWaitingForCause() error = %v", err)
-			}
-			for _, key := range database.insertedKeys {
+			plan := planWaitingPark(intent, narrowUnitEntry(), cause, nil)
+			for _, key := range plan.keys {
 				row := len(intent.IntentID) + len(WaitingKindRelationshipGenerationActive) + len(key)
 				if row > indexRowCap {
 					t.Fatalf("index row is %d bytes (work_item_id %d), want <= %d", row, idLen, indexRowCap)

@@ -31,11 +31,36 @@ var errSimulatedFailParkCrash = errors.New("simulated worker crash mid-failInten
 type crashInjectingFailDB struct {
 	inner              SQLDB
 	failAtOp           int64 // 1-based SQL statement number to abort before executing
+	terminateAtOp      int64 // 1-based in-transaction statement at which to kill the backend
+	killer             *sql.DB
 	failOnCommit       bool
 	raise54000OnInsert bool
 
 	opCount    atomic.Int64
 	beginCalls atomic.Int64
+}
+
+// terminateOwnBackend kills the transaction's own Postgres backend from a
+// second connection (pg_terminate_backend), simulating a worker whose
+// connection dies mid-transaction: the server aborts the open transaction,
+// so neither write survives, and the next statement on the dead connection
+// returns the driver error. Best effort: the caller's statement then
+// observes the terminated connection either way.
+func (c *crashInjectingFailDB) terminateOwnBackend(ctx context.Context, tx db.Transaction) {
+	rows, err := tx.QueryContext(ctx, `SELECT pg_backend_pid()`)
+	if err != nil {
+		return
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		return
+	}
+	var pid int
+	if err := rows.Scan(&pid); err != nil {
+		return
+	}
+	_ = rows.Close()
+	_, _ = c.killer.ExecContext(ctx, `SELECT pg_terminate_backend($1)`, pid)
 }
 
 func (c *crashInjectingFailDB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
@@ -81,17 +106,30 @@ func (t *crashInjectingFailTx) ExecContext(ctx context.Context, query string, ar
 		// handler rolls back before retrying outside the aborted transaction.
 		return t.tx.ExecContext(ctx, `DO $$ BEGIN RAISE EXCEPTION 'index row size 2800 exceeds btree version 4 maximum 2704' USING ERRCODE = '54000'; END $$;`)
 	}
-	if t.owner.shouldCrash() {
+	if t.beforeStatement(ctx) {
 		return nil, errSimulatedFailParkCrash
 	}
 	return t.tx.ExecContext(ctx, query, args...)
 }
 
 func (t *crashInjectingFailTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
-	if t.owner.shouldCrash() {
+	if t.beforeStatement(ctx) {
 		return nil, errSimulatedFailParkCrash
 	}
 	return t.tx.QueryContext(ctx, query, args...)
+}
+
+// beforeStatement counts one in-transaction statement and reports whether
+// to abort it with the simulated crash error. At terminateAtOp it instead
+// kills the backend and lets the statement run onto the dead connection,
+// so the failure is the server's, not an injected Go error.
+func (t *crashInjectingFailTx) beforeStatement(ctx context.Context) bool {
+	n := t.owner.opCount.Add(1)
+	if t.owner.terminateAtOp > 0 && n == t.owner.terminateAtOp {
+		t.owner.terminateOwnBackend(ctx, t.tx)
+		return false
+	}
+	return t.owner.failAtOp > 0 && n == t.owner.failAtOp
 }
 
 func (t *crashInjectingFailTx) Commit() error {
@@ -121,7 +159,7 @@ func newFailParkQueue(database db.ExecQueryer, owner string, clock *time.Time, d
 // reducer_waiting_items INSERT as separate autocommits, so a crash between them
 // leaves a retrying row with visible_at = now+10m and zero wait rows; the
 // projector Ack wake never finds it and the item is stranded. With the fix both
-// writes commit in one transaction (INSERT first, then retry UPDATE), so a
+// writes commit in one transaction (retry UPDATE first, then wait INSERT), so a
 // crash leaves either the claimed row intact (recoverable by lease expiry) or
 // both rows committed (reopened immediately by projector Ack).
 func TestReducerQueueFailParkIsAtomicAgainstPostgres(t *testing.T) {
@@ -230,7 +268,7 @@ func TestReducerQueueFailParkIsAtomicAgainstPostgres(t *testing.T) {
 			t.Fatalf("Claim() = (%v, %v), want claimed row", ok, err)
 		}
 
-		// Op 1 = wait INSERT, Op 2 = retry UPDATE (both inside committed tx),
+		// Op 1 = retry UPDATE, Op 2 = wait INSERT (both inside committed tx),
 		// Op 3 = post-commit satisfaction re-check on the pool.
 		crashDB := &crashInjectingFailDB{inner: SQLDB{DB: base}, failAtOp: 3}
 		failQ := newFailParkQueue(crashDB, "worker-1", &clock, reducer.DomainSQLRelationshipMaterialization)

@@ -417,37 +417,6 @@ func completionEdgeProducerSet() map[reducercontract.Domain]bool {
 	return out
 }
 
-// setAsideWaiting parks one deferred intent: it inserts the wait row and,
-// when the provider already committed, reopens it at once so a waiter that
-// registers after its provider never strands (the same lost-wake pattern as
-// the #7597 Fail-path wake). It returns true when the wait is parked (or
-// reopened at once) and false when no wait row applies.
-//
-// producerDomains carries the #11000 per-domain park set for the
-// cross-scope producer class; every other class passes nil and keeps the
-// legacy single-key path.
-func setAsideWaiting(
-	ctx context.Context,
-	database db.ExecQueryer,
-	instruments *telemetry.Instruments,
-	intent reducercontract.Intent,
-	entry WaitingDeferral,
-	producerDomains []reducercontract.Domain,
-	now time.Time,
-) (bool, error) {
-	if entry.WakeSite == WaitingWakeSiteCounting || entry.WakeSite == WaitingWakeSiteNotAWait {
-		return false, nil
-	}
-	if entry.WaitsForKind == WaitingKindProducerTerminal && entry.ProducerDomain == "" {
-		return parkProducerTerminalWaits(ctx, database, instruments, intent, entry, producerDomains, now)
-	}
-	keyJSON, ok := waitingKeyFor(intent, entry)
-	if !ok {
-		return false, nil
-	}
-	return setAsideWaitingForKey(ctx, database, instruments, intent, entry, keyJSON, now)
-}
-
 // waitingPhaseDeferral builds one phase-commit map row: the waiter's
 // canonical nodes commit with the producer's phase publish.
 func waitingPhaseDeferral(class, save string) WaitingDeferral {

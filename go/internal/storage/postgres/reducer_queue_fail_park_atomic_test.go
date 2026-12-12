@@ -142,8 +142,11 @@ func newAtomicParkTestQueue(database db.ExecQueryer, instruments *telemetry.Inst
 }
 
 // TestReducerQueueFailParkAtomicOrder pins the #12617 statement sequence:
-// BEGIN; wait-row INSERT; retry UPDATE; COMMIT; then the separate post-commit
-// satisfaction re-check on the pool.
+// BEGIN; lease-fenced retry UPDATE; wait-row INSERT; COMMIT; then the
+// separate post-commit satisfaction re-check on the pool. The retry UPDATE
+// runs first so the failer takes the fact_work_items row lock before any
+// reducer_waiting_items row, the same order RelationshipStore.lockAndWake
+// uses (lockInflightOwnGateConsumersSQL, then wakeWaitingByKey).
 func TestReducerQueueFailParkAtomicOrder(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, time.December, 12, 5, 0, 0, 0, time.UTC)
@@ -159,16 +162,16 @@ func TestReducerQueueFailParkAtomicOrder(t *testing.T) {
 		t.Fatalf("Fail() error = %v, want nil", err)
 	}
 	if len(rec.steps) != 5 {
-		t.Fatalf("steps = %d (%+v), want 5 (begin, tx insert, tx retry update, commit, pool recheck)", len(rec.steps), rec.steps)
+		t.Fatalf("steps = %d (%+v), want 5 (begin, tx retry update, tx insert, commit, pool recheck)", len(rec.steps), rec.steps)
 	}
 	if rec.steps[0].op != "begin" {
 		t.Fatalf("step 0 = %+v, want begin", rec.steps[0])
 	}
-	if rec.steps[1].scope != "tx" || rec.steps[1].op != "exec" || !strings.Contains(rec.steps[1].query, "INSERT INTO reducer_waiting_items") {
-		t.Fatalf("step 1 = %+v, want tx wait-row INSERT", rec.steps[1])
+	if rec.steps[1].scope != "tx" || rec.steps[1].op != "query" || rec.steps[1].query != retryReducerWorkQuery {
+		t.Fatalf("step 1 = %+v, want tx retryReducerWorkQuery", rec.steps[1])
 	}
-	if rec.steps[2].scope != "tx" || rec.steps[2].op != "query" || rec.steps[2].query != retryReducerWorkQuery {
-		t.Fatalf("step 2 = %+v, want tx retryReducerWorkQuery", rec.steps[2])
+	if rec.steps[2].scope != "tx" || rec.steps[2].op != "exec" || !strings.Contains(rec.steps[2].query, "INSERT INTO reducer_waiting_items") {
+		t.Fatalf("step 2 = %+v, want tx wait-row INSERT", rec.steps[2])
 	}
 	if rec.steps[3].scope != "tx" || rec.steps[3].op != "commit" {
 		t.Fatalf("step 3 = %+v, want tx commit", rec.steps[3])
@@ -201,8 +204,9 @@ func TestReducerQueueFailParkRequiresBeginner(t *testing.T) {
 }
 
 // TestReducerQueueFailParkClaimLostRollsBackInsert proves a zero-row retry
-// UPDATE rolls back the wait-row INSERT, returns ErrReducerClaimRejected, and
-// runs no post-commit satisfaction re-check or requeue metrics.
+// UPDATE returns ErrReducerClaimRejected before any wait-row INSERT runs
+// (the deferred rollback has nothing to undo), and runs no post-commit
+// satisfaction re-check or requeue metrics.
 func TestReducerQueueFailParkClaimLostRollsBackInsert(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, time.December, 12, 5, 0, 0, 0, time.UTC)
@@ -223,11 +227,14 @@ func TestReducerQueueFailParkClaimLostRollsBackInsert(t *testing.T) {
 	if !errors.Is(err, ErrReducerClaimRejected) {
 		t.Fatalf("Fail() error = %v, want %v", err, ErrReducerClaimRejected)
 	}
-	if len(rec.steps) != 4 {
-		t.Fatalf("steps = %d (%+v), want 4 (begin, tx insert, tx retry 0-match, rollback)", len(rec.steps), rec.steps)
+	if len(rec.steps) != 3 {
+		t.Fatalf("steps = %d (%+v), want 3 (begin, tx retry 0-match, rollback) with no INSERT", len(rec.steps), rec.steps)
 	}
-	if rec.steps[3].op != "rollback" {
-		t.Fatalf("step 3 = %+v, want rollback", rec.steps[3])
+	if rec.steps[1].scope != "tx" || rec.steps[1].query != retryReducerWorkQuery {
+		t.Fatalf("step 1 = %+v, want tx retryReducerWorkQuery", rec.steps[1])
+	}
+	if rec.steps[2].op != "rollback" {
+		t.Fatalf("step 2 = %+v, want rollback", rec.steps[2])
 	}
 	if got := counterByAttr(t, reader, "eshu_dp_reducer_requeue_total", telemetry.MetricDimensionReason, string(telemetry.RequeueReasonReadinessWait)); got != 0 {
 		t.Fatalf("readiness_wait requeue count on claim lost = %d, want 0", got)
@@ -257,15 +264,17 @@ func TestReducerQueueFailParkIndexRowRejected54000CommitsRetry(t *testing.T) {
 		if err := q.Fail(context.Background(), intent, narrowCapCause{blocking: []string{"scope-a"}}); err != nil {
 			t.Fatalf("Fail() error = %v, want nil", err)
 		}
-		// begin -> tx insert (54000) -> rollback -> pool retry UPDATE (no wait row, no recheck)
-		if len(rec.steps) != 4 {
-			t.Fatalf("steps = %d (%+v), want 4", len(rec.steps), rec.steps)
+		// begin -> tx retry UPDATE -> tx insert (54000) -> rollback -> pool
+		// retry UPDATE (no wait row, no recheck).
+		if len(rec.steps) != 5 {
+			t.Fatalf("steps = %d (%+v), want 5", len(rec.steps), rec.steps)
 		}
-		if rec.steps[0].op != "begin" || rec.steps[1].scope != "tx" || rec.steps[2].op != "rollback" {
-			t.Fatalf("unexpected tx rollback sequence: %+v", rec.steps[:3])
+		if rec.steps[0].op != "begin" || rec.steps[1].scope != "tx" || rec.steps[1].query != retryReducerWorkQuery ||
+			rec.steps[2].scope != "tx" || rec.steps[3].op != "rollback" {
+			t.Fatalf("unexpected tx rollback sequence: %+v", rec.steps[:4])
 		}
-		if rec.steps[3].scope != "pool" || rec.steps[3].op != "query" || rec.steps[3].query != retryReducerWorkQuery {
-			t.Fatalf("step 3 = %+v, want pool retryReducerWorkQuery", rec.steps[3])
+		if rec.steps[4].scope != "pool" || rec.steps[4].op != "query" || rec.steps[4].query != retryReducerWorkQuery {
+			t.Fatalf("step 4 = %+v, want pool retryReducerWorkQuery", rec.steps[4])
 		}
 		if got := keyBoundedCounts(t, reader); got[waitingKeyBoundedReasonIndexRowRejected] != 1 {
 			t.Fatalf("key bounded counts = %v, want index_row_rejected=1", got)
@@ -285,8 +294,35 @@ func TestReducerQueueFailParkIndexRowRejected54000CommitsRetry(t *testing.T) {
 		if !errors.Is(err, pgErr) {
 			t.Fatalf("Fail() error = %v, want wrapped %v", err, pgErr)
 		}
-		if len(rec.steps) != 3 || rec.steps[2].op != "rollback" {
-			t.Fatalf("steps = %+v, want [begin, tx insert, rollback] with no retry update", rec.steps)
+		if len(rec.steps) != 4 || rec.steps[3].op != "rollback" {
+			t.Fatalf("steps = %+v, want [begin, tx retry update, tx insert, rollback] with no pool retry", rec.steps)
+		}
+		if rec.steps[1].scope != "tx" || rec.steps[1].query != retryReducerWorkQuery {
+			t.Fatalf("step 1 = %+v, want the single tx retry update", rec.steps[1])
+		}
+	})
+
+	t.Run("54000 on a cut key still counts the cut", func(t *testing.T) {
+		t.Parallel()
+		reader := sdkmetric.NewManualReader()
+		instruments, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("54000-cut"))
+		if err != nil {
+			t.Fatalf("NewInstruments: %v", err)
+		}
+		rec := &atomicParkRecordingDB{execErrors: []error{&pgconn.PgError{Code: "54000", Message: "btree limit"}}}
+		q := newAtomicParkTestQueue(rec, instruments, now)
+		intent := reducercontract.Intent{
+			IntentID: "wi-54000-cut", ScopeID: "scope-1", GenerationID: "gen-2",
+			Domain: reducer.DomainWorkloadMaterialization, AttemptCount: 1,
+		}
+		// 600 blocking scopes render a cut key (plan.cut), so the 54000
+		// branch must count the cut it rejected as well as the rejection.
+		if err := q.Fail(context.Background(), intent, narrowCapCause{blocking: manyScopeIDs(600)}); err != nil {
+			t.Fatalf("Fail() error = %v, want nil", err)
+		}
+		got := keyBoundedCounts(t, reader)
+		if got[waitingKeyBoundedReasonIndexRowRejected] != 1 || got[waitingKeyBoundedReasonCut] != 1 {
+			t.Fatalf("key bounded counts = %v, want index_row_rejected=1 and cut=1", got)
 		}
 	})
 }
@@ -312,21 +348,21 @@ func TestReducerQueueFailParkMultiRowProducerTerminalAtomic(t *testing.T) {
 	if err := q.Fail(context.Background(), intent, cause); err != nil {
 		t.Fatalf("Fail() error = %v, want nil", err)
 	}
-	// begin, tx insert(container_image_identity), tx insert(workload_materialization),
-	// tx retry UPDATE, commit, pool recheck #1, pool recheck #2.
+	// begin, tx retry UPDATE, tx insert(container_image_identity),
+	// tx insert(workload_materialization), commit, pool recheck #1, #2.
 	if len(rec.steps) != 7 {
 		t.Fatalf("steps = %d (%+v), want 7", len(rec.steps), rec.steps)
 	}
 	if rec.steps[0].op != "begin" {
 		t.Fatalf("step 0 = %+v, want begin", rec.steps[0])
 	}
-	key0, _ := rec.steps[1].args[2].(string)
-	key1, _ := rec.steps[2].args[2].(string)
-	if rec.steps[1].scope != "tx" || rec.steps[2].scope != "tx" || key0 >= key1 {
-		t.Fatalf("multi-row inserts not sorted in one tx: key0=%q key1=%q", key0, key1)
+	if rec.steps[1].scope != "tx" || rec.steps[1].query != retryReducerWorkQuery {
+		t.Fatalf("step 1 = %+v, want tx retryReducerWorkQuery", rec.steps[1])
 	}
-	if rec.steps[3].scope != "tx" || rec.steps[3].query != retryReducerWorkQuery {
-		t.Fatalf("step 3 = %+v, want tx retryReducerWorkQuery", rec.steps[3])
+	key0, _ := rec.steps[2].args[2].(string)
+	key1, _ := rec.steps[3].args[2].(string)
+	if rec.steps[2].scope != "tx" || rec.steps[3].scope != "tx" || key0 >= key1 {
+		t.Fatalf("multi-row inserts not sorted in one tx: key0=%q key1=%q", key0, key1)
 	}
 	if rec.steps[4].scope != "tx" || rec.steps[4].op != "commit" {
 		t.Fatalf("step 4 = %+v, want commit", rec.steps[4])
@@ -355,18 +391,21 @@ func TestReducerQueueFailParkNarrowedCorpusKeyAtomic(t *testing.T) {
 	if err := q.Fail(context.Background(), intent, cause); err != nil {
 		t.Fatalf("Fail() error = %v, want nil", err)
 	}
-	// begin, tx insert(narrowed), tx retry UPDATE, commit, pool tryBlockingActivations, pool narrowedCorpusWaitSatisfiedQuery
+	// begin, tx retry UPDATE, tx insert(narrowed), commit, pool tryBlockingActivations, pool narrowedCorpusWaitSatisfiedQuery
 	if len(rec.steps) != 6 {
 		t.Fatalf("steps = %d (%+v), want 6", len(rec.steps), rec.steps)
 	}
-	if rec.steps[0].op != "begin" || rec.steps[1].scope != "tx" || !strings.Contains(rec.steps[1].query, "INSERT INTO reducer_waiting_items") {
-		t.Fatalf("unexpected begin/insert steps: %+v", rec.steps[:2])
+	if rec.steps[0].op != "begin" || rec.steps[1].scope != "tx" || rec.steps[1].query != retryReducerWorkQuery {
+		t.Fatalf("unexpected begin/retry steps: %+v", rec.steps[:2])
 	}
-	if keyArg, _ := rec.steps[1].args[2].(string); !strings.Contains(keyArg, "scope-blocker") {
+	if rec.steps[2].scope != "tx" || !strings.Contains(rec.steps[2].query, "INSERT INTO reducer_waiting_items") {
+		t.Fatalf("step 2 = %+v, want tx wait-row INSERT", rec.steps[2])
+	}
+	if keyArg, _ := rec.steps[2].args[2].(string); !strings.Contains(keyArg, "scope-blocker") {
 		t.Fatalf("inserted wait key = %q, want narrowed blocking scope", keyArg)
 	}
-	if rec.steps[2].scope != "tx" || rec.steps[2].query != retryReducerWorkQuery || rec.steps[3].op != "commit" {
-		t.Fatalf("unexpected retry/commit steps: %+v", rec.steps[2:4])
+	if rec.steps[3].op != "commit" {
+		t.Fatalf("unexpected commit step: %+v", rec.steps[3])
 	}
 	if rec.steps[4].scope != "pool" || rec.steps[4].query != tryBlockingActivationsQuery {
 		t.Fatalf("step 4 = %+v, want post-commit rendezvous tryBlockingActivationsQuery", rec.steps[4])
@@ -378,7 +417,7 @@ func TestReducerQueueFailParkNarrowedCorpusKeyAtomic(t *testing.T) {
 
 // TestReducerQueueFailParkContainerImageIdentityAtomic verifies the
 // container_image_identity retry variant (with ClaimEpoch) gets the same atomic
-// INSERT-then-UPDATE park transaction.
+// UPDATE-then-INSERT park transaction.
 func TestReducerQueueFailParkContainerImageIdentityAtomic(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, time.December, 12, 5, 0, 0, 0, time.UTC)
@@ -396,13 +435,13 @@ func TestReducerQueueFailParkContainerImageIdentityAtomic(t *testing.T) {
 	if len(rec.steps) != 5 {
 		t.Fatalf("steps = %d (%+v), want 5", len(rec.steps), rec.steps)
 	}
-	if rec.steps[1].scope != "tx" || !strings.Contains(rec.steps[1].query, "INSERT INTO reducer_waiting_items") {
-		t.Fatalf("step 1 = %+v, want tx wait-row INSERT", rec.steps[1])
+	if rec.steps[1].scope != "tx" || rec.steps[1].query != retryContainerImageIdentityReducerWorkQuery {
+		t.Fatalf("step 1 = %+v, want tx retryContainerImageIdentityReducerWorkQuery", rec.steps[1])
 	}
-	if rec.steps[2].scope != "tx" || rec.steps[2].query != retryContainerImageIdentityReducerWorkQuery {
-		t.Fatalf("step 2 = %+v, want tx retryContainerImageIdentityReducerWorkQuery", rec.steps[2])
+	if rec.steps[2].scope != "tx" || !strings.Contains(rec.steps[2].query, "INSERT INTO reducer_waiting_items") {
+		t.Fatalf("step 2 = %+v, want tx wait-row INSERT", rec.steps[2])
 	}
-	if got := rec.steps[2].args[7]; got != int64(17) {
+	if got := rec.steps[1].args[7]; got != int64(17) {
 		t.Fatalf("container identity ClaimEpoch arg = %v, want 17", got)
 	}
 	if rec.steps[3].op != "commit" || rec.steps[4].scope != "pool" || rec.steps[4].query != waitingSatisfiedQuery {

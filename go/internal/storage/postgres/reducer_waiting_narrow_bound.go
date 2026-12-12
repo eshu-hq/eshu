@@ -212,10 +212,29 @@ func (q ReducerQueue) logWaitingIndexRowRejected(ctx context.Context, intent red
 	)
 }
 
-// retryWithAtomicPark commits the wait-row INSERT(s) and the retry UPDATE in
-// one transaction (#12617), then runs the satisfaction re-check on the pool
-// after commit (#11228). INSERT runs first to match the wake's lock order
-// (reducer_waiting_items FOR UPDATE, then fact_work_items).
+// retryWithAtomicPark commits the lease-fenced retry UPDATE and the wait-row
+// INSERT(s) in one transaction (#12617), then runs the satisfaction re-check
+// on the pool after commit (#11228). A multi-row producer park is
+// all-or-none in this transaction; the pre-#12617 path committed each
+// producer row separately (#11000).
+//
+// Lock order: the retry UPDATE runs FIRST, so this transaction takes the
+// fact_work_items row lock (X) before any reducer_waiting_items row (W).
+// RelationshipStore.lockAndWake takes X first too —
+// lockInflightOwnGateConsumersSQL (`status IN ('claimed','running') ...
+// FOR UPDATE`) — and only then locks W inside wakeWaitingByKey, so the
+// failer and the activation acquire X -> W in the same order and cannot
+// cycle. Every other waker locks W first in its due CTE (audit scan:
+// FOR UPDATE SKIP LOCKED) and then UPDATEs fact_work_items only
+// `WHERE work.stage = 'reducer' AND work.status = 'retrying'`
+// (reopenWaitingRowsQuery, wakeNarrowedCorpusWaitsForScopeQuery,
+// wakeProducerTerminalCrossScopeQuery, wakeWinnersWatermarkQuery). While
+// this transaction is uncommitted the only visible version of X is still
+// 'claimed', so that status qual excludes X from the waker's candidate set
+// and the waker never waits on X's lock; after COMMIT, X ('retrying') and
+// W appear together and the next wake reopens both. A zero-row retry UPDATE
+// (claim lost) returns ErrReducerClaimRejected before any INSERT, so no
+// orphan wait row can survive. Wait keys insert in sorted plan order.
 func (q ReducerQueue) retryWithAtomicPark(
 	ctx context.Context,
 	intent reducercontract.Intent,
@@ -242,29 +261,30 @@ func (q ReducerQueue) retryWithAtomicPark(
 		}
 	}()
 
-	for _, keyJSON := range plan.keys {
-		if err := insertWaitingItem(ctx, tx, intent, entry, keyJSON, now); err != nil {
-			var rejected *waitingIndexRowRejectedError
-			if errors.As(err, &rejected) {
-				// #11297/#12617: SQLSTATE 54000 aborts this Postgres
-				// transaction (25P02), so roll it back before committing the
-				// retry UPDATE without a wait row; the 10-minute backstop
-				// bounds the wait without crash-looping.
-				txDone = true
-				_ = tx.Rollback()
-				return q.retryWithoutWaitOnIndexRowRejected(ctx, intent, query, args, requeueReason, retryFailureClass, rejected)
-			}
-			return err
-		}
-	}
 	matched, err := queryTerminalMatchCount(ctx, tx, "fail reducer work", query, args...)
 	if err != nil {
 		return err
 	}
 	if matched != 1 {
-		// Deferred rollback drops the wait-row INSERT(s) above so a lost claim
-		// never leaves an orphan wait row.
+		// Claim lost: return before any wait-row INSERT so the deferred
+		// rollback never has an orphan wait row to drop.
 		return ErrReducerClaimRejected
+	}
+	for _, keyJSON := range plan.keys {
+		if err := insertWaitingItem(ctx, tx, intent, entry, keyJSON, now); err != nil {
+			var rejected *waitingIndexRowRejectedError
+			if errors.As(err, &rejected) {
+				// #11297/#12617: SQLSTATE 54000 aborts this Postgres
+				// transaction (25P02), so roll it back (undoing the retry
+				// UPDATE above) before committing the retry UPDATE without
+				// a wait row; the 10-minute backstop bounds the wait
+				// without crash-looping.
+				txDone = true
+				_ = tx.Rollback()
+				return q.retryWithoutWaitOnIndexRowRejected(ctx, intent, query, args, requeueReason, retryFailureClass, rejected, plan.cut)
+			}
+			return err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("fail reducer work: commit: %w", err)
@@ -291,6 +311,7 @@ func (q ReducerQueue) retryWithoutWaitOnIndexRowRejected(
 	requeueReason telemetry.RequeueReason,
 	retryFailureClass string,
 	rejected *waitingIndexRowRejectedError,
+	cut bool,
 ) error {
 	matched, err := queryTerminalMatchCount(ctx, q.database, "fail reducer work", query, args...)
 	if err != nil {
@@ -300,6 +321,12 @@ func (q ReducerQueue) retryWithoutWaitOnIndexRowRejected(
 		return ErrReducerClaimRejected
 	}
 	q.recordRetryOutcome(ctx, requeueReason, retryFailureClass, matched)
+	// The rejected key was still cut to fit the index-row budget before
+	// Postgres refused it, so the cut counts on this branch too; otherwise
+	// the cut series under-reports exactly the keys that overflow.
+	if cut {
+		recordWaitingKeyBounded(ctx, q.Instruments, waitingKeyBoundedReasonCut)
+	}
 	q.logWaitingIndexRowRejected(ctx, intent, rejected)
 	return nil
 }

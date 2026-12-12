@@ -90,6 +90,14 @@ TABLE = {
             "TestClaimBatchDoesNotStarveNewerDomainsBehindOlderBacklog",
             "TestClaimBatchFairnessRankExcludesNonClaimableRows",
         ),
+        "go/internal/storage/postgres/reducer_queue_fail_park_atomic_live_test.go": (
+            "TestReducerQueueFailParkIsAtomicAgainstPostgres",
+        ),
+        "go/internal/storage/postgres/reducer_queue_fail_park_lockorder_live_test.go": (
+            "TestReducerQueueFailParkActivationLockOrderLive",
+            "TestReducerQueueFailParkBackendKilledMidTransactionLive",
+            "TestReducerQueueFailParkLatencyLive",
+        ),
         "go/internal/storage/postgres/reducer_queue_producer_refinalize_live_test.go": (
             "TestOwnGateWaitsThroughRefinalizeReResolutionLive",
         ),

@@ -95,40 +95,6 @@ func narrowedWaitingKeyForCause(
 		narrowing.CorpusWaitBlockingScopeIDs(), narrowing.CorpusWaitRepoIDs())
 }
 
-// setAsideWaitingForCause parks one deferred intent, preferring the narrowed
-// corpus wait when the deferral cause carries the verdict-time sets. Like
-// setAsideWaiting it reopens at once when the provider already committed, so
-// a waiter that registers after its provider never strands.
-func setAsideWaitingForCause(
-	ctx context.Context,
-	database db.ExecQueryer,
-	instruments *telemetry.Instruments,
-	intent contract.Intent,
-	entry WaitingDeferral,
-	cause error,
-	producerDomains []contract.Domain,
-	now time.Time,
-) (bool, error) {
-	// Counting and not-a-wait classes never park, narrowed or not: the
-	// guard lives here as well as in setAsideWaiting so a future
-	// narrowing-carrying counting class cannot slip into the set-aside.
-	if entry.WakeSite == WaitingWakeSiteCounting || entry.WakeSite == WaitingWakeSiteNotAWait {
-		return false, nil
-	}
-	if key, narrowing := narrowedWaitingKeyForCause(intent, entry, cause); narrowing {
-		if key.Unrepresentable {
-			// No coarse fallback: see narrowedWaitKey.Unrepresentable.
-			recordWaitingKeyBounded(ctx, instruments, waitingKeyBoundedReasonUnrepresentable)
-			return false, nil
-		}
-		if key.Cut {
-			recordWaitingKeyBounded(ctx, instruments, waitingKeyBoundedReasonCut)
-		}
-		return setAsideWaitingForKey(ctx, database, instruments, intent, entry, key.Key, now)
-	}
-	return setAsideWaiting(ctx, database, instruments, intent, entry, producerDomains, now)
-}
-
 // waitingParkPlan is the pre-SQL plan of reducer_waiting_items keys one
 // deferred Fail will park atomically with its retry UPDATE (#12617).
 type waitingParkPlan struct {
@@ -211,26 +177,6 @@ func recheckParkedWaitingKey(
 		}
 	}
 	return nil
-}
-
-// setAsideWaitingForKey parks one wait row for an explicit waits_for key and,
-// when the provider already committed, reopens it at once.
-func setAsideWaitingForKey(
-	ctx context.Context,
-	database db.ExecQueryer,
-	instruments *telemetry.Instruments,
-	intent contract.Intent,
-	entry WaitingDeferral,
-	keyJSON string,
-	now time.Time,
-) (bool, error) {
-	if err := insertWaitingItem(ctx, database, intent, entry, keyJSON, now); err != nil {
-		return false, err
-	}
-	if err := recheckParkedWaitingKey(ctx, database, instruments, intent, entry, keyJSON, now); err != nil {
-		return true, err
-	}
-	return true, nil
 }
 
 // narrowedCorpusWaitSatisfiedQuery reports whether one narrowed corpus wait
