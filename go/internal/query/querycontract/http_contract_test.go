@@ -548,6 +548,14 @@ func TestEdgeMaterializationCoverage(t *testing.T) {
 	if !depends.Materialized {
 		t.Fatalf("DEPENDS_ON coverage = %#v, want materialized", depends)
 	}
+	// The repository GitOps deployment edges traversed by blast radius and
+	// change surface have canonical writers and must report materialized.
+	for _, edgeType := range []string{"DEPLOYS_FROM", "DISCOVERS_CONFIG_IN", "PROVISIONS_DEPENDENCY_FOR", "USES_MODULE", "READS_CONFIG_FROM", "CORRELATES_DEPLOYABLE_UNIT"} {
+		coverage := EdgeMaterializationCoverage(edgeType)
+		if !coverage.Materialized || coverage.Reason == "" || coverage.Reason == "no_writer" {
+			t.Fatalf("%s coverage = %#v, want materialized with a reason", edgeType, coverage)
+		}
+	}
 	gap := EdgeMaterializationCoverage("NOT_A_REAL_EDGE_TYPE")
 	if gap.Materialized || gap.Reason != "no_writer" || gap.EdgeType != "NOT_A_REAL_EDGE_TYPE" {
 		t.Fatalf("unknown coverage = %#v, want an explicit gap", gap)
