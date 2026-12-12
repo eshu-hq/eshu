@@ -9,8 +9,7 @@ const secretsIAMTrustChainExpansionIndexName = "fact_records_secrets_iam_trust_c
 
 // secretsIAMTrustChainFactRecordReadIndexesSQL serves the expansion query in
 // secrets_iam_trust_chain_evidence_loader.go. The partial predicate covers
-// only the 18 secrets/IAM kinds below with is_tombstone = FALSE, a small
-// fraction of fact_records with no measured retained-row total, while
+// only the 18 secrets/IAM kinds below with is_tombstone = FALSE, while
 // the (observed_at, fact_id) key matches the query's ORDER BY and keyset
 // cursor, letting a page start from this index instead of driving a nested
 // loop over every active generation through

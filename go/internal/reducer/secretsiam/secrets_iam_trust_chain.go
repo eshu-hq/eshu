@@ -344,16 +344,12 @@ func logTrustChainFailure(
 	ctx context.Context, intent reducercontract.Intent, phase string, err error,
 	load, build, write, followUp, total time.Duration,
 ) {
-	errText := ""
-	if err != nil {
-		errText = err.Error()
-	}
 	slog.WarnContext(
 		ctx, "secrets/IAM trust-chain failed",
 		log.ScopeID(intent.ScopeID),
 		log.GenerationID(intent.GenerationID),
 		slog.String("failed_phase", phase),
-		slog.String("error", errText),
+		log.Err(err),
 		slog.Float64("load_seconds", load.Seconds()),
 		slog.Float64("build_seconds", build.Seconds()),
 		slog.Float64("write_seconds", write.Seconds()),

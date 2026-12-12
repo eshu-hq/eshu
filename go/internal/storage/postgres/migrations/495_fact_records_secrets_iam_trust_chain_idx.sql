@@ -11,13 +11,12 @@
 -- (scope_id, generation_id) as the index condition, while fact_kind and
 -- the 14 JSONB anchor predicates were heap filters, because no index was
 -- keyed on or filtered to the secrets/IAM kinds. This partial index
--- covers only the 18 secrets/IAM kinds below with is_tombstone = FALSE, a
--- small fraction of fact_records (no full retained-row count across all
--- scopes and generations was measured), so an ordered scan over it
--- replaces the per-generation sweep. The (observed_at, fact_id) key matches the
--- query's ORDER BY and keyset cursor. The index carries no INCLUDE
--- columns, because the query selects payload, so no index-only scan is
--- possible and extra columns would only widen every entry.
+-- covers only the 18 secrets/IAM kinds below with is_tombstone = FALSE,
+-- so an ordered scan over it replaces the per-generation sweep. The
+-- (observed_at, fact_id) key matches the query's ORDER BY and keyset
+-- cursor. The index carries no INCLUDE columns, because the query
+-- selects payload, so no index-only scan is possible and extra columns
+-- would only widen every entry.
 --
 -- The kind list must stay byte-identical to the query's literal IN list,
 -- secretsIAMTrustChainExpansionFactKinds, and the Go bootstrap DDL

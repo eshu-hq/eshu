@@ -293,7 +293,7 @@ func TestSecretsIAMTrustChainKindListsMatchExactly(t *testing.T) {
 		if got := extractFactKindINList(t, sql); !slices.Equal(got, want) {
 			t.Fatalf("%s kind list = %v, want %v", name, got, want)
 		}
-		if !strings.Contains(sql, "is_tombstone = FALSE") {
+		if !strings.Contains(stripSQLComments(sql), "is_tombstone = FALSE") {
 			t.Fatalf("%s missing is_tombstone predicate:\n%s", name, sql)
 		}
 	}
