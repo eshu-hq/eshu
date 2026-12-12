@@ -125,7 +125,7 @@ has no fixture mode. `FixtureSource` remains as kernel test support.
 
 This package no longer imports individual `services/<svc>` or `awssdk`
 packages directly. Each scanner registers itself from
-`services/<svc>/runtimebind/init()`, and the command pulls every binding
+`services/<svc>/runtimebind/init()`, and only in-repo tests pull every binding
 through `awsruntime/bindings`. That keeps adding a new AWS scanner additive:
 no file in this package changes.
 
