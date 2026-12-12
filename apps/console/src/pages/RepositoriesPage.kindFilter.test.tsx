@@ -1,5 +1,5 @@
 // Kind filter (All / Source / Dependencies) on the Repositories page, plus the
-// Grid detail panel wiring (issue #12647).
+// Table detail panel wiring (issue #12647).
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -69,7 +69,12 @@ describe("RepositoriesPage kind filter", () => {
     render(<RepositoriesPage client={makeClient(FIXTURE)} model={demoModel} />, {
       wrapper: MemoryRouter,
     });
-    const workbench = await screen.findByLabelText("Repository group workbench");
+    await screen.findByLabelText("Repository grid workbench");
+    fireEvent.click(screen.getByRole("button", { name: "Grouped" }));
+    fireEvent.change(screen.getByLabelText("Group repositories by"), {
+      target: { value: "cluster" },
+    });
+    const workbench = screen.getByLabelText("Repository group workbench");
     const kinds = screen.getByRole("group", { name: "Repository kind" });
     expect(within(kinds).getByRole("button", { name: /^All\s*4$/ })).toHaveAttribute(
       "aria-pressed",
@@ -101,8 +106,8 @@ describe("RepositoriesPage kind filter", () => {
     render(<RepositoriesPage client={makeClient(FIXTURE)} model={demoModel} />, {
       wrapper: MemoryRouter,
     });
-    await screen.findByLabelText("Repository group workbench");
-    fireEvent.change(screen.getByLabelText("Find a group or repository"), {
+    await screen.findByLabelText("Repository grid workbench");
+    fireEvent.change(screen.getByLabelText("Find a repository or group"), {
       target: { value: "-lib" },
     });
     const kinds = screen.getByRole("group", { name: "Repository kind" });
@@ -119,19 +124,17 @@ describe("RepositoriesPage kind filter", () => {
       />,
       { wrapper: MemoryRouter },
     );
-    await screen.findByLabelText("Repository group workbench");
+    await screen.findByLabelText("Repository grid workbench");
     fireEvent.click(screen.getByRole("button", { name: /^Source/ }));
     expect(
       screen.getByText("No repositories match the current search or kind filter."),
     ).toBeInTheDocument();
   });
 
-  it("applies the kind filter to the Grid rows and counts", async () => {
+  it("applies the kind filter to the Table rows and counts", async () => {
     render(<RepositoriesPage client={makeClient(FIXTURE)} model={demoModel} />, {
       wrapper: MemoryRouter,
     });
-    await screen.findByLabelText("Repository group workbench");
-    fireEvent.click(screen.getByRole("button", { name: "Grid" }));
     const grid = await screen.findByLabelText("Repository grid workbench");
     expect(within(grid).getByText("4 repositories")).toBeInTheDocument();
 
@@ -142,7 +145,7 @@ describe("RepositoriesPage kind filter", () => {
   });
 });
 
-describe("RepositoriesPage grid detail panel", () => {
+describe("RepositoriesPage table detail panel", () => {
   it("opens the service drawer from a workload chip and links to the code graph", async () => {
     const onOpenService = vi.fn();
     render(
@@ -153,8 +156,6 @@ describe("RepositoriesPage grid detail panel", () => {
       />,
       { wrapper: MemoryRouter },
     );
-    await screen.findByLabelText("Repository group workbench");
-    fireEvent.click(screen.getByRole("button", { name: "Grid" }));
     const grid = await screen.findByLabelText("Repository grid workbench");
     fireEvent.click(within(grid).getByText("payments-api"));
 
@@ -169,12 +170,10 @@ describe("RepositoriesPage grid detail panel", () => {
     );
   });
 
-  it("clears the Grid detail selection when a kind filter hides the selected repository", async () => {
+  it("clears the Table detail selection when a kind filter hides the selected repository", async () => {
     render(<RepositoriesPage client={makeClient(FIXTURE)} model={demoModel} />, {
       wrapper: MemoryRouter,
     });
-    await screen.findByLabelText("Repository group workbench");
-    fireEvent.click(screen.getByRole("button", { name: "Grid" }));
     const grid = await screen.findByLabelText("Repository grid workbench");
     fireEvent.click(within(grid).getByText("payments-api"));
     expect(await screen.findByText("payments-api settles card payments.")).toBeInTheDocument();
@@ -186,6 +185,26 @@ describe("RepositoriesPage grid detail panel", () => {
     // Returning to All does not unexpectedly reopen the cleared selection.
     fireEvent.click(screen.getByRole("button", { name: /^All/ }));
     expect(screen.getByText("Select a repository to see its stats and story.")).toBeInTheDocument();
+  });
+
+  it("prefers the selected row name over the opaque id when detail is unavailable", async () => {
+    const client = {
+      get: async (path: string) => {
+        if (path.includes("/repositories?")) {
+          return { data: { repositories: FIXTURE }, error: null, truth: null };
+        }
+        throw new Error("stats down");
+      },
+    } as unknown as EshuApiClient;
+    render(<RepositoriesPage client={client} model={demoModel} />, { wrapper: MemoryRouter });
+    const grid = await screen.findByLabelText("Repository grid workbench");
+    fireEvent.click(within(grid).getByText("payments-api"));
+    expect(
+      await screen.findByText("Repository detail unavailable from this source."),
+    ).toBeInTheDocument();
+    const detailPanel = screen.getByText("Repository detail").closest(".panel") as HTMLElement;
+    expect(within(detailPanel).getByText("payments-api")).toBeInTheDocument();
+    expect(within(detailPanel).queryByText("repository:payments-api")).not.toBeInTheDocument();
   });
 
   it("updates the detail header to the newly selected repository while its detail loads", async () => {
@@ -203,8 +222,6 @@ describe("RepositoriesPage grid detail panel", () => {
     } as unknown as EshuApiClient;
 
     render(<RepositoriesPage client={client} model={demoModel} />, { wrapper: MemoryRouter });
-    await screen.findByLabelText("Repository group workbench");
-    fireEvent.click(screen.getByRole("button", { name: "Grid" }));
     const grid = await screen.findByLabelText("Repository grid workbench");
 
     fireEvent.click(within(grid).getByText("payments-api"));
@@ -229,5 +246,46 @@ describe("RepositoriesPage grid detail panel", () => {
       truth: null,
     });
     expect(await within(detailPanel).findByText("billing-api")).toBeInTheDocument();
+  });
+
+  it("counts a multi-platform repo once in Table/tiles/pills while placing it in both Platform cards", async () => {
+    const multiRepo = {
+      ...repo("hybrid-svc", "Platform", false),
+      role: "service",
+      platforms: ["eks", "ecs"],
+    };
+    render(<RepositoriesPage client={makeClient([multiRepo])} model={demoModel} />, {
+      wrapper: MemoryRouter,
+    });
+    const grid = await screen.findByLabelText("Repository grid workbench");
+    expect(within(grid).getByText("1 repositories")).toBeInTheDocument();
+    const kinds = screen.getByRole("group", { name: "Repository kind" });
+    expect(within(kinds).getByRole("button", { name: /^All\s*1$/ })).toBeInTheDocument();
+    expect(within(kinds).getByRole("button", { name: /^Source\s*1$/ })).toBeInTheDocument();
+
+    const tableBtn = screen.getByRole("button", { name: "Table" });
+    const groupedBtn = screen.getByRole("button", { name: "Grouped" });
+    expect(tableBtn).toHaveAttribute("aria-pressed", "true");
+    expect(groupedBtn).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(groupedBtn);
+    expect(groupedBtn).toHaveAttribute("aria-pressed", "true");
+    fireEvent.change(screen.getByLabelText("Group repositories by"), {
+      target: { value: "platform" },
+    });
+    const groupWorkbench = await screen.findByLabelText("Repository group workbench");
+    expect(within(groupWorkbench).getByRole("heading", { name: "EKS" })).toBeInTheDocument();
+    expect(within(groupWorkbench).getByRole("heading", { name: "ECS" })).toBeInTheDocument();
+    expect(within(groupWorkbench).getAllByText("hybrid-svc")).toHaveLength(2);
+    // Pills still count the repo once even while Platform grouping displays it twice.
+    expect(within(kinds).getByRole("button", { name: /^All\s*1$/ })).toBeInTheDocument();
+  });
+
+  it("shows an explicit placeholder instead of zero when server omits role metadata", async () => {
+    render(<RepositoriesPage client={makeClient(FIXTURE)} model={demoModel} />, {
+      wrapper: MemoryRouter,
+    });
+    await screen.findByLabelText("Repository grid workbench");
+    expect(screen.getAllByText("role metadata unavailable")).toHaveLength(2);
   });
 });

@@ -210,7 +210,7 @@ describe("AppRoutes /repositories service drawer wiring (#12647)", () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: "Grid" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Table" }));
     fireEvent.click(await screen.findByText("checkout"));
     fireEvent.click(await screen.findByRole("button", { name: "Open service checkout-api" }));
 

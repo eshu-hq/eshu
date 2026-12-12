@@ -5,7 +5,16 @@
 import { describe, expect, it } from "vitest";
 
 import type { EshuApiClient } from "./client";
-import { loadRepositoryDetail } from "./repoCatalog";
+import {
+  hasReportedRepoRole,
+  humanizeGroupKey,
+  loadRepositories,
+  loadRepositoryDetail,
+  repoInfraFamilies,
+  repoPlatforms,
+  repoRole,
+  repoWorkloadCount,
+} from "./repoCatalog";
 
 describe("loadRepositoryDetail story contract", () => {
   it("maps the real /story contract: story, story_sections, overviews, limitations", async () => {
@@ -164,5 +173,87 @@ describe("loadRepositoryDetail story contract", () => {
     const detail = await loadRepositoryDetail(client, "repo-1");
 
     expect(detail.highlights).toEqual(["ownership: platform team"]);
+  });
+});
+
+describe("loadRepositories additive role/platform normalization (#12679)", () => {
+  it("normalizes role, workload count, and case-insensitively deduped platforms/infra families", async () => {
+    const client = {
+      get: async () => ({
+        data: {
+          repositories: [
+            {
+              id: "repo-svc",
+              name: "svc",
+              role: "service",
+              workload_count: 3,
+              platforms: ["eks", "EKS", ""],
+              infra_families: ["EKS", "terraform", "Terraform"],
+            },
+            {
+              id: "repo-iac",
+              name: "iac-repo",
+              role: "iac",
+              workload_count: 0,
+              platforms: [],
+              infra_families: ["helm"],
+            },
+            { id: "repo-old", name: "old-server-row" },
+            { id: "repo-dep", name: "dep-row", is_dependency: true, role: "bogus" },
+          ],
+        },
+        error: null,
+        truth: null,
+      }),
+    } as unknown as EshuApiClient;
+    const repos = await loadRepositories(client);
+    expect(repos[0]).toMatchObject({
+      role: "service",
+      roleReported: true,
+      workloadCount: 3,
+      platforms: ["eks"],
+      infraFamilies: ["terraform"],
+    });
+    expect(repos[1]).toMatchObject({ role: "iac", roleReported: true, infraFamilies: ["helm"] });
+    // Older servers omit role: mark roleReported=false so summary tiles do not show fake zeros.
+    expect(repos[2]).toMatchObject({
+      role: "repository",
+      roleReported: false,
+      workloadCount: 0,
+      platforms: [],
+      infraFamilies: [],
+    });
+    expect(repos[3]).toMatchObject({ role: "library", roleReported: false });
+    expect(hasReportedRepoRole(repos[0]!)).toBe(true);
+    expect(hasReportedRepoRole(repos[2]!)).toBe(false);
+    expect(repoRole(repos[0]!)).toBe("service");
+    expect(repoWorkloadCount(repos[0]!)).toBe(3);
+    expect(repoPlatforms(repos[2]!)).toEqual([]);
+    expect(repoInfraFamilies(repos[1]!)).toEqual(["helm"]);
+  });
+
+  it("humanizes a legacy repository: prefix only on dependency-cluster group keys", async () => {
+    expect(humanizeGroupKey("repository:r_001_infra", "dependency_cluster")).toBe("r_001_infra");
+    expect(humanizeGroupKey("Infra Cluster", "dependency_cluster")).toBe("Infra Cluster");
+    expect(humanizeGroupKey("repository:r_001_infra", "repo_slug_namespace")).toBe(
+      "repository:r_001_infra",
+    );
+    const client = {
+      get: async () => ({
+        data: {
+          repositories: [
+            {
+              id: "repo-1",
+              name: "one",
+              group_key: "repository:r_001_infra",
+              group_source: "dependency_cluster",
+            },
+          ],
+        },
+        error: null,
+        truth: null,
+      }),
+    } as unknown as EshuApiClient;
+    expect((await loadRepositories(client))[0]?.groupKey).toBe("r_001_infra");
   });
 });

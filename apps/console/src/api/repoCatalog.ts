@@ -6,6 +6,8 @@
 import type { EshuApiClient } from "./client";
 import { EshuEnvelopeError } from "./envelope";
 
+export type RepoRole = "service" | "iac" | "library" | "repository";
+
 export interface RepoListItem {
   readonly id: string;
   readonly name: string;
@@ -17,6 +19,56 @@ export interface RepoListItem {
   readonly groupTruth: string;
   readonly groupKind: string;
   readonly groupReason: string;
+  // Additive fields from the repository list contract. loadRepositoryCatalog
+  // always normalizes them, so older servers that omit the wire fields still
+  // produce a role, a workload count, and platform lists. They stay optional
+  // on the type so existing in-repo fixtures that build a RepoListItem by
+  // hand keep compiling; readers should use the repoRole / repoPlatforms /
+  // repoInfraFamilies / repoWorkloadCount helpers for the fallback rules.
+  readonly role?: RepoRole;
+  // True when the wire response supplied a valid role; false when the loader
+  // fell back because an older server omitted it, so summary tiles can avoid
+  // presenting missing server role counts as zero.
+  readonly roleReported?: boolean;
+  readonly workloadCount?: number;
+  readonly platforms?: readonly string[];
+  readonly infraFamilies?: readonly string[];
+}
+
+export function hasReportedRepoRole(repo: RepoListItem): boolean {
+  if (typeof repo.roleReported === "boolean") return repo.roleReported;
+  return (
+    repo.role === "service" ||
+    repo.role === "iac" ||
+    repo.role === "library" ||
+    repo.role === "repository"
+  );
+}
+
+export function repoRole(repo: RepoListItem): RepoRole {
+  if (
+    repo.role === "service" ||
+    repo.role === "iac" ||
+    repo.role === "library" ||
+    repo.role === "repository"
+  ) {
+    return repo.role;
+  }
+  return repo.isDependency ? "library" : "repository";
+}
+
+export function repoWorkloadCount(repo: RepoListItem): number {
+  return typeof repo.workloadCount === "number" && Number.isFinite(repo.workloadCount)
+    ? repo.workloadCount
+    : 0;
+}
+
+export function repoPlatforms(repo: RepoListItem): readonly string[] {
+  return repo.platforms ?? [];
+}
+
+export function repoInfraFamilies(repo: RepoListItem): readonly string[] {
+  return repo.infraFamilies ?? [];
 }
 
 export interface RepoStats {
@@ -59,6 +111,10 @@ interface RepoRecord {
   readonly group_truth?: string;
   readonly group_kind?: string;
   readonly group_reason?: string;
+  readonly role?: string;
+  readonly workload_count?: number;
+  readonly platforms?: readonly unknown[];
+  readonly infra_families?: readonly unknown[];
 }
 interface RepoListResponse {
   readonly repositories?: readonly RepoRecord[];
@@ -96,18 +152,67 @@ function repoDisplayName(repo: RepoRecord): string {
   return repoSlugLeaf(str(repo.repo_slug)) || name || str(repo.id);
 }
 
+function parseWireRepoRole(value: unknown): RepoRole | null {
+  const role = str(value).trim().toLowerCase();
+  if (role === "service" || role === "iac" || role === "library" || role === "repository") {
+    return role;
+  }
+  return null;
+}
+
+function dedupedStringsCaseInsensitive(values: readonly unknown[] | undefined): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  if (!Array.isArray(values)) return out;
+  for (const value of values) {
+    const text = str(value).trim();
+    if (text === "") continue;
+    const key = text.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(text);
+  }
+  return out;
+}
+
+// humanizeGroupKey strips a legacy raw "repository:" identifier prefix from a
+// dependency-cluster group key. Older servers emitted the opaque repository
+// id as the cluster label (e.g. "repository:r_001_infra"); the bare suffix is
+// the readable cluster name. Human names and other group sources pass through.
+export function humanizeGroupKey(groupKey: string, groupSource: string): string {
+  const key = groupKey.trim();
+  if (groupSource !== "dependency_cluster") return key;
+  if (!key.startsWith("repository:")) return key;
+  return key.slice("repository:".length) || key;
+}
+
 function repoListItem(r: RepoRecord): RepoListItem {
+  const isDependency = r.is_dependency === true;
+  const wireRole = parseWireRepoRole(r.role);
+  const platforms = dedupedStringsCaseInsensitive(r.platforms);
+  const platformKeys = new Set(platforms.map((platform) => platform.toLowerCase()));
+  const groupSource = str(r.group_source);
   return {
     id: str(r.id) || str(r.name),
     name: repoDisplayName(r),
     repoSlug: str(r.repo_slug),
     remoteUrl: str(r.remote_url),
-    isDependency: r.is_dependency === true,
-    groupKey: str(r.group_key),
-    groupSource: str(r.group_source),
+    isDependency,
+    groupKey: humanizeGroupKey(str(r.group_key), groupSource),
+    groupSource,
     groupTruth: str(r.group_truth),
     groupKind: str(r.group_kind),
     groupReason: str(r.group_reason),
+    role: wireRole ?? (isDependency ? "library" : "repository"),
+    roleReported: wireRole !== null,
+    workloadCount:
+      typeof r.workload_count === "number" && Number.isFinite(r.workload_count)
+        ? r.workload_count
+        : 0,
+    platforms,
+    infraFamilies: dedupedStringsCaseInsensitive(r.infra_families).filter(
+      (family) => !platformKeys.has(family.toLowerCase()),
+    ),
   };
 }
 

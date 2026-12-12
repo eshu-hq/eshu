@@ -6,19 +6,27 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Link } from "react-router";
 
 import type { EshuApiClient } from "../api/client";
-import { loadRepositories, loadRepositoryDetail } from "../api/repoCatalog";
+import {
+  hasReportedRepoRole,
+  loadRepositories,
+  loadRepositoryDetail,
+  repoInfraFamilies,
+  repoPlatforms,
+  repoRole,
+} from "../api/repoCatalog";
 import type { RepoDetail, RepoListItem } from "../api/repoCatalog";
 import { Panel, StatTile, Badge } from "../components/atoms";
 import type { ConsoleModel } from "../console/types";
 import type { RepositoryCatalogState } from "../repositoryCatalogLifecycle";
 import { RepositoryGroupCard } from "./repositories/RepositoryGroupCard";
 import {
-  countRepositoryKinds,
-  filterGroupsByKind,
-  filterRepositoryGroups,
+  countKindsInList,
+  filterRepositoriesByKind,
+  filterRepositoriesByQuery,
   groupAccent,
-  repositoryGroupKey,
+  REPO_GROUP_BY_OPTIONS,
   repositoryGroups,
+  type RepoGroupBy,
   type RepoKindFilter,
 } from "./repositories/repositoryGrouping";
 import "./repositories.css";
@@ -33,7 +41,7 @@ const RepositoryFreshnessRow = lazy(() => import("./repositories/RepositoryFresh
 
 // RepositoryDetailPanel (issue #12647) is lazy-loaded for the same reason: the
 // story, workload, and IaC rendering ships in its own chunk, fetched only when
-// an operator selects a repository in the Grid view.
+// an operator selects a repository in the Table view.
 const RepositoryDetailPanel = lazy(() => import("./repositories/RepositoryDetailPanel"));
 
 type RepoView = "groups" | "grid";
@@ -58,7 +66,8 @@ export function RepositoriesPage({
   const [repos, setRepos] = useState<readonly RepoListItem[] | null>(null);
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
-  const [view, setView] = useState<RepoView>("groups");
+  const [view, setView] = useState<RepoView>("grid");
+  const [groupBy, setGroupBy] = useState<RepoGroupBy>("role");
   const [kind, setKind] = useState<RepoKindFilter>("all");
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<RepoDetail | null>(null);
@@ -92,26 +101,30 @@ export function RepositoriesPage({
   }, [client, repositoryCatalog]);
 
   const query = q.trim().toLowerCase();
-  // Kind counts come from the query-filtered set, before the kind filter, so
-  // each pill previews what selecting it would show.
-  const queryGroups = filterRepositoryGroups(repositoryGroups(repos ?? []), query);
-  const kindCounts = countRepositoryKinds(queryGroups);
-  const groups = filterGroupsByKind(queryGroups, kind);
-  const rows = groups.flatMap((group) => group.repositories);
+  // Rows and kind counts come from the flat query-filtered list, before the
+  // kind filter, so each pill previews what selecting it would show — and a
+  // grouping dimension that repeats a repository across groups (platform)
+  // can never inflate the Table rows or the summary counts.
+  const queryRows = filterRepositoriesByQuery(repos ?? [], query, groupBy);
+  const kindCounts = countKindsInList(queryRows);
+  const rows = filterRepositoriesByKind(queryRows, kind);
+  const groups = repositoryGroups(rows, groupBy);
   const selectedRow = selected ? (rows.find((row) => row.id === selected) ?? null) : null;
   const activeSelected = selectedRow?.id ?? null;
   const dependencyCount = rows.filter((row) => row.isDependency).length;
-  const mostPopulated = groups[0]?.key ?? "—";
+  const hasRoleMetadata = rows.length === 0 || rows.some((row) => hasReportedRepoRole(row));
+  const serviceCount = rows.filter((row) => repoRole(row) === "service").length;
+  const iacCount = rows.filter((row) => repoRole(row) === "iac").length;
   const sourceLabel = model?.source === "live" ? "live API" : "component model";
 
   function handleQueryChange(nextValue: string): void {
     setQ(nextValue);
     if (!selected) return;
-    const nextGroups = filterGroupsByKind(
-      filterRepositoryGroups(repositoryGroups(repos ?? []), nextValue.trim().toLowerCase()),
+    const nextRows = filterRepositoriesByKind(
+      filterRepositoriesByQuery(repos ?? [], nextValue.trim().toLowerCase(), groupBy),
       kind,
     );
-    if (!nextGroups.some((group) => group.repositories.some((row) => row.id === selected))) {
+    if (!nextRows.some((row) => row.id === selected)) {
       setSelected(null);
     }
   }
@@ -119,8 +132,8 @@ export function RepositoriesPage({
   function handleKindChange(nextKind: RepoKindFilter): void {
     setKind(nextKind);
     if (!selected) return;
-    const nextGroups = filterGroupsByKind(queryGroups, nextKind);
-    if (!nextGroups.some((group) => group.repositories.some((row) => row.id === selected))) {
+    const nextRows = filterRepositoriesByKind(queryRows, nextKind);
+    if (!nextRows.some((row) => row.id === selected)) {
       setSelected(null);
     }
   }
@@ -149,28 +162,53 @@ export function RepositoriesPage({
       <div className="page-intro">
         <h2>Repositories</h2>
         <p>
-          Groups use source-backed repository grouping evidence from the live repository inventory.
-          Rows without grouping evidence stay explicit. Grid browses repositories like a Git host.
+          Browse the live repository inventory as a table, or group it by role, platform, org, or
+          dependency cluster. Rows without grouping evidence stay explicit.
         </p>
       </div>
 
       <div className="repo-toolbar">
         <div className="searchbox repo-search">
           <input
-            aria-label="Find a group or repository"
-            placeholder="Find a group or repository…"
+            aria-label="Find a repository or group"
+            placeholder="Find a repository or group…"
             value={q}
             onChange={(e) => handleQueryChange(e.target.value)}
           />
         </div>
         <div className="seg" role="group" aria-label="Repository view">
-          <button className={view === "groups" ? "active" : ""} onClick={() => setView("groups")}>
-            Groups
+          <button
+            type="button"
+            className={view === "grid" ? "active" : ""}
+            aria-pressed={view === "grid"}
+            onClick={() => setView("grid")}
+          >
+            Table
           </button>
-          <button className={view === "grid" ? "active" : ""} onClick={() => setView("grid")}>
-            Grid
+          <button
+            type="button"
+            className={view === "groups" ? "active" : ""}
+            aria-pressed={view === "groups"}
+            onClick={() => setView("groups")}
+          >
+            Grouped
           </button>
         </div>
+        <label className="repo-groupby">
+          <span className="t-mut">Group by:</span>{" "}
+          <select
+            aria-label="Group repositories by"
+            value={groupBy}
+            disabled={view !== "groups"}
+            onChange={(e) => setGroupBy(e.target.value as RepoGroupBy)}
+          >
+            {REPO_GROUP_BY_OPTIONS.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <div className="seg" role="group" aria-label="Repository kind">
           {KIND_FILTERS.map((filter) => (
             <button
@@ -187,13 +225,19 @@ export function RepositoriesPage({
       </div>
 
       <div className="grid g-4">
-        <StatTile
-          label="Repository groups"
-          value={groups.length}
-          color="var(--teal)"
-          sub="source-backed grouping"
-        />
         <StatTile label="Repositories" value={rows.length} color="var(--blue)" sub={sourceLabel} />
+        <StatTile
+          label="Services & Workers"
+          value={hasRoleMetadata ? serviceCount : "—"}
+          color="var(--teal)"
+          sub={hasRoleMetadata ? "runnable workloads" : "role metadata unavailable"}
+        />
+        <StatTile
+          label="IaC & GitOps"
+          value={hasRoleMetadata ? iacCount : "—"}
+          color="var(--violet)"
+          sub={hasRoleMetadata ? "Terraform / Helm / ArgoCD" : "role metadata unavailable"}
+        />
         <Link
           to="/dependencies"
           className="repo-dependency-tile"
@@ -206,12 +250,6 @@ export function RepositoriesPage({
             sub="depended on by other repos →"
           />
         </Link>
-        <StatTile
-          label="Most populated"
-          value={mostPopulated}
-          color="var(--violet)"
-          sub="largest live group"
-        />
       </div>
 
       {repositoryCatalog?.kind === "ready" && repositoryCatalog.completeness === "truncated" ? (
@@ -242,49 +280,44 @@ export function RepositoriesPage({
           aria-label="Repository grid workbench"
         >
           <Panel className="flush" title={`${rows.length} repositories`} sub="live">
-            <div className="table-scroll">
-              <table className="tbl wide">
-                <thead>
-                  <tr>
-                    <th>Repository</th>
-                    <th>Group</th>
-                    <th>Slug</th>
-                    <th>Kind</th>
+            <table className="tbl repo-table">
+              <thead>
+                <tr>
+                  <th>Repository</th>
+                  <th>Role / Platform</th>
+                  <th>Kind</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr
+                    key={r.id}
+                    className={activeSelected === r.id ? "is-sel" : undefined}
+                    onClick={() => setSelected(r.id)}
+                  >
+                    <td className="t-name">
+                      <span className="repo-cell-name">{r.name}</span>
+                      {r.repoSlug !== "" ? (
+                        <span className="repo-cell-slug mono">{r.repoSlug}</span>
+                      ) : null}
+                    </td>
+                    <td>
+                      <RolePlatformCell repo={r} />
+                    </td>
+                    <td>
+                      <KindBadge repo={r} />
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r) => (
-                    <tr
-                      key={r.id}
-                      className={activeSelected === r.id ? "is-sel" : undefined}
-                      onClick={() => setSelected(r.id)}
-                    >
-                      <td className="t-name">{r.name}</td>
-                      <td className="t-mut mono" style={{ fontSize: ".76rem" }}>
-                        {repositoryGroupKey(r)}
-                      </td>
-                      <td className="t-mut mono" style={{ fontSize: ".76rem" }}>
-                        {r.repoSlug || "—"}
-                      </td>
-                      <td>
-                        {r.isDependency ? (
-                          <Badge tone="neutral">dependency</Badge>
-                        ) : (
-                          <Badge tone="teal">source</Badge>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                  {rows.length === 0 ? (
-                    <tr>
-                      <td colSpan={4} className="empty">
-                        {emptyMessage(err, repos)}
-                      </td>
-                    </tr>
-                  ) : null}
-                </tbody>
-              </table>
-            </div>
+                ))}
+                {rows.length === 0 ? (
+                  <tr>
+                    <td colSpan={3} className="empty">
+                      {emptyMessage(err, repos)}
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
           </Panel>
 
           <Panel
@@ -292,7 +325,9 @@ export function RepositoriesPage({
             sub={
               activeSelected
                 ? detail && detail.id === activeSelected && !detailBusy
-                  ? detail.name
+                  ? detail.provenance === "unavailable"
+                    ? (selectedRow?.name ?? detail.name)
+                    : detail.name
                   : (selectedRow?.name ?? activeSelected)
                 : "select a repository"
             }
@@ -320,6 +355,36 @@ export function RepositoriesPage({
       )}
     </div>
   );
+}
+
+function RolePlatformCell({ repo }: { readonly repo: RepoListItem }): React.JSX.Element {
+  const platforms = repoPlatforms(repo);
+  const infraFamilies = repoInfraFamilies(repo);
+  if (platforms.length === 0 && infraFamilies.length === 0) {
+    return <Badge tone="neutral">{repoRole(repo)}</Badge>;
+  }
+  return (
+    <span className="repo-cell-badges">
+      {platforms.map((platform) => (
+        <Badge key={platform} tone="teal">
+          {platform}
+        </Badge>
+      ))}
+      {infraFamilies.map((family) => (
+        <Badge key={family} tone="violet">
+          {family}
+        </Badge>
+      ))}
+    </span>
+  );
+}
+
+function KindBadge({ repo }: { readonly repo: RepoListItem }): React.JSX.Element {
+  if (repo.isDependency) return <Badge tone="neutral">dependency</Badge>;
+  const role = repoRole(repo);
+  if (role === "service") return <Badge tone="teal">service</Badge>;
+  if (role === "iac") return <Badge tone="violet">iac</Badge>;
+  return <Badge tone="teal">source</Badge>;
 }
 
 function DetailSpinner(): React.JSX.Element {

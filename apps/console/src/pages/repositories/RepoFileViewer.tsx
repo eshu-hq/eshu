@@ -78,15 +78,15 @@ export function RepoFileViewer({
     }
   };
   const copyButton = (
-    <button type="button" className="link-btn" onClick={() => void copyPath()}>
+    <button type="button" className="repo-copy-btn" onClick={() => void copyPath()}>
       {copied ? "Copied" : "Copy path"}
     </button>
   );
   if (binary) {
     return (
-      <div style={{ padding: 28 }}>
-        {copyButton}
-        <p className="empty" style={{ paddingTop: 12 }}>
+      <div>
+        <div className="repo-file-head">{copyButton}</div>
+        <p className="empty" style={{ padding: 28 }}>
           Binary file ({file.size} bytes) — not shown.
         </p>
       </div>
@@ -97,7 +97,7 @@ export function RepoFileViewer({
   const lines = text.split("\n");
   return (
     <div className="code-view" tabIndex={0}>
-      <div style={{ padding: "6px 12px" }}>{copyButton}</div>
+      <div className="repo-file-head">{copyButton}</div>
       {file.truncated ? (
         <div className="prov-banner warn" style={{ padding: "6px 12px" }}>
           Truncated to the size cap.

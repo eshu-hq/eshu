@@ -141,9 +141,9 @@
     { "id": "repositories", "name": "Repositories",
       "route": "/repositories", "entry": "/repositories", "catalog_workflow": "repositories-source-workspace-retained-routes",
       "interactions": [
-        {"action": "fill", "target": "input[aria-label=\"Find a group or repository\"]", "value": "checkout", "purpose": "Filter repositories"},
-        {"action": "click", "target": "role=button[name=\"Grid\"]", "purpose": "Switch to the grid view"},
-        {"action": "click", "target": "role=button[name=\"Groups\"]", "purpose": "Return to the grouped view"},
+        {"action": "fill", "target": "input[aria-label=\"Find a repository or group\"]", "value": "checkout", "purpose": "Filter repositories"},
+        {"action": "click", "target": "role=button[name=\"Table\"]", "purpose": "Stay in the table view"},
+        {"action": "click", "target": "role=button[name=\"Grouped\"]", "purpose": "Switch to the grouped view"},
         {"action": "click", "target": "a[href=\"/repositories/repository%3Acheckout-service/source\"]", "purpose": "Open a repository source"}],
       "invariants": {"visible": [".repo-toolbar"], "requests": ["GET /api/v0/repositories"]},
       "capture": {"target": ".page", "artifact": "repositories"} },

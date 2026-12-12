@@ -63,6 +63,29 @@ describe("RepositoryGroupCard", () => {
     expect(screen.getByRole("button", { name: "Show all (11)" })).toBeInTheDocument();
   });
 
+  it("shows a platform or role subtitle on each tile when present", () => {
+    const withMeta: RepoGroup = {
+      key: "Services & Workers",
+      source: "repository_role",
+      truth: "derived",
+      kind: "role",
+      reason: "Grouped by role",
+      repositories: [
+        { ...item(0), role: "service", platforms: ["eks"] },
+        { ...item(1), role: "iac" },
+      ],
+    };
+    render(<RepositoryGroupCard group={withMeta} accent="var(--teal)" />, {
+      wrapper: MemoryRouter,
+    });
+    expect(screen.getByText("EKS")).toBeInTheDocument();
+    expect(screen.getByText("iac")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /repo-0/ })).toHaveAttribute(
+      "href",
+      "/repositories/repository%3Arepo-0/source",
+    );
+  });
+
   it("humanizes the evidence note and keeps the raw reason in the title", () => {
     renderCard(2);
     const note = screen.getByText("derived · dependency cluster");

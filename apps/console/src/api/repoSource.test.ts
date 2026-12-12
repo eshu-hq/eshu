@@ -434,6 +434,7 @@ describe("repoSource", () => {
               remote_url: "https://github.com/acme/svc-platform.git",
             },
             languages: ["typescript", "go", "go"],
+            file_count: 142,
           },
           error: null,
           truth: null,
@@ -447,6 +448,7 @@ describe("repoSource", () => {
       repoSlug: "acme/svc-platform",
       remoteUrl: "https://github.com/acme/svc-platform.git",
       languages: ["go", "typescript"],
+      fileCount: 142,
     });
   });
 
@@ -477,6 +479,7 @@ describe("repoSource", () => {
       repoSlug: "",
       remoteUrl: "",
       languages: [],
+      fileCount: null,
     });
     const throwing = {
       get: async () => {
