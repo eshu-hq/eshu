@@ -17,6 +17,7 @@ func TestAWSFactKindRegistry(t *testing.T) {
 		AWSIAMPermissionFactKind,
 		AWSResourcePolicyPermissionFactKind,
 		AWSWarningFactKind,
+		AWSServiceAttemptFactKind,
 	}
 	if len(kinds) != len(want) {
 		t.Fatalf("len(AWSFactKinds()) = %d, want %d", len(kinds), len(want))
@@ -71,4 +72,24 @@ func TestAWSWarningFamilyDeclarationReducerConsumed(t *testing.T) {
 		return
 	}
 	t.Fatalf("AWSFamilyDeclaration missing %q", AWSWarningFactKind)
+}
+
+// aws_service_attempt has a reducer binding (reducer/security/finding), so it
+// must not carry a no-reducer disposition.
+func TestAWSServiceAttemptFamilyDeclarationReducerConsumed(t *testing.T) {
+	t.Parallel()
+
+	for _, kind := range AWSFamilyDeclaration.Kinds {
+		if kind.Kind != AWSServiceAttemptFactKind {
+			continue
+		}
+		if kind.PayloadSchema != "sdk/go/factschema/schema/aws_service_attempt.v1.schema.json" {
+			t.Fatalf("aws_service_attempt PayloadSchema = %q, want sdk/go/factschema/schema/aws_service_attempt.v1.schema.json", kind.PayloadSchema)
+		}
+		if kind.Disposition != "" || kind.NoReducerReason != "" || kind.NoReducerEvidence != "" {
+			t.Fatalf("aws_service_attempt still declares a no-reducer disposition: %+v", kind)
+		}
+		return
+	}
+	t.Fatalf("AWSFamilyDeclaration missing %q", AWSServiceAttemptFactKind)
 }

@@ -5,5 +5,6 @@ reducer_dir: go/internal/reducer/security/finding
 symbol: Handler
 kinds:
     - aws_resource
+    - aws_service_attempt
     - aws_warning
-declaration: go/internal/reducer/security/finding/fact_bindings.go:27
+declaration: go/internal/reducer/security/finding/fact_bindings.go:28

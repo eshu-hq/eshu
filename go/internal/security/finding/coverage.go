@@ -116,3 +116,20 @@ func WarningCoverageService(serviceKind string) (string, bool) {
 		return "", false
 	}
 }
+
+// FindingAttemptCoverageService maps an aws_service_attempt service_kind to
+// the canonical finding service it covers in the finding materialization pass:
+// guardduty, securityhub, or inspector2 (the legacy "inspector" token counts
+// as inspector2). Non-finding services (such as ec2, s3, or trustedadvisor)
+// return ("", false). The projector's materialization trigger and the finding
+// reducer share this set, WarningCoversSlice, and WarningAccountMatches.
+func FindingAttemptCoverageService(serviceKind string) (string, bool) {
+	switch service := strings.ToLower(strings.TrimSpace(serviceKind)); service {
+	case "guardduty", "securityhub", "inspector2":
+		return service, true
+	case "inspector":
+		return "inspector2", true
+	default:
+		return "", false
+	}
+}

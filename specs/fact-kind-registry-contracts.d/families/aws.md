@@ -3,7 +3,7 @@
 # Fact family: aws
 
 - Canonical fact owner: `eshu-hq/eshu`
-- Fact definitions: `go/internal/facts/cloud` (declared at go/internal/facts/cloud/aws.go:121)
+- Fact definitions: `go/internal/facts/cloud` (declared at go/internal/facts/cloud/aws.go:130)
 - Reducer domain: `aws_cloud_runtime_drift`
 - Read surface: `GET /api/v0/cloud/inventory`
 
@@ -11,7 +11,7 @@
 
 | Producer | Repository | Path | Planned repository | Authority | Emitted kinds |
 | --- | --- | --- | --- | --- | --- |
-| `collector-aws-cloud` | `eshu-hq/eshu-collector-aws-cloud` | `.` | `` | `core_issued_grant` | `aws_dns_record, aws_iam_permission, aws_image_reference, aws_relationship, aws_resource, aws_resource_policy_permission, aws_security_group_rule, aws_tag_observation, aws_warning` |
+| `collector-aws-cloud` | `eshu-hq/eshu-collector-aws-cloud` | `.` | `` | `core_issued_grant` | `aws_dns_record, aws_iam_permission, aws_image_reference, aws_relationship, aws_resource, aws_resource_policy_permission, aws_security_group_rule, aws_service_attempt, aws_tag_observation, aws_warning` |
 
 ## Kinds
 
@@ -24,5 +24,6 @@
 | `aws_resource` | `collector-aws-cloud` | `awscloud/awscloud_handle, cloudjoin/cloudjoin_build_cloud_resource_join_index, dns/dns_handle_aws, ec2blockkms/ec2blockkms_handle_aws, ec2instance/ec2instance_handle_aws, ec2usesprofile/ec2usesprofile_handle_aws, finding/finding_handle_aws, iamcan/iamcan_handle_aws, iamescalation/iamescalation_handle, iaminstprofile/iaminstprofile_handle, internetexposure/internetexposure_handle_aws, obscoverage/obscoverage_coverage_materialization_handler, rdsposture/rdsposture_handle_aws, reducer/reducer_handle_aws, s3grant/s3grant_handle_aws, s3logsto/s3logsto_handle_aws, secgroup/secgroup_handle, tfstate/tfstate_handle_aws` | `GET /api/v0/cloud/inventory` | `sdk/go/factschema/schema/aws_resource.v1.schema.json` |
 | `aws_resource_policy_permission` | `collector-aws-cloud` | `iamcan/iamcan_handle_aws` | `GET /api/v0/cloud/inventory` | `sdk/go/factschema/schema/aws_resource_policy_permission.v1.schema.json` |
 | `aws_security_group_rule` | `collector-aws-cloud` | `internetexposure/internetexposure_handle_aws, secgroup/secgroup_handle` | `GET /api/v0/cloud/inventory` | `sdk/go/factschema/schema/aws_security_group_rule.v1.schema.json` |
+| `aws_service_attempt` | `collector-aws-cloud` | `finding/finding_handle_aws` | `GET /api/v0/cloud/inventory` | `sdk/go/factschema/schema/aws_service_attempt.v1.schema.json` |
 | `aws_tag_observation` | `collector-aws-cloud` | `none (unconsumed)` | `GET /api/v0/cloud/inventory` | `none (disclosed: no schema registration)` |
 | `aws_warning` | `collector-aws-cloud` | `finding/finding_handle_aws` | `GET /api/v0/cloud/inventory` | `sdk/go/factschema/schema/aws_warning.v1.schema.json` |

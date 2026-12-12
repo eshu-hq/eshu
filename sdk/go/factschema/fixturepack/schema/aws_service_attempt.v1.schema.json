@@ -1,0 +1,38 @@
+{
+  "$id": "https://eshu.dev/schemas/factschema/aws/v1/service_attempt.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "account_id": {
+      "type": "string"
+    },
+    "collector_instance_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "outcome": {
+      "enum": [
+        "succeeded",
+        "degraded",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "region": {
+      "type": "string"
+    },
+    "service_kind": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "account_id",
+    "region",
+    "service_kind",
+    "outcome"
+  ],
+  "title": "Eshu aws_service_attempt Payload (schema version 1)",
+  "type": "object"
+}

@@ -32,6 +32,7 @@ func TestShouldPersistPosturesEachSignalAloneSuffices(t *testing.T) {
 		controlPlane   controlPlaneExtraction
 		warnings       map[string]coverageWarning
 		hasQuarantined bool
+		attempts       serviceAttemptCoverage
 		want           bool
 	}{
 		{name: "no signal, another service's slice", scopeID: warningScopeID + ":guardduty", want: false},
@@ -42,12 +43,14 @@ func TestShouldPersistPosturesEachSignalAloneSuffices(t *testing.T) {
 		{name: "control plane only", scopeID: warningScopeID, controlPlane: inspectorControlPlane, want: true},
 		{name: "inspector2 slice only", scopeID: warningScopeID + ":inspector2", want: true},
 		{name: "warning only", scopeID: warningScopeID, warnings: inspectorWarning, want: true},
+		{name: "succeeded attempt only", scopeID: warningScopeID, attempts: serviceAttemptCoverage{succeeded: map[string]struct{}{"inspector2": {}}}, want: true},
+		{name: "failed attempt only on inspector2 slice", scopeID: warningScopeID + ":inspector2", attempts: serviceAttemptCoverage{nonSucceeded: map[string]struct{}{"inspector2": {}}}, want: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			coverage := computeBatchServiceCoverage(
-				tc.scopeID, nil, tc.postures, nil, nil, tc.controlPlane, tc.warnings, nil, false, false, false, tc.hasQuarantined,
+				tc.scopeID, nil, tc.postures, nil, nil, tc.controlPlane, tc.warnings, nil, false, false, false, tc.hasQuarantined, tc.attempts,
 			)
 			if got := coverage.shouldPersistPostures(); got != tc.want {
 				t.Fatalf("shouldPersistPostures() = %v, want %v", got, tc.want)
@@ -87,7 +90,7 @@ func TestQuarantinedOnlyGenerationDoesNotPersistFindings(t *testing.T) {
 	t.Parallel()
 	for _, scopeID := range []string{warningScopeID, warningScopeID + ":core", warningScopeID + ":inspector2"} {
 		coverage := computeBatchServiceCoverage(scopeID, nil, nil, nil, nil,
-			controlPlaneExtraction{}, nil, nil, false, false, false, true)
+			controlPlaneExtraction{}, nil, nil, false, false, false, true, serviceAttemptCoverage{})
 		if coverage.shouldPersistFindings() {
 			t.Fatalf("%s: shouldPersistFindings() = true, want false for quarantined-only generation", scopeID)
 		}

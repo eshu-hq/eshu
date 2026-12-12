@@ -16,6 +16,8 @@ const (
 	FactKindAWSSecurityGroupRule = "aws_security_group_rule"
 	// FactKindAWSWarning is the "aws_warning" fact kind.
 	FactKindAWSWarning = "aws_warning"
+	// FactKindAWSServiceAttempt is the "aws_service_attempt" fact kind.
+	FactKindAWSServiceAttempt = "aws_service_attempt"
 	// FactKindEC2InstancePosture is the "ec2_instance_posture" fact kind.
 	FactKindEC2InstancePosture = "ec2_instance_posture"
 	// FactKindRDSInstancePosture is the "rds_instance_posture" fact kind.

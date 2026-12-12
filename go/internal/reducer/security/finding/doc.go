@@ -4,8 +4,8 @@
 // Package finding implements DomainCloudSecurityFindingMaterialization, binding
 // cloud_security_finding, cloud_resource_vulnerability_posture,
 // cloud_trusted_advisor_check, cloud_trusted_advisor_resource, security
-// control-plane aws_resource, and aws_warning facts into normalized
-// :CloudSecurityFinding, :ResourceVulnerabilityPosture, and
+// control-plane aws_resource, aws_warning, and aws_service_attempt facts into
+// normalized :CloudSecurityFinding, :ResourceVulnerabilityPosture, and
 // :TrustedAdvisorCheck graph nodes, verified :CloudResource and :ContainerImage
 // AFFECTS edges, GuardDuty detector archived count metadata, and cloudposture
 // Postgres read models.
@@ -101,4 +101,21 @@
 // Inspector2 posture, control-plane resource, or non-truncation warning sits
 // beside quarantined Inspector2 posture or control-plane evidence, in which
 // case postures stay untouched.
+//
+// Live aws_service_attempt facts (eshu-hq/eshu#12522) provide additive
+// positive coverage evidence without disabling absent-service retraction
+// (#12526/#12531) or changing dedicated-slice vs whole-scope Postgres prune
+// parity (#12543). Only outcome "succeeded" for a finding service (guardduty,
+// securityhub, or inspector2; legacy "inspector" counts as inspector2; config
+// and health are excluded from positive attempt coverage) matching the scope's
+// account and slice adds that service to observed finding coverage (and covers
+// Inspector2 postures), letting zero-finding, zero-detector generations
+// retract cleanly. Failed, degraded, conflicting (succeeded plus
+// failed/degraded for the same service), malformed/quarantined, tombstoned, or
+// foreign-account attempts add no coverage of their own: alone they neither
+// trigger the projector nor retract prior findings or postures, while existing
+// #12520 covering warnings, control-plane resources, and finding/posture facts
+// in the same generation still apply their normal coverage rules. Non-finding
+// attempts (such as ec2, s3, or trustedadvisor) and attempts for another
+// dedicated slice are skipped before strict decode.
 package finding

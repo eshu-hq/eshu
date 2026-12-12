@@ -27,8 +27,9 @@ const regionField = "region"
 
 // Exclusion reasons for kinds that are never carried.
 const (
-	exclusionWarning  = "warning facts describe the new generation's own failures and are never carried"
-	exclusionNoSchema = "no payload schema is registered, so no service key or region is declared"
+	exclusionWarning        = "warning facts describe the new generation's own failures and are never carried"
+	exclusionServiceAttempt = "service attempt facts record the new generation's own collection outcomes and are never carried"
+	exclusionNoSchema       = "no payload schema is registered, so no service key or region is declared"
 	// exclusionSSMHostSupersession covers the SSM host inventory kinds
 	// (accepted record eshu-hq/eshu#9302, ruling on eshu-hq/eshu#12586). The
 	// live claim path emits them under the opt-in ssm_host_inventory service,
@@ -74,31 +75,26 @@ type kindRule struct {
 // kindRules is the explicit carry classification. Every kind the fact-kind
 // registry lists collector-aws-cloud as a producer of must appear here
 // (TestEveryAWSRegistryKindIsClassified). Every carried kind's schema must
-// declare its service key, except the named aws_relationship exception, and
-// must require a non-null region
+// declare its service key and must require a non-null region
 // (TestCarryableKindsDeclareServiceKeyAndRegion). Kinds absent from this map
 // are never carried.
 var kindRules = map[string]kindRule{
-	cloud.AWSResourceFactKind:                 {key: ServiceKeyServiceKind},
-	cloud.AWSDNSRecordFactKind:                {key: ServiceKeyServiceKind},
-	cloud.AWSImageReferenceFactKind:           {key: ServiceKeyServiceKind},
-	cloud.AWSSecurityGroupRuleFactKind:        {key: ServiceKeyServiceKind},
-	cloud.AWSIAMPermissionFactKind:            {key: ServiceKeyServiceKind},
-	cloud.AWSResourcePolicyPermissionFactKind: {key: ServiceKeyServiceKind},
-	cloud.EC2InstancePostureFactKind:          {key: ServiceKeyServiceKind},
-	cloud.RDSInstancePostureFactKind:          {key: ServiceKeyServiceKind},
-	cloud.S3BucketPostureFactKind:             {key: ServiceKeyServiceKind},
-	cloud.S3ExternalPrincipalGrantFactKind:    {key: ServiceKeyServiceKind},
-	// aws_relationship keeps service_kind at the top level as an additional
-	// property: factschema.EncodeAWSRelationship flattens
-	// Relationship.Attributes there, and the collector stamps service_kind in
-	// Attributes. Its schema does not declare the key, so it is the one named
-	// exception in TestCarryableKindsDeclareServiceKeyAndRegion.
+	cloud.AWSResourceFactKind:                  {key: ServiceKeyServiceKind},
+	cloud.AWSDNSRecordFactKind:                 {key: ServiceKeyServiceKind},
+	cloud.AWSImageReferenceFactKind:            {key: ServiceKeyServiceKind},
+	cloud.AWSSecurityGroupRuleFactKind:         {key: ServiceKeyServiceKind},
+	cloud.AWSIAMPermissionFactKind:             {key: ServiceKeyServiceKind},
+	cloud.AWSResourcePolicyPermissionFactKind:  {key: ServiceKeyServiceKind},
+	cloud.EC2InstancePostureFactKind:           {key: ServiceKeyServiceKind},
+	cloud.RDSInstancePostureFactKind:           {key: ServiceKeyServiceKind},
+	cloud.S3BucketPostureFactKind:              {key: ServiceKeyServiceKind},
+	cloud.S3ExternalPrincipalGrantFactKind:     {key: ServiceKeyServiceKind},
 	cloud.AWSRelationshipFactKind:              {key: ServiceKeyServiceKind},
 	cloud.SecurityFindingFactKind:              {key: ServiceKeySourceService},
 	cloud.ResourceVulnerabilityPostureFactKind: {key: ServiceKeySourceService},
 
 	cloud.AWSWarningFactKind:             {exclusion: exclusionWarning},
+	cloud.AWSServiceAttemptFactKind:      {exclusion: exclusionServiceAttempt},
 	cloud.SSMHostApplicationFactKind:     {exclusion: exclusionSSMHostSupersession},
 	cloud.SSMHostPlatformFactKind:        {exclusion: exclusionSSMHostSupersession},
 	cloud.AWSTagObservationFactKind:      {exclusion: exclusionNoSchema},

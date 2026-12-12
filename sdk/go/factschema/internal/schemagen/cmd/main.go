@@ -45,6 +45,7 @@ func run() error {
 		{name: "aws_image_reference.v1.schema.json", generate: schemagen.AWSImageReferenceSchema},
 		{name: "aws_security_group_rule.v1.schema.json", generate: schemagen.AWSSecurityGroupRuleSchema},
 		{name: "aws_warning.v1.schema.json", generate: schemagen.AWSWarningSchema},
+		{name: "aws_service_attempt.v1.schema.json", generate: schemagen.AWSServiceAttemptSchema},
 		{name: "ec2_instance_posture.v1.schema.json", generate: schemagen.EC2InstancePostureSchema},
 		{name: "rds_instance_posture.v1.schema.json", generate: schemagen.RDSInstancePostureSchema},
 		{name: "s3_bucket_posture.v1.schema.json", generate: schemagen.S3BucketPostureSchema},

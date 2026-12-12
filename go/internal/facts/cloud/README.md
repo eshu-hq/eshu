@@ -20,7 +20,7 @@ the kind and schema-version constants declared here.
 
 - `AWSFactKinds`/`AWSSchemaVersion` — resource, relationship, tag, DNS,
   image-reference, security-group-rule, derived IAM permission, derived
-  resource-policy permission, and warning evidence
+  resource-policy permission, warning, and service-attempt evidence
 - `AzureFactKinds`/`AzureSchemaVersion` — resource, relationship, tag,
   identity, resource-change, DNS, image-reference, and collection-warning
   evidence
@@ -90,6 +90,12 @@ and pure lookups only.
   requires a matching schema-version constant, a
   `specs/fact-kind-registry.v1.yaml` entry, and a `schemaVersionFamilies`
   row in the facts root once it is wired to reference this package.
+- **Satellite rollout order for new core-owned kinds**: Deploy
+  **core -> producer grants -> collector** (for example when introducing
+  `aws_service_attempt` under `#12522`). `Manifest.validateFactFamilies`
+  rejects ungranted core-owned fact kinds fail-closed, so core must declare
+  the kind and producer grants must admit it before the satellite collector
+  publishes a manifest or emits the kind.
 
 ## Related docs
 

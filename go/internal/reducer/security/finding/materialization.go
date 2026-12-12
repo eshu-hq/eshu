@@ -116,6 +116,7 @@ var materializationFactKinds = []string{
 	cloud.TrustedAdvisorResourceFactKind,
 	cloud.AWSResourceFactKind,
 	cloud.AWSWarningFactKind,
+	cloud.AWSServiceAttemptFactKind,
 }
 
 // Handle processes one DomainCloudSecurityFindingMaterialization intent.
@@ -177,6 +178,11 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		return reducercontract.Result{}, err
 	}
 	quarantined = append(quarantined, controlPlaneQuarantined...)
+	attempts, attemptQuarantined, err := decodeServiceAttempts(intent.ScopeID, envelopes)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
+	quarantined = append(quarantined, attemptQuarantined...)
 	recordSliceSkippedWarnings(ctx, h.Instruments, skippedBySlice)
 	recordTransientTAWarnings(ctx, h.Instruments, intent.ScopeID, intent.GenerationID, transientTA)
 
@@ -187,7 +193,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 
 	coverage := computeBatchServiceCoverage(intent.ScopeID, decoded, decodedPostures, decodedTAChecks, decodedTAResources, controlPlane, warnings, postureCuts, len(transientTA) > 0,
 		quarantinedInspector2Evidence(intent.ScopeID, envelopes, quarantined),
-		quarantinedInspector2PostureEvidence(intent.ScopeID, envelopes, quarantined), len(quarantined) > 0)
+		quarantinedInspector2PostureEvidence(intent.ScopeID, envelopes, quarantined), len(quarantined) > 0, attempts)
 	coverage.setSpanAttributes(ctx)
 
 	resolvedByAccount, imgIdx, existingSHByAcct, err := h.resolveGraphLookups(ctx, decoded, decodedPostures, decodedTAChecks, decodedTAResources)

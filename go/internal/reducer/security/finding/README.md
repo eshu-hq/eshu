@@ -3,7 +3,7 @@
 `reducer/security/finding` implements `DomainCloudSecurityFindingMaterialization`,
 binding `cloud_security_finding`, `cloud_resource_vulnerability_posture`,
 `cloud_trusted_advisor_check`, `cloud_trusted_advisor_resource`, security
-control-plane `aws_resource`, and `aws_warning` facts (`fact_bindings.go`) into
+control-plane `aws_resource`, `aws_warning`, and `aws_service_attempt` facts (`fact_bindings.go`) into
 normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
 `:TrustedAdvisorCheck` graph nodes, verified `:AFFECTS` resource and
 `:ContainerImage` digest edges, and `cloudposture` Postgres read models.
@@ -13,15 +13,15 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
 - **Strict Decode & Quarantine**: Every fact envelope decodes through
   `schemadecode.DecodeCloudSecurityFinding`,
   `DecodeCloudResourceVulnerabilityPosture`, `DecodeCloudTrustedAdvisorCheck`,
-  `DecodeCloudTrustedAdvisorResource`, `DecodeAWSResource`, or
-  `DecodeAWSWarning`. Invalid payloads (including undecodable `aws_resource`
-  facts, #12524) quarantine with `input_invalid` through
+  `DecodeCloudTrustedAdvisorResource`, `DecodeAWSResource`, `DecodeAWSWarning`,
+  or `DecodeAWSServiceAttempt`. Invalid payloads (including undecodable
+  `aws_resource` facts, #12524) quarantine with `input_invalid` through
   `factdecode.PartitionDecodeFailures` and `factdecode.RecordQuarantinedFacts`
   without poisoning valid records; an unsupported schema major fails the work
-  item. An `aws_warning` whose `service_kind` names no finding
-  service, or on a dedicated scope another service, is skipped before the
-  decode, so neither a malformed payload nor an unsupported schema major on it
-  is quarantined or fails the work item.
+  item. An `aws_warning` or `aws_service_attempt` whose `service_kind` names no
+  covered service, or on a dedicated scope another service, is skipped before
+  the decode, so neither a malformed payload nor an unsupported schema major on
+  it is quarantined or fails the work item.
 - **Retraction Coverage**: A scope is dedicated when the 4th part of its ID
   names one service (`secfinding.DedicatedServiceSlice`). A 3-part scope, and a
   4-part scope with any other label such as `core`, is multi-service. On a
@@ -92,21 +92,46 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   transient-TA exclusion remains in place. A finding-service warning never covers
   checks, and on a dedicated scope only the `trustedadvisor` slice's warning
   counts for them.
+- **Service-Attempt Coverage (eshu-hq/eshu#12522)**: Live
+  `aws_service_attempt` facts act as additive positive coverage evidence without
+  disabling absent-service retraction (#12526/#12531) or changing whole-scope
+  vs dedicated-slice Postgres prune parity (#12543). Only `outcome == "succeeded"`
+  for a finding service (`guardduty`, `securityhub`, or `inspector2`; legacy
+  `inspector` maps to `inspector2`; `config` and `health` are not in the
+  positive attempt set) matching the scope's account and slice adds that service
+  to observed finding coverage (and covers Inspector2 postures), allowing
+  zero-finding, zero-detector GuardDuty generations to retract cleanly.
+  `failed`, `degraded`, conflicting (`succeeded` + `failed`/`degraded` for the
+  same service), malformed/quarantined, tombstoned, or foreign-account attempts
+  add no coverage of their own: alone they neither trigger the projector nor
+  cause retraction (prior findings and Inspector2 postures survive), while
+  existing #12520 covering warnings (`access_denied`, `not_subscribed`, etc.),
+  control-plane resources, and finding/posture facts still apply their normal
+  coverage rules when present in the same generation. Non-finding attempts
+  (`ec2`, `s3`, `trustedadvisor`) and attempts for another dedicated slice are
+  skipped before strict decode.
+  **Rollout order**: Deploy **core -> producer grants -> collector**;
+  `Manifest.validateFactFamilies` rejects ungranted core-owned fact kinds
+  fail-closed until core declares `aws_service_attempt` and producer grants
+  admit it.
 - **Posture Retraction**: A pass replaces the scope's posture set, in the
   graph and the posture store, when the generation holds posture facts, an
-  inspector2 control-plane resource, or a live inspector2 warning, or the scope
-  is the `inspector2` slice. A multi-service pass also replaces it when it
+  inspector2 control-plane resource, a live inspector2 warning, or a succeeded
+  inspector2 `aws_service_attempt`, or the scope is the `inspector2` slice
+  (unless blocked by a failed/degraded inspector2 attempt alone or quarantined
+  facts with no decoded evidence). A multi-service pass also replaces it when it
   retracts findings and names nothing for inspector2: inspector2 is absent from
   the complete snapshot, so the replacement is empty. This does not depend on
   the finding sources the graph lists, because a resource can hold a posture
   with no finding. A generation that names inspector2 through findings only is
   not absent and leaves postures alone. Nor is inspector2 absent when the pass
   quarantined its evidence for the scope's account (a posture fact, an
-  `aws_inspector2_account` control-plane resource, or an `aws_warning` or
-  finding naming inspector2 or `inspector`): malformed input never turns into
-  absence. A quarantined fact naming another account does not
-  count; one with no readable `account_id` does. A dedicated scope for another service,
-  and a multi-service pass that retracts no findings, never touch postures.
+  `aws_inspector2_account` control-plane resource, or an `aws_warning`,
+  `aws_service_attempt`, or finding naming inspector2 or `inspector`): malformed
+  input never turns into absence. A quarantined fact naming another account does
+  not count; one with no readable `account_id` does. A dedicated scope for
+  another service, and a multi-service pass that retracts no findings, never
+  touch postures.
 - **Cut Posture Reads (eshu-hq/eshu#12540)**: An inspector2 `aws_warning`
   (`inspector` counts as inspector2) whose `attributes.effect` is
   `posture-truncated` covers no finding service, because
@@ -175,8 +200,8 @@ completed` (WARN when stale or superseded); the finding write adds
 and `prune_status` says whether the prune ran. Each retracted source service
 logs one
 `cloud security finding source retracted` record with `source_service`,
-`coverage_reason` (`facts`, `control_plane`, `warning`, `slice`,
-`empty_generation`, `absent`), and `active_findings`; a `warning` record also
+`coverage_reason` (`facts`, `control_plane`, `warning`, `service_attempt`,
+`slice`, `empty_generation`, `absent`), and `active_findings`; a `warning` record also
 names the `warning_kind` and `error_class`. `empty_generation` means the
 generation holds no finding, posture, Trusted Advisor, or control-plane facts,
 no covering warning, and no quarantined facts; `absent` means it holds some of
@@ -192,5 +217,7 @@ covered logs `trusted advisor checks retracted` with `coverage_reason`
 `error_class`. The record reports a replaced set, not a count of deleted rows.
 The span carries
 `warning_observed_services` when a warning covered a service (a covering
-`trustedadvisor` warning included; a transient one is not named), and
-`posture_truncated_services` when a warning reported a cut posture read.
+`trustedadvisor` warning included; a transient one is not named),
+`posture_truncated_services` when a warning reported a cut posture read, and
+`attempt_observed_services` when a succeeded `aws_service_attempt` covered a
+finding service.

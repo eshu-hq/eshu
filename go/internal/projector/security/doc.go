@@ -21,18 +21,21 @@
 // fallback. Alert reconciliation accepts only provider-alert and
 // package-registry-package facts; finding materialization accepts finding,
 // vulnerability posture, and Trusted Advisor facts, security and organization
-// control-plane aws_resource facts, and a live aws_warning that decodes, is for
+// control-plane aws_resource facts, a live aws_warning that decodes, is for
 // the scope's account, and names a covered service, a finding service or
 // trustedadvisor (on a scope dedicated to one
 // service, only that one), except a transient trustedadvisor warning,
-// which covers nothing and schedules no pass; the three security-group
+// which covers nothing and schedules no pass, and a live succeeded
+// aws_service_attempt that decodes, is for the scope's account, and names a
+// finding service (guardduty, securityhub, or inspector2) covered by the
+// scope's slice (#12522); the three security-group
 // builders accept only
 // AWS security-group-rule facts and share the
 // aws_resource_materialization:<scope> readiness key. A missing accepted kind
 // emits no intent. Payload admission remains reducer-owned, so a matching kind
 // with malformed payload still schedules the existing downstream validation and
 // retry path (and on partitioned generations is owned solely by partition 0).
-// aws_warning is the exception: an undecodable warning never triggers, because a
-// pass scheduled on it would see an empty generation and retract every finding
-// service.
+// aws_warning and aws_service_attempt are the exceptions: an undecodable
+// warning or attempt never triggers, because a pass scheduled on it would see
+// no decoded coverage.
 package security

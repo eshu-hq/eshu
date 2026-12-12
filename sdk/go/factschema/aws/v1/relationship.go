@@ -18,13 +18,26 @@ import "encoding/json"
 //
 //   - Required (identity): AccountID, Region, RelationshipType,
 //     SourceResourceID, TargetResourceID — matching the collector emitter
-//     (awscloud.NewRelationshipEnvelope), which validates them non-empty
-//     (source_resource_id defaults to source_arn, target_resource_id to
-//     target_arn). A missing identity field dead-letters as input_invalid.
-//   - Optional (common): SourceARN, TargetARN, TargetType — always emitted but
-//     may be empty; the reducer resolves an endpoint through the ARN index
-//     first and the resource-id index second, and substitutes "unknown" for an
-//     empty TargetType.
+//     (awscloud.NewRelationshipEnvelope), which validates the identity fields
+//     non-empty (source_resource_id defaults to source_arn,
+//     target_resource_id to target_arn). A missing required field
+//     dead-letters as input_invalid.
+//   - Optional (common): ServiceKind, SourceARN, TargetARN, TargetType.
+//     ServiceKind is an optional named field, matching
+//     awsv1.Resource.ServiceKind: the emitter writes the service_kind
+//     boundary token at the top level and core transient carry-forward keys
+//     aws_relationship rows on it when present, but it is not part of the
+//     identity contract, and v1 cannot gain a required field (Contract
+//     System v1 §5), so an absent or null service_kind decodes with a nil
+//     ServiceKind. ServiceKind was previously an undeclared Attributes
+//     pass-through key; MarshalJSON and factschema.EncodeAWSRelationship
+//     promote a non-empty plain string Attributes["service_kind"] to the
+//     top-level key when ServiceKind is nil (omitting empty, nil, or
+//     non-string attribute values; a non-nil ServiceKind always wins, as
+//     named fields do on Resource). SourceARN, TargetARN, and TargetType are
+//     always emitted but may be empty; the reducer resolves an endpoint through
+//     the ARN index first and the resource-id index second, and substitutes
+//     "unknown" for an empty TargetType.
 //   - Optional (pass-through): Attributes carries every top-level payload key
 //     with no named field above, UNTYPED with JSON type fidelity preserved. As
 //     with aws_resource, the emitter nests the verb-specific fields one level
@@ -46,6 +59,20 @@ type Relationship struct {
 
 	// Region is the AWS region the relationship was observed in. Required.
 	Region string `json:"region"`
+
+	// ServiceKind is the collector service-kind boundary token (the AWS
+	// service that produced the relationship, for example "cloudwatch").
+	// Optional, matching awsv1.Resource.ServiceKind: the emitter writes it
+	// at the top level and core transient carry-forward keys
+	// aws_relationship rows on it when present, but it is not part of the
+	// identity contract, and a v1 field cannot become required (Contract
+	// System v1 §5). An absent key or an explicit null decodes to nil; a
+	// present-but-empty value decodes to a non-nil pointer to "", an
+	// observed empty. On encode, a non-nil ServiceKind wins over any
+	// Attributes["service_kind"] copy; when ServiceKind is nil, a non-empty
+	// string Attributes["service_kind"] is promoted to the top-level key so
+	// legacy callers keep their wire bytes (see MarshalJSON).
+	ServiceKind *string `json:"service_kind,omitempty"`
 
 	// RelationshipType is the normalized AWS relationship verb (for example
 	// USES_KMS_KEY). Required — a relationship with no type carries no edge
@@ -99,6 +126,7 @@ type Relationship struct {
 var relationshipKnownKeys = map[string]struct{}{
 	"account_id":         {},
 	"region":             {},
+	"service_kind":       {},
 	"relationship_type":  {},
 	"source_resource_id": {},
 	"target_resource_id": {},
@@ -140,7 +168,15 @@ func (r *Relationship) UnmarshalJSON(data []byte) error {
 // MarshalJSON emits the named fields (honoring their omitempty rules) and
 // flattens Attributes back to top-level keys, so an encoded Relationship
 // produces the same flat payload shape the collector emits. Named fields win
-// over any same-named Attributes key. It mirrors Resource.MarshalJSON.
+// over any same-named Attributes key. It mirrors Resource.MarshalJSON, with
+// one legacy exception: service_kind was an Attributes pass-through key
+// before it became a named field, so when ServiceKind is nil a non-empty
+// string Attributes["service_kind"] is promoted to the top-level key and a
+// legacy caller keeps its wire bytes. An empty string or a non-string
+// Attributes value is never promoted, and a non-nil ServiceKind (including a
+// pointer to "", which encoding/json emits because omitempty omits only a
+// nil *string) always wins. factschema.EncodeAWSRelationship applies the
+// identical rule, and the key is emitted at most once.
 func (r Relationship) MarshalJSON() ([]byte, error) {
 	named, err := json.Marshal(relationshipAlias(r))
 	if err != nil {
@@ -162,6 +198,11 @@ func (r Relationship) MarshalJSON() ([]byte, error) {
 			continue
 		}
 		merged[key] = value
+	}
+	if r.ServiceKind == nil {
+		if legacy, ok := r.Attributes["service_kind"].(string); ok && legacy != "" {
+			merged["service_kind"] = legacy
+		}
 	}
 	return json.Marshal(merged)
 }

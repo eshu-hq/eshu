@@ -27,3 +27,15 @@ func decodeSecurityFindingAWSWarning(env facts.Envelope) (awsv1.Warning, error) 
 	}
 	return warning, nil
 }
+
+// decodeSecurityFindingAWSServiceAttempt decodes one aws_service_attempt
+// envelope into the typed awsv1.ServiceAttempt struct through the contracts
+// seam. The sole caller, isFindingServiceAttemptFact, drops an attempt that
+// does not decode: an undecodable attempt must not schedule a pass.
+func decodeSecurityFindingAWSServiceAttempt(env facts.Envelope) (awsv1.ServiceAttempt, error) {
+	attempt, err := factschema.DecodeAWSServiceAttempt(factenvelope.FactSchemaFromInternal(env))
+	if err != nil {
+		return awsv1.ServiceAttempt{}, fmt.Errorf("decode %s payload: %w", factschema.FactKindAWSServiceAttempt, err)
+	}
+	return attempt, nil
+}

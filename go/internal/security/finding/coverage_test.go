@@ -150,3 +150,31 @@ func TestWarningCoversSlice(t *testing.T) {
 		}
 	}
 }
+
+func TestFindingAttemptCoverageService(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		kind   string
+		want   string
+		wantOK bool
+	}{
+		{kind: "guardduty", want: "guardduty", wantOK: true},
+		{kind: "securityhub", want: "securityhub", wantOK: true},
+		{kind: "inspector2", want: "inspector2", wantOK: true},
+		{kind: "inspector", want: "inspector2", wantOK: true},
+		{kind: " GuardDuty ", want: "guardduty", wantOK: true},
+		{kind: " Inspector ", want: "inspector2", wantOK: true},
+		{kind: "trustedadvisor", wantOK: false},
+		{kind: "trusted_advisor", wantOK: false},
+		{kind: "ec2", wantOK: false},
+		{kind: "s3", wantOK: false},
+		{kind: "", wantOK: false},
+	}
+	for _, tt := range tests {
+		got, ok := FindingAttemptCoverageService(tt.kind)
+		if got != tt.want || ok != tt.wantOK {
+			t.Errorf("FindingAttemptCoverageService(%q) = %q, %v; want %q, %v", tt.kind, got, ok, tt.want, tt.wantOK)
+		}
+	}
+}

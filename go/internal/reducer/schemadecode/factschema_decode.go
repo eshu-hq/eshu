@@ -50,6 +50,20 @@ func DecodeAWSWarning(env facts.Envelope) (awsv1.Warning, error) {
 	return warning, nil
 }
 
+// DecodeAWSServiceAttempt decodes one aws_service_attempt envelope into the
+// typed awsv1.ServiceAttempt struct through the contracts seam, returning a
+// self-classifying *factDecodeError when the payload is missing a required
+// field (account_id, region, service_kind, outcome), carries a blank identity
+// field, or carries an unknown outcome. It is the single decode site for the
+// aws_service_attempt kind on the reducer side.
+func DecodeAWSServiceAttempt(env facts.Envelope) (awsv1.ServiceAttempt, error) {
+	attempt, err := factschema.DecodeAWSServiceAttempt(FactschemaEnvelope(env))
+	if err != nil {
+		return awsv1.ServiceAttempt{}, factdecode.NewFactDecodeError(factschema.FactKindAWSServiceAttempt, err)
+	}
+	return attempt, nil
+}
+
 // DecodeAWSRelationship decodes one aws_relationship envelope into the typed
 // awsv1.Relationship struct through the contracts seam, returning a
 // self-classifying *factDecodeError when the payload is missing a required field
