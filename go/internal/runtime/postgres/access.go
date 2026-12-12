@@ -247,6 +247,8 @@ func Open(ctx context.Context, cfg Config, observer Observer) (*Access, error) {
 			access.readerPermits <- struct{}{}
 		}
 	}
+	writerSession.Log(ctx, access.logger.With(slog.String("postgres_pool", "writer")))
+	readSession.Log(ctx, access.logger.With(slog.String("postgres_pool", "reader")))
 	if err := writer.PingContext(pingCtx); err != nil {
 		_ = access.Close()
 		return nil, privateFailure(failureWriterPing, err)
@@ -263,8 +265,6 @@ func Open(ctx context.Context, cfg Config, observer Observer) (*Access, error) {
 		_ = access.Close()
 		return nil, privateFailure(failureReaderPing, err)
 	}
-	writerSession.Log(ctx, access.logger.With(slog.String("postgres_pool", "writer")))
-	readSession.Log(ctx, access.logger.With(slog.String("postgres_pool", "reader")))
 	access.logSnapshotExportQualification()
 	return access, nil
 }

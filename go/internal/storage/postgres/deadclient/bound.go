@@ -57,6 +57,9 @@ type Bound struct {
 // Load reads EnvTimeout. An invalid value returns an error that matches
 // ErrInvalidTimeout.
 func Load(getenv func(string) string) (Bound, error) {
+	if getenv == nil {
+		return Bound{Timeout: DefaultTimeout}, nil
+	}
 	raw := strings.TrimSpace(getenv(EnvTimeout))
 	if raw == "" {
 		return Bound{Timeout: DefaultTimeout}, nil
@@ -103,29 +106,104 @@ func (b Bound) values() [len(parameterNames)]string {
 // connections will send, for Session.Log.
 func (b Bound) Apply(cfg *pgconn.Config) Session {
 	session := Session{bound: b, err: b.Validate()}
-	if b.Timeout == 0 || session.err != nil {
+	if cfg == nil || b.Timeout == 0 || session.err != nil {
 		return session
 	}
 	if cfg.RuntimeParams == nil {
 		cfg.RuntimeParams = map[string]string{}
 	}
-	// The server reads a dash in a long option (--tcp-user-timeout) as an
-	// underscore.
-	options := strings.ReplaceAll(strings.ToLower(cfg.RuntimeParams["options"]), "-", "_")
+	options := cfg.RuntimeParams["options"]
 	values := b.values()
+	applied := 0
 	for i, name := range parameterNames {
 		if set, ok := dsnSetting(cfg.RuntimeParams, name); ok {
 			session.values[i] = set
 			continue
 		}
-		if strings.Contains(options, name) {
+		if dsnOptionsHasSetting(options, name) {
 			session.values[i] = "from DSN options"
 			continue
 		}
 		cfg.RuntimeParams[name] = values[i]
 		session.values[i] = values[i]
+		applied++
+	}
+	if applied == 0 {
+		if ms, err := strconv.ParseInt(session.values[len(parameterNames)-1], 10, 64); err == nil && ms >= 0 {
+			session.bound = Bound{Timeout: time.Duration(ms) * time.Millisecond}
+		}
 	}
 	return session
+}
+
+// dsnOptionsHasSetting reports whether a PostgreSQL startup options string
+// sets name through -c name=value, -cname=value, or --name=value. Setting names
+// match case-insensitively with dashes folded to underscores, and never match
+// substrings inside custom parameter names or values.
+func dsnOptionsHasSetting(options, name string) bool {
+	tokens := splitPostgresOptions(options)
+	for i := 0; i < len(tokens); i++ {
+		var assign string
+		switch {
+		case tokens[i] == "-c" || (strings.HasPrefix(tokens[i], "-") && !strings.HasPrefix(tokens[i], "--") && strings.HasSuffix(tokens[i], "c")):
+			if i+1 >= len(tokens) {
+				continue
+			}
+			i++
+			assign = tokens[i]
+		case strings.HasPrefix(tokens[i], "-c") && len(tokens[i]) > 2:
+			assign = tokens[i][2:]
+		case strings.HasPrefix(tokens[i], "--") && len(tokens[i]) > 2:
+			assign = tokens[i][2:]
+		default:
+			continue
+		}
+		key, _, hasEq := strings.Cut(assign, "=")
+		if !hasEq {
+			continue
+		}
+		if strings.ReplaceAll(strings.ToLower(key), "-", "_") == name {
+			return true
+		}
+	}
+	return false
+}
+
+// splitPostgresOptions splits a PostgreSQL options string on unescaped ASCII
+// whitespace, honoring backslash escapes the way postgres pg_split_opts does.
+func splitPostgresOptions(raw string) []string {
+	var tokens []string
+	var cur strings.Builder
+	inToken := false
+	escaped := false
+	for i := 0; i < len(raw); i++ {
+		ch := raw[i]
+		if escaped {
+			cur.WriteByte(ch)
+			inToken = true
+			escaped = false
+			continue
+		}
+		if ch == '\\' {
+			escaped = true
+			inToken = true
+			continue
+		}
+		if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '\v' || ch == '\f' {
+			if inToken {
+				tokens = append(tokens, cur.String())
+				cur.Reset()
+				inToken = false
+			}
+			continue
+		}
+		cur.WriteByte(ch)
+		inToken = true
+	}
+	if inToken {
+		tokens = append(tokens, cur.String())
+	}
+	return tokens
 }
 
 // dsnSetting finds name among params the way PostgreSQL matches setting names,

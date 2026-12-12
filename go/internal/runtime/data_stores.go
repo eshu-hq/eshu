@@ -257,6 +257,7 @@ func openPostgresWithConnector(
 	}
 	db := sql.OpenDB(connector)
 	ConfigurePostgresPool(db, cfg)
+	session.Log(ctx, logger)
 
 	pingCtx, cancel := context.WithTimeout(ctx, cfg.PingTimeout)
 	defer cancel()
@@ -264,7 +265,6 @@ func openPostgresWithConnector(
 		_ = db.Close()
 		return nil, fmt.Errorf("ping postgres: %w", err)
 	}
-	session.Log(ctx, logger)
 
 	return db, nil
 }

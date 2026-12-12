@@ -210,6 +210,57 @@ func TestSessionLogReportsValuesInForce(t *testing.T) {
 	}
 }
 
+func TestApplyOptionsIgnoresSubstringsAndMatchesExactSetting(t *testing.T) {
+	t.Parallel()
+	for _, query := range []string{
+		"options=-c%20my_tcp_user_timeout%3D9",
+		"options=-c%20my.tcp_user_timeout%3D9",
+		"options=-c%20application_name%3Dtcp_user_timeout-x",
+	} {
+		cfg := parse(t, "postgres://u@localhost/db?"+query)
+		deadclient.Bound{Timeout: time.Minute}.Apply(&cfg.Config)
+		if got := cfg.RuntimeParams["tcp_user_timeout"]; got != "60000" {
+			t.Errorf("%s: tcp_user_timeout = %q, want 60000 (unrelated option must not suppress bound)", query, got)
+		}
+	}
+	// Compact -c<name>=<val>, vertical-tab separator, and combined short flag -Fc forms
+	// must all be recognized as explicit DSN overrides.
+	for _, query := range []string{
+		"options=-ctcp_user_timeout%3D5000",
+		"options=-c%0Btcp_user_timeout%3D5000",
+		"options=-Fc%20tcp_user_timeout%3D5000",
+	} {
+		cfg := parse(t, "postgres://u@localhost/db?"+query)
+		deadclient.Bound{Timeout: time.Minute}.Apply(&cfg.Config)
+		if got, ok := cfg.RuntimeParams["tcp_user_timeout"]; ok {
+			t.Errorf("%s: unexpectedly overwrote with %q", query, got)
+		}
+	}
+}
+
+func TestNilSafeAndDoubleApplyConsistency(t *testing.T) {
+	t.Parallel()
+	got, err := deadclient.Load(nil)
+	if err != nil || got.Timeout != deadclient.DefaultTimeout {
+		t.Fatalf("Load(nil) = %v, %v, want default %v", got.Timeout, err, deadclient.DefaultTimeout)
+	}
+	_ = deadclient.Bound{Timeout: time.Minute}.Apply(nil)
+
+	cfg := parse(t, "postgres://u@localhost/db")
+	deadclient.Bound{Timeout: time.Minute}.Apply(&cfg.Config)
+	var buf bytes.Buffer
+	deadclient.Bound{Timeout: 2 * time.Minute}.Apply(&cfg.Config).
+		Log(context.Background(), slog.New(slog.NewJSONHandler(&buf, nil)))
+	var record map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &record); err != nil {
+		t.Fatalf("decode log record %q: %v", buf.String(), err)
+	}
+	group, _ := record["postgres_session"].(map[string]any)
+	if got := group["dead_client_timeout_seconds"]; got != float64(60) {
+		t.Errorf("second Apply logged dead_client_timeout_seconds = %v, want 60 (matching kept params)", got)
+	}
+}
+
 func parse(t *testing.T, dsn string) *pgx.ConnConfig {
 	t.Helper()
 	cfg, err := pgx.ParseConfig(dsn)
