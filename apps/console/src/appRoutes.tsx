@@ -292,7 +292,12 @@ export function AppRoutes({
       <Route
         path={APP_ROUTE_PATHS.repositories}
         element={
-          <RepositoriesPage client={client} model={model} repositoryCatalog={repositoryCatalog} />
+          <RepositoriesPage
+            client={client}
+            model={model}
+            repositoryCatalog={repositoryCatalog}
+            onOpenService={onOpenService}
+          />
         }
       />
       <Route path={APP_ROUTE_PATHS.repositorySource} element={<RepoSourcePage client={client} />} />

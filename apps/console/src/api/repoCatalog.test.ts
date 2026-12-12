@@ -402,6 +402,10 @@ describe("repoCatalog", () => {
     const detail = await loadRepositoryDetail(client, "repo-1");
     expect(detail.provenance).toBe("unavailable");
     expect(detail.stats.fileCount).toBeNull();
+    expect(detail.story).toBe("");
+    expect(detail.workloads).toEqual([]);
+    expect(detail.dependencyCount).toBeNull();
+    expect(detail.limitations).toEqual([]);
   });
 
   it("returns an unavailable detail when stats returns an Eshu error envelope", async () => {

@@ -133,6 +133,59 @@
   text-transform: uppercase;
 }
 
+.repo-kind-count {
+  margin-left: 4px;
+  opacity: 0.75;
+}
+
+.repo-chip-toggle {
+  align-self: flex-start;
+}
+
+.repo-story {
+  margin: 12px 0 0;
+  line-height: 1.5;
+}
+
+.repo-dependency-line {
+  margin: 8px 0 0;
+  font-size: 0.78rem;
+}
+
+.repo-partial-read {
+  margin-top: 12px;
+  border: 1px solid var(--line-2);
+  border-left: 3px solid var(--ember);
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: var(--bg-field);
+}
+
+.repo-partial-read strong {
+  color: var(--bone);
+  font-size: 0.82rem;
+}
+
+.repo-workload-chip {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px 10px;
+  background: var(--bg-field);
+  color: var(--bone);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+}
+
+button.repo-workload-chip {
+  cursor: pointer;
+}
+
+button.repo-workload-chip:hover,
+button.repo-workload-chip:focus-visible {
+  border-color: var(--teal);
+  color: var(--teal-bright);
+}
+
 @media (max-width: 1180px) {
   .repo-group-grid {
     grid-template-columns: 1fr;
