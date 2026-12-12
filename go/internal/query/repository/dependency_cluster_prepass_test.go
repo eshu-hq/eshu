@@ -100,8 +100,8 @@ func TestLoadRepositoryDependencyEdgesRunsEdgeScanWhenEdgesExist(t *testing.T) {
 		t.Fatalf("skipped = true, want false when edges exist")
 	}
 	for _, id := range []string{"repository:a", "repository:b", "repository:c"} {
-		if buildRepositoryDependencyClusters(result.Edges)[id] != "repository:a" {
-			t.Errorf("cluster[%s] = %q, want repository:a", id, buildRepositoryDependencyClusters(result.Edges)[id])
+		if got := buildRepositoryDependencyClusters(result.Edges)[id]; got.HubID != "repository:b" || got.Size != 3 {
+			t.Errorf("cluster[%s] = %#v, want hub repository:b size 3", id, got)
 		}
 	}
 }
@@ -122,7 +122,7 @@ func TestLoadRepositoryDependencyEdgesCountErrorStillRunsEdgeScan(t *testing.T) 
 	if !graph.ranEdgeScan() {
 		t.Fatalf("edge scan did not run after probe error")
 	}
-	if buildRepositoryDependencyClusters(result.Edges)["repository:b"] != "repository:a" {
+	if got := buildRepositoryDependencyClusters(result.Edges)["repository:a"]; got.HubID != "repository:b" || got.Size != 2 {
 		t.Fatalf("clusters = %v, want a/b clustered", buildRepositoryDependencyClusters(result.Edges))
 	}
 	if result.ProbeErr == nil {

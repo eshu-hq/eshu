@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/jackc/pgx/v5"
 )
 
 // TestListRepoEntitiesByTypeOrdersByEntityIDTiebreaker proves the ORDER BY
@@ -140,5 +141,56 @@ func TestListRepoEntitiesByTypesEmptyTypeListIssuesNoQuery(t *testing.T) {
 	}
 	if entities != nil {
 		t.Fatalf("ListRepoEntitiesByTypes(nil types) = %#v, want nil", entities)
+	}
+}
+
+// TestRepositoryEntityTypePresenceGroupsByRepository proves the repository
+// list role summary's infra read (#12678) is one grouped statement over the
+// page's repository ids and the requested entity types, binds both arrays on
+// a per-execution custom plan, and folds the (repo_id, entity_type) rows into
+// a per-repository map.
+func TestRepositoryEntityTypePresenceGroupsByRepository(t *testing.T) {
+	t.Parallel()
+
+	repoIDs := []string{"repo-1", "repo-2"}
+	entityTypes := []string{"K8sResource", "TerraformResource"}
+	wantIDs, err := array.Of(repoIDs).Value()
+	if err != nil {
+		t.Fatalf("array.Of(repoIDs).Value() error = %v", err)
+	}
+	wantTypes, err := array.Of(entityTypes).Value()
+	if err != nil {
+		t.Fatalf("array.Of(entityTypes).Value() error = %v", err)
+	}
+	db := openContentReaderTestDB(t, []contentReaderQueryResult{{
+		columns: []string{"repo_id", "entity_type"},
+		rows: [][]driver.Value{
+			{"repo-1", "K8sResource"},
+			{"repo-1", "TerraformResource"},
+			{"repo-2", "TerraformResource"},
+		},
+		queryContainsInOrder: []string{
+			"SELECT repo_id, entity_type",
+			"FROM content_entities",
+			"WHERE repo_id = ANY($1::text[]) AND entity_type = ANY($2::text[])",
+			"GROUP BY repo_id, entity_type",
+		},
+		// CacheDescribe keeps the read off a cached generic plan, which on
+		// PostgreSQL 18 scans every page repository's entities instead of
+		// skip-scanning (repo_id, language, entity_type) for the asked types.
+		wantArgs: []driver.Value{pgx.QueryExecModeCacheDescribe, wantIDs, wantTypes},
+	}})
+
+	got, err := NewContentReader(db).RepositoryEntityTypePresence(context.Background(), repoIDs, entityTypes)
+	if err != nil {
+		t.Fatalf("RepositoryEntityTypePresence() error = %v, want nil", err)
+	}
+	if len(got["repo-1"]) != 2 || len(got["repo-2"]) != 1 || got["repo-2"][0] != "TerraformResource" {
+		t.Fatalf("RepositoryEntityTypePresence() = %#v, want repo-1 two types and repo-2 TerraformResource", got)
+	}
+
+	empty, err := NewContentReader(db).RepositoryEntityTypePresence(context.Background(), nil, entityTypes)
+	if err != nil || empty == nil || len(empty) != 0 {
+		t.Fatalf("empty ids = %#v, %v; want an empty non-nil map and no query", empty, err)
 	}
 }

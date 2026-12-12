@@ -18,11 +18,13 @@ import (
 
 // TestRepositoryDependencyClustersAssignsConnectedComponents proves that the
 // union-find pass over (:Repository)-[:DEPENDS_ON]->(:Repository) edges groups
-// repositories that transitively depend on each other into a single cluster
-// keyed by the lexicographically-smallest repository id in the component.
+// repositories that transitively depend on each other into one component that
+// records its size and its hub repository (#12678).
 //
-// Edges A->B and B->C form one component {A,B,C}; the isolated repository D has
-// no dependency edge and is therefore not assigned a cluster.
+// Edges A->B and B->C form one component {A,B,C}. B and C each have one
+// inbound edge, so the in-degree tie breaks to the lexicographically smaller
+// id, B. The isolated repository D has no dependency edge and is therefore not
+// assigned a cluster.
 func TestRepositoryDependencyClustersAssignsConnectedComponents(t *testing.T) {
 	t.Parallel()
 
@@ -33,23 +35,26 @@ func TestRepositoryDependencyClustersAssignsConnectedComponents(t *testing.T) {
 	clusters := buildRepositoryDependencyClusters(edges)
 
 	for _, id := range []string{"repository:a", "repository:b", "repository:c"} {
-		key, ok := clusters[id]
+		cluster, ok := clusters[id]
 		if !ok {
 			t.Fatalf("repository %q has no cluster, want clustered", id)
 		}
-		if key != "repository:a" {
-			t.Errorf("cluster key for %q = %q, want %q (smallest id in component)", id, key, "repository:a")
+		if cluster.HubID != "repository:b" {
+			t.Errorf("hub for %q = %q, want repository:b (in-degree tie broken by id)", id, cluster.HubID)
+		}
+		if cluster.Size != 3 {
+			t.Errorf("size for %q = %d, want 3", id, cluster.Size)
 		}
 	}
 	if _, ok := clusters["repository:d"]; ok {
-		t.Errorf("isolated repository:d unexpectedly clustered: %q", clusters["repository:d"])
+		t.Errorf("isolated repository:d unexpectedly clustered: %#v", clusters["repository:d"])
 	}
 }
 
 // TestRepositoryDependencyClustersHandlesCyclesAndSelfLoops proves the
 // connected-component grouping is robust to dependency cycles (A->B->A) and
 // self-loops (E->E), neither of which should change the component membership or
-// loop forever.
+// loop forever. A self-loop adds no in-degree.
 func TestRepositoryDependencyClustersHandlesCyclesAndSelfLoops(t *testing.T) {
 	t.Parallel()
 
@@ -60,14 +65,17 @@ func TestRepositoryDependencyClustersHandlesCyclesAndSelfLoops(t *testing.T) {
 	}
 	clusters := buildRepositoryDependencyClusters(edges)
 
-	if clusters["repository:a"] != "repository:a" || clusters["repository:b"] != "repository:a" {
-		t.Errorf("cycle component = {a:%q, b:%q}, want both keyed by repository:a", clusters["repository:a"], clusters["repository:b"])
+	if clusters["repository:a"].HubID != "repository:a" || clusters["repository:b"].HubID != "repository:a" {
+		t.Errorf("cycle hubs = {a:%q, b:%q}, want both repository:a", clusters["repository:a"].HubID, clusters["repository:b"].HubID)
+	}
+	if clusters["repository:a"].Size != 2 {
+		t.Errorf("cycle size = %d, want 2", clusters["repository:a"].Size)
 	}
 	// A self-loop is a single-node component. Eshu treats it as a real cluster
-	// because the repository participates in a DEPENDS_ON edge; the key is its
-	// own id.
-	if clusters["repository:e"] != "repository:e" {
-		t.Errorf("self-loop cluster for repository:e = %q, want repository:e", clusters["repository:e"])
+	// because the repository participates in a DEPENDS_ON edge; the hub is the
+	// repository itself.
+	if got := clusters["repository:e"]; got.HubID != "repository:e" || got.Size != 1 {
+		t.Errorf("self-loop cluster for repository:e = %#v, want hub repository:e size 1", got)
 	}
 }
 
@@ -85,12 +93,12 @@ func TestRepositoryDependencyClustersEmptyGraph(t *testing.T) {
 // dependency-cluster source is the primary grouping signal: a repository that
 // participates in a DEPENDS_ON cluster is grouped by its cluster even when it
 // also carries slug, remote, or dependency-flag evidence that would otherwise
-// win.
+// win. The key is the hub's display name, never its raw id (#12678).
 func TestDecorateRepositoryDependencyClusterTakesPrecedence(t *testing.T) {
 	t.Parallel()
 
-	clusters := map[string]string{
-		"repository:b": "repository:a",
+	clusters := map[string]repositoryDependencyCluster{
+		"repository:b": {HubID: "repository:a", Size: 2},
 	}
 	repo := map[string]any{
 		"id":            "repository:b",
@@ -98,7 +106,7 @@ func TestDecorateRepositoryDependencyClusterTakesPrecedence(t *testing.T) {
 		"remote_url":    "https://github.com/other-org/leaf",
 		"is_dependency": true,
 	}
-	decorated := decorateRepositoryGroupEvidenceWithClusters(repo, clusters)
+	decorated := decorateRepositoryGroupEvidenceWithClusters(repo, clusters, map[string]string{"repository:a": "shared-core"})
 
 	if got := querycontract.StringVal(decorated, "group_source"); got != repositoryGroupSourceDependencyCluster {
 		t.Fatalf("group_source = %q, want %q", got, repositoryGroupSourceDependencyCluster)
@@ -109,8 +117,8 @@ func TestDecorateRepositoryDependencyClusterTakesPrecedence(t *testing.T) {
 	if got := querycontract.StringVal(decorated, "group_truth"); got != repositoryGroupTruthDerived {
 		t.Errorf("group_truth = %q, want %q", got, repositoryGroupTruthDerived)
 	}
-	if got := querycontract.StringVal(decorated, "group_key"); got != "repository:a" {
-		t.Errorf("group_key = %q, want repository:a (cluster id)", got)
+	if got := querycontract.StringVal(decorated, "group_key"); got != "shared-core" {
+		t.Errorf("group_key = %q, want shared-core (hub display name)", got)
 	}
 }
 
@@ -121,13 +129,13 @@ func TestDecorateRepositoryDependencyClusterTakesPrecedence(t *testing.T) {
 func TestDecorateRepositoryDependencyClusterFallsToMissingEvidence(t *testing.T) {
 	t.Parallel()
 
-	clusters := map[string]string{"repository:b": "repository:a"}
+	clusters := map[string]repositoryDependencyCluster{"repository:b": {HubID: "repository:a", Size: 2}}
 	repo := map[string]any{
 		"id":            "repository:lonely",
 		"name":          "lonely",
 		"is_dependency": false,
 	}
-	decorated := decorateRepositoryGroupEvidenceWithClusters(repo, clusters)
+	decorated := decorateRepositoryGroupEvidenceWithClusters(repo, clusters, nil)
 
 	if got := querycontract.StringVal(decorated, "group_source"); got != repositoryGroupSourceMissing {
 		t.Fatalf("group_source = %q, want %q", got, repositoryGroupSourceMissing)

@@ -330,8 +330,9 @@ func TestListRepositoriesFullRowKeysUnchanged(t *testing.T) {
 	body := decodeListFilterBody(t, rec)
 	want := []string{
 		"group_key", "group_kind", "group_reason", "group_source", "group_truth",
-		"has_remote", "id", "index_state", "is_dependency", "local_path",
-		"name", "path", "remote_url", "repo_slug", "retirement", "selection",
+		"has_remote", "id", "index_state", "infra_families", "is_dependency", "local_path",
+		"name", "path", "platforms", "remote_url", "repo_slug", "retirement", "role",
+		"selection", "workload_count",
 	}
 	if got := listFilterRowKeys(t, body); !equalStrings(got, want) {
 		t.Fatalf("full row keys = %#v, want %#v", got, want)

@@ -3,7 +3,10 @@
 
 package repository
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 // TestDeriveRepositoryGroupEvidenceFromRemoteURL proves that a source repository
 // with no repo_slug but a populated remote_url groups by the org/owner segment of
@@ -120,5 +123,78 @@ func TestRepositoryRemoteOwner(t *testing.T) {
 		if got := repositoryRemoteOwner(remote); got != want {
 			t.Errorf("repositoryRemoteOwner(%q) = %q, want %q", remote, got, want)
 		}
+	}
+}
+
+// TestRepositoryRoleClassification proves the role precedence (#12678): any
+// workload makes a service; otherwise infrastructure families make iac;
+// otherwise being depended on makes a library; otherwise repository.
+func TestRepositoryRoleClassification(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name         string
+		workloads    int
+		families     []string
+		isDependency bool
+		want         string
+	}{
+		{"workload wins over infra and dependency", 1, []string{"terraform"}, true, repositoryRoleService},
+		{"infra without workloads", 0, []string{"helm"}, true, repositoryRoleIaC},
+		{"depended on without workloads or infra", 0, nil, true, repositoryRoleLibrary},
+		{"no evidence", 0, []string{}, false, repositoryRoleRepository},
+	}
+	for _, tc := range cases {
+		if got := repositoryRole(tc.workloads, tc.families, tc.isDependency); got != tc.want {
+			t.Errorf("%s: role = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestApplyRepositoryRoleSummaryShapesFields proves platforms and
+// infra_families are sorted, deduplicated, free of empty strings, disjoint
+// (a family already named as a platform is dropped), and always non-nil.
+func TestApplyRepositoryRoleSummaryShapesFields(t *testing.T) {
+	t.Parallel()
+
+	summary := repositoryRoleSummary{
+		workloadCounts: map[string]int{"repository:svc": 2},
+		platforms:      map[string][]string{"repository:svc": {"kubernetes", "", "ecs", "kubernetes"}},
+		entityTypes: map[string][]string{
+			"repository:svc": {"K8sResource", "HelmChart", "HelmValues", "UnknownType"},
+			"repository:iac": {"TerraformResource", "TerraformModule", "CloudFormationResource"},
+		},
+	}
+	svc := map[string]any{"id": "repository:svc"}
+	applyRepositoryRoleSummary(svc, summary)
+	if got, want := svc["platforms"], []string{"ecs", "kubernetes"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("svc platforms = %#v, want %#v", got, want)
+	}
+	if got, want := svc["infra_families"], []string{"helm"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("svc infra_families = %#v, want %#v (kubernetes is already a platform)", got, want)
+	}
+	if svc["workload_count"] != 2 || svc["role"] != repositoryRoleService {
+		t.Errorf("svc workload_count/role = %v/%v, want 2/service", svc["workload_count"], svc["role"])
+	}
+
+	iac := map[string]any{"id": "repository:iac", "is_dependency": true}
+	applyRepositoryRoleSummary(iac, summary)
+	if got, want := iac["infra_families"], []string{"cloudformation", "terraform"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("iac infra_families = %#v, want %#v", got, want)
+	}
+	if iac["role"] != repositoryRoleIaC || iac["workload_count"] != 0 {
+		t.Errorf("iac role/workload_count = %v/%v, want iac/0", iac["role"], iac["workload_count"])
+	}
+
+	bare := map[string]any{"id": "repository:bare"}
+	applyRepositoryRoleSummary(bare, summary)
+	if got := bare["platforms"]; !reflect.DeepEqual(got, []string{}) {
+		t.Errorf("bare platforms = %#v, want empty non-nil slice", got)
+	}
+	if got := bare["infra_families"]; !reflect.DeepEqual(got, []string{}) {
+		t.Errorf("bare infra_families = %#v, want empty non-nil slice", got)
+	}
+	if bare["role"] != repositoryRoleRepository {
+		t.Errorf("bare role = %v, want repository", bare["role"])
 	}
 }

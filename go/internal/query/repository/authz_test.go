@@ -141,10 +141,11 @@ func TestRepositoryListExposesSourceBackedGroupEvidence(t *testing.T) {
 
 	// repo-library is the target of an inbound DEPENDS_ON edge, so it is
 	// grouped by the dependency-cluster tier -- the primary grouping signal
-	// (issue #3504) that also feeds is_dependency -- keyed by the
-	// lexicographically smallest id in its component (repo-consumer).
+	// (issue #3504) that also feeds is_dependency -- keyed by the display
+	// name of its component's hub: repo-library itself, the most depended-on
+	// member, named from its page row (#12678).
 	library := repositories[1].(map[string]any)
-	if got, want := library["group_key"], "repo-consumer"; got != want {
+	if got, want := library["group_key"], "shared-lib"; got != want {
 		t.Fatalf("library group_key = %#v, want %#v", got, want)
 	}
 	if got, want := library["group_source"], repositoryGroupSourceDependencyCluster; got != want {

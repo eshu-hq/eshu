@@ -226,6 +226,44 @@ the unscoped probe, grouped read and loader; `dependency_edge_cap.go` holds the
 group-size read and the prefix computation. Measurements are in
 (#6786).
 
+## List grouping and role summary
+
+Full (non-compact) `GET /api/v0/repositories` rows are decorated after paging
+by `decorateRepositoryListPage` (`groups.go`); compact rows skip it and ship
+none of these fields.
+
+- **Dependency clusters.** `buildRepositoryDependencyClusters` records each
+  component's size and hub: the member with the most distinct inbound
+  `DEPENDS_ON` edges (self-loops and repeated edges do not count), ties broken
+  by the smaller repository id. Both are computed over the whole component, so
+  keys are page-stable. Only a component of at most
+  `repositoryDependencyClusterMaxSize` (12) members is grouped as
+  `dependency_cluster`; a larger one (a shared library pulling in many
+  unrelated repositories) falls through to `repository_dependency_flag`,
+  `repo_slug_namespace`, `remote_url_owner`, or `missing_evidence`.
+  `is_dependency` is unaffected by the guard. `group_key` is the hub's
+  display name: the page row's `name`, else one batched
+  `UNWIND $ids ... MATCH (r:Repository {id: id})` lookup (grant-predicated
+  for scoped callers) for hubs off the page, else the hub id without its
+  `repository:` prefix. Two clusters whose hubs share a name share a key.
+- **Role summary.** Every full row carries `workload_count`, `platforms`,
+  `infra_families`, and `role` (`service` > `iac` > `library` >
+  `repository`). Workload counts and platform types are two graph reads
+  keyed by the page's repository ids (the platform read is bounded at 16 rows
+  per repository); infra families come from the optional
+  `RepositoryEntityTypePresenceStore` port on the content store (one grouped
+  `content_entities` read over the page ids and `InfrastructureEntityTypes`,
+  planned per call so PostgreSQL skip-scans the repo/language/type index),
+  mapped through `infraFamilyForEntityType`. Only entity families count:
+  artifact-only families (`github_actions`, `docker`, `ansible`) do not make a
+  repository `iac`. A family already listed in `platforms` is dropped from
+  `infra_families`. A failed, truncated, or unavailable read (no graph on the
+  content-only path, or a store without the port) keeps the page at 200 and
+  adds `repository_role_summary_incomplete` to `partial_reasons`.
+- **Signals.** The `role_summary` and `dependency_cluster_hubs` stages log
+  through `startRepositoryQueryStage`; the content read is the
+  `postgres.query` span with `db.operation=repository_entity_type_presence`.
+
 ## API surface endpoint paging (#10477)
 
 `QueryRepoAPISurfacePaged` pages the endpoint set at the Cypher read for the
