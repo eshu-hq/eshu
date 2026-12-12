@@ -153,3 +153,67 @@ describe("AppRoutes /impact performance boundary", () => {
     expect(await screen.findByRole("heading", { level: 2, name: "Impact" })).toBeInTheDocument();
   });
 });
+
+describe("AppRoutes /repositories service drawer wiring (#12647)", () => {
+  it("threads onOpenService into the Grid detail panel workload chips", async () => {
+    const onOpenService = vi.fn();
+    const client = {
+      get: vi.fn(async (path: string) => {
+        if (path.includes("/repositories?")) {
+          return {
+            data: {
+              repositories: [
+                {
+                  id: "repository:checkout",
+                  name: "checkout",
+                  repo_slug: "acme/checkout",
+                  is_dependency: false,
+                  group_key: "Acme",
+                  group_source: "repo_slug_namespace",
+                  group_truth: "derived",
+                  group_kind: "source",
+                  group_reason: "derived from repository slug namespace",
+                },
+              ],
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        if (path.endsWith("/stats")) {
+          return {
+            data: { repository: { name: "checkout" }, file_count: 1 },
+            error: null,
+            truth: null,
+          };
+        }
+        if (path.endsWith("/story")) {
+          return {
+            data: { deployment_overview: { workloads: ["checkout-api"] } },
+            error: null,
+            truth: null,
+          };
+        }
+        return { data: {}, error: null, truth: null };
+      }),
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/repositories"]}>
+        <AppRoutes
+          model={demoModel}
+          client={client}
+          source={{ base: "", key: "", mode: "private", status: "connected", msg: "" }}
+          repositories={[]}
+          onOpenService={onOpenService}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Grid" }));
+    fireEvent.click(await screen.findByText("checkout"));
+    fireEvent.click(await screen.findByRole("button", { name: "Open service checkout-api" }));
+
+    expect(onOpenService).toHaveBeenCalledWith("checkout-api");
+  });
+});

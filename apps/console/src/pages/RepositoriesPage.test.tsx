@@ -80,10 +80,13 @@ describe("RepositoriesPage", () => {
     expect(within(groupWorkbench).getByText("Platform")).toBeInTheDocument();
     expect(within(groupWorkbench).getByText("Dependencies")).toBeInTheDocument();
     expect(within(groupWorkbench).getByText("Grouping evidence missing")).toBeInTheDocument();
-    expect(within(groupWorkbench).getByText("derived · repo_slug_namespace")).toBeInTheDocument();
-    expect(
-      within(groupWorkbench).getByText("missing_evidence · missing_evidence"),
-    ).toBeInTheDocument();
+    // Wire enums are humanized for display; the raw reason stays in the title.
+    expect(within(groupWorkbench).getByText("derived · repo slug namespace")).toBeInTheDocument();
+    expect(within(groupWorkbench).getByText("grouping evidence missing")).toBeInTheDocument();
+    expect(within(groupWorkbench).getByText("grouping evidence missing")).toHaveAttribute(
+      "title",
+      "no source-backed repository group evidence",
+    );
     expect(screen.getByText("payments-api")).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Find a group or repository"), {
@@ -94,7 +97,7 @@ describe("RepositoriesPage", () => {
     // A repository-name match filters the group's repositories; the surviving group
     // must keep its source-backed evidence metadata (truth · source), not drop it.
     expect(
-      within(groupWorkbench).getByText("derived · repository_dependency_flag"),
+      within(groupWorkbench).getByText("derived · repository dependency flag"),
     ).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Find a group or repository"), {
