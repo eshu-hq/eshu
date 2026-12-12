@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { EshuApiHttpError, type EshuApiClient } from "./client";
-import { decodeRepoFile, loadRepoBranches, loadRepoFile, loadRepoTree } from "./repoSource";
+import {
+  decodeRepoFile,
+  loadRepoBranches,
+  loadRepoFile,
+  loadRepoSourceMeta,
+  loadRepoTree,
+} from "./repoSource";
 
 describe("repoSource", () => {
   it("loads repository branches as the derived indexed ref list", async () => {
@@ -398,5 +404,85 @@ describe("repoSource", () => {
 
     expect(file.provenance).toBe("unavailable");
     expect(file.content).toBe("");
+  });
+
+  it("treats a resolved 2xx error envelope as unavailable even when data is present", async () => {
+    const client = {
+      get: async () => ({
+        data: { path: "README.md", encoding: "utf-8", content: "stale", size: 5 },
+        error: { code: "ref_not_indexed", message: "selected ref is not indexed" },
+        truth: null,
+      }),
+    } as unknown as EshuApiClient;
+    const file = await loadRepoFile(client, "repo-1", "README.md");
+    expect(file.provenance).toBe("unavailable");
+    expect(file.content).toBe("");
+    expect(file.conflict).toBeNull();
+  });
+
+  it("loads source meta from a single stats read with sorted unique languages", async () => {
+    const calls: string[] = [];
+    const client = {
+      get: async (path: string) => {
+        calls.push(path);
+        return {
+          data: {
+            repository: {
+              id: "repository:r_1",
+              name: "svc-platform",
+              repo_slug: "acme/svc-platform",
+              remote_url: "https://github.com/acme/svc-platform.git",
+            },
+            languages: ["typescript", "go", "go"],
+          },
+          error: null,
+          truth: null,
+        };
+      },
+    } as unknown as EshuApiClient;
+    const meta = await loadRepoSourceMeta(client, "repository:r_1");
+    expect(calls).toEqual(["/api/v0/repositories/repository%3Ar_1/stats"]);
+    expect(meta).toEqual({
+      name: "svc-platform",
+      repoSlug: "acme/svc-platform",
+      remoteUrl: "https://github.com/acme/svc-platform.git",
+      languages: ["go", "typescript"],
+    });
+  });
+
+  it("falls back to the repo_slug leaf when the stats name is an opaque repository id", async () => {
+    const client = {
+      get: async () => ({
+        data: {
+          repository: { id: "repository:r_1", name: "repository:r_1", repo_slug: "acme/widget" },
+          languages: [],
+        },
+        error: null,
+        truth: null,
+      }),
+    } as unknown as EshuApiClient;
+    expect((await loadRepoSourceMeta(client, "repository:r_1")).name).toBe("widget");
+  });
+
+  it("degrades source meta to the route id on error envelopes and thrown errors", async () => {
+    const envelope = {
+      get: async () => ({
+        data: null,
+        error: { code: "x", message: "boom" },
+        truth: null,
+      }),
+    } as unknown as EshuApiClient;
+    expect(await loadRepoSourceMeta(envelope, "repo-9")).toEqual({
+      name: "repo-9",
+      repoSlug: "",
+      remoteUrl: "",
+      languages: [],
+    });
+    const throwing = {
+      get: async () => {
+        throw new Error("down");
+      },
+    } as unknown as EshuApiClient;
+    expect((await loadRepoSourceMeta(throwing, "repo-9")).name).toBe("repo-9");
   });
 });

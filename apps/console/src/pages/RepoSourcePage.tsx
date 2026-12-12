@@ -2,15 +2,25 @@
 // File-tree + code-viewer for a repository, wired to the merged tree (#1431) and
 // content (#1432) endpoints plus source-backed branch refs (#1433). No
 // fabricated tree, refs, or contents.
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import type { EshuApiClient } from "../api/client";
-import { loadRepoLanguages, loadRepositoryNameMap } from "../api/repoCatalog";
-import { decodeRepoFile, loadRepoBranches, loadRepoFile, loadRepoTree } from "../api/repoSource";
-import type { RepoBranch, RepoBranches, RepoFile, RepoTree } from "../api/repoSource";
+import {
+  branchByValue,
+  branchOptionLabel,
+  branchSelectorValue,
+  branchValueForTree,
+  loadRepoBranches,
+  loadRepoFile,
+  loadRepoSourceMeta,
+  loadRepoTree,
+  sortBranchesDefaultFirst,
+} from "../api/repoSource";
+import type { RepoBranches, RepoFile, RepoSourceMeta, RepoTree } from "../api/repoSource";
 import { repoSourceConflict, type RepoSourceConflict } from "../api/repoSourceConflict";
 import { Panel, Badge } from "../components/atoms";
+import { emptyHighlight, RepoFileViewer } from "./repositories/RepoFileViewer";
 import {
   hasStructuredConflict,
   RepoSourceConflictNotice,
@@ -32,43 +42,29 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
   const highlightStart = parseLineParam(searchParams.get("lineStart"));
   const highlightEnd = parseLineParam(searchParams.get("lineEnd")) ?? highlightStart;
   const [path, setPath] = useState(parentPath(requestedFile));
+  const lastDirRef = useRef(path);
   const [tree, setTree] = useState<RepoTree | null>(null);
   const [treeErr, setTreeErr] = useState("");
   const [treeConflict, setTreeConflict] = useState<RepoSourceConflict | null>(null);
   const [file, setFile] = useState<RepoFile | null>(null);
   const [fileBusy, setFileBusy] = useState(false);
-  const [repositoryLabel, setRepositoryLabel] = useState(id);
+  const [meta, setMeta] = useState<RepoSourceMeta | null>(null);
   const [branches, setBranches] = useState<RepoBranches | null>(null);
   const [branchesErr, setBranchesErr] = useState("");
-  const [repoLanguages, setRepoLanguages] = useState<readonly string[]>([]);
+  const [fileFilter, setFileFilter] = useState("");
+  const repositoryLabel = meta?.name ?? id;
+  const repoLanguages = meta?.languages ?? [];
 
   useEffect(() => {
     let cancelled = false;
-    setRepositoryLabel(id);
+    setMeta(null);
+    setFileFilter("");
     if (!client || id === "")
       return () => {
         cancelled = true;
       };
-    void loadRepositoryNameMap(client)
-      .then((repoNames) => {
-        if (!cancelled) setRepositoryLabel(repoNames.get(id) ?? id);
-      })
-      .catch(() => {
-        if (!cancelled) setRepositoryLabel(id);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [client, id]);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!client) {
-      setRepoLanguages([]);
-      return;
-    }
-    void loadRepoLanguages(client, id).then((langs) => {
-      if (!cancelled) setRepoLanguages(langs);
+    void loadRepoSourceMeta(client, id).then((loaded) => {
+      if (!cancelled) setMeta(loaded);
     });
     return () => {
       cancelled = true;
@@ -124,11 +120,19 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
 
   useEffect(() => {
     let cancelled = false;
-    if (!client || requestedFile === "")
+    if (!client || requestedFile === "") {
+      setFile(null);
+      setFileBusy(false);
       return () => {
         cancelled = true;
       };
-    setPath(parentPath(requestedFile));
+    }
+    const nextDir = parentPath(requestedFile);
+    if (lastDirRef.current !== nextDir) {
+      lastDirRef.current = nextDir;
+      setFileFilter("");
+    }
+    setPath(nextDir);
     setFileBusy(true);
     setFile(null);
     void loadRepoFile(client, id, requestedFile, selectedRef).then((f) => {
@@ -141,6 +145,12 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
       cancelled = true;
     };
   }, [client, id, requestedFile, selectedRef]);
+
+  function goToPath(nextPath: string): void {
+    lastDirRef.current = nextPath;
+    setFileFilter("");
+    setPath(nextPath);
+  }
 
   function openFile(filePath: string): void {
     const params = new URLSearchParams({ path: filePath });
@@ -217,6 +227,18 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
             · source
           </span>
         </h2>
+        {meta?.repoSlug && meta.repoSlug !== repositoryLabel ? (
+          <p className="t-mut mono" style={{ fontSize: ".8rem" }}>
+            {meta.repoSlug}
+          </p>
+        ) : null}
+        {meta?.remoteUrl && isSafeRemoteUrl(meta.remoteUrl) ? (
+          <p>
+            <a href={meta.remoteUrl} target="_blank" rel="noopener noreferrer" className="link-btn">
+              Open remote ↗
+            </a>
+          </p>
+        ) : null}
         <p>
           File tree + viewer from <span className="mono">/repositories/{"{id}"}/tree</span>,{" "}
           <span className="mono">/content</span>, and <span className="mono">/branches</span>.
@@ -261,13 +283,13 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
       </div>
 
       <div className="explorer-filters" style={{ gap: 4 }}>
-        <button className="link-btn" onClick={() => setPath("")}>
+        <button className="link-btn" onClick={() => goToPath("")}>
           root
         </button>
         {crumbs.map((c, i) => (
           <span key={i}>
             <span className="t-mut">/</span>{" "}
-            <button className="link-btn" onClick={() => setPath(crumbs.slice(0, i + 1).join("/"))}>
+            <button className="link-btn" onClick={() => goToPath(crumbs.slice(0, i + 1).join("/"))}>
               {c}
             </button>
           </span>
@@ -307,43 +329,50 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
             </div>
           ) : (
             <>
-              {repoLanguages.length > 0 || langFilter !== "" ? (
-                <div className="searchbox" style={{ padding: "8px 12px" }}>
-                  <label
-                    htmlFor="tree-lang-filter"
-                    className="t-mut"
-                    style={{ fontSize: ".72rem" }}
-                  >
-                    Language
-                  </label>{" "}
-                  <select
-                    id="tree-lang-filter"
-                    aria-label="Filter files by language"
-                    value={langFilter}
-                    onChange={(ev) => selectLanguage(ev.target.value)}
-                  >
-                    <option value="">All</option>
-                    {/* Include the active filter even if it is not in the repo-wide
-                        list (e.g. facet load failed), so it always renders and can
-                        be cleared rather than stranding the URL param. */}
-                    {(langFilter !== "" && !repoLanguages.includes(langFilter)
-                      ? [langFilter, ...repoLanguages]
-                      : repoLanguages
-                    ).map((lang) => (
-                      <option key={lang} value={lang}>
-                        {lang}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : null}
+              <div className="searchbox" style={{ padding: "8px 12px" }}>
+                <input
+                  type="text"
+                  placeholder="Filter files…"
+                  aria-label="Filter files in directory"
+                  value={fileFilter}
+                  onChange={(ev) => setFileFilter(ev.target.value)}
+                />{" "}
+                {repoLanguages.length > 0 || langFilter !== "" ? (
+                  <>
+                    <label
+                      htmlFor="tree-lang-filter"
+                      className="t-mut"
+                      style={{ fontSize: ".72rem" }}
+                    >
+                      Language
+                    </label>{" "}
+                    <select
+                      id="tree-lang-filter"
+                      aria-label="Filter files by language"
+                      value={langFilter}
+                      onChange={(ev) => selectLanguage(ev.target.value)}
+                    >
+                      <option value="">All</option>
+                      {(langFilter !== "" && !repoLanguages.includes(langFilter)
+                        ? [langFilter, ...repoLanguages]
+                        : repoLanguages
+                      ).map((lang) => (
+                        <option key={lang} value={lang}>
+                          {lang}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                ) : null}
+              </div>
               <table className="tbl">
                 <tbody>
-                  {tree.entries.map((e) => (
+                  {visibleEntries(tree.entries, fileFilter).map((e) => (
                     <tr
                       key={e.path}
+                      className={e.path === requestedFile ? "is-sel" : undefined}
                       style={{ cursor: "pointer" }}
-                      onClick={() => (e.type === "dir" ? setPath(e.path) : openFile(e.path))}
+                      onClick={() => (e.type === "dir" ? goToPath(e.path) : openFile(e.path))}
                     >
                       <td className="t-name">
                         {e.type === "dir" ? "📁 " : "📄 "}
@@ -364,10 +393,14 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
                       </td>
                     </tr>
                   ))}
-                  {tree.entries.length === 0 ? (
+                  {visibleEntries(tree.entries, fileFilter).length === 0 ? (
                     <tr>
                       <td className="empty">
-                        {langFilter === "" ? "Empty directory." : `No ${langFilter} files here.`}
+                        {tree.entries.length === 0
+                          ? langFilter === ""
+                            ? "Empty directory."
+                            : `No ${langFilter} files here.`
+                          : `No files match "${fileFilter}".`}
                       </td>
                     </tr>
                   ) : null}
@@ -382,35 +415,18 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
           title={file ? file.path : "Viewer"}
           sub={file?.language ?? (fileBusy ? "loading…" : "select a file")}
         >
-          {fileBusy ? (
-            <div className="conn-state" style={{ padding: 40 }}>
-              <div className="conn-spinner" aria-hidden />
-              <p>Loading file…</p>
-            </div>
-          ) : !file ? (
-            <p className="empty" style={{ padding: 28 }}>
-              Select a file to view its source.
-            </p>
-          ) : hasStructuredConflict(file.conflict) ? (
-            <div className="empty" style={{ padding: 28 }}>
-              <RepoSourceConflictNotice
-                conflict={file.conflict}
-                selectedRef={selectedRef}
-                onShowIndexedSnapshot={() => selectRef("")}
-              />
-            </div>
-          ) : file.provenance === "unavailable" ? (
-            <p className="empty" style={{ padding: 28 }}>
-              File content unavailable from this source.
-            </p>
-          ) : (
-            renderFile(
-              file,
-              file.path === requestedFile
+          <RepoFileViewer
+            key={`${file?.path ?? "none"}:${file?.ref ?? selectedRef}`}
+            file={file}
+            fileBusy={fileBusy}
+            highlight={
+              file?.path === requestedFile
                 ? { start: highlightStart, end: highlightEnd }
-                : emptyHighlight,
-            )
-          )}
+                : emptyHighlight
+            }
+            selectedRef={selectedRef}
+            onShowIndexedSnapshot={() => selectRef("")}
+          />
         </Panel>
       </div>
 
@@ -423,12 +439,18 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
   );
 }
 
-interface HighlightRange {
-  readonly start: number | null;
-  readonly end: number | null;
+function isSafeRemoteUrl(url: string): boolean {
+  return /^https?:\/\//i.test(url);
 }
 
-const emptyHighlight: HighlightRange = { start: null, end: null };
+function visibleEntries<T extends { readonly name: string }>(
+  entries: readonly T[],
+  filter: string,
+): readonly T[] {
+  const needle = filter.trim().toLowerCase();
+  if (needle === "") return entries;
+  return entries.filter((e) => e.name.toLowerCase().includes(needle));
+}
 
 function parentPath(filePath: string): string {
   const idx = filePath.lastIndexOf("/");
@@ -439,91 +461,4 @@ function parseLineParam(value: string | null): number | null {
   if (value === null) return null;
   const line = Number(value);
   return Number.isInteger(line) && line > 0 ? line : null;
-}
-
-function branchSelectorValue(branch: RepoBranch): string {
-  return branch.name || branch.headSha;
-}
-
-function branchByValue(branches: readonly RepoBranch[], value: string): RepoBranch | null {
-  return branches.find((branch) => branch.name === value || branch.headSha === value) ?? null;
-}
-
-function branchValueForTree(
-  branches: readonly RepoBranch[],
-  treeRef: string,
-  defaultBranch: string,
-): string {
-  const indexedBranch = branches.find((branch) => treeRef !== "" && branch.headSha === treeRef);
-  if (indexedBranch) return branchSelectorValue(indexedBranch);
-  const defaultBranchRow = branches.find(
-    (branch) => defaultBranch !== "" && branch.name === defaultBranch,
-  );
-  if (defaultBranchRow) return branchSelectorValue(defaultBranchRow);
-  return branches[0] ? branchSelectorValue(branches[0]) : "";
-}
-
-// sortBranchesDefaultFirst orders branches for display only: the default
-// branch (matched by name) pinned to the top, then the rest alphabetically
-// by name. This is the locked UX decision preserving the pre-#5503
-// default-first dropdown ordering now that the server returns branches[]
-// alphabetically. Selection logic (branchByValue, branchValueForTree) is
-// unaffected -- it operates on the unsorted list and matches by name/SHA,
-// not position.
-function sortBranchesDefaultFirst(
-  branches: readonly RepoBranch[],
-  defaultBranch: string,
-): readonly RepoBranch[] {
-  return [...branches].sort((a, b) => {
-    const aIsDefault = defaultBranch !== "" && a.name === defaultBranch;
-    const bIsDefault = defaultBranch !== "" && b.name === defaultBranch;
-    if (aIsDefault !== bIsDefault) return aIsDefault ? -1 : 1;
-    return a.name.localeCompare(b.name);
-  });
-}
-
-function branchOptionLabel(branch: RepoBranch): string {
-  const label = branch.name || branch.headSha;
-  return branch.headSha ? `${label} · ${branch.headSha.slice(0, 10)}` : label;
-}
-
-function isHighlighted(line: number, range: HighlightRange): boolean {
-  if (range.start === null) return false;
-  return line >= range.start && line <= (range.end ?? range.start);
-}
-
-function renderFile(file: RepoFile, highlight: HighlightRange): React.JSX.Element {
-  const { text, binary } = decodeRepoFile(file);
-  if (binary)
-    return (
-      <p className="empty" style={{ padding: 28 }}>
-        Binary file ({file.size} bytes) — not shown.
-      </p>
-    );
-  const lines = text.split("\n");
-  return (
-    <div className="code-view" tabIndex={0}>
-      {file.truncated ? (
-        <div className="prov-banner warn" style={{ padding: "6px 12px" }}>
-          Truncated to the size cap.
-        </div>
-      ) : null}
-      <pre className="code-pre">
-        <code>
-          {lines.map((ln, i) => (
-            <span
-              key={i}
-              id={`L${i + 1}`}
-              data-testid={`source-line-${i + 1}`}
-              className={`code-line${isHighlighted(i + 1, highlight) ? " is-highlighted" : ""}`}
-            >
-              <span className="code-ln">{i + 1}</span>
-              {ln}
-              {"\n"}
-            </span>
-          ))}
-        </code>
-      </pre>
-    </div>
-  );
 }

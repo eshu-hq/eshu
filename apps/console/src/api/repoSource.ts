@@ -39,6 +39,63 @@ export interface RepoFile {
   readonly conflict: RepoSourceConflict | null;
 }
 
+export interface RepoSourceMeta {
+  readonly name: string;
+  readonly repoSlug: string;
+  readonly remoteUrl: string;
+  readonly languages: readonly string[];
+}
+
+interface StatsResponse {
+  readonly repository?: {
+    readonly id?: string;
+    readonly name?: string;
+    readonly repo_slug?: string;
+    readonly remote_url?: string;
+  };
+  readonly languages?: readonly unknown[];
+  readonly file_count?: number | null;
+  readonly entity_count?: number | null;
+}
+
+function repoSlugLeaf(slug: string): string {
+  const parts = slug.split(/[\\/]/).filter(Boolean);
+  return parts.length > 0 ? (parts[parts.length - 1] ?? "") : "";
+}
+
+const emptyMeta = (id: string): RepoSourceMeta => ({
+  name: id,
+  repoSlug: "",
+  remoteUrl: "",
+  languages: [],
+});
+
+// loadRepoSourceMeta reads repository display data from one /stats call,
+// replacing the paged repository-list scan that only needed this repo's name.
+export async function loadRepoSourceMeta(
+  client: EshuApiClient,
+  id: string,
+): Promise<RepoSourceMeta> {
+  try {
+    const env = await client.get<StatsResponse>(
+      `/api/v0/repositories/${encodeURIComponent(id)}/stats`,
+    );
+    if (env.error) return emptyMeta(id);
+    const repo = env.data?.repository ?? {};
+    const rawName = str(repo.name);
+    const repoSlug = str(repo.repo_slug);
+    const name =
+      rawName !== "" && !rawName.startsWith("repository:")
+        ? rawName
+        : repoSlugLeaf(repoSlug) || rawName || id;
+    const langs = Array.isArray(env.data?.languages) ? env.data.languages : [];
+    const languages = [...new Set(langs.filter((l): l is string => typeof l === "string"))].sort();
+    return { name, repoSlug, remoteUrl: str(repo.remote_url), languages };
+  } catch {
+    return emptyMeta(id);
+  }
+}
+
 export interface RepoBranch {
   readonly name: string;
   readonly headSha: string;
@@ -195,6 +252,21 @@ export async function loadRepoFile(
     const env = await client.get<ContentResponse>(
       `/api/v0/repositories/${encodeURIComponent(id)}/content${repoSourceQuery({ path, ref })}`,
     );
+    if (env.error) {
+      // HTTP 409 ref conflicts throw EshuApiHttpError into the catch branch;
+      // a resolved 2xx error envelope degrades cleanly to unavailable.
+      return {
+        path,
+        ref: "",
+        encoding: "utf-8",
+        content: "",
+        size: 0,
+        language: null,
+        truncated: false,
+        provenance: "unavailable",
+        conflict: null,
+      };
+    }
     const d = env.data ?? {};
     return {
       path: str(d.path) || path,
@@ -243,4 +315,51 @@ function repoSourceQuery(values: {
 export function decodeRepoFile(file: RepoFile): { text: string; binary: boolean } {
   if (file.encoding === "base64") return { text: "", binary: true };
   return { text: file.content, binary: false };
+}
+
+// Branch selector display helpers shared by the source page.
+export function branchSelectorValue(branch: RepoBranch): string {
+  return branch.name || branch.headSha;
+}
+
+export function branchByValue(branches: readonly RepoBranch[], value: string): RepoBranch | null {
+  return branches.find((branch) => branch.name === value || branch.headSha === value) ?? null;
+}
+
+export function branchValueForTree(
+  branches: readonly RepoBranch[],
+  treeRef: string,
+  defaultBranch: string,
+): string {
+  const indexedBranch = branches.find((branch) => treeRef !== "" && branch.headSha === treeRef);
+  if (indexedBranch) return branchSelectorValue(indexedBranch);
+  const defaultBranchRow = branches.find(
+    (branch) => defaultBranch !== "" && branch.name === defaultBranch,
+  );
+  if (defaultBranchRow) return branchSelectorValue(defaultBranchRow);
+  return branches[0] ? branchSelectorValue(branches[0]) : "";
+}
+
+// sortBranchesDefaultFirst orders branches for display only: the default
+// branch (matched by name) pinned to the top, then the rest alphabetically
+// by name. This is the locked UX decision preserving the pre-#5503
+// default-first dropdown ordering now that the server returns branches[]
+// alphabetically. Selection logic (branchByValue, branchValueForTree) is
+// unaffected -- it operates on the unsorted list and matches by name/SHA,
+// not position.
+export function sortBranchesDefaultFirst(
+  branches: readonly RepoBranch[],
+  defaultBranch: string,
+): readonly RepoBranch[] {
+  return [...branches].sort((a, b) => {
+    const aIsDefault = defaultBranch !== "" && a.name === defaultBranch;
+    const bIsDefault = defaultBranch !== "" && b.name === defaultBranch;
+    if (aIsDefault !== bIsDefault) return aIsDefault ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+export function branchOptionLabel(branch: RepoBranch): string {
+  const label = branch.name || branch.headSha;
+  return branch.headSha ? `${label} · ${branch.headSha.slice(0, 10)}` : label;
 }
