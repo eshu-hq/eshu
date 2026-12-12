@@ -19,6 +19,7 @@ on:
       - ".github/workflows/ocr-sandbox-proof.yml"
       - "scripts/ocr-sandbox/Dockerfile"
       - "scripts/prove-ocr-sandbox.sh"
+      - "scripts/lib/non_dsn_proof_events.py"
       - "go/internal/collector/document/ocr/tesseract/**"
   schedule:
     # Mondays 08:00 UTC, after the Monday 07:00 scanner-freshness lane.

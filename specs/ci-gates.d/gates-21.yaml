@@ -55,3 +55,30 @@ gates:
     requirements:
       - go
     ci_only_reason: "per-mutant go test time varies with the diff, so the run reports rather than blocks; the blocking go-mutation-runner row proves the verifier itself, and `bash scripts/verify-go-mutation.sh` runs it locally"
+
+  - id: non-dsn-proofs-runtime
+    name: Non-DSN proof tests run and pass
+    category: exactness
+    layer: truth
+    purpose: "Runs every unit-lane non_dsn_proofs entry of the live-test ledger with go test -json and fails on a skip or a missing pass event."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "go/**"
+      - "specs/live-tests.v1.yaml"
+      - "specs/live-tests.d/**"
+      - "scripts/verify-non-dsn-proofs.sh"
+      - "scripts/test-non-dsn-proof-events.py"
+      - "scripts/lib/non_dsn_proof_events.py"
+      - "scripts/lib/live_tests_registry.py"
+      - "scripts/lib/live_tests_proof_dsn.py"
+      - ".github/actions/ci-go-core/action.yml"
+    local:
+      command: "bash scripts/verify-non-dsn-proofs.sh"
+      test_command: "python3 scripts/test-non-dsn-proof-events.py"
+    ci:
+      workflow: test.yml
+      job: "go-core"
+    requirements:
+      - go
+    ci_only_reason: ""
