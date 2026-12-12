@@ -3,7 +3,7 @@
 
 import re
 
-from postgres_scheduled_contract import EXPECTED_POSTGRES_SERVICE
+from postgres_scheduled_contract import EXPECTED_POSTGRES_SERVICE, readiness_envs
 
 ROOT_KEYS = frozenset({"name", "on", "permissions", "concurrency", "jobs"})
 JOB_KEYS = frozenset({"if", "runs-on", "timeout-minutes", "services", "steps", "needs"})
@@ -25,20 +25,21 @@ def without_cgo_env(workflow: str) -> str:
 JOB_ORDER = (
     "scheduled-setup", "scheduled-freshness-scale", "scheduled-freshness-a",
     "scheduled-freshness-b", "scheduled-ack", "scheduled-bulk",
-    "scheduled-storage", "scheduled-aggregate",
+    "scheduled-storage", "scheduled-readiness", "scheduled-aggregate",
 )
-SERVICE_JOBS = frozenset(JOB_ORDER[:7])
-LEG_JOBS = frozenset(JOB_ORDER[1:7])
+SERVICE_JOBS = frozenset(JOB_ORDER[:-1])
+LEG_JOBS = frozenset(JOB_ORDER[1:-1])
 JOB_TIMEOUTS = {
     "scheduled-setup": "15", "scheduled-freshness-scale": "45",
     "scheduled-freshness-a": "25", "scheduled-freshness-b": "25",
     "scheduled-ack": "40", "scheduled-bulk": "60",
-    "scheduled-storage": "40", "scheduled-aggregate": "15",
+    "scheduled-storage": "40", "scheduled-readiness": "40",
+    "scheduled-aggregate": "15",
 }
 AGGREGATE_NEEDS = (
     "    needs: [scheduled-setup, scheduled-freshness-scale, "
     "scheduled-freshness-a, scheduled-freshness-b, scheduled-ack, "
-    "scheduled-bulk, scheduled-storage]"
+    "scheduled-bulk, scheduled-storage, scheduled-readiness]"
 )
 _JOB_PREAMBLE = ("Check out repository", "Set up Go", "Pre-warm Go modules")
 JOB_STEPS = {
@@ -106,9 +107,14 @@ JOB_STEPS = {
         "Create fresh liveness database", "Run liveness proofs",
         "Create fresh fanout database", "Run fanout proofs",
         "Create fresh search database", "Run search proofs",
-        "Create fresh readiness database", "Run readiness proofs",
         "Run disposable storage proofs",
         "Upload storage proof streams",
+    ),
+    "scheduled-readiness": (
+        *_JOB_PREAMBLE,
+        "Create fresh readiness A database", "Run readiness A proofs",
+        "Create fresh readiness B database", "Run readiness B proofs",
+        "Upload readiness proof streams",
     ),
     "scheduled-aggregate": (
         "Check out repository",
@@ -125,6 +131,7 @@ ALWAYS_STEPS = frozenset({
     "Upload ACK proof stream",
     "Upload bulk proof streams",
     "Upload storage proof streams",
+    "Upload readiness proof streams",
     "Retain hosted proof bundle",
 })
 
@@ -418,11 +425,8 @@ GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
         ("ESHU_REDUCER_FAIRNESS_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/eshu_fanout_scheduled?sslmode=disable"),
     ),
     "search": (("ESHU_SEARCH_INDEX_PARTITION_LIVE", '"1"'),),
-    "readiness": (
-        ("ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE", "'1'"),
-        ("ESHU_POSTGRES_DSN", "postgres://eshu:change-me@localhost:15432/eshu_readiness_scheduled?sslmode=disable"),
-        ("ESHU_DEFERRED_PARTITION_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/eshu_readiness_scheduled?sslmode=disable"),
-    ),
+    "readiness_a": readiness_envs("eshu_readiness_a_scheduled"),
+    "readiness_b": readiness_envs("eshu_readiness_b_scheduled"),
     "ack_family": (
         ("ESHU_POSTGRES_DSN", "postgres://eshu:change-me@localhost:15432/eshu_ack_scheduled?sslmode=disable"),
     ),

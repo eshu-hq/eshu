@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Expand the reviewed scheduled PostgreSQL composite actions into the workflow.
 
-#9488 split the bulk leg: the six root storage package families run from their
-own composite in the scheduled-storage job. Each composite must keep its
-canonical header and step controls and be called exactly once.
+#9488 split the bulk leg: the five root storage package families run from their
+own composite in the scheduled-storage job. #12599 moved the two readiness
+halves into a third composite in the scheduled-readiness job. Each composite
+must keep its canonical header and step controls and be called exactly once.
 """
 
 from pathlib import Path
@@ -11,6 +12,7 @@ from pathlib import Path
 
 BULK_ACTION = Path(".github/actions/postgres-scheduled-bulk/action.yml")
 STORAGE_ACTION = Path(".github/actions/postgres-scheduled-storage/action.yml")
+READINESS_ACTION = Path(".github/actions/postgres-scheduled-readiness/action.yml")
 # Each reviewed composite: (path, name, description, calling step).
 ACTIONS = {
     "bulk": (BULK_ACTION, "Scheduled PostgreSQL bulk proofs",
@@ -20,6 +22,9 @@ ACTIONS = {
                 "Run the enrolled root storage package proof families and upload "
                 "their streams.",
                 "Run storage proof families"),
+    "readiness": (READINESS_ACTION, "Scheduled PostgreSQL readiness proofs",
+                  "Run the enrolled readiness proof halves and upload their streams.",
+                  "Run readiness proof families"),
 }
 
 

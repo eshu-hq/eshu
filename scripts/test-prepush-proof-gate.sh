@@ -10,12 +10,15 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 gate_sh="${repo_root}/scripts/dev/prepush-proof-gate.sh"
 gate_py="${repo_root}/scripts/dev/prepush-proof-gate.py"
 equiv_tests="${repo_root}/scripts/lib/test-prepush-proof-gate-equiv.sh"
+readiness_tests="${repo_root}/scripts/lib/test-prepush-proof-gate-readiness.sh"
 if [[ ! -x "${gate_sh}" || ! -f "${gate_py}" ]]; then
   echo "test-prepush-proof-gate: missing gate scripts under ${repo_root}/scripts/dev" >&2
   exit 1
 fi
 # shellcheck source=lib/test-prepush-proof-gate-equiv.sh
 source "${equiv_tests}"
+# shellcheck source=lib/test-prepush-proof-gate-readiness.sh
+source "${readiness_tests}"
 
 tmp_root="$(mktemp -d)"
 export GIT_TRACE2_EVENT=0 GIT_TRACE2_PERF=0
@@ -42,13 +45,18 @@ init_fixture_repo() {
   chmod +x "${dir}/scripts/dev/prepush-proof-gate.sh" "${dir}/scripts/dev/prepush-proof-gate.py"
 
   cat >"${dir}/scripts/lib/postgres_scheduled_contract.py" <<'PY'
-DSNS = {"readiness": "ESHU_REDUCER_FAIRNESS_PROOF_DSN", "ack_family": "ESHU_POSTGRES_TEST_DSN", "search": "ESHU_POSTGRES_DSN"}
+DSNS = {"readiness_a": "ESHU_REDUCER_FAIRNESS_PROOF_DSN", "ack_family": "ESHU_POSTGRES_TEST_DSN", "search": "ESHU_POSTGRES_DSN"}
 ADMIN_ENVS = {"disposable_query": ("ESHU_TEST_CONTENT_INDEX_POSTGRES",)}
 PY
-  cat >"${dir}/scripts/lib/postgres_scheduled_inventory.d/readiness.json" <<'JSON'
+  cat >"${dir}/scripts/lib/postgres_scheduled_inventory.d/readiness_a.json" <<'JSON'
 {
-  "go/internal/storage/postgres/enrolled_live_test.go": {"group": "readiness", "tests": ["TestEnrolledLive"]},
-  "go/internal/storage/postgres/inv_only_live_test.go": {"group": "readiness", "tests": ["TestInvOnlyLive"]}
+  "go/internal/storage/postgres/enrolled_live_test.go": {"group": "readiness_a", "tests": ["TestEnrolledLive"]},
+  "go/internal/storage/postgres/inv_only_live_test.go": {"group": "readiness_a", "tests": ["TestInvOnlyLive"]}
+}
+JSON
+  cat >"${dir}/scripts/lib/postgres_scheduled_inventory.d/readiness_b.json" <<'JSON'
+{
+  "go/internal/storage/postgres/enrolled_b_live_test.go": {"group": "readiness_b", "tests": ["TestEnrolledBLive"]}
 }
 JSON
   cat >"${dir}/specs/ci-pr-workflows.d/postgres-scheduled-live.yml" <<'YAML'
@@ -57,6 +65,7 @@ workflows:
 - file: postgres-scheduled-live.yml
   paths:
   - go/internal/storage/postgres/enrolled_live_test.go
+  - go/internal/storage/postgres/enrolled_b_live_test.go
   - go/internal/storage/postgres/wf_only_live_test.go
 YAML
   cat >"${dir}/go/internal/storage/postgres/query.go" <<'GO'
@@ -127,7 +136,7 @@ test_red_unenrolled_live_test() {
   expect_fail "${dir}" "${out}" "unenrolled *_live_test.go" \
     "[FAIL] pr-live-enrollment (requirement: live-postgres)" \
     "go/internal/storage/postgres/new_unenrolled_live_test.go" \
-    "scripts/lib/postgres_scheduled_inventory.d/readiness.json" \
+    "scripts/lib/postgres_scheduled_inventory.d/readiness_a.json" \
     "specs/ci-pr-workflows.d/postgres-scheduled-live.yml"
 }
 
@@ -175,19 +184,6 @@ test_red_pg_live_path_without_env_text() {
   expect_fail "${dir}" "${out}" "postgres *_live_test.go without env text" \
     "go/internal/storage/postgres/plain_live_test.go" \
     "not enrolled in scripts/lib/postgres_scheduled_inventory.d/*.json"
-}
-
-# RED 6 (kills M1): readiness.json-enrolled test hitting ESHU_POSTGRES_DISPOSABLE trap fails.
-test_red_readiness_disposable_trap() {
-  local dir="${tmp_root}/red-disposable-trap" out="${tmp_root}/red-disposable-trap.out"
-  init_fixture_repo "${dir}"
-  printf 'package postgres\nimport ("os"; "testing")\nfunc TestEnrolledLive(t *testing.T) { if os.Getenv("ESHU_POSTGRES_DISPOSABLE") == "" { t.Skip("disposable") } }\n' \
-    >"${dir}/go/internal/storage/postgres/enrolled_live_test.go"
-  commit_all "${dir}" "readiness test reads disposable env directly"
-  expect_fail "${dir}" "${out}" "readiness disposable trap" \
-    "[FAIL] pr-live-enrollment (requirement: live-postgres)" \
-    "go/internal/storage/postgres/enrolled_live_test.go" \
-    "ESHU_POSTGRES_DISPOSABLE"
 }
 
 # RED 7 (kills M3): removed SQL CTE still referenced in untouched *_test.go fails.
@@ -401,32 +397,6 @@ YAML
   expect_fail "${dir}" "${out}" "wrong runner in readiness shard" \
     "[FAIL] pr-live-enrollment (requirement: live-postgres)" "wrong_runner_live_test.go"
 }
-# RED 12: doubly-enrolled test in readiness.json + reducer_contention_inventory.json still trips ESHU_POSTGRES_DISPOSABLE trap.
-test_red_doubly_enrolled_readiness_disposable_trap() {
-  local dir="${tmp_root}/red-double-disposable" out="${tmp_root}/red-double-disposable.out"
-  init_fixture_repo "${dir}"
-  cat >"${dir}/scripts/lib/reducer_contention_inventory.json" <<'JSON'
-{
-  "go/internal/storage/postgres/enrolled_live_test.go": {
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": ["TestEnrolledLive"]
-  }
-}
-JSON
-  git_in "${dir}" add scripts/lib/reducer_contention_inventory.json
-  git_in "${dir}" commit -q -m "add doubly-enrolled contention inventory"
-  git_in "${dir}" update-ref refs/remotes/origin/main HEAD
-  cat >"${dir}/go/internal/storage/postgres/enrolled_live_test.go" <<'GO'
-package postgres
-import ("os"; "testing")
-func TestEnrolledLive(t *testing.T) { _ = os.Getenv("ESHU_POSTGRES_DISPOSABLE") }
-GO
-  commit_all "${dir}" "doubly-enrolled readiness test reads disposable env directly"
-  expect_fail "${dir}" "${out}" "doubly-enrolled readiness disposable trap" \
-    "[FAIL] pr-live-enrollment (requirement: live-postgres)" \
-    "ESHU_POSTGRES_DISPOSABLE"
-}
-
 # GREEN 8: generated live-postgres-readiness outputs under scripts/lib/ pass focused-tests without a companion test.
 test_green_generated_readiness_inventory_lib_exempt() {
   local dir="${tmp_root}/green-gen-readiness-lib" out="${tmp_root}/green-gen-readiness-lib.out"
@@ -446,7 +416,7 @@ test_red_nongenerated_scripts_lib_requires_test() {
   local dir="${tmp_root}/red-scripts-lib" out="${tmp_root}/red-scripts-lib.out"
   init_fixture_repo "${dir}"
   mkdir -p "${dir}/scripts/lib/live_postgres_readiness_inventory_gen_sub"
-  printf 'DSNS = {"readiness": "ESHU_POSTGRES_DSN"}\n' >"${dir}/scripts/lib/postgres_scheduled_contract.py"
+  printf 'DSNS = {"readiness_a": "ESHU_POSTGRES_DSN"}\n' >"${dir}/scripts/lib/postgres_scheduled_contract.py"
   printf 'def scan(): return {}\n' >"${dir}/scripts/lib/live_postgres_readiness_gen_scan.py"
   printf 'BAD = True\n' >"${dir}/scripts/lib/live_postgres_readiness_inventory_gen_.py"
   printf 'BAD = True\n' >"${dir}/scripts/lib/live_postgres_readiness_inventory_gen_sub/evil.py"
@@ -476,6 +446,7 @@ test_red_workflow_only_missing_inventory
 test_red_inventory_only_missing_workflow
 test_red_pg_live_path_without_env_text
 test_red_readiness_disposable_trap
+test_red_readiness_b_disposable_trap
 test_red_removed_sql_cte_ref
 test_red_prod_without_tests
 test_red_prod_with_unrelated_test

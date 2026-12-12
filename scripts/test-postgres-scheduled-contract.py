@@ -14,6 +14,15 @@ sys.path.insert(0, str(ROOT / "scripts" / "lib"))
 import postgres_scheduled_contract as CONTRACT  # noqa: E402
 
 
+def readiness_rows() -> dict[str, dict[str, object]]:
+    """Return the enrolled rows of both readiness halves (#12599)."""
+    rows: dict[str, dict[str, object]] = {}
+    for group in CONTRACT.READINESS_GROUPS:
+        path = ROOT / "scripts/lib/postgres_scheduled_inventory.d" / f"{group}.json"
+        rows.update(json.loads(path.read_text(encoding="utf-8")))
+    return rows
+
+
 class PostgresScheduledContractTests(unittest.TestCase):
     def assert_enrolled_globs(self, *patterns: str) -> None:
         for pattern in patterns:
@@ -97,9 +106,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
         )
 
     def test_aws_carry_forward_live_proofs_run_in_the_readiness_group(self) -> None:
-        inventory = json.loads(
-            (ROOT / "scripts/lib/postgres_scheduled_inventory.d/readiness.json").read_text(encoding="utf-8")
-        )
+        inventory = readiness_rows()
         for name in (
             "transient_carry_expiry_live_test.go",
             "transient_carry_for_share_live_test.go",
@@ -109,7 +116,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "transient_carry_ssm_host_live_test.go",
         ):
             row = inventory[f"go/internal/storage/postgres/{name}"]
-            self.assertEqual(row["group"], "readiness")
+            self.assertIn(row["group"], CONTRACT.READINESS_GROUPS)
             self.assertTrue(row["tests"], f"no tests enrolled for {name}")
 
     def test_drift_repo_reopen_trigger_perf_live_helpers_enrolled_in_pr_paths(self) -> None:
@@ -128,9 +135,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
         ):
             self.assertIn(helper, CONTRACT.PR_PATHS)
             self.assertTrue((ROOT / helper).is_file(), f"missing file: {helper}")
-        inventory = json.loads(
-            (ROOT / "scripts/lib/postgres_scheduled_inventory.d/readiness.json").read_text(encoding="utf-8")
-        )
+        inventory = readiness_rows()
         for name in (
             "deferred_trigger_contention_live_test.go",
             "deferred_trigger_scale_live_test.go",
@@ -423,9 +428,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
         ):
             self.assertIn(target, CONTRACT.PR_PATHS)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
-        readiness = json.loads(
-            (ROOT / "scripts" / "lib" / "postgres_scheduled_inventory.d" / "readiness.json").read_text(encoding="utf-8")
-        )
+        readiness = readiness_rows()
         self.assertIn("go/internal/storage/postgres/generation_warning_readback_live_test.go", readiness)
         self.assertTrue((ROOT / "go/internal/storage/postgres/generation_warning_readback_live_test.go").is_file())
 

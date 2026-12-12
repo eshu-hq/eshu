@@ -15,7 +15,8 @@ PACKAGES = {
     "liveness": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "fanout": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "search": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "readiness": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "readiness_a": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "readiness_b": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "container_image_retention": "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/containerimage",
     "containerimage": "github.com/eshu-hq/eshu/go/internal/reducer/containerimage",
     "freshness_links_scale": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links",
@@ -42,8 +43,26 @@ PACKAGES = {
 # ACK. The first one pays that package's -race test build (11.2 to 20.9 min
 # measured) and the rest reuse it, so they share the scheduled-storage leg.
 STORAGE_GROUPS = (
-    "claim", "liveness", "fanout", "search", "readiness", "disposable_storage",
+    "claim", "liveness", "fanout", "search", "disposable_storage",
 )
+
+# #12599: the readiness family ran as one group of 98 tests, 604-718s of its
+# 720s go test timeout, inside the 40-minute storage leg (39m23s on the slowest
+# hosted run). It now runs as two halves of ~340s each in the scheduled-readiness
+# leg, which pays its own root storage -race build. Both halves keep the 12m
+# timeout. The rows live in inventory fragments readiness_a.json and
+# readiness_b.json, split by file so every test stays selected exactly once.
+READINESS_GROUPS = ("readiness_a", "readiness_b")
+
+
+def readiness_envs(database: str) -> tuple[tuple[str, str], ...]:
+    """Return the fairness opt-in and secondary DSNs of one readiness half."""
+    dsn = f"postgres://eshu:change-me@localhost:15432/{database}?sslmode=disable"
+    return (
+        ("ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE", "'1'"),
+        ("ESHU_POSTGRES_DSN", dsn),
+        ("ESHU_DEFERRED_PARTITION_PROOF_DSN", dsn),
+    )
 
 DSNS = {
     "admin": "ESHU_POSTGRES_DSN",
@@ -56,7 +75,8 @@ DSNS = {
     "liveness": "ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN",
     "fanout": "ESHU_POSTGRES_DSN",
     "search": "ESHU_POSTGRES_DSN",
-    "readiness": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
+    "readiness_a": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
+    "readiness_b": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
     "container_image_retention": "ESHU_POSTGRES_DSN",
     "containerimage": "ESHU_POSTGRES_DSN",
     "freshness_links_scale": "ESHU_POSTGRES_TEST_DSN",
@@ -88,7 +108,8 @@ DATABASES = {
     "liveness": "eshu_liveness_scheduled",
     "fanout": "eshu_fanout_scheduled",
     "search": "eshu_search_scheduled",
-    "readiness": "eshu_readiness_scheduled",
+    "readiness_a": "eshu_readiness_a_scheduled",
+    "readiness_b": "eshu_readiness_b_scheduled",
     "container_image_retention": "eshu_container_image_retention_scheduled",
     "containerimage": "eshu_containerimage_scheduled",
     "freshness_links_scale": "eshu_freshness_scheduled",
@@ -152,7 +173,8 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "liveness": (7, 18),
     "fanout": (3, 3),
     "search": (5, 8),
-    "readiness": (5, 8),
+    "readiness_a": (5, 8),
+    "readiness_b": (5, 8),
     "container_image_retention": (2, 3),
     "containerimage": (8, 15),
     "freshness_links_scale": (4, 4),
@@ -193,6 +215,7 @@ EXPECTED_POSTGRES_SERVICE = [
 
 PR_PATHS = {
     ".github/actions/postgres-scheduled-bulk/action.yml",
+    ".github/actions/postgres-scheduled-readiness/action.yml",
     ".github/actions/postgres-scheduled-storage/action.yml",
     ".github/workflows/postgres-scheduled-live.yml",
     "go/internal/storage/postgres/freshness/links/testdata/7127-ledger-retention-timing.sh",

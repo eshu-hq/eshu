@@ -3,7 +3,7 @@
 
 import re
 
-from postgres_scheduled_contract import PACKAGES, STORAGE_GROUPS
+from postgres_scheduled_contract import PACKAGES, READINESS_GROUPS, STORAGE_GROUPS
 from postgres_scheduled_workflow import active_lines, named_step
 
 
@@ -31,7 +31,7 @@ UPLOAD_JOBS = {
 }
 NON_BULK_GROUPS = frozenset({
     "ack_family", "freshness_links_scale",
-    "freshness_links_a", "freshness_links_b", *STORAGE_GROUPS,
+    "freshness_links_a", "freshness_links_b", *STORAGE_GROUPS, *READINESS_GROUPS,
 })
 # A go test of the root ./internal/storage/postgres package, naming its stream.
 ROOT_STORAGE_RUN = re.compile(
@@ -46,11 +46,14 @@ def root_storage_groups(block: str) -> list[str]:
 
 
 def verify_root_storage_builds(blocks: dict[str, str]) -> None:
-    """Keep the root storage -race test build in the ACK and storage legs.
+    """Keep the root storage -race test build in the ACK, storage and readiness legs.
 
     #9488: the first family to test ./internal/storage/postgres pays its -race
     test build (11.2 to 20.9 min measured), and it put the bulk leg at its
-    40-minute cap. Every other root-package family shares the storage leg.
+    40-minute cap. Every other root-package family shares the storage leg,
+    except the two readiness halves, which #12599 moved to their own leg when
+    the single readiness group reached 718s of its 720s timeout and the storage
+    leg 39m23s of its 40m cap.
     """
     for job, block in blocks.items():
         groups = root_storage_groups(block)
@@ -58,6 +61,8 @@ def verify_root_storage_builds(blocks: dict[str, str]) -> None:
             allowed = ["ack_family"]
         elif job == "scheduled-storage":
             allowed = sorted(STORAGE_GROUPS)
+        elif job == "scheduled-readiness":
+            allowed = sorted(READINESS_GROUPS)
         else:
             allowed = []
         if groups != allowed:
@@ -91,6 +96,8 @@ def verify_leg_uploads(blocks: dict[str, str]) -> None:
          [group for group in PACKAGES if group not in NON_BULK_GROUPS]),
         ("scheduled-storage", "Upload storage proof streams", "storage",
          [group for group in PACKAGES if group in STORAGE_GROUPS]),
+        ("scheduled-readiness", "Upload readiness proof streams", "readiness",
+         [group for group in PACKAGES if group in READINESS_GROUPS]),
     ):
         _, upload = named_step(re.split(r"(?m)^      - name:", blocks[job]), step)
         expected_uploads = [

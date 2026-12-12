@@ -34,6 +34,7 @@ class ScheduledMatrixTest(unittest.TestCase):
             "scheduled-ack",
             "scheduled-bulk",
             "scheduled-storage",
+            "scheduled-readiness",
             "scheduled-aggregate",
         ])
         for group in (
@@ -44,19 +45,19 @@ class ScheduledMatrixTest(unittest.TestCase):
         self.assertIn(
             "needs: [scheduled-setup, scheduled-freshness-scale, "
             "scheduled-freshness-a, scheduled-freshness-b, scheduled-ack, "
-            "scheduled-bulk, scheduled-storage]",
+            "scheduled-bulk, scheduled-storage, scheduled-readiness]",
             workflow,
         )
         inventory = MODULE.load_inventory()
         MODULE.verify_inventory(ROOT, inventory)
 
-    def test_root_storage_build_runs_only_in_ack_and_storage_legs(self) -> None:
+    def test_root_storage_build_runs_only_in_ack_storage_and_readiness_legs(self) -> None:
         """#9488: the root storage -race test build stays off the bulk leg.
 
         The first family to test ./internal/storage/postgres pays its -race
         test build, measured at 11 to 21 minutes. In the bulk leg that build
         put the job at its 40-minute cap, so every root-package family runs in
-        the storage leg, and no third job may pay the build again.
+        the storage or readiness leg, and no fourth job may pay the build again.
         """
         workflow = (ROOT / MODULE.WORKFLOW).read_text()
         expanded = MODULE.expand_actions(workflow, ROOT)
@@ -65,6 +66,9 @@ class ScheduledMatrixTest(unittest.TestCase):
         self.assertEqual(
             MODULE.root_storage_groups(blocks["scheduled-storage"]),
             sorted(MODULE.STORAGE_GROUPS))
+        self.assertEqual(
+            MODULE.root_storage_groups(blocks["scheduled-readiness"]),
+            ["readiness_a", "readiness_b"])
         self.assertEqual(MODULE.root_storage_groups(blocks["scheduled-bulk"]), [])
         seeded = dict(blocks)
         seeded["scheduled-bulk"] = blocks["scheduled-bulk"] + (
@@ -104,14 +108,66 @@ class ScheduledMatrixTest(unittest.TestCase):
 
         ACK took 17.0, 24.9 and 26.2 min against its 30-min cap on main
         2026-10-27, main 2026-10-28 and PR #9483. Its test time is about 5 min;
-        the rest is the build that also sits on scheduled-storage, so both legs
-        carry the same 40-minute kill limit.
+        the rest is the build that also sits on scheduled-storage and
+        scheduled-readiness, so all three legs carry the same 40-minute kill
+        limit.
         """
         blocks = MODULE.job_blocks((ROOT / MODULE.WORKFLOW).read_text())
-        for job in ("scheduled-ack", "scheduled-storage"):
+        for job in ("scheduled-ack", "scheduled-storage", "scheduled-readiness"):
             with self.subTest(job=job):
                 self.assertEqual(WORKFLOW_CONTRACT.JOB_TIMEOUTS[job], "40")
                 self.assertIn("    timeout-minutes: 40\n", blocks[job])
+
+    def test_readiness_legs_split_the_storage_leg_group(self) -> None:
+        """#12599: readiness ran 604-718s in one 12m group and one 40m job.
+
+        The single readiness group took 718.6s of its 720s go test timeout on
+        the slowest hosted run, and the scheduled-storage job 39m23s of its 40m
+        cap. The group now runs as two ~340s halves in its own leg, each under
+        the unchanged 12m timeout, and the storage leg no longer carries it.
+        """
+        self.assertEqual(MODULE.READINESS_GROUPS, ("readiness_a", "readiness_b"))
+        self.assertNotIn("readiness", MODULE.PACKAGES)
+        self.assertNotIn("readiness", MODULE.GROUP_TIMEOUTS)
+        for group in MODULE.READINESS_GROUPS:
+            self.assertNotIn(group, MODULE.STORAGE_GROUPS)
+            self.assertEqual(MODULE.GROUP_TIMEOUTS[group], "12m")
+        inventory = MODULE.load_inventory()
+        counts = {
+            group: sum(len(row["tests"]) for row in inventory.values()
+                       if row["group"] == group)
+            for group in MODULE.READINESS_GROUPS
+        }
+        # Disjoint selectors that together keep every previously enrolled test.
+        selected = [
+            set(MODULE.group_selector(inventory, group)[2:-2].split("|"))
+            for group in MODULE.READINESS_GROUPS
+        ]
+        self.assertEqual(selected[0] & selected[1], set())
+        self.assertEqual([len(s) for s in selected], list(counts.values()))
+        # Growth-tolerant loss check: enrolling a readiness test must not need
+        # a count edit here, but dropping one must fail. 99 is the enrolled
+        # total when #12599 landed (98 before #12596 added the SSM host test).
+        # Raise the floor with each enrollment; lower it only when a live test
+        # is deliberately deleted.
+        self.assertGreaterEqual(sum(counts.values()), 99, counts)
+        for group, count in counts.items():
+            self.assertGreater(count, 0, f"{group} selects no tests")
+        # The 2:1 bound is on test counts, not seconds: tests are uneven (one
+        # takes 81s), so counts only approximate the two halves' wall times.
+        # A split past 2:1 has stopped spreading the 12m budget; move files or
+        # add a third group.
+        self.assertLessEqual(max(counts.values()), 2 * min(counts.values()), counts)
+        workflow = (ROOT / MODULE.WORKFLOW).read_text()
+        blocks = MODULE.job_blocks(MODULE.expand_actions(workflow, ROOT))
+        for step in (
+            "Create fresh readiness A database", "Run readiness A proofs",
+            "Create fresh readiness B database", "Run readiness B proofs",
+            "Upload readiness proof streams",
+        ):
+            self.assertIn(f"- name: {step}\n", blocks["scheduled-readiness"])
+            self.assertNotIn(f"- name: {step}\n", blocks["scheduled-storage"])
+        self.assertNotIn("--group readiness", blocks["scheduled-storage"])
 
     def test_single_package_steps_reject_p1_build_serialization(self) -> None:
         """#12005: single-package go test steps must not pass -p=1.
