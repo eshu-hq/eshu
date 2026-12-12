@@ -84,7 +84,9 @@ function CloudRow({ resource }: { readonly resource: ServiceCloudResource }): Re
         ) : null}
         <strong className="sd-cloud-name">{resource.name}</strong>
         {!resource.correlated ? <Badge tone="warn">uncorrelated candidate</Badge> : null}
-        {!resource.correlated && resource.basis ? (
+        {!resource.correlated &&
+        resource.basis &&
+        resource.basis.toLowerCase() !== "uncorrelated" ? (
           <span className="t-mut sd-note">{resource.basis.replace(/_/g, " ")}</span>
         ) : null}
       </div>

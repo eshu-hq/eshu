@@ -266,10 +266,28 @@ function compareEndpoints(a: ServiceEndpoint, b: ServiceEndpoint): number {
   );
 }
 
+function isGenericEndpointKind(kind: string): boolean {
+  const lower = kind.toLowerCase();
+  return lower === "" || lower === "hostname" || lower === "entrypoint";
+}
+
+function mergeEndpoint(existing: ServiceEndpoint, incoming: ServiceEndpoint): ServiceEndpoint {
+  return {
+    ...existing,
+    kind: !isGenericEndpointKind(existing.kind)
+      ? existing.kind
+      : !isGenericEndpointKind(incoming.kind)
+        ? incoming.kind
+        : existing.kind || incoming.kind,
+    visibility: existing.visibility || incoming.visibility,
+    filePath: existing.filePath || incoming.filePath,
+  };
+}
+
 /**
- * Unions entrypoints and hostnames from context and story. A hostname that
- * already appears as an entrypoint target in the same environment is dropped
- * so the richer entrypoint record (visibility, kind, file path) is kept.
+ * Unions entrypoints and hostnames from context and story. Duplicates matching
+ * on target + environment merge missing visibility, specific kind, and file
+ * path so a bare record never hides a richer sibling's metadata.
  */
 export function buildEndpoints(
   ctx: EndpointInput,
@@ -283,13 +301,11 @@ export function buildEndpoints(
     ...asList<HostnameRecord>(ctx.hostnames).flatMap(fromHostname),
     ...asList<HostnameRecord>(story.hostnames).flatMap(fromHostname),
   ];
-  const seen = new Set<string>();
-  const kept: ServiceEndpoint[] = [];
+  const byIdentity = new Map<string, ServiceEndpoint>();
   for (const endpoint of [...entrypoints, ...hostnames]) {
     const identity = endpointIdentity(endpoint);
-    if (seen.has(identity)) continue;
-    seen.add(identity);
-    kept.push(endpoint);
+    const existing = byIdentity.get(identity);
+    byIdentity.set(identity, existing ? mergeEndpoint(existing, endpoint) : endpoint);
   }
-  return kept.sort(compareEndpoints);
+  return [...byIdentity.values()].sort(compareEndpoints);
 }

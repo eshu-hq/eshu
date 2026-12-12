@@ -291,6 +291,41 @@ describe("buildEndpoints", () => {
     });
   });
 
+  it("merges missing path, visibility, and specific kind when a bare entrypoint arrives first", () => {
+    const endpoints = buildEndpoints(
+      {
+        entrypoints: [{ type: "hostname", target: "api.example.com", environment: "prod" }],
+        hostnames: [
+          {
+            hostname: "api.example.com",
+            environment: "prod",
+            relative_path: "charts/api/values-prod.yaml",
+          },
+        ],
+      },
+      {
+        entrypoints: [
+          {
+            type: "docs_route",
+            target: "api.example.com",
+            environment: "prod",
+            visibility: "public",
+          },
+        ],
+      },
+    );
+
+    expect(endpoints).toEqual([
+      {
+        target: "api.example.com",
+        kind: "docs_route",
+        environment: "prod",
+        visibility: "public",
+        filePath: "charts/api/values-prod.yaml",
+      },
+    ]);
+  });
+
   it("keeps the same hostname in different environments and drops malformed rows", () => {
     const endpoints = buildEndpoints(
       {

@@ -104,11 +104,18 @@ describe("CloudResourcesSection", () => {
             resourceType: "aws_sqs_queue",
             basis: "ambiguous_anchor",
           }),
+          resource(2, {
+            name: "plain-candidate",
+            correlated: false,
+            resourceType: "aws_sqs_queue",
+            basis: "uncorrelated",
+          }),
         ],
       }),
     );
-    expect(screen.getByText("uncorrelated candidate")).toBeInTheDocument();
+    expect(screen.getAllByText("uncorrelated candidate")).toHaveLength(2);
     expect(screen.getByText("ambiguous anchor")).toBeInTheDocument();
+    expect(screen.queryByText("uncorrelated")).not.toBeInTheDocument();
     expect(screen.getByText("maybe-queue")).toBeInTheDocument();
   });
 
