@@ -1772,7 +1772,7 @@ internal/query/impact/change_surface_resolvers.go:143:6: unreachable func: canon
 internal/query/impact/deployment/cloud_resource_candidates.go:24:6: unreachable func: LoadUncorrelatedCloudResourceCandidates
 internal/query/impact/deployment/cloud_resource_dependencies.go:127:6: unreachable func: LoadConfigDerivedCloudResourceDependencies
 internal/query/impact/deployment/consumer_enrichment_sources.go:208:6: unreachable func: LoadConsumerRepositoryEnrichmentFromCandidates
-internal/query/impact/edge_materialization_gate.go:129:6: unreachable func: resolveImpactEdgeType
+internal/query/impact/edge_materialization_gate.go:132:6: unreachable func: resolveImpactEdgeType
 internal/query/impact/edge_materialization_gate.go:33:6: unreachable func: ExtractRelationshipTypeTokens
 internal/query/impact/edge_materialization_gate.go:45:6: unreachable func: distinctStrings
 internal/query/impact/resource_investigation_selector.go:335:6: unreachable func: resourceInvestigationLabelPredicate
@@ -1841,7 +1841,7 @@ internal/query/querycontract/capability.go:108:6: unreachable func: DuplicateCap
 internal/query/querycontract/capability.go:114:6: unreachable func: CompatibilityCapabilityMatrix
 internal/query/querycontract/capability.go:65:6: unreachable func: CapabilityRegistrations
 internal/query/querycontract/capability.go:90:6: unreachable func: validCapabilityOrder
-internal/query/querycontract/edge_materialization_coverage.go:101:6: unreachable func: MaterializedEdgeTypeSet
+internal/query/querycontract/edge_materialization_coverage.go:107:6: unreachable func: MaterializedEdgeTypeSet
 internal/query/querycontract/entity/resolution.go:31:6: unreachable func: ResolveExactGraphEntityCandidate
 internal/query/querycontract/kubernetes/select_candidate_projection.go:45:6: unreachable func: SelectCandidateFromEntity
 internal/query/querycontract/kubernetes/select_match.go:167:6: unreachable func: SelectorSubsetOf

@@ -80,12 +80,13 @@ func TestBlastRadiusQueriesAreNornicDBSafe(t *testing.T) {
 			}
 		}
 
-		// The dependent traversals must be TYPED var-length over the full
-		// repository dependency and GitOps deployment edge set (#12644), with
+		// The dependent traversals must be TYPED var-length over the shared
+		// incoming repository impact edge set (#12644; PROVISIONS_DEPENDENCY_FOR
+		// is provider->consumer and belongs to the outgoing reads only), with
 		// an in-clause min(length(path)) hop metric.
 		for _, name := range []string{"repository", "terraform_deps"} {
 			q := affected[name]
-			if !strings.Contains(q, ":DEPENDS_ON|DEPLOYS_FROM|DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR|USES_MODULE|READS_CONFIG_FROM|CORRELATES_DEPLOYABLE_UNIT*1..5") {
+			if !strings.Contains(q, ":DEPENDS_ON|DEPLOYS_FROM|DISCOVERS_CONFIG_IN|USES_MODULE|READS_CONFIG_FROM|CORRELATES_DEPLOYABLE_UNIT*1..5") {
 				t.Errorf("[%s] %s query must use the typed repository impact edge-set traversal: %s", tc.label, name, q)
 			}
 			if !strings.Contains(q, "min(length(path)) AS hops") {

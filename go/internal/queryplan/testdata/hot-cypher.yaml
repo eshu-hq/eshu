@@ -595,7 +595,7 @@ entries:
       file: go/internal/query/impact/change_surface_traversal.go
       symbol: (*Handler).RunChangeSurfaceRepositoryConsumers
       source_sha256: ee4aae1da123035bf30bdf413e90c842e687e46080b4e7f35389ed59f84c236b
-      line_hint: 218
+      line_hint: 225
     required_anchors:
       - label: Repository
         property: id
@@ -606,7 +606,7 @@ entries:
       - "11"
     requires_order: true
     caveats:
-      - Repository dependency impact follows incoming repository dependency and GitOps deployment edges (DEPENDS_ON, DEPLOYS_FROM, DISCOVERS_CONFIG_IN, PROVISIONS_DEPENDENCY_FOR, USES_MODULE, READS_CONFIG_FROM, CORRELATES_DEPLOYABLE_UNIT) because the stored edges point from source to target repository. The traversal is a separate bounded single-clause read to avoid NornicDB's silent-empty multi-clause and top-level UNION shapes; the handler merges the two eventually consistent read snapshots deterministically. Since #7677 it reads one exact depth per statement and merges depth-major; the pinned text is the maximal family for the default depth 4.
+      - Repository dependency impact follows the shared incoming repository impact edges (DEPENDS_ON, DEPLOYS_FROM, DISCOVERS_CONFIG_IN, USES_MODULE, READS_CONFIG_FROM, CORRELATES_DEPLOYABLE_UNIT) because writers store those edges consumer to provider; PROVISIONS_DEPENDENCY_FOR is stored provider to consumer and is read outgoing instead. The traversal is a separate bounded single-clause read to avoid NornicDB's silent-empty multi-clause and top-level UNION shapes; the handler merges the two eventually consistent read snapshots deterministically. Since #7677 it reads one exact depth per statement and merges depth-major; the pinned text is the maximal family for the default depth 4.
     plan:
       operators:
         - NodeIndexSeek
@@ -615,7 +615,7 @@ entries:
       forbidden_operators:
         - AllNodesScan
         - CartesianProduct
-    cypher_sha256: "6dc998bb7713cf1c344e691d0549e9cc23e60075f83d3a7429b6e7e3478c55ae"
+    cypher_sha256: "a34d55bb9a7a726d8045c39099da96bee95da3f0ada13068772ef93eab25626a"
   - id: QP-IMPACT-CHANGE-SURFACE-CONSUMERS-SCOPED
     domain: impact
     backend: nornicdb
@@ -624,7 +624,7 @@ entries:
       file: go/internal/query/impact/change_surface_traversal.go
       symbol: (*Handler).RunChangeSurfaceRepositoryConsumers
       source_sha256: ee4aae1da123035bf30bdf413e90c842e687e46080b4e7f35389ed59f84c236b
-      line_hint: 218
+      line_hint: 225
     required_anchors:
       - label: Repository
         property: id
@@ -644,7 +644,7 @@ entries:
       forbidden_operators:
         - AllNodesScan
         - CartesianProduct
-    cypher_sha256: "4fffa554af35d8decd781828bfe4be8321a973e71312363490d9bc34ab25c003"
+    cypher_sha256: "f5daaa2709a6131af0e216259c8b296c641fb1ca32cc16e0473f5777382d358e"
   - id: QP-IMPACT-FLUX-BINDINGS-FIRST-HOP
     domain: impact
     backend: nornicdb

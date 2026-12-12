@@ -55,24 +55,34 @@ trace-resource-to-code, explain-dependency-path, and trace-exposure-path),
 
 ## Repository impact traversal
 
-Repository blast radius and the change-surface consumers branch traverse the
-full repository dependency and GitOps deployment edge set (`DEPENDS_ON`,
-`DEPLOYS_FROM`, `DISCOVERS_CONFIG_IN`, `PROVISIONS_DEPENDENCY_FOR`,
-`USES_MODULE`, `READS_CONFIG_FROM`, `CORRELATES_DEPLOYABLE_UNIT`). Writers
-store these edges source-to-target, so blast radius reads both directions: the
-incoming read finds consumers of the target, and the outgoing read finds the
-deployment targets a GitOps hub repository (for example an ArgoCD control
-repository) deploys or provisions for. Both reads, and the by-id dependents
-reads behind `terraform_module`, keep the minimum hop per repository, exclude
-the anchor, and order by hops, repository, then repository id.
+Repository blast radius and change surface share one directional definition
+of repository impact edges (`incomingRepositoryImpactEdgeTypes` /
+`outgoingRepositoryImpactEdgeTypes` in `blast_radius_rows.go`). Writers store
+`DEPENDS_ON`, `USES_MODULE`, `READS_CONFIG_FROM`, `DEPLOYS_FROM`,
+`DISCOVERS_CONFIG_IN`, and `CORRELATES_DEPLOYABLE_UNIT` consumer-to-provider,
+so the incoming read over exactly that set finds consumers of the target.
+Writers store `PROVISIONS_DEPENDENCY_FOR` provider-to-consumer, so the
+outgoing read over `PROVISIONS_DEPENDENCY_FOR`, `DEPLOYS_FROM`,
+`DISCOVERS_CONFIG_IN`, and `CORRELATES_DEPLOYABLE_UNIT` finds the deployment
+targets a GitOps hub or provisioning repository (for example an ArgoCD control
+repository, or a terraform stack provisioning for a service) impacts. The pure
+dependency types are never walked outgoing, because that would report the
+anchor's own upstream dependencies as impacted, and
+`PROVISIONS_DEPENDENCY_FOR` is never walked incoming, because that would
+report a consumer's provisioner as impacted when the consumer changes. Both
+reads, and the by-id dependents reads behind `terraform_module`, keep the
+minimum hop per repository, exclude the anchor, and order by hops, repository,
+then repository id.
 
 A third read surfaces Crossplane claim consumers: repositories holding a
 `K8sResource` claim `SATISFIED_BY` a `CrossplaneXRD` defined in the target
-repository. Change surface runs the same consumer and Crossplane reads for a
-repository target beside its outgoing branch. The outgoing branch still
-rejects pure upstream dependency edges (`DEPENDS_ON`, `USES_MODULE`,
-`READS_CONFIG_FROM`), which the consumers branch reads incoming instead, while
-GitOps deployment edges stay admissible outgoing from a hub.
+repository. It aggregates per impacted repository in the query (one row per
+consumer repository before the limit) and carries only the `SATISFIED_BY`
+edge as provenance, never the structural containment hops. Change surface runs
+the same consumer and Crossplane reads for a repository target beside its
+outgoing branch. The outgoing branch still rejects pure upstream dependency
+edges, which the consumers branch reads incoming instead, while the
+hub/provider edges stay admissible outgoing from a hub.
 
 ## Telemetry
 
