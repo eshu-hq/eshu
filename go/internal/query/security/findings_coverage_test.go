@@ -148,8 +148,9 @@ func TestSecurityFindingsCoverageGapsSummaryAndList(t *testing.T) {
 			_, truth := callSecurityEnvelope(t, h, ep.path+"?source_service=securityhub", nil)
 			if truth.Freshness.State != querycontract.FreshnessStale ||
 				truth.Freshness.Cause != querycontract.FreshnessCauseMissingCollectorCompletion ||
+				truth.Freshness.Detail != "one or more active scopes did not complete security findings collection" ||
 				truth.Freshness.NextCheck == nil || truth.Freshness.NextCheck.Tool != "list_collectors" {
-				t.Fatalf("freshness = %+v, want stale + missing_collector_completion + list_collectors", truth.Freshness)
+				t.Fatalf("freshness = %+v, want stale + missing_collector_completion + detail + list_collectors", truth.Freshness)
 			}
 			if !hasOmission(truth.Omissions, "coverage.unread", 1, "securityhub (1 scope)") {
 				t.Fatalf("missing coverage.unread omission; got %+v", truth.Omissions)
@@ -269,8 +270,10 @@ func TestSecurityFindingsCoverageGapsSummaryAndList(t *testing.T) {
 			}
 			h := &Handler{Neo4j: ep.make(1), FindingsCoverage: cov, Logger: logger, Profile: querycontract.ProfileLocalAuthoritative}
 			_, truth := callSecurityEnvelope(t, h, ep.path, nil)
-			if truth.Freshness.State != querycontract.FreshnessStale || truth.Freshness.Cause != "" {
-				t.Fatalf("coverage error freshness = %+v, want stale with empty cause", truth.Freshness)
+			if truth.Freshness.State != querycontract.FreshnessStale ||
+				truth.Freshness.Cause != "" ||
+				truth.Freshness.Detail != "collector coverage warnings read failed; security findings coverage could not be verified" {
+				t.Fatalf("coverage error freshness = %+v, want stale with empty cause and failure detail", truth.Freshness)
 			}
 			if !hasOmission(truth.Omissions, "coverage", 0, "failed") {
 				t.Fatalf("missing coverage error omission; got %+v", truth.Omissions)
@@ -344,6 +347,15 @@ func TestSecurityFindingsSummary4KiBBudgetWithAllCoverageGapsAndDeterministicOrd
 
 func TestApplyFindingsCoverageTruthNeverUpgradesWorseFreshness(t *testing.T) {
 	t.Parallel()
+
+	// Nil truth envelope must never panic on direct downgrade or coverage application.
+	downgradeFreshnessFromFresh(nil, "detail", querycontract.FreshnessCauseMissingCollectorCompletion)
+	if oms := applyFindingsCoverageTruth(nil, FindingsCoverageSummary{UnreadByService: map[string]int{"securityhub": 1}}, nil); !hasOmission(oms, "coverage.unread", 1, "securityhub (1 scope)") {
+		t.Fatalf("nil truth unread omissions = %+v", oms)
+	}
+	if oms := applyFindingsCoverageTruth(nil, FindingsCoverageSummary{}, errors.New("pg timeout")); !hasOmission(oms, "coverage", 0, "failed") {
+		t.Fatalf("nil truth error omissions = %+v", oms)
+	}
 
 	for _, tc := range []struct {
 		name  string

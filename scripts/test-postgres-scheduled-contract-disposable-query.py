@@ -97,6 +97,22 @@ class PostgresScheduledDisposableQueryContractTests(unittest.TestCase):
         self.assertIn("go/internal/query/collector_readiness_live_test.go", disposable_query)
         self.assertTrue((ROOT / "go/internal/query/collector_readiness_live_test.go").is_file())
 
+    def test_findings_coverage_disposable_query_paths_enrolled_in_pr_paths(self) -> None:
+        workflow_spec = (ROOT / "specs" / "ci-pr-workflows.d" / "postgres-scheduled-live.yml").read_text(encoding="utf-8")
+        for target in (
+            "go/internal/query/security/findings_coverage.go",
+            "go/internal/storage/postgres/security/coverage/classify.go",
+            "go/internal/storage/postgres/security/coverage/store.go",
+        ):
+            self.assertIn(target, CONTRACT.PR_PATHS)
+            self.assertIn(f"  - {target}\n", workflow_spec)
+            self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
+        disposable_query = json.loads(
+            (ROOT / "scripts" / "lib" / "postgres_scheduled_inventory.d" / "disposable_query.json").read_text(encoding="utf-8")
+        )
+        self.assertIn("go/internal/query/findings_coverage_live_test.go", disposable_query)
+        self.assertTrue((ROOT / "go/internal/query/findings_coverage_live_test.go").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
