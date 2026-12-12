@@ -7,9 +7,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -47,10 +49,16 @@ func TestReleasePartitionLeaseRequiresBeginner(t *testing.T) {
 }
 
 // releaseStatementRecorder is a Beginner whose transaction records each
-// statement the release runs, in order.
-type releaseStatementRecorder struct{ statements []string }
+// statement the release runs, in order, together with the context the release
+// passed to Begin and to each statement.
+type releaseStatementRecorder struct {
+	statements []string
+	beginCtx   context.Context
+	stmtCtxs   []context.Context
+}
 
-func (r *releaseStatementRecorder) Begin(context.Context) (db.Transaction, error) {
+func (r *releaseStatementRecorder) Begin(ctx context.Context) (db.Transaction, error) {
+	r.beginCtx = ctx
 	return releaseRecordingTx{r}, nil
 }
 
@@ -66,8 +74,9 @@ func (*releaseStatementRecorder) QueryContext(context.Context, string, ...any) (
 
 type releaseRecordingTx struct{ *releaseStatementRecorder }
 
-func (tx releaseRecordingTx) ExecContext(_ context.Context, query string, _ ...any) (sql.Result, error) {
+func (tx releaseRecordingTx) ExecContext(ctx context.Context, query string, _ ...any) (sql.Result, error) {
 	tx.statements = append(tx.statements, query)
+	tx.stmtCtxs = append(tx.stmtCtxs, ctx)
 	return sharedIntentResult{}, nil
 }
 
@@ -77,6 +86,44 @@ func (releaseRecordingTx) QueryContext(context.Context, string, ...any) (db.Rows
 
 func (releaseRecordingTx) Commit() error   { return nil }
 func (releaseRecordingTx) Rollback() error { return nil }
+
+// TestReleasePartitionLeaseRunsEveryStepUnderTheCallersDeadline pins, without a
+// database, that the release hands the caller's exact deadline to Begin and to
+// each statement it runs. The driver commits on the context Begin received, so
+// a Begin that substitutes its own bound (a shorter or longer WithTimeout, or a
+// context stripped of the caller's deadline) fails here, as does a pin, idle
+// bound, lock, or UPDATE statement that runs on a context with a different or
+// missing deadline. It does not exercise the server-side COMMIT: the live proof
+// does that.
+func TestReleasePartitionLeaseRunsEveryStepUnderTheCallersDeadline(t *testing.T) {
+	t.Parallel()
+
+	callerDeadline := time.Now().Add(time.Hour)
+	ctx, cancel := context.WithDeadline(context.Background(), callerDeadline)
+	defer cancel()
+	recorder := &releaseStatementRecorder{}
+	if err := NewSharedIntentStore(recorder).ReleasePartitionLease(
+		ctx, "repo_dependency", 0, 4, "worker-1"); err != nil {
+		t.Fatalf("ReleasePartitionLease() error = %v", err)
+	}
+	assertCallerDeadline := func(name string, got context.Context) {
+		t.Helper()
+		if got == nil {
+			t.Fatalf("%s: release passed no context", name)
+		}
+		deadline, ok := got.Deadline()
+		if !ok || !deadline.Equal(callerDeadline) {
+			t.Fatalf("%s deadline = (%v, %t), want the caller's %v", name, deadline, ok, callerDeadline)
+		}
+	}
+	assertCallerDeadline("Begin", recorder.beginCtx)
+	if len(recorder.stmtCtxs) != 4 {
+		t.Fatalf("release ran %d statements, want 4 (isolation, idle bound, lock, update)", len(recorder.stmtCtxs))
+	}
+	for i, stmtCtx := range recorder.stmtCtxs {
+		assertCallerDeadline(fmt.Sprintf("statement %d", i+1), stmtCtx)
+	}
+}
 
 // TestReleasePartitionLeaseBoundsIdleTransactionBeforeDomainLock pins the
 // #12508 review fix: the release holds the fleet-wide domain lock across

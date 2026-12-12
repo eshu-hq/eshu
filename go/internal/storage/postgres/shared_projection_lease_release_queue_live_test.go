@@ -137,10 +137,16 @@ func TestReleasePartitionLeaseQueuesBehindBlockedClaimAgainstPostgres(t *testing
 // waiting for the server. A deferred constraint trigger that sleeps makes the
 // COMMIT itself stall; every statement before it runs at full speed. A release
 // that began its transaction on a context without the caller's deadline waits
-// out the whole stall and fails the elapsed bound. It runs once over the bare
-// SQLDB and once over the InstrumentedDB the repo-dependency runner releases
-// through in production, so a wrapper that drops the caller's context at Begin
-// fails its subtest.
+// out the whole stall and fails the upper elapsed bound; one that re-bounded
+// Begin with a shorter deadline of its own returns before the caller's and
+// fails the lower elapsed bound; one that stretched it past the window (a
+// 3s bound against the 2s deadline) fails the upper bound. A substituted
+// bound inside the window is not distinguished here; the hermetic
+// TestReleasePartitionLeaseRunsEveryStepUnderTheCallersDeadline pins the exact
+// deadline Begin and each statement receive. The live test runs once over the
+// bare SQLDB and once over the InstrumentedDB the repo-dependency runner
+// releases through in production, so a wrapper that drops the caller's
+// context at Begin fails its subtest.
 //
 // When the deadline fires mid-COMMIT, pgx closes the connection and sends the
 // server a cancel request (pgconn asyncClose). The proof stalls the COMMIT in
@@ -193,8 +199,15 @@ func proveReleaseCommitHonorsDeadline(t *testing.T, dsn string, wrap func(*sql.D
 		owner           = "release-commit-deadline-proof-owner"
 		releaseDeadline = 2 * time.Second
 		commitStall     = 6 * time.Second
-		// slack covers connection teardown after the deadline fires.
-		slack = 1500 * time.Millisecond
+		// earlySlack is how far before the deadline the release may return:
+		// a release whose Begin was bounded by a shorter context than the
+		// caller's returns early and fails the lower bound.
+		earlySlack = 250 * time.Millisecond
+		// lateSlack covers connection teardown after the deadline fires.
+		lateSlack = 500 * time.Millisecond
+		// drainSlack is how long past the stall the proof waits for the stalled
+		// backend's transaction to finish before reading lease ownership.
+		drainSlack = 1500 * time.Millisecond
 	)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
@@ -204,9 +217,11 @@ func proveReleaseCommitHonorsDeadline(t *testing.T, dsn string, wrap func(*sql.D
 	if err != nil || !claimed {
 		t.Fatalf("seed claim = (%t, %v), want (true, nil)", claimed, err)
 	}
-	// The trigger is created on an unqualified table name, so it must land in
-	// the proof schema or DROP SCHEMA CASCADE would leave it behind on a
-	// shared table.
+	// The trigger DDL below names the proof schema's table explicitly
+	// (%[1]s.shared_projection_partition_leases), so it cannot attach to a
+	// same-named table in another schema. This check stays as a second guard
+	// that the pool's search_path is the proof schema, which the unqualified
+	// statements the release itself runs depend on.
 	var currentSchema string
 	if err := database.QueryRowContext(ctx, `SELECT current_schema()`).Scan(&currentSchema); err != nil {
 		t.Fatalf("read current_schema: %v", err)
@@ -214,7 +229,8 @@ func proveReleaseCommitHonorsDeadline(t *testing.T, dsn string, wrap func(*sql.D
 	if currentSchema != schemaName {
 		t.Fatalf("current_schema() = %q, want proof schema %q before installing the stall trigger", currentSchema, schemaName)
 	}
-	// The trigger lives in the proof schema; dropping the schema drops it.
+	// The trigger and its function are schema-qualified, so dropping the proof
+	// schema drops them.
 	for _, ddl := range []string{
 		fmt.Sprintf(`CREATE FUNCTION %[1]s.stall_lease_release_commit() RETURNS trigger LANGUAGE plpgsql AS $$
 			BEGIN PERFORM pg_sleep(%[2]d); RETURN NULL; END $$`, schemaName, int(commitStall.Seconds())),
@@ -247,12 +263,20 @@ func proveReleaseCommitHonorsDeadline(t *testing.T, dsn string, wrap func(*sql.D
 		}
 	}
 	elapsed := time.Since(started)
+	t.Logf("release returned %s after start (deadline %s)", elapsed, releaseDeadline)
 
 	if stallPID == 0 {
 		t.Fatalf("no backend was seen sleeping in COMMIT; the trigger did not stall the release COMMIT")
 	}
-	if elapsed > releaseDeadline+slack {
-		t.Fatalf("release returned after %s, want within %s of its %s deadline (COMMIT ignored the caller's context)", elapsed, slack, releaseDeadline)
+	// Both bounds matter. The upper bound fails a COMMIT that ignored the
+	// caller's context; the lower bound fails a Begin that swapped in a shorter
+	// deadline of its own (a context stripped of the caller's deadline and
+	// re-bounded, or an early cancel), which would otherwise pass the upper bound.
+	if elapsed < releaseDeadline-earlySlack {
+		t.Fatalf("release returned after %s, before its %s deadline minus %s (the transaction ran under a shorter bound than the caller's)", elapsed, releaseDeadline, earlySlack)
+	}
+	if elapsed > releaseDeadline+lateSlack {
+		t.Fatalf("release returned after %s, want within %s of its %s deadline (COMMIT ignored the caller's context)", elapsed, lateSlack, releaseDeadline)
 	}
 	if !errors.Is(releaseErr, context.DeadlineExceeded) {
 		t.Fatalf("release error = %v, want context.DeadlineExceeded", releaseErr)
@@ -260,7 +284,7 @@ func proveReleaseCommitHonorsDeadline(t *testing.T, dsn string, wrap func(*sql.D
 	// Wait until the stalled backend's transaction is gone (pid gone, or idle
 	// with no backend_xid), not only until PgSleep ends, so a slow rollback or
 	// a commit that survived a lost cancel finishes before the ownership read.
-	drainBy := started.Add(commitStall + slack)
+	drainBy := started.Add(commitStall + drainSlack)
 	for backendTransactionInFlight(ctx, t, database, schemaName, stallPID) {
 		if time.Now().After(drainBy) {
 			t.Fatalf("COMMIT stall backend %d still had a transaction in flight %s after the release started, longer than the %s stall", stallPID, time.Since(started), commitStall)

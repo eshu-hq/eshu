@@ -41,7 +41,7 @@ None of its own. The runner records structured completion/failure logs
 failure), both carrying `lease_ttl_seconds`: the configured lease TTL
 on completion, and the TTL that would have guarded the cycle on
 failure. A failed deferred release logs a WARN carrying the TTL after
-which the unreleased lease expires server-side.
+which the lease expires server-side if the failed release left it held.
 
 ## Gotchas / invariants
 
