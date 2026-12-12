@@ -21,11 +21,20 @@ type leaseContextManager struct {
 	releaseCtxErr error
 	releaseDeadln bool
 	claimExitErr  error
+	calls         []leaseCall
 	claimFn       func(ctx context.Context) (bool, error)
 }
 
-func (m *leaseContextManager) ClaimPartitionLease(ctx context.Context, _ string, _, _ int, _ string, _ time.Duration) (bool, error) {
+// leaseCalls returns every claim and release recorded so far.
+func (m *leaseContextManager) leaseCalls() []leaseCall {
 	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]leaseCall(nil), m.calls...)
+}
+
+func (m *leaseContextManager) ClaimPartitionLease(ctx context.Context, domain string, partitionID, partitionCount int, owner string, _ time.Duration) (bool, error) {
+	m.mu.Lock()
+	m.calls = append(m.calls, newLeaseCall(ctx, false, domain, partitionID, partitionCount, owner))
 	m.claimCtxErr = ctx.Err()
 	_, m.claimDeadline = ctx.Deadline()
 	fn := m.claimFn
@@ -53,9 +62,10 @@ func cancelParentThenObserve(cancel context.CancelFunc) func(context.Context) (b
 	}
 }
 
-func (m *leaseContextManager) ReleasePartitionLease(ctx context.Context, _ string, _, _ int, _ string) error {
+func (m *leaseContextManager) ReleasePartitionLease(ctx context.Context, domain string, partitionID, partitionCount int, owner string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.calls = append(m.calls, newLeaseCall(ctx, true, domain, partitionID, partitionCount, owner))
 	m.releases++
 	m.releaseCtxErr = ctx.Err()
 	_, m.releaseDeadln = ctx.Deadline()
@@ -73,6 +83,7 @@ func TestEvidenceReleasesOnGrantedClaimError(t *testing.T) {
 	if leases.releases != 1 {
 		t.Fatalf("releases = %d, want 1 after granted-with-error claim (#12560)", leases.releases)
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }
 
 func TestEvidenceClaimAndReleaseSurviveShutdownCancel(t *testing.T) {
@@ -88,6 +99,7 @@ func TestEvidenceClaimAndReleaseSurviveShutdownCancel(t *testing.T) {
 	if leases.releases != 1 || leases.releaseCtxErr != nil || !leases.releaseDeadln {
 		t.Fatalf("releases=%d releaseCtxErr=%v deadline=%v, want one bounded live release", leases.releases, leases.releaseCtxErr, leases.releaseDeadln)
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }
 
 func TestEvidenceStartsNoClaimAfterShutdown(t *testing.T) {
@@ -103,4 +115,5 @@ func TestEvidenceStartsNoClaimAfterShutdown(t *testing.T) {
 	if claims != 0 || leases.releases != 0 {
 		t.Fatalf("claims=%d releases=%d after shutdown, want 0 and 0: the claim ignores cancellation, so none may start (#12560)", claims, leases.releases)
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }

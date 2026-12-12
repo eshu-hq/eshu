@@ -77,6 +77,7 @@ func TestProcessPartitionOnceStopsHeartbeatBeforeRelease(t *testing.T) {
 	if _, _, _, releases, _, _ := leases.snapshot(); releases != 1 {
 		t.Fatalf("releases = %d, want 1", releases)
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }
 
 // TestSharedProjectionHeartbeatStartsNoRenewalAfterStop pins the
@@ -114,5 +115,6 @@ func TestSharedProjectionHeartbeatStartsNoRenewalAfterStop(t *testing.T) {
 		if n := late.Load(); n != 0 {
 			t.Fatalf("trial %d: %d renewal(s) started after stop, want 0 (#12560)", trial, n)
 		}
+		assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 	}
 }

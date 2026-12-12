@@ -19,5 +19,8 @@
 // a claim can commit before it errors. Heartbeat renewals run on the same
 // shutdown-surviving shape with a shorter per-call bound (min(TTL, 5s)), no
 // renewal starts once the heartbeat is told to stop, and the heartbeat
-// always stops before the release runs.
+// always stops before the release runs. A renewal error that lands after
+// stop is dropped, since no error class proves the lease was lost and the
+// release follows; a refusal is always reported, even after stop, with the
+// lost-lease WARN and a cancel of the tick's work.
 package rollup

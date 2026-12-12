@@ -24,12 +24,14 @@ type leaseContextRecorder struct {
 	releaseDeadln  []bool
 	claimExitErrs  []error
 	releases       int
+	calls          []leaseCall
 	claimFn        func(ctx context.Context, call int) (bool, error)
 	releaseFn      func()
 }
 
-func (r *leaseContextRecorder) ClaimPartitionLease(ctx context.Context, _ string, _, _ int, _ string, _ time.Duration) (bool, error) {
+func (r *leaseContextRecorder) ClaimPartitionLease(ctx context.Context, domain string, partitionID, partitionCount int, owner string, _ time.Duration) (bool, error) {
 	r.mu.Lock()
+	r.calls = append(r.calls, newLeaseCall(ctx, false, domain, partitionID, partitionCount, owner))
 	call := len(r.claimCtxErrs) + 1
 	r.claimCtxErrs = append(r.claimCtxErrs, ctx.Err())
 	_, ok := ctx.Deadline()
@@ -46,8 +48,9 @@ func (r *leaseContextRecorder) ClaimPartitionLease(ctx context.Context, _ string
 	return granted, err
 }
 
-func (r *leaseContextRecorder) ReleasePartitionLease(ctx context.Context, _ string, _, _ int, _ string) error {
+func (r *leaseContextRecorder) ReleasePartitionLease(ctx context.Context, domain string, partitionID, partitionCount int, owner string) error {
 	r.mu.Lock()
+	r.calls = append(r.calls, newLeaseCall(ctx, true, domain, partitionID, partitionCount, owner))
 	r.releases++
 	r.releaseCtxErrs = append(r.releaseCtxErrs, ctx.Err())
 	_, ok := ctx.Deadline()
@@ -58,6 +61,13 @@ func (r *leaseContextRecorder) ReleasePartitionLease(ctx context.Context, _ stri
 		fn()
 	}
 	return nil
+}
+
+// leaseCalls returns every claim, renewal, and release recorded so far.
+func (r *leaseContextRecorder) leaseCalls() []leaseCall {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]leaseCall(nil), r.calls...)
 }
 
 func (r *leaseContextRecorder) exitErrs() []error {
@@ -94,7 +104,7 @@ func leaseContextRunner(leases *leaseContextRecorder) Runner {
 		LeaseManager: leases,
 		EdgeWriter:   &recordingCodeCallProjectionEdgeWriter{},
 		AcceptedGen:  acceptedGenerationFixed("gen-1", true),
-		Config:       RunnerConfig{LeaseTTL: 30 * time.Second, BatchLimit: 10, PartitionCount: 1, Workers: 1},
+		Config:       RunnerConfig{LeaseTTL: 30 * time.Second, BatchLimit: 10, PartitionCount: 2, Workers: 1},
 	}
 }
 
@@ -102,7 +112,7 @@ func TestCodeCallReleasesOnGrantedClaimError(t *testing.T) {
 	t.Parallel()
 	leases := &leaseContextRecorder{claimFn: func(context.Context, int) (bool, error) { return true, errAmbiguousCodeCallClaim }}
 	runner := leaseContextRunner(leases)
-	_, err := runner.processPartitionOnce(context.Background(), time.Now().UTC(), 0, 1, "")
+	_, err := runner.processPartitionOnce(context.Background(), time.Now().UTC(), 1, 2, "")
 	if !errors.Is(err, errAmbiguousCodeCallClaim) {
 		t.Fatalf("processPartitionOnce() error = %v, want claim error", err)
 	}
@@ -113,6 +123,7 @@ func TestCodeCallReleasesOnGrantedClaimError(t *testing.T) {
 	if relErrs[0] != nil {
 		t.Fatalf("release ctx err = %v, want live", relErrs[0])
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }
 
 func TestCodeCallClaimAndReleaseSurviveShutdownCancel(t *testing.T) {
@@ -121,7 +132,7 @@ func TestCodeCallClaimAndReleaseSurviveShutdownCancel(t *testing.T) {
 	defer cancel()
 	leases := &leaseContextRecorder{claimFn: cancelParentOnCall(cancel, 1)}
 	runner := leaseContextRunner(leases)
-	result, _ := runner.processPartitionOnce(ctx, time.Now().UTC(), 0, 1, "")
+	result, _ := runner.processPartitionOnce(ctx, time.Now().UTC(), 1, 2, "")
 	claimErrs, claimDL, releases, relErrs, relDL := leases.snapshot()
 	claimExit := leases.exitErrs()
 	if len(claimErrs) == 0 || claimErrs[0] != nil || claimExit[0] != nil || !claimDL[0] {
@@ -133,6 +144,7 @@ func TestCodeCallClaimAndReleaseSurviveShutdownCancel(t *testing.T) {
 	if releases != 1 || relErrs[0] != nil || !relDL[0] {
 		t.Fatalf("releases=%d relErrs=%v relDL=%v, want one bounded live release", releases, relErrs, relDL)
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }
 
 func TestCodeCallStartsNoClaimAfterShutdown(t *testing.T) {
@@ -141,7 +153,7 @@ func TestCodeCallStartsNoClaimAfterShutdown(t *testing.T) {
 	cancel()
 	leases := &leaseContextRecorder{}
 	runner := leaseContextRunner(leases)
-	_, err := runner.processPartitionOnce(ctx, time.Now().UTC(), 0, 1, "")
+	_, err := runner.processPartitionOnce(ctx, time.Now().UTC(), 1, 2, "")
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("processPartitionOnce() error = %v, want context.Canceled", err)
 	}
@@ -149,6 +161,7 @@ func TestCodeCallStartsNoClaimAfterShutdown(t *testing.T) {
 	if len(claimErrs) != 0 || releases != 0 {
 		t.Fatalf("claims=%d releases=%d after shutdown, want 0 and 0: the claim ignores cancellation, so none may start (#12560)", len(claimErrs), releases)
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }
 
 func TestCodeCallHeartbeatRenewalSurvivesStopCancel(t *testing.T) {
@@ -164,7 +177,7 @@ func TestCodeCallHeartbeatRenewalSurvivesStopCancel(t *testing.T) {
 	}}
 	runner := leaseContextRunner(leases)
 	runner.Config.LeaseTTL = 40 * time.Millisecond
-	_, stop := runner.startLeaseHeartbeat(ctx, 0, 1)
+	_, stop := runner.startLeaseHeartbeat(ctx, 1, 2)
 	select {
 	case <-renewed:
 	case <-time.After(5 * time.Second):
@@ -183,6 +196,7 @@ func TestCodeCallHeartbeatRenewalSurvivesStopCancel(t *testing.T) {
 			t.Fatalf("renewal %d ctx exit err=%v deadline=%v, want a bounded context that outlives the shutdown cancel (#12560)", i, claimExit[i], claimDL[i])
 		}
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }
 
 func waitClosed(t *testing.T, ch <-chan struct{}, what string) {
@@ -211,7 +225,7 @@ func TestCodeCallHeartbeatDropsRenewalErrorAfterStop(t *testing.T) {
 	runner := leaseContextRunner(leases)
 	runner.Config.LeaseTTL = 2 * time.Millisecond
 	runner.Logger = slog.New(slog.NewTextHandler(&logs, nil))
-	hbCtx, stop := runner.startLeaseHeartbeat(context.Background(), 0, 1)
+	hbCtx, stop := runner.startLeaseHeartbeat(context.Background(), 1, 2)
 	waitClosed(t, started, "heartbeat renewal never started")
 	stopErr := make(chan error, 1)
 	go func() { stopErr <- stop() }()
@@ -228,6 +242,7 @@ func TestCodeCallHeartbeatDropsRenewalErrorAfterStop(t *testing.T) {
 	if strings.Contains(logs.String(), "level=ERROR") {
 		t.Fatalf("logs = %q, want no ERROR for a renewal that failed after stop", logs.String())
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }
 
 // TestCodeCallHeartbeatReportsRenewalErrorBeforeStop is the positive pair:
@@ -241,7 +256,7 @@ func TestCodeCallHeartbeatReportsRenewalErrorBeforeStop(t *testing.T) {
 	runner := leaseContextRunner(leases)
 	runner.Config.LeaseTTL = 2 * time.Millisecond
 	runner.Logger = slog.New(slog.NewTextHandler(&logs, nil))
-	hbCtx, stop := runner.startLeaseHeartbeat(context.Background(), 0, 1)
+	hbCtx, stop := runner.startLeaseHeartbeat(context.Background(), 1, 2)
 	waitClosed(t, hbCtx.Done(), "a failed renewal did not cancel the heartbeat context")
 	if err := stop(); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("stop() = %v, want the renewal's DeadlineExceeded", err)
@@ -249,4 +264,43 @@ func TestCodeCallHeartbeatReportsRenewalErrorBeforeStop(t *testing.T) {
 	if !strings.Contains(logs.String(), "level=ERROR") {
 		t.Fatalf("logs = %q, want an ERROR for the failed renewal", logs.String())
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
+}
+
+// TestCodeCallHeartbeatReportsRefusalAfterStop holds a renewal in flight,
+// stops the heartbeat, then refuses the renewal. A refusal means another
+// owner holds the lease, and stop waits for the renewal before the release
+// runs, so this owner's release cannot cause it: the refusal must reach
+// stop() and the ERROR log even after stop (#12560).
+func TestCodeCallHeartbeatReportsRefusalAfterStop(t *testing.T) {
+	t.Parallel()
+	started, gate := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	leases := &leaseContextRecorder{claimFn: func(context.Context, int) (bool, error) {
+		once.Do(func() { close(started) })
+		<-gate
+		return false, nil
+	}}
+	var logs bytes.Buffer
+	runner := leaseContextRunner(leases)
+	runner.Config.LeaseTTL = 2 * time.Millisecond
+	runner.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	hbCtx, stop := runner.startLeaseHeartbeat(context.Background(), 1, 2)
+	waitClosed(t, started, "heartbeat renewal never started")
+	stopErr := make(chan error, 1)
+	go func() { stopErr <- stop() }()
+	waitClosed(t, hbCtx.Done(), "stop() did not cancel the heartbeat context")
+	close(gate)
+	select {
+	case err := <-stopErr:
+		if !errors.Is(err, errCodeCallLeaseHeartbeatRejected) {
+			t.Fatalf("stop() = %v, want the heartbeat rejection: a refused renewal proves the lease was lost", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("stop() did not return")
+	}
+	if !strings.Contains(logs.String(), "level=ERROR") {
+		t.Fatalf("logs = %q, want an ERROR for a renewal refused after stop", logs.String())
+	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }

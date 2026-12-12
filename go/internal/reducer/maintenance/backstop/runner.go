@@ -236,7 +236,7 @@ func (r *Runner) runShard(ctx context.Context, cfg Config, corpusState CorpusSta
 	shardStart := time.Now()
 	// The claim ignores cancellation, so do not start one during shutdown.
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return fmt.Errorf("claim shard lease: %w", ctx.Err())
 	}
 	claimed, err := r.claimShardLease(ctx, cfg, shardID)
 	if err != nil {

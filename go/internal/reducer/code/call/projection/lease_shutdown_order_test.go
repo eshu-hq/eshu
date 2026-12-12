@@ -70,7 +70,7 @@ func TestCodeCallStopsHeartbeatBeforeRelease(t *testing.T) {
 	runner.Config.LeaseTTL = 2 * time.Millisecond
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if _, err := runner.processPartitionOnce(ctx, time.Now().UTC(), 0, 1, ""); err != nil {
+	if _, err := runner.processPartitionOnce(ctx, time.Now().UTC(), 1, 2, ""); err != nil {
 		t.Fatalf("processPartitionOnce() error = %v", err)
 	}
 	if releasedDuringRenewal.Load() {
@@ -79,6 +79,7 @@ func TestCodeCallStopsHeartbeatBeforeRelease(t *testing.T) {
 	if _, _, releases, _, _ := leases.snapshot(); releases != 1 {
 		t.Fatalf("releases = %d, want 1", releases)
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }
 
 // TestCodeCallHeartbeatStartsNoRenewalAfterStop pins the tick-plus-stop
@@ -109,7 +110,7 @@ func TestCodeCallHeartbeatStartsNoRenewalAfterStop(t *testing.T) {
 		}}
 		runner := leaseContextRunner(leases)
 		runner.Config.LeaseTTL = 2 * time.Nanosecond
-		_, stop := runner.startLeaseHeartbeat(ctx, 0, 1)
+		_, stop := runner.startLeaseHeartbeat(ctx, 1, 2)
 		<-entered
 		stopped.Store(true)
 		cancel()
@@ -118,5 +119,6 @@ func TestCodeCallHeartbeatStartsNoRenewalAfterStop(t *testing.T) {
 		if n := late.Load(); n != 0 {
 			t.Fatalf("trial %d: %d renewal(s) started after stop, want 0 (#12560)", trial, n)
 		}
+		assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 	}
 }

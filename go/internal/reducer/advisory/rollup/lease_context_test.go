@@ -27,12 +27,14 @@ type leaseContextManager struct {
 	claimExitErrs  []error
 	releases       int
 	releaseCtxErrs []error
+	calls          []leaseCall
 	claimFn        func(ctx context.Context, call int) (bool, error)
 	releaseFn      func()
 }
 
-func (m *leaseContextManager) ClaimPartitionLease(ctx context.Context, _ string, _, _ int, _ string, _ time.Duration) (bool, error) {
+func (m *leaseContextManager) ClaimPartitionLease(ctx context.Context, domain string, partitionID, partitionCount int, owner string, _ time.Duration) (bool, error) {
 	m.mu.Lock()
+	m.calls = append(m.calls, newLeaseCall(ctx, false, domain, partitionID, partitionCount, owner))
 	call := len(m.claimCtxErrs) + 1
 	m.claimCtxErrs = append(m.claimCtxErrs, ctx.Err())
 	_, ok := ctx.Deadline()
@@ -49,8 +51,9 @@ func (m *leaseContextManager) ClaimPartitionLease(ctx context.Context, _ string,
 	return granted, err
 }
 
-func (m *leaseContextManager) ReleasePartitionLease(ctx context.Context, _ string, _, _ int, _ string) error {
+func (m *leaseContextManager) ReleasePartitionLease(ctx context.Context, domain string, partitionID, partitionCount int, owner string) error {
 	m.mu.Lock()
+	m.calls = append(m.calls, newLeaseCall(ctx, true, domain, partitionID, partitionCount, owner))
 	m.releases++
 	m.releaseCtxErrs = append(m.releaseCtxErrs, ctx.Err())
 	fn := m.releaseFn
@@ -59,6 +62,13 @@ func (m *leaseContextManager) ReleasePartitionLease(ctx context.Context, _ strin
 		fn()
 	}
 	return nil
+}
+
+// leaseCalls returns every claim, renewal, and release recorded so far.
+func (m *leaseContextManager) leaseCalls() []leaseCall {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]leaseCall(nil), m.calls...)
 }
 
 func (m *leaseContextManager) snapshot() (claimErrs []error, claimDL []bool, claimExit []error, releases int, relErrs []error) {
@@ -98,6 +108,7 @@ func TestRollupReleasesOnGrantedClaimError(t *testing.T) {
 	if _, _, _, releases, _ := leases.snapshot(); releases != 1 {
 		t.Fatalf("releases = %d, want 1 after granted-with-error claim (#12560)", releases)
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }
 
 func TestRollupClaimSurvivesShutdownCancel(t *testing.T) {
@@ -113,6 +124,7 @@ func TestRollupClaimSurvivesShutdownCancel(t *testing.T) {
 	if releases != 1 || relErrs[0] != nil {
 		t.Fatalf("releases=%d relErrs=%v, want one live release", releases, relErrs)
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }
 
 func TestRollupStartsNoClaimAfterShutdown(t *testing.T) {
@@ -127,6 +139,7 @@ func TestRollupStartsNoClaimAfterShutdown(t *testing.T) {
 	if claimErrs, _, _, releases, _ := leases.snapshot(); len(claimErrs) != 0 || releases != 0 {
 		t.Fatalf("claims=%d releases=%d after shutdown, want 0 and 0 (#12560)", len(claimErrs), releases)
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }
 
 func TestRollupHeartbeatRenewalSurvivesStopCancel(t *testing.T) {
@@ -156,6 +169,7 @@ func TestRollupHeartbeatRenewalSurvivesStopCancel(t *testing.T) {
 			t.Fatalf("renewal %d ctx exit err=%v deadline=%v, want a bounded context that outlives the shutdown cancel (#12560)", i, claimExit[i], claimDL[i])
 		}
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }
 
 // TestRollupHeartbeatStartsNoRenewalAfterStop pins the tick-plus-stop
@@ -178,6 +192,7 @@ func TestRollupHeartbeatStartsNoRenewalAfterStop(t *testing.T) {
 		if claimErrs, _, _, _, _ := leases.snapshot(); len(claimErrs) != 0 {
 			t.Fatalf("trial %d: %d renewal(s) started after stop, want 0 (#12560)", trial, len(claimErrs))
 		}
+		assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 	}
 }
 
@@ -240,4 +255,5 @@ func TestRollupStopsHeartbeatBeforeRelease(t *testing.T) {
 	if releasedDuringRenewal {
 		t.Fatal("release ran while a heartbeat renewal was in flight; the heartbeat must stop before the release (#12560)")
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }

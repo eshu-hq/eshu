@@ -153,15 +153,20 @@ func startSharedProjectionLeaseHeartbeat(
 				default:
 				}
 				claimed, err := claimSharedPartitionLease(heartbeatCtx, leaseManager, cfg)
-				// stop ran while this renewal was in flight: the cycle
-				// has finished and its unconditional owner-scoped
-				// release follows, so drop the renewal's outcome
-				// instead of reporting a failure for a finished cycle.
-				if heartbeatCtx.Err() != nil {
-					done <- heartbeatErr
-					return
-				}
 				if err != nil {
+					// stop ran (or the parent was cancelled) while this
+					// renewal was in flight: the cycle has finished and
+					// its unconditional owner-scoped release follows,
+					// and no error class proves the lease was lost, so
+					// drop a late error.
+					// A refusal is never dropped: it can only mean
+					// another owner holds the lease (stop waits for
+					// this renewal before the release runs), so the
+					// cycle's writes ran without it (#12560).
+					if heartbeatCtx.Err() != nil {
+						done <- heartbeatErr
+						return
+					}
 					recordFailure(err)
 					continue
 				}

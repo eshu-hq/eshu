@@ -121,7 +121,11 @@
 // its COMMIT is bounded too. Every claim error is followed by an
 // owner-scoped release, because a claim can commit before it errors, and
 // the heartbeat always stops before the release runs. A renewal still in
-// flight when the heartbeat stops runs to completion, but its outcome is
-// dropped: the cycle has finished and its release follows, so a late
-// failure is not counted as a missed heartbeat or returned from the cycle.
+// flight when the heartbeat stops runs to completion. If it returns an
+// error, the error is dropped: no error class proves the lease was lost,
+// and the cycle's release follows, so it is not counted as a missed
+// heartbeat or returned from the cycle. If it is refused, the refusal is
+// always reported, even after stop: a refusal means another owner holds
+// the lease, so it is counted, logged at ERROR, and joined into the
+// cycle's error.
 package worker

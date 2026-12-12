@@ -16,7 +16,10 @@
 // release context, so its COMMIT is bounded too. Every claim error is
 // followed by an owner-scoped release, because a claim can commit before it
 // errors. The heartbeat starts no renewal once told to stop, and it always
-// stops before the release runs. Steady-state partitions with committed
+// stops before the release runs. A renewal error that lands after stop is
+// dropped, since no error class proves the lease was lost and the release
+// follows; a refusal is always reported, even after stop, so the shard
+// returns [ErrLeaseLost], records lease_lost, and keeps its cursor. Steady-state partitions with committed
 // backward_evidence_committed phases, zero owed reopens, up-to-date
 // per-partition ArgoCD/memo freshness, and unchanged correlation inputs are
 // skipped with zero ArgoCD probes, zero targeted rewrites, and zero reducer

@@ -35,12 +35,14 @@ type leaseContextRecorder struct {
 	releaseCtxErrs []error
 	releaseDeadln  []bool
 	releases       int
+	calls          []leaseCall
 	claimFn        func(ctx context.Context, call int) (bool, error)
 	releaseFn      func()
 }
 
-func (r *leaseContextRecorder) ClaimPartitionLease(ctx context.Context, _ string, _, _ int, _ string, _ time.Duration) (bool, error) {
+func (r *leaseContextRecorder) ClaimPartitionLease(ctx context.Context, domain string, partitionID, partitionCount int, owner string, _ time.Duration) (bool, error) {
 	r.mu.Lock()
+	r.calls = append(r.calls, newLeaseCall(ctx, false, domain, partitionID, partitionCount, owner))
 	call := len(r.claimCtxErrs) + 1
 	r.claimCtxErrs = append(r.claimCtxErrs, ctx.Err())
 	_, ok := ctx.Deadline()
@@ -57,8 +59,9 @@ func (r *leaseContextRecorder) ClaimPartitionLease(ctx context.Context, _ string
 	return granted, err
 }
 
-func (r *leaseContextRecorder) ReleasePartitionLease(ctx context.Context, _ string, _, _ int, _ string) error {
+func (r *leaseContextRecorder) ReleasePartitionLease(ctx context.Context, domain string, partitionID, partitionCount int, owner string) error {
 	r.mu.Lock()
+	r.calls = append(r.calls, newLeaseCall(ctx, true, domain, partitionID, partitionCount, owner))
 	r.releases++
 	r.releaseCtxErrs = append(r.releaseCtxErrs, ctx.Err())
 	_, ok := ctx.Deadline()
@@ -69,6 +72,13 @@ func (r *leaseContextRecorder) ReleasePartitionLease(ctx context.Context, _ stri
 		fn()
 	}
 	return nil
+}
+
+// leaseCalls returns every claim, renewal, and release recorded so far.
+func (r *leaseContextRecorder) leaseCalls() []leaseCall {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]leaseCall(nil), r.calls...)
 }
 
 func (r *leaseContextRecorder) snapshot() (claimErrs []error, claimDL []bool, claimExit []error, releases int, relErrs []error, relDL []bool) {
@@ -95,7 +105,7 @@ func cancelParentOnCall(cancel context.CancelFunc, call int) func(context.Contex
 
 func leaseContextConfig(ttl time.Duration) PartitionProcessorConfig {
 	return PartitionProcessorConfig{
-		Domain: string(reducercontract.DomainHandlesRoute), PartitionID: 0, PartitionCount: 1,
+		Domain: string(reducercontract.DomainHandlesRoute), PartitionID: 1, PartitionCount: 2,
 		LeaseOwner: "w-1", LeaseTTL: ttl, BatchLimit: 10,
 	}
 }
@@ -118,6 +128,7 @@ func TestProcessPartitionOnceReleasesOnGrantedClaimError(t *testing.T) {
 	if relErrs[0] != nil {
 		t.Fatalf("release ctx err = %v, want live context", relErrs[0])
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }
 
 func TestProcessPartitionOnceClaimSurvivesShutdownCancel(t *testing.T) {
@@ -139,6 +150,7 @@ func TestProcessPartitionOnceClaimSurvivesShutdownCancel(t *testing.T) {
 	if releases != 1 || relErrs[0] != nil || !relDL[0] {
 		t.Fatalf("releases=%d relErrs=%v relDL=%v, want one bounded release on a live context", releases, relErrs, relDL)
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }
 
 func TestProcessPartitionOnceStartsNoClaimAfterShutdown(t *testing.T) {
@@ -154,6 +166,7 @@ func TestProcessPartitionOnceStartsNoClaimAfterShutdown(t *testing.T) {
 	if len(claimErrs) != 0 || releases != 0 {
 		t.Fatalf("claims=%d releases=%d after shutdown, want 0 and 0: the claim ignores cancellation, so none may start (#12560)", len(claimErrs), releases)
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }
 
 func TestSharedProjectionHeartbeatRenewalSurvivesStopCancel(t *testing.T) {
@@ -189,6 +202,7 @@ func TestSharedProjectionHeartbeatRenewalSurvivesStopCancel(t *testing.T) {
 			t.Fatalf("renewal %d has no deadline, want bounded claim context", i)
 		}
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }
 
 // heartbeatObservers returns telemetry instruments on a manual reader and a
@@ -267,6 +281,7 @@ func TestSharedProjectionHeartbeatDropsRenewalErrorAfterStop(t *testing.T) {
 	if strings.Contains(logs.String(), "level=ERROR") {
 		t.Fatalf("logs = %q, want no ERROR for a renewal that failed after stop", logs.String())
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }
 
 // TestSharedProjectionHeartbeatReportsRenewalErrorBeforeStop is the positive
@@ -288,4 +303,45 @@ func TestSharedProjectionHeartbeatReportsRenewalErrorBeforeStop(t *testing.T) {
 	if !strings.Contains(logs.String(), "level=ERROR") {
 		t.Fatalf("logs = %q, want an ERROR for the failed renewal", logs.String())
 	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
+}
+
+// TestSharedProjectionHeartbeatReportsRefusalAfterStop holds a renewal in
+// flight, stops the heartbeat, then refuses the renewal. A refusal means
+// another owner holds the lease: stop waits for the renewal before the
+// release runs, so this owner's own release cannot cause it. The cycle's
+// writes already ran without the lease, so the refusal must reach stop(),
+// the missed-heartbeat counter, and the ERROR log, even after stop
+// (#12560).
+func TestSharedProjectionHeartbeatReportsRefusalAfterStop(t *testing.T) {
+	t.Parallel()
+	inst, reader, logger, logs := heartbeatObservers(t)
+	started, gate := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	leases := &leaseContextRecorder{claimFn: func(context.Context, int) (bool, error) {
+		once.Do(func() { close(started) })
+		<-gate
+		return false, nil
+	}}
+	hbCtx, stop := startSharedProjectionLeaseHeartbeat(context.Background(), leaseContextConfig(2*time.Millisecond), leases, inst, logger)
+	waitClosed(t, started, "heartbeat renewal never started")
+	stopErr := make(chan error, 1)
+	go func() { stopErr <- stop() }()
+	waitClosed(t, hbCtx.Done(), "stop() did not cancel the heartbeat context")
+	close(gate)
+	select {
+	case err := <-stopErr:
+		if !errors.Is(err, errSharedProjectionLeaseHeartbeatRejected) {
+			t.Fatalf("stop() = %v, want the heartbeat rejection: a refused renewal proves the lease was lost", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("stop() did not return")
+	}
+	if got := heartbeatMissedTotal(t, reader); got != 1 {
+		t.Fatalf("heartbeat missed = %d, want 1 for a renewal refused after stop", got)
+	}
+	if !strings.Contains(logs.String(), "level=ERROR") {
+		t.Fatalf("logs = %q, want an ERROR for a renewal refused after stop", logs.String())
+	}
+	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }

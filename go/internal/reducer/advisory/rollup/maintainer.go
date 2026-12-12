@@ -46,8 +46,10 @@ const (
 	defaultLeaseTTL                = 6 * time.Minute
 	minHeartbeatInterval           = 5 * time.Millisecond
 	maxConsecutiveLeaseRenewErrors = 2
-	defaultReleaseWait             = 5 * time.Second
-	maxBackoff                     = 5 * time.Minute
+	// advisoryRollupLeaseRenewMaxTimeout caps each heartbeat renewal at
+	// min(TTL, 5s) on its shutdown-surviving context (#12560).
+	advisoryRollupLeaseRenewMaxTimeout = 5 * time.Second
+	maxBackoff                         = 5 * time.Minute
 )
 
 // Store is the storage contract Maintainer drives on each leased tick.
@@ -203,7 +205,7 @@ func (m Maintainer) startLeaseHeartbeat(
 	if interval < minHeartbeatInterval {
 		interval = minHeartbeatInterval
 	}
-	renewTimeout := defaultReleaseWait
+	renewTimeout := advisoryRollupLeaseRenewMaxTimeout
 	if ttl < renewTimeout {
 		renewTimeout = ttl
 	}
@@ -237,7 +239,12 @@ func (m Maintainer) startLeaseHeartbeat(
 				renewCtx, cancelRenew := context.WithTimeout(context.WithoutCancel(hbCtx), renewTimeout)
 				ok, renewErr := m.LeaseManager.ClaimPartitionLease(renewCtx, Domain, 0, 1, owner, ttl)
 				cancelRenew()
-				if hbCtx.Err() != nil {
+				// A renewal error that lands after stop is dropped: no
+				// error class proves the lease was lost and the
+				// owner-scoped release follows. A refusal is always
+				// reported, even after stop: it means another owner
+				// holds the lease (#12560).
+				if renewErr != nil && hbCtx.Err() != nil {
 					return
 				}
 				if renewErr != nil {

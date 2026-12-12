@@ -13,8 +13,11 @@ Reducer side runner (`Maintainer`) that maintains the precomputed
   delay shutdown by up to 20s (10s claim + 10s release; #12560); renewals
   keep their shorter per-call bound (min(TTL, 5s)), no renewal starts once
   the heartbeat is told to stop, and the heartbeat stops before the
-  release. `ReleasePartitionLease` begins its transaction on the release
-  context, so its `COMMIT` is bounded too. Every claim error is followed by
+  release. A renewal error that lands after stop is dropped, because no
+  error class proves the lease was lost and the release follows; a refusal
+  is always reported, even after stop, with the lost-lease WARN.
+  `ReleasePartitionLease` begins its transaction on the release context,
+  so its `COMMIT` is bounded too. Every claim error is followed by
   an owner-scoped release, because a claim can commit before it errors; the
   release WARN carries `release_trigger` (`claim_error` with `claim_error`,
   or `cycle_exit`).
