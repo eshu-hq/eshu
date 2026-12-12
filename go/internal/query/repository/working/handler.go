@@ -42,7 +42,7 @@ type Handler struct {
 
 // Mount registers GET /api/v0/repositories/{repo_id}/working-context on mux.
 func (h *Handler) Mount(mux *http.ServeMux) {
-	mux.HandleFunc("GET "+route, h.GetRepositoryWorkingContext)
+	mux.HandleFunc("GET /api/v0/repositories/{repo_id}/working-context", h.GetRepositoryWorkingContext)
 }
 
 func (h *Handler) profile() querycontract.QueryProfile {
