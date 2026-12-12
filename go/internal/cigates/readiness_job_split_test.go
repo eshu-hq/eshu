@@ -80,14 +80,16 @@ const (
 )
 
 type readinessStep struct {
-	Name            string            `yaml:"name"`
-	ID              string            `yaml:"id"`
-	Run             string            `yaml:"run"`
-	Uses            string            `yaml:"uses"`
-	If              string            `yaml:"if"`
-	ContinueOnError string            `yaml:"continue-on-error"`
-	With            map[string]string `yaml:"with"`
-	Env             map[string]string `yaml:"env"`
+	Name             string            `yaml:"name"`
+	ID               string            `yaml:"id"`
+	Run              string            `yaml:"run"`
+	Uses             string            `yaml:"uses"`
+	If               string            `yaml:"if"`
+	ContinueOnError  string            `yaml:"continue-on-error"`
+	Shell            string            `yaml:"shell"`
+	WorkingDirectory string            `yaml:"working-directory"`
+	With             map[string]string `yaml:"with"`
+	Env              map[string]string `yaml:"env"`
 }
 
 func checkReadinessSplit(workflow []byte) string {

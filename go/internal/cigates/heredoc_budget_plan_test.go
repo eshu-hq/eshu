@@ -72,9 +72,15 @@ func TestHeredocBudgetGateIsSelectedOnScriptsOnlyPRs(t *testing.T) {
 	}
 }
 
+// heredocBudgetCommand is the one accepted heredoc-budget invocation. It is a
+// literal rather than read from the registry, so a matching edit to both the
+// row and the workflow step (adding -update, or raising -budget) cannot turn
+// the gate into a no-op while this test stays green.
+const heredocBudgetCommand = "cd go && go run ./cmd/heredoc-budget -baseline ../scripts/heredoc-budget-baseline.txt"
+
 // TestHeredocBudgetStepRunsInStaticContractWorkflow pins the CI half of
 // #12612: selecting the gate is not enough, the planned static-contract
-// gate job must run the registry row's command as an unconditional step.
+// gate job must run the pinned command as an unconditional step.
 func TestHeredocBudgetStepRunsInStaticContractWorkflow(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..")
@@ -86,7 +92,9 @@ func TestHeredocBudgetStepRunsInStaticContractWorkflow(t *testing.T) {
 	if idx < 0 || reg.Gates[idx].Local == nil {
 		t.Fatal("registry has no heredoc-budget gate with a local command")
 	}
-	want := reg.Gates[idx].Local.Command
+	if got := reg.Gates[idx].Local.Command; got != heredocBudgetCommand {
+		t.Errorf("heredoc-budget local.command = %q, want %q", got, heredocBudgetCommand)
+	}
 	gate, ok := loadWorkflowJobs(t, "static-contract-gates.yml")["gate"]
 	if !ok {
 		t.Fatal("static-contract-gates.yml has no gate job")
@@ -106,8 +114,10 @@ func TestHeredocBudgetStepRunsInStaticContractWorkflow(t *testing.T) {
 		t.Fatalf("gate job has %d heredoc-budget steps, want 1", len(found))
 	}
 	step := found[0]
-	if strings.TrimSpace(step.Run) != want || step.If != "" || step.ContinueOnError != "" {
-		t.Errorf("heredoc-budget step run=%q if=%q continue-on-error=%q, want run=%q with no if or continue-on-error",
-			step.Run, step.If, step.ContinueOnError, want)
+	if strings.TrimSpace(step.Run) != heredocBudgetCommand || step.If != "" || step.ContinueOnError != "" ||
+		step.Shell != "" || step.WorkingDirectory != "" {
+		t.Errorf("heredoc-budget step run=%q if=%q continue-on-error=%q shell=%q working-directory=%q, "+
+			"want run=%q with no if, continue-on-error, shell or working-directory",
+			step.Run, step.If, step.ContinueOnError, step.Shell, step.WorkingDirectory, heredocBudgetCommand)
 	}
 }
