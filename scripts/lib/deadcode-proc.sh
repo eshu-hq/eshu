@@ -66,8 +66,7 @@ pid_running() {
     IFS= read -r -d '' content 2>/dev/null <"${proc_root}/$1/stat" || true
     [ -n "${content}" ] || return 1
     rest="${content##*) }"
-    [ "${rest%% *}" != "Z" ]
-    return
+    if [ "${rest%% *}" != "Z" ]; then return 0; else return 1; fi
   fi
   kill -0 "$1" 2>/dev/null || return 1
   if command -v ps >/dev/null 2>&1; then
