@@ -54,6 +54,18 @@ const ROLE_BUCKETS: ReadonlyArray<{ readonly role: string; readonly key: string 
   { role: "repository", key: "Repositories" },
 ];
 
+// titleNamespace mirrors go/internal/query/repository/groups.go's
+// titleRepositoryGroup so source rows (server-titled group_key) and dependency
+// rows (falling back to the raw first repoSlug segment) land in the same org
+// card rather than splitting one org into two cards.
+function titleNamespace(value: string): string {
+  return value
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+    .join(" ");
+}
+
 function groupKeysFor(repository: RepoListItem, groupBy: RepoGroupBy): readonly string[] {
   if (groupBy === "role") {
     const role = repoRole(repository);
@@ -61,7 +73,11 @@ function groupKeysFor(repository: RepoListItem, groupBy: RepoGroupBy): readonly 
   }
   if (groupBy === "platform") {
     const platforms = repoPlatforms(repository);
-    if (platforms.length > 0) return platforms.map((platform) => platform.toUpperCase());
+    if (platforms.length > 0) {
+      return [
+        ...new Set(platforms.map((platform) => platform.trim().toUpperCase()).filter(Boolean)),
+      ];
+    }
     return [repoRole(repository) === "iac" ? "IaC / No Runtime" : "No Platform Observed"];
   }
   if (groupBy === "org") {
@@ -73,7 +89,7 @@ function groupKeysFor(repository: RepoListItem, groupBy: RepoGroupBy): readonly 
       return [repository.groupKey.trim()];
     }
     const first = repository.repoSlug.split(/[\\/]/).filter(Boolean)[0] ?? "";
-    return [first || "Unattributed"];
+    return [first ? titleNamespace(first) : "Unattributed"];
   }
   return [repositoryGroupKey(repository)];
 }
@@ -168,55 +184,6 @@ export function repositoryGroups(
   );
 }
 
-export function filterRepositoryGroups(
-  groups: readonly RepoGroup[],
-  query: string,
-): readonly RepoGroup[] {
-  if (query === "") return groups;
-  const filtered: RepoGroup[] = [];
-  for (const group of groups) {
-    if (group.key.toLowerCase().includes(query)) {
-      filtered.push(group);
-      continue;
-    }
-    const repositories = group.repositories.filter((repository) =>
-      repositoryMatchesQuery(repository, query),
-    );
-    if (repositories.length > 0) filtered.push({ ...group, repositories });
-  }
-  return filtered;
-}
-
-// filterGroupsByKind narrows every group to source or dependency repositories
-// and drops groups left empty. "all" returns the input unchanged.
-export function filterGroupsByKind(
-  groups: readonly RepoGroup[],
-  kind: RepoKindFilter,
-): readonly RepoGroup[] {
-  if (kind === "all") return groups;
-  const wantDependency = kind === "dependency";
-  const filtered: RepoGroup[] = [];
-  for (const group of groups) {
-    const repositories = group.repositories.filter(
-      (repository) => repository.isDependency === wantDependency,
-    );
-    if (repositories.length > 0) filtered.push({ ...group, repositories });
-  }
-  return filtered;
-}
-
-export function countRepositoryKinds(groups: readonly RepoGroup[]): RepoKindCounts {
-  let dependency = 0;
-  let total = 0;
-  for (const group of groups) {
-    for (const repository of group.repositories) {
-      total += 1;
-      if (repository.isDependency) dependency += 1;
-    }
-  }
-  return { all: total, source: total - dependency, dependency };
-}
-
 // groupEvidenceNote renders the group's evidence as readable lowercase words.
 // The raw wire enums stay available to operators through the title attribute
 // the caller sets from group.reason.
@@ -236,11 +203,17 @@ function humanizeEnum(value: string): string {
   return value.replace(/[_-]+/g, " ").trim().toLowerCase();
 }
 
-function repositoryMatchesQuery(repository: RepoListItem, query: string): boolean {
+function repositoryMatchesQuery(
+  repository: RepoListItem,
+  query: string,
+  groupBy: RepoGroupBy,
+): boolean {
   const haystack = [
     repository.name,
     repository.repoSlug,
     repository.groupKey,
+    repositoryGroupKey(repository),
+    ...groupKeysFor(repository, groupBy),
     repoRole(repository),
     ...repoPlatforms(repository),
     ...repoInfraFamilies(repository),
@@ -252,17 +225,15 @@ function repositoryMatchesQuery(repository: RepoListItem, query: string): boolea
 
 // List-level filtering keeps the Table view honest when a grouping dimension
 // (platform) places one repository in several groups: rows and counts come
-// from the flat list, never from flattening groups.
+// from the flat list, never from flattening groups. Passing groupBy lets a
+// search also match any displayed group card title in the active dimension.
 export function filterRepositoriesByQuery(
   repositories: readonly RepoListItem[],
   query: string,
+  groupBy: RepoGroupBy = "role",
 ): readonly RepoListItem[] {
   if (query === "") return repositories;
-  return repositories.filter(
-    (repository) =>
-      repositoryMatchesQuery(repository, query) ||
-      repositoryGroupKey(repository).toLowerCase().includes(query),
-  );
+  return repositories.filter((repository) => repositoryMatchesQuery(repository, query, groupBy));
 }
 
 export function filterRepositoriesByKind(

@@ -7,13 +7,11 @@
 }
 
 .repo-search {
-  flex: 0 1 420px;
-  min-width: min(320px, 100%);
-  max-width: 520px;
+  flex: 1 1 260px;
+  min-width: min(240px, 100%);
+  max-width: 420px;
   height: 44px;
   margin: 0;
-  margin-left: 0;
-  justify-self: start;
 }
 
 .repo-groupby {
@@ -62,11 +60,6 @@
   display: inline-flex;
   flex-wrap: wrap;
   gap: 5px;
-}
-
-.repo-toolbar .repo-search {
-  margin-left: 0;
-  margin-right: auto;
 }
 
 .repo-group-grid {

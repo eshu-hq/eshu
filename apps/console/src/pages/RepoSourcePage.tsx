@@ -201,8 +201,11 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
   const indexedRef = refConflict
     ? refConflict.indexedRef
     : tree?.ref || selectedBranch?.headSha || branchOptions[0]?.headSha || "";
-  // The branch name is not repeated next to the Ref dropdown: the select
-  // already shows it, and the indexed-ref pill carries the commit.
+  // Show the branch name alongside the SHA when only a single branch exists
+  // (no dropdown rendered); when the Ref select is shown, avoid repeating it.
+  const indexedBranchName = refConflict
+    ? ""
+    : selectedBranch?.name || branchOptions[0]?.name || branches?.defaultBranch || "";
   const lastIndexedAt = refConflict
     ? null
     : (selectedBranch?.lastIndexedAt ?? branchOptions[0]?.lastIndexedAt ?? null);
@@ -270,6 +273,8 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
                 ))}
               </select>
             </label>
+          ) : indexedBranchName && indexedBranchName !== indexedRef ? (
+            <span className="t-mut mono">{indexedBranchName}</span>
           ) : null}
           {lastIndexedAt ? (
             <span className="t-mut mono">{new Date(lastIndexedAt).toLocaleString()}</span>

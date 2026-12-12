@@ -26,9 +26,23 @@ export interface RepoListItem {
   // hand keep compiling; readers should use the repoRole / repoPlatforms /
   // repoInfraFamilies / repoWorkloadCount helpers for the fallback rules.
   readonly role?: RepoRole;
+  // True when the wire response supplied a valid role; false when the loader
+  // fell back because an older server omitted it, so summary tiles can avoid
+  // presenting missing server role counts as zero.
+  readonly roleReported?: boolean;
   readonly workloadCount?: number;
   readonly platforms?: readonly string[];
   readonly infraFamilies?: readonly string[];
+}
+
+export function hasReportedRepoRole(repo: RepoListItem): boolean {
+  if (typeof repo.roleReported === "boolean") return repo.roleReported;
+  return (
+    repo.role === "service" ||
+    repo.role === "iac" ||
+    repo.role === "library" ||
+    repo.role === "repository"
+  );
 }
 
 export function repoRole(repo: RepoListItem): RepoRole {
@@ -138,22 +152,27 @@ function repoDisplayName(repo: RepoRecord): string {
   return repoSlugLeaf(str(repo.repo_slug)) || name || str(repo.id);
 }
 
-function normalizeRepoRole(value: unknown, isDependency: boolean): RepoRole {
+function parseWireRepoRole(value: unknown): RepoRole | null {
   const role = str(value).trim().toLowerCase();
   if (role === "service" || role === "iac" || role === "library" || role === "repository") {
     return role;
   }
-  return isDependency ? "library" : "repository";
+  return null;
 }
 
-function dedupedStrings(values: readonly unknown[] | undefined): string[] {
+function dedupedStringsCaseInsensitive(values: readonly unknown[] | undefined): string[] {
   const seen = new Set<string>();
-  if (!Array.isArray(values)) return [];
+  const out: string[] = [];
+  if (!Array.isArray(values)) return out;
   for (const value of values) {
     const text = str(value).trim();
-    if (text !== "") seen.add(text);
+    if (text === "") continue;
+    const key = text.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(text);
   }
-  return [...seen];
+  return out;
 }
 
 // humanizeGroupKey strips a legacy raw "repository:" identifier prefix from a
@@ -169,8 +188,9 @@ export function humanizeGroupKey(groupKey: string, groupSource: string): string 
 
 function repoListItem(r: RepoRecord): RepoListItem {
   const isDependency = r.is_dependency === true;
-  const platforms = dedupedStrings(r.platforms);
-  const platformSet = new Set(platforms);
+  const wireRole = parseWireRepoRole(r.role);
+  const platforms = dedupedStringsCaseInsensitive(r.platforms);
+  const platformKeys = new Set(platforms.map((platform) => platform.toLowerCase()));
   const groupSource = str(r.group_source);
   return {
     id: str(r.id) || str(r.name),
@@ -183,13 +203,16 @@ function repoListItem(r: RepoRecord): RepoListItem {
     groupTruth: str(r.group_truth),
     groupKind: str(r.group_kind),
     groupReason: str(r.group_reason),
-    role: normalizeRepoRole(r.role, isDependency),
+    role: wireRole ?? (isDependency ? "library" : "repository"),
+    roleReported: wireRole !== null,
     workloadCount:
       typeof r.workload_count === "number" && Number.isFinite(r.workload_count)
         ? r.workload_count
         : 0,
     platforms,
-    infraFamilies: dedupedStrings(r.infra_families).filter((family) => !platformSet.has(family)),
+    infraFamilies: dedupedStringsCaseInsensitive(r.infra_families).filter(
+      (family) => !platformKeys.has(family.toLowerCase()),
+    ),
   };
 }
 

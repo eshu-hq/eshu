@@ -42,11 +42,11 @@ export async function executeRepositoryDetailsWorkflow(
   workflow: Extract<RouteWorkflowSpec, { readonly kind: "repositoryDetails" }>,
   waitForQuiet: WaitForApiQuiet,
 ): Promise<RouteWorkflowObservation> {
-  const gridTab = page.getByRole("button", { name: "Table", exact: true });
-  if ((await visibleCount(gridTab)) !== 1) {
-    return failed(workflow.id, "repository grid control was not available");
+  const tableTab = page.getByRole("button", { name: "Table", exact: true });
+  if ((await visibleCount(tableTab)) !== 1) {
+    return failed(workflow.id, "repository table control was not available");
   }
-  await gridTab.click();
+  await tableTab.click();
   const row = page
     .locator('[aria-label="Repository grid workbench"] tbody tr:not(:has(td.empty))')
     .first();

@@ -93,6 +93,86 @@ describe("RepoSourcePage meta and files ergonomics", () => {
     expect(screen.getByRole("link", { name: "Code graph" })).toHaveAttribute("href", "/code-graph");
   });
 
+  it("shows the branch name beside the commit SHA when only one branch exists, and hides the duplicate label when the Ref select renders", async () => {
+    const singleBranchClient = {
+      get: async (path: string) => {
+        if (path.includes("/stats")) {
+          return {
+            data: { repository: { id: "repository:r_1", name: "widget" } },
+            error: null,
+            truth: null,
+          };
+        }
+        if (path.includes("/branches")) {
+          return {
+            data: {
+              default_branch: "main",
+              branches: [{ name: "main", head_sha: "abcdef123456" }],
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        return { data: { ref: "abcdef123456", path: "", entries: [] }, error: null, truth: null };
+      },
+    } as unknown as EshuApiClient;
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/repositories/repository%3Ar_1/source"]}>
+        <Routes>
+          <Route
+            path="/repositories/:id/source"
+            element={<RepoSourcePage client={singleBranchClient} />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("abcdef1234")).toBeInTheDocument();
+    expect(screen.getByText("main")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Repository ref")).not.toBeInTheDocument();
+    unmount();
+
+    const multiBranchClient = {
+      get: async (path: string) => {
+        if (path.includes("/stats")) {
+          return {
+            data: { repository: { id: "repository:r_1", name: "widget" } },
+            error: null,
+            truth: null,
+          };
+        }
+        if (path.includes("/branches")) {
+          return {
+            data: {
+              default_branch: "main",
+              branches: [
+                { name: "main", head_sha: "abcdef123456" },
+                { name: "release", head_sha: "9876543210ab" },
+              ],
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        return { data: { ref: "abcdef123456", path: "", entries: [] }, error: null, truth: null };
+      },
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/repositories/repository%3Ar_1/source"]}>
+        <Routes>
+          <Route
+            path="/repositories/:id/source"
+            element={<RepoSourcePage client={multiBranchClient} />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByLabelText("Repository ref")).toBeInTheDocument();
+    // Only the <option> carries "main" (no duplicate sibling span).
+    expect(screen.getAllByText(/^main/)).toHaveLength(1);
+  });
+
   it("falls back to a plain snapshot label when counts are unavailable", async () => {
     expect(sourceSnapshotLabel(null)).toBe("Indexed source snapshot");
     expect(

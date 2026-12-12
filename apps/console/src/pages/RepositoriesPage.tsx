@@ -7,6 +7,7 @@ import { Link } from "react-router";
 
 import type { EshuApiClient } from "../api/client";
 import {
+  hasReportedRepoRole,
   loadRepositories,
   loadRepositoryDetail,
   repoInfraFamilies,
@@ -104,13 +105,14 @@ export function RepositoriesPage({
   // kind filter, so each pill previews what selecting it would show — and a
   // grouping dimension that repeats a repository across groups (platform)
   // can never inflate the Table rows or the summary counts.
-  const queryRows = filterRepositoriesByQuery(repos ?? [], query);
+  const queryRows = filterRepositoriesByQuery(repos ?? [], query, groupBy);
   const kindCounts = countKindsInList(queryRows);
   const rows = filterRepositoriesByKind(queryRows, kind);
   const groups = repositoryGroups(rows, groupBy);
   const selectedRow = selected ? (rows.find((row) => row.id === selected) ?? null) : null;
   const activeSelected = selectedRow?.id ?? null;
   const dependencyCount = rows.filter((row) => row.isDependency).length;
+  const hasRoleMetadata = rows.length === 0 || rows.some((row) => hasReportedRepoRole(row));
   const serviceCount = rows.filter((row) => repoRole(row) === "service").length;
   const iacCount = rows.filter((row) => repoRole(row) === "iac").length;
   const sourceLabel = model?.source === "live" ? "live API" : "component model";
@@ -119,7 +121,7 @@ export function RepositoriesPage({
     setQ(nextValue);
     if (!selected) return;
     const nextRows = filterRepositoriesByKind(
-      filterRepositoriesByQuery(repos ?? [], nextValue.trim().toLowerCase()),
+      filterRepositoriesByQuery(repos ?? [], nextValue.trim().toLowerCase(), groupBy),
       kind,
     );
     if (!nextRows.some((row) => row.id === selected)) {
@@ -175,10 +177,20 @@ export function RepositoriesPage({
           />
         </div>
         <div className="seg" role="group" aria-label="Repository view">
-          <button className={view === "grid" ? "active" : ""} onClick={() => setView("grid")}>
+          <button
+            type="button"
+            className={view === "grid" ? "active" : ""}
+            aria-pressed={view === "grid"}
+            onClick={() => setView("grid")}
+          >
             Table
           </button>
-          <button className={view === "groups" ? "active" : ""} onClick={() => setView("groups")}>
+          <button
+            type="button"
+            className={view === "groups" ? "active" : ""}
+            aria-pressed={view === "groups"}
+            onClick={() => setView("groups")}
+          >
             Grouped
           </button>
         </div>
@@ -216,15 +228,15 @@ export function RepositoriesPage({
         <StatTile label="Repositories" value={rows.length} color="var(--blue)" sub={sourceLabel} />
         <StatTile
           label="Services & Workers"
-          value={serviceCount}
+          value={hasRoleMetadata ? serviceCount : "—"}
           color="var(--teal)"
-          sub="runnable workloads"
+          sub={hasRoleMetadata ? "runnable workloads" : "role metadata unavailable"}
         />
         <StatTile
           label="IaC & GitOps"
-          value={iacCount}
+          value={hasRoleMetadata ? iacCount : "—"}
           color="var(--violet)"
-          sub="Terraform / Helm / ArgoCD"
+          sub={hasRoleMetadata ? "Terraform / Helm / ArgoCD" : "role metadata unavailable"}
         />
         <Link
           to="/dependencies"
