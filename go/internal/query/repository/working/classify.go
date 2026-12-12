@@ -15,19 +15,6 @@ const (
 	sectionPackage
 )
 
-func (k sectionKind) String() string {
-	switch k {
-	case sectionGitOps:
-		return "gitops_controllers"
-	case sectionCI:
-		return "ci_cd_dependencies"
-	case sectionPackage:
-		return "package_and_tf_deps"
-	default:
-		return "other"
-	}
-}
-
 // edgeFact is the classification input for one Repository-to-Repository edge.
 // ciKind is true when the edge's persisted evidence_kinds hold one of
 // ciEvidenceKinds; the Cypher computes it so the kinds list never leaves the
