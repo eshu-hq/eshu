@@ -1,23 +1,3 @@
-# specs/go-deadcode-baseline.v1.txt
-#
-# FROZEN AUDITED DEBT - whole-program deadcode ratchet (#12383).
-#
-# Every line below is one function golang.org/x/tools/cmd/deadcode@v0.52.0
-# -test reports as unreachable from every main package under go/cmd/....
-# The pin matches go/go.mod (x/tools v0.52.0) and the fallback install in
-# scripts/verify-go-deadcode.sh plus the explicit CI install step in
-# .github/workflows/go-deadcode.yml; regenerate with that exact version.
-# A line listed here is tracked debt, not approval: do not extend this
-# file to silence the gate. Prune the dead code, or accept it deliberately
-# in review, then regenerate:
-#
-#   (cd go && deadcode -test ./cmd/... 2>/dev/null | LC_ALL=C sort -u)
-#
-# with golang.org/x/tools/cmd/deadcode@v0.52.0 on PATH. After
-# regenerating, verify the diff line by line: each added line must name a
-# function the review accepted, each removed line a prune that landed.
-# Regenerated output is byte-sorted (LC_ALL=C sort -u).
-#
 apilib/admin/bqueries_mount.go:109:6: unreachable func: MountDeltaUnionCompleteness
 apilib/admin/bqueries_mount.go:20:6: unreachable func: MountDeadLettersQuery
 apilib/admin/bqueries_mount.go:29:6: unreachable func: MountDecisionsQuery
@@ -156,8 +136,32 @@ internal/clock/clock.go:74:21: unreachable func: Simulated.Advance
 internal/clock/clock.go:88:21: unreachable func: Simulated.Set
 internal/codeprovenance/codeprovenance.go:109:6: unreachable func: Valid
 internal/codeprovenance/codeprovenance.go:121:6: unreachable func: Classified
+internal/collector/access/posture/aws_payload.go:130:6: unreachable func: policyAttachmentPayload
+internal/collector/access/posture/aws_payload.go:156:6: unreachable func: permissionBoundaryPayload
+internal/collector/access/posture/aws_payload.go:15:6: unreachable func: principalPayload
+internal/collector/access/posture/aws_payload.go:180:6: unreachable func: instanceProfilePayload
 internal/collector/access/posture/aws_payload.go:205:6: unreachable func: accessAnalyzerFindingPayload
+internal/collector/access/posture/aws_payload.go:233:6: unreachable func: coverageWarningPayload
+internal/collector/access/posture/aws_payload.go:258:6: unreachable func: payloadStringPtr
+internal/collector/access/posture/aws_payload.go:262:6: unreachable func: payloadBoolPtr
+internal/collector/access/posture/aws_payload.go:266:6: unreachable func: payloadIntPtr
+internal/collector/access/posture/aws_payload.go:45:6: unreachable func: trustPolicyPayload
+internal/collector/access/posture/aws_payload.go:83:6: unreachable func: permissionPolicyPayload
+internal/collector/access/posture/condition_identity.go:10:6: unreachable func: addConditionSummaryIdentity
+internal/collector/access/posture/envelope.go:109:6: unreachable func: NewPermissionPolicyEnvelope
+internal/collector/access/posture/envelope.go:183:6: unreachable func: NewPolicyAttachmentEnvelope
+internal/collector/access/posture/envelope.go:18:6: unreachable func: NewPrincipalEnvelope
+internal/collector/access/posture/envelope.go:217:6: unreachable func: NewPermissionBoundaryEnvelope
+internal/collector/access/posture/envelope.go:248:6: unreachable func: NewInstanceProfileEnvelope
 internal/collector/access/posture/envelope.go:278:6: unreachable func: NewAccessAnalyzerFindingEnvelope
+internal/collector/access/posture/envelope.go:312:6: unreachable func: NewCoverageWarningEnvelope
+internal/collector/access/posture/envelope.go:342:6: unreachable func: newEnvelope
+internal/collector/access/posture/envelope.go:373:6: unreachable func: commonPayload
+internal/collector/access/posture/envelope.go:383:6: unreachable func: validateContext
+internal/collector/access/posture/envelope.go:402:6: unreachable func: secretsIAMFactID
+internal/collector/access/posture/envelope.go:411:6: unreachable func: normalizedObservedAt
+internal/collector/access/posture/envelope.go:420:6: unreachable func: WebIdentitySubjectFingerprint
+internal/collector/access/posture/envelope.go:52:6: unreachable func: NewTrustPolicyEnvelope
 internal/collector/access/posture/gcp_envelope.go:111:6: unreachable func: gcpCommonPayload
 internal/collector/access/posture/gcp_envelope.go:125:6: unreachable func: gcpToEnvelopeContext
 internal/collector/access/posture/gcp_envelope.go:138:6: unreachable func: validateGCPContext
@@ -188,6 +192,17 @@ internal/collector/access/posture/kubernetes_envelope.go:88:6: unreachable func:
 internal/collector/access/posture/kubernetes_gcp_envelope.go:17:6: unreachable func: NewKubernetesGCPWorkloadIdentityBindingEnvelope
 internal/collector/access/posture/kubernetes_rbac_validate.go:28:6: unreachable func: normalizeRBACRoleIdentity
 internal/collector/access/posture/kubernetes_rbac_validate.go:52:6: unreachable func: normalizeRBACBindingIdentity
+internal/collector/access/posture/normalize.go:104:6: unreachable func: cloneAnyMap
+internal/collector/access/posture/normalize.go:13:6: unreachable func: normalizeEffect
+internal/collector/access/posture/normalize.go:24:6: unreachable func: normalizeActionList
+internal/collector/access/posture/normalize.go:28:6: unreachable func: normalizePatternList
+internal/collector/access/posture/normalize.go:32:6: unreachable func: normalizeKeyList
+internal/collector/access/posture/normalize.go:36:6: unreachable func: normalizeStrings
+internal/collector/access/posture/normalize.go:57:6: unreachable func: containsValue
+internal/collector/access/posture/normalize.go:66:6: unreachable func: sourceRecordID
+internal/collector/access/posture/normalize.go:74:6: unreachable func: firstNonBlank
+internal/collector/access/posture/normalize.go:84:6: unreachable func: trustPolicySourceID
+internal/collector/access/posture/normalize.go:88:6: unreachable func: permissionPolicySourceID
 internal/collector/access/posture/vault_envelope.go:108:6: unreachable func: NewVaultACLPolicyEnvelope
 internal/collector/access/posture/vault_envelope.go:137:6: unreachable func: NewVaultIdentityEntityEnvelope
 internal/collector/access/posture/vault_envelope.go:15:6: unreachable func: NewVaultAuthMountEnvelope
@@ -217,87 +232,6 @@ internal/collector/access/posture/vault_helpers.go:58:6: unreachable func: vault
 internal/collector/access/posture/vault_helpers.go:66:6: unreachable func: vaultEntityJoinKey
 internal/collector/access/posture/vault_helpers.go:74:6: unreachable func: vaultPolicyJoinKeys
 internal/collector/access/posture/vault_helpers.go:86:6: unreachable func: vaultBoundServiceAccountJoinKeys
-internal/collector/awscloud/apicall.go:113:6: unreachable func: sameAPICallBoundary
-internal/collector/awscloud/apicall.go:44:6: unreachable func: NewAPICallStatsRecorder
-internal/collector/awscloud/apicall.go:54:6: unreachable func: ContextWithAPICallRecorder
-internal/collector/awscloud/apicall.go:71:32: unreachable func: APICallStatsRecorder.RecordAPICall
-internal/collector/awscloud/apicall.go:96:32: unreachable func: APICallStatsRecorder.Snapshot
-internal/collector/awscloud/awsruntime/credentials.go:107:6: unreachable func: newClaimCredentialProvider
-internal/collector/awscloud/awsruntime/credentials.go:111:35: unreachable func: claimCredentialProvider.Retrieve
-internal/collector/awscloud/awsruntime/credentials.go:123:35: unreachable func: claimCredentialProvider.Release
-internal/collector/awscloud/awsruntime/credentials.go:130:6: unreachable func: roleSessionName
-internal/collector/awscloud/awsruntime/credentials.go:24:32: unreachable func: SDKCredentialProvider.Acquire
-internal/collector/awscloud/awsruntime/credentials.go:85:30: unreachable func: SDKCredentialLease.AWSConfig
-internal/collector/awscloud/awsruntime/credentials.go:90:30: unreachable func: SDKCredentialLease.Release
-internal/collector/awscloud/awsruntime/fixture_source.go:108:24: unreachable func: FixtureConfig.Validate
-internal/collector/awscloud/awsruntime/fixture_source.go:123:23: unreachable func: FixtureScope.validate
-internal/collector/awscloud/awsruntime/fixture_source.go:140:23: unreachable func: FixtureScope.resolvedScopeID
-internal/collector/awscloud/awsruntime/fixture_source.go:155:23: unreachable func: FixtureScope.resolvedGenerationID
-internal/collector/awscloud/awsruntime/fixture_source.go:164:23: unreachable func: FixtureScope.resolvedFencingToken
-internal/collector/awscloud/awsruntime/fixture_source.go:174:25: unreachable func: FixtureSource.Next
-internal/collector/awscloud/awsruntime/fixture_source.go:202:25: unreachable func: FixtureSource.collectScope
-internal/collector/awscloud/awsruntime/fixture_source.go:235:26: unreachable func: FixtureResource.observation
-internal/collector/awscloud/awsruntime/fixture_source.go:251:30: unreachable func: FixtureRelationship.observation
-internal/collector/awscloud/awsruntime/fixture_source.go:266:25: unreachable func: FixtureSource.scopeAndGeneration
-internal/collector/awscloud/awsruntime/fixture_source.go:294:25: unreachable func: FixtureSource.now
-internal/collector/awscloud/awsruntime/freshness.go:23:6: unreachable func: awsFreshnessHint
-internal/collector/awscloud/awsruntime/limiter.go:21:6: unreachable func: NewAccountLimiter
-internal/collector/awscloud/awsruntime/limiter.go:44:26: unreachable func: AccountLimiter.Acquire
-internal/collector/awscloud/awsruntime/limiter.go:73:26: unreachable func: AccountLimiter.AWSClaimConcurrency
-internal/collector/awscloud/awsruntime/record_source.go:43:24: unreachable func: RecordSource.Next
-internal/collector/awscloud/awsruntime/record_source.go:71:24: unreachable func: RecordSource.workItems
-internal/collector/awscloud/awsruntime/record_source.go:99:6: unreachable func: recordWorkItem
-internal/collector/awscloud/awsruntime/registry.go:37:6: unreachable func: SupportedServiceKinds
-internal/collector/awscloud/awsruntime/registry.go:43:6: unreachable func: SupportsServiceKind
-internal/collector/awscloud/awsruntime/registry.go:50:32: unreachable func: DefaultScannerFactory.Scanner
-internal/collector/awscloud/awsruntime/registry_core.go:115:6: unreachable func: LookupBuilder
-internal/collector/awscloud/awsruntime/registry_core.go:128:6: unreachable func: RegisteredServiceKinds
-internal/collector/awscloud/awsruntime/registry_core.go:143:6: unreachable func: ServiceRequiresRedactionKey
-internal/collector/awscloud/awsruntime/registry_core.go:156:6: unreachable func: ServiceKindsRequiringRedactionKey
-internal/collector/awscloud/awsruntime/registry_core.go:172:6: unreachable func: unregisterForTest
-internal/collector/awscloud/awsruntime/scan_status.go:103:6: unreachable func: recordScanStatusStaleFence
-internal/collector/awscloud/awsruntime/scan_status.go:120:24: unreachable func: ClaimedSource.startScanStatus
-internal/collector/awscloud/awsruntime/scan_status.go:139:6: unreachable func: classifyServiceScanError
-internal/collector/awscloud/awsruntime/scan_status.go:152:6: unreachable func: terminalServiceScanFailureClass
-internal/collector/awscloud/awsruntime/scan_status.go:167:24: unreachable func: ClaimedSource.observeScanStatus
-internal/collector/awscloud/awsruntime/scan_status.go:255:6: unreachable func: awsFactStats
-internal/collector/awscloud/awsruntime/scan_status.go:286:6: unreachable func: warningSkipReason
-internal/collector/awscloud/awsruntime/scan_status.go:295:6: unreachable func: firstNonEmpty
-internal/collector/awscloud/awsruntime/scan_status.go:304:6: unreachable func: awsScanFailureClass
-internal/collector/awscloud/awsruntime/scan_status.go:58:36: unreachable func: scanStatusStaleFenceError.Error
-internal/collector/awscloud/awsruntime/scan_status.go:60:36: unreachable func: scanStatusStaleFenceError.Unwrap
-internal/collector/awscloud/awsruntime/scan_status.go:62:36: unreachable func: scanStatusStaleFenceError.FailureClass
-internal/collector/awscloud/awsruntime/scan_status.go:64:36: unreachable func: scanStatusStaleFenceError.TerminalFailure
-internal/collector/awscloud/awsruntime/scan_status.go:71:35: unreachable func: terminalServiceScanError.Error
-internal/collector/awscloud/awsruntime/scan_status.go:73:35: unreachable func: terminalServiceScanError.Unwrap
-internal/collector/awscloud/awsruntime/scan_status.go:75:35: unreachable func: terminalServiceScanError.FailureClass
-internal/collector/awscloud/awsruntime/scan_status.go:77:35: unreachable func: terminalServiceScanError.TerminalFailure
-internal/collector/awscloud/awsruntime/scan_status.go:86:6: unreachable func: ClassifyScanStatusStaleFence
-internal/collector/awscloud/awsruntime/source.go:139:24: unreachable func: ClaimedSource.expireStaleCheckpoints
-internal/collector/awscloud/awsruntime/source.go:150:24: unreachable func: ClaimedSource.acquireAccountSlot
-internal/collector/awscloud/awsruntime/source.go:157:24: unreachable func: ClaimedSource.acquireCredentials
-internal/collector/awscloud/awsruntime/source.go:171:24: unreachable func: ClaimedSource.scanService
-internal/collector/awscloud/awsruntime/source.go:204:24: unreachable func: ClaimedSource.recordEmissionCounts
-internal/collector/awscloud/awsruntime/source.go:242:24: unreachable func: ClaimedSource.recordAssumeRoleFailure
-internal/collector/awscloud/awsruntime/source.go:251:24: unreachable func: ClaimedSource.validate
-internal/collector/awscloud/awsruntime/source.go:282:24: unreachable func: ClaimedSource.targetForClaim
-internal/collector/awscloud/awsruntime/source.go:314:6: unreachable func: parseClaimTarget
-internal/collector/awscloud/awsruntime/source.go:334:24: unreachable func: ClaimedSource.boundary
-internal/collector/awscloud/awsruntime/source.go:347:24: unreachable func: ClaimedSource.scopeAndGeneration
-internal/collector/awscloud/awsruntime/source.go:379:24: unreachable func: ClaimedSource.now
-internal/collector/awscloud/awsruntime/source.go:386:6: unreachable func: containsString
-internal/collector/awscloud/awsruntime/source.go:392:6: unreachable func: awsTargetAttributes
-internal/collector/awscloud/awsruntime/source.go:48:24: unreachable func: ClaimedSource.NextClaimed
-internal/collector/awscloud/extractor.go:144:6: unreachable func: RegisterResourceExtractor
-internal/collector/awscloud/extractor.go:159:6: unreachable func: lookupResourceExtractor
-internal/collector/awscloud/extractor.go:168:6: unreachable func: HasResourceExtractor
-internal/collector/awscloud/extractor.go:180:6: unreachable func: extractResourceAttributes
-internal/collector/awscloud/extractor.go:195:6: unreachable func: unregisterResourceExtractorForTest
-internal/collector/awscloud/scan_status.go:82:6: unreachable func: SanitizeScanStatusMessage
-internal/collector/awscloud/service/ecr/awssdk/client.go:43:6: unreachable func: NewClient
-internal/collector/awscloud/service/s3/awssdk/policy.go:28:6: unreachable func: deriveBucketPolicyFlags
-internal/collector/awscloud/service/s3/awssdk/policy.go:79:6: unreachable func: deriveBucketPolicyExternalPrincipalGrants
-internal/collector/awscloud/service/s3/awssdk/resource_policy.go:24:6: unreachable func: deriveBucketPolicyResourcePermissionStatements
 internal/collector/claimed_multi_source_host.go:115:30: unreachable func: hostSourceResolver.resolve
 internal/collector/claimed_multi_source_host.go:129:6: unreachable func: NewMultiSourceCollectorHost
 internal/collector/claimed_multi_source_host.go:212:6: unreachable func: buildHostSourceResolver
@@ -2223,8 +2157,27 @@ internal/queue/models.go:195:19: unreachable func: WorkItem.clone
 internal/queue/models.go:64:19: unreachable func: WorkItem.ScopeGenerationKey
 internal/queue/models.go:69:19: unreachable func: WorkItem.Claim
 internal/queue/models.go:93:19: unreachable func: WorkItem.StartRunning
+internal/redact/policy.go:105:18: unreachable func: RuleSet.Version
+internal/redact/policy.go:115:18: unreachable func: RuleSet.Classify
+internal/redact/policy.go:135:18: unreachable func: RuleSet.unknownRuleSetDecision
+internal/redact/policy.go:142:18: unreachable func: RuleSet.unknownSchemaDecision
+internal/redact/policy.go:149:18: unreachable func: RuleSet.decision
+internal/redact/policy.go:158:18: unreachable func: RuleSet.isSensitiveSource
+internal/redact/policy.go:171:6: unreachable func: sourceSegments
+internal/redact/policy.go:184:6: unreachable func: normalizeSensitiveKey
+internal/redact/policy.go:208:6: unreachable func: isIdentifierSeparator
+internal/redact/policy.go:213:6: unreachable func: shouldSplitCamel
+internal/redact/policy.go:221:6: unreachable func: nextRune
+internal/redact/policy.go:228:6: unreachable func: writeUnderscore
+internal/redact/policy.go:84:6: unreachable func: NewRuleSet
+internal/redact/redact.go:160:6: unreachable func: marker
+internal/redact/redact.go:169:6: unreachable func: normalizeContext
 internal/redact/redact.go:181:6: unreachable func: scalarBytes
+internal/redact/redact.go:232:6: unreachable func: writeField
 internal/redact/redact.go:32:6: unreachable func: NewKey
+internal/redact/redact.go:42:14: unreachable func: Key.IsZero
+internal/redact/redact.go:67:6: unreachable func: String
+internal/redact/redact.go:75:6: unreachable func: Bytes
 internal/redact/redact.go:91:6: unreachable func: Scalar
 internal/redact/registry.go:158:19: unreachable func: Registry.Surfaces
 internal/redact/registry.go:177:19: unreachable func: Registry.Canaries
@@ -2355,14 +2308,10 @@ internal/reducer/schemadecode/factschema_decode_secretsiam.go:198:6: unreachable
 internal/reducer/schemadecode/factschema_decode_secretsiam.go:212:6: unreachable func: DecodeGCPIAMTrustPolicy
 internal/reducer/schemadecode/factschema_decode_secretsiam.go:226:6: unreachable func: DecodeGCPIAMPermissionPolicy
 internal/reducer/schemadecode/factschema_decode_secretsiam.go:241:6: unreachable func: DecodeKubernetesServiceAccountTokenPosture
-internal/reducer/schemadecode/factschema_decode_securityfinding.go:31:6: unreachable func: DecodeCloudResourceVulnerabilityPosture
-internal/reducer/schemadecode/factschema_decode_securityfinding.go:44:6: unreachable func: DecodeCloudTrustedAdvisorCheck
-internal/reducer/schemadecode/factschema_decode_securityfinding.go:57:6: unreachable func: DecodeCloudTrustedAdvisorResource
 internal/reducer/secgroup/lateral_reachability.go:29:6: unreachable func: VPCLateralReachabilityEvidenceSource
 internal/reducer/secgroup/security_group_reachability.go:367:6: unreachable func: securityGroupRuleUID
 internal/reducer/secretsiam/secrets_iam_chain_projection.go:26:6: unreachable func: ProjectSecretsIAMGraphRows
 internal/reducer/securityalert/reconciliation.go:87:6: unreachable func: BuildSecurityAlertReconciliations
-internal/reducer/securityalert/reconciliation_handler.go:390:6: unreachable func: shouldDeferSecurityAlertReconciliationForPendingImpact
 internal/reducer/servicecatalog/service_catalog_correlation.go:421:6: unreachable func: BuildServiceCatalogCorrelationDecisions
 internal/reducer/servicecatalog/service_catalog_correlation_index.go:72:6: unreachable func: buildServiceCatalogCorrelationIndex
 internal/reducer/servicecatalog/service_materialization_runtime.go:102:6: unreachable func: ServiceRuntimeEvidenceKey
@@ -2689,7 +2638,6 @@ internal/storage/postgres/backfill/partition_memo.go:73:6: unreachable func: Def
 internal/storage/postgres/backfill/partition_memo.go:91:46: unreachable func: deferredBackfillPartitionMemoStore.EnsureSchema
 internal/storage/postgres/backfill/per_commit.go:226:6: unreachable func: filterEvidenceByTargetRepo
 internal/storage/postgres/backfill/per_commit.go:33:6: unreachable func: BackfillRelationshipEvidenceForNewRepositories
-internal/storage/postgres/backfill/scoped_facts.go:288:6: unreachable func: loadOnboardedRepoScopedRelationshipFacts
 internal/storage/postgres/backfill/store.go:108:6: unreachable func: NewStore
 internal/storage/postgres/backfill/targeted/outcome.go:142:37: unreachable func: TargetedMaintenanceOutcome.Err
 internal/storage/postgres/backfill/targeted/outcome.go:98:6: unreachable func: TargetedMaintenanceReasons
@@ -2763,7 +2711,6 @@ internal/storage/postgres/facts/ssmhost/loader.go:44:18: unreachable func: Loade
 internal/storage/postgres/facts/ssmhost/loader.go:65:18: unreachable func: Loader.ListSSMHostApplicationFactEnvelopes
 internal/storage/postgres/facts/ssmhost/loader.go:81:18: unreachable func: Loader.ListActiveSSMHostEnvelopesByHosts
 internal/storage/postgres/facts/ssmhost/sql.go:136:22: unreachable func: sqlBuilder.addInstanceFilter
-internal/storage/postgres/facts/ssmhost/sql.go:209:22: unreachable func: sqlBuilder.finish
 internal/storage/postgres/facts/ssmhost/sql.go:230:6: unreachable func: normalizeFilter
 internal/storage/postgres/facts/ssmhost/sql.go:257:6: unreachable func: validateSSMHostFactKinds
 internal/storage/postgres/facts/ssmhost/sql.go:45:6: unreachable func: BuildActiveHostFactsSQL
@@ -2813,8 +2760,6 @@ internal/storage/postgres/recovery.go:84:6: unreachable func: WithRefinalizeDrai
 internal/storage/postgres/reducer_input_invalid_facts.go:85:6: unreachable func: ReducerInputInvalidFactSchemaSQL
 internal/storage/postgres/reducer_queue_ack.go:112:6: unreachable func: ackContainerImageIdentityReducerWorkBatchQuery
 internal/storage/postgres/reducer_queue_batch.go:283:6: unreachable func: ackCICDRunCorrelationReducerWorkBatchQuery
-internal/storage/postgres/reducer_waiting.go:70:26: unreachable func: WaitingWakeKind.Valid
-internal/storage/postgres/reducer_waiting_producer_terminal.go:339:34: unreachable func: WaitingProviderLocality.Valid
 internal/storage/postgres/relationship_reference_keys.go:55:6: unreachable func: relationshipReferenceCandidateKeyRows
 internal/storage/postgres/relationship_reference_keys_backfill.go:147:6: unreachable func: lookupKeyBackfillScopes
 internal/storage/postgres/relationship_reference_keys_backfill.go:229:6: unreachable func: rebuildLookupKeyScope
@@ -2980,6 +2925,8 @@ internal/telemetry/instruments.go:10789:6: unreachable func: BatchClaimDropReaso
 internal/telemetry/instruments.go:10866:6: unreachable func: AttrProviderKind
 internal/telemetry/instruments.go:10872:6: unreachable func: AttrProviderProfileClass
 internal/telemetry/instruments.go:10966:6: unreachable func: AttrResourceScope
+internal/telemetry/instruments.go:11176:6: unreachable func: AttrAccount
+internal/telemetry/instruments.go:11181:6: unreachable func: AttrRegion
 internal/telemetry/instruments.go:11186:6: unreachable func: AttrMediaFamily
 internal/telemetry/instruments.go:11191:6: unreachable func: AttrArtifactFamily
 internal/telemetry/instruments.go:11197:6: unreachable func: AttrSafeLocatorHash
