@@ -86,7 +86,7 @@ var ipv4Keys = []string{"private_ipv4_address", "public_ip_address"}
 // enumKeys hold collector-defined enum values that carry no customer data;
 // they pass through verbatim so a learned token equal to one of their words
 // (a tag value "queue") cannot rewrite aws_sqs_queue.
-var enumKeys = []string{"resource_type", "target_type", "relationship_type", "service_kind", "source_type"}
+var enumKeys = []string{"resource_type", "target_type", "relationship_type", "service_kind", "source_type", "outcome"}
 
 // opaqueKeys are free text that no consumer parses: replaced wholesale.
 var opaqueKeys = []string{"description", "message", "unsupported_key"}

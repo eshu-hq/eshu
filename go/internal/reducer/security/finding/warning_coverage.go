@@ -251,10 +251,10 @@ func decodeServiceAttempts(
 			})
 			continue
 		}
-		service, ok := secfinding.FindingAttemptCoverageService(attempt.ServiceKind)
-		if !ok || !secfinding.WarningCoversSlice(service, serviceSlice) {
-			continue
-		}
+		// The pre-decode check already verified any non-blank service_kind is a
+		// covered finding service matching serviceSlice, and
+		// DecodeAWSServiceAttempt rejects missing, non-string, or blank values.
+		service, _ := secfinding.FindingAttemptCoverageService(attempt.ServiceKind)
 		if attempt.Outcome == awsv1.AttemptOutcomeSucceeded {
 			out.succeeded[service] = struct{}{}
 		} else {
