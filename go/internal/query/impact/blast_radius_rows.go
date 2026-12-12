@@ -336,9 +336,9 @@ func mergeBlastRadiusRows(rows []map[string]any) []map[string]any {
 	return merged
 }
 
-// sortBlastRadiusRows orders affected rows by ascending hop distance then repo
-// name, matching the ORDER BY the affected Cypher applied before it was moved to
-// Go (min-hop dedup can no longer rely on the query's ordering).
+// sortBlastRadiusRows orders affected rows by ascending hop distance, repo
+// name, then repo_id, keeping same-named cross-org repos deterministic after
+// repo_id-keyed min-hop dedup in Go.
 func sortBlastRadiusRows(rows []map[string]any) {
 	sort.SliceStable(rows, func(i, j int) bool {
 		hi, hj := querycontract.IntVal(rows[i], "hops"), querycontract.IntVal(rows[j], "hops")
