@@ -260,10 +260,10 @@ func checkScript(repoRoot, gateID, command string) error {
 // Only words beginning with "scripts/" are treated as script refs. Words that
 // start with "go/" are Go package paths passed to the toolchain, not files to
 // stat. A word that references a scripts/ file through a relative prefix
-// ("../scripts/foo.txt") is not recognised. The heredoc-budget gate's
-// command ("-baseline ../scripts/heredoc-budget-baseline.txt", #12612) is
-// the one committed command with that shape, and its baseline file stays
-// covered by an explicit registry trigger instead of being derived here (see
+// ("../scripts/foo.txt") is not recognised. Three committed commands have
+// that shape (heredoc-budget, #12612; capability-inventory-verify;
+// authorization-replay-coverage), and each keeps its "../scripts/" files
+// covered by explicit registry triggers instead of being derived here (see
 // checkScriptTriggerCoverage's doc comment in scripttrigger.go, which also
 // documents this function's other narrowings in full).
 //
