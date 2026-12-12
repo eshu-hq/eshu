@@ -22,8 +22,8 @@ Nothing here decides whether a proof needs a backend: the file's author does,
 and a reviewer checks the reason. The DSN
 detector in live_tests_proof_dsn.py runs only as a cross-check: an entry it
 flags as gated on a DSN fails. That detector has known limits, so a false
-declaration can still pass here; #12600 tracks the runtime check that closes
-it from Go test events.
+declaration can still pass here; non_dsn_proof_events.py closes the skip and
+missing-event cases at run time from Go test events (#12600).
 """
 
 import os

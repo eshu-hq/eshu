@@ -50,9 +50,18 @@ purpose: >
   detector in scripts/lib/live_tests_proof_dsn.py is a cross-check on that
   list, not the rule: an entry it flags as gated on a DSN fails, but it has
   documented limits (function values passed to t.Run, package-level or init
-  env reads, TestMain exits, env names without DSN), so a false declaration
-  can still pass. #12600 tracks the runtime check, from Go test events, that
-  every test in a declared file runs and passes in CI instead of skipping.
+  env reads, TestMain exits, env names without DSN), so it can miss a false
+  declaration. The runtime check (#12600,
+  scripts/lib/non_dsn_proof_events.py) closes the skip and missing-event
+  cases: every Test and Fuzz function in a declared file must report pass in Go
+  test events, with no skip on it or a subtest, and a Fuzz function needs a
+  passing seed subtest. It cannot see a test that returns early without t.Skip,
+  because that still reports pass in go test -json events. It runs the entries
+  in the test.yml go-core job with ESHU_* variables removed
+  (scripts/verify-non-dsn-proofs.sh). An env-gated entry is
+  listed in that module's ENV_GATED_RUNNERS under a runner registered in
+  RUNNERS, and checked by that runner instead: today only the OCR sandbox proof,
+  in ocr-sandbox-proof.yml, which is not a pull request check.
   The validator also pins each row's tag against the file's actual
   //go:build line. Operator-gated untagged replay benchmarks outside those
   three file categories — specifically
@@ -103,7 +112,8 @@ design: >
 
 # #12585 (arbiter ruling RE:12585-arb-design): every *_proof_test.go that
 # has no ledger row. Each reason must stay true for its file; the DSN
-# detector cross-checks these entries but cannot prove one hermetic (#12600).
+# detector cross-checks these entries, and #12600's runtime check fails any
+# whose tests skip or report no pass where their runner runs them.
 non_dsn_proofs:
   - file: go/cmd/ci-gates/transfer_proof_test.go
     reason: round-trips the ci-gates transfer-proof description through formatTransferProof and parseTransferProof in memory and rejects malformed variants; no env read, no backend

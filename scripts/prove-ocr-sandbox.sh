@@ -68,6 +68,7 @@ done
 
 command -v docker >/dev/null || usage_error "docker is required"
 command -v go >/dev/null || usage_error "go is required"
+command -v python3 >/dev/null || usage_error "python3 is required"
 
 if [[ -z "${platform}" ]]; then
 	case "$(uname -m)" in
@@ -144,13 +145,17 @@ docker run --rm --platform "${platform}" \
 	-e ESHU_OCR_ENGINE_VERSION="${ENGINE_VERSION}" \
 	-e ESHU_OCR_SCRATCH_DIR=/tmp \
 	-e ESHU_OCR_FIXTURE_DIR=/ocr/fixtures \
-	"${image}" -test.run '^TestSandboxRealTesseract$' -test.v -test.count=1
-status=$?
+	"${image}" -test.run '^TestSandboxRealTesseract$' -test.v=test2json -test.count=1 2>&1 |
+	tee "${workdir}/sandbox-proof.out"
+status=${PIPESTATUS[0]}
 set -e
 if [[ ${status} -ne 0 ]]; then
 	printf 'FAIL - sandbox proof exited %d\n' "${status}" >&2
 	exit 1
 fi
+# A skipped test also exits 0, so require a pass event per declared test (#12600).
+python3 "${repo_root}/scripts/lib/non_dsn_proof_events.py" check --runner ocr-sandbox \
+	--repo-root "${repo_root}" --test-output "${workdir}/sandbox-proof.out"
 printf 'PASS - OCR sandbox proof on %s\n' "${platform}"
 
 # WER eval (#10073). scripts/eval-ocr-wer.sh sets ESHU_WER_EVAL=1: rerun the
