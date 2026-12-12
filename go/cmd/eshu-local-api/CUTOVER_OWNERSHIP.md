@@ -139,6 +139,7 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `GET /api/v0/documentation/findings/count` | Documentation | paths/evidence/documentation_finding_aggregate.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/documentation/findings/inventory` | Documentation | paths/evidence/documentation_finding_aggregate.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/documentation/findings/{finding_id}/evidence-packet` | Documentation | paths/evidence/documentation.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/ecosystem/dependency-graph` | Infra | paths/infrastructure/routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/ecosystem/overview` | Infra | paths/infrastructure/routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/entities/{entity_id}/context` | Entities | paths/search/entities.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/evidence/admission-decisions` | Evidence | paths/evidence/routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |

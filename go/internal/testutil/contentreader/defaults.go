@@ -35,7 +35,8 @@ func contentReaderDefaultRows(query string, results []ReaderQueryResult) driver.
 		}
 	}
 	if strings.Contains(query, "FROM repository_content_coverage_summaries") &&
-		!contentReaderHeadHasColumns(results, []string{"file_count", "entity_count", "file_indexed_at", "entity_indexed_at", "languages", "entity_types"}) {
+		!contentReaderHeadHasColumns(results, []string{"file_count", "entity_count", "file_indexed_at", "entity_indexed_at", "languages", "entity_types"}) &&
+		!contentReaderHeadHasColumns(results, []string{"repo_id", "file_count", "entity_count", "file_indexed_at", "entity_indexed_at", "languages", "entity_types"}) {
 		return &contentReaderRows{
 			columns: []string{"file_count", "entity_count", "file_indexed_at", "entity_indexed_at", "languages", "entity_types"},
 			rows:    nil,

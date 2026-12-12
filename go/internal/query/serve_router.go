@@ -50,9 +50,8 @@ import (
 // over. Secret-sealed material never crosses this package (see
 // secretcrypto_open_boundary_test.go): the binary builds the auth-family
 // adapters in internal/core/auth and passes them through CoreAuthWiring.
-// Nil-tolerant by construction: a nil DB leaves Postgres-backed fields nil
-// (handlers fail closed 503 at request time) while every handler stays
-// non-nil so the full served set mounts.
+// Nil-tolerant: a nil DB leaves Postgres-backed fields nil (handlers fail
+// closed 503) while every handler stays non-nil so the served set mounts.
 func BuildCoreRouter(deps CoreServeDeps) (*APIRouter, error) {
 	stores, err := assembleCoreRouterStores(deps)
 	if err != nil {
@@ -74,8 +73,7 @@ func BuildCoreRouter(deps CoreServeDeps) (*APIRouter, error) {
 	return router, nil
 }
 
-// coreRouterStores bundles the shared store handles BuildCoreRouter
-// assembles once and threads through the per-group router builders.
+// coreRouterStores bundles the shared store handles BuildCoreRouter assembles.
 type coreRouterStores struct {
 	profile              QueryProfile
 	logger               *slog.Logger
@@ -206,12 +204,14 @@ func newCoreReadRouterBase(deps CoreServeDeps, stores *coreRouterStores) *APIRou
 			HybridRanker: newCoreContentHybridRanker(semanticEmbedding),
 		},
 		Infra: &InfraHandler{
-			GraphBackend:   deps.GraphBackend,
-			Neo4j:          graphReader,
-			Aggregates:     NewInfraResourceAggregateStoreWithReadStore(graphReader, reader, instruments),
-			CloudResources: NewPostgresCloudResourceListStoreWithReadStore(reader),
-			Profile:        profile,
-			Instruments:    instruments,
+			GraphBackend:       deps.GraphBackend,
+			Neo4j:              graphReader,
+			Aggregates:         NewInfraResourceAggregateStoreWithReadStore(graphReader, reader, instruments),
+			CloudResources:     NewPostgresCloudResourceListStoreWithReadStore(reader),
+			Profile:            profile,
+			Instruments:        instruments,
+			EcosystemSummaries: EcosystemSummariesFromContent(contentReader),
+			Logger:             logger,
 		},
 		CloudRuntimeDrift: &CloudRuntimeDriftHandler{
 			Store:   NewPostgresMultiCloudRuntimeDriftStoreWithReadStore(reader),

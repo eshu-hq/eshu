@@ -278,6 +278,11 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/ecosystem/dependency-graph",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/ecosystem/overview",
       "readiness": "implemented"
     },

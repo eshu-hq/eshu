@@ -5,6 +5,7 @@ package audit_test
 
 import (
 	"context"
+	"log/slog"
 
 	"go.opentelemetry.io/otel/trace/noop"
 
@@ -103,11 +104,13 @@ func wiredInfraHandler(store db.ReadStore, graph *audit.GraphRecorder) *query.In
 		panic(err)
 	}
 	return &query.InfraHandler{
-		GraphBackend:   querycontract.GraphBackendNeo4j,
-		Neo4j:          graph,
-		Aggregates:     query.NewInfraResourceAggregateStoreWithReadStore(graph, store, nil),
-		CloudResources: query.NewPostgresCloudResourceListStoreWithReadStore(store),
-		SearchKey:      searchKey,
+		GraphBackend:       querycontract.GraphBackendNeo4j,
+		Neo4j:              graph,
+		Aggregates:         query.NewInfraResourceAggregateStoreWithReadStore(graph, store, nil),
+		CloudResources:     query.NewPostgresCloudResourceListStoreWithReadStore(store),
+		EcosystemSummaries: query.NewContentReaderWithReadStore(store),
+		Logger:             slog.New(slog.DiscardHandler),
+		SearchKey:          searchKey,
 	}
 }
 

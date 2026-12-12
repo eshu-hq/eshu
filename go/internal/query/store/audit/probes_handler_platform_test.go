@@ -55,6 +55,7 @@ func platformHandlerProbes() []handlerProbe {
 		route("code_to_cloud.trace_exposure_path", "by source", impactRoot+"trace-exposure-path", `{"source":"a","repo_id":"repository:r"}`, impactMount),
 		route("platform_impact.environment_compare", "two environments", "/api/v0/compare/environments", `{"workload_id":"w","left":"a","right":"b"}`, compareMount),
 		route("platform_impact.context_overview", "ecosystem overview", "/api/v0/ecosystem/overview", "", infraMount),
+		route("platform_impact.context_overview", "ecosystem dependency graph", "/api/v0/ecosystem/dependency-graph", "", infraMount),
 		route("platform_impact.graph_summary_packet", "repository", "/api/v0/ecosystem/graph-summary", `{"repo_id":"repository:r"}`, infraMount),
 		route("platform_impact.relationships_catalog", "catalog", "/api/v0/relationships/catalog", `{}`, infraMount),
 		route("platform_impact.infra_resource_aggregate", "count", "/api/v0/infra/resources/count", "", infraMount),

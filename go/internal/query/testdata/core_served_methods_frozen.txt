@@ -70,6 +70,7 @@ GET /api/v0/documentation/findings
 GET /api/v0/documentation/findings/count
 GET /api/v0/documentation/findings/inventory
 GET /api/v0/documentation/findings/{finding_id}/evidence-packet
+GET /api/v0/ecosystem/dependency-graph
 GET /api/v0/ecosystem/overview
 GET /api/v0/entities/{entity_id}/context
 GET /api/v0/evidence/admission-decisions

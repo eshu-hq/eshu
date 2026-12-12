@@ -3296,6 +3296,18 @@ type Instruments struct {
 	// are being reported in partial_reasons instead of compared.
 	RuntimeDeclarationQueryExcluded metric.Int64Counter
 
+	// EcosystemDependencyGraphDuration measures the bounded graph and
+	// summary reads behind GET /api/v0/ecosystem/dependency-graph by closed
+	// scope (platform, connected, all) and closed outcome (ok, error). It
+	// tolerates a nil Instruments handle through
+	// RecordEcosystemDependencyGraph.
+	EcosystemDependencyGraphDuration metric.Float64Histogram
+
+	// EcosystemDependencyGraphErrors counts failed ecosystem dependency
+	// graph reads by the same closed scope label, so an operator can alert
+	// on the route without a repository identity in any label.
+	EcosystemDependencyGraphErrors metric.Int64Counter
+
 	// RepositorySelectionEvaluations counts git collector repository
 	// selection evaluations (#7625) by collector_kind and a closed outcome
 	// (evaluated, listing_truncated, guard_tripped, store_error).
@@ -8200,6 +8212,9 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, err
 	}
 	if err := registerRuntimeDeclarationQuery(meter, inst); err != nil {
+		return nil, err
+	}
+	if err := registerEcosystemDependencyGraph(meter, inst); err != nil {
 		return nil, err
 	}
 	if err := registerOperatorRepositoryRetirement(meter, inst); err != nil {

@@ -4,6 +4,7 @@
 package query
 
 import (
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -30,6 +31,11 @@ type InfraHandler struct {
 	CloudResources CloudResourceListStore
 	Profile        QueryProfile
 	Instruments    *telemetry.Instruments
+	// EcosystemSummaries is the batch summary store behind the dependency
+	// graph read; nil omits summary fields instead of claiming zero counts.
+	EcosystemSummaries EcosystemRepositorySummaryStore
+	// Logger carries the dependency graph truncation warning; nil uses slog.Default.
+	Logger *slog.Logger
 	// SearchKey selects the #7245 infra_search_key_ft read for free-text
 	// searches on Neo4j when ESHU_INFRA_SEARCH_KEY_READ is on and the index is
 	// ready. Nil keeps every search on the legacy per-label statement.
@@ -189,6 +195,7 @@ func (h *InfraHandler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v0/infra/resources/search", h.searchResources)
 	mux.HandleFunc("POST /api/v0/infra/relationships", h.getRelationships)
 	mux.HandleFunc("GET /api/v0/ecosystem/overview", h.getEcosystemOverview)
+	mux.HandleFunc("GET /api/v0/ecosystem/dependency-graph", h.getEcosystemDependencyGraph)
 	mux.HandleFunc("POST /api/v0/ecosystem/graph-summary", h.getGraphSummaryPacket)
 	mux.HandleFunc("POST /api/v0/relationships/catalog", h.getRelationshipsCatalog)
 	mux.HandleFunc("POST /api/v0/relationships/edges", h.getRelationshipEdges)

@@ -131,6 +131,7 @@ var scopedTokenAdvertisedRoutes = map[string]scopedRouteClass{
 	"GET /api/v0/documentation/findings/inventory":                                  scopedRouteGrantBound,
 	"GET /api/v0/documentation/findings/{finding_id}/evidence-packet":               scopedRouteGrantBound,
 	"GET /api/v0/ecosystem/overview":                                                scopedRouteGrantBound,
+	"GET /api/v0/ecosystem/dependency-graph":                                        scopedRouteGrantBound,
 	"GET /api/v0/entities/{entity_id}/context":                                      scopedRouteGrantBound,
 	"GET /api/v0/evidence/admission-decisions":                                      scopedRouteGrantBound,
 	"GET /api/v0/evidence/relationships/{resolved_id}":                              scopedRouteGrantBound,
