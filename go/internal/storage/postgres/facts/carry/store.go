@@ -54,28 +54,10 @@ func (s *Store) ReadCarrySource(ctx context.Context, query awscarry.SourceQuery)
 	if len(query.Selectors) == 0 || len(query.Slices) == 0 {
 		return awscarry.Source{}, errors.New("aws carry-forward source query needs selectors and slices")
 	}
-	activeSelectors := activeCarrySelectors(query.Selectors, query.Slices)
-	kinds := make([]string, len(activeSelectors))
-	keys := make([]string, len(activeSelectors))
-	fixedServices := make([]string, len(activeSelectors))
-	var nonEmptyKeys []string
-	var fixedKinds []string
-	for i, selector := range activeSelectors {
-		kinds[i], keys[i], fixedServices[i] = selector.FactKind, selector.ServiceKeyField, selector.FixedService
-		if selector.ServiceKeyField != "" {
-			nonEmptyKeys = append(nonEmptyKeys, selector.ServiceKeyField)
-		}
-		if selector.FixedService != "" && hasSoleLoaderService(query.Slices, selector.FixedService) {
-			fixedKinds = append(fixedKinds, selector.FactKind)
-		}
-	}
-	distinctKeys := distinctSorted(nonEmptyKeys)
+	standardKinds, standardKeys, fixedKinds, fixedServices := splitCarrySelectors(query.Selectors, query.Slices)
+	distinctKeys := distinctSorted(standardKeys)
 	if distinctKeys == nil {
 		distinctKeys = []string{}
-	}
-	fixedKinds = distinctSorted(fixedKinds)
-	if fixedKinds == nil {
-		fixedKinds = []string{}
 	}
 	services := make([]string, len(query.Slices))
 	regions := make([]string, len(query.Slices))
@@ -95,22 +77,19 @@ func (s *Store) ReadCarrySource(ctx context.Context, query awscarry.SourceQuery)
 	if len(fixedKinds) == 0 {
 		rows, err = s.queryer.QueryContext(ctx, readCarrySourceQuery,
 			query.ScopeID, query.GenerationID,
-			array.StringArray(kinds), array.StringArray(keys),
+			array.StringArray(standardKinds), array.StringArray(standardKeys),
 			array.StringArray(services), array.StringArray(regions),
 			query.GlobalRegion, array.StringArray(distinctKeys),
 			array.StringArray(soleLoaders),
 		)
 	} else {
-		// Append an empty-string sentinel so the top-level EXISTS semi-join
-		// matches active fixed-service kinds ($11) even when nonEmptyKeys is empty.
-		prefilterKeys := append(slices.Clone(distinctKeys), "")
 		rows, err = s.queryer.QueryContext(ctx, readCarrySourceFixedServiceQuery,
 			query.ScopeID, query.GenerationID,
-			array.StringArray(kinds), array.StringArray(keys),
+			array.StringArray(standardKinds), array.StringArray(standardKeys),
 			array.StringArray(services), array.StringArray(regions),
-			query.GlobalRegion, array.StringArray(prefilterKeys),
-			array.StringArray(fixedServices), array.StringArray(soleLoaders),
-			array.StringArray(fixedKinds),
+			query.GlobalRegion, array.StringArray(distinctKeys),
+			array.StringArray(soleLoaders),
+			array.StringArray(fixedKinds), array.StringArray(fixedServices),
 		)
 	}
 	if err != nil {
@@ -162,22 +141,32 @@ func (s *Store) ReadCarrySource(ctx context.Context, query awscarry.SourceQuery)
 	return source, nil
 }
 
-// activeCarrySelectors drops fixed-service selectors that no sole-loader slice
-// can match so ordinary carries never index-scan Trusted Advisor rows. When
-// every caller-supplied selector is inactive, the original slice is kept so
-// the query still resolves source.GenerationID while matching zero rows.
-func activeCarrySelectors(selectors []awscarry.KindSelector, carrySlices []awscarry.Slice) []awscarry.KindSelector {
-	active := make([]awscarry.KindSelector, 0, len(selectors))
+// splitCarrySelectors separates standard payload-keyed selectors from active
+// sole-loader fixed-service selectors. Fixed-service selectors without a
+// matching sole-loader slice are omitted so ordinary carries never index-scan
+// Trusted Advisor rows. All returned slices are non-nil so empty text[]
+// parameters encode as "{}" rather than SQL NULL.
+func splitCarrySelectors(
+	selectors []awscarry.KindSelector, carrySlices []awscarry.Slice,
+) (standardKinds, standardKeys, fixedKinds, fixedServices []string) {
+	standardKinds = make([]string, 0, len(selectors))
+	standardKeys = make([]string, 0, len(selectors))
+	fixedKinds = make([]string, 0)
+	fixedServices = make([]string, 0)
 	for _, selector := range selectors {
-		if selector.FixedService != "" && !hasSoleLoaderService(carrySlices, selector.FixedService) {
+		if selector.FixedService != "" {
+			if hasSoleLoaderService(carrySlices, selector.FixedService) {
+				fixedKinds = append(fixedKinds, selector.FactKind)
+				fixedServices = append(fixedServices, selector.FixedService)
+			}
 			continue
 		}
-		active = append(active, selector)
+		if selector.ServiceKeyField != "" {
+			standardKinds = append(standardKinds, selector.FactKind)
+			standardKeys = append(standardKeys, selector.ServiceKeyField)
+		}
 	}
-	if len(active) == 0 {
-		return selectors
-	}
-	return active
+	return standardKinds, standardKeys, fixedKinds, fixedServices
 }
 
 func hasSoleLoaderService(carrySlices []awscarry.Slice, service string) bool {

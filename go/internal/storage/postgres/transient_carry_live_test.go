@@ -252,22 +252,23 @@ func TestAWSCarryForwardReaderPlanLive(t *testing.T) {
 	}
 
 	standardKinds := []string{"aws_relationship"}
-	fixedKinds := []string{"aws_relationship", cloud.TrustedAdvisorCheckFactKind, cloud.TrustedAdvisorResourceFactKind}
+	fixedKinds := []string{cloud.TrustedAdvisorCheckFactKind, cloud.TrustedAdvisorResourceFactKind}
 	for _, mode := range []struct {
-		name         string
-		carrySlices  []awscarry.Slice
-		wantArgs     int
-		wantKinds    []string
-		disableHash  bool
-		wantNestLoop bool
+		name              string
+		carrySlices       []awscarry.Slice
+		wantArgs          int
+		wantStandardKinds []string
+		wantFixedKinds    []string
+		disableHash       bool
+		wantNestLoop      bool
 	}{
-		{name: "planner choice", carrySlices: standardSlice, wantArgs: 9, wantKinds: standardKinds},
-		{name: "hash join disabled", carrySlices: standardSlice, wantArgs: 9, wantKinds: standardKinds, disableHash: true, wantNestLoop: true},
-		{name: "fixed_service_planner_choice", carrySlices: fixedSlice, wantArgs: 11, wantKinds: fixedKinds},
-		{name: "fixed_service_hash_join_disabled", carrySlices: fixedSlice, wantArgs: 11, wantKinds: fixedKinds, disableHash: true, wantNestLoop: true},
+		{name: "planner choice", carrySlices: standardSlice, wantArgs: 9, wantStandardKinds: standardKinds},
+		{name: "hash join disabled", carrySlices: standardSlice, wantArgs: 9, wantStandardKinds: standardKinds, disableHash: true, wantNestLoop: true},
+		{name: "fixed_service_planner_choice", carrySlices: fixedSlice, wantArgs: 11, wantStandardKinds: standardKinds, wantFixedKinds: fixedKinds},
+		{name: "fixed_service_hash_join_disabled", carrySlices: fixedSlice, wantArgs: 11, wantStandardKinds: standardKinds, wantFixedKinds: fixedKinds, disableHash: true, wantNestLoop: true},
 	} {
 		t.Run(mode.name, func(t *testing.T) {
-			plan := explainCarryReader(t, p, mode.carrySlices, mode.wantArgs, mode.wantKinds, mode.disableHash)
+			plan := explainCarryReader(t, p, mode.carrySlices, mode.wantArgs, mode.wantStandardKinds, mode.wantFixedKinds, mode.disableHash)
 			t.Logf("carry reader plan (%s):\n%s", mode.name, plan)
 			assertCarryPlanBounded(t, plan, mode.wantNestLoop)
 		})
@@ -418,7 +419,8 @@ func seedCarryFixedServicePlanRows(t *testing.T, p *awsCarryProof) {
 // explains it inside a transaction. With disableHashJoin the transaction runs
 // SET LOCAL enable_hashjoin = off first, so the planner must pick a nested loop.
 func explainCarryReader(
-	t *testing.T, p *awsCarryProof, carrySlices []awscarry.Slice, wantArgs int, wantKinds []string, disableHashJoin bool,
+	t *testing.T, p *awsCarryProof, carrySlices []awscarry.Slice,
+	wantArgs int, wantStandardKinds, wantFixedKinds []string, disableHashJoin bool,
 ) string {
 	t.Helper()
 	plan, args := explainCarryQuery(t, p, awscarry.SourceQuery{
@@ -429,9 +431,17 @@ func explainCarryReader(
 		t.Fatalf("reader arg count = %d, want %d", len(args), wantArgs)
 	}
 	selectorKinds := fmt.Sprint(args[2])
-	for _, kind := range wantKinds {
+	for _, kind := range wantStandardKinds {
 		if !strings.Contains(selectorKinds, kind) {
-			t.Fatalf("reader selector kinds %v do not include %s", args[2], kind)
+			t.Fatalf("reader standard selector kinds %v do not include %s", args[2], kind)
+		}
+	}
+	if len(wantFixedKinds) > 0 {
+		fixedKinds := fmt.Sprint(args[9])
+		for _, kind := range wantFixedKinds {
+			if !strings.Contains(fixedKinds, kind) {
+				t.Fatalf("reader fixed selector kinds %v do not include %s", args[9], kind)
+			}
 		}
 	}
 	return plan

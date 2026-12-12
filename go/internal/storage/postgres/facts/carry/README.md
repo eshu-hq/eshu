@@ -35,14 +35,19 @@ matching rows returns one row whose columns after `generation_id` are NULL.
 The read is bounded by `scope_id` and the source `generation_id` through
 `fact_records_scope_generation_idx` or
 `fact_records_scope_generation_keyset_idx`; ANALYZE statistics decide which.
-An `EXISTS` predicate over `$8` (the distinct service fields in the
-selectors, plus an empty-string sentinel matched against `$11` in
-`readCarrySourceFixedServiceQuery`) repeats the service check without the
-per-kind pairing, so the planner can drop other services' rows before the
-selector join. In the nested-loop plan shape that removes the per-selector
-rescan that spilled to disk on a relationship-heavy source; in the hash-join
-shape it runs last. The joins check the per-kind field and the region exactly
-in both shapes. The live proof `TestAWSCarryForwardReaderPlanLive` in
+An `EXISTS` predicate over `$8` (the distinct non-empty service fields in the
+standard selectors) repeats the service check without the per-kind pairing, so
+the planner can drop other services' rows before the selector join. In the
+nested-loop plan shape that removes the per-selector rescan that spilled to
+disk on a relationship-heavy source; in the hash-join shape it runs last. When
+an active sole-loader fixed-service slice is present,
+`readCarrySourceFixedServiceQuery` keeps that exact standard arm in a two-arm
+`UNION ALL` paired with a fixed-service arm that joins `fixed_selectors`
+(`$10/$11`) with `sole_loader = 'true'` slices first and probes
+`fact_records_scope_generation_idx` via `fact.fact_kind = selector.fact_kind`
+with no `CASE`, `OR`, or `EXISTS`, wrapped by the same `DISTINCT ON (fact_id)`
+deduplication. The joins check the per-kind field and the region exactly in
+both shapes. The live proof `TestAWSCarryForwardReaderPlanLive` in
 `storage/postgres` explains both shipped statements (`readCarrySourceQuery`
 for standard slices and `readCarrySourceFixedServiceQuery` for an active
 sole-loader Trusted Advisor slice) over a relationship-heavy seeded source

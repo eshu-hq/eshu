@@ -41,18 +41,31 @@ func TestReadCarrySourceQueryPinsSoleLoaderAndFixedServiceSQL(t *testing.T) {
 		}
 	}
 	for _, fragment := range []string{
-		"unnest($3::text[], $4::text[], $9::text[]) AS selector(fact_kind, service_key, fixed_service)",
-		"unnest($5::text[], $6::text[], $10::text[]) WITH ORDINALITY AS slice(service, region, sole_loader, ordinal)",
-		"ON slice.service = CASE",
-		"WHEN selector.fixed_service <> '' THEN selector.fixed_service",
-		"WHEN selector.service_key <> '' THEN fact.payload ->> selector.service_key",
-		"WHEN selector.fixed_service <> '' THEN slice.sole_loader = 'true'",
-		"ELSE slice.sole_loader = 'true' OR fact.payload ->> 'region' IN (slice.region, $7)",
+		"selectors AS NOT MATERIALIZED (",
+		"unnest($3::text[], $4::text[]) AS selector(fact_kind, service_key)",
+		"fixed_selectors AS NOT MATERIALIZED (",
+		"unnest($10::text[], $11::text[]) AS selector(fact_kind, fixed_service)",
+		"slices AS NOT MATERIALIZED (",
+		"unnest($5::text[], $6::text[], $9::text[]) WITH ORDINALITY AS slice(service, region, sole_loader, ordinal)",
+		"SELECT DISTINCT ON (candidate.fact_id)",
+		"ON slice.service = fact.payload ->> selector.service_key",
 		"AND EXISTS (",
-		"service_key.field = '' AND fact.fact_kind = ANY($11::text[])",
+		"UNION ALL",
+		"FROM fixed_selectors AS selector",
+		"ON slice.service = selector.fixed_service",
+		"AND slice.sole_loader = 'true'",
+		"AND fact.fact_kind = selector.fact_kind",
 	} {
 		if !strings.Contains(readCarrySourceFixedServiceQuery, fragment) {
 			t.Errorf("readCarrySourceFixedServiceQuery missing %q", fragment)
+		}
+	}
+	for _, forbidden := range []string{
+		"CASE",
+		"service_key.field = ''",
+	} {
+		if strings.Contains(readCarrySourceFixedServiceQuery, forbidden) {
+			t.Errorf("readCarrySourceFixedServiceQuery unexpectedly contains %q", forbidden)
 		}
 	}
 }
@@ -150,28 +163,26 @@ func TestReadCarrySourceSoleLoaderQueryArgs(t *testing.T) {
 		if len(q.args) != 11 {
 			t.Fatalf("arg count = %d, want 11", len(q.args))
 		}
-		if got := []string(q.args[9].(array.StringArray)); !slices.Equal(got, []string{"false", "true", "true"}) {
-			t.Fatalf("soleLoaders ($10) = %v, want [false true true]", got)
+		if got := []string(q.args[8].(array.StringArray)); !slices.Equal(got, []string{"false", "true", "true"}) {
+			t.Fatalf("soleLoaders ($9) = %v, want [false true true]", got)
 		}
-		prefilterKeys := []string(q.args[7].(array.StringArray))
-		if !slices.Contains(prefilterKeys, "") {
-			t.Fatalf("prefilterKeys ($8) = %v, want empty fixed-service sentinel", prefilterKeys)
+		distinctKeys := []string(q.args[7].(array.StringArray))
+		if slices.Contains(distinctKeys, "") {
+			t.Fatalf("distinctKeys ($8) unexpectedly contains empty sentinel: %v", distinctKeys)
 		}
+		standardKinds := []string(q.args[2].(array.StringArray))
 		wantFixed := []string{cloud.TrustedAdvisorCheckFactKind, cloud.TrustedAdvisorResourceFactKind}
-		slices.Sort(wantFixed)
-		if got := []string(q.args[10].(array.StringArray)); !slices.Equal(got, wantFixed) {
-			t.Fatalf("fixedKinds ($11) = %v, want %v", got, wantFixed)
-		}
-		kinds := []string(q.args[2].(array.StringArray))
-		fixedServices := []string(q.args[8].(array.StringArray))
 		for _, taKind := range wantFixed {
-			idx := slices.Index(kinds, taKind)
-			if idx < 0 {
-				t.Fatalf("kinds ($3) missing %q", taKind)
+			if slices.Contains(standardKinds, taKind) {
+				t.Errorf("standardKinds ($3) unexpectedly includes fixed-service kind %q", taKind)
 			}
-			if fixedServices[idx] != awscarry.ServiceTrustedAdvisor {
-				t.Errorf("fixedServices[%d] for %q = %q, want %q", idx, taKind, fixedServices[idx], awscarry.ServiceTrustedAdvisor)
-			}
+		}
+		if got := []string(q.args[9].(array.StringArray)); !slices.Equal(got, wantFixed) {
+			t.Fatalf("fixedKinds ($10) = %v, want %v", got, wantFixed)
+		}
+		wantServices := []string{awscarry.ServiceTrustedAdvisor, awscarry.ServiceTrustedAdvisor}
+		if got := []string(q.args[10].(array.StringArray)); !slices.Equal(got, wantServices) {
+			t.Fatalf("fixedServices ($11) = %v, want %v", got, wantServices)
 		}
 	})
 
@@ -193,13 +204,15 @@ func TestReadCarrySourceSoleLoaderQueryArgs(t *testing.T) {
 		if q.query != readCarrySourceQuery {
 			t.Fatal("expected readCarrySourceQuery when no fixed-service slice is sole-loader")
 		}
-		val, err := q.args[7].(array.StringArray).Value()
-		if err != nil || val != "{}" {
-			t.Fatalf("distinctKeys Value() = (%v, %v), want ({}, nil)", val, err)
+		for _, idx := range []int{2, 3, 7} {
+			val, err := q.args[idx].(array.StringArray).Value()
+			if err != nil || val != "{}" {
+				t.Fatalf("arg[%d] Value() = (%v, %v), want ({}, nil)", idx, val, err)
+			}
 		}
 	})
 
-	t.Run("TA-only selectors with sole-loader slice pass sentinel in prefilterKeys", func(t *testing.T) {
+	t.Run("TA-only selectors with sole-loader slice keep standard arm empty and populate fixed arm", func(t *testing.T) {
 		t.Parallel()
 		q := &recordingQueryer{}
 		store, _ := NewStore(q)
@@ -217,8 +230,20 @@ func TestReadCarrySourceSoleLoaderQueryArgs(t *testing.T) {
 		if q.query != readCarrySourceFixedServiceQuery {
 			t.Fatal("expected readCarrySourceFixedServiceQuery for sole-loader TA-only query")
 		}
-		if got := []string(q.args[7].(array.StringArray)); !slices.Equal(got, []string{""}) {
-			t.Fatalf("prefilterKeys ($8) = %v, want [\"\"]", got)
+		if len(q.args) != 11 {
+			t.Fatalf("arg count = %d, want 11", len(q.args))
+		}
+		for _, idx := range []int{2, 3, 7} {
+			val, err := q.args[idx].(array.StringArray).Value()
+			if err != nil || val != "{}" {
+				t.Fatalf("arg[%d] Value() = (%v, %v), want ({}, nil)", idx, val, err)
+			}
+		}
+		if got := []string(q.args[9].(array.StringArray)); !slices.Equal(got, []string{cloud.TrustedAdvisorCheckFactKind}) {
+			t.Fatalf("fixedKinds ($10) = %v, want [%s]", got, cloud.TrustedAdvisorCheckFactKind)
+		}
+		if got := []string(q.args[10].(array.StringArray)); !slices.Equal(got, []string{awscarry.ServiceTrustedAdvisor}) {
+			t.Fatalf("fixedServices ($11) = %v, want [%s]", got, awscarry.ServiceTrustedAdvisor)
 		}
 	})
 }

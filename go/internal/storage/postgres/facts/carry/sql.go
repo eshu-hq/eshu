@@ -22,9 +22,9 @@ source AS (
     LIMIT 1
 )`
 
-// readCarrySourceSelectProjection is the shared SELECT list returned by both
-// carry source reader statements.
-const readCarrySourceSelectProjection = `
+// readCarrySourceOuterSelect is the shared outer projection and LATERAL header
+// returned by both carry source reader statements.
+const readCarrySourceOuterSelect = `
 SELECT
     source.generation_id,
     matched.ordinal,
@@ -40,23 +40,7 @@ SELECT
     matched.is_tombstone,
     matched.payload
 FROM source
-LEFT JOIN LATERAL (
-    SELECT DISTINCT ON (fact.fact_id)
-        slice.ordinal,
-        fact.fact_kind,
-        fact.stable_fact_key,
-        fact.schema_version,
-        fact.source_confidence,
-        fact.source_system,
-        fact.source_fact_key,
-        fact.source_uri,
-        fact.source_record_id,
-        fact.observed_at,
-        fact.is_tombstone,
-        fact.payload::text AS payload
-    FROM fact_records AS fact
-    JOIN selectors AS selector
-      ON selector.fact_kind = fact.fact_kind`
+LEFT JOIN LATERAL (`
 
 // readCarrySourceQuery reads the source generation and every standard
 // payload-keyed row of it that matches a slice, in one statement snapshot.
@@ -88,7 +72,23 @@ selectors AS (
 slices AS (
     SELECT slice.service, slice.region, slice.sole_loader, slice.ordinal
     FROM unnest($5::text[], $6::text[], $9::text[]) WITH ORDINALITY AS slice(service, region, sole_loader, ordinal)
-)` + readCarrySourceSelectProjection + `
+)` + readCarrySourceOuterSelect + `
+    SELECT DISTINCT ON (fact.fact_id)
+        slice.ordinal,
+        fact.fact_kind,
+        fact.stable_fact_key,
+        fact.schema_version,
+        fact.source_confidence,
+        fact.source_system,
+        fact.source_fact_key,
+        fact.source_uri,
+        fact.source_record_id,
+        fact.observed_at,
+        fact.is_tombstone,
+        fact.payload::text AS payload
+    FROM fact_records AS fact
+    JOIN selectors AS selector
+      ON selector.fact_kind = fact.fact_kind
     JOIN slices AS slice
       ON slice.service = fact.payload ->> selector.service_key
      AND (slice.sole_loader = 'true' OR fact.payload ->> 'region' IN (slice.region, $7))
@@ -107,45 +107,100 @@ ORDER BY matched.fact_kind, matched.stable_fact_key
 
 // readCarrySourceFixedServiceQuery extends readCarrySourceQuery when at least
 // one sole-loader fixed-service kind (such as Trusted Advisor, #12482) is
-// active.
+// active, using a two-arm UNION ALL of pure-equality joins wrapped by the same
+// DISTINCT ON (fact_id) deduplication.
 //
-// $3/$4/$9 pair each carried fact kind with its payload service field and
-// fixed service name; $5/$6/$10 pair each slice's service, region, and
-// sole-loader flag ('true' or 'false'); $7 is the global region; $8 holds the
-// distinct non-empty service fields in $4 plus an empty-string sentinel so the
-// top-level EXISTS stays pull-up-eligible as a semi join; $11 is the active
-// fixed-service fact kinds. The slices join keeps a top-level equality on
-// slice.service so the planner can hash-join slices by service across many
-// slices, and checks sole_loader / region in the second conjunct.
+// $1..$9 match readCarrySourceQuery exactly ($3/$4 hold only standard
+// payload-keyed selectors and $8 holds their distinct non-empty service
+// fields); $10/$11 pair each active fixed-service fact kind with its fixed
+// service name. Arm 1 keeps the exact join and top-level EXISTS semi-join
+// shape of readCarrySourceQuery so standard kinds drop non-matching services
+// right after the index scan. Arm 2 joins fixed_selectors with sole_loader =
+// 'true' slices first (pure equality, no CASE/OR/EXISTS) and probes
+// fact_records_scope_generation_idx with fact.fact_kind = selector.fact_kind
+// in a parameterized nested loop, avoiding Merge Join fallbacks when hash
+// joins are disabled and never scanning non-fixed fact kinds.
 const readCarrySourceFixedServiceQuery = `
 WITH ` + sourceGenerationCTE + `,
-selectors AS (
-    SELECT selector.fact_kind, selector.service_key, selector.fixed_service
-    FROM unnest($3::text[], $4::text[], $9::text[]) AS selector(fact_kind, service_key, fixed_service)
+selectors AS NOT MATERIALIZED (
+    SELECT selector.fact_kind, selector.service_key
+    FROM unnest($3::text[], $4::text[]) AS selector(fact_kind, service_key)
 ),
-slices AS (
+fixed_selectors AS NOT MATERIALIZED (
+    SELECT selector.fact_kind, selector.fixed_service
+    FROM unnest($10::text[], $11::text[]) AS selector(fact_kind, fixed_service)
+),
+slices AS NOT MATERIALIZED (
     SELECT slice.service, slice.region, slice.sole_loader, slice.ordinal
-    FROM unnest($5::text[], $6::text[], $10::text[]) WITH ORDINALITY AS slice(service, region, sole_loader, ordinal)
-)` + readCarrySourceSelectProjection + `
-    JOIN slices AS slice
-      ON slice.service = CASE
-            WHEN selector.fixed_service <> '' THEN selector.fixed_service
-            WHEN selector.service_key <> '' THEN fact.payload ->> selector.service_key
-         END
-     AND CASE
-            WHEN selector.fixed_service <> '' THEN slice.sole_loader = 'true'
-            ELSE slice.sole_loader = 'true' OR fact.payload ->> 'region' IN (slice.region, $7)
-         END
-    WHERE fact.scope_id = $1
-      AND fact.generation_id = source.generation_id
-      AND fact.fact_kind = ANY($3::text[])
-      AND EXISTS (
-          SELECT 1
-          FROM unnest($8::text[]) AS service_key(field)
-          WHERE (service_key.field = '' AND fact.fact_kind = ANY($11::text[]))
-             OR (service_key.field <> '' AND fact.payload ->> service_key.field = ANY($5::text[]))
-      )
-    ORDER BY fact.fact_id, slice.ordinal
+    FROM unnest($5::text[], $6::text[], $9::text[]) WITH ORDINALITY AS slice(service, region, sole_loader, ordinal)
+)` + readCarrySourceOuterSelect + `
+    SELECT DISTINCT ON (candidate.fact_id)
+        candidate.ordinal,
+        candidate.fact_kind,
+        candidate.stable_fact_key,
+        candidate.schema_version,
+        candidate.source_confidence,
+        candidate.source_system,
+        candidate.source_fact_key,
+        candidate.source_uri,
+        candidate.source_record_id,
+        candidate.observed_at,
+        candidate.is_tombstone,
+        candidate.payload
+    FROM (
+        SELECT
+            fact.fact_id,
+            slice.ordinal,
+            fact.fact_kind,
+            fact.stable_fact_key,
+            fact.schema_version,
+            fact.source_confidence,
+            fact.source_system,
+            fact.source_fact_key,
+            fact.source_uri,
+            fact.source_record_id,
+            fact.observed_at,
+            fact.is_tombstone,
+            fact.payload::text AS payload
+        FROM fact_records AS fact
+        JOIN selectors AS selector
+          ON selector.fact_kind = fact.fact_kind
+        JOIN slices AS slice
+          ON slice.service = fact.payload ->> selector.service_key
+         AND (slice.sole_loader = 'true' OR fact.payload ->> 'region' IN (slice.region, $7))
+        WHERE fact.scope_id = $1
+          AND fact.generation_id = source.generation_id
+          AND fact.fact_kind = ANY($3::text[])
+          AND EXISTS (
+              SELECT 1
+              FROM unnest($8::text[]) AS service_key(field)
+              WHERE fact.payload ->> service_key.field = ANY($5::text[])
+          )
+        UNION ALL
+        SELECT
+            fact.fact_id,
+            slice.ordinal,
+            fact.fact_kind,
+            fact.stable_fact_key,
+            fact.schema_version,
+            fact.source_confidence,
+            fact.source_system,
+            fact.source_fact_key,
+            fact.source_uri,
+            fact.source_record_id,
+            fact.observed_at,
+            fact.is_tombstone,
+            fact.payload::text AS payload
+        FROM fixed_selectors AS selector
+        JOIN slices AS slice
+          ON slice.service = selector.fixed_service
+         AND slice.sole_loader = 'true'
+        JOIN fact_records AS fact
+          ON fact.scope_id = $1
+         AND fact.generation_id = source.generation_id
+         AND fact.fact_kind = selector.fact_kind
+    ) AS candidate
+    ORDER BY candidate.fact_id, candidate.ordinal
 ) AS matched ON TRUE
 ORDER BY matched.fact_kind, matched.stable_fact_key
 `
