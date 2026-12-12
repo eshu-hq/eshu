@@ -50,4 +50,38 @@ func TestRoutesFragmentDeclaresEcosystemDependencyGraph(t *testing.T) {
 			t.Errorf("responses missing %s", code)
 		}
 	}
+	// Navigate to the repository item schema and assert canonical ids.
+	ok200, _ := responses["200"].(map[string]any)
+	content, _ := ok200["content"].(map[string]any)
+	appJSON, _ := content["application/json"].(map[string]any)
+	schema, _ := appJSON["schema"].(map[string]any)
+	props, _ := schema["properties"].(map[string]any)
+	reposSchema, _ := props["repositories"].(map[string]any)
+	repoItem, _ := reposSchema["items"].(map[string]any)
+	repoProps, _ := repoItem["properties"].(map[string]any)
+	if _, ok := repoProps["id"]; !ok {
+		t.Errorf("repository item schema missing \"id\" property (have %v)", repoProps)
+	}
+	if !containsString(repoItem["required"], "id") {
+		t.Errorf("repository item required missing \"id\" (have %v)", repoItem["required"])
+	}
+	edgesSchema, _ := repoProps["edges"].(map[string]any)
+	edgeItem, _ := edgesSchema["items"].(map[string]any)
+	edgeProps, _ := edgeItem["properties"].(map[string]any)
+	if _, ok := edgeProps["target_id"]; !ok {
+		t.Errorf("edge item schema missing \"target_id\" property (have %v)", edgeProps)
+	}
+	if !containsString(edgeItem["required"], "target_id") {
+		t.Errorf("edge item required missing \"target_id\" (have %v)", edgeItem["required"])
+	}
+}
+
+func containsString(raw any, want string) bool {
+	items, _ := raw.([]any)
+	for _, item := range items {
+		if s, _ := item.(string); s == want {
+			return true
+		}
+	}
+	return false
 }

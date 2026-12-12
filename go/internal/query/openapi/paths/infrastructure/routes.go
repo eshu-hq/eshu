@@ -210,6 +210,7 @@ const Routes = `
                         "type": "object",
                         "description": "One repository with its outgoing cross-repo edges. Owner: query.assembleEcosystemDependencyGraph.",
                         "properties": {
+                          "id": {"type": "string", "description": "Canonical repository id emitted by the ecosystem dependency graph repository projection."},
                           "name": {"type": "string", "description": "Repository name emitted by the ecosystem dependency graph repository projection."},
                           "repo_slug": {"type": "string", "description": "Repository slug (owner/name) emitted by the ecosystem dependency graph repository projection."},
                           "file_count": {"type": "integer", "description": "Indexed file count from the batch content summary (absent when include_summaries is false or no summary is stored)."},
@@ -225,14 +226,15 @@ const Routes = `
                               "description": "One outgoing cross-repo edge. Owner: query.assembleEcosystemDependencyGraph.",
                               "properties": {
                                 "target": {"type": "string", "description": "Target repository name emitted by the ecosystem dependency graph edge projection."},
+                                "target_id": {"type": "string", "description": "Canonical target repository id emitted by the ecosystem dependency graph edge projection."},
                                 "verb": {"type": "string", "description": "Canonical relationship type (for example USES_MODULE or SATISFIED_BY) emitted by the ecosystem dependency graph edge projection."},
                                 "source_tool": {"type": "string", "description": "Source tool stamped on the edge (crossplane for an unstamped SATISFIED_BY edge), emitted by the ecosystem dependency graph edge projection."}
                               },
-                              "required": ["target", "verb", "source_tool"]
+                              "required": ["target", "target_id", "verb", "source_tool"]
                             }
                           }
                         },
-                        "required": ["name", "repo_slug", "dependencies", "edges"]
+                        "required": ["id", "name", "repo_slug", "dependencies", "edges"]
                       }
                     }
                   }

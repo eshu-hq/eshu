@@ -74,6 +74,7 @@ type ecosystemDependencyGraphResponse struct {
 // include_summaries=false (and a repository with no stored coverage) omits
 // them instead of claiming zero counts.
 type ecosystemDependencyGraphRepository struct {
+	ID           string                         `json:"id"`
 	Name         string                         `json:"name"`
 	RepoSlug     string                         `json:"repo_slug"`
 	FileCount    *int                           `json:"file_count,omitempty"`
@@ -87,6 +88,7 @@ type ecosystemDependencyGraphRepository struct {
 // ecosystemDependencyGraphEdge is one outgoing verified cross-repo edge.
 type ecosystemDependencyGraphEdge struct {
 	Target     string `json:"target"`
+	TargetID   string `json:"target_id"`
 	Verb       string `json:"verb"`
 	SourceTool string `json:"source_tool"`
 }
