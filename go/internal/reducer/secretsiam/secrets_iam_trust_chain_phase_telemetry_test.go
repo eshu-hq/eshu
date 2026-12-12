@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package secretsiam
+
+import (
+	"context"
+	"testing"
+
+	"go.opentelemetry.io/otel/attribute"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+)
+
+// TestSecretsIAMTrustChainHandlerEmitsPhaseTimings proves the handler wraps
+// its work in the registered span and records one timing event per phase
+// (load, build, write, follow-up), so an operator can see where a slow
+// generation spends its handler bound instead of one opaque hour (#12614).
+func TestSecretsIAMTrustChainHandlerEmitsPhaseTimings(t *testing.T) {
+	t.Parallel()
+
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+
+	loader := &recordingSecretsIAMTrustChainEvidenceLoader{
+		envelopes: []facts.Envelope{
+			secretsIAMReducerFact("coverage", factsidentity.SecretsIAMCoverageWarningFactKind, "aws-scope", "aws-gen", map[string]any{
+				"provider":       "aws_iam",
+				"warning_kind":   "scp_uncollected",
+				"source_state":   "unsupported",
+				"resource_scope": "aws_organizations",
+			}),
+		},
+		stats: SecretsIAMTrustChainLoadStats{SeedFactCount: 1, LoadedFactCount: 1, ExpansionPasses: 2},
+	}
+	writer := &recordingSecretsIAMTrustChainWriter{}
+	followUp := &recordingGraphProjectionFollowUpWriter{}
+	handler := SecretsIAMTrustChainHandler{
+		EvidenceLoader:          loader,
+		Writer:                  writer,
+		GraphProjectionFollowUp: followUp,
+		Tracer:                  provider.Tracer("secretsiam-test"),
+	}
+	_, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-1",
+		ScopeID:      "aws-scope",
+		GenerationID: "aws-gen",
+		Domain:       reducercontract.DomainSecretsIAMTrustChain,
+		SourceSystem: "secrets_iam_posture",
+		Cause:        "secrets/IAM source facts observed",
+	})
+	if err != nil {
+		t.Fatalf("Handle() error = %v, want nil", err)
+	}
+
+	spans := recorder.Ended()
+	if got, want := len(spans), 1; got != want {
+		t.Fatalf("ended spans = %d, want %d", got, want)
+	}
+	span := spans[0]
+	if got, want := span.Name(), telemetry.SpanReducerSecretsIAMTrustChain; got != want {
+		t.Fatalf("span name = %q, want %q", got, want)
+	}
+	attrs := map[string]attribute.Value{}
+	for _, kv := range span.Attributes() {
+		attrs[string(kv.Key)] = kv.Value
+	}
+	if got := attrs["seed_fact_count"].AsInt64(); got != 1 {
+		t.Fatalf("seed_fact_count = %d, want 1", got)
+	}
+	if got := attrs["loaded_fact_count"].AsInt64(); got != 1 {
+		t.Fatalf("loaded_fact_count = %d, want 1", got)
+	}
+	if got := attrs["expansion_passes"].AsInt64(); got != 2 {
+		t.Fatalf("expansion_passes = %d, want 2", got)
+	}
+	events := map[string]bool{}
+	for _, event := range span.Events() {
+		events[event.Name] = true
+		found := false
+		for _, kv := range event.Attributes {
+			if string(kv.Key) == "duration_seconds" {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("phase event %q missing duration_seconds attribute", event.Name)
+		}
+	}
+	for _, want := range []string{
+		"secrets_iam_trust_chain.load",
+		"secrets_iam_trust_chain.build",
+		"secrets_iam_trust_chain.write",
+		"secrets_iam_trust_chain.follow_up",
+	} {
+		if !events[want] {
+			t.Fatalf("missing phase event %q; got %v", want, events)
+		}
+	}
+}
+
+// TestSecretsIAMTrustChainHandlerWithoutTracerStillRuns proves the tracer is
+// optional: handlers constructed before this field existed keep working.
+func TestSecretsIAMTrustChainHandlerWithoutTracerStillRuns(t *testing.T) {
+	t.Parallel()
+
+	loader := &recordingSecretsIAMTrustChainEvidenceLoader{
+		stats: SecretsIAMTrustChainLoadStats{},
+	}
+	writer := &recordingSecretsIAMTrustChainWriter{}
+	handler := SecretsIAMTrustChainHandler{EvidenceLoader: loader, Writer: writer}
+	if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-1",
+		ScopeID:      "aws-scope",
+		GenerationID: "aws-gen",
+		Domain:       reducercontract.DomainSecretsIAMTrustChain,
+	}); err != nil {
+		t.Fatalf("Handle() error = %v, want nil", err)
+	}
+}

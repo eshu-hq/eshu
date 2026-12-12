@@ -145,6 +145,7 @@ var spanNames = []string{
 	SpanReducerIAMEscalationMaterialization,
 	SpanReducerIAMCanPerformMaterialization,
 	SpanReducerSecretsIAMGraphProjection,
+	SpanReducerSecretsIAMTrustChain,
 	SpanCanonicalWrite,
 	SpanCanonicalProjection,
 	SpanCanonicalRetract,

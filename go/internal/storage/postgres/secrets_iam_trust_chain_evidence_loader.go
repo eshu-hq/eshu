@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,7 +19,54 @@ import (
 
 const secretsIAMTrustChainMaxExpansionPasses = 4
 
-const listActiveSecretsIAMTrustChainFactsQuery = `
+// secretsIAMTrustChainExpansionFactKinds is the subset of
+// identity.SecretsIAMFactKinds the trust-chain build or the anchor extractor
+// actually consumes. The remaining kinds (RBAC role/binding, Vault mount,
+// identity entity/alias, secret-engine mount, IAM instance profile and
+// access-analyzer findings) are decoded by neither, so widening the
+// cross-scope scan or its partial index to them would only add heap reads.
+// The literal list in the SQL below, the partial-index predicate in
+// schema_fact_records_secrets_iam.go, and migration 495 must stay in
+// lockstep with this slice: the planner can only use the partial index when
+// the query carries the same literal IN list, because a parameterized
+// ANY($n::text[]) never proves the index predicate under a generic plan.
+var secretsIAMTrustChainExpansionFactKinds = []string{
+	factsidentity.AWSIAMPrincipalFactKind,
+	factsidentity.AWSIAMTrustPolicyFactKind,
+	factsidentity.AWSIAMPermissionPolicyFactKind,
+	factsidentity.AWSIAMPolicyAttachmentFactKind,
+	factsidentity.AWSIAMPermissionBoundaryFactKind,
+	factsidentity.GCPIAMPrincipalFactKind,
+	factsidentity.GCPIAMTrustPolicyFactKind,
+	factsidentity.GCPIAMPermissionPolicyFactKind,
+	factsidentity.KubernetesServiceAccountFactKind,
+	factsidentity.KubernetesWorkloadIdentityUseFactKind,
+	factsidentity.KubernetesGCPWorkloadIdentityBindingFactKind,
+	factsidentity.KubernetesServiceAccountTokenPostureFactKind,
+	factsidentity.EKSIRSAAnnotationFactKind,
+	factsidentity.EKSPodIdentityAssociationFactKind,
+	factsidentity.VaultAuthRoleFactKind,
+	factsidentity.VaultACLPolicyFactKind,
+	factsidentity.VaultKVMetadataFactKind,
+	factsidentity.SecretsIAMCoverageWarningFactKind,
+}
+
+// The first page and the cursor pages are separate statements on purpose:
+// folding them with `$n::timestamptz IS NULL OR (observed_at, fact_id) >`
+// demotes the row comparison to a filter under the generic plan the services
+// get through database/sql (#6154, see facts_filtered.go).
+//
+// The statement drives from fact_records through the partial index
+// fact_records_secrets_iam_trust_chain_idx: the literal kind IN list plus
+// is_tombstone = FALSE prove the index predicate, and (observed_at, fact_id)
+// matches its key order, so a page is an ordered index scan over only the
+// secrets/IAM rows (a few thousand) instead of a nested loop over every
+// active generation of the full fact table (#12614). The active-generation
+// check is an EXISTS probe evaluated per surviving candidate, never the
+// driving join. The seed generation is excluded because ListFactsByKind
+// already loaded it in full, and $10 drops fact IDs loaded by earlier
+// passes so frontier passes never re-read them.
+const secretsIAMTrustChainExpansionSelect = `
 SELECT
     fact.fact_id,
     fact.scope_id,
@@ -37,37 +85,66 @@ SELECT
     fact.is_tombstone,
     fact.payload
 FROM fact_records AS fact
-JOIN ingestion_scopes AS scope
-  ON scope.scope_id = fact.scope_id
- AND scope.active_generation_id = fact.generation_id
-JOIN scope_generations AS generation
-  ON generation.scope_id = fact.scope_id
- AND generation.generation_id = fact.generation_id
-WHERE fact.fact_kind = ANY($1::text[])
+WHERE fact.fact_kind IN (
+    'aws_iam_principal',
+    'aws_iam_trust_policy',
+    'aws_iam_permission_policy',
+    'aws_iam_policy_attachment',
+    'aws_iam_permission_boundary',
+    'gcp_iam_principal',
+    'gcp_iam_trust_policy',
+    'gcp_iam_permission_policy',
+    'k8s_service_account',
+    'k8s_workload_identity_use',
+    'k8s_gcp_workload_identity_binding',
+    'k8s_service_account_token_posture',
+    'eks_irsa_annotation',
+    'eks_pod_identity_association',
+    'vault_auth_role',
+    'vault_acl_policy',
+    'vault_kv_metadata',
+    'secrets_iam_coverage_warning'
+  )
   AND fact.is_tombstone = FALSE
-  AND generation.status = 'active'
-  AND (
-      fact.payload->>'service_account_join_key' = ANY($2::text[])
-      OR fact.payload->'bound_service_account_join_keys' ?| $2::text[]
-      OR fact.payload->>'role_arn' = ANY($3::text[])
-      OR fact.payload->>'principal_arn' = ANY($3::text[])
-      OR fact.payload->>'web_identity_subject_fingerprint' = ANY($4::text[])
-      OR fact.payload->'web_identity_subject_fingerprints' ?| $4::text[]
-      OR fact.payload->>'policy_join_key' = ANY($5::text[])
-      OR fact.payload->'token_policy_join_keys' ?| $5::text[]
-      OR fact.payload->>'kv_path_fingerprint' = ANY($6::text[])
-      OR fact.payload->>'principal_fingerprint' = ANY($7::text[])
-      OR fact.payload->>'target_principal_fingerprint' = ANY($7::text[])
-      OR fact.payload->>'gcp_service_account_email_digest' = ANY($8::text[])
-      OR fact.payload->>'target_service_account_email_digest' = ANY($8::text[])
-      OR fact.payload->>'gcp_workload_identity_subject_fingerprint' = ANY($4::text[])
+  AND EXISTS (
+      SELECT 1
+      FROM ingestion_scopes AS scope
+      JOIN scope_generations AS generation
+        ON generation.scope_id = fact.scope_id
+       AND generation.generation_id = fact.generation_id
+      WHERE scope.scope_id = fact.scope_id
+        AND scope.active_generation_id = fact.generation_id
+        AND generation.status = 'active'
   )
+  AND NOT (fact.scope_id = $8 AND fact.generation_id = $9)
+  AND fact.fact_id <> ALL($10::text[])
   AND (
-    $9::timestamptz IS NULL
-    OR (fact.observed_at, fact.fact_id) > ($9::timestamptz, $10::text)
+      fact.payload->>'service_account_join_key' = ANY($1::text[])
+      OR fact.payload->'bound_service_account_join_keys' ?| $1::text[]
+      OR fact.payload->>'role_arn' = ANY($2::text[])
+      OR fact.payload->>'principal_arn' = ANY($2::text[])
+      OR fact.payload->>'web_identity_subject_fingerprint' = ANY($3::text[])
+      OR fact.payload->'web_identity_subject_fingerprints' ?| $3::text[]
+      OR fact.payload->>'policy_join_key' = ANY($4::text[])
+      OR fact.payload->'token_policy_join_keys' ?| $4::text[]
+      OR fact.payload->>'kv_path_fingerprint' = ANY($5::text[])
+      OR fact.payload->>'principal_fingerprint' = ANY($6::text[])
+      OR fact.payload->>'target_principal_fingerprint' = ANY($6::text[])
+      OR fact.payload->>'gcp_service_account_email_digest' = ANY($7::text[])
+      OR fact.payload->>'target_service_account_email_digest' = ANY($7::text[])
+      OR fact.payload->>'gcp_workload_identity_subject_fingerprint' = ANY($3::text[])
   )
+`
+
+const listActiveSecretsIAMTrustChainFactsQuery = secretsIAMTrustChainExpansionSelect + `
 ORDER BY fact.observed_at ASC, fact.fact_id ASC
 LIMIT $11
+`
+
+const listActiveSecretsIAMTrustChainFactsCursorQuery = secretsIAMTrustChainExpansionSelect + `
+  AND (fact.observed_at, fact.fact_id) > ($11::timestamptz, $12::text)
+ORDER BY fact.observed_at ASC, fact.fact_id ASC
+LIMIT $13
 `
 
 // LoadSecretsIAMTrustChainEvidence loads a redaction-safe source packet for the
@@ -93,16 +170,26 @@ func (s FactStore) LoadSecretsIAMTrustChainEvidence(
 		}
 		envelopes = appendUniqueSecretsIAMEnvelope(envelopes, seen, envelope)
 	}
-	anchors, err := secretsIAMTrustChainAnchorsFromEnvelopes(envelopes)
+	frontier, err := secretsIAMTrustChainAnchorsFromEnvelopes(envelopes)
 	if err != nil {
 		return nil, secretsiam.SecretsIAMTrustChainLoadStats{}, err
 	}
+	// Frontier-only expansion (#12614): each pass queries only the anchors
+	// the previous pass newly discovered. Re-expanding every accumulated
+	// anchor from a null cursor re-scanned the same active generations up
+	// to four times, and each scan was already too slow on its own.
+	queried := emptySecretsIAMTrustChainAnchors()
 	truncated := false
-	for pass := 0; pass < secretsIAMTrustChainMaxExpansionPasses && anchors.hasAny(); pass++ {
-		page, err := s.listActiveSecretsIAMTrustChainFacts(ctx, anchors)
+	passes := 0
+	for pass := 0; pass < secretsIAMTrustChainMaxExpansionPasses && frontier.hasAny(); pass++ {
+		passes++
+		page, err := s.listActiveSecretsIAMTrustChainFacts(
+			ctx, frontier, intent.ScopeID, intent.GenerationID, sortedSeenFactIDs(seen),
+		)
 		if err != nil {
 			return nil, secretsiam.SecretsIAMTrustChainLoadStats{}, err
 		}
+		queried.merge(frontier)
 		before := len(envelopes)
 		for _, envelope := range page {
 			envelopes = appendUniqueSecretsIAMEnvelope(envelopes, seen, envelope)
@@ -110,30 +197,46 @@ func (s FactStore) LoadSecretsIAMTrustChainEvidence(
 		if len(envelopes) == before {
 			break
 		}
-		anchors, err = secretsIAMTrustChainAnchorsFromEnvelopes(envelopes)
+		discovered, err := secretsIAMTrustChainAnchorsFromEnvelopes(envelopes[before:])
 		if err != nil {
 			return nil, secretsiam.SecretsIAMTrustChainLoadStats{}, err
 		}
-		if pass == secretsIAMTrustChainMaxExpansionPasses-1 && anchors.hasAny() {
+		frontier = discovered.minus(queried)
+		if pass == secretsIAMTrustChainMaxExpansionPasses-1 && frontier.hasAny() {
 			truncated = true
 		}
 	}
 	return envelopes, secretsiam.SecretsIAMTrustChainLoadStats{
 		SeedFactCount:   len(seed),
 		LoadedFactCount: len(envelopes),
+		ExpansionPasses: passes,
 		Truncated:       truncated,
 	}, nil
+}
+
+func sortedSeenFactIDs(seen map[string]struct{}) []string {
+	out := make([]string, 0, len(seen))
+	for factID := range seen {
+		out = append(out, factID)
+	}
+	slices.Sort(out)
+	return out
 }
 
 func (s FactStore) listActiveSecretsIAMTrustChainFacts(
 	ctx context.Context,
 	anchors secretsIAMTrustChainAnchors,
+	seedScopeID string,
+	seedGenerationID string,
+	excludeFactIDs []string,
 ) ([]facts.Envelope, error) {
 	var loaded []facts.Envelope
 	var cursorObservedAt *time.Time
 	var cursorFactID string
 	for {
-		page, err := s.listActiveSecretsIAMTrustChainFactsPage(ctx, anchors, cursorObservedAt, cursorFactID)
+		page, err := s.listActiveSecretsIAMTrustChainFactsPage(
+			ctx, anchors, seedScopeID, seedGenerationID, excludeFactIDs, cursorObservedAt, cursorFactID,
+		)
 		if err != nil {
 			return nil, err
 		}
@@ -151,17 +254,18 @@ func (s FactStore) listActiveSecretsIAMTrustChainFacts(
 func (s FactStore) listActiveSecretsIAMTrustChainFactsPage(
 	ctx context.Context,
 	anchors secretsIAMTrustChainAnchors,
+	seedScopeID string,
+	seedGenerationID string,
+	excludeFactIDs []string,
 	cursorObservedAt *time.Time,
 	cursorFactID string,
 ) ([]facts.Envelope, error) {
-	var cursor any
-	if cursorObservedAt != nil {
-		cursor = cursorObservedAt.UTC()
+	if excludeFactIDs == nil {
+		// A nil slice encodes as SQL NULL and <> ALL(NULL) would filter out
+		// every row; the exclusion must be an empty array instead.
+		excludeFactIDs = []string{}
 	}
-	rows, err := s.database.QueryContext(
-		ctx,
-		listActiveSecretsIAMTrustChainFactsQuery,
-		factsidentity.SecretsIAMFactKinds(),
+	args := []any{
 		anchors.serviceAccountJoinKeys.values(),
 		anchors.roleARNs.values(),
 		anchors.webIdentitySubjectFingerprints.values(),
@@ -169,10 +273,17 @@ func (s FactStore) listActiveSecretsIAMTrustChainFactsPage(
 		anchors.vaultKVPathFingerprints.values(),
 		anchors.gcpPrincipalFingerprints.values(),
 		anchors.gcpServiceAccountEmailDigests.values(),
-		cursor,
-		cursorFactID,
-		listFactsByKindPageSize,
-	)
+		seedScopeID,
+		seedGenerationID,
+		excludeFactIDs,
+	}
+	query := listActiveSecretsIAMTrustChainFactsQuery
+	if cursorObservedAt != nil {
+		query = listActiveSecretsIAMTrustChainFactsCursorQuery
+		args = append(args, cursorObservedAt.UTC(), cursorFactID)
+	}
+	args = append(args, listFactsByKindPageSize)
+	rows, err := s.database.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list active secrets/IAM trust-chain facts: %w", err)
 	}
@@ -201,8 +312,8 @@ type secretsIAMTrustChainAnchors struct {
 	gcpServiceAccountEmailDigests  stringSet
 }
 
-func secretsIAMTrustChainAnchorsFromEnvelopes(envelopes []facts.Envelope) (secretsIAMTrustChainAnchors, error) {
-	anchors := secretsIAMTrustChainAnchors{
+func emptySecretsIAMTrustChainAnchors() secretsIAMTrustChainAnchors {
+	return secretsIAMTrustChainAnchors{
 		serviceAccountJoinKeys:         stringSet{},
 		roleARNs:                       stringSet{},
 		webIdentitySubjectFingerprints: stringSet{},
@@ -211,6 +322,32 @@ func secretsIAMTrustChainAnchorsFromEnvelopes(envelopes []facts.Envelope) (secre
 		gcpPrincipalFingerprints:       stringSet{},
 		gcpServiceAccountEmailDigests:  stringSet{},
 	}
+}
+
+func (a *secretsIAMTrustChainAnchors) merge(other secretsIAMTrustChainAnchors) {
+	a.serviceAccountJoinKeys.addAll(other.serviceAccountJoinKeys.values())
+	a.roleARNs.addAll(other.roleARNs.values())
+	a.webIdentitySubjectFingerprints.addAll(other.webIdentitySubjectFingerprints.values())
+	a.vaultPolicyJoinKeys.addAll(other.vaultPolicyJoinKeys.values())
+	a.vaultKVPathFingerprints.addAll(other.vaultKVPathFingerprints.values())
+	a.gcpPrincipalFingerprints.addAll(other.gcpPrincipalFingerprints.values())
+	a.gcpServiceAccountEmailDigests.addAll(other.gcpServiceAccountEmailDigests.values())
+}
+
+func (a secretsIAMTrustChainAnchors) minus(other secretsIAMTrustChainAnchors) secretsIAMTrustChainAnchors {
+	return secretsIAMTrustChainAnchors{
+		serviceAccountJoinKeys:         a.serviceAccountJoinKeys.minus(other.serviceAccountJoinKeys),
+		roleARNs:                       a.roleARNs.minus(other.roleARNs),
+		webIdentitySubjectFingerprints: a.webIdentitySubjectFingerprints.minus(other.webIdentitySubjectFingerprints),
+		vaultPolicyJoinKeys:            a.vaultPolicyJoinKeys.minus(other.vaultPolicyJoinKeys),
+		vaultKVPathFingerprints:        a.vaultKVPathFingerprints.minus(other.vaultKVPathFingerprints),
+		gcpPrincipalFingerprints:       a.gcpPrincipalFingerprints.minus(other.gcpPrincipalFingerprints),
+		gcpServiceAccountEmailDigests:  a.gcpServiceAccountEmailDigests.minus(other.gcpServiceAccountEmailDigests),
+	}
+}
+
+func secretsIAMTrustChainAnchorsFromEnvelopes(envelopes []facts.Envelope) (secretsIAMTrustChainAnchors, error) {
+	anchors := emptySecretsIAMTrustChainAnchors()
 	for _, envelope := range envelopes {
 		if err := anchors.addEnvelope(envelope); err != nil {
 			return secretsIAMTrustChainAnchors{}, err
@@ -260,10 +397,21 @@ func (s stringSet) addAll(values []string) {
 	}
 }
 
+func (s stringSet) minus(other stringSet) stringSet {
+	out := stringSet{}
+	for value := range s {
+		if _, ok := other[value]; !ok {
+			out[value] = struct{}{}
+		}
+	}
+	return out
+}
+
 func (s stringSet) values() []string {
 	out := make([]string, 0, len(s))
 	for value := range s {
 		out = append(out, value)
 	}
+	slices.Sort(out)
 	return out
 }

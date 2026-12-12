@@ -129,12 +129,12 @@
 // gcp_cloud_relationship facts so cloud provider relationships without file
 // content can still flow through the resolver's catalog-admission contract.
 // Streaming commit-time relationship discovery remains repository-scope only.
-// LoadSecretsIAMTrustChainEvidence expands active facts through explicit
-// redaction-safe anchors only: Kubernetes service-account joins, AWS role and
-// web-identity subject fingerprints, Vault policy/path joins, GCP principal
-// fingerprints, GCP service-account email digests, and GKE Workload Identity
-// subject fingerprints. New secrets/IAM hops must update both the SQL predicate
-// and in-memory anchor extractor rather than broad-scanning active facts.
+// LoadSecretsIAMTrustChainEvidence expands active facts frontier-only through
+// explicit redaction-safe anchors only (Kubernetes service-account joins, AWS
+// and GCP identity fingerprints, Vault policy/path joins), driving from the
+// partial index fact_records_secrets_iam_trust_chain_idx (migration 495) over
+// the consumed kinds only. New hops must update the SQL predicate, that index
+// predicate, and the anchor extractor in lockstep, never broad-scan facts.
 // PackageRegistryIdentityLocker uses transaction-scoped advisory locks to
 // coordinate package UID graph writes across projector processes; callers must
 // acquire sorted, de-duplicated keys and keep the protected callback bounded to

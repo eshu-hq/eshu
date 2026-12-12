@@ -63,7 +63,9 @@
 // eshu_dp_secrets_iam_graph_nodes_written_total (node_type),
 // eshu_dp_secrets_iam_graph_edges_written_total (edge_type) and
 // eshu_dp_secrets_iam_graph_skipped_total (skip_reason), and wraps its work in
-// the telemetry.SpanReducerSecretsIAMGraphProjection span. Facts rejected for a
+// the telemetry.SpanReducerSecretsIAMGraphProjection span. The trust-chain
+// handler wraps its work in telemetry.SpanReducerSecretsIAMTrustChain with
+// one duration event per phase (load, build, write, follow-up). Facts rejected for a
 // malformed payload increment the shared
 // eshu_dp_reducer_input_invalid_facts_total counter instead, and the reducer
 // executions that run either handler stay covered by

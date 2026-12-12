@@ -145,6 +145,7 @@ High-signal invariants for this package:
 - Repository refs (`repository_refs`) stay bounded by `(repo_id, ref_kind, name)`
   and replace only fresh ref sets. Documentation finding reads retain three
   partial indexes (migrations 065, 066, and 003 for ACL-filtered aggregates).
+  The secrets/IAM trust-chain expansion drives from migration 495's partial index over its consumed kinds, never a per-generation keyset sweep (#12614).
 - Curated search-document projection persists BM25 documents, terms, and stats
   (`eshu_search_index_*`) plus write-fenced derived vector metadata/values
   (`EshuSearchVectorScopeStateStore`), keeping startup seeding fast without
