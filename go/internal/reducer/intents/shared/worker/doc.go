@@ -113,4 +113,19 @@
 // unchanged. The root spellings above are unaffected: they are the
 // pre-existing public surface and stay byte-identical for every caller
 // outside the reducer.
+//
+// The partition lease claim, heartbeat renewals, and release each run on a
+// context that survives shutdown cancellation, bounded at 10s, so a stalled
+// database can delay shutdown by up to 20s (10s claim + 10s release; #12560).
+// ReleasePartitionLease begins its transaction on the release context, so
+// its COMMIT is bounded too. Every claim error is followed by an
+// owner-scoped release, because a claim can commit before it errors, and
+// the heartbeat always stops before the release runs. A renewal still in
+// flight when the heartbeat stops runs to completion. If it returns an
+// error, the error is dropped: no error class proves the lease was lost,
+// and the cycle's release follows, so it is not counted as a missed
+// heartbeat or returned from the cycle. If it is refused, the refusal is
+// always reported, even after stop: a refusal means another owner holds
+// the lease, so it is counted, logged at ERROR, and joined into the
+// cycle's error.
 package worker

@@ -160,19 +160,21 @@ func (m SupplyChainImpactWinnersMaintainer) runShardedKeyedTick(
 		m.sampleWatermark(ctx)
 		m.sampleDirtyLog(ctx)
 	}
-	claimed, err := m.LeaseManager.ClaimPartitionLease(
-		ctx, SupplyChainImpactWinnersDomain, shardID, shardCount, m.leaseOwner(), m.leaseTTL(),
-	)
+	// The claim ignores cancellation, so do not start one during shutdown.
+	if ctx.Err() != nil {
+		return SupplyChainImpactWinnersResweep{}, fmt.Errorf("claim winners shard %d lease: %w", shardID, ctx.Err())
+	}
+	claimed, err := m.claimWinnersLease(ctx, shardID, shardCount)
 	if err != nil {
-		return SupplyChainImpactWinnersResweep{}, fmt.Errorf("claim winners shard %d lease: %w", shardID, err)
+		claimErr := fmt.Errorf("claim winners shard %d lease: %w", shardID, err)
+		_ = m.releaseWinnersLease(ctx, SupplyChainImpactWinnersDomain, shardID, shardCount, claimErr)
+		return SupplyChainImpactWinnersResweep{}, claimErr
 	}
 	if !claimed {
 		return SupplyChainImpactWinnersResweep{Skipped: true, ShardID: shardID, ShardCount: shardCount}, nil
 	}
 	defer func() {
-		if relErr := m.LeaseManager.ReleasePartitionLease(
-			ctx, SupplyChainImpactWinnersDomain, shardID, shardCount, m.leaseOwner(),
-		); relErr != nil && err == nil {
+		if relErr := m.releaseWinnersLease(ctx, SupplyChainImpactWinnersDomain, shardID, shardCount, nil); relErr != nil && err == nil {
 			err = fmt.Errorf("release winners shard %d lease: %w", shardID, relErr)
 		}
 	}()

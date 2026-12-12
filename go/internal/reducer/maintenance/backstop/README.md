@@ -47,8 +47,20 @@ See `doc.go` for package invariants and guarantees.
   before loading the shard window, cancel the shard work context immediately if
   heartbeat renewal errors or returns `false` (logging `WARN`
   `relationship_backstop.lease_lost`, recording `outcome="lease_lost"`, and
-  returning `ErrLeaseLost`), and release via `context.WithoutCancel` in `defer`
-  after joining the heartbeat goroutine.
+  returning `ErrLeaseLost`), and release in `defer` after joining the
+  heartbeat goroutine. The claim, renewals, and release each run on a context
+  that survives shutdown cancellation, bounded at 10s, so a stalled database
+  can delay shutdown by up to 20s per shard (10s claim + 10s release; #12560).
+  `ReleasePartitionLease` begins its transaction on the release context, so
+  its `COMMIT` is bounded too. Every claim error is followed by an
+  owner-scoped release, because a claim can commit before it errors; a
+  release failure WARN carries `domain`, `shard_id`, `lease_owner`, and
+  `release_trigger` (`claim_error` with `claim_error`, or `cycle_exit`).
+  A renewal error that lands after the heartbeat stops is dropped, because
+  no error class proves the lease was lost and the release follows. A
+  refusal is always reported, even after stop: it means another owner holds
+  the shard, so the shard returns `ErrLeaseLost`, records
+  `outcome="lease_lost"`, and keeps its cursor.
 - Keep `LeaseDomain` registered in `internal/reducer/retirement/plan.go`.
 - Never invoke targeted backfill when zero relationship drift conditions hold
   for the shard window.

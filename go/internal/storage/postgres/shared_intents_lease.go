@@ -70,8 +70,8 @@ const pinLeaseReadCommittedSQL = `SET TRANSACTION ISOLATION LEVEL READ COMMITTED
 // client round trips; if the client stalls or its network drops mid-release,
 // the server ends the session after this bound, which drops the lock, instead
 // of blocking every claim in the domain until TCP notices the dead peer. The
-// bound is at least every caller's release timeout (the repo-dependency
-// runner's 10s, the backstop's 5s), so it never cuts off a live release.
+// bound is at least every caller's release timeout (10s for every
+// reducer lease runner since #12560), so it never cuts off a live release.
 const boundLeaseReleaseIdleSQL = `SELECT set_config('idle_in_transaction_session_timeout', '10s', true)`
 
 // lockPartitionLeaseDomainSQL takes the same domain lock the claim's

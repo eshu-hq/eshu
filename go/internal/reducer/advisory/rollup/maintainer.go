@@ -46,8 +46,10 @@ const (
 	defaultLeaseTTL                = 6 * time.Minute
 	minHeartbeatInterval           = 5 * time.Millisecond
 	maxConsecutiveLeaseRenewErrors = 2
-	defaultReleaseWait             = 5 * time.Second
-	maxBackoff                     = 5 * time.Minute
+	// advisoryRollupLeaseRenewMaxTimeout caps each heartbeat renewal at
+	// min(TTL, 5s) on its shutdown-surviving context (#12560).
+	advisoryRollupLeaseRenewMaxTimeout = 5 * time.Second
+	maxBackoff                         = 5 * time.Minute
 )
 
 // Store is the storage contract Maintainer drives on each leased tick.
@@ -80,6 +82,10 @@ type Maintainer struct {
 	Logger       *slog.Logger
 	Instruments  *telemetry.Instruments
 	Tracer       trace.Tracer
+
+	// heartbeatTicks, when set, replaces the renewal ticker so a test can
+	// make a tick and a stop ready together (#12560).
+	heartbeatTicks <-chan time.Time
 }
 
 func (m Maintainer) now() time.Time {
@@ -94,20 +100,6 @@ func (m Maintainer) pollInterval() time.Duration {
 		return m.PollInterval
 	}
 	return defaultPollInterval
-}
-
-func (m Maintainer) leaseOwner() string {
-	if m.LeaseOwner != "" {
-		return m.LeaseOwner
-	}
-	return defaultLeaseOwner
-}
-
-func (m Maintainer) leaseTTL() time.Duration {
-	if m.LeaseTTL > 0 {
-		return m.LeaseTTL
-	}
-	return defaultLeaseTTL
 }
 
 func (m Maintainer) wait(ctx context.Context, d time.Duration) error {
@@ -141,11 +133,19 @@ func (m Maintainer) RunOnce(ctx context.Context) (workRemains bool, err error) {
 	if err := m.validate(); err != nil {
 		return false, err
 	}
+	// The claim ignores cancellation, so do not start one during shutdown.
+	if ctx.Err() != nil {
+		return false, fmt.Errorf("claim advisory catalog rollup lease: %w", ctx.Err())
+	}
 	owner := m.leaseOwner()
 	ttl := m.leaseTTL()
-	claimed, err := m.LeaseManager.ClaimPartitionLease(ctx, Domain, 0, 1, owner, ttl)
+	claimed, err := m.claimLease(ctx, owner, ttl)
 	if err != nil {
-		return false, fmt.Errorf("claim advisory catalog rollup lease: %w", err)
+		// Release on every claim error: a claim can return granted=true
+		// together with an error after committing (#12560).
+		claimErr := fmt.Errorf("claim advisory catalog rollup lease: %w", err)
+		m.releaseLease(ctx, owner, claimErr)
+		return false, claimErr
 	}
 	if !claimed {
 		return false, nil
@@ -156,16 +156,7 @@ func (m Maintainer) RunOnce(ctx context.Context) (workRemains bool, err error) {
 	defer func() {
 		stopHeartbeat()
 		cancelWork()
-		releaseCtx, cancel := context.WithTimeout(context.Background(), defaultReleaseWait)
-		defer cancel()
-		if relErr := m.LeaseManager.ReleasePartitionLease(releaseCtx, Domain, 0, 1, owner); relErr != nil && m.Logger != nil {
-			m.Logger.Warn("failed to release advisory catalog rollup lease",
-				slog.String(telemetry.LogKeyPipelinePhase, telemetry.PhaseReduction),
-				slog.String("domain", Domain),
-				slog.String("lease_owner", owner),
-				slog.Any("error", relErr),
-			)
-		}
+		m.releaseLease(ctx, owner, nil)
 	}()
 
 	state, err := m.Store.EnsureState(workCtx)
@@ -214,7 +205,7 @@ func (m Maintainer) startLeaseHeartbeat(
 	if interval < minHeartbeatInterval {
 		interval = minHeartbeatInterval
 	}
-	renewTimeout := defaultReleaseWait
+	renewTimeout := advisoryRollupLeaseRenewMaxTimeout
 	if ttl < renewTimeout {
 		renewTimeout = ttl
 	}
@@ -223,19 +214,37 @@ func (m Maintainer) startLeaseHeartbeat(
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
+		ticks := m.heartbeatTicks
+		if ticks == nil {
+			ticker := time.NewTicker(interval)
+			defer ticker.Stop()
+			ticks = ticker.C
+		}
 		lastRenewed := time.Now()
 		consecutiveErrors := 0
 		for {
 			select {
 			case <-hbCtx.Done():
 				return
-			case <-ticker.C:
-				renewCtx, cancelRenew := context.WithTimeout(hbCtx, renewTimeout)
+			case <-ticks:
+				// select picks at random among ready cases, so a stop
+				// can be ready beside the tick: re-check it so no
+				// renewal starts after stop.
+				if hbCtx.Err() != nil {
+					return
+				}
+				// WithoutCancel so a stop landed mid-renewal never
+				// abandons the claim mid-statement (#12560); the
+				// per-call bound still applies.
+				renewCtx, cancelRenew := context.WithTimeout(context.WithoutCancel(hbCtx), renewTimeout)
 				ok, renewErr := m.LeaseManager.ClaimPartitionLease(renewCtx, Domain, 0, 1, owner, ttl)
 				cancelRenew()
-				if hbCtx.Err() != nil {
+				// A renewal error that lands after stop is dropped: no
+				// error class proves the lease was lost and the
+				// owner-scoped release follows. A refusal is always
+				// reported, even after stop: it means another owner
+				// holds the lease (#12560).
+				if renewErr != nil && hbCtx.Err() != nil {
 					return
 				}
 				if renewErr != nil {

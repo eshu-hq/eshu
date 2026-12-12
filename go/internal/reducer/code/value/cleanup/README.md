@@ -80,6 +80,14 @@ All carry `telemetry.PhaseReduction`. `lease_ttl_seconds` is registered in
   own single-partition lease identity** (`"code_value_flow_stale_cleanup"`,
   partition 0 of 1) — do not reuse this domain string for another side
   runner.
+- **Lease claim and release are each bounded at 10s on a shutdown-surviving
+  context**, so a stalled database can delay shutdown by up to 20s (10s
+  claim + 10s release; #12560). `ReleasePartitionLease` begins its
+  transaction on the release context, so its `COMMIT` is bounded too. Every
+  claim error is followed by an owner-scoped release, because a claim can
+  commit before it errors; the release WARN carries `domain`,
+  `partition_id`, `partition_count`, `lease_owner`, and `release_trigger`
+  (`claim_error` with `claim_error`, or `cycle_exit`).
 - **The cursor restarts from the first page once the last page is
   shorter than `ScopeBatchLimit`.** A caller relying on exhaustive coverage
   across restarts must account for this wraparound.

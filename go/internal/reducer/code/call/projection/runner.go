@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package projection //nolint:filelength // 516 lines (base 467): the #7853 unit-level absent-acceptance drain and mark-count WARN live in processPartitionOnce next to the batch they mark; extracting them would split one cycle's mark path across files.
+package projection //nolint:filelength // 563 lines (base 467): the #7853 unit-level absent-acceptance drain and mark-count WARN live in processPartitionOnce next to the batch they mark; extracting them would split one cycle's mark path across files.
 
 import (
 	"context"
@@ -11,8 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
@@ -299,41 +297,32 @@ func (r *Runner) processPartitionOnce(
 	}
 
 	claimStart := time.Now()
-	claimed, err := r.LeaseManager.ClaimPartitionLease(
-		ctx,
-		reducercontract.DomainCodeCalls,
-		partitionID,
-		partitionCount,
-		r.Config.leaseOwner(),
-		r.Config.leaseTTL(),
-	)
-	if r.Instruments != nil {
-		r.Instruments.QueueClaimDuration.Record(ctx, time.Since(claimStart).Seconds(), metric.WithAttributes(
-			attribute.String("queue", "code_calls"),
-		))
-	}
+	claimed, err := r.acquireCycleLease(ctx, claimStart, partitionID, partitionCount)
 	if err != nil {
-		return worker.PartitionProcessResult{}, fmt.Errorf("claim code call lease: %w", err)
+		return worker.PartitionProcessResult{}, err
 	}
 	if !claimed {
 		return worker.PartitionProcessResult{LeaseAcquired: false}, nil
 	}
 	leaseClaimDuration := time.Since(claimStart).Seconds()
 
-	// Preserve the caller context for release. stopHeartbeat cancels leaseCtx
-	// before the deferred release runs, and Postgres rejects an ExecContext
-	// handed that canceled context, leaving the partition leased until TTL.
-	releaseCtx := ctx
+	// Preserve the caller context for release: the release derives a
+	// shutdown-surviving bounded context from it after stopHeartbeat
+	// returns, so no renewal is in flight and shutdown cannot strand
+	// the lease until its TTL.
+	parentCtx := ctx
 	leaseCtx, stopHeartbeat := r.startLeaseHeartbeat(ctx, partitionID, partitionCount)
 	defer func() {
 		if heartbeatErr := stopHeartbeat(); heartbeatErr != nil {
+			// stopHeartbeat already prefixes the error with
+			// "heartbeat code call lease: "; join it as-is.
 			if retErr == nil {
-				retErr = fmt.Errorf("heartbeat code call lease: %w", heartbeatErr)
+				retErr = heartbeatErr
 			} else {
-				retErr = errors.Join(retErr, fmt.Errorf("heartbeat code call lease: %w", heartbeatErr))
+				retErr = errors.Join(retErr, heartbeatErr)
 			}
 		}
-		_ = r.LeaseManager.ReleasePartitionLease(releaseCtx, reducercontract.DomainCodeCalls, partitionID, partitionCount, r.Config.leaseOwner())
+		r.releasePartitionLease(parentCtx, partitionID, partitionCount, nil)
 	}()
 	ctx = leaseCtx
 

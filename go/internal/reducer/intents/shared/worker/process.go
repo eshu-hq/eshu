@@ -164,14 +164,20 @@ func ProcessPartitionOnce(
 	firstProjection FirstProjectionLookup,
 	unroutableWriter UnroutableWriter,
 ) (result PartitionProcessResult, retErr error) {
+	// The claim ignores cancellation, so do not start one during shutdown.
+	if ctx.Err() != nil {
+		return PartitionProcessResult{}, fmt.Errorf("claim lease: %w", ctx.Err())
+	}
 	leaseStart := time.Now()
-	claimed, err := leaseManager.ClaimPartitionLease(
-		ctx, cfg.Domain, cfg.PartitionID, cfg.PartitionCount,
-		cfg.LeaseOwner, cfg.LeaseTTL,
-	)
+	claimed, err := claimSharedPartitionLease(ctx, leaseManager, cfg)
 	leaseDuration := time.Since(leaseStart).Seconds()
 	if err != nil {
-		return PartitionProcessResult{}, fmt.Errorf("claim lease: %w", err)
+		// Release on every claim error: a claim can return granted=true
+		// together with an error after committing, and the owner-scoped
+		// release is a no-op when nothing committed (#12560).
+		claimErr := fmt.Errorf("claim lease: %w", err)
+		releaseSharedPartitionLease(ctx, leaseManager, cfg, claimErr)
+		return PartitionProcessResult{}, claimErr
 	}
 	if !claimed {
 		return PartitionProcessResult{LeaseAcquired: false, LeaseClaimDurationSeconds: leaseDuration}, nil
@@ -183,14 +189,12 @@ func ProcessPartitionOnce(
 	// lets the lease be reclaimed by another worker while this call is still
 	// writing, causing a double-write.
 	//
-	// releaseCtx is the pre-heartbeat context, deliberately NOT the
-	// heartbeat-derived leaseCtx assigned to ctx below. stopHeartbeat()
-	// cancels leaseCtx before this defer's ReleasePartitionLease call runs,
-	// so releasing through leaseCtx (or a ctx variable reassigned to it)
-	// would hand Postgres an already-cancelled context: the release query
-	// fails, the error is swallowed, and the lease sits held until it
-	// expires on its own TTL -- defeating the point of releasing early.
-	releaseCtx := ctx
+	// parentCtx is the pre-heartbeat context. The release runs on a
+	// shutdown-surviving bounded context derived from it (see
+	// releaseSharedPartitionLease) after stopHeartbeat returns, so no
+	// renewal is still in flight and a cancelled parent cannot strand
+	// the lease until its TTL.
+	parentCtx := ctx
 	leaseCtx, stopHeartbeat := startSharedProjectionLeaseHeartbeat(ctx, cfg, leaseManager, cfg.Instruments, cfg.Logger)
 	defer func() {
 		// stopHeartbeat() already wraps a claim/rejection failure in
@@ -203,9 +207,7 @@ func ProcessPartitionOnce(
 				retErr = errors.Join(retErr, heartbeatErr)
 			}
 		}
-		_ = leaseManager.ReleasePartitionLease(
-			releaseCtx, cfg.Domain, cfg.PartitionID, cfg.PartitionCount, cfg.LeaseOwner,
-		)
+		releaseSharedPartitionLease(parentCtx, leaseManager, cfg, nil)
 	}()
 	ctx = leaseCtx
 

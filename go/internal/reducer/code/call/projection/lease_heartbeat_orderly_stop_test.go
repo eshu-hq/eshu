@@ -31,7 +31,7 @@ func TestCodeCallProjectionRunnerOrderlyStopDoesNotMisreportInFlightRenewalCance
 	runner := Runner{
 		IntentReader: reader,
 		LeaseManager: leases,
-		EdgeWriter:   waitForLeaseRenewalWriter{renewalStarted: leases.renewalStarted},
+		EdgeWriter:   waitForLeaseRenewalWriter{renewalStarted: leases.renewalStarted, workCtxs: leases.workCtxs},
 		AcceptedGen:  acceptedGenerationFixed("gen-1", true),
 		ReadinessLookup: func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
 			return true, true
@@ -59,20 +59,29 @@ func TestCodeCallProjectionRunnerOrderlyStopDoesNotMisreportInFlightRenewalCance
 	}
 }
 
-// inFlightCancellationLeaseManager grants the initial claim, then blocks the
-// first renewal until the heartbeat's own context is canceled by orderly
-// shutdown. The renewalStarted close is a happens-before signal: production
-// work cannot complete until a renewal is genuinely in flight.
+// inFlightCancellationLeaseManager grants the initial claim, then holds
+// the first renewal in flight until the lease context the work received
+// is done, and fails it with context.DeadlineExceeded. Since #12560 a
+// renewal runs on a shutdown-surviving bounded context, so an orderly stop
+// cannot cancel it mid-statement: the heartbeat stop waits for it, and an
+// error that lands after stop is dropped because the cycle has finished
+// and its owner-scoped release follows. The renewalStarted close is a
+// happens-before signal: production work cannot complete until a renewal
+// is genuinely in flight. No timer decides the order.
 type inFlightCancellationLeaseManager struct {
 	mu             sync.Mutex
 	claimCount     int
 	released       bool
 	renewalStarted chan struct{}
 	renewalOnce    sync.Once
+	workCtxs       chan context.Context
 }
 
 func newInFlightCancellationLeaseManager() *inFlightCancellationLeaseManager {
-	return &inFlightCancellationLeaseManager{renewalStarted: make(chan struct{})}
+	return &inFlightCancellationLeaseManager{
+		renewalStarted: make(chan struct{}),
+		workCtxs:       make(chan context.Context, 1),
+	}
 }
 
 func (m *inFlightCancellationLeaseManager) ClaimPartitionLease(
@@ -92,8 +101,13 @@ func (m *inFlightCancellationLeaseManager) ClaimPartitionLease(
 	}
 
 	m.renewalOnce.Do(func() { close(m.renewalStarted) })
-	<-ctx.Done()
-	return false, ctx.Err()
+	select {
+	case workCtx := <-m.workCtxs:
+		<-workCtx.Done()
+		return false, context.DeadlineExceeded
+	case <-ctx.Done():
+		return false, ctx.Err()
+	}
 }
 
 func (m *inFlightCancellationLeaseManager) ReleasePartitionLease(
@@ -115,8 +129,11 @@ func (m *inFlightCancellationLeaseManager) wasReleased() bool {
 	return m.released
 }
 
+// waitForLeaseRenewalWriter hands the lease context it receives to the
+// lease manager, then completes the write once a renewal is in flight.
 type waitForLeaseRenewalWriter struct {
 	renewalStarted <-chan struct{}
+	workCtxs       chan<- context.Context
 }
 
 func (w waitForLeaseRenewalWriter) RetractEdges(
@@ -134,6 +151,10 @@ func (w waitForLeaseRenewalWriter) WriteEdges(
 	_ []sharedintent.Row,
 	_ string,
 ) (sharedintent.WriteReport, error) {
+	select {
+	case w.workCtxs <- ctx:
+	default:
+	}
 	select {
 	case <-w.renewalStarted:
 		return sharedintent.WriteReport{}, nil

@@ -343,7 +343,10 @@ a `COMMIT` waiting on WAL flush or synchronous replication commits despite it,
 as does one whose cancel never reaches the server. The caller's error does not
 say whether the release committed. Between statements, the server-side `10s`
 idle-in-transaction bound ends a stalled client's session and frees the domain
-lock. A claim error always triggers a release, because the claim may have
+lock. Every sibling lease runner (shared worker, code-call, backstop, orphan,
+cleanup, retention, advisory rollup, evidence, winners) follows the same
+claim and release bound since #12560, including a release after every claim
+error. A claim error always triggers a release, because the claim may have
 committed before the error. If that release also fails, its WARN `repo
 dependency partition lease release failed; the lease may stay held until its
 TTL` carries `release_trigger=claim_error` and `claim_error`, beside the same

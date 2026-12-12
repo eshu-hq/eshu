@@ -58,19 +58,23 @@ func (m SupplyChainImpactWinnersMaintainer) runTick(ctx context.Context, tick wi
 	if blocked, gateErr := m.supportsBlocked(ctx, tick.path()); gateErr != nil || blocked {
 		return SupplyChainImpactWinnersResweep{SupportsNotReady: blocked}, false, gateErr
 	}
-	claimed, err := m.LeaseManager.ClaimPartitionLease(
-		ctx, SupplyChainImpactWinnersDomain, 0, 1, m.leaseOwner(), m.leaseTTL(),
-	)
+	// The claim ignores cancellation, so do not start one during shutdown.
+	if ctx.Err() != nil {
+		return SupplyChainImpactWinnersResweep{}, false, fmt.Errorf("claim winners lease: %w", ctx.Err())
+	}
+	claimed, err := m.claimWinnersLease(ctx, 0, 1)
 	if err != nil {
-		return SupplyChainImpactWinnersResweep{}, false, fmt.Errorf("claim winners lease: %w", err)
+		// Release on every claim error: a claim can return granted=true
+		// together with an error after committing (#12560).
+		claimErr := fmt.Errorf("claim winners lease: %w", err)
+		_ = m.releaseWinnersLease(ctx, SupplyChainImpactWinnersDomain, 0, 1, claimErr)
+		return SupplyChainImpactWinnersResweep{}, false, claimErr
 	}
 	if !claimed {
 		return SupplyChainImpactWinnersResweep{}, false, nil
 	}
 	defer func() {
-		if relErr := m.LeaseManager.ReleasePartitionLease(
-			ctx, SupplyChainImpactWinnersDomain, 0, 1, m.leaseOwner(),
-		); relErr != nil && err == nil {
+		if relErr := m.releaseWinnersLease(ctx, SupplyChainImpactWinnersDomain, 0, 1, nil); relErr != nil && err == nil {
 			err = fmt.Errorf("release winners lease: %w", relErr)
 		}
 	}()
@@ -375,19 +379,21 @@ func (m SupplyChainImpactWinnersMaintainer) runAuditOnce(ctx context.Context) (e
 	if m.LeaseManager == nil {
 		return fmt.Errorf("supply chain impact winners audit requires a lease manager")
 	}
-	claimed, err := m.LeaseManager.ClaimPartitionLease(
-		ctx, SupplyChainImpactWinnersAuditDomain, 0, 1, m.leaseOwner(), m.leaseTTL(),
-	)
+	// The claim ignores cancellation, so do not start one during shutdown.
+	if ctx.Err() != nil {
+		return fmt.Errorf("claim winners audit lease: %w", ctx.Err())
+	}
+	claimed, err := m.claimWinnersAuditLease(ctx)
 	if err != nil {
-		return fmt.Errorf("claim winners audit lease: %w", err)
+		claimErr := fmt.Errorf("claim winners audit lease: %w", err)
+		_ = m.releaseWinnersLease(ctx, SupplyChainImpactWinnersAuditDomain, 0, 1, claimErr)
+		return claimErr
 	}
 	if !claimed {
 		return nil
 	}
 	defer func() {
-		if relErr := m.LeaseManager.ReleasePartitionLease(
-			ctx, SupplyChainImpactWinnersAuditDomain, 0, 1, m.leaseOwner(),
-		); relErr != nil && err == nil {
+		if relErr := m.releaseWinnersLease(ctx, SupplyChainImpactWinnersAuditDomain, 0, 1, nil); relErr != nil && err == nil {
 			err = fmt.Errorf("release winners audit lease: %w", relErr)
 		}
 	}()
@@ -400,9 +406,7 @@ func (m SupplyChainImpactWinnersMaintainer) runAuditOnce(ctx context.Context) (e
 		if !audit.More || ctx.Err() != nil || !m.budgetNow().Before(deadline) {
 			return nil
 		}
-		renewed, err := m.LeaseManager.ClaimPartitionLease(
-			ctx, SupplyChainImpactWinnersAuditDomain, 0, 1, m.leaseOwner(), m.leaseTTL(),
-		)
+		renewed, err := m.claimWinnersAuditLease(ctx)
 		if err != nil {
 			return fmt.Errorf("renew winners audit lease: %w", err)
 		}

@@ -66,4 +66,19 @@
 // (<= 10,000 rows/tx) and empty parent support sets older than the 1h grace
 // window (referenced by neither active_set_id nor last_set_id) run only when
 // [Policy.ContainerImageSupportRetentionDeletesEnabled] holds (off by default).
+//
+// The partition lease claim, each renewal, and the release run on a context
+// that survives shutdown cancellation. The claim and release are bounded at
+// 10s and a renewal at min(TTL/4, 10s), so a stalled database can delay
+// shutdown by up to 20s (10s claim or in-flight renewal + 10s release;
+// #12560). ReleasePartitionLease begins its transaction on the release
+// context, so its COMMIT is bounded too. Every claim or renewal error is
+// followed by an owner-scoped release, because either can commit before it
+// errors; a renewal refused because another owner holds the lease skips the
+// release only while the parent context is still live (passCtx's cancel
+// cause is first-wins, so if the parent cancels first the owner-scoped
+// release still runs). A renewal error that lands after the heartbeat stops
+// is dropped and the ordinary release runs; a refusal is reported even after
+// stop, with its lost-lease WARN, and skips the release only while the
+// parent context is still live.
 package retention
