@@ -162,8 +162,11 @@ def _workflow_paths(source: str, static: bool, fragment: str) -> set[str]:
         match = re.fullmatch(r"- ([A-Za-z0-9_./*?-]+)", row)
         carveout = re.fullmatch(r"- '!([A-Za-z0-9_./*?-]+)'", row)
         # A leading `*` is a YAML alias, so the live fragment quotes its
-        # repo-wide '**/*_proof_test.go' positive (#12585).
-        quoted = re.fullmatch(r"- '([A-Za-z0-9_./*?-]+)'", row) if static else None
+        # repo-wide proof positive (#12585). Only that one reviewed literal,
+        # and only in live-backend-tests.yml, loads as a quoted positive.
+        quoted = re.fullmatch(r"- '(\*\*/\*_proof_test\.go)'", row)
+        if filename != "live-backend-tests.yml":
+            quoted = None
         if carveout is not None:
             entry, target = carveout.group(1), narrowed
         elif quoted is not None:
