@@ -10,11 +10,13 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/metric"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -208,4 +210,264 @@ func (q ReducerQueue) logWaitingIndexRowRejected(ctx context.Context, intent red
 		telemetry.FailureClassAttr("waiting_index_row_rejected"),
 		slog.String("error", rejected.err.Error()),
 	)
+}
+
+// Phases on eshu_dp_reducer_waiting_park_deadlock_retries_total (closed set).
+const (
+	// parkDeadlockPhaseTransaction: the park transaction aborted with 40P01
+	// and re-runs whole.
+	parkDeadlockPhaseTransaction = "park_transaction"
+	// parkDeadlockPhaseRecheck: the post-commit satisfaction re-check aborted
+	// with 40P01 and re-runs alone; the committed park does not re-run.
+	parkDeadlockPhaseRecheck = "recheck"
+)
+
+// isParkDeadlock reports whether err is a Postgres deadlock (SQLSTATE
+// 40P01) under the shared claim classifier (#12143). Only 40P01 retries: a
+// serialization failure (40001) or any other park error keeps its existing
+// handling.
+func isParkDeadlock(err error) bool {
+	return claimConflictClass(err) == "deadlock"
+}
+
+// recordParkDeadlockRetry counts one park 40P01 retry on
+// eshu_dp_reducer_waiting_park_deadlock_retries_total{phase,
+// failure_class=deadlock} and logs a WARN an operator can join to the
+// Postgres deadlock report by intent and attempt.
+func (q ReducerQueue) recordParkDeadlockRetry(ctx context.Context, phase string, attempt int, intent reducercontract.Intent, err error) {
+	if q.Instruments != nil && q.Instruments.ReducerWaitingParkDeadlockRetries != nil {
+		q.Instruments.ReducerWaitingParkDeadlockRetries.Add(ctx, 1, metric.WithAttributes(
+			telemetry.AttrPhase(phase),
+			telemetry.AttrFailureClass("deadlock"),
+		))
+	}
+	logger := q.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	logger.WarnContext(ctx, "reducer waiting park deadlock; retrying park",
+		slog.String(telemetry.MetricDimensionPhase, phase),
+		slog.Int("attempt", attempt),
+		slog.Int("max_attempts", reducerClaimConflictAttempts),
+		slog.String("intent_id", intent.IntentID),
+		slog.String(telemetry.LogKeyFailureClass, "deadlock"),
+		slog.String("error", err.Error()),
+	)
+}
+
+// retryWithAtomicPark commits the lease-fenced retry UPDATE and the wait-row
+// INSERT(s) in one transaction (#12617), then runs the satisfaction re-check
+// on the pool after commit (#11228). A multi-row producer park is
+// all-or-none in this transaction; the pre-#12617 path committed each
+// producer row separately (#11000).
+//
+// Lock order: the retry UPDATE runs FIRST, so this transaction takes the
+// fact_work_items row lock (X) before any reducer_waiting_items row (W). W is
+// locked only on a re-park: insertWaitingItemQuery's ON CONFLICT DO UPDATE
+// row-locks the row an earlier park committed, while a first park inserts a
+// row no waker can see. Activation is the waker that holds X before W:
+// RelationshipStore.lockAndWake runs lockInflightOwnGateConsumersSQL
+// (claimed/running X, FOR UPDATE) and then wakeWaitingByKey. With the INSERT
+// first, a re-park racing the activation of its own generation can cycle
+// (W -> X against X -> W, SQLSTATE 40P01);
+// TestReducerQueueFailParkActivationLockOrderLive drives that interleaving.
+//
+// The wake statements (reopenWaitingRowsQuery,
+// wakeNarrowedCorpusWaitsForScopeQuery, wakeProducerTerminalCrossScopeQuery,
+// wakeWinnersWatermarkQuery) lock W in their due CTE, as far as the join
+// fetches it, and UPDATE X only `WHERE work.stage = 'reducer' AND work.status
+// = 'retrying'`. A statement whose snapshot follows X's claim sees 'claimed'
+// and never waits on X. The audit's batch SELECT drops its SKIP LOCKED locks
+// when it ends; it reopens through reopenWaitingRowsQuery, and its reconcile
+// DELETE takes W only. The waiting audit's status-read-then-DELETE reconcile
+// can still delete a wait row that a concurrent re-park adopted; tracked in
+// #12621.
+//
+// The order does not cover a wake statement that took its snapshot while X
+// was still 'retrying' and reaches X after a claim and this UPDATE: it waits
+// on X while it may hold W, and Postgres aborts one side with 40P01. That
+// needs a claim and a handler run inside one wake statement. When this side
+// loses, the abort is transient: retryWithAtomicPark retries a 40P01 a
+// bounded number of times (the shared claim bound, reducerClaimConflictAttempts,
+// with the claim jittered backoff, #12143). A park-transaction abort re-runs
+// the whole transaction; an abort in the post-commit re-check re-runs only
+// that re-check. Each retry counts
+// eshu_dp_reducer_waiting_park_deadlock_retries_total{phase} and logs a WARN
+// with the attempt and phase; recordRetryOutcome still fires exactly once,
+// after the commit that sticks.
+//
+// A zero-row retry UPDATE (claim lost) returns ErrReducerClaimRejected before
+// any INSERT, so no orphan wait row can survive. Wait keys insert in sorted
+// plan order.
+func (q ReducerQueue) retryWithAtomicPark(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	entry WaitingDeferral,
+	plan waitingParkPlan,
+	query string,
+	args []any,
+	requeueReason telemetry.RequeueReason,
+	retryFailureClass string,
+	now time.Time,
+) error {
+	beginner, ok := q.database.(db.Beginner)
+	if !ok {
+		return errors.New("reducer queue database must support Begin to park waiting work")
+	}
+	// Bounded 40P01 retry (#12617 R1): the shared claim bound and jittered
+	// backoff (#12143). A deadlocked attempt rolled back whole, so re-running
+	// the transaction is idempotent; recordRetryOutcome fires inside
+	// parkTransactionOnce, only after the commit that sticks.
+	parked := false
+	for attempt := 1; ; attempt++ {
+		var err error
+		parked, err = q.parkTransactionOnce(ctx, beginner, intent, entry, plan, query, args, requeueReason, retryFailureClass, now)
+		if err == nil {
+			break
+		}
+		if !isParkDeadlock(err) {
+			return err
+		}
+		if attempt >= reducerClaimConflictAttempts {
+			return fmt.Errorf("fail reducer work: park deadlock after %d attempts: %w", attempt, err)
+		}
+		q.recordParkDeadlockRetry(ctx, parkDeadlockPhaseTransaction, attempt, intent, err)
+		if waitErr := sleepContext(ctx, q.claimConflictDelay(attempt)); waitErr != nil {
+			return fmt.Errorf("fail reducer work: %w", waitErr)
+		}
+	}
+	if !parked {
+		// The 54000 fallback committed the retry without a wait row, so
+		// there is no parked key to re-check.
+		return nil
+	}
+	for _, keyJSON := range plan.keys {
+		if err := q.recheckParkedWaitingKeyWithDeadlockRetry(ctx, intent, entry, keyJSON, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// parkTransactionOnce runs one attempt of the park transaction: the
+// lease-fenced retry UPDATE, the wait-row INSERT(s), and COMMIT. parked is
+// false only on the 54000 fallback, which commits the retry without a wait
+// row and so has no key for the caller to re-check.
+func (q ReducerQueue) parkTransactionOnce(
+	ctx context.Context,
+	beginner db.Beginner,
+	intent reducercontract.Intent,
+	entry WaitingDeferral,
+	plan waitingParkPlan,
+	query string,
+	args []any,
+	requeueReason telemetry.RequeueReason,
+	retryFailureClass string,
+	now time.Time,
+) (parked bool, err error) {
+	tx, err := beginner.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("fail reducer work: begin: %w", err)
+	}
+	txDone := false
+	defer func() {
+		if !txDone {
+			_ = tx.Rollback()
+		}
+	}()
+
+	matched, err := queryTerminalMatchCount(ctx, tx, "fail reducer work", query, args...)
+	if err != nil {
+		return false, err
+	}
+	if matched != 1 {
+		// Claim lost: return before any wait-row INSERT so the deferred
+		// rollback never has an orphan wait row to drop.
+		return false, ErrReducerClaimRejected
+	}
+	for _, keyJSON := range plan.keys {
+		if err := insertWaitingItem(ctx, tx, intent, entry, keyJSON, now); err != nil {
+			var rejected *waitingIndexRowRejectedError
+			if errors.As(err, &rejected) {
+				// #11297/#12617: SQLSTATE 54000 aborts this Postgres
+				// transaction (25P02), so roll it back (undoing the retry
+				// UPDATE above) before committing the retry UPDATE without
+				// a wait row; the 10-minute backstop bounds the wait
+				// without crash-looping.
+				txDone = true
+				_ = tx.Rollback()
+				return false, q.retryWithoutWaitOnIndexRowRejected(ctx, intent, query, args, requeueReason, retryFailureClass, rejected, plan.cut)
+			}
+			return false, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("fail reducer work: commit: %w", err)
+	}
+	txDone = true
+
+	q.recordRetryOutcome(ctx, requeueReason, retryFailureClass, matched)
+	if plan.cut {
+		recordWaitingKeyBounded(ctx, q.Instruments, waitingKeyBoundedReasonCut)
+	}
+	return true, nil
+}
+
+// recheckParkedWaitingKeyWithDeadlockRetry runs one key's post-commit
+// satisfaction re-check, retrying a 40P01 abort under the same shared bound
+// and jittered backoff as the park transaction. Only the re-check re-runs:
+// the park already committed and its outcome was already recorded. The
+// re-check is idempotent (a satisfaction read plus a wake that matches only
+// still-parked rows), so a retry after a partial wake is safe.
+func (q ReducerQueue) recheckParkedWaitingKeyWithDeadlockRetry(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	entry WaitingDeferral,
+	keyJSON string,
+	now time.Time,
+) error {
+	for attempt := 1; ; attempt++ {
+		err := recheckParkedWaitingKey(ctx, q.database, q.Instruments, intent, entry, keyJSON, now)
+		if err == nil {
+			return nil
+		}
+		if !isParkDeadlock(err) {
+			return fmt.Errorf("park waiting reducer work: %w", err)
+		}
+		if attempt >= reducerClaimConflictAttempts {
+			return fmt.Errorf("park waiting reducer work: recheck deadlock after %d attempts: %w", attempt, err)
+		}
+		q.recordParkDeadlockRetry(ctx, parkDeadlockPhaseRecheck, attempt, intent, err)
+		if waitErr := sleepContext(ctx, q.claimConflictDelay(attempt)); waitErr != nil {
+			return fmt.Errorf("park waiting reducer work: %w", waitErr)
+		}
+	}
+}
+
+func (q ReducerQueue) retryWithoutWaitOnIndexRowRejected(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	query string,
+	args []any,
+	requeueReason telemetry.RequeueReason,
+	retryFailureClass string,
+	rejected *waitingIndexRowRejectedError,
+	cut bool,
+) error {
+	matched, err := queryTerminalMatchCount(ctx, q.database, "fail reducer work", query, args...)
+	if err != nil {
+		return err
+	}
+	if matched != 1 {
+		return ErrReducerClaimRejected
+	}
+	q.recordRetryOutcome(ctx, requeueReason, retryFailureClass, matched)
+	// The rejected key was still cut to fit the index-row budget before
+	// Postgres refused it, so the cut counts on this branch too; otherwise
+	// the cut series under-reports exactly the keys that overflow.
+	if cut {
+		recordWaitingKeyBounded(ctx, q.Instruments, waitingKeyBoundedReasonCut)
+	}
+	q.logWaitingIndexRowRejected(ctx, intent, rejected)
+	return nil
 }

@@ -134,6 +134,21 @@ tests:
     class: postgres_ci
     reason: "claim:batch fairness proof (a single ClaimBatch lane over two domains never lets an older continuously-regenerated high-volume backlog starve a newer lower-volume domain, and the fairness rank excludes non-claimable inactive-generation rows so they cannot inflate a domain rank), untagged and gated by the ESHU_REDUCER_FAIRNESS_PROOF_DSN env Skip; Postgres only; about 10s locally; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/reducer_queue_fail_park_atomic_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12617 atomic failIntent park proofs: a crash between the wait-row write and retry write cannot strand a retrying item without a wait row, claim-lost returns before any wait-row write, SQLSTATE 54000 commits the retry without a wait row, and concurrent failers plus a projector Ack waker on one key converge without deadlocks; disposable database per test; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/reducer_queue_fail_park_deadlock_retry_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12617 R1 park deadlock retry proof: session A holds FOR UPDATE on the committed wait row of a claimed item, the re-park Fail blocks on that wait row behind its own queue-row lock, and A then updates the queue row so Postgres aborts the park transaction with 40P01; Fail retries the whole transaction and parks (without the retry, Fail returns the 40P01); disposable database per test; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/reducer_queue_fail_park_lockorder_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12617 atomic park lock-order and real-crash proofs: a re-park Fail against an activation holding lockInflightOwnGateConsumersSQL on the same fact_work_items row converges with no 40P01/55P03 under UPDATE-first (the INSERT-first order deadlocks), a backend killed with pg_terminate_backend mid-transaction leaves the item claimed and reclaimable with no partial write, and Fail latency for a parked item is timed for base-vs-head comparison; disposable database per test; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_queue_producer_refinalize_live_test.go
     tag: ~
     class: postgres_ci

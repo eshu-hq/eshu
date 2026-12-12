@@ -59,7 +59,15 @@ run_ifa_fault_entrypoint_static_cases() {
 	# all 60 tail lines on INFO chatter. Pin the durable dump and its
 	# failure_message column so neither can be dropped silently.
 	require_cleanup_lib "durable work-item failure dump" "durable work-item failures (Postgres)"
-	require_cleanup_lib "durable dump selects failure_message" "failure_class, failure_message FROM fact_work_items"
+	require_cleanup_lib "durable dump selects failure_message" "failure_class, visible_at, failure_message FROM fact_work_items"
+	# #12617: a stranded deferral is only visible across all three tables —
+	# the retrying work item, the generation that should have woken it, and
+	# the wait row that may be missing. Pin both sibling dumps so the next
+	# stranded-row failure names which leg is absent.
+	require_cleanup_lib "scope_generations dump" "scope_generations (Postgres)"
+	require_cleanup_lib "scope_generations dump select" "FROM scope_generations ORDER BY scope_id, ingested_at"
+	require_cleanup_lib "reducer_waiting_items dump" "reducer_waiting_items (Postgres)"
+	require_cleanup_lib "reducer_waiting_items dump select" "FROM reducer_waiting_items ORDER BY first_deferred_at"
 	# Pinned against the PARSER in the shard lib, not the gate's usage text.
 	# Both previously matched only the `printf` usage block, so the flags could
 	# have been dropped from the case statement with the mirror green -- and

@@ -30,7 +30,7 @@ func TestReducerQueueFailParksWinnersWatermarkStaleOnRetryableBudget(t *testing.
 	t.Parallel()
 
 	now := time.Date(2026, time.November, 24, 12, 0, 0, 0, time.UTC)
-	db := &fakeExecQueryer{}
+	db := &fakeBeginnerExecQueryer{}
 	queue := ReducerQueue{
 		database:      db,
 		LeaseOwner:    "reducer-1",

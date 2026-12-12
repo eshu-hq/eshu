@@ -61,14 +61,10 @@ var waitingWakeCensusRegistry = map[string]wakeCensusEntry{
 	"reducer_waiting_generation_wake.go:wakeAckActivationWaits":                      {class: wakeCensusForwarder},
 	"reducer_waiting_producer_terminal.go:wakeProducerTerminalAfterAck":              {class: wakeCensusForwarder},
 	"reducer_waiting_producer_terminal.go:wakeProducerTerminalAfterAckWithPlan":      {class: wakeCensusForwarder},
-	"reducer_waiting_producer_terminal.go:parkProducerTerminalWaits": {
+	"reducer_waiting_narrow.go:recheckParkedWaitingKey": {
 		class: wakeCensusParker,
-		reason: "the parker reopens its own key after its re-check saw the provider: the re-check is the " +
-			"parker's read half, not a provider wake",
-	},
-	"reducer_waiting_narrow.go:setAsideWaitingForKey": {
-		class:  wakeCensusParker,
-		reason: "the parker reopens its own key after its re-check saw the provider",
+		reason: "the parker reopens its own key on the pool after the park transaction committed and its " +
+			"post-commit re-check saw the provider: the re-check is the parker's read half, not a provider wake",
 	},
 	"reducer_waiting_audit.go:AuditWaitingItems": {
 		class:  wakeCensusAudit,

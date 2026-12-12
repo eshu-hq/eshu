@@ -294,12 +294,11 @@ func TestCrossScopeProducerAuditSatisfiesQuiescentWaitLive(t *testing.T) {
 }
 
 // TestCrossScopeProducerWaitForCauseThreadsDomainsLive pins the
-// #10877/#11000 union seam (R2): a ProducerNotReady cause through
-// setAsideWaitingForCause with explicit domains parks per-domain rows,
-// never a scope-pinned row. A regression that drops the producerDomains
-// threading parks nothing (the empty-domain producer branch keeps the
-// legacy single-key path only for entries that name a domain), so parked
-// stays false and the key assertion never runs.
+// #10877/#11000 union seam (R2): a ProducerNotReady cause through Fail
+// parks per-domain rows for the domains it names, never a scope-pinned
+// row. A regression that drops the producerDomains threading parks
+// nothing (the empty-domain producer branch keeps the legacy single-key
+// path only for entries that name a domain), so the key assertion fails.
 func TestCrossScopeProducerWaitForCauseThreadsDomainsLive(t *testing.T) {
 	ctx := context.Background()
 	base, _ := openWaitingDB(t, ctx)
@@ -309,18 +308,17 @@ func TestCrossScopeProducerWaitForCauseThreadsDomainsLive(t *testing.T) {
 	addOwnGateGenerationSeed(t, ctx, base, consumerScope, "g0", "g1", clock)
 	busyProducerScope(t, ctx, base, "waiting-union-producer", scope.CollectorOCIRegistry, "p0", "p1", "union-keeper", clock)
 	addOwnGateItem(t, ctx, base, "wait-union-direct", consumerScope, "g1", reducer.DomainCICDRunCorrelation, clock)
-	_, intent := claimWaitingRow(t, ctx, base, &clock, reducer.DomainCICDRunCorrelation)
+	queue, intent := claimWaitingRow(t, ctx, base, &clock, reducer.DomainCICDRunCorrelation)
 
-	entry, ok := WaitingDeferralByClass()[crossscope.ProducerNotReadyFailureClass]
-	if !ok {
+	if _, ok := WaitingDeferralByClass()[crossscope.ProducerNotReadyFailureClass]; !ok {
 		t.Fatal("no deferral entry for the cross-scope producer class")
 	}
 	cause := crossScopeProducerNotReady(reducer.DomainCICDRunCorrelation,
 		intent.ScopeID, intent.GenerationID, reducer.DomainContainerImageIdentity)
-	parked, err := setAsideWaitingForCause(ctx, SQLDB{DB: base}, nil, intent, entry,
-		cause, []reducercontract.Domain{reducer.DomainContainerImageIdentity}, clock)
-	if err != nil || !parked {
-		t.Fatalf("setAsideWaitingForCause with domains = (%v, %v), want (true, nil)", parked, err)
+	// Fail derives the per-domain park set from the cause (the #11000 seam
+	// setAsideWaitingForCause threaded explicitly before #12617).
+	if err := queue.Fail(ctx, intent, cause); err != nil {
+		t.Fatalf("Fail with ProducerNotReady cause = %v, want nil", err)
 	}
 	keys := crossScopeWaitKeys(t, ctx, base, "wait-union-direct")
 	if len(keys) != 1 {

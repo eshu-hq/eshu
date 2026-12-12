@@ -145,9 +145,10 @@ func logPostCommitWakeError(ctx context.Context, op, scopeID, generationID strin
 
 // The park-versus-activation rendezvous (#11256).
 //
-// A generation-activation wait is parked in two autocommit statements (insert
-// the wait row, then check whether it is already satisfied) while an
-// activation commits its generation and runs its wake in one transaction.
+// A generation-activation wait commits its wait row and retry UPDATE in one
+// transaction (#12617), then checks whether it is already satisfied in a
+// separate post-commit statement, while an activation commits its generation
+// and runs its wake in one transaction.
 // Without a rendezvous an activation whose wake statement ran before the wait
 // row committed misses the row (it cannot see it), and the parker's check,
 // which runs before that activation commits, misses the activation (it cannot
