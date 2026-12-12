@@ -34,6 +34,7 @@ type fakePlatformLink struct {
 // fakeEnvRow is one aggregated environment row.
 type fakeEnvRow struct {
 	environment   string
+	sourceRepoID  string
 	workloadCount int
 	instanceCount int
 	evidenceCount int
@@ -124,7 +125,11 @@ func (f *fakeGraph) Run(_ context.Context, cypher string, params map[string]any)
 	case strings.Contains(cypher, "(r:Repository {id: $repo_id})-[:HAS_DEPLOYMENT_EVIDENCE]->"):
 		return envRows(f.fixture.ownedEvidenceEnvs, limit, false), nil
 	case strings.Contains(cypher, "-[:EVIDENCES_REPOSITORY_RELATIONSHIP]->(r:Repository {id: $repo_id})"):
-		return envRows(f.fixture.targetEvidenceEnvs, limit, false), nil
+		targetAllowed := allowed
+		if !strings.Contains(cypher, "$allowed_repository_ids") {
+			targetAllowed = func(string) bool { return true }
+		}
+		return targetEnvRows(f.fixture.targetEvidenceEnvs, targetAllowed, limit), nil
 	}
 	return nil, nil
 }
@@ -234,6 +239,29 @@ func envRows(envs []fakeEnvRow, limit int, instances bool) []map[string]any {
 			continue
 		}
 		rows = append(rows, map[string]any{"environment": env.environment, "evidence_count": int64(env.evidenceCount)})
+	}
+	return rows
+}
+
+func targetEnvRows(envs []fakeEnvRow, allowed func(string) bool, limit int) []map[string]any {
+	counts := map[string]int{}
+	for _, env := range envs {
+		if env.sourceRepoID != "" && !allowed(env.sourceRepoID) {
+			continue
+		}
+		counts[env.environment] += env.evidenceCount
+	}
+	names := make([]string, 0, len(counts))
+	for name := range counts {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	rows := make([]map[string]any, 0, len(names))
+	for _, name := range names {
+		if len(rows) >= limit {
+			break
+		}
+		rows = append(rows, map[string]any{"environment": name, "evidence_count": int64(counts[name])})
 	}
 	return rows
 }

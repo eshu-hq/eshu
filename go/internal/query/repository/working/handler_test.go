@@ -218,7 +218,12 @@ func TestWorkingContextScopedCallerSeesOnlyGrantedRepos(t *testing.T) {
 
 	t.Run("related repos outside the grant are absent from items and counts", func(t *testing.T) {
 		t.Parallel()
-		graph := &fakeGraph{fixture: addonsFixture()}
+		fixture := addonsFixture()
+		fixture.targetEvidenceEnvs = append(fixture.targetEvidenceEnvs,
+			fakeEnvRow{environment: "edge-qa", sourceRepoID: "repository:r_pipeline", evidenceCount: 4},
+			fakeEnvRow{environment: "ungranted-only", sourceRepoID: "repository:r_pipeline", evidenceCount: 3},
+		)
+		graph := &fakeGraph{fixture: fixture}
 		resp := serve(t, graph, querycontract.ProfileLocalAuthoritative, workingContextPath(addonsID), true,
 			&auth.AuthContext{Mode: auth.AuthModeScoped, AllowedRepositoryIDs: []string{addonsID, argocdID, "repository:r_crossplane"}})
 		if resp.status != http.StatusOK {
@@ -231,13 +236,20 @@ func TestWorkingContextScopedCallerSeesOnlyGrantedRepos(t *testing.T) {
 		if got.ReverseDependentsCount != 1 {
 			t.Errorf("reverse_dependents_count = %d, want 1 (only granted argocd)", got.ReverseDependentsCount)
 		}
-		for _, name := range []string{"report", "install", "data-pipeline", "iac-eks-preflight", "crossplane-xrd-s3"} {
+		for _, name := range []string{"report", "install", "data-pipeline", "iac-eks-preflight", "crossplane-xrd-s3", "ungranted-only"} {
 			if strings.Contains(string(resp.body), name) {
-				t.Errorf("ungranted repository %q leaked into body", name)
+				t.Errorf("ungranted repository or environment %q leaked into body", name)
 			}
 		}
+		envByName := map[string]Environment{}
+		for _, env := range got.Environments.Items {
+			envByName[env.Name] = env
+		}
+		if edgeQA, ok := envByName["edge-qa"]; !ok || edgeQA.EvidenceCount != 3 {
+			t.Errorf("scoped edge-qa evidence_count = %+v, want 3 (1 owned + 2 from granted argocd; 4 from ungranted data-pipeline excluded)", edgeQA)
+		}
 		for _, call := range graph.recorded() {
-			if strings.Contains(call.cypher, "(other:Repository)") && !strings.Contains(call.cypher, "$allowed_repository_ids") {
+			if (strings.Contains(call.cypher, "(other:Repository)") || strings.Contains(call.cypher, "(source:Repository)")) && !strings.Contains(call.cypher, "$allowed_repository_ids") {
 				t.Errorf("scoped related-repo read lacks a grant predicate: %s", call.cypher)
 			}
 		}

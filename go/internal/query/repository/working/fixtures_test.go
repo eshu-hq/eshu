@@ -57,7 +57,7 @@ func addonsFixture() fakeFixture {
 			{environment: "edge-qa", evidenceCount: 1},
 		},
 		targetEvidenceEnvs: []fakeEnvRow{
-			{environment: "edge-qa", evidenceCount: 2},
+			{environment: "edge-qa", sourceRepoID: argocdID, evidenceCount: 2},
 		},
 	}
 }
