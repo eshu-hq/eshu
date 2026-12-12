@@ -1483,9 +1483,9 @@ internal/parser/rust/cargo_cfg.go:280:6: unreachable func: sortedCargoKeys
 internal/parser/rust/cargo_cfg.go:79:6: unreachable func: stripCargoComment
 internal/parser/scip/indexer.go:64:6: unreachable func: DetectProjectLanguage
 internal/parser/shared/read_cap.go:50:6: unreachable func: SetSourceReadCapForTest
-internal/parser/shared/shared.go:244:6: unreachable func: sourceCacheEntryForTest
-internal/parser/shared/shared.go:254:6: unreachable func: SetReadSourceHookForTest
-internal/parser/shared/shared.go:286:6: unreachable func: SetWalkNamedHookForTest
+internal/parser/shared/shared.go:249:6: unreachable func: sourceCacheEntryForTest
+internal/parser/shared/shared.go:259:6: unreachable func: SetReadSourceHookForTest
+internal/parser/shared/shared.go:291:6: unreachable func: SetWalkNamedHookForTest
 internal/parser/shared/toml/nesting/check.go:70:6: unreachable func: Check
 internal/parser/shared/toml/nesting/check.go:77:6: unreachable func: scan
 internal/parser/sql/segments.go:116:33: unreachable func: sqlBoundedSegmentEvent.String
