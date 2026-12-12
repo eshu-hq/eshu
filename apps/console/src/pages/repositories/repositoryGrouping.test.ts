@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  countKindsInList,
   countRepositoryKinds,
   filterGroupsByKind,
+  filterRepositoriesByKind,
+  filterRepositoriesByQuery,
   groupAccent,
   groupEvidenceNote,
   repositoryGroups,
@@ -75,6 +78,80 @@ describe("repositoryGroups", () => {
       item({ id: "d", groupKey: "C" }),
     ]);
     expect(groups.map((g) => g.key)).toEqual(["C", "A", "B"]);
+  });
+});
+
+describe("repositoryGroups dimensions", () => {
+  it("groups by role into meaningful ordered buckets, skipping empty ones", () => {
+    const groups = repositoryGroups(
+      [
+        item({ id: "lib", role: "library" }),
+        item({ id: "svc", role: "service" }),
+        item({ id: "plain" }),
+        item({ id: "tf", role: "iac" }),
+      ],
+      "role",
+    );
+    expect(groups.map((g) => g.key)).toEqual([
+      "Services & Workers",
+      "Infrastructure & GitOps",
+      "Shared Libraries",
+      "Repositories",
+    ]);
+  });
+
+  it("groups by platform once per platform with explicit fallback buckets", () => {
+    const multi = item({ id: "multi", role: "service", platforms: ["eks", "ecs"] });
+    const groups = repositoryGroups(
+      [multi, item({ id: "tf", role: "iac" }), item({ id: "plain" })],
+      "platform",
+    );
+    expect(groups.map((g) => g.key)).toContain("EKS");
+    expect(groups.map((g) => g.key)).toContain("ECS");
+    expect(groups.map((g) => g.key)).toContain("IaC / No Runtime");
+    expect(groups.map((g) => g.key)).toContain("No Platform Observed");
+    // The flat list stays deduplicated even though grouping repeats the repo.
+    expect(filterRepositoriesByKind([multi], "all")).toHaveLength(1);
+    expect(countKindsInList([multi])).toEqual({ all: 1, source: 1, dependency: 0 });
+  });
+
+  it("groups by org from the slug namespace, group key, or Unattributed", () => {
+    const groups = repositoryGroups(
+      [
+        item({ id: "a", repoSlug: "platform/a", groupKey: "", groupSource: "" }),
+        item({ id: "b", repoSlug: "x/b", groupKey: "Platform", groupSource: "remote_url_owner" }),
+        item({ id: "c", repoSlug: "", groupKey: "", groupSource: "" }),
+      ],
+      "org",
+    );
+    expect(groups.map((g) => g.key).sort()).toEqual(["Platform", "Unattributed", "platform"]);
+  });
+
+  it("keeps the cluster dimension on server group evidence and humanizes legacy prefixes", () => {
+    const groups = repositoryGroups(
+      [
+        item({
+          id: "a",
+          groupKey: "repository:r_001_infra",
+          groupSource: "dependency_cluster",
+          groupTruth: "derived",
+        }),
+        item({ id: "b", groupKey: "", groupSource: "", groupTruth: "" }),
+      ],
+      "cluster",
+    );
+    expect(groups.map((g) => g.key)).toContain("r_001_infra");
+    expect(groups.map((g) => g.key)).toContain("Grouping evidence missing");
+  });
+
+  it("filters the flat list by query across name, slug, platform, and role", () => {
+    const repos = [
+      item({ id: "svc", name: "svc", platforms: ["eks"] }),
+      item({ id: "tf", name: "tf", role: "iac" }),
+    ];
+    expect(filterRepositoriesByQuery(repos, "eks").map((r) => r.id)).toEqual(["svc"]);
+    expect(filterRepositoriesByQuery(repos, "iac").map((r) => r.id)).toEqual(["tf"]);
+    expect(filterRepositoriesByQuery(repos, "")).toBe(repos);
   });
 });
 

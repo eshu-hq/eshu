@@ -2,10 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import type { EshuApiClient } from "./client";
 import {
+  humanizeGroupKey,
   loadRepoLanguages,
   loadRepositories,
   loadRepositoryDetail,
   loadRepositoryNameMap,
+  repoInfraFamilies,
+  repoPlatforms,
+  repoRole,
+  repoWorkloadCount,
 } from "./repoCatalog";
 
 describe("repoCatalog", () => {
@@ -45,6 +50,82 @@ describe("repoCatalog", () => {
       groupKind: "source",
       groupReason: "derived from repository slug namespace",
     });
+  });
+
+  it("normalizes role, workload count, platforms, and infra families from the list contract", async () => {
+    const client = {
+      get: async () => ({
+        data: {
+          repositories: [
+            {
+              id: "repo-svc",
+              name: "svc",
+              role: "service",
+              workload_count: 3,
+              platforms: ["eks", "eks", ""],
+              infra_families: ["eks", "terraform", "terraform"],
+            },
+            {
+              id: "repo-iac",
+              name: "iac-repo",
+              role: "iac",
+              workload_count: 0,
+              platforms: [],
+              infra_families: ["helm"],
+            },
+            { id: "repo-old", name: "old-server-row" },
+            { id: "repo-dep", name: "dep-row", is_dependency: true, role: "bogus" },
+          ],
+        },
+        error: null,
+        truth: null,
+      }),
+    } as unknown as EshuApiClient;
+    const repos = await loadRepositories(client);
+    expect(repos[0]).toMatchObject({
+      role: "service",
+      workloadCount: 3,
+      platforms: ["eks"],
+      infraFamilies: ["terraform"],
+    });
+    expect(repos[1]).toMatchObject({ role: "iac", infraFamilies: ["helm"] });
+    // Older servers omit the fields: fall back without fabricating evidence.
+    expect(repos[2]).toMatchObject({
+      role: "repository",
+      workloadCount: 0,
+      platforms: [],
+      infraFamilies: [],
+    });
+    expect(repos[3]).toMatchObject({ role: "library" });
+    expect(repoRole(repos[0]!)).toBe("service");
+    expect(repoWorkloadCount(repos[0]!)).toBe(3);
+    expect(repoPlatforms(repos[2]!)).toEqual([]);
+    expect(repoInfraFamilies(repos[1]!)).toEqual(["helm"]);
+  });
+
+  it("humanizes a legacy repository: prefix only on dependency-cluster group keys", async () => {
+    expect(humanizeGroupKey("repository:r_001_infra", "dependency_cluster")).toBe("r_001_infra");
+    expect(humanizeGroupKey("Infra Cluster", "dependency_cluster")).toBe("Infra Cluster");
+    expect(humanizeGroupKey("repository:r_001_infra", "repo_slug_namespace")).toBe(
+      "repository:r_001_infra",
+    );
+    const client = {
+      get: async () => ({
+        data: {
+          repositories: [
+            {
+              id: "repo-1",
+              name: "one",
+              group_key: "repository:r_001_infra",
+              group_source: "dependency_cluster",
+            },
+          ],
+        },
+        error: null,
+        truth: null,
+      }),
+    } as unknown as EshuApiClient;
+    expect((await loadRepositories(client))[0]?.groupKey).toBe("r_001_infra");
   });
 
   it("pages through every offset until the API stops reporting more repositories", async () => {

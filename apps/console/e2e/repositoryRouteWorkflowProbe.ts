@@ -42,7 +42,7 @@ export async function executeRepositoryDetailsWorkflow(
   workflow: Extract<RouteWorkflowSpec, { readonly kind: "repositoryDetails" }>,
   waitForQuiet: WaitForApiQuiet,
 ): Promise<RouteWorkflowObservation> {
-  const gridTab = page.getByRole("button", { name: "Grid", exact: true });
+  const gridTab = page.getByRole("button", { name: "Table", exact: true });
   if ((await visibleCount(gridTab)) !== 1) {
     return failed(workflow.id, "repository grid control was not available");
   }

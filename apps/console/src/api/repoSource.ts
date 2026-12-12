@@ -44,6 +44,7 @@ export interface RepoSourceMeta {
   readonly repoSlug: string;
   readonly remoteUrl: string;
   readonly languages: readonly string[];
+  readonly fileCount: number | null;
 }
 
 interface StatsResponse {
@@ -68,6 +69,7 @@ const emptyMeta = (id: string): RepoSourceMeta => ({
   repoSlug: "",
   remoteUrl: "",
   languages: [],
+  fileCount: null,
 });
 
 // loadRepoSourceMeta reads repository display data from one /stats call,
@@ -90,7 +92,13 @@ export async function loadRepoSourceMeta(
         : repoSlugLeaf(repoSlug) || rawName || id;
     const langs = Array.isArray(env.data?.languages) ? env.data.languages : [];
     const languages = [...new Set(langs.filter((l): l is string => typeof l === "string"))].sort();
-    return { name, repoSlug, remoteUrl: str(repo.remote_url), languages };
+    return {
+      name,
+      repoSlug,
+      remoteUrl: str(repo.remote_url),
+      languages,
+      fileCount: num(env.data?.file_count),
+    };
   } catch {
     return emptyMeta(id);
   }

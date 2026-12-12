@@ -69,43 +69,118 @@ describe("RepositoriesPage", () => {
 
     render(<RepositoriesPage client={client} model={demoModel} />, { wrapper: MemoryRouter });
 
-    expect(await screen.findByText("Repository groups")).toBeInTheDocument();
-    expect(
-      screen.getByText(/Groups use source-backed repository grouping evidence/),
-    ).toBeInTheDocument();
+    // The Table view is the default: a clean three-column grid with the
+    // slug under the name, and no repository selected yet.
+    const grid = await screen.findByLabelText("Repository grid workbench");
+    expect(within(grid).getByText("payments-api")).toBeInTheDocument();
+    expect(within(grid).getByText("platform/payments-api")).toBeInTheDocument();
+    expect(screen.getByText("Select a repository to see its stats and story.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Table" })).toHaveClass("active");
     expect(screen.queryByText(/repository names and slug metadata/)).not.toBeInTheDocument();
-    expect(screen.getByText("source-backed grouping")).toBeInTheDocument();
+
+    // Grouped view with the Dependency cluster dimension keeps the
+    // source-backed server groups, humanized evidence, and explicit
+    // missing-evidence bucket.
+    fireEvent.click(screen.getByRole("button", { name: "Grouped" }));
+    fireEvent.change(screen.getByLabelText("Group repositories by"), {
+      target: { value: "cluster" },
+    });
     const groupWorkbench = screen.getByLabelText("Repository group workbench");
-    expect(groupWorkbench).toBeInTheDocument();
     expect(within(groupWorkbench).getByText("Platform")).toBeInTheDocument();
-    expect(within(groupWorkbench).getByText("Dependencies")).toBeInTheDocument();
     expect(within(groupWorkbench).getByText("Grouping evidence missing")).toBeInTheDocument();
     // Wire enums are humanized for display; the raw reason stays in the title.
     expect(within(groupWorkbench).getByText("derived · repo slug namespace")).toBeInTheDocument();
-    expect(within(groupWorkbench).getByText("grouping evidence missing")).toBeInTheDocument();
     expect(within(groupWorkbench).getByText("grouping evidence missing")).toHaveAttribute(
       "title",
       "no source-backed repository group evidence",
     );
-    expect(screen.getByText("payments-api")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Find a group or repository"), {
+    fireEvent.change(screen.getByLabelText("Find a repository or group"), {
       target: { value: "shared-lib" },
     });
     expect(within(groupWorkbench).getByText("shared-lib")).toBeInTheDocument();
     expect(within(groupWorkbench).queryByText("Platform")).not.toBeInTheDocument();
-    // A repository-name match filters the group's repositories; the surviving group
-    // must keep its source-backed evidence metadata (truth · source), not drop it.
     expect(
       within(groupWorkbench).getByText("derived · repository dependency flag"),
     ).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Find a group or repository"), {
+    fireEvent.change(screen.getByLabelText("Find a repository or group"), {
       target: { value: "" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Grid" }));
+    fireEvent.click(screen.getByRole("button", { name: "Table" }));
     await waitFor(() => expect(screen.getByText("payments-api")).toBeInTheDocument());
-    expect(screen.getAllByText("Platform").length).toBeGreaterThan(0);
+  });
+
+  it("shows meaningful summary tiles and role/platform badges in the Table view", async () => {
+    const client = {
+      get: async (path: string) => {
+        if (path.includes("/repositories?")) {
+          return {
+            data: {
+              repositories: [
+                {
+                  id: "repository:svc",
+                  name: "svc",
+                  repo_slug: "platform/svc",
+                  role: "service",
+                  workload_count: 2,
+                  platforms: ["eks"],
+                  group_key: "Platform",
+                  group_source: "repo_slug_namespace",
+                  group_truth: "derived",
+                  group_kind: "source",
+                  group_reason: "derived from repository slug namespace",
+                },
+                {
+                  id: "repository:tf",
+                  name: "tf",
+                  repo_slug: "platform/tf",
+                  role: "iac",
+                  infra_families: ["terraform"],
+                  group_key: "Platform",
+                  group_source: "repo_slug_namespace",
+                  group_truth: "derived",
+                  group_kind: "source",
+                  group_reason: "derived from repository slug namespace",
+                },
+                {
+                  id: "repository:lib",
+                  name: "lib",
+                  repo_slug: "libraries/lib",
+                  is_dependency: true,
+                  group_key: "Libraries",
+                  group_source: "repository_dependency_flag",
+                  group_truth: "derived",
+                  group_kind: "dependency",
+                  group_reason: "another repository depends on this one",
+                },
+              ],
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        return { data: {}, error: null, truth: null };
+      },
+    } as unknown as EshuApiClient;
+
+    render(<RepositoriesPage client={client} model={demoModel} />, { wrapper: MemoryRouter });
+    const grid = await screen.findByLabelText("Repository grid workbench");
+    expect(within(grid).getByText("eks")).toBeInTheDocument();
+    expect(within(grid).getByText("terraform")).toBeInTheDocument();
+    expect(within(grid).getByText("service")).toBeInTheDocument();
+    expect(within(grid).getByText("iac")).toBeInTheDocument();
+    expect(within(grid).getByText("dependency")).toBeInTheDocument();
+    expect(screen.getByText("Services & Workers")).toBeInTheDocument();
+    expect(screen.getByText("IaC & GitOps")).toBeInTheDocument();
+    expect(screen.queryByText("Repository groups")).not.toBeInTheDocument();
+    expect(screen.queryByText("Most populated")).not.toBeInTheDocument();
+
+    // Role is the default grouping dimension in the Grouped view.
+    fireEvent.click(screen.getByRole("button", { name: "Grouped" }));
+    const grouped = screen.getByLabelText("Repository group workbench");
+    expect(within(grouped).getByText("Services & Workers")).toBeInTheDocument();
+    expect(within(grouped).getByText("Infrastructure & GitOps")).toBeInTheDocument();
   });
 
   it("counts every repository in the StatTile after paging past the API page limit", async () => {
@@ -242,6 +317,8 @@ describe("RepositoriesPage", () => {
 
     render(<RepositoriesPage client={client} model={demoModel} />, { wrapper: MemoryRouter });
 
+    await screen.findByLabelText("Repository grid workbench");
+    fireEvent.click(screen.getByRole("button", { name: "Grouped" }));
     const groupWorkbench = await screen.findByLabelText("Repository group workbench");
     expect(within(groupWorkbench).getByRole("link", { name: /payments-api/ })).toHaveAttribute(
       "href",

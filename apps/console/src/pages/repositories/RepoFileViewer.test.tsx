@@ -73,7 +73,9 @@ describe("RepoFileViewer", () => {
         onShowIndexedSnapshot={() => undefined}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: /copy path/i }));
+    const copyButton = screen.getByRole("button", { name: /copy path/i });
+    expect(copyButton).toHaveClass("repo-copy-btn");
+    fireEvent.click(copyButton);
     expect(writeText).toHaveBeenCalledWith("src/main.ts");
     expect(await screen.findByRole("button", { name: /copied/i })).toBeInTheDocument();
   });

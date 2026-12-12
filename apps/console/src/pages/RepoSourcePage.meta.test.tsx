@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import { vi } from "vitest";
 
-import { RepoSourcePage } from "./RepoSourcePage";
+import { RepoSourcePage, sourceSnapshotLabel } from "./RepoSourcePage";
 import type { EshuApiClient } from "../api/client";
 
 function makeClient(calls: string[]): EshuApiClient {
@@ -19,6 +19,7 @@ function makeClient(calls: string[]): EshuApiClient {
               remote_url: "https://github.com/acme/widget.git",
             },
             languages: ["go"],
+            file_count: 142,
           },
           error: null,
           truth: null,
@@ -87,6 +88,25 @@ describe("RepoSourcePage meta and files ergonomics", () => {
       "href",
       "https://github.com/acme/widget.git",
     );
+    expect(screen.getByText("Indexed source snapshot · 142 files across go")).toBeInTheDocument();
+    expect(screen.queryByText(/File tree \+ viewer from/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Code graph" })).toHaveAttribute("href", "/code-graph");
+  });
+
+  it("falls back to a plain snapshot label when counts are unavailable", async () => {
+    expect(sourceSnapshotLabel(null)).toBe("Indexed source snapshot");
+    expect(
+      sourceSnapshotLabel({ name: "x", repoSlug: "", remoteUrl: "", languages: [], fileCount: 1 }),
+    ).toBe("Indexed source snapshot · 1 file");
+    expect(
+      sourceSnapshotLabel({
+        name: "x",
+        repoSlug: "",
+        remoteUrl: "",
+        languages: ["go", "yaml"],
+        fileCount: null,
+      }),
+    ).toBe("Indexed source snapshot · go, yaml");
   });
 
   it("filters files in directory and marks the opened file row is-sel", async () => {

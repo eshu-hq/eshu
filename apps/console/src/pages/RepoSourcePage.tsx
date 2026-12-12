@@ -25,6 +25,7 @@ import {
   hasStructuredConflict,
   RepoSourceConflictNotice,
 } from "./repositories/RepoSourceConflictNotice";
+import "./repositories.css";
 
 // RepositoryFreshnessSection (issue #5143) is lazy-loaded so its code and the
 // repositoryFreshness adapter ship in their own chunk rather than growing
@@ -200,9 +201,8 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
   const indexedRef = refConflict
     ? refConflict.indexedRef
     : tree?.ref || selectedBranch?.headSha || branchOptions[0]?.headSha || "";
-  const indexedBranchName = refConflict
-    ? ""
-    : selectedBranch?.name || branchOptions[0]?.name || branches?.defaultBranch || "";
+  // The branch name is not repeated next to the Ref dropdown: the select
+  // already shows it, and the indexed-ref pill carries the commit.
   const lastIndexedAt = refConflict
     ? null
     : (selectedBranch?.lastIndexedAt ?? branchOptions[0]?.lastIndexedAt ?? null);
@@ -232,17 +232,17 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
             {meta.repoSlug}
           </p>
         ) : null}
-        {meta?.remoteUrl && isSafeRemoteUrl(meta.remoteUrl) ? (
-          <p>
+        <div className="repo-source-actions">
+          {meta?.remoteUrl && isSafeRemoteUrl(meta.remoteUrl) ? (
             <a href={meta.remoteUrl} target="_blank" rel="noopener noreferrer" className="link-btn">
               Open remote ↗
             </a>
-          </p>
-        ) : null}
-        <p>
-          File tree + viewer from <span className="mono">/repositories/{"{id}"}/tree</span>,{" "}
-          <span className="mono">/content</span>, and <span className="mono">/branches</span>.
-        </p>
+          ) : null}
+          <Link to="/code-graph" className="link-btn">
+            Code graph
+          </Link>
+        </div>
+        <p>{sourceSnapshotLabel(meta)}</p>
         <div className="explorer-filters" style={{ gap: 8, marginTop: 10 }}>
           <span className="t-mut">Indexed ref</span>
           {indexedRef ? (
@@ -252,7 +252,7 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
           )}
           {namedBranches.length > 1 ? (
             <label className="t-mut">
-              Branch
+              Ref
               <select
                 aria-label="Repository ref"
                 className="code-repo-select mono"
@@ -271,7 +271,6 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
               </select>
             </label>
           ) : null}
-          {indexedBranchName ? <span className="t-mut mono">{indexedBranchName}</span> : null}
           {lastIndexedAt ? (
             <span className="t-mut mono">{new Date(lastIndexedAt).toLocaleString()}</span>
           ) : null}
@@ -437,6 +436,20 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
       </div>
     </div>
   );
+}
+
+export function sourceSnapshotLabel(meta: RepoSourceMeta | null): string {
+  const base = "Indexed source snapshot";
+  if (!meta) return base;
+  const languages = meta.languages.join(", ");
+  if (meta.fileCount !== null && languages !== "") {
+    return `${base} · ${meta.fileCount} ${meta.fileCount === 1 ? "file" : "files"} across ${languages}`;
+  }
+  if (meta.fileCount !== null) {
+    return `${base} · ${meta.fileCount} ${meta.fileCount === 1 ? "file" : "files"}`;
+  }
+  if (languages !== "") return `${base} · ${languages}`;
+  return base;
 }
 
 function isSafeRemoteUrl(url: string): boolean {

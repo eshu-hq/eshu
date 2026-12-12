@@ -6,7 +6,18 @@ import { useState } from "react";
 import { Link } from "react-router";
 
 import { groupEvidenceNote, type RepoGroup } from "./repositoryGrouping";
+import { repoPlatforms, repoRole, type RepoListItem } from "../../api/repoCatalog";
 import { Badge } from "../../components/atoms";
+
+function repoTileSubtitle(repo: RepoListItem): string {
+  const platforms = repoPlatforms(repo);
+  if (platforms.length > 0) return platforms.map((platform) => platform.toUpperCase()).join(" · ");
+  const role = repoRole(repo);
+  if (role === "service") return "service";
+  if (role === "iac") return "iac";
+  if (role === "library") return "library";
+  return "";
+}
 
 export const REPOSITORY_CHIP_LIMIT = 8;
 
@@ -40,14 +51,20 @@ export function RepositoryGroupCard({
         <span className="repo-link-count mono">{dependencies} dependency repos</span>
       </div>
       <div className="repo-chip-grid">
-        {visible.map((repo) => (
-          <Link key={repo.id} className="repo-chip" to={repositorySourcePath(repo.id)}>
-            <span>{repo.name}</span>
-            <Badge tone={repo.isDependency ? "neutral" : "teal"}>
-              {repo.isDependency ? "dep" : "src"}
-            </Badge>
-          </Link>
-        ))}
+        {visible.map((repo) => {
+          const subtitle = repoTileSubtitle(repo);
+          return (
+            <Link key={repo.id} className="repo-chip" to={repositorySourcePath(repo.id)}>
+              <span className="repo-chip-main">
+                <span>{repo.name}</span>
+                {subtitle !== "" ? <span className="repo-chip-sub">{subtitle}</span> : null}
+              </span>
+              <Badge tone={repo.isDependency ? "neutral" : "teal"}>
+                {repo.isDependency ? "dep" : "src"}
+              </Badge>
+            </Link>
+          );
+        })}
       </div>
       {collapsible ? (
         <button

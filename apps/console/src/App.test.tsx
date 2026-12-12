@@ -558,7 +558,7 @@ describe("App shell", () => {
     fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
 
     expect(await screen.findByRole("heading", { name: /helm-charts/ })).toBeInTheDocument();
-    expect(screen.getByText(/File tree \+ viewer/)).toBeInTheDocument();
+    expect(screen.getByText(/Indexed source snapshot/)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Graph Explorer" })).not.toBeInTheDocument();
   });
 });
