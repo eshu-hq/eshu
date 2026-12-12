@@ -108,6 +108,36 @@ const (
 	// LogKeyExtensionStatusSeedBytes is the seed bytes the satellite read for
 	// a served window (same relay and conditions as nvd_seed_read_ms).
 	LogKeyExtensionStatusSeedBytes = "extension_status.nvd_seed_bytes"
+	// LogKeyExtensionStatusAWSServiceReadMS maps host-canonical AWS service
+	// names to summed non-negative duration_ms values relayed from the AWS
+	// collector's "service read" stderr records on validated aws SDK results
+	// (#12630). Never holds an unvalidated satellite string.
+	LogKeyExtensionStatusAWSServiceReadMS = "extension_status.aws_service_read_ms"
+	// LogKeyExtensionStatusAWSPostureDurationMS is the summed wall-clock
+	// milliseconds of Inspector v2 "posture read" stderr records for a
+	// validated aws SDK result (#12630).
+	LogKeyExtensionStatusAWSPostureDurationMS = "extension_status.aws_posture_duration_ms"
+	// LogKeyExtensionStatusAWSPostureCoveragePages is the summed Inspector v2
+	// coverage_pages count from "posture read" stderr records for a validated
+	// aws SDK result (#12630).
+	LogKeyExtensionStatusAWSPostureCoveragePages = "extension_status.aws_posture_coverage_pages"
+	// LogKeyExtensionStatusAWSPostureFindingPages is the summed Inspector v2
+	// finding_pages count from "posture read" stderr records for a validated
+	// aws SDK result (#12630).
+	LogKeyExtensionStatusAWSPostureFindingPages = "extension_status.aws_posture_finding_pages"
+	// LogKeyExtensionStatusAWSPostureRows is the summed Inspector v2 posture
+	// rows count from "posture read" stderr records for a validated aws SDK
+	// result (#12630).
+	LogKeyExtensionStatusAWSPostureRows = "extension_status.aws_posture_rows"
+	// LogKeyExtensionStatusAWSTimingRecordsDropped is the count of prefilter-
+	// matched AWS "service read" / "posture read" stderr lines that failed
+	// strict validation and were dropped on a validated aws SDK result
+	// (#12630). Emitted only when greater than zero.
+	LogKeyExtensionStatusAWSTimingRecordsDropped = "extension_status.aws_timing_records_dropped"
+	// LogKeyExtensionStatusAWSTimingsTruncated is true when the streaming AWS
+	// stderr timing scanner hit its byte or line cap before stderr ended on a
+	// validated aws SDK result (#12630). Emitted only when true.
+	LogKeyExtensionStatusAWSTimingsTruncated = "extension_status.aws_timings_truncated"
 )
 
 // Closed values of the origin log field.

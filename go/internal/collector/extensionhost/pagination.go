@@ -76,6 +76,10 @@ type CallResult struct {
 	// is complete and the record carried all three allowlisted seed figures;
 	// raw stderr never leaves the runner (#11387).
 	Seed *SeedFigures
+	// AWSReadTimings holds the typed AWS per-service and Inspector v2 posture
+	// read timings the runner parsed from an aws satellite's stderr records;
+	// raw stderr never leaves the runner (#12630).
+	AWSReadTimings *AWSReadTimings
 }
 
 // PagedRunner is an optional Runner extension for satellites that speak the
@@ -211,6 +215,7 @@ func (s *Source) collectPages(ctx context.Context, runner PagedRunner, request R
 			// not accompany.
 			relay.inputLimit = call.InputLimit
 			relay.seed = call.Seed
+			relay.awsReadTimings = call.AWSReadTimings
 			return call.Result, nil
 		}
 		if !pinned {
@@ -236,6 +241,9 @@ func (s *Source) collectPages(ctx context.Context, runner PagedRunner, request R
 		}
 		if call.Seed != nil {
 			relay.seed = call.Seed
+		}
+		if call.AWSReadTimings != nil {
+			relay.awsReadTimings = mergeAWSReadTimings(relay.awsReadTimings, call.AWSReadTimings)
 		}
 		facts = append(facts, call.Result.Facts...)
 		statuses = append(statuses, call.Result.Statuses...)

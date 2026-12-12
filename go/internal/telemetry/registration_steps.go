@@ -408,6 +408,13 @@ func registerComponentExtensionStatus() {
 		contract.LogKeyExtensionStatusSeedReadMS,
 		contract.LogKeyExtensionStatusSeedBuckets,
 		contract.LogKeyExtensionStatusSeedBytes,
+		contract.LogKeyExtensionStatusAWSServiceReadMS,
+		contract.LogKeyExtensionStatusAWSPostureDurationMS,
+		contract.LogKeyExtensionStatusAWSPostureCoveragePages,
+		contract.LogKeyExtensionStatusAWSPostureFindingPages,
+		contract.LogKeyExtensionStatusAWSPostureRows,
+		contract.LogKeyExtensionStatusAWSTimingRecordsDropped,
+		contract.LogKeyExtensionStatusAWSTimingsTruncated,
 	)
 }
 

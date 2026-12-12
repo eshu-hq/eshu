@@ -111,7 +111,7 @@ func (r OCIRunner) RunPagedCollector(ctx context.Context, request Request) (Call
 	}
 
 	stdout := newLimitedBuffer(effectiveLimit(r.StdoutLimitBytes, defaultStdoutLimitBytes))
-	stderr := newLimitedBuffer(effectiveLimit(r.StderrLimitBytes, defaultStderrLimitBytes))
+	stderr := newStderrCapture(request.Claim.CollectorKind, effectiveLimit(r.StderrLimitBytes, defaultStderrLimitBytes))
 
 	run := r.exec
 	if run == nil {
@@ -126,7 +126,7 @@ func (r OCIRunner) RunPagedCollector(ctx context.Context, request Request) (Call
 	if stdout.Truncated() {
 		return CallResult{}, stdoutLimitExceededFailure(stdout.Limit(), stdout.Total())
 	}
-	return decodeCallWithStderr(stdout.Bytes(), stderr.Bytes())
+	return decodeCallWithStderr(stdout.Bytes(), stderr)
 }
 
 func (r OCIRunner) runtime() string {

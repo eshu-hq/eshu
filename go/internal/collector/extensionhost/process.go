@@ -93,7 +93,7 @@ func (r ProcessRunner) RunPagedCollector(ctx context.Context, request Request) (
 	cmd.Dir = r.Dir
 
 	stdout := newLimitedBuffer(effectiveLimit(r.StdoutLimitBytes, defaultStdoutLimitBytes))
-	stderr := newLimitedBuffer(effectiveLimit(r.StderrLimitBytes, defaultStderrLimitBytes))
+	stderr := newStderrCapture(request.Claim.CollectorKind, effectiveLimit(r.StderrLimitBytes, defaultStderrLimitBytes))
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 
@@ -107,7 +107,7 @@ func (r ProcessRunner) RunPagedCollector(ctx context.Context, request Request) (
 		return CallResult{}, stdoutLimitExceededFailure(stdout.Limit(), stdout.Total())
 	}
 
-	return decodeCallWithStderr(stdout.Bytes(), stderr.Bytes())
+	return decodeCallWithStderr(stdout.Bytes(), stderr)
 }
 
 // scrubbedEnviron returns environ without the named entries. Names match
