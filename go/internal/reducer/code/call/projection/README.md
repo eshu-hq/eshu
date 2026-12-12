@@ -136,7 +136,9 @@ elapsed wait.
   carries `domain`, `partition_id`, `partition_count`, `lease_owner`, and
   `release_trigger` (`claim_error` with `claim_error`, or `cycle_exit`).
   A renewal still in flight when the heartbeat stops runs to completion.
-  A renewal error that lands after stop is dropped: no error class proves
+  A renewal error that lands after stop is logged once at INFO
+  (`dropped late partition lease renewal error after heartbeat stop`, #12606)
+  and otherwise dropped: no error class proves
   the lease was lost and the cycle's release follows, so it is not logged
   as a heartbeat failure or joined into the cycle's error. A refusal is
   always reported, even after stop: it means another owner holds the

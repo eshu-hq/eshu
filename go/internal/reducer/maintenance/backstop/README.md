@@ -56,7 +56,9 @@ See `doc.go` for package invariants and guarantees.
   owner-scoped release, because a claim can commit before it errors; a
   release failure WARN carries `domain`, `shard_id`, `lease_owner`, and
   `release_trigger` (`claim_error` with `claim_error`, or `cycle_exit`).
-  A renewal error that lands after the heartbeat stops is dropped, because
+  A renewal error that lands after the heartbeat stops is logged once at
+  INFO (`dropped late partition lease renewal error after heartbeat stop`,
+  #12606) and otherwise dropped, because
   no error class proves the lease was lost and the release follows. A
   refusal is always reported, even after stop: it means another owner holds
   the shard, so the shard returns `ErrLeaseLost`, records

@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -86,7 +85,8 @@ func TestRetentionHeartbeatDropsRenewalErrorAfterStop(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		got := runLateRetentionRenewalAfterStop(t, false, errLateRetentionRenewal)
-		require.False(t, strings.Contains(got.logs, "renewal failed"), "logs = %q, want no renewal WARN for a renewal that failed after stop", got.logs)
+		require.NotContains(t, got.logs, "generation retention partition lease renewal failed")
+		require.NotContains(t, got.logs, "level=WARN", "a renewal that failed after stop must not warn")
 		require.Equal(t, 1, got.releases)
 		assertLeaseCallsBoundedAndScoped(t, got.calls)
 	})

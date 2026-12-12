@@ -158,12 +158,14 @@ func startSharedProjectionLeaseHeartbeat(
 					// renewal was in flight: the cycle has finished and
 					// its unconditional owner-scoped release follows,
 					// and no error class proves the lease was lost, so
-					// drop a late error.
+					// drop a late error after logging it (#12606).
 					// A refusal is never dropped: it can only mean
 					// another owner holds the lease (stop waits for
 					// this renewal before the release runs), so the
 					// cycle's writes ran without it (#12560).
 					if heartbeatCtx.Err() != nil {
+						telemetry.LogDroppedLeaseRenewalError(heartbeatCtx, logger, telemetry.PhaseShared,
+							cfg.Domain, cfg.PartitionID, cfg.PartitionCount, cfg.LeaseOwner, err)
 						done <- heartbeatErr
 						return
 					}

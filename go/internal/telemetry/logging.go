@@ -227,6 +227,36 @@ func FailureClassAttr(class string) slog.Attr {
 	return slog.String(LogKeyFailureClass, class)
 }
 
+// LogDroppedLeaseRenewalError records a partition lease renewal error that a
+// heartbeat drops because it stopped while the renewal was in flight (#12606).
+// The error changes no lease state, so the line is INFO and counts no missed
+// heartbeat. A refused renewal is not an error and must not be passed here. A
+// nil logger logs nothing.
+func LogDroppedLeaseRenewalError(
+	ctx context.Context,
+	logger *slog.Logger,
+	phase string,
+	domain string,
+	partitionID int,
+	partitionCount int,
+	leaseOwner string,
+	err error,
+) {
+	if logger == nil {
+		return
+	}
+	logger.InfoContext(
+		ctx,
+		"dropped late partition lease renewal error after heartbeat stop",
+		slog.String(LogKeyDomain, domain),
+		slog.Int("partition_id", partitionID),
+		slog.Int("partition_count", partitionCount),
+		slog.String("lease_owner", leaseOwner),
+		slog.Any("error", err),
+		PhaseAttr(phase),
+	)
+}
+
 // AcceptanceStaleCountAttr returns a stale count for acceptance logs: the
 // stale intents the shared-projection lane filtered out, or (from the
 // acceptance writer, #6679) the acceptance writes the advance-only upsert

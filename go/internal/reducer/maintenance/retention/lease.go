@@ -236,6 +236,9 @@ func (r *Runner) renewPartitionLeaseLoop(
 			renewCancel()
 			if err != nil {
 				if ctx.Err() != nil {
+					telemetry.LogDroppedLeaseRenewalError(ctx, r.Logger, telemetry.PhaseReduction,
+						generationRetentionLeaseDomain, generationRetentionLeasePartitionID,
+						generationRetentionLeasePartitionCount, r.Config.LeaseOwner, err)
 					return
 				}
 				if r.Logger != nil {

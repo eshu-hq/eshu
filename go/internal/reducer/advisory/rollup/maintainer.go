@@ -239,12 +239,14 @@ func (m Maintainer) startLeaseHeartbeat(
 				renewCtx, cancelRenew := context.WithTimeout(context.WithoutCancel(hbCtx), renewTimeout)
 				ok, renewErr := m.LeaseManager.ClaimPartitionLease(renewCtx, Domain, 0, 1, owner, ttl)
 				cancelRenew()
-				// A renewal error that lands after stop is dropped: no
-				// error class proves the lease was lost and the
+				// A renewal error that lands after stop is logged and
+				// dropped: no error class proves the lease was lost and the
 				// owner-scoped release follows. A refusal is always
 				// reported, even after stop: it means another owner
 				// holds the lease (#12560).
 				if renewErr != nil && hbCtx.Err() != nil {
+					telemetry.LogDroppedLeaseRenewalError(hbCtx, m.Logger, telemetry.PhaseReduction,
+						Domain, 0, 1, owner, renewErr)
 					return
 				}
 				if renewErr != nil {
