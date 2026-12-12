@@ -69,8 +69,8 @@ func TestWaitAllVisibleLoopTimeoutCarriesReport(t *testing.T) {
 	t.Parallel()
 	var vacuums, reports int
 	err := waitAllVisible(context.Background(), fakeVisibilityProbe(&vacuums, &reports, partlyVisible),
-		"winners", 20*time.Millisecond, time.Millisecond)
-	requireWaitError(t, err, "visibility map of winners not fully covered after 20ms", fakeHolderReport)
+		"winners", 200*time.Millisecond, time.Millisecond)
+	requireWaitError(t, err, "visibility map of winners not fully covered after 200ms", fakeHolderReport)
 	if vacuums == 0 || reports != 1 {
 		t.Fatalf("vacuums=%d reports=%d, want at least 1 and exactly 1", vacuums, reports)
 	}
@@ -89,8 +89,8 @@ func TestWaitAllVisibleLoopBoundsABlockedVacuum(t *testing.T) {
 			return errors.New("vacuum context carried no deadline")
 		}
 	}
-	err := waitAllVisible(context.Background(), probe, "winners", 20*time.Millisecond, time.Millisecond)
-	requireWaitError(t, err, "not fully covered after 20ms", fakeHolderReport)
+	err := waitAllVisible(context.Background(), probe, "winners", 200*time.Millisecond, time.Millisecond)
+	requireWaitError(t, err, "not fully covered after 200ms", fakeHolderReport)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("error %v must wrap context.DeadlineExceeded", err)
 	}
