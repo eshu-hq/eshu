@@ -71,14 +71,22 @@ func (database *relationshipFamilyBinaryProofDB) QueryContext(
 	if query != backfill.ListDeferredScopedRelationshipFactRecordsQuery {
 		return database.SQLDB.QueryContext(ctx, query, args...)
 	}
+	return database.queryDeferredFacts(ctx, database.SQLDB.QueryContext, query, args...)
+}
 
+func (database *relationshipFamilyBinaryProofDB) queryDeferredFacts(
+	ctx context.Context,
+	run func(context.Context, string, ...any) (db.Rows, error),
+	query string,
+	args ...any,
+) (db.Rows, error) {
 	database.queryTasks.Add(1)
 	database.readCalls.begin()
 	delegatedQuery := query
 	if database.queryOverride != "" {
 		delegatedQuery = database.queryOverride
 	}
-	rows, err := database.SQLDB.QueryContext(ctx, delegatedQuery, args...)
+	rows, err := run(ctx, delegatedQuery, args...)
 	database.readCalls.end()
 	if err != nil {
 		return nil, err
@@ -126,6 +134,62 @@ func (s *relationshipFamilyBinaryProofFactIDs) snapshot() (map[string]struct{}, 
 		result[factID] = struct{}{}
 	}
 	return result, s.duplicates
+}
+
+func (database *relationshipFamilyBinaryProofDB) OpenBackfillPageConn(
+	ctx context.Context,
+) (backfill.PageConn, error) {
+	conn, err := database.SQLDB.OpenBackfillPageConn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &relationshipFamilyBinaryProofPageConn{
+		PageConn: conn,
+		owner:    database,
+	}, nil
+}
+
+type relationshipFamilyBinaryProofPageConn struct {
+	backfill.PageConn
+	owner *relationshipFamilyBinaryProofDB
+}
+
+func (c *relationshipFamilyBinaryProofPageConn) QueryContext(
+	ctx context.Context,
+	query string,
+	args ...any,
+) (db.Rows, error) {
+	if query != backfill.ListDeferredScopedRelationshipFactRecordsQuery {
+		return c.PageConn.QueryContext(ctx, query, args...)
+	}
+	return c.owner.queryDeferredFacts(ctx, c.PageConn.QueryContext, query, args...)
+}
+
+func (c *relationshipFamilyBinaryProofPageConn) Begin(ctx context.Context) (db.Transaction, error) {
+	tx, err := c.PageConn.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &relationshipFamilyBinaryProofPageTx{
+		Transaction: tx,
+		owner:       c.owner,
+	}, nil
+}
+
+type relationshipFamilyBinaryProofPageTx struct {
+	db.Transaction
+	owner *relationshipFamilyBinaryProofDB
+}
+
+func (tx *relationshipFamilyBinaryProofPageTx) QueryContext(
+	ctx context.Context,
+	query string,
+	args ...any,
+) (db.Rows, error) {
+	if query != backfill.ListDeferredScopedRelationshipFactRecordsQuery {
+		return tx.Transaction.QueryContext(ctx, query, args...)
+	}
+	return tx.owner.queryDeferredFacts(ctx, tx.Transaction.QueryContext, query, args...)
 }
 
 func (database *relationshipFamilyBinaryProofDB) Begin(ctx context.Context) (db.Transaction, error) {
