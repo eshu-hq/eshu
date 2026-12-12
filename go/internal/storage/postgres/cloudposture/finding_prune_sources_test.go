@@ -86,4 +86,147 @@ func assertFindingPruneSourceServices(ctx context.Context, t *testing.T, databas
 			})
 		}
 	}
+
+	assertCustomSlicePrunePreservesSiblingScope(ctx, t, database, store, t1, t2)
+}
+
+// assertCustomSlicePrunePreservesSiblingScope proves a custom multi-service
+// slice's complete nil-prune write deletes stale rows of that scope only and
+// leaves a sibling slice's older rows untouched on both prune statements
+// (eshu-hq/eshu#12530).
+func assertCustomSlicePrunePreservesSiblingScope(
+	ctx context.Context,
+	t *testing.T,
+	database *sql.DB,
+	store *cloudposture.FindingStore,
+	t1, t2 time.Time,
+) {
+	t.Helper()
+
+	for _, fc := range []struct {
+		name         string
+		account      string
+		hasToken     bool
+		wantFenceSrc string
+	}{
+		{
+			name:         "token",
+			account:      "111111111111",
+			hasToken:     true,
+			wantFenceSrc: cloudposture.PruneFenceSourceBatch,
+		},
+		{
+			name:         "watermark",
+			account:      "555555555555",
+			hasToken:     false,
+			wantFenceSrc: cloudposture.PruneFenceSourceGenWatermark,
+		},
+	} {
+		t.Run("custom slice nil prune preserves sibling scope by "+fc.name, func(t *testing.T) {
+			customScope := "aws:" + fc.account + ":us-east-1:security"
+			siblingScope := "aws:" + fc.account + ":us-east-1:inspector2"
+
+			seedCloudPostureScope(ctx, t, database, siblingScope, siblingScope+"/gen-1", siblingScope+"/gen-1", t1)
+			siblingRow := cloudposture.FindingRow{
+				Provider: "aws", SourceService: "inspector2", DedupKey: "dk-sibling-inspector2",
+				FindingID: "f-sibling-inspector2", Title: "Sibling Inspector2 Finding",
+				AccountID: fc.account, Region: "us-east-1", SeverityLabel: "HIGH",
+				RecordState: "ACTIVE", FencingToken: 10, ObservedAt: t1,
+			}
+			if res, err := store.ReplaceScopeGeneration(ctx, cloudposture.FindingGenerationWrite{
+				ScopeID: siblingScope, GenerationID: siblingScope + "/gen-1",
+				Rows: []cloudposture.FindingRow{siblingRow},
+			}); err != nil || res.Upserted != 1 {
+				t.Fatalf("seed sibling scope: res=%+v err=%v", res, err)
+			}
+
+			seedCloudPostureScope(ctx, t, database, customScope, customScope+"/gen-1", customScope+"/gen-1", t1)
+			priorCustom := []cloudposture.FindingRow{
+				{
+					Provider: "aws", SourceService: "config", DedupKey: "dk-config",
+					FindingID: "f-stale-config", Title: "Stale Config Finding",
+					AccountID: fc.account, Region: "us-east-1", SeverityLabel: "HIGH",
+					RecordState: "ACTIVE", FencingToken: 10, ObservedAt: t1,
+				},
+				{
+					Provider: "aws", SourceService: "guardduty", DedupKey: "dk-guardduty",
+					FindingID: "f-stale-guardduty", Title: "Stale GuardDuty Finding",
+					AccountID: fc.account, Region: "us-east-1", SeverityLabel: "HIGH",
+					RecordState: "ACTIVE", FencingToken: 10, ObservedAt: t1,
+				},
+				{
+					Provider: "aws", SourceService: "securityhub", DedupKey: "dk-securityhub",
+					FindingID: "f-prior-securityhub", Title: "Prior SecurityHub Finding",
+					AccountID: fc.account, Region: "us-east-1", SeverityLabel: "HIGH",
+					RecordState: "ACTIVE", FencingToken: 10, ObservedAt: t1,
+				},
+			}
+			if res, err := store.ReplaceScopeGeneration(ctx, cloudposture.FindingGenerationWrite{
+				ScopeID: customScope, GenerationID: customScope + "/gen-1",
+				Rows: priorCustom,
+			}); err != nil || res.Upserted != 3 {
+				t.Fatalf("seed custom slice scope: res=%+v err=%v", res, err)
+			}
+
+			seedCloudPostureScope(ctx, t, database, customScope, customScope+"/gen-2", customScope+"/gen-2", t2)
+			res, err := store.ReplaceScopeGeneration(ctx, cloudposture.FindingGenerationWrite{
+				ScopeID:             customScope,
+				GenerationID:        customScope + "/gen-2",
+				Complete:            true,
+				HasFencingToken:     fc.hasToken,
+				FencingToken:        20,
+				PruneWatermark:      t2,
+				PruneSourceServices: nil,
+				Rows: []cloudposture.FindingRow{
+					{
+						Provider: "aws", SourceService: "securityhub", DedupKey: "dk-securityhub",
+						FindingID: "f-live-securityhub", Title: "Live SecurityHub Finding",
+						AccountID: fc.account, Region: "us-east-1", SeverityLabel: "HIGH",
+						RecordState: "ACTIVE", FencingToken: 20, ObservedAt: t2,
+					},
+				},
+			})
+			if err != nil {
+				t.Fatalf("custom slice complete write: %v", err)
+			}
+			if res.Upserted != 1 || res.Pruned != 2 ||
+				res.PruneStatus != cloudposture.PruneStatusApplied ||
+				res.PruneFenceSource != fc.wantFenceSrc {
+				t.Fatalf("custom slice write res = %+v, want Upserted=1 Pruned=2 Status=%s FenceSource=%s",
+					res, cloudposture.PruneStatusApplied, fc.wantFenceSrc)
+			}
+
+			customRows, err := store.List(ctx, cloudposture.FindingFilter{ScopeIDs: []string{customScope}})
+			if err != nil {
+				t.Fatalf("list custom slice scope: %v", err)
+			}
+			if len(customRows) != 1 ||
+				customRows[0].ScopeID != customScope ||
+				customRows[0].SourceService != "securityhub" ||
+				customRows[0].DedupKey != "dk-securityhub" ||
+				customRows[0].FindingID != "f-live-securityhub" ||
+				customRows[0].Title != "Live SecurityHub Finding" ||
+				customRows[0].GenerationID != customScope+"/gen-2" ||
+				customRows[0].FencingToken != 20 ||
+				!customRows[0].ObservedAt.Equal(t2) {
+				t.Fatalf("custom slice rows = %+v, want only live securityhub row", customRows)
+			}
+
+			siblingRows, err := store.List(ctx, cloudposture.FindingFilter{ScopeIDs: []string{siblingScope}})
+			if err != nil {
+				t.Fatalf("list sibling scope: %v", err)
+			}
+			if len(siblingRows) != 1 ||
+				siblingRows[0].ScopeID != siblingScope ||
+				siblingRows[0].SourceService != "inspector2" ||
+				siblingRows[0].DedupKey != "dk-sibling-inspector2" ||
+				siblingRows[0].FindingID != "f-sibling-inspector2" ||
+				siblingRows[0].Title != "Sibling Inspector2 Finding" ||
+				siblingRows[0].GenerationID != siblingScope+"/gen-1" ||
+				siblingRows[0].FencingToken != 10 ||
+				!siblingRows[0].ObservedAt.Equal(t1) {
+				t.Fatalf("sibling scope rows = %+v, want untouched inspector2 row", siblingRows)
+			}
+		})
+	}
 }
