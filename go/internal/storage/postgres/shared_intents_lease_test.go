@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -110,21 +112,21 @@ func (releaseRecordingTx) Commit() error   { return nil }
 func (releaseRecordingTx) Rollback() error { return nil }
 
 // TestReleasePartitionLeaseRunsEveryStepUnderTheCallersDeadline pins, without a
-// database, that the release hands the caller's exact deadline to Begin and to
-// each statement it runs, and that cancelling the caller's context reaches
-// every recorded context. The driver commits on the context Begin received, so
-// a Begin that substitutes its own bound (a shorter or longer WithTimeout, or a
-// context stripped of the caller's deadline) fails here, as does a pin, idle
-// bound, lock, or UPDATE statement that runs on a context with a different or
-// missing deadline. Deadline equality alone would still pass a statement
-// context rebuilt as WithDeadline(WithoutCancel(ctx), callerDeadline), so the
-// test also cancels the caller from inside each step in turn and requires
-// that step's own context to report context.Canceled at that instant. A
-// check after the release returns would miss such a context, because its
-// deferred cancel has already fired by then. Both handles run: the bare recorder, and the
-// InstrumentedDB wrapper production releases through, whose Begin could strip
-// cancellation before the recorder ever sees the context. It does not exercise
-// the server-side COMMIT: the live proof does that.
+// database, that Begin and all four release statements honor the caller's
+// context in two phases:
+//  1. One release run records the contexts passed to Begin and to statements
+//     1..4 and checks that each carries the caller's exact deadline. Because
+//     pgx commits on Begin's context, a substituted or stripped deadline on
+//     Begin or any statement fails here.
+//  2. Five separate probe runs (one each for Begin and statements 1..4) cancel
+//     the caller's context while that step is executing and check that the
+//     step's context immediately reports context.Canceled, catching contexts
+//     rebuilt as WithDeadline(WithoutCancel(ctx), callerDeadline) whose
+//     deferred cancel would already have fired after the release returns.
+//
+// Both phases run over the bare recorder and over a traced InstrumentedDB, so
+// Begin and the span-taking ExecContext branch (statements 3 and 4) are both
+// exercised. Server-side COMMIT behavior is proven by the live test.
 func TestReleasePartitionLeaseRunsEveryStepUnderTheCallersDeadline(t *testing.T) {
 	t.Parallel()
 
@@ -136,7 +138,11 @@ func TestReleasePartitionLeaseRunsEveryStepUnderTheCallersDeadline(t *testing.T)
 		{
 			name: "InstrumentedDB",
 			wrap: func(r *releaseStatementRecorder) db.ExecQueryer {
-				return &InstrumentedDB{Inner: r, StoreName: "test"}
+				return &InstrumentedDB{
+					Inner:     r,
+					Tracer:    tracenoop.NewTracerProvider().Tracer("release-commit-deadline-test"),
+					StoreName: "test",
+				}
 			},
 		},
 	} {
