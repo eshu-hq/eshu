@@ -18,7 +18,9 @@
 # fixture function, SURVIVAL reporting on a tautologically tested
 # predicate, GREEN on a baselined survivor, fail-closed (exit 2)
 # without a baseline and on an unparsable file, INVALID (never KILLED)
-# on a build-breaking mutant, and a byte-identical tree after SIGTERM,
+# on a build-breaking mutant, KILLED (not INVALID) for a mutant whose
+# later test would time out, because -failfast starts no new test after
+# the first failure, and a byte-identical tree after SIGTERM,
 # exercising the real mutator binary through the verifier's documented
 # seams. The mutation run itself is advisory (registry row
 # go-mutation), because per-mutant go test time varies with the diff;
