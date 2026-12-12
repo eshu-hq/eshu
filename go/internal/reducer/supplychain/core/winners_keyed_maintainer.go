@@ -62,7 +62,7 @@ func (m SupplyChainImpactWinnersMaintainer) runTick(ctx context.Context, tick wi
 	if ctx.Err() != nil {
 		return SupplyChainImpactWinnersResweep{}, false, fmt.Errorf("claim winners lease: %w", ctx.Err())
 	}
-	claimed, err := m.claimWinnersLease(ctx, SupplyChainImpactWinnersDomain, 0, 1)
+	claimed, err := m.claimWinnersLease(ctx, 0, 1)
 	if err != nil {
 		// Release on every claim error: a claim can return granted=true
 		// together with an error after committing (#12560).
@@ -383,7 +383,7 @@ func (m SupplyChainImpactWinnersMaintainer) runAuditOnce(ctx context.Context) (e
 	if ctx.Err() != nil {
 		return fmt.Errorf("claim winners audit lease: %w", ctx.Err())
 	}
-	claimed, err := m.claimWinnersLease(ctx, SupplyChainImpactWinnersAuditDomain, 0, 1)
+	claimed, err := m.claimWinnersAuditLease(ctx)
 	if err != nil {
 		claimErr := fmt.Errorf("claim winners audit lease: %w", err)
 		_ = m.releaseWinnersLease(ctx, SupplyChainImpactWinnersAuditDomain, 0, 1, claimErr)
@@ -406,7 +406,7 @@ func (m SupplyChainImpactWinnersMaintainer) runAuditOnce(ctx context.Context) (e
 		if !audit.More || ctx.Err() != nil || !m.budgetNow().Before(deadline) {
 			return nil
 		}
-		renewed, err := m.claimWinnersLease(ctx, SupplyChainImpactWinnersAuditDomain, 0, 1)
+		renewed, err := m.claimWinnersAuditLease(ctx)
 		if err != nil {
 			return fmt.Errorf("renew winners audit lease: %w", err)
 		}

@@ -164,7 +164,7 @@ func (m SupplyChainImpactWinnersMaintainer) runShardedKeyedTick(
 	if ctx.Err() != nil {
 		return SupplyChainImpactWinnersResweep{}, fmt.Errorf("claim winners shard %d lease: %w", shardID, ctx.Err())
 	}
-	claimed, err := m.claimWinnersLease(ctx, SupplyChainImpactWinnersDomain, shardID, shardCount)
+	claimed, err := m.claimWinnersLease(ctx, shardID, shardCount)
 	if err != nil {
 		claimErr := fmt.Errorf("claim winners shard %d lease: %w", shardID, err)
 		_ = m.releaseWinnersLease(ctx, SupplyChainImpactWinnersDomain, shardID, shardCount, claimErr)

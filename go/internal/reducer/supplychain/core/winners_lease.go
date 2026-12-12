@@ -23,18 +23,35 @@ const (
 	winnersLeaseReleaseTimeout = 10 * time.Second
 )
 
-// claimWinnersLease claims or renews one winners partition lease on a
-// shutdown-surviving context bounded by winnersLeaseClaimTimeout.
+// claimWinnersLease claims or renews one winners shard lease on a
+// shutdown-surviving context bounded by winnersLeaseClaimTimeout. Each
+// claim helper names its domain constant at the ClaimPartitionLease call so
+// the retirement lease-domain guard can classify it.
 func (m SupplyChainImpactWinnersMaintainer) claimWinnersLease(
 	ctx context.Context,
-	domain string,
 	partitionID, partitionCount int,
 ) (bool, error) {
-	claimCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), winnersLeaseClaimTimeout)
+	claimCtx, cancel := winnersLeaseClaimContext(ctx)
 	defer cancel()
 	return m.LeaseManager.ClaimPartitionLease(
-		claimCtx, domain, partitionID, partitionCount, m.leaseOwner(), m.leaseTTL(),
+		claimCtx, SupplyChainImpactWinnersDomain, partitionID, partitionCount, m.leaseOwner(), m.leaseTTL(),
 	)
+}
+
+// claimWinnersAuditLease claims or renews the single winners audit lease on
+// a shutdown-surviving context bounded by winnersLeaseClaimTimeout.
+func (m SupplyChainImpactWinnersMaintainer) claimWinnersAuditLease(ctx context.Context) (bool, error) {
+	claimCtx, cancel := winnersLeaseClaimContext(ctx)
+	defer cancel()
+	return m.LeaseManager.ClaimPartitionLease(
+		claimCtx, SupplyChainImpactWinnersAuditDomain, 0, 1, m.leaseOwner(), m.leaseTTL(),
+	)
+}
+
+// winnersLeaseClaimContext detaches the claim from caller cancellation so a
+// shutdown cannot abandon a claim mid-commit, and bounds it instead.
+func winnersLeaseClaimContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), winnersLeaseClaimTimeout)
 }
 
 // releaseWinnersLease releases one winners partition lease on a
