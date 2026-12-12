@@ -129,6 +129,7 @@ workflows:
   - go/internal/storage/postgres/*fixture*test.go
   - go/internal/storage/postgres/ack_supersession_assertions_test.go
   - go/internal/storage/postgres/activation/*.go
+  - go/internal/storage/postgres/adapters_locked_write_batch.go
   - go/internal/storage/postgres/anchor_trgm_fastupdate_live_test.go
   - go/internal/storage/postgres/argocd_scope_index_live_test.go
   - go/internal/storage/postgres/aws/cloud/*.go
@@ -281,6 +282,7 @@ workflows:
   - go/internal/storage/postgres/ingestion_producer_activation_lock_order_live_test.go
   - go/internal/storage/postgres/ingestion_reopen_batch_concurrency_live_test.go
   - go/internal/storage/postgres/inserted_scopes.go
+  - go/internal/storage/postgres/instrumented_locked_write_batch.go
   - go/internal/storage/postgres/inventory_tfstate_origins_live_helpers_test.go
   - go/internal/storage/postgres/inventory_tfstate_origins_live_test.go
   - go/internal/storage/postgres/kubernetes/*.go
@@ -349,6 +351,7 @@ workflows:
   - go/internal/storage/postgres/reducer_queue_shared_edge_target_readiness_live_test.go
   - go/internal/storage/postgres/reducer_queue_supersede_readiness_test.go
   - go/internal/storage/postgres/reducer_queue_zero_refresh_live_test.go
+  - go/internal/storage/postgres/relationship_backstop_lease_spy_test.go
   - go/internal/storage/postgres/relationship_backstop_live_test.go
   - go/internal/storage/postgres/relationship_backstop_store.go
   - go/internal/storage/postgres/relationship_reference_keys_cutover_live_test.go
@@ -378,7 +381,10 @@ workflows:
   - go/internal/storage/postgres/secret/lines/lost_lock_live_test.go
   - go/internal/storage/postgres/secret/lines/repair_live_test.go
   - go/internal/storage/postgres/shared_intents_lease.go
+  - go/internal/storage/postgres/shared_projection_lease_batch_exec_mode_live_test.go
+  - go/internal/storage/postgres/shared_projection_lease_batch_live_test.go
   - go/internal/storage/postgres/shared_projection_lease_blocked_claim_expiry_proof_test.go
+  - go/internal/storage/postgres/shared_projection_lease_count_fence_live_test.go
   - go/internal/storage/postgres/shared_projection_lease_release_queue_live_test.go
   - go/internal/storage/postgres/ssm_host_fact_envelopes_live_test.go
   - go/internal/storage/postgres/state_warning_index_live_test.go

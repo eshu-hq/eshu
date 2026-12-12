@@ -32,6 +32,10 @@ type querySpyDB struct {
 	workItemWrites atomic.Int64
 	targetedWrites atomic.Int64
 	txBegins       atomic.Int64
+	// claimBatches and releaseBatches count partition lease batches
+	// (#12568), each one transaction sent in one flush.
+	claimBatches   atomic.Int64
+	releaseBatches atomic.Int64
 }
 
 func (s *querySpyDB) recordQuery(query string) {
@@ -424,11 +428,11 @@ INSERT INTO fact_records (
 
 	inst, reader := newBackstopLiveInstruments(t)
 	spy := &querySpyDB{SQLDB: SQLDB{DB: database}}
-	// The lease store gets its own spy. ReleasePartitionLease is a transaction
-	// (BEGIN, isolation pin, domain lock, UPDATE, COMMIT) so it queues behind an
-	// in-flight claim (#12508). That is lease bookkeeping, one per claimed shard
-	// per pass, not a repair: spy.txBegins counts only the backstop store's
-	// repair transactions, and leaseSpy pins the release count.
+	// The lease store gets its own spy. Each claim and release is one locked
+	// write batch (BEGIN, domain lock, lease statement, COMMIT in one flush;
+	// #12508, #12568): lease bookkeeping, not a repair. spy.txBegins counts
+	// only the backstop store's repair transactions; leaseSpy pins the exact
+	// batch counts and that no lease call opens a round-trip transaction.
 	leaseSpy := &querySpyDB{SQLDB: SQLDB{DB: database}}
 	const shardCount = 16
 	runner := &backstop.Runner{
@@ -452,9 +456,7 @@ INSERT INTO fact_records (
 	if got := spy.txBegins.Load(); got != 0 {
 		t.Fatalf("steady state opened %d repair transactions, want 0", got)
 	}
-	if got := leaseSpy.txBegins.Load(); got != shardCount {
-		t.Fatalf("steady state opened %d lease release transactions, want %d (one per shard)", got, shardCount)
-	}
+	requireBackstopLeaseBatches(t, "steady state", leaseSpy, shardCount)
 
 	// Advance an unrelated repository generation after steady state; the ArgoCD
 	// partition's own manifest/index did not change so it must not re-target.
@@ -492,7 +494,7 @@ WHERE scope_id = 'git:steady-1' AND generation_id = 'gen-s-1'`, later); err != n
 	spy.workItemWrites.Store(0)
 	spy.targetedWrites.Store(0)
 	spy.txBegins.Store(0)
-	leaseSpy.txBegins.Store(0)
+	leaseSpy.resetLeaseCounts()
 	if err := runner.RunOnce(ctx); err != nil {
 		t.Fatalf("post-unrelated-advance steady RunOnce: %v", err)
 	}
@@ -508,9 +510,7 @@ WHERE scope_id = 'git:steady-1' AND generation_id = 'gen-s-1'`, later); err != n
 	if got := spy.txBegins.Load(); got != 0 {
 		t.Fatalf("post-unrelated-advance opened %d repair transactions, want 0", got)
 	}
-	if got := leaseSpy.txBegins.Load(); got != shardCount {
-		t.Fatalf("post-unrelated-advance opened %d lease release transactions, want %d (one per shard)", got, shardCount)
-	}
+	requireBackstopLeaseBatches(t, "post-unrelated-advance", leaseSpy, shardCount)
 
 	// Verify all 8 domains on steady-state scopes remained succeeded and zero leases held at idle.
 	var nonSucceeded []string

@@ -426,6 +426,44 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertIn(f"  - {target}\n", spec)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
 
+    def test_partition_lease_proofs_run_in_the_claim_group(self) -> None:
+        # #12568: the count-fence proof and the batch one-flush, mid-batch
+        # error, cancel and simple_protocol fail-closed proofs read the claim
+        # group's DSN, so the storage leg runs them instead of skipping them,
+        # and a PR changing the lease SQL, batch adapter or a proof wakes it.
+        group = "claim"
+        sources = (
+            "go/internal/storage/postgres/shared_intents_lease.go",
+            "go/internal/storage/postgres/adapters_locked_write_batch.go",
+            "go/internal/storage/postgres/instrumented_locked_write_batch.go",
+        )
+        proofs = {
+            "go/internal/storage/postgres/shared_projection_lease_count_fence_live_test.go": [
+                "TestClaimPartitionLeaseCountFenceAfterDomainLockAgainstPostgres",
+            ],
+            "go/internal/storage/postgres/shared_projection_lease_batch_live_test.go": [
+                "TestPartitionLeaseBatchCancelDuringLockWaitAgainstPostgres",
+                "TestPartitionLeaseBatchMidBatchErrorLeavesPoolCleanAgainstPostgres",
+                "TestPartitionLeaseBatchSendsOneFlushAgainstPostgres",
+            ],
+            "go/internal/storage/postgres/shared_projection_lease_batch_exec_mode_live_test.go": [
+                "TestPartitionLeaseBatchSimpleProtocolFailsClosedAgainstPostgres",
+            ],
+        }
+        fragment = ROOT / f"scripts/lib/postgres_scheduled_inventory.d/{group}.json"
+        rows = json.loads(fragment.read_text(encoding="utf-8"))
+        spec = (ROOT / "specs/ci-pr-workflows.d/postgres-scheduled-live.yml").read_text(encoding="utf-8")
+        for source in sources:
+            self.assertIn(source, CONTRACT.PR_PATHS)
+        for proof, tests in proofs.items():
+            self.assertIn(proof, rows)
+            self.assertEqual(rows[proof]["group"], group)
+            self.assertEqual(rows[proof]["tests"], tests)
+            self.assertIn(f'os.Getenv("{CONTRACT.DSNS[group]}")', (ROOT / proof).read_text(encoding="utf-8"))
+        for target in (*sources, *proofs):
+            self.assertIn(f"  - {target}\n", spec)
+            self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
+
     def test_aws_warning_readback_paths_enrolled_in_pr_paths(self) -> None:
         for target in (
             "go/internal/storage/postgres/generation_lifecycle.go",

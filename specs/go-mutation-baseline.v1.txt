@@ -100,3 +100,11 @@ internal/storage/postgres/accepted_generation.go:268:29:errwrap
 # code is left as-is to keep the encode error typed if markerRecord ever grows
 # a field that can fail to encode.
 internal/storage/postgres/facts/carry/store.go:172:22:errwrap
+# Audited equivalent mutant (#12568): this branch is unreachable. conn is a
+# fresh, unshared *sql.Conn, so (*sql.Conn).Raw (Go 1.26.12 database/sql) fails
+# before the callback only on a closed Conn; otherwise it returns the
+# callback's error, and the callback returns non-nil only after batchErr is
+# set, which returns first. The %w -> %v downgrade has no reachable
+# difference. Production keeps the branch and %w so a future database/sql
+# failure mode still surfaces as a typed error.
+internal/storage/postgres/adapters_locked_write_batch.go:82:29:errwrap

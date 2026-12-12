@@ -16,19 +16,38 @@ the concrete adapters stay here.
   constructors
 - `db.Transaction` — `db.ExecQueryer` + `Commit`/`Rollback`
 - `db.Beginner` — `Begin(ctx) (db.Transaction, error)`; implemented by `SQLDB`
+- `db.LockedWriteBatcher` — `ExecLockedWriteBatch(ctx, db.LockedWriteBatch)`:
+  one READ COMMITTED transaction (`BEGIN ISOLATION LEVEL READ COMMITTED`, a
+  lock statement, a write, `COMMIT`) sent in one client flush; implemented by
+  `SQLDB` over `DB.Conn` + `Raw` + `*stdlib.Conn`
+  (`adapters_locked_write_batch.go`). On any error it rolls the connection back
+  or discards it before the pool reuses it. A flush that fits one TCP segment
+  cannot arrive in part; a partial flush (the client host dies mid-write)
+  leaves the server holding the lock, state active and wait_event ClientRead,
+  until the socket fails, and `idle_in_transaction_session_timeout` does not
+  bound that wait. The lease batches are pinned to one segment by test in
+  pgx's default `cache_statement` exec mode, for typical domain and owner
+  string lengths (long keys or TLS record framing can still split the write).
+  A batch needs an extended-protocol exec mode: under
+  `default_query_exec_mode=simple_protocol` it fails with
+  `db.ErrLockedWriteBatchUnsupported` and runs no statement.
 - `SQLDB` — adapts `*sql.DB`; `SQLTx` adapts `*sql.Tx`
 - `InstrumentedDB` — wraps `db.ExecQueryer` with OTEL spans and
   `eshu_dp_postgres_query_duration_seconds`. Its transactions (`Begin`) record
-  the duration metric for every exec; a transactional exec gets its own
-  `postgres.exec` span only when it opts in through the package-private
-  `withTransactionExecSpan`. `db.WithQuerySummary` alone adds no span, so
-  writers that label a transaction once and exec per batch (cloud DNS,
-  Kubernetes, PagerDuty, cloud posture, Terraform catalog) emit none. Only the
-  partition lease release opts in, for its domain lock and its `UPDATE`
-  (#12508). The relationship backstop builds its lease store over a plain
-  `SQLDB` (`cmd/reducer/relationship_backstop_wiring.go`), so its claims and
-  releases record no span and no duration metric; its shard outcomes come
-  from `eshu_dp_relationship_backstop_*`.
+  the duration metric for every exec and emit no per-statement span, so writers
+  that label a transaction once with `db.WithQuerySummary` and exec per batch
+  (cloud DNS, Kubernetes, PagerDuty, cloud posture, Terraform catalog) emit
+  none. It forwards `db.LockedWriteBatcher` (`ExecLockedWriteBatch`) to its
+  inner handle and records one `postgres.exec` span per batch, with the batch's
+  `db.query.summary` and, once the lock is granted, the server-measured
+  `eshu.postgres.lock_wait_seconds`, plus one duration observation
+  (`operation=write`) that runs through `COMMIT`. An inner handle without the
+  capability, or a `simple_protocol` pgx connection, yields
+  `db.ErrLockedWriteBatchUnsupported`. The relationship backstop builds its
+  lease store over a plain `SQLDB`
+  (`cmd/reducer/relationship_backstop_wiring.go`), so its claims and releases
+  record no span and no duration metric; its shard outcomes come from
+  `eshu_dp_relationship_backstop_*`.
 
 **Fact store**
 
@@ -186,30 +205,35 @@ the concrete adapters stay here.
   multi-row batches (`shared_intents_upsert.go:62`). It also exposes history
   lookups for prior acceptance-unit completion and current source-run chunk
   completion. It also owns partition lease claim and release
-  (`shared_intents_lease.go`). `ReleasePartitionLease` needs a database that
-  can begin a transaction (`db.Beginner`); over any other handle it fails
-  with a typed error and runs nothing. It runs four statements in one
-  transaction: a READ COMMITTED pin, a transaction-local 10s
-  `idle_in_transaction_session_timeout`, the domain claim lock, and its
-  `UPDATE`, so a claim holding that lock when the release asks for it
-  commits first (#12508). A claim already waiting on the lock went first in
-  the live proof, but PostgreSQL does not document the grant order among lock
-  waiters, so that case is tested, not guaranteed. The idle bound means a
-  client that stalls mid-release loses its session, and with it the domain
-  lock, after 10s. The caller's context bounds every statement and the
-  `COMMIT`, so the caller returns when the context is cancelled or reaches its
-  deadline. There pgx sends a cancel request. A `COMMIT` cancelled while
-  PostgreSQL still runs pre-commit work (deferred triggers and constraint
-  checks; this release has none) aborts and the lease stays held until its TTL.
-  Once PostgreSQL starts writing the commit record (`HOLD_INTERRUPTS` in
-  `CommitTransaction`), it holds the cancel: a `COMMIT` waiting on WAL flush or
-  synchronous replication commits despite it, as does one whose cancel never
-  reaches the server. The caller's error does not say whether the release
-  committed. Over an
-  `InstrumentedDB`, the lock and the `UPDATE` get separate `postgres.exec`
-  spans (`db.query.summary` = `shared_partition_lease_release_lock` and
-  `shared_partition_lease_release_update`); the pin and the idle bound get
-  none.
+  (`shared_intents_lease.go`). `ClaimPartitionLease` and
+  `ReleasePartitionLease` need a database that implements
+  `db.LockedWriteBatcher`; over any other handle, or over a pgx connection in
+  `simple_protocol` exec mode, they fail with
+  `db.ErrLockedWriteBatchUnsupported` and run nothing. Each sends one locked
+  write batch: `BEGIN ISOLATION LEVEL READ COMMITTED`, the domain lock, its
+  lease statement (the claim's `INSERT ... ON CONFLICT`, the release's
+  `UPDATE`), and `COMMIT`, in one flush. The lease statement's snapshot starts
+  after the lock is granted, so the claim's `partition_count` check sees a
+  lease the previous holder committed under another count and refuses (#12568),
+  and a claim holding the lock when a release asks for it commits first
+  (#12508). A claim already waiting on the lock went first in the release live
+  proof; PostgreSQL does not document the waiter grant order, so that is
+  tested, not guaranteed. No client round trip falls inside the lock: a warm
+  claim or release is one client write, holding the domain lock only while the
+  server runs the lease statement and commit. That write is pinned to one TCP
+  segment by test in pgx's default `cache_statement` exec mode, for typical
+  domain and owner lengths (long keys or TLS framing can still split it), so in
+  that mode it cannot arrive in part; a partial flush would leave the server
+  holding the lock, state active and wait_event ClientRead, until the socket
+  fails, a wait `idle_in_transaction_session_timeout` does not bound. The
+  caller's context bounds the whole batch, `COMMIT` included, so the caller
+  returns at its deadline; `ReleasePartitionLease`'s godoc says when a
+  cancelled `COMMIT` aborts and when it still commits, and the caller's error
+  does not say whether the release committed. The claim reports claimed only
+  after its commit, and not claimed on any error. Over an `InstrumentedDB`,
+  each claim and each release is one `postgres.exec` span (`db.query.summary` =
+  `shared_partition_lease_claim` or `shared_partition_lease_release`) carrying
+  `eshu.postgres.lock_wait_seconds`.
 - `SharedIntentAcceptanceWriter` / `NewSharedIntentAcceptanceWriter` — writes
   intent acceptance rows; `NewSharedIntentAcceptanceWriterWithInstruments` adds
   metrics

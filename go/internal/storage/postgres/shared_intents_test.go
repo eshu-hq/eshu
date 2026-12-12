@@ -1250,54 +1250,15 @@ func newLeaseTestDB() *leaseTestDB {
 	}
 }
 
-// Begin returns the fake itself as the release transaction. The isolation and
-// domain-lock statements are no-ops here; the live proof covers their effect.
-func (database *leaseTestDB) Begin(context.Context) (db.Transaction, error) {
-	return leaseTestTx{database}, nil
+// ExecLockedWriteBatch runs a claim or release batch on the fake. The domain
+// lock is a no-op here; the live proofs cover its effect.
+func (database *leaseTestDB) ExecLockedWriteBatch(ctx context.Context, batch db.LockedWriteBatch) (db.LockedWriteResult, error) {
+	return execLockedWriteBatchOver(ctx, database, batch)
 }
-
-type leaseTestTx struct{ *leaseTestDB }
-
-func (leaseTestTx) Commit() error   { return nil }
-func (leaseTestTx) Rollback() error { return nil }
 
 func (database *leaseTestDB) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
 	switch {
-	case strings.Contains(query, "UPDATE shared_projection_partition_leases"):
-		// Release lease
-		domain := args[0].(string)
-		partID := args[1].(int)
-		partCount := args[2].(int)
-		owner := args[3].(string)
-		updatedAt := args[4].(time.Time)
-
-		k := leaseKey{
-			projectionDomain: domain,
-			partitionID:      partID,
-			partitionCount:   partCount,
-		}
-
-		if lease, ok := database.leases[k]; ok {
-			if lease.leaseOwner != nil && *lease.leaseOwner == owner {
-				lease.leaseOwner = nil
-				lease.leaseExpiresAt = nil
-				lease.updatedAt = updatedAt
-				database.leases[k] = lease
-			}
-		}
-		return sharedIntentResult{}, nil
-
-	case strings.Contains(query, "CREATE TABLE") || strings.Contains(query, "CREATE INDEX"),
-		query == pinLeaseReadCommittedSQL || query == boundLeaseReleaseIdleSQL || query == lockPartitionLeaseDomainSQL:
-		return sharedIntentResult{}, nil
-
-	default:
-		return nil, fmt.Errorf("unexpected exec query: %s", query)
-	}
-}
-
-func (database *leaseTestDB) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
-	if strings.Contains(query, "INSERT INTO shared_projection_partition_leases") {
+	case strings.Contains(query, "INSERT INTO shared_projection_partition_leases"):
 		// Claim lease
 		domain := args[0].(string)
 		partID := args[1].(int)
@@ -1343,48 +1304,47 @@ func (database *leaseTestDB) QueryContext(_ context.Context, query string, args 
 				leaseExpiresAt:   &expiresAt,
 				updatedAt:        updatedAt,
 			}
-			return &leaseResultRows{
-				data: [][]any{{domain}},
-				idx:  -1,
-			}, nil
+			return leaseClaimResult(1), nil
 		}
 
-		return &leaseResultRows{data: nil, idx: -1}, nil
-	}
+		return leaseClaimResult(0), nil
 
+	case strings.Contains(query, "UPDATE shared_projection_partition_leases"):
+		// Release lease
+		domain := args[0].(string)
+		partID := args[1].(int)
+		partCount := args[2].(int)
+		owner := args[3].(string)
+		updatedAt := args[4].(time.Time)
+
+		k := leaseKey{
+			projectionDomain: domain,
+			partitionID:      partID,
+			partitionCount:   partCount,
+		}
+
+		if lease, ok := database.leases[k]; ok {
+			if lease.leaseOwner != nil && *lease.leaseOwner == owner {
+				lease.leaseOwner = nil
+				lease.leaseExpiresAt = nil
+				lease.updatedAt = updatedAt
+				database.leases[k] = lease
+			}
+		}
+		return sharedIntentResult{}, nil
+
+	case strings.Contains(query, "CREATE TABLE") || strings.Contains(query, "CREATE INDEX"),
+		query == lockPartitionLeaseDomainSQL:
+		return sharedIntentResult{}, nil
+
+	default:
+		return nil, fmt.Errorf("unexpected exec query: %s", query)
+	}
+}
+
+func (database *leaseTestDB) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
 	return nil, fmt.Errorf("unexpected query: %s", query)
 }
-
-type leaseResultRows struct {
-	data [][]any
-	idx  int
-}
-
-func (r *leaseResultRows) Next() bool {
-	r.idx++
-	return r.idx < len(r.data)
-}
-
-func (r *leaseResultRows) Scan(dest ...any) error {
-	if r.idx < 0 || r.idx >= len(r.data) {
-		return sql.ErrNoRows
-	}
-	row := r.data[r.idx]
-	if len(dest) != len(row) {
-		return fmt.Errorf("scan: got %d dest, have %d cols", len(dest), len(row))
-	}
-	for i, val := range row {
-		if s, ok := dest[i].(*string); ok {
-			*s = val.(string)
-		} else {
-			return fmt.Errorf("unsupported dest type %T", dest[i])
-		}
-	}
-	return nil
-}
-
-func (r *leaseResultRows) Err() error   { return nil }
-func (r *leaseResultRows) Close() error { return nil }
 
 func stringPtr(s string) *string {
 	return &s

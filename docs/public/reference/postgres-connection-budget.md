@@ -101,6 +101,10 @@ Do not fix this by staggering restarts or by serializing pool fill: that hides
 the contention instead of removing it, and the next coincident peak fails the
 same way.
 
+Partition lease claim and release need an extended-protocol query exec mode:
+under `default_query_exec_mode=simple_protocol` they fail closed with a typed
+error and run no statement.
+
 ## Acceptance evidence
 
 A budget fix is done only when a post-change reading shows free slots above a

@@ -430,23 +430,29 @@ func assertOneActivePartitionCount(t *testing.T, database *sql.DB, ctx context.C
 	}
 }
 
+// partitionRescaleGuardDB grants the claim unless its upsert carries the
+// partition_count fence. The domain lock runs as its own statement before the
+// upsert (#12568); TestClaimPartitionLeaseSendsLockThenUpsertAsOneBatch pins
+// that order.
 type partitionRescaleGuardDB struct{}
 
-func (partitionRescaleGuardDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
-	return nil, fmt.Errorf("unexpected exec")
+func (database partitionRescaleGuardDB) ExecLockedWriteBatch(ctx context.Context, batch db.LockedWriteBatch) (db.LockedWriteResult, error) {
+	return execLockedWriteBatchOver(ctx, database, batch)
 }
 
-func (partitionRescaleGuardDB) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
-	if !strings.Contains(query, "pg_advisory_xact_lock") ||
-		!strings.Contains(query, "shared_projection_partition_leases") ||
-		!strings.Contains(query, "hashtext($1)") ||
+func (partitionRescaleGuardDB) ExecContext(_ context.Context, query string, _ ...any) (sql.Result, error) {
+	if isLeaseDomainLock(query) {
+		return sharedIntentResult{}, nil
+	}
+	if !strings.Contains(query, "shared_projection_partition_leases") ||
 		!strings.Contains(query, "partition_count <> $3") ||
 		!strings.Contains(query, "lease_owner IS NOT NULL") ||
 		!strings.Contains(query, "lease_expires_at > clock_timestamp()") {
-		return &leaseResultRows{
-			data: [][]any{{args[0].(string)}},
-			idx:  -1,
-		}, nil
+		return leaseClaimResult(1), nil
 	}
-	return &leaseResultRows{idx: -1}, nil
+	return leaseClaimResult(0), nil
+}
+
+func (partitionRescaleGuardDB) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	return nil, fmt.Errorf("unexpected query")
 }

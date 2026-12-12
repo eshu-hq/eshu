@@ -300,3 +300,18 @@ tests:
     class: verified_scheduled
     reason: "#12508: postgres-scheduled claim group (ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN); proves a partition lease release issued while a claim holds or waits on the domain advisory lock leaves the lease released after that claim commits (the waiting-claim order is observed, not guaranteed: PostgreSQL does not document grant order among advisory-lock waiters), for the insert and ON CONFLICT retake paths under default and repeatable-read session isolation (4 subtests, 0.38s under -race on the pinned PostgreSQL 18.7 image); and that a release whose COMMIT stalls in a deferred pg_sleep constraint trigger returns context.DeadlineExceeded at the caller's deadline and, because the trigger runs before CommitTransaction's HOLD_INTERRUPTS (before writing the commit record), rolls back with the lease still held (2 subtests, SQLDB and InstrumentedDB, about 2s each)"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/shared_projection_lease_count_fence_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12568: postgres-scheduled claim group (ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN); queues two partition lease claims behind a held domain advisory lock and proves the second claim's partition_count check reads leases committed while it waited: different counts grant exactly one (insert and ON CONFLICT retake paths, default and repeatable-read session isolation), same counts grant both, and a different count issued after the first commit is refused (7 subtests); fails on the single-statement claim whose check read a pre-lock snapshot"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/shared_projection_lease_batch_exec_mode_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12568: postgres-scheduled claim group (ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN); opens the proof pool with default_query_exec_mode=simple_protocol and proves partition lease claim and release fail closed with db.ErrLockedWriteBatchUnsupported before any statement is sent: the write counter does not move, no lease row is owned, and the pooled connection is neither discarded nor replaced (1 test)"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/shared_projection_lease_batch_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12568: postgres-scheduled claim group (ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN); proves each warm partition lease claim and release reaches the server as exactly one client write of at most 1200 bytes (BEGIN, domain lock, lease statement, COMMIT in one flush, in pgx's default cache_statement exec mode) over SQLDB and InstrumentedDB, that a lease statement failing after the lock leaves no pooled session in a transaction and the lease unchanged, and that a claim or release whose context is cancelled once pg_locks shows it waiting on the domain lock returns context.Canceled promptly, with no lock waiter left, nothing written, and the pool still usable (3 tests, 6 subtests)"
+    runner: postgres-scheduled

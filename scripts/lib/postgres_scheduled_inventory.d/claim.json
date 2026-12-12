@@ -185,12 +185,35 @@
       "TestProjectorStaleHolderRejectedOnSiblingRowLive"
     ]
   },
+  "go/internal/storage/postgres/shared_projection_lease_batch_exec_mode_live_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestPartitionLeaseBatchSimpleProtocolFailsClosedAgainstPostgres"
+    ]
+  },
+  "go/internal/storage/postgres/shared_projection_lease_batch_live_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestPartitionLeaseBatchCancelDuringLockWaitAgainstPostgres",
+      "TestPartitionLeaseBatchMidBatchErrorLeavesPoolCleanAgainstPostgres",
+      "TestPartitionLeaseBatchSendsOneFlushAgainstPostgres"
+    ]
+  },
   "go/internal/storage/postgres/shared_projection_lease_blocked_claim_expiry_proof_test.go": {
     "group": "claim",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
       "TestClaimPartitionLeaseBlockedClaimKeepsFullTTLAgainstPostgres",
       "TestClaimPartitionLeaseBlockedClaimTakesExpiredRivalAgainstPostgres"
+    ]
+  },
+  "go/internal/storage/postgres/shared_projection_lease_count_fence_live_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestClaimPartitionLeaseCountFenceAfterDomainLockAgainstPostgres"
     ]
   },
   "go/internal/storage/postgres/shared_projection_lease_release_queue_live_test.go": {

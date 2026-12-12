@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -21,14 +22,21 @@ type claimArgsRecordingDB struct {
 	args  []any
 }
 
-func (f *claimArgsRecordingDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
-	return nil, nil
+func (f *claimArgsRecordingDB) ExecLockedWriteBatch(ctx context.Context, batch db.LockedWriteBatch) (db.LockedWriteResult, error) {
+	return execLockedWriteBatchOver(ctx, f, batch)
 }
 
-func (f *claimArgsRecordingDB) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
+func (f *claimArgsRecordingDB) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
+	if isLeaseDomainLock(query) {
+		return sharedIntentResult{}, nil
+	}
 	f.query = query
 	f.args = args
-	return &leaseResultRows{data: [][]any{{"expiry-proof-domain"}}, idx: -1}, nil
+	return leaseClaimResult(1), nil
+}
+
+func (f *claimArgsRecordingDB) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	return nil, errors.New("unexpected query")
 }
 
 // TestClaimPartitionLeaseBindsTTLForServerSideExpiry is the regression test

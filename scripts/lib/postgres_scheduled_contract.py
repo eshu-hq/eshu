@@ -346,6 +346,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/reducer_queue_cross_scope_readiness_gate_coverage_test.go",
     "go/internal/storage/postgres/reducer_queue_domain_fairness_live_test.go",
     "go/internal/storage/postgres/reducer_queue_supersede_readiness_test.go",
+    "go/internal/storage/postgres/relationship_backstop_lease_spy_test.go",
     "go/internal/storage/postgres/relationship_backstop_store.go",
     "go/internal/storage/postgres/relationship_store_completion_wake.go",
     "go/internal/storage/postgres/repository_freshness_sql.go",
@@ -353,6 +354,9 @@ PR_PATHS = {
     "go/internal/storage/postgres/retention/statements/*.go",
     # #12508: the partition lease claim and release SQL its ordering proof runs.
     "go/internal/storage/postgres/shared_intents_lease.go",
+    # #12568: the one-flush batch the partition lease claim and release send.
+    "go/internal/storage/postgres/adapters_locked_write_batch.go",
+    "go/internal/storage/postgres/instrumented_locked_write_batch.go",
     "go/internal/storage/postgres/search/index/retention/*.go",
     "go/internal/storage/postgres/status/collectors/readiness.go",
     "go/internal/storage/postgres/status_aws_cloud.go",

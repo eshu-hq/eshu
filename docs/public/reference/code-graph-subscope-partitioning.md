@@ -92,7 +92,11 @@ The shared partition lease store serializes same-domain claims with a
 transaction-scoped advisory lock and rejects a new active `partition_count` while
 another count still has an unexpired owner, so count rescaling waits for old
 leases to release or expire before new workers can claim the same file sets
-under a remapped partition space.
+under a remapped partition space. Each claim is one READ COMMITTED transaction
+sent to PostgreSQL in a single flush: `BEGIN`, the lock, the upsert, and
+`COMMIT`. The count check runs in the statement after the lock is granted, so a
+claim that waited for the lock sees a lease the previous holder committed under
+another count (#12568), and no client round trip falls inside the lock.
 
 Issue #2622 extends the same file-scoped CALLS contract to safe full-refresh
 acceptance units. Full refresh still falls back to `code-calls:v1:whole:<repo>`
