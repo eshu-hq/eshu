@@ -83,3 +83,15 @@ func TestOverlayCoversInventory(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkingContextRouteAnnotated(t *testing.T) {
+	t.Parallel()
+	const key = "GET /api/v0/repositories/{repo_id}/working-context"
+	ann, ok := askRouteAnnotations()[key]
+	if !ok {
+		t.Fatalf("askRouteAnnotations() missing %q", key)
+	}
+	if ann.Backend != BackendNornicDB || ann.Cost != CostLow {
+		t.Fatalf("askRouteAnnotations()[%q] = %+v, want Backend=%q Cost=%q", key, ann, BackendNornicDB, CostLow)
+	}
+}
