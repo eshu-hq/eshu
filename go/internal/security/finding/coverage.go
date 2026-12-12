@@ -48,18 +48,48 @@ func WarningAccountMatches(warningAccount, scopeAccount string) bool {
 	return scopeAccount == "" || strings.TrimSpace(warningAccount) == scopeAccount
 }
 
-// WarningCoverageService maps an aws_warning service_kind to the finding source
-// service it is retraction coverage for: guardduty, securityhub, or inspector2
-// (the legacy "inspector" token counts as inspector2). Any other service kind
-// covers nothing. The projector's materialization trigger and the finding
-// reducer share this set, WarningCoversSlice, and WarningAccountMatches, so a
-// warning that schedules a pass is a warning the pass counts.
+// IsTransientTrustedAdvisorErrorClass reports whether a decoded
+// trustedadvisor aws_warning error_class is transient: throttled or
+// network_timeout, the awscarry transientErrorClasses. The class alone
+// decides, whatever the warning_kind, effect, or provider error_code (a
+// ClaimBudgetExhausted or DeadlineExceeded warning is network_timeout).
+// A transient Trusted Advisor warning is not retraction coverage: no
+// carried TA rows protect the prior checks (awscarry ruling K2), so
+// counting it would retract them on a failure the next pass may clear.
+// Every other decoded class covers: access_denied, permission_denied,
+// not_found, loader_error, and a missing class. The projector's
+// materialization trigger and the finding reducer share this predicate, so
+// a warning that schedules a pass is a warning the pass counts.
+// eshu-hq/eshu#12482 removes this exclusion once TA carry-forward lands:
+// transient TA warnings then become coverage like finding services.
+func IsTransientTrustedAdvisorErrorClass(errorClass string) bool {
+	switch strings.ToLower(strings.TrimSpace(errorClass)) {
+	case "throttled", "network_timeout":
+		return true
+	default:
+		return false
+	}
+}
+
+// WarningCoverageService maps an aws_warning service_kind to the service it
+// is retraction coverage for in the finding materialization pass: guardduty,
+// securityhub, or inspector2 as a finding source service (the legacy
+// "inspector" token counts as inspector2), or trustedadvisor for Trusted
+// Advisor checks ("trusted_advisor" counts as trustedadvisor). A
+// trustedadvisor warning covers Trusted Advisor checks only; it is not
+// finding evidence, and a transient one (IsTransientTrustedAdvisorErrorClass)
+// covers nothing. Any other service kind covers nothing. The projector's
+// materialization trigger and the finding reducer share this set,
+// WarningCoversSlice, and WarningAccountMatches, so a warning that schedules
+// a pass is a warning the pass counts.
 func WarningCoverageService(serviceKind string) (string, bool) {
 	switch service := strings.ToLower(strings.TrimSpace(serviceKind)); service {
-	case "guardduty", "securityhub", "inspector2":
+	case "guardduty", "securityhub", "inspector2", "trustedadvisor":
 		return service, true
 	case "inspector":
 		return "inspector2", true
+	case "trusted_advisor":
+		return "trustedadvisor", true
 	default:
 		return "", false
 	}

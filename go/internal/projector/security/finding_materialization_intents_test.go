@@ -121,7 +121,7 @@ func TestBuildCloudSecurityFindingMaterializationReducerIntent(t *testing.T) {
 	t.Run("fires on a finding-service aws_warning as the only evidence", func(t *testing.T) {
 		t.Parallel()
 
-		for _, service := range []string{"guardduty", "securityhub", "inspector2", "inspector"} {
+		for _, service := range []string{"guardduty", "securityhub", "inspector2", "inspector", "trustedadvisor"} {
 			lookup := projectorintent.NewFactLookup([]facts.Envelope{
 				{
 					FactID:   "bucket-1",
@@ -167,6 +167,10 @@ func TestBuildCloudSecurityFindingMaterializationReducerIntent(t *testing.T) {
 			{"config", "guardduty", false},
 			{"s3", "guardduty", true},
 			{"core", "inspector2", true},
+			{"trustedadvisor", "trustedadvisor", true},
+			{"trusted_advisor", "trustedadvisor", true},
+			{"guardduty", "trustedadvisor", false},
+			{"core", "trustedadvisor", true},
 		} {
 			sliced := unslicedScopeID + ":" + tc.slice
 			lookup := projectorintent.NewFactLookup([]facts.Envelope{findingWarning("warn", tc.service)})

@@ -19,6 +19,9 @@ func TestWarningCoverageService(t *testing.T) {
 		{kind: "inspector", want: "inspector2", wantOK: true},
 		{kind: " Inspector ", want: "inspector2", wantOK: true},
 		{kind: "GuardDuty", want: "guardduty", wantOK: true},
+		{kind: "trustedadvisor", want: "trustedadvisor", wantOK: true},
+		{kind: "trusted_advisor", want: "trustedadvisor", wantOK: true},
+		{kind: " TrustedAdvisor ", want: "trustedadvisor", wantOK: true},
 		{kind: "s3", wantOK: false},
 		{kind: "", wantOK: false},
 	}
@@ -26,6 +29,29 @@ func TestWarningCoverageService(t *testing.T) {
 		got, ok := WarningCoverageService(tt.kind)
 		if got != tt.want || ok != tt.wantOK {
 			t.Errorf("WarningCoverageService(%q) = %q, %v; want %q, %v", tt.kind, got, ok, tt.want, tt.wantOK)
+		}
+	}
+}
+
+func TestIsTransientTrustedAdvisorErrorClass(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		class string
+		want  bool
+	}{
+		{class: "throttled", want: true},
+		{class: "network_timeout", want: true},
+		{class: " Throttled ", want: true},
+		{class: "access_denied", want: false},
+		{class: "permission_denied", want: false},
+		{class: "not_found", want: false},
+		{class: "loader_error", want: false},
+		{class: "", want: false},
+	}
+	for _, tt := range tests {
+		if got := IsTransientTrustedAdvisorErrorClass(tt.class); got != tt.want {
+			t.Errorf("IsTransientTrustedAdvisorErrorClass(%q) = %v, want %v", tt.class, got, tt.want)
 		}
 	}
 }
@@ -111,6 +137,12 @@ func TestWarningCoversSlice(t *testing.T) {
 		{service: "guardduty", slice: "config", want: false},
 		{service: "guardduty", slice: "trustedadvisor", want: false},
 		{service: "guardduty", slice: "organizations", want: false},
+		// Trusted Advisor coverage follows the same slice rule.
+		{service: "trustedadvisor", slice: "", want: true},
+		{service: "trustedadvisor", slice: "trustedadvisor", want: true},
+		{service: "trustedadvisor", slice: "trusted_advisor", want: true},
+		{service: "trustedadvisor", slice: "core", want: true},
+		{service: "trustedadvisor", slice: "guardduty", want: false},
 	}
 	for _, tt := range tests {
 		if got := WarningCoversSlice(tt.service, tt.slice); got != tt.want {

@@ -119,9 +119,19 @@ type batchServiceCoverage struct {
 	observedFindingServices map[string]struct{}
 	// factServices are the observed services with finding or posture facts.
 	factServices map[string]struct{}
-	// warningServices are the observed services an aws_warning names, limited
-	// to the scope's dedicated service when it has one.
+	// warningServices are the observed finding services an aws_warning names,
+	// limited to the scope's dedicated service when it has one.
 	warningServices map[string]coverageWarning
+	// taWarning is the covering trustedadvisor aws_warning detail, when this
+	// scope's slice takes it. It covers Trusted Advisor checks only, never
+	// findings, so it stays out of warningServices and
+	// observedFindingServices.
+	taWarning    coverageWarning
+	hasTAWarning bool
+	// hasTransientTAWarning records a transient trustedadvisor warning in
+	// the generation. It covers nothing, but on a trustedadvisor slice it
+	// keeps the prior TA checks and resources instead of retracting them.
+	hasTransientTAWarning bool
 	// postureCuts are the services whose vulnerability posture read was cut
 	// short. They cover no finding service.
 	postureCuts     map[string]struct{}
@@ -135,7 +145,12 @@ type batchServiceCoverage struct {
 }
 
 func (c batchServiceCoverage) warningServiceNames() []string {
-	return slices.Sorted(maps.Keys(c.warningServices))
+	names := slices.Sorted(maps.Keys(c.warningServices))
+	if c.hasTAWarning {
+		names = append(names, "trustedadvisor")
+		slices.Sort(names)
+	}
+	return names
 }
 
 func (c batchServiceCoverage) postureCutNames() []string {
@@ -163,6 +178,7 @@ func computeBatchServiceCoverage(
 	controlPlane controlPlaneExtraction,
 	warnings map[string]coverageWarning,
 	postureCuts map[string]struct{},
+	hasTransientTAWarning bool,
 ) batchServiceCoverage {
 	_, _, rawSlice, isAWS := cloudjoin.ParseAWSScopeID(scopeID)
 	serviceSlice := normalizeScopeServiceSlice(rawSlice)
@@ -176,12 +192,22 @@ func computeBatchServiceCoverage(
 		}
 	}
 	// A warning is coverage evidence like a control-plane resource. On a
-	// dedicated-service slice only that service counts.
+	// dedicated-service slice only that service counts. A covering
+	// trustedadvisor warning covers Trusted Advisor checks only, so it is
+	// kept apart from the finding services. A transient one never reaches
+	// this map; decodeCoverageWarnings kept it out of coverage.
 	warningServices := make(map[string]coverageWarning)
+	var taWarning coverageWarning
+	hasTAWarning := false
 	for svc, warning := range warnings {
-		if secfinding.WarningCoversSlice(svc, serviceSlice) {
-			warningServices[svc] = warning
+		if !secfinding.WarningCoversSlice(svc, serviceSlice) {
+			continue
 		}
+		if svc == "trustedadvisor" {
+			taWarning, hasTAWarning = warning, true
+			continue
+		}
+		warningServices[svc] = warning
 	}
 	observed := maps.Clone(factServices)
 	for _, svc := range controlPlane.findingServices() {
@@ -195,11 +221,13 @@ func computeBatchServiceCoverage(
 	hasTAChecks := len(decodedTAChecks) > 0
 	hasTAResources := len(decodedTAResources) > 0
 	hasAccountMeta := len(controlPlane.accountMetadata) > 0
-	// A covering warning is evidence: a generation whose only evidence is one is
-	// not empty, so its other listed services retract as absent. An empty
-	// generation is the one logged as empty_generation.
+	// A covering finding-service warning is evidence: a generation whose
+	// only finding evidence is one is not empty, so its other listed
+	// finding services retract as absent. A covering TA warning likewise
+	// keeps the generation from counting as empty; a transient TA warning
+	// does not. An empty generation is the one logged as empty_generation.
 	emptyGen := !hasFindings && !hasPostures && !hasTAChecks && !hasTAResources &&
-		!hasAccountMeta && !controlPlane.hasAnyControlPlane() && len(warningServices) == 0
+		!hasAccountMeta && !controlPlane.hasAnyControlPlane() && len(warningServices) == 0 && !hasTAWarning
 	return batchServiceCoverage{
 		isAWS:                   isAWS,
 		rawSlice:                rawSlice,
@@ -207,6 +235,9 @@ func computeBatchServiceCoverage(
 		observedFindingServices: observed,
 		factServices:            factServices,
 		warningServices:         warningServices,
+		taWarning:               taWarning,
+		hasTAWarning:            hasTAWarning,
+		hasTransientTAWarning:   hasTransientTAWarning,
 		postureCuts:             postureCuts,
 		hasFindings:             hasFindings,
 		hasPostures:             hasPostures,
@@ -246,8 +277,23 @@ func (c batchServiceCoverage) findingStoreComplete() bool {
 	return false
 }
 
+// shouldPersistTAChecks reports whether the pass replaces the scope's Trusted
+// Advisor checks. TA facts (checks or resources), a trustedadvisor
+// control-plane fact, and a covering trustedadvisor warning each count: the
+// loader ran in this generation, so the checks it committed are its whole
+// answer and prior checks absent from the generation retract
+// (eshu-hq/eshu#12523). A trustedadvisor slice replaces its checks too,
+// except when the generation's only TA signal is a transient TA warning: no
+// TA facts, no control-plane fact, and no covering warning, so the prior
+// checks stay. A truly empty trustedadvisor slice still retracts.
 func (c batchServiceCoverage) shouldPersistTAChecks() bool {
-	return c.hasTAChecks || c.controlPlane.hasService("trustedadvisor") || c.serviceSlice == "trustedadvisor"
+	if c.hasTAChecks || c.hasTAResources || c.hasTAWarning || c.controlPlane.hasService("trustedadvisor") {
+		return true
+	}
+	if c.serviceSlice == "trustedadvisor" {
+		return !c.hasTransientTAWarning
+	}
+	return false
 }
 
 func (c batchServiceCoverage) shouldPersistTAResources() bool {

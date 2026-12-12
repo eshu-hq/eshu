@@ -51,6 +51,21 @@ func (c batchServiceCoverage) retractionReason(service string) string {
 	return coverageReasonAbsent
 }
 
+// taCoverageReason names the strongest evidence that covered Trusted
+// Advisor checks in this generation, ranking TA facts above a
+// trustedadvisor control-plane fact, then a covering TA warning. Its only
+// caller logs under hasTAWarning, so slice, empty-generation, and absent
+// reasons are unreachable here.
+func (c batchServiceCoverage) taCoverageReason() string {
+	if c.hasTAChecks || c.hasTAResources {
+		return coverageReasonFacts
+	}
+	if c.controlPlane.hasService("trustedadvisor") {
+		return coverageReasonControlPlane
+	}
+	return coverageReasonWarning
+}
+
 // logRetractedSourceService records one retracted source service: why it was
 // covered, how many of its findings stayed active, and, when a warning covered
 // it, which warning.

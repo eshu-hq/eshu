@@ -22,7 +22,8 @@ import (
 // cloud_trusted_advisor_check, cloud_trusted_advisor_resource, security /
 // organization control-plane resource (GuardDuty detector, Security Hub hub,
 // Inspector v2 account, Organizations account, Trusted Advisor account), or
-// aws_warning naming a finding service is present in the generation.
+// aws_warning naming a covered service (a finding service or
+// trustedadvisor) is present in the generation.
 // Triggering on control-plane facts ensures a zero-finding generation still
 // runs lifecycle retraction and preserves detector archived counts and account
 // metadata; triggering on a warning retracts a service that was denied,
@@ -78,10 +79,14 @@ func BuildCloudSecurityFindingMaterializationReducerIntent(
 
 // isFindingServiceWarningFact accepts a warning the finding reducer will read
 // on a scope with the given account and service slice: live, decodable, for
-// the scope's account, and naming a finding service the slice covers. The
+// the scope's account, and naming a covered service (a finding service or
+// trustedadvisor) the slice covers. The
 // reducer counts it as that service's coverage, except an Inspector2
 // posture-truncated warning, which covers no finding service but still makes
-// the pass replace the posture set. A warning that does not decode must not
+// the pass replace the posture set, and a transient trustedadvisor warning,
+// which covers nothing and so schedules no pass. Both sides share
+// IsTransientTrustedAdvisorErrorClass, so a warning that schedules a pass
+// is a warning the pass counts. A warning that does not decode must not
 // schedule a pass, because the reducer would not count it, see an empty
 // generation, and retract every finding service.
 func isFindingServiceWarningFact(env facts.Envelope, account, slice string) bool {
@@ -93,7 +98,18 @@ func isFindingServiceWarningFact(env facts.Envelope, account, slice string) bool
 		return false
 	}
 	service, ok := secfinding.WarningCoverageService(*warning.ServiceKind)
-	return ok && secfinding.WarningCoversSlice(service, slice)
+	if !ok || !secfinding.WarningCoversSlice(service, slice) {
+		return false
+	}
+	// A transient TA warning is not coverage (eshu-hq/eshu#12523), so it
+	// must not schedule a pass the reducer would read as empty.
+	// eshu-hq/eshu#12482 removes this exclusion once TA carry-forward
+	// lands.
+	if service == "trustedadvisor" && warning.ErrorClass != nil &&
+		secfinding.IsTransientTrustedAdvisorErrorClass(*warning.ErrorClass) {
+		return false
+	}
+	return true
 }
 
 func alwaysTriggerSecurityFindingFact(facts.Envelope) bool {

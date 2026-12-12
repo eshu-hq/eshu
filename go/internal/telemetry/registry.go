@@ -68,6 +68,7 @@ var metricDimensionKeys = []string{
 	MetricDimensionResourceScope,
 	MetricDimensionDocumentType,
 	MetricDimensionService,
+	MetricDimensionErrorClass,
 	MetricDimensionAccount,
 	MetricDimensionRegion,
 	MetricDimensionMediaFamily,

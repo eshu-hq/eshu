@@ -1533,10 +1533,20 @@ type Instruments struct {
 	// changed (#10972 PR-4), by producer domain. Registered by
 	// registerCrossScopeCompletionSuppressedInstruments.
 	CrossScopeCompletionSuppressed metric.Int64Counter
-	// CloudSecurityFindingSliceSkippedWarnings counts finding-service
+	// CloudSecurityFindingSliceSkippedWarnings counts covered-service
 	// aws_warning facts a cloud security finding pass left out because the
-	// scope's slice is dedicated to another service (#12538), by service.
+	// scope's slice is dedicated to another service (#12538), by service
+	// (guardduty, securityhub, inspector2, or trustedadvisor).
 	CloudSecurityFindingSliceSkippedWarnings metric.Int64Counter
+	// CloudSecurityFindingTransientTAWarningsExcluded counts transient
+	// Trusted Advisor aws_warning facts a cloud security finding pass
+	// excluded from TA coverage (#12523), by service
+	// (trustedadvisor) and error_class (throttled or network_timeout).
+	// The transient warning was excluded from TA coverage, so prior TA
+	// rows stay in place (with no carry age bound) unless another signal
+	// in the same generation (TA facts, a control-plane fact, or a
+	// covering non-transient TA warning) covers TA.
+	CloudSecurityFindingTransientTAWarningsExcluded metric.Int64Counter
 	// SupplyChainImpactFanOutSiteDuration records, per holder fan-out pass,
 	// the total seconds spent in each site the pass entered (in_flight_early,
 	// inflight_read, holder_reads, holder_prefilter, reopen_loop,
@@ -5326,10 +5336,18 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.CloudSecurityFindingSliceSkippedWarnings, err = meter.Int64Counter(
 		"eshu_dp_cloud_security_finding_slice_skipped_warnings_total",
-		metric.WithDescription("Finding-service aws_warning facts a cloud security finding pass left out because the scope's slice is dedicated to another service, by service (#12538)"),
+		metric.WithDescription("Covered-service aws_warning facts a cloud security finding pass left out because the scope's slice is dedicated to another service, by service (#12538)"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register CloudSecurityFindingSliceSkippedWarnings counter: %w", err)
+	}
+
+	inst.CloudSecurityFindingTransientTAWarningsExcluded, err = meter.Int64Counter(
+		"eshu_dp_cloud_security_finding_transient_ta_warnings_excluded_total",
+		metric.WithDescription("Transient Trusted Advisor aws_warning facts a cloud security finding pass excluded from TA coverage, so prior TA rows stay unless TA facts, a control-plane fact, or a covering non-transient TA warning in the same generation covers TA, by service and error_class (#12523)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register CloudSecurityFindingTransientTAWarningsExcluded counter: %w", err)
 	}
 
 	inst.PackageRegistryRequests, err = meter.Int64Counter(
@@ -11141,6 +11159,12 @@ func AttrRoute(v string) attribute.KeyValue {
 // AttrService returns a service attribute for cloud-provider metrics.
 func AttrService(v string) attribute.KeyValue {
 	return attribute.String(MetricDimensionService, v)
+}
+
+// AttrErrorClass returns an error_class attribute for metrics keyed by a
+// decoded aws_warning error class.
+func AttrErrorClass(v string) attribute.KeyValue {
+	return attribute.String(MetricDimensionErrorClass, v)
 }
 
 // AttrAccount returns an account attribute for cloud-provider metrics.

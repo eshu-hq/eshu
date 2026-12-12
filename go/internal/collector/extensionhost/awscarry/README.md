@@ -294,9 +294,18 @@ because they arrive in the same stream.
 
 ## Known limits
 
-- The Trusted Advisor kinds are not carried (#12469 ruling K2), so a
-  throttled Trusted Advisor loader still retracts its check and resource
-  rows.
+- The Trusted Advisor kinds are not carried (#12469 ruling K2), so no
+  carried rows protect them. The finding reducer retracts prior TA checks
+  and resources when a non-transient TA warning (`access_denied`,
+  `permission_denied`, `not_found`, `loader_error`) covers the generation
+  (#12523), on unsliced and `:trustedadvisor` scopes alike; checks the
+  generation still commits stay. A transient TA warning (`throttled` or
+  `network_timeout`, including a `ClaimBudgetExhausted` loader skip) is not
+  coverage: prior TA rows stay in the posture tables with no carry age
+  bound until a successful or authoritatively failed pass, while
+  active-generation fact readers see no TA rows for that generation.
+  #12482 will add TA carry, and then transient TA warnings become coverage
+  like finding services.
 - The SSM host kinds are not carried (#12586). Graph truth survives a
   failed discovery call, but active-generation fact readers see no host rows
   for that generation. The #7926 successor guard refuses a successor whose

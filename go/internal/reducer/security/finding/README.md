@@ -43,7 +43,21 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   postures. On a dedicated scope only that service's warning counts. An
   undecodable or tombstoned warning covers nothing, and a finding-service
   warning for another account is quarantined with `input_invalid` and covers
-  nothing.
+  nothing. A live `trustedadvisor` warning covers Trusted Advisor checks the
+  same way (#12523), unless its error class is transient (`throttled` or
+  `network_timeout`, including a `ClaimBudgetExhausted` loader skip): a
+  covering warning-only Trusted Advisor generation retracts prior checks and
+  resources in the graph and both stores, checks present in the generation
+  stay active, and no finding retracts on it because it is not finding
+  evidence. A transient TA warning covers nothing, so prior checks and
+  resources stay, even on a `trustedadvisor` slice, with no carry age bound
+  until a later pass answers; a truly empty `trustedadvisor` slice still
+  retracts. A transient-only TA warning leaves `emptyGen` unchanged
+  (matching `main`), and the projector schedules no intent for it. TA kinds
+  are not carried forward, and #12482 will remove this
+  exclusion once TA carry lands. A finding-service warning never covers
+  checks, and on a dedicated scope only the `trustedadvisor` slice's warning
+  counts for them.
 - **Cut Posture Reads (eshu-hq/eshu#12540)**: An inspector2 `aws_warning`
   (`inspector` counts as inspector2) whose `attributes.effect` is
   `posture-truncated` covers no finding service, because
@@ -95,8 +109,12 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
 Emits root span `telemetry.SpanReducerCloudSecurityFindingMaterialization`,
 `FactDecode` quarantine metrics via `factdecode.RecordQuarantinedFacts`, the
 `eshu_dp_cloud_security_finding_slice_skipped_warnings_total` counter (label
-`service`) for finding-service warnings a dedicated scope kept out of a pass,
-and structured completion logging. The completion record carries
+`service`, `trustedadvisor` included) for covered-service warnings a
+dedicated scope kept out of a pass, the
+`eshu_dp_cloud_security_finding_transient_ta_warnings_excluded_total` counter
+(labels `service`, `error_class`) plus one `transient trusted advisor warning
+excluded from coverage` record per transient TA warning kept out of
+coverage, and structured completion logging. The completion record carries
 `service_slice` (the scope's 4th part as written) and
 `retracted_source_services`. Each retracted source service logs one
 `cloud security finding source retracted` record with `source_service`,
@@ -106,6 +124,10 @@ names the `warning_kind` and `error_class`. `empty_generation` means the
 generation holds no finding, posture, Trusted Advisor, or control-plane facts
 and no covering warning; `absent` means it holds some of those, but none for
 that service. A source listed under the legacy `inspector` token takes its
-reason from `inspector2` evidence. The span carries
-`warning_observed_services` when a warning covered a service, and
+reason from `inspector2` evidence. A Trusted Advisor retraction a warning
+covered logs `trusted advisor checks retracted` with `coverage_reason`
+(`facts` outranks `warning`, as for finding services), `warning_kind`,
+`error_class`, and `active_checks`. The span carries
+`warning_observed_services` when a warning covered a service (a covering
+`trustedadvisor` warning included; a transient one is not named), and
 `posture_truncated_services` when a warning reported a cut posture read.

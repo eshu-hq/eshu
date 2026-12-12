@@ -32,14 +32,19 @@ and relationship endpoint resolution.
   security-finding control-plane (`aws_securityhub_hub`, `aws_inspector2_account`,
   `aws_guardduty_detector`, `aws_trusted_advisor_account`,
   `aws_organizations_account`) materialization. A live `aws_warning` that decodes
-  and names guardduty, securityhub, or inspector2 (`inspector` counts as
-  inspector2, per `internal/security/finding.WarningCoverageService`) also
-  triggers it, so a denied, skipped, or expired service retracts its stale
-  findings. On a scope dedicated to one service (`DedicatedServiceSlice`) only
-  that service's warning triggers (`WarningCoversSlice`), because that pass
-  retracts the service whenever it runs. Any other slice label, such as `core`,
-  marks a multi-service shard, which takes every finding service's warning like
-  an unsliced scope. A warning for another account never triggers
+  and names guardduty, securityhub, inspector2, or trustedadvisor
+  (`inspector` counts as inspector2 and `trusted_advisor` counts as
+  trustedadvisor, per `internal/security/finding.WarningCoverageService`)
+  also triggers it, so a denied, skipped, or expired service retracts its
+  stale findings (or, for trustedadvisor, its stale checks). A transient
+  trustedadvisor warning (`throttled` or `network_timeout`, per
+  `IsTransientTrustedAdvisorErrorClass`) is the exception: it covers
+  nothing in the reducer, so it triggers no pass. On a scope dedicated to
+  one service (`DedicatedServiceSlice`) only that service's warning
+  triggers (`WarningCoversSlice`), because that pass retracts the service
+  whenever it runs. Any other slice label, such as `core`, marks a
+  multi-service shard, which takes every covered service's warning like an
+  unsliced scope. A warning for another account never triggers
   (`WarningAccountMatches`). An Inspector2 warning with effect
   `posture-truncated` (eshu-hq/eshu#12540) triggers the pass too, so the pass
   replaces the posture set; the reducer counts it for no finding service, so
