@@ -227,37 +227,50 @@ func registryRoutingMatcher(alias, targetRepoID string) *catalogMatcher {
 	})
 }
 
-// TestHelmEvidenceReadsConfidenceFromRegistry pins that discoverHelmEvidence
-// emits the registry prior for both the Chart.yaml and values cases. The test
-// overrides the registry and asserts the emitted confidence reflects the
-// override, so it fails if the emitter hard-codes the value (issue #3509
-// follow-up: routing all evidence confidences through the registry).
+// TestHelmEvidenceReadsConfidenceFromRegistry pins that both Helm emitters
+// read the registry prior: discoverHelmEvidence for the Chart.yaml raw scan
+// and discoverStructuredHelmEvidence for the values bucket (issue #12640 moved
+// values evidence to the structured path, so the values case exercises that
+// extractor). The test overrides the registry and asserts the emitted
+// confidence reflects the override, so it fails if the emitter hard-codes the
+// value (issue #3509 follow-up: routing all evidence confidences through the
+// registry).
 func TestHelmEvidenceReadsConfidenceFromRegistry(t *testing.T) {
-	cases := []struct {
-		name     string
-		fileName string
-		kind     EvidenceKind
-		override float64
-	}{
-		{"chart", "Chart.yaml", EvidenceKindHelmChart, 0.61},
-		{"values", "values.yaml", EvidenceKindHelmValues, 0.62},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			withRegistryOverride(t, map[EvidenceKind]float64{tc.kind: tc.override}, func() {
-				matcher := registryRoutingMatcher("payments-service", "repo-payments")
-				seen := make(map[evidenceKey]struct{})
-				content := "repository: payments-service\n"
+	t.Run("chart", func(t *testing.T) {
+		withRegistryOverride(t, map[EvidenceKind]float64{EvidenceKindHelmChart: 0.61}, func() {
+			matcher := registryRoutingMatcher("payments-service", "repo-payments")
+			seen := make(map[evidenceKey]struct{})
+			content := "repository: payments-service\n"
 
-				evidence := discoverHelmEvidence("repo-infra", tc.fileName, content, "", matcher, seen)
+			evidence := discoverHelmEvidence("repo-infra", "Chart.yaml", content, "", matcher, seen)
 
-				got := requireEvidenceConfidence(t, evidence, tc.kind)
-				if got != tc.override {
-					t.Fatalf("%s confidence = %.4f, want overridden registry value %.4f (emitter bypasses registry)", tc.kind, got, tc.override)
-				}
-			})
+			got := requireEvidenceConfidence(t, evidence, EvidenceKindHelmChart)
+			if got != 0.61 {
+				t.Fatalf("%s confidence = %.4f, want overridden registry value %.4f (emitter bypasses registry)", EvidenceKindHelmChart, got, 0.61)
+			}
 		})
-	}
+	})
+	t.Run("values", func(t *testing.T) {
+		withRegistryOverride(t, map[EvidenceKind]float64{EvidenceKindHelmValues: 0.62}, func() {
+			matcher := registryRoutingMatcher("payments-service", "repo-payments")
+			seen := make(map[evidenceKey]struct{})
+			parsedFileData := map[string]any{
+				"helm_values": []any{
+					map[string]any{
+						"name":               "values",
+						"image_repositories": "ghcr.io/example/payments-service:1.2.3",
+					},
+				},
+			}
+
+			evidence := discoverStructuredHelmEvidence("repo-infra", "charts/app/values.yaml", parsedFileData, matcher, seen)
+
+			got := requireEvidenceConfidence(t, evidence, EvidenceKindHelmValues)
+			if got != 0.62 {
+				t.Fatalf("%s confidence = %.4f, want overridden registry value %.4f (emitter bypasses registry)", EvidenceKindHelmValues, got, 0.62)
+			}
+		})
+	})
 }
 
 // TestKustomizeDocumentEvidenceReadsConfidenceFromRegistry pins that

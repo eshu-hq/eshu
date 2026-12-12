@@ -278,22 +278,26 @@ func normalizeRepositoryIdentifier(value string) string {
 // discoverHelmEvidence extracts DEPLOYS_FROM evidence from Helm chart content.
 // commitSHA is forwarded from the fact envelope's commit_sha payload field and
 // stored in Details so Canonical() can project a typed byte-level citation.
+//
+// Only Chart.yaml/Chart.yml files take the raw YAML scalar scan below: their
+// dependency fields name target repositories directly. Helm values files never
+// run the raw scan (issue #12640): every `key: value` scalar in a values file
+// was matched against the catalog, so generic words such as `install`,
+// `report`, or `s3` became bogus DEPLOYS_FROM edges. Values evidence comes
+// exclusively from the structured helm_values.image_repositories bucket in
+// discoverStructuredHelmEvidence; when parsed data is absent, no evidence is
+// emitted. Accuracy beats recall.
 func discoverHelmEvidence(
 	sourceRepoID, filePath, content, commitSHA string,
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
 ) []EvidenceFact {
 	lowerName := strings.ToLower(fileBaseName(filePath))
-	var evidenceKind EvidenceKind
-	var rationale string
-
-	if _, ok := helmChartFilenames[lowerName]; ok {
-		evidenceKind = EvidenceKindHelmChart
-		rationale = "Helm chart metadata references the target repository"
-	} else {
-		evidenceKind = EvidenceKindHelmValues
-		rationale = "Helm values reference the target repository"
+	if _, ok := helmChartFilenames[lowerName]; !ok {
+		return nil
 	}
+	evidenceKind := EvidenceKindHelmChart
+	rationale := "Helm chart metadata references the target repository"
 	confidence := DefaultConfidenceRegistry.ConfidenceFor(evidenceKind)
 
 	// The YAML string scanner does not track byte positions; we pass only

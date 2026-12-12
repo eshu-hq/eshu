@@ -337,6 +337,11 @@ func TestDiscoverHelmChartEvidence(t *testing.T) {
 	}
 }
 
+// TestDiscoverHelmValuesEvidence proves the HELM_VALUES_REFERENCE positive
+// path runs through the structured helm_values.image_repositories bucket
+// (issue #12640). Raw values content alone emits no evidence -- see
+// TestHelmValuesWithoutParsedDataEmitsNoEvidence -- so this test feeds the
+// parsed_file_data shape the YAML parser emits for a values file.
 func TestDiscoverHelmValuesEvidence(t *testing.T) {
 	t.Parallel()
 
@@ -344,8 +349,16 @@ func TestDiscoverHelmValuesEvidence(t *testing.T) {
 		{
 			ScopeID: "repo-deploy",
 			Payload: map[string]any{
+				"artifact_type": "helm",
 				"relative_path": "charts/app/values.yaml",
-				"content":       "image:\n  repository: payments-service\n",
+				"parsed_file_data": map[string]any{
+					"helm_values": []any{
+						map[string]any{
+							"name":               "values",
+							"image_repositories": "ghcr.io/example/payments-service:1.2.3",
+						},
+					},
+				},
 			},
 		},
 	}
@@ -360,6 +373,9 @@ func TestDiscoverHelmValuesEvidence(t *testing.T) {
 	}
 	if evidence[0].EvidenceKind != EvidenceKindHelmValues {
 		t.Errorf("kind = %q", evidence[0].EvidenceKind)
+	}
+	if evidence[0].RelationshipType != RelDeploysFrom {
+		t.Errorf("type = %q", evidence[0].RelationshipType)
 	}
 }
 
@@ -1943,6 +1959,9 @@ func TestDiscoverEvidenceNormalizesScopedSourceRepositoryID(t *testing.T) {
 
 // TestDiscoverEvidenceFromGoCollectorHelmFacts verifies Helm evidence
 // extraction using Go collector content fact format (content_path/content_body).
+// It uses Chart.yaml because values files without parsed structured data emit
+// no evidence (issue #12640); the content-identity path for values files is
+// covered by TestHelmValuesWithoutParsedDataEmitsNoEvidence.
 func TestDiscoverEvidenceFromGoCollectorHelmFacts(t *testing.T) {
 	t.Parallel()
 
@@ -1950,8 +1969,8 @@ func TestDiscoverEvidenceFromGoCollectorHelmFacts(t *testing.T) {
 		{
 			ScopeID: "repo-deploy",
 			Payload: map[string]any{
-				"content_path": "charts/app/values.yaml",
-				"content_body": "image:\n  repository: payments-service\n",
+				"content_path": "charts/app/Chart.yaml",
+				"content_body": "name: my-app\nrepository: payments-service\n",
 				"repo_id":      "repo-deploy",
 			},
 		},
@@ -1963,10 +1982,10 @@ func TestDiscoverEvidenceFromGoCollectorHelmFacts(t *testing.T) {
 	evidence := DiscoverEvidence(envelopes, catalog)
 
 	if len(evidence) != 1 {
-		t.Fatalf("len = %d, want 1 (Helm values via content_path/content_body)", len(evidence))
+		t.Fatalf("len = %d, want 1 (Helm chart via content_path/content_body)", len(evidence))
 	}
-	if evidence[0].EvidenceKind != EvidenceKindHelmValues {
-		t.Errorf("kind = %q, want %q", evidence[0].EvidenceKind, EvidenceKindHelmValues)
+	if evidence[0].EvidenceKind != EvidenceKindHelmChart {
+		t.Errorf("kind = %q, want %q", evidence[0].EvidenceKind, EvidenceKindHelmChart)
 	}
 }
 
