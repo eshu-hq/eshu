@@ -68,16 +68,16 @@ func (r *stubRows) Scan(dest ...any) error {
 		return r.scanErr
 	}
 	row := r.data[r.idx-1]
-	*(dest[0].(*string)) = row.scopeID
-	*(dest[1].(*string)) = row.accountID
-	*(dest[2].(*string)) = row.region
-	*(dest[3].(*string)) = row.serviceKind
-	*(dest[4].(*string)) = row.warningKind
-	*(dest[5].(*string)) = row.effect
-	*(dest[6].(*string)) = row.errorCode
-	*(dest[7].(*string)) = row.operation
-	*(dest[8].(*string)) = row.stream
-	*(dest[9].(*bool)) = row.scopesTruncated
+	*dest[0].(*string) = row.scopeID
+	*dest[1].(*string) = row.accountID
+	*dest[2].(*string) = row.region
+	*dest[3].(*string) = row.serviceKind
+	*dest[4].(*string) = row.warningKind
+	*dest[5].(*string) = row.effect
+	*dest[6].(*string) = row.errorCode
+	*dest[7].(*string) = row.operation
+	*dest[8].(*string) = row.stream
+	*dest[9].(*bool) = row.scopesTruncated
 	return nil
 }
 

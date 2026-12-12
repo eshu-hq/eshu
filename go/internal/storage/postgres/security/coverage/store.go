@@ -348,41 +348,19 @@ func (s *Store) SummarizeGaps(ctx context.Context, filter Filter) (GapSummary, e
 			warningsTruncated = true
 			continue
 		}
-		service, ok := CanonicalFindingService(serviceKind)
+		service, ok := matchCoverageWarningFilter(serviceKind, wantService, scopeID, warnAccount, warnRegion, accountID, region)
 		if !ok {
 			continue
 		}
-		if wantService != "" && service != wantService {
-			continue
-		}
-		scopeAcct, scopeRegion, rawSlice, _ := cloudjoin.ParseAWSScopeID(scopeID)
-		if !secfinding.WarningCoversSlice(service, rawSlice) {
-			continue
-		}
-		if !secfinding.WarningAccountMatches(warnAccount, scopeAcct) {
-			continue
-		}
-		if accountID != "" && strings.TrimSpace(warnAccount) != "" && strings.TrimSpace(warnAccount) != accountID {
-			continue
-		}
-		if region != "" {
-			effRegion := strings.TrimSpace(warnRegion)
-			if effRegion == "" {
-				effRegion = scopeRegion
-			}
-			if effRegion != "" && effRegion != region {
-				continue
-			}
-		}
 
-		switch ClassifyWarningGap(service, warningKind, effect, errorCode, operation, stream) {
-		case GapUnread:
-			recordGapScope(unreadScopes, service, scopeID)
-		case GapCapped:
-			recordGapScope(cappedScopes, service, scopeID)
-		case GapNotSubscribed:
-			recordGapScope(notSubScopes, service, scopeID)
-		}
+		recordClassifiedGap(
+			ClassifyWarningGap(service, warningKind, effect, errorCode, operation, stream),
+			service,
+			scopeID,
+			unreadScopes,
+			cappedScopes,
+			notSubScopes,
+		)
 	}
 	if err := rows.Err(); err != nil {
 		return GapSummary{}, fmt.Errorf("iterate security findings coverage warnings: %w", err)
@@ -395,6 +373,55 @@ func (s *Store) SummarizeGaps(ctx context.Context, filter Filter) (GapSummary, e
 		ScopesTruncated:        scopesTruncated,
 		WarningsTruncated:      warningsTruncated,
 	}, nil
+}
+
+func matchCoverageWarningFilter(
+	serviceKind, wantService, scopeID, warnAccount, warnRegion, accountID, region string,
+) (string, bool) {
+	service, ok := CanonicalFindingService(serviceKind)
+	if !ok {
+		return "", false
+	}
+	if wantService != "" && service != wantService {
+		return "", false
+	}
+	scopeAcct, scopeRegion, rawSlice, _ := cloudjoin.ParseAWSScopeID(scopeID)
+	if !secfinding.WarningCoversSlice(service, rawSlice) {
+		return "", false
+	}
+	if !secfinding.WarningAccountMatches(warnAccount, scopeAcct) {
+		return "", false
+	}
+	if accountID != "" && strings.TrimSpace(warnAccount) != "" && strings.TrimSpace(warnAccount) != accountID {
+		return "", false
+	}
+	if region != "" {
+		effRegion := strings.TrimSpace(warnRegion)
+		if effRegion == "" {
+			effRegion = scopeRegion
+		}
+		if effRegion != "" && effRegion != region {
+			return "", false
+		}
+	}
+	return service, true
+}
+
+func recordClassifiedGap(
+	kind GapKind,
+	service, scopeID string,
+	unreadScopes, cappedScopes, notSubScopes map[string]map[string]struct{},
+) {
+	switch kind {
+	case GapNone:
+		return
+	case GapUnread:
+		recordGapScope(unreadScopes, service, scopeID)
+	case GapCapped:
+		recordGapScope(cappedScopes, service, scopeID)
+	case GapNotSubscribed:
+		recordGapScope(notSubScopes, service, scopeID)
+	}
 }
 
 func recordGapScope(dst map[string]map[string]struct{}, service, scopeID string) {

@@ -12865,7 +12865,8 @@
     {
       "capability": "security.findings.list",
       "answering_stores": [
-        "graph"
+        "graph",
+        "fact_records_collector"
       ],
       "display_name": "Security Findings List",
       "maturity": "general_availability",
@@ -12929,7 +12930,8 @@
     {
       "capability": "security.findings.summary",
       "answering_stores": [
-        "graph"
+        "graph",
+        "fact_records_collector"
       ],
       "display_name": "Security Findings Summary",
       "maturity": "general_availability",

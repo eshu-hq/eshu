@@ -435,16 +435,16 @@ func (r *stubCovRows) Next() bool {
 }
 
 func (r *stubCovRows) Scan(dest ...any) error {
-	*(dest[0].(*string)) = "aws:111122223333:us-east-1:aws"
-	*(dest[1].(*string)) = "111122223333"
-	*(dest[2].(*string)) = "us-east-1"
-	*(dest[3].(*string)) = "securityhub"
-	*(dest[4].(*string)) = "service_skipped"
-	*(dest[5].(*string)) = "securityhub-not-subscribed"
-	*(dest[6].(*string)) = "InvalidAccessException"
-	*(dest[7].(*string)) = "DescribeHub"
-	*(dest[8].(*string)) = ""
-	*(dest[9].(*bool)) = false
+	*dest[0].(*string) = "aws:111122223333:us-east-1:aws"
+	*dest[1].(*string) = "111122223333"
+	*dest[2].(*string) = "us-east-1"
+	*dest[3].(*string) = "securityhub"
+	*dest[4].(*string) = "service_skipped"
+	*dest[5].(*string) = "securityhub-not-subscribed"
+	*dest[6].(*string) = "InvalidAccessException"
+	*dest[7].(*string) = "DescribeHub"
+	*dest[8].(*string) = ""
+	*dest[9].(*bool) = false
 	return nil
 }
 
