@@ -29,7 +29,8 @@ import (
 // fact_records_secrets_iam_trust_chain_idx under a forced generic plan (the
 // mode the services get through database/sql), the keyset index must not
 // appear, and the loader must return only the active cross-scope matches --
-// not the seed generation, not an inactive generation, not a tombstone.
+// not the seed generation, not an inactive generation, not a generation
+// the scope points at whose status is not active, not a tombstone.
 // More than one production page of matches shares a single observed_at, so
 // the (observed_at, fact_id) keyset must return every matching row exactly
 // once across the page boundary: none skipped, none repeated.
@@ -128,12 +129,14 @@ SELECT 'decoy-scope-' || i, 'decoy-gen-' || i, 'active' FROM generate_series(1, 
 INSERT INTO ingestion_scopes (scope_id, active_generation_id) VALUES
     ('`+seedScope+`', '`+seedGen+`'),
     ('aws-scope', 'aws-gen'),
-    ('stale-scope', 'stale-gen-new');
+    ('stale-scope', 'stale-gen-new'),
+    ('pending-scope', 'pending-gen');
 INSERT INTO scope_generations (scope_id, generation_id, status) VALUES
     ('`+seedScope+`', '`+seedGen+`', 'active'),
     ('aws-scope', 'aws-gen', 'active'),
     ('stale-scope', 'stale-gen-new', 'active'),
-    ('stale-scope', 'stale-gen-old', 'superseded');
+    ('stale-scope', 'stale-gen-old', 'superseded'),
+    ('pending-scope', 'pending-gen', 'pending');
 
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
@@ -165,6 +168,10 @@ INSERT INTO fact_records (
      '{"service_account_join_key":"`+saKey+`"}'::jsonb),
     ('stale-gen-irsa', 'stale-scope', 'stale-gen-old', 'eks_irsa_annotation', 'eks_irsa_annotation:stale', '1.0.0',
      'secrets_iam_posture', 'reported', 'secrets_iam_posture', 'stale-gen-irsa',
+     TIMESTAMPTZ '2026-06-02 12:00:00+00', TIMESTAMPTZ '2026-06-02 12:00:00+00', FALSE,
+     '{"service_account_join_key":"`+saKey+`"}'::jsonb),
+    ('pending-gen-irsa', 'pending-scope', 'pending-gen', 'eks_irsa_annotation', 'eks_irsa_annotation:pending', '1.0.0',
+     'secrets_iam_posture', 'reported', 'secrets_iam_posture', 'pending-gen-irsa',
      TIMESTAMPTZ '2026-06-02 12:00:00+00', TIMESTAMPTZ '2026-06-02 12:00:00+00', FALSE,
      '{"service_account_join_key":"`+saKey+`"}'::jsonb),
     ('tombstone-irsa', 'aws-scope', 'aws-gen', 'eks_irsa_annotation', 'eks_irsa_annotation:tomb', '1.0.0',
