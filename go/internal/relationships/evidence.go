@@ -279,8 +279,8 @@ func normalizeRepositoryIdentifier(value string) string {
 // commitSHA is forwarded from the fact envelope's commit_sha payload field and
 // stored in Details so Canonical() can project a typed byte-level citation.
 //
-// Only Chart.yaml/Chart.yml files take the raw YAML scalar scan below: their
-// dependency fields name target repositories directly. Helm values files never
+// Only Chart.yaml/Chart.yml files take the raw YAML scalar scan below. Helm
+// values files never
 // run the raw scan (issue #12640): every `key: value` scalar in a values file
 // was matched against the catalog, so generic words such as `install`,
 // `report`, or `s3` became bogus DEPLOYS_FROM edges. Values evidence comes

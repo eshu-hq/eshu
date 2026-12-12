@@ -202,3 +202,54 @@ func TestHelmValuesStructuredEmptyImageRepositoriesEmitsNoEvidence(t *testing.T)
 		t.Fatalf("len(evidence) = %d, want 0: %+v", len(evidence), evidence)
 	}
 }
+
+// TestHelmValuesStructuredAmbiguousImageRepositoryIsBounded verifies that when
+// a structured image_repositories string references multiple distinct catalog
+// repos in a single file, each matching repo produces deterministic
+// HELM_VALUES_REFERENCE evidence without pulling in unrelated generic scalars.
+func TestHelmValuesStructuredAmbiguousImageRepositoryIsBounded(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			ScopeID: "repo-deploy",
+			Payload: map[string]any{
+				"artifact_type": "helm",
+				"relative_path": "charts/app/values.yaml",
+				"content":       "mode: install\nstorage: s3\n",
+				"parsed_file_data": map[string]any{
+					"helm_values": []any{
+						map[string]any{
+							"name":               "values",
+							"image_repositories": "ghcr.io/org/payments-service,ghcr.io/org/billing-service",
+						},
+					},
+				},
+			},
+		},
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+		{RepoID: "repo-billing", Aliases: []string{"billing-service"}},
+		{RepoID: "repo-install", Aliases: []string{"install"}},
+		{RepoID: "repo-s3", Aliases: []string{"s3"}},
+	}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+	if len(evidence) != 2 {
+		t.Fatalf("len(evidence) = %d, want 2: %+v", len(evidence), evidence)
+	}
+	targets := map[string]bool{}
+	for _, ev := range evidence {
+		if ev.EvidenceKind != EvidenceKindHelmValues {
+			t.Errorf("EvidenceKind = %q, want %q", ev.EvidenceKind, EvidenceKindHelmValues)
+		}
+		targets[ev.TargetRepoID] = true
+	}
+	if !targets["repo-payments"] || !targets["repo-billing"] {
+		t.Fatalf("targets = %+v, want repo-payments and repo-billing only", targets)
+	}
+	if targets["repo-install"] || targets["repo-s3"] {
+		t.Fatalf("bogus scalar targets leaked into evidence: %+v", targets)
+	}
+}

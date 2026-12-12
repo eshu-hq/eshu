@@ -378,19 +378,19 @@ func TestGoCollectorHelmFactsProduceEvidenceDuringIngestion(t *testing.T) {
 			SourceRef: facts.Ref{SourceSystem: "git", FactKey: "repo-helm-deploy"},
 		},
 		{
-			FactID:        "helm-values-fact",
+			FactID:        "helm-chart-fact",
 			ScopeID:       helmScope.ScopeID,
 			GenerationID:  helmGeneration.GenerationID,
 			FactKind:      "content",
-			StableFactKey: "content:charts/auth/values.yaml",
+			StableFactKey: "content:charts/auth/Chart.yaml",
 			ObservedAt:    helmGeneration.ObservedAt,
 			Payload: map[string]any{
-				"content_path":   "charts/auth/values.yaml",
-				"content_body":   "image:\n  repository: auth-service\n  tag: latest\n",
+				"content_path":   "charts/auth/Chart.yaml",
+				"content_body":   "apiVersion: v2\nname: auth\ndependencies:\n  - name: auth-service\n",
 				"content_digest": "sha256:def456",
 				"repo_id":        "repo-helm-deploy",
 			},
-			SourceRef: facts.Ref{SourceSystem: "git", FactKey: "charts/auth/values.yaml"},
+			SourceRef: facts.Ref{SourceSystem: "git", FactKey: "charts/auth/Chart.yaml"},
 		},
 	}
 
@@ -415,7 +415,7 @@ func TestGoCollectorHelmFactsProduceEvidenceDuringIngestion(t *testing.T) {
 	}
 
 	if got := len(db.state.evidenceFacts); got == 0 {
-		t.Fatal("evidence facts = 0, want >= 1: Helm values with Go collector content_path/content_body format was not processed")
+		t.Fatal("evidence facts = 0, want >= 1: Helm chart with Go collector content_path/content_body format was not processed")
 	}
 
 	var found bool
@@ -427,12 +427,12 @@ func TestGoCollectorHelmFactsProduceEvidenceDuringIngestion(t *testing.T) {
 			continue
 		}
 		found = true
-		if path, ok := record.details["path"]; !ok || path != "charts/auth/values.yaml" {
-			t.Errorf("evidence details path = %v, want %q", path, "charts/auth/values.yaml")
+		if path, ok := record.details["path"]; !ok || path != "charts/auth/Chart.yaml" {
+			t.Errorf("evidence details path = %v, want %q", path, "charts/auth/Chart.yaml")
 		}
 	}
 	if !found {
-		t.Fatal("no evidence fact found targeting repo-helm-target from Go collector Helm values format")
+		t.Fatal("no evidence fact found targeting repo-helm-target from Go collector Helm chart format")
 	}
 }
 
