@@ -170,6 +170,11 @@ TABLE = {
             "TestWaitingAckParkOrdersLive",
             "TestWaitingAckCrashResidualAuditLive",
         ),
+        "go/internal/storage/postgres/reducer_waiting_audit_repark_live_test.go": (
+            "TestWaitingAuditReparkCommitsBeforeReconcileLive",
+            "TestWaitingAuditReconcileSkipsUncommittedReparkLive",
+            "TestWaitingAuditReparkDuringReconcileDeleteLive",
+        ),
         "go/internal/storage/postgres/reducer_waiting_audit_resolved_live_test.go": (
             "TestWaitingAuditResolvedCounterLive",
         ),

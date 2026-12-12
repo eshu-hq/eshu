@@ -4345,6 +4345,11 @@ type Instruments struct {
 	// wait whose wake site is not audit means its wake was lost.
 	// Registered by registerReducerWaitingInstruments.
 	ReducerWaitingFallbackResolved metric.Int64Counter
+	// ReducerWaitingReconcileSkipped counts wait-row reconciles the #10876
+	// audit left for a later pass to protect a re-parked wait (#12621), by
+	// failure_class and reason (wait_row_unavailable, queue_row_parked).
+	// Registered by registerReducerWaitingInstruments.
+	ReducerWaitingReconcileSkipped metric.Int64Counter
 	// ReducerWaitingCount is the parked-wait count by reason (failure_class),
 	// recorded by the waiting audit each cycle. Registered by
 	// registerReducerWaitingInstruments.

@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -21,10 +22,11 @@ import (
 // one without a lease. The batch SELECT runs outside an explicit
 // transaction (autocommit), so its FOR UPDATE SKIP LOCKED row locks release
 // when the SELECT finishes and concurrent auditors can evaluate overlapping
-// batches; the overlap stays benign because the wake and the reconcile
-// delete are idempotent. Claims never wait for the audit — parked rows stay
-// claimable through their backstop — and a missed wake is bounded by two
-// audit cycles plus one claim latency.
+// batches; the overlap stays benign because the wake is idempotent and each
+// reconcile locks its wait row without waiting (reconcileWaitingRow). Claims
+// never wait for the audit — parked rows stay claimable through their
+// backstop — and a missed wake is bounded by two audit cycles plus one claim
+// latency.
 type ReducerWaitingAuditor struct {
 	// Queue supplies the database, clock, and instruments.
 	Queue ReducerQueue
@@ -155,7 +157,7 @@ type waitingAuditRow struct {
 // SELECT time instead of stacking behind them, but the SELECT runs outside
 // an explicit transaction (autocommit), so the locks release when it
 // finishes: concurrent auditors may evaluate overlapping batches, and the
-// idempotent wake plus reconcile delete keep the overlap benign.
+// idempotent wake plus the locked reconcile keep the overlap benign.
 const selectWaitingAuditBatchQuery = `
 SELECT work_item_id, waits_for_kind, waits_for_key, scope_id, generation_id,
        domain, failure_class, first_deferred_at
@@ -165,43 +167,14 @@ LIMIT $1
 FOR UPDATE SKIP LOCKED
 `
 
-// deleteWaitingRowQuery drops one wait row without touching its queue row:
-// the reconciliation path for waits whose queue row already left the parked
-// state through another path (completion fanout, replay, supersede sweep).
-const deleteWaitingRowQuery = `
-DELETE FROM reducer_waiting_items
-WHERE work_item_id = $1 AND waits_for_kind = $2 AND waits_for_key = $3::jsonb
-`
-
-// reconciledDelete runs one audit reconcile delete and reports whether it
-// dropped a row. A concurrent wake or audit pass may delete the same wait
-// row first; a zero-row delete is a lost race, not a reconciliation, so
-// only an affected row counts toward the reconciled total.
-func reconciledDelete(ctx context.Context, database db.ExecQueryer, op string, args ...any) (bool, error) {
-	res, err := database.ExecContext(ctx, deleteWaitingRowQuery, args...)
-	if err != nil {
-		return false, fmt.Errorf("%s: %w", op, err)
-	}
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return false, fmt.Errorf("%s rows affected: %w", op, err)
-	}
-	return affected > 0, nil
-}
-
-// waitingQueueStateQuery reads the parked row's queue state so the audit
-// never reopens work that already moved on.
-const waitingQueueStateQuery = `
-SELECT status, failure_class FROM fact_work_items WHERE work_item_id = $1
-`
-
 // AuditWaitingItems re-evaluates up to limit parked waits and reopens the
 // satisfied ones. It returns reopened and reconciled (dangling wait rows
 // dropped because their queue row already moved on) counts. Missed wakes —
 // rows satisfied more than two audit intervals after they parked, meaning
 // an earlier pass should have caught them — are counted separately so the
 // seeded audit test can assert the audit finds a planted miss within its
-// stated bound.
+// stated bound. database must also implement db.Beginner when a row needs
+// reconciling.
 func AuditWaitingItems(
 	ctx context.Context,
 	database db.ExecQueryer,
@@ -254,31 +227,14 @@ func AuditWaitingItems(
 			}
 			continue
 		}
-		var status string
-		var failureClass sql.NullString
-		if err := querySingleRow(ctx, database, waitingQueueStateQuery,
-			[]any{row.workItemID}, &status, &failureClass); err != nil {
-			if err == sql.ErrNoRows {
-				cleared, derr := reconciledDelete(ctx, database,
-					"reconcile missing waiting queue row",
-					row.workItemID, string(row.kind), row.keyJSON)
-				if derr != nil {
-					return reopened, reconciled, missed, derr
-				}
-				if cleared {
-					reconciled++
-					recordWaitingFallbackResolved(ctx, instruments, row.failureClass, telemetry.WaitingAuditOutcomeReconciled)
-				}
-				continue
-			}
-			return reopened, reconciled, missed, fmt.Errorf("read waiting queue state: %w", err)
+		parked, err := waitingQueueRowParked(ctx, database, row.workItemID, row.failureClass)
+		if err != nil {
+			return reopened, reconciled, missed, err
 		}
-		if status != "retrying" || (failureClass.Valid && failureClass.String != row.failureClass) {
-			cleared, derr := reconciledDelete(ctx, database,
-				"reconcile moved waiting queue row",
-				row.workItemID, string(row.kind), row.keyJSON)
-			if derr != nil {
-				return reopened, reconciled, missed, derr
+		if !parked {
+			cleared, err := reconcileWaitingRow(ctx, database, instruments, row)
+			if err != nil {
+				return reopened, reconciled, missed, fmt.Errorf("reconcile moved waiting queue row: %w", err)
 			}
 			if cleared {
 				reconciled++
@@ -318,6 +274,133 @@ func AuditWaitingItems(
 		}
 	}
 	return reopened, reconciled, missed, nil
+}
+
+// lockWaitingRowQuery takes one wait row's lock without waiting. No returned
+// row means another transaction holds it or it is already gone.
+const lockWaitingRowQuery = `
+SELECT 1 FROM reducer_waiting_items
+WHERE work_item_id = $1 AND waits_for_kind = $2 AND waits_for_key = $3::jsonb
+FOR UPDATE SKIP LOCKED
+`
+
+// deleteWaitingRowQuery drops one wait row without touching its queue row:
+// the reconciliation path for waits whose queue row already left the parked
+// state through another path (completion fanout, replay, supersede sweep).
+const deleteWaitingRowQuery = `
+DELETE FROM reducer_waiting_items
+WHERE work_item_id = $1 AND waits_for_kind = $2 AND waits_for_key = $3::jsonb
+`
+
+// waitingQueueStateQuery reads the parked row's queue state so the audit
+// never reopens work that already moved on. It takes no row lock.
+const waitingQueueStateQuery = `
+SELECT status, failure_class FROM fact_work_items WHERE work_item_id = $1
+`
+
+// waitingQueueRowParked reports whether the queue row is still parked under
+// the wait's failure class. A missing row is not parked.
+func waitingQueueRowParked(ctx context.Context, database db.ExecQueryer, workItemID, failureClass string) (bool, error) {
+	var status string
+	var class sql.NullString
+	err := querySingleRow(ctx, database, waitingQueueStateQuery, []any{workItemID}, &status, &class)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read waiting queue state: %w", err)
+	}
+	return status == "retrying" && (!class.Valid || class.String == failureClass), nil
+}
+
+// reconcileWaitingRow drops one wait row whose queue row left the parked
+// state, and reports whether it did. The caller's read of that state is only
+// a hint: a concurrent Fail may re-park the item and adopt this same wait row
+// before the delete runs (#12621). So one READ COMMITTED transaction
+//
+//  1. locks the wait row with SKIP LOCKED, skipping it when a re-park, a
+//     wake, or another auditor holds it;
+//  2. re-reads the queue row in a new statement, so a re-park committed
+//     before the lock is visible and keeps its row;
+//  3. deletes the row.
+//
+// A re-park that starts after step 1 blocks in its ON CONFLICT DO UPDATE
+// until this transaction commits, then inserts the deleted row afresh. The
+// transaction never waits for a row lock (step 2 is a plain read and step 3
+// deletes the row step 1 holds), so it cannot be part of a lock cycle with
+// the park transaction, the wake statements, or activation. A lock on the
+// queue row instead would have to exclude the park's non-key UPDATE (FOR KEY
+// SHARE does not), and would add an edge against the claim and ack paths.
+//
+// A skip counts eshu_dp_reducer_waiting_reconcile_skipped_total; the next
+// pass re-evaluates the row.
+func reconcileWaitingRow(
+	ctx context.Context,
+	database db.ExecQueryer,
+	instruments *telemetry.Instruments,
+	row waitingAuditRow,
+) (bool, error) {
+	beginner, ok := database.(db.Beginner)
+	if !ok {
+		return false, errors.New("waiting audit database must support Begin to reconcile a wait row")
+	}
+	tx, err := beginner.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("begin waiting reconcile: %w", err)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+
+	key := []any{row.workItemID, string(row.kind), row.keyJSON}
+	var locked int64
+	if err := querySingleRow(ctx, tx, lockWaitingRowQuery, key, &locked); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			recordWaitingReconcileSkipped(ctx, instruments, row.failureClass, telemetry.WaitingReconcileSkipRowUnavailable)
+			return false, nil
+		}
+		return false, fmt.Errorf("lock waiting row: %w", err)
+	}
+	parked, err := waitingQueueRowParked(ctx, tx, row.workItemID, row.failureClass)
+	if err != nil {
+		return false, err
+	}
+	if parked {
+		recordWaitingReconcileSkipped(ctx, instruments, row.failureClass, telemetry.WaitingReconcileSkipRowParked)
+		return false, nil
+	}
+	res, err := tx.ExecContext(ctx, deleteWaitingRowQuery, key...)
+	if err != nil {
+		return false, fmt.Errorf("delete waiting row: %w", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("delete waiting row rows affected: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit waiting reconcile: %w", err)
+	}
+	committed = true
+	return affected > 0, nil
+}
+
+// recordWaitingReconcileSkipped counts one reconcile the audit left for a
+// later pass, on eshu_dp_reducer_waiting_reconcile_skipped_total.
+func recordWaitingReconcileSkipped(
+	ctx context.Context,
+	instruments *telemetry.Instruments,
+	failureClass, reason string,
+) {
+	if instruments == nil || instruments.ReducerWaitingReconcileSkipped == nil {
+		return
+	}
+	instruments.ReducerWaitingReconcileSkipped.Add(ctx, 1, metric.WithAttributes(
+		telemetry.AttrFailureClass(failureClass),
+		telemetry.AttrReason(reason),
+	))
 }
 
 // producerDomainForClass returns the narrowed producer domain for a

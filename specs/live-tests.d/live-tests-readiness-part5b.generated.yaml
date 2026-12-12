@@ -239,6 +239,11 @@ tests:
     class: postgres_ci
     reason: "#11228 Ack/park interleave proofs: a generation_active wait that parks between the projector Ack's in-tx wake and its commit is reopened without the audit or backstop, in both orders (park-first, ack-first) and the held window, and the crash residual (Ack re-wake skipped) resolves through the audit and counts on the fallback counter; disposable database per test; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/reducer_waiting_audit_repark_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12621 waiting-audit reconcile versus re-park proofs: with the audit held between its queue status read and its wait-row DELETE, a concurrent re-park Fail keeps its wait row whether it commits before the reconcile lock, holds the wait row uncommitted (the audit skips without waiting), or arrives while the audit already holds the wait row; disposable database per test; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_waiting_audit_resolved_live_test.go
     tag: ~
     class: postgres_ci
