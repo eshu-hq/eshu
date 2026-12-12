@@ -14,17 +14,22 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // knownSetGraphWriter lists scope sources the way the production cypher writer
-// does without a read probe: from its closed set of finding source services.
-// The cypher package imports this one through the reducer, so the set is copied
-// here; TestListScopeSourceServicesWithoutReaderNamesEveryFeed pins the source.
+// does without a read probe: from the shared secfinding.KnownFindingSourceServices
+// closed set. The cypher package imports storage/cypher -> reducer -> this
+// package, so both sides share the canonical list through internal/security/finding.
 type knownSetGraphWriter struct{ *extendedRecordingGraphWriter }
 
-func (knownSetGraphWriter) ListScopeSourceServices(context.Context, []string, []string) ([]string, error) {
-	return []string{"config", "guardduty", "health", "inspector", "inspector2", "securityhub"}, nil
+func (knownSetGraphWriter) ListScopeSourceServices(
+	context.Context,
+	[]string,
+	[]string,
+) ([]string, error) {
+	return secfinding.KnownFindingSourceServices(), nil
 }
 
 // writerShape is one way a GraphWriter can answer which sources a scope holds.

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
@@ -221,8 +222,9 @@ func TestGraphWriterConcurrentCoalesceAndRetractNoLostContribution(t *testing.T)
 	if err != nil {
 		t.Fatalf("ListScopeSourceServices(nil reader) error = %v", err)
 	}
-	if !slices.Equal(fallbackSvcs, knownFindingSourceServices) {
-		t.Fatalf("ListScopeSourceServices(nil reader) = %v, want %v", fallbackSvcs, knownFindingSourceServices)
+	wantKnown := secfinding.KnownFindingSourceServices()
+	if !slices.Equal(fallbackSvcs, wantKnown) {
+		t.Fatalf("ListScopeSourceServices(nil reader) = %v, want %v", fallbackSvcs, wantKnown)
 	}
 }
 

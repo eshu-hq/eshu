@@ -140,8 +140,10 @@ func (c batchServiceCoverage) findingPruneSources() []string {
 	if c.serviceSlice == "" {
 		return nil
 	}
-	sources := make(map[string]struct{}, len(c.observedFindingServices)+2)
-	maps.Copy(sources, c.observedFindingServices)
+	sources := maps.Clone(c.observedFindingServices)
+	if sources == nil {
+		sources = make(map[string]struct{})
+	}
 	if isFindingServiceSlice(c.serviceSlice) {
 		sources[c.serviceSlice] = struct{}{}
 		if serviceMatchesSlice("inspector", c.serviceSlice) {
