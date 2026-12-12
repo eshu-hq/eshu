@@ -102,9 +102,10 @@ func isFindingServiceWarningFact(env facts.Envelope, account, slice string) bool
 		return false
 	}
 	// A transient TA warning is not coverage (eshu-hq/eshu#12523), so it
-	// must not schedule a pass the reducer would read as empty.
-	// eshu-hq/eshu#12482 removes this exclusion once TA carry-forward
-	// lands.
+	// must not schedule a pass the reducer would read as empty. Single-region
+	// sole-loader claims (#12482) carry prior TA facts under the carry age
+	// bound (triggering via TA facts above), while multi-region/unattributed
+	// claims still do not carry TA, so this exclusion remains in place.
 	if service == "trustedadvisor" && warning.ErrorClass != nil &&
 		secfinding.IsTransientTrustedAdvisorErrorClass(*warning.ErrorClass) {
 		return false

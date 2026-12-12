@@ -5,6 +5,7 @@ package awscarry
 
 import (
 	"sort"
+	"strings"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
@@ -23,6 +24,11 @@ const GlobalRegion = "aws-global"
 // token cycle that share the loader_failed warning kind.
 const loaderFailedEffect = "loader-failed"
 
+// claimRegionsAttr is the warning attribute naming every AWS region configured
+// on the claim, stamped by the collector on loader_failed warnings
+// (eshu-hq/eshu#12482).
+const claimRegionsAttr = "claim_regions"
+
 // Slice is one service and region whose loader failed transiently in the new
 // generation while the generation holds no facts of its own for it.
 type Slice struct {
@@ -33,6 +39,13 @@ type Slice struct {
 	// warning's attributes.error_code, kept for the slice log only. It never
 	// decides carry and never labels a metric.
 	ErrorCode string
+	// SoleLoader reports that attributes.claim_regions equals [Region],
+	// proving this failing loader was the only loader for ServiceKind in the
+	// claim (eshu-hq/eshu#12482). A sole-loader slice checks ownership across
+	// every region and carries every predecessor row of ServiceKind regardless
+	// of payload region, including cross-region Security Hub findings and
+	// Trusted Advisor checks/resources.
+	SoleLoader bool
 }
 
 // transientErrorClasses are the loader error classes that get carried.
@@ -57,6 +70,7 @@ type sliceKey struct {
 // counts aws_warning facts that failed the typed decode; they never carry.
 func DecideSlices(envelopes []facts.Envelope) (slices []Slice, rejected int) {
 	candidates := make(map[sliceKey]sliceFailure)
+	nonSoleFixedService := make(map[string]struct{})
 	for _, envelope := range envelopes {
 		if envelope.FactKind != cloud.AWSWarningFactKind || envelope.IsTombstone {
 			continue
@@ -70,34 +84,64 @@ func DecideSlices(envelopes []facts.Envelope) (slices []Slice, rejected int) {
 		if !ok {
 			continue
 		}
+		if !failure.soleLoader && isSoleLoaderCarriedService(key.service) {
+			nonSoleFixedService[key.service] = struct{}{}
+		}
 		// Two warnings for one slice keep the lexically smallest class, then
-		// the smallest code, so the marker never depends on fact order.
-		if existing, seen := candidates[key]; !seen || failure.less(existing) {
+		// the smallest code, so the marker never depends on fact order, and
+		// intersect SoleLoader so a non-sole-loader warning fails closed.
+		if existing, seen := candidates[key]; !seen {
 			candidates[key] = failure
+		} else {
+			sole := existing.soleLoader && failure.soleLoader
+			if failure.less(existing) {
+				failure.soleLoader = sole
+				candidates[key] = failure
+			} else {
+				existing.soleLoader = sole
+				candidates[key] = existing
+			}
 		}
 	}
 	if len(candidates) == 0 {
 		return nil, rejected
 	}
-	owned := ownedServiceRegions(envelopes)
+	// Fixed-service kinds (such as trustedadvisor) are account-global and
+	// NonCarriedFailureObserver collapses their region to "". Intersect
+	// SoleLoader service-wide across regions so any non-sole warning forces
+	// SoleLoader=false on every slice of that service and both paths agree.
 	for key, failure := range candidates {
-		if _, ok := owned[key]; ok {
-			continue
+		if _, nonSole := nonSoleFixedService[key.service]; nonSole {
+			failure.soleLoader = false
+			candidates[key] = failure
 		}
-		// An own aws-global row for the service also blocks a regional slice.
-		// This assumes a service's aws-global rows come from one account-wide
-		// pass, so an own aws-global row means the service answered in this
-		// generation. In collector-aws-cloud at d391ca3 only the IAM loaders
-		// stamp aws-global literally; other loaders take the claim region. A
-		// service that emitted both regional and aws-global rows from
-		// per-region loaders would under-carry: one region's success would
-		// block another region's carry and that region's rows would retract.
-		// TestDecideSlicesOwnGlobalRowBlocksRegionalSlice pins this.
-		if _, ok := owned[sliceKey{service: key.service, region: GlobalRegion}]; ok {
-			continue
+	}
+	owned := ownedServiceFacts(envelopes)
+	for key, failure := range candidates {
+		if failure.soleLoader {
+			if _, ok := owned.byService[key.service]; ok {
+				continue
+			}
+		} else {
+			if _, ok := owned.byRegion[key]; ok {
+				continue
+			}
+			// An own aws-global row for the service also blocks a regional slice.
+			// This assumes a service's aws-global rows come from one account-wide
+			// pass, so an own aws-global row means the service answered in this
+			// generation. In collector-aws-cloud at d391ca3 only the IAM loaders
+			// stamp aws-global literally; other loaders take the claim region. A
+			// service that emitted both regional and aws-global rows from
+			// per-region loaders would under-carry: one region's success would
+			// block another region's carry and that region's rows would retract.
+			// TestDecideSlicesOwnGlobalRowBlocksRegionalSlice pins this.
+			if _, ok := owned.byRegion[sliceKey{service: key.service, region: GlobalRegion}]; ok {
+				continue
+			}
 		}
 		slices = append(slices, Slice{
-			ServiceKind: key.service, Region: key.region, ErrorClass: failure.class, ErrorCode: failure.code,
+			ServiceKind: key.service, Region: key.region, ErrorClass: failure.class,
+			ErrorCode: failure.code, SoleLoader: failure.soleLoader,
 		})
 	}
 	sort.Slice(slices, func(i, j int) bool {
@@ -109,10 +153,12 @@ func DecideSlices(envelopes []facts.Envelope) (slices []Slice, rejected int) {
 	return slices, rejected
 }
 
-// sliceFailure is the class and provider code of one slice's loader failure.
+// sliceFailure is the class, provider code, and sole-loader status of one
+// slice's loader failure.
 type sliceFailure struct {
-	class string
-	code  string
+	class      string
+	code       string
+	soleLoader bool
 }
 
 func (f sliceFailure) less(other sliceFailure) bool {
@@ -122,9 +168,19 @@ func (f sliceFailure) less(other sliceFailure) bool {
 	return f.code < other.code
 }
 
-// transientLoaderFailure reports the slice, class, and provider error code of
-// a decoded warning that marks a transient whole-service loader failure. The
-// code is read from attributes.error_code the same way as attributes.effect.
+// canonicalServiceKind folds known service-name spellings onto the canonical
+// service key.
+func canonicalServiceKind(service string) string {
+	if service == "trusted_advisor" {
+		return ServiceTrustedAdvisor
+	}
+	return service
+}
+
+// transientLoaderFailure reports the slice, class, provider error code, and
+// sole-loader status of a decoded warning that marks a transient whole-service
+// loader failure. The code and claim_regions are read from attributes the same
+// way as attributes.effect.
 func transientLoaderFailure(warning awsv1.Warning) (sliceKey, sliceFailure, bool) {
 	if warning.WarningKind != awsv1.WarningKindLoaderFailed {
 		return sliceKey{}, sliceFailure{}, false
@@ -142,27 +198,96 @@ func transientLoaderFailure(warning awsv1.Warning) (sliceKey, sliceFailure, bool
 		return sliceKey{}, sliceFailure{}, false
 	}
 	code, _ := warning.Attributes["error_code"].(string)
-	return sliceKey{service: *warning.ServiceKind, region: warning.Region},
-		sliceFailure{class: *warning.ErrorClass, code: code}, true
+	service := canonicalServiceKind(*warning.ServiceKind)
+	return sliceKey{service: service, region: warning.Region},
+		sliceFailure{
+			class:      *warning.ErrorClass,
+			code:       code,
+			soleLoader: isSoleLoaderWarning(warning),
+		}, true
 }
 
-// ownedServiceRegions indexes the (service, region) pairs the new generation
-// holds own facts for, across the carried kinds. It reads the same two payload
-// fields the source reader filters on, whose presence the kind pin test ties
-// to each kind's schema.
-func ownedServiceRegions(envelopes []facts.Envelope) map[sliceKey]struct{} {
-	owned := make(map[sliceKey]struct{})
+// isSoleLoaderWarning reports whether warning.Attributes["claim_regions"] is a
+// non-empty JSON string array whose canonicalized (trimmed, lowercased)
+// distinct regions equal exactly [warning.Region]. Any missing, empty,
+// non-array, non-string, blank, multi-region, or mismatched value fails closed
+// to false.
+func isSoleLoaderWarning(warning awsv1.Warning) bool {
+	target := strings.ToLower(strings.TrimSpace(warning.Region))
+	if target == "" || warning.Attributes == nil {
+		return false
+	}
+	raw, ok := warning.Attributes[claimRegionsAttr]
+	if !ok || raw == nil {
+		return false
+	}
+	switch regions := raw.(type) {
+	case []any:
+		if len(regions) == 0 {
+			return false
+		}
+		for _, item := range regions {
+			str, ok := item.(string)
+			if !ok {
+				return false
+			}
+			norm := strings.ToLower(strings.TrimSpace(str))
+			if norm == "" || norm != target {
+				return false
+			}
+		}
+		return true
+	case []string:
+		if len(regions) == 0 {
+			return false
+		}
+		for _, str := range regions {
+			norm := strings.ToLower(strings.TrimSpace(str))
+			if norm == "" || norm != target {
+				return false
+			}
+		}
+		return true
+	default:
+		return false
+	}
+}
+
+type ownedFacts struct {
+	byRegion  map[sliceKey]struct{}
+	byService map[string]struct{}
+}
+
+// ownedServiceFacts indexes the (service, region) pairs and services the new
+// generation holds own facts for, across both standard carried kinds and
+// sole-loader-only fixed-service kinds.
+func ownedServiceFacts(envelopes []facts.Envelope) ownedFacts {
+	owned := ownedFacts{
+		byRegion:  make(map[sliceKey]struct{}),
+		byService: make(map[string]struct{}),
+	}
 	for _, envelope := range envelopes {
-		key, ok := serviceKeyFor(envelope.FactKind)
+		rule, ok := kindRules[envelope.FactKind]
 		if !ok {
 			continue
 		}
-		service, _ := envelope.Payload[string(key)].(string)
-		region, _ := envelope.Payload[regionField].(string)
+		if rule.soleLoaderService != "" {
+			service := rule.soleLoaderService
+			owned.byService[service] = struct{}{}
+			owned.byRegion[sliceKey{service: service, region: GlobalRegion}] = struct{}{}
+			continue
+		}
+		if rule.key == "" {
+			continue
+		}
+		service, _ := envelope.Payload[string(rule.key)].(string)
+		service = canonicalServiceKind(service)
 		if service == "" {
 			continue
 		}
-		owned[sliceKey{service: service, region: region}] = struct{}{}
+		region, _ := envelope.Payload[regionField].(string)
+		owned.byRegion[sliceKey{service: service, region: region}] = struct{}{}
+		owned.byService[service] = struct{}{}
 	}
 	return owned
 }

@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 )
 
 const (
@@ -165,6 +167,167 @@ func TestAWSCarryForwardReaderRegionFilterLive(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("sole-loader securityhub and trustedadvisor carry across regions", func(t *testing.T) {
+		p := openAWSCarryProof(t)
+		observed := time.Date(2026, time.November, 30, 8, 0, 0, 0, time.UTC)
+		findingIn := func(region, id string) facts.Envelope {
+			env := awsCarryFinding("gen-1", "securityhub", id, "ACTIVE", observed)
+			env.Payload["region"] = region
+			return env
+		}
+		p.planAndCommit("gen-1", []facts.Envelope{
+			findingIn("us-east-1", "sh-east"),
+			findingIn("us-west-2", "sh-west"),
+			findingIn("eu-west-1", "sh-eu"),
+			awsCarryTrustedAdvisorFact("gen-1", cloud.TrustedAdvisorCheckFactKind, "ta-check-null", nil, observed),
+			awsCarryTrustedAdvisorFact("gen-1", cloud.TrustedAdvisorResourceFactKind, "ta-res-eu", "eu-west-1", observed),
+			awsCarryResource("gen-1", "s3", "bucket-1", observed),
+		})
+		now := p.clock.Add(time.Minute)
+		result := p.planAndCommit("gen-2", []facts.Envelope{
+			awsCarryWarningWithClaimRegions(t, "gen-2", "securityhub", "us-east-1", "throttled", []string{"us-east-1"}, now),
+			awsCarryWarningWithClaimRegions(t, "gen-2", "trustedadvisor", "us-east-1", "network_timeout", []string{"us-east-1"}, now),
+			awsCarryResource("gen-2", "s3", "bucket-1", now),
+		})
+		var carried []string
+		for _, env := range result.Facts {
+			carried = append(carried, env.StableFactKey)
+		}
+		slices.Sort(carried)
+		want := []string{"securityhub:sh-east", "securityhub:sh-eu", "securityhub:sh-west", "ta-check-null", "ta-res-eu"}
+		if !slices.Equal(carried, want) {
+			t.Fatalf("sole-loader carried %v, want %v", carried, want)
+		}
+		var markers []map[string]any
+		if err := json.Unmarshal([]byte(p.marker("gen-2")), &markers); err != nil || len(markers) != 2 {
+			t.Fatalf("gen-2 markers = %q (err %v), want 2 markers", p.marker("gen-2"), err)
+		}
+		for i, m := range markers {
+			if m["sole_loader"] != true {
+				t.Fatalf("marker[%d] = %v, want sole_loader=true", i, m)
+			}
+		}
+	})
+
+	t.Run("multi-region securityhub keeps payload-region filter and excludes trustedadvisor", func(t *testing.T) {
+		p := openAWSCarryProof(t)
+		observed := time.Date(2026, time.November, 30, 8, 0, 0, 0, time.UTC)
+		findingIn := func(region, id string) facts.Envelope {
+			env := awsCarryFinding("gen-1", "securityhub", id, "ACTIVE", observed)
+			env.Payload["region"] = region
+			return env
+		}
+		p.planAndCommit("gen-1", []facts.Envelope{
+			findingIn("us-east-1", "sh-east"),
+			findingIn("us-west-2", "sh-west"),
+			awsCarryTrustedAdvisorFact("gen-1", cloud.TrustedAdvisorCheckFactKind, "ta-check-null", nil, observed),
+			awsCarryTrustedAdvisorFact("gen-1", cloud.TrustedAdvisorResourceFactKind, "ta-res-eu", "eu-west-1", observed),
+			awsCarryResource("gen-1", "s3", "bucket-1", observed),
+		})
+		now := p.clock.Add(time.Minute)
+		result := p.planAndCommit("gen-2", []facts.Envelope{
+			awsCarryWarningWithClaimRegions(t, "gen-2", "securityhub", "us-east-1", "throttled", []string{"us-east-1", "us-west-2"}, now),
+			awsCarryWarningWithClaimRegions(t, "gen-2", "trustedadvisor", "us-east-1", "throttled", []string{"us-east-1", "us-west-2"}, now),
+			awsCarryResource("gen-2", "s3", "bucket-1", now),
+		})
+		var carried []string
+		for _, env := range result.Facts {
+			carried = append(carried, env.StableFactKey)
+		}
+		if !slices.Equal(carried, []string{"securityhub:sh-east"}) {
+			t.Fatalf("multi-region carried %v, want [securityhub:sh-east]", carried)
+		}
+	})
+
+	t.Run("mixed sole-loader trustedadvisor and regional guardduty ignore superseded gen-0 and foreign regions", func(t *testing.T) {
+		p := openAWSCarryProof(t)
+		observedGen0 := time.Date(2026, time.November, 30, 7, 0, 0, 0, time.UTC)
+		observedGen1 := time.Date(2026, time.November, 30, 8, 0, 0, 0, time.UTC)
+		guarddutyFindingIn := func(gen, region, id string, observed time.Time) facts.Envelope {
+			env := awsCarryFinding(gen, "guardduty", id, "ACTIVE", observed)
+			env.Payload["region"] = region
+			return env
+		}
+		// Seed older generation gen-0 (will be superseded by gen-1) with both
+		// standard regional/global rows and Trusted Advisor fixed-service rows.
+		p.planAndCommit("gen-0", []facts.Envelope{
+			awsCarryTypedResource(t, "gen-0", "guardduty", "us-east-1", "aws_guardduty_detector", "detector-east-gen0", observedGen0),
+			awsCarryTypedResource(t, "gen-0", "guardduty", "aws-global", "aws_guardduty_detector", "detector-global-gen0", observedGen0),
+			awsCarryTypedResource(t, "gen-0", "guardduty", "eu-west-1", "aws_guardduty_detector", "detector-eu-gen0", observedGen0),
+			guarddutyFindingIn("gen-0", "us-east-1", "gd-east-gen0", observedGen0),
+			awsCarryTrustedAdvisorFact("gen-0", cloud.TrustedAdvisorCheckFactKind, "ta-check-gen0", nil, observedGen0),
+			awsCarryTrustedAdvisorFact("gen-0", cloud.TrustedAdvisorResourceFactKind, "ta-res-gen0", "eu-west-1", observedGen0),
+			awsCarryResource("gen-0", "s3", "bucket-1", observedGen0),
+		})
+		// Seed active predecessor gen-1, superseding gen-0.
+		p.planAndCommit("gen-1", []facts.Envelope{
+			awsCarryTypedResource(t, "gen-1", "guardduty", "us-east-1", "aws_guardduty_detector", "detector-east-gen1", observedGen1),
+			awsCarryTypedResource(t, "gen-1", "guardduty", "aws-global", "aws_guardduty_detector", "detector-global-gen1", observedGen1),
+			awsCarryTypedResource(t, "gen-1", "guardduty", "eu-west-1", "aws_guardduty_detector", "detector-eu-gen1", observedGen1),
+			guarddutyFindingIn("gen-1", "us-east-1", "gd-east-gen1", observedGen1),
+			guarddutyFindingIn("gen-1", "aws-global", "gd-global-gen1", observedGen1),
+			guarddutyFindingIn("gen-1", "eu-west-1", "gd-eu-gen1", observedGen1),
+			awsCarryTrustedAdvisorFact("gen-1", cloud.TrustedAdvisorCheckFactKind, "ta-check-gen1-null", nil, observedGen1),
+			awsCarryTrustedAdvisorFact("gen-1", cloud.TrustedAdvisorResourceFactKind, "ta-res-gen1-eu", "eu-west-1", observedGen1),
+			awsCarryResource("gen-1", "s3", "bucket-1", observedGen1),
+		})
+		for _, check := range []struct{ gen, wantStatus string }{
+			{"gen-0", "superseded"},
+			{"gen-1", "active"},
+		} {
+			var status string
+			if err := p.database.QueryRowContext(context.Background(),
+				`SELECT status FROM scope_generations WHERE scope_id = $1 AND generation_id = $2`,
+				awsCarryScopeID, check.gen).Scan(&status); err != nil {
+				t.Fatalf("read status of %s: %v", check.gen, err)
+			}
+			if status != check.wantStatus {
+				t.Fatalf("%s status = %q, want %q", check.gen, status, check.wantStatus)
+			}
+		}
+
+		// Execute readCarrySourceFixedServiceQuery with both arms active:
+		// Arm 1 handles non-sole-loader regional guardduty (us-east-1 + aws-global),
+		// Arm 2 handles sole-loader trustedadvisor (all regions / null region).
+		now := p.clock.Add(time.Minute)
+		result := p.planAndCommit("gen-2", []facts.Envelope{
+			awsCarryWarningIn(t, "gen-2", "guardduty", "us-east-1", "throttled", now),
+			awsCarryWarningWithClaimRegions(t, "gen-2", "trustedadvisor", "us-east-1", "network_timeout", []string{"us-east-1"}, now),
+			awsCarryResource("gen-2", "s3", "bucket-1", now),
+		})
+		var carried []string
+		for _, env := range result.Facts {
+			carried = append(carried, env.StableFactKey)
+		}
+		slices.Sort(carried)
+		want := []string{
+			"detector-east-gen1",
+			"detector-global-gen1",
+			"guardduty:gd-east-gen1",
+			"guardduty:gd-global-gen1",
+			"ta-check-gen1-null",
+			"ta-res-gen1-eu",
+		}
+		if !slices.Equal(carried, want) {
+			t.Fatalf("mixed fixed-service + regional carried %v, want %v", carried, want)
+		}
+		var markers []map[string]any
+		if err := json.Unmarshal([]byte(p.marker("gen-2")), &markers); err != nil || len(markers) != 2 {
+			t.Fatalf("gen-2 markers = %q (err %v), want 2 markers", p.marker("gen-2"), err)
+		}
+		if markers[0]["service_kind"] != "guardduty" || markers[0]["source_generation_id"] != "gen-1" ||
+			markers[0]["carried_facts"] != float64(4) {
+			t.Fatalf("guardduty marker = %v", markers[0])
+		}
+		if _, ok := markers[0]["sole_loader"]; ok {
+			t.Fatalf("guardduty marker unexpectedly set sole_loader: %v", markers[0])
+		}
+		if markers[1]["service_kind"] != "trustedadvisor" || markers[1]["source_generation_id"] != "gen-1" ||
+			markers[1]["carried_facts"] != float64(2) || markers[1]["sole_loader"] != true {
+			t.Fatalf("trustedadvisor marker = %v", markers[1])
+		}
+	})
 }
 
 // TestAWSCarryForwardSourceIgnoresFailedAndSupersededLive proves the source

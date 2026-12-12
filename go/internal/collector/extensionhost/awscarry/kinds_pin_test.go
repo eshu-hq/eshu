@@ -161,6 +161,15 @@ func TestCarryableKindsDeclareServiceKeyAndRegion(t *testing.T) {
 		t.Fatalf("service-key exceptions = %v, want only aws_relationship", serviceKeyUndeclaredExceptions)
 	}
 	for kind, rule := range kindRules {
+		if rule.soleLoaderService != "" {
+			if rule.key != "" {
+				t.Errorf("sole-loader-only kind %q must not also set payload service key %q", kind, rule.key)
+			}
+			if _, ok := decodeSchema(t, kind); !ok {
+				t.Errorf("sole-loader-only kind %q has no schema in the pinned factschema module", kind)
+			}
+			continue
+		}
 		if rule.key == "" {
 			continue
 		}
@@ -194,14 +203,17 @@ func TestCarryableKindsDeclareServiceKeyAndRegion(t *testing.T) {
 }
 
 // TestTrustedAdvisorKindsAreExcludedForTheirRegionAndServiceShape pins the
-// reason the account-global Trusted Advisor kinds are not carried: their
-// schemas declare no loader service field (aws_service names the checked
-// service) and only an optional, nullable region.
+// sole-loader-only classification of the account-global Trusted Advisor kinds
+// (#12469 K2/K3, #12482): their schemas declare no loader service field
+// (aws_service names the checked service) and only an optional, nullable
+// region, so they stay excluded on non-sole-loader claims and carry only when
+// attributes.claim_regions proves trustedadvisor was the sole loader.
 func TestTrustedAdvisorKindsAreExcludedForTheirRegionAndServiceShape(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{"cloud_trusted_advisor_check", "cloud_trusted_advisor_resource"} {
-		if rule := kindRules[kind]; rule.key != "" || rule.exclusion != exclusionTrustedAdvisorRegion {
-			t.Errorf("kind %q rule = %+v, want excluded with exclusionTrustedAdvisorRegion", kind, rule)
+		rule := kindRules[kind]
+		if rule.key != "" || rule.soleLoaderService != ServiceTrustedAdvisor || rule.exclusion != exclusionTrustedAdvisorRegion {
+			t.Errorf("kind %q rule = %+v, want soleLoaderService=%q with exclusionTrustedAdvisorRegion", kind, rule, ServiceTrustedAdvisor)
 		}
 		fields, ok := schemaFields(t, kind)
 		if !ok {
@@ -213,7 +225,7 @@ func TestTrustedAdvisorKindsAreExcludedForTheirRegionAndServiceShape(t *testing.
 			}
 		}
 		if region := fields[regionField]; region.required && !region.nullable {
-			t.Errorf("kind %q now requires a non-null region; revisit its exclusion", kind)
+			t.Errorf("kind %q now requires a non-null region; revisit its sole-loader-only classification", kind)
 		}
 	}
 }
@@ -259,7 +271,8 @@ func TestExcludedKindsHaveReasons(t *testing.T) {
 }
 
 // TestSelectorsListOnlyCarryableKindsSorted proves the reader query never asks
-// for an excluded kind.
+// for a permanently excluded kind and exposes both standard payload-keyed and
+// sole-loader-only fixed-service selectors deterministically sorted.
 func TestSelectorsListOnlyCarryableKindsSorted(t *testing.T) {
 	t.Parallel()
 	selectors := Selectors()
@@ -268,11 +281,11 @@ func TestSelectorsListOnlyCarryableKindsSorted(t *testing.T) {
 	}
 	for i, selector := range selectors {
 		rule, ok := kindRules[selector.FactKind]
-		if !ok || rule.key == "" {
+		if !ok || (rule.key == "" && rule.soleLoaderService == "") {
 			t.Errorf("selector %q is not a carryable kind", selector.FactKind)
 		}
-		if selector.ServiceKeyField != string(rule.key) {
-			t.Errorf("selector %q key = %q, want %q", selector.FactKind, selector.ServiceKeyField, rule.key)
+		if selector.ServiceKeyField != string(rule.key) || selector.FixedService != rule.soleLoaderService {
+			t.Errorf("selector %q = %+v, want key=%q fixedService=%q", selector.FactKind, selector, rule.key, rule.soleLoaderService)
 		}
 		if i > 0 && selectors[i-1].FactKind >= selector.FactKind {
 			t.Errorf("selectors not strictly sorted at %d: %q then %q", i, selectors[i-1].FactKind, selector.FactKind)

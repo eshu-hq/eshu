@@ -54,22 +54,41 @@ func (s *Store) ReadCarrySource(ctx context.Context, query awscarry.SourceQuery)
 	if len(query.Selectors) == 0 || len(query.Slices) == 0 {
 		return awscarry.Source{}, errors.New("aws carry-forward source query needs selectors and slices")
 	}
-	kinds := make([]string, len(query.Selectors))
-	keys := make([]string, len(query.Selectors))
-	for i, selector := range query.Selectors {
-		kinds[i], keys[i] = selector.FactKind, selector.ServiceKeyField
-	}
+	standardKinds, standardKeys, fixedKinds, fixedServices := splitCarrySelectors(query.Selectors, query.Slices)
+	distinctKeys := distinctSorted(standardKeys)
 	services := make([]string, len(query.Slices))
 	regions := make([]string, len(query.Slices))
+	soleLoaders := make([]string, len(query.Slices))
 	for i, slice := range query.Slices {
 		services[i], regions[i] = slice.ServiceKind, slice.Region
+		if slice.SoleLoader {
+			soleLoaders[i] = "true"
+		} else {
+			soleLoaders[i] = "false"
+		}
 	}
-	rows, err := s.queryer.QueryContext(ctx, readCarrySourceQuery,
-		query.ScopeID, query.GenerationID,
-		array.StringArray(kinds), array.StringArray(keys),
-		array.StringArray(services), array.StringArray(regions),
-		query.GlobalRegion, array.StringArray(distinctSorted(keys)),
+	var (
+		rows db.Rows
+		err  error
 	)
+	if len(fixedKinds) == 0 {
+		rows, err = s.queryer.QueryContext(ctx, readCarrySourceQuery,
+			query.ScopeID, query.GenerationID,
+			array.StringArray(standardKinds), array.StringArray(standardKeys),
+			array.StringArray(services), array.StringArray(regions),
+			query.GlobalRegion, array.StringArray(distinctKeys),
+			array.StringArray(soleLoaders),
+		)
+	} else {
+		rows, err = s.queryer.QueryContext(ctx, readCarrySourceFixedServiceQuery,
+			query.ScopeID, query.GenerationID,
+			array.StringArray(standardKinds), array.StringArray(standardKeys),
+			array.StringArray(services), array.StringArray(regions),
+			query.GlobalRegion, array.StringArray(distinctKeys),
+			array.StringArray(soleLoaders),
+			array.StringArray(fixedKinds), array.StringArray(fixedServices),
+		)
+	}
 	if err != nil {
 		return awscarry.Source{}, fmt.Errorf("query aws carry-forward source: %w", err)
 	}
@@ -119,6 +138,43 @@ func (s *Store) ReadCarrySource(ctx context.Context, query awscarry.SourceQuery)
 	return source, nil
 }
 
+// splitCarrySelectors separates standard payload-keyed selectors from active
+// sole-loader fixed-service selectors. Fixed-service selectors without a
+// matching sole-loader slice are omitted so ordinary carries never index-scan
+// Trusted Advisor rows. All returned slices are non-nil so empty text[]
+// parameters encode as "{}" rather than SQL NULL.
+func splitCarrySelectors(
+	selectors []awscarry.KindSelector, carrySlices []awscarry.Slice,
+) (standardKinds, standardKeys, fixedKinds, fixedServices []string) {
+	standardKinds = make([]string, 0, len(selectors))
+	standardKeys = make([]string, 0, len(selectors))
+	fixedKinds = make([]string, 0)
+	fixedServices = make([]string, 0)
+	for _, selector := range selectors {
+		if selector.FixedService != "" {
+			if hasSoleLoaderService(carrySlices, selector.FixedService) {
+				fixedKinds = append(fixedKinds, selector.FactKind)
+				fixedServices = append(fixedServices, selector.FixedService)
+			}
+			continue
+		}
+		if selector.ServiceKeyField != "" {
+			standardKinds = append(standardKinds, selector.FactKind)
+			standardKeys = append(standardKeys, selector.ServiceKeyField)
+		}
+	}
+	return standardKinds, standardKeys, fixedKinds, fixedServices
+}
+
+func hasSoleLoaderService(carrySlices []awscarry.Slice, service string) bool {
+	for _, slice := range carrySlices {
+		if slice.SoleLoader && slice.ServiceKind == service {
+			return true
+		}
+	}
+	return false
+}
+
 // distinctSorted returns values without duplicates, sorted, so the reader's
 // service prefilter checks each payload field once.
 func distinctSorted(values []string) []string {
@@ -150,6 +206,9 @@ type markerRecord struct {
 	OldestObservedAt   string `json:"oldest_observed_at"`
 	// Effect is set only on a posture-cut marker.
 	Effect string `json:"effect,omitempty"`
+	// SoleLoader is set only on a slice carried under the #12482 sole-loader
+	// rule.
+	SoleLoader bool `json:"sole_loader,omitempty"`
 }
 
 // VerifySourceWriter returns the commit-transaction writer for verification.
@@ -168,6 +227,7 @@ func (s *Store) VerifySourceWriter(verification awscarry.Verification) collector
 				CarriedFacts:       marker.CarriedFacts,
 				OldestObservedAt:   marker.OldestObservedAt.UTC().Format(time.RFC3339Nano),
 				Effect:             marker.Effect,
+				SoleLoader:         marker.SoleLoader,
 			}
 		}
 		encoded, err := json.Marshal(records)

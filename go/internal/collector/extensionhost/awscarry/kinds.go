@@ -49,18 +49,26 @@ const (
 	// one does not make these kinds carryable.
 	exclusionSSMHostSupersession = "per-host supersession in reducer/ssmhost keeps committed truth through a generation with no host rows; a carried row would restate a host the claim did not admit"
 	// exclusionTrustedAdvisorRegion covers the account-global Trusted
-	// Advisor kinds (eshu-hq/eshu#12469 ruling K2). Their payload region is
-	// the flagged resource's region or null, never the region the
-	// trustedadvisor loader ran in, so a row cannot be matched to the failed
-	// loader's slice.
+	// Advisor kinds when a claim is not sole-loader (eshu-hq/eshu#12469 ruling
+	// K2/K3, eshu-hq/eshu#12482). Their payload region is the flagged
+	// resource's region or null, never the region the trustedadvisor loader ran
+	// in, so a row can only be carried when attributes.claim_regions proves
+	// the failing loader was the sole loader in the claim.
 	exclusionTrustedAdvisorRegion = "payload region is the flagged resource's region or null, never the loader region"
 )
 
-// kindRule classifies one fact kind. key is empty for an excluded kind,
-// which then carries its exclusion reason.
+// kindRule classifies one fact kind:
+//   - Standard carried kind: key != "" (matched by payload[key] == slice.service,
+//     and payload.region in {slice.region, GlobalRegion} unless slice.SoleLoader).
+//   - Sole-loader-only fixed-service kind: soleLoaderService != "" (carries only
+//     when slice.SoleLoader && slice.service == soleLoaderService, ignoring
+//     payload region; exclusion explains why non-sole-loader claims exclude it).
+//   - Permanently excluded kind: key == "" && soleLoaderService == "" &&
+//     exclusion != "".
 type kindRule struct {
-	key       ServiceKey
-	exclusion string
+	key               ServiceKey
+	soleLoaderService string
+	exclusion         string
 }
 
 // kindRules is the explicit carry classification. Every kind the fact-kind
@@ -94,36 +102,60 @@ var kindRules = map[string]kindRule{
 	cloud.SSMHostApplicationFactKind:     {exclusion: exclusionSSMHostSupersession},
 	cloud.SSMHostPlatformFactKind:        {exclusion: exclusionSSMHostSupersession},
 	cloud.AWSTagObservationFactKind:      {exclusion: exclusionNoSchema},
-	cloud.TrustedAdvisorCheckFactKind:    {exclusion: exclusionTrustedAdvisorRegion},
-	cloud.TrustedAdvisorResourceFactKind: {exclusion: exclusionTrustedAdvisorRegion},
+	cloud.TrustedAdvisorCheckFactKind:    {soleLoaderService: ServiceTrustedAdvisor, exclusion: exclusionTrustedAdvisorRegion},
+	cloud.TrustedAdvisorResourceFactKind: {soleLoaderService: ServiceTrustedAdvisor, exclusion: exclusionTrustedAdvisorRegion},
 }
 
-// KindSelector names one carried fact kind and the payload field holding its
-// service, for the source reader's predicate.
+// KindSelector names one carried fact kind and how the source reader matches
+// it to a slice: either by reading ServiceKeyField from the payload, or — for
+// a sole-loader-only fixed-service kind such as Trusted Advisor — by matching
+// FixedService when the slice is SoleLoader.
 type KindSelector struct {
 	FactKind        string
 	ServiceKeyField string
+	// FixedService, when non-empty, names the sole AWS service that emits
+	// FactKind without a payload service key. Such selectors match only
+	// sole-loader slices for FixedService and ignore payload region.
+	FixedService string
 }
 
-// Selectors returns the carried kinds and their service fields, sorted by
-// kind so the reader query is deterministic.
+// Selectors returns the carried kinds (standard and sole-loader-only) and
+// their service matchers, sorted by kind so the reader query is deterministic.
 func Selectors() []KindSelector {
 	selectors := make([]KindSelector, 0, len(kindRules))
 	for kind, rule := range kindRules {
-		if rule.key == "" {
+		if rule.key == "" && rule.soleLoaderService == "" {
 			continue
 		}
-		selectors = append(selectors, KindSelector{FactKind: kind, ServiceKeyField: string(rule.key)})
+		selectors = append(selectors, KindSelector{
+			FactKind:        kind,
+			ServiceKeyField: string(rule.key),
+			FixedService:    rule.soleLoaderService,
+		})
 	}
 	sort.Slice(selectors, func(i, j int) bool { return selectors[i].FactKind < selectors[j].FactKind })
 	return selectors
 }
 
-// serviceKeyFor returns the service field of a carried kind.
+// serviceKeyFor returns the payload service field of a standard carried kind.
 func serviceKeyFor(kind string) (ServiceKey, bool) {
 	rule, ok := kindRules[kind]
 	if !ok || rule.key == "" {
 		return "", false
 	}
 	return rule.key, true
+}
+
+// isSoleLoaderCarriedService reports whether service has fact kinds that carry
+// under the sole-loader rule while staying excluded for non-sole-loader claims.
+func isSoleLoaderCarriedService(service string) bool {
+	if service == "" {
+		return false
+	}
+	for _, rule := range kindRules {
+		if rule.soleLoaderService == service {
+			return true
+		}
+	}
+	return false
 }

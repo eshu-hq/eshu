@@ -30,7 +30,40 @@ hold:
 | The `aws_warning` decodes through `factschema.DecodeAWSWarning` | `slices.go` |
 | `warning_kind` is `loader_failed` and `attributes.effect` is `loader-failed` | `slices.go` |
 | `service_kind` is set and `error_class` is `throttled` or `network_timeout` | `transientErrorClasses` |
-| The claim has no fact of its own for that service in that region or in `aws-global` | `ownedServiceRegions` |
+| The claim has no fact of its own for that service in that region or in `aws-global` — or in any region when `SoleLoader` is true | `ownedServiceFacts` |
+
+### Sole-loader carry (`attributes.claim_regions`, #12482)
+
+When the collector stamps `attributes.claim_regions` on a transient
+`loader_failed` warning, `isSoleLoaderWarning` parses it as a non-empty JSON
+string array, trims and lowercases each region, and sets `Slice.SoleLoader`
+when the distinct set equals `[warning.region]`. Missing, `null`, empty,
+non-array, non-string, blank, multi-region, or mismatched values fail closed
+to `SoleLoader = false` (preserving the existing payload-region filter). Two warnings for the same `(service, region)` intersect `SoleLoader` so a
+non-sole-loader warning never upgrades; for fixed-service account-global kinds
+(`trustedadvisor`), `SoleLoader` intersects service-wide across all regions so
+any non-sole-loader warning forces `SoleLoader = false` on every slice of that
+service and agrees with `NonCarriedFailureObserver`.
+
+For a `SoleLoader` slice:
+
+- Ownership checks across every region: any own fact for that service in any
+  region (including `null`/empty region) blocks carry.
+- Standard payload-keyed kinds carry every predecessor row of that service
+  regardless of payload `region` (preserving Security Hub cross-region
+  aggregated findings).
+- Sole-loader-only fixed-service kinds (`cloud_trusted_advisor_check` and
+  `cloud_trusted_advisor_resource`, whose payloads carry no loader service key
+  and have optional/nullable `region`) carry for `trustedadvisor` (including
+  the `trusted_advisor` alias) regardless of payload `region`, while staying
+  excluded — and covered by `NonCarriedFailureObserver` for the `#12590`
+  successor guard — when `SoleLoader` is false.
+- A sole-loader `trustedadvisor` warning is skipped by
+  `NonCarriedFailureObserver` so an expired sole-loader TA slice cannot bypass
+  the `#7926` successor guard; `ssm_host_inventory` remains permanently
+  excluded and non-carried even when `SoleLoader` is true.
+- Carried markers record `"sole_loader": true` and `aws carry-forward slice decided`
+  logs `sole_loader=true`.
 
 `access_denied`, `permission_denied`, `not_found`, and `loader_error` never
 carry. They are real answers from AWS or a collector defect, and retraction
@@ -67,9 +100,9 @@ plus one trailing newline.
 
 | File | Copied from (`eshu-collector-aws-cloud`) |
 | --- | --- |
-| `aws_warning_loader_failed_throttled.json` | `testdata/aws_warning_loader_failed_throttled.json` at collector `main` `10d4555f011434370f0f49f42924dca23ae1bc2d` (#100) |
+| `aws_warning_loader_failed_throttled.json` | `testdata/aws_warning_loader_failed_throttled.json` at `main` `7dead2baabc86c3d567dade474d04fd56173b881` (PR `#116`, adds `claim_regions: ["us-east-1"]`; originally `#100`) |
 | `aws_warning_loader_failed_budget_exhausted.json` | `testdata/aws_warning_loader_failed_budget_exhausted.json` at the same commit |
-| `aws_warning_loader_failed_posture_truncated.json` | `testdata/aws_warning_loader_failed_posture_truncated.json` at collector `main` `bfbffd18cb7043f5db198a86d350b2bed6ba9c79` (#109) |
+| `aws_warning_loader_failed_posture_truncated.json` | `testdata/aws_warning_loader_failed_posture_truncated.json` at the same commit (originally `#109`) |
 | `aws_relationship_s3_bucket_logs_to_bucket.json` | `frozenWave1S3LoggingPayload` in `s3_wave1_parity_test.go` at `main` `d391ca3ddad5c121237ad1dc47f0e93aab99274d` |
 | `aws_relationship_iam_role_trusts_principal.json` | `frozenWave1IAMTrust0Payload` in `iam_wave1_parity_test.go` at the same commit |
 
@@ -182,8 +215,9 @@ Excluded kinds, with the reason recorded in `kinds.go`:
 - `aws_tag_observation`: no pinned schema.
 - `cloud_trusted_advisor_check`, `cloud_trusted_advisor_resource`: the
   payload region is the flagged resource's region or null, never the region
-  the `trustedadvisor` loader ran in, so a row cannot be matched to the
-  failed loader's slice.
+  the `trustedadvisor` loader ran in, and the payload carries no loader
+  service key. They stay excluded on non-sole-loader claims and carry only
+  when `Slice.SoleLoader` is true for `trustedadvisor` (#12482).
 
 When the `ssm_host_inventory` discovery call (`DescribeInstanceInformation`)
 is throttled or times out, the operator sees the `aws_warning`, one
@@ -288,44 +322,40 @@ because they arrive in the same stream.
 | `eshu_dp_aws_carry_forward_facts_total{failure_class, outcome}` | `carried`: rows handed to the new generation's commit; a `source_changed` on the same slice means they did not commit. `expired`: rows dropped because their slice outlived the bound, or a posture row, in a slice or a cut, did. `grant_denied`: matching rows the live grants rejected. |
 | `eshu_dp_aws_carry_forward_age_seconds{failure_class, outcome}` | Histogram of row age, `outcome` `carried` or `expired`. A slice or cut observes its oldest carried row and, apart, its oldest expired row. An expired slice observes the row that expired it. Buckets 1h, 3h, 6h, 12h, 24h, 48h, 72h, 7d, 14d, 30d. A row observed after the host clock records 0, and a row with no `observed_at` is never observed; a log line with no age carries `age_unknown=true` instead of `carried_age_seconds`. |
 | Span `collector.aws_carry_forward` | The predecessor reads and rebinding for one claim; `slice_count` counts slices and cuts, `posture_cut_count` the cuts. |
-| Log `aws carry-forward slice decided` | Service, region, error class, `error_code`, outcome, source generation, carried count, oldest carried `observed_at`, and for carried and expired slices `carried_age_seconds` and `max_age_seconds` (`age_unknown=true` in place of `carried_age_seconds` when the oldest row has no `observed_at`); a slice with rows past the bound adds `expired_fact_count`. A posture cut logs the same record with `effect` `posture-truncated`, `expired_fact_count`, and `reemitted_fact_count` (rows the claim already held). |
+| Log `aws carry-forward slice decided` | Service, region, error class, `error_code`, outcome, source generation, carried count, oldest carried `observed_at`, and for carried and expired slices `carried_age_seconds` and `max_age_seconds` (`age_unknown=true` in place of `carried_age_seconds` when the oldest row has no `observed_at`); a sole-loader slice adds `sole_loader=true`; a slice with rows past the bound adds `expired_fact_count`. A posture cut logs the same record with `effect` `posture-truncated`, `expired_fact_count`, and `reemitted_fact_count` (rows the claim already held). |
 | Log `aws carry-forward source changed before commit; refusing generation for retry` | Written by the storage verifier. |
 
 ## Known limits
 
-- The Trusted Advisor kinds are not carried (#12469 ruling K2), so no
-  carried rows protect them. The finding reducer retracts prior TA checks
-  and resources when a non-transient TA warning (`access_denied`,
-  `permission_denied`, `not_found`, `loader_error`) covers the generation
-  (#12523), on unsliced and `:trustedadvisor` scopes alike; checks the
-  generation still commits stay. A transient TA warning (`throttled` or
-  `network_timeout`, including a `ClaimBudgetExhausted` loader skip) is not
-  coverage: prior TA rows stay in the posture tables with no carry age
-  bound until a successful or authoritatively failed pass, while
-  active-generation fact readers see no TA rows for that generation, and
-  `NonCarriedFailureObserver` recognizes the transient `loader_failed` warning
-  (account-global) so the successor guard still commits other services' fresh
-  rows (#12590). #12482 will add TA carry, and then transient TA warnings
-  become coverage like finding services.
-- The SSM host kinds are not carried (#12586). Graph truth survives a
+- On non-sole-loader claims (`attributes.claim_regions` absent, malformed,
+  mismatched, or multi-region), the Trusted Advisor kinds stay excluded
+  (#12469 ruling K2), so no carried rows protect them: the finding reducer
+  keeps prior TA rows on transient TA warnings (#12523) and
+  `NonCarriedFailureObserver` accounts for the failure in the successor guard
+  (#12590). On sole-loader claims (`attributes.claim_regions == [warning.region]`,
+  #12482), `awscarry` carries `cloud_trusted_advisor_check` and
+  `cloud_trusted_advisor_resource` rows across all regions (including `null`
+  region) under the standard `MaxAge` bound and `Admit` grant check.
+- The SSM host kinds are not carried (#12586), even on sole-loader claims. Graph truth survives a
   failed discovery call, but active-generation fact readers see no host rows
   for that generation. Measurement on an SSM-heavy fixture (8 SSM + 2 S3 prior
   vs 1 warning + 2 S3 successor) confirmed the raw half-prior `collector_ratio`
   check tripped (`3 * 2 < 10`) and refused the generation (#12590).
   `NonCarriedServices` and `NonCarriedFailureObserver` now expose the
   non-carried service classification (`ssm_host_inventory` regional,
-  `trustedadvisor` account-global) using the same `transientLoaderFailure`
+  `trustedadvisor` account-global when not sole-loader) using the same
+  `transientLoaderFailure`
   predicate as `DecideSlices`. When the raw `collector_ratio` check would
   refuse, the successor guard excludes only those failed slices' prior rows
   (and `aws_warning` rows on both sides) and still refuses warning-only
   successors, non-transient or unwarned shrinks, and any case where the
   surviving non-warning total falls under half of the adjusted prior.
-- Security Hub cross-region aggregated findings are not carried when the
-  aggregating region's read fails transiently (#12469 ruling K3). Their
-  payload `region` is the region the finding came from, not the aggregating
-  loader's region, so the region filter skips them and they retract. This
-  false negative predates carry-forward; the follow-up is a "sole-loader"
-  carry rule.
+- On multi-region claims (`len(claim_regions) > 1` or `claim_regions` absent),
+  Security Hub cross-region aggregated findings whose payload `region` differs
+  from `warning.region` still do not carry because another region's loader may
+  have answered for them. On single-region sole-loader claims
+  (`claim_regions == [warning.region]`, #12482), Security Hub carries every
+  predecessor finding regardless of payload `region`.
 - Only the claimed `Source` path carries. The `CommitClaimFacts` lane accepts
   only complete results with no warnings, so it never sees a transient
   `aws_warning`.
