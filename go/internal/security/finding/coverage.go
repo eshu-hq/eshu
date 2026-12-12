@@ -72,15 +72,18 @@ func WarningAccountMatches(warningAccount, scopeAccount string) bool {
 // network_timeout, the awscarry transientErrorClasses. The class alone
 // decides, whatever the warning_kind, effect, or provider error_code (a
 // ClaimBudgetExhausted or DeadlineExceeded warning is network_timeout).
-// A transient Trusted Advisor warning is not retraction coverage: no
-// carried TA rows protect the prior checks (awscarry ruling K2), so
+// A transient Trusted Advisor warning is not retraction coverage: on
+// non-sole-loader claims (multi-region or without attributes.claim_regions),
+// no carried TA rows protect the prior checks (awscarry ruling K2), so
 // counting it would retract them on a failure the next pass may clear.
-// Every other decoded class covers: access_denied, permission_denied,
-// not_found, loader_error, and a missing class. The projector's
-// materialization trigger and the finding reducer share this predicate, so
-// a warning that schedules a pass is a warning the pass counts.
-// eshu-hq/eshu#12482 removes this exclusion once TA carry-forward lands:
-// transient TA warnings then become coverage like finding services.
+// Single-region sole-loader claims (#12482) carry prior TA facts under the
+// carry age bound so TA facts themselves cover TA while carried; the
+// exclusion remains in place for non-sole-loader claims (which still do not
+// carry TA) until multi-region overlapping emitters have per-loader
+// completion evidence. Every other decoded class covers: access_denied,
+// permission_denied, not_found, loader_error, and a missing class. The
+// projector's materialization trigger and the finding reducer share this
+// predicate, so a warning that schedules a pass is a warning the pass counts.
 func IsTransientTrustedAdvisorErrorClass(errorClass string) bool {
 	switch strings.ToLower(strings.TrimSpace(errorClass)) {
 	case "throttled", "network_timeout":

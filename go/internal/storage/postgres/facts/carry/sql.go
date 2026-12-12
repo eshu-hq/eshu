@@ -22,42 +22,9 @@ source AS (
     LIMIT 1
 )`
 
-// readCarrySourceQuery reads the source generation and every row of it that
-// matches a slice, in one statement snapshot.
-//
-// $3/$4/$9 pair each carried fact kind with its payload service field and, for
-// sole-loader-only fixed-service kinds (such as Trusted Advisor, #12482), its
-// fixed service name; $5/$6/$10 pair each slice's service, region, and
-// sole-loader flag ('true' or 'false'); $7 is the global region that also
-// matches every non-sole-loader regional slice; $8 is the distinct non-empty
-// service fields in $4; $11 is the active fixed-service fact kinds that match
-// at least one sole-loader slice. The fact read is bounded by (scope_id,
-// generation_id) through fact_records_scope_generation_idx (which also takes
-// fact_kind = ANY($3) as an index condition) or
-// fact_records_scope_generation_keyset_idx (which filters fact_kind after the
-// index); the planner picks one by statistics. The EXISTS predicate repeats
-// the service check without the per-kind pairing, so the planner can drop
-// other services' rows before the selector join; fixed-service kinds bypass
-// that payload-field check via fact_kind = ANY($11::text[]) only when a
-// matching sole-loader slice is active. Without the service prefilter, the
-// nested-loop plan shape materialized every candidate row, rescanned it once
-// per selector, and spilled to disk on a relationship-heavy source; with it
-// that shape filters right after the index scan. In the hash-join shape the
-// predicate runs after the joins, which are already cheap. The joins check
-// the per-kind service matcher and the region (or sole-loader wildcard)
-// exactly either way. A row that matches more than one slice is returned once,
-// for the lowest slice ordinal. The LEFT JOIN returns one all-NULL row when
-// the source exists but nothing matched, and no row when there is no source.
-const readCarrySourceQuery = `
-WITH ` + sourceGenerationCTE + `,
-selectors AS (
-    SELECT selector.fact_kind, selector.service_key, selector.fixed_service
-    FROM unnest($3::text[], $4::text[], $9::text[]) AS selector(fact_kind, service_key, fixed_service)
-),
-slices AS (
-    SELECT slice.service, slice.region, slice.sole_loader, slice.ordinal
-    FROM unnest($5::text[], $6::text[], $10::text[]) WITH ORDINALITY AS slice(service, region, sole_loader, ordinal)
-)
+// readCarrySourceSelectProjection is the shared SELECT list returned by both
+// carry source reader statements.
+const readCarrySourceSelectProjection = `
 SELECT
     source.generation_id,
     matched.ordinal,
@@ -89,27 +56,94 @@ LEFT JOIN LATERAL (
         fact.payload::text AS payload
     FROM fact_records AS fact
     JOIN selectors AS selector
-      ON selector.fact_kind = fact.fact_kind
+      ON selector.fact_kind = fact.fact_kind`
+
+// readCarrySourceQuery reads the source generation and every standard
+// payload-keyed row of it that matches a slice, in one statement snapshot.
+// Store.ReadCarrySource uses this statement whenever no sole-loader
+// fixed-service kind (such as Trusted Advisor, #12482) is active.
+//
+// $3/$4 pair each carried fact kind with its payload service field; $5/$6/$9
+// pair each slice's service, region, and sole-loader flag ('true' or 'false');
+// $7 is the global region that also matches every non-sole-loader regional
+// slice; $8 is the distinct non-empty service fields in $4. The fact read is
+// bounded by (scope_id, generation_id) through fact_records_scope_generation_idx
+// (which also takes fact_kind = ANY($3) as an index condition) or
+// fact_records_scope_generation_keyset_idx (which filters fact_kind after the
+// index); the planner picks one by statistics. Keeping EXISTS at top level lets
+// the planner pull it up as a semi join so the nested-loop shape drops other
+// services' rows right after the index scan instead of materializing and
+// spilling to disk, while keeping slice.service = fact.payload ->> selector.service_key
+// as a top-level equality join lets the hash-join shape hash-probe slices by
+// service (avoiding an O(rows * slices) nested loop). A row that matches more
+// than one slice is returned once, for the lowest slice ordinal. The LEFT JOIN
+// returns one all-NULL row when the source exists but nothing matched, and no
+// row when there is no source.
+const readCarrySourceQuery = `
+WITH ` + sourceGenerationCTE + `,
+selectors AS (
+    SELECT selector.fact_kind, selector.service_key
+    FROM unnest($3::text[], $4::text[]) AS selector(fact_kind, service_key)
+),
+slices AS (
+    SELECT slice.service, slice.region, slice.sole_loader, slice.ordinal
+    FROM unnest($5::text[], $6::text[], $9::text[]) WITH ORDINALITY AS slice(service, region, sole_loader, ordinal)
+)` + readCarrySourceSelectProjection + `
     JOIN slices AS slice
-      ON (
-          (selector.fixed_service <> ''
-              AND slice.sole_loader = 'true'
-              AND selector.fixed_service = slice.service)
-          OR
-          (selector.service_key <> ''
-              AND fact.payload ->> selector.service_key = slice.service
-              AND (slice.sole_loader = 'true' OR fact.payload ->> 'region' IN (slice.region, $7)))
-      )
+      ON slice.service = fact.payload ->> selector.service_key
+     AND (slice.sole_loader = 'true' OR fact.payload ->> 'region' IN (slice.region, $7))
     WHERE fact.scope_id = $1
       AND fact.generation_id = source.generation_id
       AND fact.fact_kind = ANY($3::text[])
-      AND (
-          fact.fact_kind = ANY($11::text[])
-          OR EXISTS (
-              SELECT 1
-              FROM unnest($8::text[]) AS service_key(field)
-              WHERE fact.payload ->> service_key.field = ANY($5::text[])
-          )
+      AND EXISTS (
+          SELECT 1
+          FROM unnest($8::text[]) AS service_key(field)
+          WHERE fact.payload ->> service_key.field = ANY($5::text[])
+      )
+    ORDER BY fact.fact_id, slice.ordinal
+) AS matched ON TRUE
+ORDER BY matched.fact_kind, matched.stable_fact_key
+`
+
+// readCarrySourceFixedServiceQuery extends readCarrySourceQuery when at least
+// one sole-loader fixed-service kind (such as Trusted Advisor, #12482) is
+// active.
+//
+// $3/$4/$9 pair each carried fact kind with its payload service field and
+// fixed service name; $5/$6/$10 pair each slice's service, region, and
+// sole-loader flag ('true' or 'false'); $7 is the global region; $8 holds the
+// distinct non-empty service fields in $4 plus an empty-string sentinel so the
+// top-level EXISTS stays pull-up-eligible as a semi join; $11 is the active
+// fixed-service fact kinds. The slices join keeps a top-level equality on
+// slice.service so the planner can hash-join slices by service across many
+// slices, and checks sole_loader / region in the second conjunct.
+const readCarrySourceFixedServiceQuery = `
+WITH ` + sourceGenerationCTE + `,
+selectors AS (
+    SELECT selector.fact_kind, selector.service_key, selector.fixed_service
+    FROM unnest($3::text[], $4::text[], $9::text[]) AS selector(fact_kind, service_key, fixed_service)
+),
+slices AS (
+    SELECT slice.service, slice.region, slice.sole_loader, slice.ordinal
+    FROM unnest($5::text[], $6::text[], $10::text[]) WITH ORDINALITY AS slice(service, region, sole_loader, ordinal)
+)` + readCarrySourceSelectProjection + `
+    JOIN slices AS slice
+      ON slice.service = CASE
+            WHEN selector.fixed_service <> '' THEN selector.fixed_service
+            WHEN selector.service_key <> '' THEN fact.payload ->> selector.service_key
+         END
+     AND CASE
+            WHEN selector.fixed_service <> '' THEN slice.sole_loader = 'true'
+            ELSE slice.sole_loader = 'true' OR fact.payload ->> 'region' IN (slice.region, $7)
+         END
+    WHERE fact.scope_id = $1
+      AND fact.generation_id = source.generation_id
+      AND fact.fact_kind = ANY($3::text[])
+      AND EXISTS (
+          SELECT 1
+          FROM unnest($8::text[]) AS service_key(field)
+          WHERE (service_key.field = '' AND fact.fact_kind = ANY($11::text[]))
+             OR (service_key.field <> '' AND fact.payload ->> service_key.field = ANY($5::text[]))
       )
     ORDER BY fact.fact_id, slice.ordinal
 ) AS matched ON TRUE

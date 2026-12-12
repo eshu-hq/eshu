@@ -5,6 +5,7 @@ package awscarry
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"log/slog"
@@ -100,108 +101,23 @@ func TestDecideSlicesSoleLoaderClaimRegions(t *testing.T) {
 		wantService    string
 		wantSoleLoader bool
 	}{
-		{
-			name:    "securityhub sole-loader exact match",
-			service: "securityhub", region: "us-east-1",
-			claimRegions: []string{"us-east-1"}, includeAttr: true,
-			wantService: "securityhub", wantSoleLoader: true,
-		},
-		{
-			name:    "securityhub sole-loader trims, folds case, and deduplicates",
-			service: "securityhub", region: "us-east-1",
-			claimRegions: []string{" US-EAST-1 ", "us-east-1"}, includeAttr: true,
-			wantService: "securityhub", wantSoleLoader: true,
-		},
-		{
-			name:    "securityhub multi-region falls back to non-sole-loader",
-			service: "securityhub", region: "us-east-1",
-			claimRegions: []string{"us-east-1", "us-west-2"}, includeAttr: true,
-			wantService: "securityhub", wantSoleLoader: false,
-		},
-		{
-			name:    "securityhub mismatched region fails closed",
-			service: "securityhub", region: "us-east-1",
-			claimRegions: []string{"us-west-2"}, includeAttr: true,
-			wantService: "securityhub", wantSoleLoader: false,
-		},
-		{
-			name:    "securityhub absent claim_regions fails closed",
-			service: "securityhub", region: "us-east-1",
-			includeAttr: false,
-			wantService: "securityhub", wantSoleLoader: false,
-		},
-		{
-			name:    "securityhub nil claim_regions fails closed",
-			service: "securityhub", region: "us-east-1",
-			claimRegions: nil, includeAttr: true,
-			wantService: "securityhub", wantSoleLoader: false,
-		},
-		{
-			name:    "securityhub empty array fails closed",
-			service: "securityhub", region: "us-east-1",
-			claimRegions: []string{}, includeAttr: true,
-			wantService: "securityhub", wantSoleLoader: false,
-		},
-		{
-			name:    "securityhub non-array string fails closed",
-			service: "securityhub", region: "us-east-1",
-			claimRegions: "us-east-1", includeAttr: true,
-			wantService: "securityhub", wantSoleLoader: false,
-		},
-		{
-			name:    "securityhub non-array object fails closed",
-			service: "securityhub", region: "us-east-1",
-			claimRegions: map[string]any{"0": "us-east-1"}, includeAttr: true,
-			wantService: "securityhub", wantSoleLoader: false,
-		},
-		{
-			name:    "securityhub array with non-string fails closed",
-			service: "securityhub", region: "us-east-1",
-			claimRegions: []any{"us-east-1", 42}, includeAttr: true,
-			wantService: "securityhub", wantSoleLoader: false,
-		},
-		{
-			name:    "securityhub array with null element fails closed",
-			service: "securityhub", region: "us-east-1",
-			claimRegions: []any{"us-east-1", nil}, includeAttr: true,
-			wantService: "securityhub", wantSoleLoader: false,
-		},
-		{
-			name:    "securityhub array with blank element fails closed",
-			service: "securityhub", region: "us-east-1",
-			claimRegions: []string{"us-east-1", "   "}, includeAttr: true,
-			wantService: "securityhub", wantSoleLoader: false,
-		},
-		{
-			name:    "trustedadvisor sole-loader in us-east-1",
-			service: ServiceTrustedAdvisor, region: "us-east-1",
-			claimRegions: []string{"us-east-1"}, includeAttr: true,
-			wantService: ServiceTrustedAdvisor, wantSoleLoader: true,
-		},
-		{
-			name:    "trustedadvisor sole-loader in non-us-east-1 claim region",
-			service: ServiceTrustedAdvisor, region: "us-west-2",
-			claimRegions: []string{"us-west-2"}, includeAttr: true,
-			wantService: ServiceTrustedAdvisor, wantSoleLoader: true,
-		},
-		{
-			name:    "trusted_advisor alias sole-loader canonicalizes service kind",
-			service: "trusted_advisor", region: "us-east-1",
-			claimRegions: []string{"us-east-1"}, includeAttr: true,
-			wantService: ServiceTrustedAdvisor, wantSoleLoader: true,
-		},
-		{
-			name:    "trustedadvisor multi-region stays non-sole-loader",
-			service: ServiceTrustedAdvisor, region: "us-east-1",
-			claimRegions: []string{"us-east-1", "us-west-2"}, includeAttr: true,
-			wantService: ServiceTrustedAdvisor, wantSoleLoader: false,
-		},
-		{
-			name:    "trustedadvisor aws-global warning with us-east-1 claim_regions fails closed",
-			service: ServiceTrustedAdvisor, region: GlobalRegion,
-			claimRegions: []string{"us-east-1"}, includeAttr: true,
-			wantService: ServiceTrustedAdvisor, wantSoleLoader: false,
-		},
+		{"securityhub sole-loader exact match", "securityhub", "us-east-1", []string{"us-east-1"}, true, "securityhub", true},
+		{"securityhub sole-loader trims, folds case, and deduplicates", "securityhub", "us-east-1", []string{" US-EAST-1 ", "us-east-1"}, true, "securityhub", true},
+		{"securityhub multi-region falls back to non-sole-loader", "securityhub", "us-east-1", []string{"us-east-1", "us-west-2"}, true, "securityhub", false},
+		{"securityhub mismatched region fails closed", "securityhub", "us-east-1", []string{"us-west-2"}, true, "securityhub", false},
+		{"securityhub absent claim_regions fails closed", "securityhub", "us-east-1", nil, false, "securityhub", false},
+		{"securityhub nil claim_regions fails closed", "securityhub", "us-east-1", nil, true, "securityhub", false},
+		{"securityhub empty array fails closed", "securityhub", "us-east-1", []string{}, true, "securityhub", false},
+		{"securityhub non-array string fails closed", "securityhub", "us-east-1", "us-east-1", true, "securityhub", false},
+		{"securityhub non-array object fails closed", "securityhub", "us-east-1", map[string]any{"0": "us-east-1"}, true, "securityhub", false},
+		{"securityhub array with non-string fails closed", "securityhub", "us-east-1", []any{"us-east-1", 42}, true, "securityhub", false},
+		{"securityhub array with null element fails closed", "securityhub", "us-east-1", []any{"us-east-1", nil}, true, "securityhub", false},
+		{"securityhub array with blank element fails closed", "securityhub", "us-east-1", []string{"us-east-1", "   "}, true, "securityhub", false},
+		{"trustedadvisor sole-loader in us-east-1", ServiceTrustedAdvisor, "us-east-1", []string{"us-east-1"}, true, ServiceTrustedAdvisor, true},
+		{"trustedadvisor sole-loader in non-us-east-1 claim region", ServiceTrustedAdvisor, "us-west-2", []string{"us-west-2"}, true, ServiceTrustedAdvisor, true},
+		{"trusted_advisor alias sole-loader canonicalizes service kind", "trusted_advisor", "us-east-1", []string{"us-east-1"}, true, ServiceTrustedAdvisor, true},
+		{"trustedadvisor multi-region stays non-sole-loader", ServiceTrustedAdvisor, "us-east-1", []string{"us-east-1", "us-west-2"}, true, ServiceTrustedAdvisor, false},
+		{"trustedadvisor aws-global warning with us-east-1 claim_regions fails closed", ServiceTrustedAdvisor, GlobalRegion, []string{"us-east-1"}, true, ServiceTrustedAdvisor, false},
 	}
 
 	for _, tc := range cases {
@@ -455,16 +371,73 @@ func TestNonCarriedFailureObserverSoleLoaderTrustedAdvisor(t *testing.T) {
 				t.Errorf("Selectors() unexpectedly includes excluded kind %q", excluded)
 			}
 		}
-		if !slices.IsSortedFunc(Selectors(), func(a, b KindSelector) int {
-			if a.FactKind < b.FactKind {
-				return -1
-			}
-			if a.FactKind > b.FactKind {
-				return 1
-			}
-			return 0
-		}) {
+		if !slices.IsSortedFunc(Selectors(), func(a, b KindSelector) int { return cmp.Compare(a.FactKind, b.FactKind) }) {
 			t.Fatal("Selectors() is not sorted by FactKind")
 		}
 	})
+}
+
+func TestTrustedAdvisorMixedSoleAndNonSoleAgree(t *testing.T) {
+	t.Parallel()
+	soleEast := warningFactWithClaimRegions(t, ServiceTrustedAdvisor, "us-east-1", awsv1.ErrorClassThrottled, []string{"us-east-1"}, true)
+	nonSoleEast := warningFactWithClaimRegions(t, ServiceTrustedAdvisor, "us-east-1", awsv1.ErrorClassNetworkTimeout, []string{"us-east-1", "us-west-2"}, true)
+	nonSoleEU := warningFactWithClaimRegions(t, ServiceTrustedAdvisor, "eu-west-1", awsv1.ErrorClassNetworkTimeout, []string{"eu-west-1", "us-east-1"}, true)
+	wantNonCarried := []NonCarriedSlice{{
+		ServiceKind: ServiceTrustedAdvisor,
+		Region:      "",
+		Regional:    false,
+		FactKinds:   []string{cloud.TrustedAdvisorCheckFactKind, cloud.TrustedAdvisorResourceFactKind},
+	}}
+	cases := []struct {
+		name       string
+		envs       []facts.Envelope
+		wantSlices []Slice
+	}{
+		{
+			name: "same-region sole then non-sole",
+			envs: []facts.Envelope{soleEast, nonSoleEast},
+			wantSlices: []Slice{
+				{ServiceKind: ServiceTrustedAdvisor, Region: "us-east-1", ErrorClass: awsv1.ErrorClassNetworkTimeout, SoleLoader: false},
+			},
+		},
+		{
+			name: "same-region non-sole then sole",
+			envs: []facts.Envelope{nonSoleEast, soleEast},
+			wantSlices: []Slice{
+				{ServiceKind: ServiceTrustedAdvisor, Region: "us-east-1", ErrorClass: awsv1.ErrorClassNetworkTimeout, SoleLoader: false},
+			},
+		},
+		{
+			name: "cross-region sole-east then non-sole-eu",
+			envs: []facts.Envelope{soleEast, nonSoleEU},
+			wantSlices: []Slice{
+				{ServiceKind: ServiceTrustedAdvisor, Region: "eu-west-1", ErrorClass: awsv1.ErrorClassNetworkTimeout, SoleLoader: false},
+				{ServiceKind: ServiceTrustedAdvisor, Region: "us-east-1", ErrorClass: awsv1.ErrorClassThrottled, SoleLoader: false},
+			},
+		},
+		{
+			name: "cross-region non-sole-eu then sole-east",
+			envs: []facts.Envelope{nonSoleEU, soleEast},
+			wantSlices: []Slice{
+				{ServiceKind: ServiceTrustedAdvisor, Region: "eu-west-1", ErrorClass: awsv1.ErrorClassNetworkTimeout, SoleLoader: false},
+				{ServiceKind: ServiceTrustedAdvisor, Region: "us-east-1", ErrorClass: awsv1.ErrorClassThrottled, SoleLoader: false},
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			gotSlices, rejected := DecideSlices(tc.envs)
+			if rejected != 0 || !reflect.DeepEqual(gotSlices, tc.wantSlices) {
+				t.Fatalf("DecideSlices() = (%+v, %d), want (%+v, 0)", gotSlices, rejected, tc.wantSlices)
+			}
+			obs := NewNonCarriedFailureObserver()
+			for _, env := range tc.envs {
+				obs.Observe(env)
+			}
+			if !obs.HasFailedSlices() || !reflect.DeepEqual(obs.FailedSlices(), wantNonCarried) {
+				t.Fatalf("Observer = (has=%v, slices=%+v), want (true, %+v)", obs.HasFailedSlices(), obs.FailedSlices(), wantNonCarried)
+			}
+		})
+	}
 }

@@ -70,6 +70,7 @@ type sliceKey struct {
 // counts aws_warning facts that failed the typed decode; they never carry.
 func DecideSlices(envelopes []facts.Envelope) (slices []Slice, rejected int) {
 	candidates := make(map[sliceKey]sliceFailure)
+	nonSoleFixedService := make(map[string]struct{})
 	for _, envelope := range envelopes {
 		if envelope.FactKind != cloud.AWSWarningFactKind || envelope.IsTombstone {
 			continue
@@ -82,6 +83,9 @@ func DecideSlices(envelopes []facts.Envelope) (slices []Slice, rejected int) {
 		key, failure, ok := transientLoaderFailure(warning)
 		if !ok {
 			continue
+		}
+		if !failure.soleLoader && isSoleLoaderCarriedService(key.service) {
+			nonSoleFixedService[key.service] = struct{}{}
 		}
 		// Two warnings for one slice keep the lexically smallest class, then
 		// the smallest code, so the marker never depends on fact order, and
@@ -101,6 +105,16 @@ func DecideSlices(envelopes []facts.Envelope) (slices []Slice, rejected int) {
 	}
 	if len(candidates) == 0 {
 		return nil, rejected
+	}
+	// Fixed-service kinds (such as trustedadvisor) are account-global and
+	// NonCarriedFailureObserver collapses their region to "". Intersect
+	// SoleLoader service-wide across regions so any non-sole warning forces
+	// SoleLoader=false on every slice of that service and both paths agree.
+	for key, failure := range candidates {
+		if _, nonSole := nonSoleFixedService[key.service]; nonSole {
+			failure.soleLoader = false
+			candidates[key] = failure
+		}
 	}
 	owned := ownedServiceFacts(envelopes)
 	for key, failure := range candidates {

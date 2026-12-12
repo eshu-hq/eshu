@@ -20,7 +20,9 @@
 // warning's attributes.claim_regions is a non-empty JSON string array whose
 // canonicalized distinct regions equal [warning.region] (eshu-hq/eshu#12482);
 // missing, empty, malformed, multi-region, or mismatched claim_regions fail
-// closed to false. Slice.ErrorCode keeps the warning's attributes.error_code
+// closed to false, and fixed-service kinds (trustedadvisor) intersect
+// SoleLoader service-wide across regions so DecideSlices agrees with
+// NonCarriedFailureObserver. Slice.ErrorCode keeps the warning's attributes.error_code
 // for logs only. access_denied, permission_denied, not_found, and loader_error
 // never carry, so retraction still happens for them.
 //

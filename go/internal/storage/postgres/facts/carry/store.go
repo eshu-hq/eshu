@@ -88,14 +88,31 @@ func (s *Store) ReadCarrySource(ctx context.Context, query awscarry.SourceQuery)
 			soleLoaders[i] = "false"
 		}
 	}
-	rows, err := s.queryer.QueryContext(ctx, readCarrySourceQuery,
-		query.ScopeID, query.GenerationID,
-		array.StringArray(kinds), array.StringArray(keys),
-		array.StringArray(services), array.StringArray(regions),
-		query.GlobalRegion, array.StringArray(distinctKeys),
-		array.StringArray(fixedServices), array.StringArray(soleLoaders),
-		array.StringArray(fixedKinds),
+	var (
+		rows db.Rows
+		err  error
 	)
+	if len(fixedKinds) == 0 {
+		rows, err = s.queryer.QueryContext(ctx, readCarrySourceQuery,
+			query.ScopeID, query.GenerationID,
+			array.StringArray(kinds), array.StringArray(keys),
+			array.StringArray(services), array.StringArray(regions),
+			query.GlobalRegion, array.StringArray(distinctKeys),
+			array.StringArray(soleLoaders),
+		)
+	} else {
+		// Append an empty-string sentinel so the top-level EXISTS semi-join
+		// matches active fixed-service kinds ($11) even when nonEmptyKeys is empty.
+		prefilterKeys := append(slices.Clone(distinctKeys), "")
+		rows, err = s.queryer.QueryContext(ctx, readCarrySourceFixedServiceQuery,
+			query.ScopeID, query.GenerationID,
+			array.StringArray(kinds), array.StringArray(keys),
+			array.StringArray(services), array.StringArray(regions),
+			query.GlobalRegion, array.StringArray(prefilterKeys),
+			array.StringArray(fixedServices), array.StringArray(soleLoaders),
+			array.StringArray(fixedKinds),
+		)
+	}
 	if err != nil {
 		return awscarry.Source{}, fmt.Errorf("query aws carry-forward source: %w", err)
 	}

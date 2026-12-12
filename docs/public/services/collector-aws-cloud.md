@@ -92,8 +92,14 @@ loader is `throttled` or hits a `network_timeout`, the satellite emits a
 `loader_failed` `aws_warning` and no facts for that service. The extension
 host then carries that service's rows, relationships included, from the
 previous pending or active generation into the new one, for the warning's
-region and `aws-global`, so the reducer does not retract them. The
-generation payload records each carried slice under `aws_carry_forward`, and
+region and `aws-global`, so the reducer does not retract them. When the
+warning stamps `attributes.claim_regions` equal to `[warning.region]` (a
+single-region sole-loader claim, `#12482`), the host proves that failing
+loader was the sole loader for that service in the claim and carries every
+predecessor row of that service regardless of payload `region` — including
+cross-region Security Hub findings and Trusted Advisor checks/resources
+(recording `"sole_loader": true` on the marker and `sole_loader=true` on the
+slice log). The generation payload records each carried slice under `aws_carry_forward`, and
 `eshu_dp_aws_carry_forward_slices_total` counts the outcome.
 `access_denied`, `permission_denied`, `not_found`, and `loader_error` are
 answers, not transient failures, and still retract.
@@ -151,11 +157,18 @@ deletion and bypasses the guard. The refusal shows up as a refused commit with
 
 Known gaps:
 
-- Trusted Advisor rows are not carried. A throttled Trusted Advisor loader
-  still retracts its check and resource rows until the next successful read,
-  but its transient `loader_failed` warning accounts for its prior rows in the
-  successor guard (see below) so a Trusted-Advisor-heavy scope still commits
-  every other service's fresh rows.
+- Trusted Advisor rows carry only on single-region sole-loader claims
+  (`attributes.claim_regions` equal to `[warning.region]`, `#12482`): the host
+  carries `cloud_trusted_advisor_check` and `cloud_trusted_advisor_resource`
+  rows across all regions (including `null` region) under
+  `ESHU_AWS_CARRY_FORWARD_MAX_AGE`, and sole-loader Trusted Advisor warnings do
+  not bypass the successor guard via the non-carried probe. On multi-region
+  claims (or claims without a matching single-region `claim_regions`
+  attribute), Trusted Advisor rows are not carried: the finding reducer keeps
+  prior Trusted Advisor checks in place on a transient warning alone (`#12523`)
+  and the successor guard accounts for prior Trusted Advisor rows under
+  `rule="non_carried_loader_failure"` (see below) so a Trusted-Advisor-heavy
+  scope still commits every other service's fresh rows.
 - SSM host inventory rows are not carried, by design. When the
   `ssm_host_inventory` discovery call is throttled or times out, the graph
   keeps each host's committed inventory and the host reads as `unknown`
@@ -171,8 +184,8 @@ Known gaps:
   fresh rows (eshu-hq/eshu#12590). The successor guard now accounts for
   transient whole-service `loader_failed` warnings (`throttled` or
   `network_timeout`, `attributes.effect=loader-failed`) from non-carried AWS
-  services (`ssm_host_inventory` scoped by failed region, `trustedadvisor`
-  account-wide) when the successor emits no own rows for that slice: it probes
+  services (`ssm_host_inventory` scoped by failed region, and `trustedadvisor`
+  account-wide on non-sole-loader claims) when the successor emits no own rows for that slice: it probes
   the prior generation for those rows and `aws_warning` rows and applies the
   half-prior ratio check to the surviving non-warning total against the
   remaining comparable prior total (`rule="non_carried_loader_failure"` on
@@ -187,9 +200,13 @@ Known gaps:
   surviving services, silent losses in non-throttled regions, and expired
   carried services remain subject to that check.
 - Security Hub findings aggregated from other regions keep the region they
-  came from. If the aggregating region's read fails transiently, those
-  findings are not carried and retract until the next successful read. This
-  gap predates carry-forward.
+  came from. On single-region sole-loader claims (`attributes.claim_regions`
+  equal to `[warning.region]`, `#12482`), a transient Security Hub failure
+  carries every predecessor finding regardless of payload `region`. On
+  multi-region claims (or claims without `claim_regions`), findings whose
+  payload `region` differs from `warning.region` are still not carried because
+  another region's loader may have answered for them, so those cross-region
+  findings retract until the next successful read.
 
 ### Cut Inspector2 posture reads
 

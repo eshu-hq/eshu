@@ -61,9 +61,11 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   resources stay, even on a `trustedadvisor` slice, with no carry age bound
   until a later pass answers; a truly empty `trustedadvisor` slice still
   retracts. A transient-only TA warning leaves `emptyGen` unchanged
-  (matching `main`), and the projector schedules no intent for it. TA kinds
-  are not carried forward, and #12482 will remove this
-  exclusion once TA carry lands. A finding-service warning never covers
+  (matching `main`), and the projector schedules no intent for it. On
+  single-region sole-loader claims (`#12482`), `awscarry` carries prior TA
+  facts under the carry age bound so those facts cover TA while carried;
+  multi-region and unattributed claims still do not carry TA, so this
+  transient-TA exclusion remains in place. A finding-service warning never covers
   checks, and on a dedicated scope only the `trustedadvisor` slice's warning
   counts for them.
 - **Posture Retraction**: A pass replaces the scope's posture set, in the

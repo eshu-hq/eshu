@@ -123,12 +123,13 @@ func decodeCoverageWarnings(
 		// Classify a TA warning before collapsing by service: a transient
 		// one (throttled or network_timeout) is not coverage and must never
 		// shadow a covering TA warning in the same generation, so only
-		// covering warnings reach the smallest-detail collapse below. TA
-		// kinds are not carried (awscarry K2), so the transient warning
-		// alone leaves prior TA rows in place with no carry age bound,
-		// unless another signal in the same generation covers TA.
-		// eshu-hq/eshu#12482 removes this exclusion once TA carry-forward
-		// lands.
+		// covering warnings reach the smallest-detail collapse below.
+		// Single-region sole-loader claims (#12482) carry prior TA facts under
+		// the carry age bound (so TA facts cover TA while carried), whereas
+		// multi-region/unattributed claims still exclude TA kinds (awscarry
+		// K2); keeping this exclusion ensures a transient TA warning alone
+		// leaves prior TA rows in place unless another signal in the same
+		// generation covers TA.
 		if service == "trustedadvisor" && secfinding.IsTransientTrustedAdvisorErrorClass(detail.errorClass) {
 			transientTA = append(transientTA, detail)
 			continue

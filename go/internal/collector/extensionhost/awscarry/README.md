@@ -39,9 +39,11 @@ When the collector stamps `attributes.claim_regions` on a transient
 string array, trims and lowercases each region, and sets `Slice.SoleLoader`
 when the distinct set equals `[warning.region]`. Missing, `null`, empty,
 non-array, non-string, blank, multi-region, or mismatched values fail closed
-to `SoleLoader = false` (preserving the existing payload-region filter). Two
-warnings for the same `(service, region)` intersect `SoleLoader` so a
-non-sole-loader warning never upgrades.
+to `SoleLoader = false` (preserving the existing payload-region filter). Two warnings for the same `(service, region)` intersect `SoleLoader` so a
+non-sole-loader warning never upgrades; for fixed-service account-global kinds
+(`trustedadvisor`), `SoleLoader` intersects service-wide across all regions so
+any non-sole-loader warning forces `SoleLoader = false` on every slice of that
+service and agrees with `NonCarriedFailureObserver`.
 
 For a `SoleLoader` slice:
 
@@ -98,9 +100,9 @@ plus one trailing newline.
 
 | File | Copied from (`eshu-collector-aws-cloud`) |
 | --- | --- |
-| `aws_warning_loader_failed_throttled.json` | `testdata/aws_warning_loader_failed_throttled.json` at collector `main` `10d4555f011434370f0f49f42924dca23ae1bc2d` (#100) |
+| `aws_warning_loader_failed_throttled.json` | `testdata/aws_warning_loader_failed_throttled.json` at collector PR `#116` `601073d9b137299e8494fc7bd4ecd329ed8e27dc` (adds `claim_regions: ["us-east-1"]`; originally `#100`) |
 | `aws_warning_loader_failed_budget_exhausted.json` | `testdata/aws_warning_loader_failed_budget_exhausted.json` at the same commit |
-| `aws_warning_loader_failed_posture_truncated.json` | `testdata/aws_warning_loader_failed_posture_truncated.json` at collector `main` `bfbffd18cb7043f5db198a86d350b2bed6ba9c79` (#109) |
+| `aws_warning_loader_failed_posture_truncated.json` | `testdata/aws_warning_loader_failed_posture_truncated.json` at the same commit (originally `#109`) |
 | `aws_relationship_s3_bucket_logs_to_bucket.json` | `frozenWave1S3LoggingPayload` in `s3_wave1_parity_test.go` at `main` `d391ca3ddad5c121237ad1dc47f0e93aab99274d` |
 | `aws_relationship_iam_role_trusts_principal.json` | `frozenWave1IAMTrust0Payload` in `iam_wave1_parity_test.go` at the same commit |
 

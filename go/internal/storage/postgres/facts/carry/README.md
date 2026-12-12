@@ -6,7 +6,9 @@ Postgres reader and in-transaction check for AWS transient carry-forward
 
 ## Reader
 
-`Store.ReadCarrySource` runs `readCarrySourceQuery` once per AWS claim that has
+`Store.ReadCarrySource` runs `readCarrySourceQuery` (or
+`readCarrySourceFixedServiceQuery` when an active sole-loader fixed-service
+slice such as Trusted Advisor is present) once per AWS claim that has
 a transiently failed service, and once for a claim with a cut Inspector2 posture
 read (eshu-hq/eshu#12540), with the posture kind as its only selector. A claim
 with both runs it twice:
