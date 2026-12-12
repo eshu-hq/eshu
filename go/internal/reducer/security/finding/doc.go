@@ -110,12 +110,16 @@
 // and health are excluded from positive attempt coverage) matching the scope's
 // account and slice adds that service to observed finding coverage (and covers
 // Inspector2 postures), letting zero-finding, zero-detector generations
-// retract cleanly. Failed, degraded, conflicting (succeeded plus
-// failed/degraded for the same service), malformed/quarantined, tombstoned, or
-// foreign-account attempts add no coverage of their own: alone they neither
-// trigger the projector nor retract prior findings or postures, while existing
-// #12520 covering warnings, control-plane resources, and finding/posture facts
-// in the same generation still apply their normal coverage rules. Non-finding
+// retract cleanly. Failed, degraded, malformed/quarantined, tombstoned, or
+// foreign-account attempts add no coverage of their own and alone neither
+// trigger the projector nor retract prior findings or postures. Conflicting
+// attempts (succeeded plus failed/degraded for the same service) still
+// schedule a pass through the succeeded envelope (the projector evaluates one
+// envelope at a time), while the reducer cancels the conflict fail-closed so
+// it adds no coverage and retracts neither prior findings nor postures.
+// Existing #12520 covering warnings, control-plane resources, and
+// finding/posture facts in the same generation still apply their normal
+// coverage rules. Non-finding
 // attempts (such as ec2, s3, or trustedadvisor) and attempts for another
 // dedicated slice are skipped before strict decode.
 package finding

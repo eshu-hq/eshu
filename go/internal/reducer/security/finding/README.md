@@ -101,13 +101,16 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   positive attempt set) matching the scope's account and slice adds that service
   to observed finding coverage (and covers Inspector2 postures), allowing
   zero-finding, zero-detector GuardDuty generations to retract cleanly.
-  `failed`, `degraded`, conflicting (`succeeded` + `failed`/`degraded` for the
-  same service), malformed/quarantined, tombstoned, or foreign-account attempts
-  add no coverage of their own: alone they neither trigger the projector nor
-  cause retraction (prior findings and Inspector2 postures survive), while
-  existing #12520 covering warnings (`access_denied`, `not_subscribed`, etc.),
-  control-plane resources, and finding/posture facts still apply their normal
-  coverage rules when present in the same generation. Non-finding attempts
+  `failed`, `degraded`, malformed/quarantined, tombstoned, or foreign-account
+  attempts add no coverage of their own and alone neither trigger the projector
+  nor cause retraction (prior findings and Inspector2 postures survive).
+  Conflicting attempts (`succeeded` + `failed`/`degraded` for the same service)
+  still schedule a pass through the `succeeded` envelope (the projector
+  evaluates one envelope at a time), while the reducer cancels the conflict
+  fail-closed so it adds no coverage and causes no retraction. Existing #12520
+  covering warnings (`access_denied`, `not_subscribed`, etc.), control-plane
+  resources, and finding/posture facts still apply their normal coverage rules
+  when present in the same generation. Non-finding attempts
   (`ec2`, `s3`, `trustedadvisor`) and attempts for another dedicated slice are
   skipped before strict decode.
   **Rollout order**: Deploy **core -> producer grants -> collector**;
