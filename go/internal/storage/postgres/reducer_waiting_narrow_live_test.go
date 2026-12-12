@@ -12,6 +12,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // Per-item read-set waits (#10877): narrowed waiting live proofs.
@@ -102,6 +103,44 @@ func narrowWaitEntry() WaitingDeferral {
 	}
 }
 
+// atomicParkTestRetryQuery is the retry UPDATE parkWaitingAtomicallyForTest
+// commits with the wait rows: the seeded rows are already 'retrying' with
+// no lease, so the production lease-fenced retry cannot match them. It
+// returns the matched-count shape queryTerminalMatchCount scans.
+const atomicParkTestRetryQuery = `
+WITH done AS (
+    UPDATE fact_work_items
+    SET status = 'retrying', visible_at = $2, updated_at = $2
+    WHERE work_item_id = $1
+    RETURNING work_item_id
+)
+SELECT (SELECT count(*) FROM done) AS matched
+`
+
+// parkWaitingAtomicallyForTest parks one deferred intent through the
+// production #12617 path — planWaitingPark plus retryWithAtomicPark —
+// replacing the deleted setAsideWaitingForCause in the live narrowed-wait
+// proofs. It reports whether a wait row applied.
+func parkWaitingAtomicallyForTest(
+	ctx context.Context,
+	database *sql.DB,
+	intent reducercontract.Intent,
+	entry WaitingDeferral,
+	cause error,
+	producerDomains []reducercontract.Domain,
+	now time.Time,
+) (bool, error) {
+	plan := planWaitingPark(intent, entry, cause, producerDomains)
+	if len(plan.keys) == 0 {
+		return false, nil
+	}
+	queue := ReducerQueue{database: SQLDB{DB: database}}
+	err := queue.retryWithAtomicPark(ctx, intent, entry, plan, atomicParkTestRetryQuery,
+		[]any{intent.IntentID, now.Add(WaitingBackstopDelay)},
+		telemetry.RequeueReasonReadinessWait, entry.FailureClass, now)
+	return true, err
+}
+
 // countNarrowWaits returns the parked wait rows for one queue row.
 func countNarrowWaits(t *testing.T, ctx context.Context, db *sql.DB, workItemID string) int {
 	t.Helper()
@@ -145,13 +184,13 @@ func TestNarrowedWaitSelectiveWakeLive(t *testing.T) {
 		"workload_materialization", "workload_materialization_resolution_not_ready", at)
 
 	now := time.Now().UTC()
-	parked, err := setAsideWaitingForCause(ctx, SQLDB{DB: db}, nil,
+	parked, err := parkWaitingAtomicallyForTest(ctx, db,
 		narrowWaitIntent("wait-a", "scope-waiter", "gen-waiter"), narrowWaitEntry(),
 		narrowWaitTestCause{repos: []string{"repo-a"}, blocking: []string{"scope-holder-a"}}, nil, now)
 	if err != nil || !parked {
 		t.Fatalf("park wait-a = %v, %v, want true, nil", parked, err)
 	}
-	parked, err = setAsideWaitingForCause(ctx, SQLDB{DB: db}, nil,
+	parked, err = parkWaitingAtomicallyForTest(ctx, db,
 		narrowWaitIntent("wait-b", "scope-waiter", "gen-waiter"), narrowWaitEntry(),
 		narrowWaitTestCause{repos: []string{"repo-a"}, blocking: []string{"scope-holder-b"}}, nil, now)
 	if err != nil || !parked {
@@ -257,7 +296,7 @@ func TestNarrowedWaitConcurrentConvergenceLive(t *testing.T) {
 		// Parker: parks one narrowed wait naming its own holder.
 		go func() {
 			defer wg.Done()
-			_, err := setAsideWaitingForCause(ctx, SQLDB{DB: db}, nil,
+			_, err := parkWaitingAtomicallyForTest(ctx, db,
 				narrowWaitIntent(fmt.Sprintf("wait-race-%d", i), "scope-waiter-race", "gen-waiter-race"),
 				narrowWaitEntry(),
 				narrowWaitTestCause{repos: []string{"repo-race"}, blocking: []string{holderScopes[i]}},

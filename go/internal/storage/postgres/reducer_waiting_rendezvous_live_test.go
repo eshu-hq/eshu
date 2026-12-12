@@ -26,7 +26,7 @@ import (
 //
 // The test stands in for the second scope's in-flight activation with a held
 // exclusive lock on its key, parks through the production
-// setAsideWaitingForCause, reads pg_locks for the parker while it waits, and
+// planWaitingPark + retryWithAtomicPark, reads pg_locks for the parker while it waits, and
 // then runs the production activation of the first scope, which must finish
 // while the parker is still waiting.
 func TestParkWaitingOnOneScopeDoesNotStallAnotherScopesActivationLive(t *testing.T) {
@@ -58,7 +58,7 @@ func TestParkWaitingOnOneScopeDoesNotStallAnotherScopesActivationLive(t *testing
 	}
 	parked := make(chan error, 1)
 	go func() {
-		_, err := setAsideWaitingForCause(ctx, SQLDB{DB: database}, nil,
+		_, err := parkWaitingAtomicallyForTest(ctx, database,
 			narrowWaitIntent("wait-cv", "scope-waiter-cv", "gen-waiter-cv"), narrowWaitEntry(),
 			cause, nil, time.Now().UTC())
 		parked <- err

@@ -4,15 +4,10 @@
 package postgres
 
 import (
-	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"slices"
 	"testing"
-	"time"
-
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // #11297: reducer_waiting_items_pkey is a btree over
@@ -29,25 +24,6 @@ import (
 // keys), the kind, and the JSONB per-element overhead well inside the 2704
 // byte btree row limit.
 const narrowedKeyIndexBudgetBytes = 2000
-
-// boundWaitingDB records the park INSERT key and answers the satisfaction
-// probe as "not satisfied", so the wait stays parked.
-type boundWaitingDB struct {
-	insertedKeys []string
-}
-
-func (f *boundWaitingDB) QueryContext(context.Context, string, ...any) (db.Rows, error) {
-	return &singleBoolWaitingRows{value: false}, nil
-}
-
-func (f *boundWaitingDB) ExecContext(_ context.Context, _ string, args ...any) (sql.Result, error) {
-	if len(args) >= 3 {
-		if key, ok := args[2].(string); ok {
-			f.insertedKeys = append(f.insertedKeys, key)
-		}
-	}
-	return nil, nil
-}
 
 func manyScopeIDs(n int) []string {
 	out := make([]string, 0, n)
@@ -93,17 +69,14 @@ func TestNarrowedWaitingKeyStaysWithinIndexBudget(t *testing.T) {
 
 func TestSetAsideWaitingForCauseParksBoundedKeyForLargeBlockingSet(t *testing.T) {
 	t.Parallel()
-	fake := &boundWaitingDB{}
 	cause := narrowUnitTestCause{repos: manyScopeIDs(400), blocking: manyScopeIDs(600)}
-	parked, err := setAsideWaitingForCause(context.Background(), fake, nil,
-		narrowUnitIntent(), narrowUnitEntry(), cause, nil, time.Now().UTC())
-	if err != nil || !parked {
-		t.Fatalf("setAsideWaitingForCause() = (%v, %v), want (true, nil)", parked, err)
+	// Since #12617 the parked key is chosen by planWaitingPark before the
+	// park transaction opens; the plan is what retryWithAtomicPark inserts.
+	plan := planWaitingPark(narrowUnitIntent(), narrowUnitEntry(), cause, nil)
+	if len(plan.keys) != 1 {
+		t.Fatalf("park planned %d keys, want 1", len(plan.keys))
 	}
-	if len(fake.insertedKeys) != 1 {
-		t.Fatalf("park inserted %d keys, want 1", len(fake.insertedKeys))
-	}
-	if got := len(fake.insertedKeys[0]); got > narrowedKeyIndexBudgetBytes {
+	if got := len(plan.keys[0]); got > narrowedKeyIndexBudgetBytes {
 		t.Fatalf("parked waits_for_key is %d bytes, want <= %d: Postgres rejects it as an oversized btree row", got, narrowedKeyIndexBudgetBytes)
 	}
 }

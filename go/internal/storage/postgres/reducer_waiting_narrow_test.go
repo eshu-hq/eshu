@@ -116,14 +116,11 @@ func TestNarrowedWaitingKeyForCauseRejects(t *testing.T) {
 
 // TestSetAsideWaitingForCauseNeverParksCountingClasses pins the union
 // guard (#10877 decision 5, seam iv): counting and not-a-wait entries park
-// no row even when the cause carries a narrowing verdict-time set. The nil
-// database proves the guard short-circuits before any storage touch: a
-// regression that drops the ForCause guard panics on the nil database
-// instead of returning (false, nil).
+// no row even when the cause carries a narrowing verdict-time set. Since
+// #12617 the guard lives in planWaitingPark, the pure pre-transaction plan
+// failIntent consumes, so an empty plan proves no storage touch can follow.
 func TestSetAsideWaitingForCauseNeverParksCountingClasses(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
-	now := time.Now().UTC()
 	causes := map[string]error{
 		"narrowing":    narrowUnitTestCause{repos: []string{"repo-a"}, blocking: []string{"scope-a"}},
 		"nonnarrowing": fmt.Errorf("plain retryable"),
@@ -142,11 +139,10 @@ func TestSetAsideWaitingForCauseNeverParksCountingClasses(t *testing.T) {
 	}
 	for causeName, cause := range causes {
 		for entryName, entry := range entries {
-			parked, err := setAsideWaitingForCause(ctx, nil, nil,
-				narrowUnitIntent(), entry, cause, nil, now)
-			if err != nil || parked {
-				t.Fatalf("setAsideWaitingForCause(%s/%s) = (%v, %v), want (false, nil)",
-					causeName, entryName, parked, err)
+			plan := planWaitingPark(narrowUnitIntent(), entry, cause, nil)
+			if len(plan.keys) != 0 || plan.unrepresentable || plan.cut {
+				t.Fatalf("planWaitingPark(%s/%s) = %+v, want empty plan",
+					causeName, entryName, plan)
 			}
 		}
 	}

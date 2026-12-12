@@ -17,7 +17,7 @@ func TestReducerQueueFailDefersSecretsIAMEndpointReadinessPastAttemptBudget(t *t
 	t.Parallel()
 
 	now := time.Date(2026, time.April, 12, 11, 0, 0, 0, time.UTC)
-	db := &fakeExecQueryer{}
+	db := &fakeBeginnerExecQueryer{}
 	queue := ReducerQueue{
 		database:      db,
 		LeaseOwner:    "reducer-1",

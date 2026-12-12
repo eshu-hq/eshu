@@ -95,43 +95,64 @@ func narrowedWaitingKeyForCause(
 		narrowing.CorpusWaitBlockingScopeIDs(), narrowing.CorpusWaitRepoIDs())
 }
 
-// setAsideWaitingForCause parks one deferred intent, preferring the narrowed
-// corpus wait when the deferral cause carries the verdict-time sets. Like
-// setAsideWaiting it reopens at once when the provider already committed, so
-// a waiter that registers after its provider never strands.
-func setAsideWaitingForCause(
-	ctx context.Context,
-	database db.ExecQueryer,
-	instruments *telemetry.Instruments,
+// waitingParkPlan is the pre-SQL plan of reducer_waiting_items keys one
+// deferred Fail will park atomically with its retry UPDATE (#12617).
+type waitingParkPlan struct {
+	keys            []string
+	cut             bool
+	unrepresentable bool
+}
+
+// planWaitingPark resolves the deterministic, sorted waits_for_key list for
+// one deferred intent before opening a transaction. An empty keys slice means
+// no wait row applies (counting/not-a-wait, unrepresentable narrowed key, or
+// missing scope/generation identity), so failIntent runs only the single retry
+// UPDATE.
+func planWaitingPark(
 	intent contract.Intent,
 	entry WaitingDeferral,
 	cause error,
 	producerDomains []contract.Domain,
-	now time.Time,
-) (bool, error) {
-	// Counting and not-a-wait classes never park, narrowed or not: the
-	// guard lives here as well as in setAsideWaiting so a future
-	// narrowing-carrying counting class cannot slip into the set-aside.
+) waitingParkPlan {
 	if entry.WakeSite == WaitingWakeSiteCounting || entry.WakeSite == WaitingWakeSiteNotAWait {
-		return false, nil
+		return waitingParkPlan{}
 	}
 	if key, narrowing := narrowedWaitingKeyForCause(intent, entry, cause); narrowing {
 		if key.Unrepresentable {
-			// No coarse fallback: see narrowedWaitKey.Unrepresentable.
-			recordWaitingKeyBounded(ctx, instruments, waitingKeyBoundedReasonUnrepresentable)
-			return false, nil
+			return waitingParkPlan{unrepresentable: true}
 		}
-		if key.Cut {
-			recordWaitingKeyBounded(ctx, instruments, waitingKeyBoundedReasonCut)
-		}
-		return setAsideWaitingForKey(ctx, database, instruments, intent, entry, key.Key, now)
+		return waitingParkPlan{keys: []string{key.Key}, cut: key.Cut}
 	}
-	return setAsideWaiting(ctx, database, instruments, intent, entry, producerDomains, now)
+	if entry.WaitsForKind == WaitingKindProducerTerminal && entry.ProducerDomain == "" {
+		seen := make(map[string]struct{}, len(producerDomains))
+		keys := make([]string, 0, len(producerDomains))
+		for _, producer := range producerDomains {
+			keyJSON := waitingProducerDomainKey(string(producer))
+			if keyJSON == "" {
+				continue
+			}
+			if _, ok := seen[keyJSON]; ok {
+				continue
+			}
+			seen[keyJSON] = struct{}{}
+			keys = append(keys, keyJSON)
+		}
+		slices.Sort(keys)
+		return waitingParkPlan{keys: keys}
+	}
+	if keyJSON, ok := waitingKeyFor(intent, entry); ok {
+		return waitingParkPlan{keys: []string{keyJSON}}
+	}
+	return waitingParkPlan{}
 }
 
-// setAsideWaitingForKey parks one wait row for an explicit waits_for key and,
-// when the provider already committed, reopens it at once.
-func setAsideWaitingForKey(
+// recheckParkedWaitingKey runs the post-commit satisfaction re-check for one
+// committed wait row: it stands behind any in-flight relationship-generation
+// activation (#11256), evaluates the shared satisfaction predicate, and wakes
+// the key immediately when the provider already committed. It runs on the pool
+// after the park transaction commits so READ COMMITTED sees providers
+// committed before the re-check starts (#11228, #12617).
+func recheckParkedWaitingKey(
 	ctx context.Context,
 	database db.ExecQueryer,
 	instruments *telemetry.Instruments,
@@ -139,26 +160,23 @@ func setAsideWaitingForKey(
 	entry WaitingDeferral,
 	keyJSON string,
 	now time.Time,
-) (bool, error) {
-	if err := insertWaitingItem(ctx, database, intent, entry, keyJSON, now); err != nil {
-		return false, err
-	}
+) error {
 	// #11256: order this park against an in-flight activation of its provider
 	// before the satisfaction check below (see awaitInFlightActivations).
 	if err := awaitInFlightActivations(ctx, database, instruments, entry.WaitsForKind, keyJSON); err != nil {
-		return true, err
+		return err
 	}
 	satisfied, err := waitingSatisfiedForIntent(ctx, database, intent, entry, keyJSON, now)
 	if err != nil {
-		return true, err
+		return err
 	}
 	if satisfied {
 		if _, _, err := wakeWaitingByKey(ctx, database, instruments, WaitingWakeSiteInTx,
 			entry.WaitsForKind, keyJSON, now); err != nil {
-			return true, err
+			return err
 		}
 	}
-	return true, nil
+	return nil
 }
 
 // narrowedCorpusWaitSatisfiedQuery reports whether one narrowed corpus wait

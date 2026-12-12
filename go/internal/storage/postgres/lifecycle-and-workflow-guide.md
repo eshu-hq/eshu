@@ -266,7 +266,7 @@ NornicDB-specific semantic gates. When the NornicDB gate is active (`$5 = true`)
 projection is in-flight, preventing cross-scope contention on NornicDB label
 indexes. The gate is disabled for Neo4j.
 `reducer_queue.go` keeps lifecycle/validation; `reducer_queue_helpers.go`
-keeps scan/default/retry/ID helpers shared by single-claim, batch, and replay paths.
+keeps scan/default/retry/ID helpers shared by single-claim, batch, and replay paths. Parking deferrals commit the `fact_work_items` retry `UPDATE` then the `reducer_waiting_items` `INSERT`(s) in one `db.Beginner` transaction (UPDATE first, matching `lockAndWake`'s fact_work_items → wait-row order, while wakes reopen only `status = 'retrying'` rows so they skip a still-claimed row without waiting; zero-row claim loss returns before any INSERT; SQLSTATE `54000` rolls back and commits retry without a wait row; multi-row producer parks are all-or-none), with the satisfaction re-check running separately after commit (#12617).
 
 Benchmark Evidence: `BenchmarkReducerQueueClaimDeepQueue` measures the current
 single-claim reducer path against live Postgres with the existing

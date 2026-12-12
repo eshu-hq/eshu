@@ -26,8 +26,16 @@ cleanup() {
 		# above, and the dump cannot fail the trap.
 		printf '\n=== durable work-item failures (Postgres) ===\n' >&2
 		ifa_det_pg "${FAULT_COMPOSE_PROJECT:-}" "${use_compose:-0}" "${ESHU_POSTGRES_DSN:-}" \
-			"SELECT stage, domain, scope_id, status, attempt_count, failure_class, failure_message FROM fact_work_items WHERE status NOT IN ('succeeded', 'superseded') ORDER BY status, domain;" \
+			"SELECT stage, domain, scope_id, status, attempt_count, failure_class, visible_at, failure_message FROM fact_work_items WHERE status NOT IN ('succeeded', 'superseded') ORDER BY status, domain;" \
 			"${compose_file:-}" >&2 || printf '(durable work-item dump unavailable)\n' >&2
+		printf '\n=== scope_generations (Postgres) ===\n' >&2
+		ifa_det_pg "${FAULT_COMPOSE_PROJECT:-}" "${use_compose:-0}" "${ESHU_POSTGRES_DSN:-}" \
+			"SELECT scope_id, generation_id, status, ingested_at, activated_at, superseded_at FROM scope_generations ORDER BY scope_id, ingested_at;" \
+			"${compose_file:-}" >&2 || printf '(scope_generations dump unavailable)\n' >&2
+		printf '\n=== reducer_waiting_items (Postgres) ===\n' >&2
+		ifa_det_pg "${FAULT_COMPOSE_PROJECT:-}" "${use_compose:-0}" "${ESHU_POSTGRES_DSN:-}" \
+			"SELECT work_item_id, waits_for_kind, waits_for_key, failure_class, first_deferred_at, updated_at FROM reducer_waiting_items ORDER BY first_deferred_at;" \
+			"${compose_file:-}" >&2 || printf '(reducer_waiting_items dump unavailable)\n' >&2
 		printf '\n=== host binary logs (failure) ===\n' >&2
 		for logf in "${log_dir}"/*.log; do
 			[[ -f "${logf}" ]] || continue

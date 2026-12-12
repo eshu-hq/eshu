@@ -168,7 +168,7 @@ func TestReducerQueueFailDefersAWSCloudImageReadinessPastAttemptBudget(t *testin
 	t.Parallel()
 
 	now := time.Date(2026, time.December, 1, 12, 5, 0, 0, time.UTC)
-	database := &fakeExecQueryer{}
+	database := &fakeBeginnerExecQueryer{}
 	queue := ReducerQueue{
 		database:      database,
 		LeaseOwner:    "reducer-1",

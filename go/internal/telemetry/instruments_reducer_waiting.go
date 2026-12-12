@@ -122,6 +122,12 @@ func registerReducerWaitingInstruments(meter metric.Meter, inst *Instruments) er
 	); err != nil {
 		return fmt.Errorf("register ReducerWaitingKeyBounded counter: %w", err)
 	}
+	if inst.ReducerWaitingParkDeadlockRetries, err = meter.Int64Counter(
+		"eshu_dp_reducer_waiting_park_deadlock_retries_total",
+		metric.WithDescription("Atomic waiting-park attempts Postgres aborted with a deadlock (SQLSTATE 40P01) that ReducerQueue.Fail is about to retry, by phase (park_transaction: the whole park transaction re-runs; recheck: only the post-commit satisfaction re-check re-runs) and failure_class (deadlock). Bounded by the shared claim-conflict attempt bound with jittered backoff (#12143, #12617)"),
+	); err != nil {
+		return fmt.Errorf("register ReducerWaitingParkDeadlockRetries counter: %w", err)
+	}
 	if inst.ReducerWaitingFallbackResolved, err = meter.Int64Counter(
 		"eshu_dp_reducer_waiting_fallback_resolved_total",
 		metric.WithDescription("Parked reducer waits a fallback resolved instead of a wake, by reason (failure_class), the reason's registered wake site (wake_site: in_tx, completion_event, audit, or unregistered) and outcome (reopened: the slow audit reopened a satisfied wait; backstop: the reducer claimed the row at its 10-minute backstop with its wait row still present; reconciled: the queue row had already left the parked state and the audit dropped its wait row). A reopened or backstop count on a reason whose wake_site is not audit is a lost wake (#11228)"),

@@ -41,7 +41,7 @@ func TestNarrowedWaitCutKeyRacesActivationLive(t *testing.T) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		if _, err := setAsideWaitingForCause(ctx, SQLDB{DB: db}, nil, intent, narrowWaitEntry(),
+		if _, err := parkWaitingAtomicallyForTest(ctx, db, intent, narrowWaitEntry(),
 			narrowCapCause{repos: []string{"repo-bw"}, blocking: holders}, nil, time.Now().UTC()); err != nil {
 			errs <- fmt.Errorf("park: %w", err)
 		}
