@@ -4,13 +4,56 @@
 package postgres
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
+
+// waitSendAcked blocks until the kernel has received ACKs for every byte the
+// client wrote to conn (TCP_INFO.Unacked == 0 and SIOCOUTQ == 0). Without this,
+// silencing inbound traffic before the peer's delayed ACK (~40ms on Linux)
+// arrives forces the client kernel to retransmit the last write repeatedly;
+// each duplicate segment resets the server's keepalive idle timer.
+func waitSendAcked(ctx context.Context, conn net.Conn) error {
+	syscallConn, ok := conn.(syscall.Conn)
+	if !ok {
+		return fmt.Errorf("connection %T exposes no file descriptor", conn)
+	}
+	raw, err := syscallConn.SyscallConn()
+	if err != nil {
+		return fmt.Errorf("raw connection: %w", err)
+	}
+	for {
+		var unacked uint32
+		var outq int
+		var sockErr error
+		controlErr := raw.Control(func(fd uintptr) {
+			info, err := unix.GetsockoptTCPInfo(int(fd), unix.IPPROTO_TCP, unix.TCP_INFO)
+			if err != nil {
+				sockErr = err
+				return
+			}
+			unacked = info.Unacked
+			outq, sockErr = unix.IoctlGetInt(int(fd), unix.TIOCOUTQ)
+		})
+		if err := errors.Join(controlErr, sockErr); err != nil {
+			return fmt.Errorf("check client send queue: %w", err)
+		}
+		if unacked == 0 && outq == 0 {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("wait for peer ACK (unacked=%d outq=%d): %w", unacked, outq, ctx.Err())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}
 
 // dropInbound makes the kernel discard every packet the peer sends to conn from
 // now on, without a FIN or a reset: a minimum TTL of 255 is above any hop count

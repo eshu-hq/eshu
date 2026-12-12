@@ -203,6 +203,9 @@ func startPartialPipeline(ctx context.Context, t *testing.T, admin *sql.DB, dsn 
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+	if err := waitSendAcked(ctx, socket); err != nil {
+		t.Fatalf("wait for partial pipeline ACK before silencing client: %v", err)
+	}
 	if err := dropInbound(socket); err != nil {
 		t.Fatalf("silence the client: %v", err)
 	}
