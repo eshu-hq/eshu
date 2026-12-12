@@ -58,4 +58,11 @@
 // file over SourceReadCap, read from disk or primed, returns an error wrapping
 // ErrSourceTooLarge and never reaches a parser. ReadFileCapped is the capped
 // read the git collector also uses for parse and content-stream bodies.
+//
+// ApplyPathEnvironment sets "environment" on the rows of the buckets a parser
+// names when the file sits under a directory that declares one
+// (environment.FromPath: overlays/<env>, environments/<env>, envs/<env>). It
+// reads only the part of the path below Options.RepoRoot, so the directory an
+// operator cloned into never names an environment, and it leaves the key
+// absent when the layout declares nothing.
 package shared

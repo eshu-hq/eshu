@@ -53,6 +53,11 @@ type Options struct {
 	// bucket. Off by default; the payload is byte-identical to before this feature
 	// when off.
 	EmitDataflow bool
+	// RepoRoot is the absolute root of the repository the parsed file belongs
+	// to. Parsers that read a declaration from the file's place in the
+	// repository layout (ApplyPathEnvironment) use it to ignore the directories
+	// above the checkout. Empty means the caller parsed a file on its own.
+	RepoRoot string
 }
 
 // NormalizedVariableScope returns the canonical scope used by language

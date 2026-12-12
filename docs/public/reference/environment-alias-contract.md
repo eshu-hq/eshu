@@ -99,6 +99,57 @@ canonical name without explicit evidence (config, collector fact, or
 operator-declared annotation). Namespace, folder, or repo-name heuristics must
 not invent environment truth.
 
+## Path-declared environment
+
+`FromPath(relativePath)` reads the environment a file's place in its
+repository declares. A declaration is a marker directory followed by a
+directory:
+
+| Layout | Example | Result |
+| --- | --- | --- |
+| `overlays/<env>/` | `argocd/api/overlays/platform-qa/deployment.yaml` | `platform-qa` |
+| `environments/<env>/` | `environments/retail-qa/main.tf` | `retail-qa` |
+| `envs/<env>/` | `envs/production/main.tf` | `prod` |
+
+The directory name is the evidence. It goes through `Canonical`, so the alias
+table folds `production`, `staging`, and `development`, and every other name
+passes through normalized. It is not checked against the known-token set:
+`platform-qa` and `retail-qa` are two environments, and neither is reduced to `qa`.
+
+`FromPath` returns the empty string, and never a guess, when:
+
+- the path has no marker directory (`base/`, `charts/`, `modules/`);
+- the segment after the marker is the file itself
+  (`environments/values.yaml`);
+- that segment is blank, a dot segment, or another marker;
+- two markers name different environments
+  (`environments/prod/k8s/overlays/us-east-1/`). One of the two is a region or
+  another variant, and the path cannot say which.
+
+The path must be relative to the repository root. The directories above a
+checkout are chosen by whoever cloned it, so a parser holding an absolute path
+makes it relative first. The singular `env/` is not a marker, because it is
+also the usual name of a Python virtualenv.
+
+The YAML and HCL parsers set this value as `environment` on `K8sResource`,
+`KustomizeOverlay`, `ArgoCDApplication`, `ArgoCDApplicationSet`, `HelmChart`,
+`HelmValues`, `CrossplaneXRD`, `CrossplaneComposition`, and
+`TerraformResource` entities. From there it reaches content-entity metadata,
+the canonical graph node, and the `infra_resource_entities` table. An entity
+whose path declares nothing has no `environment`, and the infrastructure
+inventory reports it in the `unknown` bucket.
+
+Two readers compare this value by exact string and are not alias- or
+prefix-aware, so `platform-qa` does not match a request or a tag that says `qa`:
+
+- the entity-map and change-surface queries (`go/internal/query/impact`),
+  which keep a graph node when it has no environment or the same one as the
+  request;
+- the reducer's applied-state provenance lookup
+  (`go/internal/reducer/workloadinstance/cloud_provenance.go`), which reads
+  `TerraformResource.environment` as the config environment and treats a
+  different environment tag on the cloud resource as a conflict.
+
 ## Consumer migration table
 
 | Consumer | Before | After | Classification |

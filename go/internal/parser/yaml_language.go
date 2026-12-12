@@ -6,6 +6,7 @@ package parser
 import yamlparser "github.com/eshu-hq/eshu/go/internal/parser/yaml"
 
 func (e *Engine) parseYAML(
+	repoRoot string,
 	path string,
 	isDependency bool,
 	options Options,
@@ -13,5 +14,6 @@ func (e *Engine) parseYAML(
 	return yamlparser.Parse(path, isDependency, yamlparser.Options{
 		IndexSource:   options.IndexSource,
 		VariableScope: options.VariableScope,
+		RepoRoot:      repoRoot,
 	})
 }

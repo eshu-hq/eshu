@@ -342,7 +342,7 @@ func (e *Engine) parseDefinition(
 	case "gomod":
 		return e.parseGoModule(resolvedPath, isDependency, options)
 	case "hcl", "tfvars":
-		return e.parseHCL(resolvedPath, isDependency, options)
+		return e.parseHCL(repoRoot, resolvedPath, isDependency, options)
 	case "gradle", "gradle_wrapper", "sbt", "sbt_properties":
 		return e.parseJVMBuild(definition.Language, repoRoot, resolvedPath, isDependency, options)
 	case "groovy":
@@ -368,7 +368,7 @@ func (e *Engine) parseDefinition(
 	case "node_lockfile":
 		return e.parseNodeLockfile(resolvedPath, isDependency, options)
 	case "yaml", "yarnrc":
-		return e.parseYAML(resolvedPath, isDependency, options)
+		return e.parseYAML(repoRoot, resolvedPath, isDependency, options)
 	default:
 		return nil, fmt.Errorf(
 			"parser %q for language %q is not implemented in the native engine yet",

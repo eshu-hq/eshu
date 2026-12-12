@@ -56,6 +56,7 @@ The godoc contract is in `doc.go` and `shared.go`. Current exports are
 `MaxSourceBytes`, `ErrSourceTooLarge`, `SourceReadCap`, `SetSourceReadCapForTest`,
 `ReadFileCapped` (`read_cap.go`, issue #8986), `RuntimeVersionTokenCap`, `RuntimeEvidence.BindOriginal`, `IsValidOSPackageName`, `IsSecretKeyName`, `IsSecretDependencyName`, `MatchInterpreterPackageRuntime`, `StripShellComment`, `StripTemplateExpressions`, `StripShellRedirects`, `ShellLine`, `ShellWord`, `SanitizeShellScript`, `SplitShellCommandWords`, `ParseShellInstallCommand`, `WalkNamed`, `NodeText`, `NodeLine`, `NodeEndLine`, `CloneNode`,
 `AppendBucket`, `SortNamedBucket`, `SortNamedMaps`, `CollectBucketNames`,
+`ApplyPathEnvironment` (`path_environment.go`, issue #12642),
 `IntValue`, `LastPathSegment`, `DedupeNonEmptyStrings`, `BranchNodeSet`,
 `NewBranchNodeSet`, `CyclomaticComplexity`, and the import-entry flag keys
 `ImportFlagTypeOnly`, `ImportFlagDeferred`, and `ImportFlagInferred`
@@ -139,8 +140,9 @@ implicit else is not a decision point under McCabe.
 
 ## Dependencies
 
-This package imports the Go standard library and
-`github.com/tree-sitter/go-tree-sitter` for node helper signatures. It must not
+This package imports the Go standard library,
+`github.com/tree-sitter/go-tree-sitter` for node helper signatures, and
+`internal/environment` for the path-declared environment rule. It must not
 import the parent `internal/parser` package or any collector, query, storage,
 projector, or reducer package.
 
@@ -171,6 +173,14 @@ packages should only carry the typed option.
 `Options.EmitDataflow` controls opt-in `dataflow_functions`, `taint_findings`,
 `interproc_findings`, and durable `dataflow_summaries` buckets. The gate is off
 by default so normal parser payloads remain byte-identical.
+
+`Options.RepoRoot` is the absolute repository root `Engine.ParsePath` resolved.
+`ApplyPathEnvironment` reads only the part of a file's path below it, so a
+checkout kept under `.../environments/prod/` does not label every entity in
+the repository as prod. A path outside the root declares nothing. An empty
+root means the caller parsed one file with no repository, and the path it
+passed is read as given. The helper never writes an empty `environment`: a
+path that declares none leaves the key absent.
 
 `Options.RepositoryID` must be generation-independent and must not contain local
 checkout paths, hostnames, IPs, credentials, or commit SHAs. Value-flow-capable
