@@ -98,3 +98,28 @@ func TestApplyPathEnvironmentReadsTheGivenPathWithoutARepositoryRoot(t *testing.
 		t.Fatalf("environment = %#v, want retail-qa", got)
 	}
 }
+
+func TestApplyPathEnvironmentPreservesExplicitRowEnvironment(t *testing.T) {
+	t.Parallel()
+
+	payload := map[string]any{
+		"k8s_resources": []map[string]any{
+			{"name": "explicit", "environment": "custom-env"},
+			{"name": "blank", "environment": "   "},
+			{"name": "unset"},
+		},
+	}
+
+	ApplyPathEnvironment(payload, "", filepath.Join("overlays", "platform-qa", "deploy.yaml"), "k8s_resources")
+
+	rows := payload["k8s_resources"].([]map[string]any)
+	if got := rows[0]["environment"]; got != "custom-env" {
+		t.Fatalf("explicit row environment = %#v, want custom-env", got)
+	}
+	if got := rows[1]["environment"]; got != "platform-qa" {
+		t.Fatalf("blank row environment = %#v, want platform-qa", got)
+	}
+	if got := rows[2]["environment"]; got != "platform-qa" {
+		t.Fatalf("unset row environment = %#v, want platform-qa", got)
+	}
+}

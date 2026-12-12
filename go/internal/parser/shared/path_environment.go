@@ -28,6 +28,9 @@ func ApplyPathEnvironment(payload map[string]any, repoRoot string, path string, 
 	for _, bucket := range buckets {
 		rows, _ := payload[bucket].([]map[string]any)
 		for _, row := range rows {
+			if existing, ok := row["environment"].(string); ok && strings.TrimSpace(existing) != "" {
+				continue
+			}
 			row["environment"] = declared
 		}
 	}

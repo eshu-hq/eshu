@@ -31,6 +31,7 @@ Supported today:
 
 - Kubernetes is deployment/runtime configuration evidence, not
   application-framework reachability.
+- Path-declared `environment` extraction from `overlays/<env>/`, `environments/<env>/`, and `envs/<env>/` layouts (preserving account/cluster-scoped names and leaving `base/` manifests unenvironmented) across Kubernetes, Kustomize, Argo CD, Helm, Crossplane, and Terraform entities.
 - Kubernetes resources, identity fields, labels, Service-to-Deployment
   selector matching (with a same-name/namespace fallback for pre-upgrade
   content), and multi-document YAML are modeled.
