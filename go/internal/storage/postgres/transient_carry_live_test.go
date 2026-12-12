@@ -15,6 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/awscarry"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/carry"
 )
@@ -217,29 +218,57 @@ func TestAWSCarryForwardRefusesWhenPredecessorChangesLive(t *testing.T) {
 }
 
 // TestAWSCarryForwardReaderPlanLive records EXPLAIN (ANALYZE, BUFFERS) for
-// the shipped carry reader over a relationship-heavy seeded volume and
-// asserts it reaches fact_records through an index bounded by scope and
-// generation, scans neither table sequentially, and does not spill to disk.
-// It runs the statement twice: once as the planner chooses, and once with
-// enable_hashjoin off inside the transaction, which forces the nested-loop
-// shape that materialized every candidate row and spilled before the service
-// prefilter, so that shape is exercised on every run and not only when
-// ANALYZE sampling happens to pick it.
+// both shipped carry reader statements (readCarrySourceQuery for standard
+// slices and readCarrySourceFixedServiceQuery for an active sole-loader
+// Trusted Advisor slice) over a relationship-heavy seeded volume that also
+// holds Trusted Advisor check and resource rows, and asserts each reaches
+// fact_records through an index bounded by scope and generation, scans neither
+// table sequentially, and does not spill to disk. It runs each statement twice:
+// once as the planner chooses, and once with enable_hashjoin off inside the
+// transaction, which forces the nested-loop shape that materialized every
+// candidate row and spilled before the service prefilter, so that shape is
+// exercised on every run and not only when ANALYZE sampling happens to pick it.
 func TestAWSCarryForwardReaderPlanLive(t *testing.T) {
 	p := openAWSCarryProof(t)
 	awsCarryBaseline(p)
 	seedCarryPlanVolume(t, p)
+	seedCarryFixedServicePlanRows(t, p)
+
+	standardSlice := []awscarry.Slice{{ServiceKind: "guardduty", Region: awsCarryRegion, ErrorClass: "throttled"}}
+	fixedSlice := []awscarry.Slice{{
+		ServiceKind: awscarry.ServiceTrustedAdvisor, Region: awsCarryRegion, ErrorClass: "throttled", SoleLoader: true,
+	}}
+	reader, err := carry.NewStore(SQLDB{DB: p.database})
+	if err != nil {
+		t.Fatalf("carry.NewStore() error = %v", err)
+	}
+	fixedSource, err := reader.ReadCarrySource(context.Background(), awscarry.SourceQuery{
+		ScopeID: awsCarryScopeID, GenerationID: "gen-2", Selectors: awscarry.Selectors(),
+		Slices: fixedSlice, GlobalRegion: awscarry.GlobalRegion,
+	})
+	if err != nil || fixedSource.GenerationID != "gen-1" || len(fixedSource.Facts) != 200 {
+		t.Fatalf("fixed-service ReadCarrySource() = %d rows of %q (err %v), want 200 TA rows of gen-1",
+			len(fixedSource.Facts), fixedSource.GenerationID, err)
+	}
+
+	standardKinds := []string{"aws_relationship"}
+	fixedKinds := []string{"aws_relationship", cloud.TrustedAdvisorCheckFactKind, cloud.TrustedAdvisorResourceFactKind}
 	for _, mode := range []struct {
 		name         string
+		carrySlices  []awscarry.Slice
+		wantArgs     int
+		wantKinds    []string
 		disableHash  bool
 		wantNestLoop bool
 	}{
-		{name: "planner choice"},
-		{name: "hash join disabled", disableHash: true, wantNestLoop: true},
+		{name: "planner choice", carrySlices: standardSlice, wantArgs: 9, wantKinds: standardKinds},
+		{name: "hash join disabled", carrySlices: standardSlice, wantArgs: 9, wantKinds: standardKinds, disableHash: true, wantNestLoop: true},
+		{name: "fixed_service_planner_choice", carrySlices: fixedSlice, wantArgs: 11, wantKinds: fixedKinds},
+		{name: "fixed_service_hash_join_disabled", carrySlices: fixedSlice, wantArgs: 11, wantKinds: fixedKinds, disableHash: true, wantNestLoop: true},
 	} {
 		t.Run(mode.name, func(t *testing.T) {
-			plan := explainCarryReader(t, p, mode.disableHash)
-			t.Logf("carry reader plan:\n%s", plan)
+			plan := explainCarryReader(t, p, mode.carrySlices, mode.wantArgs, mode.wantKinds, mode.disableHash)
+			t.Logf("carry reader plan (%s):\n%s", mode.name, plan)
 			assertCarryPlanBounded(t, plan, mode.wantNestLoop)
 		})
 	}
@@ -357,19 +386,53 @@ func seedCarryPlanVolume(t *testing.T, p *awsCarryProof) {
 	}
 }
 
-// explainCarryReader captures the production reader statement for a
-// guardduty/us-east-1 throttled slice planned as gen-2, then explains it
-// inside a transaction. With disableHashJoin the transaction runs SET LOCAL
-// enable_hashjoin = off first, so the planner must pick a nested loop.
-func explainCarryReader(t *testing.T, p *awsCarryProof, disableHashJoin bool) string {
+// seedCarryFixedServicePlanRows adds 100 cloud_trusted_advisor_check rows
+// (no payload region) and 100 cloud_trusted_advisor_resource rows (eu-west-1)
+// to gen-1 after seedCarryPlanVolume, so readCarrySourceFixedServiceQuery
+// exercises fixed-service matching alongside the relationship-heavy corpus.
+func seedCarryFixedServicePlanRows(t *testing.T, p *awsCarryProof) {
+	t.Helper()
+	for _, statement := range []string{
+		`INSERT INTO fact_records
+		 SELECT (jsonb_populate_record(NULL::fact_records, to_jsonb(f)
+		   || jsonb_build_object(
+		        'fact_id', f.fact_id || '-ta-' || n,
+		        'fact_kind', CASE WHEN n <= 100 THEN 'cloud_trusted_advisor_check' ELSE 'cloud_trusted_advisor_resource' END,
+		        'stable_fact_key', 'ta-' || n,
+		        'payload', CASE WHEN n <= 100
+		          THEN jsonb_build_object('account_id', '123456789012', 'dedup_key', 'ta-' || n, 'status', 'warning')
+		          ELSE jsonb_build_object('account_id', '123456789012', 'dedup_key', 'ta-' || n, 'status', 'warning', 'region', 'eu-west-1')
+		        END))).*
+		 FROM fact_records f, generate_series(1, 200) n
+		 WHERE f.scope_id = '` + awsCarryScopeID + `' AND f.generation_id = 'gen-1' AND f.stable_fact_key = 'bucket-1'`,
+		`ANALYZE fact_records`,
+	} {
+		if _, err := p.database.ExecContext(context.Background(), statement); err != nil {
+			t.Fatalf("seed fixed-service plan rows: %v\n%s", err, statement)
+		}
+	}
+}
+
+// explainCarryReader captures the production reader statement for carrySlices
+// planned as gen-2, verifies its argument shape and selector kinds, then
+// explains it inside a transaction. With disableHashJoin the transaction runs
+// SET LOCAL enable_hashjoin = off first, so the planner must pick a nested loop.
+func explainCarryReader(
+	t *testing.T, p *awsCarryProof, carrySlices []awscarry.Slice, wantArgs int, wantKinds []string, disableHashJoin bool,
+) string {
 	t.Helper()
 	plan, args := explainCarryQuery(t, p, awscarry.SourceQuery{
 		ScopeID: awsCarryScopeID, GenerationID: "gen-2", Selectors: awscarry.Selectors(),
-		Slices:       []awscarry.Slice{{ServiceKind: "guardduty", Region: awsCarryRegion, ErrorClass: "throttled"}},
-		GlobalRegion: awscarry.GlobalRegion,
+		Slices: carrySlices, GlobalRegion: awscarry.GlobalRegion,
 	}, disableHashJoin)
-	if !strings.Contains(fmt.Sprint(args[2]), "aws_relationship") {
-		t.Fatalf("reader selector kinds %v do not include aws_relationship", args[2])
+	if len(args) != wantArgs {
+		t.Fatalf("reader arg count = %d, want %d", len(args), wantArgs)
+	}
+	selectorKinds := fmt.Sprint(args[2])
+	for _, kind := range wantKinds {
+		if !strings.Contains(selectorKinds, kind) {
+			t.Fatalf("reader selector kinds %v do not include %s", args[2], kind)
+		}
 	}
 	return plan
 }

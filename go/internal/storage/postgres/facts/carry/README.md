@@ -36,17 +36,22 @@ The read is bounded by `scope_id` and the source `generation_id` through
 `fact_records_scope_generation_idx` or
 `fact_records_scope_generation_keyset_idx`; ANALYZE statistics decide which.
 An `EXISTS` predicate over `$8` (the distinct service fields in the
-selectors) repeats the service check without the per-kind pairing, so the
-planner can drop other services' rows before the selector join. In the
-nested-loop plan shape that removes the per-selector rescan that spilled to
-disk on a relationship-heavy source; in the hash-join shape it runs last. The
-joins check the per-kind field and the region exactly in both shapes. The live proof `TestAWSCarryForwardReaderPlanLive` in
-`storage/postgres` explains the shipped statement over a relationship-heavy
-seeded source and fails on a sequential scan of either table or a plan that
-spills to disk. It runs the statement twice, once as the planner chooses and
-once with `SET LOCAL enable_hashjoin = off`, so the nested-loop shape that used
-to spill is tested on every run. `TestAWSCarryForwardPostureReaderPlanLive`
-runs the same two checks on the posture cut's read of 5000 rows.
+selectors, plus an empty-string sentinel matched against `$11` in
+`readCarrySourceFixedServiceQuery`) repeats the service check without the
+per-kind pairing, so the planner can drop other services' rows before the
+selector join. In the nested-loop plan shape that removes the per-selector
+rescan that spilled to disk on a relationship-heavy source; in the hash-join
+shape it runs last. The joins check the per-kind field and the region exactly
+in both shapes. The live proof `TestAWSCarryForwardReaderPlanLive` in
+`storage/postgres` explains both shipped statements (`readCarrySourceQuery`
+for standard slices and `readCarrySourceFixedServiceQuery` for an active
+sole-loader Trusted Advisor slice) over a relationship-heavy seeded source
+that also holds Trusted Advisor check and resource rows, and fails on a
+sequential scan of either table or a plan that spills to disk. It runs each
+statement twice, once as the planner chooses and once with
+`SET LOCAL enable_hashjoin = off`, so the nested-loop shape that used to spill
+is tested on every run. `TestAWSCarryForwardPostureReaderPlanLive` runs the
+same two checks on the posture cut's read of 5000 rows.
 
 The reader does not apply the carry age bound. It returns every matching row,
 and `awscarry.Carrier` decides expiry after the read, so a slice whose rows
