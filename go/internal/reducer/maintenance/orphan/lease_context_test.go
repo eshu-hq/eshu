@@ -126,7 +126,7 @@ func TestOrphanStartsNoClaimAfterShutdown(t *testing.T) {
 func TestOrphanReleaseWarnPinKeys(t *testing.T) {
 	t.Parallel()
 	releaseErr := errors.New("postgres release failed")
-	const wantMsg = "graph orphan sweep partition lease release failed; the lease expires on its TTL"
+	const wantMsg = "graph orphan sweep partition lease release failed; the lease may stay held until its TTL"
 
 	for _, tc := range []struct {
 		name        string

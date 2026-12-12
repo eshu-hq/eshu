@@ -47,7 +47,7 @@ func (r *Runner) releaseShardLease(ctx context.Context, cfg Config, shardID int,
 	} else {
 		attrs = append(attrs, slog.String("release_trigger", "cycle_exit"))
 	}
-	r.Logger.Warn("release relationship backstop shard lease failed; the lease expires on its TTL", attrs...)
+	r.Logger.Warn("release relationship backstop shard lease failed; the lease may stay held until its TTL", attrs...)
 }
 
 // startShardHeartbeat renews shardID's lease at LeaseTTL/2 until the

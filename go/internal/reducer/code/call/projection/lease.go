@@ -98,7 +98,7 @@ func (r *Runner) releasePartitionLease(ctx context.Context, partitionID, partiti
 	} else {
 		attrs = append(attrs, slog.String("release_trigger", "cycle_exit"))
 	}
-	r.Logger.WarnContext(releaseCtx, "code call partition lease release failed; the lease expires on its TTL", attrs...)
+	r.Logger.WarnContext(releaseCtx, "code call partition lease release failed; the lease may stay held until its TTL", attrs...)
 }
 
 type codeCallLeaseHeartbeatStop func() error

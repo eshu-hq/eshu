@@ -226,7 +226,7 @@ func TestWinnersStartNoClaimAfterShutdown(t *testing.T) {
 func TestWinnersReleaseWarnPinKeys(t *testing.T) {
 	t.Parallel()
 	releaseErr := errors.New("postgres release failed")
-	const wantMsg = "failed to release supply chain impact winners lease; the lease expires on its TTL"
+	const wantMsg = "failed to release supply chain impact winners lease; the lease may stay held until its TTL"
 
 	for _, tc := range []struct {
 		name        string

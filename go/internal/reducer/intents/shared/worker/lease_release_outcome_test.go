@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const workerReleaseWarnMsg = "shared projection partition lease release failed; the lease expires on its TTL"
+const workerReleaseWarnMsg = "shared projection partition lease release failed; the lease may stay held until its TTL"
 
 // TestWorkerReleaseLogsOnlyOnFailure pins that a successful release logs no
 // WARN and that a failed release with no Logger does not panic (#12560).

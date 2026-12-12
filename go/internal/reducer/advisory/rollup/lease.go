@@ -73,5 +73,5 @@ func (m Maintainer) releaseLease(ctx context.Context, owner string, claimErr err
 	} else {
 		attrs = append(attrs, slog.String("release_trigger", "cycle_exit"))
 	}
-	m.Logger.Warn("failed to release advisory catalog rollup lease; the lease expires on its TTL", attrs...)
+	m.Logger.Warn("failed to release advisory catalog rollup lease; the lease may stay held until its TTL", attrs...)
 }

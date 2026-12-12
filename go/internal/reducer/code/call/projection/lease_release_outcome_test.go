@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const codeCallReleaseWarnMsg = "code call partition lease release failed; the lease expires on its TTL"
+const codeCallReleaseWarnMsg = "code call partition lease release failed; the lease may stay held until its TTL"
 
 // TestCodeCallAcquireReportsNotClaimedOnError pins claimed=false on both
 // claim error paths of acquireCycleLease (#12560).

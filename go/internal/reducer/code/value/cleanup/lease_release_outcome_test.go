@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-const cleanupReleaseWarnMsg = "code value-flow stale cleanup partition lease release failed; the lease expires on its TTL"
+const cleanupReleaseWarnMsg = "code value-flow stale cleanup partition lease release failed; the lease may stay held until its TTL"
 
 // TestCleanupReleaseLogsOnlyOnFailure pins that a successful release logs no
 // WARN and that a failed release with no Logger does not panic (#12560).

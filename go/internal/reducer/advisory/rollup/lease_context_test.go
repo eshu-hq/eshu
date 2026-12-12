@@ -269,7 +269,7 @@ func TestRollupStopsHeartbeatBeforeRelease(t *testing.T) {
 func TestRollupReleaseWarnPinKeys(t *testing.T) {
 	t.Parallel()
 	releaseErr := errors.New("postgres release failed")
-	const wantMsg = "failed to release advisory catalog rollup lease; the lease expires on its TTL"
+	const wantMsg = "failed to release advisory catalog rollup lease; the lease may stay held until its TTL"
 
 	for _, tc := range []struct {
 		name        string

@@ -86,7 +86,7 @@ func releaseSharedPartitionLease(
 	} else {
 		attrs = append(attrs, slog.String("release_trigger", "cycle_exit"))
 	}
-	cfg.Logger.WarnContext(releaseCtx, "shared projection partition lease release failed; the lease expires on its TTL", attrs...)
+	cfg.Logger.WarnContext(releaseCtx, "shared projection partition lease release failed; the lease may stay held until its TTL", attrs...)
 }
 
 type sharedProjectionLeaseHeartbeatStop func() error

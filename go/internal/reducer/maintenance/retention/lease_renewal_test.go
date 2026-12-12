@@ -190,7 +190,7 @@ func TestRetentionRenewalErrorPreservesUnderlyingCause(t *testing.T) {
 		for line := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
 			var entry map[string]any
 			require.NoError(t, json.Unmarshal([]byte(line), &entry))
-			if entry["msg"] == "generation retention partition lease release failed; the lease expires on its TTL" {
+			if entry["msg"] == "generation retention partition lease release failed; the lease may stay held until its TTL" {
 				releaseEntry = entry
 				break
 			}

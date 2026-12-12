@@ -188,7 +188,7 @@ func (r *Runner) releaseLease(ctx context.Context, claimErr error) {
 	}
 	r.Logger.WarnContext(
 		releaseCtx,
-		"graph orphan sweep partition lease release failed; the lease expires on its TTL",
+		"graph orphan sweep partition lease release failed; the lease may stay held until its TTL",
 		attrs...,
 	)
 }

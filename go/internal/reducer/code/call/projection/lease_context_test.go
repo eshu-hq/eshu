@@ -339,7 +339,7 @@ func TestCodeCallHeartbeatStopRepeatable(t *testing.T) {
 func TestCodeCallReleaseWarnPinKeys(t *testing.T) {
 	t.Parallel()
 	releaseErr := errors.New("postgres release failed")
-	const wantMsg = "code call partition lease release failed; the lease expires on its TTL"
+	const wantMsg = "code call partition lease release failed; the lease may stay held until its TTL"
 
 	for _, tc := range []struct {
 		name        string

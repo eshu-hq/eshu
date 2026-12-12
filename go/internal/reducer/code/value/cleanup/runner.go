@@ -215,7 +215,7 @@ func (r *Runner) releaseLease(ctx context.Context, claimErr error) {
 	}
 	r.Logger.WarnContext(
 		releaseCtx,
-		"code value-flow stale cleanup partition lease release failed; the lease expires on its TTL",
+		"code value-flow stale cleanup partition lease release failed; the lease may stay held until its TTL",
 		attrs...,
 	)
 }

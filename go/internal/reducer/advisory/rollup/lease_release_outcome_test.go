@@ -15,7 +15,7 @@ import (
 	pgrollup "github.com/eshu-hq/eshu/go/internal/storage/postgres/advisory/rollup"
 )
 
-const rollupReleaseWarnMsg = "failed to release advisory catalog rollup lease; the lease expires on its TTL"
+const rollupReleaseWarnMsg = "failed to release advisory catalog rollup lease; the lease may stay held until its TTL"
 
 // TestRollupClaimErrorsReportNoRemainingWork pins workRemains=false on both
 // claim error paths, so a caller never loops on a failed claim (#12560).

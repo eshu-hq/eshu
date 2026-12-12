@@ -191,7 +191,7 @@ func (r *Runner) releasePartitionLease(ctx context.Context, ttl time.Duration, c
 	}
 	r.Logger.WarnContext(
 		releaseCtx,
-		"generation retention partition lease release failed; the lease expires on its TTL",
+		"generation retention partition lease release failed; the lease may stay held until its TTL",
 		attrs...,
 	)
 }

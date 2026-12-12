@@ -84,7 +84,7 @@ func (m SupplyChainImpactWinnersMaintainer) releaseWinnersLease(
 		} else {
 			attrs = append(attrs, slog.String("release_trigger", "cycle_exit"))
 		}
-		m.Logger.WarnContext(releaseCtx, "failed to release supply chain impact winners lease; the lease expires on its TTL", attrs...)
+		m.Logger.WarnContext(releaseCtx, "failed to release supply chain impact winners lease; the lease may stay held until its TTL", attrs...)
 	}
 	return err
 }

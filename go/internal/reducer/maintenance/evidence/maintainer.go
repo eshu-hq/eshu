@@ -183,7 +183,7 @@ func (m Maintainer) releaseLease(ctx context.Context, claimErr error) error {
 		} else {
 			attrs = append(attrs, "release_trigger", "cycle_exit")
 		}
-		m.Logger.Warn("failed to release collector evidence summary lease; the lease expires on its TTL", attrs...)
+		m.Logger.Warn("failed to release collector evidence summary lease; the lease may stay held until its TTL", attrs...)
 	}
 	return err
 }
