@@ -6,6 +6,7 @@ package finding
 import (
 	"context"
 	"log/slog"
+	"strings"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"go.opentelemetry.io/otel/metric"
@@ -118,13 +119,14 @@ func decodeCoverageWarnings(
 			postureCuts[service] = struct{}{}
 			continue
 		}
-		detail := coverageWarning{warningKind: warning.WarningKind, errorClass: derefPtr(warning.ErrorClass)}
+		detail := coverageWarning{warningKind: warning.WarningKind, errorClass: strings.ToLower(strings.TrimSpace(derefPtr(warning.ErrorClass)))}
 		// Classify a TA warning before collapsing by service: a transient
 		// one (throttled or network_timeout) is not coverage and must never
 		// shadow a covering TA warning in the same generation, so only
 		// covering warnings reach the smallest-detail collapse below. TA
-		// kinds are not carried (awscarry K2), so a transient failure
-		// leaves the prior TA rows in place with no carry age bound.
+		// kinds are not carried (awscarry K2), so the transient warning
+		// alone leaves prior TA rows in place with no carry age bound,
+		// unless another signal in the same generation covers TA.
 		// eshu-hq/eshu#12482 removes this exclusion once TA carry-forward
 		// lands.
 		if service == "trustedadvisor" && secfinding.IsTransientTrustedAdvisorErrorClass(detail.errorClass) {
@@ -150,8 +152,10 @@ func recordSliceSkippedWarnings(ctx context.Context, instruments *telemetry.Inst
 }
 
 // recordTransientTAWarnings logs and counts each transient Trusted Advisor
-// warning excluded from coverage, so an operator sees that prior TA rows
-// stayed in the posture tables because the loader failed transiently.
+// warning excluded from TA coverage, so an operator sees that the warning
+// alone did not cover TA: prior TA rows stay in place unless another signal
+// in the same generation (TA facts, a control-plane fact, or a covering
+// non-transient TA warning) covers TA.
 func recordTransientTAWarnings(
 	ctx context.Context,
 	instruments *telemetry.Instruments,
@@ -159,6 +163,7 @@ func recordTransientTAWarnings(
 	transientTA []coverageWarning,
 ) {
 	for _, warning := range transientTA {
+		errorClass := strings.ToLower(strings.TrimSpace(warning.errorClass))
 		slog.InfoContext(
 			ctx, "transient trusted advisor warning excluded from coverage",
 			log.ScopeID(scopeID),
@@ -166,12 +171,12 @@ func recordTransientTAWarnings(
 			log.Domain(string(reducercontract.DomainCloudSecurityFindingMaterialization)),
 			slog.String("service", "trustedadvisor"),
 			slog.String("warning_kind", warning.warningKind),
-			slog.String("error_class", warning.errorClass),
+			slog.String("error_class", errorClass),
 		)
 		if instruments != nil && instruments.CloudSecurityFindingTransientTAWarningsExcluded != nil {
 			instruments.CloudSecurityFindingTransientTAWarningsExcluded.Add(ctx, 1, metric.WithAttributes(
 				telemetry.AttrService("trustedadvisor"),
-				telemetry.AttrErrorClass(warning.errorClass),
+				telemetry.AttrErrorClass(errorClass),
 			))
 		}
 	}

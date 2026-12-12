@@ -278,16 +278,16 @@ func (c batchServiceCoverage) findingStoreComplete() bool {
 }
 
 // shouldPersistTAChecks reports whether the pass replaces the scope's Trusted
-// Advisor checks. TA facts, a trustedadvisor control-plane fact, and a
-// covering trustedadvisor warning each count: the loader ran in this
-// generation, so the checks it committed are its whole answer and prior
-// checks absent from the generation retract (eshu-hq/eshu#12523). A
-// trustedadvisor slice replaces its checks too, except when the
-// generation's only TA signal is a transient TA warning: no TA facts, no
-// control-plane fact, and no covering warning, so the prior checks stay.
-// A truly empty trustedadvisor slice still retracts.
+// Advisor checks. TA facts (checks or resources), a trustedadvisor
+// control-plane fact, and a covering trustedadvisor warning each count: the
+// loader ran in this generation, so the checks it committed are its whole
+// answer and prior checks absent from the generation retract
+// (eshu-hq/eshu#12523). A trustedadvisor slice replaces its checks too,
+// except when the generation's only TA signal is a transient TA warning: no
+// TA facts, no control-plane fact, and no covering warning, so the prior
+// checks stay. A truly empty trustedadvisor slice still retracts.
 func (c batchServiceCoverage) shouldPersistTAChecks() bool {
-	if c.hasTAChecks || c.hasTAWarning || c.controlPlane.hasService("trustedadvisor") {
+	if c.hasTAChecks || c.hasTAResources || c.hasTAWarning || c.controlPlane.hasService("trustedadvisor") {
 		return true
 	}
 	if c.serviceSlice == "trustedadvisor" {

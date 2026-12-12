@@ -52,7 +52,9 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   evidence. A transient TA warning covers nothing, so prior checks and
   resources stay, even on a `trustedadvisor` slice, with no carry age bound
   until a later pass answers; a truly empty `trustedadvisor` slice still
-  retracts. TA kinds are not carried forward, and #12482 will remove this
+  retracts. A transient-only TA warning leaves `emptyGen` unchanged
+  (matching `main`), and the projector schedules no intent for it. TA kinds
+  are not carried forward, and #12482 will remove this
   exclusion once TA carry lands. A finding-service warning never covers
   checks, and on a dedicated scope only the `trustedadvisor` slice's warning
   counts for them.

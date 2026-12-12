@@ -149,7 +149,7 @@ func TestTransientTAWarningCoverage(t *testing.T) {
 	t.Run("trustedadvisor slice TA facts win over transient warning", func(t *testing.T) {
 		t.Parallel()
 		const sliced = warningScopeID + ":trustedadvisor"
-		run, checks, _ := reduceTAWarningGeneration(t, sliced, scopedEnvelopes(sliced, []facts.Envelope{
+		run, checks, resources := reduceTAWarningGeneration(t, sliced, scopedEnvelopes(sliced, []facts.Envelope{
 			taCheckEnvelope("ta-1", "dedup-kept"),
 			warningEnvelope("w-ta", "trustedadvisor", "loader_failed", "throttled"),
 		}))
@@ -160,7 +160,30 @@ func TestTransientTAWarningCoverage(t *testing.T) {
 		if len(checks.writes) != 1 || len(checks.writes[0].Rows) != 1 {
 			t.Fatalf("TA check writes = %+v, want one write with the present row", checks.writes)
 		}
+		if len(resources.writes) != 1 || len(resources.writes[0].Rows) != 0 || !resources.writes[0].Complete {
+			t.Fatalf("TA resource writes = %+v, want one complete empty write", resources.writes)
+		}
 	})
+}
+
+// TestShouldPersistTAChecksWithTAResourcesTransient pins that a
+// trustedadvisor slice with TA resources and a transient warning persists
+// checks too, matching TA facts, so resources never replace while checks skip.
+func TestShouldPersistTAChecksWithTAResourcesTransient(t *testing.T) {
+	t.Parallel()
+
+	withResources := batchServiceCoverage{
+		serviceSlice: "trustedadvisor", hasTransientTAWarning: true, hasTAResources: true,
+	}
+	if !withResources.shouldPersistTAChecks() || !withResources.shouldPersistTAResources() {
+		t.Fatal("TA resources + transient warning must persist both TA checks and resources")
+	}
+	transientOnly := batchServiceCoverage{
+		serviceSlice: "trustedadvisor", hasTransientTAWarning: true,
+	}
+	if transientOnly.shouldPersistTAChecks() || transientOnly.shouldPersistTAResources() {
+		t.Fatal("transient-only trustedadvisor slice must persist neither TA checks nor resources")
+	}
 }
 
 // captureTALogRecords returns a drain for the TA retraction and transient
@@ -195,7 +218,7 @@ func TestTARetractionLogCoverageReason(t *testing.T) {
 
 	reduceTAWarningGeneration(t, warningScopeID, []facts.Envelope{
 		warningEnvelope("w-ta-c", "trustedadvisor", "service_skipped", "not_found"),
-		warningEnvelope("w-ta-t", "trustedadvisor", "loader_failed", "throttled"),
+		warningEnvelope("w-ta-t", "trustedadvisor", "loader_failed", " Throttled "),
 	})
 	got := records()
 	if len(got) != 2 {
@@ -255,6 +278,14 @@ func TestTransientTAWarningSpanAndMetrics(t *testing.T) {
 				taBudgetExhaustedEnvelope("w-ta-budget"),
 			},
 			wantPoints: map[string]int64{"trustedadvisor/throttled": 1, "trustedadvisor/network_timeout": 1},
+		},
+		{
+			name: "transient padded mixed case canonicalizes",
+			envelopes: []facts.Envelope{
+				warningResourceEnvelope("org-1", "aws_organizations_account"),
+				warningEnvelope("w-ta", "trustedadvisor", "loader_failed", " Throttled "),
+			},
+			wantPoints: map[string]int64{"trustedadvisor/throttled": 1},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

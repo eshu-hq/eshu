@@ -1540,10 +1540,12 @@ type Instruments struct {
 	CloudSecurityFindingSliceSkippedWarnings metric.Int64Counter
 	// CloudSecurityFindingTransientTAWarningsExcluded counts transient
 	// Trusted Advisor aws_warning facts a cloud security finding pass
-	// excluded from retraction coverage (#12523), by service
+	// excluded from TA coverage (#12523), by service
 	// (trustedadvisor) and error_class (throttled or network_timeout).
-	// Each count means prior TA checks and resources stayed in the posture
-	// tables with no carry age bound until a later pass answers.
+	// The transient warning was excluded from TA coverage, so prior TA
+	// rows stay in place (with no carry age bound) unless another signal
+	// in the same generation (TA facts, a control-plane fact, or a
+	// covering non-transient TA warning) covers TA.
 	CloudSecurityFindingTransientTAWarningsExcluded metric.Int64Counter
 	// SupplyChainImpactFanOutSiteDuration records, per holder fan-out pass,
 	// the total seconds spent in each site the pass entered (in_flight_early,
@@ -5342,7 +5344,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.CloudSecurityFindingTransientTAWarningsExcluded, err = meter.Int64Counter(
 		"eshu_dp_cloud_security_finding_transient_ta_warnings_excluded_total",
-		metric.WithDescription("Transient Trusted Advisor aws_warning facts a cloud security finding pass excluded from retraction coverage, by service and error_class (#12523)"),
+		metric.WithDescription("Transient Trusted Advisor aws_warning facts a cloud security finding pass excluded from TA coverage, so prior TA rows stay unless TA facts, a control-plane fact, or a covering non-transient TA warning in the same generation covers TA, by service and error_class (#12523)"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register CloudSecurityFindingTransientTAWarningsExcluded counter: %w", err)
