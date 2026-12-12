@@ -184,18 +184,42 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertIn(target, workflow_text)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
 
-    def test_aws_cloud_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["aws_cloud"],
-            "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/cloud",
-        )
-        self.assertEqual(CONTRACT.DSNS["aws_cloud"], "ESHU_AWS_CLOUD_STORE_PROOF_DSN")
-        self.assertEqual(
-            CONTRACT.DATABASES["aws_cloud"],
-            "eshu_aws_cloud_scheduled",
-        )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["aws_cloud"], (1, 3))
-        self.assert_enrolled_globs("go/internal/storage/postgres/aws/cloud/*.go")
+    # Isolated-database groups: (group, package path under go/internal/,
+    # proof DSN env, MIN_GROUP_COUNTS). Each group's database is
+    # eshu_<group>_scheduled and its package files are enrolled by glob.
+    ISOLATED_DATABASE_GROUPS = (
+        ("aws_cloud", "storage/postgres/aws/cloud",
+         "ESHU_AWS_CLOUD_STORE_PROOF_DSN", (1, 3)),
+        ("clouddns", "storage/postgres/cloud/dns",
+         "ESHU_CLOUD_DNS_STORE_PROOF_DSN", (1, 2)),
+        ("cloudflare", "storage/postgres/cloudflare",
+         "ESHU_CLOUDFLARE_STORE_PROOF_DSN", (1, 2)),
+        ("terraform_catalog", "storage/postgres/terraform/catalog",
+         "ESHU_TERRAFORM_CATALOG_PROOF_DSN", (1, 3)),
+        ("deploy_config", "storage/postgres/deploy/config",
+         "ESHU_POSTGRES_TEST_DSN", (1, 2)),
+        ("kubernetes_objects", "storage/postgres/kubernetes",
+         "ESHU_KUBERNETES_LIVE_OBJECTS_STORE_PROOF_DSN", (1, 7)),
+        ("observability_assets", "storage/postgres/observabilityassets",
+         "ESHU_OBSERVABILITY_ASSETS_STORE_PROOF_DSN", (1, 3)),
+        ("pagerduty_entities", "storage/postgres/pagerdutyentities",
+         "ESHU_PAGERDUTY_ENTITIES_STORE_PROOF_DSN", (1, 2)),
+        ("cloud_posture", "storage/postgres/cloudposture",
+         "ESHU_CLOUD_POSTURE_STORE_PROOF_DSN", (1, 2)),
+        ("ssmhost", "storage/postgres/facts/ssmhost",
+         "ESHU_SSM_HOST_STORE_PROOF_DSN", (1, 1)),
+    )
+
+    def test_isolated_database_group_and_contract_entries(self) -> None:
+        for group, package, dsn, counts in self.ISOLATED_DATABASE_GROUPS:
+            with self.subTest(group=group):
+                self.assertEqual(
+                    CONTRACT.PACKAGES[group], f"github.com/eshu-hq/eshu/go/internal/{package}"
+                )
+                self.assertEqual(CONTRACT.DSNS[group], dsn)
+                self.assertEqual(CONTRACT.DATABASES[group], f"eshu_{group}_scheduled")
+                self.assertEqual(CONTRACT.MIN_GROUP_COUNTS[group], counts)
+                self.assert_enrolled_globs(f"go/internal/{package}/*.go")
 
     def test_readiness_shape_a_and_workflow_control_paths_enrolled_in_pr_paths(self) -> None:
         for target in (
@@ -208,141 +232,15 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertIn(target, CONTRACT.PR_PATHS)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
 
-    def test_delta_union_admin_env_enrolled_in_disposable_storage(self) -> None:
-        """Keep the delta-union proof on the existing disposable storage leg."""
+    def test_disposable_storage_admin_envs(self) -> None:
+        """Keep the delta-union and #12614 secrets/IAM proofs on the disposable storage leg."""
         prefixes = CONTRACT.ADMIN_ENVS["disposable_storage"]
-        self.assertIn("ESHU_TEST_DELTA_UNION_POSTGRES", prefixes)
-        expanded = {f"{prefix}_DSN" for prefix in prefixes} | {
-            f"{prefix}_DISPOSABLE" for prefix in prefixes
-        }
-        self.assertIn("ESHU_TEST_DELTA_UNION_POSTGRES_DSN", expanded)
-        self.assertIn("ESHU_TEST_DELTA_UNION_POSTGRES_DISPOSABLE", expanded)
-
-    def test_secrets_iam_expansion_admin_env_enrolled_in_disposable_storage(self) -> None:
-        """Keep the #12614 planner proof on the disposable storage leg."""
-        prefixes = CONTRACT.ADMIN_ENVS["disposable_storage"]
-        self.assertIn("ESHU_TEST_SECRETS_IAM_EXPANSION_POSTGRES", prefixes)
-        expanded = {f"{prefix}_DSN" for prefix in prefixes} | {
-            f"{prefix}_DISPOSABLE" for prefix in prefixes
-        }
-        self.assertIn("ESHU_TEST_SECRETS_IAM_EXPANSION_POSTGRES_DSN", expanded)
-        self.assertIn("ESHU_TEST_SECRETS_IAM_EXPANSION_POSTGRES_DISPOSABLE", expanded)
-
-    def test_clouddns_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["clouddns"],
-            "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns",
-        )
-        self.assertEqual(CONTRACT.DSNS["clouddns"], "ESHU_CLOUD_DNS_STORE_PROOF_DSN")
-        self.assertEqual(
-            CONTRACT.DATABASES["clouddns"],
-            "eshu_clouddns_scheduled",
-        )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["clouddns"], (1, 2))
-        self.assert_enrolled_globs("go/internal/storage/postgres/cloud/dns/*.go")
-
-    def test_cloudflare_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["cloudflare"],
-            "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudflare",
-        )
-        self.assertEqual(CONTRACT.DSNS["cloudflare"], "ESHU_CLOUDFLARE_STORE_PROOF_DSN")
-        self.assertEqual(
-            CONTRACT.DATABASES["cloudflare"],
-            "eshu_cloudflare_scheduled",
-        )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["cloudflare"], (1, 2))
-        self.assert_enrolled_globs("go/internal/storage/postgres/cloudflare/*.go")
-
-    def test_terraform_catalog_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["terraform_catalog"],
-            "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog",
-        )
-        self.assertEqual(CONTRACT.DSNS["terraform_catalog"], "ESHU_TERRAFORM_CATALOG_PROOF_DSN")
-        self.assertEqual(
-            CONTRACT.DATABASES["terraform_catalog"],
-            "eshu_terraform_catalog_scheduled",
-        )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["terraform_catalog"], (1, 3))
-        self.assert_enrolled_globs("go/internal/storage/postgres/terraform/catalog/*.go")
-
-    def test_deploy_config_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["deploy_config"],
-            "github.com/eshu-hq/eshu/go/internal/storage/postgres/deploy/config",
-        )
-        self.assertEqual(CONTRACT.DSNS["deploy_config"], "ESHU_POSTGRES_TEST_DSN")
-        self.assertEqual(
-            CONTRACT.DATABASES["deploy_config"],
-            "eshu_deploy_config_scheduled",
-        )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["deploy_config"], (1, 2))
-        self.assert_enrolled_globs("go/internal/storage/postgres/deploy/config/*.go")
-
-    def test_kubernetes_objects_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["kubernetes_objects"],
-            "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes",
-        )
-        self.assertEqual(
-            CONTRACT.DSNS["kubernetes_objects"],
-            "ESHU_KUBERNETES_LIVE_OBJECTS_STORE_PROOF_DSN",
-        )
-        self.assertEqual(
-            CONTRACT.DATABASES["kubernetes_objects"],
-            "eshu_kubernetes_objects_scheduled",
-        )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["kubernetes_objects"], (1, 7))
-        self.assert_enrolled_globs("go/internal/storage/postgres/kubernetes/*.go")
-
-    def test_observability_assets_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["observability_assets"],
-            "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets",
-        )
-        self.assertEqual(
-            CONTRACT.DSNS["observability_assets"],
-            "ESHU_OBSERVABILITY_ASSETS_STORE_PROOF_DSN",
-        )
-        self.assertEqual(
-            CONTRACT.DATABASES["observability_assets"],
-            "eshu_observability_assets_scheduled",
-        )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["observability_assets"], (1, 3))
-        self.assert_enrolled_globs("go/internal/storage/postgres/observabilityassets/*.go")
-
-    def test_pagerduty_entities_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["pagerduty_entities"],
-            "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities",
-        )
-        self.assertEqual(
-            CONTRACT.DSNS["pagerduty_entities"],
-            "ESHU_PAGERDUTY_ENTITIES_STORE_PROOF_DSN",
-        )
-        self.assertEqual(
-            CONTRACT.DATABASES["pagerduty_entities"],
-            "eshu_pagerduty_entities_scheduled",
-        )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["pagerduty_entities"], (1, 2))
-        self.assert_enrolled_globs("go/internal/storage/postgres/pagerdutyentities/*.go")
-
-    def test_cloud_posture_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["cloud_posture"],
-            "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture",
-        )
-        self.assertEqual(
-            CONTRACT.DSNS["cloud_posture"],
-            "ESHU_CLOUD_POSTURE_STORE_PROOF_DSN",
-        )
-        self.assertEqual(
-            CONTRACT.DATABASES["cloud_posture"],
-            "eshu_cloud_posture_scheduled",
-        )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["cloud_posture"], (1, 2))
-        self.assert_enrolled_globs("go/internal/storage/postgres/cloudposture/*.go")
+        for prefix in (
+            "ESHU_TEST_DELTA_UNION_POSTGRES",
+            "ESHU_TEST_SECRETS_IAM_EXPANSION_POSTGRES",
+        ):
+            with self.subTest(prefix=prefix):
+                self.assertIn(prefix, prefixes)
 
     def test_coordinator_group_and_contract_entries(self) -> None:
         self.assertEqual(
@@ -383,19 +281,6 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertIn(pattern, CONTRACT.PR_PATHS)
             self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
         self.assertEqual(list(CONTRACT.PACKAGES)[-1], "coordinator")
-
-    def test_ssmhost_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["ssmhost"],
-            "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost",
-        )
-        self.assertEqual(CONTRACT.DSNS["ssmhost"], "ESHU_SSM_HOST_STORE_PROOF_DSN")
-        self.assertEqual(
-            CONTRACT.DATABASES["ssmhost"],
-            "eshu_ssmhost_scheduled",
-        )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["ssmhost"], (1, 1))
-        self.assert_enrolled_globs("go/internal/storage/postgres/facts/ssmhost/*.go")
 
     def test_reducer_lock_session_group_and_contract_entries(self) -> None:
         group, source = "reducer_lock_session", "go/cmd/reducer/package_manifest_backfill.go"
