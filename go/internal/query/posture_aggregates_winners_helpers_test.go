@@ -17,13 +17,14 @@ import (
 const postureWinnersTable = "supply_chain_impact_canonical_winners"
 
 // seedPostureImpactWinners inserts the 2,000-row winners corpus and its
-// materialization marker in one transaction that commits synchronously. CI
-// runs ephemeral Postgres with ALTER SYSTEM SET synchronous_commit = off, and
-// under async commit the seed's commit record may not be flushed when VACUUM
-// runs, so hint bits and the visibility map lag (#12601, #12607). That is a
-// second possible cause of #12618, next to a held snapshot: the synchronous
-// commit covers this one and WaitAllVisible covers the other. Neither was
-// proven to be the CI cause.
+// materialization marker in one transaction that commits synchronously.
+// Some CI Postgres services run with ALTER SYSTEM SET synchronous_commit =
+// off (live-postgres-readiness.yml, reducer-contention-gate.yml), and under
+// async commit the seed's commit record may not be flushed when VACUUM runs,
+// so hint bits and the visibility map lag (#12601, #12607). The synchronous
+// commit removes that cause; WaitAllVisible covers a held snapshot. The
+// scheduled-bulk job where #12618 failed leaves synchronous_commit on, so
+// neither is proven to be that failure's cause.
 func seedPostureImpactWinners(t *testing.T, ctx context.Context, db *sql.DB, readAt time.Time) {
 	t.Helper()
 	tx, err := db.BeginTx(ctx, nil)
