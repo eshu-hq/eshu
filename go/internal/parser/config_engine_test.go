@@ -76,3 +76,64 @@ func TestPHPFPMBehindNginxConfiguration(t *testing.T) {
 		t.Fatalf("FPM rows = %#v", rows)
 	}
 }
+
+func TestEngineParsePathScopesEnvironmentToRepoRoot(t *testing.T) {
+	t.Parallel()
+
+	// Nest the repository root inside a parent directory named environments/prod
+	// so any leak from outside repoRoot would falsely label base/ files as prod.
+	parent := filepath.Join(t.TempDir(), "environments", "prod")
+	root := filepath.Join(parent, "gitops-repo")
+
+	yamlOverlay := filepath.Join(root, "overlays", "platform-qa", "deploy.yaml")
+	yamlBase := filepath.Join(root, "base", "deploy.yaml")
+	hclEnv := filepath.Join(root, "environments", "retail-qa", "main.tf")
+
+	for p, body := range map[string]string{
+		yamlOverlay: "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n",
+		yamlBase:    "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: base-web\n",
+		hclEnv:      "resource \"aws_s3_bucket\" \"logs\" {\n  bucket = \"logs\"\n}\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	engine, err := DefaultEngine()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	parsedOverlay, err := engine.ParsePath(root, yamlOverlay, false, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	k8sOverlay, _ := parsedOverlay["k8s_resources"].([]map[string]any)
+	if len(k8sOverlay) != 1 || k8sOverlay[0]["environment"] != "platform-qa" {
+		t.Fatalf("overlay k8s_resources = %#v, want environment=platform-qa", k8sOverlay)
+	}
+
+	parsedBase, err := engine.ParsePath(root, yamlBase, false, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	k8sBase, _ := parsedBase["k8s_resources"].([]map[string]any)
+	if len(k8sBase) != 1 {
+		t.Fatalf("base k8s_resources = %#v, want 1 row", k8sBase)
+	}
+	if got, ok := k8sBase[0]["environment"]; ok {
+		t.Fatalf("base k8s_resources leaked environment=%#v from parent dir outside repoRoot", got)
+	}
+
+	parsedHCL, err := engine.ParsePath(root, hclEnv, false, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tfRows, _ := parsedHCL["terraform_resources"].([]map[string]any)
+	if len(tfRows) != 1 || tfRows[0]["environment"] != "retail-qa" {
+		t.Fatalf("hcl terraform_resources = %#v, want environment=retail-qa", tfRows)
+	}
+}
