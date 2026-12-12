@@ -246,7 +246,7 @@ func (r *Runner) renewPartitionLeaseLoop(
 						telemetry.PhaseAttr(telemetry.PhaseReduction),
 					)
 				}
-				cancelPass(errGenerationRetentionLeaseRenewalFailed)
+				cancelPass(fmt.Errorf("%w: %w", errGenerationRetentionLeaseRenewalFailed, err))
 				return
 			}
 			if !renewed {

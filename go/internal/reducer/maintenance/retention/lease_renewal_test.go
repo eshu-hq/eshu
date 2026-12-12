@@ -6,10 +6,13 @@ package retention
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -145,6 +148,58 @@ func TestGenerationRetentionRunnerRenewalErrorCancelsInFlightPass(t *testing.T) 
 			}
 			leaseMgr.mu.Unlock()
 		}, "generation retention partition lease renewal failed", 1)
+	})
+}
+
+// TestRetentionRenewalErrorPreservesUnderlyingCause pins that a failed
+// renewal wraps the underlying error alongside
+// errGenerationRetentionLeaseRenewalFailed so passCtx's cancel cause and
+// the release-failure WARN's claim_error carry the real renewal error
+// while errors.Is still matches both sentinels (#12560).
+func TestRetentionRenewalErrorPreservesUnderlyingCause(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		renewErr := errors.New("postgres renewal connection reset")
+		releaseErr := errors.New("postgres release connection reset")
+		leases := &leaseContextManager{
+			claimFn: func(_ context.Context, call int) (bool, error) {
+				if call == 1 {
+					return true, nil
+				}
+				return false, renewErr
+			},
+			releaseErr: releaseErr,
+		}
+		var logs bytes.Buffer
+		runner := &Runner{
+			LeaseManager: leases,
+			Logger:       slog.New(slog.NewJSONHandler(&logs, nil)),
+			Config:       Config{LeaseOwner: "o-1", LeaseTTL: time.Minute},
+		}
+		passCtx, acquired, release, err := runner.acquirePartitionLease(context.Background())
+		require.NoError(t, err)
+		require.True(t, acquired)
+		<-passCtx.Done()
+		cause := context.Cause(passCtx)
+		require.ErrorIs(t, cause, errGenerationRetentionLeaseLost)
+		require.ErrorIs(t, cause, errGenerationRetentionLeaseRenewalFailed)
+		require.ErrorIs(t, cause, renewErr)
+		release()
+
+		var releaseEntry map[string]any
+		for line := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
+			var entry map[string]any
+			require.NoError(t, json.Unmarshal([]byte(line), &entry))
+			if entry["msg"] == "generation retention partition lease release failed; the lease expires on its TTL" {
+				releaseEntry = entry
+				break
+			}
+		}
+		require.NotNil(t, releaseEntry, "expected release failure WARN in logs: %s", logs.String())
+		require.Equal(t, "claim_error", releaseEntry["release_trigger"])
+		claimErrStr, _ := releaseEntry["claim_error"].(string)
+		require.Contains(t, claimErrStr, renewErr.Error())
+		assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 	})
 }
 

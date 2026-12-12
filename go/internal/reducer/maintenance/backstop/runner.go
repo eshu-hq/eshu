@@ -257,30 +257,28 @@ func (r *Runner) runShard(ctx context.Context, cfg Config, corpusState CorpusSta
 
 	stopHeartbeat := r.startShardHeartbeat(workCtx, cancelWork, cfg, shardID)
 	defer func() {
-		stopHeartbeat()
+		_ = stopHeartbeat()
 		r.releaseShardLease(ctx, cfg, shardID, nil)
 	}()
 
 	cursor := r.cursorFor(shardID)
 	snapshot, err := r.Store.LoadShardWindow(workCtx, shardID, cfg.ShardCount, cursor, cfg.WindowLimit)
 	if err != nil {
-		stopHeartbeat()
-		if cause := leaseLostCause(workCtx); cause != nil {
+		if cause := leaseLostCause(workCtx, stopHeartbeat()); cause != nil {
 			r.Instruments.RecordRelationshipBackstopShard(context.WithoutCancel(ctx), telemetry.RelationshipMaintenanceOutcomeLeaseLost, time.Since(shardStart))
 			return cause
 		}
 		r.Instruments.RecordRelationshipBackstopShard(ctx, telemetry.RelationshipMaintenanceOutcomeError, time.Since(shardStart))
 		return fmt.Errorf("load shard window (cursor=%q): %w", cursor, err)
 	}
-	if cause := leaseLostCause(workCtx); cause != nil {
-		stopHeartbeat()
+	if cause := leaseLostCause(workCtx, nil); cause != nil {
+		_ = stopHeartbeat()
 		r.Instruments.RecordRelationshipBackstopShard(context.WithoutCancel(ctx), telemetry.RelationshipMaintenanceOutcomeLeaseLost, time.Since(shardStart))
 		return cause
 	}
 
 	if len(snapshot.Partitions) == 0 {
-		stopHeartbeat()
-		if cause := leaseLostCause(workCtx); cause != nil {
+		if cause := leaseLostCause(workCtx, stopHeartbeat()); cause != nil {
 			r.Instruments.RecordRelationshipBackstopShard(context.WithoutCancel(ctx), telemetry.RelationshipMaintenanceOutcomeLeaseLost, time.Since(shardStart))
 			return cause
 		}
@@ -305,8 +303,7 @@ func (r *Runner) runShard(ctx context.Context, cfg Config, corpusState CorpusSta
 
 	triggerStart := time.Now()
 	repairResult, err := r.Store.RepairPartitions(workCtx, corpusState, driftedPartitions, allWindow)
-	stopHeartbeat()
-	if leaseCause := leaseLostCause(workCtx); err != nil || leaseCause != nil {
+	if leaseCause := leaseLostCause(workCtx, stopHeartbeat()); err != nil || leaseCause != nil {
 		metricCtx := context.WithoutCancel(ctx)
 		r.Instruments.RecordRelationshipIncrementalTrigger(metricCtx, telemetry.RelationshipIncrementalTriggerKindBackstop, telemetry.RelationshipMaintenanceOutcomeError, time.Since(triggerStart))
 		if leaseCause != nil {
@@ -340,7 +337,10 @@ func (r *Runner) runShard(ctx context.Context, cfg Config, corpusState CorpusSta
 	return nil
 }
 
-func leaseLostCause(ctx context.Context) error {
+func leaseLostCause(ctx context.Context, heartbeatErr error) error {
+	if errors.Is(heartbeatErr, ErrLeaseLost) {
+		return heartbeatErr
+	}
 	if cause := context.Cause(ctx); errors.Is(cause, ErrLeaseLost) {
 		return cause
 	}

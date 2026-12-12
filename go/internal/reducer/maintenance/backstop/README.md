@@ -54,7 +54,7 @@ See `doc.go` for package invariants and guarantees.
   `ReleasePartitionLease` begins its transaction on the release context, so
   its `COMMIT` is bounded too. Every claim error is followed by an
   owner-scoped release, because a claim can commit before it errors; a
-  release failure WARN carries `lease_domain`, `shard_id`, `lease_owner`, and
+  release failure WARN carries `domain`, `shard_id`, `lease_owner`, and
   `release_trigger` (`claim_error` with `claim_error`, or `cycle_exit`).
   A renewal error that lands after the heartbeat stops is dropped, because
   no error class proves the lease was lost and the release follows. A

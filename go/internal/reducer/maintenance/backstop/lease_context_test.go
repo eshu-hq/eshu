@@ -4,8 +4,11 @@
 package backstop
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -29,6 +32,7 @@ type leaseContextStore struct {
 	calls          []leaseCall
 	claimFn        func(ctx context.Context, call int) (bool, error)
 	releaseFn      func()
+	releaseErr     error
 }
 
 func (s *leaseContextStore) ClaimPartitionLease(ctx context.Context, domain string, partitionID, partitionCount int, owner string, _ time.Duration) (bool, error) {
@@ -56,11 +60,12 @@ func (s *leaseContextStore) ReleasePartitionLease(ctx context.Context, domain st
 	s.releases++
 	s.releaseCtxErrs = append(s.releaseCtxErrs, ctx.Err())
 	fn := s.releaseFn
+	err := s.releaseErr
 	s.mu.Unlock()
 	if fn != nil {
 		fn()
 	}
-	return nil
+	return err
 }
 
 // leaseCalls returns every claim, renewal, and release recorded so far.
@@ -162,7 +167,9 @@ func TestBackstopHeartbeatRenewalSurvivesStopCancel(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("heartbeat renewal never ran")
 	}
-	stop()
+	if err := stop(); err != nil {
+		t.Fatalf("stop() error = %v, want nil", err)
+	}
 	claimErrs, claimDL, claimExit, _, _ := leases.snapshot()
 	if len(claimErrs) == 0 {
 		t.Fatal("no renewal recorded")
@@ -194,7 +201,9 @@ func TestBackstopHeartbeatStartsNoRenewalAfterStop(t *testing.T) {
 		leases := &leaseContextStore{}
 		runner := leaseContextRunner(nil, leases, time.Minute)
 		runner.heartbeatTicks = ticks
-		runner.startShardHeartbeat(workCtx, cancelWork, runner.Config.withDefaults(), 1)()
+		if err := runner.startShardHeartbeat(workCtx, cancelWork, runner.Config.withDefaults(), 1)(); err != nil {
+			t.Fatalf("trial %d: stop() error = %v, want nil", trial, err)
+		}
 		if claimErrs, _, _, _, _ := leases.snapshot(); len(claimErrs) != 0 {
 			t.Fatalf("trial %d: %d renewal(s) started after stop, want 0 (#12560)", trial, len(claimErrs))
 		}
@@ -271,4 +280,40 @@ func assertBackstopHeartbeatStopsBeforeRelease(t *testing.T, panics bool) {
 		t.Fatalf("panics=%v: releases = %d, want 1", panics, releases)
 	}
 	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
+}
+
+// TestBackstopReleaseWarnUsesDomainKey pins the release-failure WARN log
+// schema: it carries domain (matching sibling heartbeats), release_trigger,
+// and claim_error on a claim-error release (#12560).
+func TestBackstopReleaseWarnUsesDomainKey(t *testing.T) {
+	t.Parallel()
+	releaseErr := errors.New("postgres release failed")
+	leases := &leaseContextStore{
+		claimFn:    func(context.Context, int) (bool, error) { return true, errAmbiguousBackstopClaim },
+		releaseErr: releaseErr,
+	}
+	var logs bytes.Buffer
+	runner := leaseContextRunner(nil, leases, time.Minute)
+	runner.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
+	err := runner.runShard(context.Background(), runner.Config.withDefaults(), CorpusState{}, 1)
+	if !errors.Is(err, errAmbiguousBackstopClaim) {
+		t.Fatalf("runShard() error = %v, want claim error", err)
+	}
+	var entry map[string]any
+	if decErr := json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &entry); decErr != nil {
+		t.Fatalf("decode release WARN JSON %q: %v", logs.String(), decErr)
+	}
+	if got := entry["domain"]; got != LeaseDomain {
+		t.Fatalf("domain = %v, want %q", got, LeaseDomain)
+	}
+	if _, hasOldKey := entry["lease_domain"]; hasOldKey {
+		t.Fatalf("release WARN still carries lease_domain: %v", entry)
+	}
+	if got := entry["release_trigger"]; got != "claim_error" {
+		t.Fatalf("release_trigger = %v, want claim_error", got)
+	}
+	claimErrStr, _ := entry["claim_error"].(string)
+	if !strings.Contains(claimErrStr, errAmbiguousBackstopClaim.Error()) {
+		t.Fatalf("claim_error = %q, want %q", claimErrStr, errAmbiguousBackstopClaim.Error())
+	}
 }

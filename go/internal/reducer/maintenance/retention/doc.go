@@ -75,7 +75,10 @@
 // context, so its COMMIT is bounded too. Every claim or renewal error is
 // followed by an owner-scoped release, because either can commit before it
 // errors; a renewal refused because another owner holds the lease skips the
-// release. A renewal error that lands after the heartbeat stops is dropped
-// and the ordinary release runs; a refusal is reported even after stop,
-// with its lost-lease WARN, and the release is skipped.
+// release only while the parent context is still live (passCtx's cancel
+// cause is first-wins, so if the parent cancels first the owner-scoped
+// release still runs). A renewal error that lands after the heartbeat stops
+// is dropped and the ordinary release runs; a refusal is reported even after
+// stop, with its lost-lease WARN, and skips the release only while the
+// parent context is still live.
 package retention

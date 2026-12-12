@@ -33,7 +33,7 @@ func (r *Runner) releaseShardLease(ctx context.Context, cfg Config, shardID int,
 		return
 	}
 	attrs := []any{
-		slog.String("lease_domain", LeaseDomain),
+		slog.String("domain", LeaseDomain),
 		slog.Int("shard_id", shardID),
 		slog.Int("partition_id", shardID),
 		slog.Int("partition_count", cfg.ShardCount),
@@ -52,17 +52,20 @@ func (r *Runner) releaseShardLease(ctx context.Context, cfg Config, shardID int,
 
 // startShardHeartbeat renews shardID's lease at LeaseTTL/2 until the
 // returned stop function runs. A failed or refused renewal cancels
-// workCtx with ErrLeaseLost. Each renewal runs on the bounded
-// shutdown-surviving claim context, so stop waits for one in flight
-// instead of abandoning it mid-statement (#12560).
+// workCtx with ErrLeaseLost and is returned by the stop function so
+// runShard still reports ErrLeaseLost if the parent context canceled
+// first. Each renewal runs on the bounded shutdown-surviving claim
+// context, so stop waits for one in flight instead of abandoning it
+// mid-statement (#12560).
 func (r *Runner) startShardHeartbeat(
 	workCtx context.Context,
 	cancelWork context.CancelCauseFunc,
 	cfg Config,
 	shardID int,
-) func() {
+) func() error {
 	heartbeatCtx, cancelHeartbeat := context.WithCancel(workCtx)
 	heartbeatDone := make(chan struct{})
+	var leaseErr error
 	go func() {
 		defer close(heartbeatDone)
 		ticks := r.heartbeatTicks
@@ -87,13 +90,13 @@ func (r *Runner) startShardHeartbeat(
 				// error class proves the lease was lost and the
 				// owner-scoped release follows. A refusal is always
 				// reported, even after stop: it means another owner
-				// holds the shard, and the caller reads the work cause
-				// after stop to choose lease_lost over success (#12560).
+				// holds the shard, and stop returns the recorded
+				// ErrLeaseLost so the caller chooses lease_lost over
+				// success even if shutdown canceled workCtx first (#12560).
 				if renewErr != nil && heartbeatCtx.Err() != nil {
 					return
 				}
 				if renewErr != nil || !renewed {
-					var leaseErr error
 					if renewErr != nil {
 						leaseErr = fmt.Errorf("%w (shard=%d owner=%s): %w", ErrLeaseLost, shardID, cfg.Owner, renewErr)
 					} else {
@@ -118,8 +121,9 @@ func (r *Runner) startShardHeartbeat(
 			}
 		}
 	}()
-	return func() {
+	return func() error {
 		cancelHeartbeat()
 		<-heartbeatDone
+		return leaseErr
 	}
 }

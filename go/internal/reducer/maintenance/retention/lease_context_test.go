@@ -31,6 +31,7 @@ type leaseContextManager struct {
 	calls          []leaseCall
 	claimFn        func(ctx context.Context, call int) (bool, error)
 	releaseFn      func()
+	releaseErr     error
 }
 
 func (m *leaseContextManager) ClaimPartitionLease(ctx context.Context, domain string, partitionID, partitionCount int, owner string, _ time.Duration) (bool, error) {
@@ -58,11 +59,12 @@ func (m *leaseContextManager) ReleasePartitionLease(ctx context.Context, domain 
 	m.releases++
 	m.releaseCtxErrs = append(m.releaseCtxErrs, ctx.Err())
 	fn := m.releaseFn
+	err := m.releaseErr
 	m.mu.Unlock()
 	if fn != nil {
 		fn()
 	}
-	return nil
+	return err
 }
 
 // leaseCalls returns every claim, renewal, and release recorded so far.
