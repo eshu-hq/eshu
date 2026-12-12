@@ -35,6 +35,15 @@ func TestChangeSurfaceScopedGrantsApplyBeforeBothLimits(t *testing.T) {
 	) ([]map[string]any, error) {
 		calls++
 		assertChangeSurfaceGrantParams(t, params, access)
+		if strings.Contains(cypher, "SATISFIED_BY") {
+			// The Crossplane consumer read carries no depth range, but its
+			// grant predicate must still land before its LIMIT (#12644).
+			if !strings.Contains(cypher, "impacted.id IN $allowed_repository_ids") ||
+				strings.Index(cypher, "allowed_repository_ids") > strings.LastIndex(cypher, "LIMIT") {
+				t.Fatalf("crossplane call must bind the grant before LIMIT: %q", cypher)
+			}
+			return []map[string]any{}, nil
+		}
 		depth, ok := changeSurfaceDepthRangeOfQuery(cypher)
 		if !ok {
 			t.Fatalf("call %d is not an exact-depth read: %.120q", calls, cypher)
@@ -81,8 +90,8 @@ func TestChangeSurfaceScopedGrantsApplyBeforeBothLimits(t *testing.T) {
 	if got, want := testutil.RowIDs(rows), []string{"repository:consumer", "workload:granted"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("row ids = %#v, want %#v", got, want)
 	}
-	if got, want := calls, 8; got != want {
-		t.Fatalf("graph calls = %d, want %d (depths 1..4 in each branch)", got, want)
+	if got, want := calls, 9; got != want {
+		t.Fatalf("graph calls = %d, want %d (depths 1..4 in each branch plus the crossplane read)", got, want)
 	}
 }
 
@@ -158,6 +167,7 @@ func TestChangeSurfaceUnscopedQueriesStayByteIdentical(t *testing.T) {
 		fmt.Sprintf(changeSurfaceRepositoryConsumersCypher, 2, 2, "", 11),
 		fmt.Sprintf(changeSurfaceRepositoryConsumersCypher, 3, 3, "", 11),
 		fmt.Sprintf(changeSurfaceRepositoryConsumersCypher, 4, 4, "", 11),
+		fmt.Sprintf(changeSurfaceCrossplaneConsumersCypher, ""),
 	}
 	if !reflect.DeepEqual(queries, wantQueries) {
 		t.Fatalf("queries = %#v, want byte-identical %#v", queries, wantQueries)

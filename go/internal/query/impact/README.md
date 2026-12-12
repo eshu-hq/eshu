@@ -53,6 +53,44 @@ relationship decoding), `testutil` in tests only,
 trace-resource-to-code, explain-dependency-path, and trace-exposure-path),
 `auth` (tests), and `tracing`/`internal/telemetry` for handler spans. It must not import the query root or graph drivers.
 
+## Repository impact traversal
+
+Repository blast radius and change surface share one directional definition
+of repository impact edges (`incomingRepositoryImpactEdgeTypes` /
+`outgoingRepositoryImpactEdgeTypes` in `blast_radius_rows.go`). Writers store
+`DEPENDS_ON`, `USES_MODULE`, and `READS_CONFIG_FROM` consumer-to-provider and
+`CORRELATES_DEPLOYABLE_UNIT` workload-repository-to-deployment-repository
+(app to hub), so the incoming read over exactly that set finds consumers of
+the target. Writers store `PROVISIONS_DEPENDENCY_FOR` provider-to-consumer
+and `DEPLOYS_FROM` / `DISCOVERS_CONFIG_IN`
+deployment-repository-to-workload-repository (hub to app), so the outgoing
+read over `PROVISIONS_DEPENDENCY_FOR`, `DEPLOYS_FROM`, and
+`DISCOVERS_CONFIG_IN` finds the deployment targets a GitOps hub or
+provisioning repository (for example an ArgoCD control repository, or a
+terraform stack provisioning for a service) impacts. The two sets are
+disjoint: the pure dependency types are never walked outgoing, because that
+would report the anchor's own upstream dependencies as impacted;
+`PROVISIONS_DEPENDENCY_FOR` is never walked incoming, because that would
+report a consumer's provisioner as impacted when the consumer changes; and no
+GitOps type is walked in both directions, because
+`app-a -[:CORRELATES_DEPLOYABLE_UNIT]-> hub -[:DEPLOYS_FROM]-> app-b` would
+report sibling `app-b` (and the hub itself) when `app-a` changes. Changing the
+hub still impacts both apps, over incoming `CORRELATES_DEPLOYABLE_UNIT` and
+outgoing `DEPLOYS_FROM`. Both
+reads, and the by-id dependents reads behind `terraform_module`, keep the
+minimum hop per repository, exclude the anchor, and order by hops, repository,
+then repository id.
+
+A third read surfaces Crossplane claim consumers: repositories holding a
+`K8sResource` claim `SATISFIED_BY` a `CrossplaneXRD` defined in the target
+repository. It aggregates per impacted repository in the query (one row per
+consumer repository before the limit) and carries only the `SATISFIED_BY`
+edge as provenance, never the structural containment hops. Change surface runs
+the same consumer and Crossplane reads for a repository target beside its
+outgoing branch. The outgoing branch still rejects pure upstream dependency
+edges, which the consumers branch reads incoming instead, while the
+hub/provider edges stay admissible outgoing from a hub.
+
 ## Telemetry
 
 Handlers keep their existing `query.*` spans and `eshu_dp_api_request_duration_seconds`

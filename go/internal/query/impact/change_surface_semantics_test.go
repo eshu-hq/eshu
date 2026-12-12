@@ -210,9 +210,13 @@ func assertSemanticChangeSurfaceQueries(t *testing.T, calls []changeSurfaceRunCa
 	t.Helper()
 	// The target arrives resolved, so the calls are the outgoing branch at
 	// depths 1..4 (depths 1 and 2 serve rows, 3 and 4 exhaust against the
-	// limit+1 probe of 11) followed by the consumers branch at depths 1..4.
-	if got, want := len(calls), 8; got != want {
-		t.Fatalf("graph run calls = %d, want 4 outgoing and 4 dependency-consumer depth reads", got)
+	// limit+1 probe of 11), the consumers branch at depths 1..4, and the
+	// Crossplane XRD consumer read (#12644).
+	if got, want := len(calls), 9; got != want {
+		t.Fatalf("graph run calls = %d, want 4 outgoing, 4 consumer depth reads, and 1 crossplane read", got)
+	}
+	if !strings.Contains(calls[8].cypher, "SATISFIED_BY") {
+		t.Fatalf("last query must be the crossplane consumer read: %s", calls[8].cypher)
 	}
 	for i := range 4 {
 		call := calls[i]
@@ -283,11 +287,16 @@ func TestChangeSurfaceOutgoingTraversalIsNamedForGraphReadTelemetry(t *testing.T
 func TestChangeSurfaceRepositoryTargetNamesOnlyTheOutgoingTraversal(t *testing.T) {
 	t.Parallel()
 
-	var outgoingName, consumerName string
-	var outgoingCalls, consumerCalls int
+	var outgoingName, consumerName, crossplaneName string
+	var outgoingCalls, consumerCalls, crossplaneCalls int
 	handler := &Handler{Neo4j: testgraph.FakeGraphReader{RunFn: func(
 		ctx context.Context, cypher string, _ map[string]any,
 	) ([]map[string]any, error) {
+		if strings.Contains(cypher, "SATISFIED_BY") {
+			crossplaneCalls++
+			crossplaneName = querycontract.GraphQueryNameFromContext(ctx)
+			return nil, nil
+		}
 		if strings.Contains(cypher, "<-[:DEPENDS_ON") {
 			consumerCalls++
 			consumerName = querycontract.GraphQueryNameFromContext(ctx)
@@ -303,15 +312,19 @@ func TestChangeSurfaceRepositoryTargetNamesOnlyTheOutgoingTraversal(t *testing.T
 	if err != nil {
 		t.Fatalf("changeSurfaceTraversalRows() error = %v", err)
 	}
-	// The empty fake exhausts no depth, so each branch reads all four depths.
-	if outgoingCalls != 4 || consumerCalls != 4 {
-		t.Fatalf("graph reads = %d outgoing, %d consumer, want four exact-depth reads of each for a Repository target", outgoingCalls, consumerCalls)
+	// The empty fake exhausts no depth, so each branch reads all four depths,
+	// plus the single bounded Crossplane consumer read (#12644).
+	if outgoingCalls != 4 || consumerCalls != 4 || crossplaneCalls != 1 {
+		t.Fatalf("graph reads = %d outgoing, %d consumer, %d crossplane, want four exact-depth reads of each branch plus one crossplane read for a Repository target", outgoingCalls, consumerCalls, crossplaneCalls)
 	}
 	if want := "platform_impact.change_surface.outgoing"; outgoingName != want {
 		t.Errorf("outgoing graph_query_name = %q, want %q", outgoingName, want)
 	}
 	if consumerName != querycontract.DefaultGraphQueryName {
 		t.Errorf("consumer graph_query_name = %q, want the unnamed default %q", consumerName, querycontract.DefaultGraphQueryName)
+	}
+	if crossplaneName != querycontract.DefaultGraphQueryName {
+		t.Errorf("crossplane graph_query_name = %q, want the unnamed default %q", crossplaneName, querycontract.DefaultGraphQueryName)
 	}
 }
 

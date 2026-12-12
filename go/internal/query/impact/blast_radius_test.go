@@ -80,12 +80,15 @@ func TestBlastRadiusQueriesAreNornicDBSafe(t *testing.T) {
 			}
 		}
 
-		// The dependent traversals must be TYPED DEPENDS_ON var-length with an
-		// in-clause min(length(path)) hop metric.
+		// The dependent traversals must be TYPED var-length over the shared
+		// incoming repository impact edge set (#12644; PROVISIONS_DEPENDENCY_FOR
+		// is provider->consumer and DEPLOYS_FROM/DISCOVERS_CONFIG_IN are
+		// hub->app, so all three belong to the outgoing reads only), with
+		// an in-clause min(length(path)) hop metric.
 		for _, name := range []string{"repository", "terraform_deps"} {
 			q := affected[name]
-			if !strings.Contains(q, ":DEPENDS_ON*1..5") {
-				t.Errorf("[%s] %s query must use typed :DEPENDS_ON*1..5 traversal: %s", tc.label, name, q)
+			if !strings.Contains(q, ":DEPENDS_ON|USES_MODULE|READS_CONFIG_FROM|CORRELATES_DEPLOYABLE_UNIT*1..5") {
+				t.Errorf("[%s] %s query must use the typed repository impact edge-set traversal: %s", tc.label, name, q)
 			}
 			if !strings.Contains(q, "min(length(path)) AS hops") {
 				t.Errorf("[%s] %s query must compute hops via min(length(path)) in the single clause: %s", tc.label, name, q)
@@ -132,7 +135,9 @@ func TestFindBlastRadiusRepositoryMergesAffectedAndTiers(t *testing.T) {
 		Neo4j: graph.FakeGraphReader{
 			RunFn: func(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
 				switch {
-				case strings.Contains(cypher, ":DEPENDS_ON*1..5"):
+				case strings.Contains(cypher, "SATISFIED_BY"):
+					return []map[string]any{}, nil
+				case strings.Contains(cypher, "CORRELATES_DEPLOYABLE_UNIT*1..5"), strings.Contains(cypher, "PROVISIONS_DEPENDENCY_FOR*1..5"):
 					affectedCalls++
 					if got := params["target_name"]; got != "payments-core" {
 						t.Fatalf("affected params[target_name] = %#v, want payments-core", got)
@@ -169,8 +174,10 @@ func TestFindBlastRadiusRepositoryMergesAffectedAndTiers(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d body = %s", w.Code, w.Body.String())
 	}
-	if affectedCalls != 1 || tierCalls != 1 {
-		t.Fatalf("expected 1 affected + 1 tier query, got %d + %d", affectedCalls, tierCalls)
+	// Two affected traversals (incoming consumers + outgoing hub targets)
+	// merge with the Crossplane read before the tier lookup (#12644).
+	if affectedCalls != 2 || tierCalls != 1 {
+		t.Fatalf("expected 2 affected + 1 tier query, got %d + %d", affectedCalls, tierCalls)
 	}
 
 	var resp struct {
@@ -284,7 +291,7 @@ func TestFindBlastRadiusTerraformAnchorsDependentsByID(t *testing.T) {
 				switch {
 				case strings.Contains(cypher, "TerraformModule"):
 					return []map[string]any{{"repo": "infra", "repo_id": "repo-infra-42"}}, nil
-				case strings.Contains(cypher, ":DEPENDS_ON*1..5"):
+				case strings.Contains(cypher, "CORRELATES_DEPLOYABLE_UNIT*1..5"), strings.Contains(cypher, "PROVISIONS_DEPENDENCY_FOR*1..5"):
 					gotDepParams = params
 					return []map[string]any{{"repo": "web", "repo_id": "repo-web", "hops": int64(1)}}, nil
 				case strings.Contains(cypher, "CONTAINS]-(tier:Tier)"):

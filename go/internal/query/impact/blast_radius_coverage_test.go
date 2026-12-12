@@ -253,7 +253,9 @@ func TestFindBlastRadiusRepositoryCompleteWithEmptyCoverage(t *testing.T) {
 		Neo4j: graph.FakeGraphReader{
 			RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
 				switch {
-				case strings.Contains(cypher, ":DEPENDS_ON*1..5"):
+				case strings.Contains(cypher, "SATISFIED_BY"):
+					return []map[string]any{}, nil
+				case strings.Contains(cypher, "CORRELATES_DEPLOYABLE_UNIT*1..5"), strings.Contains(cypher, "PROVISIONS_DEPENDENCY_FOR*1..5"):
 					return []map[string]any{{"repo": "web", "repo_id": "repo-web", "hops": int64(1)}}, nil
 				case strings.Contains(cypher, "CONTAINS]-(tier:Tier)"):
 					return nil, nil
