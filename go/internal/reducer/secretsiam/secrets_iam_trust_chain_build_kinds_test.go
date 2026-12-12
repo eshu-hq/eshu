@@ -4,6 +4,7 @@
 package secretsiam
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -15,27 +16,23 @@ import (
 // buildSecretsIAMIndex with one envelope per secrets/IAM kind and fails
 // when the switch consumes a kind SecretsIAMTrustChainBuildFactKinds does
 // not list, or lists a kind the switch ignores (#12614). The probe payload
-// carries only the raw-lane join fields, so every typed-lane kind fails
-// decode as input_invalid and lands in the quarantined slice, every
-// raw-lane kind indexes under its join field, and the coverage kind is
-// appended: consumption is observable for all three lanes. Without this,
-// a new switch case would silently stop loading cross-scope facts of its
-// kind, because the expansion loader derives its kind list from the
-// exported function.
+// carries only the three keys the raw-lane cases read (role_arn,
+// principal_fingerprint, target_service_account_email_digest). Every
+// secretsiam/v1 schema requires fields outside those three, so every
+// typed-lane case fails decode and lands in the quarantined slice whether
+// or not it would index anything; each raw-lane case indexes under its key,
+// and the coverage case appends. A new raw-lane case that reads some other
+// key would index nothing here, so it must add that key to the probe.
+// Without this test a new switch case would silently stop loading
+// cross-scope facts of its kind, because the expansion loader derives its
+// kind list from the exported function.
 func TestSecretsIAMTrustChainBuildFactKindsMatchBuildSwitch(t *testing.T) {
 	t.Parallel()
 
 	probePayload := map[string]any{
-		"role_arn":                                  "arn:aws:iam::123456789012:role/probe",
-		"principal_fingerprint":                     "sha256:probe",
-		"target_service_account_email_digest":       "sha256:probe",
-		"gcp_service_account_email_digest":          "sha256:probe",
-		"target_principal_fingerprint":              "sha256:probe",
-		"service_account_join_key":                  "sha256:probe",
-		"policy_join_key":                           "sha256:probe",
-		"kv_path_fingerprint":                       "sha256:probe",
-		"web_identity_subject_fingerprint":          "sha256:probe",
-		"gcp_workload_identity_subject_fingerprint": "sha256:probe",
+		"role_arn":                            "arn:aws:iam::123456789012:role/probe",
+		"principal_fingerprint":               "sha256:probe",
+		"target_service_account_email_digest": "sha256:probe",
 	}
 	var consumed []string
 	for _, kind := range factsidentity.SecretsIAMFactKinds() {
@@ -67,15 +64,17 @@ func TestSecretsIAMTrustChainBuildFactKindsMatchBuildSwitch(t *testing.T) {
 	}
 }
 
+// secretsIAMIndexEntryCount counts entries across every map and slice field
+// of the index by reflection, so a field a new switch case adds is counted
+// without editing this helper.
 func secretsIAMIndexEntryCount(index secretsIAMIndex) int {
-	total := len(index.vaultAuthRoles) + len(index.coverage)
-	for _, entries := range []int{
-		len(index.serviceAccounts), len(index.workloads), len(index.irsa),
-		len(index.vaultRoles), len(index.iamPrincipals), len(index.iamTrusts),
-		len(index.vaultPolicies), len(index.vaultKV), len(index.gcpPrincipals),
-		len(index.gcpTrusts), len(index.gcpK8sBindings), len(index.gcpPermissions),
-	} {
-		total += entries
+	value := reflect.ValueOf(index)
+	total := 0
+	for i := range value.NumField() {
+		switch field := value.Field(i); field.Kind() {
+		case reflect.Map, reflect.Slice:
+			total += field.Len()
+		}
 	}
 	return total
 }

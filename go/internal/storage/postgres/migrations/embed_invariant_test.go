@@ -582,7 +582,7 @@ import (
 // index (520 = 519 + 1); its header comment was then reworded on the same
 // unmerged #12614 branch, which changed only its checksum.
 const (
-	goldenBootstrapDefinitionsDigest = "0e92c5f0e8168787e845ae5ee63bc71b13a1ea6bc60c32322a7c21f31ed4b966"
+	goldenBootstrapDefinitionsDigest = "e737cc7b403a64977b90b1239ad20adee2d3cc10823803ecf3a2d21063c3f5a8"
 	goldenBootstrapDefinitionsCount  = 520
 )
 

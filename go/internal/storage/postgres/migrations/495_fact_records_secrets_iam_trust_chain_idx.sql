@@ -18,8 +18,8 @@
 -- selects payload, so no index-only scan is possible and extra columns
 -- would only widen every entry.
 --
--- The kind list must stay byte-identical to the query's literal IN list,
--- secretsIAMTrustChainExpansionFactKinds, and the Go bootstrap DDL
+-- The kind list must name the same set of kinds as the query's literal
+-- IN list, secretsIAMTrustChainExpansionFactKinds, and the Go bootstrap DDL
 -- (secretsIAMTrustChainFactRecordReadIndexesSQL): a parameterized kind
 -- filter cannot prove a partial-index predicate under a generic plan.
 -- This file must remain one concurrent statement: a concurrent index

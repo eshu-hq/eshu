@@ -319,6 +319,14 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceCursorPageArgs(t *testing.T) {
 			`{"service_account_join_key":"sha256:service-account"}`,
 		))
 	}
+	// The last row gets a later observed_at than the rest, so $10 must come
+	// from the last row, not the first.
+	lastObservedAt := time.Date(2026, time.June, 2, 12, 0, 1, 0, time.UTC)
+	for col, value := range fullPage[len(fullPage)-1] {
+		if _, ok := value.(time.Time); ok {
+			fullPage[len(fullPage)-1][col] = lastObservedAt
+		}
+	}
 	db := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{
 			{rows: [][]any{
@@ -361,7 +369,7 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceCursorPageArgs(t *testing.T) {
 	if got, want := len(cursor.args), 12; got != want {
 		t.Fatalf("cursor arg count = %d, want %d", got, want)
 	}
-	wantObservedAt := time.Date(2026, time.June, 2, 12, 0, 0, 0, time.UTC)
+	wantObservedAt := lastObservedAt
 	wantFactID := fmt.Sprintf("expansion-%04d", listFactsByKindPageSize-1)
 	if got, ok := cursor.args[9].(time.Time); !ok || !got.Equal(wantObservedAt) {
 		t.Fatalf("cursor $10 observed_at = %#v, want %v (last row of first page)", cursor.args[9], wantObservedAt)
