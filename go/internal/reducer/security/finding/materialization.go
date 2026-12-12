@@ -222,7 +222,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	}
 
 	allSnapshots := append(postureSnapshots, findingSnapshots...)
-	if err := h.persistPostgresStores(ctx, intent, fence, coverage, pgPostureRows, allSnapshots, pgFindingRows, pgTAChecks, pgTAResources, controlPlane); err != nil {
+	if err := h.persistPostgresStores(ctx, intent, skipRetract, fence, coverage, pgPostureRows, allSnapshots, pgFindingRows, pgTAChecks, pgTAResources, controlPlane); err != nil {
 		return reducercontract.Result{}, err
 	}
 
@@ -449,6 +449,11 @@ func collectServicesToRetract(
 	}
 	if isFindingServiceSlice(coverage.serviceSlice) {
 		seen[coverage.serviceSlice] = struct{}{}
+		// The finding store prunes the legacy token on this slice too, so a
+		// writer that cannot list it must still retract it.
+		if serviceMatchesSlice("inspector", coverage.serviceSlice) {
+			seen["inspector"] = struct{}{}
+		}
 		if lister, ok := writer.(ScopeSourceServiceLister); ok {
 			existing, err := lister.ListScopeSourceServices(ctx, []string{scopeID}, accountIDs)
 			if err != nil {

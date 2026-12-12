@@ -491,7 +491,10 @@ func TestCrossServicePruningSafetyTAResourceGuardAndZeroRowPruning(t *testing.T)
 		if len(inspFindingStore.writes) != 1 || !inspFindingStore.writes[0].Complete || len(inspFindingStore.writes[0].Rows) != 0 {
 			t.Fatalf("expected Inspector2 zero-finding Postgres prune Complete=true, got %+v", inspFindingStore.writes)
 		}
-		if len(inspWriter.retracts) != 1 || inspWriter.retracts[0].sourceService != "inspector2" || len(inspWriter.retracts[0].activeUIDs) != 0 {
+		// The slice also retracts the legacy inspector token (#12543).
+		if len(inspWriter.retracts) != 2 ||
+			inspWriter.retracts[0].sourceService != "inspector" || len(inspWriter.retracts[0].activeUIDs) != 0 ||
+			inspWriter.retracts[1].sourceService != "inspector2" || len(inspWriter.retracts[1].activeUIDs) != 0 {
 			t.Fatalf("expected Inspector2 zero-finding Neo4j retract, got %+v", inspWriter.retracts)
 		}
 	})

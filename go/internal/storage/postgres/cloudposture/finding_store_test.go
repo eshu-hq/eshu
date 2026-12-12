@@ -6,11 +6,15 @@ package cloudposture
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 )
 
 func sampleFindingRow(dedup string, now time.Time) FindingRow {
@@ -135,6 +139,93 @@ func TestFindingStoreReplaceScopeGenerationCoverage(t *testing.T) {
 				t.Fatalf("err=%v rolledBack=%v", err, tx.rolledBack)
 			}
 		})
+	}
+}
+
+// TestFindingStoreBindsPruneSourceServices pins the parameter both prune
+// statements receive: nil binds NULL (whole scope), an empty list binds an
+// empty array (nothing), and names are trimmed, lower-cased, sorted, and
+// deduplicated (eshu-hq/eshu#12543).
+func TestFindingStoreBindsPruneSourceServices(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+
+	for _, tt := range []struct {
+		name    string
+		sources []string
+		want    driver.Value
+	}{
+		{name: "nil", sources: nil, want: nil},
+		{name: "empty", sources: []string{}, want: "{}"},
+		{name: "blank entries only", sources: []string{" ", ""}, want: "{}"},
+		{name: "two services", sources: []string{"guardduty", "inspector2"}, want: `{"guardduty","inspector2"}`},
+		{name: "unnormalized", sources: []string{" Inspector2", "guardduty", "inspector2 ", ""}, want: `{"guardduty","inspector2"}`},
+	} {
+		for _, token := range []bool{true, false} {
+			statement, position, fence := pruneAbsentFindingsByWatermarkSQL, 6, "watermark"
+			if token {
+				statement, position, fence = pruneAbsentFindingsSQL, 7, "token"
+			}
+			t.Run(tt.name+" by "+fence, func(t *testing.T) {
+				t.Parallel()
+				sources := slices.Clone(tt.sources)
+				tx := &stubTx{activeGen: sql.NullString{String: "gen-1", Valid: true}, upsertRows: 1}
+				if _, err := NewFindingStore(&stubDB{tx: tx}).ReplaceScopeGeneration(context.Background(), FindingGenerationWrite{
+					ScopeID: "s", GenerationID: "gen-1", Complete: true,
+					HasFencingToken: token, FencingToken: 5, PruneWatermark: now,
+					PruneSourceServices: sources,
+					Rows:                []FindingRow{sampleFindingRow("dk-1", now)},
+				}); err != nil {
+					t.Fatalf("ReplaceScopeGeneration() error = %v", err)
+				}
+				if len(tx.execCalls) != 3 || tx.execCalls[2] != statement || len(tx.execArgs[2]) != position {
+					t.Fatalf("exec calls = %d, want the %s prune with %d parameters third", len(tx.execCalls), fence, position)
+				}
+				bound, ok := tx.execArgs[2][position-1].(array.StringArray)
+				if !ok {
+					t.Fatalf("parameter $%d is %T, want array.StringArray", position, tx.execArgs[2][position-1])
+				}
+				got, err := bound.Value()
+				if err != nil || got != tt.want {
+					t.Fatalf("parameter $%d = %#v (err %v), want %#v", position, got, err, tt.want)
+				}
+				if !slices.Equal(sources, tt.sources) {
+					t.Fatalf("caller's slice changed to %v", sources)
+				}
+			})
+		}
+	}
+}
+
+// TestFindingStoreStoresCanonicalSourceService proves the upsert and the prune
+// keep list bind source_service in the lower-case form PruneSourceServices
+// uses, since the prune compares them case-sensitively (eshu-hq/eshu#12543).
+func TestFindingStoreStoresCanonicalSourceService(t *testing.T) {
+	t.Parallel()
+	row := sampleFindingRow("dk-1", time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC))
+	row.SourceService = " GuardDuty "
+	tx := &stubTx{activeGen: sql.NullString{String: "gen-1", Valid: true}, upsertRows: 1}
+	if _, err := NewFindingStore(&stubDB{tx: tx}).ReplaceScopeGeneration(context.Background(), FindingGenerationWrite{
+		ScopeID: "s", GenerationID: "gen-1", Complete: true,
+		HasFencingToken: true, FencingToken: 5, PruneWatermark: row.ObservedAt,
+		PruneSourceServices: []string{"GuardDuty"},
+		Rows:                []FindingRow{row},
+	}); err != nil {
+		t.Fatalf("ReplaceScopeGeneration() error = %v", err)
+	}
+	if len(tx.execCalls) != 3 || tx.execCalls[1] != upsertFindingsSQL || tx.execCalls[2] != pruneAbsentFindingsSQL {
+		t.Fatalf("exec calls = %d, want an upsert then a token prune after the first statement", len(tx.execCalls))
+	}
+	// $3 is the source_service array in both statements.
+	for name, call := range map[string]int{"upsert": 1, "prune keep list": 2} {
+		bound, ok := tx.execArgs[call][2].(array.StringArray)
+		if !ok {
+			t.Fatalf("%s $3 is %T, want array.StringArray", name, tx.execArgs[call][2])
+		}
+		got, err := bound.Value()
+		if err != nil || got != `{"guardduty"}` {
+			t.Errorf("%s source_service = %#v (err %v), want %q", name, got, err, `{"guardduty"}`)
+		}
 	}
 }
 

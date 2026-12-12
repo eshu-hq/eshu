@@ -34,7 +34,15 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   holds no evidence at all. A generation that holds only other evidence, such
   as Trusted Advisor facts or an organizations account resource, retracts no
   findings. A scope dedicated to a finding service retracts that service
-  whenever the pass runs. A warning counts whatever its `warning_kind` or
+  whenever the pass runs. The finding store prune follows the graph
+  retraction (#12543): a multi-service scope prunes the whole scope, and a
+  dedicated scope sets `FindingGenerationWrite.PruneSourceServices` to the
+  observed services plus the slice's own finding service (both `inspector2`
+  and `inspector` on that slice, which the graph retracts too even when the
+  writer does not list `inspector`), so a service the pass does not retract
+  keeps its Postgres rows as it keeps its graph nodes. A first-generation
+  pass skips graph retraction, so its finding, posture, and Trusted Advisor
+  writes are not complete and prune nothing. A warning counts whatever its `warning_kind` or
   `error_class`, because the collector attempted the service in this
   generation, so its records in the generation are its whole answer. Records it
   did commit (a truncation or partial-unavailability warning can sit beside
@@ -129,7 +137,11 @@ dedicated scope kept out of a pass, the
 excluded from coverage` record per transient TA warning kept out of
 coverage, and structured completion logging. The completion record carries
 `service_slice` (the scope's 4th part as written) and
-`retracted_source_services`. Each retracted source service logs one
+`retracted_source_services`. Each store write logs `cloudposture store write
+completed` (WARN when stale or superseded); the finding write adds
+`prune_source_services`, `all` for a whole-scope prune or the list otherwise,
+and `prune_status` says whether the prune ran. Each retracted source service
+logs one
 `cloud security finding source retracted` record with `source_service`,
 `coverage_reason` (`facts`, `control_plane`, `warning`, `slice`,
 `empty_generation`, `absent`), and `active_findings`; a `warning` record also

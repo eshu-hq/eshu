@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
@@ -346,21 +347,10 @@ func (w *GraphWriter) loadCandidateFindings(
 	return out, nil
 }
 
-// knownFindingSourceServices is the closed set of AWS cloud security finding
-// source feeds retracted when GraphWriter operates without a read probe so a
-// vanished feed still retracts stale nodes on zero-finding generations.
-var knownFindingSourceServices = []string{
-	"config",
-	"guardduty",
-	"health",
-	"inspector2",
-	"securityhub",
-}
-
 // ListScopeSourceServices returns the sorted, deduplicated set of source_service
 // names currently contributing to :CloudSecurityFinding nodes owned by any of
 // scopeIDs (including coalesced cross-scope nodes matched via accountIDs).
-// When the writer has no reader, it falls back to the closed known service set
+// When the writer has no reader, it falls back to secfinding.KnownFindingSourceServices
 // so vanished feeds still undergo lifecycle retraction on zero-finding generations.
 func (w *GraphWriter) ListScopeSourceServices(
 	ctx context.Context,
@@ -371,7 +361,7 @@ func (w *GraphWriter) ListScopeSourceServices(
 		return nil, nil
 	}
 	if w.reader == nil {
-		return append([]string(nil), knownFindingSourceServices...), nil
+		return secfinding.KnownFindingSourceServices(), nil
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()

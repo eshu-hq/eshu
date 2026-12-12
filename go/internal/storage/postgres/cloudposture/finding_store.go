@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -28,13 +29,15 @@ func NewFindingStore(database db.ExecQueryer) *FindingStore {
 
 // ReplaceScopeGeneration applies one scope generation atomically into
 // cloud_vulnerability_findings with monotonic fencing and optional
-// complete-generation pruning.
+// complete-generation pruning, limited to write.PruneSourceServices when that
+// is non-nil. The list is normalized first (see normalizePruneSources).
 func (s *FindingStore) ReplaceScopeGeneration(ctx context.Context, write FindingGenerationWrite) (WriteResult, error) {
 	if s == nil {
 		return WriteResult{}, fmt.Errorf("finding store is nil")
 	}
 	write.ScopeID = strings.TrimSpace(write.ScopeID)
 	write.GenerationID = strings.TrimSpace(write.GenerationID)
+	write.PruneSourceServices = normalizePruneSources(write.PruneSourceServices)
 	rows, err := normalizeFindingRows(write.ScopeID, write.GenerationID, write.Rows)
 	if err != nil {
 		return WriteResult{}, err
@@ -86,7 +89,7 @@ func (s *FindingStore) ReplaceScopeGeneration(ctx context.Context, write Finding
 		if fence.skip {
 			result.PruneStatus = PruneStatusSkipped
 		} else {
-			res, err := execPruneFindings(sg.ctx, sg.tx, write.ScopeID, rows, fence)
+			res, err := execPruneFindings(sg.ctx, sg.tx, write.ScopeID, rows, write.PruneSourceServices, fence)
 			if err != nil {
 				return WriteResult{}, fmt.Errorf("prune absent cloud_vulnerability_findings rows: %w", err)
 			}
@@ -194,7 +197,34 @@ type findingKey struct {
 	dedupKey      string
 }
 
-func execPruneFindings(ctx context.Context, tx db.Transaction, scopeID string, keep []FindingRow, fence pruneFence) (sql.Result, error) {
+// normalizePruneSources returns a trimmed, lower-cased, sorted, deduplicated
+// copy of sources without blank entries. Nil stays nil, which prunes the whole
+// scope. A non-nil input stays non-nil even when nothing is left, which prunes
+// nothing. normalizeFindingRows stores source_service in the same lower case.
+func normalizePruneSources(sources []string) []string {
+	if sources == nil {
+		return nil
+	}
+	out := make([]string, 0, len(sources))
+	for _, source := range sources {
+		if source = strings.ToLower(strings.TrimSpace(source)); source != "" {
+			out = append(out, source)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// execPruneFindings deletes the scope's fenced rows absent from keep. A non-nil
+// pruneSources limits the delete to rows of those source services.
+func execPruneFindings(
+	ctx context.Context,
+	tx db.Transaction,
+	scopeID string,
+	keep []FindingRow,
+	pruneSources []string,
+	fence pruneFence,
+) (sql.Result, error) {
 	n := len(keep)
 	providers := make([]string, n)
 	sources := make([]string, n)
@@ -207,12 +237,12 @@ func execPruneFindings(ctx context.Context, tx db.Transaction, scopeID string, k
 	if fence.hasToken {
 		return tx.ExecContext(ctx, pruneAbsentFindingsSQL,
 			scopeID, array.StringArray(providers), array.StringArray(sources), array.StringArray(dedups),
-			fence.token, fence.watermark,
+			fence.token, fence.watermark, array.StringArray(pruneSources),
 		)
 	}
 	return tx.ExecContext(ctx, pruneAbsentFindingsByWatermarkSQL,
 		scopeID, array.StringArray(providers), array.StringArray(sources), array.StringArray(dedups),
-		fence.watermark,
+		fence.watermark, array.StringArray(pruneSources),
 	)
 }
 
@@ -222,7 +252,7 @@ func normalizeFindingRows(scopeID, generationID string, in []FindingRow) ([]Find
 		r.ScopeID = scopeID
 		r.GenerationID = generationID
 		r.Provider = strings.TrimSpace(r.Provider)
-		r.SourceService = strings.TrimSpace(r.SourceService)
+		r.SourceService = strings.ToLower(strings.TrimSpace(r.SourceService))
 		r.DedupKey = strings.TrimSpace(r.DedupKey)
 		r.AccountID = strings.TrimSpace(r.AccountID)
 		r.Region = strings.TrimSpace(r.Region)

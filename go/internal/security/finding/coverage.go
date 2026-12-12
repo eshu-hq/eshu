@@ -5,6 +5,24 @@ package finding
 
 import "strings"
 
+var knownFindingSourceServices = []string{
+	"config",
+	"guardduty",
+	"health",
+	"inspector",
+	"inspector2",
+	"securityhub",
+}
+
+// KnownFindingSourceServices returns a copy of the closed, sorted set of AWS
+// cloud security finding source feeds retracted when GraphWriter operates
+// without a read probe so a vanished feed still retracts stale nodes on
+// zero-finding generations. It includes the legacy inspector token, which
+// older nodes carry (#12543).
+func KnownFindingSourceServices() []string {
+	return append([]string(nil), knownFindingSourceServices...)
+}
+
 // DedicatedServiceSlice returns the canonical service that the slice of a
 // 4-part AWS scope ID (aws:<account>:<region>:<slice>) is dedicated to, or ""
 // when it is dedicated to none. The in-core freshness planner names a slice
@@ -12,7 +30,8 @@ import "strings"
 // label, so a slice such as core is a shard that collects several services and
 // reads like an unsliced scope. A shard named after a dedicated service that
 // also collects others still reads as that one service: nothing in the scope ID
-// or the facts says otherwise.
+// or the facts says otherwise, so the coordinator refuses such an AWS
+// activation at startup (eshu-hq/eshu#12543).
 func DedicatedServiceSlice(slice string) string {
 	switch name := strings.ToLower(strings.TrimSpace(slice)); name {
 	case "guardduty", "securityhub", "config", "health":

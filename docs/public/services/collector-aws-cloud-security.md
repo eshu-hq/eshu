@@ -58,10 +58,16 @@ The cloud security finding pass also reads the slice. `guardduty`,
 `securityhub`, `inspector2` (or `inspector`), `config`, `health`,
 `trustedadvisor`, and `organizations` (or `org`) dedicate a scope to that one
 service. Any other label, such as `core`, marks a multi-service shard, which
-retracts vanished findings the way a regional scope does. Do not name a
-multi-service activation after one of those services. The pass treats it as
-dedicated, so another service's stale findings stay in the graph whenever the
-generation holds no finding or resource for it, as after a denial.
+retracts vanished findings the way a regional scope does.
+
+A dedicated slice may collect only its own service. The coordinator fails
+startup when an active AWS activation's slice names one of those services and
+any `target_scopes[].allowed_services` entry names another, or when
+`target_scopes` is missing or unreadable. For example,
+`:guardduty` with `[guardduty, inspector2]` is refused. Limit the list to the
+slice's service, or rename the slice to a label such as `core`. If findings for
+another service reach a dedicated scope anyway, the graph and the Postgres
+finding store retract the same source services and keep the rest.
 
 ## Credential Modes
 

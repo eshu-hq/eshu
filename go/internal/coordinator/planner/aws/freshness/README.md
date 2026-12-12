@@ -47,8 +47,15 @@ parent package.
   settings) are ignored. `MatchComponentTarget` accepts an `aws-global`
   trigger region without an `allowed_regions` entry and returns the narrowest
   matching entry's `allowed_services` count, the root's first tie-break.
+- `CheckServiceSlice` and `ServiceSliceError` (#12543) reject a host scope
+  slice that `secfinding.DedicatedServiceSlice` dedicates to one service while
+  any `target_scopes` entry allows another. Root's `Config.Validate` runs it,
+  so the coordinator fails startup. On a dedicated slice, a block the parser
+  rejects, or no block, also fails, wrapping
+  `ErrInvalidComponentTargetScopes`: the services cannot be verified. A
+  multi-service slice is not checked.
 
-The last three are exported for the same reason `gcp` exports
+The component parse, match, and slice-check names are exported for the same reason `gcp` exports
 `EnabledScopes` and `ValidateClaimSchedulerConfiguration`: root code needs the
 child's configuration parsing and must not reach into private types. See
 `doc.go` for the godoc contract.
@@ -82,7 +89,8 @@ move.
 
 ## Dependencies
 
-`internal/coordinator/aws/freshness` supplies `StoredTrigger`, `Target`,
+`internal/security/finding` supplies `DedicatedServiceSlice`, the slice rule
+the finding reducer reads. `internal/coordinator/aws/freshness` supplies `StoredTrigger`, `Target`,
 the freshness/scope/acceptance identities, and `SupportsServiceKind`, which
 rejects a configured `service_kind` outside the host-owned schedulable
 vocabulary (pinned to the scanner registry). `contract` validates plan keys.

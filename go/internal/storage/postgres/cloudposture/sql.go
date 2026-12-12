@@ -270,7 +270,8 @@ WHERE t.scope_id = $1
         AND t.source_service = k.source_service
         AND t.dedup_key = k.dedup_key
   )
-  AND (t.fencing_token < $5 OR (t.fencing_token = $5 AND t.observed_at < $6))`
+  AND (t.fencing_token < $5 OR (t.fencing_token = $5 AND t.observed_at < $6))
+  AND ($7::text[] IS NULL OR t.source_service = ANY($7::text[]))`
 
 	pruneAbsentFindingsByWatermarkSQL = `
 DELETE FROM cloud_vulnerability_findings AS t
@@ -282,5 +283,6 @@ WHERE t.scope_id = $1
         AND t.source_service = k.source_service
         AND t.dedup_key = k.dedup_key
   )
-  AND t.observed_at < $5`
+  AND t.observed_at < $5
+  AND ($6::text[] IS NULL OR t.source_service = ANY($6::text[]))`
 )

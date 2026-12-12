@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/component/activation"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/egress"
+	"github.com/eshu-hq/eshu/go/internal/coordinator/planner/aws/freshness"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/planner/component/extension"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/planner/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/vulnerability"
@@ -414,8 +415,9 @@ type activationHostScopeOwner struct {
 
 // validateActivationHostScopes fails closed at coordinator startup when two
 // active claiming activations share one host.scope.id (across all collector
-// kinds) or when an aws:-prefixed host.scope.id violates the 3-part regional
-// or 4-part service-slice syntax (#12027). Derived-only activations (such as
+// kinds), when an aws:-prefixed host.scope.id violates the 3-part regional
+// or 4-part service-slice syntax (#12027), or when an aws slice dedicated to
+// one service allows others (#12543). Derived-only activations (such as
 // derive_from_go_modules) never emit work on their host scope and are exempt.
 func validateActivationHostScopes(instances []workflow.DesiredCollectorInstance) error {
 	owners := make(map[string]activationHostScopeOwner)
@@ -443,6 +445,14 @@ func validateActivationHostScopes(instances []workflow.DesiredCollectorInstance)
 				instance.CollectorKind,
 				scopeID,
 			)
+		}
+		// A slice named after one service must collect only that service, or the
+		// finding pass reads the shard wrong (#12543).
+		if parts := strings.Split(scopeID, ":"); instance.CollectorKind == scope.CollectorAWS && len(parts) == 4 && parts[0] == "aws" {
+			if err := freshness.CheckServiceSlice(parts[3], config.ComponentConfig); err != nil {
+				return fmt.Errorf("collector instance %q (collector_kind %q) declares ambiguous aws host.scope.id %q: %w",
+					instanceID, instance.CollectorKind, scopeID, err)
+			}
 		}
 		if prev, exists := owners[scopeID]; exists {
 			if prev.collectorKind == scope.CollectorAWS || instance.CollectorKind == scope.CollectorAWS || strings.HasPrefix(scopeID, "aws:") {

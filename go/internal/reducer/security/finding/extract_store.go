@@ -4,6 +4,7 @@
 package finding
 
 import (
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -126,6 +127,30 @@ func coalesceFindingStoreRow(prev, next cloudposture.FindingRow) cloudposture.Fi
 		merged.ObservedAt = next.ObservedAt
 	}
 	return merged
+}
+
+// findingPruneSources returns the source services a finding store write may
+// prune, so Postgres drops findings for the same services the graph retraction
+// covers (eshu-hq/eshu#12543). It is nil, the whole scope, for an unsliced or
+// multi-service scope. A dedicated scope gets a non-nil list: the services the
+// generation observed, plus the slice's own service on a finding-service slice,
+// under the legacy inspector token too. It mirrors collectServicesToRetract.
+// The list may be empty, which prunes nothing, but it is never nil.
+func (c batchServiceCoverage) findingPruneSources() []string {
+	if c.serviceSlice == "" {
+		return nil
+	}
+	sources := maps.Clone(c.observedFindingServices)
+	if sources == nil {
+		sources = make(map[string]struct{})
+	}
+	if isFindingServiceSlice(c.serviceSlice) {
+		sources[c.serviceSlice] = struct{}{}
+		if serviceMatchesSlice("inspector", c.serviceSlice) {
+			sources["inspector"] = struct{}{}
+		}
+	}
+	return sortedStringKeys(sources)
 }
 
 func buildFindingStoreRows(

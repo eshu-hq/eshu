@@ -75,6 +75,13 @@ structured completion logs from `WriteResult`.
   state.
 - Only complete generations prune absent rows; partial generations stay
   additive.
+- `FindingGenerationWrite.PruneSourceServices` limits a complete finding prune
+  to rows of those source services: nil prunes the whole scope, and an empty
+  non-nil slice prunes nothing. The store trims, lower-cases, sorts, and
+  deduplicates the names and drops blank ones, without turning either form into
+  the other. It trims and lower-cases each row's `source_service` the same way,
+  because the prune compares them case-sensitively. The reducer uses it to keep the prune in step with graph
+  retraction (eshu-hq/eshu#12543).
 - `exposure_tier` and `open_internet_ports` are owned by
   `ReconcileExposure`, not the posture writer: the posture upsert seeds them on
   INSERT and never rewrites them `ON CONFLICT`, so a posture generation (which
