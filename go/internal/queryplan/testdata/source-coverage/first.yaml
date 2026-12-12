@@ -438,10 +438,10 @@ source_coverage:
   - file: impact/blast_radius.go
     calls:
       - symbol: "(*Handler).blastRadiusAffected"
-        count: 5
+        count: 3
         non_hot:
           class: keyed_support
-          source_sha256: 4d10912a32f6ebbca39335e4dc947f72a619b28ef0b5a8acf17ff2c299229843
+          source_sha256: 1c92e0c6c6b4349ed8367c30dcf958a0edd22bf0fddab7e35a1d068136343d1a
           key_bound: single_key
           max_results: 1005
       # fan_out_multiplier: 1 -- no :Tier writer exists in-tree today, so a
@@ -454,6 +454,10 @@ source_coverage:
       # not raw statement rows: the statement has no LIMIT, so under ambiguity
       # one Run can return more than max_results rows. See #6590.
       - {symbol: "(*Handler).enrichBlastRadiusTiers", count: 1, non_hot: {class: keyed_support, source_sha256: c3b7a8827f8a9bdfed98c2840dd82c3bedc7877e5c7ce5e3fd59f126026b67d3, key_bound: bounded_key_batch, max_keys: 200, fan_out_multiplier: 1, max_results: 200}}
+  - file: impact/blast_radius_rows.go
+    calls:
+      - {symbol: "(*Handler).blastRadiusRepositoryAffected", count: 1, non_hot: {class: keyed_support, source_sha256: 12695491d4787c0e5267efe2f8e744d6d3b8d76e46dfa24c6d4850313eaf087c, key_bound: single_key, max_results: 201}}
+      - {symbol: "(*Handler).blastRadiusDependentsAffected", count: 1, non_hot: {class: keyed_support, source_sha256: bc9ceb4ced4eec85b9ccfa70398b7fb926715f04bcbd72c89d546eb2095e22ca, key_bound: bounded_key_batch, max_keys: 201, max_results: 201}}
   - file: impact/change_surface_investigation.go
     calls:
       - symbol: "(*Handler).resolveChangeSurfaceTarget"
@@ -467,3 +471,4 @@ source_coverage:
     calls:
       - {symbol: "(*Handler).RunChangeSurfaceOutgoing", count: 1, source_sha256: cab74f6f4a52e7f8869f984087eddae76630093ab1d278f1b6e0b6c5962ba08a, entry_ids: [QP-IMPACT-CHANGE-SURFACE, QP-IMPACT-CHANGE-SURFACE-SCOPED]}
       - {symbol: "(*Handler).RunChangeSurfaceRepositoryConsumers", count: 1, source_sha256: ee4aae1da123035bf30bdf413e90c842e687e46080b4e7f35389ed59f84c236b, entry_ids: [QP-IMPACT-CHANGE-SURFACE-CONSUMERS, QP-IMPACT-CHANGE-SURFACE-CONSUMERS-SCOPED]}
+      - {symbol: "(*Handler).RunChangeSurfaceCrossplaneConsumers", count: 1, non_hot: {class: keyed_support, source_sha256: 3eeb873e1a87e5010a81b3c8604a30f4198de0f4ba71681fd4d5a777e327afcc, key_bound: single_key, max_results: 201}}

@@ -53,6 +53,27 @@ relationship decoding), `testutil` in tests only,
 trace-resource-to-code, explain-dependency-path, and trace-exposure-path),
 `auth` (tests), and `tracing`/`internal/telemetry` for handler spans. It must not import the query root or graph drivers.
 
+## Repository impact traversal
+
+Repository blast radius and the change-surface consumers branch traverse the
+full repository dependency and GitOps deployment edge set (`DEPENDS_ON`,
+`DEPLOYS_FROM`, `DISCOVERS_CONFIG_IN`, `PROVISIONS_DEPENDENCY_FOR`,
+`USES_MODULE`, `READS_CONFIG_FROM`, `CORRELATES_DEPLOYABLE_UNIT`). Writers
+store these edges source-to-target, so blast radius reads both directions: the
+incoming read finds consumers of the target, and the outgoing read finds the
+deployment targets a GitOps hub repository (for example an ArgoCD control
+repository) deploys or provisions for. Both reads, and the by-id dependents
+reads behind `terraform_module`, keep the minimum hop per repository, exclude
+the anchor, and order by hops, repository, then repository id.
+
+A third read surfaces Crossplane claim consumers: repositories holding a
+`K8sResource` claim `SATISFIED_BY` a `CrossplaneXRD` defined in the target
+repository. Change surface runs the same consumer and Crossplane reads for a
+repository target beside its outgoing branch. The outgoing branch still
+rejects pure upstream dependency edges (`DEPENDS_ON`, `USES_MODULE`,
+`READS_CONFIG_FROM`), which the consumers branch reads incoming instead, while
+GitOps deployment edges stay admissible outgoing from a hub.
+
 ## Telemetry
 
 Handlers keep their existing `query.*` spans and `eshu_dp_api_request_duration_seconds`

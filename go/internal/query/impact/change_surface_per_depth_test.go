@@ -267,7 +267,7 @@ func TestRunChangeSurfaceConsumersReadsExactDepths(t *testing.T) {
 	// over-read past the probe.
 	wantInlineLimits := []int{11, 8, 8, 3}
 	for i, call := range fake.calls {
-		if !strings.Contains(call.cypher, "<-[:DEPENDS_ON*") {
+		if !strings.Contains(call.cypher, "<-[:DEPENDS_ON|DEPLOYS_FROM|") {
 			t.Fatalf("consumer statement lost its incoming typed range: %.120q", call.cypher)
 		}
 		if strings.Contains(call.cypher, "ORDER BY depth") {

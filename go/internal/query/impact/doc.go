@@ -12,6 +12,16 @@
 // response body (#7674). A client cancel answers 499 and a stale PostgreSQL
 // reader answers a retryable 503.
 //
+// Repository blast radius and change surface traverse the full repository
+// dependency and GitOps deployment edge set (DEPENDS_ON, DEPLOYS_FROM,
+// DISCOVERS_CONFIG_IN, PROVISIONS_DEPENDENCY_FOR, USES_MODULE,
+// READS_CONFIG_FROM, CORRELATES_DEPLOYABLE_UNIT) in both stored directions,
+// plus Crossplane claim consumers reached through an XRD the target
+// repository defines (K8sResource-[:SATISFIED_BY]->CrossplaneXRD), so GitOps
+// hub repositories report their deployment and claim surface instead of zero
+// (#12644). Every traversal stays anchored, bounded, and deterministically
+// ordered, and excludes the anchor repository itself.
+//
 // Handler.LiveKubernetes attaches the bounded live_kubernetes section to
 // resource investigation and trace-resource-to-code when the resolved anchor
 // is a CloudResource or DNSRecord, through kubernetes.LiveEnricher's

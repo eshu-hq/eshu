@@ -13,21 +13,40 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
-// changeSurfaceRepositoryConsumersCypher follows repository dependency edges
-// against their stored direction. A repository that depends on the changed
-// repository is the consumer affected by that change, so the traversal is
-// incoming from the changed repository anchor. Verbs: %d..%d = the one exact
+// changeSurfaceRepositoryConsumersCypher follows repository dependency and
+// GitOps deployment edges against their stored direction. The writers store
+// every repository relationship source->target (consumer->provider for
+// DEPENDS_ON, USES_MODULE, READS_CONFIG_FROM, DEPLOYS_FROM,
+// DISCOVERS_CONFIG_IN, and CORRELATES_DEPLOYABLE_UNIT; provider->consumer for
+// PROVISIONS_DEPENDENCY_FOR), so a repository affected through any of them
+// sits on an incoming edge from the changed repository anchor or on the
+// outgoing branch. Reading only DEPENDS_ON here reported zero consumers for
+// GitOps and IaC hub repositories (#12644). Verbs: %d..%d = the one exact
 // depth this statement reads, %s = the optional environment predicate, %d =
 // this depth's LIMIT (the remaining probe need). It merges depth-major
 // through runChangeSurfaceDepthRange, the same order-preserving
 // iterative-deepening read as the outgoing branch (#7677).
-const changeSurfaceRepositoryConsumersCypher = `MATCH path = (start:Repository {id: $target_id})<-[:DEPENDS_ON*%d..%d]-(impacted:Repository)
+const changeSurfaceRepositoryConsumersCypher = `MATCH path = (start:Repository {id: $target_id})<-[:DEPENDS_ON|DEPLOYS_FROM|DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR|USES_MODULE|READS_CONFIG_FROM|CORRELATES_DEPLOYABLE_UNIT*%d..%d]-(impacted:Repository)
 WHERE impacted.id <> $target_id%s
 RETURN impacted.id as id, impacted.name as name, labels(impacted) as labels,
        impacted.environment as environment, impacted.repo_id as repo_id,
        length(path) as depth, relationships(path) as rels
 ORDER BY name, id
 LIMIT %d`
+
+// changeSurfaceCrossplaneConsumersCypher resolves repositories whose
+// Crossplane claims are satisfied by an XRD defined in the changed
+// repository. No repository-to-repository edge connects them; the linkage
+// runs start repo -> file -> XRD <- claim <- file <- consumer repo, stored
+// claim-[:SATISFIED_BY]->xrd (#12644). The consumers report depth 1 because
+// each claim consumes the XRD directly.
+const changeSurfaceCrossplaneConsumersCypher = `MATCH path = (start:Repository {id: $target_id})-[:REPO_CONTAINS]->(:File)-[:CONTAINS]->(:CrossplaneXRD)<-[:SATISFIED_BY]-(:K8sResource)<-[:CONTAINS]-(:File)<-[:REPO_CONTAINS]-(impacted:Repository)
+WHERE impacted.id <> $target_id%s
+RETURN impacted.id as id, impacted.name as name, labels(impacted) as labels,
+       impacted.environment as environment, impacted.repo_id as repo_id,
+       1 as depth, relationships(path) as rels
+ORDER BY name, id
+LIMIT $limit`
 
 // changeSurfaceScopedOutgoingCypher keeps grant filtering inside one graph
 // statement and before the global ORDER/LIMIT. The property-owned branch is
@@ -105,6 +124,13 @@ func (h *Handler) changeSurfaceTraversalRows(
 		}
 		rawTruncated = rawTruncated || len(consumers) > limit
 		rows = append(rows, changeSurfaceFilterTraversalRows(consumers, environment, access, true)...)
+
+		xrdConsumers, xrdErr := h.RunChangeSurfaceCrossplaneConsumers(ctx, environment, limit, params, access)
+		if xrdErr != nil {
+			return nil, false, fmt.Errorf("query crossplane consumer impact: %w", xrdErr)
+		}
+		rawTruncated = rawTruncated || len(xrdConsumers) > limit
+		rows = append(rows, changeSurfaceFilterCrossplaneRows(xrdConsumers, environment, access)...)
 	}
 
 	changeSurfaceSortRows(rows)
@@ -212,6 +238,66 @@ func (h *Handler) RunChangeSurfaceRepositoryConsumers(
 		}
 		return h.Neo4j.Run(ctx, cypher, access.GraphParams(queryParams))
 	})
+}
+
+// RunChangeSurfaceCrossplaneConsumers runs the Crossplane XRD consumer read
+// for one changed repository. Exported for symmetry with the sibling
+// traversal runners the root live-backend proof test calls. See #6060.
+func (h *Handler) RunChangeSurfaceCrossplaneConsumers(
+	ctx context.Context,
+	environment string,
+	limit int,
+	params map[string]any,
+	access querycontract.RepositoryAccessFilter,
+) ([]map[string]any, error) {
+	grantClause := changeSurfaceEnvironmentClause(environment) + access.GraphPredicateOnProperty("impacted", "id")
+	cypher := fmt.Sprintf(changeSurfaceCrossplaneConsumersCypher, grantClause)
+	queryParams := make(map[string]any, len(params)+1)
+	for key, value := range params {
+		queryParams[key] = value
+	}
+	queryParams["limit"] = limit + 1
+	return h.Neo4j.Run(ctx, cypher, access.GraphParams(queryParams))
+}
+
+// changeSurfaceFilterCrossplaneRows admits Crossplane consumer rows whose
+// path actually carries the SATISFIED_BY linkage, under the same grant,
+// label, and environment contract as the other branches. The structural
+// REPO_CONTAINS / CONTAINS hops on the path are provenance, not impact edges,
+// so this branch cannot reuse changeSurfacePathMatchesBranch.
+func changeSurfaceFilterCrossplaneRows(
+	rows []map[string]any,
+	environment string,
+	access querycontract.RepositoryAccessFilter,
+) []map[string]any {
+	filtered := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
+		if querycontract.StringVal(row, "id") == "" {
+			continue
+		}
+		env := querycontract.StringVal(row, "environment")
+		if environment != "" && env != "" && env != environment {
+			continue
+		}
+		if !deployment.ImpactRepoIDAllowed(changeSurfaceImpactedRowRepoID(row), access) {
+			continue
+		}
+		if !changeSurfaceRowLabelAdmitted(row) {
+			continue
+		}
+		satisfied := false
+		for _, edge := range changeSurfaceRelEdges(row["rels"]) {
+			if edge.relType == "SATISFIED_BY" {
+				satisfied = true
+				break
+			}
+		}
+		if !satisfied {
+			continue
+		}
+		filtered = append(filtered, row)
+	}
+	return filtered
 }
 
 // changeSurfaceImpactedLabels is the set of node labels a change-surface
@@ -334,6 +420,33 @@ func changeSurfaceFilterTraversalRows(
 	return filtered
 }
 
+// changeSurfaceConsumerEdgeTypes is the repository relationship set the
+// incoming consumers branch admits: every repository dependency and GitOps
+// deployment edge, plus SATISFIED_BY for Crossplane consumer paths.
+var changeSurfaceConsumerEdgeTypes = map[string]struct{}{
+	"DEPENDS_ON":                 {},
+	"DEPLOYS_FROM":               {},
+	"DISCOVERS_CONFIG_IN":        {},
+	"PROVISIONS_DEPENDENCY_FOR":  {},
+	"USES_MODULE":                {},
+	"READS_CONFIG_FROM":          {},
+	"CORRELATES_DEPLOYABLE_UNIT": {},
+	"SATISFIED_BY":               {},
+}
+
+// changeSurfaceUpstreamEdgeTypes is the pure dependency subset whose stored
+// direction runs from the changed repository toward its own dependency. An
+// outgoing path over one of these reaches an upstream the change does not
+// impact, so the outgoing branch rejects it; the consumer branch reads the
+// same edges incoming instead. GitOps deployment edges stay admissible
+// outgoing because a hub repository originates them toward the repositories
+// it deploys or provisions for (#12644).
+var changeSurfaceUpstreamEdgeTypes = map[string]struct{}{
+	"DEPENDS_ON":        {},
+	"USES_MODULE":       {},
+	"READS_CONFIG_FROM": {},
+}
+
 func changeSurfacePathMatchesBranch(edges []changeSurfaceRelEdge, consumerBranch bool) bool {
 	if len(edges) == 0 {
 		return false
@@ -342,7 +455,13 @@ func changeSurfacePathMatchesBranch(edges []changeSurfaceRelEdge, consumerBranch
 		if edge.relType == "" {
 			return false
 		}
-		if consumerBranch != (edge.relType == "DEPENDS_ON") {
+		if consumerBranch {
+			if _, ok := changeSurfaceConsumerEdgeTypes[edge.relType]; !ok {
+				return false
+			}
+			continue
+		}
+		if _, upstream := changeSurfaceUpstreamEdgeTypes[edge.relType]; upstream {
 			return false
 		}
 	}

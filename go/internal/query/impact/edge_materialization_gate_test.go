@@ -55,15 +55,20 @@ func TestExtractRelationshipTypeTokens(t *testing.T) {
 	}
 }
 
-// gateSourceFile resolves blast_radius.go's path from this test
-// file's own directory (both live in go/internal/query).
-func gateSourceFile(t *testing.T) string {
+// gateSourceFiles lists every file whose literal Cypher constants the gate
+// audits. blast_radius_rows.go joined in #12644 because blast_radius.go sits
+// at the file-size cap; the literal-only discipline is unchanged.
+func gateSourceFiles(t *testing.T) []string {
 	t.Helper()
 	_, file, _, ok := runtime.Caller(0)
 	if !ok {
 		t.Fatal("runtime.Caller(0) failed")
 	}
-	return filepath.Join(filepath.Dir(file), "blast_radius.go")
+	dir := filepath.Dir(file)
+	return []string{
+		filepath.Join(dir, "blast_radius.go"),
+		filepath.Join(dir, "blast_radius_rows.go"),
+	}
 }
 
 // TestImpactBlastRadiusGateQueriesAreLiteralConstants is the #5335
@@ -76,35 +81,36 @@ func gateSourceFile(t *testing.T) string {
 // to compose edge types at runtime -- fails closed instead of the gate
 // silently tokenizing stale or empty Cypher.
 func TestImpactBlastRadiusGateQueriesAreLiteralConstants(t *testing.T) {
-	fileSet := token.NewFileSet()
-	file, err := parser.ParseFile(fileSet, gateSourceFile(t), nil, 0)
-	if err != nil {
-		t.Fatalf("parse blast_radius.go: %v", err)
-	}
-
 	literalConsts := map[string]bool{}
-	for _, decl := range file.Decls {
-		genDecl, ok := decl.(*ast.GenDecl)
-		if !ok || genDecl.Tok != token.CONST {
-			continue
+	for _, sourcePath := range gateSourceFiles(t) {
+		fileSet := token.NewFileSet()
+		file, err := parser.ParseFile(fileSet, sourcePath, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", sourcePath, err)
 		}
-		for _, spec := range genDecl.Specs {
-			valueSpec, ok := spec.(*ast.ValueSpec)
-			if !ok || len(valueSpec.Names) != 1 || len(valueSpec.Values) != 1 {
+		for _, decl := range file.Decls {
+			genDecl, ok := decl.(*ast.GenDecl)
+			if !ok || genDecl.Tok != token.CONST {
 				continue
 			}
-			basicLit, ok := valueSpec.Values[0].(*ast.BasicLit)
-			if !ok || basicLit.Kind != token.STRING {
-				continue
+			for _, spec := range genDecl.Specs {
+				valueSpec, ok := spec.(*ast.ValueSpec)
+				if !ok || len(valueSpec.Names) != 1 || len(valueSpec.Values) != 1 {
+					continue
+				}
+				basicLit, ok := valueSpec.Values[0].(*ast.BasicLit)
+				if !ok || basicLit.Kind != token.STRING {
+					continue
+				}
+				literalConsts[valueSpec.Names[0].Name] = true
 			}
-			literalConsts[valueSpec.Names[0].Name] = true
 		}
 	}
 
 	for _, q := range blastRadiusGateQueries {
 		if !literalConsts[q.ConstName] {
 			t.Errorf(
-				"%s is not declared as a single string-literal const in blast_radius.go -- "+
+				"%s is not declared as a single string-literal const in blast_radius.go or blast_radius_rows.go -- "+
 					"the #5335 gate requires every audited query to be a checked-in Cypher constant, not "+
 					"composed dynamically (e.g. fmt.Sprintf); restructure or extend the gate",
 				q.ConstName,

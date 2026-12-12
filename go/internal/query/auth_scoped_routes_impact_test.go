@@ -239,6 +239,13 @@ func blastRadiusTestGraph(t *testing.T) graph.FakeGraphReaderWithSingle {
 	return graph.FakeGraphReaderWithSingle{
 		RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
 			switch {
+			case strings.Contains(cypher, "SATISFIED_BY"):
+				// Repository Crossplane claim consumers (#12644): the fake
+				// ignores the in-query grant predicate, so the handler's
+				// defense-in-depth repo filter must drop this cross-tenant row.
+				return []map[string]any{
+					{"repo": "svc-b-dependent", "repo_id": "repo-b-dependent", "hops": int64(1), "claim": "db-claim"},
+				}, nil
 			case strings.Contains(cypher, "DEPENDS_ON"):
 				return []map[string]any{
 					{"repo": "svc-a-dependent", "repo_id": "repo-a-dependent", "hops": int64(1)},

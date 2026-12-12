@@ -112,9 +112,12 @@ type blastRadiusGateQuery struct {
 var blastRadiusGateQueries = func() []blastRadiusGateQuery {
 	unscoped := querycontract.RepositoryAccessFilter{AllScopes: true}
 	return []blastRadiusGateQuery{
-		{ConstName: "blastRadiusRepositoryCypher", Cypher: BlastRadiusRepositoryQuery(unscoped), MinDistinctEdgeTypes: 1},
+		{ConstName: "blastRadiusRepositoryCypher", Cypher: BlastRadiusRepositoryQuery(unscoped), MinDistinctEdgeTypes: 7},
+		{ConstName: "blastRadiusRepositoryOutgoingCypher", Cypher: BlastRadiusRepositoryOutgoingQuery(unscoped), MinDistinctEdgeTypes: 7},
+		{ConstName: "blastRadiusRepositoryCrossplaneCypher", Cypher: BlastRadiusRepositoryCrossplaneQuery(unscoped), MinDistinctEdgeTypes: 3},
 		{ConstName: "blastRadiusTerraformSourceReposCypher", Cypher: blastRadiusTerraformSourceReposQuery(unscoped), MinDistinctEdgeTypes: 2},
-		{ConstName: "blastRadiusDependentsByIDCypher", Cypher: blastRadiusDependentsByIDQuery(unscoped), MinDistinctEdgeTypes: 1},
+		{ConstName: "blastRadiusDependentsByIDCypher", Cypher: blastRadiusDependentsByIDQuery(unscoped), MinDistinctEdgeTypes: 7},
+		{ConstName: "blastRadiusDependentsOutgoingByIDCypher", Cypher: BlastRadiusDependentsOutgoingByIDQuery(unscoped), MinDistinctEdgeTypes: 7},
 		{ConstName: "blastRadiusCrossplaneCypher", Cypher: blastRadiusCrossplaneQuery(unscoped), CoverageEdgeTypes: crossplaneXrdBlastRadiusEdgeTypes, MinDistinctEdgeTypes: 3},
 		{ConstName: "blastRadiusSqlTableCypher", Cypher: BlastRadiusSqlTableQuery(unscoped), CoverageEdgeTypes: sqlTableBlastRadiusEdgeTypes, MinDistinctEdgeTypes: 9},
 		{ConstName: "blastRadiusTierLookupCypher", Cypher: blastRadiusTierLookupCypher, MinDistinctEdgeTypes: 1},

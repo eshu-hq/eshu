@@ -4,6 +4,8 @@
 package impact
 
 import (
+	"context"
+	"fmt"
 	"log/slog"
 	"sort"
 
@@ -16,6 +18,114 @@ import (
 // that dispatcher file under the 500-line cap without moving any
 // query-owner symbol the queryplan manifest keys on (blastRadiusAffected,
 // enrichBlastRadiusTiers).
+
+// blastRadiusRepositoryOutgoingCypher returns the deployment and dependency
+// targets a hub repository points at through its own outgoing repository
+// edges. The stored edges run source->target, so a GitOps control repository
+// (the source of DEPLOYS_FROM / DISCOVERS_CONFIG_IN /
+// PROVISIONS_DEPENDENCY_FOR edges) impacts the repositories it deploys or
+// provisions for; the incoming query alone reports zero for such a hub
+// (#12644). Same single-clause, typed, bounded shape as the incoming query.
+const blastRadiusRepositoryOutgoingCypher = `MATCH path=(s:Repository)-[:DEPENDS_ON|DEPLOYS_FROM|DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR|USES_MODULE|READS_CONFIG_FROM|CORRELATES_DEPLOYABLE_UNIT*1..5]->(a:Repository)
+WHERE s.name CONTAINS $target_name AND a <> s%s
+RETURN a.name AS repo, a.id AS repo_id, min(length(path)) AS hops
+ORDER BY hops, repo, repo_id
+LIMIT $limit`
+
+// BlastRadiusRepositoryOutgoingQuery binds the caller's grant predicate on
+// the affected repository into the outgoing hub traversal.
+func BlastRadiusRepositoryOutgoingQuery(access querycontract.RepositoryAccessFilter) string {
+	return fmt.Sprintf(blastRadiusRepositoryOutgoingCypher, access.GraphPredicateOnProperty("a", "id"))
+}
+
+// blastRadiusDependentsOutgoingByIDCypher is the by-id outgoing twin of
+// blastRadiusDependentsByIDCypher, used for terraform_module source repos.
+const blastRadiusDependentsOutgoingByIDCypher = `MATCH path=(s:Repository)-[:DEPENDS_ON|DEPLOYS_FROM|DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR|USES_MODULE|READS_CONFIG_FROM|CORRELATES_DEPLOYABLE_UNIT*1..5]->(a:Repository)
+WHERE s.id IN $repo_ids AND a <> s%s
+RETURN a.name AS repo, a.id AS repo_id, min(length(path)) AS hops
+ORDER BY hops, repo, repo_id
+LIMIT $limit`
+
+// BlastRadiusDependentsOutgoingByIDQuery binds the grant predicate into the
+// by-id outgoing dependents traversal.
+func BlastRadiusDependentsOutgoingByIDQuery(access querycontract.RepositoryAccessFilter) string {
+	return fmt.Sprintf(blastRadiusDependentsOutgoingByIDCypher, access.GraphPredicateOnProperty("a", "id"))
+}
+
+// blastRadiusRepositoryCrossplaneCypher resolves repositories whose
+// Crossplane claims are satisfied by an XRD defined in the target repository
+// (target repo -> file -> XRD <- claim <- file <- consumer repo). A change to
+// the XRD's repository impacts every claiming repository even though no
+// repository-to-repository edge connects them (#12644). Repos collapse to one
+// row via min(claim.name), mirroring blastRadiusCrossplaneCypher, and report
+// hop 1 because the claim consumes the XRD directly.
+const blastRadiusRepositoryCrossplaneCypher = `MATCH (s:Repository)-[:REPO_CONTAINS]->(:File)-[:CONTAINS]->(xrd:CrossplaneXRD)
+WHERE s.name CONTAINS $target_name
+MATCH (claim:K8sResource)-[:SATISFIED_BY]->(xrd)
+MATCH (cf:File)-[:CONTAINS]->(claim)
+MATCH (impacted:Repository)-[:REPO_CONTAINS]->(cf)
+WHERE impacted <> s%s
+RETURN impacted.name AS repo, impacted.id AS repo_id, 1 AS hops, min(claim.name) AS claim
+ORDER BY repo, repo_id
+LIMIT $limit`
+
+// BlastRadiusRepositoryCrossplaneQuery binds the grant predicate on the
+// claiming repository into the repository Crossplane traversal. The grant
+// rides the existing impacted WHERE as a leading-AND predicate.
+func BlastRadiusRepositoryCrossplaneQuery(access querycontract.RepositoryAccessFilter) string {
+	return fmt.Sprintf(blastRadiusRepositoryCrossplaneCypher, access.GraphPredicateOnProperty("impacted", "id"))
+}
+
+// blastRadiusRepositoryAffected merges the three repository blast-radius
+// reads (incoming consumers, outgoing hub targets, Crossplane claim
+// consumers), drops the anchor repository itself when a cycle reaches it,
+// and de-duplicates by repo keeping the minimum hop distance.
+func (h *Handler) blastRadiusRepositoryAffected(ctx context.Context, target string, limit int, access querycontract.RepositoryAccessFilter) ([]map[string]any, error) {
+	params := access.GraphParams(map[string]any{"target_name": target, "limit": limit})
+	var affected []map[string]any
+	for _, cypher := range []string{BlastRadiusRepositoryQuery(access), BlastRadiusRepositoryOutgoingQuery(access), BlastRadiusRepositoryCrossplaneQuery(access)} {
+		rows, err := h.Neo4j.Run(ctx, cypher, params)
+		if err != nil {
+			return nil, err
+		}
+		affected = append(affected, rows...)
+	}
+	kept := affected[:0]
+	for _, row := range affected {
+		if querycontract.StringVal(row, "repo") == target {
+			continue
+		}
+		kept = append(kept, row)
+	}
+	return mergeBlastRadiusRows(kept), nil
+}
+
+// blastRadiusDependentsAffected merges the incoming and outgoing by-id
+// dependents reads for terraform_module source repositories, dropping the
+// source repositories themselves when a cycle reaches them.
+func (h *Handler) blastRadiusDependentsAffected(ctx context.Context, ids []string, limit int, access querycontract.RepositoryAccessFilter) ([]map[string]any, error) {
+	params := access.GraphParams(map[string]any{"repo_ids": ids, "limit": limit})
+	sources := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		sources[id] = struct{}{}
+	}
+	var affected []map[string]any
+	for _, cypher := range []string{blastRadiusDependentsByIDQuery(access), BlastRadiusDependentsOutgoingByIDQuery(access)} {
+		rows, err := h.Neo4j.Run(ctx, cypher, params)
+		if err != nil {
+			return nil, err
+		}
+		affected = append(affected, rows...)
+	}
+	kept := affected[:0]
+	for _, row := range affected {
+		if _, isSource := sources[querycontract.StringVal(row, "repo_id")]; isSource {
+			continue
+		}
+		kept = append(kept, row)
+	}
+	return kept, nil
+}
 
 // blastRadiusQueryFailedMessage is the fixed 500 body for a failed blast-radius
 // read; it lives here because blast_radius.go is at the file cap. The backend
@@ -105,7 +215,10 @@ func sortBlastRadiusRows(rows []map[string]any) {
 		if hi != hj {
 			return hi < hj
 		}
-		return querycontract.StringVal(rows[i], "repo") < querycontract.StringVal(rows[j], "repo")
+		if ri, rj := querycontract.StringVal(rows[i], "repo"), querycontract.StringVal(rows[j], "repo"); ri != rj {
+			return ri < rj
+		}
+		return querycontract.StringVal(rows[i], "repo_id") < querycontract.StringVal(rows[j], "repo_id")
 	})
 }
 

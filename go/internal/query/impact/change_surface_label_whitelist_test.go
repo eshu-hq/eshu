@@ -346,7 +346,7 @@ func TestChangeSurfaceNonLegacyCypherIsPinned(t *testing.T) {
 
 	for name, tc := range map[string]struct{ cypher, sha string }{
 		"scoped outgoing":      {changeSurfaceScopedOutgoingCypher, "ca76cbf4f6576ac69a83ca684aba9532f080c4cf0634dd6dabe388f57da2eb8f"},
-		"repository consumers": {changeSurfaceRepositoryConsumersCypher, "52761ea308175d03bc3e889388774d2ec90081ed8505979ef9b5b2db7bc8c940"},
+		"repository consumers": {changeSurfaceRepositoryConsumersCypher, "ae06a20a54977a1b3951c272676f9409ff8833aaec9cb0370cde20dd8a1abad6"},
 	} {
 		sum := sha256.Sum256([]byte(tc.cypher))
 		if got := hex.EncodeToString(sum[:]); got != tc.sha {

@@ -29,9 +29,9 @@ import (
 // See docs/public/reference/nornicdb-pitfalls.md and #5279.
 
 // blastRadiusRepositoryCypher returns repos that transitively depend on the
-// target repository, with the shortest hop distance to it. Typed DEPENDS_ON
-// traversal; single clause so min(length(path)) and the implicit group-by on
-// repo both evaluate correctly.
+// target repository over the full repository dependency and GitOps deployment
+// edge set, with shortest hop distance. Hub outgoing targets and Crossplane
+// claim consumers merge from blast_radius_rows.go (#12644).
 // #5167 W3 P1: each affected-repo query pushes the caller's grant predicate on
 // the affected node into its WHERE BEFORE the LIMIT, so the LIMIT bounds the
 // GRANTED affected set. Filtering only after the query (filterRowsByRepoIDForAccess,
@@ -44,10 +44,10 @@ import (
 // bind, and stays within the NornicDB single-clause / CALL{UNION}-plain-outer
 // contract documented above (a bound-node property WHERE, not an OPTIONAL MATCH
 // / DISTINCT / post-CALL clause).
-const blastRadiusRepositoryCypher = `MATCH path=(s:Repository)<-[:DEPENDS_ON*1..5]-(a:Repository)
-WHERE s.name CONTAINS $target_name%s
+const blastRadiusRepositoryCypher = `MATCH path=(s:Repository)<-[:DEPENDS_ON|DEPLOYS_FROM|DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR|USES_MODULE|READS_CONFIG_FROM|CORRELATES_DEPLOYABLE_UNIT*1..5]-(a:Repository)
+WHERE s.name CONTAINS $target_name AND a <> s%s
 RETURN a.name AS repo, a.id AS repo_id, min(length(path)) AS hops
-ORDER BY hops, repo
+ORDER BY hops, repo, repo_id
 LIMIT $limit`
 
 func BlastRadiusRepositoryQuery(access querycontract.RepositoryAccessFilter) string {
@@ -77,10 +77,10 @@ func blastRadiusTerraformSourceReposQuery(access querycontract.RepositoryAccessF
 // its name with an unrelated indexed repo does not pull that repo's dependents
 // into the blast radius. Typed traversal, single clause; `*1..5` (never `*0..5`,
 // which projects literal text for the zero-length row on this build).
-const blastRadiusDependentsByIDCypher = `MATCH path=(s:Repository)<-[:DEPENDS_ON*1..5]-(a:Repository)
-WHERE s.id IN $repo_ids%s
+const blastRadiusDependentsByIDCypher = `MATCH path=(s:Repository)<-[:DEPENDS_ON|DEPLOYS_FROM|DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR|USES_MODULE|READS_CONFIG_FROM|CORRELATES_DEPLOYABLE_UNIT*1..5]-(a:Repository)
+WHERE s.id IN $repo_ids AND a <> s%s
 RETURN a.name AS repo, a.id AS repo_id, min(length(path)) AS hops
-ORDER BY hops, repo
+ORDER BY hops, repo, repo_id
 LIMIT $limit`
 
 func blastRadiusDependentsByIDQuery(access querycontract.RepositoryAccessFilter) string {
@@ -431,8 +431,8 @@ func (h *Handler) blastRadiusAffected(ctx context.Context, targetType, target st
 	emptyCoverage := []blastRadiusEdgeCoverage{}
 	switch targetType {
 	case "repository":
-		rows, err := h.Neo4j.Run(ctx, BlastRadiusRepositoryQuery(access), params)
-		return mergeBlastRadiusRows(rows), true, true, emptyCoverage, err
+		rows, err := h.blastRadiusRepositoryAffected(ctx, target, limit, access)
+		return rows, true, true, emptyCoverage, err
 	case "terraform_module":
 		src, err := h.Neo4j.Run(ctx, blastRadiusTerraformSourceReposQuery(access), params)
 		if err != nil {
@@ -440,7 +440,7 @@ func (h *Handler) blastRadiusAffected(ctx context.Context, targetType, target st
 		}
 		affected := src
 		if ids := distinctRepoIDs(src); len(ids) > 0 {
-			deps, err := h.Neo4j.Run(ctx, blastRadiusDependentsByIDQuery(access), access.GraphParams(map[string]any{"repo_ids": ids, "limit": limit}))
+			deps, err := h.blastRadiusDependentsAffected(ctx, ids, limit, access)
 			if err != nil {
 				return nil, true, true, emptyCoverage, err
 			}
