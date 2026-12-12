@@ -50,11 +50,12 @@ merge_shards() {
   sed 's/^/VERDICT /' "${tmp_root}/verdicts.txt"
 
   for f in "${files[@]}"; do
-    header="$(sed -n '1s/^SHARD \([0-9][0-9]*\/[0-9][0-9]*\)$/\1/p' "${f}")"
+    header="$(sed -n '1s/^SHARD \([1-9][0-9]*\/[1-9][0-9]*\)$/\1/p' "${f}")"
     [ -n "${header}" ] || merge_fail "malformed shard result file ${f}"
     index="${header%/*}"
     [ -n "${shard_count}" ] || shard_count="${header#*/}"
     [ "${header#*/}" = "${shard_count}" ] || merge_fail "shards disagree on the shard count"
+    [ "${index}" -le "${shard_count}" ] || merge_fail "malformed shard header ${header} in ${f}"
     case "${seen}" in
       *" ${index} "*) merge_fail "duplicate shard ${header}" ;;
     esac

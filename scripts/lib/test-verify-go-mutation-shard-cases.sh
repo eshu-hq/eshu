@@ -83,15 +83,17 @@ mixed_files="internal/reducer/calc.go,internal/reducer/auth.go,internal/reducer/
 : >"${scratch}/baseline.txt"
 split_and_merge "new survivors" "${mixed_files}" 1
 
-# The split is a partition: no mutant twice, and both shards did work.
+# The split is an interleaved partition: no mutant twice, every n-th address.
 ok=1
 verdicts="$(cat "${shard_dir}"/mutation-shard-*.txt 2>/dev/null | rg '^(KILLED|SURVIVED|INVALID) ' || true)"
-[ -z "$(printf '%s\n' "${verdicts}" | awk '{print $2}' | sort | uniq -d)" ] || ok=0
-[ "$(printf '%s\n' "${verdicts}" | rg -c . || true)" = "4" ] || ok=0
-for i in 1 2; do
-  [ "$(rg -c '^(KILLED|SURVIVED|INVALID) ' "${shard_dir}/mutation-shard-${i}.txt" || true)" = "2" ] || ok=0
-done
-shard_report "shards partition the mutant list 2+2" "${ok}" "${tmp_root}/split.log"
+all_addrs="$(printf '%s\n' "${verdicts}" | awk '{print $2}' | LC_ALL=C sort)"
+[ -z "$(printf '%s\n' "${all_addrs}" | uniq -d)" ] || ok=0
+[ "$(printf '%s\n' "${all_addrs}" | rg -c . || true)" = "4" ] || ok=0
+s1_addrs="$(rg '^(KILLED|SURVIVED|INVALID) ' "${shard_dir}/mutation-shard-1.txt" | awk '{print $2}' | LC_ALL=C sort)"
+s2_addrs="$(rg '^(KILLED|SURVIVED|INVALID) ' "${shard_dir}/mutation-shard-2.txt" | awk '{print $2}' | LC_ALL=C sort)"
+[ "${s1_addrs}" = "$(printf '%s\n' "${all_addrs}" | sed -n '1p;3p')" ] || ok=0
+[ "${s2_addrs}" = "$(printf '%s\n' "${all_addrs}" | sed -n '2p;4p')" ] || ok=0
+shard_report "shards interleave the sorted mutant list (1,3 vs 2,4)" "${ok}" "${tmp_root}/split.log"
 full_dir="${shard_dir}"
 
 mutation_run "${tmp_root}/whole.txt" ESHU_MUTATION_FILES="${mixed_files}" || true
@@ -133,6 +135,13 @@ merge_fails "shards disagree on the mutant list" "${broken}" "shards disagree"
 reset_broken
 cp "${broken}/mutation-shard-1.txt" "${broken}/mutation-shard-9.txt" 2>/dev/null || true
 merge_fails "duplicate shard" "${broken}" "duplicate shard 1/2"
+reset_broken
+sed '1s|^SHARD 1/2$|SHARD 3/2|' "${broken}/mutation-shard-1.txt" | rg -v '^(KILLED|SURVIVED|INVALID) ' >"${broken}/mutation-shard-9.txt"
+merge_fails "out-of-range shard index" "${broken}" "malformed shard header 3/2"
+rm -rf "${broken}"
+mkdir -p "${broken}"
+printf 'SHARD 0/0\nPLAN total=0 dropped=0 capped-at=40 digest=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nEMPTY no in-scope lines\nDONE\n' >"${broken}/mutation-shard-0.txt"
+merge_fails "zero-count shard header" "${broken}" "malformed shard result file"
 
 # --- bad shard settings fail closed -------------------------------------------
 shard_rejects() {
