@@ -21,9 +21,10 @@ import (
 const TrigramExtensionLockKey int64 = 7260006809
 
 // isolatedSchemaDropTimeout bounds DROP SCHEMA ... CASCADE during test
-// cleanup. Callers that apply the full production bootstrap create hundreds of
-// catalog objects, which can exceed 30s to cascade-drop on a loaded runner, so
-// cleanup uses a 2-minute ceiling instead of leaving drops unbounded.
+// cleanup. Callers that apply the full production bootstrap leave hundreds of
+// catalog objects to cascade-drop, so the bound leaves headroom over the 30s
+// used for subset schemas (no drop time was measured) while keeping the drop
+// bounded.
 const isolatedSchemaDropTimeout = 2 * time.Minute
 
 // DeferredPartitionProofDSN returns the DSN of the disposable PostgreSQL the

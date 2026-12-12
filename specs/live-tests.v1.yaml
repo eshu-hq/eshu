@@ -62,8 +62,9 @@ purpose: >
   (TestReducerQueue10863BatchClaimReplay) — do not run in CI (#12620): both
   drain an 8,713-row QA-shape mix on a disposable PostgreSQL gated by
   ESHU_REDUCER_CLAIM_BENCH_DSN or ESHU_POSTGRES_DSN; no CI workflow sets
-  ESHU_REDUCER_CLAIM_BENCH_DSN, every workflow setting ESHU_POSTGRES_DSN runs
-  an explicit allowlist that excludes them, and untagged *_replay_test.go
+  ESHU_REDUCER_CLAIM_BENCH_DSN, workflow steps that set ESHU_POSTGRES_DSN
+  either run Go tests through explicit -run allowlists that exclude them or
+  run no Go tests (e2e-tests.yml bootstrap-index), and untagged *_replay_test.go
   files are outside the validator's live-file set (their hermetic guards
   TestReplay10862MixShape and
   TestReducerQueue10862ReplayBootstrapIncludesAckMigrations run in unit CI).
