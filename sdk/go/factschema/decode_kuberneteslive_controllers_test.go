@@ -154,4 +154,51 @@ func TestDecodeKubernetesLiveControllers_AllFieldsRoundTrip(t *testing.T) {
 			CorrelationAnchors:   []string{"checkout:apps/Deployment:payments/checkout"},
 		}, EncodeKubernetesLiveGitOpsApplication, DecodeKubernetesLiveGitOpsApplication)
 	})
+
+	t.Run(FactKindKubernetesLivePlatformResource, func(t *testing.T) {
+		t.Parallel()
+		assertCloudflareRoundTrip(t, FactKindKubernetesLivePlatformResource, kuberneteslivev1.PlatformResource{
+			ObjectID:             "kube-obj:demo-cluster:argoproj.io-v1alpha1-appprojects:argocd:payments:bb07",
+			ClusterID:            klStr("demo-cluster"),
+			GroupVersionResource: "argoproj.io/v1alpha1/appprojects",
+			Family:               kuberneteslivev1.PlatformResourceFamilyArgoCD,
+			Kind:                 "AppProject",
+			Name:                 klStr("payments"),
+			Namespace:            klStr("argocd"),
+			UID:                  klStr("proj-uid-1"),
+			Labels:               map[string]string{"team": "payments"},
+			Conditions: []kuberneteslivev1.ObjectConditionSummary{{
+				Type: klStr("Ready"), Status: klStr("True"), Reason: klStr("Synced"),
+			}},
+			ArgoCD: &kuberneteslivev1.PlatformResourceArgoCDSummary{
+				Description:                   klStr("Payments Argo CD project"),
+				SourceRepos:                   []string{"https://github.com/example/deploy.git"},
+				DestinationCount:              klI32(2),
+				RoleCount:                     klI32(1),
+				ClusterResourceWhitelistCount: klI32(3),
+			},
+			Crossplane: &kuberneteslivev1.PlatformResourceCrossplaneSummary{
+				PackageRef:           klStr("xpkg.upbound.io/org/platform:v1.0.0"),
+				DependsOnRefs:        []string{"xpkg.upbound.io/upbound/provider-aws-s3:v1"},
+				ProviderRefName:      klStr("default"),
+				CredentialSecretName: klStr("aws-creds"),
+				ClaimRefName:         klStr("payments-irsa"),
+				CompositeRefName:     klStr("payments-irsa-abc12"),
+			},
+			Karpenter: &kuberneteslivev1.PlatformResourceKarpenterSummary{
+				NodeClassRef:     klStr("default-ec2"),
+				AMISelectorAlias: klStr("al2023@latest"),
+				RoleName:         klStr("KarpenterNodeRole"),
+				RequirementKeys:  []string{"kubernetes.io/arch"},
+				LimitKeys:        []string{"cpu", "memory"},
+				DisruptionPolicy: klStr("WhenEmptyOrUnderutilized"),
+			},
+			Grafana: &kuberneteslivev1.PlatformResourceGrafanaSummary{
+				DashboardUID:           klStr("payments-slo"),
+				FolderRef:              klStr("payments"),
+				InstanceSelectorLabels: map[string]string{"dashboards": "grafana"},
+			},
+			CorrelationAnchors: []string{"kube-obj:demo-cluster:argoproj.io-v1alpha1-appprojects:argocd:payments:bb07"},
+		}, EncodeKubernetesLivePlatformResource, DecodeKubernetesLivePlatformResource)
+	})
 }

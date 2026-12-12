@@ -140,6 +140,26 @@ func TestKubernetesLiveV1StructsJSONRoundTripAndNoDataValueTags(t *testing.T) {
 				SyncedRevision: strPtr("abc1234"),
 			},
 		},
+		{
+			name: "PlatformResource",
+			val: PlatformResource{
+				ObjectID:             "kube-obj:c:argoproj.io-v1alpha1-appprojects:argocd:payments:1",
+				ClusterID:            strPtr("c"),
+				GroupVersionResource: "argoproj.io/v1alpha1/appprojects",
+				Family:               PlatformResourceFamilyArgoCD,
+				Kind:                 "AppProject",
+				Name:                 strPtr("payments"),
+				Namespace:            strPtr("argocd"),
+				Conditions:           []ObjectConditionSummary{{Type: strPtr("Ready"), Status: strPtr("True"), Reason: strPtr("Synced")}},
+				ArgoCD: &PlatformResourceArgoCDSummary{
+					Description:                   strPtr("Payments project"),
+					SourceRepos:                   []string{"https://github.com/eshu-hq/deploy.git"},
+					DestinationCount:              i32Ptr(2),
+					RoleCount:                     i32Ptr(1),
+					ClusterResourceWhitelistCount: i32Ptr(0),
+				},
+			},
+		},
 	}
 
 	forbiddenExact := map[string]struct{}{

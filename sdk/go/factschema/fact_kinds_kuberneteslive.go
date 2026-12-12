@@ -48,4 +48,7 @@ const (
 	// FactKindKubernetesLiveGitOpsApplication is the "kubernetes_live.gitops_application" fact kind:
 	// a live GitOps controller application.
 	FactKindKubernetesLiveGitOpsApplication = "kubernetes_live.gitops_application"
+	// FactKindKubernetesLivePlatformResource is the "kubernetes_live.platform_resource" fact kind:
+	// a live platform-controller custom resource (Argo CD, Crossplane, Karpenter, or Grafana).
+	FactKindKubernetesLivePlatformResource = "kubernetes_live.platform_resource"
 )

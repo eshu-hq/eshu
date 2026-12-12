@@ -93,6 +93,7 @@ func TestProjectMapsEveryObjectKind(t *testing.T) {
 		{cloud.KubernetesExternalSecretFactKind, "SecretProviderClass", map[string]any{"source_kind": "SecretProviderClass"}},
 		{cloud.KubernetesGatewayRouteFactKind, "HTTPRoute", map[string]any{"route_kind": "HTTPRoute"}},
 		{cloud.KubernetesGitOpsApplicationFactKind, "Application", map[string]any{"group_version_resource": "argoproj.io/v1alpha1/applications"}},
+		{cloud.KubernetesPlatformResourceFactKind, "NodePool", map[string]any{"family": "karpenter", "group_version_resource": "karpenter.sh/v1/nodepools", "kind": "NodePool"}},
 	}
 	if len(cases) != len(objectFactKinds) {
 		t.Fatalf("test covers %d kinds, projector handles %d", len(cases), len(objectFactKinds))

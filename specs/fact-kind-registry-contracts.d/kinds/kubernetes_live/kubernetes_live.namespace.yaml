@@ -10,4 +10,4 @@ producers:
 reducer_bindings:
     - objects/objects_project
     - reducer/reducer_handle_kubernetes_live
-declaration: go/internal/facts/cloud/kubernetes_live.go:205
+declaration: go/internal/facts/cloud/kubernetes_live.go:212

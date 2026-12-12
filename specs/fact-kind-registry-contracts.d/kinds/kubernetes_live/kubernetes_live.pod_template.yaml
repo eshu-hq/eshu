@@ -11,4 +11,4 @@ reducer_bindings:
     - kubernetescorrelation/kubernetescorrelation_handle
     - objects/objects_project
     - reducer/reducer_handle_kubernetes_live
-declaration: go/internal/facts/cloud/kubernetes_live.go:211
+declaration: go/internal/facts/cloud/kubernetes_live.go:219

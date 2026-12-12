@@ -71,6 +71,8 @@ func buildObject(env facts.Envelope) (built, error) {
 		return buildGatewayRoute(env)
 	case cloud.KubernetesGitOpsApplicationFactKind:
 		return buildGitOpsApplication(env)
+	case cloud.KubernetesPlatformResourceFactKind:
+		return buildPlatformResource(env)
 	default:
 		return built{}, fmt.Errorf("kubernetes live objects projector does not handle fact kind %q", env.FactKind)
 	}

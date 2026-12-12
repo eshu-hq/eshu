@@ -24,6 +24,7 @@ var objectFactKinds = []string{
 	cloud.KubernetesPDBFactKind,
 	cloud.KubernetesPersistentVolumeClaimFactKind,
 	cloud.KubernetesPersistentVolumeFactKind,
+	cloud.KubernetesPlatformResourceFactKind,
 	cloud.KubernetesPodTemplateFactKind,
 	cloud.KubernetesSecretMetadataFactKind,
 	cloud.KubernetesServiceFactKind,
@@ -51,16 +52,24 @@ func IsObjectFactKind(kind string) bool {
 // Kubernetes Kind for the resources the collector observes.
 var resourceKinds = map[string]string{
 	"applications":           "Application",
+	"applicationsets":        "ApplicationSet",
+	"appprojects":            "AppProject",
+	"configurations":         "Configuration",
 	"cronjobs":               "CronJob",
 	"daemonsets":             "DaemonSet",
 	"deployments":            "Deployment",
+	"ec2nodeclasses":         "EC2NodeClass",
 	"externalsecrets":        "ExternalSecret",
+	"grafanadashboards":      "GrafanaDashboard",
+	"grafanafolders":         "GrafanaFolder",
 	"grpcroutes":             "GRPCRoute",
 	"helmreleases":           "HelmRelease",
 	"httproutes":             "HTTPRoute",
 	"jobs":                   "Job",
 	"kustomizations":         "Kustomization",
+	"nodepools":              "NodePool",
 	"pods":                   "Pod",
+	"providerconfigs":        "ProviderConfig",
 	"replicasets":            "ReplicaSet",
 	"replicationcontrollers": "ReplicationController",
 	"secretproviderclasses":  "SecretProviderClass",
@@ -68,6 +77,20 @@ var resourceKinds = map[string]string{
 	"tcproutes":              "TCPRoute",
 	"tlsroutes":              "TLSRoute",
 	"udproutes":              "UDPRoute",
+}
+
+// platformResourceFamilies maps each of the seven static platform_resource
+// GVR resource segments to its authoritative family. Any mismatch between
+// payload family and GVR family, or any unmapped GVR on a non-crossplane
+// family, is quarantined as input_invalid.
+var platformResourceFamilies = map[string]string{
+	"appprojects":       platformFamilyArgoCD,
+	"configurations":    platformFamilyCrossplane,
+	"providerconfigs":   platformFamilyCrossplane,
+	"nodepools":         platformFamilyKarpenter,
+	"ec2nodeclasses":    platformFamilyKarpenter,
+	"grafanadashboards": platformFamilyGrafana,
+	"grafanafolders":    platformFamilyGrafana,
 }
 
 // splitGVR parses the collector's "group/version/resource" label, where the

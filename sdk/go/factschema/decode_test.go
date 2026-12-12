@@ -360,6 +360,7 @@ var payloadContracts = []struct {
 	{FactKindKubernetesLiveExternalSecret, "kubernetes_live.external_secret.v1.schema.json", reflect.TypeOf(kuberneteslivev1.ExternalSecret{})},
 	{FactKindKubernetesLiveGatewayRoute, "kubernetes_live.gateway_route.v1.schema.json", reflect.TypeOf(kuberneteslivev1.GatewayRoute{})},
 	{FactKindKubernetesLiveGitOpsApplication, "kubernetes_live.gitops_application.v1.schema.json", reflect.TypeOf(kuberneteslivev1.GitOpsApplication{})},
+	{FactKindKubernetesLivePlatformResource, "kubernetes_live.platform_resource.v1.schema.json", reflect.TypeOf(kuberneteslivev1.PlatformResource{})},
 	{FactKindOCIRegistryRepository, "oci_registry.repository.v1.schema.json", reflect.TypeOf(ociregistryv1.Repository{})},
 	{FactKindOCIImageManifest, "oci_registry.image_manifest.v1.schema.json", reflect.TypeOf(ociregistryv1.ImageManifest{})},
 	{FactKindOCIImageIndex, "oci_registry.image_index.v1.schema.json", reflect.TypeOf(ociregistryv1.ImageIndex{})},

@@ -6,11 +6,14 @@
 //
 // The kubernetes_namespace_materialization reducer domain calls
 // Projector.Project once per cluster scope generation with every loaded
-// kubernetes_live object fact (pod_template, namespace, and the thirteen
-// resource kinds) plus kubernetes_live.warning facts. Each fact decodes
-// through its schemadecode seam; a malformed fact, a fact naming another
-// cluster, or a Secret whose observation_source is not inferred_ref or
-// live_metadata is returned as an input_invalid quarantine and never stored.
+// kubernetes_live object fact (pod_template, namespace, the thirteen
+// resource kinds, and platform_resource) plus kubernetes_live.warning facts.
+// Each fact decodes through its schemadecode seam (or the typed
+// platform_resource decoder); a malformed fact, a fact naming another
+// cluster, a Secret whose observation_source is not inferred_ref or
+// live_metadata, or a platform_resource with an unmapped GVR (outside the
+// dynamic Crossplane exception), family/GVR mismatch, or invalid dynamic Kind
+// is returned as an input_invalid quarantine and never stored.
 //
 // A generation prunes absent rows only when the collector marked it
 // complete, no warning has a blocking reason (anything other than

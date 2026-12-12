@@ -1,0 +1,7 @@
+{
+  "cluster_id": "demo-cluster",
+  "group_version_resource": "argoproj.io/v1alpha1/appprojects",
+  "family": "argocd",
+  "kind": "AppProject",
+  "name": "payments"
+}

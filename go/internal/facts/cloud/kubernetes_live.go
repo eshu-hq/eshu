@@ -62,6 +62,8 @@ const (
 	KubernetesGatewayRouteFactKind = "kubernetes_live.gateway_route"
 	// KubernetesGitOpsApplicationFactKind identifies one live GitOps application object's (ArgoCD Application or Flux Kustomization/HelmRelease) metadata-only evidence: source repository, revision, sync and health status (issue #12230).
 	KubernetesGitOpsApplicationFactKind = "kubernetes_live.gitops_application"
+	// KubernetesPlatformResourceFactKind identifies one live platform-controller custom resource's (Argo CD AppProject, Crossplane Configuration/ProviderConfig or dynamic Claim/XR, Karpenter NodePool/EC2NodeClass, Grafana GrafanaDashboard/GrafanaFolder) metadata-only evidence (issue #12643).
+	KubernetesPlatformResourceFactKind = "kubernetes_live.platform_resource"
 
 	// KubernetesPodTemplateSchemaVersion is the first pod-template fact schema.
 	// Bumped 1.0.0 -> 1.1.0 for the additive optional resolved_image_digest field
@@ -122,6 +124,9 @@ const (
 	// KubernetesGitOpsApplicationSchemaVersion is the first kubernetes_live.gitops_application fact schema
 	// (issue #12230).
 	KubernetesGitOpsApplicationSchemaVersion = "1.0.0"
+	// KubernetesPlatformResourceSchemaVersion is the first kubernetes_live.platform_resource fact schema
+	// (issue #12643).
+	KubernetesPlatformResourceSchemaVersion = "1.0.0"
 )
 
 var kubernetesLiveFactKinds = []string{
@@ -142,6 +147,7 @@ var kubernetesLiveFactKinds = []string{
 	KubernetesExternalSecretFactKind,
 	KubernetesGatewayRouteFactKind,
 	KubernetesGitOpsApplicationFactKind,
+	KubernetesPlatformResourceFactKind,
 }
 
 var kubernetesLiveSchemaVersions = map[string]string{
@@ -162,6 +168,7 @@ var kubernetesLiveSchemaVersions = map[string]string{
 	KubernetesExternalSecretFactKind:        KubernetesExternalSecretSchemaVersion,
 	KubernetesGatewayRouteFactKind:          KubernetesGatewayRouteSchemaVersion,
 	KubernetesGitOpsApplicationFactKind:     KubernetesGitOpsApplicationSchemaVersion,
+	KubernetesPlatformResourceFactKind:      KubernetesPlatformResourceSchemaVersion,
 }
 
 // KubernetesLiveFactKinds returns the accepted Kubernetes live fact kinds in
@@ -208,6 +215,7 @@ var KubernetesLiveFamilyDeclaration = contract.Declare(contract.Family{
 		{Kind: "kubernetes_live.pdb", PayloadSchema: "sdk/go/factschema/schema/kubernetes_live.pdb.v1.schema.json"},
 		{Kind: "kubernetes_live.persistent_volume", PayloadSchema: "sdk/go/factschema/schema/kubernetes_live.persistent_volume.v1.schema.json"},
 		{Kind: "kubernetes_live.persistent_volume_claim", PayloadSchema: "sdk/go/factschema/schema/kubernetes_live.persistent_volume_claim.v1.schema.json"},
+		{Kind: "kubernetes_live.platform_resource", PayloadSchema: "sdk/go/factschema/schema/kubernetes_live.platform_resource.v1.schema.json"},
 		{Kind: "kubernetes_live.pod_template", SchemaVersion: "1.4.0", PayloadSchema: "sdk/go/factschema/schema/kubernetes_live.pod_template.v1.schema.json"},
 		{Kind: "kubernetes_live.relationship", PayloadSchema: "sdk/go/factschema/schema/kubernetes_live.relationship.v1.schema.json"},
 		{Kind: "kubernetes_live.secret_metadata", PayloadSchema: "sdk/go/factschema/schema/kubernetes_live.secret_metadata.v1.schema.json"},
@@ -215,6 +223,6 @@ var KubernetesLiveFamilyDeclaration = contract.Declare(contract.Family{
 		{Kind: "kubernetes_live.warning", PayloadSchema: "sdk/go/factschema/schema/kubernetes_live.warning.v1.schema.json"},
 	},
 	Producers: []contract.Producer{
-		{ID: "collector-kubernetes-live", Repository: "eshu-hq/eshu", Path: "go/internal/collector/kuberneteslive", PlannedRepository: "eshu-hq/eshu-collector-kubernetes-live", AuthorityMode: "core_issued_grant", Kinds: []string{"kubernetes_live.config_map_metadata", "kubernetes_live.external_secret", "kubernetes_live.gateway_route", "kubernetes_live.gitops_application", "kubernetes_live.hpa", "kubernetes_live.ingress", "kubernetes_live.namespace", "kubernetes_live.network_policy", "kubernetes_live.node", "kubernetes_live.pdb", "kubernetes_live.persistent_volume", "kubernetes_live.persistent_volume_claim", "kubernetes_live.pod_template", "kubernetes_live.relationship", "kubernetes_live.secret_metadata", "kubernetes_live.service", "kubernetes_live.warning"}},
+		{ID: "collector-kubernetes-live", Repository: "eshu-hq/eshu", Path: "go/internal/collector/kuberneteslive", PlannedRepository: "eshu-hq/eshu-collector-kubernetes-live", AuthorityMode: "core_issued_grant", Kinds: []string{"kubernetes_live.config_map_metadata", "kubernetes_live.external_secret", "kubernetes_live.gateway_route", "kubernetes_live.gitops_application", "kubernetes_live.hpa", "kubernetes_live.ingress", "kubernetes_live.namespace", "kubernetes_live.network_policy", "kubernetes_live.node", "kubernetes_live.pdb", "kubernetes_live.persistent_volume", "kubernetes_live.persistent_volume_claim", "kubernetes_live.platform_resource", "kubernetes_live.pod_template", "kubernetes_live.relationship", "kubernetes_live.secret_metadata", "kubernetes_live.service", "kubernetes_live.warning"}},
 	},
 })
