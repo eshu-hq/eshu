@@ -88,15 +88,31 @@ run_case() {
   fi
 }
 
+# expect_line <name> <regex>: the last verifier output holds a matching line.
+expect_line() {
+  if rg -q -e "$2" "${out}"; then
+    printf 'ok - %s\n' "$1"
+    pass=$((pass + 1))
+  else
+    printf 'not ok - %s (no line matches %q)\n' "$1" "$2" >&2
+    sed 's/^/    | /' "${out}" >&2
+    fail=$((fail + 1))
+  fi
+}
+
 : >"${scratch}/baseline.txt"
 
 # --- GREEN: well-tested Add kills its arith mutant ---------------------------
 FILES_SEED="internal/reducer/calc.go" \
   run_case 0 "GREEN: well-tested func kills its mutant" "killed=1"
+expect_line "GREEN: killed verdict streams with file:line:col:OP" \
+  '^MUTANT 1/1 internal/reducer/calc\.go:[0-9]+:[0-9]+:[a-z-]+ killed$'
 
 # --- RED: tautological test lets the cond mutant survive ----------------------
 FILES_SEED="internal/reducer/auth.go" \
   run_case 1 "RED: tautological test reports a survivor" "NEW SURVIVOR: internal/reducer/auth.go"
+expect_line "RED: survived verdict streams" \
+  '^MUTANT 1/1 internal/reducer/auth\.go:[0-9]+:[0-9]+:cond survived$'
 if ! rg -q -e "NEW SURVIVOR: internal/reducer/auth.go:[0-9]+:[0-9]+:cond" "${out}"; then
   printf 'not ok - survivor pointer lacks the file:line:col:OP shape\n' >&2
   sed 's/^/    | /' "${out}" >&2
@@ -125,6 +141,8 @@ FILES_SEED="internal/reducer/broken/broken.go" \
 # --- RED: a build-breaking mutant is INVALID (exit 2), never KILLED -----------
 FILES_SEED="internal/reducer/str.go" \
   run_case 2 "RED: string-arith compile-break mutant is INVALID" "INVALID internal/reducer/str.go"
+expect_line "RED: invalid verdict streams" \
+  '^MUTANT 1/1 internal/reducer/str\.go:[0-9]+:[0-9]+:[a-z-]+ invalid$'
 
 # --- RED: a build-tagged file stays excluded, so its mutant SURVIVES ----------
 : >"${scratch}/baseline.txt"
@@ -182,19 +200,41 @@ TEST_TIMEOUT_SEED=10s \
 FILES_SEED="internal/reducer/fastpkg/sub.go" \
 run_case 0 "GREEN: no new test starts after a killed mutant fails, not INVALID" "killed=1"
 
-# --- GREEN: SIGTERM mid-run leaves the tree byte-identical (overlay) ----------
+# --- Streaming + SIGTERM: a cancelled run keeps every finished verdict --------
 slow_src="${scratch}/internal/reducer/slowpkg/slow.go"
 before_hash="$(sha256sum "${slow_src}" | cut -d' ' -f1)"
+partial="${tmp_root}/partial.txt"
+: >"${out}"
 ESHU_MUTATION_MODULE_DIR="${scratch}" \
   ESHU_MUTATION_TOOL_DIR="${repo_root}/tools/go-mutate" \
-  ESHU_MUTATION_FILES="internal/reducer/slowpkg/slow.go" \
+  ESHU_MUTATION_FILES="internal/reducer/calc.go,internal/reducer/slowpkg/slow.go" \
   ESHU_MUTATION_BASELINE="${scratch}/baseline.txt" \
+  ESHU_MUTATION_RESULTS="${partial}" \
   ESHU_MUTATION_MAX=50 \
   bash "${verifier}" >"${out}" 2>&1 &
 probe_pid=$!
-sleep 25
+streamed=0
+for _ in $(seq 1 180); do
+  kill -0 "${probe_pid}" 2>/dev/null || break
+  if rg -q -e '^MUTANT 1/2 internal/reducer/calc\.go:.* killed$' "${out}"; then
+    streamed=1
+    break
+  fi
+  sleep 1
+done
+# Let the slow mutant start, then cancel while it is still running.
+sleep 3
 kill -TERM "${probe_pid}" 2>/dev/null || true
 wait "${probe_pid}" 2>/dev/null || true
+if [ "${streamed}" -eq 1 ] && ! rg -q -e '^MUTATION ' "${out}" &&
+  rg -q -e '^KILLED internal/reducer/calc\.go:' "${partial}" 2>/dev/null; then
+  printf 'ok - cancelled run keeps the finished verdict in log and results file\n'
+  pass=$((pass + 1))
+else
+  printf 'not ok - cancelled run lost the finished verdict (streamed=%s)\n' "${streamed}" >&2
+  sed 's/^/    | /' "${out}" >&2
+  fail=$((fail + 1))
+fi
 after_hash="$(sha256sum "${slow_src}" | cut -d' ' -f1)"
 if [ "${before_hash}" = "${after_hash}" ]; then
   printf 'ok - GREEN: tree byte-identical after SIGTERM mid-run\n'
@@ -204,6 +244,9 @@ else
   sed 's/^/    | /' "${out}" >&2
   fail=$((fail + 1))
 fi
+
+# shellcheck source=scripts/lib/test-verify-go-mutation-shard-cases.sh
+. "${repo_root}/scripts/lib/test-verify-go-mutation-shard-cases.sh"
 
 printf 'pass=%d fail=%d\n' "${pass}" "${fail}"
 [ "${fail}" -eq 0 ]

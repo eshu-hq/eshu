@@ -99,7 +99,7 @@ results are derived from the inputs rather than written by hand. See
 - `agents-invariants-ledger` (blocking): Fails when a change to the audit files leaves the ledger stale, hand-edited, or holding an exception without evidence (#12036).
 - `go-fuzz-runner` (blocking): Proves the fuzz runner discovers every Fuzz target dynamically, captures a crasher input, scopes PR runs to changed packages, and fails closed on an empty run.
 - `go-deadcode-runner` (blocking): Proves the deadcode ratchet flags new dead code, fails closed without a baseline, caps the heap, and logs start, heartbeat, and peak memory with an RSS warning.
-- `go-mutation-runner` (blocking): Proves the mutation gate kills mutants in tested code, reports survivors, passes baselined debt, and fails closed without a baseline.
+- `go-mutation-runner` (blocking): Proves the mutation gate kills mutants, reports survivors, passes baselined debt, fails closed, and merges shards to the unsharded summary.
 
 ### Unit: Does the code do what its tests say? (7 gates)
 
@@ -207,7 +207,7 @@ results are derived from the inputs rather than written by hand. See
 - `gha-codeql-cache-prune-run` (advisory): Deletes stale CodeQL overlay/trap (keep newest 4/family, >24h) and superseded Linux-X64 Go caches (keep newest 1/family, >12h) to protect the 10 GB cache store.
 - `go-fuzz` (advisory): Fuzzes touched go/ targets 10s each, all 2m nightly. Hangs are reported only when one input runs past 10s before the budget ends: never in the 10s PR/push lane.
 - `go-deadcode` (advisory): Runs deadcode -test over go/cmd/... and fails only on unreachable functions missing from the committed baseline, so audited debt cannot grow.
-- `go-mutation` (advisory): Mutates changed lines in reducer, projector, postgres queue, and auth query code on PRs and pushes to main; fails on survivors missing from the baseline.
+- `go-mutation` (advisory): Mutates changed reducer, projector, postgres, and auth query lines in four shards, streaming verdicts; fails on survivors missing from the baseline.
 
 ## All gates
 
@@ -359,8 +359,8 @@ results are derived from the inputs rather than written by hand. See
 | `formal-tlc-self-test` | TLA+ gate seeded RED/GREEN mirror | exactness | pre-pr | true | `bash scripts/test-verify-formal-specs.sh` | formal-tlc.yml / Formal TLC gate self-test | 8 path(s): specs/formal/**, scripts/verify-formal-specs.sh, scripts/lib/tla_trace_convert.py, … |
 | `go-deadcode-runner` | Go deadcode runner self-test | hygiene | pre-pr | true | `bash scripts/test-verify-go-deadcode.sh` | go-deadcode.yml / Go deadcode runner self-test | 7 path(s): scripts/verify-go-deadcode.sh, scripts/test-verify-go-deadcode.sh, specs/go-deadcode-baseline.v1.txt, … |
 | `go-deadcode` | Go deadcode (whole tree, ratcheted on PRs, full nightly) | exactness | ci-heavy | false | — (CI-only: reachability is a whole-tree property that needs a warm module cache and the pinned deadcode install; the blocking go-deadcode-runner row proves the verifier itself, and `bash scripts/verify-go-deadcode.sh` runs it locally) | go-deadcode.yml / Go deadcode | 8 path(s): go/**, scripts/verify-go-deadcode.sh, scripts/test-verify-go-deadcode.sh, … |
-| `go-mutation-runner` | Go mutation runner self-test | hygiene | pre-pr | true | `bash scripts/test-verify-go-mutation.sh` | go-mutation.yml / Go mutation runner self-test | 7 path(s): scripts/verify-go-mutation.sh, scripts/test-verify-go-mutation.sh, specs/go-mutation-baseline.v1.txt, … |
-| `go-mutation` | Go mutation (diff-scoped, ratcheted) | exactness | ci-heavy | false | — (CI-only: per-mutant go test time varies with the diff, so the run reports rather than blocks; the blocking go-mutation-runner row proves the verifier itself, and `bash scripts/verify-go-mutation.sh` runs it locally) | go-mutation.yml / Go mutation | 9 path(s): go/**, tools/go-mutate/**, scripts/verify-go-mutation.sh, … |
+| `go-mutation-runner` | Go mutation runner self-test | hygiene | pre-pr | true | `bash scripts/test-verify-go-mutation.sh` | go-mutation.yml / Go mutation runner self-test | 9 path(s): scripts/verify-go-mutation.sh, scripts/test-verify-go-mutation.sh, scripts/lib/go-mutation-report.sh, … |
+| `go-mutation` | Go mutation (diff-scoped, ratcheted) | exactness | ci-heavy | false | — (CI-only: per-mutant go test time varies with the diff, so the run reports rather than blocks; the blocking go-mutation-runner row proves the verifier itself, and `bash scripts/verify-go-mutation.sh` runs it locally) | go-mutation.yml / Go mutation | 12 path(s): go/**, tools/go-mutate/**, scripts/verify-go-mutation.sh, … |
 | `require-named-branch` | *(alias — local-only branch-state check (detached HEAD, main, master); CI checks out a detached merge ref, so there is no CI mirror of the hook itself; its self-test scripts/dev/test-require-named-branch.sh runs in the agent-doc-refs gate test_command and the Agent hygiene test mirror job)* | — | — | — | — | — | — |
 | `codex-spawn-guard` | *(alias — pre-commit mirror of the agent-canon Codex spawn guard test, also run locally and in CI)* | — | — | — | — | — | — |
 | `goal-role-routing` | *(alias — pre-commit mirror of agent-canon goal router behavior, also run in the local test command and CI hygiene workflow)* | — | — | — | — | — | — |
