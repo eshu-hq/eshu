@@ -275,7 +275,7 @@ that exceeded the 512 KiB / 2,048-line streaming scan cap.
   2. The legacy non-paged `RunCollector` path relays nothing; both production
      runners (`ProcessRunner` and `OCIRunner`) run claims through
      `RunPagedCollector`.
-- Boundedness and measured scanner cost: on `go1.26.6`, `linux/arm64`
+- Boundedness and measured scanner cost: on `go1.26.12`, `linux/arm64`
   (`go test -run '^$' -bench=BenchmarkAWSTimingStderrScanner -benchmem -count=1 ./internal/collector/extensionhost`),
   retaining O(1) scanner state (one 4 KiB line buffer plus the bounded static
   service map; non-`aws` claims never construct the scanner):
@@ -283,7 +283,7 @@ that exceeded the 512 KiB / 2,048-line streaming scan cap.
   | Case | Input stream size | Time (`ns/op`) | Allocated (`B/op`) | `allocs/op` |
   | --- | --- | --- | --- | --- |
   | `typical` (single-claim stderr sample) | 2,508 B (~2.4 KiB) | 60,094 (~60 µs) | 38,138 B/op (~37 KiB/op) | 1,387 |
-  | `large_multi_region_100k` (500 `service read` + trailing `posture read`) | 107,764 B (~105 KiB) | 3,170,450 (~3.17 ms) | 1,999,539 B/op (~1.91 MiB/op) | 76,702 |
+  | `large_multi_region_100k` (500 `service read` + trailing `posture read`) | 107,769 B (~105 KiB) | 3,170,450 (~3.17 ms) | 1,999,539 B/op (~1.91 MiB/op) | 76,702 |
   | `full_cap_no_match` (512 KiB scanned before truncation, prefilter skips all) | 573,440 B (~560 KiB; 512 KiB scanned) | 586,344 (~0.59 ms) | 336 B/op | 2 |
   | `full_cap_hostile_short_lines` (2,048 × 57 B hostile lines, early fail) | 116,736 B (~114 KiB) | 4,090,438 (~4.09 ms) | 4,046,987 B/op (~3.86 MiB/op) | 100,354 |
   | `full_cap_hostile_512k_last_key` (2,048 × 256 B lines, 255 B JSON + `\n`, fail on last key) | 524,288 B (512 KiB exact cap) | 13,287,152 (~13.29 ms) | 8,264,926 B/op (~7.88 MiB/op) | 313,357 |
