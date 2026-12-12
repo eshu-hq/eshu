@@ -87,6 +87,8 @@ func TestMultiServiceSliceRetractsLikeUnslicedScope(t *testing.T) {
 			envelopes:   []facts.Envelope{warningFindingEnvelope("gd-1", "guardduty")},
 			wantActive:  map[string]int{"guardduty": 1, "inspector2": 0, "securityhub": 0},
 			wantReasons: map[string]string{"guardduty": "facts", "inspector2": "absent", "securityhub": "absent"},
+			// inspector2 is absent, so its postures go with its findings.
+			wantPostureRetracts: 1,
 		},
 		{
 			name:        "dedicated guardduty slice keeps to its own service",
@@ -99,10 +101,11 @@ func TestMultiServiceSliceRetractsLikeUnslicedScope(t *testing.T) {
 			// An empty generation (for example one whose only finding fact was
 			// quarantined) on a multi-service shard retracts every listed
 			// service, as an unsliced scope does.
-			name:        "empty multi-service generation retracts every listed service",
-			scopeID:     multiServiceScope,
-			wantActive:  map[string]int{"guardduty": 0, "inspector2": 0, "securityhub": 0},
-			wantReasons: map[string]string{"guardduty": "empty_generation", "inspector2": "empty_generation", "securityhub": "empty_generation"},
+			name:                "empty multi-service generation retracts every listed service",
+			scopeID:             multiServiceScope,
+			wantActive:          map[string]int{"guardduty": 0, "inspector2": 0, "securityhub": 0},
+			wantReasons:         map[string]string{"guardduty": "empty_generation", "inspector2": "empty_generation", "securityhub": "empty_generation"},
+			wantPostureRetracts: 1,
 		},
 		{
 			name:               "empty dedicated non-finding slice retracts nothing",

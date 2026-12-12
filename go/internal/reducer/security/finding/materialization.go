@@ -409,6 +409,7 @@ func (h Handler) retractStaleGraphRecords(
 		if err := postureWriter.RetractVulnerabilityPostures(ctx, []string{intent.ScopeID}, intent.GenerationID, activePostureUIDs); err != nil {
 			return nil, fmt.Errorf("retract prior vulnerability postures: %w", err)
 		}
+		logRetractedPostures(ctx, intent, coverage, len(activePostureUIDs))
 	}
 	if taWriter, ok := h.GraphWriter.(TrustedAdvisorGraphWriter); ok && coverage.shouldPersistTAChecks() {
 		activeTAUIDs := make([]string, 0, len(taCheckRows))

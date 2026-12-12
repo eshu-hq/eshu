@@ -251,11 +251,27 @@ func computeBatchServiceCoverage(
 
 // shouldPersistPostures reports whether the pass replaces the scope's posture
 // set. A cut posture read replaces it too: its rows plus the ones the host
-// carried forward are the set, so rows past the carry bound are pruned.
+// carried forward are the set, so rows past the carry bound are pruned. So does
+// a pass that retracts inspector2 as absent.
 func (c batchServiceCoverage) shouldPersistPostures() bool {
 	_, warned := c.warningServices["inspector2"]
 	_, cut := c.postureCuts["inspector2"]
-	return c.hasPostures || c.controlPlane.hasService("inspector2") || c.serviceSlice == "inspector2" || warned || cut
+	return c.hasPostures || c.controlPlane.hasService("inspector2") || c.serviceSlice == "inspector2" || warned || cut ||
+		c.inspector2Absent()
+}
+
+// inspector2Absent reports whether a multi-service pass retracts findings while
+// the generation names nothing for inspector2, so the scope keeps no postures
+// (eshu-hq/eshu#12531). Postures can exist without any inspector2 finding, so
+// this does not depend on the finding sources the graph lists. A generation
+// that names inspector2 through findings only is not absent.
+func (c batchServiceCoverage) inspector2Absent() bool {
+	if c.serviceSlice != "" || !c.shouldRetractFindings() {
+		return false
+	}
+	_, observed := c.observedFindingServices["inspector2"]
+	_, legacy := c.observedFindingServices["inspector"]
+	return !observed && !legacy
 }
 
 func (c batchServiceCoverage) shouldRetractFindings() bool {

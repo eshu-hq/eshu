@@ -58,6 +58,16 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   exclusion once TA carry lands. A finding-service warning never covers
   checks, and on a dedicated scope only the `trustedadvisor` slice's warning
   counts for them.
+- **Posture Retraction**: A pass replaces the scope's posture set, in the
+  graph and the posture store, when the generation holds posture facts, an
+  inspector2 control-plane resource, or a live inspector2 warning, or the scope
+  is the `inspector2` slice. A multi-service pass also replaces it when it
+  retracts findings and names nothing for inspector2: inspector2 is absent from
+  the complete snapshot, so the replacement is empty. This does not depend on
+  the finding sources the graph lists, because a resource can hold a posture
+  with no finding. A generation that names inspector2 through findings only is
+  not absent and leaves postures alone. A dedicated scope for another service,
+  and a multi-service pass that retracts no findings, never touch postures.
 - **Cut Posture Reads (eshu-hq/eshu#12540)**: An inspector2 `aws_warning`
   (`inspector` counts as inspector2) whose `attributes.effect` is
   `posture-truncated` covers no finding service, because
@@ -67,9 +77,8 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   too. The pass still replaces the posture set: the rows the cut read emitted
   plus the rows the collector host carried forward. Rows past the carry age
   bound are absent from that set and prune. The same effect on a GuardDuty or
-  Security Hub warning is an ordinary loader failure of that service and does
-  not replace the posture set, because the host carries no Inspector2 row for
-  it.
+  Security Hub warning is an ordinary loader failure of that service: it
+  decides the posture set as the plain failure does (see Posture Retraction).
 - **Cross-Source Deduplication & Tenant Isolation**: `ComputeUID` shares finding
   UIDs across AWS feeds (`aws:<account>:<region>` + `dedup_key`) so GuardDuty
   direct and Security Hub ASFF coalesce onto one `:CloudSecurityFinding` node,
@@ -127,7 +136,13 @@ that service. A source listed under the legacy `inspector` token takes its
 reason from `inspector2` evidence. A Trusted Advisor retraction a warning
 covered logs `trusted advisor checks retracted` with `coverage_reason`
 (`facts` outranks `warning`, as for finding services), `warning_kind`,
-`error_class`, and `active_checks`. The span carries
+`error_class`, and `active_checks`. Each graph posture retraction logs one
+`cloud vulnerability postures retracted` record with
+`source_service=inspector2`, `coverage_reason` (the values above, plus
+`posture_truncated` when a cut posture read is the only inspector2 signal), and
+`active_postures`; a `warning` record also names the `warning_kind` and
+`error_class`. The record reports a replaced set, not a count of deleted rows.
+The span carries
 `warning_observed_services` when a warning covered a service (a covering
 `trustedadvisor` warning included; a transient one is not named), and
 `posture_truncated_services` when a warning reported a cut posture read.
