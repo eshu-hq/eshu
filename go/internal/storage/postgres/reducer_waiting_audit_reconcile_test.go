@@ -32,6 +32,8 @@ type reconcileFakeDB struct {
 	lockMiss bool
 
 	beginErr, lockErr, stateErr, deleteErr, commitErr error
+	// rowsErr surfaces from the delete result's RowsAffected.
+	rowsErr error
 }
 
 func (d *reconcileFakeDB) record(scope, op string) { d.steps = append(d.steps, scope+":"+op) }
@@ -85,6 +87,9 @@ func (d *reconcileFakeDB) exec(scope, query string) (sql.Result, error) {
 	d.record(scope, "delete")
 	if d.deleteErr != nil {
 		return nil, d.deleteErr
+	}
+	if d.rowsErr != nil {
+		return repoDriftRowsAffectedErrResult{err: d.rowsErr}, nil
 	}
 	return fakeResult{}, nil
 }
@@ -281,5 +286,68 @@ func TestWaitingAuditReconcileRequiresBeginner(t *testing.T) {
 	}
 	if slices.Contains(database.steps, "pool:delete") {
 		t.Fatalf("deleted without a transaction: %v", database.steps)
+	}
+}
+
+// TestReconcileWaitingRowReportsNotDeletedOnError calls the reconcile
+// directly: the audit loop returns on the error before it reads the bool, so
+// only this level proves a failed reconcile never claims a delete.
+func TestReconcileWaitingRowReportsNotDeletedOnError(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("boom")
+	row := waitingAuditRow{
+		workItemID:   "wi-audit",
+		kind:         WaitingKindGenerationActive,
+		keyJSON:      waitingScopeGenerationKey("scope-1", "gen-1"),
+		failureClass: reducercontract.GenerationActivationNotReadyFailureClass,
+	}
+	cases := map[string]func(*reconcileFakeDB){
+		"begin":         func(d *reconcileFakeDB) { d.beginErr = boom },
+		"lock":          func(d *reconcileFakeDB) { d.lockErr = boom },
+		"state":         func(d *reconcileFakeDB) { d.stateErr = boom },
+		"delete":        func(d *reconcileFakeDB) { d.deleteErr = boom },
+		"rows affected": func(d *reconcileFakeDB) { d.rowsErr = boom },
+		"commit":        func(d *reconcileFakeDB) { d.commitErr = boom },
+	}
+	for name, inject := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			database := &reconcileFakeDB{txState: claimedQueueState()}
+			inject(database)
+			deleted, err := reconcileWaitingRow(context.Background(), database, nil, row)
+			if deleted {
+				t.Error("deleted = true, want false")
+			}
+			if !errors.Is(err, boom) {
+				t.Errorf("err = %v, want wrapped cause", err)
+			}
+		})
+	}
+	t.Run("no beginner", func(t *testing.T) {
+		t.Parallel()
+		database := struct{ db.ExecQueryer }{&reconcileFakeDB{}}
+		deleted, err := reconcileWaitingRow(context.Background(), database, nil, row)
+		if deleted {
+			t.Error("deleted = true, want false")
+		}
+		if err == nil || !strings.Contains(err.Error(), "Begin") {
+			t.Errorf("err = %v, want a missing-Begin error", err)
+		}
+	})
+}
+
+// TestWaitingQueueRowParkedReportsNotParkedOnError proves a failed queue-state
+// read returns its cause and never reports the row as parked.
+func TestWaitingQueueRowParkedReportsNotParkedOnError(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("boom")
+	database := reconcileFakeTx{&reconcileFakeDB{stateErr: boom}}
+	parked, err := waitingQueueRowParked(context.Background(), database,
+		"wi-audit", reducercontract.GenerationActivationNotReadyFailureClass)
+	if parked {
+		t.Error("parked = true, want false")
+	}
+	if !errors.Is(err, boom) {
+		t.Errorf("err = %v, want wrapped cause", err)
 	}
 }
