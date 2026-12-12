@@ -1,16 +1,5 @@
 name: Publish Image
 on:
-  workflow_call:
-    inputs:
-      plan_jobs:
-        required: true
-        type: string
-      plan_gates:
-        required: true
-        type: string
-      plan_mode:
-        required: true
-        type: string
   push:
     tags:
       - 'v*'
@@ -54,10 +43,14 @@ env:
   ESHU_ALPINE_IMAGE: ghcr.io/eshu-hq/ci-mirror-alpine@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
+  # #12576: pull_request and workflow_call triggers are removed from this
+  # workflow (PR builds live in docker-publish-pr.yml); remaining
+  # github.event_name == 'pull_request' / != 'pull_request' expressions are
+  # retained strictly as defense in depth.
   IMAGE_PLATFORMS: ${{ github.event_name == 'pull_request' && 'linux/amd64' || (github.event_name == 'workflow_dispatch' && (inputs.platforms || 'linux/amd64') || 'linux/amd64,linux/arm64') }}
 jobs:
   changes:
-    if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'changes')) && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') }}
+    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -80,94 +73,17 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BEFORE_SHA: ${{ github.event.before }}
         run: bash scripts/ci/select-docker-publish-lanes.sh
-  verify-apk-floors:
-    needs: [changes]
-    if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'verify-apk-floors')) && ((github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && (github.event_name == 'pull_request' && needs.changes.outputs.apkfloors == 'true')) }}
-    env:
-      LANE_APPLIES: ${{ needs.changes.outputs.apkfloors }}
-    timeout-minutes: 10
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout repository
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: actions/checkout@v5
-      - name: Self-test the apk floor verifier
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        run: bash scripts/test-verify-apk-floors.sh
-      - name: Verify apk floors against the Alpine repository
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        run: bash scripts/verify-apk-floors.sh
-      # #8879/#12080: audit every other floored stage too — the satellite
-      # and seed apk floors live in their own Dockerfiles' final stages and
-      # the published mock floors in named non-final stages of the root
-      # Dockerfile, so the default (root final-stage) audit never sees
-      # them. This job runs on the apkfloors lane, which satellite and seed
-      # paths select — unlike build-and-push-image (image lane).
-      - name: Audit satellite, seed, and mock stage floors
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        run: |
-          bash scripts/verify-apk-floors.sh --dockerfile docker/satellites/ocr/Dockerfile
-          bash scripts/verify-apk-floors.sh --dockerfile docker/satellites/transcription/Dockerfile
-          bash scripts/verify-apk-floors.sh --dockerfile go/cmd/collector-document-import/Dockerfile.seed
-          bash scripts/verify-apk-floors.sh --dockerfile go/cmd/collector-media-import/Dockerfile.seed
-          bash scripts/verify-apk-floors.sh --stage mock-oidc-idp
-          bash scripts/verify-apk-floors.sh --stage mock-github
-          bash scripts/verify-apk-floors.sh --stage mock-saml-idp
-  # Scanner digest pins (#9491): the drift gate for the artifactDigests pins
-  # in go/internal/collector/scannercomponent/manifest.go. Lives
-  # beside verify-apk-floors (own scannerpins lane, no dependency on the
-  # 45-minute builds): the self-test runs first so a broken verifier fails
-  # before any registry read, then the verifier resolves each pin against
-  # the immutable satellite-published sha-<publish-sha> tag and re-verifies
-  # the satellite build attestation. Anonymous crane reads need no login;
-  # gh attestation verify uses the in-workflow token.
-  verify-scanner-digest-pins:
-    needs: [changes]
-    if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'verify-scanner-digest-pins')) && ((github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && (github.event_name == 'pull_request' && needs.changes.outputs.scannerpins == 'true')) }}
-    env:
-      LANE_APPLIES: ${{ needs.changes.outputs.scannerpins }}
-    timeout-minutes: 10
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      attestations: read
-    steps:
-      - name: Checkout repository
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - name: Install pinned crane
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        run: GOBIN="${RUNNER_TEMP}" scripts/ci/go-install-retry.sh github.com/google/go-containerregistry/cmd/crane@v0.20.6
-      - name: Self-test the scanner digest pin verifier
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        run: bash scripts/test-verify-scanner-digest-pins.sh
-      - name: Self-test the scanner freshness signal
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        run: bash scripts/test-check-scanner-freshness.sh
-      - name: Verify scanner digest pins against GHCR
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        env:
-          CRANE_BIN: ${{ runner.temp }}/crane
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/verify-scanner-digest-pins.sh
   # #8879: build-only proof of the satellite digest gates. These images are
   # never published from this workflow — publication stays manual until the
   # Event-B publish lane lands. Each matrix combo proves one satellite x arch:
   # the RUN gate inside the Dockerfile fails the build when its pin file
   # drifts (binary, model, library set, plus the engine version — exact match
   # for tesseract, "whisper.cpp version: <v>" prefix match for whisper-cli).
-  # All four combos run on pull_request and push alike — the pin files are
-  # arch-specific, so an amd64-only proof would leave the arm64 gate
-  # unverified. EXPECT_ENGINE_VERSION is declared and checked by both
-  # Dockerfiles; WHISPER_MODEL_SHA256 keeps its Dockerfile default because
-  # the model stage already fails closed on a default/content mismatch.
+  # PR-only audits (verify-apk-floors, verify-scanner-digest-pins) and read-only
+  # PR image builds live in docker-publish-pr.yml (#12576).
   verify-satellite-gates:
     needs: [changes]
-    if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'verify-satellite-gates')) && ((github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.satellites == 'true') }}
+    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.satellites == 'true' }}
     env:
       LANE_APPLIES: ${{ needs.changes.outputs.satellites }}
     # Cold builds (see NOTE below): the emulated whisper compile is the long
@@ -258,7 +174,7 @@ jobs:
             .
   build-and-push-image:
     needs: [changes]
-    if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'build-and-push-image')) && ((github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true') }}
+    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' }}
     env:
       LANE_APPLIES: ${{ needs.changes.outputs.image }}
     timeout-minutes: 45
@@ -274,6 +190,8 @@ jobs:
       - name: Checkout repository
         if: ${{ env.LANE_APPLIES == 'true' }}
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Set up Docker Buildx
         if: ${{ env.LANE_APPLIES == 'true' }}
         uses: docker/setup-buildx-action@v3
@@ -412,7 +330,7 @@ jobs:
   # cosign/SBOM/promote tail: these are test fixtures, not release artifacts.
   build-and-push-mock-images:
     needs: [changes]
-    if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'build-and-push-mock-images')) && ((github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.mocks == 'true') }}
+    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.mocks == 'true' }}
     env:
       LANE_APPLIES: ${{ needs.changes.outputs.mocks }}
     timeout-minutes: 45
@@ -437,6 +355,8 @@ jobs:
       - name: Checkout repository
         if: ${{ env.LANE_APPLIES == 'true' }}
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Set up Docker Buildx
         if: ${{ env.LANE_APPLIES == 'true' }}
         uses: docker/setup-buildx-action@v3
@@ -496,7 +416,7 @@ jobs:
   # so deployments pin immutable digests and trivy-image resolves tag_style=sha.
   build-and-push-console-image:
     needs: [changes]
-    if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'build-and-push-console-image')) && ((github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.console == 'true') }}
+    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.console == 'true' }}
     env:
       LANE_APPLIES: ${{ needs.changes.outputs.console }}
     timeout-minutes: 30
@@ -510,6 +430,8 @@ jobs:
       - name: Checkout repository
         if: ${{ env.LANE_APPLIES == 'true' }}
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Set up Node.js
         if: ${{ env.LANE_APPLIES == 'true' }}
         uses: actions/setup-node@v4
@@ -561,7 +483,7 @@ jobs:
           push-to-registry: true
   promote-moving-tags:
     needs: [changes, build-and-push-image]
-    if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'promote-moving-tags')) && ((github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' && needs.build-and-push-image.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch')) }}
+    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' && needs.build-and-push-image.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') }}
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     permissions:
@@ -572,6 +494,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
         with:
@@ -592,7 +515,7 @@ jobs:
         run: bash scripts/ci/promote-moving-tags.sh
   verify-reproducibility:
     needs: [changes, build-and-push-image]
-    if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'verify-reproducibility')) && ((github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true') }}
+    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' }}
     env:
       LANE_APPLIES: ${{ needs.changes.outputs.image }}
     # The scanner destination builds were removed from eshu with #9741; the
@@ -658,7 +581,7 @@ jobs:
           fi
   attach-release-sbom:
     needs: [changes, build-and-push-image]
-    if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'attach-release-sbom')) && ((github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' && github.ref_type == 'tag') }}
+    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' && github.ref_type == 'tag' }}
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     permissions:
@@ -697,6 +620,8 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v6
         with:
           go-version-file: go/go.mod

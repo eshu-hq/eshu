@@ -119,13 +119,14 @@ gates:
       - "Dockerfile"
       - ".dockerignore"
       - ".github/workflows/docker-publish.yml"
+      - ".github/workflows/docker-publish-pr.yml"
       - "scripts/ci/select-docker-publish-lanes.sh"
     ci:
-      workflow: docker-publish.yml
-      job: "build-and-push-image"
+      workflow: docker-publish-pr.yml
+      job: "build-image"
     requirements:
       - docker
-    ci_only_reason: "requires hosted Docker Buildx; PR runs build with push disabled"
+    ci_only_reason: "requires hosted Docker Buildx; runs in the read-only PR workflow with push disabled"
 
   - id: mock-image-build
     name: Mock image build smoke
@@ -137,17 +138,18 @@ gates:
     triggers:
       - "Dockerfile"
       - ".github/workflows/docker-publish.yml"
+      - ".github/workflows/docker-publish-pr.yml"
       - "scripts/ci/select-docker-publish-lanes.sh"
       - "scripts/ci/test-docker-publish-extracted-steps.sh"
       - "go/cmd/mock-oidc-idp/**"
       - "go/cmd/mock-github/**"
       - "go/cmd/mock-saml-idp/**"
     ci:
-      workflow: docker-publish.yml
-      job: "build-and-push-mock-images"
+      workflow: docker-publish-pr.yml
+      job: "build-mock-images"
     requirements:
       - docker
-    ci_only_reason: "requires hosted Docker Buildx; PR runs build with push disabled"
+    ci_only_reason: "requires hosted Docker Buildx; runs in the read-only PR workflow with push disabled"
 
   - id: console-image-build
     name: Console image build smoke
@@ -167,14 +169,15 @@ gates:
       - "package-lock.json"
       - ".nvmrc"
       - ".github/workflows/docker-publish.yml"
+      - ".github/workflows/docker-publish-pr.yml"
       - "scripts/ci/select-docker-publish-lanes.sh"
       - "scripts/ci/test-docker-publish-extracted-steps.sh"
     ci:
-      workflow: docker-publish.yml
-      job: "build-and-push-console-image"
+      workflow: docker-publish-pr.yml
+      job: "build-console-image"
     requirements:
       - docker
-    ci_only_reason: "requires hosted Docker Buildx; PR runs build with push disabled"
+    ci_only_reason: "requires hosted Docker Buildx; runs in the read-only PR workflow with push disabled"
 
   - id: docker-image-reproducibility
     name: Docker image reproducibility
@@ -187,11 +190,12 @@ gates:
       - "Dockerfile"
       - ".dockerignore"
       - ".github/workflows/docker-publish.yml"
+      - ".github/workflows/docker-publish-pr.yml"
       - "scripts/ci/select-docker-publish-lanes.sh"
       - "scripts/ci/build-reproducibility-image.sh"
       - "specs/ci-images.v1.json"
     ci:
-      workflow: docker-publish.yml
+      workflow: docker-publish-pr.yml
       job: "verify-reproducibility"
     requirements:
       - docker
@@ -272,6 +276,7 @@ gates:
     triggers:
       - "Dockerfile"
       - ".github/workflows/docker-publish.yml"
+      - ".github/workflows/docker-publish-pr.yml"
       - "scripts/ci/select-docker-publish-lanes.sh"
       - "scripts/ci/go-install-retry.sh"
       - "scripts/verify-scanner-digest-pins.sh"
@@ -288,7 +293,7 @@ gates:
       command: "bash scripts/test-verify-scanner-digest-pins.sh && bash scripts/test-check-scanner-freshness.sh"
       pre_push: floor
     ci:
-      workflow: docker-publish.yml
+      workflow: docker-publish-pr.yml
       job: "verify-scanner-digest-pins"
     requirements: []
     ci_only_reason: ""

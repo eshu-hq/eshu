@@ -38,13 +38,17 @@ less pressure on the store.
 `docker-publish.yml` used to export its BuildKit cache to the same store
 (`cache-to: type=gha,mode=max`). Each main push wrote about 8.8 GB of layer
 blobs, and each pull-request Docker run about 4 GB, so the Go entries were
-evicted within minutes of their save (#9632). The Docker builds now keep their
-cache in the GHCR package `ghcr.io/eshu-hq/eshu-buildcache`, one fixed tag per
-target (`runtime`, `scanner-image`, `scanner-sbom`, `scanner-osruntime`):
+evicted within minutes of their save (#9632). The Docker builds (tag/dispatch
+publication in `docker-publish.yml` and read-only PR builds in
+`docker-publish-pr.yml`, #12576) now keep their cache in the GHCR package
+`ghcr.io/eshu-hq/eshu-buildcache`, one fixed tag per target (`runtime`,
+`scanner-image`, `scanner-sbom`, `scanner-osruntime`):
 
-- Only a `push` event (main or tag) writes the cache. A pull request, including
-  test.yml's `workflow_call`, and `workflow_dispatch` get an empty `cache-to`
-  and only read, so no pull request can write a cache that main reads.
+- Only a `push` event (main or tag) in `docker-publish.yml` writes the cache.
+  Pull requests run through `test.yml`'s `workflow_call` to
+  `docker-publish-pr.yml` (which omits `cache-to`), and `workflow_dispatch`
+  gets an empty `cache-to` and only reads, so no pull request can write a cache
+  that main reads.
 - A missing cache is a plain miss, so the first build after the change and a
   build that cannot reach GHCR still succeed.
 - Pull-request builds do not log in to GHCR, so they read the cache

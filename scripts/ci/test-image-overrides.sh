@@ -52,4 +52,19 @@ if ! jq -e 'length == 6 and all(.[]; .with["driver-opts"] == "image=${{ env.CI_B
   echo 'FAIL: a Buildx setup still uses an implicit image' >&2
   failures=$((failures + 1))
 fi
+# PR build workflow mirrors the same canonical image pins and pins all five
+# Buildx setups (satellites-proof, main image, mock images, console, repro).
+for variable in CI_BUILDKIT_IMAGE ESHU_XX_IMAGE ESHU_GO_IMAGE ESHU_ALPINE_IMAGE; do
+  expected="$(jq -r --arg name "${variable}" '.images[] | select(.env == $name) | .destination + "@" + .digest' specs/ci-images.v1.json)"
+  actual="$(yq -r ".env.${variable} // \"\"" .github/workflows/docker-publish-pr.yml)"
+  if [[ "${actual}" != "${expected}" ]]; then
+    printf 'FAIL: docker-publish-pr does not pass canonical %s pin\n' "${variable}" >&2
+    failures=$((failures + 1))
+  fi
+done
+pr_builders="$(yq -o=json '.jobs' .github/workflows/docker-publish-pr.yml | jq '[.[] | .steps[]? | select(.uses == "docker/setup-buildx-action@v3")]')"
+if ! jq -e 'length == 5 and all(.[]; .with["driver-opts"] == "image=${{ env.CI_BUILDKIT_IMAGE }}")' <<< "${pr_builders}" >/dev/null; then
+  echo 'FAIL: a PR Buildx setup still uses an implicit image' >&2
+  failures=$((failures + 1))
+fi
 [[ "${failures}" == 0 ]]

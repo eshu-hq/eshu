@@ -19,6 +19,7 @@ gates:
     triggers:
       - "Dockerfile"
       - ".github/workflows/docker-publish.yml"
+      - ".github/workflows/docker-publish-pr.yml"
       - "scripts/ci/select-docker-publish-lanes.sh"
       - "scripts/verify-runtime-image-tools.sh"
       - "scripts/test-verify-runtime-image-tools.sh"
@@ -27,7 +28,7 @@ gates:
       command: "bash scripts/test-verify-runtime-image-tools.sh"
       pre_push: floor
     ci:
-      workflow: docker-publish.yml
+      workflow: docker-publish-pr.yml
       job: "verify-reproducibility"
     requirements: []
     ci_only_reason: ""
@@ -39,16 +40,18 @@ gates:
     purpose: "Fails when an audited apk floor (root, named mock, satellite, or seed stage) is below the lowest served across built arches; splits print SPLIT but stay green."
     tier: pre-pr
     blocking: true
-    # Path-triggered only: the Dockerfile, the publish workflow, and the
+    # Path-triggered only: the Dockerfile, the publish workflows, and the
     # verifier with its own self-test and fixtures. Unrelated PRs never select
-    # it. The same paths gate docker-publish.yml's on.paths and its `changes`
-    # job, so the verify-apk-floors check exists on every pull_request run
-    # that selects this row. The job is skipped on push, tag,
-    # and dispatch so a post-merge stale floor cannot redden the publish run;
-    # the apk-floors-drift row covers main daily.
+    # it. test.yml's pr-plan selects docker-publish-pr.yml and its `changes`
+    # job runs select-docker-publish-lanes.sh on the same paths, so the
+    # verify-apk-floors check exists on every pull_request run that selects
+    # this row. The job lives only in docker-publish-pr.yml (not push/tag/
+    # dispatch in docker-publish.yml) so a post-merge stale floor cannot redden
+    # the publish run; the apk-floors-drift row covers main daily.
     triggers:
       - "Dockerfile"
       - ".github/workflows/docker-publish.yml"
+      - ".github/workflows/docker-publish-pr.yml"
       - "scripts/ci/select-docker-publish-lanes.sh"
       - "scripts/verify-apk-floors.sh"
       - "scripts/test-verify-apk-floors.sh"
@@ -59,13 +62,13 @@ gates:
       - "go/cmd/collector-media-import/Dockerfile.seed"
       - "specs/satellite-pins/**"
     local:
-      # Same stage sets CI audits in docker-publish.yml verify-apk-floors:
+      # Same stage sets CI audits in docker-publish-pr.yml verify-apk-floors:
       # the root final stage (bare invocation) plus the two satellite, two
       # seed, and three mock stage sets. Keep in sync with that job.
       command: "bash scripts/verify-apk-floors.sh && bash scripts/verify-apk-floors.sh --dockerfile docker/satellites/ocr/Dockerfile && bash scripts/verify-apk-floors.sh --dockerfile docker/satellites/transcription/Dockerfile && bash scripts/verify-apk-floors.sh --dockerfile go/cmd/collector-document-import/Dockerfile.seed && bash scripts/verify-apk-floors.sh --dockerfile go/cmd/collector-media-import/Dockerfile.seed && bash scripts/verify-apk-floors.sh --stage mock-oidc-idp && bash scripts/verify-apk-floors.sh --stage mock-github && bash scripts/verify-apk-floors.sh --stage mock-saml-idp"
       test_command: "bash scripts/test-verify-apk-floors.sh"
     ci:
-      workflow: docker-publish.yml
+      workflow: docker-publish-pr.yml
       job: "verify-apk-floors"
     requirements:
       - network
@@ -210,10 +213,11 @@ gates:
       - "docker/satellites/README.md"
       - "specs/satellite-pins/**"
       - ".github/workflows/docker-publish.yml"
+      - ".github/workflows/docker-publish-pr.yml"
       - "scripts/ci/select-docker-publish-lanes.sh"
       - "scripts/ci/test-docker-publish-extracted-steps.sh"
     ci:
-      workflow: docker-publish.yml
+      workflow: docker-publish-pr.yml
       job: "verify-satellite-gates"
     requirements:
       - network

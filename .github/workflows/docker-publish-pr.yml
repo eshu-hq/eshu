@@ -1,0 +1,420 @@
+name: Publish Image (PR)
+on:
+  workflow_call:
+    inputs:
+      plan_jobs:
+        required: true
+        type: string
+      plan_gates:
+        required: true
+        type: string
+      plan_mode:
+        required: true
+        type: string
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-leaf-docker-publish-pr-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
+# bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+# #12576: Read-only PR reusable workflow called by test.yml with zero write
+# scopes. Publication, signing, attestations, cache-to exports, and mirror jobs
+# live exclusively in docker-publish.yml (non-PR events only).
+env:
+  CGO_CFLAGS: "-O2 -g -std=gnu17"
+  CI_BUILDKIT_IMAGE: ghcr.io/eshu-hq/ci-mirror-buildkit@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
+  ESHU_XX_IMAGE: ghcr.io/eshu-hq/ci-mirror-xx@sha256:0c6a569797744e45955f39d4f7538ac344bfb7ebf0a54006a0a4297b153ccf0f
+  ESHU_GO_IMAGE: ghcr.io/eshu-hq/ci-mirror-golang@sha256:e48d0fb2a2d1aa6959b08cc4424ac6ec0f166af3812b6beec13b56dfc401c674
+  ESHU_ALPINE_IMAGE: ghcr.io/eshu-hq/ci-mirror-alpine@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+  IMAGE_PLATFORMS: linux/amd64
+jobs:
+  changes:
+    if: ${{ github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'changes') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      image: ${{ steps.filter.outputs.image }}
+      apkfloors: ${{ steps.filter.outputs.apkfloors }}
+      scannerpins: ${{ steps.filter.outputs.scannerpins }}
+      satellites: ${{ steps.filter.outputs.satellites }}
+      mocks: ${{ steps.filter.outputs.mocks }}
+      console: ${{ steps.filter.outputs.console }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Decide release artifact lanes
+        id: filter
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash scripts/ci/select-docker-publish-lanes.sh
+  verify-apk-floors:
+    needs: [changes]
+    if: ${{ github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'verify-apk-floors') && needs.changes.outputs.apkfloors == 'true' }}
+    env:
+      LANE_APPLIES: ${{ needs.changes.outputs.apkfloors }}
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Self-test the apk floor verifier
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/test-verify-apk-floors.sh
+      - name: Verify apk floors against the Alpine repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/verify-apk-floors.sh
+      - name: Audit satellite, seed, and mock stage floors
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: |
+          bash scripts/verify-apk-floors.sh --dockerfile docker/satellites/ocr/Dockerfile
+          bash scripts/verify-apk-floors.sh --dockerfile docker/satellites/transcription/Dockerfile
+          bash scripts/verify-apk-floors.sh --dockerfile go/cmd/collector-document-import/Dockerfile.seed
+          bash scripts/verify-apk-floors.sh --dockerfile go/cmd/collector-media-import/Dockerfile.seed
+          bash scripts/verify-apk-floors.sh --stage mock-oidc-idp
+          bash scripts/verify-apk-floors.sh --stage mock-github
+          bash scripts/verify-apk-floors.sh --stage mock-saml-idp
+  verify-scanner-digest-pins:
+    needs: [changes]
+    if: ${{ github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'verify-scanner-digest-pins') && needs.changes.outputs.scannerpins == 'true' }}
+    env:
+      LANE_APPLIES: ${{ needs.changes.outputs.scannerpins }}
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - name: Checkout repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned crane
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: GOBIN="${RUNNER_TEMP}" scripts/ci/go-install-retry.sh github.com/google/go-containerregistry/cmd/crane@v0.20.6
+      - name: Self-test the scanner digest pin verifier
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/test-verify-scanner-digest-pins.sh
+      - name: Self-test the scanner freshness signal
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/test-check-scanner-freshness.sh
+      - name: Verify scanner digest pins against GHCR
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        env:
+          CRANE_BIN: ${{ runner.temp }}/crane
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/verify-scanner-digest-pins.sh
+  verify-satellite-gates:
+    needs: [changes]
+    if: ${{ github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'verify-satellite-gates') && needs.changes.outputs.satellites == 'true' }}
+    env:
+      LANE_APPLIES: ${{ needs.changes.outputs.satellites }}
+    timeout-minutes: 75
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - sat: ocr
+            arch: amd64
+          - sat: ocr
+            arch: arm64
+          - sat: transcription
+            arch: amd64
+          - sat: transcription
+            arch: arm64
+    steps:
+      - name: Checkout repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Set up Docker Buildx
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
+      - name: Read pin digests
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: pins
+        run: |
+          python3 - <<'EOF' >>"${GITHUB_OUTPUT}"
+          import json, re
+          sat = '${{ matrix.sat }}'
+          p = json.load(open(f'specs/satellite-pins/{sat}.${{ matrix.arch }}.json'))
+          print('binary=' + p['binary']['sha256'])
+          print('libs=' + p['libraries_set_sha256'])
+          print('model=' + p['model']['sha256'])
+          print('engine_version=' + p['engine'].get('version', ''))
+          extra = []
+          if 'revision' in p.get('model', {}):
+              dockerfile = open(f'docker/satellites/{sat}/Dockerfile').read()
+              for key in ('WHISPER_MODEL_SHA256', 'WHISPER_MODEL_REVISION'):
+                  m = re.search(rf'^ARG {key}=(\S+)\s*$', dockerfile, re.M)
+                  assert m, f'Dockerfile default {key} missing for {sat}'
+                  pin_value = p['model']['sha256'] if key.endswith('SHA256') else p['model']['revision']
+                  assert m.group(1) == pin_value, f'{key} default {m.group(1)} != pin {pin_value}'
+                  extra.append(f'--build-arg {key}={pin_value}')
+              print('extra_args=' + ' '.join(extra))
+          else:
+              print('extra_args=')
+          EOF
+      - name: Build satellite gate image
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: |
+          docker buildx build --platform "linux/${{ matrix.arch }}" \
+            -f "docker/satellites/${{ matrix.sat }}/Dockerfile" \
+            --build-arg "ESHU_ALPINE_IMAGE=${{ env.ESHU_ALPINE_IMAGE }}" \
+            --build-arg "ESHU_GO_IMAGE=${{ env.ESHU_GO_IMAGE }}" \
+            --build-arg "ESHU_VERSION=${{ github.sha }}" \
+            --build-arg "EXPECT_BINARY_SHA256=${{ steps.pins.outputs.binary }}" \
+            --build-arg "EXPECT_LIBS_SHA256=${{ steps.pins.outputs.libs }}" \
+            --build-arg "EXPECT_MODEL_SHA256=${{ steps.pins.outputs.model }}" \
+            --build-arg "EXPECT_ENGINE_VERSION=${{ steps.pins.outputs.engine_version }}" \
+            ${{ steps.pins.outputs.extra_args }} \
+            .
+  build-image:
+    needs: [changes]
+    if: ${{ github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'build-image') && needs.changes.outputs.image == 'true' }}
+    env:
+      LANE_APPLIES: ${{ needs.changes.outputs.image }}
+    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Set up Docker Buildx
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
+      - name: Extract metadata
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=pr
+            type=sha,prefix=sha-,format=long
+      - name: Compute source date epoch
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: epoch
+        run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+      - name: Pin deterministic labels
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: labels
+        run: |
+          CREATED="$(date -u -d "@${{ steps.epoch.outputs.epoch }}" '+%Y-%m-%dT%H:%M:%SZ')"
+          printf '%s\n' '${{ steps.meta.outputs.labels }}' > /tmp/labels.txt
+          sed -i "s|org\.opencontainers\.image\.created=.*|org.opencontainers.image.created=${CREATED}|" /tmp/labels.txt
+          { echo 'labels<<EOF'; cat /tmp/labels.txt; echo 'EOF'; } >> "${GITHUB_OUTPUT}"
+      - name: Build Docker image (PR read-only)
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: build
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          build-args: |
+            ESHU_XX_IMAGE=${{ env.ESHU_XX_IMAGE }}
+            ESHU_GO_IMAGE=${{ env.ESHU_GO_IMAGE }}
+            ESHU_ALPINE_IMAGE=${{ env.ESHU_ALPINE_IMAGE }}
+            ESHU_VERSION=${{ github.sha }}
+            SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
+          provenance: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.labels.outputs.labels }}
+          # #9632/#12576: anonymous read-only pull of the public BuildKit cache;
+          # PR builds never export cache-to or hold packages: write.
+          cache-from: type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:runtime
+          no-cache-filters: runtime
+          platforms: ${{ env.IMAGE_PLATFORMS }}
+  build-mock-images:
+    needs: [changes]
+    if: ${{ github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'build-mock-images') && needs.changes.outputs.mocks == 'true' }}
+    env:
+      LANE_APPLIES: ${{ needs.changes.outputs.mocks }}
+    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - component: mock-oidc-idp
+          - component: mock-github
+          - component: mock-saml-idp
+    steps:
+      - name: Checkout repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Set up Docker Buildx
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
+      - name: Compute source date epoch
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: epoch
+        run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+      - name: Build mock image (PR read-only)
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: build
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          target: ${{ matrix.component }}
+          push: false
+          build-args: |
+            ESHU_XX_IMAGE=${{ env.ESHU_XX_IMAGE }}
+            ESHU_GO_IMAGE=${{ env.ESHU_GO_IMAGE }}
+            ESHU_ALPINE_IMAGE=${{ env.ESHU_ALPINE_IMAGE }}
+            ESHU_VERSION=${{ github.sha }}
+            SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
+          provenance: false
+          tags: ${{ env.REGISTRY }}/eshu-hq/eshu-${{ matrix.component }}:sha-${{ github.sha }}
+          cache-from: |
+            type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:runtime
+            type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:${{ matrix.component }}
+          no-cache-filters: ${{ matrix.component }}
+          platforms: ${{ env.IMAGE_PLATFORMS }}
+  build-console-image:
+    needs: [changes]
+    if: ${{ github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'build-console-image') && needs.changes.outputs.console == 'true' }}
+    env:
+      LANE_APPLIES: ${{ needs.changes.outputs.console }}
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install console dependencies
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: npm ci
+      - name: Build console bundle
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: npm run console:build
+      - name: Set up Docker Buildx
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
+      - name: Build console image (PR read-only)
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: build
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./docker/console/Dockerfile
+          target: console
+          push: false
+          build-args: |
+            ESHU_GO_IMAGE=${{ env.ESHU_GO_IMAGE }}
+            ESHU_VERSION=${{ github.sha }}
+          provenance: false
+          tags: ${{ env.REGISTRY }}/eshu-hq/eshu-console:sha-${{ github.sha }}
+          cache-from: type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:console
+          platforms: ${{ env.IMAGE_PLATFORMS }}
+  verify-reproducibility:
+    needs: [changes, build-image]
+    if: ${{ github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'verify-reproducibility') && needs.changes.outputs.image == 'true' }}
+    env:
+      LANE_APPLIES: ${{ needs.changes.outputs.image }}
+    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Set up Docker Buildx
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
+      - name: Compute source date epoch
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: epoch
+        run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+      - name: Build image (first)
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: |
+          bash scripts/ci/build-reproducibility-image.sh /tmp/out1 "${{ steps.epoch.outputs.epoch }}"
+      - name: Self-test the runtime image tool verifier
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/test-verify-runtime-image-tools.sh
+      - name: Verify runtime image ships required tools
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/verify-runtime-image-tools.sh /tmp/out1
+      - name: Build image (second, no cache)
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: |
+          bash scripts/ci/build-reproducibility-image.sh /tmp/out2 "${{ steps.epoch.outputs.epoch }}"
+      - name: Compare builds
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: |
+          (cd /tmp/out1 && find . -type f -exec sha256sum {} \; | sort -k2) > /tmp/out1.sha256
+          (cd /tmp/out2 && find . -type f -exec sha256sum {} \; | sort -k2) > /tmp/out2.sha256
+          grep './usr/local/bin/' /tmp/out1.sha256 | sort -k2 > /tmp/out1.binaries.sha256
+          grep './usr/local/bin/' /tmp/out2.sha256 | sort -k2 > /tmp/out2.binaries.sha256
+          if ! diff /tmp/out1.binaries.sha256 /tmp/out2.binaries.sha256; then
+            echo "::error::Go binaries differ across builds. Reproducibility failed."
+            exit 1
+          fi
+          echo "::notice::All Go binaries are byte-identical across builds."
+          echo "Reproducibility summary:"
+          echo "  Go binaries in /usr/local/bin: IDENTICAL"
+          echo "  Total files compared: $(wc -l < /tmp/out1.sha256)"
+          if diff /tmp/out1.sha256 /tmp/out2.sha256 > /tmp/repro.diff 2>&1; then
+            echo "  Full filesystem: IDENTICAL"
+          else
+            DIFF_COUNT=$(grep -c '^<' /tmp/repro.diff 2>/dev/null || echo 0)
+            echo "  Full filesystem: ${DIFF_COUNT} files differ (acceptable: apk-installed system package metadata variance)"
+          fi

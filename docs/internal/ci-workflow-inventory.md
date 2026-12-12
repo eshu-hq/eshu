@@ -86,7 +86,8 @@ that workflow. Automation workflows are explicitly outside the gate registry.
 | `build.yml` | Linux/macOS release builds on PR/main/tags | PR compilation overlaps `test.yml`; move release proof toward tags/main while retaining release artifacts. |
 | `code-coverage-report.yml` | Advisory full coverage on PR, mirror on main/manual | Path-select package coverage; retain main coverage trend. |
 | `deploy-root-docs.yml` | Main/manual docs publishing | Publishing is useful; verify whether duplicate docs build is needed when deploy is enabled. |
-| `docker-publish.yml` | Blocking reproducibility, Helm and APK proof; advisory publish/SBOM | Preserve artifact correctness; separate advisory publication cost from PR proof. |
+| `docker-publish-pr.yml` | Blocking PR image/mock/console build smoke, reproducibility, satellite, scanner-pin, and APK proof (read-only reusable workflow called by `test.yml`, #12576) | Least-privilege read-only PR partition with zero write scopes; tag/dispatch publication stays in `docker-publish.yml`. |
+| `docker-publish.yml` | Tag/dispatch image publication, moving-tag promotion, SBOM/attestation, and manual CI service image mirrors | Write-scoped publication workflow (`push` tags + `workflow_dispatch` only); PR builds moved to `docker-publish-pr.yml` (#12576). |
 | `e2e-tests.yml` | Blocking Docker end-to-end smoke (Neo4j only; NornicDB cell disabled 2026-11-05) | Distinct runtime integration proof; retain. |
 | `factschema-diff.yml` | Blocking fact schema compatibility | Distinct compatibility boundary; retain. |
 | `frontend.yml` | Seven blocking frontend gates, advisory SSO/Prettier | Preserve product tests; narrow independent scopes before consolidation. |

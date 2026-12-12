@@ -181,7 +181,7 @@ jobs:
   # per-commit CI tag from a Publish Image run for
   # scripts/ci/resolve-image-scan-ref.sh to follow. The document/media
   # seed floors are audited by scripts/verify-apk-floors.sh (the
-  # docker-publish.yml verify-apk-floors job on PRs and the daily
+  # docker-publish-pr.yml verify-apk-floors job on PRs and the daily
   # apk-floors-drift.yml run) and their build-time digest gates fail
   # closed on a missing or mismatched pin; synth-zero adds no apk layer
   # over its digest-pinned base image. The OCR/transcription satellites

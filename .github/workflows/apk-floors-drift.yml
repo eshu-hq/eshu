@@ -3,13 +3,13 @@ name: Apk Floors Drift
 # Daily, non-blocking (#7571). Compares the Dockerfile's `apk add` version
 # floors with what the Alpine repository serves today, so a floor that has
 # gone stale is reported within a day instead of when an image scan fails.
-# The blocking per-PR check lives in docker-publish.yml (verify-apk-floors).
+# The blocking per-PR check lives in docker-publish-pr.yml (verify-apk-floors).
 # This workflow has no pull_request trigger, so it never holds
 # an unrelated change.
 #
 # #10074 scope decision, extended by #12080: every floored stage — the root
 # runtime stage, the satellite and seed Dockerfiles, and the published mock
-# stages — is audited daily here, mirroring the blocking docker-publish
+# stages — is audited daily here, mirroring the blocking docker-publish-pr.yml
 # verify-apk-floors job. The sandbox proof Dockerfiles
 # (scripts/ocr-sandbox/Dockerfile,
 # scripts/lib/media-transcript-sandbox/Dockerfile) pin every apk package
@@ -40,7 +40,7 @@ jobs:
       - name: Verify apk floors against the Alpine repository
         run: bash scripts/verify-apk-floors.sh
 
-      # Same additional stages the blocking docker-publish job audits
+      # Same additional stages the blocking docker-publish-pr.yml job audits
       # (#8879/#12080): satellite and seed final stages live in their own
       # Dockerfiles and the mock floors in named root-Dockerfile stages,
       # so the default audit above never sees them.

@@ -1,151 +1,124 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2025-2026 eshu-hq
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 workflow="${1:-${repo_root}/.github/workflows/docker-publish.yml}"
+pr_workflow="${2:-${repo_root}/.github/workflows/docker-publish-pr.yml}"
+caller_workflow="${3:-${repo_root}/.github/workflows/test.yml}"
 
 fail() {
   printf 'FAIL: %s\n' "$*" >&2
   exit 1
 }
 
-for tool in yq jq; do
+for tool in yq jq rg; do
   command -v "${tool}" > /dev/null || fail "required tool not found: ${tool}"
 done
 
-# YAML treats CR, NEL, LS and PS as line breaks; awk and rg split on \n only.
-# Any of them lets a "comment" line carry live keys past the textual mirror
-# pin below, so the workflow may not contain one anywhere (#12499).
-[[ -r "${workflow}" ]] || fail "workflow is not readable: ${workflow}"
-break_rc=0
-rg -n '\r|\x{0085}|\x{2028}|\x{2029}' "${workflow}" >&2 || break_rc=$?
-[[ "${break_rc}" -ne 0 ]] ||
-  fail 'workflow holds a hidden line break (CR, U+0085, U+2028 or U+2029; lines above)'
-[[ "${break_rc}" -eq 1 ]] || fail "hidden line break scan failed (rg exit ${break_rc})"
+check_file_hygiene() {
+  local file="$1" label="$2" break_rc=0 doc_count
+  [[ -r "${file}" ]] || fail "${label} is not readable: ${file}"
+  rg -n '\r|\x{0085}|\x{2028}|\x{2029}' "${file}" >&2 || break_rc=$?
+  [[ "${break_rc}" -ne 0 ]] ||
+    fail "${label} holds a hidden line break (CR, U+0085, U+2028 or U+2029; lines above)"
+  [[ "${break_rc}" -eq 1 ]] || fail "hidden line break scan failed on ${label} (rg exit ${break_rc})"
+  doc_count="$(yq ea -o=json -I=0 '[.] | length' "${file}")" ||
+    fail "${label} YAML cannot be parsed"
+  [[ "${doc_count}" == "1" ]] ||
+    fail "${label} must be a single YAML document, got ${doc_count}"
+}
 
-# Job names and `if:` values come from a YAML parse, not from indentation
-# (#12499): flow style, `key :`, anchors, tags, and `? key` are all job keys.
-#
+check_file_hygiene "${workflow}" "workflow"
+check_file_hygiene "${pr_workflow}" "PR workflow"
+check_file_hygiene "${caller_workflow}" "caller workflow"
+
 # Prints the job's `if:` only when it is the sole `if:` key and a plain scalar.
-# A lookup takes the last duplicate key, and a `>-` block parses to the same
-# string as the pinned one-line form, so both print nothing here.
 job_condition() {
-  yq -r ".jobs[\"$1\"] | select(([keys | .[] | select(. == \"if\")] | length) == 1)
-    | .if | select(style == \"\")" "${workflow}" ||
-    fail "$1 job cannot be read from the workflow"
-}
-
-# Textual on purpose: the mirror jobs are pinned verbatim below. The slice
-# keys on a `  name:` header line, so a decoy header inside a block scalar is
-# read as the job instead of the real one; that limit is accepted and tracked
-# in eshu-hq/eshu#12576.
-job_body() {
-  local job="$1"
-  awk -v wanted="  ${job}:" '
-    /^  ["\047]?[A-Za-z_][A-Za-z0-9_-]*["\047]?:[[:space:]]*(#.*)?$/ {
-      if (in_job) exit
-      in_job = ($0 == wanted)
-    }
-    in_job { print }
-  ' "${workflow}"
-}
-
-step_body() {
-  local wanted="      - name: $2"
-  awk -v wanted="${wanted}" '
-    /^      - (name|uses):/ {
-      if (in_step) exit
-      in_step = ($0 == wanted)
-    }
-    in_step { print }
-  ' <<< "$1"
-}
-
-require_unconditional_step() {
-  local step="$1" name="$2"
-  [[ -n "${step}" ]] || fail "${name} step is missing"
-  if rg -q '^        (if|continue-on-error)[[:space:]]*:' <<< "${step}"; then
-    fail "${name} step can be skipped or its failure ignored"
-  fi
+  local file="$1" job="$2"
+  yq -r ".jobs[\"${job}\"] | select(([keys | .[] | select(. == \"if\")] | length) == 1)
+    | .if | select(style == \"\")" "${file}" ||
+    fail "${job} job cannot be read from ${file}"
 }
 
 expected_release_condition() {
-  local guard="github.event_name != 'workflow_dispatch' || inputs.mode == 'release'"
-  local release
+  local guard="github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release')"
   case "$1" in
     changes)
-      release="${guard}"
+      printf '${{ %s }}\n' "${guard}"
       ;;
-    verify-apk-floors)
-      release="(${guard}) && (github.event_name == 'pull_request' && needs.changes.outputs.apkfloors == 'true')"
-      ;;
-    verify-scanner-digest-pins)
-      release="(${guard}) && (github.event_name == 'pull_request' && needs.changes.outputs.scannerpins == 'true')"
-      ;;
-    # #8879: the satellites proof runs on pull_request and push alike (the
-    # pin files are arch-specific, so the main push must prove what the PR
-    # plan cannot schedule from trusted definitions). No pull_request
-    # restriction, unlike the token-floor audits above.
     verify-satellite-gates)
-      release="(${guard}) && needs.changes.outputs.satellites == 'true'"
+      printf '${{ %s && needs.changes.outputs.satellites == '\''true'\'' }}\n' "${guard}"
       ;;
-    build-and-push-image|verify-reproducibility)
-      release="(${guard}) && needs.changes.outputs.image == 'true'"
+    build-and-push-image | verify-reproducibility)
+      printf '${{ %s && needs.changes.outputs.image == '\''true'\'' }}\n' "${guard}"
       ;;
     build-and-push-mock-images)
-      release="(${guard}) && needs.changes.outputs.mocks == 'true'"
+      printf '${{ %s && needs.changes.outputs.mocks == '\''true'\'' }}\n' "${guard}"
       ;;
     build-and-push-console-image)
-      release="(${guard}) && needs.changes.outputs.console == 'true'"
+      printf '${{ %s && needs.changes.outputs.console == '\''true'\'' }}\n' "${guard}"
       ;;
     promote-moving-tags)
-      release="(${guard}) && needs.changes.outputs.image == 'true' && needs.build-and-push-image.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch')"
+      printf '${{ %s && needs.changes.outputs.image == '\''true'\'' && needs.build-and-push-image.result == '\''success'\'' && ((github.event_name == '\''push'\'' && github.ref == '\''refs/heads/main'\'') || github.event_name == '\''workflow_dispatch'\'') }}\n' "${guard}"
       ;;
     attach-release-sbom)
-      release="(${guard}) && needs.changes.outputs.image == 'true' && github.ref_type == 'tag'"
+      printf '${{ %s && needs.changes.outputs.image == '\''true'\'' && github.ref_type == '\''tag'\'' }}\n' "${guard}"
       ;;
     *) fail "unknown release job: $1" ;;
   esac
-  printf '${{ (github.event_name != '\''pull_request'\'' || contains(fromJSON(inputs.plan_jobs || '\''[]'\''), '\''%s'\'')) && (%s) }}\n' "$1" "${release}"
 }
 
-rg -q '^  workflow_dispatch:$' "${workflow}" || fail 'manual dispatch missing'
-# The mode default is parsed from its own input (#12499): a whole-file
-# `default: release` match stays green when the release default moves onto
-# another input. YAML 1.1 reads `on:` as boolean true on some parsers, so
-# read both keys.
+expected_pr_condition() {
+  local plan="github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), '$1')"
+  case "$1" in
+    changes)
+      printf '${{ %s }}\n' "${plan}"
+      ;;
+    verify-apk-floors)
+      printf '${{ %s && needs.changes.outputs.apkfloors == '\''true'\'' }}\n' "${plan}"
+      ;;
+    verify-scanner-digest-pins)
+      printf '${{ %s && needs.changes.outputs.scannerpins == '\''true'\'' }}\n' "${plan}"
+      ;;
+    verify-satellite-gates)
+      printf '${{ %s && needs.changes.outputs.satellites == '\''true'\'' }}\n' "${plan}"
+      ;;
+    build-image | verify-reproducibility)
+      printf '${{ %s && needs.changes.outputs.image == '\''true'\'' }}\n' "${plan}"
+      ;;
+    build-mock-images)
+      printf '${{ %s && needs.changes.outputs.mocks == '\''true'\'' }}\n' "${plan}"
+      ;;
+    build-console-image)
+      printf '${{ %s && needs.changes.outputs.console == '\''true'\'' }}\n' "${plan}"
+      ;;
+    *) fail "unknown PR job: $1" ;;
+  esac
+}
+
+# ── Part 1: Publish workflow (docker-publish.yml) ─────────────────────────────
 mode_default="$(yq -r '(.on // .true) | .workflow_dispatch.inputs.mode.default // ""' "${workflow}")" ||
   fail 'workflow dispatch inputs cannot be read from the workflow'
 [[ "${mode_default}" == "release" ]] ||
   fail "workflow_dispatch mode default is '${mode_default}', expected 'release'"
 
-# Pinned top-level `on` triggers (#12499). An added event
-# (pull_request_target, schedule), a widened push filter, or a reshaped
-# dispatch/call contract runs release or mirror jobs on an unguarded path,
-# so the event set, the push filter, and the input contracts are pinned to
-# today's exact shape. Duplicate keys are last-wins single lookups, so each
-# is counted like the duplicate-if: guard above; a second block fails.
 on_blocks="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "on" or .key == true)] | length' "${workflow}")" ||
   fail 'workflow triggers cannot be read from the workflow'
-if rg -qv '^1$' <<< "${on_blocks}"; then
-  fail 'top-level on: trigger block is missing or duplicated'
-fi
+[[ "${on_blocks}" == "1" ]] || fail 'top-level on: trigger block is missing or duplicated'
 dispatch_count="$(yq ea -o=json -I=0 '[(.on // .true) | to_entries | .[] | select(.key == "workflow_dispatch")] | length' "${workflow}")" ||
   fail 'workflow triggers cannot be read from the workflow'
-if rg -qv '^1$' <<< "${dispatch_count}"; then
-  fail 'duplicate workflow_dispatch trigger'
-fi
+[[ "${dispatch_count}" == "1" ]] || fail 'duplicate workflow_dispatch trigger'
 mode_input_count="$(yq ea -o=json -I=0 '[(.on // .true) | .workflow_dispatch.inputs | to_entries | .[] | select(.key == "mode")] | length' "${workflow}")" ||
   fail 'workflow triggers cannot be read from the workflow'
-if rg -qv '^1$' <<< "${mode_input_count}"; then
-  fail 'duplicate mode input'
-fi
+[[ "${mode_input_count}" == "1" ]] || fail 'duplicate mode input'
 mode_default_count="$(yq ea -o=json -I=0 '[(.on // .true) | .workflow_dispatch.inputs.mode | to_entries | .[] | select(.key == "default")] | length' "${workflow}")" ||
   fail 'workflow triggers cannot be read from the workflow'
-if rg -qv '^1$' <<< "${mode_default_count}"; then
-  fail 'duplicate mode default'
-fi
-expected_on_keys='["push","workflow_call","workflow_dispatch"]'
+[[ "${mode_default_count}" == "1" ]] || fail 'duplicate mode default'
+
+# Publish workflow holds write scopes and must never be callable or triggered by pull_request (#12576).
+expected_on_keys='["push","workflow_dispatch"]'
 on_keys="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "on" or .key == true) | (.value | to_entries | .[].key)]' "${workflow}")" ||
   fail 'workflow triggers cannot be read from the workflow'
 on_partition="$(jq -r --argjson expected "${expected_on_keys}" \
@@ -157,6 +130,7 @@ push_pin="$(yq ea -o=json -I=0 '(.on // .true) | .push' "${workflow}" |
   fail 'push trigger cannot be read from the workflow'
 [[ "${push_pin}" == ok ]] ||
   fail "push trigger differs from the pinned tag-only filter: ${push_pin}"
+
 expected_dispatch_inputs='["expected_sha","mode","platforms"]'
 dispatch_inputs="$(yq ea -o=json -I=0 '[(.on // .true) | .workflow_dispatch.inputs | to_entries | .[].key] | sort' "${workflow}")" ||
   fail 'workflow triggers cannot be read from the workflow'
@@ -179,23 +153,11 @@ sha_pin="$(yq ea -o=json -I=0 '(.on // .true) | .workflow_dispatch.inputs.expect
   fail 'workflow_dispatch expected_sha input cannot be read from the workflow'
 [[ "${sha_pin}" == ok ]] ||
   fail "workflow_dispatch expected_sha input is not the pinned reviewed-SHA contract: ${sha_pin}"
-expected_call='{"inputs":{"plan_gates":{"required":true,"type":"string"},"plan_jobs":{"required":true,"type":"string"},"plan_mode":{"required":true,"type":"string"}}}'
-call_shape="$(yq ea -o=json -I=0 '(.on // .true) | .workflow_call' "${workflow}" | jq -c -S .)" ||
-  fail 'workflow_call contract cannot be read from the workflow'
-[[ "${call_shape}" == "${expected_call}" ]] ||
-  fail 'workflow_call inputs differ from the pinned plan contract'
 
-# Pinned workflow-level settings (#12499). Top-level permissions, env, and
-# defaults merge into every job, including the mirror jobs pinned verbatim
-# below, so each is pinned to today's exact value.
-# A second `permissions` key (a scalar such as write-all) is invisible to the
-# map-only key check below and to the first-value read after it, so the count
-# is pinned to exactly one, like `on:` above.
+# Top-level permissions, env, and defaults merge into every job.
 top_perm_count="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "permissions")] | length' "${workflow}")" ||
   fail 'top-level permissions cannot be read from the workflow'
-if rg -qv '^1$' <<< "${top_perm_count}"; then
-  fail 'top-level permissions block is missing or duplicated'
-fi
+[[ "${top_perm_count}" == "1" ]] || fail 'top-level permissions block is missing or duplicated'
 top_perm_keys="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "permissions") | (.value | select(tag == "!!map") | to_entries | .[].key)] | sort' "${workflow}")" ||
   fail 'top-level permissions cannot be read from the workflow'
 perm_keys_pin="$(jq -r --argjson expected '["contents"]' \
@@ -207,6 +169,7 @@ top_perm_value="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "permis
   fail 'top-level permissions cannot be read from the workflow'
 [[ "${top_perm_value}" == ok ]] ||
   fail "top-level permissions differ from the pinned contents-read grant: ${top_perm_value}"
+
 expected_env_keys='["CGO_CFLAGS","CI_BUILDKIT_IMAGE","ESHU_ALPINE_IMAGE","ESHU_GO_IMAGE","ESHU_XX_IMAGE","IMAGE_NAME","IMAGE_PLATFORMS","REGISTRY"]'
 top_env_keys="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "env") | (.value | select(tag == "!!map") | to_entries | .[].key)] | sort' "${workflow}")" ||
   fail 'top-level env cannot be read from the workflow'
@@ -219,11 +182,11 @@ top_env_value="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "env") |
   fail 'top-level env cannot be read from the workflow'
 [[ "${top_env_value}" == "${expected_env}" ]] ||
   fail 'top-level env differs from the pinned key/value set'
+
 top_defaults="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "defaults")] | length' "${workflow}")" ||
   fail 'top-level defaults cannot be read from the workflow'
-if rg -qv '^0$' <<< "${top_defaults}"; then
+[[ "${top_defaults}" == "0" ]] ||
   fail 'top-level defaults: change how mirror-job run: steps execute'
-fi
 for mirror_job in publish-ci-service-mirrors verify-public-ci-service-mirrors; do
   mirror_defaults="$(yq -r ".jobs[\"${mirror_job}\"] | has(\"defaults\")" "${workflow}")" ||
     fail "${mirror_job} job cannot be read from the workflow"
@@ -231,17 +194,11 @@ for mirror_job in publish-ci-service-mirrors verify-public-ci-service-mirrors; d
     fail "${mirror_job} carries a defaults: block"
 done
 
-# An added job cannot silently bypass the mirror-mode partition: a new
-# publish job joins the partition only with the exact guarded release
-# fence asserted below.
-# The chart lane (package-and-push-chart) moved to eshu-deploy's
-# chart-release.yml under #8871; it is no longer part of this partition.
-expected_jobs=(changes verify-apk-floors build-and-push-image
-  build-and-push-mock-images build-and-push-console-image
-  promote-moving-tags verify-reproducibility verify-satellite-gates
-  verify-scanner-digest-pins attach-release-sbom publish-ci-service-mirrors
+# Release-plus-mirror job partition (PR-only jobs live in docker-publish-pr.yml).
+expected_jobs=(changes build-and-push-image build-and-push-mock-images
+  build-and-push-console-image promote-moving-tags verify-reproducibility
+  verify-satellite-gates attach-release-sbom publish-ci-service-mirrors
   verify-public-ci-service-mirrors)
-# Every key of every `jobs` map in every document, duplicates kept.
 actual_jobs="$(yq ea -o=json -I=0 \
   '[to_entries | .[] | select(.key == "jobs") | .value | keys | .[]]' \
   "${workflow}")" || fail 'workflow YAML cannot be parsed'
@@ -253,9 +210,6 @@ partition="$(jq -r '. as $actual | $ARGS.positional as $expected
 [[ "${partition}" == ok ]] ||
   fail "workflow jobs differ from the guarded release-plus-mirror partition: ${partition}"
 
-# Every partition job declares its own permissions or is allowlisted to
-# inherit the pinned top level; no partition job may call a reusable
-# workflow instead of running its pinned steps (#12499).
 for job in "${expected_jobs[@]}"; do
   has_permissions="$(yq -r ".jobs[\"${job}\"] | has(\"permissions\")" "${workflow}")" ||
     fail "${job} job cannot be read from the workflow"
@@ -267,14 +221,14 @@ for job in "${expected_jobs[@]}"; do
     fail "${job} calls a reusable workflow instead of running pinned steps"
 done
 
-for job in changes verify-apk-floors build-and-push-image \
-  build-and-push-mock-images build-and-push-console-image promote-moving-tags \
-  verify-reproducibility verify-satellite-gates verify-scanner-digest-pins attach-release-sbom; do
-  condition="$(job_condition "${job}")"
+for job in changes build-and-push-image build-and-push-mock-images \
+  build-and-push-console-image promote-moving-tags verify-reproducibility \
+  verify-satellite-gates attach-release-sbom; do
+  condition="$(job_condition "${workflow}" "${job}")"
   [[ "${condition}" == "$(expected_release_condition "${job}")" ]] ||
     fail "${job} release condition differs from its guarded exact shape"
 done
-sbom_condition="$(job_condition attach-release-sbom)"
+sbom_condition="$(job_condition "${workflow}" attach-release-sbom)"
 [[ "${sbom_condition}" == *"needs.changes.outputs.image == 'true' && github.ref_type == 'tag'"* ]] ||
   fail 'release SBOM job no longer requires an image tag release'
 
@@ -282,98 +236,42 @@ for spec in 'publish-ci-service-mirrors:ci-mirrors-publish' \
   'verify-public-ci-service-mirrors:ci-mirrors-verify-public'; do
   job="${spec%%:*}"
   mode="${spec#*:}"
-  condition="$(job_condition "${job}")"
+  condition="$(job_condition "${workflow}" "${job}")"
   expected_condition="github.event_name == 'workflow_dispatch' && inputs.mode == '${mode}' && github.repository == 'eshu-hq/eshu' && github.ref == 'refs/heads/main'"
   [[ "${condition}" == "${expected_condition}" ]] ||
     fail "${job} is not limited to its exact mode on eshu-hq/eshu main"
 done
 
-publisher_body="$(job_body publish-ci-service-mirrors)"
-verifier_body="$(job_body verify-public-ci-service-mirrors)"
-for job in publish-ci-service-mirrors verify-public-ci-service-mirrors; do
-  body="$(job_body "${job}")"
-  crane_step="$(step_body "${body}" 'Install pinned crane')"
-  require_unconditional_step "${crane_step}" "${job} pinned crane install"
-  rg -Fqx -- '        run: GOBIN="${RUNNER_TEMP}" scripts/ci/go-install-retry.sh github.com/google/go-containerregistry/cmd/crane@v0.20.6' \
-    <<< "${crane_step}" || fail "${job} lacks the pinned crane install command"
-  crane_line="$(rg -n -m1 '^      - name: Install pinned crane$' <<< "${body}" || true)"
-  rg -Uq '^      - name: Install ripgrep\n        run: scripts/ci/install-apt-packages.sh ripgrep$' \
-    <<< "${body}" || fail "${job} lacks the pinned ripgrep installer"
-  installer_line="$(rg -n -m1 '^      - name: Install ripgrep$' <<< "${body}" || true)"
-  test_line="$(rg -n -m1 '^      - name: Test publisher safety contract$' <<< "${body}" || true)"
-  # The crane and ripgrep steps are proven present above; a renamed or removed
-  # safety test would otherwise surface as a misleading ordering failure.
-  [[ -n "${test_line}" ]] || fail "${job} safety test step is missing"
-  [[ -n "${crane_line}" && -n "${installer_line}" &&
-    "${crane_line%%:*}" -lt "${test_line%%:*}" &&
-    "${installer_line%%:*}" -lt "${test_line%%:*}" ]] ||
-    fail "${job} installs a tool after its safety test"
-  safety_step="$(step_body "${body}" 'Test publisher safety contract')"
-  require_unconditional_step "$(step_body "${body}" 'Install ripgrep')" "${job} ripgrep install"
-  require_unconditional_step "${safety_step}" "${job} publisher safety test"
-  rg -q '^        run: bash scripts/dev/test-publish-ci-image-mirrors.sh$' <<< "${safety_step}" ||
-    fail "${job} does not run its publisher safety test"
-done
-copy_step="$(step_body "${publisher_body}" 'Copy exact upstream indexes')"
-verify_step="$(step_body "${verifier_body}" 'Verify anonymous digests')"
-login_step="$(step_body "${publisher_body}" 'Log in to GHCR')"
-require_unconditional_step "${copy_step}" 'publisher copy'
-require_unconditional_step "${verify_step}" 'public verification'
-require_unconditional_step "${login_step}" 'publisher GHCR login'
-rg -q '^          CRANE_BIN: \$\{\{ runner.temp \}\}/crane$' <<< "${copy_step}" ||
-  fail 'publisher copy step lacks the pinned crane binary binding'
-rg -q '^          CRANE_BIN: \$\{\{ runner.temp \}\}/crane$' <<< "${verify_step}" ||
-  fail 'public verifier step lacks the pinned crane binary binding'
-copy_line="$(rg -n -m1 '^      - name: Copy exact upstream indexes$' <<< "${publisher_body}" || true)"
-login_line="$(rg -n -m1 '^      - name: Log in to GHCR$' <<< "${publisher_body}" || true)"
-verify_line="$(rg -n -m1 '^      - name: Verify anonymous digests$' <<< "${verifier_body}" || true)"
-publish_test_line="$(rg -n -m1 '^      - name: Test publisher safety contract$' <<< "${publisher_body}" || true)"
-verify_test_line="$(rg -n -m1 '^      - name: Test publisher safety contract$' <<< "${verifier_body}" || true)"
-[[ -n "${copy_line}" && -n "${login_line}" && -n "${publish_test_line}" &&
-  "${publish_test_line%%:*}" -lt "${login_line%%:*}" &&
-  "${login_line%%:*}" -lt "${copy_line%%:*}" ]] ||
-  fail 'publisher safety test and login must precede the copy'
-[[ -n "${verify_line}" && -n "${verify_test_line}" && "${verify_test_line%%:*}" -lt "${verify_line%%:*}" ]] ||
-  fail 'public safety test must precede verification'
-rg -q '^        run: bash scripts/dev/publish-ci-image-mirrors.sh publish$' <<< "${copy_step}" ||
-  fail 'publisher job does not run the pinned publisher'
-rg -q '^          EXPECTED_REVIEWED_SHA: \$\{\{ inputs.expected_sha \}\}$' <<< "${copy_step}" ||
-  fail 'publisher job does not bind the reviewed SHA input'
-rg -q '^      packages: write$' <<< "${publisher_body}" ||
-  fail 'publisher job lacks package-write permission'
-rg -q '^        uses: docker/login-action@v3$' <<< "${login_step}" ||
-  fail 'publisher job lacks GHCR login'
-rg -q '^          password: \$\{\{ secrets.GITHUB_TOKEN \}\}$' <<< "${login_step}" ||
-  fail 'publisher login lacks the job-scoped GitHub token'
+# Parsed-YAML semantic checks and whole-job fixture pin for both mirror jobs
+# (#12576): binds to the parsed job AST, never a text slice, so a `name: |`
+# block scalar holding a decoy job header cannot mask a mutated mirror job.
+jobs_json="$(yq -o=json -I=0 'explode(.) | .jobs' "${workflow}")" ||
+  fail 'workflow jobs cannot be parsed'
+mirror_violations="$(jq -r -f "${repo_root}/scripts/lib/docker-publish-mirror-job-check.jq" <<< "${jobs_json}")" ||
+  fail 'mirror-job semantic check failed'
+[[ -z "${mirror_violations}" ]] ||
+  fail "${mirror_violations//$'\n'/; }"
 
-rg -q '^        run: bash scripts/dev/publish-ci-image-mirrors.sh verify-public$' <<< "${verify_step}" ||
-  fail 'public verifier job does not run anonymous verification'
-rg -q '^      contents: read$' <<< "${verifier_body}" ||
-  fail 'public verifier job lacks read-only contents permission'
-if rg -q '^      packages:|docker/login-action|secrets.GITHUB_TOKEN' <<< "${verifier_body}"; then
-  fail 'public verifier job can access GHCR credentials or packages permission'
-fi
-
-# Pin each mirror job verbatim, comments and blank lines aside. A step, env key,
-# or permission ADDED to the job that holds packages: write and the GHCR login
-# passes every targeted check above, so the whole job text must match a fixture.
-# The text slice reads a decoy job header inside a block scalar instead of the
-# real job (accepted limit, eshu-hq/eshu#12576).
 for spec in 'publish-ci-service-mirrors:ci-image-mirror-publish-job.txt' \
   'verify-public-ci-service-mirrors:ci-image-mirror-verify-public-job.txt'; do
   job="${spec%%:*}"
   fixture="${repo_root}/scripts/dev/fixtures/${spec#*:}"
   [[ -f "${fixture}" ]] || fail "${job} pinned step-list fixture is missing"
-  actual="$(job_body "${job}" | awk '!/^[[:space:]]*(#|$)/')"
-  [[ "${actual}" == "$(< "${fixture}")" ]] ||
+  dup_keys="$(yq ea -o=json -I=0 \
+    "[.jobs[\"${job}\"] | .. | select(tag == \"!!map\") | [to_entries | .[].key] | select(length != (unique | length))] | length" \
+    "${workflow}")" || fail "${job} duplicate-key scan failed"
+  [[ "${dup_keys}" == "0" ]] ||
+    fail "${job} contains duplicate YAML keys"
+  actual_job="$(jq -c -S --arg j "${job}" '.[$j]' <<< "${jobs_json}")"
+  expected_job="$(yq -o=json -I=0 "explode(.) | .\"${job}\"" "${fixture}" | jq -c -S .)" ||
+    fail "${job} pinned fixture cannot be parsed"
+  [[ "${actual_job}" == "${expected_job}" ]] ||
     fail "${job} differs from its pinned step list in scripts/dev/fixtures/${spec#*:}; a changed or added step, env key, or permission needs a reviewed fixture update"
 done
 
-# Exact permissions per job, values included (#12499). The pin makes a new or
-# widened scope need a reviewed edit; it does not remove today's scopes. The
-# three build jobs already hold packages, id-token and attestations write on
-# pull_request runs (eshu-hq/eshu#12576). `[]` means the job declares none and
-# inherits the pinned top-level contents-read grant.
+# Exact permissions per job AND write-scoped job invariants (#12576):
+# every write-scoped job excludes pull_request at job level, and every
+# actions/checkout step in a write-scoped job sets persist-credentials: false.
 release_build_perms='[{"attestations":"write","contents":"read","id-token":"write","packages":"write"}]'
 read_only_perms='[{"contents":"read"}]'
 for job in "${expected_jobs[@]}"; do
@@ -382,12 +280,11 @@ for job in "${expected_jobs[@]}"; do
     build-and-push-image | build-and-push-mock-images | build-and-push-console-image)
       expected_perms="${release_build_perms}"
       ;;
-    verify-scanner-digest-pins) expected_perms='[{"attestations":"read","contents":"read"}]' ;;
     promote-moving-tags | publish-ci-service-mirrors)
       expected_perms='[{"contents":"read","packages":"write"}]'
       ;;
     attach-release-sbom) expected_perms='[{"actions":"read","contents":"write"}]' ;;
-    verify-apk-floors | verify-satellite-gates | verify-reproducibility | verify-public-ci-service-mirrors)
+    verify-satellite-gates | verify-reproducibility | verify-public-ci-service-mirrors)
       expected_perms="${read_only_perms}"
       ;;
     *) fail "no pinned permissions for job: ${job}" ;;
@@ -397,13 +294,183 @@ for job in "${expected_jobs[@]}"; do
     "${workflow}" | jq -c -S .)" || fail "${job} permissions cannot be read from the workflow"
   [[ "${actual_perms}" == "${expected_perms}" ]] ||
     fail "${job} permissions differ from the pinned grant: ${actual_perms}"
+  has_write="$(jq -r 'any(.[]; if type == "string" then . == "write-all" else any(.[]; . == "write") end)' <<< "${actual_perms}")"
+  if [[ "${has_write}" == "true" ]]; then
+    cond="$(job_condition "${workflow}" "${job}")"
+    if [[ "${cond}" != *"github.event_name != 'pull_request'"* && "${cond}" != *"github.event_name == 'workflow_dispatch'"* ]]; then
+      fail "${job} holds write permissions without a job-level if: excluding pull_request"
+    fi
+    bad_checkout="$(jq -r --arg j "${job}" '
+      .[$j].steps // [] | map(select((.uses // "") | ascii_downcase | startswith("actions/checkout@")))
+      | map(select(((.with // {})["persist-credentials"]) != false)) | length
+    ' <<< "${jobs_json}")"
+    [[ "${bad_checkout}" == "0" ]] ||
+      fail "${job} holds write permissions and has an actions/checkout step without persist-credentials: false"
+  fi
 done
 
+# ── Part 2: Read-only PR workflow (docker-publish-pr.yml) ────────────────────
+pr_on_blocks="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "on" or .key == true)] | length' "${pr_workflow}")" ||
+  fail 'PR workflow triggers cannot be read'
+[[ "${pr_on_blocks}" == "1" ]] || fail 'PR workflow top-level on: block is missing or duplicated'
+pr_on_keys="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "on" or .key == true) | (.value | to_entries | .[].key)] | sort' "${pr_workflow}")" ||
+  fail 'PR workflow triggers cannot be read'
+[[ "$(jq -c . <<< "${pr_on_keys}")" == '["workflow_call"]' ]] ||
+  fail "PR workflow triggers must be workflow_call only, got ${pr_on_keys}"
+expected_call='{"inputs":{"plan_gates":{"required":true,"type":"string"},"plan_jobs":{"required":true,"type":"string"},"plan_mode":{"required":true,"type":"string"}}}'
+pr_call_shape="$(yq ea -o=json -I=0 '(.on // .true) | .workflow_call' "${pr_workflow}" | jq -c -S .)" ||
+  fail 'PR workflow_call contract cannot be read'
+[[ "${pr_call_shape}" == "${expected_call}" ]] ||
+  fail 'PR workflow_call inputs differ from the pinned plan contract'
+
+pr_top_perm_count="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "permissions")] | length' "${pr_workflow}")" ||
+  fail 'PR workflow top-level permissions cannot be read'
+[[ "${pr_top_perm_count}" == "1" ]] || fail 'PR workflow top-level permissions block is missing or duplicated'
+pr_top_perm="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "permissions") | .value] | .[0]' "${pr_workflow}" | jq -c -S .)" ||
+  fail 'PR workflow top-level permissions cannot be read'
+[[ "${pr_top_perm}" == '{"contents":"read"}' ]] ||
+  fail "PR workflow top-level permissions must stay read-only contents: read, got ${pr_top_perm}"
+
+pr_env_blocks="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "env")] | length' "${pr_workflow}")" ||
+  fail 'PR workflow top-level env cannot be read'
+[[ "${pr_env_blocks}" == "1" ]] || fail 'PR workflow top-level env block is missing or duplicated'
+pr_env_keys="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "env") | (.value | select(tag == "!!map") | to_entries | .[].key)] | sort' "${pr_workflow}")" ||
+  fail 'PR workflow top-level env cannot be read'
+pr_env_keys_pin="$(jq -r --argjson expected "${expected_env_keys}" \
+  'if . == $expected then "ok" else "keys \(tojson)" end' <<< "${pr_env_keys}")"
+[[ "${pr_env_keys_pin}" == ok ]] ||
+  fail "PR workflow top-level env keys differ from the pinned set: ${pr_env_keys_pin}"
+pr_env_value="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "env") | .value] | .[0]' "${pr_workflow}" | jq -c -S .)" ||
+  fail 'PR workflow top-level env cannot be read'
+expected_pr_env="$(jq -c -S '.IMAGE_PLATFORMS = "linux/amd64"' <<< "${top_env_value}")"
+[[ "${pr_env_value}" == "${expected_pr_env}" ]] ||
+  fail 'PR workflow top-level env mirror/image digests or values differ from docker-publish.yml'
+
+expected_pr_jobs=(changes verify-apk-floors verify-scanner-digest-pins
+  verify-satellite-gates build-image build-mock-images build-console-image
+  verify-reproducibility)
+actual_pr_jobs="$(yq ea -o=json -I=0 \
+  '[to_entries | .[] | select(.key == "jobs") | .value | keys | .[]]' \
+  "${pr_workflow}")" || fail 'PR workflow YAML cannot be parsed'
+pr_partition="$(jq -r '. as $actual | $ARGS.positional as $expected
+  | if ($actual | sort) == ($expected | sort) then "ok"
+    else "unexpected \($actual - $expected | tojson), missing \($expected - $actual | tojson), " +
+      "duplicated \($actual | group_by(.) | map(select(length > 1) | .[0]) | tojson)"
+    end' --args "${expected_pr_jobs[@]}" <<< "${actual_pr_jobs}")"
+[[ "${pr_partition}" == ok ]] ||
+  fail "PR workflow jobs differ from the read-only partition: ${pr_partition}"
+
+pr_jobs_json="$(yq -o=json -I=0 'explode(.) | .jobs' "${pr_workflow}")" ||
+  fail 'PR workflow jobs cannot be parsed'
+for job in "${expected_pr_jobs[@]}"; do
+  has_uses="$(yq -r ".jobs[\"${job}\"] | has(\"uses\")" "${pr_workflow}")" ||
+    fail "PR ${job} cannot be read"
+  [[ "${has_uses}" == "false" ]] ||
+    fail "PR ${job} calls a reusable workflow instead of running read-only steps"
+  condition="$(job_condition "${pr_workflow}" "${job}")"
+  [[ "${condition}" == "$(expected_pr_condition "${job}")" ]] ||
+    fail "PR ${job} condition differs from its guarded exact shape"
+  case "${job}" in
+    verify-scanner-digest-pins) expected_perms='[{"attestations":"read","contents":"read"}]' ;;
+    *) expected_perms='[{"contents":"read"}]' ;;
+  esac
+  actual_perms="$(yq ea -o=json -I=0 \
+    "[.jobs[\"${job}\"] | to_entries | .[] | select(.key == \"permissions\") | .value]" \
+    "${pr_workflow}" | jq -c -S .)" || fail "PR ${job} permissions cannot be read"
+  [[ "${actual_perms}" == "${expected_perms}" ]] ||
+    fail "PR ${job} permissions must stay read-only (${expected_perms}), got ${actual_perms}"
+  bad_checkout="$(jq -r --arg j "${job}" '
+    .[$j].steps // [] | map(select((.uses // "") | ascii_downcase | startswith("actions/checkout@")))
+    | map(select(((.with // {})["persist-credentials"]) != false)) | length
+  ' <<< "${pr_jobs_json}")"
+  [[ "${bad_checkout}" == "0" ]] ||
+    fail "PR ${job} has an actions/checkout step without persist-credentials: false"
+done
+
+pr_readonly_violations="$(jq -rs -f "${repo_root}/scripts/lib/docker-publish-pr-readonly.jq" <<< "${pr_jobs_json}")" ||
+  fail 'PR workflow read-only check failed'
+[[ -z "${pr_readonly_violations}" ]] ||
+  fail "PR workflow read-only invariant violated: ${pr_readonly_violations//$'\n'/; }"
+
+# ── Part 3: Central caller (test.yml) partition, permissions, and secrets ────
+caller_top_perm_count="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "permissions")] | length' "${caller_workflow}")" ||
+  fail 'caller workflow top-level permissions cannot be read'
+[[ "${caller_top_perm_count}" == "1" ]] ||
+  fail 'caller workflow top-level permissions block is missing or duplicated'
+caller_top_perm="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "permissions") | .value] | .[0]' "${caller_workflow}" | jq -c -S .)" ||
+  fail 'caller workflow top-level permissions cannot be read'
+[[ "${caller_top_perm}" == '{"contents":"read"}' ]] ||
+  fail "caller workflow top-level permissions must stay read-only contents: read, got ${caller_top_perm}"
+
+caller_jobs_blocks="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "jobs")] | length' "${caller_workflow}")" ||
+  fail 'caller workflow jobs cannot be read'
+[[ "${caller_jobs_blocks}" == "1" ]] ||
+  fail 'caller workflow top-level jobs block is missing or duplicated'
+
+caller_uses_json="$(yq ea -o=json -I=0 \
+  '[to_entries | .[] | select(.key == "jobs") | .value | to_entries | .[] | {"key": .key, "uses": (.value.uses // "")}]' \
+  "${caller_workflow}")" || fail 'caller workflow cannot be parsed'
+
+publish_callers="$(jq -c '[.[] | select(.uses | ascii_downcase | test("docker-publish\\.yml($|@)")) | .key]' <<< "${caller_uses_json}")"
+[[ "$(jq -r 'length' <<< "${publish_callers}")" == "0" ]] ||
+  fail "caller workflow must not call write-scoped docker-publish.yml on pull_request: ${publish_callers}"
+
+docker_publish_callers="$(jq -c -S '[.[] | select(.uses | ascii_downcase | test("docker-publish"))]' <<< "${caller_uses_json}")"
+[[ "${docker_publish_callers}" == '[{"key":"call-docker-publish-pr","uses":"./.github/workflows/docker-publish-pr.yml"}]' ]] ||
+  fail "caller workflow must have exactly one docker-publish* caller (call-docker-publish-pr -> ./.github/workflows/docker-publish-pr.yml), got ${docker_publish_callers}"
+
+pr_caller_perms="$(yq ea -o=json -I=0 \
+  '[.jobs["call-docker-publish-pr"] | to_entries | .[] | select(.key == "permissions") | .value]' \
+  "${caller_workflow}" | jq -c -S .)" || fail 'caller workflow call-docker-publish-pr permissions cannot be read'
+[[ "${pr_caller_perms}" == '[{"attestations":"read","contents":"read"}]' ]] ||
+  fail "caller workflow call-docker-publish-pr must grant no write scope (expected attestations:read, contents:read), got ${pr_caller_perms}"
+
+pr_caller_secrets="$(yq ea -o=json -I=0 \
+  '[.jobs["call-docker-publish-pr"] | to_entries | .[] | select(.key == "secrets")] | length' \
+  "${caller_workflow}")" || fail 'caller workflow call-docker-publish-pr secrets cannot be read'
+[[ "${pr_caller_secrets}" == "0" ]] ||
+  fail 'caller workflow call-docker-publish-pr must not declare secrets'
+
+caller_jobs_audit="$(yq ea -o=json -I=0 \
+  '[to_entries | .[] | select(.key == "jobs") | .value | to_entries | .[] | {"job": .key, "uses": [.value | to_entries | .[] | select(.key == "uses") | .value], "perms": [.value | to_entries | .[] | select(.key == "permissions") | .value], "secrets": [.value | to_entries | .[] | select(.key == "secrets") | .value]}]' \
+  "${caller_workflow}" | jq -r '
+  { "call-build": ["contents"], "call-security-scan": ["security-events"] } as $write_allow
+  | {
+      "call-build": "./.github/workflows/build.yml",
+      "call-security-scan": "./.github/workflows/security-scan.yml",
+      "call-static-contract-gates": "./.github/workflows/static-contract-gates.yml"
+    } as $callee_pin
+  | .[]
+  | .job as $j
+  | ($write_allow[$j] // []) as $allowed
+  | (if (.uses | length) > 1 then "\($j): duplicate uses block" else empty end),
+    (if ($callee_pin | has($j)) and (.uses != [$callee_pin[$j]])
+     then "\($j): allowlisted callee uses must be \($callee_pin[$j] | tojson), got \(.uses | tojson)"
+     else empty end),
+    (if (.perms | length) > 1 then "\($j): duplicate permissions block" else empty end),
+    (.perms[] |
+      if type != "object" then "\($j): non-map permissions \(tojson) is forbidden"
+      else
+        ([to_entries[] | select(.value != "read" and .value != "none") | .key] | sort) as $nonread
+        | ([to_entries[] | select(.value != "read" and .value != "none" and .value != "write") | .key] | sort) as $invalid
+        | if ($invalid | length) > 0 then "\($j): invalid permission values for \($invalid | tojson)"
+          elif (($nonread - $allowed) | length) > 0 then "\($j): un-allowlisted write scopes \($nonread - $allowed | tojson) (allowed \($allowed | tojson))"
+          else empty end
+      end),
+    (if $j != "call-static-contract-gates" and any(.secrets[]; . == "inherit")
+     then "\($j): un-allowlisted secrets: inherit"
+     elif $j != "call-static-contract-gates" and (.secrets | length) > 0
+     then "\($j): un-allowlisted secrets declaration \(.secrets | tojson)"
+     else empty end)
+')" || fail 'caller workflow job permissions audit failed'
+[[ -z "${caller_jobs_audit}" ]] ||
+  fail "caller workflow violates permission/secrets partition: ${caller_jobs_audit//$'\n'/; }"
+
 if [[ "$#" -eq 0 ]]; then
-  # The seeded RED self-checks live in a sibling so both files stay well
-  # under the 500-line tooling cap (test-pre-enqueue-check.sh precedent).
   source "${repo_root}/scripts/dev/test-docker-publish-ci-mirror-mode-cases.sh"
   run_mirror_mode_selftests
+  source "${repo_root}/scripts/dev/test-docker-publish-partition-cases.sh"
+  run_partition_selftests
 fi
 
-printf 'PASS: mirror jobs preserve calls, SHA fence, and least-privilege permissions; release jobs stay excluded\n'
+printf 'PASS: mirror jobs preserve parsed pin, SHA fence, and read-only PR permission partition\n'

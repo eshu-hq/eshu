@@ -5,6 +5,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 workflow="${1:-.github/workflows/docker-publish.yml}"
+pr_workflow="${2:-.github/workflows/docker-publish-pr.yml}"
 
 require_workflow_pattern() {
 	local pattern="$1"
@@ -31,22 +32,9 @@ fi
 
 # No merge_group trigger remains (merge queue off, #8288): publication guards
 # exclude pull_request only, and no guard may name the removed event.
-# Drift guard, not a security boundary (#12499): a known push or sign step
-# that loses its no-PR fence fails here. A pull_request run executes the PR's
-# own workflow files, so a PR can edit this gate away; the follow-up for the
-# permission partition is eshu-hq/eshu#12576. Checked on the parsed steps, so
-# quoted keys, flow maps and aliases read the same as block style.
-#   1. Every docker/build-push-action step (at least one): exactly one push
-#      input (input names are case-insensitive) equal to the no-PR fence, no
-#      outputs input, and cache-to only in the push-event-only form.
-#   2. In every job that can run on pull_request, a step without the exact
-#      no-PR if: may only use an allowlisted action and may not run a command
-#      that pushes or signs. The run: check is a list of known literal
-#      spellings; a script, a variable-indirected command, or a credential
-#      passed through a container or services block is not seen.
-# The jobs exempt from rule 2 have job conditions that exclude pull_request,
-# pinned by scripts/dev/test-docker-publish-ci-mirror-mode.sh. A new job name
-# is not exempt.
+# The PR build path runs in its own read-only reusable workflow
+# (.github/workflows/docker-publish-pr.yml, #12576) with zero write scopes,
+# while docker-publish.yml keeps the push/sign step fences as defense-in-depth.
 for tool in yq jq; do
 	command -v "${tool}" >/dev/null || {
 		printf 'required tool not found: %s\n' "${tool}" >&2
@@ -67,8 +55,34 @@ if [[ -n "${push_violations}" ]]; then
 		"${push_violations//$'\n'/; }" >&2
 	exit 1
 fi
-if rg -n -- "merge_group" "$workflow" >&2; then
-	printf '%s\n' 'docker publish workflow still references the removed merge_group event (lines above)' >&2
+[[ -r "${pr_workflow}" ]] || {
+	printf 'FAIL: read-only PR docker workflow is missing: %s\n' "${pr_workflow}" >&2
+	exit 1
+}
+pr_platforms="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "env") | .value | select(tag == "!!map") | to_entries | .[] | select(.key == "IMAGE_PLATFORMS") | .value]' "$pr_workflow" | jq -c .)" || {
+	printf 'PR docker workflow env.IMAGE_PLATFORMS cannot be parsed\n' >&2
+	exit 1
+}
+if [[ "${pr_platforms}" != '["linux/amd64"]' ]]; then
+	printf 'PR docker workflow must pin IMAGE_PLATFORMS to exact "linux/amd64", got %s\n' "${pr_platforms}" >&2
+	exit 1
+fi
+pr_jobs_json="$(yq -o=json -I=0 'explode(.) | .jobs' "$pr_workflow")" || {
+	printf 'PR docker workflow jobs cannot be parsed\n' >&2
+	exit 1
+}
+pr_readonly_jq="${ROOT}/scripts/lib/docker-publish-pr-readonly.jq"
+pr_violations="$(jq -rs -f "${pr_readonly_jq}" <<<"$pr_jobs_json")" || {
+	printf 'PR docker workflow read-only check cannot be evaluated\n' >&2
+	exit 1
+}
+if [[ -n "${pr_violations}" ]]; then
+	printf 'FAIL: PR docker workflow must remain build-only and read-only: %s\n' \
+		"${pr_violations//$'\n'/; }" >&2
+	exit 1
+fi
+if rg -n -- "merge_group" "$workflow" "$pr_workflow" >&2; then
+	printf '%s\n' 'docker publish workflows still reference the removed merge_group event (lines above)' >&2
 	exit 1
 fi
 
@@ -195,10 +209,10 @@ if [[ "$#" -eq 0 ]]; then
 		"$workflow" >"${scratch}/seed.yml"
 	expect_violation "${scratch}/seed.yml" "${push_guard}" 'unfenced cache-to'
 
-	# Push-capable steps added to a pull_request job.
+	# Push-capable steps added to a non-exempt job.
 	seed_step() {
 		awk -v step="$1" '/^  [A-Za-z][A-Za-z0-9_-]*:$/ { job = $0 } { print }
-			job == "  verify-apk-floors:" && /^    steps:$/ { print step }' \
+			job == "  verify-reproducibility:" && /^    steps:$/ { print step }' \
 			"$workflow" >"${scratch}/seed.yml"
 	}
 	step_guard='without the exact no-PR fence'
@@ -220,6 +234,41 @@ if [[ "$#" -eq 0 ]]; then
 	awk '/^      - name: Log in to Container Registry$/ && !done { print; getline; sub(/ }}$/, " || true }}"); done = 1 } { print }' \
 		"$workflow" >"${scratch}/seed.yml"
 	expect_violation "${scratch}/seed.yml" "${step_guard}" 'weakened login fence'
+
+	# Read-only PR workflow seeded RED cases (#12576).
+	expect_pr_violation() {
+		local file="$1" reason="$2" label="$3" out
+		if cmp -s "$pr_workflow" "$file"; then
+			printf 'seeded PR %s changed nothing\n' "$label" >&2
+			exit 1
+		fi
+		if out="$(bash "$0" "$workflow" "$file" 2>&1)"; then
+			printf 'seeded PR %s was not detected\n' "$label" >&2
+			exit 1
+		fi
+		case "${out}" in
+			*"${reason}"*) ;;
+			*)
+				printf "seeded PR %s did not fail with '%s': %s\n" "$label" "$reason" "$out" >&2
+				exit 1
+				;;
+		esac
+	}
+	sed 's/^  IMAGE_PLATFORMS: linux\/amd64$/  IMAGE_PLATFORMS: linux\/amd64,linux\/arm64/' \
+		"$pr_workflow" >"${scratch}/pr-seed.yml"
+	expect_pr_violation "${scratch}/pr-seed.yml" 'must pin IMAGE_PLATFORMS to exact "linux/amd64"' 'dual-arch IMAGE_PLATFORMS'
+	awk '/^          push: false$/ && !done { print "          push: true"; done = 1; next } { print }' \
+		"$pr_workflow" >"${scratch}/pr-seed.yml"
+	expect_pr_violation "${scratch}/pr-seed.yml" 'PR build push input must be false' 'push: true'
+	awk '/^          push: false$/ && !done { print; print "          cache-to: type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:runtime,mode=max"; done = 1; next } { print }' \
+		"$pr_workflow" >"${scratch}/pr-seed.yml"
+	expect_pr_violation "${scratch}/pr-seed.yml" 'PR build must not export cache-to' 'cache-to'
+	awk '/^          push: false$/ && !done { print; print "          secrets: token=${{ secrets.GITHUB_TOKEN }}"; done = 1; next } { print }' \
+		"$pr_workflow" >"${scratch}/pr-seed.yml"
+	expect_pr_violation "${scratch}/pr-seed.yml" 'PR build must not pass secrets' 'secrets input'
+	awk '/^  build-image:$/ { print; print "    container:\n      image: alpine\n      credentials:\n        password: ${{ secrets.GITHUB_TOKEN }}"; next } { print }' \
+		"$pr_workflow" >"${scratch}/pr-seed.yml"
+	expect_pr_violation "${scratch}/pr-seed.yml" 'container.credentials is forbidden' 'container.credentials'
 fi
 
 printf 'docker publish release integrity guards passed\n'

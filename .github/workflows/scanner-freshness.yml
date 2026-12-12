@@ -3,7 +3,7 @@ name: Scanner Freshness Signal
 # Weekly, non-blocking (#9943). Compares the scanner manifest anchor to the
 # latest successful satellite `release` run, so an anchor that has gone stale
 # is reported within a week instead of at the next activation. The blocking
-# exactness check lives in docker-publish.yml (verify-scanner-digest-pins).
+# exactness check lives in docker-publish-pr.yml (verify-scanner-digest-pins).
 # This workflow has no pull_request trigger, so it never holds
 # an unrelated change: STALE fails this scheduled run as the flag, FRESH
 # passes, and anything unreadable fails closed for triage.
