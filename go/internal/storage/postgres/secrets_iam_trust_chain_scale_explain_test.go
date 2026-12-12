@@ -143,7 +143,7 @@ func explainSecretsIAMScaleGenericPlan(
 		planNumber(plan.Root, "Shared Read Blocks"))
 	plan.LimitingNode = secretsIAMScaleLimitingNode(plan.Root)
 
-	t.Logf("%s: text plan below is a second EXECUTE execution; asserted metrics come from the JSON execution above", stmtName)
+	t.Logf("%s: text plan below is a second EXECUTE execution; asserted metrics come from the first (JSON) EXECUTE execution", stmtName)
 	planText, err := readSecretsIAMScalePlanLines(ctx, conn, "EXPLAIN (ANALYZE, BUFFERS) "+execute)
 	if err != nil {
 		t.Fatalf("explain %s generic plan (text): %v", stmtName, err)
@@ -277,49 +277,55 @@ func secretsIAMScaleBeforeExecuteArgs(
 	}, ", ")
 }
 
-// secretsIAMScaleRowsExamined sums, over every scan node of the
-// partial index, (actual rows + rows removed by filter + rows removed
-// by index recheck) multiplied by actual loops because PostgreSQL
-// reports per-loop averages for all three counters. In a bitmap plan
-// the filter and recheck counters sit on the Bitmap Heap Scan that
-// wraps the Bitmap Index Scan carrying Index Name, never on the
-// index node itself, so the walk also adds those two counters (times
-// the heap node's own loops) for every Bitmap Heap Scan whose
-// subtree contains the partial-index scan. That is conservative: in
-// a lossy bitmap the recheck rows are already inside the bitmap row
-// count, so the sum can only overstate heap rows visited, never hide
-// them from the rows-examined bound.
+// secretsIAMScaleRowsExamined sums rows examined over every partial-index
+// scan subtree. For a plain Index Scan or Index Only Scan, it sums
+// (actual rows + rows removed by filter + rows removed by index recheck)
+// multiplied by actual loops because PostgreSQL reports per-loop averages.
+// For a Bitmap Heap Scan wrapping one or more target Bitmap Index Scan
+// nodes, every exact-bitmap Filter row is already counted in the child
+// Bitmap Index Scan's Actual Rows, whereas a lossy bitmap's Recheck rows
+// come from extra heap tuples on lossy pages not counted by the index
+// scan. Taking max(childBitmapIndexRows, heapTotal) per Bitmap Heap Scan
+// subtree is exact for both exact and lossy bitmaps and never undercounts
+// index work under an early LIMIT or BitmapAnd.
 func secretsIAMScaleRowsExamined(t *testing.T, plan secretsIAMScalePlan) int64 {
 	t.Helper()
-	var examined int64
-	var walk func(node map[string]any) bool
-	walk = func(node map[string]any) bool {
+	var walk func(node map[string]any) (bool, int64)
+	walk = func(node map[string]any) (bool, int64) {
 		isTarget := false
+		var ownRows int64
 		if indexName, _ := node["Index Name"].(string); indexName == secretsIAMTrustChainExpansionIndexName {
 			isTarget = true
 			loops := maxFloat(planNumber(node, "Actual Loops"), 1)
 			perLoop := planNumber(node, "Actual Rows") +
 				planNumber(node, "Rows Removed by Filter") +
 				planNumber(node, "Rows Removed by Index Recheck")
-			examined += int64(math.Round(perLoop * loops))
+			ownRows = int64(math.Round(perLoop * loops))
 		}
-		subtreeHasTarget := isTarget
+		childHasTarget := false
+		var childRows int64
 		if children, ok := node["Plans"].([]any); ok {
 			for _, child := range children {
-				if childNode, ok := child.(map[string]any); ok && walk(childNode) {
-					subtreeHasTarget = true
+				if childNode, ok := child.(map[string]any); ok {
+					has, rows := walk(childNode)
+					if has {
+						childHasTarget = true
+						childRows += rows
+					}
 				}
 			}
 		}
-		if nodeType, _ := node["Node Type"].(string); nodeType == "Bitmap Heap Scan" && subtreeHasTarget && !isTarget {
+		if nodeType, _ := node["Node Type"].(string); nodeType == "Bitmap Heap Scan" && childHasTarget && !isTarget {
 			loops := maxFloat(planNumber(node, "Actual Loops"), 1)
-			removed := planNumber(node, "Rows Removed by Filter") +
-				planNumber(node, "Rows Removed by Index Recheck")
-			examined += int64(math.Round(removed * loops))
+			heapTotal := int64(math.Round((planNumber(node, "Actual Rows") +
+				planNumber(node, "Rows Removed by Filter") +
+				planNumber(node, "Rows Removed by Index Recheck")) * loops))
+			return true, max(childRows, heapTotal)
 		}
-		return subtreeHasTarget
+		return isTarget || childHasTarget, ownRows + childRows
 	}
-	if !walk(plan.Root) {
+	hasTarget, examined := walk(plan.Root)
+	if !hasTarget {
 		t.Fatalf("json plan has no scan node for %s:\n%s",
 			secretsIAMTrustChainExpansionIndexName, plan.Text)
 	}
@@ -330,12 +336,11 @@ func secretsIAMScaleRowsExamined(t *testing.T, plan secretsIAMScalePlan) int64 {
 // its own Actual Total Time x loops minus that of its direct children. A
 // cumulative measure would always pick the root. Self times are computed
 // in wall time: under a Gather or Gather Merge a child's Actual Loops is
-// 1 + Workers Launched, so its Total Time x loops is a worker-sum while
-// the Gather node's own time is wall time. Descending through a Gather
-// therefore divides every descendant's worker-sum by its parallel loop
-// count (the divisor), which keeps the Gather subtraction and the
-// children's own self times on the same wall clock instead of clamping
-// the Gather self time to 0 and hiding the mismatch.
+// Gather.ActualLoops x (1 + Workers Launched), so its Total Time x loops
+// is a worker-sum while the Gather node's own time is wall time. Descending
+// through a Gather therefore divides every descendant's worker-sum by the
+// per-execution parallel factor (childLoops / gatherLoops), keeping the
+// Gather subtraction and children's own self times on the same wall clock.
 func secretsIAMScaleLimitingNode(root map[string]any) string {
 	limiting := ""
 	var slowest float64 = -1
@@ -344,7 +349,9 @@ func secretsIAMScaleLimitingNode(root map[string]any) string {
 	}
 	childDivisor := func(node map[string]any, child map[string]any, divisor float64) float64 {
 		if nodeType, _ := node["Node Type"].(string); nodeType == "Gather" || nodeType == "Gather Merge" {
-			return maxFloat(planNumber(child, "Actual Loops"), 1)
+			gatherLoops := maxFloat(planNumber(node, "Actual Loops"), 1)
+			childLoops := maxFloat(planNumber(child, "Actual Loops"), 1)
+			return divisor * maxFloat(childLoops/gatherLoops, 1)
 		}
 		return divisor
 	}

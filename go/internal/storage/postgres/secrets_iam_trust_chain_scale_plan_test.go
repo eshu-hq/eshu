@@ -412,7 +412,7 @@ func sampleStrings(values []string) []string {
 
 // secretsIAMScaleAnchors builds the full-size query anchor arrays
 // so every array the statement binds ($1-$7) is non-empty and all
-// 14 OR arms are evaluated per row. The matching values are the
+// 14 OR arms are evaluated on each non-matching active index row. The matching values are the
 // same strings the server-side seed generates: service-account keys
 // sha256:sa-0..255, role ARNs
 // arn:aws:iam::123456789012:role/scale-0..39, web-identity subjects

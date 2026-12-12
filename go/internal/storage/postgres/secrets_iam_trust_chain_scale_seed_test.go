@@ -219,9 +219,10 @@ CROSS JOIN LATERAL (
         repeat(md5('other:' || s::text || ':' || i::text), 25 + (i % 4)) AS pad
 ) AS shape`+secretsIAMScaleK8sPayloadBodySQL, secretsIAMScaleOtherK8sScopes, secretsIAMScaleOtherK8sRowsPerScope)
 
-	// Vault scope: auth roles bound to seed service accounts (the S1
-	// matches and S3 pass 1), their ACL policies (S3 pass 2), KV
-	// metadata (S3 pass 3), and coverage warnings.
+	// Vault scope: auth roles, their ACL policies, KV metadata, and
+	// coverage warnings. All three vault kinds match S1 under the
+	// populated anchor arrays (wantIDs = 10); S3 discovers them
+	// across passes 1, 2, and 3.
 	exec("seed vault auth roles", secretsIAMScaleInsertFactSQL+`
 SELECT 'vault-role-' || j, '`+secretsIAMScaleVaultScope+`', '`+secretsIAMScaleVaultGen+`',
        'vault_auth_role', 'vault_auth_role:vault-role-' || j, '1.0.0',

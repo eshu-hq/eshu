@@ -43,7 +43,7 @@ const (
 // generations of one kubernetes_live-style scope, four other active
 // kubernetes_live scopes carrying non-matching trust rows, and every
 // bound anchor array non-empty (secretsIAMScaleAnchors), so all 14
-// OR arms are evaluated on each active index row; seven of those
+// OR arms are evaluated on each non-matching active index row; seven of those
 // arms also have matching fixture rows, and the rest match none. A
 // decoy population spans 9,500 active scopes. It runs the pre-fix
 // statement frozen at commit 75d6074b4b and the new partial-index
