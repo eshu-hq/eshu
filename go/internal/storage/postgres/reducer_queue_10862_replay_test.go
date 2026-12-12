@@ -4,10 +4,14 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"fmt"
+	"io"
 	"log/slog"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -117,15 +121,29 @@ func TestReplay10862MixShape(t *testing.T) {
 	}
 }
 
+// replayBootstrapLogWriter routes slog lines to t.Log so isolated-schema
+// PublicOnly skip warnings stay visible in test output.
+type replayBootstrapLogWriter struct{ t testing.TB }
+
+func (w replayBootstrapLogWriter) Write(p []byte) (int, error) {
+	w.t.Helper()
+	w.t.Log(strings.TrimRight(string(p), "\n"))
+	return len(p), nil
+}
+
+func newReplayBootstrapLogger(t testing.TB) *slog.Logger {
+	return slog.New(slog.NewTextHandler(replayBootstrapLogWriter{t: t}, nil))
+}
+
 // applyReducerQueueReplayBootstrap applies the real ordered production
 // migrations (deferring content trigram indexes) for the #10862/#10863 replay
 // harness. Deriving the replay schema from production bootstrap instead of
 // hand-picked MigrationSQL calls prevents silent schema drift as Claim,
 // ClaimBatch, Ack, and wake paths add columns or triggers (#12620).
-func applyReducerQueueReplayBootstrap(ctx context.Context, exec db.Executor) error {
+func applyReducerQueueReplayBootstrap(ctx context.Context, exec db.Executor, logger *slog.Logger) error {
 	return ApplyBootstrapWithOptions(ctx, exec, BootstrapOptions{
 		DeferContentSearchIndexes: true,
-		Logger:                    slog.New(slog.DiscardHandler),
+		Logger:                    logger,
 	})
 }
 
@@ -139,8 +157,9 @@ func openReducerQueueReplayConn(
 	prefix string,
 ) (*sql.Conn, reducerClaimBenchmarkConn, string) {
 	t.Helper()
-	database := postgresproof.OpenIsolatedSchema(t, dsn, prefix, func(ctx context.Context, db *sql.DB) error {
-		return applyReducerQueueReplayBootstrap(ctx, SQLDB{DB: db})
+	logger := newReplayBootstrapLogger(t)
+	database := postgresproof.OpenIsolatedSchema(t, dsn, prefix, func(ctx context.Context, database *sql.DB) error {
+		return applyReducerQueueReplayBootstrap(ctx, SQLDB{DB: database}, logger)
 	})
 	sqlConn, err := database.Conn(ctx)
 	if err != nil {
@@ -157,64 +176,111 @@ func openReducerQueueReplayConn(
 	return sqlConn, reducerClaimBenchmarkConn{conn: sqlConn}, schemaName
 }
 
+type isolatedRecordingExecutor struct {
+	recordingExecutor
+	schemaDB *sql.DB
+}
+
+func (e *isolatedRecordingExecutor) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	return e.schemaDB.QueryRowContext(ctx, query, args...)
+}
+
+type staticSchemaConn struct{ schema string }
+
+func (c staticSchemaConn) Connect(context.Context) (driver.Conn, error) { return c, nil }
+func (staticSchemaConn) Driver() driver.Driver                          { return nil }
+func (staticSchemaConn) Prepare(string) (driver.Stmt, error)            { return nil, driver.ErrSkip }
+func (staticSchemaConn) Close() error                                   { return nil }
+func (staticSchemaConn) Begin() (driver.Tx, error)                      { return nil, driver.ErrSkip }
+
+func (c staticSchemaConn) QueryContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
+	if strings.TrimSpace(query) != "SELECT current_schema()" {
+		return nil, fmt.Errorf("unexpected schema probe query %q", query)
+	}
+	return &singleStringRow{val: c.schema}, nil
+}
+
+type singleStringRow struct {
+	val  string
+	done bool
+}
+
+func (*singleStringRow) Columns() []string { return []string{"current_schema"} }
+func (*singleStringRow) Close() error      { return nil }
+
+func (r *singleStringRow) Next(dest []driver.Value) error {
+	if r.done {
+		return io.EOF
+	}
+	r.done = true
+	dest[0] = r.val
+	return nil
+}
+
+var (
+	// Strips -- comments, /* */ comments, and single-quoted string literals so
+	// table-reference checks inspect SQL DDL/DML (including $$ bodies) without
+	// matching prose or ACL inventory strings (e.g. migration 261).
+	sqlCommentsAndLiteralsPattern = regexp.MustCompile(`(?s)--[^\n]*|/\*.*?\*/|'(?:''|[^'])*'`)
+	// Queue tables read or written by ReducerQueue Claim/ClaimBatch/Ack/wake.
+	replayQueueTableRefPattern = regexp.MustCompile(
+		`(?i)\b(?:fact_work_items|fact_work_item_leases|cross_scope_completion_events|reducer_waiting_items|domain_readiness_gates)\b`,
+	)
+)
+
 // TestReducerQueue10862ReplayBootstrapIncludesAckMigrations is the hermetic
-// regression guard for #12620: it proves the replay bootstrap applies the real
-// migrations backing Claim, ClaimBatch, Ack, and wake paths in order, and that
-// none of them is PublicOnly (so isolated-schema bootstrap never skips them).
+// regression guard for #12620: it drives applyReducerQueueReplayBootstrap with
+// an isolated non-public schema so the PublicOnly skip actually runs, verifies
+// PublicOnly definitions are skipped and logged, and proves every bootstrap
+// definition referencing the Claim/ClaimBatch/Ack/wake queue tables survives
+// the post-skip sequence in order.
 func TestReducerQueue10862ReplayBootstrapIncludesAckMigrations(t *testing.T) {
 	t.Parallel()
 
-	exec := &recordingExecutor{}
-	if err := applyReducerQueueReplayBootstrap(context.Background(), exec); err != nil {
+	schemaDB := sql.OpenDB(staticSchemaConn{schema: "reducer_claim_10862_test"})
+	t.Cleanup(func() { _ = schemaDB.Close() })
+	exec := &isolatedRecordingExecutor{schemaDB: schemaDB}
+
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(io.MultiWriter(&logs, replayBootstrapLogWriter{t: t}), nil))
+	if err := applyReducerQueueReplayBootstrap(context.Background(), exec, logger); err != nil {
 		t.Fatalf("applyReducerQueueReplayBootstrap() error = %v", err)
 	}
-	required := []string{
-		"fact_records",
-		"fact_work_items",
-		"cross_scope_completion_queue",
-		"reducer_waiting_items",
-		"fact_work_item_leases",
-		"cross_scope_completion_semantic_targeting",
-		"domain_readiness_gates",
-		"cloudflare_cross_scope_completion_producers",
-	}
-	defsByName := make(map[string]Definition)
-	for _, def := range BootstrapDefinitionsWithoutContentSearchIndexes() {
-		defsByName[def.Name] = def
-	}
+
 	posBySQL := make(map[string]int, len(exec.statements))
 	for i, stmt := range exec.statements {
 		posBySQL[stmt] = i
 	}
-	prev := -1
-	for _, name := range required {
-		def, ok := defsByName[name]
-		if !ok {
-			t.Fatalf("migration definition %q missing from BootstrapDefinitionsWithoutContentSearchIndexes", name)
-		}
+	publicOnlySkipped, queueDefsExecuted, prev := 0, 0, -1
+	for _, def := range BootstrapDefinitionsWithoutContentSearchIndexes() {
+		pos, executed := posBySQL[def.SQL]
 		if def.PublicOnly {
-			t.Fatalf("migration %q is PublicOnly and would be skipped by isolated replay bootstrap", name)
+			if executed {
+				t.Fatalf("PublicOnly migration %q (%s) was not skipped for isolated schema", def.Name, def.Path)
+			}
+			publicOnlySkipped++
 		}
-		pos, found := posBySQL[def.SQL]
-		if !found {
-			t.Fatalf("replay bootstrap did not execute required migration %q", name)
+		if !replayQueueTableRefPattern.MatchString(sqlCommentsAndLiteralsPattern.ReplaceAllString(def.SQL, " ")) {
+			continue
+		}
+		if !executed {
+			t.Fatalf("queue migration %q (%s) was omitted by isolated replay bootstrap (PublicOnly=%v)",
+				def.Name, def.Path, def.PublicOnly)
 		}
 		if pos <= prev {
-			t.Fatalf("migration %q executed at %d, want after %d", name, pos, prev)
+			t.Fatalf("queue migration %q (%s) executed at %d, want after %d", def.Name, def.Path, pos, prev)
 		}
 		prev = pos
+		queueDefsExecuted++
 	}
-	semanticSQL := MigrationSQL("cross_scope_completion_semantic_targeting")
-	for _, col := range []string{
-		"changed_digests",
-		"changed_image_refs",
-		"changed_repository_ids",
-		"changed_keys_unbounded",
-		"targeting_merge_epoch",
-	} {
-		if !strings.Contains(semanticSQL, col) {
-			t.Fatalf("migration 382 missing expected Ack column %q", col)
-		}
+	if publicOnlySkipped == 0 {
+		t.Fatal("expected at least one PublicOnly migration to be skipped for isolated schema")
+	}
+	if !strings.Contains(logs.String(), "postgres bootstrap skips public-only migration for isolated test schema") {
+		t.Fatalf("expected loud PublicOnly skip warning in bootstrap logs, got:\n%s", logs.String())
+	}
+	if queueDefsExecuted == 0 {
+		t.Fatal("derived zero queue-table migrations from bootstrap definitions")
 	}
 }
 
@@ -338,7 +404,7 @@ func TestReducerQueue10862ReplayShapeAndDrain(t *testing.T) {
 	if err := analyzeReducerClaimBenchmarkTables(ctx, conn); err != nil {
 		t.Fatalf("analyze replay tables: %v", err)
 	}
-	if _, err := conn.ExecContext(ctx, "SET search_path TO "+schemaName+", public"); err != nil {
+	if _, err := conn.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
 		t.Fatalf("set replay search_path: %v", err)
 	}
 
