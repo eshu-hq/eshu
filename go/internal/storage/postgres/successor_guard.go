@@ -99,6 +99,13 @@ func (p successorPrior) sizing() string {
 	}
 }
 
+// hasUnionedSide reports whether either sized prior side is a delta prior
+// (base+own union, or orphan own-rows fallback).
+func (p successorPrior) hasUnionedSide() bool {
+	return (p.candidateSide.sized && p.candidateSide.unioned) ||
+		(p.activeSide.sized && p.activeSide.unioned)
+}
+
 // pickGuardPrior chooses the guard's prior from the sized sides (#8750 F1
 // ruling): the side with more collector rows decides, the candidate on a
 // tie. An unsized side never decides. When both sides are empty the prior
@@ -383,7 +390,7 @@ func (s IngestionStore) refuseDestructiveSuccessor(
 		TrustedDeletion:            generation.TrustedDeletion,
 		WriteOnce:                  generation.WriteOnce,
 		PriorLive:                  prior.priorLive,
-		HasNonCarriedLoaderFailure: observer.nonCarried.HasFailedSlices(),
+		HasNonCarriedLoaderFailure: !prior.hasUnionedSide() && observer.nonCarried.HasFailedSlices(),
 	}
 	kind := telemetry.SuccessorGuardKindFull
 	var touchedOrLive map[string]struct{}

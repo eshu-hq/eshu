@@ -133,7 +133,10 @@ func NewNonCarriedFailureObserver() *NonCarriedFailureObserver {
 // WarningCount matches the successor's stored aws_warning row count; only
 // live, typed transient loader-failed warnings for non-carried services record
 // a failed slice, and any live own fact of a non-carried kind marks its slice
-// owned so a warning cannot excuse a service that still emitted rows.
+// owned so a warning cannot excuse a service that still emitted rows. For
+// regional services, GlobalRegion ("aws-global") matches DecideSlices; a
+// missing, empty, or non-string region is deliberately stricter and suppresses
+// every regional exclusion for that service (fail closed).
 func (o *NonCarriedFailureObserver) Observe(envelope facts.Envelope) {
 	if o == nil {
 		return
@@ -175,14 +178,24 @@ func (o *NonCarriedFailureObserver) Observe(envelope facts.Envelope) {
 	region := ""
 	if spec.Regional {
 		region, _ = envelope.Payload[regionField].(string)
-		if region == "" {
-			return
+		// Missing, empty, non-string, or aws-global regions normalize to ""
+		// so isOwned suppresses every regional slice for this service.
+		if region == GlobalRegion {
+			region = ""
 		}
 	}
 	if o.owned == nil {
 		o.owned = make(map[sliceKey]struct{})
 	}
 	o.owned[sliceKey{service: spec.ServiceKind, region: region}] = struct{}{}
+}
+
+func (o *NonCarriedFailureObserver) isOwned(key sliceKey) bool {
+	if _, ok := o.owned[key]; ok {
+		return true
+	}
+	_, allRegions := o.owned[sliceKey{service: key.service}]
+	return allRegions
 }
 
 // WarningCount reports how many aws_warning envelopes the stream contained.
@@ -200,7 +213,7 @@ func (o *NonCarriedFailureObserver) HasFailedSlices() bool {
 		return false
 	}
 	for key := range o.failed {
-		if _, owned := o.owned[key]; !owned {
+		if !o.isOwned(key) {
 			return true
 		}
 	}
@@ -215,7 +228,7 @@ func (o *NonCarriedFailureObserver) FailedSlices() []NonCarriedSlice {
 	}
 	var out []NonCarriedSlice
 	for key := range o.failed {
-		if _, owned := o.owned[key]; owned {
+		if o.isOwned(key) {
 			continue
 		}
 		spec := nonCarriedByService[key.service]

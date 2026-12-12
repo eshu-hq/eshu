@@ -353,7 +353,7 @@ tests:
   - file: go/internal/storage/postgres/transient_carry_ssm_host_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#12586 and #12590 disposable PostgreSQL proofs through the real SQL reader and commit path: (1) AWS transient carry-forward leaves SSM host rows behind by design (guardduty carries as control while none of gen-1's aws_ssm_host_* rows carry, including one with a stray service_kind); (2) on SSM-heavy and Trusted-Advisor-heavy scopes (>50% non-carried rows), one throttled discovery generation stores every other service's fresh rows under rule=non_carried_loader_failure while missing-warning, surviving-service shrink, and non-throttled region losses are still refused; runs in the PR-triggered postgres-scheduled readiness group"
+    reason: "#12586 and #12590 disposable PostgreSQL proofs through the real SQL reader and commit path: (1) AWS transient carry-forward leaves SSM host rows behind by design (guardduty carries as control while none of gen-1's aws_ssm_host_* rows carry, including one with a stray service_kind); (2) on SSM-heavy and Trusted-Advisor-heavy scopes (>50% non-carried rows), one throttled discovery generation stores every other service's fresh rows under rule=non_carried_loader_failure while missing-warning shrinks, surviving-total shrinks below half of the adjusted prior, and non-throttled region losses that push the adjusted total below half are refused, and EXPLAIN (ANALYZE, BUFFERS) confirms CountNonCarriedPriorFactsQuery uses fact_records_scope_generation_idx with no sequential scan; runs in the PR-triggered postgres-scheduled readiness group"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/repository_retirements_mark_race_live_test.go
     tag: ~

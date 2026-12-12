@@ -16,7 +16,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/awscarry"
 	"github.com/eshu-hq/eshu/go/internal/factenvelope"
-	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -181,37 +180,66 @@ func TestCountNonCarriedPriorFactsBuildsNonNilArrays(t *testing.T) {
 
 func TestEvaluateNonCarriedGuardChecksSecondaryActiveSide(t *testing.T) {
 	t.Parallel()
-	obs := ssmObserver(t, awscarry.ServiceSSMHostInventory, "us-east-1")
-	// Pending candidate gen-2 has 900 SSM + 100 EC2 = 1000; active gen-1 has 0 SSM + 500 EC2 = 500.
-	// Successor has 100 EC2 + 1 warning = 101: passes against pending gen-2, but must refuse against active gen-1!
-	q := &scriptedCountQueryer{byGen: map[string]struct {
-		rows db.Rows
-		err  error
+
+	cases := []struct {
+		name           string
+		activeExcluded int
+		wantAdjPrior   int
 	}{
-		"gen-pending": {rows: &countFakeRows{rows: [][]int{{900, 0}}}},
-		"gen-active":  {rows: &countFakeRows{rows: [][]int{{0, 0}}}},
-	}}
-	outcome, err := EvaluateNonCarriedGuard(
-		context.Background(), q, "scope-1",
-		NonCarriedGuardSide{GenerationID: "gen-pending", Collector: 1000},
-		&NonCarriedGuardSide{GenerationID: "gen-active", Collector: 500},
-		101, obs,
-	)
-	if err != nil {
-		t.Fatalf("EvaluateNonCarriedGuard() error = %v", err)
+		{
+			// gen-pending has 900 SSM + 100 EC2 = 1000; gen-active has 0 SSM + 500 EC2 = 500.
+			// Successor has 100 EC2 + 1 warning = 101: passes against gen-pending, refuses against gen-active.
+			name:           "zero excluded rows on gen-active",
+			activeExcluded: 0,
+			wantAdjPrior:   500,
+		},
+		{
+			// gen-pending has 900 SSM + 100 EC2 = 1000; gen-active has 100 SSM + 400 EC2 = 500.
+			// Successor has 100 EC2 + 1 warning = 101: passes against gen-pending, refuses against gen-active (100*2 < 400).
+			name:           "non-zero excluded rows on gen-active still below half",
+			activeExcluded: 100,
+			wantAdjPrior:   400,
+		},
 	}
-	if !outcome.Refuse {
-		t.Fatalf("outcome = %+v, want refusal because active gen-active holds 500 non-SSM rows", outcome)
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			obs := ssmObserver(t, awscarry.ServiceSSMHostInventory, "us-east-1")
+			q := &scriptedCountQueryer{byGen: map[string]struct {
+				rows db.Rows
+				err  error
+			}{
+				"gen-pending": {rows: &countFakeRows{rows: [][]int{{900, 0}}}},
+				"gen-active":  {rows: &countFakeRows{rows: [][]int{{tc.activeExcluded, 0}}}},
+			}}
+			outcome, err := EvaluateNonCarriedGuard(
+				context.Background(), q, "scope-1",
+				NonCarriedGuardSide{GenerationID: "gen-pending", Collector: 1000},
+				&NonCarriedGuardSide{GenerationID: "gen-active", Collector: 500},
+				101, obs,
+			)
+			if err != nil {
+				t.Fatalf("EvaluateNonCarriedGuard() error = %v", err)
+			}
+			if !outcome.Refuse {
+				t.Fatalf("outcome = %+v, want refusal against gen-active (excluded=%d, comparable prior=%d vs 100 surviving)",
+					outcome, tc.activeExcluded, tc.wantAdjPrior)
+			}
+			if outcome.PriorExcluded != tc.activeExcluded || outcome.AdjustedPrior != tc.wantAdjPrior || outcome.AdjustedSuccessor != 100 {
+				t.Fatalf("outcome counts = (excluded=%d, adjPrior=%d, adjSuccessor=%d), want (%d, %d, 100) from gen-active",
+					outcome.PriorExcluded, outcome.AdjustedPrior, outcome.AdjustedSuccessor, tc.activeExcluded, tc.wantAdjPrior)
+			}
+			if len(q.calls) != 2 {
+				t.Fatalf("probe calls = %d, want 2 (primary + secondary)", len(q.calls))
+			}
+			if outcome.FailedServices != awscarry.ServiceSSMHostInventory {
+				t.Fatalf("FailedServices = %q, want %q", outcome.FailedServices, awscarry.ServiceSSMHostInventory)
+			}
+			// Ensure LogAttrs is well-formed and non-empty.
+			if len(outcome.LogAttrs()) == 0 {
+				t.Fatal("LogAttrs() is empty")
+			}
+		})
 	}
-	if len(q.calls) != 2 {
-		t.Fatalf("probe calls = %d, want 2 (primary + secondary)", len(q.calls))
-	}
-	if outcome.FailedServices != awscarry.ServiceSSMHostInventory {
-		t.Fatalf("FailedServices = %q, want %q", outcome.FailedServices, awscarry.ServiceSSMHostInventory)
-	}
-	// Ensure LogAttrs is well-formed and non-empty.
-	if len(outcome.LogAttrs()) == 0 {
-		t.Fatal("LogAttrs() is empty")
-	}
-	_ = facts.Envelope{}
 }

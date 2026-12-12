@@ -89,7 +89,7 @@ and writes the WARN log `aws carry-forward source changed before commit; refusin
 for retry`. The read itself is covered by the carrier's
 `collector.aws_carry_forward` span.
 
-## Non-carried successor-guard probe (#12590)
+## Non-carried successor-guard probe
 
 `CountNonCarriedPriorFacts` and `EvaluateNonCarriedGuard` run
 `CountNonCarriedPriorFactsQuery` on the commit transaction only when a full AWS

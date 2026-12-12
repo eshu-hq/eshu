@@ -431,6 +431,11 @@ func newSuccessorObserverForScope(scopeValue scope.IngestionScope, generation sc
 	return obs
 }
 
+// evaluateNonCarriedGuard probes the sized prior generation(s) for failed
+// non-carried service rows. Delta priors size counts.Collector across base+own
+// generations while CountNonCarriedPriorFactsQuery probes a single
+// generation_id; AWS scopes do not use delta priors today, so any unioned
+// prior side skips the probe and fails closed instead of mis-sizing.
 func (s IngestionStore) evaluateNonCarriedGuard(
 	ctx context.Context,
 	tx db.Transaction,
@@ -439,6 +444,9 @@ func (s IngestionStore) evaluateNonCarriedGuard(
 	successorFacts int,
 	observer *successorObserver,
 ) (carry.NonCarriedGuardOutcome, error) {
+	if prior.hasUnionedSide() {
+		return carry.NonCarriedGuardOutcome{Refuse: true}, nil
+	}
 	primary := carry.NonCarriedGuardSide{
 		GenerationID: prior.sizingID,
 		Collector:    prior.counts.Collector,

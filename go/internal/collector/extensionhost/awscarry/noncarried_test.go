@@ -123,6 +123,73 @@ func TestNonCarriedFailureObserver(t *testing.T) {
 		}
 	})
 
+	t.Run("own region-less, non-string-region, and aws-global ssm rows suppress every regional ssm slice", func(t *testing.T) {
+		t.Parallel()
+		cases := []struct {
+			name   string
+			mutate func(payload map[string]any)
+		}{
+			{
+				name:   "missing region",
+				mutate: func(p map[string]any) { delete(p, regionField) },
+			},
+			{
+				name:   "empty region",
+				mutate: func(p map[string]any) { p[regionField] = "" },
+			},
+			{
+				name:   "non-string region",
+				mutate: func(p map[string]any) { p[regionField] = 123 },
+			},
+			{
+				name:   "aws-global region",
+				mutate: func(p map[string]any) { p[regionField] = GlobalRegion },
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				obs := NewNonCarriedFailureObserver()
+				obs.Observe(ssmDiscoveryThrottledWarning(t, "us-east-1"))
+				obs.Observe(ssmDiscoveryThrottledWarning(t, "us-west-2"))
+				obs.Observe(warningFact(t, ServiceTrustedAdvisor, "us-east-1", awsv1.WarningKindLoaderFailed, awsv1.ErrorClassThrottled, "loader-failed"))
+
+				env := ssmHostEnvelopes("us-east-1", "i-00000000000000004")[0]
+				tc.mutate(env.Payload)
+				obs.Observe(env)
+
+				got := obs.FailedSlices()
+				if len(got) != 1 || got[0].ServiceKind != ServiceTrustedAdvisor {
+					t.Fatalf("FailedSlices() = %+v, want only trustedadvisor (all regional ssm_host_inventory slices suppressed)", got)
+				}
+
+				ssmOnly := NewNonCarriedFailureObserver()
+				ssmOnly.Observe(ssmDiscoveryThrottledWarning(t, "us-east-1"))
+				ssmOnly.Observe(ssmDiscoveryThrottledWarning(t, "us-west-2"))
+				ssmOnly.Observe(env)
+				if ssmOnly.HasFailedSlices() || len(ssmOnly.FailedSlices()) != 0 {
+					t.Fatalf("ssmOnly HasFailedSlices=%v FailedSlices=%+v, want false/empty", ssmOnly.HasFailedSlices(), ssmOnly.FailedSlices())
+				}
+			})
+		}
+	})
+
+	t.Run("tombstone ssm rows with missing or aws-global region never suppress failed slices", func(t *testing.T) {
+		t.Parallel()
+		obs := NewNonCarriedFailureObserver()
+		obs.Observe(ssmDiscoveryThrottledWarning(t, "us-east-1"))
+		missing := ssmHostEnvelopes("us-east-1", "i-00000000000000005")[0]
+		delete(missing.Payload, regionField)
+		missing.IsTombstone = true
+		global := ssmHostEnvelopes(GlobalRegion, "i-00000000000000006")[0]
+		global.IsTombstone = true
+		obs.Observe(missing)
+		obs.Observe(global)
+		if !obs.HasFailedSlices() || len(obs.FailedSlices()) != 1 {
+			t.Fatalf("FailedSlices() = %+v, want 1 slice when only tombstones observed", obs.FailedSlices())
+		}
+	})
+
 	t.Run("network timeout and trustedadvisor alias both qualify", func(t *testing.T) {
 		t.Parallel()
 		obs := NewNonCarriedFailureObserver()

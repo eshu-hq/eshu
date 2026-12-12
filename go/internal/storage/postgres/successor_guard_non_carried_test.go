@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -332,5 +333,80 @@ func TestAWSNonCarriedProbeChecksBothPendingCandidateAndActiveGeneration(t *test
 	requireRefused(t, database)
 	requireDecisions(t, decisions, guardDecisionKey{
 		telemetry.SuccessorGuardKindFull, telemetry.SuccessorGuardRuleNonCarriedLoaderFailure, telemetry.SuccessorGuardOutcomeRefused,
+	})
+}
+
+// TestAWSNonCarriedGuardSkipsUnionedDeltaPrior proves that a unioned (delta)
+// prior never runs the single-generation CountNonCarriedPriorFactsQuery probe,
+// avoiding mis-sizing base+own counts against one generation's excluded rows.
+func TestAWSNonCarriedGuardSkipsUnionedDeltaPrior(t *testing.T) {
+	t.Run("commit path skips probe and refuses under collector_ratio", func(t *testing.T) {
+		scopeValue, generation := guardAWSFixture()
+		database := newGuardRoutingDB(t, 0, 0, 0)
+		database.candidate = []any{"gen-delta", "hint-delta", "commit-delta", "active", false, false}
+		database.targets = map[string][]any{
+			"gen-delta": {true, "commit-base"},
+			"gen-base":  {false, ""},
+		}
+		database.bases = map[string][]any{
+			"commit-base": {"gen-base", "active"},
+		}
+		database.counts = map[string][]any{
+			"gen-delta": {2, 2, 0},
+			"gen-base":  {8, 8, 0},
+		}
+		database.nonCarriedCounts = map[string][]any{
+			"gen-delta": {8, 0},
+		}
+		envelopes := []facts.Envelope{
+			guardAWSLoaderFailedWarning(t, generation, "ssm_host_inventory", awsCarryRegion, awsv1.ErrorClassThrottled, "loader-failed"),
+			awsCarryResource(generation.GenerationID, "s3", "bucket-1", generation.ObservedAt),
+			awsCarryResource(generation.GenerationID, "s3", "bucket-2", generation.ObservedAt),
+		}
+
+		decisions, err := commitGuardScenario(t, database, generation, scopeValue, testfixtures.FactChannel(envelopes))
+		if err != nil {
+			t.Fatalf("CommitScopeGeneration() error = %v, want nil", err)
+		}
+		if got := database.countQueries(carry.CountNonCarriedPriorFactsQuery); got != 0 {
+			t.Fatalf("non-carried probes = %d, want 0 for unioned delta prior", got)
+		}
+		requireRefused(t, database)
+		requireDecisions(t, decisions, guardDecisionKey{
+			telemetry.SuccessorGuardKindFull, telemetry.SuccessorGuardRuleCollectorRatio, telemetry.SuccessorGuardOutcomeRefused,
+		})
+	})
+
+	t.Run("evaluateNonCarriedGuard fails closed without querying when either side is unioned", func(t *testing.T) {
+		scopeValue, generation := guardAWSFixture()
+		obs := newSuccessorObserverForScope(scopeValue, generation)
+		obs.observe(guardAWSLoaderFailedWarning(t, generation, "ssm_host_inventory", awsCarryRegion, awsv1.ErrorClassThrottled, "loader-failed"))
+		store := NewIngestionStore(nil)
+
+		for name, prior := range map[string]successorPrior{
+			"unioned primary": {
+				found:         true,
+				sizingID:      "gen-delta",
+				counts:        guardFactCounts{Collector: 10},
+				candidateSide: guardPriorSide{id: "gen-delta", sized: true, counts: guardFactCounts{Collector: 10}, unioned: true},
+			},
+			"unioned secondary": {
+				found:         true,
+				sizingID:      "gen-pending",
+				counts:        guardFactCounts{Collector: 10},
+				candidateSide: guardPriorSide{id: "gen-pending", sized: true, counts: guardFactCounts{Collector: 10}},
+				activeSide:    guardPriorSide{id: "gen-active-delta", sized: true, counts: guardFactCounts{Collector: 8}, unioned: true},
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				outcome, err := store.evaluateNonCarriedGuard(context.Background(), nil, scopeValue.ScopeID, prior, 3, obs)
+				if err != nil {
+					t.Fatalf("evaluateNonCarriedGuard() error = %v, want nil fail-closed refusal", err)
+				}
+				if !outcome.Refuse {
+					t.Fatalf("outcome = %+v, want Refuse=true when prior side is unioned", outcome)
+				}
+			})
+		}
 	})
 }

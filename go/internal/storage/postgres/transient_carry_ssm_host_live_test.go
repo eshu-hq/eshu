@@ -4,6 +4,8 @@
 package postgres
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -12,8 +14,10 @@ import (
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 
+	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/awscarry"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/carry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -139,9 +143,11 @@ func TestAWSCarryForwardDropsSSMHostRowsOnDiscoveryThrottleLive(t *testing.T) {
 // Postgres: when non-carried SSM host rows (or account-global Trusted Advisor
 // rows) hold more than half the prior generation's collector rows, one
 // throttled discovery generation stores the fresh rows from every other
-// service instead of tripping RefuseDestructiveSuccessor, while genuine
-// shrinks without a transient loader warning, shrinks among surviving
-// services, and silent losses in non-throttled regions are still refused.
+// service instead of tripping RefuseDestructiveSuccessor, while unwarned
+// shrinks, surviving-total shrinks below half of the adjusted prior, and
+// non-throttled region losses that push the adjusted total below half are
+// refused, and EXPLAIN (ANALYZE, BUFFERS) confirms CountNonCarriedPriorFactsQuery
+// uses fact_records_scope_generation_idx with no sequential scan.
 func TestAWSSSMHeavyScopeThrottledDiscoveryGuardLive(t *testing.T) {
 	observed := time.Date(2026, time.November, 30, 8, 0, 0, 0, time.UTC)
 
@@ -295,6 +301,87 @@ func TestAWSSSMHeavyScopeThrottledDiscoveryGuardLive(t *testing.T) {
 		})
 		if got := p.generationStatus("gen-2"); got != "active" {
 			t.Fatalf("gen-2 status = %q, want active", got)
+		}
+	})
+
+	t.Run("non-carried prior count query uses scope_generation index", func(t *testing.T) {
+		p := openAWSCarryProof(t)
+		seedSSMHeavyBaseline(t, p, 2, 1, observed) // 4 SSM + 1 S3 (bucket-1) = 5 rows in gen-1
+		seedCarryPlanVolume(t, p)
+		// Seed 200 more us-east-1 SSM rows in gen-1 after seedCarryPlanVolume
+		// (which multiplies gen-1's initial rows across 50 noise scopes and
+		// adds 12,200 non-SSM rows to gen-1) so fact_records_scope_generation_idx
+		// is chosen cleanly over both Seq Scan and the keyset index.
+		ctx := context.Background()
+		for _, statement := range []string{
+			`INSERT INTO fact_records
+			 SELECT (jsonb_populate_record(NULL::fact_records, to_jsonb(f)
+			   || jsonb_build_object('fact_id', f.fact_id || '-ssm-' || n,
+			        'stable_fact_key', 'aws_ssm_host_application:us-east-1:i-plan-' || n))).*
+			 FROM fact_records f, generate_series(1, 200) n
+			 WHERE f.scope_id = '` + awsCarryScopeID + `'
+			   AND f.generation_id = 'gen-1'
+			   AND f.stable_fact_key = 'aws_ssm_host_application:us-east-1:i-00000000000000001'`,
+			`ANALYZE fact_records`,
+		} {
+			if _, err := p.database.ExecContext(ctx, statement); err != nil {
+				t.Fatalf("seed non-carried plan volume: %v\n%s", err, statement)
+			}
+		}
+
+		failed := []awscarry.NonCarriedSlice{{
+			ServiceKind: awscarry.ServiceSSMHostInventory,
+			Region:      awsCarryRegion,
+			Regional:    true,
+			FactKinds:   []string{cloud.SSMHostApplicationFactKind, cloud.SSMHostPlatformFactKind},
+		}}
+
+		counts, err := carry.CountNonCarriedPriorFacts(ctx, SQLDB{DB: p.database}, awsCarryScopeID, "gen-1", failed)
+		if err != nil {
+			t.Fatalf("CountNonCarriedPriorFacts() error = %v", err)
+		}
+		if counts.Excluded != 204 || counts.Warnings != 0 {
+			t.Fatalf("CountNonCarriedPriorFacts() = %+v, want {Excluded:204 Warnings:0}", counts)
+		}
+
+		capture := &carryQueryCapture{}
+		if _, err := carry.CountNonCarriedPriorFacts(ctx, capture, awsCarryScopeID, "gen-1", failed); !errors.Is(err, errCarryQueryCaptured) {
+			t.Fatalf("CountNonCarriedPriorFacts(capture) error = %v, want capture sentinel", err)
+		}
+
+		tx, err := p.database.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin explain transaction: %v", err)
+		}
+		defer func() { _ = tx.Rollback() }()
+
+		rows, err := tx.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) "+capture.query, capture.args...)
+		if err != nil {
+			t.Fatalf("explain CountNonCarriedPriorFactsQuery: %v", err)
+		}
+		defer func() { _ = rows.Close() }()
+		var lines []string
+		for rows.Next() {
+			var line string
+			if err := rows.Scan(&line); err != nil {
+				t.Fatalf("scan explain plan: %v", err)
+			}
+			lines = append(lines, line)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("iterate explain plan: %v", err)
+		}
+		plan := strings.Join(lines, "\n")
+		t.Logf("CountNonCarriedPriorFactsQuery plan:\n%s", plan)
+
+		if !strings.Contains(plan, "fact_records_scope_generation_idx") {
+			t.Fatalf("CountNonCarriedPriorFactsQuery plan does not use fact_records_scope_generation_idx:\n%s", plan)
+		}
+		if strings.Contains(plan, "Seq Scan on fact_records") {
+			t.Fatalf("CountNonCarriedPriorFactsQuery plan seq-scans fact_records:\n%s", plan)
+		}
+		if strings.Contains(plan, "temp read") || strings.Contains(plan, "Storage: Disk") {
+			t.Fatalf("CountNonCarriedPriorFactsQuery plan spills to disk:\n%s", plan)
 		}
 	})
 }

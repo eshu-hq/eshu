@@ -174,14 +174,18 @@ Known gaps:
   services (`ssm_host_inventory` scoped by failed region, `trustedadvisor`
   account-wide) when the successor emits no own rows for that slice: it probes
   the prior generation for those rows and `aws_warning` rows and applies the
-  half-prior check to the surviving non-warning facts against the remaining
-  comparable prior rows (`rule="non_carried_loader_failure"` on
-  `eshu_dp_ingestion_successor_guard_decisions_total`). A generation with no
-  transient `loader_failed` warning, a non-transient failure (`access_denied`,
-  `permission_denied`, `not_found`, `loader_error`), a warning-only successor
-  with no surviving facts, a shrink below half among surviving services, a
-  silent loss in a non-throttled region, or an expired carried service still
-  refuses.
+  half-prior ratio check to the surviving non-warning total against the
+  remaining comparable prior total (`rule="non_carried_loader_failure"` on
+  `eshu_dp_ingestion_successor_guard_decisions_total`). A generation without a
+  qualifying transient `loader_failed` warning, with only a non-transient
+  failure (`access_denied`, `permission_denied`, `not_found`, `loader_error`),
+  or with a warning-only successor (zero surviving facts) is still refused on
+  the same shrink. When the raw `collector_ratio` check would refuse, the guard
+  re-runs it on the adjusted totals (excluding only failed non-carried slices
+  from the prior and `aws_warning` rows on both sides) and still refuses if the
+  surviving non-warning total is under half of the adjusted prior — so drops in
+  surviving services, silent losses in non-throttled regions, and expired
+  carried services remain subject to that check.
 - Security Hub findings aggregated from other regions keep the region they
   came from. If the aggregating region's read fails transiently, those
   findings are not carried and retract until the next successful read. This

@@ -316,10 +316,11 @@ because they arrive in the same stream.
   `NonCarriedServices` and `NonCarriedFailureObserver` now expose the
   non-carried service classification (`ssm_host_inventory` regional,
   `trustedadvisor` account-global) using the same `transientLoaderFailure`
-  predicate as `DecideSlices`, so the successor guard excludes only those
-  failed slices' prior rows (and `aws_warning` rows on both sides) while still
-  refusing warning-only successors, silent losses, non-transient failures,
-  surviving-service shrinks below half, and expired carried slices.
+  predicate as `DecideSlices`. When the raw `collector_ratio` check would
+  refuse, the successor guard excludes only those failed slices' prior rows
+  (and `aws_warning` rows on both sides) and still refuses warning-only
+  successors, non-transient or unwarned shrinks, and any case where the
+  surviving non-warning total falls under half of the adjusted prior.
 - Security Hub cross-region aggregated findings are not carried when the
   aggregating region's read fails transiently (#12469 ruling K3). Their
   payload `region` is the region the finding came from, not the aggregating
