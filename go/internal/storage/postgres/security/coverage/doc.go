@@ -17,10 +17,15 @@
 //   - ActiveWarningsAllSQL anchors unfiltered unscoped callers on
 //     ingestion_scopes_source_idx.
 //
+// Candidate scopes exclude dedicated non-finding slices (config, health,
+// trustedadvisor/trusted_advisor, organizations/org) and allow aws-global
+// scopes through region pre-filtering so Go payload-region filtering decides.
 // Each candidate scope joins fact_records via LATERAL seeking
 // fact_records_scope_generation_idx / fact_records_collector_status_active_idx
-// for active aws_warning facts naming CloudSecurityFinding services
-// (guardduty, securityhub, inspector2 / legacy inspector). Warnings are
-// validated against the scope's dedicated service slice and account ID before
-// classification into unread, capped, or not-subscribed gaps.
+// for up to MaxWarningsPerScope+1 active aws_warning facts naming
+// CloudSecurityFinding services (guardduty, securityhub, inspector2 / legacy
+// inspector) to detect per-scope warning truncation. Omissions are strictly
+// warning-backed and validated against dedicated service slices, account IDs,
+// and Inspector2 emission streams before classification into unread, capped,
+// or not-subscribed gaps.
 package coverage

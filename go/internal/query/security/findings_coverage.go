@@ -34,6 +34,7 @@ type FindingsCoverageSummary struct {
 	CappedByService        map[string]int
 	NotSubscribedByService map[string]int
 	ScopesTruncated        bool
+	WarningsTruncated      bool
 }
 
 // FindingsCoverageStore reads active-generation security findings coverage gaps
@@ -82,6 +83,7 @@ func (s PostgresFindingsCoverageStore) SummarizeFindingsCoverage(
 		CappedByService:        summary.CappedByService,
 		NotSubscribedByService: summary.NotSubscribedByService,
 		ScopesTruncated:        summary.ScopesTruncated,
+		WarningsTruncated:      summary.WarningsTruncated,
 	}, nil
 }
 
@@ -118,8 +120,9 @@ func (h *Handler) readFindingsCoverage(
 }
 
 // applyFindingsCoverageTruth converts active-generation coverage gaps into
-// deterministic, bounded truth.Omissions entries and degrades truth.Freshness
-// to stale with missing_collector_completion when one or more scopes were unread.
+// deterministic, bounded truth.Omissions entries and downgrades truth.Freshness
+// from fresh to stale on unread scopes (with missing_collector_completion) or
+// coverage read failures, without ever upgrading a worse freshness state.
 func applyFindingsCoverageTruth(
 	truth *querycontract.TruthEnvelope,
 	coverage FindingsCoverageSummary,
@@ -131,6 +134,11 @@ func applyFindingsCoverageTruth(
 			Section: "coverage",
 			Detail:  "collector coverage warnings read failed; unread, capped, or not-subscribed scope gaps could not be verified",
 		})
+		downgradeFreshnessFromFresh(
+			truth,
+			"collector coverage warnings read failed; security findings coverage could not be verified",
+			"",
+		)
 		return omissions
 	}
 	if total := sumServiceScopeCounts(coverage.CappedByService); total > 0 {
@@ -156,8 +164,19 @@ func applyFindingsCoverageTruth(
 	if coverage.ScopesTruncated {
 		omissions = append(omissions, querycontract.TruthOmission{
 			Section: "coverage.scopes_truncated",
-			Detail:  "active AWS scope coverage warning inspection reached the bounded scope cap; additional scopes may have unread, capped, or not-subscribed gaps",
-			Total:   pgseccov.MaxScopes,
+			Detail: fmt.Sprintf(
+				"active AWS scope coverage warning inspection reached the %d-scope cap; additional scopes may have unread, capped, or not-subscribed gaps",
+				pgseccov.MaxScopes,
+			),
+		})
+	}
+	if coverage.WarningsTruncated {
+		omissions = append(omissions, querycontract.TruthOmission{
+			Section: "coverage.warnings_truncated",
+			Detail: fmt.Sprintf(
+				"per-scope active AWS coverage warning inspection reached the %d-warning cap; additional warnings may hide unread, capped, or not-subscribed gaps",
+				pgseccov.MaxWarningsPerScope,
+			),
 		})
 	}
 	if total := sumServiceScopeCounts(coverage.UnreadByService); total > 0 {
@@ -169,13 +188,28 @@ func applyFindingsCoverageTruth(
 			),
 			Total: total,
 		})
-		if truth != nil {
-			truth.Freshness.State = querycontract.FreshnessStale
-			truth.Freshness.Detail = "one or more active scopes did not complete security findings collection"
-			querycontract.WithFreshnessCause(truth, querycontract.FreshnessCauseMissingCollectorCompletion)
-		}
+		downgradeFreshnessFromFresh(
+			truth,
+			"one or more active scopes did not complete security findings collection",
+			querycontract.FreshnessCauseMissingCollectorCompletion,
+		)
 	}
 	return omissions
+}
+
+func downgradeFreshnessFromFresh(
+	truth *querycontract.TruthEnvelope,
+	detail string,
+	cause querycontract.FreshnessCause,
+) {
+	if truth == nil || truth.Freshness.State != querycontract.FreshnessFresh {
+		return
+	}
+	truth.Freshness.State = querycontract.FreshnessStale
+	truth.Freshness.Detail = detail
+	if cause != "" {
+		querycontract.WithFreshnessCause(truth, cause)
+	}
 }
 
 func sumServiceScopeCounts(byService map[string]int) int {

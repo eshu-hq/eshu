@@ -238,6 +238,26 @@ func TestSecurityFindingsCoverageGapsSummaryAndList(t *testing.T) {
 			}
 		})
 
+		t.Run(ep.name+"/warnings_truncated_emits_omission", func(t *testing.T) {
+			t.Parallel()
+			cov := &stubFindingsCoverageStore{
+				fn: func(context.Context, FindingsCoverageFilter) (FindingsCoverageSummary, error) {
+					return FindingsCoverageSummary{WarningsTruncated: true}, nil
+				},
+			}
+			h := &Handler{Neo4j: ep.make(1), FindingsCoverage: cov, Profile: querycontract.ProfileLocalAuthoritative}
+			rec, truth := callSecurityEnvelope(t, h, ep.path, nil)
+			if rec.Body.Len() > MaxResponseBytes {
+				t.Fatalf("response = %d bytes, want <= %d", rec.Body.Len(), MaxResponseBytes)
+			}
+			if truth.Freshness.State != querycontract.FreshnessFresh {
+				t.Fatalf("freshness.state = %q, want fresh", truth.Freshness.State)
+			}
+			if !hasOmission(truth.Omissions, "coverage.warnings_truncated", 0, "64") {
+				t.Fatalf("missing coverage.warnings_truncated omission; got %+v", truth.Omissions)
+			}
+		})
+
 		t.Run(ep.name+"/coverage_store_error_degrades_gracefully", func(t *testing.T) {
 			t.Parallel()
 			var logBuf bytes.Buffer
@@ -249,6 +269,9 @@ func TestSecurityFindingsCoverageGapsSummaryAndList(t *testing.T) {
 			}
 			h := &Handler{Neo4j: ep.make(1), FindingsCoverage: cov, Logger: logger, Profile: querycontract.ProfileLocalAuthoritative}
 			_, truth := callSecurityEnvelope(t, h, ep.path, nil)
+			if truth.Freshness.State != querycontract.FreshnessStale || truth.Freshness.Cause != "" {
+				t.Fatalf("coverage error freshness = %+v, want stale with empty cause", truth.Freshness)
+			}
 			if !hasOmission(truth.Omissions, "coverage", 0, "failed") {
 				t.Fatalf("missing coverage error omission; got %+v", truth.Omissions)
 			}
@@ -286,6 +309,7 @@ func TestSecurityFindingsSummary4KiBBudgetWithAllCoverageGapsAndDeterministicOrd
 				CappedByService:        map[string]int{"inspector2": 7, "securityhub": 9},
 				NotSubscribedByService: map[string]int{"securityhub": 6},
 				ScopesTruncated:        true,
+				WarningsTruncated:      true,
 			}, nil
 		},
 	}
@@ -300,9 +324,74 @@ func TestSecurityFindingsSummary4KiBBudgetWithAllCoverageGapsAndDeterministicOrd
 			covSections = append(covSections, om.Section)
 		}
 	}
-	wantSections := []string{"coverage.capped", "coverage.not_subscribed", "coverage.scopes_truncated", "coverage.unread"}
+	wantSections := []string{
+		"coverage.capped",
+		"coverage.not_subscribed",
+		"coverage.scopes_truncated",
+		"coverage.warnings_truncated",
+		"coverage.unread",
+	}
 	if !reflect.DeepEqual(covSections, wantSections) {
 		t.Fatalf("coverage omission order = %v, want %v", covSections, wantSections)
+	}
+	if !hasOmission(truth.Omissions, "coverage.scopes_truncated", 0, "2000") {
+		t.Fatalf("coverage.scopes_truncated must have Total=0 and mention cap 2000; got %+v", truth.Omissions)
+	}
+	if !hasOmission(truth.Omissions, "coverage.warnings_truncated", 0, "64") {
+		t.Fatalf("coverage.warnings_truncated must have Total=0 and mention cap 64; got %+v", truth.Omissions)
+	}
+}
+
+func TestApplyFindingsCoverageTruthNeverUpgradesWorseFreshness(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name  string
+		state querycontract.FreshnessState
+		cause querycontract.FreshnessCause
+	}{
+		{"unavailable", querycontract.FreshnessUnavailable, querycontract.FreshnessCauseDeadLetteredDomain},
+		{"building", querycontract.FreshnessBuilding, querycontract.FreshnessCausePendingRepoGeneration},
+		{"unknown", querycontract.FreshnessState("unknown"), ""},
+		{"stale_existing_cause", querycontract.FreshnessStale, querycontract.FreshnessCauseReducerBacklog},
+	} {
+		tc := tc
+		t.Run(tc.name+"/unread", func(t *testing.T) {
+			t.Parallel()
+			truth := &querycontract.TruthEnvelope{
+				Freshness: querycontract.TruthFreshness{
+					State:  tc.state,
+					Detail: "existing detail",
+					Cause:  tc.cause,
+				},
+			}
+			omissions := applyFindingsCoverageTruth(truth, FindingsCoverageSummary{
+				UnreadByService: map[string]int{"securityhub": 2},
+			}, nil)
+			if truth.Freshness.State != tc.state || truth.Freshness.Cause != tc.cause || truth.Freshness.Detail != "existing detail" {
+				t.Fatalf("freshness overwritten: got %+v, want state=%q cause=%q", truth.Freshness, tc.state, tc.cause)
+			}
+			if !hasOmission(omissions, "coverage.unread", 2, "securityhub (2 scopes)") {
+				t.Fatalf("missing coverage.unread omission: %+v", omissions)
+			}
+		})
+		t.Run(tc.name+"/coverage_err", func(t *testing.T) {
+			t.Parallel()
+			truth := &querycontract.TruthEnvelope{
+				Freshness: querycontract.TruthFreshness{
+					State:  tc.state,
+					Detail: "existing detail",
+					Cause:  tc.cause,
+				},
+			}
+			omissions := applyFindingsCoverageTruth(truth, FindingsCoverageSummary{}, errors.New("pg timeout"))
+			if truth.Freshness.State != tc.state || truth.Freshness.Cause != tc.cause || truth.Freshness.Detail != "existing detail" {
+				t.Fatalf("freshness overwritten on error: got %+v, want state=%q cause=%q", truth.Freshness, tc.state, tc.cause)
+			}
+			if !hasOmission(omissions, "coverage", 0, "failed") {
+				t.Fatalf("missing coverage omission on error: %+v", omissions)
+			}
+		})
 	}
 }
 
@@ -339,10 +428,10 @@ func (r *stubCovRows) Scan(dest ...any) error {
 	*(dest[2].(*string)) = "us-east-1"
 	*(dest[3].(*string)) = "securityhub"
 	*(dest[4].(*string)) = "service_skipped"
-	*(dest[5].(*string)) = "not_found"
-	*(dest[6].(*string)) = "securityhub-not-subscribed"
-	*(dest[7].(*string)) = "InvalidAccessException"
-	*(dest[8].(*string)) = "DescribeHub"
+	*(dest[5].(*string)) = "securityhub-not-subscribed"
+	*(dest[6].(*string)) = "InvalidAccessException"
+	*(dest[7].(*string)) = "DescribeHub"
+	*(dest[8].(*string)) = ""
 	*(dest[9].(*bool)) = false
 	return nil
 }

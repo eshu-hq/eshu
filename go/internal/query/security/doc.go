@@ -11,10 +11,13 @@
 // (capability "security.findings.summary") reading normalized
 // :CloudSecurityFinding nodes and their :AFFECTS links to :CloudResource nodes
 // via strictly indexed anchors while inspecting active-generation AWS
-// coverage warnings (unread / claim-budget-exhausted, cap-truncated, and
-// not-subscribed scopes) scoped by source_service and caller grants to emit
-// truth.omissions (and degrade freshness to stale with
-// missing_collector_completion when scopes were unread), GET /api/v0/security/cve/{cve_id}/correlation
+// aws_warning facts (warning-backed unread / claim-budget-exhausted,
+// cap-truncated, not-subscribed, and scope/warning-cap-truncated gaps;
+// DISABLED Inspector v2 accounts or zero-detector GuardDuty regions that emit
+// no warning do not trigger coverage.not_subscribed, and count-aggregation
+// metadata warnings such as ListFindingAggregations are excluded) scoped by
+// source_service and caller grants to emit truth.omissions and downgrade fresh
+// truth to stale (with missing_collector_completion when scopes were unread), GET /api/v0/security/cve/{cve_id}/correlation
 // (capability "security.cve.correlation") correlating advisory, code impact,
 // provider alerts, OCI/SBOM records, active cloud findings, and toxic hosts,
 // GET /api/v0/security/posture (capability "security.posture.summary")

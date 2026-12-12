@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"strings"
 
-	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
-	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
@@ -20,28 +18,15 @@ const (
 	// MaxScopes caps the number of active AWS scopes inspected per request.
 	MaxScopes = 2000
 	// MaxWarningsPerScope caps the number of active finding-service aws_warning
-	// facts fetched per scope.
+	// facts processed per scope (SQL fetches MaxWarningsPerScope+1 to detect
+	// per-scope truncation).
 	MaxWarningsPerScope = 64
-)
-
-// GapKind classifies a security findings collection coverage gap.
-type GapKind string
-
-const (
-	// GapNone indicates the warning does not represent a security findings gap.
-	GapNone GapKind = ""
-	// GapUnread indicates the source service was not read in the active generation.
-	GapUnread GapKind = "unread"
-	// GapCapped indicates the source service was truncated at a configured cap.
-	GapCapped GapKind = "capped"
-	// GapNotSubscribed indicates the source service is not subscribed in the scope.
-	GapNotSubscribed GapKind = "not_subscribed"
 )
 
 // ActiveWarningsScopedSQL reads active-generation finding-service aws_warning
 // facts for a scoped caller's granted scope_ids ($1), with optional account_id
 // ($2) and region ($3) filters, bounded by candidate scope cap ($4 = MaxScopes+1,
-// $5 = MaxScopes) and per-scope warning cap ($6 = MaxWarningsPerScope).
+// $5 = MaxScopes) and per-scope warning probe cap ($6 = MaxWarningsPerScope+1).
 // Anchored on ingestion_scopes_pkey and fact_records_scope_generation_idx.
 const ActiveWarningsScopedSQL = `
 WITH candidate_scopes AS MATERIALIZED (
@@ -54,8 +39,9 @@ WITH candidate_scopes AS MATERIALIZED (
       AND s.status = 'active'
       AND s.active_generation_id IS NOT NULL
       AND s.active_generation_id <> ''
+      AND LOWER(split_part(s.scope_id, ':', 4)) NOT IN ('config', 'health', 'trustedadvisor', 'trusted_advisor', 'organizations', 'org')
       AND ($2 = '' OR split_part(s.scope_id, ':', 2) = $2)
-      AND ($3 = '' OR split_part(s.scope_id, ':', 3) = $3)
+      AND ($3 = '' OR split_part(s.scope_id, ':', 3) IN ($3, 'aws-global'))
     ORDER BY s.scope_id ASC
     LIMIT $4
 ),
@@ -70,10 +56,10 @@ SELECT
     COALESCE(w.region, '') AS region,
     COALESCE(w.service_kind, '') AS service_kind,
     COALESCE(w.warning_kind, '') AS warning_kind,
-    COALESCE(w.error_class, '') AS error_class,
     COALESCE(w.effect, '') AS effect,
     COALESCE(w.error_code, '') AS error_code,
     COALESCE(w.operation, '') AS operation,
+    COALESCE(w.stream, '') AS stream,
     FALSE AS scopes_truncated
 FROM bounded_scopes AS bs
 JOIN LATERAL (
@@ -82,10 +68,10 @@ JOIN LATERAL (
         fr.payload->>'region' AS region,
         fr.payload->>'service_kind' AS service_kind,
         fr.payload->>'warning_kind' AS warning_kind,
-        fr.payload->>'error_class' AS error_class,
         fr.payload->'attributes'->>'effect' AS effect,
         fr.payload->'attributes'->>'error_code' AS error_code,
-        fr.payload->'attributes'->>'operation' AS operation
+        fr.payload->'attributes'->>'operation' AS operation,
+        fr.payload->'attributes'->>'stream' AS stream
     FROM fact_records AS fr
     WHERE fr.scope_id = bs.scope_id
       AND fr.generation_id = bs.active_generation_id
@@ -102,7 +88,7 @@ WHERE (SELECT COUNT(*) FROM candidate_scopes) > $5
 
 // ActiveWarningsByAccountSQL reads active-generation finding-service aws_warning
 // facts for an unscoped caller filtering by account_id ($1) and optional region
-// ($2), bounded by $3 = MaxScopes+1, $4 = MaxScopes, $5 = MaxWarningsPerScope.
+// ($2), bounded by $3 = MaxScopes+1, $4 = MaxScopes, $5 = MaxWarningsPerScope+1.
 // Anchored on ingestion_scopes_aws_account_region_idx and
 // fact_records_scope_generation_idx.
 const ActiveWarningsByAccountSQL = `
@@ -116,7 +102,8 @@ WITH candidate_scopes AS MATERIALIZED (
       AND s.status = 'active'
       AND s.active_generation_id IS NOT NULL
       AND s.active_generation_id <> ''
-      AND ($2 = '' OR split_part(s.scope_id, ':', 3) = $2)
+      AND LOWER(split_part(s.scope_id, ':', 4)) NOT IN ('config', 'health', 'trustedadvisor', 'trusted_advisor', 'organizations', 'org')
+      AND ($2 = '' OR split_part(s.scope_id, ':', 3) IN ($2, 'aws-global'))
     ORDER BY s.scope_id ASC
     LIMIT $3
 ),
@@ -131,10 +118,10 @@ SELECT
     COALESCE(w.region, '') AS region,
     COALESCE(w.service_kind, '') AS service_kind,
     COALESCE(w.warning_kind, '') AS warning_kind,
-    COALESCE(w.error_class, '') AS error_class,
     COALESCE(w.effect, '') AS effect,
     COALESCE(w.error_code, '') AS error_code,
     COALESCE(w.operation, '') AS operation,
+    COALESCE(w.stream, '') AS stream,
     FALSE AS scopes_truncated
 FROM bounded_scopes AS bs
 JOIN LATERAL (
@@ -143,10 +130,10 @@ JOIN LATERAL (
         fr.payload->>'region' AS region,
         fr.payload->>'service_kind' AS service_kind,
         fr.payload->>'warning_kind' AS warning_kind,
-        fr.payload->>'error_class' AS error_class,
         fr.payload->'attributes'->>'effect' AS effect,
         fr.payload->'attributes'->>'error_code' AS error_code,
-        fr.payload->'attributes'->>'operation' AS operation
+        fr.payload->'attributes'->>'operation' AS operation,
+        fr.payload->'attributes'->>'stream' AS stream
     FROM fact_records AS fr
     WHERE fr.scope_id = bs.scope_id
       AND fr.generation_id = bs.active_generation_id
@@ -164,7 +151,7 @@ WHERE (SELECT COUNT(*) FROM candidate_scopes) > $4
 // ActiveWarningsAllSQL reads active-generation finding-service aws_warning facts
 // across active AWS scopes for an unscoped caller without an account_id filter,
 // with optional region ($1), bounded by $2 = MaxScopes+1, $3 = MaxScopes,
-// $4 = MaxWarningsPerScope. Anchored on ingestion_scopes_source_idx and
+// $4 = MaxWarningsPerScope+1. Anchored on ingestion_scopes_source_idx and
 // fact_records_scope_generation_idx.
 const ActiveWarningsAllSQL = `
 WITH candidate_scopes AS MATERIALIZED (
@@ -176,7 +163,8 @@ WITH candidate_scopes AS MATERIALIZED (
       AND s.status = 'active'
       AND s.active_generation_id IS NOT NULL
       AND s.active_generation_id <> ''
-      AND ($1 = '' OR split_part(s.scope_id, ':', 3) = $1)
+      AND LOWER(split_part(s.scope_id, ':', 4)) NOT IN ('config', 'health', 'trustedadvisor', 'trusted_advisor', 'organizations', 'org')
+      AND ($1 = '' OR split_part(s.scope_id, ':', 3) IN ($1, 'aws-global'))
     ORDER BY s.scope_id ASC
     LIMIT $2
 ),
@@ -191,10 +179,10 @@ SELECT
     COALESCE(w.region, '') AS region,
     COALESCE(w.service_kind, '') AS service_kind,
     COALESCE(w.warning_kind, '') AS warning_kind,
-    COALESCE(w.error_class, '') AS error_class,
     COALESCE(w.effect, '') AS effect,
     COALESCE(w.error_code, '') AS error_code,
     COALESCE(w.operation, '') AS operation,
+    COALESCE(w.stream, '') AS stream,
     FALSE AS scopes_truncated
 FROM bounded_scopes AS bs
 JOIN LATERAL (
@@ -203,10 +191,10 @@ JOIN LATERAL (
         fr.payload->>'region' AS region,
         fr.payload->>'service_kind' AS service_kind,
         fr.payload->>'warning_kind' AS warning_kind,
-        fr.payload->>'error_class' AS error_class,
         fr.payload->'attributes'->>'effect' AS effect,
         fr.payload->'attributes'->>'error_code' AS error_code,
-        fr.payload->'attributes'->>'operation' AS operation
+        fr.payload->'attributes'->>'operation' AS operation,
+        fr.payload->'attributes'->>'stream' AS stream
     FROM fact_records AS fr
     WHERE fr.scope_id = bs.scope_id
       AND fr.generation_id = bs.active_generation_id
@@ -236,6 +224,7 @@ type GapSummary struct {
 	CappedByService        map[string]int
 	NotSubscribedByService map[string]int
 	ScopesTruncated        bool
+	WarningsTruncated      bool
 }
 
 // Store reads active security findings coverage warnings over a PostgreSQL db.Queryer.
@@ -250,73 +239,6 @@ func NewStore(reader db.Queryer) *Store {
 		return nil
 	}
 	return &Store{reader: reader}
-}
-
-// CanonicalFindingService normalizes an AWS service token to a canonical
-// CloudSecurityFinding source service (guardduty, securityhub, inspector2).
-// Trusted Advisor and non-finding services return ("", false).
-func CanonicalFindingService(serviceKind string) (string, bool) {
-	service, ok := secfinding.WarningCoverageService(serviceKind)
-	if !ok || service == "trustedadvisor" {
-		return "", false
-	}
-	return service, true
-}
-
-// ClassifyWarningGap classifies an aws_warning fact for a canonical finding service
-// into GapNotSubscribed, GapCapped, GapUnread, or GapNone.
-func ClassifyWarningGap(service, warningKind, errorClass, effect, errorCode, operation string) GapKind {
-	canonicalService, ok := CanonicalFindingService(service)
-	if !ok {
-		return GapNone
-	}
-	eff := strings.ToLower(strings.TrimSpace(effect))
-	wk := strings.ToLower(strings.TrimSpace(warningKind))
-	ec := strings.ToLower(strings.TrimSpace(errorCode))
-	op := strings.TrimSpace(operation)
-	_ = errorClass
-
-	// Inspector2 posture-truncated applies to compute vulnerability posture,
-	// never CloudSecurityFinding reads (#12540).
-	if canonicalService == "inspector2" && eff == cloud.AWSWarningEffectPostureTruncated {
-		return GapNone
-	}
-
-	// 1. Not subscribed (takes precedence over generic service_skipped).
-	if eff == "not-subscribed" || eff == "not_subscribed" ||
-		strings.HasSuffix(eff, "-not-subscribed") || strings.HasSuffix(eff, "_not_subscribed") {
-		return GapNotSubscribed
-	}
-
-	// 2. Cut at a configured finding or finding-pagination cap.
-	if eff == "findings-cap-truncated" || strings.HasSuffix(eff, "-findings-cap-truncated") {
-		return GapCapped
-	}
-	if (eff == "pagination-cap-truncated" || eff == "pagination-token-cycle") && isFindingPaginationOp(op) {
-		return GapCapped
-	}
-
-	// 3. Unread / claim budget exhausted / finding read unavailable.
-	if eff == "loader-failed" ||
-		ec == "claimbudgetexhausted" ||
-		strings.Contains(eff, "budget-exhausted") ||
-		strings.HasSuffix(eff, "-findings-unavailable") ||
-		strings.HasSuffix(eff, "-account-status-unavailable") ||
-		wk == awsv1.WarningKindServiceSkipped ||
-		(wk == awsv1.WarningKindLoaderFailed && eff == "") {
-		return GapUnread
-	}
-
-	return GapNone
-}
-
-func isFindingPaginationOp(op string) bool {
-	switch strings.ToLower(strings.TrimSpace(op)) {
-	case "listfindings", "getfindings", "listdetectors":
-		return true
-	default:
-		return false
-	}
 }
 
 // SummarizeGaps returns distinct affected scope counts by gap category and service.
@@ -354,7 +276,7 @@ func (s *Store) SummarizeGaps(ctx context.Context, filter Filter) (GapSummary, e
 			region,
 			MaxScopes+1,
 			MaxScopes,
-			MaxWarningsPerScope,
+			MaxWarningsPerScope+1,
 		)
 	case accountID != "":
 		rows, err = s.reader.QueryContext(
@@ -364,7 +286,7 @@ func (s *Store) SummarizeGaps(ctx context.Context, filter Filter) (GapSummary, e
 			region,
 			MaxScopes+1,
 			MaxScopes,
-			MaxWarningsPerScope,
+			MaxWarningsPerScope+1,
 		)
 	default:
 		rows, err = s.reader.QueryContext(
@@ -373,7 +295,7 @@ func (s *Store) SummarizeGaps(ctx context.Context, filter Filter) (GapSummary, e
 			region,
 			MaxScopes+1,
 			MaxScopes,
-			MaxWarningsPerScope,
+			MaxWarningsPerScope+1,
 		)
 	}
 	if err != nil {
@@ -384,7 +306,11 @@ func (s *Store) SummarizeGaps(ctx context.Context, filter Filter) (GapSummary, e
 	unreadScopes := map[string]map[string]struct{}{}
 	cappedScopes := map[string]map[string]struct{}{}
 	notSubScopes := map[string]map[string]struct{}{}
-	var scopesTruncated bool
+	rowsPerScope := map[string]int{}
+	var (
+		scopesTruncated   bool
+		warningsTruncated bool
+	)
 
 	for rows.Next() {
 		var (
@@ -393,10 +319,10 @@ func (s *Store) SummarizeGaps(ctx context.Context, filter Filter) (GapSummary, e
 			warnRegion  string
 			serviceKind string
 			warningKind string
-			errorClass  string
 			effect      string
 			errorCode   string
 			operation   string
+			stream      string
 			truncated   bool
 		)
 		if err := rows.Scan(
@@ -405,16 +331,21 @@ func (s *Store) SummarizeGaps(ctx context.Context, filter Filter) (GapSummary, e
 			&warnRegion,
 			&serviceKind,
 			&warningKind,
-			&errorClass,
 			&effect,
 			&errorCode,
 			&operation,
+			&stream,
 			&truncated,
 		); err != nil {
 			return GapSummary{}, fmt.Errorf("scan security findings coverage warning: %w", err)
 		}
 		if truncated {
 			scopesTruncated = true
+			continue
+		}
+		rowsPerScope[scopeID]++
+		if rowsPerScope[scopeID] > MaxWarningsPerScope {
+			warningsTruncated = true
 			continue
 		}
 		service, ok := CanonicalFindingService(serviceKind)
@@ -444,7 +375,7 @@ func (s *Store) SummarizeGaps(ctx context.Context, filter Filter) (GapSummary, e
 			}
 		}
 
-		switch ClassifyWarningGap(service, warningKind, errorClass, effect, errorCode, operation) {
+		switch ClassifyWarningGap(service, warningKind, effect, errorCode, operation, stream) {
 		case GapUnread:
 			recordGapScope(unreadScopes, service, scopeID)
 		case GapCapped:
@@ -462,6 +393,7 @@ func (s *Store) SummarizeGaps(ctx context.Context, filter Filter) (GapSummary, e
 		CappedByService:        countGapScopes(cappedScopes),
 		NotSubscribedByService: countGapScopes(notSubScopes),
 		ScopesTruncated:        scopesTruncated,
+		WarningsTruncated:      warningsTruncated,
 	}, nil
 }
 

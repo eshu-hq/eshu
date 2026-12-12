@@ -147,16 +147,33 @@ also inspect active-generation `aws_warning` coverage facts via
 reads as fresh complete truth:
 
 - **`coverage.unread`**: emitted when active scopes did not read the requested
-  finding service (such as `ClaimBudgetExhausted`, `loader-failed`,
-  `service_skipped`, or `*-findings-unavailable`); also degrades
-  `truth.freshness.state` to `stale` with cause `missing_collector_completion`
-  and bounded `next_check` (`list_collectors`).
+  finding service (such as `ClaimBudgetExhausted` on `Load` or empty effect,
+  `loader-failed`, whole-service `service_skipped`, `*-findings-unavailable`, or
+  `*-account-status-unavailable`); also downgrades `truth.freshness.state` from
+  `fresh` to `stale` with cause `missing_collector_completion` and bounded
+  `next_check` (`list_collectors`), without ever upgrading a worse state
+  (`unavailable`, `building`, or existing `stale`).
 - **`coverage.capped`**: emitted when active scopes hit a configured finding
-  cap (`*-findings-cap-truncated` or finding-list pagination cap), marking
-  counts as a lower bound.
+  cap (`*-findings-cap-truncated`, or finding-list pagination caps/cycles — for
+  `inspector2`, requiring `attributes.stream="emission"` so posture-read
+  `ListFindings` caps are excluded), marking counts as a lower bound.
 - **`coverage.not_subscribed`**: emitted when active scopes report a source
   service not subscribed (`*-not-subscribed`), distinguishing unsubscribed
   scopes from zero findings even when `total_findings == 0`.
+- **`coverage.scopes_truncated`** / **`coverage.warnings_truncated`**: emitted
+  (with `total: 0`) when active AWS scope inspection hits the bounded `2000`-scope
+  cap or per-scope warning inspection hits the `64`-warning cap.
 - **`coverage`**: emitted on non-fatal coverage warning read errors (logged as
-  WARN) instead of fabricating clean coverage. Complete scopes with zero
-  matching coverage warnings emit no coverage omission and stay `fresh`.
+  WARN) and downgrades `truth.freshness.state` from `fresh` to `stale` instead
+  of fabricating clean coverage. Complete scopes with zero matching coverage
+  warnings emit no coverage omission and stay `fresh`.
+
+Coverage omissions are **warning-backed**: accounts with `DISABLED` Inspector v2
+status or GuardDuty regions with zero detectors that complete without emitting
+an `aws_warning` do not trigger `coverage.not_subscribed` until the collector
+emits a warning. Count-aggregation metadata warnings
+(`inspector2-finding-aggregations-unavailable` / `ListFindingAggregations`) are
+intentionally excluded. When Security Hub cross-region finding aggregation is
+enabled, warnings are recorded on the aggregator region scope and will not
+appear when filtering solely by a linked region (region filters inspect the
+requested region and `aws-global` scopes).

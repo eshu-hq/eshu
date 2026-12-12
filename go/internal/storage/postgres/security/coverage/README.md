@@ -7,28 +7,58 @@ This package owns the bounded PostgreSQL read model that inspects active
 `securityhub`, `inspector2`) and classifies collection gaps into three
 categories:
 
-- **Unread** (`GapUnread`): whole-service loader failures (including
-  `ClaimBudgetExhausted`), skipped services, and finding-read permission denials
-  (`*-findings-unavailable`, `*-account-status-unavailable`).
+- **Unread** (`GapUnread`): whole-service loader failures (`loader-failed`, or
+  `loader_failed` with empty effect), claim-budget exhaustion
+  (`ClaimBudgetExhausted` on `Load` or empty effect), finding-read permission
+  denials (`*-findings-unavailable`, `*-account-status-unavailable`), and
+  whole-service `service_skipped` warnings (empty effect, `service-skipped`, or
+  `*-unavailable`).
 - **Capped** (`GapCapped`): configured finding-cap truncations
   (`*-findings-cap-truncated`) and finding-list pagination caps/cycles
   (`pagination-cap-truncated` / `pagination-token-cycle` on `ListFindings`,
-  `GetFindings`, or `ListDetectors`).
+  `GetFindings`, or `ListDetectors`). For `inspector2`, pagination effects
+  require `attributes.stream="emission"` so posture-read `ListFindings` page
+  caps (`inspector2FoldFindings`, which omit `stream="emission"`) do not trigger
+  false `coverage.capped` omissions.
 - **Not subscribed** (`GapNotSubscribed`): service-not-subscribed skips
-  (`*-not-subscribed`).
+  (`*-not-subscribed`, `*_not_subscribed`, `not-subscribed`, `not_subscribed`).
 
-Non-finding warnings (such as Inspector2 `posture-truncated`, detector/hub
-metadata denials, or non-finding services like `trustedadvisor`, `ec2`, `iam`)
-are ignored so they never produce false omissions on findings queries.
+Non-finding warnings (such as Inspector2 `posture-truncated`,
+`inspector2-finding-aggregations-unavailable` / `ListFindingAggregations`
+count-aggregation metadata, detector/hub/standards metadata denials, or
+non-finding services like `trustedadvisor`, `ec2`, `iam`) are excluded to avoid
+false omissions on findings queries.
+
+## Scope Boundary & Caveats
+
+- **Warning-backed boundary**: coverage omissions are strictly warning-backed
+  (derived from active-generation `aws_warning` facts). Accounts with
+  `DISABLED` Inspector v2 status or GuardDuty regions with zero detectors that
+  complete without emitting an `aws_warning` do not trigger `not_subscribed`
+  until the collector emits a warning.
+- **Pre-emission-split Inspector v2 collectors**: collectors predating the
+  Inspector v2 emission split that did not stamp `attributes.stream="emission"`
+  on finding-emission pagination warnings will not classify `pagination-cap-truncated`
+  or `pagination-token-cycle` as `GapCapped` (explicit
+  `inspector2-findings-cap-truncated` warnings still classify as `GapCapped`).
+- **Security Hub cross-region aggregation**: when a region filter is supplied,
+  SQL pre-filters scopes by `split_part(s.scope_id, ':', 3) IN ($region, 'aws-global')`
+  and Go post-filters on effective warning region (`payload.region`, falling
+  back to scope region). If Security Hub cross-region finding aggregation
+  collects linked-region findings through one aggregator region, collection
+  warnings live on the aggregator region scope and will not appear when
+  filtering solely by a linked region.
 
 ## Ownership Boundary
 
-- Owns `ActiveWarningsScopedSQL`, `ActiveWarningsByAccountSQL`,
-  `ActiveWarningsAllSQL`, `Filter`, `GapKind`, `GapSummary`, `Store`,
-  `NewStore`, `CanonicalFindingService`, and `ClassifyWarningGap`.
+- `store.go` owns `MaxScopes`, `MaxWarningsPerScope`, `ActiveWarningsScopedSQL`,
+  `ActiveWarningsByAccountSQL`, `ActiveWarningsAllSQL`, `Filter`, `GapSummary`,
+  `Store`, `NewStore`, and `(*Store).SummarizeGaps`.
+- `classify.go` owns `GapKind`, `CanonicalFindingService`, and
+  `ClassifyWarningGap`.
 - Depends only on `storage/postgres/db`, `storage/postgres/array`,
-  `reducer/cloudjoin`, and `security/finding`; never imports `storage/postgres`
-  or `internal/query`.
+  `reducer/cloudjoin`, `facts/cloud`, and `security/finding`; never imports
+  `storage/postgres` or `internal/query`.
 
 ## Query Contract and Index Expectations
 
@@ -41,12 +71,16 @@ are ignored so they never produce false omissions on findings queries.
   `ingestion_scopes_source_idx` via `s.source_system = 'aws'`.
 - Every statement restricts to active scopes
   (`s.status = 'active' AND s.active_generation_id IS NOT NULL AND s.active_generation_id <> ''`),
-  bounds candidate scopes to `MaxScopes` (`2000`) with a truncation sentinel,
+  excludes dedicated non-finding slices (`config`, `health`, `trustedadvisor`,
+  `trusted_advisor`, `organizations`, `org`) so they do not consume the scope
+  budget, allows `aws-global` scopes through region pre-filtering, bounds
+  candidate scopes to `MaxScopes` (`2000`) with a `ScopesTruncated` sentinel,
   and joins `fact_records` via `LATERAL` seeking
   `(scope_id, generation_id, fact_kind = 'aws_warning')` with
   `is_tombstone = FALSE` on `fact_records_scope_generation_idx` or
-  `fact_records_collector_status_active_idx`, bounded to `MaxWarningsPerScope`
-  (`64`) finding-service warnings per scope.
+  `fact_records_collector_status_active_idx`, fetching `MaxWarningsPerScope+1`
+  (`65`) rows per scope to detect per-scope warning truncation
+  (`WarningsTruncated`).
 
 ## Exported Surface
 

@@ -378,15 +378,15 @@ func TestSecurityFindingsCoverageWarningsExplainLive(t *testing.T) {
 
 	for _, mode := range []string{"auto", "force_generic_plan"} {
 		allRes := explainFindingsCovPlan(t, ctx, conn, "cov_all_"+mode, mode, pgseccov.ActiveWarningsAllSQL,
-			fmt.Sprintf(`'', %d, %d, %d`, pgseccov.MaxScopes+1, pgseccov.MaxScopes, pgseccov.MaxWarningsPerScope))
+			fmt.Sprintf(`'', %d, %d, %d`, pgseccov.MaxScopes+1, pgseccov.MaxScopes, pgseccov.MaxWarningsPerScope+1))
 		assertFindingsCovExplainIndexed(t, allRes, "ActiveWarningsAllSQL ["+mode+"]", []string{"ingestion_scopes_source_idx"})
 
 		acctRes := explainFindingsCovPlan(t, ctx, conn, "cov_acct_"+mode, mode, pgseccov.ActiveWarningsByAccountSQL,
-			fmt.Sprintf(`'100000000001', '', %d, %d, %d`, pgseccov.MaxScopes+1, pgseccov.MaxScopes, pgseccov.MaxWarningsPerScope))
+			fmt.Sprintf(`'100000000001', '', %d, %d, %d`, pgseccov.MaxScopes+1, pgseccov.MaxScopes, pgseccov.MaxWarningsPerScope+1))
 		assertFindingsCovExplainIndexed(t, acctRes, "ActiveWarningsByAccountSQL ["+mode+"]", []string{"ingestion_scopes_aws_account_region_idx", "ingestion_scopes_source_idx"})
 
 		scopedRes := explainFindingsCovPlan(t, ctx, conn, "cov_scoped_"+mode, mode, pgseccov.ActiveWarningsScopedSQL,
-			fmt.Sprintf(`ARRAY['aws:100000000001:us-east-1:aws'], '', '', %d, %d, %d`, pgseccov.MaxScopes+1, pgseccov.MaxScopes, pgseccov.MaxWarningsPerScope))
+			fmt.Sprintf(`ARRAY['aws:100000000001:us-east-1:aws'], '', '', %d, %d, %d`, pgseccov.MaxScopes+1, pgseccov.MaxScopes, pgseccov.MaxWarningsPerScope+1))
 		assertFindingsCovExplainIndexed(t, scopedRes, "ActiveWarningsScopedSQL ["+mode+"]", []string{"ingestion_scopes_pkey", "ingestion_scopes_source_idx"})
 	}
 }
