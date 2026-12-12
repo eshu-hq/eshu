@@ -124,18 +124,21 @@ LIMIT $1`, limit, func(rows *sql.Rows, s *slotHolder) error {
 func queryHolders[T any](ctx context.Context, db *sql.DB, query string, limit int, scan func(*sql.Rows, *T) error) ([]T, error) {
 	rows, err := db.QueryContext(ctx, query, limit)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("query: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var out []T
 	for rows.Next() {
 		var row T
 		if err := scan(rows, &row); err != nil {
-			return out, err
+			return out, fmt.Errorf("scan: %w", err)
 		}
 		out = append(out, row)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return out, fmt.Errorf("iterate: %w", err)
+	}
+	return out, nil
 }
 
 func formatVisibilityReport(table string, stats visibilityStats, statsErr error, holders horizonHolders) string {
