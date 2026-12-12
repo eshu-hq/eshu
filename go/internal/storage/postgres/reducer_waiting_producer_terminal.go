@@ -103,15 +103,8 @@ func parkProducerTerminalWaits(
 			return parked, err
 		}
 		parked = true
-		satisfied, err := waitingSatisfiedForIntent(ctx, database, intent, entry, keyJSON, now)
-		if err != nil {
+		if err := recheckParkedWaitingKey(ctx, database, instruments, intent, entry, keyJSON, now); err != nil {
 			return true, err
-		}
-		if satisfied {
-			if _, _, err := wakeWaitingByKey(ctx, database, instruments, WaitingWakeSiteInTx,
-				entry.WaitsForKind, keyJSON, now); err != nil {
-				return true, err
-			}
 		}
 	}
 	return parked, nil

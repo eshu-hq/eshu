@@ -23,7 +23,7 @@ func TestReducerQueueFailDefersGenerationActivationPastAttemptBudget(t *testing.
 	t.Parallel()
 
 	now := time.Date(2026, time.September, 25, 5, 0, 0, 0, time.UTC)
-	database := &fakeExecQueryer{}
+	database := &atomicParkRecordingDB{}
 	queue := ReducerQueue{
 		database:      database,
 		LeaseOwner:    "reducer-1",
@@ -40,25 +40,24 @@ func TestReducerQueueFailDefersGenerationActivationPastAttemptBudget(t *testing.
 	if err := queue.Fail(context.Background(), intent, cause); err != nil {
 		t.Fatalf("Fail() error = %v, want nil", err)
 	}
-	// #10879 phase 1 reports the terminal match count through
-	// QueryContext, so the retry statement lands in queries while the
-	// wait-row park stays an exec. The park then re-checks satisfaction,
-	// so the Fail issues two queries and one exec in total.
-	if got, want := len(database.queries), 2; got != want {
-		t.Fatalf("query count = %d, want %d", got, want)
+	// #12617: wait-row INSERT and retry UPDATE commit in one transaction
+	// (INSERT first to match the wake's lock order), followed by the separate
+	// post-commit satisfaction re-check on the pool (#11228).
+	if got, want := len(database.steps), 5; got != want {
+		t.Fatalf("statement sequence count = %d (%+v), want %d (begin, tx insert, tx retry update, commit, pool recheck)", got, database.steps, want)
 	}
-	if got := database.queries[1].query; got != waitingSatisfiedQuery {
-		t.Fatalf("second query is not the park satisfaction re-check:\n%s", got)
-	}
-	if got, want := len(database.execs), 1; got != want {
-		t.Fatalf("exec count = %d, want %d", got, want)
+	if database.steps[0].op != "begin" {
+		t.Fatalf("step 0 = %+v, want begin", database.steps[0])
 	}
 	// #10876: the deferral parks one wait row naming the generation the
 	// projector Ack will activate.
-	if got := database.execs[0].query; !strings.Contains(got, "INSERT INTO reducer_waiting_items") {
-		t.Fatalf("exec is not the wait-row park:\n%s", got)
+	if got := database.steps[1]; got.scope != "tx" || got.op != "exec" || !strings.Contains(got.query, "INSERT INTO reducer_waiting_items") {
+		t.Fatalf("step 1 is not the transactional wait-row park: %+v", got)
 	}
-	query := database.queries[0].query
+	if got := database.steps[2]; got.scope != "tx" || got.op != "query" {
+		t.Fatalf("step 2 is not the transactional retry UPDATE: %+v", got)
+	}
+	query := database.steps[2].query
 	for _, want := range []string{"UPDATE fact_work_items", "status = 'retrying'", "failure_class = $2"} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("deferred retry query missing %q:\n%s", want, query)
@@ -67,8 +66,14 @@ func TestReducerQueueFailDefersGenerationActivationPastAttemptBudget(t *testing.
 	if strings.Contains(query, "dead_letter") {
 		t.Fatalf("not-yet-active deferral past the budget must not dead-letter:\n%s", query)
 	}
-	if got, want := database.queries[0].args[1], reducercontract.GenerationActivationNotReadyFailureClass; got != want {
+	if got, want := database.steps[2].args[1], reducercontract.GenerationActivationNotReadyFailureClass; got != want {
 		t.Fatalf("failure class = %v, want %v", got, want)
+	}
+	if got := database.steps[3]; got.scope != "tx" || got.op != "commit" {
+		t.Fatalf("step 3 is not commit: %+v", got)
+	}
+	if got := database.steps[4]; got.scope != "pool" || got.op != "query" || got.query != waitingSatisfiedQuery {
+		t.Fatalf("step 4 is not the post-commit pool satisfaction re-check: %+v", got)
 	}
 }
 

@@ -178,7 +178,7 @@ func TestReducerQueueFailDefersKubernetesCorrelationReadinessPastAttemptBudget(t
 	t.Parallel()
 
 	now := time.Date(2026, time.June, 2, 11, 0, 0, 0, time.UTC)
-	database := &fakeExecQueryer{}
+	database := &fakeBeginnerExecQueryer{}
 	queue := ReducerQueue{
 		database:      database,
 		LeaseOwner:    "reducer-1",
@@ -335,7 +335,7 @@ func TestReducerQueueFailDefersKubernetesTopologyReadinessPastAttemptBudget(t *t
 	t.Parallel()
 
 	now := time.Date(2026, time.June, 2, 11, 0, 0, 0, time.UTC)
-	database := &fakeExecQueryer{}
+	database := &fakeBeginnerExecQueryer{}
 	queue := ReducerQueue{
 		database:      database,
 		LeaseOwner:    "reducer-1",

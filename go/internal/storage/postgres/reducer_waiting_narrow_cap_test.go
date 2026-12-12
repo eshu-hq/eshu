@@ -139,7 +139,7 @@ func TestReducerQueueFailSurvivesAnIndexRowRejection(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewInstruments: %v", err)
 			}
-			database := &fakeExecQueryer{execErrors: []error{&pgconn.PgError{Code: tc.pgCode, Message: "park insert rejected"}}}
+			database := &fakeBeginnerExecQueryer{fakeExecQueryer: fakeExecQueryer{execErrors: []error{&pgconn.PgError{Code: tc.pgCode, Message: "park insert rejected"}}}}
 			queue := ReducerQueue{
 				database: database, LeaseOwner: "reducer-1", LeaseDuration: time.Minute,
 				RetryDelay: time.Minute, MaxAttempts: 3, Instruments: instruments,

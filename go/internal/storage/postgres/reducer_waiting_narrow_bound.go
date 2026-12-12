@@ -10,11 +10,13 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/metric"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -208,4 +210,96 @@ func (q ReducerQueue) logWaitingIndexRowRejected(ctx context.Context, intent red
 		telemetry.FailureClassAttr("waiting_index_row_rejected"),
 		slog.String("error", rejected.err.Error()),
 	)
+}
+
+// retryWithAtomicPark commits the wait-row INSERT(s) and the retry UPDATE in
+// one transaction (#12617), then runs the satisfaction re-check on the pool
+// after commit (#11228). INSERT runs first to match the wake's lock order
+// (reducer_waiting_items FOR UPDATE, then fact_work_items).
+func (q ReducerQueue) retryWithAtomicPark(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	entry WaitingDeferral,
+	plan waitingParkPlan,
+	query string,
+	args []any,
+	requeueReason telemetry.RequeueReason,
+	retryFailureClass string,
+	now time.Time,
+) error {
+	beginner, ok := q.database.(db.Beginner)
+	if !ok {
+		return errors.New("reducer queue database must support Begin to park waiting work")
+	}
+	tx, err := beginner.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("fail reducer work: begin: %w", err)
+	}
+	txDone := false
+	defer func() {
+		if !txDone {
+			_ = tx.Rollback()
+		}
+	}()
+
+	for _, keyJSON := range plan.keys {
+		if err := insertWaitingItem(ctx, tx, intent, entry, keyJSON, now); err != nil {
+			var rejected *waitingIndexRowRejectedError
+			if errors.As(err, &rejected) {
+				// #11297/#12617: SQLSTATE 54000 aborts this Postgres
+				// transaction (25P02), so roll it back before committing the
+				// retry UPDATE without a wait row; the 10-minute backstop
+				// bounds the wait without crash-looping.
+				txDone = true
+				_ = tx.Rollback()
+				return q.retryWithoutWaitOnIndexRowRejected(ctx, intent, query, args, requeueReason, retryFailureClass, rejected)
+			}
+			return err
+		}
+	}
+	matched, err := queryTerminalMatchCount(ctx, tx, "fail reducer work", query, args...)
+	if err != nil {
+		return err
+	}
+	if matched != 1 {
+		// Deferred rollback drops the wait-row INSERT(s) above so a lost claim
+		// never leaves an orphan wait row.
+		return ErrReducerClaimRejected
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("fail reducer work: commit: %w", err)
+	}
+	txDone = true
+
+	q.recordRetryOutcome(ctx, requeueReason, retryFailureClass, matched)
+	if plan.cut {
+		recordWaitingKeyBounded(ctx, q.Instruments, waitingKeyBoundedReasonCut)
+	}
+	for _, keyJSON := range plan.keys {
+		if err := recheckParkedWaitingKey(ctx, q.database, q.Instruments, intent, entry, keyJSON, now); err != nil {
+			return fmt.Errorf("park waiting reducer work: %w", err)
+		}
+	}
+	return nil
+}
+
+func (q ReducerQueue) retryWithoutWaitOnIndexRowRejected(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	query string,
+	args []any,
+	requeueReason telemetry.RequeueReason,
+	retryFailureClass string,
+	rejected *waitingIndexRowRejectedError,
+) error {
+	matched, err := queryTerminalMatchCount(ctx, q.database, "fail reducer work", query, args...)
+	if err != nil {
+		return err
+	}
+	if matched != 1 {
+		return ErrReducerClaimRejected
+	}
+	q.recordRetryOutcome(ctx, requeueReason, retryFailureClass, matched)
+	q.logWaitingIndexRowRejected(ctx, intent, rejected)
+	return nil
 }
