@@ -14,19 +14,16 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
-const (
-	postureWinnersTable = "supply_chain_impact_canonical_winners"
-	// postureVisibilityWait bounds how long the proof waits for VACUUM to mark
-	// every winners heap page all-visible before it fails closed naming the
-	// snapshot holder (#12618).
-	postureVisibilityWait = 15 * time.Second
-)
+const postureWinnersTable = "supply_chain_impact_canonical_winners"
 
 // seedPostureImpactWinners inserts the 2,000-row winners corpus and its
 // materialization marker in one transaction that commits synchronously. CI
-// runs ephemeral Postgres with ALTER SYSTEM SET synchronous_commit = off;
-// under async commit the seed's WAL record may not be flushed when VACUUM
-// runs, so hint bits and the visibility map lag (#12601, #12607).
+// runs ephemeral Postgres with ALTER SYSTEM SET synchronous_commit = off, and
+// under async commit the seed's commit record may not be flushed when VACUUM
+// runs, so hint bits and the visibility map lag (#12601, #12607). That is a
+// second possible cause of #12618, next to a held snapshot: the synchronous
+// commit covers this one and WaitAllVisible covers the other. Neither was
+// proven to be the CI cause.
 func seedPostureImpactWinners(t *testing.T, ctx context.Context, db *sql.DB, readAt time.Time) {
 	t.Helper()
 	tx, err := db.BeginTx(ctx, nil)
@@ -80,9 +77,9 @@ ON CONFLICT (singleton, shard_id) DO UPDATE SET shard_count = 1, materialized_at
 }
 
 // assertPostureImpactWinnersCoveringIndex runs the count parity check and the
-// plan, time, and buffer assertions. A plan-shape failure logs the winners
-// visibility coverage and snapshot holders next to the plan, so a Seq Scan
-// caused by an unset visibility map is told apart from a real index regression.
+// plan, time, and buffer assertions. A failing plan, time, or buffer assertion
+// first logs the winners visibility coverage and possible horizon holders, so
+// an unset visibility map is told apart from a real index regression.
 func assertPostureImpactWinnersCoveringIndex(t *testing.T, ctx context.Context, db *sql.DB, readAt time.Time) {
 	t.Helper()
 	store := impact.NewPostgresAggregateStoreWithReadModel(db, true)
@@ -109,21 +106,21 @@ func assertPostureImpactWinnersCoveringIndex(t *testing.T, ctx context.Context, 
 	beforeMs, beforeBufs := parseExplainMetrics(t, beforePlan)
 	afterMs, afterBufs := parseExplainMetrics(t, afterPlan)
 	t.Logf("impact_winners 2,000-row A/B: before(full-heap)=%.3fms/%d bufs, after(covering-index)=%.3fms/%d bufs\n%s", beforeMs, beforeBufs, afterMs, afterBufs, afterPlan)
-	planFatalf := func(format string, args ...any) {
+	assertFatalf := func(format string, args ...any) {
 		t.Helper()
-		t.Logf("visibility at plan failure:\n%s", postgresproof.VisibilityDiagnostics(ctx, t, db, postureWinnersTable))
+		t.Logf("visibility at assertion failure:\n%s", postgresproof.VisibilityDiagnostics(ctx, t, db, postureWinnersTable))
 		t.Fatalf(format, args...)
 	}
 	if !strings.Contains(afterPlan, "Index Only Scan") || !strings.Contains(afterPlan, "supply_chain_impact_winners_rollup_cover_idx") {
-		planFatalf("expected Index Only Scan on supply_chain_impact_winners_rollup_cover_idx, got:\n%s", afterPlan)
+		assertFatalf("expected Index Only Scan on supply_chain_impact_winners_rollup_cover_idx, got:\n%s", afterPlan)
 	}
 	if !strings.Contains(afterPlan, "Heap Fetches: 0") {
-		planFatalf("expected Heap Fetches: 0, got:\n%s", afterPlan)
+		assertFatalf("expected Heap Fetches: 0, got:\n%s", afterPlan)
 	}
 	if afterMs > postureAggregateScaleBudgetMs {
-		t.Fatalf("unscoped winners covering-index execution %.3fms exceeded %.0fms budget", afterMs, postureAggregateScaleBudgetMs)
+		assertFatalf("unscoped winners covering-index execution %.3fms exceeded %.0fms budget", afterMs, postureAggregateScaleBudgetMs)
 	}
 	if afterBufs >= 250 || afterBufs*2 >= beforeBufs {
-		t.Fatalf("unscoped winners buffers=%d (before=%d) failed <250 and >2x reduction budget", afterBufs, beforeBufs)
+		assertFatalf("unscoped winners buffers=%d (before=%d) failed <250 and >2x reduction budget", afterBufs, beforeBufs)
 	}
 }

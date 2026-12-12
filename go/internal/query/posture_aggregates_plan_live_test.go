@@ -278,18 +278,19 @@ SELECT COUNT(*) FROM security_alert_current WHERE rn = 1`
 // rows with explicit Index Only Scan, Heap Fetches: 0, execution-time, and
 // >2x buffer-reduction budgets.
 //
-// Heap Fetches: 0 needs every heap page all-visible. One VACUUM cannot
-// guarantee that: a same-database snapshot (an autovacuum worker on the fresh
-// disposable database) holds back the xmin horizon, the planner's allvisfrac
-// drops, and a Seq Scan wins. The proof therefore waits, bounded, for the
-// visibility map to cover the heap and fails naming the holder otherwise
-// (#12618); it does not relax any plan assertion or planner setting.
+// Heap Fetches: 0 needs every heap page all-visible, and one VACUUM does not
+// guarantee it. In CI (#12618) the planner chose a Seq Scan, and that plan
+// matches a heap VACUUM could not mark all-visible. Holding a same-database
+// snapshot reproduces it locally; the CI cause was not captured. The proof
+// therefore waits, bounded, for the visibility map to cover the heap, and its
+// failures report the coverage and possible holders so the next one can name
+// its cause. No plan assertion or planner setting is relaxed.
 func TestPostureImpactWinnersUnscopedCoveringIndexPlanAndBudgetLive(t *testing.T) {
 	ctx, db := openPostureDisposableDB(t)
 	readAt := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 
 	seedPostureImpactWinners(t, ctx, db, readAt)
-	postgresproof.WaitAllVisible(ctx, t, db, postureWinnersTable, postureVisibilityWait)
+	postgresproof.WaitAllVisible(ctx, t, db, postureWinnersTable)
 	assertPostureImpactWinnersCoveringIndex(t, ctx, db, readAt)
 }
 

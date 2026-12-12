@@ -48,13 +48,14 @@
 // drift apart; FirstSchemaObjects caps a failure listing.
 //
 // WaitAllVisible vacuums one proof table until pg_class reports every heap
-// page all-visible, bounded by a timeout, so an index-only scan proof sees
-// Heap Fetches: 0. VACUUM cannot mark a page all-visible while another
-// backend in the same database holds an older snapshot, so one VACUUM is not
-// a guarantee (#12618). On timeout it fails the test with the pg_class
-// coverage and every other backend holding a snapshot;
-// VisibilityDiagnostics returns the same report for a failing plan
-// assertion to log.
+// page all-visible, bounded by VisibilityWaitTimeout, so a proof can require
+// an index-only scan with Heap Fetches: 0. One VACUUM is not a guarantee. In
+// CI (#12618) the plan matched a heap VACUUM could not mark all-visible;
+// holding a same-database snapshot reproduces that locally, but the CI cause
+// was not captured. The wait, and the report it fails with, let the next
+// failure name its cause. VisibilityDiagnostics returns the same report for a
+// failing assertion to log: the pg_class coverage and the possible horizon
+// holders.
 //
 // RaisePoolForConcurrentClaimers sizes a proof pool so concurrent claim
 // loops never serialize behind one connection: one pinned connection per
