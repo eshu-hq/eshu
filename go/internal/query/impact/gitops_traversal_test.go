@@ -170,13 +170,17 @@ func TestChangeSurfaceRepositoryConsumersTraverseGitOpsEdgeSet(t *testing.T) {
 	// Consumer branch accepts the incoming set; the outgoing branch rejects
 	// pure upstream dependency edges but allows the hub/provider edges of
 	// the outgoing set.
+	// DEPLOYS_FROM sits in both sets, partitioned per edge by its
+	// evidence_kinds (#12670): each branch sees the kinds it admits.
 	for edge := range incomingRepositoryImpactEdgeTypes {
-		if !changeSurfacePathMatchesBranch([]changeSurfaceRelEdge{{relType: edge}}, true) {
+		rel := changeSurfaceRelEdge{relType: edge, evidenceKinds: deploysFromConsumerEvidenceKinds[:1]}
+		if !changeSurfacePathMatchesBranch([]changeSurfaceRelEdge{rel}, true) {
 			t.Errorf("consumer branch must accept %s paths", edge)
 		}
 	}
 	for edge := range outgoingRepositoryImpactEdgeTypes {
-		if !changeSurfacePathMatchesBranch([]changeSurfaceRelEdge{{relType: edge}}, false) {
+		rel := changeSurfaceRelEdge{relType: edge, evidenceKinds: deploysFromDeployerEvidenceKinds[:1]}
+		if !changeSurfacePathMatchesBranch([]changeSurfaceRelEdge{rel}, false) {
 			t.Errorf("outgoing branch must accept %s paths", edge)
 		}
 	}

@@ -470,5 +470,5 @@ source_coverage:
   - file: impact/change_surface_traversal.go
     calls:
       - {symbol: "(*Handler).RunChangeSurfaceOutgoing", count: 1, source_sha256: cab74f6f4a52e7f8869f984087eddae76630093ab1d278f1b6e0b6c5962ba08a, entry_ids: [QP-IMPACT-CHANGE-SURFACE, QP-IMPACT-CHANGE-SURFACE-SCOPED]}
-      - {symbol: "(*Handler).RunChangeSurfaceRepositoryConsumers", count: 1, source_sha256: ee4aae1da123035bf30bdf413e90c842e687e46080b4e7f35389ed59f84c236b, entry_ids: [QP-IMPACT-CHANGE-SURFACE-CONSUMERS, QP-IMPACT-CHANGE-SURFACE-CONSUMERS-SCOPED]}
+      - {symbol: "(*Handler).RunChangeSurfaceRepositoryConsumers", count: 1, source_sha256: 939d2d13127a92f9e2dc603eab8996b724cb18a582f87bb18884afc56f7db6bd, entry_ids: [QP-IMPACT-CHANGE-SURFACE-CONSUMERS, QP-IMPACT-CHANGE-SURFACE-CONSUMERS-SCOPED]}
       - {symbol: "(*Handler).RunChangeSurfaceCrossplaneConsumers", count: 1, non_hot: {class: keyed_support, source_sha256: 3eeb873e1a87e5010a81b3c8604a30f4198de0f4ba71681fd4d5a777e327afcc, key_bound: single_key, max_results: 201}}

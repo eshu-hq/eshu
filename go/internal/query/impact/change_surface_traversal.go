@@ -15,20 +15,21 @@ import (
 
 // changeSurfaceRepositoryConsumersCypher follows the shared incoming
 // repository impact set (incomingRepositoryImpactEdgeTypes in
-// blast_radius_rows.go) against its stored direction: writers store the
-// dependency types consumer->provider and CORRELATES_DEPLOYABLE_UNIT
-// app->hub, so consumers of the changed repository sit incoming.
-// PROVISIONS_DEPENDENCY_FOR (provider->consumer) and DEPLOYS_FROM /
-// DISCOVERS_CONFIG_IN (hub->app) are deliberately absent; the outgoing
-// branch reads them instead, so changing a consumer never reports its
-// provisioner and changing an app never reports its hub or siblings (F7).
-// Reading only DEPENDS_ON here reported zero consumers for GitOps and IaC
-// hub repositories (#12644). Verbs: %d..%d = the one exact depth this
-// statement reads, %s = the optional environment predicate, %d = this
-// depth's LIMIT (the remaining probe need). It merges depth-major through
-// runChangeSurfaceDepthRange, the same order-preserving iterative-deepening
-// read as the outgoing branch (#7677).
-const changeSurfaceRepositoryConsumersCypher = `MATCH path = (start:Repository {id: $target_id})<-[:DEPENDS_ON|USES_MODULE|READS_CONFIG_FROM|CORRELATES_DEPLOYABLE_UNIT*%d..%d]-(impacted:Repository)
+// edge_materialization_gate.go) against its stored direction: writers store
+// the dependency types and consumer-evidence DEPLOYS_FROM consumer->provider and
+// CORRELATES_DEPLOYABLE_UNIT app->hub, so consumers of the changed
+// repository sit incoming. PROVISIONS_DEPENDENCY_FOR (provider->consumer),
+// DISCOVERS_CONFIG_IN, and deployer DEPLOYS_FROM (hub->app) are not
+// walked here; the outgoing branch reads them instead, so changing a
+// consumer never reports its provisioner and changing an app never reports
+// its hub or siblings (F7). Reading only DEPENDS_ON here reported zero
+// consumers for GitOps and IaC hub repositories (#12644). Verbs: %d..%d =
+// the one exact depth this statement reads, %s = the incoming DEPLOYS_FROM
+// evidence predicate (#12670) plus the optional environment and grant
+// predicates, %d = this depth's LIMIT (the remaining probe need). It merges
+// depth-major through runChangeSurfaceDepthRange, the same order-preserving
+// iterative-deepening read as the outgoing branch (#7677).
+const changeSurfaceRepositoryConsumersCypher = `MATCH path = (start:Repository {id: $target_id})<-[:DEPENDS_ON|USES_MODULE|READS_CONFIG_FROM|CORRELATES_DEPLOYABLE_UNIT|DEPLOYS_FROM*%d..%d]-(impacted:Repository)
 WHERE impacted.id <> $target_id%s
 RETURN impacted.id as id, impacted.name as name, labels(impacted) as labels,
        impacted.environment as environment, impacted.repo_id as repo_id,
@@ -232,7 +233,7 @@ func (h *Handler) RunChangeSurfaceRepositoryConsumers(
 	params map[string]any,
 	access querycontract.RepositoryAccessFilter,
 ) ([]map[string]any, error) {
-	grantClause := changeSurfaceEnvironmentClause(environment) + access.GraphPredicateOnProperty("impacted", "id")
+	grantClause := deploysFromIncomingPathPredicate + changeSurfaceEnvironmentClause(environment) + access.GraphPredicateOnProperty("impacted", "id")
 	return runChangeSurfaceDepthRange(ctx, depth, limit+1, func(ctx context.Context, oneDepth, need int) ([]map[string]any, error) {
 		cypher := fmt.Sprintf(
 			changeSurfaceRepositoryConsumersCypher,
@@ -444,46 +445,6 @@ func changeSurfaceFilterTraversalRows(
 		filtered = append(filtered, row)
 	}
 	return filtered
-}
-
-// changeSurfaceConsumerEdgeTypes is the shared incoming repository impact
-// set the consumers branch admits, plus SATISFIED_BY for Crossplane
-// consumer paths (repositoryImpactConsumerEdgeTypes, blast_radius_rows.go).
-// PROVISIONS_DEPENDENCY_FOR is not in it: stored provider->consumer, it
-// belongs to the outgoing set only.
-var changeSurfaceConsumerEdgeTypes = repositoryImpactConsumerEdgeTypes()
-
-// changeSurfaceUpstreamEdgeTypes is the incoming-only subset of the shared
-// directional sets (repositoryImpactUpstreamEdgeTypes): dependency edges
-// and CORRELATES_DEPLOYABLE_UNIT, whose stored direction runs from the
-// changed repository toward its own dependency or deployment hub. An
-// outgoing path over one reaches an upstream (or, past the hub, a sibling
-// app) the change does not impact, so the outgoing branch rejects it; the
-// consumer branch reads the same edges incoming instead. The hub-originated
-// deployment edges and PROVISIONS_DEPENDENCY_FOR stay admissible outgoing
-// because a hub or provider originates them toward what it deploys or
-// provisions for (#12644).
-var changeSurfaceUpstreamEdgeTypes = repositoryImpactUpstreamEdgeTypes()
-
-func changeSurfacePathMatchesBranch(edges []changeSurfaceRelEdge, consumerBranch bool) bool {
-	if len(edges) == 0 {
-		return false
-	}
-	for _, edge := range edges {
-		if edge.relType == "" {
-			return false
-		}
-		if consumerBranch {
-			if _, ok := changeSurfaceConsumerEdgeTypes[edge.relType]; !ok {
-				return false
-			}
-			continue
-		}
-		if _, upstream := changeSurfaceUpstreamEdgeTypes[edge.relType]; upstream {
-			return false
-		}
-	}
-	return true
 }
 
 func changeSurfaceSortRows(rows []map[string]any) {

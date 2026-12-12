@@ -40,7 +40,7 @@ func TestFindBlastRadiusUsesRequestedLimitAndReportsTruncation(t *testing.T) {
 				// impact edge-set traversal, either direction) so this branch
 				// cannot accidentally match a future tier-lookup shape that
 				// gains a LIMIT clause.
-				if !strings.Contains(cypher, "CORRELATES_DEPLOYABLE_UNIT*1..5") && !strings.Contains(cypher, "PROVISIONS_DEPENDENCY_FOR*1..5") {
+				if !strings.Contains(cypher, "CORRELATES_DEPLOYABLE_UNIT|DEPLOYS_FROM*1..5") && !strings.Contains(cypher, "PROVISIONS_DEPENDENCY_FOR*1..5") {
 					t.Fatalf("affected cypher = %q, want the typed repository impact traversal", cypher)
 				}
 				if !strings.Contains(cypher, "LIMIT $limit") {

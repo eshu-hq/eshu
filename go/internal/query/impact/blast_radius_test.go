@@ -82,12 +82,13 @@ func TestBlastRadiusQueriesAreNornicDBSafe(t *testing.T) {
 
 		// The dependent traversals must be TYPED var-length over the shared
 		// incoming repository impact edge set (#12644; PROVISIONS_DEPENDENCY_FOR
-		// is provider->consumer and DEPLOYS_FROM/DISCOVERS_CONFIG_IN are
-		// hub->app, so all three belong to the outgoing reads only), with
-		// an in-clause min(length(path)) hop metric.
+		// is provider->consumer and DISCOVERS_CONFIG_IN is hub->app, so both
+		// belong to the outgoing reads only; DEPLOYS_FROM rides both, each edge
+		// partitioned by its evidence_kinds, #12670), with an in-clause
+		// min(length(path)) hop metric.
 		for _, name := range []string{"repository", "terraform_deps"} {
 			q := affected[name]
-			if !strings.Contains(q, ":DEPENDS_ON|USES_MODULE|READS_CONFIG_FROM|CORRELATES_DEPLOYABLE_UNIT*1..5") {
+			if !strings.Contains(q, ":DEPENDS_ON|USES_MODULE|READS_CONFIG_FROM|CORRELATES_DEPLOYABLE_UNIT|DEPLOYS_FROM*1..5") {
 				t.Errorf("[%s] %s query must use the typed repository impact edge-set traversal: %s", tc.label, name, q)
 			}
 			if !strings.Contains(q, "min(length(path)) AS hops") {
@@ -137,7 +138,7 @@ func TestFindBlastRadiusRepositoryMergesAffectedAndTiers(t *testing.T) {
 				switch {
 				case strings.Contains(cypher, "SATISFIED_BY"):
 					return []map[string]any{}, nil
-				case strings.Contains(cypher, "CORRELATES_DEPLOYABLE_UNIT*1..5"), strings.Contains(cypher, "PROVISIONS_DEPENDENCY_FOR*1..5"):
+				case strings.Contains(cypher, "CORRELATES_DEPLOYABLE_UNIT|DEPLOYS_FROM*1..5"), strings.Contains(cypher, "PROVISIONS_DEPENDENCY_FOR*1..5"):
 					affectedCalls++
 					if got := params["target_name"]; got != "payments-core" {
 						t.Fatalf("affected params[target_name] = %#v, want payments-core", got)
@@ -291,7 +292,7 @@ func TestFindBlastRadiusTerraformAnchorsDependentsByID(t *testing.T) {
 				switch {
 				case strings.Contains(cypher, "TerraformModule"):
 					return []map[string]any{{"repo": "infra", "repo_id": "repo-infra-42"}}, nil
-				case strings.Contains(cypher, "CORRELATES_DEPLOYABLE_UNIT*1..5"), strings.Contains(cypher, "PROVISIONS_DEPENDENCY_FOR*1..5"):
+				case strings.Contains(cypher, "CORRELATES_DEPLOYABLE_UNIT|DEPLOYS_FROM*1..5"), strings.Contains(cypher, "PROVISIONS_DEPENDENCY_FOR*1..5"):
 					gotDepParams = params
 					return []map[string]any{{"repo": "web", "repo_id": "repo-web", "hops": int64(1)}}, nil
 				case strings.Contains(cypher, "CONTAINS]-(tier:Tier)"):

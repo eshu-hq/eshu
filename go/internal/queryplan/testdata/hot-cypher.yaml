@@ -594,7 +594,7 @@ entries:
     source:
       file: go/internal/query/impact/change_surface_traversal.go
       symbol: (*Handler).RunChangeSurfaceRepositoryConsumers
-      source_sha256: ee4aae1da123035bf30bdf413e90c842e687e46080b4e7f35389ed59f84c236b
+      source_sha256: 939d2d13127a92f9e2dc603eab8996b724cb18a582f87bb18884afc56f7db6bd
       line_hint: 227
     required_anchors:
       - label: Repository
@@ -606,7 +606,7 @@ entries:
       - "11"
     requires_order: true
     caveats:
-      - Repository dependency impact follows the shared incoming repository impact edges (DEPENDS_ON, USES_MODULE, READS_CONFIG_FROM stored consumer to provider; CORRELATES_DEPLOYABLE_UNIT stored workload repository to deployment repository) against their stored direction; PROVISIONS_DEPENDENCY_FOR (provider to consumer) and DEPLOYS_FROM/DISCOVERS_CONFIG_IN (deployment to workload repository) are read outgoing instead, so no type is walked in both directions and sibling apps never leak through a shared hub. The traversal is a separate bounded single-clause read to avoid NornicDB's silent-empty multi-clause and top-level UNION shapes; the handler merges the two eventually consistent read snapshots deterministically. Since #7677 it reads one exact depth per statement and merges depth-major; the pinned text is the maximal family for the default depth 4.
+      - Repository dependency impact follows the shared incoming repository impact edges (DEPENDS_ON, USES_MODULE, READS_CONFIG_FROM stored consumer to provider; CORRELATES_DEPLOYABLE_UNIT stored workload repository to deployment repository) against their stored direction; PROVISIONS_DEPENDENCY_FOR (provider to consumer) and DISCOVERS_CONFIG_IN (deployment to workload repository) are read outgoing instead. DEPLOYS_FROM is partitioned per edge by evidence_kinds (issue 12670); consumer-evidence edges (Helm chart, Kustomize resource or chart, Docker Compose build context, Dockerfile label, GitHub Actions reusable workflow, ApplicationSet deploy source) are walked here, deployer edges (ArgoCD/ApplicationSet template source, Flux, Crossplane install, Helm values or Kustomize or Compose image reference) only outgoing, and unclassified edges in neither; a consumer edge a hub stores toward its own app (the app correlates back to the hub) is not walked here, so no edge is walked in both directions and sibling apps never leak through a shared hub. The traversal is a separate bounded single-clause read to avoid NornicDB's silent-empty multi-clause and top-level UNION shapes; the handler merges the two eventually consistent read snapshots deterministically. Since #7677 it reads one exact depth per statement and merges depth-major; the pinned text is the maximal family for the default depth 4.
     plan:
       operators:
         - NodeIndexSeek
@@ -615,7 +615,7 @@ entries:
       forbidden_operators:
         - AllNodesScan
         - CartesianProduct
-    cypher_sha256: "031a017ba36de491295ebcfacb63157861985a650fee016402c9fa6a17f3c04b"
+    cypher_sha256: "c5a579d8e4af574799bad009ee4066b5e8a563fd9ae63ba55388fb0afa03f227"
   - id: QP-IMPACT-CHANGE-SURFACE-CONSUMERS-SCOPED
     domain: impact
     backend: nornicdb
@@ -623,7 +623,7 @@ entries:
     source:
       file: go/internal/query/impact/change_surface_traversal.go
       symbol: (*Handler).RunChangeSurfaceRepositoryConsumers
-      source_sha256: ee4aae1da123035bf30bdf413e90c842e687e46080b4e7f35389ed59f84c236b
+      source_sha256: 939d2d13127a92f9e2dc603eab8996b724cb18a582f87bb18884afc56f7db6bd
       line_hint: 227
     required_anchors:
       - label: Repository
@@ -644,7 +644,7 @@ entries:
       forbidden_operators:
         - AllNodesScan
         - CartesianProduct
-    cypher_sha256: "ba42457ed14145f8994b303f46afde3eda0903e7afa96cf4694dc67e9ace679b"
+    cypher_sha256: "a0ee4646efcdbed5f5a11a6f461dc13b5d8c118c3b10cc98b8631dce53ddee99"
   - id: QP-IMPACT-FLUX-BINDINGS-FIRST-HOP
     domain: impact
     backend: nornicdb

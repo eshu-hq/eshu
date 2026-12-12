@@ -1704,9 +1704,9 @@ internal/query/impact/change_surface_resolvers.go:143:6: unreachable func: canon
 internal/query/impact/deployment/cloud_resource_candidates.go:24:6: unreachable func: LoadUncorrelatedCloudResourceCandidates
 internal/query/impact/deployment/cloud_resource_dependencies.go:127:6: unreachable func: LoadConfigDerivedCloudResourceDependencies
 internal/query/impact/deployment/consumer_enrichment_sources.go:208:6: unreachable func: LoadConsumerRepositoryEnrichmentFromCandidates
-internal/query/impact/edge_materialization_gate.go:132:6: unreachable func: resolveImpactEdgeType
-internal/query/impact/edge_materialization_gate.go:33:6: unreachable func: ExtractRelationshipTypeTokens
-internal/query/impact/edge_materialization_gate.go:45:6: unreachable func: distinctStrings
+internal/query/impact/edge_materialization_gate.go:134:6: unreachable func: resolveImpactEdgeType
+internal/query/impact/edge_materialization_gate.go:35:6: unreachable func: ExtractRelationshipTypeTokens
+internal/query/impact/edge_materialization_gate.go:47:6: unreachable func: distinctStrings
 internal/query/impact/resource_investigation_selector.go:335:6: unreachable func: resourceInvestigationLabelPredicate
 internal/query/impact/reverse/dns.go:187:6: unreachable func: ResolveTraceDNSStart
 internal/query/impact/seam.go:103:6: unreachable func: NormalizePreChangeImpactRequest

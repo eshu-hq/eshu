@@ -9,67 +9,119 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil/graph"
+	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
 // F7 (#12644): sibling workload repositories must never leak through a
-// shared GitOps hub. The stored graph under test is exactly
+// shared GitOps hub. #12670 adds the opposite DEPLOYS_FROM semantics (a
+// workload consuming a shared chart repository) and edges whose evidence
+// cannot place them. The stored graph under test is exactly
 //
-//	app-a -[:CORRELATES_DEPLOYABLE_UNIT]-> hub
-//	app-b -[:CORRELATES_DEPLOYABLE_UNIT]-> hub
-//	hub   -[:DEPLOYS_FROM]-> app-a, app-b
-//	hub   -[:DISCOVERS_CONFIG_IN]-> app-a
+//	app-a  -[:CORRELATES_DEPLOYABLE_UNIT]-> hub
+//	app-b  -[:CORRELATES_DEPLOYABLE_UNIT]-> hub
+//	hub    -[:DEPLOYS_FROM {ARGOCD_APPLICATION_SOURCE, HELM_VALUES_REFERENCE}]-> app-a
+//	hub    -[:DEPLOYS_FROM {ARGOCD_APPLICATION_SOURCE}]-> app-b
+//	hub    -[:DISCOVERS_CONFIG_IN]-> app-a
+//	app-a  -[:DEPLOYS_FROM {HELM_CHART_REFERENCE}]-> charts
+//	app-b  -[:DEPLOYS_FROM {HELM_CHART_REFERENCE}]-> charts
+//	rogue  -[:DEPLOYS_FROM {}]-> app-b   (asserted, no evidence kinds)
 //
-// Changing app-a must report neither hub nor app-b, on either surface.
-// Changing hub impacts both apps: they sit on its incoming
-// CORRELATES_DEPLOYABLE_UNIT edges and its outgoing DEPLOYS_FROM edges.
+// Values-only (vhub) and Kustomize-only (khub) hub edges carry no ArgoCD
+// kind: a values image reference is a deployer kind, and khub's Kustomize
+// resource points at its own app; see siblingHubStoredEdges below.
+//
+// Changing app-a must report neither hub, app-b, nor charts, on either
+// surface. Changing hub impacts both apps (incoming
+// CORRELATES_DEPLOYABLE_UNIT, outgoing deployer DEPLOYS_FROM) but not
+// charts. Changing charts impacts both consumer apps (incoming consumer
+// DEPLOYS_FROM) but not the hub. The unannotated edge is walked in neither
+// direction.
 
 type siblingStoredEdge struct {
 	from, to, relType string
+	kinds             []string
 }
 
+var (
+	siblingArgoKind  = string(relationships.EvidenceKindArgoCDAppSource)
+	siblingHelmKind  = string(relationships.EvidenceKindHelmChart)
+	siblingValueKind = string(relationships.EvidenceKindHelmValues)
+	// siblingKustomizeKind is a consumer kind a hub can carry toward an app.
+	siblingKustomizeKind = string(relationships.EvidenceKindKustomizeResource)
+)
+
 var siblingHubStoredEdges = []siblingStoredEdge{
-	{"app-a", "hub", "CORRELATES_DEPLOYABLE_UNIT"},
-	{"app-b", "hub", "CORRELATES_DEPLOYABLE_UNIT"},
-	{"hub", "app-a", "DEPLOYS_FROM"},
-	{"hub", "app-b", "DEPLOYS_FROM"},
-	{"hub", "app-a", "DISCOVERS_CONFIG_IN"},
+	{"app-a", "hub", "CORRELATES_DEPLOYABLE_UNIT", nil},
+	{"app-b", "hub", "CORRELATES_DEPLOYABLE_UNIT", nil},
+	{"hub", "app-a", "DEPLOYS_FROM", []string{siblingArgoKind, siblingValueKind}},
+	{"hub", "app-b", "DEPLOYS_FROM", []string{siblingArgoKind}},
+	{"hub", "app-a", "DISCOVERS_CONFIG_IN", nil},
+	{"app-a", "charts", "DEPLOYS_FROM", []string{siblingHelmKind}},
+	{"app-b", "charts", "DEPLOYS_FROM", []string{siblingHelmKind}},
+	{"rogue", "app-b", "DEPLOYS_FROM", []string{}},
+	// Values-only hub: the hub's values file sets each app's image, with no
+	// ArgoCD kind on the edge; vapp-c has no correlation edge back.
+	{"vapp-a", "vhub", "CORRELATES_DEPLOYABLE_UNIT", nil},
+	{"vapp-b", "vhub", "CORRELATES_DEPLOYABLE_UNIT", nil},
+	{"vhub", "vapp-a", "DEPLOYS_FROM", []string{siblingValueKind}},
+	{"vhub", "vapp-c", "DEPLOYS_FROM", []string{siblingValueKind}},
+	// Kustomize-only hub: the hub overlay pulls kapp-a's remote base.
+	{"kapp-a", "khub", "CORRELATES_DEPLOYABLE_UNIT", nil},
+	{"kapp-b", "khub", "CORRELATES_DEPLOYABLE_UNIT", nil},
+	{"khub", "kapp-a", "DEPLOYS_FROM", []string{siblingKustomizeKind}},
 }
 
 // siblingReachable returns the repositories reachable from start over the
 // stored edges whose type is in types, walking stored direction when
-// outgoing is true and against it otherwise. It mirrors what the typed
-// *1..5 traversal in the emitted Cypher would return on the stored graph,
-// so a token set that mixes directions leaks exactly as production would.
-func siblingReachable(start string, types map[string]struct{}, outgoing bool) []map[string]any {
-	hops := map[string]int64{start: 0}
-	frontier := []string{start}
-	for depth := int64(1); depth <= 5 && len(frontier) > 0; depth++ {
-		var next []string
-		for _, node := range frontier {
-			for _, edge := range siblingHubStoredEdges {
-				if _, ok := types[edge.relType]; !ok {
-					continue
-				}
-				from, to := edge.from, edge.to
-				if !outgoing {
-					from, to = edge.to, edge.from
-				}
-				if from != node {
-					continue
-				}
-				if _, seen := hops[to]; !seen {
-					hops[to] = depth
-					next = append(next, to)
-				}
-			}
-		}
-		frontier = next
+// outgoing is true and against it otherwise. It enumerates every
+// relationship-unique path up to 5 hops, as the typed *1..5 traversal in the
+// emitted Cypher does, and keeps the minimum hop per repository, so a token
+// set that mixes directions leaks exactly as production would. The
+// DEPLOYS_FROM evidence partition and the incoming hub-own-app rule apply
+// only when the emitted Cypher carries the matching predicate, so a query
+// that drops either leaks too.
+func siblingReachable(start string, cypher string, outgoing bool) []map[string]any {
+	types := siblingTraversalTypes(cypher)
+	predicate := deploysFromIncomingPathPredicate
+	if outgoing {
+		predicate = deploysFromOutgoingPathPredicate
 	}
+	partitioned := strings.Contains(cypher, predicate)
+	ownApp := !outgoing && strings.Contains(cypher, deploysFromHubOwnAppClause)
+	hops := map[string]int64{start: 0}
+	var walk func(node string, path []int)
+	walk = func(node string, path []int) {
+		if len(path) == 5 {
+			return
+		}
+		for idx, edge := range siblingHubStoredEdges {
+			if _, ok := types[edge.relType]; !ok || slices.Contains(path, idx) {
+				continue
+			}
+			from, to := edge.from, edge.to
+			if !outgoing {
+				from, to = edge.to, edge.from
+			}
+			if from != node {
+				continue
+			}
+			next := append(slices.Clone(path), idx)
+			if partitioned && !siblingEdgeAdmitted(idx, outgoing, ownApp) {
+				continue
+			}
+			if h, seen := hops[to]; !seen || int64(len(next)) < h {
+				hops[to] = int64(len(next))
+			}
+			walk(to, next)
+		}
+	}
+	walk(start, nil)
 	rows := []map[string]any{}
 	for repo, h := range hops {
 		if repo == start {
@@ -78,6 +130,27 @@ func siblingReachable(start string, types map[string]struct{}, outgoing bool) []
 		rows = append(rows, map[string]any{"repo": repo, "repo_id": "repo-" + repo, "hops": h})
 	}
 	return rows
+}
+
+// siblingEdgeAdmitted applies the production per-edge rule to one stored
+// edge: the evidence partition (repositoryImpactEdgeAdmitsDirection) and, on
+// the incoming walk, the Cypher-only hub-own-app rule
+// (deploysFromHubOwnAppClause): a DEPLOYS_FROM edge whose target correlates
+// back to its source is not walked incoming.
+func siblingEdgeAdmitted(idx int, outgoing, ownApp bool) bool {
+	edge := siblingHubStoredEdges[idx]
+	if !repositoryImpactEdgeAdmitsDirection(edge.relType, edge.kinds, outgoing) {
+		return false
+	}
+	if outgoing || !ownApp || edge.relType != "DEPLOYS_FROM" {
+		return true
+	}
+	for _, back := range siblingHubStoredEdges {
+		if back.relType == "CORRELATES_DEPLOYABLE_UNIT" && back.from == edge.to && back.to == edge.from {
+			return false
+		}
+	}
+	return true
 }
 
 func siblingTraversalTypes(cypher string) map[string]struct{} {
@@ -98,9 +171,9 @@ func siblingBlastRepos(t *testing.T, target string) []string {
 				case strings.Contains(cypher, "SATISFIED_BY"), strings.Contains(cypher, "CONTAINS]-(tier:Tier)"):
 					return []map[string]any{}, nil
 				case strings.Contains(cypher, "<-[:"):
-					return siblingReachable(target, siblingTraversalTypes(cypher), false), nil
+					return siblingReachable(target, cypher, false), nil
 				case strings.Contains(cypher, "]->(a:Repository)"):
-					return siblingReachable(target, siblingTraversalTypes(cypher), true), nil
+					return siblingReachable(target, cypher, true), nil
 				default:
 					t.Fatalf("unexpected cypher: %s", cypher)
 					return nil, nil
@@ -135,21 +208,35 @@ func siblingBlastRepos(t *testing.T, target string) []string {
 func TestBlastRadiusSiblingAppDoesNotLeakThroughSharedHub(t *testing.T) {
 	t.Parallel()
 
-	for _, app := range []string{"app-a", "app-b"} {
-		if repos := siblingBlastRepos(t, app); len(repos) != 0 {
-			t.Errorf("blast radius of %s leaked through the shared hub: %v, want none (no hub, no sibling)", app, repos)
+	for target, want := range map[string][]string{
+		// Negatives: an app reports neither its hub, its sibling, nor the
+		// chart repository it consumes; the unannotated edge stays dark.
+		"app-a": {},
+		"app-b": {},
+		"rogue": {},
+		// Positives: the hub deploys both apps (not the chart they consume);
+		// the chart repository impacts both consumers (not their hub).
+		"hub":    {"app-a", "app-b"},
+		"charts": {"app-a", "app-b"},
+		// A values image reference deploys the app: the hub impacts every
+		// app it sets an image for (vapp-c has no correlation edge), and no
+		// app reaches the hub or a sibling through it.
+		"vhub":   {"vapp-a", "vapp-b", "vapp-c"},
+		"vapp-a": {},
+		"vapp-b": {},
+		"vapp-c": {},
+		// A hub overlay that reads its own app kapp-a's base is a hub edge,
+		// not a consumer one: no app reports the hub or a sibling (F7), and
+		// the hub still reaches both apps over correlation.
+		"kapp-a": {},
+		"kapp-b": {},
+		"khub":   {"kapp-a", "kapp-b"},
+	} {
+		got := siblingBlastRepos(t, target)
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("blast radius of %s = %v, want %v", target, got, want)
 		}
-	}
-	hubRepos := siblingBlastRepos(t, "hub")
-	if len(hubRepos) != 2 {
-		t.Fatalf("blast radius of hub = %v, want [app-a app-b]", hubRepos)
-	}
-	seen := map[string]bool{}
-	for _, repo := range hubRepos {
-		seen[repo] = true
-	}
-	if !seen["app-a"] || !seen["app-b"] || seen["hub"] {
-		t.Fatalf("blast radius of hub = %v, want exactly app-a and app-b", hubRepos)
 	}
 }
 
@@ -161,15 +248,16 @@ func TestChangeSurfaceSiblingAppDoesNotLeakThroughSharedHub(t *testing.T) {
 	if changeSurfacePathMatchesBranch([]changeSurfaceRelEdge{{relType: "CORRELATES_DEPLOYABLE_UNIT"}}, false) {
 		t.Error("outgoing branch must reject CORRELATES_DEPLOYABLE_UNIT (stored app->hub)")
 	}
-	if changeSurfacePathMatchesBranch([]changeSurfaceRelEdge{{relType: "CORRELATES_DEPLOYABLE_UNIT"}, {relType: "DEPLOYS_FROM"}}, false) {
+	hubDeploys := changeSurfaceRelEdge{relType: "DEPLOYS_FROM", evidenceKinds: []string{siblingArgoKind}}
+	if changeSurfacePathMatchesBranch([]changeSurfaceRelEdge{{relType: "CORRELATES_DEPLOYABLE_UNIT"}, hubDeploys}, false) {
 		t.Error("outgoing branch must reject the app->hub->sibling bounce path")
 	}
-	for _, hubEdge := range []string{"DEPLOYS_FROM", "DISCOVERS_CONFIG_IN"} {
-		if changeSurfacePathMatchesBranch([]changeSurfaceRelEdge{{relType: hubEdge}}, true) {
-			t.Errorf("consumer branch must reject %s (stored hub->app)", hubEdge)
+	for _, hubEdge := range []changeSurfaceRelEdge{hubDeploys, {relType: "DISCOVERS_CONFIG_IN"}} {
+		if changeSurfacePathMatchesBranch([]changeSurfaceRelEdge{hubEdge}, true) {
+			t.Errorf("consumer branch must reject %s (stored hub->app)", hubEdge.relType)
 		}
-		if !changeSurfacePathMatchesBranch([]changeSurfaceRelEdge{{relType: hubEdge}}, false) {
-			t.Errorf("outgoing branch must accept %s from the hub", hubEdge)
+		if !changeSurfacePathMatchesBranch([]changeSurfaceRelEdge{hubEdge}, false) {
+			t.Errorf("outgoing branch must accept %s from the hub", hubEdge.relType)
 		}
 	}
 	if !changeSurfacePathMatchesBranch([]changeSurfaceRelEdge{{relType: "CORRELATES_DEPLOYABLE_UNIT"}}, true) {
@@ -183,7 +271,11 @@ func TestChangeSurfaceSiblingAppDoesNotLeakThroughSharedHub(t *testing.T) {
 	row := func(id, name string, depth int64, relTypes ...string) map[string]any {
 		rels := make([]any, 0, len(relTypes))
 		for _, relType := range relTypes {
-			rels = append(rels, map[string]any{"type": relType, "properties": map[string]any{"reason": "fixture"}})
+			props := map[string]any{"reason": "fixture"}
+			if relType == "DEPLOYS_FROM" {
+				props["evidence_kinds"] = []any{siblingArgoKind}
+			}
+			rels = append(rels, map[string]any{"type": relType, "properties": props})
 		}
 		return map[string]any{
 			"id": id, "name": name, "labels": []any{"Repository"}, "repo_id": id, "depth": depth, "rels": rels,

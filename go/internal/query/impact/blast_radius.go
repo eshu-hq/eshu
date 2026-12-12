@@ -29,7 +29,7 @@ import (
 // See docs/public/reference/nornicdb-pitfalls.md and #5279.
 
 // blastRadiusRepositoryCypher returns repos that transitively consume the
-// target over the incoming repository impact set (see blast_radius_rows.go),
+// target over the incoming impact set (edge_materialization_gate.go),
 // with shortest hop distance. Hub outgoing targets and Crossplane claim
 // consumers merge from blast_radius_rows.go (#12644).
 // #5167 W3 P1: each affected-repo query pushes the caller's grant predicate on
@@ -44,14 +44,14 @@ import (
 // bind, and stays within the NornicDB single-clause / CALL{UNION}-plain-outer
 // contract documented above (a bound-node property WHERE, not an OPTIONAL MATCH
 // / DISTINCT / post-CALL clause).
-const blastRadiusRepositoryCypher = `MATCH path=(s:Repository)<-[:DEPENDS_ON|USES_MODULE|READS_CONFIG_FROM|CORRELATES_DEPLOYABLE_UNIT*1..5]-(a:Repository)
-WHERE s.name CONTAINS $target_name AND a <> s%s
+const blastRadiusRepositoryCypher = `MATCH path=(s:Repository)<-[:DEPENDS_ON|USES_MODULE|READS_CONFIG_FROM|CORRELATES_DEPLOYABLE_UNIT|DEPLOYS_FROM*1..5]-(a:Repository)
+WHERE s.name CONTAINS $target_name AND a <> s%s%s
 RETURN a.name AS repo, a.id AS repo_id, min(length(path)) AS hops
 ORDER BY hops, repo, repo_id
 LIMIT $limit`
 
 func BlastRadiusRepositoryQuery(access querycontract.RepositoryAccessFilter) string {
-	return fmt.Sprintf(blastRadiusRepositoryCypher, access.GraphPredicateOnProperty("a", "id"))
+	return fmt.Sprintf(blastRadiusRepositoryCypher, deploysFromIncomingPathPredicate, access.GraphPredicateOnProperty("a", "id"))
 }
 
 // blastRadiusTerraformSourceReposCypher resolves the repositories that DEFINE
@@ -77,14 +77,14 @@ func blastRadiusTerraformSourceReposQuery(access querycontract.RepositoryAccessF
 // its name with an unrelated indexed repo does not pull that repo's dependents
 // into the blast radius. Typed traversal, single clause; `*1..5` (never `*0..5`,
 // which projects literal text for the zero-length row on this build).
-const blastRadiusDependentsByIDCypher = `MATCH path=(s:Repository)<-[:DEPENDS_ON|USES_MODULE|READS_CONFIG_FROM|CORRELATES_DEPLOYABLE_UNIT*1..5]-(a:Repository)
-WHERE s.id IN $repo_ids AND a <> s%s
+const blastRadiusDependentsByIDCypher = `MATCH path=(s:Repository)<-[:DEPENDS_ON|USES_MODULE|READS_CONFIG_FROM|CORRELATES_DEPLOYABLE_UNIT|DEPLOYS_FROM*1..5]-(a:Repository)
+WHERE s.id IN $repo_ids AND a <> s%s%s
 RETURN a.name AS repo, a.id AS repo_id, min(length(path)) AS hops
 ORDER BY hops, repo, repo_id
 LIMIT $limit`
 
 func blastRadiusDependentsByIDQuery(access querycontract.RepositoryAccessFilter) string {
-	return fmt.Sprintf(blastRadiusDependentsByIDCypher, access.GraphPredicateOnProperty("a", "id"))
+	return fmt.Sprintf(blastRadiusDependentsByIDCypher, deploysFromIncomingPathPredicate, access.GraphPredicateOnProperty("a", "id"))
 }
 
 // blastRadiusCrossplaneCypher resolves repositories whose claims are satisfied
