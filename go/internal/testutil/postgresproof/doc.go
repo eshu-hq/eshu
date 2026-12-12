@@ -51,6 +51,16 @@
 // schema, shared by the isolated-schema guards so their fingerprints cannot
 // drift apart; FirstSchemaObjects caps a failure listing.
 //
+// WaitAllVisible vacuums one proof table until pg_class reports every heap
+// page all-visible, bounded by VisibilityWaitTimeout, so a proof can require
+// an index-only scan with Heap Fetches: 0. One VACUUM is not a guarantee. In
+// CI (#12618) the plan matched a heap VACUUM could not mark all-visible;
+// holding a same-database snapshot reproduces that locally, but the CI cause
+// was not captured. The wait, and the report it fails with, let the next
+// failure name its cause. VisibilityDiagnostics returns the same report for a
+// failing assertion to log: the pg_class coverage and the possible horizon
+// holders.
+//
 // RaisePoolForConcurrentClaimers sizes a proof pool so concurrent claim
 // loops never serialize behind one connection: one pinned connection per
 // claimer plus spare connections for seeding, assertions, and cleanup,

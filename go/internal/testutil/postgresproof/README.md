@@ -39,6 +39,18 @@ owns those steps after it receives the isolated connection.
   connection per concurrent claimer plus slack, so claim-race proofs never
   serialize behind one connection (pool.go). Callers prove the concurrency
   is real with distinct `pg_backend_pid` values and pool stats, not sleeps.
+- `WaitAllVisible` runs `VACUUM ANALYZE` on an ordinary table or materialized
+  view until `pg_class` shows every page all-visible, bounded by
+  `VisibilityWaitTimeout` (15s), then fails the test with the
+  `VisibilityDiagnostics` report (visibility.go, #12618). Any other relation
+  kind (a partitioned parent, a view) fails before the first VACUUM. It never sets planner
+  settings or runs `VACUUM (FREEZE)`; a proof that needs `Heap Fetches: 0`
+  should also seed with `SET LOCAL synchronous_commit = on`.
+- `VisibilityDiagnostics` returns `relpages`/`relallvisible`/`reltuples` and
+  the possible horizon holders: same-database backends with `backend_xmin` or
+  `backend_xid`, this database's `pg_prepared_xacts`, and replication slots
+  with `xmin` or `catalog_xmin`. Finding none does not establish a cause
+  (visibility_report.go).
 - `OpenBootstrapTemplate` builds one template database per (proof server,
   flavour) per test process with the caller's apply and caches it;
   `OpenBootstrapTemplateClone` (or the error-returning
