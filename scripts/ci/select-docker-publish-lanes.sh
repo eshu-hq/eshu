@@ -180,7 +180,7 @@ while IFS= read -r path; do
         image=true
       fi
       ;;
-    .github/workflows/docker-publish.yml|scripts/ci/select-docker-publish-lanes.sh)
+    .github/workflows/docker-publish.yml|.github/workflows/docker-publish-pr.yml|scripts/ci/select-docker-publish-lanes.sh)
       image=true
       apkfloors=true
       scannerpins=true

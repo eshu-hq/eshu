@@ -1,8 +1,10 @@
 # Frozen synchronize applicability before central PR scheduling (#8847).
+# #12576: Read-only PR build and verification workflow partitioned from
+# write-scoped docker-publish.yml.
 schema_version: 1
 workflows:
-- file: docker-publish.yml
-  name: Publish Image
+- file: docker-publish-pr.yml
+  name: Publish Image (PR)
   synchronize: true
   branches:
   - main
@@ -16,6 +18,7 @@ workflows:
   - Dockerfile
   - .dockerignore
   - .github/workflows/docker-publish.yml
+  - .github/workflows/docker-publish-pr.yml
   - scripts/ci/select-docker-publish-lanes.sh
   - scripts/ci/test-docker-publish-extracted-steps.sh
   - scripts/verify-apk-floors.sh
@@ -44,17 +47,13 @@ workflows:
   - package.json
   - package-lock.json
   - .nvmrc
-  - specs/ci-pr-workflows.d/docker-publish.yml
+  - specs/ci-pr-workflows.d/docker-publish-pr.yml
   jobs:
-  - attach-release-sbom
-  - build-and-push-console-image
-  - build-and-push-image
-  - build-and-push-mock-images
+  - build-console-image
+  - build-image
+  - build-mock-images
   - changes
-  - promote-moving-tags
-  - publish-ci-service-mirrors
   - verify-apk-floors
-  - verify-public-ci-service-mirrors
   - verify-reproducibility
   - verify-satellite-gates
   - verify-scanner-digest-pins

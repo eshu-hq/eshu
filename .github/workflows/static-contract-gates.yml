@@ -37,6 +37,8 @@ on:
       - '.github/openapi-known-drift.txt'
       - '.github/workflows/static-contract-gates.yml'
       - '.github/workflows/docker-publish.yml'
+      - '.github/workflows/docker-publish-pr.yml'
+      - '.github/workflows/test.yml'
       - '.github/workflows/security-scan.yml'
   workflow_dispatch:
 

@@ -52,7 +52,7 @@ run_mirror_mode_selftests() {
     hit && sub(/^    if: /, "      ") { print "    if: >-"; hit = 0 }
     { print }' "${workflow}" > "${scratch}/block-if.yml"
   expect_violation "${scratch}/block-if.yml" 'build-and-push-mock-images release condition' 'block-scalar if'
-  sed "/^  changes:/,/^  verify-apk-floors:/s/inputs.mode == 'release'/inputs.mode == 'ci-mirrors-publish'/" \
+  sed "/^  changes:/,/^  verify-satellite-gates:/s/inputs.mode == 'release'/inputs.mode == 'ci-mirrors-publish'/" \
     "${workflow}" > "${scratch}/bad.yml"
   expect_violation "${scratch}/bad.yml" 'changes release condition' 'mirror-dispatch violation'
   # One seeded flip per guarded release job (#12499): flipping a single
@@ -64,10 +64,9 @@ run_mirror_mode_selftests() {
     file_order+=("${line}")
   done < <(awk '/^jobs:$/{ in_jobs = 1 } in_jobs && /^  [A-Za-z][A-Za-z0-9_-]*:$/{ print substr($0, 3, length($0) - 3) }' "${workflow}")
   [[ "${#file_order[@]}" -gt 0 ]] || fail 'seeded flips found no job headers in the workflow'
-  guarded_jobs=(changes verify-apk-floors build-and-push-image
+  guarded_jobs=(changes verify-satellite-gates build-and-push-image
     build-and-push-mock-images build-and-push-console-image promote-moving-tags
-    verify-reproducibility verify-satellite-gates verify-scanner-digest-pins
-    attach-release-sbom)
+    verify-reproducibility attach-release-sbom)
   for guarded in "${guarded_jobs[@]}"; do
     next=""
     for (( i = 0; i < ${#file_order[@]}; i++ )); do
@@ -250,9 +249,12 @@ run_mirror_mode_selftests() {
   awk '/^        type: choice$/ && !done { print "        type: string"; skip = 4; done = 1; next } skip > 0 { skip--; next } { print }' \
     "${workflow}" > "${scratch}/mode-freeform.yml"
   expect_violation "${scratch}/mode-freeform.yml" 'pinned release choice' 'freeform mode input'
-  awk '/^  workflow_call:$/{ in_call = 1 } in_call && /^    inputs:$/{ print; print "      mode:"; print "        required: false"; print "        type: string"; print "        default: ci-mirrors-publish"; in_call = 0; next } { print }' \
-    "${workflow}" > "${scratch}/call-mode.yml"
-  expect_violation "${scratch}/call-mode.yml" 'plan contract' 'added workflow_call mode input'
+  awk '{ print } /^on:$/ { print "  workflow_call:" }' \
+    "${workflow}" > "${scratch}/on-call.yml"
+  expect_violation "${scratch}/on-call.yml" 'pinned event set' 're-added workflow_call trigger on publish workflow'
+  awk '{ print } /^on:$/ { print "  pull_request:" }' \
+    "${workflow}" > "${scratch}/on-pr.yml"
+  expect_violation "${scratch}/on-pr.yml" 'pinned event set' 'added pull_request trigger on publish workflow'
 
   # Pinned workflow-level settings (#12499): top-level permissions, env,
   # and defaults merge into every job, so any drift must fail naming it.
@@ -281,9 +283,9 @@ run_mirror_mode_selftests() {
   awk '{ print } /^  publish-ci-service-mirrors:$/{ print "    defaults:"; print "      run:"; print "        shell: bash" }' \
     "${workflow}" > "${scratch}/mirror-defaults.yml"
   expect_violation "${scratch}/mirror-defaults.yml" 'carries a defaults' 'mirror-job defaults block'
-  awk '/^  [A-Za-z][A-Za-z0-9_-]*:$/{ in_target = ($0 == "  verify-apk-floors:") } in_target && /^    permissions:$/{ skip_block = 1; next } skip_block && /^      /{ next } skip_block { skip_block = 0 } { print }' \
+  awk '/^  [A-Za-z][A-Za-z0-9_-]*:$/{ in_target = ($0 == "  verify-satellite-gates:") } in_target && /^    permissions:$/{ skip_block = 1; next } skip_block && /^      /{ next } skip_block { skip_block = 0 } { print }' \
     "${workflow}" > "${scratch}/no-job-permissions.yml"
-  rg -q '^  verify-apk-floors:$' "${scratch}/no-job-permissions.yml" ||
+  rg -q '^  verify-satellite-gates:$' "${scratch}/no-job-permissions.yml" ||
     fail 'seeded permissions strip removed the job itself'
   expect_violation "${scratch}/no-job-permissions.yml" 'without an allowlist entry' 'job without permissions'
   awk '{ print } /^  changes:$/{ print "    uses: ./.github/workflows/evil-reusable.yml" }' \
@@ -360,10 +362,10 @@ run_mirror_mode_selftests() {
 
   # Release-job permission values are pinned, not only their presence.
   awk '/^  [A-Za-z][A-Za-z0-9_-]*:$/ { job = $0 } { print }
-    job == "  verify-apk-floors:" && /^      contents: read$/ {
+    job == "  verify-satellite-gates:" && /^      contents: read$/ {
       print "      packages: write"; print "      id-token: write"
     }' "${workflow}" > "${scratch}/release-perms.yml"
-  expect_violation "${scratch}/release-perms.yml" 'verify-apk-floors permissions' 'widened release-job permissions'
+  expect_violation "${scratch}/release-perms.yml" 'verify-satellite-gates permissions' 'widened release-job permissions'
   awk '{ print } /^  changes:$/ { print "    permissions:"; print "      packages: write" }' \
     "${workflow}" > "${scratch}/changes-perms.yml"
   expect_violation "${scratch}/changes-perms.yml" 'changes permissions' 'permissions added to the changes job'
