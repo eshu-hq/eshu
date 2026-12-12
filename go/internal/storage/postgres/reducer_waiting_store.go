@@ -137,7 +137,9 @@ func waitingFenceDomains(failureClass string) []string {
 
 // insertWaitingItemQuery parks one wait row. The primary-key upsert keeps a
 // repeated Fail for the same wait idempotent: the first deferral wins as the
-// anchor and later ones only refresh updated_at.
+// anchor and later ones only refresh updated_at. Exception (#12621): if the
+// waiting audit deletes a stale wait row right as a concurrent re-park arrives,
+// the re-park inserts a fresh row and restarts first_deferred_at at that time.
 const insertWaitingItemQuery = `
 INSERT INTO reducer_waiting_items (
     work_item_id, waits_for_kind, waits_for_key, scope_id, generation_id,

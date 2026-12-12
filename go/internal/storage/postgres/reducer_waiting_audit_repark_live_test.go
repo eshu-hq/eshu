@@ -260,7 +260,9 @@ func TestWaitingAuditReconcileSkipsUncommittedReparkLive(t *testing.T) {
 // TestWaitingAuditReparkDuringReconcileDeleteLive holds the audit at its
 // DELETE and starts the re-park there. The re-park either finishes (nothing
 // stops it) or queues behind the audit's wait-row lock; either way its wait
-// row must exist afterwards.
+// row must exist afterwards. When the audit commits its delete before the
+// re-park inserts, the re-park writes a fresh row (restarting first_deferred_at
+// as documented on insertWaitingItemQuery).
 func TestWaitingAuditReparkDuringReconcileDeleteLive(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()

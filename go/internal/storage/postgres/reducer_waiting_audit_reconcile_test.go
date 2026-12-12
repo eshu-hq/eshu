@@ -173,6 +173,15 @@ func TestWaitingAuditReconcileLocksWaitRowBeforeDelete(t *testing.T) {
 			skipReason: "queue_row_parked",
 			steps:      append(slices.Clone(prefix), "tx:state", "tx:rollback"),
 		},
+		{
+			name: "retrying queue row with non-waiting failure class is deleted",
+			database: &reconcileFakeDB{
+				poolState: claimedQueueState(),
+				txState:   []any{"retrying", sql.NullString{String: "transient_db_error", Valid: true}},
+			},
+			reconciled: 1,
+			steps:      append(slices.Clone(prefix), "tx:state", "tx:delete", "tx:commit"),
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
