@@ -224,7 +224,10 @@ ON CONFLICT (canonical_key) DO NOTHING;
 	// surfacing later as a misleading Seq Scan plan mismatch.
 	var heapPages, allVisible int
 	if err := database.QueryRowContext(ctx,
-		`SELECT relpages, relallvisible FROM pg_class WHERE relname = 'supply_chain_impact_canonical_winners'`).
+		`SELECT relpages, relallvisible FROM pg_class
+			  WHERE relname = 'supply_chain_impact_canonical_winners'
+			    AND relkind IN ('r', 'p')
+			    AND relnamespace = 'public'::regnamespace`).
 		Scan(&heapPages, &allVisible); err != nil {
 		t.Fatalf("read winners visibility stats: %v", err)
 	}
@@ -318,6 +321,12 @@ ON CONFLICT (canonical_key) DO NOTHING;
 // usual). OpenDisposableBootstrapDatabase clones RuntimeParams onto the
 // disposable database pool, so every connection opened for this proof flushes
 // commit WAL even when the server runs with CI's synchronous_commit = off.
+//
+// The URL-versus-keyword dispatch matches pgconn.ParseConfig, which checks the
+// same two lowercase scheme prefixes, so a DSN pgx rejects is still rejected
+// here. In keyword/value form an existing synchronous_commit setting needs no
+// removal: pgconn's keyword parser stores settings in a map, so the appended
+// setting is the one that takes effect.
 func withSynchronousCommitOn(t *testing.T, dsn string) string {
 	t.Helper()
 	trimmed := strings.TrimSpace(dsn)
