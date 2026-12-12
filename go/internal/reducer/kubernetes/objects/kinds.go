@@ -83,14 +83,52 @@ var resourceKinds = map[string]string{
 // GVR resource segments to its authoritative family. Any mismatch between
 // payload family and GVR family, or any unmapped GVR on a non-crossplane
 // family, is quarantined as input_invalid.
-var platformResourceFamilies = map[string]string{
-	"appprojects":       platformFamilyArgoCD,
-	"configurations":    platformFamilyCrossplane,
-	"providerconfigs":   platformFamilyCrossplane,
-	"nodepools":         platformFamilyKarpenter,
-	"ec2nodeclasses":    platformFamilyKarpenter,
-	"grafanadashboards": platformFamilyGrafana,
-	"grafanafolders":    platformFamilyGrafana,
+type platformStaticResourceRule struct {
+	family        string
+	exactGroups   []string
+	groupSuffixes []string
+}
+
+func (r platformStaticResourceRule) allowsGroup(group string) bool {
+	for _, g := range r.exactGroups {
+		if group == g {
+			return true
+		}
+	}
+	for _, suffix := range r.groupSuffixes {
+		if strings.HasSuffix(group, suffix) && len(group) > len(suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+var platformResourceFamilies = map[string]platformStaticResourceRule{
+	"appprojects":       {family: platformFamilyArgoCD, exactGroups: []string{"argoproj.io"}},
+	"configurations":    {family: platformFamilyCrossplane, exactGroups: []string{"pkg.crossplane.io"}},
+	"providerconfigs":   {family: platformFamilyCrossplane, exactGroups: []string{"pkg.crossplane.io"}, groupSuffixes: []string{".crossplane.io", ".upbound.io"}},
+	"nodepools":         {family: platformFamilyKarpenter, exactGroups: []string{"karpenter.sh"}},
+	"ec2nodeclasses":    {family: platformFamilyKarpenter, exactGroups: []string{"karpenter.k8s.aws"}},
+	"grafanadashboards": {family: platformFamilyGrafana, exactGroups: []string{"grafana.integreatly.org"}},
+	"grafanafolders":    {family: platformFamilyGrafana, exactGroups: []string{"grafana.integreatly.org"}},
+}
+
+// deniedDynamicPlatformResources blocks core/built-in Kubernetes resources
+// from ever projecting through the dynamic Crossplane path even under a custom
+// API group.
+var deniedDynamicPlatformResources = map[string]struct{}{
+	"configmaps":               {},
+	"horizontalpodautoscalers": {},
+	"ingresses":                {},
+	"namespaces":               {},
+	"networkpolicies":          {},
+	"nodes":                    {},
+	"persistentvolumeclaims":   {},
+	"persistentvolumes":        {},
+	"poddisruptionbudgets":     {},
+	"secrets":                  {},
+	"serviceaccounts":          {},
+	"services":                 {},
 }
 
 // splitGVR parses the collector's "group/version/resource" label, where the

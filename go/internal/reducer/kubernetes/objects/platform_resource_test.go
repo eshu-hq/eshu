@@ -390,3 +390,52 @@ func TestProjectPlatformResourceMissingRequiredAndVersionSkew(t *testing.T) {
 		t.Fatalf("schema skew err = %v, want ErrUnsupportedSchemaMajor", err)
 	}
 }
+
+func TestProjectPlatformResourceRejectsSpoofedGroupsAndCoreResources(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name   string
+		family string
+		gvr    string
+		kind   string
+	}{
+		{"core secrets as crossplane", "crossplane", "core/v1/secrets", "Secret"},
+		{"core services as crossplane", "crossplane", "core/v1/services", "Service"},
+		{"core configmaps as crossplane", "crossplane", "core/v1/configmaps", "ConfigMap"},
+		{"apps deployments as crossplane", "crossplane", "apps/v1/deployments", "Deployment"},
+		{"rbac k8s.io group as crossplane", "crossplane", "rbac.authorization.k8s.io/v1/clusterroles", "ClusterRole"},
+		{"custom group secrets as crossplane", "crossplane", "platform.example.com/v1/secrets", "Secret"},
+		{"spoofed argocd appprojects group", "argocd", "evil.example.io/v9/appprojects", "AppProject"},
+		{"spoofed karpenter nodepools group", "karpenter", "evil.example.io/v1/nodepools", "NodePool"},
+		{"spoofed crossplane providerconfigs group", "crossplane", "evil.example.io/v1/providerconfigs", "ProviderConfig"},
+		{"spoofed grafana dashboards group", "grafana", "evil.example.io/v1beta1/grafanadashboards", "GrafanaDashboard"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env := facts.Envelope{
+				FactID:       "fact-" + tc.name,
+				ScopeID:      "scope-1",
+				GenerationID: "gen-1",
+				FactKind:     cloud.KubernetesPlatformResourceFactKind,
+				Payload: map[string]any{
+					"schema_version":         "1.0.0",
+					"object_id":              "obj-" + tc.name,
+					"cluster_id":             "cluster-1",
+					"family":                 tc.family,
+					"group_version_resource": tc.gvr,
+					"kind":                   tc.kind,
+					"name":                   "sample",
+					"namespace":              "default",
+					"uid":                    "uid-1",
+				},
+			}
+			_, err := buildPlatformResource(env)
+			if err == nil {
+				t.Fatalf("buildPlatformResource(%s) succeeded, want input_invalid error", tc.gvr)
+			}
+		})
+	}
+}

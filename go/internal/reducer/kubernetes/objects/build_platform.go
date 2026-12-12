@@ -137,7 +137,12 @@ func decodePlatformResource(env facts.Envelope) (platformResource, error) {
 	}
 	var decoded platformResource
 	if err := json.Unmarshal(rawBytes, &decoded); err != nil {
-		return platformResource{}, platformInputInvalid("", fmt.Errorf("decode platform_resource payload: %w", err))
+		field := ""
+		var typeErr *json.UnmarshalTypeError
+		if errors.As(err, &typeErr) {
+			field = typeErr.Field
+		}
+		return platformResource{}, platformInputInvalid(field, fmt.Errorf("decode platform_resource payload: %w", err))
 	}
 	switch decoded.Family {
 	case platformFamilyArgoCD, platformFamilyCrossplane, platformFamilyKarpenter, platformFamilyGrafana:
@@ -188,28 +193,58 @@ func isASCIIAlphaNum(c byte) bool {
 	return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
 }
 
+// isDeniedDynamicPlatformGroup blocks core, single-label built-in Kubernetes
+// groups (apps, batch, policy, autoscaling, etc.), *.k8s.io / *.kubernetes.io
+// groups, and static non-crossplane operator groups from the dynamic
+// Crossplane path.
+func isDeniedDynamicPlatformGroup(group string) bool {
+	lower := strings.ToLower(group)
+	if !strings.Contains(lower, ".") {
+		return true
+	}
+	switch lower {
+	case "k8s.io", "kubernetes.io", "argoproj.io", "karpenter.sh", "karpenter.k8s.aws", "grafana.integreatly.org", "external-secrets.io":
+		return true
+	}
+	if strings.HasSuffix(lower, ".k8s.io") || strings.HasSuffix(lower, ".kubernetes.io") {
+		return true
+	}
+	return false
+}
+
 // resolvePlatformResourceKind enforces the arbiter authority rule:
-//   - For the seven static platform resources, the reducer derives kind
-//     strictly from resourceKinds[resource] and rejects any family mismatch.
+//   - For the seven static platform resources, the reducer validates BOTH the
+//     authoritative API group and family, then derives kind strictly from
+//     resourceKinds[resource].
 //   - For non-crossplane families, any unmapped GVR is rejected.
-//   - For family == "crossplane" only, an unmapped custom GVR (not in
-//     resourceKinds) accepts a validated PascalCase payload kind.
+//   - For family == "crossplane" only, an unmapped custom CRD GVR (must carry
+//     a non-built-in DNS API group and non-reserved resource) accepts a
+//     validated PascalCase payload kind.
 func resolvePlatformResourceKind(family, gvr, payloadKind string) (string, error) {
-	_, _, resource, ok := parsePlatformGVR(gvr)
+	group, _, resource, ok := parsePlatformGVR(gvr)
 	if !ok {
 		return "", platformInputInvalid("group_version_resource", fmt.Errorf("%w: %q", errPlatformResourceInvalidGVR, gvr))
 	}
-	if expectedFamily, isStatic := platformResourceFamilies[resource]; isStatic {
-		if family != expectedFamily {
-			return "", platformInputInvalid("family", fmt.Errorf("%w: resource %q expects %q, got %q", errPlatformResourceFamilyMismatch, resource, expectedFamily, family))
+	if rule, isStatic := platformResourceFamilies[resource]; isStatic {
+		if family != rule.family {
+			return "", platformInputInvalid("family", fmt.Errorf("%w: resource %q expects %q, got %q", errPlatformResourceFamilyMismatch, resource, rule.family, family))
+		}
+		if !rule.allowsGroup(group) {
+			return "", platformInputInvalid("group_version_resource", fmt.Errorf("%w: group %q not authoritative for %q", errPlatformResourceUnmappedGVR, group, resource))
 		}
 		return resourceKinds[resource], nil
 	}
 	if family != platformFamilyCrossplane {
 		return "", platformInputInvalid("group_version_resource", fmt.Errorf("%w: %q for family %q", errPlatformResourceUnmappedGVR, gvr, family))
 	}
+	if isDeniedDynamicPlatformGroup(group) {
+		return "", platformInputInvalid("group_version_resource", fmt.Errorf("%w: group %q is denied for dynamic crossplane resources", errPlatformResourceUnmappedGVR, group))
+	}
 	if _, reservedStatic := resourceKinds[resource]; reservedStatic {
 		return "", platformInputInvalid("group_version_resource", fmt.Errorf("%w: %q is a non-platform resource", errPlatformResourceUnmappedGVR, gvr))
+	}
+	if _, deniedCore := deniedDynamicPlatformResources[resource]; deniedCore {
+		return "", platformInputInvalid("group_version_resource", fmt.Errorf("%w: %q is a core/built-in resource", errPlatformResourceUnmappedGVR, gvr))
 	}
 	if !isValidKubernetesKind(payloadKind) {
 		return "", platformInputInvalid("kind", fmt.Errorf("%w: got %q", errPlatformResourceInvalidKind, payloadKind))
@@ -273,7 +308,10 @@ func buildPlatformResource(env facts.Envelope) (built, error) {
 	case platformFamilyCrossplane:
 		if pr.Crossplane != nil {
 			cs := summary{}
-			cs.str("package_ref", pr.Crossplane.PackageRef)
+			if pr.Crossplane.PackageRef != nil {
+				clean := StripURLCredentials(*pr.Crossplane.PackageRef)
+				cs.str("package_ref", &clean)
+			}
 			cs.strs("depends_on_refs", pr.Crossplane.DependsOnRefs)
 			cs.str("provider_ref_name", pr.Crossplane.ProviderRefName)
 			cs.str("credential_secret_name", pr.Crossplane.CredentialSecretName)
