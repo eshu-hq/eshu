@@ -43,6 +43,13 @@
       "TestSecretsIAMTrustChainExpansionUsesPartialIndexLive"
     ]
   },
+  "go/internal/storage/postgres/secrets_iam_trust_chain_scale_live_test.go": {
+    "group": "disposable_storage",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestSecretsIAMTrustChainExpansionScaledBeforeAfterLive"
+    ]
+  },
   "go/internal/storage/postgres/supply_chain_impact_authorized_loader_engaged_live_test.go": {
     "group": "disposable_storage",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
