@@ -203,7 +203,7 @@ describe("loadServiceSpotlight", () => {
 
     expect(spot.deployedTargets).toEqual([]);
     expect(spot.limitations).toEqual([
-      "Service context could not be loaded; deployment targets and IaC references may be incomplete.",
+      "Service context could not be loaded; deployment targets, cloud resources, endpoints, and IaC references may be incomplete.",
     ]);
   });
 
@@ -223,7 +223,7 @@ describe("loadServiceSpotlight", () => {
 
     expect(spot.deployedTargets).toEqual([]);
     expect(spot.limitations).toEqual([
-      "Service context could not be loaded; deployment targets and IaC references may be incomplete.",
+      "Service context could not be loaded; deployment targets, cloud resources, endpoints, and IaC references may be incomplete.",
     ]);
   });
 
@@ -248,8 +248,94 @@ describe("loadServiceSpotlight", () => {
     expect(spot.deployedTargets).toEqual([]);
     expect(spot.iacReferences).toEqual([]);
     expect(spot.limitations).toEqual([
-      "Service context resolved to a different workload than the selected service; context-derived deployment targets and IaC references were omitted.",
+      "Service context resolved to a different workload than the selected service; context-derived deployment targets, cloud resources, endpoints, and IaC references were omitted.",
     ]);
+  });
+
+  it("maps cloud resources and endpoints from story and context and surfaces truncation", async () => {
+    const { client } = fakeClient({
+      "/api/v0/services/checkout/story": envelope({
+        repository: { id: "repository:r_checkout", name: "checkout" },
+        cloud_resources: [
+          {
+            id: "cloud:alb",
+            name: "checkout-alb",
+            resource_type: "aws_lb",
+            provider: "aws",
+            environment: "prod",
+            region: "us-east-1",
+            account_id: "111111111111",
+          },
+        ],
+        hostnames: [{ hostname: "checkout.example.com", environment: "prod" }],
+      }),
+      "/api/v0/services/checkout/context": envelope({
+        cloud_resources: [
+          {
+            id: "cloud:ecs",
+            name: "checkout-ecs-service",
+            resource_type: "aws_ecs_service",
+            provider: "aws",
+            environment: "prod",
+            region: "us-east-1",
+            account_id: "111111111111",
+          },
+        ],
+        uncorrelated_cloud_resources: [
+          { id: "cloud:cand", name: "maybe-queue", provider: "aws", resource_service: "sqs" },
+        ],
+        uncorrelated_cloud_resources_truncated: true,
+        entrypoints: [
+          {
+            type: "hostname",
+            target: "checkout.example.com",
+            environment: "prod",
+            visibility: "public",
+            relative_path: "k8s/ingress.yaml",
+          },
+        ],
+      }),
+    });
+
+    const spot = await loadServiceSpotlight(client, "checkout");
+
+    expect(spot.cloudResources.map((resource) => resource.id)).toEqual([
+      "cloud:ecs",
+      "cloud:alb",
+      "cloud:cand",
+    ]);
+    expect(spot.cloudResources.find((resource) => resource.id === "cloud:cand")?.correlated).toBe(
+      false,
+    );
+    expect(spot.endpoints).toEqual([
+      {
+        target: "checkout.example.com",
+        kind: "hostname",
+        environment: "prod",
+        visibility: "public",
+        filePath: "k8s/ingress.yaml",
+      },
+    ]);
+    expect(spot.limitations).toContain("uncorrelated_cloud_resources_truncated");
+  });
+
+  it("drops context cloud resources and endpoints on workload id mismatch", async () => {
+    const { client } = fakeClient({
+      "/api/v0/services/shared/story?service_id=workload%3Aus": envelope({
+        cloud_resources: [{ id: "cloud:story", name: "story-resource", provider: "aws" }],
+        entrypoints: [{ type: "hostname", target: "story.example.com" }],
+      }),
+      "/api/v0/workloads/workload%3Aus/context": envelope({
+        id: "workload:eu",
+        cloud_resources: [{ id: "cloud:eu", name: "eu-resource", provider: "aws" }],
+        entrypoints: [{ type: "hostname", target: "eu.example.com" }],
+      }),
+    });
+
+    const spot = await loadServiceSpotlight(client, "shared", "workload:us");
+
+    expect(spot.cloudResources.map((resource) => resource.id)).toEqual(["cloud:story"]);
+    expect(spot.endpoints.map((endpoint) => endpoint.target)).toEqual(["story.example.com"]);
   });
 
   it("guards non-string story text and non-object counts defensively", async () => {
@@ -292,6 +378,8 @@ describe("spotlightFromRow", () => {
       repoId: "repository:r_ledger",
       deployedTargets: [],
       iacReferences: [],
+      cloudResources: [],
+      endpoints: [],
       limitations: [],
       source: "demo",
       environments: ["prod"],

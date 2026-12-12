@@ -243,6 +243,123 @@ describe("ServiceDrawer live deployment evidence", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("renders cloud resources and endpoints in the live drawer", async () => {
+    const { client } = liveClient(
+      { repository: { id: "repository:r_ledger", name: "ledger" } },
+      {
+        ...richContext,
+        cloud_resources: [
+          {
+            id: "cloud:ecs",
+            name: "ledger-ecs-service",
+            resource_type: "aws_ecs_service",
+            provider: "aws",
+            environment: "prod",
+            region: "us-east-1",
+            account_id: "123456789012",
+          },
+        ],
+        entrypoints: [
+          {
+            type: "hostname",
+            target: "ledger.example.com",
+            environment: "prod",
+            visibility: "public",
+            relative_path: "k8s/ingress.yaml",
+          },
+        ],
+      },
+    );
+    renderLive(client);
+
+    expect(await screen.findByText("ledger-ecs-service")).toBeInTheDocument();
+    expect(screen.getByText("ledger.example.com")).toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "Cloud resources and endpoints" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Browse cloud inventory →" })).toHaveAttribute(
+      "href",
+      "/cloud",
+    );
+  });
+
+  it("resets cloud section expansion when switching from one service to another", async () => {
+    const billing = {
+      ...ledger,
+      id: "workload:billing-worker",
+      name: "billing-worker",
+      kind: "worker",
+      repo: "billing",
+      repoId: "repository:r_billing",
+    };
+    const twoServiceModel: ConsoleModel = { ...liveModel, services: [ledger, billing] };
+    const cloudList = (prefix: string) =>
+      Array.from({ length: 8 }, (_, i) => ({
+        id: `cloud:${prefix}-${i}`,
+        name: `${prefix}-resource-${i}`,
+        resource_type: "aws_ecs_service",
+        provider: "aws",
+        environment: "prod",
+        region: "us-east-1",
+        account_id: "123456789012",
+      }));
+    const get = vi.fn(async (path: string) => {
+      if (path.includes("ledger-nightly-reconcile") && path.includes("/story")) {
+        return envelope({ repository: { id: "repository:r_ledger", name: "ledger" } });
+      }
+      if (path.includes("ledger-nightly-reconcile") && path.includes("/context")) {
+        return envelope({ ...richContext, cloud_resources: cloudList("ledger") });
+      }
+      if (path.includes("billing-worker") && path.includes("/story")) {
+        return envelope({ repository: { id: "repository:r_billing", name: "billing" } });
+      }
+      if (path.includes("billing-worker") && path.includes("/context")) {
+        return envelope({
+          id: "workload:billing-worker",
+          kind: "worker",
+          cloud_resources: cloudList("billing"),
+        });
+      }
+      throw new Error(`unexpected GET ${path}`);
+    });
+    const client = { get } as unknown as EshuApiClient;
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <ServiceDrawer
+          name="ledger-nightly-reconcile"
+          model={twoServiceModel}
+          client={client}
+          onClose={() => {}}
+        />
+      </MemoryRouter>,
+    );
+
+    const showAll = await screen.findByRole("button", { name: "Show all (8)" });
+    fireEvent.click(showAll);
+    expect(screen.getByRole("button", { name: "Show fewer" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(screen.getByText("ledger-resource-7")).toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter>
+        <ServiceDrawer
+          name="billing-worker"
+          model={twoServiceModel}
+          client={client}
+          onClose={() => {}}
+        />
+      </MemoryRouter>,
+    );
+
+    const billingToggle = await screen.findByRole("button", { name: "Show all (8)" });
+    expect(billingToggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("billing-resource-0")).toBeInTheDocument();
+    expect(screen.queryByText("billing-resource-7")).not.toBeInTheDocument();
+  });
+
   it("resets the IaC family filter when switching from one service to another", async () => {
     const billing = {
       ...ledger,

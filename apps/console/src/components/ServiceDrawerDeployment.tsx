@@ -32,7 +32,7 @@ export function sourceHref(repoId: string, filePath?: string): string {
 }
 
 function describeLimitation(reason: string): string {
-  return reason.includes(" ") ? reason : reason.replace(/_/g, " ");
+  return reason.replace(/_/g, " ");
 }
 
 function TargetRow({ target }: { readonly target: DeployedTarget }): React.JSX.Element {

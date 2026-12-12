@@ -83,6 +83,59 @@ export interface ProvisioningChain {
   readonly config_paths?: readonly string[];
 }
 
+export interface CloudResourceRecord {
+  readonly id?: string;
+  readonly name?: string;
+  readonly kind?: string;
+  readonly resource_type?: string;
+  readonly provider?: string;
+  readonly environment?: string;
+  readonly resource_id?: string;
+  readonly arn?: string;
+  readonly account_id?: string;
+  readonly region?: string;
+  readonly relationship_basis?: string;
+  readonly resolution_mode?: string;
+  readonly evidence_source?: string;
+  readonly service_anchor_source?: string;
+  readonly service_anchor_reason?: string;
+}
+
+export interface UncorrelatedCloudResourceRecord {
+  readonly id?: string;
+  readonly name?: string;
+  readonly kind?: string;
+  readonly resource_type?: string;
+  readonly provider?: string;
+  readonly environment?: string;
+  readonly resource_service?: string;
+  readonly resource_category?: string;
+  readonly resource_id?: string;
+  readonly arn?: string;
+  readonly account_id?: string;
+  readonly region?: string;
+  readonly candidate_status?: string;
+  readonly missing_relationship?: string;
+  readonly service_anchor_status?: string;
+  readonly service_anchor_reason?: string;
+}
+
+export interface HostnameRecord {
+  readonly hostname?: string;
+  readonly environment?: string;
+  readonly relative_path?: string;
+  readonly reason?: string;
+}
+
+export interface EntrypointRecord {
+  readonly type?: string;
+  readonly target?: string;
+  readonly environment?: string;
+  readonly visibility?: string;
+  readonly relative_path?: string;
+  readonly reason?: string;
+}
+
 export type DependencyRecord =
   | string
   | {
@@ -112,6 +165,11 @@ export interface StoryResponse {
   readonly deployment_lanes?: readonly DeploymentLane[];
   readonly deployment_evidence?: DeploymentEvidence;
   readonly provisioning_source_chains?: readonly ProvisioningChain[];
+  readonly cloud_resources?: readonly CloudResourceRecord[];
+  readonly uncorrelated_cloud_resources?: readonly UncorrelatedCloudResourceRecord[];
+  readonly uncorrelated_cloud_resources_truncated?: boolean;
+  readonly hostnames?: readonly HostnameRecord[];
+  readonly entrypoints?: readonly EntrypointRecord[];
   readonly dependencies?: readonly DependencyRecord[];
   readonly limitations?: readonly string[];
 }
@@ -127,6 +185,11 @@ export interface ContextResponse {
   readonly instances?: readonly InstanceRecord[];
   readonly deployment_evidence?: DeploymentEvidence;
   readonly infrastructure?: readonly InfrastructureRecord[];
+  readonly cloud_resources?: readonly CloudResourceRecord[];
+  readonly uncorrelated_cloud_resources?: readonly UncorrelatedCloudResourceRecord[];
+  readonly uncorrelated_cloud_resources_truncated?: boolean;
+  readonly hostnames?: readonly HostnameRecord[];
+  readonly entrypoints?: readonly EntrypointRecord[];
   readonly dependencies?: readonly DependencyRecord[];
   readonly limitations?: readonly string[];
   readonly partial_reasons?: readonly string[];

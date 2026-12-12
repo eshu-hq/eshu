@@ -64,7 +64,9 @@
 }
 
 .sd-target,
-.sd-iac {
+.sd-iac,
+.sd-cloud,
+.sd-endpoint {
   display: grid;
   gap: 6px;
   min-width: 0;
@@ -77,6 +79,8 @@
 .sd-target-head,
 .sd-target-meta,
 .sd-iac-head,
+.sd-cloud-head,
+.sd-endpoint-head,
 .sd-env-row,
 .sd-families {
   display: flex;
@@ -91,7 +95,9 @@
 }
 
 .sd-target-name,
-.sd-iac-name {
+.sd-iac-name,
+.sd-cloud-name,
+.sd-endpoint-target {
   min-width: 0;
   overflow-wrap: anywhere;
   font-size: 0.82rem;
@@ -118,6 +124,18 @@
 }
 
 .sd-toggle {
+  margin-top: 8px;
+}
+
+.sd-cloud-list {
+  margin-top: 8px;
+}
+
+.sd-cloud-meta {
+  overflow-wrap: anywhere;
+}
+
+.sd-cloud-browse {
   margin-top: 8px;
 }
 

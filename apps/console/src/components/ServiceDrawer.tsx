@@ -4,6 +4,7 @@ import { Link } from "react-router";
 
 import { TruthChip, FreshDot, Badge } from "./atoms";
 import { GraphCanvas } from "./GraphCanvas";
+import { CloudResourcesSection } from "./ServiceDrawerCloud";
 import {
   DeployedSection,
   IacSection,
@@ -174,6 +175,11 @@ export function ServiceDrawer({
               </dl>
 
               <DeployedSection spot={spot} />
+              <CloudResourcesSection
+                key={`cloud\u0000${exposureServiceID}\u0000${spot.name}\u0000${spot.repoId}`}
+                spot={spot}
+                onClose={onClose}
+              />
               <IacSection
                 key={`${exposureServiceID}\u0000${spot.name}\u0000${spot.repoId}`}
                 spot={spot}
