@@ -23,7 +23,7 @@ ACTIONS = {
                 "their streams.",
                 "Run storage proof families"),
     "readiness": (READINESS_ACTION, "Scheduled PostgreSQL readiness proofs",
-                  "Run the enrolled readiness proof halves and upload their streams.",
+                  "Run the enrolled readiness proof groups and upload their streams.",
                   "Run readiness proof families"),
 }
 

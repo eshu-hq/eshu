@@ -1,5 +1,5 @@
 name: Scheduled PostgreSQL readiness proofs
-description: Run the enrolled readiness proof halves and upload their streams.
+description: Run the enrolled readiness proof groups and upload their streams.
 inputs:
   postgres_container:
     description: PostgreSQL service container ID.

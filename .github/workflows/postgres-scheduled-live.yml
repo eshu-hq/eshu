@@ -12,8 +12,9 @@ name: Scheduled PostgreSQL Live Proofs
 # family serially sharing one warm build cache; #9488 moved the root storage
 # package families to their own storage leg (five families now), and #12599
 # moved the readiness family out of it into the scheduled-readiness leg, which
-# runs the readiness tests as two halves (readiness_a, readiness_b), each
-# under its own 12m go test timeout. The aggregate job downloads
+# runs the readiness tests as three groups (readiness_a, readiness_b, and
+# the small #12593 readiness_c), each under its own 12m go test timeout.
+# The aggregate job downloads
 # every leg stream, verifies the bundle, and retains it. Measured walls from
 # run 39339606297 (success): ACK 22.4m, freshness_links 45.7m, bulk families
 # ~16m of tests; per-test artifact timings put the scale chunk at ~16.6m, chunk
@@ -490,11 +491,12 @@ jobs:
   scheduled-readiness:
     if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-readiness') }}
     runs-on: ubuntu-24.04
-    # Readiness leg (#12599): the two readiness halves (readiness_a, readiness_b,
-    # ~340s each) split out of scheduled-storage, where the single readiness group
-    # reached 718.6s of its 12m go test timeout and the job 39m23s of its 40m cap.
-    # This leg pays its own ~11.8 min root storage -race build (job 150312492808)
-    # plus ~12 min of tests, so it runs ~24 min inside the same 40 min cap.
+    # Readiness leg (#12599): three readiness groups (readiness_a and
+    # readiness_b, ~340s each, plus the small #12593 readiness_c) split out of
+    # scheduled-storage, where the single readiness group reached 718.6s of
+    # its 12m go test timeout and the job 39m23s of its 40m cap. This leg pays
+    # its own ~11.8 min root storage -race build (job 150312492808) plus
+    # ~12 min of tests, so it runs ~24 min inside the same 40 min cap.
     timeout-minutes: 40
     services:
       postgres:

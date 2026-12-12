@@ -185,11 +185,11 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
                 raise ValueError(f"wrong fresh database for {group}")
             extras = {
                 "ack_family": ("ESHU_POSTGRES_DSN",),
-                "claim": ("ESHU_POSTGRES_DSN", "ESHU_REDUCER_FAIRNESS_PROOF_DSN"),
-                "fanout": ("ESHU_REDUCER_FAIRNESS_PROOF_DSN",),
+                "claim": ("ESHU_POSTGRES_DSN", "ESHU_REDUCER_FAIRNESS_PROOF_DSN", "ESHU_SHARED_PROJECTION_HEARTBEAT_PROOF_DSN"),
+                "fanout": ("ESHU_REDUCER_FAIRNESS_PROOF_DSN", "ESHU_CORRELATION_REOPEN_COST_PROOF_DSN"),
                 "readiness_a": ("ESHU_POSTGRES_DSN", "ESHU_DEFERRED_PARTITION_PROOF_DSN"),
                 "readiness_b": ("ESHU_POSTGRES_DSN", "ESHU_DEFERRED_PARTITION_PROOF_DSN"),
-                "readiness_c": ("ESHU_POSTGRES_DSN", "ESHU_DEFERRED_PARTITION_PROOF_DSN"),
+                "readiness_c": ("ESHU_POSTGRES_DSN", "ESHU_DEFERRED_PARTITION_PROOF_DSN", "ESHU_RELATIONSHIP_FAMILY_INDEX_PROOF_DSN"),
             }
             for name in extras.get(group, ()):
                 if step.count(f"{name}: {dsn}") != 1:

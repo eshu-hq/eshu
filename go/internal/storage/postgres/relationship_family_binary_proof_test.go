@@ -92,6 +92,8 @@ func runRelationshipFamilyLocalBinaryProof(t *testing.T) {
 	// reopenWaitingRowsQuery against reducer_waiting_items and the queue's
 	// wake columns (reopened_at, last_requeue_reason); the local schema
 	// must carry both or the wake fails with SQLSTATE 42P01/42703 (#12593).
+	// The memo gate probes argocd_manifest_scope_index and the fact load
+	// the reference-key markers; the seed fills the first or no memo lands.
 	for _, step := range []struct {
 		name string
 		ddl  string
@@ -99,6 +101,8 @@ func runRelationshipFamilyLocalBinaryProof(t *testing.T) {
 		{"relationship evidence", relationshipSchemaSQL},
 		{"phase state", graphProjectionPhaseStateSchemaSQL},
 		{"partition memo", backfill.DeferredBackfillPartitionMemoSchemaSQL()},
+		{"argocd manifest scope index", MigrationSQL("argocd_manifest_scope_index")},
+		{"reference candidate key markers", MigrationSQL("relationship_reference_candidate_keys_backfill_markers")},
 		{"empty work queue", MigrationSQL("fact_work_items")},
 		{"work queue reopened_at", MigrationSQL("reducer_work_item_reopened_at")},
 		{"work queue requeue reason", MigrationSQL("fact_work_items_last_requeue_reason")},

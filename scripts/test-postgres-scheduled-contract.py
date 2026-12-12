@@ -452,12 +452,19 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertIn("ESHU_CORRELATION_REOPEN_COST_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_fanout_scheduled?sslmode=disable", storage_action)
         self.assertIn("ESHU_SHARED_PROJECTION_HEARTBEAT_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_claim_scheduled?sslmode=disable", storage_action)
         for helper in (
+            "go/internal/storage/postgres/deferred_facts_hoist_compare_test.go",
+            "go/internal/storage/postgres/ingestion_backfill_partition_integration_test.go",
+            "go/internal/storage/postgres/ingestion_backfill_span_attributes_test.go",
             "go/internal/storage/postgres/ingestion_reopen_partition_memo_gate_integration_test.go",
             "go/internal/storage/postgres/reducer_queue_claim_bench_test.go",
+            "go/internal/storage/postgres/reducer_queue_minimal_claim_schema_test.go",
             "go/internal/storage/postgres/relationship_family_binary_proof_helpers_test.go",
+            "go/internal/storage/postgres/relationship_family_binary_proof_inputs_test.go",
+            "go/internal/storage/postgres/relationship_family_binary_proof_manifest_test.go",
             "go/internal/storage/postgres/relationship_family_odu_proof_helpers_test.go",
             "go/internal/storage/postgres/status_active_generation_index_bench_test.go",
             "go/internal/storage/postgres/status_active_work_plan_states_test.go",
+            "go/internal/storage/postgres/status_active_work_plan_test.go",
             "go/internal/storage/postgres/testfixtures/deferred_partition.go",
         ):
             with self.subTest(helper=helper):

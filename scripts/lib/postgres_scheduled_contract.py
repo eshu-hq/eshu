@@ -241,11 +241,10 @@ PR_PATHS = {
     "go/go.mod",
     "go/go.sum",
     "go/internal/storage/postgres/schema*.go",
+    # The four migrations the freshness scale fixture loads (001, 002, 003,
+    # 136) are already covered by this glob; listing them again cost the
+    # spec fragment four lines against the 500-line cap (#12593 review).
     "go/internal/storage/postgres/migrations/**",
-    "go/internal/storage/postgres/migrations/001_ingestion_scopes.sql",
-    "go/internal/storage/postgres/migrations/002_scope_generations.sql",
-    "go/internal/storage/postgres/migrations/003_fact_records.sql",
-    "go/internal/storage/postgres/migrations/136_changed_since_link_ledger.sql",
     # #11185: the projector queue, Ack journal, and activation code, their harnesses and tests.
     "go/internal/storage/postgres/activation/*.go",
     "go/internal/storage/postgres/freshness/aws/*.go",
@@ -355,7 +354,8 @@ PR_PATHS = {
     "go/internal/storage/postgres/multi_cloud_runtime_drift_evidence_sql.go",
     "go/internal/storage/postgres/observabilityassets/*.go",
     "go/internal/storage/postgres/pagerdutyentities/*.go",
-    "go/internal/storage/postgres/projector_queue_supersession_live_test.go",
+    # projector_queue_supersession_live_test.go rides projector_queue*.go
+    # above; its separate line cost the spec fragment one capped line.
     "go/internal/storage/postgres/queue_observer_test.go",
     "go/internal/storage/postgres/reducer_queue_cross_scope_readiness_gate_coverage_test.go",
     "go/internal/storage/postgres/reducer_queue_domain_fairness_live_test.go",
@@ -363,12 +363,19 @@ PR_PATHS = {
     # #12593: helper files of the proof files enrolled through the inventory
     # fragments (QA-shape bench harness, relationship-family Odù helpers,
     # correlation-reopen schema provision, deferred-partition fixtures).
+    "go/internal/storage/postgres/deferred_facts_hoist_compare_test.go",
+    "go/internal/storage/postgres/ingestion_backfill_partition_integration_test.go",
+    "go/internal/storage/postgres/ingestion_backfill_span_attributes_test.go",
     "go/internal/storage/postgres/ingestion_reopen_partition_memo_gate_integration_test.go",
     "go/internal/storage/postgres/reducer_queue_claim_bench_test.go",
+    "go/internal/storage/postgres/reducer_queue_minimal_claim_schema_test.go",
     "go/internal/storage/postgres/relationship_family_binary_proof_helpers_test.go",
+    "go/internal/storage/postgres/relationship_family_binary_proof_inputs_test.go",
+    "go/internal/storage/postgres/relationship_family_binary_proof_manifest_test.go",
     "go/internal/storage/postgres/relationship_family_odu_proof_helpers_test.go",
     "go/internal/storage/postgres/status_active_generation_index_bench_test.go",
     "go/internal/storage/postgres/status_active_work_plan_states_test.go",
+    "go/internal/storage/postgres/status_active_work_plan_test.go",
     "go/internal/storage/postgres/testfixtures/deferred_partition.go",
     "go/internal/storage/postgres/relationship_backstop_lease_spy_test.go",
     "go/internal/storage/postgres/relationship_backstop_store.go",
