@@ -286,7 +286,8 @@ gates:
       # sources, the specs file that derivation reads, or the CI job it must
       # stay wired to -- otherwise a change to any one selects some other
       # mix of unrelated gates (varying by path -- e.g. docs-build-changed
-      # for the specs file, heredoc-budget for the shell scripts, plus
+      # for the specs file, heredoc-budget (restored in #12612) for the
+      # shell scripts, plus
       # ci-gate-registry and/or no-ai-attribution's blanket "**" trigger on
       # some of them), but never the trivy-fs gate whose local.command runs
       # the edited script (#5925 review, F3; F8; single-source review P3-2).

@@ -64,13 +64,17 @@ var pythonImportRE = regexp.MustCompile(`(?m)^[ \t]*(?:from[ \t]+([A-Za-z_]\w*)[
 //     is unaffected.
 //   - CI-only gates (Local == nil) are skipped: no local command means no
 //     script to derive.
-//   - No committed gate command references a scripts/ file through a
-//     relative token today ("-baseline ../scripts/..." retired with #10988,
-//     which re-pointed heredoc-budget's local.command at its go test).
-//     extractScriptPaths only matches a leading "scripts/" prefix, not
-//     "../scripts/". The baseline file stays an explicit trigger on the
-//     heredoc-budget gate (specs/ci-gates.v1.yaml), so nothing goes
-//     unselected; widen extractScriptPaths if a relative token returns.
+//   - Three committed gate commands reference a scripts/ file through a
+//     relative "../scripts/" token, and extractScriptPaths matches only a
+//     leading "scripts/" prefix: heredoc-budget passes
+//     "-baseline ../scripts/heredoc-budget-baseline.txt" (#12612),
+//     capability-inventory runs
+//     "../scripts/lib/capability-stub-satellite.sh" (both in
+//     specs/ci-gates.d/gates-04.yaml), and authz-scoped-route-tests
+//     runs "../scripts/go-test-run-guard.sh"
+//     (specs/ci-gates.d/gates-14.yaml). Each lists those files as explicit
+//     triggers, so nothing goes unselected today; a new "../scripts/" command
+//     needs the same explicit trigger, because nothing here derives it.
 //   - sourcedScripts (and therefore the transitive walk below) only resolves
 //     a `source`/`.` line whose LITERAL TEXT contains "scripts/". A line that
 //     sources a computed or variable path — for example
