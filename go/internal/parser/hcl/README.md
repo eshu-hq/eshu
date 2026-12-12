@@ -60,11 +60,12 @@ The godoc contract is in `doc.go`. Current export:
 ## Dependencies
 
 This package imports `internal/parser/shared` for shared parser options, source
-reading, base payload construction, bucket appends, and deterministic bucket
-sorting. It imports `internal/terraformschema` only for Terraform resource type
-classification. No production file here may import the parent
-`internal/parser` package; the external `hcl_test` files may, which is how the
-relocated Terraform coverage drives the engine.
+reading, base payload construction, bucket appends, deterministic bucket
+sorting, and the path-declared environment. It imports
+`internal/terraformschema` only for Terraform resource type classification. No
+production file here may import the parent `internal/parser` package; the
+external `hcl_test` files may, which is how the relocated Terraform coverage
+drives the engine.
 
 ## Telemetry
 
@@ -88,6 +89,18 @@ instead of `terraform_providers`. Packer HCL2 files (`*.pkr.hcl` and
 `parseTerraformBlocks` runs so Packer variables and locals never emit
 `terraform_variables` or `terraform_locals` rows. Other HCL files use the
 Terraform block path.
+
+A `terraform_resources` row carries `environment` when its file sits under a
+directory that declares one, such as `environments/retail-qa/main.tf` (issue
+#12642). The value is the directory name after `environment.Canonical`, so
+`platform-qa` and `retail-qa` stay distinct and `staging` becomes `stage`. A resource in
+`modules/` or at a root with no such directory has no `environment` key, and
+the infrastructure inventory counts it as `unknown`. The directory is read
+relative to `Options.RepoRoot`. The reducer's applied-state provenance lookup
+reads this field as the resource's config environment
+(`reducer/workloadinstance/cloud_provenance.go`). The Grafana and PagerDuty
+declaration rows keep their own `environments/<env>` reading and are not
+changed by this.
 
 Terragrunt local config asset extraction is intentionally bounded to static
 string, join, lookup, file, templatefile, and local interpolation shapes already

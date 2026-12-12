@@ -100,6 +100,7 @@
     "group": "infra_inventory",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory",
     "tests": [
+      "TestReaderLiveBucketsParsedEntitiesByPathEnvironment",
       "TestReaderLiveCountBucketsGroupsLabelProviderEnvironment",
       "TestReaderLiveDimensionBucketsAndFiltersMirrorGraphClauses"
     ]

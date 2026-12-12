@@ -9,6 +9,7 @@ import (
 )
 
 func (e *Engine) parseHCL(
+	repoRoot string,
 	path string,
 	isDependency bool,
 	options Options,
@@ -16,5 +17,6 @@ func (e *Engine) parseHCL(
 	return hclparser.Parse(path, isDependency, shared.Options{
 		IndexSource:   options.IndexSource,
 		VariableScope: options.VariableScope,
+		RepoRoot:      repoRoot,
 	})
 }

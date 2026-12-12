@@ -16,6 +16,11 @@
 // digest-bound evidence. Registry dispatch and parse timing remain in the
 // parent parser package.
 //
+// A terraform_resources row carries "environment" when its file sits under a
+// directory that declares one (environments/<env>, envs/<env>,
+// overlays/<env>; shared.ApplyPathEnvironment). A module or root with no such
+// directory leaves the key absent.
+//
 // Resource attribute extraction uses cty-value evaluation via
 // hclsyntax.Expression.Value so that heredoc strings and escaped-quote strings
 // produce the same canonical values the state-side flattener stores, rather

@@ -24,12 +24,17 @@ the USES edge exact-join (documented follow-on).
   namespace label keys checked for an environment declaration, and the
   decision for one label set. Shared by the namespace-environment reducer and
   the topology `BINDS_LIVE_WORKLOAD` bridge so both read the same binding.
+- `FromPath(relativePath string) string` — the canonical environment a
+  repository-relative path declares through an `overlays/<env>/`,
+  `environments/<env>/`, or `envs/<env>/` directory, or `""`. The IaC and
+  GitOps parsers use it to set `environment` on their entity rows.
 
 See `doc.go` for the full godoc contract.
 
 ## Dependencies
 
-No internal Eshu dependencies. Standard library only (`fmt`, `strings`).
+No internal Eshu dependencies. Standard library only (`fmt`,
+`path/filepath`, `strings`).
 
 ## Gotchas / invariants
 
@@ -38,6 +43,19 @@ No internal Eshu dependencies. Standard library only (`fmt`, `strings`).
 - `IsKnownToken` is case-sensitive (callers must normalize first).
 - The package is a pure data contract; it does not read config, files, or
   the network.
+- `FromPath` takes the directory name as the evidence. It is not gated by
+  `IsKnownToken`, so `overlays/platform-qa/` and `overlays/retail-qa/` stay two
+  environments and neither becomes `qa`; only the alias table folds
+  (`overlays/production/` is `prod`).
+- `FromPath` answers `""` instead of choosing when a path has no marker
+  directory, when the segment after the marker is the file itself
+  (`environments/values.yaml`), or when two markers name different
+  environments (`environments/prod/k8s/overlays/us-east-1/`).
+- `FromPath` must be given a path relative to the repository root. The
+  directories above a checkout are the operator's choice, not the author's,
+  and would otherwise label every entity in a clone kept under
+  `.../environments/prod/`. The singular `env/` is not a marker: it is also
+  the usual name of a Python virtualenv.
 
 ## Related docs
 

@@ -165,15 +165,36 @@ extension from a `FluxHelmRelease` to its resolved source/chart CR is
 materialized in `go/internal/storage/cypher/canonical/flux/helm.go`, not
 by this package -- see `docs/public/languages/flux.md`.
 
+`path_environment.go` lists the entity buckets whose rows carry the
+path-declared `environment` (issue #12642): `k8s_resources`,
+`kustomize_overlays`, `argocd_applications`, `argocd_applicationsets`,
+`helm_charts`, `helm_values`, `crossplane_xrds`, and
+`crossplane_compositions`. `Parse` applies it once, after the document-family
+reader returns, through `shared.ApplyPathEnvironment`. A file under
+`overlays/<env>/`, `environments/<env>/`, or `envs/<env>/` gets the directory
+name after `environment.Canonical`: `platform-qa` and `retail-qa` stay distinct, and
+`production` becomes `prod`. A file under `base/`, a chart, or any other
+directory gets no `environment` key, which the infrastructure inventory counts
+as `unknown`. The directory is read relative to `Options.RepoRoot`, so the
+location of the checkout never names an environment. The Flux, CloudFormation,
+Atlantis, and GitLab buckets are not stamped.
+
+This is separate from the `image_overrides` `environment` described above. That
+field reads only `environments/<env>/`, keeps the directory name without alias
+folding, and falls back to the Helm values filename. The two can therefore
+differ for one file: `environments/staging/values.yaml` yields `stage` on the
+`helm_values` row and `staging` on its `image_overrides` rows.
+
 ## Exported surface
 
 The godoc contract is in doc.go. Current exports are Parse, Options,
-DecodeDocuments, and SanitizeTemplating.
+DecodeDocuments, and SanitizeTemplating (`templating.go`).
 
 ## Dependencies
 
 This package imports internal/parser/shared for source reads, common payload
-fields, numeric conversion, bucket appends, and deterministic bucket sorting.
+fields, numeric conversion, bucket appends, deterministic bucket sorting, and
+the path-declared environment.
 It imports internal/parser/cloudformation for shared CloudFormation/SAM
 template extraction. Production files here must not import the parent internal/parser package,
 collector packages, graph storage, projector, query, or reducer code.

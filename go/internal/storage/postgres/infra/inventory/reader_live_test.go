@@ -6,9 +6,14 @@ package inventory_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/parser"
+	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
 )
@@ -158,4 +163,110 @@ func withProviderEnvironment(f inventory.Filter, provider, environment string) i
 	f.Provider = provider
 	f.Environment = environment
 	return f
+}
+
+// TestReaderLiveBucketsParsedEntitiesByPathEnvironment is the
+// issue #12642 proof against real Postgres: files parsed by the real engine,
+// their rows reduced to entity metadata the way the projector does, stored as
+// content rows, derived into infra_resource_entities, and read back by the
+// environment dimension count_infra_resources uses.
+//
+// Before the parsers emitted a path-declared environment every one of these
+// entities derived an empty environment column and the reader reported a
+// single "unknown" bucket.
+func TestReaderLiveBucketsParsedEntitiesByPathEnvironment(t *testing.T) {
+	sqlDB, ctx := liveDB(t)
+	database := postgres.SQLDB{DB: sqlDB}
+	repo := uniqueRepo(t)
+
+	const deployment = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: api\n"
+	const kustomization = "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n  - ../../base\n"
+	const terraform = "resource \"aws_s3_bucket\" \"logs\" {\n  bucket = \"logs\"\n}\n"
+
+	files := []struct {
+		path, bucket, label, body string
+	}{
+		{"argocd/api/overlays/platform-qa/deployment.yaml", "k8s_resources", "K8sResource", deployment},
+		{"argocd/api/overlays/platform-qa/kustomization.yaml", "kustomize_overlays", "KustomizeOverlay", kustomization},
+		{"argocd/api/overlays/platform-prod/deployment.yaml", "k8s_resources", "K8sResource", deployment},
+		{"argocd/api/overlays/retail-dev/deployment.yaml", "k8s_resources", "K8sResource", deployment},
+		{"argocd/api/overlays/retail-qa/deployment.yaml", "k8s_resources", "K8sResource", deployment},
+		{"argocd/api/overlays/retail-prod/kustomization.yaml", "kustomize_overlays", "KustomizeOverlay", kustomization},
+		{"argocd/api/base/deployment.yaml", "k8s_resources", "K8sResource", deployment},
+		{"argocd/api/base/kustomization.yaml", "kustomize_overlays", "KustomizeOverlay", kustomization},
+		{"environments/retail-qa/main.tf", "terraform_resources", "TerraformResource", terraform},
+		{"modules/storage/main.tf", "terraform_resources", "TerraformResource", terraform},
+	}
+
+	root := t.TempDir()
+	engine, err := parser.DefaultEngine()
+	if err != nil {
+		t.Fatalf("parser.DefaultEngine() error = %v", err)
+	}
+	paths := make([]string, 0, len(files))
+	for _, file := range files {
+		absolute := filepath.Join(root, filepath.FromSlash(file.path))
+		if err := os.MkdirAll(filepath.Dir(absolute), 0o750); err != nil {
+			t.Fatalf("create %s: %v", filepath.Dir(absolute), err)
+		}
+		if err := os.WriteFile(absolute, []byte(file.body), 0o600); err != nil {
+			t.Fatalf("write %s: %v", absolute, err)
+		}
+		payload, err := engine.ParsePath(root, absolute, false, parser.Options{})
+		if err != nil {
+			t.Fatalf("ParsePath(%s) error = %v", file.path, err)
+		}
+		rows, _ := payload[file.bucket].([]map[string]any)
+		if len(rows) != 1 {
+			t.Fatalf("%s %s rows = %d, want 1", file.path, file.bucket, len(rows))
+		}
+		metadata, err := json.Marshal(canonical.EntityMetadataFromPayload(rows[0]))
+		if err != nil {
+			t.Fatalf("marshal %s metadata: %v", file.path, err)
+		}
+		putContent(t, ctx, sqlDB, repo, contentRow{file.path, file.path, file.label, file.label, string(metadata)})
+		paths = append(paths, file.path)
+	}
+	if _, err := inventory.MirrorPaths(ctx, database, inventory.Target{RepoID: repo}, paths); err != nil {
+		t.Fatalf("MirrorPaths() error = %v", err)
+	}
+
+	k8s := inventory.Filter{Labels: []string{"K8sResource", "KustomizeOverlay"}}.ForRepositories(repo)
+	got, err := inventory.DimensionBuckets(ctx, database, k8s, inventory.DimensionEnvironment)
+	if err != nil {
+		t.Fatalf("DimensionBuckets(k8s) error = %v", err)
+	}
+	want := map[string]int64{"platform-qa": 2, "platform-prod": 1, "retail-dev": 1, "retail-qa": 1, "retail-prod": 1, "unknown": 2}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("k8s environment buckets:\n got %v\nwant %v", got, want)
+	}
+
+	terraformResources := inventory.Filter{Labels: []string{"TerraformResource"}}.ForRepositories(repo)
+	got, err = inventory.DimensionBuckets(ctx, database, terraformResources, inventory.DimensionEnvironment)
+	if err != nil {
+		t.Fatalf("DimensionBuckets(terraform) error = %v", err)
+	}
+	if want := map[string]int64{"retail-qa": 1, "unknown": 1}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("terraform environment buckets:\n got %v\nwant %v", got, want)
+	}
+
+	// The filter is an exact match: the account-scoped name selects its own
+	// rows, and the bare token it ends with selects none of them.
+	scoped := k8s
+	scoped.Environment = "platform-qa"
+	buckets, err := inventory.CountBuckets(ctx, database, scoped)
+	if err != nil {
+		t.Fatalf("CountBuckets(platform-qa) error = %v", err)
+	}
+	var total int64
+	for _, bucket := range buckets {
+		total += bucket.Count
+	}
+	if total != 2 {
+		t.Fatalf("environment=platform-qa matched %d rows, want 2", total)
+	}
+	scoped.Environment = "qa"
+	if buckets, err = inventory.CountBuckets(ctx, database, scoped); err != nil || len(buckets) != 0 {
+		t.Fatalf("environment=qa buckets = %v, err = %v; want none", buckets, err)
+	}
 }

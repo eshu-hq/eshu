@@ -10,7 +10,10 @@
 // artifact-path detection. EvidenceClass and State provide closed vocabularies
 // for evidence provenance and environment binding. FromNamespaceLabels
 // decides whether a Kubernetes namespace label set declares a known
-// environment.
+// environment. FromPath reads the environment a repository-relative path
+// declares through an overlays/<env>, environments/<env>, or envs/<env>
+// directory, keeping account-scoped names such as platform-qa distinct and
+// returning "" when the path declares none or two that disagree.
 //
 // Unknown values pass through normalized and are never rejected or invented.
 // This package is the single source of truth; all other packages derive

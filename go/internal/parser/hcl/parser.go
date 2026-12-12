@@ -101,6 +101,10 @@ func Parse(
 		}
 	} else {
 		parseTerraformBlocks(payload, body, source, path)
+		// A resource takes the environment its directory declares, such as
+		// environments/<env>/; a module or root with no such directory leaves
+		// the key absent (issue #12642).
+		shared.ApplyPathEnvironment(payload, options.RepoRoot, path, "terraform_resources")
 		for bucket, rows := range parseGrafanaDeclarations(body, source, path) {
 			for _, row := range rows {
 				shared.AppendBucket(payload, bucket, row)

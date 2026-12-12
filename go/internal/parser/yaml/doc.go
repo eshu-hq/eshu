@@ -55,6 +55,13 @@
 // emitted buckets and by routing decoded CloudFormation documents through the
 // shared CloudFormation parser contract.
 //
+// Kubernetes resource, Kustomize overlay, Argo CD Application and
+// ApplicationSet, Helm chart, Helm values, and Crossplane XRD and Composition
+// rows carry "environment" when the file sits under a directory that declares
+// one (overlays/<env>, environments/<env>, envs/<env>;
+// shared.ApplyPathEnvironment over pathEnvironmentBuckets). A file outside
+// such a directory leaves the key absent.
+//
 // For a CloudFormation/SAM document, the package additionally walks the raw
 // gopkg.in/yaml.v3 node tree (cloudformationPositionsFromRoot) to give the
 // shared CloudFormation parser real per-entity line_number/end_line values

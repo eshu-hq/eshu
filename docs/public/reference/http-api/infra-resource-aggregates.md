@@ -12,6 +12,16 @@ Both routes accept optional `category` (`k8s`, `terraform`, `argocd`,
 `crossplane`, `helm`, or `cloud`), `kind`, `resource_type`, `provider`,
 `environment`, `resource_service`, and `resource_category` filters.
 
+The `environment` dimension of a content-derived entity comes from its path.
+A Kubernetes, Kustomize, Argo CD, Helm, Crossplane, or Terraform resource
+entity under `overlays/<env>/`, `environments/<env>/`, or `envs/<env>/` is
+counted under that directory name: `overlays/platform-qa/` is `platform-qa`, and the
+aliases `production`, `staging`, and `development` become `prod`, `stage`, and
+`dev`. An entity anywhere else, such as a Kustomize `base/` or a Terraform
+module, has no environment and is counted as `unknown`. The `environment`
+filter is an exact match, so `qa` does not select `platform-qa`. See the
+[environment alias contract](../environment-alias-contract.md#path-declared-environment).
+
 The count is the canonical graph population of the infrastructure labels.
 Where it is read from depends on the caller:
 
