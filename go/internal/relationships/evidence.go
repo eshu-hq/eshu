@@ -26,7 +26,7 @@ type CatalogEntry struct {
 }
 
 // DiscoverEvidence scans fact envelopes for IaC relationship evidence
-// (Terraform, Helm, ArgoCD, Kustomize, Flux) and returns discovered evidence
+// (Terraform, Helm, ArgoCD, Kustomize, Flux, Crossplane packages) and returns discovered evidence
 // facts. It discards the DiscoveryStats tallies DiscoverEvidenceWithStats
 // returns; callers that need those tallies (for example, to emit the Flux
 // cross-repo URL resolution telemetry) must call DiscoverEvidenceWithStats
@@ -38,13 +38,14 @@ func DiscoverEvidence(envelopes []facts.Envelope, catalog []CatalogEntry) []Evid
 
 // DiscoveryStats aggregates DiscoverEvidenceWithStats outcomes that are not
 // representable as an EvidenceFact row -- the Flux cross-repo URL resolution
-// tally (issue #5483 C2) and the ApplicationSet template-source tally (issue
-// #7767). It is additive so future extractors can
+// tally (issue #5483 C2), the ApplicationSet template-source tally (issue
+// #7767), and the Crossplane package resolution tally (issue #12641). It is additive so future extractors can
 // grow their own tally without widening DiscoverEvidence's signature for
 // every caller.
 type DiscoveryStats struct {
 	FluxCrossRepoURLResolution   FluxCrossRepoURLResolutionStats
 	ApplicationSetTemplateSource ApplicationSetTemplateSourceStats
+	CrossplanePackageResolution  CrossplanePackageResolutionStats
 }
 
 // DiscoverEvidenceWithStats is DiscoverEvidence plus the DiscoveryStats tally
@@ -158,6 +159,16 @@ func discoverFromEnvelopeWithIndex(
 		)...)
 		evidence = append(evidence, discoverStructuredFluxEvidence(
 			sourceRepoID, filePath, parsedFileData, matcher, seen, stats,
+		)...)
+	}
+
+	// Crossplane package references (issue #12641) run outside the
+	// artifact-type switch below: a crossplane.yaml or an install manifest
+	// can share a file with any other YAML family, and the switch stops at
+	// the first matching case.
+	if isCrossplanePackageCandidate(filePath, content) {
+		evidence = append(evidence, discoverCrossplanePackageEvidence(
+			sourceRepoID, filePath, content, commitSHA, matcher, seen, stats,
 		)...)
 	}
 

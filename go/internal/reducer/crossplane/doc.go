@@ -2,15 +2,17 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package crossplane materializes the crossplane_satisfied_by_materialization
-// reducer domain: Crossplane Claim -> XRD classification decisions projected
-// into canonical SATISFIED_BY graph edges between a K8sResource node (the
-// Claim — never parser-labeled, see issue #5347) and the CrossplaneXRD node
-// it resolved against.
+// reducer domain: Crossplane Claim/XR -> XRD classification decisions
+// projected into canonical SATISFIED_BY graph edges between a K8sResource
+// node (a Claim or a direct Composite Resource — never parser-labeled, see
+// issues #5347 and #12641) and the CrossplaneXRD node it resolved against.
 //
 // [CrossplaneSatisfiedByMaterializationHandler] loads the intent's own scope
 // generation's content_entity facts (Claim candidates) plus the cross-scope
 // active CrossplaneXRD facts, resolves each candidate's (group, kind)
-// against exactly one XRD's (spec.group, spec.claimNames.kind) through
+// against exactly one XRD's (spec.group, spec.claimNames.kind) — a Claim,
+// resolution mode group_claim_kind — or (spec.group, spec.names.kind) — a
+// direct XR, resolution mode group_composite_kind — through
 // [ExtractCrossplaneSatisfiedByEdgeRows], and hands the resulting batch to
 // the [CrossplaneSatisfiedByEdgeWriter]. A zero-match candidate is an
 // ordinary Kubernetes object and an ambiguous (2+ match) candidate stays

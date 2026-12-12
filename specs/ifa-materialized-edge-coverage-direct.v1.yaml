@@ -347,13 +347,14 @@ coverage:
     ref: "odu:ifa-cloud-resource-container-image-family"
     proof_gate: ifa-fault-injection
   # crossplane_satisfied_by: fault-free baseline plus fault-injection
-  # recovery, all asserting the two-edge SATISFIED_BY exact set with
+  # recovery, all asserting the three-edge SATISFIED_BY exact set with
   # identical graph digests (#6228 crossplane live leaf). The orders-db and
   # billing-db claims each join (database.example.com, PostgreSQL) against
-  # the single XRD; the cache claim matching two XRDs (ambiguous, never a
-  # fabricated pick), the deploy object that is no Claim, the core-group
-  # config with no group segment, the cluster-scoped XRD with no claim
-  # kind, and the tombstoned retired claim resolve to nothing.
+  # the single XRD by its claim kind, and the direct composite resource
+  # joins the cluster-scoped XRD by its composite kind (#12641); the cache
+  # claim matching two XRDs (ambiguous, never a fabricated pick), the deploy
+  # object that is no Claim, the core-group config with no group segment,
+  # and the tombstoned retired claim resolve to nothing.
   - surface: "materialized_edges:crossplane_satisfied_by"
     scenario: odu
     scenario_type: baseline

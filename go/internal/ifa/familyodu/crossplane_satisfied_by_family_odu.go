@@ -90,9 +90,10 @@ type crossplaneSatisfiedByFixture struct {
 }
 
 // crossplaneSatisfiedByFamilyFixtures is the hand-authored content_entity
-// set this Odù carries: two edge-producing claims against one XRD and five
-// deliberate non-producers covering the ambiguous-match, zero-match,
-// core-group, cluster-scoped-XRD and tombstone skip branches.
+// set this Odù carries: two edge-producing claims against one XRD, one
+// edge-producing direct Composite Resource against the cluster-scoped XRD
+// (issue #12641), and four deliberate non-producers covering the
+// ambiguous-match, zero-match, core-group and tombstone skip branches.
 //
 // The non-producers are the load-bearing half. The extractor never
 // fabricates a representative pick for an ambiguous match, never promotes
@@ -146,9 +147,10 @@ var crossplaneSatisfiedByFamilyFixtures = []crossplaneSatisfiedByFixture{
 		PlatformScope: true,
 	},
 	{
-		// NO EDGE: a cluster-scoped-only XRD carries no claim_kind, so it
-		// never enters the join index. A claim naming its group alone must
-		// not resolve against it.
+		// EDGE TARGET (issue #12641): a cluster-scoped-only XRD carries no
+		// claim_kind, so it enters the join index under its composite kind
+		// (XClusterScoped) alone. Only the direct XR of that kind resolves
+		// to it; a claim naming its group alone does not.
 		EntityID:     "xrd:cluster-scoped",
 		EntityType:   "CrossplaneXRD",
 		RepoID:       "repo-platform",
@@ -186,6 +188,20 @@ var crossplaneSatisfiedByFamilyFixtures = []crossplaneSatisfiedByFixture{
 		Metadata: map[string]any{
 			"api_version": "database.example.com/v1alpha1",
 			"kind":        "PostgreSQL",
+		},
+	},
+	{
+		// EDGE (issue #12641): a direct Composite Resource whose kind is the
+		// cluster-scoped XRD's spec.names.kind resolves through the
+		// composite-kind join, so the row carries group_composite_kind.
+		EntityID:     "k8s:xr-cluster-scoped",
+		EntityType:   "K8sResource",
+		RepoID:       "repo-claims-app",
+		RelativePath: "xrs/cluster-scoped-instance.yaml",
+		EntityName:   "cluster-scoped-instance",
+		Metadata: map[string]any{
+			"api_version": "database.example.com/v1alpha1",
+			"kind":        "XClusterScoped",
 		},
 	},
 	{
@@ -256,8 +272,8 @@ var crossplaneSatisfiedByFamilyFixtures = []crossplaneSatisfiedByFixture{
 //
 // The Odù carries the full repo snapshot the live projector needs, not just
 // the entities the extractor reads: two repository facts (one per repo),
-// one TYPED file fact per relative_path the fixtures reference, and the ten
-// content_entity facts. The entities phase writes nodes with containment
+// one TYPED file fact per relative_path the fixtures reference, and the
+// eleven content_entity facts. The entities phase writes nodes with containment
 // (MATCH File first), so file facts are load-bearing: without them the
 // entity statements complete having written nothing, and the writer's MATCH
 // misses every endpoint. The handler's fact load filters content_entity
@@ -322,7 +338,7 @@ func CrossplaneSatisfiedByFamilyOdu() CatalogOdu {
 func crossplaneSatisfiedByAssembleOdu(factsForOdu []facts.Envelope) CatalogOdu {
 	return CatalogOdu{
 		Odu:    Odu{Name: CrossplaneSatisfiedByFamilyOduName, Facts: factsForOdu},
-		Detail: "twenty-two facts for the direct-materialization crossplane_satisfied_by family: two repository facts, ten typed file facts (one per referenced path), and ten content_entity facts -- one XRD with two edge-producing claims (proving the fan-out counts) and five deliberate non-producers covering the ambiguous-match, zero-match, core-group, cluster-scoped-XRD and tombstone branches, so the SATISFIED_BY expected set proves both promotion and restraint",
+		Detail: "twenty-four facts for the direct-materialization crossplane_satisfied_by family: two repository facts, eleven typed file facts (one per referenced path), and eleven content_entity facts -- one XRD with two edge-producing claims (proving the fan-out counts), one direct composite resource resolving to the cluster-scoped XRD by its composite kind, and four deliberate non-producers covering the ambiguous-match, zero-match, core-group and tombstone branches, so the SATISFIED_BY expected set proves both promotion and restraint",
 	}
 }
 

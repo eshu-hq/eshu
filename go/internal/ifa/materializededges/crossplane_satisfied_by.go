@@ -27,11 +27,16 @@ const crossplaneSatisfiedByFamily = "crossplane_satisfied_by"
 // does not contain and the guard reds instead of quietly asserting less.
 const crossplaneSatisfiedByRelationshipType = "SATISFIED_BY"
 
-// crossplaneSatisfiedByResolutionMode is the writer's only resolution mode,
-// stamped on every row. The extractor resolves a Claim candidate against
-// exactly one XRD by (group, kind) equality; pinning the single mode catches
-// a future second mode silently changing what the rows claim.
-const crossplaneSatisfiedByResolutionMode = "group_claim_kind"
+// crossplaneSatisfiedByResolutionModes is the writer's closed set of
+// resolution modes: group_claim_kind (a Claim matched by spec.claimNames.kind)
+// and group_composite_kind (a direct Composite Resource matched by
+// spec.names.kind, issue #12641). A row outside the set fails the guard; the
+// expected-edge fixture pins which mode each individual edge carries, so a
+// Claim silently resolving through the composite-kind join still reds.
+var crossplaneSatisfiedByResolutionModes = map[string]struct{}{
+	"group_claim_kind":     {},
+	"group_composite_kind": {},
+}
 
 // crossplaneSatisfiedByExpectedEdgesRelPath is the family's hand-derived
 // expected-edge fixture, repoRoot-anchored.
@@ -51,10 +56,12 @@ func crossplaneSatisfiedByExpectedEdgesPath(repoRoot string) string {
 // predicate to reproduce. What the fixture proves instead is the extractor's
 // join behaviour: two claims resolve against one XRD by exact (group, kind)
 // equality — across apiVersion segments and across the claims/platform scope
-// split — while a claim matching two XRDs (ambiguous), a claim matching
-// none, a core-group claim with no group segment, a claim_kind-less XRD, and
-// a tombstoned claim each resolve to nothing rather than to a fabricated
-// edge. The resolution mode is pinned on every row (single-mode contract).
+// split — and a direct Composite Resource resolves against the
+// claim_kind-less XRD by its composite kind (issue #12641), while a claim
+// matching two XRDs (ambiguous), a claim matching none, a core-group claim
+// with no group segment, and a tombstoned claim each resolve to nothing
+// rather than to a fabricated edge. Every row's resolution mode must be in
+// the closed set, and the expected-edge fixture pins each edge's mode.
 //
 // The extractor takes the flat envelope list directly (no fact-kind
 // partition step to reproduce — its only filter is the content_entity kind
@@ -85,8 +92,9 @@ func resolveCrossplaneSatisfiedByMaterializedEdges(odu ifa.Odu, expectedEdgesPat
 		if got := anyToStringValue(row["rel_type"]); got != crossplaneSatisfiedByRelationshipType {
 			return false, fmt.Sprintf("odù %q: row %d carries rel_type %q, want %q (the writer's single static token)", odu.Name, index, got, crossplaneSatisfiedByRelationshipType)
 		}
-		if got := anyToStringValue(row["resolution_mode"]); got != crossplaneSatisfiedByResolutionMode {
-			return false, fmt.Sprintf("odù %q: row %d carries resolution_mode %q, want %q (the writer's single-mode contract)", odu.Name, index, got, crossplaneSatisfiedByResolutionMode)
+		got := anyToStringValue(row["resolution_mode"])
+		if _, known := crossplaneSatisfiedByResolutionModes[got]; !known {
+			return false, fmt.Sprintf("odù %q: row %d carries resolution_mode %q, want group_claim_kind or group_composite_kind (the writer's closed mode set)", odu.Name, index, got)
 		}
 	}
 
@@ -95,7 +103,7 @@ func resolveCrossplaneSatisfiedByMaterializedEdges(odu ifa.Odu, expectedEdgesPat
 		return false, mismatch
 	}
 	return true, fmt.Sprintf(
-		"odù %q: ExtractCrossplaneSatisfiedByEdgeRows reproduces the expected %d-edge SATISFIED_BY set exactly across all %d registry type(s) and %d fact envelope(s); the ambiguous, unmatched, core-group, claim_kind-less and tombstoned candidates produced no spurious rows",
+		"odù %q: ExtractCrossplaneSatisfiedByEdgeRows reproduces the expected %d-edge SATISFIED_BY set exactly across all %d registry type(s) and %d fact envelope(s); the ambiguous, unmatched, core-group and tombstoned candidates produced no spurious rows",
 		odu.Name, len(expected), len(registry), len(odu.Facts),
 	)
 }

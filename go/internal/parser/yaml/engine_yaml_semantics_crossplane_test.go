@@ -97,3 +97,66 @@ metadata:
 		t.Errorf("crossplane_claims bucket must stay empty (Claims are edge-only, #5347), got row %#v", row)
 	}
 }
+
+// TestDefaultEngineParsePathYAMLCrossplaneClusterScopedXRDHasEmptyClaimKind
+// pins issue #12641: an XRD with no spec.claimNames (a cluster-scoped-only
+// composite, the shape platform repos use for direct XRs such as XIRSARole)
+// must emit an EMPTY claim_kind/claim_plural, never the fmt.Sprint(nil)
+// sentinel "<nil>". The reducer treats an empty claim_kind as "no Claim
+// identity" and still indexes the XRD under its composite kind; a "<nil>"
+// string would read as a real join key.
+func TestDefaultEngineParsePathYAMLCrossplaneClusterScopedXRDHasEmptyClaimKind(t *testing.T) {
+	t.Parallel()
+
+	repoRoot := t.TempDir()
+	filePath := filepath.Join(repoRoot, "xrd.yaml")
+	writeTestFile(
+		t,
+		filePath,
+		`apiVersion: apiextensions.crossplane.io/v1
+kind: CompositeResourceDefinition
+metadata:
+  name: xirsaroles.platform.example.com
+spec:
+  group: platform.example.com
+  names:
+    kind: XIRSARole
+    plural: xirsaroles
+---
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: composition-without-ref
+spec: {}
+`,
+	)
+
+	engine, err := defaultEngine()
+	if err != nil {
+		t.Fatalf("DefaultEngine() error = %v, want nil", err)
+	}
+	got, err := engine.ParsePath(repoRoot, filePath, false, parserOptions{})
+	if err != nil {
+		t.Fatalf("ParsePath() error = %v, want nil", err)
+	}
+
+	xrd := findNamedItem(t, got, "crossplane_xrds", "xirsaroles.platform.example.com")
+	for field, want := range map[string]string{
+		"group":        "platform.example.com",
+		"kind":         "XIRSARole",
+		"plural":       "xirsaroles",
+		"claim_kind":   "",
+		"claim_plural": "",
+	} {
+		if value := xrd[field]; value != want {
+			t.Errorf("crossplane_xrds[%s] = %#v, want %#v", field, value, want)
+		}
+	}
+
+	composition := findNamedItem(t, got, "crossplane_compositions", "composition-without-ref")
+	for _, field := range []string{"composite_api_version", "composite_kind"} {
+		if value := composition[field]; value != "" {
+			t.Errorf("crossplane_compositions[%s] = %#v, want empty string", field, value)
+		}
+	}
+}

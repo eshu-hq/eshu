@@ -119,6 +119,20 @@ const (
 	// C2). Never a fuzzy match: an unresolved or ambiguous url produces no
 	// evidence, only an honest tally.
 	EvidenceKindFluxGitRepositorySource EvidenceKind = "FLUX_GIT_REPOSITORY_SOURCE"
+	// EvidenceKindCrossplanePackageInstall is a cross-repository DEPLOYS_FROM
+	// edge from a pkg.crossplane.io Configuration, Provider, or Function
+	// object's spec.package OCI reference to the repository that builds the
+	// package (issue #12641). The reference resolves only by exact
+	// owner/name repo_slug equality, or by exact repository-name equality for
+	// a host-less single-segment or ECR reference, to exactly one catalog
+	// repository; an unresolved or ambiguous reference produces no evidence.
+	EvidenceKindCrossplanePackageInstall EvidenceKind = "CROSSPLANE_PACKAGE_INSTALL"
+	// EvidenceKindCrossplanePackageDependency is a cross-repository DEPENDS_ON
+	// edge from a Crossplane package's meta.pkg.crossplane.io metadata
+	// (crossplane.yaml) spec.dependsOn entry to the repository that builds the
+	// depended-on package (issue #12641), resolved under the same fail-closed
+	// rules as EvidenceKindCrossplanePackageInstall.
+	EvidenceKindCrossplanePackageDependency EvidenceKind = "CROSSPLANE_PACKAGE_DEPENDENCY"
 )
 
 // RelationshipType classifies the kind of link between two entities.

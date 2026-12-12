@@ -16,11 +16,12 @@ func defaultRawPayloadExemptions() []RawPayloadExemption {
 		{Path: "go/internal/relationships/evidence_content_index.go", Accessor: rawPayloadIndexAccessor, Key: "content_body"},
 		{Path: "go/internal/relationships/evidence_content_index.go", Accessor: rawPayloadIndexAccessor, Key: "content_path"},
 		{Path: "go/internal/relationships/evidence_content_index.go", Accessor: rawPayloadIndexAccessor, Key: "relative_path"},
-		{Path: "go/internal/relationships/evidence_byte_citation.go", Accessor: rawPayloadIndexAccessor, Key: "commit_sha"},
+		{Path: "go/internal/relationships/evidence_canonical.go", Accessor: rawPayloadIndexAccessor, Key: "commit_sha"},
 		{Path: "go/internal/storage/postgres/incident_routing_evidence_loader.go", Accessor: "incidentRoutingPayloadMap", Key: "service"},
 		// crossplaneRedriveXRDFields (issue #5476's cross-scope SATISFIED_BY
 		// redrive sweep) reads a CrossplaneXRD content_entity fact's
-		// entity_metadata to extract the XRD's (group, claim_kind) join key.
+		// entity_metadata to extract the XRD's (group, claim_kind) and
+		// (group, kind) join keys (issue #12641).
 		// content_entity is parser output: every entity_type's extra fields
 		// (Variable, Function, K8sResource, CrossplaneXRD, ...) live under
 		// entity_metadata as an untyped bag, and content_entity has no typed

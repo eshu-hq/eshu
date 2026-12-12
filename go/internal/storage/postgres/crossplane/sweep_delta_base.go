@@ -30,9 +30,12 @@ type CrossplaneRedriveTargetScope struct {
 }
 
 // CrossplaneRedriveTargetPage is one keyset page request of target
-// discovery for one XRD (group, claim kind) join key.
+// discovery for one XRD (group, kind) join key.
 type CrossplaneRedriveTargetPage struct {
-	Group        string
+	Group string
+	// ClaimKind is the K8sResource kind the page matches: the XRD's claim
+	// kind, or its composite kind for a direct XR (issue #12641). The ledger
+	// stores it as xrd_claim_kind either way.
 	ClaimKind    string
 	XRDScopeID   string
 	AfterScopeID string

@@ -206,3 +206,46 @@ func TestMaterializedEdgeTypesReturnsDefensiveCopy(t *testing.T) {
 		t.Fatal("MaterializedEdgeTypes returned shared state; callers must not mutate package state")
 	}
 }
+
+// TestMaterializedEdgeTypesReasonNamesBothJoinIdentities pins the reason the
+// IFA coverage report shows for SATISFIED_BY: the writer persists edges from a
+// Claim (spec.claimNames.kind) and from a direct Composite Resource
+// (spec.names.kind), issue #12641, and the reason must say both.
+func TestMaterializedEdgeTypesReasonNamesBothJoinIdentities(t *testing.T) {
+	t.Parallel()
+
+	reason := MaterializedEdgeTypes()["SATISFIED_BY"]
+	for _, want := range []string{"Claim", "Composite Resource", "spec.claimNames.kind", "spec.names.kind"} {
+		if !strings.Contains(reason, want) {
+			t.Errorf("SATISFIED_BY reason %q does not mention %q", reason, want)
+		}
+	}
+}
+
+// TestBuildUpsertPartsCarriesCompositeKindRowsThrough proves a direct
+// Composite Resource edge row keeps its group_composite_kind mode and its
+// XRD composite kind in the batch the write persists, rather than being
+// normalized to the Claim mode.
+func TestBuildUpsertPartsCarriesCompositeKindRowsThrough(t *testing.T) {
+	t.Parallel()
+
+	rows := []map[string]any{{
+		"claim_uid":       "content-entity:xr-a",
+		"xrd_uid":         "content-entity:xrd-a",
+		"rel_type":        "SATISFIED_BY",
+		"resolution_mode": "group_composite_kind",
+		"claim_group":     "platform.example.org",
+		"claim_kind":      "XClusterScoped",
+	}}
+	parts := BuildUpsertParts(rows, "scope-1", "gen-1", EvidenceSource, 0)
+	if len(parts) != 1 {
+		t.Fatalf("len(parts) = %d, want 1", len(parts))
+	}
+	got, ok := parts[0].Parameters["rows"].([]map[string]any)
+	if !ok || len(got) != 1 {
+		t.Fatalf("rows parameter = %#v, want one row", parts[0].Parameters["rows"])
+	}
+	if got[0]["resolution_mode"] != "group_composite_kind" || got[0]["claim_kind"] != "XClusterScoped" {
+		t.Fatalf("row = %#v, want group_composite_kind / XClusterScoped carried through", got[0])
+	}
+}

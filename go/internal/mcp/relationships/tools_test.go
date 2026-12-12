@@ -22,7 +22,7 @@ func TestToolPreservesRelationshipEdgesRegistrationContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal relationship-edge tool: %v", err)
 	}
-	const wantDefinitionHash = "d3c56a788ae3818221a05c3ccb28a7a7a278c27ffdb8aa3722bcfe785e657ca3"
+	const wantDefinitionHash = "4c3a815de17b810e5097ec2257cd2c22967cff3cd0c9455e064bd75fd2cc6c3b"
 	if got := fmt.Sprintf("%x", sha256.Sum256(encoded)); got != wantDefinitionHash {
 		t.Fatalf("relationship-edge tool definition hash = %s, want %s", got, wantDefinitionHash)
 	}

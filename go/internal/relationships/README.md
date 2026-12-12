@@ -6,7 +6,8 @@
 envelopes and resolves that evidence into typed cross-repository relationships
 before reducer admission. It covers Terraform, Terraform provider schemas,
 Terragrunt, Helm, Kustomize, Argo CD, Flux (cross-repo GitRepository url
-resolution), GitHub Actions, Jenkins, Ansible (playbooks, roles, vars, and
+resolution), Crossplane packages (package installs and dependsOn entries),
+GitHub Actions, Jenkins, Ansible (playbooks, roles, vars, and
 inventories), Packer (`.pkr.hcl` and `.pkr.json` base AMI and Ansible playbook
 links), Dockerfile, Docker Compose, and
 supported GCP cloud relationship signals.
@@ -68,6 +69,24 @@ tag delimiters, and known config-file suffixes match; short aliases do not match
 inside larger hyphenated repository slugs. The private Terraform registry
 provider alias rule is preserved. A per-call `seen` map deduplicates facts
 within a single pass.
+
+Crossplane package evidence (`crossplane_package_evidence.go`, issue #12641)
+runs before the artifact-type switch, because a package manifest can share a
+file with any other YAML family and the switch stops at its first match. It
+decodes raw YAML documents only for `.yaml`/`.yml` files that mention
+`pkg.crossplane.io/`. A `pkg.crossplane.io` Configuration, Provider, or
+Function `spec.package` becomes `CROSSPLANE_PACKAGE_INSTALL` (`DEPLOYS_FROM`),
+and each `meta.pkg.crossplane.io` `spec.dependsOn` entry becomes
+`CROSSPLANE_PACKAGE_DEPENDENCY` (`DEPENDS_ON`). The OCI reference loses its
+scheme, tag, and digest. Its first segment is a registry host only when it
+holds `.` or `:` or is `localhost`. An owner-qualified path then matches only
+a repository whose owner/name slug (a one-slash alias or the remote URL's last
+two segments) equals the path's last two segments. A single-segment path, or
+any ECR path, matches only an exact repository name. It never uses
+`matchCatalog`. Exactly one other repository emits evidence; zero matches,
+2+ matches, and a same-repository match emit nothing and are tallied in
+`DiscoveryStats.CrossplanePackageResolution`. The exact slug/name index is
+built once per matcher on first use.
 
 GCP cloud relationship evidence is routed before the file/content guard because
 `gcp_cloud_relationship` facts are cloud facts, not repository files. The
@@ -156,11 +175,13 @@ overridable place instead of scattered literals.
 - `DiscoverEvidenceWithStats(envelopes, catalog)` — same scan as
   `DiscoverEvidence`, plus a `DiscoveryStats` tally for outcomes an extractor
   intentionally does not turn into an `EvidenceFact` (today: the Flux url
-  resolution counters and the ApplicationSet template-source outcomes, one per
-  distinct fact). A new seam, so every existing caller stays untouched; only
-  the Postgres ingestion commit path calls it, to emit
-  `eshu_dp_flux_cross_repo_url_resolution_total` and
-  `eshu_dp_argocd_applicationset_template_source_total` (`evidence.go`, #5483, #7767)
+  resolution counters, the ApplicationSet template-source outcomes, one per
+  distinct fact, and the Crossplane package resolution counters). A new seam,
+  so every existing caller stays untouched; only the Postgres ingestion commit
+  path calls it, to emit `eshu_dp_flux_cross_repo_url_resolution_total`,
+  `eshu_dp_argocd_applicationset_template_source_total`, and
+  `eshu_dp_crossplane_package_resolution_total` (`evidence.go`, #5483, #7767,
+  #12641)
 - `Resolve(evidenceFacts, assertions, confidenceThreshold)` — group evidence
   into `[]Candidate`, apply `Assertion` overrides, filter by confidence, and
   return both slices (`resolver.go:62`)

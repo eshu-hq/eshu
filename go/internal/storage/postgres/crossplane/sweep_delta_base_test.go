@@ -131,7 +131,7 @@ func TestRunLegsReadsDeltaGenerationsOnceAfterEveryActivePage(t *testing.T) {
 		}},
 		PageSize: 2,
 	}
-	keys := []crossplaneRedriveXRDJoinKey{{group: "a.example.org", claimKind: "K"}, {group: "b.example.org", claimKind: "K"}}
+	keys := []crossplaneRedriveXRDJoinKey{{group: "a.example.org", kind: "K"}, {group: "b.example.org", kind: "K"}}
 	seen := map[string]struct{}{}
 	result := CrossplaneRedriveSweepResult{}
 	superseded, err := sweeper.runLegs(context.Background(), "xrd", "xrd-gen", keys, seen, &result)
@@ -179,7 +179,7 @@ func TestRunLegsWithoutDeltaGenerationsRunsNoBasePage(t *testing.T) {
 				DeltaBase: deltaBase(log),
 			}
 			result := CrossplaneRedriveSweepResult{}
-			keys := []crossplaneRedriveXRDJoinKey{{group: "a.example.org", claimKind: "K"}}
+			keys := []crossplaneRedriveXRDJoinKey{{group: "a.example.org", kind: "K"}}
 			if _, err := sweeper.runLegs(context.Background(), "xrd", "xrd-gen", keys, map[string]struct{}{}, &result); err != nil {
 				t.Fatalf("runLegs(): %v", err)
 			}

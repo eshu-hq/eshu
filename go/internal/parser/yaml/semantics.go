@@ -79,11 +79,11 @@ func parseCrossplaneXRD(document map[string]any, metadata map[string]any, path s
 	return map[string]any{
 		"name":         cleanYAMLString(metadata["name"]),
 		"line_number":  lineNumber,
-		"group":        strings.TrimSpace(fmt.Sprint(spec["group"])),
-		"kind":         strings.TrimSpace(fmt.Sprint(names["kind"])),
-		"plural":       strings.TrimSpace(fmt.Sprint(names["plural"])),
-		"claim_kind":   strings.TrimSpace(fmt.Sprint(claimNames["kind"])),
-		"claim_plural": strings.TrimSpace(fmt.Sprint(claimNames["plural"])),
+		"group":        cleanYAMLString(spec["group"]),
+		"kind":         cleanYAMLString(names["kind"]),
+		"plural":       cleanYAMLString(names["plural"]),
+		"claim_kind":   cleanYAMLString(claimNames["kind"]),
+		"claim_plural": cleanYAMLString(claimNames["plural"]),
 		"path":         path,
 		"lang":         "yaml",
 	}
@@ -103,8 +103,7 @@ func parseCrossplaneComposition(document map[string]any, metadata map[string]any
 			if !ok {
 				continue
 			}
-			name := strings.TrimSpace(fmt.Sprint(resource["name"]))
-			if name != "" && name != "<nil>" {
+			if name := cleanYAMLString(resource["name"]); name != "" {
 				resourceNames = append(resourceNames, name)
 			}
 		}
@@ -113,8 +112,8 @@ func parseCrossplaneComposition(document map[string]any, metadata map[string]any
 	return map[string]any{
 		"name":                  cleanYAMLString(metadata["name"]),
 		"line_number":           lineNumber,
-		"composite_api_version": strings.TrimSpace(fmt.Sprint(compositeRef["apiVersion"])),
-		"composite_kind":        strings.TrimSpace(fmt.Sprint(compositeRef["kind"])),
+		"composite_api_version": cleanYAMLString(compositeRef["apiVersion"]),
+		"composite_kind":        cleanYAMLString(compositeRef["kind"]),
 		"resource_count":        len(resourceNames),
 		"resource_names":        strings.Join(resourceNames, ","),
 		"path":                  path,

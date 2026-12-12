@@ -74,11 +74,11 @@ language_features:
     ecosystem_reason: "Crossplane resources are Kubernetes YAML with no package manifest or version-pin file."
     parser_backing: structured-parser-backed-exception
     no_provider_required: true
-    supported_features: [composite-resource-definitions-xrds, xrd-group-kind-version, compositions, composition-composite-type-ref, composition-resources-list, claims, claim-api-version]
+    supported_features: [composite-resource-definitions-xrds, xrd-group-kind-version, compositions, composition-composite-type-ref, composition-resources-list, claims, claim-api-version, crossplane-package-install-deploys-from, crossplane-package-dependency-depends-on]
     partial_features: [composition-transforms, function-pipelines]
     derived_features: []
-    source_files: [go/internal/parser/yaml/semantics.go, go/internal/parser/yaml/language.go]
-    test_files: [go/internal/parser/yaml/engine_yaml_semantics_test.go]
+    source_files: [go/internal/parser/yaml/semantics.go, go/internal/parser/yaml/language.go, go/internal/relationships/crossplane_package_evidence.go, go/internal/relationships/evidence.go]
+    test_files: [go/internal/parser/yaml/engine_yaml_semantics_test.go, go/internal/relationships/crossplane_package_evidence_test.go]
     docs: [docs/public/languages/crossplane.md]
     read_surfaces: [content_relationships]
   - language: csharp

@@ -85,7 +85,7 @@ with no logic duplicated.
 ## Telemetry
 
 `eshu_dp_crossplane_satisfied_by_edges_total` (dimensioned by
-`resolution_mode`), plus the standard `eshu_dp_reducer_executions_total` /
+`resolution_mode`: `group_claim_kind` or `group_composite_kind`), plus the standard `eshu_dp_reducer_executions_total` /
 `eshu_dp_reducer_run_duration_seconds` for handler execution and
 `eshu_dp_canonical_write_duration_seconds` for the graph write. The handler
 also emits one structured "crossplane satisfied-by materialization

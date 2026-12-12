@@ -23,6 +23,8 @@ var allEvidenceKinds = []EvidenceKind{
 	EvidenceKindHelmValues,
 	EvidenceKindArgoCDAppSource,
 	EvidenceKindFluxGitRepositorySource,
+	EvidenceKindCrossplanePackageInstall,
+	EvidenceKindCrossplanePackageDependency,
 	EvidenceKindArgoCDApplicationSetDiscovery,
 	EvidenceKindArgoCDApplicationSetDeploySource,
 	EvidenceKindArgoCDApplicationSetTemplateSource,

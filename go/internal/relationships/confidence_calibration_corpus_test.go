@@ -401,6 +401,34 @@ var goldenSet = []goldenCase{
 		ID: "salt-formula-neg-1", Kind: EvidenceKindSaltFormulaReference, Label: goldenNegative, GoldenConfidence: 0.792,
 		Rationale: "a Salt config with no gitfs_remotes formula source has no repository identity and no catalog match",
 	},
+	// Crossplane package references (issue #12641). Positive golden score ==
+	// the registry prior (install 0.89, dependency 0.88); negative == prior x
+	// 0.88 (0.7832, 0.7744). A package path resolves only by exact owner/name
+	// slug, or by exact repository name for a single-segment or ECR path.
+	{
+		ID: "crossplane-package-install-pos-1", Kind: EvidenceKindCrossplanePackageInstall, Label: goldenPositive, GoldenConfidence: 0.89,
+		Rationale: "Configuration spec.package ghcr.io/example-org/configuration-platform:v1 resolves by slug to the package repo",
+	},
+	{
+		ID: "crossplane-package-install-pos-2", Kind: EvidenceKindCrossplanePackageInstall, Label: goldenPositive, GoldenConfidence: 0.89,
+		Rationale: "Provider spec.package <ecr-host>/xpkg/provider-internal resolves by repository name to the provider repo",
+	},
+	{
+		ID: "crossplane-package-install-neg-1", Kind: EvidenceKindCrossplanePackageInstall, Label: goldenNegative, GoldenConfidence: 0.7832,
+		Rationale: "upstream xpkg.upbound.io/crossplane-contrib/provider-aws never resolves to an example-org/provider-aws fork",
+	},
+	{
+		ID: "crossplane-package-dependency-pos-1", Kind: EvidenceKindCrossplanePackageDependency, Label: goldenPositive, GoldenConfidence: 0.88,
+		Rationale: "crossplane.yaml dependsOn configuration ghcr.io/example-org/configuration-base resolves to the base package repo",
+	},
+	{
+		ID: "crossplane-package-dependency-pos-2", Kind: EvidenceKindCrossplanePackageDependency, Label: goldenPositive, GoldenConfidence: 0.88,
+		Rationale: "crossplane.yaml dependsOn kind Provider package ghcr.io/example-org/provider-internal resolves to the provider repo",
+	},
+	{
+		ID: "crossplane-package-dependency-neg-1", Kind: EvidenceKindCrossplanePackageDependency, Label: goldenNegative, GoldenConfidence: 0.7744,
+		Rationale: "a dependsOn name shared by two catalog repositories is ambiguous and produces no edge",
+	},
 	// Helm template-value references. Positive golden score == the registry prior
 	// (0.90); negative == prior x 0.88 (0.792), mirroring the puppet/chef rows. A
 	// chart template `{{ .Values.<path> }}` whose dotted path matches a leaf key in

@@ -302,6 +302,7 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `CrossRepoEdgesResolved` | `eshu_dp_cross_repo_edges_resolved_total` |
 | `CrossRepoActivationFenced` | `eshu_dp_cross_repo_activation_fenced_total` |
 | `FluxCrossRepoURLResolution` | `eshu_dp_flux_cross_repo_url_resolution_total` |
+| `CrossplanePackageResolution` | `eshu_dp_crossplane_package_resolution_total` |
 | `CorrelationRuleMatches` | `eshu_dp_correlation_rule_matches_total` |
 | `CorrelationDriftDetected` | `eshu_dp_correlation_drift_detected_total` |
 | `CorrelationDriftIntentsEnqueued` | `eshu_dp_correlation_drift_intents_enqueued_total` |

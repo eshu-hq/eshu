@@ -85,3 +85,25 @@ func recordApplicationSetTemplateSourceOutcome(
 	}
 	counter.Add(ctx, int64(count), metric.WithAttributes(telemetry.AttrOutcome(outcome)))
 }
+
+// recordCrossplanePackageResolutionStats emits
+// eshu_dp_crossplane_package_resolution_total once per non-zero outcome for
+// one batch's relationships.DiscoverEvidenceWithStats tally (issue #12641),
+// following the Flux cross-repo precedent: it is a no-op without instruments,
+// and the ingestion commit path calls it BEFORE the batch's evidence-empty
+// early return, so an unresolved/ambiguous/self outcome tallies even on a
+// batch that emits zero evidence facts.
+func recordCrossplanePackageResolutionStats(
+	ctx context.Context,
+	instruments *telemetry.Instruments,
+	stats relationships.CrossplanePackageResolutionStats,
+) {
+	if instruments == nil || instruments.CrossplanePackageResolution == nil {
+		return
+	}
+	counter := instruments.CrossplanePackageResolution
+	recordFluxCrossRepoURLResolutionOutcome(ctx, counter, relationships.CrossplanePackageResolutionOutcomeLinked, stats.Linked)
+	recordFluxCrossRepoURLResolutionOutcome(ctx, counter, relationships.CrossplanePackageResolutionOutcomeUnresolved, stats.Unresolved)
+	recordFluxCrossRepoURLResolutionOutcome(ctx, counter, relationships.CrossplanePackageResolutionOutcomeAmbiguous, stats.Ambiguous)
+	recordFluxCrossRepoURLResolutionOutcome(ctx, counter, relationships.CrossplanePackageResolutionOutcomeSelf, stats.Self)
+}

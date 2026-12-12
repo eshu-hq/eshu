@@ -358,6 +358,7 @@ func (s IngestionStore) commitScopeGeneration(
 			evidence, discoveryStats := relationships.DiscoverEvidenceWithStats(batch, catalog)
 			recordFluxCrossRepoURLResolutionStats(ctx, s.Instruments, discoveryStats.FluxCrossRepoURLResolution)
 			recordArgoCDApplicationSetTemplateSourceStats(ctx, s.Instruments, discoveryStats.ApplicationSetTemplateSource)
+			recordCrossplanePackageResolutionStats(ctx, s.Instruments, discoveryStats.CrossplanePackageResolution)
 			if len(evidence) == 0 {
 				return nil
 			}

@@ -117,9 +117,10 @@ func TestExtractCrossplaneSatisfiedByEdgeRowsSameRepoXRDNotDoubleCounted(t *test
 // TestExtractCrossplaneSatisfiedByEdgeRowsNegativeCases proves the domain
 // never fabricates a SATISFIED_BY edge for evidence that is not a real,
 // unambiguously-resolvable Claim: a provider Managed Resource (the row the
-// old inverted parser classifier mistakenly bucketed as a claim), a
-// Composite Resource (XR) whose kind matches the XRD's names.kind rather than
-// claimNames.kind, and an ordinary unrelated Kubernetes object.
+// old inverted parser classifier mistakenly bucketed as a claim) and an
+// ordinary unrelated Kubernetes object. A Composite Resource (XR) whose kind
+// is the XRD's names.kind DOES resolve since issue #12641; see
+// TestExtractCrossplaneSatisfiedByEdgeRowsResolvesDirectCompositeResource.
 func TestExtractCrossplaneSatisfiedByEdgeRowsNegativeCases(t *testing.T) {
 	t.Parallel()
 
@@ -133,21 +134,13 @@ func TestExtractCrossplaneSatisfiedByEdgeRowsNegativeCases(t *testing.T) {
 		"api_version": "ec2.aws.crossplane.io/v1alpha1",
 		"kind":        "Instance",
 	})
-	// The XR (Composite Resource) uses names.kind ("XPostgreSQLInstance"),
-	// not claimNames.kind ("PostgreSQLInstance"). Crossplane requires these
-	// to be distinct, so keying the XRD index on claimNames alone excludes
-	// XRs by construction.
-	compositeResource := crossplaneContentEntityEnvelope("k8s:xr-1", crossplaneEntityTypeK8sResource, map[string]any{
-		"api_version": "database.example.org/v1alpha1",
-		"kind":        "XPostgreSQLInstance",
-	})
 	unrelated := crossplaneContentEntityEnvelope("k8s:deploy-1", crossplaneEntityTypeK8sResource, map[string]any{
 		"api_version": "apps/v1",
 		"kind":        "Deployment",
 	})
 
 	rows, tally, err := ExtractCrossplaneSatisfiedByEdgeRows([]facts.Envelope{
-		xrd, providerManagedResource, compositeResource, unrelated,
+		xrd, providerManagedResource, unrelated,
 	})
 	if err != nil {
 		t.Fatalf("ExtractCrossplaneSatisfiedByEdgeRows() error = %v, want nil", err)

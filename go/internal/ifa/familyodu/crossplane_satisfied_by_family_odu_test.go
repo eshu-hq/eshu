@@ -13,15 +13,15 @@ import "testing"
 // generation, stable_fact_key) and ingest upserts ON CONFLICT (fact_id), so
 // two facts sharing a key collapse last-writer-wins at live ingest. The key
 // here derives from the collector's own "content_entity:<entity_id>" minting,
-// so ten distinct entities cannot share one — but key narrowness is invisible
+// so eleven distinct entities cannot share one — but key narrowness is invisible
 // to every other check in this family (the offline guard runs over the
 // compiled facts, never through ingest dedup), so it is pinned here rather
 // than assumed from the derivation shape.
 func TestCrossplaneSatisfiedByFamilyOduStableKeysAreUnique(t *testing.T) {
 	t.Parallel()
 	odu := CrossplaneSatisfiedByFamilyOdu().Odu
-	if len(odu.Facts) != 22 {
-		t.Fatalf("crossplane_satisfied_by Odù carries %d facts, want 22 (2 repositories + 10 files + 4 XRDs + 6 claims)", len(odu.Facts))
+	if len(odu.Facts) != 24 {
+		t.Fatalf("crossplane_satisfied_by Odù carries %d facts, want 24 (2 repositories + 11 files + 4 XRDs + 7 K8sResource candidates)", len(odu.Facts))
 	}
 	seen := make(map[string]string, len(odu.Facts))
 	for _, env := range odu.Facts {
