@@ -7,10 +7,12 @@ answering (#12610).
 
 - `Load(getenv)` reads `ESHU_POSTGRES_DEAD_CLIENT_TIMEOUT` (default `1m`,
   `0` disables, otherwise whole seconds from `6s` to `1h`). A bad value returns
-  `ErrInvalidTimeout`.
+  `ErrInvalidTimeout`. `Bound.Validate` applies the same range to a bound
+  built in code.
 - `Bound.Apply(cfg)` adds `tcp_keepalives_idle`, `tcp_keepalives_interval`,
   `tcp_keepalives_count`, and `tcp_user_timeout` to a pgx config's startup
-  parameters. A value the DSN already sets wins.
+  parameters. A value the DSN already sets wins, in any letter case. A bound
+  that fails `Validate` sends nothing and `Session.Log` warns with the error.
 - `Session.Log` writes one `postgres.session.dead_client_bound` record.
 
 The zero `Bound` is disabled.

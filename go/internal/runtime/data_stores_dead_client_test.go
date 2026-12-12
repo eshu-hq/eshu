@@ -4,9 +4,12 @@
 package runtime
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -60,6 +63,27 @@ func TestLoadPostgresConfigRejectsInvalidDeadClientTimeout(t *testing.T) {
 	_, err := LoadPostgresConfig(func(key string) string { return env[key] })
 	if !errors.Is(err, deadclient.ErrInvalidTimeout) {
 		t.Fatalf("LoadPostgresConfig error = %v, want ErrInvalidTimeout", err)
+	}
+}
+
+// TestOpenBoundedPostgresLogsDeadClientBoundOnCallerLogger proves the record
+// reaches the structured logger the API passes in, not slog.Default.
+func TestOpenBoundedPostgresLogsDeadClientBoundOnCallerLogger(t *testing.T) {
+	t.Parallel()
+	dsn, _ := startMinimalPGWireServer(t)
+	var logs bytes.Buffer
+	db, err := OpenBoundedPostgres(context.Background(), func(key string) string {
+		if key == "ESHU_POSTGRES_DSN" {
+			return dsn
+		}
+		return ""
+	}, slog.New(slog.NewJSONHandler(&logs, nil)))
+	if err != nil {
+		t.Fatalf("OpenBoundedPostgres() error = %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if want := `"event_name":"postgres.session.dead_client_bound"`; !strings.Contains(logs.String(), want) {
+		t.Fatalf("caller logger lacks %s:\n%s", want, logs.String())
 	}
 }
 

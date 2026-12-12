@@ -147,7 +147,8 @@ it does not establish deployed fleet latency.
 `Open` adds `Config.DeadClient` (from `ESHU_POSTGRES_DEAD_CLIENT_TIMEOUT`) to
 the startup parameters of the writer pool, the reader pool, and each reader
 member pool, so the server ends a session whose client stopped answering. A
-`Config` built by hand with a zero `DeadClient` sends nothing. See
+`Config` built by hand with a zero `DeadClient` sends nothing, and `Open`
+rejects one outside the accepted range before it dials. See
 `storage/postgres/deadclient`.
 
 ## Writer pool errors

@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -225,7 +226,7 @@ func rejectRoleBoundaryWithoutWorkload(getenv func(string) string) error {
 }
 
 func openPostgresWithRoleAttestor(ctx context.Context, getenv func(string) string, attestor pgconn.ValidateConnectFunc, hooks []inventory.ConnectHook, extraSessionSQL ...string) (*sql.DB, error) {
-	return openPostgresWithConnector(ctx, getenv, attestor, hooks, nil, extraSessionSQL...)
+	return openPostgresWithConnector(ctx, getenv, attestor, hooks, nil, nil, extraSessionSQL...)
 }
 
 func openPostgresWithConnector(
@@ -234,6 +235,7 @@ func openPostgresWithConnector(
 	attestor pgconn.ValidateConnectFunc,
 	hooks []inventory.ConnectHook,
 	wrapConnector func(driver.Connector) driver.Connector,
+	logger *slog.Logger,
 	extraSessionSQL ...string,
 ) (*sql.DB, error) {
 	cfg, err := LoadPostgresConfig(getenv)
@@ -262,7 +264,7 @@ func openPostgresWithConnector(
 		_ = db.Close()
 		return nil, fmt.Errorf("ping postgres: %w", err)
 	}
-	session.Log(ctx, nil)
+	session.Log(ctx, logger)
 
 	return db, nil
 }

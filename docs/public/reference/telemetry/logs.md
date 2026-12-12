@@ -238,7 +238,10 @@ the `tcp_keepalives_idle`, `tcp_keepalives_interval`, `tcp_keepalives_count`,
 and `tcp_user_timeout` values the pool's connections send; the API and MCP pools
 add `postgres_pool` (`writer` or `reader`). Pools opened by
 `runtime.OpenPostgres*` write it through Go's default logger, as text on
-standard error. A zero timeout means the bound is disabled. See [Postgres Dead-Client Bound](../postgres-dead-client-bound.md).
+standard error; `runtime.OpenBoundedPostgres` uses the caller's logger. A zero
+timeout means the bound is disabled. The record is WARN, with an `error` field
+and no settings, when a bound built in code is out of range. See
+[Postgres Dead-Client Bound](../postgres-dead-client-bound.md).
 
 `postgres.writer.lineage` is a record of the pool's decision about a changed
 primary incarnation (#7586). `outcome=accepted` (INFO) means the primary

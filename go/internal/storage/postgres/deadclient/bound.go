@@ -65,10 +65,20 @@ func Load(getenv func(string) string) (Bound, error) {
 	if err != nil {
 		return Bound{}, fmt.Errorf("parse duration %q: %w: %w", raw, ErrInvalidTimeout, err)
 	}
-	if timeout != 0 && (timeout < MinTimeout || timeout > MaxTimeout || timeout%time.Second != 0) {
-		return Bound{}, fmt.Errorf("%q must be 0 or whole seconds from %s to %s: %w", raw, MinTimeout, MaxTimeout, ErrInvalidTimeout)
+	bound := Bound{Timeout: timeout}
+	if err := bound.Validate(); err != nil {
+		return Bound{}, err
 	}
-	return Bound{Timeout: timeout}, nil
+	return bound, nil
+}
+
+// Validate reports whether b is disabled or a whole number of seconds from
+// MinTimeout to MaxTimeout. The error matches ErrInvalidTimeout.
+func (b Bound) Validate() error {
+	if b.Timeout != 0 && (b.Timeout < MinTimeout || b.Timeout > MaxTimeout || b.Timeout%time.Second != 0) {
+		return fmt.Errorf("%s must be 0 or whole seconds from %s to %s: %w", b.Timeout, MinTimeout, MaxTimeout, ErrInvalidTimeout)
+	}
+	return nil
 }
 
 // values returns the settings for an enabled bound, in parameterNames order.
@@ -88,23 +98,27 @@ func (b Bound) values() [len(parameterNames)]string {
 
 // Apply adds the bound to cfg's startup parameters, so every connection opened
 // from cfg starts with it and no extra round trip is made. A parameter the DSN
-// already sets, by name or inside options, is left alone. It returns what the
+// already sets, by name or inside options and in any letter case, is left
+// alone. A bound that fails Validate sends nothing. It returns what the
 // connections will send, for Session.Log.
 func (b Bound) Apply(cfg *pgconn.Config) Session {
-	session := Session{bound: b}
-	if b.Timeout == 0 {
+	session := Session{bound: b, err: b.Validate()}
+	if b.Timeout == 0 || session.err != nil {
 		return session
 	}
 	if cfg.RuntimeParams == nil {
 		cfg.RuntimeParams = map[string]string{}
 	}
+	// The server reads a dash in a long option (--tcp-user-timeout) as an
+	// underscore.
+	options := strings.ReplaceAll(strings.ToLower(cfg.RuntimeParams["options"]), "-", "_")
 	values := b.values()
 	for i, name := range parameterNames {
-		if set, ok := cfg.RuntimeParams[name]; ok {
+		if set, ok := dsnSetting(cfg.RuntimeParams, name); ok {
 			session.values[i] = set
 			continue
 		}
-		if strings.Contains(cfg.RuntimeParams["options"], name) {
+		if strings.Contains(options, name) {
 			session.values[i] = "from DSN options"
 			continue
 		}
@@ -114,15 +128,28 @@ func (b Bound) Apply(cfg *pgconn.Config) Session {
 	return session
 }
 
+// dsnSetting finds name among params the way PostgreSQL matches setting names,
+// ignoring letter case.
+func dsnSetting(params map[string]string, name string) (string, bool) {
+	for key, value := range params {
+		if strings.EqualFold(key, name) {
+			return value, true
+		}
+	}
+	return "", false
+}
+
 // Session records the settings Apply left on a connection config.
 type Session struct {
 	bound  Bound
 	values [len(parameterNames)]string
+	err    error
 }
 
 // Log writes one postgres.session.dead_client_bound record naming the bound and
 // the value of each setting. A disabled bound logs a zero timeout and no
-// settings. A nil logger uses slog.Default.
+// settings. A bound that failed Validate logs at warn level with the error and
+// no settings. A nil logger uses slog.Default.
 func (s Session) Log(ctx context.Context, logger *slog.Logger) {
 	if logger == nil {
 		logger = slog.Default()
@@ -133,7 +160,14 @@ func (s Session) Log(ctx context.Context, logger *slog.Logger) {
 			attrs = append(attrs, slog.String(name, s.values[i]))
 		}
 	}
-	logger.LogAttrs(ctx, slog.LevelInfo, "postgres dead-client bound",
+	level := slog.LevelInfo
+	record := []slog.Attr{
 		telemetry.EventAttr(telemetry.EventPostgresDeadClientBound),
-		slog.Group("postgres_session", attrs...))
+		slog.Group("postgres_session", attrs...),
+	}
+	if s.err != nil {
+		level = slog.LevelWarn
+		record = append(record, slog.String("error", s.err.Error()))
+	}
+	logger.LogAttrs(ctx, level, "postgres dead-client bound", record...)
 }

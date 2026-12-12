@@ -86,6 +86,10 @@ retried as for any lost connection.
 - A live client that stops reading a large result for the whole timeout can be
   disconnected by `tcp_user_timeout`. Raise the timeout if you see that.
 - The settings have no effect on a Unix-domain socket.
+- A PostgreSQL server on macOS, BSD, or Windows does not implement
+  `TCP_USER_TIMEOUT`. Connections succeed and the `tcp_keepalives_*` settings
+  apply, while PostgreSQL logs
+  `setsockopt(TCP_USER_TIMEOUT) not supported`.
 - A connection pooler may refuse unknown startup parameters. Set the variable
   to `0` there and configure keepalives on the server or pooler instead.
 - Not covered: pools a `coreserve` host opens with its own connector, the

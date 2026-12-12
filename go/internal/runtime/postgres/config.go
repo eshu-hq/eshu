@@ -333,6 +333,16 @@ func parsePhysicalEndpoint(dsn string) (*pgx.ConnConfig, error) {
 	return parsed, nil
 }
 
+// parseBoundedEndpoint parses one pool DSN and adds the dead-client bound to
+// its startup parameters. Reader member pools copy the reader's result.
+func parseBoundedEndpoint(dsn string, bound deadclient.Bound) (*pgx.ConnConfig, deadclient.Session, error) {
+	cfg, err := parsePhysicalEndpoint(dsn)
+	if err != nil {
+		return nil, deadclient.Session{}, err
+	}
+	return cfg, bound.Apply(&cfg.Config), nil
+}
+
 func validateExpectedSystemID(value string) error {
 	if value == "" {
 		return nil

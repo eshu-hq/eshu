@@ -30,5 +30,5 @@ func OpenBoundedPostgres(ctx context.Context, getenv func(string) string, logger
 	}
 	return openPostgresWithConnector(ctx, getenv, nil, nil, func(inner driver.Connector) driver.Connector {
 		return boundederr.NewConnector(inner, boundederr.WithLogger(logger))
-	})
+	}, logger)
 }

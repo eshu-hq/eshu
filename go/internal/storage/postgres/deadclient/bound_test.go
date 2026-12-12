@@ -10,6 +10,7 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"strings"
 	"testing"
 	"time"
 
@@ -111,6 +112,75 @@ func TestApplyKeepsDSNValues(t *testing.T) {
 	}
 	if got := cfg.RuntimeParams["tcp_keepalives_interval"]; got != "10" {
 		t.Errorf("tcp_keepalives_interval = %q, want 10", got)
+	}
+}
+
+// PostgreSQL setting names are case-insensitive, and inside options a dash
+// stands for an underscore, so a DSN value wins however it is spelled.
+func TestApplyKeepsDSNValuesInAnySpelling(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, query, setting string
+	}{
+		{"upper-case parameter", "TCP_USER_TIMEOUT=0", "tcp_user_timeout"},
+		{"mixed-case parameter", "Tcp_Keepalives_Count=9", "tcp_keepalives_count"},
+		{"upper-case options", "options=-c%20TCP_KEEPALIVES_IDLE%3D99", "tcp_keepalives_idle"},
+		{"dashed long option", "options=--tcp-keepalives-interval%3D99", "tcp_keepalives_interval"},
+	} {
+		cfg := parse(t, "postgres://u@localhost/db?"+tc.query)
+		deadclient.Bound{Timeout: time.Minute}.Apply(&cfg.Config)
+		if got, ok := cfg.RuntimeParams[tc.setting]; ok {
+			t.Errorf("%s: added %s = %q over the DSN value", tc.name, tc.setting, got)
+		}
+		added := 0
+		for name := range cfg.RuntimeParams {
+			if strings.HasPrefix(name, "tcp_") {
+				added++
+			}
+		}
+		if added != 3 {
+			t.Errorf("%s: added %d other settings, want 3 (%v)", tc.name, added, cfg.RuntimeParams)
+		}
+	}
+}
+
+func TestValidate(t *testing.T) {
+	t.Parallel()
+	for _, timeout := range []time.Duration{0, deadclient.MinTimeout, time.Minute, deadclient.MaxTimeout} {
+		if err := (deadclient.Bound{Timeout: timeout}).Validate(); err != nil {
+			t.Errorf("Validate(%s) = %v, want nil", timeout, err)
+		}
+	}
+	for _, timeout := range []time.Duration{-time.Minute, 3 * time.Second, 6500 * time.Millisecond, 2 * time.Hour} {
+		if err := (deadclient.Bound{Timeout: timeout}).Validate(); !errors.Is(err, deadclient.ErrInvalidTimeout) {
+			t.Errorf("Validate(%s) = %v, want ErrInvalidTimeout", timeout, err)
+		}
+	}
+}
+
+// A bound built in code that Load would reject must not reach the server: a
+// zero idle means the operating system default and a negative one is refused.
+// The log record says why nothing was sent.
+func TestApplyInvalidBoundSendsNothingAndSaysSo(t *testing.T) {
+	t.Parallel()
+	for _, timeout := range []time.Duration{-time.Minute, 3 * time.Second} {
+		var buf bytes.Buffer
+		cfg := parse(t, "postgres://u@localhost/db")
+		deadclient.Bound{Timeout: timeout}.Apply(&cfg.Config).
+			Log(context.Background(), slog.New(slog.NewJSONHandler(&buf, nil)))
+		if len(cfg.RuntimeParams) != 0 {
+			t.Errorf("Apply(%s) RuntimeParams = %v, want none", timeout, cfg.RuntimeParams)
+		}
+		var record map[string]any
+		if err := json.Unmarshal(buf.Bytes(), &record); err != nil {
+			t.Fatalf("decode log record %q: %v", buf.String(), err)
+		}
+		if got := record["level"]; got != "WARN" {
+			t.Errorf("Apply(%s) log level = %v, want WARN", timeout, got)
+		}
+		if got, _ := record["error"].(string); !strings.Contains(got, deadclient.EnvTimeout) {
+			t.Errorf("Apply(%s) log error = %q, want the invalid-timeout error", timeout, got)
+		}
 	}
 }
 

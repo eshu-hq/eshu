@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"sync"
@@ -135,22 +136,22 @@ func Open(ctx context.Context, cfg Config, observer Observer) (*Access, error) {
 	if err := validateExpectedSystemID(cfg.ExpectedSystemID); err != nil {
 		return nil, err
 	}
+	if err := cfg.DeadClient.Validate(); err != nil {
+		return nil, fmt.Errorf("invalid Postgres reader access configuration: %w", err)
+	}
 	if cfg.roleBoundaryConfigured && (cfg.WriterRoleAttestor == nil || cfg.ReaderRoleAttestor == nil) {
 		return nil, errors.New("postgres role boundary requires writer and reader role attestors")
 	}
-	writerCfg, err := parsePhysicalEndpoint(cfg.WriterDSN)
+	writerCfg, writerSession, err := parseBoundedEndpoint(cfg.WriterDSN, cfg.DeadClient)
 	if err != nil {
 		return nil, err
 	}
-	writerSession := cfg.DeadClient.Apply(&writerCfg.Config)
 	parsedWriterValidator := writerCfg.ValidateConnect
 	writerCfg.ValidateConnect = attestThenValidate(cfg.WriterRoleAttestor, parsedWriterValidator)
-	readCfg, err := parsePhysicalEndpoint(cfg.ReadDSN)
+	readCfg, readSession, err := parseBoundedEndpoint(cfg.ReadDSN, cfg.DeadClient)
 	if err != nil {
 		return nil, err
 	}
-	// Reader members copy this template, so each member pool carries the bound.
-	readSession := cfg.DeadClient.Apply(&readCfg.Config)
 	parsedReaderValidator := readCfg.ValidateConnect
 	if len(cfg.ReadMembers) > 0 && (cfg.SamePrimary || len(readCfg.Fallbacks) > 0 || cfg.ReadMaxOpenConns/len(cfg.ReadMembers) < 4 || cfg.ReadMaxIdleConns/len(cfg.ReadMembers) < 4) {
 		return nil, errors.New("invalid physical reader member configuration")

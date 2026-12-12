@@ -119,6 +119,20 @@ func TestDeadClientBoundReleasesPartialPipelineLockAgainstPostgres(t *testing.T)
 	})
 }
 
+// retargetServer points config at host and port. Fallbacks that share the
+// primary's address are pgx's sslmode retry and move with it; fallbacks to
+// other hosts are dropped because the proof drives one server.
+func retargetServer(config *pgconn.Config, host string, port uint16) {
+	var retries []*pgconn.FallbackConfig
+	for _, fallback := range config.Fallbacks {
+		if fallback.Host == config.Host && fallback.Port == config.Port {
+			fallback.Host, fallback.Port = host, port
+			retries = append(retries, fallback)
+		}
+	}
+	config.Host, config.Port, config.Fallbacks = host, port, retries
+}
+
 // startPartialPipeline opens a direct session with bound, runs BEGIN and an
 // advisory lock in a pipeline without Sync, waits until the server holds the
 // lock while reading from the client, and then stops the client receiving. It
@@ -137,7 +151,7 @@ func startPartialPipeline(ctx context.Context, t *testing.T, admin *sql.DB, dsn 
 	if err != nil {
 		t.Fatalf("parse dsn: %v", err)
 	}
-	config.Host, config.Port, config.Fallbacks = host.String, uint16(port.Int64), nil // #nosec G115 -- a server port
+	retargetServer(config, host.String, uint16(port.Int64)) // #nosec G115 -- a server port
 	bound.Apply(config)
 	// No client keepalive: its probes would tell the server the client lives.
 	dialer := &net.Dialer{KeepAlive: -1, Timeout: 10 * time.Second}
