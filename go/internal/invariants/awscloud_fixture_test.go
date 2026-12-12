@@ -137,3 +137,52 @@ func TestAWSServiceBoundaries(t *testing.T) {
 		t.Fatalf("findings = %q, want %q", got, want)
 	}
 }
+
+func TestCommandAWSClosureImports(t *testing.T) {
+	t.Parallel()
+	const (
+		bindings = "go/internal/collector/awscloud/awsruntime/bindings"
+		sdkS3    = "ext:github.com/aws/aws-sdk-go-v2/service/s3"
+		sdkEC2   = "ext:github.com/aws/aws-sdk-go-v2/service/ec2"
+	)
+	repo := &repository{packages: map[string]*goPackage{
+		"go/cmd/clean": {
+			prod: map[string]string{"go/internal/helper": "main.go:5"},
+		},
+		"go/internal/helper": {
+			prod: map[string]string{"std:fmt": "helper.go:3"},
+		},
+		"go/cmd/direct-bindings": {
+			prod: map[string]string{bindings: "main.go:10"},
+		},
+		bindings: {
+			prod: map[string]string{sdkS3: "bindings.go:4"},
+		},
+		"go/cmd/indirect-sdk": {
+			prod:  map[string]string{"go/internal/bridge": "main.go:8"},
+			xtest: map[string]string{"go/internal/testbridge": "main_test.go:9"},
+		},
+		"go/internal/bridge": {
+			prod: map[string]string{sdkEC2: "bridge.go:4"},
+		},
+		"go/internal/testbridge": {
+			prod: map[string]string{"go/internal/collector/awscloud": "tb.go:4"},
+		},
+	}}
+	got := repo.commandAWSClosureImports([]string{
+		"go/cmd/clean",
+		"go/cmd/direct-bindings",
+		"go/cmd/indirect-sdk",
+		"go/cmd/missing",
+	})
+	want := []string{
+		"go/cmd/direct-bindings (indirectly) imports " + sdkS3,
+		"go/cmd/indirect-sdk (indirectly) imports " + sdkEC2,
+		"go/cmd/missing: command package not found",
+		"main.go:10 imports " + bindings,
+		"main_test.go:9 (indirectly via go/internal/testbridge) imports go/internal/collector/awscloud",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("findings = %q, want %q", got, want)
+	}
+}

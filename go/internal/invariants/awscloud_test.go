@@ -13,7 +13,20 @@ import (
 	"testing"
 )
 
-const awsServiceTree = "go/internal/collector/awscloud/service/"
+const (
+	awsServiceTree   = "go/internal/collector/awscloud/service/"
+	awsCloudTree     = "go/internal/collector/awscloud/..."
+	awsSDKServicePkg = "ext:github.com/aws/aws-sdk-go-v2/service/..."
+)
+
+// nonCollectorAWSCommands lists the commands that validate AWS service_kind
+// through the host-owned static vocabulary in internal/coordinator/aws/freshness
+// and must never pull the collector tree or AWS SDK service clients into their
+// production or test import closures (#12597).
+var nonCollectorAWSCommands = []string{
+	"go/cmd/webhook-intake",
+	"go/cmd/workflow-coordinator",
+}
 
 // minScanners guards against the tree moving and the check seeing nothing. It
 // is the count the scoped SDK rule covered when it was removed.
@@ -222,6 +235,51 @@ func TestAWSServicePackagesDoNotWrite(t *testing.T) {
 	}
 }
 
+// commandAWSClosureImports returns findings for any package in cmds whose
+// production or test import closure reaches internal/collector/awscloud or
+// github.com/aws/aws-sdk-go-v2/service/.
+func (r *repository) commandAWSClosureImports(cmds []string) []string {
+	isForbidden := func(imported string) bool {
+		return matches(imported, awsCloudTree) || matches(imported, awsSDKServicePkg)
+	}
+	var found []string
+	for _, dir := range cmds {
+		pkg := r.packages[dir]
+		if pkg == nil {
+			found = append(found, fmt.Sprintf("%s: command package not found", dir))
+			continue
+		}
+		for imported := range r.reach(dir) {
+			if !isForbidden(imported) {
+				continue
+			}
+			where := pkg.prod[imported]
+			if where == "" {
+				where = dir + " (indirectly)"
+			}
+			found = append(found, fmt.Sprintf("%s imports %s", where, imported))
+		}
+		for _, testImports := range []map[string]string{pkg.test, pkg.xtest} {
+			for direct, where := range testImports {
+				if isForbidden(direct) {
+					found = append(found, fmt.Sprintf("%s imports %s", where, direct))
+					continue
+				}
+				if r.packages[direct] == nil {
+					continue
+				}
+				for imported := range r.reach(direct) {
+					if isForbidden(imported) {
+						found = append(found, fmt.Sprintf("%s (indirectly via %s) imports %s", where, direct, imported))
+					}
+				}
+			}
+		}
+	}
+	slices.Sort(found)
+	return found
+}
+
 func TestAWSServiceImportBoundaries(t *testing.T) {
 	t.Parallel()
 	repo, _ := loadLedger(t)
@@ -235,6 +293,17 @@ func TestAWSServiceImportBoundaries(t *testing.T) {
 		t.Fatalf("found %d AWS scanner packages, want at least %d", scanners, minScanners)
 	}
 	for _, finding := range repo.serviceBoundaryImports() {
+		t.Error(finding)
+	}
+}
+
+func TestNonCollectorCommandsDoNotImportAWSCloudOrSDKServices(t *testing.T) {
+	t.Parallel()
+	repo, err := loadRepository(repoRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, finding := range repo.commandAWSClosureImports(nonCollectorAWSCommands) {
 		t.Error(finding)
 	}
 }
