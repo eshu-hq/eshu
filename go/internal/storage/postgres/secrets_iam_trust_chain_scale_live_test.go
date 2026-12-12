@@ -18,6 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 // Full-mode budgets and explicit timing plan_cache_mode for the scaled
@@ -98,6 +99,11 @@ func TestSecretsIAMTrustChainExpansionScaledBeforeAfterLive(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), ctxTimeout)
 	defer cancel()
+	// The full bootstrap runs an unqualified CREATE EXTENSION pg_trgm. Pin
+	// the extension to public first (#9572) and keep public on the
+	// search_path, so the trigram opclasses resolve even when an earlier test
+	// in the same scheduled group already installed the extension.
+	postgresproof.InstallTrigramExtension(ctx, t, adminDB)
 	if _, err := adminDB.ExecContext(ctx, "DROP SCHEMA IF EXISTS "+schema+" CASCADE; CREATE SCHEMA "+schema); err != nil {
 		t.Fatalf("create isolated proof schema: %v", err)
 	}
@@ -114,7 +120,7 @@ func TestSecretsIAMTrustChainExpansionScaledBeforeAfterLive(t *testing.T) {
 		t.Fatalf("parse Postgres DSN: %v", err)
 	}
 	query := parsedDSN.Query()
-	query.Set("search_path", schema)
+	query.Set("search_path", schema+",public")
 	parsedDSN.RawQuery = query.Encode()
 	db, err := sql.Open("pgx", parsedDSN.String())
 	if err != nil {
