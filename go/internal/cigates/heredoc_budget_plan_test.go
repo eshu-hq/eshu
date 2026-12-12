@@ -115,9 +115,9 @@ func TestHeredocBudgetStepRunsInStaticContractWorkflow(t *testing.T) {
 	}
 	step := found[0]
 	if strings.TrimSpace(step.Run) != heredocBudgetCommand || step.If != "" || step.ContinueOnError != "" ||
-		step.Shell != "" || step.WorkingDirectory != "" {
-		t.Errorf("heredoc-budget step run=%q if=%q continue-on-error=%q shell=%q working-directory=%q, "+
-			"want run=%q with no if, continue-on-error, shell or working-directory",
-			step.Run, step.If, step.ContinueOnError, step.Shell, step.WorkingDirectory, heredocBudgetCommand)
+		step.Shell != "" || step.WorkingDirectory != "" || len(step.Env) != 0 {
+		t.Errorf("heredoc-budget step run=%q if=%q continue-on-error=%q shell=%q working-directory=%q env=%v, "+
+			"want run=%q with no if, continue-on-error, shell, working-directory or env",
+			step.Run, step.If, step.ContinueOnError, step.Shell, step.WorkingDirectory, step.Env, heredocBudgetCommand)
 	}
 }
