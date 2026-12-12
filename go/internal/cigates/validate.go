@@ -263,9 +263,9 @@ func checkScript(repoRoot, gateID, command string) error {
 // ("../scripts/foo.txt") is not recognised. The heredoc-budget gate's
 // command ("-baseline ../scripts/heredoc-budget-baseline.txt", #12612) is
 // the one committed command with that shape, and its baseline file stays
-// covered by an explicit registry trigger instead of being derived here (see checkScriptTriggerCoverage's doc comment in
-// scripttrigger.go, which also documents this function's other narrowings in
-// full).
+// covered by an explicit registry trigger instead of being derived here (see
+// checkScriptTriggerCoverage's doc comment in scripttrigger.go, which also
+// documents this function's other narrowings in full).
 //
 // A command starting with "cd " is skipped BEFORE the word loop below runs at
 // all — not because that loop found no "scripts/" word. A "cd "-prefixed
