@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -19,15 +20,18 @@ type RetryableError interface {
 	Retryable() bool
 }
 
-// IsRetryable reports whether the supplied error explicitly opts into bounded
-// retry behavior.
+// IsRetryable reports whether the supplied error earns bounded retry behavior.
+// An explicit [RetryableError] in the chain decides, true or false. Without one,
+// only a transient PostgreSQL SQLSTATE ([contract.TransientSQLState]) is
+// retryable.
 func IsRetryable(err error) bool {
 	var retryable RetryableError
-	if !errors.As(err, &retryable) {
-		return false
+	if errors.As(err, &retryable) {
+		return retryable.Retryable()
 	}
 
-	return retryable.Retryable()
+	_, transient := contract.TransientSQLState(err)
+	return transient
 }
 
 // RetryInjector optionally emits a retryable failure before projection writes.

@@ -13,7 +13,6 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	store "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -81,8 +80,10 @@ func (r *Runner) recordFailure(ctx context.Context, span trace.Span, scopeID str
 	if failure := classify(err); failure != nil {
 		return r.recordCounting(ctx, span, failure)
 	}
-	if reducercontract.IsRetryable(err) {
-		reason, _ := store.RetryReasonOf(err)
+	// Only a typed RetryError is a non-counting miss with a reason. A bare
+	// transient SQLSTATE is also queue-retryable (#12694) but is a logged
+	// failure here, so retries_total never gets an empty reason.
+	if reason, ok := store.RetryReasonOf(err); ok {
 		if r.Instruments != nil {
 			r.Instruments.ChangedSinceLinkRetries.Add(ctx, 1, metric.WithAttributes(
 				attribute.String(telemetry.MetricDimensionReason, string(reason))))

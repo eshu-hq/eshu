@@ -12,6 +12,11 @@
 // non-registrable identifiers; shared-projection constants remain names for
 // their dedicated runners.
 //
+// [IsRetryable] is the queue's retry question. An explicit [RetryableError]
+// decides it; without one, only a transient PostgreSQL SQLSTATE
+// ([TransientSQLState], issue #12694) is retryable, read through a
+// SQLState() accessor so this package imports no driver.
+//
 // [PayloadKeyZeroRefresh] and [IsZeroRefresh] (issue #12436) mark a
 // zero-refresh intent: the projector emits one for a complete generation with
 // zero facts for a read-model lane, and the lane's handler probes for prior

@@ -59,8 +59,11 @@ flowchart TB
 - **Lease.** Owner, expiry, and attempt count travel together; heartbeats
   renew only on exact match. A lost lease before start re-queues quietly —
   never dead-letters.
-- **Fail triage.** Only explicitly retryable failures retry, up to 3
-  attempts with exponential backoff capped at an hour. Readiness waits do
+- **Fail triage.** Explicitly retryable failures retry, up to 3 attempts
+  with exponential backoff capped at an hour. So do transient PostgreSQL
+  errors that carry an SQLSTATE: statement or lock timeout, deadlock,
+  serialization failure, server shutdown, connection exception, and too many
+  connections. An explicit non-retryable error still wins. Readiness waits do
   not spend budget. Dead letters carry triage metadata naming the cause.
 - **Requeue labels.** Every return to an outstanding state stamps
   `last_requeue_reason` from a closed vocabulary (retry, readiness wait,
