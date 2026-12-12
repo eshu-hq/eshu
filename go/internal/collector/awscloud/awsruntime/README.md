@@ -74,10 +74,9 @@ See `doc.go` for the godoc contract.
   static host vocabulary in `internal/coordinator/aws/freshness` instead of
   importing `awsruntime/bindings`.
 - `ServiceRequiresRedactionKey` and `ServiceKindsRequiringRedactionKey` -
-  registry-backed redaction-key introspection. The command derives the
-  `ESHU_AWS_REDACTION_KEY` pre-flight requirement and its missing-key error
-  message from these, so the requirement stays in lockstep with the
-  `RequiresRedactionKey` flags the bindings register.
+  registry-backed redaction-key introspection for scanners that set
+  `ScannerRegistration.RequiresRedactionKey`. No core command under `go/cmd/...`
+  calls these; in this repository they are exercised only by tests.
 - `ScannerFactory` - creates a service scanner for one target and lease.
 - `ServiceScanner` - scans one service claim into fact envelopes.
 - `CheckpointStore` - durable pagination checkpoint store used by long service

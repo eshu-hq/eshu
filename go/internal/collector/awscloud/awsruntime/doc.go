@@ -18,14 +18,12 @@
 // internal/coordinator/aws/freshness/servicekinds_test.go), while core commands
 // validate against the static host vocabulary in internal/coordinator/aws/freshness.
 // ServiceRequiresRedactionKey and ServiceKindsRequiringRedactionKey report
-// which scanners declared ScannerRegistration.RequiresRedactionKey, so the
-// satellite eshu-collector-aws-cloud repository derives the
-// ESHU_AWS_REDACTION_KEY requirement from the registry instead of a
-// hand-maintained service list. The awsruntime, bindings, and
-// coordinator/aws/freshness parity tests and the satellite
-// eshu-collector-aws-cloud repository blank-import awsruntime/bindings to
-// install every scanner before DefaultScannerFactory dispatches the first
-// claim. Top-level Smithy access-denied and unsupported operation responses
+// which scanners declared ScannerRegistration.RequiresRedactionKey; in this
+// repository only tests call them (no core command imports awsruntime or
+// awsruntime/bindings). Only the awsruntime, bindings, and
+// coordinator/aws/freshness parity tests blank-import awsruntime/bindings in
+// this repository to register every scanner before DefaultScannerFactory
+// dispatches a claim. Top-level Smithy access-denied and unsupported operation responses
 // classify as terminal permission gaps for the claimed scope; transient
 // transport failures remain retryable through the shared ClaimedService budget.
 //
