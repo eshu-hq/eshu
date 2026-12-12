@@ -15,6 +15,7 @@ Layout:
 - `branches.go` — `Branches`: `GET /api/v0/repositories/{repo_id}/branches`.
 - `freshness.go` — `Freshness`: `GET /api/v0/repositories/{repo_id}/freshness`.
 - `deployed_infrastructure.go` — `DeployedInfrastructure`: `GET /api/v0/repositories/{repo_id}/deployed-infrastructure`.
+- `working_context.go` — `WorkingContext`: `GET /api/v0/repositories/{repo_id}/working-context`.
 - `stats_and_coverage.go` — `StatsAndCoverage`:
   `GET /api/v0/repositories/{repo_id}/stats` and
   `GET /api/v0/repositories/{repo_id}/coverage`.

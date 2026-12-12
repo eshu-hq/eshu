@@ -50,6 +50,7 @@ func TestDrainedGroupCLedgers(t *testing.T) {
 		allowlisted := [][2]string{
 			{"GET", "/api/v0/repositories"},
 			{"GET", "/api/v0/repositories/repo-1/deployed-infrastructure"},
+			{"GET", "/api/v0/repositories/repo-1/working-context"},
 			{"GET", "/api/v0/cloud/resources"},
 			{"GET", "/api/v0/cloud/resources/summary"},
 			{"GET", "/api/v0/security/toxic-combinations"},

@@ -81,6 +81,9 @@ func scopedHTTPRouteSupportsTenantFilter(r *http.Request) bool {
 	if r.Method == http.MethodGet && scopedRepositoryDeployedInfrastructureRoute(repoRoutePath) {
 		return true
 	}
+	if r.Method == http.MethodGet && scopedRepositoryWorkingContextRoute(repoRoutePath) {
+		return true
+	}
 	if r.Method == http.MethodPost && r.URL.Path == "/api/v0/code/search" {
 		return true
 	}

@@ -80,6 +80,7 @@ func Spec() string {
 			repository.Branches+
 			repository.Freshness+
 			repository.DeployedInfrastructure+
+			repository.WorkingContext+
 			search.Entities+
 			search.ServiceStory+
 			deployconfig.Routes+
