@@ -196,7 +196,7 @@ jobs:
           overwrite: 'true'
 
   mutation:
-    if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'mutation')) && (always()) }}
+    if: ${{ always() && needs.mutation-shards.result != 'skipped' && (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'mutation')) }}
     name: Go mutation
     needs: [mutation-shards]
     timeout-minutes: 10

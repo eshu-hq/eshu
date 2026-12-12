@@ -130,6 +130,13 @@ reset_broken
 sed -i '0,/^\(KILLED\|SURVIVED\) /{//d}' "${broken}/mutation-shard-1.txt" 2>/dev/null || true
 merge_fails "dropped verdict line" "${broken}" "do not cover the mutant list"
 reset_broken
+dup_addr="$(rg '^(KILLED|SURVIVED|INVALID) ' "${broken}/mutation-shard-2.txt" | head -n 1 | awk '{print $2}')"
+awk -v repl="${dup_addr}" '
+  !done && /^(KILLED|SURVIVED|INVALID) / { print $1 " " repl; done = 1; next }
+  { print }
+' "${broken}/mutation-shard-1.txt" >"${broken}/mutation-shard-1.tmp" && mv "${broken}/mutation-shard-1.tmp" "${broken}/mutation-shard-1.txt"
+merge_fails "swapped verdict address (same count, digest mismatch)" "${broken}" "do not cover the mutant list"
+reset_broken
 sed -i 's/^\(PLAN .* digest=\).*/\1deadbeef/' "${broken}/mutation-shard-2.txt" 2>/dev/null || true
 merge_fails "shards disagree on the mutant list" "${broken}" "shards disagree"
 reset_broken
