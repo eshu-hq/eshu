@@ -403,7 +403,7 @@ func extractFactKindINList(t *testing.T, sql string) []string {
 	}
 	var kinds []string
 	for _, part := range strings.Split(rest[:end], "'") {
-		if part = strings.Trim(part, " , \n\t"); part != "" {
+		if part = strings.Trim(part, " ,\n\t"); part != "" {
 			kinds = append(kinds, part)
 		}
 	}
