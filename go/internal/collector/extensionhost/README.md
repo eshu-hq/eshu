@@ -328,14 +328,27 @@ result and error path, not a new one.
 
 ## Satellite stderr relay (#9823)
 
-A satellite that fails a claim as `input_limit_exceeded` prints three byte
-figures on its stderr record. The host relays exactly `inflated_bytes`,
-`budget_bytes`, and `compressed_bytes`, as integers, onto the one
-`component extension result` log line, and only when the claim's final
-assembled result is neither `complete` nor `unchanged`. It never relays a
-satellite string, a raw line, or any other key. The allowlist, bounds,
-benchmark evidence, and operator read path live in
-[STDERR_RELAY.md](STDERR_RELAY.md).
+The extension host keeps raw stderr inside the runner and relays only three
+bounded allowlists onto the one `component extension result` log line, never a
+raw satellite string, raw line, or unknown key:
+
+- Input-limit byte figures (#9823): `inflated_bytes`, `budget_bytes`, and
+  `compressed_bytes`, as integers, only when the claim's final assembled result
+  is neither `complete` nor `unchanged`.
+- NVD seed figures (#11387): `nvd_seed_read_ms`, `nvd_seed_buckets`, and
+  `nvd_seed_bytes`, as integers, only when the claim's final assembled result is
+  `complete`.
+- AWS service and posture read timings (#12630): per-service `duration_ms` from
+  `service read` lines (keyed only by host-canonical AWS service names validated
+  against the host-owned static AWS service vocabulary, aggregated as
+  `extension_status.aws_service_read_ms`) and Inspector v2 `posture read`
+  counters (`extension_status.aws_posture_duration_ms`,
+  `extension_status.aws_posture_coverage_pages`,
+  `extension_status.aws_posture_finding_pages`, and
+  `extension_status.aws_posture_rows`), only on validated `aws` SDK results.
+
+The allowlists, bounds, hostile-record drop rules, and operator read paths live
+in [STDERR_RELAY.md](STDERR_RELAY.md).
 
 ## Claim outcomes and host-owned source state (#9420)
 

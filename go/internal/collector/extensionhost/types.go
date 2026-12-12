@@ -129,6 +129,11 @@ type ResultRecord struct {
 	// for a host verdict (#11387). Numbers only. It is the operator face of
 	// the Bar1 recorded pair the ruling in eshu-hq/eshu#11386 tracks.
 	Seed *SeedFigures
+	// AWSReadTimings is the allowlisted per-service read timings and optional
+	// Inspector v2 posture read figures an aws SDK result's satellite printed
+	// on stderr; nil for non-aws claims, claims with no accepted timing
+	// records, and always nil for a host verdict (#12630).
+	AWSReadTimings *AWSReadTimings
 }
 
 // Config configures a Source for one component instance.

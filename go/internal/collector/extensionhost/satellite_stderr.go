@@ -47,8 +47,9 @@ type stderrFiguresRecord struct {
 // one ResultRecord NextClaimed reports. It is per call, so concurrent claims
 // never share it.
 type claimRelay struct {
-	inputLimit *InputLimitFigures
-	seed       *SeedFigures
+	inputLimit     *InputLimitFigures
+	seed           *SeedFigures
+	awsReadTimings *AWSReadTimings
 }
 
 // SeedFigures are the NVD seed timing a satellite prints on its stderr record
@@ -183,11 +184,12 @@ func attachSeedFigures(call CallResult, stderr []byte) CallResult {
 
 // decodeCallWithStderr decodes one paged satellite call and attaches the
 // allowlisted stderr figures. Both runners share it so they relay identically.
-func decodeCallWithStderr(stdout, stderr []byte) (CallResult, error) {
+func decodeCallWithStderr(collectorKind string, stdout, stderr []byte) (CallResult, error) {
 	call, err := decodePagedSDKResult(stdout)
 	if err != nil {
 		return CallResult{}, err
 	}
 	call = attachStderrFigures(call, stderr)
-	return attachSeedFigures(call, stderr), nil
+	call = attachSeedFigures(call, stderr)
+	return attachAWSReadTimings(call, collectorKind, stderr), nil
 }

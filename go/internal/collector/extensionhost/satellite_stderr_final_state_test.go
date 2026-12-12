@@ -122,7 +122,7 @@ func (r *decodingRunner) RunCollector(ctx context.Context, request Request) (sdk
 	return call.Result, err
 }
 
-func (r *decodingRunner) RunPagedCollector(context.Context, Request) (CallResult, error) {
+func (r *decodingRunner) RunPagedCollector(_ context.Context, request Request) (CallResult, error) {
 	if r.calls >= len(r.pages) {
 		return CallResult{}, errors.New("decoding runner pages exhausted")
 	}
@@ -132,7 +132,7 @@ func (r *decodingRunner) RunPagedCollector(context.Context, Request) (CallResult
 	if err != nil {
 		return CallResult{}, err
 	}
-	return decodeCallWithStderr(stdout, []byte(page.stderr))
+	return decodeCallWithStderr(request.Claim.CollectorKind, stdout, []byte(page.stderr))
 }
 
 // TestRelayParseGateAcrossPagesUsesRealDecode proves the relay through the

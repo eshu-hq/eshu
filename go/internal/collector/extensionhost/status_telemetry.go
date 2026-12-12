@@ -92,7 +92,7 @@ func (t *StatusTelemetry) log(ctx context.Context, record ResultRecord) {
 	if !t.logger.Enabled(ctx, level) {
 		return
 	}
-	attrs := make([]slog.Attr, 0, 20)
+	attrs := make([]slog.Attr, 0, 24)
 	attrs = append(attrs,
 		slog.String(telemetry.LogKeyCollectorKind, record.CollectorKind),
 		slog.String(telemetry.LogKeyFailureClass, record.FailureClass),
@@ -132,6 +132,25 @@ func (t *StatusTelemetry) log(ctx context.Context, record ResultRecord) {
 			slog.Int64(contract.LogKeyExtensionStatusSeedBuckets, seed.Buckets),
 			slog.Int64(contract.LogKeyExtensionStatusSeedBytes, seed.Bytes),
 		)
+	}
+	// The AWS satellite's allowlisted per-service read timings and Inspector
+	// v2 posture counts ride on this one line for validated aws claims (#12630).
+	if timings := record.AWSReadTimings; timings != nil {
+		if len(timings.Services) > 0 {
+			serviceAttrs := make([]slog.Attr, 0, len(timings.Services))
+			for _, svc := range timings.Services {
+				serviceAttrs = append(serviceAttrs, slog.Int64(svc.Service, svc.DurationMS))
+			}
+			attrs = append(attrs, slog.GroupAttrs(contract.LogKeyExtensionStatusAWSServiceReadMS, serviceAttrs...))
+		}
+		if posture := timings.Posture; posture != nil {
+			attrs = append(attrs,
+				slog.Int64(contract.LogKeyExtensionStatusAWSPostureDurationMS, posture.DurationMS),
+				slog.Int64(contract.LogKeyExtensionStatusAWSPostureCoveragePages, posture.CoveragePages),
+				slog.Int64(contract.LogKeyExtensionStatusAWSPostureFindingPages, posture.FindingPages),
+				slog.Int64(contract.LogKeyExtensionStatusAWSPostureRows, posture.Rows),
+			)
+		}
 	}
 	t.logger.LogAttrs(ctx, level, "component extension result", attrs...)
 }

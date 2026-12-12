@@ -165,3 +165,53 @@ reviewed step.
 No-Observability-Change (#11386): the predicates return booleans and touch no
 metric, span, log line, or status record; the recorded pair still surfaces
 only through the existing seed relay above.
+
+## AWS service and posture read timing relay
+
+An `aws` satellite (`eshu-collector-aws-cloud`) emits structured `slog` JSON
+lines on stderr for each per-service read (`msg: "service read"`) and each
+region's Inspector v2 posture read (`msg: "posture read"`). Because raw stderr
+stays inside the runner, the host parses a strict third allowlist (eshu-hq/eshu#12630)
+and relays the aggregated figures onto the same `component extension result`
+log line without ever holding or logging a raw satellite string:
+
+- `extension_status.aws_service_read_ms`: a JSON object mapping host-canonical
+  AWS service names (sorted ascending) to the summed non-negative integer
+  `duration_ms` across all accepted `service read` records in the claim
+  (covering multi-region and `end_of_pass_retry` reads with saturating `int64`
+  addition). Every satellite `service` value is validated against the
+  host-owned static AWS service vocabulary (`coordinator/aws/freshness`
+  `SupportedServiceKinds` plus collector-only `ssm_host_inventory` and
+  `trustedadvisor`) and replaced with the host constant; unknown services drop
+  the whole record.
+- `extension_status.aws_posture_duration_ms`,
+  `extension_status.aws_posture_coverage_pages`,
+  `extension_status.aws_posture_finding_pages`, and
+  `extension_status.aws_posture_rows`: the summed non-negative integer counters
+  across all accepted `posture read` records in the claim (emitted only when at
+  least one valid `posture read` record was parsed).
+
+### Strict allowlist and gates
+
+- Exact record keys: `service read` admits only `msg`, `service`, `duration_ms`,
+  and the collector's known context keys (`time`, `level`, `account_id`,
+  `region`, `pass`, `outcome`, `error_code`, immediately discarded without
+  storing strings); `posture read` admits only `msg`, `duration_ms`,
+  `coverage_pages`, `finding_pages`, optional `rows`, optional validated
+  `service`, and the collector's known context keys (`time`, `level`,
+  `account_id`, `region`, `outcome`, `stop_reason`, `error_code`, discarded).
+- Fail-closed drop rule: any record with an unknown, duplicate, or case-variant
+  key, a missing required key, a non-integer value (negative, fractional,
+  exponent, string, bool, null, overflowing `int64`, object, or array), an
+  unknown or non-string service name, trailing JSON junk, or malformed JSON is
+  dropped whole without affecting other valid lines in the same stderr buffer.
+- Size and rate bounds: reuses the 64 KiB scan limit (`maxScannedStderrBytes`),
+  the 4 KiB per-line cap (`maxStderrRecordBytes`), and the one-line-per-claim
+  result log (no extra log lines or metric series).
+- Collector-kind and origin gates: parsed in the runner only when
+  `request.Claim.CollectorKind == "aws"` (non-AWS claims pay one string compare
+  and never scan) and attached to `ResultRecord.AWSReadTimings` only for
+  validated `aws` SDK results (all SDK states including `partial`
+  `ClaimBudgetExhausted` and `unchanged`, never host verdicts). Across
+  `v1alpha3` pages, page timings merge and survive snapshot continuation pages;
+  a continuation verdict page replaces earlier pages' timings with its own.

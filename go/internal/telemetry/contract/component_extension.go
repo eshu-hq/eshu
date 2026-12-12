@@ -108,6 +108,27 @@ const (
 	// LogKeyExtensionStatusSeedBytes is the seed bytes the satellite read for
 	// a served window (same relay and conditions as nvd_seed_read_ms).
 	LogKeyExtensionStatusSeedBytes = "extension_status.nvd_seed_bytes"
+	// LogKeyExtensionStatusAWSServiceReadMS maps host-canonical AWS service
+	// names to summed non-negative duration_ms values relayed from the AWS
+	// collector's "service read" stderr records on validated aws SDK results
+	// (#12630). Never holds an unvalidated satellite string.
+	LogKeyExtensionStatusAWSServiceReadMS = "extension_status.aws_service_read_ms"
+	// LogKeyExtensionStatusAWSPostureDurationMS is the summed wall-clock
+	// milliseconds of Inspector v2 "posture read" stderr records for a
+	// validated aws SDK result (#12630).
+	LogKeyExtensionStatusAWSPostureDurationMS = "extension_status.aws_posture_duration_ms"
+	// LogKeyExtensionStatusAWSPostureCoveragePages is the summed Inspector v2
+	// coverage_pages count from "posture read" stderr records for a validated
+	// aws SDK result (#12630).
+	LogKeyExtensionStatusAWSPostureCoveragePages = "extension_status.aws_posture_coverage_pages"
+	// LogKeyExtensionStatusAWSPostureFindingPages is the summed Inspector v2
+	// finding_pages count from "posture read" stderr records for a validated
+	// aws SDK result (#12630).
+	LogKeyExtensionStatusAWSPostureFindingPages = "extension_status.aws_posture_finding_pages"
+	// LogKeyExtensionStatusAWSPostureRows is the summed Inspector v2 posture
+	// rows count from "posture read" stderr records for a validated aws SDK
+	// result (#12630).
+	LogKeyExtensionStatusAWSPostureRows = "extension_status.aws_posture_rows"
 )
 
 // Closed values of the origin log field.

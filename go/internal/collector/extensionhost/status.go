@@ -10,6 +10,7 @@ import (
 	"time"
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -57,8 +58,7 @@ func (s *Source) recordResult(
 	result sdkcollector.Result,
 	origin ResultOrigin,
 	err error,
-	inputLimit *InputLimitFigures,
-	seed *SeedFigures,
+	relay claimRelay,
 ) {
 	if s.resultRecorder == nil {
 		return
@@ -93,14 +93,20 @@ func (s *Source) recordResult(
 	// a partial page that printed figures, followed by a complete page, must
 	// not log them on the complete claim (eshu-hq/eshu#9823).
 	if result.State != sdkcollector.ResultComplete && result.State != sdkcollector.ResultUnchanged {
-		record.InputLimit = inputLimit
+		record.InputLimit = relay.inputLimit
 	}
 	// The seed gate is the mirror image: only a served window performed a
 	// seed read, so only a complete FINAL state carries seed figures. A
 	// failed, partial, or unchanged claim never logs them, even when an
 	// earlier page printed a record (eshu-hq/eshu#11387).
 	if result.State == sdkcollector.ResultComplete {
-		record.Seed = seed
+		record.Seed = relay.seed
+	}
+	// AWS read timings ride on every validated aws SDK result (including
+	// partial ClaimBudgetExhausted claims and unchanged claims that still
+	// ran the reads), never for host verdicts or non-aws kinds (#12630).
+	if record.CollectorKind == string(scope.CollectorAWS) {
+		record.AWSReadTimings = relay.awsReadTimings
 	}
 	record.FailureClass = failureClassFromStatus(result, "")
 	if failed {
