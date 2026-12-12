@@ -154,13 +154,6 @@ func repositoryInventoryResponseWithProjection(repos []map[string]any, page read
 // Repository node scan that the backing store optimises for label counts.
 const repositoryCountCypher = `MATCH (r:Repository) RETURN count(r) AS total`
 
-// isRepositoryCountCypher reports whether a Cypher string is the bounded count
-// query emitted by queryRepositoryTotal. Test fakes use this to dispatch the
-// count response separately from the page response.
-func isRepositoryCountCypher(cypher string) bool {
-	return cypher == repositoryCountCypher
-}
-
 // queryRepositoryTotal runs a bounded COUNT query and returns the true number
 // of Repository nodes visible to the caller. A failed or malformed count is an
 // error rather than an exact zero because zero is a valid, materially different

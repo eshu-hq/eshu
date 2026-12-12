@@ -104,6 +104,13 @@ func TestListRepositoriesTotalIsIndependentOfPageSize(t *testing.T) {
 	}
 }
 
+// isRepositoryCountCypher reports whether a Cypher string is the bounded count
+// query emitted by queryRepositoryTotal. Test fakes use this to dispatch the
+// count response separately from the page response.
+func isRepositoryCountCypher(cypher string) bool {
+	return cypher == repositoryCountCypher
+}
+
 // TestListRepositoriesTotalFromGraphIsIndependentOfPageSize asserts that when
 // the graph backend is present the response total reflects a true COUNT query,
 // not the page slice. The fake graph returns two rows for the page query and a
