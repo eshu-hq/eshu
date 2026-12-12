@@ -13,7 +13,9 @@ Reducer side runner (`Maintainer`) that maintains the precomputed
   delay shutdown by up to 20s (10s claim + 10s release; #12560); renewals
   keep their shorter per-call bound (min(TTL, 5s)), no renewal starts once
   the heartbeat is told to stop, and the heartbeat stops before the
-  release. A renewal error that lands after stop is dropped, because no
+  release. A renewal error that lands after stop is logged once at INFO
+  (`dropped late partition lease renewal error after heartbeat stop`,
+  #12606) and otherwise dropped, because no
   error class proves the lease was lost and the release follows; a refusal
   is always reported, even after stop, with the lost-lease WARN.
   `ReleasePartitionLease` begins its transaction on the release context,

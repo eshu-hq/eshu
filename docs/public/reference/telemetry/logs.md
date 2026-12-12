@@ -248,6 +248,18 @@ observed flushed LSN.
 See [Graph-read safety](graph-read-safety.md) for the shared deadline and
 operator triage contract.
 
+`dropped late partition lease renewal error after heartbeat stop` (#12606) is
+an INFO line from a reducer partition-lease heartbeat whose last renewal
+returned an error after the heartbeat had stopped. The five emitters are the
+shared-projection worker, code-call projection, relationship backstop,
+advisory catalog rollup, and generation retention. It carries `domain`,
+`partition_id`, `partition_count`, `lease_owner`, `error`, and
+`pipeline_phase` (`shared` for the shared-projection worker, `reduction` for
+the other four). It changes no cycle result and counts no missed heartbeat;
+the owner-scoped release follows and WARNs if it fails. A renewal refused
+because another owner holds the lease is never logged this way: it takes the
+lane's lost-lease path.
+
 ## Structured Keys
 
 `telemetry.LogKeys()` exposes the frozen registry. Start with these groups:

@@ -86,14 +86,16 @@ func (r *Runner) startShardHeartbeat(
 					return
 				}
 				renewed, renewErr := r.claimShardLease(heartbeatCtx, cfg, shardID)
-				// A renewal error that lands after stop is dropped: no
-				// error class proves the lease was lost and the
+				// A renewal error that lands after stop is logged and
+				// dropped: no error class proves the lease was lost and the
 				// owner-scoped release follows. A refusal is always
 				// reported, even after stop: it means another owner
 				// holds the shard, and stop returns the recorded
 				// ErrLeaseLost so the caller chooses lease_lost over
 				// success even if shutdown canceled workCtx first (#12560).
 				if renewErr != nil && heartbeatCtx.Err() != nil {
+					telemetry.LogDroppedLeaseRenewalError(heartbeatCtx, r.Logger, telemetry.PhaseReduction,
+						LeaseDomain, shardID, cfg.ShardCount, cfg.Owner, renewErr)
 					return
 				}
 				if renewErr != nil || !renewed {

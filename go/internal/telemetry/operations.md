@@ -22,6 +22,10 @@ for the common scope, domain, and acceptance-context log fields.
 `PhaseAttr`, `FailureClassAttr`, `AcceptanceStaleCountAttr`, `EventAttr` —
 single-key `slog.Attr` constructors for the most frequently repeated log fields.
 
+`LogDroppedLeaseRenewalError` — the one INFO line every reducer partition-lease
+heartbeat logs for a renewal error it drops because it stopped while the
+renewal was in flight (#12606), so the message and fields stay identical.
+
 ### Logging
 
 `NewLogger` and `NewLoggerWithWriter` — construct a JSON `slog.Logger` backed

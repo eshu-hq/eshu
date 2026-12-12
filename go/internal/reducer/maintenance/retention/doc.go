@@ -78,7 +78,8 @@
 // release only while the parent context is still live (passCtx's cancel
 // cause is first-wins, so if the parent cancels first the owner-scoped
 // release still runs). A renewal error that lands after the heartbeat stops
-// is dropped and the ordinary release runs; a refusal is reported even after
-// stop, with its lost-lease WARN, and skips the release only while the
-// parent context is still live.
+// is logged once at INFO ("dropped late partition lease renewal error after
+// heartbeat stop", #12606) and otherwise dropped, and the ordinary release
+// runs; a refusal is reported even after stop, with its lost-lease WARN, and
+// skips the release only while the parent context is still live.
 package retention
