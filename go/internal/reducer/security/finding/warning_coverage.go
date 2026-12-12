@@ -32,21 +32,22 @@ func (w coverageWarning) less(other coverageWarning) bool {
 	return w.errorClass < other.errorClass
 }
 
-// decodeCoverageWarnings returns, per finding service, the aws_warning that
-// names it, and the services whose vulnerability posture read was cut short. A
-// warning covers its service whatever its warning_kind or error_class: the
-// collector attempted the service in this generation, so the service's records
-// in the generation are its whole answer. Records it did commit, including rows
-// the host carried forward, stay in the active set. The exception is an
+// decodeCoverageWarnings returns, per covered service (a finding service or
+// trustedadvisor), the aws_warning that names it, and the services whose
+// vulnerability posture read was cut short. A warning covers its service
+// whatever its warning_kind or error_class: the collector attempted the
+// service in this generation, so the service's records in the generation are
+// its whole answer. Records it did commit, including rows the host carried
+// forward, stay in the active set. The exception is an
 // inspector2 warning with effect posture-truncated (eshu-hq/eshu#12540): the
 // posture read emits no finding, so it says nothing about findings and covers
 // no finding service. The same effect on another service's warning is an
 // ordinary loader failure that covers its service.
 // Tombstones are skipped. So is a warning whose raw service_kind
-// names no finding service, or, on a dedicated-service slice, another service,
+// names no covered service, or, on a dedicated-service slice, another service,
 // before the strict decode: it is not this pass's input, so it can neither fail
 // the work item nor count as input_invalid. An
-// undecodable finding-service warning, or one whose account_id is not the
+// undecodable covered-service warning, or one whose account_id is not the
 // scope's account, is quarantined and covers nothing, matching how findings are
 // decoded. Several warnings for one service keep the lexically smallest detail,
 // so the result never depends on fact order.

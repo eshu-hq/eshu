@@ -119,9 +119,14 @@ type batchServiceCoverage struct {
 	observedFindingServices map[string]struct{}
 	// factServices are the observed services with finding or posture facts.
 	factServices map[string]struct{}
-	// warningServices are the observed services an aws_warning names, limited
-	// to the scope's dedicated service when it has one.
+	// warningServices are the observed finding services an aws_warning names,
+	// limited to the scope's dedicated service when it has one.
 	warningServices map[string]coverageWarning
+	// taWarning is the trustedadvisor aws_warning detail, when this scope's
+	// slice takes it. It covers Trusted Advisor checks only, never findings,
+	// so it stays out of warningServices and observedFindingServices.
+	taWarning    coverageWarning
+	hasTAWarning bool
 	// postureCuts are the services whose vulnerability posture read was cut
 	// short. They cover no finding service.
 	postureCuts     map[string]struct{}
@@ -135,7 +140,12 @@ type batchServiceCoverage struct {
 }
 
 func (c batchServiceCoverage) warningServiceNames() []string {
-	return slices.Sorted(maps.Keys(c.warningServices))
+	names := slices.Sorted(maps.Keys(c.warningServices))
+	if c.hasTAWarning {
+		names = append(names, "trustedadvisor")
+		slices.Sort(names)
+	}
+	return names
 }
 
 func (c batchServiceCoverage) postureCutNames() []string {
@@ -176,12 +186,21 @@ func computeBatchServiceCoverage(
 		}
 	}
 	// A warning is coverage evidence like a control-plane resource. On a
-	// dedicated-service slice only that service counts.
+	// dedicated-service slice only that service counts. A trustedadvisor
+	// warning covers Trusted Advisor checks only, so it is kept apart from
+	// the finding services.
 	warningServices := make(map[string]coverageWarning)
+	var taWarning coverageWarning
+	hasTAWarning := false
 	for svc, warning := range warnings {
-		if secfinding.WarningCoversSlice(svc, serviceSlice) {
-			warningServices[svc] = warning
+		if !secfinding.WarningCoversSlice(svc, serviceSlice) {
+			continue
 		}
+		if svc == "trustedadvisor" {
+			taWarning, hasTAWarning = warning, true
+			continue
+		}
+		warningServices[svc] = warning
 	}
 	observed := maps.Clone(factServices)
 	for _, svc := range controlPlane.findingServices() {
@@ -199,7 +218,7 @@ func computeBatchServiceCoverage(
 	// not empty, so its other listed services retract as absent. An empty
 	// generation is the one logged as empty_generation.
 	emptyGen := !hasFindings && !hasPostures && !hasTAChecks && !hasTAResources &&
-		!hasAccountMeta && !controlPlane.hasAnyControlPlane() && len(warningServices) == 0
+		!hasAccountMeta && !controlPlane.hasAnyControlPlane() && len(warningServices) == 0 && !hasTAWarning
 	return batchServiceCoverage{
 		isAWS:                   isAWS,
 		rawSlice:                rawSlice,
@@ -207,6 +226,8 @@ func computeBatchServiceCoverage(
 		observedFindingServices: observed,
 		factServices:            factServices,
 		warningServices:         warningServices,
+		taWarning:               taWarning,
+		hasTAWarning:            hasTAWarning,
 		postureCuts:             postureCuts,
 		hasFindings:             hasFindings,
 		hasPostures:             hasPostures,
@@ -246,8 +267,12 @@ func (c batchServiceCoverage) findingStoreComplete() bool {
 	return false
 }
 
+// shouldPersistTAChecks reports whether the pass replaces the scope's Trusted
+// Advisor checks. A trustedadvisor warning counts like TA facts: the loader
+// ran in this generation, so the checks it committed are its whole answer and
+// prior checks absent from the generation retract (eshu-hq/eshu#12523).
 func (c batchServiceCoverage) shouldPersistTAChecks() bool {
-	return c.hasTAChecks || c.controlPlane.hasService("trustedadvisor") || c.serviceSlice == "trustedadvisor"
+	return c.hasTAChecks || c.hasTAWarning || c.controlPlane.hasService("trustedadvisor") || c.serviceSlice == "trustedadvisor"
 }
 
 func (c batchServiceCoverage) shouldPersistTAResources() bool {

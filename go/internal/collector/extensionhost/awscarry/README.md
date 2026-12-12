@@ -294,9 +294,14 @@ because they arrive in the same stream.
 
 ## Known limits
 
-- The Trusted Advisor kinds are not carried (#12469 ruling K2), so a
-  throttled Trusted Advisor loader still retracts its check and resource
-  rows.
+- The Trusted Advisor kinds are not carried (#12469 ruling K2), so no
+  carried rows protect them. A throttled Trusted Advisor loader's
+  `aws_warning` counts as Trusted Advisor coverage in the finding reducer
+  (#12523), on unsliced and Trusted Advisor-dedicated scopes alike, so the
+  prior check and resource rows absent from that generation retract. Checks
+  the generation still commits stay. Only a generation with no Trusted
+  Advisor facts, control-plane account fact, or covering warning leaves the
+  prior rows in place.
 - The SSM host kinds are not carried (#12586). Graph truth survives a
   failed discovery call, but active-generation fact readers see no host rows
   for that generation. The #7926 successor guard refuses a successor whose

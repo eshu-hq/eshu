@@ -32,10 +32,11 @@ and relationship endpoint resolution.
   security-finding control-plane (`aws_securityhub_hub`, `aws_inspector2_account`,
   `aws_guardduty_detector`, `aws_trusted_advisor_account`,
   `aws_organizations_account`) materialization. A live `aws_warning` that decodes
-  and names guardduty, securityhub, or inspector2 (`inspector` counts as
-  inspector2, per `internal/security/finding.WarningCoverageService`) also
+  and names guardduty, securityhub, inspector2, or trustedadvisor
+  (`inspector` counts as inspector2, per
+  `internal/security/finding.WarningCoverageService`) also
   triggers it, so a denied, skipped, or expired service retracts its stale
-  findings. On a scope dedicated to one service (`DedicatedServiceSlice`) only
+  findings (or, for trustedadvisor, its stale checks). On a scope dedicated to one service (`DedicatedServiceSlice`) only
   that service's warning triggers (`WarningCoversSlice`), because that pass
   retracts the service whenever it runs. Any other slice label, such as `core`,
   marks a multi-service shard, which takes every finding service's warning like

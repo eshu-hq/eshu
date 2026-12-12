@@ -417,6 +417,18 @@ func (h Handler) retractStaleGraphRecords(
 		if err := taWriter.RetractTrustedAdvisorChecks(ctx, []string{intent.ScopeID}, intent.GenerationID, activeTAUIDs); err != nil {
 			return nil, fmt.Errorf("retract prior trusted advisor checks: %w", err)
 		}
+		if coverage.hasTAWarning {
+			slog.InfoContext(
+				ctx, "trusted advisor checks retracted",
+				log.ScopeID(intent.ScopeID),
+				log.GenerationID(intent.GenerationID),
+				log.Domain(string(reducercontract.DomainCloudSecurityFindingMaterialization)),
+				slog.String("coverage_reason", coverageReasonWarning),
+				slog.String("warning_kind", coverage.taWarning.warningKind),
+				slog.String("error_class", coverage.taWarning.errorClass),
+				slog.Int("active_checks", len(activeTAUIDs)),
+			)
+		}
 	}
 	return retracted, nil
 }

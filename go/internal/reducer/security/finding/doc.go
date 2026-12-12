@@ -30,7 +30,13 @@
 // account is quarantined as input_invalid and covers nothing. A warning that
 // names no finding service, or on a dedicated scope another service, is skipped
 // before the strict decode, so it can neither fail the work item nor count as
-// input_invalid.
+// input_invalid. A live trustedadvisor warning (eshu-hq/eshu#12523) covers
+// Trusted Advisor checks the same way, whatever its kind or error class: a
+// warning-only Trusted Advisor generation retracts prior checks, checks
+// present in the generation stay active, and no finding retracts on it,
+// because it is not finding evidence. On a dedicated scope only the
+// trustedadvisor slice's warning counts for checks, and a finding-service
+// warning never covers checks.
 //
 // Posture rows carry exposure_tier "" because posture facts hold no exposure
 // evidence, and the cloudposture upsert never rewrites exposure columns on

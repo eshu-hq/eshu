@@ -48,18 +48,24 @@ func WarningAccountMatches(warningAccount, scopeAccount string) bool {
 	return scopeAccount == "" || strings.TrimSpace(warningAccount) == scopeAccount
 }
 
-// WarningCoverageService maps an aws_warning service_kind to the finding source
-// service it is retraction coverage for: guardduty, securityhub, or inspector2
-// (the legacy "inspector" token counts as inspector2). Any other service kind
-// covers nothing. The projector's materialization trigger and the finding
-// reducer share this set, WarningCoversSlice, and WarningAccountMatches, so a
-// warning that schedules a pass is a warning the pass counts.
+// WarningCoverageService maps an aws_warning service_kind to the service it
+// is retraction coverage for in the finding materialization pass: guardduty,
+// securityhub, or inspector2 as a finding source service (the legacy
+// "inspector" token counts as inspector2), or trustedadvisor for Trusted
+// Advisor checks ("trusted_advisor" counts as trustedadvisor). A
+// trustedadvisor warning covers Trusted Advisor checks only; it is not
+// finding evidence. Any other service kind covers nothing. The projector's
+// materialization trigger and the finding reducer share this set,
+// WarningCoversSlice, and WarningAccountMatches, so a warning that schedules
+// a pass is a warning the pass counts.
 func WarningCoverageService(serviceKind string) (string, bool) {
 	switch service := strings.ToLower(strings.TrimSpace(serviceKind)); service {
-	case "guardduty", "securityhub", "inspector2":
+	case "guardduty", "securityhub", "inspector2", "trustedadvisor":
 		return service, true
 	case "inspector":
 		return "inspector2", true
+	case "trusted_advisor":
+		return "trustedadvisor", true
 	default:
 		return "", false
 	}

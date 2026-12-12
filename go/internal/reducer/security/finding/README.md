@@ -43,7 +43,12 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   postures. On a dedicated scope only that service's warning counts. An
   undecodable or tombstoned warning covers nothing, and a finding-service
   warning for another account is quarantined with `input_invalid` and covers
-  nothing.
+  nothing. A live `trustedadvisor` warning covers Trusted Advisor checks the
+  same way (#12523): a warning-only Trusted Advisor generation retracts prior
+  checks and resources in the graph and both stores, checks present in the
+  generation stay active, and no finding retracts on it because it is not
+  finding evidence. A finding-service warning never covers checks, and on a
+  dedicated scope only the `trustedadvisor` slice's warning counts for them.
 - **Cut Posture Reads (eshu-hq/eshu#12540)**: An inspector2 `aws_warning`
   (`inspector` counts as inspector2) whose `attributes.effect` is
   `posture-truncated` covers no finding service, because
@@ -106,6 +111,9 @@ names the `warning_kind` and `error_class`. `empty_generation` means the
 generation holds no finding, posture, Trusted Advisor, or control-plane facts
 and no covering warning; `absent` means it holds some of those, but none for
 that service. A source listed under the legacy `inspector` token takes its
-reason from `inspector2` evidence. The span carries
-`warning_observed_services` when a warning covered a service, and
-`posture_truncated_services` when a warning reported a cut posture read.
+reason from `inspector2` evidence. A Trusted Advisor retraction a warning
+covered logs `trusted advisor checks retracted` with `coverage_reason`
+`warning`, `warning_kind`, `error_class`, and `active_checks`. The span
+carries `warning_observed_services` when a warning covered a service
+(`trustedadvisor` included), and `posture_truncated_services` when a warning
+reported a cut posture read.

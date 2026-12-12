@@ -19,6 +19,9 @@ func TestWarningCoverageService(t *testing.T) {
 		{kind: "inspector", want: "inspector2", wantOK: true},
 		{kind: " Inspector ", want: "inspector2", wantOK: true},
 		{kind: "GuardDuty", want: "guardduty", wantOK: true},
+		{kind: "trustedadvisor", want: "trustedadvisor", wantOK: true},
+		{kind: "trusted_advisor", want: "trustedadvisor", wantOK: true},
+		{kind: " TrustedAdvisor ", want: "trustedadvisor", wantOK: true},
 		{kind: "s3", wantOK: false},
 		{kind: "", wantOK: false},
 	}
@@ -111,6 +114,12 @@ func TestWarningCoversSlice(t *testing.T) {
 		{service: "guardduty", slice: "config", want: false},
 		{service: "guardduty", slice: "trustedadvisor", want: false},
 		{service: "guardduty", slice: "organizations", want: false},
+		// Trusted Advisor coverage follows the same slice rule.
+		{service: "trustedadvisor", slice: "", want: true},
+		{service: "trustedadvisor", slice: "trustedadvisor", want: true},
+		{service: "trustedadvisor", slice: "trusted_advisor", want: true},
+		{service: "trustedadvisor", slice: "core", want: true},
+		{service: "trustedadvisor", slice: "guardduty", want: false},
 	}
 	for _, tt := range tests {
 		if got := WarningCoversSlice(tt.service, tt.slice); got != tt.want {
