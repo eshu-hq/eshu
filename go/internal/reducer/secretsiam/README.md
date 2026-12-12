@@ -41,6 +41,7 @@ them, and nothing else in the reducer depends on its internals.
 | `PostgresSecretsIAMTrustChainWriter` | the Postgres implementation of that writer |
 | `SecretsIAMTrustChainHandler` | the trust-chain reducer handler |
 | `BuildSecretsIAMTrustChainReadModels` | the pure read-model builder |
+| `SecretsIAMTrustChainBuildFactKinds` | the fact kinds that builder consumes; the expansion loader derives its cross-scope kind list from it |
 | `TrustChainDomainDefinition` | the trust-chain additive domain definition |
 | `SecretsIAMGraphWriter` | the four node and five edge write methods, plus scope retract |
 | `SecretsIAMGraphProjectionHandler` | the graph projection reducer handler |
@@ -86,7 +87,9 @@ lookup disables the gate.
 Imports point strictly downward. This package reaches `reducer/contract`,
 `reducer/factdecode`, `reducer/factload`, `reducer/factwrite`,
 `reducer/gpphase`, `reducer/payloadcore`, `reducer/schemadecode`,
-`internal/facts`, `internal/graph/edgetype`, `internal/telemetry`,
+`internal/clock` (the trust-chain handler's optional `Clock` for phase
+durations; nil falls back to the system clock), `internal/facts`,
+`internal/graph/edgetype`, `internal/telemetry`,
 `internal/truth` and the factschema SDK, and it never imports the parent
 `internal/reducer` package. The dependency runs the other way: the root keeps
 compatibility aliases in the secrets stanza of `compat_projection.go` so its own callers, plus
@@ -116,11 +119,20 @@ name them:
 | graph projection | `eshu_dp_secrets_iam_graph_edges_written_total` | `edge_type` |
 | graph projection | `eshu_dp_secrets_iam_graph_skipped_total` | `skip_reason` |
 
-The graph projection handler also wraps its work in the
-`reducer.secrets_iam_graph_projection` span. Facts rejected for a malformed
-payload increment the shared `eshu_dp_reducer_input_invalid_facts_total`
-counter, and the reducer executions running either handler stay covered by
-`eshu_dp_reducer_executions_total` and `eshu_dp_reducer_run_duration_seconds`.
+The graph projection handler also wraps its work, when a Tracer is set,
+in the `reducer.secrets_iam_graph_projection` span. The trust-chain
+handler likewise wraps its work in the `reducer.secrets_iam_trust_chain`
+span when a Tracer is set (production wires one), with one
+duration event per phase (load, build, write, follow-up) and the
+seed/loaded fact counts plus expansion pass count as attributes; its
+completion log carries the same phase seconds, and its failure log
+(`secrets/IAM trust-chain failed`, WARN) carries `failed_phase` plus the
+phase seconds measured so far, so a slow or failed generation names the
+slow phase even without traces (#12614). Facts rejected for a malformed payload
+increment the shared `eshu_dp_reducer_input_invalid_facts_total`
+counter, and the reducer executions running either handler stay covered
+by `eshu_dp_reducer_executions_total` and
+`eshu_dp_reducer_run_duration_seconds`.
 
 At 3 AM, read the skipped counter before the written ones. A projection that
 writes nothing because everything was skipped and a projection that writes

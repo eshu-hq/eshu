@@ -6,13 +6,20 @@ package secretsiam
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/clock"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
 // SecretsIAMTrustChainState names the reducer read-model truth state for one
@@ -130,6 +137,9 @@ type SecretsIAMPostureGap struct {
 type SecretsIAMTrustChainLoadStats struct {
 	SeedFactCount   int
 	LoadedFactCount int
+	// ExpansionPasses counts the cross-scope frontier passes the loader ran
+	// after the seed load (0 when the seed carried no join anchors).
+	ExpansionPasses int
 	Truncated       bool
 }
 
@@ -178,7 +188,22 @@ type SecretsIAMTrustChainHandler struct {
 	// once this handler's read-model writes commit. Nil skips the enqueue:
 	// without a registered projection domain the row would sit unclaimed.
 	GraphProjectionFollowUp GraphProjectionFollowUpWriter
-	Instruments             *telemetry.Instruments
+	// Clock measures phase durations for structured completion logs. Nil falls
+	// back to clock.System() so replay and tests can inject a deterministic clock.
+	Clock clock.Clock
+	// Tracer, when set, wraps the intent in the
+	// telemetry.SpanReducerSecretsIAMTrustChain span with one duration event
+	// per phase. Nil skips the span; the structured completion log still
+	// carries the phase timings.
+	Tracer      trace.Tracer
+	Instruments *telemetry.Instruments
+}
+
+func (h SecretsIAMTrustChainHandler) now() time.Time {
+	if h.Clock != nil {
+		return h.Clock.Now()
+	}
+	return clock.System().Now()
 }
 
 // Handle executes one secrets/IAM reducer intent.
@@ -192,9 +217,48 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 	if h.Writer == nil {
 		return reducercontract.Result{}, fmt.Errorf("secrets/IAM trust-chain writer is required")
 	}
+	// Per-phase timings (#12614): a generation that burns the whole handler
+	// bound must say which phase consumed it. The span events and the
+	// completion log split load, build, write, and follow-up instead of
+	// leaving one opaque duration on the reducer execution span.
+	totalStart := h.now()
+	var span trace.Span
+	if h.Tracer != nil {
+		ctx, span = h.Tracer.Start(
+			ctx, telemetry.SpanReducerSecretsIAMTrustChain,
+			trace.WithAttributes(
+				attribute.String(telemetry.LogKeyScopeID, intent.ScopeID),
+				attribute.String(telemetry.LogKeyGenerationID, intent.GenerationID),
+			),
+		)
+		defer span.End()
+	}
+	var loadDuration, buildDuration, writeDuration, followUpDuration time.Duration
+	failedPhase := ""
+	var failureErr error
+	defer func() {
+		if failedPhase != "" {
+			logTrustChainFailure(ctx, intent, failedPhase, failureErr,
+				loadDuration, buildDuration, writeDuration, followUpDuration, h.now().Sub(totalStart))
+		}
+	}()
+	loadStart := h.now()
 	envelopes, stats, err := h.EvidenceLoader.LoadSecretsIAMTrustChainEvidence(ctx, intent)
+	loadDuration = h.now().Sub(loadStart)
+	recordTrustChainPhase(span, "secrets_iam_trust_chain.load", loadDuration)
 	if err != nil {
-		return reducercontract.Result{}, fmt.Errorf("load secrets/IAM trust-chain evidence: %w", err)
+		err = fmt.Errorf("load secrets/IAM trust-chain evidence: %w", err)
+		failedPhase, failureErr = "load", err
+		recordTrustChainSpanError(span, err)
+		return reducercontract.Result{}, err
+	}
+	if span != nil {
+		span.SetAttributes(
+			attribute.Int("secrets_iam_trust_chain.seed_fact_count", stats.SeedFactCount),
+			attribute.Int("secrets_iam_trust_chain.loaded_fact_count", stats.LoadedFactCount),
+			attribute.Int("secrets_iam_trust_chain.expansion_passes", stats.ExpansionPasses),
+			attribute.Bool("secrets_iam_trust_chain.truncated", stats.Truncated),
+		)
 	}
 	// BuildSecretsIAMTrustChainReadModels decodes the aws_iam_principal facts it
 	// uses to resolve assumed-role CloudResource uids through the factschema seam.
@@ -208,11 +272,17 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 	// region, so a decode failure signals a genuine collector defect; recording it
 	// per-fact keeps that visible (counter + structured log + SubSignal) without
 	// stalling the scope's other providers.
+	buildStart := h.now()
 	models, quarantined, err := BuildSecretsIAMTrustChainReadModels(envelopes)
+	buildDuration = h.now().Sub(buildStart)
+	recordTrustChainPhase(span, "secrets_iam_trust_chain.build", buildDuration)
 	if err != nil {
+		failedPhase, failureErr = "build", err
+		recordTrustChainSpanError(span, err)
 		return reducercontract.Result{}, err
 	}
 	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSecretsIAMTrustChain, intent.ScopeID, intent.GenerationID, quarantined)
+	writeStart := h.now()
 	writeResult, err := h.Writer.WriteSecretsIAMTrustChainReadModels(ctx, SecretsIAMTrustChainWrite{
 		IntentID:     intent.IntentID,
 		ScopeID:      intent.ScopeID,
@@ -222,8 +292,13 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 		Models:       models,
 		LoadStats:    stats,
 	})
+	writeDuration = h.now().Sub(writeStart)
+	recordTrustChainPhase(span, "secrets_iam_trust_chain.write", writeDuration)
 	if err != nil {
-		return reducercontract.Result{}, fmt.Errorf("write secrets/IAM trust-chain read models: %w", err)
+		err = fmt.Errorf("write secrets/IAM trust-chain read models: %w", err)
+		failedPhase, failureErr = "write", err
+		recordTrustChainSpanError(span, err)
+		return reducercontract.Result{}, err
 	}
 	// The graph-projection intent exists only from here: the projection
 	// handler loads the read models this write just committed, and no other
@@ -232,14 +307,36 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 	// re-run. A failed enqueue fails the intent so the queue retries it;
 	// the row's work_item_id is stable per scope generation, so a retry
 	// collapses onto the same row instead of duplicating handler work.
+	followUpStart := h.now()
 	if h.GraphProjectionFollowUp != nil {
 		if err := h.GraphProjectionFollowUp.EnqueueGraphProjectionFollowUp(
 			ctx, intent.ScopeID, intent.GenerationID, intent.SourceSystem,
 		); err != nil {
-			return reducercontract.Result{}, fmt.Errorf("enqueue secrets/IAM graph projection follow-up: %w", err)
+			followUpDuration = h.now().Sub(followUpStart)
+			recordTrustChainPhase(span, "secrets_iam_trust_chain.follow_up", followUpDuration)
+			err = fmt.Errorf("enqueue secrets/IAM graph projection follow-up: %w", err)
+			failedPhase, failureErr = "follow_up", err
+			recordTrustChainSpanError(span, err)
+			return reducercontract.Result{}, err
 		}
 	}
+	followUpDuration = h.now().Sub(followUpStart)
+	recordTrustChainPhase(span, "secrets_iam_trust_chain.follow_up", followUpDuration)
 	h.emitCounters(ctx, models)
+	slog.InfoContext(
+		ctx, "secrets/IAM trust-chain completed",
+		log.ScopeID(intent.ScopeID),
+		log.GenerationID(intent.GenerationID),
+		slog.Int("seed_fact_count", stats.SeedFactCount),
+		slog.Int("loaded_fact_count", stats.LoadedFactCount),
+		slog.Int("expansion_passes", stats.ExpansionPasses),
+		slog.Bool("truncated", stats.Truncated),
+		slog.Float64("load_seconds", loadDuration.Seconds()),
+		slog.Float64("build_seconds", buildDuration.Seconds()),
+		slog.Float64("write_seconds", writeDuration.Seconds()),
+		slog.Float64("follow_up_seconds", followUpDuration.Seconds()),
+		slog.Float64("total_seconds", h.now().Sub(totalStart).Seconds()),
+	)
 	return reducercontract.Result{
 		IntentID:        intent.IntentID,
 		Domain:          reducercontract.DomainSecretsIAMTrustChain,
@@ -248,6 +345,50 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 		CanonicalWrites: writeResult.FactsWritten,
 		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
+}
+
+// logTrustChainFailure emits the phase durations measured so far on a
+// failed intent, with the same keys as the completion log plus
+// failed_phase, so an operator without traces sees which phase burned the
+// handler bound (#12614). Phases not yet reached report zero.
+func logTrustChainFailure(
+	ctx context.Context, intent reducercontract.Intent, phase string, err error,
+	load, build, write, followUp, total time.Duration,
+) {
+	slog.WarnContext(
+		ctx, "secrets/IAM trust-chain failed",
+		log.ScopeID(intent.ScopeID),
+		log.GenerationID(intent.GenerationID),
+		slog.String("failed_phase", phase),
+		log.Err(err),
+		slog.Float64("load_seconds", load.Seconds()),
+		slog.Float64("build_seconds", build.Seconds()),
+		slog.Float64("write_seconds", write.Seconds()),
+		slog.Float64("follow_up_seconds", followUp.Seconds()),
+		slog.Float64("total_seconds", total.Seconds()),
+	)
+}
+
+// recordTrustChainSpanError marks the handler span as failed so a failed
+// intent does not look successful in trace search. A nil span is a no-op.
+func recordTrustChainSpanError(span trace.Span, err error) {
+	if span == nil || err == nil {
+		return
+	}
+	span.RecordError(err)
+	span.SetStatus(codes.Error, err.Error())
+}
+
+// recordTrustChainPhase adds one duration event for a handler phase. A nil
+// span (no tracer wired) is a no-op; the completion log still carries the
+// same timings.
+func recordTrustChainPhase(span trace.Span, name string, duration time.Duration) {
+	if span == nil {
+		return
+	}
+	span.AddEvent(name, trace.WithAttributes(
+		attribute.Float64("secrets_iam_trust_chain.duration_seconds", duration.Seconds()),
+	))
 }
 
 func (h SecretsIAMTrustChainHandler) emitCounters(ctx context.Context, models SecretsIAMTrustChainReadModels) {
@@ -282,9 +423,10 @@ func secretsIAMTrustChainSummary(
 	factsWritten int,
 ) string {
 	return fmt.Sprintf(
-		"secrets/IAM trust-chain seed_facts=%d loaded_facts=%d identity_chains=%d posture_observations=%d secret_access_paths=%d posture_gaps=%d facts_written=%d truncated=%t",
+		"secrets/IAM trust-chain seed_facts=%d loaded_facts=%d expansion_passes=%d identity_chains=%d posture_observations=%d secret_access_paths=%d posture_gaps=%d facts_written=%d truncated=%t",
 		stats.SeedFactCount,
 		stats.LoadedFactCount,
+		stats.ExpansionPasses,
 		len(models.IdentityTrustChains),
 		len(models.PrivilegePostureObservations),
 		len(models.SecretAccessPaths),

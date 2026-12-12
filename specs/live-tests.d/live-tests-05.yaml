@@ -186,6 +186,11 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
+  - file: go/internal/storage/postgres/secrets_iam_trust_chain_expansion_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12614 secrets/IAM trust-chain expansion planner proof in the postgres-scheduled runner's disposable_storage group; disposable template0 database, 1.619s process wall"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/active_package_ownership_live_test.go
     tag: ~
     class: scheduled

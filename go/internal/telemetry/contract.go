@@ -665,9 +665,15 @@ const (
 	// SpanReducerSecretsIAMGraphProjection wraps the secrets/IAM graph projection
 	// (exact read-model rows into SecretsIAM* nodes and SECRETS_IAM_* edges).
 	SpanReducerSecretsIAMGraphProjection = "reducer.secrets_iam_graph_projection"
-	SpanCanonicalWrite                   = "canonical.write"
-	SpanCanonicalProjection              = "canonical.projection"
-	SpanCanonicalRetract                 = "canonical.retract"
+	// SpanReducerSecretsIAMTrustChain wraps one secrets/IAM trust-chain
+	// reducer intent. It carries the seed and loaded fact counts plus the
+	// expansion pass count, and one duration event per phase (load, build,
+	// write, follow-up), so a generation that burns its handler bound shows
+	// which phase consumed it (#12614).
+	SpanReducerSecretsIAMTrustChain = "reducer.secrets_iam_trust_chain"
+	SpanCanonicalWrite              = "canonical.write"
+	SpanCanonicalProjection         = "canonical.projection"
+	SpanCanonicalRetract            = "canonical.retract"
 
 	SpanEvidenceDiscovery                 = "ingestion.evidence_discovery"
 	SpanIaCReachabilityMaterialization    = "iac_reachability.materialize"

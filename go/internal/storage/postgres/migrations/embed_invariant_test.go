@@ -578,9 +578,12 @@ import (
 // 492-493 (#12489) add concurrent partial key indexes for the cloud resource
 // list enrichment drift probes (518 = 516 + 2). 494 (#12489) adds whole-table
 // extended statistics on the enrichment ARN and raw-identity keys (519 = 518 + 1).
+// 495 (#12614) adds the concurrent secrets/IAM trust-chain expansion partial
+// index (520 = 519 + 1); its header comment was then reworded on the same
+// unmerged #12614 branch, which changed only its checksum.
 const (
-	goldenBootstrapDefinitionsDigest = "7d1e9362eb208f6befbf29acd8a8039c3f1202f66b9594056a539fa983570fe8"
-	goldenBootstrapDefinitionsCount  = 519
+	goldenBootstrapDefinitionsDigest = "e737cc7b403a64977b90b1239ad20adee2d3cc10823803ecf3a2d21063c3f5a8"
+	goldenBootstrapDefinitionsCount  = 520
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

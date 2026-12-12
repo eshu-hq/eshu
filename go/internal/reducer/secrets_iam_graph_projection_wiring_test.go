@@ -7,6 +7,9 @@ import (
 	"context"
 	"testing"
 
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
@@ -192,7 +195,12 @@ func (secretsIAMWiringFollowUpWriter) EnqueueGraphProjectionFollowUp(
 func TestAppendAdditiveDomainsWiresTrustChainFollowUp(t *testing.T) {
 	t.Parallel()
 
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+
 	withFollowUp := appendSecretsAndDriftAdditiveDomains(nil, DefaultHandlers{
+		Tracer: provider.Tracer("wiring-proof"),
 		SupplyChainSecurityHandlers: SupplyChainSecurityHandlers{
 			SecretsIAMTrustChainEvidenceLoader: secretsIAMWiringTrustChainLoader{},
 			SecretsIAMTrustChainWriter:         secretsIAMWiringTrustChainWriter{},
@@ -209,6 +217,9 @@ func TestAppendAdditiveDomainsWiresTrustChainFollowUp(t *testing.T) {
 	}
 	if handler.GraphProjectionFollowUp == nil {
 		t.Fatal("trust-chain handler dropped the wired graph-projection follow-up writer")
+	}
+	if handler.Tracer == nil {
+		t.Fatal("trust-chain handler dropped the wired production tracer")
 	}
 
 	withoutFollowUp := appendSecretsAndDriftAdditiveDomains(nil, DefaultHandlers{
