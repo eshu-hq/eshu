@@ -109,3 +109,57 @@ func TestMergeBlastRadiusRowsTieBreaksOnRepoID(t *testing.T) {
 		}
 	}
 }
+
+// TestMergeBlastRadiusRowsNamelessBeforeIdentified proves the adopt path when a
+// nameless row arrives before the identified row for a single-identity repo
+// name: the nameless row is promoted into the identified group with min-hop
+// preserved and no duplicate left behind.
+func TestMergeBlastRadiusRowsNamelessBeforeIdentified(t *testing.T) {
+	t.Parallel()
+
+	in := []map[string]any{
+		{"repo": "mixed", "hops": int64(1), "claim": "c-nameless"},
+		{"repo": "mixed", "repo_id": "repo-mixed", "hops": int64(3)},
+	}
+	got := mergeBlastRadiusRows(in)
+	if len(got) != 1 {
+		t.Fatalf("got %d rows, want 1: %#v", len(got), got)
+	}
+	if querycontract.StringVal(got[0], "repo_id") != "repo-mixed" {
+		t.Fatalf("repo_id = %q, want repo-mixed: %#v", querycontract.StringVal(got[0], "repo_id"), got[0])
+	}
+	if querycontract.IntVal(got[0], "hops") != 1 {
+		t.Fatalf("hops = %d, want min-hop 1: %#v", querycontract.IntVal(got[0], "hops"), got[0])
+	}
+	if querycontract.StringVal(got[0], "claim") != "c-nameless" {
+		t.Fatalf("claim = %q, want c-nameless: %#v", querycontract.StringVal(got[0], "claim"), got[0])
+	}
+}
+
+// TestMergeBlastRadiusRowsCollisionPlusNameless pins the documented
+// first-group-wins rule when multiple distinct repo_ids share a short name and
+// a nameless row with that same name arrives: the nameless row folds into the
+// first-seen identified group without collapsing the two identified repos.
+func TestMergeBlastRadiusRowsCollisionPlusNameless(t *testing.T) {
+	t.Parallel()
+
+	in := []map[string]any{
+		{"repo": "shared-svc", "repo_id": "repo-org-a-1", "hops": int64(5)},
+		{"repo": "shared-svc", "repo_id": "repo-org-b-2", "hops": int64(2)},
+		{"repo": "shared-svc", "hops": int64(1)},
+	}
+	got := mergeBlastRadiusRows(in)
+	if len(got) != 2 {
+		t.Fatalf("got %d rows, want 2: %#v", len(got), got)
+	}
+	byID := map[string]map[string]any{}
+	for _, row := range got {
+		byID[querycontract.StringVal(row, "repo_id")] = row
+	}
+	if querycontract.IntVal(byID["repo-org-a-1"], "hops") != 1 {
+		t.Fatalf("repo-org-a-1 = %#v, want first-seen group to absorb nameless hop 1", byID["repo-org-a-1"])
+	}
+	if querycontract.IntVal(byID["repo-org-b-2"], "hops") != 2 {
+		t.Fatalf("repo-org-b-2 = %#v, want hop 2 unchanged", byID["repo-org-b-2"])
+	}
+}
