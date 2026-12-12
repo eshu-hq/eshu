@@ -2763,9 +2763,9 @@ internal/storage/postgres/facts/ssmhost/loader.go:44:18: unreachable func: Loade
 internal/storage/postgres/facts/ssmhost/loader.go:65:18: unreachable func: Loader.ListSSMHostApplicationFactEnvelopes
 internal/storage/postgres/facts/ssmhost/loader.go:81:18: unreachable func: Loader.ListActiveSSMHostEnvelopesByHosts
 internal/storage/postgres/facts/ssmhost/sql.go:136:22: unreachable func: sqlBuilder.addInstanceFilter
+internal/storage/postgres/facts/ssmhost/sql.go:209:22: unreachable func: sqlBuilder.finish
 internal/storage/postgres/facts/ssmhost/sql.go:230:6: unreachable func: normalizeFilter
 internal/storage/postgres/facts/ssmhost/sql.go:257:6: unreachable func: validateSSMHostFactKinds
-internal/storage/postgres/facts/ssmhost/sql.go:298:22: unreachable func: sqlBuilder.finish
 internal/storage/postgres/facts/ssmhost/sql.go:45:6: unreachable func: BuildActiveHostFactsSQL
 internal/storage/postgres/facts_streaming.go:62:6: unreachable func: upsertFactBatchReturningAccepted
 internal/storage/postgres/fake/placeholders.go:20:6: unreachable func: CheckPlaceholders
