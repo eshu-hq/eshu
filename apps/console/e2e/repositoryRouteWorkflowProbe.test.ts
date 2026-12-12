@@ -17,6 +17,15 @@ describe("repositoryPathsFromSourceHref", () => {
     });
   });
 
+  it("keeps the retained id when the source href carries a query string", () => {
+    expect(
+      repositoryPathsFromSourceHref("/repositories/repository%3Ar_123/source?path=main.go"),
+    ).toEqual({
+      sourcePath: "/repositories/repository%3Ar_123/source",
+      workspacePath: "/workspace/repositories/repository%3Ar_123",
+    });
+  });
+
   it("rejects a generic or malformed route instead of inventing an id", () => {
     expect(repositoryPathsFromSourceHref("/repositories/source")).toBeNull();
     expect(repositoryPathsFromSourceHref("/workspace/repositories/repository%3Ar_123")).toBeNull();
