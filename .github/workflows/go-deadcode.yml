@@ -35,6 +35,7 @@ on:
     paths:
       - "go/**"
       - "scripts/verify-go-deadcode.sh"
+      - "scripts/lib/deadcode-proc.sh"
       - "scripts/test-verify-go-deadcode.sh"
       - "scripts/test-verify-go-deadcode-signals.sh"
       - "specs/go-deadcode-baseline.v1.txt"
@@ -121,5 +122,8 @@ jobs:
       - name: Install pinned deadcode
         run: scripts/ci/go-install-retry.sh golang.org/x/tools/cmd/deadcode@v0.52.0
 
+      # exec replaces the runner's wrapper shell with the verifier, so
+      # the cancel SIGINT/SIGTERM reaches the verifier's traps instead
+      # of dying with a wrapper that forwards nothing (#12605).
       - name: Run the deadcode ratchet
-        run: bash scripts/verify-go-deadcode.sh
+        run: exec bash scripts/verify-go-deadcode.sh

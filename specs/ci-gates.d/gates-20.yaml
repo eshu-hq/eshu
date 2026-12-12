@@ -11,6 +11,7 @@ gates:
     blocking: true
     triggers:
       - "scripts/verify-go-deadcode.sh"
+      - "scripts/lib/deadcode-proc.sh"
       - "scripts/test-verify-go-deadcode.sh"
       - "scripts/test-verify-go-deadcode-signals.sh"
       - "specs/go-deadcode-baseline.v1.txt"
@@ -38,6 +39,7 @@ gates:
     triggers:
       - "go/**"
       - "scripts/verify-go-deadcode.sh"
+      - "scripts/lib/deadcode-proc.sh"
       - "scripts/test-verify-go-deadcode.sh"
       - "scripts/test-verify-go-deadcode-signals.sh"
       - "specs/go-deadcode-baseline.v1.txt"

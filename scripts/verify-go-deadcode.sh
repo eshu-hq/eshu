@@ -64,6 +64,9 @@
 # line (signal, max_rss with its source, last heartbeat values) and
 # exits 128+signal, with no job-control noise. max_rss is GNU time's
 # value, else the VmHWM snapshot, else "n/a" with a max_rss_reason.
+# A SIGKILL runs no handler, so a FIFO parent-death watchdog in its
+# own session KILLs the setsid group when the verifier's write end
+# closes without the clean-stop marker (see start_pdeath_watch).
 #
 # NOTE: scripts/lib/gate-fix-hint.sh does not exist on this branch, so
 # the failure below emits a literal FIX: line in that helper's format;
@@ -72,6 +75,12 @@
 # Exit: 0 clean; 1 new unreachable functions; 2 invalid knob, deadcode
 # failure, or missing tool or baseline; 128+signal on an interrupt.
 set -euo pipefail
+# An inherited SHELLOPTS=monitor (an interactive or job-control parent)
+# would put the background deadcode in its own job group, where setsid
+# forks and wait reaps the setsid parent at once: a false PASS while
+# deadcode still runs. This script manages its children by pid, never
+# by job, so monitor mode is always off here.
+set +m
 
 script_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Physical path: findings are matched against the baseline by relative
@@ -88,6 +97,11 @@ tmp_root="$(mktemp -d)"
 watch_pid=""
 dc_pid=""
 dc_start=0
+pdeath_pid=""
+pdeath_wr=""
+pdeath_pg_file="${tmp_root}/deadcode.pgrp"
+pdeath_dc_file="${tmp_root}/deadcode.pid"
+pdeath_clean_file="${tmp_root}/pdeath.clean"
 stop_memory_watch() {
   if [ -n "${watch_pid}" ]; then
     kill "${watch_pid}" 2>/dev/null || true
@@ -95,8 +109,30 @@ stop_memory_watch() {
     watch_pid=""
   fi
 }
-# on_exit stops the watcher and removes the scratch directory.
+# stop_pdeath_watch marks the stop clean, closes the parent-death FIFO
+# write end, and reaps the watchdog (start_pdeath_watch below). The
+# marker is written before the close, so at EOF the watchdog can tell
+# this stop from a SIGKILL, whose kernel close writes nothing; asking
+# whether the verifier pid is alive is not enough, because a zombie
+# awaiting reap still answers. Defined here, before the EXIT trap,
+# because knob and baseline failures exit before the later definitions
+# run and the trap must still find it.
+stop_pdeath_watch() {
+  if [ -n "${pdeath_pid}" ]; then
+    : >"${pdeath_clean_file}" 2>/dev/null || true
+  fi
+  if [ -n "${pdeath_wr}" ]; then
+    exec {pdeath_wr}>&-
+    pdeath_wr=""
+  fi
+  if [ -n "${pdeath_pid}" ]; then
+    wait "${pdeath_pid}" 2>/dev/null || true
+    pdeath_pid=""
+  fi
+}
+# on_exit stops the watchers and removes the scratch directory.
 on_exit() {
+  stop_pdeath_watch
   stop_memory_watch
   rm -rf "${tmp_root}" 2>/dev/null || true
 }
@@ -114,6 +150,8 @@ mem_interval="${ESHU_DEADCODE_MEMORY_INTERVAL-5}"
 rss_warn_kib="${ESHU_DEADCODE_RSS_WARN_KIB-13631488}"
 meminfo_file="${ESHU_DEADCODE_MEMINFO:-/proc/meminfo}"
 time_bin="${ESHU_DEADCODE_TIME_BIN:-/usr/bin/time}"
+# proc_root is read by the sourced deadcode-proc helpers.
+# shellcheck disable=SC2034
 proc_root="${ESHU_DEADCODE_PROC_ROOT:-/proc}"
 # GOMEMLIMIT must be a byte count Go accepts; "off" is rejected because the
 # cap is the fix, not an option to waive.
@@ -260,142 +298,66 @@ report_memory() {
   fi
 }
 
-# snapshot_procs writes "pid ppid pgrp state" lines from proc, else ps.
-snapshot_procs() {
-  local st content rest state ppid pgrp _
-  : >"${procs_file}"
-  if [ -d "${proc_root}" ]; then
-    for st in "${proc_root}"/[0-9]*/stat; do
-      [ -r "${st}" ] || continue
-      content="$(cat "${st}" 2>/dev/null || true)"
-      [ -n "${content}" ] || continue
-      rest="${content##*) }"
-      read -r state ppid pgrp _ <<<"${rest}"
-      printf '%s %s %s %s\n' "${content%% *}" "${ppid}" "${pgrp}" "${state}" >>"${procs_file}"
-    done
-  elif command -v ps >/dev/null 2>&1; then
-    ps -Ao pid=,ppid=,pgid=,stat= 2>/dev/null >"${procs_file}" || true
-  fi
+# Process-tree helpers (snapshot, descendants, tree stop) live in the
+# sourced lib so this file stays under the 500-line cap.
+# shellcheck source=scripts/lib/deadcode-proc.sh
+source "${script_root}/scripts/lib/deadcode-proc.sh"
+
+# Parent-death watchdog (#12605): setsid puts deadcode in its own
+# process group, so a SIGKILL aimed at the verifier's group cannot
+# reach it and no trap runs. The watchdog sits in a third session
+# reading a FIFO whose only write end the verifier holds (deadcode's
+# subshell closes its copy before exec). Kernel closes that fd on any
+# verifier death, so FIFO EOF is instant, with no polling: unless
+# stop_pdeath_watch marked the stop clean, the watchdog KILLs the
+# recorded deadcode group (derived live from the deadcode pid when it
+# still runs). On a clean stop it just exits and is reaped.
+start_pdeath_watch() {
+  command -v setsid >/dev/null 2>&1 || return 0
+  command -v mkfifo >/dev/null 2>&1 || return 0
+  local fifo="${tmp_root}/pdeath.fifo"
+  mkfifo "${fifo}" 2>/dev/null || return 0
+  # Single quotes are deliberate: the watchdog expands its own $1..$4.
+  # shellcheck disable=SC2016
+  setsid bash -c '
+    fifo="$1" clean="$2" pgfile="$3" dcfile="$4"
+    while IFS= read -r _; do :; done <"${fifo}"
+    [ -e "${clean}" ] && exit 0
+    pg="" dcp="$(cat "${dcfile}" 2>/dev/null || true)"
+    if [ -n "${dcp}" ] && [ -r "/proc/${dcp}/stat" ]; then
+      st=""
+      IFS= read -r -d "" st <"/proc/${dcp}/stat" 2>/dev/null || true
+      rest="${st##*) }"
+      set -- ${rest}
+      pg="${3:-}"
+    fi
+    [ -n "${pg}" ] || pg="$(cat "${pgfile}" 2>/dev/null || true)"
+    case "${pg}" in "" | *[!0-9]*) exit 0 ;; esac
+    [ "${pg}" != "$$" ] || exit 0
+    kill -KILL -- "-${pg}" 2>/dev/null || true
+  ' deadcode-pdeath "${fifo}" "${pdeath_clean_file}" "${pdeath_pg_file}" "${pdeath_dc_file}" &
+  pdeath_pid=$!
+  exec {pdeath_wr}>"${fifo}"
 }
 
-# descendants_of <pid> prints every descendant pid, breadth first.
-descendants_of() {
-  # shellcheck disable=SC2086
-  snapshot_procs
-  local frontier="$1" found="" next="" pid child kids
-  while [ -n "${frontier}" ]; do
-    next=""
-    for pid in ${frontier}; do
-      kids="$(awk -v p="${pid}" '$2 == p { printf "%s ", $1 }' "${procs_file}")"
-      for child in ${kids}; do
-        found="${found} ${child}"
-        next="${next} ${child}"
-      done
-    done
-    frontier="${next}"
-  done
-  printf '%s' "${found}"
-}
-
-# pid_running <pid>: true when the pid exists and is not a zombie.
-pid_running() {
-  local content rest state
-  [ -n "$1" ] || return 1
-  if [ -r "${proc_root}/$1/stat" ]; then
-    content="$(cat "${proc_root}/$1/stat" 2>/dev/null || true)"
-    [ -n "${content}" ] || return 1
-    rest="${content##*) }"
-    [ "${rest%% *}" != "Z" ]
-    return
-  fi
-  kill -0 "$1" 2>/dev/null || return 1
-  if command -v ps >/dev/null 2>&1; then
-    state="$(ps -o stat= -p "$1" 2>/dev/null || true)"
-    case "${state}" in *Z*) return 1 ;; esac
-  fi
-  return 0
-}
-
-# wait_pid_gone <pid> <tenths>: true when the pid stops within the bound.
-wait_pid_gone() {
-  local n=0
-  while [ "${n}" -lt "$2" ]; do
-    pid_running "$1" || return 0
+# record_dc_pgrp notes the deadcode pid and, once setsid has moved it
+# out of the verifier's group, its process group, for the watchdog.
+record_dc_pgrp() {
+  printf '%s' "${dc_pid}" >"${pdeath_dc_file}"
+  [ -n "${pdeath_pid}" ] || return 0
+  local pg="" mine="" n=0
+  while [ "${n}" -lt 5 ]; do
+    snapshot_procs
+    pg="$(pgrp_of "${dc_pid}")"
+    mine="$(pgrp_of "$$")"
+    if [ -n "${pg}" ] && [ "${pg}" != "${mine}" ]; then
+      printf '%s' "${pg}" >"${pdeath_pg_file}"
+      return 0
+    fi
+    pid_running "${dc_pid}" || return 0
     sleep 0.1
     n=$((n + 1))
   done
-  pid_running "$1" && return 1
-  return 0
-}
-
-# pgrp_of <pid> prints the pid's process group from one proc snapshot.
-pgrp_of() {
-  awk -v p="$1" '$1 == p { print $3; exit }' "${procs_file}"
-}
-
-# signal_pids <signal> <pid...>: signal each pid that still exists.
-signal_pids() {
-  local sig="$1" p
-  shift
-  for p in "$@"; do
-    [ -n "${p}" ] && kill -"${sig}" "${p}" 2>/dev/null || true
-  done
-}
-
-# kill_stale_group <pgrp>: KILL a foreign group that still has members.
-kill_stale_group() {
-  local pg="$1" mine
-  [ -n "${pg}" ] || return 0
-  snapshot_procs
-  mine="$(pgrp_of "$$")"
-  [ "${pg}" != "${mine}" ] || return 0
-  if awk -v g="${pg}" '$3 == g { found = 1 } END { exit !found }' "${procs_file}"; then
-    kill -KILL -- "-${pg}" 2>/dev/null || true
-  fi
-}
-
-# tree_vmhwm_kib <root> prints the largest VmHWM (KiB) in the tree.
-tree_vmhwm_kib() {
-  # shellcheck disable=SC2086,SC2046
-  local max=0 p v
-  for p in "$1" $(descendants_of "$1"); do
-    [ -r "${proc_root}/${p}/status" ] || continue
-    v="$(awk '$1 == "VmHWM:" { print $2 }' "${proc_root}/${p}/status" 2>/dev/null || true)"
-    case "${v}" in '' | *[!0-9]*) continue ;; esac
-    if [ "${v}" -gt "${max}" ]; then max="${v}"; fi
-  done
-  if [ "${max}" -gt 0 ]; then printf '%s' "${max}"; fi
-}
-
-# signal_stage <signal> <root>: signal the descendants (and the root
-# when it is deadcode, not a time leader); true when reaped in 2 s.
-signal_stage() {
-  local kids
-  kids="$(descendants_of "$2")"
-  if [ "${#time_cmd[@]}" -eq 0 ]; then kids="${kids} $2"; fi
-  # shellcheck disable=SC2086
-  signal_pids "$1" ${kids}
-  wait_pid_gone "$2" 20 || return 1
-  wait "$2" 2>/dev/null || true
-}
-
-# stop_deadcode_tree <root>: TERM and KILL stages, then leader TERM.
-stop_deadcode_tree() {
-  local root="$1" pg=""
-  pid_running "${root}" || {
-    wait "${root}" 2>/dev/null || true
-    return 0
-  }
-  snapshot_procs
-  pg="$(pgrp_of "${root}")"
-  if signal_stage TERM "${root}"; then kill_stale_group "${pg}"; return 0; fi
-  if signal_stage KILL "${root}"; then kill_stale_group "${pg}"; return 0; fi
-  signal_pids TERM "${root}"
-  wait_pid_gone "${root}" 10 || true
-  kill_stale_group "${pg}"
-  signal_pids KILL "${root}"
-  wait "${root}" 2>/dev/null || true
-  kill_stale_group "${pg}"
 }
 
 # on_signal <name> <number>: stop the tree, report, exit 128+signal.
@@ -407,6 +369,19 @@ on_signal() {
     vmhwm="$(tree_vmhwm_kib "${dc_pid}" || true)"
     stop_deadcode_tree "${dc_pid}"
     dc_pid=""
+  else
+    # The signal landed between the background launch and dc_pid=$!:
+    # find the just-started child among this shell's direct children
+    # (sparing the two watchers) and stop its tree the same way.
+    local kids child
+    snapshot_procs
+    kids="$(awk -v p="$$" '$2 == p { printf "%s ", $1 }' "${procs_file}")"
+    # shellcheck disable=SC2086
+    for child in ${kids}; do
+      case " ${watch_pid} ${pdeath_pid} " in *" ${child} "*) continue ;; esac
+      vmhwm="$(tree_vmhwm_kib "${child}" || true)"
+      stop_deadcode_tree "${child}"
+    done
   fi
   stop_memory_watch
   if [ -s "${mem_last_file}" ]; then read -r cur swap min <"${mem_last_file}" || true; fi
@@ -447,6 +422,9 @@ run_deadcode() {
   # pkgs is an intentional word-split list.
   # shellcheck disable=SC2086
   for p in ${pkgs}; do cmd+=("${p}"); done
+  # The watchdog FIFO write end must stay verifier-only, or EOF would
+  # wait for this tree too and never fire on a verifier SIGKILL.
+  if [ -n "${pdeath_wr}" ]; then exec {pdeath_wr}>&-; fi
   if command -v setsid >/dev/null 2>&1; then
     exec setsid "${cmd[@]}"
   else
@@ -458,6 +436,7 @@ log_start
 watch_parent=$$
 watch_memory "${watch_parent}" >/dev/null &
 watch_pid=$!
+start_pdeath_watch
 
 trap 'on_signal TERM 15' TERM
 trap 'on_signal HUP 1' HUP
@@ -466,9 +445,11 @@ dc_rc=0
 dc_start="${SECONDS}"
 run_deadcode >"${raw_file}" 2>"${tmp_root}/stderr.txt" &
 dc_pid=$!
+record_dc_pgrp
 wait "${dc_pid}" || dc_rc=$?
 dc_pid=""
 trap - TERM HUP INT
+stop_pdeath_watch
 stop_memory_watch
 report_memory
 if [ "${dc_rc}" -ne 0 ]; then

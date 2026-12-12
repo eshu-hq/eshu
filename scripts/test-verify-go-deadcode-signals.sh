@@ -10,17 +10,24 @@
 # fake or grandchild process. One case ignores TERM so only KILL can end
 # it. One case empties the GNU time file so the report must fall back to
 # the VmHWM peak. One case removes GNU time and the proc root so the
-# report must print max_rss=n/a with a reason. Every assertion prints one
-# ok, not ok, or skip line through one helper, and the suite pins its
-# expected assertion count (skips are subtracted).
+# report must print max_rss=n/a with a reason. Further cases prove the
+# runner's exec wiring delivers SIGINT, a TERM-ignoring grandchild dies
+# with the group, a repeated SIGTERM stays one report, inherited
+# monitor mode cannot fake a pass, real GNU time supplies the RSS, and
+# a SIGKILL of the verifier's whole group strands nothing. Every
+# assertion prints one ok, not ok, or skip line through one helper, and
+# the suite pins its expected assertion count (skips are subtracted).
 #
-# Tools this suite needs: awk, bash, cat, chmod, env, kill, mkdir,
-# mktemp, mv, ps, rg, sed, seq, setsid, sleep, tr, wc. It needs no text
-# search over the process list and no scripting-language launcher.
+# Tools this suite needs: bash, cat, chmod, dirname, env, kill, mkdir,
+# mktemp, rg, rm, sed, seq, setsid, sleep, true. It needs no text search
+# over the process list and no scripting-language launcher.
 # SIGINT delivery: a background job started without job control inherits
 # SIGINT ignored, so each launch happens under set -m and the suite
 # shell drops back to set +m at once; the verifier keeps the default
-# SIGINT disposition, which its trap then handles.
+# SIGINT disposition, which its trap then handles. An inherited ignored
+# SIGHUP (a detached parent shell) cannot be trapped at all, so the
+# launch resets HUP, INT, and TERM to their defaults through env where
+# supported, and the SIGHUP case skips where even that is unavailable.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -28,7 +35,7 @@ verifier="${repo_root}/scripts/verify-go-deadcode.sh"
 pass=0
 fail=0
 skips=0
-expected_assertions=38 # pinned; update when adding or removing a case
+expected_assertions=72 # pinned; update when adding or removing a case
 note_ok() { printf 'ok - %s\n' "$1"; pass=$((pass + 1)); }
 note_fail() { printf 'not ok - %s\n' "$1" >&2; fail=$((fail + 1)); }
 note_skip() { printf 'skip - %s (%s)\n' "$1" "$2"; skips=$((skips + 1)); }
@@ -37,15 +44,19 @@ verdict() {
 }
 dump_out() { sed 's/^/    | /' "$1" >&2; }
 
-# --- Static shape: the banned helpers stay out of both scripts ---------------
+# --- Static shape: the banned helpers stay out of every script ---------------
 banned_proc='pg''rep'
 banned_lang='py''thon3'
+proc_lib="${repo_root}/scripts/lib/deadcode-proc.sh"
 ok=0
-rg -q -e "${banned_proc}" "${verifier}" "${BASH_SOURCE[0]}" && ok=1
-verdict "neither script depends on a process-list search tool" "${ok}"
+rg -q -e "${banned_proc}" "${verifier}" "${proc_lib}" "${BASH_SOURCE[0]}" && ok=1
+verdict "no script depends on a process-list search tool" "${ok}"
 ok=0
-rg -q -e "${banned_lang}" "${verifier}" "${BASH_SOURCE[0]}" && ok=1
-verdict "neither script depends on a scripting-language launcher" "${ok}"
+rg -q -e "${banned_lang}" "${verifier}" "${proc_lib}" "${BASH_SOURCE[0]}" && ok=1
+verdict "no script depends on a scripting-language launcher" "${ok}"
+ok=1
+if rg -q -e 'run: exec bash scripts/verify-go-deadcode\.sh' "${repo_root}/.github/workflows/go-deadcode.yml"; then ok=0; fi
+verdict "the workflow step execs the verifier so cancel signals reach it" "${ok}"
 
 tmp_root="$(mktemp -d)"
 cleanup_pids=""
@@ -74,7 +85,11 @@ FAKE
 cat >>"${fake_bin}" <<'FAKE'
 [ -z "${FAKE_PID_OUT:-}" ] || printf '%s' "$$" >"${FAKE_PID_OUT}"
 if [ -n "${FAKE_CHILD_PID_OUT:-}" ]; then
-  sleep 30 &
+  if [ -n "${FAKE_CHILD_IGNORE_TERM:-}" ]; then
+    bash -c 'trap "" TERM; while :; do sleep 1; done' &
+  else
+    sleep 30 &
+  fi
   printf '%s' "$!" >"${FAKE_CHILD_PID_OUT}"
 fi
 FAKE
@@ -111,45 +126,92 @@ proc_dead() {
   return 1
 }
 
-# skip_case <label>: six skipped assertions keep the pinned total.
+# skip_case <label> [reason]: six skipped assertions keep the pinned total.
 skip_case() {
-  note_skip "$1: exit code" "needs /proc and setsid"
-  note_skip "$1: one interrupted line" "needs /proc and setsid"
-  note_skip "$1: interrupted values" "needs /proc and setsid"
-  note_skip "$1: fake deadcode stops" "needs /proc and setsid"
-  note_skip "$1: grandchild stops" "needs /proc and setsid"
-  note_skip "$1: no job or peak noise" "needs /proc and setsid"
+  local reason="${2:-needs /proc and setsid}"
+  note_skip "$1: exit code" "${reason}"
+  note_skip "$1: one interrupted line" "${reason}"
+  note_skip "$1: interrupted values" "${reason}"
+  note_skip "$1: fake deadcode stops" "${reason}"
+  note_skip "$1: grandchild stops" "${reason}"
+  note_skip "$1: no job or peak noise" "${reason}"
 }
 
 signals_ok=0
 if [ -d /proc ] && command -v setsid >/dev/null 2>&1; then signals_ok=1; fi
 
+# Signal-disposition reset: env --default-signal undoes an inherited
+# ignore before the verifier starts. Without it, whether SIGHUP can be
+# trapped at all is probed in a throwaway shell; exit 42 means trappable.
+ds_args=()
+hup_ok=1
+if env --default-signal=HUP,INT,TERM true 2>/dev/null; then
+  ds_args=('--default-signal=HUP,INT,TERM')
+else
+  probe_rc=0
+  bash -c 'trap "exit 42" HUP; kill -HUP $$' 2>/dev/null || probe_rc=$?
+  if [ "${probe_rc}" -ne 42 ]; then hup_ok=0; fi
+fi
+
+# Real GNU time probe, mirroring scripts/test-verify-go-deadcode.sh.
+real_time_ok=1
+if [ -x /usr/bin/time ] && /usr/bin/time -f '%M' -o /dev/null true 2>/dev/null; then real_time_ok=0; fi
+
+# One-shot launch switches, reset by run_signal_case after each case.
+launch_mode=direct
+double_signal=0
+
 # run_signal_case <label> <signal> <want-rc> <line-pattern> [VAR=value ...]
 run_signal_case() {
   local label="$1" sig="$2" want_rc="$3" pattern="$4"
   shift 4
+  local mode="${launch_mode}" dbl="${double_signal}"
+  launch_mode=direct
+  double_signal=0
   if [ "${signals_ok}" -eq 0 ]; then
     skip_case "${label}"
+    return 0
+  fi
+  if [ "${sig}" = "HUP" ] && [ "${hup_ok}" -eq 0 ]; then
+    skip_case "${label}" "SIGHUP inherited ignored and env lacks --default-signal"
     return 0
   fi
   seed_meminfo
   local dir="${tmp_root}/${label}"
   mkdir -p "${dir}"
   set -m
-  env FAKE_PID_OUT="${dir}/fake.pid" FAKE_CHILD_PID_OUT="${dir}/child.pid" \
-    FAKE_READY_OUT="${dir}/ready" ESHU_DEADCODE_BIN="${fake_bin}" \
-    ESHU_DEADCODE_MEMINFO="${meminfo_file}" ESHU_DEADCODE_TIME_BIN="${fake_time}" \
-    ESHU_DEADCODE_REPO_ROOT="${module_dir}" ESHU_DEADCODE_MODULE_DIR="${module_dir}" \
-    ESHU_DEADCODE_BASELINE="${tmp_root}/empty-baseline.txt" ESHU_DEADCODE_PKGS="./..." \
-    ESHU_DEADCODE_MEMORY_INTERVAL=1 \
-    "$@" bash "${verifier}" >"${dir}/log" 2>&1 &
+  if [ "${mode}" = "exec" ]; then
+    # The hosted runner wraps a step in bash -e; exec must replace that
+    # wrapper so the signal below reaches the verifier, not a shell
+    # that ignores SIGINT and forwards nothing. The single-quoted $1
+    # is the inner shell's own argument, expanded there.
+    # shellcheck disable=SC2016
+    env ${ds_args[@]+"${ds_args[@]}"} FAKE_PID_OUT="${dir}/fake.pid" FAKE_CHILD_PID_OUT="${dir}/child.pid" \
+      FAKE_READY_OUT="${dir}/ready" ESHU_DEADCODE_BIN="${fake_bin}" \
+      ESHU_DEADCODE_MEMINFO="${meminfo_file}" ESHU_DEADCODE_TIME_BIN="${fake_time}" \
+      ESHU_DEADCODE_REPO_ROOT="${module_dir}" ESHU_DEADCODE_MODULE_DIR="${module_dir}" \
+      ESHU_DEADCODE_BASELINE="${tmp_root}/empty-baseline.txt" ESHU_DEADCODE_PKGS="./..." \
+      ESHU_DEADCODE_MEMORY_INTERVAL=1 \
+      "$@" bash -e -c 'exec bash "$1"' deadcode-execwrap "${verifier}" >"${dir}/log" 2>&1 &
+  else
+    env ${ds_args[@]+"${ds_args[@]}"} FAKE_PID_OUT="${dir}/fake.pid" FAKE_CHILD_PID_OUT="${dir}/child.pid" \
+      FAKE_READY_OUT="${dir}/ready" ESHU_DEADCODE_BIN="${fake_bin}" \
+      ESHU_DEADCODE_MEMINFO="${meminfo_file}" ESHU_DEADCODE_TIME_BIN="${fake_time}" \
+      ESHU_DEADCODE_REPO_ROOT="${module_dir}" ESHU_DEADCODE_MODULE_DIR="${module_dir}" \
+      ESHU_DEADCODE_BASELINE="${tmp_root}/empty-baseline.txt" ESHU_DEADCODE_PKGS="./..." \
+      ESHU_DEADCODE_MEMORY_INTERVAL=1 \
+      "$@" bash "${verifier}" >"${dir}/log" 2>&1 &
+  fi
   local vpid=$!
   set +m
-  (sleep 15; kill -KILL "${vpid}" 2>/dev/null) &
+  # The hang watchdog runs in its own session so stopping it by group
+  # also ends its sleep, which would otherwise hold stdout open.
+  # shellcheck disable=SC2016
+  setsid bash -c 'sleep 15; kill -KILL "$1" 2>/dev/null' deadcode-hangwd "${vpid}" &
   local wd=$!
   local ready=1
   for _ in $(seq 1 100); do
-    if [ -s "${dir}/child.pid" ] && rg -q -e 'deadcode memory: start' "${dir}/log"; then ready=0; break; fi
+    if [ -e "${dir}/ready" ] && rg -q -e 'deadcode memory: start' "${dir}/log"; then ready=0; break; fi
     sleep 0.1
   done
   local fake_pid="" child_pid=""
@@ -157,9 +219,14 @@ run_signal_case() {
   child_pid="$(cat "${dir}/child.pid" 2>/dev/null || true)"
   cleanup_pids="${cleanup_pids} ${vpid} ${fake_pid} ${child_pid}"
   kill -"${sig}" "${vpid}" 2>/dev/null || true
+  if [ "${dbl}" -eq 1 ]; then
+    kill -"${sig}" "${vpid}" 2>/dev/null || true
+    sleep 0.2
+    kill -"${sig}" "${vpid}" 2>/dev/null || true
+  fi
   local rc=0
   wait "${vpid}" 2>/dev/null || rc=$?
-  kill "${wd}" 2>/dev/null || true
+  kill -KILL -- "-${wd}" 2>/dev/null || true
   wait "${wd}" 2>/dev/null || true
   local ok=1
   if [ "${ready}" -eq 0 ] && [ "${rc}" -eq "${want_rc}" ]; then ok=0; fi
@@ -201,6 +268,82 @@ run_signal_case empty-time TERM 143 \
 run_signal_case unmeasured TERM 143 \
   'deadcode memory: interrupted signal=SIGTERM max_rss=n/a max_rss_source=none max_rss_reason=gnu-time-empty-and-vm-hwm-unavailable mem_available=8000MiB' \
   ESHU_DEADCODE_TIME_BIN="${tmp_root}/no-such-time" ESHU_DEADCODE_PROC_ROOT="${tmp_root}/no-such-proc"
+launch_mode="exec"
+# shellcheck disable=SC2059
+run_signal_case exec-int INT 130 "$(printf "${base}" INT)"
+# shellcheck disable=SC2059
+run_signal_case child-ignores-term TERM 143 "$(printf "${base}" TERM)" FAKE_CHILD_IGNORE_TERM=1
+double_signal=1
+# shellcheck disable=SC2059
+run_signal_case double-term TERM 143 "$(printf "${base}" TERM)"
+# shellcheck disable=SC2059
+run_signal_case monitor TERM 143 "$(printf "${base}" TERM)" \
+  'SHELLOPTS=braceexpand:hashall:interactive-comments:monitor'
+if [ "${real_time_ok}" -eq 0 ]; then
+  run_signal_case real-time TERM 143 \
+    'deadcode memory: interrupted signal=SIGTERM max_rss=[0-9]+MiB max_rss_source=gnu-time mem_available=8000MiB' \
+    ESHU_DEADCODE_TIME_BIN=/usr/bin/time
+else
+  skip_case real-time "no GNU time"
+fi
+
+# run_sigkill_case: a SIGKILL of the verifier's whole group runs no trap,
+# and setsid puts the fake outside that group; only the parent-death
+# watchdog can end it. The verifier leads its own session here, so the
+# group kill reaches the verifier and its memory watcher but neither
+# the fake's session nor the watchdog's.
+run_sigkill_case() {
+  if [ "${signals_ok}" -eq 0 ]; then
+    note_skip "sigkill-group: verifier exits 137" "needs /proc and setsid"
+    note_skip "sigkill-group: fake deadcode stops" "needs /proc and setsid"
+    note_skip "sigkill-group: grandchild stops" "needs /proc and setsid"
+    return 0
+  fi
+  seed_meminfo
+  local dir="${tmp_root}/sigkill-group"
+  mkdir -p "${dir}"
+  env ${ds_args[@]+"${ds_args[@]}"} FAKE_PID_OUT="${dir}/fake.pid" FAKE_CHILD_PID_OUT="${dir}/child.pid" \
+    FAKE_READY_OUT="${dir}/ready" ESHU_DEADCODE_BIN="${fake_bin}" \
+    ESHU_DEADCODE_MEMINFO="${meminfo_file}" ESHU_DEADCODE_TIME_BIN="${fake_time}" \
+    ESHU_DEADCODE_REPO_ROOT="${module_dir}" ESHU_DEADCODE_MODULE_DIR="${module_dir}" \
+    ESHU_DEADCODE_BASELINE="${tmp_root}/empty-baseline.txt" ESHU_DEADCODE_PKGS="./..." \
+    ESHU_DEADCODE_MEMORY_INTERVAL=1 \
+    setsid bash "${verifier}" >"${dir}/log" 2>&1 &
+  local vpid=$!
+  # shellcheck disable=SC2016
+  setsid bash -c 'sleep 15; kill -KILL "$1" 2>/dev/null' deadcode-hangwd "${vpid}" &
+  local wd=$!
+  local ready=1
+  for _ in $(seq 1 100); do
+    if [ -e "${dir}/ready" ] && rg -q -e 'deadcode memory: start' "${dir}/log"; then ready=0; break; fi
+    sleep 0.1
+  done
+  local fake_pid="" child_pid=""
+  fake_pid="$(cat "${dir}/fake.pid" 2>/dev/null || true)"
+  child_pid="$(cat "${dir}/child.pid" 2>/dev/null || true)"
+  cleanup_pids="${cleanup_pids} ${vpid} ${fake_pid} ${child_pid}"
+  kill -KILL -- "-${vpid}" 2>/dev/null || true
+  local rc=0
+  wait "${vpid}" 2>/dev/null || rc=$?
+  kill -KILL -- "-${wd}" 2>/dev/null || true
+  wait "${wd}" 2>/dev/null || true
+  local fake_dead=1 child_dead=1
+  for _ in $(seq 1 50); do
+    if proc_dead "${fake_pid}"; then fake_dead=0; fi
+    if proc_dead "${child_pid}"; then child_dead=0; fi
+    if [ "${fake_dead}" -eq 0 ] && [ "${child_dead}" -eq 0 ]; then break; fi
+    sleep 0.1
+  done
+  local ok=1
+  if [ "${ready}" -eq 0 ] && [ "${rc}" -eq 137 ]; then ok=0; fi
+  verdict "sigkill-group: group SIGKILL exits the verifier 137" "${ok}"
+  verdict "sigkill-group: fake deadcode process stops" "${fake_dead}"
+  verdict "sigkill-group: grandchild process stops" "${child_dead}"
+  if [ "${fake_dead}" -ne 0 ] || [ "${child_dead}" -ne 0 ]; then dump_out "${dir}/log"; fi
+  kill -KILL "${fake_pid}" 2>/dev/null || true
+  kill -KILL "${child_pid}" 2>/dev/null || true
+}
+run_sigkill_case
 
 printf 'pass=%d fail=%d skip=%d\n' "${pass}" "${fail}" "${skips}"
 if [ "${fail}" -ne 0 ]; then exit 1; fi
