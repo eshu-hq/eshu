@@ -101,6 +101,12 @@
          | if $v != "${{ env.\($k) }}" then
              "\($at): run step --build-arg \($k) must reference ${{ env.\($k) }}, got \($v | tojson)"
            else empty end),
+        ((.run // "") | gsub("\\\\\n"; " ")
+         | [match("--build-arg(?:\\s+|=)[\"']?((?:ESHU_)?(?:GO|ALPINE|XX)_IMAGE)[\"']?(?=\\s|$)"; "gi")]
+         | .[]
+         | "\($at): run step --build-arg \(.captures[0].string) must not omit =${{ env.\(.captures[0].string) }}"),
+        (if ((.run // "") | gsub("\\\\\n"; " ") | test("(^|\\s)--build-context(\\s|=|$)"; "i"))
+         then "\($at): run step must not pass --build-context in PR workflow" else empty end),
         (if ((.run // "") | gsub("\\\\\n"; " ") | test(
             "docker\\s+([a-z-]+\\s+)?(push|login)\\b|(^|\\s)--push\\b|imagetools\\s+create"
             + "|(--output|--cache-to|\\s-o)(\\s+|=)\\S*(type=registry|push=true)"
