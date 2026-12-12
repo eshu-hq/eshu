@@ -436,8 +436,9 @@ func extractCarryPlanFactScans(plan string) []carryPlanFactScan {
 	return scans
 }
 
-// assertCarryPlanBounded fails a reader plan that is not bounded by the source
-// generation, seq-scans fact_records or scope_generations, or spills to disk.
+// assertCarryPlanBounded fails a reader plan that scans fact_records without a
+// (scope_id, generation_id) index, seq-scans fact_records or scope_generations,
+// or spills to disk.
 func assertCarryPlanBounded(t *testing.T, plan string, wantNestLoop bool) {
 	t.Helper()
 	assertCarryPlanBoundedScans(t, plan, wantNestLoop, 1)
