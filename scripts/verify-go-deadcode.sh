@@ -25,8 +25,9 @@
 # <root>/specs/go-deadcode-baseline.v1.txt), ESHU_DEADCODE_PKGS the
 # package list (default: ./cmd/...), ESHU_DEADCODE_BIN the binary,
 # ESHU_DEADCODE_VERSION the pin for the fallback install,
-# ESHU_DEADCODE_MEMINFO the meminfo file (default /proc/meminfo), and
-# ESHU_DEADCODE_TIME_BIN the GNU time binary (default /usr/bin/time).
+# ESHU_DEADCODE_MEMINFO the meminfo file (default /proc/meminfo),
+# ESHU_DEADCODE_TIME_BIN the GNU time binary (default /usr/bin/time), and
+# ESHU_DEADCODE_PROC_ROOT the proc root (default /proc) for VmHWM peaks.
 # --print-current prints the normalized current findings (harness seam,
 # exit 0).
 #
@@ -52,17 +53,24 @@
 # wall seconds). A GitHub ::warning:: goes to stderr, as in other repo
 # scripts, when max RSS passes ESHU_DEADCODE_RSS_WARN_KIB
 # (KiB, default 13631488 = 13 GiB). Memory fields come from the meminfo file
-# (ESHU_DEADCODE_MEMINFO) and are n/a where it is absent (macOS). A signal
-# that ends the verifier mid-run ends the step with the heartbeat as the
-# last memory record; reporting and stopping the tree on a signal is
-# eshu-hq/eshu#12605.
+# (ESHU_DEADCODE_MEMINFO) and are n/a where it is absent (macOS).
+#
+# Signals (#12605): deadcode runs in the background in its own session
+# (setsid where present), so SIGTERM, SIGHUP, or SIGINT to the verifier
+# runs a handler instead of stranding the tree. It snapshots the tree
+# peak (largest VmHWM), sends TERM to the descendants for a bounded 2 s
+# while sparing a GNU time leader so time still writes its max RSS, then
+# KILLs what remains (see stop_deadcode_tree). It prints one interrupted
+# line (signal, max_rss with its source, last heartbeat values) and
+# exits 128+signal, with no job-control noise. max_rss is GNU time's
+# value, else the VmHWM snapshot, else "n/a" with a max_rss_reason.
 #
 # NOTE: scripts/lib/gate-fix-hint.sh does not exist on this branch, so
 # the failure below emits a literal FIX: line in that helper's format;
 # switch to the helper when it lands.
 #
-# Exit: 0 clean; 1 new unreachable functions; 2 invalid knob value,
-# deadcode failure, or tool or baseline missing.
+# Exit: 0 clean; 1 new unreachable functions; 2 invalid knob, deadcode
+# failure, or missing tool or baseline; 128+signal on an interrupt.
 set -euo pipefail
 
 script_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -78,6 +86,7 @@ version="${ESHU_DEADCODE_VERSION:-v0.52.0}"
 
 tmp_root="$(mktemp -d)"
 watch_pid=""
+dc_pid=""
 dc_start=0
 stop_memory_watch() {
   if [ -n "${watch_pid}" ]; then
@@ -105,6 +114,7 @@ mem_interval="${ESHU_DEADCODE_MEMORY_INTERVAL-5}"
 rss_warn_kib="${ESHU_DEADCODE_RSS_WARN_KIB-13631488}"
 meminfo_file="${ESHU_DEADCODE_MEMINFO:-/proc/meminfo}"
 time_bin="${ESHU_DEADCODE_TIME_BIN:-/usr/bin/time}"
+proc_root="${ESHU_DEADCODE_PROC_ROOT:-/proc}"
 # GOMEMLIMIT must be a byte count Go accepts; "off" is rejected because the
 # cap is the fix, not an option to waive.
 if ! [[ "${gomemlimit}" =~ ^[0-9]+(B|KiB|MiB|GiB|TiB)?$ ]]; then
@@ -153,7 +163,10 @@ if [ ! -x "${bin}" ]; then
 fi
 
 current="${tmp_root}/current.txt"
+raw_file="${tmp_root}/raw.txt"
 mem_min_file="${tmp_root}/min-mem-available.txt"
+mem_last_file="${tmp_root}/last-heartbeat.txt"
+procs_file="${tmp_root}/procs.txt"
 time_file="${tmp_root}/gnu-time.txt"
 
 # meminfo_mib prints one meminfo field in MiB, or nothing where the file
@@ -198,12 +211,13 @@ watch_memory() {
     cur="$(mem_available_mib)"
     if [ -n "${cur}" ] && [ "${cur}" -lt "${min}" ]; then min="${cur}"; fi
     printf '%s' "${min}" >"${mem_min_file}"
+    swap="$(meminfo_mib SwapFree)"
+    printf '%s %s %s' "${cur:-0}" "${swap:-0}" "${min}" >"${mem_last_file}"
     tick=$((tick + 1))
     if [ "${tick}" -ge "${mem_interval}" ]; then
       tick=0
-      swap="$(meminfo_mib SwapFree)"
       printf 'verify-go-deadcode: deadcode memory: MemAvailable=%sMiB SwapFree=%sMiB min=%sMiB\n' \
-        "${cur}" "${swap:-0}" "${min}" >&2
+        "${cur:-0}" "${swap:-0}" "${min}" >&2
     fi
     sleep 1
   done
@@ -217,23 +231,25 @@ if [ -x "${time_bin}" ] && "${time_bin}" -f '%M' -o /dev/null true 2>/dev/null; 
   time_cmd=("${time_bin}" -f '%M' -o "${time_file}")
 fi
 
+# gnu_time_rss_kib prints the GNU time max RSS in KiB, or nothing.
+gnu_time_rss_kib() {
+  local last=""
+  if [ -s "${time_file}" ]; then last="$(tail -n 1 "${time_file}")"; fi
+  case "${last}" in
+    '' | *[!0-9]*) ;;
+    *) printf '%s' "${last}" ;;
+  esac
+}
+
 # report_memory logs the peak figures once deadcode returns (any exit
 # code): GNU time max RSS, the lowest MemAvailable the watcher recorded,
 # total memory, and wall seconds. It raises a GitHub warning when max RSS
 # passes the threshold, so growth toward the runner limit is visible
 # while runs pass.
 report_memory() {
-  local rss="n/a" rss_kib="" min last
-  if [ -s "${time_file}" ]; then
-    last="$(tail -n 1 "${time_file}")"
-    case "${last}" in
-      '' | *[!0-9]*) ;;
-      *)
-        rss_kib="${last}"
-        rss="$((rss_kib / 1024))MiB"
-        ;;
-    esac
-  fi
+  local rss="n/a" rss_kib="" min
+  rss_kib="$(gnu_time_rss_kib)"
+  if [ -n "${rss_kib}" ]; then rss="$((rss_kib / 1024))MiB"; fi
   min="n/a"
   if [ -s "${mem_min_file}" ]; then min="$(cat "${mem_min_file}")MiB"; fi
   printf 'verify-go-deadcode: deadcode memory: peak max_rss=%s min_mem_available=%s mem_total=%s wall=%ss gomemlimit=%s\n' \
@@ -244,18 +260,215 @@ report_memory() {
   fi
 }
 
+# snapshot_procs writes "pid ppid pgrp state" lines from proc, else ps.
+snapshot_procs() {
+  local st content rest state ppid pgrp _
+  : >"${procs_file}"
+  if [ -d "${proc_root}" ]; then
+    for st in "${proc_root}"/[0-9]*/stat; do
+      [ -r "${st}" ] || continue
+      content="$(cat "${st}" 2>/dev/null || true)"
+      [ -n "${content}" ] || continue
+      rest="${content##*) }"
+      read -r state ppid pgrp _ <<<"${rest}"
+      printf '%s %s %s %s\n' "${content%% *}" "${ppid}" "${pgrp}" "${state}" >>"${procs_file}"
+    done
+  elif command -v ps >/dev/null 2>&1; then
+    ps -Ao pid=,ppid=,pgid=,stat= 2>/dev/null >"${procs_file}" || true
+  fi
+}
+
+# descendants_of <pid> prints every descendant pid, breadth first.
+descendants_of() {
+  # shellcheck disable=SC2086
+  snapshot_procs
+  local frontier="$1" found="" next="" pid child kids
+  while [ -n "${frontier}" ]; do
+    next=""
+    for pid in ${frontier}; do
+      kids="$(awk -v p="${pid}" '$2 == p { printf "%s ", $1 }' "${procs_file}")"
+      for child in ${kids}; do
+        found="${found} ${child}"
+        next="${next} ${child}"
+      done
+    done
+    frontier="${next}"
+  done
+  printf '%s' "${found}"
+}
+
+# pid_running <pid>: true when the pid exists and is not a zombie.
+pid_running() {
+  local content rest state
+  [ -n "$1" ] || return 1
+  if [ -r "${proc_root}/$1/stat" ]; then
+    content="$(cat "${proc_root}/$1/stat" 2>/dev/null || true)"
+    [ -n "${content}" ] || return 1
+    rest="${content##*) }"
+    [ "${rest%% *}" != "Z" ]
+    return
+  fi
+  kill -0 "$1" 2>/dev/null || return 1
+  if command -v ps >/dev/null 2>&1; then
+    state="$(ps -o stat= -p "$1" 2>/dev/null || true)"
+    case "${state}" in *Z*) return 1 ;; esac
+  fi
+  return 0
+}
+
+# wait_pid_gone <pid> <tenths>: true when the pid stops within the bound.
+wait_pid_gone() {
+  local n=0
+  while [ "${n}" -lt "$2" ]; do
+    pid_running "$1" || return 0
+    sleep 0.1
+    n=$((n + 1))
+  done
+  pid_running "$1" && return 1
+  return 0
+}
+
+# pgrp_of <pid> prints the pid's process group from one proc snapshot.
+pgrp_of() {
+  awk -v p="$1" '$1 == p { print $3; exit }' "${procs_file}"
+}
+
+# signal_pids <signal> <pid...>: signal each pid that still exists.
+signal_pids() {
+  local sig="$1" p
+  shift
+  for p in "$@"; do
+    [ -n "${p}" ] && kill -"${sig}" "${p}" 2>/dev/null || true
+  done
+}
+
+# kill_stale_group <pgrp>: KILL a foreign group that still has members.
+kill_stale_group() {
+  local pg="$1" mine
+  [ -n "${pg}" ] || return 0
+  snapshot_procs
+  mine="$(pgrp_of "$$")"
+  [ "${pg}" != "${mine}" ] || return 0
+  if awk -v g="${pg}" '$3 == g { found = 1 } END { exit !found }' "${procs_file}"; then
+    kill -KILL -- "-${pg}" 2>/dev/null || true
+  fi
+}
+
+# tree_vmhwm_kib <root> prints the largest VmHWM (KiB) in the tree.
+tree_vmhwm_kib() {
+  # shellcheck disable=SC2086,SC2046
+  local max=0 p v
+  for p in "$1" $(descendants_of "$1"); do
+    [ -r "${proc_root}/${p}/status" ] || continue
+    v="$(awk '$1 == "VmHWM:" { print $2 }' "${proc_root}/${p}/status" 2>/dev/null || true)"
+    case "${v}" in '' | *[!0-9]*) continue ;; esac
+    if [ "${v}" -gt "${max}" ]; then max="${v}"; fi
+  done
+  if [ "${max}" -gt 0 ]; then printf '%s' "${max}"; fi
+}
+
+# signal_stage <signal> <root>: signal the descendants (and the root
+# when it is deadcode, not a time leader); true when reaped in 2 s.
+signal_stage() {
+  local kids
+  kids="$(descendants_of "$2")"
+  if [ "${#time_cmd[@]}" -eq 0 ]; then kids="${kids} $2"; fi
+  # shellcheck disable=SC2086
+  signal_pids "$1" ${kids}
+  wait_pid_gone "$2" 20 || return 1
+  wait "$2" 2>/dev/null || true
+}
+
+# stop_deadcode_tree <root>: TERM and KILL stages, then leader TERM.
+stop_deadcode_tree() {
+  local root="$1" pg=""
+  pid_running "${root}" || {
+    wait "${root}" 2>/dev/null || true
+    return 0
+  }
+  snapshot_procs
+  pg="$(pgrp_of "${root}")"
+  if signal_stage TERM "${root}"; then kill_stale_group "${pg}"; return 0; fi
+  if signal_stage KILL "${root}"; then kill_stale_group "${pg}"; return 0; fi
+  signal_pids TERM "${root}"
+  wait_pid_gone "${root}" 10 || true
+  kill_stale_group "${pg}"
+  signal_pids KILL "${root}"
+  wait "${root}" 2>/dev/null || true
+  kill_stale_group "${pg}"
+}
+
+# on_signal <name> <number>: stop the tree, report, exit 128+signal.
+on_signal() {
+  local sig_name="$1" sig_num="$2" vmhwm="" rss_kib="" rss="n/a"
+  local source="none" reason="" cur="" swap="" min=""
+  trap '' TERM HUP INT
+  if [ -n "${dc_pid}" ]; then
+    vmhwm="$(tree_vmhwm_kib "${dc_pid}" || true)"
+    stop_deadcode_tree "${dc_pid}"
+    dc_pid=""
+  fi
+  stop_memory_watch
+  if [ -s "${mem_last_file}" ]; then read -r cur swap min <"${mem_last_file}" || true; fi
+  if [ -z "${cur}" ]; then
+    cur="$(mem_available_mib)"
+    swap="$(meminfo_mib SwapFree)"
+    if [ -s "${mem_min_file}" ]; then min="$(cat "${mem_min_file}")"; else min="${cur}"; fi
+  fi
+  rss_kib="$(gnu_time_rss_kib)"
+  if [ -n "${rss_kib}" ]; then
+    rss="$((rss_kib / 1024))MiB"
+    source="gnu-time"
+  elif [ -n "${vmhwm}" ]; then
+    rss="$((vmhwm / 1024))MiB"
+    source="vm-hwm"
+  else
+    reason=" max_rss_reason=gnu-time-empty-and-vm-hwm-unavailable"
+  fi
+  printf 'verify-go-deadcode: deadcode memory: interrupted signal=SIG%s max_rss=%s max_rss_source=%s%s mem_available=%s swap_free=%s min_mem_available=%s mem_total=%s wall=%ss gomemlimit=%s\n' \
+    "${sig_name}" "${rss}" "${source}" "${reason}" \
+    "$(mib_or_na "${cur}")" "$(mib_or_na "${swap}")" "$(mib_or_na "${min}")" \
+    "$(mib_or_na "$(meminfo_mib MemTotal)")" "$((SECONDS - dc_start))" "${gomemlimit}" >&2
+  exit $((128 + sig_num))
+}
+
+# run_deadcode replaces this background subshell with the deadcode
+# command, in its own session (setsid) so reparented members stay
+# reachable by group. The module directory is the working directory,
+# so findings print module-relative, as the baseline stores them. The
+# exec keeps the pid: dc_pid is the GNU time leader, or deadcode
+# itself where time is absent. The sort runs after deadcode returns.
+run_deadcode() {
+  cd "${module_dir}" || exit 2
+  local cmd=() p
+  cmd+=(env "GOMEMLIMIT=${gomemlimit}")
+  if [ "${#time_cmd[@]}" -gt 0 ]; then cmd+=("${time_cmd[@]}"); fi
+  cmd+=("${bin}" -test)
+  # pkgs is an intentional word-split list.
+  # shellcheck disable=SC2086
+  for p in ${pkgs}; do cmd+=("${p}"); done
+  if command -v setsid >/dev/null 2>&1; then
+    exec setsid "${cmd[@]}"
+  else
+    exec "${cmd[@]}"
+  fi
+}
+
 log_start
 watch_parent=$$
 watch_memory "${watch_parent}" >/dev/null &
 watch_pid=$!
 
-# The module directory is the deadcode working directory, so findings
-# print module-relative (apilib/readyz.go:...), the same spelling the
-# committed baseline stores. pkgs is an intentional word-split list.
+trap 'on_signal TERM 15' TERM
+trap 'on_signal HUP 1' HUP
+trap 'on_signal INT 2' INT
 dc_rc=0
 dc_start="${SECONDS}"
-# shellcheck disable=SC2086
-(cd "${module_dir}" && GOMEMLIMIT="${gomemlimit}" ${time_cmd[@]+"${time_cmd[@]}"} "${bin}" -test ${pkgs} 2>"${tmp_root}/stderr.txt" | LC_ALL=C sort -u >"${current}") || dc_rc=$?
+run_deadcode >"${raw_file}" 2>"${tmp_root}/stderr.txt" &
+dc_pid=$!
+wait "${dc_pid}" || dc_rc=$?
+dc_pid=""
+trap - TERM HUP INT
 stop_memory_watch
 report_memory
 if [ "${dc_rc}" -ne 0 ]; then
@@ -263,6 +476,7 @@ if [ "${dc_rc}" -ne 0 ]; then
   sed 's/^/    | /' "${tmp_root}/stderr.txt" >&2
   exit 2
 fi
+LC_ALL=C sort -u "${raw_file}" >"${current}"
 
 if [ "${1:-}" = "--print-current" ]; then
   cat "${current}"
