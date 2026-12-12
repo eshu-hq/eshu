@@ -9,14 +9,19 @@ workflows:
   - tools/go-mutate/**
   - scripts/verify-go-mutation.sh
   - scripts/test-verify-go-mutation.sh
+  - scripts/lib/go-mutation-report.sh
+  - scripts/lib/test-verify-go-mutation-shard-cases.sh
   - specs/go-mutation-baseline.v1.txt
   - scripts/ci/go-mod-download-retry.sh
   - scripts/lib/gate-fix-hint.sh
+  - .github/actions/retry-upload-artifact/**
   - .github/workflows/go-mutation.yml
   - specs/ci-pr-workflows.d/go-mutation.yml
   jobs:
   - runner-self-test
   - mutation
+  - mutation-shards
   job_names:
     runner-self-test: Go mutation runner self-test
     mutation: Go mutation
+    mutation-shards: Go mutation shard (${{ matrix.shard }}/4)

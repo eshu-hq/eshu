@@ -14,6 +14,13 @@
 # hand because its (mutants + 1) package-test runs do not fit a job
 # timeout.
 #
+# Sharding (#12634): four mutation-shards jobs each run every fourth
+# mutant (each mutant has its own overlay, so shards share no state) and
+# upload their verdict files; the "Go mutation" job merges them, fails
+# closed unless they cover the mutant list exactly once, and owns the
+# summary and baseline comparison. Verdicts also stream to each shard
+# log as they land, so a timed-out shard still shows its finished ones.
+#
 # The runner self-test is blocking: it proves KILL on a well-tested
 # fixture function, SURVIVAL reporting on a tautologically tested
 # predicate, GREEN on a baselined survivor, fail-closed (exit 2)
@@ -22,9 +29,11 @@
 # later test would time out, because -failfast starts no new test after
 # the first failure, and a byte-identical tree after SIGTERM,
 # exercising the real mutator binary through the verifier's documented
-# seams. The mutation run itself is advisory (registry row
-# go-mutation), because per-mutant go test time varies with the diff;
-# a new survivor is still a real weak-test signal.
+# seams. It also proves that two shards plus a merge match an unsharded
+# run and that a cancelled run keeps its finished verdicts. The mutation
+# run itself is advisory (registry row go-mutation), because per-mutant
+# go test time varies with the diff; a new survivor is still a real
+# weak-test signal.
 name: Go Mutation
 
 on:
@@ -47,9 +56,12 @@ on:
       - "tools/go-mutate/**"
       - "scripts/verify-go-mutation.sh"
       - "scripts/test-verify-go-mutation.sh"
+      - "scripts/lib/go-mutation-report.sh"
+      - "scripts/lib/test-verify-go-mutation-shard-cases.sh"
       - "specs/go-mutation-baseline.v1.txt"
       - "scripts/ci/go-mod-download-retry.sh"
       - "scripts/lib/gate-fix-hint.sh"
+      - ".github/actions/retry-upload-artifact/**"
       - ".github/workflows/go-mutation.yml"
       - "specs/ci-pr-workflows.d/go-mutation.yml"
   workflow_dispatch:
@@ -101,9 +113,16 @@ jobs:
       - name: Run the mutation verifier self-test
         run: bash scripts/test-verify-go-mutation.sh
 
-  mutation:
-    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'mutation') }}
-    name: Go mutation
+  mutation-shards:
+    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'mutation-shards') }}
+    name: Go mutation shard (${{ matrix.shard }}/4)
+    strategy:
+      # One shard's failure must not discard the other shards' verdicts.
+      fail-fast: false
+      matrix:
+        # The merge job checks coverage against the count in each result
+        # file: keep this list and the "/4" below in step.
+        shard: [1, 2, 3, 4]
     timeout-minutes: 60
     runs-on: ubuntu-24.04
     steps:
@@ -159,5 +178,54 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      - name: Run the mutation ratchet
+      - name: Run this shard's mutants
+        env:
+          ESHU_MUTATION_SHARD: ${{ matrix.shard }}/4
+          ESHU_MUTATION_RESULTS: mutation-shard-${{ matrix.shard }}.txt
         run: bash scripts/verify-go-mutation.sh
+
+      # always(): a timed-out shard still hands its finished verdicts to
+      # the merge. overwrite: a re-run replaces the earlier attempt.
+      - name: Upload shard verdicts
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-upload-artifact
+        with:
+          name: go-mutation-shard-${{ matrix.shard }}
+          path: mutation-shard-${{ matrix.shard }}.txt
+          if-no-files-found: warn
+          overwrite: 'true'
+
+  mutation:
+    if: ${{ always() && needs.mutation-shards.result != 'skipped' && (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'mutation')) }}
+    name: Go mutation
+    needs: [mutation-shards]
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Download shard verdicts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: go-mutation-shard-*
+          path: mutation-shards
+          merge-multiple: true
+
+      - name: Merge shards and apply the mutation ratchet
+        env:
+          ESHU_MUTATION_MERGE_DIR: mutation-shards
+        run: bash scripts/verify-go-mutation.sh
+
+      # After the merge, so finished verdicts print first. A shard job
+      # that did not succeed never reads as green.
+      - name: Require every shard to succeed
+        if: ${{ always() }}
+        env:
+          SHARD_RESULT: ${{ needs.mutation-shards.result }}
+        run: test "$SHARD_RESULT" = success

@@ -45,6 +45,16 @@
 # line changed; an operator on an unchanged line of a changed
 # expression escapes diff scoping.
 #
+# Verdicts stream: each mutant prints
+# "MUTANT <n>/<of> file:line:col:OP killed|survived|invalid" as it lands.
+#
+# Sharding (#12634): ESHU_MUTATION_SHARD=<i>/<n> runs every n-th mutant
+# of the capped list, records verdicts in ESHU_MUTATION_RESULTS, and
+# exits 0 without judging them. ESHU_MUTATION_MERGE_DIR=<dir> runs no
+# mutant: it merges <dir>/mutation-shard-*.txt, fails closed (exit 2)
+# unless they cover one mutant list exactly once, then prints the
+# summary and baseline comparison (scripts/lib/go-mutation-report.sh).
+#
 # Test seams: ESHU_MUTATION_REPO_ROOT (default: this script's repo),
 # ESHU_MUTATION_MODULE_DIR (default: <root>/go),
 # ESHU_MUTATION_TOOL_DIR (default: <root>/tools/go-mutate),
@@ -57,9 +67,10 @@
 # ESHU_MUTATION_MAX (mutant cap, default 50),
 # ESHU_MUTATION_TEST_TIMEOUT (per go test run, default 300s).
 #
-# Exit: 0 pass (or no in-scope mutants); 1 new survivors; 2 tool,
-# baseline, clean-tree, or INVALID-mutant failure (fail closed: an
-# untrusted kill signal never reads as green).
+# Exit: 0 pass (or no in-scope mutants, or a finished shard); 1 new
+# survivors; 2 tool, baseline, clean-tree, shard-merge, or
+# INVALID-mutant failure (fail closed: an untrusted kill signal never
+# reads as green).
 set -euo pipefail
 
 script_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -71,8 +82,13 @@ baseline="${ESHU_MUTATION_BASELINE:-${repo_root}/specs/go-mutation-baseline.v1.t
 max_mutants="${ESHU_MUTATION_MAX:-50}"
 test_timeout="${ESHU_MUTATION_TEST_TIMEOUT:-300s}"
 
-# shellcheck source=scripts/lib/gate-fix-hint.sh
+# Not followed: the hint lib ends in `return`, which `shellcheck -x`
+# reads as making everything below unreachable (SC2317).
+# shellcheck source=/dev/null
 . "${repo_root}/scripts/lib/gate-fix-hint.sh"
+
+# shellcheck source=scripts/lib/go-mutation-report.sh
+. "${script_root}/scripts/lib/go-mutation-report.sh"
 
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}" 2>/dev/null || true' EXIT
@@ -84,6 +100,35 @@ if [ ! -f "${baseline}" ]; then
     "restore ${baseline} or pass ESHU_MUTATION_BASELINE pointing at it" || true
   exit 2
 fi
+# The merge needs no toolchain: it only reads shard results.
+if [ -n "${ESHU_MUTATION_MERGE_DIR:-}" ]; then
+  merge_shards "${ESHU_MUTATION_MERGE_DIR}"
+  exit 0
+fi
+
+shard="${ESHU_MUTATION_SHARD:-}"
+shard_index=1
+shard_count=1
+if [ -n "${shard}" ]; then
+  if [[ "${shard}" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] &&
+    [ "${BASH_REMATCH[1]}" -le "${BASH_REMATCH[2]}" ]; then
+    shard_index="${BASH_REMATCH[1]}"
+    shard_count="${BASH_REMATCH[2]}"
+  else
+    gate_fail_with_fix "invalid ESHU_MUTATION_SHARD: ${shard}" \
+      "pass <index>/<count> with 1 <= index <= count, for example 1/4" || true
+    exit 2
+  fi
+  if [ -z "${ESHU_MUTATION_RESULTS:-}" ]; then
+    gate_fail_with_fix "ESHU_MUTATION_SHARD needs ESHU_MUTATION_RESULTS" \
+      "set ESHU_MUTATION_RESULTS to the file the merge step will read" || true
+    exit 2
+  fi
+fi
+if [ -n "${ESHU_MUTATION_RESULTS:-}" ]; then
+  : >"${ESHU_MUTATION_RESULTS}"
+fi
+
 if ! command -v go >/dev/null 2>&1; then
   gate_fail_with_fix "go toolchain not found" "install Go per go/go.mod and retry" || true
   exit 2
@@ -174,10 +219,33 @@ collect_ranges() {
   done <"${tmp_root}/raw.txt"
 }
 
+# record_plan <file of addresses>: identify the whole capped mutant list
+# in the result file, so the merge can prove full coverage.
+record_plan() {
+  record_line "SHARD ${shard_index}/${shard_count}"
+  record_line "PLAN total=${total} dropped=${dropped} capped-at=${max_mutants} digest=$(list_digest "$1")"
+}
+
+# finish_empty <message>: nothing to mutate. A shard records that as a
+# finished, empty plan and leaves the verdict to the merge.
+finish_empty() {
+  total=0
+  dropped=0
+  : >"${tmp_root}/addresses.txt"
+  record_plan "${tmp_root}/addresses.txt"
+  record_line "EMPTY $1"
+  record_line DONE
+  if [ -n "${shard}" ]; then
+    printf 'verify-go-mutation: shard %s done, no mutants; the merge decides\n' "${shard}"
+  else
+    printf 'verify-go-mutation: PASS (%s)\n' "$1"
+  fi
+  exit 0
+}
+
 collect_ranges "${tmp_root}/ranges.txt"
 if [ ! -s "${tmp_root}/ranges.txt" ]; then
-  printf 'verify-go-mutation: PASS (no in-scope changed Go lines vs %s)\n' "${base}"
-  exit 0
+  finish_empty "no in-scope changed Go lines vs ${base}"
 fi
 
 : >"${tmp_root}/sites.txt"
@@ -205,8 +273,7 @@ LC_ALL=C sort -t: -k1,1 -k2,2n -k3,3n -k4,4 "${tmp_root}/sites.txt" | uniq >"${t
 mv "${tmp_root}/sites.sorted" "${tmp_root}/sites.txt"
 total="$(wc -l <"${tmp_root}/sites.txt" | tr -d ' ')"
 if [ "${total}" -eq 0 ]; then
-  printf 'verify-go-mutation: PASS (in-scope changed lines carry no mutation sites)\n'
-  exit 0
+  finish_empty "in-scope changed lines carry no mutation sites"
 fi
 dropped=0
 if [ "${total}" -gt "${max_mutants}" ]; then
@@ -214,6 +281,23 @@ if [ "${total}" -gt "${max_mutants}" ]; then
   head -n "${max_mutants}" "${tmp_root}/sites.txt" >"${tmp_root}/sites.cap"
   mv "${tmp_root}/sites.cap" "${tmp_root}/sites.txt"
   total="${max_mutants}"
+fi
+
+cut -d: -f1-4 "${tmp_root}/sites.txt" >"${tmp_root}/addresses.txt"
+record_plan "${tmp_root}/addresses.txt"
+
+# A shard takes every n-th mutant, so neighbours in one slow package
+# spread across shards.
+awk -v i="${shard_index}" -v n="${shard_count}" '(NR - 1) % n == i - 1' \
+  "${tmp_root}/sites.txt" >"${tmp_root}/sites.mine"
+mv "${tmp_root}/sites.mine" "${tmp_root}/sites.txt"
+mine="$(wc -l <"${tmp_root}/sites.txt" | tr -d ' ')"
+if [ -n "${shard}" ]; then
+  printf 'verify-go-mutation: shard %s runs %d of %d mutants\n' "${shard}" "${mine}" "${total}"
+  if [ "${mine}" -eq 0 ]; then
+    record_line DONE
+    exit 0
+  fi
 fi
 
 cut -d: -f1 "${tmp_root}/sites.txt" | xargs -n1 dirname | LC_ALL=C sort -u >"${tmp_root}/pkgs.txt"
@@ -229,6 +313,7 @@ if ! (cd "${module_dir}" && go test -count=1 -timeout "${test_timeout}" \
 fi
 
 : >"${tmp_root}/results.txt"
+done_count=0
 while IFS= read -r entry; do
   [ -n "${entry}" ] || continue
   rel="$(printf '%s' "${entry}" | cut -d: -f1)"
@@ -247,93 +332,23 @@ while IFS= read -r entry; do
   printf '{"Replace": {"%s": "%s"}}\n' "${src}" "${tmp_root}/mutant.go" >"${tmp_root}/overlay.json"
   pkg="./$(dirname "${rel}")"
   if (cd "${module_dir}" && go test -count=1 -failfast -timeout "${test_timeout}" -overlay "${tmp_root}/overlay.json" "${pkg}" >"${tmp_root}/mut.log" 2>&1); then
-    printf 'SURVIVED %s:%s\n' "${rel}" "${addr}" >>"${tmp_root}/results.txt"
+    verdict=SURVIVED
   elif rg -q -e '\[build failed\]' -e '\[setup failed\]' -e 'test timed out' "${tmp_root}/mut.log"; then
-    printf 'INVALID %s:%s\n' "${rel}" "${addr}" >>"${tmp_root}/results.txt"
+    verdict=INVALID
   else
-    printf 'KILLED %s:%s\n' "${rel}" "${addr}" >>"${tmp_root}/results.txt"
+    verdict=KILLED
   fi
+  # Stream and record now: a cancelled job keeps every finished verdict.
+  done_count=$((done_count + 1))
+  printf '%s %s:%s\n' "${verdict}" "${rel}" "${addr}" >>"${tmp_root}/results.txt"
+  record_line "${verdict} ${rel}:${addr}"
+  printf 'MUTANT %d/%d %s:%s %s\n' "${done_count}" "${mine}" "${rel}" "${addr}" \
+    "$(printf '%s' "${verdict}" | tr '[:upper:]' '[:lower:]')"
 done <"${tmp_root}/sites.txt"
 
-: >"${tmp_root}/known.txt"
-sed -e '/^[[:space:]]*#/d' -e '/^[[:space:]]*$/d' "${baseline}" | LC_ALL=C sort -u >"${tmp_root}/known.txt"
-
-new_survivors=0
-: >"${tmp_root}/survivors.txt"
-while IFS= read -r r; do
-  case "${r}" in
-    SURVIVED*)
-      key="${r#SURVIVED }"
-      printf '%s\n' "${key}" >>"${tmp_root}/survivors.txt"
-      if ! rg -qxF -- "${key}" "${tmp_root}/known.txt" 2>/dev/null; then
-        printf 'NEW SURVIVOR: %s\n' "${key}"
-        new_survivors=$((new_survivors + 1))
-      fi
-      ;;
-  esac
-done <"${tmp_root}/results.txt"
-
-# Per-package kill rate over the mutants that carry a verdict and are
-# not baselined debt: killed / (killed + survived - baselined). It is
-# reported for triage only -- the gate is the new-survivor ratchet
-# below, so no percentage can mask or invent a survivor.
-while IFS= read -r pkg; do
-  [ -n "${pkg}" ] || continue
-  pk="$(rg -c "^KILLED ${pkg}/[^/]+:" "${tmp_root}/results.txt" || true)"
-  ps="$(rg -c "^SURVIVED ${pkg}/[^/]+:" "${tmp_root}/results.txt" || true)"
-  pi="$(rg -c "^INVALID ${pkg}/[^/]+:" "${tmp_root}/results.txt" || true)"
-  [ -n "${pk}" ] || pk=0
-  [ -n "${ps}" ] || ps=0
-  [ -n "${pi}" ] || pi=0
-  pb=0
-  while IFS= read -r s; do
-    case "${s}" in
-      "${pkg}/"*)
-        rest="${s#"${pkg}"/}"
-        case "${rest}" in
-          */*) ;;
-          *) rg -qxF -- "${s}" "${tmp_root}/known.txt" 2>/dev/null && pb=$((pb + 1)) || true ;;
-        esac ;;
-    esac
-  done <"${tmp_root}/survivors.txt"
-  denom=$((pk + ps - pb))
-  if [ "${denom}" -gt 0 ]; then
-    rate=$((pk * 100 / denom))
-  else
-    rate=100
-  fi
-  printf 'package %s: killed=%d survived=%d baselined=%d invalid=%d kill-rate=%d%%\n' \
-    "${pkg}" "${pk}" "${ps}" "${pb}" "${pi}" "${rate}"
-done <"${tmp_root}/pkgs.txt"
-
-killed="$(rg -c '^KILLED' "${tmp_root}/results.txt" || true)"
-survived="$(rg -c '^SURVIVED' "${tmp_root}/results.txt" || true)"
-invalid="$(rg -c '^INVALID' "${tmp_root}/results.txt" || true)"
-[ -n "${killed}" ] || killed=0
-[ -n "${survived}" ] || survived=0
-[ -n "${invalid}" ] || invalid=0
-baselined=0
-while IFS= read -r s; do
-  [ -n "${s}" ] || continue
-  rg -qxF -- "${s}" "${tmp_root}/known.txt" 2>/dev/null && baselined=$((baselined + 1)) || true
-done <"${tmp_root}/survivors.txt"
-while IFS= read -r r; do
-  case "${r}" in
-    INVALID*) printf '%s (build failed or timed out; no kill signal)\n' "${r}" ;;
-  esac
-done <"${tmp_root}/results.txt"
-printf 'MUTATION killed=%d survived=%d baselined=%d invalid=%d total=%d dropped=%d capped-at=%s\n' \
-  "${killed}" "${survived}" "${baselined}" "${invalid}" "${total}" "${dropped}" "${max_mutants}"
-
-if [ "${invalid}" -gt 0 ]; then
-  gate_fail_with_fix "${invalid} invalid mutant(s): the mutated code did not build or timed out, so the kill signal is untrusted" \
-    "inspect the INVALID sites above (a type-breaking operator swap or a hanging mutant), fix the code or the tool, then re-run bash scripts/verify-go-mutation.sh" || true
-  exit 2
+record_line DONE
+if [ -n "${shard}" ]; then
+  printf 'verify-go-mutation: shard %s done; the merge decides the verdict\n' "${shard}"
+  exit 0
 fi
-if [ "${new_survivors}" -gt 0 ]; then
-  gate_fail_with_fix "${new_survivors} new surviving mutant(s); tests miss real logic changes" \
-    "strengthen the owning package tests to kill them, or audit and append to ${baseline}" || true
-  exit 1
-fi
-printf 'verify-go-mutation: PASS (%d killed, %d baselined survivors)\n' \
-  "${killed}" "${baselined}"
+report_and_gate
