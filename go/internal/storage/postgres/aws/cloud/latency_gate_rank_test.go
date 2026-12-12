@@ -186,3 +186,28 @@ func TestLatencySampleLinesUnequalPairedSeriesLogsMissing(t *testing.T) {
 		t.Fatalf("stall line =\n%s\nwant\n%s", lines[3], want)
 	}
 }
+
+// TestLatencySampleLinesPinsStallMedianRank pins the median rank behind the
+// LATENCY STALL OBSERVED threshold. Sorted, the Global series is 12 samples at
+// 40ms, sorted[12] = 50ms, 10 at 60ms, then 90ms and 100ms, so p50 differs
+// from every neighbouring rank. Only the 100ms sample reaches twice the 50ms
+// median; a lower rank (40ms) would also mark 90ms, and a higher rank (60ms)
+// would mark nothing.
+func TestLatencySampleLinesPinsStallMedianRank(t *testing.T) {
+	t.Parallel()
+	series := quietSeries()
+	global := repeatMS(12, 40, slices.Repeat([]float64{60}, 10)...)
+	global = append(global, ms(50, 90, 100)...)
+	global[2], global[24] = global[24], global[2]
+	series.Global = global
+
+	lines := latencySampleLines(series)
+	if len(lines) != 4 {
+		t.Fatalf("latencySampleLines(spread Global) returned %d lines, want 3 sample lines + 1 stall line:\n%s",
+			len(lines), strings.Join(lines, "\n"))
+	}
+	want := `LATENCY STALL OBSERVED series="LoadGlobalExposureTargets" iter=2 value=100ms median=50ms paired=LoadCloudflareWAFRulesets uncached=82ms`
+	if lines[3] != want {
+		t.Fatalf("stall line =\n%s\nwant\n%s", lines[3], want)
+	}
+}
