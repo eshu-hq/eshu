@@ -143,6 +143,8 @@ workflows:
   - go/internal/storage/postgres/backfill/targeted/*.go
   - go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_helpers_test.go
   - go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_test.go
+  - go/internal/storage/postgres/client_loss_blackhole_linux_test.go
+  - go/internal/storage/postgres/client_loss_lock_release_live_test.go
   - go/internal/storage/postgres/cloud/dns/*.go
   - go/internal/storage/postgres/cloud/dns/store_live_test.go
   - go/internal/storage/postgres/cloud_inventory_evidence_sql.go
@@ -185,6 +187,7 @@ workflows:
   - go/internal/storage/postgres/crossplane/satisfied_by_redrive_catchup_live_test.go
   - go/internal/storage/postgres/crossplane/satisfied_by_redrive_live_test.go
   - go/internal/storage/postgres/crossplane/testdata/**
+  - go/internal/storage/postgres/deadclient/*.go
   - go/internal/storage/postgres/deferred_trigger_backlog_live_test.go
   - go/internal/storage/postgres/deferred_trigger_claim_live_test.go
   - go/internal/storage/postgres/deferred_trigger_contention_audit_helpers_test.go

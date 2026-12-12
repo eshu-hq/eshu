@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"sync"
@@ -135,16 +136,19 @@ func Open(ctx context.Context, cfg Config, observer Observer) (*Access, error) {
 	if err := validateExpectedSystemID(cfg.ExpectedSystemID); err != nil {
 		return nil, err
 	}
+	if err := cfg.DeadClient.Validate(); err != nil {
+		return nil, fmt.Errorf("invalid Postgres reader access configuration: %w", err)
+	}
 	if cfg.roleBoundaryConfigured && (cfg.WriterRoleAttestor == nil || cfg.ReaderRoleAttestor == nil) {
 		return nil, errors.New("postgres role boundary requires writer and reader role attestors")
 	}
-	writerCfg, err := parsePhysicalEndpoint(cfg.WriterDSN)
+	writerCfg, writerSession, err := parseBoundedEndpoint(cfg.WriterDSN, cfg.DeadClient)
 	if err != nil {
 		return nil, err
 	}
 	parsedWriterValidator := writerCfg.ValidateConnect
 	writerCfg.ValidateConnect = attestThenValidate(cfg.WriterRoleAttestor, parsedWriterValidator)
-	readCfg, err := parsePhysicalEndpoint(cfg.ReadDSN)
+	readCfg, readSession, err := parseBoundedEndpoint(cfg.ReadDSN, cfg.DeadClient)
 	if err != nil {
 		return nil, err
 	}
@@ -243,6 +247,8 @@ func Open(ctx context.Context, cfg Config, observer Observer) (*Access, error) {
 			access.readerPermits <- struct{}{}
 		}
 	}
+	writerSession.Log(ctx, access.logger.With(slog.String("postgres_pool", "writer")))
+	readSession.Log(ctx, access.logger.With(slog.String("postgres_pool", "reader")))
 	if err := writer.PingContext(pingCtx); err != nil {
 		_ = access.Close()
 		return nil, privateFailure(failureWriterPing, err)

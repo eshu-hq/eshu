@@ -77,7 +77,8 @@ transaction, or a raw connection.
   TCP segment cannot arrive in part; a partial flush (the client host dies
   mid-write) leaves the server holding the lock, state active and wait_event
   ClientRead, until the socket fails, and
-  `idle_in_transaction_session_timeout` does not bound that wait. The lease
+  `idle_in_transaction_session_timeout` does not bound that wait; the pool's
+  dead-client bound (`storage/postgres/deadclient`) does. The lease
   batches are pinned to one segment by test in pgx's default
   `cache_statement` exec mode, for typical domain and owner string lengths
   (long keys or TLS record framing can still split the write). A batch needs an

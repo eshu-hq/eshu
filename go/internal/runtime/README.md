@@ -110,6 +110,10 @@ ComposeLifecycles in `internal/app` chains multiple Lifecycle values
 - `OpenPostgres(ctx, getenv)` — opens, tunes via `ConfigurePostgresPool`, and
   pings a Postgres connection for legacy callers; rejects a configured role
   contract before connecting
+- Every connection `OpenPostgres*` opens carries the dead-client bound
+  (`PostgresConfig.DeadClient`, `ESHU_POSTGRES_DEAD_CLIENT_TIMEOUT`), and each
+  pool open logs `postgres.session.dead_client_bound`; see
+  `storage/postgres/deadclient`.
 - `OpenBoundedPostgres(ctx, getenv, logger)` — opens, tunes via
   `ConfigurePostgresPool`, and pings a Postgres pool whose connector is wrapped
   with `boundederr.NewConnector` (preserving the derive-aware writer connect

@@ -111,14 +111,19 @@ func OpenWriterDBWithHooks(dsn string, hooks []ConnectHook, extraSessionSQL ...s
 
 // WriterConnectorWithRoleAttestorHooks builds a pgx driver.Connector that
 // verifies each physical connection through attestor (when non-nil) before
-// any derive-aware session statement or caller hook runs. Callers that need
+// any derive-aware session statement or caller hook runs. A non-nil configure
+// changes the parsed connection config before the connector copies it; the
+// service runtimes add the dead-client startup parameters there. Callers that need
 // to wrap the connector at the database/sql boundary (such as
 // boundederr.NewConnector for serving pools) use this instead of
 // OpenWriterDBWithRoleAttestorHooks.
-func WriterConnectorWithRoleAttestorHooks(dsn string, attestor pgconn.ValidateConnectFunc, hooks []ConnectHook, extraSessionSQL ...string) (driver.Connector, error) {
+func WriterConnectorWithRoleAttestorHooks(dsn string, configure func(*pgconn.Config), attestor pgconn.ValidateConnectFunc, hooks []ConnectHook, extraSessionSQL ...string) (driver.Connector, error) {
 	config, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("parse postgres dsn: %w", err)
+	}
+	if configure != nil {
+		configure(&config.Config)
 	}
 	if attestor != nil {
 		parsedValidator := config.ValidateConnect
@@ -139,7 +144,7 @@ func WriterConnectorWithRoleAttestorHooks(dsn string, attestor pgconn.ValidateCo
 // any derive-aware session statement or caller hook runs. An attestor error
 // keeps the rejected connection out of the database/sql pool.
 func OpenWriterDBWithRoleAttestorHooks(dsn string, attestor pgconn.ValidateConnectFunc, hooks []ConnectHook, extraSessionSQL ...string) (*sql.DB, error) {
-	connector, err := WriterConnectorWithRoleAttestorHooks(dsn, attestor, hooks, extraSessionSQL...)
+	connector, err := WriterConnectorWithRoleAttestorHooks(dsn, nil, attestor, hooks, extraSessionSQL...)
 	if err != nil {
 		return nil, err
 	}

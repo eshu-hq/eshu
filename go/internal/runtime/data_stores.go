@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	neo4jconfig "github.com/neo4j/neo4j-go-driver/v5/neo4j/config"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deadclient"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
 )
 
@@ -59,6 +61,10 @@ type PostgresConfig struct {
 	ConnMaxLifetime time.Duration
 	ConnMaxIdleTime time.Duration
 	PingTimeout     time.Duration
+	// DeadClient bounds how long the server keeps a session whose client
+	// stopped answering (ESHU_POSTGRES_DEAD_CLIENT_TIMEOUT). The zero value
+	// disables it.
+	DeadClient deadclient.Bound
 }
 
 // PostgresPoolSetter is the minimal tuning surface required from sql.DB.
@@ -146,7 +152,13 @@ func LoadPostgresConfig(getenv func(string) string) (PostgresConfig, error) {
 		return PostgresConfig{}, err
 	}
 
+	deadClient, err := deadclient.Load(getenv)
+	if err != nil {
+		return PostgresConfig{}, fmt.Errorf("load postgres dead-client bound: %w", err)
+	}
+
 	cfg := PostgresConfig{
+		DeadClient:      deadClient,
 		DSN:             dsn,
 		MaxOpenConns:    maxOpenConns,
 		MaxIdleConns:    maxIdleConns,
@@ -214,7 +226,7 @@ func rejectRoleBoundaryWithoutWorkload(getenv func(string) string) error {
 }
 
 func openPostgresWithRoleAttestor(ctx context.Context, getenv func(string) string, attestor pgconn.ValidateConnectFunc, hooks []inventory.ConnectHook, extraSessionSQL ...string) (*sql.DB, error) {
-	return openPostgresWithConnector(ctx, getenv, attestor, hooks, nil, extraSessionSQL...)
+	return openPostgresWithConnector(ctx, getenv, attestor, hooks, nil, nil, extraSessionSQL...)
 }
 
 func openPostgresWithConnector(
@@ -223,6 +235,7 @@ func openPostgresWithConnector(
 	attestor pgconn.ValidateConnectFunc,
 	hooks []inventory.ConnectHook,
 	wrapConnector func(driver.Connector) driver.Connector,
+	logger *slog.Logger,
 	extraSessionSQL ...string,
 ) (*sql.DB, error) {
 	cfg, err := LoadPostgresConfig(getenv)
@@ -233,7 +246,9 @@ func openPostgresWithConnector(
 	// Every connection is marked derive-aware: this binary's content_entities
 	// writers keep the infra read model in step, so migration 109's
 	// rolling-upgrade fence must not mark their writes (#6793).
-	connector, err := inventory.WriterConnectorWithRoleAttestorHooks(cfg.DSN, attestor, hooks, extraSessionSQL...)
+	var session deadclient.Session
+	bound := func(config *pgconn.Config) { session = cfg.DeadClient.Apply(config) }
+	connector, err := inventory.WriterConnectorWithRoleAttestorHooks(cfg.DSN, bound, attestor, hooks, extraSessionSQL...)
 	if err != nil {
 		return nil, fmt.Errorf("open postgres connection: %w", err)
 	}
@@ -242,6 +257,7 @@ func openPostgresWithConnector(
 	}
 	db := sql.OpenDB(connector)
 	ConfigurePostgresPool(db, cfg)
+	session.Log(ctx, logger)
 
 	pingCtx, cancel := context.WithTimeout(ctx, cfg.PingTimeout)
 	defer cancel()
@@ -251,35 +267,6 @@ func openPostgresWithConnector(
 	}
 
 	return db, nil
-}
-
-const (
-	postgresPingBackoff           = 250 * time.Millisecond
-	postgresPingPerAttemptTimeout = 2 * time.Second
-)
-
-// pingWithRetry calls ping repeatedly until it succeeds or ctx expires, so a
-// transient startup failure does not kill the process. A single ping is fragile
-// against a Postgres that has already passed pg_isready but is still finishing
-// startup: the first host TCP/TLS connection then surfaces a "connection reset
-// by peer"/EOF that a retry a few hundred ms later clears. Each attempt is
-// bounded by the smaller of perAttempt and the remaining ctx budget; when ctx
-// expires the last error is returned so a genuinely-unreachable Postgres still
-// fails within the overall ping-timeout budget.
-func pingWithRetry(ctx context.Context, ping func(context.Context) error, backoff, perAttempt time.Duration) error {
-	for {
-		attemptCtx, cancel := context.WithTimeout(ctx, perAttempt)
-		err := ping(attemptCtx)
-		cancel()
-		if err == nil {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return err
-		case <-time.After(backoff):
-		}
-	}
 }
 
 // LoadNeo4jConfig reads the shared Neo4j config from env.

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deadclient"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -48,6 +49,9 @@ type Config struct {
 	ConnMaxIdleTime        time.Duration
 	PingTimeout            time.Duration
 	ReplayTimeout          time.Duration
+	// DeadClient bounds how long the server keeps a session of either pool
+	// after its client stops answering (ESHU_POSTGRES_DEAD_CLIENT_TIMEOUT).
+	DeadClient deadclient.Bound
 	// ReadRouting selects the reader routing mode named by
 	// ESHU_POSTGRES_READ_ROUTING. The zero value disables the stale path,
 	// matching off.
@@ -104,7 +108,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		}
 	})
 	if err != nil {
-		return Config{}, fmt.Errorf("invalid PostgreSQL pool configuration; check ESHU_POSTGRES_MAX_OPEN_CONNS, ESHU_POSTGRES_MAX_IDLE_CONNS, ESHU_POSTGRES_CONN_MAX_LIFETIME, ESHU_POSTGRES_CONN_MAX_IDLE_TIME, and ESHU_POSTGRES_PING_TIMEOUT")
+		return Config{}, fmt.Errorf("invalid PostgreSQL pool configuration; check ESHU_POSTGRES_MAX_OPEN_CONNS, ESHU_POSTGRES_MAX_IDLE_CONNS, ESHU_POSTGRES_CONN_MAX_LIFETIME, ESHU_POSTGRES_CONN_MAX_IDLE_TIME, ESHU_POSTGRES_PING_TIMEOUT, and ESHU_POSTGRES_DEAD_CLIENT_TIMEOUT")
 	}
 	if base.MaxOpenConns < 2 {
 		return Config{}, fmt.Errorf("ESHU_POSTGRES_MAX_OPEN_CONNS must be at least 2 for separate reader and writer pools")
@@ -215,7 +219,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		WriterMaxOpenConns:      writeOpen, ReadMaxOpenConns: readOpen,
 		WriterMaxIdleConns: base.MaxIdleConns - readIdle, ReadMaxIdleConns: readIdle,
 		ConnMaxLifetime: base.ConnMaxLifetime, ConnMaxIdleTime: base.ConnMaxIdleTime,
-		PingTimeout: base.PingTimeout, ReplayTimeout: 2 * time.Second,
+		PingTimeout: base.PingTimeout, ReplayTimeout: 2 * time.Second, DeadClient: base.DeadClient,
 		ExpectedSystemID: expectedSystemID, SnapshotExportBuilds: exportBuilds,
 		roleBoundaryConfigured: roleBoundaryConfigured,
 	}, nil
@@ -327,6 +331,16 @@ func parsePhysicalEndpoint(dsn string) (*pgx.ConnConfig, error) {
 		}
 	}
 	return parsed, nil
+}
+
+// parseBoundedEndpoint parses one pool DSN and adds the dead-client bound to
+// its startup parameters. Reader member pools copy the reader's result.
+func parseBoundedEndpoint(dsn string, bound deadclient.Bound) (*pgx.ConnConfig, deadclient.Session, error) {
+	cfg, err := parsePhysicalEndpoint(dsn)
+	if err != nil {
+		return nil, deadclient.Session{}, err
+	}
+	return cfg, bound.Apply(&cfg.Config), nil
 }
 
 func validateExpectedSystemID(value string) error {

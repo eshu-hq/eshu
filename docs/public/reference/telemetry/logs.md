@@ -232,6 +232,17 @@ subject, or driver text. When the failure came through the bounded pool, the
 bare deadline or a `database/sql` connection sentinel has no paired record.
 Count the same events with `eshu_dp_auth_identity_store_unavailable_total`.
 
+`postgres.session.dead_client_bound` (INFO) is written once when a pool opens
+(#12610). Its `postgres_session` group carries `dead_client_timeout_seconds` and
+the `tcp_keepalives_idle`, `tcp_keepalives_interval`, `tcp_keepalives_count`,
+and `tcp_user_timeout` values the pool's connections send; the API and MCP pools
+add `postgres_pool` (`writer` or `reader`). Pools opened by
+`runtime.OpenPostgres*` write it through Go's default logger, as text on
+standard error; `runtime.OpenBoundedPostgres` uses the caller's logger. A zero
+timeout means the bound is disabled. The record is WARN, with an `error` field
+and no settings, when a bound built in code is out of range. See
+[Postgres Dead-Client Bound](../postgres-dead-client-bound.md).
+
 `postgres.writer.lineage` is a record of the pool's decision about a changed
 primary incarnation (#7586). `outcome=accepted` (INFO) means the primary
 restarted on the same lineage and the new identity was published for every pool;

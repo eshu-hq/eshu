@@ -358,6 +358,10 @@ PR_PATHS = {
     # #12568: the one-flush batch the partition lease claim and release send.
     "go/internal/storage/postgres/adapters_locked_write_batch.go",
     "go/internal/storage/postgres/instrumented_locked_write_batch.go",
+    # #12610: the dead-client session bound and the proof that runs it.
+    "go/internal/storage/postgres/client_loss_blackhole_linux_test.go",
+    "go/internal/storage/postgres/client_loss_lock_release_live_test.go",
+    "go/internal/storage/postgres/deadclient/*.go",
     # #12614: the trust-chain expansion SQL and anchor decoding both proofs
     # measure, so a change to the statement runs them before merge.
     "go/internal/storage/postgres/secrets_iam_trust_chain_anchor_decode.go",

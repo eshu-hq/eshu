@@ -106,6 +106,7 @@ const (
 // Postgres store bounded-error log record (from contract/postgres_store.go).
 const (
 	EventPostgresStoreError          = contract.EventPostgresStoreError
+	EventPostgresDeadClientBound     = contract.EventPostgresDeadClientBound
 	LogKeyPostgresStoreOperation     = contract.LogKeyPostgresStoreOperation
 	LogKeyPostgresStoreSQLState      = contract.LogKeyPostgresStoreSQLState
 	LogKeyPostgresStoreStatementHead = contract.LogKeyPostgresStoreStatementHead

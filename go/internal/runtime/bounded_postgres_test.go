@@ -202,6 +202,7 @@ func TestOpenPostgresWithConnectorPreservesRoleAttestorAndBoundsFailure(t *testi
 		func(inner driver.Connector) driver.Connector {
 			return boundederr.NewConnector(inner, boundederr.WithLogger(logger))
 		},
+		logger,
 	)
 	if db != nil {
 		_ = db.Close()

@@ -142,6 +142,15 @@ These are bounded behavior checks, not interleaved latency medians or an
 endpoint speedup claim. The later fixed-corpus endpoint A/B is recorded above;
 it does not establish deployed fleet latency.
 
+## Dead-client bound
+
+`Open` adds `Config.DeadClient` (from `ESHU_POSTGRES_DEAD_CLIENT_TIMEOUT`) to
+the startup parameters of the writer pool, the reader pool, and each reader
+member pool, so the server ends a session whose client stopped answering. A
+`Config` built by hand with a zero `DeadClient` sends nothing, and `Open`
+rejects one outside the accepted range before it dials. See
+`storage/postgres/deadclient`.
+
 ## Writer pool errors
 
 `openWriterPool` builds the writer pool from `boundederr.NewConnector`
