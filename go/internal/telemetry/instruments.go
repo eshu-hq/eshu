@@ -4320,6 +4320,13 @@ type Instruments struct {
 	// with SQLSTATE 54000; Fail logged it and returned nil). Registered by
 	// registerReducerWaitingInstruments.
 	ReducerWaitingKeyBounded metric.Int64Counter
+	// ReducerWaitingParkDeadlockRetries counts #12617 atomic-park attempts
+	// Postgres aborted with a deadlock (40P01) that Fail is about to retry,
+	// by phase: park_transaction (the whole park transaction re-runs) or
+	// recheck (only the post-commit satisfaction re-check re-runs). The
+	// bound and classifier are the shared claim ones (#12143). Registered
+	// by registerReducerWaitingInstruments.
+	ReducerWaitingParkDeadlockRetries metric.Int64Counter
 	// ReducerWaitingFallbackResolved counts parked waits a fallback
 	// resolved instead of a wake (#11228): the #10876 slow audit (outcome
 	// reopened or reconciled) or the reducer claim at the 10-minute

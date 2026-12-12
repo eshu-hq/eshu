@@ -93,6 +93,9 @@ TABLE = {
         "go/internal/storage/postgres/reducer_queue_fail_park_atomic_live_test.go": (
             "TestReducerQueueFailParkIsAtomicAgainstPostgres",
         ),
+        "go/internal/storage/postgres/reducer_queue_fail_park_deadlock_retry_live_test.go": (
+            "TestReducerQueueFailParkDeadlockRetryLive",
+        ),
         "go/internal/storage/postgres/reducer_queue_fail_park_lockorder_live_test.go": (
             "TestReducerQueueFailParkActivationLockOrderLive",
             "TestReducerQueueFailParkBackendKilledMidTransactionLive",

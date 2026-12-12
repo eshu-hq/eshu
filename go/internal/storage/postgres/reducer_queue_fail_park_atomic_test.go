@@ -36,6 +36,7 @@ type atomicParkRecordingDB struct {
 	steps          []atomicParkStep
 	beginErr       error
 	commitErr      error
+	commitErrors   []error // consumed in order before commitErr
 	execErrors     []error
 	queryErrors    []error
 	retryMatchRows []int64 // defaults to 1 when empty
@@ -119,6 +120,11 @@ func (t *atomicParkRecordingTx) Commit() error {
 	t.owner.mu.Lock()
 	defer t.owner.mu.Unlock()
 	t.owner.steps = append(t.owner.steps, atomicParkStep{scope: "tx", op: "commit"})
+	if len(t.owner.commitErrors) > 0 {
+		err := t.owner.commitErrors[0]
+		t.owner.commitErrors = t.owner.commitErrors[1:]
+		return err
+	}
 	return t.owner.commitErr
 }
 
