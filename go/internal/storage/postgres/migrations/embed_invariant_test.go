@@ -579,9 +579,10 @@ import (
 // list enrichment drift probes (518 = 516 + 2). 494 (#12489) adds whole-table
 // extended statistics on the enrichment ARN and raw-identity keys (519 = 518 + 1).
 // 495 (#12614) adds the concurrent secrets/IAM trust-chain expansion partial
-// index (520 = 519 + 1).
+// index (520 = 519 + 1); its header comment was then reworded on the same
+// unmerged #12614 branch, which changed only its checksum.
 const (
-	goldenBootstrapDefinitionsDigest = "70dd8ed9d367298a37c7189e33d2bd43eeda54a1022a7c2beb21f9e583890767"
+	goldenBootstrapDefinitionsDigest = "e945b20d6d0a393848fb9cb0a4a24d2885f7c2f72b91aec8816d988ff934e5a6"
 	goldenBootstrapDefinitionsCount  = 520
 )
 

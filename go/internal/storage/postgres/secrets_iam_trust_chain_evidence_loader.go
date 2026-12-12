@@ -60,7 +60,7 @@ var secretsIAMTrustChainExpansionFactKinds = []string{
 // fact_records_secrets_iam_trust_chain_idx: the literal kind IN list plus
 // is_tombstone = FALSE prove the index predicate, and (observed_at, fact_id)
 // matches its key order, so a page is an ordered index scan over only the
-// secrets/IAM rows (a few thousand) instead of a nested loop over every
+// secrets/IAM rows instead of a nested loop over every
 // active generation of the full fact table (#12614). The active-generation
 // check is an EXISTS probe evaluated per surviving candidate, never the
 // driving join. The seed generation is excluded because ListFactsByKind

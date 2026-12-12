@@ -8,12 +8,13 @@ package postgres
 const secretsIAMTrustChainExpansionIndexName = "fact_records_secrets_iam_trust_chain_idx"
 
 // secretsIAMTrustChainFactRecordReadIndexesSQL serves the expansion query in
-// secrets_iam_trust_chain_evidence_loader.go. Secrets/IAM facts are a few
-// thousand rows inside a tens-of-millions-row fact_records table, so the
-// partial predicate keeps the index tiny while the (observed_at, fact_id)
-// key matches the query's ORDER BY and keyset cursor, letting a page start
-// from this index instead of driving a nested loop over every active
-// generation through fact_records_scope_generation_keyset_idx with the kind
+// secrets_iam_trust_chain_evidence_loader.go. The partial predicate covers
+// only the 18 secrets/IAM kinds below with is_tombstone = FALSE, a small
+// fraction of fact_records with no measured retained-row total, while
+// the (observed_at, fact_id) key matches the query's ORDER BY and keyset
+// cursor, letting a page start from this index instead of driving a nested
+// loop over every active generation through
+// fact_records_scope_generation_keyset_idx with the kind
 // and payload predicates demoted to heap filters. The index carries no
 // INCLUDE columns, because the query selects payload, so no index-only
 // scan is possible and extra columns would only widen every entry. The

@@ -222,12 +222,22 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 		)
 		defer span.End()
 	}
+	var loadDuration, buildDuration, writeDuration, followUpDuration time.Duration
+	failedPhase := ""
+	var failureErr error
+	defer func() {
+		if failedPhase != "" {
+			logTrustChainFailure(ctx, intent, failedPhase, failureErr,
+				loadDuration, buildDuration, writeDuration, followUpDuration, time.Since(totalStart))
+		}
+	}()
 	loadStart := time.Now()
 	envelopes, stats, err := h.EvidenceLoader.LoadSecretsIAMTrustChainEvidence(ctx, intent)
-	loadDuration := time.Since(loadStart)
+	loadDuration = time.Since(loadStart)
 	recordTrustChainPhase(span, "secrets_iam_trust_chain.load", loadDuration)
 	if err != nil {
 		err = fmt.Errorf("load secrets/IAM trust-chain evidence: %w", err)
+		failedPhase, failureErr = "load", err
 		recordTrustChainSpanError(span, err)
 		return reducercontract.Result{}, err
 	}
@@ -253,9 +263,10 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 	// stalling the scope's other providers.
 	buildStart := time.Now()
 	models, quarantined, err := BuildSecretsIAMTrustChainReadModels(envelopes)
-	buildDuration := time.Since(buildStart)
+	buildDuration = time.Since(buildStart)
 	recordTrustChainPhase(span, "secrets_iam_trust_chain.build", buildDuration)
 	if err != nil {
+		failedPhase, failureErr = "build", err
 		recordTrustChainSpanError(span, err)
 		return reducercontract.Result{}, err
 	}
@@ -270,10 +281,11 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 		Models:       models,
 		LoadStats:    stats,
 	})
-	writeDuration := time.Since(writeStart)
+	writeDuration = time.Since(writeStart)
 	recordTrustChainPhase(span, "secrets_iam_trust_chain.write", writeDuration)
 	if err != nil {
 		err = fmt.Errorf("write secrets/IAM trust-chain read models: %w", err)
+		failedPhase, failureErr = "write", err
 		recordTrustChainSpanError(span, err)
 		return reducercontract.Result{}, err
 	}
@@ -289,13 +301,15 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 		if err := h.GraphProjectionFollowUp.EnqueueGraphProjectionFollowUp(
 			ctx, intent.ScopeID, intent.GenerationID, intent.SourceSystem,
 		); err != nil {
-			recordTrustChainPhase(span, "secrets_iam_trust_chain.follow_up", time.Since(followUpStart))
+			followUpDuration = time.Since(followUpStart)
+			recordTrustChainPhase(span, "secrets_iam_trust_chain.follow_up", followUpDuration)
 			err = fmt.Errorf("enqueue secrets/IAM graph projection follow-up: %w", err)
+			failedPhase, failureErr = "follow_up", err
 			recordTrustChainSpanError(span, err)
 			return reducercontract.Result{}, err
 		}
 	}
-	followUpDuration := time.Since(followUpStart)
+	followUpDuration = time.Since(followUpStart)
 	recordTrustChainPhase(span, "secrets_iam_trust_chain.follow_up", followUpDuration)
 	h.emitCounters(ctx, models)
 	slog.InfoContext(
@@ -320,6 +334,32 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 		CanonicalWrites: writeResult.FactsWritten,
 		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
+}
+
+// logTrustChainFailure emits the phase durations measured so far on a
+// failed intent, with the same keys as the completion log plus
+// failed_phase, so an operator without traces sees which phase burned the
+// handler bound (#12614). Phases not yet reached report zero.
+func logTrustChainFailure(
+	ctx context.Context, intent reducercontract.Intent, phase string, err error,
+	load, build, write, followUp, total time.Duration,
+) {
+	errText := ""
+	if err != nil {
+		errText = err.Error()
+	}
+	slog.WarnContext(
+		ctx, "secrets/IAM trust-chain failed",
+		log.ScopeID(intent.ScopeID),
+		log.GenerationID(intent.GenerationID),
+		slog.String("failed_phase", phase),
+		slog.String("error", errText),
+		slog.Float64("load_seconds", load.Seconds()),
+		slog.Float64("build_seconds", build.Seconds()),
+		slog.Float64("write_seconds", write.Seconds()),
+		slog.Float64("follow_up_seconds", followUp.Seconds()),
+		slog.Float64("total_seconds", total.Seconds()),
+	)
 }
 
 // recordTrustChainSpanError marks the handler span as failed so a failed

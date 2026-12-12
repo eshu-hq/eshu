@@ -248,3 +248,61 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceNotTruncatedWhenLastPassAddsNo
 		t.Fatalf("QueryContext calls = %d, want %d", got, want)
 	}
 }
+
+// extractFactKindINList returns the sorted quoted literals in the first
+// fact_kind IN (...) list of sql, failing when that list is absent.
+func extractFactKindINList(t *testing.T, sql string) []string {
+	t.Helper()
+	start := strings.Index(sql, "fact_kind IN (")
+	if start < 0 {
+		t.Fatalf("no fact_kind IN list in:\n%s", sql)
+	}
+	rest := sql[start+len("fact_kind IN ("):]
+	end := strings.Index(rest, ")")
+	if end < 0 {
+		t.Fatalf("unterminated fact_kind IN list in:\n%s", sql)
+	}
+	var kinds []string
+	for _, part := range strings.Split(rest[:end], "'") {
+		if part = strings.Trim(part, " , \n\t"); part != "" {
+			kinds = append(kinds, part)
+		}
+	}
+	slices.Sort(kinds)
+	return kinds
+}
+
+// TestSecretsIAMTrustChainKindListsMatchExactly pins bidirectional set
+// equality between secretsIAMTrustChainExpansionFactKinds and each literal
+// fact_kind IN list (query, bootstrap DDL, migration 495), so drift in
+// either direction fails (#12614). The query qualifies the tombstone
+// predicate (fact.is_tombstone) while the indexes do not, so that match is
+// on the unqualified predicate text.
+func TestSecretsIAMTrustChainKindListsMatchExactly(t *testing.T) {
+	t.Parallel()
+
+	want := slices.Clone(secretsIAMTrustChainExpansionFactKinds)
+	slices.Sort(want)
+	migration := MigrationSQL("fact_records_secrets_iam_trust_chain_idx")
+	sources := map[string]string{
+		"expansion query": secretsIAMTrustChainExpansionSelect,
+		"bootstrap DDL":   secretsIAMTrustChainFactRecordReadIndexesSQL,
+		"migration 495":   migration,
+	}
+	for name, sql := range sources {
+		if got := extractFactKindINList(t, sql); !slices.Equal(got, want) {
+			t.Fatalf("%s kind list = %v, want %v", name, got, want)
+		}
+		if !strings.Contains(sql, "is_tombstone = FALSE") {
+			t.Fatalf("%s missing is_tombstone predicate:\n%s", name, sql)
+		}
+	}
+	// Negative case: dropping one kind from a copy must break equality.
+	mutated := strings.Replace(migration, "'vault_kv_metadata',\n", "", 1)
+	if mutated == migration {
+		t.Fatal("negative-case mutation did not change migration text")
+	}
+	if got := extractFactKindINList(t, mutated); slices.Equal(got, want) {
+		t.Fatalf("mutated kind list still equals want %v", want)
+	}
+}

@@ -6,6 +6,8 @@ package migrations
 import (
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
 )
 
 // TestSecretsIAMTrustChainIndexMigrationShape pins migration 495 (#12614) as
@@ -25,6 +27,9 @@ func TestSecretsIAMTrustChainIndexMigrationShape(t *testing.T) {
 	}
 	if migration == "" {
 		t.Fatal("migration 495 not found in BootstrapDefinitions()")
+	}
+	if !coordination.IsSoleConcurrentIndexStatement(migration) {
+		t.Fatalf("migration 495 is not one concurrent index statement:\n%s", migration)
 	}
 	code := strings.TrimSpace(sqlLineCommentPattern.ReplaceAllString(migration, ""))
 	if strings.Count(code, ";") != 1 {

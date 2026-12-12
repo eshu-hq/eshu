@@ -121,8 +121,10 @@ The graph projection handler also wraps its work in the
 wraps its work in the `reducer.secrets_iam_trust_chain` span, with one
 duration event per phase (load, build, write, follow-up) and the
 seed/loaded fact counts plus expansion pass count as attributes; its
-completion log carries the same phase seconds, so a slow generation
-names the slow phase (#12614). Facts rejected for a malformed payload
+completion log carries the same phase seconds, and its failure log
+(`secrets/IAM trust-chain failed`, WARN) carries `failed_phase` plus the
+phase seconds measured so far, so a slow or failed generation names the
+slow phase even without traces (#12614). Facts rejected for a malformed payload
 increment the shared `eshu_dp_reducer_input_invalid_facts_total`
 counter, and the reducer executions running either handler stay covered
 by `eshu_dp_reducer_executions_total` and

@@ -4,8 +4,11 @@
 package secretsiam
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -157,6 +160,42 @@ func TestSecretsIAMTrustChainHandlerMarksSpanErrorOnLoadFailure(t *testing.T) {
 	}
 	if !hasException {
 		t.Fatalf("span has no exception event; events = %v", spans[0].Events())
+	}
+}
+
+// TestSecretsIAMTrustChainHandlerLogsPhaseOnLoadFailure proves a failed
+// intent still emits the phase timings measured so far, so an operator
+// without traces sees which phase burned the time (#12614). It sets the
+// slog default, so it must not run in parallel.
+func TestSecretsIAMTrustChainHandlerLogsPhaseOnLoadFailure(t *testing.T) {
+	var buf bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	defer slog.SetDefault(previous)
+
+	handler := SecretsIAMTrustChainHandler{
+		EvidenceLoader: failingSecretsIAMTrustChainEvidenceLoader{},
+		Writer:         &recordingSecretsIAMTrustChainWriter{},
+	}
+	_, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-1",
+		ScopeID:      "aws-scope",
+		GenerationID: "aws-gen",
+		Domain:       reducercontract.DomainSecretsIAMTrustChain,
+	})
+	if !errors.Is(err, errPhaseTelemetryLoadFailed) {
+		t.Fatalf("Handle() error = %v, want wrapped load failure", err)
+	}
+	out := buf.String()
+	for _, want := range []string{
+		"secrets/IAM trust-chain failed",
+		`"failed_phase":"load"`,
+		`"load_seconds":`,
+		`"total_seconds":`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("failure log missing %q:\n%s", want, out)
+		}
 	}
 }
 

@@ -830,7 +830,7 @@ var migrationShippedChecksums = map[string]string{
 	"493_fact_records_aws_cloud_drift_arn_idx.sql":             "47b117880fdf2586266d08da27aebcc9fbbd80e988e2bb0598c73f1a59a7ee33",
 	"494_fact_records_cloud_resource_enrichment_key_stats.sql": "139180cf75971619a9d044beb5754379d575a7c013678ae49e5b822c86986f4a",
 	// #12614: secrets/IAM trust-chain expansion partial index.
-	"495_fact_records_secrets_iam_trust_chain_idx.sql": "fb03582218615f961e74b8dbf200e39b18dad082b8a1b5ff75870fe23d047c54",
+	"495_fact_records_secrets_iam_trust_chain_idx.sql": "5e2d074f92280a0980c199610191394e33a09ebdd74bfa829760741d3339a78d",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition
