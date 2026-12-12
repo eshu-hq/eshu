@@ -64,8 +64,9 @@ var (
 )
 
 func buildNonCarriedByService() map[string]NonCarriedServiceSpec {
-	out := make(map[string]NonCarriedServiceSpec, len(nonCarriedServiceSpecs))
-	for _, spec := range nonCarriedServiceSpecs {
+	specs := NonCarriedServices()
+	out := make(map[string]NonCarriedServiceSpec, len(specs))
+	for _, spec := range specs {
 		out[spec.ServiceKind] = spec
 	}
 	return out
