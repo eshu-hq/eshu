@@ -303,16 +303,23 @@ because they arrive in the same stream.
   `network_timeout`, including a `ClaimBudgetExhausted` loader skip) is not
   coverage: prior TA rows stay in the posture tables with no carry age
   bound until a successful or authoritatively failed pass, while
-  active-generation fact readers see no TA rows for that generation.
-  #12482 will add TA carry, and then transient TA warnings become coverage
-  like finding services.
+  active-generation fact readers see no TA rows for that generation, and
+  `NonCarriedFailureObserver` recognizes the transient `loader_failed` warning
+  (account-global) so the successor guard still commits other services' fresh
+  rows (#12590). #12482 will add TA carry, and then transient TA warnings
+  become coverage like finding services.
 - The SSM host kinds are not carried (#12586). Graph truth survives a
   failed discovery call, but active-generation fact readers see no host rows
-  for that generation. The #7926 successor guard refuses a successor whose
-  total fact count (its own rows, `aws_warning` rows, and carried rows) falls
-  under half of the prior generation's. Losing a large share of SSM host
-  rows can cause that; there is no fixed SSM-share threshold. Measuring it
-  is tracked in #12590.
+  for that generation. Measurement on an SSM-heavy fixture (8 SSM + 2 S3 prior
+  vs 1 warning + 2 S3 successor) confirmed the raw half-prior `collector_ratio`
+  check tripped (`3 * 2 < 10`) and refused the generation (#12590).
+  `NonCarriedServices` and `NonCarriedFailureObserver` now expose the
+  non-carried service classification (`ssm_host_inventory` regional,
+  `trustedadvisor` account-global) using the same `transientLoaderFailure`
+  predicate as `DecideSlices`, so the successor guard excludes only those
+  failed slices' prior rows (and `aws_warning` rows on both sides) while still
+  refusing warning-only successors, silent losses, non-transient failures,
+  surviving-service shrinks below half, and expired carried slices.
 - Security Hub cross-region aggregated findings are not carried when the
   aggregating region's read fails transiently (#12469 ruling K3). Their
   payload `region` is the region the finding came from, not the aggregating

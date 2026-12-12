@@ -11,15 +11,14 @@ import (
 	"strings"
 	"time"
 
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/metric"
-
 	"github.com/eshu-hq/eshu/go/internal/collector"
+	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/awscarry"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/carry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -250,6 +249,7 @@ type successorObserver struct {
 	scope                  facts.DeltaScope
 	liveRelativePaths      []string
 	tombstoneRelativePaths []string
+	nonCarried             *awscarry.NonCarriedFailureObserver
 }
 
 func newSuccessorObserver(generation scope.ScopeGeneration) *successorObserver {
@@ -260,6 +260,9 @@ func newSuccessorObserver(generation scope.ScopeGeneration) *successorObserver {
 // prefix filter; facts.ParseDeltaScope applies the overlay's own kind
 // normalization (it accepts the legacy "repositoryFact" kind).
 func (o *successorObserver) observe(envelope facts.Envelope) {
+	if o.nonCarried != nil {
+		o.nonCarried.Observe(envelope)
+	}
 	if !o.scope.IsDelta && strings.HasPrefix(envelope.FactKind, "repository") {
 		if parsed := facts.ParseDeltaScope([]facts.Envelope{envelope}); parsed.IsDelta {
 			o.scope = parsed
@@ -373,13 +376,14 @@ func (s IngestionStore) refuseDestructiveSuccessor(
 ) (bool, error) {
 	guardStart := time.Now()
 	input := backfill.SuccessorGuardInput{
-		PriorFound:      prior.found,
-		PriorCollector:  prior.counts.Collector,
-		PriorOrphan:     prior.orphanFallback,
-		SuccessorFacts:  successorFacts,
-		TrustedDeletion: generation.TrustedDeletion,
-		WriteOnce:       generation.WriteOnce,
-		PriorLive:       prior.priorLive,
+		PriorFound:                 prior.found,
+		PriorCollector:             prior.counts.Collector,
+		PriorOrphan:                prior.orphanFallback,
+		SuccessorFacts:             successorFacts,
+		TrustedDeletion:            generation.TrustedDeletion,
+		WriteOnce:                  generation.WriteOnce,
+		PriorLive:                  prior.priorLive,
+		HasNonCarriedLoaderFailure: observer.nonCarried.HasFailedSlices(),
 	}
 	kind := telemetry.SuccessorGuardKindFull
 	var touchedOrLive map[string]struct{}
@@ -404,6 +408,7 @@ func (s IngestionStore) refuseDestructiveSuccessor(
 	refuse := decision.Refuse
 	unionFiles := -1
 	var probeDuration time.Duration
+	var nonCarriedOutcome carry.NonCarriedGuardOutcome
 	if decision.NeedsProbe {
 		probeStart := time.Now()
 		touched, err := s.countAnchorFilesTouched(ctx, tx, scopeValue.ScopeID, prior.anchorID, observer.scope, touchedOrLive)
@@ -412,6 +417,13 @@ func (s IngestionStore) refuseDestructiveSuccessor(
 			return false, err
 		}
 		refuse, unionFiles = backfill.DecideDeltaFileUnion(input.AnchorFiles, touched, input.LiveFiles)
+	} else if decision.NeedsNonCarriedProbe {
+		var err error
+		nonCarriedOutcome, err = s.evaluateNonCarriedGuard(ctx, tx, scopeValue.ScopeID, prior, successorFacts, observer)
+		if err != nil {
+			return false, err
+		}
+		refuse = nonCarriedOutcome.Refuse
 	}
 	s.recordSuccessorGuardDecision(ctx, kind, decision.Rule, refuse)
 	guardAttrs := []any{
@@ -440,6 +452,9 @@ func (s IngestionStore) refuseDestructiveSuccessor(
 			slog.Int("union_file_count", unionFiles),
 			slog.Float64("probe_duration_seconds", probeDuration.Seconds()),
 		)
+	}
+	if decision.NeedsNonCarriedProbe {
+		guardAttrs = append(guardAttrs, nonCarriedOutcome.LogAttrs()...)
 	}
 	s.logCommitStage(ctx, scopeValue, generation, "successor_guard", guardStart, guardAttrs...)
 	if !refuse {
@@ -474,21 +489,4 @@ func (s IngestionStore) refuseDestructiveSuccessor(
 		slog.Int("successor_fact_count", successorFacts),
 	)
 	return true, nil
-}
-
-// recordSuccessorGuardDecision counts one guard decision. Nil instruments
-// skip the metric.
-func (s IngestionStore) recordSuccessorGuardDecision(ctx context.Context, kind, rule string, refused bool) {
-	if s.Instruments == nil || s.Instruments.IngestionSuccessorGuardDecisions == nil {
-		return
-	}
-	outcome := telemetry.SuccessorGuardOutcomeStored
-	if refused {
-		outcome = telemetry.SuccessorGuardOutcomeRefused
-	}
-	s.Instruments.IngestionSuccessorGuardDecisions.Add(context.WithoutCancel(ctx), 1, metric.WithAttributes(
-		attribute.String(telemetry.MetricDimensionKind, kind),
-		attribute.String(telemetry.MetricDimensionRule, telemetry.SuccessorGuardRule(rule)),
-		telemetry.AttrOutcome(outcome),
-	))
 }

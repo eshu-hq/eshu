@@ -20,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/carry"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -32,12 +33,14 @@ type guardRoutingDB struct {
 	t  *testing.T
 	tx *fakeTx
 
-	candidate   []any
-	targets     map[string][]any // generation id -> {is_delta, baseline sha}
-	bases       map[string][]any // baseline sha -> {generation id, status}
-	counts      map[string][]any // generation id -> {collector, total, files}
-	anchorPaths []string
-	probeErr    error
+	candidate          []any
+	targets            map[string][]any // generation id -> {is_delta, baseline sha}
+	bases              map[string][]any // baseline sha -> {generation id, status}
+	counts             map[string][]any // generation id -> {collector, total, files}
+	nonCarriedCounts   map[string][]any // generation id -> {excluded, warnings}
+	nonCarriedProbeErr error
+	anchorPaths        []string
+	probeErr           error
 
 	// activeID is the scope's active generation id that
 	// successorGuardActiveGenerationQuery returns; empty means no active row.
@@ -86,10 +89,21 @@ func (tx *guardRoutingTx) QueryContext(ctx context.Context, query string, args .
 	if query == successorGuardAnchorFilePathsQuery {
 		return tx.routes.anchorProbe(query, args)
 	}
+	if query == carry.CountNonCarriedPriorFactsQuery {
+		return tx.routes.nonCarriedProbe(query, args)
+	}
 	if rows, routed, err := tx.routes.txGuardRead(query, args); routed {
 		return rows, err
 	}
 	return tx.fakeTx.QueryContext(ctx, query, args...)
+}
+
+func (g *guardRoutingDB) nonCarriedProbe(query string, args []any) (db.Rows, error) {
+	g.queries = append(g.queries, fakeQueryCall{query: query, args: args})
+	if g.nonCarriedProbeErr != nil {
+		return nil, g.nonCarriedProbeErr
+	}
+	return g.rowsFor(g.nonCarriedCounts, args[1], false), nil
 }
 
 // anchorProbe answers successorGuardAnchorFilePathsQuery from the staged
@@ -137,6 +151,8 @@ func (g *guardRoutingDB) QueryContext(_ context.Context, query string, args ...a
 		return g.rowsFor(g.counts, args[1], false), nil
 	case successorGuardAnchorFilePathsQuery:
 		g.t.Fatal("anchor probe ran on the base connection; it must run on the commit transaction")
+	case carry.CountNonCarriedPriorFactsQuery:
+		g.t.Fatal("non-carried probe ran on the base connection; it must run on the commit transaction")
 	}
 	if strings.Contains(query, "FROM fact_records") && strings.Contains(query, "fact_kind = 'repository'") {
 		return &queueFakeRows{}, nil

@@ -37,11 +37,15 @@
 // builders extend the same gate to workload_materialization and
 // service_catalog_correlation (#10877).
 //
-// DecideSuccessor and DecideDeltaFileUnion hold the verdict of the #7926
-// destructive-successor backstop (#8750). A full successor is compared with
-// the prior generation's collector rows, never rows a reducer wrote back into
-// it. A git delta successor is sized by the file-level union it will project
-// over its anchor generation: a zero-query lower bound stores ordinary
+// DecideSuccessor, DecideDeltaFileUnion, and DecideNonCarriedLoaderFailure
+// hold the verdict of the #7926 destructive-successor backstop (#8750, #12590).
+// A full successor is compared with the prior generation's collector rows,
+// never rows a reducer wrote back into it; when a full AWS successor falls
+// under half after a transient whole-service loader failure on a non-carried
+// service, DecideSuccessor requests a probe and DecideNonCarriedLoaderFailure
+// compares the surviving non-warning facts against the remaining comparable
+// prior rows. A git delta successor is sized by the file-level union it will
+// project over its anchor generation: a zero-query lower bound stores ordinary
 // deltas, and only a delta that may remove most of the anchor's files is
 // probed and refused on its exact union. The functions do no I/O; the root
 // supplies the counts and records the decision.

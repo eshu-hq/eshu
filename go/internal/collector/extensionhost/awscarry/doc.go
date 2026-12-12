@@ -74,7 +74,11 @@
 // (stale once the committed capture ages past its bound), while a carried row
 // would restate a host the claim did not admit. A throttled ssm_host_inventory
 // discovery call still decides a slice, which reports no_source_rows or
-// no_predecessor.
+// no_predecessor. NonCarriedServices and NonCarriedFailureObserver expose the
+// non-carried service map (ssm_host_inventory regional, trustedadvisor
+// account-global) and stream observer sharing transientLoaderFailure so the
+// destructive-successor guard can exclude only those failed slices' prior rows
+// without weakening the guard for carried services (eshu-hq/eshu#12590).
 //
 // A cut posture read (eshu-hq/eshu#12540) is a separate case. The collector
 // keeps the vulnerability posture rows it read before a deadline, record

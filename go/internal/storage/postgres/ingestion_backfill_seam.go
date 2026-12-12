@@ -16,13 +16,17 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
+	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/awscarry"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/carry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -400,4 +404,55 @@ func (s IngestionStore) clearSuccessorHold(scopeValue scope.IngestionScope) {
 		return
 	}
 	s.Instruments.SuccessorHolds.Clear(scopeValue.ScopeID)
+}
+
+// recordSuccessorGuardDecision counts one guard decision. Nil instruments
+// skip the metric.
+func (s IngestionStore) recordSuccessorGuardDecision(ctx context.Context, kind, rule string, refused bool) {
+	if s.Instruments == nil || s.Instruments.IngestionSuccessorGuardDecisions == nil {
+		return
+	}
+	outcome := telemetry.SuccessorGuardOutcomeStored
+	if refused {
+		outcome = telemetry.SuccessorGuardOutcomeRefused
+	}
+	s.Instruments.IngestionSuccessorGuardDecisions.Add(context.WithoutCancel(ctx), 1, metric.WithAttributes(
+		attribute.String(telemetry.MetricDimensionKind, kind),
+		attribute.String(telemetry.MetricDimensionRule, telemetry.SuccessorGuardRule(rule)),
+		telemetry.AttrOutcome(outcome),
+	))
+}
+
+func newSuccessorObserverForScope(scopeValue scope.IngestionScope, generation scope.ScopeGeneration) *successorObserver {
+	obs := newSuccessorObserver(generation)
+	if scopeValue.CollectorKind == scope.CollectorAWS && !generation.IsDelta {
+		obs.nonCarried = awscarry.NewNonCarriedFailureObserver()
+	}
+	return obs
+}
+
+func (s IngestionStore) evaluateNonCarriedGuard(
+	ctx context.Context,
+	tx db.Transaction,
+	scopeID string,
+	prior successorPrior,
+	successorFacts int,
+	observer *successorObserver,
+) (carry.NonCarriedGuardOutcome, error) {
+	primary := carry.NonCarriedGuardSide{
+		GenerationID: prior.sizingID,
+		Collector:    prior.counts.Collector,
+	}
+	var secondary *carry.NonCarriedGuardSide
+	other := prior.activeSide
+	if prior.fromActive {
+		other = prior.candidateSide
+	}
+	if other.sized && other.id != "" && other.id != prior.sizingID {
+		secondary = &carry.NonCarriedGuardSide{
+			GenerationID: other.id,
+			Collector:    other.counts.Collector,
+		}
+	}
+	return carry.EvaluateNonCarriedGuard(ctx, tx, scopeID, primary, secondary, successorFacts, observer.nonCarried)
 }

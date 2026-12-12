@@ -160,6 +160,12 @@ const (
 	// benignly — the first committed generation is final and nothing may
 	// supersede it. A prior that only failed does not trigger this rule.
 	SuccessorGuardRuleWriteOnce = "write_once"
+	// SuccessorGuardRuleNonCarriedLoaderFailure: a full AWS successor whose
+	// raw count fell under half the prior recorded a transient whole-service
+	// loader failure for a non-carried service (such as ssm_host_inventory or
+	// trustedadvisor) and was re-evaluated after excluding that service's
+	// prior rows and aws_warning rows from both sides (#12590).
+	SuccessorGuardRuleNonCarriedLoaderFailure = "non_carried_loader_failure"
 	// SuccessorGuardRuleOther counts a rule outside this set.
 	SuccessorGuardRuleOther = "other"
 )
@@ -188,6 +194,7 @@ var successorGuardRules = [...]string{
 	SuccessorGuardRuleFileUnionBound,
 	SuccessorGuardRuleFileUnionExact,
 	SuccessorGuardRuleWriteOnce,
+	SuccessorGuardRuleNonCarriedLoaderFailure,
 	SuccessorGuardRuleOther,
 }
 

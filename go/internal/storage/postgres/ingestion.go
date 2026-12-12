@@ -301,7 +301,7 @@ func (s IngestionStore) commitScopeGeneration(
 	currentGenerationRepos := make(map[string]relationships.CatalogEntry)
 	currentGenerationRepoObservedAt := make(map[string]time.Time)
 	relationshipStore := NewRelationshipStore(tx)
-	successorObserver := newSuccessorObserver(generation)
+	successorObserver := newSuccessorObserverForScope(scopeValue, generation)
 	argoCDIndexObserver := backfill.NewArgoCDManifestScopeObserver()
 	stageStart = time.Now()
 	factStats, err := upsertStreamingFacts(

@@ -17,12 +17,13 @@ func TestDecideSuccessorCells(t *testing.T) {
 	t.Parallel()
 
 	cells := []struct {
-		name       string
-		in         SuccessorGuardInput
-		wantRefuse bool
-		wantProbe  bool
-		wantRule   string
-		wantBound  int
+		name               string
+		in                 SuccessorGuardInput
+		wantRefuse         bool
+		wantProbe          bool
+		wantNonCarriedProb bool
+		wantRule           string
+		wantBound          int
 	}{
 		{
 			name:     "trusted deletion stores an empty successor",
@@ -176,6 +177,29 @@ func TestDecideSuccessorCells(t *testing.T) {
 			in:       SuccessorGuardInput{PriorFound: true, PriorCollector: 0, SuccessorFacts: 3, Delta: true, AnchorFiles: 100, TouchedOrLive: 100},
 			wantRule: telemetry.SuccessorGuardRuleNoPrior,
 		},
+		{
+			name:     "full successor with non-carried loader failure already at half stores without probing",
+			in:       SuccessorGuardInput{PriorFound: true, PriorCollector: 10, SuccessorFacts: 5, HasNonCarriedLoaderFailure: true},
+			wantRule: telemetry.SuccessorGuardRuleCollectorRatio,
+		},
+		{
+			name:               "full successor under half with non-carried loader failure asks for non-carried probe",
+			in:                 SuccessorGuardInput{PriorFound: true, PriorCollector: 10, SuccessorFacts: 3, HasNonCarriedLoaderFailure: true},
+			wantNonCarriedProb: true,
+			wantRule:           telemetry.SuccessorGuardRuleNonCarriedLoaderFailure,
+		},
+		{
+			name:       "empty successor refuses even with HasNonCarriedLoaderFailure set",
+			in:         SuccessorGuardInput{PriorFound: true, PriorCollector: 10, SuccessorFacts: 0, HasNonCarriedLoaderFailure: true},
+			wantRefuse: true,
+			wantRule:   telemetry.SuccessorGuardRuleEmpty,
+		},
+		{
+			name:       "orphan prior still refuses under orphan_fallback even with HasNonCarriedLoaderFailure set",
+			in:         SuccessorGuardInput{PriorFound: true, PriorCollector: 40, PriorOrphan: true, SuccessorFacts: 10, HasNonCarriedLoaderFailure: true},
+			wantRefuse: true,
+			wantRule:   telemetry.SuccessorGuardRuleOrphanFallback,
+		},
 	}
 	for _, cell := range cells {
 		t.Run(cell.name, func(t *testing.T) {
@@ -187,14 +211,17 @@ func TestDecideSuccessorCells(t *testing.T) {
 			if got.NeedsProbe != cell.wantProbe {
 				t.Errorf("NeedsProbe = %v, want %v", got.NeedsProbe, cell.wantProbe)
 			}
+			if got.NeedsNonCarriedProbe != cell.wantNonCarriedProb {
+				t.Errorf("NeedsNonCarriedProbe = %v, want %v", got.NeedsNonCarriedProbe, cell.wantNonCarriedProb)
+			}
 			if got.Rule != cell.wantRule {
 				t.Errorf("Rule = %q, want %q", got.Rule, cell.wantRule)
 			}
 			if got.UnionLowerBound != cell.wantBound {
 				t.Errorf("UnionLowerBound = %d, want %d", got.UnionLowerBound, cell.wantBound)
 			}
-			if got.NeedsProbe && got.Refuse {
-				t.Error("a decision that asks for a probe must not also refuse: the bound only under-estimates")
+			if (got.NeedsProbe || got.NeedsNonCarriedProbe) && got.Refuse {
+				t.Error("a decision that asks for a probe must not also refuse")
 			}
 		})
 	}
@@ -232,6 +259,143 @@ func TestDecideDeltaFileUnionCells(t *testing.T) {
 			}
 			if union != cell.wantUnion {
 				t.Errorf("union = %d, want %d", union, cell.wantUnion)
+			}
+		})
+	}
+}
+
+// TestDecideNonCarriedLoaderFailureCells pins the #12590 adjusted ratio verdict
+// after probing the prior generation for rows of transiently failed non-carried
+// AWS services and aws_warning rows.
+func TestDecideNonCarriedLoaderFailureCells(t *testing.T) {
+	t.Parallel()
+
+	cells := []struct {
+		name              string
+		priorCollector    int
+		priorExcluded     int
+		priorWarnings     int
+		successorFacts    int
+		successorWarnings int
+		wantRefuse        bool
+		wantAdjPrior      int
+		wantAdjSuccessor  int
+	}{
+		{
+			name:              "ssm-heavy prior with healthy other services stores",
+			priorCollector:    10,
+			priorExcluded:     8,
+			priorWarnings:     0,
+			successorFacts:    3,
+			successorWarnings: 1,
+			wantRefuse:        false,
+			wantAdjPrior:      2,
+			wantAdjSuccessor:  2,
+		},
+		{
+			name:              "ssm-heavy prior with surviving services at exactly half stores",
+			priorCollector:    1000,
+			priorExcluded:     800,
+			priorWarnings:     0,
+			successorFacts:    101,
+			successorWarnings: 1,
+			wantRefuse:        false,
+			wantAdjPrior:      200,
+			wantAdjSuccessor:  100,
+		},
+		{
+			name:              "ssm-heavy prior with surviving services under half refuses",
+			priorCollector:    1000,
+			priorExcluded:     800,
+			priorWarnings:     0,
+			successorFacts:    100,
+			successorWarnings: 1,
+			wantRefuse:        true,
+			wantAdjPrior:      200,
+			wantAdjSuccessor:  99,
+		},
+		{
+			name:              "warning-only successor over ssm-heavy prior refuses even when warning count would cover surviving prior",
+			priorCollector:    802,
+			priorExcluded:     800,
+			priorWarnings:     0,
+			successorFacts:    1,
+			successorWarnings: 1,
+			wantRefuse:        true,
+			wantAdjPrior:      2,
+			wantAdjSuccessor:  0,
+		},
+		{
+			name:              "warning-only successor over 100-percent ssm prior refuses",
+			priorCollector:    800,
+			priorExcluded:     800,
+			priorWarnings:     0,
+			successorFacts:    1,
+			successorWarnings: 1,
+			wantRefuse:        true,
+			wantAdjPrior:      0,
+			wantAdjSuccessor:  0,
+		},
+		{
+			name:              "100-percent ssm prior with new non-warning fact in successor stores",
+			priorCollector:    800,
+			priorExcluded:     800,
+			priorWarnings:     0,
+			successorFacts:    2,
+			successorWarnings: 1,
+			wantRefuse:        false,
+			wantAdjPrior:      0,
+			wantAdjSuccessor:  1,
+		},
+		{
+			name:              "persistent warnings on both generations do not mask vanished real facts",
+			priorCollector:    807,
+			priorExcluded:     800,
+			priorWarnings:     5,
+			successorFacts:    6,
+			successorWarnings: 6,
+			wantRefuse:        true,
+			wantAdjPrior:      2,
+			wantAdjSuccessor:  0,
+		},
+		{
+			name:              "persistent warnings on both generations allow healthy surviving facts to store",
+			priorCollector:    807,
+			priorExcluded:     800,
+			priorWarnings:     5,
+			successorFacts:    8,
+			successorWarnings: 6,
+			wantRefuse:        false,
+			wantAdjPrior:      2,
+			wantAdjSuccessor:  2,
+		},
+		{
+			name:              "zero excluded prior rows refuses even when prior warnings alone would shrink denominator",
+			priorCollector:    20,
+			priorExcluded:     0,
+			priorWarnings:     10,
+			successorFacts:    6,
+			successorWarnings: 1,
+			wantRefuse:        true,
+			wantAdjPrior:      10,
+			wantAdjSuccessor:  5,
+		},
+	}
+	for _, cell := range cells {
+		t.Run(cell.name, func(t *testing.T) {
+			t.Parallel()
+			refuse, adjPrior, adjSuccessor := DecideNonCarriedLoaderFailure(
+				cell.priorCollector, cell.priorExcluded, cell.priorWarnings,
+				cell.successorFacts, cell.successorWarnings,
+			)
+			if refuse != cell.wantRefuse {
+				t.Errorf("refuse = %v, want %v", refuse, cell.wantRefuse)
+			}
+			if adjPrior != cell.wantAdjPrior {
+				t.Errorf("adjustedPrior = %d, want %d", adjPrior, cell.wantAdjPrior)
+			}
+			if adjSuccessor != cell.wantAdjSuccessor {
+				t.Errorf("adjustedSuccessor = %d, want %d", adjSuccessor, cell.wantAdjSuccessor)
 			}
 		})
 	}
