@@ -105,7 +105,7 @@
          | [match("--build-arg(?:\\s+|=)[\"']?((?:ESHU_)?(?:GO|ALPINE|XX)_IMAGE)[\"']?(?=\\s|$)"; "gi")]
          | .[]
          | "\($at): run step --build-arg \(.captures[0].string) must not omit =${{ env.\(.captures[0].string) }}"),
-        (if ((.run // "") | gsub("\\\\\n"; " ") | test("(^|\\s)--build-context(\\s|=|$)"; "i"))
+        (if ((.run // "") | gsub("\\\\\n"; " ") | test("(^|[^a-zA-Z0-9_-])--build-context([^a-zA-Z0-9_-]|$)"; "i"))
          then "\($at): run step must not pass --build-context in PR workflow" else empty end),
         (if ((.run // "") | gsub("\\\\\n"; " ") | test(
             "docker\\s+([a-z-]+\\s+)?(push|login)\\b|(^|\\s)--push\\b|imagetools\\s+create"

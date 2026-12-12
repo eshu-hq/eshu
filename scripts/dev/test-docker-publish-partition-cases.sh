@@ -413,4 +413,12 @@ run_partition_selftests() {
   expect_case_violation "${workflow}" "${pscratch}/pr-run-build-context.yml" "${caller_workflow}" \
     'run step must not pass --build-context' \
     'PR verify-satellite-gates --build-context override'
+
+  sed 's|--build-arg "ESHU_GO_IMAGE=\${{ env.ESHU_GO_IMAGE }}"|"--build-context=golang=docker-image://golang:latest" --build-arg "ESHU_GO_IMAGE=${{ env.ESHU_GO_IMAGE }}"|' \
+    "${pr_workflow}" > "${pscratch}/pr-run-build-context-quoted.yml"
+  cmp -s "${pr_workflow}" "${pscratch}/pr-run-build-context-quoted.yml" &&
+    fail 'seeded PR run quoted --build-context mutation changed nothing'
+  expect_case_violation "${workflow}" "${pscratch}/pr-run-build-context-quoted.yml" "${caller_workflow}" \
+    'run step must not pass --build-context' \
+    'PR verify-satellite-gates quoted --build-context override'
 }
