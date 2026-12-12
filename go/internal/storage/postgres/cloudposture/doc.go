@@ -12,6 +12,8 @@
 // lock keyed via hashtextextended. Writes are idempotent and guarded
 // monotonically by (fencing_token, observed_at), superseded generations are
 // skipped cleanly, and absent rows are pruned only for complete generations.
+// A finding write can limit that prune to some source services
+// ([FindingGenerationWrite].PruneSourceServices).
 //
 // [SnapshotStore] writes immutable date-bucketed rows into
 // cloud_vulnerability_snapshots via ON CONFLICT DO NOTHING so longitudinal

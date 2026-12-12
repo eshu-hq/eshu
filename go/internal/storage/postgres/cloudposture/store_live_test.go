@@ -40,6 +40,10 @@ func TestCloudPostureStoresLiveRoundTripReplayAndFencing(t *testing.T) {
 	day1 := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
 	seedCloudPostureScope(ctx, t, database, scopeID, "gen-1", "gen-1", t1)
 
+	t.Run("finding prune limited to source services", func(t *testing.T) {
+		assertFindingPruneSourceServices(ctx, t, database)
+	})
+
 	// 1. PostureStore: round-trip, replay idempotency, complete prune, superseded skip,
 	// partial no-prune, non-superseded SQL fencing rejection, and empty complete prune.
 	pWrite1 := cloudposture.PostureGenerationWrite{

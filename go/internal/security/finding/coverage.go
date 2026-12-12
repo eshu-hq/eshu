@@ -12,7 +12,8 @@ import "strings"
 // label, so a slice such as core is a shard that collects several services and
 // reads like an unsliced scope. A shard named after a dedicated service that
 // also collects others still reads as that one service: nothing in the scope ID
-// or the facts says otherwise.
+// or the facts says otherwise, so the coordinator refuses such an AWS
+// activation at startup (eshu-hq/eshu#12543).
 func DedicatedServiceSlice(slice string) string {
 	switch name := strings.ToLower(strings.TrimSpace(slice)); name {
 	case "guardduty", "securityhub", "config", "health":

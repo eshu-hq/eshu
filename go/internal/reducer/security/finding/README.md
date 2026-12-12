@@ -34,7 +34,12 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   holds no evidence at all. A generation that holds only other evidence, such
   as Trusted Advisor facts or an organizations account resource, retracts no
   findings. A scope dedicated to a finding service retracts that service
-  whenever the pass runs. A warning counts whatever its `warning_kind` or
+  whenever the pass runs. The finding store prune follows the graph
+  retraction (#12543): a multi-service scope prunes the whole scope, and a
+  dedicated scope sets `FindingGenerationWrite.PruneSourceServices` to the
+  observed services plus the slice's own finding service (both `inspector2`
+  and `inspector` on that slice), so a service the pass does not retract keeps
+  its Postgres rows as it keeps its graph nodes. A warning counts whatever its `warning_kind` or
   `error_class`, because the collector attempted the service in this
   generation, so its records in the generation are its whole answer. Records it
   did commit (a truncation or partial-unavailability warning can sit beside

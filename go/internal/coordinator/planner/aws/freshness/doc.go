@@ -26,7 +26,13 @@
 // any other shape. MatchComponentTarget matches account and service, accepts
 // the region from allowed_regions or awsfreshness.GlobalRegion, and returns the
 // narrowest matching entry's allowed_services count as the root's first
-// tie-break. The parent coordinator owns scheduling order, the plan-key clock,
+// tie-break.
+//
+// CheckServiceSlice (#12543) serves the parent's startup validation: a host
+// scope slice that secfinding.DedicatedServiceSlice dedicates to one service
+// may not allow another, and it returns *ServiceSliceError when it does.
+//
+// The parent coordinator owns scheduling order, the plan-key clock,
 // trigger claim leases, durable open-target admission, retries, and telemetry;
 // this package resolves no credentials and makes no AWS API call.
 package freshness

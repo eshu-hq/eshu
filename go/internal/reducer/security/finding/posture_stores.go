@@ -110,7 +110,6 @@ func serviceMatchesSlice(sourceService, slice string) bool {
 }
 
 type batchServiceCoverage struct {
-	isAWS bool
 	// rawSlice is the scope's 4th part as written, for the completion record.
 	rawSlice string
 	// serviceSlice is the service the scope's slice is dedicated to, "" when the
@@ -185,7 +184,7 @@ func computeBatchServiceCoverage(
 	hasTransientTAWarning bool,
 	quarantinedInspector2 bool,
 ) batchServiceCoverage {
-	_, _, rawSlice, isAWS := cloudjoin.ParseAWSScopeID(scopeID)
+	_, _, rawSlice, _ := cloudjoin.ParseAWSScopeID(scopeID)
 	serviceSlice := normalizeScopeServiceSlice(rawSlice)
 	factServices := make(map[string]struct{})
 	for _, svc := range collectSourceServices(decoded) {
@@ -234,7 +233,6 @@ func computeBatchServiceCoverage(
 	emptyGen := !hasFindings && !hasPostures && !hasTAChecks && !hasTAResources &&
 		!hasAccountMeta && !controlPlane.hasAnyControlPlane() && len(warningServices) == 0 && !hasTAWarning
 	return batchServiceCoverage{
-		isAWS:                   isAWS,
 		rawSlice:                rawSlice,
 		serviceSlice:            serviceSlice,
 		observedFindingServices: observed,
@@ -288,16 +286,6 @@ func (c batchServiceCoverage) shouldRetractFindings() bool {
 
 func (c batchServiceCoverage) shouldPersistFindings() bool {
 	return c.shouldRetractFindings()
-}
-
-func (c batchServiceCoverage) findingStoreComplete() bool {
-	if c.isAWS && c.serviceSlice != "" {
-		return isFindingServiceSlice(c.serviceSlice)
-	}
-	if c.serviceSlice == "" {
-		return c.shouldRetractFindings()
-	}
-	return false
 }
 
 // shouldPersistTAChecks reports whether the pass replaces the scope's Trusted
@@ -400,12 +388,13 @@ func (h Handler) persistPostgresStores(
 	}
 	if h.FindingStore != nil && coverage.shouldPersistFindings() {
 		res, err := h.FindingStore.ReplaceScopeGeneration(ctx, cloudposture.FindingGenerationWrite{
-			ScopeID:         intent.ScopeID,
-			GenerationID:    intent.GenerationID,
-			Complete:        coverage.findingStoreComplete(),
-			FencingToken:    fence.fencingToken,
-			HasFencingToken: fence.hasFencingToken,
-			Rows:            pgFindingRows,
+			ScopeID:             intent.ScopeID,
+			GenerationID:        intent.GenerationID,
+			Complete:            true,
+			FencingToken:        fence.fencingToken,
+			HasFencingToken:     fence.hasFencingToken,
+			PruneSourceServices: coverage.findingPruneSources(),
+			Rows:                pgFindingRows,
 		})
 		if err != nil {
 			return fmt.Errorf("persist cloud vulnerability findings: %w", err)

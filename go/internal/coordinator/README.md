@@ -400,6 +400,11 @@ are in [semantic/README.md](semantic/README.md).
 - AWS freshness handoff claims at most 100 coalesced triggers per reconcile
   tick and uses the existing workflow work-item queue; it does not bypass
   collector claim fairness or create graph writes directly.
+- AWS activation slice check (#12543). `Config.Validate` fails startup with a
+  `*freshness.ServiceSliceError` when an enabled, claim-enabled `aws`
+  activation's `aws:<account>:<region>:<slice>` host scope names a dedicated
+  service (`secfinding.DedicatedServiceSlice`) and its `target_scopes` allow
+  another one. The finding reducer reads such a shard as that one service.
 - AWS freshness component routing (#12470,
   `service_aws_freshness_component.go`). The in-tree route stays first and
   unchanged. Only when no in-tree instance authorizes a trigger does the

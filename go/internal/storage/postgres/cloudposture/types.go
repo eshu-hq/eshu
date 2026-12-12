@@ -206,7 +206,11 @@ type FindingGenerationWrite struct {
 	FencingToken    int64
 	HasFencingToken bool
 	PruneWatermark  time.Time
-	Rows            []FindingRow
+	// PruneSourceServices limits a complete write's prune to rows of these
+	// source services. Nil prunes the whole scope; an empty non-nil slice
+	// prunes nothing.
+	PruneSourceServices []string
+	Rows                []FindingRow
 }
 
 // FindingFilter bounds reads from cloud_vulnerability_findings.

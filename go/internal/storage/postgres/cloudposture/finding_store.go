@@ -28,7 +28,8 @@ func NewFindingStore(database db.ExecQueryer) *FindingStore {
 
 // ReplaceScopeGeneration applies one scope generation atomically into
 // cloud_vulnerability_findings with monotonic fencing and optional
-// complete-generation pruning.
+// complete-generation pruning, limited to write.PruneSourceServices when that
+// is non-nil.
 func (s *FindingStore) ReplaceScopeGeneration(ctx context.Context, write FindingGenerationWrite) (WriteResult, error) {
 	if s == nil {
 		return WriteResult{}, fmt.Errorf("finding store is nil")
@@ -86,7 +87,7 @@ func (s *FindingStore) ReplaceScopeGeneration(ctx context.Context, write Finding
 		if fence.skip {
 			result.PruneStatus = PruneStatusSkipped
 		} else {
-			res, err := execPruneFindings(sg.ctx, sg.tx, write.ScopeID, rows, fence)
+			res, err := execPruneFindings(sg.ctx, sg.tx, write.ScopeID, rows, write.PruneSourceServices, fence)
 			if err != nil {
 				return WriteResult{}, fmt.Errorf("prune absent cloud_vulnerability_findings rows: %w", err)
 			}
@@ -194,7 +195,16 @@ type findingKey struct {
 	dedupKey      string
 }
 
-func execPruneFindings(ctx context.Context, tx db.Transaction, scopeID string, keep []FindingRow, fence pruneFence) (sql.Result, error) {
+// execPruneFindings deletes the scope's fenced rows absent from keep. A non-nil
+// pruneSources limits the delete to rows of those source services.
+func execPruneFindings(
+	ctx context.Context,
+	tx db.Transaction,
+	scopeID string,
+	keep []FindingRow,
+	pruneSources []string,
+	fence pruneFence,
+) (sql.Result, error) {
 	n := len(keep)
 	providers := make([]string, n)
 	sources := make([]string, n)
@@ -207,12 +217,12 @@ func execPruneFindings(ctx context.Context, tx db.Transaction, scopeID string, k
 	if fence.hasToken {
 		return tx.ExecContext(ctx, pruneAbsentFindingsSQL,
 			scopeID, array.StringArray(providers), array.StringArray(sources), array.StringArray(dedups),
-			fence.token, fence.watermark,
+			fence.token, fence.watermark, array.StringArray(pruneSources),
 		)
 	}
 	return tx.ExecContext(ctx, pruneAbsentFindingsByWatermarkSQL,
 		scopeID, array.StringArray(providers), array.StringArray(sources), array.StringArray(dedups),
-		fence.watermark,
+		fence.watermark, array.StringArray(pruneSources),
 	)
 }
 

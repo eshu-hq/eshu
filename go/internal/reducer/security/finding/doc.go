@@ -20,7 +20,12 @@
 // generation names a finding service (finding or posture facts, a control-plane
 // resource, or a live aws_warning naming guardduty, securityhub, or inspector2)
 // or holds no evidence at all, and a scope dedicated to a finding service
-// retracts that service whenever the pass runs. A warning covers its service
+// retracts that service whenever the pass runs. The finding store write prunes
+// the same source services the graph retraction covers: the whole scope on a
+// multi-service scope, and on a dedicated scope only the services the
+// generation observed plus the slice's own finding service (with the legacy
+// inspector token), so neither store drops a finding the other keeps
+// (eshu-hq/eshu#12543). A warning covers its service
 // whatever its kind or error class, because the collector attempted the service
 // in this generation, so the service's records in the generation are its whole
 // answer: whatever it did commit, including rows carried forward after a
