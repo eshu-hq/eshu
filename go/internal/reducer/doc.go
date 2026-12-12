@@ -53,16 +53,16 @@
 // The repo-dependency runner claims and releases its partition lease on
 // contexts that ignore its cancellation, each bounded at 10s, so a stalled
 // database can delay shutdown by up to 20s (10s claim + 10s release; #12508).
-// The release COMMIT is inside the release bound: the pgx stdlib driver commits
-// on the context the transaction began with, so the caller returns at its
-// deadline. There pgx closes the connection and sends a cancel request. A
-// COMMIT cancelled while PostgreSQL still runs pre-commit work (deferred
-// triggers and constraint checks; this release has none) aborts, and the lease
-// stays held until its TTL. Once PostgreSQL starts writing the commit record
-// (HOLD_INTERRUPTS in CommitTransaction), it holds the cancel: a COMMIT waiting
-// on WAL flush or synchronous replication commits despite it, as does one whose
-// cancel never reaches the server. The caller's error does not say whether the
-// release committed.
+// Each claim and release is one batch sent in one flush on that bounded
+// context (#12568), so the release COMMIT is inside the release bound and
+// the caller returns at its deadline. There pgx closes the connection and
+// sends a cancel request. A COMMIT cancelled while PostgreSQL still runs
+// pre-commit work (deferred triggers and constraint checks; this release has
+// none) aborts, and the lease stays held until its TTL. Once PostgreSQL
+// starts writing the commit record (HOLD_INTERRUPTS in CommitTransaction),
+// it holds the cancel: a COMMIT waiting on WAL flush or synchronous
+// replication commits despite it, as does one whose cancel never reaches the
+// server. The caller's error does not say whether the release committed.
 // Every sibling lease runner follows the same claim and release bound since
 // #12560, including a release after every claim error.
 // Workload projection inputs and deployable-unit correlation gate their

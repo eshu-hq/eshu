@@ -131,24 +131,24 @@ func TestReleasePartitionLeaseQueuesBehindBlockedClaimAgainstPostgres(t *testing
 
 // TestReleasePartitionLeaseCommitHonorsCallerDeadlineAgainstPostgres is the
 // live proof that the release COMMIT is bounded by the caller's context
-// (#12508). ReleasePartitionLease begins its transaction on the caller's
-// context, and the pgx stdlib driver commits on that same context, so a COMMIT
-// that stalls on the server returns to the caller at the deadline instead of
-// waiting for the server. A deferred constraint trigger that sleeps makes the
+// (#12508). ReleasePartitionLease sends its whole transaction, BEGIN through
+// COMMIT, as one locked write batch on the caller's context (#12568), so a
+// COMMIT that stalls on the server returns to the caller at the deadline
+// instead of waiting for the server. A deferred constraint trigger that sleeps makes the
 // COMMIT itself stall; every statement before it runs at full speed. A release
-// that began its transaction on a context without the caller's deadline waits
-// out the whole 6s stall and fails the upper elapsed bound; one that re-bound
-// Begin with a shorter deadline of its own (a 1s bound) returns before the
+// that sent its batch on a context without the caller's deadline waits out the
+// whole 6s stall and fails the upper elapsed bound; one that re-bound the
+// batch with a shorter deadline of its own (a 1s bound) returns before the
 // caller's and fails the lower elapsed bound. The live window is the 2s
 // deadline minus 250ms to plus 1s, so a substituted 3s bound sits exactly at
 // the ceiling: this test does not claim to kill it, or any bound inside the
 // window, with real margin. The hermetic
-// TestReleasePartitionLeaseRunsEveryStepUnderTheCallersDeadline pins the exact
-// deadline and cancellation Begin and each statement receive, and is what
-// kills substituted bounds. The live test runs once over the
+// TestReleasePartitionLeaseRunsTheBatchUnderTheCallersDeadline pins the exact
+// deadline and cancellation the batch receives, and is what kills substituted
+// bounds. The live test runs once over the
 // bare SQLDB and once over the InstrumentedDB the repo-dependency runner
 // releases through in production, so a wrapper that drops the caller's
-// context at Begin fails its subtest.
+// context at the batch fails its subtest.
 //
 // When the deadline fires mid-COMMIT, pgx closes the connection and sends the
 // server a cancel request (pgconn asyncClose). The proof stalls the COMMIT in
@@ -202,13 +202,13 @@ func proveReleaseCommitHonorsDeadline(t *testing.T, dsn string, wrap func(*sql.D
 		releaseDeadline = 2 * time.Second
 		commitStall     = 6 * time.Second
 		// earlySlack is how far before the deadline the release may return:
-		// a release whose Begin was bounded by a shorter context than the
+		// a release whose batch was bounded by a shorter context than the
 		// caller's returns early and fails the lower bound.
 		earlySlack = 250 * time.Millisecond
 		// lateSlack covers connection teardown after the deadline fires,
 		// plus scheduler and GC stalls on shared hosted runners. At 1s the
 		// ceiling is 3s: only the 6s no-cancel stall is killed live with
-		// real margin (3s past the ceiling). A substituted 3s Begin bound
+		// real margin (3s past the ceiling). A substituted 3s batch bound
 		// returns at the ceiling itself, so killing it is not claimed
 		// here; the hermetic deadline test kills substituted bounds.
 		lateSlack = 1 * time.Second
@@ -279,7 +279,7 @@ func proveReleaseCommitHonorsDeadline(t *testing.T, dsn string, wrap func(*sql.D
 		t.Fatalf("no backend was seen sleeping in COMMIT; the trigger did not stall the release COMMIT")
 	}
 	// Both bounds matter. The upper bound fails a COMMIT that ignored the
-	// caller's context; the lower bound fails a Begin that swapped in a shorter
+	// caller's context; the lower bound fails a batch that swapped in a shorter
 	// deadline of its own (a context stripped of the caller's deadline and
 	// re-bounded, or an early cancel), which would otherwise pass the upper bound.
 	if elapsed < releaseDeadline-earlySlack {

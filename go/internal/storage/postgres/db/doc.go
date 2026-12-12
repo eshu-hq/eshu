@@ -59,6 +59,16 @@
 // two atomic counters per stage with no lock and no growth, and it carries no
 // SQL text, error text, or identifier.
 //
+// LockedWriteBatcher, LockedWriteBatch, LockedWriteResult, and
+// ErrLockedWriteBatchUnsupported are the capability for one explicit READ
+// COMMITTED transaction (BEGIN, a lock statement, a write, COMMIT) sent in one
+// client flush, so no client round trip falls inside the lock (#12568). The
+// partition lease claim and release require it; a handle without it gets
+// ErrLockedWriteBatchUnsupported and no fallback. A batch also needs an
+// extended-protocol exec mode: under default_query_exec_mode=simple_protocol
+// the adapter refuses it with ErrLockedWriteBatchUnsupported and runs no
+// statement.
+//
 // The concrete adapters (SQLDB, SQLTx, SQLQueryer), the schema bootstrap and
 // migration ledger, and the advisory-lock machinery stay in the root package
 // with the types they guard. SQLDB.withSchemaBootstrapLock satisfies the

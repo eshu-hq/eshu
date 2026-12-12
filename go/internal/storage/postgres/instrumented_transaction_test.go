@@ -6,7 +6,6 @@ package postgres
 import (
 	"context"
 	"database/sql"
-	"slices"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -202,49 +201,13 @@ func TestInstrumentedDBBeginReadOnlyRepeatableReadRequiresCapability(t *testing.
 	}
 }
 
-// TestReleasePartitionLeaseTransactionEmitsAttributableSpans keeps the release's
-// lock wait separable from its UPDATE (#12508): both run inside a transaction,
-// so each needs its own postgres.exec span with a distinct query summary.
-func TestReleasePartitionLeaseTransactionEmitsAttributableSpans(t *testing.T) {
-	t.Parallel()
-
-	recorder := tracetest.NewSpanRecorder()
-	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
-	instrumented := &InstrumentedDB{
-		Inner:     &instrumentedTestBeginner{},
-		Tracer:    provider.Tracer("test"),
-		StoreName: "reducer",
-	}
-
-	err := NewSharedIntentStore(instrumented).ReleasePartitionLease(
-		context.Background(), "repo_dependency", 0, 4, "worker-1")
-	if err != nil {
-		t.Fatalf("ReleasePartitionLease() error = %v", err)
-	}
-
-	var summaries []string
-	for _, span := range recorder.Ended() {
-		if span.Name() != telemetry.SpanPostgresExec {
-			t.Fatalf("span name = %q, want %q", span.Name(), telemetry.SpanPostgresExec)
-		}
-		for _, attr := range span.Attributes() {
-			if string(attr.Key) == "db.query.summary" {
-				summaries = append(summaries, attr.Value.AsString())
-			}
-		}
-	}
-	want := []string{"shared_partition_lease_release_lock", "shared_partition_lease_release_update"}
-	if !slices.Equal(summaries, want) {
-		t.Fatalf("release span summaries = %v, want %v", summaries, want)
-	}
-}
-
-// TestInstrumentedTransactionExecSpanIsOptIn keeps per-statement spans off the
-// bulk writers (#12508 review). Writers such as clouddns and cloudposture label
-// a whole transaction with db.WithQuerySummary and exec once per batch; that
-// label alone must not give each batch a postgres.exec span. Only a statement
-// opted in through withTransactionExecSpan gets one.
-func TestInstrumentedTransactionExecSpanIsOptIn(t *testing.T) {
+// TestInstrumentedTransactionExecEmitsNoSpan keeps per-statement spans off
+// transactional writers (#12508 review). Writers such as clouddns and
+// cloudposture label a whole transaction with db.WithQuerySummary and exec once
+// per batch; that label must not give each batch a postgres.exec span. The
+// partition lease claim and release, which need their own span, send a locked
+// write batch instead (#12568).
+func TestInstrumentedTransactionExecEmitsNoSpan(t *testing.T) {
 	t.Parallel()
 
 	recorder := tracetest.NewSpanRecorder()
@@ -266,12 +229,5 @@ func TestInstrumentedTransactionExecSpanIsOptIn(t *testing.T) {
 	}
 	if got := len(recorder.Ended()); got != 0 {
 		t.Fatalf("summary-labeled batch execs emitted %d spans, want 0", got)
-	}
-
-	if _, err := tx.ExecContext(withTransactionExecSpan(context.Background(), "opted_in"), "SELECT 1"); err != nil {
-		t.Fatalf("ExecContext() error = %v", err)
-	}
-	if got := len(recorder.Ended()); got != 1 {
-		t.Fatalf("opted-in exec emitted %d spans, want 1", got)
 	}
 }

@@ -195,13 +195,14 @@ type SharedIntentStore struct {
 // NewSharedIntentStore creates a shared intent store backed by the given
 // database.
 //
-// ReleasePartitionLease also needs database to implement db.Beginner (a pool
-// handle such as SQLDB or InstrumentedDB); over any other handle it returns
-// errPartitionLeaseReleaseNeedsBeginner and runs nothing. The stores this
-// package builds over a caller's handle never reach release: the
+// ClaimPartitionLease and ReleasePartitionLease also need database to
+// implement db.LockedWriteBatcher (a pool handle such as SQLDB or
+// InstrumentedDB); over any other handle they return an error wrapping
+// db.ErrLockedWriteBatchUnsupported and run nothing. The stores this package
+// builds over a caller's handle never reach claim or release: the
 // repo-dependency acceptance gate hands its transaction-backed store to its
-// callback only as a reducer.RepoDependencyProjectionIntentReader (intent reads
-// and completion), and upsertSharedIntentArtifacts only upserts intents.
+// callback only as a reducer.RepoDependencyProjectionIntentReader (intent
+// reads and completion), and upsertSharedIntentArtifacts only upserts intents.
 func NewSharedIntentStore(database db.ExecQueryer) *SharedIntentStore {
 	return &SharedIntentStore{database: database}
 }

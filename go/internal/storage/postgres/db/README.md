@@ -64,6 +64,28 @@ transaction, or a raw connection.
   must not retry, fall back to a single statement, or open independent
   snapshots. The query layer answers it as a non-retryable 503.
 - `ReadStore` -- combines cursor, row, and snapshot reads.
+- `LockedWriteBatcher` / `LockedWriteBatch` / `LockedWriteResult` --
+  sends one explicit READ COMMITTED transaction (`BEGIN ISOLATION LEVEL READ
+  COMMITTED`, a lock statement, a write, `COMMIT`) in one client flush, so no
+  client round trip falls between the lock grant and `COMMIT` (#12568). The
+  lock statement returns its server-measured wait in seconds. It returns nil
+  only after `COMMIT`; on any error the connection is rolled back or
+  discarded before the pool reuses it, and an error does not prove the
+  transaction rolled back (a lost `COMMIT` result may have committed).
+  `postgres.SQLDB` implements it and `postgres.InstrumentedDB` forwards it.
+  The partition lease claim and release require it. A flush that fits one
+  TCP segment cannot arrive in part; a partial flush (the client host dies
+  mid-write) leaves the server holding the lock, state active and wait_event
+  ClientRead, until the socket fails, and
+  `idle_in_transaction_session_timeout` does not bound that wait. The lease
+  batches are pinned to one segment by test in pgx's default
+  `cache_statement` exec mode, for typical domain and owner string lengths
+  (long keys or TLS record framing can still split the write). A batch needs an
+  extended-protocol exec mode: under `default_query_exec_mode=simple_protocol`
+  it fails with `ErrLockedWriteBatchUnsupported` and runs no statement.
+- `ErrLockedWriteBatchUnsupported` -- a handle or driver that cannot send a
+  `LockedWriteBatch`, including a pgx connection in `simple_protocol` exec
+  mode. Callers must not fall back to separate statements.
 - `SearchIndexTermCopyUnsupportedError` -- typed error a driver-capability
   check returns; satisfies `UnsupportedSearchIndexTermCopy() bool` for
   `errors.As` callers.
@@ -123,7 +145,7 @@ byte-identically from the root `adapters.go` and `status_read_telemetry.go`.
 
 ## Dependencies
 
-Only the Go standard library (`context`, `database/sql`, `fmt`, `strings`, `sync/atomic`, `time`).
+Only the Go standard library (`context`, `database/sql`, `errors`, `fmt`, `strings`, `sync/atomic`, `time`).
 The package performs no I/O and imports no Eshu package -- not even the
 postgres root. A `db` import of root (or of any package that imports root)
 would recreate the cycle this package exists to prevent.
