@@ -17,6 +17,15 @@ answering (#12610).
 
 The zero `Bound` is disabled.
 
+## Invariants
+
+- Settings are sent as PostgreSQL startup parameters rather than `SET`
+  statements to avoid an extra round trip per connection and to preserve DSN
+  overrides.
+- Do not add `transaction_timeout` here: it is unavailable before PostgreSQL 17
+  and would abort legitimate long transactions.
+- Any new pool open site that runs transactions must apply the bound.
+
 ## Callers
 
 `runtime.OpenPostgres*` (through
