@@ -4,7 +4,6 @@
 package cigates
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -75,16 +74,35 @@ func TestHeredocBudgetGateIsSelectedOnScriptsOnlyPRs(t *testing.T) {
 
 // TestHeredocBudgetStepRunsInStaticContractWorkflow pins the CI half of
 // #12612: selecting the gate is not enough, the planned static-contract
-// job must actually run the heredoc-budget CLI against the real tree.
+// gate job must run the registry row's command as an unconditional step.
 func TestHeredocBudgetStepRunsInStaticContractWorkflow(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..")
-	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "static-contract-gates.yml"))
+	reg, err := Load(filepath.Join(root, "specs", "ci-gates.v1.yaml"))
 	if err != nil {
-		t.Fatalf("read static contract workflow: %v", err)
+		t.Fatalf("Load registry: %v", err)
 	}
-	const run = "go run ./cmd/heredoc-budget -baseline ../scripts/heredoc-budget-baseline.txt"
-	if !strings.Contains(string(raw), run) {
-		t.Errorf("static-contract-gates.yml does not run %q", run)
+	idx := slices.IndexFunc(reg.Gates, func(g Gate) bool { return g.ID == "heredoc-budget" })
+	if idx < 0 || reg.Gates[idx].Local == nil {
+		t.Fatal("registry has no heredoc-budget gate with a local command")
+	}
+	want := reg.Gates[idx].Local.Command
+	gate, ok := loadWorkflowJobs(t, "static-contract-gates.yml")["gate"]
+	if !ok {
+		t.Fatal("static-contract-gates.yml has no gate job")
+	}
+	var found []readinessStep
+	for _, step := range gate.Steps {
+		if strings.Contains(step.Run, "./cmd/heredoc-budget") {
+			found = append(found, step)
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("gate job has %d heredoc-budget steps, want 1", len(found))
+	}
+	step := found[0]
+	if strings.TrimSpace(step.Run) != want || step.If != "" || step.ContinueOnError != "" {
+		t.Errorf("heredoc-budget step run=%q if=%q continue-on-error=%q, want run=%q with no if or continue-on-error",
+			step.Run, step.If, step.ContinueOnError, want)
 	}
 }
