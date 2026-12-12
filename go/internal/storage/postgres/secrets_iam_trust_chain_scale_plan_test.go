@@ -110,7 +110,7 @@ func drainSecretsIAMScaleBefore(
 	ctx context.Context,
 	db *sql.DB,
 	anchors secretsIAMTrustChainAnchors,
-) ([]string, error) {
+) (ids []string, err error) {
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("acquire before-statement connection: %w", err)
@@ -122,10 +122,10 @@ func drainSecretsIAMScaleBefore(
 	defer func() {
 		resetCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		_, _ = conn.ExecContext(resetCtx, "RESET statement_timeout")
+		if _, resetErr := conn.ExecContext(resetCtx, "RESET statement_timeout"); resetErr != nil && err == nil {
+			ids, err = nil, fmt.Errorf("reset statement_timeout after equality drain: %w", resetErr)
+		}
 	}()
-
-	var ids []string
 	var cursorObservedAt *time.Time
 	var cursorFactID string
 	for {
@@ -247,7 +247,7 @@ func timeSecretsIAMScaleBeforePages(
 	db *sql.DB,
 	anchors secretsIAMTrustChainAnchors,
 	wantCursor bool,
-) (time.Duration, time.Duration, bool, error) {
+) (firstElapsed time.Duration, cursorElapsed time.Duration, cursorFailed bool, err error) {
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		return 0, 0, false, fmt.Errorf("acquire before-statement connection: %w", err)
@@ -259,7 +259,9 @@ func timeSecretsIAMScaleBeforePages(
 	defer func() {
 		resetCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		_, _ = conn.ExecContext(resetCtx, "RESET statement_timeout")
+		if _, resetErr := conn.ExecContext(resetCtx, "RESET statement_timeout"); resetErr != nil && err == nil {
+			err = fmt.Errorf("reset statement_timeout after before timing: %w", resetErr)
+		}
 	}()
 
 	started := time.Now()
@@ -408,11 +410,21 @@ func sampleStrings(values []string) []string {
 	return values
 }
 
-// secretsIAMScaleAnchors builds the full-size query anchor arrays.
-// The values are the same strings the server-side seed generates:
-// service-account keys sha256:sa-0..255, role ARNs
-// arn:aws:iam::123456789012:role/scale-0..39, and web-identity
-// subjects sha256:sub-0..71.
+// secretsIAMScaleAnchors builds the full-size query anchor arrays
+// so every array the statement binds ($1-$7) is non-empty and all
+// 14 OR arms are evaluated per row. The matching values are the
+// same strings the server-side seed generates: service-account keys
+// sha256:sa-0..255, role ARNs
+// arn:aws:iam::123456789012:role/scale-0..39, web-identity subjects
+// sha256:sub-0..71, vault policy join keys sha256:pol-0..3 (one per
+// seeded vault auth role), and KV path fingerprints sha256:kv-0..1.
+// No fixture row carries a GCP anchor field, so the two GCP arrays
+// hold deterministic non-matching sentinels: arms 10-13 (and arm 14,
+// whose subject array matches only through its AWS field) are
+// evaluated against non-empty arrays but match no seeded row. The
+// same is true of the principal_arn and subject-array arms (4 and
+// 6), whose payload fields no fixture row carries; the seven arms
+// with matching fixture rows are 1, 2, 3, 5, 7, 8, and 9.
 func secretsIAMScaleAnchors() secretsIAMTrustChainAnchors {
 	anchors := emptySecretsIAMTrustChainAnchors()
 	for i := range secretsIAMScaleSAKeys {
@@ -423,6 +435,16 @@ func secretsIAMScaleAnchors() secretsIAMTrustChainAnchors {
 	}
 	for i := range secretsIAMScaleSubjects {
 		anchors.webIdentitySubjectFingerprints.add("sha256:sub-" + strconv.Itoa(i))
+	}
+	for i := range secretsIAMScaleVaultRoles {
+		anchors.vaultPolicyJoinKeys.add("sha256:pol-" + strconv.Itoa(i))
+	}
+	for i := range 2 {
+		anchors.vaultKVPathFingerprints.add("sha256:kv-" + strconv.Itoa(i))
+	}
+	for i := range 4 {
+		anchors.gcpPrincipalFingerprints.add("sha256:scale-nomatch-gcp-principal-" + strconv.Itoa(i))
+		anchors.gcpServiceAccountEmailDigests.add("sha256:scale-nomatch-gcp-email-" + strconv.Itoa(i))
 	}
 	return anchors
 }

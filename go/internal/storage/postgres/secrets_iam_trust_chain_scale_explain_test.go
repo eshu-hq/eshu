@@ -59,7 +59,13 @@ func setSecretsIAMScalePlanCacheMode(
 // connection under plan_cache_mode = force_generic_plan, executes it six
 // times, then captures both the JSON and text EXPLAIN (ANALYZE, BUFFERS)
 // plans from EXECUTE so rows examined, buffer counts, and the limiting
-// node reflect the generic plan rather than a custom plan.
+// node reflect the generic plan rather than a custom plan. The JSON and
+// text captures are two distinct EXECUTE executions on the immutable
+// seeded fixture: every metric asserted on (rows examined, shared
+// buffers, limiting node) comes from the JSON execution, while the text
+// plan from the second execution is logged only for its plan shape, so
+// its per-node timings and buffers can differ slightly from the JSON
+// run and must not be read as the same execution's numbers.
 func explainSecretsIAMScaleGenericPlan(
 	ctx context.Context,
 	t *testing.T,
@@ -137,6 +143,7 @@ func explainSecretsIAMScaleGenericPlan(
 		planNumber(plan.Root, "Shared Read Blocks"))
 	plan.LimitingNode = secretsIAMScaleLimitingNode(plan.Root)
 
+	t.Logf("%s: text plan below is a second EXECUTE execution; asserted metrics come from the JSON execution above", stmtName)
 	planText, err := readSecretsIAMScalePlanLines(ctx, conn, "EXPLAIN (ANALYZE, BUFFERS) "+execute)
 	if err != nil {
 		t.Fatalf("explain %s generic plan (text): %v", stmtName, err)
@@ -188,7 +195,9 @@ func explainSecretsIAMScaleBefore(
 	defer func() {
 		resetCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		_, _ = conn.ExecContext(resetCtx, "RESET statement_timeout")
+		if _, resetErr := conn.ExecContext(resetCtx, "RESET statement_timeout"); resetErr != nil {
+			t.Errorf("%s: reset statement_timeout after before explain: %v", label, resetErr)
+		}
 	}()
 
 	const beforeParamTypes = "text[], text[], text[], text[], text[], text[], text[], text[], timestamptz, text, int"
@@ -271,34 +280,46 @@ func secretsIAMScaleBeforeExecuteArgs(
 // secretsIAMScaleRowsExamined sums, over every scan node of the
 // partial index, (actual rows + rows removed by filter + rows removed
 // by index recheck) multiplied by actual loops because PostgreSQL
-// reports per-loop averages for all three counters.
+// reports per-loop averages for all three counters. In a bitmap plan
+// the filter and recheck counters sit on the Bitmap Heap Scan that
+// wraps the Bitmap Index Scan carrying Index Name, never on the
+// index node itself, so the walk also adds those two counters (times
+// the heap node's own loops) for every Bitmap Heap Scan whose
+// subtree contains the partial-index scan. That is conservative: in
+// a lossy bitmap the recheck rows are already inside the bitmap row
+// count, so the sum can only overstate heap rows visited, never hide
+// them from the rows-examined bound.
 func secretsIAMScaleRowsExamined(t *testing.T, plan secretsIAMScalePlan) int64 {
 	t.Helper()
 	var examined int64
-	found := false
-	var walk func(node map[string]any)
-	walk = func(node map[string]any) {
+	var walk func(node map[string]any) bool
+	walk = func(node map[string]any) bool {
+		isTarget := false
 		if indexName, _ := node["Index Name"].(string); indexName == secretsIAMTrustChainExpansionIndexName {
-			found = true
-			loops := planNumber(node, "Actual Loops")
-			if loops < 1 {
-				loops = 1
-			}
+			isTarget = true
+			loops := maxFloat(planNumber(node, "Actual Loops"), 1)
 			perLoop := planNumber(node, "Actual Rows") +
 				planNumber(node, "Rows Removed by Filter") +
 				planNumber(node, "Rows Removed by Index Recheck")
 			examined += int64(math.Round(perLoop * loops))
 		}
+		subtreeHasTarget := isTarget
 		if children, ok := node["Plans"].([]any); ok {
 			for _, child := range children {
-				if childNode, ok := child.(map[string]any); ok {
-					walk(childNode)
+				if childNode, ok := child.(map[string]any); ok && walk(childNode) {
+					subtreeHasTarget = true
 				}
 			}
 		}
+		if nodeType, _ := node["Node Type"].(string); nodeType == "Bitmap Heap Scan" && subtreeHasTarget && !isTarget {
+			loops := maxFloat(planNumber(node, "Actual Loops"), 1)
+			removed := planNumber(node, "Rows Removed by Filter") +
+				planNumber(node, "Rows Removed by Index Recheck")
+			examined += int64(math.Round(removed * loops))
+		}
+		return subtreeHasTarget
 	}
-	walk(plan.Root)
-	if !found {
+	if !walk(plan.Root) {
 		t.Fatalf("json plan has no scan node for %s:\n%s",
 			secretsIAMTrustChainExpansionIndexName, plan.Text)
 	}
@@ -307,20 +328,33 @@ func secretsIAMScaleRowsExamined(t *testing.T, plan secretsIAMScalePlan) int64 {
 
 // secretsIAMScaleLimitingNode names the plan node with the most self time:
 // its own Actual Total Time x loops minus that of its direct children. A
-// cumulative measure would always pick the root.
+// cumulative measure would always pick the root. Self times are computed
+// in wall time: under a Gather or Gather Merge a child's Actual Loops is
+// 1 + Workers Launched, so its Total Time x loops is a worker-sum while
+// the Gather node's own time is wall time. Descending through a Gather
+// therefore divides every descendant's worker-sum by its parallel loop
+// count (the divisor), which keeps the Gather subtraction and the
+// children's own self times on the same wall clock instead of clamping
+// the Gather self time to 0 and hiding the mismatch.
 func secretsIAMScaleLimitingNode(root map[string]any) string {
 	limiting := ""
 	var slowest float64 = -1
-	nodeTime := func(node map[string]any) float64 {
-		return planNumber(node, "Actual Total Time") * maxFloat(planNumber(node, "Actual Loops"), 1)
+	nodeTime := func(node map[string]any, divisor float64) float64 {
+		return planNumber(node, "Actual Total Time") * maxFloat(planNumber(node, "Actual Loops"), 1) / divisor
 	}
-	var walk func(node map[string]any)
-	walk = func(node map[string]any) {
-		self := nodeTime(node)
+	childDivisor := func(node map[string]any, child map[string]any, divisor float64) float64 {
+		if nodeType, _ := node["Node Type"].(string); nodeType == "Gather" || nodeType == "Gather Merge" {
+			return maxFloat(planNumber(child, "Actual Loops"), 1)
+		}
+		return divisor
+	}
+	var walk func(node map[string]any, divisor float64)
+	walk = func(node map[string]any, divisor float64) {
+		self := nodeTime(node, divisor)
 		children, _ := node["Plans"].([]any)
 		for _, child := range children {
 			if childNode, ok := child.(map[string]any); ok {
-				self -= nodeTime(childNode)
+				self -= nodeTime(childNode, childDivisor(node, childNode, divisor))
 			}
 		}
 		self = maxFloat(self, 0)
@@ -336,11 +370,11 @@ func secretsIAMScaleLimitingNode(root map[string]any) string {
 		}
 		for _, child := range children {
 			if childNode, ok := child.(map[string]any); ok {
-				walk(childNode)
+				walk(childNode, childDivisor(node, childNode, divisor))
 			}
 		}
 	}
-	walk(root)
+	walk(root, 1)
 	return limiting
 }
 

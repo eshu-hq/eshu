@@ -47,13 +47,8 @@ class ScheduledRunnerTest(unittest.TestCase):
     def test_committed_inventory_and_workflow(self) -> None:
         inventory = MODULE.load_inventory()
         self.assertGreater(len(inventory), 0)
-        self.assertNotIn(
-            "go/internal/query/code_topic_parallel_guarded_live_test.go", inventory
-        )
-        self.assertEqual(
-            {row["group"] for row in inventory.values()},
-            set(MODULE.PACKAGES),
-        )
+        self.assertNotIn("go/internal/query/code_topic_parallel_guarded_live_test.go", inventory)
+        self.assertEqual({row["group"] for row in inventory.values()}, set(MODULE.PACKAGES))
         for group in MODULE.PACKAGES:
             rows = [row for row in inventory.values() if row["group"] == group]
             self.assertGreater(len(rows), 0, group)
@@ -388,10 +383,7 @@ class ScheduledRunnerTest(unittest.TestCase):
         self.assertEqual(manifest["proof_origin"], "local_simulation")
         self.assertEqual(manifest["reviewed_head_sha"], "a" * 40)
         self.assertEqual(manifest["checkout_sha"], "b" * 40)
-        self.assertEqual(
-            manifest["inventory_sha256"],
-            MODULE.inventory_digest(MODULE.INVENTORY),
-        )
+        self.assertEqual(manifest["inventory_sha256"], MODULE.inventory_digest(MODULE.INVENTORY))
         self.assertEqual(manifest["postgres_image"], MODULE.IMAGE)
         with self.assertRaisesRegex(ValueError, "backend identity"):
             MODULE.build_manifest(
@@ -417,9 +409,7 @@ class ScheduledRunnerTest(unittest.TestCase):
             (bundle / "manifest.json").write_text(json.dumps(manifest))
             with self.assertRaisesRegex(ValueError, "local simulation"):
                 MODULE.verify_proof_bundle(bundle, inventory)
-            MODULE.verify_proof_bundle(
-                bundle, inventory, allow_local_simulation=True
-            )
+            MODULE.verify_proof_bundle(bundle, inventory, allow_local_simulation=True)
             ack_stream = bundle / "ack_family.jsonl"
             saved_ack = ack_stream.read_text()
             ack_stream.unlink()
@@ -462,9 +452,7 @@ class ScheduledRunnerTest(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as directory:
             event_path = Path(directory) / "event.json"
-            event_path.write_text(json.dumps({
-                "pull_request": {"head": {"sha": "a" * 40}},
-            }))
+            event_path.write_text(json.dumps({"pull_request": {"head": {"sha": "a" * 40}}}))
             hosted_env = {
                 "GITHUB_ACTIONS": "true",
                 "GITHUB_REPOSITORY": "eshu-hq/eshu",
@@ -483,9 +471,7 @@ class ScheduledRunnerTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "checkout SHA"):
                     MODULE.verify_hosted_environment(manifest)
                 os.environ["GITHUB_SHA"] = "b" * 40
-                event_path.write_text(json.dumps({
-                    "pull_request": {"head": {"sha": "d" * 40}},
-                }))
+                event_path.write_text(json.dumps({"pull_request": {"head": {"sha": "d" * 40}}}))
                 with self.assertRaisesRegex(ValueError, "reviewed head SHA"):
                     MODULE.verify_hosted_environment(manifest)
 

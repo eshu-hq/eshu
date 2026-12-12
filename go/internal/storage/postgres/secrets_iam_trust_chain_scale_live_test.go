@@ -41,9 +41,11 @@ const (
 // provability at small density; this test seeds at or above density
 // measured on a QA replica (operator-local record): six retained
 // generations of one kubernetes_live-style scope, four other active
-// kubernetes_live scopes carrying non-matching trust rows so every
-// anchor predicate arm is exercised, full-size anchor arrays, and a
-// decoy population spread over 9,500 active scopes. It runs the pre-fix
+// kubernetes_live scopes carrying non-matching trust rows, and every
+// bound anchor array non-empty (secretsIAMScaleAnchors), so all 14
+// OR arms are evaluated on each active index row; seven of those
+// arms also have matching fixture rows, and the rest match none. A
+// decoy population spans 9,500 active scopes. It runs the pre-fix
 // statement frozen at commit 75d6074b4b and the new partial-index
 // statements on the same rows, and requires identical fact sets (0/0),
 // a rows-examined bound of the partial index size (exact full-index
@@ -104,6 +106,17 @@ func TestSecretsIAMTrustChainExpansionScaledBeforeAfterLive(t *testing.T) {
 	// search_path, so the trigram opclasses resolve even when an earlier test
 	// in the same scheduled group already installed the extension.
 	postgresproof.InstallTrigramExtension(ctx, t, adminDB)
+	// CREATE EXTENSION IF NOT EXISTS is a no-op when a leaked schema
+	// already owns pg_trgm; fail loudly rather than lose gin_trgm_ops.
+	var trgmSchema string
+	if err := adminDB.QueryRowContext(ctx, `
+SELECT n.nspname FROM pg_extension AS e
+JOIN pg_namespace AS n ON n.oid = e.extnamespace WHERE e.extname = 'pg_trgm'`).Scan(&trgmSchema); err != nil {
+		t.Fatalf("read pg_trgm extension schema: %v", err)
+	}
+	if trgmSchema != "public" {
+		t.Fatalf("pg_trgm is installed in schema %q, want public; a leaked schema owns the extension, rerun on a clean server", trgmSchema)
+	}
 	if _, err := adminDB.ExecContext(ctx, "DROP SCHEMA IF EXISTS "+schema+" CASCADE; CREATE SCHEMA "+schema); err != nil {
 		t.Fatalf("create isolated proof schema: %v", err)
 	}
@@ -137,11 +150,11 @@ func TestSecretsIAMTrustChainExpansionScaledBeforeAfterLive(t *testing.T) {
 
 	store := NewFactStore(SQLDB{DB: db})
 	anchors := secretsIAMScaleAnchors()
-	saValues := anchors.serviceAccountJoinKeys.values()
-	roleValues := anchors.roleARNs.values()
-	subjectValues := anchors.webIdentitySubjectFingerprints.values()
-	t.Logf("anchor arrays: service_account=%d role_arn=%d subject=%d",
-		len(saValues), len(roleValues), len(subjectValues))
+	t.Logf("anchor arrays: service_account=%d role_arn=%d subject=%d policy=%d kv=%d gcp_principal=%d gcp_email=%d",
+		len(anchors.serviceAccountJoinKeys), len(anchors.roleARNs),
+		len(anchors.webIdentitySubjectFingerprints), len(anchors.vaultPolicyJoinKeys),
+		len(anchors.vaultKVPathFingerprints), len(anchors.gcpPrincipalFingerprints),
+		len(anchors.gcpServiceAccountEmailDigests))
 
 	// Accuracy first: drain the frozen pre-fix statement once with no
 	// statement_timeout on the immutable seeded fixture. Because the
@@ -159,7 +172,8 @@ func TestSecretsIAMTrustChainExpansionScaledBeforeAfterLive(t *testing.T) {
 	// S1 sparse: the seed generation is the active kubernetes
 	// generation, so the full anchor arrays traverse the whole partial
 	// index (including 4,800 non-matching active rows in other scopes)
-	// and only the vault auth roles match.
+	// and only the vault auth roles, their ACL policies, and the KV
+	// metadata match (policy and KV anchors are the seeded join keys).
 	// S2 paged: the vault generation is the excluded seed, so every
 	// active kubernetes seed row matches and the read must page.
 	shapes := []secretsIAMScaleShape{
@@ -167,7 +181,7 @@ func TestSecretsIAMTrustChainExpansionScaledBeforeAfterLive(t *testing.T) {
 			name:                   "S1 sparse",
 			seedScope:              secretsIAMScaleSeedScope,
 			seedGen:                secretsIAMScaleActiveGen,
-			wantIDs:                stats.SparseWantIDs,
+			wantIDs:                stats.SparseWantIDs + stats.VaultPolicyRows + stats.VaultKVRows,
 			wantCursor:             false,
 			wantFullIndexTraversal: true,
 		},
@@ -344,7 +358,7 @@ func runSecretsIAMScaleShape(
 	// Alternating A/B timing of the first page (and cursor page for S2)
 	// under an explicitly set and logged plan_cache_mode.
 	var afterFirst, beforeFirst, afterCursor, beforeCursor []time.Duration
-	var beforeFirstTimeouts, beforeCursorTimeouts int
+	var beforeFirstTimeouts, beforeCursorTimeouts, beforeCursorSkipped int
 	func() {
 		resetMode := setSecretsIAMScalePlanCacheMode(ctx, t, db, shape.name+" A/B timing", secretsIAMScaleTimingPlanCacheMode)
 		defer resetMode()
@@ -370,9 +384,10 @@ func runSecretsIAMScaleShape(
 							beforeFirst = append(beforeFirst, elapsed)
 							beforeCursorTimeouts++
 						} else {
+							// First page timed out; cursor page never ran.
 							beforeFirstTimeouts++
 							if shape.wantCursor {
-								beforeCursorTimeouts++
+								beforeCursorSkipped++
 							}
 						}
 						return
@@ -412,8 +427,9 @@ func runSecretsIAMScaleShape(
 		cursorMedian := medianDuration(afterCursor)
 		cursorMax := maxDuration(afterCursor)
 		beforeCursorMedian, beforeCursorSpread := formatSecretsIAMScaleBeforeSummary(beforeCursor, beforeCursorTimeouts)
-		t.Logf("%s: cursor page over %d trials: after_median=%s after_spread=%s..%s before_median=%s before_spread=%s",
-			shape.name, trials, cursorMedian, minDuration(afterCursor), cursorMax, beforeCursorMedian, beforeCursorSpread)
+		t.Logf("%s: cursor page over %d trials: after_median=%s after_spread=%s..%s before_median=%s before_spread=%s before_cursor_timeouts=%d before_cursor_skipped=%d",
+			shape.name, trials, cursorMedian, minDuration(afterCursor), cursorMax, beforeCursorMedian, beforeCursorSpread,
+			beforeCursorTimeouts, beforeCursorSkipped)
 		if fullMode && cursorMedian > secretsIAMScaleStatementBudget {
 			t.Fatalf("%s: new cursor-page median %s exceeds budget %s",
 				shape.name, cursorMedian, secretsIAMScaleStatementBudget)

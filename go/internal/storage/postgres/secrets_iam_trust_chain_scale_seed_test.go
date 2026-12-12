@@ -192,10 +192,12 @@ CROSS JOIN LATERAL (
 ) AS shape`+secretsIAMScaleK8sPayloadBodySQL, secretsIAMScaleGenerations-1, secretsIAMScaleRowsPerGen)
 
 	// Other active kubernetes_live scopes: 4,800 active-generation
-	// trust rows whose anchors match none of the query arrays, so S1
-	// and S2 evaluate every one of the 14 anchor OR arms across
-	// thousands of active index rows instead of short-circuiting on
-	// arm 1.
+	// trust rows whose anchors match none of the seven query arrays
+	// (their payloads carry only service-account, role, and subject
+	// fields, all non-matching; the policy, KV, and GCP fields are
+	// absent), so with every array non-empty S1 and S2 evaluate all
+	// 14 anchor OR arms across thousands of active index rows
+	// instead of short-circuiting on arm 1.
 	exec("seed other active kubernetes_live trust-chain rows", secretsIAMScaleInsertFactSQL+`
 SELECT 'other-k8s-s' || s || '-' || lpad(i::text, 6, '0'),
        'k8s-other-scope-' || s, 'k8s-other-gen-' || s,
