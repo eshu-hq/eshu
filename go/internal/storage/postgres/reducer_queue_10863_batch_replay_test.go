@@ -5,9 +5,7 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"fmt"
 	"sort"
 	"testing"
 	"time"
@@ -31,37 +29,12 @@ func TestReducerQueue10863BatchClaimReplay(t *testing.T) {
 		t.Skip("set ESHU_REDUCER_CLAIM_BENCH_DSN or ESHU_POSTGRES_DSN to run the 10863 batch replay")
 	}
 	ctx := context.Background()
-	database, err := sql.Open("pgx", dsn)
-	if err != nil {
-		t.Fatalf("open postgres: %v", err)
-	}
-	defer func() { _ = database.Close() }()
-	sqlConn, err := database.Conn(ctx)
-	if err != nil {
-		t.Fatalf("open dedicated postgres connection: %v", err)
-	}
-	defer func() { _ = sqlConn.Close() }()
-	conn := reducerClaimBenchmarkConn{conn: sqlConn}
-
-	schemaName := fmt.Sprintf("reducer_claim_10863_%d", time.Now().UnixNano())
-	defer func() { _, _ = conn.ExecContext(context.Background(), "DROP SCHEMA "+schemaName+" CASCADE") }()
-	if err := createReducerClaimBenchmarkSchema(ctx, conn, schemaName); err != nil {
-		t.Fatalf("create replay schema: %v", err)
-	}
-	if _, err := conn.ExecContext(ctx, MigrationSQL("fact_records")); err != nil {
-		t.Fatalf("create replay fact_records: %v", err)
-	}
-	if _, err := conn.ExecContext(ctx, MigrationSQL("cross_scope_completion_queue")); err != nil {
-		t.Fatalf("create completion events table: %v", err)
-	}
+	sqlConn, conn, schemaName := openReducerQueueReplayConn(t, ctx, dsn, "reducer_claim_10863")
 
 	now := time.Now().UTC()
 	want := seedReducerQueue10862Replay(t, ctx, conn, schemaName, now)
 	if err := analyzeReducerClaimBenchmarkTables(ctx, conn); err != nil {
 		t.Fatalf("analyze replay tables: %v", err)
-	}
-	if _, err := conn.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
-		t.Fatalf("set replay search_path: %v", err)
 	}
 
 	// Plan + buffers for one batch claim over the untouched seed, rolled

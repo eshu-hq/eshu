@@ -54,7 +54,20 @@ purpose: >
   can still pass. #12600 tracks the runtime check, from Go test events, that
   every test in a declared file runs and passes in CI instead of skipping.
   The validator also pins each row's tag against the file's actual
-  //go:build line.
+  //go:build line. Operator-gated untagged replay benchmarks outside those
+  three file categories — specifically
+  go/internal/storage/postgres/reducer_queue_10862_replay_test.go
+  (TestReducerQueue10862ReplayShapeAndDrain) and
+  go/internal/storage/postgres/reducer_queue_10863_batch_replay_test.go
+  (TestReducerQueue10863BatchClaimReplay) — do not run in CI (#12620): both
+  drain an 8,713-row QA-shape mix on a disposable PostgreSQL gated by
+  ESHU_REDUCER_CLAIM_BENCH_DSN or ESHU_POSTGRES_DSN; no CI workflow sets
+  ESHU_REDUCER_CLAIM_BENCH_DSN, workflow steps that set ESHU_POSTGRES_DSN
+  either run Go tests through explicit -run allowlists that exclude them or
+  run no Go tests (e2e-tests.yml bootstrap-index), and untagged *_replay_test.go
+  files are outside the validator's live-file set (their hermetic guards
+  TestReplay10862MixShape and
+  TestReducerQueue10862ReplayBootstrapIncludesAckMigrations run in unit CI).
 
 design: >
   One row per live test file as purpose defines it (*_live_test.go,

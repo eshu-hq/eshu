@@ -24,12 +24,16 @@
 // OpenIsolatedSchema gives one test its own schema in the database its DSN
 // names: it installs pg_trgm in public under TrigramExtensionLockKey, creates
 // prefix_<unix nanos>, runs the caller's schema setup on a pool whose
-// search_path puts that schema first, and drops it when the test ends. It is
-// subset-DDL-only since the #9299 lane: a full production bootstrap applies
-// public-qualified SECURITY DEFINER bodies that an isolated schema cannot
-// host, so full bootstraps must use OpenDisposableBootstrapDatabase. It
-// does not validate the DSN or require an opt-in; the live-postgres-readiness
-// runner checks the proof DSNs it passes.
+// search_path puts that schema first, and drops it under a bounded 2-minute
+// timeout when the test ends. It supports subset DDL as well as non-authority
+// full-bootstrap callers that run postgres.ApplyBootstrap* under the test-only
+// PublicOnly skip (which omits database-global #9299 authority migrations when
+// current_schema() != "public" and logs each skip loudly). Callers that need
+// #9299 authority tables or public-qualified SECURITY DEFINER bodies must use
+// OpenDisposableBootstrapDatabase (or OpenBootstrapTemplateClone) against a
+// disposable database's public schema instead. It does not validate the DSN or
+// require an opt-in; the live-postgres-readiness runner checks the proof DSNs
+// it passes.
 //
 // `OpenBootstrapTemplate` builds one template database per (proof server,
 // flavour) per test process with the caller's apply and caches it, so

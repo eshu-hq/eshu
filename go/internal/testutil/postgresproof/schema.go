@@ -20,6 +20,13 @@ import (
 // helpers use the same key, so their installs and this package's never race.
 const TrigramExtensionLockKey int64 = 7260006809
 
+// isolatedSchemaDropTimeout bounds DROP SCHEMA ... CASCADE during test
+// cleanup. Callers that apply the full production bootstrap leave hundreds of
+// catalog objects to cascade-drop, so the bound leaves headroom over the 30s
+// used for subset schemas (no drop time was measured) while keeping the drop
+// bounded.
+const isolatedSchemaDropTimeout = 2 * time.Minute
+
 // DeferredPartitionProofDSN returns the DSN of the disposable PostgreSQL the
 // deferred-partition and activation-obligation live proofs share:
 // ESHU_DEFERRED_PARTITION_PROOF_DSN, else ESHU_LATEST_GENERATION_PROOF_DSN. It
@@ -71,12 +78,17 @@ func InstallTrigramExtension(ctx context.Context, t testing.TB, admin *sql.DB) {
 // validate dsn or require an opt-in, and its connections do not run the infra
 // writer SET; point it only at a disposable server.
 //
-// Subset-DDL-only since the #9299 lane: apply must be a small hand-written
-// setup, never the full production bootstrap. The lane's migrations carry
-// public-qualified SECURITY DEFINER bodies that an isolated schema cannot
-// host (unqualified tables land in the isolated schema while the bodies bind
-// public), so a full bootstrap must go through
-// OpenDisposableBootstrapDatabase on a disposable database instead.
+// Both subset DDL and non-authority full-bootstrap callers are supported:
+// tests that run postgres.ApplyBootstrap* against an isolated schema rely on
+// the test-only PublicOnly skip in ApplyBootstrapWithOptions (which drops
+// database-global #9299 authority migrations when current_schema() != "public"
+// and logs each skip loudly, e.g. catalog_rollup_fact_kind_capture_live_helpers_test.go,
+// supply_chain_impact_owner_scope_fill_live_test.go, replay_live_fixture_test.go,
+// and reducer_queue_10862_replay_test.go). Callers that exercise #9299
+// authority tables or public-qualified SECURITY DEFINER bodies cannot run
+// under that skip and must use OpenDisposableBootstrapDatabase (or
+// OpenBootstrapTemplateClone) against a disposable database's public schema
+// instead.
 func OpenIsolatedSchema(t testing.TB, dsn, prefix string, apply func(context.Context, *sql.DB) error) *sql.DB {
 	t.Helper()
 	admin, err := sql.Open("pgx", dsn)
@@ -95,7 +107,7 @@ func OpenIsolatedSchema(t testing.TB, dsn, prefix string, apply func(context.Con
 		t.Fatalf("create isolated schema: %v", err)
 	}
 	t.Cleanup(func() {
-		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 30*time.Second)
+		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), isolatedSchemaDropTimeout)
 		defer cleanupCancel()
 		if _, err := admin.ExecContext(cleanupCtx, "DROP SCHEMA IF EXISTS "+quoted+" CASCADE"); err != nil {
 			t.Errorf("drop isolated schema: %v", err)

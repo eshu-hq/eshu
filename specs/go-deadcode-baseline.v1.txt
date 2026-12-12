@@ -3027,10 +3027,10 @@ internal/testutil/postgresproof/finding_write_stop.go:131:6: unreachable func: D
 internal/testutil/postgresproof/inventory.go:116:6: unreachable func: FirstSchemaObjects
 internal/testutil/postgresproof/inventory.go:91:6: unreachable func: ListSchemaObjects
 internal/testutil/postgresproof/pool.go:19:6: unreachable func: RaisePoolForConcurrentClaimers
-internal/testutil/postgresproof/schema.go:120:6: unreachable func: isolatedSchemaName
-internal/testutil/postgresproof/schema.go:124:6: unreachable func: isolatedSchemaDSN
-internal/testutil/postgresproof/schema.go:27:6: unreachable func: DeferredPartitionProofDSN
-internal/testutil/postgresproof/schema.go:80:6: unreachable func: OpenIsolatedSchema
+internal/testutil/postgresproof/schema.go:132:6: unreachable func: isolatedSchemaName
+internal/testutil/postgresproof/schema.go:136:6: unreachable func: isolatedSchemaDSN
+internal/testutil/postgresproof/schema.go:34:6: unreachable func: DeferredPartitionProofDSN
+internal/testutil/postgresproof/schema.go:92:6: unreachable func: OpenIsolatedSchema
 internal/testutil/postgresproof/template_clone.go:112:6: unreachable func: OpenBootstrapTemplate
 internal/testutil/postgresproof/template_clone.go:153:6: unreachable func: createBootstrapTemplate
 internal/testutil/postgresproof/template_clone.go:209:6: unreachable func: waitForTemplateIdle
