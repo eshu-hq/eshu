@@ -4,6 +4,7 @@
 package finding
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -17,7 +18,7 @@ func without(env facts.Envelope, field string) facts.Envelope {
 	return env
 }
 
-func forAccount(env facts.Envelope, accountID string) facts.Envelope {
+func forAccount(env facts.Envelope, accountID any) facts.Envelope {
 	env.Payload["account_id"] = accountID
 	return env
 }
@@ -55,6 +56,12 @@ func TestQuarantinedInspector2EvidenceKeepsPostures(t *testing.T) {
 		{"malformed inspector2 finding", []facts.Envelope{guardDuty, malformedServiceFinding("inspector2")}, true},
 		{"malformed legacy inspector finding", []facts.Envelope{guardDuty, malformedServiceFinding("inspector")}, true},
 		{"other account malformed posture", []facts.Envelope{guardDuty, forAccount(malformedPosture(), otherAccountID)}, false},
+		{"other account float64 malformed posture", []facts.Envelope{guardDuty, forAccount(malformedPosture(), float64(999999999999))}, false},
+		{"other account int64 undecodable warning", []facts.Envelope{guardDuty, forAccount(undecodableServiceWarning("inspector2"), int64(999999999999))}, false},
+		{"other account json number malformed finding", []facts.Envelope{guardDuty, forAccount(malformedServiceFinding("inspector2"), json.Number(otherAccountID))}, false},
+		{"same account float64 malformed posture", []facts.Envelope{guardDuty, forAccount(malformedPosture(), float64(123456789012))}, true},
+		{"non-integral float64 malformed posture", []facts.Envelope{guardDuty, forAccount(malformedPosture(), float64(999.5))}, true},
+		{"object account malformed posture", []facts.Envelope{guardDuty, forAccount(malformedPosture(), map[string]any{"id": otherAccountID})}, true},
 		{"other account valid posture", []facts.Envelope{guardDuty, forAccount(postureFactEnvelope("p-x", "i-x", false), otherAccountID)}, false},
 		{"other account undecodable warning", []facts.Envelope{guardDuty, forAccount(undecodableServiceWarning("inspector2"), otherAccountID)}, false},
 		{"other account malformed finding", []facts.Envelope{guardDuty, forAccount(malformedServiceFinding("inspector2"), otherAccountID)}, false},
