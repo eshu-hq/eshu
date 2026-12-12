@@ -63,10 +63,11 @@ describe("RepoSourcePage", () => {
   it("labels raw repository-id source routes with the repository name", async () => {
     const client = {
       get: async (path: string) => {
-        if (path === "/api/v0/repositories?limit=500&offset=0") {
+        if (path === "/api/v0/repositories/repository%3Ar_1/stats") {
           return {
             data: {
-              repositories: [{ id: "repository:r_1", name: "svc-platform" }],
+              repository: { id: "repository:r_1", name: "svc-platform" },
+              languages: [],
             },
             error: null,
             truth: null,
