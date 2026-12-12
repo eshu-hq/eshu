@@ -81,7 +81,9 @@ const (
 // Repository-to-Repository DEPENDS_ON edges: r2 -> r1 and r3 -> r4. Ground
 // truth: r1 and r4 are depended upon (is_dependency=true); r2 and r3 depend
 // on something else and are not themselves depended upon
-// (is_dependency=false). The dependency clusters are {r1, r2} and {r3, r4}.
+// (is_dependency=false). The dependency clusters are {r1, r2} and {r3, r4},
+// each keyed by its hub's display name (most inbound DEPENDS_ON edges):
+// "depmarker-r1" for {r1, r2} and "depmarker-r4" for {r3, r4}.
 //
 // It also seeds DEPENDS_ON edges with a non-Repository endpoint: w1 -> w2
 // (Workload to Workload), r1 -> w1 (Repository to Workload) and w2 -> r3
@@ -180,10 +182,10 @@ func TestLiveRepositoryDependencyMarkerAnswerTruth(t *testing.T) {
 			}
 		}
 		assertDepMarkerClusters(t, clusters, map[string]string{
-			depMarkerR1: depMarkerR1,
-			depMarkerR2: depMarkerR1,
-			depMarkerR3: depMarkerR3,
-			depMarkerR4: depMarkerR3,
+			depMarkerR1: "depmarker-r1",
+			depMarkerR2: "depmarker-r1",
+			depMarkerR3: "depmarker-r4",
+			depMarkerR4: "depmarker-r4",
 		})
 	})
 
@@ -215,8 +217,8 @@ func TestLiveRepositoryDependencyMarkerAnswerTruth(t *testing.T) {
 			}
 		}
 		assertDepMarkerClusters(t, clusters, map[string]string{
-			depMarkerR1: depMarkerR1,
-			depMarkerR2: depMarkerR1,
+			depMarkerR1: "depmarker-r1",
+			depMarkerR2: "depmarker-r1",
 		})
 	})
 
