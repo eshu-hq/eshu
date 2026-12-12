@@ -47,6 +47,9 @@ func TestEveryProofListedGoFilePlansTheStaticMirror(t *testing.T) {
 		"sdk/go/x/zz_PROOF_TEST.go",
 		"sdk/go/collector/x.go",
 		"templates/collector/x_test.go",
+		"examples/x/main.go",
+		"tests/fixtures/x.go",
+		"x.go",
 	}
 	for _, path := range positives {
 		t.Run("plans/"+path, func(t *testing.T) {
