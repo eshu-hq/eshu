@@ -66,6 +66,13 @@ GROUP_TIMEOUTS = {
     # scale proofs) under -race, reaching 310-360s+ and hitting the 6m default
     # on hosted runners (#12527, #12529). Give 2x headroom inside the 60m cap.
     "disposable_query": "12m",
+    # #12614: the scaled trust-chain proof (1M decoy rows) adds ~91 s under
+    # -race locally to a group that ran 96.8 s hosted (job 150580764822);
+    # projected hosted 213-279 s. 10m keeps about 2x headroom and still fires
+    # before the 40 min job cap, since this group runs last in its leg.
+    # Split the scaled proof into its own group before this group passes
+    # 360 s (60% of 600 s).
+    "disposable_storage": "10m",
 }
 
 

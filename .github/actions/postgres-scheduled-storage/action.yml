@@ -127,7 +127,7 @@ runs:
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
         selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group disposable_storage)"
-        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres -run "${selector}" | tee "${RUNNER_TEMP}/disposable_storage.jsonl"
+        go test -json -race -count=1 -timeout=10m ./internal/storage/postgres -run "${selector}" | tee "${RUNNER_TEMP}/disposable_storage.jsonl"
         python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/disposable_storage.jsonl" --group disposable_storage
         effective_config="$(go env GOFLAGS GOWORK)"
         test -z "$effective_config"
