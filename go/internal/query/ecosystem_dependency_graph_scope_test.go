@@ -103,6 +103,79 @@ func TestGetEcosystemDependencyGraphSatisfiedByEdgeUsesCrossplaneTool(t *testing
 	}
 }
 
+// TestAssembleEcosystemDependencyGraphEmitsCanonicalIDs proves assembly
+// emits the canonical repository id and edge target_id even when two
+// targets share a display name and when the display target falls back
+// from the slug (empty target name) or from the id itself.
+func TestAssembleEcosystemDependencyGraphEmitsCanonicalIDs(t *testing.T) {
+	t.Parallel()
+	repos := []ecosystemRepoRow{
+		{ID: "repository:acme/app", Name: "app", RepoSlug: "acme/app"},
+		{ID: "repository:acme/shared", Name: "shared", RepoSlug: "acme/shared"},
+		{ID: "repository:other/shared", Name: "shared", RepoSlug: "other/shared"},
+		{ID: "repository:acme/slug-only", Name: "slug-only", RepoSlug: "acme/slug-only"},
+	}
+	edges := []ecosystemEdgeRow{
+		{SourceID: "repository:acme/app", TargetID: "repository:acme/shared", TargetName: "shared", TargetSlug: "acme/shared", Verb: "USES_MODULE", SourceTool: "terraform"},
+		{SourceID: "repository:acme/app", TargetID: "repository:other/shared", TargetName: "shared", TargetSlug: "other/shared", Verb: "USES_MODULE", SourceTool: "terraform"},
+		{SourceID: "repository:acme/app", TargetID: "repository:acme/slug-only", TargetName: "", TargetSlug: "acme/slug-only", Verb: "DEPENDS_ON", SourceTool: "gomod"},
+	}
+	resp := assembleEcosystemDependencyGraph(repos, edges, nil, false, ecosystemScopeConnected, false, time.Unix(0, 0).UTC())
+	raw, err := json.Marshal(resp)
+	if err != nil {
+		t.Fatalf("marshal response: %v", err)
+	}
+	var decoded struct {
+		Repositories []struct {
+			ID    string `json:"id"`
+			Name  string `json:"name"`
+			Edges []struct {
+				Target   string `json:"target"`
+				TargetID string `json:"target_id"`
+			} `json:"edges"`
+		} `json:"repositories"`
+	}
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if len(decoded.Repositories) != 4 {
+		t.Fatalf("repositories = %d, want 4", len(decoded.Repositories))
+	}
+	byID := map[string]int{}
+	for i, repo := range decoded.Repositories {
+		if repo.ID == "" {
+			t.Fatalf("repository %q missing canonical id in %s", repo.Name, raw)
+		}
+		byID[repo.ID] = i
+	}
+	for _, want := range []string{"repository:acme/app", "repository:acme/shared", "repository:other/shared", "repository:acme/slug-only"} {
+		if _, ok := byID[want]; !ok {
+			t.Fatalf("missing repository id %q in %s", want, raw)
+		}
+	}
+	app := decoded.Repositories[byID["repository:acme/app"]]
+	if len(app.Edges) != 3 {
+		t.Fatalf("app edges = %v, want 3", app.Edges)
+	}
+	gotTargets := map[string]string{}
+	for _, edge := range app.Edges {
+		gotTargets[edge.TargetID] = edge.Target
+	}
+	wantTargets := map[string]string{
+		"repository:acme/shared":    "shared",
+		"repository:other/shared":   "shared",
+		"repository:acme/slug-only": "slug-only",
+	}
+	for id, want := range wantTargets {
+		if gotTargets[id] != want {
+			t.Fatalf("edge target_id %q -> target %q, want %q (edges=%v)", id, gotTargets[id], want, app.Edges)
+		}
+	}
+	if got := decoded.Repositories[byID["repository:other/shared"]].ID; got != "repository:other/shared" {
+		t.Fatalf("shared-name repository id = %q, want repository:other/shared", got)
+	}
+}
+
 // serveEcosystemDependencyGraphEnveloped serves the route with the envelope
 // Accept header so WriteSuccess emits the {data, truth} envelope.
 func serveEcosystemDependencyGraphEnveloped(t *testing.T, handler *InfraHandler, target string) *httptest.ResponseRecorder {

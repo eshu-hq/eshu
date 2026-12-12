@@ -215,12 +215,12 @@ func TestGetEcosystemDependencyGraphReturnsConnectedRepositoriesWithEdges(t *tes
 		t.Fatal("terraform-stack-app missing from repositories")
 	}
 	deps, _ := stack["dependencies"].([]any)
-	if len(deps) != 2 || deps[0] != "secret-app" || deps[1] != "terraform-modules-aws" {
-		t.Fatalf("dependencies = %v, want sorted [secret-app terraform-modules-aws]", deps)
+	if len(deps) != 2 || deps[0] != "secret-app" || deps[1] != "terraform-modules-aws" || stack["id"] != "repository:acme/terraform-stack-app" {
+		t.Fatalf("dependencies/id = %v/%v, want sorted deps and canonical id", deps, stack["id"])
 	}
 	edges, _ := stack["edges"].([]any)
-	if len(edges) != 2 {
-		t.Fatalf("edges = %v, want 2 typed edges", edges)
+	if len(edges) != 2 || edges[0].(map[string]any)["target_id"] != "repository:other/secret-app" || edges[1].(map[string]any)["target_id"] != "repository:acme/terraform-modules-aws" {
+		t.Fatalf("edges = %v, want 2 typed edges with canonical target_id values", edges)
 	}
 }
 

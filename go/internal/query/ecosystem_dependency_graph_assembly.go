@@ -46,6 +46,7 @@ func assembleEcosystemDependencyGraph(
 	repositories := make([]ecosystemDependencyGraphRepository, 0, len(repos))
 	for _, repo := range repos {
 		entry := ecosystemDependencyGraphRepository{
+			ID:           repo.ID,
 			Name:         repo.Name,
 			RepoSlug:     repo.RepoSlug,
 			Dependencies: make([]string, 0),
@@ -70,6 +71,7 @@ func assembleEcosystemDependencyGraph(
 			target := ecosystemEdgeTargetName(edge)
 			entry.Edges = append(entry.Edges, ecosystemDependencyGraphEdge{
 				Target:     target,
+				TargetID:   edge.TargetID,
 				Verb:       edge.Verb,
 				SourceTool: edge.SourceTool,
 			})
