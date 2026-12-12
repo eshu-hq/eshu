@@ -75,6 +75,9 @@ func (database SQLDB) ExecLockedWriteBatch(ctx context.Context, batch db.LockedW
 	if batchErr != nil {
 		return result, batchErr
 	}
+	// conn.Raw fails without running the callback only on a Conn that is
+	// already closed, which cannot happen here. Keep the branch: without it a
+	// new database/sql failure mode would return a zero result and no error.
 	if rawErr != nil {
 		return result, fmt.Errorf("locked write batch connection: %w", rawErr)
 	}
