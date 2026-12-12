@@ -156,6 +156,18 @@ func assertFindingsCovExplainIndexed(t *testing.T, res findingsCovExplainResult,
 					sawScopeIdx = true
 				}
 			}
+			if n.NodeType == "Bitmap Heap Scan" {
+				n.walk(func(child findingsCovExplainNode) {
+					if child.NodeType != "Bitmap Index Scan" {
+						return
+					}
+					for _, allowed := range wantScopeIdx {
+						if child.IndexName == allowed {
+							sawScopeIdx = true
+						}
+					}
+				})
+			}
 		case "fact_records":
 			if n.NodeType == "Seq Scan" {
 				t.Errorf("%s used Seq Scan on fact_records:\n%s", label, res.RawJSON)
