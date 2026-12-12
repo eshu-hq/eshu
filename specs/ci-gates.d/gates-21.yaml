@@ -70,6 +70,7 @@ gates:
       - "scripts/verify-non-dsn-proofs.sh"
       - "scripts/test-non-dsn-proof-events.py"
       - "scripts/lib/non_dsn_proof_events.py"
+      - "scripts/lib/gate-fix-hint.sh"
       - "scripts/lib/live_tests_registry.py"
       - "scripts/lib/live_tests_proof_dsn.py"
       - ".github/actions/ci-go-core/action.yml"

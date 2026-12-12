@@ -9,5 +9,13 @@
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-exec python3 "${script_dir}/lib/non_dsn_proof_events.py" run \
-	--repo-root "${REPO_ROOT:-$(cd "${script_dir}/.." && pwd)}"
+# shellcheck source=scripts/lib/gate-fix-hint.sh
+. "${script_dir}/lib/gate-fix-hint.sh"
+
+status=0
+python3 "${script_dir}/lib/non_dsn_proof_events.py" run \
+	--repo-root "${REPO_ROOT:-$(cd "${script_dir}/.." && pwd)}" || status=$?
+if [ "${status}" -ne 0 ]; then
+	gate_print_fix "make each test named above run and pass without ESHU_* env, or move its file from non_dsn_proofs to a ledger row in specs/live-tests.v1.yaml; then bash scripts/verify-non-dsn-proofs.sh"
+fi
+exit "${status}"

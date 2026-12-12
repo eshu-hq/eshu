@@ -7,14 +7,17 @@ specs/live-tests.v1.yaml declares each *_proof_test.go without a ledger row as
 needing no backend (#12585). The static gates cannot prove that, so this module
 judges Go JSON test events: every Test and Fuzz function declared in a listed
 file must report `pass`, and neither it nor any of its subtests may report
-`skip` or `fail`. No event at all fails.
+`skip` or `fail`. No event at all fails, and so does a Fuzz target with no
+passing seed subtest, because its body never ran. A test that returns early
+without t.Skip still reports `pass`: events cannot show that.
 
 Every entry belongs to one runner. The "unit" runner is the default and runs
-`go test -json` itself, with every ESHU_* variable removed so ambient
-configuration cannot hide a skip. An env-gated entry is listed in
-ENV_GATED_RUNNERS and is judged from the output of the job that sets its
-environment up. Both reject a declared test that has no pass event, so moving a
-file to a runner that does not run it fails that runner.
+`go test -json` itself, one run per package, with every ESHU_* variable
+removed so ambient configuration cannot hide a skip. An env-gated entry is
+listed in ENV_GATED_RUNNERS and is judged from the output of the job that sets
+its environment up; its runner name must be registered in RUNNERS. Both reject a
+declared test that has no pass event, so moving a file to a runner that does not
+run it fails that runner.
 
 Usage:
   non_dsn_proof_events.py run [--repo-root DIR]
@@ -22,23 +25,42 @@ Usage:
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from live_tests_proof_dsn import _blank_raw, _strip_comments  # noqa: E402
 from live_tests_registry import load_ledger_text, load_non_dsn_proofs  # noqa: E402
 
 UNIT_RUNNER = "unit"
+# Concurrent `go test` processes in the unit lane. Each one already builds in
+# parallel and they share GOCACHE, so a few are enough.
+UNIT_WORKERS = 4
+
+
+class Runner(NamedTuple):
+    """Where an env-gated runner calls `check`, and the workflow that runs it."""
+
+    script: str
+    workflow: str
+
+
+# The closed set of non-unit runners. A file leaves the unit lane only for one
+# of these, and the self-test proves each one still calls `check`.
+RUNNERS = {
+    "ocr-sandbox": Runner("scripts/prove-ocr-sandbox.sh",
+                          ".github/workflows/ocr-sandbox-proof.yml"),
+}
 # Entries whose tests only run where a job builds their environment. Adding a
 # file here moves it out of the unit lane, so its runner must run its tests and
 # call `check`. Keep the runner's workflow paths covering the file.
 ENV_GATED_RUNNERS = {
-    # scripts/prove-ocr-sandbox.sh in .github/workflows/ocr-sandbox-proof.yml.
     "go/internal/collector/document/ocr/tesseract/sandbox_proof_test.go": "ocr-sandbox",
 }
 # Go treats every top-level TestX or FuzzX (X not lowercase) as a test.
@@ -80,19 +102,35 @@ def package_of(root: Path, rel: str) -> tuple[Path, str, str]:
 
 
 def files_for_runner(root: Path, runner: str) -> list[str]:
-    """Return the declared non_dsn_proofs files that belong to runner."""
+    """Return the declared non_dsn_proofs files that belong to runner.
+
+    Raises:
+      ValueError: An entry names a runner that RUNNERS does not register, which
+        would otherwise drop its file from every lane.
+    """
+    for path, name in sorted(ENV_GATED_RUNNERS.items()):
+        if name not in RUNNERS:
+            raise ValueError(
+                f"unknown runner {name!r} for {path}; registered: {sorted(RUNNERS)}")
     text = load_ledger_text(root / "specs/live-tests.v1.yaml")
     return [path for path, _ in load_non_dsn_proofs(text)
             if ENV_GATED_RUNNERS.get(path, UNIT_RUNNER) == runner]
 
 
 def expected_tests(root: Path, files: list[str]) -> Expected:
-    """Map every declared test of files to the file that declares it."""
+    """Map every declared test of files to the file that declares it.
+
+    Raises:
+      ValueError: Two listed files declare one test name in one package, so one
+        pass event could stand in for both.
+    """
     expected: Expected = {}
     for rel in files:
         _, package, _ = package_of(root, rel)
         for name in declared_tests(root / rel):
-            expected[(package, name)] = rel
+            other = expected.setdefault((package, name), rel)
+            if other != rel:
+                raise ValueError(f"{name} is declared by both {other} and {rel} in {package}")
     return expected
 
 
@@ -105,10 +143,12 @@ def judge(expected: Expected, lines: list[str]) -> list[str]:
         that are not JSON events are ignored; they cannot prove a pass.
 
     Returns:
-      Errors, empty when every expected test passed and none of them, nor any
-      of their subtests, skipped or failed.
+      Errors, empty when every expected test passed, each Fuzz target passed at
+      least one seed subtest, and none of them, nor any of their subtests,
+      skipped or failed.
     """
     passed: set[tuple[str, str]] = set()
+    seeded: set[tuple[str, str]] = set()
     flagged: set[tuple[str, str]] = set()
     errors: list[str] = []
     for line in lines:
@@ -123,15 +163,20 @@ def judge(expected: Expected, lines: list[str]) -> list[str]:
         key = (package, test.split("/", 1)[0])
         if key not in expected:
             continue
-        if action == "pass" and test == key[1]:
-            passed.add(key)
+        if action == "pass":
+            (passed if test == key[1] else seeded).add(key)
         elif action in ("skip", "fail"):
             verb = "skipped" if action == "skip" else "failed"
             flagged.add(key)
             errors.append(f"{expected[key]}: {test} {verb} in {package}")
     for key, rel in sorted(expected.items()):
-        if key not in passed | flagged:
+        if key in flagged:
+            continue
+        if key not in passed:
             errors.append(f"{rel}: {key[1]} has no pass event in {key[0]}")
+        elif key[1].startswith("Fuzz") and key not in seeded:
+            errors.append(f"{rel}: {key[1]} ran no seed input in {key[0]}; add one "
+                          "with f.Add or testdata/fuzz")
     return errors
 
 
@@ -143,6 +188,9 @@ def _event_output(lines: list[str], expected: Expected) -> list[str]:
         try:
             event = json.loads(line)
         except ValueError:
+            text.append(line)
+            continue
+        if not isinstance(event, dict):
             text.append(line)
             continue
         test = event.get("Test", "")
@@ -166,33 +214,40 @@ def _report(runner: str, files: list[str], expected: Expected,
     return 0
 
 
+def _go_test(module: Path, package: str, names: set[str],
+             env: dict[str, str]) -> tuple[int, list[str]]:
+    """Run one package's declared tests and return the status and JSON lines."""
+    pattern = "^(" + "|".join(sorted(names)) + ")$"
+    proc = subprocess.run(
+        ["go", "test", "-json", "-count=1", "-run", pattern, package],
+        cwd=module, env=env, stdout=subprocess.PIPE, check=False,
+        encoding="utf-8", errors="replace")
+    return proc.returncode, proc.stdout.splitlines()
+
+
 def run_unit(root: Path) -> int:
-    """Run the unit runner's declared tests with `go test -json` and judge them."""
+    """Run the unit runner's declared tests with `go test -json` and judge them.
+
+    Each package runs alone, so -run cannot select another package's test that
+    happens to share a proof test's name.
+    """
     files = files_for_runner(root, UNIT_RUNNER)
     expected = expected_tests(root, files)
-    modules: dict[Path, tuple[set[str], set[str]]] = {}
+    packages: dict[tuple[Path, str], set[str]] = {}
     for rel in files:
         module, package, relative = package_of(root, rel)
-        packages, names = modules.setdefault(module, (set(), set()))
         tests = {name for pkg, name in expected if pkg == package}
         if tests:
-            packages.add(relative)
-            names.update(tests)
+            packages[(module, relative)] = tests
     env = {key: value for key, value in os.environ.items() if not key.startswith("ESHU_")}
-    lines: list[str] = []
-    status = 0
-    for module, (packages, names) in sorted(modules.items()):
-        if not packages:
-            continue
-        pattern = "^(" + "|".join(sorted(names)) + ")$"
-        print(f"non-dsn-proofs: go test in {module.relative_to(root)}: "
-              f"{len(packages)} package(s), {len(names)} test name(s)", flush=True)
-        proc = subprocess.run(
-            ["go", "test", "-json", "-count=1", "-run", pattern, *sorted(packages)],
-            cwd=module, env=env, stdout=subprocess.PIPE, check=False,
-            encoding="utf-8", errors="replace")
-        lines.extend(proc.stdout.splitlines())
-        status = status or proc.returncode
+    jobs = sorted(packages.items())
+    print(f"non-dsn-proofs: go test in {len(jobs)} package(s), "
+          f"{len(expected)} test(s)", flush=True)
+    with ThreadPoolExecutor(max_workers=UNIT_WORKERS) as pool:
+        results = list(pool.map(
+            lambda job: _go_test(job[0][0], job[0][1], job[1], env), jobs))
+    lines = [line for _, output in results for line in output]
+    status = next((code for code, _ in results if code), 0)
     errors = judge(expected, lines)
     if status and not errors:
         errors = [f"go test exited {status}"]
@@ -222,8 +277,7 @@ def main(argv: list[str]) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("run")
     check = commands.add_parser("check")
-    check.add_argument("--runner", required=True,
-                       choices=sorted(set(ENV_GATED_RUNNERS.values())))
+    check.add_argument("--runner", required=True, choices=sorted(RUNNERS))
     check.add_argument("--test-output", required=True, type=Path)
     for command in (run, check):
         command.add_argument("--repo-root", type=Path, default=default_root)

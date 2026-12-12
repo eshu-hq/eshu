@@ -9,13 +9,17 @@ false non_dsn_proofs declaration is proven to fail. No network, Docker or
 database. Cases over the real tree are read-only.
 """
 
+import contextlib
+import io
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CHECKER = ROOT / "scripts" / "lib" / "non_dsn_proof_events.py"
@@ -41,6 +45,11 @@ TESTMAIN_EXIT = (
     'package p\n\nimport (\n\t"os"\n\t"testing"\n)\n\n'
     "func TestMain(m *testing.M) { os.Exit(0) }\n"
 )
+SEEDED_FUZZ = (
+    HEADER + "func FuzzPlanted(f *testing.F) {\n"
+    '\tf.Add("seed")\n\tf.Fuzz(func(t *testing.T, s string) {})\n}\n'
+)
+SEEDLESS_FUZZ = SEEDED_FUZZ.replace('\tf.Add("seed")\n', "")
 OCR_FILE = "go/internal/collector/document/ocr/tesseract/sandbox_proof_test.go"
 
 
@@ -140,6 +149,31 @@ class UnitLaneTest(unittest.TestCase):
         self.assert_red(proc, "go/q/b_proof_test.go")
         self.assertNotIn("go/p/a_proof_test.go", proc.stderr)
 
+    def test_run_pattern_is_scoped_to_its_own_package(self) -> None:
+        other = PASSING.replace("package p", "package q").replace("PlantedPass", "PlantedOther")
+        proc = self.run_unit({
+            "go/p/a_proof_test.go": PASSING,
+            "go/q/b_proof_test.go": other,
+            "go/q/unlisted_test.go": PASSING.replace("package p", "package q").replace(
+                "{}", '{ t.Fatal("not a proof test") }'),
+        }, "go/p/a_proof_test.go", "go/q/b_proof_test.go")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("tests=2", proc.stdout)
+
+    def test_same_test_declared_in_two_listed_files_is_red(self) -> None:
+        proc = self.run_unit({"go/p/a_proof_test.go": PASSING,
+                              "go/p/b_proof_test.go": "//go:build planted\n\n" + PASSING})
+        self.assert_red(proc, "TestPlantedPass is declared by both",
+                        "go/p/a_proof_test.go", "go/p/b_proof_test.go")
+
+    def test_seeded_fuzz_is_green(self) -> None:
+        proc = self.run_unit({"go/p/a_proof_test.go": SEEDED_FUZZ})
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+    def test_seedless_fuzz_is_red(self) -> None:
+        proc = self.run_unit({"go/p/a_proof_test.go": SEEDLESS_FUZZ})
+        self.assert_red(proc, "FuzzPlanted ran no seed input")
+
     def test_nested_module_entry_runs_in_its_module(self) -> None:
         proc = self.run_unit({
             "go/nested/go.mod": "module example.com/nested\n\ngo 1.22\n",
@@ -199,6 +233,80 @@ class EventTest(unittest.TestCase):
         self.assertIn("skipped", self.judge(
             {"Action": "skip", "Package": "m/p", "Test": "TestA"},
             {"Action": "pass", "Package": "m/p", "Test": "TestA"})[0])
+
+
+class FuzzEventTest(unittest.TestCase):
+    """A Fuzz target proves nothing unless one of its seed inputs passed."""
+
+    expected = {("m/p", "FuzzA"): "go/p/a_proof_test.go"}
+
+    def judge(self, *tests: str) -> list[str]:
+        return proofs.judge(self.expected, [
+            json.dumps({"Action": "pass", "Package": "m/p", "Test": t}) for t in tests])
+
+    def test_seed_pass_is_green(self) -> None:
+        self.assertEqual(self.judge("FuzzA/seed#0", "FuzzA"), [])
+
+    def test_parent_pass_alone_is_red(self) -> None:
+        self.assertIn("ran no seed input", self.judge("FuzzA")[0])
+
+
+class EventOutputTest(unittest.TestCase):
+    """Replaying the log of a failed run must survive any line."""
+
+    def test_non_object_json_lines_are_kept_as_text(self) -> None:
+        lines = ["123", "null", '["x"]', '"x"', "not json",
+                 json.dumps({"Action": "output", "Output": "boom\n"})]
+        self.assertEqual(proofs._event_output(lines, {}),
+                         ["123", "null", '["x"]', '"x"', "not json", "boom"])
+
+
+class UnknownRunnerTest(unittest.TestCase):
+    """A runner name nothing registers must not exempt a file from the unit lane."""
+
+    def check_typo(self, *argv: str) -> str:
+        repo = Planted(self, {OCR_FILE: SKIPPING, "go/p/a_proof_test.go": PASSING})
+        repo.ledger(OCR_FILE, "go/p/a_proof_test.go")
+        stderr = io.StringIO()
+        with mock.patch.dict(proofs.ENV_GATED_RUNNERS, {OCR_FILE: "ocr-sandbx"}), \
+                mock.patch.dict(os.environ, GO_ENV), \
+                contextlib.redirect_stderr(stderr), \
+                contextlib.redirect_stdout(io.StringIO()):
+            try:
+                status = proofs.main([*argv, "--repo-root", str(repo.root)])
+            except SystemExit as error:
+                status = error.code
+        self.assertNotEqual(status, 0, stderr.getvalue())
+        return stderr.getvalue()
+
+    def test_typo_fails_the_unit_runner_closed(self) -> None:
+        self.assertIn("unknown runner 'ocr-sandbx'", self.check_typo("run"))
+
+    def test_typo_is_not_an_accepted_runner_choice(self) -> None:
+        stderr = self.check_typo("check", "--runner", "ocr-sandbx", "--test-output", "x")
+        self.assertIn("invalid choice", stderr)
+
+
+class GateScriptTest(unittest.TestCase):
+    """The gate script names the fix on failure and keeps the checker's status."""
+
+    def gate(self, body: str) -> subprocess.CompletedProcess:
+        repo = Planted(self, {"go/p/a_proof_test.go": body})
+        repo.ledger("go/p/a_proof_test.go")
+        return subprocess.run(
+            ["bash", str(ROOT / "scripts" / "verify-non-dsn-proofs.sh")],
+            env=dict(GO_ENV, REPO_ROOT=str(repo.root)),
+            capture_output=True, text=True, check=False)
+
+    def test_failure_prints_fix(self) -> None:
+        proc = self.gate(SKIPPING)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("\nFIX: ", proc.stderr)
+
+    def test_success_prints_no_fix(self) -> None:
+        proc = self.gate(PASSING)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertNotIn("FIX:", proc.stderr)
 
 
 class OcrRunnerTest(unittest.TestCase):
@@ -264,12 +372,38 @@ class RealTreeWiringTest(unittest.TestCase):
         self.assertIn("bash scripts/verify-non-dsn-proofs.sh",
                       self.read(".github/actions/ci-go-core/action.yml"))
 
-    def test_ocr_runner_checks_its_events(self) -> None:
-        script = self.read("scripts/prove-ocr-sandbox.sh")
-        self.assertIn("-test.v=test2json", script)
-        self.assertIn("check --runner ocr-sandbox", script)
-        self.assertIn("scripts/lib/non_dsn_proof_events.py",
-                      self.read(".github/workflows/ocr-sandbox-proof.yml"))
+    def code(self, rel: str) -> str:
+        """Return a script or workflow without its comment lines."""
+        return "\n".join(line for line in self.read(rel).splitlines()
+                         if not line.lstrip().startswith("#"))
+
+    def test_every_runner_value_is_registered(self) -> None:
+        self.assertLessEqual(set(proofs.ENV_GATED_RUNNERS.values()), set(proofs.RUNNERS))
+
+    def test_every_runner_has_a_check_call_site(self) -> None:
+        for name in sorted(set(proofs.ENV_GATED_RUNNERS.values())):
+            with self.subTest(runner=name):
+                runner = proofs.RUNNERS[name]
+                script = self.code(runner.script)
+                self.assertRegex(script, rf"check --runner {re.escape(name)}(?![\w-])")
+                self.assertIn(f"bash {runner.script}", self.code(runner.workflow))
+
+    def test_ocr_runner_reads_test2json_events(self) -> None:
+        self.assertIn("-test.v=test2json", self.code("scripts/prove-ocr-sandbox.sh"))
+
+    def test_ocr_runner_triggers_cover_what_its_check_reads(self) -> None:
+        checker = "scripts/lib/non_dsn_proof_events.py"
+        helpers = re.findall(r"^from (live_tests_\w+) import", self.read(checker), re.M)
+        self.assertTrue(helpers)
+        needed = ["specs/live-tests.v1.yaml", checker,
+                  *(f"scripts/lib/{module}.py" for module in helpers)]
+        gate = self.read("specs/ci-gates.d/gates-15.yaml")
+        gate = gate.split("- id: ocr-sandbox-proof\n", 1)[1].split("\n  - id: ", 1)[0]
+        workflow = self.code(".github/workflows/ocr-sandbox-proof.yml")
+        for rel in needed:
+            with self.subTest(path=rel):
+                self.assertIn(f'- "{rel}"', workflow)
+                self.assertIn(f'- "{rel}"', gate)
 
 
 if __name__ == "__main__":

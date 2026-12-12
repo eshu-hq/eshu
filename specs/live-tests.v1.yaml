@@ -51,14 +51,17 @@ purpose: >
   list, not the rule: an entry it flags as gated on a DSN fails, but it has
   documented limits (function values passed to t.Run, package-level or init
   env reads, TestMain exits, env names without DSN), so it can miss a false
-  declaration. The runtime check closes that (#12600,
-  scripts/lib/non_dsn_proof_events.py): every Test and Fuzz function in a
-  declared file must report pass in Go test events, and no skip on it or a
-  subtest. It runs the entries in the test.yml go-core job with ESHU_*
-  variables removed (scripts/verify-non-dsn-proofs.sh). An env-gated entry is
-  listed in that module's ENV_GATED_RUNNERS and checked by its runner instead:
-  today only the OCR sandbox proof, in ocr-sandbox-proof.yml, which is not a
-  pull request check. This is the only closure for a false declaration.
+  declaration. The runtime check (#12600,
+  scripts/lib/non_dsn_proof_events.py) closes the skip and missing-event
+  cases: every Test and Fuzz function in a declared file must report pass in Go
+  test events, with no skip on it or a subtest, and a Fuzz function needs a
+  passing seed subtest. It cannot see a test that returns early without t.Skip,
+  because that still reports pass in go test -json events. It runs the entries
+  in the test.yml go-core job with ESHU_* variables removed
+  (scripts/verify-non-dsn-proofs.sh). An env-gated entry is
+  listed in that module's ENV_GATED_RUNNERS under a runner registered in
+  RUNNERS, and checked by that runner instead: today only the OCR sandbox proof,
+  in ocr-sandbox-proof.yml, which is not a pull request check.
   The validator also pins each row's tag against the file's actual
   //go:build line. Operator-gated untagged replay benchmarks outside those
   three file categories — specifically
