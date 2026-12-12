@@ -5,6 +5,7 @@ package finding
 
 import (
 	"encoding/json"
+	"math"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -56,6 +57,9 @@ func TestQuarantinedInspector2EvidenceKeepsPostures(t *testing.T) {
 		{"malformed inspector2 finding", []facts.Envelope{guardDuty, malformedServiceFinding("inspector2")}, true},
 		{"malformed legacy inspector finding", []facts.Envelope{guardDuty, malformedServiceFinding("inspector")}, true},
 		{"other account malformed posture", []facts.Envelope{guardDuty, forAccount(malformedPosture(), otherAccountID)}, false},
+		{"non-numeric string malformed posture", []facts.Envelope{guardDuty, forAccount(malformedPosture(), "not-an-account")}, true},
+		{"overflow 13-digit string malformed posture", []facts.Envelope{guardDuty, forAccount(malformedPosture(), "1000000000000")}, true},
+		{"all-zero string malformed posture", []facts.Envelope{guardDuty, forAccount(malformedPosture(), "000000000000")}, true},
 		{"other account float64 malformed posture", []facts.Envelope{guardDuty, forAccount(malformedPosture(), float64(999999999999))}, false},
 		{"other account int64 undecodable warning", []facts.Envelope{guardDuty, forAccount(undecodableServiceWarning("inspector2"), int64(999999999999))}, false},
 		{"other account json number malformed finding", []facts.Envelope{guardDuty, forAccount(malformedServiceFinding("inspector2"), json.Number(otherAccountID))}, false},
@@ -133,6 +137,54 @@ func TestQuarantinedInspector2LeadingZeroNumericAccountKeepsPostures(t *testing.
 			if len(state.graph.nodes) != wantPostures || len(state.store.rows) != wantPostures || state.store.writes != wantWrites {
 				t.Fatalf("graph = %v, rows = %v, writes = %d; want %d postures and %d writes",
 					state.graph.nodes, state.store.rows, state.store.writes, wantPostures, wantWrites)
+			}
+		})
+	}
+}
+
+func TestQuarantineAccountIDNormalization(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		raw  any
+		want string
+	}{
+		{"nil", nil, ""},
+		{"blank string", "   ", ""},
+		{"valid 12-digit string", " 123456789012 ", "123456789012"},
+		{"valid 11-digit string", "12345678901", "012345678901"},
+		{"string all zeros", "000000000000", ""},
+		{"string > 12 chars", "1234567890123", ""},
+		{"string > 12 chars leading zero", "0123456789012", ""},
+		{"string non-digit below 0", "1234/6789012", ""},
+		{"string non-digit above 9", "1234:6789012", ""},
+		{"json.Number valid", json.Number("012345678901"), "012345678901"},
+		{"json.Number invalid", json.Number("123.5"), ""},
+		{"float64 valid max", float64(999999999999), "999999999999"},
+		{"float64 valid min", float64(1), "000000000001"},
+		{"float64 zero", float64(0), ""},
+		{"float64 negative", float64(-1), ""},
+		{"float64 > max", float64(1000000000000), ""},
+		{"float64 fractional", float64(123.5), ""},
+		{"float64 NaN", math.NaN(), ""},
+		{"float64 +Inf", math.Inf(1), ""},
+		{"float64 -Inf", math.Inf(-1), ""},
+		{"int valid", int(12345678901), "012345678901"},
+		{"int zero", int(0), ""},
+		{"int negative", int(-5), ""},
+		{"int64 valid", int64(999999999999), "999999999999"},
+		{"int64 zero", int64(0), ""},
+		{"int64 negative", int64(-1), ""},
+		{"int64 > max", int64(1000000000000), ""},
+		{"uint valid", uint(12345678901), "012345678901"},
+		{"uint zero", uint(0), ""},
+		{"uint64 valid max", uint64(999999999999), "999999999999"},
+		{"uint64 zero", uint64(0), ""},
+		{"uint64 > max", uint64(1000000000000), ""},
+		{"bool", true, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := quarantineAccountID(tc.raw); got != tc.want {
+				t.Fatalf("quarantineAccountID(%#v) = %q, want %q", tc.raw, got, tc.want)
 			}
 		})
 	}

@@ -68,41 +68,19 @@ const maxAWSAccountID = 999999999999
 // quarantineAccountID normalizes string and positive 12-digit-bounded integral
 // numeric account_id values to 12-digit zero-padded decimal text (preserving
 // leading-zero AWS accounts). Missing, null, blank, zero, negative, >12-digit,
-// non-integral, or non-scalar values return "" (unreadable).
+// non-digit, non-integral, or non-scalar values return "" (unreadable).
 func quarantineAccountID(raw any) string {
 	switch v := raw.(type) {
 	case string:
-		return strings.TrimSpace(v)
+		return formatDecimalAccountID(v)
 	case json.Number:
-		return formatJSONNumberAccountID(v.String())
+		return formatDecimalAccountID(v.String())
 	case float64:
-		if math.IsNaN(v) || math.IsInf(v, 0) || math.Trunc(v) != v || v < 1 || v > maxAWSAccountID {
-			return ""
+		if v >= 1 && v <= maxAWSAccountID && math.Trunc(v) == v {
+			return fmt.Sprintf("%012d", uint64(v))
 		}
-		return formatNumericAccountID(uint64(v))
-	case float32:
-		const maxExactFloat32Int = 1 << 24
-		f := float64(v)
-		if math.IsNaN(f) || math.IsInf(f, 0) || math.Trunc(f) != f || f < 1 || f >= maxExactFloat32Int {
-			return ""
-		}
-		return formatNumericAccountID(uint64(f))
+		return ""
 	case int:
-		if v <= 0 {
-			return ""
-		}
-		return formatNumericAccountID(uint64(v))
-	case int8:
-		if v <= 0 {
-			return ""
-		}
-		return formatNumericAccountID(uint64(v))
-	case int16:
-		if v <= 0 {
-			return ""
-		}
-		return formatNumericAccountID(uint64(v))
-	case int32:
 		if v <= 0 {
 			return ""
 		}
@@ -113,12 +91,6 @@ func quarantineAccountID(raw any) string {
 		}
 		return formatNumericAccountID(uint64(v))
 	case uint:
-		return formatNumericAccountID(uint64(v))
-	case uint8:
-		return formatNumericAccountID(uint64(v))
-	case uint16:
-		return formatNumericAccountID(uint64(v))
-	case uint32:
 		return formatNumericAccountID(uint64(v))
 	case uint64:
 		return formatNumericAccountID(v)
@@ -134,22 +106,17 @@ func formatNumericAccountID(n uint64) string {
 	return fmt.Sprintf("%012d", n)
 }
 
-func formatJSONNumberAccountID(raw string) string {
+func formatDecimalAccountID(raw string) string {
 	s := strings.TrimSpace(raw)
-	if len(s) == 0 || len(s) > 12 {
+	if len(s) > 12 {
 		return ""
 	}
-	allZero := true
+	var n uint64
 	for i := 0; i < len(s); i++ {
 		if s[i] < '0' || s[i] > '9' {
 			return ""
 		}
-		if s[i] != '0' {
-			allZero = false
-		}
+		n = n*10 + uint64(s[i]-'0')
 	}
-	if allZero {
-		return ""
-	}
-	return strings.Repeat("0", 12-len(s)) + s
+	return formatNumericAccountID(n)
 }
