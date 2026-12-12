@@ -65,8 +65,9 @@
 # exits 128+signal, with no job-control noise. max_rss is GNU time's
 # value, else the VmHWM snapshot, else "n/a" with a max_rss_reason.
 # A SIGKILL runs no handler, so a FIFO parent-death watchdog in its
-# own session KILLs the setsid group when the verifier's write end
-# closes without the clean-stop marker (see start_pdeath_watch).
+# own session KILLs the deadcode tree and removes the scratch
+# directory when the verifier's write end closes without the
+# clean-stop marker (see start_pdeath_watch).
 #
 # NOTE: scripts/lib/gate-fix-hint.sh does not exist on this branch, so
 # the failure below emits a literal FIX: line in that helper's format;
@@ -99,7 +100,6 @@ dc_pid=""
 dc_start=0
 pdeath_pid=""
 pdeath_wr=""
-pdeath_pg_file="${tmp_root}/deadcode.pgrp"
 pdeath_dc_file="${tmp_root}/deadcode.pid"
 pdeath_clean_file="${tmp_root}/pdeath.clean"
 stop_memory_watch() {
@@ -310,54 +310,42 @@ source "${script_root}/scripts/lib/deadcode-proc.sh"
 # subshell closes its copy before exec). Kernel closes that fd on any
 # verifier death, so FIFO EOF is instant, with no polling: unless
 # stop_pdeath_watch marked the stop clean, the watchdog KILLs the
-# recorded deadcode group (derived live from the deadcode pid when it
-# still runs). On a clean stop it just exits and is reaped.
+# deadcode tree and removes the scratch directory a SIGKILL strands.
+# On a clean stop it just exits and is reaped. Every FIFO end opens
+# here before the watchdog spawns (a read-write end first, which
+# never blocks), and its read end passes as the watchdog's stdin with
+# the write end closed in the child, so neither side can block on
+# open even if setsid fails or a kill lands during startup.
 start_pdeath_watch() {
   command -v setsid >/dev/null 2>&1 || return 0
   command -v mkfifo >/dev/null 2>&1 || return 0
-  local fifo="${tmp_root}/pdeath.fifo"
+  local fifo="${tmp_root}/pdeath.fifo" mine rw="" rd=""
   mkfifo "${fifo}" 2>/dev/null || return 0
+  snapshot_procs
+  mine="$(pgrp_of "$$")"
+  exec {rw}<>"${fifo}" || return 0
+  exec {rd}<"${fifo}" || return 0
+  exec {pdeath_wr}>"${fifo}" || return 0
+  exec {rw}>&-
   # Single quotes are deliberate: the watchdog expands its own $1..$4.
+  # kill -- "-<pid>" names only the group whose leader is that pid, so
+  # before setsid runs it finds nothing and the plain kill ends just
+  # the child; the verifier's own group is never in reach either way.
   # shellcheck disable=SC2016
   setsid bash -c '
-    fifo="$1" clean="$2" pgfile="$3" dcfile="$4"
-    while IFS= read -r _; do :; done <"${fifo}"
+    clean="$1" dcfile="$2" tmpdir="$3" mine="$4"
+    while IFS= read -r _; do :; done
     [ -e "${clean}" ] && exit 0
-    pg="" dcp="$(cat "${dcfile}" 2>/dev/null || true)"
-    if [ -n "${dcp}" ] && [ -r "/proc/${dcp}/stat" ]; then
-      st=""
-      IFS= read -r -d "" st <"/proc/${dcp}/stat" 2>/dev/null || true
-      rest="${st##*) }"
-      set -- ${rest}
-      pg="${3:-}"
+    dcp="$(cat "${dcfile}" 2>/dev/null || true)"
+    case "${dcp}" in "" | *[!0-9]*) dcp="" ;; esac
+    if [ -n "${dcp}" ] && [ -n "${mine}" ] && [ "${dcp}" != "${mine}" ] && [ "${dcp}" != "$$" ]; then
+      kill -KILL -- "-${dcp}" 2>/dev/null || kill -KILL "${dcp}" 2>/dev/null || true
     fi
-    [ -n "${pg}" ] || pg="$(cat "${pgfile}" 2>/dev/null || true)"
-    case "${pg}" in "" | *[!0-9]*) exit 0 ;; esac
-    [ "${pg}" != "$$" ] || exit 0
-    kill -KILL -- "-${pg}" 2>/dev/null || true
-  ' deadcode-pdeath "${fifo}" "${pdeath_clean_file}" "${pdeath_pg_file}" "${pdeath_dc_file}" &
+    rm -rf "${tmpdir}"
+  ' deadcode-pdeath "${pdeath_clean_file}" "${pdeath_dc_file}" "${tmp_root}" "${mine}" \
+    <&"${rd}" {pdeath_wr}>&- >/dev/null 2>&1 &
   pdeath_pid=$!
-  exec {pdeath_wr}>"${fifo}"
-}
-
-# record_dc_pgrp notes the deadcode pid and, once setsid has moved it
-# out of the verifier's group, its process group, for the watchdog.
-record_dc_pgrp() {
-  printf '%s' "${dc_pid}" >"${pdeath_dc_file}"
-  [ -n "${pdeath_pid}" ] || return 0
-  local pg="" mine="" n=0
-  while [ "${n}" -lt 5 ]; do
-    snapshot_procs
-    pg="$(pgrp_of "${dc_pid}")"
-    mine="$(pgrp_of "$$")"
-    if [ -n "${pg}" ] && [ "${pg}" != "${mine}" ]; then
-      printf '%s' "${pg}" >"${pdeath_pg_file}"
-      return 0
-    fi
-    pid_running "${dc_pid}" || return 0
-    sleep 0.1
-    n=$((n + 1))
-  done
+  exec {rd}<&-
 }
 
 # on_signal <name> <number>: stop the tree, report, exit 128+signal.
@@ -414,6 +402,9 @@ on_signal() {
 # exec keeps the pid: dc_pid is the GNU time leader, or deadcode
 # itself where time is absent. The sort runs after deadcode returns.
 run_deadcode() {
+  # The watchdog needs this pid from the first moment it exists: the
+  # exec below keeps it, so BASHPID is the pid the parent records.
+  printf '%s' "${BASHPID}" >"${pdeath_dc_file}"
   cd "${module_dir}" || exit 2
   local cmd=() p
   cmd+=(env "GOMEMLIMIT=${gomemlimit}")
@@ -445,7 +436,6 @@ dc_rc=0
 dc_start="${SECONDS}"
 run_deadcode >"${raw_file}" 2>"${tmp_root}/stderr.txt" &
 dc_pid=$!
-record_dc_pgrp
 wait "${dc_pid}" || dc_rc=$?
 dc_pid=""
 trap - TERM HUP INT

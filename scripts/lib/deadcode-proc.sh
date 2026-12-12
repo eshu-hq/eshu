@@ -27,7 +27,7 @@ snapshot_procs() {
     for st in "${proc_root}"/[0-9]*/stat; do
       [ -r "${st}" ] || continue
       content=""
-      IFS= read -r -d '' content <"${st}" 2>/dev/null || true
+      IFS= read -r -d '' content 2>/dev/null <"${st}" || true
       [ -n "${content}" ] || continue
       rest="${content##*) }"
       read -r state ppid pgrp _ <<<"${rest}"
@@ -63,7 +63,7 @@ pid_running() {
   [ -n "$1" ] || return 1
   if [ -r "${proc_root}/$1/stat" ]; then
     content=""
-    IFS= read -r -d '' content <"${proc_root}/$1/stat" 2>/dev/null || true
+    IFS= read -r -d '' content 2>/dev/null <"${proc_root}/$1/stat" || true
     [ -n "${content}" ] || return 1
     rest="${content##*) }"
     [ "${rest%% *}" != "Z" ]

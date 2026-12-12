@@ -12,14 +12,18 @@
 # the VmHWM peak. One case removes GNU time and the proc root so the
 # report must print max_rss=n/a with a reason. Further cases prove the
 # runner's exec wiring delivers SIGINT, a TERM-ignoring grandchild dies
-# with the group, a repeated SIGTERM stays one report, inherited
-# monitor mode cannot fake a pass, real GNU time supplies the RSS, and
-# a SIGKILL of the verifier's whole group strands nothing. Every
+# with the group, a repeated SIGTERM stays one report, a TERM sent
+# during SIGINT handling stays one SIGINT report, a host without
+# setsid still reaps a TERM-ignoring grandchild, a parent-death
+# watchdog that crashes on startup cannot hang the verifier on its
+# FIFO, inherited monitor mode cannot fake a pass, real GNU time
+# supplies the RSS, and a SIGKILL of the verifier's whole group
+# strands nothing, process or scratch file. Every
 # assertion prints one ok, not ok, or skip line through one helper, and
 # the suite pins its expected assertion count (skips are subtracted).
 #
-# Tools this suite needs: bash, cat, chmod, dirname, env, kill, mkdir,
-# mktemp, rg, rm, sed, seq, setsid, sleep, true. It needs no text search
+# Tools this suite needs: bash, cat, chmod, dirname, env, kill, ln,
+# mkdir, mktemp, rg, rm, sed, seq, setsid, sleep, true. It needs no text search
 # over the process list and no scripting-language launcher.
 # SIGINT delivery: a background job started without job control inherits
 # SIGINT ignored, so each launch happens under set -m and the suite
@@ -35,7 +39,7 @@ verifier="${repo_root}/scripts/verify-go-deadcode.sh"
 pass=0
 fail=0
 skips=0
-expected_assertions=72 # pinned; update when adding or removing a case
+expected_assertions=91 # pinned; update when adding or removing a case
 note_ok() { printf 'ok - %s\n' "$1"; pass=$((pass + 1)); }
 note_fail() { printf 'not ok - %s\n' "$1" >&2; fail=$((fail + 1)); }
 note_skip() { printf 'skip - %s (%s)\n' "$1" "$2"; skips=$((skips + 1)); }
@@ -157,17 +161,40 @@ fi
 real_time_ok=1
 if [ -x /usr/bin/time ] && /usr/bin/time -f '%M' -o /dev/null true 2>/dev/null; then real_time_ok=0; fi
 
+# A PATH without setsid: links to every tool the verifier and the
+# fakes use, so only setsid is missing on the no-setsid case.
+nosetsid_bin="${tmp_root}/nosetsid-bin"
+mkdir -p "${nosetsid_bin}"
+for tool in awk bash cat comm dirname env getconf mkdir mkfifo mktemp nproc rm sed sleep sort tail tr wc; do
+  tool_path="$(command -v "${tool}" || true)"
+  if [ -n "${tool_path}" ]; then ln -s "${tool_path}" "${nosetsid_bin}/${tool}"; fi
+done
+# A setsid that crashes only for the watchdog launch (its bash -c name
+# is the fourth argument), so the verifier must not block on the FIFO.
+crash_bin="${tmp_root}/crash-bin"
+mkdir -p "${crash_bin}"
+{
+  printf '#!/usr/bin/env bash\n'
+  # The ${4:-} is the wrapper's own argument, expanded when it runs.
+  # shellcheck disable=SC2016
+  printf 'if [ "${4:-}" = "deadcode-pdeath" ]; then exit 1; fi\n'
+  printf 'exec %s "$@"\n' "$(command -v setsid)"
+} >"${crash_bin}/setsid"
+chmod +x "${crash_bin}/setsid"
+
 # One-shot launch switches, reset by run_signal_case after each case.
 launch_mode=direct
 double_signal=0
+second_signal=""
 
 # run_signal_case <label> <signal> <want-rc> <line-pattern> [VAR=value ...]
 run_signal_case() {
   local label="$1" sig="$2" want_rc="$3" pattern="$4"
   shift 4
-  local mode="${launch_mode}" dbl="${double_signal}"
+  local mode="${launch_mode}" dbl="${double_signal}" second="${second_signal}"
   launch_mode=direct
   double_signal=0
+  second_signal=""
   if [ "${signals_ok}" -eq 0 ]; then
     skip_case "${label}"
     return 0
@@ -219,6 +246,10 @@ run_signal_case() {
   child_pid="$(cat "${dir}/child.pid" 2>/dev/null || true)"
   cleanup_pids="${cleanup_pids} ${vpid} ${fake_pid} ${child_pid}"
   kill -"${sig}" "${vpid}" 2>/dev/null || true
+  if [ -n "${second}" ]; then
+    sleep 0.2
+    kill -"${second}" "${vpid}" 2>/dev/null || true
+  fi
   if [ "${dbl}" -eq 1 ]; then
     kill -"${sig}" "${vpid}" 2>/dev/null || true
     sleep 0.2
@@ -276,6 +307,13 @@ run_signal_case child-ignores-term TERM 143 "$(printf "${base}" TERM)" FAKE_CHIL
 double_signal=1
 # shellcheck disable=SC2059
 run_signal_case double-term TERM 143 "$(printf "${base}" TERM)"
+second_signal=TERM
+# shellcheck disable=SC2059
+run_signal_case int-then-term INT 130 "$(printf "${base}" INT)" FAKE_IGNORE_TERM=1
+# shellcheck disable=SC2059
+run_signal_case no-setsid TERM 143 "$(printf "${base}" TERM)" FAKE_CHILD_IGNORE_TERM=1 PATH="${nosetsid_bin}"
+# shellcheck disable=SC2059
+run_signal_case watchdog-crash TERM 143 "$(printf "${base}" TERM)" PATH="${crash_bin}:${PATH}"
 # shellcheck disable=SC2059
 run_signal_case monitor TERM 143 "$(printf "${base}" TERM)" \
   'SHELLOPTS=braceexpand:hashall:interactive-comments:monitor'
@@ -297,12 +335,13 @@ run_sigkill_case() {
     note_skip "sigkill-group: verifier exits 137" "needs /proc and setsid"
     note_skip "sigkill-group: fake deadcode stops" "needs /proc and setsid"
     note_skip "sigkill-group: grandchild stops" "needs /proc and setsid"
+    note_skip "sigkill-group: scratch directory removed" "needs /proc and setsid"
     return 0
   fi
   seed_meminfo
   local dir="${tmp_root}/sigkill-group"
-  mkdir -p "${dir}"
-  env ${ds_args[@]+"${ds_args[@]}"} FAKE_PID_OUT="${dir}/fake.pid" FAKE_CHILD_PID_OUT="${dir}/child.pid" \
+  mkdir -p "${dir}/vtmp"
+  env ${ds_args[@]+"${ds_args[@]}"} TMPDIR="${dir}/vtmp" FAKE_PID_OUT="${dir}/fake.pid" FAKE_CHILD_PID_OUT="${dir}/child.pid" \
     FAKE_READY_OUT="${dir}/ready" ESHU_DEADCODE_BIN="${fake_bin}" \
     ESHU_DEADCODE_MEMINFO="${meminfo_file}" ESHU_DEADCODE_TIME_BIN="${fake_time}" \
     ESHU_DEADCODE_REPO_ROOT="${module_dir}" ESHU_DEADCODE_MODULE_DIR="${module_dir}" \
@@ -327,11 +366,15 @@ run_sigkill_case() {
   wait "${vpid}" 2>/dev/null || rc=$?
   kill -KILL -- "-${wd}" 2>/dev/null || true
   wait "${wd}" 2>/dev/null || true
-  local fake_dead=1 child_dead=1
+  local fake_dead=1 child_dead=1 scratch_gone=1 entry
   for _ in $(seq 1 50); do
     if proc_dead "${fake_pid}"; then fake_dead=0; fi
     if proc_dead "${child_pid}"; then child_dead=0; fi
-    if [ "${fake_dead}" -eq 0 ] && [ "${child_dead}" -eq 0 ]; then break; fi
+    scratch_gone=0
+    for entry in "${dir}/vtmp"/* "${dir}/vtmp"/.[!.]*; do
+      if [ -e "${entry}" ]; then scratch_gone=1; fi
+    done
+    if [ "${fake_dead}" -eq 0 ] && [ "${child_dead}" -eq 0 ] && [ "${scratch_gone}" -eq 0 ]; then break; fi
     sleep 0.1
   done
   local ok=1
@@ -339,6 +382,7 @@ run_sigkill_case() {
   verdict "sigkill-group: group SIGKILL exits the verifier 137" "${ok}"
   verdict "sigkill-group: fake deadcode process stops" "${fake_dead}"
   verdict "sigkill-group: grandchild process stops" "${child_dead}"
+  verdict "sigkill-group: scratch directory removed" "${scratch_gone}"
   if [ "${fake_dead}" -ne 0 ] || [ "${child_dead}" -ne 0 ]; then dump_out "${dir}/log"; fi
   kill -KILL "${fake_pid}" 2>/dev/null || true
   kill -KILL "${child_pid}" 2>/dev/null || true
