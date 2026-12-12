@@ -137,13 +137,15 @@ func TestReleasePartitionLeaseQueuesBehindBlockedClaimAgainstPostgres(t *testing
 // waiting for the server. A deferred constraint trigger that sleeps makes the
 // COMMIT itself stall; every statement before it runs at full speed. A release
 // that began its transaction on a context without the caller's deadline waits
-// out the whole stall and fails the upper elapsed bound; one that re-bounded
-// Begin with a shorter deadline of its own returns before the caller's and
-// fails the lower elapsed bound; one that stretched it past the window (a
-// 3s bound against the 2s deadline) fails the upper bound. A substituted
-// bound inside the window is not distinguished here; the hermetic
+// out the whole 6s stall and fails the upper elapsed bound; one that re-bound
+// Begin with a shorter deadline of its own (a 1s bound) returns before the
+// caller's and fails the lower elapsed bound. The live window is the 2s
+// deadline minus 250ms to plus 1s, so a substituted 3s bound sits exactly at
+// the ceiling: this test does not claim to kill it, or any bound inside the
+// window, with real margin. The hermetic
 // TestReleasePartitionLeaseRunsEveryStepUnderTheCallersDeadline pins the exact
-// deadline Begin and each statement receive. The live test runs once over the
+// deadline and cancellation Begin and each statement receive, and is what
+// kills substituted bounds. The live test runs once over the
 // bare SQLDB and once over the InstrumentedDB the repo-dependency runner
 // releases through in production, so a wrapper that drops the caller's
 // context at Begin fails its subtest.
@@ -203,8 +205,13 @@ func proveReleaseCommitHonorsDeadline(t *testing.T, dsn string, wrap func(*sql.D
 		// a release whose Begin was bounded by a shorter context than the
 		// caller's returns early and fails the lower bound.
 		earlySlack = 250 * time.Millisecond
-		// lateSlack covers connection teardown after the deadline fires.
-		lateSlack = 500 * time.Millisecond
+		// lateSlack covers connection teardown after the deadline fires,
+		// plus scheduler and GC stalls on shared hosted runners. At 1s the
+		// ceiling is 3s: only the 6s no-cancel stall is killed live with
+		// real margin (3s past the ceiling). A substituted 3s Begin bound
+		// returns at the ceiling itself, so killing it is not claimed
+		// here; the hermetic deadline test kills substituted bounds.
+		lateSlack = 1 * time.Second
 		// drainSlack is how long past the stall the proof waits for the stalled
 		// backend's transaction to finish before reading lease ownership.
 		drainSlack = 1500 * time.Millisecond
@@ -244,9 +251,12 @@ func proveReleaseCommitHonorsDeadline(t *testing.T, dsn string, wrap func(*sql.D
 		}
 	}
 
-	releaseCtx, releaseCancel := context.WithTimeout(ctx, releaseDeadline)
-	defer releaseCancel()
+	// Sample started first and derive the deadline from that one instant,
+	// so the elapsed bounds below measure against the same origin the
+	// context deadline counts from.
 	started := time.Now()
+	releaseCtx, releaseCancel := context.WithDeadline(ctx, started.Add(releaseDeadline))
+	defer releaseCancel()
 	releaseDone := make(chan error, 1)
 	go func() { releaseDone <- store.ReleasePartitionLease(releaseCtx, domain, 0, 4, owner) }()
 	// The stall must sit in COMMIT, or the proof bounds some other statement.

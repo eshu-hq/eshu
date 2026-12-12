@@ -89,39 +89,74 @@ func (releaseRecordingTx) Rollback() error { return nil }
 
 // TestReleasePartitionLeaseRunsEveryStepUnderTheCallersDeadline pins, without a
 // database, that the release hands the caller's exact deadline to Begin and to
-// each statement it runs. The driver commits on the context Begin received, so
+// each statement it runs, and that cancelling the caller's context reaches
+// every recorded context. The driver commits on the context Begin received, so
 // a Begin that substitutes its own bound (a shorter or longer WithTimeout, or a
 // context stripped of the caller's deadline) fails here, as does a pin, idle
 // bound, lock, or UPDATE statement that runs on a context with a different or
-// missing deadline. It does not exercise the server-side COMMIT: the live proof
-// does that.
+// missing deadline. Deadline equality alone would still pass a statement
+// context rebuilt as WithDeadline(WithoutCancel(ctx), callerDeadline), so the
+// test also cancels the caller and requires context.Canceled on the Begin and
+// statement contexts. Both handles run: the bare recorder, and the
+// InstrumentedDB wrapper production releases through, whose Begin could strip
+// cancellation before the recorder ever sees the context. It does not exercise
+// the server-side COMMIT: the live proof does that.
 func TestReleasePartitionLeaseRunsEveryStepUnderTheCallersDeadline(t *testing.T) {
 	t.Parallel()
 
-	callerDeadline := time.Now().Add(time.Hour)
-	ctx, cancel := context.WithDeadline(context.Background(), callerDeadline)
-	defer cancel()
-	recorder := &releaseStatementRecorder{}
-	if err := NewSharedIntentStore(recorder).ReleasePartitionLease(
-		ctx, "repo_dependency", 0, 4, "worker-1"); err != nil {
-		t.Fatalf("ReleasePartitionLease() error = %v", err)
-	}
-	assertCallerDeadline := func(name string, got context.Context) {
-		t.Helper()
-		if got == nil {
-			t.Fatalf("%s: release passed no context", name)
-		}
-		deadline, ok := got.Deadline()
-		if !ok || !deadline.Equal(callerDeadline) {
-			t.Fatalf("%s deadline = (%v, %t), want the caller's %v", name, deadline, ok, callerDeadline)
-		}
-	}
-	assertCallerDeadline("Begin", recorder.beginCtx)
-	if len(recorder.stmtCtxs) != 4 {
-		t.Fatalf("release ran %d statements, want 4 (isolation, idle bound, lock, update)", len(recorder.stmtCtxs))
-	}
-	for i, stmtCtx := range recorder.stmtCtxs {
-		assertCallerDeadline(fmt.Sprintf("statement %d", i+1), stmtCtx)
+	for _, tc := range []struct {
+		name string
+		wrap func(*releaseStatementRecorder) db.ExecQueryer
+	}{
+		{name: "bare recorder", wrap: func(r *releaseStatementRecorder) db.ExecQueryer { return r }},
+		{
+			name: "InstrumentedDB",
+			wrap: func(r *releaseStatementRecorder) db.ExecQueryer {
+				return &InstrumentedDB{Inner: r, StoreName: "test"}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			callerDeadline := time.Now().Add(time.Hour)
+			ctx, cancel := context.WithDeadline(context.Background(), callerDeadline)
+			defer cancel()
+			recorder := &releaseStatementRecorder{}
+			if err := NewSharedIntentStore(tc.wrap(recorder)).ReleasePartitionLease(
+				ctx, "repo_dependency", 0, 4, "worker-1"); err != nil {
+				t.Fatalf("ReleasePartitionLease() error = %v", err)
+			}
+			assertCallerDeadline := func(name string, got context.Context) {
+				t.Helper()
+				if got == nil {
+					t.Fatalf("%s: release passed no context", name)
+				}
+				deadline, ok := got.Deadline()
+				if !ok || !deadline.Equal(callerDeadline) {
+					t.Fatalf("%s deadline = (%v, %t), want the caller's %v", name, deadline, ok, callerDeadline)
+				}
+			}
+			assertCallerDeadline("Begin", recorder.beginCtx)
+			if len(recorder.stmtCtxs) != 4 {
+				t.Fatalf("release ran %d statements, want 4 (isolation, idle bound, lock, update)", len(recorder.stmtCtxs))
+			}
+			for i, stmtCtx := range recorder.stmtCtxs {
+				assertCallerDeadline(fmt.Sprintf("statement %d", i+1), stmtCtx)
+			}
+			// Cancellation must propagate, not only the deadline instant: a
+			// context rebuilt with WithoutCancel keeps the deadline above
+			// but never reports context.Canceled here.
+			cancel()
+			if err := recorder.beginCtx.Err(); !errors.Is(err, context.Canceled) {
+				t.Fatalf("Begin ctx.Err() after caller cancel = %v, want context.Canceled", err)
+			}
+			for i, stmtCtx := range recorder.stmtCtxs {
+				if err := stmtCtx.Err(); !errors.Is(err, context.Canceled) {
+					t.Fatalf("statement %d ctx.Err() after caller cancel = %v, want context.Canceled", i+1, err)
+				}
+			}
+		})
 	}
 }
 
