@@ -276,6 +276,8 @@ PR_PATHS = {
     "go/internal/query/search/unscoped/shape.go",
     "go/internal/query/search/unscoped/walk.go",
     "go/internal/query/security/collector_readiness.go",
+    "go/internal/query/security/findings_coverage.go",
+    "go/internal/storage/postgres/security/coverage/store.go",
     "go/internal/query/summary_owning_repo.go",
     "go/internal/query/summary_stamped.go",
     "go/internal/query/supply/chain/impact/findings.go",

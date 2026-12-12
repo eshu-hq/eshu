@@ -9,6 +9,11 @@ tests:
     class: verified_scheduled
     reason: "#12418 disposable PostgreSQL 18.7 proof of PostgresCollectorReadinessSummaryStore (collectorReadinessSummarySQL): classifies live, zero_observations, degraded (DISTINCT across multiple failed_terminal work items), and disabled (enabled=false or deactivated_at IS NOT NULL) collector_instances rows and asserts EXPLAIN (ANALYZE, BUFFERS) uses Index Only Scan on workflow_work_items_failed_terminal_instance_updated_idx (0.041ms, 3 shared buffer hits) with zero Seq Scan on workflow_work_items and zero fact_records access; runs in postgres-scheduled disposable_query group (~4.1s under -race)"
     runner: postgres-scheduled
+  - file: go/internal/query/findings_coverage_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12631 disposable PostgreSQL 18 proof of PostgresFindingsCoverageStore (ActiveWarningsAllSQL, ActiveWarningsByAccountSQL, ActiveWarningsScopedSQL): verifies QA-sized unread/capped/not-subscribed/complete/tombstoned/superseded classification, source_service and scoped-grant isolation, per-request p50/p95/max latency, and EXPLAIN (ANALYZE, BUFFERS) index-backed scans on ingestion_scopes and fact_records under auto and force_generic_plan; runs in postgres-scheduled disposable_query group"
+    runner: postgres-scheduled
   - file: go/internal/query/content_reader_coverage_summary_live_test.go
     tag: ~
     class: verified_scheduled

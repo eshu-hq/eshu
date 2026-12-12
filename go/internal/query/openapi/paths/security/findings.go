@@ -8,7 +8,7 @@ const securityFindingsRoutes = `
       "get": {
         "tags": ["security"],
         "summary": "List materialized cloud security findings",
-        "description": "Lists normalized CloudSecurityFinding nodes coalesced across cloud security feeds (GuardDuty, Security Hub, Inspector2, Config) along with AFFECTS-linked CloudResource references via strictly indexed entry anchors (scope_id for scoped tokens, then account_id, source_service, severity_label, category, or record_state). Empty scoped grants short-circuit with TruthBasisNoBackendRead and zero graph reads; absent or truncated findings surface in truth.omissions.",
+        "description": "Lists normalized CloudSecurityFinding nodes coalesced across cloud security feeds (GuardDuty, Security Hub, Inspector2, Config) along with AFFECTS-linked CloudResource references via strictly indexed entry anchors (scope_id for scoped tokens, then account_id, source_service, severity_label, category, or record_state). Empty scoped grants short-circuit with TruthBasisNoBackendRead and zero graph reads; absent or truncated findings and active-generation collector coverage gaps (coverage.unread with stale freshness and missing_collector_completion cause, coverage.capped lower-bound truncation, and coverage.not_subscribed unsubscribed scopes, scoped by source_service and caller grants) surface in truth.omissions.",
         "operationId": "listCloudSecurityFindings",
         "x-scoped-token-support": true,
         "parameters": [

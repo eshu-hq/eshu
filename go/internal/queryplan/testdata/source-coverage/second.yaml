@@ -454,7 +454,7 @@ source_coverage:
       - {symbol: "(*Handler).listCloudSecurityFindings", count: 5, non_hot: {class: keyed_support, source_sha256: 2215134a03ee4e1086ab47e49c7d3d1adc87e6c1b7cbcd054d572cf6e43dcfa3, key_bound: single_key, max_results: 201}}
   - file: security/findings_summary.go
     calls:
-      - {symbol: "(*Handler).summarizeCloudSecurityFindings", count: 2, non_hot: {class: keyed_support, source_sha256: 6818419fa21e0dcae459a073fe943d09ae9b7fb79c2245f8c836f44aa87b289a, key_bound: single_key, max_results: 201}}
+      - {symbol: "(*Handler).summarizeCloudSecurityFindings", count: 2, non_hot: {class: keyed_support, source_sha256: d9daac8145bebf9da57435d6f2baf70d7d17867fcefe9c72ace722b67c294359, key_bound: single_key, max_results: 201}}
   - file: security/cve_correlation_fetch.go
     calls:
       - {symbol: "(*Handler).fetchCVECorrelationCloudFindings", count: 2, non_hot: {class: keyed_support, source_sha256: b6d69d09ac49e67857f3ae28ed957b0a0502ab9ac10f3795df5419936cd7f5e2, key_bound: single_key, max_results: 50}}

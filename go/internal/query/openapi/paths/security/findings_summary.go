@@ -8,7 +8,7 @@ const securityFindingsSummaryRoutes = `
       "get": {
         "tags": ["security"],
         "summary": "Summarize cloud security findings grouped by dimension",
-        "description": "Aggregates CloudSecurityFinding counts in Neo4j by account_id (default), source_service, severity, finding_type, resource_type, or category with full filter parity against GET /api/v0/security/findings and scoped-token tenant isolation. Emits explicit truth.omissions when exploit_available or fix_available properties are unpopulated on stored findings rather than fabricating counts.",
+        "description": "Aggregates CloudSecurityFinding counts in Neo4j by account_id (default), source_service, severity, finding_type, resource_type, or category with full filter parity against GET /api/v0/security/findings and scoped-token tenant isolation. Emits explicit truth.omissions when exploit_available or fix_available properties are unpopulated on stored findings rather than fabricating counts, and surfaces active-generation collector coverage gaps scoped by source_service and caller grants (coverage.unread with stale freshness and missing_collector_completion cause, coverage.capped lower-bound counts, and coverage.not_subscribed unsubscribed scopes) even when total_findings is zero.",
         "operationId": "summarizeCloudSecurityFindings",
         "x-scoped-token-support": true,
         "parameters": [

@@ -145,6 +145,7 @@ func wiredSecurityHandler(store db.ReadStore, graph *audit.GraphRecorder, profil
 		SBOMAttachments:          query.NewPostgresSBOMAttestationAttachmentStoreWithReadStore(store),
 		SBOMAttachmentAggregates: query.NewPostgresSBOMAttestationAttachmentAggregateStoreWithReadStore(store),
 		CollectorReadiness:       querysecurity.NewPostgresCollectorReadinessSummaryStoreWithReadStore(store),
+		FindingsCoverage:         querysecurity.NewPostgresFindingsCoverageStoreWithReadStore(store),
 		Profile:                  profile,
 	}
 }

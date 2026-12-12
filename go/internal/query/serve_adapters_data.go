@@ -434,6 +434,7 @@ func newCoreSecurityHandler(
 		SBOMAttachments:          supplyChain.SBOMAttachments,
 		SBOMAttachmentAggregates: supplyChain.SBOMAttachmentAggregates,
 		CollectorReadiness:       querysecurity.NewPostgresCollectorReadinessSummaryStoreWithReadStore(reader),
+		FindingsCoverage:         querysecurity.NewPostgresFindingsCoverageStoreWithReadStore(reader),
 		Profile:                  profile,
 		Instruments:              instruments,
 		Logger:                   logger,

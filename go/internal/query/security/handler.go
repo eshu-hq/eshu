@@ -37,6 +37,7 @@ type Handler struct {
 	SBOMAttachments          supplychain.SBOMAttestationAttachmentStore
 	SBOMAttachmentAggregates supplychain.SBOMAttestationAttachmentAggregateStore
 	CollectorReadiness       CollectorReadinessSummaryStore
+	FindingsCoverage         FindingsCoverageStore
 	Profile                  querycontract.QueryProfile
 	Instruments              *telemetry.Instruments
 	Logger                   *slog.Logger
