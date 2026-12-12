@@ -407,7 +407,33 @@ function AppShell(): React.JSX.Element {
         )}
       </main>
       {drawer && client ? (
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={
+            <>
+              <div className="drawer-scrim" onClick={() => setDrawer(null)} />
+              <div className="drawer" role="status" aria-label={`Loading ${drawer} spotlight`}>
+                <div className="drawer-head">
+                  <div>
+                    <div className="insp-kind">Service spotlight</div>
+                    <strong style={{ fontFamily: "var(--mono)", fontSize: "1.02rem" }}>
+                      {drawer}
+                    </strong>
+                  </div>
+                  <button
+                    className="drawer-close"
+                    onClick={() => setDrawer(null)}
+                    aria-label="Close"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="drawer-body">
+                  <p className="empty">Loading…</p>
+                </div>
+              </div>
+            </>
+          }
+        >
           <ServiceDrawer
             key={drawer}
             name={drawer}

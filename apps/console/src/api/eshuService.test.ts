@@ -248,7 +248,7 @@ describe("loadServiceSpotlight", () => {
     expect(spot.deployedTargets).toEqual([]);
     expect(spot.iacReferences).toEqual([]);
     expect(spot.limitations).toEqual([
-      "Service context resolved to a different workload than the selected service; deployment targets and IaC references were omitted.",
+      "Service context resolved to a different workload than the selected service; context-derived deployment targets and IaC references were omitted.",
     ]);
   });
 

@@ -42,7 +42,7 @@ export interface ServiceSpotlight {
 const CONTEXT_UNAVAILABLE =
   "Service context could not be loaded; deployment targets and IaC references may be incomplete.";
 const CONTEXT_MISMATCH =
-  "Service context resolved to a different workload than the selected service; deployment targets and IaC references were omitted.";
+  "Service context resolved to a different workload than the selected service; context-derived deployment targets and IaC references were omitted.";
 
 function dependencyNames(list: readonly DependencyRecord[] | undefined): string[] {
   return asList<DependencyRecord>(list).map((d) =>

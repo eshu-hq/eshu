@@ -36,9 +36,9 @@ function describeLimitation(reason: string): string {
 }
 
 function TargetRow({ target }: { readonly target: DeployedTarget }): React.JSX.Element {
-  const kindLabels = target.platformKinds
-    .map(platformKindLabel)
-    .filter((label) => label.length > 0);
+  const kindLabels = [
+    ...new Set(target.platformKinds.map(platformKindLabel).filter((label) => label.length > 0)),
+  ];
   const hasPlatform = kindLabels.length > 0 || target.platformNames.length > 0;
   return (
     <li className="sd-target">

@@ -97,6 +97,12 @@ describe("buildDeployedTargets", () => {
       { deployment_lanes: lanes },
     );
     expect(runtime.map((t) => t.basis)).toEqual(["runtime"]);
+
+    const emptyInstances = buildDeployedTargets(
+      { instances: [{}, null as never] },
+      { deployment_lanes: lanes },
+    );
+    expect(emptyInstances.map((t) => t.basis)).toEqual(["lane"]);
   });
 
   it("dedupes identical targets, merges provenance, and orders stably by environment then platform", () => {

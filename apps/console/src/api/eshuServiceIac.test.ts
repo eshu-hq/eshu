@@ -226,13 +226,20 @@ describe("buildIacReferences", () => {
     );
   });
 
-  it("prefers context deployment evidence over the story copy", () => {
+  it("unions context and story deployment evidence and dedupes identical rows", () => {
+    const shared = { name: "Shared", path: "shared.yml" };
     const refs = buildIacReferences(
-      { deployment_evidence: { delivery_workflows: [{ name: "FromContext", path: "a.yml" }] } },
-      { deployment_evidence: { delivery_workflows: [{ name: "FromStory", path: "b.yml" }] } },
+      {
+        deployment_evidence: {
+          delivery_workflows: [{ name: "FromContext", path: "a.yml" }, shared],
+        },
+      },
+      {
+        deployment_evidence: { delivery_workflows: [{ name: "FromStory", path: "b.yml" }, shared] },
+      },
       OWN,
     );
-    expect(refs.map((r) => r.name)).toEqual(["FromContext"]);
+    expect(refs.map((r) => r.name)).toEqual(["FromContext", "FromStory", "Shared"]);
   });
 
   it("dedupes identical references and orders by family, own repository, path, then name", () => {

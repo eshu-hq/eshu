@@ -115,10 +115,10 @@ export function buildDeployedTargets(
   ctx: Pick<ContextResponse, "instances">,
   story: Pick<StoryResponse, "deployment_lanes">,
 ): readonly DeployedTarget[] {
-  const instances = asList<InstanceRecord>(ctx.instances);
+  const runtime = asList<InstanceRecord>(ctx.instances).flatMap(instanceTargets);
   const candidates: DeployedTarget[] =
-    instances.length > 0
-      ? instances.flatMap(instanceTargets)
+    runtime.length > 0
+      ? runtime
       : asList<DeploymentLane>(story.deployment_lanes).flatMap(laneTarget);
   const byKey = new Map<string, DeployedTarget>();
   for (const candidate of candidates) {

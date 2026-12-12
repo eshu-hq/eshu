@@ -237,10 +237,9 @@ function compareReferences(own: IacDefaults): (a: IacReference, b: IacReference)
 }
 
 /**
- * Combines parsed infrastructure, deployment evidence, and provisioning chains
- * into deduplicated references ordered by family, then own repository first,
- * then path and name. The context's deployment evidence wins over the story's
- * copy so the same rows are never listed twice.
+ * Combines parsed infrastructure, deployment evidence from both context and
+ * story, and provisioning chains into deduplicated references ordered by
+ * family, then own repository first, then path and name.
  */
 export function buildIacReferences(
   ctx: Pick<ContextResponse, "infrastructure" | "deployment_evidence">,
@@ -251,7 +250,8 @@ export function buildIacReferences(
     ...asList<InfrastructureRecord>(ctx.infrastructure).flatMap((row) =>
       fromInfrastructure(row, own),
     ),
-    ...evidenceReferences(ctx.deployment_evidence ?? story.deployment_evidence, own),
+    ...evidenceReferences(ctx.deployment_evidence, own),
+    ...evidenceReferences(story.deployment_evidence, own),
     ...asList<ProvisioningChain>(story.provisioning_source_chains).flatMap((row) =>
       fromChain(row, own),
     ),
