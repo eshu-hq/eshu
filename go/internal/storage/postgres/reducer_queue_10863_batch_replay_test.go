@@ -36,9 +36,6 @@ func TestReducerQueue10863BatchClaimReplay(t *testing.T) {
 	if err := analyzeReducerClaimBenchmarkTables(ctx, conn); err != nil {
 		t.Fatalf("analyze replay tables: %v", err)
 	}
-	if _, err := conn.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
-		t.Fatalf("set replay search_path: %v", err)
-	}
 
 	// Plan + buffers for one batch claim over the untouched seed, rolled
 	// back so the drain below sees the identical queue.

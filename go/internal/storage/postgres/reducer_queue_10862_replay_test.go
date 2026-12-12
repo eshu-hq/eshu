@@ -222,9 +222,12 @@ var (
 	// table-reference checks inspect SQL DDL/DML (including $$ bodies) without
 	// matching prose or ACL inventory strings (e.g. migration 261).
 	sqlCommentsAndLiteralsPattern = regexp.MustCompile(`(?s)--[^\n]*|/\*.*?\*/|'(?:''|[^'])*'`)
-	// Queue tables read or written by ReducerQueue Claim/ClaimBatch/Ack/wake.
+	// Tables read or written by ReducerQueue Claim/ClaimBatch/Ack/wake, plus
+	// the two the replay also depends on: ClaimBatch's gate CTE reads
+	// vulnerability_nvd_baseline_checkpoints (#11017), and the replay
+	// ANALYZEs graph_projection_phase_state.
 	replayQueueTableRefPattern = regexp.MustCompile(
-		`(?i)\b(?:fact_work_items|fact_work_item_leases|cross_scope_completion_events|reducer_waiting_items|domain_readiness_gates)\b`,
+		`(?i)\b(?:fact_work_items|fact_work_item_leases|cross_scope_completion_events|reducer_waiting_items|domain_readiness_gates|vulnerability_nvd_baseline_checkpoints|graph_projection_phase_state)\b`,
 	)
 )
 
@@ -276,8 +279,8 @@ func TestReducerQueue10862ReplayBootstrapIncludesAckMigrations(t *testing.T) {
 	if publicOnlySkipped == 0 {
 		t.Fatal("expected at least one PublicOnly migration to be skipped for isolated schema")
 	}
-	if !strings.Contains(logs.String(), "postgres bootstrap skips public-only migration for isolated test schema") {
-		t.Fatalf("expected loud PublicOnly skip warning in bootstrap logs, got:\n%s", logs.String())
+	if got := strings.Count(logs.String(), "postgres bootstrap skips public-only migration for isolated test schema"); got != publicOnlySkipped {
+		t.Fatalf("PublicOnly skip warnings = %d, want one per skipped migration (%d):\n%s", got, publicOnlySkipped, logs.String())
 	}
 	if queueDefsExecuted == 0 {
 		t.Fatal("derived zero queue-table migrations from bootstrap definitions")
@@ -293,7 +296,7 @@ func seedReducerQueue10862Replay(t *testing.T, ctx context.Context, database db.
 	rows := replay10862Mix()
 	const scopeCount = 600
 	oldest := time.Date(2026, time.October, 19, 5, 21, 48, 0, time.UTC)
-	if _, err := database.ExecContext(ctx, "SET search_path TO "+schema); err != nil {
+	if _, err := database.ExecContext(ctx, "SET search_path TO "+schema+", public"); err != nil {
 		t.Fatalf("set replay search_path: %v", err)
 	}
 	scopeValue := make([]string, 0, scopeCount)
@@ -404,10 +407,6 @@ func TestReducerQueue10862ReplayShapeAndDrain(t *testing.T) {
 	if err := analyzeReducerClaimBenchmarkTables(ctx, conn); err != nil {
 		t.Fatalf("analyze replay tables: %v", err)
 	}
-	if _, err := conn.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
-		t.Fatalf("set replay search_path: %v", err)
-	}
-
 	var waiting, retrying, advisory int
 	var oldest, newest time.Time
 	if err := sqlConn.QueryRowContext(ctx,
