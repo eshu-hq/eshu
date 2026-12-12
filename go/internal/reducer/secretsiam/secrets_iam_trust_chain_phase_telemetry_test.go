@@ -4,9 +4,9 @@
 package secretsiam
 
 import (
-	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -22,6 +22,7 @@ import (
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // TestSecretsIAMTrustChainHandlerEmitsPhaseTimings proves the handler wraps
@@ -222,13 +223,13 @@ func TestSecretsIAMTrustChainHandlerMarksSpanErrorOnLoadFailure(t *testing.T) {
 
 // TestSecretsIAMTrustChainHandlerLogsPhaseOnLoadFailure proves a failed
 // intent still emits the phase timings measured so far, so an operator
-// without traces sees which phase burned the time (#12614). It sets the
-// slog default, so it must not run in parallel.
+// without traces sees which phase burned the time (#12614). It captures the
+// slog default through logging.CaptureSlogDefault, so it must not run in
+// parallel.
 func TestSecretsIAMTrustChainHandlerLogsPhaseOnLoadFailure(t *testing.T) {
-	var buf bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	defer slog.SetDefault(previous)
+	buf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug})
+	})
 
 	handler := SecretsIAMTrustChainHandler{
 		EvidenceLoader: failingSecretsIAMTrustChainEvidenceLoader{},
