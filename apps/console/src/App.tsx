@@ -1,5 +1,7 @@
 import { Bell, Search, ShieldCheck } from "lucide-react";
 import {
+  Suspense,
+  lazy,
   useEffect,
   useRef,
   useState,
@@ -21,7 +23,6 @@ import { AppRoutes } from "./appRoutes";
 import { repositorySearchDestination } from "./appSearchRouting";
 import { buildAllowedNavSet } from "./auth/capabilityAccess";
 import { AppSidebar } from "./components/AppSidebar";
-import { ServiceDrawer } from "./components/ServiceDrawer";
 import { ConnectionState, SourcePopover, type SourceState } from "./components/SourceControls";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { loadConsoleEnvironment, saveConsoleEnvironment } from "./config/environment";
@@ -40,6 +41,12 @@ import {
 import "./styles.css";
 import "./theme/theme.css";
 import "./appShell.css";
+
+// The service drawer only mounts after a click, so it is code-split to keep
+// its deployment and IaC sections out of the eagerly loaded main bundle.
+const ServiceDrawer = lazy(() =>
+  import("./components/ServiceDrawer").then((module) => ({ default: module.ServiceDrawer })),
+);
 
 export const App = (): React.JSX.Element => (
   <ConsoleI18nProvider>
@@ -400,12 +407,15 @@ function AppShell(): React.JSX.Element {
         )}
       </main>
       {drawer && client ? (
-        <ServiceDrawer
-          name={drawer}
-          model={visibleModel}
-          client={client}
-          onClose={() => setDrawer(null)}
-        />
+        <Suspense fallback={null}>
+          <ServiceDrawer
+            key={drawer}
+            name={drawer}
+            model={visibleModel}
+            client={client}
+            onClose={() => setDrawer(null)}
+          />
+        </Suspense>
       ) : null}
     </div>
   );

@@ -44,12 +44,12 @@
 }
 
 .catalog-table {
-  min-width: 955px;
+  min-width: 1005px;
   table-layout: fixed;
 }
 
 .catalog-table-manifest {
-  min-width: 1345px;
+  min-width: 1395px;
 }
 
 .catalog-table th,
@@ -58,7 +58,7 @@
 }
 
 .catalog-table .catalog-col-name {
-  width: 180px;
+  width: 230px;
 }
 
 .catalog-table .catalog-col-kind {

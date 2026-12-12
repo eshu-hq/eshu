@@ -4,6 +4,13 @@ import { Link } from "react-router";
 
 import { TruthChip, FreshDot, Badge } from "./atoms";
 import { GraphCanvas } from "./GraphCanvas";
+import {
+  DeployedSection,
+  IacSection,
+  LimitationsNotice,
+  sourceHref,
+} from "./ServiceDrawerDeployment";
+import "./serviceDrawer.css";
 import type { EshuApiClient } from "../api/client";
 import { vulnerabilityRowKey } from "../api/eshuConsoleVulnerabilities";
 import { loadBlastGraph, loadEntityGraph } from "../api/eshuGraph";
@@ -36,6 +43,7 @@ export function ServiceDrawer({
   const selectedService =
     exactIDMatch ?? (displayNameMatches.length === 1 ? displayNameMatches[0] : undefined);
   const exposureServiceID = selectedService?.id ?? name;
+  const storyName = encodeURIComponent(selectedService?.name ?? name);
 
   // Findings for this service derive from the same impact-findings rows the
   // Vulnerabilities page uses, so the count always equals the listed rows.
@@ -85,7 +93,7 @@ export function ServiceDrawer({
     let active = true;
     setLoading(true);
     if (client && model.source === "live") {
-      loadServiceSpotlight(client, selectedService?.name ?? name)
+      loadServiceSpotlight(client, selectedService?.name ?? name, selectedService?.id)
         .then((s) => {
           if (active) {
             setSpot(s);
@@ -110,7 +118,7 @@ export function ServiceDrawer({
   return (
     <>
       <div className="drawer-scrim" onClick={onClose} />
-      <aside className="drawer" role="dialog" aria-label={`${name} spotlight`}>
+      <div className="drawer service-drawer" role="dialog" aria-label={`${name} spotlight`}>
         <div className="drawer-head">
           <div>
             <div className="insp-kind">Service spotlight</div>
@@ -139,12 +147,21 @@ export function ServiceDrawer({
               <div className="row wrap" style={{ gap: 10 }}>
                 <TruthChip level={spot.truth} />
                 <FreshDot state={spot.freshness} />
-                {spot.repo ? <Badge tone="neutral">{spot.repo}</Badge> : null}
+                {spot.kind ? <Badge tone="violet">{spot.kind}</Badge> : null}
+                {spot.repoId ? (
+                  <Link className="sd-repo-link" to={sourceHref(spot.repoId)} onClick={onClose}>
+                    <span className="sd-repo-key">Repository</span> {spot.repo || spot.repoId}
+                  </Link>
+                ) : spot.repo ? (
+                  <Badge tone="neutral">{spot.repo}</Badge>
+                ) : (
+                  <Badge tone="warn">Unlinked</Badge>
+                )}
                 <Badge tone={spot.source === "live" ? "teal" : "neutral"}>{spot.source}</Badge>
               </div>
               <p style={{ color: "var(--muted)", lineHeight: 1.6, margin: 0 }}>{spot.story}</p>
 
-              <div
+              <dl
                 className="meta-dl"
                 style={{ gridTemplateColumns: `repeat(${Math.max(2, spot.stats.length)},1fr)` }}
               >
@@ -154,26 +171,15 @@ export function ServiceDrawer({
                     <dd>{s.value}</dd>
                   </div>
                 ))}
-              </div>
+              </dl>
 
-              <div>
-                <div className="section-label">Deployment path</div>
-                <div className="laneflow">
-                  {spot.deploymentPath.map((stage, i) => (
-                    <span key={i} style={{ display: "contents" }}>
-                      <div className="lane-stage">
-                        <div className="lane-stage-head">
-                          <span className="lane-idx">{String(i + 1).padStart(2, "0")}</span>
-                          <h4>{stage}</h4>
-                        </div>
-                      </div>
-                      {i < spot.deploymentPath.length - 1 ? (
-                        <div className="lane-arrow">→</div>
-                      ) : null}
-                    </span>
-                  ))}
-                </div>
-              </div>
+              <DeployedSection spot={spot} />
+              <IacSection
+                key={`${exposureServiceID}\u0000${spot.name}\u0000${spot.repoId}`}
+                spot={spot}
+                onClose={onClose}
+              />
+              <LimitationsNotice limitations={spot.limitations} />
 
               <div>
                 <div className="section-label">Dependencies</div>
@@ -201,6 +207,12 @@ export function ServiceDrawer({
                     to={`/exposure?service=${encodeURIComponent(exposureServiceID)}`}
                   >
                     Trace exposure →
+                  </Link>
+                  <Link className="btn-ghost" onClick={onClose} to={`/service-story/${storyName}`}>
+                    Service story →
+                  </Link>
+                  <Link className="btn-ghost" onClick={onClose} to={`/service-report/${storyName}`}>
+                    Service report →
                   </Link>
                   <button
                     className={`btn-ghost${drill === "blast" ? " active" : ""}`}
@@ -297,19 +309,6 @@ export function ServiceDrawer({
                 ) : null}
               </div>
 
-              {spot.environments.length ? (
-                <div>
-                  <div className="section-label">Environments</div>
-                  <div className="row wrap" style={{ gap: 8 }}>
-                    {spot.environments.map((e) => (
-                      <span className="dep-chip" key={e}>
-                        {e}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
               <p
                 className="t-mut"
                 style={{
@@ -332,7 +331,7 @@ export function ServiceDrawer({
             </>
           )}
         </div>
-      </aside>
+      </div>
     </>
   );
 }

@@ -1,0 +1,147 @@
+/* components/serviceDrawer.css
+   Service spotlight drawer: wider panel plus the deployment / IaC sections. */
+
+.drawer.service-drawer {
+  width: min(620px, 94vw);
+}
+
+/* The body is a grid; without content-sized rows an overflow:hidden child such
+   as .meta-dl is shrunk to a sliver once the sections below make it scroll. */
+.service-drawer .drawer-body {
+  grid-auto-rows: max-content;
+  align-content: start;
+}
+
+.sd-repo-key {
+  color: var(--subtle);
+  font-size: 0.7rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.service-drawer .t-mut {
+  color: var(--muted);
+}
+
+.sd-link {
+  color: var(--teal-bright);
+  text-decoration: none;
+}
+
+:root[data-theme="light"] .sd-link {
+  color: var(--deep-teal);
+}
+
+.sd-link:hover,
+.sd-link:focus-visible {
+  text-decoration: underline;
+}
+
+.sd-repo-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  font-size: 0.76rem;
+  color: var(--bone-dim);
+  text-decoration: none;
+}
+
+.sd-repo-link:hover,
+.sd-repo-link:focus-visible {
+  border-color: var(--accent);
+  color: var(--bone);
+}
+
+.sd-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+
+.sd-target,
+.sd-iac {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--bg-field);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+
+.sd-target-head,
+.sd-target-meta,
+.sd-iac-head,
+.sd-env-row,
+.sd-families {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sd-env-row,
+.sd-families {
+  margin-top: 8px;
+}
+
+.sd-target-name,
+.sd-iac-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.82rem;
+}
+
+.sd-note {
+  font-size: 0.72rem;
+}
+
+.sd-path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.74rem;
+}
+
+.sd-empty {
+  padding: 0;
+  margin: 0;
+}
+
+.sd-family {
+  padding: 4px 10px;
+  font-size: 0.74rem;
+}
+
+.sd-toggle {
+  margin-top: 8px;
+}
+
+.sd-limits {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in oklab, var(--med) 40%, transparent);
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--med) 8%, transparent);
+  color: var(--bone-dim);
+  font-size: 0.76rem;
+  line-height: 1.5;
+}
+
+.sd-limits ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+/* The shared violet badge tone misses AA contrast on the dark panel; lighten it
+   here and keep the stock light-theme value. */
+.service-drawer .badge-violet {
+  color: color-mix(in oklab, var(--violet) 55%, var(--bone));
+}
+
+:root[data-theme="light"] .service-drawer .badge-violet {
+  color: var(--violet);
+}

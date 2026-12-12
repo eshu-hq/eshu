@@ -1,83 +1,136 @@
 // api/eshuService.ts
 // Service-spotlight loader. Pulls the story + context for one service from the
-// API and maps it into a drawer view-model. Defensive over response shape.
+// API and maps it into a drawer view-model: identity, where it is deployed, and
+// the IaC / delivery config that defines it. Defensive over response shape.
 
 import type { EshuApiClient } from "./client";
 import { EshuEnvelopeError } from "./envelope";
+import type { ContextResponse, DependencyRecord, StoryResponse } from "./eshuServiceContext";
+import { asList, text, uniqueStrings } from "./eshuServiceContext";
+import { buildIacReferences } from "./eshuServiceIac";
+import type { IacReference } from "./eshuServiceIac";
+import { buildDeployedTargets, collectEnvironments } from "./eshuServiceTargets";
+import type { DeployedTarget } from "./eshuServiceTargets";
 import type { ServiceRow, UiTruth, UiFresh } from "../console/types";
 import { uiTruth, uiFresh } from "../console/types";
 
+export { deployedTargetKey } from "./eshuServiceTargets";
+export type { DeployedTarget } from "./eshuServiceTargets";
+export { iacReferenceKey } from "./eshuServiceIac";
+export type { IacFamily, IacReference } from "./eshuServiceIac";
+
 export interface ServiceSpotlight {
   readonly name: string;
+  /** Workload kind such as service, worker, or cronjob; empty when unknown. */
+  readonly kind: string;
   readonly repo: string;
+  /** Canonical repository id for source links; empty when the workload is unlinked. */
+  readonly repoId: string;
   readonly story: string;
   readonly environments: readonly string[];
   readonly dependencies: readonly string[];
-  readonly deploymentPath: readonly string[];
+  readonly deployedTargets: readonly DeployedTarget[];
+  readonly iacReferences: readonly IacReference[];
+  /** Reasons the story or context read is partial; empty when nothing is degraded. */
+  readonly limitations: readonly string[];
   readonly stats: readonly { readonly label: string; readonly value: string }[];
   readonly truth: UiTruth;
   readonly freshness: UiFresh;
   readonly source: "live" | "demo";
 }
 
-interface StoryResponse {
-  readonly story?: string;
-  readonly summary?: string;
-  readonly repository?: { readonly name?: string };
-  readonly deployment_overview?: {
-    readonly workloads?: readonly string[];
-    readonly path?: readonly string[];
-    readonly environments?: readonly string[];
-  };
-  readonly dependencies?: readonly (string | { name?: string })[];
-}
-interface ContextResponse {
-  readonly environments?: readonly string[];
-  readonly counts?: Readonly<Record<string, number>>;
-  readonly dependencies?: readonly (string | { name?: string })[];
+const CONTEXT_UNAVAILABLE =
+  "Service context could not be loaded; deployment targets and IaC references may be incomplete.";
+const CONTEXT_MISMATCH =
+  "Service context resolved to a different workload than the selected service; deployment targets and IaC references were omitted.";
+
+function dependencyNames(list: readonly DependencyRecord[] | undefined): string[] {
+  return asList<DependencyRecord>(list).map((d) =>
+    typeof d === "string" ? text(d) : text(d?.name) || text(d?.target_name),
+  );
 }
 
-function names(list: readonly (string | { name?: string })[] | undefined): string[] {
-  return (list ?? [])
-    .map((d) => (typeof d === "string" ? d : (d.name ?? "")))
-    .filter((s) => s.length > 0);
+function firstText(...values: readonly unknown[]): string {
+  for (const value of values) {
+    const trimmed = text(value);
+    if (trimmed) return trimmed;
+  }
+  return "";
 }
 
 export async function loadServiceSpotlight(
   client: EshuApiClient,
   name: string,
+  serviceId?: string,
 ): Promise<ServiceSpotlight> {
   const enc = encodeURIComponent(name);
-  const storyEnv = await client.get<StoryResponse>(`/api/v0/services/${enc}/story`);
+  const storyPath = serviceId
+    ? `/api/v0/services/${enc}/story?service_id=${encodeURIComponent(serviceId)}`
+    : `/api/v0/services/${enc}/story`;
+  const storyEnv = await client.get<StoryResponse>(storyPath);
   if (storyEnv.error) throw new EshuEnvelopeError(storyEnv.error);
   const story = storyEnv.data ?? {};
   let ctx: ContextResponse = {};
+  let contextFailed = false;
+  let contextMismatched = false;
+  const contextPath = serviceId
+    ? `/api/v0/workloads/${encodeURIComponent(serviceId)}/context`
+    : `/api/v0/services/${enc}/context`;
   try {
-    ctx = (await client.get<ContextResponse>(`/api/v0/services/${enc}/context`)).data ?? {};
+    const ctxEnv = await client.get<ContextResponse>(contextPath);
+    if (ctxEnv.error) {
+      contextFailed = true;
+    } else {
+      const candidate = ctxEnv.data ?? {};
+      const resolvedId = text(candidate.id);
+      if (serviceId && resolvedId && resolvedId !== serviceId) {
+        contextMismatched = true;
+      } else {
+        ctx = candidate;
+      }
+    }
   } catch {
-    /* optional */
+    contextFailed = true;
   }
 
-  const deps = [...new Set([...names(story.dependencies), ...names(ctx.dependencies)])];
-  const environments = story.deployment_overview?.environments ?? ctx.environments ?? [];
-  const path = story.deployment_overview?.path ?? [
-    "Source",
-    "Build",
-    "Workload",
-    ...(environments.length ? ["Runtime"] : []),
-  ];
-  const counts = ctx.counts ?? {};
+  const repo = firstText(story.repository?.name, story.service_identity?.repo_name, ctx.repo_name);
+  const repoId = firstText(story.repository?.id, story.service_identity?.repo_id, ctx.repo_id);
+  const deployedTargets = buildDeployedTargets(ctx, story);
+  const iacReferences = buildIacReferences(ctx, story, { repoId, repoName: repo });
+  const environments = collectEnvironments(
+    story.deployment_overview?.environments,
+    ctx.environments,
+    deployedTargets,
+  );
+  const deps = uniqueStrings([
+    ...dependencyNames(story.dependencies),
+    ...dependencyNames(ctx.dependencies),
+  ]);
+  const counts =
+    ctx.counts && typeof ctx.counts === "object" && !Array.isArray(ctx.counts) ? ctx.counts : {};
   const stats = Object.entries(counts)
+    .filter(([, value]) => typeof value === "number" && Number.isFinite(value))
     .slice(0, 4)
     .map(([label, value]) => ({ label, value: String(value) }));
 
   return {
     name,
-    repo: story.repository?.name ?? "",
-    story: story.story ?? story.summary ?? `${name} resolved from the Eshu graph.`,
+    kind: firstText(ctx.kind, story.service_identity?.kind),
+    repo,
+    repoId,
+    story: firstText(story.story, story.summary) || `${name} resolved from the Eshu graph.`,
     environments,
     dependencies: deps,
-    deploymentPath: path,
+    deployedTargets,
+    iacReferences,
+    limitations: uniqueStrings([
+      ...asList(ctx.partial_reasons),
+      ...asList(ctx.limitations),
+      ...asList(story.limitations),
+      ...asList(story.service_identity?.limitations),
+      ...(contextFailed ? [CONTEXT_UNAVAILABLE] : []),
+      ...(contextMismatched ? [CONTEXT_MISMATCH] : []),
+    ]),
     stats: stats.length
       ? stats
       : [
@@ -94,16 +147,15 @@ export async function loadServiceSpotlight(
 export function spotlightFromRow(row: ServiceRow): ServiceSpotlight {
   return {
     name: row.name,
+    kind: row.kind,
     repo: row.repo,
+    repoId: row.repoId ?? "",
     story: `${row.name} (${row.kind}) from ${row.repo || "the indexed workspace"}.`,
     environments: row.environments,
     dependencies: [],
-    deploymentPath: [
-      "Source",
-      "Build",
-      "Workload",
-      ...(row.environments.length ? ["Runtime"] : []),
-    ],
+    deployedTargets: [],
+    iacReferences: [],
+    limitations: [],
     stats: [
       { label: "Environments", value: String(row.environments.length) },
       { label: "Kind", value: row.kind },
