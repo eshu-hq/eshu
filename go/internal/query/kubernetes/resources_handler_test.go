@@ -243,3 +243,68 @@ func TestRepoBindingFailureNamesTheFailingRoute(t *testing.T) {
 		}
 	}
 }
+
+func TestSummarizeResourcesGroupByKindCoversAllPlatformResourceKinds(t *testing.T) {
+	t.Parallel()
+	observed := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
+	wantKinds := []string{
+		"AppProject",
+		"ApplicationSet",
+		"Configuration",
+		"EC2NodeClass",
+		"GrafanaDashboard",
+		"GrafanaFolder",
+		"NodePool",
+		"ProviderConfig",
+		"XIRSARole",
+	}
+	buckets := make([]ResourceSummaryBucket, 0, len(wantKinds))
+	for _, k := range wantKinds {
+		buckets = append(buckets, ResourceSummaryBucket{
+			Value:            k,
+			Count:            1,
+			LatestObservedAt: observed,
+		})
+	}
+	store := &fakeLiveObjectStore{
+		summary: ResourceSummary{
+			Buckets:       buckets,
+			TotalBuckets:  int64(len(wantKinds)),
+			TotalObjects:  int64(len(wantKinds)),
+			MaxObservedAt: observed,
+		},
+	}
+	w, body := serve(t, &Handler{LiveObjects: store}, "/api/v0/kubernetes/resources/summary?limit=20&group_by=kind", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	if store.lastSummary == nil || store.lastSummary.GroupBy != GroupByKind {
+		t.Fatalf("summary filter = %+v, want group_by=kind", store.lastSummary)
+	}
+	data := body["data"].(map[string]any)
+	gotBuckets := data["buckets"].([]any)
+	if len(gotBuckets) != len(wantKinds) {
+		t.Fatalf("buckets len = %d, want %d: %v", len(gotBuckets), len(wantKinds), gotBuckets)
+	}
+	for i, want := range wantKinds {
+		b := gotBuckets[i].(map[string]any)
+		if b["value"] != want || b["count"].(float64) != 1 {
+			t.Errorf("bucket[%d] = %v, want value=%q count=1", i, b, want)
+		}
+	}
+	// Verify SQL query generation binds each of the 9 kinds cleanly as a filter parameter.
+	for _, k := range wantKinds {
+		q, args, err := BuildResourceSummaryQuery(ResourceSummaryFilter{
+			GroupBy: GroupByKind,
+			Match:   ResourceMatch{Kind: k},
+			Grant:   ResourceGrant{AllScopes: true},
+			Limit:   20,
+		})
+		if err != nil {
+			t.Fatalf("BuildResourceSummaryQuery(%q): %v", k, err)
+		}
+		if !strings.Contains(q, "GROUP BY kind") || !strings.Contains(q, "kind = $1") || len(args) != 2 || args[0] != k {
+			t.Fatalf("BuildResourceSummaryQuery(%q) = %q args=%v", k, q, args)
+		}
+	}
+}

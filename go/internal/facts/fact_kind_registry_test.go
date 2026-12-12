@@ -394,6 +394,7 @@ func TestKubernetesLiveObjectKindsRegisteredInRegistry(t *testing.T) {
 		cloud.KubernetesExternalSecretFactKind,
 		cloud.KubernetesGatewayRouteFactKind,
 		cloud.KubernetesGitOpsApplicationFactKind,
+		cloud.KubernetesPlatformResourceFactKind,
 	} {
 		entry, ok := FactKindRegistryEntryFor(kind)
 		if !ok {

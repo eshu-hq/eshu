@@ -180,3 +180,13 @@ const KubernetesLiveGitOpsApplicationSchemaID = schemaBaseID + "kuberneteslive/v
 func KubernetesLiveGitOpsApplicationSchema() ([]byte, error) {
 	return reflectSchema(KubernetesLiveGitOpsApplicationSchemaID, "Eshu kubernetes_live.gitops_application Payload (schema version 1)", &kuberneteslivev1.GitOpsApplication{})
 }
+
+// KubernetesLivePlatformResourceSchemaID is the checked-in JSON Schema $id for
+// the schema-version-1 "kubernetes_live.platform_resource" payload.
+const KubernetesLivePlatformResourceSchemaID = schemaBaseID + "kuberneteslive/v1/platform_resource.schema.json"
+
+// KubernetesLivePlatformResourceSchema returns the JSON Schema bytes for
+// kuberneteslivev1.PlatformResource.
+func KubernetesLivePlatformResourceSchema() ([]byte, error) {
+	return reflectSchema(KubernetesLivePlatformResourceSchemaID, "Eshu kubernetes_live.platform_resource Payload (schema version 1)", &kuberneteslivev1.PlatformResource{})
+}

@@ -26,6 +26,7 @@ var KubernetesLiveProjectBinding = contract.Bind(contract.Binding{
 		"kubernetes_live.pdb",
 		"kubernetes_live.persistent_volume",
 		"kubernetes_live.persistent_volume_claim",
+		"kubernetes_live.platform_resource",
 		"kubernetes_live.pod_template",
 		"kubernetes_live.secret_metadata",
 		"kubernetes_live.service",

@@ -26,6 +26,7 @@ func TestKubernetesLiveFactKindRegistry(t *testing.T) {
 		KubernetesExternalSecretFactKind,
 		KubernetesGatewayRouteFactKind,
 		KubernetesGitOpsApplicationFactKind,
+		KubernetesPlatformResourceFactKind,
 	}
 
 	gotKinds := KubernetesLiveFactKinds()
@@ -58,6 +59,7 @@ func TestKubernetesLiveFactKindRegistry(t *testing.T) {
 			KubernetesExternalSecretFactKind:        KubernetesExternalSecretSchemaVersion,
 			KubernetesGatewayRouteFactKind:          KubernetesGatewayRouteSchemaVersion,
 			KubernetesGitOpsApplicationFactKind:     KubernetesGitOpsApplicationSchemaVersion,
+			KubernetesPlatformResourceFactKind:      KubernetesPlatformResourceSchemaVersion,
 		}
 		if version != wantVersions[want] {
 			t.Fatalf("KubernetesLiveSchemaVersion(%q) = %q, want %s", want, version, wantVersions[want])
@@ -104,6 +106,7 @@ func TestKubernetesLiveFactKindValues(t *testing.T) {
 		KubernetesExternalSecretFactKind:        "kubernetes_live.external_secret",
 		KubernetesGatewayRouteFactKind:          "kubernetes_live.gateway_route",
 		KubernetesGitOpsApplicationFactKind:     "kubernetes_live.gitops_application",
+		KubernetesPlatformResourceFactKind:      "kubernetes_live.platform_resource",
 	}
 	for got, want := range cases {
 		if got != want {

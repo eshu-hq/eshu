@@ -36,7 +36,7 @@ or worker lane is needed. `cmd/reducer` wires
 | Tombstones | An `IsTombstone` fact becomes a deletion under the store fencing rule, partial or complete. A tombstone-only generation resolves its cluster from the tombstone `cluster_id`. A missing `object_id` is quarantined on `object_id`, a zero `ObservedAt` on `observed_at`. |
 | Prune bounds | Watermark = earliest `ObservedAt` among loaded facts; fencing token = highest `FencingToken`, with `HasFencingToken` set whenever any fact loaded (token 0 included). An empty generation leaves the store to resolve the fence. |
 | Joins | `environment` comes from the namespace label binding the namespace domain decided. `node_instance_type` comes from the Node with the pod's `node_name`, same generation. |
-| Kind | From the GVR resource (`deployments` → `Deployment`), `route_kind`, or `source_kind`; fixed per fact kind otherwise. |
+| Kind | From the GVR resource (`deployments` → `Deployment`, `applicationsets` → `ApplicationSet`, and the seven static `platform_resource` GVRs), `route_kind`, or `source_kind`; fixed per fact kind otherwise. For `platform_resource` with `family == "crossplane"` only, an unmapped custom GVR projects the validated PascalCase payload `kind`; any other unmapped GVR or `family`/GVR mismatch is quarantined as `input_invalid`. |
 
 `owning_repo_id` is not populated by this unit.
 

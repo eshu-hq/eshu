@@ -31,6 +31,7 @@ func TestKubernetesLiveSchemaGeneratorsProduceValidOpenSchemas(t *testing.T) {
 		{"kubernetes_live.external_secret", KubernetesLiveExternalSecretSchemaID, KubernetesLiveExternalSecretSchema},
 		{"kubernetes_live.gateway_route", KubernetesLiveGatewayRouteSchemaID, KubernetesLiveGatewayRouteSchema},
 		{"kubernetes_live.gitops_application", KubernetesLiveGitOpsApplicationSchemaID, KubernetesLiveGitOpsApplicationSchema},
+		{"kubernetes_live.platform_resource", KubernetesLivePlatformResourceSchemaID, KubernetesLivePlatformResourceSchema},
 	}
 
 	for _, tc := range cases {

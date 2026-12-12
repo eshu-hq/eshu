@@ -22,24 +22,26 @@ import (
 // stored field must be added here deliberately; Annotations, container env
 // key names, and warning messages must never appear.
 var storableFields = map[string]bool{
-	"AccessModes": true, "BackendPort": true, "BackendService": true, "BinaryDataKeys": true,
+	"AMISelectorAlias": true, "AccessModes": true, "BackendPort": true, "BackendService": true, "BinaryDataKeys": true,
 	"CSIDriver": true, "CSIVolumeHandle": true, "CapacityStorage": true, "Chart": true,
-	"ClaimName": true, "ClaimNamespace": true, "ClusterID": true, "ClusterIP": true,
-	"ConfigMapRefs": true, "ControllerKind": true, "DataKeys": true, "DestinationNamespace": true,
-	"DestinationServer": true, "ExternalName": true, "GatewayClassName": true, "Group": true,
-	"GroupVersionResource": true, "HealthStatus": true, "Host": true, "Hostnames": true,
-	"Image": true, "ImageRefs": true, "IngressClass": true, "InstanceType": true, "Kind": true,
-	"KubeletVersion": true, "Labels": true, "LoadBalancerIngresses": true, "MaxUnavailable": true,
-	"MinAvailable": true, "Name": true, "Namespace": true, "NodeName": true, "Nodegroup": true,
-	"ObjectID": true, "PVCRefs": true, "Path": true, "PathType": true, "Paths": true, "Phase": true,
+	"ClaimName": true, "ClaimNamespace": true, "ClaimRefName": true, "ClusterID": true, "ClusterIP": true,
+	"CompositeRefName": true, "ConfigMapRefs": true, "ControllerKind": true, "CredentialSecretName": true,
+	"DashboardUID": true, "DataKeys": true, "DependsOnRefs": true, "Description": true, "DestinationNamespace": true,
+	"DestinationServer": true, "DisruptionPolicy": true, "ExternalName": true, "Family": true, "FolderRef": true,
+	"GatewayClassName": true, "Group": true, "GroupVersionResource": true, "HealthStatus": true, "Host": true,
+	"Hostnames": true, "Image": true, "ImageRefs": true, "IngressClass": true, "InstanceSelectorLabels": true,
+	"InstanceType": true, "Kind": true, "KubeletVersion": true, "Labels": true, "LimitKeys": true,
+	"LoadBalancerIngresses": true, "MaxUnavailable": true, "MinAvailable": true, "Name": true, "Namespace": true,
+	"NodeClassRef": true, "NodeName": true, "Nodegroup": true, "ObjectID": true, "PVCRefs": true,
+	"PackageRef": true, "Path": true, "PathType": true, "Paths": true, "Phase": true,
 	"PodPhase": true, "PodSelector": true, "PolicyTypes": true, "Project": true, "Property": true,
-	"Protocol": true, "Provider": true, "ProviderID": true, "ReclaimPolicy": true,
-	"ReferencedByObjectIDs": true, "RefreshInterval": true, "Region": true, "RemoteKey": true,
-	"RepoURL": true, "RequestedStorage": true, "RouteKind": true, "ScaleTargetAPIVersion": true,
-	"ScaleTargetKind": true, "ScaleTargetName": true, "SecretKey": true, "SecretRefs": true,
-	"SecretType": true, "SectionName": true, "Selector": true, "ServiceAccount": true,
-	"SourceKind": true, "StorageClass": true, "StoreKind": true, "StoreName": true,
-	"SyncStatus": true, "SyncedRevision": true, "TLSSecretNames": true, "TargetPort": true,
+	"Protocol": true, "Provider": true, "ProviderID": true, "ProviderRefName": true, "Reason": true,
+	"ReclaimPolicy": true, "ReferencedByObjectIDs": true, "RefreshInterval": true, "Region": true, "RemoteKey": true,
+	"RepoURL": true, "RequestedStorage": true, "RequirementKeys": true, "RoleName": true, "RouteKind": true,
+	"ScaleTargetAPIVersion": true, "ScaleTargetKind": true, "ScaleTargetName": true, "SecretKey": true,
+	"SecretRefs": true, "SecretType": true, "SectionName": true, "Selector": true, "ServiceAccount": true,
+	"SourceKind": true, "SourceRepos": true, "Status": true, "StorageClass": true, "StoreKind": true,
+	"StoreName": true, "SyncStatus": true, "SyncedRevision": true, "TLSSecretNames": true, "TargetPort": true,
 	"TargetRevision": true, "TargetSecretName": true, "TrackingID": true, "Type": true,
 	"UID": true, "Version": true, "VolumeName": true, "WorkloadUID": true, "Zone": true,
 }
@@ -108,6 +110,7 @@ func TestRedactionCanaryNoUnlistedFieldIsStored(t *testing.T) {
 		cloud.KubernetesExternalSecretFactKind:        &kuberneteslivev1.ExternalSecret{},
 		cloud.KubernetesGatewayRouteFactKind:          &kuberneteslivev1.GatewayRoute{},
 		cloud.KubernetesGitOpsApplicationFactKind:     &kuberneteslivev1.GitOpsApplication{},
+		cloud.KubernetesPlatformResourceFactKind:      &platformResource{},
 	}
 	if len(payloads) != len(objectFactKinds) {
 		t.Fatalf("canary covers %d kinds, projector handles %d", len(payloads), len(objectFactKinds))
@@ -118,6 +121,11 @@ func TestRedactionCanaryNoUnlistedFieldIsStored(t *testing.T) {
 			filler.fill(reflect.ValueOf(typed).Elem(), "")
 			if secret, ok := typed.(*kuberneteslivev1.SecretMetadata); ok {
 				secret.ObservationSource = kuberneteslivev1.SecretObservationSourceLiveMetadata
+			}
+			if pr, ok := typed.(*platformResource); ok {
+				pr.Family = platformFamilyArgoCD
+				pr.GroupVersionResource = "argoproj.io/v1alpha1/appprojects"
+				pr.Kind = "AppProject"
 			}
 			raw, err := json.Marshal(typed)
 			if err != nil {

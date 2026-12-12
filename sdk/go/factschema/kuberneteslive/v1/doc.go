@@ -6,13 +6,17 @@
 // docs/internal/design/contract-system-v1.md), decoded through the parent
 // factschema package's kind-keyed seam (decode.go, decode_kuberneteslive.go).
 //
-// Seventeen fact kinds live here. The original four are PodTemplate
+// Eighteen fact kinds live here. The original four are PodTemplate
 // (kubernetes_live.pod_template), Relationship (kubernetes_live.relationship),
 // Warning (kubernetes_live.warning), and Namespace (kubernetes_live.namespace).
 // eshu-sdk#108 added thirteen as additive minor contracts: Service, Ingress,
 // Node, PersistentVolumeClaim, PersistentVolume, ConfigMapMetadata,
 // SecretMetadata, NetworkPolicy, HPA, PDB, ExternalSecret, GatewayRoute, and
 // GitOpsApplication, each under the matching dotted kubernetes_live.* kind.
+// eshu#12643 added PlatformResource (kubernetes_live.platform_resource) as one
+// additive minor contract for platform-controller custom resources (Argo CD
+// AppProject, Crossplane Configuration/ProviderConfig/dynamic Claim/XR,
+// Karpenter NodePool/EC2NodeClass, and Grafana GrafanaDashboard/GrafanaFolder).
 // The same change added optional node, reference, security-context,
 // restart, condition, and resource-quantity fields to PodTemplate and
 // PodTemplateContainer. Each struct's required fields are non-pointer

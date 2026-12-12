@@ -344,6 +344,9 @@ func decodeEnvelopeByKind(t *testing.T, env Envelope) error {
 	case FactKindKubernetesLiveGitOpsApplication:
 		_, err := DecodeKubernetesLiveGitOpsApplication(env)
 		return err
+	case FactKindKubernetesLivePlatformResource:
+		_, err := DecodeKubernetesLivePlatformResource(env)
+		return err
 	case FactKindOCIRegistryRepository:
 		_, err := DecodeOCIRegistryRepository(env)
 		return err
@@ -871,6 +874,7 @@ var allDecodedKinds = []string{
 	FactKindKubernetesLiveExternalSecret,
 	FactKindKubernetesLiveGatewayRoute,
 	FactKindKubernetesLiveGitOpsApplication,
+	FactKindKubernetesLivePlatformResource,
 	FactKindOCIRegistryRepository,
 	FactKindOCIImageManifest,
 	FactKindOCIImageIndex,
@@ -1277,6 +1281,8 @@ func TestDecodeEachKind_UnsupportedMajorDeadLetters(t *testing.T) {
 				_, err = DecodeKubernetesLiveGatewayRoute(env)
 			case FactKindKubernetesLiveGitOpsApplication:
 				_, err = DecodeKubernetesLiveGitOpsApplication(env)
+			case FactKindKubernetesLivePlatformResource:
+				_, err = DecodeKubernetesLivePlatformResource(env)
 			case FactKindOCIRegistryRepository:
 				_, err = DecodeOCIRegistryRepository(env)
 			case FactKindOCIImageManifest:

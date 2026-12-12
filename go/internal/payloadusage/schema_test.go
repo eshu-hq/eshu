@@ -118,3 +118,14 @@ func TestUnmappedSeamFactKinds(t *testing.T) {
 		t.Fatalf("UnmappedSeamFactKinds() = %v, want [FactKindSomethingNew]", missing)
 	}
 }
+
+func TestKubernetesLivePlatformResourceSeamMapped(t *testing.T) {
+	t.Parallel()
+
+	seams := []DecodeSeam{
+		{FuncName: "decodePlatformResource", FactKindConst: "FactKindKubernetesLivePlatformResource"},
+	}
+	if missing := UnmappedSeamFactKinds(seams); len(missing) != 0 {
+		t.Fatalf("UnmappedSeamFactKinds() = %v, want none for FactKindKubernetesLivePlatformResource", missing)
+	}
+}

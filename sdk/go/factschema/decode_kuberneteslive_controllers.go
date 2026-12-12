@@ -102,3 +102,19 @@ func DecodeKubernetesLiveGitOpsApplication(env Envelope) (kuberneteslivev1.GitOp
 func EncodeKubernetesLiveGitOpsApplication(application kuberneteslivev1.GitOpsApplication) (map[string]any, error) {
 	return encodeDirectPayload(application)
 }
+
+// DecodeKubernetesLivePlatformResource decodes env.Payload into the latest
+// kuberneteslivev1.PlatformResource struct for the "kubernetes_live.platform_resource"
+// fact kind, dispatching on env.SchemaVersion major per Contract System v1 §3.2.
+// Callers receive either the decoded struct or a classified *DecodeError; they
+// must never substitute a zero-value struct on error.
+func DecodeKubernetesLivePlatformResource(env Envelope) (kuberneteslivev1.PlatformResource, error) {
+	return decodeLatestMajor[kuberneteslivev1.PlatformResource](FactKindKubernetesLivePlatformResource, env)
+}
+
+// EncodeKubernetesLivePlatformResource marshals a kuberneteslivev1.PlatformResource into
+// the map[string]any payload shape an Envelope carries. It is the inverse of
+// DecodeKubernetesLivePlatformResource for schema-version-1 payloads.
+func EncodeKubernetesLivePlatformResource(resource kuberneteslivev1.PlatformResource) (map[string]any, error) {
+	return encodeDirectPayload(resource)
+}

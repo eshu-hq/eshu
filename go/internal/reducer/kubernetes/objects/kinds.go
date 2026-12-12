@@ -24,6 +24,7 @@ var objectFactKinds = []string{
 	cloud.KubernetesPDBFactKind,
 	cloud.KubernetesPersistentVolumeClaimFactKind,
 	cloud.KubernetesPersistentVolumeFactKind,
+	cloud.KubernetesPlatformResourceFactKind,
 	cloud.KubernetesPodTemplateFactKind,
 	cloud.KubernetesSecretMetadataFactKind,
 	cloud.KubernetesServiceFactKind,
@@ -51,16 +52,24 @@ func IsObjectFactKind(kind string) bool {
 // Kubernetes Kind for the resources the collector observes.
 var resourceKinds = map[string]string{
 	"applications":           "Application",
+	"applicationsets":        "ApplicationSet",
+	"appprojects":            "AppProject",
+	"configurations":         "Configuration",
 	"cronjobs":               "CronJob",
 	"daemonsets":             "DaemonSet",
 	"deployments":            "Deployment",
+	"ec2nodeclasses":         "EC2NodeClass",
 	"externalsecrets":        "ExternalSecret",
+	"grafanadashboards":      "GrafanaDashboard",
+	"grafanafolders":         "GrafanaFolder",
 	"grpcroutes":             "GRPCRoute",
 	"helmreleases":           "HelmRelease",
 	"httproutes":             "HTTPRoute",
 	"jobs":                   "Job",
 	"kustomizations":         "Kustomization",
+	"nodepools":              "NodePool",
 	"pods":                   "Pod",
+	"providerconfigs":        "ProviderConfig",
 	"replicasets":            "ReplicaSet",
 	"replicationcontrollers": "ReplicationController",
 	"secretproviderclasses":  "SecretProviderClass",
@@ -68,6 +77,62 @@ var resourceKinds = map[string]string{
 	"tcproutes":              "TCPRoute",
 	"tlsroutes":              "TLSRoute",
 	"udproutes":              "UDPRoute",
+}
+
+// platformResourceFamilies maps each of the seven static platform_resource
+// GVR resource segments to its authoritative family. Any mismatch between
+// payload family and GVR family, or any unmapped GVR on a non-crossplane
+// family, is quarantined as input_invalid.
+type platformStaticResourceRule struct {
+	family        string
+	exactGroups   []string
+	groupSuffixes []string
+}
+
+func (r platformStaticResourceRule) allowsGroup(group string) bool {
+	for _, g := range r.exactGroups {
+		if group == g {
+			return true
+		}
+	}
+	for _, suffix := range r.groupSuffixes {
+		if strings.HasSuffix(group, suffix) && len(group) > len(suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+var platformResourceFamilies = map[string]platformStaticResourceRule{
+	"appprojects":       {family: platformFamilyArgoCD, exactGroups: []string{"argoproj.io"}},
+	"configurations":    {family: platformFamilyCrossplane, exactGroups: []string{"pkg.crossplane.io"}},
+	"providerconfigs":   {family: platformFamilyCrossplane, exactGroups: []string{"pkg.crossplane.io"}, groupSuffixes: []string{".crossplane.io", ".upbound.io"}},
+	"nodepools":         {family: platformFamilyKarpenter, exactGroups: []string{"karpenter.sh"}},
+	"ec2nodeclasses":    {family: platformFamilyKarpenter, exactGroups: []string{"karpenter.k8s.aws"}},
+	"grafanadashboards": {family: platformFamilyGrafana, exactGroups: []string{"grafana.integreatly.org"}},
+	"grafanafolders":    {family: platformFamilyGrafana, exactGroups: []string{"grafana.integreatly.org"}},
+}
+
+// deniedDynamicPlatformResources blocks core/built-in Kubernetes resources
+// from ever projecting through the dynamic Crossplane path even under a custom
+// API group.
+var deniedDynamicPlatformResources = map[string]struct{}{
+	"clusterrolebindings":      {},
+	"clusterroles":             {},
+	"configmaps":               {},
+	"horizontalpodautoscalers": {},
+	"ingresses":                {},
+	"namespaces":               {},
+	"networkpolicies":          {},
+	"nodes":                    {},
+	"persistentvolumeclaims":   {},
+	"persistentvolumes":        {},
+	"poddisruptionbudgets":     {},
+	"rolebindings":             {},
+	"roles":                    {},
+	"secrets":                  {},
+	"serviceaccounts":          {},
+	"services":                 {},
 }
 
 // splitGVR parses the collector's "group/version/resource" label, where the

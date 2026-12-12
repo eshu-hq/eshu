@@ -1,0 +1,276 @@
+{
+  "$id": "https://eshu.dev/schemas/factschema/kuberneteslive/v1/platform_resource.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "argocd": {
+      "additionalProperties": true,
+      "properties": {
+        "cluster_resource_whitelist_count": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "destination_count": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "role_count": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "source_repos": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "cluster_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "conditions": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "correlation_anchors": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "crossplane": {
+      "additionalProperties": true,
+      "properties": {
+        "claim_ref_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "composite_ref_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "credential_secret_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "depends_on_refs": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "package_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider_ref_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "family": {
+      "enum": [
+        "argocd",
+        "crossplane",
+        "karpenter",
+        "grafana"
+      ],
+      "type": "string"
+    },
+    "grafana": {
+      "additionalProperties": true,
+      "properties": {
+        "dashboard_uid": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "folder_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "instance_selector_labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "group_version_resource": {
+      "type": "string"
+    },
+    "karpenter": {
+      "additionalProperties": true,
+      "properties": {
+        "ami_selector_alias": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "disruption_policy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit_keys": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "node_class_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requirement_keys": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "role_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "kind": {
+      "type": "string"
+    },
+    "labels": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "namespace": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "object_id": {
+      "type": "string"
+    },
+    "uid": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "object_id",
+    "group_version_resource",
+    "family",
+    "kind"
+  ],
+  "title": "Eshu kubernetes_live.platform_resource Payload (schema version 1)",
+  "type": "object"
+}

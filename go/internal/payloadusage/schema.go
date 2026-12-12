@@ -103,6 +103,7 @@ var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifi
 	"FactKindKubernetesLivePDB":                   "kubernetes_live.pdb.v1.schema.json",
 	"FactKindKubernetesLivePersistentVolume":      "kubernetes_live.persistent_volume.v1.schema.json",
 	"FactKindKubernetesLivePersistentVolumeClaim": "kubernetes_live.persistent_volume_claim.v1.schema.json",
+	"FactKindKubernetesLivePlatformResource":      "kubernetes_live.platform_resource.v1.schema.json",
 	"FactKindKubernetesLiveSecretMetadata":        "kubernetes_live.secret_metadata.v1.schema.json",
 	"FactKindKubernetesLiveService":               "kubernetes_live.service.v1.schema.json",
 	// OCI registry family: the projector canonical extractor decodes the six

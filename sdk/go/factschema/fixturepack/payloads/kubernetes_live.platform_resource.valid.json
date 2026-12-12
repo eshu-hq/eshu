@@ -1,0 +1,32 @@
+{
+  "object_id": "kube-obj:demo-cluster:argoproj.io-v1alpha1-appprojects:argocd:payments:bb07",
+  "cluster_id": "demo-cluster",
+  "group_version_resource": "argoproj.io/v1alpha1/appprojects",
+  "family": "argocd",
+  "kind": "AppProject",
+  "name": "payments",
+  "namespace": "argocd",
+  "uid": "proj-uid-1",
+  "labels": {
+    "team": "payments"
+  },
+  "conditions": [
+    {
+      "type": "Ready",
+      "status": "True",
+      "reason": "Synced"
+    }
+  ],
+  "argocd": {
+    "description": "Payments platform apps",
+    "source_repos": [
+      "https://github.com/example/deploy.git"
+    ],
+    "destination_count": 2,
+    "role_count": 1,
+    "cluster_resource_whitelist_count": 3
+  },
+  "correlation_anchors": [
+    "kube-obj:demo-cluster:argoproj.io-v1alpha1-appprojects:argocd:payments:bb07"
+  ]
+}

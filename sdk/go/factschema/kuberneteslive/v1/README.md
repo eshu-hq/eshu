@@ -12,9 +12,12 @@ structs, validated.
 
 ## Purpose
 
-Seventeen Kubernetes live fact kinds decode through this package. The first
-four are the original family; the other thirteen were added by eshu-sdk#108
-(Wave 0 of eshu-hq/eshu#12233) as additive minor contracts.
+Eighteen Kubernetes live fact kinds decode through this package. The first
+four are the original family; thirteen were added by eshu-sdk#108
+(Wave 0 of eshu-hq/eshu#12233) as additive minor contracts; and
+`kubernetes_live.platform_resource` was added by eshu-hq/eshu#12643 as one
+additive minor contract for Argo CD, Crossplane, Karpenter, and Grafana
+platform resources.
 
 | Fact kind | Struct | Decode function |
 | --- | --- | --- |
@@ -35,6 +38,7 @@ four are the original family; the other thirteen were added by eshu-sdk#108
 | `kubernetes_live.external_secret` | `ExternalSecret` | `factschema.DecodeKubernetesLiveExternalSecret` |
 | `kubernetes_live.gateway_route` | `GatewayRoute` | `factschema.DecodeKubernetesLiveGatewayRoute` |
 | `kubernetes_live.gitops_application` | `GitOpsApplication` | `factschema.DecodeKubernetesLiveGitOpsApplication` |
+| `kubernetes_live.platform_resource` | `PlatformResource` | `factschema.DecodeKubernetesLivePlatformResource` |
 
 Each kind has a matching `Encode*` function in the parent package. The
 eshu-sdk#108 kinds encode reflectively (`encodeDirectPayload`); `PodTemplate`
@@ -91,6 +95,7 @@ Field mutability encodes the contract, per Contract System v1 §3.1
 | `Namespace` | `ObjectID` | The collector emitter (`kuberneteslive.NewNamespaceEnvelope`) builds `ObjectID` from the validated `ObjectIdentity` before the envelope exists, mirroring `PodTemplate`. |
 | `Service`, `Ingress`, `Node`, `PersistentVolumeClaim`, `PersistentVolume`, `ConfigMapMetadata`, `NetworkPolicy`, `HPA`, `PDB`, `ExternalSecret`, `GatewayRoute`, `GitOpsApplication` | `ObjectID` | Each is one live object keyed by the collector-derived `ObjectIdentity`, mirroring `PodTemplate`. |
 | `SecretMetadata` | `ObjectID`, `ObservationSource` | `ObservationSource` (`inferred_ref` or `live_metadata`, a closed JSON Schema enum) tells a reader whether the metadata fields were read at all, so an absent `SecretType` on an inferred row is not mistaken for an observed empty value. |
+| `PlatformResource` | `ObjectID`, `GroupVersionResource`, `Family`, `Kind` | `Family` (`argocd`, `crossplane`, `karpenter`, or `grafana`, a closed JSON Schema enum) and `GroupVersionResource` govern static-kind mapping and the dynamic Crossplane exception; `Kind` supplies the validated Kubernetes Kind. |
 
 Missing a required identity field dead-letters as `input_invalid` rather than
 forming an empty-string graph identity or a partial edge — this is the
