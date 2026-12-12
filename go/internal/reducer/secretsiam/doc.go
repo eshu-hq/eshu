@@ -47,7 +47,7 @@
 //
 // Imports point strictly downward: this package reaches [reducercontract],
 // [factdecode], [factload], [factwrite], [gpphase], [payloadcore],
-// [schemadecode], internal/facts, internal/graph/edgetype, internal/telemetry,
+// [schemadecode], internal/clock, internal/facts, internal/graph/edgetype, internal/telemetry,
 // internal/truth and the factschema SDK, and never the parent internal/reducer
 // package. The reducer root keeps compatibility aliases in
 // the secrets stanza of compat_projection.go so its own callers and the external packages naming

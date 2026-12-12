@@ -10,12 +10,14 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
+	"github.com/eshu-hq/eshu/go/internal/clock"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -46,11 +48,15 @@ func TestSecretsIAMTrustChainHandlerEmitsPhaseTimings(t *testing.T) {
 	}
 	writer := &recordingSecretsIAMTrustChainWriter{}
 	followUp := &recordingGraphProjectionFollowUpWriter{}
+	simClock := clock.NewSimulated(time.Unix(1_700_000_000, 0).UTC())
 	handler := SecretsIAMTrustChainHandler{
-		EvidenceLoader:          loader,
-		Writer:                  writer,
-		GraphProjectionFollowUp: followUp,
-		Tracer:                  provider.Tracer("secretsiam-test"),
+		EvidenceLoader: clockAdvancingLoader{inner: loader, clock: simClock, advance: 2 * time.Second},
+		Writer:         clockAdvancingWriter{inner: writer, clock: simClock, advance: 3 * time.Second},
+		GraphProjectionFollowUp: clockAdvancingFollowUp{
+			inner: followUp, clock: simClock, advance: 5 * time.Second,
+		},
+		Clock:  simClock,
+		Tracer: provider.Tracer("secretsiam-test"),
 	}
 	_, err := handler.Handle(context.Background(), reducercontract.Intent{
 		IntentID:     "intent-1",
@@ -85,29 +91,80 @@ func TestSecretsIAMTrustChainHandlerEmitsPhaseTimings(t *testing.T) {
 	if got := attrs["expansion_passes"].AsInt64(); got != 2 {
 		t.Fatalf("expansion_passes = %d, want 2", got)
 	}
-	events := map[string]bool{}
+	events := map[string]float64{}
 	for _, event := range span.Events() {
-		events[event.Name] = true
 		found := false
 		for _, kv := range event.Attributes {
 			if string(kv.Key) == "duration_seconds" {
 				found = true
+				events[event.Name] = kv.Value.AsFloat64()
 			}
 		}
 		if !found {
 			t.Fatalf("phase event %q missing duration_seconds attribute", event.Name)
 		}
 	}
-	for _, want := range []string{
-		"secrets_iam_trust_chain.load",
-		"secrets_iam_trust_chain.build",
-		"secrets_iam_trust_chain.write",
-		"secrets_iam_trust_chain.follow_up",
+	// Deterministic durations through the injected simulated clock: the
+	// loader advances 2s, the writer 3s, the follow-up 5s, and the pure
+	// build advances nothing.
+	for want, wantSeconds := range map[string]float64{
+		"secrets_iam_trust_chain.load":      2,
+		"secrets_iam_trust_chain.build":     0,
+		"secrets_iam_trust_chain.write":     3,
+		"secrets_iam_trust_chain.follow_up": 5,
 	} {
-		if !events[want] {
+		got, ok := events[want]
+		if !ok {
 			t.Fatalf("missing phase event %q; got %v", want, events)
 		}
+		if got != wantSeconds {
+			t.Fatalf("phase event %q duration_seconds = %v, want %v", want, got, wantSeconds)
+		}
 	}
+}
+
+type clockAdvancingLoader struct {
+	inner   SecretsIAMTrustChainEvidenceLoader
+	clock   *clock.Simulated
+	advance time.Duration
+}
+
+func (l clockAdvancingLoader) LoadSecretsIAMTrustChainEvidence(
+	ctx context.Context,
+	intent reducercontract.Intent,
+) ([]facts.Envelope, SecretsIAMTrustChainLoadStats, error) {
+	l.clock.Advance(l.advance)
+	return l.inner.LoadSecretsIAMTrustChainEvidence(ctx, intent)
+}
+
+type clockAdvancingWriter struct {
+	inner   SecretsIAMTrustChainWriter
+	clock   *clock.Simulated
+	advance time.Duration
+}
+
+func (w clockAdvancingWriter) WriteSecretsIAMTrustChainReadModels(
+	ctx context.Context,
+	write SecretsIAMTrustChainWrite,
+) (SecretsIAMTrustChainWriteResult, error) {
+	w.clock.Advance(w.advance)
+	return w.inner.WriteSecretsIAMTrustChainReadModels(ctx, write)
+}
+
+type clockAdvancingFollowUp struct {
+	inner   GraphProjectionFollowUpWriter
+	clock   *clock.Simulated
+	advance time.Duration
+}
+
+func (w clockAdvancingFollowUp) EnqueueGraphProjectionFollowUp(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	sourceSystem string,
+) error {
+	w.clock.Advance(w.advance)
+	return w.inner.EnqueueGraphProjectionFollowUp(ctx, scopeID, generationID, sourceSystem)
 }
 
 var errPhaseTelemetryLoadFailed = errors.New("phase telemetry load failed")
@@ -190,6 +247,7 @@ func TestSecretsIAMTrustChainHandlerLogsPhaseOnLoadFailure(t *testing.T) {
 	for _, want := range []string{
 		"secrets/IAM trust-chain failed",
 		`"failed_phase":"load"`,
+		`"error":"load secrets/IAM trust-chain evidence: phase telemetry load failed"`,
 		`"load_seconds":`,
 		`"total_seconds":`,
 	} {

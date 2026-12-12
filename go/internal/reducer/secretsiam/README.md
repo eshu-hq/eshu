@@ -86,7 +86,9 @@ lookup disables the gate.
 Imports point strictly downward. This package reaches `reducer/contract`,
 `reducer/factdecode`, `reducer/factload`, `reducer/factwrite`,
 `reducer/gpphase`, `reducer/payloadcore`, `reducer/schemadecode`,
-`internal/facts`, `internal/graph/edgetype`, `internal/telemetry`,
+`internal/clock` (the trust-chain handler's optional `Clock` for phase
+durations; nil falls back to the system clock), `internal/facts`,
+`internal/graph/edgetype`, `internal/telemetry`,
 `internal/truth` and the factschema SDK, and it never imports the parent
 `internal/reducer` package. The dependency runs the other way: the root keeps
 compatibility aliases in the secrets stanza of `compat_projection.go` so its own callers, plus

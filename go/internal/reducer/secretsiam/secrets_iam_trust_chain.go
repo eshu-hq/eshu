@@ -14,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/clock"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
@@ -187,12 +188,22 @@ type SecretsIAMTrustChainHandler struct {
 	// once this handler's read-model writes commit. Nil skips the enqueue:
 	// without a registered projection domain the row would sit unclaimed.
 	GraphProjectionFollowUp GraphProjectionFollowUpWriter
+	// Clock measures phase durations for structured completion logs. Nil falls
+	// back to clock.System() so replay and tests can inject a deterministic clock.
+	Clock clock.Clock
 	// Tracer, when set, wraps the intent in the
 	// telemetry.SpanReducerSecretsIAMTrustChain span with one duration event
 	// per phase. Nil skips the span; the structured completion log still
 	// carries the phase timings.
 	Tracer      trace.Tracer
 	Instruments *telemetry.Instruments
+}
+
+func (h SecretsIAMTrustChainHandler) now() time.Time {
+	if h.Clock != nil {
+		return h.Clock.Now()
+	}
+	return clock.System().Now()
 }
 
 // Handle executes one secrets/IAM reducer intent.
@@ -210,7 +221,7 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 	// bound must say which phase consumed it. The span events and the
 	// completion log split load, build, write, and follow-up instead of
 	// leaving one opaque duration on the reducer execution span.
-	totalStart := time.Now()
+	totalStart := h.now()
 	var span trace.Span
 	if h.Tracer != nil {
 		ctx, span = h.Tracer.Start(
@@ -228,12 +239,12 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 	defer func() {
 		if failedPhase != "" {
 			logTrustChainFailure(ctx, intent, failedPhase, failureErr,
-				loadDuration, buildDuration, writeDuration, followUpDuration, time.Since(totalStart))
+				loadDuration, buildDuration, writeDuration, followUpDuration, h.now().Sub(totalStart))
 		}
 	}()
-	loadStart := time.Now()
+	loadStart := h.now()
 	envelopes, stats, err := h.EvidenceLoader.LoadSecretsIAMTrustChainEvidence(ctx, intent)
-	loadDuration = time.Since(loadStart)
+	loadDuration = h.now().Sub(loadStart)
 	recordTrustChainPhase(span, "secrets_iam_trust_chain.load", loadDuration)
 	if err != nil {
 		err = fmt.Errorf("load secrets/IAM trust-chain evidence: %w", err)
@@ -261,9 +272,9 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 	// region, so a decode failure signals a genuine collector defect; recording it
 	// per-fact keeps that visible (counter + structured log + SubSignal) without
 	// stalling the scope's other providers.
-	buildStart := time.Now()
+	buildStart := h.now()
 	models, quarantined, err := BuildSecretsIAMTrustChainReadModels(envelopes)
-	buildDuration = time.Since(buildStart)
+	buildDuration = h.now().Sub(buildStart)
 	recordTrustChainPhase(span, "secrets_iam_trust_chain.build", buildDuration)
 	if err != nil {
 		failedPhase, failureErr = "build", err
@@ -271,7 +282,7 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 		return reducercontract.Result{}, err
 	}
 	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSecretsIAMTrustChain, intent.ScopeID, intent.GenerationID, quarantined)
-	writeStart := time.Now()
+	writeStart := h.now()
 	writeResult, err := h.Writer.WriteSecretsIAMTrustChainReadModels(ctx, SecretsIAMTrustChainWrite{
 		IntentID:     intent.IntentID,
 		ScopeID:      intent.ScopeID,
@@ -281,7 +292,7 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 		Models:       models,
 		LoadStats:    stats,
 	})
-	writeDuration = time.Since(writeStart)
+	writeDuration = h.now().Sub(writeStart)
 	recordTrustChainPhase(span, "secrets_iam_trust_chain.write", writeDuration)
 	if err != nil {
 		err = fmt.Errorf("write secrets/IAM trust-chain read models: %w", err)
@@ -296,12 +307,12 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 	// re-run. A failed enqueue fails the intent so the queue retries it;
 	// the row's work_item_id is stable per scope generation, so a retry
 	// collapses onto the same row instead of duplicating handler work.
-	followUpStart := time.Now()
+	followUpStart := h.now()
 	if h.GraphProjectionFollowUp != nil {
 		if err := h.GraphProjectionFollowUp.EnqueueGraphProjectionFollowUp(
 			ctx, intent.ScopeID, intent.GenerationID, intent.SourceSystem,
 		); err != nil {
-			followUpDuration = time.Since(followUpStart)
+			followUpDuration = h.now().Sub(followUpStart)
 			recordTrustChainPhase(span, "secrets_iam_trust_chain.follow_up", followUpDuration)
 			err = fmt.Errorf("enqueue secrets/IAM graph projection follow-up: %w", err)
 			failedPhase, failureErr = "follow_up", err
@@ -309,7 +320,7 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 			return reducercontract.Result{}, err
 		}
 	}
-	followUpDuration = time.Since(followUpStart)
+	followUpDuration = h.now().Sub(followUpStart)
 	recordTrustChainPhase(span, "secrets_iam_trust_chain.follow_up", followUpDuration)
 	h.emitCounters(ctx, models)
 	slog.InfoContext(
@@ -324,7 +335,7 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 		slog.Float64("build_seconds", buildDuration.Seconds()),
 		slog.Float64("write_seconds", writeDuration.Seconds()),
 		slog.Float64("follow_up_seconds", followUpDuration.Seconds()),
-		slog.Float64("total_seconds", time.Since(totalStart).Seconds()),
+		slog.Float64("total_seconds", h.now().Sub(totalStart).Seconds()),
 	)
 	return reducercontract.Result{
 		IntentID:        intent.IntentID,

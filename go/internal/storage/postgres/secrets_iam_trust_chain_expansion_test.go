@@ -290,10 +290,11 @@ func TestSecretsIAMTrustChainKindListsMatchExactly(t *testing.T) {
 		"migration 495":   migration,
 	}
 	for name, sql := range sources {
-		if got := extractFactKindINList(t, sql); !slices.Equal(got, want) {
+		stripped := stripSQLComments(sql)
+		if got := extractFactKindINList(t, stripped); !slices.Equal(got, want) {
 			t.Fatalf("%s kind list = %v, want %v", name, got, want)
 		}
-		if !strings.Contains(stripSQLComments(sql), "is_tombstone = FALSE") {
+		if !strings.Contains(stripped, "is_tombstone = FALSE") {
 			t.Fatalf("%s missing is_tombstone predicate:\n%s", name, sql)
 		}
 	}
@@ -304,5 +305,15 @@ func TestSecretsIAMTrustChainKindListsMatchExactly(t *testing.T) {
 	}
 	if got := extractFactKindINList(t, mutated); slices.Equal(got, want) {
 		t.Fatalf("mutated kind list still equals want %v", want)
+	}
+	// Negative case: dropping the tombstone predicate from a copy must
+	// break the stripped check. The migration comment also mentions
+	// is_tombstone = FALSE, so this only holds on comment-stripped text.
+	mutatedTombstone := strings.Replace(migration, "AND is_tombstone = FALSE", "", 1)
+	if mutatedTombstone == migration {
+		t.Fatal("tombstone negative-case mutation did not change migration text")
+	}
+	if strings.Contains(stripSQLComments(mutatedTombstone), "is_tombstone = FALSE") {
+		t.Fatalf("mutated migration still carries is_tombstone predicate after stripping:\n%s", mutatedTombstone)
 	}
 }

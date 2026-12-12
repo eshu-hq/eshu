@@ -40,6 +40,13 @@ the concrete adapters stay here.
   `ListCICDRunFactsForRunKeys`, `ListCICDRunFactsForScopePatch`,
   `CountFacts`, `ListOSPackageAdvisoryTargets`, and
   `ListSBOMComponentAdvisoryTargets`
+- `FactStore.LoadSecretsIAMTrustChainEvidence` — the secrets/IAM trust-chain
+  expansion drives from migration 495's partial index over its consumed
+  kinds, never a per-generation keyset sweep (#12614). Its `Truncated`
+  load stat is true only when the last expansion pass discovers join
+  anchors that were never queried; a last pass that adds facts whose
+  anchors were all already queried expanded fully and reports
+  `Truncated=false`.
 - `ListActiveCICDWorkflowImageFacts` — owner-bounded active Git workflow-image
   evidence for CI run correlation. It joins canonical repository IDs through
   `ingestion_scopes.partition_key`, accepts active repository and
