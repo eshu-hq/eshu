@@ -13,7 +13,18 @@ import (
 	"testing"
 )
 
-const awsServiceTree = "go/internal/collector/awscloud/service/"
+const (
+	awsServiceTree    = "go/internal/collector/awscloud/service/"
+	awsCloudTree      = "go/internal/collector/awscloud/..."
+	awsSDKServicePkg  = "ext:github.com/aws/aws-sdk-go-v2/service/..."
+	awsSDKConfigPkg   = "ext:github.com/aws/aws-sdk-go-v2/config"
+	awsSDKSTSCredsPkg = "ext:github.com/aws/aws-sdk-go-v2/credentials/stscreds"
+	cmdTree           = "go/cmd/..."
+)
+
+// minCmdPackages guards against go/cmd moving and the command-closure check
+// seeing nothing (#12597).
+const minCmdPackages = 40
 
 // minScanners guards against the tree moving and the check seeing nothing. It
 // is the count the scoped SDK rule covered when it was removed.
@@ -222,6 +233,57 @@ func TestAWSServicePackagesDoNotWrite(t *testing.T) {
 	}
 }
 
+// commandAWSClosureImports returns findings for every package under go/cmd/...
+// whose production or test import closure reaches internal/collector/awscloud
+// or the heavy AWS SDK v2 packages (service/..., config, credentials/stscreds),
+// along with the count of checked packages under go/cmd/....
+//
+// Because r.reach expands repository-internal packages only (not external
+// module dependency graphs), external entrypoints that transitively pull in
+// AWS SDK service clients (config, credentials/stscreds) are banned directly
+// alongside aws-sdk-go-v2/service/....
+func (r *repository) commandAWSClosureImports() ([]string, int) {
+	isForbidden := func(imported string) bool {
+		return matches(imported, awsCloudTree) ||
+			matches(imported, awsSDKServicePkg) ||
+			matches(imported, awsSDKConfigPkg) ||
+			matches(imported, awsSDKSTSCredsPkg)
+	}
+	cmds := r.subjects(cmdTree)
+	var found []string
+	for _, dir := range cmds {
+		pkg := r.packages[dir]
+		for imported := range r.reach(dir) {
+			if !isForbidden(imported) {
+				continue
+			}
+			where := pkg.prod[imported]
+			if where == "" {
+				where = dir + " (indirectly)"
+			}
+			found = append(found, fmt.Sprintf("%s imports %s", where, imported))
+		}
+		for _, testImports := range []map[string]string{pkg.test, pkg.xtest} {
+			for direct, where := range testImports {
+				if isForbidden(direct) {
+					found = append(found, fmt.Sprintf("%s imports %s", where, direct))
+					continue
+				}
+				if r.packages[direct] == nil {
+					continue
+				}
+				for imported := range r.reach(direct) {
+					if isForbidden(imported) {
+						found = append(found, fmt.Sprintf("%s (indirectly via %s) imports %s", where, direct, imported))
+					}
+				}
+			}
+		}
+	}
+	slices.Sort(found)
+	return found, len(cmds)
+}
+
 func TestAWSServiceImportBoundaries(t *testing.T) {
 	t.Parallel()
 	repo, _ := loadLedger(t)
@@ -235,6 +297,21 @@ func TestAWSServiceImportBoundaries(t *testing.T) {
 		t.Fatalf("found %d AWS scanner packages, want at least %d", scanners, minScanners)
 	}
 	for _, finding := range repo.serviceBoundaryImports() {
+		t.Error(finding)
+	}
+}
+
+func TestCmdPackagesDoNotImportAWSCloudOrSDK(t *testing.T) {
+	t.Parallel()
+	repo, err := loadRepository(repoRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	findings, checked := repo.commandAWSClosureImports()
+	if checked < minCmdPackages {
+		t.Fatalf("checked %d packages under %s, want at least %d", checked, cmdTree, minCmdPackages)
+	}
+	for _, finding := range findings {
 		t.Error(finding)
 	}
 }

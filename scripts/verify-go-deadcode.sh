@@ -31,17 +31,13 @@
 # --print-current prints the normalized current findings (harness seam,
 # exit 0).
 #
-# Memory (#12594): the whole-tree analysis loads every dependency of every
-# command with syntax, and cmd/webhook-intake and cmd/workflow-coordinator
-# each pull in the full AWS SDK v2 service tree. Measured on a dev host, the
-# default Go GC let peak resident memory (max RSS) reach 15.6 to 15.9 GiB, as
-# much as a 16 GB hosted runner has, and hosted runs of this step were ended
-# by a runner shutdown signal. Memory exhaustion is the likely cause but is
-# not proven; the log lines below exist to settle it. The deadcode process
-# runs under GOMEMLIMIT (ESHU_DEADCODE_GOMEMLIMIT, default 8GiB) so the
-# collector compacts toward the live heap; peak RSS then measured about 11.5
-# to 11.9 GiB. That is a smaller peak, not a large margin (#12597 tracks the
-# AWS SDK closure that sets the floor).
+# Memory (#12594, #12597): the whole-tree analysis loads every dependency of
+# every command with syntax. Before #12597, cmd/webhook-intake and
+# cmd/workflow-coordinator pulled in the full AWS SDK v2 service tree, pushing
+# peak resident memory (max RSS) to 15.6 to 15.9 GiB without a cap and 11.5 to
+# 11.9 GiB under GOMEMLIMIT=8GiB. Removing those unused blank imports (#12597)
+# dropped peak RSS to ~4.2 GiB at GOMAXPROCS=4 under GOMEMLIMIT
+# (ESHU_DEADCODE_GOMEMLIMIT, default 8GiB).
 #
 # The verifier logs "deadcode memory:" lines to stderr, so --print-current
 # stdout stays findings only: a start line before deadcode runs (MemTotal,
@@ -52,7 +48,7 @@
 # deadcode returns (GNU time max RSS when present, lowest MemAvailable,
 # wall seconds). A GitHub ::warning:: goes to stderr, as in other repo
 # scripts, when max RSS passes ESHU_DEADCODE_RSS_WARN_KIB
-# (KiB, default 13631488 = 13 GiB). Memory fields come from the meminfo file
+# (KiB, default 8388608 = 8 GiB). Memory fields come from the meminfo file
 # (ESHU_DEADCODE_MEMINFO) and are n/a where it is absent (macOS).
 #
 # Signals (#12605): deadcode runs in the background in its own session
@@ -147,7 +143,7 @@ mkdir -p "${TMPDIR}"
 # GOMEMLIMIT, silently dropping the heap cap.
 gomemlimit="${ESHU_DEADCODE_GOMEMLIMIT-8GiB}"
 mem_interval="${ESHU_DEADCODE_MEMORY_INTERVAL-5}"
-rss_warn_kib="${ESHU_DEADCODE_RSS_WARN_KIB-13631488}"
+rss_warn_kib="${ESHU_DEADCODE_RSS_WARN_KIB-8388608}"
 meminfo_file="${ESHU_DEADCODE_MEMINFO:-/proc/meminfo}"
 time_bin="${ESHU_DEADCODE_TIME_BIN:-/usr/bin/time}"
 # proc_root is read by the sourced deadcode-proc helpers.
@@ -293,7 +289,7 @@ report_memory() {
   printf 'verify-go-deadcode: deadcode memory: peak max_rss=%s min_mem_available=%s mem_total=%s wall=%ss gomemlimit=%s\n' \
     "${rss}" "${min}" "$(mib_or_na "$(meminfo_mib MemTotal)")" "$((SECONDS - dc_start))" "${gomemlimit}" >&2
   if [ -n "${rss_kib}" ] && [ "${rss_kib}" -gt "${rss_warn_kib}" ]; then
-    printf '::warning title=deadcode memory near the runner limit::deadcode max_rss=%s is over the %sMiB warning threshold (ESHU_DEADCODE_RSS_WARN_KIB); a 16 GB hosted runner has less memory than that to spare. See eshu-hq/eshu#12597.\n' \
+    printf '::warning title=deadcode memory above expected::deadcode max_rss=%s is over the %sMiB warning threshold (ESHU_DEADCODE_RSS_WARN_KIB); about 4.2 GiB is expected at GOMAXPROCS=4. Check for a new heavy import under go/cmd. See eshu-hq/eshu#12597.\n' \
       "${rss}" "$((rss_warn_kib / 1024))" >&2
   fi
 }

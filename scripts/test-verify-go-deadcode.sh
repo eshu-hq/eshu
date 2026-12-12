@@ -53,8 +53,8 @@ pin_ok=1
 if [ "${interval_pin}" = "5" ] && rg -q -e '\(default 5;' "${verifier}"; then pin_ok=0; fi
 verdict "default pin: memory interval 5 s in code and header" "${pin_ok}"
 pin_ok=1
-if [ "${rss_pin}" = "13631488" ] && rg -q -e 'default 13631488 = 13 GiB' "${verifier}"; then pin_ok=0; fi
-verdict "default pin: RSS warning 13631488 KiB in code and header" "${pin_ok}"
+if [ "${rss_pin}" = "8388608" ] && rg -q -e 'default 8388608 = 8 GiB' "${verifier}"; then pin_ok=0; fi
+verdict "default pin: RSS warning 8388608 KiB in code and header" "${pin_ok}"
 
 # GNU time presence: on Linux a missing /usr/bin/time is a failure with a
 # FIX line, because the peak report would silently lose max RSS.
@@ -389,7 +389,7 @@ pc_ok=1
 if [ "${rc}" -eq 0 ] && [ "$(cat "${pc_stdout}")" = "${finding}" ]; then pc_ok=0; fi
 verdict "--print-current stdout stays clean when the RSS warning fires" "${pc_ok}"
 assert_contains "threshold 2097151 warns on stderr and names 2047MiB" "${pc_stderr}" \
-  "::warning title=deadcode memory near the runner limit::.*2047MiB"
+  "::warning title=deadcode memory above expected::.*2047MiB.*about 4\.2 GiB is expected at GOMAXPROCS=4\. Check for a new heavy import under go/cmd\."
 assert_contains "--print-current stderr carries the heartbeat" "${pc_stderr}" \
   "deadcode memory: MemAvailable=8000MiB SwapFree=2048MiB min=8000MiB"
 run_fake_merged ESHU_DEADCODE_RSS_WARN_KIB=2097152

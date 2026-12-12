@@ -4,8 +4,11 @@
 
 `internal/collector/awscloud/awsruntime/bindings` imports every AWS service
 runtimebind package so the awsruntime registry is populated by init side
-effects. The collector-aws-cloud command and the awsruntime tests blank-import
-this package to obtain the full production scanner set.
+effects. The `awsruntime`, `bindings`, and `coordinator/aws/freshness` parity
+tests blank-import this package to obtain the full production scanner set; core
+commands (`webhook-intake`, `workflow-coordinator`) validate service kinds via
+the static host vocabulary in `internal/coordinator/aws/freshness` and do not
+import this package.
 
 ## Ownership boundary
 

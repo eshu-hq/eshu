@@ -67,13 +67,16 @@ See `doc.go` for the godoc contract.
   `ScannerRegistration` records. `ScannerRegistration.RequiresRedactionKey`
   declares that the scanner cannot run without a redaction key.
 - `SupportedServiceKinds` and `SupportsServiceKind` - registry-backed
-  service-kind introspection used by command-side target-scope validation so
-  startup checks cannot drift from scanner availability.
+  service-kind introspection exercised in this repository only by tests
+  (`awsruntime`, `bindings`, and the parity pin in
+  `go/internal/coordinator/aws/freshness/servicekinds_test.go`). Core host
+  binaries (`webhook-intake`, `workflow-coordinator`) validate against the
+  static host vocabulary in `internal/coordinator/aws/freshness` instead of
+  importing `awsruntime/bindings`.
 - `ServiceRequiresRedactionKey` and `ServiceKindsRequiringRedactionKey` -
-  registry-backed redaction-key introspection. The command derives the
-  `ESHU_AWS_REDACTION_KEY` pre-flight requirement and its missing-key error
-  message from these, so the requirement stays in lockstep with the
-  `RequiresRedactionKey` flags the bindings register.
+  registry-backed redaction-key introspection for scanners that set
+  `ScannerRegistration.RequiresRedactionKey`. No core command under `go/cmd/...`
+  calls these; in this repository they are exercised only by tests.
 - `ScannerFactory` - creates a service scanner for one target and lease.
 - `ServiceScanner` - scans one service claim into fact envelopes.
 - `CheckpointStore` - durable pagination checkpoint store used by long service
@@ -122,7 +125,7 @@ has no fixture mode. `FixtureSource` remains as kernel test support.
 
 This package no longer imports individual `services/<svc>` or `awssdk`
 packages directly. Each scanner registers itself from
-`services/<svc>/runtimebind/init()`, and the command pulls every binding
+`services/<svc>/runtimebind/init()`, and only in-repo tests pull every binding
 through `awsruntime/bindings`. That keeps adding a new AWS scanner additive:
 no file in this package changes.
 
@@ -200,11 +203,13 @@ labels, cardinality, and span shape.
 
 Collector Deployment Evidence: the refactor changes no Docker Compose
 service, Helm chart, ConfigMap, environment variable, port, or readiness
-gate. The `collector-aws-cloud` binary keeps the same `/healthz`,
+gate. The `collector-aws-cloud` binary kept the same `/healthz`,
 `/readyz`, `/metrics`, and `/admin/status` surfaces and the same
-ServiceMonitor configuration. The only deployment-visible change is one
-new blank import in each binary that calls `awsruntime.SupportsServiceKind`
-(collector-aws-cloud, workflow-coordinator, webhook-listener).
+ServiceMonitor configuration before its extraction to the satellite
+(`eshu-hq/eshu-collector-aws-cloud`). Core binaries (`workflow-coordinator`,
+`webhook-intake`) validate service kinds through the static host vocabulary
+in `internal/coordinator/aws/freshness` and do not blank-import
+`awsruntime/bindings`.
 
 ## Refactor Evidence (Derived Supported-Service Guard)
 
