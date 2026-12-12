@@ -6,9 +6,12 @@ package finding
 import (
 	"context"
 	"log/slog"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
+	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -181,4 +184,91 @@ func recordTransientTAWarnings(
 			))
 		}
 	}
+}
+
+type serviceAttemptCoverage struct {
+	// succeeded holds the canonical finding services (guardduty, securityhub,
+	// inspector2) with a valid, scope-matching succeeded attempt and no
+	// conflicting failed/degraded attempt in the same generation.
+	succeeded map[string]struct{}
+	// nonSucceeded holds the canonical finding services with a valid,
+	// scope-matching failed or degraded attempt in the same generation.
+	nonSucceeded map[string]struct{}
+}
+
+// decodeServiceAttempts extracts additive finding-service coverage from live
+// aws_service_attempt envelopes (eshu-hq/eshu#12522). Only outcome "succeeded"
+// for guardduty, securityhub, or inspector2 (legacy "inspector" maps to
+// inspector2; config and health are excluded) counts as positive coverage.
+// "degraded" and "failed" add no coverage of their own and fail closed when a
+// generation conflicts with a succeeded attempt for the same service.
+// Non-finding services (such as ec2, s3, or trustedadvisor) and attempts for
+// another dedicated service slice are skipped before strict decode so they
+// never quarantine, fail the work item, or alter retraction coverage.
+// Malformed payloads or attempts for another account are quarantined as
+// input_invalid and never count as coverage; an unsupported schema major fails
+// the work item.
+func decodeServiceAttempts(
+	scopeID string,
+	envelopes []facts.Envelope,
+) (serviceAttemptCoverage, []factdecode.QuarantinedFact, error) {
+	scopeAcct, _, rawSlice, _ := cloudjoin.ParseAWSScopeID(scopeID)
+	serviceSlice := normalizeScopeServiceSlice(rawSlice)
+	out := serviceAttemptCoverage{
+		succeeded:    make(map[string]struct{}),
+		nonSucceeded: make(map[string]struct{}),
+	}
+	var quarantined []factdecode.QuarantinedFact
+
+	for _, env := range envelopes {
+		if env.FactKind != cloud.AWSServiceAttemptFactKind || env.IsTombstone {
+			continue
+		}
+		rawService, _ := env.Payload["service_kind"].(string)
+		if strings.TrimSpace(rawService) != "" {
+			service, ok := secfinding.FindingAttemptCoverageService(rawService)
+			if !ok || !secfinding.WarningCoversSlice(service, serviceSlice) {
+				continue
+			}
+		}
+		attempt, err := schemadecode.DecodeAWSServiceAttempt(env)
+		if err != nil {
+			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			if fatal != nil {
+				return serviceAttemptCoverage{}, nil, fatal
+			}
+			if ok {
+				quarantined = append(quarantined, q)
+			}
+			continue
+		}
+		if !secfinding.WarningAccountMatches(attempt.AccountID, scopeAcct) {
+			quarantined = append(quarantined, factdecode.QuarantinedFact{
+				FactID:         env.FactID,
+				FactKind:       env.FactKind,
+				Field:          "account_id",
+				Classification: factschema.ClassificationInputInvalid,
+			})
+			continue
+		}
+		// The pre-decode check already verified any non-blank service_kind is a
+		// covered finding service matching serviceSlice, and
+		// DecodeAWSServiceAttempt rejects missing, non-string, or blank values.
+		service, _ := secfinding.FindingAttemptCoverageService(attempt.ServiceKind)
+		if attempt.Outcome == awsv1.AttemptOutcomeSucceeded {
+			out.succeeded[service] = struct{}{}
+		} else {
+			out.nonSucceeded[service] = struct{}{}
+		}
+	}
+	// Fail closed if a generation reports both succeeded and failed/degraded
+	// for the same finding service so the outcome never depends on fact order.
+	for svc := range out.nonSucceeded {
+		delete(out.succeeded, svc)
+	}
+	return out, quarantined, nil
+}
+
+func (c batchServiceCoverage) succeededAttemptNames() []string {
+	return slices.Sorted(maps.Keys(c.succeededAttempts))
 }

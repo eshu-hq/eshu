@@ -6,6 +6,7 @@ package security
 import (
 	"strings"
 
+	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
@@ -21,13 +22,17 @@ import (
 // cloud_security_finding, cloud_resource_vulnerability_posture,
 // cloud_trusted_advisor_check, cloud_trusted_advisor_resource, security /
 // organization control-plane resource (GuardDuty detector, Security Hub hub,
-// Inspector v2 account, Organizations account, Trusted Advisor account), or
-// aws_warning naming a covered service (a finding service or
-// trustedadvisor) is present in the generation.
+// Inspector v2 account, Organizations account, Trusted Advisor account),
+// aws_warning naming a covered service (a finding service or trustedadvisor),
+// or succeeded aws_service_attempt naming a finding service (guardduty,
+// securityhub, or inspector2) is present in the generation.
 // Triggering on control-plane facts ensures a zero-finding generation still
 // runs lifecycle retraction and preserves detector archived counts and account
 // metadata; triggering on a warning retracts a service that was denied,
-// skipped, or expired past the transient carry bound.
+// skipped, or expired past the transient carry bound; triggering on a
+// succeeded finding-service attempt retracts a service that completed cleanly
+// with zero findings and no control-plane resource (for example GuardDuty with
+// zero detectors, eshu-hq/eshu#12522).
 func BuildCloudSecurityFindingMaterializationReducerIntent(
 	scopeID string,
 	generationID string,
@@ -74,7 +79,37 @@ func BuildCloudSecurityFindingMaterializationReducerIntent(
 			SourceSystem: projectorintent.SourceSystem(envelope),
 		}, true
 	}
+	attemptCoversScope := func(env facts.Envelope) bool { return isFindingServiceAttemptFact(env, account, slice) }
+	if envelope, ok := lookup.FirstOfKindMatching(cloud.AWSServiceAttemptFactKind, attemptCoversScope); ok {
+		return projectorintent.ReducerIntent{
+			ScopeID:      scopeID,
+			GenerationID: generationID,
+			Domain:       reducer.DomainCloudSecurityFindingMaterialization,
+			EntityKey:    string(reducer.DomainCloudSecurityFindingMaterialization) + ":" + scopeID,
+			Reason:       "cloud security finding service attempt succeeded",
+			FactID:       envelope.FactID,
+			SourceSystem: projectorintent.SourceSystem(envelope),
+		}, true
+	}
 	return projectorintent.ReducerIntent{}, false
+}
+
+// isFindingServiceAttemptFact accepts a live, decodable aws_service_attempt
+// for the scope's account whose outcome is succeeded and whose service_kind
+// names a finding service covered by the scope's slice. Failed, degraded,
+// non-finding, foreign-account, slice-mismatched, tombstoned, and undecodable
+// attempts never schedule a pass.
+func isFindingServiceAttemptFact(env facts.Envelope, account, slice string) bool {
+	if env.IsTombstone {
+		return false
+	}
+	attempt, err := decodeSecurityFindingAWSServiceAttempt(env)
+	if err != nil || attempt.Outcome != awsv1.AttemptOutcomeSucceeded ||
+		!secfinding.WarningAccountMatches(attempt.AccountID, account) {
+		return false
+	}
+	service, ok := secfinding.FindingAttemptCoverageService(attempt.ServiceKind)
+	return ok && secfinding.WarningCoversSlice(service, slice)
 }
 
 // isFindingServiceWarningFact accepts a warning the finding reducer will read

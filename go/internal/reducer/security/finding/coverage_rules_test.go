@@ -5,8 +5,11 @@ package finding
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
+
+	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
@@ -32,6 +35,7 @@ func TestShouldPersistPosturesEachSignalAloneSuffices(t *testing.T) {
 		controlPlane   controlPlaneExtraction
 		warnings       map[string]coverageWarning
 		hasQuarantined bool
+		attempts       serviceAttemptCoverage
 		want           bool
 	}{
 		{name: "no signal, another service's slice", scopeID: warningScopeID + ":guardduty", want: false},
@@ -42,12 +46,14 @@ func TestShouldPersistPosturesEachSignalAloneSuffices(t *testing.T) {
 		{name: "control plane only", scopeID: warningScopeID, controlPlane: inspectorControlPlane, want: true},
 		{name: "inspector2 slice only", scopeID: warningScopeID + ":inspector2", want: true},
 		{name: "warning only", scopeID: warningScopeID, warnings: inspectorWarning, want: true},
+		{name: "succeeded attempt only", scopeID: warningScopeID, attempts: serviceAttemptCoverage{succeeded: map[string]struct{}{"inspector2": {}}}, want: true},
+		{name: "failed attempt only on inspector2 slice", scopeID: warningScopeID + ":inspector2", attempts: serviceAttemptCoverage{nonSucceeded: map[string]struct{}{"inspector2": {}}}, want: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			coverage := computeBatchServiceCoverage(
-				tc.scopeID, nil, tc.postures, nil, nil, tc.controlPlane, tc.warnings, nil, false, false, false, tc.hasQuarantined,
+				tc.scopeID, nil, tc.postures, nil, nil, tc.controlPlane, tc.warnings, nil, false, false, false, tc.hasQuarantined, tc.attempts,
 			)
 			if got := coverage.shouldPersistPostures(); got != tc.want {
 				t.Fatalf("shouldPersistPostures() = %v, want %v", got, tc.want)
@@ -87,7 +93,7 @@ func TestQuarantinedOnlyGenerationDoesNotPersistFindings(t *testing.T) {
 	t.Parallel()
 	for _, scopeID := range []string{warningScopeID, warningScopeID + ":core", warningScopeID + ":inspector2"} {
 		coverage := computeBatchServiceCoverage(scopeID, nil, nil, nil, nil,
-			controlPlaneExtraction{}, nil, nil, false, false, false, true)
+			controlPlaneExtraction{}, nil, nil, false, false, false, true, serviceAttemptCoverage{})
 		if coverage.shouldPersistFindings() {
 			t.Fatalf("%s: shouldPersistFindings() = true, want false for quarantined-only generation", scopeID)
 		}
@@ -173,5 +179,74 @@ func TestForeignControlPlaneAWSResourceIsQuarantined(t *testing.T) {
 	}
 	if len(nonAWSScope.accounts.writes) != 1 {
 		t.Fatalf("account writes on non-AWS scope = %+v, want 1", nonAWSScope.accounts.writes)
+	}
+}
+
+// TestTombstonedServiceAttemptIsSkippedAndDoesNotRetract proves a tombstoned
+// succeeded aws_service_attempt is ignored by decodeServiceAttempts and does
+// not retract prior findings when paired with non-finding evidence.
+func TestTombstonedServiceAttemptIsSkippedAndDoesNotRetract(t *testing.T) {
+	t.Parallel()
+
+	tombstone := serviceAttemptEnvelope("att-gd-tombstone", "guardduty", awsv1.AttemptOutcomeSucceeded)
+	tombstone.IsTombstone = true
+
+	attempts, quarantined, err := decodeServiceAttempts(warningScopeID, []facts.Envelope{tombstone})
+	if err != nil {
+		t.Fatalf("decodeServiceAttempts() error = %v", err)
+	}
+	if len(quarantined) != 0 || len(attempts.succeeded) != 0 || len(attempts.nonSucceeded) != 0 {
+		t.Fatalf("tombstoned attempt decoded as attempts=%+v quarantined=%v, want all empty", attempts, quarantined)
+	}
+
+	handler, run := newWarningHandler([]facts.Envelope{
+		tombstone,
+		warningResourceEnvelope("org-1", "aws_organizations_account"),
+	}, []string{"guardduty"})
+	if _, err := handler.Handle(context.Background(), warningIntent(warningScopeID)); err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	requireNoRetraction(t, run)
+}
+
+// TestSucceededServiceAttemptBesideQuarantinedFactStillRetracts proves a
+// succeeded finding-service attempt counts as decoded evidence even when a
+// malformed fact in the same generation is quarantined, so GuardDuty still
+// retracts cleanly.
+func TestSucceededServiceAttemptBesideQuarantinedFactStillRetracts(t *testing.T) {
+	t.Parallel()
+
+	coverage := computeBatchServiceCoverage(
+		warningScopeID, nil, nil, nil, nil, controlPlaneExtraction{}, nil, nil, false, false, false, true,
+		serviceAttemptCoverage{succeeded: map[string]struct{}{"guardduty": {}}},
+	)
+	if !coverage.hasDecodedEvidence || !coverage.shouldRetractFindings() {
+		t.Fatalf("hasDecodedEvidence=%v shouldRetractFindings=%v, want both true",
+			coverage.hasDecodedEvidence, coverage.shouldRetractFindings())
+	}
+
+	for _, scopeID := range []string{warningScopeID, warningScopeID + ":guardduty"} {
+		t.Run(scopeID, func(t *testing.T) {
+			t.Parallel()
+			envelopes := scopedEnvelopes(scopeID, []facts.Envelope{
+				serviceAttemptEnvelope("att-gd-ok", "guardduty", awsv1.AttemptOutcomeSucceeded),
+				without(warningResourceEnvelope("bad-res", "aws_s3_bucket"), "resource_id"),
+			})
+			handler, run := newWarningHandler(envelopes, []string{"guardduty"})
+			res, err := handler.Handle(context.Background(), warningIntent(scopeID))
+			if err != nil {
+				t.Fatalf("Handle() error = %v", err)
+			}
+			if got := res.SubSignals["input_invalid_facts"]; got != 1 {
+				t.Fatalf("input_invalid_facts = %v, want 1", got)
+			}
+			retracted, active := run.retractedSources()
+			if !slices.Equal(retracted, []string{"guardduty"}) || active["guardduty"] != 0 {
+				t.Fatalf("retracted=%v active=%v, want [guardduty] with active=0", retracted, active)
+			}
+			if len(run.findings.writes) != 1 || !run.findings.writes[0].Complete || len(run.findings.writes[0].Rows) != 0 {
+				t.Fatalf("finding store writes = %+v, want one Complete empty write", run.findings.writes)
+			}
+		})
 	}
 }

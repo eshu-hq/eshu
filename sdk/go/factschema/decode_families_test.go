@@ -170,6 +170,9 @@ func decodeEnvelopeByKind(t *testing.T, env Envelope) error {
 	case FactKindAWSWarning:
 		_, err := DecodeAWSWarning(env)
 		return err
+	case FactKindAWSServiceAttempt:
+		_, err := DecodeAWSServiceAttempt(env)
+		return err
 	case FactKindEC2InstancePosture:
 		_, err := DecodeEC2InstancePosture(env)
 		return err
@@ -816,6 +819,7 @@ var allDecodedKinds = []string{
 	FactKindAWSImageReference,
 	FactKindAWSSecurityGroupRule,
 	FactKindAWSWarning,
+	FactKindAWSServiceAttempt,
 	FactKindEC2InstancePosture,
 	FactKindRDSInstancePosture,
 	FactKindS3BucketPosture,
@@ -1133,7 +1137,8 @@ func isStrictNonEmptyRequiredKind(factKind string) bool {
 		FactKindIncidentRoutingObservedPagerDutyEscalationPolicy,
 		FactKindIncidentRoutingObservedPagerDutySchedule,
 		FactKindIncidentRoutingObservedPagerDutyServiceDependency,
-		FactKindIncidentAlert:
+		FactKindIncidentAlert,
+		FactKindAWSServiceAttempt:
 		return true
 	default:
 		return false
@@ -1165,6 +1170,8 @@ func TestDecodeEachKind_UnsupportedMajorDeadLetters(t *testing.T) {
 				_, err = DecodeAWSSecurityGroupRule(env)
 			case FactKindAWSWarning:
 				_, err = DecodeAWSWarning(env)
+			case FactKindAWSServiceAttempt:
+				_, err = DecodeAWSServiceAttempt(env)
 			case FactKindEC2InstancePosture:
 				_, err = DecodeEC2InstancePosture(env)
 			case FactKindRDSInstancePosture:

@@ -1612,6 +1612,7 @@
           "aws_resource",
           "aws_resource_policy_permission",
           "aws_security_group_rule",
+          "aws_service_attempt",
           "aws_tag_observation",
           "aws_warning",
           "ec2_instance_posture",

@@ -22,8 +22,9 @@ var HandleBinding = contract.Bind(contract.Binding{
 })
 
 // AWSHandleBinding declares the same handler's consumption of aws family kinds:
-// security control-plane aws_resource facts and aws_warning facts mark a source
-// service as covered for retraction. Build-time metadata only.
+// security control-plane aws_resource facts, aws_warning facts, and
+// aws_service_attempt facts mark a source service as covered for retraction.
+// Build-time metadata only.
 var AWSHandleBinding = contract.Bind(contract.Binding{
 	ID:         "finding/finding_handle_aws",
 	FamilyID:   "aws",
@@ -31,6 +32,7 @@ var AWSHandleBinding = contract.Bind(contract.Binding{
 	Symbol:     "Handler",
 	Kinds: []string{
 		"aws_resource",
+		"aws_service_attempt",
 		"aws_warning",
 	},
 })

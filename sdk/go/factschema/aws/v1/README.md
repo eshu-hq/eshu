@@ -11,7 +11,7 @@ of these structs, validated.
 
 ## Purpose
 
-Twelve AWS-backed fact kinds decode through this package:
+Thirteen AWS-backed fact kinds decode through this package:
 
 | Fact kind | Struct | Decode function |
 | --- | --- | --- |
@@ -21,6 +21,7 @@ Twelve AWS-backed fact kinds decode through this package:
 | `aws_image_reference` | `ImageReference` | `factschema.DecodeAWSImageReference` |
 | `aws_security_group_rule` | `SecurityGroupRule` | `factschema.DecodeAWSSecurityGroupRule` |
 | `aws_warning` | `Warning` | `factschema.DecodeAWSWarning` |
+| `aws_service_attempt` | `ServiceAttempt` | `factschema.DecodeAWSServiceAttempt` |
 | `ec2_instance_posture` | `EC2InstancePosture` | `factschema.DecodeEC2InstancePosture` |
 | `rds_instance_posture` | `RDSInstancePosture` | `factschema.DecodeRDSInstancePosture` |
 | `s3_bucket_posture` | `S3BucketPosture` | `factschema.DecodeS3BucketPosture` |
@@ -33,14 +34,15 @@ Twelve AWS-backed fact kinds decode through this package:
 This package owns the Go type definitions and JSON codec for these fact
 kinds' payloads. It does not own decode dispatch, schema-version routing, or
 required-field validation — that lives in the parent `factschema` package
-(`decode.go`, `decode_aws.go`). It does not own graph projection; reducer
-handlers under `go/internal/reducer` consume the decoded structs but live
-outside this module.
+(`decode.go`, `decode_aws.go`, `decode_aws_attempt.go`). It does not own graph
+projection; reducer handlers under `go/internal/reducer` consume the decoded
+structs but live outside this module.
 
 ## Exported surface
 
 `Resource`, `Relationship`, `DNSRecord`, `ImageReference`,
-`SecurityGroupRule`, `Warning`, `EC2InstancePosture`, `RDSInstancePosture`,
+`SecurityGroupRule`, `Warning`, `ServiceAttempt` (with its `AttemptOutcome*`
+constants), `EC2InstancePosture`, `RDSInstancePosture`,
 `S3BucketPosture`, `S3ExternalPrincipalGrant`, `SSMHostApplication`,
 `SSMHostPlatform`, and their nested helper structs; canonical `ResourceType*`
 constants in `resource_types.go` (including the 17 attack-surface resource

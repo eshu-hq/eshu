@@ -40,3 +40,28 @@ func TestDecodeSecurityFindingAWSWarningKeepsCauseChain(t *testing.T) {
 		t.Fatalf("decodeSecurityFindingAWSWarning() valid warning error = %v", err)
 	}
 }
+
+func TestDecodeSecurityFindingAWSServiceAttemptKeepsCauseChain(t *testing.T) {
+	t.Parallel()
+
+	env := facts.Envelope{
+		FactID:        "a-major",
+		FactKind:      cloud.AWSServiceAttemptFactKind,
+		SchemaVersion: "99.0.0",
+		Payload: map[string]any{
+			"account_id":   "123456789012",
+			"region":       "us-east-1",
+			"service_kind": "guardduty",
+			"outcome":      "succeeded",
+		},
+	}
+	_, err := decodeSecurityFindingAWSServiceAttempt(env)
+	if !errors.Is(err, factschema.ErrUnsupportedSchemaMajor) {
+		t.Fatalf("decodeSecurityFindingAWSServiceAttempt() error = %v, want errors.Is ErrUnsupportedSchemaMajor", err)
+	}
+
+	env.SchemaVersion = "1.0.0"
+	if _, err := decodeSecurityFindingAWSServiceAttempt(env); err != nil {
+		t.Fatalf("decodeSecurityFindingAWSServiceAttempt() valid attempt error = %v", err)
+	}
+}

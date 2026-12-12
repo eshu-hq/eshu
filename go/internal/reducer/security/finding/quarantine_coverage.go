@@ -18,12 +18,13 @@ import (
 
 // quarantinedInspector2Evidence reports whether the pass quarantined Inspector2
 // evidence of this scope's account: a posture fact (only Inspector2 emits
-// them), an aws_inspector2_account control-plane resource, or an aws_warning or
-// finding naming inspector2 or "inspector". Such a pass cannot say inspector2
-// is absent, so malformed input never wipes postures (eshu-hq/eshu#12531,
-// eshu-hq/eshu#12524). A fact naming another account (string or integral JSON
-// number) is not evidence for this scope. One with no readable account_id
-// cannot be attributed elsewhere and was loaded for this scope, so it counts.
+// them), an aws_inspector2_account control-plane resource, or an aws_warning,
+// aws_service_attempt, or finding naming inspector2 or "inspector". Such a pass
+// cannot say inspector2 is absent, so malformed input never wipes postures
+// (eshu-hq/eshu#12531, eshu-hq/eshu#12524). A fact naming another account
+// (string or integral JSON number) is not evidence for this scope. One with no
+// readable account_id cannot be attributed elsewhere and was loaded for this
+// scope, so it counts.
 func quarantinedInspector2Evidence(
 	scopeID string,
 	envelopes []facts.Envelope,
@@ -77,7 +78,7 @@ func quarantinedInspector2Signals(
 				return true, true
 			}
 			continue
-		case cloud.AWSWarningFactKind:
+		case cloud.AWSWarningFactKind, cloud.AWSServiceAttemptFactKind:
 			serviceKey = "service_kind"
 		case cloud.SecurityFindingFactKind:
 			serviceKey = "source_service"
@@ -164,7 +165,8 @@ func (c batchServiceCoverage) quarantinedWithoutDecodedEvidence() bool {
 func (c batchServiceCoverage) shouldPersistPostures() bool {
 	_, warned := c.warningServices["inspector2"]
 	_, cut := c.postureCuts["inspector2"]
-	if c.hasPostures || c.controlPlane.hasService("inspector2") || warned {
+	_, attempted := c.succeededAttempts["inspector2"]
+	if c.hasPostures || c.controlPlane.hasService("inspector2") || warned || attempted {
 		return true
 	}
 	if cut {
@@ -173,7 +175,11 @@ func (c batchServiceCoverage) shouldPersistPostures() bool {
 	if c.quarantinedWithoutDecodedEvidence() {
 		return false
 	}
-	return c.serviceSlice == "inspector2" || c.inspector2Absent()
+	if c.serviceSlice == "inspector2" {
+		_, blocked := c.nonSucceededAttempts["inspector2"]
+		return !blocked
+	}
+	return c.inspector2Absent()
 }
 
 // inspector2Absent reports whether a multi-service pass retracts findings while

@@ -42,6 +42,7 @@ func TestNonCarriedServicesAlignWithKindRules(t *testing.T) {
 	}
 	nonServiceExcluded := map[string]struct{}{
 		cloud.AWSWarningFactKind:        {},
+		cloud.AWSServiceAttemptFactKind: {},
 		cloud.AWSTagObservationFactKind: {},
 	}
 	for kind, rule := range kindRules {

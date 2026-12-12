@@ -33,6 +33,12 @@ func cloudDecodeCases() []decodeCase {
 			spotFields:    map[string]any{"account_id": "123456789012", "region": "us-east-1", "warning_kind": "loader_failed"},
 		},
 		{
+			name: "AWSServiceAttempt", kind: "aws_service_attempt", target: &awsv1.ServiceAttempt{},
+			decode:        func(env facts.Envelope) (any, error) { return DecodeAWSServiceAttempt(env) },
+			requiredField: "service_kind",
+			spotFields:    map[string]any{"account_id": "123456789012", "region": "us-east-1", "service_kind": "guardduty", "outcome": awsv1.AttemptOutcomeSucceeded},
+		},
+		{
 			name: "AWSRelationship", kind: "aws_relationship", target: &awsv1.Relationship{},
 			decode:        func(env facts.Envelope) (any, error) { return DecodeAWSRelationship(env) },
 			requiredField: "relationship_type",

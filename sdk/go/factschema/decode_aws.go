@@ -46,7 +46,14 @@ func DecodeAWSRelationship(env Envelope) (awsv1.Relationship, error) {
 
 // EncodeAWSRelationship marshals an awsv1.Relationship into the map[string]any
 // payload shape an Envelope carries. It is the inverse of DecodeAWSRelationship
-// for schema-version-1 payloads.
+// for schema-version-1 payloads. ServiceKind follows the same rule as
+// Relationship.MarshalJSON: a non-nil ServiceKind is emitted as the top-level
+// "service_kind" key (addStringPtr writes *value for any non-nil pointer,
+// including a pointer to "", matching EncodeAWSResource), and when ServiceKind
+// is nil a non-empty string Attributes["service_kind"] is promoted to that key
+// so a legacy caller that still writes the Attributes pass-through keeps its
+// wire bytes. An empty string or a non-string Attributes value is never
+// promoted, and the key is emitted at most once.
 func EncodeAWSRelationship(relationship awsv1.Relationship) (map[string]any, error) {
 	payload := map[string]any{
 		"account_id":         relationship.AccountID,
@@ -54,6 +61,12 @@ func EncodeAWSRelationship(relationship awsv1.Relationship) (map[string]any, err
 		"relationship_type":  relationship.RelationshipType,
 		"source_resource_id": relationship.SourceResourceID,
 		"target_resource_id": relationship.TargetResourceID,
+	}
+	addStringPtr(payload, "service_kind", relationship.ServiceKind)
+	if relationship.ServiceKind == nil {
+		if legacy, ok := relationship.Attributes["service_kind"].(string); ok && legacy != "" {
+			payload["service_kind"] = legacy
+		}
 	}
 	addStringPtr(payload, "source_arn", relationship.SourceARN)
 	addStringPtr(payload, "target_arn", relationship.TargetARN)
@@ -339,7 +352,7 @@ var awsResourcePayloadKeys = map[string]struct{}{
 }
 
 var awsRelationshipPayloadKeys = map[string]struct{}{
-	"account_id": {}, "region": {}, "relationship_type": {},
+	"account_id": {}, "region": {}, "service_kind": {}, "relationship_type": {},
 	"source_resource_id": {}, "target_resource_id": {},
 	"source_arn": {}, "target_arn": {}, "target_type": {},
 }

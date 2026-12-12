@@ -79,8 +79,8 @@ func TestCollectorRelationshipGoldensKeepServiceKindTopLevel(t *testing.T) {
 			if err != nil {
 				t.Fatalf("DecodeAWSRelationship(%s) error = %v", golden.file, err)
 			}
-			if got := decoded.Attributes["service_kind"]; got != golden.service {
-				t.Fatalf("decoded Attributes[service_kind] = %v, want %q", got, golden.service)
+			if decoded.ServiceKind == nil || *decoded.ServiceKind != golden.service {
+				t.Fatalf("decoded ServiceKind = %v, want %q", decoded.ServiceKind, golden.service)
 			}
 			if decoded.Region != golden.region {
 				t.Fatalf("decoded Region = %q, want %q", decoded.Region, golden.region)

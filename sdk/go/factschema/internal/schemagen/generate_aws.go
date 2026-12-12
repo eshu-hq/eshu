@@ -65,6 +65,15 @@ func AWSWarningSchema() ([]byte, error) {
 	return reflectSchema(AWSWarningSchemaID, "Eshu aws_warning Payload (schema version 1)", &awsv1.Warning{})
 }
 
+// AWSServiceAttemptSchemaID is the checked-in JSON Schema $id for the
+// schema-version-1 "aws_service_attempt" payload.
+const AWSServiceAttemptSchemaID = schemaBaseID + "aws/v1/service_attempt.schema.json"
+
+// AWSServiceAttemptSchema returns the JSON Schema bytes for awsv1.ServiceAttempt.
+func AWSServiceAttemptSchema() ([]byte, error) {
+	return reflectSchema(AWSServiceAttemptSchemaID, "Eshu aws_service_attempt Payload (schema version 1)", &awsv1.ServiceAttempt{})
+}
+
 // EC2InstancePostureSchemaID is the checked-in JSON Schema $id for the
 // schema-version-1 "ec2_instance_posture" payload.
 const EC2InstancePostureSchemaID = schemaBaseID + "aws/v1/ec2_instance_posture.schema.json"

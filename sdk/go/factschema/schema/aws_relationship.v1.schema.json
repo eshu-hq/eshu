@@ -12,6 +12,12 @@
     "relationship_type": {
       "type": "string"
     },
+    "service_kind": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "source_arn": {
       "type": [
         "string",

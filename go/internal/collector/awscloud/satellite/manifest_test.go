@@ -76,6 +76,7 @@ func TestManifestForCoversEveryEmittedKind(t *testing.T) {
 		"aws_resource", "aws_relationship", "aws_tag_observation",
 		"aws_dns_record", "aws_image_reference", "aws_security_group_rule",
 		"aws_iam_permission", "aws_resource_policy_permission", "aws_warning",
+		"aws_service_attempt",
 		"ec2_instance_posture", "s3_bucket_posture", "rds_instance_posture",
 		"s3_external_principal_grant",
 		"aws_ssm_host_application", "aws_ssm_host_platform",

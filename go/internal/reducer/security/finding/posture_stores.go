@@ -12,9 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/trace"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -121,6 +118,14 @@ type batchServiceCoverage struct {
 	// warningServices are the observed finding services an aws_warning names,
 	// limited to the scope's dedicated service when it has one.
 	warningServices map[string]coverageWarning
+	// succeededAttempts are the finding services with a valid succeeded
+	// aws_service_attempt matching the scope's account and slice (#12522).
+	succeededAttempts map[string]struct{}
+	// nonSucceededAttempts are the finding services with a valid failed or
+	// degraded aws_service_attempt matching the scope's account and slice.
+	// They add no coverage of their own; alone they keep the generation from
+	// counting as empty or wiping its dedicated slice.
+	nonSucceededAttempts map[string]struct{}
 	// taWarning is the covering trustedadvisor aws_warning detail, when this
 	// scope's slice takes it. It covers Trusted Advisor checks only, never
 	// findings, so it stays out of warningServices and
@@ -168,18 +173,6 @@ func (c batchServiceCoverage) postureCutNames() []string {
 	return slices.Sorted(maps.Keys(c.postureCuts))
 }
 
-// setSpanAttributes names, on the pass's span, the services an aws_warning
-// covered and the services whose posture read was cut short.
-func (c batchServiceCoverage) setSpanAttributes(ctx context.Context) {
-	span := trace.SpanFromContext(ctx)
-	if services := c.warningServiceNames(); len(services) > 0 {
-		span.SetAttributes(attribute.StringSlice("warning_observed_services", services))
-	}
-	if services := c.postureCutNames(); len(services) > 0 {
-		span.SetAttributes(attribute.StringSlice("posture_truncated_services", services))
-	}
-}
-
 func computeBatchServiceCoverage(
 	scopeID string,
 	decoded []decodedFinding,
@@ -193,6 +186,7 @@ func computeBatchServiceCoverage(
 	quarantinedInspector2 bool,
 	quarantinedInspector2Posture bool,
 	hasQuarantined bool,
+	attempts serviceAttemptCoverage,
 ) batchServiceCoverage {
 	_, _, rawSlice, _ := cloudjoin.ParseAWSScopeID(scopeID)
 	serviceSlice := normalizeScopeServiceSlice(rawSlice)
@@ -230,6 +224,21 @@ func computeBatchServiceCoverage(
 	for svc := range warningServices {
 		observed[svc] = struct{}{}
 	}
+	succeededAttempts := make(map[string]struct{}, len(attempts.succeeded))
+	for svc := range attempts.succeeded {
+		if !secfinding.WarningCoversSlice(svc, serviceSlice) {
+			continue
+		}
+		succeededAttempts[svc] = struct{}{}
+		observed[svc] = struct{}{}
+	}
+	nonSucceededAttempts := make(map[string]struct{}, len(attempts.nonSucceeded))
+	for svc := range attempts.nonSucceeded {
+		if !secfinding.WarningCoversSlice(svc, serviceSlice) {
+			continue
+		}
+		nonSucceededAttempts[svc] = struct{}{}
+	}
 	hasFindings := len(decoded) > 0
 	hasPostures := len(decodedPostures) > 0
 	hasTAChecks := len(decodedTAChecks) > 0
@@ -239,17 +248,23 @@ func computeBatchServiceCoverage(
 	// only finding evidence is one is not empty, so its other listed
 	// finding services retract as absent. A covering TA warning likewise
 	// keeps the generation from counting as empty; a transient TA warning
-	// does not. A generation with quarantined facts and no decoded evidence is
-	// never empty and retracts nothing (eshu-hq/eshu#12524).
+	// does not. A succeeded finding-service attempt is positive coverage
+	// evidence; a failed/degraded attempt adds no coverage of its own and
+	// keeps a generation without other evidence from counting as empty
+	// (eshu-hq/eshu#12522). A generation with quarantined facts and no
+	// decoded evidence is never empty and retracts nothing (eshu-hq/eshu#12524).
 	hasDecodedEvidence := hasFindings || hasPostures || hasTAChecks || hasTAResources ||
-		hasAccountMeta || controlPlane.hasAnyControlPlane() || len(warningServices) > 0 || hasTAWarning
-	emptyGen := !hasDecodedEvidence && !hasQuarantined
+		hasAccountMeta || controlPlane.hasAnyControlPlane() || len(warningServices) > 0 ||
+		hasTAWarning || len(succeededAttempts) > 0
+	emptyGen := !hasDecodedEvidence && !hasQuarantined && len(nonSucceededAttempts) == 0
 	return batchServiceCoverage{
 		rawSlice:                     rawSlice,
 		serviceSlice:                 serviceSlice,
 		observedFindingServices:      observed,
 		factServices:                 factServices,
 		warningServices:              warningServices,
+		succeededAttempts:            succeededAttempts,
+		nonSucceededAttempts:         nonSucceededAttempts,
 		taWarning:                    taWarning,
 		hasTAWarning:                 hasTAWarning,
 		hasTransientTAWarning:        hasTransientTAWarning,
@@ -272,8 +287,14 @@ func (c batchServiceCoverage) shouldRetractFindings() bool {
 	if c.quarantinedWithoutDecodedEvidence() {
 		return false
 	}
-	return len(c.observedFindingServices) > 0 || isFindingServiceSlice(c.serviceSlice) ||
-		(c.serviceSlice == "" && c.emptyGeneration)
+	if len(c.observedFindingServices) > 0 {
+		return true
+	}
+	if isFindingServiceSlice(c.serviceSlice) {
+		_, blocked := c.nonSucceededAttempts[c.serviceSlice]
+		return !blocked
+	}
+	return c.serviceSlice == "" && c.emptyGeneration
 }
 
 func (c batchServiceCoverage) shouldPersistFindings() bool {

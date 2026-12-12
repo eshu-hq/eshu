@@ -7,6 +7,9 @@ import (
 	"context"
 	"log/slog"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -18,6 +21,7 @@ const (
 	coverageReasonFacts           = "facts"
 	coverageReasonControlPlane    = "control_plane"
 	coverageReasonWarning         = "warning"
+	coverageReasonServiceAttempt  = "service_attempt"
 	coverageReasonSlice           = "slice"
 	coverageReasonEmptyGeneration = "empty_generation"
 	coverageReasonAbsent          = "absent"
@@ -44,6 +48,9 @@ func (c batchServiceCoverage) retractionReason(service string) string {
 	}
 	if _, ok := c.warningServices[key]; ok {
 		return coverageReasonWarning
+	}
+	if _, ok := c.succeededAttempts[key]; ok {
+		return coverageReasonServiceAttempt
 	}
 	if serviceMatchesSlice(service, c.serviceSlice) {
 		return coverageReasonSlice
@@ -86,7 +93,11 @@ func (c batchServiceCoverage) postureRetractionReason() string {
 	if _, ok := c.warningServices["inspector2"]; ok {
 		return coverageReasonWarning
 	}
-	if c.serviceSlice == "inspector2" && !c.quarantinedWithoutDecodedEvidence() {
+	if _, ok := c.succeededAttempts["inspector2"]; ok {
+		return coverageReasonServiceAttempt
+	}
+	_, blocked := c.nonSucceededAttempts["inspector2"]
+	if c.serviceSlice == "inspector2" && !c.quarantinedWithoutDecodedEvidence() && !blocked {
 		return coverageReasonSlice
 	}
 	if _, ok := c.postureCuts["inspector2"]; ok {
@@ -153,6 +164,22 @@ func logRetractedSourceService(
 		)
 	}
 	slog.InfoContext(ctx, "cloud security finding source retracted", attrs...)
+}
+
+// setSpanAttributes names, on the pass's span, the services covered by an
+// aws_warning, the services whose posture read was cut short, and the finding
+// services covered by a succeeded aws_service_attempt.
+func (c batchServiceCoverage) setSpanAttributes(ctx context.Context) {
+	span := trace.SpanFromContext(ctx)
+	if services := c.warningServiceNames(); len(services) > 0 {
+		span.SetAttributes(attribute.StringSlice("warning_observed_services", services))
+	}
+	if services := c.postureCutNames(); len(services) > 0 {
+		span.SetAttributes(attribute.StringSlice("posture_truncated_services", services))
+	}
+	if services := c.succeededAttemptNames(); len(services) > 0 {
+		span.SetAttributes(attribute.StringSlice("attempt_observed_services", services))
+	}
 }
 
 // coverageKey maps a listed source service to the key the control-plane and

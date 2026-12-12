@@ -49,7 +49,14 @@ and relationship endpoint resolution.
   `posture-truncated` (eshu-hq/eshu#12540) triggers the pass too, so the pass
   replaces the posture set; the reducer counts it for no finding service, so
   the rest of the generation decides finding retraction. The same effect on
-  another service's warning is an ordinary loader failure of that service.
+  another service's warning is an ordinary loader failure of that service. A
+  live, decodable `aws_service_attempt` with `outcome == "succeeded"` for the
+  scope's account naming a finding service (`guardduty`, `securityhub`, or
+  `inspector2`, per `FindingAttemptCoverageService`) covered by the scope's
+  slice (`WarningCoversSlice`) also triggers it (eshu-hq/eshu#12522) so clean
+  zero-finding, zero-detector generations retract stale findings; `failed`,
+  `degraded`, non-finding (`ec2`, `s3`, `trustedadvisor`), slice-mismatched,
+  foreign-account, tombstoned, and undecodable attempts never trigger.
 - `BuildSecurityGroupEndpointMaterializationReducerIntent` schedules CIDR and
   prefix-list endpoint nodes.
 - `BuildSecurityGroupRuleMaterializationReducerIntent` schedules security-group
@@ -84,10 +91,9 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
 - Empty generations and generations without the accepted kind emit no intent.
 - Root rejects stale or cross-scope facts before calling these builders.
 - Matching fact kinds intentionally trigger even when payloads are malformed;
-  reducer handlers retain validation, retry, and dead-letter ownership. The one
-  exception is `aws_warning`, which triggers only when it decodes: a pass
-  scheduled on a malformed warning would see an empty generation and retract
-  every finding service.
+  reducer handlers retain validation, retry, and dead-letter ownership. The
+  exceptions are `aws_warning` and `aws_service_attempt`, which trigger only
+  when they decode and match the scope's account and slice.
 - Root owns dispatcher order and deterministic final sorting. Reducer queue and
   graph-write contracts continue to own idempotency and retry behavior.
 
