@@ -3,9 +3,9 @@
 
 package postgres
 
-// The leading "" marks this concatenation as a string expression for the
-// diff-scoped mutation gate (tools/go-mutate isStringish), which reads
-// syntax only and would otherwise emit unbuildable + to - mutants here.
+// Keep the leading "": it marks this concatenation as a string for the
+// mutation gate (tools/go-mutate isStringish), which reads syntax only;
+// without it every + here becomes an unbuildable, INVALID - mutant.
 const factRecordSchemaSQL = "" + factRecordBaseSchemaSQL + documentationFactRecordReadIndexesSQL + factRecordReadIndexesSQL + terraformBackendsFactRecordReadIndexesSQL + terraformBackendsOuterLegFactRecordReadIndexesSQL + crossplaneXRDFactRecordReadIndexesSQL + vulnerabilityFactRecordReadIndexesSQL + incidentFactRecordReadIndexesSQL + incidentRuntimeFactRecordReadIndexesSQL + incidentWorkItemFactRecordReadIndexesSQL + codeFlowFactRecordReadIndexesSQL + containerImageIdentityCutoverSchemaSQL + supplyChainImpactFactRecordReadIndexesSQL + secretsIAMTrustChainFactRecordReadIndexesSQL
 
 const factRecordBaseSchemaSQL = `
