@@ -6,9 +6,16 @@
 package postgres
 
 import (
+	"context"
 	"errors"
 	"net"
 )
+
+// waitSendAcked is only implemented on Linux; the proof that needs it skips
+// elsewhere.
+func waitSendAcked(context.Context, net.Conn) error {
+	return errors.New("waiting for TCP send ACKs is only implemented on linux")
+}
 
 // dropInbound is only implemented on Linux; the proof that needs it skips
 // elsewhere.
