@@ -3,10 +3,19 @@
 # Copyright (c) 2025-2026 eshu-hq
 #
 # verify-go-deadcode.sh -- whole-program deadcode ratchet over go/cmd/...
-# (#12383). Runs golang.org/x/tools/cmd/deadcode against the committed
-# baseline specs/go-deadcode-baseline.v1.txt and fails only on NEWLY
-# unreachable functions, so audited debt cannot grow while old findings
-# stay grandfathered until pruned.
+# plus a scoped internal/testutil reachability pass (#12383, #12627). Runs
+# golang.org/x/tools/cmd/deadcode against the committed baseline
+# specs/go-deadcode-baseline.v1.txt and fails only on NEWLY unreachable
+# functions, so audited debt cannot grow while old findings stay
+# grandfathered until pruned.
+#
+# Two-pass reachability (#12627): under default ESHU_DEADCODE_PKGS=./cmd/...,
+# Pass 1 runs `deadcode -test ./cmd/...` (excluding internal/testutil/ findings
+# when Pass 2 runs) and Pass 2 runs `deadcode -test -filter ^<mod>/internal/testutil(/|$)`
+# over only internal/testutil/... and module packages that transitively depend
+# on them (discovered in scripts/lib/deadcode-testutil.sh). Helpers called only
+# by internal/** tests stay live, truly unused internal/testutil helpers are
+# still caught, and peak RSS stays bounded by max(Pass 1, Pass 2).
 #
 # deadcode always exits 0 (findings are stdout, not failures), so this
 # gate diffs normalized output: both sides are stripped of blanks,
@@ -94,6 +103,7 @@ tmp_root="$(mktemp -d)"
 watch_pid=""
 dc_pid=""
 dc_start=0
+peak_rss_kib=""
 pdeath_pid=""
 pdeath_wr=""
 pdeath_dc_file="${tmp_root}/deadcode.pid"
@@ -282,7 +292,7 @@ gnu_time_rss_kib() {
 # while runs pass.
 report_memory() {
   local rss="n/a" rss_kib="" min
-  rss_kib="$(gnu_time_rss_kib)"
+  rss_kib="$(max_kib "${peak_rss_kib}" "$(gnu_time_rss_kib)")"
   if [ -n "${rss_kib}" ]; then rss="$((rss_kib / 1024))MiB"; fi
   min="n/a"
   if [ -s "${mem_min_file}" ]; then min="$(cat "${mem_min_file}")MiB"; fi
@@ -294,10 +304,12 @@ report_memory() {
   fi
 }
 
-# Process-tree helpers (snapshot, descendants, tree stop) live in the
-# sourced lib so this file stays under the 500-line cap.
+# Process-tree and internal/testutil helpers live in sourced libs so this
+# file stays under the 500-line cap.
 # shellcheck source=scripts/lib/deadcode-proc.sh
 source "${script_root}/scripts/lib/deadcode-proc.sh"
+# shellcheck source=scripts/lib/deadcode-testutil.sh
+source "${script_root}/scripts/lib/deadcode-testutil.sh"
 
 # Parent-death watchdog (#12605): setsid puts deadcode in its own
 # process group, so a SIGKILL aimed at the verifier's group cannot
@@ -374,7 +386,7 @@ on_signal() {
     swap="$(meminfo_mib SwapFree)"
     if [ -s "${mem_min_file}" ]; then min="$(cat "${mem_min_file}")"; else min="${cur}"; fi
   fi
-  rss_kib="$(gnu_time_rss_kib)"
+  rss_kib="$(max_kib "${peak_rss_kib}" "$(gnu_time_rss_kib)")"
   if [ -n "${rss_kib}" ]; then
     rss="$((rss_kib / 1024))MiB"
     source="gnu-time"
@@ -402,13 +414,10 @@ run_deadcode() {
   # exec below keeps it, so BASHPID is the pid the parent records.
   printf '%s' "${BASHPID}" >"${pdeath_dc_file}"
   cd "${module_dir}" || exit 2
-  local cmd=() p
+  local cmd=()
   cmd+=(env "GOMEMLIMIT=${gomemlimit}")
   if [ "${#time_cmd[@]}" -gt 0 ]; then cmd+=("${time_cmd[@]}"); fi
-  cmd+=("${bin}" -test)
-  # pkgs is an intentional word-split list.
-  # shellcheck disable=SC2086
-  for p in ${pkgs}; do cmd+=("${p}"); done
+  cmd+=("${bin}" -test "$@")
   # The watchdog FIFO write end must stay verifier-only, or EOF would
   # wait for this tree too and never fire on a verifier SIGKILL.
   if [ -n "${pdeath_wr}" ]; then exec {pdeath_wr}>&-; fi
@@ -430,20 +439,37 @@ trap 'on_signal HUP 1' HUP
 trap 'on_signal INT 2' INT
 dc_rc=0
 dc_start="${SECONDS}"
-run_deadcode >"${raw_file}" 2>"${tmp_root}/stderr.txt" &
+# pkgs is an intentional word-split list.
+# shellcheck disable=SC2086
+run_deadcode ${pkgs} >"${raw_file}" 2>"${tmp_root}/stderr.txt" &
 dc_pid=$!
 wait "${dc_pid}" || dc_rc=$?
 dc_pid=""
-trap - TERM HUP INT
-stop_pdeath_watch
-stop_memory_watch
-report_memory
+p1_rss_kib="$(gnu_time_rss_kib)"
+peak_rss_kib="$(max_kib "${peak_rss_kib}" "${p1_rss_kib}")"
 if [ "${dc_rc}" -ne 0 ]; then
+  trap - TERM HUP INT
+  stop_pdeath_watch
+  stop_memory_watch
+  report_memory
   printf 'verify-go-deadcode: deadcode failed over %s %s\n' "${module_dir}" "${pkgs}" >&2
   sed 's/^/    | /' "${tmp_root}/stderr.txt" >&2
   exit 2
 fi
-LC_ALL=C sort -u "${raw_file}" >"${current}"
+tu_ran=0
+if testutil_pass_enabled "${pkgs}" "${module_dir}"; then
+  run_testutil_pass "${p1_rss_kib}" "$((SECONDS - dc_start))"
+fi
+trap - TERM HUP INT
+stop_pdeath_watch
+stop_memory_watch
+report_memory
+if [ "${tu_ran}" -eq 1 ]; then
+  strip_testutil_findings "${raw_file}" "${tmp_root}/pass1-filtered.txt"
+  cat "${tmp_root}/pass1-filtered.txt" "${tmp_root}/testutil-raw.txt" | LC_ALL=C sort -u >"${current}"
+else
+  LC_ALL=C sort -u "${raw_file}" >"${current}"
+fi
 
 if [ "${1:-}" = "--print-current" ]; then
   cat "${current}"

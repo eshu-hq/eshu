@@ -1,0 +1,203 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2025-2026 eshu-hq
+#
+# deadcode-testutil.sh -- scoped internal/testutil reachability helpers for
+# scripts/verify-go-deadcode.sh (#12627). Sourced, never executed. Lives here
+# rather than inline to keep the verifier under the repo's 500-line file cap.
+# Callers supply tmp_root, module_dir, gomemlimit, time_file, dc_pid,
+# peak_rss_kib, and tu_ran before calling run_testutil_pass.
+#
+# Why a second scoped pass: Pass 1 runs `deadcode -test ./cmd/...`, whose roots
+# are cmd/ mains and cmd/ tests. Shared test helpers under internal/testutil/...
+# that only internal/** tests call have no call path from ./cmd/... and would
+# otherwise be reported as unreachable. Pass 2 discovers only internal/testutil
+# packages plus every module package that transitively depends on them (via
+# non-test Imports, TestImports, or XTestImports), and runs
+# `deadcode -test -filter ^<mod>/internal/testutil(/|$)` over that bounded set.
+# Because Pass 1 and Pass 2 run sequentially and Pass 2 skips unrelated
+# internal packages, peak RSS stays bounded by max(Pass 1, Pass 2).
+
+# max_kib <a> <b> prints the larger non-empty numeric KiB value, or nothing.
+max_kib() {
+  local a="$1" b="$2"
+  case "${a}" in '' | *[!0-9]*) a="" ;; esac
+  case "${b}" in '' | *[!0-9]*) b="" ;; esac
+  if [ -z "${a}" ]; then
+    printf '%s' "${b}"
+  elif [ -z "${b}" ] || [ "${a}" -ge "${b}" ]; then
+    printf '%s' "${a}"
+  else
+    printf '%s' "${b}"
+  fi
+}
+
+# testutil_pass_enabled <pkgs> <module_dir>: true when the verifier is running
+# its default ./cmd/... scope on a Go module that contains internal/testutil.
+# Explicit ESHU_DEADCODE_PKGS overrides (such as ./... in the test harness or a
+# single-command local check) run Pass 1 alone.
+testutil_pass_enabled() {
+  local scope_pkgs="$1" mod_dir="$2"
+  [ "${scope_pkgs}" = "./cmd/..." ] && [ -f "${mod_dir}/go.mod" ] && [ -d "${mod_dir}/internal/testutil" ]
+}
+
+# strip_testutil_findings <in_file> <out_file> removes findings whose module-
+# relative path starts with internal/testutil/ so Pass 2 is the sole authority
+# for internal/testutil/... while sibling prefixes (e.g. internal/testutil2/)
+# remain owned by Pass 1.
+strip_testutil_findings() {
+  awk 'index($0, "internal/testutil/") != 1' "$1" >"$2"
+}
+
+# discover_testutil_scope <module_dir> <out_pkgs> <out_filter> <err_file>
+# writes the sorted Pass 2 package import paths to <out_pkgs> (empty when no
+# buildable packages exist under internal/testutil) and the anchored -filter
+# regex to <out_filter>. Fails non-zero with diagnostics in <err_file> if
+# go list fails.
+discover_testutil_scope() {
+  local mod_dir="$1" out_pkgs="$2" out_filter="$3" err_file="$4"
+  local mod_path mod_re list_file="${out_pkgs}.list"
+  : >"${out_pkgs}"
+  : >"${out_filter}"
+  : >"${err_file}"
+
+  if ! mod_path="$(cd "${mod_dir}" && GOWORK=off go list -m 2>"${err_file}")"; then
+    return 1
+  fi
+  mod_path="$(printf '%s\n' "${mod_path}" | head -n 1)"
+  if [ -z "${mod_path}" ]; then
+    printf 'empty module path from go list -m\n' >"${err_file}"
+    return 1
+  fi
+
+  # Escape Go RE2 metacharacters in the module path so -filter matches only
+  # <mod_path>/internal/testutil and its subpackages.
+  mod_re="$(printf '%s' "${mod_path}" | sed 's/[].^$*+?(){}|[\]/\\&/g')"
+  printf '^%s/internal/testutil(/|$)\n' "${mod_re}" >"${out_filter}"
+
+  # One go list call collects direct Imports, TestImports, and XTestImports for
+  # every buildable package in the module. TestImports/XTestImports never
+  # propagate transitively across packages in Go (another package cannot import
+  # a package's _test.go files), so a fixed-point reverse closure over non-test
+  # Imports followed by a single check of TestImports/XTestImports is exact.
+  local fmt
+  fmt='{{.ImportPath}}	{{.Name}}	{{len .TestGoFiles}}	{{len .XTestGoFiles}}	{{range .Imports}}{{.}} {{end}}	{{range .TestImports}}{{.}} {{end}}	{{range .XTestImports}}{{.}} {{end}}'
+  if ! (cd "${mod_dir}" && GOWORK=off go list -f "${fmt}" ./... >"${list_file}" 2>"${err_file}"); then
+    rm -f "${list_file}"
+    return 1
+  fi
+
+  awk -F'\t' -v prefix="${mod_path}/internal/testutil" '
+    {
+      p = $1
+      pkgs[++n] = p
+      is_main = ($2 == "main")
+      is_root[p] = (is_main || ($3 + 0) > 0 || ($4 + 0) > 0)
+      if (is_main && first_main == "") first_main = p
+      if (is_root[p] && first_root == "") first_root = p
+      imp[p] = $5
+      timp[p] = $6 " " $7
+      if (p == prefix || index(p, prefix "/") == 1) {
+        reaches[p] = 1
+        target_count++
+      }
+    }
+    END {
+      if (target_count == 0) exit 0
+      changed = 1
+      while (changed) {
+        changed = 0
+        for (i = 1; i <= n; i++) {
+          p = pkgs[i]
+          if (reaches[p]) continue
+          m = split(imp[p], a, " ")
+          for (j = 1; j <= m; j++) {
+            if (a[j] != "" && reaches[a[j]]) {
+              reaches[p] = 1
+              changed = 1
+              break
+            }
+          }
+        }
+      }
+      has_root = 0
+      for (i = 1; i <= n; i++) {
+        p = pkgs[i]
+        sel = reaches[p]
+        if (!sel) {
+          m = split(timp[p], a, " ")
+          for (j = 1; j <= m; j++) {
+            if (a[j] != "" && reaches[a[j]]) {
+              sel = 1
+              break
+            }
+          }
+        }
+        if (sel) {
+          selected[++sc] = p
+          if (is_root[p]) has_root = 1
+        }
+      }
+      # If every internal/testutil package is unimported and has no _test.go,
+      # include one main (or test) root so deadcode still analyzes them and
+      # reports their unreachable functions instead of failing with no mains.
+      if (!has_root) {
+        fallback = (first_main != "" ? first_main : first_root)
+        if (fallback != "") selected[++sc] = fallback
+      }
+      for (i = 1; i <= sc; i++) print selected[i]
+    }
+  ' "${list_file}" | LC_ALL=C sort -u >"${out_pkgs}"
+  rm -f "${list_file}"
+}
+
+# Caller-supplied state for run_testutil_pass (see file header).
+# shellcheck disable=SC2154,SC2034
+run_testutil_pass() {
+  local p1_rss_kib="$1" p1_wall="$2"
+  local tu_pkgs_file="${tmp_root}/testutil-pkgs.txt"
+  local tu_filter_file="${tmp_root}/testutil-filter.txt"
+  local tu_discover_err="${tmp_root}/testutil-discover.err"
+  local tu_stderr="${tmp_root}/testutil-stderr.txt"
+  local tu_raw="${tmp_root}/testutil-raw.txt"
+  if ! discover_testutil_scope "${module_dir}" "${tu_pkgs_file}" "${tu_filter_file}" "${tu_discover_err}"; then
+    trap - TERM HUP INT
+    stop_pdeath_watch
+    stop_memory_watch
+    report_memory
+    printf 'verify-go-deadcode: failed to discover internal/testutil scope in %s\n' "${module_dir}" >&2
+    sed 's/^/    | /' "${tu_discover_err}" >&2
+    exit 2
+  fi
+  [ -s "${tu_pkgs_file}" ] || return 0
+  local p1_rss="n/a" p2_rss="n/a" p2_rss_kib="" tu_filter="" p tu_start tu_rc=0
+  local tu_pkgs=()
+  if [ -n "${p1_rss_kib}" ]; then p1_rss="$((p1_rss_kib / 1024))MiB"; fi
+  printf 'verify-go-deadcode: deadcode memory: pass=cmd max_rss=%s wall=%ss gomemlimit=%s\n' \
+    "${p1_rss}" "${p1_wall}" "${gomemlimit}" >&2
+  tu_filter="$(cat "${tu_filter_file}")"
+  while IFS= read -r p; do
+    [ -n "${p}" ] && tu_pkgs+=("${p}")
+  done <"${tu_pkgs_file}"
+  : >"${time_file}"
+  tu_start="${SECONDS}"
+  run_deadcode -filter "${tu_filter}" "${tu_pkgs[@]}" >"${tu_raw}" 2>"${tu_stderr}" &
+  dc_pid=$!
+  wait "${dc_pid}" || tu_rc=$?
+  dc_pid=""
+  p2_rss_kib="$(gnu_time_rss_kib)"
+  peak_rss_kib="$(max_kib "${peak_rss_kib}" "${p2_rss_kib}")"
+  if [ -n "${p2_rss_kib}" ]; then p2_rss="$((p2_rss_kib / 1024))MiB"; fi
+  printf 'verify-go-deadcode: deadcode memory: pass=testutil packages=%s max_rss=%s wall=%ss gomemlimit=%s\n' \
+    "${#tu_pkgs[@]}" "${p2_rss}" "$((SECONDS - tu_start))" "${gomemlimit}" >&2
+  if [ "${tu_rc}" -ne 0 ]; then
+    trap - TERM HUP INT
+    stop_pdeath_watch
+    stop_memory_watch
+    report_memory
+    printf 'verify-go-deadcode: deadcode failed on internal/testutil pass (%s packages)\n' "${#tu_pkgs[@]}" >&2
+    sed 's/^/    | /' "${tu_stderr}" >&2
+    exit 2
+  fi
+  tu_ran=1
+}

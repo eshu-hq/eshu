@@ -470,6 +470,8 @@ if [ $((pass + skips)) -ne "${expected_assertions}" ]; then
   exit 1
 fi
 
-# Signal cases (#12605) live in their own suite, which pins its own
-# assertion total, so both files stay under the script line cap.
+# Signal (#12605) and internal/testutil (#12627) cases live in their own
+# suites, each pinning its own assertion total, so every file stays under
+# the script line cap.
 bash "${repo_root}/scripts/test-verify-go-deadcode-signals.sh"
+bash "${repo_root}/scripts/test-verify-go-deadcode-testutil.sh"

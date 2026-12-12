@@ -6,14 +6,16 @@ gates:
     name: Go deadcode runner self-test
     category: hygiene
     layer: hygiene
-    purpose: "Proves the deadcode ratchet flags new dead code, fails closed without a baseline, caps the heap, logs memory, and stops the tree on SIGTERM, SIGHUP, or SIGINT."
+    purpose: "Proves the deadcode ratchet flags new dead code, scopes internal/testutil to internal/** callers, fails closed without a baseline, and stops on signals."
     tier: pre-pr
     blocking: true
     triggers:
       - "scripts/verify-go-deadcode.sh"
       - "scripts/lib/deadcode-proc.sh"
+      - "scripts/lib/deadcode-testutil.sh"
       - "scripts/test-verify-go-deadcode.sh"
       - "scripts/test-verify-go-deadcode-signals.sh"
+      - "scripts/test-verify-go-deadcode-testutil.sh"
       - "specs/go-deadcode-baseline.v1.txt"
       - "scripts/ci/go-install-retry.sh"
       - "scripts/ci/install-apt-packages.sh"
@@ -33,15 +35,17 @@ gates:
     name: Go deadcode (whole tree, ratcheted on PRs, full nightly)
     category: exactness
     layer: secondary
-    purpose: "Runs deadcode -test over go/cmd/... and fails only on unreachable functions missing from the committed baseline, so audited debt cannot grow."
+    purpose: "Runs deadcode -test over go/cmd/... plus a scoped internal/testutil pass over transitive importers, failing only on findings missing from the baseline."
     tier: ci-heavy
     blocking: false
     triggers:
       - "go/**"
       - "scripts/verify-go-deadcode.sh"
       - "scripts/lib/deadcode-proc.sh"
+      - "scripts/lib/deadcode-testutil.sh"
       - "scripts/test-verify-go-deadcode.sh"
       - "scripts/test-verify-go-deadcode-signals.sh"
+      - "scripts/test-verify-go-deadcode-testutil.sh"
       - "specs/go-deadcode-baseline.v1.txt"
       - "scripts/ci/go-mod-download-retry.sh"
       - "scripts/ci/go-install-retry.sh"
