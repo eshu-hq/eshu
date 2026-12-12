@@ -41,14 +41,28 @@ The collector emits no rows for a host whose capture is denied, stale,
 incomplete, deferred, or unchanged, so these reads do not stop at the active
 generation (eshu-hq/eshu#12589). A stream is scope, fact kind, host tuple, and
 source type. It is served from the active generation when that holds a complete
-capture, else from the newest activated superseded or completed generation that
-does. A newer complete capture replaces the older one; rows never merge across
-generations.
+capture, else from the most recently activated superseded or completed
+generation that does. Activation order, not ingestion order, keeps a silent
+host on the answer it was last served. A newer complete capture replaces the
+older one; rows never merge across generations.
 
-- An application capture is complete when its live rows share one non-blank
-  `capture_time`. A platform capture needs one live row.
+Completeness mirrors the stream verdicts in
+`go/internal/facts/cloud/ssm_host_view.go`, so a capture the consumer would
+drop never evicts one it accepts:
+
+- Application and `ssm_inventory` platform captures need one RFC 3339
+  `capture_time` across their live rows.
+- A `describe_instance_information` platform capture needs, on every live row,
+  no `capture_time` and an RFC 3339 `observation_time`. The consumer reads only
+  its first row, so requiring all of them keeps the choice independent of row
+  order. Conflicting platform content stays the consumer's verdict.
+
+Other rules:
+
 - Name, package, and cursor predicates choose which rows return, never which
   capture is current, so an uninstalled application stays gone.
+- A row with a missing or blank `instance_id` names no host. It is served from
+  the active generation only, so the consumer still quarantines it.
 - Failed and never-activated generations, tombstoned rows, and scopes with no
   active generation serve nothing. A later tombstone-only generation does not
   withdraw an earlier capture, matching the graph.
@@ -58,9 +72,8 @@ generations.
 - Freshness stays with the consumer: supply-chain host application matching
   still ignores captures past its age bound.
 - Envelopes served here can carry a superseded `generation_id`.
-
-No-Observability-Change: the statements run through the same instrumented
-Postgres executor and the same reducer SSM host sub-signals as before.
+- Cost grows with retention depth: each page materializes the matching rows of
+  every retained generation before resolving which capture is current.
 
 ## Telemetry
 

@@ -28,14 +28,21 @@ const (
 
 type captureFact struct {
 	id, scope, generation, instance, kind, capture, name string
-	tombstone                                            bool
+	// inventory marks ssm_inventory platform evidence, governed by
+	// capture_time; other platform rows are DescribeInstanceInformation
+	// evidence, governed by observation_time.
+	inventory, tombstone bool
 }
 
 func (f captureFact) payload(t *testing.T) string {
 	t.Helper()
 	payload := map[string]any{
 		"partition": "aws", "account_id": "222222222222", "region": "us-east-1",
-		"instance_id": f.instance, "resource_type": "AWS::EC2::Instance", "schema_version": "1.0.0",
+		"resource_type": "AWS::EC2::Instance", "schema_version": "1.0.0",
+	}
+	// An empty instance leaves the key out: a row that names no host.
+	if f.instance != "" {
+		payload["instance_id"] = f.instance
 	}
 	if f.kind == cloud.SSMHostApplicationFactKind {
 		payload["source_type"] = "AWS:Application"
@@ -43,9 +50,15 @@ func (f captureFact) payload(t *testing.T) string {
 		payload["name"] = f.name
 		payload["version"] = "1.0.0"
 	} else {
-		payload["source_type"] = "describe_instance_information"
-		payload["observation_time"] = f.capture
 		payload["platform_name"] = "Amazon Linux"
+		if f.inventory {
+			payload["source_type"] = "ssm_inventory"
+			payload["capture_time"] = f.capture
+			payload["observation_time"] = captureOne
+		} else {
+			payload["source_type"] = "describe_instance_information"
+			payload["observation_time"] = f.capture
+		}
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
@@ -55,7 +68,8 @@ func (f captureFact) payload(t *testing.T) string {
 }
 
 // captureFixture is one scope history: g0 < g1 < never-activated and failed
-// attempts < g2 (active), plus a retired scope with no active generation.
+// attempts < g2 (active), plus g-replay (ingested before g1, activated after
+// it) and a retired scope with no active generation.
 func captureFixture() []captureFact {
 	app := func(id, generation, instance, capture, name string) captureFact {
 		return captureFact{
@@ -68,6 +82,11 @@ func captureFixture() []captureFact {
 			id: id, scope: captureScope, generation: generation, instance: instance,
 			kind: cloud.SSMHostPlatformFactKind, capture: capture,
 		}
+	}
+	inventory := func(id, generation, instance, capture string) captureFact {
+		row := platform(id, generation, instance, capture)
+		row.inventory = true
+		return row
 	}
 	tombstoned := app("tomb-g2", "g2", "i-tombstoned", captureTwo, "openssl")
 	tombstoned.tombstone = true
@@ -99,6 +118,30 @@ func captureFixture() []captureFact {
 		platform("suppressed-plat-g1", "g1", "i-suppressed", captureOne),
 		platform("suppressed-plat-g2", "g2", "i-suppressed", captureTwo),
 		retired,
+		// A newer capture_time the consumer cannot parse does not replace a
+		// complete capture.
+		app("garbage-g1", "g1", "i-garbage", captureOne, "openssl"),
+		app("garbage-g2", "g2", "i-garbage", "not-a-time", "openssl"),
+		app("badday-g1", "g1", "i-badday", captureOne, "openssl"),
+		app("badday-g2", "g2", "i-badday", "2026-02-30T00:00:00Z", "openssl"),
+		// Malformed or mixed platform times, both provenances.
+		platform("badobs-g1", "g1", "i-badobs", captureOne),
+		platform("badobs-g2", "g2", "i-badobs", "not-a-time"),
+		platform("mixedobs-g1", "g1", "i-mixedobs", captureOne),
+		platform("mixedobs-g2-a", "g2", "i-mixedobs", captureTwo),
+		platform("mixedobs-g2-b", "g2", "i-mixedobs", ""),
+		inventory("mixedinv-g1", "g1", "i-mixedinv", captureOne),
+		inventory("mixedinv-g2-a", "g2", "i-mixedinv", captureOne),
+		inventory("mixedinv-g2-b", "g2", "i-mixedinv", captureTwo),
+		inventory("badinv-g1", "g1", "i-badinv", captureOne),
+		inventory("badinv-g2", "g2", "i-badinv", ""),
+		// The generation activated last wins over the one ingested last.
+		app("replay-g1", "g1", "i-replay", captureOne, "openssl"),
+		app("replay-replayed", "g-replay", "i-replay", captureTwo, "openssl"),
+		// No instance_id: served from the active generation only, so the
+		// consumer still quarantines it.
+		app("noid-g1", "g1", "", captureOne, "openssl"),
+		app("noid-g2", "g2", "", captureTwo, "openssl"),
 	}
 }
 
@@ -118,26 +161,29 @@ VALUES ($1, 'aws_ssm', 'aws-ssm', $1, 'collector-aws-cloud', $1, now(), now(), '
 			scopeID)
 	}
 	base := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
-	for i, generation := range []struct {
-		scope, id, status string
-		activated         bool
+	// ingested and activated are minute offsets; a negative activated means
+	// the generation was never activated.
+	for _, generation := range []struct {
+		scope, id, status   string
+		ingested, activated int
 	}{
-		{captureScope, "g0", "superseded", true},
-		{captureScope, "g1", "superseded", true},
-		{captureScope, "g-pending", "superseded", false},
-		{captureScope, "g-failed", "failed", false},
-		{captureScope, "g2", "active", true},
-		{captureRetiredScope, "r1", "superseded", true},
+		{captureScope, "g0", "superseded", 0, 0},
+		{captureScope, "g-replay", "superseded", 5, 15},
+		{captureScope, "g1", "superseded", 10, 10},
+		{captureScope, "g-pending", "superseded", 20, -1},
+		{captureScope, "g-failed", "failed", 30, -1},
+		{captureScope, "g2", "active", 40, 40},
+		{captureRetiredScope, "r1", "superseded", 50, 50},
 	} {
-		at := base.Add(time.Duration(i) * time.Minute)
 		var activatedAt any
-		if generation.activated {
-			activatedAt = at
+		if generation.activated >= 0 {
+			activatedAt = base.Add(time.Duration(generation.activated) * time.Minute)
 		}
 		mustExec("insert generation "+generation.id, `
 INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, payload)
 VALUES ($1, $2, 'synthetic', $3, $3, $4, $5, '{}'::jsonb)`,
-			generation.id, generation.scope, at, generation.status, activatedAt)
+			generation.id, generation.scope, base.Add(time.Duration(generation.ingested)*time.Minute),
+			generation.status, activatedAt)
 	}
 	mustExec("activate scope", `UPDATE ingestion_scopes SET active_generation_id = 'g2' WHERE scope_id = $1`, captureScope)
 	for _, fact := range captureFixture() {
@@ -173,11 +219,13 @@ func TestSSMHostReadersServeLastCompleteCaptureLive(t *testing.T) {
 
 	instances := []string{
 		"i-silent", "i-deep", "i-newer", "i-partial", "i-only-partial",
-		"i-tombstoned", "i-never", "i-suppressed", "i-retired",
+		"i-tombstoned", "i-never", "i-suppressed", "i-retired", "i-garbage", "i-badday",
+		"i-badobs", "i-mixedobs", "i-mixedinv", "i-badinv", "i-replay",
 	}
 	wantHostRows := []string{
-		"deep-g0", "newer-g2-openssl", "partial-g1", "silent-g1", "silent-plat-g1",
-		"suppressed-g1", "suppressed-plat-g2",
+		"badday-g1", "badinv-g1", "badobs-g1", "deep-g0", "garbage-g1", "mixedinv-g1",
+		"mixedobs-g1", "newer-g2-openssl", "partial-g1", "replay-replayed", "silent-g1",
+		"silent-plat-g1", "suppressed-g1", "suppressed-plat-g2",
 	}
 
 	fromStore, skipped, truncated, err := store.ListSSMHostFactEnvelopes(ctx, instances, 100)
@@ -200,7 +248,10 @@ func TestSSMHostReadersServeLastCompleteCaptureLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListActiveSSMHostApplicationFacts(openssl): %v", err)
 	}
-	wantApps := []string{"deep-g0", "newer-g2-openssl", "partial-g1", "silent-g1", "suppressed-g1"}
+	wantApps := []string{
+		"badday-g1", "deep-g0", "garbage-g1", "newer-g2-openssl", "noid-g2", "partial-g1",
+		"replay-replayed", "silent-g1", "suppressed-g1",
+	}
 	if got := sortedFactIDs(apps); !slices.Equal(got, wantApps) {
 		t.Errorf("openssl application rows = %v, want %v", got, wantApps)
 	}
@@ -211,6 +262,17 @@ func TestSSMHostReadersServeLastCompleteCaptureLive(t *testing.T) {
 	}
 	if got := sortedFactIDs(removed); len(got) != 0 {
 		t.Errorf("uninstalled application resurrected from an older capture: %v", got)
+	}
+
+	// A scope-only read keeps the row with no instance_id for quarantine.
+	scoped, _, err := loader.ListActiveHostFactEnvelopes(ctx, ssmhost.Filter{ScopeIDs: []string{captureScope}, Limit: 100})
+	if err != nil {
+		t.Fatalf("ListActiveHostFactEnvelopes(scope): %v", err)
+	}
+	wantScoped := append(slices.Clone(wantHostRows), "noid-g2")
+	slices.Sort(wantScoped)
+	if got := sortedFactIDs(scoped); !slices.Equal(got, wantScoped) {
+		t.Errorf("scope rows = %v, want %v", got, wantScoped)
 	}
 
 	assertSilentHostEvidenceSurvives(t, fromStore)

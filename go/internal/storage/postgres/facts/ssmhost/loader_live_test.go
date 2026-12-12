@@ -29,6 +29,7 @@ const (
 	ssmHostInstanceIndex       = "fact_records_ssm_host_instance_idx"
 	ssmHostNoiseScopesCount    = 40
 	ssmHostNoiseRowsPerScope   = 250
+	ssmHostRetainedGenerations = 30
 )
 
 func openSSMHostProofDB(t *testing.T) (context.Context, *sql.DB) {
@@ -93,11 +94,30 @@ VALUES ($1, $2, $3, $4, $1, '1.0.0', 'aws-ssm', $1, now(), now(), $5, $6::jsonb)
 	seedFact("ssm-app-target-2", targetScope, targetScope+"/g1", cloud.SSMHostApplicationFactKind, false,
 		`{"partition":"aws","account_id":"111111111111","region":"us-east-1","instance_id":"i-target-2","capture_time":"2026-12-07T00:00:00Z","name":"apache_tomcat-util","version":"9.0.31","package_id":"apache_tomcat-util"}`)
 	seedFact("ssm-plat-target-1", targetScope, targetScope+"/g1", cloud.SSMHostPlatformFactKind, false,
-		`{"partition":"aws","account_id":"111111111111","region":"us-east-1","instance_id":"i-target-1","platform_type":"Linux","platform_name":"AmazonLinux","platform_version":"2"}`)
+		`{"partition":"aws","account_id":"111111111111","region":"us-east-1","instance_id":"i-target-1","source_type":"ssm_inventory","capture_time":"2026-12-07T00:00:00Z","observation_time":"2026-12-07T00:05:00Z","platform_type":"Linux","platform_name":"AmazonLinux","platform_version":"2"}`)
 	seedFact("ssm-app-superseded", targetScope, targetScope+"/g0", cloud.SSMHostApplicationFactKind, false,
 		`{"partition":"aws","account_id":"111111111111","region":"us-east-1","instance_id":"i-target-1","capture_time":"2026-12-07T00:00:00Z","name":"Apache-Tomcat","version":"8.5.0"}`)
 	seedFact("ssm-app-tombstone", targetScope, targetScope+"/g1", cloud.SSMHostApplicationFactKind, true,
 		`{"partition":"aws","account_id":"111111111111","region":"us-east-1","instance_id":"i-target-1","capture_time":"2026-12-07T00:00:00Z","name":"Apache-Tomcat","version":"9.0.0"}`)
+
+	// Retained history at generation-retention depth, so the plans below see
+	// candidates from many generations. i-target-silent reported in none of
+	// the newer ones, which makes its resolution walk them.
+	mustExec("seed retained generations", `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, payload)
+SELECT $1 || '/h' || n, $1, 'synthetic', now() - n * interval '1 hour', now() - n * interval '1 hour',
+  'superseded', now() - n * interval '1 hour', '{}'::jsonb
+FROM generate_series(1, $2::int) n`, targetScope, ssmHostRetainedGenerations)
+	mustExec("seed retained facts", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+  source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT 'retained:' || host || ':' || n, $1, $1 || '/h' || n, 'aws_ssm_host_application',
+  'retained:' || host || ':' || n, '1.0.0', 'aws-ssm', 'retained:' || host || ':' || n, now(), now(), false,
+  jsonb_build_object('partition', 'aws', 'account_id', '111111111111', 'region', 'us-east-1',
+    'instance_id', host, 'capture_time', '2026-12-06T00:00:00Z', 'name', 'retained-app', 'version', '1.0.0')
+FROM generate_series(1, $2::int) n
+CROSS JOIN unnest(ARRAY['i-target-1', 'i-target-silent']) AS host
+WHERE host = 'i-target-1' OR n = $2::int`, targetScope, ssmHostRetainedGenerations)
 
 	// Seed bulk noise across active scopes so planner statistics reflect
 	// selective partial-index lookups on fact_records.
@@ -256,6 +276,11 @@ func TestSSMHostLoaderMigrations458And459PartialIndexesLive(t *testing.T) {
 		t.Fatalf("ListActiveSSMHostEnvelopesByHosts = (len=%d, trunc=%v, err=%v), want (2, false, nil)", len(hostsByTuple), truncTuple, err)
 	}
 
+	silent, truncSilent, err := loader.ListSSMHostFactEnvelopes(ctx, []string{"i-target-silent"}, 50)
+	if err != nil || truncSilent || len(silent) != 1 {
+		t.Fatalf("silent host = (len=%d, trunc=%v, err=%v), want (1, false, nil)", len(silent), truncSilent, err)
+	}
+
 	// Verify EXPLAIN (ANALYZE, BUFFERS) plans on PG18 under BOTH force_custom_plan and force_generic_plan.
 	conn, err := database.Conn(ctx)
 	if err != nil {
@@ -315,6 +340,18 @@ func TestSSMHostLoaderMigrations458And459PartialIndexesLive(t *testing.T) {
 			// Migration 461 (fact_records_ssm_host_instance_idx) shares the same
 			// partial predicate on (aws_ssm_host_application, aws_ssm_host_platform)
 			// with instance_id leading, so PG18 legitimately selects either 459 or 461.
+			customWantAnyIndex:  ssmInstanceIndexes,
+			genericWantAnyIndex: ssmInstanceIndexes,
+			forbidSub:           []string{"fact_records_scope_generation_idx"},
+		},
+		{
+			name: "459_host_silent_generation_walk",
+			build: func() (string, []any, error) {
+				return ssmhost.BuildActiveHostFactsSQL(ssmhost.Filter{
+					InstanceIDs: []string{"i-target-silent"},
+					Limit:       50,
+				}, "", 51)
+			},
 			customWantAnyIndex:  ssmInstanceIndexes,
 			genericWantAnyIndex: ssmInstanceIndexes,
 			forbidSub:           []string{"fact_records_scope_generation_idx"},
