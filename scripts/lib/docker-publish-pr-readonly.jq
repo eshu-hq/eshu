@@ -30,15 +30,21 @@
          | "\($job): job-level env must not override \(.key) in PR workflow")),
     ($buildx[]
       | "\(.job) / \(.name // .uses)" as $at
-      | inputs("driver-opts") as $dopts
-      | if ($dopts | length) != 1 or ($dopts[0] | type != "string") then
-          "\($at): PR buildx setup must pin driver-opts image=${{ env.CI_BUILDKIT_IMAGE }}"
-        else
-          ([$dopts[0] | split("\n")[] | gsub("^\\s+|\\s+$"; "") | select(length > 0) | select(test("^image\\s*="; "i"))]) as $img_opts
-          | if $img_opts != ["image=${{ env.CI_BUILDKIT_IMAGE }}"] then
-              "\($at): PR buildx driver-opts must pin image=${{ env.CI_BUILDKIT_IMAGE }}, got \($img_opts | tojson)"
-            else empty end
-        end),
+      | (if inputs("append") != []
+         then "\($at): PR buildx setup must not declare append" else empty end),
+        (inputs("driver-opts") as $dopts
+         | if ($dopts | length) != 1 or ($dopts[0] | type != "string") then
+             "\($at): PR buildx setup must pin driver-opts image=${{ env.CI_BUILDKIT_IMAGE }}"
+           else
+             ([$dopts[0] | split("\n")[] | gsub("^\\s+|\\s+$"; "") | select(length > 0)]) as $lines
+             | ($lines[]
+                | select(test("[\",]"))
+                | "\($at): PR buildx driver-opts line must not contain quotes or commas: \(. | tojson)"),
+               ([$lines[] | select(test("^image\\s*="; "i"))]) as $img_opts
+               | if $img_opts != ["image=${{ env.CI_BUILDKIT_IMAGE }}"] then
+                   "\($at): PR buildx driver-opts must pin image=${{ env.CI_BUILDKIT_IMAGE }}, got \($img_opts | tojson)"
+                 else empty end
+           end)),
     ($builds[]
       | "\(.job) / \(.name // .uses)" as $at
       | (if inputs("push") != [false]
@@ -49,7 +55,7 @@
          then "\($at): PR build must not export cache-to" else empty end),
         (if inputs("platforms") != ["${{ env.IMAGE_PLATFORMS }}"]
          then "\($at): PR build must use IMAGE_PLATFORMS" else empty end),
-        (["secrets", "secret-files", "secret-envs", "ssh"][] as $k
+        (["secrets", "secret-files", "secret-envs", "ssh", "build-contexts"][] as $k
          | if inputs($k) != [] then "\($at): PR build must not pass \($k)" else empty end),
         (inputs("build-args") as $bargs
          | if ($bargs | length) != 1 or ($bargs[0] | type != "string") then
@@ -57,6 +63,9 @@
            else
              ([$bargs[0] | split("\n")[] | gsub("^\\s+|\\s+$"; "") | select(length > 0)]) as $lines
              | ($lines[]
+                | select(contains("\""))
+                | "\($at): PR build-args line must not contain quotes: \(. | tojson)"),
+               ($lines[]
                  | (split("=")[0] | gsub("^\\s+|\\s+$"; "")) as $k
                  | select(($k | ascii_upcase) | IN($image_args[]))
                  | if . != "\($k)=${{ env.\($k) }}" then
@@ -84,6 +93,14 @@
         (if ((.run // "") | test("\\bGITHUB_ENV\\b")) and
             ((.run // "") | test("\\b(IMAGE_PLATFORMS|CI_BUILDKIT_IMAGE|ESHU_GO_IMAGE|ESHU_ALPINE_IMAGE|ESHU_XX_IMAGE)\\b"; "i"))
          then "\($at): run step must not write pinned env vars to GITHUB_ENV in PR workflow" else empty end),
+        ((.run // "") | gsub("\\\\\n"; " ")
+         | [match("--build-arg(?:\\s+|=)(?:\"((?:ESHU_)?(?:GO|ALPINE|XX)_IMAGE)=([^\"\\n]*)\"|'((?:ESHU_)?(?:GO|ALPINE|XX)_IMAGE)=([^'\\n]*)'|((?:ESHU_)?(?:GO|ALPINE|XX)_IMAGE)=(?:\"([^\"\\n]*)\"|'([^'\\n]*)'|(\\S*)))"; "gi")]
+         | .[]
+         | ([.captures[] | select(.string != null) | .string]) as $pair
+         | ($pair[0]) as $k | ($pair[1] // "") as $v
+         | if $v != "${{ env.\($k) }}" then
+             "\($at): run step --build-arg \($k) must reference ${{ env.\($k) }}, got \($v | tojson)"
+           else empty end),
         (if ((.run // "") | gsub("\\\\\n"; " ") | test(
             "docker\\s+([a-z-]+\\s+)?(push|login)\\b|(^|\\s)--push\\b|imagetools\\s+create"
             + "|(--output|--cache-to|\\s-o)(\\s+|=)\\S*(type=registry|push=true)"

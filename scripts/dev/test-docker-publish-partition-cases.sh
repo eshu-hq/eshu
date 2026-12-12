@@ -328,4 +328,73 @@ run_partition_selftests() {
   expect_case_violation "${workflow}" "${pr_workflow}" "${pscratch}/caller-explicit-secrets.yml" \
     'call-frontend: un-allowlisted secrets declaration' \
     'test.yml explicit secrets map on local reusable call'
+
+  # 10. CSV/quoted driver-opts/build-args, append/build-contexts, and run --build-arg (#12576 r3).
+  awk '
+    /driver-opts: image=\$\{\{ env\.CI_BUILDKIT_IMAGE \}\}/ && !done {
+      print "          driver-opts: |"
+      print "            image=${{ env.CI_BUILDKIT_IMAGE }}"
+      print "            network=host,image=moby/buildkit:latest"
+      done = 1; next
+    } { print }
+  ' "${pr_workflow}" > "${pscratch}/pr-dopts-comma.yml"
+  cmp -s "${pr_workflow}" "${pscratch}/pr-dopts-comma.yml" &&
+    fail 'seeded PR buildx comma-joined driver-opts mutation changed nothing'
+  expect_case_violation "${workflow}" "${pscratch}/pr-dopts-comma.yml" "${caller_workflow}" \
+    'PR buildx driver-opts line must not contain quotes or commas' \
+    'PR buildx comma-joined driver-opts override'
+
+  awk '
+    /driver-opts: image=\$\{\{ env\.CI_BUILDKIT_IMAGE \}\}/ && !done {
+      print "          driver-opts: |"
+      print "            image=${{ env.CI_BUILDKIT_IMAGE }}"
+      print "            \"image=moby/buildkit:latest\""
+      done = 1; next
+    } { print }
+  ' "${pr_workflow}" > "${pscratch}/pr-dopts-quoted.yml"
+  cmp -s "${pr_workflow}" "${pscratch}/pr-dopts-quoted.yml" &&
+    fail 'seeded PR buildx quoted driver-opts mutation changed nothing'
+  expect_case_violation "${workflow}" "${pscratch}/pr-dopts-quoted.yml" "${caller_workflow}" \
+    'PR buildx driver-opts line must not contain quotes or commas' \
+    'PR buildx quoted driver-opts override'
+
+  awk '
+    /build-args: \|/ && !done { print; print "            \"ESHU_GO_IMAGE=golang:latest\""; done = 1; next }
+    { print }
+  ' "${pr_workflow}" > "${pscratch}/pr-bargs-quoted.yml"
+  cmp -s "${pr_workflow}" "${pscratch}/pr-bargs-quoted.yml" &&
+    fail 'seeded PR build-args quoted mutation changed nothing'
+  expect_case_violation "${workflow}" "${pscratch}/pr-bargs-quoted.yml" "${caller_workflow}" \
+    'PR build-args line must not contain quotes' \
+    'PR build-args quoted image override'
+
+  awk '
+    /driver-opts: image=\$\{\{ env\.CI_BUILDKIT_IMAGE \}\}/ && !done {
+      print "          append: \"- driver-opts: image=moby/buildkit:latest\""
+      print; done = 1; next
+    } { print }
+  ' "${pr_workflow}" > "${pscratch}/pr-buildx-append.yml"
+  cmp -s "${pr_workflow}" "${pscratch}/pr-buildx-append.yml" &&
+    fail 'seeded PR buildx append mutation changed nothing'
+  expect_case_violation "${workflow}" "${pscratch}/pr-buildx-append.yml" "${caller_workflow}" \
+    'PR buildx setup must not declare append' \
+    'PR buildx append node override'
+
+  awk '
+    /build-args: \|/ && !done { print "          build-contexts: builder=docker-image://golang:latest"; print; done = 1; next }
+    { print }
+  ' "${pr_workflow}" > "${pscratch}/pr-build-contexts.yml"
+  cmp -s "${pr_workflow}" "${pscratch}/pr-build-contexts.yml" &&
+    fail 'seeded PR build-contexts mutation changed nothing'
+  expect_case_violation "${workflow}" "${pscratch}/pr-build-contexts.yml" "${caller_workflow}" \
+    'PR build must not pass build-contexts' \
+    'PR build-push build-contexts override'
+
+  sed 's|--build-arg "ESHU_GO_IMAGE=\${{ env.ESHU_GO_IMAGE }}"|--build-arg "ESHU_GO_IMAGE=golang:latest"|' \
+    "${pr_workflow}" > "${pscratch}/pr-run-build-arg.yml"
+  cmp -s "${pr_workflow}" "${pscratch}/pr-run-build-arg.yml" &&
+    fail 'seeded PR run --build-arg mutation changed nothing'
+  expect_case_violation "${workflow}" "${pscratch}/pr-run-build-arg.yml" "${caller_workflow}" \
+    'run step --build-arg ESHU_GO_IMAGE must reference' \
+    'PR verify-satellite-gates literal ESHU_GO_IMAGE --build-arg'
 }
