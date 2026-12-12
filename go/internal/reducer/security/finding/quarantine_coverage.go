@@ -5,8 +5,8 @@ package finding
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
-	"strconv"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -63,56 +63,93 @@ func quarantinedInspector2Evidence(
 	return false
 }
 
-// quarantineAccountID normalizes string and exact integral numeric account_id
-// values to trimmed decimal text; missing, null, blank, non-integral, or
-// non-scalar values return "" (unreadable).
+const maxAWSAccountID = 999999999999
+
+// quarantineAccountID normalizes string and positive 12-digit-bounded integral
+// numeric account_id values to 12-digit zero-padded decimal text (preserving
+// leading-zero AWS accounts). Missing, null, blank, zero, negative, >12-digit,
+// non-integral, or non-scalar values return "" (unreadable).
 func quarantineAccountID(raw any) string {
 	switch v := raw.(type) {
 	case string:
 		return strings.TrimSpace(v)
 	case json.Number:
-		s := strings.TrimSpace(v.String())
-		if n, err := strconv.ParseInt(s, 10, 64); err == nil {
-			return strconv.FormatInt(n, 10)
-		}
-		if u, err := strconv.ParseUint(s, 10, 64); err == nil {
-			return strconv.FormatUint(u, 10)
-		}
-		return ""
+		return formatJSONNumberAccountID(v.String())
 	case float64:
-		const maxExactFloat64Int = 1 << 53
-		if math.IsNaN(v) || math.IsInf(v, 0) || math.Trunc(v) != v || v <= -maxExactFloat64Int || v >= maxExactFloat64Int {
+		if math.IsNaN(v) || math.IsInf(v, 0) || math.Trunc(v) != v || v < 1 || v > maxAWSAccountID {
 			return ""
 		}
-		return strconv.FormatInt(int64(v), 10)
+		return formatNumericAccountID(uint64(v))
 	case float32:
 		const maxExactFloat32Int = 1 << 24
 		f := float64(v)
-		if math.IsNaN(f) || math.IsInf(f, 0) || math.Trunc(f) != f || f <= -maxExactFloat32Int || f >= maxExactFloat32Int {
+		if math.IsNaN(f) || math.IsInf(f, 0) || math.Trunc(f) != f || f < 1 || f >= maxExactFloat32Int {
 			return ""
 		}
-		return strconv.FormatInt(int64(f), 10)
+		return formatNumericAccountID(uint64(f))
 	case int:
-		return strconv.FormatInt(int64(v), 10)
+		if v <= 0 {
+			return ""
+		}
+		return formatNumericAccountID(uint64(v))
 	case int8:
-		return strconv.FormatInt(int64(v), 10)
+		if v <= 0 {
+			return ""
+		}
+		return formatNumericAccountID(uint64(v))
 	case int16:
-		return strconv.FormatInt(int64(v), 10)
+		if v <= 0 {
+			return ""
+		}
+		return formatNumericAccountID(uint64(v))
 	case int32:
-		return strconv.FormatInt(int64(v), 10)
+		if v <= 0 {
+			return ""
+		}
+		return formatNumericAccountID(uint64(v))
 	case int64:
-		return strconv.FormatInt(v, 10)
+		if v <= 0 {
+			return ""
+		}
+		return formatNumericAccountID(uint64(v))
 	case uint:
-		return strconv.FormatUint(uint64(v), 10)
+		return formatNumericAccountID(uint64(v))
 	case uint8:
-		return strconv.FormatUint(uint64(v), 10)
+		return formatNumericAccountID(uint64(v))
 	case uint16:
-		return strconv.FormatUint(uint64(v), 10)
+		return formatNumericAccountID(uint64(v))
 	case uint32:
-		return strconv.FormatUint(uint64(v), 10)
+		return formatNumericAccountID(uint64(v))
 	case uint64:
-		return strconv.FormatUint(v, 10)
+		return formatNumericAccountID(v)
 	default:
 		return ""
 	}
+}
+
+func formatNumericAccountID(n uint64) string {
+	if n == 0 || n > maxAWSAccountID {
+		return ""
+	}
+	return fmt.Sprintf("%012d", n)
+}
+
+func formatJSONNumberAccountID(raw string) string {
+	s := strings.TrimSpace(raw)
+	if len(s) == 0 || len(s) > 12 {
+		return ""
+	}
+	allZero := true
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return ""
+		}
+		if s[i] != '0' {
+			allZero = false
+		}
+	}
+	if allZero {
+		return ""
+	}
+	return strings.Repeat("0", 12-len(s)) + s
 }
