@@ -19,8 +19,9 @@ const crossplaneRedriveDerivedGroupExpr = `(CASE
 END)`
 
 // ListCrossplaneRedriveTargetScopesQuery discovers OTHER scopes' active
-// K8sResource Claim candidates matching one XRD's (group, claim_kind) join
-// key -- the cross-scope target-discovery query issue #5476 needs to close
+// K8sResource candidates matching one XRD's (group, kind) join key -- kind is
+// the XRD's claim kind or, for a direct Composite Resource, its composite
+// kind (issue #12641) -- the cross-scope target-discovery query issue #5476 needs to close
 // the XRD-lag false-negative window. It is the sweep's active leg, and it is
 // exported because the parent postgres package derives the delta-base leg
 // (#10094) from this exact text with deriveDeltaOverlayBaseQuery, binding
@@ -29,9 +30,10 @@ END)`
 // derivation swaps the active-scope fragment
 // (AND scope.active_generation_id = fact.generation_id) and the active
 // generation fragment (AND generation.status = 'active'), so both must stay
-// written exactly once, as they are here. Placeholders: $1 group, $2 claim
-// kind, $3 the XRD's own scope, $4 the keyset cursor, $5 the page size, the
-// order CrossplaneRedriveTargetPage.QueryArgs binds.
+// written exactly once, as they are here. Placeholders: $1 group, $2 the
+// candidate kind (claim or composite), $3 the XRD's own scope, $4 the keyset
+// cursor, $5 the page size, the order CrossplaneRedriveTargetPage.QueryArgs
+// binds.
 //
 // Shape (#10094): the fact_records branch is a DISTINCT (scope_id,
 // generation_id) subquery aliased fact, so a scope's many matching claim

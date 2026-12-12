@@ -13,6 +13,13 @@ durable, bounded, paged sweep — deliberately NOT an inline fan-out inside
 target discovery inside a fixed six-statement generation-activation
 transaction risks stale-lease commits and unbounded lock hold time).
 
+Since #12641 an XRD contributes one discovery key per non-empty kind: its
+`(group, claim_kind)` for Claims and its `(group, kind)` (`spec.names.kind`)
+for direct Composite Resources. A cluster-scoped-only XRD (no `claimNames`)
+still yields its composite key. Both keys bind the same discovery text at
+`$2` and the same ledger column (`xrd_claim_kind` holds the matched
+K8sResource kind), so the query, index, and ledger fence are unchanged.
+
 ## Ownership boundary
 
 This package owns the sweep's target-discovery query, the claim/completion

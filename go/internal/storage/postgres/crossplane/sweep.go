@@ -52,12 +52,13 @@ SELECT EXISTS(
 )
 `
 
-// crossplaneRedriveXRDJoinKey is the (group, claim_kind) identity one XRD in
-// the source generation resolves Claims against. Mirrors
-// reducer.crossplaneXRDJoinKey.
+// crossplaneRedriveXRDJoinKey is one (group, kind) identity one XRD in the
+// source generation resolves K8sResource candidates against: kind is the
+// XRD's claim kind (a Claim) or its composite kind (a direct XR, issue
+// #12641). Mirrors reducer.crossplaneXRDJoinKey.
 type crossplaneRedriveXRDJoinKey struct {
-	group     string
-	claimKind string
+	group string
+	kind  string
 }
 
 // CrossplaneRedriveSweepResult reports one Sweep call's outcome. Attempted is
@@ -242,7 +243,7 @@ func (s CrossplaneSatisfiedByRedriveSweeper) Sweep(
 }
 
 // sweepJoinKey pages one discovery leg's target scopes for one XRD (group,
-// claim_kind) join key, with its own keyset cursor, and durably schedules
+// kind) join key, with its own keyset cursor, and durably schedules
 // each newly seen target once. seenTargets deduplicates scopes across legs
 // and join keys in this generation. superseded reports the
 // active-generation fence firing mid-sweep, so the caller stops processing
@@ -273,7 +274,7 @@ func (s CrossplaneSatisfiedByRedriveSweeper) sweepJoinKey(
 	result *CrossplaneRedriveSweepResult,
 ) (bool, error) {
 	page := CrossplaneRedriveTargetPage{
-		Group: key.group, ClaimKind: key.claimKind, XRDScopeID: xrdScopeID, Limit: s.pageSize(),
+		Group: key.group, ClaimKind: key.kind, XRDScopeID: xrdScopeID, Limit: s.pageSize(),
 	}
 	for {
 		stillActive, err := s.isXRDGenerationStillActive(ctx, xrdScopeID, xrdGenerationID)
@@ -354,8 +355,10 @@ func (s CrossplaneSatisfiedByRedriveSweeper) isXRDGenerationStillActive(
 	return stillActive, nil
 }
 
-// loadActiveXRDJoinKeys loads every distinct (group, claim_kind) join key
-// among the XRD generation's active CrossplaneXRD facts. An empty result
+// loadActiveXRDJoinKeys loads every distinct (group, kind) join key among the
+// XRD generation's active CrossplaneXRD facts: one per non-empty claim kind
+// and one per non-empty composite kind (issue #12641), so a target scope
+// whose direct XR projected before the XRD is re-driven too. An empty result
 // means the generation carries no active XRD (never had one, or -- fence (a)
 // -- has since been superseded), which the caller treats as a no-op.
 func (s CrossplaneSatisfiedByRedriveSweeper) loadActiveXRDJoinKeys(
@@ -380,16 +383,21 @@ func (s CrossplaneSatisfiedByRedriveSweeper) loadActiveXRDJoinKeys(
 		if jsonErr := json.Unmarshal(raw, &payload); jsonErr != nil {
 			continue
 		}
-		group, claimKind := crossplaneRedriveXRDFields(payload)
-		if group == "" || claimKind == "" {
+		group, kind, claimKind := crossplaneRedriveXRDFields(payload)
+		if group == "" {
 			continue
 		}
-		key := crossplaneRedriveXRDJoinKey{group: group, claimKind: claimKind}
-		if _, dup := seen[key]; dup {
-			continue
+		for _, candidateKind := range [...]string{claimKind, kind} {
+			if candidateKind == "" {
+				continue
+			}
+			key := crossplaneRedriveXRDJoinKey{group: group, kind: candidateKind}
+			if _, dup := seen[key]; dup {
+				continue
+			}
+			seen[key] = struct{}{}
+			keys = append(keys, key)
 		}
-		seen[key] = struct{}{}
-		keys = append(keys, key)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("list active crossplane xrds in generation: %w", err)
@@ -397,22 +405,23 @@ func (s CrossplaneSatisfiedByRedriveSweeper) loadActiveXRDJoinKeys(
 	return keys, nil
 }
 
-// crossplaneRedriveXRDFields reads (spec.group, spec.claimNames.kind) from a
-// CrossplaneXRD content_entity payload. Mirrors
+// crossplaneRedriveXRDFields reads (spec.group, spec.names.kind,
+// spec.claimNames.kind) from a CrossplaneXRD content_entity payload. Mirrors
 // reducer.crossplaneXRDCandidateFromPayload's field paths exactly (nested
 // under entity_metadata, per
 // internal/collector/git/content/envelopes.go's gitcontent.ContentEntityFactEnvelope);
 // duplicated locally rather than imported because the reducer package's
 // helpers are unexported and this package must not reach into reducer
 // internals. Keep both in sync if the parser's payload shape changes.
-func crossplaneRedriveXRDFields(payload map[string]any) (group string, claimKind string) {
+func crossplaneRedriveXRDFields(payload map[string]any) (group, kind, claimKind string) {
 	metadata, ok := payload["entity_metadata"].(map[string]any)
 	if !ok {
-		return "", ""
+		return "", "", ""
 	}
 	group, _ = metadata["group"].(string)
+	kind, _ = metadata["kind"].(string)
 	claimKind, _ = metadata["claim_kind"].(string)
-	return group, claimKind
+	return group, kind, claimKind
 }
 
 func (s CrossplaneSatisfiedByRedriveSweeper) recordSweep(ctx context.Context, outcome string) {

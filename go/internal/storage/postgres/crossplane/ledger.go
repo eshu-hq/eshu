@@ -13,7 +13,9 @@ import (
 )
 
 // recordCrossplaneRedriveTargetQuery durably records that targetScopeID has
-// had a re-drive chance against the (xrd_group, xrd_claim_kind) identity, so
+// had a re-drive chance against the (xrd_group, xrd_claim_kind) identity
+// (xrd_claim_kind holds the matched K8sResource kind: a claim kind, or a
+// composite kind since issue #12641), so
 // ListCrossplaneRedriveTargetScopesQuery's NOT EXISTS fence skips it on every
 // later sweep for the SAME identity -- including a resync of the XRD
 // platform repo that changes nothing about the XRD's own (group, claim_kind).

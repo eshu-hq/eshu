@@ -46,3 +46,17 @@ func TestCanonicalIncludesUnknown(t *testing.T) {
 		t.Error(`Canonical must include "unknown" as the explicit fallback token`)
 	}
 }
+
+func TestIsValidAcceptsCrossplane(t *testing.T) {
+	t.Parallel()
+
+	// crossplane stamps CROSSPLANE_PACKAGE_INSTALL / _DEPENDENCY edges
+	// (issue #12641); an edge stamped with a token outside Canonical is
+	// rejected by the cross-repo source-tool snapshot gate.
+	if !IsValid("crossplane") {
+		t.Error(`Canonical must include "crossplane"`)
+	}
+	if IsValid("Crossplane") {
+		t.Error(`IsValid("Crossplane") = true; tokens are lowercase-only`)
+	}
+}

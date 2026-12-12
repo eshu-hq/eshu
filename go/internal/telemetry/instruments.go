@@ -1123,9 +1123,10 @@ type Instruments struct {
 	// relationship fact names an object this generation never observed).
 	KubernetesTopologyRefsSkipped metric.Int64Counter
 	// CrossplaneSatisfiedByEdges counts canonical SATISFIED_BY edges the
-	// Crossplane Claim -> XRD correlation edge projection committed (issue
-	// #5347). Label: resolution_mode (group_claim_kind — the sole exact join
-	// this domain produces today). It counts only materialized edges; a
+	// Crossplane Claim/XR -> XRD correlation edge projection committed
+	// (issues #5347, #12641). Label: resolution_mode (group_claim_kind for a
+	// Claim matched by spec.claimNames.kind, group_composite_kind for a
+	// direct Composite Resource matched by spec.names.kind). It counts only materialized edges; a
 	// zero-match candidate (an ordinary Kubernetes object) and an ambiguous
 	// 2+ XRD match (counted ambiguous_skipped in the completion log, not a
 	// metric label, to keep cardinality bounded) never produce an edge. Lets
@@ -3905,6 +3906,17 @@ type Instruments struct {
 	// lineage is under-linking, without inspecting graph state directly.
 	FluxCrossRepoURLResolution metric.Int64Counter
 
+	// CrossplanePackageResolution counts every Crossplane package reference
+	// (a pkg.crossplane.io spec.package or a meta.pkg.crossplane.io
+	// spec.dependsOn entry) discoverCrossplanePackageEvidence considered
+	// during evidence discovery (go/internal/storage/postgres/ingestion.go),
+	// labeled by outcome (linked, unresolved, ambiguous, self; issue #12641).
+	// A sustained unresolved rate means packages name repositories Eshu has
+	// not indexed or whose owner/name differs from the package path; a
+	// sustained ambiguous rate means two indexed repositories share the
+	// package's repository name.
+	CrossplanePackageResolution metric.Int64Counter
+
 	// ArgoCDApplicationSetTemplateSource counts the ApplicationSet template
 	// sources that resolved to a catalog repository during evidence discovery
 	// (go/internal/storage/postgres/ingestion.go), labeled by outcome
@@ -5996,7 +6008,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.CrossplaneSatisfiedByEdges, err = meter.Int64Counter(
 		"eshu_dp_crossplane_satisfied_by_edges_total",
-		metric.WithDescription("Total canonical SATISFIED_BY Crossplane Claim -> XRD edges committed by resolution_mode"),
+		metric.WithDescription("Total canonical SATISFIED_BY Crossplane Claim/XR -> XRD edges committed by resolution_mode"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register CrossplaneSatisfiedByEdges counter: %w", err)
@@ -9302,6 +9314,16 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register FluxCrossRepoURLResolution counter: %w", err)
+	}
+
+	inst.CrossplanePackageResolution, err = meter.Int64Counter(
+		"eshu_dp_crossplane_package_resolution_total",
+		metric.WithDescription(
+			"Total Crossplane package reference resolution attempts to a source repository by outcome (linked, unresolved, ambiguous, self)",
+		),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register CrossplanePackageResolution counter: %w", err)
 	}
 
 	inst.ArgoCDApplicationSetTemplateSource, err = meter.Int64Counter(

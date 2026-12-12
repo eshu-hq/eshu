@@ -60,7 +60,7 @@ DELETE rel`
 // merges in, so SATISFIED_BY flips from "no_writer" to materialized:true
 // automatically once this writer is wired — no second hand-maintained list.
 var writeReasons = map[string]string{
-	"SATISFIED_BY": "Crossplane Claim (K8sResource) resolved against exactly one CrossplaneXRD by (group, kind) == (spec.group, spec.claimNames.kind)",
+	"SATISFIED_BY": "Crossplane Claim or direct Composite Resource (K8sResource) resolved against exactly one CrossplaneXRD by (group, kind) == (spec.group, spec.claimNames.kind) or (spec.group, spec.names.kind)",
 }
 
 // MaterializedEdgeTypes returns a defensive copy of writeReasons: the graph

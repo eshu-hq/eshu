@@ -49,6 +49,8 @@ var evidenceKindToType = map[relationships.EvidenceKind]string{
 	relationships.EvidenceKindSaltFormulaReference:                 "salt_formula_reference",
 	relationships.EvidenceKindGCPCloudRelationship:                 "gcp_cloud_relationship",
 	relationships.EvidenceKindHelmTemplateValueReference:           "helm_template_value_reference",
+	relationships.EvidenceKindCrossplanePackageInstall:             "crossplane_package_install",
+	relationships.EvidenceKindCrossplanePackageDependency:          "crossplane_package_dependency",
 }
 
 func resolvedRelationshipEvidenceType(r relationships.ResolvedRelationship) string {
@@ -95,6 +97,8 @@ var evidenceKindToSourceTool = map[relationships.EvidenceKind]string{
 	relationships.EvidenceKindKustomizeImage:                       "kustomize",
 	relationships.EvidenceKindArgoCDAppSource:                      "argocd",
 	relationships.EvidenceKindFluxGitRepositorySource:              "flux",
+	relationships.EvidenceKindCrossplanePackageInstall:             "crossplane",
+	relationships.EvidenceKindCrossplanePackageDependency:          "crossplane",
 	relationships.EvidenceKindArgoCDApplicationSetDiscovery:        "argocd",
 	relationships.EvidenceKindArgoCDApplicationSetDeploySource:     "argocd",
 	relationships.EvidenceKindArgoCDApplicationSetTemplateSource:   "argocd",
@@ -157,6 +161,7 @@ var sourceToolPrefixFallback = []struct {
 	{"PUPPET_", "puppet"},
 	{"CHEF_", "chef"},
 	{"GCP_", "gcp"},
+	{"CROSSPLANE_", "crossplane"},
 	// CONTAINER_IMAGE_IDENTITY_ is not a relationships-package EvidenceKind
 	// family at all -- it is the golden-corpus-gate evidence_kinds token
 	// go/internal/storage/cypher/edge/writer/provenance.go stamps on BUILT_FROM

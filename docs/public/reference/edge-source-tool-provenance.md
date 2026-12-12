@@ -134,6 +134,7 @@ addition, never by free-form values.
 | `gcp` | `GCP_CLOUD_RELATIONSHIP`; GCP cloud writers | Tier 2 / Tier 1 |
 | `atlantis` | `MANAGES`, `ATLANTIS_DEPENDS_ON`, `USES_WORKFLOW` edge types | Tier 1 |
 | `flux` | `RECONCILES_FROM` edge type (issue #5483 C1); `FLUX_GIT_REPOSITORY_SOURCE` evidence kind (issue #5483 C2) | Tier 1 / Tier 2 |
+| `crossplane` | `CROSSPLANE_PACKAGE_INSTALL`, `CROSSPLANE_PACKAGE_DEPENDENCY` evidence kinds (issue #12641) | Tier 2 |
 | `gitlab` | `DEFINES_JOB`, `NEEDS` edge types | Tier 1 |
 | `gomod` | `HAS_VERSION`/`DECLARES_DEPENDENCY`/`DEPENDS_ON_PACKAGE` (Go ecosystem) | Tier 1 |
 | `npm` | package-registry edges (npm ecosystem) | Tier 1 |
@@ -170,8 +171,8 @@ same enum across both axes.
 
 ## `EvidenceKind` → `source_tool` mapping
 
-The 37 `EvidenceKind` constants (the constant block in `go/internal/relationships/models.go`)
-collapse to 15 tools; 36 appear in the table, and `HELM_TEMPLATE_VALUE_REFERENCE`
+The 41 `EvidenceKind` constants (the constant block in `go/internal/relationships/models.go`)
+collapse to 17 tools; 40 appear in the table, and `HELM_TEMPLATE_VALUE_REFERENCE`
 resolves to `helm` through the `HELM_` prefix fallback. This is the family→tool map #3999 implements (distinct
 from the existing `evidenceKindToType` sub-kind map, which keeps each kind
 separate).
@@ -185,11 +186,13 @@ separate).
 | `KUSTOMIZE_RESOURCE_REFERENCE`, `KUSTOMIZE_HELM_CHART_REFERENCE`, `KUSTOMIZE_IMAGE_REFERENCE` | `kustomize` |
 | `ARGOCD_APPLICATION_SOURCE`, `ARGOCD_APPLICATIONSET_DISCOVERY`, `ARGOCD_APPLICATIONSET_DEPLOY_SOURCE`, `ARGOCD_APPLICATIONSET_TEMPLATE_SOURCE`, `ARGOCD_DESTINATION_PLATFORM` | `argocd` |
 | `FLUX_GIT_REPOSITORY_SOURCE` | `flux` |
+| `CROSSPLANE_PACKAGE_INSTALL`, `CROSSPLANE_PACKAGE_DEPENDENCY` | `crossplane` |
 | `GITHUB_ACTIONS_REUSABLE_WORKFLOW`, `GITHUB_ACTIONS_LOCAL_REUSABLE_WORKFLOW`, `GITHUB_ACTIONS_CHECKOUT_REPOSITORY`, `GITHUB_ACTIONS_WORKFLOW_INPUT_REPOSITORY`, `GITHUB_ACTIONS_ACTION_REPOSITORY` | `github_actions` |
 | `JENKINS_SHARED_LIBRARY`, `JENKINS_GITHUB_REPOSITORY` | `jenkins` |
 | `DOCKER_COMPOSE_BUILD_CONTEXT`, `DOCKER_COMPOSE_IMAGE`, `DOCKER_COMPOSE_DEPENDS_ON` | `docker_compose` |
 | `DOCKERFILE_SOURCE_LABEL` | `docker` |
-| `ANSIBLE_ROLE_REFERENCE` | `ansible` |
+| `ANSIBLE_ROLE_REFERENCE`, `PACKER_ANSIBLE_PLAYBOOK` | `ansible` |
+| `PACKER_BASE_AMI` | `aws` |
 | `PUPPET_MODULE_REFERENCE` | `puppet` |
 | `CHEF_COOKBOOK_DEPENDENCY` | `chef` |
 | `SALT_FORMULA_REFERENCE` | `salt` |

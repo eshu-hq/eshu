@@ -59,6 +59,9 @@ func TestSourceToolForEvidenceKind(t *testing.T) {
 		{relationships.EvidenceKindKustomizeImage, "kustomize"},
 		{relationships.EvidenceKindArgoCDAppSource, "argocd"},
 		{relationships.EvidenceKindFluxGitRepositorySource, "flux"},
+		{relationships.EvidenceKindCrossplanePackageInstall, "crossplane"},
+		{relationships.EvidenceKindCrossplanePackageDependency, "crossplane"},
+		{relationships.EvidenceKind("CROSSPLANE_FUTURE_KIND"), "crossplane"}, // prefix fallback
 		{relationships.EvidenceKindGitHubActionsReusableWorkflow, "github_actions"},
 		{relationships.EvidenceKindJenkinsGitHubRepository, "jenkins"},
 		{relationships.EvidenceKindDockerComposeImage, "docker_compose"},

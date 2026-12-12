@@ -289,6 +289,19 @@ func addConfigManagementConfidenceEntries(entries map[EvidenceKind]ConfidenceEnt
 		Confidence: 0.90, Tier: TierStrongReference,
 		Rationale: "a Salt gitfs_remotes formula source names the formula-owning repository",
 	}
+	// Crossplane package references match a package path to a repository by
+	// name (issue #12641), the same kind of signal as the Compose and
+	// Kustomize image references, so they share the REFERENCE band. They sit
+	// at the top of it because the match is exact (owner/name slug or whole
+	// repository name) and fails closed on ambiguity, never a token match.
+	entries[EvidenceKindCrossplanePackageInstall] = ConfidenceEntry{
+		Confidence: 0.89, Tier: TierReference,
+		Rationale: "a Crossplane package spec.package path exactly names one package-building repository",
+	}
+	entries[EvidenceKindCrossplanePackageDependency] = ConfidenceEntry{
+		Confidence: 0.88, Tier: TierReference,
+		Rationale: "a Crossplane package dependsOn path exactly names one depended-on package repository",
+	}
 }
 
 // Lookup returns the registered entry for a kind and whether it exists.

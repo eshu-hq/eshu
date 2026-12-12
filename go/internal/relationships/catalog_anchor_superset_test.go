@@ -249,6 +249,41 @@ func allExtractorSupersetFixtures() []supersetFixture {
 			catalog:    CatalogEntry{RepoID: "repo:config", Aliases: []string{"config-repo"}},
 			argoCDOnly: true,
 		},
+		{
+			// Crossplane package refs (issue #12641) match by exact owner/name
+			// slug or repository name, so the repository name the anchor set
+			// derives is always a substring of the package path.
+			name: "crossplane_package_install",
+			envelope: facts.Envelope{
+				ScopeID: "repo:gitops",
+				Payload: map[string]any{
+					"relative_path": "crossplane/packages.yaml",
+					"content": "apiVersion: pkg.crossplane.io/v1\nkind: Configuration\nmetadata:\n  name: platform\n" +
+						"spec:\n  package: ghcr.io/example-org/configuration-platform:v1\n",
+				},
+			},
+			catalog: CatalogEntry{
+				RepoID:  "repo:configuration-platform",
+				Aliases: []string{"repo:configuration-platform", "configuration-platform", "example-org/configuration-platform"},
+			},
+		},
+		{
+			// Worst case: only the RemoteURL supplies the owner/name slug.
+			name: "crossplane_package_dependency_remote_url_slug",
+			envelope: facts.Envelope{
+				ScopeID: "repo:configuration-platform",
+				Payload: map[string]any{
+					"relative_path": "crossplane.yaml",
+					"content": "apiVersion: meta.pkg.crossplane.io/v1\nkind: Configuration\nmetadata:\n  name: platform\n" +
+						"spec:\n  dependsOn:\n    - provider: ghcr.io/example-org/provider-internal\n",
+				},
+			},
+			catalog: CatalogEntry{
+				RepoID:    "repo:provider-internal",
+				Aliases:   []string{"repo:provider-internal"},
+				RemoteURL: "https://github.com/example-org/provider-internal",
+			},
+		},
 	}
 }
 

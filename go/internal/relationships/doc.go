@@ -2,8 +2,8 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package relationships extracts Terraform, Helm, Kustomize, Argo CD, Flux,
-// GCP provider-resource, Terraform-provider schema, and related deployment
-// evidence before reducer admission.
+// Crossplane package, GCP provider-resource, Terraform-provider schema, and
+// related deployment evidence before reducer admission.
 //
 // The package describes evidence rather than inventing deployment truth:
 // extractors emit candidate references, template parameters, and
@@ -14,6 +14,10 @@
 // GCP provider relationship extraction is deliberately narrow: it emits
 // evidence only when supported resource endpoints each match one distinct
 // catalog repository.
+// Crossplane package extraction (issue #12641) links a package install or a
+// package dependsOn entry to the repository that builds the package only
+// through an exact owner/name slug or repository-name match against exactly
+// one other catalog repository, never the fuzzy alias matcher.
 // Ambiguous signals must remain ambiguous in the output of this package
 // until a stronger contract admits them. Extractors should be
 // deterministic over the same input bytes and schema inputs so repeated runs

@@ -4,8 +4,9 @@
 // Package crossplanestore holds the Postgres-backed Crossplane cross-scope
 // SATISFIED_BY redrive sweep: when a scope generation carrying an active
 // CrossplaneXRD activates, the sweep discovers OTHER scopes' active,
-// unresolved K8sResource Claims matching that XRD's (group, claim_kind) and
-// durably requests each target scope's SATISFIED_BY materialization on its
+// unresolved K8sResource candidates matching one of that XRD's (group, kind)
+// identities -- its claim kind for a Claim, its composite kind for a direct
+// Composite Resource (issue #12641) -- and durably requests each target scope's SATISFIED_BY materialization on its
 // stable reducer work item. This closes the XRD-lag false-negative window
 // (issue #5476).
 //

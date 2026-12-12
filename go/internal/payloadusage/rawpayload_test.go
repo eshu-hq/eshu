@@ -227,3 +227,59 @@ func writeRawPayloadFixture(t *testing.T, dir string, name string, contents stri
 		t.Fatalf("write raw payload fixture: %v", err)
 	}
 }
+
+// TestDefaultRawPayloadExemptionsAllPointAtExistingFiles fails when a source
+// file moves or is deleted but its exemption stays behind. An exemption for a
+// path that no longer exists silently stops covering the read that moved with
+// the code, and the scan then reports it as a new violation only on the next
+// full-repository run.
+func TestDefaultRawPayloadExemptionsAllPointAtExistingFiles(t *testing.T) {
+	t.Parallel()
+
+	root := repoRoot(t)
+	for _, exemption := range defaultRawPayloadExemptions() {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(exemption.Path))); err != nil {
+			t.Errorf("exemption %+v points at a missing file: %v", exemption, err)
+		}
+	}
+}
+
+// TestDefaultRawPayloadConfigCoversTheRepositoryReads runs the production
+// ratchet over the real tree. Folding the byte-citation helpers into
+// evidence_canonical.go (issue #12641) moved the commit_sha read; the
+// exemption must follow it, so the scan finds nothing uncovered.
+func TestDefaultRawPayloadConfigCoversTheRepositoryReads(t *testing.T) {
+	t.Parallel()
+
+	findings, err := CheckRawPayloadConvention(DefaultRawPayloadConfig(Paths{RepoRoot: repoRoot(t)}))
+	if err != nil {
+		t.Fatalf("CheckRawPayloadConvention() error = %v", err)
+	}
+	if len(findings) != 0 {
+		t.Fatalf("len(findings) = %d, want 0 (every raw read covered by an exemption): %+v", len(findings), findings)
+	}
+}
+
+// TestDefaultRawPayloadExemptionsFollowTheCommitSHAReadToItsNewFile pins the
+// moved exemption: commit_sha is read in evidence_canonical.go, not in the
+// evidence_byte_citation.go file it was folded out of.
+func TestDefaultRawPayloadExemptionsFollowTheCommitSHAReadToItsNewFile(t *testing.T) {
+	t.Parallel()
+
+	const (
+		current = "go/internal/relationships/evidence_canonical.go"
+		removed = "go/internal/relationships/evidence_byte_citation.go"
+	)
+	var foundCurrent bool
+	for _, exemption := range defaultRawPayloadExemptions() {
+		if exemption.Path == removed {
+			t.Errorf("exemption %+v still names the removed file %s", exemption, removed)
+		}
+		if exemption.Path == current && exemption.Key == "commit_sha" && exemption.Accessor == rawPayloadIndexAccessor {
+			foundCurrent = true
+		}
+	}
+	if !foundCurrent {
+		t.Fatalf("no commit_sha index-accessor exemption for %s", current)
+	}
+}

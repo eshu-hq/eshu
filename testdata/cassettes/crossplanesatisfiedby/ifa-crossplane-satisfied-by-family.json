@@ -249,6 +249,23 @@
         },
         {
           "fact_kind": "file",
+          "stable_fact_key": "file:repo-claims-app:xrs/cluster-scoped-instance.yaml",
+          "schema_version": "1.0.0",
+          "collector_kind": "git",
+          "fencing_token": 1,
+          "source_confidence": "observed",
+          "payload": {
+            "graph_id": "repo-claims-app:xrs/cluster-scoped-instance.yaml",
+            "graph_kind": "file",
+            "is_dependency": false,
+            "language": "yaml",
+            "parsed_file_data": {},
+            "relative_path": "xrs/cluster-scoped-instance.yaml",
+            "repo_id": "repo-claims-app"
+          }
+        },
+        {
+          "fact_kind": "file",
           "stable_fact_key": "file:repo-claims-app:claims/cache.yaml",
           "schema_version": "1.0.0",
           "collector_kind": "git",
@@ -354,6 +371,27 @@
             "graph_id": "k8s:claim-billing-db",
             "graph_kind": "content_entity",
             "relative_path": "claims/billing-db.yaml",
+            "repo_id": "repo-claims-app"
+          }
+        },
+        {
+          "fact_kind": "content_entity",
+          "stable_fact_key": "content_entity:k8s:xr-cluster-scoped",
+          "schema_version": "1.0.0",
+          "collector_kind": "git",
+          "fencing_token": 1,
+          "source_confidence": "observed",
+          "payload": {
+            "entity_id": "k8s:xr-cluster-scoped",
+            "entity_metadata": {
+              "api_version": "database.example.com/v1alpha1",
+              "kind": "XClusterScoped"
+            },
+            "entity_name": "cluster-scoped-instance",
+            "entity_type": "K8sResource",
+            "graph_id": "k8s:xr-cluster-scoped",
+            "graph_kind": "content_entity",
+            "relative_path": "xrs/cluster-scoped-instance.yaml",
             "repo_id": "repo-claims-app"
           }
         },

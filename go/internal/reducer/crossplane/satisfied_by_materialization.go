@@ -85,8 +85,10 @@ type CrossplaneRedriveTargetLedgerWriter interface {
 // writes. It loads the intent scope's Claim candidates (K8sResource rows)
 // plus the cross-scope active CrossplaneXRD facts (see loadEdgeFacts; a
 // delta-active scope reads overlaid on its base full generation, #10005),
-// resolves each candidate's (group, kind) against
-// exactly one XRD's (spec.group, spec.claimNames.kind), and hands the
+// resolves each candidate's (group, kind) against exactly one XRD's
+// (spec.group, spec.claimNames.kind) for a Claim or (spec.group,
+// spec.names.kind) for a direct Composite Resource (issue #12641), and hands
+// the
 // resulting batch to the edge writer. A zero-match candidate is an ordinary
 // Kubernetes object and an ambiguous (2+ match) candidate stays
 // provenance-only; neither fabricates an edge.

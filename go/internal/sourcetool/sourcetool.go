@@ -14,6 +14,7 @@ var Canonical = []string{
 	"kustomize",
 	"argocd",
 	"flux",
+	"crossplane",
 	"ansible",
 	"puppet",
 	"chef",

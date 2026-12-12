@@ -230,19 +230,19 @@ cloud_resource_container_image_expected_edges="${repo_root}/go/internal/ifa/test
 # crossplane_satisfied_by (#6228 crossplane live leaf): a projection of the
 # compiled CrossplaneSatisfiedByFamilyOdu by construction
 # (TestDirectFamilyCassettesMatchTheirCompiledOdu holds it to that) -- two
-# repository facts, ten typed file facts (one per referenced path) and ten
-# content_entity facts (six Claim candidates in the claims scope, four XRDs
-# in the platform scope). The repo/file facts are load-bearing, not padding:
-# the entities phase writes nodes with containment (MATCH File first, and
-# File hangs off Repository), so without them the entity statements complete
-# having written nothing. Two edge-producing claims join
-# (database.example.com, PostgreSQL) against the single postgresql XRD;
-# five deliberate non-producer branches cover the ambiguous-match, zero-match,
-# core-group, cluster-scoped-XRD and tombstone branches. Both git scopes
-# own their per-scope generation and carry repo_id in scope metadata (the
-# projector keys content materialization off it); the platform generation
-# must be ACTIVE before the handler's cross-scope XRD load can see its
-# candidates.
+# repository facts, eleven typed file facts (one per referenced path) and
+# eleven content_entity facts (seven K8sResource candidates in the claims
+# scope, four XRDs in the platform scope). The repo/file facts are
+# load-bearing, not padding: the entities phase writes nodes with containment
+# (MATCH File first, and File hangs off Repository), so without them the
+# entity statements complete having written nothing. Two edge-producing
+# claims join (database.example.com, PostgreSQL) against the single postgresql
+# XRD, and one direct composite resource joins the cluster-scoped XRD by its
+# composite kind (#12641); four non-producer branches cover ambiguous-match,
+# zero-match, core-group and tombstone. Both git scopes own their per-scope
+# generation and carry repo_id in scope metadata (the projector keys content
+# materialization off it); the platform generation must be ACTIVE before the
+# handler's cross-scope XRD load sees its candidates.
 crossplane_satisfied_by_cassette="${repo_root}/testdata/cassettes/crossplanesatisfiedby/ifa-crossplane-satisfied-by-family.json"
 crossplane_satisfied_by_expected_edges="${repo_root}/go/internal/ifa/testdata/crossplanesatisfiedby/ifa-crossplane-satisfied-by-family-expected-edges.json"
 # derived_from (#6228 derived_from live leaf): a projection of the compiled

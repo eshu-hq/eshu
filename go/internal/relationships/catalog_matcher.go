@@ -6,6 +6,7 @@ package relationships
 import (
 	"sort"
 	"strings"
+	"sync"
 	"unicode"
 )
 
@@ -13,6 +14,13 @@ type catalogMatcher struct {
 	entries      []CatalogEntry
 	singleToken  map[string][]catalogAlias
 	multiByFirst map[string][]catalogAlias
+
+	// packageIndex is the exact slug/name index Crossplane package
+	// resolution uses (crossplane_package_evidence.go). It is built on first
+	// use so discovery passes with no Crossplane package manifests pay
+	// nothing for it.
+	packageIndexOnce sync.Once
+	packageIndex     *crossplanePackageIdentityIndex
 }
 
 type catalogAlias struct {
