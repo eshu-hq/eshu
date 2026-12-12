@@ -5,7 +5,6 @@ package finding
 
 import (
 	"context"
-	"io"
 	"log/slog"
 	"strings"
 	"sync"
@@ -16,7 +15,6 @@ import (
 	securityfindingv1 "github.com/eshu-hq/eshu-sdk/factschema/securityfinding/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func mustEncodeAWSResourceEnvelope(
@@ -50,7 +48,6 @@ func TestExtractControlPlaneMetadataCoversAllBranches(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 4, 15, 12, 0, 0, 0, time.UTC)
 	fence := generationFence{observedAt: now}
-	ctx := context.Background()
 
 	nonAWS := facts.Envelope{
 		FactID:   "f-non-aws",
@@ -61,15 +58,21 @@ func TestExtractControlPlaneMetadataCoversAllBranches(t *testing.T) {
 	tombstonedHub.IsTombstone = true
 
 	// Empty / tombstoned / non-AWS envelopes must not flip any control-plane flag.
-	empty := extractControlPlaneMetadata(ctx, "aws:123456789012:us-east-1", "gen-1", []facts.Envelope{nonAWS, tombstonedHub}, fence)
+	empty, q, err := extractControlPlaneMetadata("aws:123456789012:us-east-1", "gen-1", []facts.Envelope{nonAWS, tombstonedHub}, fence)
+	if err != nil || len(q) != 0 {
+		t.Fatalf("extractControlPlaneMetadata(empty) err=%v quarantined=%+v, want nil/none", err, q)
+	}
 	if empty.hasAnyControlPlane() {
 		t.Fatalf("expected all control-plane flags false for non-aws/tombstoned envelopes, got %+v", empty)
 	}
 
 	// Each resource type independently toggles only its expected service.
-	gdOnly := extractControlPlaneMetadata(ctx, "aws:123456789012:us-east-1", "gen-1", []facts.Envelope{
+	gdOnly, _, err := extractControlPlaneMetadata("aws:123456789012:us-east-1", "gen-1", []facts.Envelope{
 		mustEncodeAWSResourceEnvelope(t, "f-gd", awsv1.ResourceTypeGuardDutyDetector, "det-1", "123456789012", "us-east-1", nil, nil),
 	}, fence)
+	if err != nil {
+		t.Fatalf("extractControlPlaneMetadata(gdOnly) err = %v", err)
+	}
 	if !gdOnly.hasService("guardduty") || gdOnly.hasService("securityhub") || gdOnly.hasService("inspector2") || gdOnly.hasService("trustedadvisor") {
 		t.Fatalf("guardduty detector flags mismatch: %+v", gdOnly)
 	}
@@ -77,23 +80,32 @@ func TestExtractControlPlaneMetadataCoversAllBranches(t *testing.T) {
 		t.Fatalf("detector with nil attributes should emit 0 archived summaries, got %d", len(gdOnly.detectorArchived))
 	}
 
-	shOnly := extractControlPlaneMetadata(ctx, "aws:123456789012:us-east-1", "gen-1", []facts.Envelope{
+	shOnly, _, err := extractControlPlaneMetadata("aws:123456789012:us-east-1", "gen-1", []facts.Envelope{
 		mustEncodeAWSResourceEnvelope(t, "f-sh", "aws_securityhub_hub", "hub-1", "123456789012", "us-east-1", nil, nil),
 	}, fence)
+	if err != nil {
+		t.Fatalf("extractControlPlaneMetadata(shOnly) err = %v", err)
+	}
 	if !shOnly.hasService("securityhub") || shOnly.hasService("guardduty") || shOnly.hasService("inspector2") || shOnly.hasService("trustedadvisor") {
 		t.Fatalf("securityhub hub flags mismatch: %+v", shOnly)
 	}
 
-	inspOnly := extractControlPlaneMetadata(ctx, "aws:123456789012:us-east-1", "gen-1", []facts.Envelope{
+	inspOnly, _, err := extractControlPlaneMetadata("aws:123456789012:us-east-1", "gen-1", []facts.Envelope{
 		mustEncodeAWSResourceEnvelope(t, "f-insp", "aws_inspector2_account", "123456789012", "123456789012", "us-east-1", nil, nil),
 	}, fence)
+	if err != nil {
+		t.Fatalf("extractControlPlaneMetadata(inspOnly) err = %v", err)
+	}
 	if !inspOnly.hasService("inspector2") || inspOnly.hasService("guardduty") || inspOnly.hasService("securityhub") || inspOnly.hasService("trustedadvisor") {
 		t.Fatalf("inspector2 account flags mismatch: %+v", inspOnly)
 	}
 
-	taOnly := extractControlPlaneMetadata(ctx, "aws:123456789012:us-east-1", "gen-1", []facts.Envelope{
+	taOnly, _, err := extractControlPlaneMetadata("aws:123456789012:us-east-1", "gen-1", []facts.Envelope{
 		mustEncodeAWSResourceEnvelope(t, "f-ta", "aws_trusted_advisor_account", "123456789012", "123456789012", "us-east-1", nil, nil),
 	}, fence)
+	if err != nil {
+		t.Fatalf("extractControlPlaneMetadata(taOnly) err = %v", err)
+	}
 	if len(taOnly.findingServices()) != 0 || !taOnly.hasService("trustedadvisor") {
 		t.Fatalf("trusted advisor account flags mismatch: %+v", taOnly)
 	}
@@ -164,7 +176,10 @@ func TestExtractGuardDutyDetectorArchivedSummaryBranches(t *testing.T) {
 	olderEnv.ObservedAt = now
 	newerEnv := mustEncodeAWSResourceEnvelope(t, "f-gd-new", awsv1.ResourceTypeGuardDutyDetector, "det-dup", "123456789012", "us-east-1", map[string]any{"archived_finding_count": 11}, nil)
 	newerEnv.ObservedAt = now.Add(5 * time.Minute)
-	cpRev := extractControlPlaneMetadata(context.Background(), "aws:123456789012:us-east-1:guardduty", "gen-1", []facts.Envelope{newerEnv, olderEnv}, fence)
+	cpRev, _, err := extractControlPlaneMetadata("aws:123456789012:us-east-1:guardduty", "gen-1", []facts.Envelope{newerEnv, olderEnv}, fence)
+	if err != nil {
+		t.Fatalf("extractControlPlaneMetadata(cpRev) err = %v", err)
+	}
 	if len(cpRev.detectorArchived) != 1 || cpRev.detectorArchived[0].ArchivedFindingCount != 11 {
 		t.Fatalf("expected newer detector archived summary count=11 to win over later older envelope, got %+v", cpRev.detectorArchived)
 	}
@@ -354,28 +369,30 @@ func (h *captureLogHandler) Handle(_ context.Context, r slog.Record) error {
 func (h *captureLogHandler) WithAttrs(_ []slog.Attr) slog.Handler { return h }
 func (h *captureLogHandler) WithGroup(_ string) slog.Handler      { return h }
 
-func TestExtractControlPlaneMetadataLogsDecodeFailureWarning(t *testing.T) {
-	capHandler := &captureLogHandler{}
-	_ = testlogging.CaptureSlogDefault(t, func(_ io.Writer) slog.Handler { return capHandler })
+func TestExtractControlPlaneMetadataQuarantinesDecodeFailureAndFailsUnsupportedMajor(t *testing.T) {
+	t.Parallel()
 
 	badAWS := facts.Envelope{
 		FactID:        "f-bad-aws",
 		FactKind:      cloud.AWSResourceFactKind,
 		SchemaVersion: "1.0.0",
-		Payload:       map[string]any{"account_id": 12345}, // malformed schema payload
+		Payload:       map[string]any{"account_id": 12345},
 	}
-	_ = extractControlPlaneMetadata(context.Background(), "aws:123456789012:us-east-1", "gen-warn", []facts.Envelope{badAWS}, generationFence{observedAt: time.Now().UTC()})
+	cp, quarantined, err := extractControlPlaneMetadata("aws:123456789012:us-east-1", "gen-warn", []facts.Envelope{badAWS}, generationFence{observedAt: time.Now().UTC()})
+	if err != nil {
+		t.Fatalf("expected non-fatal quarantine for malformed aws_resource, got error: %v", err)
+	}
+	if cp.hasAnyControlPlane() {
+		t.Fatalf("expected no control-plane services observed, got %+v", cp)
+	}
+	if len(quarantined) != 1 || quarantined[0].FactID != "f-bad-aws" || quarantined[0].FactKind != cloud.AWSResourceFactKind {
+		t.Fatalf("quarantined = %+v, want 1 aws_resource entry for f-bad-aws", quarantined)
+	}
 
-	capHandler.mu.Lock()
-	defer capHandler.mu.Unlock()
-	var sawWarn bool
-	for _, rec := range capHandler.records {
-		if rec.level == slog.LevelWarn && strings.Contains(rec.msg, "undecodable aws_resource") {
-			sawWarn = true
-		}
-	}
-	if !sawWarn {
-		t.Fatalf("expected WarnContext log on DecodeAWSResource failure, got records=%+v", capHandler.records)
+	fatalAWS := mustEncodeAWSResourceEnvelope(t, "f-fatal-aws", awsv1.ResourceTypeGuardDutyDetector, "det-1", "123456789012", "us-east-1", nil, nil)
+	fatalAWS.SchemaVersion = "99.0.0"
+	if _, _, err := extractControlPlaneMetadata("aws:123456789012:us-east-1", "gen-fatal", []facts.Envelope{fatalAWS}, generationFence{observedAt: time.Now().UTC()}); err == nil {
+		t.Fatal("expected fatal error for unsupported aws_resource schema major")
 	}
 }
 

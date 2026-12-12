@@ -4,21 +4,20 @@
 package finding
 
 import (
-	"context"
-	"log/slog"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/redact"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
-	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
 const redactedMarkerPrefix = "redacted:hmac-sha256:"
@@ -51,18 +50,34 @@ func (c controlPlaneExtraction) hasAnyControlPlane() bool {
 	return len(c.observedControlServices) > 0
 }
 
+// isControlPlaneResourceType reports whether an aws_resource type is one of
+// the security control-plane types this pass consumes.
+func isControlPlaneResourceType(resourceType string) bool {
+	switch resourceType {
+	case awsv1.ResourceTypeGuardDutyDetector,
+		"aws_securityhub_hub",
+		"aws_inspector2_account",
+		"aws_trusted_advisor_account",
+		"aws_organizations_account":
+		return true
+	default:
+		return false
+	}
+}
+
 func extractControlPlaneMetadata(
-	ctx context.Context,
 	scopeID string,
 	generationID string,
 	envelopes []facts.Envelope,
 	fence generationFence,
-) controlPlaneExtraction {
+) (controlPlaneExtraction, []factdecode.QuarantinedFact, error) {
+	scopeAcct, _, _, scopeIsAWS := cloudjoin.ParseAWSScopeID(scopeID)
 	out := controlPlaneExtraction{
 		observedControlServices: make(map[string]struct{}),
 	}
 	detectorsByUID := make(map[string]secfinding.DetectorArchivedSummary)
 	accountsByID := make(map[string]cloudposture.AccountMetadataRow)
+	var quarantined []factdecode.QuarantinedFact
 
 	for _, env := range envelopes {
 		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
@@ -70,16 +85,29 @@ func extractControlPlaneMetadata(
 		}
 		res, err := schemadecode.DecodeAWSResource(env)
 		if err != nil {
-			slog.WarnContext(
-				ctx, "skipping undecodable aws_resource envelope during cloud security control-plane extraction",
-				log.ScopeID(scopeID),
-				log.GenerationID(generationID),
-				slog.String("fact_id", env.FactID),
-				slog.String("error", err.Error()),
-			)
+			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			if fatal != nil {
+				return controlPlaneExtraction{}, nil, fatal
+			}
+			if ok {
+				quarantined = append(quarantined, q)
+			}
 			continue
 		}
 		rt := strings.ToLower(strings.TrimSpace(res.ResourceType))
+		// A control-plane resource for another account than the AWS scope's
+		// is quarantined like the sibling extract decoders reject it: it
+		// covers no service and writes no foreign account metadata. Other
+		// aws_resource types are not this pass's input and stay ignored.
+		if scopeIsAWS && isControlPlaneResourceType(rt) && strings.TrimSpace(res.AccountID) != scopeAcct {
+			quarantined = append(quarantined, factdecode.QuarantinedFact{
+				FactID:         env.FactID,
+				FactKind:       env.FactKind,
+				Field:          "account_id",
+				Classification: factschema.ClassificationInputInvalid,
+			})
+			continue
+		}
 		switch rt {
 		case awsv1.ResourceTypeGuardDutyDetector:
 			out.observedControlServices["guardduty"] = struct{}{}
@@ -124,7 +152,7 @@ func extractControlPlaneMetadata(
 			out.accountMetadata = append(out.accountMetadata, accountsByID[id])
 		}
 	}
-	return out
+	return out, quarantined, nil
 }
 
 func extractGuardDutyDetectorArchivedSummary(

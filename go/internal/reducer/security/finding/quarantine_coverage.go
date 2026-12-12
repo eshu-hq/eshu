@@ -18,9 +18,10 @@ import (
 
 // quarantinedInspector2Evidence reports whether the pass quarantined Inspector2
 // evidence of this scope's account: a posture fact (only Inspector2 emits
-// them), or an aws_warning or finding naming inspector2 or "inspector". Such a
-// pass cannot say inspector2 is absent, so malformed input never wipes postures
-// (eshu-hq/eshu#12531). A fact naming another account (string or integral JSON
+// them), an aws_inspector2_account control-plane resource, or an aws_warning or
+// finding naming inspector2 or "inspector". Such a pass cannot say inspector2
+// is absent, so malformed input never wipes postures (eshu-hq/eshu#12531,
+// eshu-hq/eshu#12524). A fact naming another account (string or integral JSON
 // number) is not evidence for this scope. One with no readable account_id
 // cannot be attributed elsewhere and was loaded for this scope, so it counts.
 func quarantinedInspector2Evidence(
@@ -28,8 +29,30 @@ func quarantinedInspector2Evidence(
 	envelopes []facts.Envelope,
 	quarantined []factdecode.QuarantinedFact,
 ) bool {
+	anyEvidence, _ := quarantinedInspector2Signals(scopeID, envelopes, quarantined)
+	return anyEvidence
+}
+
+// quarantinedInspector2PostureEvidence is the posture subset of
+// quarantinedInspector2Evidence: a posture fact or an aws_inspector2_account
+// control-plane resource. It gates a cut posture read, because a quarantined
+// posture row means the cut's row set is not known complete.
+func quarantinedInspector2PostureEvidence(
+	scopeID string,
+	envelopes []facts.Envelope,
+	quarantined []factdecode.QuarantinedFact,
+) bool {
+	_, postureEvidence := quarantinedInspector2Signals(scopeID, envelopes, quarantined)
+	return postureEvidence
+}
+
+func quarantinedInspector2Signals(
+	scopeID string,
+	envelopes []facts.Envelope,
+	quarantined []factdecode.QuarantinedFact,
+) (anyEvidence, postureEvidence bool) {
 	if len(quarantined) == 0 {
-		return false
+		return false, false
 	}
 	ids := make(map[string]struct{}, len(quarantined))
 	for _, q := range quarantined {
@@ -47,7 +70,13 @@ func quarantinedInspector2Evidence(
 		var serviceKey string
 		switch env.FactKind {
 		case cloud.ResourceVulnerabilityPostureFactKind:
-			return true
+			return true, true
+		case cloud.AWSResourceFactKind:
+			rawType, _ := env.Payload["resource_type"].(string)
+			if strings.EqualFold(strings.TrimSpace(rawType), "aws_inspector2_account") {
+				return true, true
+			}
+			continue
 		case cloud.AWSWarningFactKind:
 			serviceKey = "service_kind"
 		case cloud.SecurityFindingFactKind:
@@ -57,10 +86,10 @@ func quarantinedInspector2Evidence(
 		}
 		raw, _ := env.Payload[serviceKey].(string)
 		if service, ok := secfinding.WarningCoverageService(raw); ok && service == "inspector2" {
-			return true
+			anyEvidence = true
 		}
 	}
-	return false
+	return anyEvidence, false
 }
 
 const maxAWSAccountID = 999999999999
@@ -119,4 +148,45 @@ func formatDecimalAccountID(raw string) string {
 		n = n*10 + uint64(s[i]-'0')
 	}
 	return formatNumericAccountID(n)
+}
+
+func (c batchServiceCoverage) quarantinedWithoutDecodedEvidence() bool {
+	return c.hasQuarantined && !c.hasDecodedEvidence
+}
+
+// shouldPersistPostures reports whether the pass replaces the scope's posture
+// set. A cut posture read replaces it too (its rows plus the host's carried
+// rows are the set), as does a pass that retracts inspector2 as absent. A
+// quarantined-only generation leaves postures untouched, and so does a cut
+// beside quarantined Inspector2 posture/control-plane evidence when no decoded
+// Inspector2 posture, control-plane resource, or non-truncation warning sits
+// beside it (eshu-hq/eshu#12524).
+func (c batchServiceCoverage) shouldPersistPostures() bool {
+	_, warned := c.warningServices["inspector2"]
+	_, cut := c.postureCuts["inspector2"]
+	if c.hasPostures || c.controlPlane.hasService("inspector2") || warned {
+		return true
+	}
+	if cut {
+		return !c.quarantinedInspector2Posture
+	}
+	if c.quarantinedWithoutDecodedEvidence() {
+		return false
+	}
+	return c.serviceSlice == "inspector2" || c.inspector2Absent()
+}
+
+// inspector2Absent reports whether a multi-service pass retracts findings while
+// the generation names nothing for inspector2, so the scope keeps no postures
+// (eshu-hq/eshu#12531). Postures can exist without any inspector2 finding, so
+// this does not depend on the finding sources the graph lists. A generation
+// that names inspector2 through findings only is not absent, and neither is one
+// whose inspector2 evidence was quarantined.
+func (c batchServiceCoverage) inspector2Absent() bool {
+	if c.serviceSlice != "" || c.quarantinedInspector2 || !c.shouldRetractFindings() {
+		return false
+	}
+	_, observed := c.observedFindingServices["inspector2"]
+	_, legacy := c.observedFindingServices["inspector"]
+	return !observed && !legacy
 }

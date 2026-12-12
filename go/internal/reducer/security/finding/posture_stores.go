@@ -138,13 +138,21 @@ type batchServiceCoverage struct {
 	// scope's account. It covers nothing; it only keeps inspector2 from
 	// counting as absent.
 	quarantinedInspector2 bool
-	hasFindings           bool
-	hasPostures           bool
-	hasTAChecks           bool
-	hasTAResources        bool
-	hasAccountMeta        bool
-	emptyGeneration       bool
-	controlPlane          controlPlaneExtraction
+	// quarantinedInspector2Posture is the posture subset of that evidence; it
+	// gates a cut posture read (its row set is not known complete).
+	quarantinedInspector2Posture bool
+	// hasQuarantined records that at least one fact in the generation was
+	// quarantined as input_invalid. When paired with no decoded evidence, the
+	// generation is neither empty nor a slice wipe (eshu-hq/eshu#12524).
+	hasQuarantined     bool
+	hasDecodedEvidence bool
+	hasFindings        bool
+	hasPostures        bool
+	hasTAChecks        bool
+	hasTAResources     bool
+	hasAccountMeta     bool
+	emptyGeneration    bool
+	controlPlane       controlPlaneExtraction
 }
 
 func (c batchServiceCoverage) warningServiceNames() []string {
@@ -183,6 +191,8 @@ func computeBatchServiceCoverage(
 	postureCuts map[string]struct{},
 	hasTransientTAWarning bool,
 	quarantinedInspector2 bool,
+	quarantinedInspector2Posture bool,
+	hasQuarantined bool,
 ) batchServiceCoverage {
 	_, _, rawSlice, _ := cloudjoin.ParseAWSScopeID(scopeID)
 	serviceSlice := normalizeScopeServiceSlice(rawSlice)
@@ -229,57 +239,39 @@ func computeBatchServiceCoverage(
 	// only finding evidence is one is not empty, so its other listed
 	// finding services retract as absent. A covering TA warning likewise
 	// keeps the generation from counting as empty; a transient TA warning
-	// does not. An empty generation is the one logged as empty_generation.
-	emptyGen := !hasFindings && !hasPostures && !hasTAChecks && !hasTAResources &&
-		!hasAccountMeta && !controlPlane.hasAnyControlPlane() && len(warningServices) == 0 && !hasTAWarning
+	// does not. A generation with quarantined facts and no decoded evidence is
+	// never empty and retracts nothing (eshu-hq/eshu#12524).
+	hasDecodedEvidence := hasFindings || hasPostures || hasTAChecks || hasTAResources ||
+		hasAccountMeta || controlPlane.hasAnyControlPlane() || len(warningServices) > 0 || hasTAWarning
+	emptyGen := !hasDecodedEvidence && !hasQuarantined
 	return batchServiceCoverage{
-		rawSlice:                rawSlice,
-		serviceSlice:            serviceSlice,
-		observedFindingServices: observed,
-		factServices:            factServices,
-		warningServices:         warningServices,
-		taWarning:               taWarning,
-		hasTAWarning:            hasTAWarning,
-		hasTransientTAWarning:   hasTransientTAWarning,
-		postureCuts:             postureCuts,
-		quarantinedInspector2:   quarantinedInspector2,
-		hasFindings:             hasFindings,
-		hasPostures:             hasPostures,
-		hasTAChecks:             hasTAChecks,
-		hasTAResources:          hasTAResources,
-		hasAccountMeta:          hasAccountMeta,
-		emptyGeneration:         emptyGen,
-		controlPlane:            controlPlane,
+		rawSlice:                     rawSlice,
+		serviceSlice:                 serviceSlice,
+		observedFindingServices:      observed,
+		factServices:                 factServices,
+		warningServices:              warningServices,
+		taWarning:                    taWarning,
+		hasTAWarning:                 hasTAWarning,
+		hasTransientTAWarning:        hasTransientTAWarning,
+		postureCuts:                  postureCuts,
+		quarantinedInspector2:        quarantinedInspector2,
+		quarantinedInspector2Posture: quarantinedInspector2Posture,
+		hasQuarantined:               hasQuarantined,
+		hasDecodedEvidence:           hasDecodedEvidence,
+		hasFindings:                  hasFindings,
+		hasPostures:                  hasPostures,
+		hasTAChecks:                  hasTAChecks,
+		hasTAResources:               hasTAResources,
+		hasAccountMeta:               hasAccountMeta,
+		emptyGeneration:              emptyGen,
+		controlPlane:                 controlPlane,
 	}
-}
-
-// shouldPersistPostures reports whether the pass replaces the scope's posture
-// set. A cut posture read replaces it too: its rows plus the ones the host
-// carried forward are the set, so rows past the carry bound are pruned. So does
-// a pass that retracts inspector2 as absent.
-func (c batchServiceCoverage) shouldPersistPostures() bool {
-	_, warned := c.warningServices["inspector2"]
-	_, cut := c.postureCuts["inspector2"]
-	return c.hasPostures || c.controlPlane.hasService("inspector2") || c.serviceSlice == "inspector2" || warned || cut ||
-		c.inspector2Absent()
-}
-
-// inspector2Absent reports whether a multi-service pass retracts findings while
-// the generation names nothing for inspector2, so the scope keeps no postures
-// (eshu-hq/eshu#12531). Postures can exist without any inspector2 finding, so
-// this does not depend on the finding sources the graph lists. A generation
-// that names inspector2 through findings only is not absent, and neither is one
-// whose inspector2 evidence was quarantined.
-func (c batchServiceCoverage) inspector2Absent() bool {
-	if c.serviceSlice != "" || c.quarantinedInspector2 || !c.shouldRetractFindings() {
-		return false
-	}
-	_, observed := c.observedFindingServices["inspector2"]
-	_, legacy := c.observedFindingServices["inspector"]
-	return !observed && !legacy
 }
 
 func (c batchServiceCoverage) shouldRetractFindings() bool {
+	if c.quarantinedWithoutDecodedEvidence() {
+		return false
+	}
 	return len(c.observedFindingServices) > 0 || isFindingServiceSlice(c.serviceSlice) ||
 		(c.serviceSlice == "" && c.emptyGeneration)
 }
@@ -294,15 +286,15 @@ func (c batchServiceCoverage) shouldPersistFindings() bool {
 // loader ran in this generation, so the checks it committed are its whole
 // answer and prior checks absent from the generation retract
 // (eshu-hq/eshu#12523). A trustedadvisor slice replaces its checks too,
-// except when the generation's only TA signal is a transient TA warning: no
-// TA facts, no control-plane fact, and no covering warning, so the prior
-// checks stay. A truly empty trustedadvisor slice still retracts.
+// except when the generation's only TA signal is a transient TA warning or it
+// has quarantined facts with no decoded evidence (eshu-hq/eshu#12524). A truly empty trustedadvisor slice
+// still retracts.
 func (c batchServiceCoverage) shouldPersistTAChecks() bool {
 	if c.hasTAChecks || c.hasTAResources || c.hasTAWarning || c.controlPlane.hasService("trustedadvisor") {
 		return true
 	}
 	if c.serviceSlice == "trustedadvisor" {
-		return !c.hasTransientTAWarning
+		return !c.hasTransientTAWarning && !c.quarantinedWithoutDecodedEvidence()
 	}
 	return false
 }
@@ -312,7 +304,13 @@ func (c batchServiceCoverage) shouldPersistTAResources() bool {
 }
 
 func (c batchServiceCoverage) shouldPersistAccountMetadata() bool {
-	return c.hasAccountMeta || c.controlPlane.hasService("organizations") || c.serviceSlice == "organizations"
+	if c.hasAccountMeta || c.controlPlane.hasService("organizations") {
+		return true
+	}
+	if c.serviceSlice == "organizations" {
+		return !c.quarantinedWithoutDecodedEvidence()
+	}
+	return false
 }
 
 func logCloudPostureWriteResult(

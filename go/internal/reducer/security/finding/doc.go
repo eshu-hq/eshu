@@ -19,15 +19,32 @@
 // nothing for is absent and keeps no findings. The pass retracts when the
 // generation names a finding service (finding or posture facts, a control-plane
 // resource, or a live aws_warning naming guardduty, securityhub, or inspector2)
-// or holds no evidence at all, and a scope dedicated to a finding service
-// retracts that service whenever the pass runs. The finding store write prunes
-// the same source services the graph retraction covers: the whole scope on a
-// multi-service scope, and on a dedicated scope only the services the
-// generation observed plus the slice's own finding service (with the legacy
-// inspector token), so neither store drops a finding the other keeps
-// (eshu-hq/eshu#12543). A first-generation pass skips graph retraction, so its
-// finding, posture, and Trusted Advisor writes are not complete and prune
-// nothing. A warning covers its service
+// or holds no evidence and no quarantined facts at all. A scope dedicated to
+// a finding service likewise retracts that service, except when the
+// generation has quarantined facts and no decoded security or control-plane
+// evidence. The finding store write prunes the same source services the graph
+// retraction covers: the whole scope on a multi-service scope, and on a
+// dedicated scope only the services the generation observed plus the slice's
+// own finding service (with the legacy inspector token), so neither store
+// drops a finding the other keeps (eshu-hq/eshu#12543). A first-generation
+// pass skips graph retraction, so its finding, posture, and Trusted Advisor
+// writes are not complete and prune nothing. Decoded evidence means decoded
+// finding, posture, or Trusted Advisor facts, account metadata, a
+// control-plane resource, or a covering warning; unrelated non-security facts
+// (a valid non-control-plane aws_resource, a tombstone) and an inspector2
+// posture-truncated warning do not count. Every undecodable fact (including
+// undecodable aws_resource payloads) is quarantined as input_invalid
+// (eshu-hq/eshu#12524), while an unsupported schema major fails the work item.
+// A control-plane aws_resource whose account_id is not the AWS scope's account
+// is quarantined the same way. An undecodable aws_resource missing
+// resource_type is quarantined as input_invalid, and when valid sibling
+// findings are present it cannot be attributed to Inspector2 specifically.
+// When a generation has quarantined facts and no decoded security or
+// control-plane evidence, even if unrelated non-security facts or an
+// inspector2 posture-truncated warning sit beside them, it does not count as
+// empty, so finding retraction is skipped in the graph and the Postgres
+// read-model stores on either multi-service or dedicated sliced scopes (a cut
+// posture read is the posture exception below). A warning covers its service
 // whatever its kind or error class, because the collector attempted the service
 // in this generation, so the service's records in the generation are its whole
 // answer: whatever it did commit, including rows carried forward after a
@@ -39,7 +56,8 @@
 // sources the graph lists, because postures exist without findings. A
 // generation that names inspector2 through findings only leaves postures
 // alone, and so does one whose inspector2 evidence for the scope's account was
-// quarantined (a posture fact, or a warning or finding naming inspector2), so
+// quarantined (a posture fact, an aws_inspector2_account control-plane resource,
+// or a warning or finding naming inspector2), so
 // malformed input never turns into absence. On a dedicated scope only that
 // service's warning counts. A finding-service warning whose account_id is not
 // the scope's account is
@@ -71,8 +89,13 @@
 // (eshu-hq/eshu#12540) reports a cut Inspector2 posture read. The same effect
 // on another service's warning is an ordinary loader failure that covers that
 // service. The inspector2 warning covers no finding service and so changes no
-// finding retraction: a generation holding only that warning
-// retracts findings like an empty one, on any slice too. The pass
-// still replaces the posture set with the rows in the generation: the rows the
-// cut read emitted and the rows the collector host carried forward.
+// finding retraction: a generation holding only that warning (with no
+// quarantined facts) retracts findings like an empty one, on any slice too; if
+// quarantined facts sit beside it with no decoded security or control-plane
+// evidence, finding retraction is skipped. The pass still replaces the
+// posture set with the rows in the generation — the rows the cut read emitted
+// and the rows the collector host carried forward — unless no decoded
+// Inspector2 posture, control-plane resource, or non-truncation warning sits
+// beside quarantined Inspector2 posture or control-plane evidence, in which
+// case postures stay untouched.
 package finding
