@@ -478,3 +478,18 @@ func TestGetEcosystemDependencyGraphMatchFiltersByNameAndSlug(t *testing.T) {
 		}
 	}
 }
+
+// TestGetEcosystemDependencyGraphNilBackendReturns503WithoutRetryAfter pins the
+// OpenAPI config-state contract: a nil graph backend answers 503 with no
+// Retry-After header, matching sibling getGraphSummaryPacket.
+func TestGetEcosystemDependencyGraphNilBackendReturns503WithoutRetryAfter(t *testing.T) {
+	t.Parallel()
+	handler := &InfraHandler{Profile: ProfileProduction}
+	rec := serveEcosystemDependencyGraph(t, handler, "/api/v0/ecosystem/dependency-graph")
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503; body=%s", rec.Code, rec.Body.String())
+	}
+	if retryAfter := rec.Header().Get("Retry-After"); retryAfter != "" {
+		t.Fatalf("Retry-After = %q, want empty for unconfigured backend", retryAfter)
+	}
+}

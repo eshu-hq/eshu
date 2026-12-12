@@ -145,7 +145,7 @@ func (h *InfraHandler) getEcosystemDependencyGraph(w http.ResponseWriter, r *htt
 		return
 	}
 	if h.Neo4j == nil {
-		writeReadFailure(w, r, errGraphNotConfigured, "platform_impact.context_overview", ecosystemDependencyGraphReadFailedMessage)
+		WriteError(w, http.StatusServiceUnavailable, "ecosystem dependency graph is unavailable")
 		return
 	}
 
