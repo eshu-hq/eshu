@@ -469,3 +469,7 @@ if [ $((pass + skips)) -ne "${expected_assertions}" ]; then
     $((pass + skips)) "${pass}" "${skips}" "${expected_assertions}" >&2
   exit 1
 fi
+
+# Signal cases (#12605) live in their own suite, which pins its own
+# assertion total, so both files stay under the script line cap.
+bash "${repo_root}/scripts/test-verify-go-deadcode-signals.sh"
