@@ -169,3 +169,29 @@ func TestOpenContentReaderTestDBDefaultsMatchTheirColumnHelpers(t *testing.T) {
 		})
 	}
 }
+
+// TestOpenContentReaderTestDBServesQueuedBatchCoverageSummary pins the
+// batch rollup read behind the ecosystem dependency graph: a queued result
+// declaring the seven-column batch shape (repo_id plus the six rollup
+// columns) stands the incidental summary-miss default down, so the batch
+// query receives the queued rows instead of an empty default.
+func TestOpenContentReaderTestDBServesQueuedBatchCoverageSummary(t *testing.T) {
+	t.Parallel()
+
+	columns := []string{"repo_id", "file_count", "entity_count", "file_indexed_at", "entity_indexed_at", "languages", "entity_types"}
+	db := contentreader.OpenReaderTestDB(t, []contentreader.ReaderQueryResult{
+		{Columns: columns, Rows: [][]driver.Value{{"repo-1", int64(3), int64(4), nil, nil, nil, nil}}},
+	})
+
+	got := queryColumns(t, db,
+		"SELECT repo_id, file_count, entity_count, file_indexed_at, entity_indexed_at, languages, entity_types "+
+			"FROM repository_content_coverage_summaries WHERE repo_id = ANY($1)", "repo-1")
+	if len(got) != len(columns) {
+		t.Fatalf("columns = %v, want the queued batch shape %v", got, columns)
+	}
+	for i, want := range columns {
+		if got[i] != want {
+			t.Fatalf("columns[%d] = %q, want %q (full set %v)", i, got[i], want, got)
+		}
+	}
+}
