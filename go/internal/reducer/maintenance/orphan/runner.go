@@ -202,7 +202,7 @@ func (r *Runner) RunOnce(ctx context.Context) (Result, error) {
 			); err != nil && r.Logger != nil {
 				r.Logger.WarnContext(
 					releaseCtx,
-					"graph orphan sweep partition lease release failed; the lease expires on its TTL",
+					"graph orphan sweep partition lease release failed; the lease may stay held until its TTL",
 					slog.Int("partition_id", graphOrphanSweepLeasePartitionID),
 					slog.Int("partition_count", graphOrphanSweepLeasePartitionCount),
 					slog.String("lease_owner", r.Config.leaseOwner()),

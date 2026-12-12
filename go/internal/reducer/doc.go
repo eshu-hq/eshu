@@ -56,10 +56,13 @@
 // The release COMMIT is inside the release bound: the pgx stdlib driver commits
 // on the context the transaction began with, so the caller returns at its
 // deadline. There pgx closes the connection and sends a cancel request. A
-// COMMIT that has not yet flushed its commit record aborts on it: the release
-// rolls back and the lease stays held until its TTL. A COMMIT already past
-// that point (for example waiting on synchronous replication) commits despite
-// the cancel, and so does one whose cancel request cannot reach the server.
+// COMMIT cancelled while PostgreSQL still runs pre-commit work (deferred
+// triggers and constraint checks; this release has none) aborts, and the lease
+// stays held until its TTL. Once PostgreSQL starts writing the commit record
+// (HOLD_INTERRUPTS in CommitTransaction), it holds the cancel: a COMMIT waiting
+// on WAL flush or synchronous replication commits despite it, as does one whose
+// cancel never reaches the server. The caller's error does not say whether the
+// release committed.
 // Workload projection inputs and deployable-unit correlation gate their
 // foreign resolved-relationship read on the corpus fence through
 // readCorpusFencedResolvedRelationships. A store implementing

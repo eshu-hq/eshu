@@ -144,14 +144,17 @@ func TestReleasePartitionLeaseQueuesBehindBlockedClaimAgainstPostgres(t *testing
 //
 // When the deadline fires mid-COMMIT, pgx closes the connection and sends the
 // server a cancel request (pgconn asyncClose). The proof stalls the COMMIT in
-// the deferred-trigger phase, before the commit record is flushed, so the
-// cancel aborts it and the release rolls back: the lease stays held and expires
-// on its TTL. That outcome is specific to this phase. A COMMIT already past its
-// local WAL flush, such as one waiting on synchronous replication, commits
-// despite the cancel (PostgreSQL warns "canceling wait for synchronous
-// replication due to user request ... already committed locally"), and so does
-// one whose cancel request cannot reach the server. Either way the caller is
-// back at its deadline.
+// a deferred trigger, which runs before CommitTransaction calls
+// HOLD_INTERRUPTS (PostgreSQL REL_18_STABLE xact.c:2358, before
+// RecordTransactionCommit at :2381), so the cancel aborts it and the release
+// rolls back: the lease stays held until its TTL. That abort is specific to
+// pre-commit work (deferred triggers and constraint checks; the production
+// release has none). Once PostgreSQL starts writing the commit record it holds
+// the cancel: a COMMIT waiting on WAL flush or synchronous replication commits
+// despite it (sync rep warns "canceling wait for synchronous replication due
+// to user request ... already committed locally"), as does one whose cancel
+// never reaches the server. The caller's error does not say whether the
+// release committed; either way the caller is back at its deadline.
 func TestReleasePartitionLeaseCommitHonorsCallerDeadlineAgainstPostgres(t *testing.T) {
 	dsn := os.Getenv("ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN")
 	if dsn == "" {
@@ -231,19 +234,21 @@ func proveReleaseCommitHonorsDeadline(t *testing.T, dsn string, wrap func(*sql.D
 	releaseDone := make(chan error, 1)
 	go func() { releaseDone <- store.ReleasePartitionLease(releaseCtx, domain, 0, 4, owner) }()
 	// The stall must sit in COMMIT, or the proof bounds some other statement.
-	sawCommitStall := false
+	var stallPID int
 	var releaseErr error
 	for waiting := true; waiting; {
 		select {
 		case releaseErr = <-releaseDone:
 			waiting = false
 		case <-time.After(20 * time.Millisecond):
-			sawCommitStall = sawCommitStall || commitStallBackends(ctx, t, database, schemaName) > 0
+			if stallPID == 0 {
+				stallPID = findCommitStallBackendPID(ctx, t, database, schemaName)
+			}
 		}
 	}
 	elapsed := time.Since(started)
 
-	if !sawCommitStall {
+	if stallPID == 0 {
 		t.Fatalf("no backend was seen sleeping in COMMIT; the trigger did not stall the release COMMIT")
 	}
 	if elapsed > releaseDeadline+slack {
@@ -252,12 +257,13 @@ func proveReleaseCommitHonorsDeadline(t *testing.T, dsn string, wrap func(*sql.D
 	if !errors.Is(releaseErr, context.DeadlineExceeded) {
 		t.Fatalf("release error = %v, want context.DeadlineExceeded", releaseErr)
 	}
-	// The cancel ends the sleep at once; a backend still sleeping past the
-	// stall itself means the proof lost track of it.
+	// Wait until the stalled backend's transaction is gone (pid gone, or idle
+	// with no backend_xid), not only until PgSleep ends, so a slow rollback or
+	// a commit that survived a lost cancel finishes before the ownership read.
 	drainBy := started.Add(commitStall + slack)
-	for commitStallBackends(ctx, t, database, schemaName) > 0 {
+	for backendTransactionInFlight(ctx, t, database, schemaName, stallPID) {
 		if time.Now().After(drainBy) {
-			t.Fatalf("a COMMIT stall backend was still sleeping %s after the release started, longer than the %s stall", time.Since(started), commitStall)
+			t.Fatalf("COMMIT stall backend %d still had a transaction in flight %s after the release started, longer than the %s stall", stallPID, time.Since(started), commitStall)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -266,22 +272,51 @@ func proveReleaseCommitHonorsDeadline(t *testing.T, dsn string, wrap func(*sql.D
 	}
 }
 
-// commitStallBackends counts this proof's sessions executing COMMIT while
-// sleeping in pg_sleep, which only the proof's deferred trigger does. Sessions
-// are scoped by application_name, which openReleaseQueueProofDB sets to the
-// proof's unique schema name, so a concurrent session cannot be miscounted.
-func commitStallBackends(ctx context.Context, t *testing.T, database *sql.DB, applicationName string) int {
+// findCommitStallBackendPID returns the PID of this proof's session executing
+// COMMIT while sleeping in pg_sleep, which only the proof's deferred trigger
+// does, or 0 if none is currently sleeping there. Sessions are scoped by
+// application_name, which openReleaseQueueProofDB sets to the proof's unique
+// schema name, so a concurrent session cannot be misidentified.
+func findCommitStallBackendPID(ctx context.Context, t *testing.T, database *sql.DB, applicationName string) int {
 	t.Helper()
-	var n int
-	if err := database.QueryRowContext(ctx, `
-		SELECT count(*) FROM pg_catalog.pg_stat_activity
+	var pid int
+	err := database.QueryRowContext(ctx, `
+		SELECT pid FROM pg_catalog.pg_stat_activity
 		WHERE datname = current_database() AND application_name = $1
 		  AND state = 'active'
 		  AND wait_event = 'PgSleep' AND lower(btrim(query, E' \t\n;')) = 'commit'
-	`, applicationName).Scan(&n); err != nil {
-		t.Fatalf("count COMMIT stall backends: %v", err)
+		LIMIT 1
+	`, applicationName).Scan(&pid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0
 	}
-	return n
+	if err != nil {
+		t.Fatalf("find COMMIT stall backend PID: %v", err)
+	}
+	return pid
+}
+
+// backendTransactionInFlight reports whether pid still has a transaction in
+// flight: false once the backend is gone from pg_stat_activity, or is idle
+// with no backend_xid.
+func backendTransactionInFlight(ctx context.Context, t *testing.T, database *sql.DB, applicationName string, pid int) bool {
+	t.Helper()
+	var (
+		state  string
+		hasXID bool
+	)
+	err := database.QueryRowContext(ctx, `
+		SELECT COALESCE(state, ''), backend_xid IS NOT NULL
+		FROM pg_catalog.pg_stat_activity
+		WHERE datname = current_database() AND application_name = $1 AND pid = $2
+	`, applicationName, pid).Scan(&state, &hasXID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false
+	}
+	if err != nil {
+		t.Fatalf("inspect COMMIT stall backend %d: %v", pid, err)
+	}
+	return state != "idle" || hasXID
 }
 
 // leaseOwner reads the domain's lease owner; "" means released.

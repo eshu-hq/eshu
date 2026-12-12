@@ -107,7 +107,7 @@ func TestRepoDependencyLeaseReleaseFailureNamesTheClaimError(t *testing.T) {
 	if _, err := runner.processOnce(context.Background(), time.Now().UTC()); !errors.Is(err, errAmbiguousRepoDependencyClaim) {
 		t.Fatalf("processOnce() error = %v, want the claim error", err)
 	}
-	release := findRepoDependencyLogRecord(t, logs.String(), "repo dependency partition lease release failed; the lease expires on its TTL")
+	release := findRepoDependencyLogRecord(t, logs.String(), "repo dependency partition lease release failed; the lease may stay held until its TTL")
 	for _, key := range []string{"domain", "partition_id", "partition_count", "lease_owner"} {
 		if _, ok := release[key]; !ok {
 			t.Fatalf("release warning lacks %q, so it cannot be linked to the claim:\n%s", key, logs.String())
@@ -136,7 +136,7 @@ func TestRepoDependencyLeaseReleaseFailureAtCycleExitNamesNoClaimError(t *testin
 	runner.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
 
 	runner.releasePartitionLease(context.Background(), nil)
-	release := findRepoDependencyLogRecord(t, logs.String(), "repo dependency partition lease release failed; the lease expires on its TTL")
+	release := findRepoDependencyLogRecord(t, logs.String(), "repo dependency partition lease release failed; the lease may stay held until its TTL")
 	if got := release["release_trigger"]; got != "cycle_exit" {
 		t.Fatalf("release_trigger = %v, want cycle_exit", got)
 	}
