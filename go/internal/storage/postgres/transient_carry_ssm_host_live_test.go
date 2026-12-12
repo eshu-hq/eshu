@@ -71,7 +71,7 @@ func awsCarryTrustedAdvisorFact(generationID, kind, key string, region any, obse
 	})
 }
 
-func seedSSMHeavyBaseline(t *testing.T, p *awsCarryProof, hosts int, buckets int, observed time.Time) {
+func seedSSMHeavyBaseline(t *testing.T, p *awsCarryProof, hosts, buckets int, observed time.Time) {
 	t.Helper()
 	envelopes := make([]facts.Envelope, 0, hosts*2+buckets)
 	for i := range hosts {

@@ -41,8 +41,8 @@ func (r *countFakeRows) Scan(dest ...any) error {
 		return r.scanErr
 	}
 	row := r.rows[r.index-1]
-	*(dest[0].(*int)) = row[0]
-	*(dest[1].(*int)) = row[1]
+	*dest[0].(*int) = row[0]
+	*dest[1].(*int) = row[1]
 	return nil
 }
 
@@ -239,6 +239,104 @@ func TestEvaluateNonCarriedGuardChecksSecondaryActiveSide(t *testing.T) {
 			// Ensure LogAttrs is well-formed and non-empty.
 			if len(outcome.LogAttrs()) == 0 {
 				t.Fatal("LogAttrs() is empty")
+			}
+		})
+	}
+}
+
+func TestCountNonCarriedPriorFactsKeepsGlobalKinds(t *testing.T) {
+	t.Parallel()
+	obs := ssmObserver(t, awscarry.ServiceTrustedAdvisor, "us-east-1")
+	q := &scriptedCountQueryer{byGen: map[string]struct {
+		rows db.Rows
+		err  error
+	}{"gen-1": {rows: &countFakeRows{rows: [][]int{{3, 0}}}}}}
+
+	if _, err := CountNonCarriedPriorFacts(context.Background(), q, "scope-1", "gen-1", obs.FailedSlices()); err != nil {
+		t.Fatalf("CountNonCarriedPriorFacts() error = %v", err)
+	}
+	want := []string{cloud.TrustedAdvisorCheckFactKind, cloud.TrustedAdvisorResourceFactKind}
+	slices.Sort(want)
+	if got := []string(q.calls[0].args[5].(array.StringArray)); !slices.Equal(got, want) {
+		t.Fatalf("globalKinds = %v, want %v", got, want)
+	}
+}
+
+func TestEvaluateNonCarriedGuardSecondaryProbeConditions(t *testing.T) {
+	t.Parallel()
+
+	// The primary side passes when 900 of its 1000 rows are excluded and
+	// refuses when none are. A 500-row secondary refuses the 101-row successor
+	// on its raw collector ratio, so any skip below is the guard's choice.
+	cases := []struct {
+		name            string
+		primaryExcluded int
+		secondary       *NonCarriedGuardSide
+		wantCalls       int
+		wantRefuse      bool
+		wantAdjPrior    int
+	}{
+		{
+			name:         "primary refusal skips the secondary probe",
+			secondary:    &NonCarriedGuardSide{GenerationID: "gen-active", Collector: 500},
+			wantCalls:    1,
+			wantRefuse:   true,
+			wantAdjPrior: 1000,
+		},
+		{
+			name:            "no secondary",
+			primaryExcluded: 900,
+			wantCalls:       1,
+			wantAdjPrior:    100,
+		},
+		{
+			name:            "blank secondary generation",
+			primaryExcluded: 900,
+			secondary:       &NonCarriedGuardSide{Collector: 500},
+			wantCalls:       1,
+			wantAdjPrior:    100,
+		},
+		{
+			name:            "secondary is the primary generation",
+			primaryExcluded: 900,
+			secondary:       &NonCarriedGuardSide{GenerationID: "gen-pending", Collector: 500},
+			wantCalls:       1,
+			wantAdjPrior:    100,
+		},
+		{
+			name:            "distinct secondary decides",
+			primaryExcluded: 900,
+			secondary:       &NonCarriedGuardSide{GenerationID: "gen-active", Collector: 500},
+			wantCalls:       2,
+			wantRefuse:      true,
+			wantAdjPrior:    500,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			q := &scriptedCountQueryer{byGen: map[string]struct {
+				rows db.Rows
+				err  error
+			}{
+				"":            {rows: &countFakeRows{rows: [][]int{{0, 0}}}},
+				"gen-pending": {rows: &countFakeRows{rows: [][]int{{tc.primaryExcluded, 0}}}},
+				"gen-active":  {rows: &countFakeRows{rows: [][]int{{0, 0}}}},
+			}}
+			outcome, err := EvaluateNonCarriedGuard(
+				context.Background(), q, "scope-1",
+				NonCarriedGuardSide{GenerationID: "gen-pending", Collector: 1000},
+				tc.secondary, 101, ssmObserver(t, awscarry.ServiceSSMHostInventory, "us-east-1"),
+			)
+			if err != nil {
+				t.Fatalf("EvaluateNonCarriedGuard() error = %v", err)
+			}
+			if len(q.calls) != tc.wantCalls {
+				t.Fatalf("probe calls = %d, want %d", len(q.calls), tc.wantCalls)
+			}
+			if outcome.Refuse != tc.wantRefuse || outcome.AdjustedPrior != tc.wantAdjPrior {
+				t.Fatalf("outcome = %+v, want Refuse=%v AdjustedPrior=%d", outcome, tc.wantRefuse, tc.wantAdjPrior)
 			}
 		})
 	}
