@@ -32,7 +32,10 @@
 # changes) passes. Runtime is (mutants + 1) owning-package `go test`
 # runs: with the default cap that is at most 51 package runs, each
 # bounded by ESHU_MUTATION_TEST_TIMEOUT, so the wall-clock bound is the
-# caller's job timeout, not a fixed minutes figure.
+# caller's job timeout, not a fixed minutes figure. Each mutant run
+# passes -failfast, so once a test fails no new test starts (tests
+# already running still finish) and a killed mutant skips the rest of
+# the package suite (#12625); a surviving mutant still runs every test.
 #
 # Known limits: baseline entries are exact file:line:col:OP addresses,
 # so any edit that shifts lines re-flags a known survivor as new (and,
@@ -243,7 +246,7 @@ while IFS= read -r entry; do
   fi
   printf '{"Replace": {"%s": "%s"}}\n' "${src}" "${tmp_root}/mutant.go" >"${tmp_root}/overlay.json"
   pkg="./$(dirname "${rel}")"
-  if (cd "${module_dir}" && go test -count=1 -timeout "${test_timeout}" -overlay "${tmp_root}/overlay.json" "${pkg}" >"${tmp_root}/mut.log" 2>&1); then
+  if (cd "${module_dir}" && go test -count=1 -failfast -timeout "${test_timeout}" -overlay "${tmp_root}/overlay.json" "${pkg}" >"${tmp_root}/mut.log" 2>&1); then
     printf 'SURVIVED %s:%s\n' "${rel}" "${addr}" >>"${tmp_root}/results.txt"
   elif rg -q -e '\[build failed\]' -e '\[setup failed\]' -e 'test timed out' "${tmp_root}/mut.log"; then
     printf 'INVALID %s:%s\n' "${rel}" "${addr}" >>"${tmp_root}/results.txt"
