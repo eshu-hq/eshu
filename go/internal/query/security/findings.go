@@ -255,7 +255,9 @@ func (h *Handler) respondCloudSecurityFindings(
 		querycontract.TruthBasisAuthoritativeGraph,
 		"evaluated from materialized CloudSecurityFinding nodes in Neo4j",
 	)
-	resp, truth = fitFindingsResponseBudget(resp, truth)
+	coverage, coverageErr := h.readFindingsCoverage(r.Context(), access, pq.Filters, routeSecurityFindings)
+	coverageOmissions := applyFindingsCoverageTruth(truth, coverage, coverageErr)
+	resp, truth = fitFindingsResponseBudget(resp, truth, coverageOmissions...)
 
 	recordFindingsDuration(r.Context(), start, "ok")
 	span.SetAttributes(
@@ -276,6 +278,7 @@ func (h *Handler) respondCloudSecurityFindings(
 func fitFindingsResponseBudget(
 	resp SecurityFindingsResponse,
 	truth *querycontract.TruthEnvelope,
+	coverageOmissions ...querycontract.TruthOmission,
 ) (SecurityFindingsResponse, *querycontract.TruthEnvelope) {
 	if resp.Pagination.Mode == "" {
 		resp.Pagination = pagination.OffsetLowerBound(resp.Count, resp.Limit, resp.Offset, resp.Truncated, suggestedRollupToolSecurityFindings)
@@ -291,7 +294,7 @@ func fitFindingsResponseBudget(
 			}
 		}
 		truth.Truncated = resp.Truncated
-		truth.Omissions = buildCloudSecurityFindingsOmissions(resp)
+		truth.Omissions = buildCloudSecurityFindingsOmissions(resp, coverageOmissions)
 	}
 	syncTruth()
 	if estimatedFindingsEnvelopeBytes(resp, truth) < MaxResponseBytes-2048 {
@@ -307,7 +310,10 @@ func fitFindingsResponseBudget(
 	return resp, truth
 }
 
-func buildCloudSecurityFindingsOmissions(resp SecurityFindingsResponse) []querycontract.TruthOmission {
+func buildCloudSecurityFindingsOmissions(
+	resp SecurityFindingsResponse,
+	coverageOmissions []querycontract.TruthOmission,
+) []querycontract.TruthOmission {
 	var omissions []querycontract.TruthOmission
 	if len(resp.Findings) == 0 && !resp.Truncated &&
 		resp.Pagination.TotalCount == 0 && resp.Pagination.TotalCountAccuracy == pagination.AccuracyExact {
@@ -328,7 +334,7 @@ func buildCloudSecurityFindingsOmissions(resp SecurityFindingsResponse) []queryc
 			Total:   total,
 		})
 	}
-	return omissions
+	return append(omissions, coverageOmissions...)
 }
 
 func estimatedFindingsEnvelopeBytes(resp SecurityFindingsResponse, truth *querycontract.TruthEnvelope) int {

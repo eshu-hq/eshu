@@ -30,7 +30,7 @@ onto `APIRouter` and exposed through `coreserve.NewCoreServeMux`.
     `cloudflare_waf_ruleset` fact (`source_fact_id`). Detail is only ever read
     from nodes that pass the caller's `r.scope_id IN $allowed_scope_ids`
     predicate, so rule summaries never leak across scope grants.
-- **Backend Dependency**: Graph (`querycontract.GraphQuery`) for toxic combinations, findings, and findings summary; optional abstract read-only supply-chain, catalog, content, and status ports for CVE correlation, composite posture, and top remediation ranking (zero raw `sql.DB` or `ReadStore` fields on `Handler`).
+- **Backend Dependency**: Graph (`querycontract.GraphQuery`) for toxic combinations, findings, and findings summary; optional abstract read-only supply-chain, catalog, content, status (`CollectorReadiness`), and findings coverage warning (`FindingsCoverage`) ports for CVE correlation, composite posture, top remediation ranking, and active-generation findings coverage disclosure (zero raw `sql.DB` or `ReadStore` fields on `Handler`).
 
 ## CVE Correlation Container and SBOM Legs
 
@@ -139,3 +139,41 @@ On `GET /api/v0/security/findings/summary`, distinct-finding totals are computed
 ungrouped before group/byte-budget truncation, and serialized envelopes are
 enforced to `<= 4 KiB` (`4096` bytes) with a `groups` omission carrying the
 true total group count when truncated.
+
+Both `GET /api/v0/security/findings` and `GET /api/v0/security/findings/summary`
+also inspect active-generation `aws_warning` coverage facts via
+`Handler.FindingsCoverage` (scoped to the caller's grants plus `account_id`,
+`region`, and `source_service` filters) so a partial or missing feed never
+reads as fresh complete truth:
+
+- **`coverage.unread`**: emitted when active scopes did not read the requested
+  finding service (such as `ClaimBudgetExhausted` on `Load` or empty effect,
+  `loader-failed`, whole-service `service_skipped`, `*-findings-unavailable`, or
+  `*-account-status-unavailable`); also downgrades `truth.freshness.state` from
+  `fresh` to `stale` with cause `missing_collector_completion` and bounded
+  `next_check` (`list_collectors`), without ever upgrading a worse state
+  (`unavailable`, `building`, or existing `stale`).
+- **`coverage.capped`**: emitted when active scopes hit a configured finding
+  cap (`*-findings-cap-truncated`, or finding-list pagination caps/cycles — for
+  `inspector2`, requiring `attributes.stream="emission"` so posture-read
+  `ListFindings` caps are excluded), marking counts as a lower bound.
+- **`coverage.not_subscribed`**: emitted when active scopes report a source
+  service not subscribed (`*-not-subscribed`), distinguishing unsubscribed
+  scopes from zero findings even when `total_findings == 0`.
+- **`coverage.scopes_truncated`** / **`coverage.warnings_truncated`**: emitted
+  (with `total: 0`) when active AWS scope inspection hits the bounded `2000`-scope
+  cap or per-scope warning inspection hits the `64`-warning cap.
+- **`coverage`**: emitted on non-fatal coverage warning read errors (logged as
+  WARN) and downgrades `truth.freshness.state` from `fresh` to `stale` instead
+  of fabricating clean coverage. Complete scopes with zero matching coverage
+  warnings emit no coverage omission and stay `fresh`.
+
+Coverage omissions are **warning-backed**: accounts with `DISABLED` Inspector v2
+status or GuardDuty regions with zero detectors that complete without emitting
+an `aws_warning` do not trigger `coverage.not_subscribed` until the collector
+emits a warning. Count-aggregation metadata warnings
+(`inspector2-finding-aggregations-unavailable` / `ListFindingAggregations`) are
+intentionally excluded. When Security Hub cross-region finding aggregation is
+enabled, warnings are recorded on the aggregator region scope and will not
+appear when filtering solely by a linked region (region filters inspect the
+requested region and `aws-global` scopes).

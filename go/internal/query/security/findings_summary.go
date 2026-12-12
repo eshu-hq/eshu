@@ -138,7 +138,9 @@ func (h *Handler) summarizeCloudSecurityFindings(w http.ResponseWriter, r *http.
 		querycontract.TruthBasisAuthoritativeGraph,
 		"aggregated in Neo4j from materialized CloudSecurityFinding nodes",
 	)
-	enforceSummaryByteBudget(&resp, truth, &agg)
+	coverage, coverageErr := h.readFindingsCoverage(r.Context(), access, pq.Filters, routeSecurityFindingsSummary)
+	coverageOmissions := applyFindingsCoverageTruth(truth, coverage, coverageErr)
+	enforceSummaryByteBudget(&resp, truth, &agg, coverageOmissions)
 
 	recordFindingsSummaryDuration(r.Context(), start, "ok")
 	span.SetAttributes(
@@ -162,9 +164,10 @@ func enforceSummaryByteBudget(
 	resp *SecurityFindingsSummaryResponse,
 	truth *querycontract.TruthEnvelope,
 	agg *decodedSummaryAggregate,
+	coverageOmissions []querycontract.TruthOmission,
 ) {
 	truth.Truncated = agg.Truncated
-	truth.Omissions = buildFindingsSummaryOmissions(*agg)
+	truth.Omissions = buildFindingsSummaryOmissions(*agg, coverageOmissions)
 
 	fitsBudget := func(candidateResp SecurityFindingsSummaryResponse, candidateTruth *querycontract.TruthEnvelope) bool {
 		encoded, err := json.Marshal(querycontract.ResponseEnvelope{
@@ -185,7 +188,7 @@ func enforceSummaryByteBudget(
 	agg.Truncated = true
 	resp.Truncated = true
 	truth.Truncated = true
-	truth.Omissions = buildFindingsSummaryOmissions(*agg)
+	truth.Omissions = buildFindingsSummaryOmissions(*agg, coverageOmissions)
 
 	lo, hi := 0, len(agg.Groups)
 	best := 0
@@ -202,10 +205,13 @@ func enforceSummaryByteBudget(
 	}
 	agg.Groups = agg.Groups[:best]
 	resp.Groups = agg.Groups
-	truth.Omissions = buildFindingsSummaryOmissions(*agg)
+	truth.Omissions = buildFindingsSummaryOmissions(*agg, coverageOmissions)
 }
 
-func buildFindingsSummaryOmissions(agg decodedSummaryAggregate) []querycontract.TruthOmission {
+func buildFindingsSummaryOmissions(
+	agg decodedSummaryAggregate,
+	coverageOmissions []querycontract.TruthOmission,
+) []querycontract.TruthOmission {
 	var omissions []querycontract.TruthOmission
 	if agg.TotalFindings == 0 {
 		omissions = append(omissions, querycontract.TruthOmission{
@@ -213,7 +219,7 @@ func buildFindingsSummaryOmissions(agg decodedSummaryAggregate) []querycontract.
 			Detail:  "NOT_OBSERVED: no cloud security findings observed for query filters (collector absent or zero matching findings)",
 			Total:   0,
 		})
-		return omissions
+		return append(omissions, coverageOmissions...)
 	}
 	if missing := agg.TotalFindings - agg.ExploitPopulatedCount; missing > 0 {
 		omissions = append(omissions, querycontract.TruthOmission{
@@ -240,5 +246,5 @@ func buildFindingsSummaryOmissions(agg decodedSummaryAggregate) []querycontract.
 			Total:   totalGroups,
 		})
 	}
-	return omissions
+	return append(omissions, coverageOmissions...)
 }

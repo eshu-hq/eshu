@@ -73,6 +73,7 @@ workflows:
   - go/internal/query/documentation_facts_label_authz_live_test.go
   - go/internal/query/documentation_related_generation_live_test.go
   - go/internal/query/documentation_target_facts_differential_live_test.go
+  - go/internal/query/findings_coverage_live_test.go
   - go/internal/query/findings_winners_route_live_test.go
   - go/internal/query/iac/inventory.go
   - go/internal/query/iac/inventory_extended.go
@@ -94,6 +95,7 @@ workflows:
   - go/internal/query/search/unscoped/shape.go
   - go/internal/query/search/unscoped/walk.go
   - go/internal/query/security/collector_readiness.go
+  - go/internal/query/security/findings_coverage.go
   - go/internal/query/state_resource_browse_live_test.go
   - go/internal/query/summary_origin_stamped.go
   - go/internal/query/summary_origin_stamped_live_test.go
@@ -391,6 +393,8 @@ workflows:
   - go/internal/storage/postgres/secrets_iam_trust_chain_scale_live_test.go
   - go/internal/storage/postgres/secrets_iam_trust_chain_scale_plan_test.go
   - go/internal/storage/postgres/secrets_iam_trust_chain_scale_seed_test.go
+  - go/internal/storage/postgres/security/coverage/classify.go
+  - go/internal/storage/postgres/security/coverage/store.go
   - go/internal/storage/postgres/shared_intents_lease.go
   - go/internal/storage/postgres/shared_projection_lease_batch_exec_mode_live_test.go
   - go/internal/storage/postgres/shared_projection_lease_batch_live_test.go

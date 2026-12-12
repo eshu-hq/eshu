@@ -394,6 +394,7 @@ func newSecurityHandler(
 		Neo4j:              neo4jReader,
 		Content:            contentReader,
 		CollectorReadiness: querysecurity.NewPostgresCollectorReadinessSummaryStoreWithReadStore(reader),
+		FindingsCoverage:   querysecurity.NewPostgresFindingsCoverageStoreWithReadStore(reader),
 		Profile:            profile,
 		Instruments:        instruments,
 		Logger:             logger,
