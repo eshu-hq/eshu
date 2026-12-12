@@ -16,7 +16,10 @@
 // each committed generation is a complete snapshot, so a pass that retracts
 // findings retracts every source service the graph lists for the scope and marks
 // the finding store write complete; a listed service the generation names
-// nothing for is absent and keeps no findings. The pass retracts when the
+// nothing for is absent and keeps no findings. The reducer reads no activation
+// config: graph listing, graph retraction, and store prunes are limited to the
+// intent's scope ID, so a multi-service slice never retracts a sibling slice's
+// records (eshu-hq/eshu#12530). The pass retracts when the
 // generation names a finding service (finding or posture facts, a control-plane
 // resource, or a live aws_warning naming guardduty, securityhub, or inspector2)
 // or holds no evidence at all, and a scope dedicated to a finding service

@@ -60,6 +60,14 @@ The cloud security finding pass also reads the slice. `guardduty`,
 service. Any other label, such as `core`, marks a multi-service shard, which
 retracts vanished findings the way a regional scope does.
 
+A multi-service shard such as `aws:<account>:<region>:security` retracts and
+prunes only what its own scope ID wrote, never a sibling shard's findings. A
+service you remove from the shard's `allowed_services` retracts on the shard's
+next finding pass. Two cases keep a silent service's findings, on a regional
+scope too: a generation whose only security evidence is not about findings, such
+as Trusted Advisor checks or an Organizations account, and a generation with no
+security evidence at all, which schedules no pass.
+
 A dedicated slice may collect only its own service. The coordinator fails
 startup when an active AWS activation's slice names one of those services and
 any `target_scopes[].allowed_services` entry names another, or when

@@ -28,6 +28,13 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   findings retracts every source service the graph lists for the scope, and the
   finding store write is complete. A listed service the generation names nothing
   for is absent and retracts with no active findings.
+  The reducer reads no activation config. A custom slice such as
+  `aws:<account>:<region>:security` covers what its own scope ID wrote plus what
+  the generation names (#12530). The graph source listing, the graph retraction,
+  and the store prunes are all limited to that scope ID, so a sibling slice's
+  records are never retracted, and a service removed from the slice's
+  `allowed_services` retracts as this scope's stale data on its next pass that
+  retracts findings.
   The pass retracts when the generation names a finding service (finding or
   posture facts, a control-plane resource, or a live `aws_warning` naming
   guardduty, securityhub, or inspector2; `inspector` counts as inspector2) or
