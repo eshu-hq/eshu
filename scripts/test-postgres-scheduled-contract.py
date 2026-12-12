@@ -242,6 +242,22 @@ class PostgresScheduledContractTests(unittest.TestCase):
             with self.subTest(prefix=prefix):
                 self.assertIn(prefix, prefixes)
 
+    def test_secrets_iam_scale_helpers_enrolled_in_pr_paths(self) -> None:
+        """Keep the #12614 scaled proof triggering when only a helper file changes.
+
+        The scaled test file itself is enrolled through the
+        disposable_storage inventory fragment and reuses the expansion
+        admin env pair; its three helper files carry no test, so they
+        must be named in PR_PATHS to stay in the frozen PR trigger.
+        """
+        for target in (
+            "go/internal/storage/postgres/secrets_iam_trust_chain_scale_explain_test.go",
+            "go/internal/storage/postgres/secrets_iam_trust_chain_scale_plan_test.go",
+            "go/internal/storage/postgres/secrets_iam_trust_chain_scale_seed_test.go",
+        ):
+            self.assertIn(target, CONTRACT.PR_PATHS)
+            self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
+
     def test_coordinator_group_and_contract_entries(self) -> None:
         self.assertEqual(
             CONTRACT.PACKAGES["coordinator"],

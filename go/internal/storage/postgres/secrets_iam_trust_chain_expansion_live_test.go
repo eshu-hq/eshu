@@ -377,11 +377,22 @@ func assertSecretsIAMExpansionPlan(
 	if _, err := conn.ExecContext(ctx, "SET plan_cache_mode = "+planMode); err != nil {
 		t.Fatalf("set plan_cache_mode=%s: %v", planMode, err)
 	}
+	defer func() {
+		resetCtx, resetCancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer resetCancel()
+		if _, resetErr := conn.ExecContext(resetCtx, "RESET plan_cache_mode"); resetErr != nil {
+			t.Errorf("reset plan_cache_mode after %s %s: %v", label, planMode, resetErr)
+		}
+	}()
 	name := "secrets_iam_expansion_" + label + "_probe"
 	if _, err := conn.ExecContext(ctx, "PREPARE "+name+" ("+paramTypes+") AS "+statement); err != nil {
 		t.Fatalf("prepare %s probe for %s plan: %v", label, planMode, err)
 	}
-	defer func() { _, _ = conn.ExecContext(ctx, "DEALLOCATE "+name) }()
+	defer func() {
+		deallocCtx, deallocCancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer deallocCancel()
+		_, _ = conn.ExecContext(deallocCtx, "DEALLOCATE "+name)
+	}()
 
 	execute := "EXECUTE " + name + "(" + executeArgs + ")"
 	for i := 0; i < 6; i++ {

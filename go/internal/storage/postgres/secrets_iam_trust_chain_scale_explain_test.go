@@ -1,0 +1,399 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
+)
+
+// secretsIAMScalePlan carries the parsed JSON plan plus the text plan
+// of the same generic-plan statement for logging and assertions.
+type secretsIAMScalePlan struct {
+	Root          map[string]any
+	Text          string
+	SharedBuffers int64
+	LimitingNode  string
+}
+
+// setSecretsIAMScalePlanCacheMode sets plan_cache_mode explicitly on the
+// single pooled test connection, logs the active value read back from
+// PostgreSQL, and returns a cleanup that resets plan_cache_mode.
+func setSecretsIAMScalePlanCacheMode(
+	ctx context.Context,
+	t *testing.T,
+	db *sql.DB,
+	phase string,
+	mode string,
+) func() {
+	t.Helper()
+	if _, err := db.ExecContext(ctx, "SET plan_cache_mode = "+mode); err != nil {
+		t.Fatalf("%s: set plan_cache_mode=%s: %v", phase, mode, err)
+	}
+	var active string
+	if err := db.QueryRowContext(ctx, "SHOW plan_cache_mode").Scan(&active); err != nil {
+		t.Fatalf("%s: show plan_cache_mode: %v", phase, err)
+	}
+	t.Logf("%s: plan_cache_mode=%s", phase, active)
+	return func() {
+		resetCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if _, err := db.ExecContext(resetCtx, "RESET plan_cache_mode"); err != nil {
+			t.Errorf("%s: reset plan_cache_mode: %v", phase, err)
+		}
+	}
+}
+
+// explainSecretsIAMScaleGenericPlan prepares statement on an isolated
+// connection under plan_cache_mode = force_generic_plan, executes it six
+// times, then captures both the JSON and text EXPLAIN (ANALYZE, BUFFERS)
+// plans from EXECUTE so rows examined, buffer counts, and the limiting
+// node reflect the generic plan rather than a custom plan.
+func explainSecretsIAMScaleGenericPlan(
+	ctx context.Context,
+	t *testing.T,
+	db *sql.DB,
+	stmtName string,
+	statement string,
+	paramTypes string,
+	executeArgs string,
+) secretsIAMScalePlan {
+	t.Helper()
+
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatalf("acquire connection for %s generic explain: %v", stmtName, err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	if _, err := conn.ExecContext(ctx, "SET plan_cache_mode = force_generic_plan"); err != nil {
+		t.Fatalf("set plan_cache_mode=force_generic_plan for %s: %v", stmtName, err)
+	}
+	defer func() {
+		resetCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if _, resetErr := conn.ExecContext(resetCtx, "RESET plan_cache_mode"); resetErr != nil {
+			t.Errorf("reset plan_cache_mode after %s: %v", stmtName, resetErr)
+		}
+	}()
+
+	if _, err := conn.ExecContext(ctx, "PREPARE "+stmtName+" ("+paramTypes+") AS "+statement); err != nil {
+		t.Fatalf("prepare %s generic explain: %v", stmtName, err)
+	}
+	defer func() {
+		deallocCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_, _ = conn.ExecContext(deallocCtx, "DEALLOCATE "+stmtName)
+	}()
+
+	execute := "EXECUTE " + stmtName + "(" + executeArgs + ")"
+	for range 6 {
+		if _, err := conn.ExecContext(ctx, execute); err != nil {
+			t.Fatalf("warmup execute %s under force_generic_plan: %v", stmtName, err)
+		}
+	}
+
+	var rawPlan []byte
+	rows, err := conn.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+execute)
+	if err != nil {
+		t.Fatalf("explain %s generic plan (json): %v", stmtName, err)
+	}
+	for rows.Next() {
+		var chunk []byte
+		if err := rows.Scan(&chunk); err != nil {
+			_ = rows.Close()
+			t.Fatalf("scan %s json plan: %v", stmtName, err)
+		}
+		rawPlan = append(rawPlan, chunk...)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		t.Fatalf("read %s json plan: %v", stmtName, err)
+	}
+	_ = rows.Close()
+
+	var parsed []struct {
+		Plan map[string]any `json:"Plan"`
+	}
+	if err := json.Unmarshal(rawPlan, &parsed); err != nil {
+		t.Fatalf("parse %s json plan: %v", stmtName, fmt.Errorf("unmarshal explain json: %w", err))
+	}
+	if len(parsed) != 1 || parsed[0].Plan == nil {
+		t.Fatalf("%s json plan has %d roots, want 1", stmtName, len(parsed))
+	}
+	plan := secretsIAMScalePlan{Root: parsed[0].Plan}
+	plan.SharedBuffers = int64(planNumber(plan.Root, "Shared Hit Blocks") +
+		planNumber(plan.Root, "Shared Read Blocks"))
+	plan.LimitingNode = secretsIAMScaleLimitingNode(plan.Root)
+
+	planText, err := readSecretsIAMScalePlanLines(ctx, conn, "EXPLAIN (ANALYZE, BUFFERS) "+execute)
+	if err != nil {
+		t.Fatalf("explain %s generic plan (text): %v", stmtName, err)
+	}
+	plan.Text = planText
+	if !strings.Contains(plan.Text, secretsIAMTrustChainExpansionIndexName) {
+		t.Fatalf("%s generic plan does not use %s:\n%s",
+			stmtName, secretsIAMTrustChainExpansionIndexName, plan.Text)
+	}
+	return plan
+}
+
+// explainSecretsIAMScaleBefore logs the frozen pre-fix statement's
+// generic plan under statement_timeout = 120s. If EXPLAIN (ANALYZE,
+// BUFFERS) exceeds 120s, it logs the plain generic EXPLAIN instead so
+// the before plan is always recorded.
+func explainSecretsIAMScaleBefore(
+	ctx context.Context,
+	t *testing.T,
+	db *sql.DB,
+	label string,
+	stmtName string,
+	anchors secretsIAMTrustChainAnchors,
+	cursorObservedAt *time.Time,
+	cursorFactID string,
+) {
+	t.Helper()
+
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatalf("%s: acquire connection for before explain: %v", label, err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	if _, err := conn.ExecContext(ctx, "SET plan_cache_mode = force_generic_plan"); err != nil {
+		t.Fatalf("%s: set plan_cache_mode=force_generic_plan for before explain: %v", label, err)
+	}
+	defer func() {
+		resetCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if _, resetErr := conn.ExecContext(resetCtx, "RESET plan_cache_mode"); resetErr != nil {
+			t.Errorf("%s: reset plan_cache_mode after before explain: %v", label, resetErr)
+		}
+	}()
+
+	if _, err := conn.ExecContext(ctx, "SET statement_timeout = '120s'"); err != nil {
+		t.Fatalf("%s: set statement_timeout for before explain: %v", label, err)
+	}
+	defer func() {
+		resetCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_, _ = conn.ExecContext(resetCtx, "RESET statement_timeout")
+	}()
+
+	const beforeParamTypes = "text[], text[], text[], text[], text[], text[], text[], text[], timestamptz, text, int"
+	if _, err := conn.ExecContext(ctx, "PREPARE "+stmtName+" ("+beforeParamTypes+") AS "+secretsIAMScaleBeforeStatement); err != nil {
+		t.Fatalf("%s: prepare before explain: %v", label, err)
+	}
+	defer func() {
+		deallocCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_, _ = conn.ExecContext(deallocCtx, "DEALLOCATE "+stmtName)
+	}()
+
+	execute := "EXECUTE " + stmtName + "(" + secretsIAMScaleBeforeExecuteArgs(anchors, cursorObservedAt, cursorFactID) + ")"
+	planText, err := readSecretsIAMScalePlanLines(ctx, conn, "EXPLAIN (ANALYZE, BUFFERS) "+execute)
+	if err == nil {
+		t.Logf("%s: before statement generic EXPLAIN (ANALYZE, BUFFERS):\n%s", label, planText)
+		return
+	}
+	if !isSecretsIAMScaleStatementTimeout(err) {
+		t.Fatalf("%s: explain before statement: %v", label, err)
+	}
+	plainText, plainErr := readSecretsIAMScalePlanLines(ctx, conn, "EXPLAIN "+execute)
+	if plainErr != nil {
+		t.Fatalf("%s: plain explain before statement after timeout: %v", label, plainErr)
+	}
+	t.Logf("%s: before statement EXPLAIN (ANALYZE, BUFFERS) exceeded statement_timeout=120s; plain generic EXPLAIN:\n%s",
+		label, plainText)
+}
+
+func readSecretsIAMScalePlanLines(
+	ctx context.Context,
+	conn *sql.Conn,
+	query string,
+) (string, error) {
+	rows, err := conn.QueryContext(ctx, query)
+	if err != nil {
+		return "", fmt.Errorf("run explain query: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var text strings.Builder
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			return "", fmt.Errorf("scan explain line: %w", err)
+		}
+		text.WriteString(line)
+		text.WriteString("\n")
+	}
+	if err := rows.Err(); err != nil {
+		return "", fmt.Errorf("read explain lines: %w", err)
+	}
+	return text.String(), nil
+}
+
+func secretsIAMScaleBeforeExecuteArgs(
+	anchors secretsIAMTrustChainAnchors,
+	cursorObservedAt *time.Time,
+	cursorFactID string,
+) string {
+	cursorTS := "NULL::timestamptz"
+	if cursorObservedAt != nil {
+		cursorTS = "TIMESTAMPTZ '" + cursorObservedAt.UTC().Format(time.RFC3339Nano) + "'"
+	}
+	quotedCursorID := "'" + strings.ReplaceAll(cursorFactID, "'", "''") + "'"
+	return strings.Join([]string{
+		secretsIAMScaleTextArrayLiteral(factsidentity.SecretsIAMFactKinds()),
+		secretsIAMScaleTextArrayLiteral(anchors.serviceAccountJoinKeys.values()),
+		secretsIAMScaleTextArrayLiteral(anchors.roleARNs.values()),
+		secretsIAMScaleTextArrayLiteral(anchors.webIdentitySubjectFingerprints.values()),
+		secretsIAMScaleTextArrayLiteral(anchors.vaultPolicyJoinKeys.values()),
+		secretsIAMScaleTextArrayLiteral(anchors.vaultKVPathFingerprints.values()),
+		secretsIAMScaleTextArrayLiteral(anchors.gcpPrincipalFingerprints.values()),
+		secretsIAMScaleTextArrayLiteral(anchors.gcpServiceAccountEmailDigests.values()),
+		cursorTS,
+		quotedCursorID,
+		strconv.Itoa(listFactsByKindPageSize),
+	}, ", ")
+}
+
+// secretsIAMScaleRowsExamined sums, over every scan node of the
+// partial index, (actual rows + rows removed by filter + rows removed
+// by index recheck) multiplied by actual loops because PostgreSQL
+// reports per-loop averages for all three counters.
+func secretsIAMScaleRowsExamined(t *testing.T, plan secretsIAMScalePlan) int64 {
+	t.Helper()
+	var examined int64
+	found := false
+	var walk func(node map[string]any)
+	walk = func(node map[string]any) {
+		if indexName, _ := node["Index Name"].(string); indexName == secretsIAMTrustChainExpansionIndexName {
+			found = true
+			loops := planNumber(node, "Actual Loops")
+			if loops < 1 {
+				loops = 1
+			}
+			perLoop := planNumber(node, "Actual Rows") +
+				planNumber(node, "Rows Removed by Filter") +
+				planNumber(node, "Rows Removed by Index Recheck")
+			examined += int64(math.Round(perLoop * loops))
+		}
+		if children, ok := node["Plans"].([]any); ok {
+			for _, child := range children {
+				if childNode, ok := child.(map[string]any); ok {
+					walk(childNode)
+				}
+			}
+		}
+	}
+	walk(plan.Root)
+	if !found {
+		t.Fatalf("json plan has no scan node for %s:\n%s",
+			secretsIAMTrustChainExpansionIndexName, plan.Text)
+	}
+	return examined
+}
+
+func secretsIAMScaleLimitingNode(root map[string]any) string {
+	limiting := ""
+	var slowest float64 = -1
+	var walk func(node map[string]any)
+	walk = func(node map[string]any) {
+		total := planNumber(node, "Actual Total Time") * maxFloat(planNumber(node, "Actual Loops"), 1)
+		if total > slowest {
+			slowest = total
+			nodeType, _ := node["Node Type"].(string)
+			relation, _ := node["Relation Name"].(string)
+			limiting = nodeType
+			if relation != "" {
+				limiting += " on " + relation
+			}
+			limiting += " (" + strconv.FormatFloat(total, 'f', 3, 64) + " ms)"
+		}
+		if children, ok := node["Plans"].([]any); ok {
+			for _, child := range children {
+				if childNode, ok := child.(map[string]any); ok {
+					walk(childNode)
+				}
+			}
+		}
+	}
+	walk(root)
+	return limiting
+}
+
+func planNumber(node map[string]any, key string) float64 {
+	if value, ok := node[key].(float64); ok {
+		return value
+	}
+	return 0
+}
+
+func maxFloat(a float64, b float64) float64 {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+// secretsIAMScaleLoadWatch samples load1 from /proc/loadavg in full
+// mode only, so a timed run on a loaded host fails loudly instead of
+// recording budgets against a noisy machine.
+type secretsIAMScaleLoadWatch struct {
+	enabled bool
+	max     float64
+	samples int
+}
+
+func (w *secretsIAMScaleLoadWatch) sample(t *testing.T, where string) {
+	t.Helper()
+	if !w.enabled {
+		return
+	}
+	raw, err := os.ReadFile("/proc/loadavg")
+	if err != nil {
+		t.Fatalf("read /proc/loadavg at %s: %v", where, err)
+	}
+	fields := strings.Fields(string(raw))
+	if len(fields) == 0 {
+		t.Fatalf("parse /proc/loadavg at %s: empty file", where)
+	}
+	load1, err := strconv.ParseFloat(fields[0], 64)
+	if err != nil {
+		t.Fatalf("parse /proc/loadavg at %s: %v", where, err)
+	}
+	w.samples++
+	if load1 > w.max {
+		w.max = load1
+	}
+	t.Logf("load1 at %s: %.2f (max sampled %.2f, budget < %.1f)", where, load1, w.max, secretsIAMScaleMaxLoad1)
+	if load1 >= secretsIAMScaleMaxLoad1 {
+		t.Fatalf("load1 %.2f at %s reaches the full-mode ceiling %.1f; rerun on a quiet host",
+			load1, where, secretsIAMScaleMaxLoad1)
+	}
+}
+
+func (w *secretsIAMScaleLoadWatch) assertWithin(t *testing.T) {
+	t.Helper()
+	if !w.enabled {
+		return
+	}
+	if w.samples == 0 {
+		t.Fatal("full mode recorded no /proc/loadavg samples")
+	}
+	if w.max >= secretsIAMScaleMaxLoad1 {
+		t.Fatalf("max sampled load1 %.2f reaches the full-mode ceiling %.1f; rerun on a quiet host",
+			w.max, secretsIAMScaleMaxLoad1)
+	}
+}

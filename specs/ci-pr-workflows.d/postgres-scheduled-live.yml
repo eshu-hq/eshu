@@ -381,6 +381,10 @@ workflows:
   - go/internal/storage/postgres/secret/lines/lost_lock_live_test.go
   - go/internal/storage/postgres/secret/lines/repair_live_test.go
   - go/internal/storage/postgres/secrets_iam_trust_chain_expansion_live_test.go
+  - go/internal/storage/postgres/secrets_iam_trust_chain_scale_explain_test.go
+  - go/internal/storage/postgres/secrets_iam_trust_chain_scale_live_test.go
+  - go/internal/storage/postgres/secrets_iam_trust_chain_scale_plan_test.go
+  - go/internal/storage/postgres/secrets_iam_trust_chain_scale_seed_test.go
   - go/internal/storage/postgres/shared_intents_lease.go
   - go/internal/storage/postgres/shared_projection_lease_batch_exec_mode_live_test.go
   - go/internal/storage/postgres/shared_projection_lease_batch_live_test.go
