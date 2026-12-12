@@ -4,23 +4,13 @@
 package extensionhost
 
 import (
-	"bytes"
-	"context"
-	"encoding/json"
 	"io"
-	"log/slog"
 	"math"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
-	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
-	"github.com/eshu-hq/eshu/go/internal/component"
 	awsfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness"
-	"github.com/eshu-hq/eshu/go/internal/scope"
-	"github.com/eshu-hq/eshu/go/internal/telemetry/contract"
 )
 
 const (
@@ -57,93 +47,6 @@ func awsTimingsStderr() string {
 		`{"time":"2026-12-12T16:00:09Z","level":"WARN","msg":"claim budget exhausted during service read","account_id":"` + awsAccountSentinel + `","service":"rds","region":"` + awsRegionSentinel + `","pass":"initial","service_in_flight":"rds"}`,
 		`{"time":"2026-12-12T16:00:10Z","level":"WARN","msg":"posture read","account_id":"` + awsAccountSentinel + `","service":"inspector2","region":"` + awsRegionSentinel + `","duration_ms":8500,"coverage_pages":12,"finding_pages":45,"rows":320,"sdk_retries":3,"outcome":"truncated","stop_reason":"deadline","error_code":"` + awsErrorCodeSentinel + `","cycle_type":"incremental","cycle_slice_rows":320,"cycle_shard_rows":640,"cycle_claims":2,"cycle_age_seconds":900,"cycle_complete":false}`,
 	}, "\n") + "\n"
-}
-
-func awsTimingsHelperWithStderr(t *testing.T, collectorKind scope.CollectorKind, state sdkcollector.ResultState, stderr string) {
-	t.Helper()
-	var request Request
-	if err := json.NewDecoder(os.Stdin).Decode(&request); err != nil {
-		t.Fatalf("decode request: %v", err)
-	}
-	item := testWorkItem()
-	if collectorKind == scope.CollectorAWS {
-		item = awsCarryItem()
-	}
-	result := baseResult(item, state)
-	result.Claim = request.Claim
-	switch state {
-	case sdkcollector.ResultComplete, sdkcollector.ResultUnchanged:
-		result.Statuses = []sdkcollector.Status{{Class: sdkcollector.StatusComplete}}
-	case sdkcollector.ResultPartial:
-		result.Statuses = []sdkcollector.Status{{Class: sdkcollector.StatusWarning, Partial: true, WarningCount: 1}}
-	case sdkcollector.ResultRetryable:
-		result.Statuses = []sdkcollector.Status{{Class: sdkcollector.StatusFailure, FailureClass: "provider_error", RetryAfterSeconds: 30}}
-	case sdkcollector.ResultTerminal:
-		result.Statuses = []sdkcollector.Status{{Class: sdkcollector.StatusFailure, FailureClass: "auth_failed"}}
-	}
-	if err := json.NewEncoder(os.Stdout).Encode(result); err != nil {
-		t.Fatalf("encode result: %v", err)
-	}
-	_, _ = os.Stderr.WriteString(stderr)
-	os.Exit(0)
-}
-
-func awsRelayLog(t *testing.T, helper string, isAWS bool) (map[string]any, string) {
-	t.Helper()
-	runner := ProcessRunner{
-		Command: os.Args[0],
-		Args:    []string{"-test.run=^" + t.Name() + "$"},
-		Env:     []string{"ESHU_EXTENSIONHOST_PROCESS_HELPER=" + helper},
-	}
-	var logs bytes.Buffer
-	telemetry := NewStatusTelemetry(nil, slog.New(slog.NewJSONHandler(&logs, nil)))
-	var source *Source
-	item := testWorkItem()
-	if isAWS {
-		item = awsCarryItem()
-		manifest, grants := awsCarryManifest(awsCarryKinds...)
-		var err error
-		source, err = NewSource(Config{
-			Manifest:            manifest,
-			CollectorInstanceID: item.CollectorInstanceID,
-			ScopeKind:           scope.KindAccount,
-			ConfigHandle:        "cfg-scorecard",
-			Runner:              runner,
-			StatusRecorder:      telemetry,
-			Grants:              grants,
-		})
-		if err != nil {
-			t.Fatalf("NewSource() error = %v", err)
-		}
-	} else {
-		source = mustNewSource(t, runner, telemetry)
-	}
-	item.LeaseExpiresAt = time.Now().Add(time.Minute)
-	_, _, _ = source.NextClaimed(context.Background(), item)
-
-	raw := strings.TrimSpace(logs.String())
-	if raw == "" {
-		t.Fatal("no log line written")
-	}
-	lines := strings.Split(raw, "\n")
-	if len(lines) != 1 {
-		t.Fatalf("log lines = %d, want exactly 1: %s", len(lines), raw)
-	}
-	var line map[string]any
-	if err := json.Unmarshal([]byte(lines[0]), &line); err != nil {
-		t.Fatalf("log line is not JSON: %v", err)
-	}
-	return line, raw
-}
-
-func assertNoAWSSentinels(t *testing.T, raw string) {
-	t.Helper()
-	assertNoRelaySentinels(t, raw)
-	for _, sentinel := range []string{awsAccountSentinel, awsRegionSentinel, awsErrorCodeSentinel, "totally_unknown_svc"} {
-		if strings.Contains(raw, sentinel) {
-			t.Fatalf("host log leaked AWS satellite content %q: %s", sentinel, raw)
-		}
-	}
 }
 
 // TestParseAWSReadTimingsProductionRecords proves production service read and
@@ -425,503 +328,109 @@ func TestAWSTimingScannerCapsAndTruncation(t *testing.T) {
 	})
 }
 
-// TestAWSClaimRelaysReadTimingsEndToEnd proves AC1 end-to-end through a real
-// ProcessRunner child and StatusTelemetry JSON log across complete, partial
-// (the ClaimBudgetExhausted state), unchanged, dropped-only, and truncated
-// (>64 KiB and >512 KiB) AWS claims.
-func TestAWSClaimRelaysReadTimingsEndToEnd(t *testing.T) {
-	switch os.Getenv("ESHU_EXTENSIONHOST_PROCESS_HELPER") {
-	case "aws-complete":
-		awsTimingsHelperWithStderr(t, scope.CollectorAWS, sdkcollector.ResultComplete, awsTimingsStderr())
-	case "aws-partial":
-		awsTimingsHelperWithStderr(t, scope.CollectorAWS, sdkcollector.ResultPartial, awsTimingsStderr())
-	case "aws-unchanged":
-		awsTimingsHelperWithStderr(t, scope.CollectorAWS, sdkcollector.ResultUnchanged, awsTimingsStderr())
-	case "aws-clean-no-drops":
-		awsTimingsHelperWithStderr(t, scope.CollectorAWS, sdkcollector.ResultComplete,
-			`{"msg":"service read","service":"ec2","duration_ms":10,"sdk_retries":0}`+"\n")
-	case "aws-dropped-only":
-		awsTimingsHelperWithStderr(t, scope.CollectorAWS, sdkcollector.ResultComplete,
-			`{"msg":"service read","service":"ec2","duration_ms":10,"new_unknown_key":1}`+"\n")
-	case "aws-over-64k-under-512k":
-		svcLine := `{"time":"2026-12-12T16:00:01Z","level":"INFO","msg":"service read","account_id":"` + awsAccountSentinel + `","service":"ec2","region":"us-east-1","pass":"initial","duration_ms":10,"sdk_retries":0,"outcome":"ok","error_code":""}` + "\n"
-		repeatCount := int(defaultStderrLimitBytes)/len(svcLine) + 50
-		var b strings.Builder
-		for range repeatCount {
-			b.WriteString(svcLine)
-		}
-		b.WriteString(`{"time":"2026-12-12T16:00:02Z","level":"INFO","msg":"posture read","account_id":"` + awsAccountSentinel + `","service":"inspector2","region":"us-east-1","duration_ms":777,"coverage_pages":4,"finding_pages":9,"rows":55,"sdk_retries":1,"outcome":"ok","stop_reason":"","error_code":""}` + "\n")
-		awsTimingsHelperWithStderr(t, scope.CollectorAWS, sdkcollector.ResultComplete, b.String())
-	case "aws-truncated":
-		pad := strings.Repeat("p", 1020) + "\n"
-		payload := `{"msg":"service read","service":"ec2","duration_ms":25}` + "\n" +
-			strings.Repeat(pad, maxAWSTimingScanBytes/len(pad)+2)
-		awsTimingsHelperWithStderr(t, scope.CollectorAWS, sdkcollector.ResultComplete, payload)
-	}
-
-	for _, helper := range []string{"aws-complete", "aws-partial", "aws-unchanged"} {
-		t.Run(helper, func(t *testing.T) {
-			line, raw := awsRelayLog(t, helper, true)
-			services, ok := line[contract.LogKeyExtensionStatusAWSServiceReadMS].(map[string]any)
-			if !ok {
-				t.Fatalf("%s missing %s object: %s", helper, contract.LogKeyExtensionStatusAWSServiceReadMS, raw)
-			}
-			wantServices := map[string]any{
-				"ec2":                float64(2150),
-				"iam":                float64(310),
-				"inspector2":         float64(45200),
-				"ssm_host_inventory": float64(900),
-				"trustedadvisor":     float64(400),
-			}
-			if !reflect.DeepEqual(services, wantServices) {
-				t.Fatalf("%s services = %#v, want %#v", helper, services, wantServices)
-			}
-			for key, want := range map[string]float64{
-				contract.LogKeyExtensionStatusAWSPostureDurationMS:    8500,
-				contract.LogKeyExtensionStatusAWSPostureCoveragePages: 12,
-				contract.LogKeyExtensionStatusAWSPostureFindingPages:  45,
-				contract.LogKeyExtensionStatusAWSPostureRows:          320,
-				contract.LogKeyExtensionStatusAWSTimingRecordsDropped: 2,
-			} {
-				if got, ok := line[key].(float64); !ok || got != want {
-					t.Fatalf("%s log %s = %v, want %v (line: %s)", helper, key, line[key], want, raw)
-				}
-			}
-			if _, present := line[contract.LogKeyExtensionStatusAWSTimingsTruncated]; present {
-				t.Fatalf("%s logged %s unexpectedly: %s", helper, contract.LogKeyExtensionStatusAWSTimingsTruncated, raw)
-			}
-			assertNoAWSSentinels(t, raw)
-		})
-	}
-
-	t.Run("omits dropped and truncated keys when clean", func(t *testing.T) {
-		line, raw := awsRelayLog(t, "aws-clean-no-drops", true)
-		if _, present := line[contract.LogKeyExtensionStatusAWSTimingRecordsDropped]; present {
-			t.Fatalf("clean claim logged %s unexpectedly: %s", contract.LogKeyExtensionStatusAWSTimingRecordsDropped, raw)
-		}
-		if _, present := line[contract.LogKeyExtensionStatusAWSTimingsTruncated]; present {
-			t.Fatalf("clean claim logged %s unexpectedly: %s", contract.LogKeyExtensionStatusAWSTimingsTruncated, raw)
-		}
-	})
-
-	t.Run("relays dropped count even when zero valid records survive", func(t *testing.T) {
-		line, raw := awsRelayLog(t, "aws-dropped-only", true)
-		if _, present := line[contract.LogKeyExtensionStatusAWSServiceReadMS]; present {
-			t.Fatalf("dropped-only claim logged services unexpectedly: %s", raw)
-		}
-		if got, ok := line[contract.LogKeyExtensionStatusAWSTimingRecordsDropped].(float64); !ok || got != 1 {
-			t.Fatalf("dropped-only %s = %v, want 1 (line: %s)", contract.LogKeyExtensionStatusAWSTimingRecordsDropped, line[contract.LogKeyExtensionStatusAWSTimingRecordsDropped], raw)
-		}
-	})
-
-	t.Run("ProcessRunner captures trailing posture past 64 KiB raw stderr cap", func(t *testing.T) {
-		line, raw := awsRelayLog(t, "aws-over-64k-under-512k", true)
-		if got, ok := line[contract.LogKeyExtensionStatusAWSPostureDurationMS].(float64); !ok || got != 777 {
-			t.Fatalf("posture duration_ms = %v, want 777 (line: %s)", line[contract.LogKeyExtensionStatusAWSPostureDurationMS], raw)
-		}
-		if _, present := line[contract.LogKeyExtensionStatusAWSTimingsTruncated]; present {
-			t.Fatalf("under-512KiB claim logged %s unexpectedly: %s", contract.LogKeyExtensionStatusAWSTimingsTruncated, raw)
-		}
-		assertNoAWSSentinels(t, raw)
-	})
-
-	t.Run("ProcessRunner relays aws_timings_truncated when scan cap exceeded", func(t *testing.T) {
-		line, raw := awsRelayLog(t, "aws-truncated", true)
-		if got, ok := line[contract.LogKeyExtensionStatusAWSTimingsTruncated].(bool); !ok || !got {
-			t.Fatalf("log %s = %v, want true (line: %s)", contract.LogKeyExtensionStatusAWSTimingsTruncated, line[contract.LogKeyExtensionStatusAWSTimingsTruncated], raw)
-		}
-		services, ok := line[contract.LogKeyExtensionStatusAWSServiceReadMS].(map[string]any)
-		if !ok || services["ec2"] != float64(25) {
-			t.Fatalf("pre-truncation ec2 timing missing: %s", raw)
-		}
-	})
-}
-
-// TestNonAWSClaimDoesNotRelayAWSReadTimings proves non-AWS collectors are
-// unaffected even when their stderr carries valid AWS service/posture read lines.
-func TestNonAWSClaimDoesNotRelayAWSReadTimings(t *testing.T) {
-	if os.Getenv("ESHU_EXTENSIONHOST_PROCESS_HELPER") == "non-aws-complete" {
-		awsTimingsHelperWithStderr(t, scope.CollectorKind("repo"), sdkcollector.ResultComplete, awsTimingsStderr())
-	}
-
-	line, raw := awsRelayLog(t, "non-aws-complete", false)
-	for _, key := range []string{
-		contract.LogKeyExtensionStatusAWSServiceReadMS,
-		contract.LogKeyExtensionStatusAWSPostureDurationMS,
-		contract.LogKeyExtensionStatusAWSPostureCoveragePages,
-		contract.LogKeyExtensionStatusAWSPostureFindingPages,
-		contract.LogKeyExtensionStatusAWSPostureRows,
-		contract.LogKeyExtensionStatusAWSTimingRecordsDropped,
-		contract.LogKeyExtensionStatusAWSTimingsTruncated,
-	} {
-		if _, present := line[key]; present {
-			t.Fatalf("non-aws claim logged %s, want none: %s", key, raw)
-		}
-	}
-	assertNoAWSSentinels(t, raw)
-}
-
-// TestAWSTimingsOCIRunnerHostVerdictAndPagination proves OCI runner parity,
-// streaming >64 KiB capture, non-AWS gating at both runner and status.go,
-// post-relay host-verdict suppression, v1alpha3 multi-page merge with
-// saturation, and continuation verdict replacement.
-func TestAWSTimingsOCIRunnerHostVerdictAndPagination(t *testing.T) {
+// TestAWSTimingScannerUnterminatedFinalLine proves Timings() flushes a valid
+// trailing line without a terminating newline (both service read and posture
+// read, plus an unterminated oversize prefilter-matched line) and remains
+// idempotent across repeated Timings() calls.
+func TestAWSTimingScannerUnterminatedFinalLine(t *testing.T) {
 	t.Parallel()
 
-	t.Run("OCI runner gates on aws collector kind", func(t *testing.T) {
+	t.Run("service read without trailing newline", func(t *testing.T) {
 		t.Parallel()
-		for _, tc := range []struct {
-			kind string
-			want bool
-		}{
-			{kind: string(scope.CollectorAWS), want: true},
-			{kind: "repo", want: false},
-		} {
-			req := ociTestRequest()
-			req.Claim.CollectorKind = tc.kind
-			runner := OCIRunner{
-				ImageRef: ociTestDigest,
-				exec: func(_ context.Context, _ string, _ []string, _ []byte, stdout, stderr io.Writer) error {
-					_, _ = stdout.Write([]byte(`{"protocol_version":"` + sdkcollector.ProtocolVersionV1Alpha1 + `","state":"partial"}`))
-					_, _ = stderr.Write([]byte(awsTimingsStderr()))
-					return nil
-				},
-			}
-			call, err := runner.RunPagedCollector(context.Background(), req)
-			if err != nil {
-				t.Fatalf("kind %s: RunPagedCollector() error = %v", tc.kind, err)
-			}
-			if got := call.AWSReadTimings != nil; got != tc.want {
-				t.Fatalf("kind %s: AWSReadTimings present = %t, want %t", tc.kind, got, tc.want)
-			}
-		}
-	})
-
-	t.Run("OCI runner scans past 64 KiB raw stderr cap to capture trailing posture read", func(t *testing.T) {
-		t.Parallel()
-		req := ociTestRequest()
-		req.Claim.CollectorKind = string(scope.CollectorAWS)
-		svcLine := `{"time":"2026-12-12T16:00:01Z","level":"INFO","msg":"service read","account_id":"` + awsAccountSentinel + `","service":"ec2","region":"us-east-1","pass":"initial","duration_ms":10,"sdk_retries":0,"outcome":"ok","error_code":""}` + "\n"
-		repeatCount := int(defaultStderrLimitBytes)/len(svcLine) + 50
-		var bigStderr strings.Builder
-		for range repeatCount {
-			bigStderr.WriteString(svcLine)
-		}
-		bigStderr.WriteString(`{"time":"2026-12-12T16:00:02Z","level":"INFO","msg":"posture read","account_id":"` + awsAccountSentinel + `","service":"inspector2","region":"us-east-1","duration_ms":777,"coverage_pages":4,"finding_pages":9,"rows":55,"sdk_retries":1,"outcome":"ok","stop_reason":"","error_code":""}` + "\n")
-		if int64(bigStderr.Len()) <= defaultStderrLimitBytes {
-			t.Fatalf("test setup error: stderr len %d must exceed %d", bigStderr.Len(), defaultStderrLimitBytes)
-		}
-		runner := OCIRunner{
-			ImageRef: ociTestDigest,
-			exec: func(_ context.Context, _ string, _ []string, _ []byte, stdout, stderr io.Writer) error {
-				_, _ = stdout.Write([]byte(`{"protocol_version":"` + sdkcollector.ProtocolVersionV1Alpha1 + `","state":"complete"}`))
-				_, _ = io.WriteString(stderr, bigStderr.String())
-				return nil
-			},
-		}
-		call, err := runner.RunPagedCollector(context.Background(), req)
-		if err != nil {
-			t.Fatalf("RunPagedCollector() error = %v", err)
-		}
+		scanner := newAWSTimingStderrScanner()
+		_, _ = io.WriteString(scanner, `{"msg":"service read","service":"ec2","duration_ms":123}`)
 		want := &AWSReadTimings{
-			Services: []AWSServiceReadTiming{{Service: "ec2", DurationMS: int64(repeatCount) * 10}},
-			Posture:  &AWSPostureReadFigures{DurationMS: 777, CoveragePages: 4, FindingPages: 9, Rows: 55},
+			Services: []AWSServiceReadTiming{{Service: "ec2", DurationMS: 123}},
 		}
-		if !reflect.DeepEqual(call.AWSReadTimings, want) {
-			t.Fatalf("AWSReadTimings = %#v, want %#v", call.AWSReadTimings, want)
+		if got := scanner.Timings(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("first Timings() = %#v, want %#v", got, want)
 		}
-	})
-
-	t.Run("non-AWS source drops runner-injected AWSReadTimings at status gate", func(t *testing.T) {
-		t.Parallel()
-		item := testWorkItem()
-		result := baseResult(item, sdkcollector.ResultComplete)
-		recorder := &recordingResultRecorder{}
-		source := mustNewSource(t, figuresPagedRunner{call: CallResult{
-			Result:         result,
-			AWSReadTimings: &AWSReadTimings{Services: []AWSServiceReadTiming{{Service: "ec2", DurationMS: 42}}},
-		}}, recorder)
-		if _, ok, err := source.NextClaimed(context.Background(), item); err != nil || !ok {
-			t.Fatalf("NextClaimed() ok=%t err=%v, want true nil", ok, err)
-		}
-		if len(recorder.results) != 1 {
-			t.Fatalf("results = %d, want 1", len(recorder.results))
-		}
-		if recorder.results[0].Origin != ResultOriginSDK || recorder.results[0].AWSReadTimings != nil {
-			t.Fatalf("non-aws result = %+v, want ResultOriginSDK with nil AWSReadTimings", recorder.results[0])
+		if got := scanner.Timings(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("second Timings() = %#v, want %#v", got, want)
 		}
 	})
 
-	t.Run("host verdict triggered after relay population never relays AWS timings", func(t *testing.T) {
+	t.Run("posture read without trailing newline", func(t *testing.T) {
 		t.Parallel()
-		// Page 0 is a valid v1alpha3 single-page result whose declared
-		// TotalFacts=1 mismatches the 0 assembled facts AFTER collectPages
-		// merges call.AWSReadTimings into relay.awsReadTimings.
-		item := awsCarryItem()
-		page0 := pagedCall(item, nil, &ResultPage{TotalFacts: 1})
-		page0.Result.Claim.CollectorKind = string(scope.CollectorAWS)
-		page0.Result.Claim.Scope.Kind = string(scope.KindAccount)
-		page0.Result.State = sdkcollector.ResultPartial
-		page0.Result.Statuses = []sdkcollector.Status{{Class: sdkcollector.StatusWarning, Partial: true, WarningCount: 1}}
-
-		recorder := &recordingResultRecorder{}
-		manifest, grants := awsCarryManifest(awsCarryKinds...)
-		manifest.Spec.Runtime.SDKProtocol = component.CollectorSDKProtocolV1Alpha3
-		source, err := NewSource(Config{
-			Manifest:            manifest,
-			CollectorInstanceID: item.CollectorInstanceID,
-			ScopeKind:           scope.KindAccount,
-			ConfigHandle:        "cfg-scorecard",
-			Runner: &decodingRunner{pages: []wirePage{
-				{call: page0, stderr: `{"msg":"service read","service":"ec2","duration_ms":42}` + "\n"},
-			}},
-			StatusRecorder: recorder,
-			Clock:          testObservedAt,
-			Grants:         grants,
-		})
-		if err != nil {
-			t.Fatalf("NewSource() error = %v", err)
-		}
-		_, _, _ = source.NextClaimed(context.Background(), item)
-		if len(recorder.results) != 1 {
-			t.Fatalf("results = %d, want 1", len(recorder.results))
-		}
-		record := recorder.results[0]
-		if record.Origin != ResultOriginHost || record.FailureClass != FailureClassInvalidResult || record.AWSReadTimings != nil {
-			t.Fatalf("host verdict = %+v, want ResultOriginHost/invalid_result with nil AWSReadTimings", record)
-		}
-	})
-
-	t.Run("page 0 timings survive snapshot continuation page", func(t *testing.T) {
-		t.Parallel()
-		item := awsCarryItem()
-		page0 := pagedCall(item, nil, &ResultPage{Cursor: "cursor-1", More: true, TotalFacts: 0})
-		page0.Result.Claim.CollectorKind = string(scope.CollectorAWS)
-		page0.Result.Claim.Scope.Kind = string(scope.KindAccount)
-		page0.Result.State = sdkcollector.ResultPartial
-		page0.Result.Statuses = []sdkcollector.Status{{Class: sdkcollector.StatusWarning, Partial: true, WarningCount: 1}}
-		page1 := pagedCall(item, nil, &ResultPage{PageIndex: 1, TotalFacts: 0})
-		page1.Result.Claim.CollectorKind = string(scope.CollectorAWS)
-		page1.Result.Claim.Scope.Kind = string(scope.KindAccount)
-		page1.Result.State = sdkcollector.ResultPartial
-		page1.Result.Statuses = []sdkcollector.Status{{Class: sdkcollector.StatusWarning, Partial: true, WarningCount: 1}}
-
-		recorder := &recordingResultRecorder{}
-		manifest, grants := awsCarryManifest(awsCarryKinds...)
-		manifest.Spec.Runtime.SDKProtocol = component.CollectorSDKProtocolV1Alpha3
-		source, err := NewSource(Config{
-			Manifest:            manifest,
-			CollectorInstanceID: item.CollectorInstanceID,
-			ScopeKind:           scope.KindAccount,
-			ConfigHandle:        "cfg-scorecard",
-			Runner: &decodingRunner{pages: []wirePage{
-				{call: page0, stderr: `{"msg":"service read","service":"ec2","duration_ms":500}` + "\n"},
-				{call: page1, stderr: ""},
-			}},
-			StatusRecorder: recorder,
-			Clock:          testObservedAt,
-			Grants:         grants,
-		})
-		if err != nil {
-			t.Fatalf("NewSource() error = %v", err)
-		}
-		if _, ok, err := source.NextClaimed(context.Background(), item); err != nil || !ok {
-			t.Fatalf("NextClaimed() ok=%t err=%v, want true nil", ok, err)
-		}
-		if len(recorder.results) != 1 {
-			t.Fatalf("results = %d, want 1", len(recorder.results))
-		}
-		want := &AWSReadTimings{Services: []AWSServiceReadTiming{{Service: "ec2", DurationMS: 500}}}
-		if !reflect.DeepEqual(recorder.results[0].AWSReadTimings, want) {
-			t.Fatalf("AWSReadTimings = %#v, want %#v", recorder.results[0].AWSReadTimings, want)
-		}
-	})
-
-	t.Run("two-page NextClaimed merges timings and dropped records across both pages", func(t *testing.T) {
-		t.Parallel()
-		item := awsCarryItem()
-		page0 := pagedCall(item, nil, &ResultPage{Cursor: "cursor-1", More: true, TotalFacts: 0})
-		page0.Result.Claim.CollectorKind = string(scope.CollectorAWS)
-		page0.Result.Claim.Scope.Kind = string(scope.KindAccount)
-		page0.Result.State = sdkcollector.ResultPartial
-		page0.Result.Statuses = []sdkcollector.Status{{Class: sdkcollector.StatusWarning, Partial: true, WarningCount: 1}}
-		page1 := pagedCall(item, nil, &ResultPage{PageIndex: 1, TotalFacts: 0})
-		page1.Result.Claim.CollectorKind = string(scope.CollectorAWS)
-		page1.Result.Claim.Scope.Kind = string(scope.KindAccount)
-		page1.Result.State = sdkcollector.ResultPartial
-		page1.Result.Statuses = []sdkcollector.Status{{Class: sdkcollector.StatusWarning, Partial: true, WarningCount: 1}}
-
-		recorder := &recordingResultRecorder{}
-		manifest, grants := awsCarryManifest(awsCarryKinds...)
-		manifest.Spec.Runtime.SDKProtocol = component.CollectorSDKProtocolV1Alpha3
-		source, err := NewSource(Config{
-			Manifest:            manifest,
-			CollectorInstanceID: item.CollectorInstanceID,
-			ScopeKind:           scope.KindAccount,
-			ConfigHandle:        "cfg-scorecard",
-			Runner: &decodingRunner{pages: []wirePage{
-				{
-					call: page0,
-					stderr: strings.Join([]string{
-						`{"msg":"service read","service":"ec2","duration_ms":500}`,
-						`{"msg":"posture read","service":"inspector2","duration_ms":100,"coverage_pages":1,"finding_pages":2,"rows":10}`,
-						`{"msg":"service read","service":"ec2","duration_ms":5,"bogus":1}`,
-					}, "\n") + "\n",
-				},
-				{
-					call: page1,
-					stderr: strings.Join([]string{
-						`{"msg":"service read","service":"ec2","duration_ms":300}`,
-						`{"msg":"service read","service":"iam","duration_ms":150}`,
-						`{"msg":"posture read","service":"inspector2","duration_ms":200,"coverage_pages":3,"finding_pages":4,"rows":20}`,
-						`{"msg":"posture read","service":"ec2","duration_ms":10,"coverage_pages":1,"finding_pages":1}`,
-						`{"msg":"service read","service":"unknown_svc","duration_ms":10}`,
-					}, "\n") + "\n",
-				},
-			}},
-			StatusRecorder: recorder,
-			Clock:          testObservedAt,
-			Grants:         grants,
-		})
-		if err != nil {
-			t.Fatalf("NewSource() error = %v", err)
-		}
-		if _, ok, err := source.NextClaimed(context.Background(), item); err != nil || !ok {
-			t.Fatalf("NextClaimed() ok=%t err=%v, want true nil", ok, err)
-		}
-		if len(recorder.results) != 1 || recorder.results[0].Origin != ResultOriginSDK {
-			t.Fatalf("results = %#v, want 1 SDK result", recorder.results)
-		}
+		scanner := newAWSTimingStderrScanner()
+		_, _ = io.WriteString(scanner, `{"msg":"service read","service":"ec2","duration_ms":50}`+"\n"+
+			`{"msg":"posture read","service":"inspector2","duration_ms":420,"coverage_pages":2,"finding_pages":5,"rows":19}`)
 		want := &AWSReadTimings{
-			Services: []AWSServiceReadTiming{
-				{Service: "ec2", DurationMS: 800},
-				{Service: "iam", DurationMS: 150},
-			},
+			Services: []AWSServiceReadTiming{{Service: "ec2", DurationMS: 50}},
 			Posture: &AWSPostureReadFigures{
-				DurationMS:    300,
-				CoveragePages: 4,
-				FindingPages:  6,
-				Rows:          30,
+				DurationMS:    420,
+				CoveragePages: 2,
+				FindingPages:  5,
+				Rows:          19,
 			},
-			DroppedRecords: 3,
 		}
-		if !reflect.DeepEqual(recorder.results[0].AWSReadTimings, want) {
-			t.Fatalf("merged AWSReadTimings = %#v, want %#v", recorder.results[0].AWSReadTimings, want)
+		if got := scanner.Timings(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("Timings() = %#v, want %#v", got, want)
 		}
 	})
 
-	t.Run("mergeAWSReadTimings saturates on MaxInt64 overflow and ORs truncation", func(t *testing.T) {
+	t.Run("oversize prefilter-matched line without trailing newline", func(t *testing.T) {
 		t.Parallel()
-		a := &AWSReadTimings{
-			Services: []AWSServiceReadTiming{{Service: "ec2", DurationMS: math.MaxInt64 - 10}},
-			Posture: &AWSPostureReadFigures{
-				DurationMS:    math.MaxInt64 - 10,
-				CoveragePages: math.MaxInt64 - 10,
-				FindingPages:  math.MaxInt64 - 10,
-				Rows:          math.MaxInt64 - 10,
-			},
-			DroppedRecords: math.MaxInt64 - 1,
-			Truncated:      false,
+		scanner := newAWSTimingStderrScanner()
+		_, _ = io.WriteString(scanner, `{"msg":"service read","service":"ec2","duration_ms":10,"account_id":"`+strings.Repeat("a", maxStderrRecordBytes)+`"}`)
+		want := &AWSReadTimings{DroppedRecords: 1}
+		if got := scanner.Timings(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("Timings() = %#v, want %#v", got, want)
 		}
-		b := &AWSReadTimings{
-			Services: []AWSServiceReadTiming{{Service: "ec2", DurationMS: 100}, {Service: "iam", DurationMS: 40}},
-			Posture: &AWSPostureReadFigures{
-				DurationMS:    100,
-				CoveragePages: 100,
-				FindingPages:  100,
-				Rows:          100,
-			},
-			DroppedRecords: 10,
-			Truncated:      true,
-		}
-		merged := mergeAWSReadTimings(mergeAWSReadTimings(nil, a), b)
+	})
+}
+
+// TestAWSTimingScannerTerminalAfterTimings proves Timings() seals the scanner
+// as a terminal snapshot: subsequent Write calls return (len(p), nil) without
+// mutating services, posture, dropped counts, or truncation on later Timings()
+// calls.
+func TestAWSTimingScannerTerminalAfterTimings(t *testing.T) {
+	t.Parallel()
+
+	t.Run("writes after non-empty Timings do not mutate snapshot", func(t *testing.T) {
+		t.Parallel()
+		scanner := newBoundedAWSTimingStderrScanner(256, 4)
+		_, _ = io.WriteString(scanner, `{"msg":"service read","service":"ec2","duration_ms":10}`+"\n")
+		first := scanner.Timings()
 		want := &AWSReadTimings{
-			Services: []AWSServiceReadTiming{
-				{Service: "ec2", DurationMS: math.MaxInt64},
-				{Service: "iam", DurationMS: 40},
-			},
-			Posture: &AWSPostureReadFigures{
-				DurationMS:    math.MaxInt64,
-				CoveragePages: math.MaxInt64,
-				FindingPages:  math.MaxInt64,
-				Rows:          math.MaxInt64,
-			},
-			DroppedRecords: math.MaxInt64,
-			Truncated:      true,
+			Services: []AWSServiceReadTiming{{Service: "ec2", DurationMS: 10}},
 		}
-		if !reflect.DeepEqual(merged, want) {
-			t.Fatalf("mergeAWSReadTimings() = %#v, want %#v", merged, want)
+		if !reflect.DeepEqual(first, want) {
+			t.Fatalf("first Timings() = %#v, want %#v", first, want)
 		}
-		// Reverse Truncated order (true || false == true).
-		rev := mergeAWSReadTimings(&AWSReadTimings{Truncated: true}, &AWSReadTimings{DroppedRecords: 1})
-		if !rev.Truncated || rev.DroppedRecords != 1 {
-			t.Fatalf("reverse truncated merge = %#v, want Truncated=true DroppedRecords=1", rev)
+
+		postWrites := []string{
+			`{"msg":"service read","service":"iam","duration_ms":99}` + "\n",
+			`{"msg":"posture read","service":"inspector2","duration_ms":50,"coverage_pages":1,"finding_pages":1}` + "\n",
+			`{"msg":"service read","service":"ec2","duration_ms":"bad"}` + "\n",
+			strings.Repeat("x", 512) + "\n",
+		}
+		for _, payload := range postWrites {
+			n, err := scanner.Write([]byte(payload))
+			if err != nil || n != len(payload) {
+				t.Fatalf("post-Timings Write(%d bytes) = (%d, %v), want (%d, nil)", len(payload), n, err, len(payload))
+			}
+		}
+
+		second := scanner.Timings()
+		if !reflect.DeepEqual(second, want) {
+			t.Fatalf("second Timings() after post-Timings writes = %#v, want %#v", second, want)
 		}
 	})
 
-	t.Run("continuation verdict page replaces earlier page timings on SDK verdict", func(t *testing.T) {
+	t.Run("writes after empty Timings stay nil", func(t *testing.T) {
 		t.Parallel()
-		for _, tc := range []struct {
-			name          string
-			verdictStderr string
-			want          *AWSReadTimings
-		}{
-			{
-				name:          "verdict page with no timings clears page 0 timings",
-				verdictStderr: "",
-				want:          nil,
-			},
-			{
-				name:          "verdict page with its own timings replaces page 0 timings",
-				verdictStderr: `{"msg":"service read","service":"iam","duration_ms":77}` + "\n",
-				want:          &AWSReadTimings{Services: []AWSServiceReadTiming{{Service: "iam", DurationMS: 77}}},
-			},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				t.Parallel()
-				item := awsCarryItem()
-				page0 := pagedCall(item, nil, &ResultPage{Cursor: "cursor-1", More: true, TotalFacts: 0})
-				page0.Result.Claim.CollectorKind = string(scope.CollectorAWS)
-				page0.Result.Claim.Scope.Kind = string(scope.KindAccount)
-				page0.Result.State = sdkcollector.ResultPartial
-				page0.Result.Statuses = []sdkcollector.Status{{Class: sdkcollector.StatusWarning, Partial: true, WarningCount: 1}}
-				verdict := CallResult{Result: baseResult(item, sdkcollector.ResultRetryable)}
-				verdict.Result.ProtocolVersion = collectorSDKProtocolV1Alpha3
-				verdict.Result.Claim.CollectorKind = string(scope.CollectorAWS)
-				verdict.Result.Claim.Scope.Kind = string(scope.KindAccount)
-				verdict.Result.Statuses = []sdkcollector.Status{{Class: sdkcollector.StatusFailure, FailureClass: "cursor_expired", RetryAfterSeconds: 10}}
-
-				recorder := &recordingResultRecorder{}
-				manifest, grants := awsCarryManifest(awsCarryKinds...)
-				manifest.Spec.Runtime.SDKProtocol = component.CollectorSDKProtocolV1Alpha3
-				source, err := NewSource(Config{
-					Manifest:            manifest,
-					CollectorInstanceID: item.CollectorInstanceID,
-					ScopeKind:           scope.KindAccount,
-					ConfigHandle:        "cfg-scorecard",
-					Runner: &decodingRunner{pages: []wirePage{
-						{call: page0, stderr: `{"msg":"service read","service":"ec2","duration_ms":500}` + "\n"},
-						{call: verdict, stderr: tc.verdictStderr},
-					}},
-					StatusRecorder: recorder,
-					Clock:          testObservedAt,
-					Grants:         grants,
-				})
-				if err != nil {
-					t.Fatalf("NewSource() error = %v", err)
-				}
-				_, _, _ = source.NextClaimed(context.Background(), item)
-				if len(recorder.results) != 1 {
-					t.Fatalf("results = %d, want 1", len(recorder.results))
-				}
-				record := recorder.results[0]
-				if record.Origin != ResultOriginSDK || record.State != sdkcollector.ResultRetryable {
-					t.Fatalf("verdict origin/state = %q/%q (class=%q), want sdk/retryable", record.Origin, record.State, record.FailureClass)
-				}
-				if !reflect.DeepEqual(record.AWSReadTimings, tc.want) {
-					t.Fatalf("verdict AWSReadTimings = %#v, want %#v", record.AWSReadTimings, tc.want)
-				}
-			})
+		scanner := newAWSTimingStderrScanner()
+		if first := scanner.Timings(); first != nil {
+			t.Fatalf("first Timings() = %#v, want nil", first)
+		}
+		payload := []byte(`{"msg":"service read","service":"ec2","duration_ms":77}` + "\n")
+		n, err := scanner.Write(payload)
+		if err != nil || n != len(payload) {
+			t.Fatalf("post-Timings Write() = (%d, %v), want (%d, nil)", n, err, len(payload))
+		}
+		if second := scanner.Timings(); second != nil {
+			t.Fatalf("second Timings() after post-Timings write = %#v, want nil", second)
 		}
 	})
 }

@@ -193,10 +193,15 @@ ever holding or logging a raw satellite string:
   across all accepted `posture read` records in the claim (emitted only when at
   least one valid `posture read` record was parsed).
 - `extension_status.aws_timing_records_dropped`: the non-negative integer count
-  of prefilter-matched `service read` / `posture read` lines that failed strict
-  validation and were dropped (including oversize lines whose prefix matched the
-  prefilter). Omitted when zero; emitted even when zero valid timing records
-  survived so satellite schema drift surfaces immediately.
+  of lines whose canonical `"service read"` or `"posture read"` byte token
+  appears in the first 4 KiB (`maxStderrRecordBytes`) line prefix and that
+  failed strict validation (including oversize lines whose first 4 KiB prefix
+  matched the prefilter). Production `slog` emits `"msg"` early without
+  `\u0020` escaping; oversize lines where the token appears past 4 KiB, or
+  lines with Unicode-escaped `"msg"` tokens, are not counted in
+  `aws_timing_records_dropped` and still fail closed without relaying. Omitted
+  when zero; emitted even when zero valid timing records survived so satellite
+  schema drift surfaces immediately.
 - `extension_status.aws_timings_truncated`: boolean `true` when the streaming
   timing scanner exceeded its byte or line bound before stderr ended. Omitted
   when false.
@@ -270,12 +275,15 @@ that exceeded the 512 KiB / 2,048-line streaming scan cap.
   2. The legacy non-paged `RunCollector` path relays nothing; both production
      runners (`ProcessRunner` and `OCIRunner`) run claims through
      `RunPagedCollector`.
-- Boundedness and measured scanner cost: on `linux/arm64`
-  (`BenchmarkAWSTimingStderrScanner`, 3 runs), a typical single-claim stream
-  takes ~61 µs/op (38 KiB, 1,387 allocs), a 108 KiB multi-region stream (500
-  `service read` lines plus trailing `posture read`) takes ~3.2 ms/op, a full
-  512 KiB stream of non-matching lines skipped by the prefilter takes ~0.59
-  ms/op (336 B/op, 2 allocs), and the worst-case 2,048-line hostile stream
-  (every line passing the prefilter and failing strict validation) is bounded at
-  ~4.2 ms/op with O(1) retained scanner state (one 4 KiB line buffer plus the
-  bounded static service map). Non-`aws` claims never construct the scanner.
+- Boundedness and measured scanner cost: on `go1.26.6`, `linux/arm64`
+  (`go test -run '^$' -bench=BenchmarkAWSTimingStderrScanner -benchmem -count=1 ./internal/collector/extensionhost`),
+  retaining O(1) scanner state (one 4 KiB line buffer plus the bounded static
+  service map; non-`aws` claims never construct the scanner):
+
+  | Case | Input stream size | Time (`ns/op`) | Allocated (`B/op`) | `allocs/op` |
+  | --- | --- | --- | --- | --- |
+  | `typical` (single-claim stderr sample) | 2,508 B (~2.4 KiB) | 60,094 (~60 µs) | 38,138 B/op (~37 KiB/op) | 1,387 |
+  | `large_multi_region_100k` (500 `service read` + trailing `posture read`) | 107,764 B (~105 KiB) | 3,170,450 (~3.17 ms) | 1,999,539 B/op (~1.91 MiB/op) | 76,702 |
+  | `full_cap_no_match` (512 KiB scanned before truncation, prefilter skips all) | 573,440 B (~560 KiB; 512 KiB scanned) | 586,344 (~0.59 ms) | 336 B/op | 2 |
+  | `full_cap_hostile_short_lines` (2,048 × 57 B hostile lines, early fail) | 116,736 B (~114 KiB) | 4,090,438 (~4.09 ms) | 4,046,987 B/op (~3.86 MiB/op) | 100,354 |
+  | `full_cap_hostile_512k_last_key` (2,048 × 256 B lines, 255 B JSON + `\n`, fail on last key) | 524,288 B (512 KiB exact cap) | 13,287,152 (~13.29 ms) | 8,264,926 B/op (~7.88 MiB/op) | 313,357 |

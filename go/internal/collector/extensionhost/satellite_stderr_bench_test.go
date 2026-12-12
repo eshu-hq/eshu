@@ -52,9 +52,10 @@ func BenchmarkAttachStderrFigures(b *testing.B) {
 
 // BenchmarkAWSTimingStderrScanner measures the streaming AWS timing scanner
 // cost across a typical single-claim stderr stream, a >64 KiB multi-region
-// stream with trailing posture read, a full 512 KiB non-matching stream, and
-// the worst-case 2,048-line hostile stream where every line passes the
-// prefilter and fails strict JSON validation.
+// stream with trailing posture read, a full 512 KiB non-matching stream, a
+// 2,048-line short hostile stream, and a full 512 KiB / 2,048-line hostile
+// stream where every ~255-byte JSON line decodes all valid context keys before
+// failing strict validation on the last key.
 func BenchmarkAWSTimingStderrScanner(b *testing.B) {
 	typical := []byte(awsTimingsStderr())
 	svcLine := `{"time":"2026-12-12T16:00:01Z","level":"INFO","msg":"service read","account_id":"111122223333","service":"ec2","region":"us-east-1","pass":"initial","duration_ms":142,"sdk_retries":0,"outcome":"ok","error_code":""}` + "\n"
@@ -62,6 +63,11 @@ func BenchmarkAWSTimingStderrScanner(b *testing.B) {
 	noMatchLine := `{"time":"2026-12-12T16:00:01Z","level":"INFO","msg":"aws scan heartbeat","service":"ec2","region":"us-east-1","pad":"` + strings.Repeat("p", 160) + `"}` + "\n"
 	noMatch := []byte(strings.Repeat(noMatchLine, maxAWSTimingScanLines))
 	hostileShort := []byte(strings.Repeat(`{"msg":"service read","service":"ec2","duration_ms":"x"}`+"\n", maxAWSTimingScanLines))
+	hostilePrefix := `{"time":"2026-12-12T16:00:01Z","level":"INFO","msg":"service read","account_id":"111122223333","service":"ec2","region":"us-east-1","pass":"initial","sdk_retries":0,"outcome":"ok","error_code":"`
+	hostileSuffix := `","duration_ms":"x"}` + "\n"
+	hostilePadLen := maxAWSTimingScanBytes/maxAWSTimingScanLines - len(hostilePrefix) - len(hostileSuffix)
+	hostileFullCapLine := hostilePrefix + strings.Repeat("e", hostilePadLen) + hostileSuffix
+	hostileFullCap := []byte(strings.Repeat(hostileFullCapLine, maxAWSTimingScanLines))
 	cases := []struct {
 		name   string
 		stderr []byte
@@ -70,6 +76,7 @@ func BenchmarkAWSTimingStderrScanner(b *testing.B) {
 		{"large_multi_region_100k", large},
 		{"full_cap_no_match", noMatch},
 		{"full_cap_hostile_short_lines", hostileShort},
+		{"full_cap_hostile_512k_last_key", hostileFullCap},
 	}
 	for _, tc := range cases {
 		b.Run(tc.name, func(b *testing.B) {

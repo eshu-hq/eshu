@@ -64,6 +64,13 @@ func (c *stderrCapture) awsTimings() *AWSReadTimings {
 // (at most one maxStderrRecordBytes line buffer plus the static service map)
 // up to maxBytes and maxLines. Any byte or line past those caps flips
 // truncated to true without buffering further input.
+//
+// Single-writer contract: awsTimingStderrScanner is not safe for concurrent
+// use. A single writer feeds all stderr chunks through Write (e.g., exec.Cmd's
+// stderr copy goroutine before Wait returns), and the caller invokes Timings
+// only after writes have completed. Calling Timings seals the scanner as a
+// terminal snapshot: subsequent Write calls return (len(p), nil) without
+// mutating scanner state.
 type awsTimingStderrScanner struct {
 	maxBytes       int64
 	maxLines       int
@@ -89,16 +96,26 @@ func newBoundedAWSTimingStderrScanner(maxBytes int64, maxLines int) *awsTimingSt
 	}
 }
 
+// matchesAWSTimingPrefilter checks whether line contains the canonical JSON
+// byte token "service read" or "posture read". Because finishLine passes
+// s.lineBuf (capped at the first maxStderrRecordBytes / 4 KiB prefix of each
+// line), droppedRecords counts lines whose canonical token appears within that
+// first 4 KiB prefix. Production slog emits "msg" early without \u0020
+// escaping; oversize lines whose token appears past 4 KiB, or lines with
+// Unicode-escaped msg tokens, are not counted in droppedRecords and still fail
+// closed without relaying.
 func matchesAWSTimingPrefilter(line []byte) bool {
 	return bytes.Contains(line, awsServiceReadToken) || bytes.Contains(line, awsPostureReadToken)
 }
 
 // Write consumes one stderr chunk, scanning complete lines up to maxBytes and
 // maxLines. It never returns an error so the satellite child cannot stall on a
-// broken stderr pipe.
+// broken stderr pipe. Once Timings has sealed the scanner (s.finished) or the
+// scan cap has been exceeded (s.truncated), Write returns (len(p), nil)
+// without mutating scanner state.
 func (s *awsTimingStderrScanner) Write(p []byte) (int, error) {
 	n := len(p)
-	if n == 0 || s.truncated {
+	if n == 0 || s.truncated || s.finished {
 		return n, nil
 	}
 	for len(p) > 0 {
@@ -148,6 +165,11 @@ func (s *awsTimingStderrScanner) appendToLine(segment []byte) {
 	s.lineBuf = append(s.lineBuf, segment...)
 }
 
+// finishLine evaluates the buffered line (or its first maxStderrRecordBytes
+// prefix when lineOversize is true). droppedRecords counts only lines whose
+// canonical "service read" / "posture read" byte token appears within that
+// 4 KiB prefix; oversize lines with the token past 4 KiB or Unicode-escaped
+// msg tokens still fail closed without relaying.
 func (s *awsTimingStderrScanner) finishLine() {
 	s.linesScanned++
 	if s.lineOversize {
@@ -188,9 +210,11 @@ func (s *awsTimingStderrScanner) markTruncated() {
 	s.lineOversize = false
 }
 
-// Timings finalizes any unterminated trailing line within the scan cap and
+// Timings finalizes any unterminated trailing line within the scan cap, seals
+// the scanner so subsequent Write calls become no-ops (terminal snapshot), and
 // returns the aggregated timings, or nil when no valid record, dropped record,
-// or truncation occurred.
+// or truncation occurred. Callers must invoke Timings only after the single
+// writer has finished writing.
 func (s *awsTimingStderrScanner) Timings() *AWSReadTimings {
 	if !s.finished {
 		s.finished = true
