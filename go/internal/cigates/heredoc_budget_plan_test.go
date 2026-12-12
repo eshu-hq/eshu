@@ -29,6 +29,15 @@ func TestHeredocBudgetGateIsSelectedOnScriptsOnlyPRs(t *testing.T) {
 		job      = "gate"
 		gate     = "heredoc-budget"
 	)
+	// Selection alone is not enough: an advisory row, or one bound to
+	// another workflow, would let an over-budget heredoc merge green.
+	idx := slices.IndexFunc(reg.Gates, func(g Gate) bool { return g.ID == gate })
+	if idx < 0 {
+		t.Fatalf("registry has no %s gate", gate)
+	}
+	if row := reg.Gates[idx]; !row.Blocking || row.CI.Workflow != workflow {
+		t.Errorf("%s: blocking=%v workflow=%q, want blocking=true workflow=%q", gate, row.Blocking, row.CI.Workflow, workflow)
+	}
 	selected := func(t *testing.T, path string) (bool, bool) {
 		t.Helper()
 		planned, err := PlanPRWorkflows(defs, []string{path}, false, "main", "full", nil)
