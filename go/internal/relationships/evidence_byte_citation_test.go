@@ -453,17 +453,18 @@ func TestDiscoverDockerfileEvidenceNoCommitSHADegradesSafely(t *testing.T) {
 
 // TestDiscoverHelmEvidenceCapturesCommitSHA proves that Helm evidence discovery
 // also forwards the commit_sha from the envelope into Details, i.e., the fix is
-// not limited to the Terraform code path.
+// not limited to the Terraform code path. It uses Chart.yaml because values
+// files without parsed structured data emit no evidence (issue #12640).
 func TestDiscoverHelmEvidenceCapturesCommitSHA(t *testing.T) {
 	t.Parallel()
 
-	content := "image:\n  repository: payments-service\n  tag: latest\n"
+	content := "name: my-app\nrepository: payments-service\n"
 	envelopes := []facts.Envelope{
 		{
 			ScopeID: "repo-platform",
 			Payload: map[string]any{
 				"artifact_type": "helm",
-				"relative_path": "charts/web/values.yaml",
+				"relative_path": "charts/web/Chart.yaml",
 				"content":       content,
 				"commit_sha":    "helm-commit-abc",
 			},
@@ -475,7 +476,7 @@ func TestDiscoverHelmEvidenceCapturesCommitSHA(t *testing.T) {
 
 	evidence := DiscoverEvidence(envelopes, catalog)
 	if len(evidence) == 0 {
-		t.Skip("Helm values extractor did not match — check alias; skipping commit_sha assertion")
+		t.Fatal("Helm chart extractor did not match — check alias")
 	}
 	for _, f := range evidence {
 		if got, _ := f.Details["commit_sha"].(string); got != "helm-commit-abc" {

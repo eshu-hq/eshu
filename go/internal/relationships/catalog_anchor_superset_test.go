@@ -116,13 +116,24 @@ func allExtractorSupersetFixtures() []supersetFixture {
 			catalog: CatalogEntry{RepoID: "repo:orders", Aliases: []string{"orders-service"}},
 		},
 		{
+			// Raw values content emits no evidence (issue #12640), so this
+			// fixture carries the structured helm_values bucket the YAML
+			// parser emits; the image repository still embeds the catalog
+			// alias, keeping the alias-anchor selection contract intact.
 			name: "helm_values",
 			envelope: facts.Envelope{
 				ScopeID: "repo:charts",
 				Payload: map[string]any{
 					"artifact_type": "helm",
 					"relative_path": "values.yaml",
-					"content":       "image:\n  repository: billing-service\n",
+					"parsed_file_data": map[string]any{
+						"helm_values": []any{
+							map[string]any{
+								"name":               "values",
+								"image_repositories": "ghcr.io/example/billing-service:1.2.3",
+							},
+						},
+					},
 				},
 			},
 			catalog: CatalogEntry{RepoID: "repo:billing", Aliases: []string{"billing-service"}},

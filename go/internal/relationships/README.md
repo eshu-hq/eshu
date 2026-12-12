@@ -40,7 +40,7 @@ flowchart TB
   C --> GCP["discoverGCPCloudRelationshipEvidence\nsupported cloud relationships"]
   C --> D{"artifact_type\nor path"}
   D -- terraform/hcl --> E["discoverTerraformEvidence\n+ discoverTerraformSchemaEvidence"]
-  D -- helm --> F["discoverHelmEvidence"]
+  D -- "helm (Chart.yaml)" --> F["discoverHelmEvidence\n(values: structured-only)"]
   D -- kustomize --> G["discoverKustomizeEvidence"]
   D -- argocd --> H["discoverArgoCDEvidence"]
   D -- github_actions --> I["discoverGitHubActionsEvidence"]

@@ -316,7 +316,7 @@ A repository can contain several evidence families at once:
 
 - Argo CD Applications and ApplicationSets
 - Kustomize overlays
-- Helm values or chart references
+- Helm values (structured `image.repository` references only; raw scalar scanning is disabled to prevent false positives) and Helm chart references
 - Terraform or Terragrunt modules
 - Dockerfiles or Docker Compose files
 - GitHub Actions workflows

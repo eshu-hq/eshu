@@ -152,6 +152,10 @@ func representativeDeferredFixtures() []representativeDeferredFixture {
 			targetCatalog: CatalogEntry{RepoID: "repo-payments", Aliases: []string{"repo-payments", "payments-service"}},
 		},
 		{
+			// Raw values content emits no evidence (issue #12640), so this
+			// fixture carries the structured helm_values bucket; the image
+			// repository still embeds the target alias, keeping the
+			// cross-repo reference genuine.
 			name: "helm_values_by_name",
 			envelope: facts.Envelope{
 				ScopeID: "scope:charts",
@@ -159,7 +163,14 @@ func representativeDeferredFixtures() []representativeDeferredFixture {
 					"repo_id":       "repo-charts",
 					"artifact_type": "helm",
 					"relative_path": "values.yaml",
-					"content":       "image:\n  repository: billing-service\n",
+					"parsed_file_data": map[string]any{
+						"helm_values": []any{
+							map[string]any{
+								"name":               "values",
+								"image_repositories": "ghcr.io/example/billing-service:1.2.3",
+							},
+						},
+					},
 				},
 			},
 			sourceCatalog: CatalogEntry{RepoID: "repo-charts", Aliases: []string{"repo-charts", "helm-charts"}},
