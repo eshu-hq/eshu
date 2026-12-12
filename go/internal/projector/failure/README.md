@@ -39,7 +39,7 @@ and runtime own those and call in here to classify what came back.
   `ResumeBoundHint` the latest (the source's release age) the queue may schedule;
   both read through wrapping, and a cause with no bound keeps the queue's cap.
 
-## Transient PostgreSQL errors (#12694)
+## Transient PostgreSQL errors
 
 The closed set lives in `reducer/contract.TransientSQLState`, so the projector
 and reducer queues cannot disagree. `ClassifyFailure` gives each code a
