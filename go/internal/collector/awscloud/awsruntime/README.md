@@ -67,10 +67,11 @@ See `doc.go` for the godoc contract.
   `ScannerRegistration` records. `ScannerRegistration.RequiresRedactionKey`
   declares that the scanner cannot run without a redaction key.
 - `SupportedServiceKinds` and `SupportsServiceKind` - registry-backed
-  service-kind introspection used by `awsruntime` target-scope validation and
-  the parity pin in `internal/coordinator/aws/freshness/servicekinds_test.go`.
-  Core host binaries (`webhook-intake`, `workflow-coordinator`) validate against
-  the static host vocabulary in `internal/coordinator/aws/freshness` instead of
+  service-kind introspection exercised in this repository only by tests
+  (`awsruntime`, `bindings`, and the parity pin in
+  `go/internal/coordinator/aws/freshness/servicekinds_test.go`). Core host
+  binaries (`webhook-intake`, `workflow-coordinator`) validate against the
+  static host vocabulary in `internal/coordinator/aws/freshness` instead of
   importing `awsruntime/bindings`.
 - `ServiceRequiresRedactionKey` and `ServiceKindsRequiringRedactionKey` -
   registry-backed redaction-key introspection. The command derives the

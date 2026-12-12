@@ -169,18 +169,45 @@ func TestCommandAWSClosureImports(t *testing.T) {
 			prod: map[string]string{"go/internal/collector/awscloud": "tb.go:4"},
 		},
 	}}
-	got := repo.commandAWSClosureImports([]string{
-		"go/cmd/clean",
-		"go/cmd/direct-bindings",
-		"go/cmd/indirect-sdk",
-		"go/cmd/missing",
-	})
+	got, checked := repo.commandAWSClosureImports()
+	if checked != 3 {
+		t.Fatalf("checked = %d, want 3", checked)
+	}
 	want := []string{
 		"go/cmd/direct-bindings (indirectly) imports " + sdkS3,
 		"go/cmd/indirect-sdk (indirectly) imports " + sdkEC2,
-		"go/cmd/missing: command package not found",
 		"main.go:10 imports " + bindings,
 		"main_test.go:9 (indirectly via go/internal/testbridge) imports go/internal/collector/awscloud",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("findings = %q, want %q", got, want)
+	}
+}
+
+func TestCommandAWSClosureImportsNestedAndSDKEntrypoints(t *testing.T) {
+	t.Parallel()
+	root := writeTree(t, map[string]string{
+		"go/go.mod":                           "module example.test/go\n",
+		"go/cmd/webhook-intake/main.go":       "package main\n\nfunc main() {}\n",
+		"go/cmd/workflow-coordinator/main.go": "package main\n\nfunc main() {}\n",
+		"go/cmd/foo/bar/main.go":              "package main\n\nimport _ \"example.test/go/internal/collector/awscloud/awsruntime/bindings\"\n\nfunc main() {}\n",
+		"go/cmd/baz/qux/main.go":              "package main\n\nimport _ \"github.com/aws/aws-sdk-go-v2/service/s3\"\n\nfunc main() {}\n",
+		"go/cmd/cfg-user/main.go":             "package main\n\nimport (\n\t_ \"github.com/aws/aws-sdk-go-v2/config\"\n\t_ \"github.com/aws/aws-sdk-go-v2/credentials/stscreds\"\n)\n\nfunc main() {}\n",
+		"go/internal/collector/awscloud/awsruntime/bindings/bindings.go": "package bindings\n",
+	})
+	repo, err := loadRepository(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, checked := repo.commandAWSClosureImports()
+	if checked != 5 {
+		t.Fatalf("checked = %d, want 5", checked)
+	}
+	want := []string{
+		"go/cmd/baz/qux/main.go:3 imports ext:github.com/aws/aws-sdk-go-v2/service/s3",
+		"go/cmd/cfg-user/main.go:4 imports ext:github.com/aws/aws-sdk-go-v2/config",
+		"go/cmd/cfg-user/main.go:5 imports ext:github.com/aws/aws-sdk-go-v2/credentials/stscreds",
+		"go/cmd/foo/bar/main.go:3 imports go/internal/collector/awscloud/awsruntime/bindings",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("findings = %q, want %q", got, want)

@@ -14,19 +14,17 @@ import (
 )
 
 const (
-	awsServiceTree   = "go/internal/collector/awscloud/service/"
-	awsCloudTree     = "go/internal/collector/awscloud/..."
-	awsSDKServicePkg = "ext:github.com/aws/aws-sdk-go-v2/service/..."
+	awsServiceTree    = "go/internal/collector/awscloud/service/"
+	awsCloudTree      = "go/internal/collector/awscloud/..."
+	awsSDKServicePkg  = "ext:github.com/aws/aws-sdk-go-v2/service/..."
+	awsSDKConfigPkg   = "ext:github.com/aws/aws-sdk-go-v2/config"
+	awsSDKSTSCredsPkg = "ext:github.com/aws/aws-sdk-go-v2/credentials/stscreds"
+	cmdTree           = "go/cmd/..."
 )
 
-// nonCollectorAWSCommands lists the commands that validate AWS service_kind
-// through the host-owned static vocabulary in internal/coordinator/aws/freshness
-// and must never pull the collector tree or AWS SDK service clients into their
-// production or test import closures (#12597).
-var nonCollectorAWSCommands = []string{
-	"go/cmd/webhook-intake",
-	"go/cmd/workflow-coordinator",
-}
+// minCmdPackages guards against go/cmd moving and the command-closure check
+// seeing nothing (#12597).
+const minCmdPackages = 40
 
 // minScanners guards against the tree moving and the check seeing nothing. It
 // is the count the scoped SDK rule covered when it was removed.
@@ -235,20 +233,26 @@ func TestAWSServicePackagesDoNotWrite(t *testing.T) {
 	}
 }
 
-// commandAWSClosureImports returns findings for any package in cmds whose
-// production or test import closure reaches internal/collector/awscloud or
-// github.com/aws/aws-sdk-go-v2/service/.
-func (r *repository) commandAWSClosureImports(cmds []string) []string {
+// commandAWSClosureImports returns findings for every package under go/cmd/...
+// whose production or test import closure reaches internal/collector/awscloud
+// or the heavy AWS SDK v2 packages (service/..., config, credentials/stscreds),
+// along with the count of checked packages under go/cmd/....
+//
+// Because r.reach expands repository-internal packages only (not external
+// module dependency graphs), external entrypoints that transitively pull in
+// AWS SDK service clients (config, credentials/stscreds) are banned directly
+// alongside aws-sdk-go-v2/service/....
+func (r *repository) commandAWSClosureImports() ([]string, int) {
 	isForbidden := func(imported string) bool {
-		return matches(imported, awsCloudTree) || matches(imported, awsSDKServicePkg)
+		return matches(imported, awsCloudTree) ||
+			matches(imported, awsSDKServicePkg) ||
+			matches(imported, awsSDKConfigPkg) ||
+			matches(imported, awsSDKSTSCredsPkg)
 	}
+	cmds := r.subjects(cmdTree)
 	var found []string
 	for _, dir := range cmds {
 		pkg := r.packages[dir]
-		if pkg == nil {
-			found = append(found, fmt.Sprintf("%s: command package not found", dir))
-			continue
-		}
 		for imported := range r.reach(dir) {
 			if !isForbidden(imported) {
 				continue
@@ -277,7 +281,7 @@ func (r *repository) commandAWSClosureImports(cmds []string) []string {
 		}
 	}
 	slices.Sort(found)
-	return found
+	return found, len(cmds)
 }
 
 func TestAWSServiceImportBoundaries(t *testing.T) {
@@ -297,13 +301,17 @@ func TestAWSServiceImportBoundaries(t *testing.T) {
 	}
 }
 
-func TestNonCollectorCommandsDoNotImportAWSCloudOrSDKServices(t *testing.T) {
+func TestCmdPackagesDoNotImportAWSCloudOrSDK(t *testing.T) {
 	t.Parallel()
 	repo, err := loadRepository(repoRoot)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, finding := range repo.commandAWSClosureImports(nonCollectorAWSCommands) {
+	findings, checked := repo.commandAWSClosureImports()
+	if checked < minCmdPackages {
+		t.Fatalf("checked %d packages under %s, want at least %d", checked, cmdTree, minCmdPackages)
+	}
+	for _, finding := range findings {
 		t.Error(finding)
 	}
 }

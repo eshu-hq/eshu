@@ -13,9 +13,10 @@ code.
   repository (with minimum package-count floors): the shape of the AWS
   `runtimebind` packages, graph, storage, reducer, and query imports in AWS
   service packages, cross-service and AWS SDK imports (for every service, not
-  only those the ledger lists), non-collector commands (`cmd/webhook-intake`,
-  `cmd/workflow-coordinator`) staying free of `internal/collector/awscloud` and
-  `aws-sdk-go-v2/service/` imports, `//nolint:dirgate` across all
+  only those the ledger lists), every package under `go/cmd/...` staying free
+  of `internal/collector/awscloud`, `aws-sdk-go-v2/service/`,
+  `aws-sdk-go-v2/config`, and `aws-sdk-go-v2/credentials/stscreds` imports in
+  both production and test closures, `//nolint:dirgate` across all
   `go/internal/reducer` subpackages, selection purity across MCP route-contract
   importers, documentation-only namespace packages across `go/`, `init`
   registration across MCP family packages, and builder-only export surfaces

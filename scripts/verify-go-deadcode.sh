@@ -289,7 +289,7 @@ report_memory() {
   printf 'verify-go-deadcode: deadcode memory: peak max_rss=%s min_mem_available=%s mem_total=%s wall=%ss gomemlimit=%s\n' \
     "${rss}" "${min}" "$(mib_or_na "$(meminfo_mib MemTotal)")" "$((SECONDS - dc_start))" "${gomemlimit}" >&2
   if [ -n "${rss_kib}" ] && [ "${rss_kib}" -gt "${rss_warn_kib}" ]; then
-    printf '::warning title=deadcode memory near the runner limit::deadcode max_rss=%s is over the %sMiB warning threshold (ESHU_DEADCODE_RSS_WARN_KIB); a 16 GB hosted runner has less memory than that to spare. See eshu-hq/eshu#12597.\n' \
+    printf '::warning title=deadcode memory above expected::deadcode max_rss=%s is over the %sMiB warning threshold (ESHU_DEADCODE_RSS_WARN_KIB); about 4.2 GiB is expected at GOMAXPROCS=4. Check for a new heavy import under go/cmd. See eshu-hq/eshu#12597.\n' \
       "${rss}" "$((rss_warn_kib / 1024))" >&2
   fi
 }

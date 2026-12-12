@@ -389,7 +389,7 @@ pc_ok=1
 if [ "${rc}" -eq 0 ] && [ "$(cat "${pc_stdout}")" = "${finding}" ]; then pc_ok=0; fi
 verdict "--print-current stdout stays clean when the RSS warning fires" "${pc_ok}"
 assert_contains "threshold 2097151 warns on stderr and names 2047MiB" "${pc_stderr}" \
-  "::warning title=deadcode memory near the runner limit::.*2047MiB"
+  "::warning title=deadcode memory above expected::.*2047MiB.*about 4\.2 GiB is expected at GOMAXPROCS=4\. Check for a new heavy import under go/cmd\."
 assert_contains "--print-current stderr carries the heartbeat" "${pc_stderr}" \
   "deadcode memory: MemAvailable=8000MiB SwapFree=2048MiB min=8000MiB"
 run_fake_merged ESHU_DEADCODE_RSS_WARN_KIB=2097152
