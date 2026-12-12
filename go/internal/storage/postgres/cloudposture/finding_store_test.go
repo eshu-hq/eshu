@@ -197,6 +197,38 @@ func TestFindingStoreBindsPruneSourceServices(t *testing.T) {
 	}
 }
 
+// TestFindingStoreStoresCanonicalSourceService proves the upsert and the prune
+// keep list bind source_service in the lower-case form PruneSourceServices
+// uses, since the prune compares them case-sensitively (eshu-hq/eshu#12543).
+func TestFindingStoreStoresCanonicalSourceService(t *testing.T) {
+	t.Parallel()
+	row := sampleFindingRow("dk-1", time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC))
+	row.SourceService = " GuardDuty "
+	tx := &stubTx{activeGen: sql.NullString{String: "gen-1", Valid: true}, upsertRows: 1}
+	if _, err := NewFindingStore(&stubDB{tx: tx}).ReplaceScopeGeneration(context.Background(), FindingGenerationWrite{
+		ScopeID: "s", GenerationID: "gen-1", Complete: true,
+		HasFencingToken: true, FencingToken: 5, PruneWatermark: row.ObservedAt,
+		PruneSourceServices: []string{"GuardDuty"},
+		Rows:                []FindingRow{row},
+	}); err != nil {
+		t.Fatalf("ReplaceScopeGeneration() error = %v", err)
+	}
+	if len(tx.execCalls) != 3 || tx.execCalls[1] != upsertFindingsSQL || tx.execCalls[2] != pruneAbsentFindingsSQL {
+		t.Fatalf("exec calls = %d, want an upsert then a token prune after the first statement", len(tx.execCalls))
+	}
+	// $3 is the source_service array in both statements.
+	for name, call := range map[string]int{"upsert": 1, "prune keep list": 2} {
+		bound, ok := tx.execArgs[call][2].(array.StringArray)
+		if !ok {
+			t.Fatalf("%s $3 is %T, want array.StringArray", name, tx.execArgs[call][2])
+		}
+		got, err := bound.Value()
+		if err != nil || got != `{"guardduty"}` {
+			t.Errorf("%s source_service = %#v (err %v), want %q", name, got, err, `{"guardduty"}`)
+		}
+	}
+}
+
 func TestFindingStoreListAndNormalize(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)

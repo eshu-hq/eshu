@@ -41,8 +41,8 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   and `inspector` on that slice, which the graph retracts too even when the
   writer does not list `inspector`), so a service the pass does not retract
   keeps its Postgres rows as it keeps its graph nodes. A first-generation
-  pass skips graph retraction, so its finding write is not complete and prunes
-  nothing. A warning counts whatever its `warning_kind` or
+  pass skips graph retraction, so its finding, posture, and Trusted Advisor
+  writes are not complete and prune nothing. A warning counts whatever its `warning_kind` or
   `error_class`, because the collector attempted the service in this
   generation, so its records in the generation are its whole answer. Records it
   did commit (a truncation or partial-unavailability warning can sit beside

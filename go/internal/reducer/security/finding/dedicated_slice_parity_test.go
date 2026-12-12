@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
@@ -204,6 +205,57 @@ func TestGraphAndFindingStoreAgreeOnEveryScope(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestFirstGenerationPrunesNoReadModelStore proves a pass that skips graph
+// retraction marks every write it makes to a graph-backed read model as not
+// complete, so Postgres prunes nothing the graph kept (eshu-hq/eshu#12543). A
+// pass with a prior generation retracts, so its writes are complete.
+func TestFirstGenerationPrunesNoReadModelStore(t *testing.T) {
+	t.Parallel()
+
+	observedAt := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	envelopes := makeAllStoresReplayEnvelopes(
+		warningScopeID, warningGenID, 5, observedAt, "CRITICAL", "ERROR", 2, "alias",
+	)
+	for _, tt := range []struct {
+		name         string
+		hasPrior     bool
+		wantComplete bool
+	}{
+		{name: "first generation", hasPrior: false, wantComplete: false},
+		{name: "later generation", hasPrior: true, wantComplete: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			handler, run := newWarningHandler(envelopes, nil)
+			checks, resources := &stubTAChecksStore{}, &stubTAResourcesStore{}
+			handler.TrustedAdvisorChecksStore = checks
+			handler.TrustedAdvisorResourcesStore = resources
+			handler.PriorGenerationCheck = func(context.Context, string, string) (bool, error) {
+				return tt.hasPrior, nil
+			}
+			if _, err := handler.Handle(context.Background(), warningIntent(warningScopeID)); err != nil {
+				t.Fatalf("Handle() error = %v", err)
+			}
+			if len(run.findings.writes) != 1 || len(run.postures.writes) != 1 ||
+				len(checks.writes) != 1 || len(resources.writes) != 1 {
+				t.Fatalf("writes: findings=%d postures=%d checks=%d resources=%d, want 1 each",
+					len(run.findings.writes), len(run.postures.writes), len(checks.writes), len(resources.writes))
+			}
+			got := map[string]bool{
+				"findings":  run.findings.writes[0].Complete,
+				"postures":  run.postures.writes[0].Complete,
+				"checks":    checks.writes[0].Complete,
+				"resources": resources.writes[0].Complete,
+			}
+			for store, complete := range got {
+				if complete != tt.wantComplete {
+					t.Errorf("%s write Complete = %t, want %t", store, complete, tt.wantComplete)
+				}
+			}
+		})
 	}
 }
 

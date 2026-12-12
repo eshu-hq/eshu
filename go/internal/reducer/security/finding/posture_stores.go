@@ -356,8 +356,8 @@ func pruneSourcesAttr(sources []string) slog.Attr {
 }
 
 // persistPostgresStores replaces the scope's read-model rows. skipRetract marks
-// a pass that skipped graph retraction; its finding write is not complete, so
-// Postgres prunes no finding the graph kept.
+// a pass that skipped graph retraction; its finding, posture, and Trusted
+// Advisor writes are not complete, so Postgres prunes no row the graph kept.
 func (h Handler) persistPostgresStores(
 	ctx context.Context,
 	intent reducercontract.Intent,
@@ -375,7 +375,7 @@ func (h Handler) persistPostgresStores(
 		res, err := h.PostureStore.ReplaceScopeGeneration(ctx, cloudposture.PostureGenerationWrite{
 			ScopeID:         intent.ScopeID,
 			GenerationID:    intent.GenerationID,
-			Complete:        true,
+			Complete:        !skipRetract,
 			FencingToken:    fence.fencingToken,
 			HasFencingToken: fence.hasFencingToken,
 			Rows:            pgPostureRows,
@@ -424,7 +424,7 @@ func (h Handler) persistPostgresStores(
 		res, err := h.TrustedAdvisorChecksStore.ReplaceChecksScopeGeneration(ctx, cloudposture.TrustedAdvisorCheckGenerationWrite{
 			ScopeID:         intent.ScopeID,
 			GenerationID:    intent.GenerationID,
-			Complete:        true,
+			Complete:        !skipRetract,
 			FencingToken:    fence.fencingToken,
 			HasFencingToken: fence.hasFencingToken,
 			Rows:            pgTAChecks,
@@ -438,7 +438,7 @@ func (h Handler) persistPostgresStores(
 		res, err := h.TrustedAdvisorResourcesStore.ReplaceResourcesScopeGeneration(ctx, cloudposture.TrustedAdvisorResourceGenerationWrite{
 			ScopeID:         intent.ScopeID,
 			GenerationID:    intent.GenerationID,
-			Complete:        true,
+			Complete:        !skipRetract,
 			FencingToken:    fence.fencingToken,
 			HasFencingToken: fence.hasFencingToken,
 			Rows:            pgTAResources,

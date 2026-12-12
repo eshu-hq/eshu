@@ -26,7 +26,8 @@
 // generation observed plus the slice's own finding service (with the legacy
 // inspector token), so neither store drops a finding the other keeps
 // (eshu-hq/eshu#12543). A first-generation pass skips graph retraction, so its
-// finding write is not complete and prunes nothing. A warning covers its service
+// finding, posture, and Trusted Advisor writes are not complete and prune
+// nothing. A warning covers its service
 // whatever its kind or error class, because the collector attempted the service
 // in this generation, so the service's records in the generation are its whole
 // answer: whatever it did commit, including rows carried forward after a

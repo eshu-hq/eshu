@@ -200,7 +200,7 @@ type findingKey struct {
 // normalizePruneSources returns a trimmed, lower-cased, sorted, deduplicated
 // copy of sources without blank entries. Nil stays nil, which prunes the whole
 // scope. A non-nil input stays non-nil even when nothing is left, which prunes
-// nothing. Stored source_service values are lower case.
+// nothing. normalizeFindingRows stores source_service in the same lower case.
 func normalizePruneSources(sources []string) []string {
 	if sources == nil {
 		return nil
@@ -252,7 +252,7 @@ func normalizeFindingRows(scopeID, generationID string, in []FindingRow) ([]Find
 		r.ScopeID = scopeID
 		r.GenerationID = generationID
 		r.Provider = strings.TrimSpace(r.Provider)
-		r.SourceService = strings.TrimSpace(r.SourceService)
+		r.SourceService = strings.ToLower(strings.TrimSpace(r.SourceService))
 		r.DedupKey = strings.TrimSpace(r.DedupKey)
 		r.AccountID = strings.TrimSpace(r.AccountID)
 		r.Region = strings.TrimSpace(r.Region)
