@@ -277,3 +277,45 @@ func TestSecretsIAMTrustChainHandlerWithoutTracerStillRuns(t *testing.T) {
 		t.Fatalf("Handle() error = %v, want nil", err)
 	}
 }
+
+var errPhaseTelemetryWriteFailed = errors.New("phase telemetry write failed")
+
+type failingSecretsIAMTrustChainWriter struct{}
+
+func (failingSecretsIAMTrustChainWriter) WriteSecretsIAMTrustChainReadModels(
+	context.Context,
+	SecretsIAMTrustChainWrite,
+) (SecretsIAMTrustChainWriteResult, error) {
+	return SecretsIAMTrustChainWriteResult{}, errPhaseTelemetryWriteFailed
+}
+
+// TestSecretsIAMTrustChainHandlerWrapsWriteFailure proves a failed read-model
+// write reaches the caller as a wrapped error, so retry and dead-letter
+// classification downstream can still match the writer's cause.
+func TestSecretsIAMTrustChainHandlerWrapsWriteFailure(t *testing.T) {
+	t.Parallel()
+
+	handler := SecretsIAMTrustChainHandler{
+		EvidenceLoader: &recordingSecretsIAMTrustChainEvidenceLoader{
+			envelopes: []facts.Envelope{
+				secretsIAMReducerFact("coverage", factsidentity.SecretsIAMCoverageWarningFactKind, "aws-scope", "aws-gen", map[string]any{
+					"provider":       "aws_iam",
+					"warning_kind":   "scp_uncollected",
+					"source_state":   "unsupported",
+					"resource_scope": "aws_organizations",
+				}),
+			},
+			stats: SecretsIAMTrustChainLoadStats{SeedFactCount: 1, LoadedFactCount: 1},
+		},
+		Writer: failingSecretsIAMTrustChainWriter{},
+	}
+	_, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-1",
+		ScopeID:      "aws-scope",
+		GenerationID: "aws-gen",
+		Domain:       reducercontract.DomainSecretsIAMTrustChain,
+	})
+	if !errors.Is(err, errPhaseTelemetryWriteFailed) {
+		t.Fatalf("Handle() error = %v, want wrapped write failure", err)
+	}
+}
