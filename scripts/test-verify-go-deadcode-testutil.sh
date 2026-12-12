@@ -15,6 +15,10 @@
 #     still reported by Pass 1,
 #   - --print-current stdout stays findings-only while stderr logs pass=cmd,
 #     pass=testutil, and one overall peak line carrying max(Pass 1, Pass 2) RSS,
+#   - Pass 2 defaults to GOMEMLIMIT=6GiB when ESHU_DEADCODE_GOMEMLIMIT is unset,
+#     explicit ESHU_DEADCODE_GOMEMLIMIT overrides both passes, explicit
+#     ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT overrides Pass 2, and invalid
+#     ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT fails closed (exit 2),
 #   - a Pass 2 deadcode failure fails closed (exit 2).
 # Every assertion reports through verdict and pins expected_assertions.
 set -euo pipefail
@@ -25,7 +29,7 @@ verifier="${repo_root}/scripts/verify-go-deadcode.sh"
 pass=0
 fail=0
 skips=0
-expected_assertions=30 # pinned; update when adding or removing a case
+expected_assertions=49 # pinned; update when adding or removing a case
 note_ok() {
   printf 'ok - %s\n' "$1"
   pass=$((pass + 1))
@@ -49,7 +53,7 @@ mkdir -p "${TMPDIR}"
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}" 2>/dev/null || true' EXIT
 unset ESHU_DEADCODE_REPO_ROOT ESHU_DEADCODE_MODULE_DIR ESHU_DEADCODE_BASELINE ESHU_DEADCODE_PKGS
-unset ESHU_DEADCODE_GOMEMLIMIT ESHU_DEADCODE_MEMORY_INTERVAL ESHU_DEADCODE_RSS_WARN_KIB
+unset ESHU_DEADCODE_GOMEMLIMIT ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT ESHU_DEADCODE_MEMORY_INTERVAL ESHU_DEADCODE_RSS_WARN_KIB
 unset ESHU_DEADCODE_MEMINFO ESHU_DEADCODE_TIME_BIN ESHU_DEADCODE_PROC_ROOT
 
 assert_contains() {
@@ -210,7 +214,7 @@ printf 'MemTotal: 16384000 kB\nMemAvailable: 8192000 kB\nSwapTotal: 4194304 kB\n
 
 cat >"${fake_bin}" <<'FAKE'
 #!/usr/bin/env bash
-printf '%s\n' "$*" >>"${FAKE_CALLS}"
+printf '%s %s\n' "${GOMEMLIMIT:-unset}" "$*" >>"${FAKE_CALLS}"
 if [ "${2:-}" = "-filter" ]; then
   [ -z "${FAKE_P2_FINDING:-}" ] || printf '%s\n' "${FAKE_P2_FINDING}"
   exit "${FAKE_P2_EXIT:-0}"
@@ -257,6 +261,86 @@ assert_contains "pass=cmd line reports Pass 1 1024MiB" \
   "${pc_stderr}" "deadcode memory: pass=cmd max_rss=1024MiB "
 assert_contains "pass=testutil line reports Pass 2 3072MiB" \
   "${pc_stderr}" "deadcode memory: pass=testutil packages=[0-9]+ max_rss=3072MiB "
+assert_contains "Pass 1 deadcode receives default GOMEMLIMIT=8GiB" \
+  "${call_file}" "^8GiB -test \./cmd/\.\.\.$"
+assert_contains "Pass 2 deadcode receives default GOMEMLIMIT=6GiB when unset" \
+  "${call_file}" "^6GiB -test -filter "
+assert_contains "pass=cmd line logs default gomemlimit=8GiB" \
+  "${pc_stderr}" "deadcode memory: pass=cmd .*gomemlimit=8GiB$"
+assert_contains "pass=testutil line logs default gomemlimit=6GiB" \
+  "${pc_stderr}" "deadcode memory: pass=testutil .*gomemlimit=6GiB$"
+
+# Explicit ESHU_DEADCODE_GOMEMLIMIT overrides both passes.
+: >"${call_file}"
+rc=0
+FAKE_CALLS="${call_file}" \
+  ESHU_DEADCODE_GOMEMLIMIT=3GiB \
+  ESHU_DEADCODE_BIN="${fake_bin}" ESHU_DEADCODE_TIME_BIN="${fake_time}" \
+  ESHU_DEADCODE_MEMINFO="${meminfo_file}" \
+  ESHU_DEADCODE_REPO_ROOT="${mod}" ESHU_DEADCODE_MODULE_DIR="${mod}" \
+  ESHU_DEADCODE_BASELINE="${mod}/empty.txt" \
+  bash "${verifier}" --print-current >"${pc_stdout}" 2>"${pc_stderr}" || rc=$?
+assert_eq "explicit ESHU_DEADCODE_GOMEMLIMIT two-pass run succeeds" "${rc}" "0"
+assert_contains "explicit ESHU_DEADCODE_GOMEMLIMIT=3GiB reaches Pass 1" \
+  "${call_file}" "^3GiB -test \./cmd/\.\.\.$"
+assert_contains "explicit ESHU_DEADCODE_GOMEMLIMIT=3GiB overrides Pass 2" \
+  "${call_file}" "^3GiB -test -filter "
+assert_contains "pass=cmd line logs overridden gomemlimit=3GiB" \
+  "${pc_stderr}" "deadcode memory: pass=cmd .*gomemlimit=3GiB$"
+assert_contains "pass=testutil line logs overridden gomemlimit=3GiB" \
+  "${pc_stderr}" "deadcode memory: pass=testutil .*gomemlimit=3GiB$"
+
+# Explicit ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT overrides Pass 2 independently.
+: >"${call_file}"
+rc=0
+FAKE_CALLS="${call_file}" \
+  ESHU_DEADCODE_GOMEMLIMIT=3GiB ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT=4GiB \
+  ESHU_DEADCODE_BIN="${fake_bin}" ESHU_DEADCODE_TIME_BIN="${fake_time}" \
+  ESHU_DEADCODE_MEMINFO="${meminfo_file}" \
+  ESHU_DEADCODE_REPO_ROOT="${mod}" ESHU_DEADCODE_MODULE_DIR="${mod}" \
+  ESHU_DEADCODE_BASELINE="${mod}/empty.txt" \
+  bash "${verifier}" --print-current >"${pc_stdout}" 2>"${pc_stderr}" || rc=$?
+assert_eq "explicit ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT run succeeds" "${rc}" "0"
+assert_contains "Pass 1 keeps ESHU_DEADCODE_GOMEMLIMIT=3GiB when testutil limit is set" \
+  "${call_file}" "^3GiB -test \./cmd/\.\.\.$"
+assert_contains "Pass 2 uses explicit ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT=4GiB" \
+  "${call_file}" "^4GiB -test -filter "
+assert_contains "pass=testutil line logs explicit testutil gomemlimit=4GiB" \
+  "${pc_stderr}" "deadcode memory: pass=testutil .*gomemlimit=4GiB$"
+
+# Invalid ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT values fail closed (exit 2).
+rc=0
+ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT=6GB \
+  ESHU_DEADCODE_BIN="${fake_bin}" ESHU_DEADCODE_TIME_BIN="${fake_time}" \
+  ESHU_DEADCODE_MEMINFO="${meminfo_file}" \
+  ESHU_DEADCODE_REPO_ROOT="${mod}" ESHU_DEADCODE_MODULE_DIR="${mod}" \
+  ESHU_DEADCODE_BASELINE="${mod}/empty.txt" \
+  bash "${verifier}" >"${out}" 2>&1 || rc=$?
+assert_eq "invalid ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT=6GB fails closed (exit 2)" "${rc}" "2"
+assert_contains "invalid 6GB error names ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT" \
+  "${out}" "ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT must be .*: 6GB$"
+
+rc=0
+ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT=off \
+  ESHU_DEADCODE_BIN="${fake_bin}" ESHU_DEADCODE_TIME_BIN="${fake_time}" \
+  ESHU_DEADCODE_MEMINFO="${meminfo_file}" \
+  ESHU_DEADCODE_REPO_ROOT="${mod}" ESHU_DEADCODE_MODULE_DIR="${mod}" \
+  ESHU_DEADCODE_BASELINE="${mod}/empty.txt" \
+  bash "${verifier}" >"${out}" 2>&1 || rc=$?
+assert_eq "ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT=off fails closed (exit 2)" "${rc}" "2"
+assert_contains "off error names ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT" \
+  "${out}" "ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT must be .*: off$"
+
+rc=0
+ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT="" \
+  ESHU_DEADCODE_BIN="${fake_bin}" ESHU_DEADCODE_TIME_BIN="${fake_time}" \
+  ESHU_DEADCODE_MEMINFO="${meminfo_file}" \
+  ESHU_DEADCODE_REPO_ROOT="${mod}" ESHU_DEADCODE_MODULE_DIR="${mod}" \
+  ESHU_DEADCODE_BASELINE="${mod}/empty.txt" \
+  bash "${verifier}" >"${out}" 2>&1 || rc=$?
+assert_eq "empty ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT fails closed (exit 2)" "${rc}" "2"
+assert_contains "empty error names ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT" \
+  "${out}" "ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT must be "
 
 rc=0
 FAKE_CALLS="${call_file}" FAKE_P2_EXIT=1 \

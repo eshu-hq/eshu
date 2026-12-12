@@ -5,8 +5,8 @@
 # deadcode-testutil.sh -- scoped internal/testutil reachability helpers for
 # scripts/verify-go-deadcode.sh (#12627). Sourced, never executed. Lives here
 # rather than inline to keep the verifier under the repo's 500-line file cap.
-# Callers supply tmp_root, module_dir, gomemlimit, time_file, dc_pid,
-# peak_rss_kib, and tu_ran before calling run_testutil_pass.
+# Callers supply tmp_root, module_dir, gomemlimit, testutil_gomemlimit,
+# time_file, dc_pid, peak_rss_kib, and tu_ran before calling run_testutil_pass.
 #
 # Why a second scoped pass: Pass 1 runs `deadcode -test ./cmd/...`, whose roots
 # are cmd/ mains and cmd/ tests. Shared test helpers under internal/testutil/...
@@ -181,7 +181,7 @@ run_testutil_pass() {
   done <"${tu_pkgs_file}"
   : >"${time_file}"
   tu_start="${SECONDS}"
-  run_deadcode -filter "${tu_filter}" "${tu_pkgs[@]}" >"${tu_raw}" 2>"${tu_stderr}" &
+  run_deadcode "${testutil_gomemlimit}" -filter "${tu_filter}" "${tu_pkgs[@]}" >"${tu_raw}" 2>"${tu_stderr}" &
   dc_pid=$!
   wait "${dc_pid}" || tu_rc=$?
   dc_pid=""
@@ -189,7 +189,7 @@ run_testutil_pass() {
   peak_rss_kib="$(max_kib "${peak_rss_kib}" "${p2_rss_kib}")"
   if [ -n "${p2_rss_kib}" ]; then p2_rss="$((p2_rss_kib / 1024))MiB"; fi
   printf 'verify-go-deadcode: deadcode memory: pass=testutil packages=%s max_rss=%s wall=%ss gomemlimit=%s\n' \
-    "${#tu_pkgs[@]}" "${p2_rss}" "$((SECONDS - tu_start))" "${gomemlimit}" >&2
+    "${#tu_pkgs[@]}" "${p2_rss}" "$((SECONDS - tu_start))" "${testutil_gomemlimit}" >&2
   if [ "${tu_rc}" -ne 0 ]; then
     trap - TERM HUP INT
     stop_pdeath_watch

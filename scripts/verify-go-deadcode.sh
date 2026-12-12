@@ -40,13 +40,13 @@
 # --print-current prints the normalized current findings (harness seam,
 # exit 0).
 #
-# Memory (#12594, #12597): the whole-tree analysis loads every dependency of
-# every command with syntax. Before #12597, cmd/webhook-intake and
-# cmd/workflow-coordinator pulled in the full AWS SDK v2 service tree, pushing
-# peak resident memory (max RSS) to 15.6 to 15.9 GiB without a cap and 11.5 to
-# 11.9 GiB under GOMEMLIMIT=8GiB. Removing those unused blank imports (#12597)
-# dropped peak RSS to ~4.2 GiB at GOMAXPROCS=4 under GOMEMLIMIT
-# (ESHU_DEADCODE_GOMEMLIMIT, default 8GiB).
+# Memory (#12594, #12597, #12627): the whole-tree analysis loads every
+# dependency of every command with syntax. Before #12597, cmd/webhook-intake
+# and cmd/workflow-coordinator pulled in the full AWS SDK v2 service tree,
+# pushing max RSS to 15.6-15.9 GiB uncapped (11.5-11.9 GiB under 8GiB).
+# Dropping those unused blank imports (#12597) cut Pass 1 peak RSS to ~4.2 GiB
+# at GOMAXPROCS=4 under ESHU_DEADCODE_GOMEMLIMIT (default 8GiB); Pass 2
+# (testutil) defaults to 6GiB (ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT, ~6.6 GiB RSS).
 #
 # The verifier logs "deadcode memory:" lines to stderr, so --print-current
 # stdout stays findings only: a start line before deadcode runs (MemTotal,
@@ -147,11 +147,12 @@ export TMPDIR="${TMPDIR:-$HOME/.cache/eshu-goal-tmp}"
 mkdir -p "${TMPDIR}"
 
 # Knob validation runs first, so a typo exits 2 before the baseline check and
-# before any network install of deadcode. The three knobs read with
+# before any network install of deadcode. The knobs read with
 # ${VAR-default} (no colon), so a set-but-empty value reaches validation
 # and exits 2 instead of silently taking the default -- or, for
 # GOMEMLIMIT, silently dropping the heap cap.
 gomemlimit="${ESHU_DEADCODE_GOMEMLIMIT-8GiB}"
+testutil_gomemlimit="${ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT-${ESHU_DEADCODE_GOMEMLIMIT-6GiB}}"
 mem_interval="${ESHU_DEADCODE_MEMORY_INTERVAL-5}"
 rss_warn_kib="${ESHU_DEADCODE_RSS_WARN_KIB-8388608}"
 meminfo_file="${ESHU_DEADCODE_MEMINFO:-/proc/meminfo}"
@@ -161,10 +162,13 @@ time_bin="${ESHU_DEADCODE_TIME_BIN:-/usr/bin/time}"
 proc_root="${ESHU_DEADCODE_PROC_ROOT:-/proc}"
 # GOMEMLIMIT must be a byte count Go accepts; "off" is rejected because the
 # cap is the fix, not an option to waive.
-if ! [[ "${gomemlimit}" =~ ^[0-9]+(B|KiB|MiB|GiB|TiB)?$ ]]; then
-  printf 'verify-go-deadcode: ESHU_DEADCODE_GOMEMLIMIT must be a byte count such as 8GiB (digits with an optional B, KiB, MiB, GiB, or TiB suffix): %s\n' "${gomemlimit}" >&2
+validate_gomemlimit() {
+  [[ "$2" =~ ^[0-9]+(B|KiB|MiB|GiB|TiB)?$ ]] && return 0
+  printf 'verify-go-deadcode: %s must be a byte count such as 8GiB (digits with an optional B, KiB, MiB, GiB, or TiB suffix): %s\n' "$1" "$2" >&2
   exit 2
-fi
+}
+validate_gomemlimit ESHU_DEADCODE_GOMEMLIMIT "${gomemlimit}"
+validate_gomemlimit ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT "${testutil_gomemlimit}"
 # Both numeric knobs share one rule: a positive integer, no leading zero
 # (shell arithmetic would read it as octal), at most 9 digits (arithmetic
 # cannot overflow).
@@ -299,7 +303,7 @@ report_memory() {
   printf 'verify-go-deadcode: deadcode memory: peak max_rss=%s min_mem_available=%s mem_total=%s wall=%ss gomemlimit=%s\n' \
     "${rss}" "${min}" "$(mib_or_na "$(meminfo_mib MemTotal)")" "$((SECONDS - dc_start))" "${gomemlimit}" >&2
   if [ -n "${rss_kib}" ] && [ "${rss_kib}" -gt "${rss_warn_kib}" ]; then
-    printf '::warning title=deadcode memory above expected::deadcode max_rss=%s is over the %sMiB warning threshold (ESHU_DEADCODE_RSS_WARN_KIB); about 4.2 GiB is expected at GOMAXPROCS=4. Check for a new heavy import under go/cmd. See eshu-hq/eshu#12597.\n' \
+    printf '::warning title=deadcode memory above expected::deadcode max_rss=%s is over the %sMiB warning threshold (ESHU_DEADCODE_RSS_WARN_KIB); about 4.2 GiB (cmd) / 6.6 GiB (testutil) is expected at GOMAXPROCS=4. Check for a new heavy import under go/cmd or internal/testutil. See eshu-hq/eshu#12597.\n' \
       "${rss}" "$((rss_warn_kib / 1024))" >&2
   fi
 }
@@ -410,12 +414,13 @@ on_signal() {
 # exec keeps the pid: dc_pid is the GNU time leader, or deadcode
 # itself where time is absent. The sort runs after deadcode returns.
 run_deadcode() {
+  local pass_gomemlimit="$1" cmd=()
+  shift
   # The watchdog needs this pid from the first moment it exists: the
   # exec below keeps it, so BASHPID is the pid the parent records.
   printf '%s' "${BASHPID}" >"${pdeath_dc_file}"
   cd "${module_dir}" || exit 2
-  local cmd=()
-  cmd+=(env "GOMEMLIMIT=${gomemlimit}")
+  cmd+=(env "GOMEMLIMIT=${pass_gomemlimit}")
   if [ "${#time_cmd[@]}" -gt 0 ]; then cmd+=("${time_cmd[@]}"); fi
   cmd+=("${bin}" -test "$@")
   # The watchdog FIFO write end must stay verifier-only, or EOF would
@@ -441,7 +446,7 @@ dc_rc=0
 dc_start="${SECONDS}"
 # pkgs is an intentional word-split list.
 # shellcheck disable=SC2086
-run_deadcode ${pkgs} >"${raw_file}" 2>"${tmp_root}/stderr.txt" &
+run_deadcode "${gomemlimit}" ${pkgs} >"${raw_file}" 2>"${tmp_root}/stderr.txt" &
 dc_pid=$!
 wait "${dc_pid}" || dc_rc=$?
 dc_pid=""
