@@ -117,6 +117,8 @@ var platformResourceFamilies = map[string]platformStaticResourceRule{
 // from ever projecting through the dynamic Crossplane path even under a custom
 // API group.
 var deniedDynamicPlatformResources = map[string]struct{}{
+	"clusterrolebindings":      {},
+	"clusterroles":             {},
 	"configmaps":               {},
 	"horizontalpodautoscalers": {},
 	"ingresses":                {},
@@ -126,6 +128,8 @@ var deniedDynamicPlatformResources = map[string]struct{}{
 	"persistentvolumeclaims":   {},
 	"persistentvolumes":        {},
 	"poddisruptionbudgets":     {},
+	"rolebindings":             {},
+	"roles":                    {},
 	"secrets":                  {},
 	"serviceaccounts":          {},
 	"services":                 {},

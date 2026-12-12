@@ -202,12 +202,18 @@ func isDeniedDynamicPlatformGroup(group string) bool {
 	if !strings.Contains(lower, ".") {
 		return true
 	}
-	switch lower {
-	case "k8s.io", "kubernetes.io", "argoproj.io", "karpenter.sh", "karpenter.k8s.aws", "grafana.integreatly.org", "external-secrets.io":
-		return true
-	}
-	if strings.HasSuffix(lower, ".k8s.io") || strings.HasSuffix(lower, ".kubernetes.io") {
-		return true
+	for _, root := range []string{
+		"k8s.io",
+		"kubernetes.io",
+		"argoproj.io",
+		"karpenter.sh",
+		"karpenter.k8s.aws",
+		"grafana.integreatly.org",
+		"external-secrets.io",
+	} {
+		if lower == root || strings.HasSuffix(lower, "."+root) {
+			return true
+		}
 	}
 	return false
 }
@@ -309,10 +315,18 @@ func buildPlatformResource(env facts.Envelope) (built, error) {
 		if pr.Crossplane != nil {
 			cs := summary{}
 			if pr.Crossplane.PackageRef != nil {
-				clean := StripURLCredentials(*pr.Crossplane.PackageRef)
+				clean := stripPackageRefCredentials(*pr.Crossplane.PackageRef)
 				cs.str("package_ref", &clean)
 			}
-			cs.strs("depends_on_refs", pr.Crossplane.DependsOnRefs)
+			if len(pr.Crossplane.DependsOnRefs) > 0 {
+				deps := make([]string, 0, len(pr.Crossplane.DependsOnRefs))
+				for _, ref := range pr.Crossplane.DependsOnRefs {
+					if clean := stripPackageRefCredentials(ref); clean != "" {
+						deps = append(deps, clean)
+					}
+				}
+				cs.strs("depends_on_refs", deps)
+			}
 			cs.str("provider_ref_name", pr.Crossplane.ProviderRefName)
 			cs.str("credential_secret_name", pr.Crossplane.CredentialSecretName)
 			cs.str("claim_ref_name", pr.Crossplane.ClaimRefName)
@@ -348,4 +362,16 @@ func buildPlatformResource(env facts.Envelope) (built, error) {
 
 	b.object.MetadataSummary = s.value()
 	return b, nil
+}
+
+// stripPackageRefCredentials strips embedded URL credentials only when ref
+// carries a URL scheme (e.g. https://user:pass@host/path). Bare OCI digest
+// references (registry/repo@sha256:...) contain '@' for the digest separator
+// and are preserved verbatim.
+func stripPackageRefCredentials(ref string) string {
+	trimmed := strings.TrimSpace(ref)
+	if strings.Contains(trimmed, "://") {
+		return StripURLCredentials(trimmed)
+	}
+	return trimmed
 }

@@ -394,6 +394,37 @@ func TestProjectPlatformResourceMissingRequiredAndVersionSkew(t *testing.T) {
 func TestProjectPlatformResourceRejectsSpoofedGroupsAndCoreResources(t *testing.T) {
 	t.Parallel()
 
+	t.Run("valid controls reach resolver and project", func(t *testing.T) {
+		t.Parallel()
+		digestRef := "ghcr.io/example/crossplane-xrd-irsa-role@sha256:0123456789abcdef"
+		envs := []facts.Envelope{
+			platformEnvelope(t, "f-ctrl-appproject", objectPayload("ctrl-appproject", map[string]any{
+				"family":                 "argocd",
+				"group_version_resource": "argoproj.io/v1alpha1/appprojects",
+				"kind":                   "AppProject",
+			})),
+			platformEnvelope(t, "f-ctrl-xr", objectPayload("ctrl-xr", map[string]any{
+				"family":                 "crossplane",
+				"group_version_resource": "platform.example.org/v1alpha1/xirsaroles",
+				"kind":                   "XIRSARole",
+				"crossplane": map[string]any{
+					"package_ref": digestRef,
+				},
+			})),
+		}
+		res, w := project(t, Request{ClusterID: "c1", ReconcileComplete: true, Envelopes: envs})
+		if len(res.Quarantined) != 0 {
+			t.Fatalf("valid controls quarantined: %+v", res.Quarantined)
+		}
+		rows := rowsByID(w)
+		if len(rows) != 2 || rows["ctrl-appproject"].Kind != "AppProject" || rows["ctrl-xr"].Kind != "XIRSARole" {
+			t.Fatalf("unexpected control rows: %+v", rows)
+		}
+		if got := rows["ctrl-xr"].MetadataSummary["crossplane"].(map[string]any)["package_ref"]; got != digestRef {
+			t.Fatalf("package_ref = %v, want %q", got, digestRef)
+		}
+	})
+
 	cases := []struct {
 		name   string
 		family string
@@ -406,6 +437,8 @@ func TestProjectPlatformResourceRejectsSpoofedGroupsAndCoreResources(t *testing.
 		{"apps deployments as crossplane", "crossplane", "apps/v1/deployments", "Deployment"},
 		{"rbac k8s.io group as crossplane", "crossplane", "rbac.authorization.k8s.io/v1/clusterroles", "ClusterRole"},
 		{"custom group secrets as crossplane", "crossplane", "platform.example.com/v1/secrets", "Secret"},
+		{"custom group clusterroles as crossplane", "crossplane", "platform.example.com/v1/clusterroles", "ClusterRole"},
+		{"subdomain of argoproj as crossplane", "crossplane", "foo.argoproj.io/v1/widgets", "Widget"},
 		{"spoofed argocd appprojects group", "argocd", "evil.example.io/v9/appprojects", "AppProject"},
 		{"spoofed karpenter nodepools group", "karpenter", "evil.example.io/v1/nodepools", "NodePool"},
 		{"spoofed crossplane providerconfigs group", "crossplane", "evil.example.io/v1/providerconfigs", "ProviderConfig"},
@@ -415,26 +448,21 @@ func TestProjectPlatformResourceRejectsSpoofedGroupsAndCoreResources(t *testing.
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			env := facts.Envelope{
-				FactID:       "fact-" + tc.name,
-				ScopeID:      "scope-1",
-				GenerationID: "gen-1",
-				FactKind:     cloud.KubernetesPlatformResourceFactKind,
-				Payload: map[string]any{
-					"schema_version":         "1.0.0",
-					"object_id":              "obj-" + tc.name,
-					"cluster_id":             "cluster-1",
-					"family":                 tc.family,
-					"group_version_resource": tc.gvr,
-					"kind":                   tc.kind,
-					"name":                   "sample",
-					"namespace":              "default",
-					"uid":                    "uid-1",
-				},
+			env := platformEnvelope(t, "f-"+tc.name, objectPayload("obj-"+tc.name, map[string]any{
+				"family":                 tc.family,
+				"group_version_resource": tc.gvr,
+				"kind":                   tc.kind,
+			}))
+			res, w := project(t, Request{ClusterID: "c1", ReconcileComplete: true, Envelopes: []facts.Envelope{env}})
+			if len(res.Quarantined) != 1 {
+				t.Fatalf("quarantined = %+v, want 1 input_invalid quarantine for %s", res.Quarantined, tc.gvr)
 			}
-			_, err := buildPlatformResource(env)
-			if err == nil {
-				t.Fatalf("buildPlatformResource(%s) succeeded, want input_invalid error", tc.gvr)
+			q := res.Quarantined[0]
+			if q.Classification != factschema.ClassificationInputInvalid || q.Field != "group_version_resource" {
+				t.Fatalf("quarantine = %+v, want input_invalid on group_version_resource", q)
+			}
+			if len(rowsByID(w)) != 0 {
+				t.Fatalf("denied GVR %s projected row: %+v", tc.gvr, rowsByID(w))
 			}
 		})
 	}
