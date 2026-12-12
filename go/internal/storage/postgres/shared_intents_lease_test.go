@@ -55,10 +55,31 @@ type releaseStatementRecorder struct {
 	statements []string
 	beginCtx   context.Context
 	stmtCtxs   []context.Context
+
+	// cancelAt, when cancelCaller is set, names the step (0 is Begin, 1..4
+	// the statements) that cancels the caller's context while it runs and
+	// records that step's own ctx.Err() at that instant, before any
+	// deferred cancel in the release can fire.
+	cancelAt     int
+	cancelCaller context.CancelFunc
+	errAtCancel  error
+	cancelSeen   bool
+}
+
+// probeCancel runs at each step; at step cancelAt it cancels the caller and
+// records whether the step's context saw it.
+func (r *releaseStatementRecorder) probeCancel(step int, ctx context.Context) {
+	if r.cancelCaller == nil || step != r.cancelAt {
+		return
+	}
+	r.cancelCaller()
+	r.errAtCancel = ctx.Err()
+	r.cancelSeen = true
 }
 
 func (r *releaseStatementRecorder) Begin(ctx context.Context) (db.Transaction, error) {
 	r.beginCtx = ctx
+	r.probeCancel(0, ctx)
 	return releaseRecordingTx{r}, nil
 }
 
@@ -77,6 +98,7 @@ type releaseRecordingTx struct{ *releaseStatementRecorder }
 func (tx releaseRecordingTx) ExecContext(ctx context.Context, query string, _ ...any) (sql.Result, error) {
 	tx.statements = append(tx.statements, query)
 	tx.stmtCtxs = append(tx.stmtCtxs, ctx)
+	tx.probeCancel(len(tx.stmtCtxs), ctx)
 	return sharedIntentResult{}, nil
 }
 
@@ -96,8 +118,10 @@ func (releaseRecordingTx) Rollback() error { return nil }
 // bound, lock, or UPDATE statement that runs on a context with a different or
 // missing deadline. Deadline equality alone would still pass a statement
 // context rebuilt as WithDeadline(WithoutCancel(ctx), callerDeadline), so the
-// test also cancels the caller and requires context.Canceled on the Begin and
-// statement contexts. Both handles run: the bare recorder, and the
+// test also cancels the caller from inside each step in turn and requires
+// that step's own context to report context.Canceled at that instant. A
+// check after the release returns would miss such a context, because its
+// deferred cancel has already fired by then. Both handles run: the bare recorder, and the
 // InstrumentedDB wrapper production releases through, whose Begin could strip
 // cancellation before the recorder ever sees the context. It does not exercise
 // the server-side COMMIT: the live proof does that.
@@ -146,14 +170,24 @@ func TestReleasePartitionLeaseRunsEveryStepUnderTheCallersDeadline(t *testing.T)
 			}
 			// Cancellation must propagate, not only the deadline instant: a
 			// context rebuilt with WithoutCancel keeps the deadline above
-			// but never reports context.Canceled here.
-			cancel()
-			if err := recorder.beginCtx.Err(); !errors.Is(err, context.Canceled) {
-				t.Fatalf("Begin ctx.Err() after caller cancel = %v, want context.Canceled", err)
-			}
-			for i, stmtCtx := range recorder.stmtCtxs {
-				if err := stmtCtx.Err(); !errors.Is(err, context.Canceled) {
-					t.Fatalf("statement %d ctx.Err() after caller cancel = %v, want context.Canceled", i+1, err)
+			// but does not report context.Canceled while its step runs.
+			for step := 0; step <= 4; step++ {
+				stepCtx, stepCancel := context.WithDeadline(context.Background(), callerDeadline)
+				probe := &releaseStatementRecorder{cancelAt: step, cancelCaller: stepCancel}
+				// The release may fail once the caller is cancelled; only the
+				// step's view of the cancel matters here.
+				_ = NewSharedIntentStore(tc.wrap(probe)).ReleasePartitionLease(
+					stepCtx, "repo_dependency", 0, 4, "worker-1")
+				stepCancel()
+				name := "Begin"
+				if step > 0 {
+					name = fmt.Sprintf("statement %d", step)
+				}
+				if !probe.cancelSeen {
+					t.Fatalf("%s: release never reached this step", name)
+				}
+				if !errors.Is(probe.errAtCancel, context.Canceled) {
+					t.Fatalf("%s ctx.Err() while the caller is cancelled = %v, want context.Canceled", name, probe.errAtCancel)
 				}
 			}
 		})
