@@ -30,7 +30,7 @@ func TestIsRetryableTransientSQLState(t *testing.T) {
 
 	for _, code := range []string{
 		"57014", "55P03", "40P01", "40001", "57P01", "57P02", "57P03", "53300",
-		"08000", "08006", "08P01",
+		"08000", "08001", "08003", "08004", "08006", "08007", "08P01",
 	} {
 		for name, err := range map[string]error{
 			"direct":  sqlStateStub(code),
@@ -50,6 +50,7 @@ func TestIsRetryableRejectsNonTransientSQLState(t *testing.T) {
 	for _, code := range []string{
 		"", "42P01", "42703", "22P02", "23505", "23503", "40002", "53100",
 		"53200", "54000", "57000", "57P04", "25P02",
+		"08", "0800", "080061", "08p01", "08 bad\nstage=fake",
 	} {
 		if IsRetryable(fmt.Errorf("load facts: %w", sqlStateStub(code))) {
 			t.Errorf("IsRetryable(%q) = true, want false", code)
