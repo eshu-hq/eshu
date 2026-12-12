@@ -305,27 +305,38 @@ func secretsIAMScaleRowsExamined(t *testing.T, plan secretsIAMScalePlan) int64 {
 	return examined
 }
 
+// secretsIAMScaleLimitingNode names the plan node with the most self time:
+// its own Actual Total Time x loops minus that of its direct children. A
+// cumulative measure would always pick the root.
 func secretsIAMScaleLimitingNode(root map[string]any) string {
 	limiting := ""
 	var slowest float64 = -1
+	nodeTime := func(node map[string]any) float64 {
+		return planNumber(node, "Actual Total Time") * maxFloat(planNumber(node, "Actual Loops"), 1)
+	}
 	var walk func(node map[string]any)
 	walk = func(node map[string]any) {
-		total := planNumber(node, "Actual Total Time") * maxFloat(planNumber(node, "Actual Loops"), 1)
-		if total > slowest {
-			slowest = total
+		self := nodeTime(node)
+		children, _ := node["Plans"].([]any)
+		for _, child := range children {
+			if childNode, ok := child.(map[string]any); ok {
+				self -= nodeTime(childNode)
+			}
+		}
+		self = maxFloat(self, 0)
+		if self > slowest {
+			slowest = self
 			nodeType, _ := node["Node Type"].(string)
 			relation, _ := node["Relation Name"].(string)
 			limiting = nodeType
 			if relation != "" {
 				limiting += " on " + relation
 			}
-			limiting += " (" + strconv.FormatFloat(total, 'f', 3, 64) + " ms)"
+			limiting += " (self " + strconv.FormatFloat(self, 'f', 3, 64) + " ms)"
 		}
-		if children, ok := node["Plans"].([]any); ok {
-			for _, child := range children {
-				if childNode, ok := child.(map[string]any); ok {
-					walk(childNode)
-				}
+		for _, child := range children {
+			if childNode, ok := child.(map[string]any); ok {
+				walk(childNode)
 			}
 		}
 	}

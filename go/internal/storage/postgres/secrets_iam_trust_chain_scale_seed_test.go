@@ -404,8 +404,8 @@ FROM fact_records WHERE fact_kind = ANY($1::text[]) AND is_tombstone = FALSE`,
 	if avgPayload < 860 {
 		t.Fatalf("matching payload avg pg_column_size = %.1f, want >= 860", avgPayload)
 	}
-	if maxPayload < 1004 {
-		t.Fatalf("matching payload max pg_column_size = %d, want >= 1004", maxPayload)
+	if maxPayload < 1100 {
+		t.Fatalf("matching payload max pg_column_size = %d, want >= 1100", maxPayload)
 	}
 
 	decoyScopes := count("count decoy scopes",

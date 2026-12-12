@@ -222,6 +222,9 @@ func TestSecretsIAMTrustChainExpansionScaledBeforeAfterLive(t *testing.T) {
 	t.Logf("S3 full load: seed=%d loaded=%d passes=%d truncated=%v elapsed=%s",
 		loadStats.SeedFactCount, loadStats.LoadedFactCount,
 		loadStats.ExpansionPasses, loadStats.Truncated, loadElapsed)
+	if loadStats.Truncated {
+		t.Fatalf("S3 full load reported Truncated=true after %d passes, want a full expansion", loadStats.ExpansionPasses)
+	}
 	if fullMode && loadElapsed > secretsIAMScaleS3Budget {
 		t.Fatalf("S3 full load took %s, want <= %s", loadElapsed, secretsIAMScaleS3Budget)
 	}

@@ -70,8 +70,8 @@ GROUP_TIMEOUTS = {
     # -race locally to a group that ran 96.8 s hosted (job 150580764822);
     # projected hosted 213-279 s. 10m keeps about 2x headroom and still fires
     # before the 40 min job cap, since this group runs last in its leg.
-    # Split the scaled proof into its own group before this group passes
-    # 360 s (60% of 600 s).
+    # Split the scaled proof into its own group if the first hosted run with
+    # it exceeds 300 s, or later before this group passes 360 s (60% of 600 s).
     "disposable_storage": "10m",
 }
 
