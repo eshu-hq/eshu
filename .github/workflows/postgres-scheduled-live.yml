@@ -345,7 +345,7 @@ jobs:
     runs-on: ubuntu-24.04
     # ACK and completion proofs stay whole. #9488 measured 17.0-26.2 min, about
     # 5 of them tests and the rest the storage -race build that scheduled-storage
-    # also pays, so both legs share the 40 min cap.
+    # and scheduled-readiness also pay, so all three legs share the 40 min cap.
     timeout-minutes: 40
     services:
       postgres:

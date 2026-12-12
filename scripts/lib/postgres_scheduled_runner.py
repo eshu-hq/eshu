@@ -75,7 +75,7 @@ def expand_bulk_action(workflow: str, action: str) -> str:
 
 
 def expand_actions(workflow: str, root: Path) -> str:
-    """Expand both reviewed composites into the workflow."""
+    """Expand every reviewed composite into the workflow."""
     return expand_reviewed_actions(workflow, root)
 
 

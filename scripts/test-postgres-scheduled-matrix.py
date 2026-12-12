@@ -108,8 +108,9 @@ class ScheduledMatrixTest(unittest.TestCase):
 
         ACK took 17.0, 24.9 and 26.2 min against its 30-min cap on main
         2026-10-27, main 2026-10-28 and PR #9483. Its test time is about 5 min;
-        the rest is the build that also sits on scheduled-storage, so both legs
-        carry the same 40-minute kill limit.
+        the rest is the build that also sits on scheduled-storage and
+        scheduled-readiness, so all three legs carry the same 40-minute kill
+        limit.
         """
         blocks = MODULE.job_blocks((ROOT / MODULE.WORKFLOW).read_text())
         for job in ("scheduled-ack", "scheduled-storage", "scheduled-readiness"):

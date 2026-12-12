@@ -23,7 +23,7 @@ SPEC.loader.exec_module(MODULE)
 
 
 def copy_contract(root: Path) -> None:
-    """Install the frozen PR route and both actions in mutation checkouts."""
+    """Install the frozen PR route and all three actions in mutation checkouts."""
     for relative in (MODULE.FRAGMENT, MODULE.BULK_ACTION, MODULE.STORAGE_ACTION,
                      MODULE.READINESS_ACTION):
         target = root / relative
