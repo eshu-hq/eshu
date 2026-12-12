@@ -177,7 +177,7 @@ type failingConnConnector struct{ err error }
 
 func (c failingConnConnector) Connect(context.Context) (driver.Conn, error) { return nil, c.err }
 
-func (c failingConnConnector) Driver() driver.Driver { return failingConnDriver{err: c.err} }
+func (c failingConnConnector) Driver() driver.Driver { return failingConnDriver(c) }
 
 type failingConnDriver struct{ err error }
 
