@@ -91,6 +91,11 @@ func TestHeredocBudgetStepRunsInStaticContractWorkflow(t *testing.T) {
 	if !ok {
 		t.Fatal("static-contract-gates.yml has no gate job")
 	}
+	// The registry row names the check by the job's display name; a wrong
+	// name leaves the gate bound to a check that never reports.
+	if got := reg.Gates[idx].CI.Job; got != gate.Name {
+		t.Errorf("heredoc-budget ci.job = %q, want the gate job's name %q", got, gate.Name)
+	}
 	var found []readinessStep
 	for _, step := range gate.Steps {
 		if strings.Contains(step.Run, "./cmd/heredoc-budget") {
