@@ -208,6 +208,7 @@ workflows:
   - go/internal/storage/postgres/fact_records_hygiene_11937_part1b_live_test.go
   - go/internal/storage/postgres/facts/carry/*.go
   - go/internal/storage/postgres/facts/ssmhost/*.go
+  - go/internal/storage/postgres/facts/ssmhost/last_capture_live_test.go
   - go/internal/storage/postgres/facts/ssmhost/loader_live_test.go
   - go/internal/storage/postgres/failure_text_bound_live_test.go
   - go/internal/storage/postgres/freshness/aws/*.go

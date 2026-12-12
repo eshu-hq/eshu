@@ -89,15 +89,15 @@ VALUES ($1, $2, $3, $4, $1, '1.0.0', 'aws-ssm', $1, now(), now(), $5, $6::jsonb)
 	}
 
 	seedFact("ssm-app-target-1", targetScope, targetScope+"/g1", cloud.SSMHostApplicationFactKind, false,
-		`{"partition":"aws","account_id":"111111111111","region":"us-east-1","instance_id":"i-target-1","name":"Apache-Tomcat","version":"9.0.31","package_id":"apache-tomcat"}`)
+		`{"partition":"aws","account_id":"111111111111","region":"us-east-1","instance_id":"i-target-1","capture_time":"2026-12-07T00:00:00Z","name":"Apache-Tomcat","version":"9.0.31","package_id":"apache-tomcat"}`)
 	seedFact("ssm-app-target-2", targetScope, targetScope+"/g1", cloud.SSMHostApplicationFactKind, false,
-		`{"partition":"aws","account_id":"111111111111","region":"us-east-1","instance_id":"i-target-2","name":"apache_tomcat-util","version":"9.0.31","package_id":"apache_tomcat-util"}`)
+		`{"partition":"aws","account_id":"111111111111","region":"us-east-1","instance_id":"i-target-2","capture_time":"2026-12-07T00:00:00Z","name":"apache_tomcat-util","version":"9.0.31","package_id":"apache_tomcat-util"}`)
 	seedFact("ssm-plat-target-1", targetScope, targetScope+"/g1", cloud.SSMHostPlatformFactKind, false,
 		`{"partition":"aws","account_id":"111111111111","region":"us-east-1","instance_id":"i-target-1","platform_type":"Linux","platform_name":"AmazonLinux","platform_version":"2"}`)
 	seedFact("ssm-app-superseded", targetScope, targetScope+"/g0", cloud.SSMHostApplicationFactKind, false,
-		`{"partition":"aws","account_id":"111111111111","region":"us-east-1","instance_id":"i-target-1","name":"Apache-Tomcat","version":"8.5.0"}`)
+		`{"partition":"aws","account_id":"111111111111","region":"us-east-1","instance_id":"i-target-1","capture_time":"2026-12-07T00:00:00Z","name":"Apache-Tomcat","version":"8.5.0"}`)
 	seedFact("ssm-app-tombstone", targetScope, targetScope+"/g1", cloud.SSMHostApplicationFactKind, true,
-		`{"partition":"aws","account_id":"111111111111","region":"us-east-1","instance_id":"i-target-1","name":"Apache-Tomcat","version":"9.0.0"}`)
+		`{"partition":"aws","account_id":"111111111111","region":"us-east-1","instance_id":"i-target-1","capture_time":"2026-12-07T00:00:00Z","name":"Apache-Tomcat","version":"9.0.0"}`)
 
 	// Seed bulk noise across active scopes so planner statistics reflect
 	// selective partial-index lookups on fact_records.

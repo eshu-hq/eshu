@@ -242,8 +242,9 @@ func osPackageAdvisoryFactEnvelopeFromTarget(target workflow.OSPackageAdvisoryTa
 	}, true
 }
 
-// ListActiveSSMHostApplicationFacts loads active-generation aws_ssm_host_application
-// envelopes matching filter through the dedicated ssmhost reader.
+// ListActiveSSMHostApplicationFacts loads aws_ssm_host_application envelopes of
+// each host's last complete capture matching filter through the dedicated
+// ssmhost reader.
 func (s FactStore) ListActiveSSMHostApplicationFacts(
 	ctx context.Context,
 	filter ssmhostfacts.PackageFilter,

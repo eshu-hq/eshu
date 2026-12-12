@@ -42,11 +42,11 @@ const (
 	// claim did not admit and make the read model report a capture this claim
 	// never read. Per-host denied, partial, and stale verdicts emit no rows
 	// either and never mark a loader failure, so carrying would cover only
-	// the discovery case. Readers that take
-	// only the active generation's facts do lose these rows in such a
-	// generation; carry-forward is not the fix for them. The schemas declare
-	// no service key, but that is not the ground: adding one does not make
-	// these kinds carryable.
+	// the discovery case. The fact readers that
+	// need these rows in such a generation resolve each host's last complete
+	// capture instead (storage/postgres/facts/ssmhost, eshu-hq/eshu#12589).
+	// The schemas declare no service key, but that is not the ground: adding
+	// one does not make these kinds carryable.
 	exclusionSSMHostSupersession = "per-host supersession in reducer/ssmhost keeps committed truth through a generation with no host rows; a carried row would restate a host the claim did not admit"
 	// exclusionTrustedAdvisorRegion covers the account-global Trusted
 	// Advisor kinds (eshu-hq/eshu#12469 ruling K2). Their payload region is

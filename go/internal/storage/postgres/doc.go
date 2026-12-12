@@ -5,7 +5,7 @@
 // content store, source-backed repository refs, status, recovery data,
 // projection and admission decisions, webhook refresh triggers, incident
 // freshness triggers, AWS scan status, hosted tenant/workspace grant state, and
-// workflow coordination tables.
+// workflow coordination tables. SSM host reads serve last complete captures (facts/ssmhost).
 //
 // Schema bootstrap runs under a session advisory lock; the bounded wait for
 // another bootstrapper and the retry of a migration statement that lost a

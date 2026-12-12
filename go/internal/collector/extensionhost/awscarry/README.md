@@ -191,10 +191,9 @@ is throttled or times out, the operator sees the `aws_warning`, one
 `ssm_host_inventory` and outcome `no_source_rows` (or `no_predecessor`), the
 matching `eshu_dp_aws_carry_forward_slices_total` point, and host status
 `unknown`. That outcome is by design for this service, not a carry failure.
-Readers that take only the active generation's facts, such as the SBOM
-host attachment and supply-chain host reads, see no host rows for that
-generation; carry-forward does not cover them. `ssm_host_test.go` pins the
-reason, the schema shape, the slice, and the empty carry;
+The SBOM host attachment and supply-chain host reads need no carry: they
+serve each host's last complete capture from `storage/postgres/facts/ssmhost`
+(#12589). `ssm_host_test.go` pins the reason, the schema shape, the slice, and the empty carry;
 `TestAWSCarryForwardDropsSSMHostRowsOnDiscoveryThrottleLive` in
 `storage/postgres` proves it through the real SQL reader, including a row
 with a stray top-level `service_kind`.

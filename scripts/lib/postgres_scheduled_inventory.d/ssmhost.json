@@ -1,4 +1,11 @@
 {
+  "go/internal/storage/postgres/facts/ssmhost/last_capture_live_test.go": {
+    "group": "ssmhost",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost",
+    "tests": [
+      "TestSSMHostReadersServeLastCompleteCaptureLive"
+    ]
+  },
   "go/internal/storage/postgres/facts/ssmhost/loader_live_test.go": {
     "group": "ssmhost",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost",
