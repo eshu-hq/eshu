@@ -6,7 +6,7 @@ import ast
 import hashlib
 from pathlib import Path
 
-NORNIC_CLI_SOURCE_SHA256 = "c33b70f9d75aa869806017ef3e5eb96343c8d1eb325644d2cd938c21de94dc1f"
+NORNIC_CLI_SOURCE_SHA256 = "24de36849d119bc95ff35bac90b72d4ae779fac4bc1f8ae5049bc769cda8f1f1"
 NORNIC_CLI_MAIN = '''def main() -> int:
     """Check runner enrollment, then optionally a captured Go event stream."""
     parser = argparse.ArgumentParser(description=__doc__)

@@ -28,7 +28,7 @@ from postgres_scheduled_runner import (
 )
 
 
-NORNIC_GUARD_SHA256 = "d34e2627b38a9c7f9a6e4524c7e28a42fd4c5b7523e5e1c5e72a56f780a5ff7c"
+NORNIC_GUARD_SHA256 = "cf08d37df81494e0df665a639b67e444b87c44e0bb89914a8747f483f92e77da"
 
 def verify_nornic_guard_source(path: Path) -> None:
     """Reject executable helper declarations before importing the CLI guard."""
@@ -101,7 +101,7 @@ REPLAY_PROOF_SOURCE_SHA256 = {
         "bec151259b28b2540b3ed0fc2c0d742391ca7ac0dc5b2f9c1386559cbddb4c99"
     ),
     "scripts/lib/replay_tier_routes.py": (
-        "7ce1fa54be511140d754e6c8a6ae0cbe65af7a092e6d0057df3a5fe2079177f7"
+        "2256a06e209bbc53b720ec979744d6459b48578d4563087e3444eef657f55b05"
     ),
 }
 replay_sources: dict[str, str] = {}

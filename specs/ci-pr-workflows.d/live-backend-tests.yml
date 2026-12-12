@@ -13,7 +13,7 @@ workflows:
   - scripts/lib/ci_image_compose_signature.py
   - specs/ci-images.v1.json
   - go/**
-  - '**/*_proof_test.go'
+  - '**/*.go'
   - specs/live-tests.v1.yaml
   - specs/live-tests.d/**
   - specs/ci-gates.v1.yaml

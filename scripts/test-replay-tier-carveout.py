@@ -43,13 +43,14 @@ class LiveBackendDocsCarveoutTest(unittest.TestCase):
         """A leading `*` must be quoted in YAML; the entry still counts as a positive (#12585)."""
         fragment = (ROOT / "specs/ci-pr-workflows.d/live-backend-tests.yml").read_text()
         positives = workflow_paths(fragment, "live-backend-tests.yml")
-        self.assertIn("**/*_proof_test.go", positives)
-        self.assertNotIn("'**/*_proof_test.go'", positives)
+        self.assertIn("**/*.go", positives)
+        self.assertNotIn("'**/*.go'", positives)
+        self.assertNotIn("**/*_proof_test.go", positives)
 
     def test_unreviewed_quoted_positive_is_rejected(self) -> None:
         """Only the one reviewed quoted literal loads; any other is ambiguous (#12585)."""
         fragment = (ROOT / "specs/ci-pr-workflows.d/live-backend-tests.yml").read_text()
-        for quoted in ("'go/**'", "'foo/bar'", "'**/*_test.go'"):
+        for quoted in ("'go/**'", "'foo/bar'", "'**/*_test.go'", "'**/*_proof_test.go'"):
             with self.subTest(quoted=quoted):
                 mutated = fragment.replace("  - go/**\n", f"  - {quoted}\n", 1) \
                     if quoted == "'go/**'" else fragment.replace("  jobs:\n", f"  - {quoted}\n  jobs:\n", 1)
@@ -83,7 +84,7 @@ class LiveBackendDocsCarveoutTest(unittest.TestCase):
 
     def test_replay_tier_fragment_rejects_quoted_positives(self) -> None:
         fragment = (ROOT / "specs/ci-pr-workflows.d/verify-replay-tier.yml").read_text()
-        mutated = fragment.replace("  jobs:\n", "  - '**/*_proof_test.go'\n  jobs:\n", 1)
+        mutated = fragment.replace("  jobs:\n", "  - '**/*.go'\n  jobs:\n", 1)
         self.assertNotEqual(mutated, fragment)
         with self.assertRaisesRegex(ValueError, "ambiguous path sequence"):
             workflow_paths(mutated, "verify-replay-tier.yml")
@@ -122,13 +123,13 @@ class NornicConformanceDocsCarveoutTest(unittest.TestCase):
         registry = (root / "specs/ci-gates.d/gates-09.yaml").read_text()
         e2e_fragment = (root / "specs/ci-pr-workflows.d/e2e-tests.yml").read_text()
         live_fragment = (root / "specs/ci-pr-workflows.d/live-backend-tests.yml").read_text()
-        literal = "  - '**/*_proof_test.go'\n"
+        literal = "  - '**/*.go'\n"
         self.assertIn(literal, live_fragment)
         e2e_quoted = e2e_fragment.replace("  - '!**/*.md'\n", literal + "  - '!**/*.md'\n", 1)
         self.assertNotEqual(e2e_quoted, e2e_fragment)
         with self.assertRaisesRegex(ValueError, "unsupported active path sequence"):
             MODULE.verify_routing_text(e2e, live, registry, e2e_quoted, live_fragment)
-        for quoted in ("'go/**'", "'foo/bar'", "'**/*_test.go'"):
+        for quoted in ("'go/**'", "'foo/bar'", "'**/*_test.go'", "'**/*_proof_test.go'"):
             with self.subTest(quoted=quoted):
                 live_quoted = live_fragment.replace(literal, literal + f"  - {quoted}\n", 1)
                 with self.assertRaisesRegex(ValueError, "unsupported active path sequence"):

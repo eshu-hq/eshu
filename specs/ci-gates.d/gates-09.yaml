@@ -9,7 +9,7 @@ gates:
     blocking: true
     triggers:
       - "go/**"
-      - "**/*_proof_test.go"
+      - "**/*.go"
       - "specs/live-tests.v1.yaml"
       - "specs/live-tests.d/**"
       - "specs/ci-gates.v1.yaml"
