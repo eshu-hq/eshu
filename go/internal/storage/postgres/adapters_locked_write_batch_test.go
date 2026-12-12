@@ -5,6 +5,8 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"slices"
 	"testing"
@@ -82,27 +84,45 @@ func TestLockedWriteBatchExecModeSupported(t *testing.T) {
 
 // fakeBatchResults serves a fixed tag sequence to readLockedWriteBatch.
 type fakeBatchResults struct {
-	tags []pgconn.CommandTag
-	next int
+	tags     []pgconn.CommandTag
+	execErrs []error
+	next     int
+	lockWait float64
+	scanErr  error
 }
 
 func (f *fakeBatchResults) Exec() (pgconn.CommandTag, error) {
-	tag := f.tags[f.next]
+	idx := f.next
 	f.next++
-	return tag, nil
+	if idx < len(f.execErrs) && f.execErrs[idx] != nil {
+		return pgconn.CommandTag{}, f.execErrs[idx]
+	}
+	return f.tags[idx], nil
 }
 
 func (f *fakeBatchResults) Query() (pgx.Rows, error) { return nil, errors.New("unused") }
 
-func (f *fakeBatchResults) QueryRow() pgx.Row { return fakeBatchRow{} }
+func (f *fakeBatchResults) QueryRow() pgx.Row {
+	wait := f.lockWait
+	if wait == 0 && f.scanErr == nil {
+		wait = 0.01
+	}
+	return fakeBatchRow{wait: wait, err: f.scanErr}
+}
 
 func (f *fakeBatchResults) Close() error { return nil }
 
 // fakeBatchRow answers the lock statement's single float column.
-type fakeBatchRow struct{}
+type fakeBatchRow struct {
+	wait float64
+	err  error
+}
 
-func (fakeBatchRow) Scan(dest ...any) error {
-	*dest[0].(*float64) = 0.01
+func (r fakeBatchRow) Scan(dest ...any) error {
+	if r.err != nil {
+		return r.err
+	}
+	*dest[0].(*float64) = r.wait
 	return nil
 }
 
@@ -148,5 +168,139 @@ func TestInstrumentedDBExecLockedWriteBatchRequiresInnerCapability(t *testing.T)
 	}
 	if inner.execCalled || inner.queryCalled {
 		t.Fatal("ExecLockedWriteBatch() ran a statement on an unsupported inner handle")
+	}
+}
+
+// failingConnConnector is a minimal driver.Connector whose Connect always fails
+// with err, exercising SQLDB.ExecLockedWriteBatch's connection-acquire failure.
+type failingConnConnector struct{ err error }
+
+func (c failingConnConnector) Connect(context.Context) (driver.Conn, error) { return nil, c.err }
+
+func (c failingConnConnector) Driver() driver.Driver { return failingConnDriver{err: c.err} }
+
+type failingConnDriver struct{ err error }
+
+func (d failingConnDriver) Open(string) (driver.Conn, error) { return nil, d.err }
+
+func TestReadLockedWriteBatchSuccess(t *testing.T) {
+	t.Parallel()
+
+	results := &fakeBatchResults{
+		tags: []pgconn.CommandTag{
+			pgconn.NewCommandTag("BEGIN"),
+			pgconn.NewCommandTag("UPDATE 3"),
+			pgconn.NewCommandTag("COMMIT"),
+		},
+		lockWait: 0.25,
+	}
+	var got db.LockedWriteResult
+	if err := readLockedWriteBatch(results, &got); err != nil {
+		t.Fatalf("readLockedWriteBatch() error = %v, want nil", err)
+	}
+	want := db.LockedWriteResult{
+		LockGranted:     true,
+		LockWaitSeconds: 0.25,
+		RowsAffected:    3,
+	}
+	if got != want {
+		t.Fatalf("readLockedWriteBatch() result = %+v, want %+v", got, want)
+	}
+}
+
+func TestReadLockedWriteBatchWrapsStatementErrors(t *testing.T) {
+	t.Parallel()
+
+	cause := errors.New("statement sentinel")
+	for _, tc := range []struct {
+		name            string
+		results         *fakeBatchResults
+		wantLockGranted bool
+		wantLockWait    float64
+		wantRows        int64
+	}{
+		{
+			name: "begin",
+			results: &fakeBatchResults{
+				tags:     []pgconn.CommandTag{pgconn.NewCommandTag("BEGIN")},
+				execErrs: []error{cause},
+			},
+		},
+		{
+			name: "lock",
+			results: &fakeBatchResults{
+				tags:    []pgconn.CommandTag{pgconn.NewCommandTag("BEGIN")},
+				scanErr: cause,
+			},
+		},
+		{
+			name: "write",
+			results: &fakeBatchResults{
+				tags:     []pgconn.CommandTag{pgconn.NewCommandTag("BEGIN"), pgconn.NewCommandTag("UPDATE 0")},
+				execErrs: []error{nil, cause},
+				lockWait: 0.25,
+			},
+			wantLockGranted: true,
+			wantLockWait:    0.25,
+		},
+		{
+			name: "commit",
+			results: &fakeBatchResults{
+				tags:     []pgconn.CommandTag{pgconn.NewCommandTag("BEGIN"), pgconn.NewCommandTag("UPDATE 4"), pgconn.NewCommandTag("COMMIT")},
+				execErrs: []error{nil, nil, cause},
+				lockWait: 0.25,
+			},
+			wantLockGranted: true,
+			wantLockWait:    0.25,
+			wantRows:        4,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			var got db.LockedWriteResult
+			err := readLockedWriteBatch(tc.results, &got)
+			if !errors.Is(err, cause) {
+				t.Fatalf("readLockedWriteBatch() error = %v, want wrapped %v", err, cause)
+			}
+			if got.LockGranted != tc.wantLockGranted {
+				t.Fatalf("LockGranted = %t, want %t", got.LockGranted, tc.wantLockGranted)
+			}
+			if got.LockWaitSeconds != tc.wantLockWait {
+				t.Fatalf("LockWaitSeconds = %v, want %v", got.LockWaitSeconds, tc.wantLockWait)
+			}
+			if got.RowsAffected != tc.wantRows {
+				t.Fatalf("RowsAffected = %d, want %d", got.RowsAffected, tc.wantRows)
+			}
+		})
+	}
+}
+
+func TestSQLDBExecLockedWriteBatchConnErrorWrapsCause(t *testing.T) {
+	t.Parallel()
+
+	cause := errors.New("dial sentinel")
+	pool := sql.OpenDB(failingConnConnector{err: cause})
+	t.Cleanup(func() { _ = pool.Close() })
+
+	_, err := (SQLDB{DB: pool}).ExecLockedWriteBatch(context.Background(), sampleLockedWriteBatch())
+	if !errors.Is(err, cause) {
+		t.Fatalf("ExecLockedWriteBatch() error = %v, want wrapped %v", err, cause)
+	}
+}
+
+func TestSQLDBExecLockedWriteBatchRejectsNonStdlibDriver(t *testing.T) {
+	t.Parallel()
+
+	connector := &samlPoolConnector{}
+	pool := sql.OpenDB(connector)
+	t.Cleanup(func() { _ = pool.Close() })
+
+	_, err := (SQLDB{DB: pool}).ExecLockedWriteBatch(context.Background(), sampleLockedWriteBatch())
+	if !errors.Is(err, db.ErrLockedWriteBatchUnsupported) {
+		t.Fatalf("ExecLockedWriteBatch() error = %v, want db.ErrLockedWriteBatchUnsupported", err)
+	}
+	if len(connector.queries) != 0 {
+		t.Fatalf("non-stdlib driver ran queries %q, want none", connector.queries)
 	}
 }
