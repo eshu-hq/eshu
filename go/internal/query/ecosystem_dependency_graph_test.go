@@ -44,10 +44,14 @@ func (f *ecosystemDependencyGraphFakeReader) Run(
 	f.calls = append(f.calls, ecosystemDependencyGraphCall{cypher: cypher, params: params})
 	allowed := ecosystemDependencyGraphAllowedIDs(cypher, params)
 	switch {
-	case strings.Contains(cypher, "SATISFIED_BY"):
-		return filterEcosystemDependencyGraphEdges(f.edges, "SATISFIED_BY", allowed), nil
 	case strings.Contains(cypher, "source_id"):
-		return filterEcosystemDependencyGraphEdges(f.edges, "", allowed), nil
+		// An edge read projects source_id; the repository reads never do,
+		// even when their EXISTS subqueries mention SATISFIED_BY.
+		verb := ""
+		if strings.Contains(cypher, "SATISFIED_BY") {
+			verb = "SATISFIED_BY"
+		}
+		return filterEcosystemDependencyGraphEdges(f.edges, verb, allowed, ecosystemDependencyGraphSourceIDs(cypher, params)), nil
 	default:
 		rows := make([]map[string]any, 0, len(f.repos))
 		for _, repo := range f.repos {
@@ -77,8 +81,23 @@ func ecosystemDependencyGraphAllowedIDs(cypher string, params map[string]any) ma
 	return allowed
 }
 
+// ecosystemDependencyGraphSourceIDs returns the anchored source set when
+// the edge statement binds $repo_ids, or nil when it does not. Dropping the
+// anchor from the handler therefore fails the anchored-edge assertions.
+func ecosystemDependencyGraphSourceIDs(cypher string, params map[string]any) map[string]bool {
+	if !strings.Contains(cypher, "$repo_ids") {
+		return nil
+	}
+	sources := map[string]bool{}
+	ids, _ := params["repo_ids"].([]string)
+	for _, id := range ids {
+		sources[id] = true
+	}
+	return sources
+}
+
 func filterEcosystemDependencyGraphEdges(
-	edges []map[string]any, verb string, allowed map[string]bool,
+	edges []map[string]any, verb string, allowed map[string]bool, sources map[string]bool,
 ) []map[string]any {
 	rows := make([]map[string]any, 0, len(edges))
 	for _, edge := range edges {
@@ -91,6 +110,9 @@ func filterEcosystemDependencyGraphEdges(
 		if allowed != nil &&
 			(!allowed[querycontract.StringVal(edge, "source_id")] ||
 				!allowed[querycontract.StringVal(edge, "target_id")]) {
+			continue
+		}
+		if sources != nil && !sources[querycontract.StringVal(edge, "source_id")] {
 			continue
 		}
 		rows = append(rows, edge)

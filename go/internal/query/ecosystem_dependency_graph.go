@@ -141,7 +141,7 @@ func (h *InfraHandler) getEcosystemDependencyGraph(w http.ResponseWriter, r *htt
 		outcome = telemetry.EcosystemDependencyGraphOutcomeOK
 		WriteSuccess(w, r, http.StatusOK,
 			emptyEcosystemDependencyGraph(params.scope, time.Now().UTC()),
-			ecosystemOverviewTruth(h.profile(), access))
+			ecosystemDependencyGraphTruth(h.profile(), access, false))
 		return
 	}
 	if h.Neo4j == nil {
@@ -163,7 +163,19 @@ func (h *InfraHandler) getEcosystemDependencyGraph(w http.ResponseWriter, r *htt
 		repos = repos[:scanLimit]
 	}
 
-	edges, edgeTruncated, err := h.fetchAllEcosystemEdges(r.Context(), access)
+	// Select first, then read edges: the scope statement picks the
+	// repository set (the connected scope's own EXISTS signals already
+	// include SATISFIED_BY endpoints), match narrows it, and only then do
+	// the edge reads run, anchored on exactly the selected repository ids.
+	// A narrow match therefore never races the global edge cap.
+	repos = filterEcosystemRepositoriesByMatch(repos, params.matchPatterns)
+	sortEcosystemRepositories(repos)
+	if len(repos) > ecosystemDependencyGraphMaxRepositories {
+		truncated = true
+		repos = repos[:ecosystemDependencyGraphMaxRepositories]
+	}
+
+	edges, edgeTruncated, err := h.fetchAllEcosystemEdges(r.Context(), access, ecosystemRepositoryIDs(repos))
 	if err != nil {
 		writeReadFailure(w, r, err, "platform_impact.context_overview", ecosystemDependencyGraphReadFailedMessage)
 		return
@@ -171,13 +183,16 @@ func (h *InfraHandler) getEcosystemDependencyGraph(w http.ResponseWriter, r *htt
 	truncated = truncated || edgeTruncated
 
 	if params.scope == ecosystemScopeConnected {
+		// Admit edge endpoints the scan bound may have cut, then re-apply
+		// match, ordering, and the repository cap so the merged set keeps
+		// the same contract as the selected set.
 		repos = mergeEcosystemEdgeEndpoints(repos, edges)
-	}
-	repos = filterEcosystemRepositoriesByMatch(repos, params.matchPatterns)
-	sortEcosystemRepositories(repos)
-	if len(repos) > ecosystemDependencyGraphMaxRepositories {
-		truncated = true
-		repos = repos[:ecosystemDependencyGraphMaxRepositories]
+		repos = filterEcosystemRepositoriesByMatch(repos, params.matchPatterns)
+		sortEcosystemRepositories(repos)
+		if len(repos) > ecosystemDependencyGraphMaxRepositories {
+			truncated = true
+			repos = repos[:ecosystemDependencyGraphMaxRepositories]
+		}
 	}
 
 	summaries, err := h.loadEcosystemSummaries(r.Context(), repos, access, params.includeSummaries)
@@ -198,7 +213,34 @@ func (h *InfraHandler) getEcosystemDependencyGraph(w http.ResponseWriter, r *htt
 		)
 	}
 	outcome = telemetry.EcosystemDependencyGraphOutcomeOK
-	WriteSuccess(w, r, http.StatusOK, response, ecosystemOverviewTruth(h.profile(), access))
+	WriteSuccess(w, r, http.StatusOK, response, ecosystemDependencyGraphTruth(h.profile(), access, response.Truncated))
+}
+
+// ecosystemDependencyGraphTruth builds the truth envelope for
+// GET /api/v0/ecosystem/dependency-graph. The graph is resolved from
+// bounded cross-repository dependency edges plus the batch content
+// summaries, so the reason names that resolution instead of the overview's
+// per-label counters. A scoped caller downgrades to derived (the result is
+// grant-bound), and a truncated result downgrades to partial with an
+// explicit truncation note so a cut graph never reads as complete.
+func ecosystemDependencyGraphTruth(
+	profile QueryProfile, access querycontract.RepositoryAccessFilter, truncated bool,
+) *TruthEnvelope {
+	reason := "resolved from bounded cross-repository dependency edges and batch repository content summaries"
+	if access.Scoped() {
+		reason += " restricted to the caller's granted repositories"
+	}
+	if truncated {
+		reason += "; result truncated at the dependency-graph repository or edge bound"
+	}
+	truth := BuildTruthEnvelope(profile, "platform_impact.context_overview", TruthBasisHybrid, reason)
+	if access.Scoped() {
+		truth.Level = minTruthLevel(truth.Level, TruthLevelDerived)
+	}
+	if truncated {
+		truth.Level = minTruthLevel(truth.Level, querycontract.TruthLevelPartial)
+	}
+	return truth
 }
 
 func (h *InfraHandler) ecosystemLogger() *slog.Logger {
@@ -251,16 +293,30 @@ func parseEcosystemDependencyGraphParams(r *http.Request) (ecosystemDependencyGr
 	return params, nil
 }
 
-// fetchAllEcosystemEdges runs the direct-edge and SATISFIED_BY statements,
-// each bounded at the edge cap with a limit+1 truncation probe.
+// ecosystemRepositoryIDs projects the selected repository rows to their
+// ids for the anchored edge reads.
+func ecosystemRepositoryIDs(repos []ecosystemRepoRow) []string {
+	ids := make([]string, 0, len(repos))
+	for _, repo := range repos {
+		ids = append(ids, repo.ID)
+	}
+	return ids
+}
+
+// fetchAllEcosystemEdges runs the direct-edge and SATISFIED_BY statements
+// anchored on the selected repository ids, each bounded at the edge cap
+// with a limit+1 truncation probe. An empty selection reads no edges.
 func (h *InfraHandler) fetchAllEcosystemEdges(
-	ctx context.Context, access querycontract.RepositoryAccessFilter,
+	ctx context.Context, access querycontract.RepositoryAccessFilter, repoIDs []string,
 ) ([]ecosystemEdgeRow, bool, error) {
-	direct, err := h.fetchEcosystemEdges(ctx, ecosystemEdgesCypher(access), access, ecosystemDependencyGraphMaxEdges+1)
+	if len(repoIDs) == 0 {
+		return nil, false, nil
+	}
+	direct, err := h.fetchEcosystemEdges(ctx, ecosystemEdgesCypher(access), access, repoIDs, ecosystemDependencyGraphMaxEdges+1)
 	if err != nil {
 		return nil, false, err
 	}
-	satisfiedBy, err := h.fetchEcosystemEdges(ctx, ecosystemSatisfiedByEdgesCypher(access), access, ecosystemDependencyGraphMaxEdges+1)
+	satisfiedBy, err := h.fetchEcosystemEdges(ctx, ecosystemSatisfiedByEdgesCypher(access), access, repoIDs, ecosystemDependencyGraphMaxEdges+1)
 	if err != nil {
 		return nil, false, err
 	}

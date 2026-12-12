@@ -79,21 +79,25 @@ func ecosystemGrantCondition(access querycontract.RepositoryAccessFilter, alias 
 }
 
 // ecosystemRepositoriesCypher selects the bounded repository set for scope.
-// Every variant starts from the indexed Repository label scan, binds the
-// grant on each repository alias before LIMIT, and orders deterministically.
+// Every variant anchors on the indexed Repository label, binds the caller
+// grant on r before any EXISTS subquery and before ORDER BY/LIMIT, and
+// streams at most one row per repository: membership signals live inside
+// EXISTS subqueries, so a repository holding thousands of entities still
+// costs one row instead of one row per entity fed into DISTINCT.
 func ecosystemRepositoriesCypher(scope string, access querycontract.RepositoryAccessFilter) string {
 	projection := "r.id AS id, coalesce(r.name, '') AS name, coalesce(r.repo_slug, '') AS repo_slug"
 	switch scope {
 	case ecosystemScopeConnected:
 		return fmt.Sprintf(
-			"MATCH (r:Repository)-[:%s]-(other:Repository)\n"+
-				"WHERE r.id <> other.id AND %s AND %s\n"+
-				"RETURN DISTINCT %s\n"+
+			"MATCH (r:Repository)\n"+
+				"WHERE %s AND (%s OR %s OR %s)\n"+
+				"RETURN %s\n"+
 				"ORDER BY name, id\n"+
 				"LIMIT $limit",
-			ecosystemDependencyGraphVerbs,
 			ecosystemGrantCondition(access, "r"),
-			ecosystemGrantCondition(access, "other"),
+			ecosystemConnectedDirectExists(access),
+			ecosystemSatisfiedBySourceExists(access),
+			ecosystemSatisfiedByTargetExists(access),
 			projection,
 		)
 	case ecosystemScopePlatform:
@@ -111,44 +115,78 @@ func ecosystemRepositoriesCypher(scope string, access querycontract.RepositoryAc
 	}
 }
 
-// ecosystemPlatformRepositoriesCypher builds the data-driven platform set:
-// repositories on either end of a platform verb, plus one UNION branch per
-// platform entity label reached through the containment chain (the same
-// per-label UNION shape the infra search uses, because a label disjunction
-// inside one MATCH is not portable). The union is wrapped in CALL so the
-// outer ORDER BY and LIMIT apply to the combined, deduplicated set.
-func ecosystemPlatformRepositoriesCypher(access querycontract.RepositoryAccessFilter, projection string) string {
-	branches := make([]string, 0, len(ecosystemDependencyGraphPlatformLabels)+1)
-	branches = append(branches, fmt.Sprintf(
-		"MATCH (r:Repository)-[:%s]-(other:Repository) "+
-			"WHERE r.id <> other.id AND %s AND %s RETURN %s",
-		ecosystemDependencyGraphPlatformVerbs,
-		ecosystemGrantCondition(access, "r"),
+// ecosystemConnectedDirectExists is the direct-edge connected signal: r
+// sits on either end of a verified cross-repo edge to a distinct granted
+// repository.
+func ecosystemConnectedDirectExists(access querycontract.RepositoryAccessFilter) string {
+	return fmt.Sprintf(
+		"EXISTS { MATCH (r)-[:%s]-(other:Repository) WHERE other.id <> r.id AND %s }",
+		ecosystemDependencyGraphVerbs,
 		ecosystemGrantCondition(access, "other"),
-		projection,
-	))
-	for _, label := range ecosystemDependencyGraphPlatformLabels {
-		branches = append(branches, fmt.Sprintf(
-			"MATCH (r:Repository)-[:REPO_CONTAINS]->(:File)-[:CONTAINS]->(n:%s) "+
-				"WHERE %s RETURN %s",
-			label,
-			ecosystemGrantCondition(access, "r"),
-			projection,
-		))
-	}
-	return "CALL {\n" + strings.Join(branches, "\nUNION\n") + "\n}\n" +
-		"RETURN DISTINCT id, name, repo_slug\n" +
-		"ORDER BY name, id\n" +
-		"LIMIT $limit"
+	)
 }
 
-// ecosystemEdgesCypher reads outgoing direct cross-repo edges. The grant
-// binds BOTH endpoint repositories before LIMIT, so an edge to a repository
-// outside the caller's grant never enters the bounded page.
+// ecosystemSatisfiedBySourceExists is the claim-side SATISFIED_BY connected
+// signal: a claim contained in r is satisfied by an XRD contained in a
+// distinct granted repository.
+func ecosystemSatisfiedBySourceExists(access querycontract.RepositoryAccessFilter) string {
+	return fmt.Sprintf(
+		"EXISTS { MATCH (r)-[:REPO_CONTAINS]->(:File)-[:CONTAINS]->(:K8sResource)-[:SATISFIED_BY]->(:CrossplaneXRD)<-[:CONTAINS]-(:File)<-[:REPO_CONTAINS]-(other:Repository) WHERE other.id <> r.id AND %s }",
+		ecosystemGrantCondition(access, "other"),
+	)
+}
+
+// ecosystemSatisfiedByTargetExists is the XRD-side SATISFIED_BY connected
+// signal: an XRD contained in r satisfies a claim contained in a distinct
+// granted repository.
+func ecosystemSatisfiedByTargetExists(access querycontract.RepositoryAccessFilter) string {
+	return fmt.Sprintf(
+		"EXISTS { MATCH (other:Repository)-[:REPO_CONTAINS]->(:File)-[:CONTAINS]->(:K8sResource)-[:SATISFIED_BY]->(:CrossplaneXRD)<-[:CONTAINS]-(:File)<-[:REPO_CONTAINS]-(r) WHERE other.id <> r.id AND %s }",
+		ecosystemGrantCondition(access, "other"),
+	)
+}
+
+// ecosystemPlatformRepositoriesCypher builds the data-driven platform set
+// anchored on r:Repository. The caller grant binds on r first; platform
+// evidence is then a disjunction of EXISTS subqueries — one for holding
+// either end of a platform verb, one per platform entity label reached
+// through the containment chain. EXISTS keeps the read at one row per
+// repository, so ORDER BY and LIMIT apply without streaming one row per
+// contained entity into DISTINCT.
+func ecosystemPlatformRepositoriesCypher(access querycontract.RepositoryAccessFilter, projection string) string {
+	signals := make([]string, 0, len(ecosystemDependencyGraphPlatformLabels)+1)
+	signals = append(signals, fmt.Sprintf(
+		"EXISTS { MATCH (r)-[:%s]-(other:Repository) WHERE other.id <> r.id AND %s }",
+		ecosystemDependencyGraphPlatformVerbs,
+		ecosystemGrantCondition(access, "other"),
+	))
+	for _, label := range ecosystemDependencyGraphPlatformLabels {
+		signals = append(signals, fmt.Sprintf(
+			"EXISTS { (r)-[:REPO_CONTAINS]->(:File)-[:CONTAINS]->(:%s) }",
+			label,
+		))
+	}
+	return fmt.Sprintf(
+		"MATCH (r:Repository)\n"+
+			"WHERE %s AND (%s)\n"+
+			"RETURN %s\n"+
+			"ORDER BY name, id\n"+
+			"LIMIT $limit",
+		ecosystemGrantCondition(access, "r"),
+		strings.Join(signals, " OR "),
+		projection,
+	)
+}
+
+// ecosystemEdgesCypher reads outgoing direct cross-repo edges. The read
+// anchors on the selected repository set (src.id IN $repo_ids) and the
+// grant binds BOTH endpoint repositories before LIMIT, so an edge to a
+// repository outside the caller's grant never enters the bounded page and
+// a narrow match never races the global edge cap.
 func ecosystemEdgesCypher(access querycontract.RepositoryAccessFilter) string {
 	return fmt.Sprintf(
 		"MATCH (src:Repository)-[rel:%s]->(tgt:Repository)\n"+
-			"WHERE src.id <> tgt.id AND %s AND %s\n"+
+			"WHERE src.id IN $repo_ids AND src.id <> tgt.id AND %s AND %s\n"+
 			"RETURN src.id AS source_id, coalesce(src.name, '') AS source_name, coalesce(src.repo_slug, '') AS source_slug, "+
 			"tgt.id AS target_id, coalesce(tgt.name, '') AS target_name, coalesce(tgt.repo_slug, '') AS target_slug, "+
 			"type(rel) AS verb, coalesce(rel.source_tool, '') AS source_tool\n"+
@@ -162,13 +200,14 @@ func ecosystemEdgesCypher(access querycontract.RepositoryAccessFilter) string {
 
 // ecosystemSatisfiedByEdgesCypher reads Crossplane SATISFIED_BY edges as
 // cross-repo edges: a claim (a K8sResource, per the edge-only claim model)
-// in one repository satisfied by a CrossplaneXRD contained in another. Both
+// in one repository satisfied by a CrossplaneXRD contained in another. The
+// read anchors on the selected repository set (src.id IN $repo_ids), both
 // repositories bind the grant before LIMIT, and an unstamped edge reports
 // the crossplane source tool.
 func ecosystemSatisfiedByEdgesCypher(access querycontract.RepositoryAccessFilter) string {
 	return fmt.Sprintf(
 		"MATCH (src:Repository)-[:REPO_CONTAINS]->(:File)-[:CONTAINS]->(claim:K8sResource)-[rel:SATISFIED_BY]->(xrd:CrossplaneXRD)<-[:CONTAINS]-(:File)<-[:REPO_CONTAINS]-(tgt:Repository)\n"+
-			"WHERE src.id <> tgt.id AND %s AND %s\n"+
+			"WHERE src.id IN $repo_ids AND src.id <> tgt.id AND %s AND %s\n"+
 			"RETURN DISTINCT src.id AS source_id, coalesce(src.name, '') AS source_name, coalesce(src.repo_slug, '') AS source_slug, "+
 			"tgt.id AS target_id, coalesce(tgt.name, '') AS target_name, coalesce(tgt.repo_slug, '') AS target_slug, "+
 			"'SATISFIED_BY' AS verb, coalesce(rel.source_tool, 'crossplane') AS source_tool\n"+
@@ -204,11 +243,12 @@ func (h *InfraHandler) fetchEcosystemRepositories(
 	return repos, nil
 }
 
-// fetchEcosystemEdges runs one bounded edge statement and projects its rows.
+// fetchEcosystemEdges runs one bounded edge statement anchored on the
+// selected repository ids and projects its rows.
 func (h *InfraHandler) fetchEcosystemEdges(
-	ctx context.Context, cypher string, access querycontract.RepositoryAccessFilter, limit int,
+	ctx context.Context, cypher string, access querycontract.RepositoryAccessFilter, repoIDs []string, limit int,
 ) ([]ecosystemEdgeRow, error) {
-	params := access.GraphParams(map[string]any{"limit": limit})
+	params := access.GraphParams(map[string]any{"limit": limit, "repo_ids": repoIDs})
 	rows, err := h.Neo4j.Run(ctx, cypher, params)
 	if err != nil {
 		return nil, fmt.Errorf("ecosystem dependency graph edges: %w", err)

@@ -116,7 +116,7 @@ source_coverage:
         count: 1
         non_hot:
           class: label_inventory
-          source_sha256: 4f0cc782cf2acb8f851e016465070aa701631bc537318092eba181b0873d4f28
+          source_sha256: 61a9e0cbbaca2de2a84de2d739dc0b6f1fbabb0a7354ff3908c11fe84eb216b7
           label: "Repository"
           max_results: 10001
   - file: infra_graph_summary_packet.go
