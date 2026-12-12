@@ -14,7 +14,6 @@ import (
 
 	supplychain "github.com/eshu-hq/eshu/go/internal/query/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/alerts"
-	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -278,81 +277,20 @@ SELECT COUNT(*) FROM security_alert_current WHERE rn = 1`
 // AggregateWinnersUnscopedCombinedCountQuery on 2,000 inline-JSONB winners
 // rows with explicit Index Only Scan, Heap Fetches: 0, execution-time, and
 // >2x buffer-reduction budgets.
+//
+// Heap Fetches: 0 needs every heap page all-visible. One VACUUM cannot
+// guarantee that: a same-database snapshot (an autovacuum worker on the fresh
+// disposable database) holds back the xmin horizon, the planner's allvisfrac
+// drops, and a Seq Scan wins. The proof therefore waits, bounded, for the
+// visibility map to cover the heap and fails naming the holder otherwise
+// (#12618); it does not relax any plan assertion or planner setting.
 func TestPostureImpactWinnersUnscopedCoveringIndexPlanAndBudgetLive(t *testing.T) {
 	ctx, db := openPostureDisposableDB(t)
 	readAt := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 
-	mustExecPosture(t, ctx, db, `
-INSERT INTO supply_chain_impact_canonical_winners (
-    canonical_key, winner_fact_id, winner_scope_id, finding_id,
-    priority_score, source_count, impact_status, ecosystem, severity_bucket,
-    repository_id, cve_id, advisory_id, package_id, subject_digest, image_ref,
-    priority_bucket, detection_profile, observed_version, match_reason,
-    suppression_state, suppression_expires_at,
-    service_ids, workload_ids, environments, materialized_at, payload, source_confidence
-)
-SELECT
-    'posture-cover-' || g, 'fact-cover-' || g,
-    CASE WHEN g % 40 = 0 THEN 'image://derived/scope-' || g ELSE 'git-repository-scope:repository:repo-' || (g % 25) END,
-    'finding-cover-' || g, 50.0, 1,
-    CASE WHEN g % 3 = 0 THEN 'affected_exact' WHEN g % 3 = 1 THEN 'possibly_affected' ELSE 'not_affected_known_fixed' END,
-    'npm',
-    CASE WHEN g % 4 = 0 THEN 'critical' WHEN g % 4 = 1 THEN 'high' WHEN g % 4 = 2 THEN 'medium' ELSE 'low' END,
-    'repository:repo-' || (g % 25),
-    'CVE-2026-' || lpad((g % 100)::text, 4, '0'),
-    'GHSA-' || lpad((g % 100)::text, 4, '0'),
-    'npm://registry.npmjs.org/pkg-' || (g % 40),
-    '', '',
-    CASE WHEN g % 3 = 0 THEN 'immediate' WHEN g % 3 = 1 THEN 'urgent' ELSE 'monitor' END,
-    'comprehensive', '1.0.0', 'npm_semver_affected_range',
-    CASE WHEN g % 25 = 0 THEN 'dismissed' WHEN g % 31 = 0 THEN 'accepted_risk' ELSE '' END,
-    CASE WHEN g % 31 = 0 THEN $1::timestamptz - interval '1 hour' ELSE NULL END,
-    '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, $1::timestamptz,
-    jsonb_build_object('evidence', (SELECT jsonb_agg(encode(sha256(convert_to(g::text || ':' || k::text, 'UTF8')), 'hex')) FROM generate_series(1, 20) AS k), 'seq', g),
-    'observed'
-FROM generate_series(1, 2000) AS g`, readAt)
-	mustExecPosture(t, ctx, db, `
-INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at)
-VALUES (1, 0, 1, $1)
-ON CONFLICT (singleton, shard_id) DO UPDATE SET shard_count = 1, materialized_at = EXCLUDED.materialized_at`, readAt)
-	mustExecPosture(t, ctx, db, `VACUUM ANALYZE supply_chain_impact_canonical_winners`)
-
-	store := impact.NewPostgresAggregateStoreWithReadModel(db, true)
-	store.Now = func() time.Time { return readAt }
-	got, err := store.CountSupplyChainImpactFindings(ctx, impact.AggregateFilter{})
-	if err != nil {
-		t.Fatalf("CountSupplyChainImpactFindings(unscoped): %v", err)
-	}
-	if got.TotalFindings != 1950 || got.AffectedRepositories != 25 || got.AffectedPackages != 39 {
-		t.Fatalf("unscoped winners count = %+v, want 1950 non-derived findings across 25 repos and 39 pkgs", got)
-	}
-
-	beforeArgs := []any{
-		"", "", "", "", "", "", "", "", "", "", "", "", "", 0, "", false, "",
-		[]string{},
-		[]string{},
-		readAt,
-		false, "", "", "", "",
-		[]string{},
-		"", "",
-	}
-	beforePlan := explainPostureFullHeapBaseline(t, ctx, db, impact.AggregateWinnersCombinedCountQuery, beforeArgs...)
-	afterPlan := explainPosturePlan(t, ctx, db, impact.AggregateWinnersUnscopedCombinedCountQuery, false, readAt)
-	beforeMs, beforeBufs := parseExplainMetrics(t, beforePlan)
-	afterMs, afterBufs := parseExplainMetrics(t, afterPlan)
-	t.Logf("impact_winners 2,000-row A/B: before(full-heap)=%.3fms/%d bufs, after(covering-index)=%.3fms/%d bufs\n%s", beforeMs, beforeBufs, afterMs, afterBufs, afterPlan)
-	if !strings.Contains(afterPlan, "Index Only Scan") || !strings.Contains(afterPlan, "supply_chain_impact_winners_rollup_cover_idx") {
-		t.Fatalf("expected Index Only Scan on supply_chain_impact_winners_rollup_cover_idx, got:\n%s", afterPlan)
-	}
-	if !strings.Contains(afterPlan, "Heap Fetches: 0") {
-		t.Fatalf("expected Heap Fetches: 0, got:\n%s", afterPlan)
-	}
-	if afterMs > postureAggregateScaleBudgetMs {
-		t.Fatalf("unscoped winners covering-index execution %.3fms exceeded %.0fms budget", afterMs, postureAggregateScaleBudgetMs)
-	}
-	if afterBufs >= 250 || afterBufs*2 >= beforeBufs {
-		t.Fatalf("unscoped winners buffers=%d (before=%d) failed <250 and >2x reduction budget", afterBufs, beforeBufs)
-	}
+	seedPostureImpactWinners(t, ctx, db, readAt)
+	postgresproof.WaitAllVisible(ctx, t, db, postureWinnersTable, postureVisibilityWait)
+	assertPostureImpactWinnersCoveringIndex(t, ctx, db, readAt)
 }
 
 func openPostureDisposableDB(t *testing.T) (context.Context, *sql.DB) {

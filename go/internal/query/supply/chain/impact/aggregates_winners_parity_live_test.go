@@ -216,24 +216,12 @@ ON CONFLICT (canonical_key) DO NOTHING;
 	if err := seedTx.Commit(); err != nil {
 		t.Fatalf("commit covering-index winners seed: %v", err)
 	}
-	if _, err := database.ExecContext(ctx, `VACUUM ANALYZE supply_chain_impact_canonical_winners`); err != nil {
-		t.Fatalf("vacuum analyze winners: %v", err)
-	}
-	// Verify the single VACUUM ANALYZE marked every heap page all-visible so a
-	// future visibility regression reports its precondition directly rather than
-	// surfacing later as a misleading Seq Scan plan mismatch.
-	var heapPages, allVisible int
-	if err := database.QueryRowContext(ctx,
-		`SELECT relpages, relallvisible FROM pg_class
-			  WHERE relname = 'supply_chain_impact_canonical_winners'
-			    AND relkind IN ('r', 'p')
-			    AND relnamespace = 'public'::regnamespace`).
-		Scan(&heapPages, &allVisible); err != nil {
-		t.Fatalf("read winners visibility stats: %v", err)
-	}
-	if heapPages == 0 || allVisible < heapPages {
-		t.Fatalf("winners visibility map incomplete after VACUUM ANALYZE: relallvisible=%d relpages=%d", allVisible, heapPages)
-	}
+	// One VACUUM cannot guarantee an all-visible heap: a same-database snapshot
+	// holds back the xmin horizon. Wait, bounded, for the visibility map to cover
+	// every page and fail naming the holder otherwise, so a visibility problem
+	// reports its precondition instead of a misleading Seq Scan plan mismatch
+	// (#12618).
+	postgresproof.WaitAllVisible(ctx, t, database, "supply_chain_impact_canonical_winners", 15*time.Second)
 
 	runCombined := func(includeSuppressed bool) AggregateCount {
 		t.Helper()
@@ -301,11 +289,17 @@ ON CONFLICT (canonical_key) DO NOTHING;
 			"unscoped winners A/B (includeSuppressed=%v): before(full-heap)=%.3fms/%d bufs, after(covering-index)=%.3fms/%d bufs\n%s",
 			includeSuppressed, beforeMs, beforeBufs, afterMs, afterBufs, afterPlan,
 		)
+		planFatalf := func(format string, args ...any) {
+			t.Helper()
+			t.Logf("visibility at plan failure:\n%s",
+				postgresproof.VisibilityDiagnostics(ctx, t, database, "supply_chain_impact_canonical_winners"))
+			t.Fatalf(format, args...)
+		}
 		if !strings.Contains(afterPlan, "Index Only Scan") || !strings.Contains(afterPlan, "supply_chain_impact_winners_rollup_cover_idx") {
-			t.Fatalf("expected Index Only Scan on supply_chain_impact_winners_rollup_cover_idx, got:\n%s", afterPlan)
+			planFatalf("expected Index Only Scan on supply_chain_impact_winners_rollup_cover_idx, got:\n%s", afterPlan)
 		}
 		if !strings.Contains(afterPlan, "Heap Fetches: 0") {
-			t.Fatalf("expected Heap Fetches: 0 on covering Index Only Scan, got:\n%s", afterPlan)
+			planFatalf("expected Heap Fetches: 0 on covering Index Only Scan, got:\n%s", afterPlan)
 		}
 		if afterMs > 250.0 {
 			t.Fatalf("unscoped winners covering-index execution %.3fms exceeded 250ms budget", afterMs)
