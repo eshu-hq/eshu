@@ -89,7 +89,10 @@ discover_testutil_scope() {
 
   # Escape Go RE2 metacharacters in the module path so -filter matches only
   # <mod_path>/internal/testutil and its subpackages.
-  mod_re="$(printf '%s' "${mod_path}" | sed 's/[].^$*+?(){}|[\]/\\&/g')"
+  if ! mod_re="$(printf '%s' "${mod_path}" | sed 's/[].^$*+?(){}|[\]/\\&/g' 2>"${err_file}")" || [ -z "${mod_re}" ]; then
+    [ -s "${err_file}" ] || printf 'failed to escape module path for deadcode filter\n' >"${err_file}"
+    return 1
+  fi
   printf '^%s/internal/testutil(/|$)\n' "${mod_re}" >"${out_filter}"
 
   # One go list call collects direct Imports, TestImports, and XTestImports for
