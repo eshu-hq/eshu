@@ -12,7 +12,8 @@ import (
 // TestShouldPersistPosturesEachSignalAloneSuffices pins that any one inspector2
 // signal persists the posture store: posture facts, an inspector2 control-plane
 // resource, an inspector2 service slice, or an inspector2 warning. A rule that
-// required two of them would drop a posture store the collector did answer.
+// required two of them would drop a posture store the collector did answer. A
+// multi-service pass that retracts inspector2 as absent persists it too.
 func TestShouldPersistPosturesEachSignalAloneSuffices(t *testing.T) {
 	t.Parallel()
 
@@ -30,7 +31,8 @@ func TestShouldPersistPosturesEachSignalAloneSuffices(t *testing.T) {
 		warnings     map[string]coverageWarning
 		want         bool
 	}{
-		{name: "no signal", scopeID: warningScopeID, want: false},
+		{name: "no signal, another service's slice", scopeID: warningScopeID + ":guardduty", want: false},
+		{name: "no signal, inspector2 absent", scopeID: warningScopeID, want: true},
 		{name: "posture facts only", scopeID: warningScopeID, postures: []decodedPosture{{}}, want: true},
 		{name: "control plane only", scopeID: warningScopeID, controlPlane: inspectorControlPlane, want: true},
 		{name: "inspector2 slice only", scopeID: warningScopeID + ":inspector2", want: true},
@@ -40,7 +42,7 @@ func TestShouldPersistPosturesEachSignalAloneSuffices(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			coverage := computeBatchServiceCoverage(
-				tc.scopeID, nil, tc.postures, nil, nil, tc.controlPlane, tc.warnings, nil, false,
+				tc.scopeID, nil, tc.postures, nil, nil, tc.controlPlane, tc.warnings, nil, false, false,
 			)
 			if got := coverage.shouldPersistPostures(); got != tc.want {
 				t.Fatalf("shouldPersistPostures() = %v, want %v", got, tc.want)

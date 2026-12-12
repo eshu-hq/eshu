@@ -285,9 +285,9 @@ func TestInspector2WarningRetractsPostures(t *testing.T) {
 
 // TestWarningOnlyGenerationRetractsNamedAndAbsentServices proves a
 // warning-only generation retracts the warned service and, as absent, every
-// other listed service. The finding store write is complete and empty, and
-// postures stay untouched. It captures the default logger, so it cannot run
-// parallel.
+// other listed service. The finding store write is complete and empty, and the
+// absent inspector2 keeps no postures. It captures the default logger, so it
+// cannot run parallel.
 func TestWarningOnlyGenerationRetractsNamedAndAbsentServices(t *testing.T) {
 	records := captureRetractionRecords(t)
 
@@ -316,9 +316,11 @@ func TestWarningOnlyGenerationRetractsNamedAndAbsentServices(t *testing.T) {
 	if write := run.findings.writes[0]; !write.Complete || len(write.Rows) != 0 {
 		t.Fatalf("finding write = %+v, want complete and empty", write)
 	}
-	if len(run.writer.postureRetracts) != 0 || len(run.postures.writes) != 0 {
-		t.Fatalf("a guardduty warning must not touch postures: retracts=%v writes=%d",
-			run.writer.postureRetracts, len(run.postures.writes))
+	if len(run.writer.postureRetracts) != 1 || len(run.writer.postureRetracts[0]) != 0 {
+		t.Fatalf("posture retracts = %v, want one retract with no active UIDs", run.writer.postureRetracts)
+	}
+	if len(run.postures.writes) != 1 || !run.postures.writes[0].Complete || len(run.postures.writes[0].Rows) != 0 {
+		t.Fatalf("posture writes = %+v, want one complete, empty replace", run.postures.writes)
 	}
 }
 

@@ -134,14 +134,18 @@ type batchServiceCoverage struct {
 	hasTransientTAWarning bool
 	// postureCuts are the services whose vulnerability posture read was cut
 	// short. They cover no finding service.
-	postureCuts     map[string]struct{}
-	hasFindings     bool
-	hasPostures     bool
-	hasTAChecks     bool
-	hasTAResources  bool
-	hasAccountMeta  bool
-	emptyGeneration bool
-	controlPlane    controlPlaneExtraction
+	postureCuts map[string]struct{}
+	// quarantinedInspector2 records quarantined inspector2 evidence of the
+	// scope's account. It covers nothing; it only keeps inspector2 from
+	// counting as absent.
+	quarantinedInspector2 bool
+	hasFindings           bool
+	hasPostures           bool
+	hasTAChecks           bool
+	hasTAResources        bool
+	hasAccountMeta        bool
+	emptyGeneration       bool
+	controlPlane          controlPlaneExtraction
 }
 
 func (c batchServiceCoverage) warningServiceNames() []string {
@@ -179,6 +183,7 @@ func computeBatchServiceCoverage(
 	warnings map[string]coverageWarning,
 	postureCuts map[string]struct{},
 	hasTransientTAWarning bool,
+	quarantinedInspector2 bool,
 ) batchServiceCoverage {
 	_, _, rawSlice, isAWS := cloudjoin.ParseAWSScopeID(scopeID)
 	serviceSlice := normalizeScopeServiceSlice(rawSlice)
@@ -239,6 +244,7 @@ func computeBatchServiceCoverage(
 		hasTAWarning:            hasTAWarning,
 		hasTransientTAWarning:   hasTransientTAWarning,
 		postureCuts:             postureCuts,
+		quarantinedInspector2:   quarantinedInspector2,
 		hasFindings:             hasFindings,
 		hasPostures:             hasPostures,
 		hasTAChecks:             hasTAChecks,
@@ -251,11 +257,28 @@ func computeBatchServiceCoverage(
 
 // shouldPersistPostures reports whether the pass replaces the scope's posture
 // set. A cut posture read replaces it too: its rows plus the ones the host
-// carried forward are the set, so rows past the carry bound are pruned.
+// carried forward are the set, so rows past the carry bound are pruned. So does
+// a pass that retracts inspector2 as absent.
 func (c batchServiceCoverage) shouldPersistPostures() bool {
 	_, warned := c.warningServices["inspector2"]
 	_, cut := c.postureCuts["inspector2"]
-	return c.hasPostures || c.controlPlane.hasService("inspector2") || c.serviceSlice == "inspector2" || warned || cut
+	return c.hasPostures || c.controlPlane.hasService("inspector2") || c.serviceSlice == "inspector2" || warned || cut ||
+		c.inspector2Absent()
+}
+
+// inspector2Absent reports whether a multi-service pass retracts findings while
+// the generation names nothing for inspector2, so the scope keeps no postures
+// (eshu-hq/eshu#12531). Postures can exist without any inspector2 finding, so
+// this does not depend on the finding sources the graph lists. A generation
+// that names inspector2 through findings only is not absent, and neither is one
+// whose inspector2 evidence was quarantined.
+func (c batchServiceCoverage) inspector2Absent() bool {
+	if c.serviceSlice != "" || c.quarantinedInspector2 || !c.shouldRetractFindings() {
+		return false
+	}
+	_, observed := c.observedFindingServices["inspector2"]
+	_, legacy := c.observedFindingServices["inspector"]
+	return !observed && !legacy
 }
 
 func (c batchServiceCoverage) shouldRetractFindings() bool {

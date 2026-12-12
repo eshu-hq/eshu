@@ -12,7 +12,8 @@ import (
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
-// Coverage reasons say why a source service's findings were retracted.
+// Coverage reasons say why a source service's findings or the posture set were
+// retracted.
 const (
 	coverageReasonFacts           = "facts"
 	coverageReasonControlPlane    = "control_plane"
@@ -20,6 +21,8 @@ const (
 	coverageReasonSlice           = "slice"
 	coverageReasonEmptyGeneration = "empty_generation"
 	coverageReasonAbsent          = "absent"
+	// coverageReasonPostureTruncated applies to postures only.
+	coverageReasonPostureTruncated = "posture_truncated"
 )
 
 // retractionReason names the strongest evidence that covered service in this
@@ -64,6 +67,60 @@ func (c batchServiceCoverage) taCoverageReason() string {
 		return coverageReasonControlPlane
 	}
 	return coverageReasonWarning
+}
+
+// postureRetractionReason names the strongest evidence that replaced the
+// posture set. Only Inspector2 emits posture rows, so any posture fact is
+// "facts". Inspector2 findings say nothing about postures, so they never count
+// here; a cut posture read ranks below the slice.
+func (c batchServiceCoverage) postureRetractionReason() string {
+	if c.hasPostures {
+		return coverageReasonFacts
+	}
+	if c.controlPlane.hasService("inspector2") {
+		return coverageReasonControlPlane
+	}
+	if _, ok := c.warningServices["inspector2"]; ok {
+		return coverageReasonWarning
+	}
+	if c.serviceSlice == "inspector2" {
+		return coverageReasonSlice
+	}
+	if _, ok := c.postureCuts["inspector2"]; ok {
+		return coverageReasonPostureTruncated
+	}
+	if c.emptyGeneration {
+		return coverageReasonEmptyGeneration
+	}
+	return coverageReasonAbsent
+}
+
+// logRetractedPostures records one posture retraction: why the pass replaced
+// the posture set, how many postures stayed active, and, when a warning covered
+// inspector2, which warning. The record does not say any posture was deleted.
+func logRetractedPostures(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	coverage batchServiceCoverage,
+	activePostures int,
+) {
+	reason := coverage.postureRetractionReason()
+	attrs := []any{
+		log.ScopeID(intent.ScopeID),
+		log.GenerationID(intent.GenerationID),
+		log.Domain(string(reducercontract.DomainCloudSecurityFindingMaterialization)),
+		slog.String("source_service", "inspector2"),
+		slog.String("coverage_reason", reason),
+		slog.Int("active_postures", activePostures),
+	}
+	if reason == coverageReasonWarning {
+		warning := coverage.warningServices["inspector2"]
+		attrs = append(attrs,
+			slog.String("warning_kind", warning.warningKind),
+			slog.String("error_class", warning.errorClass),
+		)
+	}
+	slog.InfoContext(ctx, "cloud vulnerability postures retracted", attrs...)
 }
 
 // logRetractedSourceService records one retracted source service: why it was

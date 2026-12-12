@@ -25,9 +25,18 @@
 // in this generation, so the service's records in the generation are its whole
 // answer: whatever it did commit, including rows carried forward after a
 // transient failure, stays active, and the rest retracts. An inspector2 warning
-// also covers vulnerability postures. On a dedicated scope only that service's
-// warning counts. A finding-service warning whose account_id is not the scope's
-// account is quarantined as input_invalid and covers nothing. A warning that
+// also covers vulnerability postures. A multi-service pass that retracts
+// findings while the generation names nothing for inspector2 (no finding or
+// posture fact, control-plane resource, or warning) replaces the posture set
+// with an empty one in the graph and the store. That does not depend on the
+// sources the graph lists, because postures exist without findings. A
+// generation that names inspector2 through findings only leaves postures
+// alone, and so does one whose inspector2 evidence for the scope's account was
+// quarantined (a posture fact, or a warning or finding naming inspector2), so
+// malformed input never turns into absence. On a dedicated scope only that
+// service's warning counts. A finding-service warning whose account_id is not
+// the scope's account is
+// quarantined as input_invalid and covers nothing. A warning that
 // names no finding service, or on a dedicated scope another service, is skipped
 // before the strict decode, so it can neither fail the work item nor count as
 // input_invalid. A live trustedadvisor warning (eshu-hq/eshu#12523) covers

@@ -181,7 +181,8 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	now := h.nowTime()
 	fence := computeGenerationFence(envelopes, now)
 	controlPlane := extractControlPlaneMetadata(ctx, intent.ScopeID, intent.GenerationID, envelopes, fence)
-	coverage := computeBatchServiceCoverage(intent.ScopeID, decoded, decodedPostures, decodedTAChecks, decodedTAResources, controlPlane, warnings, postureCuts, len(transientTA) > 0)
+	coverage := computeBatchServiceCoverage(intent.ScopeID, decoded, decodedPostures, decodedTAChecks, decodedTAResources, controlPlane, warnings, postureCuts, len(transientTA) > 0,
+		quarantinedInspector2Evidence(intent.ScopeID, envelopes, quarantined))
 	coverage.setSpanAttributes(ctx)
 
 	resolvedByAccount, imgIdx, existingSHByAcct, err := h.resolveGraphLookups(ctx, decoded, decodedPostures, decodedTAChecks, decodedTAResources)
@@ -409,6 +410,7 @@ func (h Handler) retractStaleGraphRecords(
 		if err := postureWriter.RetractVulnerabilityPostures(ctx, []string{intent.ScopeID}, intent.GenerationID, activePostureUIDs); err != nil {
 			return nil, fmt.Errorf("retract prior vulnerability postures: %w", err)
 		}
+		logRetractedPostures(ctx, intent, coverage, len(activePostureUIDs))
 	}
 	if taWriter, ok := h.GraphWriter.(TrustedAdvisorGraphWriter); ok && coverage.shouldPersistTAChecks() {
 		activeTAUIDs := make([]string, 0, len(taCheckRows))
