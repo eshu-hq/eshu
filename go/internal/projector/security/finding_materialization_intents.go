@@ -83,7 +83,10 @@ func BuildCloudSecurityFindingMaterializationReducerIntent(
 // trustedadvisor) the slice covers. The
 // reducer counts it as that service's coverage, except an Inspector2
 // posture-truncated warning, which covers no finding service but still makes
-// the pass replace the posture set. A warning that does not decode must not
+// the pass replace the posture set, and a transient trustedadvisor warning,
+// which covers nothing and so schedules no pass. Both sides share
+// IsTransientTrustedAdvisorErrorClass, so a warning that schedules a pass
+// is a warning the pass counts. A warning that does not decode must not
 // schedule a pass, because the reducer would not count it, see an empty
 // generation, and retract every finding service.
 func isFindingServiceWarningFact(env facts.Envelope, account, slice string) bool {
@@ -95,7 +98,18 @@ func isFindingServiceWarningFact(env facts.Envelope, account, slice string) bool
 		return false
 	}
 	service, ok := secfinding.WarningCoverageService(*warning.ServiceKind)
-	return ok && secfinding.WarningCoversSlice(service, slice)
+	if !ok || !secfinding.WarningCoversSlice(service, slice) {
+		return false
+	}
+	// A transient TA warning is not coverage (eshu-hq/eshu#12523), so it
+	// must not schedule a pass the reducer would read as empty.
+	// eshu-hq/eshu#12482 removes this exclusion once TA carry-forward
+	// lands.
+	if service == "trustedadvisor" && warning.ErrorClass != nil &&
+		secfinding.IsTransientTrustedAdvisorErrorClass(*warning.ErrorClass) {
+		return false
+	}
+	return true
 }
 
 func alwaysTriggerSecurityFindingFact(facts.Envelope) bool {

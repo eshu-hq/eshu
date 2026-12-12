@@ -29,9 +29,11 @@ func taCheckEnvelope(factID, dedupKey string) facts.Envelope {
 }
 
 // reduceTAWarningGeneration runs one pass wired with Trusted Advisor stores.
+// Prior graph finding sources are populated so requireNoRetraction genuinely
+// exercises graph-side finding retraction, not an empty prior set.
 func reduceTAWarningGeneration(t *testing.T, scopeID string, envelopes []facts.Envelope) (warningRun, *stubTAChecksStore, *stubTAResourcesStore) {
 	t.Helper()
-	handler, run := newWarningHandler(envelopes, nil)
+	handler, run := newWarningHandler(envelopes, []string{"guardduty", "securityhub"})
 	checks := &stubTAChecksStore{}
 	resources := &stubTAResourcesStore{}
 	handler.TrustedAdvisorChecksStore = checks
@@ -44,16 +46,18 @@ func reduceTAWarningGeneration(t *testing.T, scopeID string, envelopes []facts.E
 	return run, checks, resources
 }
 
-// TestTrustedAdvisorWarningOnlyGenerationRetractsChecks proves a
+// TestTrustedAdvisorWarningOnlyGenerationRetractsChecks proves a covering
 // trustedadvisor aws_warning counts as Trusted Advisor coverage on an
 // unsliced scope (eshu-hq/eshu#12523): the graph retract runs with no active
 // checks and both Trusted Advisor stores get one complete, empty write. The
 // TA warning itself is not finding evidence, so no finding source retracts.
+// A transient TA warning counts for nothing; see
+// TestTransientTAWarningCoverage.
 func TestTrustedAdvisorWarningOnlyGenerationRetractsChecks(t *testing.T) {
 	t.Parallel()
 
 	run, checks, resources := reduceTAWarningGeneration(t, warningScopeID, []facts.Envelope{
-		warningEnvelope("w-ta", "trustedadvisor", "loader_failed", "throttled"),
+		warningEnvelope("w-ta", "trustedadvisor", "service_skipped", "not_found"),
 	})
 
 	if len(run.writer.taRetracts) != 1 || len(run.writer.taRetracts[0]) != 0 {
@@ -73,13 +77,13 @@ func TestTrustedAdvisorWarningOnlyGenerationRetractsChecks(t *testing.T) {
 }
 
 // TestTrustedAdvisorWarningWithChecksKeepsPresentChecks proves rows present
-// in the generation stay active when a TA warning triggers retraction, so a
-// transient failure that still committed checks keeps them and retracts only
-// the absent prior ones.
+// in the generation win over a transient TA warning: the committed checks
+// stay active and only the absent prior ones retract, even though the
+// transient warning alone would not be coverage.
 func TestTrustedAdvisorWarningWithChecksKeepsPresentChecks(t *testing.T) {
 	t.Parallel()
 
-	run, checks, _ := reduceTAWarningGeneration(t, warningScopeID, []facts.Envelope{
+	run, checks, resources := reduceTAWarningGeneration(t, warningScopeID, []facts.Envelope{
 		taCheckEnvelope("ta-1", "dedup-kept"),
 		warningEnvelope("w-ta", "trustedadvisor", "loader_failed", "throttled"),
 	})
@@ -90,6 +94,9 @@ func TestTrustedAdvisorWarningWithChecksKeepsPresentChecks(t *testing.T) {
 	}
 	if len(checks.writes) != 1 || len(checks.writes[0].Rows) != 1 {
 		t.Fatalf("TA check writes = %+v, want one write with the present row", checks.writes)
+	}
+	if len(resources.writes) != 1 || len(resources.writes[0].Rows) != 0 {
+		t.Fatalf("TA resource writes = %+v, want one empty write with the checks", resources.writes)
 	}
 }
 
@@ -117,39 +124,58 @@ func TestOtherServiceWarningsDoNotCoverTrustedAdvisor(t *testing.T) {
 	t.Run("TA warning on guardduty slice leaves TA untouched", func(t *testing.T) {
 		t.Parallel()
 		const slicedScope = warningScopeID + ":guardduty"
-		warning := warningEnvelope("w-ta", "trustedadvisor", "loader_failed", "throttled")
+		warning := warningEnvelope("w-ta", "trustedadvisor", "service_skipped", "not_found")
 		warning.ScopeID = slicedScope
-		run, checks, _ := reduceTAWarningGeneration(t, slicedScope, []facts.Envelope{warning})
-		if len(run.writer.taRetracts) != 0 || len(checks.writes) != 0 {
-			t.Fatalf("TA warning on guardduty slice touched TA: retracts=%v writes=%d",
-				run.writer.taRetracts, len(checks.writes))
+		run, checks, resources := reduceTAWarningGeneration(t, slicedScope, []facts.Envelope{warning})
+		if len(run.writer.taRetracts) != 0 || len(checks.writes) != 0 || len(resources.writes) != 0 {
+			t.Fatalf("TA warning on guardduty slice touched TA: retracts=%v checkWrites=%d resourceWrites=%d",
+				run.writer.taRetracts, len(checks.writes), len(resources.writes))
 		}
 	})
 
-	t.Run("TA warning on trustedadvisor slice retracts", func(t *testing.T) {
+	t.Run("covering TA warning on trustedadvisor slice retracts", func(t *testing.T) {
 		t.Parallel()
 		const slicedScope = warningScopeID + ":trustedadvisor"
-		warning := warningEnvelope("w-ta", "trustedadvisor", "loader_failed", "throttled")
+		warning := warningEnvelope("w-ta", "trusted_advisor", "service_skipped", "not_found")
 		warning.ScopeID = slicedScope
-		run, checks, _ := reduceTAWarningGeneration(t, slicedScope, []facts.Envelope{warning})
+		run, checks, resources := reduceTAWarningGeneration(t, slicedScope, []facts.Envelope{warning})
 		if len(run.writer.taRetracts) != 1 || len(run.writer.taRetracts[0]) != 0 {
 			t.Fatalf("TA retracts = %v, want one empty retract", run.writer.taRetracts)
 		}
 		if len(checks.writes) != 1 || len(checks.writes[0].Rows) != 0 {
 			t.Fatalf("TA check writes = %+v, want one empty write", checks.writes)
 		}
+		if len(resources.writes) != 1 || len(resources.writes[0].Rows) != 0 {
+			t.Fatalf("TA resource writes = %+v, want one empty write", resources.writes)
+		}
+	})
+
+	t.Run("covering TA warning on core shard retracts", func(t *testing.T) {
+		t.Parallel()
+		run, checks, resources := reduceTAWarningGeneration(t, multiServiceScope, scopedEnvelopes(multiServiceScope, []facts.Envelope{
+			warningEnvelope("w-ta", "trusted_advisor", "permission_denied", "access_denied"),
+		}))
+		if len(run.writer.taRetracts) != 1 || len(run.writer.taRetracts[0]) != 0 {
+			t.Fatalf("TA retracts = %v, want one empty retract", run.writer.taRetracts)
+		}
+		if len(checks.writes) != 1 || len(checks.writes[0].Rows) != 0 {
+			t.Fatalf("TA check writes = %+v, want one empty write", checks.writes)
+		}
+		if len(resources.writes) != 1 || len(resources.writes[0].Rows) != 0 {
+			t.Fatalf("TA resource writes = %+v, want one empty write", resources.writes)
+		}
 	})
 
 	t.Run("TA warning for another account covers nothing", func(t *testing.T) {
 		t.Parallel()
-		warning := warningEnvelope("w-ta", "trustedadvisor", "loader_failed", "throttled")
+		warning := warningEnvelope("w-ta", "trustedadvisor", "service_skipped", "not_found")
 		warning.Payload["account_id"] = "210987654321"
-		run, checks, _ := reduceTAWarningGeneration(t, warningScopeID, []facts.Envelope{
+		run, checks, resources := reduceTAWarningGeneration(t, warningScopeID, []facts.Envelope{
 			warningResourceEnvelope("org-1", "aws_organizations_account"), warning,
 		})
-		if len(run.writer.taRetracts) != 0 || len(checks.writes) != 0 {
-			t.Fatalf("cross-account TA warning touched TA: retracts=%v writes=%d",
-				run.writer.taRetracts, len(checks.writes))
+		if len(run.writer.taRetracts) != 0 || len(checks.writes) != 0 || len(resources.writes) != 0 {
+			t.Fatalf("cross-account TA warning touched TA: retracts=%v checkWrites=%d resourceWrites=%d",
+				run.writer.taRetracts, len(checks.writes), len(resources.writes))
 		}
 		if count := run.result.SubSignals["input_invalid_facts"]; count != 1 {
 			t.Fatalf("input_invalid_facts = %v, want 1", count)

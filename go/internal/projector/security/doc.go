@@ -24,7 +24,9 @@
 // control-plane aws_resource facts, and a live aws_warning that decodes, is for
 // the scope's account, and names a covered service, a finding service or
 // trustedadvisor (on a scope dedicated to one
-// service, only that one); the three security-group builders accept only
+// service, only that one), except a transient trustedadvisor warning,
+// which covers nothing and schedules no pass; the three security-group
+// builders accept only
 // AWS security-group-rule facts and share the
 // aws_resource_materialization:<scope> readiness key. A missing accepted kind
 // emits no intent. Payload admission remains reducer-owned, so a matching kind

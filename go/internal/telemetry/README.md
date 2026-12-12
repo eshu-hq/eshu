@@ -113,7 +113,8 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `ReducerWorkloadCandidateProbe` | `eshu_dp_reducer_workload_candidate_probe_total` |
 | `ReducerExecutions` | `eshu_dp_reducer_executions_total` |
 | `ReducerHeartbeatMissed` | `eshu_dp_reducer_heartbeat_missed_total` |
-| `CloudSecurityFindingSliceSkippedWarnings` | `eshu_dp_cloud_security_finding_slice_skipped_warnings_total` (label: `service` = `guardduty` \| `securityhub` \| `inspector2`; finding-service `aws_warning` facts a finding pass left out because the scope's slice is dedicated to another service; #12538) |
+| `CloudSecurityFindingSliceSkippedWarnings` | `eshu_dp_cloud_security_finding_slice_skipped_warnings_total` (label: `service` = `guardduty` \| `securityhub` \| `inspector2` \| `trustedadvisor`; covered-service `aws_warning` facts a finding pass left out because the scope's slice is dedicated to another service; #12538) |
+| `CloudSecurityFindingTransientTAWarningsExcluded` | `eshu_dp_cloud_security_finding_transient_ta_warnings_excluded_total` (labels: `service` = `trustedadvisor`, `error_class` = `throttled` \| `network_timeout`; transient Trusted Advisor `aws_warning` facts excluded from retraction coverage, so prior TA rows stay with no carry age bound; #12523) |
 | `WorkWakeNotifications` | `eshu_dp_work_wake_notifications_total` (label: closed `stage` = `projector`, `reducer`; #11941) |
 | `WorkWakeReconnects` | `eshu_dp_work_wake_reconnects_total` (label: closed `stage` = `projector`, `reducer`; #11941) |
 | `WorkWakeFallbackPolls` | `eshu_dp_work_wake_fallback_polls_total` (label: closed `stage` = `projector`, `reducer`; #11941) |

@@ -31,10 +31,14 @@
 // names no finding service, or on a dedicated scope another service, is skipped
 // before the strict decode, so it can neither fail the work item nor count as
 // input_invalid. A live trustedadvisor warning (eshu-hq/eshu#12523) covers
-// Trusted Advisor checks the same way, whatever its kind or error class: a
+// Trusted Advisor checks the same way, unless its error class is transient
+// (throttled or network_timeout, per
+// security/finding.IsTransientTrustedAdvisorErrorClass): a covering
 // warning-only Trusted Advisor generation retracts prior checks, checks
 // present in the generation stay active, and no finding retracts on it,
-// because it is not finding evidence. On a dedicated scope only the
+// because it is not finding evidence. A transient TA warning covers
+// nothing: prior checks and resources stay, even on a trustedadvisor
+// slice, until a later pass answers. On a dedicated scope only the
 // trustedadvisor slice's warning counts for checks, and a finding-service
 // warning never covers checks.
 //

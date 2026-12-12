@@ -229,8 +229,13 @@ const (
 	// future call-site mistake might pass (see
 	// graphbackpressure.IsValidGateName); it must never carry a raw operation
 	// or statement name.
-	MetricDimensionGate           = "gate"
-	MetricDimensionService        = "service"
+	MetricDimensionGate    = "gate"
+	MetricDimensionService = "service"
+	// MetricDimensionErrorClass labels counters with a decoded aws_warning
+	// error class (throttled, network_timeout, access_denied,
+	// permission_denied, not_found, loader_error). The class set is closed,
+	// so it stays low-cardinality; provider error codes are never used.
+	MetricDimensionErrorClass     = "error_class"
 	MetricDimensionAccount        = "account"
 	MetricDimensionRegion         = "region"
 	MetricDimensionMediaFamily    = "media_family"

@@ -165,12 +165,13 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		return reducercontract.Result{}, err
 	}
 	quarantined = append(quarantined, taQuarantined...)
-	warnings, postureCuts, skippedBySlice, warningQuarantined, err := decodeCoverageWarnings(intent.ScopeID, envelopes)
+	warnings, postureCuts, skippedBySlice, transientTA, warningQuarantined, err := decodeCoverageWarnings(intent.ScopeID, envelopes)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
 	quarantined = append(quarantined, warningQuarantined...)
 	recordSliceSkippedWarnings(ctx, h.Instruments, skippedBySlice)
+	recordTransientTAWarnings(ctx, h.Instruments, intent.ScopeID, intent.GenerationID, transientTA)
 
 	inputInvalidCount := factdecode.RecordQuarantinedFacts(
 		ctx, h.Instruments, reducercontract.DomainCloudSecurityFindingMaterialization,
@@ -180,7 +181,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	now := h.nowTime()
 	fence := computeGenerationFence(envelopes, now)
 	controlPlane := extractControlPlaneMetadata(ctx, intent.ScopeID, intent.GenerationID, envelopes, fence)
-	coverage := computeBatchServiceCoverage(intent.ScopeID, decoded, decodedPostures, decodedTAChecks, decodedTAResources, controlPlane, warnings, postureCuts)
+	coverage := computeBatchServiceCoverage(intent.ScopeID, decoded, decodedPostures, decodedTAChecks, decodedTAResources, controlPlane, warnings, postureCuts, len(transientTA) > 0)
 	coverage.setSpanAttributes(ctx)
 
 	resolvedByAccount, imgIdx, existingSHByAcct, err := h.resolveGraphLookups(ctx, decoded, decodedPostures, decodedTAChecks, decodedTAResources)
@@ -423,7 +424,7 @@ func (h Handler) retractStaleGraphRecords(
 				log.ScopeID(intent.ScopeID),
 				log.GenerationID(intent.GenerationID),
 				log.Domain(string(reducercontract.DomainCloudSecurityFindingMaterialization)),
-				slog.String("coverage_reason", coverageReasonWarning),
+				slog.String("coverage_reason", coverage.taCoverageReason()),
 				slog.String("warning_kind", coverage.taWarning.warningKind),
 				slog.String("error_class", coverage.taWarning.errorClass),
 				slog.Int("active_checks", len(activeTAUIDs)),

@@ -33,6 +33,29 @@ func TestWarningCoverageService(t *testing.T) {
 	}
 }
 
+func TestIsTransientTrustedAdvisorErrorClass(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		class string
+		want  bool
+	}{
+		{class: "throttled", want: true},
+		{class: "network_timeout", want: true},
+		{class: " Throttled ", want: true},
+		{class: "access_denied", want: false},
+		{class: "permission_denied", want: false},
+		{class: "not_found", want: false},
+		{class: "loader_error", want: false},
+		{class: "", want: false},
+	}
+	for _, tt := range tests {
+		if got := IsTransientTrustedAdvisorErrorClass(tt.class); got != tt.want {
+			t.Errorf("IsTransientTrustedAdvisorErrorClass(%q) = %v, want %v", tt.class, got, tt.want)
+		}
+	}
+}
+
 func TestWarningAccountMatches(t *testing.T) {
 	t.Parallel()
 

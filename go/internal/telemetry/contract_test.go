@@ -74,6 +74,7 @@ func TestMetricDimensionKeys(t *testing.T) {
 		"resource_scope",
 		"document_type",
 		"service",
+		"error_class",
 		"account",
 		"region",
 		"media_family",
