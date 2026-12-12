@@ -54,6 +54,14 @@ func deniedSliceWarning(service string) facts.Envelope {
 	})
 }
 
+// orgAccountFact is a security fact that names no finding service. It keeps
+// the generation from counting as empty without making anything retract.
+func orgAccountFact() facts.Envelope {
+	return sliceEnvelope("org-account", cloud.AWSResourceFactKind, map[string]any{
+		"resource_type": "aws_organizations_account", "resource_id": customSliceAccount,
+	})
+}
+
 // priorFinding is one prior-generation node as the candidate probe returns it.
 // The first owner is the node's primary (scope_id, source_service).
 func priorFinding(t *testing.T, uid string, owners ...[2]string) map[string]any {
@@ -79,7 +87,8 @@ func priorFinding(t *testing.T, uid string, owners ...[2]string) map[string]any 
 // reports retracts, whether it is warned or silent. A service only a sibling
 // slice collects is never retracted, although the account-wide candidate probe
 // returns its nodes, and neither is a sibling's node for a service that moved
-// there from this slice.
+// there from this slice. A warning counts as coverage on its own: beside a fact
+// that names no finding service, the slice retracts only when it is present.
 func TestCustomSliceRetractsItsOwnServicesAndNoSiblingService(t *testing.T) {
 	t.Parallel()
 
@@ -102,6 +111,7 @@ func TestCustomSliceRetractsItsOwnServicesAndNoSiblingService(t *testing.T) {
 		name      string
 		envelopes sliceFactLoader
 		wantRows  int
+		wantKeep  bool // nothing retracts, rewrites, or prunes
 	}{
 		{
 			name:      "one finding, one warned service, one silent service",
@@ -109,8 +119,13 @@ func TestCustomSliceRetractsItsOwnServicesAndNoSiblingService(t *testing.T) {
 			wantRows:  1,
 		},
 		{
-			name:      "a warning is the only evidence",
-			envelopes: sliceFactLoader{deniedSliceWarning("securityhub")},
+			name:      "a warning is the only finding-service evidence",
+			envelopes: sliceFactLoader{orgAccountFact(), deniedSliceWarning("securityhub")},
+		},
+		{
+			name:      "no finding-service evidence without the warning",
+			envelopes: sliceFactLoader{orgAccountFact()},
+			wantKeep:  true,
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -136,10 +151,20 @@ func TestCustomSliceRetractsItsOwnServicesAndNoSiblingService(t *testing.T) {
 				"f.account_id IN $account_ids": account,
 			}}
 			exec := &recordingExecutor{}
+			writer := NewGraphWriter(exec, reader, 10)
+			listed, err := writer.ListScopeSourceServices(
+				context.Background(), []string{customSliceScope}, []string{customSliceAccount},
+			)
+			if err != nil {
+				t.Fatalf("ListScopeSourceServices() error = %v", err)
+			}
+			if want := []string{"config", "guardduty", "securityhub"}; !slices.Equal(listed, want) {
+				t.Fatalf("ListScopeSourceServices() = %v, want %v", listed, want)
+			}
 			store := &sliceFindingStore{}
 			handler := reducerfinding.Handler{
 				FactLoader:   tt.envelopes,
-				GraphWriter:  NewGraphWriter(exec, reader, 10),
+				GraphWriter:  writer,
 				FindingStore: store,
 			}
 
@@ -154,8 +179,14 @@ func TestCustomSliceRetractsItsOwnServicesAndNoSiblingService(t *testing.T) {
 			for _, group := range exec.groupCalls {
 				statements = append(statements, group...)
 			}
+			if tt.wantKeep {
+				if len(statements) != 0 || len(store.writes) != 0 {
+					t.Fatalf("statements = %+v, store writes = %+v, want none", statements, store.writes)
+				}
+				return
+			}
 			deleted := map[string]bool{}
-			var sharedSurvivors []string
+			var sharedRow map[string]any
 			for _, stmt := range statements {
 				if scopes, ok := stmt.Parameters["scope_ids"].([]string); ok &&
 					!slices.Equal(scopes, []string{customSliceScope}) {
@@ -175,8 +206,8 @@ func TestCustomSliceRetractsItsOwnServicesAndNoSiblingService(t *testing.T) {
 					if row["uid"] == siblingOnly || row["uid"] == siblingMoved {
 						t.Fatalf("statement rewrites a sibling-only node:\n%s", stmt.Cypher)
 					}
-					if services, ok := row["source_services"].([]string); ok && row["uid"] == shared {
-						sharedSurvivors = services
+					if _, ok := row["source_services"]; ok && row["uid"] == shared {
+						sharedRow = row
 					}
 				}
 			}
@@ -188,8 +219,14 @@ func TestCustomSliceRetractsItsOwnServicesAndNoSiblingService(t *testing.T) {
 			if deleted[shared] {
 				t.Fatalf("deleted a node the sibling slice still contributes to: %v", deleted)
 			}
-			if !slices.Equal(sharedSurvivors, []string{"inspector2"}) {
-				t.Fatalf("shared node source_services = %v, want [inspector2]", sharedSurvivors)
+			services, _ := sharedRow["source_services"].([]string)
+			if !slices.Equal(services, []string{"inspector2"}) {
+				t.Fatalf("shared node source_services = %v, want [inspector2]", services)
+			}
+			scopes, _ := sharedRow["scope_ids"].([]string)
+			if sharedRow["scope_id"] != siblingSliceScope || !slices.Equal(scopes, []string{siblingSliceScope}) {
+				t.Fatalf("shared node scope_id = %v, scope_ids = %v, want only %s",
+					sharedRow["scope_id"], scopes, siblingSliceScope)
 			}
 
 			// A nil prune list prunes every stale row of this scope ID only.
