@@ -123,12 +123,9 @@ func decodePlatformResource(env facts.Envelope) (platformResource, error) {
 		return platformResource{}, platformInputInvalid("object_id", errPlatformResourceRequiredString)
 	}
 	for _, field := range []string{"object_id", "group_version_resource", "family", "kind"} {
-		raw, present := env.Payload[field]
-		if !present || raw == nil {
-			return platformResource{}, platformInputInvalid(field, fmt.Errorf("%w: %s", errPlatformResourceRequiredString, field))
-		}
+		raw := env.Payload[field]
 		if _, ok := raw.(string); !ok {
-			return platformResource{}, platformInputInvalid(field, fmt.Errorf("%w: %s must be string", errPlatformResourceRequiredString, field))
+			return platformResource{}, platformInputInvalid(field, fmt.Errorf("%w: %s", errPlatformResourceRequiredString, field))
 		}
 	}
 	rawBytes, err := json.Marshal(env.Payload)
@@ -156,7 +153,7 @@ func decodePlatformResource(env facts.Envelope) (platformResource, error) {
 // Platform custom resources always carry a non-empty API group, version, and
 // resource segment with no surrounding whitespace.
 func parsePlatformGVR(gvr string) (group, version, resource string, ok bool) {
-	if gvr == "" || strings.TrimSpace(gvr) != gvr {
+	if strings.TrimSpace(gvr) != gvr {
 		return "", "", "", false
 	}
 	parts := strings.Split(gvr, "/")
