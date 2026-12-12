@@ -522,6 +522,9 @@ func (c liveArgoCDSessionConn) Begin(ctx context.Context) (db.Transaction, error
 type realPGTimeoutInjectorDB struct {
 	inner       postgres.SQLDB
 	injectSleep func(query string, args []any) bool
+	// wantTimeoutSQL is the exact SET LOCAL statement the maintainer must run
+	// before any injected parity query.
+	wantTimeoutSQL string
 }
 
 func (d realPGTimeoutInjectorDB) Begin(ctx context.Context) (db.Transaction, error) {
@@ -529,7 +532,7 @@ func (d realPGTimeoutInjectorDB) Begin(ctx context.Context) (db.Transaction, err
 	if err != nil {
 		return nil, err
 	}
-	return realPGTimeoutInjectorTx{Transaction: tx, injectSleep: d.injectSleep}, nil
+	return &realPGTimeoutInjectorTx{Transaction: tx, injectSleep: d.injectSleep, wantTimeoutSQL: d.wantTimeoutSQL}, nil
 }
 
 func (d realPGTimeoutInjectorDB) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
@@ -542,15 +545,34 @@ func (d realPGTimeoutInjectorDB) ExecContext(ctx context.Context, query string, 
 
 type realPGTimeoutInjectorTx struct {
 	db.Transaction
-	injectSleep func(query string, args []any) bool
+	injectSleep       func(query string, args []any) bool
+	wantTimeoutSQL    string
+	maintainerTimeout string
 }
 
-func (t realPGTimeoutInjectorTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+func (t *realPGTimeoutInjectorTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	res, err := t.Transaction.ExecContext(ctx, query, args...)
+	if trimmed := strings.TrimSpace(query); err == nil && strings.HasPrefix(trimmed, "SET LOCAL statement_timeout") {
+		t.maintainerTimeout = trimmed
+	}
+	return res, err
+}
+
+func (t *realPGTimeoutInjectorTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
 	if t.injectSleep != nil && t.injectSleep(query, args) {
-		// Force real PostgreSQL SQLSTATE 57014 inside the statement_timeout-bounded tx.
-		if _, err := t.ExecContext(ctx, "SELECT pg_sleep(0.15)"); err != nil {
+		if t.maintainerTimeout != t.wantTimeoutSQL {
+			return nil, fmt.Errorf("parity audit transaction statement_timeout = %q, want %q before query", t.maintainerTimeout, t.wantTimeoutSQL)
+		}
+		// Tighten statement_timeout locally for the injected query only so real
+		// parity queries keep the generous maintainer timeout while PG still
+		// cancels this statement with SQLSTATE 57014.
+		if _, err := t.Transaction.ExecContext(ctx, "SET LOCAL statement_timeout = '10ms'"); err != nil {
 			return nil, err
 		}
+		if _, err := t.Transaction.ExecContext(ctx, "SELECT pg_sleep(0.5)"); err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("injected pg_sleep completed without PostgreSQL statement_timeout")
 	}
 	return t.Transaction.QueryContext(ctx, query, args...)
 }
@@ -607,8 +629,10 @@ func testArgoCDManifestScopeIndexParityTimeoutAndLeadershipRecoveryLive(t *testi
 	}
 
 	const lockKey = int64(9911942)
+	const parityTimeout = 5 * time.Second
 	pooledTimedOut := realPGTimeoutInjectorDB{
-		inner: sqlDB,
+		inner:          sqlDB,
+		wantTimeoutSQL: fmt.Sprintf("SET LOCAL statement_timeout = '%d'", parityTimeout.Milliseconds()),
 		injectSleep: func(query string, args []any) bool {
 			if query != backfill.ListArgoCDBearingPartitionsParityOracleQuery || len(args) == 0 {
 				return false
@@ -626,7 +650,7 @@ func testArgoCDManifestScopeIndexParityTimeoutAndLeadershipRecoveryLive(t *testi
 		DB:                pooledTimedOut,
 		BatchLimit:        32,
 		ParitySampleLimit: 4,
-		ParityTimeout:     25 * time.Millisecond,
+		ParityTimeout:     parityTimeout,
 		Instruments:       inst,
 		TryLeadership: func(passCtx context.Context, fn func(context.Context, db.ExecQueryer) error) (bool, error) {
 			conn, err := database.Conn(passCtx)
