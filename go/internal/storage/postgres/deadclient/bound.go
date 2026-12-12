@@ -32,8 +32,13 @@ const (
 	MaxTimeout = time.Hour
 )
 
-// probeCount is the number of unanswered keepalive probes that end a session.
-const probeCount = 3
+// probeCount is the number of unanswered keepalive probes that end a session,
+// and probeIntervalDivisor (2 * probeCount) caps each probe interval so idle
+// covers at least half the bound.
+const (
+	probeCount           = 3
+	probeIntervalDivisor = 6
+)
 
 // ErrInvalidTimeout reports a value of EnvTimeout that Load rejects.
 var ErrInvalidTimeout = errors.New("invalid " + EnvTimeout)
@@ -45,6 +50,9 @@ var parameterNames = [...]string{
 	"tcp_keepalives_count",
 	"tcp_user_timeout",
 }
+
+// userTimeoutParamIndex is the index of tcp_user_timeout in parameterNames.
+const userTimeoutParamIndex = 3
 
 // Bound is how long the server keeps a session whose client stopped answering.
 // The zero value is disabled: nothing is sent and the server's own TCP
@@ -89,7 +97,7 @@ func (b Bound) Validate() error {
 // milliseconds) is the same total for data the client never acknowledged.
 func (b Bound) values() [len(parameterNames)]string {
 	total := int64(b.Timeout / time.Second)
-	interval := max(total/(2*probeCount), 1)
+	interval := max(total/probeIntervalDivisor, 1)
 	idle := total - probeCount*interval
 	return [...]string{
 		strconv.FormatInt(idle, 10),
@@ -129,7 +137,7 @@ func (b Bound) Apply(cfg *pgconn.Config) Session {
 		applied++
 	}
 	if applied == 0 {
-		if ms, err := strconv.ParseInt(session.values[len(parameterNames)-1], 10, 64); err == nil && ms >= 0 {
+		if ms, err := strconv.ParseInt(session.values[userTimeoutParamIndex], 10, 64); err == nil && ms >= 0 {
 			session.bound = Bound{Timeout: time.Duration(ms) * time.Millisecond}
 		}
 	}
@@ -174,13 +182,11 @@ func dsnOptionsHasSetting(options, name string) bool {
 func splitPostgresOptions(raw string) []string {
 	var tokens []string
 	var cur strings.Builder
-	inToken := false
-	escaped := false
+	var inToken, escaped bool
 	for i := 0; i < len(raw); i++ {
 		ch := raw[i]
 		if escaped {
 			cur.WriteByte(ch)
-			inToken = true
 			escaped = false
 			continue
 		}

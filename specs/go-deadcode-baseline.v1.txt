@@ -2448,7 +2448,7 @@ internal/review/attestation/classify.go:84:6: unreachable func: AgentExecutables
 internal/review/attestation/orders/token.go:83:6: unreachable func: Line
 internal/review/attestation/pushlog.go:99:6: unreachable func: ReadLog
 internal/review/attestation/testrepo/repo.go:24:6: unreachable func: New
-internal/runtime/data_stores.go:418:6: unreachable func: NewNeo4jDriverLazy
+internal/runtime/data_stores.go:405:6: unreachable func: NewNeo4jDriverLazy
 internal/runtime/postgres/reader_bootstrap_dial.go:111:32: unreachable func: bootstrapDialTracker.activeSockets
 internal/runtime/postgres/staged_audit_scan.go:247:6: unreachable func: NewStagedAuditRunner
 internal/runtime/postgres/staged_audit_scan.go:263:29: unreachable func: StagedAuditRunner.RunTick
@@ -2785,7 +2785,7 @@ internal/storage/postgres/iac/reachability.go:153:6: unreachable func: IaCReacha
 internal/storage/postgres/infra/inventory/cursor.go:40:6: unreachable func: LoadCursor
 internal/storage/postgres/infra/inventory/fence.go:102:6: unreachable func: OpenWriterDB
 internal/storage/postgres/infra/inventory/fence.go:108:6: unreachable func: OpenWriterDBWithHooks
-internal/storage/postgres/infra/inventory/fence.go:141:6: unreachable func: OpenWriterDBWithRoleAttestorHooks
+internal/storage/postgres/infra/inventory/fence.go:146:6: unreachable func: OpenWriterDBWithRoleAttestorHooks
 internal/storage/postgres/ingestion_advisory_authority.go:106:6: unreachable func: marshalAcceptedPublicAdvisoryFacts
 internal/storage/postgres/ingestion_advisory_authority.go:141:43: unreachable func: ProtectedPublicAdvisoryAuthority.RecordCompletePublicAdvisoryGeneration
 internal/storage/postgres/ingestion_advisory_authority.go:161:43: unreachable func: ProtectedPublicAdvisoryAuthority.PublishCompletePublicAdvisoryGeneration
@@ -2962,7 +2962,7 @@ internal/storage/postgres/workflow_coordinator_state.go:173:6: unreachable func:
 internal/storage/postgres/workflow_status.go:349:6: unreachable func: ReadCoordinatorSummaryEntries
 internal/synth/gcp/asset_types.go:110:6: unreachable func: AssetTypeInventory
 internal/synth/gcp/demo_profile.go:157:6: unreachable func: WriteDemoOrgCassette
-internal/telemetry/compat_contract.go:274:6: unreachable func: VulnerabilitySuppressionMutationOutcomes
+internal/telemetry/compat_contract.go:275:6: unreachable func: VulnerabilitySuppressionMutationOutcomes
 internal/telemetry/contract/supply_chain.go:115:6: unreachable func: VulnerabilitySuppressionMutationOutcomes
 internal/telemetry/instruments.go:10294:6: unreachable func: RegisterAWSClaimConcurrencyGauge
 internal/telemetry/instruments.go:10346:6: unreachable func: AttrSourceClass

@@ -213,9 +213,17 @@ func TestSessionLogReportsValuesInForce(t *testing.T) {
 func TestApplyOptionsIgnoresSubstringsAndMatchesExactSetting(t *testing.T) {
 	t.Parallel()
 	for _, query := range []string{
+		"options=",
+		"options=-c",
+		"options=--",
 		"options=-c%20my_tcp_user_timeout%3D9",
 		"options=-c%20my.tcp_user_timeout%3D9",
 		"options=-c%20application_name%3Dtcp_user_timeout-x",
+		"options=-c%20application_name%3Da%5C%20-c%5C%20tcp_user_timeout%3D5000",
+		"options=--foo_c%20tcp_user_timeout%3D5000",
+		"options=foo_c%20tcp_user_timeout%3D5000",
+		"options=-x%20tcp_user_timeout%3D5000",
+		"options=-xtcp_user_timeout%3D5000",
 	} {
 		cfg := parse(t, "postgres://u@localhost/db?"+query)
 		deadclient.Bound{Timeout: time.Minute}.Apply(&cfg.Config)
@@ -223,12 +231,22 @@ func TestApplyOptionsIgnoresSubstringsAndMatchesExactSetting(t *testing.T) {
 			t.Errorf("%s: tcp_user_timeout = %q, want 60000 (unrelated option must not suppress bound)", query, got)
 		}
 	}
-	// Compact -c<name>=<val>, vertical-tab separator, and combined short flag -Fc forms
-	// must all be recognized as explicit DSN overrides.
+	// Compact -c<name>=<val>, combined short flag -Fc, backslash escapes, and
+	// all PostgreSQL ASCII whitespace separators must be recognized as explicit
+	// DSN overrides.
 	for _, query := range []string{
 		"options=-ctcp_user_timeout%3D5000",
-		"options=-c%0Btcp_user_timeout%3D5000",
 		"options=-Fc%20tcp_user_timeout%3D5000",
+		"options=%20-c%20tcp_user_timeout%3D5000",
+		"options=-c%20%20tcp_user_timeout%3D5000",
+		"options=-%5Cc%20tcp_user_timeout%3D5000",
+		"options=%5C%20%20-c%20tcp_user_timeout%3D5000",
+		"options=-c%20tcp_user_timeout%3D500%5C0",
+		"options=-c%09tcp_user_timeout%3D5000",
+		"options=-c%0Atcp_user_timeout%3D5000",
+		"options=-c%0Btcp_user_timeout%3D5000",
+		"options=-c%0Ctcp_user_timeout%3D5000",
+		"options=-c%0Dtcp_user_timeout%3D5000",
 	} {
 		cfg := parse(t, "postgres://u@localhost/db?"+query)
 		deadclient.Bound{Timeout: time.Minute}.Apply(&cfg.Config)
@@ -258,6 +276,32 @@ func TestNilSafeAndDoubleApplyConsistency(t *testing.T) {
 	group, _ := record["postgres_session"].(map[string]any)
 	if got := group["dead_client_timeout_seconds"]; got != float64(60) {
 		t.Errorf("second Apply logged dead_client_timeout_seconds = %v, want 60 (matching kept params)", got)
+	}
+
+	// When the DSN already sets all four parameters, Session.Log derives
+	// dead_client_timeout_seconds from tcp_user_timeout only when it parses as
+	// a non-negative integer; negative or non-numeric values keep the bound.
+	for _, tc := range []struct {
+		userTimeout string
+		wantSeconds float64
+	}{
+		{"0", 0},
+		{"-1", 60},
+		{"invalid", 60},
+	} {
+		dsn := "postgres://u@localhost/db?tcp_keepalives_idle=30&tcp_keepalives_interval=10&tcp_keepalives_count=3&tcp_user_timeout=" + tc.userTimeout
+		overrideCfg := parse(t, dsn)
+		buf.Reset()
+		deadclient.Bound{Timeout: time.Minute}.Apply(&overrideCfg.Config).
+			Log(context.Background(), slog.New(slog.NewJSONHandler(&buf, nil)))
+		var overrideRecord map[string]any
+		if err := json.Unmarshal(buf.Bytes(), &overrideRecord); err != nil {
+			t.Fatalf("tcp_user_timeout=%s: decode log record %q: %v", tc.userTimeout, buf.String(), err)
+		}
+		overrideGroup, _ := overrideRecord["postgres_session"].(map[string]any)
+		if got := overrideGroup["dead_client_timeout_seconds"]; got != tc.wantSeconds {
+			t.Errorf("tcp_user_timeout=%s: dead_client_timeout_seconds = %v, want %v", tc.userTimeout, got, tc.wantSeconds)
+		}
 	}
 }
 
