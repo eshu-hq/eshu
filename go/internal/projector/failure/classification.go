@@ -68,10 +68,12 @@ const (
 // lock_not_available ran out of time, every other one is the database being
 // unable to serve the statement right now.
 func sqlStateFailureClass(code string) FailureClass {
-	if code == "57014" || code == "55P03" {
+	switch code {
+	case "57014", "55P03":
 		return FailureClassTimeout
+	default:
+		return FailureClassDependencyUnavailable
 	}
-	return FailureClassDependencyUnavailable
 }
 
 // StageError wraps one error with the projection stage that raised it.
@@ -236,7 +238,7 @@ func ClassifyFailure(err error, failureStage string) FailureClassification {
 			FailureStage:     resolvedStage,
 			ErrorClass:       errorClassName(underlying),
 			FailureClass:     sqlStateFailureClass(code),
-			FailureCode:      postgresSQLStateCodePrefix + strings.ToLower(code),
+			FailureCode:      fmt.Sprintf("%s%s", postgresSQLStateCodePrefix, strings.ToLower(code)),
 			RetryDisposition: RetryDispositionRetryable,
 		}
 	}

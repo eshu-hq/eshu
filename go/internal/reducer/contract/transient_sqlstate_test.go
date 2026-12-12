@@ -47,6 +47,15 @@ func TestIsRetryableTransientSQLState(t *testing.T) {
 func TestIsRetryableRejectsNonTransientSQLState(t *testing.T) {
 	t.Parallel()
 
+	for _, err := range []error{nil, errors.New("plain error")} {
+		if code, ok := TransientSQLState(err); ok || code != "" {
+			t.Errorf("TransientSQLState(%v) = (%q, %v), want (\"\", false)", err, code, ok)
+		}
+		if IsRetryable(err) {
+			t.Errorf("IsRetryable(%v) = true, want false", err)
+		}
+	}
+
 	for _, code := range []string{
 		"", "42P01", "42703", "22P02", "23505", "23503", "40002", "53100",
 		"53200", "54000", "57000", "57P04", "25P02",
