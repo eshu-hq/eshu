@@ -40,6 +40,9 @@ func (c *Carrier) recordDecision(
 		return
 	}
 	attrs := sliceAttrs(item, slice, marker, outcome)
+	if slice.SoleLoader {
+		attrs = append(attrs, slog.Bool("sole_loader", true))
+	}
 	switch {
 	case marker.Effect != "":
 		attrs = append(attrs, slog.String("effect", marker.Effect),

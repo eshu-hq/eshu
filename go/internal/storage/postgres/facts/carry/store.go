@@ -54,21 +54,47 @@ func (s *Store) ReadCarrySource(ctx context.Context, query awscarry.SourceQuery)
 	if len(query.Selectors) == 0 || len(query.Slices) == 0 {
 		return awscarry.Source{}, errors.New("aws carry-forward source query needs selectors and slices")
 	}
-	kinds := make([]string, len(query.Selectors))
-	keys := make([]string, len(query.Selectors))
-	for i, selector := range query.Selectors {
-		kinds[i], keys[i] = selector.FactKind, selector.ServiceKeyField
+	activeSelectors := activeCarrySelectors(query.Selectors, query.Slices)
+	kinds := make([]string, len(activeSelectors))
+	keys := make([]string, len(activeSelectors))
+	fixedServices := make([]string, len(activeSelectors))
+	var nonEmptyKeys []string
+	var fixedKinds []string
+	for i, selector := range activeSelectors {
+		kinds[i], keys[i], fixedServices[i] = selector.FactKind, selector.ServiceKeyField, selector.FixedService
+		if selector.ServiceKeyField != "" {
+			nonEmptyKeys = append(nonEmptyKeys, selector.ServiceKeyField)
+		}
+		if selector.FixedService != "" && hasSoleLoaderService(query.Slices, selector.FixedService) {
+			fixedKinds = append(fixedKinds, selector.FactKind)
+		}
+	}
+	distinctKeys := distinctSorted(nonEmptyKeys)
+	if distinctKeys == nil {
+		distinctKeys = []string{}
+	}
+	fixedKinds = distinctSorted(fixedKinds)
+	if fixedKinds == nil {
+		fixedKinds = []string{}
 	}
 	services := make([]string, len(query.Slices))
 	regions := make([]string, len(query.Slices))
+	soleLoaders := make([]string, len(query.Slices))
 	for i, slice := range query.Slices {
 		services[i], regions[i] = slice.ServiceKind, slice.Region
+		if slice.SoleLoader {
+			soleLoaders[i] = "true"
+		} else {
+			soleLoaders[i] = "false"
+		}
 	}
 	rows, err := s.queryer.QueryContext(ctx, readCarrySourceQuery,
 		query.ScopeID, query.GenerationID,
 		array.StringArray(kinds), array.StringArray(keys),
 		array.StringArray(services), array.StringArray(regions),
-		query.GlobalRegion, array.StringArray(distinctSorted(keys)),
+		query.GlobalRegion, array.StringArray(distinctKeys),
+		array.StringArray(fixedServices), array.StringArray(soleLoaders),
+		array.StringArray(fixedKinds),
 	)
 	if err != nil {
 		return awscarry.Source{}, fmt.Errorf("query aws carry-forward source: %w", err)
@@ -119,6 +145,33 @@ func (s *Store) ReadCarrySource(ctx context.Context, query awscarry.SourceQuery)
 	return source, nil
 }
 
+// activeCarrySelectors drops fixed-service selectors that no sole-loader slice
+// can match so ordinary carries never index-scan Trusted Advisor rows. When
+// every caller-supplied selector is inactive, the original slice is kept so
+// the query still resolves source.GenerationID while matching zero rows.
+func activeCarrySelectors(selectors []awscarry.KindSelector, carrySlices []awscarry.Slice) []awscarry.KindSelector {
+	active := make([]awscarry.KindSelector, 0, len(selectors))
+	for _, selector := range selectors {
+		if selector.FixedService != "" && !hasSoleLoaderService(carrySlices, selector.FixedService) {
+			continue
+		}
+		active = append(active, selector)
+	}
+	if len(active) == 0 {
+		return selectors
+	}
+	return active
+}
+
+func hasSoleLoaderService(carrySlices []awscarry.Slice, service string) bool {
+	for _, slice := range carrySlices {
+		if slice.SoleLoader && slice.ServiceKind == service {
+			return true
+		}
+	}
+	return false
+}
+
 // distinctSorted returns values without duplicates, sorted, so the reader's
 // service prefilter checks each payload field once.
 func distinctSorted(values []string) []string {
@@ -150,6 +203,9 @@ type markerRecord struct {
 	OldestObservedAt   string `json:"oldest_observed_at"`
 	// Effect is set only on a posture-cut marker.
 	Effect string `json:"effect,omitempty"`
+	// SoleLoader is set only on a slice carried under the #12482 sole-loader
+	// rule.
+	SoleLoader bool `json:"sole_loader,omitempty"`
 }
 
 // VerifySourceWriter returns the commit-transaction writer for verification.
@@ -168,6 +224,7 @@ func (s *Store) VerifySourceWriter(verification awscarry.Verification) collector
 				CarriedFacts:       marker.CarriedFacts,
 				OldestObservedAt:   marker.OldestObservedAt.UTC().Format(time.RFC3339Nano),
 				Effect:             marker.Effect,
+				SoleLoader:         marker.SoleLoader,
 			}
 		}
 		encoded, err := json.Marshal(records)

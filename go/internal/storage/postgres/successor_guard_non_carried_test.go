@@ -275,6 +275,56 @@ func TestAWSTrustedAdvisorHeavyScopeThrottledStoresFreshOtherServices(t *testing
 	})
 }
 
+// TestAWSTrustedAdvisorSoleLoaderVsMultiRegionSuccessorGuard proves #12482:
+// multi-region TA warnings keep the #12590 non-carried guard exemption, while
+// sole-loader TA warnings (eligible for carry-forward) do not bypass the #7926
+// successor guard when TA rows are absent (such as after carry expiry).
+func TestAWSTrustedAdvisorSoleLoaderVsMultiRegionSuccessorGuard(t *testing.T) {
+	t.Run("multi-region trustedadvisor stays non-carried and probes", func(t *testing.T) {
+		scopeValue, generation := guardAWSFixture()
+		database := newGuardRoutingDB(t, 10, 10, 0)
+		database.nonCarriedCounts = map[string][]any{"gen-full": {8, 0}}
+		envelopes := []facts.Envelope{
+			awsCarryWarningWithClaimRegions(t, generation.GenerationID, "trustedadvisor", awsCarryRegion, awsv1.ErrorClassThrottled, []string{"us-east-1", "us-west-2"}, generation.ObservedAt),
+			awsCarryResource(generation.GenerationID, "s3", "bucket-1", generation.ObservedAt),
+			awsCarryResource(generation.GenerationID, "s3", "bucket-2", generation.ObservedAt),
+		}
+		decisions, err := commitGuardScenario(t, database, generation, scopeValue, testfixtures.FactChannel(envelopes))
+		if err != nil {
+			t.Fatalf("CommitScopeGeneration() error = %v, want nil", err)
+		}
+		if got := database.countQueries(carry.CountNonCarriedPriorFactsQuery); got != 1 {
+			t.Fatalf("non-carried probes = %d, want 1", got)
+		}
+		requireStored(t, database)
+		requireDecisions(t, decisions, guardDecisionKey{
+			telemetry.SuccessorGuardKindFull, telemetry.SuccessorGuardRuleNonCarriedLoaderFailure, telemetry.SuccessorGuardOutcomeStored,
+		})
+	})
+
+	t.Run("sole-loader trustedadvisor without carried rows refuses under collector_ratio", func(t *testing.T) {
+		scopeValue, generation := guardAWSFixture()
+		database := newGuardRoutingDB(t, 10, 10, 0)
+		database.nonCarriedCounts = map[string][]any{"gen-full": {8, 0}}
+		envelopes := []facts.Envelope{
+			awsCarryWarningWithClaimRegions(t, generation.GenerationID, "trustedadvisor", awsCarryRegion, awsv1.ErrorClassThrottled, []string{"us-east-1"}, generation.ObservedAt),
+			awsCarryResource(generation.GenerationID, "s3", "bucket-1", generation.ObservedAt),
+			awsCarryResource(generation.GenerationID, "s3", "bucket-2", generation.ObservedAt),
+		}
+		decisions, err := commitGuardScenario(t, database, generation, scopeValue, testfixtures.FactChannel(envelopes))
+		if err != nil {
+			t.Fatalf("CommitScopeGeneration() error = %v, want nil", err)
+		}
+		if got := database.countQueries(carry.CountNonCarriedPriorFactsQuery); got != 0 {
+			t.Fatalf("non-carried probes = %d, want 0 for sole-loader trustedadvisor", got)
+		}
+		requireRefused(t, database)
+		requireDecisions(t, decisions, guardDecisionKey{
+			telemetry.SuccessorGuardKindFull, telemetry.SuccessorGuardRuleCollectorRatio, telemetry.SuccessorGuardOutcomeRefused,
+		})
+	})
+}
+
 // TestAWSNonCarriedProbeErrorFailsClosed proves a probe failure aborts the
 // commit instead of silently storing or refusing.
 func TestAWSNonCarriedProbeErrorFailsClosed(t *testing.T) {

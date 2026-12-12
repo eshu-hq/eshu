@@ -12,8 +12,12 @@ import (
 
 // SourceQuery asks for the carry source of one new generation: the scope's
 // newest pending or active generation other than GenerationID, and its rows
-// of the selected kinds whose service field equals a slice's service and
-// whose region is the slice's region or GlobalRegion.
+// of the selected kinds matching a slice. For a standard selector, a row
+// matches when its payload service field equals the slice's service and its
+// payload region is the slice's region or GlobalRegion — or any region when
+// slice.SoleLoader is true. For a fixed-service selector (such as Trusted
+// Advisor), a row matches only when slice.SoleLoader is true and
+// selector.FixedService equals the slice's service, ignoring payload region.
 type SourceQuery struct {
 	ScopeID string
 	// GenerationID is the new generation; it is never its own source.
@@ -60,6 +64,10 @@ type Marker struct {
 	// (cloud.AWSWarningEffectPostureTruncated), whose marker counts carried
 	// posture rows only. It is empty for a whole-service slice.
 	Effect string
+	// SoleLoader records that the slice carried under the #12482 sole-loader
+	// rule (matching every predecessor row of the service regardless of
+	// payload region).
+	SoleLoader bool
 }
 
 // Verification is what the commit transaction re-checks before it commits

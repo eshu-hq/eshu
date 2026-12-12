@@ -34,11 +34,24 @@ const (
 // awsCarryWarningIn is awsCarryWarning for an explicit region.
 func awsCarryWarningIn(t *testing.T, generationID, service, region, errorClass string, observedAt time.Time) facts.Envelope {
 	t.Helper()
+	return awsCarryWarningWithClaimRegions(t, generationID, service, region, errorClass, nil, observedAt)
+}
+
+// awsCarryWarningWithClaimRegions builds a loader_failed aws_warning with an
+// optional attributes.claim_regions list for #12482 sole-loader tests.
+func awsCarryWarningWithClaimRegions(
+	t *testing.T, generationID, service, region, errorClass string, claimRegions []string, observedAt time.Time,
+) facts.Envelope {
+	t.Helper()
 	svc, class := service, errorClass
+	attrs := map[string]any{"operation": "Load", "resource": "region:" + region, "effect": "loader-failed"}
+	if claimRegions != nil {
+		attrs["claim_regions"] = claimRegions
+	}
 	payload, err := factschema.EncodeAWSWarning(awsv1.Warning{
 		AccountID: "123456789012", Region: region, ServiceKind: &svc,
 		WarningKind: "loader_failed", ErrorClass: &class,
-		Attributes: map[string]any{"operation": "Load", "resource": "region:" + region, "effect": "loader-failed"},
+		Attributes: attrs,
 	})
 	if err != nil {
 		t.Fatalf("encode warning: %v", err)

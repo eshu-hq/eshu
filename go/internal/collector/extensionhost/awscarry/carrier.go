@@ -329,7 +329,7 @@ func (c *Carrier) carrySlices(
 		marker := Marker{
 			ServiceKind: slice.ServiceKind, Region: slice.Region, ErrorClass: slice.ErrorClass,
 			SourceGenerationID: source.GenerationID, CarriedFacts: tallies[i].carried,
-			OldestObservedAt: tallies[i].oldestCarried,
+			OldestObservedAt: tallies[i].oldestCarried, SoleLoader: slice.SoleLoader,
 		}
 		c.recordDecision(ctx, item, slice, marker, tallies[i], now)
 		if marker.CarriedFacts > 0 {

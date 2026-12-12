@@ -15,16 +15,24 @@
 // DecideSlices reads the claim's own envelopes. It returns one Slice per
 // (service_kind, region) whose warning decodes through
 // factschema.DecodeAWSWarning, carries error_class throttled or
-// network_timeout, and has no own fact in that region or in aws-global.
-// Slice.ErrorCode keeps the warning's attributes.error_code for logs only.
-// access_denied, permission_denied, not_found, and loader_error never carry,
-// so retraction still happens for them.
+// network_timeout, and has no own fact in that region or in aws-global (or in
+// any region when Slice.SoleLoader is true). Slice.SoleLoader is set when the
+// warning's attributes.claim_regions is a non-empty JSON string array whose
+// canonicalized distinct regions equal [warning.region] (eshu-hq/eshu#12482);
+// missing, empty, malformed, multi-region, or mismatched claim_regions fail
+// closed to false. Slice.ErrorCode keeps the warning's attributes.error_code
+// for logs only. access_denied, permission_denied, not_found, and loader_error
+// never carry, so retraction still happens for them.
 //
 // Carrier.Carry asks a Store for the scope's newest pending-or-active
 // generation other than the claim's own, and for that generation's rows whose
-// payload service key and region match a slice. Selectors names the service
-// key per kind: service_kind, or source_service for the security-finding and
-// vulnerability-posture kinds. Each row is rebound to the new generation
+// payload service key and region match a slice — or every predecessor row of
+// that service regardless of payload region when Slice.SoleLoader is true
+// (including cross-region Security Hub findings and Trusted Advisor checks and
+// resources). Selectors names the service key per kind: service_kind,
+// source_service for the security-finding and vulnerability-posture kinds, or
+// a fixed service (trustedadvisor) for sole-loader-only kinds that carry no
+// payload service key. Each row is rebound to the new generation
 // through factenvelope.InternalFromSDKFact, so its fact_id follows the host
 // formula. Payload, stable key, schema version, source reference,
 // observed_at, and tombstone flag stay byte-identical. A row whose (kind,
@@ -59,26 +67,33 @@
 // MaxAge, so the bound cannot be disabled.
 //
 // The kind map in kinds.go is explicit and pinned against the fact-kind
-// registry. Every kind collector-aws-cloud produces is either carried, with a
-// service key and a schema-required non-null region, or excluded with a
-// reason. aws_relationship is carried by its top-level service_kind, which
-// its schema leaves to additionalProperties; it is the one named exception
-// to the rule that the schema declares the service key. aws_warning is never
-// carried. aws_tag_observation has no schema, and the Trusted Advisor kinds
-// carry the flagged resource's region or null rather than the loader region,
-// so they are excluded. The SSM host kinds (aws_ssm_host_application,
-// aws_ssm_host_platform) are emitted by the live claim path under the opt-in
-// ssm_host_inventory service and are excluded by design (eshu-hq/eshu#12586):
-// reducer/ssmhost supersedes per host, so committed truth stands through a
-// generation with no host rows and the host read model reports it unknown
-// (stale once the committed capture ages past its bound), while a carried row
-// would restate a host the claim did not admit. A throttled ssm_host_inventory
-// discovery call still decides a slice, which reports no_source_rows or
-// no_predecessor. NonCarriedServices and NonCarriedFailureObserver expose the
-// non-carried service map (ssm_host_inventory regional, trustedadvisor
-// account-global) and stream observer sharing transientLoaderFailure so the
+// registry. Every kind collector-aws-cloud produces is either standard carried
+// (with a payload service key and a schema-required non-null region),
+// sole-loader-only carried (fixed service, carrying only when
+// Slice.SoleLoader is true), or permanently excluded with a reason.
+// aws_relationship is carried by its top-level service_kind, which its schema
+// leaves to additionalProperties; it is the one named exception to the rule
+// that the schema declares the service key. aws_warning is never carried.
+// aws_tag_observation has no schema. The Trusted Advisor kinds
+// (cloud_trusted_advisor_check, cloud_trusted_advisor_resource) carry the
+// flagged resource's region or null and no loader service key, so they stay
+// excluded on non-sole-loader claims and carry only when Slice.SoleLoader is
+// true for trustedadvisor (eshu-hq/eshu#12482). The SSM host kinds
+// (aws_ssm_host_application, aws_ssm_host_platform) are emitted by the live
+// claim path under the opt-in ssm_host_inventory service and are excluded by
+// design (eshu-hq/eshu#12586): reducer/ssmhost supersedes per host, so
+// committed truth stands through a generation with no host rows and the host
+// read model reports it unknown (stale once the committed capture ages past
+// its bound), while a carried row would restate a host the claim did not
+// admit. A throttled ssm_host_inventory discovery call still decides a slice,
+// which reports no_source_rows or no_predecessor. NonCarriedServices and
+// NonCarriedFailureObserver expose the non-carried service map
+// (ssm_host_inventory regional, trustedadvisor account-global when not
+// sole-loader) and stream observer sharing transientLoaderFailure so the
 // destructive-successor guard can exclude only those failed slices' prior rows
-// without weakening the guard for carried services (eshu-hq/eshu#12590).
+// without weakening the guard for carried services (eshu-hq/eshu#12590). A
+// sole-loader trustedadvisor warning is carried rather than non-carried, so
+// NonCarriedFailureObserver skips it.
 //
 // A cut posture read (eshu-hq/eshu#12540) is a separate case. The collector
 // keeps the vulnerability posture rows it read before a deadline, record
@@ -112,8 +127,9 @@
 // (including expired), eshu_dp_aws_carry_forward_age_seconds, the
 // collector.aws_carry_forward span, and one "aws carry-forward slice decided"
 // log record per slice or cut with the outcome, error_code,
-// carried_age_seconds, and max_age_seconds. A slice with rows past the bound
-// adds expired_fact_count; a cut adds effect, expired_fact_count, and
-// reemitted_fact_count. A carried or expired record whose age is unknown logs
-// age_unknown=true in place of carried_age_seconds.
+// carried_age_seconds, and max_age_seconds. A sole-loader slice adds
+// sole_loader=true; a slice with rows past the bound adds expired_fact_count;
+// a cut adds effect, expired_fact_count, and reemitted_fact_count. A carried
+// or expired record whose age is unknown logs age_unknown=true in place of
+// carried_age_seconds.
 package awscarry

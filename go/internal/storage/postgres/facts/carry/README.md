@@ -13,9 +13,17 @@ with both runs it twice:
 
 1. `source` picks the scope's newest `pending` or `active` generation other
    than the one being committed.
-2. `selectors` pairs each carried fact kind with its payload service field
-   (`service_kind`, `source_service`).
-3. `slices` pairs each failed service with its region.
+2. `selectors` pairs each active carried fact kind with its payload service
+   field (`service_kind`, `source_service`) or, for sole-loader-only
+   fixed-service kinds (`cloud_trusted_advisor_check`,
+   `cloud_trusted_advisor_resource`, #12482), its fixed service name
+   (`trustedadvisor`). Fixed-service selectors with no matching sole-loader
+   slice are omitted before querying so ordinary carries never index-scan them.
+3. `slices` pairs each failed service with its region and `sole_loader` flag.
+   A `sole_loader` slice matches every row of its service regardless of payload
+   `region` (covering Security Hub cross-region aggregation and Trusted Advisor
+   checks/resources); non-sole-loader slices keep the payload-region rule
+   (`region IN (slice.region, aws-global)`) and never match fixed-service kinds.
 4. A lateral join returns each matching `fact_records` row once, for the
    lowest slice it matches.
 
@@ -55,7 +63,7 @@ already locked:
 
 A marker records the service, region, error class, source generation, carried
 count, and oldest `observed_at`. A posture cut's marker also records `effect`
-`posture-truncated`; a slice marker has no `effect` key.
+`posture-truncated`; a sole-loader slice's marker records `sole_loader: true`.
 
 `TestAWSCarryForwardVerifyWaitsOnUncommittedSourceChangeLive` and
 `TestAWSCarryForwardVerifyHoldsSourceRowAgainstUpdatesLive` prove the

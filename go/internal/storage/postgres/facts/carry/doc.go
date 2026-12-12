@@ -7,12 +7,17 @@
 // ReadCarrySource runs one statement, so the source generation and its rows
 // come from one snapshot. The source is the scope's newest pending or active
 // generation other than the one being committed, ordered by ingested_at and
-// generation_id like the freshness and unchanged-skip lookups. Rows match a
-// slice when their fact_kind is a carried kind, the kind's payload service
-// field equals the slice's service, and the payload region is the slice's
-// region or the global region. Reads are bounded by (scope_id, generation_id)
-// through a fact_records index, and a service predicate lets the planner
-// drop other services' rows before the per-kind selector join. A cut
+// generation_id like the freshness and unchanged-skip lookups. Standard rows
+// match a slice when their fact_kind is a carried kind, the kind's payload
+// service field equals the slice's service, and the payload region is the
+// slice's region or the global region — or any region when slice.SoleLoader is
+// true (eshu-hq/eshu#12482). Sole-loader-only fixed-service kinds (Trusted
+// Advisor checks and resources) match only when slice.SoleLoader is true and
+// selector.FixedService equals the slice's service, ignoring payload region;
+// inactive fixed-service selectors are omitted from the query so ordinary
+// carries never index-scan them. Reads are bounded by (scope_id, generation_id)
+// through a fact_records index, and a service prefilter lets the planner drop
+// other services' rows before the per-kind selector join. A cut
 // Inspector2 posture read (eshu-hq/eshu#12540) uses the same statement with the
 // posture kind as its only selector, so a claim with a failed slice and a cut
 // runs it twice. Payloads decode with json.Number, so a carried payload

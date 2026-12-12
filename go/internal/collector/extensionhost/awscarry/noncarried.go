@@ -98,10 +98,7 @@ func NonCarriedServices() []NonCarriedServiceSpec {
 // canonicalNonCarriedService folds known service-name spellings onto the
 // canonical service key in nonCarriedByService.
 func canonicalNonCarriedService(service string) string {
-	if service == "trusted_advisor" {
-		return ServiceTrustedAdvisor
-	}
-	return service
+	return canonicalServiceKind(service)
 }
 
 // NonCarriedSlice is one transiently loader-failed non-carried AWS service
@@ -151,12 +148,18 @@ func (o *NonCarriedFailureObserver) Observe(envelope facts.Envelope) {
 		if err != nil {
 			return
 		}
-		key, _, ok := transientLoaderFailure(warning)
+		key, failure, ok := transientLoaderFailure(warning)
 		if !ok {
 			return
 		}
 		spec, ok := nonCarriedByService[canonicalNonCarriedService(key.service)]
 		if !ok {
+			return
+		}
+		// Services whose kinds carry under the sole-loader rule (such as
+		// trustedadvisor, #12482) are carried services when sole-loader and
+		// must not bypass the #7926 successor guard via the non-carried probe.
+		if failure.soleLoader && isSoleLoaderCarriedService(spec.ServiceKind) {
 			return
 		}
 		region := key.region
