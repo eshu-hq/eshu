@@ -24,13 +24,14 @@ import (
 // operator label for a shard that collects several finding services.
 const multiServiceScope = warningScopeID + ":core"
 
-// scopedEnvelopes moves envelopes to scopeID, so the fake loader serves them to
-// a sliced scope.
+// scopedEnvelopes returns a copy of envelopes moved to scopeID, so the fake
+// loader serves them to a sliced scope without mutating shared test slices.
 func scopedEnvelopes(scopeID string, envelopes []facts.Envelope) []facts.Envelope {
-	for i := range envelopes {
-		envelopes[i].ScopeID = scopeID
+	out := slices.Clone(envelopes)
+	for i := range out {
+		out[i].ScopeID = scopeID
 	}
-	return envelopes
+	return out
 }
 
 // guardDutyWithDeniedSiblings is the shape seen in QA: a guardduty finding and
