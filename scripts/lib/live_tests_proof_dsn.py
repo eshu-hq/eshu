@@ -394,4 +394,3 @@ def dsn_gated_proofs(repo_root: str, tracked: list[str]) -> list[str]:
     gated = _gated_nodes(graph, roots)
     found.extend(proof for proof, callees in candidates.items() if callees & gated)
     return sorted(found)
-
