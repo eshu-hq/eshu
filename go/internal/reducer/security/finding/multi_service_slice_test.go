@@ -99,9 +99,9 @@ func TestMultiServiceSliceRetractsLikeUnslicedScope(t *testing.T) {
 			wantReasons: map[string]string{"guardduty": "facts"},
 		},
 		{
-			// An empty generation (for example one whose only finding fact was
-			// quarantined) on a multi-service shard retracts every listed
-			// service, as an unsliced scope does.
+			// A genuinely empty generation (0 facts, 0 quarantined) on a
+			// multi-service shard retracts every listed service, as an unsliced
+			// scope does.
 			name:                "empty multi-service generation retracts every listed service",
 			scopeID:             multiServiceScope,
 			wantActive:          map[string]int{"guardduty": 0, "inspector2": 0, "securityhub": 0},

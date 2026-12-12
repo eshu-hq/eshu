@@ -170,6 +170,13 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		return reducercontract.Result{}, err
 	}
 	quarantined = append(quarantined, warningQuarantined...)
+	now := h.nowTime()
+	fence := computeGenerationFence(envelopes, now)
+	controlPlane, controlPlaneQuarantined, err := extractControlPlaneMetadata(intent.ScopeID, intent.GenerationID, envelopes, fence)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
+	quarantined = append(quarantined, controlPlaneQuarantined...)
 	recordSliceSkippedWarnings(ctx, h.Instruments, skippedBySlice)
 	recordTransientTAWarnings(ctx, h.Instruments, intent.ScopeID, intent.GenerationID, transientTA)
 
@@ -178,11 +185,9 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		intent.ScopeID, intent.GenerationID, quarantined,
 	)
 
-	now := h.nowTime()
-	fence := computeGenerationFence(envelopes, now)
-	controlPlane := extractControlPlaneMetadata(ctx, intent.ScopeID, intent.GenerationID, envelopes, fence)
 	coverage := computeBatchServiceCoverage(intent.ScopeID, decoded, decodedPostures, decodedTAChecks, decodedTAResources, controlPlane, warnings, postureCuts, len(transientTA) > 0,
-		quarantinedInspector2Evidence(intent.ScopeID, envelopes, quarantined))
+		quarantinedInspector2Evidence(intent.ScopeID, envelopes, quarantined),
+		quarantinedInspector2PostureEvidence(intent.ScopeID, envelopes, quarantined), len(quarantined) > 0)
 	coverage.setSpanAttributes(ctx)
 
 	resolvedByAccount, imgIdx, existingSHByAcct, err := h.resolveGraphLookups(ctx, decoded, decodedPostures, decodedTAChecks, decodedTAResources)

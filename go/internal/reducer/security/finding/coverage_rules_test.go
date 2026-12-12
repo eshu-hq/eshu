@@ -4,6 +4,8 @@
 package finding
 
 import (
+	"context"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -24,15 +26,18 @@ func TestShouldPersistPosturesEachSignalAloneSuffices(t *testing.T) {
 		"inspector2": {warningKind: "loader_failed", errorClass: "throttled"},
 	}
 	cases := []struct {
-		name         string
-		scopeID      string
-		postures     []decodedPosture
-		controlPlane controlPlaneExtraction
-		warnings     map[string]coverageWarning
-		want         bool
+		name           string
+		scopeID        string
+		postures       []decodedPosture
+		controlPlane   controlPlaneExtraction
+		warnings       map[string]coverageWarning
+		hasQuarantined bool
+		want           bool
 	}{
 		{name: "no signal, another service's slice", scopeID: warningScopeID + ":guardduty", want: false},
 		{name: "no signal, inspector2 absent", scopeID: warningScopeID, want: true},
+		{name: "quarantined only, unsliced", scopeID: warningScopeID, hasQuarantined: true, want: false},
+		{name: "quarantined only, inspector2 slice", scopeID: warningScopeID + ":inspector2", hasQuarantined: true, want: false},
 		{name: "posture facts only", scopeID: warningScopeID, postures: []decodedPosture{{}}, want: true},
 		{name: "control plane only", scopeID: warningScopeID, controlPlane: inspectorControlPlane, want: true},
 		{name: "inspector2 slice only", scopeID: warningScopeID + ":inspector2", want: true},
@@ -42,7 +47,7 @@ func TestShouldPersistPosturesEachSignalAloneSuffices(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			coverage := computeBatchServiceCoverage(
-				tc.scopeID, nil, tc.postures, nil, nil, tc.controlPlane, tc.warnings, nil, false, false,
+				tc.scopeID, nil, tc.postures, nil, nil, tc.controlPlane, tc.warnings, nil, false, false, false, tc.hasQuarantined,
 			)
 			if got := coverage.shouldPersistPostures(); got != tc.want {
 				t.Fatalf("shouldPersistPostures() = %v, want %v", got, tc.want)
@@ -72,5 +77,101 @@ func TestCoverageWarningKeepsSmallestErrorClassForSameKind(t *testing.T) {
 			t.Fatalf("order %s,%s: covered[guardduty] = %+v, want %+v",
 				order[0].FactID, order[1].FactID, got, want)
 		}
+	}
+}
+
+// TestQuarantinedOnlyGenerationDoesNotPersistFindings pins the guard that
+// makes findingStoreComplete unreachable on a quarantined-only generation:
+// shouldPersistFindings is false, so no finding store write can run.
+func TestQuarantinedOnlyGenerationDoesNotPersistFindings(t *testing.T) {
+	t.Parallel()
+	for _, scopeID := range []string{warningScopeID, warningScopeID + ":core", warningScopeID + ":inspector2"} {
+		coverage := computeBatchServiceCoverage(scopeID, nil, nil, nil, nil,
+			controlPlaneExtraction{}, nil, nil, false, false, false, true)
+		if coverage.shouldPersistFindings() {
+			t.Fatalf("%s: shouldPersistFindings() = true, want false for quarantined-only generation", scopeID)
+		}
+	}
+}
+
+// TestOrganizationsControlPlaneWithoutRowStillPersistsAccountMetadata proves
+// an aws_organizations_account resource that yields no metadata row (its only
+// account id source is a redacted resource_id) still replaces the account
+// metadata store: the organizations loader ran and answered empty. Either
+// signal alone must suffice (hasAccountMeta || organizations observed).
+func TestOrganizationsControlPlaneWithoutRowStillPersistsAccountMetadata(t *testing.T) {
+	t.Parallel()
+	org := warningResourceEnvelope("org-redacted", "aws_organizations_account")
+	org.Payload["resource_id"] = redactedMarkerPrefix + strings.Repeat("a", 64)
+	run, err := runAllStoresPass(t, context.Background(), warningScopeID,
+		[]facts.Envelope{org}, []string{"guardduty"}, nil)
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if len(run.accounts.writes) != 1 || !run.accounts.writes[0].Complete || len(run.accounts.writes[0].Rows) != 0 {
+		t.Fatalf("account writes = %+v, want one complete empty replace", run.accounts.writes)
+	}
+}
+
+// TestForeignControlPlaneAWSResourceIsQuarantined proves a decodable
+// control-plane aws_resource whose account_id is not the scope's account is
+// quarantined as input_invalid: it covers no service, retracts nothing on its
+// own, and writes no foreign account metadata beside a valid finding.
+func TestForeignControlPlaneAWSResourceIsQuarantined(t *testing.T) {
+	t.Parallel()
+	foreign := func(factID, resourceType string) facts.Envelope {
+		env := warningResourceEnvelope(factID, resourceType)
+		env.Payload["account_id"] = otherAccountID
+		return env
+	}
+	run, err := runAllStoresPass(t, context.Background(), warningScopeID, []facts.Envelope{
+		foreign("insp-foreign", "aws_inspector2_account"),
+		foreign("org-foreign", "aws_organizations_account"),
+	}, []string{"guardduty", "inspector2"}, nil)
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if got := run.result.SubSignals["input_invalid_facts"]; got != 2 {
+		t.Fatalf("input_invalid_facts = %v, want 2", got)
+	}
+	requireZeroRetractionsAndWrites(t, run)
+
+	beside, err := runAllStoresPass(t, context.Background(), warningScopeID, []facts.Envelope{
+		warningFindingEnvelope("gd-1", "guardduty"),
+		foreign("org-foreign", "aws_organizations_account"),
+	}, []string{"guardduty"}, nil)
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if len(beside.accounts.writes) != 0 {
+		t.Fatalf("account writes = %+v, want none for a foreign organizations resource", beside.accounts.writes)
+	}
+
+	// Non-control-plane aws_resource types are not this pass's input, so a
+	// foreign-account s3 bucket stays ignored instead of quarantining.
+	nonControl, err := runAllStoresPass(t, context.Background(), warningScopeID, []facts.Envelope{
+		warningFindingEnvelope("gd-1", "guardduty"),
+		foreign("s3-foreign", "aws_s3_bucket"),
+	}, []string{"guardduty"}, nil)
+	if err != nil {
+		t.Fatalf("Handle(non-control-plane foreign) error = %v", err)
+	}
+	if got := nonControl.result.SubSignals["input_invalid_facts"]; got != 0 {
+		t.Fatalf("input_invalid_facts for foreign aws_s3_bucket = %v, want 0", got)
+	}
+
+	// Non-AWS scopes have no scope account to compare against, so a valid
+	// control-plane aws_resource is accepted without account-mismatch quarantine.
+	nonAWSScope, err := runAllStoresPass(t, context.Background(), "component:aws-cloud-primary", []facts.Envelope{
+		warningResourceEnvelope("org-non-aws-scope", "aws_organizations_account"),
+	}, nil, nil)
+	if err != nil {
+		t.Fatalf("Handle(non-aws scope) error = %v", err)
+	}
+	if got := nonAWSScope.result.SubSignals["input_invalid_facts"]; got != 0 {
+		t.Fatalf("input_invalid_facts on non-AWS scope = %v, want 0", got)
+	}
+	if len(nonAWSScope.accounts.writes) != 1 {
+		t.Fatalf("account writes on non-AWS scope = %+v, want 1", nonAWSScope.accounts.writes)
 	}
 }

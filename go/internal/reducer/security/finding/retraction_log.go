@@ -72,7 +72,10 @@ func (c batchServiceCoverage) taCoverageReason() string {
 // postureRetractionReason names the strongest evidence that replaced the
 // posture set. Only Inspector2 emits posture rows, so any posture fact is
 // "facts". Inspector2 findings say nothing about postures, so they never count
-// here; a cut posture read ranks below the slice.
+// here. A cut posture read normally ranks below the slice, but it ranks above
+// the slice when the generation has quarantined facts and no decoded
+// evidence: the slice alone would not have replaced the set then, so the
+// slice reason is skipped and the cut is the reason that did.
 func (c batchServiceCoverage) postureRetractionReason() string {
 	if c.hasPostures {
 		return coverageReasonFacts
@@ -83,7 +86,7 @@ func (c batchServiceCoverage) postureRetractionReason() string {
 	if _, ok := c.warningServices["inspector2"]; ok {
 		return coverageReasonWarning
 	}
-	if c.serviceSlice == "inspector2" {
+	if c.serviceSlice == "inspector2" && !c.quarantinedWithoutDecodedEvidence() {
 		return coverageReasonSlice
 	}
 	if _, ok := c.postureCuts["inspector2"]; ok {

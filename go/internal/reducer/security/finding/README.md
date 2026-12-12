@@ -14,9 +14,11 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   `schemadecode.DecodeCloudSecurityFinding`,
   `DecodeCloudResourceVulnerabilityPosture`, `DecodeCloudTrustedAdvisorCheck`,
   `DecodeCloudTrustedAdvisorResource`, `DecodeAWSResource`, or
-  `DecodeAWSWarning`. Invalid payloads quarantine with `input_invalid` without
-  poisoning valid records (an undecodable control-plane `aws_resource` is only
-  WARN-logged). An `aws_warning` whose `service_kind` names no finding
+  `DecodeAWSWarning`. Invalid payloads (including undecodable `aws_resource`
+  facts, #12524) quarantine with `input_invalid` through
+  `factdecode.PartitionDecodeFailures` and `factdecode.RecordQuarantinedFacts`
+  without poisoning valid records; an unsupported schema major fails the work
+  item. An `aws_warning` whose `service_kind` names no finding
   service, or on a dedicated scope another service, is skipped before the
   decode, so neither a malformed payload nor an unsupported schema major on it
   is quarantined or fails the work item.
@@ -31,18 +33,33 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   The pass retracts when the generation names a finding service (finding or
   posture facts, a control-plane resource, or a live `aws_warning` naming
   guardduty, securityhub, or inspector2; `inspector` counts as inspector2) or
-  holds no evidence at all. A generation that holds only other evidence, such
-  as Trusted Advisor facts or an organizations account resource, retracts no
-  findings. A scope dedicated to a finding service retracts that service
-  whenever the pass runs. The finding store prune follows the graph
-  retraction (#12543): a multi-service scope prunes the whole scope, and a
-  dedicated scope sets `FindingGenerationWrite.PruneSourceServices` to the
-  observed services plus the slice's own finding service (both `inspector2`
-  and `inspector` on that slice, which the graph retracts too even when the
-  writer does not list `inspector`), so a service the pass does not retract
-  keeps its Postgres rows as it keeps its graph nodes. A first-generation
-  pass skips graph retraction, so its finding, posture, and Trusted Advisor
-  writes are not complete and prune nothing. A warning counts whatever its `warning_kind` or
+  holds no evidence and no quarantined facts at all. A generation that holds
+  only other evidence, such as Trusted Advisor facts or an organizations
+  account resource, retracts no findings. A scope dedicated to a finding
+  service retracts that service whenever the pass runs unless the generation
+  has quarantined facts and no decoded security or control-plane evidence. The
+  finding store prune follows the graph retraction (#12543): a multi-service
+  scope prunes the whole scope, and a dedicated scope sets
+  `FindingGenerationWrite.PruneSourceServices` to the observed services plus
+  the slice's own finding service (both `inspector2` and `inspector` on that
+  slice, which the graph retracts too even when the writer does not list
+  `inspector`), so a service the pass does not retract keeps its Postgres rows
+  as it keeps its graph nodes. A first-generation pass skips graph retraction,
+  so its finding, posture, and Trusted Advisor writes are not complete and
+  prune nothing. A control-plane `aws_resource` whose `account_id` is not the
+  AWS scope's account is quarantined as `input_invalid`, covers no service, and
+  writes no foreign account metadata. An undecodable `aws_resource` missing
+  `resource_type` is quarantined as `input_invalid`, and when valid sibling
+  findings are present it cannot be attributed to Inspector2 specifically. When
+  a generation has quarantined facts and no decoded security or control-plane
+  evidence (#12524) — decoded finding, posture, or Trusted Advisor facts,
+  account metadata, a control-plane resource, or a covering warning — even if
+  unrelated non-security facts or an inspector2 `posture-truncated` warning sit
+  beside them, it does not count as empty, so finding retraction is skipped in
+  the graph and Postgres read-model stores on either multi-service or dedicated
+  sliced scopes (a genuinely empty generation with zero facts and zero
+  quarantined facts still retracts as before; a cut posture read is the
+  posture exception below). A warning counts whatever its `warning_kind` or
   `error_class`, because the collector attempted the service in this
   generation, so its records in the generation are its whole answer. Records it
   did commit (a truncation or partial-unavailability warning can sit beside
@@ -75,9 +92,10 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   the finding sources the graph lists, because a resource can hold a posture
   with no finding. A generation that names inspector2 through findings only is
   not absent and leaves postures alone. Nor is inspector2 absent when the pass
-  quarantined its evidence for the scope's account (a posture fact, or an
-  `aws_warning` or finding naming inspector2 or `inspector`): malformed input
-  never turns into absence. A quarantined fact naming another account does not
+  quarantined its evidence for the scope's account (a posture fact, an
+  `aws_inspector2_account` control-plane resource, or an `aws_warning` or
+  finding naming inspector2 or `inspector`): malformed input never turns into
+  absence. A quarantined fact naming another account does not
   count; one with no readable `account_id` does. A dedicated scope for another service,
   and a multi-service pass that retracts no findings, never touch postures.
 - **Cut Posture Reads (eshu-hq/eshu#12540)**: An inspector2 `aws_warning`
@@ -85,9 +103,14 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   `posture-truncated` covers no finding service, because
   the posture read emits no finding, so it changes no finding retraction: the
   rest of the generation decides it, and a generation holding only that warning
-  retracts findings like an empty one, on a dedicated or multi-service slice
-  too. The pass still replaces the posture set: the rows the cut read emitted
-  plus the rows the collector host carried forward. Rows past the carry age
+  (with no quarantined facts) retracts findings like an empty one, on a
+  dedicated or multi-service slice too; if quarantined facts sit beside it with
+  no decoded security or control-plane evidence, finding retraction is
+  skipped. The pass still replaces the posture set — the rows the cut read
+  emitted plus the rows the collector host carried forward — unless no decoded
+  Inspector2 posture, control-plane resource, or non-truncation warning sits
+  beside quarantined Inspector2 posture or control-plane evidence, in which
+  case postures stay untouched. Rows past the carry age
   bound are absent from that set and prune. The same effect on a GuardDuty or
   Security Hub warning is an ordinary loader failure of that service: it
   decides the posture set as the plain failure does (see Posture Retraction).
@@ -146,9 +169,9 @@ logs one
 `coverage_reason` (`facts`, `control_plane`, `warning`, `slice`,
 `empty_generation`, `absent`), and `active_findings`; a `warning` record also
 names the `warning_kind` and `error_class`. `empty_generation` means the
-generation holds no finding, posture, Trusted Advisor, or control-plane facts
-and no covering warning; `absent` means it holds some of those, but none for
-that service. A source listed under the legacy `inspector` token takes its
+generation holds no finding, posture, Trusted Advisor, or control-plane facts,
+no covering warning, and no quarantined facts; `absent` means it holds some of
+those, but none for that service. A source listed under the legacy `inspector` token takes its
 reason from `inspector2` evidence. A Trusted Advisor retraction a warning
 covered logs `trusted advisor checks retracted` with `coverage_reason`
 (`facts` outranks `warning`, as for finding services), `warning_kind`,

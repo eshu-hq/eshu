@@ -189,3 +189,87 @@ func TestQuarantineAccountIDNormalization(t *testing.T) {
 		})
 	}
 }
+
+// TestQuarantinedInspector2ControlPlaneResourceKeepsPostures proves a
+// quarantined aws_inspector2_account aws_resource for this scope's account
+// (or with an unreadable account_id) keeps inspector2 from counting as absent
+// beside a valid sibling finding, matching #12666.
+func TestQuarantinedInspector2ControlPlaneResourceKeepsPostures(t *testing.T) {
+	records := capturePostureRetractionRecords(t)
+	guardDuty := warningFindingEnvelope("gd-1", "guardduty")
+
+	badInspectorAcct := func(account any) facts.Envelope {
+		p := map[string]any{
+			"resource_type": "aws_inspector2_account",
+			"resource_id":   "123456789012",
+		}
+		if account != nil {
+			p["account_id"] = account
+		}
+		return malformedAWSResourceEnvelope("res-insp-bad", p)
+	}
+
+	for _, tc := range []struct {
+		name      string
+		envelopes []facts.Envelope
+		wantKept  bool
+	}{
+		{"same account malformed inspector2 resource", []facts.Envelope{guardDuty, badInspectorAcct("123456789012")}, true},
+		{"unreadable account malformed inspector2 resource", []facts.Envelope{guardDuty, badInspectorAcct(nil)}, true},
+		{"whitespace-padded resource_type malformed inspector2 resource", []facts.Envelope{guardDuty, malformedAWSResourceEnvelope("res-insp-ws", map[string]any{
+			"account_id": "123456789012", "resource_type": "  aws_inspector2_account  ", "resource_id": "123456789012",
+		})}, true},
+		{"other account malformed inspector2 resource", []facts.Envelope{guardDuty, badInspectorAcct(otherAccountID)}, false},
+		{"malformed guardduty detector resource", []facts.Envelope{guardDuty, malformedAWSResourceEnvelope("res-gd-bad", map[string]any{
+			"account_id": "123456789012", "resource_type": "aws_guardduty_detector", "resource_id": "det-1",
+		})}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := seedPosture(t, warningScopeID)
+			records()
+
+			reducePostureGeneration(t, state, warningScopeID, "gen-2", []string{"guardduty"}, tc.envelopes...)
+
+			wantPostures, wantWrites := 0, 1
+			if tc.wantKept {
+				wantPostures, wantWrites = 1, 0
+			}
+			if len(state.graph.nodes) != wantPostures || len(state.store.rows) != wantPostures || state.store.writes != wantWrites {
+				t.Fatalf("graph = %v, rows = %v, writes = %d; want %d postures and %d writes",
+					state.graph.nodes, state.store.rows, state.store.writes, wantPostures, wantWrites)
+			}
+			if logged := records(); len(logged) != wantWrites {
+				t.Fatalf("posture retraction records = %v, want %d", logged, wantWrites)
+			}
+		})
+	}
+}
+
+// TestPostureTruncatedWithQuarantinedInspector2PostureEvidenceKeepsPostures
+// proves a cut posture read does not wipe postures when the generation's
+// Inspector2 posture or control-plane evidence was quarantined undecodable:
+// the cut's row set cannot be trusted as complete (eshu-hq/eshu#12524).
+func TestPostureTruncatedWithQuarantinedInspector2PostureEvidenceKeepsPostures(t *testing.T) {
+	badInspectorAcct := malformedAWSResourceEnvelope("res-insp-bad", map[string]any{
+		"account_id": "123456789012", "resource_type": "aws_inspector2_account", "resource_id": "123456789012",
+	})
+	for _, tc := range []struct {
+		name string
+		bad  facts.Envelope
+	}{
+		{"undecodable posture", malformedPosture()},
+		{"undecodable inspector2 account resource", badInspectorAcct},
+	} {
+		for _, scopeID := range []string{warningScopeID, warningScopeID + ":core", warningScopeID + ":inspector2"} {
+			t.Run(tc.name+"/"+scopeID, func(t *testing.T) {
+				state := seedPosture(t, scopeID)
+				reducePostureGeneration(t, state, scopeID, "gen-2", []string{"inspector2"},
+					postureCutWarning("w-cut"), tc.bad)
+				if len(state.graph.nodes) != 1 || len(state.store.rows) != 1 || state.store.writes != 0 {
+					t.Fatalf("graph = %v, rows = %v, writes = %d; want prior posture untouched",
+						state.graph.nodes, state.store.rows, state.store.writes)
+				}
+			})
+		}
+	}
+}

@@ -240,3 +240,40 @@ func TestOtherInspector2WarningsStillCoverFindings(t *testing.T) {
 		t.Fatalf("finding outcome = %+v, want inspector2 retracted as warning-covered", outcome)
 	}
 }
+
+// TestPostureTruncatedWithMalformedFindingKeepsFindingsAndReplacesPostures proves
+// that a valid posture-truncated warning beside a malformed finding still
+// replaces postures (per #12540) without treating findings as empty or wiping
+// prior findings on either an unsliced or an inspector2 slice scope.
+func TestPostureTruncatedWithMalformedFindingKeepsFindingsAndReplacesPostures(t *testing.T) {
+	records := capturePostureRetractionRecords(t)
+
+	for _, scopeID := range []string{warningScopeID, warningScopeID + ":inspector2"} {
+		t.Run(scopeID, func(t *testing.T) {
+			records()
+			run, err := runAllStoresPass(t, context.Background(), scopeID, []facts.Envelope{
+				postureCutWarning("w-cut"),
+				malformedServiceFinding("inspector2"),
+			}, []string{"guardduty", "inspector2"}, nil)
+			if err != nil {
+				t.Fatalf("Handle() error = %v", err)
+			}
+			if got := run.result.SubSignals["input_invalid_facts"]; got != 1 {
+				t.Fatalf("input_invalid_facts = %v, want 1", got)
+			}
+			if len(run.writer.retracts) != 0 || len(run.findings.writes) != 0 {
+				t.Fatalf("findings touched: retracts=%+v writes=%+v, want none", run.writer.retracts, run.findings.writes)
+			}
+			if len(run.writer.postureRetracts) != 1 || len(run.postures.writes) != 1 || !run.postures.writes[0].Complete {
+				t.Fatalf("posture retracts=%d writes=%+v, want 1 complete replace", len(run.writer.postureRetracts), run.postures.writes)
+			}
+			// On the inspector2 slice the quarantined-only finding evidence must
+			// keep the slice reason from outranking the cut: dropping the
+			// !quarantinedWithoutDecodedEvidence() guard would log "slice".
+			logged := records()
+			if len(logged) != 1 || logged[0]["coverage_reason"] != coverageReasonPostureTruncated {
+				t.Fatalf("posture retraction records = %v, want one %q record", logged, coverageReasonPostureTruncated)
+			}
+		})
+	}
+}
