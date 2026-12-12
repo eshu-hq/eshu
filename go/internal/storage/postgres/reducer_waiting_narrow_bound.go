@@ -318,7 +318,7 @@ func (q ReducerQueue) retryWithAtomicPark(
 	// backoff (#12143). A deadlocked attempt rolled back whole, so re-running
 	// the transaction is idempotent; recordRetryOutcome fires inside
 	// parkTransactionOnce, only after the commit that sticks.
-	parked := false
+	var parked bool
 	for attempt := 1; ; attempt++ {
 		var err error
 		parked, err = q.parkTransactionOnce(ctx, beginner, intent, entry, plan, query, args, requeueReason, retryFailureClass, now)
@@ -351,8 +351,9 @@ func (q ReducerQueue) retryWithAtomicPark(
 
 // parkTransactionOnce runs one attempt of the park transaction: the
 // lease-fenced retry UPDATE, the wait-row INSERT(s), and COMMIT. parked is
-// false only on the 54000 fallback, which commits the retry without a wait
-// row and so has no key for the caller to re-check.
+// meaningful only when err is nil, and is then false only on the 54000
+// fallback, which commits the retry without a wait row and so has no key for
+// the caller to re-check.
 func (q ReducerQueue) parkTransactionOnce(
 	ctx context.Context,
 	beginner db.Beginner,
