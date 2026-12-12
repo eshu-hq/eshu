@@ -35,7 +35,9 @@ interface DependenciesResponse {
 // dependencyRowFromRecord maps one API dependency record to the view model,
 // preferring the related_package label and falling back to the related package
 // id when the registry did not record a clean name (some versions report the
-// version string as the name).
+// version string as the name). Without a server edge_id the row key is derived
+// from the edge's content, so the same edge keeps one key across pages and two
+// edges at the same index on different pages never collide.
 export function dependencyRowFromRecord(record: DependencyRecord, index: number): DependencyRow {
   const direction = record.direction === "reverse" ? "reverse" : "forward";
   return {
@@ -49,8 +51,21 @@ export function dependencyRowFromRecord(record: DependencyRecord, index: number)
     range: record.dependency_range ?? "",
     dependencyType: record.dependency_type ?? "",
     optional: Boolean(record.optional),
-    edgeId: record.edge_id || `dep-${index}`,
+    edgeId: record.edge_id || contentEdgeKey(record) || `dep-${index}`,
   };
+}
+
+// contentEdgeKey joins the fields that identify one dependency edge; empty
+// when the record carries none of them.
+function contentEdgeKey(record: DependencyRecord): string {
+  const parts = [
+    record.anchor_package_id || record.anchor_package || "",
+    record.declaring_version ?? "",
+    record.related_package_id || record.related_package || "",
+    record.dependency_range ?? "",
+    record.dependency_type ?? "",
+  ];
+  return parts.every((part) => part === "") ? "" : `dep:${parts.join("|")}`;
 }
 
 // dependenciesPath builds the GET /api/v0/dependencies query string from a

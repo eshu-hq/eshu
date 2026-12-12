@@ -188,4 +188,29 @@ describe("demoClient", () => {
     expect(env.data?.observed_commit).toBe("");
     expect(env.data?.unobserved_push).not.toBeNull();
   });
+
+  it("serves a demo ecosystem dependency graph for the default Dependencies tab", async () => {
+    const client = createDemoApiClient();
+
+    const env = await client.get<{
+      scope: string;
+      repositories: { id: string; name: string; edges: { target_id: string }[] }[];
+    }>("/api/v0/ecosystem/dependency-graph?scope=connected&include_summaries=true");
+
+    expect(env.error).toBeNull();
+    expect(env.data?.scope).toBe("connected");
+    const ids = new Set(demoRepositories.map((repo) => repo.id));
+    expect(env.data?.repositories.map((repo) => repo.id).every((id) => ids.has(id))).toBe(true);
+    const edgeTargets = env.data?.repositories.flatMap((repo) =>
+      repo.edges.map((e) => e.target_id),
+    );
+    expect(edgeTargets?.length).toBeGreaterThan(0);
+    expect(edgeTargets?.every((id) => ids.has(id))).toBe(true);
+
+    const platform = await client.get<{ scope: string; repositories: unknown[] }>(
+      "/api/v0/ecosystem/dependency-graph?scope=platform&include_summaries=true",
+    );
+    expect(platform.data?.scope).toBe("platform");
+    expect(platform.data?.repositories).toEqual([]);
+  });
 });

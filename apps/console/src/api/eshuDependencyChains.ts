@@ -85,6 +85,9 @@ export interface DependencyChainPage {
   readonly chains: readonly DependencyChain[];
   readonly repositoryId: string;
   readonly truncated: boolean;
+  // nextCursor names the keyset position of the following page; null when the
+  // server reported no further page.
+  readonly nextCursor: { readonly afterCorrelationId: string } | null;
   readonly truth: EshuTruth | null;
 }
 
@@ -120,24 +123,29 @@ function chainFromRecord(record: DependencyChainRecord): DependencyChain {
 
 // loadDependencyChains runs one bounded repo-scoped chain lookup and returns a
 // typed page with truth metadata. The repository selector may be a canonical id
-// or a human selector (name, slug, path, or remote URL).
+// or a human selector (name, slug, path, or remote URL). A non-empty
+// afterCorrelationId requests the page after that keyset position.
 export async function loadDependencyChains(
   client: EshuApiClient,
   repository: string,
   limit = 50,
+  afterCorrelationId?: string,
 ): Promise<DependencyChainPage> {
   const params = new URLSearchParams();
   params.set("repository_id", repository);
   params.set("limit", String(limit));
+  if (afterCorrelationId) params.set("after_correlation_id", afterCorrelationId);
   const env = await client.get<DependencyChainsResponse>(
     `/api/v0/package-registry/dependency-chains?${params.toString()}`,
   );
   if (env.error) throw new EshuEnvelopeError(env.error);
   const records = env.data?.chains ?? [];
+  const after = env.data?.next_cursor?.after_correlation_id ?? "";
   return {
     chains: records.map(chainFromRecord),
     repositoryId: env.data?.repository_id ?? repository,
     truncated: Boolean(env.data?.truncated),
+    nextCursor: after !== "" ? { afterCorrelationId: after } : null,
     truth: env.truth,
   };
 }

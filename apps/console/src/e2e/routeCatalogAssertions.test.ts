@@ -12,6 +12,39 @@ describe("consoleRoutes catalog", () => {
     expect(workflow.workspaceOutcomeSelector).toContain('[aria-label="Service Atlas"]');
   });
 
+  it("keeps the split-out security routes in their catalog position", () => {
+    const paths = consoleRoutes.map((route) => route.path);
+    const start = paths.indexOf("/surface-inventory");
+    expect(paths.slice(start, start + 9)).toEqual([
+      "/surface-inventory",
+      "/security",
+      "/findings",
+      "/vulnerabilities",
+      "/secrets-iam",
+      "/sbom",
+      "/exposure",
+      "/dependencies",
+      "/dead-code",
+    ]);
+  });
+
+  it("drives the Dependencies default Repository Graph tab, not a secondary tab", () => {
+    const workflow = consoleRoutes.find((route) => route.path === "/dependencies")?.workflow;
+    expect(workflow?.id).toBe("dependencies-live-workbench");
+    expect(workflow?.kind).toBe("state");
+    if (workflow?.kind !== "state") return;
+
+    expect(workflow.anySelectors).toEqual([
+      '[aria-label="Repository dependency workbench"] tbody .t-name',
+    ]);
+    expect(workflow.emptyStates?.[0]?.exactText).toBe(
+      "No repositories with verified cross-repo edges in this scope yet.",
+    );
+    expect(JSON.stringify(workflow.requiredResponses)).toContain(
+      "/api/v0/ecosystem/dependency-graph",
+    );
+  });
+
   it("covers every route exposed by the sidebar navigation", () => {
     const catalogPaths = new Set(consoleRoutes.map((route) => route.path));
     const missingPaths = NAV_ITEMS.map((item) => item.to).filter((path) => !catalogPaths.has(path));

@@ -213,6 +213,13 @@ export async function demoResponse(
     const { sbomAttachments } = await import("./demoSupplyChainFixtures");
     return { capability: "supply_chain.sbom_attestation_attachments.list", data: sbomAttachments };
   }
+  if (method === "GET" && path === "/api/v0/ecosystem/dependency-graph") {
+    const { demoEcosystemDependencyGraph } = await import("./demoSupplyChainFixtures");
+    return {
+      capability: "platform_impact.context_overview",
+      data: demoEcosystemDependencyGraph(params.get("scope") ?? "connected"),
+    };
+  }
   if (method === "GET" && path === "/api/v0/dependencies") {
     const { dependencyList } = await import("./demoSupplyChainFixtures");
     return { capability: "dependencies.list", data: dependencyList };
