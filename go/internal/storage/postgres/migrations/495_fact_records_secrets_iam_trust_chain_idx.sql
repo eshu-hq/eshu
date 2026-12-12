@@ -14,8 +14,9 @@
 -- tiny by comparison (about 3.2k seed rows in the live Kubernetes scope),
 -- so this partial index stays small and an ordered scan over it replaces
 -- the per-generation sweep. The (observed_at, fact_id) key matches the
--- query's ORDER BY and keyset cursor; scope_id and generation_id ride
--- along for the seed-generation exclusion and active-generation probe.
+-- query's ORDER BY and keyset cursor. The index carries no INCLUDE
+-- columns, because the query selects payload, so no index-only scan is
+-- possible and extra columns would only widen every entry.
 --
 -- The kind list must stay byte-identical to the query's literal IN list,
 -- secretsIAMTrustChainExpansionFactKinds, and the Go bootstrap DDL
@@ -27,7 +28,6 @@
 -- mode so fact writers keep running during the build.
 CREATE INDEX CONCURRENTLY IF NOT EXISTS fact_records_secrets_iam_trust_chain_idx
     ON fact_records (observed_at ASC, fact_id ASC)
-    INCLUDE (scope_id, generation_id)
     WHERE fact_kind IN (
         'aws_iam_principal',
         'aws_iam_trust_policy',

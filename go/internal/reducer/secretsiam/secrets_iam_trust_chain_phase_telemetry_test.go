@@ -5,9 +5,11 @@ package secretsiam
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
@@ -102,6 +104,59 @@ func TestSecretsIAMTrustChainHandlerEmitsPhaseTimings(t *testing.T) {
 		if !events[want] {
 			t.Fatalf("missing phase event %q; got %v", want, events)
 		}
+	}
+}
+
+var errPhaseTelemetryLoadFailed = errors.New("phase telemetry load failed")
+
+type failingSecretsIAMTrustChainEvidenceLoader struct{}
+
+func (failingSecretsIAMTrustChainEvidenceLoader) LoadSecretsIAMTrustChainEvidence(
+	context.Context,
+	reducercontract.Intent,
+) ([]facts.Envelope, SecretsIAMTrustChainLoadStats, error) {
+	return nil, SecretsIAMTrustChainLoadStats{}, errPhaseTelemetryLoadFailed
+}
+
+// TestSecretsIAMTrustChainHandlerMarksSpanErrorOnLoadFailure proves a failed
+// intent does not leave its span looking successful: the error is recorded
+// and the span status is Error, so trace searches for failures find it.
+func TestSecretsIAMTrustChainHandlerMarksSpanErrorOnLoadFailure(t *testing.T) {
+	t.Parallel()
+
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+
+	handler := SecretsIAMTrustChainHandler{
+		EvidenceLoader: failingSecretsIAMTrustChainEvidenceLoader{},
+		Writer:         &recordingSecretsIAMTrustChainWriter{},
+		Tracer:         provider.Tracer("secretsiam-test"),
+	}
+	_, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-1",
+		ScopeID:      "aws-scope",
+		GenerationID: "aws-gen",
+		Domain:       reducercontract.DomainSecretsIAMTrustChain,
+	})
+	if !errors.Is(err, errPhaseTelemetryLoadFailed) {
+		t.Fatalf("Handle() error = %v, want wrapped load failure", err)
+	}
+	spans := recorder.Ended()
+	if got, want := len(spans), 1; got != want {
+		t.Fatalf("ended spans = %d, want %d", got, want)
+	}
+	if got := spans[0].Status().Code; got != codes.Error {
+		t.Fatalf("span status = %v, want %v", got, codes.Error)
+	}
+	hasException := false
+	for _, event := range spans[0].Events() {
+		if event.Name == "exception" {
+			hasException = true
+		}
+	}
+	if !hasException {
+		t.Fatalf("span has no exception event; events = %v", spans[0].Events())
 	}
 }
 

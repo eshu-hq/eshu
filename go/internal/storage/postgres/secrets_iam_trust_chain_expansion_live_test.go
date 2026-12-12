@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"net/url"
 	"os"
 	"strings"
@@ -27,8 +28,11 @@ import (
 // decision. Both the first-page and cursor statements must plan from
 // fact_records_secrets_iam_trust_chain_idx under a forced generic plan (the
 // mode the services get through database/sql), the keyset index must not
-// appear, and the loader must return only the active cross-scope match --
+// appear, and the loader must return only the active cross-scope matches --
 // not the seed generation, not an inactive generation, not a tombstone.
+// More than one production page of matches shares a single observed_at, so
+// the (observed_at, fact_id) keyset must return every matching row exactly
+// once across the page boundary: none skipped, none repeated.
 func TestSecretsIAMTrustChainExpansionUsesPartialIndexLive(t *testing.T) {
 	const (
 		schema    = "eshu_12614_secrets_iam_expansion_live"
@@ -37,6 +41,15 @@ func TestSecretsIAMTrustChainExpansionUsesPartialIndexLive(t *testing.T) {
 		saKey     = "sha256:service-account"
 	)
 
+	// The postgres-scheduled disposable_storage job sets this pair with its
+	// DISPOSABLE opt-in instead of ESHU_POSTGRES_TEST_DSN, so bridge it onto
+	// the local-run variable; local runs keep using ESHU_POSTGRES_TEST_DSN.
+	if bridged := strings.TrimSpace(os.Getenv("ESHU_TEST_SECRETS_IAM_EXPANSION_POSTGRES_DSN")); bridged != "" {
+		if os.Getenv("ESHU_TEST_SECRETS_IAM_EXPANSION_POSTGRES_DISPOSABLE") != "1" {
+			t.Fatal("ESHU_TEST_SECRETS_IAM_EXPANSION_POSTGRES_DSN is set without ESHU_TEST_SECRETS_IAM_EXPANSION_POSTGRES_DISPOSABLE=1")
+		}
+		t.Setenv("ESHU_POSTGRES_TEST_DSN", bridged)
+	}
 	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
 	if dsn == "" {
 		t.Skip("set ESHU_POSTGRES_TEST_DSN to run the live #12614 secrets/IAM expansion proof")
@@ -169,6 +182,32 @@ ANALYZE scope_generations;
 		t.Fatalf("seed expansion proof fixture: %v", err)
 	}
 
+	// One more than a full production page of additional matches, every row
+	// at the same observed_at as match-irsa, so the page boundary falls
+	// inside a single observed_at value and only the fact_id half of the
+	// keyset cursor can separate the pages.
+	bulkMatches := listFactsByKindPageSize + 1
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_records (
+    fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+    collector_kind, source_confidence, source_system, source_fact_key,
+    observed_at, ingested_at, is_tombstone, payload
+)
+SELECT 'page-match-' || lpad(i::text, 4, '0'),
+       'aws-scope', 'aws-gen', 'eks_irsa_annotation',
+       'eks_irsa_annotation:page-match-' || i, '1.0.0',
+       'secrets_iam_posture', 'reported', 'secrets_iam_posture',
+       'page-match-' || lpad(i::text, 4, '0'),
+       TIMESTAMPTZ '2026-06-02 12:00:00+00', TIMESTAMPTZ '2026-06-02 12:00:00+00', FALSE,
+       jsonb_build_object('service_account_join_key', '`+saKey+`')
+FROM generate_series(1, $1) AS i
+`, bulkMatches); err != nil {
+		t.Fatalf("seed expansion pagination matches: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "ANALYZE fact_records"); err != nil {
+		t.Fatalf("analyze expansion pagination matches: %v", err)
+	}
+
 	definitions := secretsIAMTrustChainIndexDefinitions(t)
 	for pass := 1; pass <= 2; pass++ {
 		if err := ApplyDefinitions(ctx, SQLDB{DB: db}, definitions); err != nil {
@@ -182,24 +221,47 @@ ANALYZE scope_generations;
 	anchors := emptySecretsIAMTrustChainAnchors()
 	anchors.serviceAccountJoinKeys.add(saKey)
 	store := NewFactStore(SQLDB{DB: db})
-	loaded, err := store.listActiveSecretsIAMTrustChainFacts(ctx, anchors, seedScope, seedGen, nil)
+	loaded, err := store.listActiveSecretsIAMTrustChainFacts(ctx, anchors, seedScope, seedGen)
 	if err != nil {
 		t.Fatalf("listActiveSecretsIAMTrustChainFacts() error = %v, want nil", err)
 	}
-	if got, want := len(loaded), 1; got != want {
-		t.Fatalf("loaded facts = %d, want %d (%#v)", got, want, loaded)
+	wantIDs := map[string]int{"match-irsa": 1}
+	for i := 1; i <= bulkMatches; i++ {
+		wantIDs[fmt.Sprintf("page-match-%04d", i)] = 1
 	}
-	if got := loaded[0].FactID; got != "match-irsa" {
-		t.Fatalf("loaded fact = %q, want match-irsa", got)
+	if got, want := len(loaded), len(wantIDs); got != want {
+		t.Fatalf("loaded facts = %d, want %d", got, want)
+	}
+	gotIDs := map[string]int{}
+	for i, envelope := range loaded {
+		gotIDs[envelope.FactID]++
+		if i > 0 {
+			prev := loaded[i-1]
+			if envelope.ObservedAt.Before(prev.ObservedAt) ||
+				(envelope.ObservedAt.Equal(prev.ObservedAt) && envelope.FactID <= prev.FactID) {
+				t.Fatalf("loaded order breaks at %d: (%s, %q) then (%s, %q)",
+					i, prev.ObservedAt, prev.FactID, envelope.ObservedAt, envelope.FactID)
+			}
+		}
+	}
+	for id := range wantIDs {
+		if gotIDs[id] != 1 {
+			t.Fatalf("matching fact %q returned %d times, want exactly once", id, gotIDs[id])
+		}
+	}
+	for id := range gotIDs {
+		if wantIDs[id] != 1 {
+			t.Fatalf("unexpected fact %q returned (seed, stale, tombstone, or non-match leaked)", id)
+		}
 	}
 
 	for _, mode := range []string{"auto", "force_generic_plan"} {
 		assertSecretsIAMExpansionPlan(ctx, t, db, mode, "first", listActiveSecretsIAMTrustChainFactsQuery,
-			"text[], text[], text[], text[], text[], text[], text[], text, text, text[], int",
-			"ARRAY['"+saKey+"']::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], '"+seedScope+"', '"+seedGen+"', ARRAY[]::text[], 500")
+			"text[], text[], text[], text[], text[], text[], text[], text, text, int",
+			"ARRAY['"+saKey+"']::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], '"+seedScope+"', '"+seedGen+"', 500")
 		assertSecretsIAMExpansionPlan(ctx, t, db, mode, "cursor", listActiveSecretsIAMTrustChainFactsCursorQuery,
-			"text[], text[], text[], text[], text[], text[], text[], text, text, text[], timestamptz, text, int",
-			"ARRAY['"+saKey+"']::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], '"+seedScope+"', '"+seedGen+"', ARRAY[]::text[], TIMESTAMPTZ '2026-06-02 11:00:00+00', 'a', 500")
+			"text[], text[], text[], text[], text[], text[], text[], text, text, timestamptz, text, int",
+			"ARRAY['"+saKey+"']::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], '"+seedScope+"', '"+seedGen+"', TIMESTAMPTZ '2026-06-02 11:00:00+00', 'a', 500")
 	}
 }
 

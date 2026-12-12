@@ -581,7 +581,7 @@ import (
 // 495 (#12614) adds the concurrent secrets/IAM trust-chain expansion partial
 // index (520 = 519 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "7693698ec5434af7543c90c2818256698fc9c33d80545ba37f93bcc64ddc0c3d"
+	goldenBootstrapDefinitionsDigest = "70dd8ed9d367298a37c7189e33d2bd43eeda54a1022a7c2beb21f9e583890767"
 	goldenBootstrapDefinitionsCount  = 520
 )
 

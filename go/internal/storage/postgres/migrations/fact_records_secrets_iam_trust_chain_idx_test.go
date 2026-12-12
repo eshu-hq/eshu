@@ -30,10 +30,12 @@ func TestSecretsIAMTrustChainIndexMigrationShape(t *testing.T) {
 	if strings.Count(code, ";") != 1 {
 		t.Fatalf("migration 495 must hold exactly one statement, got %d semicolons:\n%s", strings.Count(code, ";"), code)
 	}
+	if strings.Contains(code, "INCLUDE") {
+		t.Fatalf("migration 495 carries useless INCLUDE columns:\n%s", code)
+	}
 	for _, want := range []string{
 		"CREATE INDEX CONCURRENTLY IF NOT EXISTS fact_records_secrets_iam_trust_chain_idx",
 		"ON fact_records (observed_at ASC, fact_id ASC)",
-		"INCLUDE (scope_id, generation_id)",
 		"is_tombstone = FALSE",
 		"'aws_iam_principal'",
 		"'k8s_service_account'",

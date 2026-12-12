@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
@@ -226,7 +227,9 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 	loadDuration := time.Since(loadStart)
 	recordTrustChainPhase(span, "secrets_iam_trust_chain.load", loadDuration)
 	if err != nil {
-		return reducercontract.Result{}, fmt.Errorf("load secrets/IAM trust-chain evidence: %w", err)
+		err = fmt.Errorf("load secrets/IAM trust-chain evidence: %w", err)
+		recordTrustChainSpanError(span, err)
+		return reducercontract.Result{}, err
 	}
 	if span != nil {
 		span.SetAttributes(
@@ -253,6 +256,7 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 	buildDuration := time.Since(buildStart)
 	recordTrustChainPhase(span, "secrets_iam_trust_chain.build", buildDuration)
 	if err != nil {
+		recordTrustChainSpanError(span, err)
 		return reducercontract.Result{}, err
 	}
 	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSecretsIAMTrustChain, intent.ScopeID, intent.GenerationID, quarantined)
@@ -269,7 +273,9 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 	writeDuration := time.Since(writeStart)
 	recordTrustChainPhase(span, "secrets_iam_trust_chain.write", writeDuration)
 	if err != nil {
-		return reducercontract.Result{}, fmt.Errorf("write secrets/IAM trust-chain read models: %w", err)
+		err = fmt.Errorf("write secrets/IAM trust-chain read models: %w", err)
+		recordTrustChainSpanError(span, err)
+		return reducercontract.Result{}, err
 	}
 	// The graph-projection intent exists only from here: the projection
 	// handler loads the read models this write just committed, and no other
@@ -284,7 +290,9 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 			ctx, intent.ScopeID, intent.GenerationID, intent.SourceSystem,
 		); err != nil {
 			recordTrustChainPhase(span, "secrets_iam_trust_chain.follow_up", time.Since(followUpStart))
-			return reducercontract.Result{}, fmt.Errorf("enqueue secrets/IAM graph projection follow-up: %w", err)
+			err = fmt.Errorf("enqueue secrets/IAM graph projection follow-up: %w", err)
+			recordTrustChainSpanError(span, err)
+			return reducercontract.Result{}, err
 		}
 	}
 	followUpDuration := time.Since(followUpStart)
@@ -312,6 +320,16 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 		CanonicalWrites: writeResult.FactsWritten,
 		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
+}
+
+// recordTrustChainSpanError marks the handler span as failed so a failed
+// intent does not look successful in trace search. A nil span is a no-op.
+func recordTrustChainSpanError(span trace.Span, err error) {
+	if span == nil || err == nil {
+		return
+	}
+	span.RecordError(err)
+	span.SetStatus(codes.Error, err.Error())
 }
 
 // recordTrustChainPhase adds one duration event for a handler phase. A nil

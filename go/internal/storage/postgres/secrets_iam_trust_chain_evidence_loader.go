@@ -64,8 +64,10 @@ var secretsIAMTrustChainExpansionFactKinds = []string{
 // active generation of the full fact table (#12614). The active-generation
 // check is an EXISTS probe evaluated per surviving candidate, never the
 // driving join. The seed generation is excluded because ListFactsByKind
-// already loaded it in full, and $10 drops fact IDs loaded by earlier
-// passes so frontier passes never re-read them.
+// already loaded it in full. There is no already-loaded fact_id exclusion:
+// a parameter array there would cost a linear per-row compare under a
+// generic plan, and a frontier pass that re-reads a row an earlier pass
+// loaded is de-duped in Go by appendUniqueSecretsIAMEnvelope instead.
 const secretsIAMTrustChainExpansionSelect = `
 SELECT
     fact.fact_id,
@@ -117,7 +119,6 @@ WHERE fact.fact_kind IN (
         AND generation.status = 'active'
   )
   AND NOT (fact.scope_id = $8 AND fact.generation_id = $9)
-  AND fact.fact_id <> ALL($10::text[])
   AND (
       fact.payload->>'service_account_join_key' = ANY($1::text[])
       OR fact.payload->'bound_service_account_join_keys' ?| $1::text[]
@@ -138,19 +139,21 @@ WHERE fact.fact_kind IN (
 
 const listActiveSecretsIAMTrustChainFactsQuery = secretsIAMTrustChainExpansionSelect + `
 ORDER BY fact.observed_at ASC, fact.fact_id ASC
-LIMIT $11
+LIMIT $10
 `
 
 const listActiveSecretsIAMTrustChainFactsCursorQuery = secretsIAMTrustChainExpansionSelect + `
-  AND (fact.observed_at, fact.fact_id) > ($11::timestamptz, $12::text)
+  AND (fact.observed_at, fact.fact_id) > ($10::timestamptz, $11::text)
 ORDER BY fact.observed_at ASC, fact.fact_id ASC
-LIMIT $13
+LIMIT $12
 `
 
 // LoadSecretsIAMTrustChainEvidence loads a redaction-safe source packet for the
 // secrets/IAM trust-chain reducer. It starts from the triggering
 // scope/generation and expands only through explicit join anchors across active
-// generations.
+// generations. The returned Truncated stat is true only when the last allowed
+// pass discovers join anchors that were never queried; a last pass that adds
+// facts whose anchors were all already queried expanded fully (#12614).
 func (s FactStore) LoadSecretsIAMTrustChainEvidence(
 	ctx context.Context,
 	intent reducercontract.Intent,
@@ -184,7 +187,7 @@ func (s FactStore) LoadSecretsIAMTrustChainEvidence(
 	for pass := 0; pass < secretsIAMTrustChainMaxExpansionPasses && frontier.hasAny(); pass++ {
 		passes++
 		page, err := s.listActiveSecretsIAMTrustChainFacts(
-			ctx, frontier, intent.ScopeID, intent.GenerationID, sortedSeenFactIDs(seen),
+			ctx, frontier, intent.ScopeID, intent.GenerationID,
 		)
 		if err != nil {
 			return nil, secretsiam.SecretsIAMTrustChainLoadStats{}, err
@@ -214,28 +217,18 @@ func (s FactStore) LoadSecretsIAMTrustChainEvidence(
 	}, nil
 }
 
-func sortedSeenFactIDs(seen map[string]struct{}) []string {
-	out := make([]string, 0, len(seen))
-	for factID := range seen {
-		out = append(out, factID)
-	}
-	slices.Sort(out)
-	return out
-}
-
 func (s FactStore) listActiveSecretsIAMTrustChainFacts(
 	ctx context.Context,
 	anchors secretsIAMTrustChainAnchors,
 	seedScopeID string,
 	seedGenerationID string,
-	excludeFactIDs []string,
 ) ([]facts.Envelope, error) {
 	var loaded []facts.Envelope
 	var cursorObservedAt *time.Time
 	var cursorFactID string
 	for {
 		page, err := s.listActiveSecretsIAMTrustChainFactsPage(
-			ctx, anchors, seedScopeID, seedGenerationID, excludeFactIDs, cursorObservedAt, cursorFactID,
+			ctx, anchors, seedScopeID, seedGenerationID, cursorObservedAt, cursorFactID,
 		)
 		if err != nil {
 			return nil, err
@@ -256,15 +249,9 @@ func (s FactStore) listActiveSecretsIAMTrustChainFactsPage(
 	anchors secretsIAMTrustChainAnchors,
 	seedScopeID string,
 	seedGenerationID string,
-	excludeFactIDs []string,
 	cursorObservedAt *time.Time,
 	cursorFactID string,
 ) ([]facts.Envelope, error) {
-	if excludeFactIDs == nil {
-		// A nil slice encodes as SQL NULL and <> ALL(NULL) would filter out
-		// every row; the exclusion must be an empty array instead.
-		excludeFactIDs = []string{}
-	}
 	args := []any{
 		anchors.serviceAccountJoinKeys.values(),
 		anchors.roleARNs.values(),
@@ -275,7 +262,6 @@ func (s FactStore) listActiveSecretsIAMTrustChainFactsPage(
 		anchors.gcpServiceAccountEmailDigests.values(),
 		seedScopeID,
 		seedGenerationID,
-		excludeFactIDs,
 	}
 	query := listActiveSecretsIAMTrustChainFactsQuery
 	if cursorObservedAt != nil {
