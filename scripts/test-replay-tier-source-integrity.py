@@ -59,6 +59,7 @@ def production_ledger_fixture(parent: Path) -> Path:
                  "specs/live-tests.v1.yaml",
                  ".github/workflows/verify-replay-tier.yml",
                  ".github/workflows/live-backend-tests.yml",
+                 "specs/ci-pr-workflows.d/live-backend-tests.yml",
                  "specs/ci-gates.d/gates-15.yaml",
                  "specs/ci-gates.d/gates-09.yaml", "scripts/dev/pre-pr.sh"):
         shutil.copy2(ROOT / name, checkout / name)

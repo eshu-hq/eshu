@@ -53,6 +53,8 @@ rm -f "${flat_ledger}.again"
 ledger="${flat_ledger}"
 python3 "${repo_root}/scripts/test-live-tests-registry.py" ||
 	fail "fragment loader contract failed"
+python3 "${repo_root}/scripts/test-live-tests-proof-enum.py" ||
+	fail "proof-file enumeration mirror failed"
 python3 "${repo_root}/scripts/test-nornic-ledger-guard-boundary.py" ||
 	fail "Nornic guard import boundary failed"
 
@@ -261,7 +263,8 @@ python3 - "${fixture}/ledger-badbackends.yaml" <<'EOF'
 import sys
 path = sys.argv[1]
 lines = open(path).read().splitlines(keepends=True)
-idx = next(i for i, l in enumerate(lines) if l.startswith("    reason: "))
+start = lines.index("tests:\n")
+idx = next(i for i, l in enumerate(lines) if i > start and l.startswith("    reason: "))
 lines.insert(idx + 1, "    backends: oracle\n")
 open(path, "w").write("".join(lines))
 EOF
@@ -289,7 +292,8 @@ python3 - "${fixture}/ledger-dupe.yaml" <<'EOF'
 import sys
 path = sys.argv[1]
 lines = open(path).read().splitlines(keepends=True)
-idx = next(i for i, l in enumerate(lines) if l.startswith("  - file: "))
+start = lines.index("tests:\n")
+idx = next(i for i, l in enumerate(lines) if i > start and l.startswith("  - file: "))
 block = lines[idx:idx + 4]
 assert len(block) == 4 and block[1].startswith("    tag: "), "anchor row not found"
 lines[idx:idx] = block
@@ -353,5 +357,8 @@ EOF
 pin_fixture_legacy "${calm}/promoted.yaml"
 REPO_ROOT="${repo_root}" LEDGER_PATH="${calm}/promoted.yaml" "${script}" >/dev/null 2>&1 ||
 	fail "validator rejected a reviewed shrink of the legacy exemption set"
+
+# The #12585 proof-file enumeration and its DSN fixture set run in
+# scripts/test-live-tests-proof-enum.py, in a throwaway repo outside this tree.
 
 printf 'test-verify-live-tests-ledger: RED/GREEN pair passed\n'

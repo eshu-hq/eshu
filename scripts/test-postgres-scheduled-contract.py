@@ -432,5 +432,25 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertIn("go/internal/storage/postgres/generation_warning_readback_live_test.go", readiness)
         self.assertTrue((ROOT / "go/internal/storage/postgres/generation_warning_readback_live_test.go").is_file())
 
+    def test_partition_lease_blocked_claim_expiry_proofs_run_in_the_claim_group(self) -> None:
+        # #12585: both blocked-claim expiry proofs read the claim group's DSN,
+        # not a variable no workflow sets, so the storage leg runs them and a
+        # pull request that changes either file wakes the group.
+        group = "claim"
+        proof = "go/internal/storage/postgres/shared_projection_lease_blocked_claim_expiry_proof_test.go"
+        fragment = ROOT / f"scripts/lib/postgres_scheduled_inventory.d/{group}.json"
+        row = json.loads(fragment.read_text(encoding="utf-8"))[proof]
+        self.assertEqual(row["group"], group)
+        self.assertEqual(row["package"], CONTRACT.PACKAGES[group])
+        self.assertEqual(row["tests"], [
+            "TestClaimPartitionLeaseBlockedClaimKeepsFullTTLAgainstPostgres",
+            "TestClaimPartitionLeaseBlockedClaimTakesExpiredRivalAgainstPostgres",
+        ])
+        source = (ROOT / proof).read_text(encoding="utf-8")
+        self.assertEqual(source.count(f'os.Getenv("{CONTRACT.DSNS[group]}")'), 2)
+        self.assertNotIn("ESHU_SHARED_PROJECTION_CLAIM_EXPIRY_PROOF_DSN", source)
+        spec = (ROOT / "specs/ci-pr-workflows.d/postgres-scheduled-live.yml").read_text(encoding="utf-8")
+        self.assertIn(f"  - {proof}\n", spec)
+
 if __name__ == "__main__":
     unittest.main()

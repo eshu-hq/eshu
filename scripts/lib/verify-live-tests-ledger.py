@@ -6,7 +6,6 @@ import hashlib
 import os
 from pathlib import Path
 import re
-import subprocess
 import sys
 
 from golden_corpus_identity import (
@@ -14,6 +13,7 @@ from golden_corpus_identity import (
     verify_inventory as verify_identity,
     verify_routes as verify_identity_routes,
 )
+from live_tests_proof_enum import cross_check_dsn, list_repo_files, partition_proofs
 from live_tests_registry import load_ledger_text
 from live_tests_legacy_policy import verify_legacy_policy
 from live_postgres_migrations import MIGRATION_PATHS
@@ -28,7 +28,7 @@ from postgres_scheduled_runner import (
 )
 
 
-NORNIC_GUARD_SHA256 = "6c83c871e93feb13b8d0eadc18eda0db4c3d61c7abe3b2de9bf053d2f95be99c"
+NORNIC_GUARD_SHA256 = "cf08d37df81494e0df665a639b67e444b87c44e0bb89914a8747f483f92e77da"
 
 def verify_nornic_guard_source(path: Path) -> None:
     """Reject executable helper declarations before importing the CLI guard."""
@@ -101,7 +101,7 @@ REPLAY_PROOF_SOURCE_SHA256 = {
         "bec151259b28b2540b3ed0fc2c0d742391ca7ac0dc5b2f9c1386559cbddb4c99"
     ),
     "scripts/lib/replay_tier_routes.py": (
-        "2218602267a08c26449f96e2769714d1fa527a76b26df83231ee20ab87d23c2c"
+        "2256a06e209bbc53b720ec979744d6459b48578d4563087e3444eef657f55b05"
     ),
 }
 replay_sources: dict[str, str] = {}
@@ -437,14 +437,8 @@ except ValueError as error:
 
 # --cached plus --others: a brand-new live test must be at least present on
 # disk to be classified. Untracked-but-ignored build output stays excluded
-# via --exclude-standard, so only real source surprises surface.
-tracked = subprocess.run(
-    ["git", "-C", repo_root, "ls-files", "--others", "--exclude-standard",
-     "--cached", "go/", "*.go"],
-    capture_output=True,
-    text=True,
-    check=True,
-).stdout.split()
+# via --exclude-standard, so only real source surprises surface. -z keeps paths whole.
+tracked = list_repo_files(repo_root)
 live = sorted(p for p in tracked if p.endswith("_live_test.go"))
 if not live:
     sys.exit("no live test files found; is REPO_ROOT a repo checkout?")
@@ -469,6 +463,15 @@ for path in tracked:
         nonstandard.append(path)
 live = sorted(set(live) | set(nonstandard))
 
+# #12585: every *_proof_test.go has a ledger row (then it is live) or a
+# non_dsn_proofs entry; the DSN detector only cross-checks the entries, and
+# runs last because it is the slow check.
+try:
+    rowed_proofs, declared_proofs = partition_proofs(text, repo_root, tracked, classes)
+except ValueError as error:
+    sys.exit(str(error))
+live = sorted(set(live) | rowed_proofs)
+
 # Unclassified live tests surface before stale rows: in a sparse fixture
 # tree the planted violation must read as unclassified, not as a row
 # naming a file the fixture does not contain.
@@ -490,5 +493,8 @@ retired = {p for p, cls in classes.items() if cls == "retired"}
 extra = sorted(seen_files - set(live) - retired)
 if extra:
     sys.exit(f"{len(extra)} ledger row(s) name non-live or untracked files, first: {extra[:5]}")
-
+try:
+    cross_check_dsn(repo_root, tracked, declared_proofs)
+except ValueError as error:
+    sys.exit(str(error))
 print(f"live-tests ledger ok: {len(rows)} rows, {len(live)} live files classified")

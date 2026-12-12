@@ -13,6 +13,7 @@ workflows:
   - scripts/lib/ci_image_compose_signature.py
   - specs/ci-images.v1.json
   - go/**
+  - '**/*.go'
   - specs/live-tests.v1.yaml
   - specs/live-tests.d/**
   - specs/ci-gates.v1.yaml
@@ -99,6 +100,10 @@ workflows:
   - scripts/test-postgres-scheduled-ledger-policy.py
   - scripts/lib/delta_union_scheduled.py
   - scripts/lib/live_tests_legacy_policy.py
+  - scripts/lib/live_tests_proof_dsn.py
+  - scripts/lib/live_tests_proof_enum.py
+  - scripts/lib/golden_corpus_identity.py
+  - scripts/lib/live_postgres_migrations.py
   - scripts/test-delta-union-scheduled.py
   - .github/workflows/delta-union-scheduled.yml
   - scripts/lib/ifa_scheduled_events.py
@@ -114,6 +119,7 @@ workflows:
   - .github/workflows/postgres-scheduled-live.yml
   - .github/workflows/reducer-contention-gate.yml
   - scripts/test-live-tests-registry.py
+  - scripts/test-live-tests-proof-enum.py
   - scripts/lib/live-gate-lock.sh
   - scripts/ci/install-apt-packages.sh
   - scripts/ci/go-mod-download-retry.sh

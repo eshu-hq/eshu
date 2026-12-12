@@ -4,11 +4,12 @@ gates:
     name: Live backend static mirrors (ledger and runner probes)
     category: exactness
     layer: contract
-    purpose: "Validates the live-test ledger and the generated readiness registration against the live tests under go/ and probes the live-backend runner without Docker."
+    purpose: "Validates the live-test ledger and readiness registration, classifies every *_proof_test.go in the repo, and probes the live-backend runner without Docker."
     tier: pre-pr
     blocking: true
     triggers:
       - "go/**"
+      - "**/*.go"
       - "specs/live-tests.v1.yaml"
       - "specs/live-tests.d/**"
       - "specs/ci-gates.v1.yaml"
@@ -16,9 +17,14 @@ gates:
       - "scripts/lib/live_tests_registry.py"
       - "scripts/lib/delta_union_scheduled.py"
       - "scripts/lib/live_tests_legacy_policy.py"
+      - "scripts/lib/live_tests_proof_dsn.py"
+      - "scripts/lib/live_tests_proof_enum.py"
+      - "scripts/lib/golden_corpus_identity.py"
+      - "scripts/lib/live_postgres_migrations.py"
       - "scripts/test-delta-union-scheduled.py"
       - ".github/workflows/delta-union-scheduled.yml"
       - "scripts/test-live-tests-registry.py"
+      - "scripts/test-live-tests-proof-enum.py"
       - "scripts/lib/live_postgres_readiness_inventory*.py"
       - "scripts/lib/live_postgres_readiness_records.py"
       - "scripts/verify-live-postgres-readiness-drift.sh"

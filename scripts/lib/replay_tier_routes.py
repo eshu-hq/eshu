@@ -222,8 +222,14 @@ def _fragment_path_entries(fragment: str, filename: str) -> tuple[set[str], set[
     for depth, content in paths:
         match = re.fullmatch(r"- ([A-Za-z0-9_./*?-]+)", content)
         carveout = re.fullmatch(r"- '!([A-Za-z0-9_./*?-]+)'", content)
-        if carveout is not None and filename != "live-backend-tests.yml":
-            carveout = None
+        # A leading `*` is a YAML alias, so the live fragment quotes its
+        # repo-wide Go positive (#12585). Only that one reviewed literal
+        # loads as a quoted positive; any other quoted entry is ambiguous.
+        quoted = re.fullmatch(r"- '(\*\*/\*\.go)'", content)
+        if (carveout is not None or quoted is not None) and filename != "live-backend-tests.yml":
+            carveout = quoted = None
+        if quoted is not None:
+            match = quoted
         if carveout is not None:
             entry, target = carveout.group(1), narrowed
         elif match is not None:

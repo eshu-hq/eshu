@@ -9,9 +9,13 @@ import re
 import subprocess
 import tempfile
 import textwrap
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts" / "lib"))
+
+from live_tests_proof_enum import LS_FILES_ARGS, is_proof_path  # noqa: E402
 WORKFLOW = ROOT / ".github/workflows/live-backend-tests.yml"
 
 
@@ -25,8 +29,11 @@ def step_script(name: str) -> str:
 
 
 def glob_match(pattern: str, rel: str) -> bool:
-    """Match a registry glob: ** crosses directories, * stays in one segment."""
-    regex = re.escape(pattern).replace(r"\*\*", "\0").replace(r"\*", "[^/]*").replace("\0", ".*")
+    """Match a registry glob: ** crosses directories, * stays in one segment.
+
+    A leading `**/` also matches no directory, so `**/*.go` matches a root file.
+    """
+    regex = re.escape(pattern).replace(r"\*\*/", "\1").replace(r"\*\*", "\0").replace(r"\*", "[^/]*").replace("\0", ".*").replace("\1", "(?:.*/)?")
     return re.fullmatch(regex, rel) is not None
 
 
@@ -34,7 +41,8 @@ def readiness_drift_closure() -> set[str]:
     """Return the drift script, its stubs' real targets and their scripts/lib imports."""
     lib = ROOT / "scripts/lib"
     entries = ["scripts/generate-live-postgres-readiness.py",
-               "scripts/lib/live_postgres_readiness_results.py"]
+               "scripts/lib/live_postgres_readiness_results.py",
+               "scripts/lib/verify-live-tests-ledger.py"]
     seen = {"scripts/verify-live-postgres-readiness-drift.sh",
             "scripts/test-verify-live-postgres-readiness-drift.sh",
             "scripts/verify-live-tests-ledger.sh"}
@@ -132,6 +140,41 @@ class FanInTest(unittest.TestCase):
                 unmatched = [rel for rel in sorted(closure)
                              if not any(glob_match(pattern, rel) for pattern in patterns)]
                 self.assertEqual(unmatched, [])
+
+    def gate_triggers_and_fragment_paths(self) -> dict[str, list[str]]:
+        """Return the mirror gate triggers and the live-backend fragment paths."""
+        registry = (ROOT / "specs/ci-gates.d/gates-09.yaml").read_text()
+        gate = registry.split("  - id: live-backend-static-mirror", 1)[1].split("\n  - id:", 1)[0]
+        block = gate.split("    triggers:\n", 1)[1].split("    local:\n", 1)[0]
+        inventory = (ROOT / "specs/ci-pr-workflows.d/live-backend-tests.yml").read_text()
+        return {
+            "registry triggers": re.findall(r'(?m)^      - "([^"]+)"$', block),
+            "inventory paths": [p.strip("'\"") for p in re.findall(
+                r"(?m)^  - (\S+)$", inventory.split("  paths:\n", 1)[1].split("\n  jobs:", 1)[0])],
+        }
+
+    def test_proof_file_outside_go_selects_the_mirror(self) -> None:
+        """Every proof path the verifier classifies selects the mirror row and job (#12585)."""
+        planted = ["sdk/go/x/a_proof_test.go", "tools/a_proof_test.go", "tests/a/b_proof_test.go",
+                   "examples/a/b_proof_test.go", "a_proof_test.go", "sdk/go/zz_Proof_test.go",
+                   "zz_Proof_test.go", "tools/x/zz_Proof_test.go", "sdk/go/x/zz_PROOF_test.go",
+                   "sdk/go/x/zz_proof_Test.go", "sdk/go/x/zz_PROOF_TEST.go"]
+        for rel in planted:
+            self.assertTrue(is_proof_path(rel), rel)
+        for name, patterns in self.gate_triggers_and_fragment_paths().items():
+            with self.subTest(source=name):
+                unmatched = [rel for rel in planted if not any(glob_match(p, rel) for p in patterns)]
+                self.assertEqual(unmatched, [])
+
+    def test_every_listing_pathspec_has_a_trigger(self) -> None:
+        """Each git ls-files pathspec the verifier lists needs a trigger that covers it (#12585)."""
+        required = {"go/": "go/**", "*.go": "**/*.go"}
+        specs = [arg for arg in LS_FILES_ARGS if not arg.startswith("-")]
+        self.assertEqual(sorted(specs), sorted(required))
+        for name, patterns in self.gate_triggers_and_fragment_paths().items():
+            for spec in specs:
+                with self.subTest(source=name, pathspec=spec):
+                    self.assertIn(required[spec], patterns)
 
     def test_selection_wiring(self) -> None:
         """Skip runner allocation only for a legitimate idle selection."""

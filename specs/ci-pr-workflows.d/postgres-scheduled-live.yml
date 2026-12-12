@@ -378,6 +378,7 @@ workflows:
   - go/internal/storage/postgres/secret/lines/lost_lock_live_test.go
   - go/internal/storage/postgres/secret/lines/repair_live_test.go
   - go/internal/storage/postgres/shared_intents_lease.go
+  - go/internal/storage/postgres/shared_projection_lease_blocked_claim_expiry_proof_test.go
   - go/internal/storage/postgres/shared_projection_lease_release_queue_live_test.go
   - go/internal/storage/postgres/ssm_host_fact_envelopes_live_test.go
   - go/internal/storage/postgres/state_warning_index_live_test.go
