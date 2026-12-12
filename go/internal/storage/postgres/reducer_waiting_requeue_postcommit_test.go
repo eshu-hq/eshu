@@ -35,6 +35,13 @@ import (
 // equals value.
 func counterByAttr(t *testing.T, reader *sdkmetric.ManualReader, name, key, value string) int64 {
 	t.Helper()
+	return counterByAttrs(t, reader, name, map[string]string{key: value})
+}
+
+// counterByAttrs sums one int64 counter's data points matching every key/value
+// pair in wantAttrs.
+func counterByAttrs(t *testing.T, reader *sdkmetric.ManualReader, name string, wantAttrs map[string]string) int64 {
+	t.Helper()
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(context.Background(), &rm); err != nil {
 		t.Fatalf("collect: %v", err)
@@ -47,8 +54,15 @@ func counterByAttr(t *testing.T, reader *sdkmetric.ManualReader, name, key, valu
 				continue
 			}
 			for _, point := range sum.DataPoints {
-				got, _ := point.Attributes.Value(attribute.Key(key))
-				if got.AsString() == value {
+				matched := true
+				for k, v := range wantAttrs {
+					got, ok := point.Attributes.Value(attribute.Key(k))
+					if !ok || got.AsString() != v {
+						matched = false
+						break
+					}
+				}
+				if matched {
 					total += point.Value
 				}
 			}

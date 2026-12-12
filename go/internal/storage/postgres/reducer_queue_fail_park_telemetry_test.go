@@ -10,47 +10,11 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"go.opentelemetry.io/otel/attribute"
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
-
-// counterByAttrs sums one int64 counter's data points matching every key/value
-// pair in wantAttrs.
-func counterByAttrs(t *testing.T, reader *sdkmetric.ManualReader, name string, wantAttrs map[string]string) int64 {
-	t.Helper()
-	var rm metricdata.ResourceMetrics
-	if err := reader.Collect(context.Background(), &rm); err != nil {
-		t.Fatalf("collect: %v", err)
-	}
-	var total int64
-	for _, sm := range rm.ScopeMetrics {
-		for _, m := range sm.Metrics {
-			sum, ok := m.Data.(metricdata.Sum[int64])
-			if m.Name != name || !ok {
-				continue
-			}
-			for _, point := range sum.DataPoints {
-				matched := true
-				for k, v := range wantAttrs {
-					got, ok := point.Attributes.Value(attribute.Key(k))
-					if !ok || got.AsString() != v {
-						matched = false
-						break
-					}
-				}
-				if matched {
-					total += point.Value
-				}
-			}
-		}
-	}
-	return total
-}
 
 // TestReducerQueueFailParkDeadlockRetryTelemetry verifies both the nil-safe
 // telemetry guards and the emitted phase + failure_class=deadlock attributes
