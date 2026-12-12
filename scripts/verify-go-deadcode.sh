@@ -3,10 +3,19 @@
 # Copyright (c) 2025-2026 eshu-hq
 #
 # verify-go-deadcode.sh -- whole-program deadcode ratchet over go/cmd/...
-# (#12383). Runs golang.org/x/tools/cmd/deadcode against the committed
-# baseline specs/go-deadcode-baseline.v1.txt and fails only on NEWLY
-# unreachable functions, so audited debt cannot grow while old findings
-# stay grandfathered until pruned.
+# plus a scoped internal/testutil reachability pass (#12383, #12627). Runs
+# golang.org/x/tools/cmd/deadcode against the committed baseline
+# specs/go-deadcode-baseline.v1.txt and fails only on NEWLY unreachable
+# functions, so audited debt cannot grow while old findings stay
+# grandfathered until pruned.
+#
+# Two-pass reachability (#12627): under default ESHU_DEADCODE_PKGS=./cmd/...,
+# Pass 1 runs `deadcode -test ./cmd/...` (excluding internal/testutil/ findings
+# when Pass 2 runs) and Pass 2 runs `deadcode -test -filter ^<mod>/internal/testutil(/|$)`
+# over only internal/testutil/... and module packages that transitively depend
+# on them (discovered in scripts/lib/deadcode-testutil.sh). Helpers called only
+# by internal/** tests stay live, truly unused internal/testutil helpers are
+# still caught, and peak RSS stays bounded by max(Pass 1, Pass 2).
 #
 # deadcode always exits 0 (findings are stdout, not failures), so this
 # gate diffs normalized output: both sides are stripped of blanks,
@@ -31,13 +40,13 @@
 # --print-current prints the normalized current findings (harness seam,
 # exit 0).
 #
-# Memory (#12594, #12597): the whole-tree analysis loads every dependency of
-# every command with syntax. Before #12597, cmd/webhook-intake and
-# cmd/workflow-coordinator pulled in the full AWS SDK v2 service tree, pushing
-# peak resident memory (max RSS) to 15.6 to 15.9 GiB without a cap and 11.5 to
-# 11.9 GiB under GOMEMLIMIT=8GiB. Removing those unused blank imports (#12597)
-# dropped peak RSS to ~4.2 GiB at GOMAXPROCS=4 under GOMEMLIMIT
-# (ESHU_DEADCODE_GOMEMLIMIT, default 8GiB).
+# Memory (#12594, #12597, #12627): the whole-tree analysis loads every
+# dependency of every command with syntax. Before #12597, cmd/webhook-intake
+# and cmd/workflow-coordinator pulled in the full AWS SDK v2 service tree,
+# pushing max RSS to 15.6-15.9 GiB uncapped (11.5-11.9 GiB under 8GiB).
+# Dropping those unused blank imports (#12597) cut Pass 1 peak RSS to ~4.2 GiB
+# at GOMAXPROCS=4 under ESHU_DEADCODE_GOMEMLIMIT (default 8GiB); Pass 2 defaults
+# to 6GiB (ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT, ~7.0 GiB RSS measured 7119 MiB).
 #
 # The verifier logs "deadcode memory:" lines to stderr, so --print-current
 # stdout stays findings only: a start line before deadcode runs (MemTotal,
@@ -82,8 +91,7 @@ set +m
 script_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Physical path: findings are matched against the baseline by relative
 # path, and through a symlinked checkout (macOS /tmp, /var) the module
-# directory differs from the recorded one, so every line reads as new
-# and the gate fails without checking anything.
+# directory differs from the recorded one, so every line reads as new.
 repo_root="$(cd "${ESHU_DEADCODE_REPO_ROOT:-${script_root}}" && pwd -P)"
 module_dir="${ESHU_DEADCODE_MODULE_DIR:-${repo_root}/go}"
 baseline="${ESHU_DEADCODE_BASELINE:-${repo_root}/specs/go-deadcode-baseline.v1.txt}"
@@ -94,6 +102,9 @@ tmp_root="$(mktemp -d)"
 watch_pid=""
 dc_pid=""
 dc_start=0
+peak_rss_kib=""
+peak_gomemlimit=""
+active_gomemlimit=""
 pdeath_pid=""
 pdeath_wr=""
 pdeath_dc_file="${tmp_root}/deadcode.pid"
@@ -137,11 +148,12 @@ export TMPDIR="${TMPDIR:-$HOME/.cache/eshu-goal-tmp}"
 mkdir -p "${TMPDIR}"
 
 # Knob validation runs first, so a typo exits 2 before the baseline check and
-# before any network install of deadcode. The three knobs read with
+# before any network install of deadcode. The knobs read with
 # ${VAR-default} (no colon), so a set-but-empty value reaches validation
 # and exits 2 instead of silently taking the default -- or, for
 # GOMEMLIMIT, silently dropping the heap cap.
 gomemlimit="${ESHU_DEADCODE_GOMEMLIMIT-8GiB}"
+testutil_gomemlimit="${ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT-${ESHU_DEADCODE_GOMEMLIMIT-6GiB}}"
 mem_interval="${ESHU_DEADCODE_MEMORY_INTERVAL-5}"
 rss_warn_kib="${ESHU_DEADCODE_RSS_WARN_KIB-8388608}"
 meminfo_file="${ESHU_DEADCODE_MEMINFO:-/proc/meminfo}"
@@ -151,10 +163,13 @@ time_bin="${ESHU_DEADCODE_TIME_BIN:-/usr/bin/time}"
 proc_root="${ESHU_DEADCODE_PROC_ROOT:-/proc}"
 # GOMEMLIMIT must be a byte count Go accepts; "off" is rejected because the
 # cap is the fix, not an option to waive.
-if ! [[ "${gomemlimit}" =~ ^[0-9]+(B|KiB|MiB|GiB|TiB)?$ ]]; then
-  printf 'verify-go-deadcode: ESHU_DEADCODE_GOMEMLIMIT must be a byte count such as 8GiB (digits with an optional B, KiB, MiB, GiB, or TiB suffix): %s\n' "${gomemlimit}" >&2
+validate_gomemlimit() {
+  [[ "$2" =~ ^[0-9]+(B|KiB|MiB|GiB|TiB)?$ ]] && return 0
+  printf 'verify-go-deadcode: %s must be a byte count such as 8GiB (digits with an optional B, KiB, MiB, GiB, or TiB suffix): %s\n' "$1" "$2" >&2
   exit 2
-fi
+}
+validate_gomemlimit ESHU_DEADCODE_GOMEMLIMIT "${gomemlimit}"
+validate_gomemlimit ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT "${testutil_gomemlimit}"
 # Both numeric knobs share one rule: a positive integer, no leading zero
 # (shell arithmetic would read it as octal), at most 9 digits (arithmetic
 # cannot overflow).
@@ -282,22 +297,24 @@ gnu_time_rss_kib() {
 # while runs pass.
 report_memory() {
   local rss="n/a" rss_kib="" min
-  rss_kib="$(gnu_time_rss_kib)"
+  rss_kib="$(max_kib "${peak_rss_kib}" "$(gnu_time_rss_kib)")"
   if [ -n "${rss_kib}" ]; then rss="$((rss_kib / 1024))MiB"; fi
   min="n/a"
   if [ -s "${mem_min_file}" ]; then min="$(cat "${mem_min_file}")MiB"; fi
   printf 'verify-go-deadcode: deadcode memory: peak max_rss=%s min_mem_available=%s mem_total=%s wall=%ss gomemlimit=%s\n' \
-    "${rss}" "${min}" "$(mib_or_na "$(meminfo_mib MemTotal)")" "$((SECONDS - dc_start))" "${gomemlimit}" >&2
+    "${rss}" "${min}" "$(mib_or_na "$(meminfo_mib MemTotal)")" "$((SECONDS - dc_start))" "${peak_gomemlimit:-${gomemlimit}}" >&2
   if [ -n "${rss_kib}" ] && [ "${rss_kib}" -gt "${rss_warn_kib}" ]; then
-    printf '::warning title=deadcode memory above expected::deadcode max_rss=%s is over the %sMiB warning threshold (ESHU_DEADCODE_RSS_WARN_KIB); about 4.2 GiB is expected at GOMAXPROCS=4. Check for a new heavy import under go/cmd. See eshu-hq/eshu#12597.\n' \
+    printf '::warning title=deadcode memory above expected::deadcode max_rss=%s is over the %sMiB warning threshold (ESHU_DEADCODE_RSS_WARN_KIB); about 4.2 GiB (cmd) / 7.0 GiB (testutil) is expected at GOMAXPROCS=4. Check for a new heavy import under go/cmd or internal/testutil. See eshu-hq/eshu#12597.\n' \
       "${rss}" "$((rss_warn_kib / 1024))" >&2
   fi
 }
 
-# Process-tree helpers (snapshot, descendants, tree stop) live in the
-# sourced lib so this file stays under the 500-line cap.
+# Process-tree and internal/testutil helpers live in sourced libs so this
+# file stays under the 500-line cap.
 # shellcheck source=scripts/lib/deadcode-proc.sh
 source "${script_root}/scripts/lib/deadcode-proc.sh"
+# shellcheck source=scripts/lib/deadcode-testutil.sh
+source "${script_root}/scripts/lib/deadcode-testutil.sh"
 
 # Parent-death watchdog (#12605): setsid puts deadcode in its own
 # process group, so a SIGKILL aimed at the verifier's group cannot
@@ -374,7 +391,7 @@ on_signal() {
     swap="$(meminfo_mib SwapFree)"
     if [ -s "${mem_min_file}" ]; then min="$(cat "${mem_min_file}")"; else min="${cur}"; fi
   fi
-  rss_kib="$(gnu_time_rss_kib)"
+  rss_kib="$(max_kib "${peak_rss_kib}" "$(gnu_time_rss_kib)")"
   if [ -n "${rss_kib}" ]; then
     rss="$((rss_kib / 1024))MiB"
     source="gnu-time"
@@ -387,7 +404,7 @@ on_signal() {
   printf 'verify-go-deadcode: deadcode memory: interrupted signal=SIG%s max_rss=%s max_rss_source=%s%s mem_available=%s swap_free=%s min_mem_available=%s mem_total=%s wall=%ss gomemlimit=%s\n' \
     "${sig_name}" "${rss}" "${source}" "${reason}" \
     "$(mib_or_na "${cur}")" "$(mib_or_na "${swap}")" "$(mib_or_na "${min}")" \
-    "$(mib_or_na "$(meminfo_mib MemTotal)")" "$((SECONDS - dc_start))" "${gomemlimit}" >&2
+    "$(mib_or_na "$(meminfo_mib MemTotal)")" "$((SECONDS - dc_start))" "${active_gomemlimit:-${gomemlimit}}" >&2
   exit $((128 + sig_num))
 }
 
@@ -398,17 +415,15 @@ on_signal() {
 # exec keeps the pid: dc_pid is the GNU time leader, or deadcode
 # itself where time is absent. The sort runs after deadcode returns.
 run_deadcode() {
+  local pass_gomemlimit="$1" cmd=()
+  shift
   # The watchdog needs this pid from the first moment it exists: the
   # exec below keeps it, so BASHPID is the pid the parent records.
   printf '%s' "${BASHPID}" >"${pdeath_dc_file}"
   cd "${module_dir}" || exit 2
-  local cmd=() p
-  cmd+=(env "GOMEMLIMIT=${gomemlimit}")
+  cmd+=(env "GOMEMLIMIT=${pass_gomemlimit}")
   if [ "${#time_cmd[@]}" -gt 0 ]; then cmd+=("${time_cmd[@]}"); fi
-  cmd+=("${bin}" -test)
-  # pkgs is an intentional word-split list.
-  # shellcheck disable=SC2086
-  for p in ${pkgs}; do cmd+=("${p}"); done
+  cmd+=("${bin}" -test "$@")
   # The watchdog FIFO write end must stay verifier-only, or EOF would
   # wait for this tree too and never fire on a verifier SIGKILL.
   if [ -n "${pdeath_wr}" ]; then exec {pdeath_wr}>&-; fi
@@ -430,20 +445,38 @@ trap 'on_signal HUP 1' HUP
 trap 'on_signal INT 2' INT
 dc_rc=0
 dc_start="${SECONDS}"
-run_deadcode >"${raw_file}" 2>"${tmp_root}/stderr.txt" &
+active_gomemlimit="${gomemlimit}"
+# pkgs is an intentional word-split list.
+# shellcheck disable=SC2086
+run_deadcode "${gomemlimit}" ${pkgs} >"${raw_file}" 2>"${tmp_root}/stderr.txt" &
 dc_pid=$!
 wait "${dc_pid}" || dc_rc=$?
 dc_pid=""
-trap - TERM HUP INT
-stop_pdeath_watch
-stop_memory_watch
-report_memory
+p1_rss_kib="$(gnu_time_rss_kib)"
+record_peak "${p1_rss_kib}" "${gomemlimit}"
 if [ "${dc_rc}" -ne 0 ]; then
+  trap - TERM HUP INT
+  stop_pdeath_watch
+  stop_memory_watch
+  report_memory
   printf 'verify-go-deadcode: deadcode failed over %s %s\n' "${module_dir}" "${pkgs}" >&2
   sed 's/^/    | /' "${tmp_root}/stderr.txt" >&2
   exit 2
 fi
-LC_ALL=C sort -u "${raw_file}" >"${current}"
+tu_ran=0
+if testutil_pass_enabled "${pkgs}" "${module_dir}"; then
+  run_testutil_pass "${p1_rss_kib}" "$((SECONDS - dc_start))"
+fi
+trap - TERM HUP INT
+stop_pdeath_watch
+stop_memory_watch
+report_memory
+if [ "${tu_ran}" -eq 1 ]; then
+  strip_testutil_findings "${raw_file}" "${tmp_root}/pass1-filtered.txt"
+  cat "${tmp_root}/pass1-filtered.txt" "${tmp_root}/testutil-raw.txt" | LC_ALL=C sort -u >"${current}"
+else
+  LC_ALL=C sort -u "${raw_file}" >"${current}"
+fi
 
 if [ "${1:-}" = "--print-current" ]; then
   cat "${current}"

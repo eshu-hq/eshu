@@ -76,7 +76,7 @@ export GIT_TRACE2_EVENT=0 GIT_TRACE2_PERF=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONF
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid
 export GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
 unset ESHU_DEADCODE_REPO_ROOT ESHU_DEADCODE_MODULE_DIR ESHU_DEADCODE_BASELINE ESHU_DEADCODE_PKGS
-unset ESHU_DEADCODE_GOMEMLIMIT ESHU_DEADCODE_MEMORY_INTERVAL ESHU_DEADCODE_RSS_WARN_KIB
+unset ESHU_DEADCODE_GOMEMLIMIT ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT ESHU_DEADCODE_MEMORY_INTERVAL ESHU_DEADCODE_RSS_WARN_KIB
 unset ESHU_DEADCODE_MEMINFO ESHU_DEADCODE_TIME_BIN
 
 if ! command -v deadcode >/dev/null 2>&1 && [ -z "${ESHU_DEADCODE_BIN:-}" ]; then
@@ -389,7 +389,7 @@ pc_ok=1
 if [ "${rc}" -eq 0 ] && [ "$(cat "${pc_stdout}")" = "${finding}" ]; then pc_ok=0; fi
 verdict "--print-current stdout stays clean when the RSS warning fires" "${pc_ok}"
 assert_contains "threshold 2097151 warns on stderr and names 2047MiB" "${pc_stderr}" \
-  "::warning title=deadcode memory above expected::.*2047MiB.*about 4\.2 GiB is expected at GOMAXPROCS=4\. Check for a new heavy import under go/cmd\."
+  "::warning title=deadcode memory above expected::.*2047MiB.*about 4\.2 GiB \(cmd\) / 7\.0 GiB \(testutil\) is expected at GOMAXPROCS=4\. Check for a new heavy import under go/cmd or internal/testutil\."
 assert_contains "--print-current stderr carries the heartbeat" "${pc_stderr}" \
   "deadcode memory: MemAvailable=8000MiB SwapFree=2048MiB min=8000MiB"
 run_fake_merged ESHU_DEADCODE_RSS_WARN_KIB=2097152
@@ -470,6 +470,8 @@ if [ $((pass + skips)) -ne "${expected_assertions}" ]; then
   exit 1
 fi
 
-# Signal cases (#12605) live in their own suite, which pins its own
-# assertion total, so both files stay under the script line cap.
+# Signal (#12605) and internal/testutil (#12627) cases live in their own
+# suites, each pinning its own assertion total, so every file stays under
+# the script line cap.
 bash "${repo_root}/scripts/test-verify-go-deadcode-signals.sh"
+bash "${repo_root}/scripts/test-verify-go-deadcode-testutil.sh"

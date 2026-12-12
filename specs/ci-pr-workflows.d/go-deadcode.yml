@@ -8,8 +8,10 @@ workflows:
   - go/**
   - scripts/verify-go-deadcode.sh
   - scripts/lib/deadcode-proc.sh
+  - scripts/lib/deadcode-testutil.sh
   - scripts/test-verify-go-deadcode.sh
   - scripts/test-verify-go-deadcode-signals.sh
+  - scripts/test-verify-go-deadcode-testutil.sh
   - specs/go-deadcode-baseline.v1.txt
   - scripts/ci/go-mod-download-retry.sh
   - scripts/ci/go-install-retry.sh

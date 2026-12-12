@@ -52,11 +52,13 @@ dump_out() { sed 's/^/    | /' "$1" >&2; }
 banned_proc='pg''rep'
 banned_lang='py''thon3'
 proc_lib="${repo_root}/scripts/lib/deadcode-proc.sh"
+testutil_lib="${repo_root}/scripts/lib/deadcode-testutil.sh"
+testutil_suite="${repo_root}/scripts/test-verify-go-deadcode-testutil.sh"
 ok=0
-rg -q -e "${banned_proc}" "${verifier}" "${proc_lib}" "${BASH_SOURCE[0]}" && ok=1
+rg -q -e "${banned_proc}" "${verifier}" "${proc_lib}" "${testutil_lib}" "${testutil_suite}" "${BASH_SOURCE[0]}" && ok=1
 verdict "no script depends on a process-list search tool" "${ok}"
 ok=0
-rg -q -e "${banned_lang}" "${verifier}" "${proc_lib}" "${BASH_SOURCE[0]}" && ok=1
+rg -q -e "${banned_lang}" "${verifier}" "${proc_lib}" "${testutil_lib}" "${testutil_suite}" "${BASH_SOURCE[0]}" && ok=1
 verdict "no script depends on a scripting-language launcher" "${ok}"
 ok=1
 if rg -q -e 'run: exec bash scripts/verify-go-deadcode\.sh' "${repo_root}/.github/workflows/go-deadcode.yml"; then ok=0; fi
@@ -70,7 +72,7 @@ cleanup() {
   rm -rf "${tmp_root}" 2>/dev/null || true
 }
 trap cleanup EXIT
-unset ESHU_DEADCODE_GOMEMLIMIT ESHU_DEADCODE_MEMORY_INTERVAL ESHU_DEADCODE_RSS_WARN_KIB
+unset ESHU_DEADCODE_GOMEMLIMIT ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT ESHU_DEADCODE_MEMORY_INTERVAL ESHU_DEADCODE_RSS_WARN_KIB
 unset ESHU_DEADCODE_MEMINFO ESHU_DEADCODE_TIME_BIN ESHU_DEADCODE_PROC_ROOT
 
 module_dir="${tmp_root}/module"
