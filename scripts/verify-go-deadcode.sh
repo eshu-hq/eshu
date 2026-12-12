@@ -45,8 +45,8 @@
 # and cmd/workflow-coordinator pulled in the full AWS SDK v2 service tree,
 # pushing max RSS to 15.6-15.9 GiB uncapped (11.5-11.9 GiB under 8GiB).
 # Dropping those unused blank imports (#12597) cut Pass 1 peak RSS to ~4.2 GiB
-# at GOMAXPROCS=4 under ESHU_DEADCODE_GOMEMLIMIT (default 8GiB); Pass 2
-# (testutil) defaults to 6GiB (ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT, ~6.6 GiB RSS).
+# at GOMAXPROCS=4 under ESHU_DEADCODE_GOMEMLIMIT (default 8GiB); Pass 2 defaults
+# to 6GiB (ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT, ~7.0 GiB RSS measured 7119 MiB).
 #
 # The verifier logs "deadcode memory:" lines to stderr, so --print-current
 # stdout stays findings only: a start line before deadcode runs (MemTotal,
@@ -91,8 +91,7 @@ set +m
 script_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Physical path: findings are matched against the baseline by relative
 # path, and through a symlinked checkout (macOS /tmp, /var) the module
-# directory differs from the recorded one, so every line reads as new
-# and the gate fails without checking anything.
+# directory differs from the recorded one, so every line reads as new.
 repo_root="$(cd "${ESHU_DEADCODE_REPO_ROOT:-${script_root}}" && pwd -P)"
 module_dir="${ESHU_DEADCODE_MODULE_DIR:-${repo_root}/go}"
 baseline="${ESHU_DEADCODE_BASELINE:-${repo_root}/specs/go-deadcode-baseline.v1.txt}"
@@ -104,6 +103,8 @@ watch_pid=""
 dc_pid=""
 dc_start=0
 peak_rss_kib=""
+peak_gomemlimit=""
+active_gomemlimit=""
 pdeath_pid=""
 pdeath_wr=""
 pdeath_dc_file="${tmp_root}/deadcode.pid"
@@ -301,9 +302,9 @@ report_memory() {
   min="n/a"
   if [ -s "${mem_min_file}" ]; then min="$(cat "${mem_min_file}")MiB"; fi
   printf 'verify-go-deadcode: deadcode memory: peak max_rss=%s min_mem_available=%s mem_total=%s wall=%ss gomemlimit=%s\n' \
-    "${rss}" "${min}" "$(mib_or_na "$(meminfo_mib MemTotal)")" "$((SECONDS - dc_start))" "${gomemlimit}" >&2
+    "${rss}" "${min}" "$(mib_or_na "$(meminfo_mib MemTotal)")" "$((SECONDS - dc_start))" "${peak_gomemlimit:-${gomemlimit}}" >&2
   if [ -n "${rss_kib}" ] && [ "${rss_kib}" -gt "${rss_warn_kib}" ]; then
-    printf '::warning title=deadcode memory above expected::deadcode max_rss=%s is over the %sMiB warning threshold (ESHU_DEADCODE_RSS_WARN_KIB); about 4.2 GiB (cmd) / 6.6 GiB (testutil) is expected at GOMAXPROCS=4. Check for a new heavy import under go/cmd or internal/testutil. See eshu-hq/eshu#12597.\n' \
+    printf '::warning title=deadcode memory above expected::deadcode max_rss=%s is over the %sMiB warning threshold (ESHU_DEADCODE_RSS_WARN_KIB); about 4.2 GiB (cmd) / 7.0 GiB (testutil) is expected at GOMAXPROCS=4. Check for a new heavy import under go/cmd or internal/testutil. See eshu-hq/eshu#12597.\n' \
       "${rss}" "$((rss_warn_kib / 1024))" >&2
   fi
 }
@@ -403,7 +404,7 @@ on_signal() {
   printf 'verify-go-deadcode: deadcode memory: interrupted signal=SIG%s max_rss=%s max_rss_source=%s%s mem_available=%s swap_free=%s min_mem_available=%s mem_total=%s wall=%ss gomemlimit=%s\n' \
     "${sig_name}" "${rss}" "${source}" "${reason}" \
     "$(mib_or_na "${cur}")" "$(mib_or_na "${swap}")" "$(mib_or_na "${min}")" \
-    "$(mib_or_na "$(meminfo_mib MemTotal)")" "$((SECONDS - dc_start))" "${gomemlimit}" >&2
+    "$(mib_or_na "$(meminfo_mib MemTotal)")" "$((SECONDS - dc_start))" "${active_gomemlimit:-${gomemlimit}}" >&2
   exit $((128 + sig_num))
 }
 
@@ -444,6 +445,7 @@ trap 'on_signal HUP 1' HUP
 trap 'on_signal INT 2' INT
 dc_rc=0
 dc_start="${SECONDS}"
+active_gomemlimit="${gomemlimit}"
 # pkgs is an intentional word-split list.
 # shellcheck disable=SC2086
 run_deadcode "${gomemlimit}" ${pkgs} >"${raw_file}" 2>"${tmp_root}/stderr.txt" &
@@ -451,7 +453,7 @@ dc_pid=$!
 wait "${dc_pid}" || dc_rc=$?
 dc_pid=""
 p1_rss_kib="$(gnu_time_rss_kib)"
-peak_rss_kib="$(max_kib "${peak_rss_kib}" "${p1_rss_kib}")"
+record_peak "${p1_rss_kib}" "${gomemlimit}"
 if [ "${dc_rc}" -ne 0 ]; then
   trap - TERM HUP INT
   stop_pdeath_watch

@@ -19,7 +19,12 @@
 #     explicit ESHU_DEADCODE_GOMEMLIMIT overrides both passes, explicit
 #     ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT overrides Pass 2, and invalid
 #     ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT fails closed (exit 2),
-#   - a Pass 2 deadcode failure fails closed (exit 2).
+#   - a Pass 2 deadcode failure fails closed (exit 2),
+#   - a 2-hop XTestImports chain stays live only via the fixed-point closure,
+#   - the -filter regex escapes module-path metacharacters and stays anchored,
+#   - peak and interrupted lines log the winning/active pass's gomemlimit,
+#   - an awk failure during scope discovery fails closed (exit 2), never a
+#     silent Pass 2 skip.
 # Every assertion reports through verdict and pins expected_assertions.
 set -euo pipefail
 
@@ -29,7 +34,7 @@ verifier="${repo_root}/scripts/verify-go-deadcode.sh"
 pass=0
 fail=0
 skips=0
-expected_assertions=49 # pinned; update when adding or removing a case
+expected_assertions=62 # pinned; update when adding or removing a case
 note_ok() {
   printf 'ok - %s\n' "$1"
   pass=$((pass + 1))
@@ -74,6 +79,12 @@ assert_eq() {
   verdict "$1" "${ok}"
   if [ "${ok}" -ne 0 ]; then printf '    (got %q, want %q)\n' "$2" "$3" >&2; fi
 }
+assert_fixed_contains() {
+  local ok=1
+  if rg -q -F -e "$3" "$2"; then ok=0; fi
+  verdict "$1" "${ok}"
+  if [ "${ok}" -ne 0 ]; then dump_out "$2"; fi
+}
 
 # --- Seed module covering all internal/testutil reachability shapes ----------
 mod="${tmp_root}/mod"
@@ -85,7 +96,10 @@ mkdir -p \
   "${mod}/internal/testutil/orphan" \
   "${mod}/internal/testutil2" \
   "${mod}/internal/bridge" \
-  "${mod}/internal/consumer"
+  "${mod}/internal/b2" \
+  "${mod}/internal/zb1" \
+  "${mod}/internal/consumer" \
+  "${mod}/internal/consumer2"
 
 printf 'module example.test/tu.mod\n\ngo 1.22\n' >"${mod}/go.mod"
 
@@ -106,7 +120,7 @@ printf 'package testutil2\n\nfunc LiveSibling() {}\nfunc DeadSibling() {}\n' >"$
 printf 'package testutil\n\nfunc RootInternalTestOnly() {}\nfunc RootDead() {}\n' >"${mod}/internal/testutil/root.go"
 
 # internal/testutil/shared has helpers for every caller shape + one dead helper.
-printf 'package shared\n\nfunc CmdTestOnly() {}\nfunc InternalTestOnly() {}\nfunc ExternalTestOnly() {}\nfunc TransitiveTestOnly() {}\nfunc DeadSharedHelper() {}\n' \
+printf 'package shared\n\nfunc CmdTestOnly() {}\nfunc InternalTestOnly() {}\nfunc ExternalTestOnly() {}\nfunc TransitiveTestOnly() {}\nfunc ViaTwoHops() {}\nfunc DeadSharedHelper() {}\n' \
   >"${mod}/internal/testutil/shared/shared.go"
 
 # internal/testutil/orphan has no callers and no _test.go files anywhere.
@@ -123,6 +137,20 @@ printf 'package consumer\n\nimport (\n\t"testing"\n\t"example.test/tu.mod/intern
   >"${mod}/internal/consumer/consumer_test.go"
 printf 'package consumer_test\n\nimport (\n\t"testing"\n\t"example.test/tu.mod/internal/bridge"\n\t"example.test/tu.mod/internal/testutil/shared"\n)\n\nfunc TestExternal(t *testing.T) {\n\tshared.ExternalTestOnly()\n\tbridge.Wrap()\n}\n' \
   >"${mod}/internal/consumer/consumer_ext_test.go"
+
+# 2-hop chain: consumer2's external _test package imports ONLY b2 (via
+# XTestImports); b2 imports b1; b1 imports shared and calls ViaTwoHops. The
+# b1 package lives in internal/zb1 so it sorts AFTER internal/b2 in go list
+# order: one forward pass over the list cannot select b2 (b1 does not reach
+# shared yet when b2 is visited), so only the fixed-point closure plus
+# XTestImports keep ViaTwoHops live.
+printf 'package b1\n\nimport "example.test/tu.mod/internal/testutil/shared"\n\nfunc Hop1() { shared.ViaTwoHops() }\n' \
+  >"${mod}/internal/zb1/b1.go"
+printf 'package b2\n\nimport "example.test/tu.mod/internal/zb1"\n\nfunc Hop2() { b1.Hop1() }\n' \
+  >"${mod}/internal/b2/b2.go"
+printf 'package consumer2\n\nfunc Impl2() {}\n' >"${mod}/internal/consumer2/consumer2.go"
+printf 'package consumer2_test\n\nimport (\n\t"testing"\n\t"example.test/tu.mod/internal/b2"\n)\n\nfunc TestTwoHops(t *testing.T) { b2.Hop2() }\n' \
+  >"${mod}/internal/consumer2/consumer2_ext_test.go"
 
 : >"${mod}/baseline.txt"
 pc_stdout="${tmp_root}/pc-stdout.txt"
@@ -144,6 +172,8 @@ assert_not_contains "internal/testutil helper called only by external _test is l
   "${pc_stdout}" "ExternalTestOnly"
 assert_not_contains "internal/testutil helper called only transitively via non-test helper is live" \
   "${pc_stdout}" "TransitiveTestOnly"
+assert_not_contains "internal/testutil helper via 2-hop XTestImports chain is live" \
+  "${pc_stdout}" "ViaTwoHops"
 assert_not_contains "internal/testutil helper called only by cmd test is live" \
   "${pc_stdout}" "CmdTestOnly"
 
@@ -269,6 +299,26 @@ assert_contains "pass=cmd line logs default gomemlimit=8GiB" \
   "${pc_stderr}" "deadcode memory: pass=cmd .*gomemlimit=8GiB$"
 assert_contains "pass=testutil line logs default gomemlimit=6GiB" \
   "${pc_stderr}" "deadcode memory: pass=testutil .*gomemlimit=6GiB$"
+assert_contains "peak line logs winning Pass 2 gomemlimit=6GiB" \
+  "${pc_stderr}" "deadcode memory: peak max_rss=3072MiB .*gomemlimit=6GiB$"
+assert_fixed_contains "Pass 2 filter escapes module dots and stays anchored" \
+  "${call_file}" '-filter ^example\.test/tu\.mod/internal/testutil(/|$) '
+
+# When Pass 1 produces the peak, the peak line logs Pass 1's gomemlimit.
+: >"${call_file}"
+rc=0
+FAKE_CALLS="${call_file}" \
+  FAKE_P1_KIB=3145728 FAKE_P2_KIB=1048576 \
+  ESHU_DEADCODE_BIN="${fake_bin}" ESHU_DEADCODE_TIME_BIN="${fake_time}" \
+  ESHU_DEADCODE_MEMINFO="${meminfo_file}" \
+  ESHU_DEADCODE_REPO_ROOT="${mod}" ESHU_DEADCODE_MODULE_DIR="${mod}" \
+  ESHU_DEADCODE_BASELINE="${mod}/empty.txt" \
+  bash "${verifier}" --print-current >"${pc_stdout}" 2>"${pc_stderr}" || rc=$?
+assert_eq "fake Pass-1-wins run succeeds" "${rc}" "0"
+assert_contains "overall peak reports max(Pass 1 3072MiB, Pass 2 1024MiB) = 3072MiB" \
+  "${pc_stderr}" "deadcode memory: peak max_rss=3072MiB "
+assert_contains "peak line logs winning Pass 1 gomemlimit=8GiB" \
+  "${pc_stderr}" "deadcode memory: peak max_rss=3072MiB .*gomemlimit=8GiB$"
 
 # Explicit ESHU_DEADCODE_GOMEMLIMIT overrides both passes.
 : >"${call_file}"
@@ -352,6 +402,93 @@ FAKE_CALLS="${call_file}" FAKE_P2_EXIT=1 \
 assert_eq "Pass 2 deadcode failure fails closed with exit 2" "${rc}" "2"
 assert_contains "Pass 2 failure names the internal/testutil pass" \
   "${out}" "deadcode failed on internal/testutil pass"
+
+# --- Metachar module: filter escapes + and dots, anchor excludes testutil2 --
+meta_mod="${tmp_root}/meta-mod"
+mkdir -p "${meta_mod}/cmd/app" "${meta_mod}/internal/testutil/shared" \
+  "${meta_mod}/internal/testutil2" "${meta_mod}/internal/consumer"
+printf 'module example.com/mod+1\n\ngo 1.22\n' >"${meta_mod}/go.mod"
+printf 'package main\n\nfunc main() {}\n' >"${meta_mod}/cmd/app/main.go"
+printf 'package shared\n\nfunc MetaLive() {}\n' >"${meta_mod}/internal/testutil/shared/shared.go"
+printf 'package testutil2\n\nfunc MetaSibling() {}\n' >"${meta_mod}/internal/testutil2/sib.go"
+printf 'package consumer\n\nfunc Impl() {}\n' >"${meta_mod}/internal/consumer/consumer.go"
+printf 'package consumer\n\nimport (\n\t"testing"\n\t"example.com/mod+1/internal/testutil/shared"\n)\n\nfunc TestMeta(t *testing.T) { shared.MetaLive() }\n' \
+  >"${meta_mod}/internal/consumer/consumer_test.go"
+: >"${meta_mod}/empty.txt"
+: >"${call_file}"
+rc=0
+FAKE_CALLS="${call_file}" \
+  ESHU_DEADCODE_BIN="${fake_bin}" ESHU_DEADCODE_TIME_BIN="${fake_time}" \
+  ESHU_DEADCODE_MEMINFO="${meminfo_file}" \
+  ESHU_DEADCODE_REPO_ROOT="${meta_mod}" ESHU_DEADCODE_MODULE_DIR="${meta_mod}" \
+  ESHU_DEADCODE_BASELINE="${meta_mod}/empty.txt" \
+  bash "${verifier}" --print-current >"${pc_stdout}" 2>"${pc_stderr}" || rc=$?
+assert_eq "metachar module fake two-pass run succeeds" "${rc}" "0"
+assert_fixed_contains "Pass 2 filter escapes plus and dots in module path" \
+  "${call_file}" '-filter ^example\.com/mod\+1/internal/testutil(/|$) '
+assert_not_contains "anchored Pass 2 scope excludes sibling internal/testutil2" \
+  "${call_file}" "internal/testutil2"
+
+# --- awk failure during scope discovery fails closed, never skips Pass 2 -----
+shim_bin="${tmp_root}/shim-bin"
+mkdir -p "${shim_bin}"
+cat >"${shim_bin}/awk" <<'SHIM'
+#!/usr/bin/env bash
+for a in "$@"; do
+  case "${a}" in *.list) exit 3 ;; esac
+done
+exec "${REAL_AWK:?}" "$@"
+SHIM
+chmod +x "${shim_bin}/awk"
+# Capture the real awk before PATH gains the shim, or command -v resolves to
+# the shim itself and it execs itself forever.
+real_awk="$(command -v awk)"
+rc=0
+PATH="${shim_bin}:${PATH}" REAL_AWK="${real_awk}" \
+  FAKE_CALLS="${call_file}" \
+  ESHU_DEADCODE_BIN="${fake_bin}" ESHU_DEADCODE_TIME_BIN="${fake_time}" \
+  ESHU_DEADCODE_MEMINFO="${meminfo_file}" \
+  ESHU_DEADCODE_REPO_ROOT="${mod}" ESHU_DEADCODE_MODULE_DIR="${mod}" \
+  ESHU_DEADCODE_BASELINE="${mod}/empty.txt" \
+  bash "${verifier}" >"${out}" 2>&1 || rc=$?
+assert_eq "awk failure in scope discovery fails closed (exit 2)" "${rc}" "2"
+assert_contains "awk failure names the testutil scope discovery" \
+  "${out}" "failed to discover internal/testutil scope"
+
+# --- SIGTERM during Pass 2: interrupted line logs Pass 2 gomemlimit ----------
+fake_slow="${tmp_root}/fake-deadcode-slow"
+cat >"${fake_slow}" <<'SLOW'
+#!/usr/bin/env bash
+printf '%s %s\n' "${GOMEMLIMIT:-unset}" "$*" >>"${FAKE_CALLS}"
+if [ "${2:-}" = "-filter" ]; then sleep 30; fi
+exit 0
+SLOW
+chmod +x "${fake_slow}"
+: >"${call_file}"
+sig_out="${tmp_root}/sig-out.txt"
+env FAKE_CALLS="${call_file}" \
+  ESHU_DEADCODE_BIN="${fake_slow}" ESHU_DEADCODE_TIME_BIN="${fake_time}" \
+  ESHU_DEADCODE_MEMINFO="${meminfo_file}" \
+  ESHU_DEADCODE_REPO_ROOT="${mod}" ESHU_DEADCODE_MODULE_DIR="${mod}" \
+  ESHU_DEADCODE_BASELINE="${mod}/empty.txt" \
+  bash "${verifier}" >"${sig_out}" 2>&1 &
+vpid=$!
+for _ in $(seq 1 100); do
+  if rg -q -e ' -filter ' "${call_file}" 2>/dev/null; then break; fi
+  kill -0 "${vpid}" 2>/dev/null || break
+  sleep 0.2
+done
+kill -TERM "${vpid}" 2>/dev/null || true
+for _ in $(seq 1 100); do
+  kill -0 "${vpid}" 2>/dev/null || break
+  sleep 0.2
+done
+kill -KILL "${vpid}" 2>/dev/null || true
+rc=0
+wait "${vpid}" || rc=$?
+assert_eq "SIGTERM during Pass 2 exits 143" "${rc}" "143"
+assert_contains "interrupted line logs active Pass 2 gomemlimit=6GiB" \
+  "${sig_out}" "deadcode memory: interrupted signal=SIGTERM .*gomemlimit=6GiB$"
 
 printf 'pass=%d fail=%d skip=%d\n' "${pass}" "${fail}" "${skips}"
 if [ "${fail}" -ne 0 ]; then exit 1; fi

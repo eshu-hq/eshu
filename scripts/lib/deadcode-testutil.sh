@@ -6,7 +6,8 @@
 # scripts/verify-go-deadcode.sh (#12627). Sourced, never executed. Lives here
 # rather than inline to keep the verifier under the repo's 500-line file cap.
 # Callers supply tmp_root, module_dir, gomemlimit, testutil_gomemlimit,
-# time_file, dc_pid, peak_rss_kib, and tu_ran before calling run_testutil_pass.
+# time_file, dc_pid, peak_rss_kib, peak_gomemlimit, active_gomemlimit, and
+# tu_ran before calling run_testutil_pass.
 #
 # Why a second scoped pass: Pass 1 runs `deadcode -test ./cmd/...`, whose roots
 # are cmd/ mains and cmd/ tests. Shared test helpers under internal/testutil/...
@@ -29,6 +30,19 @@ max_kib() {
     printf '%s' "${a}"
   else
     printf '%s' "${b}"
+  fi
+}
+
+# record_peak <rss_kib> <gomemlimit> raises peak_rss_kib to <rss_kib> when it
+# is the larger value and records <gomemlimit> as peak_gomemlimit, so the
+# overall peak report names the heap cap of the pass that produced the peak.
+# shellcheck disable=SC2154,SC2034
+record_peak() {
+  local rss="$1"
+  case "${rss}" in '' | *[!0-9]*) return 0 ;; esac
+  if [ -z "${peak_rss_kib}" ] || [ "${rss}" -ge "${peak_rss_kib}" ]; then
+    peak_rss_kib="${rss}"
+    peak_gomemlimit="$2"
   fi
 }
 
@@ -56,7 +70,10 @@ strip_testutil_findings() {
 # go list fails.
 discover_testutil_scope() {
   local mod_dir="$1" out_pkgs="$2" out_filter="$3" err_file="$4"
-  local mod_path mod_re list_file="${out_pkgs}.list"
+  # rc captures the awk|sort pipeline status below: callers run this under
+  # `if !`, which disables set -e here, so without it the trailing rm -f
+  # would mask an awk or sort failure and silently skip Pass 2.
+  local mod_path mod_re rc=0 list_file="${out_pkgs}.list"
   : >"${out_pkgs}"
   : >"${out_filter}"
   : >"${err_file}"
@@ -147,8 +164,9 @@ discover_testutil_scope() {
       }
       for (i = 1; i <= sc; i++) print selected[i]
     }
-  ' "${list_file}" | LC_ALL=C sort -u >"${out_pkgs}"
+  ' "${list_file}" | LC_ALL=C sort -u >"${out_pkgs}" || rc=$?
   rm -f "${list_file}"
+  return "${rc}"
 }
 
 # Caller-supplied state for run_testutil_pass (see file header).
@@ -181,12 +199,13 @@ run_testutil_pass() {
   done <"${tu_pkgs_file}"
   : >"${time_file}"
   tu_start="${SECONDS}"
+  active_gomemlimit="${testutil_gomemlimit}"
   run_deadcode "${testutil_gomemlimit}" -filter "${tu_filter}" "${tu_pkgs[@]}" >"${tu_raw}" 2>"${tu_stderr}" &
   dc_pid=$!
   wait "${dc_pid}" || tu_rc=$?
   dc_pid=""
   p2_rss_kib="$(gnu_time_rss_kib)"
-  peak_rss_kib="$(max_kib "${peak_rss_kib}" "${p2_rss_kib}")"
+  record_peak "${p2_rss_kib}" "${testutil_gomemlimit}"
   if [ -n "${p2_rss_kib}" ]; then p2_rss="$((p2_rss_kib / 1024))MiB"; fi
   printf 'verify-go-deadcode: deadcode memory: pass=testutil packages=%s max_rss=%s wall=%ss gomemlimit=%s\n' \
     "${#tu_pkgs[@]}" "${p2_rss}" "$((SECONDS - tu_start))" "${testutil_gomemlimit}" >&2
