@@ -31,7 +31,7 @@ func gitopsHubBlastGraph(t *testing.T) graph.FakeGraphReader {
 				return []map[string]any{
 					{"repo": "tenant-claims", "repo_id": "repo-tenant-claims", "hops": int64(1), "claim": "db-claim"},
 				}, nil
-			case strings.Contains(cypher, "<-[:DEPENDS_ON|DEPLOYS_FROM"):
+			case strings.Contains(cypher, "<-[:DEPENDS_ON|USES_MODULE"):
 				return []map[string]any{
 					{"repo": "orders-api", "repo_id": "repo-orders", "hops": int64(1)},
 					{"repo": "iac-eks-argocd", "repo_id": "repo-hub", "hops": int64(2)},
@@ -219,8 +219,10 @@ func TestBlastRadiusIsolatedRepositoryStaysZero(t *testing.T) {
 
 // TestChangeSurfaceGitOpsConsumerAndCrossplaneRowsSurface proves the merged
 // change-surface traversal returns a GitOps consumer reached through an
-// incoming DEPLOYS_FROM edge and a Crossplane claim consumer reached through
-// the XRD linkage, both of which the DEPENDS_ON-only consumers read missed.
+// incoming CORRELATES_DEPLOYABLE_UNIT edge (stored app->hub, so the app
+// consuming the changed hub sits incoming) and a Crossplane claim consumer
+// reached through the XRD linkage, both of which the DEPENDS_ON-only
+// consumers read missed.
 func TestChangeSurfaceGitOpsConsumerAndCrossplaneRowsSurface(t *testing.T) {
 	t.Parallel()
 
@@ -240,9 +242,9 @@ func TestChangeSurfaceGitOpsConsumerAndCrossplaneRowsSurface(t *testing.T) {
 					map[string]any{"type": "SATISFIED_BY", "properties": map[string]any{"reason": "fixture"}},
 				}
 				return []map[string]any{claim}, nil
-			case strings.Contains(cypher, "<-[:DEPENDS_ON|DEPLOYS_FROM"):
+			case strings.Contains(cypher, "<-[:DEPENDS_ON|USES_MODULE"):
 				if strings.Contains(cypher, "*1..1") {
-					return []map[string]any{row("repository:delivery-argocd", "delivery-argocd", "DEPLOYS_FROM")}, nil
+					return []map[string]any{row("repository:workload-orders", "workload-orders", "CORRELATES_DEPLOYABLE_UNIT")}, nil
 				}
 				return []map[string]any{}, nil
 			default:
@@ -266,7 +268,7 @@ func TestChangeSurfaceGitOpsConsumerAndCrossplaneRowsSurface(t *testing.T) {
 	for _, r := range rows {
 		ids[querycontract.StringVal(r, "id")] = true
 	}
-	if !ids["repository:delivery-argocd"] {
+	if !ids["repository:workload-orders"] {
 		t.Fatalf("gitops consumer repository missing from change surface: %#v", rows)
 	}
 	if !ids["repository:tenant-claims"] {

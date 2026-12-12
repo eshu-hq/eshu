@@ -14,15 +14,16 @@
 //
 // Repository blast radius and change surface share one directional
 // definition of repository impact edges (blast_radius_rows.go): consumers
-// are read incoming over DEPENDS_ON, USES_MODULE, READS_CONFIG_FROM,
-// DEPLOYS_FROM, DISCOVERS_CONFIG_IN, and CORRELATES_DEPLOYABLE_UNIT (stored
-// consumer->provider), while repositories a provider or GitOps hub impacts
-// are read outgoing over PROVISIONS_DEPENDENCY_FOR (stored
-// provider->consumer), DEPLOYS_FROM, DISCOVERS_CONFIG_IN, and
-// CORRELATES_DEPLOYABLE_UNIT. The pure dependency types are never walked
-// outgoing and PROVISIONS_DEPENDENCY_FOR is never walked incoming, so an
-// anchor's own upstream dependencies and a consumer's provisioner are never
-// reported as impacted. Crossplane claim consumers reached through an XRD
+// are read incoming over DEPENDS_ON, USES_MODULE, and READS_CONFIG_FROM
+// (stored consumer->provider) and CORRELATES_DEPLOYABLE_UNIT (stored
+// workload repository -> deployment repository), while repositories a
+// provider or GitOps hub impacts are read outgoing over
+// PROVISIONS_DEPENDENCY_FOR (stored provider->consumer) and DEPLOYS_FROM
+// and DISCOVERS_CONFIG_IN (stored deployment repository -> workload
+// repository). The two sets are disjoint: no type is walked in both
+// directions, so an anchor's own upstream dependencies, a consumer's
+// provisioner, and sibling apps behind a shared hub are never reported as
+// impacted. Crossplane claim consumers reached through an XRD
 // the target repository defines (K8sResource-[:SATISFIED_BY]->CrossplaneXRD)
 // complete the surface, so GitOps hub repositories report their deployment
 // and claim surface instead of zero (#12644). Every traversal stays

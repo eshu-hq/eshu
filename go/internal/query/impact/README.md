@@ -58,18 +58,25 @@ trace-resource-to-code, explain-dependency-path, and trace-exposure-path),
 Repository blast radius and change surface share one directional definition
 of repository impact edges (`incomingRepositoryImpactEdgeTypes` /
 `outgoingRepositoryImpactEdgeTypes` in `blast_radius_rows.go`). Writers store
-`DEPENDS_ON`, `USES_MODULE`, `READS_CONFIG_FROM`, `DEPLOYS_FROM`,
-`DISCOVERS_CONFIG_IN`, and `CORRELATES_DEPLOYABLE_UNIT` consumer-to-provider,
-so the incoming read over exactly that set finds consumers of the target.
-Writers store `PROVISIONS_DEPENDENCY_FOR` provider-to-consumer, so the
-outgoing read over `PROVISIONS_DEPENDENCY_FOR`, `DEPLOYS_FROM`,
-`DISCOVERS_CONFIG_IN`, and `CORRELATES_DEPLOYABLE_UNIT` finds the deployment
-targets a GitOps hub or provisioning repository (for example an ArgoCD control
-repository, or a terraform stack provisioning for a service) impacts. The pure
-dependency types are never walked outgoing, because that would report the
-anchor's own upstream dependencies as impacted, and
+`DEPENDS_ON`, `USES_MODULE`, and `READS_CONFIG_FROM` consumer-to-provider and
+`CORRELATES_DEPLOYABLE_UNIT` workload-repository-to-deployment-repository
+(app to hub), so the incoming read over exactly that set finds consumers of
+the target. Writers store `PROVISIONS_DEPENDENCY_FOR` provider-to-consumer
+and `DEPLOYS_FROM` / `DISCOVERS_CONFIG_IN`
+deployment-repository-to-workload-repository (hub to app), so the outgoing
+read over `PROVISIONS_DEPENDENCY_FOR`, `DEPLOYS_FROM`, and
+`DISCOVERS_CONFIG_IN` finds the deployment targets a GitOps hub or
+provisioning repository (for example an ArgoCD control repository, or a
+terraform stack provisioning for a service) impacts. The two sets are
+disjoint: the pure dependency types are never walked outgoing, because that
+would report the anchor's own upstream dependencies as impacted;
 `PROVISIONS_DEPENDENCY_FOR` is never walked incoming, because that would
-report a consumer's provisioner as impacted when the consumer changes. Both
+report a consumer's provisioner as impacted when the consumer changes; and no
+GitOps type is walked in both directions, because
+`app-a -[:CORRELATES_DEPLOYABLE_UNIT]-> hub -[:DEPLOYS_FROM]-> app-b` would
+report sibling `app-b` (and the hub itself) when `app-a` changes. Changing the
+hub still impacts both apps, over incoming `CORRELATES_DEPLOYABLE_UNIT` and
+outgoing `DEPLOYS_FROM`. Both
 reads, and the by-id dependents reads behind `terraform_module`, keep the
 minimum hop per repository, exclude the anchor, and order by hops, repository,
 then repository id.

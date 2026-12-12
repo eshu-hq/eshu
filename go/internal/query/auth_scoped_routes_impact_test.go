@@ -246,7 +246,7 @@ func blastRadiusTestGraph(t *testing.T) graph.FakeGraphReaderWithSingle {
 				return []map[string]any{
 					{"repo": "svc-b-dependent", "repo_id": "repo-b-dependent", "hops": int64(1), "claim": "db-claim"},
 				}, nil
-			case strings.Contains(cypher, "DEPENDS_ON"), strings.Contains(cypher, "CORRELATES_DEPLOYABLE_UNIT*1..5"):
+			case strings.Contains(cypher, "DEPENDS_ON"), strings.Contains(cypher, "CORRELATES_DEPLOYABLE_UNIT*1..5"), strings.Contains(cypher, "PROVISIONS_DEPENDENCY_FOR*1..5"):
 				return []map[string]any{
 					{"repo": "svc-a-dependent", "repo_id": "repo-a-dependent", "hops": int64(1)},
 					{"repo": "svc-b-dependent", "repo_id": "repo-b-dependent", "hops": int64(1)},

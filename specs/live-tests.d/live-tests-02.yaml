@@ -167,6 +167,11 @@ tests:
     tag: live_nornicdb_label_predicates
     class: scheduled
     reason: live-gated proof outside the answer-truth family; unmeasured cost — promote to blocking with timing evidence
+  - file: go/internal/query/impact/gitops_crossplane_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12644 seeded Neo4j proof of repository blast radius and change surface over the GitOps hub topology: hub impacts both apps, terraform provisioner impacts its consumer, library consumers surface, two-claim Crossplane consumer dedups to one SATISFIED_BY row, and the F7 negatives hold on the real planner (an app reports neither its hub nor its sibling, consumers never report provisioner or upstream, isolated repo stays zero; run-unique prefix, cleanup on pass and fail); Neo4j-only because Neo4j is the supported backend; local -race run on neo4j:2026-community took 2.18 s package wall"
+    backends: neo4j
   - file: go/internal/query/impact/resource_investigation_selector_slo_live_test.go
     tag: resource_selector_slo_live
     class: scheduled

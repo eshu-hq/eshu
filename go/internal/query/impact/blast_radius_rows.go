@@ -21,33 +21,46 @@ import (
 
 // incomingRepositoryImpactEdgeTypes and outgoingRepositoryImpactEdgeTypes
 // are the ONE shared directional definition of repository impact edges for
-// blast radius and change surface. Writers store DEPENDS_ON, USES_MODULE,
-// READS_CONFIG_FROM, DEPLOYS_FROM, DISCOVERS_CONFIG_IN, and
-// CORRELATES_DEPLOYABLE_UNIT consumer->provider, so consumers of a changed
-// repository sit on an INCOMING edge of one of those types. Writers store
-// PROVISIONS_DEPENDENCY_FOR provider->consumer (terraform-stack->
-// search-api), so repositories a changed provider or GitOps hub impacts sit
-// on an OUTGOING edge of that type or of the hub-originated deployment
-// types. Walking DEPENDS_ON/USES_MODULE/READS_CONFIG_FROM outgoing instead
-// reports the anchor's own upstream dependencies as impacted (F1), and
-// walking PROVISIONS_DEPENDENCY_FOR incoming reports a consumer's
-// provisioner as impacted (F2). The Cypher constants stay string literals
-// for the #5335 gate; gitops_traversal_test.go pins their token sets to
-// these maps.
+// blast radius and change surface. The sets are built from the STORED
+// directions the writers use (relationships/models.go and the
+// deployable-unit correlation writer):
+//
+//   - DEPENDS_ON, USES_MODULE, READS_CONFIG_FROM: consumer->provider.
+//   - CORRELATES_DEPLOYABLE_UNIT: workload repository -> deployment
+//     repository (app-a -> hub).
+//   - DEPLOYS_FROM, DISCOVERS_CONFIG_IN: deployment repository -> workload
+//     repository (the hub deploys artifacts from, and discovers config in,
+//     the app repository).
+//   - PROVISIONS_DEPENDENCY_FOR: provider->consumer (terraform-stack ->
+//     search-api).
+//
+// A changed repository impacts the repositories that consume what it
+// provides, deploys, or provisions, so the consumer->provider and
+// app->hub types are read INCOMING and the hub->app and
+// provider->consumer types are read OUTGOING. The sets are disjoint by
+// construction. Walking the pure dependency types outgoing reports the
+// anchor's own upstream dependencies as impacted (F1), walking
+// PROVISIONS_DEPENDENCY_FOR incoming reports a consumer's provisioner
+// (F2), and putting any type in BOTH sets lets a sibling app leak through
+// a shared hub: with app-a -[:CORRELATES_DEPLOYABLE_UNIT]-> hub and
+// hub -[:DEPLOYS_FROM]-> app-b, CORRELATES_DEPLOYABLE_UNIT in the outgoing
+// set walks app-a -> hub -> app-b, and DEPLOYS_FROM in the incoming set
+// reports the hub itself when app-a changes (F7). Changing the hub still
+// impacts app-a and app-b: they sit on its incoming
+// CORRELATES_DEPLOYABLE_UNIT edges and its outgoing DEPLOYS_FROM edges.
+// The Cypher constants stay string literals for the #5335 gate;
+// gitops_traversal_test.go pins their token sets to these maps.
 var incomingRepositoryImpactEdgeTypes = map[string]struct{}{
 	"DEPENDS_ON":                 {},
 	"USES_MODULE":                {},
 	"READS_CONFIG_FROM":          {},
-	"DEPLOYS_FROM":               {},
-	"DISCOVERS_CONFIG_IN":        {},
 	"CORRELATES_DEPLOYABLE_UNIT": {},
 }
 
 var outgoingRepositoryImpactEdgeTypes = map[string]struct{}{
-	"PROVISIONS_DEPENDENCY_FOR":  {},
-	"DEPLOYS_FROM":               {},
-	"DISCOVERS_CONFIG_IN":        {},
-	"CORRELATES_DEPLOYABLE_UNIT": {},
+	"PROVISIONS_DEPENDENCY_FOR": {},
+	"DEPLOYS_FROM":              {},
+	"DISCOVERS_CONFIG_IN":       {},
 }
 
 // repositoryImpactConsumerEdgeTypes is the incoming set the change-surface
@@ -61,9 +74,13 @@ func repositoryImpactConsumerEdgeTypes() map[string]struct{} {
 	return out
 }
 
-// repositoryImpactUpstreamEdgeTypes is the incoming-only subset: the pure
-// dependency edges an outgoing walk must reject because they reach the
-// anchor's own upstream dependencies, not repositories it impacts.
+// repositoryImpactUpstreamEdgeTypes is the incoming-only subset: the
+// dependency and app->hub correlation edges an outgoing walk must reject
+// because they reach the anchor's own upstream dependencies or its
+// deployment hub (and, one hop further, sibling apps), not repositories
+// it impacts. The two sets are disjoint, so this is the whole incoming
+// set; it stays computed so a future shared type cannot silently reopen
+// the F7 sibling bounce on the change-surface outgoing branch.
 func repositoryImpactUpstreamEdgeTypes() map[string]struct{} {
 	out := make(map[string]struct{}, len(incomingRepositoryImpactEdgeTypes))
 	for edgeType := range incomingRepositoryImpactEdgeTypes {
@@ -79,11 +96,12 @@ func repositoryImpactUpstreamEdgeTypes() map[string]struct{} {
 // edges (outgoingRepositoryImpactEdgeTypes only). A GitOps control
 // repository or a provisioning stack impacts the repositories it deploys,
 // discovers config for, or provisions for; the incoming query alone reports
-// zero for such a hub (#12644). The consumer->provider dependency types are
-// deliberately absent: walking them outgoing would report the hub's own
-// upstream dependencies as impacted. Same single-clause, typed, bounded
-// shape as the incoming query.
-const blastRadiusRepositoryOutgoingCypher = `MATCH path=(s:Repository)-[:DEPLOYS_FROM|DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR|CORRELATES_DEPLOYABLE_UNIT*1..5]->(a:Repository)
+// zero for such a hub (#12644). The consumer->provider dependency types and
+// CORRELATES_DEPLOYABLE_UNIT (stored app->hub) are deliberately absent:
+// walking them outgoing would report the hub's own upstream dependencies,
+// or walk an app out to its hub and on to sibling apps (F7). Same
+// single-clause, typed, bounded shape as the incoming query.
+const blastRadiusRepositoryOutgoingCypher = `MATCH path=(s:Repository)-[:DEPLOYS_FROM|DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR*1..5]->(a:Repository)
 WHERE s.name CONTAINS $target_name AND a <> s%s
 RETURN a.name AS repo, a.id AS repo_id, min(length(path)) AS hops
 ORDER BY hops, repo, repo_id
@@ -97,7 +115,7 @@ func BlastRadiusRepositoryOutgoingQuery(access querycontract.RepositoryAccessFil
 
 // blastRadiusDependentsOutgoingByIDCypher is the by-id outgoing twin of
 // blastRadiusDependentsByIDCypher, used for terraform_module source repos.
-const blastRadiusDependentsOutgoingByIDCypher = `MATCH path=(s:Repository)-[:DEPLOYS_FROM|DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR|CORRELATES_DEPLOYABLE_UNIT*1..5]->(a:Repository)
+const blastRadiusDependentsOutgoingByIDCypher = `MATCH path=(s:Repository)-[:DEPLOYS_FROM|DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR*1..5]->(a:Repository)
 WHERE s.id IN $repo_ids AND a <> s%s
 RETURN a.name AS repo, a.id AS repo_id, min(length(path)) AS hops
 ORDER BY hops, repo, repo_id
