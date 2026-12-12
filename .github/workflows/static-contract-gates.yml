@@ -84,6 +84,11 @@ jobs:
       - name: Pre-warm Go modules
         run: scripts/ci/go-mod-download-retry.sh
 
+      # #12612: a scripts-only PR plans this job but no Go test lane, so
+      # the heredoc budget must run here as the CLI, not only as a go test.
+      - name: Verify heredoc budget
+        run: cd go && go run ./cmd/heredoc-budget -baseline ../scripts/heredoc-budget-baseline.txt
+
       - name: Verify OpenAPI surface
         run: scripts/verify-openapi.sh
 

@@ -40,7 +40,7 @@ An **Odù** is one of its scenarios: a set of recorded facts whose expected
 results are derived from the inputs rather than written by hand. See
 [the Ifá conformance platform](../concepts/ifa-conformance-platform.md).
 
-### Hygiene: Is the change well-formed? (57 gates)
+### Hygiene: Is the change well-formed? (58 gates)
 
 - `go-fmt` (blocking): Checks Go source is formatted with gofumpt so diffs stay consistent.
 - `go-lint` (blocking): Runs golangci-lint across the Go module to catch style and correctness issues.
@@ -71,6 +71,7 @@ results are derived from the inputs rather than written by hand. See
 - `dirgate-main-alarm` (blocking): Self-tests the post-merge dirgate alarm's logic for commenting the merged PR with the directory and missing trailer.
 - `pre-enqueue-check` (blocking): Self-tests the pre-merge check, which confirms the reviewed head, merge cleanliness, checks and review threads before a merge.
 - `review-attest-pre-push` (blocking): Refuses an agent push with no receipt, proven lane (tier S, row 4a, conflict fix, rebase) or owner-order token; passes human pushes; proved by a real git push.
+- `heredoc-budget` (blocking): Blocks new bash heredocs beyond a fixed budget to prevent a known bash 5.1+ pipe-buffer deadlock.
 - `docs-catalog-metadata` (blocking): Checks that public docs pages carry the required catalog metadata (nav/front-matter fields).
 - `required-doc-sections` (blocking): Fails when a hand-written section listed in scripts/required-doc-sections.txt is missing from its page, so a merge cannot drop it.
 - `docs-build-changed` (blocking): Builds the docs for changed files to catch broken doc builds and doc-generation script regressions before push.
@@ -262,6 +263,7 @@ results are derived from the inputs rather than written by hand. See
 | `capability-inventory-docs` | Capability Inventory Docs/Product Claims Verify | exactness | pre-pr | true | `cd go && go run ./cmd/capability-inventory -mode docs` | mcp-schema-drift.yml / Verify capability inventory | 8 path(s): go/cmd/capability-inventory/**, go/internal/capabilitycatalog/**, specs/capability-catalog.v1.yaml, … |
 | `parser-relationship-kit` | Verify Parser Relationship Kit | exactness | pre-pr | true | `bash scripts/verify-parser-relationship-kit.sh`<br>then self-test: `bash scripts/test-verify-parser-relationship-kit.sh` | static-contract-gates.yml / Product Contract Gates | 24 path(s): .github/workflows/static-contract-gates.yml, specs/ci-gates.v1.yaml, specs/ci-gates.d/**, … |
 | `accuracy-golden-gate` | Verify Accuracy Golden Gate | exactness | pre-pr | true | `bash scripts/verify_accuracy_golden_gate.sh` | test.yml / verify-contracts | 5 path(s): go/internal/collector/**, go/internal/parser/**, go/internal/relationships/**, … |
+| `heredoc-budget` | Heredoc Budget (bash 5.1+ pipe-buffer deadlock guard) | exactness | pre-pr | true | `cd go && go run ./cmd/heredoc-budget -baseline ../scripts/heredoc-budget-baseline.txt`<br>then self-test: `cd go && go test ./cmd/heredoc-budget -count=1` | static-contract-gates.yml / Product Contract Gates | 4 path(s): scripts/**/*.sh, scripts/heredoc-budget-baseline.txt, go/cmd/heredoc-budget/**, … |
 | `query-methodology-static` | Verify Query Methodology Contracts | exactness | pre-commit | true | `bash scripts/verify-query-methodology.sh --static`<br>then self-test: `python3 scripts/test-query-methodology-comparison-identity.py && python3 scripts/test-verify-query-methodology-live-contract.py && bash scripts/test-verify-query-methodology.sh && python3 scripts/ci/test-query-plan-filter-superset.py` | test.yml / verify-contracts | 23 path(s): go/internal/query/**, go/internal/mcp/methodology_live_test.go, specs/live-tests.v1.yaml, … |
 | `query-plan-regression` | Verify Query Plan Regression | exactness | pre-pr | true | `bash scripts/verify-query-plan-regression.sh`<br>then self-test: `bash scripts/test-verify-query-plan-regression.sh` | test.yml / verify-contracts | 30 path(s): specs/ci-images.v1.json, go/internal/query/**, go/internal/mcp/methodology_live_test.go, … |
 | `scale-corpus-suite` | Verify Scale Corpus Suite | exactness | pre-pr | true | `bash scripts/verify-scale-corpus-suite.sh`<br>then self-test: `bash scripts/test-verify-scale-corpus-suite.sh` | test.yml / verify-contracts | 6 path(s): go/internal/collector/**, go/internal/parser/**, specs/scale-lab-corpus.v1.yaml, … |

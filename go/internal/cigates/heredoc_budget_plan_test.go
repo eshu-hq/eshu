@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package cigates
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// TestHeredocBudgetGateIsSelectedOnScriptsOnlyPRs pins #12612: a pull
+// request that changes only one scripts/*.sh file must plan the
+// static-contract gate job and select the heredoc-budget gate, so an
+// over-budget heredoc cannot merge green and fail go-race on every
+// later pull request.
+func TestHeredocBudgetGateIsSelectedOnScriptsOnlyPRs(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join("..", "..", "..")
+	defs := loadAllCallableFragments(t, root)
+	reg, err := Load(filepath.Join(root, "specs", "ci-gates.v1.yaml"))
+	if err != nil {
+		t.Fatalf("Load registry: %v", err)
+	}
+	const (
+		workflow = "static-contract-gates.yml"
+		job      = "gate"
+		gate     = "heredoc-budget"
+	)
+	selected := func(t *testing.T, path string) (bool, bool) {
+		t.Helper()
+		planned, err := PlanPRWorkflows(defs, []string{path}, false, "main", "full", nil)
+		if err != nil {
+			t.Fatalf("PlanPRWorkflows(%s): %v", path, err)
+		}
+		ids, err := SelectPRGateIDs(reg, defs, []string{path}, false, "full", planned)
+		if err != nil {
+			t.Fatalf("SelectPRGateIDs(%s): %v", path, err)
+		}
+		return slices.Contains(planned[workflow], job), slices.Contains(ids, gate)
+	}
+	for _, path := range []string{
+		// The #12608 shape: one shell script and no Go package.
+		"scripts/test-verify-go-deadcode.sh",
+		"scripts/lib/gate-fix-hint.sh",
+		"scripts/heredoc-budget-baseline.txt",
+		"go/cmd/heredoc-budget/main.go",
+	} {
+		jobSelected, gateSelected := selected(t, path)
+		if !jobSelected || !gateSelected {
+			t.Errorf("%s: job selected=%v gate selected=%v, want both", path, jobSelected, gateSelected)
+		}
+	}
+	for _, path := range []string{
+		"docs/public/reference/local-testing.md",
+		"go/internal/query/handler.go",
+	} {
+		_, gateSelected := selected(t, path)
+		if gateSelected {
+			t.Errorf("%s: gate selected=%v, want false", path, gateSelected)
+		}
+	}
+}
+
+// TestHeredocBudgetStepRunsInStaticContractWorkflow pins the CI half of
+// #12612: selecting the gate is not enough, the planned static-contract
+// job must actually run the heredoc-budget CLI against the real tree.
+func TestHeredocBudgetStepRunsInStaticContractWorkflow(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join("..", "..", "..")
+	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "static-contract-gates.yml"))
+	if err != nil {
+		t.Fatalf("read static contract workflow: %v", err)
+	}
+	const run = "go run ./cmd/heredoc-budget -baseline ../scripts/heredoc-budget-baseline.txt"
+	if !strings.Contains(string(raw), run) {
+		t.Errorf("static-contract-gates.yml does not run %q", run)
+	}
+}

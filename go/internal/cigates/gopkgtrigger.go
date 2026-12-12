@@ -106,7 +106,10 @@ var goPackageSubcommands = map[string]struct{}{
 // `go test -count=1 .` from tools/golangci-lint-eshu (the `.` package argument
 // resolves to the working directory), and the row carries
 // "tools/golangci-lint-eshu/**" as a trigger.
-const goPackageGateCount = 32
+// #12612 raised this from 32 to 33: the restored heredoc-budget row runs
+// `go run ./cmd/heredoc-budget` (and its package test as the self-test), and
+// the row carries `go/cmd/heredoc-budget/**` as a trigger.
+const goPackageGateCount = 33
 
 // argTrimCutset strips shell punctuation that can adhere to a token once a
 // command is split on whitespace: quotes, and the parentheses of a subshell.

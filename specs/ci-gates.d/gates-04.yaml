@@ -355,6 +355,35 @@ gates:
       - go
     ci_only_reason: ""
 
+  # #12612: this row was lost when the static-contract matrix collapsed
+  # (the check itself had moved to a go test in #10988, which a
+  # scripts-only PR never plans), so a scripts/**/*.sh change selected
+  # no heredoc check at all. The CLI row below is what a shell-script
+  # change selects; the go test remains as the tool's self-test.
+  - id: heredoc-budget
+    name: Heredoc Budget (bash 5.1+ pipe-buffer deadlock guard)
+    category: exactness
+    layer: hygiene
+    purpose: "Blocks new bash heredocs beyond a fixed budget to prevent a known bash 5.1+ pipe-buffer deadlock."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "scripts/**/*.sh"
+      - "scripts/heredoc-budget-baseline.txt"
+      - "go/cmd/heredoc-budget/**"
+      - ".github/workflows/static-contract-gates.yml"
+    self_test_triggers:
+      - "go/cmd/heredoc-budget/**"
+    local:
+      command: "cd go && go run ./cmd/heredoc-budget -baseline ../scripts/heredoc-budget-baseline.txt"
+      test_command: "cd go && go test ./cmd/heredoc-budget -count=1"
+    ci:
+      workflow: static-contract-gates.yml
+      job: "Product Contract Gates"
+    requirements:
+      - go
+    ci_only_reason: ""
+
   - id: query-methodology-static
     hook_id: query-methodology-static
     name: Verify Query Methodology Contracts
