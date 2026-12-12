@@ -38,7 +38,8 @@ owns those steps after it receives the isolated connection.
 - `WaitAllVisible` runs `VACUUM ANALYZE` on an ordinary table or materialized
   view until `pg_class` shows every page all-visible, bounded by
   `VisibilityWaitTimeout` (15s), then fails the test with the
-  `VisibilityDiagnostics` report (visibility.go, #12618). It never sets planner
+  `VisibilityDiagnostics` report (visibility.go, #12618). Any other relation
+  kind (a partitioned parent, a view) fails before the first VACUUM. It never sets planner
   settings or runs `VACUUM (FREEZE)`; a proof that needs `Heap Fetches: 0`
   should also seed with `SET LOCAL synchronous_commit = on`.
 - `VisibilityDiagnostics` returns `relpages`/`relallvisible`/`reltuples` and

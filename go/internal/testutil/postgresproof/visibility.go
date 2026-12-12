@@ -45,6 +45,7 @@ func (s visibilityStats) Covered() bool {
 // visibilityProbe is the database work one visibility wait performs, split out
 // so the wait loop is testable without a server.
 type visibilityProbe struct {
+	check  func(context.Context) error
 	vacuum func(context.Context) error
 	stats  func(context.Context) (visibilityStats, error)
 	report func(context.Context) string
@@ -58,13 +59,22 @@ type visibilityProbe struct {
 // cancellation it fails t with the VisibilityDiagnostics report, rather than
 // letting the planner choose a Seq Scan and surface the problem as a plan
 // mismatch. table is a lower-case identifier, optionally schema-qualified,
-// naming an ordinary table or materialized view.
+// naming an ordinary table or materialized view; any other relation kind fails
+// t before the first VACUUM.
 func WaitAllVisible(ctx context.Context, t testing.TB, db *sql.DB, table string) {
 	t.Helper()
 	if err := validateVisibilityTable(table); err != nil {
 		t.Fatalf("WaitAllVisible: %v", err)
 	}
 	probe := visibilityProbe{
+		check: func(ctx context.Context) error {
+			var relkind string
+			if err := db.QueryRowContext(ctx, `SELECT relkind::text FROM pg_class WHERE oid = $1::regclass`, table).
+				Scan(&relkind); err != nil {
+				return fmt.Errorf("read pg_class relkind: %w", err)
+			}
+			return checkVisibilityRelkind(table, relkind)
+		},
 		vacuum: func(ctx context.Context) error {
 			if _, err := db.ExecContext(ctx, "VACUUM ANALYZE "+quoteQualifiedName(table)); err != nil {
 				return fmt.Errorf("vacuum analyze: %w", err)
@@ -83,12 +93,34 @@ func WaitAllVisible(ctx context.Context, t testing.TB, db *sql.DB, table string)
 	}
 }
 
-// waitAllVisible polls probe until the heap is covered. Every error it returns
-// ends with probe.report.
+// waitAllVisible polls probe until the heap is covered. It checks the
+// relation kind before the first VACUUM and starts no VACUUM once the wait's
+// context has ended. Every error it returns ends with probe.report.
 func waitAllVisible(ctx context.Context, probe visibilityProbe, table string, timeout, interval time.Duration) error {
 	waitCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	for {
+	// ended builds the error for a wait whose context is done; lastErr is the
+	// failure of the attempt the deadline interrupted, if any.
+	ended := func(lastErr error) error {
+		if cause := ctx.Err(); cause != nil {
+			return fmt.Errorf("visibility wait on %s cancelled: %w\n%s", table, cause, probe.report(ctx))
+		}
+		if lastErr != nil {
+			return fmt.Errorf("visibility map of %s not fully covered after %s; last attempt: %w\n%s",
+				table, timeout, lastErr, probe.report(ctx))
+		}
+		return fmt.Errorf("visibility map of %s not fully covered after %s\n%s", table, timeout, probe.report(ctx))
+	}
+	if waitCtx.Err() != nil {
+		return ended(nil)
+	}
+	if err := probe.check(waitCtx); err != nil {
+		if waitCtx.Err() != nil {
+			return ended(err)
+		}
+		return fmt.Errorf("visibility wait on %s: %w\n%s", table, err, probe.report(ctx))
+	}
+	for waitCtx.Err() == nil {
 		err := probe.vacuum(waitCtx)
 		var stats visibilityStats
 		if err == nil {
@@ -101,21 +133,14 @@ func waitAllVisible(ctx context.Context, probe visibilityProbe, table string, ti
 			select {
 			case <-waitCtx.Done():
 			case <-time.After(interval):
-				continue
 			}
 		case waitCtx.Err() == nil:
 			return fmt.Errorf("visibility wait on %s: %w\n%s", table, err, probe.report(ctx))
+		default:
+			return ended(err)
 		}
-		// waitCtx is done: either the caller gave up or the bound passed.
-		if cause := ctx.Err(); cause != nil {
-			return fmt.Errorf("visibility wait on %s cancelled: %w\n%s", table, cause, probe.report(ctx))
-		}
-		if err != nil {
-			return fmt.Errorf("visibility map of %s not fully covered after %s; last attempt: %w\n%s",
-				table, timeout, err, probe.report(ctx))
-		}
-		return fmt.Errorf("visibility map of %s not fully covered after %s\n%s", table, timeout, probe.report(ctx))
 	}
+	return ended(nil)
 }
 
 // quoteQualifiedName quotes each dot-separated part of a name that

@@ -24,6 +24,7 @@ var (
 // sequence, repeating its last entry, and counts vacuums and reports.
 func fakeVisibilityProbe(vacuums, reports *int, sequence ...visibilityStats) visibilityProbe {
 	return visibilityProbe{
+		check: func(context.Context) error { return nil },
 		vacuum: func(context.Context) error {
 			*vacuums++
 			return nil
@@ -137,6 +138,39 @@ func TestWaitAllVisibleLoopFailsWhenCancelled(t *testing.T) {
 	requireWaitError(t, err, "visibility wait on winners cancelled", fakeHolderReport)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("error %v must wrap context.Canceled", err)
+	}
+}
+
+// A relation the wait cannot cover (a partitioned parent, a view) must fail
+// before the first VACUUM, so a partitioned parent never vacuums every child
+// or hides its relkind error behind the timeout.
+func TestWaitAllVisibleLoopRejectsRelationBeforeVacuum(t *testing.T) {
+	t.Parallel()
+	var vacuums, reports int
+	probe := fakeVisibilityProbe(&vacuums, &reports, fullyVisible)
+	probe.check = func(context.Context) error { return checkVisibilityRelkind("winners", "p") }
+	err := waitAllVisible(context.Background(), probe, "winners", time.Minute, time.Millisecond)
+	requireWaitError(t, err, "visibility wait on winners", `relkind "p"`, fakeHolderReport)
+	if vacuums != 0 {
+		t.Fatalf("vacuums=%d, want 0 for a rejected relation", vacuums)
+	}
+}
+
+// A wait whose context has already ended must not start another VACUUM, so a
+// deadline reached between polls cannot turn the timeout into a vacuum error.
+func TestWaitAllVisibleLoopNoVacuumAfterContextEnds(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var vacuums, reports int
+	err := waitAllVisible(ctx, fakeVisibilityProbe(&vacuums, &reports, fullyVisible),
+		"winners", time.Minute, time.Millisecond)
+	requireWaitError(t, err, "visibility wait on winners cancelled", fakeHolderReport)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error %v must wrap context.Canceled", err)
+	}
+	if vacuums != 0 || reports != 1 {
+		t.Fatalf("vacuums=%d reports=%d, want 0 and 1", vacuums, reports)
 	}
 }
 
