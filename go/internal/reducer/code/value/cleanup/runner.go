@@ -50,63 +50,6 @@ const (
 	codeValueFlowLeaseReleaseTimeout = 10 * time.Second
 )
 
-// claimLease claims the cleanup lease on a shutdown-surviving context
-// bounded by codeValueFlowLeaseClaimTimeout.
-func (r *Runner) claimLease(ctx context.Context) (bool, error) {
-	claimCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), codeValueFlowLeaseClaimTimeout)
-	defer cancel()
-	return r.LeaseManager.ClaimPartitionLease(
-		claimCtx,
-		leaseDomain,
-		leasePartitionID,
-		leasePartitionCount,
-		r.Config.LeaseOwner,
-		r.Config.leaseTTL(),
-	)
-}
-
-// releaseLease releases the cleanup lease on a shutdown-surviving context
-// bounded by codeValueFlowLeaseReleaseTimeout. claimErr is the claim
-// error that triggered the release, or nil at cycle exit.
-func (r *Runner) releaseLease(ctx context.Context, claimErr error) {
-	releaseCtx, releaseCancel := context.WithTimeout(
-		context.WithoutCancel(ctx),
-		codeValueFlowLeaseReleaseTimeout,
-	)
-	defer releaseCancel()
-	err := r.LeaseManager.ReleasePartitionLease(
-		releaseCtx,
-		leaseDomain,
-		leasePartitionID,
-		leasePartitionCount,
-		r.Config.LeaseOwner,
-	)
-	if err == nil || r.Logger == nil {
-		return
-	}
-	attrs := []any{
-		slog.String("domain", leaseDomain),
-		slog.Int("partition_id", leasePartitionID),
-		slog.Int("partition_count", leasePartitionCount),
-		slog.String("lease_owner", r.Config.LeaseOwner),
-		slog.Float64(telemetry.LogKeyLeaseTTLSeconds, r.Config.leaseTTL().Seconds()),
-		log.Err(err),
-		telemetry.PhaseAttr(telemetry.PhaseReduction),
-	}
-	if claimErr != nil {
-		attrs = append(attrs,
-			slog.String("release_trigger", "claim_error"),
-			slog.String("claim_error", claimErr.Error()))
-	} else {
-		attrs = append(attrs, slog.String("release_trigger", "cycle_exit"))
-	}
-	r.Logger.WarnContext(
-		releaseCtx,
-		"code value-flow stale cleanup partition lease release failed; the lease expires on its TTL",
-		attrs...,
-	)
-}
-
 // ErrCurrentGenerationsRequired reports missing active generation lookup
 // wiring for value-flow stale cleanup.
 var ErrCurrentGenerationsRequired = errors.New("code value-flow current generation reader is required")
@@ -218,6 +161,63 @@ type Runner struct {
 	Logger *slog.Logger
 
 	cursorScopeID string
+}
+
+// claimLease claims the cleanup lease on a shutdown-surviving context
+// bounded by codeValueFlowLeaseClaimTimeout.
+func (r *Runner) claimLease(ctx context.Context) (bool, error) {
+	claimCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), codeValueFlowLeaseClaimTimeout)
+	defer cancel()
+	return r.LeaseManager.ClaimPartitionLease(
+		claimCtx,
+		leaseDomain,
+		leasePartitionID,
+		leasePartitionCount,
+		r.Config.LeaseOwner,
+		r.Config.leaseTTL(),
+	)
+}
+
+// releaseLease releases the cleanup lease on a shutdown-surviving context
+// bounded by codeValueFlowLeaseReleaseTimeout. claimErr is the claim
+// error that triggered the release, or nil at cycle exit.
+func (r *Runner) releaseLease(ctx context.Context, claimErr error) {
+	releaseCtx, releaseCancel := context.WithTimeout(
+		context.WithoutCancel(ctx),
+		codeValueFlowLeaseReleaseTimeout,
+	)
+	defer releaseCancel()
+	err := r.LeaseManager.ReleasePartitionLease(
+		releaseCtx,
+		leaseDomain,
+		leasePartitionID,
+		leasePartitionCount,
+		r.Config.LeaseOwner,
+	)
+	if err == nil || r.Logger == nil {
+		return
+	}
+	attrs := []any{
+		slog.String("domain", leaseDomain),
+		slog.Int("partition_id", leasePartitionID),
+		slog.Int("partition_count", leasePartitionCount),
+		slog.String("lease_owner", r.Config.LeaseOwner),
+		slog.Float64(telemetry.LogKeyLeaseTTLSeconds, r.Config.leaseTTL().Seconds()),
+		log.Err(err),
+		telemetry.PhaseAttr(telemetry.PhaseReduction),
+	}
+	if claimErr != nil {
+		attrs = append(attrs,
+			slog.String("release_trigger", "claim_error"),
+			slog.String("claim_error", claimErr.Error()))
+	} else {
+		attrs = append(attrs, slog.String("release_trigger", "cycle_exit"))
+	}
+	r.Logger.WarnContext(
+		releaseCtx,
+		"code value-flow stale cleanup partition lease release failed; the lease expires on its TTL",
+		attrs...,
+	)
 }
 
 // Run scans active generation pages until the context is cancelled.

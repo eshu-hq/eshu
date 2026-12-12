@@ -20,8 +20,8 @@ var errLateBackstopRenewal = errors.New("renewal failed after stop")
 // renewal in flight, requests stop, and only once stop has cancelled the
 // heartbeat (synctest.Wait: the stop goroutine is durably blocked waiting
 // for the renewal) lets the renewal return granted and err. It returns the
-// work context's cause after stop.
-func runLateRenewalAfterStop(t *testing.T, granted bool, err error) (error, []leaseCall) {
+// recorded lease calls and the work context's cause after stop.
+func runLateRenewalAfterStop(t *testing.T, granted bool, err error) ([]leaseCall, error) {
 	t.Helper()
 	workCtx, cancelWork := context.WithCancelCause(context.Background())
 	defer cancelWork(nil)
@@ -43,7 +43,7 @@ func runLateRenewalAfterStop(t *testing.T, granted bool, err error) (error, []le
 	synctest.Wait()
 	close(gate)
 	<-stopped
-	return context.Cause(workCtx), leases.leaseCalls()
+	return leases.leaseCalls(), context.Cause(workCtx)
 }
 
 // TestBackstopHeartbeatReportsRefusalAfterStop: a refusal means another
@@ -54,7 +54,7 @@ func runLateRenewalAfterStop(t *testing.T, granted bool, err error) (error, []le
 func TestBackstopHeartbeatReportsRefusalAfterStop(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		cause, calls := runLateRenewalAfterStop(t, false, nil)
+		calls, cause := runLateRenewalAfterStop(t, false, nil)
 		if !errors.Is(cause, ErrLeaseLost) {
 			t.Fatalf("work cause = %v, want ErrLeaseLost for a renewal refused after stop", cause)
 		}
@@ -68,7 +68,7 @@ func TestBackstopHeartbeatReportsRefusalAfterStop(t *testing.T) {
 func TestBackstopHeartbeatDropsRenewalErrorAfterStop(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		cause, calls := runLateRenewalAfterStop(t, false, errLateBackstopRenewal)
+		calls, cause := runLateRenewalAfterStop(t, false, errLateBackstopRenewal)
 		if cause != nil {
 			t.Fatalf("work cause = %v, want nil for a renewal that failed after stop", cause)
 		}

@@ -61,63 +61,6 @@ const (
 	graphOrphanSweepLeaseReleaseTimeout = 10 * time.Second
 )
 
-// claimLease claims the sweep lease on a shutdown-surviving context
-// bounded by graphOrphanSweepLeaseClaimTimeout.
-func (r *Runner) claimLease(ctx context.Context) (bool, error) {
-	claimCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), graphOrphanSweepLeaseClaimTimeout)
-	defer cancel()
-	return r.LeaseManager.ClaimPartitionLease(
-		claimCtx,
-		graphOrphanSweepLeaseDomain,
-		graphOrphanSweepLeasePartitionID,
-		graphOrphanSweepLeasePartitionCount,
-		r.Config.leaseOwner(),
-		r.Config.leaseTTL(),
-	)
-}
-
-// releaseLease releases the sweep lease on a shutdown-surviving context
-// bounded by graphOrphanSweepLeaseReleaseTimeout. claimErr is the claim
-// error that triggered the release, or nil at cycle exit.
-func (r *Runner) releaseLease(ctx context.Context, claimErr error) {
-	releaseCtx, releaseCancel := context.WithTimeout(
-		context.WithoutCancel(ctx),
-		graphOrphanSweepLeaseReleaseTimeout,
-	)
-	defer releaseCancel()
-	err := r.LeaseManager.ReleasePartitionLease(
-		releaseCtx,
-		graphOrphanSweepLeaseDomain,
-		graphOrphanSweepLeasePartitionID,
-		graphOrphanSweepLeasePartitionCount,
-		r.Config.leaseOwner(),
-	)
-	if err == nil || r.Logger == nil {
-		return
-	}
-	attrs := []any{
-		slog.String("domain", graphOrphanSweepLeaseDomain),
-		slog.Int("partition_id", graphOrphanSweepLeasePartitionID),
-		slog.Int("partition_count", graphOrphanSweepLeasePartitionCount),
-		slog.String("lease_owner", r.Config.leaseOwner()),
-		slog.Float64(telemetry.LogKeyLeaseTTLSeconds, r.Config.leaseTTL().Seconds()),
-		log.Err(err),
-		telemetry.PhaseAttr(telemetry.PhaseReduction),
-	}
-	if claimErr != nil {
-		attrs = append(attrs,
-			slog.String("release_trigger", "claim_error"),
-			slog.String("claim_error", claimErr.Error()))
-	} else {
-		attrs = append(attrs, slog.String("release_trigger", "cycle_exit"))
-	}
-	r.Logger.WarnContext(
-		releaseCtx,
-		"graph orphan sweep partition lease release failed; the lease expires on its TTL",
-		attrs...,
-	)
-}
-
 // ErrSweeperRequired reports missing graph orphan sweep wiring.
 var ErrSweeperRequired = errors.New("graph orphan sweeper is required")
 
@@ -191,6 +134,63 @@ type Runner struct {
 	Wait         func(context.Context, time.Duration) error
 
 	Logger *slog.Logger
+}
+
+// claimLease claims the sweep lease on a shutdown-surviving context
+// bounded by graphOrphanSweepLeaseClaimTimeout.
+func (r *Runner) claimLease(ctx context.Context) (bool, error) {
+	claimCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), graphOrphanSweepLeaseClaimTimeout)
+	defer cancel()
+	return r.LeaseManager.ClaimPartitionLease(
+		claimCtx,
+		graphOrphanSweepLeaseDomain,
+		graphOrphanSweepLeasePartitionID,
+		graphOrphanSweepLeasePartitionCount,
+		r.Config.leaseOwner(),
+		r.Config.leaseTTL(),
+	)
+}
+
+// releaseLease releases the sweep lease on a shutdown-surviving context
+// bounded by graphOrphanSweepLeaseReleaseTimeout. claimErr is the claim
+// error that triggered the release, or nil at cycle exit.
+func (r *Runner) releaseLease(ctx context.Context, claimErr error) {
+	releaseCtx, releaseCancel := context.WithTimeout(
+		context.WithoutCancel(ctx),
+		graphOrphanSweepLeaseReleaseTimeout,
+	)
+	defer releaseCancel()
+	err := r.LeaseManager.ReleasePartitionLease(
+		releaseCtx,
+		graphOrphanSweepLeaseDomain,
+		graphOrphanSweepLeasePartitionID,
+		graphOrphanSweepLeasePartitionCount,
+		r.Config.leaseOwner(),
+	)
+	if err == nil || r.Logger == nil {
+		return
+	}
+	attrs := []any{
+		slog.String("domain", graphOrphanSweepLeaseDomain),
+		slog.Int("partition_id", graphOrphanSweepLeasePartitionID),
+		slog.Int("partition_count", graphOrphanSweepLeasePartitionCount),
+		slog.String("lease_owner", r.Config.leaseOwner()),
+		slog.Float64(telemetry.LogKeyLeaseTTLSeconds, r.Config.leaseTTL().Seconds()),
+		log.Err(err),
+		telemetry.PhaseAttr(telemetry.PhaseReduction),
+	}
+	if claimErr != nil {
+		attrs = append(attrs,
+			slog.String("release_trigger", "claim_error"),
+			slog.String("claim_error", claimErr.Error()))
+	} else {
+		attrs = append(attrs, slog.String("release_trigger", "cycle_exit"))
+	}
+	r.Logger.WarnContext(
+		releaseCtx,
+		"graph orphan sweep partition lease release failed; the lease expires on its TTL",
+		attrs...,
+	)
 }
 
 // Run drains eligible orphan sweep batches until the context is cancelled.
