@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"slices"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -363,4 +364,130 @@ func awsCarryFinding(generationID, service, findingID, state string, observedAt 
 			"severity_label": "HIGH", "record_state": state, "affected_resources": []map[string]any{},
 		},
 	})
+}
+
+type carryPlanFactScan struct {
+	node    string
+	indexes []string
+}
+
+func parseCarryPlanNode(line string, lineIndex int) (int, string, bool) {
+	if lineIndex == 0 {
+		if trimmed := strings.TrimSpace(line); trimmed != "" {
+			header, _, _ := strings.Cut(trimmed, "  (")
+			return 0, strings.TrimSpace(header), true
+		}
+		return 0, "", false
+	}
+	arrow := strings.Index(line, "->  ")
+	if arrow < 0 || strings.TrimSpace(line[:arrow]) != "" {
+		return 0, "", false
+	}
+	header, _, _ := strings.Cut(line[arrow+len("->  "):], "  (")
+	return arrow, strings.TrimSpace(header), true
+}
+
+func planIdentBase(ident string) string {
+	ident = strings.Trim(ident, `"`)
+	if dot := strings.LastIndex(ident, "."); dot >= 0 {
+		ident = strings.Trim(ident[dot+1:], `"`)
+	}
+	return ident
+}
+
+// extractCarryPlanFactScans finds every scan node targeting fact_records in an
+// EXPLAIN (ANALYZE, BUFFERS) text plan and records its backing index names.
+func extractCarryPlanFactScans(plan string) []carryPlanFactScan {
+	lines := strings.Split(plan, "\n")
+	var scans []carryPlanFactScan
+	for i, line := range lines {
+		indent, header, ok := parseCarryPlanNode(line, i)
+		if !ok {
+			continue
+		}
+		beforeOn, afterOn, hasOn := strings.Cut(header, " on ")
+		fields := strings.Fields(afterOn)
+		if !hasOn || len(fields) == 0 || planIdentBase(fields[0]) != "fact_records" {
+			continue
+		}
+		scan := carryPlanFactScan{node: header}
+		if scanType, idxPart, ok := strings.Cut(beforeOn, " using "); ok && strings.Contains(scanType, "Index") {
+			if idxFields := strings.Fields(idxPart); len(idxFields) > 0 {
+				scan.indexes = []string{planIdentBase(idxFields[0])}
+			}
+		} else if strings.HasSuffix(beforeOn, "Bitmap Heap Scan") {
+			for j := i + 1; j < len(lines); j++ {
+				childIndent, childHeader, childOK := parseCarryPlanNode(lines[j], j)
+				if !childOK {
+					continue
+				}
+				if childIndent <= indent {
+					break
+				}
+				if idxRest, ok := strings.CutPrefix(childHeader, "Bitmap Index Scan on "); ok {
+					if idxFields := strings.Fields(idxRest); len(idxFields) > 0 {
+						scan.indexes = append(scan.indexes, planIdentBase(idxFields[0]))
+					}
+				}
+			}
+		}
+		scans = append(scans, scan)
+	}
+	return scans
+}
+
+// assertCarryPlanBounded fails a reader plan that is not bounded by the source
+// generation, seq-scans fact_records or scope_generations, or spills to disk.
+func assertCarryPlanBounded(t *testing.T, plan string, wantNestLoop bool) {
+	t.Helper()
+	assertCarryPlanBoundedScans(t, plan, wantNestLoop, 1)
+}
+
+// assertCarryPlanBoundedScans verifies every fact_records scan node uses a
+// (scope_id, generation_id) index, with at least minFactScans scans (and at
+// least one fact_records_scope_generation_idx scan for the two-arm query).
+func assertCarryPlanBoundedScans(t *testing.T, plan string, wantNestLoop bool, minFactScans int) {
+	t.Helper()
+	if wantNestLoop {
+		for _, join := range []string{"Hash Join", "Merge Join"} {
+			if strings.Contains(plan, join) {
+				t.Fatalf("hash join disabled but the plan still has a %s, not the nested-loop shape", join)
+			}
+		}
+		if !strings.Contains(plan, "Nested Loop") {
+			t.Fatal("hash join disabled but the plan has no Nested Loop")
+		}
+	}
+	for _, table := range []string{"fact_records", "scope_generations"} {
+		if strings.Contains(plan, "Seq Scan on "+table) {
+			t.Fatalf("carry reader plan seq-scans %s", table)
+		}
+	}
+	scans := extractCarryPlanFactScans(plan)
+	if len(scans) < minFactScans {
+		t.Fatalf("carry reader plan has %d fact_records scan node(s), want at least %d:\n%s", len(scans), minFactScans, plan)
+	}
+	scopeGenIdxScans := 0
+	for _, scan := range scans {
+		if len(scan.indexes) == 0 {
+			t.Fatalf("carry reader plan scans fact_records without a bounded index: %q", scan.node)
+		}
+		for _, idx := range scan.indexes {
+			switch idx {
+			case "fact_records_scope_generation_idx":
+				scopeGenIdxScans++
+			case "fact_records_scope_generation_keyset_idx":
+			default:
+				t.Fatalf("carry reader plan scans fact_records via unexpected index %q in %q", idx, scan.node)
+			}
+		}
+	}
+	if minFactScans >= 2 && scopeGenIdxScans == 0 {
+		t.Fatalf("mixed two-arm carry reader plan did not use fact_records_scope_generation_idx:\n%s", plan)
+	}
+	for _, spill := range []string{"temp read", "Storage: Disk", "external merge", "external sort"} {
+		if strings.Contains(plan, spill) {
+			t.Fatalf("carry reader plan spills to disk (%s)", spill)
+		}
+	}
 }

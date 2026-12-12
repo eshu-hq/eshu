@@ -56,9 +56,6 @@ func (s *Store) ReadCarrySource(ctx context.Context, query awscarry.SourceQuery)
 	}
 	standardKinds, standardKeys, fixedKinds, fixedServices := splitCarrySelectors(query.Selectors, query.Slices)
 	distinctKeys := distinctSorted(standardKeys)
-	if distinctKeys == nil {
-		distinctKeys = []string{}
-	}
 	services := make([]string, len(query.Slices))
 	regions := make([]string, len(query.Slices))
 	soleLoaders := make([]string, len(query.Slices))

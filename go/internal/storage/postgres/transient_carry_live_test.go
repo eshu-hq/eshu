@@ -219,15 +219,16 @@ func TestAWSCarryForwardRefusesWhenPredecessorChangesLive(t *testing.T) {
 
 // TestAWSCarryForwardReaderPlanLive records EXPLAIN (ANALYZE, BUFFERS) for
 // both shipped carry reader statements (readCarrySourceQuery for standard
-// slices and readCarrySourceFixedServiceQuery for an active sole-loader
-// Trusted Advisor slice) over a relationship-heavy seeded volume that also
-// holds Trusted Advisor check and resource rows, and asserts each reaches
-// fact_records through an index bounded by scope and generation, scans neither
-// table sequentially, and does not spill to disk. It runs each statement twice:
-// once as the planner chooses, and once with enable_hashjoin off inside the
-// transaction, which forces the nested-loop shape that materialized every
-// candidate row and spilled before the service prefilter, so that shape is
-// exercised on every run and not only when ANALYZE sampling happens to pick it.
+// slices and readCarrySourceFixedServiceQuery for a mixed standard guardduty
+// plus active sole-loader Trusted Advisor slice pair) over a
+// relationship-heavy seeded volume that also holds Trusted Advisor check and
+// resource rows, and asserts every fact_records scan node reaches fact_records
+// through a (scope_id, generation_id) index, scans neither table sequentially,
+// and does not spill to disk. It runs each statement twice: once as the
+// planner chooses, and once with enable_hashjoin off inside the transaction,
+// which forces the nested-loop shape that materialized every candidate row and
+// spilled before the service prefilter, so that shape is exercised on every
+// run and not only when ANALYZE sampling happens to pick it.
 func TestAWSCarryForwardReaderPlanLive(t *testing.T) {
 	p := openAWSCarryProof(t)
 	awsCarryBaseline(p)
@@ -235,20 +236,36 @@ func TestAWSCarryForwardReaderPlanLive(t *testing.T) {
 	seedCarryFixedServicePlanRows(t, p)
 
 	standardSlice := []awscarry.Slice{{ServiceKind: "guardduty", Region: awsCarryRegion, ErrorClass: "throttled"}}
-	fixedSlice := []awscarry.Slice{{
-		ServiceKind: awscarry.ServiceTrustedAdvisor, Region: awsCarryRegion, ErrorClass: "throttled", SoleLoader: true,
-	}}
+	mixedSlices := []awscarry.Slice{
+		{ServiceKind: "guardduty", Region: awsCarryRegion, ErrorClass: "throttled"},
+		{ServiceKind: awscarry.ServiceTrustedAdvisor, Region: awsCarryRegion, ErrorClass: "throttled", SoleLoader: true},
+	}
 	reader, err := carry.NewStore(SQLDB{DB: p.database})
 	if err != nil {
 		t.Fatalf("carry.NewStore() error = %v", err)
 	}
-	fixedSource, err := reader.ReadCarrySource(context.Background(), awscarry.SourceQuery{
+	mixedSource, err := reader.ReadCarrySource(context.Background(), awscarry.SourceQuery{
 		ScopeID: awsCarryScopeID, GenerationID: "gen-2", Selectors: awscarry.Selectors(),
-		Slices: fixedSlice, GlobalRegion: awscarry.GlobalRegion,
+		Slices: mixedSlices, GlobalRegion: awscarry.GlobalRegion,
 	})
-	if err != nil || fixedSource.GenerationID != "gen-1" || len(fixedSource.Facts) != 200 {
-		t.Fatalf("fixed-service ReadCarrySource() = %d rows of %q (err %v), want 200 TA rows of gen-1",
-			len(fixedSource.Facts), fixedSource.GenerationID, err)
+	if err != nil || mixedSource.GenerationID != "gen-1" || len(mixedSource.Facts) != 402 {
+		t.Fatalf("mixed fixed-service ReadCarrySource() = %d rows of %q (err %v), want 402 rows (202 guardduty + 200 TA) of gen-1",
+			len(mixedSource.Facts), mixedSource.GenerationID, err)
+	}
+	var guarddutyCount, taCount int
+	for _, f := range mixedSource.Facts {
+		switch f.SliceIndex {
+		case 0:
+			guarddutyCount++
+		case 1:
+			taCount++
+		default:
+			t.Fatalf("unexpected SliceIndex %d for %s/%s", f.SliceIndex, f.FactKind, f.StableFactKey)
+		}
+	}
+	if guarddutyCount != 202 || taCount != 200 {
+		t.Fatalf("mixed ReadCarrySource() slice counts = (guardduty=%d, trustedadvisor=%d), want (202, 200)",
+			guarddutyCount, taCount)
 	}
 
 	standardKinds := []string{"aws_relationship"}
@@ -259,59 +276,20 @@ func TestAWSCarryForwardReaderPlanLive(t *testing.T) {
 		wantArgs          int
 		wantStandardKinds []string
 		wantFixedKinds    []string
+		wantMinFactScans  int
 		disableHash       bool
 		wantNestLoop      bool
 	}{
-		{name: "planner choice", carrySlices: standardSlice, wantArgs: 9, wantStandardKinds: standardKinds},
-		{name: "hash join disabled", carrySlices: standardSlice, wantArgs: 9, wantStandardKinds: standardKinds, disableHash: true, wantNestLoop: true},
-		{name: "fixed_service_planner_choice", carrySlices: fixedSlice, wantArgs: 11, wantStandardKinds: standardKinds, wantFixedKinds: fixedKinds},
-		{name: "fixed_service_hash_join_disabled", carrySlices: fixedSlice, wantArgs: 11, wantStandardKinds: standardKinds, wantFixedKinds: fixedKinds, disableHash: true, wantNestLoop: true},
+		{name: "planner choice", carrySlices: standardSlice, wantArgs: 9, wantStandardKinds: standardKinds, wantMinFactScans: 1},
+		{name: "hash join disabled", carrySlices: standardSlice, wantArgs: 9, wantStandardKinds: standardKinds, wantMinFactScans: 1, disableHash: true, wantNestLoop: true},
+		{name: "fixed_service_planner_choice", carrySlices: mixedSlices, wantArgs: 11, wantStandardKinds: standardKinds, wantFixedKinds: fixedKinds, wantMinFactScans: 2},
+		{name: "fixed_service_hash_join_disabled", carrySlices: mixedSlices, wantArgs: 11, wantStandardKinds: standardKinds, wantFixedKinds: fixedKinds, wantMinFactScans: 2, disableHash: true, wantNestLoop: true},
 	} {
 		t.Run(mode.name, func(t *testing.T) {
 			plan := explainCarryReader(t, p, mode.carrySlices, mode.wantArgs, mode.wantStandardKinds, mode.wantFixedKinds, mode.disableHash)
 			t.Logf("carry reader plan (%s):\n%s", mode.name, plan)
-			assertCarryPlanBounded(t, plan, mode.wantNestLoop)
+			assertCarryPlanBoundedScans(t, plan, mode.wantNestLoop, mode.wantMinFactScans)
 		})
-	}
-}
-
-// assertCarryPlanBounded fails a reader plan that is not bounded by the source
-// generation, seq-scans fact_records or scope_generations, or spills to disk.
-// With wantNestLoop the plan must also have the nested-loop shape.
-func assertCarryPlanBounded(t *testing.T, plan string, wantNestLoop bool) {
-	t.Helper()
-	if wantNestLoop {
-		// The leg exists to exercise the nested-loop shape, so it must
-		// see one: no Hash Join, no Merge Join (the other join methods
-		// the planner could fall back to), and a Nested Loop present.
-		for _, join := range []string{"Hash Join", "Merge Join"} {
-			if strings.Contains(plan, join) {
-				t.Fatalf("hash join disabled but the plan still has a %s, not the nested-loop shape", join)
-			}
-		}
-		if !strings.Contains(plan, "Nested Loop") {
-			t.Fatal("hash join disabled but the plan has no Nested Loop")
-		}
-	}
-	// Both indexes lead with (scope_id, generation_id); ANALYZE sampling
-	// picks one or the other between runs, and either bounds the read to
-	// the source generation.
-	if !strings.Contains(plan, "fact_records_scope_generation_idx") &&
-		!strings.Contains(plan, "fact_records_scope_generation_keyset_idx") {
-		t.Fatal("carry reader plan does not reach fact_records through a (scope_id, generation_id) index")
-	}
-	// The source lookup may use either scope_generations index that bounds
-	// it (the scope-latest lookup or the pending/active partial index); it
-	// must not scan the whole generation history.
-	for _, table := range []string{"fact_records", "scope_generations"} {
-		if strings.Contains(plan, "Seq Scan on "+table) {
-			t.Fatalf("carry reader plan seq-scans %s", table)
-		}
-	}
-	// Without the service prefilter the nested-loop shape materialized
-	// every candidate row and rescanned it per selector, spilling to disk.
-	if strings.Contains(plan, "temp read") || strings.Contains(plan, "Storage: Disk") {
-		t.Fatal("carry reader plan spills to disk")
 	}
 }
 

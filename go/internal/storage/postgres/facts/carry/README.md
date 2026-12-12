@@ -15,12 +15,14 @@ with both runs it twice:
 
 1. `source` picks the scope's newest `pending` or `active` generation other
    than the one being committed.
-2. `selectors` pairs each active carried fact kind with its payload service
-   field (`service_kind`, `source_service`) or, for sole-loader-only
-   fixed-service kinds (`cloud_trusted_advisor_check`,
-   `cloud_trusted_advisor_resource`, #12482), its fixed service name
+2. `selectors` pairs each payload-keyed carried fact kind with its payload
+   service field (`service_kind`, `source_service`), while `fixed_selectors`
+   (present only in `readCarrySourceFixedServiceQuery`) pairs each active
+   sole-loader fixed-service kind (`cloud_trusted_advisor_check`,
+   `cloud_trusted_advisor_resource`, #12482) with its fixed service name
    (`trustedadvisor`). Fixed-service selectors with no matching sole-loader
-   slice are omitted before querying so ordinary carries never index-scan them.
+   slice are omitted before querying so ordinary carries use
+   `readCarrySourceQuery` and never index-scan them.
 3. `slices` pairs each failed service with its region and `sole_loader` flag.
    A `sole_loader` slice matches every row of its service regardless of payload
    `region` (covering Security Hub cross-region aggregation and Trusted Advisor
@@ -49,10 +51,12 @@ with no `CASE`, `OR`, or `EXISTS`, wrapped by the same `DISTINCT ON (fact_id)`
 deduplication. The joins check the per-kind field and the region exactly in
 both shapes. The live proof `TestAWSCarryForwardReaderPlanLive` in
 `storage/postgres` explains both shipped statements (`readCarrySourceQuery`
-for standard slices and `readCarrySourceFixedServiceQuery` for an active
-sole-loader Trusted Advisor slice) over a relationship-heavy seeded source
-that also holds Trusted Advisor check and resource rows, and fails on a
-sequential scan of either table or a plan that spills to disk. It runs each
+for standard slices and `readCarrySourceFixedServiceQuery` for a mixed
+standard `guardduty` plus active sole-loader Trusted Advisor slice pair)
+over a relationship-heavy seeded source that also holds Trusted Advisor
+check and resource rows, verifying every `fact_records` scan node uses a
+`(scope_id, generation_id)` index and failing on a sequential scan of
+either table or a plan that spills to disk. It runs each
 statement twice, once as the planner chooses and once with
 `SET LOCAL enable_hashjoin = off`, so the nested-loop shape that used to spill
 is tested on every run. `TestAWSCarryForwardPostureReaderPlanLive` runs the

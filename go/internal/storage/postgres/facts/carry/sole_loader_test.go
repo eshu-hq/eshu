@@ -248,6 +248,32 @@ func TestReadCarrySourceSoleLoaderQueryArgs(t *testing.T) {
 	})
 }
 
+func TestSplitCarrySelectorsOmitsEmptyKeySelector(t *testing.T) {
+	t.Parallel()
+	selectors := []awscarry.KindSelector{
+		{FactKind: "empty_key"},
+		{FactKind: cloud.AWSResourceFactKind, ServiceKeyField: "service_kind"},
+		{FactKind: cloud.TrustedAdvisorCheckFactKind, FixedService: awscarry.ServiceTrustedAdvisor},
+	}
+	carrySlices := []awscarry.Slice{
+		{ServiceKind: "guardduty", Region: "us-east-1"},
+		{ServiceKind: awscarry.ServiceTrustedAdvisor, Region: "us-east-1", SoleLoader: true},
+	}
+	standardKinds, standardKeys, fixedKinds, fixedServices := splitCarrySelectors(selectors, carrySlices)
+	if !slices.Equal(standardKinds, []string{cloud.AWSResourceFactKind}) {
+		t.Fatalf("standardKinds = %v, want [%s]", standardKinds, cloud.AWSResourceFactKind)
+	}
+	if !slices.Equal(standardKeys, []string{"service_kind"}) {
+		t.Fatalf("standardKeys = %v, want [service_kind]", standardKeys)
+	}
+	if !slices.Equal(fixedKinds, []string{cloud.TrustedAdvisorCheckFactKind}) {
+		t.Fatalf("fixedKinds = %v, want [%s]", fixedKinds, cloud.TrustedAdvisorCheckFactKind)
+	}
+	if !slices.Equal(fixedServices, []string{awscarry.ServiceTrustedAdvisor}) {
+		t.Fatalf("fixedServices = %v, want [%s]", fixedServices, awscarry.ServiceTrustedAdvisor)
+	}
+}
+
 func TestVerifySourceWriterRecordsSoleLoaderFlag(t *testing.T) {
 	t.Parallel()
 	store, _ := NewStore(&noQueryer{})
