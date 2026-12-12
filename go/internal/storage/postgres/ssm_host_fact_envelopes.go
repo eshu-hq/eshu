@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	ssmhostfacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost"
 )
 
 // ssmHostFactKinds are the SSM host inventory fact kinds the cross-scope
@@ -21,60 +22,38 @@ var ssmHostFactKinds = []string{
 }
 
 // listSSMHostFactEnvelopesQuery loads admitted SSM host envelopes for the
-// given EC2 instance IDs. The predicate is selective by instance, not a
-// fleet scan: callers pass only the instance IDs their own scope's evidence
-// names (SBOM attachment subjects), so the result set stays proportional to
-// the pass, and fact_records_ssm_host_instance_idx (migration 460) serves
-// the instance-equality predicate scoped to exactly these two SSM kinds with
-// tombstoned rows excluded. The kind IN-list repeats the partial predicate
-// verbatim so the planner keeps the read inside the two SSM kinds.
-const listSSMHostFactEnvelopesQuery = `
-SELECT
-	fact.fact_id,
-	fact.scope_id,
-	fact.generation_id,
-	fact.fact_kind,
-	fact.stable_fact_key,
-	fact.schema_version,
-	fact.collector_kind,
-	fact.fencing_token,
-	fact.source_confidence,
-	fact.source_system,
-	fact.source_fact_key,
-	COALESCE(fact.source_uri, ''),
-	COALESCE(fact.source_record_id, ''),
-	fact.observed_at,
-	fact.is_tombstone,
-	fact.payload
+// given EC2 instance IDs, each host stream from its last complete capture
+// (ssmhostfacts.LastCaptureSQLTail), so a generation in which a host emits no
+// rows does not drop it. The predicate is selective by instance, not a fleet
+// scan: callers pass only the instance IDs their own scope's evidence names
+// (SBOM attachment subjects), and the SSM host instance indexes (migrations
+// 459 and 461) serve it scoped to exactly these two SSM kinds with tombstoned
+// rows excluded. The kind IN-list repeats the partial predicate verbatim so
+// the planner keeps the read inside the two SSM kinds.
+const listSSMHostFactEnvelopesQuery = ssmhostfacts.LastCaptureSQLHead + `
+SELECT` + ssmhostfacts.CandidateColumns + `
 FROM fact_records AS fact
 WHERE fact.fact_kind IN ('aws_ssm_host_application', 'aws_ssm_host_platform')
-  AND fact.payload->>'instance_id' = ANY($1::text[])
-  AND fact.is_tombstone = FALSE
-  AND (
-    (fact.scope_id, fact.generation_id) IN (
-      SELECT scope.scope_id, scope.active_generation_id
-      FROM ingestion_scopes AS scope
-      JOIN scope_generations AS generation
-        ON generation.scope_id = scope.scope_id
-       AND generation.generation_id = scope.active_generation_id
-      WHERE generation.status = 'active'
-    )
-  )
-ORDER BY fact.fact_id ASC
+	AND fact.payload->>'instance_id' = ANY($1::text[])
+	AND fact.is_tombstone = FALSE` + ssmhostfacts.LastCaptureSQLTail + `
+ORDER BY candidate.fact_id ASC
 LIMIT $2
 `
 
-// ListSSMHostFactEnvelopes loads the active aws_ssm_host_application and
-// aws_ssm_host_platform envelopes for the given EC2 instance IDs,
+// ListSSMHostFactEnvelopes loads the aws_ssm_host_application and
+// aws_ssm_host_platform envelopes of each host's last complete capture for
+// the given EC2 instance IDs,
 // rehydrated as facts.Envelope values a cross-scope reducer consumer feeds
 // through the normal fact-decode seam exactly as if the facts had loaded
 // natively for its own scope.
 //
 // The read is narrowed to instanceIDs because the finding set of one pass
 // depends only on hosts its own scope's evidence names (SBOM attachment
-// subjects); an empty key set or a non-positive limit reads nothing. Only
-// each scope's active generation contributes, so a superseded capture never
-// anchors a current pass, and tombstoned rows never return. The returned int
+// subjects); an empty key set or a non-positive limit reads nothing. A newer
+// complete capture replaces an older one and never merges with it; a scope
+// with no active generation contributes nothing; tombstoned rows never
+// return. An envelope's GenerationID names the capture it came from, which
+// may be a superseded generation. The returned int
 // counts rows skipped for a missing instance identity; a persistently
 // non-zero skip count signals a systematic producer gap. truncated reports
 // that the limit cut the set; the kept page is complete up to the limit.

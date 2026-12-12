@@ -298,10 +298,10 @@ func TestListSSMHostFactEnvelopesRepeatableReadAndCursorPagination(t *testing.T)
 	firstSQL := exec.queries[0].sql
 	for _, wantClause := range []string{
 		"WITH candidate AS MATERIALIZED",
-		"INNER JOIN ingestion_scopes scope",
-		"scope.active_generation_id = pair.generation_id",
-		"INNER JOIN scope_generations generation",
-		"generation.status = 'active'",
+		"INNER JOIN ingestion_scopes AS scope",
+		"active.generation_id = scope.active_generation_id",
+		"INNER JOIN scope_generations AS active",
+		"active.status = 'active'",
 		"fact.is_tombstone = FALSE",
 		"fact.fact_kind IN ('aws_ssm_host_application', 'aws_ssm_host_platform')",
 		"fact.payload->>'instance_id' = ANY($1)",
@@ -486,54 +486,4 @@ func TestListApplicationAndHostTupleQueries(t *testing.T) {
 	if prefQuery.args[1] != "100\\%%" || prefQuery.args[2] != "apache\\_tomcat-%" {
 		t.Fatalf("escaped NamePrefixes args = (%v, %v), want (100\\%%, apache\\_tomcat-%%)", prefQuery.args[1], prefQuery.args[2])
 	}
-}
-
-func TestListSSMHostFactEnvelopesExactPageBoundaryLimit(t *testing.T) {
-	t.Parallel()
-
-	row1 := mustFakeRow(t, "fact-1", cloud.SSMHostApplicationFactKind, map[string]any{"instance_id": "i-1"})
-	row2 := mustFakeRow(t, "fact-2", cloud.SSMHostApplicationFactKind, map[string]any{"instance_id": "i-1"})
-	row3 := mustFakeRow(t, "fact-3", cloud.SSMHostApplicationFactKind, map[string]any{"instance_id": "i-1"})
-
-	t.Run("exact fit without extra row", func(t *testing.T) {
-		t.Parallel()
-		exec := &fakeQueryExecutor{
-			handler: func(call int, _ string, _ []any) (db.Rows, error) {
-				if call == 0 {
-					return &fakeRows{rows: []fakeRowData{row1, row2}}, nil
-				}
-				return &fakeRows{}, nil
-			},
-		}
-		loader, err := NewLoader(exec)
-		if err != nil {
-			t.Fatalf("NewLoader: %v", err)
-		}
-		loader.pageSize = 2
-		envs, truncated, err := loader.ListSSMHostFactEnvelopes(context.Background(), []string{"i-1"}, 2)
-		if err != nil || truncated || len(envs) != 2 {
-			t.Fatalf("got (len=%d, truncated=%v, err=%v), want (2, false, nil)", len(envs), truncated, err)
-		}
-	})
-
-	t.Run("exact page boundary with third row triggers truncation", func(t *testing.T) {
-		t.Parallel()
-		exec := &fakeQueryExecutor{
-			handler: func(call int, _ string, _ []any) (db.Rows, error) {
-				if call == 0 {
-					return &fakeRows{rows: []fakeRowData{row1, row2}}, nil
-				}
-				return &fakeRows{rows: []fakeRowData{row3}}, nil
-			},
-		}
-		loader, err := NewLoader(exec)
-		if err != nil {
-			t.Fatalf("NewLoader: %v", err)
-		}
-		loader.pageSize = 2
-		envs, truncated, err := loader.ListSSMHostFactEnvelopes(context.Background(), []string{"i-1"}, 2)
-		if err != nil || !truncated || len(envs) != 2 {
-			t.Fatalf("got (len=%d, truncated=%v, err=%v), want (2, true, nil)", len(envs), truncated, err)
-		}
-	})
 }

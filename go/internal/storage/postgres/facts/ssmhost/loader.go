@@ -15,11 +15,11 @@ import (
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
-// DefaultPageSize caps each keyset-paginated Postgres batch of active-generation
+// DefaultPageSize caps each keyset-paginated Postgres batch of last-capture
 // SSM host fact envelopes when reading within one repeatable-read snapshot.
 const DefaultPageSize = 500
 
-// Loader queries active-generation aws_ssm_host_application and
+// Loader queries last-complete-capture aws_ssm_host_application and
 // aws_ssm_host_platform fact envelopes from Postgres.
 type Loader struct {
 	queryer  db.Queryer
@@ -38,7 +38,7 @@ func NewLoader(queryer db.Queryer) (*Loader, error) {
 	}, nil
 }
 
-// ListSSMHostFactEnvelopes loads active-generation aws_ssm_host_application and
+// ListSSMHostFactEnvelopes loads last-capture aws_ssm_host_application and
 // aws_ssm_host_platform fact envelopes for instanceIDs. Empty selectors fail
 // closed with (nil, false, nil) and execute zero queries.
 func (l *Loader) ListSSMHostFactEnvelopes(
@@ -59,7 +59,7 @@ func (l *Loader) ListSSMHostFactEnvelopes(
 	})
 }
 
-// ListSSMHostApplicationFactEnvelopes loads active-generation
+// ListSSMHostApplicationFactEnvelopes loads last-capture
 // aws_ssm_host_application fact envelopes matching any non-empty packageID or
 // application name. When both are empty, it fails closed with (nil, false, nil).
 func (l *Loader) ListSSMHostApplicationFactEnvelopes(
@@ -75,7 +75,7 @@ func (l *Loader) ListSSMHostApplicationFactEnvelopes(
 	})
 }
 
-// ListActiveSSMHostEnvelopesByHosts loads active-generation application and
+// ListActiveSSMHostEnvelopesByHosts loads last-capture application and
 // platform envelopes for the specified SSM host tuples. Tuples without an
 // InstanceID are ignored; an empty host set fails closed with (nil, false, nil).
 func (l *Loader) ListActiveSSMHostEnvelopesByHosts(
@@ -96,7 +96,7 @@ func (l *Loader) ListActiveSSMHostEnvelopesByHosts(
 	})
 }
 
-// ListActiveHostFactEnvelopes executes a filtered active-generation read of
+// ListActiveHostFactEnvelopes executes a filtered last-complete-capture read of
 // aws_ssm_host_application and/or aws_ssm_host_platform fact envelopes.
 func (l *Loader) ListActiveHostFactEnvelopes(
 	ctx context.Context,
@@ -124,7 +124,7 @@ func (l *Loader) ListActiveHostFactEnvelopes(
 	})
 }
 
-// ListActiveApplicationFactEnvelopes executes a filtered active-generation
+// ListActiveApplicationFactEnvelopes executes a filtered last-complete-capture
 // read of aws_ssm_host_application fact envelopes matching package criteria.
 // When neither PackageIDs nor Names has a non-empty entry, it fails closed with
 // (nil, false, nil) and zero DB queries.

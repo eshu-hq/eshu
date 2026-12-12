@@ -14,37 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/filters"
 )
 
-const activeSSMHostFactColumns = `
-	fact.fact_id,
-	fact.scope_id,
-	fact.generation_id,
-	fact.fact_kind,
-	fact.stable_fact_key,
-	fact.schema_version,
-	fact.collector_kind,
-	fact.fencing_token,
-	fact.source_confidence,
-	fact.source_system,
-	fact.source_fact_key,
-	COALESCE(fact.source_uri, '') AS source_uri,
-	COALESCE(fact.source_record_id, '') AS source_record_id,
-	fact.observed_at,
-	fact.is_tombstone,
-	fact.payload`
-
-const activeSSMHostSelectPrefix = `
-SELECT` + activeSSMHostFactColumns + `
-FROM fact_records fact
-INNER JOIN ingestion_scopes scope
-	ON scope.scope_id = fact.scope_id
-	AND scope.active_generation_id = fact.generation_id
-INNER JOIN scope_generations generation
-	ON generation.scope_id = fact.scope_id
-	AND generation.generation_id = fact.generation_id
-	AND generation.status = 'active'
-WHERE fact.is_tombstone = FALSE`
-
-// Filter scopes active-generation SSM host fact envelope loads. At least one
+// Filter scopes last-complete-capture SSM host fact envelope loads. At least one
 // selector (InstanceIDs, Hosts, or ScopeIDs) is required unless AllowAll is
 // true, preventing accidental unbounded scans.
 type Filter struct {
@@ -56,7 +26,7 @@ type Filter struct {
 	Limit       int
 }
 
-// PackageFilter scopes active-generation aws_ssm_host_application loads by
+// PackageFilter scopes last-capture aws_ssm_host_application loads by
 // package identifier, application name, or lowercase name prefixes, optionally
 // scoped by hosts or scopes.
 type PackageFilter struct {
@@ -70,7 +40,7 @@ type PackageFilter struct {
 }
 
 // BuildActiveHostFactsSQL constructs the parameterized SQL query and args for
-// one page of active-generation SSM host fact envelopes. First-page and
+// one page of last-complete-capture SSM host fact envelopes. First-page and
 // cursor-page statements remain structurally distinct (no optional cursor OR predicate).
 func BuildActiveHostFactsSQL(filter Filter, cursor string, pageLimit int) (string, []any, error) {
 	if pageLimit <= 0 {
@@ -94,14 +64,11 @@ func BuildActiveHostFactsSQL(filter Filter, cursor string, pageLimit int) (strin
 	b.addScopeFilter(normalized.ScopeIDs)
 	b.addInstanceFilter(normalized.InstanceIDs)
 	b.addHostFilter(normalized.Hosts)
-	if len(normalized.InstanceIDs) > 0 || len(normalized.Hosts) > 0 {
-		return b.finishMaterialized(cursor, pageLimit), b.args, nil
-	}
 	return b.finish(cursor, pageLimit), b.args, nil
 }
 
 // BuildActiveApplicationFactsSQL constructs the parameterized SQL query and
-// args for one page of active-generation aws_ssm_host_application envelopes.
+// args for one page of last-capture aws_ssm_host_application envelopes.
 func BuildActiveApplicationFactsSQL(filter PackageFilter, cursor string, pageLimit int) (string, []any, error) {
 	if pageLimit <= 0 {
 		return "", nil, fmt.Errorf("ssmhost: invalid pageLimit %d", pageLimit)
@@ -118,7 +85,7 @@ func BuildActiveApplicationFactsSQL(filter PackageFilter, cursor string, pageLim
 	b.addPackagePredicate(normalized)
 	b.addScopeFilter(normalized.ScopeIDs)
 	b.addHostFilter(normalized.Hosts)
-	return b.finishMaterialized(cursor, pageLimit), b.args, nil
+	return b.finish(cursor, pageLimit), b.args, nil
 }
 
 type sqlBuilder struct {
@@ -237,67 +204,14 @@ func escapeSQLLikePrefix(prefix string) string {
 	return r.Replace(prefix)
 }
 
-func (b *sqlBuilder) finishMaterialized(cursor string, pageLimit int) string {
-	var sb strings.Builder
-	sb.WriteString(`
-WITH candidate AS MATERIALIZED (
-SELECT`)
-	sb.WriteString(activeSSMHostFactColumns)
-	sb.WriteString(`
-FROM fact_records fact
-WHERE fact.is_tombstone = FALSE`)
-	for _, clause := range b.clauses {
-		sb.WriteString("\n\tAND ")
-		sb.WriteString(clause)
-	}
-	if cursor != "" {
-		pCursor := b.bind(cursor)
-		sb.WriteString("\n\tAND fact.fact_id > ")
-		sb.WriteString(pCursor)
-	}
-	sb.WriteString(`
-),
-active AS MATERIALIZED (
-SELECT scope.scope_id, scope.active_generation_id
-FROM (SELECT DISTINCT candidate.scope_id, candidate.generation_id FROM candidate) AS pair
-INNER JOIN ingestion_scopes scope
-	ON scope.scope_id = pair.scope_id
-	AND scope.active_generation_id = pair.generation_id
-INNER JOIN scope_generations generation
-	ON generation.scope_id = pair.scope_id
-	AND generation.generation_id = pair.generation_id
-	AND generation.status = 'active'
-)
-SELECT
-	candidate.fact_id,
-	candidate.scope_id,
-	candidate.generation_id,
-	candidate.fact_kind,
-	candidate.stable_fact_key,
-	candidate.schema_version,
-	candidate.collector_kind,
-	candidate.fencing_token,
-	candidate.source_confidence,
-	candidate.source_system,
-	candidate.source_fact_key,
-	candidate.source_uri,
-	candidate.source_record_id,
-	candidate.observed_at,
-	candidate.is_tombstone,
-	candidate.payload
-FROM candidate
-INNER JOIN active
-	ON active.scope_id = candidate.scope_id
-	AND active.active_generation_id = candidate.generation_id
-ORDER BY candidate.fact_id ASC
-LIMIT `)
-	sb.WriteString(b.bind(pageLimit))
-	return sb.String()
-}
-
+// finish wraps the candidate predicates in the last-complete-capture
+// resolution and appends keyset order and limit.
 func (b *sqlBuilder) finish(cursor string, pageLimit int) string {
 	var sb strings.Builder
-	sb.WriteString(activeSSMHostSelectPrefix)
+	sb.WriteString(LastCaptureSQLHead)
+	sb.WriteString("\nSELECT")
+	sb.WriteString(CandidateColumns)
+	sb.WriteString("\nFROM fact_records fact\nWHERE fact.is_tombstone = FALSE")
 	for _, clause := range b.clauses {
 		sb.WriteString("\n\tAND ")
 		sb.WriteString(clause)
@@ -307,9 +221,9 @@ func (b *sqlBuilder) finish(cursor string, pageLimit int) string {
 		sb.WriteString("\n\tAND fact.fact_id > ")
 		sb.WriteString(pCursor)
 	}
-	pLimit := b.bind(pageLimit)
-	sb.WriteString("\nORDER BY fact.fact_id ASC\nLIMIT ")
-	sb.WriteString(pLimit)
+	sb.WriteString(LastCaptureSQLTail)
+	sb.WriteString("\nORDER BY candidate.fact_id ASC\nLIMIT ")
+	sb.WriteString(b.bind(pageLimit))
 	return sb.String()
 }
 

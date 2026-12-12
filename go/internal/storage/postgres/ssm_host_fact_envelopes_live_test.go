@@ -58,7 +58,7 @@ func openSSMHostProofDB(t *testing.T) (context.Context, *sql.DB) {
 // TestListSSMHostFactEnvelopesReturnsActiveInstanceRowsLive proves the
 // cross-scope SSM host reader against real Postgres: platform and
 // application facts for the requested instances come back as envelopes, rows
-// for other instances, superseded generations, and tombstones do not, and a
+// for other instances, superseded captures, and tombstones do not, and a
 // limit that cuts the set reports truncated.
 func TestListSSMHostFactEnvelopesReturnsActiveInstanceRowsLive(t *testing.T) {
 	ctx, db := openSSMHostProofDB(t)
@@ -103,11 +103,11 @@ UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1`,
 		payload    string
 		tombstone  bool
 	}{
-		{"ssm-fact-platform-a", ssmHostLiveGeneration, "aws_ssm_host_platform", `{"partition":"aws","account_id":"123456789012","region":"us-east-1","instance_id":"` + ssmHostLiveInstanceA + `","resource_type":"AWS::EC2::Instance","source_type":"ssm_inventory"}`, false},
-		{"ssm-fact-app-a", ssmHostLiveGeneration, "aws_ssm_host_application", `{"partition":"aws","account_id":"123456789012","region":"us-east-1","instance_id":"` + ssmHostLiveInstanceA + `","resource_type":"AWS::EC2::Instance","source_type":"AWS:Application","schema_version":"1.0.0","name":"Apache Tomcat","version":"8.5.99"}`, false},
-		{"ssm-fact-platform-b", ssmHostLiveGeneration, "aws_ssm_host_platform", `{"partition":"aws","account_id":"123456789012","region":"us-east-1","instance_id":"` + ssmHostLiveInstanceB + `","resource_type":"AWS::EC2::Instance","source_type":"ssm_inventory"}`, false},
-		{"ssm-fact-platform-a-old", ssmHostLiveOldGen, "aws_ssm_host_platform", `{"partition":"aws","account_id":"123456789012","region":"us-east-1","instance_id":"` + ssmHostLiveInstanceA + `","resource_type":"AWS::EC2::Instance","source_type":"ssm_inventory"}`, false},
-		{"ssm-fact-platform-a-tomb", ssmHostLiveGeneration, "aws_ssm_host_platform", `{"partition":"aws","account_id":"123456789012","region":"us-east-1","instance_id":"` + ssmHostLiveInstanceA + `","resource_type":"AWS::EC2::Instance","source_type":"ssm_inventory"}`, true},
+		{"ssm-fact-platform-a", ssmHostLiveGeneration, "aws_ssm_host_platform", `{"partition":"aws","account_id":"123456789012","region":"us-east-1","instance_id":"` + ssmHostLiveInstanceA + `","resource_type":"AWS::EC2::Instance","source_type":"ssm_inventory","capture_time":"2026-12-07T00:00:00Z","observation_time":"2026-12-07T00:05:00Z"}`, false},
+		{"ssm-fact-app-a", ssmHostLiveGeneration, "aws_ssm_host_application", `{"partition":"aws","account_id":"123456789012","region":"us-east-1","instance_id":"` + ssmHostLiveInstanceA + `","resource_type":"AWS::EC2::Instance","source_type":"AWS:Application","schema_version":"1.0.0","capture_time":"2026-12-07T00:00:00Z","name":"Apache Tomcat","version":"8.5.99"}`, false},
+		{"ssm-fact-platform-b", ssmHostLiveGeneration, "aws_ssm_host_platform", `{"partition":"aws","account_id":"123456789012","region":"us-east-1","instance_id":"` + ssmHostLiveInstanceB + `","resource_type":"AWS::EC2::Instance","source_type":"ssm_inventory","capture_time":"2026-12-07T00:00:00Z","observation_time":"2026-12-07T00:05:00Z"}`, false},
+		{"ssm-fact-platform-a-old", ssmHostLiveOldGen, "aws_ssm_host_platform", `{"partition":"aws","account_id":"123456789012","region":"us-east-1","instance_id":"` + ssmHostLiveInstanceA + `","resource_type":"AWS::EC2::Instance","source_type":"ssm_inventory","capture_time":"2026-12-07T00:00:00Z","observation_time":"2026-12-07T00:05:00Z"}`, false},
+		{"ssm-fact-platform-a-tomb", ssmHostLiveGeneration, "aws_ssm_host_platform", `{"partition":"aws","account_id":"123456789012","region":"us-east-1","instance_id":"` + ssmHostLiveInstanceA + `","resource_type":"AWS::EC2::Instance","source_type":"ssm_inventory","capture_time":"2026-12-07T00:00:00Z","observation_time":"2026-12-07T00:05:00Z"}`, true},
 	}
 	for _, row := range seed {
 		if _, err := db.ExecContext(ctx, `

@@ -274,7 +274,7 @@ Primary groups:
 
 - Database adapters: `db.ExecQueryer`, `db.Transaction`, `db.Beginner`,
   `SQLDB`, `SQLTx`, `InstrumentedDB` (`db.*` in `storage/postgres/db`).
-- Fact, queue, recovery, status, workflow, and webhook stores. `FactStore` also
+- Fact, queue, recovery, status, workflow, and webhook stores. SSM host fact reads serve each host's last complete capture, not the active generation alone ([facts/ssmhost](facts/ssmhost/README.md), #12589). `FactStore` also
   provides a bounded CI/CD source-snapshot rebuild for artifact-only correlation
   patches. The history read selects the newest older generation containing
   `ci.run`, unions exact live artifact keys, and reloads tombstone-aware

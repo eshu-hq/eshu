@@ -36,7 +36,7 @@ type ssmHostFactLoader interface {
 	) (envelopes []facts.Envelope, skipped int, truncated bool, err error)
 }
 
-// ssmHostApplicationFactLoader loads active aws_ssm_host_application facts
+// ssmHostApplicationFactLoader loads last-capture aws_ssm_host_application facts
 // cross-scope for candidate CPE application names and name prefixes.
 type ssmHostApplicationFactLoader interface {
 	ListActiveSSMHostApplicationFacts(
