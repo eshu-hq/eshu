@@ -53,9 +53,13 @@ func (f *ecosystemDependencyGraphFakeReader) Run(
 		}
 		return filterEcosystemDependencyGraphEdges(f.edges, verb, allowed, ecosystemDependencyGraphSourceIDs(cypher, params)), nil
 	default:
+		repoAllowed := allowed
+		if !strings.Contains(cypher, "r.id IN $allowed_repository_ids") {
+			repoAllowed = nil
+		}
 		rows := make([]map[string]any, 0, len(f.repos))
 		for _, repo := range f.repos {
-			if allowed != nil && !allowed[querycontract.StringVal(repo, "id")] {
+			if repoAllowed != nil && !repoAllowed[querycontract.StringVal(repo, "id")] {
 				continue
 			}
 			rows = append(rows, repo)

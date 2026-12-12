@@ -158,7 +158,7 @@ func TestGetEcosystemDependencyGraphScopedGrantBindsAcrossScopes(t *testing.T) {
 		"repository:acme/terraform-modules-aws",
 		"repository:acme/terraform-stack-app",
 	}
-	for _, scope := range []string{"platform", "all"} {
+	for _, scope := range []string{"connected", "platform", "all"} {
 		reader := ecosystemDependencyGraphFixture()
 		handler := &InfraHandler{Profile: ProfileProduction, Neo4j: reader}
 		rec := serveEcosystemDependencyGraphScoped(t, handler,
@@ -169,6 +169,14 @@ func TestGetEcosystemDependencyGraphScopedGrantBindsAcrossScopes(t *testing.T) {
 		}
 		if len(reader.calls) == 0 {
 			t.Fatalf("scope=%s: no graph reads", scope)
+		}
+		repoCypher := reader.calls[0].cypher
+		rGrantIdx := strings.Index(repoCypher, "r.id IN $allowed_repository_ids")
+		if rGrantIdx < 0 {
+			t.Fatalf("scope=%s: repo Cypher missing r.id IN $allowed_repository_ids: %s", scope, repoCypher)
+		}
+		if existsIdx := strings.Index(repoCypher, "EXISTS {"); existsIdx >= 0 && rGrantIdx > existsIdx {
+			t.Fatalf("scope=%s: repo grant must bind before EXISTS {: %s", scope, repoCypher)
 		}
 		for _, call := range reader.calls {
 			if !strings.Contains(call.cypher, "$allowed_repository_ids") {
