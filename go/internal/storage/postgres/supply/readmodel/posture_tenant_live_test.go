@@ -6,6 +6,7 @@ package readmodel_test
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -261,15 +262,22 @@ ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_ver
 	}
 }
 
-// TestSBOMComponentsCrossTenantArrayIntersectionLive proves P1-2 on live
-// Postgres 18: a scoped caller reading a shared sbom_components_current row
-// belonging to both repository:r_a and repository:r_b never sees tenant B's
-// repository_ids or workload_ids.
+// TestSBOMComponentsCrossTenantArrayIntersectionLive proves P1-2 and list-query
+// tenant grant isolation on live Postgres 18:
+//   - a scoped caller reading a shared sbom_components_current row belonging to
+//     both repository:r_a and repository:r_b never sees tenant B's
+//     repository_ids or workload_ids,
+//   - ListSBOMComponents enforces repo-only, scope-only, both-arm OR, and
+//     foreign grants without leaking foreign-only rows, and
+//   - ListCodeScanningAlerts and ListSecretScanningAlerts enforce repo-only,
+//     scope-only, both-arm OR, and foreign grants across scopes and repos.
 func TestSBOMComponentsCrossTenantArrayIntersectionLive(t *testing.T) {
 	ctx, db, writerStore := openReadModelProofDB(t)
 	now := time.Date(2026, 12, 13, 6, 0, 0, 0, time.UTC)
 
 	seedScope(ctx, t, db, "scope-shared", "gen-shared-1", "gen-shared-1", now)
+	seedScope(ctx, t, db, "scope:a", "gen-a-1", "gen-a-1", now)
+	seedScope(ctx, t, db, "scope:b", "gen-b-1", "gen-b-1", now)
 	fence := storagereadmodel.Fence{Token: 1, ObservedAt: now}
 	if _, err := writerStore.ReplaceSBOMComponents(ctx, storagereadmodel.SBOMComponentWrite{
 		ScopeID:      "scope-shared",
@@ -282,6 +290,14 @@ func TestSBOMComponentsCrossTenantArrayIntersectionLive(t *testing.T) {
 				RepositoryIDs: []string{"repository:r_a", "repository:r_b"},
 				WorkloadIDs:   []string{"workload:w_a", "workload:w_b"},
 			},
+		},
+	}); err != nil {
+		t.Fatalf("seed shared SBOM components: %v", err)
+	}
+	if _, err := writerStore.ReplaceSBOMComponents(ctx, storagereadmodel.SBOMComponentWrite{
+		ScopeID:      "scope:a",
+		GenerationID: "gen-a-1",
+		Components: []storagereadmodel.SBOMComponent{
 			{
 				Fence:      fence,
 				DocumentID: "doc-a-only", ComponentKey: "comp-a-only",
@@ -291,7 +307,22 @@ func TestSBOMComponentsCrossTenantArrayIntersectionLive(t *testing.T) {
 			},
 		},
 	}); err != nil {
-		t.Fatalf("seed shared SBOM components: %v", err)
+		t.Fatalf("seed scope:a SBOM components: %v", err)
+	}
+	if _, err := writerStore.ReplaceSBOMComponents(ctx, storagereadmodel.SBOMComponentWrite{
+		ScopeID:      "scope:b",
+		GenerationID: "gen-b-1",
+		Components: []storagereadmodel.SBOMComponent{
+			{
+				Fence:      fence,
+				DocumentID: "doc-b-only", ComponentKey: "comp-b-only",
+				PURL: "pkg:npm/internal-b@1.0.0", PackageName: "internal-b", Ecosystem: "npm", Version: "1.0.0",
+				RepositoryIDs: []string{"repository:r_b"},
+				WorkloadIDs:   []string{"workload:w_b"},
+			},
+		},
+	}); err != nil {
+		t.Fatalf("seed scope:b SBOM components: %v", err)
 	}
 
 	readStore := supplyreadmodel.NewPostgresStoreWithReadStore(liveSQLReadStore{db: db})
@@ -302,8 +333,8 @@ func TestSBOMComponentsCrossTenantArrayIntersectionLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListSBOMComponents(tenant A): %v", err)
 	}
-	if len(rows) != 2 {
-		t.Fatalf("ListSBOMComponents(tenant A) len = %d, want 2", len(rows))
+	if gotKeys := sbomComponentKeys(rows); !slices.Equal(gotKeys, []string{"comp-a-only", "comp-shared"}) {
+		t.Fatalf("ListSBOMComponents(repo r_a) keys = %v, want [comp-a-only comp-shared] (must exclude foreign comp-b-only)", gotKeys)
 	}
 	byKey := map[string]supplyreadmodel.SBOMComponentRow{}
 	for _, row := range rows {
@@ -322,4 +353,44 @@ func TestSBOMComponentsCrossTenantArrayIntersectionLive(t *testing.T) {
 	if len(onlyA.RepositoryIDs) != 1 || onlyA.RepositoryIDs[0] != "repository:r_a" || len(onlyA.WorkloadIDs) != 1 || onlyA.WorkloadIDs[0] != "workload:w_a" {
 		t.Fatalf("single-tenant row = (repos=%v, workloads=%v), want ([repository:r_a], [workload:w_a])", onlyA.RepositoryIDs, onlyA.WorkloadIDs)
 	}
+
+	scopeBRows, err := readStore.ListSBOMComponents(ctx, supplyreadmodel.SBOMComponentFilter{
+		Grant: supplyreadmodel.Grant{AllowedScopeIDs: []string{"scope:b"}},
+		Limit: 10,
+	})
+	if err != nil {
+		t.Fatalf("ListSBOMComponents(scope:b): %v", err)
+	}
+	if gotKeys := sbomComponentKeys(scopeBRows); !slices.Equal(gotKeys, []string{"comp-b-only"}) {
+		t.Fatalf("ListSBOMComponents(scope:b) keys = %v, want [comp-b-only]", gotKeys)
+	}
+
+	orRows, err := readStore.ListSBOMComponents(ctx, supplyreadmodel.SBOMComponentFilter{
+		Grant: supplyreadmodel.Grant{
+			AllowedScopeIDs:      []string{"scope:a"},
+			AllowedRepositoryIDs: []string{"repository:r_b"},
+		},
+		Limit: 10,
+	})
+	if err != nil {
+		t.Fatalf("ListSBOMComponents(scope:a OR repo r_b): %v", err)
+	}
+	if gotKeys := sbomComponentKeys(orRows); !slices.Equal(gotKeys, []string{"comp-a-only", "comp-b-only", "comp-shared"}) {
+		t.Fatalf("ListSBOMComponents(scope:a OR repo r_b) keys = %v, want [comp-a-only comp-b-only comp-shared]", gotKeys)
+	}
+
+	foreignRows, err := readStore.ListSBOMComponents(ctx, supplyreadmodel.SBOMComponentFilter{
+		Grant: supplyreadmodel.Grant{AllowedRepositoryIDs: []string{"repository:r_foreign"}},
+		Limit: 10,
+	})
+	if err != nil {
+		t.Fatalf("ListSBOMComponents(foreign): %v", err)
+	}
+	if len(foreignRows) != 0 {
+		t.Fatalf("ListSBOMComponents(foreign) keys = %v, want empty", sbomComponentKeys(foreignRows))
+	}
+
+	t.Run("scanning_alerts_tenant_isolation", func(t *testing.T) {
+		verifyScanningAlertsTenantIsolationLive(ctx, t, writerStore, readStore, now)
+	})
 }
