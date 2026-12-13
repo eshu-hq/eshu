@@ -148,12 +148,9 @@ func (h *CloudRuntimeDriftHandler) getDriftPacket(w http.ResponseWriter, r *http
 		)
 		return
 	}
-	total, err := h.Store.CountActiveMultiCloudRuntimeDriftFindings(r.Context(), filter)
-	if err != nil {
-		h.writeReadbackFailure(w, r, err, driftPacketReadFailedMessage)
-		return
-	}
-	rows, err := h.Store.ListActiveMultiCloudRuntimeDriftFindings(r.Context(), filter)
+	probeFilter := filter
+	probeFilter.Limit = filter.Limit + 1
+	rows, err := h.Store.ListActiveMultiCloudRuntimeDriftFindings(r.Context(), probeFilter)
 	if err != nil {
 		h.writeReadbackFailure(w, r, err, driftPacketReadFailedMessage)
 		return
@@ -167,18 +164,22 @@ func (h *CloudRuntimeDriftHandler) getDriftPacket(w http.ResponseWriter, r *http
 	subject := map[string]string{"scope_id": filter.ScopeID}
 	packet.AddSubjectKey(subject, "provider", filter.Provider)
 	packet.AddSubjectKey(subject, "cloud_resource_uid", filter.CloudResourceUID)
-	views := cloudRuntimeDriftFindingViews(rows)
-	if len(views) > filter.Limit {
-		views = views[:filter.Limit]
+	hasMore := len(rows) > filter.Limit
+	if hasMore {
+		rows = rows[:filter.Limit]
 	}
+	views := cloudRuntimeDriftFindingViews(rows)
 	pkt, err := packet.BuildDriftPacket(views, subject, truth, bounds)
 	if err != nil {
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, driftPacketBuildFailedMessage)
 		return
 	}
 	kept := min(len(views), len(pkt.ReducerDecisions))
-	truncated := cloudRuntimeDriftTruncated(filter.Offset, kept, total)
-	pageMeta := pagination.OffsetExact(kept, filter.Limit, filter.Offset, total, truncated, "")
+	if kept < len(views) {
+		hasMore = true
+	}
+	truncated := hasMore
+	pageMeta := pagination.OffsetLowerBound(kept, filter.Limit, filter.Offset, truncated, "")
 	var nextOffset *int
 	if truncated && kept > 0 && filter.Offset+kept <= driftPacketMaxOffset {
 		next := filter.Offset + kept

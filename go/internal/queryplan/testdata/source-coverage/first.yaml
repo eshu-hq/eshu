@@ -337,7 +337,7 @@ source_coverage:
         count: 1
         non_hot:
           class: keyed_support
-          source_sha256: 4d2c3aa8a904b18519bb060fdabfee6f0153147ec78f8e91031aa68ddaf6aa37
+          source_sha256: 2325d2bdfd883f98c10605d9bd281aaac05af3b816cafeb85f388115dc8da0b6
           key_bound: bounded_key_batch
           max_keys: 201
           max_results: 201

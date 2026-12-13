@@ -298,7 +298,7 @@ func (s pagedDriftPacketTestStore) CountActiveMultiCloudRuntimeDriftFindings(
 	_ context.Context,
 	_ MultiCloudRuntimeDriftFilter,
 ) (int, error) {
-	return len(s.rows), nil
+	return 0, errors.New("drift packet must admit through ListActiveMultiCloudRuntimeDriftFindings only")
 }
 
 func TestInvestigationPacketAPIDriftPagination(t *testing.T) {
@@ -339,8 +339,25 @@ func TestInvestigationPacketAPIDriftPagination(t *testing.T) {
 		t.Fatalf("unexpected drift packet pagination fields: %#v", data)
 	}
 	pm, ok := data["pagination"].(map[string]any)
-	if !ok || pm["mode"] != "offset" || pm["total_count"] != float64(2) || pm["total_count_accuracy"] != "exact" || pm["has_more"] != true {
+	if !ok || pm["mode"] != "offset" || pm["total_count"] != float64(2) || pm["total_count_accuracy"] != "lower_bound" || pm["has_more"] != true {
 		t.Fatalf("pagination = %#v", data["pagination"])
+	}
+
+	reqLast := httptest.NewRequest(http.MethodGet, "/api/v0/investigations/drift/packet?scope_id=aws-account-1&limit=1&offset=1", nil)
+	reqLast.Header.Set("Accept", EnvelopeMIMEType)
+	recLast := httptest.NewRecorder()
+	mux.ServeHTTP(recLast, reqLast)
+	if recLast.Code != http.StatusOK {
+		t.Fatalf("status=%d, want 200; body=%s", recLast.Code, recLast.Body.String())
+	}
+	var envLast ResponseEnvelope
+	if err := json.Unmarshal(recLast.Body.Bytes(), &envLast); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	dataLast := envLast.Data.(map[string]any)
+	pmLast, ok := dataLast["pagination"].(map[string]any)
+	if !ok || pmLast["mode"] != "offset" || pmLast["total_count"] != float64(2) || pmLast["total_count_accuracy"] != "exact" || pmLast["has_more"] != false {
+		t.Fatalf("terminal pagination = %#v", dataLast["pagination"])
 	}
 }
 
