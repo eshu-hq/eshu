@@ -30,13 +30,16 @@ forwarders.
 ## Layout
 
 - `generations.go` -- `Handler`, `Mount`, `profile`, `listGenerationLifecycle`
-  and its parsing/not-found helpers, the `GenerationLifecycleReader` port, and
-  `generationLifecycleRoute`; `Mount` registers all three routes here
-  because `Handler` is declared in this file, and each route constant sits
-  beside its own handler file (`changedSinceRoute` in `changed_since.go`,
-  `serviceChangedSinceRoute` in `service_changed_since.go`).
-- `changed_since.go` -- `listChangedSince` and its parsing/truth-envelope/
-  not-found helpers, the `ChangedSinceReader` port.
+  and its limit/offset parsing, past-end scope existence check, `next_offset`/
+  `pagination.Metadata` emission, not-found helpers, the
+  `GenerationLifecycleReader` port, and `generationLifecycleRoute`; `Mount`
+  registers all three routes here because `Handler` is declared in this file,
+  and each route constant sits beside its own handler file (`changedSinceRoute`
+  in `changed_since.go`, `serviceChangedSinceRoute` in
+  `service_changed_since.go`).
+- `changed_since.go` -- `listChangedSince`, sample `offset` parsing, shared
+  `changedSincePagination` (`next_offset` + `pagination.Metadata`),
+  truth-envelope/not-found helpers, and the `ChangedSinceReader` port.
 - `service_changed_since.go` -- `listServiceChangedSince`, which binds the
   caller's grant and optional `scope_id` into the lineage read (#6475), the
   pre-read refusals (`serviceChangedSinceGrantAdmits`,

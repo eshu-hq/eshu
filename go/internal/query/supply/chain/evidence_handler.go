@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
@@ -120,6 +121,8 @@ func (h *Handler) listAdvisoryEvidence(w http.ResponseWriter, r *http.Request) {
 	if truncated {
 		rows = rows[:limit]
 	}
+	hasCursor := filter.AfterKey != ""
+	var nextArgs map[string]any
 	projected, omissions := advisory.ProjectEvidenceRows(rows, detail)
 	body := map[string]any{
 		"advisories": projected,
@@ -133,8 +136,11 @@ func (h *Handler) listAdvisoryEvidence(w http.ResponseWriter, r *http.Request) {
 		body["detail_drilldown"] = advisory.EvidenceDetailDrilldown()
 	}
 	if truncated && len(rows) > 0 {
-		body["next_cursor"] = map[string]string{"after_advisory_key": rows[len(rows)-1].Key}
+		lastKey := rows[len(rows)-1].Key
+		body["next_cursor"] = map[string]string{"after_advisory_key": lastKey}
+		nextArgs = map[string]any{"after_advisory_key": lastKey}
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(rows), limit, hasCursor, truncated, nextArgs, "")
 	truth := querycontract.BuildTruthEnvelope(
 		h.profile(),
 		advisory.EvidenceCapability,

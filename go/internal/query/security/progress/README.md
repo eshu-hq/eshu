@@ -25,7 +25,8 @@ Longitudinal diffing and ticket verification algorithms live in
 
 - `Handler`, `Handler.Mount`, `NewPostgresEvaluator`
 - `CapabilityRemediationProgress`
-- `Response`, `FilterSummary`, `DefaultMaxScanLapseWarnings`
+- `Response`, `SectionPage`, `FilterSummary`, `DefaultMaxScanLapseWarnings`, `DefaultMaxAccounts`
+- `SectionAll`, `SectionDeltas`, `SectionTicketVerdicts`, `SectionUnticketedExposures`, `SectionScanLapseWarnings`, `SectionByAccount`
 - `PostgresWorkItemReader`, `NewPostgresWorkItemReader`
 - `PostgresRegressionReader`, `NewPostgresRegressionReader`
 

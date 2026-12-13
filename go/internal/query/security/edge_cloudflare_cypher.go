@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -30,14 +31,34 @@ var allowedOriginBypassStates = map[string]struct{}{
 	"unknown":     {},
 }
 
+var allowedCloudflareSections = map[string]struct{}{
+	"all":          {},
+	"dns_records":  {},
+	"zones":        {},
+	"waf_rulesets": {},
+	"access_apps":  {},
+}
+
 // CloudflareEdgeFilters echoes validated query parameters for
 // GET /api/v0/security/edge/cloudflare.
 type CloudflareEdgeFilters struct {
 	AccountID         string `json:"account_id,omitempty"`
+	Section           string `json:"section,omitempty"`
 	Proxied           *bool  `json:"proxied,omitempty"`
 	OriginBypassRisk  *bool  `json:"origin_bypass_risk,omitempty"`
 	OriginBypassState string `json:"origin_bypass_state,omitempty"`
 	Query             string `json:"q,omitempty"`
+}
+
+// CloudflareSectionPage carries independent pagination state for one Cloudflare
+// edge resource list (dns_records, zones, waf_rulesets, or access_apps).
+type CloudflareSectionPage struct {
+	Count      int                 `json:"count"`
+	Limit      int                 `json:"limit"`
+	Offset     int                 `json:"offset"`
+	NextOffset *int                `json:"next_offset"`
+	Truncated  bool                `json:"truncated"`
+	Pagination pagination.Metadata `json:"pagination"`
 }
 
 // CloudflareDNSRecordPosture describes one Cloudflare DNS record with origin
@@ -121,23 +142,31 @@ type CloudflareEdgeSummary struct {
 // CloudflareEdgeResponse is the data payload returned by
 // GET /api/v0/security/edge/cloudflare.
 type CloudflareEdgeResponse struct {
-	DNSRecords  []CloudflareDNSRecordPosture `json:"dns_records"`
-	Zones       []CloudflareResourceRef      `json:"zones"`
-	WAFRulesets []CloudflareResourceRef      `json:"waf_rulesets"`
-	AccessApps  []CloudflareResourceRef      `json:"access_apps"`
-	Summary     CloudflareEdgeSummary        `json:"summary"`
-	Count       int                          `json:"count"`
-	Limit       int                          `json:"limit"`
-	Offset      int                          `json:"offset"`
-	Truncated   bool                         `json:"truncated"`
-	Filters     CloudflareEdgeFilters        `json:"filters"`
-	Scoped      bool                         `json:"scoped,omitempty"`
+	DNSRecords        []CloudflareDNSRecordPosture     `json:"dns_records"`
+	Zones             []CloudflareResourceRef          `json:"zones"`
+	WAFRulesets       []CloudflareResourceRef          `json:"waf_rulesets"`
+	AccessApps        []CloudflareResourceRef          `json:"access_apps"`
+	Summary           CloudflareEdgeSummary            `json:"summary"`
+	Count             int                              `json:"count"`
+	Limit             int                              `json:"limit"`
+	Offset            int                              `json:"offset"`
+	NextOffset        *int                             `json:"next_offset"`
+	Truncated         bool                             `json:"truncated"`
+	Pagination        pagination.Metadata              `json:"pagination"`
+	SectionPagination map[string]CloudflareSectionPage `json:"section_pagination"`
+	Filters           CloudflareEdgeFilters            `json:"filters"`
+	Scoped            bool                             `json:"scoped,omitempty"`
 }
 
 type parsedCloudflareEdgeQuery struct {
-	Filters CloudflareEdgeFilters
-	Limit   int
-	Offset  int
+	Filters           CloudflareEdgeFilters
+	Section           string
+	Limit             int
+	ExplicitLimit     bool
+	Offset            int
+	ZonesOffset       int
+	WAFRulesetsOffset int
+	AccessAppsOffset  int
 }
 
 func parseCloudflareEdgeParams(r *http.Request) (parsedCloudflareEdgeQuery, error) {
@@ -183,19 +212,38 @@ func parseCloudflareEdgeParams(r *http.Request) (parsedCloudflareEdgeQuery, erro
 			*bf.dst = &val
 		}
 	}
+	if q.Has("section") {
+		v := strings.ToLower(strings.TrimSpace(q.Get("section")))
+		if _, ok := allowedCloudflareSections[v]; !ok {
+			return parsedCloudflareEdgeQuery{}, fmt.Errorf("section must be one of all, dns_records, zones, waf_rulesets, access_apps")
+		}
+		pq.Section = v
+		pq.Filters.Section = v
+	}
 	if q.Has("limit") {
 		v, err := strconv.Atoi(strings.TrimSpace(q.Get("limit")))
 		if err != nil || v < 1 || v > MaxCloudflareEdgeLimit {
 			return parsedCloudflareEdgeQuery{}, fmt.Errorf("limit must be an integer between 1 and %d", MaxCloudflareEdgeLimit)
 		}
 		pq.Limit = v
+		pq.ExplicitLimit = true
 	}
-	if q.Has("offset") {
-		v, err := strconv.Atoi(strings.TrimSpace(q.Get("offset")))
-		if err != nil || v < 0 || v > maxOffset {
-			return parsedCloudflareEdgeQuery{}, fmt.Errorf("offset must be an integer between 0 and %d", maxOffset)
+	for _, offParam := range []struct {
+		name string
+		dst  *int
+	}{
+		{"offset", &pq.Offset},
+		{"zones_offset", &pq.ZonesOffset},
+		{"waf_rulesets_offset", &pq.WAFRulesetsOffset},
+		{"access_apps_offset", &pq.AccessAppsOffset},
+	} {
+		if q.Has(offParam.name) {
+			v, err := strconv.Atoi(strings.TrimSpace(q.Get(offParam.name)))
+			if err != nil || v < 0 || v > maxOffset {
+				return parsedCloudflareEdgeQuery{}, fmt.Errorf("%s must be an integer between 0 and %d", offParam.name, maxOffset)
+			}
+			*offParam.dst = v
 		}
-		pq.Offset = v
 	}
 	return pq, nil
 }
@@ -279,10 +327,16 @@ func buildCloudflareEdgeInventoryTypeQuery(
 	access querycontract.RepositoryAccessFilter,
 	accountID string,
 	resourceType string,
+	offset int,
+	limit int,
 ) (string, map[string]any) {
+	if limit <= 0 {
+		limit = maxCloudflareInventoryItems
+	}
 	params := map[string]any{
 		"resource_type": resourceType,
-		"inv_limit":     maxCloudflareInventoryItems + 1,
+		"offset":        offset,
+		"inv_limit":     limit + 1,
 	}
 	predicates := []string{"r.resource_type = $resource_type"}
 	if access.Scoped() {
@@ -313,8 +367,57 @@ func buildCloudflareEdgeInventoryTypeQuery(
 		"       coalesce(r.rule_summaries_json, '') AS rule_summaries_json,\n" +
 		"       coalesce(r.rule_summaries_truncated, false) AS rule_summaries_truncated\n" +
 		"ORDER BY r.name ASC, r.uid ASC\n" +
-		"LIMIT $inv_limit"
+		"SKIP $offset LIMIT $inv_limit"
 	return cypher, params
+}
+
+func (pq parsedCloudflareEdgeQuery) includesSection(sec string) bool {
+	return pq.Section == "" || pq.Section == "all" || pq.Section == sec
+}
+
+func (pq parsedCloudflareEdgeQuery) inventoryBounds(sec string) (int, int) {
+	if pq.Section == sec {
+		return pq.Offset, pq.Limit
+	}
+	lim := maxCloudflareInventoryItems
+	if pq.ExplicitLimit {
+		lim = pq.Limit
+	}
+	switch sec {
+	case "zones":
+		return pq.ZonesOffset, lim
+	case "waf_rulesets":
+		return pq.WAFRulesetsOffset, lim
+	case "access_apps":
+		return pq.AccessAppsOffset, lim
+	default:
+		return 0, lim
+	}
+}
+
+func buildCloudflareSectionPage(sec string, returned, limit, offset int, exactTotal *int, truncated bool) CloudflareSectionPage {
+	nextOff := nextSecurityOffset(offset, returned, truncated, maxOffset)
+	var pg pagination.Metadata
+	if exactTotal != nil {
+		pg = pagination.OffsetExact(returned, limit, offset, *exactTotal, truncated, "")
+	} else if !truncated {
+		pg = pagination.OffsetExact(returned, limit, offset, offset+returned, false, "")
+	} else {
+		pg = pagination.OffsetLowerBound(returned, limit, offset, truncated, "")
+	}
+	if nextOff == nil {
+		pg.NextArgs = nil
+	} else if sec != "dns_records" {
+		pg.NextArgs = map[string]any{"section": sec, "offset": *nextOff, "limit": limit}
+	}
+	return CloudflareSectionPage{
+		Count:      returned,
+		Limit:      limit,
+		Offset:     offset,
+		NextOffset: nextOff,
+		Truncated:  truncated,
+		Pagination: pg,
+	}
 }
 
 // buildCloudflareOriginExposedHostsQuery maps matched origin UIDs to downstream

@@ -117,7 +117,7 @@ func TestLiveNeo4jSecurityWave2RoutesProfileAndCorrectness(t *testing.T) {
 	qSGENIs, pSGENIs := buildSecurityGroupENIsQuery(access, []string{p + "sg:icmp"})
 	qSGAttach, pSGAttach := buildSecurityGroupENIAttachmentsQuery(access, []string{p + "eni:1"})
 	qCFDNS, pCFDNS := buildCloudflareDNSRecordsQuery(access, parsedCloudflareEdgeQuery{Limit: 25})
-	qCFZone, pCFZone := buildCloudflareEdgeInventoryTypeQuery(access, cfAcct, "cloudflare_zone")
+	qCFZone, pCFZone := buildCloudflareEdgeInventoryTypeQuery(access, cfAcct, "cloudflare_zone", 0, 25)
 
 	cases := []profileCase{
 		{"remediation_resources_rollup", qRem, pRem},

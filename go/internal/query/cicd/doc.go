@@ -10,9 +10,9 @@
 // provider_run_id, artifact_digest, image_ref, or environment) and a limit
 // (1-200); a missing one is a 400. Reads come from the Postgres reducer read
 // model, never the graph: PostgresRunCorrelationStore pages active
-// reducer_ci_cd_run_correlation facts with a deterministic cursor, and
-// PostgresRunCorrelationAggregateStore answers the count and grouped
-// inventory rollups. A nil store answers 503. A scoped caller with empty
+// reducer_ci_cd_run_correlation facts with a deterministic cursor and
+// canonical pagination.Metadata, and PostgresRunCorrelationAggregateStore
+// answers the count and grouped inventory rollups. A nil store answers 503. A scoped caller with empty
 // grants gets the empty page, never a store read; a selector outside the
 // grant is a 404 that leaks nothing. A profile without the capability
 // answers 501.

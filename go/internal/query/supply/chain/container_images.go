@@ -4,12 +4,14 @@
 package chain
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -113,6 +115,9 @@ func (h *Handler) listContainerImageIdentities(w http.ResponseWriter, r *http.Re
 	for _, row := range rows {
 		results = append(results, ContainerImageIdentityResult(row))
 	}
+	const suggestedRollupTool = "count_container_image_identities"
+	hasCursor := filter.AfterIdentityID != ""
+	var nextArgs map[string]any
 	body := map[string]any{
 		"identities": results,
 		"count":      len(results),
@@ -123,10 +128,15 @@ func (h *Handler) listContainerImageIdentities(w http.ResponseWriter, r *http.Re
 		body["source_bridge"] = BuildContainerImageIdentitySourceBridge(filter.SourceRepositoryID, results)
 	}
 	if truncated && len(results) > 0 {
+		lastID := results[len(results)-1].IdentityID
 		body["next_cursor"] = map[string]string{
-			"after_identity_id": results[len(results)-1].IdentityID,
+			"after_identity_id": lastID,
+		}
+		nextArgs = map[string]any{
+			"after_identity_id": lastID,
 		}
 	}
+	body["pagination"] = h.buildContainerImageIdentityPagination(r.Context(), filter, len(results), limit, hasCursor, truncated, nextArgs, suggestedRollupTool)
 	attachCollectorListReadiness(r.Context(), body, h.CollectorReadiness, scope.CollectorOCIRegistry, len(results), truncated)
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(),
@@ -183,6 +193,38 @@ func BuildContainerImageIdentitySourceBridge(
 	}
 	bridge.MissingEvidence = UniqueSortedNonEmpty(bridge.MissingEvidence)
 	return bridge
+}
+
+func (h *Handler) buildContainerImageIdentityPagination(
+	ctx context.Context,
+	filter ContainerImageIdentityFilter,
+	returned int,
+	limit int,
+	hasCursor bool,
+	truncated bool,
+	nextArgs map[string]any,
+	suggestedRollupTool string,
+) pagination.Metadata {
+	if !truncated && !hasCursor {
+		return pagination.CursorExact(returned, limit, returned, false, false, nil, suggestedRollupTool)
+	}
+	if h != nil && h.ContainerImageAggregates != nil {
+		aggFilter := ContainerImageIdentityAggregateFilter{
+			Digest:                     filter.Digest,
+			ImageRef:                   filter.ImageRef,
+			SourceRepositoryID:         filter.SourceRepositoryID,
+			RepositoryID:               filter.RepositoryID,
+			Outcome:                    filter.Outcome,
+			AllowedSourceRepositoryIDs: filter.AllowedSourceRepositoryIDs,
+		}
+		countTimer := startSupplyChainQueryStage(ctx, h.Logger, supplyChainContainerImageIdentityOperation, filter.SourceRepositoryID, "container_image_identity_count")
+		count, err := h.ContainerImageAggregates.CountContainerImageIdentities(ctx, aggFilter)
+		donePaginationCountStage(ctx, countTimer, err, count.TotalIdentities)
+		if err == nil {
+			return pagination.CursorExact(returned, limit, count.TotalIdentities, hasCursor, truncated, nextArgs, suggestedRollupTool)
+		}
+	}
+	return pagination.CursorLowerBound(returned, limit, hasCursor, truncated, nextArgs, suggestedRollupTool)
 }
 
 func requiredContainerImageIdentityLimit(w http.ResponseWriter, r *http.Request) (int, bool) {

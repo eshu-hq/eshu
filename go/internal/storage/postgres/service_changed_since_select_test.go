@@ -4,6 +4,7 @@
 package postgres
 
 import (
+	"context"
 	"reflect"
 	"testing"
 
@@ -134,4 +135,87 @@ func TestSelectServiceChangedSinceLineageCoversEveryBranch(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestServiceChangedSinceSamplesPaginationAndOffset(t *testing.T) {
+	t.Parallel()
+
+	t.Run("zero class count skips query", func(t *testing.T) {
+		t.Parallel()
+
+		queryer := &fakeQueryer{}
+		_, _, err := NewStatusStore(queryer).serviceChangedSinceSamples(
+			context.Background(), "gen-prior", "gen-current",
+			changedsince.Category("deployments"), changedsince.Counts{}, 10, 0,
+		)
+		if err != nil {
+			t.Fatalf("serviceChangedSinceSamples() error = %v", err)
+		}
+		if len(queryer.queries) != 0 {
+			t.Fatalf("queries = %d, want 0", len(queryer.queries))
+		}
+	})
+
+	t.Run("offset at class count skips query", func(t *testing.T) {
+		t.Parallel()
+
+		queryer := &fakeQueryer{}
+		_, _, err := NewStatusStore(queryer).serviceChangedSinceSamples(
+			context.Background(), "gen-prior", "gen-current",
+			changedsince.Category("deployments"), changedsince.Counts{Added: 3}, 10, 3,
+		)
+		if err != nil {
+			t.Fatalf("serviceChangedSinceSamples() error = %v", err)
+		}
+		if len(queryer.queries) != 0 {
+			t.Fatalf("queries = %d, want 0", len(queryer.queries))
+		}
+	})
+
+	t.Run("offset zero uses base samples query", func(t *testing.T) {
+		t.Parallel()
+
+		queryer := &fakeQueryer{responses: []fakeRows{{}}}
+		_, _, err := NewStatusStore(queryer).serviceChangedSinceSamples(
+			context.Background(), "gen-prior", "gen-current",
+			changedsince.Category("deployments"), changedsince.Counts{Added: 3}, 10, 0,
+		)
+		if err != nil {
+			t.Fatalf("serviceChangedSinceSamples() error = %v", err)
+		}
+		if len(queryer.queries) != 1 || queryer.queries[0] != serviceChangedSinceSamplesQuery {
+			t.Fatalf("queries = %d, want serviceChangedSinceSamplesQuery", len(queryer.queries))
+		}
+		if len(queryer.args) != 1 || len(queryer.args[0]) != 5 {
+			t.Fatalf("args = %v, want 5 args", queryer.args)
+		}
+		if got, ok := queryer.args[0][4].(int); !ok || got != 11 {
+			t.Fatalf("args[4] = %#v, want 11", queryer.args[0][4])
+		}
+	})
+
+	t.Run("positive offset uses offset samples query", func(t *testing.T) {
+		t.Parallel()
+
+		queryer := &fakeQueryer{responses: []fakeRows{{}}}
+		_, _, err := NewStatusStore(queryer).serviceChangedSinceSamples(
+			context.Background(), "gen-prior", "gen-current",
+			changedsince.Category("deployments"), changedsince.Counts{Added: 3}, 10, 1,
+		)
+		if err != nil {
+			t.Fatalf("serviceChangedSinceSamples() error = %v", err)
+		}
+		if len(queryer.queries) != 1 || queryer.queries[0] != serviceChangedSinceSamplesOffsetQuery {
+			t.Fatalf("queries = %d, want serviceChangedSinceSamplesOffsetQuery", len(queryer.queries))
+		}
+		if len(queryer.args) != 1 || len(queryer.args[0]) != 6 {
+			t.Fatalf("args = %v, want 6 args", queryer.args)
+		}
+		if got, ok := queryer.args[0][4].(int); !ok || got != 11 {
+			t.Fatalf("args[4] = %#v, want 11", queryer.args[0][4])
+		}
+		if got, ok := queryer.args[0][5].(int); !ok || got != 1 {
+			t.Fatalf("args[5] = %#v, want 1", queryer.args[0][5])
+		}
+	})
 }

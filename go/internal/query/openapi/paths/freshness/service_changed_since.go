@@ -19,7 +19,8 @@ const ServiceChangedSince = `
           {"name": "service_id", "in": "query", "required": true, "schema": {"type": "string"}, "description": "Exact service id whose evidence lineage to diff."},
           {"name": "scope_id", "in": "query", "schema": {"type": "string"}, "description": "Ingestion scope whose lineage of service_id to diff. Required only when service_id has more than one admitted lineage with an active generation (or, when none is active, more than one attributed lineage); the route then answers 409 listing them. A scope outside the caller's grant returns service_not_found."},
           {"name": "since_generation_id", "in": "query", "required": true, "schema": {"type": "string"}, "description": "Prior service materialization generation id to diff from."},
-          {"name": "sample_limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 25}, "description": "Maximum sample handles returned per classification per family."}
+          {"name": "sample_limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 25}, "description": "Maximum sample handles returned per classification per family."},
+          {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0}, "description": "Zero-based pagination offset applied per classification sample bucket."}
         ],
         "responses": {
           "200": {
@@ -38,6 +39,9 @@ const ServiceChangedSince = `
                     "current_active_generation_id": {"type": "string", "description": "Current active service generation the diff was read to, per the service changed-since handler."},
                     "current_observed_at": {"type": "string", "description": "Observed-at of the current active service generation, per the service changed-since handler."},
                     "sample_limit": {"type": "integer", "description": "Sample cap applied per classification per family, per the service changed-since handler."},
+                    "offset": {"type": "integer", "description": "Zero-based sample offset applied per classification bucket."},
+                    "next_offset": {"type": "integer", "description": "Next zero-based sample offset when any classification bucket is truncated."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata across the deepest classification sample bucket."},
                     "unavailable": {"type": "boolean", "description": "True when no comparable service diff exists, per the service changed-since handler."},
                     "categories": {
                       "type": "array",

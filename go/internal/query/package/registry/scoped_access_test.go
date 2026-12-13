@@ -77,6 +77,32 @@ func (f *packageRegistryScopedGraphFake) Run(_ context.Context, cypher string, p
 			}
 			return filtered, nil
 		}
+		if strings.Contains(cypher, "p.uid IN $allowed_package_ids") {
+			allowedList, _ := params["allowed_package_ids"].([]string)
+			allowedSet := make(map[string]bool, len(allowedList))
+			for _, id := range allowedList {
+				allowedSet[id] = true
+			}
+			afterPkgID := querycontract.StringVal(params, "after_package_id")
+			limitVal, _ := params["limit"].(int)
+			filtered := make([]map[string]any, 0, len(f.rows))
+			for _, row := range f.rows {
+				pkgID := querycontract.StringVal(row, "package_id")
+				// Rows lacking package_id model data-quality defects for
+				// TestPackageRegistryPackagesByNameRedactsIdentityIssueMetadata.
+				if pkgID != "" && !allowedSet[pkgID] {
+					continue
+				}
+				if afterPkgID != "" && pkgID != "" && pkgID <= afterPkgID {
+					continue
+				}
+				filtered = append(filtered, row)
+				if limitVal > 0 && len(filtered) >= limitVal {
+					break
+				}
+			}
+			return filtered, nil
+		}
 		return f.rows, nil
 	}
 }

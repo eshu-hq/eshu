@@ -131,6 +131,7 @@ const Routes = `
                       },
                       "required": ["after_correlation_id"]
                     },
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata naming count_ci_cd_run_correlations as suggested_rollup_tool."},
                     "collector_readiness": {"$ref": "#/components/schemas/CollectorReadinessEnvelope", "description": "Collector readiness envelope attached by the run-correlations list handler."}
                   },
                   "required": ["correlations", "count", "limit", "truncated", "evidence_summary"]

@@ -110,9 +110,10 @@ truncation state.
 - All result slices (`Deltas`, `ByAccount`, `ByResourceType`, `BySeverity`,
   `ScanLapseWarnings`, `TicketVerdicts`, `UnticketedExposures`) are sorted
   deterministically and bounded by configurable limits (`MaxDeltas`,
-  `MaxTickets`, `MaxScanLapseWarnings`, defaulting to `DefaultMaxDeltas`,
-  `DefaultMaxTickets`, `DefaultMaxScanLapseWarnings`) with explicit `Truncated`,
-  `TotalScanLapseWarnings`, `ScanLapseWarningsTruncated`, and
+  `MaxTickets`, `MaxScanLapseWarnings`, `MaxAccounts`, defaulting to
+  `DefaultMaxDeltas`, `DefaultMaxTickets`, `DefaultMaxScanLapseWarnings`,
+  `DefaultMaxAccounts`, plus optional `Section` slice targeting) with explicit
+  `Truncated`, `TotalScanLapseWarnings`, `ScanLapseWarningsTruncated`, and
   `Truth.TruncationReasons` reporting.
 
 ## Verification

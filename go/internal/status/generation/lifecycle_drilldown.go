@@ -17,6 +17,10 @@ const MaxLifecycleLimit = 500
 // specify a limit.
 const DefaultLifecycleLimit = 50
 
+// MaxLifecycleOffset is the hard upper bound on zero-based offset pagination
+// across generation lifecycle drilldown pages.
+const MaxLifecycleOffset = 10000
+
 // LifecycleFilter bounds a generation lifecycle drilldown to a scope,
 // repository, collector, source system, generation, or status. At least one
 // selector should be supplied by callers that want a scoped answer; the
@@ -34,6 +38,7 @@ type LifecycleFilter struct {
 	GenerationID  string
 	Status        string
 	Limit         int
+	Offset        int
 
 	// Scoped reports that the caller holds a scoped grant rather than the
 	// shared key. AllowedRepositoryIDs and AllowedScopeIDs carry that grant.
@@ -44,9 +49,9 @@ type LifecycleFilter struct {
 	AllowedScopeIDs      []string
 }
 
-// Normalize trims selector whitespace and clamps Limit into the supported
-// range. A zero or negative Limit becomes DefaultLifecycleLimit and a
-// value above MaxLifecycleLimit is clamped to the cap.
+// Normalize trims selector whitespace and clamps Limit and Offset into the
+// supported ranges. A zero or negative Limit becomes DefaultLifecycleLimit and
+// a value above MaxLifecycleLimit is clamped to the cap.
 func (f LifecycleFilter) Normalize() LifecycleFilter {
 	f.ScopeID = strings.TrimSpace(f.ScopeID)
 	f.Repository = strings.TrimSpace(f.Repository)
@@ -59,6 +64,12 @@ func (f LifecycleFilter) Normalize() LifecycleFilter {
 	}
 	if f.Limit > MaxLifecycleLimit {
 		f.Limit = MaxLifecycleLimit
+	}
+	if f.Offset < 0 {
+		f.Offset = 0
+	}
+	if f.Offset > MaxLifecycleOffset {
+		f.Offset = MaxLifecycleOffset
 	}
 	return f
 }
@@ -152,6 +163,7 @@ type PriorFailure struct {
 type LifecyclePage struct {
 	Records   []LifecycleRecord `json:"records"`
 	Limit     int               `json:"limit"`
+	Offset    int               `json:"offset"`
 	Truncated bool              `json:"truncated"`
 }
 

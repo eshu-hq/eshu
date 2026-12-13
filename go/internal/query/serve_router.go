@@ -393,6 +393,7 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 		ReadModel:          cicd.NewPostgresReadModelStoreWithReadStore(reader),
 		CollectorReadiness: NewPostgresCollectorListReadinessStoreWithReadStore(reader),
 		Profile:            profile,
+		Logger:             logger,
 	}
 	router.ServiceCatalog = &ServiceCatalogHandler{
 		Content:      contentReader,

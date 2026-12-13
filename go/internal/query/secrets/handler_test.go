@@ -99,11 +99,12 @@ func TestSecretsIAMListIdentityTrustChainsUsesBoundedStore(t *testing.T) {
 	}
 
 	var resp struct {
-		Chains    []IAMIdentityTrustChainResult `json:"identity_trust_chains"`
-		Count     int                           `json:"count"`
-		Limit     int                           `json:"limit"`
-		Truncated bool                          `json:"truncated"`
-		Cursor    map[string]string             `json:"next_cursor"`
+		Chains     []IAMIdentityTrustChainResult `json:"identity_trust_chains"`
+		Count      int                           `json:"count"`
+		Limit      int                           `json:"limit"`
+		Truncated  bool                          `json:"truncated"`
+		Cursor     map[string]string             `json:"next_cursor"`
+		Pagination map[string]any                `json:"pagination"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("json.Unmarshal: %v", err)
@@ -119,6 +120,9 @@ func TestSecretsIAMListIdentityTrustChainsUsesBoundedStore(t *testing.T) {
 	}
 	if got, want := resp.Cursor["after_chain_id"], "secrets-iam-identity-trust-chain-1"; got != want {
 		t.Fatalf("next_cursor.after_chain_id = %q, want %q", got, want)
+	}
+	if resp.Pagination["mode"] != "cursor" || resp.Pagination["has_more"] != true || resp.Pagination["suggested_rollup_tool"] != "count_secrets_iam_posture" {
+		t.Fatalf("unexpected pagination metadata: %+v", resp.Pagination)
 	}
 }
 

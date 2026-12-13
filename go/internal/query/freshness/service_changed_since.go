@@ -125,15 +125,26 @@ func (h *Handler) listServiceChangedSince(w http.ResponseWriter, r *http.Request
 
 	span.SetAttributes(serviceChangedSinceSpanAttributes(summary)...)
 
+	effectiveSampleLimit := summary.SampleLimit
+	if effectiveSampleLimit <= 0 {
+		effectiveSampleLimit = filter.SampleLimit
+	}
+	meta, nextOffset := changedSincePagination(summary.Categories, effectiveSampleLimit, filter.Offset, summary.Unavailable)
+
 	body := map[string]any{
 		"service_id":                   summary.ServiceID,
 		"scope_id":                     summary.ScopeID,
 		"unattributed":                 summary.Unattributed,
 		"since_generation_id":          summary.SinceGenerationID,
 		"current_active_generation_id": summary.CurrentActiveGenerationID,
-		"sample_limit":                 summary.SampleLimit,
+		"sample_limit":                 effectiveSampleLimit,
+		"offset":                       filter.Offset,
 		"categories":                   summary.Categories,
 		"unavailable":                  summary.Unavailable,
+		"pagination":                   meta,
+	}
+	if nextOffset != nil {
+		body["next_offset"] = *nextOffset
 	}
 	if summary.SinceObservedAt != "" {
 		body["since_observed_at"] = summary.SinceObservedAt
@@ -303,6 +314,12 @@ func (h *Handler) parseServiceChangedSinceFilter(w http.ResponseWriter, r *http.
 		return changedsince.ServiceFilter{}, false
 	}
 	filter.SampleLimit = limit
+
+	offset, ok := h.parseChangedSinceOffset(w, r)
+	if !ok {
+		return changedsince.ServiceFilter{}, false
+	}
+	filter.Offset = offset
 
 	return filter.Normalize(), true
 }

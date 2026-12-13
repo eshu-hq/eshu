@@ -100,6 +100,7 @@ const ContainerImageIdentityAggregate = `
                     "group_by": {"type": "string", "description": "Echo of the requested grouping dimension."},
                     "truncated": {"type": "boolean", "description": "True when more buckets matched than this page carries; continue with next_offset."},
                     "next_offset": {"type": ["integer", "null"], "description": "Next offset to request when truncated is true; null when the page is complete or when the next offset would exceed the documented maximum (10000)."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata naming count_container_image_identities as suggested_rollup_tool."},
                     "scope": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Echo of the filters applied to this aggregate, as string pairs (only non-empty filters appear). Render as filter chips, never a fixed form."}
                   }
                 }

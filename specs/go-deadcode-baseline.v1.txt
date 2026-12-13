@@ -1925,9 +1925,9 @@ internal/query/testutil/freshnessreader.go:120:38: unreachable func: GrantMirror
 internal/query/testutil/freshnessreader.go:162:6: unreachable func: changedSinceTwoTenantGrantAdmits
 internal/query/testutil/freshnessreader.go:193:6: unreachable func: TwoTenantGenerationRows
 internal/query/testutil/freshnessreader.go:220:37: unreachable func: GrantMirroringGenerations.ListGenerationLifecycle
-internal/query/testutil/freshnessreader.go:244:6: unreachable func: generationTwoTenantGrantAdmits
-internal/query/testutil/freshnessreader.go:265:6: unreachable func: ScopedChangedSinceTenantA
-internal/query/testutil/freshnessreader.go:278:6: unreachable func: DecodeChangedSinceEnvelope
+internal/query/testutil/freshnessreader.go:262:6: unreachable func: generationTwoTenantGrantAdmits
+internal/query/testutil/freshnessreader.go:283:6: unreachable func: ScopedChangedSinceTenantA
+internal/query/testutil/freshnessreader.go:296:6: unreachable func: DecodeChangedSinceEnvelope
 internal/query/testutil/freshnessreader.go:34:41: unreachable func: FakeRepositoryFreshnessReader.ReadRepositoryFreshness
 internal/query/testutil/freshnessreader.go:47:6: unreachable func: FullyBuiltRepositoryFreshnessSnapshot
 internal/query/testutil/freshnessreader.go:89:6: unreachable func: TwoTenantChangedSinceScopes

@@ -11,6 +11,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
@@ -143,6 +144,7 @@ func (h *Handler) listSBOMComponents(w http.ResponseWriter, r *http.Request) {
 	if truncated {
 		rows = rows[:limit]
 	}
+	var nextArgs map[string]any
 	body := map[string]any{
 		"components": rows,
 		"count":      len(rows),
@@ -157,8 +159,10 @@ func (h *Handler) listSBOMComponents(w http.ResponseWriter, r *http.Request) {
 			ComponentKey: last.ComponentKey,
 		}); err == nil {
 			body["next_cursor"] = token
+			nextArgs = map[string]any{"cursor": token}
 		}
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(rows), limit, after != nil, truncated, nextArgs, "")
 	span.SetAttributes(attribute.Int("eshu.sbom_components.count", len(rows)), attribute.Bool("eshu.sbom_components.truncated", truncated))
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(), CapabilitySBOMComponents, querycontract.TruthBasisSemanticFacts,
@@ -222,6 +226,7 @@ func (h *Handler) listCodeScanningAlerts(w http.ResponseWriter, r *http.Request)
 	if truncated {
 		rows = rows[:limit]
 	}
+	var nextArgs map[string]any
 	body := map[string]any{
 		"alerts":    rows,
 		"count":     len(rows),
@@ -238,8 +243,10 @@ func (h *Handler) listCodeScanningAlerts(w http.ResponseWriter, r *http.Request)
 			RepositoryID:      last.RepositoryID,
 		}); err == nil {
 			body["next_cursor"] = token
+			nextArgs = map[string]any{"cursor": token}
 		}
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(rows), limit, after != nil, truncated, nextArgs, "")
 	span.SetAttributes(attribute.Int("eshu.code_scanning_alerts.count", len(rows)), attribute.Bool("eshu.code_scanning_alerts.truncated", truncated))
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(), CapabilityCodeScanningAlerts, querycontract.TruthBasisSemanticFacts,
@@ -304,6 +311,7 @@ func (h *Handler) listSecretScanningAlerts(w http.ResponseWriter, r *http.Reques
 	if truncated {
 		rows = rows[:limit]
 	}
+	var nextArgs map[string]any
 	body := map[string]any{
 		"alerts":        rows,
 		"count":         len(rows),
@@ -321,8 +329,10 @@ func (h *Handler) listSecretScanningAlerts(w http.ResponseWriter, r *http.Reques
 			RepositoryID:      last.RepositoryID,
 		}); err == nil {
 			body["next_cursor"] = token
+			nextArgs = map[string]any{"cursor": token}
 		}
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(rows), limit, after != nil, truncated, nextArgs, "")
 	span.SetAttributes(attribute.Int("eshu.secret_scanning_alerts.count", len(rows)), attribute.Bool("eshu.secret_scanning_alerts.truncated", truncated))
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(), CapabilitySecretScanningAlerts, querycontract.TruthBasisSemanticFacts,
@@ -331,11 +341,13 @@ func (h *Handler) listSecretScanningAlerts(w http.ResponseWriter, r *http.Reques
 }
 
 func writeEmptyPage(w http.ResponseWriter, r *http.Request, profile querycontract.QueryProfile, capability, key string, items any, limit int, metadataOnly bool) {
+	hasCursor := querycontract.QueryParam(r, "cursor") != ""
 	body := map[string]any{
-		key:         items,
-		"count":     0,
-		"limit":     limit,
-		"truncated": false,
+		key:          items,
+		"count":      0,
+		"limit":      limit,
+		"truncated":  false,
+		"pagination": pagination.CursorExact(0, limit, 0, hasCursor, false, nil, ""),
 	}
 	if metadataOnly {
 		body["metadata_only"] = true

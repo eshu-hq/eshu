@@ -6,13 +6,21 @@ package security
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
 const (
-	maxSummaryGroups        = 200
+	// DefaultFindingsSummaryLimit is the default grouped summary page size.
+	DefaultFindingsSummaryLimit = 50
+	// MaxFindingsSummaryLimit is the maximum grouped summary page size.
+	MaxFindingsSummaryLimit = 200
+	// MaxFindingsSummaryOffset is the maximum grouped summary pagination offset.
+	MaxFindingsSummaryOffset = 10000
+
+	maxSummaryGroups        = MaxFindingsSummaryLimit
 	maxSummaryResponseBytes = 4096
 )
 
@@ -31,6 +39,8 @@ const (
 
 type parsedFindingsSummaryQuery struct {
 	GroupBy summaryGroupBy
+	Limit   int
+	Offset  int
 	Filters SecurityFindingsFilters
 }
 
@@ -40,7 +50,8 @@ func parseFindingsSummaryQueryParams(r *http.Request) (parsedFindingsSummaryQuer
 		return parsedFindingsSummaryQuery{}, err
 	}
 	groupBy := summaryGroupByAccountID
-	if q := r.URL.Query(); q.Has("group_by") {
+	q := r.URL.Query()
+	if q.Has("group_by") {
 		raw := strings.ToLower(strings.TrimSpace(q.Get("group_by")))
 		switch summaryGroupBy(raw) {
 		case summaryGroupByAccountID,
@@ -56,8 +67,26 @@ func parseFindingsSummaryQueryParams(r *http.Request) (parsedFindingsSummaryQuer
 			)
 		}
 	}
+	limit := DefaultFindingsSummaryLimit
+	if q.Has("limit") {
+		v, perr := strconv.Atoi(strings.TrimSpace(q.Get("limit")))
+		if perr != nil || v < 1 || v > MaxFindingsSummaryLimit {
+			return parsedFindingsSummaryQuery{}, fmt.Errorf("limit must be an integer between 1 and %d", MaxFindingsSummaryLimit)
+		}
+		limit = v
+	}
+	offset := 0
+	if q.Has("offset") {
+		v, perr := strconv.Atoi(strings.TrimSpace(q.Get("offset")))
+		if perr != nil || v < 0 || v > MaxFindingsSummaryOffset {
+			return parsedFindingsSummaryQuery{}, fmt.Errorf("offset must be an integer between 0 and %d", MaxFindingsSummaryOffset)
+		}
+		offset = v
+	}
 	return parsedFindingsSummaryQuery{
 		GroupBy: groupBy,
+		Limit:   limit,
+		Offset:  offset,
 		Filters: filters,
 	}, nil
 }
@@ -73,7 +102,7 @@ const summaryReturnAggregates = `RETURN group_key AS key,
        sum(CASE WHEN has_fix THEN 1 ELSE 0 END) AS fix_available_count,
        sum(CASE WHEN is_deduped THEN 1 ELSE 0 END) AS cross_tool_deduped_count
 ORDER BY count DESC, key ASC
-LIMIT $max_groups`
+SKIP $offset LIMIT $max_groups`
 
 // buildCloudSecurityFindingsSummaryTotalsQuery computes exact ungrouped
 // distinct-finding totals and total distinct group count before any
@@ -133,7 +162,8 @@ func buildCloudSecurityFindingsSummaryQuery(
 	pq parsedFindingsSummaryQuery,
 ) (string, map[string]any) {
 	predicates, params := buildFindingPredicates(access, parsedFindingsQuery{Filters: pq.Filters})
-	params["max_groups"] = maxSummaryGroups + 1
+	params["offset"] = pq.Offset
+	params["max_groups"] = pq.Limit + 1
 	whereClause := strings.Join(predicates, " AND ")
 	dedupClause := ""
 	if pq.Filters.dedupDelegatedAdminEnabled() {
@@ -218,18 +248,21 @@ func decodeSummaryTotals(row map[string]any) decodedSummaryTotals {
 	}
 }
 
-func decodeSummaryRows(totals decodedSummaryTotals, rows []map[string]any) decodedSummaryAggregate {
+func decodeSummaryRows(totals decodedSummaryTotals, rows []map[string]any, limit, offset int) decodedSummaryAggregate {
+	if limit <= 0 {
+		limit = DefaultFindingsSummaryLimit
+	}
 	out := decodedSummaryAggregate{
-		Groups:                make([]SecurityFindingsSummaryGroup, 0, min(len(rows), maxSummaryGroups)),
+		Groups:                make([]SecurityFindingsSummaryGroup, 0, min(len(rows), limit)),
 		TotalFindings:         totals.TotalFindings,
 		Totals:                totals.Totals,
 		ExploitPopulatedCount: totals.ExploitPopulatedCount,
 		FixPopulatedCount:     totals.FixPopulatedCount,
 		TotalGroups:           totals.TotalGroups,
 	}
-	if len(rows) > maxSummaryGroups {
+	if len(rows) > limit {
 		out.Truncated = true
-		rows = rows[:maxSummaryGroups]
+		rows = rows[:limit]
 	}
 	for _, row := range rows {
 		cnt := intValue(row["count"])
@@ -268,10 +301,10 @@ func decodeSummaryRows(totals decodedSummaryTotals, rows []map[string]any) decod
 			CrossToolDedupedCount: intValue(row["cross_tool_deduped_count"]),
 		})
 	}
-	if out.TotalGroups < len(out.Groups) {
-		out.TotalGroups = len(out.Groups)
+	if len(out.Groups) > 0 && out.TotalGroups < offset+len(out.Groups) {
+		out.TotalGroups = offset + len(out.Groups)
 	}
-	if out.TotalGroups > len(out.Groups) {
+	if offset < out.TotalGroups && out.TotalGroups > offset+len(out.Groups) {
 		out.Truncated = true
 	}
 	return out

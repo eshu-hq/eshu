@@ -280,4 +280,149 @@ func TestRemediationProgressHandler(t *testing.T) {
 			t.Fatalf("expected unticketed_exposures trimmed: truncated=%v truth=%+v len=%d", got.Truncated, gotTruth, len(got.UnticketedExposures))
 		}
 	})
+
+	t.Run("forwards offset and emits next_offset and pagination when slices truncate", func(t *testing.T) {
+		t.Parallel()
+		eval := &stubEvaluator{
+			report: remediation.ProgressReport{
+				Deltas: []remediation.FindingDelta{
+					{Classification: remediation.DeltaPatchedOnActive, Severity: "HIGH"},
+					{Classification: remediation.DeltaNewlyIntroduced, Severity: "MEDIUM"},
+				},
+				TotalDeltas: 5,
+				Truncated:   true,
+				Truth: remediation.TruthMetadata{
+					BaselineAvailable:  true,
+					PartialOrTruncated: true,
+					TruncationReasons:  []string{"deltas_limit_reached"},
+				},
+			},
+		}
+		h := &Handler{Service: eval, Profile: querycontract.ProfileProduction}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/remediation/progress?max_deltas=2&offset=2", nil)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		if eval.lastReq.Offset != 2 {
+			t.Fatalf("ProgressRequest.Offset = %d, want 2", eval.lastReq.Offset)
+		}
+		var env struct {
+			Data Response `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if env.Data.Offset != 2 || env.Data.NextOffset == nil || *env.Data.NextOffset != 4 || !env.Data.Pagination.HasMore || env.Data.Pagination.TotalCount != 5 {
+			t.Fatalf("progress pagination = %+v", env.Data)
+		}
+	})
+
+	t.Run("mixed max_deltas and max_tickets continuation via section_pagination and section selector avoids repeating sibling tickets", func(t *testing.T) {
+		t.Parallel()
+		tickets := make([]remediation.TicketVerification, 10)
+		for i := range tickets {
+			tickets[i] = remediation.TicketVerification{WorkItemKey: fmt.Sprintf("SEC-%03d", i+1), Verdict: remediation.VerdictVerifiedDone}
+		}
+		allDeltas := []remediation.FindingDelta{
+			{Classification: remediation.DeltaPatchedOnActive, Severity: "CRITICAL"},
+			{Classification: remediation.DeltaPatchedOnActive, Severity: "HIGH"},
+			{Classification: remediation.DeltaNewlyIntroduced, Severity: "MEDIUM"},
+			{Classification: remediation.DeltaNewlyIntroduced, Severity: "LOW"},
+		}
+		eval := &stubEvaluator{
+			report: remediation.ProgressReport{
+				Deltas:              allDeltas[:2],
+				TotalDeltas:         len(allDeltas),
+				TicketVerdicts:      tickets,
+				TotalTicketVerdicts: len(tickets),
+				ByAccount:           []remediation.AccountRollup{{AccountID: "111111111111"}, {AccountID: "222222222222"}},
+				TotalByAccount:      2,
+				Truncated:           true,
+				Truth: remediation.TruthMetadata{
+					BaselineAvailable:  true,
+					WorkItemsEvaluated: true,
+					PartialOrTruncated: true,
+					TruncationReasons:  []string{"deltas_limit_reached"},
+				},
+			},
+		}
+		h := &Handler{Service: eval, Profile: querycontract.ProfileProduction}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		req1 := httptest.NewRequest(http.MethodGet, "/api/v0/security/remediation/progress?max_deltas=2&max_tickets=100", nil)
+		req1.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec1 := httptest.NewRecorder()
+		mux.ServeHTTP(rec1, req1)
+		if rec1.Code != http.StatusOK {
+			t.Fatalf("page 1 status=%d body=%s", rec1.Code, rec1.Body.String())
+		}
+		var env1 struct {
+			Data Response `json:"data"`
+		}
+		if err := json.Unmarshal(rec1.Body.Bytes(), &env1); err != nil {
+			t.Fatalf("unmarshal page 1: %v", err)
+		}
+		if env1.Data.NextOffset == nil || *env1.Data.NextOffset != 2 {
+			t.Fatalf("page 1 next_offset = %v, want 2", env1.Data.NextOffset)
+		}
+		if env1.Data.Pagination.Limit != 2 || env1.Data.Pagination.TotalCount != 4 || env1.Data.Pagination.NextArgs["section"] != "deltas" {
+			t.Fatalf("page 1 pagination must bind leading section deltas without contradictory limit/total: %+v", env1.Data.Pagination)
+		}
+		ticketsPage := env1.Data.SectionPagination["ticket_verdicts"]
+		if ticketsPage.Truncated || ticketsPage.NextOffset != nil || ticketsPage.Pagination.HasMore || ticketsPage.Pagination.TotalCount != 10 {
+			t.Fatalf("ticket_verdicts section_pagination should be complete on page 1: %+v", ticketsPage)
+		}
+
+		// Follow next_args with section=deltas&offset=2: returns remaining deltas without repeating ticket_verdicts.
+		eval.report = remediation.ProgressReport{
+			Deltas:              allDeltas[2:],
+			TotalDeltas:         len(allDeltas),
+			TotalTicketVerdicts: len(tickets),
+			TotalByAccount:      2,
+			Truncated:           false,
+			Truth: remediation.TruthMetadata{
+				BaselineAvailable:  true,
+				WorkItemsEvaluated: true,
+			},
+		}
+		req2 := httptest.NewRequest(http.MethodGet, "/api/v0/security/remediation/progress?section=deltas&max_deltas=2&max_tickets=100&offset=2", nil)
+		req2.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec2 := httptest.NewRecorder()
+		mux.ServeHTTP(rec2, req2)
+		if rec2.Code != http.StatusOK {
+			t.Fatalf("page 2 status=%d body=%s", rec2.Code, rec2.Body.String())
+		}
+		if eval.lastReq.Section != "deltas" || eval.lastReq.Offset != 2 {
+			t.Fatalf("page 2 request = %+v", eval.lastReq)
+		}
+		var env2 struct {
+			Data Response `json:"data"`
+		}
+		if err := json.Unmarshal(rec2.Body.Bytes(), &env2); err != nil {
+			t.Fatalf("unmarshal page 2: %v", err)
+		}
+		if len(env2.Data.Deltas) != 2 || len(env2.Data.TicketVerdicts) != 0 || len(env2.Data.ByAccount) != 0 {
+			t.Fatalf("page 2 should return only deltas without repeating tickets or accounts: deltas=%d tickets=%d accounts=%d", len(env2.Data.Deltas), len(env2.Data.TicketVerdicts), len(env2.Data.ByAccount))
+		}
+		if env2.Data.Truncated || env2.Data.NextOffset != nil || env2.Data.Pagination.HasMore {
+			t.Fatalf("page 2 terminal continuation unexpected: %+v", env2.Data.Pagination)
+		}
+		if _, hasUnrequested := env2.Data.SectionPagination["ticket_verdicts"]; hasUnrequested {
+			t.Fatalf("section=deltas must omit unrequested ticket_verdicts from section_pagination: %+v", env2.Data.SectionPagination)
+		}
+
+		// Invalid section returns 400.
+		recBad := httptest.NewRecorder()
+		mux.ServeHTTP(recBad, httptest.NewRequest(http.MethodGet, "/api/v0/security/remediation/progress?section=bogus", nil))
+		if recBad.Code != http.StatusBadRequest {
+			t.Fatalf("invalid section status=%d, want 400", recBad.Code)
+		}
+	})
 }

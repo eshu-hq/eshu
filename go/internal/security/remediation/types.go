@@ -30,6 +30,9 @@ const (
 	// DefaultMaxScanLapseWarnings caps returned scan-lapse warnings when unset.
 	DefaultMaxScanLapseWarnings = 200
 
+	// DefaultMaxAccounts caps returned per-account diff rollups when unset.
+	DefaultMaxAccounts = 200
+
 	// MaxResultLimit is the hard upper bound on bounded result slices.
 	MaxResultLimit = 1000
 

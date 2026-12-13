@@ -204,6 +204,10 @@ func buildTACheckRollupSQL(f TrustedAdvisorCheckFilter, dim string, limit int) (
 	b.WriteString(" GROUP BY 1 ORDER BY check_count DESC, error_count DESC, warning_count DESC, group_key ASC")
 	args = append(args, limit)
 	fmt.Fprintf(&b, " LIMIT $%d", len(args))
+	if f.Offset > 0 {
+		args = append(args, f.Offset)
+		fmt.Fprintf(&b, " OFFSET $%d", len(args))
+	}
 	return b.String(), args, nil
 }
 

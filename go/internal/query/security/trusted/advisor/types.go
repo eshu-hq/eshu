@@ -113,13 +113,27 @@ type ResourceItem struct {
 
 // CheckSummaryResponse is returned by GET /api/v0/security/trusted-advisor/checks/summary.
 type CheckSummaryResponse struct {
-	Summary   cloudposture.TrustedAdvisorCheckSummary `json:"summary"`
-	GroupBy   string                                  `json:"group_by,omitempty"`
-	Groups    []cloudposture.TrustedAdvisorCheckGroup `json:"groups"`
-	Limit     int                                     `json:"limit"`
-	Truncated bool                                    `json:"truncated"`
-	Filters   CheckFilterSummary                      `json:"filters"`
-	Scoped    bool                                    `json:"scoped,omitempty"`
+	Summary    cloudposture.TrustedAdvisorCheckSummary `json:"summary"`
+	GroupBy    string                                  `json:"group_by,omitempty"`
+	Groups     []cloudposture.TrustedAdvisorCheckGroup `json:"groups"`
+	Limit      int                                     `json:"limit"`
+	Offset     int                                     `json:"offset"`
+	NextOffset *int                                    `json:"next_offset"`
+	Truncated  bool                                    `json:"truncated"`
+	Pagination pagination.Metadata                     `json:"pagination"`
+	Filters    CheckFilterSummary                      `json:"filters"`
+	Scoped     bool                                    `json:"scoped,omitempty"`
+}
+
+func nextAdvisorOffset(offset, returned int, hasMore bool) *int {
+	if !hasMore || returned <= 0 {
+		return nil
+	}
+	next := offset + returned
+	if next > MaxOffset {
+		return nil
+	}
+	return &next
 }
 
 // CheckListResponse is returned by GET /api/v0/security/trusted-advisor/checks.

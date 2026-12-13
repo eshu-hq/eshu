@@ -4,9 +4,11 @@
 package cicd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -493,5 +495,55 @@ func TestRunCorrelationQueryFiltersImageRef(t *testing.T) {
 
 	if !strings.Contains(listRunCorrelationsQuery, "fact.payload->>'image_ref' = $8") {
 		t.Fatalf("listRunCorrelationsQuery must filter image_ref:\n%s", listRunCorrelationsQuery)
+	}
+}
+
+func TestCICDListRunCorrelationsLogsWarningOnCountFailureAndDegradesToLowerBound(t *testing.T) {
+	t.Parallel()
+
+	var logBuf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logBuf, nil))
+	store := &recordingRunCorrelationStore{
+		rows: []querycontract.CICDRunCorrelationRow{
+			{CorrelationID: "correlation-1", Provider: "github_actions", RunID: "run-1", RepositoryID: "repo-api"},
+			{CorrelationID: "correlation-2", Provider: "github_actions", RunID: "run-2", RepositoryID: "repo-api"},
+		},
+	}
+	aggStore := &stubRunCorrelationAggregateStore{
+		countErr: errors.New("postgres reader timeout during count"),
+	}
+	handler := &Handler{
+		Correlations: store,
+		Aggregates:   aggStore,
+		Logger:       logger,
+	}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/ci-cd/run-correlations?repository_id=repo-api&limit=1", nil)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", w.Code, w.Body.String())
+	}
+	var resp struct {
+		Truncated  bool `json:"truncated"`
+		Pagination struct {
+			Accuracy string `json:"total_count_accuracy"`
+			HasMore  bool   `json:"has_more"`
+		} `json:"pagination"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if !resp.Truncated || !resp.Pagination.HasMore || resp.Pagination.Accuracy != "lower_bound" {
+		t.Fatalf("expected degraded lower_bound pagination: %+v", resp)
+	}
+	logs := logBuf.String()
+	for _, want := range []string{"WARN", "cicd_run_correlation_count", "lower_bound", "postgres reader timeout during count"} {
+		if !strings.Contains(logs, want) {
+			t.Fatalf("expected %q in structured warning log, got:\n%s", want, logs)
+		}
 	}
 }

@@ -253,6 +253,10 @@ func buildPostureRollupSQL(f PostureFilter, groupBy string, limit int) (string, 
 	b.WriteString(" GROUP BY 1 ORDER BY resource_count DESC, critical_count DESC, high_count DESC, group_key ASC")
 	args = append(args, clampLimit(limit))
 	fmt.Fprintf(&b, " LIMIT $%d", len(args))
+	if f.Offset > 0 {
+		args = append(args, f.Offset)
+		fmt.Fprintf(&b, " OFFSET $%d", len(args))
+	}
 	return b.String(), args, nil
 }
 

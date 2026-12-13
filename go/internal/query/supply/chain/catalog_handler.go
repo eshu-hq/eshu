@@ -11,6 +11,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -116,6 +117,8 @@ func (h *Handler) listAdvisoryCatalog(w http.ResponseWriter, r *http.Request) {
 	if truncated {
 		rows = rows[:limit]
 	}
+	hasCursor := filter.AfterKey != ""
+	var nextArgs map[string]any
 	body := map[string]any{
 		"advisories": rows,
 		"count":      len(rows),
@@ -125,11 +128,17 @@ func (h *Handler) listAdvisoryCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 	if truncated && len(rows) > 0 {
 		last := rows[len(rows)-1]
-		body["next_cursor"] = map[string]any{
+		nextCursor := map[string]any{
+			"after_cvss":         last.CVSSScore,
+			"after_advisory_key": last.Key,
+		}
+		body["next_cursor"] = nextCursor
+		nextArgs = map[string]any{
 			"after_cvss":         last.CVSSScore,
 			"after_advisory_key": last.Key,
 		}
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(rows), limit, hasCursor, truncated, nextArgs, "")
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		advisory.CatalogCapability,

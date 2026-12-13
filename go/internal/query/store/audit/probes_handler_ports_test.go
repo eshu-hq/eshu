@@ -120,7 +120,7 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 			"capability serves; the read routes never call it",
 	}},
 	reflect.TypeFor[query.CICDHandler](): {literal: "CICDHandler", omitted: map[string]string{
-		"Profile": profileNotAStore,
+		"Profile": profileNotAStore, "Logger": loggerNotAStore,
 	}},
 	reflect.TypeFor[supplyreadmodel.Handler](): {literal: "supplyreadmodel.Handler", omitted: map[string]string{
 		"Profile": profileNotAStore, "Logger": loggerNotAStore,

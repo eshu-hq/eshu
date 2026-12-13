@@ -82,7 +82,7 @@ func (h *Handler) summarizeChecks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	filter, summary, groupBy, limit, _, err := parseCheckQuery(r, true)
+	filter, summary, groupBy, limit, offset, err := parseCheckQuery(r, true)
 	if err != nil {
 		finishErr("invalid_request")
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
@@ -95,11 +95,13 @@ func (h *Handler) summarizeChecks(w http.ResponseWriter, r *http.Request) {
 		recordSummaryDuration(r.Context(), start, "empty_grant")
 		span.SetAttributes(attribute.String("eshu.outcome", "empty_grant"))
 		resp := CheckSummaryResponse{
-			GroupBy: groupBy,
-			Groups:  []cloudposture.TrustedAdvisorCheckGroup{},
-			Limit:   limit,
-			Filters: summary,
-			Scoped:  true,
+			GroupBy:    groupBy,
+			Groups:     []cloudposture.TrustedAdvisorCheckGroup{},
+			Limit:      limit,
+			Offset:     offset,
+			Pagination: pagination.OffsetExact(0, limit, offset, 0, false, ""),
+			Filters:    summary,
+			Scoped:     true,
 		}
 		truth := querycontract.BuildTruthEnvelope(h.profile(), CapabilityChecksSummary, querycontract.TruthBasisNoBackendRead, querycontract.ReasonEmptyGrantNoBackendRead)
 		querycontract.WriteSuccess(w, r, http.StatusOK, resp, truth)
@@ -138,14 +140,27 @@ func (h *Handler) summarizeChecks(w http.ResponseWriter, r *http.Request) {
 
 	totals.Groups = nil
 	totals.Truncated = false
+	nextOff := nextAdvisorOffset(offset, len(groups), truncated)
+	var pageMeta pagination.Metadata
+	if groupBy == "" {
+		pageMeta = pagination.OffsetExact(0, limit, offset, 0, false, "")
+	} else {
+		pageMeta = pagination.OffsetLowerBound(len(groups), limit, offset, truncated, "")
+		if nextOff == nil {
+			pageMeta.NextArgs = nil
+		}
+	}
 	resp := CheckSummaryResponse{
-		Summary:   totals,
-		GroupBy:   groupBy,
-		Groups:    groups,
-		Limit:     limit,
-		Truncated: truncated,
-		Filters:   summary,
-		Scoped:    access.Scoped(),
+		Summary:    totals,
+		GroupBy:    groupBy,
+		Groups:     groups,
+		Limit:      limit,
+		Offset:     offset,
+		NextOffset: nextOff,
+		Truncated:  truncated,
+		Pagination: pageMeta,
+		Filters:    summary,
+		Scoped:     access.Scoped(),
 	}
 	truth := querycontract.BuildTruthEnvelope(h.profile(), CapabilityChecksSummary, querycontract.TruthBasisSemanticFacts, "aggregated from indexed cloud_trusted_advisor_checks_current read model")
 	if truncated {

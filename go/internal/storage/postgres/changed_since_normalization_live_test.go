@@ -22,9 +22,9 @@ func changedSinceCountsByCategory(
 ) map[changedsince.Category]changedsince.CategoryDelta {
 	t.Helper()
 	categories, err := StatusStore{queryer: &countingTxQueryer{tx: tx}}.
-		changedSinceCategories(ctx, scope, "prior", "current", 25)
+		changedSinceCategoriesPage(ctx, scope, "prior", "current", 25, 0)
 	if err != nil {
-		t.Fatalf("changedSinceCategories: %v", err)
+		t.Fatalf("changedSinceCategoriesPage: %v", err)
 	}
 	byCategory := map[changedsince.Category]changedsince.CategoryDelta{}
 	for _, category := range categories {

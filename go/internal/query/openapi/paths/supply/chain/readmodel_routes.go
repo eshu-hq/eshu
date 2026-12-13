@@ -71,7 +71,8 @@ const ReadModelRoutes = `
                     "count": {"type": "integer", "description": "Number of rows returned on this page."},
                     "limit": {"type": "integer", "description": "Requested page limit."},
                     "truncated": {"type": "boolean", "description": "True when more rows exist past this page."},
-                    "next_cursor": {"type": "string", "description": "Opaque continuation cursor present when truncated is true."}
+                    "next_cursor": {"type": "string", "description": "Opaque continuation cursor present when truncated is true."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata."}
                   },
                   "required": ["components", "count", "limit", "truncated"]
                 }
@@ -157,7 +158,8 @@ const ReadModelRoutes = `
                     "count": {"type": "integer", "description": "Number of rows returned on this page."},
                     "limit": {"type": "integer", "description": "Requested page limit."},
                     "truncated": {"type": "boolean", "description": "True when more rows exist past this page."},
-                    "next_cursor": {"type": "string", "description": "Opaque continuation cursor present when truncated is true."}
+                    "next_cursor": {"type": "string", "description": "Opaque continuation cursor present when truncated is true."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata."}
                   },
                   "required": ["alerts", "count", "limit", "truncated"]
                 }
@@ -244,7 +246,8 @@ const ReadModelRoutes = `
                     "limit": {"type": "integer", "description": "Requested page limit."},
                     "truncated": {"type": "boolean", "description": "True when more rows exist past this page."},
                     "metadata_only": {"type": "boolean", "description": "Always true: guarantees no raw secrets, snippets, SARIF messages, or free-text dismissal comments are returned."},
-                    "next_cursor": {"type": "string", "description": "Opaque continuation cursor present when truncated is true."}
+                    "next_cursor": {"type": "string", "description": "Opaque continuation cursor present when truncated is true."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata."}
                   },
                   "required": ["alerts", "count", "limit", "truncated", "metadata_only"]
                 }

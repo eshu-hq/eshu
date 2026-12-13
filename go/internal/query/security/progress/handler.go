@@ -151,7 +151,8 @@ func (h *Handler) getRemediationProgress(w http.ResponseWriter, r *http.Request)
 }
 
 func responseFromReport(report remediation.ProgressReport, filters FilterSummary, scoped bool) Response {
-	warnings := nonNilSlice(report.ScanLapseWarnings)
+	targeted := filters.Section != "" && filters.Section != SectionAll
+	warnings := sliceForSection(targeted, filters.Section, SectionScanLapseWarnings, report.ScanLapseWarnings)
 	totalWarnings := max(report.TotalScanLapseWarnings, len(warnings))
 	resp := Response{
 		BaselineDate: report.BaselineDate,
@@ -163,44 +164,25 @@ func responseFromReport(report remediation.ProgressReport, filters FilterSummary
 			ClosedScanStoppedUnverified:     report.Totals.ClosedScanStoppedUnverifiedCount,
 			NewlyIntroduced:                 report.Totals.NewlyIntroducedCount,
 		},
-		ByAccount:                  nonNilSlice(report.ByAccount),
+		ByAccount:                  sliceForSection(targeted, filters.Section, SectionByAccount, report.ByAccount),
 		ByResourceType:             nonNilSlice(report.ByResourceType),
 		BySeverity:                 nonNilSlice(report.BySeverity),
-		Deltas:                     nonNilSlice(report.Deltas),
+		Deltas:                     sliceForSection(targeted, filters.Section, SectionDeltas, report.Deltas),
 		ScanLapseWarnings:          warnings,
 		TotalScanLapseWarnings:     totalWarnings,
-		ScanLapseWarningsTruncated: report.ScanLapseWarningsTruncated,
+		ScanLapseWarningsTruncated: report.ScanLapseWarningsTruncated && (!targeted || filters.Section == SectionScanLapseWarnings),
 		CorrelationSummary:         report.CorrelationSummary,
 		VerdictSummary:             report.VerdictSummary,
-		TicketVerdicts:             nonNilSlice(report.TicketVerdicts),
-		UnticketedExposures:        nonNilSlice(report.UnticketedExposures),
+		TicketVerdicts:             sliceForSection(targeted, filters.Section, SectionTicketVerdicts, report.TicketVerdicts),
+		UnticketedExposures:        sliceForSection(targeted, filters.Section, SectionUnticketedExposures, report.UnticketedExposures),
+		Offset:                     filters.Offset,
 		Truncated:                  report.Truncated,
 		ReportTruth:                report.Truth,
 		Filters:                    filters,
 		Scoped:                     scoped,
 	}
+	resp.bindReportTotals(report)
 	return resp
-}
-
-func emptyResponse(filters FilterSummary, scoped bool) Response {
-	return Response{
-		ByAccount:           []remediation.AccountRollup{},
-		ByResourceType:      []remediation.ResourceTypeRollup{},
-		BySeverity:          []remediation.SeverityRollup{},
-		Deltas:              []remediation.FindingDelta{},
-		ScanLapseWarnings:   []remediation.ScanLapseWarning{},
-		TicketVerdicts:      []remediation.TicketVerification{},
-		UnticketedExposures: []remediation.UnticketedExposure{},
-		Filters:             filters,
-		Scoped:              scoped,
-	}
-}
-
-func nonNilSlice[T any](in []T) []T {
-	if in == nil {
-		return []T{}
-	}
-	return in
 }
 
 func buildOmissions(report remediation.ProgressReport) []querycontract.TruthOmission {
@@ -322,6 +304,24 @@ func parseProgressRequest(r *http.Request) (remediation.ProgressRequest, FilterS
 		}
 		maxTickets = parsed
 	}
+	offset := 0
+	if raw := strings.TrimSpace(q.Get("offset")); raw != "" {
+		parsed, perr := strconv.Atoi(raw)
+		if perr != nil || parsed < 0 || parsed > MaxOffset {
+			return remediation.ProgressRequest{}, FilterSummary{}, fmt.Errorf("offset must be an integer between 0 and %d", MaxOffset)
+		}
+		offset = parsed
+	}
+
+	section := ""
+	if q.Has("section") {
+		switch v := strings.ToLower(strings.TrimSpace(q.Get("section"))); v {
+		case SectionAll, SectionDeltas, SectionTicketVerdicts, SectionUnticketedExposures, SectionScanLapseWarnings, SectionByAccount:
+			section = v
+		default:
+			return remediation.ProgressRequest{}, FilterSummary{}, fmt.Errorf("section must be one of all, deltas, ticket_verdicts, unticketed_exposures, scan_lapse_warnings, by_account")
+		}
+	}
 
 	req := remediation.ProgressRequest{
 		AccountID:            accountID,
@@ -332,9 +332,12 @@ func parseProgressRequest(r *http.Request) (remediation.ProgressRequest, FilterS
 		BaselineDate:         baselineDate,
 		BaselineWindowDays:   windowDays,
 		CurrentDate:          currentDate,
+		Section:              section,
 		MaxDeltas:            maxDeltas,
 		MaxTickets:           maxTickets,
 		MaxScanLapseWarnings: DefaultMaxScanLapseWarnings,
+		MaxAccounts:          DefaultMaxAccounts,
+		Offset:               offset,
 	}
 	summary := FilterSummary{
 		AccountID:          accountID,
@@ -345,8 +348,10 @@ func parseProgressRequest(r *http.Request) (remediation.ProgressRequest, FilterS
 		BaselineDate:       baselineRaw,
 		BaselineWindowDays: windowDays,
 		CurrentDate:        currentRaw,
+		Section:            section,
 		MaxDeltas:          maxDeltas,
 		MaxTickets:         maxTickets,
+		Offset:             offset,
 	}
 	return req, summary, nil
 }
@@ -370,6 +375,7 @@ func grantedScopeIDs(access querycontract.RepositoryAccessFilter) []string {
 }
 
 func fitResponseBudget(resp Response, truth *querycontract.TruthEnvelope) (Response, *querycontract.TruthEnvelope) {
+	resp.seedTotalsFloor()
 	budget := MaxResponseBytes - mcpResourceFramingReserve
 	if estimatedBytes(resp, truth) < budget {
 		return resp, truth
@@ -401,6 +407,7 @@ func fitResponseBudget(resp Response, truth *querycontract.TruthEnvelope) (Respo
 			c := apply(mid)
 			c.Truncated = true
 			c.ReportTruth.PartialOrTruncated = true
+			c.recomputePagination()
 			if estimatedBytes(c, candTruth) < budget {
 				best = mid
 				lo = mid + 1
@@ -411,6 +418,7 @@ func fitResponseBudget(resp Response, truth *querycontract.TruthEnvelope) (Respo
 		resp = apply(best)
 		resp.Truncated = true
 		resp.ReportTruth.PartialOrTruncated = true
+		resp.recomputePagination()
 		trimmedTruth = candTruth
 	}
 

@@ -115,14 +115,12 @@ func parseQuery(r *http.Request, isSummary bool) (parsedQuery, error) {
 		limit = parsed
 	}
 	offset := 0
-	if !isSummary {
-		if raw := strings.TrimSpace(q.Get("offset")); raw != "" {
-			parsed, perr := strconv.Atoi(raw)
-			if perr != nil || parsed < 0 || parsed > MaxOffset {
-				return parsedQuery{}, fmt.Errorf("offset must be an integer between 0 and %d", MaxOffset)
-			}
-			offset = parsed
+	if raw := strings.TrimSpace(q.Get("offset")); raw != "" {
+		parsed, perr := strconv.Atoi(raw)
+		if perr != nil || parsed < 0 || parsed > MaxOffset {
+			return parsedQuery{}, fmt.Errorf("offset must be an integer between 0 and %d", MaxOffset)
 		}
+		offset = parsed
 	}
 
 	eolOnlyVal := eolOnly != nil && *eolOnly
@@ -262,22 +260,28 @@ func fitSummaryBudget(resp SummaryResponse, truth *querycontract.TruthEnvelope) 
 		})
 		trimmedTruth = &cp
 	}
+	buildSummaryCandidate := func(n int) SummaryResponse {
+		c := resp
+		c.Groups = origGroups[:n]
+		c.Truncated = true
+		c.NextOffset = nextPostureOffset(c.Offset, n, true)
+		c.Pagination = pagination.OffsetLowerBound(n, c.Limit, c.Offset, true, "").WithMinTotalCount(c.Offset + origCount)
+		if c.NextOffset == nil {
+			c.Pagination.NextArgs = nil
+		}
+		return c
+	}
 	lo, hi, best := 0, origCount, 0
 	for lo <= hi {
 		mid := lo + (hi-lo)/2
-		c := resp
-		c.Groups = origGroups[:mid]
-		c.Truncated = true
-		if estimatedBytes(c, trimmedTruth) < MaxSummaryResponseBytes {
+		if estimatedBytes(buildSummaryCandidate(mid), trimmedTruth) < MaxSummaryResponseBytes {
 			best = mid
 			lo = mid + 1
 		} else {
 			hi = mid - 1
 		}
 	}
-	resp.Groups = origGroups[:best]
-	resp.Truncated = true
-	return resp, trimmedTruth
+	return buildSummaryCandidate(best), trimmedTruth
 }
 
 func estimatedBytes(data any, truth *querycontract.TruthEnvelope) int {

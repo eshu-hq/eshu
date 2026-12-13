@@ -7,7 +7,9 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strconv"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/status/generation"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -79,6 +81,10 @@ func (h *Handler) listGenerationLifecycle(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
+	offset, ok := h.parseOffset(w, r)
+	if !ok {
+		return
+	}
 	statusFilter, ok := h.parseStatus(w, r)
 	if !ok {
 		return
@@ -92,6 +98,7 @@ func (h *Handler) listGenerationLifecycle(w http.ResponseWriter, r *http.Request
 		GenerationID:  querycontract.QueryParam(r, "generation_id"),
 		Status:        statusFilter,
 		Limit:         limit,
+		Offset:        offset,
 	}.Normalize()
 
 	if h.Generations == nil {
@@ -126,29 +133,68 @@ func (h *Handler) listGenerationLifecycle(w http.ResponseWriter, r *http.Request
 	}
 
 	// A named scope/repository/generation selector that matches nothing is an
-	// explicit not-found, never a confident empty list.
+	// explicit not-found, never a confident empty list. When offset > 0 paged
+	// past the end, probe offset 0 so a valid in-grant selector returns an
+	// empty terminal page while an unknown or ungranted selector still returns
+	// the exact same 404 without an existence oracle.
 	if len(page.Records) == 0 && filter.HasScopeSelector() {
-		querycontract.WriteContractError(
-			w,
-			r,
-			http.StatusNotFound,
-			generationLifecycleNotFoundMessage(filter),
-			generationLifecycleNotFoundCode(filter),
-			GenerationLifecycleCapability,
-			h.profile(),
-			querycontract.RequiredProfile(GenerationLifecycleCapability),
-		)
-		return
+		notFound := true
+		if filter.Offset > 0 {
+			probeFilter := filter
+			probeFilter.Offset = 0
+			probeFilter.Limit = 1
+			probePage, probeErr := h.Generations.ListGenerationLifecycle(r.Context(), probeFilter)
+			if probeErr != nil {
+				writeFreshnessReadFailure(w, r, probeErr, GenerationLifecycleCapability, generationLifecycleFailedMessage)
+				return
+			}
+			if len(probePage.Records) > 0 {
+				notFound = false
+			}
+		}
+		if notFound {
+			querycontract.WriteContractError(
+				w,
+				r,
+				http.StatusNotFound,
+				generationLifecycleNotFoundMessage(filter),
+				generationLifecycleNotFoundCode(filter),
+				GenerationLifecycleCapability,
+				h.profile(),
+				querycontract.RequiredProfile(GenerationLifecycleCapability),
+			)
+			return
+		}
 	}
 
 	span.SetAttributes(generationLifecycleSpanAttributes(page)...)
 
+	records := page.Records
+	if records == nil {
+		records = []generation.LifecycleRecord{}
+	}
+	effectiveLimit := page.Limit
+	if effectiveLimit <= 0 {
+		effectiveLimit = filter.Limit
+	}
+	meta := pagination.OffsetLowerBound(len(records), effectiveLimit, filter.Offset, page.Truncated, "")
+
 	body := map[string]any{
-		"generations": page.Records,
-		"count":       len(page.Records),
-		"limit":       page.Limit,
+		"generations": records,
+		"count":       len(records),
+		"limit":       effectiveLimit,
+		"offset":      filter.Offset,
 		"truncated":   page.Truncated,
 	}
+	if page.Truncated && len(records) > 0 {
+		nextOffset := filter.Offset + len(records)
+		if nextOffset <= generation.MaxLifecycleOffset {
+			body["next_offset"] = nextOffset
+		} else {
+			meta.NextArgs = nil
+		}
+	}
+	body["pagination"] = meta
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, h.truthEnvelope(page))
 }
 
@@ -177,6 +223,19 @@ func (h *Handler) parseLimit(w http.ResponseWriter, r *http.Request) (int, bool)
 		return 0, false
 	}
 	return limit, true
+}
+
+func (h *Handler) parseOffset(w http.ResponseWriter, r *http.Request) (int, bool) {
+	raw := querycontract.QueryParam(r, "offset")
+	if raw == "" {
+		return 0, true
+	}
+	offset, err := strconv.Atoi(raw)
+	if err != nil || offset < 0 || offset > generation.MaxLifecycleOffset {
+		querycontract.WriteError(w, http.StatusBadRequest, fmt.Sprintf("offset must be between 0 and %d", generation.MaxLifecycleOffset))
+		return 0, false
+	}
+	return offset, true
 }
 
 func (h *Handler) parseStatus(w http.ResponseWriter, r *http.Request) (string, bool) {

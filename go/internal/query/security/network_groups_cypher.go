@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -100,7 +101,9 @@ type SecurityGroupsResponse struct {
 	TotalMatched   int                   `json:"total_matched"`
 	Limit          int                   `json:"limit"`
 	Offset         int                   `json:"offset"`
+	NextOffset     *int                  `json:"next_offset"`
 	Truncated      bool                  `json:"truncated"`
+	Pagination     pagination.Metadata   `json:"pagination"`
 	Filters        SecurityGroupsFilters `json:"filters"`
 	Scoped         bool                  `json:"scoped,omitempty"`
 }

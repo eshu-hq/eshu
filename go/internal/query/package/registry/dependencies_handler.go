@@ -7,6 +7,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -95,13 +96,20 @@ func (h *Handler) listDependencies(w http.ResponseWriter, r *http.Request) {
 		"limit":        limit,
 		"truncated":    truncated,
 	}
+	hasCursor := afterVersionID != ""
+	var nextArgs map[string]any
 	if truncated && len(results) > 0 {
 		last := results[len(results)-1]
 		body["next_cursor"] = map[string]string{
 			"after_version_id":    last.SourceVersionID,
 			"after_dependency_id": last.DependencyID,
 		}
+		nextArgs = map[string]any{
+			"after_version_id":    last.SourceVersionID,
+			"after_dependency_id": last.DependencyID,
+		}
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(results), limit, hasCursor, truncated, nextArgs, "")
 	attachCollectorListReadiness(r.Context(), body, h.CollectorReadiness, scope.CollectorPackageRegistry, len(results), truncated)
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(),

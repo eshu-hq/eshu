@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -158,6 +159,7 @@ func (h *Handler) packageRegistryPackageInventory(w http.ResponseWriter, r *http
 			"group_by":    string(dimension),
 			"truncated":   false,
 			"next_offset": nil,
+			"pagination":  pagination.OffsetExact(0, limit, offset, 0, false, "count_package_registry_packages"),
 			"scope":       packageRegistryAggregateScope(filter),
 		}, querycontract.BuildTruthEnvelope(
 			h.profile(),
@@ -177,6 +179,11 @@ func (h *Handler) packageRegistryPackageInventory(w http.ResponseWriter, r *http
 	if truncated {
 		rows = rows[:limit]
 	}
+	nextOff := nextPackageRegistryAggregateOffset(offset, limit, truncated)
+	pg := pagination.OffsetLowerBound(len(rows), limit, offset, truncated, "count_package_registry_packages")
+	if nextOff == nil {
+		pg.NextArgs = nil
+	}
 	body := map[string]any{
 		"buckets":     rows,
 		"count":       len(rows),
@@ -184,7 +191,8 @@ func (h *Handler) packageRegistryPackageInventory(w http.ResponseWriter, r *http
 		"offset":      offset,
 		"group_by":    string(dimension),
 		"truncated":   truncated,
-		"next_offset": nextPackageRegistryAggregateOffset(offset, limit, truncated),
+		"next_offset": nextOff,
+		"pagination":  pg,
 		"scope":       packageRegistryAggregateScope(filter),
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(

@@ -73,7 +73,8 @@ const RunsAndDeployments = `
                     "count": {"type": "integer", "description": "Number of rows returned on this page."},
                     "limit": {"type": "integer", "description": "Requested page limit."},
                     "truncated": {"type": "boolean", "description": "True when more rows exist past this page."},
-                    "next_cursor": {"type": "string", "description": "Opaque continuation cursor present when truncated is true."}
+                    "next_cursor": {"type": "string", "description": "Opaque continuation cursor present when truncated is true."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata."}
                   },
                   "required": ["runs", "count", "limit", "truncated"]
                 }
@@ -150,7 +151,8 @@ const RunsAndDeployments = `
                     "count": {"type": "integer", "description": "Number of rows returned on this page."},
                     "limit": {"type": "integer", "description": "Requested page limit."},
                     "truncated": {"type": "boolean", "description": "True when more rows exist past this page."},
-                    "next_cursor": {"type": "string", "description": "Opaque continuation cursor present when truncated is true."}
+                    "next_cursor": {"type": "string", "description": "Opaque continuation cursor present when truncated is true."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata."}
                   },
                   "required": ["deployments", "count", "limit", "truncated"]
                 }
