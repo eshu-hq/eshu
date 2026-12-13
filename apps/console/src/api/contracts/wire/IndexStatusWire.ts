@@ -42,6 +42,7 @@ export type IndexStatusWire = {
       readonly pending?: number;
       readonly retrying?: number;
     }>;
+    readonly collector_backpressure_truncated?: boolean;
     readonly collector_instance_count?: number;
     readonly collector_instances?: ReadonlyArray<{
       readonly bootstrap?: boolean;
@@ -55,6 +56,7 @@ export type IndexStatusWire = {
       readonly mode?: string;
       readonly updated_at?: string;
     }>;
+    readonly collector_instances_truncated?: boolean;
     readonly completeness_counts?: ReadonlyArray<{
       readonly count?: number;
       readonly name?: string;
@@ -80,6 +82,7 @@ export type IndexStatusWire = {
       readonly source_system?: string;
       readonly stuck?: boolean;
     }>;
+    readonly source_pacing_truncated?: boolean;
     readonly work_item_status_counts?: ReadonlyArray<{
       readonly count?: number;
       readonly name?: string;
@@ -141,6 +144,7 @@ export type IndexStatusWire = {
         readonly count?: number;
         readonly name?: string;
       }>;
+      readonly actor_class_counts_truncated?: boolean;
       readonly last_processed_at?: string;
     };
     readonly budget?: {
@@ -153,6 +157,7 @@ export type IndexStatusWire = {
         readonly reason?: string;
         readonly state?: string;
       }>;
+      readonly decision_counts_truncated?: boolean;
       readonly estimated_cost_micros?: number;
       readonly estimated_input_tokens?: number;
       readonly estimated_output_tokens?: number;
@@ -182,6 +187,7 @@ export type IndexStatusWire = {
       readonly state?: "configured" | "unconfigured" | "healthy" | "unhealthy";
       readonly updated_at?: string;
     }>;
+    readonly provider_profiles_truncated?: boolean;
     readonly queue?: {
       readonly budget_exhausted?: number;
       readonly claimed?: number;
@@ -190,6 +196,7 @@ export type IndexStatusWire = {
         readonly count?: number;
         readonly name?: string;
       }>;
+      readonly failure_class_counts_truncated?: boolean;
       readonly guard_decision_counts?: ReadonlyArray<{
         readonly count?: number;
         readonly reason?: string;
@@ -209,6 +216,7 @@ export type IndexStatusWire = {
         readonly provider_profile_class?: string;
         readonly provider_profile_id?: string;
       }>;
+      readonly provider_profile_counts_truncated?: boolean;
       readonly provider_unavailable?: number;
       readonly retrying?: number;
       readonly skipped?: number;
@@ -216,6 +224,7 @@ export type IndexStatusWire = {
         readonly count?: number;
         readonly name?: string;
       }>;
+      readonly source_class_counts_truncated?: boolean;
       readonly stale?: number;
       readonly status_counts?: ReadonlyArray<{
         readonly count?: number;
@@ -245,6 +254,7 @@ export type IndexStatusWire = {
       readonly source_handle?: string;
       readonly warning_kind?: string;
     }>;
+    readonly recent_warnings_truncated?: boolean;
     readonly warning_summary?: ReadonlyArray<{
       readonly actionability?: string;
       readonly count?: number;

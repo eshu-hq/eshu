@@ -156,7 +156,7 @@ func TestGetRepositoryLanguageInventoryRendersAdminRows(t *testing.T) {
 	}
 }
 
-func TestListRepositoriesByLanguageCountOnlyKeepsCountRead(t *testing.T) {
+func TestCountRepositoriesByLanguageKeepsCountRead(t *testing.T) {
 	t.Parallel()
 	store := &combinedLanguageStore{}
 	handler := &Handler{Content: store}
