@@ -158,7 +158,7 @@ func TestBuildSBOMGraphTombstoneAndScope(t *testing.T) {
 	if len(write.Nodes) != 0 {
 		t.Fatalf("nodes = %#v", write.Nodes)
 	}
-	want := []Deletion{{Label: LabelSBOMDocument, ID: "doc-1", Fence: Fence{Token: 1, ObservedAt: t0}}}
+	want := []Deletion{{Label: LabelSBOMDocument, ID: "doc-1", Fence: Fence{GenerationID: testGen, Token: 1, ObservedAt: t0}}}
 	if !reflect.DeepEqual(write.Deletions, want) {
 		t.Fatalf("deletions = %#v", write.Deletions)
 	}

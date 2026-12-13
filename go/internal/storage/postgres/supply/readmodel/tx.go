@@ -143,11 +143,11 @@ func execUpserts(ctx context.Context, exec db.Executor, spec tableSpec, rows [][
 
 // execDeletes applies tombstone deletions in batches of upsertBatchSize, so
 // a large deletion wave never binds one unbounded UNNEST array. rows hold
-// the non-scope key values, then the fencing token and observed_at, per
-// deletion. Every batch runs in the caller's transaction, so the wave still
-// commits or rolls back whole.
+// the non-scope key values, then the fence cells (generation_id, fencing
+// token, observed_at; see fenceCells), per deletion. Every batch runs in the
+// caller's transaction, so the wave still commits or rolls back whole.
 func execDeletes(ctx context.Context, exec db.Executor, spec tableSpec, scopeID string, rows [][]string) (int64, error) {
-	width := len(spec.keys) - 1 + 2
+	width := len(spec.keys) - 1 + 3
 	query := spec.deleteSQL()
 	var total int64
 	for start := 0; start < len(rows); start += upsertBatchSize {

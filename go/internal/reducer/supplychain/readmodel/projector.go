@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/clock"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -117,7 +119,7 @@ func quarantine(list *[]factdecode.QuarantinedFact, env facts.Envelope, err erro
 }
 
 func fenceOf(env facts.Envelope) pgsupply.Fence {
-	return pgsupply.Fence{Token: env.FencingToken, ObservedAt: env.ObservedAt}
+	return pgsupply.Fence{GenerationID: env.GenerationID, Token: env.FencingToken, ObservedAt: env.ObservedAt}
 }
 
 func deref(value *string) string {
@@ -182,7 +184,12 @@ func (p *Projector) record(ctx context.Context, name, scopeID, generationID stri
 		inst.RecordSupplyChainReadModelRows(ctx, table, "quarantined", int64(result.quarantinedByTable[table]))
 		upserted, stale, deleted, pruned = upserted+t.Upserted, stale+t.StaleSkipped, deleted+t.Deleted, pruned+t.Pruned
 	}
-	slog.InfoContext(ctx, "supply chain read model projection completed",
+	reason, level := fenceRejectionReason(result.Superseded, stale)
+	trace.SpanFromContext(ctx).SetAttributes(
+		attribute.Int64("supply_chain.stale_skipped", stale),
+		attribute.String("supply_chain.fence_rejection_reason", reason),
+	)
+	slog.Log(ctx, level, "supply chain read model projection completed",
 		log.ScopeID(scopeID),
 		log.GenerationID(generationID),
 		slog.String("read_model", name),
@@ -193,6 +200,24 @@ func (p *Projector) record(ctx context.Context, name, scopeID, generationID stri
 		slog.Int64("pruned_count", pruned),
 		slog.Int("quarantined_count", len(result.Quarantined)),
 		slog.Bool("superseded", result.Superseded),
+		slog.String("fence_rejection_reason", reason),
 		slog.Float64("duration_seconds", duration.Seconds()),
 	)
+}
+
+// fenceRejectionReason names why rows were skipped (#12769) and the
+// completion log level. superseded_generation: another generation was
+// active, so the whole write was skipped (INFO, the normal outcome of a late
+// retry). stale_fence: stored rows outranked some of this write's rows under
+// the generation-aware fence (WARN: a stale lease or an older generation's
+// late retry reached the rows). none: nothing was skipped (INFO).
+func fenceRejectionReason(superseded bool, stale int64) (string, slog.Level) {
+	switch {
+	case superseded:
+		return "superseded_generation", slog.LevelInfo
+	case stale > 0:
+		return "stale_fence", slog.LevelWarn
+	default:
+		return "none", slog.LevelInfo
+	}
 }

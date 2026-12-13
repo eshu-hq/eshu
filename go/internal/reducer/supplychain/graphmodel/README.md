@@ -40,9 +40,16 @@ makes no graph call.
   patch snapshot contributes only same-scope live runs.
 - Per node, the highest fence wins. At an equal fence a tombstone wins; two
   live facts that disagree on an anchor drop that edge and count as
-  `ambiguous_skipped`. Fences compare with `Fence.Equal` (token and
-  `ObservedAt` instant), never `==`: one instant in two time zones is one
+  `ambiguous_skipped`. Fences compare with `Fence.Equal` (generation, token,
+  and `ObservedAt` instant), never `==`: one instant in two time zones is one
   fence.
+- `Fence` is generation-aware (#12769). The fencing token is the work
+  item's lease token and restarts at 1 every generation, so it orders writes
+  of one generation only: same `GenerationID` compares the token, then
+  `ObservedAt`; different generations compare `ObservedAt`, then the token,
+  then the bytewise greater `GenerationID`, so of two generations with the
+  same `(ObservedAt, Token)` exactly one is `After` the other.
+  `FenceOf` stamps the envelope's generation on every fence.
 - An SBOM document anchors on the one exact digest all its attached
   decisions agree on. Two digests, a host subject, or a non-sha256 subject
   give no image or component edge.
@@ -86,6 +93,11 @@ makes no graph call.
   `edges_desired`, `ambiguous_skipped`, `undecodable_skipped`,
   `unresolved_skipped`,
   `nodes_created`, `nodes_deleted`, `edges_created`, `edges_deleted`,
-  `failed`.
-- INFO log `supply chain graph projection completed` with scope,
-  generation, family, counts, and duration.
+  `fence_rejected`, `failed`. `fence_rejected` is `WriteStats.FenceRejected`:
+  node updates and deletions a stored node's fence outranked (#12769).
+- Span attributes `supply_chain.fence_rejected` and
+  `supply_chain.fence_rejection_reason` (`stale_fence` or `none`) on the
+  caller's active span.
+- Log `supply chain graph projection completed` with scope, generation,
+  family, counts, `fence_rejected`, `fence_rejection_reason`, and duration:
+  INFO, or WARN when `fence_rejected > 0`.

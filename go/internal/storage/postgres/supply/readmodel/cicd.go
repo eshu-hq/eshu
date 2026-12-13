@@ -87,11 +87,11 @@ func (s *Store) UpsertCICD(ctx context.Context, write CICDWrite) (WriteResult, e
 	if err := requireIdentity(TableCICDRuns, write.ScopeID, write.GenerationID); err != nil {
 		return WriteResult{}, err
 	}
-	runs, err := normalizeCICDRuns(write.Runs)
+	runs, err := normalizeCICDRuns(write.Runs, write.GenerationID)
 	if err != nil {
 		return WriteResult{}, err
 	}
-	deployments, err := normalizeCICDDeployments(write.Deployments)
+	deployments, err := normalizeCICDDeployments(write.Deployments, write.GenerationID)
 	if err != nil {
 		return WriteResult{}, err
 	}
@@ -140,7 +140,7 @@ func (s *Store) UpsertCICD(ctx context.Context, write CICDWrite) (WriteResult, e
 func cicdRunRow(write CICDWrite, r CICDRun) []string {
 	return []string{
 		write.ScopeID, r.Provider, r.RunID,
-		r.RunAttempt, write.GenerationID, formatToken(r.Token),
+		r.RunAttempt, r.orGeneration(write.GenerationID).GenerationID, formatToken(r.Token),
 		r.FactID, r.RunNumber, r.RepositoryID,
 		r.ProviderRepositoryID, r.WorkflowName, r.WorkflowID,
 		r.WorkflowPath, r.Event, r.Status,
@@ -154,7 +154,7 @@ func cicdRunRow(write CICDWrite, r CICDRun) []string {
 func cicdDeploymentRow(write CICDWrite, d CICDDeployment) []string {
 	return []string{
 		write.ScopeID, d.Provider, d.DeploymentID,
-		write.GenerationID, formatToken(d.Token), d.FactID,
+		d.orGeneration(write.GenerationID).GenerationID, formatToken(d.Token), d.FactID,
 		d.RepositoryID, d.Environment, d.OriginalEnvironment,
 		d.CommitSHA, d.Branch, d.Task,
 		d.Status, d.StatusID, formatOptionalBool(d.ProductionEnvironment),
@@ -170,7 +170,7 @@ func runKey(provider, runID, attempt string) string {
 
 // normalizeCICDRuns validates identity, deduplicates by run key keeping the
 // fencing winner, and sorts by key.
-func normalizeCICDRuns(in []CICDRun) ([]CICDRun, error) {
+func normalizeCICDRuns(in []CICDRun, generationID string) ([]CICDRun, error) {
 	byKey := make(map[string]CICDRun, len(in))
 	for _, r := range in {
 		r.Provider, r.RunID, r.RunAttempt = strings.TrimSpace(r.Provider), strings.TrimSpace(r.RunID), strings.TrimSpace(r.RunAttempt)
@@ -181,6 +181,7 @@ func normalizeCICDRuns(in []CICDRun) ([]CICDRun, error) {
 		if err := requireFence(TableCICDRuns, key, r.Fence); err != nil {
 			return nil, err
 		}
+		r.Fence = r.orGeneration(generationID)
 		if existing, ok := byKey[key]; ok && !r.newerOrEqual(existing.Fence) {
 			continue
 		}
@@ -200,7 +201,7 @@ func normalizeCICDRuns(in []CICDRun) ([]CICDRun, error) {
 
 // normalizeCICDDeployments validates identity, deduplicates by deployment
 // key keeping the fencing winner, and sorts by key.
-func normalizeCICDDeployments(in []CICDDeployment) ([]CICDDeployment, error) {
+func normalizeCICDDeployments(in []CICDDeployment, generationID string) ([]CICDDeployment, error) {
 	byKey := make(map[string]CICDDeployment, len(in))
 	for _, d := range in {
 		d.Provider, d.DeploymentID = strings.TrimSpace(d.Provider), strings.TrimSpace(d.DeploymentID)
@@ -211,6 +212,7 @@ func normalizeCICDDeployments(in []CICDDeployment) ([]CICDDeployment, error) {
 		if err := requireFence(TableCICDDeployments, key, d.Fence); err != nil {
 			return nil, err
 		}
+		d.Fence = d.orGeneration(generationID)
 		if existing, ok := byKey[key]; ok && !d.newerOrEqual(existing.Fence) {
 			continue
 		}
@@ -237,7 +239,7 @@ func cicdDeletionRows(write CICDWrite) (runs, deployments [][]string, err error)
 		if err := requireFence(TableCICDRuns, runKey(provider, runID, attempt), d.Fence); err != nil {
 			return nil, nil, err
 		}
-		runs = append(runs, []string{provider, runID, attempt, formatToken(d.Token), formatTime(d.ObservedAt)})
+		runs = append(runs, append([]string{provider, runID, attempt}, fenceCells(d.Fence, write.GenerationID)...))
 	}
 	for _, d := range write.DeploymentDeletions {
 		provider, id := strings.TrimSpace(d.Provider), strings.TrimSpace(d.DeploymentID)
@@ -247,7 +249,7 @@ func cicdDeletionRows(write CICDWrite) (runs, deployments [][]string, err error)
 		if err := requireFence(TableCICDDeployments, provider+"\x00"+id, d.Fence); err != nil {
 			return nil, nil, err
 		}
-		deployments = append(deployments, []string{provider, id, formatToken(d.Token), formatTime(d.ObservedAt)})
+		deployments = append(deployments, append([]string{provider, id}, fenceCells(d.Fence, write.GenerationID)...))
 	}
 	return runs, deployments, nil
 }

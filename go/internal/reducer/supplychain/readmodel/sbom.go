@@ -151,9 +151,9 @@ func maxFence(fence pgsupply.Fence, components []pgsupply.SBOMComponent, documen
 }
 
 // fenceAfter reports whether a is strictly newer than b under the
-// (fencing_token, observed_at) rule.
+// generation-aware fencing rule the store applies (#12769).
 func fenceAfter(a, b pgsupply.Fence) bool {
-	return a.Token > b.Token || (a.Token == b.Token && a.ObservedAt.After(b.ObservedAt))
+	return a.After(b)
 }
 
 func componentRow(env facts.Envelope, c sbomv1.Component, documentID, key string, doc DocumentContext) pgsupply.SBOMComponent {

@@ -41,26 +41,26 @@ var sbomComponentsSpec = tableSpec{
 }
 
 // pruneSBOMDocumentsSQL removes, for each replaced document, the stored
-// components the write no longer lists. A row is pruned only when it is
-// strictly older than the document's fence under the (fencing_token,
-// observed_at) rule upserts use, so a late retry of an older generation
-// never deletes components a newer generation wrote. The primary key
-// (scope_id, document_id, component_key) serves both the document join and
-// the keep-list anti-join.
-const pruneSBOMDocumentsSQL = `
+// components the write no longer lists. A row is pruned only when the
+// document's fence strictly outranks it under the generation-aware fencing
+// rule upserts use (#12769), so a late retry of an older generation never
+// deletes components a newer generation wrote, and a newer generation
+// prunes an older generation's components whatever their lease token. The
+// primary key (scope_id, document_id, component_key) serves both the
+// document join and the keep-list anti-join.
+var pruneSBOMDocumentsSQL = `
 DELETE FROM sbom_components_current AS t
-USING UNNEST($2::text[], $3::text[], $4::text[]) AS d(document_id, fencing_token_raw, observed_at_raw)
+USING UNNEST($2::text[], $3::text[], $4::text[], $5::text[]) AS d(document_id, generation_id, fencing_token_raw, observed_at_raw)
 WHERE t.scope_id = $1
   AND t.document_id = d.document_id
   AND NOT EXISTS (
       SELECT 1
-      FROM UNNEST($5::text[], $6::text[]) AS k(document_id, component_key)
+      FROM UNNEST($6::text[], $7::text[]) AS k(document_id, component_key)
       WHERE k.document_id = t.document_id
         AND k.component_key = t.component_key
   )
-  AND (t.fencing_token < d.fencing_token_raw::bigint
-       OR (t.fencing_token = d.fencing_token_raw::bigint
-           AND t.observed_at < d.observed_at_raw::timestamptz))`
+  AND ` + fenceWinsSQL("t.generation_id", "t.fencing_token", "t.observed_at",
+	"d.generation_id", "d.fencing_token_raw::bigint", "d.observed_at_raw::timestamptz", false)
 
 // ReplaceSBOMComponents applies one scope generation's SBOM components in a
 // single transaction under the scope's sbom_components_current lock: it
@@ -73,15 +73,15 @@ func (s *Store) ReplaceSBOMComponents(ctx context.Context, write SBOMComponentWr
 	if err := requireIdentity(TableSBOMComponents, write.ScopeID, write.GenerationID); err != nil {
 		return WriteResult{}, err
 	}
-	components, err := normalizeSBOMComponents(write.Components)
+	components, err := normalizeSBOMComponents(write.Components, write.GenerationID)
 	if err != nil {
 		return WriteResult{}, err
 	}
-	deletions, err := sbomDeletionRows(write.Deletions)
+	deletions, err := sbomDeletionRows(write.Deletions, write.GenerationID)
 	if err != nil {
 		return WriteResult{}, err
 	}
-	documents, err := normalizeSBOMDocuments(write.Documents)
+	documents, err := normalizeSBOMDocuments(write.Documents, write.GenerationID)
 	if err != nil {
 		return WriteResult{}, err
 	}
@@ -101,7 +101,7 @@ func (s *Store) ReplaceSBOMComponents(ctx context.Context, write SBOMComponentWr
 			if table.Deleted, err = execDeletes(ctx, tx, sbomComponentsSpec, write.ScopeID, deletions); err != nil {
 				return err
 			}
-			table.Pruned, err = execSBOMPrune(ctx, tx, write.ScopeID, documents, components)
+			table.Pruned, err = execSBOMPrune(ctx, tx, write.ScopeID, write.GenerationID, documents, components)
 			return err
 		})
 	if err != nil {
@@ -118,7 +118,7 @@ func (s *Store) ReplaceSBOMComponents(ctx context.Context, write SBOMComponentWr
 func sbomComponentRow(write SBOMComponentWrite, c SBOMComponent) []string {
 	return []string{
 		write.ScopeID, c.DocumentID, c.ComponentKey,
-		write.GenerationID, formatToken(c.Token), c.FactID,
+		c.orGeneration(write.GenerationID).GenerationID, formatToken(c.Token), c.FactID,
 		c.ComponentID, c.PURL, c.PackageName,
 		c.Ecosystem, c.Version, jsonStrings(c.Licenses),
 		c.PackageID, c.CPE, c.ComponentType,
@@ -131,8 +131,9 @@ func sbomKey(documentID, componentKey string) string { return documentID + "\x00
 
 // normalizeSBOMComponents validates identity, deduplicates by (document_id,
 // component_key) keeping the fencing winner (one statement must never update
-// a key twice), and sorts by key so batches lock rows in a stable order.
-func normalizeSBOMComponents(in []SBOMComponent) ([]SBOMComponent, error) {
+// a key twice; an empty fence generation is generationID), and sorts by key
+// so batches lock rows in a stable order.
+func normalizeSBOMComponents(in []SBOMComponent, generationID string) ([]SBOMComponent, error) {
 	byKey := make(map[string]SBOMComponent, len(in))
 	for _, c := range in {
 		c.DocumentID = strings.TrimSpace(c.DocumentID)
@@ -144,6 +145,7 @@ func normalizeSBOMComponents(in []SBOMComponent) ([]SBOMComponent, error) {
 		if err := requireFence(TableSBOMComponents, key, c.Fence); err != nil {
 			return nil, err
 		}
+		c.Fence = c.orGeneration(generationID)
 		if existing, ok := byKey[key]; ok && !c.newerOrEqual(existing.Fence) {
 			continue
 		}
@@ -161,7 +163,7 @@ func normalizeSBOMComponents(in []SBOMComponent) ([]SBOMComponent, error) {
 	return out, nil
 }
 
-func sbomDeletionRows(in []SBOMComponentDeletion) ([][]string, error) {
+func sbomDeletionRows(in []SBOMComponentDeletion, generationID string) ([][]string, error) {
 	rows := make([][]string, 0, len(in))
 	for _, d := range in {
 		doc, key := strings.TrimSpace(d.DocumentID), strings.TrimSpace(d.ComponentKey)
@@ -171,14 +173,14 @@ func sbomDeletionRows(in []SBOMComponentDeletion) ([][]string, error) {
 		if err := requireFence(TableSBOMComponents, sbomKey(doc, key), d.Fence); err != nil {
 			return nil, err
 		}
-		rows = append(rows, []string{doc, key, formatToken(d.Token), formatTime(d.ObservedAt)})
+		rows = append(rows, append([]string{doc, key}, fenceCells(d.Fence, generationID)...))
 	}
 	return rows, nil
 }
 
 // normalizeSBOMDocuments deduplicates replaced documents keeping the highest
-// fence, sorted by document_id.
-func normalizeSBOMDocuments(in []SBOMDocumentReplace) ([]SBOMDocumentReplace, error) {
+// fence (an empty fence generation is generationID), sorted by document_id.
+func normalizeSBOMDocuments(in []SBOMDocumentReplace, generationID string) ([]SBOMDocumentReplace, error) {
 	byID := make(map[string]SBOMDocumentReplace, len(in))
 	for _, d := range in {
 		d.DocumentID = strings.TrimSpace(d.DocumentID)
@@ -188,6 +190,7 @@ func normalizeSBOMDocuments(in []SBOMDocumentReplace) ([]SBOMDocumentReplace, er
 		if err := requireFence(TableSBOMComponents, d.DocumentID, d.Fence); err != nil {
 			return nil, err
 		}
+		d.Fence = d.orGeneration(generationID)
 		if existing, ok := byID[d.DocumentID]; ok && !d.newerOrEqual(existing.Fence) {
 			continue
 		}
@@ -201,15 +204,17 @@ func normalizeSBOMDocuments(in []SBOMDocumentReplace) ([]SBOMDocumentReplace, er
 	return out, nil
 }
 
-func execSBOMPrune(ctx context.Context, exec db.Executor, scopeID string, documents []SBOMDocumentReplace, components []SBOMComponent) (int64, error) {
+func execSBOMPrune(ctx context.Context, exec db.Executor, scopeID, generationID string, documents []SBOMDocumentReplace, components []SBOMComponent) (int64, error) {
 	if len(documents) == 0 {
 		return 0, nil
 	}
 	docIDs := make([]string, len(documents))
+	generations := make([]string, len(documents))
 	tokens := make([]string, len(documents))
 	observed := make([]string, len(documents))
 	for i, d := range documents {
-		docIDs[i], tokens[i], observed[i] = d.DocumentID, formatToken(d.Token), formatTime(d.ObservedAt)
+		cells := fenceCells(d.Fence, generationID)
+		docIDs[i], generations[i], tokens[i], observed[i] = d.DocumentID, cells[0], cells[1], cells[2]
 	}
 	keepDocs := make([]string, len(components))
 	keepKeys := make([]string, len(components))
@@ -217,7 +222,7 @@ func execSBOMPrune(ctx context.Context, exec db.Executor, scopeID string, docume
 		keepDocs[i], keepKeys[i] = c.DocumentID, c.ComponentKey
 	}
 	res, err := exec.ExecContext(ctx, pruneSBOMDocumentsSQL, scopeID,
-		stringArray(docIDs), stringArray(tokens), stringArray(observed),
+		stringArray(docIDs), stringArray(generations), stringArray(tokens), stringArray(observed),
 		stringArray(keepDocs), stringArray(keepKeys))
 	if err != nil {
 		return 0, fmt.Errorf("prune replaced %s documents: %w", TableSBOMComponents, err)
