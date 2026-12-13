@@ -62,7 +62,7 @@ func discoverStructuredKustomizeEvidence(
 		resources := make([]string, 0, len(overlay.ResourceRefs)+len(overlay.Bases))
 		resources = append(resources, overlay.ResourceRefs...)
 		resources = append(resources, overlay.Bases...)
-		appendValues(resources, EvidenceKindKustomizeResource,
+		appendValues(withoutLocalManifestFiles(resources), EvidenceKindKustomizeResource,
 			"Kustomize resources source deployment config from the target repository")
 		appendValues(overlay.HelmRefs, EvidenceKindKustomizeHelmChart,
 			"Kustomize Helm configuration deploys from the target repository")

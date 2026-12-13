@@ -458,7 +458,7 @@ func TestDiscoverDockerfileEvidenceNoCommitSHADegradesSafely(t *testing.T) {
 func TestDiscoverHelmEvidenceCapturesCommitSHA(t *testing.T) {
 	t.Parallel()
 
-	content := "name: my-app\nrepository: payments-service\n"
+	content := "name: my-app\ndependencies:\n  - name: base\n    repository: payments-service\n"
 	envelopes := []facts.Envelope{
 		{
 			ScopeID: "repo-platform",

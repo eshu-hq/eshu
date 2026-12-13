@@ -3,6 +3,11 @@
 
 package relationships
 
+import (
+	"path"
+	"strings"
+)
+
 // discoverKustomizeDocumentEvidence extracts DEPLOYS_FROM evidence from one
 // parsed Kustomize YAML document for resources, helmCharts, and images fields.
 // commitSHA is forwarded from the fact envelope's commit_sha payload field and
@@ -29,7 +34,7 @@ func discoverKustomizeDocumentEvidence(
 		}
 	}
 
-	appendValues(kustomizeResourceStrings(document), EvidenceKindKustomizeResource,
+	appendValues(withoutLocalManifestFiles(kustomizeResourceStrings(document)), EvidenceKindKustomizeResource,
 		DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindKustomizeResource),
 		"Kustomize resources source deployment config from the target repository")
 	appendValues(kustomizeHelmStrings(document), EvidenceKindKustomizeHelmChart,
@@ -92,4 +97,55 @@ func gatherObjectStrings(document map[string]any, listKey string, fieldKeys ...s
 		}
 	}
 	return uniqueStrings(result)
+}
+
+// isLocalManifestFileRef reports whether a Kustomize resource entry names a
+// manifest file inside the overlay's own repository (`s3.yaml`,
+// `./install.yaml`, `overlays/report.yaml`). Such a path cannot reach another
+// repository, but the catalog matcher strips a trailing `.yaml`, so
+// `s3.yaml` would otherwise tokenize to a repository named `s3` (issue #12696).
+//
+// The guard is deliberately narrow so it cannot drop real cross-repo refs:
+//   - only `.yaml`, `.yml`, and `.json` suffixes qualify, so a local directory
+//     base such as `./base` still reaches the matcher (the confidence
+//     calibration corpus scores it as a golden negative instead of dropping it);
+//   - a URL scheme, scp-style `host:path`, or `@` disqualifies the entry, and so
+//     does any `..` segment left after `path.Clean`, so a path that escapes the
+//     repository (`../payments-service/base.yaml`, `a/../../b.yaml`) and remote
+//     refs still match, while an internal fold that stays inside the repository
+//     (`overlays/../s3.yaml`, `./overlays/../install.yaml`) is local;
+//   - a multi-segment path qualifies only when its first segment has no dot, so
+//     a host-style remote such as `github.com/acme/repo/deploy.yaml` still
+//     matches while `overlays/report.yaml` does not.
+func isLocalManifestFileRef(ref string) bool {
+	ref = strings.TrimSpace(ref)
+	lower := strings.ToLower(ref)
+	if !strings.HasSuffix(lower, ".yaml") &&
+		!strings.HasSuffix(lower, ".yml") &&
+		!strings.HasSuffix(lower, ".json") {
+		return false
+	}
+	if strings.ContainsAny(ref, ":@?") {
+		return false
+	}
+	segments := strings.Split(path.Clean(ref), "/")
+	for _, segment := range segments {
+		if segment == ".." {
+			return false
+		}
+	}
+	return len(segments) == 1 || !strings.Contains(segments[0], ".")
+}
+
+// withoutLocalManifestFiles drops same-repo manifest file entries from a
+// Kustomize resource list before catalog matching. Shared by the raw
+// document path and the structured parsed_file_data path so both agree.
+func withoutLocalManifestFiles(refs []string) []string {
+	kept := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		if !isLocalManifestFileRef(ref) {
+			kept = append(kept, ref)
+		}
+	}
+	return kept
 }

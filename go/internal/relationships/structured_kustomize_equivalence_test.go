@@ -46,19 +46,14 @@ images:
 // stating plainly, because an earlier version of this test asserted equality
 // and got it by comparing against the wrong function.
 //
-// The production content-fact path is discoverKustomizeEvidence, and it does
-// two things: the per-document extraction the structured path mirrors, AND a
-// catch-all that runs a regex over the whole file and offers every `key: value`
-// scalar to the catalog matcher. The structured path has no equivalent, and
-// should not — the catch-all is a property of reading raw text, not of reading
-// the parser's typed lists. Comparing against discoverKustomizeDocumentEvidence
-// hid that entirely (#5609 review, codex).
-//
-// So what has to hold is: everything the structured read produces, the raw read
-// also produces. That keeps the file fact from contributing evidence the
-// content fact would not, which is the direction that could surprise someone —
-// the two facts' evidence unions, so the graph already carries the raw
-// superset.
+// The production content-fact path is discoverKustomizeEvidence. It used to add
+// a catch-all regex over the whole file that offered every `key: value` scalar
+// to the catalog matcher; issue #12696 removed it because inline patches and
+// annotations produced bogus edges. The raw path now draws from the same fields
+// the structured path reads, but the two parsers are independent, so the bar
+// stays containment: everything the structured read produces, the raw read also
+// produces. That keeps the file fact from contributing evidence the content
+// fact would not — the two facts' evidence unions into one graph.
 func TestStructuredKustomizeCoversEveryRawValue(t *testing.T) {
 	t.Parallel()
 
@@ -107,13 +102,8 @@ func TestStructuredKustomizeCoversEveryRawValue(t *testing.T) {
 			"catalog and the comparisons below would pass vacuously")
 	}
 
-	// Only structured-subset-of-raw is asserted. The reverse does not hold and
-	// must not be asserted: the catch-all emits values the structured read has
-	// no way to produce, and it tags them KUSTOMIZE_RESOURCE_REFERENCE whatever
-	// key they came from — `name: payments-service` under `images:` becomes a
-	// resource reference on the raw path and an image reference on the typed
-	// one. That is the raw path's regex being coarse, not the typed read
-	// dropping anything.
+	// Only structured-subset-of-raw is asserted. The two parsers are
+	// independent, so equality is a stronger claim than this test owes.
 	var extra []string
 	for key := range structuredKeys {
 		if _, ok := rawKeys[key]; !ok {

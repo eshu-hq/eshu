@@ -316,7 +316,7 @@ func TestDiscoverHelmChartEvidence(t *testing.T) {
 			Payload: map[string]any{
 				"artifact_type": "helm",
 				"relative_path": "charts/app/Chart.yaml",
-				"content":       "name: my-app\nrepository: payments-service\n",
+				"content":       "name: my-app\ndependencies:\n  - name: base\n    repository: payments-service\n",
 			},
 		},
 	}
@@ -462,7 +462,7 @@ func TestDiscoverKustomizeEvidence(t *testing.T) {
 			ScopeID: "repo-deploy",
 			Payload: map[string]any{
 				"relative_path": "overlays/prod/kustomization.yaml",
-				"content":       "resources:\n  - ../../base\nnamePrefix: payments-service\n",
+				"content":       "resources:\n  - ../../payments-service/base\nnamePrefix: dev-\n",
 			},
 		},
 	}
@@ -1970,7 +1970,7 @@ func TestDiscoverEvidenceFromGoCollectorHelmFacts(t *testing.T) {
 			ScopeID: "repo-deploy",
 			Payload: map[string]any{
 				"content_path": "charts/app/Chart.yaml",
-				"content_body": "name: my-app\nrepository: payments-service\n",
+				"content_body": "name: my-app\ndependencies:\n  - name: base\n    repository: payments-service\n",
 				"repo_id":      "repo-deploy",
 			},
 		},

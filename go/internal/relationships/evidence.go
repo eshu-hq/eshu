@@ -4,7 +4,6 @@
 package relationships
 
 import (
-	"regexp"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -188,21 +187,15 @@ func discoverFromEnvelopeWithIndex(
 	// Kustomize reads the parser's kustomize_overlays bucket when the file was
 	// parsed, and re-parses raw content only when it was not.
 	//
-	// The two do NOT produce the same set, and only one direction is safe to
-	// rely on: everything the structured read produces, the raw read also
-	// produces. TestStructuredKustomizeCoversEveryRawValue asserts that
-	// direction and deliberately does not assert the reverse.
+	// Both reads draw from the same fields (resources, components, bases,
+	// helmCharts, images) and apply the same local-manifest guard, so they
+	// agree on what reaches the catalog matcher. Neither runs a whole-file
+	// scalar scan (issue #12696). TestStructuredKustomizeCoversEveryRawValue
+	// asserts that everything the structured read produces, the raw read also
+	// produces.
 	//
-	// The reverse fails because the raw read ends with a regex over the whole
-	// file that hands every `key: value` scalar to the catalog matcher, tagged
-	// as a resource reference whatever key it came from. The typed read has no
-	// equivalent and should not — that catch-all is a property of reading raw
-	// text, not of reading the parser's lists.
-	//
-	// So preferring the bucket here is about not parsing one file twice for one
-	// fact, not about picking a winner.
-	//
-	// It does NOT remove the second parse overall. The collector emits a
+	// Preferring the bucket here is about not parsing one file twice for one
+	// fact. It does NOT remove the second parse overall: the collector emits a
 	// content fact and a file fact per file, and only the file fact carries
 	// parsed_file_data, so the content fact still arrives here and takes the
 	// raw branch. That is why the two paths have to agree rather than one
@@ -286,16 +279,18 @@ func normalizeRepositoryIdentifier(value string) string {
 	return value
 }
 
-// discoverHelmEvidence extracts DEPLOYS_FROM evidence from Helm chart content.
-// commitSHA is forwarded from the fact envelope's commit_sha payload field and
-// stored in Details so Canonical() can project a typed byte-level citation.
+// discoverHelmEvidence extracts DEPLOYS_FROM evidence from Helm Chart.yaml
+// content. commitSHA is forwarded from the fact envelope's commit_sha payload
+// field and stored in Details so Canonical() can project a typed byte-level
+// citation.
 //
-// Only Chart.yaml/Chart.yml files take the raw YAML scalar scan below. Helm
-// values files never
-// run the raw scan (issue #12640): every `key: value` scalar in a values file
-// was matched against the catalog, so generic words such as `install`,
-// `report`, or `s3` became bogus DEPLOYS_FROM edges. Values evidence comes
-// exclusively from the structured helm_values.image_repositories bucket in
+// Neither Chart.yaml nor values files run a raw YAML scalar scan (issues
+// #12640 and #12696): every `key: value` scalar was matched against the
+// catalog, so generic words such as `install`, `report`, or `s3` in a chart
+// description, keyword, or maintainer field became bogus DEPLOYS_FROM edges.
+// Chart.yaml evidence comes only from the fields that name a deployment
+// source (helmChartReferenceStrings). Values evidence comes exclusively from
+// the structured helm_values.image_repositories bucket in
 // discoverStructuredHelmEvidence; when parsed data is absent, no evidence is
 // emitted. Accuracy beats recall.
 func discoverHelmEvidence(
@@ -311,45 +306,67 @@ func discoverHelmEvidence(
 	rationale := "Helm chart metadata references the target repository"
 	confidence := DefaultConfidenceRegistry.ConfidenceFor(evidenceKind)
 
-	// The YAML string scanner does not track byte positions; we pass only
-	// the commit_sha so Canonical() at least gets a version pin. Line/byte
-	// offsets remain zero (safe degradation) for this code path.
+	// The document walk does not track byte positions; we pass only the
+	// commit_sha so Canonical() at least gets a version pin. Line/byte offsets
+	// remain zero (safe degradation) for this code path.
 	extra := mergeCommitSHA(nil, commitSHA)
 
 	var evidence []EvidenceFact
-	for _, candidate := range extractYAMLStringValues(content) {
-		evidence = append(evidence, matchCatalog(
-			sourceRepoID, candidate, filePath,
-			evidenceKind, RelDeploysFrom, confidence, rationale,
-			"helm", matcher, seen, extra,
-		)...)
+	for _, document := range parseYAMLDocuments(content) {
+		for _, candidate := range helmChartReferenceStrings(document) {
+			evidence = append(evidence, matchCatalog(
+				sourceRepoID, candidate, filePath,
+				evidenceKind, RelDeploysFrom, confidence, rationale,
+				"helm", matcher, seen, extra,
+			)...)
+		}
 	}
 
 	return evidence
 }
 
+// helmChartReferenceStrings returns the Chart.yaml values that name a
+// deployment source: the chart `name`, `home`, each `sources` entry, and each
+// dependency `name` and `repository`. Free-text fields (description,
+// keywords, maintainers, annotations, appVersion) are deliberately not read.
+// Dependency repositories are normalized the same way the structured path
+// normalizes them, so a `file://../checkout` dependency matches the same value
+// on both paths and dedupes through `seen`.
+func helmChartReferenceStrings(document map[string]any) []string {
+	var result []string
+	result = append(result, gatherStrings(document, "sources")...)
+	for _, key := range []string{"name", "home"} {
+		if value := stringValue(document[key]); value != "" {
+			result = append(result, value)
+		}
+	}
+	result = append(result, gatherObjectStrings(document, "dependencies", "name")...)
+	for _, repository := range gatherObjectStrings(document, "dependencies", "repository") {
+		if normalized := normalizeHelmRefValue(repository); normalized != "" {
+			result = append(result, normalized)
+		}
+	}
+	return uniqueStrings(result)
+}
+
 // discoverKustomizeEvidence extracts DEPLOYS_FROM evidence from Kustomize overlays.
 // commitSHA is forwarded from the fact envelope's commit_sha payload field and
 // stored in Details so Canonical() can project a typed version pin.
+//
+// Evidence comes only from the parsed document's resources, components, bases,
+// helmCharts, and images fields (issue #12696). An earlier version also ran a
+// regex over the whole file and offered every `key: value` scalar to the
+// catalog, so inline IAM policy patches (`Action: s3:GetObject`) and
+// annotation values became bogus KUSTOMIZE_RESOURCE_REFERENCE edges.
 func discoverKustomizeEvidence(
 	sourceRepoID, filePath, content, commitSHA string,
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
 ) []EvidenceFact {
-	extra := mergeCommitSHA(nil, commitSHA)
-
 	var evidence []EvidenceFact
 	for _, document := range parseYAMLDocuments(content) {
 		evidence = append(evidence, discoverKustomizeDocumentEvidence(
 			sourceRepoID, filePath, document, matcher, seen, commitSHA,
-		)...)
-	}
-	for _, candidate := range extractYAMLStringValues(content) {
-		evidence = append(evidence, matchCatalog(
-			sourceRepoID, candidate, filePath,
-			EvidenceKindKustomizeResource, RelDeploysFrom, DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindKustomizeResource),
-			"Kustomize resources source deployment config from the target repository",
-			"kustomize", matcher, seen, extra,
 		)...)
 	}
 
@@ -372,31 +389,6 @@ func discoverArgoCDEvidence(
 	}
 
 	return evidence
-}
-
-// extractYAMLStringValues extracts potential string values from YAML content
-// using simple pattern matching (not a full YAML parser).
-var yamlStringPattern = regexp.MustCompile(`:\s*['"]?([A-Za-z0-9._/-]+)['"]?`)
-
-func extractYAMLStringValues(content string) []string {
-	matches := yamlStringPattern.FindAllStringSubmatch(content, -1)
-	values := make([]string, 0, len(matches))
-	seen := make(map[string]struct{})
-	for _, match := range matches {
-		if len(match) < 2 {
-			continue
-		}
-		val := strings.TrimSpace(match[1])
-		if val == "" {
-			continue
-		}
-		if _, ok := seen[val]; ok {
-			continue
-		}
-		seen[val] = struct{}{}
-		values = append(values, val)
-	}
-	return values
 }
 
 // isHelmArtifact checks if a file is a Helm chart file.
