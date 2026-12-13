@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -234,11 +235,7 @@ func (h CodeImportRepoEdgeHandler) Handle(ctx context.Context, intent reducercon
 	}
 	h.logCompleted(ctx, intent, counts, len(upsertIntents), manifestCounts, fileLoad, ownershipLoad, len(ownershipEnvelopes))
 
-	intents := make([]sharedintent.Row, 0, len(upsertIntents)+len(refreshIntents)+len(manifestUpsertIntents)+len(manifestRefresh))
-	intents = append(intents, upsertIntents...)
-	intents = append(intents, refreshIntents...)
-	intents = append(intents, manifestUpsertIntents...)
-	intents = append(intents, manifestRefresh...)
+	intents := slices.Concat(upsertIntents, refreshIntents, manifestUpsertIntents, manifestRefresh)
 	if len(intents) == 0 {
 		return h.succeededResult(intent, counts, 0, manifestCounts, inputInvalidCount), nil
 	}

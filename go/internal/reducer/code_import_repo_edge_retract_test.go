@@ -5,13 +5,16 @@ package reducer
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/manifestdep"
+	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
@@ -149,11 +152,25 @@ func TestBuildCodeImportRepoEdgeRefreshIntentsIdempotent(t *testing.T) {
 type stubManifestOwnerLoader struct {
 	stubCodeImportFactLoader
 	manifestOwners []manifestdep.OwnerDeclaration
+	ownershipErr   error
+	manifestErr    error
+}
+
+func (s *stubManifestOwnerLoader) ListActivePackageOwnershipFacts(
+	_ context.Context,
+) ([]facts.Envelope, error) {
+	if s.ownershipErr != nil {
+		return nil, s.ownershipErr
+	}
+	return s.ownershipFacts, nil
 }
 
 func (s *stubManifestOwnerLoader) ListActiveInTreeManifestOwners(
 	_ context.Context,
 ) ([]manifestdep.OwnerDeclaration, error) {
+	if s.manifestErr != nil {
+		return nil, s.manifestErr
+	}
 	return s.manifestOwners, nil
 }
 
@@ -329,5 +346,153 @@ func TestMergeManifestOwnersIntoCodeImportIndexFailsClosedOnCollision(t *testing
 	}
 	if got, status := merged.lookupStatus("npm", "@acme/dup-lib"); status != codeImportLookupAmbiguous || got != "" {
 		t.Errorf("duplicate manifest owner lookup = (%q, %v), want (\"\", ambiguous)", got, status)
+	}
+}
+
+func TestCodeImportRepoEdgeHandlerRunsWithManifestOwnerLoaderOnly(t *testing.T) {
+	t.Parallel()
+
+	observedAt := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	loader := &stubManifestOwnerLoader{
+		stubCodeImportFactLoader: stubCodeImportFactLoader{
+			fileFacts: []facts.Envelope{
+				makeManifestFileEnvelope("repo-mobile-app", "package.json", "json", "npm", "@acme/shared-sdk"),
+			},
+		},
+		manifestOwners: []manifestdep.OwnerDeclaration{
+			{RepoID: "repo-shared-sdk", Ecosystem: "npm", PackageName: "@acme/shared-sdk", RelativePath: "package.json"},
+		},
+	}
+
+	writer := &recordingRepoDependencyIntentWriter{}
+	handler := CodeImportRepoEdgeHandler{
+		FactLoader:                 loader,
+		OwnershipLoader:            nil,
+		ManifestOwnerLoader:        loader,
+		RepoDependencyIntentWriter: writer,
+		Now:                        func() time.Time { return observedAt },
+	}
+	result, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-manifest-loader-only",
+		ScopeID:      "git:repo-mobile-app",
+		GenerationID: "gen-1",
+		Domain:       DomainCodeImportRepoEdge,
+	})
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if result.Status != ResultStatusSucceeded {
+		t.Fatalf("Handle().Status = %q, want %q", result.Status, ResultStatusSucceeded)
+	}
+	if len(writer.rows) != 1 || len(writer.rows[0]) == 0 {
+		t.Fatalf("expected manifest intents when OwnershipLoader is nil and ManifestOwnerLoader is wired, got %+v", writer.rows)
+	}
+
+	// With both loaders nil, the handler skips without invoking the writer.
+	skippedWriter := &recordingRepoDependencyIntentWriter{}
+	skippedHandler := CodeImportRepoEdgeHandler{
+		FactLoader:                 loader,
+		OwnershipLoader:            nil,
+		ManifestOwnerLoader:        nil,
+		RepoDependencyIntentWriter: skippedWriter,
+	}
+	skippedResult, err := skippedHandler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-both-loaders-nil",
+		ScopeID:      "git:repo-mobile-app",
+		GenerationID: "gen-1",
+		Domain:       DomainCodeImportRepoEdge,
+	})
+	if err != nil {
+		t.Fatalf("Handle() skipped error = %v", err)
+	}
+	if skippedResult.Status != ResultStatusSucceeded || len(skippedWriter.rows) != 0 {
+		t.Fatalf("expected skipped no-op with both loaders nil, got status=%q writes=%d", skippedResult.Status, len(skippedWriter.rows))
+	}
+}
+
+func TestCodeImportRepoEdgeHandlerWrapsLoaderAndCorrelationErrors(t *testing.T) {
+	t.Parallel()
+
+	observedAt := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	ownershipSentinel := errors.New("ownership store unavailable")
+	manifestSentinel := errors.New("manifest owner query unavailable")
+
+	cases := []struct {
+		name    string
+		loader  *stubManifestOwnerLoader
+		wantErr error
+	}{
+		{
+			name: "ownership loader error wrapped",
+			loader: &stubManifestOwnerLoader{
+				ownershipErr: ownershipSentinel,
+			},
+			wantErr: ownershipSentinel,
+		},
+		{
+			name: "ownership correlation decode error wrapped",
+			loader: &stubManifestOwnerLoader{
+				stubCodeImportFactLoader: stubCodeImportFactLoader{
+					ownershipFacts: []facts.Envelope{
+						{
+							FactID:        "ownership:unsupported-major",
+							FactKind:      correlation.PackageOwnershipFactKind,
+							SchemaVersion: "99.0.0",
+							ObservedAt:    observedAt,
+							StableFactKey: "ownership:unsupported-major",
+							Payload:       map[string]any{"package_id": "npm://pkg"},
+						},
+					},
+				},
+			},
+			wantErr: factschema.ErrUnsupportedSchemaMajor,
+		},
+		{
+			name: "publication correlation decode error wrapped",
+			loader: &stubManifestOwnerLoader{
+				stubCodeImportFactLoader: stubCodeImportFactLoader{
+					ownershipFacts: []facts.Envelope{
+						{
+							FactID:        "publication:unsupported-major",
+							FactKind:      correlation.PackagePublicationFactKind,
+							SchemaVersion: "99.0.0",
+							ObservedAt:    observedAt,
+							StableFactKey: "publication:unsupported-major",
+							Payload:       map[string]any{"package_id": "npm://pkg"},
+						},
+					},
+				},
+			},
+			wantErr: factschema.ErrUnsupportedSchemaMajor,
+		},
+		{
+			name: "manifest owner loader error wrapped",
+			loader: &stubManifestOwnerLoader{
+				manifestErr: manifestSentinel,
+			},
+			wantErr: manifestSentinel,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			handler := CodeImportRepoEdgeHandler{
+				FactLoader:                 tc.loader,
+				OwnershipLoader:            tc.loader,
+				ManifestOwnerLoader:        tc.loader,
+				RepoDependencyIntentWriter: &recordingRepoDependencyIntentWriter{},
+				Now:                        func() time.Time { return observedAt },
+			}
+			_, err := handler.Handle(context.Background(), reducercontract.Intent{
+				IntentID:     "intent-err",
+				ScopeID:      "git:repo-mobile-app",
+				GenerationID: "gen-1",
+				Domain:       DomainCodeImportRepoEdge,
+			})
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("Handle() error = %v, want wrapped %v", err, tc.wantErr)
+			}
+		})
 	}
 }

@@ -123,6 +123,8 @@ func TestDeploysFromEvidenceKindsAreExhaustivelyClassified(t *testing.T) {
 		relationships.EvidenceKindPuppetModuleReference, relationships.EvidenceKindChefCookbookDependency,
 		relationships.EvidenceKindSaltFormulaReference, relationships.EvidenceKindGCPCloudRelationship,
 		relationships.EvidenceKindHelmTemplateValueReference, relationships.EvidenceKindCrossplanePackageDependency,
+		relationships.EvidenceKindNpmManifestDependency, relationships.EvidenceKindMavenManifestDependency,
+		relationships.EvidenceKindComposerManifestDependency, relationships.EvidenceKindPyPIManifestDependency,
 	} {
 		notDeploysFrom[string(kind)] = struct{}{}
 	}
