@@ -24,8 +24,15 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 	case "report_code_divergence":
 		body := map[string]any{
 			"repo_id":       args.String("repo_id"),
-			"top_per_kind":  args.IntOr("top_per_kind", 3),
 			"include_tests": args.BoolOr("include_tests", false),
+		}
+		if _, hasLimit := args["limit"]; hasLimit {
+			body["limit"] = args.IntOr("limit", 3)
+			if _, hasTop := args["top_per_kind"]; hasTop {
+				body["top_per_kind"] = args.IntOr("top_per_kind", 3)
+			}
+		} else {
+			body["top_per_kind"] = args.IntOr("top_per_kind", 3)
 		}
 		if offset := args.IntOr("offset", 0); offset != 0 {
 			body["offset"] = offset

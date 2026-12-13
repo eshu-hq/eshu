@@ -128,11 +128,9 @@ func TestResolveRouteMapsRepositoryLanguageToolsToBoundedQueries(t *testing.T) {
 		wantOffset string
 	}{
 		{
-			name:       "count_repositories_by_language",
-			args:       map[string]any{"language": "typescript"},
-			wantPath:   "/api/v0/repositories/by-language",
-			wantLimit:  "0",
-			wantOffset: "0",
+			name:     "count_repositories_by_language",
+			args:     map[string]any{"language": "typescript"},
+			wantPath: "/api/v0/repositories/by-language/count",
 		},
 		{
 			name:       "list_repositories_by_language",

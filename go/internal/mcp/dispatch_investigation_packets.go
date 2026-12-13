@@ -12,12 +12,16 @@ import (
 func investigationPacketRoute(toolName string, args map[string]any) (*routecontract.Request, bool) {
 	switch toolName {
 	case "export_supply_chain_impact_packet":
+		q := investigationPacketQuery(args,
+			"finding_id", "advisory_id", "cve_id", "package_id", "repository_id",
+			"subject_digest", "image_ref", "workload_id", "service_id")
+		if raw, ok := args["offset"]; ok && raw != nil {
+			q["offset"] = formatRawQueryParam(raw)
+		}
 		return &routecontract.Request{
 			Method: "GET",
 			Path:   "/api/v0/investigations/supply-chain/impact/packet",
-			Query: investigationPacketQuery(args,
-				"finding_id", "advisory_id", "cve_id", "package_id", "repository_id",
-				"subject_digest", "image_ref", "workload_id", "service_id"),
+			Query:  q,
 		}, true
 	case "export_deployable_unit_packet":
 		q := investigationPacketQuery(args, "scope_id", "generation_id", "repository_id", "repo_id")

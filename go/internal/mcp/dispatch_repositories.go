@@ -141,10 +141,8 @@ func repositoryRoute(toolName string, args map[string]any) (*routecontract.Reque
 		query["projection"] = projection
 		return &routecontract.Request{Method: "GET", Path: "/api/v0/repositories", Query: query}, true, nil
 	case "count_repositories_by_language":
-		return &routecontract.Request{Method: "GET", Path: "/api/v0/repositories/by-language", Query: map[string]string{
+		return &routecontract.Request{Method: "GET", Path: "/api/v0/repositories/by-language/count", Query: map[string]string{
 			"language": str(args, "language"),
-			"limit":    "0",
-			"offset":   "0",
 		}}, true, nil
 	case "list_repositories_by_language":
 		return &routecontract.Request{Method: "GET", Path: "/api/v0/repositories/by-language", Query: map[string]string{

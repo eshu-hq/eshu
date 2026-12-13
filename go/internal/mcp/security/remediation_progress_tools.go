@@ -53,6 +53,13 @@ func remediationProgressTools() []toolcontract.ToolDefinition {
 						"type":        "string",
 						"description": "Optional comparison snapshot date (YYYY-MM-DD); defaults to live current state.",
 					},
+					"limit": map[string]any{
+						"type":        "integer",
+						"default":     100,
+						"minimum":     1,
+						"maximum":     500,
+						"description": "Default maximum rows returned per paginated section when max_deltas or max_tickets is omitted (1..500, default 100).",
+					},
 					"max_deltas": map[string]any{
 						"type":        "integer",
 						"default":     100,

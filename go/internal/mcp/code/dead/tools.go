@@ -46,6 +46,8 @@ func findDeadCodeTool() toolcontract.ToolDefinition {
 					"type":        "integer",
 					"description": "Maximum dead-code candidates to return",
 					"default":     DefaultLimit,
+					"minimum":     1,
+					"maximum":     500,
 				},
 			},
 			"required": []string{},
@@ -72,12 +74,14 @@ func deadCodeInvestigationTool() toolcontract.ToolDefinition {
 					"type":        "integer",
 					"description": "Maximum active dead-code candidates to return after policy filtering",
 					"default":     DefaultLimit,
+					"minimum":     1,
 					"maximum":     500,
 				},
 				"offset": map[string]any{
 					"type":        "integer",
 					"description": "Zero-based offset across active candidates for paging",
 					"default":     0,
+					"minimum":     0,
 					"maximum":     2000,
 				},
 				"exclude_decorated_with": map[string]any{
@@ -124,6 +128,7 @@ func crossRepoDeadCodeTool() toolcontract.ToolDefinition {
 					"type":        "integer",
 					"description": "Maximum active producer candidates to classify",
 					"default":     DefaultLimit,
+					"minimum":     1,
 					"maximum":     500,
 				},
 				"exclude_decorated_with": map[string]any{
