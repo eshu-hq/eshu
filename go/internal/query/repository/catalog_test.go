@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"testing"
 
@@ -836,8 +837,15 @@ func (s pagedIdentityContentStore) ListWorkloadIdentities(
 		if access.Scoped() && !access.AllowsRepositoryID(entry.RepoID) {
 			continue
 		}
+		entry.Name = strings.TrimPrefix(entry.Name, "workload:")
 		filtered = append(filtered, entry)
 	}
+	sort.SliceStable(filtered, func(i, j int) bool {
+		if filtered[i].Name != filtered[j].Name {
+			return filtered[i].Name < filtered[j].Name
+		}
+		return filtered[i].RepoID < filtered[j].RepoID
+	})
 	if limit <= 0 || len(filtered) <= limit {
 		return filtered, false, nil
 	}
@@ -1095,5 +1103,94 @@ func TestListCatalogScopedTenantAndGhostFilteringPaginateCleanly(t *testing.T) {
 	assertCatalogCollectionLength(t, u1, "workloads", 2)
 	if u1["workloads_truncated"] != true || u1["next_offset"] != float64(2) {
 		t.Fatalf("unscoped page1 workloads_truncated=%#v next_offset=%#v, want true / 2", u1["workloads_truncated"], u1["next_offset"])
+	}
+}
+
+func TestListCatalogIdentitySortMatchesGoByteOrder(t *testing.T) {
+	t.Parallel()
+
+	reader := graph.FakeRepoGraphReader{
+		RunFn: func(_ context.Context, _ string, _ map[string]any) ([]map[string]any, error) {
+			return nil, nil
+		},
+	}
+	store := pagedIdentityContentStore{
+		FakePortContentStore: content.FakePortContentStore{
+			WorkloadIdentities: []repository.CatalogWorkloadIdentityEntry{
+				{Name: "api", RepoID: "repository:r2", RepoName: "a"},
+				{Name: "workload:api", RepoID: "repository:r1", RepoName: "b"},
+			},
+		},
+	}
+	handler := &Handler{Neo4j: reader, Content: store, Profile: querycontract.ProfileLocalAuthoritative}
+
+	rec1 := httptest.NewRecorder()
+	handler.listCatalog(rec1, httptest.NewRequest(http.MethodGet, "/api/v0/catalog?limit=1&offset=0", nil))
+	if rec1.Code != http.StatusOK {
+		t.Fatalf("page1 status = %d, want 200; body = %s", rec1.Code, rec1.Body.String())
+	}
+	var page1 map[string]any
+	if err := json.Unmarshal(rec1.Body.Bytes(), &page1); err != nil {
+		t.Fatalf("unmarshal page1: %v", err)
+	}
+	w1 := page1["workloads"].([]any)
+	if len(w1) != 1 || w1[0].(map[string]any)["repo_id"] != "repository:r1" {
+		t.Fatalf("page1 workloads = %#v, want single row for repository:r1", w1)
+	}
+	if page1["workloads_truncated"] != true {
+		t.Fatalf("page1 workloads_truncated = %#v, want true", page1["workloads_truncated"])
+	}
+
+	rec2 := httptest.NewRecorder()
+	handler.listCatalog(rec2, httptest.NewRequest(http.MethodGet, "/api/v0/catalog?limit=1&offset=1", nil))
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("page2 status = %d, want 200; body = %s", rec2.Code, rec2.Body.String())
+	}
+	var page2 map[string]any
+	if err := json.Unmarshal(rec2.Body.Bytes(), &page2); err != nil {
+		t.Fatalf("unmarshal page2: %v", err)
+	}
+	w2 := page2["workloads"].([]any)
+	if len(w2) != 1 || w2[0].(map[string]any)["repo_id"] != "repository:r2" {
+		t.Fatalf("page2 workloads = %#v, want single row for repository:r2", w2)
+	}
+	if page2["workloads_truncated"] != false {
+		t.Fatalf("page2 workloads_truncated = %#v, want false", page2["workloads_truncated"])
+	}
+}
+
+func TestListCatalogGhostChunkCapPreservesTruncated(t *testing.T) {
+	t.Parallel()
+
+	ghosts := make([]map[string]any, 0, 12)
+	for i := 0; i < 12; i++ {
+		ghosts = append(ghosts, map[string]any{
+			"id":   "workload:ghost-" + string(rune('a'+i)),
+			"name": "ghost-" + string(rune('a'+i)),
+			"kind": "service",
+		})
+	}
+	reader := graph.FakeRepoGraphReader{
+		RunFn: func(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+			if strings.Contains(cypher, "MATCH (w:Workload)") {
+				return sliceFakeGraphRows(ghosts, params), nil
+			}
+			return nil, nil
+		},
+	}
+	handler := &Handler{Neo4j: reader, Profile: querycontract.ProfileLocalAuthoritative}
+
+	rec := httptest.NewRecorder()
+	handler.listCatalog(rec, httptest.NewRequest(http.MethodGet, "/api/v0/catalog?limit=1&offset=0", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	assertCatalogCollectionLength(t, body, "workloads", 0)
+	if body["workloads_truncated"] != true || body["truncated"] != true {
+		t.Fatalf("workloads_truncated=%#v truncated=%#v, want true/true after >4 chunks of ghost rows", body["workloads_truncated"], body["truncated"])
 	}
 }

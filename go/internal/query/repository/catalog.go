@@ -409,18 +409,6 @@ func mergeCatalogWorkloadsAll(
 	return merged
 }
 
-func mergeCatalogWorkloads(
-	graphWorkloads []catalogWorkload,
-	identityWorkloads []catalogWorkload,
-	limit int,
-) ([]catalogWorkload, bool) {
-	merged := mergeCatalogWorkloadsAll(graphWorkloads, identityWorkloads)
-	if len(merged) <= limit {
-		return merged, false
-	}
-	return merged[:limit], true
-}
-
 // catalogWorkloadKey keys the graph/identity merge by (repo_id, name), not
 // by name alone: after the re-key two repositories can own same-named
 // workloads, and a name-only key merges those split siblings back into one

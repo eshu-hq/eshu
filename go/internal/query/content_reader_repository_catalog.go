@@ -88,28 +88,32 @@ func (cr *ContentReader) ListWorkloadIdentities(
 	}
 
 	query := `
-		SELECT DISTINCT entity_key AS workload_name,
-		       coalesce(scope.payload->>'repo_id', scope.payload->>'id', scope.scope_id) AS repo_id,
-		       coalesce(scope.payload->>'name', scope.payload->>'repo_name', scope.payload->>'repo_slug', scope.scope_id) AS repo_name
-		FROM fact_records facts
-		JOIN ingestion_scopes scope ON scope.scope_id = facts.scope_id
-		CROSS JOIN jsonb_array_elements_text(coalesce(facts.payload->'entity_keys', '[]'::jsonb)) AS entity_key
-		WHERE scope.scope_kind = 'repository'
-		  AND facts.fact_kind = 'reducer_workload_identity'
-		  AND NOT facts.is_tombstone
+		SELECT workload_name, repo_id, repo_name
+		FROM (
+			SELECT DISTINCT
+			       CASE WHEN entity_key LIKE 'workload:%' THEN substring(entity_key FROM 10) ELSE entity_key END AS workload_name,
+			       coalesce(scope.payload->>'repo_id', scope.payload->>'id', scope.scope_id) AS repo_id,
+			       coalesce(scope.payload->>'name', scope.payload->>'repo_name', scope.payload->>'repo_slug', scope.scope_id) AS repo_name
+			FROM fact_records facts
+			JOIN ingestion_scopes scope ON scope.scope_id = facts.scope_id
+			CROSS JOIN jsonb_array_elements_text(coalesce(facts.payload->'entity_keys', '[]'::jsonb)) AS entity_key
+			WHERE scope.scope_kind = 'repository'
+			  AND facts.fact_kind = 'reducer_workload_identity'
+			  AND NOT facts.is_tombstone
 	`
 	args := []any{limit + 1}
 	if access.Scoped() {
 		query += `
-		  AND (
-			coalesce(scope.payload->>'repo_id', scope.payload->>'id', scope.scope_id) = ANY($2) OR
-			scope.scope_id = ANY($3)
-		  )
+			  AND (
+				coalesce(scope.payload->>'repo_id', scope.payload->>'id', scope.scope_id) = ANY($2) OR
+				scope.scope_id = ANY($3)
+			  )
 		`
 		args = append(args, array.Of(access.AllowedRepositoryIDs), array.Of(access.AllowedScopeIDs))
 	}
 	query += `
-		ORDER BY workload_name, repo_name
+		) AS identities
+		ORDER BY workload_name COLLATE "C", repo_id COLLATE "C"
 		LIMIT $1
 	`
 	rows, err := cr.db.QueryContext(ctx, query, args...)

@@ -120,11 +120,6 @@ func queryRepoLanguageDistribution(ctx context.Context, reader querycontract.Gra
 	return result, false, truncated
 }
 
-func QueryRepoDependencies(ctx context.Context, reader querycontract.GraphQuery, params map[string]any) ([]map[string]any, bool) {
-	rows, degraded, _ := queryRepoDependenciesBounded(ctx, reader, params)
-	return rows, degraded
-}
-
 // QueryRepoDependenciesBounded returns outgoing repository dependencies along
 // with degraded and truncated flags so callers never silently stop at the
 // 500-row cap.
@@ -413,10 +408,6 @@ func repositoryRelationshipEndpointAllowed(repoID, anchorRepoID string, access q
 // The following lowercase twins keep every in-package caller unchanged after
 // the #6060 export; root stayers outside the repository family name the
 // exported spelling above.
-
-func queryRepoDependencies(ctx context.Context, reader querycontract.GraphQuery, params map[string]any) ([]map[string]any, bool) {
-	return QueryRepoDependencies(ctx, reader, params)
-}
 
 func queryRepoInfrastructure(ctx context.Context, reader querycontract.GraphQuery, content querycontract.ContentStore, params map[string]any) ([]map[string]any, bool, bool) {
 	return QueryRepoInfrastructure(ctx, reader, content, params)

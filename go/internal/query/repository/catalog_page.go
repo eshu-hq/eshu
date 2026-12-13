@@ -236,7 +236,7 @@ func sortCatalogWorkloads(workloads []catalogWorkload) {
 
 func sliceCatalogWorkloads(workloads []catalogWorkload, limit, offset int, upstreamTruncated bool) ([]catalogWorkload, bool) {
 	if offset >= len(workloads) {
-		return []catalogWorkload{}, false
+		return []catalogWorkload{}, upstreamTruncated
 	}
 	end := offset + limit
 	if end < len(workloads) {
