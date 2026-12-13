@@ -449,7 +449,7 @@ func TestSetupConcurrentCompleteAndMFACannotDoubleSealOrOrphanCodes(t *testing.T
 	}
 }
 
-func TestSetupCompleteAuditEventRecordsOperatorDecision(t *testing.T) {
+func TestCompleteSetupAuditEventRecordsOperatorDecision(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeSetupStore{needsSetup: true, completeSetupResult: true}

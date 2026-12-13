@@ -241,7 +241,10 @@ func bootstrapCredentialProofDSN() string {
 	if dsn := strings.TrimSpace(os.Getenv("ESHU_BOOTSTRAP_CREDENTIAL_PROOF_DSN")); dsn != "" {
 		return dsn
 	}
-	return strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
+	if dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN")); dsn != "" {
+		return dsn
+	}
+	return strings.TrimSpace(os.Getenv("ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DSN"))
 }
 
 // openBootstrapCredentialSchemaFixture creates an isolated throwaway schema and

@@ -151,7 +151,7 @@ func (h *SetupHandler) handleClaim(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		h.auditSetup(r, governanceaudit.DecisionDenied, "setup_claim_invalid")
 		h.recordOutcome(r, "claim_denied")
-		WriteError(w, http.StatusUnauthorized, setupInvalidCredentialMessage)
+		WriteError(w, http.StatusUnauthorized, setupInvalidClaimMessage)
 		return
 	}
 	h.auditSetup(r, governanceaudit.DecisionAllowed, "setup_claimed")
@@ -226,7 +226,7 @@ func (h *SetupHandler) handleCreateAdmin(w http.ResponseWriter, r *http.Request)
 		if errors.Is(err, ErrSetupCredentialsConsumed) {
 			h.auditSetup(r, governanceaudit.DecisionDenied, "setup_admin_already_consumed")
 			h.recordOutcome(r, "admin_denied")
-			WriteError(w, http.StatusConflict, setupCredentialsConsumedMessage)
+			WriteError(w, http.StatusConflict, setupFinalizedMessage)
 			return
 		}
 		h.recordOutcome(r, "admin_error")
@@ -280,7 +280,7 @@ func (h *SetupHandler) verifyAndResolveOwner(
 	if !ok {
 		h.auditSetup(r, governanceaudit.DecisionDenied, "setup_"+step+"_invalid")
 		h.recordOutcome(r, step+"_denied")
-		WriteError(w, http.StatusUnauthorized, setupInvalidCredentialMessage)
+		WriteError(w, http.StatusUnauthorized, setupInvalidClaimMessage)
 		return SetupOwner{}, false
 	}
 	owner, err := h.Store.ResolveSetupOwner(r.Context())
@@ -324,15 +324,15 @@ func (h *SetupHandler) requireSetupClaimOpen(w http.ResponseWriter, r *http.Requ
 	if !open {
 		h.auditSetup(r, governanceaudit.DecisionDenied, "setup_"+step+"_already_consumed")
 		h.recordOutcome(r, step+"_denied")
-		WriteError(w, http.StatusConflict, setupCredentialsConsumedMessage)
+		WriteError(w, http.StatusConflict, setupFinalizedMessage)
 		return false
 	}
 	return true
 }
 
 const (
-	setupCredentialsConsumedMessage = "setup credentials were already finalized; complete setup via POST /api/v0/auth/setup/complete"
-	setupInvalidCredentialMessage   = "invalid setup credential or setup token; " +
+	setupFinalizedMessage    = "setup credentials were already finalized; complete setup via POST /api/v0/auth/setup/complete"
+	setupInvalidClaimMessage = "invalid setup credential or setup token; " +
 		"verify ESHU_SETUP_TOKEN[_FILE] if configured, or retrieve/reset the bootstrap credential with " +
 		"`eshu admin initial-credential` or `eshu admin reset-initial-credential`"
 )

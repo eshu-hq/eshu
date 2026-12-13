@@ -43,6 +43,7 @@ func TestParseExcludesPlannerExcludedSurfaces(t *testing.T) {
 	t.Parallel()
 	inv := `{"version":"v1","surfaces":[
 			{"category":"api_route","name":"GET /api/v0/auth/browser-session","readiness":"implemented"},
+			{"category":"api_route","name":"POST /api/v0/auth/setup/complete","readiness":"implemented"},
 			{"category":"api_route","name":"POST /api/v0/admin/reindex","readiness":"implemented"},
 			{"category":"api_route","name":"POST /api/v0/admin/work-items/query","readiness":"implemented"}
 		]}`
@@ -55,6 +56,9 @@ func TestParseExcludesPlannerExcludedSurfaces(t *testing.T) {
 	}
 	if _, ok := cat.Lookup("GET /api/v0/auth/browser-session"); ok {
 		t.Fatal("auth/session control route GET /api/v0/auth/browser-session must be excluded from the catalog")
+	}
+	if _, ok := cat.Lookup("POST /api/v0/auth/setup/complete"); ok {
+		t.Fatal("setup seal route POST /api/v0/auth/setup/complete must be excluded from the catalog")
 	}
 	if _, ok := cat.Lookup("POST /api/v0/admin/work-items/query"); !ok {
 		t.Fatal("query read route POST /api/v0/admin/work-items/query must be present in the catalog")

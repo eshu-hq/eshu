@@ -29,6 +29,20 @@
       "TestFactStoreReadDeltaUnionActiveOverCapLive"
     ]
   },
+  "go/internal/storage/postgres/identity_bootstrap_credential_concurrency_live_test.go": {
+    "group": "disposable_storage",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestBootstrapCredentialConcurrencyGateGenerateConsumeReset"
+    ]
+  },
+  "go/internal/storage/postgres/identity_local_rotate_concurrency_live_test.go": {
+    "group": "disposable_storage",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestRotateLocalIdentityPasswordConcurrencyGateExactlyOneWinner"
+    ]
+  },
   "go/internal/storage/postgres/identity_saml_single_connection_live_test.go": {
     "group": "disposable_storage",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
