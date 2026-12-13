@@ -68,7 +68,11 @@ func List(tools []toolcontract.ToolDefinition, params json.RawMessage) (Page, er
 		size = next
 		end++
 	}
-	page := Page{Tools: tools[offset:end], Offset: offset, Bytes: size}
+	slice := tools[offset:end]
+	if len(slice) == 0 {
+		slice = []toolcontract.ToolDefinition{}
+	}
+	page := Page{Tools: slice, Offset: offset, Bytes: size}
 	if end < len(tools) {
 		page.NextCursor = encodeCursor(end)
 	}

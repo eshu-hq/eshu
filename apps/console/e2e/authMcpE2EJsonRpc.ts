@@ -119,10 +119,16 @@ export async function mcpToolsListAll(
   mcpBase: string,
   credential?: string,
 ): Promise<McpToolsListAll> {
+  const maxPages = 100;
   const tools: McpListedTool[] = [];
   const seen = new Set<string>();
   let cursor: string | undefined;
+  let pages = 0;
   for (;;) {
+    pages += 1;
+    if (pages > maxPages) {
+      throw new Error(`tools/list exceeded ${maxPages} pages`);
+    }
     const params: Record<string, unknown> = cursor === undefined ? {} : { cursor };
     const page = await callMcpMessage(mcpBase, "tools/list", params, credential, 2);
     const result = page.json?.result as
