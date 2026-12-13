@@ -164,7 +164,7 @@ describe("RepoSourcePage ref conflicts", () => {
           element?.className === "t-name" && (element.textContent ?? "").includes("README.md"),
       ),
     ).toBeInTheDocument();
-    expect(calls).toContain("/api/v0/repositories/repository%3Ar_1/tree");
+    expect(calls).toContain("/api/v0/repositories/repository%3Ar_1/tree?limit=1000");
     expect(calls.some((path) => path.includes("ref="))).toBe(false);
     expect(screen.queryByRole("status", { name: "Ref not indexed" })).not.toBeInTheDocument();
   });

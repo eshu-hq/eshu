@@ -67,13 +67,19 @@ func QueryServiceTechFingerprint(
 	}
 	params := map[string]any{"repo_id": repoID}
 
-	languageRows, languagesDegraded := queryRepoLanguageDistribution(ctx, reader, params)
-	sourceToolRows, sourceToolDegraded := queryRepoSourceToolBreakdown(ctx, reader, params)
+	languageRows, languagesDegraded, languagesTruncated := queryRepoLanguageDistribution(ctx, reader, params)
+	sourceToolRows, sourceToolDegraded, sourceToolTruncated := QueryRepoSourceToolBreakdown(ctx, reader, params)
 	if languagesDegraded {
 		degradedReasons = append(degradedReasons, languagesReadDegradedReason)
 	}
+	if languagesTruncated {
+		degradedReasons = append(degradedReasons, languagesTruncatedReason)
+	}
 	if sourceToolDegraded {
 		degradedReasons = append(degradedReasons, sourceToolBreakdownReadDegradedReason)
+	}
+	if sourceToolTruncated {
+		degradedReasons = append(degradedReasons, sourceToolBreakdownTruncatedReason)
 	}
 	languageBreakdown = buildLanguageBreakdownFromRows(languageRows)
 	sourceToolBreakdown = buildSourceToolBreakdownFromRows(sourceToolRows)

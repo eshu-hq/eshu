@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/query/auth"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/repository"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil/content"
@@ -209,4 +210,226 @@ func TestRepositoryContextReportsDegradedDeployableUnitRead(t *testing.T) {
 	if consumers, ok := body["consumers"].([]any); !ok || len(consumers) != 1 {
 		t.Fatalf("consumers = %#v, want the one read-model consumer", body["consumers"])
 	}
+}
+
+func TestContextHelpersEnforceCypherLimitAndTruncation(t *testing.T) {
+	t.Parallel()
+
+	params := map[string]any{"repo_id": "repository:repo-a"}
+	cases := []struct {
+		name      string
+		wantLimit int
+		row       map[string]any
+		call      func(reader graph.FakeRepoGraphReader) ([]map[string]any, bool, bool)
+	}{
+		{
+			name:      "entry_points",
+			wantLimit: repoEntryPointsLimit,
+			row:       map[string]any{"name": "main", "relative_path": "cmd/main.go", "language": "go"},
+			call: func(reader graph.FakeRepoGraphReader) ([]map[string]any, bool, bool) {
+				return QueryRepoEntryPoints(t.Context(), reader, nil, params)
+			},
+		},
+		{
+			name:      "language_distribution",
+			wantLimit: repoLanguageDistributionLimit,
+			row:       map[string]any{"language": "go", "file_count": int64(3)},
+			call: func(reader graph.FakeRepoGraphReader) ([]map[string]any, bool, bool) {
+				return queryRepoLanguageDistribution(t.Context(), reader, params)
+			},
+		},
+		{
+			name:      "dependencies",
+			wantLimit: repoDependenciesLimit,
+			row:       map[string]any{"type": "DEPENDS_ON", "target_name": "dep", "target_id": "repository:dep"},
+			call: func(reader graph.FakeRepoGraphReader) ([]map[string]any, bool, bool) {
+				return queryRepoDependenciesBounded(t.Context(), reader, params)
+			},
+		},
+		{
+			name:      "relationship_overview",
+			wantLimit: repoRelationshipOverviewDirectionLimit,
+			row:       map[string]any{"direction": "outgoing", "type": "DEPENDS_ON", "source_name": "a", "source_id": "repository:repo-a", "target_name": "b", "target_id": "repository:b"},
+			call: func(reader graph.FakeRepoGraphReader) ([]map[string]any, bool, bool) {
+				return queryRepoRelationshipOverview(t.Context(), reader, params)
+			},
+		},
+		{
+			name:      "source_tool_breakdown",
+			wantLimit: repoSourceToolBreakdownLimit,
+			row:       map[string]any{"source_tool": "go_mod", "edge_count": int64(2)},
+			call: func(reader graph.FakeRepoGraphReader) ([]map[string]any, bool, bool) {
+				return QueryRepoSourceToolBreakdown(t.Context(), reader, params)
+			},
+		},
+		{
+			name:      "consumers",
+			wantLimit: repoConsumersLimit,
+			row:       map[string]any{"consumer_name": "consumer", "consumer_id": "repository:consumer"},
+			call: func(reader graph.FakeRepoGraphReader) ([]map[string]any, bool, bool) {
+				return queryRepoConsumers(t.Context(), reader, params)
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var cyphers []string
+			var gotLimits []any
+			reader := graph.FakeRepoGraphReader{
+				RunFn: func(_ context.Context, cypher string, gotParams map[string]any) ([]map[string]any, error) {
+					cyphers = append(cyphers, cypher)
+					gotLimits = append(gotLimits, gotParams["limit"])
+					overflow := make([]map[string]any, tc.wantLimit+1)
+					for i := range overflow {
+						overflow[i] = tc.row
+					}
+					return overflow, nil
+				},
+			}
+			rows, degraded, truncated := tc.call(reader)
+			if degraded {
+				t.Fatalf("%s degraded = true, want false", tc.name)
+			}
+			if !truncated {
+				t.Fatalf("%s truncated = false, want true", tc.name)
+			}
+			wantRows := tc.wantLimit
+			if tc.name == "relationship_overview" {
+				wantRows = tc.wantLimit * 2
+			}
+			if len(rows) != wantRows {
+				t.Fatalf("%s len(rows) = %d, want %d", tc.name, len(rows), wantRows)
+			}
+			for i, cypher := range cyphers {
+				if !strings.Contains(cypher, "LIMIT $limit") {
+					t.Fatalf("%s query %d missing LIMIT $limit:\n%s", tc.name, i, cypher)
+				}
+				if gotLimits[i] != tc.wantLimit+1 {
+					t.Fatalf("%s query %d $limit = %#v, want %d", tc.name, i, gotLimits[i], tc.wantLimit+1)
+				}
+			}
+		})
+	}
+}
+
+func TestContextHelpersPushTenantGrantAndDeterministicTieBreakers(t *testing.T) {
+	t.Parallel()
+
+	scopedCtx := auth.ContextWithAuthContext(t.Context(), auth.AuthContext{
+		Mode:                 auth.AuthModeScoped,
+		TenantID:             "tenant-a",
+		WorkspaceID:          "ws-a",
+		SubjectClass:         "team",
+		SubjectIDHash:        "sha256:team-a",
+		PolicyRevisionHash:   "sha256:policy",
+		AllowedRepositoryIDs: []string{"repository:repo-a", "repository:allowed"},
+	})
+	params := map[string]any{"repo_id": "repository:repo-a"}
+
+	t.Run("dependencies pushes grant before LIMIT and hides ungranted truncation", func(t *testing.T) {
+		t.Parallel()
+		var gotCypher string
+		var gotParams map[string]any
+		reader := graph.FakeRepoGraphReader{
+			RunFn: func(_ context.Context, cypher string, p map[string]any) ([]map[string]any, error) {
+				gotCypher = cypher
+				gotParams = p
+				rows := make([]map[string]any, 0, repoDependenciesLimit+2)
+				for i := 0; i < repoDependenciesLimit+1; i++ {
+					rows = append(rows, map[string]any{"type": "DEPENDS_ON", "target_name": "other", "target_id": "repository:other"})
+				}
+				rows = append(rows, map[string]any{"type": "DEPENDS_ON", "target_name": "allowed", "target_id": "repository:allowed"})
+				return rows, nil
+			},
+		}
+		rows, degraded, truncated := queryRepoDependenciesBounded(scopedCtx, reader, params)
+		if degraded {
+			t.Fatal("degraded = true, want false")
+		}
+		if truncated {
+			t.Fatal("truncated = true, want false when only ungranted rows exceed limit")
+		}
+		if len(rows) != 1 {
+			t.Fatalf("len(rows) = %d, want 1", len(rows))
+		}
+		if !strings.Contains(gotCypher, "$allowed_repository_ids") || !strings.Contains(gotCypher, "target_id") {
+			t.Fatalf("dependencies cypher missing grant predicate or tie-breaker:\n%s", gotCypher)
+		}
+		if _, ok := gotParams["allowed_repository_ids"]; !ok {
+			t.Fatalf("missing allowed_repository_ids param: %#v", gotParams)
+		}
+	})
+
+	t.Run("consumers pushes grant before LIMIT and hides ungranted truncation", func(t *testing.T) {
+		t.Parallel()
+		var gotCypher string
+		reader := graph.FakeRepoGraphReader{
+			RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+				gotCypher = cypher
+				rows := make([]map[string]any, 0, repoConsumersLimit+2)
+				for i := 0; i < repoConsumersLimit+1; i++ {
+					rows = append(rows, map[string]any{"consumer_name": "other", "consumer_id": "repository:other"})
+				}
+				rows = append(rows, map[string]any{"consumer_name": "allowed", "consumer_id": "repository:allowed"})
+				return rows, nil
+			},
+		}
+		rows, degraded, truncated := queryRepoConsumers(scopedCtx, reader, params)
+		if degraded || truncated || len(rows) != 1 {
+			t.Fatalf("consumers got (len=%d, degraded=%v, truncated=%v), want (1, false, false)", len(rows), degraded, truncated)
+		}
+		if !strings.Contains(gotCypher, "$allowed_repository_ids") || !strings.Contains(gotCypher, "ORDER BY consumer_name, consumer_id") {
+			t.Fatalf("consumers cypher missing grant predicate or tie-breaker:\n%s", gotCypher)
+		}
+	})
+
+	t.Run("relationship_overview pushes grant and tie-breakers on both directions", func(t *testing.T) {
+		t.Parallel()
+		var cyphers []string
+		reader := graph.FakeRepoGraphReader{
+			RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+				cyphers = append(cyphers, cypher)
+				return []map[string]any{}, nil
+			},
+		}
+		_, degraded, truncated := queryRepoRelationshipOverview(scopedCtx, reader, params)
+		if degraded || truncated {
+			t.Fatalf("unexpected degraded=%v truncated=%v", degraded, truncated)
+		}
+		if len(cyphers) != 2 {
+			t.Fatalf("len(cyphers) = %d, want 2", len(cyphers))
+		}
+		for i, c := range cyphers {
+			if !strings.Contains(c, "$allowed_repository_ids") || !strings.Contains(c, "resolved_id") {
+				t.Fatalf("direction %d cypher missing grant predicate or tie-breaker:\n%s", i, c)
+			}
+		}
+	})
+
+	t.Run("entry_points and language_distribution include deterministic tie-breakers", func(t *testing.T) {
+		t.Parallel()
+		var epCypher, langCypher string
+		reader := graph.FakeRepoGraphReader{
+			RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+				if strings.Contains(cypher, "fn:Function") {
+					epCypher = cypher
+				}
+				if strings.Contains(cypher, "file_count") {
+					langCypher = cypher
+				}
+				return nil, nil
+			},
+		}
+		_, _, _ = QueryRepoEntryPoints(t.Context(), reader, nil, params)
+		_, _, _ = queryRepoLanguageDistribution(t.Context(), reader, params)
+		if !strings.Contains(epCypher, "ORDER BY fn.name, f.relative_path") {
+			t.Fatalf("entry_points cypher missing tie-breaker:\n%s", epCypher)
+		}
+		if !strings.Contains(langCypher, "ORDER BY file_count DESC, language") {
+			t.Fatalf("language_distribution cypher missing tie-breaker:\n%s", langCypher)
+		}
+	})
 }

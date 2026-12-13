@@ -25,6 +25,10 @@ ContentReader read-model files that stay in the query root.
   `EncodeRepositoryRefPageCursor`/`DecodeRepositoryRefPageCursor`,
   `RefSortKey`, `RefKeyLess`, `SortRepositoryRefsForPaging`,
   `RefPageWindow`, `RefWindowEntries`, `RefsContainTag`).
+- `tree_page.go` — keyset cursor pagination for `GET /api/v0/repositories/{repo_id}/tree`
+  (`TreePageDefaultLimit`, `TreePageMaxLimit`, `TreePageCursor`,
+  `EncodeRepositoryTreePageCursor`/`DecodeRepositoryTreePageCursor`,
+  `TreeEntryKeyLess`, `TreePageWindow`).
 
 ## Ref selector verdict
 
@@ -89,7 +93,7 @@ paging bound, or cursor semantics changed.
 
 ## Dependencies
 
-Standard library, `net/http`, and `querycontract` only, plus
+Standard library, `net/http`, `pagination`, and `querycontract` only, plus
 `testutil` in tests. No handler packages, no graph drivers.
 
 ## Verification

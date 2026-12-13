@@ -248,7 +248,7 @@ func TestQueryRepositoryDependencyCypherUsesSharedEightTypes(t *testing.T) {
 			saw = cypher
 			return nil, nil
 		}}
-		QueryRepoDependencies(t.Context(), reader, params)
+		QueryRepoDependenciesBounded(t.Context(), reader, params)
 		assertCypherHoldsExactlyTheSharedEightTypes(t, saw)
 	})
 
