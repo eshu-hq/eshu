@@ -37,12 +37,12 @@ type packageRegistryPackagesGateResult struct {
 	// nameAnchorRedactByID is non-nil only for the name+ecosystem branch. It
 	// maps every package_id the caller is allowed to see (public, or
 	// correlation-granted private) to whether that row's source_path must be
-	// redacted. listPackages MUST use it to filter and redact the
-	// name-anchored read's full candidate set instead of trusting the
-	// underlying MATCH to have already scoped the result -- the query
-	// returns every package sharing the anchor regardless of visibility or
-	// grant.
+	// redacted. nameAnchorAllowedIDs carries the same granted package IDs in
+	// deterministic order so listPackages pushes `p.uid IN $allowed_package_ids`
+	// directly into Cypher BEFORE ORDER BY / LIMIT, ensuring ungranted rows
+	// never advance the cursor or trigger truncation.
 	nameAnchorRedactByID map[string]bool
+	nameAnchorAllowedIDs []string
 	// nameAnchorCandidatesTruncated reports whether more than
 	// packageRegistryNameAnchorCandidateLimit packages matched the
 	// name+ecosystem anchor (packageRegistryNameAnchorCandidates detected the
@@ -139,9 +139,11 @@ func packageRegistryPackagesGate(
 			return result, true
 		}
 		redactByID := make(map[string]bool, len(candidates))
+		allowedIDs := make([]string, 0, len(candidates))
 		for _, candidate := range candidates {
 			if gate := candidateGates[candidate.PackageID]; gate.proceed {
 				redactByID[candidate.PackageID] = gate.redactSourcePath
+				allowedIDs = append(allowedIDs, candidate.PackageID)
 			}
 		}
 		if len(redactByID) == 0 {
@@ -157,6 +159,7 @@ func packageRegistryPackagesGate(
 			return result, true
 		}
 		result.nameAnchorRedactByID = redactByID
+		result.nameAnchorAllowedIDs = allowedIDs
 		result.nameAnchorCandidatesTruncated = candidatesTruncated
 		// Fail-closed default for a row that fails identity extraction
 		// (packageRegistryPackageResultFromRow returns an issue instead of a

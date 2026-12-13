@@ -64,7 +64,7 @@ const remediationResourcesRoutes = `
                     "count": {"type": "integer", "description": "Number of resources returned on this page."},
                     "limit": {"type": "integer", "description": "Applied page size limit."},
                     "offset": {"type": "integer", "description": "Applied pagination offset."},
-                    "next_offset": {"type": "integer", "description": "Next zero-based pagination offset when truncated is true."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based pagination offset when truncated is true; null when complete or past the maximum offset."},
                     "truncated": {"type": "boolean", "description": "True when additional resources exist beyond this page."},
                     "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata for per-resource remediation rollups."},
                     "collector_cap_reached": {"type": "boolean", "description": "True when one or more matching accounts reached the 500-finding collector cap."},

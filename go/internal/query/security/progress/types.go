@@ -19,10 +19,19 @@ const (
 	DefaultMaxTickets = 100
 	// DefaultMaxScanLapseWarnings bounds returned scan-lapse warning rows.
 	DefaultMaxScanLapseWarnings = 100
+	// DefaultMaxAccounts bounds returned per-account longitudinal rollup rows.
+	DefaultMaxAccounts = 100
 	// MaxBoundLimit caps max_deltas and max_tickets.
 	MaxBoundLimit = 500
 	// MaxOffset caps offset-based pagination depth for remediation progress slices.
 	MaxOffset = 10000
+
+	SectionAll                 = "all"
+	SectionDeltas              = "deltas"
+	SectionTicketVerdicts      = "ticket_verdicts"
+	SectionUnticketedExposures = "unticketed_exposures"
+	SectionScanLapseWarnings   = "scan_lapse_warnings"
+	SectionByAccount           = "by_account"
 	// MaxBaselineWindowDays caps baseline_window_days.
 	MaxBaselineWindowDays = 365
 	// MaxResponseBytes enforces the canonical 256 KiB response byte ceiling.
@@ -53,6 +62,7 @@ type FilterSummary struct {
 	BaselineDate       string `json:"baseline_date,omitempty"`
 	BaselineWindowDays int    `json:"baseline_window_days,omitempty"`
 	CurrentDate        string `json:"current_date,omitempty"`
+	Section            string `json:"section,omitempty"`
 	MaxDeltas          int    `json:"max_deltas"`
 	MaxTickets         int    `json:"max_tickets"`
 	Offset             int    `json:"offset,omitempty"`
@@ -65,6 +75,18 @@ type DeltaBuckets struct {
 	ClosedResourceReplacedOrRetired int `json:"closed_resource_replaced_or_retired"`
 	ClosedScanStoppedUnverified     int `json:"closed_scan_stopped_unverified"`
 	NewlyIntroduced                 int `json:"newly_introduced"`
+}
+
+// SectionPage carries independent pagination state for one bounded remediation
+// progress slice (deltas, ticket_verdicts, unticketed_exposures,
+// scan_lapse_warnings, or by_account).
+type SectionPage struct {
+	Count      int                 `json:"count"`
+	Limit      int                 `json:"limit"`
+	Offset     int                 `json:"offset"`
+	NextOffset *int                `json:"next_offset"`
+	Truncated  bool                `json:"truncated"`
+	Pagination pagination.Metadata `json:"pagination"`
 }
 
 // Response is the canonical payload returned by
@@ -89,6 +111,7 @@ type Response struct {
 	NextOffset                 *int                             `json:"next_offset"`
 	Truncated                  bool                             `json:"truncated"`
 	Pagination                 pagination.Metadata              `json:"pagination"`
+	SectionPagination          map[string]SectionPage           `json:"section_pagination,omitempty"`
 	ReportTruth                remediation.TruthMetadata        `json:"report_truth"`
 	Filters                    FilterSummary                    `json:"filters"`
 	Scoped                     bool                             `json:"scoped,omitempty"`
@@ -120,9 +143,13 @@ func (r *Response) bindReportTotals(report remediation.ProgressReport) {
 		r.lowerBoundTotal = true
 	}
 	r.totalAccounts = max(report.TotalByAccount, r.Offset+len(r.ByAccount))
+	if hasReason("by_account_limit_reached") && r.totalAccounts <= r.Offset+len(r.ByAccount) {
+		r.totalAccounts = r.Offset + len(r.ByAccount) + 1
+		r.lowerBoundTotal = true
+	}
 	for _, reason := range reasons {
 		switch reason {
-		case "deltas_limit_reached", "tickets_limit_reached", "unticketed_exposures_limit_reached", "scan_lapse_warnings_limit_reached":
+		case "deltas_limit_reached", "tickets_limit_reached", "unticketed_exposures_limit_reached", "scan_lapse_warnings_limit_reached", "by_account_limit_reached":
 		default:
 			r.lowerBoundTotal = true
 		}
@@ -138,10 +165,17 @@ func (r *Response) seedTotalsFloor() {
 }
 
 func (r *Response) recomputePagination() {
-	effLimit := max(r.Filters.MaxDeltas, r.Filters.MaxTickets)
-	if effLimit <= 0 {
-		effLimit = DefaultMaxDeltas
+	deltasLim := r.Filters.MaxDeltas
+	if deltasLim <= 0 {
+		deltasLim = DefaultMaxDeltas
 	}
+	ticketsLim := r.Filters.MaxTickets
+	if ticketsLim <= 0 {
+		ticketsLim = DefaultMaxTickets
+	}
+	warningsLim := DefaultMaxScanLapseWarnings
+	accountsLim := DefaultMaxAccounts
+
 	totalWarnings := max(r.TotalScanLapseWarnings, r.Offset+len(r.ScanLapseWarnings))
 	if r.ScanLapseWarningsTruncated && totalWarnings <= r.Offset+len(r.ScanLapseWarnings) {
 		totalWarnings = r.Offset + len(r.ScanLapseWarnings) + 1
@@ -149,53 +183,119 @@ func (r *Response) recomputePagination() {
 	}
 
 	sections := []struct {
+		key   string
 		ret   int
+		lim   int
 		total int
 	}{
-		{len(r.Deltas), max(r.totalDeltas, r.Offset+len(r.Deltas))},
-		{len(r.TicketVerdicts), max(r.totalTickets, r.Offset+len(r.TicketVerdicts))},
-		{len(r.UnticketedExposures), max(r.totalUnticketed, r.Offset+len(r.UnticketedExposures))},
-		{len(r.ScanLapseWarnings), totalWarnings},
-		{len(r.ByAccount), max(r.totalAccounts, r.Offset+len(r.ByAccount))},
+		{SectionDeltas, len(r.Deltas), deltasLim, max(r.totalDeltas, r.Offset+len(r.Deltas))},
+		{SectionTicketVerdicts, len(r.TicketVerdicts), ticketsLim, max(r.totalTickets, r.Offset+len(r.TicketVerdicts))},
+		{SectionUnticketedExposures, len(r.UnticketedExposures), ticketsLim, max(r.totalUnticketed, r.Offset+len(r.UnticketedExposures))},
+		{SectionScanLapseWarnings, len(r.ScanLapseWarnings), warningsLim, totalWarnings},
+		{SectionByAccount, len(r.ByAccount), accountsLim, max(r.totalAccounts, r.Offset+len(r.ByAccount))},
 	}
 
+	targetSection := r.Filters.Section
+	targeted := targetSection != "" && targetSection != SectionAll
+	includesSection := func(key string) bool {
+		return !targeted || targetSection == key
+	}
+
+	secPages := make(map[string]SectionPage, len(sections))
 	hasMore := false
 	advStep := 0
-	maxRet := 0
-	maxTotal := 0
-	for _, sec := range sections {
-		if sec.ret > maxRet {
-			maxRet = sec.ret
+	leadIdx := -1
+	for i, sec := range sections {
+		if !includesSection(sec.key) {
+			continue
 		}
-		if sec.total > maxTotal {
-			maxTotal = sec.total
+		secHasMore := r.Offset+sec.ret < sec.total
+		var secNext *int
+		if secHasMore && sec.ret > 0 && r.Offset+sec.ret <= MaxOffset {
+			next := r.Offset + sec.ret
+			secNext = &next
 		}
-		if r.Offset+sec.ret < sec.total {
-			hasMore = true
+		var secMeta pagination.Metadata
+		if r.lowerBoundTotal {
+			secMeta = pagination.OffsetLowerBound(sec.ret, sec.lim, r.Offset, secHasMore, "").WithMinTotalCount(sec.total)
+			secMeta.TotalCountAccuracy = pagination.AccuracyLowerBound
+		} else {
+			secMeta = pagination.OffsetExact(sec.ret, sec.lim, r.Offset, sec.total, secHasMore, "")
+		}
+		if secNext == nil {
+			secMeta.NextArgs = nil
+		} else {
+			secMeta.NextArgs = map[string]any{"section": sec.key, "offset": *secNext}
+		}
+		secPages[sec.key] = SectionPage{
+			Count:      sec.ret,
+			Limit:      sec.lim,
+			Offset:     r.Offset,
+			NextOffset: secNext,
+			Truncated:  secHasMore,
+			Pagination: secMeta,
+		}
+		if leadIdx < 0 {
+			leadIdx = i
+		}
+		if secHasMore {
+			if !hasMore {
+				hasMore = true
+				leadIdx = i
+			}
 			if sec.ret > 0 && (advStep == 0 || sec.ret < advStep) {
 				advStep = sec.ret
+				leadIdx = i
 			}
+		} else if !hasMore && sec.total > sections[leadIdx].total {
+			leadIdx = i
 		}
 	}
+	r.SectionPagination = secPages
 
-	if hasMore && advStep > 0 && r.Offset+advStep <= MaxOffset {
-		next := r.Offset + advStep
-		r.NextOffset = &next
-	} else {
-		r.NextOffset = nil
+	if leadIdx < 0 {
+		leadIdx = 0
 	}
+	leadKey := sections[leadIdx].key
+	lead := secPages[leadKey]
+	r.NextOffset = lead.NextOffset
+	r.Pagination = lead.Pagination
+	r.Pagination.HasMore = hasMore
+	if targeted {
+		r.Truncated = lead.Truncated
+	}
+}
 
-	retForMeta := maxRet
-	if hasMore && advStep > 0 {
-		retForMeta = advStep
+func sliceForSection[T any](targeted bool, target, sec string, in []T) []T {
+	if targeted && target != sec {
+		return []T{}
 	}
-	if r.lowerBoundTotal {
-		r.Pagination = pagination.OffsetLowerBound(retForMeta, effLimit, r.Offset, hasMore, "").WithMinTotalCount(maxTotal)
-		r.Pagination.TotalCountAccuracy = pagination.AccuracyLowerBound
-	} else {
-		r.Pagination = pagination.OffsetExact(retForMeta, effLimit, r.Offset, maxTotal, hasMore, "")
+	if in == nil {
+		return []T{}
 	}
-	if r.NextOffset == nil {
-		r.Pagination.NextArgs = nil
+	return in
+}
+
+func nonNilSlice[T any](in []T) []T {
+	if in == nil {
+		return []T{}
 	}
+	return in
+}
+
+func emptyResponse(filters FilterSummary, scoped bool) Response {
+	resp := Response{
+		ByAccount:           []remediation.AccountRollup{},
+		ByResourceType:      []remediation.ResourceTypeRollup{},
+		BySeverity:          []remediation.SeverityRollup{},
+		Deltas:              []remediation.FindingDelta{},
+		ScanLapseWarnings:   []remediation.ScanLapseWarning{},
+		TicketVerdicts:      []remediation.TicketVerification{},
+		UnticketedExposures: []remediation.UnticketedExposure{},
+		Offset:              filters.Offset,
+		Filters:             filters,
+		Scoped:              scoped,
+	}
+	resp.recomputePagination()
+	return resp
 }

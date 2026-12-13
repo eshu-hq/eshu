@@ -151,7 +151,8 @@ func (h *Handler) getRemediationProgress(w http.ResponseWriter, r *http.Request)
 }
 
 func responseFromReport(report remediation.ProgressReport, filters FilterSummary, scoped bool) Response {
-	warnings := nonNilSlice(report.ScanLapseWarnings)
+	targeted := filters.Section != "" && filters.Section != SectionAll
+	warnings := sliceForSection(targeted, filters.Section, SectionScanLapseWarnings, report.ScanLapseWarnings)
 	totalWarnings := max(report.TotalScanLapseWarnings, len(warnings))
 	resp := Response{
 		BaselineDate: report.BaselineDate,
@@ -163,17 +164,17 @@ func responseFromReport(report remediation.ProgressReport, filters FilterSummary
 			ClosedScanStoppedUnverified:     report.Totals.ClosedScanStoppedUnverifiedCount,
 			NewlyIntroduced:                 report.Totals.NewlyIntroducedCount,
 		},
-		ByAccount:                  nonNilSlice(report.ByAccount),
+		ByAccount:                  sliceForSection(targeted, filters.Section, SectionByAccount, report.ByAccount),
 		ByResourceType:             nonNilSlice(report.ByResourceType),
 		BySeverity:                 nonNilSlice(report.BySeverity),
-		Deltas:                     nonNilSlice(report.Deltas),
+		Deltas:                     sliceForSection(targeted, filters.Section, SectionDeltas, report.Deltas),
 		ScanLapseWarnings:          warnings,
 		TotalScanLapseWarnings:     totalWarnings,
-		ScanLapseWarningsTruncated: report.ScanLapseWarningsTruncated,
+		ScanLapseWarningsTruncated: report.ScanLapseWarningsTruncated && (!targeted || filters.Section == SectionScanLapseWarnings),
 		CorrelationSummary:         report.CorrelationSummary,
 		VerdictSummary:             report.VerdictSummary,
-		TicketVerdicts:             nonNilSlice(report.TicketVerdicts),
-		UnticketedExposures:        nonNilSlice(report.UnticketedExposures),
+		TicketVerdicts:             sliceForSection(targeted, filters.Section, SectionTicketVerdicts, report.TicketVerdicts),
+		UnticketedExposures:        sliceForSection(targeted, filters.Section, SectionUnticketedExposures, report.UnticketedExposures),
 		Offset:                     filters.Offset,
 		Truncated:                  report.Truncated,
 		ReportTruth:                report.Truth,
@@ -182,30 +183,6 @@ func responseFromReport(report remediation.ProgressReport, filters FilterSummary
 	}
 	resp.bindReportTotals(report)
 	return resp
-}
-
-func emptyResponse(filters FilterSummary, scoped bool) Response {
-	resp := Response{
-		ByAccount:           []remediation.AccountRollup{},
-		ByResourceType:      []remediation.ResourceTypeRollup{},
-		BySeverity:          []remediation.SeverityRollup{},
-		Deltas:              []remediation.FindingDelta{},
-		ScanLapseWarnings:   []remediation.ScanLapseWarning{},
-		TicketVerdicts:      []remediation.TicketVerification{},
-		UnticketedExposures: []remediation.UnticketedExposure{},
-		Offset:              filters.Offset,
-		Filters:             filters,
-		Scoped:              scoped,
-	}
-	resp.recomputePagination()
-	return resp
-}
-
-func nonNilSlice[T any](in []T) []T {
-	if in == nil {
-		return []T{}
-	}
-	return in
 }
 
 func buildOmissions(report remediation.ProgressReport) []querycontract.TruthOmission {
@@ -336,6 +313,16 @@ func parseProgressRequest(r *http.Request) (remediation.ProgressRequest, FilterS
 		offset = parsed
 	}
 
+	section := ""
+	if q.Has("section") {
+		switch v := strings.ToLower(strings.TrimSpace(q.Get("section"))); v {
+		case SectionAll, SectionDeltas, SectionTicketVerdicts, SectionUnticketedExposures, SectionScanLapseWarnings, SectionByAccount:
+			section = v
+		default:
+			return remediation.ProgressRequest{}, FilterSummary{}, fmt.Errorf("section must be one of all, deltas, ticket_verdicts, unticketed_exposures, scan_lapse_warnings, by_account")
+		}
+	}
+
 	req := remediation.ProgressRequest{
 		AccountID:            accountID,
 		Region:               region,
@@ -345,9 +332,11 @@ func parseProgressRequest(r *http.Request) (remediation.ProgressRequest, FilterS
 		BaselineDate:         baselineDate,
 		BaselineWindowDays:   windowDays,
 		CurrentDate:          currentDate,
+		Section:              section,
 		MaxDeltas:            maxDeltas,
 		MaxTickets:           maxTickets,
 		MaxScanLapseWarnings: DefaultMaxScanLapseWarnings,
+		MaxAccounts:          DefaultMaxAccounts,
 		Offset:               offset,
 	}
 	summary := FilterSummary{
@@ -359,6 +348,7 @@ func parseProgressRequest(r *http.Request) (remediation.ProgressRequest, FilterS
 		BaselineDate:       baselineRaw,
 		BaselineWindowDays: windowDays,
 		CurrentDate:        currentRaw,
+		Section:            section,
 		MaxDeltas:          maxDeltas,
 		MaxTickets:         maxTickets,
 		Offset:             offset,

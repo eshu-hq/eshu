@@ -60,20 +60,30 @@ func (h *Handler) listCloudflareEdge(w http.ResponseWriter, r *http.Request) {
 		recordCloudflareEdgeDuration(r.Context(), start, "empty_grant")
 		span.SetAttributes(attribute.String("eshu.outcome", "empty_grant"))
 		zero := 0
-		emptySecPages := map[string]CloudflareSectionPage{
-			"dns_records":  buildCloudflareSectionPage("dns_records", 0, pq.Limit, pq.Offset, &zero, false),
-			"zones":        buildCloudflareSectionPage("zones", 0, pq.Limit, pq.ZonesOffset, &zero, false),
-			"waf_rulesets": buildCloudflareSectionPage("waf_rulesets", 0, pq.Limit, pq.WAFRulesetsOffset, &zero, false),
-			"access_apps":  buildCloudflareSectionPage("access_apps", 0, pq.Limit, pq.AccessAppsOffset, &zero, false),
+		emptySecPages := make(map[string]CloudflareSectionPage, 4)
+		topOffset := pq.Offset
+		topLimit := pq.Limit
+		if pq.includesSection("dns_records") {
+			emptySecPages["dns_records"] = buildCloudflareSectionPage("dns_records", 0, pq.Limit, pq.Offset, &zero, false)
+		}
+		for _, sec := range []string{"zones", "waf_rulesets", "access_apps"} {
+			if pq.includesSection(sec) {
+				off, lim := pq.inventoryBounds(sec)
+				emptySecPages[sec] = buildCloudflareSectionPage(sec, 0, lim, off, &zero, false)
+				if pq.Section == sec {
+					topOffset = off
+					topLimit = lim
+				}
+			}
 		}
 		resp := CloudflareEdgeResponse{
 			DNSRecords:        []CloudflareDNSRecordPosture{},
 			Zones:             []CloudflareResourceRef{},
 			WAFRulesets:       []CloudflareResourceRef{},
 			AccessApps:        []CloudflareResourceRef{},
-			Limit:             pq.Limit,
-			Offset:            pq.Offset,
-			Pagination:        pagination.OffsetExact(0, pq.Limit, pq.Offset, 0, false, ""),
+			Limit:             topLimit,
+			Offset:            topOffset,
+			Pagination:        pagination.OffsetExact(0, topLimit, topOffset, 0, false, ""),
 			SectionPagination: emptySecPages,
 			Filters:           pq.Filters,
 			Scoped:            true,
@@ -143,8 +153,10 @@ func (h *Handler) listCloudflareEdge(w http.ResponseWriter, r *http.Request) {
 	if uniqueOrigins := dedupSortedNonEmpty(originUIDs); len(uniqueOrigins) > 0 {
 		totalDownstreamToxicHosts = h.hydrateCloudflareDownstreamToxicHosts(r.Context(), access, records, uniqueOrigins)
 	}
-	totalDNS := intValue(sumRow["total_dns_records"])
-	secPages["dns_records"] = buildCloudflareSectionPage("dns_records", len(records), pq.Limit, pq.Offset, &totalDNS, dnsTrunc)
+	if pq.includesSection("dns_records") {
+		totalDNS := intValue(sumRow["total_dns_records"])
+		secPages["dns_records"] = buildCloudflareSectionPage("dns_records", len(records), pq.Limit, pq.Offset, &totalDNS, dnsTrunc)
+	}
 	h.respondCloudflareEdge(w, r, start, span, access, pq, records, zones, wafRulesets, accessApps, secPages, sumRow, totalDownstreamToxicHosts, truncated, invOmissions)
 }
 
@@ -171,8 +183,6 @@ func (h *Handler) fetchCloudflareInventory(
 	} {
 		off, lim := pq.inventoryBounds(bucket.secKey)
 		if !pq.includesSection(bucket.secKey) {
-			zero := 0
-			secPages[bucket.secKey] = buildCloudflareSectionPage(bucket.secKey, 0, lim, off, &zero, false)
 			continue
 		}
 		items, bTrunc, bOmissions, bErr := h.fetchCloudflareInventoryBucket(ctx, access, pq.Filters.AccountID, bucket.resourceType, off, lim)

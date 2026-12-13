@@ -70,7 +70,7 @@ const securityFindingsSummaryRoutes = `
                     "count": {"type": "integer", "description": "Number of grouped buckets returned on this page."},
                     "limit": {"type": "integer", "description": "Applied group page limit."},
                     "offset": {"type": "integer", "description": "Applied zero-based group page offset."},
-                    "next_offset": {"type": "integer", "description": "Next zero-based group offset when truncated is true."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based group offset when truncated is true; null when complete or past the maximum offset."},
                     "truncated": {"type": "boolean", "description": "True when distinct groups exceeded the bounded group limit or response byte budget."},
                     "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata across distinct summary groups."},
                     "filters": {"type": "object", "description": "Echoed query filters applied by the handler.", "additionalProperties": true},

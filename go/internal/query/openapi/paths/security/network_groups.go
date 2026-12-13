@@ -76,7 +76,7 @@ const networkGroupsRoutes = `
                     "total_matched": {"type": "integer", "description": "Total matching security groups across the bounded fetch window."},
                     "limit": {"type": "integer", "description": "Applied page limit."},
                     "offset": {"type": "integer", "description": "Applied pagination offset."},
-                    "next_offset": {"type": "integer", "description": "Next zero-based pagination offset when truncated is true."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based pagination offset when truncated is true; null when complete or past the maximum offset."},
                     "truncated": {"type": "boolean", "description": "True when additional matching security groups exist."},
                     "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata for security group posture."},
                     "filters": {"type": "object", "description": "Echoed query filters applied by the handler.", "additionalProperties": true},

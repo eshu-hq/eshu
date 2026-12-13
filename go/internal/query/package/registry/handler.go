@@ -173,9 +173,12 @@ func (h *Handler) listPackages(w http.ResponseWriter, r *http.Request) {
 
 	var cypher string
 	var params map[string]any
-	if gate.useScopedEcosystemCypher {
+	switch {
+	case gate.useScopedEcosystemCypher:
 		cypher, params = packageRegistryPackagesScopedEcosystemCypher(ecosystem, after, limit+1)
-	} else {
+	case len(gate.nameAnchorAllowedIDs) > 0:
+		cypher, params = packageRegistryPackagesScopedNameCypher(ecosystem, name, gate.nameAnchorAllowedIDs, after, limit+1)
+	default:
 		cypher, params = packageRegistryPackagesCypher(packageID, ecosystem, name, after, limit+1)
 	}
 	rows, err := h.Neo4j.Run(r.Context(), cypher, params)
@@ -189,7 +192,7 @@ func (h *Handler) listPackages(w http.ResponseWriter, r *http.Request) {
 	// returned page fits under limit: it means the name+ecosystem anchor
 	// itself was capped (packageRegistryNameAnchorCandidateLimit), so this
 	// response cannot be presented as a complete candidate set.
-	truncated := len(rows) > limit || gate.nameAnchorCandidatesTruncated
+	truncated := gate.nameAnchorCandidatesTruncated
 	observedMore := false
 	var cursorRow map[string]any
 	for _, row := range rows {
@@ -217,14 +220,10 @@ func (h *Handler) listPackages(w http.ResponseWriter, r *http.Request) {
 		if nameAnchorRedactByID != nil {
 			redact, allowed := nameAnchorRedactByID[result.PackageID]
 			if !allowed {
-				// A name+ecosystem sibling the caller has no grant for
-				// (private/unknown, no correlation proof). Drop it silently
-				// -- same treatment as an ungranted package anywhere else in
-				// this handler; the caller only ever sees rows it is allowed
-				// to see.
-				if len(results) < limit {
-					cursorRow = row
-				}
+				// Defense-in-depth drop if an ungranted row ever reaches Go
+				// (Cypher already filters `p.uid IN $allowed_package_ids`
+				// before ORDER BY / LIMIT). Never advance cursorRow on a
+				// denied row.
 				continue
 			}
 			rowRedact = redact

@@ -6,17 +6,26 @@ package cicd
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
+	"unicode/utf8"
+
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
-const cicdRunCorrelationMaxLimit = 200
+const (
+	cicdRunCorrelationMaxLimit    = 200
+	cicdRunCorrelationOperation   = "cicd_run_correlation_read"
+	cicdRunCorrelationErrMaxBytes = 256
+)
 
 // Handler exposes reducer-owned CI/CD run correlation reads.
 type Handler struct {
@@ -32,6 +41,7 @@ type Handler struct {
 	// leaves the collector_readiness envelope off the response.
 	CollectorReadiness querycontract.CollectorListReadinessStore
 	Profile            querycontract.QueryProfile
+	Logger             *slog.Logger
 }
 
 // Mount registers CI/CD query routes.
@@ -235,11 +245,41 @@ func (h *Handler) buildRunCorrelationPagination(
 			AllowedRepositoryIDs: filter.AllowedRepositoryIDs,
 			AllowedScopeIDs:      filter.AllowedScopeIDs,
 		}
-		if count, err := h.Aggregates.CountRunCorrelations(ctx, aggFilter); err == nil {
+		count, err := h.Aggregates.CountRunCorrelations(ctx, aggFilter)
+		if err == nil {
 			return pagination.CursorExact(returned, limit, count.TotalCorrelations, hasCursor, truncated, nextArgs, suggestedRollupTool)
 		}
+		h.warnRunCorrelationCountFallback(ctx, filter.RepositoryID, err)
 	}
 	return pagination.CursorLowerBound(returned, limit, hasCursor, truncated, nextArgs, suggestedRollupTool)
+}
+
+func (h *Handler) warnRunCorrelationCountFallback(ctx context.Context, repoID string, err error) {
+	if err == nil {
+		return
+	}
+	trace.SpanFromContext(ctx).RecordError(err)
+	logger := slog.Default()
+	if h != nil && h.Logger != nil {
+		logger = h.Logger
+	}
+	errText := err.Error()
+	if len(errText) > cicdRunCorrelationErrMaxBytes {
+		cut := cicdRunCorrelationErrMaxBytes
+		for cut > 0 && !utf8.RuneStart(errText[cut]) {
+			cut--
+		}
+		errText = errText[:cut]
+	}
+	logger.WarnContext(ctx, "CI/CD run correlation count failed; degrading pagination to lower_bound",
+		telemetry.EventAttr("cicd_query.stage_completed"),
+		log.Operation(cicdRunCorrelationOperation),
+		slog.String("stage", "cicd_run_correlation_count"),
+		slog.String("repo_id", repoID),
+		slog.Bool("error", true),
+		slog.String("count_error", errText),
+		slog.String("pagination_fallback", string(pagination.AccuracyLowerBound)),
+	)
 }
 
 func requiredRunCorrelationLimit(w http.ResponseWriter, r *http.Request) (int, bool) {

@@ -400,6 +400,8 @@ func buildCloudflareSectionPage(sec string, returned, limit, offset int, exactTo
 	var pg pagination.Metadata
 	if exactTotal != nil {
 		pg = pagination.OffsetExact(returned, limit, offset, *exactTotal, truncated, "")
+	} else if !truncated {
+		pg = pagination.OffsetExact(returned, limit, offset, offset+returned, false, "")
 	} else {
 		pg = pagination.OffsetLowerBound(returned, limit, offset, truncated, "")
 	}

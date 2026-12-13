@@ -44,9 +44,11 @@ type ProgressRequest struct {
 	CurrentDate          time.Time
 	ScanFreshnessWindow  time.Duration
 	StallThreshold       time.Duration
+	Section              string
 	MaxDeltas            int
 	MaxTickets           int
 	MaxScanLapseWarnings int
+	MaxAccounts          int
 	Offset               int
 }
 
@@ -279,6 +281,7 @@ func assembleProgressReport(
 	maxDeltas := clampResultLimit(req.MaxDeltas, DefaultMaxDeltas)
 	maxTickets := clampResultLimit(req.MaxTickets, DefaultMaxTickets)
 	maxWarnings := clampResultLimit(req.MaxScanLapseWarnings, DefaultMaxScanLapseWarnings)
+	maxAccounts := clampResultLimit(req.MaxAccounts, DefaultMaxAccounts)
 
 	truncReasons := append([]string(nil), diffRes.TruncationReasons...)
 	if loaded.accountsTrunc {
@@ -295,33 +298,53 @@ func assembleProgressReport(
 	}
 
 	offset := max(req.Offset, 0)
+	sec := strings.TrimSpace(req.Section)
+	inc := func(target string) bool {
+		return sec == "" || sec == "all" || sec == target
+	}
 	totalDeltas := len(diffRes.Deltas)
-	deltas, deltasTrunc := sliceOffsetLimit(diffRes.Deltas, offset, maxDeltas)
-	if deltasTrunc {
-		truncReasons = append(truncReasons, "deltas_limit_reached")
+	var deltas []FindingDelta
+	var deltasTrunc bool
+	if inc("deltas") {
+		deltas, deltasTrunc = sliceOffsetLimit(diffRes.Deltas, offset, maxDeltas)
+		if deltasTrunc {
+			truncReasons = append(truncReasons, "deltas_limit_reached")
+		}
 	}
 	totalVerdicts := len(verRes.Verdicts)
-	verdicts, verdictsTrunc := sliceOffsetLimit(verRes.Verdicts, offset, maxTickets)
-	if verdictsTrunc {
-		truncReasons = append(truncReasons, "tickets_limit_reached")
+	var verdicts []TicketVerification
+	var verdictsTrunc bool
+	if inc("ticket_verdicts") {
+		verdicts, verdictsTrunc = sliceOffsetLimit(verRes.Verdicts, offset, maxTickets)
+		if verdictsTrunc {
+			truncReasons = append(truncReasons, "tickets_limit_reached")
+		}
 	}
 	totalUnticketed := len(verRes.UnticketedExposures)
-	unticketed, unticketedTrunc := sliceOffsetLimit(verRes.UnticketedExposures, offset, maxTickets)
-	if unticketedTrunc {
-		truncReasons = append(truncReasons, "unticketed_exposures_limit_reached")
+	var unticketed []UnticketedExposure
+	var unticketedTrunc bool
+	if inc("unticketed_exposures") {
+		unticketed, unticketedTrunc = sliceOffsetLimit(verRes.UnticketedExposures, offset, maxTickets)
+		if unticketedTrunc {
+			truncReasons = append(truncReasons, "unticketed_exposures_limit_reached")
+		}
 	}
 	totalWarnings := len(diffRes.ScanLapseWarnings)
-	warnings, warningsTruncated := sliceOffsetLimit(diffRes.ScanLapseWarnings, offset, maxWarnings)
-	if warningsTruncated {
-		truncReasons = append(truncReasons, "scan_lapse_warnings_limit_reached")
+	var warnings []ScanLapseWarning
+	var warningsTruncated bool
+	if inc("scan_lapse_warnings") {
+		warnings, warningsTruncated = sliceOffsetLimit(diffRes.ScanLapseWarnings, offset, maxWarnings)
+		if warningsTruncated {
+			truncReasons = append(truncReasons, "scan_lapse_warnings_limit_reached")
+		}
 	}
-	byAccount := diffRes.ByAccount
-	totalByAccount := len(byAccount)
-	if offset > 0 {
-		if offset >= totalByAccount {
-			byAccount = nil
-		} else {
-			byAccount = byAccount[offset:]
+	totalByAccount := len(diffRes.ByAccount)
+	var byAccount []AccountRollup
+	var accountsTrunc bool
+	if inc("by_account") {
+		byAccount, accountsTrunc = sliceOffsetLimit(diffRes.ByAccount, offset, maxAccounts)
+		if accountsTrunc {
+			truncReasons = append(truncReasons, "by_account_limit_reached")
 		}
 	}
 	truncReasons = dedupeSortStrings(truncReasons)

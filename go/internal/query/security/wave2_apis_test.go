@@ -705,4 +705,63 @@ func TestSecurityPaginationContinuationAndMetadata(t *testing.T) {
 			t.Fatalf("cloudflare pagination = %+v", env.Data.Pagination)
 		}
 	})
+
+	t.Run("cloudflare section=zones omits unrequested section_pagination entries instead of fabricating false exact totals", func(t *testing.T) {
+		t.Parallel()
+		fg := &fakeCVEGraph{
+			handler: func(cypher string, params map[string]any) ([]map[string]any, error) {
+				if strings.Contains(cypher, "count(r) AS total_dns_records") {
+					return []map[string]any{{"total_dns_records": int64(42), "proxied_records": int64(30), "origin_bypass_risks": int64(5)}}, nil
+				}
+				if strings.Contains(cypher, "resource_type: 'cloudflare_dns_record'") {
+					t.Fatalf("section=zones must not run DNS records list query")
+				}
+				switch params["resource_type"] {
+				case "cloudflare_zone":
+					return []map[string]any{
+						{"uid": "cf:zone-2", "resource_id": "z-2", "resource_type": "cloudflare_zone", "name": "two.example.com"},
+						{"uid": "cf:zone-3", "resource_id": "z-3", "resource_type": "cloudflare_zone", "name": "three.example.com"},
+					}, nil
+				case "cloudflare_waf_ruleset", "cloudflare_access_app":
+					t.Fatalf("section=zones must not query unrequested inventory type %v", params["resource_type"])
+				}
+				return nil, nil
+			},
+		}
+		h := &Handler{Neo4j: fg, Profile: querycontract.ProfileLocalAuthoritative}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/edge/cloudflare?section=zones&limit=1&offset=1", nil)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		var env struct {
+			Data CloudflareEdgeResponse `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if len(env.Data.Zones) != 1 || env.Data.Count != 1 || env.Data.Offset != 1 || env.Data.NextOffset == nil || *env.Data.NextOffset != 2 {
+			t.Fatalf("section=zones page = %+v", env.Data)
+		}
+		if env.Data.Summary.TotalDNSRecords != 42 {
+			t.Fatalf("summary.total_dns_records = %d, want 42", env.Data.Summary.TotalDNSRecords)
+		}
+		if len(env.Data.SectionPagination) != 1 {
+			t.Fatalf("section_pagination = %+v, want ONLY requested section 'zones' (no false exact 0 totals or mismatched dns_records pagination)", env.Data.SectionPagination)
+		}
+		zp, ok := env.Data.SectionPagination["zones"]
+		if !ok || !zp.Truncated || !zp.Pagination.HasMore || zp.Pagination.NextArgs["section"] != "zones" {
+			t.Fatalf("zones section_pagination = %+v", zp)
+		}
+		for _, skipped := range []string{"dns_records", "waf_rulesets", "access_apps"} {
+			if _, exists := env.Data.SectionPagination[skipped]; exists {
+				t.Fatalf("unrequested section %q must be omitted from section_pagination", skipped)
+			}
+		}
+	})
 }

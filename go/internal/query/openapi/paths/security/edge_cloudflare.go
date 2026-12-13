@@ -120,9 +120,8 @@ const edgeCloudflareRoutes = `
                     "count": {"type": "integer", "description": "Number of DNS records returned on this page."},
                     "limit": {"type": "integer", "description": "Applied page limit."},
                     "offset": {"type": "integer", "description": "Applied pagination offset for the primary/selected section."},
-                    "next_offset": {"type": "integer", "description": "Next zero-based pagination offset for the primary/selected section when truncated is true."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based pagination offset for the primary/selected section when truncated is true; null when complete or past the maximum offset."},
                     "truncated": {"type": "boolean", "description": "True when additional records exist beyond this page for the primary/selected section."},
-                    "section": {"type": "string", "enum": ["all", "dns_records", "zones", "waf_rulesets", "access_apps"], "description": "Echoed active pagination section when supplied."},
                     "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata for the primary/selected section."},
                     "section_pagination": {
                       "type": "object",
@@ -135,7 +134,7 @@ const edgeCloudflareRoutes = `
                           "count": {"type": "integer", "description": "Items returned in this section."},
                           "limit": {"type": "integer", "description": "Applied section page limit."},
                           "offset": {"type": "integer", "description": "Applied section offset."},
-                          "next_offset": {"type": "integer", "description": "Next section offset when truncated is true."},
+                          "next_offset": {"type": ["integer", "null"], "description": "Next section offset when truncated is true; null when complete or past the maximum offset."},
                           "truncated": {"type": "boolean", "description": "True when additional items exist in this section."},
                           "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata for this section."}
                         }

@@ -34,7 +34,7 @@ var (
 	remediationProgressKeys = []string{
 		"account_id", "region", "resource_type", "cve_id", "project_key",
 		"baseline_date", "baseline_window_days", "current_date",
-		"max_deltas", "max_tickets", "offset",
+		"max_deltas", "max_tickets", "section", "offset",
 	}
 	trustedAdvisorSummaryKeys = []string{
 		"account_id", "check_id", "status", "source", "aws_service",

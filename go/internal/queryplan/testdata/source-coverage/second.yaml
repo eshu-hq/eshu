@@ -236,7 +236,7 @@ source_coverage:
         count: 1
         non_hot:
           class: keyed_support
-          source_sha256: a17ac67043e8cb90233a6c9828ecbe126d1ea0e82e6def3d6bfa771dbccda107
+          source_sha256: 3a3cb68f5fe13db5d0b1cc940fc176ddd34a796f9b515aa310df0a814a0636e1
           key_bound: single_key
           max_results: 201
       - symbol: "(*Handler).listVersions"
@@ -527,7 +527,7 @@ source_coverage:
       - {symbol: "(*Handler).listSecurityGroups", count: 4, non_hot: {class: keyed_support, source_sha256: 2b2d85c0c951003355dedb71f8dc25107cdf680d007200c710724f2d2c6ff0ed, key_bound: bounded_key_batch, max_keys: 1000, max_results: 10000}}
   - file: security/edge_cloudflare.go
     calls:
-      - {symbol: "(*Handler).listCloudflareEdge", count: 2, non_hot: {class: keyed_support, source_sha256: b00f08cd70c58fcf26964d84326898c1b871a914bcba4c1be37ac8658f8ab183, key_bound: single_key, max_results: 101}}
+      - {symbol: "(*Handler).listCloudflareEdge", count: 2, non_hot: {class: keyed_support, source_sha256: 749c5cedca0973d81f5d6eb3cd334b7b9bbbcfa59063591735afc9e308bada4f, key_bound: single_key, max_results: 101}}
       - {symbol: "(*Handler).fetchCloudflareInventoryBucket", count: 1, non_hot: {class: keyed_support, source_sha256: 10c3423295671ea562d5223be0d469ae1446e89910fb92a8e6cfa08b811ebef7, key_bound: single_key, max_results: 101}}
       - {symbol: "(*Handler).hydrateCloudflareDownstreamToxicHosts", count: 2, non_hot: {class: keyed_support, source_sha256: fb88c95f40351749d135428876c17c776f6e5660d78f16467e7fadb5ccb44fdf, key_bound: bounded_key_batch, max_keys: 100, max_results: 100}}
   - file: impact/host/reads.go

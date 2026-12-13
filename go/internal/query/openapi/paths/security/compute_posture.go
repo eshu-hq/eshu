@@ -87,7 +87,7 @@ const securityComputePostureRoutes = `
                     },
                     "limit": {"type": "integer", "description": "Applied group limit."},
                     "offset": {"type": "integer", "description": "Applied zero-based group offset."},
-                    "next_offset": {"type": "integer", "description": "Next zero-based group offset when truncated is true."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based group offset when truncated is true; null when complete or past the maximum offset."},
                     "truncated": {"type": "boolean", "description": "True when additional groups exist beyond limit."},
                     "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata for grouped compute posture buckets."},
                     "filters": {"type": "object", "description": "Echoed query filters applied by the handler.", "additionalProperties": true},

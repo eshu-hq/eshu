@@ -155,6 +155,34 @@ ORDER BY p.ecosystem, p.normalized_name, p.uid
 LIMIT $limit`, params
 }
 
+func packageRegistryPackagesScopedNameCypher(ecosystem, name string, allowedPackageIDs []string, after *packageListCursor, limit int) (string, map[string]any) {
+	params := map[string]any{
+		"limit":               limit,
+		"ecosystem":           ecosystem,
+		"name":                name,
+		"allowed_package_ids": allowedPackageIDs,
+	}
+	whereClause := "WHERE p.uid IN $allowed_package_ids AND p.ecosystem = $ecosystem AND p.normalized_name = $name"
+	if after != nil {
+		whereClause += " AND " + applyPackageCursorPredicate(params, after)
+	}
+	return "MATCH (p:Package)\n" + whereClause + `
+RETURN p.uid AS package_id,
+       p.ecosystem AS ecosystem,
+       p.registry AS registry,
+       p.namespace AS namespace,
+       p.normalized_name AS normalized_name,
+       p.purl AS purl,
+       p.bom_ref AS bom_ref,
+       p.package_manager AS package_manager,
+       p.source_path AS source_path,
+       p.source_specific_id AS source_specific_id,
+       p.visibility AS visibility,
+       p.source_confidence AS source_confidence
+ORDER BY p.ecosystem, p.normalized_name, p.uid
+LIMIT $limit`, params
+}
+
 // packageRegistryAnchorVisibilityCypher resolves one Package node's
 // visibility by its indexed uid (uidConstraintLabels includes "Package"), so
 // the scoped-access gate can decide public-vs-gated before running the full

@@ -64,7 +64,7 @@ const securityRemediationRoutes = `
                     "total_candidates": {"type": "integer", "description": "Total distinct remediation candidates evaluated before limit truncation."},
                     "limit": {"type": "integer", "description": "Applied action limit."},
                     "offset": {"type": "integer", "description": "Applied zero-based action offset."},
-                    "next_offset": {"type": "integer", "description": "Next zero-based action offset when truncated is true."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based action offset when truncated is true; null when complete or past the maximum offset."},
                     "truncated": {"type": "boolean", "description": "True when total_candidates exceeded offset + limit."},
                     "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata over total_candidates."},
                     "filters": {"type": "object", "description": "Echoed query filters applied by the handler.", "additionalProperties": true},
