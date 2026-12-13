@@ -65,6 +65,10 @@ func (h *CodeHandler) handleCypherQuery(w http.ResponseWriter, r *http.Request) 
 		writeCypherQueryError(w, r, readOnlyCypherCapability, http.StatusBadRequest, ErrorCodeInvalidArgument, err.Error())
 		return
 	}
+	if req.Limit < 0 {
+		writeCypherQueryError(w, r, readOnlyCypherCapability, http.StatusBadRequest, ErrorCodeInvalidArgument, "limit must be >= 1")
+		return
+	}
 
 	if req.CypherQuery == "" {
 		writeCypherQueryError(w, r, readOnlyCypherCapability, http.StatusBadRequest, ErrorCodeInvalidArgument, "cypher_query is required")
@@ -407,6 +411,10 @@ func (h *CodeHandler) handleVisualizeQuery(w http.ResponseWriter, r *http.Reques
 	}
 	if err := validateCypherOffset(req.Offset); err != nil {
 		writeCypherQueryError(w, r, visualizationGraphQueryCapability, http.StatusBadRequest, ErrorCodeInvalidArgument, err.Error())
+		return
+	}
+	if req.Limit < 0 {
+		writeCypherQueryError(w, r, visualizationGraphQueryCapability, http.StatusBadRequest, ErrorCodeInvalidArgument, "limit must be >= 1")
 		return
 	}
 

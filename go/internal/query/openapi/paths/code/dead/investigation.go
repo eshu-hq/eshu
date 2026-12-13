@@ -25,7 +25,7 @@ const Investigation = `
                 "properties": {
                   "repo_id": {"type": "string", "description": "Optional repository selector (canonical ID, name, slug, or path)"},
                   "language": {"type": "string", "description": "Optional parser language filter such as go, python, typescript, tsx, javascript, java, rust, c, cpp, csharp, or sql"},
-                  "limit": {"type": "integer", "description": "Maximum active candidates to return after policy filtering (default 100, max 500).", "default": 100},
+                  "limit": {"type": "integer", "description": "Maximum active candidates to return after policy filtering (default 100, max 500).", "default": 100, "minimum": 1, "maximum": 500},
                   "offset": {"type": "integer", "description": "Zero-based offset across active candidates for paging.", "default": 0},
                   "exclude_decorated_with": {
                     "type": "array",
@@ -58,6 +58,7 @@ const Investigation = `
                     "suppressed_truncated": {"type": "boolean", "description": "True when suppressed modeled-root examples exceeded the bounded suppressed bucket, whose size is suppressed_limit."},
                     "suppressed_limit": {"type": "integer", "description": "Maximum rows the suppressed bucket may carry: the smaller of the request limit and 50."},
                     "next_offset": {"type": "integer", "nullable": true, "description": "Next active-candidate offset to request when truncated is true; null when the page is complete."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata emitted by deadcode.Analyzer.HandleDeadCodeInvestigation."},
                     "candidate_scan_limit": {"type": "integer", "description": "Maximum raw candidate rows the investigation may inspect across all selected candidate labels before policy exclusions."},
                     "candidate_scan_limit_per_label": {"type": "integer", "description": "Maximum share one candidate label may consume from the investigation's shared raw-row limit."},
                     "candidate_scan_pages": {"type": "integer", "description": "Number of raw candidate pages read before returning the investigation packet."},

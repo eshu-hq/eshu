@@ -288,7 +288,18 @@ func parseProgressRequest(r *http.Request) (remediation.ProgressRequest, FilterS
 		}
 		windowDays = parsed
 	}
+	limit := 0
+	if raw := strings.TrimSpace(q.Get("limit")); raw != "" {
+		parsed, perr := strconv.Atoi(raw)
+		if perr != nil || parsed < 1 || parsed > MaxBoundLimit {
+			return remediation.ProgressRequest{}, FilterSummary{}, fmt.Errorf("limit must be an integer between 1 and %d", MaxBoundLimit)
+		}
+		limit = parsed
+	}
 	maxDeltas := DefaultMaxDeltas
+	if limit > 0 {
+		maxDeltas = limit
+	}
 	if raw := strings.TrimSpace(q.Get("max_deltas")); raw != "" {
 		parsed, perr := strconv.Atoi(raw)
 		if perr != nil || parsed < 1 || parsed > MaxBoundLimit {
@@ -297,6 +308,9 @@ func parseProgressRequest(r *http.Request) (remediation.ProgressRequest, FilterS
 		maxDeltas = parsed
 	}
 	maxTickets := DefaultMaxTickets
+	if limit > 0 {
+		maxTickets = limit
+	}
 	if raw := strings.TrimSpace(q.Get("max_tickets")); raw != "" {
 		parsed, perr := strconv.Atoi(raw)
 		if perr != nil || parsed < 1 || parsed > MaxBoundLimit {
@@ -323,6 +337,12 @@ func parseProgressRequest(r *http.Request) (remediation.ProgressRequest, FilterS
 		}
 	}
 
+	maxScanLapseWarnings := DefaultMaxScanLapseWarnings
+	maxAccounts := DefaultMaxAccounts
+	if limit > 0 {
+		maxScanLapseWarnings = limit
+		maxAccounts = limit
+	}
 	req := remediation.ProgressRequest{
 		AccountID:            accountID,
 		Region:               region,
@@ -335,8 +355,8 @@ func parseProgressRequest(r *http.Request) (remediation.ProgressRequest, FilterS
 		Section:              section,
 		MaxDeltas:            maxDeltas,
 		MaxTickets:           maxTickets,
-		MaxScanLapseWarnings: DefaultMaxScanLapseWarnings,
-		MaxAccounts:          DefaultMaxAccounts,
+		MaxScanLapseWarnings: maxScanLapseWarnings,
+		MaxAccounts:          maxAccounts,
 		Offset:               offset,
 	}
 	summary := FilterSummary{
@@ -349,6 +369,7 @@ func parseProgressRequest(r *http.Request) (remediation.ProgressRequest, FilterS
 		BaselineWindowDays: windowDays,
 		CurrentDate:        currentRaw,
 		Section:            section,
+		Limit:              limit,
 		MaxDeltas:          maxDeltas,
 		MaxTickets:         maxTickets,
 		Offset:             offset,

@@ -121,6 +121,10 @@ func (h *CodeHandler) handleHardcodedSecretInvestigation(w http.ResponseWriter, 
 		)
 		return
 	}
+	if req.Limit < 0 {
+		WriteError(w, http.StatusBadRequest, "limit must be >= 1")
+		return
+	}
 	if req.Offset < 0 {
 		WriteError(w, http.StatusBadRequest, "offset must be >= 0")
 		return

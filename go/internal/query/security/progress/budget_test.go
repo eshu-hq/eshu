@@ -231,4 +231,30 @@ func TestFitResponseBudgetTrimsWarningsFirstAndBudgetsEscapedMCPBytes(t *testing
 			t.Fatalf("expected scan_lapse_warnings_limit_reached omission with Total=500, got %+v", env.Truth.Omissions)
 		}
 	})
+
+	t.Run("handler honors limit param and rejects out-of-range limit", func(t *testing.T) {
+		t.Parallel()
+
+		eval := &stubEvaluator{report: remediation.ProgressReport{Truth: remediation.TruthMetadata{EvaluatedAt: now}}}
+		mux := http.NewServeMux()
+		(&Handler{Service: eval, Profile: querycontract.ProfileProduction}).Mount(mux)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/remediation/progress?limit=7", nil)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("limit=7 status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+		if eval.lastReq.MaxDeltas != 7 || eval.lastReq.MaxTickets != 7 {
+			t.Fatalf("MaxDeltas=%d MaxTickets=%d, want 7 and 7", eval.lastReq.MaxDeltas, eval.lastReq.MaxTickets)
+		}
+		for _, bad := range []string{"0", "-1", "501", "abc"} {
+			req = httptest.NewRequest(http.MethodGet, "/api/v0/security/remediation/progress?limit="+bad, nil)
+			rec = httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("limit=%s status = %d, want 400; body=%s", bad, rec.Code, rec.Body.String())
+			}
+		}
+	})
 }

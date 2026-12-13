@@ -41,10 +41,21 @@ func (h *CodeHandler) handleImportDependencyInvestigation(w http.ResponseWriter,
 	)
 	defer span.End()
 
-	var req codemodel.ImportDependencyRequest
-	if err := ReadJSON(r, &req); err != nil {
+	var wire struct {
+		codemodel.ImportDependencyRequest
+		Limit *int `json:"limit"`
+	}
+	if err := ReadJSON(r, &wire); err != nil {
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	req := wire.ImportDependencyRequest
+	if wire.Limit != nil {
+		if *wire.Limit < 1 {
+			WriteError(w, http.StatusBadRequest, "limit must be >= 1")
+			return
+		}
+		req.Limit = *wire.Limit
 	}
 	if querycontract.CapabilityUnsupported(h.profile(), importDependencyCapability) {
 		WriteContractError(

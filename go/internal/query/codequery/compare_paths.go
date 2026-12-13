@@ -153,6 +153,7 @@ func bfsComparePaths(
 type comparePathsRequest struct {
 	chain.Request
 	MaxPaths int `json:"max_paths"`
+	Limit    int `json:"limit"`
 }
 
 // handleCompareCodePaths serves POST /api/v0/code/call-chain/compare: up
@@ -189,6 +190,21 @@ func (h *CodeHandler) handleCompareCodePaths(w http.ResponseWriter, r *http.Requ
 	if req.CrossRepo {
 		WriteError(w, http.StatusBadRequest, "cross_repo compare is not supported; scope both entities to repo_id")
 		return
+	}
+	if req.Limit < 0 || req.Limit > CompareMaxPaths {
+		WriteError(w, http.StatusBadRequest, fmt.Sprintf("limit must be between 1 and %d", CompareMaxPaths))
+		return
+	}
+	if req.MaxPaths < 0 {
+		WriteError(w, http.StatusBadRequest, "max_paths must be >= 1")
+		return
+	}
+	if req.Limit > 0 && req.MaxPaths > 0 && req.Limit != req.MaxPaths {
+		WriteError(w, http.StatusBadRequest, "limit and max_paths must match when both are provided")
+		return
+	}
+	if req.Limit > 0 && req.MaxPaths == 0 {
+		req.MaxPaths = req.Limit
 	}
 	if req.Offset < 0 {
 		WriteError(w, http.StatusBadRequest, "offset must be >= 0")
@@ -295,6 +311,7 @@ func (h *CodeHandler) handleCompareCodePaths(w http.ResponseWriter, r *http.Requ
 			"truncated":       result.Truncated,
 			"max_depth":       depth,
 			"max_paths":       maxPaths,
+			"limit":           maxPaths,
 			"offset":          req.Offset,
 			"next_offset":     nextOffset,
 			"pagination":      pageMeta,

@@ -70,7 +70,7 @@ func (r ImportDependencyRequest) Validate() error {
 		return fmt.Errorf("limit must be <= 200")
 	}
 	if r.Limit < 0 {
-		return fmt.Errorf("limit must be >= 0")
+		return fmt.Errorf("limit must be >= 1")
 	}
 	if r.Offset < 0 {
 		return fmt.Errorf("offset must be >= 0")

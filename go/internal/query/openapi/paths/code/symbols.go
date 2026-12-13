@@ -33,7 +33,7 @@ const Symbols = `
                   "language": {"type": "string", "description": "Optional language filter"},
                   "entity_type": {"type": "string", "description": "Optional single entity type filter"},
                   "entity_types": {"type": "array", "items": {"type": "string"}, "description": "Optional entity type filters"},
-                  "limit": {"type": "integer", "default": 25, "maximum": 200},
+                  "limit": {"type": "integer", "default": 25, "minimum": 1, "maximum": 200},
                   "offset": {"type": "integer", "default": 0, "maximum": 10000}
                 }
               }
@@ -86,7 +86,7 @@ const Symbols = `
                   "decorator": {"type": "string", "description": "Optional decorator filter"},
                   "method_name": {"type": "string", "description": "Method name required for class_with_method inventory"},
                   "class_name": {"type": "string", "description": "Optional class or implementation context filter"},
-                  "limit": {"type": "integer", "default": 25, "maximum": 200},
+                  "limit": {"type": "integer", "default": 25, "minimum": 1, "maximum": 200},
                   "offset": {"type": "integer", "default": 0, "maximum": 10000}
                 }
               }
@@ -118,6 +118,7 @@ const Symbols = `
                     "offset": {"type": "integer", "description": "Page offset echoed by handleStructuralInventory."},
                     "truncated": {"type": "boolean", "description": "True when more rows exist past this page, per handleStructuralInventory."},
                     "next_offset": {"type": "integer", "description": "Next offset to request when truncated is true, per handleStructuralInventory.", "nullable": true},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata emitted by handleStructuralInventory."},
                     "source_backend": {"type": "string", "description": "Backend that served the inventory, per handleStructuralInventory."},
                     "source_cache_clip_bytes": {"type": "integer", "description": "Read-time source_cache ceiling in bytes (4096) applied to every row of this response; always present."},
                     "source_cache_clipped_rows": {"type": "integer", "description": "Number of returned rows whose source_cache was clipped; 0 when none."},
@@ -165,7 +166,7 @@ const Symbols = `
                   "target_module": {"type": "string", "description": "Optional imported or target module name anchor"},
                   "target_module_prefix": {"type": "string", "description": "Optional module-name prefix anchor (STARTS WITH); mutually exclusive with target_module, rejected when empty, counts as a scope filter"},
                   "external_only": {"type": "boolean", "description": "Exclude relative and absolute specifiers, keeping bare package names; applies only to the module-matching reads"},
-                  "limit": {"type": "integer", "default": 25, "minimum": 0, "maximum": 200},
+                  "limit": {"type": "integer", "default": 25, "minimum": 1, "maximum": 200},
                   "offset": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000}
                 }
               }
@@ -235,6 +236,7 @@ const Symbols = `
                     "truncated": {"type": "boolean", "description": "True when the answer is partial: another page exists, or (for file_import_cycles) the cycle enumeration stopped early at the 1000-cycle cap or the step budget. A capped run stays truncated on every page, including the last. Page on has_more and next_offset, not on truncated."},
                     "has_more": {"type": "boolean", "description": "True only while another page of this enumeration exists. It is false on the last page even when truncated is true."},
                     "next_offset": {"type": "integer", "nullable": true, "description": "The offset to request next, or null when has_more is false."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata emitted by codemodel.ImportDependencyResponseWithCycleEnumeration."},
                     "source_backend": {"type": "string", "description": "Backend that served the investigation, per handleImportDependencyInvestigation."},
                     "coverage": {"type": "object", "additionalProperties": true, "description": "Bounds and completeness. For file_import_cycles it carries cycle_max_length, cycle_enumeration_cap, cycle_enumeration_truncated, cycle_enumeration_stop_reason (none, cycle_cap, or step_budget), and cycle_enumeration_step_budget. It also carries cycle_edge_flags, an object with edges_considered, type_only_excluded, deferred_excluded, inferred, and flags_unknown: the deduplicated edges counted by class before anchor filtering and paging, so a client can tell how much of a result rests on inferred edges or on edges written before the flags existed."}
                   }
@@ -306,6 +308,7 @@ const Symbols = `
                     "offset": {"type": "integer", "description": "Page offset echoed by handleCallGraphMetrics."},
                     "truncated": {"type": "boolean", "description": "True when more rows exist past this page, per handleCallGraphMetrics."},
                     "next_offset": {"type": "integer", "description": "Next offset to request when truncated is true, per handleCallGraphMetrics.", "nullable": true},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata emitted by codemodel.CallGraphMetricsResponse."},
                     "source_backend": {"type": "string", "description": "Backend that served the metrics, per handleCallGraphMetrics."},
                     "coverage": {"type": "object", "description": "Bounds and completeness for the metric read, per handleCallGraphMetrics.", "additionalProperties": true}
                   }
@@ -353,7 +356,7 @@ const Symbols = `
                   "intent": {"type": "string", "description": "Optional caller intent such as explain_flow or debug_issue"},
                   "repo_id": {"type": "string", "description": "Optional repository selector (canonical ID, name, slug, or path)"},
                   "language": {"type": "string", "description": "Optional language filter"},
-                  "limit": {"type": "integer", "default": 25, "maximum": 200},
+                  "limit": {"type": "integer", "default": 25, "minimum": 1, "maximum": 200},
                   "offset": {"type": "integer", "default": 0, "maximum": 10000}
                 }
               }

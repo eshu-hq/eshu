@@ -48,6 +48,7 @@ func TestInvestigationPacketAPISupplyChainMatchesSharedBuilder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("packet.BuildSupplyChainImpactPacket() error = %v", err)
 	}
+	expected.Pagination = &packet.PacketPagination{Mode: "offset", Returned: len(expected.SourceFacts), Limit: 200, TotalCount: len(expected.SourceFacts), TotalCountAccuracy: "exact", TotalPages: 1, CurrentPage: 1}
 
 	handler := &SupplyChainHandler{
 		ImpactExplanations: &recordingSupplyChainImpactExplanationStore{row: row},

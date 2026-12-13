@@ -282,6 +282,9 @@ func (r RelationshipStoryRequest) Validate() error {
 	if r.CrossRepo && r.NormalizedQueryType() == "overrides" {
 		return errors.New("cross_repo overrides enrichment is not supported; use relationship_type OVERRIDES")
 	}
+	if r.Limit < 0 {
+		return errors.New("limit must be >= 1")
+	}
 	if r.Offset < 0 {
 		return errors.New("offset must be >= 0")
 	}

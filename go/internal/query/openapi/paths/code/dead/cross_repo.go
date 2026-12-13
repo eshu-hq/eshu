@@ -32,7 +32,7 @@ const CrossRepo = `
                     "items": {"type": "string"}
                   },
                   "language": {"type": "string", "description": "Optional parser language filter."},
-                  "limit": {"type": "integer", "description": "Maximum active producer candidates to classify (default 100, max 500).", "default": 100},
+                  "limit": {"type": "integer", "description": "Maximum active producer candidates to classify (default 100, max 500).", "default": 100, "minimum": 1, "maximum": 500},
                   "evidence_detail": {"type": "string", "enum": ["full", "handles"], "description": "Row detail for consumer evidence. full (the HTTP default) returns every evidence item on each row. handles returns at most 5 groups per row {consumer_repo_id, relationship_type, evidence_family, confidence_label, item_count}, strongest first, and at most 25 boundary items; counts, truncation markers, and truth.omissions carry what was reduced. Classification is identical in both modes. An unknown value is rejected with HTTP 400. The MCP find_cross_repo_dead_code tool defaults to handles."},
                   "exclude_decorated_with": {
                     "type": "array",

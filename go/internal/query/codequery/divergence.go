@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/codedivergence"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -70,6 +71,9 @@ func (r DivergenceFindingsRequest) validate() error {
 		string(codedivergence.KindConventionOutlier):
 	default:
 		return fmt.Errorf("kind must be one of: \"\", \"exact\", \"renamed\", \"drifted\", \"wrapper_bypass\", \"convention_outlier\" (qualified \"parallel_implementation.*\" spellings accepted)")
+	}
+	if r.Limit < 0 {
+		return fmt.Errorf("limit must be >= 1")
 	}
 	if r.Limit > divergenceFindingsMaxLimit {
 		return fmt.Errorf("limit must be <= 100")
@@ -177,6 +181,14 @@ func (h *CodeHandler) handleDivergenceFindings(w http.ResponseWriter, r *http.Re
 	if data.wrapperEmitted || data.outlierEmitted {
 		sourceBackend = "postgres_content_store+graph"
 	}
+	normLimit := req.normalizedLimit()
+	nextOffset := nextDivergenceOffset(req.Offset, data.consumed, data.truncated)
+	pageMeta := pagination.OffsetLowerBound(len(data.findings), normLimit, req.Offset, data.truncated, "")
+	if nextOffset == nil {
+		pageMeta.NextArgs = nil
+	} else if nextInt, ok := nextOffset.(int); ok {
+		pageMeta.NextArgs = map[string]any{"offset": nextInt}
+	}
 	WriteSuccess(
 		w,
 		r,
@@ -184,12 +196,13 @@ func (h *CodeHandler) handleDivergenceFindings(w http.ResponseWriter, r *http.Re
 		map[string]any{
 			"repo_id":        req.RepoID,
 			"kind":           req.Kind,
-			"limit":          req.normalizedLimit(),
+			"limit":          normLimit,
 			"offset":         req.Offset,
 			"findings":       data.findings,
 			"count":          len(data.findings),
 			"truncated":      data.truncated,
-			"next_offset":    nextDivergenceOffset(req.Offset, data.consumed, data.truncated),
+			"next_offset":    nextOffset,
+			"pagination":     pageMeta,
 			"suppressions":   data.suppressions,
 			"source_backend": sourceBackend,
 		},

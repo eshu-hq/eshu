@@ -181,3 +181,27 @@ func TestCodeHandlerCompareCodePathsUnseededEndpointsAreNotFound(t *testing.T) {
 		t.Fatalf("body = %s, want the JSON Not Found shape the sweep classifier keys on", raw)
 	}
 }
+
+func TestCodeHandlerCompareCodePathsLimitAlias(t *testing.T) {
+	t.Parallel()
+
+	handler := compareHandler(diamondCompareGraph(), GraphBackendNeo4j)
+	code, env, raw := postComparePaths(t, handler,
+		`{"repo_id":"repo-x","start_entity_id":"a","end_entity_id":"e","limit":1}`)
+	if code != http.StatusOK {
+		t.Fatalf("limit=1 status = %d, want 200; body=%s", code, raw)
+	}
+	if len(env.Data.Paths) != 1 {
+		t.Fatalf("limit=1 returned %d paths, want 1", len(env.Data.Paths))
+	}
+	for _, bad := range []string{
+		`{"repo_id":"repo-x","start_entity_id":"a","end_entity_id":"e","limit":1,"max_paths":2}`,
+		`{"repo_id":"repo-x","start_entity_id":"a","end_entity_id":"e","limit":-1}`,
+		`{"repo_id":"repo-x","start_entity_id":"a","end_entity_id":"e","limit":21}`,
+	} {
+		code, _, raw = postComparePaths(t, handler, bad)
+		if code != http.StatusBadRequest {
+			t.Fatalf("bad body %s status = %d, want 400; body=%s", bad, code, raw)
+		}
+	}
+}

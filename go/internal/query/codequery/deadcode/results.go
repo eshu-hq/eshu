@@ -76,7 +76,11 @@ func (a *Analyzer) HandleDeadCode(w http.ResponseWriter, r *http.Request) {
 		a.deps.WriteError(w, http.StatusBadRequest, fmt.Sprintf("offset must be <= %d", DeadCodeMaxOffset))
 		return
 	}
-	if req.Limit <= 0 {
+	if req.Limit < 0 {
+		a.deps.WriteError(w, http.StatusBadRequest, "limit must be >= 1")
+		return
+	}
+	if req.Limit == 0 {
 		req.Limit = codeshaping.DeadCodeDefaultLimit
 	}
 	if req.Limit > DeadCodeMaxLimit {

@@ -221,7 +221,10 @@ func normalizeCrossRepoDeadCodeRequest(req *CrossRepoDeadCodeRequest) error {
 	if strings.TrimSpace(req.RepoID) == "" {
 		return fmt.Errorf("repo_id is required")
 	}
-	if req.Limit <= 0 {
+	if req.Limit < 0 {
+		return fmt.Errorf("limit must be >= 1")
+	}
+	if req.Limit == 0 {
 		req.Limit = codeshaping.DeadCodeDefaultLimit
 	}
 	if req.Offset < 0 {

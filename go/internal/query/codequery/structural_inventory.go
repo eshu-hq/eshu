@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/taxonomy"
 
 	"github.com/eshu-hq/eshu/go/internal/query/entitysemantics"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -114,6 +115,11 @@ func (h *CodeHandler) handleStructuralInventory(w http.ResponseWriter, r *http.R
 	results := data.results
 	clippedRows := querycontract.ClipRowsSourceCache(results)
 	clippedDocstrings := querycontract.ClipRowsDocstring(results, entitysemantics.ReattachSemanticSummary)
+	nextOffset := nextStructuralInventoryOffset(req.Offset, len(results), data.truncated)
+	pageMeta := pagination.OffsetLowerBound(len(results), limit, req.Offset, data.truncated, "")
+	if nextOffset == nil {
+		pageMeta.NextArgs = nil
+	}
 	response := map[string]any{
 		"repo_id":        req.RepoID,
 		"language":       strings.TrimSpace(req.Language),
@@ -129,7 +135,8 @@ func (h *CodeHandler) handleStructuralInventory(w http.ResponseWriter, r *http.R
 		"results":        results,
 		"count":          len(results),
 		"truncated":      data.truncated,
-		"next_offset":    nextStructuralInventoryOffset(req.Offset, len(results), data.truncated),
+		"next_offset":    nextOffset,
+		"pagination":     pageMeta,
 		"source_backend": "postgres_content_store",
 	}
 	querycontract.AddSourceCacheClipMarkers(response, clippedRows)
@@ -199,6 +206,9 @@ func (h *CodeHandler) structuralInventoryData(
 }
 
 func (r StructuralInventoryRequest) validate() error {
+	if r.Limit < 0 {
+		return fmt.Errorf("limit must be >= 1")
+	}
 	if r.Limit > structuralInventoryMaxLimit {
 		return fmt.Errorf("limit must be <= 200")
 	}
