@@ -26,7 +26,7 @@ func discoverKustomizeDocumentEvidence(
 
 	appendValues := func(values []string, kind EvidenceKind, confidence float64, rationale string) {
 		for _, value := range values {
-			evidence = append(evidence, matchCatalog(
+			evidence = append(evidence, matchCatalogScoped(
 				sourceRepoID, value, filePath,
 				kind, RelDeploysFrom, confidence, rationale,
 				"kustomize", matcher, seen, extra,
@@ -34,7 +34,7 @@ func discoverKustomizeDocumentEvidence(
 		}
 	}
 
-	appendValues(withoutLocalManifestFiles(kustomizeResourceStrings(document)), EvidenceKindKustomizeResource,
+	appendValues(withoutSameRepoKustomizeRefs(withoutLocalManifestFiles(kustomizeResourceStrings(document))), EvidenceKindKustomizeResource,
 		DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindKustomizeResource),
 		"Kustomize resources source deployment config from the target repository")
 	appendValues(kustomizeHelmStrings(document), EvidenceKindKustomizeHelmChart,
@@ -106,9 +106,9 @@ func gatherObjectStrings(document map[string]any, listKey string, fieldKeys ...s
 // `s3.yaml` would otherwise tokenize to a repository named `s3` (issue #12696).
 //
 // The guard is deliberately narrow so it cannot drop real cross-repo refs:
-//   - only `.yaml`, `.yml`, and `.json` suffixes qualify, so a local directory
-//     base such as `./base` still reaches the matcher (the confidence
-//     calibration corpus scores it as a golden negative instead of dropping it);
+//   - only `.yaml`, `.yml`, and `.json` suffixes qualify, so this guard alone
+//     does not drop a local directory base such as `./base` (issue #12708's
+//     separate same-repo ref filter drops explicit `./` refs);
 //   - a URL scheme, scp-style `host:path`, or `@` disqualifies the entry, and so
 //     does any `..` segment left after `path.Clean`, so a path that escapes the
 //     repository (`../payments-service/base.yaml`, `a/../../b.yaml`) and remote

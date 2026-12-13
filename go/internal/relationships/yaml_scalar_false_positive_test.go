@@ -156,10 +156,10 @@ func TestKustomizeInlinePolicyScalarsEmitNoEvidence(t *testing.T) {
 // guard `s3.yaml` tokenized to the repo alias `s3`.
 //
 // The guard must not over-reach: a `..` path that escapes the repo (leading or
-// mid-path, after cleaning), a remote ref whose first
-// segment is a host, and a local DIRECTORY base (`./base`, no manifest
-// suffix, which the confidence calibration corpus scores as a golden
-// negative rather than dropping) all still reach the matcher.
+// mid-path, after cleaning) and a remote ref whose first segment is a host
+// still reach the matcher. A local DIRECTORY base (`./base`, no manifest
+// suffix) no longer does: issue #12708 drops explicit `./` and `/` same-repo
+// refs before scoped matching, so repo-base is absent below.
 func TestKustomizeLocalManifestFilenamesDoNotMatchCatalog(t *testing.T) {
 	t.Parallel()
 
@@ -179,7 +179,6 @@ resources:
 `
 	catalog := append(shortNamedCatalog(), CatalogEntry{RepoID: "repo-base", Aliases: []string{"base"}})
 	want := []string{
-		"KUSTOMIZE_RESOURCE_REFERENCE->repo-base",
 		"KUSTOMIZE_RESOURCE_REFERENCE->repo-billing",
 		"KUSTOMIZE_RESOURCE_REFERENCE->repo-orders",
 		"KUSTOMIZE_RESOURCE_REFERENCE->repo-payments",
@@ -259,8 +258,10 @@ dependencies:
 `
 
 // TestChartYAMLFreeTextEmitsNoEvidence proves Chart.yaml free-text fields no
-// longer reach the catalog, while the chart name, home, sources, and
+// longer reach the catalog, while URL-shaped home and sources plus
 // dependency names and repositories still emit HELM_CHART_REFERENCE evidence.
+// The chart's own name (issue #12708) emits nothing: the fixture chart is
+// named checkout-service, so repo-checkout is deliberately absent below.
 func TestChartYAMLFreeTextEmitsNoEvidence(t *testing.T) {
 	t.Parallel()
 
@@ -275,7 +276,6 @@ func TestChartYAMLFreeTextEmitsNoEvidence(t *testing.T) {
 
 	requireNoBogusShortRepoEvidence(t, evidence)
 	requirePairs(t, evidence,
-		"HELM_CHART_REFERENCE->repo-checkout",
 		"HELM_CHART_REFERENCE->repo-billing",
 		"HELM_CHART_REFERENCE->repo-orders",
 		"HELM_CHART_REFERENCE->repo-inventory",

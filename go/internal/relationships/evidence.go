@@ -143,6 +143,12 @@ func discoverFromEnvelopeWithIndex(
 
 	var evidence []EvidenceFact
 
+	// Issue #12708: Helm and Kustomize DEPLOYS_FROM discovery is skipped
+	// under test, fixture, example, and template directories. The gate is
+	// scoped to those two legs only, so other families and the parser's own
+	// EXTENDS_BASE and template-value signals stay intact.
+	helmKustomizeBlocked := hasHelmKustomizeBannedSegment(filePath)
+
 	if len(parsedFileData) > 0 {
 		evidence = append(evidence, discoverStructuredTerraformEvidence(
 			sourceRepoID, filePath, parsedFileData, matcher, seen,
@@ -150,9 +156,11 @@ func discoverFromEnvelopeWithIndex(
 		evidence = append(evidence, discoverStructuredTerragruntConfigEvidence(
 			sourceRepoID, filePath, parsedFileData, matcher, seen,
 		)...)
-		evidence = append(evidence, discoverStructuredHelmEvidence(
-			sourceRepoID, filePath, parsedFileData, matcher, seen,
-		)...)
+		if !helmKustomizeBlocked {
+			evidence = append(evidence, discoverStructuredHelmEvidence(
+				sourceRepoID, filePath, parsedFileData, matcher, seen,
+			)...)
+		}
 		evidence = append(evidence, discoverStructuredArgoCDEvidence(
 			sourceRepoID, filePath, parsedFileData, matcher, seen, stats,
 		)...)
@@ -180,6 +188,9 @@ func discoverFromEnvelopeWithIndex(
 		evidence = append(evidence, discoverTerraformEvidence(
 			sourceRepoID, filePath, content, commitSHA, matcher, seen,
 		)...)
+	case helmKustomizeBlocked && (isHelmArtifact(artifactType, filePath) || isKustomizeArtifact(filePath)):
+		// #12708: no Helm or Kustomize DEPLOYS_FROM under a banned segment,
+		// and no fall-through into another extractor for that file.
 	case isHelmArtifact(artifactType, filePath):
 		evidence = append(evidence, discoverHelmEvidence(
 			sourceRepoID, filePath, content, commitSHA, matcher, seen,
@@ -314,7 +325,7 @@ func discoverHelmEvidence(
 	var evidence []EvidenceFact
 	for _, document := range parseYAMLDocuments(content) {
 		for _, candidate := range helmChartReferenceStrings(document) {
-			evidence = append(evidence, matchCatalog(
+			evidence = append(evidence, matchCatalogScoped(
 				sourceRepoID, candidate, filePath,
 				evidenceKind, RelDeploysFrom, confidence, rationale,
 				"helm", matcher, seen, extra,
@@ -326,19 +337,25 @@ func discoverHelmEvidence(
 }
 
 // helmChartReferenceStrings returns the Chart.yaml values that name a
-// deployment source: the chart `name`, `home`, each `sources` entry, and each
-// dependency `name` and `repository`. Free-text fields (description,
-// keywords, maintainers, annotations, appVersion) are deliberately not read.
-// Dependency repositories are normalized the same way the structured path
-// normalizes them, so a `file://../checkout` dependency matches the same value
-// on both paths and dedupes through `seen`.
+// deployment source: URL-shaped `home` and `sources` entries, plus each
+// dependency `name` and `repository`. The chart's own `name` is never a
+// candidate: a shared chart library defining a chart named after a
+// downstream service must not gain an inverted edge to that service (issue
+// #12708). Bare non-URL `home` or `sources` words are also ignored.
+// Free-text fields (description, keywords, maintainers, annotations,
+// appVersion) are deliberately not read. Dependency repositories are
+// normalized the same way the structured path normalizes them, so a
+// `file://../checkout` dependency matches the same value on both paths and
+// dedupes through `seen`.
 func helmChartReferenceStrings(document map[string]any) []string {
 	var result []string
-	result = append(result, gatherStrings(document, "sources")...)
-	for _, key := range []string{"name", "home"} {
-		if value := stringValue(document[key]); value != "" {
-			result = append(result, value)
+	for _, source := range gatherStrings(document, "sources") {
+		if isURLShapedRef(source) {
+			result = append(result, source)
 		}
+	}
+	if home := stringValue(document["home"]); home != "" && isURLShapedRef(home) {
+		result = append(result, home)
 	}
 	result = append(result, gatherObjectStrings(document, "dependencies", "name")...)
 	for _, repository := range gatherObjectStrings(document, "dependencies", "repository") {
