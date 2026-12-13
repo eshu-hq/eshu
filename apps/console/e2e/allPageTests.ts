@@ -37,6 +37,8 @@ import { pageTest as pt_exposurePathAdvanced } from "./pages/exposurePathAdvance
 import { pageTest as pt_findings } from "./pages/findings.e2e.ts";
 import { pageTest as pt_freshnessCausality } from "./pages/freshnessCausality.e2e.ts";
 import { pageTest as pt_iac } from "./pages/iac.e2e.ts";
+import { pageTest as pt_iacModules } from "./pages/iacModules.e2e.ts";
+import { pageTest as pt_iacProviders } from "./pages/iacProviders.e2e.ts";
 import { pageTest as pt_images } from "./pages/images.e2e.ts";
 import { pageTest as pt_impact } from "./pages/impact.e2e.ts";
 import { pageTest as pt_impactDeployment } from "./pages/impactDeployment.e2e.ts";
@@ -128,6 +130,8 @@ export const allTests: readonly PageTest[] = [
   pt_findings,
   pt_freshnessCausality,
   pt_iac,
+  pt_iacModules,
+  pt_iacProviders,
   pt_images,
   pt_impact,
   pt_impactDeployment,

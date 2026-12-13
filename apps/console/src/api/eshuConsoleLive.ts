@@ -14,7 +14,11 @@
 import type { EshuApiClient } from "./client";
 import { loadCollectorReadiness, type CollectorReadinessRow } from "./collectorReadiness";
 import type { EshuTruth, TruthLevel, FreshnessState } from "./envelope";
-import type { AdvisoryCatalogCursor, AdvisoryCatalogSummary } from "./eshuConsoleAdvisories";
+import type {
+  AdvisoryCatalogCursor,
+  AdvisoryCatalogSummary,
+  AdvisoryRow,
+} from "./eshuConsoleAdvisories";
 import {
   emptyRuntime,
   loadAdvisories,
@@ -34,8 +38,10 @@ import {
 } from "./eshuConsoleSections";
 import type { SectionContext } from "./eshuConsoleSections";
 import type { VulnerabilityPage, VulnerabilityStatus } from "./eshuConsoleVulnerabilities";
+import type { IacResourceRow } from "./iacResources";
 import { loadImages } from "./imageInventory";
 import type { ImagePage, ImageRow } from "./imageInventory";
+import type { SbomEvidenceRow } from "./sbomEvidence";
 // severityFromCvss stays re-exported from this module for existing consumers.
 export { severityFromCvss } from "./eshuConsoleSections";
 
@@ -44,6 +50,9 @@ export { severityFromCvss } from "./eshuConsoleSections";
 // row type is re-exported here so console view-model consumers have a single
 // import surface for live API row shapes.
 export type { CloudResourceRow } from "./cloudResources";
+export type { IacResourceRow } from "./iacResources";
+export type { AdvisoryRow } from "./eshuConsoleAdvisories";
+export type { SbomEvidenceRow } from "./sbomEvidence";
 
 export type SectionProvenance = "demo" | "live" | "empty" | "loading" | "unavailable";
 
@@ -205,40 +214,6 @@ export interface DependencyPage {
   readonly truth: EshuTruth | null;
 }
 
-// IacResourceRow is one Terraform/IaC node from GET /api/v0/iac/resources. The
-// list defaults to Terraform resources; provider/service/category/module and
-// source locations are present only on canonically attributed nodes, so they may
-// be empty/null for tfstate-only rows.
-export interface IacResourceRow {
-  readonly category: string;
-  readonly id: string;
-  readonly kind: string;
-  readonly lineNumber: number | null;
-  readonly resourceName: string;
-  readonly name: string;
-  readonly type: string;
-  readonly provider: string;
-  readonly service: string;
-  readonly module: string;
-  readonly repoId: string;
-  readonly relativePath: string;
-}
-
-// AdvisoryRow is one row of the browsable vulnerability-intelligence catalog
-// (GET /api/v0/supply-chain/advisories). Unlike VulnRow it is known source
-// intelligence only and does not imply service reachability or impact.
-export interface AdvisoryRow {
-  readonly id: string;
-  readonly cveId: string;
-  readonly ghsaId: string;
-  readonly severity: string;
-  readonly cvss: number;
-  readonly kev: boolean;
-  readonly ecosystems: readonly string[];
-  readonly packageIds: readonly string[];
-  readonly publishedAt: string;
-}
-
 export interface SeriesBundle {
   readonly ingestRate: readonly number[];
   readonly queueDepth: readonly number[];
@@ -265,18 +240,6 @@ export interface ArgoCDAppRow {
   readonly kind: string;
   readonly source: string;
   readonly sourceIndexed: boolean;
-}
-
-// SbomEvidenceRow is the cheap SBOM/attestation rollup the snapshot carries so
-// the dashboard can show whether supply-chain attestation evidence exists at a
-// glance. The full subject browse + per-subject provenance live on the SBOM
-// page (see api/sbomEvidence.ts), which calls the same reducer-owned endpoints
-// directly. total/verified are counts only; this row adds no new graph reads.
-export interface SbomEvidenceRow {
-  readonly total: number;
-  readonly verified: number;
-  readonly sbomCount: number;
-  readonly attestationCount: number;
 }
 
 // isAbortError reports whether a thrown value is a request-abort (not a real

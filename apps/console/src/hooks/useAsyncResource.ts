@@ -1,5 +1,8 @@
 // Sanctioned async-loader hook for console pages (#12038).
 // Keeps effect lifecycle, cancellation, and error handling outside page components.
+// Each request gets its own AbortSignal; the hook aborts it when deps change,
+// when enabled flips false, and on unmount, so an in-flight HTTP read is
+// cancelled rather than merely ignored. Zero-argument fetchers stay valid.
 import { useEffect, useRef, useState } from "react";
 import type { DependencyList } from "react";
 
@@ -19,7 +22,7 @@ export interface AsyncResourceOptions<T> {
 }
 
 export function useAsyncResource<T>(
-  fetcher: () => Promise<T>,
+  fetcher: (signal: AbortSignal) => Promise<T>,
   deps: DependencyList,
   options: AsyncResourceOptions<T>,
 ): AsyncResourceState<T> {
@@ -65,6 +68,7 @@ export function useAsyncResource<T>(
       return;
     }
     let active = true;
+    const controller = new AbortController();
     setLoading(true);
     setError(null);
     if (resetDataOnReload) {
@@ -72,7 +76,7 @@ export function useAsyncResource<T>(
     }
 
     fetcherRef
-      .current()
+      .current(controller.signal)
       .then((res) => {
         if (!active) return;
         setData(res);
@@ -92,6 +96,7 @@ export function useAsyncResource<T>(
 
     return () => {
       active = false;
+      controller.abort();
     };
   }, [enabled, resetDataOnReload, depsVersion]);
 

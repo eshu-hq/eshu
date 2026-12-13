@@ -9,7 +9,9 @@ import type { Page } from "playwright";
 import { handleBootRouteExt } from "./mockApiBootExt.ts";
 import { handleCloudRoute } from "./mockApiCloud.ts";
 import { handleDependencyRoute } from "./mockApiDependencies.ts";
+import { handleIacRoute } from "./mockApiIac.ts";
 import { handleImpactRoute } from "./mockApiImpact.ts";
+import { handleRepositoriesRoute } from "./mockApiRepositories.ts";
 import { handlePageRoute } from "./mockApiPages.ts";
 
 export const truth = {
@@ -66,93 +68,7 @@ export async function installMockApi(page: Page): Promise<void> {
     }
 
     // ── Boot: repositories ──
-    if (method === "GET" && path === "/api/v0/repositories") {
-      return route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(
-          envelope(
-            {
-              repositories: [
-                {
-                  id: "repository:checkout-service",
-                  name: "checkout-service",
-                  repo_slug: "sample/checkout-service",
-                  remote_url: "https://git.example.test/sample/checkout-service",
-                  is_dependency: false,
-                  group_key: "sample",
-                  group_source: "e2e_mock",
-                  group_truth: "exact",
-                  group_kind: "product",
-                  group_reason: "E2E mock fixture",
-                },
-                {
-                  id: "repository:payments-api",
-                  name: "payments-api",
-                  repo_slug: "sample/payments-api",
-                  remote_url: "https://git.example.test/sample/payments-api",
-                  is_dependency: false,
-                  group_key: "sample",
-                  group_source: "e2e_mock",
-                  group_truth: "exact",
-                  group_kind: "product",
-                  group_reason: "E2E mock fixture",
-                },
-                {
-                  id: "repository:ledger-service",
-                  name: "ledger-service",
-                  repo_slug: "sample/ledger-service",
-                  remote_url: "https://git.example.test/sample/ledger-service",
-                  is_dependency: false,
-                  group_key: "sample",
-                  group_source: "e2e_mock",
-                  group_truth: "exact",
-                  group_kind: "product",
-                  group_reason: "E2E mock fixture",
-                },
-                {
-                  id: "repository:lib-common",
-                  name: "lib-common",
-                  repo_slug: "sample/lib-common",
-                  remote_url: "https://git.example.test/sample/lib-common",
-                  is_dependency: false,
-                  group_key: "sample",
-                  group_source: "e2e_mock",
-                  group_truth: "exact",
-                  group_kind: "product",
-                  group_reason: "E2E mock fixture",
-                },
-                {
-                  id: "repository:infra-config",
-                  name: "infra-config",
-                  repo_slug: "sample/infra-config",
-                  remote_url: "https://git.example.test/sample/infra-config",
-                  is_dependency: false,
-                  group_key: "sample",
-                  group_source: "e2e_mock",
-                  group_truth: "exact",
-                  group_kind: "product",
-                  group_reason: "E2E mock fixture",
-                },
-                {
-                  id: "repository:frontend-app",
-                  name: "frontend-app",
-                  repo_slug: "sample/frontend-app",
-                  remote_url: "https://git.example.test/sample/frontend-app",
-                  is_dependency: false,
-                  group_key: "sample",
-                  group_source: "e2e_mock",
-                  group_truth: "exact",
-                  group_kind: "product",
-                  group_reason: "E2E mock fixture",
-                },
-              ],
-            },
-            "repositories.list",
-          ),
-        ),
-      });
-    }
+    if (await handleRepositoriesRoute(route, path, method)) return;
 
     // ── Boot: catalog ──
     if (method === "GET" && path === "/api/v0/catalog") {
@@ -359,26 +275,8 @@ export async function installMockApi(page: Page): Promise<void> {
       });
     }
 
-    // ── Boot: IaC resources ──
-    if (method === "GET" && path === "/api/v0/iac/resources") {
-      return route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(
-          envelope(
-            [
-              {
-                resource_type: "aws_lb",
-                resource_id: "frontend-lb",
-                repo_slug: "sample/infra-config",
-                management: "managed",
-              },
-            ],
-            "iac.resources",
-          ),
-        ),
-      });
-    }
+    // ── Boot + page: IaC inventory and Terraform catalogs (wire-faithful) ──
+    if (await handleIacRoute(route, path, method, params)) return;
 
     if (await handleBootRouteExt(route, path, method, params)) return;
 

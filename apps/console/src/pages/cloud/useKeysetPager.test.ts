@@ -157,3 +157,73 @@ describe("useKeysetPager", () => {
     expect(loader.calls).toHaveLength(0);
   });
 });
+
+describe("useKeysetPager cancellation", () => {
+  function signalPager(scope: string, enabled: boolean, resetDataOnReload = false) {
+    return {
+      enabled,
+      scopeKey: scope,
+      nextCursor: (page: Page) => page.next,
+      cursorKey: (cursor: string | null) => cursor ?? "",
+      fallbackError: "failed",
+      resetDataOnReload,
+    };
+  }
+
+  it("passes each request its own signal and aborts it when the scope changes", async () => {
+    const signals: AbortSignal[] = [];
+    const load = (_cursor: string | null, signal: AbortSignal) => {
+      signals.push(signal);
+      return new Promise<Page>(() => undefined);
+    };
+    const { rerender } = renderHook(
+      ({ scope }) => useKeysetPager<string, Page>({ ...signalPager(scope, true), load }),
+      { initialProps: { scope: "a" } },
+    );
+    await waitFor(() => expect(signals).toHaveLength(1));
+
+    rerender({ scope: "b" });
+
+    expect(signals[0]?.aborted).toBe(true);
+    await waitFor(() => expect(signals).toHaveLength(2));
+    expect(signals[1]?.aborted).toBe(false);
+  });
+
+  it("aborts the active page and goes idle when disabled", async () => {
+    const signals: AbortSignal[] = [];
+    const load = (_cursor: string | null, signal: AbortSignal) => {
+      signals.push(signal);
+      return new Promise<Page>(() => undefined);
+    };
+    const { result, rerender } = renderHook(
+      ({ enabled }) => useKeysetPager<string, Page>({ ...signalPager("a", enabled), load }),
+      { initialProps: { enabled: true } },
+    );
+    await waitFor(() => expect(signals).toHaveLength(1));
+
+    rerender({ enabled: false });
+
+    expect(signals[0]?.aborted).toBe(true);
+    expect(result.current.loading).toBe(false);
+    expect(result.current.error).toBeNull();
+  });
+
+  it("does not revive the previous page after a disable and re-enable when reset is on", async () => {
+    const pending: ((page: Page) => void)[] = [];
+    const load = () => new Promise<Page>((resolve) => pending.push(resolve));
+    const { result, rerender } = renderHook(
+      ({ enabled }) => useKeysetPager<string, Page>({ ...signalPager("a", enabled, true), load }),
+      { initialProps: { enabled: true } },
+    );
+    await waitFor(() => expect(pending).toHaveLength(1));
+    await act(async () => pending[0]?.({ label: "private", next: null }));
+    expect(result.current.page?.label).toBe("private");
+
+    rerender({ enabled: false });
+    expect(result.current.page).toBeNull();
+    rerender({ enabled: true });
+
+    expect(result.current.page).toBeNull();
+    expect(result.current.loading).toBe(true);
+  });
+});

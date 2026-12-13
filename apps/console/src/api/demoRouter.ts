@@ -156,6 +156,26 @@ export async function demoResponse(
     }
     return { capability: "iac.management_status.explain", data: managementExplanation };
   }
+  if (
+    method === "GET" &&
+    (path === "/api/v0/terraform/providers" || path === "/api/v0/terraform/modules")
+  ) {
+    const { terraformCatalogResponse } = await import("./demoTerraformCatalog");
+    const capability =
+      path === "/api/v0/terraform/providers"
+        ? "terraform_catalog.providers.list"
+        : "terraform_catalog.modules.list";
+    const result = terraformCatalogResponse(path, params);
+    if (result === null) return null;
+    if (!result.ok) {
+      return {
+        capability,
+        data: null,
+        error: { code: "invalid_argument", message: result.detail },
+      };
+    }
+    return { capability, data: result.data };
+  }
   if (method === "POST" && path === "/api/v0/impact/blast-radius") {
     const { blastRadius, impactScopeMessage, isDemoImpactRequest } =
       await import("./demoImpactFixtures");

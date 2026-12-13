@@ -9,7 +9,21 @@
 import type { EshuApiClient } from "./client";
 import { EshuEnvelopeError, type EshuTruth } from "./envelope";
 import { severityFromCvss } from "./eshuConsoleLive";
-import type { AdvisoryRow } from "./eshuConsoleLive";
+
+// AdvisoryRow is one row of the browsable vulnerability-intelligence catalog
+// (GET /api/v0/supply-chain/advisories). Unlike VulnRow it is known source
+// intelligence only and does not imply service reachability or impact.
+export interface AdvisoryRow {
+  readonly id: string;
+  readonly cveId: string;
+  readonly ghsaId: string;
+  readonly severity: string;
+  readonly cvss: number;
+  readonly kev: boolean;
+  readonly ecosystems: readonly string[];
+  readonly packageIds: readonly string[];
+  readonly publishedAt: string;
+}
 
 // AdvisoryCatalogCursor is the keyset continuation a catalog page returns when
 // more rows exist. Pass both fields to the next request.
