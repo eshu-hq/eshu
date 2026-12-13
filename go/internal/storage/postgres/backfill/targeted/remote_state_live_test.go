@@ -4,14 +4,21 @@
 package targeted_test
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #12701 disposable PostgreSQL 18 differential of terraform_remote_state resolution in the partition-scoped deferred maintenance pass against the whole pass (owner activates after reader, reader activates after owner, two owners, owner bucket from a variable default, reader drops the read, reader superseded between the index load and the first evidence batch); enrolled in the live-postgres-readiness runner; wall time is logged, not gated
+//eshu:readiness:reason #12701 disposable PostgreSQL 18 differential of terraform_remote_state resolution in the partition-scoped deferred maintenance pass against the whole pass (owner activates after reader, reader activates after owner, two owners, owner bucket from a variable default, reader drops the read, reader superseded between the index load and the first evidence batch, reader advanced between the index load and the closure's affected-generation read); enrolled in the live-postgres-readiness runner; wall time is logged, not gated
 //eshu:readiness:env ESHU_TARGETED_MAINTENANCE_PROOF_DISPOSABLE ESHU_TARGETED_MAINTENANCE_PROOF_DSN
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
+	"reflect"
+	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 const remoteStateLiveKey = "network/terraform.tfstate"
@@ -265,4 +272,72 @@ WHERE generation_id = $1 AND evidence_kind = 'TERRAFORM_REMOTE_STATE'`, generati
 		p.T.Fatalf("read remote-state resolution_mode for %s: %v", generationID, err)
 	}
 	return mode
+}
+
+// advanceOnQueryDB runs advance once, immediately before the first autocommit
+// read whose text contains marker, then lets that read through.
+type advanceOnQueryDB struct {
+	postgres.SQLDB
+	marker  string
+	advance func() error
+	once    sync.Once
+	err     error
+}
+
+func (a *advanceOnQueryDB) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	if strings.Contains(query, a.marker) {
+		a.once.Do(func() { a.err = a.advance() })
+		if a.err != nil {
+			return nil, a.err
+		}
+	}
+	return a.SQLDB.QueryContext(ctx, query, args...)
+}
+
+// TestTargetedMaintenanceRemoteStateReaderAdvancesBeforeClosureRead is the
+// #12701 race: the remote-state index observes git:rdr at rdr-1 (which holds
+// the read), the owner's obligation pulls the reader in through the reverse
+// closure, and rdr-2 (which dropped the read) activates before the closure
+// reads the affected repositories' active generations. The pass must file no
+// remote-state evidence under rdr-2 (rdr-2 never declared the read) and must
+// report git:rdr as a snapshot conflict instead of publishing it.
+func TestTargetedMaintenanceRemoteStateReaderAdvancesBeforeClosureRead(t *testing.T) {
+	p := newTargetedDiffPair(t)
+	p.GitRepo("git:rdr", "rdr-1", "repo-rdr", "app-stack")
+	remoteStateReaderFact(p, "rdr-1-data", "git:rdr", "rdr-1", "repo-rdr", "tfstate-shared")
+	p.WorkItems("git:rdr", "rdr-1")
+	p.GitRepo("git:own", "own-1", "repo-own", "network-stack")
+	p.WorkItems("git:own", "own-1")
+	p.Prepass()
+	nextGeneration(p, "git:own", "own-2", "repo-own", "network-stack", func() {
+		remoteStateOwnerFact(p, "own-2-backend", "git:own", "own-2", "repo-own", "tfstate-shared", true)
+	})
+
+	database := &advanceOnQueryDB{
+		SQLDB:   postgres.SQLDB{DB: p.Targeted},
+		marker:  "AND repo_id = ANY($1)",
+		advance: func() error { return supersedeReader(p.Targeted) },
+	}
+	result, err := targetedDiffStoreWithConfig(database, targetedDiffArmsAt, 0).
+		RunDeferredRelationshipMaintenanceForPartitions(p.Ctx, nil, nil, owedPartitions("git:own", "own-2"))
+	if err != nil {
+		t.Fatalf("RunDeferredRelationshipMaintenanceForPartitions() error = %v", err)
+	}
+	if database.err != nil {
+		t.Fatalf("advance reader: %v", database.err)
+	}
+	for _, generationID := range []string{"rdr-1", "rdr-2"} {
+		assertRemoteStateRows(p, p.Targeted, generationID, 0)
+	}
+	if !reflect.DeepEqual(result.SnapshotConflicts, []string{"git:rdr"}) {
+		t.Fatalf("snapshot conflicts = %v, want [git:rdr]", result.SnapshotConflicts)
+	}
+	var phases int
+	if err := p.Targeted.QueryRowContext(p.Ctx, `SELECT count(*) FROM graph_projection_phase_state
+WHERE scope_id = 'git:rdr' AND generation_id = 'rdr-2' AND keyspace = 'cross_repo_evidence'`).Scan(&phases); err != nil {
+		t.Fatalf("count rdr-2 backward_evidence phases: %v", err)
+	}
+	if phases != 0 {
+		t.Fatalf("rdr-2 backward_evidence phase rows = %d, want 0: the pass must not publish a generation whose scope advanced mid-pass", phases)
+	}
 }

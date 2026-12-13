@@ -181,3 +181,16 @@ func buildTargetedMaintenanceSnapshot(
 	sort.Strings(conflicts)
 	return snapshot, conflicts
 }
+
+// targetedMaintenanceSnapshotForPass returns the generation guard the pass's
+// writers compare against, and the scopes that advanced between the closure's
+// reads. It is built whenever the pass affects any partition, with or without
+// catalog anchors: an anchorless pass still writes remote-state evidence and
+// must skip a repository whose scope advanced (#12701). A pass that affects no
+// partition writes nothing and carries no guard.
+func targetedMaintenanceSnapshotForPass(closure targetedMaintenanceClosure) (map[string]string, []string) {
+	if len(closure.affectedRepos) == 0 {
+		return nil, nil
+	}
+	return buildTargetedMaintenanceSnapshot(closure.load, closure.affectedPartitions())
+}

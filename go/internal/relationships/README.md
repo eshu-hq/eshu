@@ -106,7 +106,8 @@ envelopes it was handed and evaluates no variables, so it could call a key
 uniquely owned when an unloaded repository also owns it. Instead
 `ExtractTerraformRemoteStateReads` turns a file's `terraform_remote_state`
 `terraform_data_sources` rows (backend `s3`, literal `remote_state_locator.key`)
-into reads, and `ResolveTerraformRemoteStateEvidence` resolves them through
+into reads stamped with the reader's scope and generation, and
+`ResolveTerraformRemoteStateEvidence` resolves them through
 `tfstatebackend.MatchStateKeyOwners` against owners from the canonical
 active-only backend adapter (`storage/postgres/tfstate`), which evaluates
 variable defaults and locals. A match becomes `TERRAFORM_REMOTE_STATE`

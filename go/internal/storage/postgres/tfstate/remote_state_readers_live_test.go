@@ -114,18 +114,18 @@ VALUES ($1, $2, $3, 'file', $1, 'git', $1, $4, $4, $5::jsonb, $6)`,
 	}
 	var got []string
 	for rows.Next() {
-		var repoID, path string
+		var repoID, scopeID, generationID, path string
 		var dataSources []byte
-		if err := rows.Scan(&repoID, &path, &dataSources); err != nil {
+		if err := rows.Scan(&repoID, &scopeID, &generationID, &path, &dataSources); err != nil {
 			t.Fatalf("scan reader row: %v", err)
 		}
-		got = append(got, repoID+"/"+path)
+		got = append(got, repoID+"/"+path+"@"+scopeID+"/"+generationID)
 	}
 	if err := rows.Err(); err != nil {
 		t.Fatalf("reader rows: %v", err)
 	}
 	_ = rows.Close()
-	if want := []string{"repo-007/data.tf"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"repo-007/data.tf@git:repo-007/gen-git:repo-007"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("readers = %v, want %v (superseded and tombstoned readers excluded)", got, want)
 	}
 

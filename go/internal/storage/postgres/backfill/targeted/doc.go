@@ -19,6 +19,10 @@
 // reader is owed resolves forward; a read whose owning repository is owed
 // pulls the reader's active partition into the closure as a source, so the
 // evidence is written under the reader's generation and its memo hit is
-// un-skipped and reopened. Evidence is emitted only for affected readers, and
-// the result reports it as RemoteStateEvidenceFacts.
+// un-skipped and reopened. The closure loads the partition the index observed
+// a read in, so a reader that advanced since the index load shows two
+// generations of one scope to the snapshot and is skipped; a read observed in
+// another generation than the one written under is refused. Evidence is
+// emitted only for affected readers, and the result reports it as
+// RemoteStateEvidenceFacts.
 package targeted

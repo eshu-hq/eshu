@@ -21,7 +21,7 @@ func remoteStateReaderRow(repoID, bucket string, bucketLiteral bool) []any {
 		literal = "true"
 	}
 	return []any{
-		repoID, "data.tf",
+		repoID, "git:" + repoID, "gen-" + repoID, "data.tf",
 		[]byte(`[{"data_type":"terraform_remote_state","data_name":"stack_a","backend":"s3",
 			"remote_state_locator":{"bucket":"` + bucket + `","bucket_is_literal":` + literal + `,
 			"key":"` + remoteStateTestKey + `","key_is_literal":true}}]`),
@@ -79,6 +79,11 @@ func TestLoadTerraformRemoteStateIndexEvaluatesOwnerVariables(t *testing.T) {
 	}
 	if len(index.Reads) != 1 || index.Reads[0].ReaderRepoID != "repo-reader" || index.Reads[0].FilePath != "data.tf" {
 		t.Fatalf("reads = %+v, want one repo-reader read from data.tf", index.Reads)
+	}
+	// The observed partition rides with the read so a consumer can refuse
+	// evidence for a reader generation that has since advanced (#12701).
+	if got := index.Reads[0]; got.ReaderScopeID != "git:repo-reader" || got.ReaderGenerationID != "gen-repo-reader" {
+		t.Fatalf("read partition = (%q, %q), want (git:repo-reader, gen-repo-reader)", got.ReaderScopeID, got.ReaderGenerationID)
 	}
 
 	got := relationships.ResolveTerraformRemoteStateEvidence(index, nil)

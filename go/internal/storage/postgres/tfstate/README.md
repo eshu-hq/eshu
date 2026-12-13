@@ -47,7 +47,8 @@ are optional; nil disables emission. `LoadTerraformRemoteStateIndex`
 records its reader scan on
 `eshu_dp_terraform_backend_canonical_read_duration_seconds{read="remote_state_readers"}`
 and its owner lookup under `read="canonical"`; it skips the owner scan when
-no reader exists. `CrossStackStore` optionally accepts
+no reader exists. Each read carries the `(scope_id, generation_id)` it was
+observed in, so a consumer can refuse a read whose reader generation advanced. `CrossStackStore` optionally accepts
 `Instruments` and `Logger`, logging WARN (`tfstate cross-stack lookup reached max_rows safety ceiling`), setting span attribute `tfstate_cross_stack_truncated=true`, and incrementing `eshu_dp_tfstate_tag_correlations_total{outcome="truncated"}` when tag-candidate or tag-observation pagination reaches `MaxRows`.
 
 ## Gotchas / invariants

@@ -26,11 +26,20 @@ type TerraformRemoteStateResolutionStats struct {
 
 // TerraformRemoteStateRead is one `data "terraform_remote_state"` read with a
 // literal S3 state key, ready to resolve against the canonical owner set.
+//
+// ReaderScopeID and ReaderGenerationID are the (scope_id, generation_id)
+// partition the reader's file fact was observed in. They are empty for a read
+// built without an observed partition (a synthetic read); a consumer that
+// writes evidence under a partition must refuse a read whose non-empty
+// observed partition disagrees, because evidence belongs to the generation
+// that declared the read, never to a later one that may have dropped it.
 type TerraformRemoteStateRead struct {
-	ReaderRepoID string
-	FilePath     string
-	DataName     string
-	Request      tfstatebackend.StateKeyRequest
+	ReaderRepoID       string
+	ReaderScopeID      string
+	ReaderGenerationID string
+	FilePath           string
+	DataName           string
+	Request            tfstatebackend.StateKeyRequest
 }
 
 // TerraformRemoteStateIndex is the input of one resolution: the reads in play
@@ -56,8 +65,12 @@ type TerraformRemoteStateResolution struct {
 // ExtractTerraformRemoteStateReads returns the S3 terraform_remote_state
 // reads with a literal key from one file's parsed terraform_data_sources
 // rows. Reads with an interpolated key, another backend kind, or a blank
-// reader repository are skipped: they cannot name one state object.
-func ExtractTerraformRemoteStateReads(readerRepoID, filePath string, dataSources any) []TerraformRemoteStateRead {
+// reader repository are skipped: they cannot name one state object. The
+// reader's observed scope and generation are recorded on every read.
+func ExtractTerraformRemoteStateReads(
+	readerRepoID, readerScopeID, readerGenerationID, filePath string,
+	dataSources any,
+) []TerraformRemoteStateRead {
 	readerRepoID = strings.TrimSpace(readerRepoID)
 	if readerRepoID == "" {
 		return nil
@@ -75,9 +88,11 @@ func ExtractTerraformRemoteStateReads(readerRepoID, filePath string, dataSources
 		}
 		bucket, bucketOK := literalLocatorValue(locator, "bucket")
 		reads = append(reads, TerraformRemoteStateRead{
-			ReaderRepoID: readerRepoID,
-			FilePath:     filePath,
-			DataName:     remoteStateField(row, "data_name"),
+			ReaderRepoID:       readerRepoID,
+			ReaderScopeID:      strings.TrimSpace(readerScopeID),
+			ReaderGenerationID: strings.TrimSpace(readerGenerationID),
+			FilePath:           filePath,
+			DataName:           remoteStateField(row, "data_name"),
 			Request: tfstatebackend.StateKeyRequest{
 				Key:            tfstatebackend.BackendStateKey{BackendKind: kind, StateKey: key},
 				Bucket:         bucket,

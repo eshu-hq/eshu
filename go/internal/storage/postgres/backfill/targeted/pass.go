@@ -244,11 +244,11 @@ func (s Store) RunDeferredRelationshipMaintenanceForPartitions(
 	affectedList := sortedPartitions(affected)
 	result.Affected = owedPartitionsOf(affectedList)
 
-	var snapshot map[string]string
 	var discovered []relationships.EvidenceFact
 	skipped := map[backfill.ScopeGenerationPartition]struct{}{}
+	snapshot, snapshotConflicts := targetedMaintenanceSnapshotForPass(closure)
+	result.SnapshotConflicts = snapshotConflicts
 	if hasAnchors {
-		snapshot, result.SnapshotConflicts = buildTargetedMaintenanceSnapshot(closure.load, affected)
 		loaded, loadSkipped, err := s.Backfill.LoadDeferredScopedFactsAcrossPartitions(
 			ctx, s.Backfill.DB, params, sortedPartitions(closure.load), nil)
 		if err != nil {

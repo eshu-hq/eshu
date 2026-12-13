@@ -42,7 +42,7 @@ func stateKeyOwner(repoID, bucket string, exact bool) tfstatebackend.StateKeyOwn
 
 func readerIndex(t *testing.T, locator map[string]any, owners ...tfstatebackend.StateKeyOwner) TerraformRemoteStateIndex {
 	t.Helper()
-	reads := ExtractTerraformRemoteStateReads("repo-reader", "data.tf", remoteStateDataSources("terraform_remote_state", locator))
+	reads := ExtractTerraformRemoteStateReads("repo-reader", "", "", "data.tf", remoteStateDataSources("terraform_remote_state", locator))
 	return TerraformRemoteStateIndex{
 		Reads:  reads,
 		Owners: map[tfstatebackend.BackendStateKey][]tfstatebackend.StateKeyOwner{stackAStateKey: owners},
@@ -52,7 +52,7 @@ func readerIndex(t *testing.T, locator map[string]any, owners ...tfstatebackend.
 func TestExtractTerraformRemoteStateReads(t *testing.T) {
 	t.Parallel()
 
-	reads := ExtractTerraformRemoteStateReads("repo-reader", "data.tf", remoteStateDataSources("terraform_remote_state", interpolatedLocator(stackAKey)))
+	reads := ExtractTerraformRemoteStateReads("repo-reader", "", "", "data.tf", remoteStateDataSources("terraform_remote_state", interpolatedLocator(stackAKey)))
 	if len(reads) != 1 {
 		t.Fatalf("reads = %#v, want one", reads)
 	}
@@ -63,9 +63,14 @@ func TestExtractTerraformRemoteStateReads(t *testing.T) {
 	if reads[0] != want {
 		t.Fatalf("read = %#v, want %#v", reads[0], want)
 	}
-	exact := ExtractTerraformRemoteStateReads("repo-reader", "data.tf", remoteStateDataSources("terraform_remote_state", literalLocator("tfstate-prod", stackAKey)))
+	exact := ExtractTerraformRemoteStateReads("repo-reader", "", "", "data.tf", remoteStateDataSources("terraform_remote_state", literalLocator("tfstate-prod", stackAKey)))
 	if len(exact) != 1 || !exact[0].Request.BucketExact || exact[0].Request.Bucket != "tfstate-prod" {
 		t.Fatalf("literal-bucket read = %#v, want an exact tfstate-prod bucket", exact)
+	}
+
+	observed := ExtractTerraformRemoteStateReads("repo-reader", "git:rdr", "rdr-1", "data.tf", remoteStateDataSources("terraform_remote_state", interpolatedLocator(stackAKey)))
+	if len(observed) != 1 || observed[0].ReaderScopeID != "git:rdr" || observed[0].ReaderGenerationID != "rdr-1" {
+		t.Fatalf("observed reads = %#v, want one read carrying partition (git:rdr, rdr-1)", observed)
 	}
 
 	skipped := map[string][]any{
@@ -79,11 +84,11 @@ func TestExtractTerraformRemoteStateReads(t *testing.T) {
 		}},
 	}
 	for name, rows := range skipped {
-		if got := ExtractTerraformRemoteStateReads("repo-reader", "data.tf", rows); len(got) != 0 {
+		if got := ExtractTerraformRemoteStateReads("repo-reader", "", "", "data.tf", rows); len(got) != 0 {
 			t.Fatalf("%s: reads = %#v, want none", name, got)
 		}
 	}
-	if got := ExtractTerraformRemoteStateReads("", "data.tf", remoteStateDataSources("terraform_remote_state", interpolatedLocator(stackAKey))); len(got) != 0 {
+	if got := ExtractTerraformRemoteStateReads("", "", "", "data.tf", remoteStateDataSources("terraform_remote_state", interpolatedLocator(stackAKey))); len(got) != 0 {
 		t.Fatalf("blank reader repo: reads = %#v, want none", got)
 	}
 }

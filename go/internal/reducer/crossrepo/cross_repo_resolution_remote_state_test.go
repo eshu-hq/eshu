@@ -18,7 +18,7 @@ import (
 func remoteStateIndex(dataSources []any) relationships.TerraformRemoteStateIndex {
 	key := tfstatebackend.BackendStateKey{BackendKind: "s3", StateKey: "network/terraform.tfstate"}
 	return relationships.TerraformRemoteStateIndex{
-		Reads: relationships.ExtractTerraformRemoteStateReads("repository:r_app", "data.tf", dataSources),
+		Reads: relationships.ExtractTerraformRemoteStateReads("repository:r_app", "", "", "data.tf", dataSources),
 		Owners: map[tfstatebackend.BackendStateKey][]tfstatebackend.StateKeyOwner{key: {{
 			Row: tfstatebackend.TerraformBackendRow{
 				RepoID: "repository:r_network", ScopeID: "git-repository-scope:repository:r_network",

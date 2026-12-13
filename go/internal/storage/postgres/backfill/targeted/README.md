@@ -54,12 +54,19 @@ Terraform remote state (#12701) is resolved here, not in
 owner index once (`backfill.Store.LoadTerraformRemoteState`, required).
 `remoteStateClosureReaders` adds each reader whose read resolves to an owed
 repository's state key, so an owner that activates after its reader still
-writes the edge under the reader's generation. `remoteStateAffectedEvidence`
-emits evidence only for affected readers. The completion line and span carry
+writes the edge under the reader's generation. The closure loads the partition
+the index observed each read in (`remoteStateReaderPartitions`), not the
+reader's current active one: a reader that advanced since the index load then
+shows two generations of one scope to the snapshot, which skips it.
+`remoteStateAffectedEvidence` emits evidence only for affected readers and
+refuses a read observed in a different generation than the one it writes under.
+The snapshot guard is built whenever any partition is affected, with or
+without catalog anchors. The completion line and span carry
 `remote_state_evidence_facts`; `deferred_backfill_terraform_remote_state`
 logs the per-direction tallies with `pass=targeted`.
 `remote_state_live_test.go` is the live differential for both orders, two
-owners, a variable-default owner bucket, and a reader that drops the read.
+owners, a variable-default owner bucket, a reader that drops the read, and a
+reader that advances between the index load and the closure's generation read.
 
 Live differentials call the actual root whole and targeted entry points
 against isolated PostgreSQL schemas. Shared schema, seed, snapshot, and

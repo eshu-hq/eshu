@@ -157,7 +157,18 @@ func (s Store) resolveTargetedMaintenanceClosure(
 		}
 		// A remote-state reader's partition is loaded like an inbound source's,
 		// so its own evidence is re-derived exactly as the whole pass derives it.
+		// The partition loaded is the one the index observed the read in, not the
+		// reader's current active one: a reader that advanced since the index load
+		// then shows two generations of one scope to the snapshot, which skips it
+		// (#12701). A reader with no observed partition falls back to its active one.
+		observedReaders := remoteStateReaderPartitions(remoteState, remoteStateReaders)
 		for repoID := range remoteStateReaders {
+			if observed := observedReaders[repoID]; len(observed) > 0 {
+				for partition := range observed {
+					load[partition] = struct{}{}
+				}
+				continue
+			}
 			if identity, ok := affected[repoID]; ok {
 				load[backfill.ScopeGenerationPartition{ScopeID: identity.ScopeID, GenerationID: identity.GenerationID}] = struct{}{}
 			}

@@ -24,10 +24,14 @@ const terraformBackendReadRemoteStateReaders = "remote_state_readers"
 // source (issue #12701). The containment predicate is the load-bearing filter
 // and is byte-aligned (modulo table alias) with the partial index of
 // migration 496 and its Go DDL entry; keep the three in lockstep. Containment
-// of an array in a non-array value is false, so no type guard is needed.
+// of an array in a non-array value is false, so no type guard is needed. The
+// scope and generation come with each row (both are index columns) so a
+// consumer knows which generation of the reader declared the read.
 const listActiveTerraformRemoteStateReadersQuery = `
 SELECT
     COALESCE(fact.payload->>'repo_id', '') AS repo_id,
+    fact.scope_id AS scope_id,
+    fact.generation_id AS generation_id,
     COALESCE(fact.payload->>'relative_path', '') AS relative_path,
     fact.payload->'parsed_file_data'->'terraform_data_sources' AS terraform_data_sources
 FROM fact_records AS fact
@@ -98,16 +102,16 @@ func (q PostgresTerraformBackendQuery) listActiveTerraformRemoteStateReads(
 
 	var reads []relationships.TerraformRemoteStateRead
 	for rows.Next() {
-		var repoID, relativePath string
+		var repoID, scopeID, generationID, relativePath string
 		var raw []byte
-		if err := rows.Scan(&repoID, &relativePath, &raw); err != nil {
+		if err := rows.Scan(&repoID, &scopeID, &generationID, &relativePath, &raw); err != nil {
 			return nil, fmt.Errorf("scan terraform_remote_state reader: %w", err)
 		}
 		var dataSources []any
 		if err := json.Unmarshal(raw, &dataSources); err != nil {
 			return nil, fmt.Errorf("decode terraform_data_sources for repo %q: %w", repoID, err)
 		}
-		reads = append(reads, relationships.ExtractTerraformRemoteStateReads(repoID, relativePath, dataSources)...)
+		reads = append(reads, relationships.ExtractTerraformRemoteStateReads(repoID, scopeID, generationID, relativePath, dataSources)...)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate terraform_remote_state readers: %w", err)
