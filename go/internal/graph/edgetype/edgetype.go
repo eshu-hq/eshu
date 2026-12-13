@@ -371,6 +371,10 @@ var registered = []EdgeType{
 	MonitorsCloudResource, MonitorsWorkload, ObservesNamespace, ObservesWorkload, ObservedCalls,
 	OwnedByRepo, PagesService, QueriesDatasource, RoutesToSchedule, SupportsWorkload,
 	TracesWorkload, TriggeredByRule,
+	// Supply-chain graph (#12258); see supplychain.go.
+	AffectedByImage, AffectedByWorkload, ContainsComponent, DeployedToEnvironment,
+	FlagsRepository, HasAttestation, HasSBOM, ProducesImage, ReferencesAdvisory,
+	RunsPipeline,
 }
 
 // set indexes registered edge-type strings for O(1) membership checks.

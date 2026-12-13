@@ -897,6 +897,53 @@ waivers:
     issue: "#6228"
     waived: "2026-12-10"
     reason: "No live fault-injection matrix cell drives the pagerduty_topology family yet; tracked under #6228 alongside determinism."
+  # sbom_attestation_graph, cicd_graph, security_alert_graph, and
+  # advisory_group_impact (#12258): registered with honest waivers until live
+  # Odù and determinism/fault-injection shard wiring lands under #6228. Unit
+  # proofs cover positive, negative, and ambiguous correlation, the closed
+  # property allowlist, and statement order; the supplychain live test proves
+  # replay idempotency, fenced stale-edge retraction, the PackageVersion
+  # ambiguity guard, and absent-anchor fail-closed on Neo4j.
+  - surface: "materialized_edges:sbom_attestation_graph"
+    proof_gate: ifa-determinism
+    issue: "#6228"
+    waived: "2026-12-13"
+    reason: "No cataloged Odù, vacuity guard, or determinism matrix wiring yet for the sbom_attestation_graph family; tracked under #6228."
+  - surface: "materialized_edges:sbom_attestation_graph"
+    proof_gate: ifa-fault-injection
+    issue: "#6228"
+    waived: "2026-12-13"
+    reason: "No live fault-injection matrix cell drives the sbom_attestation_graph family yet; tracked under #6228 alongside determinism."
+  - surface: "materialized_edges:cicd_graph"
+    proof_gate: ifa-determinism
+    issue: "#6228"
+    waived: "2026-12-13"
+    reason: "No cataloged Odù, vacuity guard, or determinism matrix wiring yet for the cicd_graph family; tracked under #6228."
+  - surface: "materialized_edges:cicd_graph"
+    proof_gate: ifa-fault-injection
+    issue: "#6228"
+    waived: "2026-12-13"
+    reason: "No live fault-injection matrix cell drives the cicd_graph family yet; tracked under #6228 alongside determinism."
+  - surface: "materialized_edges:security_alert_graph"
+    proof_gate: ifa-determinism
+    issue: "#6228"
+    waived: "2026-12-13"
+    reason: "No cataloged Odù, vacuity guard, or determinism matrix wiring yet for the security_alert_graph family; tracked under #6228."
+  - surface: "materialized_edges:security_alert_graph"
+    proof_gate: ifa-fault-injection
+    issue: "#6228"
+    waived: "2026-12-13"
+    reason: "No live fault-injection matrix cell drives the security_alert_graph family yet; tracked under #6228 alongside determinism."
+  - surface: "materialized_edges:advisory_group_impact"
+    proof_gate: ifa-determinism
+    issue: "#6228"
+    waived: "2026-12-13"
+    reason: "No cataloged Odù, vacuity guard, or determinism matrix wiring yet for the advisory_group_impact family; tracked under #6228."
+  - surface: "materialized_edges:advisory_group_impact"
+    proof_gate: ifa-fault-injection
+    issue: "#6228"
+    waived: "2026-12-13"
+    reason: "No live fault-injection matrix cell drives the advisory_group_impact family yet; tracked under #6228 alongside determinism."
   # cloud_resource_derived_ownership (#12462): registered with honest waivers
   # until live Odù and determinism/fault-injection shard wiring lands under
   # #6228. Unit proofs cover deterministic ECR and Lambda correlation tiers,

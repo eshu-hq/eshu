@@ -91,7 +91,9 @@ var advisoryGroupWinnersQuery = `SELECT w.repository_id,
        COALESCE(` + advisoryGroupWinnerPayloadSQL + `->>'purl', ''),
        w.cve_id,
        w.advisory_id,
-       ` + advisoryGroupWinnerPayloadSQL + ` #> '{provenance,advisory_group_members}'
+       ` + advisoryGroupWinnerPayloadSQL + ` #> '{provenance,advisory_group_members}',
+       w.subject_digest,
+       w.workload_ids
 FROM supply_chain_impact_canonical_winners AS w
 LEFT JOIN supply_chain_impact_finding_supports AS s
   ON s.fact_id = w.winner_fact_id
@@ -126,7 +128,7 @@ func (s FactStore) QualifyingAdvisoryGroupWinners(ctx context.Context, groupID s
 	winners := make([]advisorygroup.WinnerRow, 0, 64)
 	for rows.Next() {
 		var row advisorygroup.WinnerRow
-		var membersJSON []byte
+		var membersJSON, workloadsJSON []byte
 		if err := rows.Scan(
 			&row.RepositoryID,
 			&row.PackageID,
@@ -135,6 +137,8 @@ func (s FactStore) QualifyingAdvisoryGroupWinners(ctx context.Context, groupID s
 			&row.CVEID,
 			&row.AdvisoryID,
 			&membersJSON,
+			&row.SubjectDigest,
+			&workloadsJSON,
 		); err != nil {
 			return nil, fmt.Errorf("qualifying advisory group winners scan: %w", err)
 		}
@@ -144,6 +148,13 @@ func (s FactStore) QualifyingAdvisoryGroupWinners(ctx context.Context, groupID s
 				return nil, fmt.Errorf("qualifying advisory group winners members: %w", err)
 			}
 			row.Members = members
+		}
+		if len(workloadsJSON) > 0 {
+			var workloads []string
+			if err := json.Unmarshal(workloadsJSON, &workloads); err != nil {
+				return nil, fmt.Errorf("qualifying advisory group winners workload ids: %w", err)
+			}
+			row.WorkloadIDs = workloads
 		}
 		winners = append(winners, row)
 	}

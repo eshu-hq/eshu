@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package supplychain
+
+import (
+	"strings"
+)
+
+// fenceNewerOrEqual admits a row whose fence is not older than the stored
+// node's: a strictly higher fencing token, or the same token and an
+// observed_at no older. It is the #12257 read-model fence rule.
+const fenceNewerOrEqual = `(row.fencing_token > n.fencing_token OR (row.fencing_token = n.fencing_token AND row.observed_at_ns >= n.observed_at_ns))`
+
+// fenceIsWinner admits a row only when the stored node carries exactly its
+// fence, that is, after the node statements accepted this row. Edge writes
+// and retracts of an outranked row are skipped.
+const fenceIsWinner = `n.fencing_token = row.fencing_token AND n.observed_at_ns = row.observed_at_ns`
+
+// NodeCreateCypherTemplate MERGEs the node on id alone (a unique id
+// constraint backs every label) and stamps every property and the fence only
+// when the MERGE creates it, so a replay on a matched node sets nothing.
+// Null property values are skipped by the map merge.
+const NodeCreateCypherTemplate = `UNWIND $rows AS row
+MERGE (n:{{label}} {id: row.id})
+ON CREATE SET n += row.props, n.fencing_token = row.fencing_token, n.observed_at_ns = row.observed_at_ns, n.content_hash = row.content_hash, n.scope_id = row.scope_id, n.generation_id = row.generation_id, n.evidence_source = row.evidence_source`
+
+// NodeUpdateCypherTemplate resyncs a matched node when the row's fence is
+// not older and its content hash differs. The hash covers the properties,
+// fence, scope, and generation, so a replay sets zero properties. A null in
+// row.props removes the stored property.
+const NodeUpdateCypherTemplate = `UNWIND $rows AS row
+MATCH (n:{{label}} {id: row.id})
+WHERE ` + fenceNewerOrEqual + `
+  AND coalesce(n.content_hash, '') <> row.content_hash
+SET n += row.props, n.fencing_token = row.fencing_token, n.observed_at_ns = row.observed_at_ns, n.content_hash = row.content_hash, n.scope_id = row.scope_id, n.generation_id = row.generation_id, n.evidence_source = row.evidence_source`
+
+// EdgeMergeCypherTemplate MERGEs one owned edge on its endpoint pair. The
+// anchor is MATCHed, never MERGEd: an absent anchor writes no edge and no
+// stub node. The node must carry the row's fence, so an outranked write adds
+// nothing. Stamps are set only on create; a replay sets nothing.
+const EdgeMergeCypherTemplate = `UNWIND $rows AS row
+MATCH (n:{{label}} {id: row.id})
+WHERE ` + fenceIsWinner + `
+MATCH (t:{{target}} {{{key}}: row.target_key})
+MERGE {{pattern}}
+ON CREATE SET e.scope_id = row.scope_id, e.evidence_source = row.evidence_source`
+
+// EdgeRetractCypherTemplate deletes the node's owned edges that are not in
+// its current desired set. Each edge is keyed type|anchor-identity, the same
+// key the writer builds the keep list from, so a full replay retracts
+// nothing. The relationship types are the label's own, so no other writer's
+// edge is touched. Gated on the winning fence like the merges.
+const EdgeRetractCypherTemplate = `UNWIND $rows AS row
+MATCH (n:{{label}} {id: row.id})
+WHERE ` + fenceIsWinner + `
+MATCH (n)-[e:{{rels}}]-(t)
+WITH e, row, type(e) + '|' + CASE WHEN t:ContainerImage THEN t.digest WHEN t:Environment THEN t.name ELSE t.id END AS key
+WHERE NOT key IN row.keep
+DELETE e`
+
+// NodeDeleteCypherTemplate removes a tombstoned node and every edge on it,
+// when the tombstone's fence is not older than the stored node's.
+const NodeDeleteCypherTemplate = `UNWIND $rows AS row
+MATCH (n:{{label}} {id: row.id})
+WHERE ` + fenceNewerOrEqual + `
+DETACH DELETE n`
+
+// ComponentRetractCypher deletes an SBOM document's stale CONTAINS_COMPONENT
+// edges. It runs before the node update so it can still read the stored
+// subject digest: edges under a digest that is no longer the document's
+// subject are always stale; edges under the current digest are retracted
+// against the keep list only when the document's components all decoded.
+// The image is seeked by digest (the stored and the new one), never by a
+// label scan, and the edge by its document_id identity.
+const ComponentRetractCypher = `UNWIND $rows AS row
+MATCH (n:SBOMDocument {id: row.id})
+WHERE ` + fenceNewerOrEqual + `
+UNWIND [d IN [n.subject_digest, row.subject_digest] WHERE d IS NOT NULL] AS digest
+WITH DISTINCT row, digest
+MATCH (img:ContainerImage {digest: digest})-[e:CONTAINS_COMPONENT {document_id: row.id}]->(t)
+WITH e, row, img, img.digest + '|' + CASE WHEN t:PackageVersion THEN 'PackageVersion|' + t.package_id + '|' + t.version ELSE 'Package|' + t.uid END AS key
+WHERE img.digest <> coalesce(row.subject_digest, '') OR (row.components_complete AND NOT key IN row.keep)
+DELETE e`
+
+// ComponentPackageMergeCypher MERGEs (ContainerImage)-[:CONTAINS_COMPONENT
+// {document_id}]->(Package) for an exact package uid. Both endpoints are
+// MATCHed; the document must carry the row's fence.
+const ComponentPackageMergeCypher = `UNWIND $rows AS row
+MATCH (n:SBOMDocument {id: row.id})
+WHERE ` + fenceIsWinner + `
+MATCH (img:ContainerImage {digest: row.via_digest})
+MATCH (t:Package {uid: row.target_key})
+MERGE (img)-[e:CONTAINS_COMPONENT {document_id: row.id}]->(t)
+ON CREATE SET e.scope_id = row.scope_id, e.evidence_source = row.evidence_source`
+
+// ComponentVersionMergeCypher MERGEs the CONTAINS_COMPONENT edge to a
+// PackageVersion matched on package_id (package_version_package_id index)
+// and version. SBOM components carry no version uid, so more than one match
+// is ambiguous and writes no edge: the size(...) = 1 guard fails closed.
+const ComponentVersionMergeCypher = `UNWIND $rows AS row
+MATCH (n:SBOMDocument {id: row.id})
+WHERE ` + fenceIsWinner + `
+MATCH (img:ContainerImage {digest: row.via_digest})
+MATCH (t:PackageVersion {package_id: row.target_key})
+WHERE t.version = row.target_version
+WITH row, img, collect(t) AS versions
+WHERE size(versions) = 1
+WITH row, img, versions[0] AS t
+MERGE (img)-[e:CONTAINS_COMPONENT {document_id: row.id}]->(t)
+ON CREATE SET e.scope_id = row.scope_id, e.evidence_source = row.evidence_source`
+
+// ComponentDeleteCypher deletes a tombstoned SBOM document's
+// CONTAINS_COMPONENT edges before the node itself is deleted. The edges
+// hang off the image, not the document, so DETACH DELETE of the node alone
+// would strand them.
+const ComponentDeleteCypher = `UNWIND $rows AS row
+MATCH (n:SBOMDocument {id: row.id})
+WHERE ` + fenceNewerOrEqual + `
+MATCH (img:ContainerImage {digest: n.subject_digest})-[e:CONTAINS_COMPONENT {document_id: row.id}]->()
+DELETE e`
+
+func render(template string, label string) string {
+	return strings.ReplaceAll(template, "{{label}}", label)
+}
+
+func renderEdgeMerge(label string, edge edgeSpec) string {
+	pattern := "(n)-[e:" + edge.rel + "]->(t)"
+	if edge.inbound {
+		pattern = "(t)-[e:" + edge.rel + "]->(n)"
+	}
+	return strings.NewReplacer(
+		"{{label}}", label, "{{target}}", edge.targetLabel,
+		"{{key}}", anchorKeys[edge.targetLabel], "{{pattern}}", pattern,
+	).Replace(EdgeMergeCypherTemplate)
+}
+
+func renderEdgeRetract(spec labelSpec) string {
+	return strings.NewReplacer("{{label}}", spec.label, "{{rels}}", strings.Join(spec.relTypes(), "|")).
+		Replace(EdgeRetractCypherTemplate)
+}

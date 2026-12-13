@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package graphmodel
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+)
+
+// Alert kinds stamped on SecurityAlert.alert_kind.
+const (
+	AlertKindDependency     = "dependency"
+	AlertKindCodeScanning   = "code_scanning"
+	AlertKindSecretScanning = "secret_scanning"
+)
+
+// anchorAdvisories keys the advisory reference set in the conflict check.
+const anchorAdvisories = "advisories"
+
+// SecurityAlertInput is one scope generation's security alert facts.
+type SecurityAlertInput struct {
+	ScopeID      string
+	GenerationID string
+	// Envelopes are the handler's loaded facts; only the three alert kinds
+	// of this scope generation are projected.
+	Envelopes []facts.Envelope
+}
+
+// SecurityAlertFactKinds are the kinds BuildSecurityAlertGraph reads.
+func SecurityAlertFactKinds() []string {
+	return []string{
+		facts.SecurityAlertRepositoryAlertFactKind,
+		facts.SecurityAlertCodeScanningAlertFactKind,
+		facts.SecurityAlertSecretScanningAlertFactKind,
+	}
+}
+
+// SecurityAlertNodeID is the SecurityAlert node identity.
+func SecurityAlertNodeID(kind, provider, repositoryID, alertKey string) string {
+	return "security_alert:" + kind + ":" + strings.TrimSpace(provider) + ":" + strings.TrimSpace(repositoryID) + ":" + strings.TrimSpace(alertKey)
+}
+
+type alertFact struct {
+	kind, provider, repositoryID, key string
+	props                             map[string]any
+	advisories                        []string
+}
+
+// BuildSecurityAlertGraph builds metadata-only SecurityAlert nodes. Each owns
+// a FLAGS_REPOSITORY edge to its Repository and, for a dependency alert, a
+// REFERENCES_ADVISORY edge to the AdvisoryGroup of each exact CVE id it names
+// (or, when it names no CVE, each GHSA id): the id rule the advisory group
+// projection keys its nodes by.
+//
+// Properties are copied by name from the typed contracts and never include a
+// summary, description, message, snippet, or raw secret. Fail closed: two
+// facts for one alert at the same fence that disagree on the advisory set
+// drop every REFERENCES_ADVISORY edge of that alert.
+func BuildSecurityAlertGraph(in SecurityAlertInput) (Write, BuildStats) {
+	write := Write{Family: FamilySecurityAlert, ScopeID: in.ScopeID, GenerationID: in.GenerationID}
+	var stats BuildStats
+	nodes := map[string]*candidate{}
+	for _, env := range ownEnvelopes(in.Envelopes, in.ScopeID, in.GenerationID, SecurityAlertFactKinds()...) {
+		alert, ok := decodeAlert(env)
+		if !ok || alert.repositoryID == "" || alert.key == "" || alert.provider == "" {
+			stats.UndecodableSkipped++
+			continue
+		}
+		alert.props["alert_kind"] = alert.kind
+		alert.props["provider"] = alert.provider
+		alert.props["repository_id"] = alert.repositoryID
+		merge(nodes, env, Node{
+			Label: LabelSecurityAlert, ID: SecurityAlertNodeID(alert.kind, alert.provider, alert.repositoryID, alert.key),
+			Fence: FenceOf(env), Properties: alert.props,
+		}, map[string]string{AnchorRepository: alert.repositoryID, anchorAdvisories: strings.Join(alert.advisories, "\x00")})
+	}
+	write.Nodes, write.Deletions = finish(nodes, &stats, func(c *candidate) []Edge {
+		edges := []Edge{{Type: RelFlagsRepository, TargetLabel: AnchorRepository, TargetKey: c.anchors[AnchorRepository]}}
+		if c.conflicts[anchorAdvisories] || c.anchors[anchorAdvisories] == "" {
+			return edges
+		}
+		for _, id := range strings.Split(c.anchors[anchorAdvisories], "\x00") {
+			edges = append(edges, Edge{Type: RelReferencesAdvisory, TargetLabel: AnchorAdvisoryGroup, TargetKey: id})
+		}
+		return edges
+	})
+	return write, stats
+}
+
+func decodeAlert(env facts.Envelope) (alertFact, bool) {
+	var (
+		alert alertFact
+		err   error
+	)
+	switch env.FactKind {
+	case facts.SecurityAlertRepositoryAlertFactKind:
+		alert, err = dependencyAlert(env)
+	case facts.SecurityAlertCodeScanningAlertFactKind:
+		alert, err = codeScanningAlert(env)
+	default:
+		alert, err = secretScanningAlert(env)
+	}
+	if err == nil {
+		return alert, true
+	}
+	if !env.IsTombstone {
+		return alertFact{}, false
+	}
+	// A tombstone only needs its identity.
+	kind := AlertKindSecretScanning
+	switch env.FactKind {
+	case facts.SecurityAlertRepositoryAlertFactKind:
+		kind = AlertKindDependency
+	case facts.SecurityAlertCodeScanningAlertFactKind:
+		kind = AlertKindCodeScanning
+	}
+	return alertFact{
+		kind:         kind,
+		provider:     payloadcore.FirstNonBlank(payloadcore.PayloadStr(env.Payload, "provider"), env.SourceRef.SourceSystem),
+		repositoryID: payloadcore.PayloadStr(env.Payload, "repository_id"),
+		key:          payloadcore.FirstNonBlank(payloadcore.PayloadStr(env.Payload, "provider_alert_id"), payloadcore.PayloadStr(env.Payload, "provider_alert_number"), env.StableFactKey),
+		props:        map[string]any{},
+	}, true
+}
+
+// alertKey is the provider alert id, else the provider alert number, else
+// the collector's stable fact key: the read-model key rule.
+func alertKey(env facts.Envelope, id *string, number *int64) string {
+	numberText := ""
+	if number != nil {
+		numberText = strconv.FormatInt(*number, 10)
+	}
+	return payloadcore.FirstNonBlank(trimmed(id), numberText, env.StableFactKey)
+}
+
+func dependencyAlert(env facts.Envelope) (alertFact, error) {
+	a, err := schemadecode.DecodeSecurityAlertRepositoryAlert(env)
+	if err != nil {
+		return alertFact{}, err
+	}
+	cves, ghsas := advisoryReferences(a.CVEID, a.CVEIDs, a.GHSAID, a.GHSAIDs)
+	refs := cves
+	if len(refs) == 0 {
+		refs = ghsas
+	}
+	return alertFact{
+		kind: AlertKindDependency, provider: payloadcore.FirstNonBlank(trimmed(a.Provider), env.SourceRef.SourceSystem),
+		repositoryID: strings.TrimSpace(a.RepositoryID), key: alertKey(env, a.ProviderAlertID, a.ProviderAlertNumber),
+		advisories: refs,
+		props: map[string]any{
+			"provider_alert_id": optional(a.ProviderAlertID), "provider_alert_number": optionalInt(a.ProviderAlertNumber),
+			"state": optional(a.ProviderState), "severity": optional(a.Severity), "package_id": optional(a.PackageID),
+			"package_name": optional(a.PackageName), "ecosystem": optional(a.Ecosystem),
+			"manifest_path": optional(a.ManifestPath), "dependency_scope": optional(a.DependencyScope),
+			"vulnerable_range": optional(a.VulnerableRange), "patched_version": optional(a.PatchedVersion),
+			"cve_ids": listOrNil(cves), "ghsa_ids": listOrNil(ghsas), "source_url": optional(a.SourceURL),
+			"created_at": optional(a.CreatedAt), "updated_at": optional(a.UpdatedAt),
+			"fixed_at": optional(a.FixedAt), "dismissed_at": optional(a.DismissedAt),
+		},
+	}, nil
+}
+
+func codeScanningAlert(env facts.Envelope) (alertFact, error) {
+	a, err := schemadecode.DecodeSecurityAlertCodeScanningAlert(env)
+	if err != nil {
+		return alertFact{}, err
+	}
+	return alertFact{
+		kind: AlertKindCodeScanning, provider: payloadcore.FirstNonBlank(trimmed(a.Provider), env.SourceRef.SourceSystem),
+		repositoryID: strings.TrimSpace(a.RepositoryID), key: alertKey(env, a.ProviderAlertID, a.ProviderAlertNumber),
+		props: map[string]any{
+			"provider_alert_id": optional(a.ProviderAlertID), "provider_alert_number": optionalInt(a.ProviderAlertNumber),
+			"state": optional(a.ProviderState), "severity": optional(a.Severity), "rule_id": nonBlank(a.RuleID),
+			"rule_name": optional(a.RuleName), "rule_severity": optional(a.RuleSeverity), "cwes": listOrNil(uniqueSorted(a.CWEs)),
+			"tool_name": optional(a.ToolName), "tool_version": optional(a.ToolVersion), "category": optional(a.Category),
+			"dismissed_reason": optional(a.DismissedReason), "file_path": optional(a.FilePath),
+			"start_line": optionalInt(a.StartLine), "end_line": optionalInt(a.EndLine), "commit_sha": optional(a.CommitSHA),
+			"ref": optional(a.Ref), "source_url": optional(a.SourceURL),
+			"created_at": optional(a.CreatedAt), "updated_at": optional(a.UpdatedAt),
+			"fixed_at": optional(a.FixedAt), "dismissed_at": optional(a.DismissedAt),
+		},
+	}, nil
+}
+
+// secretScanningAlert copies only metadata, by name. The typed contract has
+// no secret value, snippet, or comment field, and a schema 1.x payload that
+// carries any undeclared key fails decode; the writer's per-label property
+// allowlist is the final fence.
+func secretScanningAlert(env facts.Envelope) (alertFact, error) {
+	a, err := schemadecode.DecodeSecurityAlertSecretScanningAlert(env)
+	if err != nil {
+		return alertFact{}, err
+	}
+	return alertFact{
+		kind: AlertKindSecretScanning, provider: payloadcore.FirstNonBlank(trimmed(a.Provider), env.SourceRef.SourceSystem),
+		repositoryID: strings.TrimSpace(a.RepositoryID), key: alertKey(env, a.ProviderAlertID, a.ProviderAlertNumber),
+		props: map[string]any{
+			"provider_alert_id": optional(a.ProviderAlertID), "provider_alert_number": optionalInt(a.ProviderAlertNumber),
+			"state": optional(a.ProviderState), "secret_type": nonBlank(a.SecretType),
+			"secret_type_display_name": optional(a.SecretTypeDisplayName), "validity": optional(a.Validity),
+			"resolution": optional(a.Resolution), "push_protection_bypassed": optionalBool(a.PushProtectionBypassed),
+			"publicly_leaked": optionalBool(a.PubliclyLeaked), "multi_repo": optionalBool(a.MultiRepo),
+			"location_type": optional(a.LocationType), "file_path": optional(a.FilePath),
+			"start_line": optionalInt(a.StartLine), "end_line": optionalInt(a.EndLine), "commit_sha": optional(a.CommitSHA),
+			"source_url": optional(a.SourceURL), "created_at": optional(a.CreatedAt), "updated_at": optional(a.UpdatedAt),
+			"resolved_at": optional(a.ResolvedAt),
+		},
+	}, nil
+}
+
+// advisoryReferences returns the alert's canonical CVE ids (upper-cased, CVE-
+// prefixed) and its GHSA ids, each sorted and deduplicated.
+func advisoryReferences(cveID *string, cveIDs []string, ghsaID *string, ghsaIDs []string) ([]string, []string) {
+	var cves, ghsas []string
+	for _, raw := range append([]string{trimmed(cveID)}, cveIDs...) {
+		if v := strings.ToUpper(strings.TrimSpace(raw)); strings.HasPrefix(v, "CVE-") && len(v) > len("CVE-") {
+			cves = append(cves, v)
+		}
+	}
+	for _, raw := range append([]string{trimmed(ghsaID)}, ghsaIDs...) {
+		if v := strings.TrimSpace(raw); strings.HasPrefix(strings.ToUpper(v), "GHSA-") {
+			ghsas = append(ghsas, v)
+		}
+	}
+	return uniqueSorted(cves), uniqueSorted(ghsas)
+}
+
+func listOrNil(values []string) any {
+	if len(values) == 0 {
+		return nil
+	}
+	return values
+}

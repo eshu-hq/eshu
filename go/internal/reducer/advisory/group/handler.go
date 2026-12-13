@@ -89,6 +89,15 @@ type Writer interface {
 	ReconcileAdvisoryGroup(ctx context.Context, group Group) (WriteStats, error)
 }
 
+// ImpactWriter is the optional graph port for the direct image and workload
+// advisory links (#12258). cmd/reducer wires the storage/cypher supply-chain
+// writer. It reconciles ContainerImage-[:AFFECTED_BY_IMAGE]-> and
+// Workload-[:AFFECTED_BY_WORKLOAD]-> edges to the group's ImageDigests and
+// WorkloadIDs, MATCHing every endpoint and fabricating none.
+type ImpactWriter interface {
+	ReconcileAdvisoryGroupImpactEdges(ctx context.Context, group Group) (WriteStats, error)
+}
+
 // Definition returns the registration for the advisory_group_projection
 // domain. The handler is attached by the reducer root's domain catalog.
 //
@@ -128,6 +137,9 @@ func Definition() reducercontract.DomainDefinition {
 type Handler struct {
 	Winners WinnersReader
 	Writer  Writer
+	// ImpactWriter, when set, also reconciles the group's direct image and
+	// workload links after the group write. Nil skips them.
+	ImpactWriter ImpactWriter
 	// Instruments records the eshu_dp_advisory_group_projection_* signals.
 	// A nil Instruments skips the metrics only.
 	Instruments *telemetry.Instruments
@@ -177,6 +189,16 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		if err != nil {
 			h.Instruments.RecordAdvisoryGroupReconciled(ctx, domain, telemetry.AdvisoryGroupProjectionOutcomeFailed, 0, 0, 0)
 			return reducercontract.Result{}, fmt.Errorf("reconcile advisory group: %w", err)
+		}
+		if h.ImpactWriter != nil && len(group.Edges) > 0 {
+			impactStats, err := h.ImpactWriter.ReconcileAdvisoryGroupImpactEdges(ctx, group)
+			if err != nil {
+				h.Instruments.RecordAdvisoryGroupReconciled(ctx, domain, telemetry.AdvisoryGroupProjectionOutcomeFailed, 0, 0, 0)
+				return reducercontract.Result{}, fmt.Errorf("reconcile advisory group impact edges: %w", err)
+			}
+			stats.EdgesCreated += impactStats.EdgesCreated
+			stats.EdgesDeleted += impactStats.EdgesDeleted
+			stats.PropertiesSet += impactStats.PropertiesSet
 		}
 		outcome := telemetry.AdvisoryGroupProjectionOutcomeProjected
 		if len(group.Edges) == 0 {

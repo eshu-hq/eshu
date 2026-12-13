@@ -91,3 +91,20 @@ func TestAdvisoryGroupWinnersQueryShape(t *testing.T) {
 		t.Fatalf("winners query must end in a deterministic ORDER BY:\n%s", query)
 	}
 }
+
+// TestAdvisoryGroupWinnersQuerySelectsImpactColumns pins the #12258 impact
+// columns: the winners read must select the winner's own subject_digest and
+// workload_ids columns so the group can reconcile its direct image and
+// workload links from the same qualifying rows as its repository edges.
+func TestAdvisoryGroupWinnersQuerySelectsImpactColumns(t *testing.T) {
+	t.Parallel()
+	selectList, _, found := strings.Cut(advisoryGroupWinnersQuery, "FROM supply_chain_impact_canonical_winners")
+	if !found {
+		t.Fatalf("winners query lost its canonical winners FROM clause:\n%s", advisoryGroupWinnersQuery)
+	}
+	for _, column := range []string{"w.subject_digest", "w.workload_ids"} {
+		if !strings.Contains(selectList, column) {
+			t.Fatalf("winners query must select %s:\n%s", column, advisoryGroupWinnersQuery)
+		}
+	}
+}

@@ -191,6 +191,18 @@ var directMaterializedEdgeFamilyByPort = map[string]string{
 	// keep-list and an edgeless group node is deleted.
 	"ReconcileAdvisoryGroup": "advisory_group",
 
+	// Supply-chain graph (#12258): the closed-vocabulary writer in
+	// edge/writer/supplychain MERGEs each family's owned edges from its own
+	// nodes (HAS_SBOM, HAS_ATTESTATION, CONTAINS_COMPONENT; RUNS_PIPELINE,
+	// PRODUCES_IMAGE, DEPLOYED_TO_ENVIRONMENT; FLAGS_REPOSITORY,
+	// REFERENCES_ADVISORY) and retracts them per node against the desired
+	// set. The advisory group impact port MERGEs AFFECTED_BY_IMAGE and
+	// AFFECTED_BY_WORKLOAD and retracts them by keep-list per group.
+	"WriteSBOMAttestationGraph":         "sbom_attestation_graph",
+	"WriteCICDGraph":                    "cicd_graph",
+	"WriteSecurityAlertGraph":           "security_alert_graph",
+	"ReconcileAdvisoryGroupImpactEdges": "advisory_group_impact",
+
 	// The six ports whose names do not carry their family. Each is a real
 	// production write site, not a dead port; each MERGEs the relationship
 	// named beside it.

@@ -113,6 +113,9 @@ func appendCorrelationCoreAdditiveDomains(definitions []DomainDefinition, handle
 		if handlers.SupplyChainReadModelProjector != nil {
 			handler.ReadModelProjector = handlers.SupplyChainReadModelProjector
 		}
+		if handlers.SupplyChainGraphProjector != nil {
+			handler.GraphProjector = handlers.SupplyChainGraphProjector
+		}
 		cicdRun.Handler = handler
 		definitions = append(definitions, cicdRun)
 	}

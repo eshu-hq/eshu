@@ -39,6 +39,7 @@ import (
 	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -503,6 +504,8 @@ func buildReducerServiceWithLSNReader(
 		ContainerImageDerivedFromEdgeWriter: graphWriters.provenanceEdge,
 		CICDRunCorrelationWriter:            newCICDRunCorrelationWriter(database),
 		SupplyChainReadModelProjector:       newSupplyChainReadModelProjector(database, instruments),
+		SupplyChainGraphProjector:           newSupplyChainGraphProjector(graphWriters, instruments),
+		AdvisoryGroupImpactWriter:           graphWriters.supplyChain,
 		ServiceCatalogCorrelationWriter: servicecatalog.PostgresServiceCatalogCorrelationWriter{
 			DB: database,
 		},
@@ -696,4 +699,10 @@ func buildReducerServiceWithLSNReader(
 // projector over the transactional Postgres store.
 func newSupplyChainReadModelProjector(database db.ExecQueryer, instruments *telemetry.Instruments) *supplyreadmodel.Projector {
 	return supplyreadmodel.NewProjector(pgsupply.NewStore(database), instruments)
+}
+
+// newSupplyChainGraphProjector builds the #12258 supply-chain graph projector
+// over the canonical Neo4j supply-chain writer.
+func newSupplyChainGraphProjector(writers canonicalGraphWriters, instruments *telemetry.Instruments) *graphmodel.Projector {
+	return graphmodel.NewProjector(writers.supplyChain, instruments)
 }

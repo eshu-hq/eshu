@@ -87,6 +87,9 @@ type SecurityAlertReconciliationHandler struct {
 	// Scanning and Secret Scanning alerts into
 	// security_scanning_alerts_current (#12257). Nil skips it.
 	ScanningAlertProjector ScanningAlertProjector
+	// GraphProjector, when set, also projects the generation's alerts into
+	// the Neo4j supply-chain graph (#12258). Nil skips it.
+	GraphProjector SecurityAlertGraphProjector
 }
 
 // Handle executes one provider alert reconciliation reducer intent.
@@ -142,7 +145,7 @@ func (h SecurityAlertReconciliationHandler) Handle(ctx context.Context, intent r
 	envelopes = filterEnvelopesForPartition(envelopes, partition)
 	// Projected before evaluation, so an impact-wait deferral below never
 	// skips it; a retried pass re-projects idempotently.
-	scanningQuarantined, err := h.projectScanningAlerts(ctx, intent, partition)
+	scanningQuarantined, err := h.projectSupplyChainAlerts(ctx, intent, partition)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}

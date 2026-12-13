@@ -21,7 +21,9 @@ adds `handler.go` here later), the Cypher
 - `Edge` — one (repository, package) membership with ecosystem and PURL
 - `Group` — one reconciled group: CVE/advisory ids plus full edge membership
 - `WriteStats` — driver summary counters summed over one reconcile call
-- `WinnerRow` — one grouped advisory row the handler reconciles
+- `WinnerRow` — one grouped advisory row the handler reconciles, including its subject digest and workload ids (#12258)
+- `ImpactWriter` — optional port for the direct `AFFECTED_BY_IMAGE` and `AFFECTED_BY_WORKLOAD` edges (#12258)
+- `ExactImageDigest` — the full `sha256:` digest rule the impact edges anchor on
 - `EntityKeyPrefix`, `GroupIDFromEntityKey` — entity-key to group-id mapping
 - `PayloadKeyFirstUnderlyingDataAt` — optional intent payload key carrying the row's first-underlying-data time (#11080)
 - `AdvisoryOriginNVD`, `AdvisoryOriginGHSA`, `AdvisoryOriginOther` — closed per-verdict origin values for `watermark_waits_total` (#11080)

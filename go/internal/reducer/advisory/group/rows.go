@@ -73,6 +73,19 @@ func BuildGroup(groupID string, rows []WinnerRow) Group {
 		}
 	}
 
+	digests := map[string]struct{}{}
+	workloads := map[string]struct{}{}
+	for _, row := range rows {
+		if digest := strings.TrimSpace(row.SubjectDigest); ExactImageDigest(digest) {
+			digests[digest] = struct{}{}
+		}
+		for _, workload := range row.WorkloadIDs {
+			if workload = strings.TrimSpace(workload); workload != "" {
+				workloads[workload] = struct{}{}
+			}
+		}
+	}
+
 	edges := make([]Edge, 0, len(edgesByKey))
 	for _, edge := range edgesByKey {
 		edges = append(edges, edge)
@@ -84,12 +97,37 @@ func BuildGroup(groupID string, rows []WinnerRow) Group {
 		return edges[i].PackageID < edges[j].PackageID
 	})
 
-	return Group{
+	group := Group{
 		ID:          groupID,
 		CVEIDs:      sortedMembers(cves),
 		AdvisoryIDs: sortedMembers(advisories),
 		Edges:       edges,
 	}
+	// Direct image and workload links are subordinate to repository
+	// membership: an edgeless group's node is deleted by the group
+	// reconcile, so it can anchor no impact edge.
+	if len(edges) > 0 {
+		group.ImageDigests = sortedMembers(digests)
+		group.WorkloadIDs = sortedMembers(workloads)
+	}
+	return group
+}
+
+// ExactImageDigest reports whether digest is a full sha256 content digest
+// ("sha256:" plus 64 lowercase hex characters). A tag, a short digest, or any
+// other algorithm is not exact image identity and never anchors an
+// AFFECTED_BY_IMAGE edge.
+func ExactImageDigest(digest string) bool {
+	const prefix = "sha256:"
+	if len(digest) != len(prefix)+64 || !strings.HasPrefix(digest, prefix) {
+		return false
+	}
+	for _, r := range digest[len(prefix):] {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // edgeLess orders two candidate edges for one (repository, package) by

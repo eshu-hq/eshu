@@ -18,4 +18,10 @@
 // graph writer therefore writes only id, cve_ids, advisory_ids, and
 // member_count on the node, and only ecosystem and purl on each
 // AFFECTED_BY edge.
+//
+// A Group with membership also lists the exact image digests and workload
+// ids of its winners (#12258). The optional ImpactWriter reconciles them as
+// ContainerImage-[:AFFECTED_BY_IMAGE]-> and Workload-[:AFFECTED_BY_WORKLOAD]->
+// edges after the group write; ExactImageDigest is the digest rule both this
+// package and the supply-chain graph builders use.
 package group

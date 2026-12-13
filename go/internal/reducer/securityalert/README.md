@@ -137,6 +137,15 @@ partitioned generation projects once. It loads its kinds separately through
 with `factdecode.DedupeQuarantined`. Rows are metadata only; a secret scanning
 payload with an undeclared key, such as a raw secret, is quarantined.
 
+### Alert graph (#12258)
+
+An optional `GraphProjector` hook (`graph_projection.go`) runs right after the
+scanning read model, under the same unpartitioned-or-partition-0 gate. It
+loads the dependency, code scanning, and secret scanning alert kinds with its
+own kind load and projects metadata-only `SecurityAlert` nodes with
+`FLAGS_REPOSITORY` and `REFERENCES_ADVISORY` edges. Its error fails the
+intent.
+
 ### Org-wide partitioning, bounded batching, and incremental ready writes (#12475)
 
 Large multi-repository `security_alert` generations emit deterministic `:part:`

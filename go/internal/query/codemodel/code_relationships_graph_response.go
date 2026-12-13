@@ -452,8 +452,9 @@ var neo4jEntityUIDAnchorLabels = []string{
 // indexed id branch for them. TestNeo4jEntityIDAnchorLabelsMatchSchema pins
 // this list to the schema.
 var neo4jEntityIDAnchorLabels = []string{
-	"AdvisoryGroup", "CloudAction", "Endpoint", "EvidenceArtifact", "Platform",
-	"Repository", "Workload", "WorkloadInstance",
+	"AdvisoryGroup", "Attestation", "CIDeployment", "CIRun", "CloudAction",
+	"Endpoint", "EvidenceArtifact", "Platform", "Repository", "SBOMDocument",
+	"SecurityAlert", "Workload", "WorkloadInstance",
 }
 
 // neo4jEntityUIDIndexAnchorLabels is every label MERGEd on uid that carries a

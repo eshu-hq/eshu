@@ -160,4 +160,9 @@
 // evaluation, on an unpartitioned intent or partition 0 only (#12257). Its
 // error fails the intent, and its quarantined facts merge into the handler's
 // list through factdecode.DedupeQuarantined.
+//
+// An optional SecurityAlertGraphProjector hook (GraphProjector) runs right
+// after it under the same once-per-generation gate, loads all three alert
+// kinds, and projects metadata-only SecurityAlert nodes into the Neo4j
+// supply-chain graph (#12258). Its error fails the intent.
 package securityalert

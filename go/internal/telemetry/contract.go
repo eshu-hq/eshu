@@ -371,7 +371,10 @@ const (
 	// s3_internet_exposure, ec2_instance_identity, indirect_exposure,
 	// cloudflare_node_properties. It lets an operator answer
 	// "which node family is losing cross-scope contention, or generating
-	// lock-only gating volume/wait, and how often?" at 3 AM.
+	// lock-only gating volume/wait, and how often?" at 3 AM. The #12258
+	// supply-chain graph counter (eshu_dp_supply_chain_graph_writes_total)
+	// reuses it for sbom_attestation_graph, cicd_graph,
+	// security_alert_graph, and advisory_group_impact.
 	MetricDimensionOwnershipFamily = "family"
 	// MetricDimensionCoverageSignal labels the observability coverage correlation
 	// counter (eshu_dp_observability_coverage_correlations_total) with the closed

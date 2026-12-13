@@ -122,9 +122,15 @@ DELETE e`
 // OPTIONAL-MATCH-plus-count form evaluated its DELETE on NornicDB even for
 // groups that still had edges (#11161), so the count gate must never come
 // back.
+//
+// DETACH, because the #12258 AFFECTED_BY_IMAGE, AFFECTED_BY_WORKLOAD, and
+// REFERENCES_ADVISORY edges also end on the group: Neo4j refuses a plain
+// DELETE of a node with relationships (ConstraintValidationFailed). Those
+// edges only describe the group, so they go with it; membership alone
+// decides whether the group exists.
 const AdvisoryGroupDeleteEdgelessCypher = `MATCH (g:AdvisoryGroup {id: $id})
 WHERE NOT (g)<-[:AFFECTED_BY]-()
-DELETE g`
+DETACH DELETE g`
 
 // AdvisoryGroupEmptyRetractCypher removes the group node and its edges when
 // a reconcile carries no membership. It deletes the AFFECTED_BY edges and
@@ -136,9 +142,13 @@ DELETE g`
 // earlier split form (DELETE e, then WITH DISTINCT g, then DELETE g) left
 // the node behind on NornicDB (#11161), so the two deletes must stay in one
 // clause.
+//
+// DETACH for the same reason as AdvisoryGroupDeleteEdgelessCypher: the
+// #12258 impact and alert edges on the group would otherwise fail the
+// delete on Neo4j.
 const AdvisoryGroupEmptyRetractCypher = `MATCH (g:AdvisoryGroup {id: $id})
 OPTIONAL MATCH (g)<-[e:AFFECTED_BY]-()
-DELETE e, g`
+DETACH DELETE e, g`
 
 // AdvisoryGroupWriter reconciles advisory-group membership: one
 // AdvisoryGroup node plus its Repository-[:AFFECTED_BY]-> edges per group.

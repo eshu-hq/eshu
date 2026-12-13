@@ -60,6 +60,8 @@ var writePathRowKeys = map[string]struct{}{
 	"hostnames":      {},
 	"id":             {},
 	"inferred":       {},
+	"keep":           {},
+	"key":            {},
 	"kind":           {},
 	"labels":         {},
 	"language":       {},

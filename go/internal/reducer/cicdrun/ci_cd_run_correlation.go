@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -139,6 +140,10 @@ type CICDRunCorrelationHandler struct {
 	// ci.deployment_event, and ci.environment_observation facts into the
 	// CI/CD read models after the correlation write. Nil skips it.
 	ReadModelProjector CICDReadModelProjector
+	// GraphProjector, when set, also projects the generation's runs and
+	// deployments into the Neo4j supply-chain graph after the read models.
+	// Nil skips it.
+	GraphProjector CICDGraphProjector
 }
 
 // Handle executes one CI/CD run correlation reducer intent.
@@ -256,6 +261,14 @@ func (h CICDRunCorrelationHandler) Handle(ctx context.Context, intent reducercon
 			return reducercontract.Result{}, fmt.Errorf("project ci/cd read models: %w", err)
 		}
 		quarantined = factdecode.DedupeQuarantined(quarantined, projected.Quarantined)
+	}
+	if h.GraphProjector != nil {
+		if _, err := h.GraphProjector.ProjectCICD(ctx, graphmodel.CICDInput{
+			ScopeID: intent.ScopeID, GenerationID: intent.GenerationID, Envelopes: ownFacts,
+			PatchSnapshot: patchSnapshot, RunImages: cicdGraphRunImages(decisions),
+		}); err != nil {
+			return reducercontract.Result{}, fmt.Errorf("project ci/cd graph: %w", err)
+		}
 	}
 	h.emitCounters(ctx, counts)
 	h.emitDeploymentEventSkips(ctx, deploymentEventsSkipped)
