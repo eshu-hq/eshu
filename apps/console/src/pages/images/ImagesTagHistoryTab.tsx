@@ -249,6 +249,16 @@ export default function ImagesTagHistoryTab({
               </div>
             )}
 
+            {page?.data.truncated && page.data.nextCursor === null ? (
+              <div className="images-boundary" role="status">
+                <strong>Continuation cursor unavailable</strong>
+                <span>
+                  {page.truth?.reason ||
+                    "Additional tag observations exist beyond this page, but this deployment cannot issue a sealed continuation cursor."}
+                </span>
+              </div>
+            ) : null}
+
             {showPager ? (
               <ImagesPagerBar
                 ariaLabel="Tag history pages"

@@ -116,13 +116,29 @@ describe("ImagesPage workbench flows", () => {
     const idInspector = await screen.findByTestId("images-identity-inspector");
     expect(within(idInspector).getByText("imgid:001")).toBeInTheDocument();
     expect(within(idInspector).getByText(/oci_config_source_label/)).toBeInTheDocument();
+    // Verifies leading "service:" prefix from reducer entity_keys is stripped for /service-report/:name
     expect(within(idInspector).getByRole("link", { name: "checkout-service" })).toHaveAttribute(
       "href",
       "/service-report/checkout-service",
     );
 
-    // Pivot back to OCI Inventory
-    fireEvent.click(within(idInspector).getByRole("button", { name: "View in OCI inventory" }));
+    // Filter change clears the open identity inspector cleanly
+    fireEvent.change(screen.getByLabelText("Identity digest"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Identity outcome"), {
+      target: { value: "tag_resolved" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    await waitFor(() =>
+      expect(screen.queryByTestId("images-identity-inspector")).not.toBeInTheDocument(),
+    );
+
+    // Re-open inspector on tag_resolved row and pivot back to OCI Inventory
+    const ledgerRow = (
+      await screen.findByText("registry.example.test/platform/ledger-service:latest")
+    ).closest("tr")!;
+    fireEvent.click(within(ledgerRow).getByRole("button", { name: "Inspect" }));
+    const ledgerInspector = await screen.findByTestId("images-identity-inspector");
+    fireEvent.click(within(ledgerInspector).getByRole("button", { name: "View in OCI inventory" }));
     expect(
       await screen.findByRole("tab", { name: "OCI Inventory", selected: true }),
     ).toBeInTheDocument();
@@ -149,6 +165,13 @@ describe("ImagesPage workbench flows", () => {
     const tab = await screen.findByTestId("images-identities-tab");
     expect(within(tab).getByText("Total identities")).toBeInTheDocument();
     expect(await within(tab).findByText("3")).toBeInTheDocument();
+
+    // identity_strength buckets stay static (non-clickable) because Go /identities has no strength filter
+    fireEvent.change(screen.getByLabelText("Group identities by"), {
+      target: { value: "identity_strength" },
+    });
+    expect(await within(tab).findAllByText("digest pinned")).not.toHaveLength(0);
+    expect(within(tab).queryByRole("button", { name: /digest pinned/i })).not.toBeInTheDocument();
 
     // Switch group_by to repository_id and click a repository bucket
     fireEvent.change(screen.getByLabelText("Group identities by"), {

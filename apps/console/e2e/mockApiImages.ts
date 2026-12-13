@@ -215,18 +215,34 @@ export function imagesMockResponse(
     const byOutcome: Record<string, number> = {};
     const byStrength: Record<string, number> = {};
     for (const row of matched) {
-      byOutcome[row.outcome] = (byOutcome[row.outcome] ?? 0) + 1;
+      const outcomeKey = row.outcome || "unknown";
+      byOutcome[outcomeKey] = (byOutcome[outcomeKey] ?? 0) + 1;
       const strength = row.identity_strength || "unknown";
       byStrength[strength] = (byStrength[strength] ?? 0) + 1;
     }
     const sourceRepo = (params.get("source_repository_id") ?? "").trim();
+    const countBridge =
+      sourceRepo !== ""
+        ? {
+            source_repository_id: sourceRepo,
+            ...(matched.length === 0
+              ? {
+                  missing_evidence: [
+                    "deployment_image_reference_missing",
+                    "image_registry_observation_missing",
+                    "source_to_image_correlation_missing",
+                  ],
+                }
+              : {}),
+          }
+        : null;
     return okEnvelope(
       {
         total_identities: matched.length,
         by_outcome: byOutcome,
         by_identity_strength: byStrength,
         scope: buildScopeMap(params),
-        ...(sourceRepo ? { source_bridge: buildSourceBridge(sourceRepo, matched) } : {}),
+        ...(countBridge ? { source_bridge: countBridge } : {}),
       },
       "supply_chain.container_image_identities.aggregate",
       "semantic_facts",

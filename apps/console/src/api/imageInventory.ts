@@ -10,7 +10,6 @@ import type { EshuApiClient, EshuApiRequestOptions } from "./client";
 import type { EshuTruth } from "./envelope";
 import { EshuEnvelopeError } from "./envelope";
 import type { SectionProvenance } from "./eshuConsoleLive";
-import { isCallerAbort } from "./imageWorkbenchNormalize";
 
 // ImageRow mirrors one row of GET /api/v0/images. Only fields the endpoint
 // actually returns are surfaced; absent values stay empty/null rather than
@@ -121,7 +120,12 @@ export async function loadImages(
       provenance: rows.length > 0 ? "live" : "empty",
     };
   } catch (err: unknown) {
-    if (isCallerAbort(err, requestOptions?.signal)) throw err;
+    const isTimeout =
+      typeof err === "object" &&
+      err !== null &&
+      "name" in err &&
+      (err as { readonly name?: unknown }).name === "TimeoutError";
+    if (requestOptions?.signal?.aborted && !isTimeout) throw err;
     return { images: [], nextOffset: null, truth: null, provenance: "unavailable" };
   }
 }

@@ -162,7 +162,7 @@ export const MOCK_IMAGE_IDENTITIES: readonly MockImageIdentityRow[] = [
     source_revision: "abc123def4567890",
     source_revision_provenance: "oci_config_source_label",
     workload_ids: ["workload:checkout-service"],
-    service_ids: ["checkout-service"],
+    service_ids: ["service:checkout-service"],
     outcome: "exact_digest",
     reason: "OCI manifest digest matched deployed container status and image config source label.",
     identity_strength: "digest_pinned",

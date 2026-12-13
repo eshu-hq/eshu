@@ -9,6 +9,14 @@ import { ImagesInspectorShell, ImagesTokenList } from "./ImagesShared";
 import type { ImagesWorkbenchTab } from "./imagesTabState";
 import type { ImageIdentityRow } from "../../api/imageWorkbench";
 
+// Reducer container-image identity facts carry entity_keys with a leading
+// "service:" prefix, while /service-report/{name} resolves bare service names.
+function serviceReportName(rawServiceId: string): string {
+  const trimmed = rawServiceId.trim();
+  if (trimmed.startsWith("service:")) return trimmed.slice("service:".length).trim();
+  return trimmed;
+}
+
 export function ImagesIdentityInspector({
   onClose,
   onPivot,
@@ -73,11 +81,22 @@ export function ImagesIdentityInspector({
             <span className="t-mut">none</span>
           ) : (
             <span className="images-link-list">
-              {row.serviceIds.map((svc) => (
-                <Link className="mono" key={svc} to={`/service-report/${encodeURIComponent(svc)}`}>
-                  {svc}
-                </Link>
-              ))}
+              {row.serviceIds.map((svc) => {
+                const name = serviceReportName(svc);
+                return name !== "" ? (
+                  <Link
+                    className="mono"
+                    key={svc}
+                    to={`/service-report/${encodeURIComponent(name)}`}
+                  >
+                    {name}
+                  </Link>
+                ) : (
+                  <span className="mono" key={svc}>
+                    {svc}
+                  </span>
+                );
+              })}
             </span>
           )}
         </dd>

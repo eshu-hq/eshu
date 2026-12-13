@@ -43,10 +43,12 @@ export function ImagesIdentitiesSummaryPanel({
   const [invPaging, setInvPaging] = useState({ scope: invScopeKey, offset: 0 });
   if (invPaging.scope !== invScopeKey) setInvPaging({ scope: invScopeKey, offset: 0 });
   const invOffset = invPaging.scope === invScopeKey ? invPaging.offset : 0;
+  const [countReload, setCountReload] = useState(0);
+  const [invReload, setInvReload] = useState(0);
 
   const countResource = useAsyncResource<ImageSectionPage<ImageIdentityCountData>>(
     (signal) => loadImageIdentityCount(client!, scopeFilter, { signal }),
-    [client, filterKey],
+    [client, filterKey, countReload],
     {
       enabled: canLoad,
       initialLoading: false,
@@ -62,7 +64,7 @@ export function ImagesIdentitiesSummaryPanel({
         { ...scopeFilter, groupBy: query.groupBy, limit: 12, offset: invOffset },
         { signal },
       ),
-    [client, invScopeKey, invOffset],
+    [client, invScopeKey, invOffset, invReload],
     {
       enabled: canLoad,
       initialLoading: false,
@@ -110,6 +112,14 @@ export function ImagesIdentitiesSummaryPanel({
         {countResource.error ? (
           <div className="images-error-bar" role="alert">
             <span className="src-err">{countResource.error}</span>
+            <button
+              className="btn-ghost"
+              disabled={countResource.loading}
+              onClick={() => setCountReload((n) => n + 1)}
+              type="button"
+            >
+              Retry
+            </button>
           </div>
         ) : null}
 
@@ -165,6 +175,14 @@ export function ImagesIdentitiesSummaryPanel({
         {inventoryResource.error ? (
           <div className="images-error-bar" role="alert">
             <span className="src-err">{inventoryResource.error}</span>
+            <button
+              className="btn-ghost"
+              disabled={inventoryResource.loading}
+              onClick={() => setInvReload((n) => n + 1)}
+              type="button"
+            >
+              Retry
+            </button>
           </div>
         ) : invData ? (
           <div className="images-buckets-panel">
