@@ -131,9 +131,11 @@ function ok(data: unknown, capability: string): ImpactMockResponse {
   return { body: envelope(data, capability), status: 200 };
 }
 
-function boundedLimit(record: Body): number {
-  const raw = record.limit;
-  return typeof raw === "number" && raw > 0 ? Math.min(Math.trunc(raw), 100) : 25;
+function boundedPositiveInt(raw: unknown, fallback: number, max: number): number {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return fallback;
+  const value = Math.trunc(raw);
+  if (value <= 0) return fallback;
+  return Math.min(value, max);
 }
 
 // ── POST /api/v0/impact/blast-radius ──
@@ -171,7 +173,7 @@ function blastRadius(record: Body): ImpactMockResponse {
     {
       affected,
       affected_count: affected.length,
-      limit: boundedLimit(record),
+      limit: boundedPositiveInt(record.limit, 50, 200),
       target,
       target_type: targetType,
       truncated: false,
@@ -196,8 +198,8 @@ function changeSurface(record: Body): ImpactMockResponse {
     return badRequest("repo_id is required when changed_paths are provided");
   }
   const targetType = text(record, "service_name") !== "" ? "service" : text(record, "target_type");
-  const limit = boundedLimit(record);
-  const maxDepth = typeof record.max_depth === "number" ? record.max_depth : 4;
+  const limit = boundedPositiveInt(record.limit, 25, 100);
+  const maxDepth = boundedPositiveInt(record.max_depth, 4, 8);
   const known = target === IMPACT_MOCK_SERVICE || target === IMPACT_MOCK_DISAGREEING_SERVICE;
   const scope = {
     changed_paths: [],

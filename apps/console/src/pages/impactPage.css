@@ -18,8 +18,8 @@
 
 .impact-query {
   grid-template-columns:
-    170px minmax(220px, 1fr) minmax(160px, 240px) minmax(130px, 180px)
-    84px 84px auto;
+    minmax(120px, 150px) minmax(180px, 1fr) minmax(120px, 200px) minmax(110px, 160px)
+    72px 72px auto;
 }
 
 .impact-packet-query {
@@ -70,7 +70,9 @@
 }
 
 /* Small teal text needs the deeper light-theme teal to keep 4.5:1 contrast. */
-:root[data-theme="light"] .impact-row-actions a {
+:root[data-theme="light"] .impact-row-actions a,
+:root[data-theme="light"] .impact-pivots a,
+:root[data-theme="light"] .impact-status-ready {
   color: var(--deep-teal);
 }
 
@@ -223,9 +225,13 @@
 .impact-entity-list {
   display: grid;
   gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
-.impact-entity-list article {
+.impact-entity-list article,
+.impact-entity-list > li {
   background: var(--bg-field);
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -249,11 +255,27 @@
 .impact-inspector {
   display: grid;
   gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.impact-inspector > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .impact-edge-list {
   display: grid;
   gap: 7px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.impact-edge-list .insp-evi-row {
+  flex-wrap: wrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 1180px) {

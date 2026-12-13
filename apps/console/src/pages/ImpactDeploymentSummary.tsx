@@ -330,14 +330,11 @@ function DeploymentSourceGroup({
       {trace.deploymentSources.length === 0 ? (
         <p className="empty">No canonical deployment-source repositories returned.</p>
       ) : (
-        <div className="impact-entity-list" role="list">
+        <ul className="impact-entity-list">
           {trace.deploymentSources.map((source, index) => {
             const relationship = deploymentSourceRelationship(source, trace);
             return (
-              <article
-                key={`${source.id ?? source.name}:${relationship.family}:${index}`}
-                role="listitem"
-              >
+              <li key={`${source.id ?? source.name}:${relationship.family}:${index}`}>
                 {source.id ? (
                   <Link to={`/repositories/${encodeURIComponent(source.id)}/source`}>
                     <strong>{source.name}</strong>
@@ -356,10 +353,10 @@ function DeploymentSourceGroup({
                 ) : null}
                 {source.id ? <span className="mono">{source.id}</span> : null}
                 {source.detail ? <span>{source.detail}</span> : null}
-              </article>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
     </section>
   );

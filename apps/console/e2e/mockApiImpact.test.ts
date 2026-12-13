@@ -178,6 +178,55 @@ describe("impactMockResponse", () => {
     ).toEqual({ detail: 'invalid JSON: json: unknown field "depth"', error: "Bad Request" });
   });
 
+  it("normalizes default and over-max limits and depths like the Go handlers", () => {
+    const params = new URLSearchParams();
+    const blastDefault = impactMockResponse("/api/v0/impact/blast-radius", "POST", params, {
+      target: IMPACT_MOCK_SERVICE,
+      target_type: "repository",
+    });
+    expect((blastDefault?.body as { data: { limit: number } }).data.limit).toBe(50);
+
+    const blastOverMax = impactMockResponse("/api/v0/impact/blast-radius", "POST", params, {
+      limit: 500,
+      target: IMPACT_MOCK_SERVICE,
+      target_type: "repository",
+    });
+    expect((blastOverMax?.body as { data: { limit: number } }).data.limit).toBe(200);
+
+    const surfaceDefault = impactMockResponse(
+      "/api/v0/impact/change-surface/investigate",
+      "POST",
+      params,
+      { service_name: IMPACT_MOCK_SERVICE },
+    );
+    expect(
+      (surfaceDefault?.body as { data: { scope: { limit: number; max_depth: number } } }).data
+        .scope,
+    ).toMatchObject({ limit: 25, max_depth: 4 });
+
+    const surfaceOverMax = impactMockResponse(
+      "/api/v0/impact/change-surface/investigate",
+      "POST",
+      params,
+      { limit: 250, max_depth: 20, service_name: IMPACT_MOCK_SERVICE },
+    );
+    expect(
+      (surfaceOverMax?.body as { data: { scope: { limit: number; max_depth: number } } }).data
+        .scope,
+    ).toMatchObject({ limit: 100, max_depth: 8 });
+
+    const surfaceNonPositive = impactMockResponse(
+      "/api/v0/impact/change-surface/investigate",
+      "POST",
+      params,
+      { limit: 0, max_depth: -2, service_name: IMPACT_MOCK_SERVICE },
+    );
+    expect(
+      (surfaceNonPositive?.body as { data: { scope: { limit: number; max_depth: number } } }).data
+        .scope,
+    ).toMatchObject({ limit: 25, max_depth: 4 });
+  });
+
   it("serves the deployable-unit packet through the real packet loader", async () => {
     const { client } = mockClient();
     const result = await loadDeployableUnitPacket(client, {
