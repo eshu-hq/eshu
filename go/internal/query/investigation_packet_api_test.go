@@ -226,6 +226,16 @@ func TestInvestigationPacketAPIDriftMatchesSharedBuilder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("packet.BuildDriftPacket() error = %v", err)
 	}
+	expected.Pagination = &packet.PacketPagination{
+		Mode:               "offset",
+		Returned:           len(rows),
+		Limit:              200,
+		TotalCount:         len(rows),
+		TotalCountAccuracy: "exact",
+		TotalPages:         1,
+		CurrentPage:        1,
+		HasMore:            false,
+	}
 
 	handler := &CloudRuntimeDriftHandler{
 		Store: fakeMultiCloudRuntimeDriftStore{rows: rows},
