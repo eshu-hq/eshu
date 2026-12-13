@@ -2,7 +2,9 @@
 // Ungrouped declaration table and grouped rollup table for the Module
 // catalog. resolved_repo_id is the grant-filtered internal repository the
 // server resolved from USES_MODULE edges; it links to that repository's
-// source only when present. The blast-radius pivot targets the module name.
+// source only when present. The blast-radius pivot targets the authored module
+// source (falling back to moduleName) so identically named local modules do
+// not collapse into one blast-radius query.
 import { Link } from "react-router";
 
 import { iacModuleImpactPath, iacSourcePath } from "./iacLinks";
@@ -28,10 +30,10 @@ function SourceCell({
   readonly source: string;
 }): React.JSX.Element {
   return (
-    <>
+    <div className="iac-cell-stack">
       <span className="iac-strong mono">{source || "—"}</span>
       <Badge tone="neutral">{kind || "—"}</Badge>
-    </>
+    </div>
   );
 }
 
@@ -62,14 +64,16 @@ export function ModuleDeclarationTable({
               )}
             >
               <td className="iac-strong mono">{row.moduleName || "—"}</td>
-              <td className="cell-stack iac-name-cell">
+              <td className="iac-name-cell">
                 <SourceCell kind={row.sourceKind} source={row.normalizedSource || row.source} />
               </td>
-              <td className="cell-stack">
-                <span className="mono">
-                  {semverLabel(row.rawVersion, row.versionMajor, row.versionMinor)}
-                </span>
-                <SpecKindBadge specKind={row.specKind} />
+              <td>
+                <div className="iac-cell-stack">
+                  <span className="mono">
+                    {semverLabel(row.rawVersion, row.versionMajor, row.versionMinor)}
+                  </span>
+                  <SpecKindBadge specKind={row.specKind} />
+                </div>
               </td>
               <td className="mono">{row.consumerCount}</td>
               <td className="t-name iac-mono-cell">
@@ -88,10 +92,10 @@ export function ModuleDeclarationTable({
                 <ResolvedRepo repoId={row.resolvedRepoId} />
               </td>
               <td className="iac-row-pivots">
-                {row.moduleName !== "" ? (
+                {row.source !== "" || row.moduleName !== "" ? (
                   <Link
-                    aria-label={`Blast radius for module ${row.moduleName}`}
-                    to={iacModuleImpactPath(row.moduleName)}
+                    aria-label={`Blast radius for module ${row.moduleName || row.source}`}
+                    to={iacModuleImpactPath(row.source || row.moduleName)}
                   >
                     Blast radius
                   </Link>
@@ -138,15 +142,17 @@ export function ModuleGroupTable({
                 group.specKind,
               ].join("|")}
             >
-              <td className="cell-stack iac-name-cell">
+              <td className="iac-name-cell">
                 <SourceCell kind={group.sourceKind} source={group.normalizedSource} />
               </td>
               {groupBy === "source_version" ? (
-                <td className="cell-stack">
-                  <span className="mono">
-                    {semverLabel(group.rawVersion, group.versionMajor, group.versionMinor)}
-                  </span>
-                  <SpecKindBadge specKind={group.specKind} />
+                <td>
+                  <div className="iac-cell-stack">
+                    <span className="mono">
+                      {semverLabel(group.rawVersion, group.versionMajor, group.versionMinor)}
+                    </span>
+                    <SpecKindBadge specKind={group.specKind} />
+                  </div>
                 </td>
               ) : null}
               {groupBy === "repo" ? (

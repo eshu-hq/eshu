@@ -130,7 +130,10 @@ describe("TerraformModulesPanel", () => {
     renderPanel(<TerraformModulesPanel client={client} />);
 
     const pivots = await screen.findAllByRole("link", { name: "Blast radius for module network" });
-    expect(pivots[0]).toHaveAttribute("href", "/impact?kind=terraform_module&target=network");
+    expect(pivots[0]).toHaveAttribute(
+      "href",
+      "/impact?kind=terraform_module&target=git%3A%3Ahttps%3A%2F%2Fgit.example.test%2Fplatform%2Fterraform-modules%2F%2Fnetwork%3Fref%3Dv2.3.0",
+    );
     expect(screen.getAllByRole("link", { name: "repository:platform-modules" })[0]).toHaveAttribute(
       "href",
       "/repositories/repository%3Aplatform-modules/source",

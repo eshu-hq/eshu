@@ -179,4 +179,50 @@ describe("IaC resources kinds and inspector", () => {
     expect(screen.queryByText("aws_s3_bucket.private-live")).not.toBeInTheDocument();
     expect(screen.getByText("Loading current IaC inventory…")).toBeInTheDocument();
   });
+
+  it("does not reopen the inspector or steal focus after a row is filtered out and returns", () => {
+    renderIacPage(<IacPage model={demoModel} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "aws_s3_bucket.assets" }));
+    expect(screen.getByRole("dialog", { name: "aws_s3_bucket.assets" })).toBeInTheDocument();
+
+    const search = screen.getByLabelText("Search IaC resources");
+    search.focus();
+    fireEvent.change(search, { target: { value: "iam" } });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "" } });
+    expect(screen.getByRole("button", { name: "aws_s3_bucket.assets" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(search).toHaveFocus();
+  });
+
+  it("does not reopen the inspector after paging to Next and returning via Previous", async () => {
+    const page1 = iacEnvelope([iacRow("r1", "aws_s3_bucket.logs")], {
+      afterId: "r1",
+      afterName: "aws_s3_bucket.logs",
+      truncated: true,
+    });
+    const page2 = iacEnvelope([iacRow("r2", "aws_s3_bucket.archive")]);
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce(page1)
+      .mockResolvedValueOnce(page2)
+      .mockResolvedValueOnce(page1);
+    const client = { get } as unknown as EshuApiClient;
+    renderIacPage(<IacPage client={client} model={emptyModel} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "aws_s3_bucket.logs" }));
+    expect(screen.getByRole("dialog", { name: "aws_s3_bucket.logs" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(screen.getByText("aws_s3_bucket.archive")).toBeInTheDocument());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "aws_s3_bucket.logs" })).toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
 });

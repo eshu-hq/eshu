@@ -100,6 +100,9 @@ describe("iacMockResponse: Terraform catalogs", () => {
     expect(all.rows.some((row) => row.sourceKind === "applied_state" && row.repoId === "")).toBe(
       true,
     );
+    const shortAws = await loadTerraformProviders(client, { providerSource: "aws" });
+    expect(shortAws.count).toBe(6);
+    expect(shortAws.filters.provider_source).toBe("registry.terraform.io/hashicorp/aws");
 
     const grouped = await loadTerraformProviders(client, { groupBy: "provider_source" });
     expect(grouped.rows).toEqual([]);

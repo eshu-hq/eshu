@@ -48,6 +48,12 @@
   max-width: 240px;
 }
 
+.iac-toolbar select.popover-input {
+  flex: 0 1 auto;
+  min-width: 170px;
+  padding-right: 26px;
+}
+
 .iac-kind-chips {
   display: flex;
   flex-wrap: wrap;
@@ -79,6 +85,20 @@
 
 .iac-table td {
   overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+.iac-cell-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.iac-cell-stack small {
+  color: var(--subtle);
+  font-size: 0.72rem;
 }
 
 .iac-name-cell {

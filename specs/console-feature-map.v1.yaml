@@ -237,7 +237,7 @@
         {"action": "select", "target": "select[aria-label=\"Filter by kind\"]", "value": "module", "purpose": "Filter by kind"},
         {"action": "click", "target": "role=button[name=\"Apply\"]", "purpose": "Apply filters"},
         {"action": "click", "target": "role=button[name=\"Reset\"]", "purpose": "Clear filters"}],
-      "invariants": {"visible": [".page-shell >> role=heading[name=\"IaC Inventory\"]", "role=tablist[name=\"IaC workbench views\"]"], "requests": ["GET /api/v0/iac/resources"]},
+      "invariants": {"visible": [".page-shell >> role=heading[name=\"IaC Inventory\"]", ".page-shell >> role=heading[name=\"Terraform / IaC resources\"]", "role=tablist[name=\"IaC workbench views\"]", "input[aria-label=\"Search IaC resources\"]"], "requests": ["GET /api/v0/iac/resources"]},
       "capture": {"target": ".page", "artifact": "iac"} },
     { "id": "replatforming", "name": "Replatforming",
       "route": "/replatforming", "entry": "/replatforming", "catalog_workflow": "replatforming-retained-scope",

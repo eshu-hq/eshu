@@ -319,8 +319,16 @@ function versionKey(row: Wire): string {
 }
 
 function normalizeProviderSource(source: string): string {
-  const lower = source.toLowerCase();
-  return lower.split("/").length === 2 ? `registry.terraform.io/${lower}` : lower;
+  const cleaned = source
+    .trim()
+    .replace(/^["']+|["']+$/g, "")
+    .replace(/^\/+|\/+$/g, "")
+    .toLowerCase();
+  if (cleaned === "") return "";
+  const parts = cleaned.split("/").filter((part) => part !== "");
+  if (parts.length === 1) return `registry.terraform.io/hashicorp/${parts[0]}`;
+  if (parts.length === 2) return `registry.terraform.io/${parts[0]}/${parts[1]}`;
+  return parts.join("/");
 }
 
 function encodeCursor(groupBy: string, after: string): string {

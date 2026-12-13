@@ -58,21 +58,25 @@ export function ProviderDeclarationTable({
                 row.sourceKind,
               ].join("|")}
             >
-              <td className="cell-stack iac-name-cell">
-                <span className="iac-strong mono">{row.providerSource || "—"}</span>
-                <small>
-                  {row.providerName || "—"}
-                  {row.providerAlias ? ` · alias ${row.providerAlias}` : ""}
-                </small>
+              <td className="iac-name-cell">
+                <div className="iac-cell-stack">
+                  <span className="iac-strong mono">{row.providerSource || "—"}</span>
+                  <small>
+                    {row.providerName || "—"}
+                    {row.providerAlias ? ` · alias ${row.providerAlias}` : ""}
+                  </small>
+                </div>
               </td>
               <td>
                 <Badge tone="neutral">{row.sourceKind || "—"}</Badge>
               </td>
-              <td className="cell-stack">
-                <span className="mono">
-                  {semverLabel(row.rawVersion, row.versionMajor, row.versionMinor)}
-                </span>
-                <SpecKindBadge specKind={row.specKind} />
+              <td>
+                <div className="iac-cell-stack">
+                  <span className="mono">
+                    {semverLabel(row.rawVersion, row.versionMajor, row.versionMinor)}
+                  </span>
+                  <SpecKindBadge specKind={row.specKind} />
+                </div>
               </td>
               <td className="mono">{row.hashCount}</td>
               <td className="t-name iac-mono-cell">
@@ -119,10 +123,14 @@ export function ProviderGroupTable({
             <tr
               key={[group.repoId, group.providerSource, group.rawVersion, group.specKind].join("|")}
             >
-              <td className="cell-stack iac-name-cell">
-                <span className="iac-strong mono">{groupTitle(group, groupBy)}</span>
-                {groupBy === "repo" ? <small className="mono">{group.providerSource}</small> : null}
-                {groupBy === "version" ? <SpecKindBadge specKind={group.specKind} /> : null}
+              <td className="iac-name-cell">
+                <div className="iac-cell-stack">
+                  <span className="iac-strong mono">{groupTitle(group, groupBy)}</span>
+                  {groupBy === "repo" ? (
+                    <small className="mono">{group.providerSource}</small>
+                  ) : null}
+                  {groupBy === "version" ? <SpecKindBadge specKind={group.specKind} /> : null}
+                </div>
               </td>
               <td className="mono">{group.declarationCount}</td>
               <td className="mono">{group.repoCount || "—"}</td>

@@ -111,6 +111,9 @@ export function IacResourcesTab({
     ? filtered
     : filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
   const selected = visible.find((row) => row.id === selectedId) ?? null;
+  // Drop stale selection once the row leaves the visible set so returning to
+  // the row later never remounts the inspector and steals focus.
+  if (selected === null && selectedId !== null) setSelectedId(null);
 
   const unavailable = !live && inventory.provenance === "unavailable";
   const empty = !unavailable && (summary ? summary.total === 0 : all.length === 0);

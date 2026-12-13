@@ -88,14 +88,11 @@ function iacResources(params: URLSearchParams): IacMockResponse {
       (query === "" || searchText(row).includes(query)),
   )
     .slice()
-    .sort((a, b) => str(a.name).localeCompare(str(b.name)) || str(a.id).localeCompare(str(b.id)));
+    .sort((a, b) => compareKey(str(a.name), str(a.id), str(b.name), str(b.id)));
   const remaining =
     afterName === "" || afterId === ""
       ? matches
-      : matches.filter(
-          (row) =>
-            str(row.name) > afterName || (str(row.name) === afterName && str(row.id) > afterId),
-        );
+      : matches.filter((row) => compareKey(str(row.name), str(row.id), afterName, afterId) > 0);
   const page = remaining.slice(0, limit);
   const truncated = remaining.length > limit;
   const last = page[page.length - 1];
@@ -179,4 +176,10 @@ function text(params: URLSearchParams, key: string): string {
 
 function str(value: unknown): string {
   return typeof value === "string" ? value : "";
+}
+
+function compareKey(nameA: string, idA: string, nameB: string, idB: string): number {
+  if (nameA !== nameB) return nameA < nameB ? -1 : 1;
+  if (idA !== idB) return idA < idB ? -1 : 1;
+  return 0;
 }
