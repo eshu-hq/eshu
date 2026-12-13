@@ -67,6 +67,9 @@ func discoverStructuredHelmEvidence(
 		valuesName := strings.TrimSpace(valuesRow.Name)
 		for _, candidate := range csvValues(valuesRow.ImageRepositories) {
 			normalized := normalizeHelmRefValue(candidate)
+			if !isScopedHelmValuesImageRef(normalized) {
+				continue
+			}
 			details := withFirstPartyRefDetails(
 				map[string]any{
 					"helm_values_name": valuesName,

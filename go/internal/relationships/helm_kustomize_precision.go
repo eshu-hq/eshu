@@ -45,13 +45,15 @@ func hasHelmKustomizeBannedSegment(filePath string) bool {
 // genericScopedAliasTokens are single tokens too generic to name a deployment
 // source on the Helm/Kustomize legs, even as a full path segment. A repository
 // literally named with one of these words must be reached through a more
-// specific alias (for example its full slug) on these legs.
+// specific alias (for example its full slug) on these legs. Tokens shorter
+// than 4 chars are rejected structurally by the length floor, never listed
+// here.
 var genericScopedAliasTokens = map[string]struct{}{
-	"api": {}, "app": {}, "base": {}, "chart": {}, "common": {},
+	"base": {}, "chart": {}, "common": {},
 	"config": {}, "default": {}, "deploy": {}, "example": {},
 	"install": {}, "latest": {}, "main": {}, "provisioning": {},
-	"report": {}, "s3": {}, "service": {}, "services": {},
-	"svc": {}, "template": {}, "test": {}, "values": {}, "web": {},
+	"report": {}, "service": {}, "services": {},
+	"template": {}, "test": {}, "values": {},
 }
 
 // matchCatalogScoped is matchCatalog with a per-match precision filter for
@@ -284,6 +286,15 @@ func isURLShapedRef(value string) bool {
 		return strings.Contains(value[:idx], ".")
 	}
 	return false
+}
+
+// isScopedHelmValuesImageRef reports whether a normalized Helm values
+// image.repository candidate is path- or registry-scoped. Bare chart-library
+// default placeholders such as `marketing-campaigns` are rejected; only
+// values containing `/` (for example `org/payments-service` or
+// `ghcr.io/org/marketing-campaigns`) reach scoped catalog matching.
+func isScopedHelmValuesImageRef(normalized string) bool {
+	return strings.Contains(strings.TrimSpace(normalized), "/")
 }
 
 // isSameRepoKustomizeRef reports whether a Kustomize resource entry is an

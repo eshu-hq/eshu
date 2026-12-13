@@ -15,6 +15,7 @@ import (
 // segment or unique bare-name matching. Generic fixture names are deliberate.
 
 // precisionCatalog returns generic short names plus the real targets.
+// repo-abc is the non-denylisted 3-char alias pinning the length >= 4 floor.
 func precisionCatalog() []CatalogEntry {
 	return []CatalogEntry{
 		{RepoID: "repo-s3", Aliases: []string{"s3"}},
@@ -26,6 +27,7 @@ func precisionCatalog() []CatalogEntry {
 		{RepoID: "repo-marketing", Aliases: []string{"marketing-campaigns"}},
 		{RepoID: "repo-deployable", Aliases: []string{"deployable-source"}},
 		{RepoID: "repo-pipeline", Aliases: []string{"data-pipeline"}},
+		{RepoID: "repo-abc", Aliases: []string{"abc"}},
 	}
 }
 

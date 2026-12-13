@@ -77,8 +77,10 @@ paths. Discovery is skipped under a `tests`, `test`, `testdata`, `fixtures`,
 (`charts/` stays allowed). `Chart.yaml` never contributes its own `name`,
 and `home` or `sources` must be URL-shaped. URL and path candidates need a
 full segment match; bare names need one unique catalog owner and length at
-least 4, and generic tokens never match. Explicit `./` and `/` Kustomize
-refs are dropped, while `../` and remote refs stay.
+least 4, and generic tokens never match. Helm values `image.repository`
+must contain `/` (registry or org scoped); bare placeholders emit nothing.
+Explicit `./` and `/` Kustomize refs are dropped, while `../` and remote
+refs stay.
 
 Crossplane package evidence (`crossplane_package_evidence.go`, issue #12641)
 runs before the artifact-type switch, because a package manifest can share a
