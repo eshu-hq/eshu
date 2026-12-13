@@ -89,7 +89,7 @@ const Routes = `
                     "offset": {"type": "integer", "description": "Applied zero-based offset."},
                     "truncated": {"type": "boolean", "description": "True when more provider entries exist past offset+count."},
                     "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise."},
-                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by listAuthProviders via pagination.OffsetExact."}
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by listAuthProviders via pagination.OffsetLowerBound (or pagination.OffsetExact for unpaged/default posture)."}
                   }
                 }
               }

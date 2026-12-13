@@ -87,19 +87,9 @@ ORDER BY created_at DESC, invite_id ASC
 LIMIT $3 OFFSET $4
 `
 
-// ListAdminInvitations returns metadata-only invitation rows scoped strictly to
-// the supplied tenant and workspace. It never returns invite codes or handle
-// hashes.
-func (s *IdentitySubjectStore) ListAdminInvitations(
-	ctx context.Context,
-	tenantID string,
-	workspaceID string,
-) ([]AdminInvitationListItem, error) {
-	return s.ListAdminInvitationsPage(ctx, tenantID, workspaceID, 500, 0)
-}
-
 // ListAdminInvitationsPage returns one bounded page of metadata-only invitation
-// rows scoped strictly to the supplied tenant and workspace.
+// rows scoped strictly to the supplied tenant and workspace. It never returns
+// invite codes or handle hashes.
 func (s *IdentitySubjectStore) ListAdminInvitationsPage(
 	ctx context.Context,
 	tenantID string,
@@ -180,20 +170,10 @@ ORDER BY user_id ASC, role_id ASC
 LIMIT $4 OFFSET $5
 `
 
-// ListAdminRoleAssignments returns metadata-only membership-role assignments
-// scoped strictly to the supplied tenant and workspace, optionally filtered by
-// userID. A blank userID lists every assignment in the workspace.
-func (s *IdentitySubjectStore) ListAdminRoleAssignments(
-	ctx context.Context,
-	tenantID string,
-	workspaceID string,
-	userID string,
-) ([]AdminRoleAssignmentListItem, error) {
-	return s.ListAdminRoleAssignmentsPage(ctx, tenantID, workspaceID, userID, 500, 0)
-}
-
-// ListAdminRoleAssignmentsPage returns one bounded page of membership-role
-// assignments scoped strictly to the supplied tenant and workspace.
+// ListAdminRoleAssignmentsPage returns one bounded page of metadata-only
+// membership-role assignments scoped strictly to the supplied tenant and
+// workspace, optionally filtered by userID. A blank userID lists every
+// assignment in the workspace.
 func (s *IdentitySubjectStore) ListAdminRoleAssignmentsPage(
 	ctx context.Context,
 	tenantID string,
@@ -281,24 +261,10 @@ ORDER BY role_id ASC, grant_id ASC
 LIMIT 500
 `
 
-// ListAdminRoles returns metadata-only role rows for the supplied tenant, each
-// joined with the grants that role confers. Roles and grants are read in two
-// bounded queries and stitched in memory so an admin sees what each role grants
-// without exposing hashed scope selectors.
-// ListAdminRoles returns the tenant's roles with their grants, plus a
-// grantsTruncated flag that is true when the bounded grants query hit its cap
-// (so some roles may show an incomplete grant set). The handler ORs this into
-// the response "truncated" signal.
-func (s *IdentitySubjectStore) ListAdminRoles(
-	ctx context.Context,
-	tenantID string,
-) ([]AdminRoleListItem, bool, error) {
-	return s.ListAdminRolesPage(ctx, tenantID, 500, 0)
-}
-
-// ListAdminRolesPage returns one bounded page of tenant roles with their
-// attached grants, plus a grantsTruncated flag disclosing whether the bounded
-// grants read hit its cap.
+// ListAdminRolesPage returns one bounded page of metadata-only tenant roles
+// with their attached grants, plus a grantsTruncated flag disclosing whether
+// the bounded grants query hit its cap (so some roles may show an incomplete
+// grant set). The handler ORs this into the response "truncated" signal.
 func (s *IdentitySubjectStore) ListAdminRolesPage(
 	ctx context.Context,
 	tenantID string,

@@ -163,23 +163,23 @@ func TestAdminIdentityReadsNilDatabase(t *testing.T) {
 	t.Parallel()
 
 	store := &IdentitySubjectStore{database: nil}
-	if _, err := store.ListAdminInvitations(nil, "tenant", "workspace"); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminInvitations: expected error for nil database")
+	if _, err := store.ListAdminInvitationsPage(nil, "tenant", "workspace", 100, 0); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
+		t.Error("ListAdminInvitationsPage: expected error for nil database")
 	}
-	if _, err := store.ListAdminRoleAssignments(nil, "tenant", "workspace", ""); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminRoleAssignments: expected error for nil database")
+	if _, err := store.ListAdminRoleAssignmentsPage(nil, "tenant", "workspace", "", 100, 0); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
+		t.Error("ListAdminRoleAssignmentsPage: expected error for nil database")
 	}
-	if _, _, err := store.ListAdminRoles(nil, "tenant"); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminRoles: expected error for nil database")
+	if _, _, err := store.ListAdminRolesPage(nil, "tenant", 100, 0); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
+		t.Error("ListAdminRolesPage: expected error for nil database")
 	}
-	if _, err := store.ListAdminIdPProviders(nil, "tenant"); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminIdPProviders: expected error for nil database")
+	if _, err := store.ListAdminIdPProvidersPage(nil, "tenant", 100, 0); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
+		t.Error("ListAdminIdPProvidersPage: expected error for nil database")
 	}
-	if _, err := store.ListAdminIdPGroupMappings(nil, "tenant", "workspace", ""); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminIdPGroupMappings: expected error for nil database")
+	if _, err := store.ListAdminIdPGroupMappingsPage(nil, "tenant", "workspace", "", 500); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
+		t.Error("ListAdminIdPGroupMappingsPage: expected error for nil database")
 	}
-	if _, err := store.ListAdminAPITokens(nil, "tenant", "workspace"); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminAPITokens: expected error for nil database")
+	if _, err := store.ListAdminAPITokensPage(nil, "tenant", "workspace", 100, 0); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
+		t.Error("ListAdminAPITokensPage: expected error for nil database")
 	}
 }
 
@@ -239,22 +239,22 @@ func TestAdminIdentityReadsRejectBlankTenant(t *testing.T) {
 	t.Parallel()
 
 	store := &IdentitySubjectStore{database: &fakeExecQueryer{}}
-	if _, err := store.ListAdminInvitations(nil, "  ", "workspace"); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminInvitations: expected error for blank tenant")
+	if _, err := store.ListAdminInvitationsPage(nil, "  ", "workspace", 100, 0); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
+		t.Error("ListAdminInvitationsPage: expected error for blank tenant")
 	}
-	if _, err := store.ListAdminRoleAssignments(nil, "", "workspace", ""); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminRoleAssignments: expected error for blank tenant")
+	if _, err := store.ListAdminRoleAssignmentsPage(nil, "", "workspace", "", 100, 0); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
+		t.Error("ListAdminRoleAssignmentsPage: expected error for blank tenant")
 	}
-	if _, _, err := store.ListAdminRoles(nil, ""); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminRoles: expected error for blank tenant")
+	if _, _, err := store.ListAdminRolesPage(nil, "", 100, 0); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
+		t.Error("ListAdminRolesPage: expected error for blank tenant")
 	}
-	if _, err := store.ListAdminIdPProviders(nil, ""); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminIdPProviders: expected error for blank tenant")
+	if _, err := store.ListAdminIdPProvidersPage(nil, "", 100, 0); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
+		t.Error("ListAdminIdPProvidersPage: expected error for blank tenant")
 	}
-	if _, err := store.ListAdminIdPGroupMappings(nil, "", "workspace", ""); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminIdPGroupMappings: expected error for blank tenant")
+	if _, err := store.ListAdminIdPGroupMappingsPage(nil, "", "workspace", "", 500); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
+		t.Error("ListAdminIdPGroupMappingsPage: expected error for blank tenant")
 	}
-	if _, err := store.ListAdminAPITokens(nil, "", "workspace"); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminAPITokens: expected error for blank tenant")
+	if _, err := store.ListAdminAPITokensPage(nil, "", "workspace", 100, 0); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
+		t.Error("ListAdminAPITokensPage: expected error for blank tenant")
 	}
 }

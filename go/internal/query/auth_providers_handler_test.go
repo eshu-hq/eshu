@@ -6,6 +6,7 @@ package query
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -437,5 +438,114 @@ func TestAuthProvidersHandlerNonGETIsNotPublic(t *testing.T) {
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("POST /api/v0/auth/providers status = %d, want %d (must NOT be public)", rec.Code, http.StatusUnauthorized)
+	}
+}
+
+type pagedFakeAuthProviderStore struct {
+	byTenant   map[string][]AuthProviderItem
+	lastLimit  int
+	lastOffset int
+}
+
+func (f *pagedFakeAuthProviderStore) ListLoginProviders(_ context.Context, tenantID string) ([]AuthProviderItem, error) {
+	items := f.byTenant[tenantID]
+	if len(items) > 500 {
+		return items[:500], nil
+	}
+	return items, nil
+}
+
+func (f *pagedFakeAuthProviderStore) ListLoginProvidersPage(_ context.Context, tenantID string, limit, offset int) ([]AuthProviderItem, bool, error) {
+	f.lastLimit = limit
+	f.lastOffset = offset
+	items := f.byTenant[tenantID]
+	if offset >= len(items) {
+		return []AuthProviderItem{}, false, nil
+	}
+	end := min(offset+limit, len(items))
+	return items[offset:end], len(items) > offset+limit, nil
+}
+
+func TestAuthProvidersHandlerPagedStorePaginatesPast500(t *testing.T) {
+	t.Parallel()
+
+	all := make([]AuthProviderItem, 505)
+	for i := range all {
+		all[i] = AuthProviderItem{
+			ProviderConfigID: fmt.Sprintf("oidc-%03d", i),
+			DisplayLabel:     "Single sign-on (OIDC)",
+			ProviderKind:     "oidc",
+			IconHint:         "oidc",
+		}
+	}
+	store := &pagedFakeAuthProviderStore{
+		byTenant: map[string][]AuthProviderItem{"tenant-a": all},
+	}
+	handler := &AuthProviderListHandler{
+		Store:  store,
+		Policy: &fakeSignInPolicyReadStore{policy: SignInPolicy{RequireSSO: true}},
+	}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	// Page 1: limit=500, offset=0 -> 500 rows, truncated=true, next_offset=500.
+	rec1 := httptest.NewRecorder()
+	mux.ServeHTTP(rec1, httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=tenant-a&limit=500&offset=0", nil))
+	if rec1.Code != http.StatusOK {
+		t.Fatalf("page 1 status = %d, want 200: %s", rec1.Code, rec1.Body.String())
+	}
+	if store.lastLimit != 500 || store.lastOffset != 0 {
+		t.Fatalf("page 1 store args = (limit=%d, offset=%d), want (500, 0)", store.lastLimit, store.lastOffset)
+	}
+	var p1 struct {
+		Providers         []AuthProviderItem `json:"providers"`
+		LocalLoginOffered bool               `json:"local_login_offered"`
+		Count             int                `json:"count"`
+		Limit             int                `json:"limit"`
+		Offset            int                `json:"offset"`
+		Truncated         bool               `json:"truncated"`
+		NextOffset        *int               `json:"next_offset"`
+		Pagination        map[string]any     `json:"pagination"`
+	}
+	if err := json.Unmarshal(rec1.Body.Bytes(), &p1); err != nil {
+		t.Fatalf("decode page 1: %v", err)
+	}
+	if len(p1.Providers) != 500 || p1.Count != 500 || !p1.Truncated || p1.NextOffset == nil || *p1.NextOffset != 500 {
+		t.Fatalf("page 1 mismatch: len=%d count=%d truncated=%v next_offset=%v", len(p1.Providers), p1.Count, p1.Truncated, p1.NextOffset)
+	}
+	if p1.LocalLoginOffered {
+		t.Error("page 1 local_login_offered = true, want false under require_sso")
+	}
+	if p1.Pagination["mode"] != "offset" || p1.Pagination["has_more"] != true || p1.Pagination["total_count_accuracy"] != "lower_bound" {
+		t.Fatalf("page 1 pagination = %#v, want offset lower_bound has_more=true", p1.Pagination)
+	}
+
+	// Page 2: limit=500, offset=500 -> remaining 5 rows, truncated=false, next_offset=nil.
+	rec2 := httptest.NewRecorder()
+	mux.ServeHTTP(rec2, httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=tenant-a&limit=500&offset=500", nil))
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("page 2 status = %d, want 200: %s", rec2.Code, rec2.Body.String())
+	}
+	if store.lastLimit != 500 || store.lastOffset != 500 {
+		t.Fatalf("page 2 store args = (limit=%d, offset=%d), want (500, 500)", store.lastLimit, store.lastOffset)
+	}
+	var p2 struct {
+		Providers  []AuthProviderItem `json:"providers"`
+		Count      int                `json:"count"`
+		Truncated  bool               `json:"truncated"`
+		NextOffset *int               `json:"next_offset"`
+		Pagination map[string]any     `json:"pagination"`
+	}
+	if err := json.Unmarshal(rec2.Body.Bytes(), &p2); err != nil {
+		t.Fatalf("decode page 2: %v", err)
+	}
+	if len(p2.Providers) != 5 || p2.Count != 5 || p2.Truncated || p2.NextOffset != nil {
+		t.Fatalf("page 2 mismatch: len=%d count=%d truncated=%v next_offset=%v", len(p2.Providers), p2.Count, p2.Truncated, p2.NextOffset)
+	}
+	if p2.Providers[0].ProviderConfigID != "oidc-500" || p2.Providers[4].ProviderConfigID != "oidc-504" {
+		t.Fatalf("page 2 provider ids = [%s .. %s], want [oidc-500 .. oidc-504]", p2.Providers[0].ProviderConfigID, p2.Providers[4].ProviderConfigID)
+	}
+	if p2.Pagination["has_more"] != false {
+		t.Fatalf("page 2 pagination = %#v, want has_more=false", p2.Pagination)
 	}
 }

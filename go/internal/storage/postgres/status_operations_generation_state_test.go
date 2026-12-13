@@ -26,7 +26,7 @@ import (
 func TestBuildLiveActivityQueryComputesGenerationStateOnBoundedRowsOnly(t *testing.T) {
 	t.Parallel()
 
-	query, _ := buildLiveActivityQuery(501, true, nil, nil)
+	query, _ := buildLiveActivityPageQuery(501, 0, true, nil, nil)
 
 	ctePos := strings.Index(query, "WITH bounded_activity AS (")
 	limitPos := strings.Index(query, "LIMIT $1")

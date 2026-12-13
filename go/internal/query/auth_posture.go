@@ -90,14 +90,19 @@ func DeriveAuthPosture(
 		posture.Providers = items
 	}
 
-	if policy != nil {
-		signInPolicy, err := policy.GetSignInPolicy(ctx, tenantID)
-		if err != nil {
-			slog.ErrorContext(ctx, "auth posture: sign-in policy read failed; local login stays offered (fail open)", "err", err)
-		} else {
-			posture.LocalLoginOffered = !signInPolicy.RequireSSO
-		}
-	}
+	posture.LocalLoginOffered = deriveLocalLoginOffered(ctx, policy, tenantID)
 
 	return posture, nil
+}
+
+func deriveLocalLoginOffered(ctx context.Context, policy SignInPolicyReadStore, tenantID string) bool {
+	if policy == nil {
+		return true
+	}
+	signInPolicy, err := policy.GetSignInPolicy(ctx, tenantID)
+	if err != nil {
+		slog.ErrorContext(ctx, "auth posture: sign-in policy read failed; local login stays offered (fail open)", "err", err)
+		return true
+	}
+	return !signInPolicy.RequireSSO
 }

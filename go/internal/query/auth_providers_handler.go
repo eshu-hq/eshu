@@ -64,6 +64,13 @@ type AuthProviderStore interface {
 	ListLoginProviders(ctx context.Context, tenantID string) ([]AuthProviderItem, error)
 }
 
+// PagedAuthProviderStore is an optional extension for AuthProviderStore
+// implementations that support SQL-backed limit+1/offset paging without
+// silently truncating at the legacy 500-row cap.
+type PagedAuthProviderStore interface {
+	ListLoginProvidersPage(ctx context.Context, tenantID string, limit, offset int) ([]AuthProviderItem, bool, error)
+}
+
 // AuthProviderListHandler serves GET /api/v0/auth/providers. The route is
 // PUBLIC (pre-auth) — the user is not logged in when the login page fetches it.
 // The response is the tenant's derived AuthPosture (issue #5165, F-4): the
@@ -100,7 +107,8 @@ func (h *AuthProviderListHandler) handleList(w http.ResponseWriter, r *http.Requ
 		WriteError(w, http.StatusBadRequest, errMsg)
 		return
 	}
-	if h == nil || h.Store == nil {
+	tenantID := QueryParam(r, "tenant_id")
+	if h == nil || h.Store == nil || tenantID == "" {
 		WriteJSON(w, http.StatusOK, authPosturePageJSON(AuthPosture{
 			Providers:                []AuthProviderItem{},
 			LocalLoginOffered:        true,
@@ -108,7 +116,19 @@ func (h *AuthProviderListHandler) handleList(w http.ResponseWriter, r *http.Requ
 		}, limit, offset))
 		return
 	}
-	tenantID := QueryParam(r, "tenant_id")
+	if paged, ok := h.Store.(PagedAuthProviderStore); ok {
+		items, truncated, err := paged.ListLoginProvidersPage(r.Context(), tenantID, limit, offset)
+		if err != nil {
+			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, loginProvidersListFailedMessage)
+			return
+		}
+		if items == nil {
+			items = []AuthProviderItem{}
+		}
+		localLoginOffered := deriveLocalLoginOffered(r.Context(), h.Policy, tenantID)
+		WriteJSON(w, http.StatusOK, authPosturePagedResultJSON(items, localLoginOffered, true, limit, offset, truncated))
+		return
+	}
 	posture, err := DeriveAuthPosture(r.Context(), h.Store, h.Policy, tenantID)
 	if err != nil {
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, loginProvidersListFailedMessage)
@@ -135,6 +155,34 @@ func parseAuthProvidersPageParams(r *http.Request) (int, int, string) {
 		offset = v
 	}
 	return limit, offset, ""
+}
+
+func authPosturePagedResultJSON(
+	page []AuthProviderItem,
+	localLoginOffered bool,
+	selfServiceTokensOffered bool,
+	limit, offset int,
+	truncated bool,
+) map[string]any {
+	if page == nil {
+		page = []AuthProviderItem{}
+	}
+	var nextOffset *int
+	if truncated && len(page) > 0 {
+		next := offset + len(page)
+		nextOffset = &next
+	}
+	return map[string]any{
+		"providers":                   page,
+		"local_login_offered":         localLoginOffered,
+		"self_service_tokens_offered": selfServiceTokensOffered,
+		"count":                       len(page),
+		"limit":                       limit,
+		"offset":                      offset,
+		"truncated":                   truncated,
+		"next_offset":                 nextOffset,
+		"pagination":                  pagination.OffsetLowerBound(len(page), limit, offset, truncated, ""),
+	}
 }
 
 // authPosturePageJSON projects AuthPosture with deterministic offset

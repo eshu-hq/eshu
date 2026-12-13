@@ -83,21 +83,11 @@ ORDER BY provider_kind ASC, provider_config_id ASC
 LIMIT $2 OFFSET $3
 `
 
-// ListActiveLoginProviders returns the active OIDC and SAML providers for the
-// specified tenant for the pre-auth provider-discovery endpoint. The tenant_id
-// must be non-empty; callers that cannot resolve a tenant must not call this
-// method and must return an empty list instead. No private or hashed IdP fields
-// are returned. The caller (authProviderListStore) derives the display label
-// from provider_kind and never echoes a domain or org name.
-func (s *IdentitySubjectStore) ListActiveLoginProviders(
-	ctx context.Context,
-	tenantID string,
-) ([]LoginProviderItem, error) {
-	return s.ListActiveLoginProvidersPage(ctx, tenantID, 500, 0)
-}
-
-// ListActiveLoginProvidersPage returns one bounded page of active login
-// providers for the specified tenant.
+// ListActiveLoginProvidersPage returns one bounded page of active OIDC, SAML,
+// and GitHub login providers for the specified tenant for the pre-auth
+// provider-discovery endpoint. The tenant_id must be non-empty; callers that
+// cannot resolve a tenant must not call this method and must return an empty
+// list instead. No private or hashed IdP fields are returned.
 func (s *IdentitySubjectStore) ListActiveLoginProvidersPage(
 	ctx context.Context,
 	tenantID string,
@@ -148,18 +138,9 @@ ORDER BY provider_config_id ASC
 LIMIT $2 OFFSET $3
 `
 
-// ListAdminIdPProviders returns metadata-only provider rows scoped strictly to
-// the supplied tenant. It never returns issuer/metadata/entity/client hashes or
-// credential handles.
-func (s *IdentitySubjectStore) ListAdminIdPProviders(
-	ctx context.Context,
-	tenantID string,
-) ([]AdminIdPProviderListItem, error) {
-	return s.ListAdminIdPProvidersPage(ctx, tenantID, 500, 0)
-}
-
 // ListAdminIdPProvidersPage returns one bounded page of metadata-only provider
-// rows scoped strictly to the supplied tenant.
+// rows scoped strictly to the supplied tenant. It never returns
+// issuer/metadata/entity/client hashes or credential handles.
 func (s *IdentitySubjectStore) ListAdminIdPProvidersPage(
 	ctx context.Context,
 	tenantID string,
@@ -227,21 +208,10 @@ ORDER BY mapping_ref ASC
 LIMIT $4
 `
 
-// ListAdminIdPGroupMappings returns metadata-only group→role mapping rows scoped
-// strictly to the supplied tenant and workspace. afterRef advances an
-// opaque SHA-256 keyset cursor. The read never returns external_group_hash,
-// the hashed external group-name secret.
-func (s *IdentitySubjectStore) ListAdminIdPGroupMappings(
-	ctx context.Context,
-	tenantID string,
-	workspaceID string,
-	afterRef string,
-) ([]AdminIdPGroupMappingListItem, error) {
-	return s.ListAdminIdPGroupMappingsPage(ctx, tenantID, workspaceID, afterRef, 500)
-}
-
-// ListAdminIdPGroupMappingsPage returns one bounded page of group→role mapping
-// rows scoped strictly to the supplied tenant and workspace after afterRef.
+// ListAdminIdPGroupMappingsPage returns one bounded page of metadata-only
+// group→role mapping rows scoped strictly to the supplied tenant and workspace
+// after afterRef. afterRef advances an opaque SHA-256 keyset cursor. The read
+// never returns external_group_hash, the hashed external group-name secret.
 func (s *IdentitySubjectStore) ListAdminIdPGroupMappingsPage(
 	ctx context.Context,
 	tenantID string,
@@ -315,20 +285,9 @@ ORDER BY issued_at DESC, token_id ASC
 LIMIT $3 OFFSET $4
 `
 
-// ListAdminAPITokens returns metadata-only generated-token rows for every user
-// scoped strictly to the supplied tenant and workspace. It never returns
-// token_hash or display_handle_hash. This is the admin counterpart to the
-// self-scoped ListAPITokensBySubject.
-func (s *IdentitySubjectStore) ListAdminAPITokens(
-	ctx context.Context,
-	tenantID string,
-	workspaceID string,
-) ([]AdminAPITokenListItem, error) {
-	return s.ListAdminAPITokensPage(ctx, tenantID, workspaceID, 500, 0)
-}
-
-// ListAdminAPITokensPage returns one bounded page of generated-token rows for
-// every user scoped strictly to the supplied tenant and workspace.
+// ListAdminAPITokensPage returns one bounded page of metadata-only
+// generated-token rows for every user scoped strictly to the supplied tenant
+// and workspace. It never returns token_hash or display_handle_hash.
 func (s *IdentitySubjectStore) ListAdminAPITokensPage(
 	ctx context.Context,
 	tenantID string,

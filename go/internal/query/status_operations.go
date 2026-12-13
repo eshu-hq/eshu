@@ -216,15 +216,11 @@ func operationsOffset(w http.ResponseWriter, r *http.Request) (int, bool) {
 	return offset, true
 }
 
-// operationsToMap renders the operations-board read model to a JSON-friendly
-// map. When scoped is true, live_activity rows withhold source_key,
-// source_display, and lease_owner. Process-global aggregate sections are
-// omitted because the status snapshot cannot attribute them to the caller's
-// grants.
-func operationsToMap(ops status.OperationsReport, scoped bool) map[string]any {
-	return operationsToMapWithOffset(ops, 0, scoped)
-}
-
+// operationsToMapWithOffset renders the operations-board read model to a
+// JSON-friendly map at the supplied zero-based offset. When scoped is true,
+// live_activity rows withhold source_key, source_display, and lease_owner.
+// Process-global aggregate sections are omitted because the status snapshot
+// cannot attribute them to the caller's grants.
 func operationsToMapWithOffset(ops status.OperationsReport, offset int, scoped bool) map[string]any {
 	rows := liveActivityRowsToSlice(ops.LiveActivity, ops.AsOf, scoped)
 	result := map[string]any{

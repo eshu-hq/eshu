@@ -14,7 +14,7 @@ import (
 // admissionDecisionsRouteTools lists every tool the child package owns.
 var admissionDecisionsRouteTools = []string{"list_admission_decisions"}
 
-// admissionDecisionsQueryKeys is the eight-key query the listing must still
+// admissionDecisionsQueryKeys is the nine-key query the listing must still
 // send through dispatch.
 var admissionDecisionsQueryKeys = []string{
 	"anchor_id",
@@ -23,6 +23,7 @@ var admissionDecisionsQueryKeys = []string{
 	"generation_id",
 	"include_evidence",
 	"limit",
+	"offset",
 	"scope_id",
 	"state",
 }
@@ -43,6 +44,7 @@ func TestResolveRouteUsesExactAdmissionDecisionsChildRequest(t *testing.T) {
 			"generation_id":    "generation-1",
 			"include_evidence": true,
 			"limit":            float64(25),
+			"offset":           float64(10),
 			"scope_id":         "git-repository-scope:team/api",
 			"state":            "missing_evidence",
 		}},
@@ -56,6 +58,7 @@ func TestResolveRouteUsesExactAdmissionDecisionsChildRequest(t *testing.T) {
 			"domain":           nil,
 			"include_evidence": "true",
 			"limit":            "25",
+			"offset":           "10",
 			"scope_id":         struct{}{},
 			"state":            []string{"admitted"},
 		}},
@@ -84,7 +87,7 @@ func TestResolveRouteUsesExactAdmissionDecisionsChildRequest(t *testing.T) {
 	}
 }
 
-// TestAdmissionDecisionsDispatchKeepsEveryQueryKey proves the eight filters
+// TestAdmissionDecisionsDispatchKeepsEveryQueryKey proves the nine filters
 // survive the adapter boundary, where the handler actually reads them. The
 // literal expectations here are deliberately independent of the child
 // selector: the parity test above builds both of its sides from that selector,
@@ -99,6 +102,7 @@ func TestAdmissionDecisionsDispatchKeepsEveryQueryKey(t *testing.T) {
 		"generation_id":    "generation-1",
 		"include_evidence": true,
 		"limit":            float64(25),
+		"offset":           float64(10),
 		"scope_id":         "git-repository-scope:team/api",
 		"state":            "missing_evidence",
 	}
@@ -109,6 +113,7 @@ func TestAdmissionDecisionsDispatchKeepsEveryQueryKey(t *testing.T) {
 		"generation_id":    "generation-1",
 		"include_evidence": "true",
 		"limit":            "25",
+		"offset":           "10",
 		"scope_id":         "git-repository-scope:team/api",
 		"state":            "missing_evidence",
 	}
@@ -139,14 +144,14 @@ func TestAdmissionDecisionsDispatchKeepsEveryQueryKey(t *testing.T) {
 			t.Errorf("query[%s] = %q, want %q", key, value, want[key])
 		}
 	}
-	for _, key := range []string{"offset", "group_by", "cursor", "repository_id"} {
+	for _, key := range []string{"group_by", "cursor", "repository_id"} {
 		if value, present := got.Query[key]; present {
 			t.Errorf("query carries %q = %q, want the key absent", key, value)
 		}
 	}
 
-	// The limit default and the explicit include_evidence=false reach the
-	// handler unchanged when the caller omits both.
+	// The limit/offset defaults and the explicit include_evidence=false reach
+	// the handler unchanged when the caller omits them.
 	bare, err := resolveRoute("list_admission_decisions", map[string]any{
 		"domain":        "deployable_unit",
 		"scope_id":      "scope-a",
@@ -157,6 +162,9 @@ func TestAdmissionDecisionsDispatchKeepsEveryQueryKey(t *testing.T) {
 	}
 	if value := bare.Query["limit"]; value != "50" {
 		t.Errorf("absent limit -> %q, want the default 50", value)
+	}
+	if value := bare.Query["offset"]; value != "0" {
+		t.Errorf("absent offset -> %q, want the default 0", value)
 	}
 	if value := bare.Query["include_evidence"]; value != "false" {
 		t.Errorf("absent include_evidence -> %q, want an explicit false", value)

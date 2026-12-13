@@ -124,14 +124,28 @@ func newAuthProviderListStore(
 // tenantID must be non-empty; callers must not invoke this method with an empty
 // tenantID — the handler returns an empty list in that case without calling here.
 func (s *authProviderListStore) ListLoginProviders(ctx context.Context, tenantID string) ([]query.AuthProviderItem, error) {
-	if s.identity == nil {
-		return []query.AuthProviderItem{}, nil
-	}
+	items, _, err := s.ListLoginProvidersPage(ctx, tenantID, 500, 0)
+	return items, err
+}
 
-	dbItems, err := s.identity.ListActiveLoginProviders(ctx, tenantID)
-	if err != nil {
-		return nil, err
+// ListLoginProvidersPage returns one bounded offset page of active login
+// providers using SQL LIMIT+1/OFFSET probing via ListActiveLoginProvidersPage
+// so tenants with more than 500 active providers paginate cleanly without
+// silent truncation.
+func (s *authProviderListStore) ListLoginProvidersPage(
+	ctx context.Context,
+	tenantID string,
+	limit, offset int,
+) ([]query.AuthProviderItem, bool, error) {
+	if s.identity == nil {
+		return []query.AuthProviderItem{}, false, nil
 	}
+	if limit <= 0 {
+		limit = 100
+	} else if limit > 500 {
+		limit = 500
+	}
+	offset = max(offset, 0)
 
 	// Build the env-registered id set first so DB rows that collide with an
 	// env-registered provider are excluded below — env wins, not the DB row.
@@ -150,56 +164,86 @@ func (s *authProviderListStore) ListLoginProviders(ctx context.Context, tenantID
 		}
 	}
 
-	seen := make(map[string]struct{}, len(dbItems)+len(envIDs))
-	result := make([]query.AuthProviderItem, 0, len(dbItems)+len(envIDs))
+	if len(envIDs) == 0 && s.samlRuntimeEnabled && s.githubRuntimeEnabled {
+		dbItems, err := s.identity.ListActiveLoginProvidersPage(ctx, tenantID, limit+1, offset)
+		if err != nil {
+			return nil, false, err
+		}
+		result := make([]query.AuthProviderItem, 0, min(len(dbItems), limit))
+		for _, item := range dbItems {
+			label := displayLabelForKind(item.ProviderKind)
+			if label == "" {
+				continue
+			}
+			if len(result) == limit {
+				return result, true, nil
+			}
+			result = append(result, query.AuthProviderItem{
+				ProviderConfigID: item.ProviderConfigID,
+				DisplayLabel:     label,
+				ProviderKind:     canonicalKind(item.ProviderKind),
+				IconHint:         iconHintForKind(item.ProviderKind),
+			})
+		}
+		return result, false, nil
+	}
 
-	for _, item := range dbItems {
-		if _, envRegistered := envIDs[item.ProviderConfigID]; envRegistered {
-			// Env config is authoritative for this id; the DB-sourced entry
-			// is intentionally skipped so the env-sourced entry below (once
-			// its own active check passes) represents it instead.
-			continue
+	target := offset + limit + 1
+	seen := make(map[string]struct{}, min(target, 501))
+	result := make([]query.AuthProviderItem, 0, min(target, 501))
+
+	for dbOffset := 0; len(result) < target; {
+		batchLimit := min(target-len(result), 501)
+		dbItems, err := s.identity.ListActiveLoginProvidersPage(ctx, tenantID, batchLimit, dbOffset)
+		if err != nil {
+			return nil, false, err
 		}
-		if item.ProviderKind == "external_saml" && !s.samlRuntimeEnabled {
-			// The SAML runtime is not mounted at all (see samlRuntimeEnabled's
-			// doc comment) — surfacing this row would offer a login button
-			// whose route always 404s.
-			continue
+		for _, item := range dbItems {
+			if _, envRegistered := envIDs[item.ProviderConfigID]; envRegistered {
+				continue
+			}
+			if item.ProviderKind == "external_saml" && !s.samlRuntimeEnabled {
+				continue
+			}
+			if item.ProviderKind == "external_github" && !s.githubRuntimeEnabled {
+				continue
+			}
+			label := displayLabelForKind(item.ProviderKind)
+			if label == "" {
+				continue
+			}
+			if _, dup := seen[item.ProviderConfigID]; dup {
+				continue
+			}
+			seen[item.ProviderConfigID] = struct{}{}
+			result = append(result, query.AuthProviderItem{
+				ProviderConfigID: item.ProviderConfigID,
+				DisplayLabel:     label,
+				ProviderKind:     canonicalKind(item.ProviderKind),
+				IconHint:         iconHintForKind(item.ProviderKind),
+			})
+			if len(result) >= target {
+				break
+			}
 		}
-		if item.ProviderKind == "external_github" && !s.githubRuntimeEnabled {
-			// The GitHub runtime is not mounted (see githubRuntimeEnabled's doc
-			// comment) — surfacing this row would offer a "Continue with GitHub"
-			// button whose /api/v0/auth/github/login route always 404s
-			// (issue #5166, F-5).
-			continue
+		if len(dbItems) < batchLimit {
+			break
 		}
-		label := displayLabelForKind(item.ProviderKind)
-		if label == "" {
-			// Not a login-facing provider kind (e.g. "local"); skip.
-			continue
-		}
-		seen[item.ProviderConfigID] = struct{}{}
-		result = append(result, query.AuthProviderItem{
-			ProviderConfigID: item.ProviderConfigID,
-			DisplayLabel:     label,
-			ProviderKind:     canonicalKind(item.ProviderKind),
-			IconHint:         iconHintForKind(item.ProviderKind),
-		})
+		dbOffset += len(dbItems)
 	}
 
 	// Add env-config SAML providers. Use the tenant-scoped check to prevent a
 	// SAML provider active for a different tenant from leaking into this
 	// tenant's provider list.
 	for _, providerID := range s.samlProviderIDs {
+		if len(result) >= target {
+			break
+		}
 		if _, alreadySeen := seen[providerID]; alreadySeen {
 			continue
 		}
 		active, err := s.identity.HasActiveSAMLProviderConfigForTenant(ctx, providerID, tenantID)
-		if err != nil {
-			// Non-fatal: skip this provider rather than failing the whole list.
-			continue
-		}
-		if !active {
+		if err != nil || !active {
 			continue
 		}
 		seen[providerID] = struct{}{}
@@ -215,6 +259,9 @@ func (s *authProviderListStore) ListLoginProviders(ctx context.Context, tenantID
 	// tenant_id matches the requested tenant to prevent cross-tenant provider
 	// enumeration.
 	for _, p := range s.oidcProviders {
+		if len(result) >= target {
+			break
+		}
 		if p.TenantID != tenantID {
 			continue
 		}
@@ -222,11 +269,7 @@ func (s *authProviderListStore) ListLoginProviders(ctx context.Context, tenantID
 			continue
 		}
 		active, err := s.identity.HasActiveOIDCProviderConfigForTenant(ctx, p.ProviderConfigID, tenantID)
-		if err != nil {
-			// Non-fatal: skip this provider rather than failing the whole list.
-			continue
-		}
-		if !active {
+		if err != nil || !active {
 			continue
 		}
 		seen[p.ProviderConfigID] = struct{}{}
@@ -243,6 +286,9 @@ func (s *authProviderListStore) ListLoginProviders(ctx context.Context, tenantID
 	// prevent cross-tenant provider enumeration, mirroring the OIDC loop
 	// above.
 	for _, p := range s.githubProviders {
+		if len(result) >= target {
+			break
+		}
 		if p.TenantID != tenantID {
 			continue
 		}
@@ -250,11 +296,7 @@ func (s *authProviderListStore) ListLoginProviders(ctx context.Context, tenantID
 			continue
 		}
 		active, err := s.identity.HasActiveGitHubProviderConfigForTenant(ctx, p.ProviderConfigID, tenantID)
-		if err != nil {
-			// Non-fatal: skip this provider rather than failing the whole list.
-			continue
-		}
-		if !active {
+		if err != nil || !active {
 			continue
 		}
 		seen[p.ProviderConfigID] = struct{}{}
@@ -266,7 +308,12 @@ func (s *authProviderListStore) ListLoginProviders(ctx context.Context, tenantID
 		})
 	}
 
-	return result, nil
+	if offset >= len(result) {
+		return []query.AuthProviderItem{}, false, nil
+	}
+	end := min(offset+limit, len(result))
+	truncated := len(result) > offset+limit
+	return result[offset:end], truncated, nil
 }
 
 // displayLabelForKind returns a safe generic label for a provider_kind value.

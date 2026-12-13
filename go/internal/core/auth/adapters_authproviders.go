@@ -74,13 +74,29 @@ func (s *coreAuthProviderListStore) ListLoginProviders(
 	ctx context.Context,
 	tenantID string,
 ) ([]query.AuthProviderItem, error) {
+	items, _, err := s.ListLoginProvidersPage(ctx, tenantID, 500, 0)
+	return items, err
+}
+
+// ListLoginProvidersPage returns one bounded offset page of active login
+// providers using SQL LIMIT+1/OFFSET probing via ListActiveLoginProvidersPage
+// so tenants with more than 500 active providers paginate without silent
+// truncation.
+func (s *coreAuthProviderListStore) ListLoginProvidersPage(
+	ctx context.Context,
+	tenantID string,
+	limit, offset int,
+) ([]query.AuthProviderItem, bool, error) {
 	if s.identity == nil {
-		return []query.AuthProviderItem{}, nil
+		return []query.AuthProviderItem{}, false, nil
 	}
-	dbItems, err := s.identity.ListActiveLoginProviders(ctx, tenantID)
-	if err != nil {
-		return nil, err
+	if limit <= 0 {
+		limit = 100
+	} else if limit > 500 {
+		limit = 500
 	}
+	offset = max(offset, 0)
+
 	envIDs := make(map[string]struct{}, len(s.samlProviderIDs)+len(s.oidcProviders)+len(s.githubProviders))
 	for _, providerID := range s.samlProviderIDs {
 		envIDs[providerID] = struct{}{}
@@ -95,31 +111,78 @@ func (s *coreAuthProviderListStore) ListLoginProviders(
 			envIDs[p.ProviderConfigID] = struct{}{}
 		}
 	}
-	seen := make(map[string]struct{}, len(dbItems)+len(envIDs))
-	result := make([]query.AuthProviderItem, 0, len(dbItems)+len(envIDs))
-	for _, item := range dbItems {
-		if _, envRegistered := envIDs[item.ProviderConfigID]; envRegistered {
-			continue
+
+	if len(envIDs) == 0 && s.samlRuntimeEnabled && s.githubRuntimeEnabled {
+		dbItems, err := s.identity.ListActiveLoginProvidersPage(ctx, tenantID, limit+1, offset)
+		if err != nil {
+			return nil, false, err
 		}
-		if item.ProviderKind == "external_saml" && !s.samlRuntimeEnabled {
-			continue
+		result := make([]query.AuthProviderItem, 0, min(len(dbItems), limit))
+		for _, item := range dbItems {
+			label := displayLabelForCoreProviderKind(item.ProviderKind)
+			if label == "" {
+				continue
+			}
+			if len(result) == limit {
+				return result, true, nil
+			}
+			result = append(result, query.AuthProviderItem{
+				ProviderConfigID: item.ProviderConfigID,
+				DisplayLabel:     label,
+				ProviderKind:     canonicalCoreProviderKind(item.ProviderKind),
+				IconHint:         iconHintForCoreProviderKind(item.ProviderKind),
+			})
 		}
-		if item.ProviderKind == "external_github" && !s.githubRuntimeEnabled {
-			continue
+		return result, false, nil
+	}
+
+	target := offset + limit + 1
+	seen := make(map[string]struct{}, min(target, 501))
+	result := make([]query.AuthProviderItem, 0, min(target, 501))
+
+	for dbOffset := 0; len(result) < target; {
+		batchLimit := min(target-len(result), 501)
+		dbItems, err := s.identity.ListActiveLoginProvidersPage(ctx, tenantID, batchLimit, dbOffset)
+		if err != nil {
+			return nil, false, err
 		}
-		label := displayLabelForCoreProviderKind(item.ProviderKind)
-		if label == "" {
-			continue
+		for _, item := range dbItems {
+			if _, envRegistered := envIDs[item.ProviderConfigID]; envRegistered {
+				continue
+			}
+			if item.ProviderKind == "external_saml" && !s.samlRuntimeEnabled {
+				continue
+			}
+			if item.ProviderKind == "external_github" && !s.githubRuntimeEnabled {
+				continue
+			}
+			label := displayLabelForCoreProviderKind(item.ProviderKind)
+			if label == "" {
+				continue
+			}
+			if _, dup := seen[item.ProviderConfigID]; dup {
+				continue
+			}
+			seen[item.ProviderConfigID] = struct{}{}
+			result = append(result, query.AuthProviderItem{
+				ProviderConfigID: item.ProviderConfigID,
+				DisplayLabel:     label,
+				ProviderKind:     canonicalCoreProviderKind(item.ProviderKind),
+				IconHint:         iconHintForCoreProviderKind(item.ProviderKind),
+			})
+			if len(result) >= target {
+				break
+			}
 		}
-		seen[item.ProviderConfigID] = struct{}{}
-		result = append(result, query.AuthProviderItem{
-			ProviderConfigID: item.ProviderConfigID,
-			DisplayLabel:     label,
-			ProviderKind:     canonicalCoreProviderKind(item.ProviderKind),
-			IconHint:         iconHintForCoreProviderKind(item.ProviderKind),
-		})
+		if len(dbItems) < batchLimit {
+			break
+		}
+		dbOffset += len(dbItems)
 	}
 	for _, providerID := range s.samlProviderIDs {
+		if len(result) >= target {
+			break
+		}
 		if _, alreadySeen := seen[providerID]; alreadySeen {
 			continue
 		}
@@ -136,6 +199,9 @@ func (s *coreAuthProviderListStore) ListLoginProviders(
 		})
 	}
 	for _, p := range s.oidcProviders {
+		if len(result) >= target {
+			break
+		}
 		if p.TenantID != tenantID {
 			continue
 		}
@@ -155,6 +221,9 @@ func (s *coreAuthProviderListStore) ListLoginProviders(
 		})
 	}
 	for _, p := range s.githubProviders {
+		if len(result) >= target {
+			break
+		}
 		if p.TenantID != tenantID {
 			continue
 		}
@@ -173,7 +242,12 @@ func (s *coreAuthProviderListStore) ListLoginProviders(
 			IconHint:         iconHintForCoreProviderKind("external_github"),
 		})
 	}
-	return result, nil
+	if offset >= len(result) {
+		return []query.AuthProviderItem{}, false, nil
+	}
+	end := min(offset+limit, len(result))
+	truncated := len(result) > offset+limit
+	return result[offset:end], truncated, nil
 }
 
 // displayLabelForCoreProviderKind returns a safe generic label. It never
