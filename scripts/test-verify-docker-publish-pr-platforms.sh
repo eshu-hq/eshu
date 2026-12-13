@@ -123,12 +123,51 @@ require_workflow_pattern \
 	'docker publish workflow must download the generated SBOM artifact before release upload'
 
 require_workflow_pattern \
-	'gh release upload "${GITHUB_REF_NAME}" "dist/eshu-image-sbom.spdx.json" \' \
-	'docker publish workflow must attach the generated SBOM to the GitHub Release'
+	'run: bash scripts/ci/release-publish.sh dist/eshu-image-sbom.spdx.json' \
+	'docker publish workflow must attach the SBOM and publish through release-publish.sh'
 
 require_workflow_pattern \
-	'--clobber' \
-	'docker publish workflow must make SBOM release asset upload idempotent'
+	'group: release-publish-${{ github.ref_name }}' \
+	'docker publish workflow must serialize release publication per tag'
+
+# Draft-then-publish under GitHub Immutable Releases (eshu#12715). Behavior is
+# covered by scripts/test-release-draft-publish.py; these pin who may publish.
+require_release_pattern() {
+	local file="$1" pattern="$2" message="$3"
+	if ! rg -F -q -- "$pattern" "$file"; then
+		printf '%s\n' "$message" >&2
+		exit 1
+	fi
+}
+require_release_pattern .github/workflows/build.yml \
+	'run: bash scripts/ci/release-stage-draft.sh release-assets' \
+	'build workflow must stage the release through release-stage-draft.sh'
+require_release_pattern scripts/ci/release-stage-draft.sh \
+	'create_flags=(--draft --verify-tag ' \
+	'release staging must create a draft for an existing tag'
+build_assets="$(awk '/^RELEASE_BUILD_ASSETS=\($/{f=1;next} f&&/^\)$/{exit} f{printf "%s ",$1}' \
+	scripts/ci/release-lib.sh)"
+if [[ "${build_assets}" != 'eshu-linux-x86_64 eshu-linux-arm64 eshu-macos-arm64 eshu-macos-x86_64 SHA256SUMS ' ]]; then
+	printf 'release build asset list differs from the pinned five: %s\n' "${build_assets}" >&2
+	exit 1
+fi
+require_release_pattern scripts/ci/release-lib.sh \
+	'RELEASE_SBOM_ASSET=eshu-image-sbom.spdx.json' \
+	'release asset list must include the image SBOM'
+require_release_pattern scripts/ci/release-publish.sh \
+	'release_is_complete "${draft}" ||' \
+	'release publisher must require the exact six assets before publishing'
+require_release_pattern scripts/ci/release-publish.sh \
+	'sha256sum --strict -c SHA256SUMS' \
+	'release publisher must verify checksums with sha256sum -c before publishing'
+require_release_pattern scripts/ci/release-publish.sh \
+	'-F draft=false' \
+	'release publisher must publish the draft'
+if rg -q 'draft[=:] ?false|gh release upload|action-gh-release' \
+	.github/workflows/build.yml scripts/ci/release-lib.sh scripts/ci/release-stage-draft.sh; then
+	printf '%s\n' 'only the docker publish release script may publish a release' >&2
+	exit 1
+fi
 
 require_workflow_pattern \
 	"needs.changes.outputs.image == 'true' && github.ref_type == 'tag'" \

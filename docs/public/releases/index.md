@@ -12,6 +12,26 @@ runtime, deployment defaults, or published artifacts.
   local runtime behavior gets faster again, and release artifacts move to the
   `v0.0.2` tag.
 
+## Release Publication
+
+The repository has GitHub Immutable Releases enabled, so a published release
+accepts no more assets. A `v*` tag release is staged as a draft and published
+last:
+
+1. `.github/workflows/build.yml` (`Create Release`) creates the draft and
+   uploads the four CLI binaries and `SHA256SUMS`.
+2. `.github/workflows/docker-publish.yml`
+   (`Publish Release (attach image SBOM)`) waits up to 30 minutes for that
+   draft, attaches `eshu-image-sbom.spdx.json`, requires exactly those six
+   assets, checks the binaries with `sha256sum -c`, and publishes. No other job
+   publishes a release.
+
+A draft that stays unpublished means one of the two workflows failed. Rerun the
+failed job: both jobs are safe to rerun, including after publication. If more
+than one draft exists for the tag, delete the extra drafts first. A release that
+is already published without all six assets cannot be repaired, so cut a new
+tag. `v0.0.3-pre-release-20` is such a release and has no assets.
+
 ## Artifact Verification
 
 Release container images published by `.github/workflows/docker-publish.yml`

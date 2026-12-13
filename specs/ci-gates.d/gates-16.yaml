@@ -70,7 +70,7 @@ gates:
     # image digest parity across docker-publish.yml and docker-publish-pr.yml,
     # parsed mirror-job pins (immune to block-scalar decoys), and
     # persist-credentials: false on every write-scoped and PR checkout.
-    purpose: "Drift guard (not a security boundary for same-repo PR edits): fails on PR Docker write scopes/secrets, mirror/digest drift, or persisted checkout credentials."
+    purpose: "Drift guard: fails on PR Docker write scopes, mirror/digest drift, persisted checkout credentials, or publishing a release before its assets are complete."
     tier: pre-pr
     blocking: true
     triggers:
@@ -89,6 +89,12 @@ gates:
       - "scripts/lib/docker-publish-pr-readonly.jq"
       - "scripts/lib/docker-publish-mirror-job-check.jq"
       - "scripts/test-promote-moving-tags.sh"
+      - ".github/workflows/build.yml"
+      - "scripts/ci/release-lib.sh"
+      - "scripts/ci/release-stage-draft.sh"
+      - "scripts/ci/release-publish.sh"
+      - "scripts/test-release-draft-publish.py"
+      - "scripts/lib/release-fake-gh.py"
       - "scripts/fixtures/promote-moving-tags-stub-*.sh"
       - "scripts/dev/publish-ci-image-mirrors.sh"
       - "scripts/dev/test-publish-ci-image-mirrors.sh"
@@ -101,15 +107,16 @@ gates:
       - "scripts/dev/fixtures/ci-image-mirror-publish-job.txt"
       - "scripts/dev/fixtures/ci-image-mirror-verify-public-job.txt"
     local:
-      # One gate, five checks in the pre-collapse docker-publish-shape order:
+      # One gate, six checks in the pre-collapse docker-publish-shape order:
       # the per-sha concurrency/promotion pins, the PR platform/publication
       # pins, the hermetic promote-moving-tags decision cases, the hermetic
       # mirror-publisher contract (SHA fence, guarded copies, doc tie), then
-      # the release-plus-mirror partition.
+      # the release-plus-mirror partition, and the draft-then-publish release
+      # behavior cases (eshu#12715).
       # The partition script carries its own seeded RED self-checks (sourced
       # from the -cases.sh sibling when invoked with no argument), so there
       # is no separate test_command.
-      command: "bash scripts/test-verify-docker-publish-moving-tags.sh && bash scripts/test-verify-docker-publish-pr-platforms.sh && bash scripts/test-promote-moving-tags.sh && bash scripts/dev/test-publish-ci-image-mirrors.sh && bash scripts/dev/test-docker-publish-ci-mirror-mode.sh"
+      command: "bash scripts/test-verify-docker-publish-moving-tags.sh && bash scripts/test-verify-docker-publish-pr-platforms.sh && bash scripts/test-promote-moving-tags.sh && bash scripts/dev/test-publish-ci-image-mirrors.sh && bash scripts/dev/test-docker-publish-ci-mirror-mode.sh && python3 scripts/test-release-draft-publish.py"
       pre_push: floor
     ci:
       workflow: static-contract-gates.yml
