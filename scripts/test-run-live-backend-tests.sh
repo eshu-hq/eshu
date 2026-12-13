@@ -284,12 +284,14 @@ EOF
 # write/retract/replay and AdvisoryGroup DETACH DELETE safety proofs; Neo4j-only)
 # (#12259: +1 neo4j ledger row for internal/query/impact/reverse/supply_chain_live_test.go,
 # the live Neo4j reverse supply-chain trace tenant isolation and non-starvation proof; Neo4j-only)
+# (#12260: +1 neo4j ledger row for storage/cypher/edge/writer/supplychain/writer_anchor_live_test.go,
+# the live Neo4j ContainerImageIndex, repo-scoped workload, and canonical alert repository anchor proofs; Neo4j-only)
 mapfile -t plan < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend both)
-[[ "${#plan[@]}" == "121" ]] || fail "planned runs ${#plan[@]}, want 121 (34 nornicdb + 87 neo4j)"
+[[ "${#plan[@]}" == "122" ]] || fail "planned runs ${#plan[@]}, want 122 (34 nornicdb + 88 neo4j)"
 mapfile -t plan_nornicdb < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend nornicdb)
 [[ "${#plan_nornicdb[@]}" == "34" ]] || fail "nornicdb planned runs ${#plan_nornicdb[@]}, want 34"
 mapfile -t plan_neo4j < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend neo4j)
-[[ "${#plan_neo4j[@]}" == "87" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 87"
+[[ "${#plan_neo4j[@]}" == "88" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 88"
 printf '%s\n' "${plan_neo4j[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_context_workload_count_neo4j_live_test' ||
 	fail "materialized workload-count regression missing from neo4j plan"
 assert_workload_count_neo4j_only() {

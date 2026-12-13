@@ -15,7 +15,9 @@ lives in `internal/storage/cypher/edge/writer/supplychain`.
 | `SecurityAlert` | `security_alert:<kind>:<provider>:<repo>:<key>` | `-[:FLAGS_REPOSITORY]->(Repository)`, `-[:REFERENCES_ADVISORY]->(AdvisoryGroup)` |
 
 Anchors are matched, never created. An edge whose anchor is absent is not
-written.
+written. `ContainerImage` in this table is the image digest anchor: the
+writer matches it on a single-platform `:ContainerImage` and on a multi-arch
+`:ContainerImageIndex` (#12260).
 
 ## Where It Runs
 
@@ -56,11 +58,33 @@ makes no graph call.
   `1e+06` and the deletion hits the node the live fact wrote.
 - SecurityAlert properties are metadata only: no summary, description,
   message, snippet, secret value, or free-text comment.
+- An SBOM component with no `package_id` falls back to
+  `packageidentity.PackageIDFromPURL(purl)`, the canonical id the package
+  registry writer keys `Package.uid` by, and its version falls back to the
+  purl version (only for a `pkg:` string; anything else yields none). A component with no `package_id` and no parseable purl
+  names no package, writes no component edge, and counts as
+  `unresolved_skipped`; the document stays retractable.
+- A SecurityAlert's `FLAGS_REPOSITORY` anchor and `repository_id` are the
+  canonical repository id `SecurityAlertInput.ResolveRepository` returns
+  (#12260). Its node id and `provider_repository_id` stay on the provider
+  repository id, so a tombstone always deletes the node its live fact
+  wrote. An unresolved repository writes no `FLAGS_REPOSITORY` edge and
+  counts as `unresolved_skipped`; an ambiguous one counts as
+  `ambiguous_skipped`. Both keep the provider id on `repository_id`, as do
+  two facts for one alert at the same fence that resolve to different
+  repositories; that conflict writes no `FLAGS_REPOSITORY` edge and counts
+  as `ambiguous_skipped`. Each alert node counts its repository skip at most
+  once, after the newest fence wins: same-fence facts whose outcomes
+  disagree (resolved against unresolved, or unresolved against ambiguous)
+  count one `ambiguous_skipped`, and an outranked fact or a winning
+  tombstone counts nothing. A nil resolver keeps the decoded
+  `repository_id`.
 
 ## Telemetry
 
 - `eshu_dp_supply_chain_graph_writes_total{family, outcome}` with outcomes
   `edges_desired`, `ambiguous_skipped`, `undecodable_skipped`,
+  `unresolved_skipped`,
   `nodes_created`, `nodes_deleted`, `edges_created`, `edges_deleted`,
   `failed`.
 - INFO log `supply chain graph projection completed` with scope,

@@ -66,6 +66,7 @@ func (p *Projector) project(ctx context.Context, write Write, built BuildStats, 
 	inst.RecordSupplyChainGraphWrites(ctx, write.Family, telemetry.SupplyChainGraphOutcomeEdgesDesired, int64(built.Edges))
 	inst.RecordSupplyChainGraphWrites(ctx, write.Family, telemetry.SupplyChainGraphOutcomeAmbiguousSkipped, int64(built.AmbiguousSkipped))
 	inst.RecordSupplyChainGraphWrites(ctx, write.Family, telemetry.SupplyChainGraphOutcomeUndecodableSkipped, int64(built.UndecodableSkipped))
+	inst.RecordSupplyChainGraphWrites(ctx, write.Family, telemetry.SupplyChainGraphOutcomeUnresolvedSkipped, int64(built.UnresolvedSkipped))
 	var written WriteStats
 	if len(write.Nodes)+len(write.Deletions) > 0 {
 		var err error
@@ -88,6 +89,7 @@ func (p *Projector) project(ctx context.Context, write Write, built BuildStats, 
 		slog.Int("edges_desired", built.Edges),
 		slog.Int("ambiguous_skipped", built.AmbiguousSkipped),
 		slog.Int("undecodable_skipped", built.UndecodableSkipped),
+		slog.Int("unresolved_skipped", built.UnresolvedSkipped),
 		slog.Int("nodes_created", written.NodesCreated),
 		slog.Int("nodes_deleted", written.NodesDeleted),
 		slog.Int("edges_created", written.EdgesCreated),

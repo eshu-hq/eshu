@@ -54,9 +54,10 @@ func (w *Writer) WriteSecurityAlertGraph(ctx context.Context, write graphmodel.W
 
 // write validates the whole write before any statement runs, then executes
 // the family's statements label by label in vocabulary order: for each label
-// the SBOM component retract (SBOMDocument only), node create, node update,
+// the SBOM component retracts (SBOMDocument only), node create, node update,
 // edge merges, component merges, and the owned-edge retract; deletions run
-// last. Statements execute one at a time: the retracts complement a keep
+// last. Every image-anchored step runs once per image label
+// (:ContainerImage, then :ContainerImageIndex), each a digest-index seek. Statements execute one at a time: the retracts complement a keep
 // parameter, so they must not ride a grouped transaction retry.
 func (w *Writer) write(ctx context.Context, family string, write graphmodel.Write) (graphmodel.WriteStats, error) {
 	if w == nil || w.executor == nil {
@@ -125,17 +126,29 @@ func (w *Writer) statements(write graphmodel.Write) ([]sourcecypher.Statement, e
 			return nil, err
 		}
 		if spec.label == graphmodel.LabelSBOMDocument {
-			stmts = append(stmts, w.batch(ComponentRetractCypher, componentRetractRows(write, nodes), spec.label, "component_retract")...)
+			retractRows := componentRetractRows(write, nodes)
+			stmts = append(stmts, w.batch(ComponentRetractCypher, retractRows, spec.label, "component_retract ContainerImage")...)
+			stmts = append(stmts, w.batch(ComponentIndexRetractCypher, retractRows, spec.label, "component_retract ContainerImageIndex")...)
 		}
 		stmts = append(stmts, w.batch(render(NodeCreateCypherTemplate, spec.label), rows, spec.label, "node_create")...)
 		stmts = append(stmts, w.batch(render(NodeUpdateCypherTemplate, spec.label), rows, spec.label, "node_update")...)
 		for _, edge := range spec.edges {
-			stmts = append(stmts, w.batch(renderEdgeMerge(spec.label, edge), edgeRows(write, nodes, edge), spec.label, "edge_merge "+edge.rel)...)
+			edgeRowSet := edgeRows(write, nodes, edge)
+			targets := imageTargets(edge.targetLabel)
+			for _, target := range targets {
+				step := "edge_merge " + edge.rel
+				if len(targets) > 1 {
+					step += " " + target
+				}
+				stmts = append(stmts, w.batch(renderEdgeMerge(spec.label, edge, target), edgeRowSet, spec.label, step)...)
+			}
 		}
 		if spec.label == graphmodel.LabelSBOMDocument {
 			pkgRows, versionRows := componentRows(write, nodes)
-			stmts = append(stmts, w.batch(ComponentPackageMergeCypher, pkgRows, spec.label, "component_merge Package")...)
-			stmts = append(stmts, w.batch(ComponentVersionMergeCypher, versionRows, spec.label, "component_merge PackageVersion")...)
+			stmts = append(stmts, w.batch(ComponentPackageMergeCypher, pkgRows, spec.label, "component_merge Package ContainerImage")...)
+			stmts = append(stmts, w.batch(ComponentIndexPackageMergeCypher, pkgRows, spec.label, "component_merge Package ContainerImageIndex")...)
+			stmts = append(stmts, w.batch(ComponentVersionMergeCypher, versionRows, spec.label, "component_merge PackageVersion ContainerImage")...)
+			stmts = append(stmts, w.batch(ComponentIndexVersionMergeCypher, versionRows, spec.label, "component_merge PackageVersion ContainerImageIndex")...)
 		}
 		stmts = append(stmts, w.batch(renderEdgeRetract(spec), keepRows(nodes), spec.label, "edge_retract")...)
 	}
@@ -152,7 +165,8 @@ func (w *Writer) statements(write graphmodel.Write) ([]sourcecypher.Statement, e
 			})
 		}
 		if spec.label == graphmodel.LabelSBOMDocument {
-			stmts = append(stmts, w.batch(ComponentDeleteCypher, rows, spec.label, "component_delete")...)
+			stmts = append(stmts, w.batch(ComponentDeleteCypher, rows, spec.label, "component_delete ContainerImage")...)
+			stmts = append(stmts, w.batch(ComponentIndexDeleteCypher, rows, spec.label, "component_delete ContainerImageIndex")...)
 		}
 		stmts = append(stmts, w.batch(render(NodeDeleteCypherTemplate, spec.label), rows, spec.label, "node_delete")...)
 	}

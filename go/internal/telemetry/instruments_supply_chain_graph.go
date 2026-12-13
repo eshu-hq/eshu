@@ -26,6 +26,12 @@ const (
 	// SupplyChainGraphOutcomeUndecodableSkipped counts own facts that failed
 	// decode; the hosting handler's read-model projector quarantines them.
 	SupplyChainGraphOutcomeUndecodableSkipped = "undecodable_skipped"
+	// SupplyChainGraphOutcomeUnresolvedSkipped counts decoded evidence that
+	// names no exact anchor identity, so no edge is guessed: an SBOM
+	// component with no package_id and no parseable purl, or a security
+	// alert whose provider repository resolves to no canonical repository.
+	// An ambiguous repository counts as ambiguous_skipped.
+	SupplyChainGraphOutcomeUnresolvedSkipped = "unresolved_skipped"
 	// SupplyChainGraphOutcomeNodesCreated counts nodes the write created.
 	SupplyChainGraphOutcomeNodesCreated = "nodes_created"
 	// SupplyChainGraphOutcomeNodesDeleted counts nodes tombstones deleted.
@@ -45,7 +51,7 @@ func registerSupplyChainGraphInstruments(meter metric.Meter, inst *Instruments) 
 	var err error
 	if inst.SupplyChainGraphWrites, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_graph_writes_total",
-		metric.WithDescription("Supply-chain graph projection outcomes by family (sbom_attestation_graph, cicd_graph, security_alert_graph, advisory_group_impact) and outcome (edges_desired, ambiguous_skipped, undecodable_skipped, nodes_created, nodes_deleted, edges_created, edges_deleted, failed) (#12258)"),
+		metric.WithDescription("Supply-chain graph projection outcomes by family (sbom_attestation_graph, cicd_graph, security_alert_graph, advisory_group_impact) and outcome (edges_desired, ambiguous_skipped, undecodable_skipped, unresolved_skipped, nodes_created, nodes_deleted, edges_created, edges_deleted, failed) (#12258)"),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainGraphWrites counter: %w", err)
 	}

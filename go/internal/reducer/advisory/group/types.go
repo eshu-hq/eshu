@@ -54,14 +54,15 @@ type Group struct {
 	Edges       []Edge
 	// ImageDigests are the exact sha256 subject digests the group's
 	// qualifying winners name, sorted and deduplicated (#12258). The impact
-	// writer reconciles ContainerImage-[:AFFECTED_BY_IMAGE]-> edges to
-	// exactly this set. Empty whenever Edges is empty: direct image and
+	// writer reconciles ContainerImage-[:AFFECTED_BY_IMAGE]-> edges (and
+	// those of a multi-arch ContainerImageIndex) to exactly this set. Empty whenever Edges is empty: direct image and
 	// workload links are subordinate to repository membership.
 	ImageDigests []string
 	// WorkloadIDs are the workload ids the group's qualifying winners name,
 	// sorted and deduplicated (#12258), reconciled as
-	// Workload-[:AFFECTED_BY_WORKLOAD]-> edges. Empty whenever Edges is
-	// empty.
+	// Workload-[:AFFECTED_BY_WORKLOAD]-> edges. An exact workload id names
+	// one Workload; a repository-scoped workload:<repository id> names every
+	// Workload that repository DEFINES. Empty whenever Edges is empty.
 	WorkloadIDs []string
 }
 

@@ -60,14 +60,19 @@ func TestWriterSBOMStatementOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"label=SBOMDocument rows=1 component_retract",
+		"label=SBOMDocument rows=1 component_retract ContainerImage",
+		"label=SBOMDocument rows=1 component_retract ContainerImageIndex",
 		"label=SBOMDocument rows=1 node_create",
 		"label=SBOMDocument rows=1 node_update",
-		"label=SBOMDocument rows=1 edge_merge HAS_SBOM",
-		"label=SBOMDocument rows=1 component_merge Package",
-		"label=SBOMDocument rows=1 component_merge PackageVersion",
+		"label=SBOMDocument rows=1 edge_merge HAS_SBOM ContainerImage",
+		"label=SBOMDocument rows=1 edge_merge HAS_SBOM ContainerImageIndex",
+		"label=SBOMDocument rows=1 component_merge Package ContainerImage",
+		"label=SBOMDocument rows=1 component_merge Package ContainerImageIndex",
+		"label=SBOMDocument rows=1 component_merge PackageVersion ContainerImage",
+		"label=SBOMDocument rows=1 component_merge PackageVersion ContainerImageIndex",
 		"label=SBOMDocument rows=1 edge_retract",
-		"label=SBOMDocument rows=1 component_delete",
+		"label=SBOMDocument rows=1 component_delete ContainerImage",
+		"label=SBOMDocument rows=1 component_delete ContainerImageIndex",
 		"label=SBOMDocument rows=1 node_delete",
 	}
 	got := summaries(exec.stmts)
@@ -85,14 +90,14 @@ func TestWriterSBOMStatementOrder(t *testing.T) {
 	if strings.Join(keep, ",") != strings.Join(wantKeep, ",") {
 		t.Fatalf("component keep = %v", keep)
 	}
-	if k := exec.stmts[6].Parameters["rows"].([]map[string]any)[0]["keep"].([]string); len(k) != 1 || k[0] != "HAS_SBOM|"+digestA {
+	if k := exec.stmts[10].Parameters["rows"].([]map[string]any)[0]["keep"].([]string); len(k) != 1 || k[0] != "HAS_SBOM|"+digestA {
 		t.Fatalf("edge keep = %v", k)
 	}
 }
 
 func TestRenderedCypherShapes(t *testing.T) {
 	spec, _ := specFor(graphmodel.LabelCIRun)
-	merge := renderEdgeMerge(spec.label, spec.edges[0])
+	merge := renderEdgeMerge(spec.label, spec.edges[0], spec.edges[0].targetLabel)
 	for _, want := range []string{
 		"MATCH (n:CIRun {id: row.id})",
 		"MATCH (t:Repository {id: row.target_key})",
@@ -102,19 +107,19 @@ func TestRenderedCypherShapes(t *testing.T) {
 			t.Fatalf("merge missing %q:\n%s", want, merge)
 		}
 	}
-	if out := renderEdgeMerge(spec.label, spec.edges[1]); !strings.Contains(out, "MATCH (t:ContainerImage {digest: row.target_key})") ||
+	if out := renderEdgeMerge(spec.label, spec.edges[1], spec.edges[1].targetLabel); !strings.Contains(out, "MATCH (t:ContainerImage {digest: row.target_key})") ||
 		!strings.Contains(out, "MERGE (n)-[e:PRODUCES_IMAGE]->(t)") {
 		t.Fatalf("outbound merge:\n%s", out)
 	}
 	if out := renderEdgeRetract(spec); !strings.Contains(out, "MATCH (n)-[e:RUNS_PIPELINE|PRODUCES_IMAGE]-(t)") {
 		t.Fatalf("retract:\n%s", out)
 	}
-	for _, s := range []string{renderEdgeMerge(spec.label, spec.edges[0]), render(NodeUpdateCypherTemplate, "CIRun"), renderEdgeRetract(spec)} {
+	for _, s := range []string{renderEdgeMerge(spec.label, spec.edges[0], spec.edges[0].targetLabel), render(NodeUpdateCypherTemplate, "CIRun"), renderEdgeRetract(spec)} {
 		if strings.Contains(s, "{{") || strings.Contains(s, "}}") {
 			t.Fatalf("unrendered placeholder:\n%s", s)
 		}
 	}
-	for _, s := range []string{ComponentPackageMergeCypher, ComponentVersionMergeCypher, renderEdgeMerge(spec.label, spec.edges[0])} {
+	for _, s := range []string{ComponentPackageMergeCypher, ComponentVersionMergeCypher, renderEdgeMerge(spec.label, spec.edges[0], spec.edges[0].targetLabel)} {
 		if strings.Contains(s, "MERGE (t:") || strings.Contains(s, "MERGE (img:") {
 			t.Fatalf("anchors must be MATCHed, never MERGEd:\n%s", s)
 		}
@@ -163,7 +168,7 @@ func TestWriterContentHashIsStableAndFenceSensitive(t *testing.T) {
 		if _, err := NewEvidenceGraphWriter(exec, 0).WriteSBOMAttestationGraph(context.Background(), write); err != nil {
 			t.Fatal(err)
 		}
-		return exec.stmts[1].Parameters["rows"].([]map[string]any)[0]["content_hash"].(string)
+		return exec.stmts[2].Parameters["rows"].([]map[string]any)[0]["content_hash"].(string)
 	}
 	first, replay := hashOf(sbomWrite()), hashOf(sbomWrite())
 	if first == "" || first != replay {
@@ -193,13 +198,19 @@ func TestImpactWriterFiltersAndRetracts(t *testing.T) {
 	if _, err := NewEvidenceGraphWriter(exec, 0).ReconcileAdvisoryGroupImpactEdges(context.Background(), group); err != nil {
 		t.Fatal(err)
 	}
-	if len(exec.stmts) != 4 {
+	if len(exec.stmts) != 6 {
 		t.Fatalf("statements = %v", summaries(exec.stmts))
 	}
-	if keep := exec.stmts[1].Parameters["keep"].([]string); len(keep) != 1 || keep[0] != digestA {
+	if keep := exec.stmts[2].Parameters["keep"].([]string); len(keep) != 1 || keep[0] != digestA {
 		t.Fatalf("image keep = %v", keep)
 	}
-	if keep := exec.stmts[3].Parameters["keep"].([]string); strings.Join(keep, ",") != "workload:a,workload:b" {
+	if exec.stmts[1].Cypher != ImpactImageIndexMergeCypher {
+		t.Fatalf("index image merge = %#v", exec.stmts[1])
+	}
+	if keep := exec.stmts[3].Parameters["keep"].([]string); len(keep) != 1 || keep[0] != digestA || exec.stmts[3].Cypher != ImpactImageIndexRetractCypher {
+		t.Fatalf("index image retract = %#v", exec.stmts[3])
+	}
+	if keep := exec.stmts[5].Parameters["keep"].([]string); strings.Join(keep, ",") != "workload:a,workload:b" {
 		t.Fatalf("workload keep = %v", keep)
 	}
 	if exec.stmts[0].Parameters["id"] != group.ID || exec.stmts[0].Cypher != ImpactImageMergeCypher {
@@ -211,7 +222,7 @@ func TestImpactWriterFiltersAndRetracts(t *testing.T) {
 	if _, err := NewEvidenceGraphWriter(exec, 0).ReconcileAdvisoryGroupImpactEdges(context.Background(), advisorygroup.Group{ID: "CVE-1"}); err != nil {
 		t.Fatal(err)
 	}
-	if len(exec.stmts) != 2 || exec.stmts[0].Cypher != ImpactImageRetractCypher || exec.stmts[1].Cypher != ImpactWorkloadRetractCypher {
+	if len(exec.stmts) != 3 || exec.stmts[0].Cypher != ImpactImageRetractCypher || exec.stmts[1].Cypher != ImpactImageIndexRetractCypher || exec.stmts[2].Cypher != ImpactWorkloadRetractCypher {
 		t.Fatalf("statements = %v", summaries(exec.stmts))
 	}
 }

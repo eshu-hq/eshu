@@ -55,6 +55,11 @@ type candidate struct {
 	// conflicts names anchor kinds two equal-fence facts disagreed on.
 	conflicts map[string]bool
 	anchors   map[string]string
+	// skips names, per anchor kind, why the fact carries no anchor
+	// (RepositoryUnresolved or RepositoryAmbiguous). finish counts it once
+	// for the winning candidate, so an outranked fact or a winning tombstone
+	// counts nothing.
+	skips map[string]string
 }
 
 // BuildCICDGraph builds CIRun and CIDeployment nodes. A run owns a
@@ -97,7 +102,7 @@ func BuildCICDGraph(in CICDInput) (Write, BuildStats) {
 			"workflow_path": optional(run.WorkflowPath), "event": optional(run.Event), "status": optional(run.Status),
 			"result": optional(run.Result), "branch": optional(run.Branch), "commit_sha": optional(run.CommitSHA),
 			"url": optional(run.URL), "started_at": optional(run.StartedAt), "updated_at": optional(run.UpdatedAt),
-		}}, map[string]string{AnchorRepository: trimmed(run.RepositoryID)})
+		}}, map[string]string{AnchorRepository: trimmed(run.RepositoryID)}, nil)
 	}
 	for _, env := range ownEnvelopes(in.Envelopes, in.ScopeID, in.GenerationID, facts.CICDDeploymentEventFactKind) {
 		event, err := schemadecode.DecodeCICDDeploymentEvent(env)
@@ -115,7 +120,7 @@ func BuildCICDGraph(in CICDInput) (Write, BuildStats) {
 			"status_id": optional(event.StatusID), "production_environment": optionalBool(event.ProductionEnvironment),
 			"transient_environment": optionalBool(event.TransientEnvironment),
 			"created_at":            optional(event.CreatedAt), "updated_at": optional(event.UpdatedAt),
-		}}, map[string]string{AnchorRepository: trimmed(event.RepositoryID), AnchorEnvironment: strings.TrimSpace(event.Environment)})
+		}}, map[string]string{AnchorRepository: trimmed(event.RepositoryID), AnchorEnvironment: strings.TrimSpace(event.Environment)}, nil)
 	}
 
 	images := map[string][]string{}
@@ -151,11 +156,12 @@ func defaultAttempt(attempt string) string {
 }
 
 // merge keeps the newest fact per node id. Two facts at the same fence that
-// disagree on an anchor mark that anchor conflicted; a tombstone at the same
-// fence wins, because it is positive evidence of deletion.
-func merge(nodes map[string]*candidate, env facts.Envelope, node Node, anchors map[string]string) {
+// disagree on an anchor, or on why it is withheld, mark that anchor
+// conflicted; a tombstone at the same fence wins, because it is positive
+// evidence of deletion. skips carries each withheld anchor's outcome.
+func merge(nodes map[string]*candidate, env facts.Envelope, node Node, anchors, skips map[string]string) {
 	existing, seen := nodes[node.ID]
-	next := &candidate{node: node, tombstone: env.IsTombstone, anchors: anchors, conflicts: map[string]bool{}}
+	next := &candidate{node: node, tombstone: env.IsTombstone, anchors: anchors, skips: skips, conflicts: map[string]bool{}}
 	switch {
 	case !seen || node.Fence.After(existing.node.Fence):
 		nodes[node.ID] = next
@@ -165,7 +171,7 @@ func merge(nodes map[string]*candidate, env facts.Envelope, node Node, anchors m
 			return
 		}
 		for kind, value := range anchors {
-			if existing.anchors[kind] != value {
+			if existing.anchors[kind] != value || existing.skips[kind] != skips[kind] {
 				existing.conflicts[kind] = true
 			}
 		}
@@ -187,11 +193,28 @@ func finish(nodes map[string]*candidate, stats *BuildStats, edges func(*candidat
 			continue
 		}
 		stats.AmbiguousSkipped += len(c.conflicts)
+		countSkips(c, stats)
 		c.node.Edges = edges(c)
 		stats.Edges += len(c.node.Edges)
 		outNodes = append(outNodes, c.node)
 	}
 	return outNodes, deletions
+}
+
+// countSkips records each withheld anchor of a winning candidate once. A
+// conflicted anchor is already counted as ambiguous, so its skip is not.
+func countSkips(c *candidate, stats *BuildStats) {
+	for kind, outcome := range c.skips {
+		if c.conflicts[kind] {
+			continue
+		}
+		switch outcome {
+		case RepositoryAmbiguous:
+			stats.AmbiguousSkipped++
+		case RepositoryUnresolved:
+			stats.UnresolvedSkipped++
+		}
+	}
 }
 
 func uniqueSorted(values []string) []string {

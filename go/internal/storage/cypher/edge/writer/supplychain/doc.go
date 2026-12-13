@@ -17,7 +17,8 @@
 //     document_id) only after the node carries the row's fence. Anchors are
 //     MATCHed by exact identity and never created; an absent anchor writes no
 //     edge. A PackageVersion matched more than once is ambiguous and writes
-//     no edge.
+//     no edge. An image digest is seeked on :ContainerImage and on a
+//     multi-arch :ContainerImageIndex, one explicit statement per label.
 //   - Stale edges are retracted per node against the node's desired set. A
 //     tombstone DETACH DELETEs the node.
 //

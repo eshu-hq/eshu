@@ -205,3 +205,64 @@ func sortEdges(edges []Edge) {
 		}
 	}
 }
+
+// TestBuildSBOMGraphPURLOnlyComponentFallsBackToCanonicalPackageID proves a
+// scanner-produced sbom.component that carries only a purl still owns its
+// CONTAINS_COMPONENT edges: the package id is the canonical packageidentity
+// id the Package anchor's uid is keyed by, and the version falls back to the
+// purl version. A malformed purl derives no id and is counted, never guessed.
+func TestBuildSBOMGraphPURLOnlyComponentFallsBackToCanonicalPackageID(t *testing.T) {
+	purlOnly := func(factID, purl string) facts.Envelope {
+		return ownFact(chain.SBOMComponentFactKind, factID, 1, map[string]any{
+			"document_id": "doc-1", "component_id": factID, "purl": purl,
+		})
+	}
+	write, stats := BuildSBOMAttestationGraph(SBOMInput{
+		ScopeID: testScope, GenerationID: testGen,
+		Envelopes: []facts.Envelope{
+			sbomDoc("doc-1", 1),
+			purlOnly("c1", "pkg:npm/lodash@4.17.21"),
+			purlOnly("c2", "pkg:npm"),
+			purlOnly("c3", "not-a-purl"),
+		},
+		Attachments: []SBOMAttachment{attached("doc-1", digestA)},
+	})
+	if len(write.Nodes) != 1 {
+		t.Fatalf("nodes = %d, want 1", len(write.Nodes))
+	}
+	const lodash = "npm://registry.npmjs.org/lodash"
+	want := []Edge{
+		{Type: RelContainsComponent, TargetLabel: AnchorPackage, TargetKey: lodash, ViaDigest: digestA},
+		{Type: RelContainsComponent, TargetLabel: AnchorPackageVersion, TargetKey: lodash, TargetVersion: "4.17.21", ViaDigest: digestA},
+		{Type: RelHasSBOM, TargetLabel: AnchorContainerImage, TargetKey: digestA},
+	}
+	got := append([]Edge(nil), write.Nodes[0].Edges...)
+	sortEdges(got)
+	sortEdges(want)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("edges = %#v\nwant %#v", got, want)
+	}
+	if stats.UnresolvedSkipped != 2 {
+		t.Fatalf("unresolved = %d, want the two malformed purls counted", stats.UnresolvedSkipped)
+	}
+	if !write.Nodes[0].ComponentsComplete {
+		t.Fatal("a decoded component without an anchor identity must not block retraction")
+	}
+}
+
+// TestPURLVersion proves purlVersion reads the version segment of a purl
+// only, so a non-purl string carrying '@' never yields a version.
+func TestPURLVersion(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"pkg:npm/lodash@4.17.21", "4.17.21"},
+		{"pkg:npm/%40scope/pkg@1.2.3?arch=x86#sub/path", "1.2.3"},
+		{"pkg:npm/lodash", ""},
+		{"user@host", ""},
+		{"lodash@4.17.21", ""},
+		{"", ""},
+	} {
+		if got := purlVersion(tc.in); got != tc.want {
+			t.Errorf("purlVersion(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

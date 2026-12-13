@@ -7,15 +7,22 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
 )
 
+// labelContainerImageIndex is the OCI writer's label for a multi-arch image
+// index (oci_registry_canonical_writer.go). A single-platform manifest is a
+// :ContainerImage; an exact image digest anchors on either.
+const labelContainerImageIndex = "ContainerImageIndex"
+
 // anchorKeys names the exact identity property each anchor label is matched
 // on. Every one is backed by a unique constraint or an index in
 // internal/graph: ContainerImage.digest (container_image_digest index; digest
 // is content identity, so every node with the digest is the same image),
+// ContainerImageIndex.digest (container_image_index_digest index),
 // Repository.id, Environment.name, AdvisoryGroup.id, Package.uid.
 // PackageVersion is matched on package_id and version with an ambiguity
 // guard; see componentVersionMergeCypher.
 var anchorKeys = map[string]string{
 	graphmodel.AnchorContainerImage: "digest",
+	labelContainerImageIndex:        "digest",
 	graphmodel.AnchorRepository:     "id",
 	graphmodel.AnchorEnvironment:    "name",
 	graphmodel.AnchorAdvisoryGroup:  "id",
@@ -92,7 +99,7 @@ var labelSpecs = []labelSpec{
 		// Metadata only. No summary, description, message, snippet, secret
 		// value, or free-text comment key exists here, so the writer refuses
 		// a node that carries one.
-		properties: keys("alert_kind", "provider", "repository_id", "provider_alert_id", "provider_alert_number",
+		properties: keys("alert_kind", "provider", "repository_id", "provider_repository_id", "provider_alert_id", "provider_alert_number",
 			"state", "severity", "package_id", "package_name", "ecosystem", "manifest_path", "dependency_scope",
 			"vulnerable_range", "patched_version", "cve_ids", "ghsa_ids", "source_url", "created_at", "updated_at",
 			"fixed_at", "dismissed_at", "rule_id", "rule_name", "rule_severity", "cwes", "tool_name",
@@ -130,4 +137,16 @@ func (s labelSpec) relTypes() []string {
 		out = append(out, e.rel)
 	}
 	return out
+}
+
+// imageTargets returns the physical labels an edge's anchor label is seeked
+// on. An image digest anchor is seeked on :ContainerImage and on
+// :ContainerImageIndex, one explicit statement per label, each through its
+// own digest index, so a multi-arch digest is anchored and no statement
+// scans a label. Every other anchor has one label.
+func imageTargets(targetLabel string) []string {
+	if targetLabel == graphmodel.AnchorContainerImage {
+		return []string{graphmodel.AnchorContainerImage, labelContainerImageIndex}
+	}
+	return []string{targetLabel}
 }

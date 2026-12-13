@@ -119,7 +119,7 @@ func openLive(t *testing.T) liveFixture {
 	for _, stmt := range stmts {
 		for _, label := range []string{
 			":SBOMDocument)", ":Attestation)", ":CIRun)", ":CIDeployment)", ":SecurityAlert)",
-			":AdvisoryGroup)", ":ContainerImage)", ":Package)", ":PackageVersion)", ":Repository)", ":Environment)", ":Workload)",
+			":AdvisoryGroup)", ":ContainerImage)", ":ContainerImageIndex)", ":Package)", ":PackageVersion)", ":Repository)", ":Environment)", ":Workload)",
 		} {
 			if strings.Contains(stmt, label) {
 				e.exec(t, stmt, nil)
