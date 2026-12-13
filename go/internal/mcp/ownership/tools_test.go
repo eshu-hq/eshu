@@ -42,3 +42,28 @@ func TestToolsDefinesResolveResourceOwners(t *testing.T) {
 		t.Fatalf("required = %v, want [resources]", req)
 	}
 }
+
+func TestToolsDeclarePageWindowBounds(t *testing.T) {
+	t.Parallel()
+
+	schema, _ := Tools()[0].InputSchema.(map[string]any)
+	props, _ := schema["properties"].(map[string]any)
+	limit, ok := props["limit"].(map[string]any)
+	if !ok {
+		t.Fatalf("InputSchema missing limit property: %#v", props)
+	}
+	if limit["type"] != "integer" || limit["minimum"] != 1 || limit["maximum"] != 100 || limit["default"] != 100 {
+		t.Fatalf("limit = %#v, want integer min 1 max 100 default 100", limit)
+	}
+	offset, ok := props["offset"].(map[string]any)
+	if !ok {
+		t.Fatalf("InputSchema missing offset property: %#v", props)
+	}
+	if offset["type"] != "integer" || offset["minimum"] != 0 || offset["default"] != 0 {
+		t.Fatalf("offset = %#v, want integer min 0 default 0", offset)
+	}
+	req, _ := schema["required"].([]string)
+	if !slices.Equal(req, []string{"resources"}) {
+		t.Fatalf("required = %v, want [resources]", req)
+	}
+}

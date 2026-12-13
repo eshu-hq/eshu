@@ -98,6 +98,9 @@ func buildServiceDossierAPISurface(workloadContext map[string]any) map[string]an
 		apiSurface["method_count"] = 0
 	}
 	apiSurface["spec_count"] = serviceAPISpecCount(apiSurface)
+	// The string lists are cut after spec_count reads spec_paths, so the count
+	// stays the total; lists_truncated names the cut.
+	apiSurface, _ = querycontract.CapAPISurfaceLists(apiSurface)
 	return apiSurface
 }
 
@@ -399,7 +402,7 @@ func buildServiceResultLimitsWithContext(buildCtx serviceStoryBuildContext) map[
 		"downstream_entries":          downstreamEntries,
 		"downstream_repository_count": downstreamRepositoryCount,
 		"lower_bound":                 lowerBound,
-		"truncated":                   endpointCount > serviceStoryItemLimit || upstreamCount > serviceStoryItemLimit || dependentCount > downstreamRenderLimit || contentConsumerCount > downstreamRenderLimit || infrastructureTruncated || upstreamTruncated,
+		"truncated":                   endpointCount > serviceStoryItemLimit || upstreamCount > serviceStoryItemLimit || dependentCount > downstreamRenderLimit || contentConsumerCount > downstreamRenderLimit || infrastructureTruncated || upstreamTruncated || shippedListsTruncated(apiSurface, workloadContext),
 		"drilldown_basis":             "resolved_id",
 		"relationship_tool":           "get_relationship_evidence",
 		"service_context_path":        "/api/v0/services/" + serviceName + "/context",

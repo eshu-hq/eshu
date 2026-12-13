@@ -6,7 +6,9 @@
 //
 // Callers submit 1..100 resource selectors (ARNs, CloudResource or
 // OciRegistryRepository UIDs, resource IDs, names, or repository selectors)
-// and receive deterministic per-item results in input order. Exact ownership
+// and receive deterministic per-item results in input order. Optional limit
+// (1..100, default 100) and offset (>= 0) page the validated selector list;
+// results, counts, and pagination describe the returned page. Exact ownership
 // provenance (Terraform state match, Terraform state backend, owning_repo_id,
 // BUILT_FROM, exact service-catalog correlation, direct repository selector)
 // strictly outranks derived ownership (DERIVED_OWNED_BY and derived

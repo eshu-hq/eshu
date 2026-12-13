@@ -27,6 +27,48 @@ type ExplanationStore interface {
 type ExplanationRow struct {
 	Finding       FindingRow
 	EvidenceFacts []EvidenceFact
+	// EvidenceFactsTruncated is true when the finding references more active
+	// evidence facts than ExplanationListLimit, so EvidenceFacts holds only the
+	// first ExplanationListLimit by fact id.
+	EvidenceFactsTruncated bool
+}
+
+// ExplanationListLimit caps every list in one explain response that grows with
+// a finding's evidence: the evidence fact read, the evidence previews, the
+// advisory sources and references, the anchors, the dependency and impact
+// paths, and the missing-evidence and remediation lists. Kept lists keep their
+// deterministic order, and ExplanationResult.Truncated reports any cut.
+const ExplanationListLimit = 100
+
+// explanationEvidenceFactIDScanLimit caps how many referenced evidence fact ids
+// one explain read sends to Postgres. It is wider than ExplanationListLimit so
+// an inactive or unauthorized id among the first ids does not shrink the
+// returned facts below the cap.
+const explanationEvidenceFactIDScanLimit = 10 * ExplanationListLimit
+
+// boundedExplanationFactIDs returns the unique referenced evidence fact ids in
+// sorted order, cut to explanationEvidenceFactIDScanLimit so the id array sent
+// to Postgres stays bounded. The bool is true when ids were dropped.
+func boundedExplanationFactIDs(factIDs []string) ([]string, bool) {
+	ids := explanationUniqueStrings(factIDs)
+	if len(ids) <= explanationEvidenceFactIDScanLimit {
+		return ids, false
+	}
+	return ids[:explanationEvidenceFactIDScanLimit], true
+}
+
+// explanationListCap records whether any list was cut to ExplanationListLimit.
+type explanationListCap struct{ truncated bool }
+
+// capExplanationList returns values cut to ExplanationListLimit, preserving
+// order, and records the cut. The result never shares spare capacity with
+// values, so a later append cannot write into the caller's backing array.
+func capExplanationList[T any](c *explanationListCap, values []T) []T {
+	if len(values) <= ExplanationListLimit {
+		return values
+	}
+	c.truncated = true
+	return values[:ExplanationListLimit:ExplanationListLimit]
 }
 
 // EvidenceFact is a bounded fact preview used to explain one
@@ -63,7 +105,7 @@ func BuildExplanation(
 	missing := explanationMissingEvidence(row.Finding, readiness, advisory, component, version, dependencyChain, anchors)
 	impactPath := buildSupplyChainImpactPath(row, supplyChainImpactPathMissingEvidence(normalizedSupplyChainImpactMissingEvidence(&row.Finding)))
 	remediation := buildSupplyChainRemediationExplanation(row, advisory, version, component, dependencyChain)
-	return packet.ExplanationResult{
+	result := packet.ExplanationResult{
 		Outcome:              "finding_explained",
 		EvidencePacketHandle: supplyChainImpactEvidencePacketHandle(filter, row.Finding.FindingID),
 		Input:                filter,
@@ -79,6 +121,53 @@ func BuildExplanation(
 		MissingEvidence:      missing,
 		Freshness:            supplyChainExplanationFreshness(row.EvidenceFacts, readiness.Freshness),
 		Remediation:          remediation,
+		Truncated:            row.EvidenceFactsTruncated,
+	}
+	capExplanationLists(&result)
+	return result
+}
+
+// capExplanationLists cuts every evidence-derived list on result to
+// ExplanationListLimit and sets result.Truncated when any list was cut. It runs
+// after the builders so derived values, such as the remediation parent package,
+// still read the whole dependency chain.
+func capExplanationLists(result *packet.ExplanationResult) {
+	var c explanationListCap
+	result.Evidence = capExplanationList(&c, result.Evidence)
+	result.MissingEvidence = capExplanationList(&c, result.MissingEvidence)
+	result.Advisory.References = capExplanationList(&c, result.Advisory.References)
+	result.Advisory.Sources = capExplanationList(&c, result.Advisory.Sources)
+	for i := range result.Advisory.Sources {
+		result.Advisory.Sources[i].ReplacedBy = capExplanationList(&c, result.Advisory.Sources[i].ReplacedBy)
+	}
+	anchors := &result.Anchors
+	anchors.ManifestPaths = capExplanationList(&c, anchors.ManifestPaths)
+	anchors.LockfilePaths = capExplanationList(&c, anchors.LockfilePaths)
+	anchors.SBOMDocuments = capExplanationList(&c, anchors.SBOMDocuments)
+	anchors.ImageDigests = capExplanationList(&c, anchors.ImageDigests)
+	anchors.ImageRefs = capExplanationList(&c, anchors.ImageRefs)
+	anchors.Workloads = capExplanationList(&c, anchors.Workloads)
+	anchors.Deployments = capExplanationList(&c, anchors.Deployments)
+	anchors.Services = capExplanationList(&c, anchors.Services)
+	anchors.Environments = capExplanationList(&c, anchors.Environments)
+	anchors.CatalogEntities = capExplanationList(&c, anchors.CatalogEntities)
+	anchors.CatalogOwners = capExplanationList(&c, anchors.CatalogOwners)
+	anchors.ProviderAlerts = capExplanationList(&c, anchors.ProviderAlerts)
+	anchors.EvidenceFactIDs = capExplanationList(&c, anchors.EvidenceFactIDs)
+	if result.DependencyChain != nil {
+		result.DependencyChain.Path = capExplanationList(&c, result.DependencyChain.Path)
+	}
+	result.Path = capExplanationList(&c, result.Path)
+	for i := range result.Path {
+		result.Path[i].EvidenceFactIDs = capExplanationList(&c, result.Path[i].EvidenceFactIDs)
+		result.Path[i].MissingEvidence = capExplanationList(&c, result.Path[i].MissingEvidence)
+	}
+	if result.Remediation != nil {
+		result.Remediation.PatchedVersionBranches = capExplanationList(&c, result.Remediation.PatchedVersionBranches)
+		result.Remediation.MissingEvidence = capExplanationList(&c, result.Remediation.MissingEvidence)
+	}
+	if c.truncated {
+		result.Truncated = true
 	}
 }
 
@@ -213,4 +302,22 @@ func FindingReadinessScope(row FindingRow, fallback packet.ExplanationFilter) pa
 		scope.ServiceID = row.ServiceIDs[0]
 	}
 	return scope
+}
+
+// TrimExplanationFilter trims whitespace from every scope-anchor field on
+// filter, so a caller-supplied value with leading or trailing space does not
+// silently miss an exact-match anchor.
+func TrimExplanationFilter(
+	filter packet.ExplanationFilter,
+) packet.ExplanationFilter {
+	filter.FindingID = strings.TrimSpace(filter.FindingID)
+	filter.AdvisoryID = strings.TrimSpace(filter.AdvisoryID)
+	filter.CVEID = strings.TrimSpace(filter.CVEID)
+	filter.PackageID = strings.TrimSpace(filter.PackageID)
+	filter.RepositoryID = strings.TrimSpace(filter.RepositoryID)
+	filter.SubjectDigest = strings.TrimSpace(filter.SubjectDigest)
+	filter.ImageRef = strings.TrimSpace(filter.ImageRef)
+	filter.WorkloadID = strings.TrimSpace(filter.WorkloadID)
+	filter.ServiceID = strings.TrimSpace(filter.ServiceID)
+	return filter
 }

@@ -177,6 +177,7 @@ const impactExplain = `
                     },
                     ` + supplyChainReadinessEnvelope + `,
                     "missing_evidence": {"type": "array", "items": {"type": "string"}, "description": "Evidence gaps for the explanation scope, emitted by explainImpact (packet.ExplanationResult.MissingEvidence); includes impact_finding on no-finding scopes and ambiguous_scope on refusal scopes."},
+                    "truncated": {"type": "boolean", "description": "True when the finding references more evidence than one bounded explanation carries: the evidence fact read stopped at 100 facts or at least one evidence-derived list (evidence, advisory sources and references, anchors, dependency path, impact path, missing evidence, remediation lists) was cut to 100 entries in stable order, emitted by explainImpact (packet.ExplanationResult.Truncated). Omitted when nothing was cut."},
                     "freshness": {
                       "type": "object",
                       "description": "Evidence observation freshness for the explanation payload, emitted by explainImpact (packet.ExplanationFreshness).",

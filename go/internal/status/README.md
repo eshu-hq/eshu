@@ -172,7 +172,9 @@ See `doc.go` for the godoc contract. Key types and functions:
   raw bucket names, S3 keys, or local paths
 - `tfstate.LocatorWarning` — recent `terraform_state_warning` fact row,
   bounded per locator or Git backend-source handle by
-  `tfstate.MaxRecentWarnings`; source-level rows may include a
+  `tfstate.MaxRecentWarnings` and, across all locators, by
+  `tfstate.MaxRecentWarningsTotal` (newest rows kept, `Report.RecentWarningsTruncated`
+  reports the cut); source-level rows may include a
   public-safe `SourceHandle` plus severity/actionability classification. Git
   unresolved-backend warnings use `BackendKind=git` so summaries do not expose
   the unresolved S3 locator that could not be safely formed.
@@ -214,7 +216,9 @@ See `doc.go` for the godoc contract. Key types and functions:
   unified operator read model (`OperatorControlPlane`): queue depth with
   claim-latency and stuck-work signals, reducer-domain backlogs, collector-family
   promotion verdicts with the newest proof artifact, and dead-letter state classed
-  by reducer domain and collector-generation commit. Performs no I/O, so the
+  by reducer domain and collector-generation commit. Runtime collector kinds the
+  catalog does not declare are capped at `MaxOperatorDriftCollectorFamilies`
+  (`CollectorFamiliesTruncated` reports the cut). Performs no I/O, so the
   `GET /api/v0/status/operator-control-plane` route and `get_operator_control_plane`
   MCP tool add no database or graph cost beyond the shared snapshot read.
 
@@ -282,8 +286,9 @@ states (in priority order):
 A scope whose last recorded supply-chain impact pass ended partial keeps its
 stale findings (#10389). While it stays partial for less than
 `SupplyChainStuckPartialDegradedAfter` (24 h) it converges silently; at or
-past it health reports `degraded` with one reason per stuck scope naming the
-scope, the stuck age, and the cause, e.g.
+past it health reports `degraded` with one reason per stuck scope (the first
+`MaxSupplyChainStuckPartialReasons` in `scope_id` order, then one `and N more`
+summary reason) naming the scope, the stuck age, and the cause, e.g.
 `supply-chain impact scope "scope-1" partial for 26h4m12s (evidence_budget); findings are stale`.
 The cause values are the identity-affecting truncation causes
 (`active_expansion_rounds`, `evidence_budget`, `manifest_refused`). The

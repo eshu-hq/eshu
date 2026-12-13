@@ -4,6 +4,24 @@ Serves `POST /api/v0/ownership/resolve`: bounded batch resolution of 1..100
 cloud/OCI resource or repository selectors to their owning Git repositories
 and CODEOWNERS defaults/overrides (issue #12463).
 
+## Request window
+
+The body takes `resources` (1..100 non-empty selectors), plus optional
+`limit` (1..100, default 100) and `offset` (>= 0, default 0). The handler
+validates the full `resources` array first, then resolves and returns only
+`resources[offset:offset+limit]` in input order, on both the graph path and the
+empty-grant path. `count`, `resolved_count`, `ambiguous_count`, and
+`unresolved_count` describe the returned page. `pagination` is exact offset
+mode against the full selector count; `next_args.offset` is `offset + returned`
+and is omitted on the last page and on a past-the-end (`offset >= len`) page,
+which is empty and runs no backend read. Explicit `limit` 0 or > 100 and
+`offset` < 0 return 400. A call with neither field behaves as limit 100,
+offset 0 and returns the same body as before windowing existed.
+
+The per-batch row caps (`anchorTotalLimit`, `provenanceRowLimit`) apply to the
+sliced batch, so a page can see fewer truncated rows than the same selectors
+inside a larger one-shot batch.
+
 ## Ownership and boundaries
 
 - `capabilities.go` — declares `Capability` (`ownership.resource.resolve`) and
@@ -15,7 +33,7 @@ and CODEOWNERS defaults/overrides (issue #12463).
   (`CloudResource.{uid,arn,resource_id,name}`, `OciRegistryRepository.uid`,
   `Repository.id`, `CodeownerTeam.ref`) with zero `UNWIND` variable reuse.
 - `handler.go` — HTTP route mounting, profile gate, strict JSON and 1..100
-  bounds validation, empty-grant zero-backend-read fast path, and 5-leg batch
+  bounds validation, the limit/offset page window, empty-grant zero-backend-read fast path, and 5-leg batch
   orchestration (`<= 5` backend queries per 100-item batch).
 - `resolve.go` — strict 6-tier precedence ladder, fail-closed grant filtering
   before ambiguity and hydration, zero-existence-oracle redaction, and bounded
@@ -45,8 +63,10 @@ and CODEOWNERS defaults/overrides (issue #12463).
 - Handler span `query.ownership_resolve` (`telemetry.SpanQueryOwnershipResolve`)
   with `http.route = "POST /api/v0/ownership/resolve"`,
   `eshu.capability = "ownership.resource.resolve"`, and low-cardinality batch
-  outcome counts (`eshu.ownership.requested`, `eshu.ownership.resolved`,
-  `eshu.ownership.ambiguous`, `eshu.ownership.unresolved`).
+  outcome counts for the returned page (`eshu.ownership.requested`,
+  `eshu.ownership.resolved`, `eshu.ownership.ambiguous`,
+  `eshu.ownership.unresolved`) and the page window (`eshu.ownership.limit`,
+  `eshu.ownership.offset`, `eshu.ownership.selectors_total`).
 - Span event `ownership.codeowners_edge_cap_truncated` when Leg 4 hits the
   10,000-edge hydration ceiling.
 - Query latency and error signals are observed via the standard HTTP/OTel

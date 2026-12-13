@@ -110,9 +110,10 @@ const StatsAndCoverage = `
                     "entity_count": {"type": "integer", "description": "Indexed entity count emitted by the repository coverage handler from the content coverage (zero when unavailable)."},
                     "content_last_indexed_at": {"type": "string", "description": "Last content index timestamp emitted by the repository coverage handler from the content coverage (empty when unavailable)."},
                     "last_error": {"type": "string", "description": "One of two fixed strings, never backend error text: graph coverage stats skipped because content store coverage is available, or content store not available (the graph coverage stats were read instead). A failed coverage read answers an error status instead. Emitted by the repository coverage handler."},
+                    "languages_truncated": {"type": "boolean", "description": "True when the languages list was capped at the repository stats item limit (50) and more languages exist; the kept entries are the highest file_count, then language ascending. Emitted by the repository coverage handler (always present, false when content coverage is unavailable)."},
                     "languages": {
                       "type": "array",
-                      "description": "Per-language file counts emitted by the repository coverage handler from taxonomy.CoverageLanguageMaps.",
+                      "description": "Per-language file counts emitted by the repository coverage handler from taxonomy.CoverageLanguageMaps, capped at 50 entries (see languages_truncated).",
                       "items": {
                         "type": "object",
                         "description": "One per-language file count. Owner: taxonomy.CoverageLanguageMaps.",

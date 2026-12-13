@@ -84,6 +84,7 @@ func (h *Handler) getRepositoryContext(w http.ResponseWriter, r *http.Request) {
 	timer.Done(ctx, coverageAttrs...)
 	readModelCounts := repository.LoadRepositoryContextCounts(ctx, h.Content, repoID)
 	relationshipReadModel := repository.LoadRepositoryRelationshipReadModel(ctx, h.Content, repoID)
+	var readModelCaps relationshipReadModelCaps
 	if relationshipReadModel != nil {
 		timer = startRepositoryQueryStage(ctx, h.Logger, "repository_context", repoID, "deployable_unit_relationships")
 		deployableUnitRows, deployableUnitDegraded, deployableUnitTruncated := queryRepoDeployableUnitRelationshipOverview(ctx, h.Neo4j, params)
@@ -106,6 +107,9 @@ func (h *Handler) getRepositoryContext(w http.ResponseWriter, r *http.Request) {
 			repoID,
 			querycontract.RepositoryAccessFilterFromContext(ctx),
 		)
+		// Bound the read-model rows to the same per-set limits the graph path
+		// enforces; the truncation flags feed the same partial_reasons below.
+		relationshipReadModel, readModelCaps = capRepositoryRelationshipReadModel(relationshipReadModel)
 	}
 
 	timer = startRepositoryQueryStage(ctx, h.Logger, "repository_context", repoID, "summary_counts")
@@ -156,6 +160,7 @@ func (h *Handler) getRepositoryContext(w http.ResponseWriter, r *http.Request) {
 	relationshipsDegraded, relationshipsTruncated := false, false
 	if dependencies := repositoryReadModelDependencies(relationshipReadModel); dependencies != nil {
 		result["relationships"] = dependencies
+		relationshipsTruncated = readModelCaps.outgoingTruncated
 	} else {
 		result["relationships"], relationshipsDegraded, relationshipsTruncated = queryRepoDependenciesBounded(ctx, h.Neo4j, params)
 	}
@@ -172,6 +177,7 @@ func (h *Handler) getRepositoryContext(w http.ResponseWriter, r *http.Request) {
 	relationshipOverviewDegraded, relationshipOverviewTruncated := false, false
 	if relationshipReadModel != nil {
 		relationshipRows = relationshipReadModel.Relationships
+		relationshipOverviewTruncated = readModelCaps.outgoingTruncated || readModelCaps.incomingTruncated
 	} else {
 		relationshipRows, relationshipOverviewDegraded, relationshipOverviewTruncated = queryRepoRelationshipOverview(ctx, h.Neo4j, params)
 	}
@@ -193,6 +199,7 @@ func (h *Handler) getRepositoryContext(w http.ResponseWriter, r *http.Request) {
 	consumersDegraded, consumersTruncated := false, false
 	if relationshipReadModel != nil {
 		result["consumers"] = relationshipReadModel.Consumers
+		consumersTruncated = readModelCaps.consumersTruncated
 	} else {
 		result["consumers"], consumersDegraded, consumersTruncated = queryRepoConsumers(ctx, h.Neo4j, params)
 	}

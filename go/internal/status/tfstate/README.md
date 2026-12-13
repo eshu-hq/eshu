@@ -27,6 +27,8 @@ sibling leaf.
 - `LocatorWarning` — one recent warning_fact observation for one locator
 - `WarningSummary` — bounded warning totals by kind/reason/scope class
 - `MaxRecentWarnings` — the per-locator cap on recent warning rows returned
+- `MaxRecentWarningsTotal`, `BoundRecentWarnings` — the cross-locator cap and the
+  helper that keeps the newest rows; `Report.RecentWarningsTruncated` flags the cut
 - `CloneSerials`, `CloneWarnings` — defensive copies (`CloneWarnings` also
   backfills severity/actionability via `tfstatewarning.Classify`)
 - `SortSerials`, `SortWarnings` — deterministic ordering for stable JSON

@@ -214,3 +214,41 @@ func appendAskLimitation(limitations []string, value string) []string {
 	}
 	return append(limitations, value)
 }
+
+const (
+	// askMaxLimitations bounds the limitations list on an ask response. The
+	// engine's dedupe-only accumulation grows with the number of tool calls, so
+	// the response keeps the leading entries in dispatch order.
+	askMaxLimitations = 50
+	// askMaxEvidenceHandles bounds the evidence_handles copied from the primary
+	// packet. The packet itself stays whole; only the ask response is cut.
+	askMaxEvidenceHandles = 100
+
+	// askLimitationsTruncated is the final limitation appended when
+	// limitations was cut to askMaxLimitations.
+	askLimitationsTruncated = "limitations_truncated"
+	// askEvidenceHandlesTruncated is the limitation appended when
+	// evidence_handles was cut to askMaxEvidenceHandles.
+	askEvidenceHandlesTruncated = "evidence_handles_truncated"
+)
+
+// capAskResponse bounds evidence_handles and limitations after every
+// guardrail has run, so the guardrails still judge the full lists. Order is
+// preserved and the kept slices are copies, so the AskAnswer the response was
+// built from is never mutated. Each cut is recorded as a limitation token.
+func capAskResponse(resp *askResponse) {
+	handlesCut := len(resp.EvidenceHandles) > askMaxEvidenceHandles
+	if handlesCut {
+		resp.EvidenceHandles = append([]evidence.EvidenceCitationHandle(nil), resp.EvidenceHandles[:askMaxEvidenceHandles]...)
+	}
+	limitationsCut := len(resp.Limitations) > askMaxLimitations
+	if limitationsCut {
+		resp.Limitations = append([]string(nil), resp.Limitations[:askMaxLimitations]...)
+	}
+	if handlesCut {
+		resp.Limitations = appendAskLimitation(resp.Limitations, askEvidenceHandlesTruncated)
+	}
+	if limitationsCut {
+		resp.Limitations = appendAskLimitation(resp.Limitations, askLimitationsTruncated)
+	}
+}

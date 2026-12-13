@@ -17,6 +17,13 @@ import (
 // keeps serving stale findings, so health names it.
 const SupplyChainStuckPartialDegradedAfter = 24 * time.Hour
 
+// MaxSupplyChainStuckPartialReasons caps how many stuck-partial scopes health
+// names individually in Health.Reasons. Scopes past the cap are counted in one
+// trailing summary reason, so a fleet-wide partial pass cannot grow every
+// status route's reasons array with scope count. The full per-scope drilldown
+// stays on the text and JSON stuck-partial sections.
+const MaxSupplyChainStuckPartialReasons = 10
+
 // SupplyChainStuckPartialScope is one scope whose last recorded supply-chain
 // impact pass ended partial for an identity-affecting cause, so the writer
 // upserted without retracting and the scope keeps its stale findings. It is
@@ -42,8 +49,13 @@ type SupplyChainStuckPartialScope struct {
 // less than the threshold converge silently and contribute nothing, so a
 // scope that goes partial and completes the same day never pages.
 func stuckPartialDegradedReasons(scopes []SupplyChainStuckPartialScope, asOf time.Time) []string {
-	reasons := make([]string, 0, len(scopes))
-	for _, scope := range scopes {
+	ordered := slices.Clone(scopes)
+	slices.SortStableFunc(ordered, func(a, b SupplyChainStuckPartialScope) int {
+		return strings.Compare(a.ScopeID, b.ScopeID)
+	})
+	reasons := make([]string, 0, min(len(ordered), MaxSupplyChainStuckPartialReasons+1))
+	omitted := 0
+	for _, scope := range ordered {
 		scopeID := strings.TrimSpace(scope.ScopeID)
 		if scopeID == "" {
 			continue
@@ -53,6 +65,10 @@ func stuckPartialDegradedReasons(scopes []SupplyChainStuckPartialScope, asOf tim
 			continue
 		}
 		if age := asOf.UTC().Sub(since); age >= SupplyChainStuckPartialDegradedAfter {
+			if len(reasons) >= MaxSupplyChainStuckPartialReasons {
+				omitted++
+				continue
+			}
 			reasons = append(reasons, fmt.Sprintf(
 				"supply-chain impact scope %q partial for %s (%s); findings are stale",
 				scopeID,
@@ -60,6 +76,13 @@ func stuckPartialDegradedReasons(scopes []SupplyChainStuckPartialScope, asOf tim
 				strings.Join(slices.Clone(scope.Causes), ","),
 			))
 		}
+	}
+	if omitted > 0 {
+		reasons = append(reasons, fmt.Sprintf(
+			"and %d more supply-chain impact scopes partial for %s or longer; findings are stale",
+			omitted,
+			SupplyChainStuckPartialDegradedAfter,
+		))
 	}
 	return reasons
 }

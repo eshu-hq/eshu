@@ -94,7 +94,8 @@ const ServiceStory = `
                       "source_paths": {"type": "array", "description": "Graph-only. Distinct endpoint source paths. Owner: repository/api_surface.go buildGraphAPISurface.", "items": {"type": "string"}},
                       "spec_paths": {"type": "array", "description": "Distinct API spec relative paths. Owner: service/query_enrichment_rows.go buildServiceAPISurface.", "items": {"type": "string"}},
                       "detail_limit": {"type": "integer", "description": "Graph-only. Row bound the endpoint detail read ran under. Owner: repository/api_surface.go buildGraphAPISurface."},
-                      "detail_truncated": {"type": "boolean", "description": "Graph-only. True when the endpoint rows were cut at the detail bound. Owner: repository/api_surface.go buildGraphAPISurface."}
+                      "detail_truncated": {"type": "boolean", "description": "Graph-only. True when the endpoint rows were cut at the detail bound. Owner: repository/api_surface.go buildGraphAPISurface."},
+                      "lists_truncated": {"type": "boolean", "description": "Present and true when hostnames, docs_routes, spec_paths, spec_versions or api_versions was cut to the service story item limit; spec_count and the other counts keep the totals, and result_limits.truncated is true. Owner: querycontract.CapAPISurfaceLists via service/story_dossier.go buildServiceDossierAPISurface."}
                     }, "required": ["endpoint_count", "method_count", "spec_count", "endpoints", "truncated"]},
                     "evidence_detail": {"type": "string", "enum": ["full", "handles"], "description": "The evidence_detail the response was shaped with."},
                     "evidence_detail_drilldown": {"type": "object", "additionalProperties": true, "description": "Present only under handles when a family was reduced: how to fetch the full rows."},
@@ -354,7 +355,8 @@ const ServiceStory = `
                       "repo_slug": {"type": "string", "description": "Repository slug from the graph read; present only when the graph resolved the repository."},
                       "has_remote": {"type": "boolean", "description": "Whether the graph-resolved repository carries a remote URL."},
                       "local_path_present": {"type": "boolean", "description": "Whether the graph-resolved repository carries a local path."},
-                      "api_spec_paths": {"type": "array", "items": {"type": "string"}, "description": "Sorted API spec relative paths; present only when at least one spec was observed."}
+                      "api_spec_paths": {"type": "array", "items": {"type": "string"}, "description": "Sorted API spec relative paths, capped at the service story item limit; api_spec_count carries the total. Present only when at least one spec was observed."},
+                      "api_spec_paths_truncated": {"type": "boolean", "description": "Present and true when api_spec_paths was cut to the service story item limit; result_limits.truncated is then true. Owner: service/story_overview.go buildServiceDocumentationOverview."}
                     }},
                     "support_overview": {"type": "object", "description": "Dependency/dependent/consumer counts plus the paged downstream-consumer drilldown: when a downstream read bound fired, consumer_list_tool (list_service_downstream_consumers) and consumer_list_path return the keyset-ordered consumer set past the dossier read bound (itself a bounded scan; the list reports lower_bound true only when a bound fired). Owner: service/story_overview.go buildServiceSupportOverviewWithContext; every key is sparse except the base counts.", "properties": {
                       "dependency_count": {"type": "integer", "description": "Repository-level dependency rows for the resolved repository. Owner: service/story_overview.go buildServiceSupportOverviewWithContext."},

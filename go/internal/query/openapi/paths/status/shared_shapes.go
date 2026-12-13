@@ -128,6 +128,9 @@ const (
       "engaged_since": {"type": "string", "format": "date-time", "description": "When pacing engaged; absent when zero."},
       "stuck": {"type": "boolean", "description": "True while the paced source is stuck; absent otherwise."}
     }}},
+    "collector_instances_truncated": {"type": "boolean", "description": "Present and true only when collector_instances was cut to coordinatorCollectorInstanceLimit (200) rows in (collector_kind, instance_id) order. Owner: status_mappers.go coordinatorToMap."},
+    "collector_backpressure_truncated": {"type": "boolean", "description": "Present and true only when collector_backpressure was cut to coordinatorCollectorBackpressureLimit (200) rows in (collector_kind, collector_instance_id, source_system) order. Owner: status_mappers.go coordinatorToMap."},
+    "source_pacing_truncated": {"type": "boolean", "description": "Present and true only when source_pacing was cut to coordinatorSourcePacingLimit (200) rows in source_system order. Owner: status_mappers.go coordinatorToMap."},
     "run_status_counts": {"type": "array", "description": "Run rows by status. Owner: status_mappers.go coordinatorToMap over namedCountsToSlice.", "items": ` + namedCountItemSchema + `},
     "work_item_status_counts": {"type": "array", "description": "Work items by status. Owner: status_mappers.go coordinatorToMap over namedCountsToSlice.", "items": ` + namedCountItemSchema + `},
     "completeness_counts": {"type": "array", "description": "Completeness rows by state. Owner: status_mappers.go coordinatorToMap over namedCountsToSlice.", "items": ` + namedCountItemSchema + `},
@@ -170,13 +173,16 @@ const (
     "stale": {"type": "integer", "description": "Stale rows awaiting reprocessing. Owner: extraction_observability_json.go extractionQueueStatusJSON."},
     "status_counts": {"type": "array", "description": "Queue rows by status; absent when none.", "items": ` + namedCountItemSchema + `},
     "source_class_counts": {"type": "array", "description": "Queue rows by source class; absent when none.", "items": ` + namedCountItemSchema + `},
+    "source_class_counts_truncated": {"type": "boolean", "description": "True when queue.source_class_counts was capped at 100 entries; the kept entries are the highest-count rows in stable order. Present only when true. Owner: query status_semantic_extraction.go semanticExtractionListLimit."},
     "failure_class_counts": {"type": "array", "description": "Queue rows by failure class; absent when none.", "items": ` + namedCountItemSchema + `},
+    "failure_class_counts_truncated": {"type": "boolean", "description": "True when queue.failure_class_counts was capped at 100 entries; the kept entries are the highest-count rows in stable order. Present only when true. Owner: query status_semantic_extraction.go semanticExtractionListLimit."},
     "provider_profile_counts": {"type": "array", "description": "Queue rows by provider profile; absent when none.", "items": {"type": "object", "description": "Queue rows for one provider profile. Owner: extraction_observability_json.go extractionProviderProfileQueueCountsJSON.", "properties": {
       "provider_kind": {"type": "string", "description": "Provider family behind the rows. Owner: extraction_observability_json.go extractionProviderProfileQueueCountsJSON."},
       "provider_profile_id": {"type": "string", "description": "Provider profile identity. Owner: extraction_observability_json.go extractionProviderProfileQueueCountsJSON."},
       "provider_profile_class": {"type": "string", "description": "Provider profile class. Owner: extraction_observability_json.go extractionProviderProfileQueueCountsJSON."},
       "count": {"type": "integer", "description": "Rows for this provider profile. Owner: extraction_observability_json.go extractionProviderProfileQueueCountsJSON."}
     }}},
+    "provider_profile_counts_truncated": {"type": "boolean", "description": "True when queue.provider_profile_counts was capped at 100 entries; the kept entries are the highest-count rows in stable order. Present only when true. Owner: query status_semantic_extraction.go semanticExtractionListLimit."},
     "policy_decision_counts": {"type": "array", "description": "Policy-guard decisions; absent when none.", "items": {"type": "object", "description": "One policy-guard decision count. Owner: extraction_observability_json.go extractionDecisionCountsJSON.", "properties": {
       "state": {"type": "string", "description": "Decision state. Owner: extraction_observability_json.go extractionDecisionCountsJSON."},
       "reason": {"type": "string", "description": "Decision reason. Owner: extraction_observability_json.go extractionDecisionCountsJSON."},
@@ -207,13 +213,15 @@ const (
       "reason": {"type": "string", "description": "Budget decision reason. Owner: extraction_observability_json.go extractionBudgetDecisionCountsJSON."},
       "budget_unit": {"type": "string", "description": "Budget unit the decision applies to. Owner: extraction_observability_json.go extractionBudgetDecisionCountsJSON."},
       "count": {"type": "integer", "description": "Decisions with this state, reason, and unit. Owner: extraction_observability_json.go extractionBudgetDecisionCountsJSON."}
-    }}}
+    }}},
+    "decision_counts_truncated": {"type": "boolean", "description": "True when budget.decision_counts was capped at 100 entries; the kept entries are the highest-count rows in stable order. Present only when true. Owner: query status_semantic_extraction.go semanticExtractionListLimit."}
   }}`
 
 	// semanticAuditSchema is the class-based semantic extraction audit
 	// aggregate. Present only when populated.
 	semanticAuditSchema = `{"type": "object", "description": "Class-based semantic extraction audit aggregates without principals, source identifiers, prompts, or provider responses. Present only when populated.", "properties": {
     "actor_class_counts": {"type": "array", "description": "Audit rows by actor class. Owner: extraction_observability_json.go extractionAuditStatusJSON.", "items": ` + namedCountItemSchema + `},
+    "actor_class_counts_truncated": {"type": "boolean", "description": "True when audit.actor_class_counts was capped at 100 entries; the kept entries are the highest-count rows in stable order. Present only when true. Owner: query status_semantic_extraction.go semanticExtractionListLimit."},
     "acl_state_counts": {"type": "array", "description": "Audit rows by ACL state. Owner: extraction_observability_json.go extractionAuditStatusJSON.", "items": ` + namedCountItemSchema + `},
     "last_processed_at": {"type": "string", "format": "date-time", "description": "When the audit last processed a row. Owner: extraction_observability_json.go extractionAuditStatusJSON."}
   }}`
@@ -270,6 +278,7 @@ const (
     "budget": ` + semanticBudgetSchema + `,
     "audit": ` + semanticAuditSchema + `,
     "provider_profiles": ` + semanticProviderProfilesSchema + `,
+    "provider_profiles_truncated": {"type": "boolean", "description": "True when provider_profiles was capped at 100 entries; the kept entries are the highest-count rows in stable order. Present only when true. Owner: query status_semantic_extraction.go semanticExtractionListLimit."},
     "detail": {"type": "string", "description": "Status detail; present only when set. Owner: query semanticExtractionStatusToMap."},
     "updated_at": {"type": "string", "format": "date-time", "description": "When the status was last updated; present only when set. Owner: query semanticExtractionStatusToMap."},
     "supported_states": {"type": "array", "description": "Closed extraction state vocabulary. Owner: query semanticExtractionStatusToMap over semantic.ExtractionSupportedStates.", "items": {"type": "string"}},
@@ -297,7 +306,8 @@ const (
       "actionability": {"type": "string", "description": "Warning actionability. Owner: query terraformStateStatusToMap."},
       "source": {"type": "string", "description": "Warning source. Owner: query terraformStateStatusToMap."},
       "source_handle": {"type": "string", "description": "Addressable handle for the warning source. Owner: query terraformStateStatusToMap."}
-    }}}
+    }}},
+    "recent_warnings_truncated": {"type": "boolean", "description": "Present and true only when more than tfstate.MaxRecentWarningsTotal (200) recent warnings were read across locators and the oldest were dropped; warning_summary counts the kept rows. Owner: query terraformStateStatusToMap."}
   }}`
 
 	// awsMaterializationDomainItemSchema is one row of the

@@ -241,6 +241,17 @@ ages. Failure classes are aggregate counts only. It does not include provider
 URLs, scope ids, generation ids, source locators, credential handles, resource
 identifiers, payload excerpts, or raw failure messages.
 
+The coordinator `collector_instances`, `collector_backpressure`, and
+`source_pacing` arrays are each capped at 200 rows in a stable sort order. When
+a cap drops rows the matching `collector_instances_truncated`,
+`collector_backpressure_truncated`, or `source_pacing_truncated` field is
+present and `true`; it is absent otherwise. Health `reasons` names at most 10
+stuck supply-chain impact scopes and then adds one `and N more` reason.
+`terraform_state.recent_warnings` is capped at 200 rows across locators
+(`recent_warnings_truncated`), and `collector_families` on the operator control
+plane caps collector kinds missing from the readiness catalog at 64
+(`collector_families_truncated`).
+
 `vulnerability_sources` lists durable OSV, NVD, KEV, EPSS, or derived source
 target state when the vulnerability intelligence collector has attempted a
 target. Each row carries last attempt/success timestamps, next retry, last

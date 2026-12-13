@@ -104,6 +104,8 @@
 // claim-latency and stuck-work signals, reducer-domain backlogs, collector-family
 // promotion verdicts with the newest proof artifact, and dead-letter state classed
 // by reducer domain (DomainDeadLetter) and the collector-generation commit path.
+// Runtime collector kinds the catalog does not declare are capped at
+// MaxOperatorDriftCollectorFamilies, and CollectorFamiliesTruncated reports the cut.
 // It performs no I/O, so the operator-control-plane API route and MCP tool add no
 // database or graph cost beyond the snapshot the caller already loaded.
 package status

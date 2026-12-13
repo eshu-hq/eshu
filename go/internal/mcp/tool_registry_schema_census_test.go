@@ -305,7 +305,7 @@ var censusToolSchemaSnapshot = []censusToolSchema{
 	{Name: "list_pagerduty_services", Properties: []string{"cursor", "escalation_policy_id", "fields", "limit", "q", "scope_id", "service_id", "service_type", "team_id"}, Required: []string{}},
 	{Name: "list_escalation_policies", Properties: []string{"cursor", "fields", "limit", "q", "scope_id", "service_id", "team_id"}, Required: []string{}},
 	{Name: "get_oncall_schedule", Properties: []string{"cursor", "escalation_policy_id", "fields", "limit", "q", "schedule_id", "scope_id", "service_id", "team_id"}, Required: []string{}},
-	{Name: "resolve_resource_owners", Properties: []string{"fields", "resources"}, Required: []string{"resources"}},
+	{Name: "resolve_resource_owners", Properties: []string{"fields", "limit", "offset", "resources"}, Required: []string{"resources"}},
 	{Name: "list_container_images", Properties: []string{"digest", "fields", "limit", "offset", "repository_id", "tag"}, Required: []string{}},
 	{Name: "list_package_dependency_chains", Properties: []string{"after_correlation_id", "fields", "limit", "repository_id"}, Required: []string{"repository_id"}},
 	{Name: "list_dependencies", Properties: []string{"after_edge", "after_name", "direction", "ecosystem", "fields", "limit", "package"}, Required: []string{}},

@@ -307,7 +307,7 @@ func (f *deploymentTraceFields) attachOptionalFields(response map[string]any) {
 	}
 	f.attachHostnameEntrypointRows(response)
 	if len(f.apiSurface) > 0 {
-		response["api_surface"] = f.apiSurface
+		response["api_surface"] = capTraceAPISurface(f.apiSurface)
 	}
 	if len(f.dependents) > 0 {
 		response["dependents"] = f.dependents
@@ -334,7 +334,7 @@ func (f *deploymentTraceFields) attachOptionalFields(response map[string]any) {
 		response["support_overview"] = f.supportOverview
 	}
 	if len(f.deploymentEvidence) > 0 {
-		response["deployment_evidence"] = f.deploymentEvidence
+		response["deployment_evidence"], _ = querycontract.CapDeploymentEvidenceContentRows(f.deploymentEvidence)
 	}
 }
 

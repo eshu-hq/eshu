@@ -390,7 +390,23 @@ const AdvisoryEvidence = `
                     "references_truncated": {"type": "boolean", "description": "True when references exceeded 50 items and was truncated by getVulnerabilityDetail."},
                     "evidence_fact_count": {"type": "integer", "description": "Total evidence_fact_ids before the 50-item detail cap; present when evidence_fact_ids_truncated is true."},
                     "evidence_fact_ids_truncated": {"type": "boolean", "description": "True when evidence_fact_ids exceeded 50 items and was truncated by getVulnerabilityDetail."},
-                    "truncated": {"type": "boolean", "description": "True when any nested evidence slice on this advisory was truncated at the 50-item cap."}
+                    "cve_id_count": {"type": "integer", "description": "Total cve_ids entries before the 50-item detail cap; present when cve_ids_truncated is true, emitted by getVulnerabilityDetail (vulnerabilityDetailResponse)."},
+                    "cve_ids_truncated": {"type": "boolean", "description": "True when cve_ids exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "ghsa_id_count": {"type": "integer", "description": "Total ghsa_ids entries before the 50-item detail cap; present when ghsa_ids_truncated is true, emitted by getVulnerabilityDetail (vulnerabilityDetailResponse)."},
+                    "ghsa_ids_truncated": {"type": "boolean", "description": "True when ghsa_ids exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "osv_id_count": {"type": "integer", "description": "Total osv_ids entries before the 50-item detail cap; present when osv_ids_truncated is true, emitted by getVulnerabilityDetail (vulnerabilityDetailResponse)."},
+                    "osv_ids_truncated": {"type": "boolean", "description": "True when osv_ids exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "source_id_count": {"type": "integer", "description": "Total source_ids entries before the 50-item detail cap; present when source_ids_truncated is true, emitted by getVulnerabilityDetail (vulnerabilityDetailResponse)."},
+                    "source_ids_truncated": {"type": "boolean", "description": "True when source_ids exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "source_count": {"type": "integer", "description": "Total sources entries before the 50-item detail cap; present when sources_truncated is true, emitted by getVulnerabilityDetail (vulnerabilityDetailResponse)."},
+                    "sources_truncated": {"type": "boolean", "description": "True when sources exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "epss_count": {"type": "integer", "description": "Total epss entries before the 50-item detail cap; present when epss_truncated is true, emitted by getVulnerabilityDetail (vulnerabilityDetailResponse)."},
+                    "epss_truncated": {"type": "boolean", "description": "True when epss exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "kev_count": {"type": "integer", "description": "Total kev entries before the 50-item detail cap; present when kev_truncated is true, emitted by getVulnerabilityDetail (vulnerabilityDetailResponse)."},
+                    "kev_truncated": {"type": "boolean", "description": "True when kev exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "source_disagreement_count": {"type": "integer", "description": "Total source_disagreements entries before the 50-item detail cap; present when source_disagreements_truncated is true, emitted by getVulnerabilityDetail (vulnerabilityDetailResponse)."},
+                    "source_disagreements_truncated": {"type": "boolean", "description": "True when source_disagreements exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "truncated": {"type": "boolean", "description": "True when any evidence list on this advisory, or any list nested inside its source, affected package, KEV, or disagreement rows, was truncated at the 50-item cap."}
                   },
                   "required": ["advisory_key", "canonical_id"]
                 }

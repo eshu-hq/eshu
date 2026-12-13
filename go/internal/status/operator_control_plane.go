@@ -29,6 +29,10 @@ type OperatorControlPlane struct {
 	// CollectorFamilies lists one promotion verdict per collector family with
 	// the newest proof-artifact timestamps for correlation.
 	CollectorFamilies []OperatorCollectorFamily
+	// CollectorFamiliesTruncated is true when runtime collector kinds missing
+	// from the catalog exceeded MaxOperatorDriftCollectorFamilies and the tail
+	// was dropped. Catalog families are never dropped.
+	CollectorFamiliesTruncated bool
 	// DeadLetters captures dead-letter pressure across the queue and the
 	// collector-generation commit path, keyed by operator-facing class.
 	DeadLetters OperatorDeadLetters
@@ -131,13 +135,15 @@ type DomainDeadLetter struct {
 // model. It performs no I/O. Collector families are enumerated from the
 // promotion-proof spine so every known family yields at least one verdict.
 func ControlPlane(report Report) OperatorControlPlane {
+	families, familiesTruncated := controlPlaneCollectorFamilies(report)
 	return OperatorControlPlane{
-		AsOf:              report.AsOf,
-		Health:            report.Health,
-		Queue:             controlPlaneQueue(report),
-		ReducerDomains:    controlPlaneReducerDomains(report.DomainBacklogs),
-		CollectorFamilies: controlPlaneCollectorFamilies(report),
-		DeadLetters:       controlPlaneDeadLetters(report),
+		AsOf:                       report.AsOf,
+		Health:                     report.Health,
+		Queue:                      controlPlaneQueue(report),
+		ReducerDomains:             controlPlaneReducerDomains(report.DomainBacklogs),
+		CollectorFamilies:          families,
+		CollectorFamiliesTruncated: familiesTruncated,
+		DeadLetters:                controlPlaneDeadLetters(report),
 		// Clone so the read model never aliases the caller's slice; every other
 		// projected slice is likewise freshly built.
 		RetryPolicies: cloneRetryPolicies(report.RetryPolicies),
@@ -183,7 +189,14 @@ func controlPlaneQueue(report Report) OperatorQueueView {
 	return view
 }
 
-func controlPlaneCollectorFamilies(report Report) []OperatorCollectorFamily {
+// MaxOperatorDriftCollectorFamilies caps the collector families the operator
+// control plane lists for runtime collector kinds the readiness catalog does not
+// declare (catalog drift). Every catalog family is always listed; only the drift
+// tail is bounded, in collector_kind order, and CollectorFamiliesTruncated
+// reports the cut so an operator knows to reconcile the catalog.
+const MaxOperatorDriftCollectorFamilies = 64
+
+func controlPlaneCollectorFamilies(report Report) ([]OperatorCollectorFamily, bool) {
 	// A nil catalog enumerates the full collector fleet so every known family
 	// yields a verdict, including absent and unsupported families an operator
 	// must still see in the read model.
@@ -191,7 +204,31 @@ func controlPlaneCollectorFamilies(report Report) []OperatorCollectorFamily {
 		AsOf:       report.AsOf,
 		StaleAfter: collector.DefaultPromotionStaleAfter,
 	})
-	return rollupOperatorCollectorFamilies(proofs)
+	return boundDriftCollectorFamilies(rollupOperatorCollectorFamilies(proofs))
+}
+
+// boundDriftCollectorFamilies keeps every catalog family and at most
+// MaxOperatorDriftCollectorFamilies of the rest. The input is already sorted by
+// collector kind, so the kept drift rows are the first ones in that order.
+func boundDriftCollectorFamilies(families []OperatorCollectorFamily) ([]OperatorCollectorFamily, bool) {
+	cataloged := map[string]bool{}
+	for _, entry := range collector.DefaultCatalog() {
+		cataloged[entry.CollectorKind] = true
+	}
+	kept := make([]OperatorCollectorFamily, 0, len(families))
+	drift := 0
+	truncated := false
+	for _, family := range families {
+		if !cataloged[family.CollectorKind] {
+			if drift >= MaxOperatorDriftCollectorFamilies {
+				truncated = true
+				continue
+			}
+			drift++
+		}
+		kept = append(kept, family)
+	}
+	return kept, truncated
 }
 
 // rollupOperatorCollectorFamilies collapses instance-level promotion proofs to

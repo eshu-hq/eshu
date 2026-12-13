@@ -23,11 +23,18 @@ func resolveResourceOwnersRequest(args routecontract.Arguments) routecontract.Re
 	if resources == nil {
 		resources = []any{}
 	}
+	body := map[string]any{"resources": resources}
+	// limit and offset are forwarded only when supplied so an unpaged call
+	// keeps the original body; an explicit 0 still reaches the handler, which
+	// rejects it with 400.
+	for _, key := range []string{"limit", "offset"} {
+		if value, ok := args.OptionalFloat(key); ok {
+			body[key] = int(value)
+		}
+	}
 	return routecontract.Request{
 		Method: "POST",
 		Path:   "/api/v0/ownership/resolve",
-		Body: map[string]any{
-			"resources": resources,
-		},
+		Body:   body,
 	}
 }

@@ -133,6 +133,12 @@ func TestContentHandlerReadFileBoundsAndContinuation(t *testing.T) {
 		if !ok || pg["has_more"] != true || pg["total_count"] != float64(len(bigContent)) {
 			t.Fatalf("step %d pagination = %#v", steps, page["pagination"])
 		}
+		// The continuation the conformance gate aliases (byte_offset) and the
+		// window size (max_bytes) must round-trip through next_args.
+		nextArgs, ok := pg["next_args"].(map[string]any)
+		if !ok || len(nextArgs) != 2 || nextArgs["byte_offset"] != nextOff || nextArgs["max_bytes"] != float64(501) {
+			t.Fatalf("step %d next_args = %#v, want {byte_offset: %v, max_bytes: 501}", steps, pg["next_args"], nextOff)
+		}
 		offset = int(nextOff)
 	}
 	if reassembled.String() != bigContent {

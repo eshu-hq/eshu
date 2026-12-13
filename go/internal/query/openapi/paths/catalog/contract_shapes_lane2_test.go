@@ -171,7 +171,7 @@ func TestContractShapesLane2Catalog(t *testing.T) {
 		lane2RequireExactKeys(t, compProps, "extensions[]",
 			"id", "name", "publisher", "version", "manifest_digest",
 			"verified", "trust_mode", "installed_at", "states",
-			"activations", "diagnostics", "trust_decision", "policy_gate",
+			"activations", "activations_truncated", "diagnostics", "trust_decision", "policy_gate",
 			"last_conformance_proof", "scheduler_state",
 			"read_model_availability", "error")
 		lane2RequireScalarTypes(t, compProps, "extensions[]", map[string]string{
@@ -180,7 +180,7 @@ func TestContractShapesLane2Catalog(t *testing.T) {
 		lane2RequireDescribed(t, compProps, "extensions[]",
 			"id", "name", "publisher", "version", "manifest_digest",
 			"verified", "trust_mode", "installed_at", "states",
-			"activations", "diagnostics", "trust_decision", "policy_gate",
+			"activations", "activations_truncated", "diagnostics", "trust_decision", "policy_gate",
 			"last_conformance_proof", "scheduler_state",
 			"read_model_availability", "error")
 
@@ -292,13 +292,13 @@ func TestContractShapesLane2Catalog(t *testing.T) {
 		lane2RequireExactKeys(t, oneProps, "diagnostics.component",
 			"id", "name", "publisher", "version", "manifest_digest",
 			"verified", "trust_mode", "installed_at", "states",
-			"activations", "diagnostics", "trust_decision", "policy_gate",
+			"activations", "activations_truncated", "diagnostics", "trust_decision", "policy_gate",
 			"last_conformance_proof", "scheduler_state",
 			"read_model_availability", "error")
 		lane2RequireDescribed(t, oneProps, "diagnostics.component",
 			"id", "name", "publisher", "version", "manifest_digest",
 			"verified", "trust_mode", "installed_at", "states",
-			"activations", "diagnostics", "trust_decision", "policy_gate",
+			"activations", "activations_truncated", "diagnostics", "trust_decision", "policy_gate",
 			"last_conformance_proof", "scheduler_state",
 			"read_model_availability", "error")
 

@@ -62,6 +62,12 @@ type ExplanationResult struct {
 	// referenced advisory facts (issue #595). Nil when the finding is too
 	// old to carry remediation metadata.
 	Remediation *Remediation `json:"remediation,omitempty"`
+	// Truncated is true when the finding references more evidence than one
+	// bounded explanation carries: the evidence fact read stopped at the cap, or
+	// at least one evidence-derived list (evidence, advisory sources and
+	// references, anchors, dependency path, impact path, missing evidence,
+	// remediation lists) was cut to its cap. Omitted when nothing was cut.
+	Truncated bool `json:"truncated,omitempty"`
 }
 
 // AdvisoryExplanation summarizes advisory evidence selected

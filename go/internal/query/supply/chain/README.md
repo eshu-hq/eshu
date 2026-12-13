@@ -13,9 +13,9 @@ family).
 | `GET /api/v0/supply-chain/sbom-attestations/attachments` | `listSBOMAttachments` |
 | `GET /api/v0/supply-chain/advisories` | `listAdvisoryCatalog` (reads `advisory.`) |
 | `GET /api/v0/supply-chain/advisories/evidence` | `listAdvisoryEvidence` (reads `advisory.`) |
-| `GET /api/v0/supply-chain/vulnerabilities/{advisory_id}` | `getVulnerabilityDetail` |
+| `GET /api/v0/supply-chain/vulnerabilities/{advisory_id}` | `getVulnerabilityDetail` (every list, and every list nested in a kept row, is cut to `vulnerabilityDetailMaxItems` = 50; each cut list carries `<list>_truncated` and a pre-cap count, plus the aggregate `truncated`) |
 | `GET /api/v0/supply-chain/impact/findings` | `listImpactFindings` (reads `impact.`) |
-| `GET /api/v0/supply-chain/impact/explain` | `explainImpact` (reads `impact.`) |
+| `GET /api/v0/supply-chain/impact/explain` | `explainImpact` (reads `impact.`; evidence facts and every evidence-derived list are cut to `impact.ExplanationListLimit` = 100 in stable order, reported by the response `truncated` flag) |
 | `POST /api/v0/supply-chain/impact/suppressions` | `createVulnerabilitySuppression` |
 | `GET /api/v0/investigations/supply-chain/impact/packet` | `getImpactPacket` (composes via the injected packet responder) |
 | `GET /api/v0/supply-chain/container-images/identities` | `listContainerImageIdentities` |

@@ -15,6 +15,11 @@ const (
 	// MaxResources is the maximum number of resource selectors accepted in one
 	// POST /api/v0/ownership/resolve request.
 	MaxResources = 100
+	// DefaultLimit is the page size applied when a request omits limit; it
+	// equals MaxResources so an unpaged call returns every validated selector.
+	DefaultLimit = MaxResources
+	// MaxLimit is the largest page size one request may ask for.
+	MaxLimit = MaxResources
 	// MaxCandidates caps the deterministic candidate list returned for an
 	// ambiguous resolution result.
 	MaxCandidates = 10
@@ -66,8 +71,17 @@ const (
 )
 
 // ResolveRequest is the JSON request payload for POST /api/v0/ownership/resolve.
+//
+// Resources is validated in full (1..MaxResources, every selector non-empty)
+// before the page window is applied. Limit and Offset are pointers so an
+// explicit zero or negative value is rejected instead of being mistaken for
+// "omitted": Limit defaults to DefaultLimit and must be 1..MaxLimit, Offset
+// defaults to 0 and must be >= 0. Only resources[Offset:Offset+Limit] is
+// resolved and returned, in input order.
 type ResolveRequest struct {
 	Resources []string `json:"resources"`
+	Limit     *int     `json:"limit,omitempty"`
+	Offset    *int     `json:"offset,omitempty"`
 }
 
 // ResourceMetadata describes a matched CloudResource or OciRegistryRepository
@@ -118,6 +132,8 @@ type ResolutionResult struct {
 }
 
 // ResolveResponse is the JSON response payload for POST /api/v0/ownership/resolve.
+// Results and every count describe the requested page only; Pagination reports
+// the page window against the full validated selector list.
 type ResolveResponse struct {
 	Results         []ResolutionResult  `json:"results"`
 	Count           int                 `json:"count"`

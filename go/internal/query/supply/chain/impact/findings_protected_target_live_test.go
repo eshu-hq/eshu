@@ -313,7 +313,7 @@ VALUES ('orphan-finding-fact', 'image://derived/orphan-finding', 'orphan-finding
 	scopedContext := auth.ContextWithAuthContext(ctx, auth.AuthContext{
 		Mode: auth.AuthModeScoped, TenantID: "tenant-a", AllowedScopeIDs: []string{"source-a"},
 	})
-	evidence, err := NewPostgresFindingStore(database).loadSupplyChainImpactEvidenceFacts(
+	evidence, _, err := NewPostgresFindingStore(database).loadSupplyChainImpactEvidenceFacts(
 		scopedContext, []string{"os-a", "os-b"})
 	if err != nil {
 		t.Fatalf("scoped explain hydration: %v", err)

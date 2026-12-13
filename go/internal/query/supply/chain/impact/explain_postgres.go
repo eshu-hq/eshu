@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
@@ -108,7 +107,7 @@ func (s PostgresFindingStore) ExplainSupplyChainImpact(
 	default:
 		return ExplanationRow{}, newSupplyChainImpactExplanationAmbiguousError(len(findings))
 	}
-	evidence, err := readStore.loadSupplyChainImpactAuthorizedEvidenceFacts(ctx, findings[0].factID, findings[0].finding.EvidenceFactIDs)
+	evidence, evidenceTruncated, err := readStore.loadSupplyChainImpactAuthorizedEvidenceFacts(ctx, findings[0].factID, findings[0].finding.EvidenceFactIDs)
 	if err != nil {
 		return ExplanationRow{}, err
 	}
@@ -118,8 +117,9 @@ func (s PostgresFindingStore) ExplainSupplyChainImpact(
 		}
 	}
 	return ExplanationRow{
-		Finding:       findings[0].finding,
-		EvidenceFacts: evidence,
+		Finding:                findings[0].finding,
+		EvidenceFacts:          evidence,
+		EvidenceFactsTruncated: evidenceTruncated,
 	}, nil
 }
 
@@ -238,40 +238,48 @@ func (s PostgresFindingStore) loadSupplyChainImpactExplanationFindings(
 	return findings, nil
 }
 
+// loadSupplyChainImpactAuthorizedEvidenceFacts hydrates at most
+// ExplanationListLimit of the finding's referenced evidence facts, ordered by
+// fact id. The bool is true when more evidence was referenced than returned.
 func (s PostgresFindingStore) loadSupplyChainImpactAuthorizedEvidenceFacts(
 	ctx context.Context, findingFactID string, factIDs []string,
-) ([]EvidenceFact, error) {
+) ([]EvidenceFact, bool, error) {
 	return s.loadSupplyChainImpactEvidenceFactsQuery(
-		ctx, explainSupplyChainImpactAuthorizedEvidenceFactsQuery,
-		[]any{findingFactID, array.Of(explanationUniqueStrings(factIDs))}, len(factIDs),
-	)
+		ctx, explainSupplyChainImpactAuthorizedEvidenceFactsQuery, factIDs, findingFactID)
 }
 
+// loadSupplyChainImpactEvidenceFacts is the association-free variant of the
+// authorized load, with the same bound.
 func (s PostgresFindingStore) loadSupplyChainImpactEvidenceFacts(
-	ctx context.Context,
-	factIDs []string,
-) ([]EvidenceFact, error) {
-	factIDs = explanationUniqueStrings(factIDs)
-	return s.loadSupplyChainImpactEvidenceFactsQuery(
-		ctx, explainSupplyChainImpactEvidenceFactsQuery,
-		[]any{array.Of(factIDs)}, len(factIDs),
-	)
+	ctx context.Context, factIDs []string,
+) ([]EvidenceFact, bool, error) {
+	return s.loadSupplyChainImpactEvidenceFactsQuery(ctx, explainSupplyChainImpactEvidenceFactsQuery, factIDs)
 }
 
+// loadSupplyChainImpactEvidenceFactsQuery runs one evidence statement taking
+// leading, the bounded id array, and a row limit of ExplanationListLimit+1. It
+// keeps at most ExplanationListLimit rows; the extra row only proves truncation.
 func (s PostgresFindingStore) loadSupplyChainImpactEvidenceFactsQuery(
-	ctx context.Context, query string, args []any, capacity int,
-) ([]EvidenceFact, error) {
-	if capacity == 0 {
-		return nil, nil
+	ctx context.Context, query string, factIDs []string, leading ...any,
+) ([]EvidenceFact, bool, error) {
+	ids, idsTruncated := boundedExplanationFactIDs(factIDs)
+	if len(ids) == 0 {
+		return nil, false, nil
 	}
+	args := append(leading, array.Of(ids), ExplanationListLimit+1)
 	rows, err := s.queryer().QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("explain supply chain impact evidence facts: %w", err)
+		return nil, false, fmt.Errorf("explain supply chain impact evidence facts: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	out := make([]EvidenceFact, 0, capacity)
+	out := make([]EvidenceFact, 0, min(len(ids), ExplanationListLimit))
+	truncated := idsTruncated
 	for rows.Next() {
+		if len(out) == ExplanationListLimit {
+			truncated = true
+			break
+		}
 		var fact EvidenceFact
 		var sourceSystem sql.NullString
 		var sourceConfidence sql.NullString
@@ -287,7 +295,7 @@ func (s PostgresFindingStore) loadSupplyChainImpactEvidenceFactsQuery(
 			&schemaVersion,
 			&payloadBytes,
 		); err != nil {
-			return nil, fmt.Errorf("explain supply chain impact evidence facts: %w", err)
+			return nil, false, fmt.Errorf("explain supply chain impact evidence facts: %w", err)
 		}
 		if sourceSystem.Valid {
 			fact.SourceSystem = sourceSystem.String
@@ -302,14 +310,14 @@ func (s PostgresFindingStore) loadSupplyChainImpactEvidenceFactsQuery(
 			fact.ObservedAt = observedAt.Time.UTC()
 		}
 		if err := json.Unmarshal(payloadBytes, &fact.Payload); err != nil {
-			return nil, fmt.Errorf("decode supply chain impact evidence fact %q: %w", fact.FactID, err)
+			return nil, false, fmt.Errorf("decode supply chain impact evidence fact %q: %w", fact.FactID, err)
 		}
 		out = append(out, fact)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("explain supply chain impact evidence facts: %w", err)
+		return nil, false, fmt.Errorf("explain supply chain impact evidence facts: %w", err)
 	}
-	return out, nil
+	return out, truncated, nil
 }
 
 // ExplainFindingByPublicIDQuery explains one finding anchored on its exact
@@ -459,6 +467,7 @@ WHERE fact.fact_id = ANY($2::text[])
                 AND fact.scope_id = dependency.advisory_scope_id
                 AND fact.generation_id = dependency.advisory_generation_id)))))
 ORDER BY fact.fact_id ASC
+LIMIT $3
 `
 
 const explainSupplyChainImpactEvidenceFactsQuery = `
@@ -474,22 +483,5 @@ WHERE fact.fact_id = ANY($1::text[])
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
 ORDER BY fact.fact_id ASC
+LIMIT $2
 `
-
-// TrimExplanationFilter trims whitespace from every scope-anchor field on
-// filter, so a caller-supplied value with leading or trailing space does not
-// silently miss an exact-match anchor.
-func TrimExplanationFilter(
-	filter packet.ExplanationFilter,
-) packet.ExplanationFilter {
-	filter.FindingID = strings.TrimSpace(filter.FindingID)
-	filter.AdvisoryID = strings.TrimSpace(filter.AdvisoryID)
-	filter.CVEID = strings.TrimSpace(filter.CVEID)
-	filter.PackageID = strings.TrimSpace(filter.PackageID)
-	filter.RepositoryID = strings.TrimSpace(filter.RepositoryID)
-	filter.SubjectDigest = strings.TrimSpace(filter.SubjectDigest)
-	filter.ImageRef = strings.TrimSpace(filter.ImageRef)
-	filter.WorkloadID = strings.TrimSpace(filter.WorkloadID)
-	filter.ServiceID = strings.TrimSpace(filter.ServiceID)
-	return filter
-}

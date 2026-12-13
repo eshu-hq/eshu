@@ -5,6 +5,8 @@ package query
 
 import (
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/buildinfo"
@@ -68,7 +70,7 @@ func (h *StatusHandler) getOperatorControlPlane(w http.ResponseWriter, r *http.R
 // scoped is true, raw work-item/scope/generation identifiers and instance-level
 // labels are withheld while every aggregate count and age is preserved.
 func operatorControlPlaneToMap(cp status.OperatorControlPlane, scoped bool) map[string]any {
-	return map[string]any{
+	result := map[string]any{
 		"version":            buildinfo.AppVersion(),
 		"as_of":              cp.AsOf.Format(time.RFC3339),
 		"scoped":             scoped,
@@ -79,6 +81,10 @@ func operatorControlPlaneToMap(cp status.OperatorControlPlane, scoped bool) map[
 		"dead_letters":       operatorDeadLettersToMap(cp.DeadLetters, scoped),
 		"retry_policies":     retryPoliciesToSlice(cp.RetryPolicies),
 	}
+	if cp.CollectorFamiliesTruncated {
+		result["collector_families_truncated"] = true
+	}
+	return result
 }
 
 func operatorQueueToMap(q status.OperatorQueueView) map[string]any {
@@ -118,6 +124,12 @@ func operatorReducerDomainsToSlice(domains []status.DomainBacklog) []map[string]
 	return result
 }
 
+// operatorRetiredInstanceLimit caps retired_disabled_instances on each
+// collector family. The list grows with disabled or deactivated siblings, so it
+// is bounded in instance_id order; retired_disabled_count keeps the full total
+// and retired_disabled_instances_truncated reports the cut.
+const operatorRetiredInstanceLimit = 64
+
 func operatorCollectorFamiliesToSlice(families []status.OperatorCollectorFamily, scoped bool) []map[string]any {
 	result := make([]map[string]any, 0, len(families))
 	for _, fam := range families {
@@ -140,7 +152,15 @@ func operatorCollectorFamiliesToSlice(families []status.OperatorCollectorFamily,
 			row["display_name"] = fam.DisplayName
 			row["blockers"] = fam.Blockers
 			if len(fam.RetiredDisabledInstances) > 0 {
-				row["retired_disabled_instances"] = retiredInstancesToSlice(fam.RetiredDisabledInstances)
+				retired := slices.Clone(fam.RetiredDisabledInstances)
+				slices.SortStableFunc(retired, func(a, b collector.RetiredInstance) int {
+					return strings.Compare(a.InstanceID, b.InstanceID)
+				})
+				if len(retired) > operatorRetiredInstanceLimit {
+					retired = retired[:operatorRetiredInstanceLimit]
+					row["retired_disabled_instances_truncated"] = true
+				}
+				row["retired_disabled_instances"] = retiredInstancesToSlice(retired)
 			}
 		}
 		result = append(result, row)

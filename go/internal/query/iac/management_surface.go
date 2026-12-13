@@ -30,6 +30,19 @@ type managementEvidenceGroup struct {
 	Evidence []ManagementEvidenceRow `json:"evidence"`
 }
 
+const (
+	// managementFindingEvidenceCap bounds finding.evidence (and therefore
+	// evidence_groups) on the exact management-status and explain routes. The
+	// producer emits one atom per raw tag, so the stored list is unbounded.
+	managementFindingEvidenceCap = 100
+	// managementFindingListCap bounds finding.service_candidates,
+	// environment_candidates, and dependency_paths on the same routes.
+	managementFindingListCap = 50
+	// managementFindingTruncatedLimitation is appended to limitations when any
+	// evidence or candidate list was cut to its cap.
+	managementFindingTruncatedLimitation = "evidence_truncated: finding evidence or candidate lists were capped; narrow with a more specific selector for the full set"
+)
+
 // Fixed bodies for a failed exact management-finding read. The store error is
 // recorded on the request span, never written to the client (#7674).
 const (
@@ -58,7 +71,7 @@ func (h *Handler) handleIaCManagementStatus(w http.ResponseWriter, r *http.Reque
 	if err != nil {
 		return
 	}
-	finding, total, err := h.loadExactIaCManagementFinding(r.Context(), filter)
+	finding, total, truncated, err := h.loadExactIaCManagementFinding(r.Context(), filter)
 	if err != nil {
 		writeIaCReadFailure(w, r, err, ManagementStatusCapability, managementStatusReadFailedMessage)
 		return
@@ -83,7 +96,7 @@ func (h *Handler) handleIaCManagementStatus(w http.ResponseWriter, r *http.Reque
 		"finding":              finding,
 		"safety_gate":          safetyGate,
 		"total_findings_count": total,
-		"limitations":          managementStatusLimitations(finding),
+		"limitations":          managementStatusLimitations(finding, truncated),
 	}, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		ManagementStatusCapability,
@@ -105,7 +118,7 @@ func (h *Handler) handleIaCManagementExplanation(w http.ResponseWriter, r *http.
 	if err != nil {
 		return
 	}
-	finding, total, err := h.loadExactIaCManagementFinding(r.Context(), filter)
+	finding, total, truncated, err := h.loadExactIaCManagementFinding(r.Context(), filter)
 	if err != nil {
 		writeIaCReadFailure(w, r, err, ManagementExplainCapability, managementExplanationReadFailedMessage)
 		return
@@ -121,7 +134,7 @@ func (h *Handler) handleIaCManagementExplanation(w http.ResponseWriter, r *http.
 		"evidence_groups":      managementEvidenceGroups(finding),
 		"safety_gate":          managementSafetyGateForExactFinding(finding),
 		"total_findings_count": total,
-		"limitations":          managementStatusLimitations(finding),
+		"limitations":          managementStatusLimitations(finding, truncated),
 	}, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		ManagementExplainCapability,
@@ -178,24 +191,81 @@ func (h *Handler) readExactIaCManagementFilter(
 	return filter, nil
 }
 
+// loadExactIaCManagementFinding loads the one exact finding and bounds its
+// evidence and candidate lists (capManagementFindingLists). truncated reports
+// whether any list was cut so the caller can surface it in limitations.
 func (h *Handler) loadExactIaCManagementFinding(
 	ctx context.Context,
 	filter ManagementFilter,
-) (*ManagementFindingRow, int, error) {
-	total, err := h.Management.CountUnmanagedCloudResources(ctx, filter)
+) (finding *ManagementFindingRow, total int, truncated bool, err error) {
+	total, err = h.Management.CountUnmanagedCloudResources(ctx, filter)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, false, err
 	}
 	rows, err := h.Management.ListUnmanagedCloudResources(ctx, filter)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, false, err
 	}
 	if len(rows) == 0 {
-		return nil, total, nil
+		return nil, total, false, nil
 	}
-	finding := rows[0]
-	NormalizeManagementFindingSafety(&finding)
-	return &finding, total, nil
+	row := rows[0]
+	NormalizeManagementFindingSafety(&row)
+	truncated = capManagementFindingLists(&row)
+	return &row, total, truncated, nil
+}
+
+// capManagementFindingLists bounds the per-finding arrays that grow with the
+// stored payload on the exact management-status and explain routes: the
+// evidence list is cut to its leading managementFindingEvidenceCap atoms and
+// each candidate list is deduplicated (first occurrence wins) then cut to
+// managementFindingListCap. Source order is the stored payload order, so the
+// kept prefix is stable. It reports whether any list was cut.
+func capManagementFindingLists(finding *ManagementFindingRow) bool {
+	truncated := false
+	if len(finding.Evidence) > managementFindingEvidenceCap {
+		finding.Evidence = finding.Evidence[:managementFindingEvidenceCap:managementFindingEvidenceCap]
+		truncated = true
+	}
+	for _, list := range []*[]string{
+		&finding.ServiceCandidates,
+		&finding.EnvironmentCandidates,
+		&finding.DependencyPaths,
+	} {
+		deduped, cut := dedupeCapStrings(*list, managementFindingListCap)
+		*list = deduped
+		truncated = truncated || cut
+	}
+	return truncated
+}
+
+// dedupeCapStrings drops blank and repeated values (first occurrence wins) and
+// keeps at most limit of them, reporting whether distinct values were dropped.
+func dedupeCapStrings(values []string, limit int) ([]string, bool) {
+	if len(values) == 0 {
+		return values, false
+	}
+	seen := make(map[string]struct{}, len(values))
+	out := make([]string, 0, min(len(values), limit))
+	truncated := false
+	for _, value := range values {
+		if strings.TrimSpace(value) == "" {
+			continue
+		}
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		if len(out) == limit {
+			truncated = true
+			continue
+		}
+		out = append(out, value)
+	}
+	if len(out) == 0 {
+		return nil, false
+	}
+	return out, truncated
 }
 
 func managementSafetyGateForExactFinding(finding *ManagementFindingRow) packet.ManagementSafetyGate {
@@ -304,13 +374,16 @@ func managementEvidenceLayer(atom ManagementEvidenceRow) string {
 	}
 }
 
-func managementStatusLimitations(finding *ManagementFindingRow) []string {
+func managementStatusLimitations(finding *ManagementFindingRow, truncated bool) []string {
 	limitations := []string{
 		"read-only surface; does not run Terraform, import resources, or mutate cloud state",
 		"bounded to active AWS runtime drift reducer facts for the supplied scope/account and ARN",
 	}
 	if finding == nil {
 		limitations = append(limitations, "no active finding may mean managed, not collected, stale, or outside current AWS coverage")
+	}
+	if truncated {
+		limitations = append(limitations, managementFindingTruncatedLimitation)
 	}
 	return limitations
 }

@@ -185,7 +185,7 @@ func TestContractShapesSlice2Dossier(t *testing.T) {
 		requireExactKeys(t, documentationProps, "service-story.documentation_overview",
 			"repo_id", "repo_name", "portable_identifier", "docs_route_count", "api_spec_count",
 			"entrypoint_host_count", "remote_url", "repo_slug", "has_remote",
-			"local_path_present", "api_spec_paths")
+			"local_path_present", "api_spec_paths", "api_spec_paths_truncated")
 		requireDescribed(t, documentationProps, "service-story.documentation_overview",
 			"repo_id", "docs_route_count", "api_spec_count")
 	})
@@ -201,18 +201,18 @@ func TestContractShapesSlice2Dossier(t *testing.T) {
 		props := propsOf(t, context, "WorkloadContext")
 
 		// Owner: service/story_overview.go buildServiceDocumentationOverview.
-		// The contract names exactly the 11 keys the builder emits.
+		// The contract names exactly the 12 keys the builder emits.
 		documentation := child(t, props, "documentation_overview", "WorkloadContext")
 		documentationProps := propsOf(t, documentation, "WorkloadContext.documentation_overview")
 		requireExactKeys(t, documentationProps, "WorkloadContext.documentation_overview",
 			"repo_id", "repo_name", "portable_identifier", "docs_route_count", "api_spec_count",
 			"entrypoint_host_count", "remote_url", "repo_slug", "has_remote",
-			"local_path_present", "api_spec_paths")
+			"local_path_present", "api_spec_paths", "api_spec_paths_truncated")
 		requireScalarTypes(t, documentationProps, "WorkloadContext.documentation_overview", map[string]string{
 			"repo_id": "string", "repo_name": "string", "portable_identifier": "string",
 			"docs_route_count": "integer", "api_spec_count": "integer",
 			"entrypoint_host_count": "integer", "remote_url": "string", "repo_slug": "string",
-			"has_remote": "boolean", "local_path_present": "boolean", "api_spec_paths": "array",
+			"has_remote": "boolean", "local_path_present": "boolean", "api_spec_paths": "array", "api_spec_paths_truncated": "boolean",
 		})
 
 		// Owner: the same buildServiceDeploymentOverviewWithContext builder

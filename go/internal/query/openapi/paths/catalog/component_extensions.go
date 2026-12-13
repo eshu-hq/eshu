@@ -73,6 +73,7 @@ const ComponentExtensions = `
                               }
                             }
                           },
+                          "activations_truncated": {"type": "boolean", "description": "True when activations was capped at 100 entries in registry order. Present only when true. Owner: componentExtensionActivationLimit in query/component_extensions.go."},
                           "diagnostics": {"type": "object", "description": "Local policy re-verification diagnostics emitted by listComponentExtensions (ComponentExtensionPolicyDiagnostics).", "properties": {
                             "policy_configured": {"type": "boolean", "description": "Whether a policy is configured, emitted by listComponentExtensions (ComponentExtensionPolicyDiagnostics.PolicyConfigured)."},
                             "policy_allowed": {"type": "boolean", "description": "Whether the policy allows the component, emitted by listComponentExtensions (ComponentExtensionPolicyDiagnostics.PolicyAllowed)."},
@@ -183,6 +184,7 @@ const ComponentExtensions = `
                           "enabled_at": {"type": "string", "format": "date-time", "description": "Activation time emitted by getComponentExtensionDiagnostics (ComponentExtensionActivation.EnabledAt)."}
                         }
                       }},
+                      "activations_truncated": {"type": "boolean", "description": "True when activations was capped at 100 entries in registry order. Present only when true. Owner: componentExtensionActivationLimit in query/component_extensions.go."},
                       "diagnostics": {"type": "object", "description": "Local policy re-verification diagnostics emitted by getComponentExtensionDiagnostics (ComponentExtensionPolicyDiagnostics).", "properties": {
                         "policy_configured": {"type": "boolean", "description": "Whether a policy is configured, emitted by getComponentExtensionDiagnostics (ComponentExtensionPolicyDiagnostics.PolicyConfigured)."},
                         "policy_allowed": {"type": "boolean", "description": "Whether the policy allows the component, emitted by getComponentExtensionDiagnostics (ComponentExtensionPolicyDiagnostics.PolicyAllowed)."},

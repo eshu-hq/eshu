@@ -335,6 +335,7 @@ func buildAskResponse(ans AskAnswer, question, format string) askResponse {
 		}
 	}
 
+	capAskResponse(&resp)
 	return resp
 }
 

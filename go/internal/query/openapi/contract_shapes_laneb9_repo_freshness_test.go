@@ -222,12 +222,12 @@ func TestContractShapesLaneB9RepoFreshness(t *testing.T) {
 			"repo_id", "completeness_state", "graph_available",
 			"server_content_available", "graph_gap_count", "content_gap_count",
 			"file_count", "entity_count", "content_last_indexed_at",
-			"last_error", "languages", "summary")
+			"last_error", "languages", "languages_truncated", "summary")
 		requireDescribed(t, top, where,
 			"repo_id", "completeness_state", "graph_available",
 			"server_content_available", "graph_gap_count", "content_gap_count",
 			"file_count", "entity_count", "content_last_indexed_at",
-			"last_error", "languages", "summary")
+			"last_error", "languages", "languages_truncated", "summary")
 		litems := itemsOf(t, top["languages"].(map[string]any), where+" languages")
 		lprops := propsOf(t, litems, where+" languages[]")
 		// Owner: repository coverage language rows.

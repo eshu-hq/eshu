@@ -185,12 +185,21 @@ func BuildReport(raw RawSnapshot, opts Options) Report {
 		SupplyChainStuckPartials:       cloneStuckPartialScopes(raw.SupplyChainStuckPartials),
 		AWSCloudScansTruncated:         raw.AWSCloudScansTruncated,
 		AWSCloudScanLimit:              raw.AWSCloudScanLimit,
-		TerraformState: tfstate.Report{
-			LastSerials:    tfstate.SortSerials(raw.TerraformStateLastSerials),
-			RecentWarnings: tfstate.SortWarnings(raw.TerraformStateRecentWarnings),
-			WarningsByKind: tfstate.GroupWarningsByKind(raw.TerraformStateRecentWarnings),
-			WarningSummary: tfstate.SummarizeWarnings(raw.TerraformStateRecentWarnings),
-		},
+		TerraformState:                 terraformStateReport(raw),
+	}
+}
+
+// terraformStateReport projects the Terraform-state evidence, bounding recent
+// warnings across all locators first so the sorted rows, the by-kind grouping,
+// and the summary counts all derive from the same bounded set.
+func terraformStateReport(raw RawSnapshot) tfstate.Report {
+	warnings, truncated := tfstate.BoundRecentWarnings(raw.TerraformStateRecentWarnings)
+	return tfstate.Report{
+		LastSerials:             tfstate.SortSerials(raw.TerraformStateLastSerials),
+		RecentWarnings:          tfstate.SortWarnings(warnings),
+		RecentWarningsTruncated: truncated,
+		WarningsByKind:          tfstate.GroupWarningsByKind(warnings),
+		WarningSummary:          tfstate.SummarizeWarnings(warnings),
 	}
 }
 

@@ -63,7 +63,8 @@ with its `WithReadStore` variant,
 (filters, rows, results, envelopes, path hops, remediation,
 provenance), the builder entry points
 (`BuildExplanation` and its no-evidence/ambiguous
-variants, `BuildReadiness` and its unavailable
+variants, which cut every evidence-derived list, and the evidence fact read
+itself, to `ExplanationListLimit` and set `ExplanationResult.Truncated`, `BuildReadiness` and its unavailable
 variant, `BuildFindingResult`), the SQL texts
 (`ListFindingsQuery` and its winners and supports variants,
 `ExplainFindingQuery`, the aggregates/readiness/

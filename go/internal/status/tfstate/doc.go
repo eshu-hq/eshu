@@ -27,7 +27,9 @@
 // MaxRecentWarnings caps the number of recent warning rows the admin status
 // surface returns per safe_locator_hash — Postgres owns the canonical
 // history, this bound only prevents the JSON projection from growing
-// without limit across restarts.
+// without limit across restarts. MaxRecentWarningsTotal caps the sum across
+// all locators: BoundRecentWarnings keeps the newest rows and Report
+// RecentWarningsTruncated reports the cut.
 //
 // Report projects the per-locator serial and recent-warning evidence into
 // the stable shape the admin status surface renders; the Postgres query

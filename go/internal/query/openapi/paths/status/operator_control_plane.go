@@ -93,6 +93,7 @@ const OperatorControlPlane = `
                           "display_name": {"type": "string", "description": "Family display name. Withheld from scoped callers. Owner: query.operatorCollectorFamiliesToSlice via DisplayName."},
                           "blockers": {"type": "array", "items": {"type": "string"}, "description": "Instance-level blockers, including terminal fetch failures; withheld from scoped callers. Owner: query.operatorCollectorFamiliesToSlice via Blockers."},
                           "retired_disabled_count": {"type": "integer", "description": "Count of disabled or deactivated sibling instances coexisting with active instances of this family; omitted when zero. Owner: query.operatorCollectorFamiliesToSlice via RetiredDisabledInstances."},
+                          "retired_disabled_instances_truncated": {"type": "boolean", "description": "Present and true only when retired_disabled_instances was cut to operatorRetiredInstanceLimit (64) rows in instance_id order; retired_disabled_count still carries the full total. Withheld from scoped callers. Owner: query.operatorCollectorFamiliesToSlice."},
                           "retired_disabled_instances": {
                             "type": "array",
                             "description": "Non-blocking historical metadata for disabled or deactivated sibling instances coexisting with active instances of this family; omitted when empty and withheld from scoped callers. Owner: query.operatorCollectorFamiliesToSlice via RetiredDisabledInstances.",
@@ -110,6 +111,7 @@ const OperatorControlPlane = `
                         }
                       }
                     },
+                    "collector_families_truncated": {"type": "boolean", "description": "Present and true only when runtime collector kinds missing from the readiness catalog exceeded status.MaxOperatorDriftCollectorFamilies (64) and the tail was dropped in collector_kind order; catalog families are never dropped. Owner: query.operatorControlPlaneToMap via CollectorFamiliesTruncated."},
                     "dead_letters": {
                       "type": "object",
                       "description": "Dead-letter state classed by reducer domain and collector-generation commit. Owner: query.operatorDeadLettersToMap.",

@@ -423,7 +423,15 @@ func buildServiceDocumentationOverview(
 	}
 	sort.Strings(specPaths)
 	if len(specPaths) > 0 {
-		overview["api_spec_paths"] = specPaths
+		// api_spec_count already carries the total, and no other reader needs the
+		// full list, so the cut happens here and ships on the context, story and
+		// trace routes alike. The flag names the cut instead of leaving a short
+		// list that reads as complete.
+		capped, cut := querycontract.CapStringRows(specPaths, serviceStoryItemLimit)
+		overview["api_spec_paths"] = capped
+		if cut {
+			overview["api_spec_paths_truncated"] = true
+		}
 	}
 	return overview
 }

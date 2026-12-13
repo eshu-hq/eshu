@@ -161,7 +161,7 @@ const InvestigationWorkflows = `
                 "properties": {
                   "workflow_id": {"type": "string"},
                   "inputs": {"type": "object", "additionalProperties": {"type": "string"}},
-                  "missing_evidence": {"type": "array", "items": {"type": "string"}}
+                  "missing_evidence": {"type": "array", "maxItems": 100, "items": {"type": "string"}, "description": "Observed missing-evidence keys. At most 100 entries; more is rejected with 400 invalid_argument. Bounds unmatched_missing_evidence in the response. Owner: query/investigation_workflow_handler.go investigationWorkflowMaxMissingEvidence."}
                 }
               }
             }

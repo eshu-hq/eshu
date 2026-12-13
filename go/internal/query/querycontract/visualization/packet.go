@@ -7,6 +7,7 @@ import (
 	"crypto/sha1" // #nosec G505 -- non-cryptographic stable node/edge ID digest for visualization identity, not a security primitive
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -35,6 +36,14 @@ const (
 	// may carry. Edges beyond the limit are dropped and recorded in the
 	// truncation block.
 	VisualizationMaxEdges = 120
+	// VisualizationMaxNextCalls bounds the recommended_next_calls an
+	// unsupported packet may carry. A caller-supplied source response can list
+	// any number of follow-up calls, so the packet keeps the leading ones in
+	// caller order and records the cut in Limitations.
+	VisualizationMaxNextCalls = 25
+	// VisualizationNextCallsTruncatedReason is the limitation recorded when
+	// recommended_next_calls was cut to VisualizationMaxNextCalls.
+	VisualizationNextCallsTruncatedReason = "recommended_next_calls truncated to the leading entries (bounded)"
 )
 
 // VisualizationView names the derived-view family a packet was built from. It
@@ -406,6 +415,10 @@ func UnsupportedVisualizationPacket(
 ) VisualizationPacket {
 	if len(limitations) == 0 {
 		limitations = []string{"no renderable subgraph could be derived from this response"}
+	}
+	if len(nextCalls) > VisualizationMaxNextCalls {
+		nextCalls = nextCalls[:VisualizationMaxNextCalls:VisualizationMaxNextCalls]
+		limitations = appendVisualizationReason(slices.Clone(limitations), VisualizationNextCallsTruncatedReason)
 	}
 	return VisualizationPacket{
 		View:      VisualizationViewUnsupported,

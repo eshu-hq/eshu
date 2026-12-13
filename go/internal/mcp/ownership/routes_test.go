@@ -55,3 +55,36 @@ func TestRouteDispatchesResolveResourceOwners(t *testing.T) {
 		t.Fatal("Route(list_codeowners_ownership) handled = true, want false")
 	}
 }
+
+func TestRouteForwardsPageWindowOnlyWhenSupplied(t *testing.T) {
+	t.Parallel()
+
+	req, _ := Route("resolve_resource_owners", routecontract.Arguments{
+		"resources": []any{"a", "b", "c"},
+		"limit":     float64(2),
+		"offset":    float64(4),
+	})
+	body, _ := req.Body.(map[string]any)
+	if body["limit"] != 2 || body["offset"] != 4 {
+		t.Fatalf("body = %#v, want limit=2 offset=4", body)
+	}
+
+	// An explicit zero is forwarded so the handler can reject it with 400.
+	zero, _ := Route("resolve_resource_owners", routecontract.Arguments{
+		"resources": []any{"a"},
+		"limit":     float64(0),
+	})
+	zeroBody, _ := zero.Body.(map[string]any)
+	if v, ok := zeroBody["limit"]; !ok || v != 0 {
+		t.Fatalf("body = %#v, want explicit limit=0 forwarded", zeroBody)
+	}
+
+	bare, _ := Route("resolve_resource_owners", routecontract.Arguments{"resources": []any{"a"}})
+	bareBody, _ := bare.Body.(map[string]any)
+	if _, ok := bareBody["limit"]; ok {
+		t.Fatalf("body = %#v, want no limit when omitted", bareBody)
+	}
+	if _, ok := bareBody["offset"]; ok {
+		t.Fatalf("body = %#v, want no offset when omitted", bareBody)
+	}
+}

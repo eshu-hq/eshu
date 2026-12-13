@@ -129,7 +129,7 @@ func TestImpactExplanationEvidenceGuardedReadPort(t *testing.T) {
 	want := errors.New("reader is stale")
 	guard := &rejectingImpactReader{err: want}
 	store := NewPostgresFindingStoreWithReadStore(guard, false)
-	_, err := store.loadSupplyChainImpactEvidenceFacts(t.Context(), []string{"fact:abc"})
+	_, _, err := store.loadSupplyChainImpactEvidenceFacts(t.Context(), []string{"fact:abc"})
 	if !errors.Is(err, want) || guard.queries != 1 {
 		t.Fatalf("error %v, guarded queries %d; want stale reader and one query", err, guard.queries)
 	}

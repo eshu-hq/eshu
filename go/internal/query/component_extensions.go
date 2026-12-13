@@ -69,6 +69,7 @@ type ComponentExtensionComponent struct {
 	InstalledAt           string                                  `json:"installed_at,omitempty"`
 	States                []string                                `json:"states,omitempty"`
 	Activations           []ComponentExtensionActivation          `json:"activations,omitempty"`
+	ActivationsTruncated  bool                                    `json:"activations_truncated,omitempty"`
 	Diagnostics           *ComponentExtensionPolicyDiagnostics    `json:"diagnostics,omitempty"`
 	TrustDecision         ComponentExtensionTrustDecision         `json:"trust_decision"`
 	PolicyGate            ComponentExtensionPolicyGate            `json:"policy_gate"`
@@ -348,20 +349,22 @@ func (h *ComponentExtensionsHandler) inventoryOffset(w http.ResponseWriter, r *h
 func sanitizedComponentExtensions(readback []component.RegistryReadbackComponent) []ComponentExtensionComponent {
 	out := make([]ComponentExtensionComponent, 0, len(readback))
 	for _, entry := range readback {
+		activations, activationsTruncated := sanitizedComponentExtensionActivations(entry)
 		row := ComponentExtensionComponent{
-			ID:             entry.ID,
-			Name:           entry.Name,
-			Publisher:      entry.Publisher,
-			Version:        entry.Version,
-			ManifestDigest: entry.ManifestDigest,
-			Verified:       entry.Verified,
-			TrustMode:      entry.TrustMode,
-			InstalledAt:    formatComponentExtensionTime(entry.InstalledAt),
-			States:         append([]string(nil), entry.States...),
-			Activations:    sanitizedComponentExtensionActivations(entry),
-			Diagnostics:    componentExtensionDiagnostics(entry),
-			TrustDecision:  componentExtensionTrustDecision(entry),
-			PolicyGate:     componentExtensionPolicyGate(entry),
+			ID:                   entry.ID,
+			Name:                 entry.Name,
+			Publisher:            entry.Publisher,
+			Version:              entry.Version,
+			ManifestDigest:       entry.ManifestDigest,
+			Verified:             entry.Verified,
+			TrustMode:            entry.TrustMode,
+			InstalledAt:          formatComponentExtensionTime(entry.InstalledAt),
+			States:               append([]string(nil), entry.States...),
+			Activations:          activations,
+			ActivationsTruncated: activationsTruncated,
+			Diagnostics:          componentExtensionDiagnostics(entry),
+			TrustDecision:        componentExtensionTrustDecision(entry),
+			PolicyGate:           componentExtensionPolicyGate(entry),
 			LastConformanceProof: ComponentExtensionConformanceProof{
 				Status: "missing",
 				Reason: "missing_conformance_proof",
@@ -377,11 +380,24 @@ func sanitizedComponentExtensions(readback []component.RegistryReadbackComponent
 	return out
 }
 
+// componentExtensionActivationLimit caps the activations returned per
+// component on the component-extensions inventory and diagnostics reads. One
+// installed component can accumulate an activation per instance id, so the
+// list grows with operator activity. When the cap drops rows the component
+// sets activations_truncated; the registry order (install/activate order,
+// stable across reads) decides which rows are kept.
+const componentExtensionActivationLimit = 100
+
 func sanitizedComponentExtensionActivations(
 	entry component.RegistryReadbackComponent,
-) []ComponentExtensionActivation {
-	activations := make([]ComponentExtensionActivation, 0, len(entry.Activations))
-	for _, activation := range entry.Activations {
+) ([]ComponentExtensionActivation, bool) {
+	source := entry.Activations
+	truncated := len(source) > componentExtensionActivationLimit
+	if truncated {
+		source = source[:componentExtensionActivationLimit]
+	}
+	activations := make([]ComponentExtensionActivation, 0, len(source))
+	for _, activation := range source {
 		out := ComponentExtensionActivation{
 			InstanceID:    activation.InstanceID,
 			Mode:          activation.Mode,
@@ -393,7 +409,7 @@ func sanitizedComponentExtensionActivations(
 		}
 		activations = append(activations, out)
 	}
-	return activations
+	return activations, truncated
 }
 
 func componentExtensionDiagnostics(
