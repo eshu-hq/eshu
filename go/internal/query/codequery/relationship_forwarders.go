@@ -49,6 +49,13 @@ func filterRelationshipResponse(
 	return relationships.FilterResponse(response, direction, relationshipType)
 }
 
+func ambiguousRelationshipsResponse(
+	req codemodel.RelationshipsRequest,
+	resolution codemodel.RelationshipStoryResolution,
+) map[string]any {
+	return relationships.AmbiguousResponse(req, resolution)
+}
+
 func paginateRelationshipResponse(
 	response map[string]any,
 	direction string,

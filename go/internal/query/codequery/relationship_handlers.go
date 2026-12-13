@@ -64,7 +64,7 @@ func (h *CodeHandler) handleRelationships(w http.ResponseWriter, r *http.Request
 				w,
 				r,
 				http.StatusOK,
-				codemodel.AmbiguousRelationshipsResponse(req, *resolution),
+				ambiguousRelationshipsResponse(req, *resolution),
 				BuildTruthEnvelope(h.profile(), relationshipCapability(req.Direction, req.RelationshipType), TruthBasisContentIndex, "resolved from content-backed relationship target candidates"),
 			)
 			return

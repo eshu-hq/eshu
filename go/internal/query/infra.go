@@ -252,21 +252,12 @@ func (h *InfraHandler) searchResources(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if req.Limit < 0 {
-		WriteError(w, http.StatusBadRequest, "limit must be >= 0")
-		return
-	}
-	if err := validateInfraSearchOffset(req.Offset); err != nil {
+	limit, err := validateInfraSearchPage(req.Limit, req.Offset)
+	if err != nil {
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-
-	if req.Limit <= 0 {
-		req.Limit = 50
-	}
-	if req.Limit > infraSearchMaxLimit {
-		req.Limit = infraSearchMaxLimit
-	}
+	req.Limit = limit
 	query := strings.TrimSpace(req.Query)
 	kind := strings.TrimSpace(req.Kind)
 	category := strings.TrimSpace(req.Category)

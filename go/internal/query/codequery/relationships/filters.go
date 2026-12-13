@@ -13,6 +13,21 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
+// AmbiguousResponse wraps codemodel.AmbiguousRelationshipsResponse with
+// canonical PaginationMetadata so codemodel does not import query/pagination.
+func AmbiguousResponse(
+	req codemodel.RelationshipsRequest,
+	resolution codemodel.RelationshipStoryResolution,
+) map[string]any {
+	resp := codemodel.AmbiguousRelationshipsResponse(req, resolution)
+	offset := req.Offset
+	if offset < 0 {
+		offset = 0
+	}
+	resp["pagination"] = pagination.OffsetLowerBound(0, req.NormalizedLimit(), offset, false, "")
+	return resp
+}
+
 // FilterResponse shapes the handler payload after the graph rows
 // resolve: it filters both directions by relationship type, then drops
 // the direction the caller did not ask for.

@@ -135,6 +135,22 @@ func infraSearchOffsetClause(offset int) string {
 	return "\n\t\tSKIP $offset"
 }
 
+func validateInfraSearchPage(limit, offset int) (int, error) {
+	if limit < 0 {
+		return 0, fmt.Errorf("limit must be >= 0")
+	}
+	if err := validateInfraSearchOffset(offset); err != nil {
+		return 0, err
+	}
+	if limit <= 0 {
+		return 50, nil
+	}
+	if limit > infraSearchMaxLimit {
+		return infraSearchMaxLimit, nil
+	}
+	return limit, nil
+}
+
 func validateInfraSearchOffset(offset int) error {
 	if offset < 0 {
 		return fmt.Errorf("offset must be >= 0")

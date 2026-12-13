@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -148,7 +147,6 @@ func AmbiguousRelationshipsResponse(req RelationshipsRequest, resolution Relatio
 		"outgoing_truncated": false,
 		"incoming_truncated": false,
 		"next_offset":        nil,
-		"pagination":         pagination.OffsetLowerBound(0, limit, offset, false, ""),
 		"summary": map[string]any{
 			"candidate_count": len(resolution.Candidates),
 			"truncated":       resolution.Truncated,
