@@ -150,62 +150,66 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v0/code/language-query", h.handleLanguageQuery)
 }
 
-// handleLanguageQuery dispatches a language-specific entity query.
-func (h *Handler) handleLanguageQuery(w http.ResponseWriter, r *http.Request) {
-	r, span := startQueryHandlerSpan(r, telemetry.SpanQueryLanguageQuery, "POST /api/v0/code/language-query", languageQueryCapability)
-	defer span.End()
+type languageQueryRequest struct {
+	Language   string `json:"language"`
+	EntityType string `json:"entity_type"`
+	Query      string `json:"query"`
+	RepoID     string `json:"repo_id"`
+	Limit      int    `json:"limit"`
+	Offset     int    `json:"offset"`
+}
 
-	var req struct {
-		Language   string `json:"language"`
-		EntityType string `json:"entity_type"`
-		Query      string `json:"query"`
-		RepoID     string `json:"repo_id"`
-		Limit      int    `json:"limit"`
-		Offset     int    `json:"offset"`
-	}
-	if err := querycontract.ReadJSON(r, &req); err != nil {
-		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
-		return
-	}
+func validateLanguageQueryRequest(w http.ResponseWriter, req *languageQueryRequest) bool {
 	if req.Offset < 0 {
 		querycontract.WriteError(w, http.StatusBadRequest, "offset must be >= 0")
-		return
+		return false
 	}
 	if req.Offset > languageQueryMaxOffset {
 		querycontract.WriteError(w, http.StatusBadRequest, fmt.Sprintf("offset must be <= %d", languageQueryMaxOffset))
-		return
+		return false
 	}
-
 	if req.Language == "" {
 		querycontract.WriteError(w, http.StatusBadRequest, "language is required")
-		return
+		return false
 	}
 	if req.EntityType == "" {
 		querycontract.WriteError(w, http.StatusBadRequest, "entity_type is required")
-		return
+		return false
 	}
-
 	req.Language = canonicalLanguage(req.Language)
 	req.EntityType = strings.ToLower(strings.TrimSpace(req.EntityType))
-
 	if !supportedLanguages[req.Language] {
 		querycontract.WriteError(w, http.StatusBadRequest, fmt.Sprintf(
 			"unsupported language %q; supported: %s",
 			req.Language, joinKeys(supportedLanguages),
 		))
-		return
+		return false
 	}
-
-	if querycontract.CapabilityUnsupported(h.profile(), languageQueryCapability) {
-		h.writeLanguageQueryUnsupportedCapability(w, r, "language query requires a supported query profile")
-		return
-	}
-
 	if req.Limit <= 0 {
 		req.Limit = 50
 	}
 	if req.Limit > languageQueryMaxLimit {
 		req.Limit = languageQueryMaxLimit
+	}
+	return true
+}
+
+// handleLanguageQuery dispatches a language-specific entity query.
+func (h *Handler) handleLanguageQuery(w http.ResponseWriter, r *http.Request) {
+	r, span := startQueryHandlerSpan(r, telemetry.SpanQueryLanguageQuery, "POST /api/v0/code/language-query", languageQueryCapability)
+	defer span.End()
+
+	var req languageQueryRequest
+	if err := querycontract.ReadJSON(r, &req); err != nil {
+		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !validateLanguageQueryRequest(w, &req) {
+		return
+	}
+	if querycontract.CapabilityUnsupported(h.profile(), languageQueryCapability) {
+		h.writeLanguageQueryUnsupportedCapability(w, r, "language query requires a supported query profile")
+		return
 	}
 
 	// Entity-type validity belongs to the request, not to the caller's grant,

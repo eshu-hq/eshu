@@ -70,7 +70,7 @@ surface. The directory is over the dirgate file cap and is held at its `baseline
   `live_nornicdb_*` tag-gated files prove query text against a real
   backend, not the policy layer.
 
-## Offset paging (#12746)
+## Offset paging
 
 Paged code routes validate `offset` (400 below 0 or above the route cap),
 emit `offset`, `next_offset` (null when no continuation is servable), and the

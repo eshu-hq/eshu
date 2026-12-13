@@ -174,7 +174,7 @@ this note.
 - Do not import root package `query`. Root's `semantic_search_alias.go` already
   imports this package, so the reverse import cycles.
 
-## Offset paging (#12746)
+## Offset paging
 
 `offset` pages one ranking: a page at `offset` retrieves the `offset+limit`
 prefix (clipped to the 100-row retrieval cap) and serves its tail, so every

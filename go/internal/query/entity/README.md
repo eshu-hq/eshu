@@ -257,7 +257,7 @@ service story and investigation not-found answers carry only the typed
 `selector.NotFoundError` text. The operator contract is in
 [Selector And Read Failures](../../../../docs/public/reference/http-api/selector-and-read-failures.md).
 
-## Resolve offset paging (#12746)
+## Resolve offset paging
 
 `POST /api/v0/entities/resolve` pages with `offset` (0 to 199). Every
 resolver branch (graph, workload, cloud_resource, name-first fan-out, global

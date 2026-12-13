@@ -71,7 +71,7 @@ func (h *Handler) writeLanguageQueryResult(
 	basis querycontract.TruthBasis,
 	reason string,
 ) {
-	windowFull := offset+limit+1 > languageQueryMaxLimit && len(results) >= languageQueryMaxLimit
+	windowFull := offset+limit >= languageQueryMaxLimit && len(results) >= languageQueryMaxLimit
 	if offset > 0 {
 		if offset >= len(results) {
 			results = []map[string]any{}

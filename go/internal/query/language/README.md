@@ -108,7 +108,7 @@ missed now carry content metadata, so the truth basis can move from
 content entity type keeps the page read; a label without one (for example
 `TerraformBackend`) never reaches the enrichment.
 
-## Offset paging (#12746)
+## Offset paging
 
 Every page reads the `offset+limit` prefix plus one probe row, clipped to
 `languageQueryMaxLimit` (200), because that prefix is the id set the anchored

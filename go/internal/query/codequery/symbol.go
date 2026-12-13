@@ -36,9 +36,7 @@ const (
 	symbolSourceBackendNameFallback = "postgres_content_store_name_fallback"
 )
 
-var (
-	errSymbolBackendUnavailable = errors.New("symbol lookup backend is unavailable")
-)
+var errSymbolBackendUnavailable = errors.New("symbol lookup backend is unavailable")
 
 type SymbolSearchRequest struct {
 	Symbol      string   `json:"symbol"`

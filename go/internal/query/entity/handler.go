@@ -216,16 +216,7 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 		req.RepoID = resolvedRepoID
 	}
 	if access.Empty() {
-		truth := resolveTruthEnvelope(h.profile())
-		if req.RepoID == "" {
-			truth = globalContentEntityResolveTruthEnvelope(h.profile())
-		}
-		if strings.EqualFold(strings.TrimSpace(req.Type), "workload") {
-			truth = workloadEntityResolveTruthEnvelope(h.profile())
-		}
-		if strings.EqualFold(strings.TrimSpace(req.Type), "cloud_resource") {
-			truth = cloudResourceEntityResolveTruthEnvelope(h.profile())
-		}
+		truth := h.resolveEmptyGrantTruth(req.RepoID, req.Type)
 		querycontract.WriteSuccess(w, r, http.StatusOK, resolvedEntityResponse([]map[string]any{}, limit, req.Offset, false), truth)
 		return
 	}
@@ -336,4 +327,18 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 	}
 
 	querycontract.WriteSuccess(w, r, http.StatusOK, resolvedEntityResponse(entities, limit, req.Offset, truncated), resolveTruthEnvelope(h.profile()))
+}
+
+func (h *Handler) resolveEmptyGrantTruth(repoID, entityType string) *querycontract.TruthEnvelope {
+	truth := resolveTruthEnvelope(h.profile())
+	if repoID == "" {
+		truth = globalContentEntityResolveTruthEnvelope(h.profile())
+	}
+	if strings.EqualFold(strings.TrimSpace(entityType), "workload") {
+		truth = workloadEntityResolveTruthEnvelope(h.profile())
+	}
+	if strings.EqualFold(strings.TrimSpace(entityType), "cloud_resource") {
+		truth = cloudResourceEntityResolveTruthEnvelope(h.profile())
+	}
+	return truth
 }
