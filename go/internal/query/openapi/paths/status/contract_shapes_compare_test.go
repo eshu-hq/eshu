@@ -114,7 +114,8 @@ func TestContractShapesCompareEnvironments(t *testing.T) {
 	// answer_metadata comes from answer.AttachAnswerMetadata.
 	topKeys := []string{
 		"workload", "left", "right", "changed", "confidence",
-		"reason", "limit", "truncated", "story", "summary", "shared",
+		"reason", "limit", "offset", "truncated", "next_offset", "pagination",
+		"story", "summary", "shared",
 		"dedicated", "evidence", "limitations", "recommended_next_calls",
 		"coverage", "answer_metadata",
 	}
@@ -122,7 +123,7 @@ func TestContractShapesCompareEnvironments(t *testing.T) {
 	requireDescribed(t, props, "compare", topKeys...)
 	requireScalarTypes(t, props, "compare", map[string]string{
 		"confidence": "number", "reason": "string", "story": "string",
-		"limit": "integer", "truncated": "boolean",
+		"limit": "integer", "offset": "integer", "truncated": "boolean",
 	})
 
 	// Owner: workloadRowMap projects the workload graph row.

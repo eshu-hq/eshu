@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -130,9 +131,12 @@ func (h *Handler) listWorkItemEvidence(w http.ResponseWriter, r *http.Request) {
 		"missing_evidence": len(rows) == 0,
 		"states":           summarizeWorkItemEvidenceStates(rows),
 	}
+	var nextArgs map[string]any
 	if truncated {
 		body["next_cursor"] = map[string]string{"after_fact_id": page.NextCursorFactID}
+		nextArgs = map[string]any{"after_fact_id": page.NextCursorFactID}
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(rows), limit, filter.AfterFactID != "", truncated, nextArgs, "")
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		EvidenceCapability,

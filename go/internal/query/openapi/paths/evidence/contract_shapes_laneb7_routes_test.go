@@ -291,11 +291,11 @@ func TestContractShapesLaneB7Routes(t *testing.T) {
 		requireNoBareObjects(t, schema, "admission-decisions")
 		props := propsOf(t, schema, "admission-decisions")
 		requireExactKeys(t, props, "admission-decisions",
-			"decisions", "count", "limit", "truncated", "recommended_next_calls")
+			"decisions", "count", "limit", "offset", "truncated", "next_offset", "pagination", "recommended_next_calls")
 		requireDescribed(t, props, "admission-decisions",
-			"decisions", "count", "limit", "truncated", "recommended_next_calls")
+			"decisions", "count", "limit", "offset", "truncated", "next_offset", "pagination", "recommended_next_calls")
 		requireScalarTypes(t, props, "admission-decisions", map[string]string{
-			"decisions": "array", "count": "integer", "limit": "integer",
+			"decisions": "array", "count": "integer", "limit": "integer", "offset": "integer",
 			"truncated": "boolean", "recommended_next_calls": "array",
 		})
 		decisions := child(t, props, "decisions", "admission-decisions")
@@ -362,9 +362,9 @@ func TestContractShapesLaneB7Routes(t *testing.T) {
 		requireNoBareObjects(t, schema, "citations")
 		props := propsOf(t, schema, "citations")
 		requireExactKeys(t, props, "citations",
-			"subject", "question", "citations", "missing_handles", "coverage", "recommended_next_calls")
+			"subject", "question", "citations", "missing_handles", "coverage", "pagination", "recommended_next_calls")
 		requireDescribed(t, props, "citations",
-			"subject", "question", "citations", "missing_handles", "coverage", "recommended_next_calls")
+			"subject", "question", "citations", "missing_handles", "coverage", "pagination", "recommended_next_calls")
 		requireOpenMap(t, props, "citations", "subject", "caller")
 		citations := child(t, props, "citations", "citations")
 		citationProps := propsOf(t, itemsOf(t, citations, "citations citations"), "citations citations[]")
@@ -396,14 +396,14 @@ func TestContractShapesLaneB7Routes(t *testing.T) {
 		coverageProps := propsOf(t, child(t, props, "coverage", "citations"), "citations.coverage")
 		requireExactKeys(t, coverageProps, "citations.coverage",
 			"query_shape", "input_handle_count", "resolved_count", "missing_count",
-			"limit", "truncated", "source_backend")
+			"limit", "offset", "truncated", "next_offset", "source_backend")
 		requireDescribed(t, coverageProps, "citations.coverage",
 			"query_shape", "input_handle_count", "resolved_count", "missing_count",
-			"limit", "truncated", "source_backend")
+			"limit", "offset", "truncated", "next_offset", "source_backend")
 		requireScalarTypes(t, coverageProps, "citations.coverage", map[string]string{
 			"query_shape": "string", "input_handle_count": "integer",
 			"resolved_count": "integer", "missing_count": "integer",
-			"limit": "integer", "truncated": "boolean", "source_backend": "string",
+			"limit": "integer", "offset": "integer", "truncated": "boolean", "source_backend": "string",
 		})
 		nextCalls := child(t, props, "recommended_next_calls", "citations")
 		nextCallProps := propsOf(t, itemsOf(t, nextCalls, "citations next calls"), "citations recommended_next_calls[]")

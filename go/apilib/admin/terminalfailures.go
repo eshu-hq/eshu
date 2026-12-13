@@ -76,6 +76,7 @@ type TerminalFailureAckListFilter struct {
 	InstanceID    string
 	ScopeID       string
 	Limit         int
+	Offset        int
 }
 
 // CollectorFailureStore is the minimal port the collector-failures discovery
@@ -198,6 +199,7 @@ func ServeAcknowledgementsQueryGated(w http.ResponseWriter, r *http.Request, sto
 		InstanceID    string `json:"instance_id"`
 		ScopeID       string `json:"scope_id"`
 		Limit         int    `json:"limit"`
+		Offset        int    `json:"offset"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -207,12 +209,21 @@ func ServeAcknowledgementsQueryGated(w http.ResponseWriter, r *http.Request, sto
 		writeError(w, http.StatusForbidden, acknowledgementsForbiddenMessage)
 		return
 	}
+	limit, offset, errMsg := validateBodyLimitOffset(req.Limit, req.Offset, adminQueryDefaultLimit, adminQueryMaxLimit)
+	if errMsg != "" {
+		writeError(w, http.StatusBadRequest, errMsg)
+		return
+	}
 	records, err := store.ListTerminalFailureAcks(r.Context(), TerminalFailureAckListFilter{
-		CollectorKind: req.CollectorKind, InstanceID: req.InstanceID, ScopeID: req.ScopeID, Limit: req.Limit,
+		CollectorKind: req.CollectorKind, InstanceID: req.InstanceID, ScopeID: req.ScopeID, Limit: limit + 1, Offset: offset,
 	})
 	if err != nil {
 		answerTerminalFailureStoreError(w, r, err, onStoreError, acknowledgementsQueryFailedMessage)
 		return
+	}
+	truncated := len(records) > limit
+	if truncated {
+		records = records[:limit]
 	}
 	items := make([]map[string]any, 0, len(records))
 	for _, record := range records {
@@ -229,7 +240,15 @@ func ServeAcknowledgementsQueryGated(w http.ResponseWriter, r *http.Request, sto
 			"acknowledged_at": record.AcknowledgedAt.UTC().Format(time.RFC3339),
 		})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"count": len(items), "acknowledgements": items})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"count":            len(items),
+		"limit":            limit,
+		"offset":           offset,
+		"truncated":        truncated,
+		"next_offset":      nextOffsetPtr(offset, len(items), truncated),
+		"pagination":       paginationOffsetLowerBound(len(items), limit, offset, truncated),
+		"acknowledgements": items,
+	})
 }
 
 // answerTerminalFailureStoreError answers a failed read: the reader-verdict

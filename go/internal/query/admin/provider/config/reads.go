@@ -4,19 +4,32 @@
 package config
 
 import (
+	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/admin/audit"
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
 
-// providerConfigListLimit bounds the provider-config list response, same
-// convention as adminIdentityListLimit.
-const providerConfigListLimit = 500
+const (
+	providerConfigDefaultLimit = 100
+	providerConfigListLimit    = 500
+)
+
+// PagedReadStore is an optional extension implemented by stores that support
+// SQL-level limit/offset pagination without changing the frozen v0
+// ProviderConfigReadAdmission method set.
+type PagedReadStore interface {
+	ListProviderConfigDetailsPage(ctx context.Context, tenantID string, limit, offset int) ([]Detail, error)
+	ListProviderConfigRevisionsPage(ctx context.Context, providerConfigID, tenantID string, limit, offset int) ([]RevisionItem, error)
+}
 
 // ReadHandler serves the DB-backed identity provider-config
 // CRUD read endpoints (#4966, epic #4962). No route ever returns a secret:
@@ -67,7 +80,41 @@ func (h *ReadHandler) handleList(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := h.Store.ListProviderConfigDetails(r.Context(), tenantID)
+	limit, offset, errMsg := parseProviderConfigPageParams(r)
+	if errMsg != "" {
+		querycontract.WriteError(w, http.StatusBadRequest, errMsg)
+		return
+	}
+	var (
+		items     []Detail
+		truncated bool
+		pg        pagination.Metadata
+		err       error
+	)
+	if paged, ok := h.Store.(PagedReadStore); ok {
+		items, err = paged.ListProviderConfigDetailsPage(r.Context(), tenantID, limit+1, offset)
+		if err == nil {
+			truncated = len(items) > limit
+			if truncated {
+				items = items[:limit]
+			}
+			pg = pagination.OffsetLowerBound(len(items), limit, offset, truncated, "")
+		}
+	} else {
+		items, err = h.Store.ListProviderConfigDetails(r.Context(), tenantID)
+		if err == nil {
+			total := len(items)
+			start := min(offset, total)
+			end := min(start+limit, total)
+			truncated = end < total || (offset == 0 && total == providerConfigListLimit)
+			items = items[start:end]
+			if total == providerConfigListLimit {
+				pg = pagination.OffsetLowerBound(len(items), limit, offset, truncated, "")
+			} else {
+				pg = pagination.OffsetExact(len(items), limit, offset, total, truncated, "")
+			}
+		}
+	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "admin list provider configs failed", "err", err)
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, providerConfigListFailedMessage)
@@ -79,7 +126,12 @@ func (h *ReadHandler) handleList(w http.ResponseWriter, r *http.Request) {
 	}
 	querycontract.WriteJSON(w, http.StatusOK, map[string]any{
 		"provider_configs": out,
-		"truncated":        len(items) == providerConfigListLimit,
+		"count":            len(out),
+		"limit":            limit,
+		"offset":           offset,
+		"truncated":        truncated,
+		"next_offset":      providerConfigNextOffset(offset, len(out), truncated),
+		"pagination":       pg,
 	})
 }
 
@@ -128,7 +180,37 @@ func (h *ReadHandler) handleListRevisions(w http.ResponseWriter, r *http.Request
 		querycontract.WriteError(w, http.StatusBadRequest, "provider_config_id is required")
 		return
 	}
-	items, err := h.Store.ListProviderConfigRevisions(r.Context(), providerConfigID, tenantID)
+	limit, offset, errMsg := parseProviderConfigPageParams(r)
+	if errMsg != "" {
+		querycontract.WriteError(w, http.StatusBadRequest, errMsg)
+		return
+	}
+	var (
+		items     []RevisionItem
+		truncated bool
+		pg        pagination.Metadata
+		err       error
+	)
+	if paged, ok := h.Store.(PagedReadStore); ok {
+		items, err = paged.ListProviderConfigRevisionsPage(r.Context(), providerConfigID, tenantID, limit+1, offset)
+		if err == nil {
+			truncated = len(items) > limit
+			if truncated {
+				items = items[:limit]
+			}
+			pg = pagination.OffsetLowerBound(len(items), limit, offset, truncated, "")
+		}
+	} else {
+		items, err = h.Store.ListProviderConfigRevisions(r.Context(), providerConfigID, tenantID)
+		if err == nil {
+			total := len(items)
+			start := min(offset, total)
+			end := min(start+limit, total)
+			truncated = end < total
+			items = items[start:end]
+			pg = pagination.OffsetExact(len(items), limit, offset, total, truncated, "")
+		}
+	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "admin list provider config revisions failed", "err", err)
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, providerConfigRevisionListFailedMessage)
@@ -147,8 +229,42 @@ func (h *ReadHandler) handleListRevisions(w http.ResponseWriter, r *http.Request
 		out = append(out, row)
 	}
 	querycontract.WriteJSON(w, http.StatusOK, map[string]any{
-		"revisions": out,
+		"revisions":   out,
+		"count":       len(out),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"next_offset": providerConfigNextOffset(offset, len(out), truncated),
+		"pagination":  pg,
 	})
+}
+
+func parseProviderConfigPageParams(r *http.Request) (int, int, string) {
+	limit := providerConfigDefaultLimit
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v <= 0 || v > providerConfigListLimit {
+			return 0, 0, fmt.Sprintf("limit must be an integer between 1 and %d", providerConfigListLimit)
+		}
+		limit = v
+	}
+	offset := 0
+	if raw := strings.TrimSpace(r.URL.Query().Get("offset")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 0 {
+			return 0, 0, "offset must be a non-negative integer"
+		}
+		offset = v
+	}
+	return limit, offset, ""
+}
+
+func providerConfigNextOffset(offset, returned int, truncated bool) *int {
+	if !truncated || returned <= 0 {
+		return nil
+	}
+	next := offset + returned
+	return &next
 }
 
 // providerConfigDetailJSON projects Detail into the API

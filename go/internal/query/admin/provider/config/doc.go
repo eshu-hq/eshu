@@ -6,6 +6,8 @@
 // MutationHandler endpoints (create, update, revert, enable, disable, test
 // connection) for external identity providers, with their detail models,
 // write builders, login-readiness check, and store ports. Every route
-// requires all-scope admin authentication. Shared audit glue lives in the
+// requires all-scope admin authentication. List and revision reads support
+// bounded limit/offset pagination with canonical pagination.Metadata and
+// optional PagedReadStore SQL paging. Shared audit glue lives in the
 // admin/audit sibling package.
 package config

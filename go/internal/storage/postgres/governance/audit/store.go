@@ -135,6 +135,7 @@ type GovernanceAuditQuery struct {
 	OccurredAfter      time.Time
 	OccurredBefore     time.Time
 	Limit              int
+	Offset             int
 	// OrderDesc reverses the default ASC ordering to occurred_at DESC so that
 	// callers like the admin read path see the most-recent events first under
 	// LIMIT rather than the oldest. The default (false) preserves the existing

@@ -15,6 +15,11 @@ const collectorReadinessResponseSchema = `{
                     "version": {"type": "string", "description": "Serving binary version from buildinfo; identical for scoped and unscoped callers."},
                     "generated_at": {"type": "string", "format": "date-time", "description": "Snapshot time of this payload in UTC; the readiness cache keys freshness off it."},
                     "count": {"type": "integer", "description": "Number of entries in readiness."},
+                    "limit": {"type": "integer", "description": "Applied page limit (1-500, default 100)."},
+                    "offset": {"type": "integer", "description": "Applied zero-based offset."},
+                    "truncated": {"type": "boolean", "description": "True when more readiness rows exist past offset+count."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by StatusHandler.getCollectorReadiness via pagination.OffsetExact."},
                     "readiness": {
                       "type": "array",
                       "description": "One redacted readiness record per collector family or instance, ordered as the promotion proofs project them.",
@@ -92,7 +97,12 @@ const CollectorReadiness = `
         "description": "Returns per-collector-family promotion readiness across the full collector fleet: promotion state, reducer readback status, evidence counts, last proof time, blockers, and a recommended next action. An instance with a failed_terminal work item updated inside its window (3 x scan_interval, 30 minute floor) and no later completed work item of the same instance for that scope reports promotion_state failed with the blocker (terminal fetch failure: <class> (<operation>)) plus last_failure_class, last_failure_operation, and last_failure_at. A later completed work item of the same instance for that scope clears it, or an operator acknowledgement (see acknowledged_failure) replaces the failed state with partial; a later pending or retrying item does not clear it, and a failure no later run revisits ages out after the window. Redacts credentials and raw provider payloads: only bounded class and operation tokens appear, never a failure message or status code. An operator can acknowledge the failure (POST /api/v0/admin/collector-failures/acknowledge): the instance then reads promotion_state partial with the blocker (terminal fetch failure acknowledged: <class> (<operation>)) and an acknowledged_failure object, never implemented, until a failure of another class or a failure after a completed work item appears. Scoped callers receive the same failure fields, acknowledged_failure, blocker, and retired_disabled_count with instance_id and retired_disabled_instances withheld. The MCP tool get_collector_readiness returns the same shape. A 503 with Retry-After means a transient condition that is safe to retry: the status snapshot read hit a stale or timed-out PostgreSQL reader; a 503 without Retry-After means a configuration state: the status reader is not configured on this API instance. No 5xx body carries backend error text. A reader-verdict 503 error envelope names capability operations.collector_readiness_status.",
         "operationId": "getCollectorReadiness",
         "x-scoped-token-support": true,
+        "parameters": [
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 100, "minimum": 1, "maximum": 500}, "description": "Maximum collector readiness rows to return (1-500, default 100)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0}, "description": "Zero-based offset for paging."}
+        ],
         "responses": {
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "403": {"$ref": "#/components/responses/Forbidden"},
           "200": {
             "description": "Collector family readiness",
@@ -114,7 +124,12 @@ const CollectorReadiness = `
         "description": "Legacy compatibility alias for /api/v0/status/collector-readiness. Returns the same per-collector-family promotion readiness read model. A 503 with Retry-After means a transient condition that is safe to retry: the status snapshot read hit a stale or timed-out PostgreSQL reader; a 503 without Retry-After means a configuration state: the status reader is not configured on this API instance. No 5xx body carries backend error text. A reader-verdict 503 error envelope names capability operations.collector_readiness_status.",
         "operationId": "getCollectorReadinessLegacy",
         "x-scoped-token-support": true,
+        "parameters": [
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 100, "minimum": 1, "maximum": 500}, "description": "Maximum collector readiness rows to return (1-500, default 100)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0}, "description": "Zero-based offset for paging."}
+        ],
         "responses": {
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "403": {"$ref": "#/components/responses/Forbidden"},
           "200": {
             "description": "Collector family readiness",

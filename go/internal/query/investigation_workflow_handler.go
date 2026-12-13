@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -37,6 +38,7 @@ type investigationWorkflowListResponse struct {
 	Offset        int                               `json:"offset"`
 	Truncated     bool                              `json:"truncated"`
 	NextOffset    any                               `json:"next_offset"`
+	Pagination    pagination.Metadata               `json:"pagination"`
 }
 
 type investigationWorkflowResolveRequest struct {
@@ -97,6 +99,7 @@ func (h *InvestigationWorkflowHandler) list(w http.ResponseWriter, r *http.Reque
 		Offset:        offset,
 		Truncated:     truncated,
 		NextOffset:    querycontract.NextOffset(offset, limit, truncated),
+		Pagination:    pagination.OffsetExact(len(page), limit, offset, total, truncated, ""),
 	}, h.truth("deterministic guided investigation workflow catalog; no live backend read"))
 }
 

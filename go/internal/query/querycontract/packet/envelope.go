@@ -382,4 +382,22 @@ type InvestigationEvidencePacket struct {
 	Validation PacketValidation `json:"validation"`
 	// Limitations carries packet-level bounded caveats.
 	Limitations []string `json:"limitations,omitempty"`
+	// Pagination carries canonical pagination metadata when the packet backs a
+	// paginated decision slice (for example deployable-unit packet export).
+	Pagination *PacketPagination `json:"pagination,omitempty"`
+}
+
+// PacketPagination matches pagination.Metadata's canonical wire contract
+// without importing internal/query/pagination from the packet leaf package.
+type PacketPagination struct {
+	Mode                string         `json:"mode"`
+	Returned            int            `json:"returned"`
+	Limit               int            `json:"limit"`
+	TotalCount          int            `json:"total_count"`
+	TotalCountAccuracy  string         `json:"total_count_accuracy"`
+	TotalPages          int            `json:"total_pages"`
+	CurrentPage         int            `json:"current_page"`
+	HasMore             bool           `json:"has_more"`
+	NextArgs            map[string]any `json:"next_args,omitempty"`
+	SuggestedRollupTool string         `json:"suggested_rollup_tool,omitempty"`
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/admin/audit"
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
@@ -136,7 +137,19 @@ func (h *ReadHandler) handleListInvitations(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
-	items, err := h.Store.ListAdminInvitations(r.Context(), tenantID, workspaceID)
+	limit, offset, errMsg := parseIdentityPageParams(r, identityListDefaultLimit, identityListLimit)
+	if errMsg != "" {
+		querycontract.WriteError(w, http.StatusBadRequest, errMsg)
+		return
+	}
+	items, truncated, pg, err := loadPagedIdentityList(h.Store, limit, offset,
+		func(s PagedReadStore, l, o int) ([]InvitationListItem, error) {
+			return s.ListAdminInvitationsPage(r.Context(), tenantID, workspaceID, l, o)
+		},
+		func(s AdminIdentityReadAdmission) ([]InvitationListItem, error) {
+			return s.ListAdminInvitations(r.Context(), tenantID, workspaceID)
+		},
+	)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "admin list invitations failed", "err", err)
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, invitationListFailedMessage)
@@ -160,7 +173,12 @@ func (h *ReadHandler) handleListInvitations(w http.ResponseWriter, r *http.Reque
 	}
 	querycontract.WriteJSON(w, http.StatusOK, map[string]any{
 		"invitations": out,
-		"truncated":   len(items) == identityListLimit,
+		"count":       len(out),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"next_offset": identityNextOffset(offset, len(out), truncated),
+		"pagination":  pg,
 	})
 }
 
@@ -175,8 +193,20 @@ func (h *ReadHandler) handleListRoleAssignments(w http.ResponseWriter, r *http.R
 	if !ok {
 		return
 	}
+	limit, offset, errMsg := parseIdentityPageParams(r, identityListDefaultLimit, identityListLimit)
+	if errMsg != "" {
+		querycontract.WriteError(w, http.StatusBadRequest, errMsg)
+		return
+	}
 	userID := strings.TrimSpace(r.URL.Query().Get("user_id"))
-	items, err := h.Store.ListAdminRoleAssignments(r.Context(), tenantID, workspaceID, userID)
+	items, truncated, pg, err := loadPagedIdentityList(h.Store, limit, offset,
+		func(s PagedReadStore, l, o int) ([]RoleAssignmentListItem, error) {
+			return s.ListAdminRoleAssignmentsPage(r.Context(), tenantID, workspaceID, userID, l, o)
+		},
+		func(s AdminIdentityReadAdmission) ([]RoleAssignmentListItem, error) {
+			return s.ListAdminRoleAssignments(r.Context(), tenantID, workspaceID, userID)
+		},
+	)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "admin list role assignments failed", "err", err)
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, roleAssignmentListFailedMessage)
@@ -198,7 +228,12 @@ func (h *ReadHandler) handleListRoleAssignments(w http.ResponseWriter, r *http.R
 	}
 	querycontract.WriteJSON(w, http.StatusOK, map[string]any{
 		"role_assignments": out,
-		"truncated":        len(items) == identityListLimit,
+		"count":            len(out),
+		"limit":            limit,
+		"offset":           offset,
+		"truncated":        truncated,
+		"next_offset":      identityNextOffset(offset, len(out), truncated),
+		"pagination":       pg,
 	})
 }
 
@@ -213,7 +248,12 @@ func (h *ReadHandler) handleListRoles(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, grantsTruncated, err := h.Store.ListAdminRoles(r.Context(), tenantID)
+	limit, offset, errMsg := parseIdentityPageParams(r, identityListDefaultLimit, identityListLimit)
+	if errMsg != "" {
+		querycontract.WriteError(w, http.StatusBadRequest, errMsg)
+		return
+	}
+	items, grantsTruncated, rolesHasMore, pg, err := loadPagedAdminRoles(r.Context(), h.Store, tenantID, limit, offset)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "admin list roles failed", "err", err)
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, roleListFailedMessage)
@@ -240,10 +280,14 @@ func (h *ReadHandler) handleListRoles(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	querycontract.WriteJSON(w, http.StatusOK, map[string]any{
-		"roles": out,
-		// truncated when either the roles page hit its cap OR the grants read hit
-		// its cap (in which case some roles show an incomplete grant set).
-		"truncated": len(items) == identityListLimit || grantsTruncated,
+		"roles":            out,
+		"count":            len(out),
+		"limit":            limit,
+		"offset":           offset,
+		"truncated":        rolesHasMore || grantsTruncated,
+		"grants_truncated": grantsTruncated,
+		"next_offset":      identityNextOffset(offset, len(out), rolesHasMore),
+		"pagination":       pg,
 	})
 }
 
@@ -258,7 +302,19 @@ func (h *ReadHandler) handleListIdPProviders(w http.ResponseWriter, r *http.Requ
 	if !ok {
 		return
 	}
-	items, err := h.Store.ListAdminIdPProviders(r.Context(), tenantID)
+	limit, offset, errMsg := parseIdentityPageParams(r, identityListDefaultLimit, identityListLimit)
+	if errMsg != "" {
+		querycontract.WriteError(w, http.StatusBadRequest, errMsg)
+		return
+	}
+	items, truncated, pg, err := loadPagedIdentityList(h.Store, limit, offset,
+		func(s PagedReadStore, l, o int) ([]IdPProviderListItem, error) {
+			return s.ListAdminIdPProvidersPage(r.Context(), tenantID, l, o)
+		},
+		func(s AdminIdentityReadAdmission) ([]IdPProviderListItem, error) {
+			return s.ListAdminIdPProviders(r.Context(), tenantID)
+		},
+	)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "admin list idp providers failed", "err", err)
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, idpProviderListFailedMessage)
@@ -273,8 +329,13 @@ func (h *ReadHandler) handleListIdPProviders(w http.ResponseWriter, r *http.Requ
 		})
 	}
 	querycontract.WriteJSON(w, http.StatusOK, map[string]any{
-		"providers": out,
-		"truncated": len(items) == identityListLimit,
+		"providers":   out,
+		"count":       len(out),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"next_offset": identityNextOffset(offset, len(out), truncated),
+		"pagination":  pg,
 	})
 }
 
@@ -293,7 +354,12 @@ func (h *ReadHandler) handleListIdPGroupMappings(w http.ResponseWriter, r *http.
 	if !ok {
 		return
 	}
-	items, err := h.Store.ListAdminIdPGroupMappings(r.Context(), tenantID, workspaceID, afterRef)
+	limit, errMsg := parseIdentityLimitParam(r, identityListLimit, identityListLimit)
+	if errMsg != "" {
+		querycontract.WriteError(w, http.StatusBadRequest, errMsg)
+		return
+	}
+	items, truncated, err := loadPagedGroupMappings(r.Context(), h.Store, tenantID, workspaceID, afterRef, limit)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "admin list idp group mappings failed", "err", err)
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, idpGroupMappingListFailedMessage)
@@ -314,13 +380,18 @@ func (h *ReadHandler) handleListIdPGroupMappings(w http.ResponseWriter, r *http.
 		out = append(out, row)
 	}
 	nextAfterRef := ""
-	if len(items) == identityListLimit {
+	var nextArgs map[string]any
+	if truncated && len(items) > 0 {
 		nextAfterRef = items[len(items)-1].MappingRef
+		nextArgs = map[string]any{"after_ref": nextAfterRef}
 	}
 	querycontract.WriteJSON(w, http.StatusOK, map[string]any{
 		"group_mappings": out,
-		"truncated":      len(items) == identityListLimit,
+		"count":          len(out),
+		"limit":          limit,
+		"truncated":      truncated,
 		"next_after_ref": nextAfterRef,
+		"pagination":     pagination.CursorLowerBound(len(out), limit, afterRef != "", truncated, nextArgs, ""),
 	})
 }
 
@@ -335,7 +406,19 @@ func (h *ReadHandler) handleListAPITokens(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	items, err := h.Store.ListAdminAPITokens(r.Context(), tenantID, workspaceID)
+	limit, offset, errMsg := parseIdentityPageParams(r, identityListDefaultLimit, identityListLimit)
+	if errMsg != "" {
+		querycontract.WriteError(w, http.StatusBadRequest, errMsg)
+		return
+	}
+	items, truncated, pg, err := loadPagedIdentityList(h.Store, limit, offset,
+		func(s PagedReadStore, l, o int) ([]APITokenListItem, error) {
+			return s.ListAdminAPITokensPage(r.Context(), tenantID, workspaceID, l, o)
+		},
+		func(s AdminIdentityReadAdmission) ([]APITokenListItem, error) {
+			return s.ListAdminAPITokens(r.Context(), tenantID, workspaceID)
+		},
+	)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "admin list api tokens failed", "err", err)
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, apiAccessKeyListFailedMessage)
@@ -365,7 +448,12 @@ func (h *ReadHandler) handleListAPITokens(w http.ResponseWriter, r *http.Request
 		out = append(out, row)
 	}
 	querycontract.WriteJSON(w, http.StatusOK, map[string]any{
-		"tokens":    out,
-		"truncated": len(items) == identityListLimit,
+		"tokens":      out,
+		"count":       len(out),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"next_offset": identityNextOffset(offset, len(out), truncated),
+		"pagination":  pg,
 	})
 }

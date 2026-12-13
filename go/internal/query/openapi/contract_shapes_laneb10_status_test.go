@@ -151,12 +151,12 @@ func TestContractShapesLaneb10Status(t *testing.T) {
 		// rows are extraction.CriterionResult.
 		props := propsOf(t, schemaAt(t, "/api/v0/collector-extraction-readiness", "get", "200"), "extraction-readiness")
 		requireExactKeys(t, props, "extraction-readiness",
-			"schema_version", "status", "families", "count", "total_count", "limit", "truncated")
+			"schema_version", "status", "families", "count", "total_count", "limit", "offset", "truncated", "next_offset", "pagination")
 		requireDescribed(t, props, "extraction-readiness",
-			"schema_version", "status", "families", "count", "total_count", "limit", "truncated")
+			"schema_version", "status", "families", "count", "total_count", "limit", "offset", "truncated", "next_offset", "pagination")
 		requireScalarTypes(t, props, "extraction-readiness", map[string]string{
 			"schema_version": "string", "status": "string", "families": "array",
-			"count": "integer", "total_count": "integer", "limit": "integer", "truncated": "boolean",
+			"count": "integer", "total_count": "integer", "limit": "integer", "offset": "integer", "truncated": "boolean",
 		})
 		family := itemsOf(t, child(t, props, "families", "extraction-readiness"), "extraction-readiness.families")
 		familyProps := propsOf(t, family, "extraction-readiness.families[]")
@@ -185,10 +185,12 @@ func TestContractShapesLaneb10Status(t *testing.T) {
 		// with encoding/json defaults (capitalized keys) because
 		// recovery.DeltaUnionGeneration carries no json tags.
 		props := propsOf(t, schemaAt(t, "/api/v0/admin/delta-union/completeness", "get", "200"), "delta-union")
-		requireExactKeys(t, props, "delta-union", "repos", "mismatches")
-		requireDescribed(t, props, "delta-union", "repos", "mismatches")
+		requireExactKeys(t, props, "delta-union",
+			"repos", "mismatches", "count", "limit", "offset", "truncated", "next_offset", "pagination")
+		requireDescribed(t, props, "delta-union",
+			"repos", "mismatches", "count", "limit", "offset", "truncated", "next_offset", "pagination")
 		requireScalarTypes(t, props, "delta-union", map[string]string{
-			"repos": "array", "mismatches": "integer",
+			"repos": "array", "mismatches": "integer", "count": "integer", "limit": "integer", "offset": "integer", "truncated": "boolean",
 		})
 		repo := itemsOf(t, child(t, props, "repos", "delta-union"), "delta-union.repos")
 		repoProps := propsOf(t, repo, "delta-union.repos[]")

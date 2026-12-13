@@ -7,6 +7,8 @@
 // MutationHandler endpoints (invitation revokes, role assignment
 // grants/revokes, IdP group mapping writes), with their row models and store
 // ports. Every route requires all-scope admin authentication and reads or
-// writes strictly within the caller's own tenant. Shared audit glue lives in
-// the sibling audit package.
+// writes strictly within the caller's own tenant. List reads support bounded
+// limit/offset (or after_ref+limit for IdP group mappings) pagination with
+// canonical pagination.Metadata and optional PagedReadStore SQL paging.
+// Shared audit glue lives in the sibling audit package.
 package identity

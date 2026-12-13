@@ -24,6 +24,7 @@ var decisionQueryKeys = []string{
 	"generation_id",
 	"include_evidence",
 	"limit",
+	"offset",
 	"scope_id",
 	"state",
 }
@@ -38,12 +39,13 @@ var populatedArguments = routecontract.Arguments{
 	"generation_id":    "generation-1",
 	"include_evidence": true,
 	"limit":            float64(25),
+	"offset":           float64(10),
 	"scope_id":         "git-repository-scope:team/api",
 	"state":            "missing_evidence",
 	"unused_decoy":     "ignored",
 }
 
-// wantPopulatedRequest is the request the eight populated keys must select.
+// wantPopulatedRequest is the request the nine populated keys must select.
 var wantPopulatedRequest = routecontract.Request{Method: "GET", Path: "/api/v0/evidence/admission-decisions", Query: map[string]string{
 	"anchor_id":        "repo://team/api",
 	"anchor_kind":      "repository",
@@ -51,6 +53,7 @@ var wantPopulatedRequest = routecontract.Request{Method: "GET", Path: "/api/v0/e
 	"generation_id":    "generation-1",
 	"include_evidence": "true",
 	"limit":            "25",
+	"offset":           "10",
 	"scope_id":         "git-repository-scope:team/api",
 	"state":            "missing_evidence",
 }}
@@ -145,9 +148,9 @@ func TestRouteCarriesEveryAdmissionDecisionsQueryKey(t *testing.T) {
 		}
 	}
 
-	// The listing is limit-bounded with no cursor and no aggregate sibling,
+	// The listing is offset-bounded with no cursor and no aggregate sibling,
 	// so these keys must never appear.
-	for _, key := range []string{"offset", "group_by", "after_decision_id", "cursor", "repository_id", "decision_id"} {
+	for _, key := range []string{"group_by", "after_decision_id", "cursor", "repository_id", "decision_id"} {
 		if value, present := request.Query[key]; present {
 			t.Errorf("query carries %q = %q, want the key absent", key, value)
 		}
@@ -218,7 +221,7 @@ func TestRouteAppliesAdmissionDecisionsDefaultsAndCoercions(t *testing.T) {
 	// value, on every one of the six string keys.
 	for _, value := range []any{42, nil, true, []string{"deployable_unit"}, struct{}{}, []byte("repository")} {
 		for _, key := range decisionQueryKeys {
-			if key == "limit" || key == "include_evidence" {
+			if key == "limit" || key == "offset" || key == "include_evidence" {
 				continue
 			}
 			request, _ := Route("list_admission_decisions", routecontract.Arguments{key: value})
@@ -239,6 +242,7 @@ func TestRouteHandlesNilAndTypedNilAdmissionDecisionsArguments(t *testing.T) {
 		"generation_id":    "",
 		"include_evidence": "false",
 		"limit":            "50",
+		"offset":           "0",
 		"scope_id":         "",
 		"state":            "",
 	}}

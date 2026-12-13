@@ -162,6 +162,43 @@ func (a *providerConfigReadAdapter) ListProviderConfigDetails(
 	if err != nil {
 		return nil, err
 	}
+	return a.mergeEnvProviders(ctx, tenantID, items)
+}
+
+func (a *providerConfigReadAdapter) ListProviderConfigDetailsPage(
+	ctx context.Context,
+	tenantID string,
+	limit, offset int,
+) ([]query.AdminProviderConfigDetail, error) {
+	if len(a.envOIDCProviders) == 0 && len(a.envSAMLProviderIDs) == 0 {
+		items, err := a.store.ListProviderConfigsPage(ctx, tenantID, limit, offset)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]query.AdminProviderConfigDetail, 0, len(items))
+		for _, item := range items {
+			out = append(out, a.toAdminDetail(ctx, item))
+		}
+		return out, nil
+	}
+	items, err := a.store.ListProviderConfigsPage(ctx, tenantID, max(offset, 0)+max(limit, 1), 0)
+	if err != nil {
+		return nil, err
+	}
+	all, err := a.mergeEnvProviders(ctx, tenantID, items)
+	if err != nil {
+		return nil, err
+	}
+	start := min(max(offset, 0), len(all))
+	end := min(start+max(limit, 1), len(all))
+	return all[start:end], nil
+}
+
+func (a *providerConfigReadAdapter) mergeEnvProviders(
+	ctx context.Context,
+	tenantID string,
+	items []pgstatus.ProviderConfigDetail,
+) ([]query.AdminProviderConfigDetail, error) {
 	seen := make(map[string]struct{}, len(items))
 	out := make([]query.AdminProviderConfigDetail, 0, len(items))
 	for _, item := range items {
@@ -227,6 +264,22 @@ func (a *providerConfigReadAdapter) ListProviderConfigRevisions(
 	if err != nil {
 		return nil, err
 	}
+	return mapProviderConfigRevisions(items), nil
+}
+
+func (a *providerConfigReadAdapter) ListProviderConfigRevisionsPage(
+	ctx context.Context,
+	providerConfigID, tenantID string,
+	limit, offset int,
+) ([]query.AdminProviderConfigRevisionItem, error) {
+	items, err := a.store.ListProviderConfigRevisionsPage(ctx, providerConfigID, tenantID, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	return mapProviderConfigRevisions(items), nil
+}
+
+func mapProviderConfigRevisions(items []pgstatus.ProviderConfigRevisionItem) []query.AdminProviderConfigRevisionItem {
 	out := make([]query.AdminProviderConfigRevisionItem, 0, len(items))
 	for _, item := range items {
 		out = append(out, query.AdminProviderConfigRevisionItem{
@@ -238,7 +291,7 @@ func (a *providerConfigReadAdapter) ListProviderConfigRevisions(
 			SupersededAt: item.SupersededAt,
 		})
 	}
-	return out, nil
+	return out
 }
 
 func (a *providerConfigReadAdapter) toAdminDetail(ctx context.Context, detail pgstatus.ProviderConfigDetail) query.AdminProviderConfigDetail {

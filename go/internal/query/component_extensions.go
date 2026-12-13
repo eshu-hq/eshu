@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/component"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 )
 
 const (
@@ -39,7 +40,10 @@ type ComponentExtensionInventoryResponse struct {
 	Count                   int                            `json:"count"`
 	TotalCount              int                            `json:"total_count"`
 	Limit                   int                            `json:"limit"`
+	Offset                  int                            `json:"offset"`
 	Truncated               bool                           `json:"truncated"`
+	NextOffset              *int                           `json:"next_offset"`
+	Pagination              pagination.Metadata            `json:"pagination"`
 	Policy                  ComponentExtensionPolicyStatus `json:"policy"`
 }
 
@@ -158,25 +162,35 @@ func (h *ComponentExtensionsHandler) listComponentExtensions(w http.ResponseWrit
 	if !ok {
 		return
 	}
+	offset, ok := h.inventoryOffset(w, r)
+	if !ok {
+		return
+	}
 	readback, ok := h.readbackOrUnavailable(w, r, componentExtensionsInventoryCapability)
 	if !ok {
 		return
 	}
 	components := sanitizedComponentExtensions(readback)
 	totalCount := len(components)
-	truncated := totalCount > limit
-	if truncated {
-		components = components[:limit]
+	start := min(offset, totalCount)
+	end := min(start+limit, totalCount)
+	page := components[start:end]
+	if page == nil {
+		page = []ComponentExtensionComponent{}
 	}
+	truncated := end < totalCount
 	response := ComponentExtensionInventoryResponse{
 		SchemaVersion:           componentExtensionsSchemaVersion,
 		Status:                  "available",
 		ComponentHomeConfigured: true,
-		Components:              components,
-		Count:                   len(components),
+		Components:              page,
+		Count:                   len(page),
 		TotalCount:              totalCount,
 		Limit:                   limit,
+		Offset:                  offset,
 		Truncated:               truncated,
+		NextOffset:              statusListNextOffset(offset, len(page), truncated),
+		Pagination:              pagination.OffsetExact(len(page), limit, offset, totalCount, truncated, ""),
 		Policy:                  h.policyStatus(),
 	}
 	WriteSuccess(w, r, http.StatusOK, response, h.truth(componentExtensionsInventoryCapability))
@@ -310,6 +324,25 @@ func (h *ComponentExtensionsHandler) inventoryLimit(w http.ResponseWriter, r *ht
 		return 0, false
 	}
 	return limit, true
+}
+
+func (h *ComponentExtensionsHandler) inventoryOffset(w http.ResponseWriter, r *http.Request) (int, bool) {
+	raw := strings.TrimSpace(QueryParam(r, "offset"))
+	if raw == "" {
+		return 0, true
+	}
+	offset, err := strconv.Atoi(raw)
+	if err != nil || offset < 0 {
+		WriteContractError(
+			w, r, http.StatusBadRequest,
+			"offset must be >= 0",
+			ErrorCodeInvalidArgument,
+			componentExtensionsInventoryCapability,
+			h.profile(), h.profile(),
+		)
+		return 0, false
+	}
+	return offset, true
 }
 
 func sanitizedComponentExtensions(readback []component.RegistryReadbackComponent) []ComponentExtensionComponent {

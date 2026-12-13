@@ -31,6 +31,8 @@ const SurfaceInventory = `
                     "limit": {"type": "integer", "description": "Maximum surfaces returned. Owner: query.SurfaceInventoryHandler."},
                     "offset": {"type": "integer", "description": "Surfaces skipped for paging. Owner: query.SurfaceInventoryHandler."},
                     "truncated": {"type": "boolean", "description": "True when more surfaces matched than this page carries. Owner: query.SurfaceInventoryHandler."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise. Owner: query.SurfaceInventoryHandler."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query.SurfaceInventoryHandler via pagination.OffsetExact."},
                     "surfaces": {
                       "type": "array",
                       "description": "Surface rows in the page. Owner: query.SurfaceInventoryHandler over capabilitycatalog.SurfaceInventory.",

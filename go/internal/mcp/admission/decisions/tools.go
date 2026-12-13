@@ -61,6 +61,12 @@ func Tools() []toolcontract.ToolDefinition {
 					"minimum":     1,
 					"maximum":     200,
 				},
+				"offset": map[string]any{
+					"type":        "integer",
+					"description": "Zero-based offset for deterministic paging.",
+					"default":     0,
+					"minimum":     0,
+				},
 			},
 			"required": []string{"domain", "scope_id", "generation_id"},
 		},

@@ -166,10 +166,10 @@ func TestContractShapesLane5Status(t *testing.T) {
 		schema := schemaAt(t, doc, "/api/v0/status/collector-readiness", "get")
 		props := propsOf(t, schema, "/api/v0/status/collector-readiness")
 		requireExactKeys(t, props, "collector-readiness",
-			"version", "generated_at", "count", "readiness")
+			"version", "generated_at", "count", "limit", "offset", "truncated", "next_offset", "pagination", "readiness")
 		requireScalarTypes(t, props, "collector-readiness", map[string]string{
 			"version": "string", "generated_at": "string",
-			"count": "integer", "readiness": "array",
+			"count": "integer", "limit": "integer", "offset": "integer", "truncated": "boolean", "readiness": "array",
 		})
 		items := itemsOf(t, child(t, props, "readiness", "collector-readiness"), "readiness")
 		entry := propsOf(t, items, "readiness[]")
@@ -275,7 +275,7 @@ func TestContractShapesLane5Status(t *testing.T) {
 		schema := schemaAt(t, doc, "/api/v0/metrics/timeseries", "get")
 		props := propsOf(t, schema, "/api/v0/metrics/timeseries")
 		requireExactKeys(t, props, "metrics",
-			"metric", "unit", "window", "step", "points")
+			"metric", "unit", "window", "step", "points", "count", "limit", "offset", "truncated", "next_offset", "pagination")
 		points := itemsOf(t, child(t, props, "points", "metrics"), "points")
 		requireExactKeys(t, propsOf(t, points, "points[]"), "points[]", "t", "v")
 		requireScalarTypes(t, propsOf(t, points, "points[]"), "points[]",
@@ -292,7 +292,7 @@ func TestContractShapesLane5Status(t *testing.T) {
 		listProps := propsOf(t, list, "/api/v0/fact-schema-versions")
 		requireExactKeys(t, listProps, "fact-schema-versions",
 			"schema_version", "status", "fact_schema_versions",
-			"count", "total_count", "limit", "truncated")
+			"count", "total_count", "limit", "offset", "truncated", "next_offset", "pagination")
 		rows := itemsOf(t, child(t, listProps, "fact_schema_versions", "list"), "fact_schema_versions")
 		requireExactKeys(t, propsOf(t, rows, "fact_schema_versions[]"),
 			"fact_schema_versions[]", "fact_kind", "schema_version")
@@ -330,7 +330,7 @@ func TestContractShapesLane5Status(t *testing.T) {
 		schema := schemaAt(t, doc, "/api/v0/admin/reindex/progress", "get")
 		props := propsOf(t, schema, "/api/v0/admin/reindex/progress")
 		requireExactKeys(t, props, "reindex-progress",
-			"status", "fleet_requested_at", "counts", "scopes", "truncated")
+			"status", "fleet_requested_at", "counts", "scopes", "limit", "offset", "truncated", "next_offset", "pagination")
 		counts := propsOf(t, child(t, props, "counts", "reindex-progress"), "counts")
 		requireExactKeys(t, counts, "counts", "satisfied", "pending", "never_seen")
 		scopes := itemsOf(t, child(t, props, "scopes", "reindex-progress"), "scopes")
@@ -360,7 +360,7 @@ func TestContractShapesLane5Status(t *testing.T) {
 			"/api/v0/admin/collector-failures/acknowledgements/query", "post")
 		listProps := propsOf(t, list, "acknowledgements/query")
 		requireExactKeys(t, listProps, "acknowledgements/query",
-			"count", "acknowledgements")
+			"count", "limit", "offset", "truncated", "next_offset", "pagination", "acknowledgements")
 		rows := itemsOf(t,
 			child(t, listProps, "acknowledgements", "acknowledgements/query"),
 			"acknowledgements")

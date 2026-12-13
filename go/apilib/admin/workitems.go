@@ -103,15 +103,17 @@ func ServeWorkItemsQuery(w http.ResponseWriter, r *http.Request, store WorkItemS
 		Stage        string   `json:"stage"`
 		FailureClass string   `json:"failure_class"`
 		Limit        int      `json:"limit"`
+		Offset       int      `json:"offset"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
-	limit := req.Limit
-	if limit <= 0 {
-		limit = workItemsDefaultLimit
+	limit, offset, errMsg := validateBodyLimitOffset(req.Limit, req.Offset, workItemsDefaultLimit, adminQueryMaxLimit)
+	if errMsg != "" {
+		writeError(w, http.StatusBadRequest, errMsg)
+		return
 	}
 
 	items, err := store.ListWorkItems(r.Context(), WorkItemFilter{
@@ -119,7 +121,8 @@ func ServeWorkItemsQuery(w http.ResponseWriter, r *http.Request, store WorkItemS
 		ScopeID:      strings.TrimSpace(req.ScopeID),
 		Stage:        strings.TrimSpace(req.Stage),
 		FailureClass: strings.TrimSpace(req.FailureClass),
-		Limit:        limit,
+		Limit:        limit + 1,
+		Offset:       offset,
 	})
 	if err != nil {
 		if onStoreError != nil && onStoreError(w, r, err) {
@@ -133,9 +136,19 @@ func ServeWorkItemsQuery(w http.ResponseWriter, r *http.Request, store WorkItemS
 		return
 	}
 
+	truncated := len(items) > limit
+	if truncated {
+		items = items[:limit]
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
-		"count": len(items),
-		"items": WorkItemsToSlice(items),
+		"count":       len(items),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"next_offset": nextOffsetPtr(offset, len(items), truncated),
+		"pagination":  paginationOffsetLowerBound(len(items), limit, offset, truncated),
+		"items":       WorkItemsToSlice(items),
 	})
 }
 

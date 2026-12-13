@@ -230,13 +230,14 @@ func TestServeAcknowledgementsQueryReturnsTheReason(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("want 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	if got := store.gotAcks; got.InstanceID != "alerts" || got.Limit != 5 || got.CollectorKind != "" || got.ScopeID != "" {
+	if got := store.gotAcks; got.InstanceID != "alerts" || got.Limit != 6 || got.CollectorKind != "" || got.ScopeID != "" {
 		t.Fatalf("filter = %+v, want the request filter passed through", got)
 	}
 	const want = `{"acknowledgements":[{"acknowledged_at":"2026-10-24T11:00:00Z","actor_class":"shared_token",` +
 		`"collector_kind":"security_alert","correlation_id":"corr-1","failed_at":"2026-10-24T10:00:00Z",` +
 		`"failure_class":"auth_denied","instance_id":"alerts","reason":"org left the program",` +
-		`"scope_id":"org:example","work_item_id":"work-1"}],"count":1}` + "\n"
+		`"scope_id":"org:example","work_item_id":"work-1"}],"count":1,"limit":5,"next_offset":null,"offset":0,` +
+		`"pagination":{"mode":"offset","returned":1,"limit":5,"total_count":1,"total_count_accuracy":"exact","total_pages":1,"current_page":1,"has_more":false},"truncated":false}` + "\n"
 	if rec.Body.String() != want {
 		t.Fatalf("body = %s\nwant   %s", rec.Body.String(), want)
 	}
@@ -253,8 +254,9 @@ func TestServeAcknowledgementsQueryDoesNotTrimSelectors(t *testing.T) {
 
 func TestServeAcknowledgementsQueryEmptyIsAnEmptyArray(t *testing.T) {
 	rec := serveAcks(t, `{}`, &fakeTerminalFailureStore{}, nil, nil)
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"acknowledgements":[],"count":0}`+"\n" {
-		t.Fatalf("got %d %s, want an empty acknowledgements array", rec.Code, rec.Body.String())
+	const want = `{"acknowledgements":[],"count":0,"limit":100,"next_offset":null,"offset":0,"pagination":{"mode":"offset","returned":0,"limit":100,"total_count":0,"total_count_accuracy":"exact","total_pages":0,"current_page":1,"has_more":false},"truncated":false}` + "\n"
+	if rec.Code != http.StatusOK || rec.Body.String() != want {
+		t.Fatalf("got %d %s, want %s", rec.Code, rec.Body.String(), want)
 	}
 }
 

@@ -64,6 +64,7 @@ func (s PostgresAdmissionDecisionReadStore) ListAdmissionDecisions(
 		AnchorKind:   filter.AnchorKind,
 		AnchorID:     filter.AnchorID,
 		Limit:        filter.Limit,
+		Offset:       filter.Offset,
 	})
 	if err != nil {
 		return nil, err

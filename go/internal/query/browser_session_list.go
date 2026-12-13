@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
 
@@ -135,7 +136,15 @@ func (h *BrowserSessionListHandler) handleListSessions(w http.ResponseWriter, r 
 		out = append(out, s)
 	}
 
-	response := map[string]any{"sessions": out}
+	response := map[string]any{
+		"sessions":    out,
+		"count":       len(out),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   hasMore,
+		"next_offset": statusListNextOffset(offset, len(out), hasMore),
+		"pagination":  pagination.OffsetLowerBound(len(out), limit, offset, hasMore, ""),
+	}
 	if offset > 0 {
 		prevLimit := limit
 		prevOffset := offset - limit

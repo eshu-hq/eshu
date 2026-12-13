@@ -7,12 +7,18 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
+)
+
+const (
+	adminQueryDefaultLimit         = 100
+	adminQueryMaxLimit             = 500
+	decisionEvidenceMaxPerDecision = 50
 )
 
 // listWorkItems queries fact work items with optional filters.
@@ -46,6 +52,7 @@ func (h *Handler) listDecisions(w http.ResponseWriter, r *http.Request) {
 		DecisionType    *string `json:"decision_type"`
 		IncludeEvidence bool    `json:"include_evidence"`
 		Limit           int     `json:"limit"`
+		Offset          int     `json:"offset"`
 	}
 	if err := querycontract.ReadJSON(r, &req); err != nil {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
@@ -57,9 +64,10 @@ func (h *Handler) listDecisions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	limit := req.Limit
-	if limit <= 0 {
-		limit = 100
+	limit, offset, errMsg := validateAdminQueryLimitOffset(req.Limit, req.Offset)
+	if errMsg != "" {
+		querycontract.WriteError(w, http.StatusBadRequest, errMsg)
+		return
 	}
 
 	decisions, err := h.readStore().ListDecisions(r.Context(), DecisionQueryFilter{
@@ -67,15 +75,23 @@ func (h *Handler) listDecisions(w http.ResponseWriter, r *http.Request) {
 		SourceRunID:     strings.TrimSpace(req.SourceRunID),
 		DecisionType:    req.DecisionType,
 		IncludeEvidence: req.IncludeEvidence,
-		Limit:           limit,
+		Limit:           limit + 1,
+		Offset:          offset,
 	})
 	if err != nil {
 		writeInspectionFailure(w, r, err, decisionListCapability, decisionQueryFailedMessage)
 		return
 	}
 
-	// Build evidence lookup if requested.
+	truncated := len(decisions) > limit
+	if truncated {
+		decisions = decisions[:limit]
+	}
+
+	// Build bounded evidence lookup if requested.
 	evidenceByDecision := map[string][]map[string]any{}
+	evidenceTruncatedByDecision := map[string]bool{}
+	anyEvidenceTruncated := false
 	if req.IncludeEvidence {
 		for _, d := range decisions {
 			rows, evErr := h.readStore().ListEvidence(r.Context(), d.DecisionID)
@@ -83,23 +99,39 @@ func (h *Handler) listDecisions(w http.ResponseWriter, r *http.Request) {
 				writeInspectionFailure(w, r, evErr, decisionEvidenceListCapability, evidenceQueryFailedMessage)
 				return
 			}
-			evidenceByDecision[d.DecisionID] = evidenceRowsToSlice(rows)
+			evTruncated := len(rows) > decisionEvidenceMaxPerDecision
+			if evTruncated {
+				rows = rows[:decisionEvidenceMaxPerDecision]
+				anyEvidenceTruncated = true
+			}
+			evidenceByDecision[d.DecisionID] = apilibadmin.EvidenceRowsToSlice(rows)
+			evidenceTruncatedByDecision[d.DecisionID] = evTruncated
 		}
 	}
 
 	decisionSlice := make([]map[string]any, 0, len(decisions))
 	for _, d := range decisions {
-		entry := decisionRowToMap(d)
+		entry := apilibadmin.DecisionRowToMap(d)
 		if evidence, ok := evidenceByDecision[d.DecisionID]; ok {
 			entry["evidence"] = evidence
+			entry["evidence_truncated"] = evidenceTruncatedByDecision[d.DecisionID]
 		}
 		decisionSlice = append(decisionSlice, entry)
 	}
 
-	querycontract.WriteJSON(w, http.StatusOK, map[string]any{
-		"count":     len(decisions),
-		"decisions": decisionSlice,
-	})
+	body := map[string]any{
+		"count":       len(decisions),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"next_offset": adminNextOffset(offset, len(decisions), truncated),
+		"pagination":  pagination.OffsetLowerBound(len(decisions), limit, offset, truncated, ""),
+		"decisions":   decisionSlice,
+	}
+	if req.IncludeEvidence {
+		body["evidence_truncated"] = anyEvidenceTruncated
+	}
+	querycontract.WriteJSON(w, http.StatusOK, body)
 }
 
 // deadLetter moves selected work items into durable dead-letter state. An
@@ -379,85 +411,69 @@ func (h *Handler) listReplayEvents(w http.ResponseWriter, r *http.Request) {
 		WorkItemID   string `json:"work_item_id"`
 		FailureClass string `json:"failure_class"`
 		Limit        int    `json:"limit"`
+		Offset       int    `json:"offset"`
 	}
 	if err := querycontract.ReadJSON(r, &req); err != nil {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
-	limit := req.Limit
-	if limit <= 0 {
-		limit = 100
+	limit, offset, errMsg := validateAdminQueryLimitOffset(req.Limit, req.Offset)
+	if errMsg != "" {
+		querycontract.WriteError(w, http.StatusBadRequest, errMsg)
+		return
 	}
 
 	events, err := h.readStore().ListReplayEvents(r.Context(), ReplayEventFilter{
 		ScopeID:      strings.TrimSpace(req.ScopeID),
 		WorkItemID:   strings.TrimSpace(req.WorkItemID),
 		FailureClass: strings.TrimSpace(req.FailureClass),
-		Limit:        limit,
+		Limit:        limit + 1,
+		Offset:       offset,
 	})
 	if err != nil {
 		writeInspectionFailure(w, r, err, replayEventListCapability, replayEventQueryFailedMessage)
 		return
 	}
 
-	eventSlice := make([]map[string]any, 0, len(events))
-	for _, e := range events {
-		entry := map[string]any{
-			"replay_event_id": e.ReplayEventID,
-			"work_item_id":    e.WorkItemID,
-			"scope_id":        e.ScopeID,
-			"generation_id":   e.GenerationID,
-			"created_at":      e.CreatedAt.Format(time.RFC3339),
-		}
-		if e.FailureClass != nil {
-			entry["failure_class"] = *e.FailureClass
-		}
-		if e.OperatorNote != nil {
-			entry["operator_note"] = *e.OperatorNote
-		}
-		eventSlice = append(eventSlice, entry)
+	truncated := len(events) > limit
+	if truncated {
+		events = events[:limit]
 	}
 
 	querycontract.WriteJSON(w, http.StatusOK, map[string]any{
-		"count":  len(events),
-		"events": eventSlice,
+		"count":       len(events),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"next_offset": adminNextOffset(offset, len(events), truncated),
+		"pagination":  pagination.OffsetLowerBound(len(events), limit, offset, truncated, ""),
+		"events":      apilibadmin.ReplayEventsToSlice(events),
 	})
 }
 
-// decisionRowToMap converts an DecisionRow to a JSON-friendly map.
-func decisionRowToMap(d DecisionRow) map[string]any {
-	return map[string]any{
-		"decision_id":        d.DecisionID,
-		"decision_type":      d.DecisionType,
-		"repository_id":      d.RepositoryID,
-		"source_run_id":      d.SourceRunID,
-		"work_item_id":       d.WorkItemID,
-		"subject":            d.Subject,
-		"confidence_score":   d.ConfidenceScore,
-		"confidence_reason":  d.ConfidenceReason,
-		"provenance_summary": d.ProvenanceSummary,
-		"created_at":         d.CreatedAt.Format(time.RFC3339),
+func validateAdminQueryLimitOffset(limit, offset int) (int, int, string) {
+	if limit < 0 {
+		return 0, 0, "limit must be between 1 and 500"
 	}
+	if limit == 0 {
+		limit = adminQueryDefaultLimit
+	}
+	if limit > adminQueryMaxLimit {
+		return 0, 0, "limit must be <= 500"
+	}
+	if offset < 0 {
+		return 0, 0, "offset must be >= 0"
+	}
+	return limit, offset, ""
 }
 
-// evidenceRowsToSlice converts a slice of EvidenceRow to JSON-friendly maps.
-func evidenceRowsToSlice(rows []EvidenceRow) []map[string]any {
-	items := make([]map[string]any, 0, len(rows))
-	for _, e := range rows {
-		item := map[string]any{
-			"evidence_id":   e.EvidenceID,
-			"decision_id":   e.DecisionID,
-			"evidence_kind": e.EvidenceKind,
-			"detail":        e.Detail,
-			"created_at":    e.CreatedAt.Format(time.RFC3339),
-		}
-		if e.FactID != nil {
-			item["fact_id"] = *e.FactID
-		}
-		items = append(items, item)
+func adminNextOffset(offset, returned int, hasMore bool) *int {
+	if !hasMore || returned <= 0 {
+		return nil
 	}
-	return items
+	next := offset + returned
+	return &next
 }
 
 // workItemsToSlice converts a slice of WorkItem to JSON-friendly maps. It

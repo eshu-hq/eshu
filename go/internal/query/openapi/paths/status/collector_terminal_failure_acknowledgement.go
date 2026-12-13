@@ -110,7 +110,8 @@ const CollectorTerminalFailureAcknowledgement = `
                   "collector_kind": {"type": "string"},
                   "instance_id": {"type": "string"},
                   "scope_id": {"type": "string"},
-                  "limit": {"type": "integer", "minimum": 1, "maximum": 500}
+                  "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100},
+                  "offset": {"type": "integer", "minimum": 0, "default": 0}
                 }
               }
             }
@@ -125,6 +126,11 @@ const CollectorTerminalFailureAcknowledgement = `
                   "type": "object",
                   "properties": {
                     "count": {"type": "integer", "description": "Stored acknowledgements in this page, newest first."},
+                    "limit": {"type": "integer", "description": "Applied page limit (1-500)."},
+                    "offset": {"type": "integer", "description": "Applied zero-based row offset."},
+                    "truncated": {"type": "boolean", "description": "True when more acknowledgements matched than limit."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by admin acknowledgements query."},
                     "acknowledgements": {
                       "type": "array",
                       "description": "Stored acknowledgement rows, bounded by the limit.",

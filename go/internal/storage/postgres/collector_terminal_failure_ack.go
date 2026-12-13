@@ -225,7 +225,7 @@ WHERE ($1 = '' OR collector_kind = $1)
   AND ($2 = '' OR collector_instance_id = $2)
   AND ($3 = '' OR scope_id = $3)
 ORDER BY acknowledged_at DESC, collector_kind ASC, collector_instance_id ASC, scope_id ASC
-LIMIT $4
+LIMIT $4 OFFSET $5
 `
 
 func (r TerminalFailureAckRequest) normalized() TerminalFailureAckRequest {
@@ -357,9 +357,10 @@ func (s *TerminalFailureAckStore) ListTerminalFailureAcks(ctx context.Context, f
 	if limit <= 0 {
 		limit = defaultTerminalFailureAckListLimit
 	}
-	limit = min(limit, maxTerminalFailureAckListLimit)
+	limit = min(limit, maxTerminalFailureAckListLimit+1)
+	offset := max(filter.Offset, 0)
 	rows, err := s.db.QueryContext(ctx, terminalFailureAckListQuery,
-		strings.TrimSpace(filter.CollectorKind), strings.TrimSpace(filter.InstanceID), strings.TrimSpace(filter.ScopeID), limit)
+		strings.TrimSpace(filter.CollectorKind), strings.TrimSpace(filter.InstanceID), strings.TrimSpace(filter.ScopeID), limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list collector terminal failure acknowledgements: %w", err)
 	}

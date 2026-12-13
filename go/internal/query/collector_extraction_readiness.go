@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/extraction"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -57,7 +58,10 @@ type CollectorExtractionReadinessListResponse struct {
 	Count         int                    `json:"count"`
 	TotalCount    int                    `json:"total_count"`
 	Limit         int                    `json:"limit"`
+	Offset        int                    `json:"offset"`
 	Truncated     bool                   `json:"truncated"`
+	NextOffset    *int                   `json:"next_offset"`
+	Pagination    pagination.Metadata    `json:"pagination"`
 }
 
 // CollectorExtractionReadinessFamilyResponse is the API response for one
@@ -79,20 +83,30 @@ func (h *CollectorExtractionReadinessHandler) list(w http.ResponseWriter, r *htt
 	if !ok {
 		return
 	}
+	offset, ok := h.offset(w, r)
+	if !ok {
+		return
+	}
 	families := h.reads().Catalog()
 	totalCount := len(families)
-	truncated := totalCount > limit
-	if truncated {
-		families = families[:limit]
+	start := min(offset, totalCount)
+	end := min(start+limit, totalCount)
+	page := families[start:end]
+	if page == nil {
+		page = []extraction.Readiness{}
 	}
+	truncated := end < totalCount
 	response := CollectorExtractionReadinessListResponse{
 		SchemaVersion: collectorExtractionReadinessSchemaVersion,
 		Status:        "available",
-		Families:      families,
-		Count:         len(families),
+		Families:      page,
+		Count:         len(page),
 		TotalCount:    totalCount,
 		Limit:         limit,
+		Offset:        offset,
 		Truncated:     truncated,
+		NextOffset:    statusListNextOffset(offset, len(page), truncated),
+		Pagination:    pagination.OffsetExact(len(page), limit, offset, totalCount, truncated, ""),
 	}
 	WriteSuccess(w, r, http.StatusOK, response, h.truth(collectorExtractionReadinessListCapability))
 }
@@ -154,6 +168,25 @@ func (h *CollectorExtractionReadinessHandler) limit(w http.ResponseWriter, r *ht
 		return 0, false
 	}
 	return limit, true
+}
+
+func (h *CollectorExtractionReadinessHandler) offset(w http.ResponseWriter, r *http.Request) (int, bool) {
+	raw := strings.TrimSpace(QueryParam(r, "offset"))
+	if raw == "" {
+		return 0, true
+	}
+	offset, err := strconv.Atoi(raw)
+	if err != nil || offset < 0 {
+		WriteContractError(
+			w, r, http.StatusBadRequest,
+			"offset must be >= 0",
+			ErrorCodeInvalidArgument,
+			collectorExtractionReadinessListCapability,
+			h.profile(), h.profile(),
+		)
+		return 0, false
+	}
+	return offset, true
 }
 
 func (h *CollectorExtractionReadinessHandler) truth(capability string) *TruthEnvelope {

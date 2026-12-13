@@ -6,6 +6,7 @@ package workitem
 import (
 	"net/http"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -39,6 +40,7 @@ func (h *Handler) writeEmptyWorkItemEvidencePage(
 		"count":            0,
 		"limit":            limit,
 		"truncated":        false,
+		"pagination":       pagination.CursorLowerBound(0, limit, false, false, nil, ""),
 		"missing_evidence": true,
 		"states":           []string{EvidenceStateMissingEvidence},
 	}, querycontract.BuildTruthEnvelope(

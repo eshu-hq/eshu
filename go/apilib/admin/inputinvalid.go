@@ -41,6 +41,7 @@ func ServeInputInvalidFactsQuery(w http.ResponseWriter, r *http.Request, store I
 		Domain       string `json:"domain"`
 		FactKind     string `json:"fact_kind"`
 		Limit        int    `json:"limit"`
+		Offset       int    `json:"offset"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -51,9 +52,10 @@ func ServeInputInvalidFactsQuery(w http.ResponseWriter, r *http.Request, store I
 		return
 	}
 
-	limit := req.Limit
-	if limit <= 0 {
-		limit = workItemsDefaultLimit
+	limit, offset, errMsg := validateBodyLimitOffset(req.Limit, req.Offset, workItemsDefaultLimit, adminQueryMaxLimit)
+	if errMsg != "" {
+		writeError(w, http.StatusBadRequest, errMsg)
+		return
 	}
 
 	items, err := store.ListReducerInputInvalidFacts(r.Context(), InputInvalidFactListFilter{
@@ -61,7 +63,8 @@ func ServeInputInvalidFactsQuery(w http.ResponseWriter, r *http.Request, store I
 		GenerationID: strings.TrimSpace(req.GenerationID),
 		Domain:       strings.TrimSpace(req.Domain),
 		FactKind:     strings.TrimSpace(req.FactKind),
-		Limit:        limit,
+		Limit:        limit + 1,
+		Offset:       offset,
 	})
 	if err != nil {
 		if onStoreError != nil && onStoreError(w, r, err) {
@@ -75,9 +78,19 @@ func ServeInputInvalidFactsQuery(w http.ResponseWriter, r *http.Request, store I
 		return
 	}
 
+	truncated := len(items) > limit
+	if truncated {
+		items = items[:limit]
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
-		"count": len(items),
-		"items": InputInvalidFactsToSlice(items),
+		"count":       len(items),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"next_offset": nextOffsetPtr(offset, len(items), truncated),
+		"pagination":  paginationOffsetLowerBound(len(items), limit, offset, truncated),
+		"items":       InputInvalidFactsToSlice(items),
 	})
 }
 

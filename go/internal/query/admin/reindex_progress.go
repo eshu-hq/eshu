@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -100,6 +102,11 @@ func (h *Handler) reindexProgress(w http.ResponseWriter, r *http.Request) {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	limit, offset, errMsg := apilibadmin.ParseQueryLimitOffset(r, maxReindexProgressSamples, maxReindexRepositories)
+	if errMsg != "" {
+		querycontract.WriteError(w, http.StatusBadRequest, errMsg)
+		return
+	}
 	if !overridden {
 		state, err := h.ReindexProgress.GetReindexState(r.Context(), runtime.ReindexIngesterRepository)
 		if err != nil {
@@ -133,7 +140,7 @@ func (h *Handler) reindexProgress(w http.ResponseWriter, r *http.Request) {
 			activeGenerationID: state.ActiveGenerationID,
 		})
 	}
-	writeReindexProgress(w, fleet.UTC(), evaluated)
+	writeReindexProgress(w, fleet.UTC(), evaluated, limit, offset)
 }
 
 // decodeProgressScopeIDs validates the repeated scope_id parameter: 1 to
@@ -175,7 +182,7 @@ func decodeProgressFleet(raw string) (time.Time, bool, error) {
 // maxReindexProgressSamples scope samples — unfinished scopes first, each
 // group by scope ID — with truncated set when scopes were left out. scopes
 // is always an array, never null.
-func writeReindexProgress(w http.ResponseWriter, fleet time.Time, evaluated []reindexProgressScope) {
+func writeReindexProgress(w http.ResponseWriter, fleet time.Time, evaluated []reindexProgressScope, limit, offset int) {
 	counts := map[string]any{
 		reindexProgressSatisfied: 0,
 		reindexProgressPending:   0,
@@ -191,11 +198,12 @@ func writeReindexProgress(w http.ResponseWriter, fleet time.Time, evaluated []re
 		}
 		return strings.Compare(a.scopeID, b.scopeID)
 	})
-	samples := make([]map[string]any, 0, maxReindexProgressSamples)
-	for _, entry := range ordered {
-		if len(samples) >= maxReindexProgressSamples {
-			break
-		}
+	total := len(ordered)
+	start := min(offset, total)
+	end := min(start+limit, total)
+	page := ordered[start:end]
+	samples := make([]map[string]any, 0, len(page))
+	for _, entry := range page {
 		samples = append(samples, map[string]any{
 			"scope_id":             entry.scopeID,
 			"state":                entry.state,
@@ -208,12 +216,17 @@ func writeReindexProgress(w http.ResponseWriter, fleet time.Time, evaluated []re
 	if counts[reindexProgressPending].(int) > 0 || counts[reindexProgressNeverSeen].(int) > 0 {
 		status = "incomplete"
 	}
+	hasMore := end < total
 	querycontract.WriteJSON(w, http.StatusOK, map[string]any{
 		"status":             status,
 		"fleet_requested_at": progressTime(fleet),
 		"counts":             counts,
 		"scopes":             samples,
-		"truncated":          len(evaluated) > len(samples),
+		"limit":              limit,
+		"offset":             offset,
+		"truncated":          len(samples) < total,
+		"next_offset":        adminNextOffset(offset, len(samples), hasMore),
+		"pagination":         pagination.OffsetExact(len(samples), limit, offset, total, hasMore, ""),
 	})
 }
 

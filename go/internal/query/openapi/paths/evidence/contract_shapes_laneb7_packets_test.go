@@ -284,9 +284,9 @@ func TestContractShapesLaneB7Packets(t *testing.T) {
 		requireNoBareObjects(t, schema, "work-item")
 		props := propsOf(t, schema, "work-item")
 		requireExactKeys(t, props, "work-item",
-			"evidence", "count", "limit", "truncated", "missing_evidence", "states", "next_cursor")
+			"evidence", "count", "limit", "truncated", "missing_evidence", "states", "next_cursor", "pagination")
 		requireDescribed(t, props, "work-item",
-			"evidence", "count", "limit", "truncated", "missing_evidence", "states", "next_cursor")
+			"evidence", "count", "limit", "truncated", "missing_evidence", "states", "next_cursor", "pagination")
 		requireScalarTypes(t, props, "work-item", map[string]string{
 			"evidence": "array", "count": "integer", "limit": "integer",
 			"truncated": "boolean", "missing_evidence": "boolean",

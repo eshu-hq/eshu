@@ -135,6 +135,12 @@ func contentTools() []ToolDefinition {
 						"minimum":     1,
 						"maximum":     50,
 					},
+					"offset": map[string]any{
+						"type":        "integer",
+						"description": "Zero-based deduplicated handle offset for paging.",
+						"default":     0,
+						"minimum":     0,
+					},
 				},
 				"required": []string{"handles"},
 			},

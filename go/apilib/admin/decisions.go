@@ -46,6 +46,7 @@ func ServeDecisionsQuery(w http.ResponseWriter, r *http.Request, store DecisionS
 		DecisionType    *string `json:"decision_type"`
 		IncludeEvidence bool    `json:"include_evidence"`
 		Limit           int     `json:"limit"`
+		Offset          int     `json:"offset"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -56,9 +57,10 @@ func ServeDecisionsQuery(w http.ResponseWriter, r *http.Request, store DecisionS
 		return
 	}
 
-	limit := req.Limit
-	if limit <= 0 {
-		limit = workItemsDefaultLimit
+	limit, offset, errMsg := validateBodyLimitOffset(req.Limit, req.Offset, workItemsDefaultLimit, adminQueryMaxLimit)
+	if errMsg != "" {
+		writeError(w, http.StatusBadRequest, errMsg)
+		return
 	}
 
 	decisions, err := store.ListDecisions(r.Context(), DecisionQueryFilter{
@@ -66,7 +68,8 @@ func ServeDecisionsQuery(w http.ResponseWriter, r *http.Request, store DecisionS
 		SourceRunID:     strings.TrimSpace(req.SourceRunID),
 		DecisionType:    req.DecisionType,
 		IncludeEvidence: req.IncludeEvidence,
-		Limit:           limit,
+		Limit:           limit + 1,
+		Offset:          offset,
 	})
 	if err != nil {
 		if onStoreError != nil && onStoreError(w, r, err) {
@@ -80,7 +83,14 @@ func ServeDecisionsQuery(w http.ResponseWriter, r *http.Request, store DecisionS
 		return
 	}
 
+	truncated := len(decisions) > limit
+	if truncated {
+		decisions = decisions[:limit]
+	}
+
 	evidenceByDecision := map[string][]map[string]any{}
+	evidenceTruncatedByDecision := map[string]bool{}
+	anyEvidenceTruncated := false
 	if req.IncludeEvidence {
 		for _, d := range decisions {
 			rows, evErr := store.ListEvidence(r.Context(), d.DecisionID)
@@ -95,7 +105,13 @@ func ServeDecisionsQuery(w http.ResponseWriter, r *http.Request, store DecisionS
 				writeError(w, http.StatusInternalServerError, evidenceQueryFailedMessage)
 				return
 			}
+			evTruncated := len(rows) > decisionEvidenceMaxPerDecision
+			if evTruncated {
+				rows = rows[:decisionEvidenceMaxPerDecision]
+				anyEvidenceTruncated = true
+			}
 			evidenceByDecision[d.DecisionID] = EvidenceRowsToSlice(rows)
+			evidenceTruncatedByDecision[d.DecisionID] = evTruncated
 		}
 	}
 
@@ -104,14 +120,24 @@ func ServeDecisionsQuery(w http.ResponseWriter, r *http.Request, store DecisionS
 		entry := DecisionRowToMap(d)
 		if evidence, ok := evidenceByDecision[d.DecisionID]; ok {
 			entry["evidence"] = evidence
+			entry["evidence_truncated"] = evidenceTruncatedByDecision[d.DecisionID]
 		}
 		decisionSlice = append(decisionSlice, entry)
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
-		"count":     len(decisions),
-		"decisions": decisionSlice,
-	})
+	body := map[string]any{
+		"count":       len(decisions),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"next_offset": nextOffsetPtr(offset, len(decisions), truncated),
+		"pagination":  paginationOffsetLowerBound(len(decisions), limit, offset, truncated),
+		"decisions":   decisionSlice,
+	}
+	if req.IncludeEvidence {
+		body["evidence_truncated"] = anyEvidenceTruncated
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 // DecisionRowToMap converts a DecisionRow to a JSON-friendly map with core

@@ -151,7 +151,8 @@ const componentsEvidencePacket = `
             }}}
           }},
           "refusal": {"type": "string", "description": "Terminal refusal state for a packet that could not be built into a supported answer (unknown_family, scope_not_found, profile_unsupported, backend_unavailable); absent (not empty) for a built packet."},
-          "limitations": {"type": "array", "items": {"type": "string"}, "description": "Packet-level bounded caveats; absent when none apply. Owner: querycontract/packet envelope.go Limitations plus build.go dedupeStrings."}
+          "limitations": {"type": "array", "items": {"type": "string"}, "description": "Packet-level bounded caveats; absent when none apply. Owner: querycontract/packet envelope.go Limitations plus build.go dedupeStrings."},
+          "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Optional canonical pagination metadata emitted by paged packet routes (for example deployable-unit packet); absent when unpaged. Owner: querycontract/packet envelope.go Pagination."}
         }
       },
 `

@@ -31,6 +31,10 @@ const Tokens = `
         "description": "Returns metadata for the authenticated caller's own personal and service-principal generated API tokens: token id, class, display_label, and issued/expires/revoked timestamps. Never returns the token hash, display label hash, or raw bearer value, and never returns other subjects' tokens.",
         "operationId": "listLocalIdentityAPITokens",
         "x-scoped-token-support": true,
+        "parameters": [
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}, "description": "Maximum tokens to return (1-500, default 100)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "default": 0}, "description": "Zero-based token offset for paging."}
+        ],
         "responses": {
           "200": {
             "description": "The caller's generated API tokens.",
@@ -56,13 +60,20 @@ const Tokens = `
                         },
                         "required": ["token_id", "issued_at"]
                       }
-                    }
+                    },
+                    "count": {"type": "integer", "description": "Tokens returned on this page."},
+                    "limit": {"type": "integer", "description": "Applied page limit (1-500, default 100)."},
+                    "offset": {"type": "integer", "description": "Applied zero-based offset."},
+                    "truncated": {"type": "boolean", "description": "True when more tokens exist past offset+count."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by local.IdentityHandler.handleListAPITokens."}
                   },
-                  "required": ["tokens"]
+                  "required": ["tokens", "count", "limit", "offset", "truncated", "pagination"]
                 }
               }
             }
           },
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "401": {"$ref": "#/components/responses/Unauthorized"},
           "500": {"$ref": "#/components/responses/InternalError"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}

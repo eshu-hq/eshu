@@ -3,6 +3,8 @@
 
 package evidence
 
+import "github.com/eshu-hq/eshu/go/internal/query/pagination"
+
 // EvidenceCitationResponse is the wire shape of an evidence-citation packet:
 // the citations resolved for the caller's handles, the handles that resolved
 // to nothing, and the coverage bookkeeping a caller uses to judge how complete
@@ -29,6 +31,9 @@ type EvidenceCitationResponse struct {
 	Citations            []EvidenceCitation       `json:"citations"`
 	MissingHandles       []EvidenceCitationHandle `json:"missing_handles"`
 	Coverage             EvidenceCitationCoverage `json:"coverage"`
+	Offset               int                      `json:"offset"`
+	NextOffset           *int                     `json:"next_offset"`
+	Pagination           *pagination.Metadata     `json:"pagination,omitempty"`
 	RecommendedNextCalls []map[string]any         `json:"recommended_next_calls"`
 }
 

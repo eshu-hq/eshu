@@ -41,7 +41,7 @@ func listAdmissionDecisions(ctx context.Context, database db.Queryer, f Admissio
 		state = string(*f.State)
 	}
 	rows, err := database.QueryContext(ctx, listAdmissionDecisionsSQL,
-		f.Domain, f.ScopeID, f.GenerationID, state, f.AnchorKind, f.AnchorID, admissionDecisionLimit(f.Limit))
+		f.Domain, f.ScopeID, f.GenerationID, state, f.AnchorKind, f.AnchorID, admissionDecisionLimit(f.Limit), max(f.Offset, 0))
 	if err != nil {
 		return nil, fmt.Errorf("query admission decisions: %w", err)
 	}

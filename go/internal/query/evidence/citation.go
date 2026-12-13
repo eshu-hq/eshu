@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/evidence"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -37,6 +38,7 @@ type evidenceCitationRequest struct {
 	Question string                            `json:"question,omitempty"`
 	Handles  []evidence.EvidenceCitationHandle `json:"handles"`
 	Limit    int                               `json:"limit,omitempty"`
+	Offset   int                               `json:"offset,omitempty"`
 }
 
 // EvidenceCitationFileLookup is one bounded file handle the citation
@@ -81,7 +83,7 @@ func (h *Handler) buildEvidenceCitations(w http.ResponseWriter, r *http.Request)
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	handles, limit, truncated, err := normalizeEvidenceCitationRequest(req)
+	handles, limit, offset, truncated, err := normalizeEvidenceCitationRequest(req)
 	if err != nil {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -119,6 +121,7 @@ func (h *Handler) buildEvidenceCitations(w http.ResponseWriter, r *http.Request)
 		}
 	}
 
+	pg := pagination.OffsetLowerBound(len(handles), limit, offset, truncated, "")
 	response := evidence.EvidenceCitationResponse{
 		Subject:        req.Subject,
 		Question:       strings.TrimSpace(req.Question),
@@ -133,6 +136,9 @@ func (h *Handler) buildEvidenceCitations(w http.ResponseWriter, r *http.Request)
 			Truncated:        truncated,
 			SourceBackend:    "postgres_content_store",
 		},
+		Offset:               offset,
+		NextOffset:           evidenceNextOffset(offset, len(handles), truncated),
+		Pagination:           &pg,
 		RecommendedNextCalls: evidenceCitationNextCalls(missing, truncated),
 	}
 
@@ -146,7 +152,10 @@ func (h *Handler) buildEvidenceCitations(w http.ResponseWriter, r *http.Request)
 
 func normalizeEvidenceCitationRequest(
 	req evidenceCitationRequest,
-) ([]evidence.EvidenceCitationHandle, int, bool, error) {
+) ([]evidence.EvidenceCitationHandle, int, int, bool, error) {
+	if req.Offset < 0 {
+		return nil, 0, 0, false, fmt.Errorf("offset must be >= 0")
+	}
 	limit := req.Limit
 	if limit <= 0 {
 		limit = evidenceCitationDefaultLimit
@@ -155,15 +164,16 @@ func normalizeEvidenceCitationRequest(
 		limit = evidence.EvidenceCitationMaxLimit
 	}
 	if len(req.Handles) > evidenceCitationMaxInputHandles {
-		return nil, limit, false, fmt.Errorf("handles exceeds maximum of %d", evidenceCitationMaxInputHandles)
+		return nil, limit, req.Offset, false, fmt.Errorf("handles exceeds maximum of %d", evidenceCitationMaxInputHandles)
 	}
 
-	handles := make([]evidence.EvidenceCitationHandle, 0, min(len(req.Handles), limit+1))
-	seen := make(map[evidence.EvidenceCitationHandleKey]struct{}, min(len(req.Handles), limit+1))
+	probeCap := req.Offset + limit + 1
+	handles := make([]evidence.EvidenceCitationHandle, 0, min(len(req.Handles), probeCap))
+	seen := make(map[evidence.EvidenceCitationHandleKey]struct{}, min(len(req.Handles), probeCap))
 	for _, handle := range req.Handles {
 		normalized, ok := normalizeEvidenceCitationHandle(handle)
 		if !ok {
-			return nil, limit, false, fmt.Errorf("each handle must include either repo_id plus relative_path or entity_id")
+			return nil, limit, req.Offset, false, fmt.Errorf("each handle must include either repo_id plus relative_path or entity_id")
 		}
 		key := normalized.EvidenceCitationHandleKey()
 		if _, exists := seen[key]; exists {
@@ -171,14 +181,16 @@ func normalizeEvidenceCitationRequest(
 		}
 		seen[key] = struct{}{}
 		handles = append(handles, normalized)
-		if len(handles) > limit {
-			return handles[:limit], limit, true, nil
+		if len(handles) >= probeCap {
+			return handles[req.Offset : req.Offset+limit], limit, req.Offset, true, nil
 		}
 	}
 	if len(handles) == 0 {
-		return nil, limit, false, fmt.Errorf("at least one evidence handle is required")
+		return nil, limit, req.Offset, false, fmt.Errorf("at least one evidence handle is required")
 	}
-	return handles, limit, false, nil
+	start := min(req.Offset, len(handles))
+	end := min(start+limit, len(handles))
+	return handles[start:end], limit, req.Offset, end < len(handles), nil
 }
 
 func normalizeEvidenceCitationHandle(handle evidence.EvidenceCitationHandle) (evidence.EvidenceCitationHandle, bool) {

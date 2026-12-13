@@ -9,18 +9,46 @@ func runtimeTools() []ToolDefinition {
 			Name:        "list_collectors",
 			Description: "Return collector runtime status including coordinator-managed, direct-mode, disabled, and unregistered evidence categories. An instance with a failed_terminal work item updated inside its window (3 x scan_interval, 30 minute floor) and no later completed work item of the same instance for that scope reports health degraded plus a bounded last_failure_class (the per-collector-kind enum in the OpenAPI contract, extension_defined for a class an extension collector defines, or unknown), last_failure_operation, last_failure_terminal, and last_failure_at. An operator-acknowledged failure reads health at least partial (never healthy; a stale vulnerability source or a degraded failure on the same instance keeps the higher health) with an acknowledged_failure object (bounded failure_class, failure_operation, failed_at, acknowledged_at; the operator's reason is admin-only) instead of degraded. Scoped callers receive only the per-kind health aggregate; last_failure_* and acknowledged_failure are withheld from them. A later completed work item of the same instance for that scope clears a failure, or an operator acknowledgement (POST /api/v0/admin/collector-failures/acknowledge) replaces degraded with partial; a later pending or retrying item does not clear it, and a failure no later run revisits ages out after the window. Failure messages and provider status codes are never returned.",
 			InputSchema: map[string]any{
-				"type":       "object",
-				"properties": map[string]any{},
-				"required":   []string{},
+				"type": "object",
+				"properties": map[string]any{
+					"limit": map[string]any{
+						"type":        "integer",
+						"description": "Maximum number of collector rows to return (1-500).",
+						"default":     100,
+						"minimum":     1,
+						"maximum":     500,
+					},
+					"offset": map[string]any{
+						"type":        "integer",
+						"description": "Number of collector rows to skip for paging.",
+						"default":     0,
+						"minimum":     0,
+					},
+				},
+				"required": []string{},
 			},
 		},
 		{
 			Name:        "list_ingesters",
 			Description: "Return the current status for the configured ingesters.",
 			InputSchema: map[string]any{
-				"type":       "object",
-				"properties": map[string]any{},
-				"required":   []string{},
+				"type": "object",
+				"properties": map[string]any{
+					"limit": map[string]any{
+						"type":        "integer",
+						"description": "Maximum number of ingester rows to return (1-500).",
+						"default":     100,
+						"minimum":     1,
+						"maximum":     500,
+					},
+					"offset": map[string]any{
+						"type":        "integer",
+						"description": "Number of ingester rows to skip for paging.",
+						"default":     0,
+						"minimum":     0,
+					},
+				},
+				"required": []string{},
 			},
 		},
 		{
@@ -60,9 +88,23 @@ func runtimeTools() []ToolDefinition {
 			Name:        "get_collector_readiness",
 			Description: "Return per-collector-family promotion readiness: promotion state (implemented, partial, failed, stale, gated, disabled, permission_hidden, unsupported), reducer readback status, evidence counts, last proof time, blockers, and a recommended next action. An instance with a failed_terminal work item updated inside its window (3 x scan_interval, 30 minute floor) and no later completed work item of the same instance for that scope makes the instance promotion_state failed with the blocker \"terminal fetch failure: <class> (<operation>)\" and adds a bounded last_failure_class (the per-collector-kind enum in the OpenAPI contract, extension_defined for a class an extension collector defines, or unknown), last_failure_operation, and last_failure_at. An operator-acknowledged failure reads promotion_state partial with the blocker \"terminal fetch failure acknowledged: <class> (<operation>)\" and an acknowledged_failure object (bounded failure_class, failure_operation, failed_at, acknowledged_at; the operator's reason is admin-only), never implemented. Scoped callers keep these fields and the blocker; only instance_id is withheld. A later completed work item of the same instance for that scope clears a failure, or an operator acknowledgement (POST /api/v0/admin/collector-failures/acknowledge) replaces failed with partial; a later pending or retrying item does not clear it, and a failure no later run revisits ages out after the window. Redacts credentials and raw provider payloads.",
 			InputSchema: map[string]any{
-				"type":       "object",
-				"properties": map[string]any{},
-				"required":   []string{},
+				"type": "object",
+				"properties": map[string]any{
+					"limit": map[string]any{
+						"type":        "integer",
+						"description": "Maximum number of collector readiness rows to return (1-500).",
+						"default":     100,
+						"minimum":     1,
+						"maximum":     500,
+					},
+					"offset": map[string]any{
+						"type":        "integer",
+						"description": "Number of collector readiness rows to skip for paging.",
+						"default":     0,
+						"minimum":     0,
+					},
+				},
+				"required": []string{},
 			},
 		},
 		{
@@ -112,6 +154,12 @@ func runtimeTools() []ToolDefinition {
 						"minimum":     1,
 						"maximum":     500,
 					},
+					"offset": map[string]any{
+						"type":        "integer",
+						"description": "Optional zero-based row offset for paging.",
+						"default":     0,
+						"minimum":     0,
+					},
 					"timeout_ms": map[string]any{
 						"type":        "integer",
 						"description": "Required query timeout in milliseconds (1-30000).",
@@ -147,6 +195,12 @@ func runtimeTools() []ToolDefinition {
 						"description": "Required maximum rows to return (1-500).",
 						"minimum":     1,
 						"maximum":     500,
+					},
+					"offset": map[string]any{
+						"type":        "integer",
+						"description": "Optional zero-based row offset for paging.",
+						"default":     0,
+						"minimum":     0,
 					},
 					"timeout_ms": map[string]any{
 						"type":        "integer",

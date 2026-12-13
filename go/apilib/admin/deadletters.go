@@ -45,15 +45,17 @@ func ServeDeadLettersQuery(w http.ResponseWriter, r *http.Request, store DeadLet
 		UpdatedAfter  string `json:"updated_after"`
 		UpdatedBefore string `json:"updated_before"`
 		Limit         int    `json:"limit"`
+		Offset        int    `json:"offset"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
-	limit := req.Limit
-	if limit <= 0 {
-		limit = workItemsDefaultLimit
+	limit, offset, errMsg := validateBodyLimitOffset(req.Limit, req.Offset, workItemsDefaultLimit, adminQueryMaxLimit)
+	if errMsg != "" {
+		writeError(w, http.StatusBadRequest, errMsg)
+		return
 	}
 
 	updatedAfter, err := optionalDeadLetterRFC3339(req.UpdatedAfter, "updated_after")
@@ -78,7 +80,8 @@ func ServeDeadLettersQuery(w http.ResponseWriter, r *http.Request, store DeadLet
 		CollectorKind: strings.TrimSpace(req.CollectorKind),
 		UpdatedAfter:  updatedAfter,
 		UpdatedBefore: updatedBefore,
-		Limit:         limit,
+		Limit:         limit + 1,
+		Offset:        offset,
 	})
 	if err != nil {
 		if onStoreError != nil && onStoreError(w, r, err) {
@@ -92,9 +95,19 @@ func ServeDeadLettersQuery(w http.ResponseWriter, r *http.Request, store DeadLet
 		return
 	}
 
+	truncated := len(items) > limit
+	if truncated {
+		items = items[:limit]
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
-		"count": len(items),
-		"items": DeadLetterItemsToSlice(items),
+		"count":       len(items),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"next_offset": nextOffsetPtr(offset, len(items), truncated),
+		"pagination":  paginationOffsetLowerBound(len(items), limit, offset, truncated),
+		"items":       DeadLetterItemsToSlice(items),
 	})
 }
 

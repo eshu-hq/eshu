@@ -139,6 +139,14 @@ func (h *Handler) deltaUnionCompleteness(w http.ResponseWriter, r *http.Request)
 		})
 		return
 	}
+	limit, offset, errMsg := apilibadmin.ParseQueryLimitOffset(r, adminQueryDefaultLimit, adminQueryMaxLimit)
+	if errMsg != "" {
+		querycontract.WriteJSON(w, http.StatusBadRequest, map[string]any{
+			"status": "error",
+			"detail": errMsg,
+		})
+		return
+	}
 	report, err := h.Completeness.Check(r.Context(), r.URL.Query()["scope"])
 	if err != nil {
 		if errors.Is(err, ErrDeltaUnionScopeRequired) {
@@ -163,7 +171,24 @@ func (h *Handler) deltaUnionCompleteness(w http.ResponseWriter, r *http.Request)
 		})
 		return
 	}
-	querycontract.WriteJSON(w, http.StatusOK, report)
+	total := len(report.Repos)
+	start := min(offset, total)
+	end := min(start+limit, total)
+	pageRepos := report.Repos[start:end]
+	if pageRepos == nil {
+		pageRepos = []recovery.DeltaUnionRepoReport{}
+	}
+	truncated := end < total
+	querycontract.WriteJSON(w, http.StatusOK, map[string]any{
+		"repos":       pageRepos,
+		"mismatches":  report.Mismatches,
+		"count":       len(pageRepos),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"next_offset": adminNextOffset(offset, len(pageRepos), truncated),
+		"pagination":  apilibadmin.PaginationOffsetExact(len(pageRepos), limit, offset, total, truncated),
+	})
 }
 
 // writeDeltaUnionGraphVerdict answers err with the shared graph-read verdict

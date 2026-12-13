@@ -52,6 +52,8 @@ const Investigations = `
           {"name": "generation_id", "in": "query", "required": true, "schema": {"type": "string"}, "description": "Scope generation id that bounds the admission decision read."},
           {"name": "repository_id", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Optional repository anchor used to narrow deployable-unit decisions."},
           {"name": "repo_id", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Alias for repository_id."},
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 200}, "description": "Maximum admission decisions to include in the packet (1-200, default 200)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "default": 0}, "description": "Zero-based admission-decision offset for paging."},
           {"name": "max_source_facts", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1}, "description": "Optional lower cap for the packet source_facts layer."}
         ],
         "responses": {

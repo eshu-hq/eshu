@@ -58,7 +58,7 @@ VALUES ('provider', 'other', 'workspace', 'role', 'secret', 'active', now(), NUL
 	seen := map[string]bool{}
 	pageSizes := []int{}
 	for {
-		rows, err := tx.QueryContext(ctx, listAdminIdPGroupMappingsQuery, "tenant", "workspace", cursor)
+		rows, err := tx.QueryContext(ctx, listAdminIdPGroupMappingsQuery, "tenant", "workspace", cursor, 500)
 		if err != nil {
 			t.Fatalf("query page: %v", err)
 		}

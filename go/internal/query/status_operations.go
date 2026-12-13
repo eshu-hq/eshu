@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/buildinfo"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/status"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -34,6 +35,19 @@ type LiveActivityReader interface {
 	ReadLiveActivity(
 		ctx context.Context,
 		limit int,
+		allScopes bool,
+		allowedRepositoryIDs []string,
+		allowedScopeIDs []string,
+	) ([]status.LiveActivityRow, bool, error)
+}
+
+// PagedLiveActivityReader is an optional extension supporting SQL OFFSET
+// pagination without modifying the frozen v0 StatusExtraReadAdmission method set.
+type PagedLiveActivityReader interface {
+	ReadLiveActivityPage(
+		ctx context.Context,
+		limit int,
+		offset int,
 		allScopes bool,
 		allowedRepositoryIDs []string,
 		allowedScopeIDs []string,
@@ -99,6 +113,10 @@ func (h *StatusHandler) getOperations(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	offset, ok := operationsOffset(w, r)
+	if !ok {
+		return
+	}
 
 	_, report, err := loadStatusReportFiltered(r.Context(), h.StatusReader, time.Now(), status.DefaultOptions(), operatorStatusSelection())
 	if err != nil {
@@ -117,9 +135,26 @@ func (h *StatusHandler) getOperations(w http.ResponseWriter, r *http.Request) {
 		truncated bool
 	)
 	if !access.Empty() {
-		activity, truncated, err = extra.ReadLiveActivity(
-			r.Context(), limit, !access.Scoped(), access.GrantedRepositoryIDs(), access.GrantedScopeIDs(),
-		)
+		if paged, ok := extra.LiveActivityReader.(PagedLiveActivityReader); ok {
+			activity, truncated, err = paged.ReadLiveActivityPage(
+				r.Context(), limit, offset, !access.Scoped(), access.GrantedRepositoryIDs(), access.GrantedScopeIDs(),
+			)
+		} else if offset == 0 {
+			activity, truncated, err = extra.ReadLiveActivity(
+				r.Context(), limit, !access.Scoped(), access.GrantedRepositoryIDs(), access.GrantedScopeIDs(),
+			)
+		} else {
+			activity, truncated, err = extra.ReadLiveActivity(
+				r.Context(), limit+offset, !access.Scoped(), access.GrantedRepositoryIDs(), access.GrantedScopeIDs(),
+			)
+			if err == nil {
+				if offset >= len(activity) {
+					activity = nil
+				} else {
+					activity = activity[offset:]
+				}
+			}
+		}
 		if err != nil {
 			writeReadFailure(w, r, err, operationsStatusCapability, operationsLiveActivityReadFailedMessage)
 			return
@@ -132,7 +167,7 @@ func (h *StatusHandler) getOperations(w http.ResponseWriter, r *http.Request) {
 		w,
 		r,
 		http.StatusOK,
-		operationsToMap(ops, scoped),
+		operationsToMapWithOffset(ops, offset, scoped),
 		operationsStatusTruth(h.profile(), report.AsOf, scoped),
 	)
 }
@@ -168,19 +203,40 @@ func operationsLimit(w http.ResponseWriter, r *http.Request) (int, bool) {
 	return limit, true
 }
 
+func operationsOffset(w http.ResponseWriter, r *http.Request) (int, bool) {
+	raw := strings.TrimSpace(r.URL.Query().Get("offset"))
+	if raw == "" {
+		return 0, true
+	}
+	offset, err := strconv.Atoi(raw)
+	if err != nil || offset < 0 {
+		WriteError(w, http.StatusBadRequest, "offset must be a non-negative integer")
+		return 0, false
+	}
+	return offset, true
+}
+
 // operationsToMap renders the operations-board read model to a JSON-friendly
 // map. When scoped is true, live_activity rows withhold source_key,
 // source_display, and lease_owner. Process-global aggregate sections are
 // omitted because the status snapshot cannot attribute them to the caller's
 // grants.
 func operationsToMap(ops status.OperationsReport, scoped bool) map[string]any {
+	return operationsToMapWithOffset(ops, 0, scoped)
+}
+
+func operationsToMapWithOffset(ops status.OperationsReport, offset int, scoped bool) map[string]any {
+	rows := liveActivityRowsToSlice(ops.LiveActivity, ops.AsOf, scoped)
 	result := map[string]any{
 		"version":       buildinfo.AppVersion(),
 		"as_of":         ops.AsOf.Format(time.RFC3339),
 		"scoped":        scoped,
-		"live_activity": liveActivityRowsToSlice(ops.LiveActivity, ops.AsOf, scoped),
+		"live_activity": rows,
 		"truncated":     ops.Truncated,
 		"limit":         ops.Limit,
+		"offset":        offset,
+		"next_offset":   statusListNextOffset(offset, len(rows), ops.Truncated),
+		"pagination":    pagination.OffsetLowerBound(len(rows), ops.Limit, offset, ops.Truncated, ""),
 	}
 	if scoped {
 		result["completeness_state"] = "scoped_live_activity_only"

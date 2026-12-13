@@ -230,8 +230,8 @@ func TestContractShapesLaneb10Admin(t *testing.T) {
 		// conditional. replay_attempt_baseline lives on the WorkItem struct
 		// but the mapper does not project it.
 		props := propsOf(t, schemaAt(t, "/api/v0/admin/work-items/query", "post", "200"), "work-items")
-		requireExactKeys(t, props, "work-items", "count", "items")
-		requireDescribed(t, props, "work-items", "count", "items")
+		requireExactKeys(t, props, "work-items", "count", "limit", "offset", "truncated", "next_offset", "pagination", "items")
+		requireDescribed(t, props, "work-items", "count", "limit", "offset", "truncated", "next_offset", "pagination", "items")
 		itemProps := propsOf(t, itemsOf(t, child(t, props, "items", "work-items"), "work-items.items"), "work-items.items[]")
 		requireKeys(t, itemProps, "work-items.items[]",
 			"work_item_id", "scope_id", "generation_id", "stage", "domain", "status",
@@ -244,8 +244,8 @@ func TestContractShapesLaneb10Admin(t *testing.T) {
 		// Owner: admin.listDecisions via admin.decisionRowToMap; the evidence
 		// member appears only with include_evidence (admin.evidenceRowsToSlice).
 		decProps := propsOf(t, schemaAt(t, "/api/v0/admin/decisions/query", "post", "200"), "decisions")
-		requireExactKeys(t, decProps, "decisions", "count", "decisions")
-		requireDescribed(t, decProps, "decisions", "count", "decisions")
+		requireExactKeys(t, decProps, "decisions", "count", "limit", "offset", "truncated", "next_offset", "evidence_truncated", "pagination", "decisions")
+		requireDescribed(t, decProps, "decisions", "count", "limit", "offset", "truncated", "next_offset", "evidence_truncated", "pagination", "decisions")
 		decItemProps := propsOf(t, itemsOf(t, child(t, decProps, "decisions", "decisions"), "decisions.decisions"), "decisions.decisions[]")
 		requireExactKeys(t, decItemProps, "decisions.decisions[]",
 			"decision_id", "decision_type", "repository_id", "source_run_id", "work_item_id",
@@ -264,9 +264,9 @@ func TestContractShapesLaneb10Admin(t *testing.T) {
 		// failure_class and visible_at are conditional.
 		deadProps := propsOf(t, schemaAt(t, "/api/v0/admin/dead-letters/query", "post", "200"), "dead-letters")
 		requireExactKeys(t, deadProps, "dead-letters",
-			"schema_version", "limit", "count", "truncated", "items")
+			"schema_version", "limit", "offset", "count", "truncated", "next_offset", "pagination", "items")
 		requireDescribed(t, deadProps, "dead-letters",
-			"schema_version", "limit", "count", "truncated", "items")
+			"schema_version", "limit", "offset", "count", "truncated", "next_offset", "pagination", "items")
 		deadItemProps := propsOf(t, itemsOf(t, child(t, deadProps, "items", "dead-letters"), "dead-letters.items"), "dead-letters.items[]")
 		requireKeys(t, deadItemProps, "dead-letters.items[]",
 			"work_item_id", "scope_id", "generation_id", "stage", "domain",
@@ -279,9 +279,9 @@ func TestContractShapesLaneb10Admin(t *testing.T) {
 		// omitempty so every key is fixed.
 		invalidProps := propsOf(t, schemaAt(t, "/api/v0/admin/input-invalid-facts/query", "post", "200"), "input-invalid")
 		requireExactKeys(t, invalidProps, "input-invalid",
-			"schema_version", "limit", "count", "truncated", "items")
+			"schema_version", "limit", "offset", "count", "truncated", "next_offset", "pagination", "items")
 		requireDescribed(t, invalidProps, "input-invalid",
-			"schema_version", "limit", "count", "truncated", "items")
+			"schema_version", "limit", "offset", "count", "truncated", "next_offset", "pagination", "items")
 		invalidItemProps := propsOf(t, itemsOf(t, child(t, invalidProps, "items", "input-invalid"), "input-invalid.items"), "input-invalid.items[]")
 		requireExactKeys(t, invalidItemProps, "input-invalid.items[]",
 			"fact_id", "fact_kind", "missing_field", "failure_class", "domain",
@@ -342,8 +342,8 @@ func TestContractShapesLaneb10Admin(t *testing.T) {
 		// replay_attempt_baseline and prior_admission_wait_attempts, which
 		// the mapper does not project.
 		eventProps := propsOf(t, schemaAt(t, "/api/v0/admin/replay-events/query", "post", "200"), "replay-events")
-		requireExactKeys(t, eventProps, "replay-events", "count", "events")
-		requireDescribed(t, eventProps, "replay-events", "count", "events")
+		requireExactKeys(t, eventProps, "replay-events", "count", "limit", "offset", "truncated", "next_offset", "pagination", "events")
+		requireDescribed(t, eventProps, "replay-events", "count", "limit", "offset", "truncated", "next_offset", "pagination", "events")
 		eventItemProps := propsOf(t, itemsOf(t, child(t, eventProps, "events", "replay-events"), "replay-events.events"), "replay-events.events[]")
 		requireKeys(t, eventItemProps, "replay-events.events[]",
 			"replay_event_id", "work_item_id", "scope_id", "generation_id", "created_at")

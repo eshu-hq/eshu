@@ -72,8 +72,8 @@ func TestServeInputInvalidFactsQueryDefaultLimitAndTrims(t *testing.T) {
 	if store.calls != 1 {
 		t.Fatalf("query: want one store call, got %d", store.calls)
 	}
-	if store.got.Limit != 100 {
-		t.Fatalf("query: want default limit 100, got %d", store.got.Limit)
+	if store.got.Limit != 101 {
+		t.Fatalf("query: want default limit probe 101, got %d", store.got.Limit)
 	}
 	if store.got.ScopeID != "s1" || store.got.GenerationID != "g1" || store.got.Domain != "d" || store.got.FactKind != "k" {
 		t.Fatalf("query: want trimmed selectors, got %+v", store.got)

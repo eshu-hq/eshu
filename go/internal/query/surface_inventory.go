@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
@@ -105,12 +106,14 @@ func (h *SurfaceInventoryHandler) list(w http.ResponseWriter, r *http.Request) {
 	truth.Freshness = TruthFreshness{State: FreshnessFresh}
 
 	WriteSuccess(w, r, http.StatusOK, map[string]any{
-		"version":   inventory.Version,
-		"surfaces":  page,
-		"total":     total,
-		"limit":     limit,
-		"offset":    offset,
-		"truncated": truncated,
+		"version":     inventory.Version,
+		"surfaces":    page,
+		"total":       total,
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"next_offset": querycontract.NextOffset(offset, limit, truncated),
+		"pagination":  pagination.OffsetExact(len(page), limit, offset, total, truncated, ""),
 	}, truth)
 }
 

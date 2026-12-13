@@ -112,6 +112,7 @@ type InputInvalidFactListFilter struct {
 	AllowedRepositoryIDs []string
 	AllowedScopeIDs      []string
 	Limit                int
+	Offset               int
 	Timeout              time.Duration
 }
 
@@ -139,6 +140,7 @@ type WorkItemFilter struct {
 	Stage        string
 	FailureClass string
 	Limit        int
+	Offset       int
 }
 
 // DeadLetterListFilter constrains bounded dead-letter read queries.
@@ -152,6 +154,7 @@ type DeadLetterListFilter struct {
 	AllowedRepositoryIDs []string
 	AllowedScopeIDs      []string
 	Limit                int
+	Offset               int
 	Timeout              time.Duration
 }
 
@@ -161,6 +164,7 @@ type ReplayEventFilter struct {
 	WorkItemID   string
 	FailureClass string
 	Limit        int
+	Offset       int
 }
 
 // DecisionQueryFilter constrains projection-decision queries.
@@ -170,6 +174,7 @@ type DecisionQueryFilter struct {
 	DecisionType    *string
 	IncludeEvidence bool
 	Limit           int
+	Offset          int
 }
 
 // DecisionRow is a query-layer view of a projection decision row,

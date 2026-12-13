@@ -9,8 +9,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
@@ -138,6 +140,11 @@ func (h *shimDestReadHandler) handleList(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
+	limit, offset, errMsg := shimParsePageParams(r)
+	if errMsg != "" {
+		shimWriteError(w, http.StatusBadRequest, errMsg)
+		return
+	}
 	status, body := h.portRequest(r.Context(), "/v0/port/provider-configs", tenantID, shimDestResolveBounds(r), nil)
 	if status != http.StatusOK {
 		shimWriteError(w, status, shimListFailedMessage)
@@ -150,13 +157,29 @@ func (h *shimDestReadHandler) handleList(w http.ResponseWriter, r *http.Request)
 		shimWriteError(w, http.StatusInternalServerError, shimListFailedMessage)
 		return
 	}
-	out := make([]map[string]any, 0, len(payload.Details))
-	for _, item := range payload.Details {
+	total := len(payload.Details)
+	start := min(offset, total)
+	end := min(start+limit, total)
+	page := payload.Details[start:end]
+	truncated := end < total || (offset == 0 && total == shimProviderConfigListLimit)
+	out := make([]map[string]any, 0, len(page))
+	for _, item := range page {
 		out = append(out, shimDestProjectDetail(item))
+	}
+	var pg any
+	if total == shimProviderConfigListLimit {
+		pg = shimOffsetLowerBound(len(out), limit, offset, truncated)
+	} else {
+		pg = shimOffsetExact(len(out), limit, offset, total, truncated)
 	}
 	shimWriteJSON(w, http.StatusOK, map[string]any{
 		"provider_configs": out,
-		"truncated":        len(payload.Details) == shimProviderConfigListLimit,
+		"count":            len(out),
+		"limit":            limit,
+		"offset":           offset,
+		"truncated":        truncated,
+		"next_offset":      shimNextOffset(offset, len(out), truncated),
+		"pagination":       pg,
 	})
 }
 
@@ -199,6 +222,11 @@ func (h *shimDestReadHandler) handleListRevisions(w http.ResponseWriter, r *http
 		shimWriteError(w, http.StatusBadRequest, shimIDRequiredMessage)
 		return
 	}
+	limit, offset, errMsg := shimParsePageParams(r)
+	if errMsg != "" {
+		shimWriteError(w, http.StatusBadRequest, errMsg)
+		return
+	}
 	status, body := h.portRequest(r.Context(), "/v0/port/provider-configs/revisions", tenantID, shimDestResolveBounds(r),
 		map[string]string{"provider_config_id": id})
 	if status == 499 { // querycontract.StatusClientClosedRequest: caller walked away.
@@ -216,8 +244,13 @@ func (h *shimDestReadHandler) handleListRevisions(w http.ResponseWriter, r *http
 		shimWriteError(w, http.StatusInternalServerError, shimRevisionsFailedMessage)
 		return
 	}
-	out := make([]map[string]any, 0, len(payload.Revisions))
-	for _, item := range payload.Revisions {
+	total := len(payload.Revisions)
+	start := min(offset, total)
+	end := min(start+limit, total)
+	page := payload.Revisions[start:end]
+	truncated := end < total
+	out := make([]map[string]any, 0, len(page))
+	for _, item := range page {
 		row := map[string]any{
 			"revision_id": item.RevisionID,
 			"status":      item.Status,
@@ -232,7 +265,117 @@ func (h *shimDestReadHandler) handleListRevisions(w http.ResponseWriter, r *http
 		}
 		out = append(out, row)
 	}
-	shimWriteJSON(w, http.StatusOK, map[string]any{"revisions": out})
+	shimWriteJSON(w, http.StatusOK, map[string]any{
+		"revisions":   out,
+		"count":       len(out),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"next_offset": shimNextOffset(offset, len(out), truncated),
+		"pagination":  shimOffsetExact(len(out), limit, offset, total, truncated),
+	})
+}
+
+type shimPaginationMetadata struct {
+	Mode                string         `json:"mode"`
+	Returned            int            `json:"returned"`
+	Limit               int            `json:"limit"`
+	TotalCount          int            `json:"total_count"`
+	TotalCountAccuracy  string         `json:"total_count_accuracy"`
+	TotalPages          int            `json:"total_pages"`
+	CurrentPage         int            `json:"current_page"`
+	HasMore             bool           `json:"has_more"`
+	NextArgs            map[string]any `json:"next_args,omitempty"`
+	SuggestedRollupTool string         `json:"suggested_rollup_tool,omitempty"`
+}
+
+func shimParsePageParams(r *http.Request) (int, int, string) {
+	limit := 100
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v <= 0 || v > shimProviderConfigListLimit {
+			return 0, 0, fmt.Sprintf("limit must be an integer between 1 and %d", shimProviderConfigListLimit)
+		}
+		limit = v
+	}
+	offset := 0
+	if raw := strings.TrimSpace(r.URL.Query().Get("offset")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 0 {
+			return 0, 0, "offset must be a non-negative integer"
+		}
+		offset = v
+	}
+	return limit, offset, ""
+}
+
+func shimNextOffset(offset, returned int, truncated bool) *int {
+	if !truncated || returned <= 0 {
+		return nil
+	}
+	next := offset + returned
+	return &next
+}
+
+func shimOffsetExact(returned, limit, offset, total int, hasMore bool) shimPaginationMetadata {
+	totalPages := 0
+	if limit > 0 && total > 0 {
+		totalPages = (total + limit - 1) / limit
+	}
+	currentPage := 0
+	if limit > 0 {
+		currentPage = offset/limit + 1
+	}
+	var nextArgs map[string]any
+	if hasMore && returned > 0 {
+		nextArgs = map[string]any{"offset": offset + returned}
+	}
+	return shimPaginationMetadata{
+		Mode:               "offset",
+		Returned:           returned,
+		Limit:              limit,
+		TotalCount:         total,
+		TotalCountAccuracy: "exact",
+		TotalPages:         totalPages,
+		CurrentPage:        currentPage,
+		HasMore:            hasMore,
+		NextArgs:           nextArgs,
+	}
+}
+
+func shimOffsetLowerBound(returned, limit, offset int, hasMore bool) shimPaginationMetadata {
+	total := offset + returned
+	accuracy := "exact"
+	if hasMore && returned > 0 {
+		total = offset + returned + 1
+		accuracy = "lower_bound"
+	} else if hasMore || (offset > 0 && returned == 0) {
+		total = 0
+		accuracy = "lower_bound"
+	}
+	totalPages := 0
+	if limit > 0 && total > 0 {
+		totalPages = (total + limit - 1) / limit
+	}
+	currentPage := 0
+	if limit > 0 {
+		currentPage = offset/limit + 1
+	}
+	var nextArgs map[string]any
+	if hasMore && returned > 0 {
+		nextArgs = map[string]any{"offset": offset + returned}
+	}
+	return shimPaginationMetadata{
+		Mode:               "offset",
+		Returned:           returned,
+		Limit:              limit,
+		TotalCount:         total,
+		TotalCountAccuracy: accuracy,
+		TotalPages:         totalPages,
+		CurrentPage:        currentPage,
+		HasMore:            hasMore,
+		NextArgs:           nextArgs,
+	}
 }
 
 // shimDestProjectDetail is the dest-owned copy of the reference

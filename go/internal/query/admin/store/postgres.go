@@ -386,6 +386,10 @@ WHERE 1=1
 	}
 	args = append(args, limit)
 	_, _ = fmt.Fprintf(&builder, " ORDER BY updated_at DESC, work_item_id ASC LIMIT $%d", len(args))
+	if f.Offset > 0 {
+		args = append(args, f.Offset)
+		_, _ = fmt.Fprintf(&builder, " OFFSET $%d", len(args))
+	}
 	return builder.String(), args
 }
 

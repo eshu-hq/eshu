@@ -78,7 +78,7 @@ func TestStrictRequestPacketRenderTreeExact(t *testing.T) {
 		"schema", "packet_id", "identity", "refusal", "truth", "freshness",
 		"answer", "source_facts", "reducer_decisions", "graph_answers",
 		"citations", "missing_evidence", "semantic_observations",
-		"reproduce", "bounds", "redaction", "validation", "limitations")
+		"reproduce", "bounds", "redaction", "validation", "limitations", "pagination")
 
 	// Owner: packet.PacketIdentity.
 	exactClosed(t, child(t, top, "identity", "packet"), "packet.identity",

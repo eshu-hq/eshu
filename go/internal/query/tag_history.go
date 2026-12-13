@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/taghistory"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
@@ -332,9 +333,12 @@ func (h *TagHistoryHandler) writeTagHistoryPage(
 	if !page.grantFiltered {
 		body["offset"] = page.offset
 	}
+	var nextArgs map[string]any
 	if token != "" {
 		body["next_cursor"] = token
+		nextArgs = map[string]any{"cursor": token}
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(history), page.limit, page.offset > 0 || QueryParam(r, "cursor") != "", page.truncated, nextArgs, "")
 	reason := "resolved from bounded container image tag-observation history anchored on image_ref"
 	if page.grantFiltered {
 		body["grant_filtered"] = true

@@ -101,7 +101,8 @@ const Playbooks = `
                     "limit": {"type": "integer", "description": "Requested page size echoed by playbook.Handler.list."},
                     "offset": {"type": "integer", "description": "Requested page offset echoed by playbook.Handler.list."},
                     "truncated": {"type": "boolean", "description": "Whether more playbooks exist past this page, emitted by playbook.Handler.list."},
-                    "next_offset": {"type": "integer", "nullable": true, "description": "offset to fetch the next page, or null when truncated is false, emitted by playbook.Handler.list."}
+                    "next_offset": {"type": ["integer", "null"], "description": "offset to fetch the next page, or null when truncated is false, emitted by playbook.Handler.list."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by playbook.Handler.list via pagination.OffsetExact."}
                   }
                 }
               }

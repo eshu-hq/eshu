@@ -8,12 +8,20 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/buildinfo"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/status/collector"
+)
+
+const (
+	statusListDefaultLimit = 100
+	statusListMaxLimit     = 500
 )
 
 // Fixed client-facing messages for status snapshot read failures (#7674).
@@ -141,6 +149,11 @@ func (h *StatusHandler) listCollectors(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusServiceUnavailable, "status reader not configured")
 		return
 	}
+	limit, offset, errMsg := parseStatusListPageParams(r, statusListDefaultLimit, statusListMaxLimit)
+	if errMsg != "" {
+		WriteError(w, http.StatusBadRequest, errMsg)
+		return
+	}
 
 	_, report, err := loadStatusReportFiltered(r.Context(), h.StatusReader, time.Now(), status.DefaultOptions(), operatorStatusSelection())
 	if err != nil {
@@ -156,11 +169,21 @@ func (h *StatusHandler) listCollectors(w http.ResponseWriter, r *http.Request) {
 	if scopedAuthContext(r.Context()) {
 		collectors = scopedCollectorRuntimeStatusesToSlice(runtimes)
 	}
+	total := len(collectors)
+	start := min(offset, total)
+	end := min(start+limit, total)
+	page := collectors[start:end]
+	truncated := end < total
 
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"version":              buildinfo.AppVersion(),
-		"collectors":           collectors,
-		"count":                len(collectors),
+		"collectors":           page,
+		"count":                len(page),
+		"limit":                limit,
+		"offset":               offset,
+		"truncated":            truncated,
+		"next_offset":          statusListNextOffset(offset, len(page), truncated),
+		"pagination":           pagination.OffsetExact(len(page), limit, offset, total, truncated, ""),
 		"classification_basis": "workflow coordinator registration plus direct status and persisted fact evidence",
 		"updated_at":           collectorRuntimeUpdatedAt(runtimes),
 	})
@@ -168,6 +191,11 @@ func (h *StatusHandler) listCollectors(w http.ResponseWriter, r *http.Request) {
 
 // listIngesters returns the known ingesters with basic health info.
 func (h *StatusHandler) listIngesters(w http.ResponseWriter, r *http.Request) {
+	limit, offset, errMsg := parseStatusListPageParams(r, statusListDefaultLimit, statusListMaxLimit)
+	if errMsg != "" {
+		WriteError(w, http.StatusBadRequest, errMsg)
+		return
+	}
 	ingesters := []map[string]any{
 		{
 			"name":           "repository",
@@ -200,11 +228,50 @@ func (h *StatusHandler) listIngesters(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	total := len(ingesters)
+	start := min(offset, total)
+	end := min(start+limit, total)
+	page := ingesters[start:end]
+	truncated := end < total
+
 	WriteJSON(w, http.StatusOK, withCoordinatorSource(withActiveWorkSource(map[string]any{
-		"version":   buildinfo.AppVersion(),
-		"ingesters": ingesters,
-		"count":     len(ingesters),
+		"version":     buildinfo.AppVersion(),
+		"ingesters":   page,
+		"count":       len(page),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"next_offset": statusListNextOffset(offset, len(page), truncated),
+		"pagination":  pagination.OffsetExact(len(page), limit, offset, total, truncated, ""),
 	}, activeWorkSource), coordinatorSource))
+}
+
+func parseStatusListPageParams(r *http.Request, defaultLimit, maxLimit int) (int, int, string) {
+	limit := defaultLimit
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v <= 0 || v > maxLimit {
+			return 0, 0, fmt.Sprintf("limit must be an integer between 1 and %d", maxLimit)
+		}
+		limit = v
+	}
+	offset := 0
+	if raw := strings.TrimSpace(r.URL.Query().Get("offset")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 0 {
+			return 0, 0, "offset must be a non-negative integer"
+		}
+		offset = v
+	}
+	return limit, offset, ""
+}
+
+func statusListNextOffset(offset, returned int, hasMore bool) *int {
+	if !hasMore || returned <= 0 {
+		return nil
+	}
+	next := offset + returned
+	return &next
 }
 
 // getIngesterStatus returns detailed status for a specific ingester.

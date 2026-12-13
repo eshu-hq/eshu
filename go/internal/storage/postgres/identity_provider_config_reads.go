@@ -64,7 +64,7 @@ LEFT JOIN identity_provider_config_revisions r
     ON r.provider_config_id = c.provider_config_id AND r.revision_id = c.active_revision_id
 WHERE c.tenant_id = $1 AND c.tombstoned_at IS NULL
 ORDER BY c.provider_config_id ASC
-LIMIT 500
+LIMIT $2 OFFSET $3
 `
 
 // selectProviderConfigRevisionsQuery lists a provider config's revision
@@ -81,8 +81,8 @@ SELECT
 FROM identity_provider_config_revisions r
 JOIN identity_provider_configs c ON c.provider_config_id = r.provider_config_id
 WHERE r.provider_config_id = $1 AND c.tenant_id = $2 AND c.tombstoned_at IS NULL
-ORDER BY r.created_at DESC
-LIMIT 200
+ORDER BY r.created_at DESC, r.revision_id ASC
+LIMIT $3 OFFSET $4
 `
 
 // selectProviderConfigConnectionTestMaterialQuery reads the active revision's
@@ -166,6 +166,16 @@ func (s *IdentitySubjectStore) ListProviderConfigs(
 	ctx context.Context,
 	tenantID string,
 ) ([]ProviderConfigDetail, error) {
+	return s.ListProviderConfigsPage(ctx, tenantID, 500, 0)
+}
+
+// ListProviderConfigsPage returns one bounded page of non-tombstoned provider
+// configs in a tenant, metadata only.
+func (s *IdentitySubjectStore) ListProviderConfigsPage(
+	ctx context.Context,
+	tenantID string,
+	limit, offset int,
+) ([]ProviderConfigDetail, error) {
 	if s.database == nil {
 		return nil, errors.New("identity subject store database is required")
 	}
@@ -173,7 +183,9 @@ func (s *IdentitySubjectStore) ListProviderConfigs(
 	if tenantID == "" {
 		return nil, errors.New("tenant_id is required")
 	}
-	rows, err := s.database.QueryContext(ctx, selectProviderConfigsQuery, tenantID)
+	limit = clampIdentityListPageLimit(limit, 100, 501)
+	offset = max(offset, 0)
+	rows, err := s.database.QueryContext(ctx, selectProviderConfigsQuery, tenantID, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list provider configs: %w", err)
 	}
@@ -220,6 +232,16 @@ func (s *IdentitySubjectStore) ListProviderConfigRevisions(
 	ctx context.Context,
 	providerConfigID, tenantID string,
 ) ([]ProviderConfigRevisionItem, error) {
+	return s.ListProviderConfigRevisionsPage(ctx, providerConfigID, tenantID, 200, 0)
+}
+
+// ListProviderConfigRevisionsPage returns one bounded page of revision history
+// for one provider config, metadata only. Never returns sealed_secret.
+func (s *IdentitySubjectStore) ListProviderConfigRevisionsPage(
+	ctx context.Context,
+	providerConfigID, tenantID string,
+	limit, offset int,
+) ([]ProviderConfigRevisionItem, error) {
 	if s.database == nil {
 		return nil, errors.New("identity subject store database is required")
 	}
@@ -228,7 +250,9 @@ func (s *IdentitySubjectStore) ListProviderConfigRevisions(
 	if providerConfigID == "" || tenantID == "" {
 		return nil, errors.New("provider_config_id and tenant_id are required")
 	}
-	rows, err := s.database.QueryContext(ctx, selectProviderConfigRevisionsQuery, providerConfigID, tenantID)
+	limit = clampIdentityListPageLimit(limit, 100, 501)
+	offset = max(offset, 0)
+	rows, err := s.database.QueryContext(ctx, selectProviderConfigRevisionsQuery, providerConfigID, tenantID, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list provider config revisions: %w", err)
 	}

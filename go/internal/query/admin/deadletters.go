@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -46,6 +47,7 @@ func (h *Handler) listDeadLetters(w http.ResponseWriter, r *http.Request) {
 		UpdatedAfter  string `json:"updated_after"`
 		UpdatedBefore string `json:"updated_before"`
 		Limit         int    `json:"limit"`
+		Offset        int    `json:"offset"`
 		TimeoutMS     int    `json:"timeout_ms"`
 	}
 	if err := querycontract.ReadJSON(r, &req); err != nil {
@@ -58,6 +60,10 @@ func (h *Handler) listDeadLetters(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Limit > deadLetterListMaxLimit {
 		querycontract.WriteError(w, http.StatusBadRequest, "limit must be <= 500")
+		return
+	}
+	if req.Offset < 0 {
+		querycontract.WriteError(w, http.StatusBadRequest, "offset must be >= 0")
 		return
 	}
 	if req.TimeoutMS <= 0 {
@@ -87,7 +93,7 @@ func (h *Handler) listDeadLetters(w http.ResponseWriter, r *http.Request) {
 
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
-		writeDeadLetterList(w, req.Limit, false, nil)
+		writeDeadLetterList(w, req.Limit, req.Offset, false, nil)
 		return
 	}
 
@@ -101,6 +107,7 @@ func (h *Handler) listDeadLetters(w http.ResponseWriter, r *http.Request) {
 		AllowedRepositoryIDs: access.GrantedRepositoryIDs(),
 		AllowedScopeIDs:      access.GrantedScopeIDs(),
 		Limit:                req.Limit + 1,
+		Offset:               req.Offset,
 		Timeout:              timeout,
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), timeout)
@@ -115,7 +122,7 @@ func (h *Handler) listDeadLetters(w http.ResponseWriter, r *http.Request) {
 	if truncated {
 		items = items[:req.Limit]
 	}
-	writeDeadLetterList(w, req.Limit, truncated, items)
+	writeDeadLetterList(w, req.Limit, req.Offset, truncated, items)
 }
 
 func optionalRFC3339Time(value string, field string) (*time.Time, error) {
@@ -130,12 +137,15 @@ func optionalRFC3339Time(value string, field string) (*time.Time, error) {
 	return &parsed, nil
 }
 
-func writeDeadLetterList(w http.ResponseWriter, limit int, truncated bool, items []DeadLetterWorkItem) {
+func writeDeadLetterList(w http.ResponseWriter, limit, offset int, truncated bool, items []DeadLetterWorkItem) {
 	querycontract.WriteJSON(w, http.StatusOK, map[string]any{
 		"schema_version": deadLetterListSchemaVersion,
 		"limit":          limit,
+		"offset":         offset,
 		"count":          len(items),
 		"truncated":      truncated,
+		"next_offset":    adminNextOffset(offset, len(items), truncated),
+		"pagination":     pagination.OffsetLowerBound(len(items), limit, offset, truncated, ""),
 		"items":          deadLetterItemsToSlice(items),
 	})
 }

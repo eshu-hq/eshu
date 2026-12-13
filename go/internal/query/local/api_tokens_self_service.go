@@ -4,16 +4,33 @@
 package local
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
+
+const (
+	localAPITokensDefaultLimit = 100
+	localAPITokensMaxLimit     = 500
+)
+
+// PagedAPITokenListStore is an optional extension implemented by stores that
+// support SQL-level limit/offset pagination without changing the frozen v0
+// session admission method set.
+type PagedAPITokenListStore interface {
+	ListAPITokensBySubjectPage(ctx context.Context, subjectIDHash string, asOf time.Time, limit, offset int) ([]IdentityAPITokenListItem, error)
+}
 
 // This file holds the self-service authorization helpers for the generated
 // API-token create/revoke/rotate handlers (issue #5164). They are split out of
@@ -112,4 +129,61 @@ func (h *IdentityHandler) enforceSelfServiceTokenCreateScope(
 	req.UserID = userID
 	req.ServicePrincipalID = ""
 	return true
+}
+
+func (h *IdentityHandler) listAPITokensPage(
+	ctx context.Context,
+	subjectIDHash string,
+	now time.Time,
+	limit, offset int,
+) ([]IdentityAPITokenListItem, bool, pagination.Metadata, error) {
+	if paged, ok := h.Store.(PagedAPITokenListStore); ok {
+		items, err := paged.ListAPITokensBySubjectPage(ctx, subjectIDHash, now, limit+1, offset)
+		if err != nil {
+			return nil, false, pagination.Metadata{}, err
+		}
+		truncated := len(items) > limit
+		if truncated {
+			items = items[:limit]
+		}
+		return items, truncated, pagination.OffsetLowerBound(len(items), limit, offset, truncated, ""), nil
+	}
+	items, err := h.Store.ListAPITokensBySubject(ctx, subjectIDHash, now)
+	if err != nil {
+		return nil, false, pagination.Metadata{}, err
+	}
+	total := len(items)
+	start := min(offset, total)
+	end := min(start+limit, total)
+	truncated := end < total
+	page := items[start:end]
+	return page, truncated, pagination.OffsetExact(len(page), limit, offset, total, truncated, ""), nil
+}
+
+func parseLocalPageParams(r *http.Request, defaultLimit, maxLimit int) (int, int, string) {
+	limit := defaultLimit
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v <= 0 || v > maxLimit {
+			return 0, 0, fmt.Sprintf("limit must be an integer between 1 and %d", maxLimit)
+		}
+		limit = v
+	}
+	offset := 0
+	if raw := strings.TrimSpace(r.URL.Query().Get("offset")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 0 {
+			return 0, 0, "offset must be a non-negative integer"
+		}
+		offset = v
+	}
+	return limit, offset, ""
+}
+
+func localNextOffset(offset, returned int, truncated bool) *int {
+	if !truncated || returned <= 0 {
+		return nil
+	}
+	next := offset + returned
+	return &next
 }

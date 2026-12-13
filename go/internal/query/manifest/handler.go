@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -161,13 +162,19 @@ func (h *Handler) listManifestDependencies(w http.ResponseWriter, r *http.Reques
 		"include_dev_dependencies": includeDev,
 		"freshness":                page.Freshness,
 	}
+	var nextArgs map[string]any
 	if truncated && len(rows) > 0 {
 		last := rows[len(rows)-1]
 		body["next_cursor"] = map[string]string{
 			"after_observed_at": last.ObservedAt,
 			"after_fact_id":     last.FactID,
 		}
+		nextArgs = map[string]any{
+			"after_observed_at": last.ObservedAt,
+			"after_fact_id":     last.FactID,
+		}
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(rows), limit, afterObservedAt != nil, truncated, nextArgs, "")
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		Capability,
@@ -189,6 +196,7 @@ func (h *Handler) writeEmptyManifestDependenciesPage(w http.ResponseWriter, r *h
 		"count":         0,
 		"limit":         limit,
 		"truncated":     false,
+		"pagination":    pagination.CursorLowerBound(0, limit, false, false, nil, ""),
 		"freshness": ManifestDependencyFreshness{
 			FreshnessState: string(querycontract.FreshnessUnavailable),
 		},

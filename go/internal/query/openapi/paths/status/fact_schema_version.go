@@ -21,6 +21,12 @@ const FactSchemaVersion = `
             "in": "query",
             "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 200},
             "description": "Maximum number of fact-kind rows to return."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {"type": "integer", "minimum": 0, "default": 0},
+            "description": "Zero-based fact-kind offset for paging."
           }
         ],
         "responses": {
@@ -48,7 +54,10 @@ const FactSchemaVersion = `
                     "count": {"type": "integer", "description": "Fact-kind rows in this page."},
                     "total_count": {"type": "integer", "description": "Fact-kind rows in the registry."},
                     "limit": {"type": "integer", "description": "Applied page limit."},
-                    "truncated": {"type": "boolean", "description": "True when rows were left out by the limit."}
+                    "offset": {"type": "integer", "description": "Applied zero-based offset."},
+                    "truncated": {"type": "boolean", "description": "True when rows were left out past offset+count."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query/fact_schema_version.go via pagination.OffsetExact."}
                   }
                 }
               }

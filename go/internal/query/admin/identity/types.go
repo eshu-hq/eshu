@@ -110,6 +110,7 @@ type AuditQuery struct {
 	OccurredAfter      time.Time
 	OccurredBefore     time.Time
 	Limit              int
+	Offset             int
 	// OrderDesc requests most-recent-first ordering (occurred_at DESC). The
 	// admin read surface always sets this true so a bounded page shows the
 	// newest events, not the oldest.

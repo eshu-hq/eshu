@@ -28,7 +28,9 @@ const Routes = `
             "required": false,
             "schema": {"type": "string"},
             "description": "Tenant to derive the sign-in posture for. When absent or empty the response is always the safe zero-configuration default — no global cross-tenant scan is performed."
-          }
+          },
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}, "description": "Maximum provider entries to return (1-500, default 100)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "default": 0}, "description": "Zero-based provider offset for paging."}
         ],
         "responses": {
           "200": {
@@ -81,12 +83,19 @@ const Routes = `
                     "self_service_tokens_offered": {
                       "type": "boolean",
                       "description": "Whether an authenticated caller may self-issue a personal API token (issue #5164). Always true today — self-service token creation has no sign-in-policy gate."
-                    }
+                    },
+                    "count": {"type": "integer", "description": "Provider entries returned on this page."},
+                    "limit": {"type": "integer", "description": "Applied page limit (1-500, default 100)."},
+                    "offset": {"type": "integer", "description": "Applied zero-based offset."},
+                    "truncated": {"type": "boolean", "description": "True when more provider entries exist past offset+count."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by listAuthProviders via pagination.OffsetExact."}
                   }
                 }
               }
             }
           },
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "500": {"$ref": "#/components/responses/InternalError"}
         }
       }
@@ -435,6 +444,10 @@ const Routes = `
         "description": "All-scopes admin route that lists invitations within the caller's own tenant/workspace: invite id, role id, status, and lifecycle timestamps. Never returns the invite code, invitee handle, or inviter identity (all stored only as hashes).",
         "operationId": "listAdminInvitations",
         "x-scoped-token-support": true,
+        "parameters": [
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "default": 0}}
+        ],
         "responses": {
           "200": {
             "description": "The tenant's invitations.",
@@ -465,13 +478,19 @@ const Routes = `
                         "required": ["invite_id", "role_id", "status", "expires_at", "created_at", "updated_at", "tenant_id", "workspace_id"]
                       }
                     },
-                    "truncated": {"type": "boolean", "description": "True when the invitation page reached the list cap, per handleListInvitations."}
+                    "count": {"type": "integer", "description": "Invitations returned on this page."},
+                    "limit": {"type": "integer", "description": "Applied page limit (1-500, default 100)."},
+                    "offset": {"type": "integer", "description": "Applied zero-based offset."},
+                    "truncated": {"type": "boolean", "description": "True when more invitations exist past offset+count, per handleListInvitations."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by handleListInvitations."}
                   },
-                  "required": ["invitations", "truncated"]
+                  "required": ["invitations", "count", "limit", "offset", "truncated", "pagination"]
                 }
               }
             }
           },
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "403": {"$ref": "#/components/responses/Forbidden"},
           "500": {"$ref": "#/components/responses/InternalError"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
@@ -882,7 +901,13 @@ const Routes = `
                     "next": {
                       "type": "string",
                       "description": "Relative URL to the next page of results. Present only when more results exist."
-                    }
+                    },
+                    "count": {"type": "integer", "description": "Sessions returned on this page."},
+                    "limit": {"type": "integer", "description": "Applied page limit (1-100, default 20)."},
+                    "offset": {"type": "integer", "description": "Applied zero-based offset."},
+                    "truncated": {"type": "boolean", "description": "True when more sessions exist past offset+count."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the session list handler via pagination.OffsetLowerBound."}
                   }
                 }
               }

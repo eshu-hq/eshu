@@ -12,5 +12,8 @@
 //
 // This package is the single definition site for the proof-read types:
 // core aliases them (type X = apilibadmin.X), so signatures here are
-// wire contracts on both sides. Stdlib only.
+// wire contracts on both sides. All list/query handlers enforce hard page
+// bounds (default 100, max 500; reindex progress default 10, max 100),
+// deterministic offset continuation, and canonical PaginationMetadata
+// (with nested decision evidence bounded to 50 rows per decision). Stdlib only.
 package admin

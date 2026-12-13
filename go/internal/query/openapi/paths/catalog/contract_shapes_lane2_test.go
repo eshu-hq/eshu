@@ -153,18 +153,18 @@ func TestContractShapesLane2Catalog(t *testing.T) {
 		props := lane2PropsOf(t, schema, "extensions")
 		lane2RequireExactKeys(t, props, "extensions",
 			"schema_version", "status", "component_home_configured",
-			"components", "count", "total_count", "limit", "truncated",
-			"policy")
+			"components", "count", "total_count", "limit", "offset", "truncated",
+			"next_offset", "pagination", "policy")
 		lane2RequireScalarTypes(t, props, "extensions", map[string]string{
 			"schema_version": "string", "status": "string",
 			"component_home_configured": "boolean", "components": "array",
 			"count": "integer", "total_count": "integer", "limit": "integer",
-			"truncated": "boolean", "policy": "object",
+			"offset": "integer", "truncated": "boolean", "policy": "object",
 		})
 		lane2RequireDescribed(t, props, "extensions",
 			"schema_version", "status", "component_home_configured",
-			"components", "count", "total_count", "limit", "truncated",
-			"policy")
+			"components", "count", "total_count", "limit", "offset", "truncated",
+			"next_offset", "pagination", "policy")
 
 		comp := lane2ItemsOf(t, lane2Child(t, props, "components", "extensions"), "extensions[]")
 		compProps := lane2PropsOf(t, comp, "extensions[]")
@@ -317,15 +317,15 @@ func TestContractShapesLane2Catalog(t *testing.T) {
 		props := lane2PropsOf(t, schema, "capabilities")
 		lane2RequireExactKeys(t, props, "capabilities",
 			"version", "authorization", "total", "limit", "offset",
-			"truncated", "next_offset", "capabilities")
+			"truncated", "next_offset", "pagination", "capabilities")
 		lane2RequireScalarTypes(t, props, "capabilities", map[string]string{
 			"version": "string", "authorization": "object", "total": "integer",
 			"limit": "integer", "offset": "integer", "truncated": "boolean",
-			"next_offset": "integer", "capabilities": "array",
+			"capabilities": "array",
 		})
 		lane2RequireDescribed(t, props, "capabilities",
 			"version", "authorization", "total", "limit", "offset",
-			"truncated", "next_offset", "capabilities")
+			"truncated", "next_offset", "pagination", "capabilities")
 
 		// Owner: capabilitycatalog.AuthorizationCatalog.
 		auth := lane2Child(t, props, "authorization", "capabilities.auth")

@@ -5,9 +5,18 @@ package query //nolint:dirgate // #6818 move 4b: root auth surface (aliases, for
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
+)
+
+const (
+	authProvidersDefaultLimit = 100
+	authProvidersMaxLimit     = 500
 )
 
 // Fixed messages for the two auth-posture discovery routes (#7674), answered
@@ -86,12 +95,17 @@ func (h *AuthProviderListHandler) Mount(mux *http.ServeMux) {
 
 func (h *AuthProviderListHandler) handleList(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "public, max-age=60")
+	limit, offset, errMsg := parseAuthProvidersPageParams(r)
+	if errMsg != "" {
+		WriteError(w, http.StatusBadRequest, errMsg)
+		return
+	}
 	if h == nil || h.Store == nil {
-		WriteJSON(w, http.StatusOK, authPostureJSON(AuthPosture{
+		WriteJSON(w, http.StatusOK, authPosturePageJSON(AuthPosture{
 			Providers:                []AuthProviderItem{},
 			LocalLoginOffered:        true,
 			SelfServiceTokensOffered: true,
-		}))
+		}, limit, offset))
 		return
 	}
 	tenantID := QueryParam(r, "tenant_id")
@@ -100,16 +114,54 @@ func (h *AuthProviderListHandler) handleList(w http.ResponseWriter, r *http.Requ
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, loginProvidersListFailedMessage)
 		return
 	}
-	WriteJSON(w, http.StatusOK, authPostureJSON(posture))
+	WriteJSON(w, http.StatusOK, authPosturePageJSON(posture, limit, offset))
 }
 
-// authPostureJSON projects AuthPosture into the exact response map shape
-// (rather than relying on struct JSON tags directly) so the wire shape stays
-// an explicit, reviewable contract independent of Go field ordering.
-func authPostureJSON(posture AuthPosture) map[string]any {
+func parseAuthProvidersPageParams(r *http.Request) (int, int, string) {
+	limit := authProvidersDefaultLimit
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v <= 0 || v > authProvidersMaxLimit {
+			return 0, 0, fmt.Sprintf("limit must be an integer between 1 and %d", authProvidersMaxLimit)
+		}
+		limit = v
+	}
+	offset := 0
+	if raw := strings.TrimSpace(r.URL.Query().Get("offset")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 0 {
+			return 0, 0, "offset must be a non-negative integer"
+		}
+		offset = v
+	}
+	return limit, offset, ""
+}
+
+// authPosturePageJSON projects AuthPosture with deterministic offset
+// pagination over providers.
+func authPosturePageJSON(posture AuthPosture, limit, offset int) map[string]any {
+	total := len(posture.Providers)
+	start := min(offset, total)
+	end := min(start+limit, total)
+	page := posture.Providers[start:end]
+	if page == nil {
+		page = []AuthProviderItem{}
+	}
+	truncated := end < total
+	var nextOffset *int
+	if truncated && len(page) > 0 {
+		next := offset + len(page)
+		nextOffset = &next
+	}
 	return map[string]any{
-		"providers":                   posture.Providers,
+		"providers":                   page,
 		"local_login_offered":         posture.LocalLoginOffered,
 		"self_service_tokens_offered": posture.SelfServiceTokensOffered,
+		"count":                       len(page),
+		"limit":                       limit,
+		"offset":                      offset,
+		"truncated":                   truncated,
+		"next_offset":                 nextOffset,
+		"pagination":                  pagination.OffsetExact(len(page), limit, offset, total, truncated, ""),
 	}
 }
