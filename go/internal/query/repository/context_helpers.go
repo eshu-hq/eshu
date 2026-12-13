@@ -41,7 +41,7 @@ func queryRepoEntryPointsBounded(ctx context.Context, reader querycontract.Graph
 		WHERE fn.name IN ['main', 'handler', 'app', 'create_app', 'lambda_handler',
 		                   'Main', 'Handler', 'App', 'CreateApp', 'LambdaHandler']
 		RETURN fn.name AS name, f.relative_path AS relative_path, fn.language AS language
-		ORDER BY fn.name
+		ORDER BY fn.name, f.relative_path, fn.language
 		LIMIT $limit
 	`, queryParams)
 	if err != nil {
@@ -96,7 +96,7 @@ func queryRepoLanguageDistribution(ctx context.Context, reader querycontract.Gra
 		MATCH (r:Repository {id: $repo_id})-[:REPO_CONTAINS]->(f:File)
 		WHERE f.language IS NOT NULL
 		RETURN f.language AS language, count(f) AS file_count
-		ORDER BY file_count DESC
+		ORDER BY file_count DESC, language
 		LIMIT $limit
 	`, queryParams)
 	if err != nil {
@@ -125,13 +125,25 @@ func QueryRepoDependencies(ctx context.Context, reader querycontract.GraphQuery,
 	return rows, degraded
 }
 
+// QueryRepoDependenciesBounded returns outgoing repository dependencies along
+// with degraded and truncated flags so callers never silently stop at the
+// 500-row cap.
+func QueryRepoDependenciesBounded(ctx context.Context, reader querycontract.GraphQuery, params map[string]any) ([]map[string]any, bool, bool) {
+	return queryRepoDependenciesBounded(ctx, reader, params)
+}
+
 func queryRepoDependenciesBounded(ctx context.Context, reader querycontract.GraphQuery, params map[string]any) ([]map[string]any, bool, bool) {
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	if access.Empty() {
+		return make([]map[string]any, 0), false, false
+	}
 	// The type alternation is the #10826 single source, so this read agrees
 	// with the read-model count byte-for-byte.
-	queryParams := querycontract.CopyMap(params)
+	queryParams := access.GraphParams(querycontract.CopyMap(params))
 	queryParams["limit"] = repoDependenciesLimit + 1
 	rows, err := reader.Run(ctx, `
 		MATCH (r:Repository {id: $repo_id})-[rel:`+repository.RepositoryDependencyRelationshipCypherAlternation()+`]->(target:Repository)
+		`+access.GraphWhereClause("target")+`
 		RETURN type(rel) AS type, target.name AS target_name,
 		       target.id AS target_id, rel.evidence_type AS evidence_type,
 		       rel.resolved_id AS resolved_id,
@@ -141,12 +153,13 @@ func queryRepoDependenciesBounded(ctx context.Context, reader querycontract.Grap
 		       rel.evidence_kinds AS evidence_kinds,
 		       rel.resolution_source AS resolution_source,
 		       rel.rationale AS rationale
-		ORDER BY type, target_name
+		ORDER BY type, target_name, target_id, resolved_id
 		LIMIT $limit
 	`, queryParams)
 	if err != nil {
 		return make([]map[string]any, 0), true, false
 	}
+	rows = filterRepoRelationshipTargetRowsForAccess(rows, "target_id", access)
 	truncated := len(rows) > repoDependenciesLimit
 	if truncated {
 		rows = rows[:repoDependenciesLimit]
@@ -168,12 +181,17 @@ func queryRepoDependenciesBounded(ctx context.Context, reader querycontract.Grap
 		copyRelationshipEvidenceMetadata(entry, row)
 		result = append(result, entry)
 	}
-	return filterRepoRelationshipTargetRowsForAccess(result, "target_id", querycontract.RepositoryAccessFilterFromContext(ctx)), false, truncated
+	return result, false, truncated
 }
 
 func queryRepoRelationshipOverview(ctx context.Context, reader querycontract.GraphQuery, params map[string]any) ([]map[string]any, bool, bool) {
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	if access.Empty() {
+		return make([]map[string]any, 0), false, false
+	}
 	outgoing, outgoingDegraded, outgoingTruncated := queryRepoRelationshipOverviewDirection(ctx, reader, params, `
 		MATCH (r:Repository {id: $repo_id})-[rel:`+repository.RepositoryDependencyRelationshipCypherAlternation()+`]->(target:Repository)
+		`+access.GraphWhereClause("target")+`
 		RETURN 'outgoing' AS direction,
 		       type(rel) AS type,
 		       r.name AS source_name,
@@ -188,11 +206,12 @@ func queryRepoRelationshipOverview(ctx context.Context, reader querycontract.Gra
 		       rel.evidence_kinds AS evidence_kinds,
 		       rel.resolution_source AS resolution_source,
 		       rel.rationale AS rationale
-		ORDER BY type, target_name
+		ORDER BY type, target_name, target_id, resolved_id
 		LIMIT $limit
 	`)
 	incoming, incomingDegraded, incomingTruncated := queryRepoRelationshipOverviewDirection(ctx, reader, params, `
 		MATCH (r:Repository {id: $repo_id})<-[rel:`+repository.RepositoryDependencyRelationshipCypherAlternation()+`]-(source:Repository)
+		`+access.GraphWhereClause("source")+`
 		RETURN 'incoming' AS direction,
 		       type(rel) AS type,
 		       source.name AS source_name,
@@ -207,7 +226,7 @@ func queryRepoRelationshipOverview(ctx context.Context, reader querycontract.Gra
 		       rel.evidence_kinds AS evidence_kinds,
 		       rel.resolution_source AS resolution_source,
 		       rel.rationale AS rationale
-		ORDER BY type, source_name
+		ORDER BY type, source_name, source_id, resolved_id
 		LIMIT $limit
 	`)
 	var combined []map[string]any
@@ -216,16 +235,21 @@ func queryRepoRelationshipOverview(ctx context.Context, reader querycontract.Gra
 	} else {
 		combined = append(outgoing, incoming...)
 	}
-	return filterRepoRelationshipOverviewRowsForAccess(combined, querycontract.StringVal(params, "repo_id"), querycontract.RepositoryAccessFilterFromContext(ctx)), outgoingDegraded || incomingDegraded, outgoingTruncated || incomingTruncated
+	return combined, outgoingDegraded || incomingDegraded, outgoingTruncated || incomingTruncated
 }
 
 func queryRepoRelationshipOverviewDirection(ctx context.Context, reader querycontract.GraphQuery, params map[string]any, cypher string) ([]map[string]any, bool, bool) {
-	queryParams := querycontract.CopyMap(params)
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	if access.Empty() {
+		return make([]map[string]any, 0), false, false
+	}
+	queryParams := access.GraphParams(querycontract.CopyMap(params))
 	queryParams["limit"] = repoRelationshipOverviewDirectionLimit + 1
 	rows, err := reader.Run(ctx, cypher, queryParams)
 	if err != nil {
 		return make([]map[string]any, 0), true, false
 	}
+	rows = filterRepoRelationshipOverviewRowsForAccess(rows, querycontract.StringVal(params, "repo_id"), access)
 	truncated := len(rows) > repoRelationshipOverviewDirectionLimit
 	if truncated {
 		rows = rows[:repoRelationshipOverviewDirectionLimit]
@@ -292,17 +316,23 @@ func queryRepoSourceToolBreakdownBounded(ctx context.Context, reader querycontra
 }
 
 func queryRepoConsumers(ctx context.Context, reader querycontract.GraphQuery, params map[string]any) ([]map[string]any, bool, bool) {
-	queryParams := querycontract.CopyMap(params)
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	if access.Empty() {
+		return make([]map[string]any, 0), false, false
+	}
+	queryParams := access.GraphParams(querycontract.CopyMap(params))
 	queryParams["limit"] = repoConsumersLimit + 1
 	rows, err := reader.Run(ctx, `
 		MATCH (r:Repository {id: $repo_id})<-[rel:`+repository.RepositoryDependencyRelationshipCypherAlternation()+`]-(consumer:Repository)
+		`+access.GraphWhereClause("consumer")+`
 		RETURN consumer.name AS consumer_name, consumer.id AS consumer_id
-		ORDER BY consumer_name
+		ORDER BY consumer_name, consumer_id
 		LIMIT $limit
 	`, queryParams)
 	if err != nil {
 		return make([]map[string]any, 0), true, false
 	}
+	rows = filterRepoRelationshipTargetRowsForAccess(rows, "consumer_id", access)
 	truncated := len(rows) > repoConsumersLimit
 	if truncated {
 		rows = rows[:repoConsumersLimit]
@@ -318,7 +348,7 @@ func queryRepoConsumers(ctx context.Context, reader querycontract.GraphQuery, pa
 			"id":   querycontract.StringVal(row, "consumer_id"),
 		})
 	}
-	return filterRepoRelationshipTargetRowsForAccess(result, "id", querycontract.RepositoryAccessFilterFromContext(ctx)), false, truncated
+	return result, false, truncated
 }
 
 // filterRepoRelationshipTargetRowsForAccess drops repository-relationship rows
@@ -378,65 +408,6 @@ func repositoryRelationshipEndpointAllowed(repoID, anchorRepoID string, access q
 		return true
 	}
 	return impact.RepoIDAllowed(repoID, access)
-}
-
-// filterRepositoryRelationshipReadModelForAccess binds every related-repository
-// endpoint carried by the read-model relationship rows and consumers to the
-// caller's grant (#5167 W3 P0, fourth vector). The Postgres read-model path is
-// the production-primary source for GET /repositories/{id}/context's
-// relationships, relationship_overview, and consumers -- the read-model SQL
-// anchors only on source_repo_id/target_repo_id = $anchor and applies no
-// predicate to the FAR endpoint, and the deployable-unit merge
-// (mergeRepositoryDeployableUnitRelationships) folds in graph rows through the
-// unfiltered inner queryRepoRelationshipOverviewDirection. Filtering the merged
-// read model here, before context.go derives any result[] field from
-// it, closes all three emit sites at once: relationship_overview and the
-// legacy dependencies both derive from the filtered Relationships (anchor-aware
-// -- the grant-verified anchor endpoint stays, the far endpoint must be in
-// grant), and Consumers are filtered by their sole repository id. Deny-by-
-// default when scoped; an all-scopes/shared/admin caller is unaffected
-// (returned unchanged), so non-scoped callers see no regression. Available is
-// carried through unchanged: an in-grant read model stays authoritative even
-// when every cross-tenant row is dropped, so the handler does not fall back to
-// the graph and re-run the (already grant-bound) helpers.
-func filterRepositoryRelationshipReadModelForAccess(
-	readModel *repository.RepositoryRelationshipReadModel,
-	anchorRepoID string,
-	access querycontract.RepositoryAccessFilter,
-) *repository.RepositoryRelationshipReadModel {
-	if readModel == nil || !access.Scoped() {
-		return readModel
-	}
-	return &repository.RepositoryRelationshipReadModel{
-		Available:     readModel.Available,
-		Relationships: filterRepoRelationshipOverviewRowsForAccess(readModel.Relationships, anchorRepoID, access),
-		Consumers:     filterRepoRelationshipTargetRowsForAccess(readModel.Consumers, "id", access),
-	}
-}
-
-// repositoryReadModelDependencies returns outgoing rows in the legacy
-// repository dependency shape.
-func repositoryReadModelDependencies(readModel *repository.RepositoryRelationshipReadModel) []map[string]any {
-	if readModel == nil {
-		return nil
-	}
-	dependencies := make([]map[string]any, 0, len(readModel.Relationships))
-	for _, row := range readModel.Relationships {
-		if querycontract.StringVal(row, "direction") != "outgoing" {
-			continue
-		}
-		dependency := map[string]any{
-			"type":        querycontract.StringVal(row, "type"),
-			"target_name": querycontract.StringVal(row, "target_name"),
-			"target_id":   querycontract.StringVal(row, "target_id"),
-		}
-		if evidenceType := querycontract.StringVal(row, "evidence_type"); evidenceType != "" {
-			dependency["evidence_type"] = evidenceType
-		}
-		copyRelationshipEvidenceMetadata(dependency, row)
-		dependencies = append(dependencies, dependency)
-	}
-	return dependencies
 }
 
 // The following lowercase twins keep every in-package caller unchanged after

@@ -171,7 +171,10 @@ func (h *Handler) listCatalogWorkloads(
 	limit int,
 	offset int,
 ) ([]catalogWorkload, bool, error) {
-	graphWorkloads, graphTruncated, err := h.listCatalogWorkloadsFromGraph(ctx, limit, offset)
+	if querycontract.RepositoryAccessFilterFromContext(ctx).Empty() {
+		return []catalogWorkload{}, false, nil
+	}
+	graphWorkloads, graphTruncated, err := h.collectCatalogGraphWorkloads(ctx, limit, offset)
 	if err != nil {
 		return nil, false, err
 	}
@@ -179,17 +182,12 @@ func (h *Handler) listCatalogWorkloads(
 	if err != nil {
 		return nil, false, err
 	}
-	if offset > 0 {
-		if offset >= len(identityWorkloads) {
-			identityWorkloads = nil
-		} else {
-			identityWorkloads = identityWorkloads[offset:]
-		}
-	}
-	merged, mergeTruncated := mergeCatalogWorkloads(graphWorkloads, identityWorkloads, limit)
+	merged := mergeCatalogWorkloadsAll(graphWorkloads, identityWorkloads)
 	merged = filterCatalogWorkloadsForAccess(ctx, merged)
 	merged = normalizeCatalogWorkloads(merged)
-	return merged, graphTruncated || identityTruncated || mergeTruncated, nil
+	sortCatalogWorkloads(merged)
+	page, truncated := sliceCatalogWorkloads(merged, limit, offset, graphTruncated || identityTruncated)
+	return page, truncated, nil
 }
 
 // filterCatalogWorkloadsForAccess drops workload rows whose owning
@@ -390,11 +388,10 @@ func (r *catalogResponse) finish() {
 	r.Pagination, r.NextOffset = catalogPagination(max(len(r.Repositories), len(r.Workloads)), r.Limit, r.Offset, r.Truncated)
 }
 
-func mergeCatalogWorkloads(
+func mergeCatalogWorkloadsAll(
 	graphWorkloads []catalogWorkload,
 	identityWorkloads []catalogWorkload,
-	limit int,
-) ([]catalogWorkload, bool) {
+) []catalogWorkload {
 	seen := make(map[string]struct{}, len(graphWorkloads))
 	merged := make([]catalogWorkload, 0, len(graphWorkloads)+len(identityWorkloads))
 	for _, workload := range graphWorkloads {
@@ -409,6 +406,15 @@ func mergeCatalogWorkloads(
 		seen[key] = struct{}{}
 		merged = append(merged, workload)
 	}
+	return merged
+}
+
+func mergeCatalogWorkloads(
+	graphWorkloads []catalogWorkload,
+	identityWorkloads []catalogWorkload,
+	limit int,
+) ([]catalogWorkload, bool) {
+	merged := mergeCatalogWorkloadsAll(graphWorkloads, identityWorkloads)
 	if len(merged) <= limit {
 		return merged, false
 	}

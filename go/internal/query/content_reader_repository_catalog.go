@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 )
 
@@ -81,8 +82,12 @@ func (cr *ContentReader) ListWorkloadIdentities(
 	if limit <= 0 {
 		return nil, false, nil
 	}
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	if access.Empty() {
+		return nil, false, nil
+	}
 
-	rows, err := cr.db.QueryContext(ctx, `
+	query := `
 		SELECT DISTINCT entity_key AS workload_name,
 		       coalesce(scope.payload->>'repo_id', scope.payload->>'id', scope.scope_id) AS repo_id,
 		       coalesce(scope.payload->>'name', scope.payload->>'repo_name', scope.payload->>'repo_slug', scope.scope_id) AS repo_name
@@ -92,9 +97,22 @@ func (cr *ContentReader) ListWorkloadIdentities(
 		WHERE scope.scope_kind = 'repository'
 		  AND facts.fact_kind = 'reducer_workload_identity'
 		  AND NOT facts.is_tombstone
+	`
+	args := []any{limit + 1}
+	if access.Scoped() {
+		query += `
+		  AND (
+			coalesce(scope.payload->>'repo_id', scope.payload->>'id', scope.scope_id) = ANY($2) OR
+			scope.scope_id = ANY($3)
+		  )
+		`
+		args = append(args, array.Of(access.AllowedRepositoryIDs), array.Of(access.AllowedScopeIDs))
+	}
+	query += `
 		ORDER BY workload_name, repo_name
 		LIMIT $1
-	`, limit+1)
+	`
+	rows, err := cr.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, false, fmt.Errorf("list workload identities: %w", err)
 	}

@@ -172,6 +172,7 @@ func WorkloadContextResultLimits(ctx map[string]any, workloadID, surface string)
 		BoolVal(ctx, "consumer_repositories_truncated") ||
 		BoolVal(ctx, "provisioning_source_chains_truncated") ||
 		slices.Contains(limitations, "infrastructure_truncated") ||
+		slices.Contains(limitations, "relationships_truncated") ||
 		HasDeploymentArtifactBound(limitations)
 	truncated := instTrunc || depTrunc || conTrunc || hostTrunc || entryTrunc || pathTrunc || budgetTrunc || upstreamTruncated
 	drilldownTool := "get_workload_story"

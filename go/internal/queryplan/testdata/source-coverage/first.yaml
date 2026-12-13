@@ -6,12 +6,12 @@ source_coverage:
         count: 1
         non_hot:
           class: label_inventory
-          source_sha256: 9e33fab95c8253328dec32aafbd304d0d427d0a3258602f166eafa13cae35d8d
+          source_sha256: d1727b70ea58111bfd235390cf6aacba7d4ff7898ddef65c295a241cc2251488
           label: "Repository"
           max_results: 5001
   - file: repository/catalog_workload_environments.go
     calls:
-      - {symbol: "(*Handler).assembleCatalogWorkloadsFromGraph", count: 1, non_hot: {class: label_inventory, source_sha256: 6306204c2090823c67a5140f16824c7a3c501da48a5edb24040d084e4593a012, label: "Workload", max_results: 5001}}
+      - {symbol: "(*Handler).assembleCatalogWorkloadsFromGraph", count: 1, non_hot: {class: label_inventory, source_sha256: 99e77456d5eb3511e69d299211402760cab7dfadf99c09b8ed4a1baae60cce65, label: "Workload", max_results: 5001}}
       - {symbol: "(*Handler).catalogWorkloadEnrichments", count: 4, source_sha256: 50f2c427ab6e827db20f247da3e5d0f993185f031e3e0db185787401e31244cd, entry_ids: [QP-DEPLOY-CATALOG-ENV, QP-DEPLOY-CATALOG-WORKLOAD-REPO, QP-DEPLOY-CATALOG-WORKLOAD-INSTANCE, QP-DEPLOY-CATALOG-WORKLOAD-SIBLINGS]}
   - file: impact/deployment/cloud_resource_candidates.go
     calls:

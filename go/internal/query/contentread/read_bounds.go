@@ -51,21 +51,44 @@ type entityContentReadResponse struct {
 	SourceMaxBytes   int  `json:"source_max_bytes,omitempty"`
 }
 
-// clipUTF8Prefix slices s[start:end] without splitting a multi-byte UTF-8 rune
-// at end. When end falls inside a rune and backing up reaches start, it keeps
-// raw bytes so non-UTF-8 or tiny max_bytes windows still make forward progress.
+// isValidUTF8Offset reports whether offset falls on a UTF-8 rune boundary in s
+// (or at/past EOF). Non-UTF-8 byte payloads are always accepted so raw binary
+// content stays readable.
+func isValidUTF8Offset(s string, offset int) bool {
+	if offset <= 0 || offset >= len(s) {
+		return true
+	}
+	if utf8.RuneStart(s[offset]) {
+		return true
+	}
+	return !utf8.ValidString(s)
+}
+
+// clipUTF8Window slices s[start:end] without splitting a multi-byte UTF-8 rune.
+// When start falls inside a UTF-8 rune it backs up to the rune start; when end
+// falls inside a rune and backing up reaches start (e.g. maxBytes is 1..3 on a
+// wider rune), it extends end to the end of that rune so valid UTF-8 is never
+// split into U+FFFD while still guaranteeing forward progress.
 func clipUTF8Window(s string, start, maxBytes int) (window string, end int) {
 	if start >= len(s) || maxBytes <= 0 {
 		return "", min(start, len(s))
 	}
+	if start > 0 && !utf8.RuneStart(s[start]) && utf8.ValidString(s) {
+		for start > 0 && !utf8.RuneStart(s[start]) {
+			start--
+		}
+	}
 	end = min(start+maxBytes, len(s))
-	if end < len(s) {
+	if end < len(s) && !utf8.RuneStart(s[end]) {
 		adjusted := end
 		for adjusted > start && !utf8.RuneStart(s[adjusted]) {
 			adjusted--
 		}
 		if adjusted > start {
 			end = adjusted
+		} else {
+			_, size := utf8.DecodeRuneInString(s[start:])
+			end = min(start+size, len(s))
 		}
 	}
 	return s[start:end], end
@@ -123,11 +146,18 @@ func resolveFileLinesWindow(startLine, endLine int) (reqStart, reqEnd, effective
 	return startLine, endLine, effectiveStart, false
 }
 
+func splitFileLines(content string) []string {
+	if content == "" {
+		return nil
+	}
+	return strings.Split(strings.TrimSuffix(content, "\n"), "\n")
+}
+
 func boundFileLinesRead(fc querycontract.FileContent, effectiveStart int, clamped bool) fileLinesReadResponse {
 	if !clamped {
 		return fileLinesReadResponse{FileContent: fc}
 	}
-	lines := strings.Split(fc.Content, "\n")
+	lines := splitFileLines(fc.Content)
 	if fc.LineCount > ContentFileLinesMaxSpan || len(lines) > ContentFileLinesMaxSpan {
 		if len(lines) > ContentFileLinesMaxSpan {
 			lines = lines[:ContentFileLinesMaxSpan]

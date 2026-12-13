@@ -37,7 +37,7 @@ func (s *boundedReadTestStore) GetFileLines(_ context.Context, _, _ string, star
 		return nil, nil
 	}
 	cp := *s.file
-	lines := strings.Split(cp.Content, "\n")
+	lines := splitFileLines(cp.Content)
 	if startLine < 1 {
 		startLine = 1
 	}
@@ -248,5 +248,103 @@ func TestContentHandlerReadEntityCapsSourceCache(t *testing.T) {
 	}
 	if got, want := resp["source_max_bytes"], float64(ContentEntitySourceMaxBytes); got != want {
 		t.Fatalf("source_max_bytes = %#v, want %v", got, want)
+	}
+}
+
+func TestContentHandlerReadFileUTF8EdgeCases(t *testing.T) {
+	t.Parallel()
+
+	multiByte := "😀αβc"
+	store := &boundedReadTestStore{
+		file: &querycontract.FileContent{
+			RepoID:       "repository:r_1",
+			RelativePath: "utf8.txt",
+			Content:      multiByte,
+			LineCount:    1,
+		},
+	}
+	handler := &ContentHandler{Content: store}
+
+	// Mid-rune byte_offset (bytes 1, 2, 3 inside 4-byte emoji) must be rejected cleanly with 400.
+	for _, midOffset := range []int{1, 2, 3, 5} {
+		body := fmt.Sprintf(`{"repo_id":"repository:r_1","relative_path":"utf8.txt","byte_offset":%d,"max_bytes":16}`, midOffset)
+		w := httptest.NewRecorder()
+		handler.readFile(w, httptest.NewRequest(http.MethodPost, "/api/v0/content/files/read", bytes.NewBufferString(body)))
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("mid-rune offset %d status = %d, want 400; body = %s", midOffset, w.Code, w.Body.String())
+		}
+	}
+
+	// Tiny max_bytes (1, 2, 3) must extend to rune end so valid UTF-8 is never split into U+FFFD.
+	for _, maxBytes := range []int{1, 2, 3} {
+		var reassembled strings.Builder
+		offset := 0
+		for step := 0; step < 20; step++ {
+			body := fmt.Sprintf(`{"repo_id":"repository:r_1","relative_path":"utf8.txt","byte_offset":%d,"max_bytes":%d}`, offset, maxBytes)
+			w := httptest.NewRecorder()
+			handler.readFile(w, httptest.NewRequest(http.MethodPost, "/api/v0/content/files/read", bytes.NewBufferString(body)))
+			if w.Code != http.StatusOK {
+				t.Fatalf("max_bytes=%d step=%d status = %d, want 200; body = %s", maxBytes, step, w.Code, w.Body.String())
+			}
+			var page map[string]any
+			if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			chunk := page["content"].(string)
+			if !utf8.ValidString(chunk) || strings.ContainsRune(chunk, utf8.RuneError) {
+				t.Fatalf("max_bytes=%d step=%d returned invalid UTF-8 chunk %q", maxBytes, step, chunk)
+			}
+			reassembled.WriteString(chunk)
+			if page["truncated"] != true {
+				break
+			}
+			nextOff, ok := page["next_byte_offset"].(float64)
+			if !ok || int(nextOff) <= offset {
+				t.Fatalf("max_bytes=%d step=%d invalid next_byte_offset=%#v (prev %d)", maxBytes, step, page["next_byte_offset"], offset)
+			}
+			offset = int(nextOff)
+		}
+		if reassembled.String() != multiByte {
+			t.Fatalf("max_bytes=%d reassembled = %q, want %q", maxBytes, reassembled.String(), multiByte)
+		}
+	}
+}
+
+func TestContentHandlerReadFileLinesTrailingNewlineNoOffByOne(t *testing.T) {
+	t.Parallel()
+
+	// Exact 500-line file with a POSIX trailing newline must NOT report truncated.
+	lines500 := make([]string, ContentFileLinesMaxSpan)
+	for i := range lines500 {
+		lines500[i] = fmt.Sprintf("line-%d", i+1)
+	}
+	store := &boundedReadTestStore{
+		file: &querycontract.FileContent{
+			RepoID:       "repository:r_1",
+			RelativePath: "exact500.go",
+			Content:      strings.Join(lines500, "\n") + "\n",
+			LineCount:    ContentFileLinesMaxSpan,
+		},
+	}
+	handler := &ContentHandler{Content: store}
+
+	w := httptest.NewRecorder()
+	handler.readFileLines(w, httptest.NewRequest(http.MethodPost, "/api/v0/content/files/lines",
+		bytes.NewBufferString(`{"repo_id":"repository:r_1","relative_path":"exact500.go","start_line":1,"end_line":600}`)))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", w.Code, w.Body.String())
+	}
+	var resp map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if resp["truncated"] == true {
+		t.Fatalf("exact 500-line file with trailing newline unexpectedly truncated: %#v", resp)
+	}
+	if _, hasNext := resp["next_start_line"]; hasNext {
+		t.Fatalf("exact 500-line file unexpectedly set next_start_line: %#v", resp["next_start_line"])
+	}
+	if got, want := resp["line_count"], float64(ContentFileLinesMaxSpan); got != want {
+		t.Fatalf("line_count = %#v, want %#v", got, want)
 	}
 }

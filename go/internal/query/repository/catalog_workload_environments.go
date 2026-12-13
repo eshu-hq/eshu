@@ -41,6 +41,17 @@ const catalogWorkloadBaseCypher = `
 	LIMIT $limit
 `
 
+const catalogWorkloadScopedBaseCypher = `
+	MATCH (repo:Repository)-[:DEFINES]->(w:Workload)
+	WHERE (repo.id IN $allowed_repository_ids OR repo.id IN $allowed_scope_ids)
+	RETURN DISTINCT w.id AS id,
+	       w.name AS name,
+	       coalesce(w.kind, 'workload') AS kind
+	ORDER BY name, id
+	SKIP $offset
+	LIMIT $limit
+`
+
 // catalogWorkloadRepoCypher and the instance/evidence enrichments below are
 // bounded to the workload ids returned by catalogWorkloadBaseCypher via the
 // $ids parameter. The base query already applies $limit, but the enrichments
@@ -139,7 +150,17 @@ func (h *Handler) assembleCatalogWorkloadsFromGraph(
 	limit int,
 	offset int,
 ) ([]catalogWorkload, bool, error) {
-	baseRows, err := h.Neo4j.Run(ctx, catalogWorkloadBaseCypher, map[string]any{"offset": offset, "limit": limit + 1})
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	if access.Empty() {
+		return []catalogWorkload{}, false, nil
+	}
+	cypher := catalogWorkloadBaseCypher
+	params := map[string]any{"offset": offset, "limit": limit + 1}
+	if access.Scoped() {
+		cypher = catalogWorkloadScopedBaseCypher
+		params = access.GraphParams(params)
+	}
+	baseRows, err := h.Neo4j.Run(ctx, cypher, params)
 	if err != nil {
 		return nil, false, err
 	}

@@ -38,7 +38,7 @@ func contentTools() []ToolDefinition {
 		},
 		{
 			Name:        "get_file_lines",
-			Description: "Return a line range for a repo-relative file using a repository selector plus relative path." + indexedFilesRule,
+			Description: "Return a bounded line range (up to 500 lines per call) for a repo-relative file using a repository selector plus relative path. Wider ranges are clamped to 500 lines with truncated=true and next_start_line." + indexedFilesRule,
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -65,7 +65,7 @@ func contentTools() []ToolDefinition {
 		},
 		{
 			Name:        "get_entity_content",
-			Description: "Return source for a content-bearing graph entity.",
+			Description: "Return bounded source for a content-bearing graph entity. source_cache is capped at 65,536 bytes (64 KiB) with source_truncated=true, source_total_bytes, and source_max_bytes when exceeded; use get_file_lines or get_file_content for larger bodies.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{

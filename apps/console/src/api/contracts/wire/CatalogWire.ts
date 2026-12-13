@@ -8,6 +8,20 @@ export type CatalogWire = {
   readonly counts?: Readonly<Record<string, number>>;
   readonly limit?: number;
   readonly limitations?: ReadonlyArray<string>;
+  readonly next_offset?: number;
+  readonly offset?: number;
+  readonly pagination?: {
+    readonly current_page: number;
+    readonly has_more: boolean;
+    readonly limit: number;
+    readonly mode: "offset" | "cursor";
+    readonly next_args?: Readonly<Record<string, unknown>>;
+    readonly returned: number;
+    readonly suggested_rollup_tool?: string;
+    readonly total_count: number;
+    readonly total_count_accuracy: "exact" | "lower_bound" | "estimate";
+    readonly total_pages: number;
+  };
   readonly repositories?: ReadonlyArray<{
     readonly group_key?: string;
     readonly group_kind?: "cluster" | "source" | "dependency" | "unknown";
@@ -48,6 +62,7 @@ export type CatalogWire = {
     readonly category?: string;
     readonly domain?: string;
     readonly environments?: ReadonlyArray<string>;
+    readonly environments_truncated?: boolean;
     readonly id?: string;
     readonly instance_count?: number;
     readonly kind?: string;
@@ -64,6 +79,7 @@ export type CatalogWire = {
     readonly category?: string;
     readonly domain?: string;
     readonly environments?: ReadonlyArray<string>;
+    readonly environments_truncated?: boolean;
     readonly id?: string;
     readonly instance_count?: number;
     readonly kind?: string;

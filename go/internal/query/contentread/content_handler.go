@@ -121,6 +121,10 @@ func (h *ContentHandler) readFile(w http.ResponseWriter, r *http.Request) {
 		querycontract.WriteError(w, http.StatusNotFound, "file not found")
 		return
 	}
+	if !isValidUTF8Offset(fc.Content, req.ByteOffset) {
+		querycontract.WriteError(w, http.StatusBadRequest, "byte_offset must fall on a UTF-8 character boundary")
+		return
+	}
 
 	resp := boundFileContentRead(*fc, req.ByteOffset, maxBytes)
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from exact file content lookup"))
