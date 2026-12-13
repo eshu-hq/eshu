@@ -18,7 +18,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
-const defaultAuthorizationCatalogPolicyRevisionHash = "sha256:265db573b8e128c231453ecca9b0ce50211b2fc08d57eca80e06de5d0fc4bb5f"
+var defaultAuthorizationCatalogPolicyRevisionHash = func() string {
+	sum := sha256.Sum256([]byte(BootstrapAdminTenantID + ":" + BootstrapAdminWorkspaceID))
+	return "sha256:" + hex.EncodeToString(sum[:])
+}()
 
 // ReconcileBuiltInAuthorizationCatalog backfills the catalog roles and grants
 // for every active tenant. It only inserts missing built-in rows; custom rows,
@@ -85,7 +88,7 @@ func scanAuthorizationCatalogTenants(ctx context.Context, rows db.Rows) ([]autho
 		if tenant.policyRevisionHash == "" {
 			tenant.policyRevisionHash = defaultAuthorizationCatalogPolicyRevisionHash
 			slog.WarnContext(ctx,
-				"legacy tenant has no policy revision; using bootstrap authorization catalog policy",
+				"legacy tenant has no policy revision; falling back to default bootstrap authorization catalog policy",
 				"tenant_id", tenant.tenantID,
 				"policy_revision_hash", tenant.policyRevisionHash,
 			)
@@ -227,3 +230,48 @@ func authorizationCatalogGrantID(roleID, feature, dataClass, scopeClass string) 
 	sum := sha256.Sum256([]byte(strings.Join([]string{roleID, feature, dataClass, scopeClass}, "\x00")))
 	return "catalog:" + hex.EncodeToString(sum[:])
 }
+
+const listActiveTenantPolicyRevisionsQuery = `
+SELECT tenant_id, policy_revision_hash
+FROM tenants
+WHERE status = 'active'
+  AND tombstoned_at IS NULL
+ORDER BY tenant_id ASC
+`
+
+const seedBuiltInAuthorizationRoleQuery = `
+INSERT INTO identity_roles (
+    tenant_id,
+    role_id,
+    role_key_hash,
+    status,
+    built_in,
+    policy_revision_hash,
+    created_at,
+    updated_at,
+    tombstoned_at
+) VALUES ($1, $2, $3, 'active', true, $4, $5, $5, NULL)
+ON CONFLICT (tenant_id, role_id) DO NOTHING
+`
+
+const seedBuiltInAuthorizationGrantQuery = `
+INSERT INTO identity_role_grants (
+    tenant_id,
+    role_id,
+    grant_id,
+    action,
+    feature,
+    data_class,
+    scope_class,
+    scope_id_hash,
+    repository_id_hash,
+    status,
+    policy_revision_hash,
+    effective_at,
+    expires_at,
+    tombstoned_at,
+    created_at,
+    updated_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, NULL, 'active', $8, $9, NULL, NULL, $9, $9)
+ON CONFLICT (tenant_id, role_id, grant_id) DO NOTHING
+`

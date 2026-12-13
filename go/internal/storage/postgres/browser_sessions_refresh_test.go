@@ -95,15 +95,18 @@ func TestBrowserSessionStoreUpdatesOIDCSessionAuthProof(t *testing.T) {
 	store := NewBrowserSessionStore(db)
 
 	err := store.UpdateOIDCSessionAuthProof(context.Background(), OIDCSessionAuthProofUpdate{
-		SessionHash:             "sha256:session1",
-		ExternalAuthValidatedAt: now,
-		ExternalAuthStaleAfter:  now.Add(15 * time.Minute),
-		PolicyRevisionHash:      "sha256:policy-v2",
-		ExternalGroupHashes:     []string{"sha256:group"},
-		RoleIDs:                 []string{"developer"},
-		AllowedScopeIDs:         []string{"scope_a"},
-		AllowedRepositoryIDs:    []string{"repo_a"},
-		UpdatedAt:               now,
+		SessionHash:                  "sha256:session1",
+		ExternalAuthValidatedAt:      now,
+		ExternalAuthStaleAfter:       now.Add(15 * time.Minute),
+		PolicyRevisionHash:           "sha256:policy-v2",
+		ExternalGroupHashes:          []string{"sha256:group"},
+		RoleIDs:                      []string{"developer"},
+		AllScopes:                    false,
+		AllowedScopeIDs:              []string{"scope_a"},
+		AllowedRepositoryIDs:         []string{"repo_a"},
+		AllowedPermissionFeatures:    []string{"repository_content"},
+		AllowedPermissionDataClasses: []string{"source_content"},
+		UpdatedAt:                    now,
 	})
 	if err != nil {
 		t.Fatalf("UpdateOIDCSessionAuthProof() error = %v", err)
@@ -119,6 +122,8 @@ func TestBrowserSessionStoreUpdatesOIDCSessionAuthProof(t *testing.T) {
 		"external_group_hashes",
 		"policy_revision_hash",
 		"role_ids",
+		"all_scopes = $6",
+		"permission_catalog_enforced = (NOT $6)",
 		"WHERE session_hash = $1",
 		"subject_class = 'external_oidc_user'",
 		"revoked_at IS NULL",
@@ -126,6 +131,9 @@ func TestBrowserSessionStoreUpdatesOIDCSessionAuthProof(t *testing.T) {
 		if !strings.Contains(query, want) {
 			t.Fatalf("update auth proof query missing %q:\n%s", want, query)
 		}
+	}
+	if got, ok := db.execs[0].args[5].(bool); !ok || got {
+		t.Fatalf("all_scopes arg = %#v, want false for owner-to-developer downgrade", db.execs[0].args[5])
 	}
 	// Verify no raw group names, raw tokens, or emails in args.
 	for _, forbidden := range []string{"Eshu Developers", "id-token", "access-token", "user@example.test"} {

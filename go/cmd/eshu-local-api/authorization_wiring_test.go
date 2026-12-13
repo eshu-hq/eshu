@@ -37,9 +37,9 @@ func TestLocalStartupWiresAuthorizationReconciliation(t *testing.T) {
 			t.Fatalf("wiring.go missing startup reconciliation contract %q", want)
 		}
 	}
-	reconcileSource, err := os.ReadFile(filepath.Join(dir, "authorization_reconciliation.go"))
+	reconcileSource, err := os.ReadFile(filepath.Join(dir, "seed_initial_admin.go"))
 	if err != nil {
-		t.Fatalf("read authorization_reconciliation.go: %v", err)
+		t.Fatalf("read seed_initial_admin.go: %v", err)
 	}
 	for _, want := range []string{
 		"ReconcileBuiltInAuthorizationCatalog(ctx)",
