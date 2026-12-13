@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/package/registry"
@@ -287,42 +286,124 @@ func validateCypherOffset(offset int) error {
 	return nil
 }
 
-// cypherOrderByPattern detects an ORDER BY clause. Offset paging over a
-// caller-authored statement is repeatable only when the statement fixes its
-// own row order.
-var cypherOrderByPattern = regexp.MustCompile(`(?i)\bORDER\s+BY\b`)
+// cypherPageShape is what offset paging needs to know about a caller-authored
+// statement, read outside string literals, comments, and property names.
+type cypherPageShape struct {
+	// finalOrderBy is true when ORDER BY follows the statement's last RETURN,
+	// so the final rows have a caller-fixed order.
+	finalOrderBy bool
+	// finalSkip is true when SKIP or OFFSET follows the last RETURN; a second
+	// spliced SKIP would be invalid Cypher.
+	finalSkip bool
+	// union is true for a UNION statement, whose trailing ORDER BY orders
+	// only its last branch.
+	union bool
+}
+
+// scanCypherPageShape walks query keywords with the same trivia and quote
+// rules as explicitCypherLimit, so a keyword inside a string, a comment, or a
+// backtick identifier, or used as a property name (n.order), never counts.
+func scanCypherPageShape(query string) cypherPageShape {
+	var (
+		shape      cypherPageShape
+		afterFinal bool
+		prevWord   string
+	)
+	for i := 0; i < len(query); {
+		switch {
+		case isCypherSpace(query[i]):
+			i++
+		case startsCypherLineComment(query, i):
+			i = skipCypherLineComment(query, i)
+		case startsCypherBlockComment(query, i):
+			i = skipCypherBlockComment(query, i)
+		case query[i] == '\'' || query[i] == '"' || query[i] == '`':
+			i = skipCypherQuoted(query, i)
+			prevWord = ""
+		case isCypherIdentifierChar(query[i]):
+			start := i
+			for i < len(query) && isCypherIdentifierChar(query[i]) {
+				i++
+			}
+			if start > 0 && query[start-1] == '.' {
+				prevWord = ""
+				continue
+			}
+			word := strings.ToUpper(query[start:i])
+			switch word {
+			case "RETURN":
+				afterFinal = true
+				shape.finalOrderBy, shape.finalSkip = false, false
+			case "WITH", "UNWIND", "MATCH", "CALL":
+				afterFinal = false
+				shape.finalOrderBy, shape.finalSkip = false, false
+			case "UNION":
+				shape.union = true
+			case "BY":
+				if afterFinal && prevWord == "ORDER" {
+					shape.finalOrderBy = true
+				}
+			case "SKIP", "OFFSET":
+				if afterFinal {
+					shape.finalSkip = true
+				}
+			}
+			prevWord = word
+		default:
+			i++
+			prevWord = ""
+		}
+	}
+	return shape
+}
 
 // pagedCypher bounds a read-only statement with bound and, when offset > 0,
 // splices SKIP immediately before the terminal LIMIT the bounder appended.
-// A statement that carries its own terminal LIMIT, or no ORDER BY, is refused
-// for offset > 0 instead of silently ignoring the offset or paging an
-// unordered result.
+// pageable reports whether an offset continuation of this statement would be
+// served: the bounder appended the terminal LIMIT, the final RETURN carries
+// ORDER BY, and the caller wrote no final SKIP and no UNION. A statement that
+// is not pageable is refused for offset > 0 instead of silently ignoring the
+// offset, paging an unordered result, or emitting a duplicate SKIP; on page 1
+// the handler withholds next_offset for it.
 func pagedCypher(
 	query string,
 	requestedLimit int,
 	offset int,
 	bound func(string, int) (string, int, error),
-) (string, int, error) {
+) (cypher string, limit int, pageable bool, err error) {
 	bounded, limit, err := bound(query, requestedLimit)
-	if err != nil || offset <= 0 {
-		return bounded, limit, err
+	if err != nil {
+		return "", 0, false, err
 	}
 	suffix := fmt.Sprintf("\nLIMIT %d", limit+1)
-	if !strings.HasSuffix(bounded, suffix) {
-		return "", 0, fmt.Errorf("offset requires a cypher_query without its own terminal LIMIT; page with limit and offset")
+	appended := strings.HasSuffix(bounded, suffix)
+	shape := scanCypherPageShape(strings.TrimSuffix(bounded, suffix))
+	pageable = appended && shape.finalOrderBy && !shape.finalSkip && !shape.union
+	if offset <= 0 {
+		return bounded, limit, pageable, nil
 	}
-	if !cypherOrderByPattern.MatchString(bounded) {
-		return "", 0, fmt.Errorf("offset requires a cypher_query with an ORDER BY that has a unique tie-breaker")
+	switch {
+	case !appended:
+		return "", 0, false, fmt.Errorf("offset requires a cypher_query without its own terminal LIMIT; page with limit and offset")
+	case shape.finalSkip:
+		return "", 0, false, fmt.Errorf("offset cannot be combined with a cypher_query SKIP; page with offset alone")
+	case shape.union:
+		return "", 0, false, fmt.Errorf("offset requires a cypher_query without UNION; its ORDER BY orders only the last branch")
+	case !shape.finalOrderBy:
+		return "", 0, false, fmt.Errorf("offset requires a cypher_query with an ORDER BY that has a unique tie-breaker")
 	}
-	return fmt.Sprintf("%s\nSKIP %d%s", strings.TrimSuffix(bounded, suffix), offset, suffix), limit, nil
+	return fmt.Sprintf("%s\nSKIP %d%s", strings.TrimSuffix(bounded, suffix), offset, suffix), limit, true, nil
 }
 
-func cypherPagination(returned, limit, offset int, truncated bool) (any, pagination.Metadata) {
+// cypherPagination builds next_offset and the pagination block. A
+// continuation is advertised only for a pageable statement inside the offset
+// bound, so following next_offset never answers 400.
+func cypherPagination(returned, limit, offset int, truncated, pageable bool) (any, pagination.Metadata) {
 	pageMeta := pagination.OffsetLowerBound(returned, limit, offset, truncated, "")
 	var nextOffset any
-	if truncated && returned > 0 && offset+returned <= cypherMaxOffset {
+	if pageable && truncated && returned > 0 && offset+returned <= cypherMaxOffset {
 		nextOffset = offset + returned
-	} else if offset+returned > cypherMaxOffset {
+	} else {
 		pageMeta.NextArgs = nil
 	}
 	return nextOffset, pageMeta

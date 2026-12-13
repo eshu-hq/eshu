@@ -259,11 +259,17 @@ service story and investigation not-found answers carry only the typed
 
 ## Resolve offset paging (#12746)
 
-`POST /api/v0/entities/resolve` pages with `offset` (0 to 10000). Every
+`POST /api/v0/entities/resolve` pages with `offset` (0 to 199). Every
 resolver branch (graph, workload, cloud_resource, name-first fan-out, global
-content, canonical content handle) reads the whole `offset+limit` window plus
-one probe row and slices the page from the merged, re-sorted window, so a page
-past the first is never short. The content fallback answers whenever the graph
+content, canonical content handle) reads the whole `offset+limit` window,
+clipped to 200 rows, plus one probe row and slices the page from the merged,
+re-sorted window, so a page past the first is never short. The 200-row window
+matches the content name search probe cap (`EntityNameSearchProbeLimit`,
+201), so no valid offset can push a branch past its store cap; a page that
+reaches row 200 reports `truncated` but carries no `next_offset` or
+`pagination.next_args`. The repo-anchored graph branch ranks and slices the
+page before content metadata enrichment, so the exact-key enrichment lookup
+sees at most one page of rows (inside `MaxEntityContentKeys`). The content fallback answers whenever the graph
 window holds no rows, on every page, so later pages keep reading the backend
 that answered page one.
 

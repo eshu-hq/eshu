@@ -4,10 +4,11 @@
 package code
 
 // Complexity is the OpenAPI path fragment documenting `/api/v0/code/complexity`.
-// openapi.Spec concatenates it right after Compare, so the published document
-// is byte-identical to the single-fragment layout; keep it in lockstep with
-// the handler.
-const Complexity = `    "/api/v0/code/complexity": {
+// openapi.Spec concatenates it right after Compare. The fragment opens with a
+// newline so scripts/verify-openapi.sh sees its path line at the start of a
+// line; keep it in lockstep with the handler.
+const Complexity = `
+    "/api/v0/code/complexity": {
       "post": {
         "tags": ["code"],
         "summary": "Get complexity metrics",

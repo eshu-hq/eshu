@@ -85,7 +85,7 @@ func (h *CodeHandler) handleCypherQuery(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	cypher, limit, err := pagedCypher(req.CypherQuery, req.Limit, req.Offset, boundedReadOnlyCypher)
+	cypher, limit, pageable, err := pagedCypher(req.CypherQuery, req.Limit, req.Offset, boundedReadOnlyCypher)
 	if err != nil {
 		writeCypherQueryError(w, r, readOnlyCypherCapability, http.StatusBadRequest, ErrorCodeInvalidArgument, err.Error())
 		return
@@ -111,7 +111,7 @@ func (h *CodeHandler) handleCypherQuery(w http.ResponseWriter, r *http.Request) 
 	if truncated {
 		rows = rows[:limit]
 	}
-	nextOffset, pageMeta := cypherPagination(len(rows), limit, req.Offset, truncated)
+	nextOffset, pageMeta := cypherPagination(len(rows), limit, req.Offset, truncated, pageable)
 
 	WriteSuccess(w, r, http.StatusOK, map[string]any{
 		"results":     rows,
@@ -429,7 +429,7 @@ func (h *CodeHandler) handleVisualizeQuery(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	cypher, limit, err := pagedCypher(req.CypherQuery, req.Limit, req.Offset, boundedVisualizationCypher)
+	cypher, limit, pageable, err := pagedCypher(req.CypherQuery, req.Limit, req.Offset, boundedVisualizationCypher)
 	if err != nil {
 		writeCypherQueryError(w, r, visualizationGraphQueryCapability, http.StatusBadRequest, ErrorCodeInvalidArgument, err.Error())
 		return
@@ -464,7 +464,7 @@ func (h *CodeHandler) handleVisualizeQuery(w http.ResponseWriter, r *http.Reques
 			"result row window was truncated to the row limit before projection; the subgraph is a bounded subset")
 	}
 
-	nextOffset, pageMeta := cypherPagination(len(rows), limit, req.Offset, truncatedRows)
+	nextOffset, pageMeta := cypherPagination(len(rows), limit, req.Offset, truncatedRows, pageable)
 
 	WriteSuccess(w, r, http.StatusOK, map[string]any{
 		"visualization_packet": packet,

@@ -208,6 +208,8 @@ func contentSearchResponse(results any, req contentSearchRequest, truncated bool
 		count = len(typed)
 	case []querycontract.EntityContent:
 		count = len(typed)
+	case []querycontract.RepoContentMatchGroup:
+		count = len(typed)
 	case []map[string]any:
 		count = len(typed)
 	}

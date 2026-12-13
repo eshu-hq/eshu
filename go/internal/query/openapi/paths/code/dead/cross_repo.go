@@ -24,7 +24,7 @@ const CrossRepo = `
                 "additionalProperties": false,
                 "required": ["repo_id"],
                 "properties": {
-                  "offset": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0, "description": "Zero-based result offset; pass next_offset from the previous page. A value below 0 or above 10000 answers 400."},
+                  "offset": {"type": "integer", "minimum": 0, "maximum": 2499, "default": 0, "description": "Zero-based result offset; pass next_offset from the previous page. The candidate scan reads at most 2500 rows, so a value below 0 or above 2499 answers 400."},
                   "repo_id": {"type": "string", "description": "Producer repository selector (canonical ID, name, slug, or path)."},
                   "consumer_repo_ids": {
                     "type": "array",

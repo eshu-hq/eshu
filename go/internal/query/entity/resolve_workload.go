@@ -26,7 +26,7 @@ func (h *Handler) writeWorkloadEntityResolution(
 		return false
 	}
 
-	entities, err := h.ResolveWorkloadEntities(r.Context(), req.Name, req.RepoID, req.Offset+limit+1)
+	entities, err := h.ResolveWorkloadEntities(r.Context(), req.Name, req.RepoID, resolveEntityFetchWindow(req.Offset, limit)+1)
 	if err != nil {
 		if querycontract.WriteGraphReadError(w, r, err, "code_search.exact_symbol") {
 			return true

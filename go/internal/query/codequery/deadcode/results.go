@@ -38,8 +38,12 @@ const (
 	// DeadCodeMaxLimit caps a dead-code request limit. It is exported
 	// because the staying dead-code contract tests in codequery name it.
 	DeadCodeMaxLimit = 500
-	// DeadCodeMaxOffset caps zero-based dead-code pagination offset.
-	DeadCodeMaxOffset = 10000
+	// DeadCodeMaxOffset caps zero-based dead-code pagination offset. The
+	// candidate scan reads at most DeadCodeCandidateQueryMax rows per page
+	// for deadCodeCandidateScanMaxPages pages (2500 rows), so no offset at or
+	// past that ceiling can return a row; the bound stops one row short and
+	// next_offset is withheld past it.
+	DeadCodeMaxOffset = codeshaping.DeadCodeCandidateScanCeiling - 1
 )
 
 // HandleDeadCode finds graph-backed dead-code candidates and then applies the

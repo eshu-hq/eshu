@@ -206,7 +206,7 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit := NormalizeResolveEntityLimit(req.Limit)
-	fetchLimit := req.Offset + limit
+	fetchLimit := resolveEntityFetchWindow(req.Offset, limit)
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if req.RepoID != "" {
 		resolvedRepoID, ok := selector.ResolveForRequestWithAccess(w, r, h.Neo4j, h.Content, req.RepoID, access, "code_search.fuzzy_symbol")
@@ -303,7 +303,18 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 		}
 		entities = append(entities, entity)
 	}
-	entities, err = h.EnrichEntityResultsWithContentMetadata(r.Context(), entities, req.RepoID, req.Name, fetchLimit+1)
+	// Rank and slice before enrichment: every row of a repo-anchored window
+	// carries the anchored repo_id and its graph labels, id, and file_path,
+	// which are all normalizeResolvedEntities ranks on, so enriching only the
+	// returned page (<= 100 rows) keeps the exact-key lookup inside
+	// MaxEntityContentKeys at any valid offset.
+	entities = normalizeResolvedEntities(entities, fetchLimit+1)
+	// The content fallback answers when the graph window holds no rows at
+	// all, on every page, so a page past the first keeps reading the same
+	// backend that answered page one.
+	graphEmpty := len(entities) == 0
+	entities, truncated := sliceResolvedEntityPage(entities, limit, req.Offset)
+	entities, err = h.EnrichEntityResultsWithContentMetadata(r.Context(), entities, req.RepoID, req.Name, len(entities))
 	if err != nil {
 		writeReadFailure(w, r, err, "code_search.fuzzy_symbol", resolveEntityEnrichmentFailedMessage)
 		return
@@ -315,12 +326,6 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 		writeReadFailure(w, r, err, "code_search.fuzzy_symbol", resolveEntityRepoIdentityFailedMessage)
 		return
 	}
-	entities = normalizeResolvedEntities(entities, fetchLimit+1)
-	// The content fallback answers when the graph window holds no rows at
-	// all, on every page, so a page past the first keeps reading the same
-	// backend that answered page one.
-	graphEmpty := len(entities) == 0
-	entities, truncated := sliceResolvedEntityPage(entities, limit, req.Offset)
 	if graphEmpty {
 		entities, err = h.resolveEntityFromContent(r.Context(), req.Name, req.Type, req.RepoID, fetchLimit+1)
 		if err != nil {

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/search/rank"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
@@ -151,5 +152,14 @@ func (h *CodeHandler) writeRankWalkPage(
 	}
 	payload := codemodel.CodeSearchPagePayloadFromPage(source, sourceBackend, req.query, req.repoID, rows, truncated, req.limit, 0)
 	payload[rank.BlockKey] = page.Block()
+	// A walk page resumes through rank_cursor, never offset, so its
+	// canonical pagination is cursor mode (the entity-content walk's shape).
+	var nextArgs map[string]any
+	if page.NextCursor != "" {
+		nextArgs = map[string]any{"rank_cursor": page.NextCursor}
+	}
+	payload["pagination"] = pagination.CursorLowerBound(
+		len(rows), req.limit, req.token != rank.StartToken, page.NextCursor != "", nextArgs, "",
+	)
 	WriteSuccess(w, r, http.StatusOK, payload, BuildTruthEnvelope(h.profile(), capability, basis, detail))
 }

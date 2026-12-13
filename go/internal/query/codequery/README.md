@@ -80,7 +80,20 @@ after the final `ORDER BY` (which ends on a unique id) and after every grant
 predicate. The Cypher and visualize routes splice `SKIP` only before the
 terminal `LIMIT` they append themselves: a statement with its own terminal
 `LIMIT`, or with no `ORDER BY`, answers 400 for `offset > 0` instead of
-ignoring the offset or paging an unordered result.
+ignoring the offset or paging an unordered result. The statement shape is
+read with the same lexer as the `LIMIT` scan, so keywords inside strings,
+comments, backtick identifiers, or property names (`n.order`) never count:
+the `ORDER BY` must follow the last `RETURN`, a caller `SKIP`/`OFFSET` after
+it answers 400 for `offset > 0` (a second spliced `SKIP` is invalid Cypher),
+and `UNION` answers 400 (its `ORDER BY` orders only the last branch). A page
+1 of a statement that cannot be offset-paged withholds `next_offset` and
+`pagination.next_args`, so a continuation is never advertised that the route
+would refuse. A transitive relationship story (`include_transitive`) reads
+offset 0 only and likewise advertises no continuation. A find_code rank walk
+carries cursor-mode `pagination` with `next_args.rank_cursor`. Dead-code
+scan offsets stop at 2499: the candidate scan reads at most
+`codeshaping.DeadCodeCandidateScanCeiling` (2500) rows. `quality/inspect`
+answers 400 for a negative offset instead of flooring it.
 
 ## Failed reads (#7674)
 

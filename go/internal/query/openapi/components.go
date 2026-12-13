@@ -234,8 +234,10 @@ const components = `  "components": {
           }},
           "bounds": {"type": "object", "description": "Result-window bounds for the one populated family. Owner: codequery/flow.go writeCodeFlowResponse.", "properties": {
             "limit": {"type": "integer", "description": "Applied row bound. Owner: codequery/flow.go writeCodeFlowResponse."},
+            "offset": {"type": "integer", "description": "Zero-based offset this page started at; mirrors the top-level offset. Owner: codequery/flow.go writeCodeFlowResponse."},
             "count": {"type": "integer", "description": "Rows returned. Owner: codequery/flow.go writeCodeFlowResponse."},
-            "truncated": {"type": "boolean", "description": "True when more rows exist past the bound. Owner: codequery/flow.go writeCodeFlowResponse."}
+            "truncated": {"type": "boolean", "description": "True when more rows exist past the bound. Owner: codequery/flow.go writeCodeFlowResponse."},
+            "next_offset": {"type": ["integer", "null"], "description": "Offset of the next page when more rows exist inside the offset bound, else null; mirrors the top-level next_offset. Owner: codequery/flow.go writeCodeFlowResponse."}
           }}
         }
       },

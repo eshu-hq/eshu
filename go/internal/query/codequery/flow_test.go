@@ -139,6 +139,14 @@ func TestCodeFlowReachingDefUnsupportedLanguageReturnsExplicitUnsupportedCoverag
 	if got, want := bounds["limit"], float64(5); got != want {
 		t.Fatalf("bounds.limit = %#v, want %#v", got, want)
 	}
+	// The unsupported short-circuit keeps the same bounds keys as a served
+	// page (#12746): offset echoes the request and next_offset is null.
+	if got, ok := bounds["offset"]; !ok || got != float64(0) {
+		t.Fatalf("bounds.offset = %#v (present %v), want 0", got, ok)
+	}
+	if got, ok := bounds["next_offset"]; !ok || got != nil {
+		t.Fatalf("bounds.next_offset = %#v (present %v), want null", got, ok)
+	}
 }
 
 func TestCodeFlowPDGSummaryAmbiguousSymbolAndStaleGenerationStayExplicit(t *testing.T) {

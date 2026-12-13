@@ -5,9 +5,10 @@ package code
 
 // Compare is the OpenAPI path fragment documenting
 // `/api/v0/code/call-chain/compare`. openapi.Spec concatenates it right after
-// Routes, so the published document is byte-identical to the single-fragment
-// layout; keep it in lockstep with the handler.
-const Compare = `    "/api/v0/code/call-chain/compare": {
+// Routes. The fragment opens with a newline so scripts/verify-openapi.sh sees
+// its path line at the start of a line; keep it in lockstep with the handler.
+const Compare = `
+    "/api/v0/code/call-chain/compare": {
       "post": {
         "tags": ["code"],
         "summary": "Compare distinct call paths",

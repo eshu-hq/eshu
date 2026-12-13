@@ -40,6 +40,12 @@ func (h *CodeHandler) handleCodeQualityInspection(w http.ResponseWriter, r *http
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	// Refuse a negative offset before Normalize floors it, so the documented
+	// minimum of 0 answers 400 instead of silently serving page one.
+	if req.Offset < 0 {
+		WriteError(w, http.StatusBadRequest, "offset must be >= 0")
+		return
+	}
 	req.Normalize()
 	if !quality.SupportedCheck(req.Check) {
 		WriteError(w, http.StatusBadRequest, "unsupported code quality check")

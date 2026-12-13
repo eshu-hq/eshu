@@ -415,7 +415,7 @@ func unsupportedCodeFlowLanguage(req codeFlowRequest) (map[string]any, bool) {
 		"paths":       []any{},
 		"summaries":   []any{},
 		"ambiguity":   map[string]any{"ambiguous": false, "candidates": []any{}},
-		"bounds":      map[string]any{"limit": req.Limit, "count": 0, "truncated": false},
+		"bounds":      map[string]any{"limit": req.Limit, "offset": req.Offset, "count": 0, "truncated": false, "next_offset": nil},
 	}, true
 }
 

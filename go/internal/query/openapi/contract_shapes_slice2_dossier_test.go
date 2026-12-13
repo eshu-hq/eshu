@@ -292,9 +292,9 @@ func TestContractShapesSlice2Dossier(t *testing.T) {
 			"relative_path", "function_name", "function_uid", "line_number")
 		bounds := child(t, props, "bounds", "CodeFlowResponse")
 		boundsProps := propsOf(t, bounds, "CodeFlowResponse.bounds")
-		requireExactKeys(t, boundsProps, "CodeFlowResponse.bounds", "limit", "count", "truncated")
+		requireExactKeys(t, boundsProps, "CodeFlowResponse.bounds", "limit", "offset", "count", "truncated", "next_offset")
 		requireScalarTypes(t, boundsProps, "CodeFlowResponse.bounds", map[string]string{
-			"limit": "integer", "count": "integer", "truncated": "boolean",
+			"limit": "integer", "offset": "integer", "count": "integer", "truncated": "boolean",
 		})
 	})
 

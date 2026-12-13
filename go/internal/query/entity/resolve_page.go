@@ -9,13 +9,26 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	entitycontract "github.com/eshu-hq/eshu/go/internal/query/querycontract/entity"
 )
 
 const (
 	resolveEntityDefaultLimit = 10
 	resolveEntityMaxLimit     = 100
-	resolveEntityMaxOffset    = 10000
+	// resolveEntityWindowRows bounds how deep any resolve branch reads: the
+	// content name search caps a probe at EntityNameSearchProbeLimit (201)
+	// rows, so the merged, re-sorted window every page slices from stops at
+	// 200 rows on every branch. Offsets therefore stop at 199.
+	resolveEntityWindowRows = entitycontract.EntityNameSearchMaxLimit
+	resolveEntityMaxOffset  = resolveEntityWindowRows - 1
 )
+
+// resolveEntityFetchWindow is the number of ranked rows a branch must read to
+// serve the page at offset: offset+limit, clipped to the resolve window.
+// Branches probe one more row than this to report truncation.
+func resolveEntityFetchWindow(offset, limit int) int {
+	return min(offset+limit, resolveEntityWindowRows)
+}
 
 // NormalizeResolveEntityLimit clamps a resolve limit to the sane range. Exported for the staying queryplan execution test via the root forwarder; see #6060.
 func NormalizeResolveEntityLimit(limit int) int {
@@ -47,7 +60,9 @@ func resolvedEntityResponse(entities []map[string]any, limit, offset int, trunca
 	var nextOffset any
 	if truncated && len(entities) > 0 && offset+len(entities) <= resolveEntityMaxOffset {
 		nextOffset = offset + len(entities)
-	} else if offset+len(entities) > resolveEntityMaxOffset {
+	} else {
+		// Past the resolve window a continuation would be refused with 400,
+		// so none is advertised; truncated still reports that rows remain.
 		pageMeta.NextArgs = nil
 	}
 	return map[string]any{
@@ -96,7 +111,11 @@ func canonicalContentEntityResolveTruthEnvelope(profile querycontract.QueryProfi
 	)
 }
 
+// sliceResolvedEntityPage returns the page at offset from a ranked window and
+// whether rows remain past it. The page never extends past the resolve
+// window, so a page ending at row 200 reports truncated from the probe row.
 func sliceResolvedEntityPage(entities []map[string]any, limit, offset int) ([]map[string]any, bool) {
+	limit = min(limit, resolveEntityWindowRows-offset)
 	if offset > 0 {
 		if offset >= len(entities) {
 			return []map[string]any{}, false

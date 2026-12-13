@@ -27,10 +27,10 @@ func findDeadCodeTool() toolcontract.ToolDefinition {
 			"properties": map[string]any{
 				"offset": map[string]any{
 					"type":        "integer",
-					"description": "Zero-based candidate offset for paging; use next_offset from a truncated reply",
+					"description": "Zero-based candidate offset for paging; use next_offset from a truncated reply. The candidate scan reads at most 2500 rows, so offsets stop at 2499",
 					"default":     0,
 					"minimum":     0,
-					"maximum":     10000,
+					"maximum":     2499,
 				},
 				"exclude_decorated_with": map[string]any{
 					"type":        "array",
@@ -101,10 +101,10 @@ func crossRepoDeadCodeTool() toolcontract.ToolDefinition {
 			"properties": map[string]any{
 				"offset": map[string]any{
 					"type":        "integer",
-					"description": "Zero-based candidate offset for paging; use next_offset from a truncated reply",
+					"description": "Zero-based candidate offset for paging; use next_offset from a truncated reply. The candidate scan reads at most 2500 rows, so offsets stop at 2499",
 					"default":     0,
 					"minimum":     0,
-					"maximum":     10000,
+					"maximum":     2499,
 				},
 				"repo_id": map[string]any{
 					"type":        "string",

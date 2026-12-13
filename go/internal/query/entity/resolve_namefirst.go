@@ -111,9 +111,10 @@ func (h *Handler) writeNameFirstEntityResolution(
 ) {
 	ctx := r.Context()
 	access := querycontract.RepositoryAccessFilterFromContext(ctx)
-	// Each branch reads the whole offset+limit window so the merged,
-	// re-sorted prefix is complete before the page is sliced from it.
-	window := req.Offset + limit
+	// Each branch reads the whole offset+limit window (clipped to the
+	// 200-row resolve window) so the merged, re-sorted prefix is complete
+	// before the page is sliced from it.
+	window := resolveEntityFetchWindow(req.Offset, limit)
 	merged := make([]map[string]any, 0, window+1)
 
 	if h.Neo4j != nil {

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/search/unscoped"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
@@ -142,8 +143,12 @@ func (h *ContentHandler) writeUnscopedFileSearchPage(
 	body := contentSearchResponse(results, req, page.More || page.Partial != nil)
 	if unordered {
 		body["order"] = contentSearchOrderUnordered
-	} else if req.order() == contentSearchOrderUnordered {
-		body["order"] = contentSearchOrderOrdered
+		withholdContentSearchContinuation(body)
+	} else {
+		if req.order() == contentSearchOrderUnordered {
+			body["order"] = contentSearchOrderOrdered
+		}
+		applyUnscopedCursorPagination(body, req, len(results), page.More, page.Partial)
 	}
 	// documents_not_searched rides on every answer: the rows no completed
 	// statement read on a partial page, zero on an exact one (#7975). A page
@@ -229,6 +234,9 @@ func (h *ContentHandler) searchFilesGrouped(w http.ResponseWriter, r *http.Reque
 	if page.Partial != nil {
 		body["partial"] = page.Partial
 		truth.Reason = page.Partial.Reason
+		// A budget-cut grouped page undercounts its groups and has no resume
+		// cursor, so the next offset would skip groups the cut never counted.
+		withholdContentSearchContinuation(body)
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, truth)
 }
@@ -237,15 +245,54 @@ func groupedContentSearchResponse(groups []querycontract.RepoContentMatchGroup, 
 	if groups == nil {
 		groups = []querycontract.RepoContentMatchGroup{}
 	}
-	return map[string]any{
-		"group_by":       contentSearchGroupByRepoID,
-		"groups":         groups,
-		"count":          len(groups),
-		"limit":          req.limit(),
-		"offset":         req.offset(),
-		"truncated":      truncated,
-		"source_backend": "postgres_content_store",
+	// Groups page by offset like the ungrouped shapes, so the reply carries
+	// the same next_offset and pagination contract.
+	body := contentSearchResponse(groups, req, truncated)
+	delete(body, "results")
+	body["group_by"] = contentSearchGroupByRepoID
+	body["groups"] = groups
+	return body
+}
+
+// withholdContentSearchContinuation removes the offset continuation from a
+// page whose shape refuses offset > 0 (order="unordered"); truncated and
+// pagination.has_more still report that more rows exist.
+func withholdContentSearchContinuation(body map[string]any) {
+	body["next_offset"] = nil
+	if pageMeta, ok := body["pagination"].(pagination.Metadata); ok {
+		pageMeta.NextArgs = nil
+		body["pagination"] = pageMeta
 	}
+}
+
+// applyUnscopedCursorPagination switches an unscoped walk page to cursor-mode
+// pagination when the walk is keyset-positioned: the caller resumed from a
+// cursor, or the budget cut the page short. Either way a bare next_offset
+// would restart the walk from the first key, so it is withheld.
+//
+// A budget-cut page resumes from partial.cursor with the offset not yet
+// consumed, max(0, offset - rows_matched) (the SearchPartial contract). A
+// resumed page that was not cut keeps the request cursor and advances the
+// offset inside it. A partial page with an empty cursor completed no step, so
+// it advertises no continuation; truncated still reports the rest.
+func applyUnscopedCursorPagination(body map[string]any, req contentSearchRequest, returned int, more bool, partial *querycontract.SearchPartial) {
+	if req.Cursor == nil && partial == nil {
+		return
+	}
+	offset := req.offset()
+	var nextArgs map[string]any
+	switch {
+	case partial != nil && !partial.Cursor.IsZero():
+		nextArgs = map[string]any{"cursor": partial.Cursor}
+		if rest := offset - partial.RowsMatched; rest > 0 {
+			nextArgs["offset"] = rest
+		}
+	case partial == nil && more && returned > 0 && offset+returned <= ContentSearchMaxOffset:
+		nextArgs = map[string]any{"cursor": *req.Cursor, "offset": offset + returned}
+	}
+	hasMore := more || partial != nil
+	body["next_offset"] = nil
+	body["pagination"] = pagination.CursorLowerBoundScan(returned, req.limit(), req.Cursor != nil, hasMore, more, nextArgs, "")
 }
 
 func writeInvalidArgument(w http.ResponseWriter, r *http.Request, message string) {
@@ -303,6 +350,7 @@ func (h *ContentHandler) searchEntitiesUnscoped(
 	results := h.rerankEntityResults(ctx, req, page.Entities)
 	truth := h.entitySearchTruth()
 	body := entityContentSearchResponse(results, req, page.More || page.Partial != nil)
+	applyUnscopedCursorPagination(body, req, len(results), page.More, page.Partial)
 	if page.Partial != nil {
 		body["partial"] = page.Partial
 		truth.Level = querycontract.MinTruthLevel(truth.Level, querycontract.TruthLevelPartial)

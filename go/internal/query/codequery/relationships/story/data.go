@@ -138,9 +138,12 @@ func Data(
 	effectiveTruncated := truncated || budgetTruncated
 	pageMeta := pagination.OffsetLowerBound(len(rows), limit, req.Offset, effectiveTruncated, "")
 	var nextOffset any
-	if effectiveTruncated && len(rows) > 0 && req.Offset+len(rows) <= relationshipStoryMaxOffset {
+	// A transitive story reads offset 0 only (Validate refuses
+	// include_transitive with offset > 0), so it never advertises a
+	// continuation the route would refuse; truncated still reports the rest.
+	if !req.IncludeTransitive && effectiveTruncated && len(rows) > 0 && req.Offset+len(rows) <= relationshipStoryMaxOffset {
 		nextOffset = req.Offset + len(rows)
-	} else if req.Offset+len(rows) > relationshipStoryMaxOffset {
+	} else {
 		pageMeta.NextArgs = nil
 	}
 	return map[string]any{
