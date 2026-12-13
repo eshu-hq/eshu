@@ -298,6 +298,9 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+        # #12583 (RE:12583-arb4): the scaled-latency proof asks for a 2 MiB client
+        # receive buffer and fails under -race when the kernel caps it.
+        sudo sysctl -w net.core.rmem_max=4194304
         selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group aws_cloud)"
         go test -json -race -count=1 -timeout=6m ./internal/storage/postgres/aws/cloud -run "${selector}" | tee "${RUNNER_TEMP}/aws_cloud.jsonl"
         python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/aws_cloud.jsonl" --group aws_cloud

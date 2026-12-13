@@ -9,7 +9,6 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -240,7 +239,7 @@ func CloneBootstrapTemplate(
 	ctx context.Context,
 	adminDSN, optIn, template string,
 ) (*sql.DB, func(), error) {
-	db, _, cleanup, err := cloneBootstrapTemplate(ctx, adminDSN, optIn, template)
+	db, _, cleanup, err := cloneBootstrapTemplate(ctx, adminDSN, optIn, template, openSettings{})
 	return db, cleanup, err
 }
 
@@ -251,6 +250,7 @@ func CloneBootstrapTemplate(
 func cloneBootstrapTemplate(
 	ctx context.Context,
 	adminDSN, optIn, template string,
+	settings openSettings,
 ) (*sql.DB, string, func(), error) {
 	config, err := validateAdminDSN(adminDSN, optIn)
 	if err != nil {
@@ -281,6 +281,7 @@ func cloneBootstrapTemplate(
 	targetConfig.Database = clone
 	targetConfig.RuntimeParams = cloneRuntimeParams(config.RuntimeParams)
 	targetConfig.RuntimeParams["search_path"] = "public"
+	settings.apply(targetConfig)
 	targetDB := stdlib.OpenDB(*targetConfig, inventory.WriterConnectOption())
 	if err := targetDB.PingContext(ctx); err != nil {
 		_ = targetDB.Close()
@@ -409,44 +410,6 @@ func cloneBootstrapTemplateDatabase(ctx context.Context, admin disposableDropAdm
 		}
 	}
 	return fmt.Errorf("clone bootstrap template database %q from %q after %d attempts: %w", clone, template, disposableDropMaxAttempts, lastErr)
-}
-
-// keepCloneEnv names the opt-in that leaves an opened clone database in place.
-const keepCloneEnv = "ESHU_PROOF_KEEP_DB"
-
-// OpenBootstrapTemplateClone clones template and returns the open handle,
-// registering the close and the force-drop on the test's cleanup. An absent
-// DSN skips like the other disposable openers.
-func OpenBootstrapTemplateClone(
-	t testing.TB,
-	adminDSN, optIn string,
-	timeout time.Duration,
-	template string,
-) (context.Context, *sql.DB) {
-	t.Helper()
-	if strings.TrimSpace(adminDSN) == "" {
-		t.Skip(missingAdminDSNSkipMessage())
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	t.Cleanup(cancel)
-	db, clone, cleanup, err := cloneBootstrapTemplate(ctx, adminDSN, optIn, template)
-	if err != nil {
-		t.Fatalf("clone bootstrap template database: %v", err)
-	}
-	// ESHU_PROOF_KEEP_DB=1 keeps the clone for a lab run that measures against the seeded
-	// database afterwards: the handle is closed at the end of the test and the database is
-	// left in place, named in the test log. The operator drops it by hand. Unset, the
-	// clone is dropped and verified as before.
-	if os.Getenv(keepCloneEnv) == "1" {
-		t.Logf("%s=1: keeping clone database %q; drop it by hand when finished", keepCloneEnv, clone)
-		t.Cleanup(func() { _ = db.Close() })
-		return ctx, db
-	}
-	// t.Cleanup runs LIFO: registerCloneTeardown registers the drop
-	// verification first so it runs after the clone cleanup and reports a
-	// leaked clone loudly, matching the DiscardBootstrapTemplates contract.
-	registerCloneTeardown(t, func() { verifyCloneDropped(t, adminDSN, optIn, clone) }, cleanup)
-	return ctx, db
 }
 
 // dropDisposableDatabaseName drops one generated database without a *testing.T,

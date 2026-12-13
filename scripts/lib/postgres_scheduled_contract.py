@@ -73,6 +73,13 @@ def readiness_envs(database: str) -> tuple[tuple[str, str], ...]:
         ("ESHU_DEFERRED_PARTITION_PROOF_DSN", dsn),
     )
 
+# Commands a group's proof step runs before its go test. #12583 (RE:12583-arb4):
+# the aws_cloud scaled-latency proof asks for a 2 MiB client receive buffer and
+# fails under -race when the kernel caps it.
+GROUP_PREAMBLES = {
+    "aws_cloud": ("          sudo sysctl -w net.core.rmem_max=4194304",),
+}
+
 DSNS = {
     "admin": "ESHU_POSTGRES_DSN",
     "completion": "ESHU_POSTGRES_DSN",

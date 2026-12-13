@@ -66,8 +66,8 @@ func (b latencyBudgets) cachedP95Ceiling(uncachedP50 time.Duration) time.Duratio
 // passes with up to five samples at or above the p80 limit when at most one of
 // them reaches the p95 ceiling; that one may be any size, because the slowest
 // sample has no limit of its own. The failing CI runs on #12583 had at least
-// two uncached samples about 200ms slower than the rest, from a cause not yet
-// attributed.
+// two uncached samples about 200ms slower than the rest, a TCP zero-window
+// stall in the test transport (RE:12583-arb4).
 //
 // The cached p95 limit likewise tolerates one cached sample of any size; the
 // rest must stay below the cached p95 ceiling.

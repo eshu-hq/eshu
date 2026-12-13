@@ -29,7 +29,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
-func openAWSCloudProofDB(t *testing.T) (context.Context, *sql.DB) {
+func openAWSCloudProofDB(t *testing.T, opts ...postgresproof.OpenOption) (context.Context, *sql.DB) {
 	t.Helper()
 	dsn := strings.TrimSpace(os.Getenv("ESHU_AWS_CLOUD_STORE_PROOF_DSN"))
 	optIn := strings.TrimSpace(os.Getenv("ESHU_AWS_CLOUD_STORE_PROOF_DISPOSABLE"))
@@ -49,7 +49,7 @@ func openAWSCloudProofDB(t *testing.T) (context.Context, *sql.DB) {
 		func(ctx context.Context, database *sql.DB) error {
 			return postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: database})
 		})
-	return postgresproof.OpenBootstrapTemplateClone(t, dsn, optIn, 5*time.Minute, template)
+	return postgresproof.OpenBootstrapTemplateClone(t, dsn, optIn, 5*time.Minute, template, opts...)
 }
 
 func mustExecLiveSQL(ctx context.Context, t *testing.T, execer interface {
@@ -637,7 +637,7 @@ func assertExplainBudgets(t *testing.T, label, explain, requiredIndex string, fo
 }
 
 func TestAWSCloudStoreLiveScaledExplainAndLatency(t *testing.T) {
-	ctx, db := openAWSCloudProofDB(t)
+	ctx, db := openAWSCloudProofDB(t, postgresproof.WithClientReceiveBuffer(2<<20))
 	scopeIDs, genIDs := seedScaledAWSAndTfstateCorpus(ctx, t, db)
 
 	var seededAWSScopes int

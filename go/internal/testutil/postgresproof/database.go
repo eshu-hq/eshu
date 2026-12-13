@@ -27,12 +27,14 @@ const requiredDisposableOptIn = "1"
 // OpenDisposableDatabase creates a unique database through an explicitly
 // approved connection to PostgreSQL's administrative postgres database. The
 // generated database uses pristine template0 and a public search path, and is
-// force-dropped during test cleanup.
+// force-dropped during test cleanup. opts adjust the returned handle's
+// connections; the administrative connection is not affected.
 func OpenDisposableDatabase(
 	t testing.TB,
 	adminDSN string,
 	optIn string,
 	timeout time.Duration,
+	opts ...OpenOption,
 ) (context.Context, *sql.DB) {
 	t.Helper()
 	if strings.TrimSpace(adminDSN) == "" {
@@ -41,6 +43,10 @@ func OpenDisposableDatabase(
 	config, err := validateAdminDSN(adminDSN, optIn)
 	if err != nil {
 		t.Fatalf("refuse destructive PostgreSQL proof target: %v", err)
+	}
+	settings, err := resolveOpenOptions(opts)
+	if err != nil {
+		t.Fatalf("open disposable PostgreSQL database: %v", err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	t.Cleanup(cancel)
@@ -84,10 +90,12 @@ func OpenDisposableDatabase(
 		dropDisposableDatabase(t, adminDB, databaseName)
 		_ = adminDB.Close()
 	})
+	settings.apply(targetConfig)
 	targetDB = stdlib.OpenDB(*targetConfig, inventory.WriterConnectOption())
 	if err := targetDB.PingContext(ctx); err != nil {
 		t.Fatalf("ping disposable PostgreSQL database: %v", err)
 	}
+	settings.log(t)
 	return ctx, targetDB
 }
 

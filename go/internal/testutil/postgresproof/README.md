@@ -15,6 +15,13 @@ owns those steps after it receives the isolated connection.
 
 - `OpenDisposableDatabase` creates a random database from `template0` and
   drops it during test cleanup (database.go).
+- `WithClientReceiveBuffer` is an opt-in `OpenOption` of
+  `OpenDisposableDatabase` and `OpenBootstrapTemplateClone` (receive_buffer.go).
+  It wraps the handle's pgx `DialFunc`, keeping the dialer and keepalive pgx
+  configured, sets `SO_RCVBUF` on each TCP connection, and logs `requested`,
+  `reported`, and `rmem_max` once per handle. Other connection types are left
+  alone. A latency proof uses it so a small initial receive window cannot stall
+  a large read until the server's next window probe (#12583).
 - `OpenDisposableBootstrapDatabase` opens that disposable database and runs
   the caller's apply (usually the full production bootstrap) on it before
   returning, so public-qualified `SECURITY DEFINER` bodies install into
@@ -56,7 +63,8 @@ owns those steps after it receives the isolated connection.
   `OpenBootstrapTemplateClone` (or the error-returning
   `CloneBootstrapTemplate`) clones it into a fresh disposable database.
   `DiscardBootstrapTemplates` drops every template the process built, called
-  from the owning test package's `TestMain` (template_clone.go). Flavours are
+  from the owning test package's `TestMain` (template_clone.go;
+  `OpenBootstrapTemplateClone` is in template_clone_open.go). Flavours are
   pinned apply shapes shared through `FlavourPublicBootstrap`,
   `FlavourPublicWithoutContentSearchIndexes`, and `FlavourIsolatedBootstrap`
   (the 276-shape production bootstrap in a fixed-name schema first on the
@@ -79,7 +87,9 @@ model's derive-aware writer `SET`
 ## Telemetry
 
 This test helper emits no metrics, spans, or structured logs. Test failures
-identify the failed lifecycle step without printing the DSN.
+identify the failed lifecycle step without printing the DSN. A handle opened
+with `WithClientReceiveBuffer` writes one `client SO_RCVBUF:` line to the test
+log.
 
 ## Gotchas / invariants
 
@@ -97,6 +107,12 @@ their own variables. The `live-postgres-readiness` runner refuses a proof DSN
 that does not target the administrative `postgres` database or lacks its
 `*_DISPOSABLE=1`; a local run outside the runner is not checked, so point it
 only at a disposable server.
+
+Linux caps `SO_RCVBUF` at `net.core.rmem_max` and reports twice the stored
+value. Under `-race`, a `WithClientReceiveBuffer` request above that limit
+fails the test; it is never skipped. Raise the limit on the proof host with
+`sudo sysctl -w net.core.rmem_max=4194304`. The hosted `aws_cloud` proof step
+does this in `.github/actions/postgres-scheduled-bulk/action.yml`.
 
 ## Related docs
 

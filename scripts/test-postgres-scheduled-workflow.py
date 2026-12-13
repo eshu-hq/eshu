@@ -11,7 +11,9 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts" / "lib"))
 
+import postgres_scheduled_contract as CONTRACT  # noqa: E402
 import postgres_scheduled_workflow as WORKFLOW  # noqa: E402
+from postgres_scheduled_actions import expand_action  # noqa: E402
 
 WORKFLOW_PATH = ROOT / ".github" / "workflows" / "postgres-scheduled-live.yml"
 
@@ -215,6 +217,29 @@ class PostgresScheduledWorkflowTests(unittest.TestCase):
             bulk_steps.index("Run coordinator proofs"),
             bulk_steps.index("Upload bulk proof streams"),
         )
+
+    def test_aws_cloud_step_must_raise_the_receive_buffer_limit(self) -> None:
+        # #12583: the aws_cloud latency proof fails under -race on a hosted
+        # runner's default net.core.rmem_max, so the raise is part of the step.
+        action = ROOT / ".github/actions/postgres-scheduled-bulk/action.yml"
+        expanded = expand_action(WORKFLOW_PATH.read_text(), action.read_text(), "bulk")
+        job = WORKFLOW.job_blocks(expanded)["scheduled-bulk"]
+        step = next(
+            part for part in re.split(r"(?m)^(?=      - name: )", job)
+            if part.startswith("      - name: Run aws_cloud proofs\n")
+        )
+        raise_line = "          sudo sysctl -w net.core.rmem_max=4194304\n"
+        self.assertIn(raise_line, step)
+
+        def verify(text: str) -> None:
+            WORKFLOW.verify_proof_step_exact(
+                "aws_cloud", text, "./internal/storage/postgres/aws/cloud", "6m", "",
+                CONTRACT.DSNS, CONTRACT.DATABASES, {},
+            )
+
+        verify(step)
+        with self.assertRaisesRegex(ValueError, "command body for aws_cloud"):
+            verify(step.replace(raise_line, ""))
 
 
 if __name__ == "__main__":

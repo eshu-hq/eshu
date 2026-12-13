@@ -54,8 +54,8 @@ func TestScaledLatencyViolationsPinsMedianRank(t *testing.T) {
 	// the last fast one, so each median passes. A higher rank would read a
 	// slow sample and fail a series whose majority is within budget.
 	fastMajority := latencySeries{
-		Global:      repeatMS(13, 50, slices.Repeat([]float64{220}, 12)...),
-		WAFUncached: repeatMS(13, 50, slices.Repeat([]float64{220}, 12)...),
+		Global:      repeatMS(13, 200, slices.Repeat([]float64{220}, 12)...),
+		WAFUncached: repeatMS(13, 200, slices.Repeat([]float64{220}, 12)...),
 		WAFCached:   repeatMS(13, 3, slices.Repeat([]float64{9}, 12)...),
 	}
 	if got := scaledLatencyViolations(fastMajority, wantRaceLatencyBudgets); len(got) != 0 {
@@ -104,16 +104,16 @@ func TestLatencySummaryRendersEachRankAndLimit(t *testing.T) {
 		return ms(values...)
 	}
 	series := latencySeries{Global: steps(10), WAFUncached: steps(4), WAFCached: steps(0.5)}
-	want := "LoadGlobalExposureTargets p50=130ms p80=200ms p95=240ms (p95<430ms); " +
-		"LoadCloudflareWAFRulesets uncached p50=52ms p80=80ms p95=96ms (p95<352ms); " +
+	want := "LoadGlobalExposureTargets p50=130ms p80=200ms p95=240ms (p95<180ms); " +
+		"LoadCloudflareWAFRulesets uncached p50=52ms p80=80ms p95=96ms (p95<102ms); " +
 		"LoadCloudflareWAFRulesets cached p50=6.5ms p80=10ms p95=12ms (p95<25ms) " +
 		"(uncached limits p50<210ms p80<250ms; cached limit p50<8ms; SQL EXPLAIN budget <50ms)"
 	if got := latencySummary(series, wantRaceLatencyBudgets); got != want {
 		t.Fatalf("latencySummary() =\n%s\nwant\n%s", got, want)
 	}
 	series.WAFCached = nil
-	wantEmpty := "LoadGlobalExposureTargets p50=130ms p80=200ms p95=240ms (p95<430ms); " +
-		"LoadCloudflareWAFRulesets uncached p50=52ms p80=80ms p95=96ms (p95<352ms); " +
+	wantEmpty := "LoadGlobalExposureTargets p50=130ms p80=200ms p95=240ms (p95<180ms); " +
+		"LoadCloudflareWAFRulesets uncached p50=52ms p80=80ms p95=96ms (p95<102ms); " +
 		"LoadCloudflareWAFRulesets cached no samples " +
 		"(uncached limits p50<210ms p80<250ms; cached limit p50<8ms; SQL EXPLAIN budget <50ms)"
 	if got := latencySummary(series, wantRaceLatencyBudgets); got != wantEmpty {
@@ -137,7 +137,7 @@ func TestScaledLatencyEmptyWAFUncachedSeries(t *testing.T) {
 		t.Fatalf("scaledLatencyViolations(nil WAFUncached) = %q, want %q", got, want)
 	}
 
-	wantSummary := "LoadGlobalExposureTargets p50=74ms p80=74ms p95=74ms (p95<374ms); " +
+	wantSummary := "LoadGlobalExposureTargets p50=74ms p80=74ms p95=74ms (p95<124ms); " +
 		"LoadCloudflareWAFRulesets uncached no samples; " +
 		"LoadCloudflareWAFRulesets cached p50=3ms p80=3ms p95=3ms (p95<10ms) " +
 		"(uncached limits p50<210ms p80<250ms; cached limit p50<8ms; SQL EXPLAIN budget <50ms)"

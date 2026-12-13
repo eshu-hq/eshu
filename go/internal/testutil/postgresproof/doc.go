@@ -65,4 +65,12 @@
 // loops never serialize behind one connection: one pinned connection per
 // claimer plus spare connections for seeding, assertions, and cleanup,
 // kept idle at the same count; it returns the limit it set.
+//
+// OpenDisposableDatabase and OpenBootstrapTemplateClone accept OpenOption
+// values that adjust the returned handle's connections; without one the DSN's
+// pgx settings apply unchanged. WithClientReceiveBuffer wraps the handle's
+// dialer, sets SO_RCVBUF on each TCP connection, and logs the requested size,
+// the reported size, and net.core.rmem_max once per handle. A set or read-back
+// error fails the dial. On Linux under -race a buffer capped by
+// net.core.rmem_max fails the dial as well, naming the sysctl that raises it.
 package postgresproof
