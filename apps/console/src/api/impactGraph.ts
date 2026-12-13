@@ -4,6 +4,7 @@ import { boundedGraph } from "./impactGraphSelection";
 import type {
   BlastRadiusResult,
   DeploymentTraceResult,
+  ImpactGraphMode,
   ImpactGraphPresentation,
   ImpactSection,
   ImpactTargetKind,
@@ -151,6 +152,131 @@ export function selectImpactGraph(
     [],
     "unverified",
   );
+}
+
+/** One switchable graph composition for a loaded impact review. */
+export interface ImpactGraphOption {
+  readonly graph: GraphModel;
+  readonly label: string;
+  readonly mode: Exclude<ImpactGraphMode, "empty">;
+  readonly presentation: ImpactGraphPresentation;
+}
+
+const graphModeOrder: readonly Exclude<ImpactGraphMode, "empty">[] = [
+  "change_surface",
+  "deployment_trace",
+  "blast_radius",
+];
+
+const graphModeLabels: Readonly<Record<Exclude<ImpactGraphMode, "empty">, string>> = {
+  blast_radius: "Blast radius",
+  change_surface: "Change surface",
+  deployment_trace: "Deployment chain",
+};
+
+/**
+ * Lists every graph composition the loaded sections can honestly render, in
+ * switcher order. The default selection from selectImpactGraph is reused as-is
+ * (pass it as `selected` to keep its measured composition time). A deployment
+ * graph is offered only when deploymentTraceSelectionLimitation clears it, so
+ * an unverified trace never appears as a selectable verified topology; while
+ * that limitation holds, the change-surface option keeps it visible.
+ */
+export function availableImpactGraphs(
+  target: string,
+  targetKind: ImpactTargetKind,
+  blast: ImpactSection<BlastRadiusResult>,
+  changeSurface: ImpactSection<ChangeSurfaceInvestigation>,
+  deploymentTrace: ImpactSection<DeploymentTraceResult>,
+  selected: {
+    readonly graph: GraphModel;
+    readonly presentation: ImpactGraphPresentation;
+  } = selectImpactGraph(target, targetKind, blast, changeSurface, deploymentTrace),
+): readonly ImpactGraphOption[] {
+  const traceLimitation = deploymentTraceSelectionLimitation(
+    targetKind,
+    changeSurface,
+    deploymentTrace,
+  );
+  const options: ImpactGraphOption[] = [];
+  for (const mode of graphModeOrder) {
+    const isDefault = selected.presentation.mode === mode;
+    const startedAt = performance.now();
+    const built = isDefault
+      ? selected
+      : alternateGraph(mode, target, targetKind, blast, changeSurface, deploymentTrace, {
+          traceLimitation,
+        });
+    if (built === undefined) continue;
+    if (!isDefault && built.graph.edges.length === 0) continue;
+    const presentation = isDefault
+      ? built.presentation
+      : {
+          ...built.presentation,
+          compositionDurationMs: Math.max(0, performance.now() - startedAt),
+        };
+    options.push({ graph: built.graph, label: graphModeLabels[mode], mode, presentation });
+  }
+  return options;
+}
+
+function alternateGraph(
+  mode: Exclude<ImpactGraphMode, "empty">,
+  target: string,
+  targetKind: ImpactTargetKind,
+  blast: ImpactSection<BlastRadiusResult>,
+  changeSurface: ImpactSection<ChangeSurfaceInvestigation>,
+  deploymentTrace: ImpactSection<DeploymentTraceResult>,
+  context: { readonly traceLimitation: string | undefined },
+): { readonly graph: GraphModel; readonly presentation: ImpactGraphPresentation } | undefined {
+  if (mode === "change_surface") {
+    if (changeSurface.status !== "ready") return undefined;
+    const limitation = context.traceLimitation;
+    return existingGraph(
+      changeSurfaceGraph(target, changeSurface.data),
+      "change_surface",
+      limitation === undefined
+        ? [changeSurface.source]
+        : [changeSurface.source, deploymentTrace.source],
+      "Change surface",
+      changeSurface.truth,
+      limitation === undefined ? [] : [limitation],
+      boundedSourceCompleteness(changeSurface.data.truncated),
+    );
+  }
+  if (mode === "blast_radius") {
+    if (blast.status !== "ready") return undefined;
+    return existingGraph(
+      blast.data.graph,
+      "blast_radius",
+      [blast.source],
+      "Blast radius",
+      blast.truth,
+      [],
+      boundedSourceCompleteness(blast.data.truncated),
+    );
+  }
+  if (
+    context.traceLimitation !== undefined ||
+    (targetKind !== "service" && targetKind !== "workload") ||
+    deploymentTrace.status !== "ready"
+  ) {
+    return undefined;
+  }
+  const traceTruth = deploymentTrace.truth;
+  const deployment = deploymentTraceGraph(
+    deploymentTrace.data,
+    traceTruth === null ? "inferred" : uiTruth(traceTruth.level),
+  );
+  return {
+    graph: deployment.graph,
+    presentation: {
+      ...deployment.presentation,
+      freshness: traceTruth?.freshness.state,
+      truthLevel: traceTruth?.level,
+      truthBasis: traceTruth?.basis,
+    },
+  };
 }
 
 function existingGraph(

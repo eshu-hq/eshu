@@ -3,9 +3,10 @@
 // Called from mockApi.ts after boot-critical endpoints are handled.
 // Each handler returns `true` if it matched and fulfilled the route,
 // so the caller (mockApi.ts) knows not to apply the fallback.
-// Overflow handlers (impact, IAC, code, repo, freshness, ask, SBOM) live in
+// Overflow handlers (impact paths, IAC, code, repo, freshness, ask, SBOM) live in
 // mockApiPagesExt.ts to stay within the 500-line file limit; the Cloud
-// workbench routes live in mockApiCloud.ts.
+// workbench routes live in mockApiCloud.ts and the /impact workbench routes
+// (blast radius, change surface, deployment trace, packet) in mockApiImpact.ts.
 
 import type { Route } from "playwright";
 import { envelope } from "./mockApi.ts";
@@ -72,27 +73,6 @@ export async function handlePageRoute(
             ],
           },
           "code.relationships",
-        ),
-      ),
-    });
-    return true;
-  }
-
-  // ── Page-level: blast radius ──
-  if (method === "POST" && path.includes("/impact/blast-radius")) {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(
-        envelope(
-          {
-            blast_radius: {
-              services: ["checkout-service", "payments-api"],
-              workloads: ["Deployment/checkout"],
-              environments: ["prod-us-east-1"],
-            },
-          },
-          "impact.blast_radius",
         ),
       ),
     });

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { vi } from "vitest";
 
 import { useImpactReviewLifecycle } from "./useImpactReviewLifecycle";
@@ -69,17 +70,22 @@ describe("useImpactReviewLifecycle", () => {
   });
 });
 
+// The hook is driven by URL-owned input; the harness models URL changes as
+// input state so each button is one navigation.
+const harnessClient = {} as EshuApiClient;
+
 function Harness(): React.JSX.Element {
-  const lifecycle = useImpactReviewLifecycle({} as EshuApiClient);
+  const [current, setCurrent] = useState<ImpactReviewInput | null>(null);
+  const lifecycle = useImpactReviewLifecycle(harnessClient, current);
   return (
     <div>
-      <button onClick={() => lifecycle.load(input("alpha"))} type="button">
+      <button onClick={() => setCurrent(input("alpha"))} type="button">
         Load alpha
       </button>
-      <button onClick={() => lifecycle.load(input("beta"))} type="button">
+      <button onClick={() => setCurrent(input("beta"))} type="button">
         Load beta
       </button>
-      <button onClick={lifecycle.reset} type="button">
+      <button onClick={() => setCurrent(null)} type="button">
         Remove URL target
       </button>
       <p>{lifecycle.busy ? "Loading" : "Idle"}</p>

@@ -44,6 +44,10 @@ describe("change-surface investigation adapter", () => {
     ]);
     expect(result.transitiveImpact.map((node) => node.depth)).toEqual([2, 3]);
     expect(result.codeSurface.symbols[0]?.name).toBe("postLead");
+    expect(result.codeSurface.symbols[0]).toMatchObject({
+      path: "server/routes/leads.ts",
+      repoId: "repository:r_catalog",
+    });
     expect(result.nextCalls.map((call) => call.tool)).toContain("find_change_surface");
   });
 
@@ -173,6 +177,7 @@ function changeSurfacePayload(): Record<string, unknown> {
           entity_type: "Function",
           language: "typescript",
           relative_path: "server/routes/leads.ts",
+          repo_id: "repository:r_catalog",
         },
       ],
       topic: "catalog-api deployment and lead flow",

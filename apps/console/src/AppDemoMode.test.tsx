@@ -17,8 +17,9 @@ describe("App demo mode", () => {
     expect(await screen.findByRole("heading", { level: 2, name: "Impact" })).toBeInTheDocument();
     expect(screen.getByText("Demo fixtures")).toBeInTheDocument();
     expect((await screen.findAllByText("payments-api")).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("tab", { name: "Deployment chain" }));
     expect(
-      screen.getByText(
+      await screen.findByText(
         "Demo fixture traces checkout-service from repository workflow to image, workload, and cloud resources.",
       ),
     ).toBeInTheDocument();

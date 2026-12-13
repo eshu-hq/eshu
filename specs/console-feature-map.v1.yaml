@@ -68,8 +68,10 @@
       "route": "/impact", "entry": "/impact", "catalog_workflow": "impact-live-evidence",
       "interactions": [
         {"action": "fill", "target": "input[aria-label=\"Entity target\"]", "value": "checkout-service", "purpose": "Choose the entity to analyse"},
-        {"action": "click", "target": "role=button[name=\"Review impact\"]", "purpose": "Load the change surface"}],
-      "invariants": {"visible": [".impact-page", "form.impact-query"], "requests": ["POST /api/v0/impact/change-surface/investigate"]},
+        {"action": "click", "target": "role=button[name=\"Review impact\"]", "purpose": "Load the change surface"},
+        {"action": "click", "target": "role=tab[name=\"Deployment chain\"]", "purpose": "Open the deployment chain evidence tab"},
+        {"action": "click", "target": "role=tab[name=\"Deployable-unit packet\"]", "purpose": "Open the deployable-unit packet tab"}],
+      "invariants": {"visible": [".impact-page", "form.impact-query", "role=tab[name=\"Affected entities\"]", ".impact-truth"], "requests": ["POST /api/v0/impact/change-surface/investigate", "POST /api/v0/impact/trace-deployment-chain"]},
       "capture": {"target": ".impact-page", "artifact": "impact"} },
     { "id": "exposure", "name": "Exposure Path",
       "route": "/exposure", "entry": "/exposure", "catalog_workflow": "exposure-path-retained-service",
