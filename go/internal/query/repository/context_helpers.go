@@ -413,18 +413,6 @@ func queryRepoInfrastructure(ctx context.Context, reader querycontract.GraphQuer
 	return QueryRepoInfrastructure(ctx, reader, content, params)
 }
 
-// queryRepoSourceToolBreakdown keeps the in-package spelling after the #6060
-// export; root tests name QueryRepoSourceToolBreakdown.
-func queryRepoSourceToolBreakdown(ctx context.Context, reader querycontract.GraphQuery, params map[string]any) ([]map[string]any, bool) {
-	return QueryRepoSourceToolBreakdown(ctx, reader, params)
-}
-
-// queryRepoEntryPoints keeps the in-package spelling after the #6060 export;
-// root tests name QueryRepoEntryPoints.
-func queryRepoEntryPoints(ctx context.Context, reader querycontract.GraphQuery, content querycontract.ContentStore, params map[string]any) ([]map[string]any, bool) {
-	return QueryRepoEntryPoints(ctx, reader, content, params)
-}
-
 // filterRepoRelationshipOverviewRowsForAccess keeps the in-package spelling
 // after the #6060 export; root benchmarks name
 // FilterRepoRelationshipOverviewRowsForAccess.

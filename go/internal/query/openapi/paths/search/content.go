@@ -144,19 +144,7 @@ const Content = `
             "description": "Entity content",
             "content": {
               "application/json": {
-                "schema": {
-                  "allOf": [
-                    {"$ref": "#/components/schemas/EntityContent"},
-                    {
-                      "type": "object",
-                      "properties": {
-                        "source_truncated": {"type": "boolean", "description": "Present and true when source_cache exceeded 65,536 bytes and was clipped."},
-                        "source_total_bytes": {"type": "integer", "description": "Original source_cache length in bytes before clipping."},
-                        "source_max_bytes": {"type": "integer", "description": "Applied source_cache ceiling in bytes (65536)."}
-                      }
-                    }
-                  ]
-                }
+                "schema": {"$ref": "#/components/schemas/EntityContent"}
               }
             }
           },

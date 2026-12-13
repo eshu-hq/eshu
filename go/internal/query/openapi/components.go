@@ -7,20 +7,8 @@ import "github.com/eshu-hq/eshu/go/internal/query/openapi/schema"
 
 const components = `  "components": {
     "parameters": {
-      "RepoId": {
-        "name": "repo_id",
-        "in": "path",
-        "required": true,
-        "schema": {"type": "string"},
-        "description": "Repository ID"
-      },
-      "EntityId": {
-        "name": "entity_id",
-        "in": "path",
-        "required": true,
-        "schema": {"type": "string"},
-        "description": "Entity ID"
-      },
+      "RepoId": {"name": "repo_id", "in": "path", "required": true, "schema": {"type": "string"}, "description": "Repository ID"},
+      "EntityId": {"name": "entity_id", "in": "path", "required": true, "schema": {"type": "string"}, "description": "Entity ID"},
       "WorkloadId": {
         "name": "workload_id",
         "in": "path",
@@ -330,7 +318,10 @@ const components = `  "components": {
           "start_line": {"type": "integer", "description": "First entity line. Owner: contentread content search row builders."},
           "end_line": {"type": "integer", "description": "Last entity line. Owner: contentread content search row builders."},
           "language": {"type": "string", "description": "Entity language. Owner: contentread content search row builders."},
-          "source_cache": {"type": "string", "description": "Stored source body. On search_entity_content rows it is clipped at read time to 4096 bytes (see source_cache_clipped); get_entity_content returns the full body."},
+          "source_cache": {"type": "string", "description": "Stored source body. On search_entity_content rows it is clipped at read time to 4096 bytes (see source_cache_clipped); on content/entities/read oversized values are clipped at 65,536 bytes on a UTF-8 boundary (see source_truncated)."},
+          "source_truncated": {"type": "boolean", "description": "Present and true on content/entities/read when source_cache exceeded 65,536 bytes and was clipped on a UTF-8 boundary."},
+          "source_total_bytes": {"type": "integer", "description": "Present on content/entities/read when clipped: original source_cache length in bytes before clipping."},
+          "source_max_bytes": {"type": "integer", "description": "Present on content/entities/read when clipped: applied source_cache ceiling in bytes (65536)."},
           "source_cache_clipped": {"type": "boolean", "description": "Present and true only when this row's source_cache was clipped at read time to source_cache_clip_bytes. The stored body is unchanged; use source_handle with get_entity_content or get_file_lines for the full text. Distinct from the write-time metadata.source_cache_truncated marker."},
           "source_cache_clip_bytes": {"type": "integer", "description": "Present only on a clipped row: the read-time source_cache ceiling in bytes (4096)."},
           "source_cache_total_bytes": {"type": "integer", "description": "Present only on a clipped row: the stored source_cache length in bytes before the clip."},
