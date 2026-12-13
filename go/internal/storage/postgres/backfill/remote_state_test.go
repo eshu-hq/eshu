@@ -97,3 +97,47 @@ func TestRunAllRelationshipEvidenceRequiresRemoteStateLoader(t *testing.T) {
 		t.Fatalf("RunAllRelationshipEvidence() error = %v, want ErrTerraformRemoteStateLoaderRequired", err)
 	}
 }
+
+// TestAppendTerraformRemoteStateEvidenceDropsFactsMissingARepositoryID pins
+// the whole pass's guard against evidence it cannot attribute: a fact with an
+// empty source repository id is never filed, while a complete fact from the
+// same resolution still is. The resolver never emits an empty target (it
+// rejects owners without a repository id), so that half of the guard is
+// defensive and has no reachable case here.
+func TestAppendTerraformRemoteStateEvidenceDropsFactsMissingARepositoryID(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		mutate    func(*relationships.TerraformRemoteStateIndex)
+		wantAdded int64
+	}{
+		{"complete fact is filed", func(*relationships.TerraformRemoteStateIndex) {}, 1},
+		{"empty source repository", func(index *relationships.TerraformRemoteStateIndex) {
+			index.Reads[0].ReaderRepoID = ""
+		}, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			index := appReadsInfraState()
+			tc.mutate(&index)
+			store, _ := newBlockPassStore(t)
+			store.LoadTerraformRemoteState = func(context.Context) (relationships.TerraformRemoteStateIndex, error) {
+				return index, nil
+			}
+			evidence := map[string][]relationships.EvidenceFact{}
+			added, err := store.appendTerraformRemoteStateEvidence(context.Background(), evidence, nil)
+			if err != nil {
+				t.Fatalf("appendTerraformRemoteStateEvidence() error = %v", err)
+			}
+			filed := 0
+			for _, facts := range evidence {
+				filed += len(facts)
+			}
+			if added != tc.wantAdded || int64(filed) != tc.wantAdded {
+				t.Fatalf("added = %d, filed = %d (%v), want %d", added, filed, evidence, tc.wantAdded)
+			}
+		})
+	}
+}

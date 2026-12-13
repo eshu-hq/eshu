@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -59,5 +60,34 @@ func TestListTerraformBackendsByStateKeysRequiresStore(t *testing.T) {
 
 	if _, err := (TerraformDriftOverlay{}).ListTerraformBackendsByStateKeys(context.Background(), nil); err == nil {
 		t.Fatal("ListTerraformBackendsByStateKeys() error = nil, want a missing-store error")
+	}
+}
+
+// TestGroupDriftCanonicalRowsOrdersGroupsByRepoThenScope pins that the
+// canonical groups come back in a deterministic (repo, scope) order whatever
+// order the rows arrive in, so the owner list built from them and the
+// ambiguity decision over it never depend on query row order (#12701).
+func TestGroupDriftCanonicalRowsOrdersGroupsByRepoThenScope(t *testing.T) {
+	t.Parallel()
+
+	observed := time.Date(2026, time.December, 1, 9, 0, 0, 0, time.UTC)
+	empty := []byte(`{"terraform_backends":[]}`)
+	rows := []driftOverlayRow{
+		{factID: "f-1", repoID: "repo-b", scopeID: "scope-a", generationID: "gen-1", observedAt: observed, contextPayload: empty},
+		{factID: "f-2", repoID: "repo-a", scopeID: "scope-z", generationID: "gen-1", observedAt: observed, contextPayload: empty},
+		{factID: "f-3", repoID: "repo-a", scopeID: "scope-b", generationID: "gen-1", observedAt: observed, contextPayload: empty},
+	}
+
+	groups, err := groupDriftCanonicalRows(rows, nil)
+	if err != nil {
+		t.Fatalf("groupDriftCanonicalRows() error = %v", err)
+	}
+	var got []string
+	for _, group := range groups {
+		got = append(got, group.repoID+"/"+group.scopeID)
+	}
+	want := []string{"repo-a/scope-b", "repo-a/scope-z", "repo-b/scope-a"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("group order = %v, want %v", got, want)
 	}
 }
