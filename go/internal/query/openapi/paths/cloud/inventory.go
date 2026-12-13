@@ -125,6 +125,7 @@ const Inventory = `
                     "limit": {"type": "integer", "description": "Echo of the caller's page size, emitted by query.cloudInventoryResponse from cloudInventoryFilter.Limit."},
                     "truncated": {"type": "boolean", "description": "True when more identities exist past this page, emitted by query.cloudInventoryResponse (nextCursor non-empty)."},
                     "next_cursor": {"type": "string", "description": "Present only when truncated is true. Pass back as cursor to fetch the next page. Opaque offset cursor emitted by query.cloudInventoryResponse from the read model."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query.cloudInventoryResponse."},
                     "scope": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Bounded non-sensitive filter scope applied to the readback, emitted by query.cloudInventoryScope: provider, scope_id (or the account alias key the caller used: account_id, project_id, subscription_id), and management_origin. Keys vary per request (filter echo); values are the caller-supplied filter strings."},
                     "warning_flags": {
                       "type": "array",

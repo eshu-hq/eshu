@@ -4,10 +4,13 @@
 package query
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -182,4 +185,122 @@ func runEcosystemOverviewCounts(ctx context.Context, neo4j GraphQuery, access qu
 		counts[entry.field] = IntVal(row, "c")
 	}
 	return counts, nil
+}
+
+const (
+	relationshipsCatalogDefaultLimit = 100
+	relationshipsCatalogMaxLimit     = 200
+	relationshipsCatalogMaxOffset    = 10000
+)
+
+type relationshipsCatalogRequest struct {
+	Limit  *int `json:"limit"`
+	Offset *int `json:"offset"`
+}
+
+func parseRelationshipsCatalogRequest(r *http.Request) (int, int, error) {
+	var req relationshipsCatalogRequest
+	if r.Body != nil && r.Body != http.NoBody {
+		raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		_ = r.Body.Close()
+		if err != nil {
+			return 0, 0, fmt.Errorf("read request body: %w", err)
+		}
+		if len(bytes.TrimSpace(raw)) > 0 {
+			r.Body = io.NopCloser(bytes.NewReader(raw))
+			if err := ReadJSON(r, &req); err != nil {
+				return 0, 0, err
+			}
+		}
+	}
+	limit := relationshipsCatalogDefaultLimit
+	if req.Limit != nil {
+		if *req.Limit < 1 || *req.Limit > relationshipsCatalogMaxLimit {
+			return 0, 0, fmt.Errorf("limit must be between 1 and %d", relationshipsCatalogMaxLimit)
+		}
+		limit = *req.Limit
+	}
+	offset := 0
+	if req.Offset != nil {
+		if *req.Offset < 0 || *req.Offset > relationshipsCatalogMaxOffset {
+			return 0, 0, fmt.Errorf("offset must be between 0 and %d", relationshipsCatalogMaxOffset)
+		}
+		offset = *req.Offset
+	}
+	return limit, offset, nil
+}
+
+func buildRelationshipsCatalogResponse(tiles []relationshipVerbTile, limit, offset int) map[string]any {
+	totalEdges := 0
+	layers := make(map[string]struct{}, 6)
+	for _, tile := range tiles {
+		totalEdges += tile.Count
+		layers[tile.Layer] = struct{}{}
+	}
+	totalVerbs := len(tiles)
+	paged := []relationshipVerbTile{}
+	if offset < totalVerbs {
+		paged = tiles[offset:min(offset+limit, totalVerbs)]
+	}
+	truncated := offset+len(paged) < totalVerbs
+	pageMeta := pagination.OffsetExact(len(paged), limit, offset, totalVerbs, truncated, "")
+	resp := map[string]any{
+		"verbs":       paged,
+		"count":       len(paged),
+		"verb_count":  totalVerbs,
+		"total_edges": totalEdges,
+		"layer_count": len(layers),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"pagination":  pageMeta,
+	}
+	if truncated && len(paged) > 0 && offset+len(paged) <= relationshipsCatalogMaxOffset {
+		resp["next_offset"] = offset + len(paged)
+	} else {
+		pageMeta.NextArgs = nil
+		resp["pagination"] = pageMeta
+	}
+	return resp
+}
+
+func buildRelationshipEdgesResponse(
+	entry relationshipVerbEntry,
+	tool string,
+	edges []relationshipEdge,
+	limit int,
+	hasCursor bool,
+	truncated bool,
+	nextCursor string,
+	exactEmpty bool,
+) map[string]any {
+	var nextArgs map[string]any
+	if truncated && nextCursor != "" {
+		nextArgs = map[string]any{"cursor": nextCursor}
+	}
+	var pageMeta pagination.Metadata
+	if exactEmpty {
+		pageMeta = pagination.CursorExact(0, limit, 0, hasCursor, false, nil, "")
+	} else {
+		pageMeta = pagination.CursorLowerBound(len(edges), limit, hasCursor, truncated, nextArgs, "")
+	}
+	resp := map[string]any{
+		"verb":       entry.verb,
+		"layer":      entry.layer,
+		"evidence":   entry.evidence,
+		"detail":     entry.detail,
+		"edges":      edges,
+		"count":      len(edges),
+		"truncated":  truncated,
+		"has_more":   truncated,
+		"limit":      limit,
+		"pagination": pageMeta,
+	}
+	if truncated && nextCursor != "" {
+		resp["next_cursor"] = nextCursor
+	}
+	if tool != "" {
+		resp["source_tool"] = tool
+	}
+	return resp
 }

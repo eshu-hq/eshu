@@ -89,6 +89,15 @@ func TestBuildResourceSummaryQueryAllowlistsGroupBy(t *testing.T) {
 	if !errors.Is(err, errInvalidResourceFilter) {
 		t.Fatalf("unknown group_by err = %v, want errInvalidResourceFilter", err)
 	}
+	withOffset, args, err := BuildResourceSummaryQuery(ResourceSummaryFilter{
+		GroupBy: GroupByKind, Grant: ResourceGrant{AllScopes: true}, Limit: 5, Offset: 10,
+	})
+	if err != nil || !strings.HasSuffix(withOffset, "LIMIT $1\nOFFSET $2") || len(args) != 2 || args[1] != 10 {
+		t.Fatalf("summary with offset = %q args=%v err=%v", withOffset, args, err)
+	}
+	if _, _, err := BuildResourceSummaryQuery(ResourceSummaryFilter{GroupBy: GroupByKind, Limit: 5, Offset: -1}); !errors.Is(err, errInvalidResourceFilter) {
+		t.Fatalf("negative offset err = %v, want errInvalidResourceFilter", err)
+	}
 }
 
 func TestBuildLookupLiveObjectsQueryRequiresIdentity(t *testing.T) {

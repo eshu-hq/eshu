@@ -27,8 +27,13 @@ func TestOpenAPISpecIncludesReplatformingSelectors(t *testing.T) {
 		t.Fatalf("x-scoped-token-support = %#v, want %#v", got, want)
 	}
 	parameters, ok := get["parameters"].([]any)
-	if !ok || len(parameters) != 1 {
-		t.Fatalf("parameters = %#v, want one bounded limit parameter", get["parameters"])
+	if !ok || len(parameters) != 2 {
+		t.Fatalf("parameters = %#v, want bounded limit and offset parameters", get["parameters"])
+	}
+	for _, name := range []string{"limit", "offset"} {
+		if !openAPIParametersIncludeName(parameters, name) {
+			t.Fatalf("parameters missing %q: %#v", name, parameters)
+		}
 	}
 	responses := testutil.MustMapField(t, get, "responses")
 	okResponse := testutil.MustMapField(t, responses, "200")
@@ -39,6 +44,10 @@ func TestOpenAPISpecIncludesReplatformingSelectors(t *testing.T) {
 	for _, field := range []string{
 		"scopes",
 		"count",
+		"limit",
+		"offset",
+		"next_offset",
+		"pagination",
 		"empty_scope_count",
 		"supported_scope_kinds",
 		"finding_kinds",

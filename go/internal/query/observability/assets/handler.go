@@ -12,6 +12,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
@@ -308,6 +309,7 @@ func (h *Handler) listAssets(w http.ResponseWriter, r *http.Request, spec endpoi
 		"limit":          limit,
 		"truncated":      truncated,
 	}
+	var nextArgs map[string]any
 	if truncated && len(rows) > 0 {
 		token, err := encodeAssetCursor(match, rows[len(rows)-1].keyset())
 		if err != nil {
@@ -315,6 +317,12 @@ func (h *Handler) listAssets(w http.ResponseWriter, r *http.Request, spec endpoi
 			return
 		}
 		body["next_cursor"] = token
+		nextArgs = map[string]any{"cursor": token}
+	}
+	if grant.Empty() || (match.HasBoundKeys && len(match.BoundKeys) == 0) {
+		body["pagination"] = pagination.CursorExact(0, limit, 0, after != nil, false, nil, "")
+	} else {
+		body["pagination"] = pagination.CursorLowerBound(len(rows), limit, after != nil, truncated, nextArgs, "")
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, envelope)
 }

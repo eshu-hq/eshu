@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"go.opentelemetry.io/otel/attribute"
@@ -257,6 +258,7 @@ func (h *Handler) handleDeadIaC(w http.ResponseWriter, r *http.Request) {
 	findings = pageDeadIaCFindings(findings, req.Limit, req.Offset)
 	h.enrichDeadIaCRepoNames(r.Context(), findings)
 
+	truncated := deadIaCTruncated(req.Offset, len(findings), totalFindings)
 	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
 		"repo_ids":             repoIDs,
 		"findings":             findings,
@@ -264,8 +266,9 @@ func (h *Handler) handleDeadIaC(w http.ResponseWriter, r *http.Request) {
 		"total_findings_count": totalFindings,
 		"limit":                req.Limit,
 		"offset":               req.Offset,
-		"truncated":            deadIaCTruncated(req.Offset, len(findings), totalFindings),
+		"truncated":            truncated,
 		"next_offset":          deadIaCNextOffset(req.Offset, len(findings), totalFindings),
+		"pagination":           pagination.OffsetExact(len(findings), req.Limit, req.Offset, totalFindings, truncated, ""),
 		"truth_basis":          "content_scope",
 		"analysis_status":      "derived_candidate_analysis",
 		"limitations": []string{
@@ -284,6 +287,7 @@ func writeMaterializedDeadIaC(
 	findings []deadIaCFinding,
 	page deadIaCPage,
 ) {
+	truncated := deadIaCTruncated(page.Offset, len(findings), page.Total)
 	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
 		"repo_ids":             repoIDs,
 		"findings":             findings,
@@ -291,8 +295,9 @@ func writeMaterializedDeadIaC(
 		"total_findings_count": page.Total,
 		"limit":                page.Limit,
 		"offset":               page.Offset,
-		"truncated":            deadIaCTruncated(page.Offset, len(findings), page.Total),
+		"truncated":            truncated,
 		"next_offset":          deadIaCNextOffset(page.Offset, len(findings), page.Total),
+		"pagination":           pagination.OffsetExact(len(findings), page.Limit, page.Offset, page.Total, truncated, ""),
 		"truth_basis":          "materialized_reducer_rows",
 		"analysis_status":      "materialized_reachability",
 		"limitations": []string{

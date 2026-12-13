@@ -114,6 +114,10 @@ func TestCloudInventoryHandlerListsCanonicalIdentities(t *testing.T) {
 	if got, want := resp.Truth.Basis, TruthBasisSemanticFacts; got != want {
 		t.Fatalf("truth.basis = %#v, want %#v", got, want)
 	}
+	pm, ok := data["pagination"].(map[string]any)
+	if !ok || pm["mode"] != "cursor" || pm["returned"] != float64(1) {
+		t.Fatalf("pagination = %#v", data["pagination"])
+	}
 }
 
 // TestCloudInventoryHandlerScopedEmptyGrantReturnsEmptyWithoutQuery is the

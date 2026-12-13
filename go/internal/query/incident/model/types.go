@@ -25,6 +25,10 @@ const DefaultLimit = 25
 // home is incident/model/; see Capability.
 const MaxLimit = 100
 
+// MaxOffset is the largest zero-based timeline/related_changes offset a caller
+// may request on an incident-context read.
+const MaxOffset = 10000
+
 // ProviderPagerDuty is the default incident provider. It lives in
 // incident/model/ (#6060, lane B S2) because both NormalizeFilter below and
 // the incident/store/ row decoders fall back to it, and the two must never
@@ -67,6 +71,7 @@ type IncidentContextFilter struct {
 	Since              string
 	Until              string
 	Limit              int
+	Offset             int
 }
 
 // IncidentContextQuery is the normalized query echoed in the response.
@@ -78,6 +83,7 @@ type IncidentContextQuery struct {
 	Since              string `json:"since,omitempty"`
 	Until              string `json:"until,omitempty"`
 	Limit              int    `json:"limit"`
+	Offset             int    `json:"offset"`
 }
 
 // IncidentTruthLabel classifies one incident-context evidence edge.
@@ -125,6 +131,21 @@ type IncidentContextSnapshot struct {
 	Truncated      bool                             `json:"truncated,omitempty"`
 }
 
+// IncidentPaginationMetadata mirrors the canonical offset pagination wire shape
+// without importing internal/query/pagination into the leaf incident model.
+type IncidentPaginationMetadata struct {
+	Mode                string         `json:"mode"`
+	Returned            int            `json:"returned"`
+	Limit               int            `json:"limit"`
+	TotalCount          int            `json:"total_count"`
+	TotalCountAccuracy  string         `json:"total_count_accuracy"`
+	TotalPages          int            `json:"total_pages"`
+	CurrentPage         int            `json:"current_page"`
+	HasMore             bool           `json:"has_more"`
+	NextArgs            map[string]any `json:"next_args,omitempty"`
+	SuggestedRollupTool string         `json:"suggested_rollup_tool,omitempty"`
+}
+
 // IncidentContextResponse is the public API/MCP response for one incident.
 type IncidentContextResponse struct {
 	Query             IncidentContextQuery             `json:"query"`
@@ -134,7 +155,10 @@ type IncidentContextResponse struct {
 	EvidencePath      []IncidentContextEvidenceEdge    `json:"evidence_path"`
 	MissingEvidence   []IncidentMissingEvidence        `json:"missing_evidence"`
 	AmbiguousEvidence []IncidentContextEvidenceEdge    `json:"ambiguous_evidence"`
+	Offset            int                              `json:"offset"`
 	Truncated         bool                             `json:"truncated"`
+	NextOffset        *int                             `json:"next_offset,omitempty"`
+	Pagination        IncidentPaginationMetadata       `json:"pagination"`
 	AnswerMetadata    answer.AnswerMetadata            `json:"answer_metadata"`
 	Observability     map[string]any                   `json:"observability,omitempty"`
 	PagerDutyContext  map[string]any                   `json:"pagerduty_context,omitempty"`

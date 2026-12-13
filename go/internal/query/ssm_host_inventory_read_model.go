@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	ssmeol "github.com/eshu-hq/eshu/go/internal/query/ssm/eol"
 	"github.com/eshu-hq/eshu/go/internal/reducer/ssmhost"
@@ -281,9 +282,35 @@ type ssmHostInventorySummary struct {
 	ByStatus           map[string]int        `json:"by_status"`
 	GroupBy            string                `json:"group_by,omitempty"`
 	Groups             []ssmHostSummaryGroup `json:"groups"`
+	Count              int                   `json:"count"`
+	TotalGroups        int                   `json:"total_groups"`
 	Limit              int                   `json:"limit"`
+	Offset             int                   `json:"offset"`
 	Truncated          bool                  `json:"truncated"`
+	NextOffset         *int                  `json:"next_offset,omitempty"`
 	MalformedFacts     int                   `json:"malformed_facts"`
+	Pagination         pagination.Metadata   `json:"pagination"`
+	scanTruncated      bool
+}
+
+func (s *ssmHostInventorySummary) recomputePagination() {
+	s.Count = len(s.Groups)
+	groupsMore := s.Offset+s.Count < s.TotalGroups
+	s.Truncated = s.scanTruncated || groupsMore
+	if groupsMore && s.Count > 0 && s.Offset+s.Count <= ssmHostInventorySummaryMaxOffset {
+		next := s.Offset + s.Count
+		s.NextOffset = &next
+	} else {
+		s.NextOffset = nil
+	}
+	if s.scanTruncated && s.GroupBy != "" {
+		s.Pagination = pagination.OffsetLowerBound(s.Count, s.Limit, s.Offset, groupsMore, "").WithMinTotalCount(s.TotalGroups)
+	} else {
+		s.Pagination = pagination.OffsetExact(s.Count, s.Limit, s.Offset, s.TotalGroups, groupsMore, "")
+	}
+	if s.NextOffset == nil {
+		s.Pagination.NextArgs = nil
+	}
 }
 
 // SummarizeSSMHostInventory aggregates the bounded SSM host inventory universe
@@ -299,6 +326,10 @@ func SummarizeSSMHostInventory(
 	bounds ssmhost.Bounds,
 	now time.Time,
 ) (ssmHostInventorySummary, error) {
+	offset := filter.Offset
+	if offset < 0 {
+		offset = 0
+	}
 	scanFilter := filter
 	scanFilter.Limit = ssmHostInventorySummaryScanCap
 	scanFilter.Offset = 0
@@ -312,8 +343,9 @@ func SummarizeSSMHostInventory(
 		GroupBy:        groupBy,
 		Groups:         []ssmHostSummaryGroup{},
 		Limit:          limit,
-		Truncated:      readModel.NextCursor != "",
+		Offset:         offset,
 		MalformedFacts: readModel.MalformedFacts,
+		scanTruncated:  readModel.NextCursor != "",
 	}
 	buckets := map[string]*ssmHostSummaryGroup{}
 	for _, host := range readModel.Hosts {
@@ -356,12 +388,18 @@ func SummarizeSSMHostInventory(
 			}
 			return groups[i].Key < groups[j].Key
 		})
-		if limit > 0 && len(groups) > limit {
-			groups = groups[:limit]
-			summary.Truncated = true
+		summary.TotalGroups = len(groups)
+		if offset >= len(groups) {
+			groups = []ssmHostSummaryGroup{}
+		} else {
+			groups = groups[offset:]
+			if limit > 0 && len(groups) > limit {
+				groups = groups[:limit]
+			}
 		}
 		summary.Groups = groups
 	}
+	summary.recomputePagination()
 	return summary, nil
 }
 
@@ -433,7 +471,7 @@ func fitSSMHostSummaryBudget(summary ssmHostInventorySummary, truth *querycontra
 		mid := lo + (hi-lo)/2
 		cand := summary
 		cand.Groups = origGroups[:mid]
-		cand.Truncated = true
+		cand.recomputePagination()
 		if fits(cand, trimmedTruth) {
 			best = mid
 			lo = mid + 1
@@ -442,6 +480,6 @@ func fitSSMHostSummaryBudget(summary ssmHostInventorySummary, truth *querycontra
 		}
 	}
 	summary.Groups = origGroups[:best]
-	summary.Truncated = true
+	summary.recomputePagination()
 	return summary, trimmedTruth
 }

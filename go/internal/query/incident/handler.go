@@ -108,6 +108,10 @@ func (h *IncidentHandler) getIncidentContext(w http.ResponseWriter, r *http.Requ
 	if !ok {
 		return
 	}
+	offset, ok := incidentContextOffset(w, r)
+	if !ok {
+		return
+	}
 	if !validateIncidentContextTime(w, querycontract.QueryParam(r, "since"), "since") ||
 		!validateIncidentContextTime(w, querycontract.QueryParam(r, "until"), "until") {
 		return
@@ -134,6 +138,7 @@ func (h *IncidentHandler) getIncidentContext(w http.ResponseWriter, r *http.Requ
 		Since:              querycontract.QueryParam(r, "since"),
 		Until:              querycontract.QueryParam(r, "until"),
 		Limit:              limit + 1,
+		Offset:             offset,
 	})
 	if !h.authorizeScopedIncidentContext(w, r, filter.Provider, filter.ProviderIncidentID, filter.ScopeID) {
 		return
@@ -148,6 +153,7 @@ func (h *IncidentHandler) getIncidentContext(w http.ResponseWriter, r *http.Requ
 	}
 	snapshot = trimIncidentContextSnapshot(snapshot, limit)
 	snapshot.Query.Limit = limit
+	snapshot.Query.Offset = offset
 	response := model.BuildIncidentContextResponse(snapshot)
 	h.attachIncidentContextEnrichments(r.Context(), span, snapshot, &response)
 	truth := querycontract.BuildTruthEnvelope(
@@ -244,6 +250,19 @@ func incidentContextLimit(w http.ResponseWriter, r *http.Request) (int, bool) {
 		return 0, false
 	}
 	return limit, true
+}
+
+func incidentContextOffset(w http.ResponseWriter, r *http.Request) (int, bool) {
+	raw := querycontract.QueryParam(r, "offset")
+	if raw == "" {
+		return 0, true
+	}
+	offset, err := strconv.Atoi(raw)
+	if err != nil || offset < 0 || offset > model.MaxOffset {
+		querycontract.WriteError(w, http.StatusBadRequest, fmt.Sprintf("offset must be between 0 and %d", model.MaxOffset))
+		return 0, false
+	}
+	return offset, true
 }
 
 func validateIncidentContextTime(w http.ResponseWriter, value string, field string) bool {

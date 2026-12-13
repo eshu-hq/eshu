@@ -103,9 +103,10 @@ const IncidentFleet = `
                     "count": {"type": "integer", "description": "Rows in this page."},
                     "limit": {"type": "integer", "description": "Echo of the page size."},
                     "truncated": {"type": "boolean", "description": "True when more rows exist past this page."},
-                    "next_cursor": {"type": "string", "description": "Opaque cursor for the next page; present only when truncated."}
+                    "next_cursor": {"type": "string", "description": "Opaque cursor for the next page; present only when truncated."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the fleet incidents handler."}
                   },
-                  "required": ["incidents", "count", "limit", "truncated"]
+                  "required": ["incidents", "count", "limit", "truncated", "pagination"]
                 }
               }
             }
@@ -168,9 +169,10 @@ const IncidentFleet = `
                     "count": {"type": "integer", "description": "Rows in this page."},
                     "limit": {"type": "integer", "description": "Echo of the page size."},
                     "truncated": {"type": "boolean", "description": "True when more rows exist past this page."},
-                    "next_cursor": {"type": "string", "description": "Opaque cursor for the next page; present only when truncated."}
+                    "next_cursor": {"type": "string", "description": "Opaque cursor for the next page; present only when truncated."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the PagerDuty services handler."}
                   },
-                  "required": ["services", "count", "limit", "truncated"]
+                  "required": ["services", "count", "limit", "truncated", "pagination"]
                 }
               }
             }
@@ -227,9 +229,10 @@ const IncidentFleet = `
                     "count": {"type": "integer", "description": "Rows in this page."},
                     "limit": {"type": "integer", "description": "Echo of the page size."},
                     "truncated": {"type": "boolean", "description": "True when more rows exist past this page."},
-                    "next_cursor": {"type": "string", "description": "Opaque cursor for the next page; present only when truncated."}
+                    "next_cursor": {"type": "string", "description": "Opaque cursor for the next page; present only when truncated."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the escalation policies handler."}
                   },
-                  "required": ["escalation_policies", "count", "limit", "truncated"]
+                  "required": ["escalation_policies", "count", "limit", "truncated", "pagination"]
                 }
               }
             }
@@ -303,9 +306,10 @@ const IncidentFleet = `
                     "count": {"type": "integer", "description": "Rows in this page."},
                     "limit": {"type": "integer", "description": "Echo of the page size."},
                     "truncated": {"type": "boolean", "description": "True when more rows exist past this page."},
-                    "next_cursor": {"type": "string", "description": "Opaque cursor for the next page; present only when truncated."}
+                    "next_cursor": {"type": "string", "description": "Opaque cursor for the next page; present only when truncated."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the on-call schedules handler."}
                   },
-                  "required": ["schedules", "count", "limit", "truncated"]
+                  "required": ["schedules", "count", "limit", "truncated", "pagination"]
                 }
               }
             }

@@ -195,6 +195,10 @@ func TestImageHandlerListTruncationAndCursor(t *testing.T) {
 	if got, want := cursor["offset"], float64(11); got != want {
 		t.Fatalf("next_cursor.offset = %#v, want %#v", got, want)
 	}
+	pm, ok := data["pagination"].(map[string]any)
+	if !ok || pm["mode"] != "offset" || pm["has_more"] != true {
+		t.Fatalf("pagination = %#v", data["pagination"])
+	}
 }
 
 func TestImageHandlerListFilters(t *testing.T) {

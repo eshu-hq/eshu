@@ -65,7 +65,7 @@ func TestOpenAPISpecIncludesInvestigationPacketRoutes(t *testing.T) {
 		{
 			path:        "/api/v0/investigations/drift/packet",
 			operationID: "getDriftPacket",
-			parameters:  []string{"scope_id", "provider", "cloud_resource_uid", "max_source_facts"},
+			parameters:  []string{"scope_id", "provider", "cloud_resource_uid", "max_source_facts", "limit", "offset"},
 		},
 	}
 	for _, tc := range tests {
@@ -94,7 +94,22 @@ func TestOpenAPISpecIncludesInvestigationPacketRoutes(t *testing.T) {
 				),
 				"schema",
 			)
-			if got := schema["$ref"]; got != "#/components/schemas/InvestigationEvidencePacket" {
+			if tc.operationID == "getDriftPacket" {
+				allOf, ok := schema["allOf"].([]any)
+				if !ok || len(allOf) != 2 {
+					t.Fatalf("200 schema allOf = %#v, want 2-element InvestigationEvidencePacket + pagination", schema["allOf"])
+				}
+				base, _ := allOf[0].(map[string]any)
+				if got := base["$ref"]; got != "#/components/schemas/InvestigationEvidencePacket" {
+					t.Fatalf("200 schema allOf[0] ref = %#v, want InvestigationEvidencePacket", got)
+				}
+				ext := testutil.MustMapField(t, allOf[1].(map[string]any), "properties")
+				for _, field := range []string{"count", "limit", "offset", "truncated", "next_offset", "pagination"} {
+					if _, ok := ext[field]; !ok {
+						t.Fatalf("drift packet 200 schema missing %q", field)
+					}
+				}
+			} else if got := schema["$ref"]; got != "#/components/schemas/InvestigationEvidencePacket" {
 				t.Fatalf("200 schema ref = %#v, want InvestigationEvidencePacket", got)
 			}
 		})

@@ -58,6 +58,15 @@ type iacResourceListResponse struct {
 	Truncated  bool           `json:"truncated"`
 	NextCursor map[string]any `json:"next_cursor"`
 	Resources  []resourceRow  `json:"resources"`
+	Pagination struct {
+		Mode               string         `json:"mode"`
+		Returned           int            `json:"returned"`
+		Limit              int            `json:"limit"`
+		TotalCount         int            `json:"total_count"`
+		TotalCountAccuracy string         `json:"total_count_accuracy"`
+		HasMore            bool           `json:"has_more"`
+		NextArgs           map[string]any `json:"next_args"`
+	} `json:"pagination"`
 }
 
 func decodeIaCResourceList(t *testing.T, w *httptest.ResponseRecorder) iacResourceListResponse {
@@ -128,6 +137,9 @@ func TestIaCResourcesHappyPath(t *testing.T) {
 	}
 	if first := body.Resources[0]; first.ID != "a1" || first.Type != "aws_s3_bucket" {
 		t.Fatalf("first row = %+v, want id a1 type aws_s3_bucket", first)
+	}
+	if body.Pagination.Mode != "cursor" || body.Pagination.Returned != 2 || body.Pagination.TotalCount != 2 || body.Pagination.TotalCountAccuracy != "exact" || body.Pagination.HasMore {
+		t.Fatalf("pagination = %+v", body.Pagination)
 	}
 }
 
