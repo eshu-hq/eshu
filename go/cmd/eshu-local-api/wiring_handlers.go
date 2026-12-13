@@ -34,6 +34,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/alerts"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
+	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/query/supply/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/query/workitem"
 	"github.com/eshu-hq/eshu/go/internal/serviceintelhttp"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -243,8 +244,18 @@ func newCICDHandler(reader db.ReadStore, contentReader query.ContentStore, profi
 		Content:            contentReader,
 		Correlations:       cicd.NewPostgresRunCorrelationStoreWithReadStore(reader),
 		Aggregates:         cicd.NewPostgresRunCorrelationAggregateStoreWithReadStore(reader),
+		ReadModel:          cicd.NewPostgresReadModelStoreWithReadStore(reader),
 		CollectorReadiness: query.NewPostgresCollectorListReadinessStoreWithReadStore(reader),
 		Profile:            profile,
+	}
+}
+
+func newSupplyChainReadModelHandler(reader db.ReadStore, contentReader query.ContentStore, profile query.QueryProfile, logger *slog.Logger) *supplyreadmodel.Handler {
+	return &supplyreadmodel.Handler{
+		Store:   supplyreadmodel.NewPostgresStoreWithReadStore(reader),
+		Content: contentReader,
+		Profile: profile,
+		Logger:  logger,
 	}
 }
 

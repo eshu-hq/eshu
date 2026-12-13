@@ -35,6 +35,7 @@ import (
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/query/semanticsearch"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
+	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/query/supply/readmodel"
 	tfcatalog "github.com/eshu-hq/eshu/go/internal/query/terraform/catalog"
 	"github.com/eshu-hq/eshu/go/internal/query/terraform/drift"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
@@ -171,6 +172,7 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 			LiveKubernetes:           kubernetes.NewLiveEnricher(reader, neo4jReader),
 			Observability:            obsEnricher,
 			IncidentFleet:            fleetEnricher,
+			SupplyChainPosture:       supplyreadmodel.NewPostureEnricher(reader),
 		},
 		Code: &query.CodeHandler{
 			GraphBackend:         graphBackend,
@@ -309,14 +311,8 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 			Profile:      queryProfile,
 			Instruments:  instruments,
 		},
-		// RuntimeDeclarations backs the list_runtime_version_declarations MCP
-		// tool (#8817). It must be wired in both binaries or the advertised tool
-		// re-dispatches into a nil handler.
-		RuntimeDeclarations: &runtimedeclaration.Handler{
-			Neo4j:       neo4jReader,
-			Profile:     queryProfile,
-			Instruments: instruments,
-		},
+		// RuntimeDeclarations backs list_runtime_version_declarations (#8817).
+		RuntimeDeclarations:   &runtimedeclaration.Handler{Neo4j: neo4jReader, Profile: queryProfile, Instruments: instruments},
 		DeployConfig:          newDeployConfigHandler(reader, neo4jReader, contentReader, queryProfile, instruments),
 		CICD:                  newCICDHandler(reader, contentReader, queryProfile),
 		ServiceCatalog:        newServiceCatalogHandler(reader, contentReader, queryProfile),
@@ -328,6 +324,7 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 		Images:                &query.ImageHandler{Neo4j: neo4jReader, Profile: queryProfile},
 		TagHistory:            &query.TagHistoryHandler{Neo4j: neo4jReader, Profile: queryProfile},
 		SupplyChain:           supplyChain,
+		SupplyChainReadModel:  newSupplyChainReadModelHandler(reader, contentReader, queryProfile, logger),
 		Incident:              newIncidentHandlerWithGraph(reader, neo4jReader, logger, queryProfile),
 		WorkItems:             newWorkItemHandler(reader, queryProfile),
 		Visualization:         &query.VisualizationHandler{},

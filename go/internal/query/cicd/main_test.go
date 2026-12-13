@@ -21,6 +21,8 @@ func TestMain(m *testing.M) {
 	querycontract.RegisterCapabilities(
 		querycontract.CapabilityRegistration{Capability: Capability, Support: Support()},
 		querycontract.CapabilityRegistration{Capability: AggregateCapability, Support: Support()},
+		querycontract.CapabilityRegistration{Capability: CapabilityRuns, Support: ReadModelSupport()},
+		querycontract.CapabilityRegistration{Capability: CapabilityDeployments, Support: ReadModelSupport()},
 	)
 	os.Exit(m.Run())
 }

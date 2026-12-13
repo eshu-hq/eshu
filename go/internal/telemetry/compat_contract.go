@@ -383,3 +383,12 @@ const (
 
 // Claim-plane commit fence span (from contract/ingestion_claim_fence.go).
 const SpanIngestionCommitClaimFence = contract.SpanIngestionCommitClaimFence
+
+// Supply-chain and CI/CD current-state read-model query spans (#12259).
+const (
+	SpanQuerySBOMComponentsList       = contract.SpanQuerySBOMComponentsList
+	SpanQueryCodeScanningAlertsList   = contract.SpanQueryCodeScanningAlertsList
+	SpanQuerySecretScanningAlertsList = contract.SpanQuerySecretScanningAlertsList
+	SpanQueryCICDRunsList             = contract.SpanQueryCICDRunsList
+	SpanQueryCICDDeploymentsList      = contract.SpanQueryCICDDeploymentsList
+)

@@ -9,8 +9,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
 )
 
-// Route selects the internal HTTP request for a CI/CD run-correlation tool
-// without executing it. It reports handled only for tools owned by this package.
+// Route selects the internal HTTP request for a CI/CD tool without executing
+// it. It reports handled only for tools owned by this package.
 func Route(toolName string, args routecontract.Arguments) (routecontract.Request, bool) {
 	switch toolName {
 	case "list_ci_cd_run_correlations":
@@ -19,9 +19,42 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 		return aggregateCountRequest(args), true
 	case "get_ci_cd_run_correlation_inventory":
 		return aggregateInventoryRequest(args), true
+	case "list_ci_cd_runs":
+		return runsRequest(args), true
+	case "list_ci_cd_deployments":
+		return deploymentsRequest(args), true
 	default:
 		return routecontract.Request{}, false
 	}
+}
+
+func runsRequest(args routecontract.Arguments) routecontract.Request {
+	return routecontract.Request{Method: "GET", Path: "/api/v0/ci-cd/runs", Query: map[string]string{
+		"branch":        args.String("branch"),
+		"commit_sha":    args.String("commit_sha"),
+		"cursor":        args.String("cursor"),
+		"environment":   args.String("environment"),
+		"limit":         strconv.Itoa(args.IntOr("limit", 50)),
+		"provider":      args.String("provider"),
+		"repository_id": args.String("repository_id"),
+		"scope_id":      args.String("scope_id"),
+		"status":        args.String("status"),
+		"workflow_name": args.String("workflow_name"),
+	}}
+}
+
+func deploymentsRequest(args routecontract.Arguments) routecontract.Request {
+	return routecontract.Request{Method: "GET", Path: "/api/v0/ci-cd/deployments", Query: map[string]string{
+		"branch":        args.String("branch"),
+		"commit_sha":    args.String("commit_sha"),
+		"cursor":        args.String("cursor"),
+		"environment":   args.String("environment"),
+		"limit":         strconv.Itoa(args.IntOr("limit", 50)),
+		"provider":      args.String("provider"),
+		"repository_id": args.String("repository_id"),
+		"scope_id":      args.String("scope_id"),
+		"status":        args.String("status"),
+	}}
 }
 
 func runCorrelationsRequest(args routecontract.Arguments) routecontract.Request {

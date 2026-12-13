@@ -251,6 +251,7 @@ const AdvisoryEvidence = `
         "summary": "Get a single advisory by identifier",
         "description": "Path-param convenience over the advisory evidence read model. Returns one canonical advisory (matched by canonical id, GHSA id, CVE id, or any recognized OSV-family/source advisory id such as PYSEC, distro, or colon-suffixed errata ids) with its source-specific CVSS, EPSS, KEV, CWE, range, fixed-version, reference, and affected-package evidence. osv_ids carries every recognized non-CVE, non-GHSA advisory id on the row. This is source evidence only; repository, service, image, and workload impact remain available through the supply-chain impact findings surface.",
         "operationId": "getVulnerabilityDetail",
+        "x-scoped-token-support": true,
         "parameters": [
           {"name": "advisory_id", "in": "path", "required": true, "schema": {"type": "string"}, "description": "Canonical advisory id, GHSA id, CVE id, or recognized OSV-family/source advisory id (raw source record id, verbatim)."}
         ],

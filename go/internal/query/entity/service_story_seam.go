@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	deployedinfra "github.com/eshu-hq/eshu/go/internal/query/repository/deployed/infra"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
+	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/query/supply/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 
@@ -146,6 +147,7 @@ func (h *Handler) BuildServiceStoryEnvelope(
 	}
 	if workloadID != "" || repoID != "" {
 		h.attachServiceStoryObservabilityAndIncidents(ctx, workloadCtx, operation, workloadID, repoID)
+		h.attachServiceStorySupplyChainPosture(ctx, workloadCtx, operation, workloadID, repoID)
 	}
 
 	data = service.BuildServiceStoryResponse(selector.ServiceName, workloadCtx)
@@ -321,5 +323,28 @@ func (h *Handler) attachServiceStoryObservabilityAndIncidents(ctx context.Contex
 	}
 	if fleetSection.Count > 0 || fleetSection.Status == incident.FleetSectionReadFailed {
 		workloadCtx["incidents"] = fleetSection.Map()
+	}
+}
+
+func (h *Handler) attachServiceStorySupplyChainPosture(ctx context.Context, workloadCtx map[string]any, operation, workloadID, repoID string) {
+	if !h.SupplyChainPosture.Enabled() {
+		return
+	}
+	timer := service.StartServiceQueryStage(ctx, h.Logger, operation, safeStr(workloadCtx, "name"), repoID, "supply_chain_posture")
+	section, err := h.SupplyChainPosture.ForService(ctx, repoID, workloadID, supplyreadmodel.GrantFromAccess(querycontract.RepositoryAccessFilterFromContext(ctx)))
+	timer.Done(ctx, slog.String("posture_status", section.Status), slog.Bool("error", err != nil))
+	if err != nil {
+		trace.SpanFromContext(ctx).RecordError(err)
+		if h.Logger != nil {
+			h.Logger.WarnContext(ctx, "service story supply chain posture enrichment failed",
+				telemetry.FailureClassAttr("supply_chain_posture_read_failed"),
+				"workload_id", workloadID,
+				"repo_id", repoID,
+				"error", err.Error(),
+			)
+		}
+	}
+	if section.HasData() {
+		workloadCtx["supply_chain_posture"] = section.Map()
 	}
 }

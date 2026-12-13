@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/alerts"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
+	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/query/supply/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -59,6 +60,16 @@ func wiredCICDHandler(store db.ReadStore) *cicd.Handler {
 		Correlations:       cicd.NewPostgresRunCorrelationStoreWithReadStore(store),
 		Aggregates:         cicd.NewPostgresRunCorrelationAggregateStoreWithReadStore(store),
 		CollectorReadiness: query.NewPostgresCollectorListReadinessStoreWithReadStore(store),
+		ReadModel:          cicd.NewPostgresReadModelStoreWithReadStore(store),
+	}
+}
+
+// wiredSupplyChainReadModelHandler mirrors the SupplyChainReadModel handler
+// literal in serve_router.go.
+func wiredSupplyChainReadModelHandler(store db.ReadStore) *supplyreadmodel.Handler {
+	return &supplyreadmodel.Handler{
+		Store:   supplyreadmodel.NewPostgresStoreWithReadStore(store),
+		Content: query.NewContentReaderWithReadStore(store),
 	}
 }
 

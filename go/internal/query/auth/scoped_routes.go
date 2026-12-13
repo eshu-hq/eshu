@@ -181,6 +181,15 @@ func scopedHTTPRouteSupportsTenantFilter(r *http.Request) bool {
 	if scopedSupplyChainAdvisoryEvidenceRoute(r) {
 		return true
 	}
+	if scopedSupplyChainAdvisoryCatalogRoute(r) {
+		return true
+	}
+	if scopedContainerImageListRoute(r) {
+		return true
+	}
+	if scopedDependenciesRoute(r) {
+		return true
+	}
 	if scopedSecretsIAMRoute(r) {
 		return true
 	}
@@ -287,6 +296,9 @@ func scopedHTTPRouteSupportsTenantFilter(r *http.Request) bool {
 		return true
 	}
 	if scopedSecurityAlertReconciliationRoute(r) {
+		return true
+	}
+	if scopedSupplyChainReadModelRoute(r) {
 		return true
 	}
 	if scopedInfraResourceAggregateRoute(r) {

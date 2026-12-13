@@ -32,6 +32,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/semanticsearch"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
+	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/query/supply/readmodel"
 	tfcatalog "github.com/eshu-hq/eshu/go/internal/query/terraform/catalog"
 	"github.com/eshu-hq/eshu/go/internal/query/terraform/drift"
 	"github.com/eshu-hq/eshu/go/internal/query/workitem"
@@ -180,6 +181,7 @@ func newCoreReadRouterBase(deps CoreServeDeps, stores *coreRouterStores) *APIRou
 			LiveKubernetes:           kubernetes.NewLiveEnricher(reader, graphReader),
 			Observability:            obsEnricher,
 			IncidentFleet:            fleetEnricher,
+			SupplyChainPosture:       supplyreadmodel.NewPostureEnricher(reader),
 		},
 		Code: &CodeHandler{
 			GraphBackend:         deps.GraphBackend,
@@ -388,6 +390,7 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 		Content:            contentReader,
 		Correlations:       cicd.NewPostgresRunCorrelationStoreWithReadStore(reader),
 		Aggregates:         cicd.NewPostgresRunCorrelationAggregateStoreWithReadStore(reader),
+		ReadModel:          cicd.NewPostgresReadModelStoreWithReadStore(reader),
 		CollectorReadiness: NewPostgresCollectorListReadinessStoreWithReadStore(reader),
 		Profile:            profile,
 	}
@@ -423,6 +426,7 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 		catalogStore.ReadFromRollup = advisory.RollupReadEnabled(coreEnvOrEmpty(deps.Getenv, advisory.RollupReadEnv))
 		router.SupplyChain.AdvisoryCatalog = catalogStore
 	}
+	router.SupplyChainReadModel = &supplyreadmodel.Handler{Store: supplyreadmodel.NewPostgresStoreWithReadStore(reader), Content: contentReader, Profile: profile, Logger: logger}
 	router.Security = newCoreSecurityHandler(reader, graphReader, contentReader, router.SupplyChain, profile, instruments, logger)
 	wireCoreCloudPostureSecurityHandlers(router, reader, graphReader, profile, instruments, logger)
 	router.ObservabilityCoverage = &ObservabilityCoverageHandler{
@@ -433,14 +437,9 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 	var obsAssetStore obsassets.ObservabilityAssetStore
 	var incidentFleetStore incident.FleetStore
 	if reader != nil {
-		obsAssetStore = obsassets.NewPostgresAssetStoreWithReadStore(reader)
-		incidentFleetStore = incident.NewPostgresFleetStoreWithReadStore(reader)
+		obsAssetStore, incidentFleetStore = obsassets.NewPostgresAssetStoreWithReadStore(reader), incident.NewPostgresFleetStoreWithReadStore(reader)
 	}
-	router.ObservabilityAssets = &obsassets.Handler{
-		Assets:  obsAssetStore,
-		Binder:  obsassets.NewGraphAssetBinder(graphReader),
-		Profile: profile,
-	}
+	router.ObservabilityAssets = &obsassets.Handler{Assets: obsAssetStore, Binder: obsassets.NewGraphAssetBinder(graphReader), Profile: profile}
 	router.Images = &ImageHandler{Neo4j: graphReader, Profile: profile}
 	router.TagHistory = &TagHistoryHandler{Neo4j: graphReader, Profile: profile}
 	router.Incident = &IncidentHandler{

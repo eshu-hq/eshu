@@ -1992,6 +1992,96 @@
           ]
         }
       }
+    ],
+    "list_container_images": [
+      {
+        "label": "default",
+        "arguments": {
+          "limit": 5
+        }
+      }
+    ],
+    "list_package_dependency_chains": [
+      {
+        "label": "default",
+        "arguments": {
+          "repository_id": "$REPO",
+          "limit": 5
+        }
+      }
+    ],
+    "list_dependencies": [
+      {
+        "label": "default",
+        "arguments": {
+          "limit": 5
+        }
+      }
+    ],
+    "list_repository_manifest_dependencies": [
+      {
+        "label": "default",
+        "arguments": {
+          "repository_id": "$REPO",
+          "limit": 5
+        }
+      }
+    ],
+    "list_advisories": [
+      {
+        "label": "default",
+        "arguments": {
+          "limit": 5
+        }
+      }
+    ],
+    "get_vulnerability_detail": [
+      {
+        "label": "default",
+        "arguments": {
+          "advisory_id": "CVE-2026-0001"
+        }
+      }
+    ],
+    "list_sbom_components": [
+      {
+        "label": "default",
+        "arguments": {
+          "limit": 5
+        }
+      }
+    ],
+    "list_code_scanning_alerts": [
+      {
+        "label": "default",
+        "arguments": {
+          "limit": 5
+        }
+      }
+    ],
+    "list_secret_scanning_alerts": [
+      {
+        "label": "default",
+        "arguments": {
+          "limit": 5
+        }
+      }
+    ],
+    "list_ci_cd_runs": [
+      {
+        "label": "default",
+        "arguments": {
+          "limit": 5
+        }
+      }
+    ],
+    "list_ci_cd_deployments": [
+      {
+        "label": "default",
+        "arguments": {
+          "limit": 5
+        }
+      }
     ]
   }
 }

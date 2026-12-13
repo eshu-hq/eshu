@@ -6,17 +6,14 @@ package mcp
 import (
 	"github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
 	supplychainevidencetools "github.com/eshu-hq/eshu/go/internal/mcp/supply/chain/evidence"
+	supplychainreadmodeltools "github.com/eshu-hq/eshu/go/internal/mcp/supply/chain/readmodel"
 )
 
-// supplyChainEvidenceRoute adapts the child package's supply-chain evidence
-// request into the root dispatcher's transport route. The family's five arms
-// (the vulnerability-scanner read contract, the advisory-evidence listing,
-// and the SBOM/attestation attachment listing, count, and inventory) lived in
-// this file and dispatch_sbom_attachment_aggregates.go before the extraction;
-// this file's name is reused as the adapter's home, and
-// dispatch_sbom_attachment_aggregates.go is removed, rather than adding a new
-// dispatch file, so the root non-test file count moves by exactly the one
-// file this extraction actually removes.
+// supplyChainEvidenceRoute adapts the supply-chain evidence and read-model
+// child packages' requests into the root dispatcher's transport route.
 func supplyChainEvidenceRoute(toolName string, args map[string]any) (*routecontract.Request, bool) {
-	return adaptChildRoute(supplychainevidencetools.Route(toolName, routecontract.Arguments(args)))
+	if r, ok := adaptChildRoute(supplychainevidencetools.Route(toolName, routecontract.Arguments(args))); ok {
+		return r, true
+	}
+	return adaptChildRoute(supplychainreadmodeltools.Route(toolName, routecontract.Arguments(args)))
 }

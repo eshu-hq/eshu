@@ -27,7 +27,7 @@ func BuildServiceStoryResponse(serviceName string, workloadContext map[string]an
 	response["story_sections"] = buildServiceStorySectionsWithContext(buildCtx)
 	response["deployment_overview"] = dropStoryOverviewEndpoints(buildServiceDeploymentOverviewWithContext(buildCtx))
 	response["code_to_runtime_trace"] = buildServiceCodeToRuntimeTrace(workloadContext)
-	for _, key := range []string{"documentation_overview", "support_overview", "deployed_infrastructure", "live_kubernetes", "observability", "incidents"} {
+	for _, key := range []string{"documentation_overview", "support_overview", "deployed_infrastructure", "live_kubernetes", "observability", "incidents", "supply_chain_posture"} {
 		if value, ok := workloadContext[key]; ok && value != nil {
 			response[key] = value
 		}
@@ -134,21 +134,12 @@ func buildServiceDeploymentOverviewWithContext(buildCtx serviceStoryBuildContext
 	materializedEnvironments := distinctSortedInstanceField(instances, "environment")
 	configEnvironments := querycontract.StringSliceVal(workloadContext, "observed_config_environments")
 
-	// Known disclosure gap (#5582, follow-up to #5471 review round 2 P2):
-	// hasLiveEvidence and hasDeploymentSources are hardcoded false here, so
-	// a workload that trace_deployment_chain reports as runtime_confirmed
-	// (via fetchWorkloadLiveEvidence) can report only config_only or no
-	// tier at all from the service story surface for the SAME workload.
-	// deployment-truth-tiers.md documents all three surfaces as applying
-	// the vocabulary "consistently" through this one classifier; that is
-	// true for the classifier call itself but not yet for the inputs each
-	// surface feeds it. #5582 tracks wiring the story build context's
-	// live-evidence and deployment-source signals so this asymmetry closes.
-	// Mirrors the supply-chain-impact disclosure pattern (#5472/#5474).
+	hasLiveEvidence := storyHasLiveEvidence(workloadContext)
+	hasDeploymentSources := storyHasDeploymentSources(workloadContext)
 	tier := truth.ClassifyDeploymentTruthTier(
-		false, // hasLiveEvidence: story context has no live probe today (#5582)
+		hasLiveEvidence,
 		len(instances) > 0,
-		false, // deployment sources not surfaced in story overview (#5582)
+		hasDeploymentSources,
 		len(configEnvironments) > 0,
 	)
 	overview := map[string]any{
@@ -320,7 +311,69 @@ func buildServiceStorySectionsWithContext(buildCtx serviceStoryBuildContext) []m
 	if section := deployedinfra.StorySection(querycontract.MapValue(workloadContext, "deployed_infrastructure")); section != nil {
 		sections = append(sections, section)
 	}
+	if posture := querycontract.MapValue(workloadContext, "supply_chain_posture"); len(posture) > 0 {
+		sections = append(sections, map[string]any{
+			"title":   "supply_chain_posture",
+			"summary": storySupplyChainPostureSummary(posture),
+		})
+	}
 	return sections
+}
+
+func storyHasLiveEvidence(workloadContext map[string]any) bool {
+	if querycontract.BoolVal(workloadContext, "_has_live_evidence") {
+		return true
+	}
+	if liveK8s := querycontract.MapValue(workloadContext, "live_kubernetes"); len(liveK8s) > 0 {
+		if querycontract.StringVal(liveK8s, "status") != "read_failed" {
+			if querycontract.IntVal(liveK8s, "count") > 0 || len(querycontract.MapSliceValue(liveK8s, "objects")) > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func storyHasDeploymentSources(workloadContext map[string]any) bool {
+	if len(querycontract.MapSliceValue(workloadContext, "deployment_sources")) > 0 ||
+		len(querycontract.MapSliceValue(workloadContext, "provisioning_source_chains")) > 0 {
+		return true
+	}
+	if depEv := querycontract.MapValue(workloadContext, "deployment_evidence"); len(depEv) > 0 {
+		if querycontract.IntVal(depEv, "artifact_count") > 0 ||
+			len(querycontract.MapSliceValue(depEv, "artifacts")) > 0 ||
+			len(querycontract.MapSliceValue(depEv, "delivery_paths")) > 0 ||
+			len(querycontract.MapSliceValue(depEv, "delivery_workflows")) > 0 ||
+			len(querycontract.MapSliceValue(depEv, "shared_config_paths")) > 0 {
+			return true
+		}
+	}
+	if cicdEv := querycontract.MapValue(workloadContext, "ci_cd_evidence"); len(cicdEv) > 0 {
+		if liveRuns := querycontract.MapValue(cicdEv, "live_run_correlations"); querycontract.IntVal(liveRuns, "count") > 0 ||
+			querycontract.StringVal(liveRuns, "state") == "present" {
+			return true
+		}
+		if len(querycontract.MapSliceValue(cicdEv, "deployments")) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func storySupplyChainPostureSummary(posture map[string]any) string {
+	dep := querycontract.MapValue(posture, "dependabot_alerts")
+	code := querycontract.MapValue(posture, "code_scanning_alerts")
+	secret := querycontract.MapValue(posture, "secret_scanning_alerts")
+	cve := querycontract.MapValue(posture, "cve_impact")
+	pkgs := querycontract.MapValue(posture, "package_dependencies")
+	return fmt.Sprintf(
+		"%d dependabot alert(s) (%d open), %d code scanning alert(s) (%d open), %d secret scanning alert(s) (%d open, metadata-only), %d CVE finding(s) (%d KEV, %d reachable), %d SBOM component(s)",
+		querycontract.IntVal(dep, "total"), querycontract.IntVal(dep, "open"),
+		querycontract.IntVal(code, "total"), querycontract.IntVal(code, "open"),
+		querycontract.IntVal(secret, "total"), querycontract.IntVal(secret, "open"),
+		querycontract.IntVal(cve, "total_findings"), querycontract.IntVal(cve, "kev_findings"), querycontract.IntVal(cve, "reachable_findings"),
+		querycontract.IntVal(pkgs, "total_components"),
+	)
 }
 
 func serviceDeploymentToolFamilies(deploymentEvidence map[string]any) []string {

@@ -114,6 +114,23 @@ func (h *Handler) listDependencies(w http.ResponseWriter, r *http.Request) {
 	}
 	span.SetAttributes(attribute.String("eshu.dependency_direction", direction))
 
+	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
+	if access.Scoped() && access.Empty() {
+		querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
+			"dependencies": []Row{},
+			"direction":    direction,
+			"count":        0,
+			"limit":        limit,
+			"truncated":    false,
+		}, querycontract.BuildTruthEnvelope(
+			h.profile(),
+			Capability,
+			querycontract.TruthBasisAuthoritativeGraph,
+			"scoped token has no repository grant; returned empty dependency page without querying the graph",
+		))
+		return
+	}
+
 	if h.Neo4j == nil {
 		querycontract.WriteContractError(
 			w,
@@ -128,7 +145,7 @@ func (h *Handler) listDependencies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cypher, params := dependenciesCypher(direction, ecosystem, pkg, afterName, afterEdge, limit+1)
+	cypher, params := dependenciesCypher(direction, ecosystem, pkg, afterName, afterEdge, limit+1, access.Scoped())
 	queryCtx, cancel := context.WithTimeout(r.Context(), dependenciesReadTimeout)
 	defer cancel()
 

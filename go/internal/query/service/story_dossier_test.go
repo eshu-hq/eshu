@@ -190,3 +190,102 @@ func TestBuildServiceStoryResponseCarriesObservabilityAndIncidentsBlocks(t *test
 		t.Fatalf("incidents present without workload context block: %#v", without["incidents"])
 	}
 }
+
+func TestBuildServiceStoryOverviewDerivesLiveAndDeploymentEvidenceTruthfully(t *testing.T) {
+	t.Parallel()
+
+	// Live Kubernetes evidence without workload instances still derives live evidence truthfully (AC 4.1).
+	liveOnly := BuildServiceStoryResponse("payments", map[string]any{
+		"id":              "workload:payments",
+		"name":            "payments",
+		"kind":            "service",
+		"repo_id":         "repository:r_1",
+		"live_kubernetes": map[string]any{"status": "attached", "count": 2},
+	})
+	overview := querycontract.MapValue(liveOnly, "deployment_overview")
+	if got := querycontract.StringVal(overview, "deployment_truth_tier"); got != "runtime_confirmed" {
+		t.Fatalf("live_kubernetes deployment_truth_tier = %q, want runtime_confirmed (overview=%#v)", got, overview)
+	}
+
+	// Deployment sources / CI/CD evidence without instances derives config_only rather than no_evidence.
+	deploySrc := BuildServiceStoryResponse("payments", map[string]any{
+		"id":      "workload:payments",
+		"name":    "payments",
+		"kind":    "service",
+		"repo_id": "repository:r_1",
+		"ci_cd_evidence": map[string]any{
+			"live_run_correlations": map[string]any{"state": "present", "count": 3},
+		},
+	})
+	depOverview := querycontract.MapValue(deploySrc, "deployment_overview")
+	if got := querycontract.StringVal(depOverview, "deployment_truth_tier"); got != "config_only" {
+		t.Fatalf("ci_cd_evidence deployment_truth_tier = %q, want config_only (overview=%#v)", got, depOverview)
+	}
+
+	// Neither live nor deployment sources nor instances -> no_evidence (never hardcoded true).
+	none := BuildServiceStoryResponse("payments", map[string]any{
+		"id":      "workload:payments",
+		"name":    "payments",
+		"kind":    "service",
+		"repo_id": "repository:r_1",
+	})
+	noneOverview := querycontract.MapValue(none, "deployment_overview")
+	if got := querycontract.StringVal(noneOverview, "deployment_truth_tier"); got == "runtime_confirmed" {
+		t.Fatalf("empty service must not claim runtime_confirmed: %#v", noneOverview)
+	}
+}
+
+func TestBuildServiceStoryResponseSurfacesSupplyChainPosture(t *testing.T) {
+	t.Parallel()
+
+	posture := map[string]any{
+		"repository_id": "repository:r_1",
+		"dependabot_alerts": map[string]any{
+			"total": 4,
+			"open":  2,
+		},
+		"code_scanning_alerts": map[string]any{
+			"total": 3,
+			"open":  1,
+		},
+		"secret_scanning_alerts": map[string]any{
+			"total":         1,
+			"open":          1,
+			"active":        1,
+			"metadata_only": true,
+		},
+		"cve_impact": map[string]any{
+			"total_findings":     5,
+			"kev_findings":       1,
+			"reachable_findings": 2,
+		},
+		"package_dependencies": map[string]any{
+			"total_components": 42,
+		},
+	}
+	resp := BuildServiceStoryResponse("payments", map[string]any{
+		"id":                   "workload:payments",
+		"name":                 "payments",
+		"kind":                 "service",
+		"repo_id":              "repository:r_1",
+		"supply_chain_posture": posture,
+	})
+	gotPosture := querycontract.MapValue(resp, "supply_chain_posture")
+	if !reflect.DeepEqual(gotPosture, posture) {
+		t.Fatalf("supply_chain_posture = %#v, want %#v", gotPosture, posture)
+	}
+	secAlerts := querycontract.MapValue(gotPosture, "secret_scanning_alerts")
+	if secAlerts["metadata_only"] != true {
+		t.Fatalf("secret_scanning_alerts.metadata_only = %v, want true", secAlerts["metadata_only"])
+	}
+	sections := querycontract.MapSliceValue(resp, "story_sections")
+	foundSection := false
+	for _, s := range sections {
+		if querycontract.StringVal(s, "title") == "supply_chain_posture" {
+			foundSection = true
+		}
+	}
+	if !foundSection {
+		t.Fatalf("expected supply_chain_posture section in story_sections: %#v", sections)
+	}
+}

@@ -138,7 +138,7 @@ func TestCICDRouteRejectsNonFamilyTools(t *testing.T) {
 	for _, tool := range []string{
 		"", "list_ci_cd_run_correlation", "list_ci_cd_run_correlations_extra",
 		"count_ci_cd_run_correlation", "get_ci_cd_run_correlation_inventories",
-		"get_ci_cd_run_inventory", "list_ci_cd_runs",
+		"get_ci_cd_run_inventory", "list_ci_cd_run", "list_ci_cd_deployment",
 		"LIST_CI_CD_RUN_CORRELATIONS",
 	} {
 		if _, handled := cicdRoute(tool, map[string]any{}); handled {

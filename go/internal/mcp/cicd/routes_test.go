@@ -17,6 +17,8 @@ func TestRouteOwnsExactlyTheCICDFamily(t *testing.T) {
 		"list_ci_cd_run_correlations",
 		"count_ci_cd_run_correlations",
 		"get_ci_cd_run_correlation_inventory",
+		"list_ci_cd_runs",
+		"list_ci_cd_deployments",
 	}
 	for _, toolName := range owned {
 		request, handled := Route(toolName, routecontract.Arguments{})
@@ -50,7 +52,8 @@ func TestRouteOwnsExactlyTheCICDFamily(t *testing.T) {
 		"count_ci_cd_run_correlation",
 		"get_ci_cd_run_correlation_inventories",
 		"get_ci_cd_run_inventory",
-		"list_ci_cd_runs",
+		"list_ci_cd_run",
+		"list_ci_cd_deployment",
 		"LIST_CI_CD_RUN_CORRELATIONS",
 		"",
 		"not_a_tool",

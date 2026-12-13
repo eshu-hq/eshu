@@ -25,6 +25,7 @@ import (
 	remediationprogress "github.com/eshu-hq/eshu/go/internal/query/security/progress"
 	trustedadvisor "github.com/eshu-hq/eshu/go/internal/query/security/trusted/advisor"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
+	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/query/supply/readmodel"
 	tfcatalog "github.com/eshu-hq/eshu/go/internal/query/terraform/catalog"
 	"github.com/eshu-hq/eshu/go/internal/serviceintelhttp"
 )
@@ -120,6 +121,9 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	}},
 	reflect.TypeFor[query.CICDHandler](): {literal: "CICDHandler", omitted: map[string]string{
 		"Profile": profileNotAStore,
+	}},
+	reflect.TypeFor[supplyreadmodel.Handler](): {literal: "supplyreadmodel.Handler", omitted: map[string]string{
+		"Profile": profileNotAStore, "Logger": loggerNotAStore,
 	}},
 	reflect.TypeFor[query.SecretsIAMHandler](): {literal: "SecretsIAMHandler", omitted: map[string]string{
 		"Profile": profileNotAStore,

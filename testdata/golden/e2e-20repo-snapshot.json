@@ -8328,6 +8328,140 @@
           ]
         }
       },
+      "list_container_images": {
+        "description": "MCP tool coverage shape for list_container_images backed by GET /api/v0/images; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "images",
+          "count",
+          "limit",
+          "offset",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
+      "list_package_dependency_chains": {
+        "description": "MCP tool coverage shape for list_package_dependency_chains backed by GET /api/v0/package-registry/dependency-chains; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "chains",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "repository_id": "repository:r_8477a002",
+          "limit": 10
+        }
+      },
+      "list_dependencies": {
+        "description": "MCP tool coverage shape for list_dependencies backed by GET /api/v0/dependencies; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "dependencies",
+          "direction",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
+      "list_repository_manifest_dependencies": {
+        "description": "MCP tool coverage shape for list_repository_manifest_dependencies backed by GET /api/v0/repository/manifest-dependencies; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "dependencies",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "repository_id": "repository:r_8477a002",
+          "limit": 10
+        }
+      },
+      "list_advisories": {
+        "description": "MCP tool coverage shape for list_advisories backed by GET /api/v0/supply-chain/advisories; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "advisories",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
+      "get_vulnerability_detail": {
+        "description": "MCP tool coverage shape for get_vulnerability_detail backed by GET /api/v0/supply-chain/vulnerabilities/{advisory_id}; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "advisory_key",
+          "canonical_id"
+        ],
+        "sample_arguments": {
+          "advisory_id": "CVE-2026-0001"
+        }
+      },
+      "list_sbom_components": {
+        "description": "MCP tool coverage shape for list_sbom_components backed by GET /api/v0/supply-chain/sbom-components; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "components",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
+      "list_code_scanning_alerts": {
+        "description": "MCP tool coverage shape for list_code_scanning_alerts backed by GET /api/v0/supply-chain/code-scanning/alerts; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "alerts",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
+      "list_secret_scanning_alerts": {
+        "description": "MCP tool coverage shape for list_secret_scanning_alerts backed by GET /api/v0/supply-chain/secret-scanning/alerts; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "alerts",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
+      "list_ci_cd_runs": {
+        "description": "MCP tool coverage shape for list_ci_cd_runs backed by GET /api/v0/ci-cd/runs; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "runs",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
+      "list_ci_cd_deployments": {
+        "description": "MCP tool coverage shape for list_ci_cd_deployments backed by GET /api/v0/ci-cd/deployments; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "deployments",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
       "list_escalation_policies": {
         "description": "MCP tool coverage shape for list_escalation_policies backed by GET /api/v0/incidents/escalation-policies; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
         "required_response_fields": [

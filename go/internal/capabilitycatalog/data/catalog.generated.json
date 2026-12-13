@@ -2172,6 +2172,75 @@
       }
     },
     {
+      "capability": "ci_cd.deployments.list",
+      "answering_stores": [
+        "read_table:cicd_deployments_current"
+      ],
+      "display_name": "Ci Cd Deployments List",
+      "maturity": "general_availability",
+      "derived_maturity": "general_availability",
+      "surfaces": [
+        {
+          "tool": "list_ci_cd_deployments",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "optional_repository_environment_commit_branch_status_or_provider_scope"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "optional_repository_environment_commit_branch_status_or_provider_scope"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "active_monofolder"
+        },
+        "production": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "optional_repository_environment_commit_branch_status_or_provider_scope"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/cicd"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "supply_chain",
+        "action": "supply.chain.read",
+        "data_classes": [
+          "supply_chain_security"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "security_analyst",
+          "owner"
+        ],
+        "sensitive_data": true
+      }
+    },
+    {
       "capability": "ci_cd.run_correlations.aggregate",
       "answering_stores": [
         "fact_records_reducer"
@@ -2316,6 +2385,75 @@
       "linked_issues": [
         3496,
         3480
+      ],
+      "console": false,
+      "authorization": {
+        "family": "supply_chain",
+        "action": "supply.chain.read",
+        "data_classes": [
+          "supply_chain_security"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "security_analyst",
+          "owner"
+        ],
+        "sensitive_data": true
+      }
+    },
+    {
+      "capability": "ci_cd.runs.list",
+      "answering_stores": [
+        "read_table:cicd_runs_current"
+      ],
+      "display_name": "Ci Cd Runs List",
+      "maturity": "general_availability",
+      "derived_maturity": "general_availability",
+      "surfaces": [
+        {
+          "tool": "list_ci_cd_runs",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "optional_repository_workflow_commit_branch_environment_status_or_provider_scope"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "optional_repository_workflow_commit_branch_environment_status_or_provider_scope"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "active_monofolder"
+        },
+        "production": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "optional_repository_workflow_commit_branch_environment_status_or_provider_scope"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/cicd"
+        }
       ],
       "console": false,
       "authorization": {
@@ -4203,7 +4341,12 @@
       "display_name": "Dependencies List",
       "maturity": "general_availability",
       "derived_maturity": "general_availability",
-      "surfaces": [],
+      "surfaces": [
+        {
+          "tool": "list_dependencies",
+          "kind": "mcp"
+        }
+      ],
       "profiles": {
         "local_authoritative": {
           "status": "supported",
@@ -6468,7 +6611,12 @@
       "display_name": "Manifest Dependencies List",
       "maturity": "general_availability",
       "derived_maturity": "general_availability",
-      "surfaces": [],
+      "surfaces": [
+        {
+          "tool": "list_repository_manifest_dependencies",
+          "kind": "mcp"
+        }
+      ],
       "profiles": {
         "local_authoritative": {
           "status": "supported",
@@ -8617,8 +8765,8 @@
       "derived_maturity": "general_availability",
       "surfaces": [
         {
-          "tool": "list_package_registry_dependency_chains",
-          "kind": "api"
+          "tool": "list_package_dependency_chains",
+          "kind": "mcp"
         }
       ],
       "profiles": {
@@ -9297,7 +9445,7 @@
       "surfaces": [
         {
           "tool": "list_container_images",
-          "kind": "api"
+          "kind": "mcp"
         }
       ],
       "profiles": {
@@ -9453,7 +9601,9 @@
         "read_table:supply_chain_impact_canonical_winners",
         "read_table:generation_retention_events",
         "read_table:workflow_work_items",
-        "read_table:kubernetes_live_objects_current"
+        "read_table:kubernetes_live_objects_current",
+        "read_table:sbom_components_current",
+        "read_table:security_scanning_alerts_current"
       ],
       "display_name": "Platform Impact Context Overview",
       "maturity": "general_availability",
@@ -14218,7 +14368,12 @@
       "display_name": "Supply Chain Advisory Catalog List",
       "maturity": "general_availability",
       "derived_maturity": "general_availability",
-      "surfaces": [],
+      "surfaces": [
+        {
+          "tool": "list_advisories",
+          "kind": "mcp"
+        }
+      ],
       "profiles": {
         "local_authoritative": {
           "status": "supported",
@@ -14295,6 +14450,10 @@
       "derived_maturity": "general_availability",
       "surfaces": [
         {
+          "tool": "get_vulnerability_detail",
+          "kind": "mcp"
+        },
+        {
           "tool": "list_advisory_evidence",
           "kind": "mcp"
         }
@@ -14340,6 +14499,75 @@
         {
           "kind": "remote_validation",
           "ref": "prod-advisory-evidence"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "supply_chain",
+        "action": "supply.chain.read",
+        "data_classes": [
+          "supply_chain_security"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "security_analyst",
+          "owner"
+        ],
+        "sensitive_data": true
+      }
+    },
+    {
+      "capability": "supply_chain.code_scanning_alerts.list",
+      "answering_stores": [
+        "read_table:security_scanning_alerts_current"
+      ],
+      "display_name": "Supply Chain Code Scanning Alerts List",
+      "maturity": "general_availability",
+      "derived_maturity": "general_availability",
+      "surfaces": [
+        {
+          "tool": "list_code_scanning_alerts",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "optional_repository_state_severity_rule_provider_or_scope"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "optional_repository_state_severity_rule_provider_or_scope"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "active_monofolder"
+        },
+        "production": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "optional_repository_state_severity_rule_provider_or_scope"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/supply/readmodel"
         }
       ],
       "console": false,
@@ -14953,6 +15181,144 @@
       "linked_issues": [
         3496,
         3480
+      ],
+      "console": false,
+      "authorization": {
+        "family": "supply_chain",
+        "action": "supply.chain.read",
+        "data_classes": [
+          "supply_chain_security"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "security_analyst",
+          "owner"
+        ],
+        "sensitive_data": true
+      }
+    },
+    {
+      "capability": "supply_chain.sbom_components.list",
+      "answering_stores": [
+        "read_table:sbom_components_current"
+      ],
+      "display_name": "Supply Chain Sbom Components List",
+      "maturity": "general_availability",
+      "derived_maturity": "general_availability",
+      "surfaces": [
+        {
+          "tool": "list_sbom_components",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "optional_purl_ecosystem_package_version_digest_license_repository_workload_or_scope"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "optional_purl_ecosystem_package_version_digest_license_repository_workload_or_scope"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "active_monofolder"
+        },
+        "production": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "optional_purl_ecosystem_package_version_digest_license_repository_workload_or_scope"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/supply/readmodel"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "supply_chain",
+        "action": "supply.chain.read",
+        "data_classes": [
+          "supply_chain_security"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "security_analyst",
+          "owner"
+        ],
+        "sensitive_data": true
+      }
+    },
+    {
+      "capability": "supply_chain.secret_scanning_alerts.list",
+      "answering_stores": [
+        "read_table:security_scanning_alerts_current"
+      ],
+      "display_name": "Supply Chain Secret Scanning Alerts List",
+      "maturity": "general_availability",
+      "derived_maturity": "general_availability",
+      "surfaces": [
+        {
+          "tool": "list_secret_scanning_alerts",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "optional_repository_state_secret_type_validity_resolution_provider_or_scope"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "optional_repository_state_secret_type_validity_resolution_provider_or_scope"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "active_monofolder"
+        },
+        "production": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "optional_repository_state_secret_type_validity_resolution_provider_or_scope"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/supply/readmodel"
+        }
       ],
       "console": false,
       "authorization": {

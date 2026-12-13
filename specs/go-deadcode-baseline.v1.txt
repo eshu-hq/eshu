@@ -1309,8 +1309,8 @@ internal/mcp/server.go:401:6: unreachable func: WithToolSurface
 internal/mcp/server.go:442:18: unreachable func: Server.ToolSurfaceSummary
 internal/mcp/transport_auth.go:29:6: unreachable func: WithTransportAuth
 internal/mcp/transport_auth.go:45:6: unreachable func: WithRouterRanker
-internal/mcp/types.go:353:6: unreachable func: codeRelationshipStoryTool
-internal/mcp/types.go:359:6: unreachable func: analyzeCodeRelationshipsSchema
+internal/mcp/types.go:360:6: unreachable func: codeRelationshipStoryTool
+internal/mcp/types.go:366:6: unreachable func: analyzeCodeRelationshipsSchema
 internal/oci/registry/ghcr.go:32:6: unreachable func: GHCRRepositoryIdentity
 internal/oidcbearer/types.go:65:29: unreachable func: ProviderSourceFunc.ActiveBearerProviders
 internal/oidclogin/refresher.go:131:6: unreachable func: WithRefreshNow
@@ -1670,7 +1670,7 @@ internal/query/freshness_alias.go:111:6: unreachable func: ValidFreshnessCause
 internal/query/freshness_alias.go:119:6: unreachable func: FreshnessCauseNextCheck
 internal/query/g2_wave1_terminate.go:38:6: unreachable func: g2Wave1MethodAllowed
 internal/query/governance_audit_admission.go:66:42: unreachable func: ObservedGovernanceAuditAppender.Append
-internal/query/handler.go:478:6: unreachable func: OpenAPISpec
+internal/query/handler.go:483:6: unreachable func: OpenAPISpec
 internal/query/iac/capabilities.go:102:6: unreachable func: ManagementExplainSupport
 internal/query/iac/capabilities.go:108:6: unreachable func: TerraformImportSupport
 internal/query/iac/capabilities.go:114:6: unreachable func: AWSRuntimeDriftFindingsSupport
@@ -1707,7 +1707,7 @@ internal/query/impact/deployment/consumer_enrichment_sources.go:208:6: unreachab
 internal/query/impact/edge_materialization_gate.go:134:6: unreachable func: resolveImpactEdgeType
 internal/query/impact/edge_materialization_gate.go:35:6: unreachable func: ExtractRelationshipTypeTokens
 internal/query/impact/edge_materialization_gate.go:47:6: unreachable func: distinctStrings
-internal/query/impact/resource_investigation_selector.go:335:6: unreachable func: resourceInvestigationLabelPredicate
+internal/query/impact/resource_investigation_selector.go:369:6: unreachable func: resourceInvestigationLabelPredicate
 internal/query/impact/reverse/dns.go:187:6: unreachable func: ResolveTraceDNSStart
 internal/query/impact/seam.go:103:6: unreachable func: NormalizePreChangeImpactRequest
 internal/query/impact/seam.go:111:6: unreachable func: PreChangeGraphTarget
@@ -1863,7 +1863,7 @@ internal/query/semanticsearch/semantic_search_vector_ready_store.go:100:6: unrea
 internal/query/semanticsearch/semantic_search_vector_ready_store.go:115:35: unreachable func: legacyVectorReadyQueryer.QueryContext
 internal/query/serve.go:294:6: unreachable func: NewCoreTestMux
 internal/query/service/hostname_evidence.go:16:6: unreachable func: extractObservedHostnames
-internal/query/service/story_overview.go:376:6: unreachable func: buildServiceSupportOverview
+internal/query/service/story_overview.go:429:6: unreachable func: buildServiceSupportOverview
 internal/query/service/story_target_support_reads.go:69:6: unreachable func: LoadServiceStoryTargetSupport
 internal/query/service/story_trace_path.go:100:6: unreachable func: TraceImagePackageSegment
 internal/query/service_alias.go:120:6: unreachable func: enrichServiceQueryContext

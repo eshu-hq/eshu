@@ -163,6 +163,11 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/ci-cd/deployments",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/ci-cd/run-correlations",
       "readiness": "implemented"
     },
@@ -174,6 +179,11 @@
     {
       "category": "api_route",
       "name": "GET /api/v0/ci-cd/run-correlations/inventory",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "GET /api/v0/ci-cd/runs",
       "readiness": "implemented"
     },
     {
@@ -808,6 +818,11 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/supply-chain/code-scanning/alerts",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/supply-chain/container-images/identities",
       "readiness": "implemented"
     },
@@ -854,6 +869,16 @@
     {
       "category": "api_route",
       "name": "GET /api/v0/supply-chain/sbom-attestations/attachments/inventory",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "GET /api/v0/supply-chain/sbom-components",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "GET /api/v0/supply-chain/secret-scanning/alerts",
       "readiness": "implemented"
     },
     {
@@ -3604,6 +3629,11 @@
     },
     {
       "category": "mcp_tool",
+      "name": "get_vulnerability_detail",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
       "name": "get_vulnerability_scanner_read_contract",
       "readiness": "implemented"
     },
@@ -3694,6 +3724,11 @@
     },
     {
       "category": "mcp_tool",
+      "name": "list_advisories",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
       "name": "list_advisory_evidence",
       "readiness": "implemented"
     },
@@ -3709,7 +3744,17 @@
     },
     {
       "category": "mcp_tool",
+      "name": "list_ci_cd_deployments",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
       "name": "list_ci_cd_run_correlations",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "list_ci_cd_runs",
       "readiness": "implemented"
     },
     {
@@ -3725,6 +3770,11 @@
     {
       "category": "mcp_tool",
       "name": "list_cloud_runtime_drift_findings",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "list_code_scanning_alerts",
       "readiness": "implemented"
     },
     {
@@ -3764,7 +3814,17 @@
     },
     {
       "category": "mcp_tool",
+      "name": "list_container_images",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
       "name": "list_dead_letter_work_items",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "list_dependencies",
       "readiness": "implemented"
     },
     {
@@ -3854,6 +3914,11 @@
     },
     {
       "category": "mcp_tool",
+      "name": "list_package_dependency_chains",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
       "name": "list_package_registry_correlations",
       "readiness": "implemented"
     },
@@ -3904,12 +3969,27 @@
     },
     {
       "category": "mcp_tool",
+      "name": "list_repository_manifest_dependencies",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
       "name": "list_runtime_version_declarations",
       "readiness": "implemented"
     },
     {
       "category": "mcp_tool",
       "name": "list_sbom_attestation_attachments",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "list_sbom_components",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "list_secret_scanning_alerts",
       "readiness": "implemented"
     },
     {

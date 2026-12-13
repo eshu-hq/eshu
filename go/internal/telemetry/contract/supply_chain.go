@@ -115,3 +115,17 @@ var vulnerabilitySuppressionMutationOutcomes = []string{
 func VulnerabilitySuppressionMutationOutcomes() []string {
 	return append([]string(nil), vulnerabilitySuppressionMutationOutcomes...)
 }
+
+// Supply-chain and CI/CD current-state read-model query spans (#12259).
+const (
+	// SpanQuerySBOMComponentsList names the span for GET /api/v0/supply-chain/sbom-components.
+	SpanQuerySBOMComponentsList = "query.supply_chain.sbom_components.list"
+	// SpanQueryCodeScanningAlertsList names the span for GET /api/v0/supply-chain/code-scanning/alerts.
+	SpanQueryCodeScanningAlertsList = "query.supply_chain.code_scanning_alerts.list"
+	// SpanQuerySecretScanningAlertsList names the span for GET /api/v0/supply-chain/secret-scanning/alerts.
+	SpanQuerySecretScanningAlertsList = "query.supply_chain.secret_scanning_alerts.list"
+	// SpanQueryCICDRunsList names the span for GET /api/v0/ci-cd/runs.
+	SpanQueryCICDRunsList = "query.cicd.runs.list"
+	// SpanQueryCICDDeploymentsList names the span for GET /api/v0/ci-cd/deployments.
+	SpanQueryCICDDeploymentsList = "query.cicd.deployments.list"
+)
