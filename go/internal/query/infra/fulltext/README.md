@@ -25,7 +25,7 @@ every row.
 
 | Shape | Statement |
 | --- | --- |
-| Unscoped | `CALL db.index.fulltext.queryNodes(...) YIELD node AS n WITH n WHERE (labels) <extra> RETURN DISTINCT <cols> ORDER BY name LIMIT $limit` |
+| Unscoped | `CALL db.index.fulltext.queryNodes(...) YIELD node AS n WITH n WHERE (labels) <extra> RETURN DISTINCT <cols> ORDER BY name, id LIMIT $limit` |
 | Neo4j scoped | the same candidates, then `WITH n WHERE <hoisted grant predicate>`, then `RETURN <cols>` (no `DISTINCT`) |
 
 The unscoped legacy statement UNIONs projected rows, so it de-duplicates

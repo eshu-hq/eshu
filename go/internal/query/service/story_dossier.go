@@ -332,7 +332,9 @@ func buildServiceResultLimitsWithContext(buildCtx serviceStoryBuildContext) map[
 	// false for a service whose infrastructure evidence was clipped.
 	// A deployment-artifact bound (#7951) folds in the same way: the config
 	// rows behind deployment_evidence are then a lower bound.
-	infrastructureTruncated := querycontract.ContainsString(querycontract.StringSliceVal(workloadContext, "limitations"), repository.InfrastructureTruncatedReason) ||
+	workloadLimitations := querycontract.StringSliceVal(workloadContext, "limitations")
+	infrastructureTruncated := querycontract.ContainsString(workloadLimitations, repository.InfrastructureTruncatedReason) ||
+		querycontract.ContainsString(workloadLimitations, repository.RelationshipsTruncatedReason) ||
 		deploymentArtifactsBoundHit(workloadContext)
 	// #5720 round-2 P1-1: same disclosure gap as BuildServiceDownstreamConsumers
 	// above -- the count-vs-serviceStoryItemLimit comparisons below can never

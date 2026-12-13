@@ -381,7 +381,16 @@ const AdvisoryEvidence = `
                     "evidence_fact_ids": {"type": "array", "items": {"type": "string"}, "description": "Evidence fact ids behind the advisory, emitted by getVulnerabilityDetail (advisory.EvidenceRow.EvidenceFactIDs)."},
                     "latest_observed_at": {"type": "string", "description": "Latest source observation time, emitted by getVulnerabilityDetail (advisory.EvidenceRow.LatestObservedAt)."},
                     "source_freshness": {"type": "string", "description": "Source freshness signal, emitted by getVulnerabilityDetail (advisory.EvidenceRow.SourceFreshness)."},
-                    "source_confidence": {"type": "string", "description": "Source confidence signal, emitted by getVulnerabilityDetail (advisory.EvidenceRow.SourceConfidence)."}
+                    "source_confidence": {"type": "string", "description": "Source confidence signal, emitted by getVulnerabilityDetail (advisory.EvidenceRow.SourceConfidence)."},
+                    "affected_package_count": {"type": "integer", "description": "Total affected_packages rows before the 50-item detail cap; present when affected_packages_truncated is true."},
+                    "affected_packages_truncated": {"type": "boolean", "description": "True when affected_packages exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "affected_product_count": {"type": "integer", "description": "Total affected_products rows before the 50-item detail cap; present when affected_products_truncated is true."},
+                    "affected_products_truncated": {"type": "boolean", "description": "True when affected_products exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "reference_count": {"type": "integer", "description": "Total references rows before the 50-item detail cap; present when references_truncated is true."},
+                    "references_truncated": {"type": "boolean", "description": "True when references exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "evidence_fact_count": {"type": "integer", "description": "Total evidence_fact_ids before the 50-item detail cap; present when evidence_fact_ids_truncated is true."},
+                    "evidence_fact_ids_truncated": {"type": "boolean", "description": "True when evidence_fact_ids exceeded 50 items and was truncated by getVulnerabilityDetail."},
+                    "truncated": {"type": "boolean", "description": "True when any nested evidence slice on this advisory was truncated at the 50-item cap."}
                   },
                   "required": ["advisory_key", "canonical_id"]
                 }

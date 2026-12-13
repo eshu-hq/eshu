@@ -183,6 +183,7 @@ func (h *DocumentationHandler) getEvidencePacket(w http.ResponseWriter, r *http.
 		writeDocumentationPacketNotFound(w, r)
 		return
 	}
+	boundDocumentationEvidencePacket(readModel.Packet)
 	WriteSuccess(w, r, http.StatusOK, readModel.Packet, BuildTruthEnvelope(
 		h.profile(),
 		documentationEvidencePacketCapability,

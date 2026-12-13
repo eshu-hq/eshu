@@ -20,10 +20,17 @@ func TestRepositoryFilesToolIsRegistered(t *testing.T) {
 	if !ok {
 		t.Fatalf("properties type = %T, want map[string]any", schema["properties"])
 	}
-	for _, field := range []string{"repo_id", "language", "path", "recursive", "ref"} {
+	for _, field := range []string{"repo_id", "language", "path", "recursive", "ref", "limit", "cursor"} {
 		if _, ok := properties[field]; !ok {
 			t.Fatalf("tool properties missing %q", field)
 		}
+	}
+	limitSchema, _ := properties["limit"].(map[string]any)
+	if got, want := limitSchema["minimum"], 1; got != want {
+		t.Fatalf("limit.minimum = %#v, want %#v", got, want)
+	}
+	if got, want := limitSchema["maximum"], 1000; got != want {
+		t.Fatalf("limit.maximum = %#v, want %#v", got, want)
 	}
 }
 

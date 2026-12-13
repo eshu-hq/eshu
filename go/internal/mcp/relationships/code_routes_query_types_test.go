@@ -38,6 +38,7 @@ func TestCodeRouteRelationshipsQueryTypesForwardRepoIDAndNameTarget(t *testing.T
 				"target":     "checkout",
 				"repo_id":    "repo-1",
 				"limit":      float64(10),
+				"offset":     float64(20),
 			})
 			if err != nil || !handled {
 				t.Fatalf("CodeRoute() = (_, %v, %v), want handled without error", handled, err)
@@ -50,6 +51,8 @@ func TestCodeRouteRelationshipsQueryTypesForwardRepoIDAndNameTarget(t *testing.T
 				"entity_id":  "",
 				"repo_id":    "repo-1",
 				"query_type": queryType,
+				"limit":      10,
+				"offset":     20,
 			}
 			if got := requireRequestBody(t, request); !reflect.DeepEqual(got, want) {
 				t.Fatalf("Body = %#v, want %#v", got, want)
@@ -86,6 +89,30 @@ func TestCodeRouteRelationshipsQueryTypesPreferExplicitEntityID(t *testing.T) {
 			}
 			if got, want := body["repo_id"], "repo-1"; got != want {
 				t.Errorf("body[repo_id] = %#v, want %#v", got, want)
+			}
+		})
+	}
+}
+
+func TestCodeRouteCallChainForwardsLimitAndOffset(t *testing.T) {
+	t.Parallel()
+
+	for _, queryType := range []string{"call_chain", "find_cross_repo_call_chain"} {
+		t.Run(queryType, func(t *testing.T) {
+			t.Parallel()
+			request, handled, err := CodeRoute("analyze_code_relationships", routecontract.Arguments{
+				"query_type": queryType,
+				"target":     "start->end",
+				"repo_id":    "repo-1",
+				"limit":      float64(15),
+				"offset":     float64(5),
+			})
+			if err != nil || !handled {
+				t.Fatalf("CodeRoute() = (_, %v, %v), want handled without error", handled, err)
+			}
+			body := requireRequestBody(t, request)
+			if body["limit"] != 15 || body["offset"] != 5 {
+				t.Fatalf("body limit/offset = %v/%v, want 15/5", body["limit"], body["offset"])
 			}
 		})
 	}

@@ -26,7 +26,12 @@ func repositoryFilesRoute(toolName string, args map[string]any) (*routecontract.
 		return nil, true, fmt.Errorf("repo_id is required")
 	}
 
-	q := map[string]string{}
+	q := map[string]string{
+		"limit": intString(args, "limit", 200),
+	}
+	if cursor := str(args, "cursor"); cursor != "" {
+		q["cursor"] = cursor
+	}
 	if lang := str(args, "language"); lang != "" {
 		q["language"] = lang
 	}

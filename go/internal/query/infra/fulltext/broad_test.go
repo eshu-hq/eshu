@@ -181,7 +181,7 @@ func TestCappedStatementsBoundEvaluationBeforeRecheck(t *testing.T) {
 	if labelFilter >= capIdx || capIdx >= recheckIdx {
 		t.Fatalf("cap must sit between the label filter and the recheck:\n%s", unscoped)
 	}
-	if !strings.Contains(unscoped, "RETURN DISTINCT") || !strings.Contains(unscoped, "ORDER BY name\nLIMIT $limit") {
+	if !strings.Contains(unscoped, "RETURN DISTINCT") || !strings.Contains(unscoped, "ORDER BY name, id\nLIMIT $limit") {
 		t.Fatalf("capped unscoped statement must keep DISTINCT plus ordered paging:\n%s", unscoped)
 	}
 	scoped := fulltext.CappedScopedStatement(labels, extra, "(GRANT)", exprs)

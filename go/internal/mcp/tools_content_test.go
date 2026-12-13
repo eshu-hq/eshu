@@ -153,6 +153,19 @@ func TestGetFileLinesSchemaClosed(t *testing.T) {
 	}
 }
 
+func TestContentToolDescriptionsDocumentBounds(t *testing.T) {
+	t.Parallel()
+
+	fileLines := requireToolDefinition(t, "get_file_lines")
+	if !strings.Contains(fileLines.Description, "500") || !strings.Contains(fileLines.Description, "next_start_line") {
+		t.Fatalf("get_file_lines description = %q, want 500-line cap and next_start_line disclosure", fileLines.Description)
+	}
+	entityContent := requireToolDefinition(t, "get_entity_content")
+	if !strings.Contains(entityContent.Description, "65,536") || !strings.Contains(entityContent.Description, "source_truncated") {
+		t.Fatalf("get_entity_content description = %q, want 64 KiB cap and source_truncated disclosure", entityContent.Description)
+	}
+}
+
 // TestContentSearchCursorSchemasClosed pins the closed cursor objects in
 // the content-search tool schemas (#11766 review round 2, PR #12278):
 // the dispatcher forwards args unchanged to the content-search HTTP

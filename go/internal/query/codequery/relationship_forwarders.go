@@ -6,6 +6,7 @@ package codequery
 import (
 	"context"
 
+	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
 	"github.com/eshu-hq/eshu/go/internal/query/codequery/relationships"
 )
 
@@ -46,6 +47,23 @@ func filterRelationshipResponse(
 	relationshipType string,
 ) map[string]any {
 	return relationships.FilterResponse(response, direction, relationshipType)
+}
+
+func ambiguousRelationshipsResponse(
+	req codemodel.RelationshipsRequest,
+	resolution codemodel.RelationshipStoryResolution,
+) map[string]any {
+	return relationships.AmbiguousResponse(req, resolution)
+}
+
+func paginateRelationshipResponse(
+	response map[string]any,
+	direction string,
+	limit int,
+	offset int,
+	applyOffset bool,
+) map[string]any {
+	return relationships.PaginateResponse(response, direction, limit, offset, applyOffset)
 }
 
 // mapRelationships coerces a response leg to relationship rows. Tests

@@ -25,6 +25,7 @@ var infraSearchBodyKeys = []string{
 	"resource_service",
 	"resource_category",
 	"limit",
+	"offset",
 }
 
 func TestResolveRouteUsesExactInfraSearchChildRequest(t *testing.T) {
@@ -99,6 +100,7 @@ func TestInfraSearchDispatchKeepsEveryBodyKey(t *testing.T) {
 		"resource_service":  "s3",
 		"resource_category": "storage",
 		"limit":             float64(25),
+		"offset":            float64(10),
 	}
 	want := map[string]any{
 		"query":             "checkout-bucket",
@@ -109,6 +111,7 @@ func TestInfraSearchDispatchKeepsEveryBodyKey(t *testing.T) {
 		"resource_service":  "s3",
 		"resource_category": "storage",
 		"limit":             25,
+		"offset":            10,
 	}
 
 	got, err := resolveRoute("find_infra_resources", args)
@@ -141,14 +144,14 @@ func TestInfraSearchDispatchKeepsEveryBodyKey(t *testing.T) {
 			t.Errorf("body[%s] = %#v, want %#v", key, value, want[key])
 		}
 	}
-	for _, key := range []string{"offset", "cursor", "repo_id", "resource_id", "max_depth"} {
+	for _, key := range []string{"cursor", "repo_id", "resource_id", "max_depth"} {
 		if value, present := body[key]; present {
 			t.Errorf("body carries %q = %#v, want the key absent", key, value)
 		}
 	}
 
-	// The limit default reaches the handler unchanged when the caller omits
-	// it, and every unset filter is still sent as an explicit empty string.
+	// The limit/offset defaults reach the handler unchanged when the caller omits
+	// them, and every unset filter is still sent as an explicit empty string.
 	bare, err := resolveRoute("find_infra_resources", map[string]any{
 		"kind": "aws_instance",
 	})
@@ -159,8 +162,11 @@ func TestInfraSearchDispatchKeepsEveryBodyKey(t *testing.T) {
 	if value := bareBody["limit"]; value != 50 {
 		t.Errorf("absent limit -> %#v, want the default 50", value)
 	}
+	if value := bareBody["offset"]; value != 0 {
+		t.Errorf("absent offset -> %#v, want the default 0", value)
+	}
 	for _, key := range infraSearchBodyKeys {
-		if key == "limit" || key == "kind" {
+		if key == "limit" || key == "offset" || key == "kind" {
 			continue
 		}
 		if value, present := bareBody[key]; !present || value != "" {

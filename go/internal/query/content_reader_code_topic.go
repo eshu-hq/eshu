@@ -335,3 +335,48 @@ func scanCodeTopicEvidenceRows(rows db.Rows) ([]codequery.CodeTopicEvidenceRow, 
 	}
 	return results, poolTruncated, nil
 }
+
+// codeTopicTermsMaterialization returns the terms CTE materialization marker.
+// #7246: the scoped one-term statement plans with the literal (custom plan). A
+// plain VALUES list lets the entity probe's trigram estimate for a
+// corpus-common term skip the repo bitmap; MATERIALIZED hides the parameter so
+// the planner ANDs content_entities_repo_idx. Every other shape keeps the
+// plain CTE.
+func codeTopicTermsMaterialization(scopedOneTerm bool) string {
+	if scopedOneTerm {
+		return "MATERIALIZED "
+	}
+	return ""
+}
+
+// scopedCodeTopicFileBranch preserves the measured explicit-repository
+// single-statement file probe for repo-scoped searches of any term count
+// (#7246 one-term, #7098 multi-term). The caller must supply the repository
+// filter. Keep path/content pool accounting in sync with
+// codetopicparallel.FileBranch; only the term binding differs.
+func scopedCodeTopicFileBranch(termArg int, where string, candidateCap int) string {
+	termParam := fmt.Sprintf("term_param AS MATERIALIZED (SELECT $%d::text AS term),\n\t\t  ", termArg)
+	contentTerm := "(SELECT term FROM term_param)"
+	// #nosec G201 -- termArg and candidateCap are integers; where contains
+	// only generated placeholder predicates from codeTopicFilters.
+	return fmt.Sprintf(`(
+		  WITH %[4]spath_pool AS MATERIALIZED (
+		    SELECT f.repo_id, f.relative_path, coalesce(f.language, '') AS language,
+		           least(greatest(coalesce(f.line_count, 1), 1), 80) AS end_line, $%[1]d AS matched_term
+		    FROM content_files f
+		    WHERE f.relative_path ILIKE '%%' || $%[1]d || '%%'
+		    %[2]s LIMIT %[3]d
+		  ),
+		  content_pool AS (
+		    SELECT f.repo_id, f.relative_path, coalesce(f.language, '') AS language,
+		           least(greatest(coalesce(f.line_count, 1), 1), 80) AS end_line, $%[1]d AS matched_term
+		    FROM content_files f
+		    WHERE f.content ILIKE '%%' || %[5]s || '%%'
+		      AND f.relative_path NOT ILIKE '%%' || $%[1]d || '%%'
+		    %[2]s LIMIT (SELECT %[3]d - count(*) FROM path_pool)
+		  )
+		  SELECT * FROM path_pool
+		  UNION ALL
+		  SELECT * FROM content_pool
+		)`, termArg, where, candidateCap, termParam, contentTerm)
+}

@@ -538,7 +538,7 @@ describe("App shell", () => {
             },
           });
         }
-        if (path === "/eshu-api/api/v0/repositories/repository%3Ahelm-charts/tree") {
+        if (path.startsWith("/eshu-api/api/v0/repositories/repository%3Ahelm-charts/tree")) {
           return Response.json({
             data: { ref: "main", path: "", entries: [] },
           });

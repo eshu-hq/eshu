@@ -8,6 +8,15 @@ import (
 	"strings"
 )
 
+const (
+	// DefaultLimit is the default maximum call chains returned per page.
+	DefaultLimit = 5
+	// MaxLimit caps the maximum call chains returned per page.
+	MaxLimit = 50
+	// MaxOffset caps zero-based offset paging on POST /api/v0/code/call-chain.
+	MaxOffset = 1000
+)
+
 // Request describes one call-chain lookup: a start and an end, each by
 // entity id or by name, with the repository selectors bounding the
 // traversal. It decodes from the route's JSON body unchanged from its
@@ -23,11 +32,33 @@ type Request struct {
 	StartRepoID   string `json:"start_repo_id"`
 	EndRepoID     string `json:"end_repo_id"`
 	MaxDepth      int    `json:"max_depth"`
+	Limit         int    `json:"limit"`
+	Offset        int    `json:"offset"`
 }
 
-// Validate rejects requests whose cross-repo selectors disagree with
-// the cross-repo flag.
+// NormalizedLimit clamps the requested page size to [1, MaxLimit].
+func (r Request) NormalizedLimit() int {
+	if r.Limit <= 0 {
+		return DefaultLimit
+	}
+	if r.Limit > MaxLimit {
+		return MaxLimit
+	}
+	return r.Limit
+}
+
+// Validate rejects requests whose pagination bounds or cross-repo selectors
+// are invalid.
 func (r Request) Validate() error {
+	if r.Limit < 0 {
+		return fmt.Errorf("limit must be >= 0")
+	}
+	if r.Offset < 0 {
+		return fmt.Errorf("offset must be >= 0")
+	}
+	if r.Offset > MaxOffset {
+		return fmt.Errorf("offset must be <= %d", MaxOffset)
+	}
 	if !r.CrossRepo && (strings.TrimSpace(r.StartRepoID) != "" || strings.TrimSpace(r.EndRepoID) != "") {
 		return fmt.Errorf("start_repo_id and end_repo_id require cross_repo")
 	}

@@ -134,11 +134,11 @@ func TestContractShapesLaneB9Repository(t *testing.T) {
 		where := "GET /api/v0/repositories"
 		top := propsOf(t, schema200(t, "/api/v0/repositories", "get"), where)
 		requireExactKeys(t, top, where,
-			"repositories", "count", "total", "limit", "offset", "truncated",
-			"projection", "result_limits", "partial_reasons")
+			"repositories", "count", "total", "limit", "offset", "next_offset", "truncated",
+			"pagination", "projection", "result_limits", "partial_reasons")
 		requireDescribed(t, top, where,
-			"repositories", "count", "total", "limit", "offset", "truncated",
-			"projection", "result_limits", "partial_reasons")
+			"repositories", "count", "total", "limit", "offset", "next_offset", "truncated",
+			"pagination", "projection", "result_limits", "partial_reasons")
 		requireScalarTypes(t, top, where, map[string]string{
 			"count": "integer", "truncated": "boolean",
 		})
@@ -150,10 +150,10 @@ func TestContractShapesLaneB9Repository(t *testing.T) {
 		top := propsOf(t, schema200(t, "/api/v0/repositories/by-language", "get"), where)
 		requireExactKeys(t, top, where,
 			"language", "normalized_languages", "repository_count", "file_count",
-			"last_indexed_at", "repositories", "limit", "offset", "truncated")
+			"last_indexed_at", "repositories", "limit", "offset", "next_offset", "truncated", "pagination")
 		requireDescribed(t, top, where,
 			"language", "normalized_languages", "repository_count", "file_count",
-			"last_indexed_at", "repositories", "limit", "offset", "truncated")
+			"last_indexed_at", "repositories", "limit", "offset", "next_offset", "truncated", "pagination")
 		items := itemsOf(t, top["repositories"].(map[string]any), where+" repositories")
 		// Owner: repository by-language rows extend the shared Repository
 		// component with per-language file counts; the contract pins the
@@ -181,8 +181,8 @@ func TestContractShapesLaneB9Repository(t *testing.T) {
 		t.Parallel()
 		where := "GET /api/v0/repositories/language-inventory"
 		top := propsOf(t, schema200(t, "/api/v0/repositories/language-inventory", "get"), where)
-		requireExactKeys(t, top, where, "languages", "limit", "offset", "truncated")
-		requireDescribed(t, top, where, "languages", "limit", "offset", "truncated")
+		requireExactKeys(t, top, where, "languages", "limit", "offset", "next_offset", "truncated", "pagination")
+		requireDescribed(t, top, where, "languages", "limit", "offset", "next_offset", "truncated", "pagination")
 		items := itemsOf(t, top["languages"].(map[string]any), where+" languages")
 		lprops := propsOf(t, items, where+" languages[]")
 		// Owner: repository language_inventory rows.
@@ -198,10 +198,10 @@ func TestContractShapesLaneB9Repository(t *testing.T) {
 		top := propsOf(t, schema200(t, "/api/v0/catalog", "get"), where)
 		requireExactKeys(t, top, where,
 			"repositories", "workloads", "services", "counts", "count",
-			"limit", "truncated", "workloads_truncated", "limitations")
+			"limit", "offset", "next_offset", "truncated", "workloads_truncated", "pagination", "limitations")
 		requireDescribed(t, top, where,
 			"repositories", "workloads", "services", "counts", "count",
-			"limit", "truncated", "workloads_truncated", "limitations")
+			"limit", "offset", "next_offset", "truncated", "workloads_truncated", "pagination", "limitations")
 		// counts is a genuine open map: collection name -> row count.
 		counts := top["counts"].(map[string]any)
 		if _, ok := counts["additionalProperties"]; !ok {
@@ -213,8 +213,8 @@ func TestContractShapesLaneB9Repository(t *testing.T) {
 		t.Parallel()
 		where := "GET /api/v0/repositories/{repo_id}/tree"
 		top := propsOf(t, schema200(t, "/api/v0/repositories/{repo_id}/tree", "get"), where)
-		requireExactKeys(t, top, where, "ref", "path", "truncated", "entries")
-		requireDescribed(t, top, where, "ref", "path", "truncated", "entries")
+		requireExactKeys(t, top, where, "ref", "path", "count", "limit", "truncated", "next_cursor", "pagination", "entries")
+		requireDescribed(t, top, where, "ref", "path", "count", "limit", "truncated", "next_cursor", "pagination", "entries")
 		items := itemsOf(t, top["entries"].(map[string]any), where+" entries")
 		eprops := propsOf(t, items, where+" entries[]")
 		// Owner: repository tree entry rows.

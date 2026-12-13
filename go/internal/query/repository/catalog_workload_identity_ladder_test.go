@@ -61,7 +61,7 @@ func TestListCatalogWorkloadIdentitiesSynthesizeScopedIDs(t *testing.T) {
 	}
 
 	// Split siblings must not merge: two repositories, one shared name.
-	merged, _ := mergeCatalogWorkloads(nil, rows, 10)
+	merged := mergeCatalogWorkloadsAll(nil, rows)
 	checkouts := 0
 	for _, row := range merged {
 		if row.Name == "checkout" {
@@ -81,7 +81,7 @@ func TestListCatalogWorkloadIdentitiesSynthesizeScopedIDs(t *testing.T) {
 		Kind:   "service",
 		RepoID: "repository:r_a",
 	}}
-	merged, _ = mergeCatalogWorkloads(graphRows, rows, 10)
+	merged = mergeCatalogWorkloadsAll(graphRows, rows)
 	if len(merged) != 3 {
 		t.Fatalf("merged rows = %d, want 3 (same pair dedupes, sibling survives): %#v", len(merged), merged)
 	}
@@ -113,7 +113,7 @@ func TestMergeCatalogWorkloadsDedupesNamelessScopedGraphRow(t *testing.T) {
 		Name:   "checkout",
 		RepoID: "repository:r_a",
 	}}
-	merged, _ := mergeCatalogWorkloads(graphRows, identityRows, 10)
+	merged := mergeCatalogWorkloadsAll(graphRows, identityRows)
 	if len(merged) != 1 {
 		t.Fatalf("merged rows = %d, want 1 (nameless scoped graph row dedupes with its named twin): %#v", len(merged), merged)
 	}

@@ -29,7 +29,7 @@ func candidates(labels []string, whereExtra string) string {
 func UnscopedStatement(labels []string, whereExtra string, returnExprs []string) string {
 	return candidates(labels, whereExtra) +
 		"RETURN DISTINCT " + strings.Join(returnExprs, ", ") + "\n" +
-		"ORDER BY name\nLIMIT $limit"
+		"ORDER BY name, id\nLIMIT $limit"
 }
 
 // ScopedStatement is the full-text form of the Neo4j scoped legacy search. The
@@ -41,5 +41,5 @@ func ScopedStatement(labels []string, whereExtra, scopePredicate string, returnE
 	return candidates(labels, whereExtra) +
 		"WITH n\nWHERE " + scopePredicate + "\n" +
 		"RETURN " + strings.Join(returnExprs, ", ") + "\n" +
-		"ORDER BY name\nLIMIT $limit"
+		"ORDER BY name, id\nLIMIT $limit"
 }

@@ -9,8 +9,10 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/repository"
+	"github.com/eshu-hq/eshu/go/internal/query/repository/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/workloadid"
 )
 
@@ -27,8 +29,11 @@ type catalogResponse struct {
 	Counts             map[string]int      `json:"counts"`
 	Count              int                 `json:"count"`
 	Limit              int                 `json:"limit"`
+	Offset             int                 `json:"offset"`
+	NextOffset         *int                `json:"next_offset,omitempty"`
 	Truncated          bool                `json:"truncated"`
 	WorkloadsTruncated bool                `json:"workloads_truncated"`
+	Pagination         pagination.Metadata `json:"pagination"`
 	Limitations        []string            `json:"limitations,omitempty"`
 }
 
@@ -44,14 +49,15 @@ type catalogRepository struct {
 }
 
 type catalogWorkload struct {
-	ID              string   `json:"id"`
-	Name            string   `json:"name"`
-	Kind            string   `json:"kind"`
-	RepoID          string   `json:"repo_id,omitempty"`
-	RepoName        string   `json:"repo_name,omitempty"`
-	OwnershipStatus string   `json:"ownership_status,omitempty"`
-	Environments    []string `json:"environments,omitempty"`
-	InstanceCount   int      `json:"instance_count"`
+	ID                    string   `json:"id"`
+	Name                  string   `json:"name"`
+	Kind                  string   `json:"kind"`
+	RepoID                string   `json:"repo_id,omitempty"`
+	RepoName              string   `json:"repo_name,omitempty"`
+	OwnershipStatus       string   `json:"ownership_status,omitempty"`
+	Environments          []string `json:"environments,omitempty"`
+	EnvironmentsTruncated bool     `json:"environments_truncated,omitempty"`
+	InstanceCount         int      `json:"instance_count"`
 	// SameNameSiblings counts SAME_NAME siblings admitted by the caller
 	// grant (Decision D2, #5385). Always present so a scoped caller can
 	// assert the zero it must see for a cross-tenant coincidence.
@@ -86,11 +92,16 @@ func (h *Handler) ListCatalog(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) listCatalog(w http.ResponseWriter, r *http.Request) {
 	limit := catalogLimitFromRequest(r)
+	offset, ok := catalogOffsetFromRequest(w, r)
+	if !ok {
+		return
+	}
 	response := catalogResponse{
 		Repositories: []catalogRepository{},
 		Workloads:    []catalogWorkload{},
 		Services:     []catalogWorkload{},
 		Limit:        limit,
+		Offset:       offset,
 		Counts:       map[string]int{},
 	}
 
@@ -102,12 +113,11 @@ func (h *Handler) listCatalog(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	if h.Neo4j == nil {
-		response.Repositories, response.Truncated, err = h.listCatalogRepositoriesFromContent(r.Context(), limit)
+		response.Repositories, response.Truncated, err = h.listCatalogRepositoriesFromContent(r.Context(), limit, offset)
 		if err != nil {
 			writeReadFailure(w, r, err, catalogCapability, catalogContentRepositoriesFailedMessage)
 			return
 		}
-		response.Repositories = filterCatalogRepositoriesForAccess(r.Context(), response.Repositories)
 		response.Limitations = append(response.Limitations, "workload and service catalog rows require an authoritative graph backend")
 		response.finish()
 		querycontract.WriteSuccess(w, r, http.StatusOK, response, catalogTruth(h.profile(), querycontract.TruthBasisContentIndex))
@@ -115,34 +125,22 @@ func (h *Handler) listCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var dependencyDegraded bool
-	response.Repositories, response.Truncated, dependencyDegraded, err = h.listCatalogRepositoriesFromGraph(r.Context(), limit)
+	response.Repositories, response.Truncated, dependencyDegraded, err = h.listCatalogRepositoriesFromGraph(r.Context(), limit, offset)
 	if err != nil {
 		writeReadFailure(w, r, err, catalogCapability, catalogRepositoriesFailedMessage)
 		return
 	}
 	response.Repositories = filterCatalogRepositoriesForAccess(r.Context(), response.Repositories)
 	if dependencyDegraded {
-		// See logRepositoryDependencyEdgesDegradation's doc comment: the
-		// dependency-edge pre-pass failed or was truncated, so is_dependency
-		// on this response may be incomplete rather than a confirmed
-		// negative. Disclose via Limitations ONLY -- catalog-workload-
-		// selection.md defines Truncated as "true when any catalog
-		// collection is partial", and no collection here is partial (the
-		// repository/workload rows returned are complete); is_dependency
-		// is an auxiliary marker on complete rows, not a partial collection
-		// (#6786 review F1).
+		// Disclose degraded is_dependency via Limitations only, not Truncated (#6786 F1).
 		response.Limitations = append(response.Limitations, repositoryDependencyEdgesDegradedReason)
 	}
-	response.Workloads, response.WorkloadsTruncated, err = h.listCatalogWorkloads(r.Context(), limit)
+	response.Workloads, response.WorkloadsTruncated, err = h.listCatalogWorkloads(r.Context(), limit, offset)
 	if err != nil {
 		writeReadFailure(w, r, err, catalogCapability, catalogWorkloadsFailedMessage)
 		return
 	}
 	response.Truncated = response.Truncated || response.WorkloadsTruncated
-	// Enrich workloads with tier, category, domain, and language from
-	// service-catalog correlation facts. The lookup is bounded to the repo IDs
-	// assembled above; a nil store or empty id set is a no-op so the response
-	// degrades gracefully when Postgres is unavailable.
 	response.Workloads = h.enrichCatalogWorkloadsFromCorrelations(r.Context(), response.Workloads)
 	response.Services = serviceCatalogRows(response.Workloads)
 	response.finish()
@@ -153,15 +151,14 @@ func (h *Handler) listCatalog(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) listCatalogRepositoriesFromContent(
 	ctx context.Context,
 	limit int,
+	offset int,
 ) ([]catalogRepository, bool, error) {
 	repositories, err := h.listRepositoriesFromContent(ctx)
 	if err != nil {
 		return nil, false, err
 	}
-	truncated := len(repositories) > limit
-	if truncated {
-		repositories = repositories[:limit]
-	}
+	repositories = querycontract.RepositoryAccessFilterFromContext(ctx).FilterRepositoryMaps(repositories)
+	repositories, truncated := readmodel.PageRepositoryMaps(repositories, readmodel.ListPage{Limit: limit, Offset: offset})
 	rows := make([]catalogRepository, 0, len(repositories))
 	for _, repository := range repositories {
 		rows = append(rows, catalogRepositoryFromRow(repository, querycontract.BoolVal(repository, "is_dependency")))
@@ -172,19 +169,25 @@ func (h *Handler) listCatalogRepositoriesFromContent(
 func (h *Handler) listCatalogWorkloads(
 	ctx context.Context,
 	limit int,
+	offset int,
 ) ([]catalogWorkload, bool, error) {
-	graphWorkloads, graphTruncated, err := h.listCatalogWorkloadsFromGraph(ctx, limit)
+	if querycontract.RepositoryAccessFilterFromContext(ctx).Empty() {
+		return []catalogWorkload{}, false, nil
+	}
+	graphWorkloads, graphTruncated, err := h.collectCatalogGraphWorkloads(ctx, limit, offset)
 	if err != nil {
 		return nil, false, err
 	}
-	identityWorkloads, identityTruncated, err := h.listCatalogWorkloadIdentitiesFromContent(ctx, limit)
+	identityWorkloads, identityTruncated, err := h.listCatalogWorkloadIdentitiesFromContent(ctx, offset+limit)
 	if err != nil {
 		return nil, false, err
 	}
-	merged, mergeTruncated := mergeCatalogWorkloads(graphWorkloads, identityWorkloads, limit)
+	merged := mergeCatalogWorkloadsAll(graphWorkloads, identityWorkloads)
 	merged = filterCatalogWorkloadsForAccess(ctx, merged)
 	merged = normalizeCatalogWorkloads(merged)
-	return merged, graphTruncated || identityTruncated || mergeTruncated, nil
+	sortCatalogWorkloads(merged)
+	page, truncated := sliceCatalogWorkloads(merged, limit, offset, graphTruncated || identityTruncated)
+	return page, truncated, nil
 }
 
 // filterCatalogWorkloadsForAccess drops workload rows whose owning
@@ -257,8 +260,9 @@ func filterCatalogRepositoriesForAccess(
 func (h *Handler) listCatalogWorkloadsFromGraph(
 	ctx context.Context,
 	limit int,
+	offset int,
 ) ([]catalogWorkload, bool, error) {
-	return h.assembleCatalogWorkloadsFromGraph(ctx, limit)
+	return h.assembleCatalogWorkloadsFromGraph(ctx, limit, offset)
 }
 
 func (h *Handler) listCatalogWorkloadIdentitiesFromContent(
@@ -381,13 +385,13 @@ func (r *catalogResponse) finish() {
 		"services":     len(r.Services),
 	}
 	r.Count = len(r.Repositories) + len(r.Workloads)
+	r.Pagination, r.NextOffset = catalogPagination(max(len(r.Repositories), len(r.Workloads)), r.Limit, r.Offset, r.Truncated)
 }
 
-func mergeCatalogWorkloads(
+func mergeCatalogWorkloadsAll(
 	graphWorkloads []catalogWorkload,
 	identityWorkloads []catalogWorkload,
-	limit int,
-) ([]catalogWorkload, bool) {
+) []catalogWorkload {
 	seen := make(map[string]struct{}, len(graphWorkloads))
 	merged := make([]catalogWorkload, 0, len(graphWorkloads)+len(identityWorkloads))
 	for _, workload := range graphWorkloads {
@@ -402,10 +406,7 @@ func mergeCatalogWorkloads(
 		seen[key] = struct{}{}
 		merged = append(merged, workload)
 	}
-	if len(merged) <= limit {
-		return merged, false
-	}
-	return merged[:limit], true
+	return merged
 }
 
 // catalogWorkloadKey keys the graph/identity merge by (repo_id, name), not
@@ -435,17 +436,6 @@ func serviceCatalogRows(workloads []catalogWorkload) []catalogWorkload {
 	return services
 }
 
-func catalogLimitFromRequest(r *http.Request) int {
-	limit := querycontract.QueryParamInt(r, "limit", defaultCatalogLimit)
-	if limit <= 0 {
-		return defaultCatalogLimit
-	}
-	if limit > maxCatalogLimit {
-		return maxCatalogLimit
-	}
-	return limit
-}
-
 func catalogTruth(profile querycontract.QueryProfile, basis querycontract.TruthBasis) *querycontract.TruthEnvelope {
 	return querycontract.BuildTruthEnvelope(
 		profile,
@@ -453,21 +443,6 @@ func catalogTruth(profile querycontract.QueryProfile, basis querycontract.TruthB
 		basis,
 		"resolved from bounded repository and workload catalog handles",
 	)
-}
-
-func trimCatalogRows(rows []map[string]any, limit int) ([]map[string]any, bool) {
-	if len(rows) <= limit {
-		return rows, false
-	}
-	return rows[:limit], true
-}
-
-func normalizedCatalogWorkloadKind(kind string) string {
-	normalized := strings.TrimSpace(strings.ToLower(kind))
-	if normalized == "" {
-		return "workload"
-	}
-	return normalized
 }
 
 // mergeCatalogEnvironments unions a workload's environment evidence from

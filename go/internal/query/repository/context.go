@@ -86,10 +86,13 @@ func (h *Handler) getRepositoryContext(w http.ResponseWriter, r *http.Request) {
 	relationshipReadModel := repository.LoadRepositoryRelationshipReadModel(ctx, h.Content, repoID)
 	if relationshipReadModel != nil {
 		timer = startRepositoryQueryStage(ctx, h.Logger, "repository_context", repoID, "deployable_unit_relationships")
-		deployableUnitRows, deployableUnitDegraded := queryRepoDeployableUnitRelationshipOverview(ctx, h.Neo4j, params)
-		timer.Done(ctx, degradedReadLogAttrs(len(deployableUnitRows), deployableUnitDegraded, deployableUnitRelationshipsReadDegradedReason)...)
+		deployableUnitRows, deployableUnitDegraded, deployableUnitTruncated := queryRepoDeployableUnitRelationshipOverview(ctx, h.Neo4j, params)
+		timer.Done(ctx, append(degradedReadLogAttrs(len(deployableUnitRows), deployableUnitDegraded, deployableUnitRelationshipsReadDegradedReason), slog.Bool("truncated", deployableUnitTruncated))...)
 		if deployableUnitDegraded {
 			partialReasons = append(partialReasons, deployableUnitRelationshipsReadDegradedReason)
+		}
+		if deployableUnitTruncated {
+			partialReasons = append(partialReasons, deployableUnitRelationshipsTruncatedReason)
 		}
 		relationshipReadModel = mergeRepositoryDeployableUnitRelationships(relationshipReadModel, deployableUnitRows)
 		// #5167 W3 P0 (fourth vector): bind the merged read-model relationship
@@ -128,11 +131,14 @@ func (h *Handler) getRepositoryContext(w http.ResponseWriter, r *http.Request) {
 	}
 
 	timer = startRepositoryQueryStage(ctx, h.Logger, "repository_context", repoID, "entry_points")
-	entryPoints, entryPointsDegraded := queryRepoEntryPoints(ctx, h.Neo4j, h.Content, params)
+	entryPoints, entryPointsDegraded, entryPointsTruncated := QueryRepoEntryPoints(ctx, h.Neo4j, h.Content, params)
 	result["entry_points"] = entryPoints
-	timer.Done(ctx, degradedReadLogAttrs(len(entryPoints), entryPointsDegraded, entryPointsReadDegradedReason)...)
+	timer.Done(ctx, append(degradedReadLogAttrs(len(entryPoints), entryPointsDegraded, entryPointsReadDegradedReason), slog.Bool("truncated", entryPointsTruncated))...)
 	if entryPointsDegraded {
 		partialReasons = append(partialReasons, entryPointsReadDegradedReason)
+	}
+	if entryPointsTruncated {
+		partialReasons = append(partialReasons, entryPointsTruncatedReason)
 	}
 
 	timer = startRepositoryQueryStage(ctx, h.Logger, "repository_context", repoID, "infrastructure")
@@ -147,28 +153,34 @@ func (h *Handler) getRepositoryContext(w http.ResponseWriter, r *http.Request) {
 	}
 
 	timer = startRepositoryQueryStage(ctx, h.Logger, "repository_context", repoID, "relationships")
-	relationshipsDegraded := false
+	relationshipsDegraded, relationshipsTruncated := false, false
 	if dependencies := repositoryReadModelDependencies(relationshipReadModel); dependencies != nil {
 		result["relationships"] = dependencies
 	} else {
-		result["relationships"], relationshipsDegraded = queryRepoDependencies(ctx, h.Neo4j, params)
+		result["relationships"], relationshipsDegraded, relationshipsTruncated = queryRepoDependenciesBounded(ctx, h.Neo4j, params)
 	}
-	timer.Done(ctx, degradedReadLogAttrs(len(result["relationships"].([]map[string]any)), relationshipsDegraded, relationshipsReadDegradedReason)...)
+	timer.Done(ctx, append(degradedReadLogAttrs(len(result["relationships"].([]map[string]any)), relationshipsDegraded, relationshipsReadDegradedReason), slog.Bool("truncated", relationshipsTruncated))...)
 	if relationshipsDegraded {
 		partialReasons = append(partialReasons, relationshipsReadDegradedReason)
+	}
+	if relationshipsTruncated {
+		partialReasons = append(partialReasons, relationshipsTruncatedReason)
 	}
 
 	timer = startRepositoryQueryStage(ctx, h.Logger, "repository_context", repoID, "relationship_overview")
 	var relationshipRows []map[string]any
-	relationshipOverviewDegraded := false
+	relationshipOverviewDegraded, relationshipOverviewTruncated := false, false
 	if relationshipReadModel != nil {
 		relationshipRows = relationshipReadModel.Relationships
 	} else {
-		relationshipRows, relationshipOverviewDegraded = queryRepoRelationshipOverview(ctx, h.Neo4j, params)
+		relationshipRows, relationshipOverviewDegraded, relationshipOverviewTruncated = queryRepoRelationshipOverview(ctx, h.Neo4j, params)
 	}
-	timer.Done(ctx, degradedReadLogAttrs(len(relationshipRows), relationshipOverviewDegraded, relationshipOverviewReadDegradedReason)...)
+	timer.Done(ctx, append(degradedReadLogAttrs(len(relationshipRows), relationshipOverviewDegraded, relationshipOverviewReadDegradedReason), slog.Bool("truncated", relationshipOverviewTruncated))...)
 	if relationshipOverviewDegraded {
 		partialReasons = append(partialReasons, relationshipOverviewReadDegradedReason)
+	}
+	if relationshipOverviewTruncated {
+		partialReasons = append(partialReasons, relationshipOverviewTruncatedReason)
 	}
 	if len(relationshipRows) == 0 {
 		relationshipRows = result["relationships"].([]map[string]any)
@@ -178,15 +190,18 @@ func (h *Handler) getRepositoryContext(w http.ResponseWriter, r *http.Request) {
 	}
 
 	timer = startRepositoryQueryStage(ctx, h.Logger, "repository_context", repoID, "consumers")
-	consumersDegraded := false
+	consumersDegraded, consumersTruncated := false, false
 	if relationshipReadModel != nil {
 		result["consumers"] = relationshipReadModel.Consumers
 	} else {
-		result["consumers"], consumersDegraded = queryRepoConsumers(ctx, h.Neo4j, params)
+		result["consumers"], consumersDegraded, consumersTruncated = queryRepoConsumers(ctx, h.Neo4j, params)
 	}
-	timer.Done(ctx, degradedReadLogAttrs(len(result["consumers"].([]map[string]any)), consumersDegraded, consumersReadDegradedReason)...)
+	timer.Done(ctx, append(degradedReadLogAttrs(len(result["consumers"].([]map[string]any)), consumersDegraded, consumersReadDegradedReason), slog.Bool("truncated", consumersTruncated))...)
 	if consumersDegraded {
 		partialReasons = append(partialReasons, consumersReadDegradedReason)
+	}
+	if consumersTruncated {
+		partialReasons = append(partialReasons, consumersTruncatedReason)
 	}
 	timer = startRepositoryQueryStage(ctx, h.Logger, "repository_context", repoID, "api_surface")
 	apiSurface, apiSurfaceDegraded := queryRepoAPISurface(ctx, h.Neo4j, params)
@@ -281,15 +296,18 @@ func (h *Handler) getRepositoryContext(w http.ResponseWriter, r *http.Request) {
 		timer.Done(ctx, fileReadAttrs...)
 	}
 	timer = startRepositoryQueryStage(ctx, h.Logger, "repository_context", repoID, "languages")
-	languagesDegraded := false
+	languagesDegraded, languagesTruncated := false, false
 	if languages, ok := repositoryLanguageDistributionFromCoverage(contentCoverage); ok {
 		result["languages"] = languages
 	} else {
-		result["languages"], languagesDegraded = queryRepoLanguageDistribution(ctx, h.Neo4j, params)
+		result["languages"], languagesDegraded, languagesTruncated = queryRepoLanguageDistribution(ctx, h.Neo4j, params)
 	}
-	timer.Done(ctx, degradedReadLogAttrs(len(result["languages"].([]map[string]any)), languagesDegraded, languagesReadDegradedReason)...)
+	timer.Done(ctx, append(degradedReadLogAttrs(len(result["languages"].([]map[string]any)), languagesDegraded, languagesReadDegradedReason), slog.Bool("truncated", languagesTruncated))...)
 	if languagesDegraded {
 		partialReasons = append(partialReasons, languagesReadDegradedReason)
+	}
+	if languagesTruncated {
+		partialReasons = append(partialReasons, languagesTruncatedReason)
 	}
 
 	timer = startRepositoryQueryStage(ctx, h.Logger, "repository_context", repoID, "tech_fingerprint")
@@ -297,7 +315,7 @@ func (h *Handler) getRepositoryContext(w http.ResponseWriter, r *http.Request) {
 	if len(languageBreakdown) > 0 {
 		result["language_breakdown"] = languageBreakdown
 	}
-	sourceToolRows, sourceToolDegraded := queryRepoSourceToolBreakdown(ctx, h.Neo4j, params)
+	sourceToolRows, sourceToolDegraded, sourceToolTruncated := QueryRepoSourceToolBreakdown(ctx, h.Neo4j, params)
 	sourceToolBreakdown := buildSourceToolBreakdownFromRows(sourceToolRows)
 	if len(sourceToolBreakdown) > 0 {
 		result["source_tool_breakdown"] = sourceToolBreakdown
@@ -305,9 +323,13 @@ func (h *Handler) getRepositoryContext(w http.ResponseWriter, r *http.Request) {
 	if sourceToolDegraded {
 		partialReasons = append(partialReasons, sourceToolBreakdownReadDegradedReason)
 	}
+	if sourceToolTruncated {
+		partialReasons = append(partialReasons, sourceToolBreakdownTruncatedReason)
+	}
 	fingerprintAttrs := []slog.Attr{
 		slog.Int("language_count", len(languageBreakdown)),
 		slog.Int("source_tool_count", len(sourceToolBreakdown)),
+		slog.Bool("truncated", sourceToolTruncated),
 	}
 	if sourceToolDegraded {
 		fingerprintAttrs = append(fingerprintAttrs, slog.String("failure_class", sourceToolBreakdownReadDegradedReason))

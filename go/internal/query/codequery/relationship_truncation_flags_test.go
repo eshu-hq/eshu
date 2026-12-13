@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
 	"github.com/eshu-hq/eshu/go/internal/query/codequery/relationships"
 )
 
@@ -98,44 +99,111 @@ func TestHandleRelationshipsNornicDBReturnsTruncationFlags(t *testing.T) {
 		name                           string
 		outgoing, incoming             int
 		body                           string
+		wantLimit, wantOffset          int
+		wantTruncated                  bool
 		wantOutgoing, wantIncoming     bool
 		wantOutgoingLen, wantIncomingN int
+		wantNextOffset                 any
 	}{
 		{
-			name: "both directions over the ceiling", outgoing: relationships.FetchLimit + 700, incoming: relationships.FetchLimit + 700,
-			body:         `{"entity_id":"fn:hub","relationship_type":"CALLS"}`,
-			wantOutgoing: true, wantIncoming: true,
-			wantOutgoingLen: relationships.RowLimit, wantIncomingN: relationships.RowLimit,
+			name: "default page clips both directions over 50", outgoing: 60, incoming: 60,
+			body:          `{"entity_id":"fn:hub","relationship_type":"CALLS"}`,
+			wantLimit:     codemodel.RelationshipsDefaultLimit,
+			wantOffset:    0,
+			wantTruncated: true,
+			wantOutgoing:  true, wantIncoming: true,
+			wantOutgoingLen: codemodel.RelationshipsDefaultLimit, wantIncomingN: codemodel.RelationshipsDefaultLimit,
+			wantNextOffset: float64(codemodel.RelationshipsDefaultLimit),
 		},
 		{
-			name: "only outgoing clipped", outgoing: relationships.FetchLimit, incoming: 3,
-			body:         `{"entity_id":"fn:hub","relationship_type":"CALLS"}`,
-			wantOutgoing: true, wantIncoming: false,
-			wantOutgoingLen: relationships.RowLimit, wantIncomingN: 3,
+			name: "only outgoing clipped at default page", outgoing: codemodel.RelationshipsDefaultLimit + 1, incoming: 3,
+			body:          `{"entity_id":"fn:hub","relationship_type":"CALLS"}`,
+			wantLimit:     codemodel.RelationshipsDefaultLimit,
+			wantOffset:    0,
+			wantTruncated: true,
+			wantOutgoing:  true, wantIncoming: false,
+			wantOutgoingLen: codemodel.RelationshipsDefaultLimit, wantIncomingN: 3,
+			wantNextOffset: float64(codemodel.RelationshipsDefaultLimit),
 		},
 		{
-			name: "only incoming clipped", outgoing: 3, incoming: relationships.FetchLimit,
-			body:         `{"entity_id":"fn:hub","relationship_type":"CALLS"}`,
-			wantOutgoing: false, wantIncoming: true,
-			wantOutgoingLen: 3, wantIncomingN: relationships.RowLimit,
+			name: "only incoming clipped at default page", outgoing: 3, incoming: codemodel.RelationshipsDefaultLimit + 1,
+			body:          `{"entity_id":"fn:hub","relationship_type":"CALLS"}`,
+			wantLimit:     codemodel.RelationshipsDefaultLimit,
+			wantOffset:    0,
+			wantTruncated: true,
+			wantOutgoing:  false, wantIncoming: true,
+			wantOutgoingLen: 3, wantIncomingN: codemodel.RelationshipsDefaultLimit,
+			wantNextOffset: float64(codemodel.RelationshipsDefaultLimit),
 		},
 		{
-			name: "exactly at the ceiling is complete", outgoing: relationships.RowLimit, incoming: relationships.RowLimit,
-			body:         `{"entity_id":"fn:hub","relationship_type":"CALLS"}`,
-			wantOutgoing: false, wantIncoming: false,
-			wantOutgoingLen: relationships.RowLimit, wantIncomingN: relationships.RowLimit,
+			name: "exactly at default page is complete", outgoing: codemodel.RelationshipsDefaultLimit, incoming: codemodel.RelationshipsDefaultLimit,
+			body:          `{"entity_id":"fn:hub","relationship_type":"CALLS"}`,
+			wantLimit:     codemodel.RelationshipsDefaultLimit,
+			wantOffset:    0,
+			wantTruncated: false,
+			wantOutgoing:  false, wantIncoming: false,
+			wantOutgoingLen: codemodel.RelationshipsDefaultLimit, wantIncomingN: codemodel.RelationshipsDefaultLimit,
+			wantNextOffset: nil,
 		},
 		{
-			name: "under the ceiling", outgoing: 2, incoming: 1,
-			body:         `{"entity_id":"fn:hub","relationship_type":"CALLS"}`,
-			wantOutgoing: false, wantIncoming: false,
+			name: "under default page", outgoing: 2, incoming: 1,
+			body:          `{"entity_id":"fn:hub","relationship_type":"CALLS"}`,
+			wantLimit:     codemodel.RelationshipsDefaultLimit,
+			wantOffset:    0,
+			wantTruncated: false,
+			wantOutgoing:  false, wantIncoming: false,
 			wantOutgoingLen: 2, wantIncomingN: 1,
+			wantNextOffset: nil,
 		},
 		{
-			name: "direction=outgoing never reads incoming, so it is not truncated", outgoing: relationships.FetchLimit, incoming: relationships.FetchLimit,
-			body:         `{"entity_id":"fn:hub","relationship_type":"CALLS","direction":"outgoing"}`,
-			wantOutgoing: true, wantIncoming: false,
-			wantOutgoingLen: relationships.RowLimit, wantIncomingN: 0,
+			name: "direction=outgoing never reads incoming, so it is not truncated", outgoing: 60, incoming: 60,
+			body:          `{"entity_id":"fn:hub","relationship_type":"CALLS","direction":"outgoing"}`,
+			wantLimit:     codemodel.RelationshipsDefaultLimit,
+			wantOffset:    0,
+			wantTruncated: true,
+			wantOutgoing:  true, wantIncoming: false,
+			wantOutgoingLen: codemodel.RelationshipsDefaultLimit, wantIncomingN: 0,
+			wantNextOffset: float64(codemodel.RelationshipsDefaultLimit),
+		},
+		{
+			name: "explicit max limit 200 exactly complete", outgoing: codemodel.RelationshipsMaxLimit, incoming: codemodel.RelationshipsMaxLimit,
+			body:          `{"entity_id":"fn:hub","relationship_type":"CALLS","limit":200}`,
+			wantLimit:     codemodel.RelationshipsMaxLimit,
+			wantOffset:    0,
+			wantTruncated: false,
+			wantOutgoing:  false, wantIncoming: false,
+			wantOutgoingLen: codemodel.RelationshipsMaxLimit, wantIncomingN: codemodel.RelationshipsMaxLimit,
+			wantNextOffset: nil,
+		},
+		{
+			name: "explicit limit above max clamps to 200 and flags truncation", outgoing: codemodel.RelationshipsMaxLimit + 5, incoming: 4,
+			body:          `{"entity_id":"fn:hub","relationship_type":"CALLS","limit":500}`,
+			wantLimit:     codemodel.RelationshipsMaxLimit,
+			wantOffset:    0,
+			wantTruncated: true,
+			wantOutgoing:  true, wantIncoming: false,
+			wantOutgoingLen: codemodel.RelationshipsMaxLimit, wantIncomingN: 4,
+			wantNextOffset: float64(codemodel.RelationshipsMaxLimit),
+		},
+		{
+			name: "offset pages deterministically with next_offset", outgoing: 60, incoming: 40,
+			body:          `{"entity_id":"fn:hub","relationship_type":"CALLS","limit":20,"offset":30}`,
+			wantLimit:     20,
+			wantOffset:    30,
+			wantTruncated: true,
+			wantOutgoing:  true, wantIncoming: false,
+			wantOutgoingLen: 20, wantIncomingN: 10,
+			wantNextOffset: float64(50),
+		},
+		{
+			name: "backend 500-row ceiling preserves outgoing_truncated on tail page", outgoing: relationships.FetchLimit, incoming: 2,
+			body:          `{"entity_id":"fn:hub","relationship_type":"CALLS","limit":200,"offset":400}`,
+			wantLimit:     codemodel.RelationshipsMaxLimit,
+			wantOffset:    400,
+			wantTruncated: true,
+			wantOutgoing:  true, wantIncoming: false,
+			wantOutgoingLen: relationships.RowLimit - 400, wantIncomingN: 0,
+			wantNextOffset: float64(relationships.RowLimit),
 		},
 	}
 	for _, tt := range tests {
@@ -149,6 +217,18 @@ func TestHandleRelationshipsNornicDBReturnsTruncationFlags(t *testing.T) {
 			}
 			resp := postRelationships(t, handler, tt.body)
 			requireTruncationFlags(t, resp, tt.wantOutgoing, tt.wantIncoming)
+			if got, ok := resp["truncated"].(bool); !ok || got != tt.wantTruncated {
+				t.Fatalf("truncated = %#v, want %v", resp["truncated"], tt.wantTruncated)
+			}
+			if got := int(resp["limit"].(float64)); got != tt.wantLimit {
+				t.Fatalf("limit = %d, want %d", got, tt.wantLimit)
+			}
+			if got := int(resp["offset"].(float64)); got != tt.wantOffset {
+				t.Fatalf("offset = %d, want %d", got, tt.wantOffset)
+			}
+			if got := resp["next_offset"]; got != tt.wantNextOffset {
+				t.Fatalf("next_offset = %#v, want %#v", got, tt.wantNextOffset)
+			}
 			if got := len(resp["outgoing"].([]any)); got != tt.wantOutgoingLen {
 				t.Fatalf("len(outgoing) = %d, want %d", got, tt.wantOutgoingLen)
 			}
@@ -160,8 +240,8 @@ func TestHandleRelationshipsNornicDBReturnsTruncationFlags(t *testing.T) {
 }
 
 // TestHandleRelationshipsNeo4jReturnsCompleteTruncationFlags pins the Neo4j
-// branch: its single-row Cypher collects every neighbour with no row
-// ceiling, so nothing is clipped and both flags are present and false.
+// branch: when returned neighbours fit within the page limit, both direction
+// flags and truncated are present and false.
 func TestHandleRelationshipsNeo4jReturnsCompleteTruncationFlags(t *testing.T) {
 	t.Parallel()
 
@@ -181,11 +261,17 @@ func TestHandleRelationshipsNeo4jReturnsCompleteTruncationFlags(t *testing.T) {
 	}
 	resp := postRelationships(t, handler, `{"entity_id":"fn:hub"}`)
 	requireTruncationFlags(t, resp, false, false)
+	if got, ok := resp["truncated"].(bool); !ok || got {
+		t.Fatalf("truncated = %#v, want false", resp["truncated"])
+	}
+	if resp["next_offset"] != nil {
+		t.Fatalf("next_offset = %#v, want nil", resp["next_offset"])
+	}
 }
 
 // TestHandleRelationshipsTransitiveReturnsCompleteTruncationFlags pins the
-// transitive walk: it has no per-direction row ceiling (the bound is
-// max_depth), so both flags are present and false.
+// transitive walk when reached neighbours fit within the page limit: both
+// flags and truncated are present and false.
 func TestHandleRelationshipsTransitiveReturnsCompleteTruncationFlags(t *testing.T) {
 	t.Parallel()
 
@@ -196,4 +282,7 @@ func TestHandleRelationshipsTransitiveReturnsCompleteTruncationFlags(t *testing.
 	}
 	resp := postRelationships(t, handler, `{"entity_id":"fn:hub","relationship_type":"CALLS","direction":"outgoing","transitive":true}`)
 	requireTruncationFlags(t, resp, false, false)
+	if got, ok := resp["truncated"].(bool); !ok || got {
+		t.Fatalf("truncated = %#v, want false", resp["truncated"])
+	}
 }

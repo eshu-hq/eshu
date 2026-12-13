@@ -6,6 +6,7 @@ package fulltext
 import (
 	"context"
 	"log/slog"
+	"strings"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
@@ -57,6 +58,9 @@ type Request struct {
 	Legacy string
 	// Params are the legacy statement's params. Rows never mutates them.
 	Params map[string]any
+	// Offset is the optional zero-based page offset; positive values inject
+	// SKIP $offset before LIMIT $limit while 0 preserves the exact baseline Cypher.
+	Offset int
 }
 
 // Rows runs the selected statement and returns its rows. When the full-text
@@ -87,10 +91,20 @@ func (r *Reader) rowsPlain(ctx context.Context, run Runner, req Request, path Pa
 
 // statement builds the full-text statement for req.
 func (*Reader) statement(req Request) string {
+	var stmt string
 	if req.Scoped {
-		return ScopedStatement(req.Labels, req.WhereExtra, req.ScopePredicate, req.ReturnExprs)
+		stmt = ScopedStatement(req.Labels, req.WhereExtra, req.ScopePredicate, req.ReturnExprs)
+	} else {
+		stmt = UnscopedStatement(req.Labels, req.WhereExtra, req.ReturnExprs)
 	}
-	return UnscopedStatement(req.Labels, req.WhereExtra, req.ReturnExprs)
+	return statementWithOffset(stmt, req.Offset)
+}
+
+func statementWithOffset(stmt string, offset int) string {
+	if offset <= 0 {
+		return stmt
+	}
+	return strings.Replace(stmt, "\nLIMIT $limit", "\nSKIP $offset\nLIMIT $limit", 1)
 }
 
 // params copies the legacy params and adds the Lucene query, so the caller's

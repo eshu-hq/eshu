@@ -161,14 +161,17 @@ func (h *Handler) fetchWorkloadContextDecision(ctx context.Context, whereClause 
 	if repoID != "" {
 		repoParams := map[string]any{"repo_id": repoID}
 		timer = service.StartServiceQueryStage(ctx, h.Logger, operation, querycontract.StringVal(row, "name"), repoID, "repo_dependencies")
-		dependencies, dependenciesDegraded := repository.QueryRepoDependencies(ctx, h.Neo4j, repoParams)
+		dependencies, dependenciesDegraded, dependenciesTruncated := repository.QueryRepoDependenciesBounded(ctx, h.Neo4j, repoParams)
 		result["dependencies"] = dependencies
-		dependencyAttrs := []slog.Attr{slog.Int("row_count", len(dependencies))}
+		dependencyAttrs := []slog.Attr{slog.Int("row_count", len(dependencies)), slog.Bool("truncated", dependenciesTruncated)}
 		if dependenciesDegraded {
 			dependencyAttrs = append(dependencyAttrs, slog.String("failure_class", repository.RelationshipsReadDegradedReason))
 			// Same discipline as the infrastructure read below (#6810): a failed
 			// dependencies read is a named limitation, not an empty list.
 			result["limitations"] = append(querycontract.StringSliceVal(result, "limitations"), repository.RelationshipsReadDegradedReason)
+		}
+		if dependenciesTruncated {
+			result["limitations"] = append(querycontract.StringSliceVal(result, "limitations"), repository.RelationshipsTruncatedReason)
 		}
 		timer.Done(ctx, dependencyAttrs...)
 		timer = service.StartServiceQueryStage(ctx, h.Logger, operation, querycontract.StringVal(row, "name"), repoID, "repo_infrastructure")
@@ -287,10 +290,13 @@ func (h *Handler) FetchServiceReadModelWorkloadContext(ctx context.Context, serv
 	}
 	dependencies := []map[string]any{}
 	if h.Neo4j != nil {
-		var dependenciesDegraded bool
-		dependencies, dependenciesDegraded = repository.QueryRepoDependencies(ctx, h.Neo4j, repoParams)
+		var dependenciesDegraded, dependenciesTruncated bool
+		dependencies, dependenciesDegraded, dependenciesTruncated = repository.QueryRepoDependenciesBounded(ctx, h.Neo4j, repoParams)
 		if dependenciesDegraded {
 			limitations = append(limitations, repository.RelationshipsReadDegradedReason)
+		}
+		if dependenciesTruncated {
+			limitations = append(limitations, repository.RelationshipsTruncatedReason)
 		}
 	}
 	// The id is synthesized from (repo_id, name) through the same
