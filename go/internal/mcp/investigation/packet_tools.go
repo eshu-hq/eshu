@@ -112,8 +112,8 @@ func PacketTools() []toolcontract.ToolDefinition {
 					},
 					"limit": map[string]any{
 						"type":        "integer",
-						"description": "Maximum drift findings to include in the packet page (1..500, default 500).",
-						"default":     500,
+						"description": "Maximum drift findings to include in the packet page (1..500 accepted, capped to packet layer limit 200, default 200).",
+						"default":     200,
 						"minimum":     1,
 						"maximum":     500,
 					},

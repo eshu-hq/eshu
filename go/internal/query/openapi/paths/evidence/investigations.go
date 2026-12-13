@@ -79,7 +79,7 @@ const Investigations = `
           {"name": "provider", "in": "query", "required": false, "schema": {"type": "string", "enum": ["aws", "gcp", "azure"]}, "description": "Cloud provider filter."},
           {"name": "cloud_resource_uid", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Optional exact canonical resource uid to inspect."},
           {"name": "max_source_facts", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1}, "description": "Optional lower cap for the packet source_facts layer."},
-          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 500}, "description": "Optional drift findings page size (1-500, default 500)."},
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 200}, "description": "Optional drift findings page size (1-500 accepted, capped to packet layer limit 200, default 200)."},
           {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0}, "description": "Optional zero-based drift findings offset (0-10000, default 0)."}
         ],
         "responses": {
